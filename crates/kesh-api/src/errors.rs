@@ -2578,7 +2578,7 @@ fn opening_complement_refusal_response(
             "error-opening-complement-retained-earnings-line",
             // Passe de textes de la 0.17.6 (#1029) : une phrase vraie sur les deux
             // routes qui la rendent (Soldes de départ, solde d'un compte bancaire).
-            format!("Le compte {account} est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d'ouverture, il ne reçoit pas de solde saisi."),
+            format!("Le compte {account} est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d’ouverture, il ne reçoit pas de solde saisi."),
         ),
         R::NotBalanceAccount => (
             StatusCode::BAD_REQUEST,
@@ -2916,7 +2916,7 @@ impl IntoResponse for AppError {
                 fiscal_year_name,
             } => {
                 let fallback = format!(
-                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 later_fiscal_year_closed_response(
                     "LATER_FISCAL_YEAR_CLOSED",
@@ -5692,7 +5692,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -6478,13 +6478,16 @@ impl IntoResponse for AppError {
                     locked_through,
                     attempted,
                 } => {
+                    // #908 : le texte dit la date au format suisse `JJ.MM.AAAA` ;
+                    // les `details` ci-dessous restent en ISO (contrat client, #869).
+                    let verrou = kesh_i18n::format_date(&locked_through);
+                    let tentee = kesh_i18n::format_date(&attempted);
                     let fallback = format!(
-                        "Les écritures sont verrouillées jusqu'au {locked_through} ; \
-                         celle-ci est datée du {attempted}."
+                        "Les écritures sont verrouillées jusqu'au {verrou} ; celle-ci est datée du {tentee}."
                     );
                     let mut args = FluentArgs::new();
-                    args.set("lockedThrough", locked_through.to_string());
-                    args.set("attempted", attempted.to_string());
+                    args.set("lockedThrough", verrou);
+                    args.set("attempted", tentee);
                     // #869 (0.17.4) — les bornes du verrou en `details`, pour que
                     // l'écran les dise ; le message ne change pas. Les mêmes noms
                     // que le `failed[]` de l'acceptation par lot
@@ -7954,6 +7957,29 @@ mod tests {
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["error"]["code"], "NOT_FOUND");
+    }
+
+    /// #908 — `PERIOD_LOCKED` : le message dit les dates au format suisse
+    /// `JJ.MM.AAAA`, les `details` restent en ISO. Dates **fixes** (les E2E
+    /// dérivent la borne de l'horloge). Sans bundle initialisé, `t_args` rend le
+    /// repli : ce test garde la mise en forme du repli, G9 son égalité avec le
+    /// catalogue.
+    #[tokio::test]
+    async fn period_locked_message_uses_swiss_dates_details_stay_iso() {
+        let resp = AppError::Database(DbError::PeriodLocked {
+            locked_through: chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+            attempted: chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+        })
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "PERIOD_LOCKED");
+        assert_eq!(
+            body["error"]["message"],
+            "Les écritures sont verrouillées jusqu'au 31.03.2026 ; celle-ci est datée du 15.01.2026."
+        );
+        assert_eq!(body["error"]["details"]["lockedThrough"], "2026-03-31");
+        assert_eq!(body["error"]["details"]["attempted"], "2026-01-15");
     }
 
     #[tokio::test]

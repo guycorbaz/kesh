@@ -1351,7 +1351,7 @@ development_status:
 
   # 2026-11-28 — Epic 65 : suite de l'Epic 58 (58-4 à 58-6 sorties de l'Epic 58 réduit, décision du Project Lead du 2026-11-27), pour la release du vendredi 2026-12-04. Fichier d'epic : planning-artifacts/epic-65-nettoyage-suite.md.
   epic-65: backlog
-  58-4-textes-interface-i18n: backlog  # → Epic 65 (2026-11-28) ; 10 issues ; catalogues des quatre locales
+  58-4-textes-interface-i18n: done  # 2026-11-28 close (revue P1 Sonnet 0/0/0/3 → P2 ciblée Haiku 0/0/0/1). — 2026-11-28 fiche rédigée (Sonnet 5.5), Epic 65 ; validations P1 (Opus) 0/1/10/7, P2 (Sonnet) 0/0/5/11, P3 (Opus) 0/0/3/11, P4 (Sonnet) 0/0/1/9, P5 (Opus) 0/0/2/6, P6 (Sonnet) 0/0/0/4 remédiées ; 8 issues retenues (#324, #339 liste des factures et invoices/new, #844, #861, #873, #908, #1049, #1491), #1086 (replis : coût L) et #874 (seuil de 80 dépassé, avec #1783 : story de traduction italienne) sorties ; catalogues des quatre locales
   58-5-cosmetique-ecrans: backlog  # → Epic 65 (2026-11-28) ; 10 issues ; recette visuelle
   58-6-tests-frontend-reconciliation: done  # 2026-11-28 close (revue P1 Opus 0/0/1/7 → P2 ciblée Sonnet 0/0/0/1 ; gate complet idefix vert, E2E 563 + 7 KF-029). — 2026-11-28 développement terminé (Sonnet 5.5), Epic 65 ; validation P1 Opus 0/0/4/6, P2 Sonnet 0/0/0/7 ; 10 issues + jumeaux sans issue ; mutations rouges (AC8 : repli, mutant AC5 survivant déclaré) ; gate distant : E2E 563 passés, 7 échecs KF-029 seuls ; #1088 : garde retirée (D2)
   epic-65-retrospective: optional

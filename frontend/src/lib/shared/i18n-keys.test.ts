@@ -1297,7 +1297,14 @@ const ATTENDU = {
 	// de taux après clôture, cinq de la page de modification d'une facture), relevé par la garde (« expected 3978 to be 3965 »).
 	// Revue P1 de la 64-1 (R1-7) : **3978 → 3979** (+1 : le message du changement de taux après une coupure).
 	// Fusion de la 0.20.1 (2026-11-28) : 3971 (49-2) + 14 (64-1, 3965 → 3979) = **3985**, relevé par la garde.
-	sitesTotal: 3985,
+	// Story 58-4 (2026-11-28, #324, #861, #339) : **3985 → 4023** (+38, « expected 4023 to be 3985 ») —
+	// la coque +3 (placeholder, pied de page de `(app)` et d'onboarding) ; `JournalEntryForm` +1 (un site devient
+	// deux appels à clé littérale, `sitesNonResolus` inchangé) ; la liste des factures +32 (`<title>`, `h1`, bouton,
+	// cinq libellés de filtre et deux placeholders, quatre options, « Réinitialiser », chargement, liste vide,
+	// six en-têtes, trois `aria-label`, deux clés de pluriel, « Précédent » et « Suivant », message de plage,
+	// message de suppression) ;
+	// `invoices/new` +2 (`<title>`, `h1`) ; 0 pour #873, #908, #1049, #1491, #844.
+	sitesTotal: 4023,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
