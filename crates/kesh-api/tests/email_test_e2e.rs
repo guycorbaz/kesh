@@ -827,7 +827,16 @@ async fn ac7_le_specimen_porte_l_en_tete_de_la_societe_et_jamais_ses_comptes(poo
             "{langue} : le texte n'hérite pas du gris"
         );
         // (c) Le créancier de la société, le débiteur fictif, aucun compte de la société.
+        // Les sondes de l'en-tête lisent la seule PARTIE HAUTE (ordonnée > 105 mm) : le nom
+        // et l'adresse du créancier figurent aussi dans la section de paiement, qui ne dit
+        // rien de l'en-tête (mutation M34b, créancier fictif dans l'en-tête seul).
         let t = texte_du_pdf(&pdf);
+        let haut: String = textes(&pdf)
+            .into_iter()
+            .filter(|(_, y, _)| *y > 105.0)
+            .map(|(_, _, s)| s)
+            .collect::<Vec<_>>()
+            .join("\n");
         for attendu in [
             "CI Test Company",
             "Test Address 1",
@@ -839,8 +848,8 @@ async fn ac7_le_specimen_porte_l_en_tete_de_la_societe_et_jamais_ses_comptes(poo
             "Client Exemple Sàrl",
         ] {
             assert!(
-                t.contains(attendu),
-                "{langue} : « {attendu} » absent de {t}"
+                haut.contains(attendu),
+                "{langue} : « {attendu} » absent de la partie haute : {haut}"
             );
         }
         assert!(
