@@ -84,7 +84,7 @@ test('un Comptable ouvre le journal par le menu, filtre, déplie et exporte', as
 
 	// 1. Par le menu — le groupe « Administration » est replié.
 	await page.goto('/');
-	await page.locator('[data-testid="nav-group-administration"] summary').click();
+	await page.getByTestId('nav-group-administration-toggle').click();
 	await page.getByTestId('nav-link-audit-log').click();
 	await expect(page).toHaveURL(/\/audit-log/);
 
@@ -137,7 +137,7 @@ test("un Consultation ne voit pas l'entrée de menu, et /audit-log le redirige",
 	const lecteur = await createUser(page, 'Consultation');
 	await login(page, lecteur, USER_PASSWORD);
 
-	await page.locator('[data-testid="nav-group-administration"] summary').click();
+	await page.getByTestId('nav-group-administration-toggle').click();
 	// Anti-vacuité : une entrée du même groupe, visible de tous, est rendue
 	// AVANT qu'on constate l'absence.
 	await expect(page.getByTestId('nav-link-settings')).toHaveCount(1);

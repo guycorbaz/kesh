@@ -39,10 +39,10 @@ test.describe('Page utilisateurs — CRUD', () => {
 
 		const sidebar = page.locator('nav[aria-label="Navigation principale"]');
 		// Story v014-1 AC#31 — l'item Utilisateurs est désormais sous le groupe
-		// Administration (`<details>` defaultExpanded:false). Le lien est dans
-		// le DOM mais hidden via UA stylesheet si le groupe est fermé →
-		// toBeVisible() échouerait. Ouvrir programmatiquement le groupe.
-		await sidebar.locator('[data-testid="nav-group-administration"] summary').click();
+		// Administration (fermé au départ, accordéon de la 66-2). Le lien est dans
+		// le DOM mais masqué (`hidden`) si le groupe est fermé → toBeVisible()
+		// échouerait. Ouvrir le groupe par le bouton de son en-tête.
+		await sidebar.getByTestId('nav-group-administration-toggle').click();
 		await expect(sidebar.locator('[data-testid="nav-link-users"]')).toBeVisible();
 	});
 
