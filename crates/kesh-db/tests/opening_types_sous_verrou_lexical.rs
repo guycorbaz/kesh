@@ -255,7 +255,8 @@ fn appels_au_niveau_du_corps(source: &str) -> Result<(), String> {
 /// d'une macro à parenthèses ; (4) un renommage en alias (cf. en-tête du fichier) ;
 /// (5) un opérateur à court-circuit au niveau du corps
 /// (`a || lock_types_by_ids_in_tx(…)`), ou l'appel placé dans la condition d'un
-/// `else if` (évaluée paresseusement : profondeur 1, une occurrence) ; (6) un attribut `#[cfg(…)]` sur
+/// `else if` ou d'un `while` (évaluée paresseusement ou à chaque tour : profondeur
+/// 1, une occurrence) ; (6) un attribut `#[cfg(…)]` sur
 /// l'instruction ; (7) la recherche de sous-chaîne sans frontière d'identifiant
 /// (un `recount_by_company(` serait compté). Ni analyse de flux ni analyse de
 /// syntaxe : c'est à la revue de code de les voir.
