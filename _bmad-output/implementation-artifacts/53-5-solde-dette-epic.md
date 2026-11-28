@@ -1,6 +1,6 @@
 # Story 53-5 : Solde de l'Epic 53 — trois issues P4 de dette des stories de l'epic (#1653, #1656, #1657)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-11-28 (Sonnet 5.5), worktree `kesh-53-5`, branche `story/53-5-solde-dette-epic` partie de `epic/53-ecritures-justes` à `4ac401e36`, par le workflow `bmad-create-story`, en autonomie. Epic 53 « Écritures justes » (réduit le 2026-11-28 : il se clôt avec la release des corrections P1), story de solde. **Aucune migration, aucune règle métier, aucun changement d'API.** Les trois issues sont de la dette de revue de priorité basse : aucune ne touche la comptabilité. Validée en quatre passes (voir le Change Log).*
 
@@ -124,6 +124,8 @@ Journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e53/s535/` : `mutations/M1.log
 - frontend : `npm run check`, `lint-i18n-ownership`, `build` à `exit 0` ; `test:unit` **5 965 tests sur 5 965** ;
 - **E2E complet** (voie base, port 3657, base `kesh_e2e_535`, recette de `docs/testing.md` § *Prérequis Playwright local*, backend arrêté par son PID) : **575 passés, 7 échoués, 20 ignorés** (26,1 min) ; les sept échecs sont exactement ceux de la KF-029 (#97) du tableau de `docs/testing.md` § *Les échecs attendus*, jugés fichier par fichier : `mode-expert.spec.ts:26` et `:41`, `onboarding-path-b.spec.ts:65` et `:92`, `onboarding.spec.ts:57`, `:77` et `:150` ; aucun échec de pollution, aucun autre fichier. Vert au sens de la règle.
 
+**Après la revue de code P2 ciblée (Haiku)** : commit `69f1e5095` (limite (5) : condition d'un `while`, lignes `///` seulement : 0 ligne hors `///` dans `git diff -U0 bca9835db..HEAD`). Contrôles joués après ce commit, journaux `s535/revue-fmt.log` (`cargo fmt --all -- --check`, exit 0), `revue-clippy.log` (`cargo clippy -p kesh-db --tests -- -D warnings`, exit 0), `revue-binaire.log` (`opening_types_sous_verrou_lexical` : 10 sur 10, exit 0). **Chronologie** : le rejeu M3-bis a démarré à 18:26:39, deux secondes après `bca9835db` ; sans effet sur le verdict (le rejeu ne dépend que du texte de `journal_entries.rs`, restauré et vérifié propre).
+
 **Écarts** : gate distant remplacé par le local (ci-dessus) ; `kesh_535` migrée et seedée par l'agent ; recette visuelle sans objet (aucun contrôle visible ne change, AC-12) ; manuel inchangé.
 
 ### File List
@@ -135,6 +137,7 @@ Journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e53/s535/` : `mutations/M1.log
 
 ## Change Log
 
+- 2026-11-28 — **Clôture** : revue de code P1 (Opus) 0/0/2/3, puis P2 ciblée (Haiku) 0/0/0/4 sur le dernier commit de remédiation ; LOW de texte corrigés (`69f1e5095`, journaux de contrôle, chronologie, prompt versionné). Aucune passe de plus. Statut `done` ; la fusion dans l'epic revient à l'orchestrateur.
 - 2026-11-28 — **Développement terminé, statut `review`** (Sonnet 5.5). Lots A, B, C livrés ; M1 à M4 jouées ; gates locaux verts (test-fast 7 117/7 117, gate-ci 7 136 passés, Vitest 5 965/5 965, E2E 575 passés et sept échecs de la KF-029) ; gate distant remplacé par le local. Revue de code P1 (Opus) 0/0/2/3 : F1 et F2 réglés par cette clôture, F3 rejeu `--no-fail-fast`, F4 deux limites écrites (`bca9835db`, passe ciblée à venir), F5 sans action.
 - 2026-11-28 — **Validation terminée** : P1 (Opus) 0/0/3/9, P2 (Sonnet) 0/0/1/3, P3 (Opus) 0/0/1/5, P4 (Sonnet) 0/0/0/5, toutes remédiées ; dérogation du Project Lead du 2026-11-28 au choix du lot. P4 : F2 commandes d'AC-5 sûres pour le shell et chaîne désignée, F3 citation `:215-219`, F4 prompt P4 versionné ; F1 (dérogation) portée par l'orchestrateur ; F5 sans défaut, à surveiller en revue (taille du test du lot C). Statut `ready-for-dev`.
 - 2026-11-28 — **F1 (P3) : dérogation du Project Lead** (2026-11-28) : le lot P4 (#1653, #1656, #1657) est conservé contre la règle « priorité puis ancienneté » ; #1580, #1590 et #1591 (P3) passent à l'Epic 67. F1 de la validation P3 est résolu par cette décision.
