@@ -678,7 +678,7 @@ describe('fiche — refus d’écran périmé et lot confirmé (revue P1)', () =
 		await fireEvent.click(v.getByTestId('supplier-invoice-unvalidate-confirm'));
 		const err = await v.findByTestId('supplier-invoice-unvalidate-error');
 		expect(err.textContent?.trim()).toBe(
-			'L’exercice postérieur « Exercice 2027 » est clôturé : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.',
+			'L’exercice postérieur « Exercice 2027 » est clôturé (le plus proche) : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.',
 		);
 	});
 });

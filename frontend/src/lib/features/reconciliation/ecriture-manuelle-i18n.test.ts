@@ -80,9 +80,11 @@ describe('Écriture manuelle — replis et catalogues (Story 34-3)', () => {
 		expect(fr.get('reconciliation-manual-modal-title')).toBe('Écriture manuelle');
 		expect(fr.get('reconciliation-manual-submit')).toBe("Passer l'écriture");
 		const attendu: Record<string, [string, string, string]> = {
-			'de-CH': ['Manuelle Buchung', 'Manuelle Buchung', 'Buchung erfassen'],
+			// Story 58-4 (#324, D6-bis) : « Passer l'écriture » se dit Buchen / Contabilizza /
+			// Post entry partout (une seule traduction par langue).
+			'de-CH': ['Manuelle Buchung', 'Manuelle Buchung', 'Buchen'],
 			'en-CH': ['Manual entry', 'Manual entry', 'Post entry'],
-			'it-CH': ['Registrazione manuale', 'Registrazione manuale', 'Registra'],
+			'it-CH': ['Registrazione manuale', 'Registrazione manuale', 'Contabilizza'],
 		};
 		for (const [locale, [bouton, titre, valider]] of Object.entries(attendu)) {
 			const c = catalogueDe(RACINE_FTL, locale);

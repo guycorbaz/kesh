@@ -178,7 +178,6 @@ homepage-reminders-count = { $n } facture(s) à rappeler
 homepage-bank-title = Comptes bancaires
 homepage-bank-empty = Aucun compte bancaire.
 homepage-bank-empty-guided = Aucun compte bancaire configuré. Ajoutez votre compte pour importer vos relevés.
-homepage-bank-no-transactions = Aucune transaction importée
 homepage-bank-action = Configurer
 
 # Paramètres (Story 2.4)
@@ -328,6 +327,7 @@ journal-entry-form-diff = Différence
 journal-entry-form-balanced = Équilibré
 journal-entry-form-unbalanced = Déséquilibré
 journal-entry-form-submit = Valider
+journal-entries-form-submit-edit = Valider
 journal-entry-form-cancel = Annuler
 journal-entry-form-incomplete-line = Ligne incomplète
 journal-entry-form-amount-ambiguous = Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'234 pour mille deux cent trente-quatre, ou 1.2340 pour un franc vingt-trois et quatre dixièmes de centime.
@@ -478,8 +478,8 @@ journal-entries-delete-blocked-reversed = Cette écriture a été contre-passée
 journal-entries-edit-conflict = Cette écriture a été modifiée entre-temps : la fiche a été rechargée.
 journal-entries-line-account-unusable = Compte archivé ou non imputable — à remplacer
 journal-entries-modify-blocked-fiscal-year-closed = L’exercice de cette écriture est clôturé : elle est figée. Corrigez-la par une contre-passation.
-journal-entries-modify-blocked-later-fiscal-year-closed = L’exercice postérieur { $name } est clôturé, et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
-error-later-fiscal-year-closed = L’exercice « { $name } », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
+journal-entries-modify-blocked-later-fiscal-year-closed = L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
+error-later-fiscal-year-closed = L’exercice « { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
 journal-entries-modify-blocked-period-locked = La période est verrouillée jusqu’au { $date } : cette écriture, datée dans la période, reste figée. Corrigez-la par une contre-passation.
 journal-entries-modify-blocked-detached-settlement = Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, il reste figé. Corrigez-le par une contre-passation.
 journal-entries-modify-blocked-lettered = Cette écriture est lettrée : délettrez-la d’abord.
@@ -1233,7 +1233,7 @@ error-fiscal-year-close-earlier-open = Clôturez d’abord l’exercice « { $na
 # Story 29-1b (#232) — contre-passation au début de l'exercice suivant.
 error-next-fiscal-year-missing = Aucun exercice ne suit l’exercice « { $name } » : créez l’exercice suivant, puis recommencez.
 error-next-fiscal-year-closed = L’exercice suivant, « { $name } », est clôturé : la contre-passation ne peut pas y être datée.
-error-fiscal-year-create-later-closed = L’exercice « { $name } », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent.
+error-fiscal-year-create-later-closed = L’exercice « { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent.
 error-fiscal-year-create-later-mono-currency = L’exercice « { $name } », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui.
 # Story 37-1 (AC-3) — réglage multi-devises et comptes de différence de change.
 error-multi-currency-irreversible = Le mode multi-devises est activé et ne se désactive pas.
@@ -1364,7 +1364,7 @@ error-opening-complement-date-locked = La date du jour tombe dans la période ve
 error-opening-complement-no-retained-earnings = Aucun compte en service ne porte le rôle « Bénéfice/perte reporté » : attribuez-le dans le plan comptable, la contrepartie du complément y est portée.
 error-opening-complement-retained-earnings-not-postable = Le compte de bénéfice reporté n’est pas imputable : rendez-le imputable dans le plan comptable.
 error-opening-complement-account-invalid = Le compte { $account } est inconnu, archivé ou non imputable.
-error-opening-complement-retained-earnings-line = Le compte { $account } est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d'ouverture, il ne reçoit pas de solde saisi.
+error-opening-complement-retained-earnings-line = Le compte { $account } est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d’ouverture, il ne reçoit pas de solde saisi.
 error-opening-complement-not-balance-account = Le compte { $account } est un compte de résultat : seuls les comptes de bilan se complètent.
 error-opening-complement-account-moved = Le compte { $account } a déjà des mouvements : corrigez-le dans le journal, en modifiant l’écriture, par une contre-passation ou une écriture de correction.
 error-opening-complement-no-lines = Saisissez au moins un compte à compléter.
@@ -3381,7 +3381,7 @@ supplier-invoices-err-stale = Cette facture a été modifiée entre-temps : rech
 supplier-invoices-unvalidate-batch-warning = Cette facture figure dans le lot de paiement n° { $batch }, confirmé le { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = Cette facture figure dans le lot de paiement confirmé n° { $batch }.
 supplier-invoices-unvalidate-batch-warning-action = Si la banque a exécuté cet ordre, la facture a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.
-supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’exercice postérieur « { $name } » est clôturé : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.
+supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’exercice postérieur « { $name } » est clôturé (le plus proche) : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.
 supplier-invoices-err-invoice-date-plain = Saisissez la date de la facture.
 # Story 30-2b (#685) — la facture se crée à côté du document (page `/supplier-invoices/new`,
 # composant `SupplierInvoiceForm`). Les 23 clés du formulaire de complétion en ligne de la page
@@ -3805,7 +3805,7 @@ audit-log-action-supplier-invoice-updated = Brouillon de facture fournisseur mod
 audit-log-action-supplier-invoice-validated = Facture fournisseur validée
 audit-log-action-supplier-invoice-unvalidated = Facture fournisseur repassée en brouillon
 audit-log-action-supplier-invoice-deleted = Brouillon de facture fournisseur supprimé
-audit-log-action-supplier-invoice-duplicate-confirmed = Doublon de facture fournisseur confirmé
+audit-log-action-supplier-invoice-duplicate-confirmed = Facture fournisseur enregistrée malgré un doublon signalé
 audit-log-action-imported-supplier-invoice-created = Document importé
 audit-log-action-imported-supplier-invoice-completed = Document traité (facture créée)
 audit-log-action-imported-supplier-invoice-discarded = Document retiré de la liste
