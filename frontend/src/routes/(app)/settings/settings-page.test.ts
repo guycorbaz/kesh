@@ -584,6 +584,19 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			expect(updateCompanyAddressMock).toHaveBeenCalledTimes(1);
 		});
 
+		// Story 58-5 (#1015) — l'avis « Repris de l'enregistrement entre-temps » se coupe aussi dans son
+		// cadre (`wrap-anywhere`, `CompanyConflictNotice.svelte:43`). Mutation : le retirer de la seule
+		// ligne 43. Garde de classe : la preuve de l'effet est la mesure du navigateur (recette).
+		it('#1015 — l’avis de fusion se coupe dans son cadre (wrap-anywhere)', async () => {
+			const { getByTestId, findByTestId } = await ouvrir(
+				relue({ addressStructured: { ...ADRESSE, street: 'x'.repeat(200) } }),
+			);
+			await saisir(getByTestId, 'settings-company-address-postal-code-input', '1003');
+			await fireEvent.click(getByTestId('settings-company-address-save'));
+			const avis = await findByTestId('settings-company-address-conflict-merged-street');
+			expect(avis.classList.contains('wrap-anywhere')).toBe(true);
+		});
+
 		it('AC-5 ter — fusion : la rue de l’autre est reprise, le NPA saisi reste, le second clic écrit les deux (M6)', async () => {
 			const { getByTestId, findByTestId, queryByTestId } = await ouvrir(
 				relue({ addressStructured: { ...ADRESSE, street: 'Avenue Neuve' } }),
@@ -698,6 +711,20 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			await fireEvent.click(getByTestId('settings-company-email-save'));
 			await vi.waitFor(() => expect(updateCompanyEmailMock).toHaveBeenCalledTimes(2));
 			expect(updateCompanyEmailMock.mock.calls[1][0]).toEqual({ email: 'moi@test.ch', version: 9 });
+		});
+
+		// Story 58-5 (#1015) — l'avis « Enregistré entre-temps » d'une adresse e-mail de 320 caractères
+		// sans espace se coupe dans son cadre (`wrap-anywhere`, `CompanyConflictNotice.svelte:37`) :
+		// sans lui, le `flex-1` qui le porte s'élargit au mot. Mutation : le retirer de la seule
+		// ligne 37. Garde de classe : la preuve de l'effet est la mesure du navigateur (recette).
+		it('#1015 — l’avis « Enregistré entre-temps » d’une valeur de 320 caractères se coupe (wrap-anywhere)', async () => {
+			const longue = `${'x'.repeat(300)}@${'d'.repeat(14)}.ch`;
+			const { getByTestId, findByTestId } = await ouvrir(relue({ email: longue }));
+			await saisir(getByTestId, 'settings-company-email-input', 'moi@test.ch');
+			await fireEvent.click(getByTestId('settings-company-email-save'));
+			const avis = await findByTestId('settings-company-email-conflict-changed-email');
+			expect(avis.textContent).toContain(longue);
+			expect(avis.classList.contains('wrap-anywhere')).toBe(true);
 		});
 
 		it('la valeur vidée ailleurs se dit « (vide) »', async () => {
