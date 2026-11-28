@@ -1,6 +1,6 @@
 # Story 58-6 : Tests frontend de la réconciliation — dix trous de couverture et une garde morte (#1078, #1079, #1080, #1082, #1083, #1084, #1088, #1090, #1091, #1093)
 
-Status: ready-for-dev (validation terminée : P1 Opus 0/0/4/6, P2 Sonnet 0/0/0/7, remédiées)
+Status: review (développement terminé le 2026-11-28 ; validation : P1 Opus 0/0/4/6, P2 Sonnet 0/0/0/7, remédiées)
 
 *Fiche rédigée le 2026-11-28 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-58-6`, branche
 `story/58-6-tests-frontend-reconciliation` partie de `epic/65-nettoyage-suite` / `main` à `287deea33` (v0.20.1). Fichier d'epic :
@@ -183,22 +183,52 @@ sont ouvertes ; **aucune n'est déjà corrigée, aucune ne révèle de défaut d
 
 ### Agent Model Used
 
-*(à remplir au développement)*
+Sonnet 5.5 (agent de développement, workflow `bmad-dev-story`, 2026-11-28).
 
 ### Debug Log References
 
 - `kesh-gate-logs/e65/58-6/mutation-1079-manual.log` : mutation de contrôle de la rédaction (1 rouge sur 17).
+- `kesh-gate-logs/e65/58-6/mutations/` : un journal par mutation, index dans `LISEZMOI-mutations.md`.
+- `kesh-gate-logs/e65/58-6/e2e-cibles-1.log` (E2E ciblés), `repeat-10-rejet.log`, `repeat-3-35-7.log`, `front-lint.log`, `front-unit.log`, `gate-distant.log`.
 
 ### Completion Notes List
 
-*(à remplir)*
+**Ce qui a été fait (AC1 à AC20 tenus).** Tests : #1079 (valeur nulle avant texte, Manual et Éclater), #1080 (espion `keepOfferedCounterparty` `vi.mock` de fichier ; Éclater à trois lignes, test renommé), #1083 (trois lignes, lignes 2 et 3 sur la banque, « Ligne 2 »), #1084 (numéro complet puis Tab), #1093 (trois cochées dont une signalée ; toutes signalées, 2 et 3), #1088 (`group-settlement-button` dans le `it.each` d'invariant, puis retrait de la garde `!current` : `confirmGesture` = `runGesture(gesture)`, doc-comment réécrit ; seul code de production touché), #1078 (assertion reliée au libellé affiché, commentaire sur ce qu'elle ne prouve pas), #1082 (vrais clics, y compris les jumeaux `manual-entry:133`, `split`, `group` ×3 ; aucun site n'a dû rester en `dispatchEvent`), #1090 (`cliquerHors` : attente des animations puis un seul clic ; repli à 100 ms non nécessaire), #1091 (motif `/^\s*1\s+\D/`, jumeaux `reject-unmatched`, `show-older` en `\b100\b` et `\b500\b`). Le `grep` de T4 (`confirmGesture|défensives`) ne rend plus que des comptes rendus historiques, non réécrits.
+
+**Preuve du rouge (AC11), verdict par mutation** (journaux cités ci-dessus) :
+- AC2 `void kept;` : rouge sur `submit.disabled` (1 sur 17). AC3 Manual (`const kept = counterpartyId`) : rouge sur l'espion. AC3 Éclater (boucle supprimée) : rouge (4 tests). AC5 boucle à une ligne : rouge (3). AC5 validation à rebours : rouge (test neuf + V-c). AC6 branche `Tab` : rouge. AC10 `Math.min(…, 2)` : rouge (2 tests neufs, 1→1 et 2→2 restent verts) ; `flagged.slice(0, 1)` : rouge (2 tests neufs). AC7 sans `pendingGesture = null` : rouge pour les **cinq** gestes (condition du retrait remplie).
+- AC4, AC13, AC15 à AC18 (`pointer-events-none` sur le `<li>`) : rouge, 15 tests à vrai clic ; la copie ancienne (`dispatchEvent`) de `manual-entry` reste verte.
+- AC9, AC14, AC19, AC20 (`+ 9`, `proposals.length * 10`, `PROPOSALS_MAX_LIMIT * 10`) : jouées **ensemble** ; rouge sur les 4 tests neufs, vert sur les 3 copies anciennes ; AC19 et AC20 vivent dans un seul test, non séparables.
+- AC1 (`filteredAccounts[0].id` envoyé) : rouge pour le neuf ; l'ancien rougit aussi (pas de discrimination ancien/neuf revendiquée, conforme à la fiche).
+- **AC8 : la mutation de la fiche (ignorer la première fermeture dans `onOpenChange`) ne se reproduit pas telle quelle** : elle casse aussi le bouton *Annuler* (échec à la l. 256, avant `cliquerHors`), si bien que l'ancien test rougit autant que le neuf. **Mutation de repli, acceptée par l'orchestrateur** : `onInteractOutside` du `Dialog.Content` ignore le premier clic hors ; rouge pour les 2 tests neufs, vert pour les 2 anciens (boucle de clics) : c'est la démonstration de #1090.
+- **Mutation qui SURVIT** : AC5, `break` après la première écriture de l'effet d'Éclater (49 verts). Mutant équivalent : l'effet lit `splits[i]` (réactif) et se rejoue après l'écriture, vidant la ligne 3. **Aucune preuve revendiquée** pour elle ; les deux autres mutations de l'AC5 portent la preuve.
+- Mutations restaurées par `git checkout --` puis `touch`, `git status` contrôlé ; journaux dans `kesh-gate-logs/e65/58-6/mutations/`.
+
+**Rejeux (AC8)** : `reconciliation-already-booked-reject.spec.ts --repeat-each=10` : 20 passés, 0 rouge (1,4 min) ; test 35-7 de `reconciliation-manual-entry.spec.ts` `--repeat-each=3` : 3 passés.
+
+**Gates exécutés** : Vitest ciblé par fichier (17 + 49 + 62 + 107, tous verts) ; `npm run check` 0 erreur (30 avertissements préexistants) ; `lint-i18n-ownership` PASS ; `npm run test:unit` complet **333 fichiers, 5894 tests, tous verts** ; `npm run build` ok ; E2E ciblés sur les six specs (backend 3656, base `kesh_e2e_586`, `--workers=1`) : 36 passés. **Gate distant** (idefix, `gate-distant.sh story/58-6-tests-frontend-reconciliation tout`, run `20261128-154831-story_58-6-tests-frontend-reconciliation-tout`, au dernier commit de code `d595d3fe6`, journaux `kesh-gate-logs/idefix/<run>/`) : `test-fast` code 0 (7006 tests, 7006 passés, 19 ignorés), `gate-ci` code 0, `front` code 0, **E2E : 563 passés, 7 échecs** (29,4 min), exactement les sept de la KF-029 (#97), comparés ligne à ligne au tableau de `docs/testing.md` § *Les échecs attendus* : `mode-expert.spec.ts:26` et `:41`, `onboarding-path-b.spec.ts:65` et `:92`, `onboarding.spec.ts:57`, `:77` et `:150` ; aucun autre fichier rouge. Vert au sens de la doc. **Gate Rust non lancé : aucun fichier Rust modifié** (le `tout` d'idefix inclut test-fast et gate-ci par construction ; leur résultat n'est pas une preuve de cette story).
+
+**Écarts déclarés.**
+1. **Écart à la consigne « Edit seulement »** : le premier bloc de modifications de `ManualMatchModal.test.ts` (T1) est passé par un script Python de remplacement, non par l'outil Edit ; tout le reste par Edit. Le diff est ordinaire, relu et éprouvé par Vitest et par les mutations.
+2. AC8 : voir ci-dessus (mutation de la fiche non reproductible, repli accepté).
+3. Les numéros de ligne de la fiche pour les mutations de `ReconciliationProposals.svelte` ont bougé (rejet l. 609, textes « more » l. 920 et « capped » l. 942).
+4. Pour les mutations E2E, le backend est un binaire déjà compilé (`kesh-rel0201`, même code Rust que `main` à `287deea33`, lu seulement) copié sous `/tmp/kesh-e2e-586/`, non un `cargo build` du worktree.
+5. Des copies temporaires des anciennes specs (`zz-old-*`, non suivies) ont servi à montrer qu'elles restent vertes sous mutation ; supprimées, jamais commitées.
+
+**Issues à ouvrir** : aucune (#1780 et #1781 existent déjà pour les sites hors module). **Recette visuelle** : sans objet (aucun contrôle visible touché).
 
 ### File List
 
-*(à remplir)*
+- `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte` (retrait de la garde de `confirmGesture`, doc-comment)
+- `frontend/src/lib/features/reconciliation/ManualMatchModal.test.ts`, `TransactionSplitModal.test.ts`, `ReconciliationProposals.test.ts`
+- `frontend/src/lib/features/journal-entries/AccountAutocomplete.test.ts`
+- `frontend/tests/e2e/reconciliation-already-booked-reject.spec.ts`, `reconciliation-manual-entry.spec.ts`, `reconciliation-reject-unmatched.spec.ts`, `reconciliation-show-older.spec.ts`, `reconciliation-split.spec.ts`, `reconciliation-group.spec.ts`
+- `_bmad-output/implementation-artifacts/58-6-tests-frontend-reconciliation.md`, `sprint-status.yaml`
+- Aucun `.rs`, aucun `.ftl`, aucune migration.
 
 ## Change Log
 
 - 2026-11-28 — Fiche rédigée (Sonnet 5.5), statut `drafted` ; validation à lancer par l'orchestrateur (alternance de modèles, première passe jamais à Haiku ; le prompt nomme le manuel et exige les axes exercés / non exercés).
 - 2026-11-28 — Validation P1 (Opus) : 0/0/4/6, remédiée (F1 mutation AC3 Manual ; F2 mutation AC10 ; F3 mutation du vrai clic ; F4 sites jumeaux du module en AC15 à AC18, site hors module en issue ; F5 AC2 sans condition ; F6 AC8 et D5 ; F7 numéros de ligne ; F8 `vi.mock` de fichier ; F9 angle mort des rappels, une issue ; F10 AC12 et recette visuelle sans objet). Rapport : `kesh-gate-logs/e65/58-6/58-6-validation-p1.md`.
 - 2026-11-28 — **Fin de la validation** : P1 Opus 0/0/4/6, puis P2 Sonnet 0/0/0/7 ; les sept LOW de la P2 sont corrigés dans la fiche (F1 volet *Éclater* de l'AC2 exempté, test de la l. 553 renommé ; F2 mutation du message de la première ligne ; F3 mutation `pointer-events-none` et sort d'un site au vrai clic impossible ; F4 #1780 et #1781, `reconciliation-show-older.spec.ts` en AC19 et AC20 ; F5 commentaire de `reconciliation-split.spec.ts:145` et grep de T4 ; F6 attente par sondage de `destructive-buttons.spec.ts` ; F7 numéros de ligne). Aucune passe de plus (aucun code de production touché par la remédiation). Statut : `ready-for-dev`.
+- 2026-11-28 — **Développement terminé** (Sonnet 5.5, `bmad-dev-story`), statut `review` : AC1 à AC20 tenus ; mutations nommées toutes rouges, sauf une mutation de l'AC5 (`break`, mutant équivalent, survit, sans preuve revendiquée) ; AC8 prouvé par la mutation de repli (celle de la fiche ne se reproduit pas) ; garde de #1088 retirée (cinq gestes rouges sans `pendingGesture = null`) ; rejeux `--repeat-each=10` 20/20 et `--repeat-each=3` 3/3 ; gate distant au commit `d595d3fe6` : E2E 563 passés, sept échecs KF-029 seuls. Écart déclaré : un script Python de remplacement employé une fois sur `ManualMatchModal.test.ts`. Revue de code à lancer par l'orchestrateur.
