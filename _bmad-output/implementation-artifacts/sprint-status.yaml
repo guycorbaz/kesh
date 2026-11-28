@@ -1351,7 +1351,7 @@ development_status:
 
   # 2026-11-28 — Epic 65 : suite de l'Epic 58 (58-4 à 58-6 sorties de l'Epic 58 réduit, décision du Project Lead du 2026-11-27), pour la release du vendredi 2026-12-04. Fichier d'epic : planning-artifacts/epic-65-nettoyage-suite.md.
   epic-65: backlog
-  58-4-textes-interface-i18n: drafted  # 2026-11-28 fiche rédigée (Sonnet 5.5), Epic 65 ; validations P1 (Opus) 0/1/10/7, P2 (Sonnet) 0/0/5/11, P3 (Opus) 0/0/3/11 remédiées ; 8 issues retenues (#324, #339 liste des factures et invoices/new, #844, #861, #873, #908, #1049, #1491), #1086 (replis : coût L) et #874 (seuil de 80 dépassé, avec #1783 : story de traduction italienne) sorties ; catalogues des quatre locales
+  58-4-textes-interface-i18n: ready-for-dev  # 2026-11-28 fiche rédigée (Sonnet 5.5), Epic 65 ; validations P1 (Opus) 0/1/10/7, P2 (Sonnet) 0/0/5/11, P3 (Opus) 0/0/3/11, P4 (Sonnet) 0/0/1/9, P5 (Opus) 0/0/2/6, P6 (Sonnet) 0/0/0/4 remédiées ; 8 issues retenues (#324, #339 liste des factures et invoices/new, #844, #861, #873, #908, #1049, #1491), #1086 (replis : coût L) et #874 (seuil de 80 dépassé, avec #1783 : story de traduction italienne) sorties ; catalogues des quatre locales
   58-5-cosmetique-ecrans: backlog  # → Epic 65 (2026-11-28) ; 10 issues ; recette visuelle
   58-6-tests-frontend-reconciliation: backlog  # → Epic 65 (2026-11-28) ; 10 issues
   epic-65-retrospective: optional
