@@ -445,6 +445,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
  * **Fusion d'origin/main dans epic/50 (2026-11-24)** : 140 (PayPal) + 2 (48-12b) = **142**, `conforme`
  * 119 + 2 = **121**, provisoires, à confirmer par la garde.
  *
+ * **142 → 143** (Story 53-1a, #1355) : `entryDuplicateText` (`journal-entries/entry-submit-state.ts`, par
+ * `i18nMsg`) ; `conforme` **121 → 122**, relevés par la garde (« expected 143 to be 142 »).
+ *
  * **130 → 131** (Story 46-2) : `toggleLabel` (`reports/GroupedReportRows.svelte`, tout par
  * `i18nMsg`) ; `ecartee` **21**, `conforme` **109 → 110**, relevés par la garde
  * (`kesh-gate-logs/s46-2/front-test-unit.log`), non additionnés.
@@ -468,6 +471,7 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `progressLabel` de la 38-12b ; `conforme` **124 → 126**, relevés par la garde (« expected 147 to be 0 »).
 // **147 → 149** (reprise de main à 1e23edb55, Epics 49 et 50 : 140 → 142 de son côté) ; `conforme`
 // **126 → 128**, confirmés par la garde (`kesh-gate-logs/s40-m2d/compteurs-3.log`).
+// **149 → 150** (Story 53-1a, #1355) : `entryDuplicateText` ; `conforme` **128 → 129**, à confirmer par la garde.
 // **147 → 149** (fusion d'epic/40-stripe, 38-12b, dans epic/39-wise, après la 39-11d) : les libellés Wise de la
 // 39-11d et ceux de la 38-12b ensemble ; `conforme` **126 → 128**, relevé par la garde (« expected 149 to be 147 »).
 // **149 → 159** (Story 39-11d2, revue Wise à l'écran) : `wiseProposalKindLabel`,
@@ -497,13 +501,20 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **168** (fusion anticipée de pr/39-wise-v2 dans pr/46-rapports-groupes-v2, 2026-11-26) : 163 (pr/39) + 5
 // (Epic 46 : `toggleLabel`, `fxText`, `typeLabel`, `proposalMessageText`, `kindLabel`) ; `conforme` **146**
 // (141 + 5), `ecartee` **22** ; confirmés par la garde (`kesh-gate-logs/s46-pr2/compteurs-1.log`).
+// **169** (reprise de main à 0e99cd2db dans story/53-6, 2026-11-27) : 168 (main) + 1 (53-1a, `entryDuplicateText`) ;
+// `conforme` **147** (146 + 1), `ecartee` **22** ; confirmés par la garde (`kesh-gate-logs/e53/s536a/fusion-compteurs.log`).
+// **169 → 170** (Story 53-6a, #1674) : `vatText` (`reconciliation/CancelReconciliationDialog.svelte`,
+// par `i18nMsg`) ; `conforme` **147 → 148**, relevés par la garde (« expected 170 to be 169 »,
+// `kesh-gate-logs/e53/s536a/t5-vitest-gardes.log`).
 // **171** (fusion de pr/46-rapports-groupes-v2, ecf6cf835, dans epic/55-navigation, 2026-11-26) : 168 (pr/46)
 // + 3 (Epic 55 : `keepDisplay`, `entryDocumentKindLabel`, `entryDocumentItemLabel`) ; `conforme` **149** (146 + 3),
 // `ecartee` **22**, confirmés par la garde (`kesh-gate-logs/s55-revue/fusion/gardes-1.log`).
 // **172** (story 64-1, revue P2, lot L2-1/L2-4, 2026-11-28) : 171 + 1 (`hasOwnLabel` de
 // `vat-rates.distinct.ts`, booléen, aucun texte rendu) ; `conforme` **150** (149 + 1), `ecartee` **22**,
 // confirmés par la garde (`$GATE_LOGS/e64/rem/garde-libelles-1.log`).
-const CANDIDATES_ATTENDUES = 172;
+// **174** (reprise de la 0.20.1 dans epic/53-ecritures-justes, 2026-11-28) : 172 (main) + 2 (53-1a `entryDuplicateText`,
+// 53-6a `vatText`) ; `conforme` **152** (150 + 2), `ecartee` **22** ; à confirmer par la garde.
+const CANDIDATES_ATTENDUES = 174;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1020,7 +1031,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 150 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 152 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
