@@ -1,6 +1,6 @@
 # Story 58-5 : Cosmétique des écrans — colonnes collées, débordements, contraste (#253, #933, #1008, #1015, #1016, #1153, #1154, #1184, #1549)
 
-Status: review
+Status: done (close le 2026-11-28 ; validation en six passes ; revue P1 Sonnet 0/0/1/5, P2 ciblée Haiku 0/0/1/0, P3 ciblée Haiku 0/0/0/1 ; E2E complet à 8c1a9d63f : 565 passés + 7 KF-029)
 
 *Fiche rédigée le 2026-11-28 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-58-5`, branche
 `story/58-5-cosmetique-ecrans` partie de `main` à `287deea33` (v0.20.1). Epic 65 (nettoyage, suite de l'Epic 58), release visée : vendredi 2026-12-04
@@ -285,3 +285,4 @@ Production : `BankImportUpload.svelte`, `bank-import/[id]/+page.svelte`, `Reconc
 - 2026-11-28 — **Validation terminée (entrée finale).** Six passes, contexte frais, modèles alternés : P1 Opus 0/1/6/7, P2 Sonnet 0/1/5/6, P3 Opus 0/0/2/9, P4 Sonnet 0/0/1/7, P5 Opus 0/0/1/9, P6 Sonnet 0/0/0/8. **#996 est sortie de la story** (décision du Project Lead du 2026-11-28, après le HIGH de la P2 né de la remédiation de la P1 ; elle aura sa propre story dans l'Epic 65) ; la story compte neuf issues, #1549 comprise. **Recyclage mineur à la P3** (P3-1, né du correctif P2-2 ; P3-2, reste du correctif P2-4), déclaré ; aucun défaut de conception d'origine pris en défaut au-delà. **Les huit LOW de la P6 sont corrigés dans la fiche** (P6-1 `:290`, P6-2 `:43`, P6-3 test `V13`, P6-4 mutations `th`, P6-5 `gap-3`, P6-6 `data-testid` du `tablist` à ajouter, P6-7 justification de `wrap-anywhere`, P6-8 prompts P1 à P6 versionnés à côté de la fiche), sans passe de plus. Statut : `ready-for-dev`.
 
 - 2026-11-28 — **Revue P1 (Sonnet) : 0/0/1/5, M1 remédié.** M1 (MEDIUM, colonne Montant de la réconciliation à la ligne à 1280 px) corrigé, mutation et capture « après » ci-dessus. Les cinq LOW sont sans action. Statut : `review`.
+- 2026-11-28 : **story close** (orchestrateur). Revue P1 (Sonnet) 0/0/1/5 : M1 (Montant qui passe à la ligne à 1280 px) remédié au commit `8c1a9d63f` ; P2 ciblée (Haiku) 0/0/1/0 : mutation de l’assertion neuve non journalisée — jouée par l’orchestrateur (`mutations/M-1016-nowrap.log` : 1 échec sur 105, restauré) ; P3 ciblée (Haiku) 0/0/0/1 (libellé du décompte de restauration). Gates de clôture : frontend complet et E2E complet (idefix, run `20261128-201408`) à `8c1a9d63f` : 565 passés, 7 échecs = KF-029, 20 ignorés. #996 sortie vers sa propre story (décision du Project Lead).
