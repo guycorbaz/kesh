@@ -193,6 +193,8 @@ settings-field-org-type = Tipo di organizzazione
 settings-field-instance-language = Lingua dei documenti
 settings-field-accounting-language = Lingua contabile
 search-coming-soon = Ricerca presto disponibile
+layout-search-placeholder = Cerca…
+layout-footer-disclaimer = Kesh v{ $version } — Software libero (EUPL 1.2). I dati non sostituiscono una fiduciaria.
 
 # Misc i18n (Story 2.4 review)
 loading = Caricamento...

@@ -35,6 +35,10 @@
 
 	<!-- Footer disclaimer FR7 -->
 	<footer class="mt-8 text-center text-xs text-text-muted">
-		Kesh v{appVersion.value} &mdash; Logiciel libre (EUPL 1.2). Les donn&eacute;es ne remplacent pas un fiduciaire.
+		{i18nMsg(
+			'layout-footer-disclaimer',
+			'Kesh v{ $version } — Logiciel libre (EUPL 1.2). Les données ne remplacent pas un fiduciaire.',
+			{ version: appVersion.value }
+		)}
 	</footer>
 </div>

@@ -342,7 +342,7 @@
 			<Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
 			<Input
 				type="search"
-				placeholder="Rechercher..."
+				placeholder={i18nMsg('layout-search-placeholder', 'Rechercher…')}
 				class="pl-10"
 				readonly
 				onfocus={handleSearchFocus}
@@ -493,7 +493,11 @@
 
 	<!-- Footer discret -->
 	<footer class="border-t border-border px-4 py-2 text-center text-xs text-text-muted">
-		Kesh v{appVersion.value} &mdash; Logiciel libre (EUPL 1.2). Les données ne remplacent pas un fiduciaire.
+		{i18nMsg(
+			'layout-footer-disclaimer',
+			'Kesh v{ $version } — Logiciel libre (EUPL 1.2). Les données ne remplacent pas un fiduciaire.',
+			{ version: appVersion.value }
+		)}
 		{#if modeState.value === 'expert'}
 			<span class="ml-4">{i18nMsg('shortcut-new-entry', 'Ctrl+N : Nouvelle écriture')}</span>
 		{/if}
