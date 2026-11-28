@@ -1,6 +1,6 @@
 # Story 58-5 : Cosmétique des écrans — colonnes collées, débordements, contraste (#253, #933, #1008, #1015, #1016, #1153, #1154, #1184, #1549)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-11-28 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-58-5`, branche
 `story/58-5-cosmetique-ecrans` partie de `main` à `287deea33` (v0.20.1). Epic 65 (nettoyage, suite de l'Epic 58), release visée : vendredi 2026-12-04
@@ -243,11 +243,28 @@ son ratio dans son nom de fichier ou le Dev Agent Record.
 
 ### Agent Model Used
 
+Sonnet 5.5 (`bmad-dev-story`, 2026-11-28).
+
 ### Debug Log References
+
+Journaux sous `/home/gcorbaz/devel/kesh-gate-logs/e65/58-5/` : `mutations/` (36 journaux), `captures/` (avant/après), `logs/` (builds, grep #253 avant), script de capture `frontend/tests/captures-58-5/` (non versionné, exclu par `.git/info/exclude`).
 
 ### Completion Notes List
 
+- **Commits** : `e2248cca1` (#253), `c74183dd1` (colonnes, libellé, manuel), `7b22e9b70` (débordements), `9ddf55a16` (test des chips mesuré sur les deux chips choisis). Branche poussée à chaque étape.
+- **Mécanismes confirmés à la capture d'avant (D5)** : #1008 le lien « Solde non disponible » chevauche le nom à 1280 px (tuile étroite) ; #1184 le × recouvre la fin du libellé ; #1015 le `flex-1` de l'e-mail s'élargit au mot (avis et conteneur à 2227 px à 375 px).
+- **Écart avec AC10** : la mesure `scrollWidth <= clientWidth` est vraie par construction avant le correctif (2227/2227, le conteneur s'élargit). La mesure retenue est la largeur de l'avis : **2227 px avant, 270 px après** à 375 px (`1015-mesure-375-*.json`). `document` 1280/375 avant et après (#708, angle mort assumé). La CSS du build contient `.wrap-anywhere{overflow-wrap:anywhere}`.
+- **Ratios (AC1)**, calculés par la formule WCAG avec un script jetable (non par `contrast.ts`) : chip `#1e40af`/blanc **8,72:1** ; badge `#1e40af` sur `bg-primary-light/20` composé (216,230,253) **6,92:1**. L'E2E asserte les valeurs calculées `rgb(30, 64, 175)` / `rgb(255, 255, 255)` sur les deux chips choisis.
+- **AC2** : les trois `disableRules` (`email-templates.spec.ts`, `reminders.spec.ts`, `invoices.spec.ts` avec `button-name`) sont retirés ; les trois tests axe passent (E2E ciblé local) ; aucune violation neuve, donc aucune issue ouverte. `data-testid="email-template-lang-tablist"` ajouté ; test axe neuf des onglets de langue et du badge (modèle personnalisé créé d'abord). `grep -rn "#253" frontend/tests frontend/src` avant : 3 fichiers de tests (`logs/grep-253-avant.txt`) ; après : 11 occurrences dans 4 fichiers de tests (hors le script de capture non versionné), toutes des références de la story (commentaires et titres de ses tests) ; aucune ne cite #253 comme dette ouverte.
+- **Choix** : helper de test partagé `frontend/src/lib/shared/utils/colonnes-espacees.test-helper.ts` (DRY ; fichier de test neuf, non prévu par la fiche) ; manuel : « une candidate, sous la colonne *Proposition* » (`user-manual.tex:3893`), PDF non régénérés ; `libelleFr` non remonté, le test #1153 est dans son `describe`. Le catalogue fr-CH se lit à l'exécution par le backend : un redémarrage est nécessaire pour la recette.
+- **Mutations** : 32 Vitest (une par site de l'AC : 253-dd-onglet ; 933 : 503/604/680/730 td2 et th2, 868 td Montant, th Montant, th Date ; 1016 : td Montant, th Montant, colonne Date, colspan notice, colspan sans candidate ; 1153 : repli, catalogue ; 1154 : td N°, th N°, Auteur ; 1549 : td Montant, th Montant, Référence ; 1008 : max-w, break-words, gap-3 ; 1015 : l.37, l.43 ; 1184 : inconditionnel, jamais) : **32 rouges sur le test nommé**, restauration identique vérifiée. 4 E2E (build + Playwright) : chip type (test « chips sélectionnés »), chip niveau (axe des sélecteurs), onglet de langue et badge (axe neuf) : **4 rouges**. La mutation « 2e colonne » de 1549 (Montant) est la même que le td Montant ; j'ai ajouté Référence (3e colonne).
+- **Vitest ciblés locaux** : 498 tests / 14 fichiers verts avant ajout des tests Homepage/AccountAutocomplete, puis 275 / 6 fichiers verts ; le frontend complet n'a pas été joué localement (consigne : gate complet sur idefix).
+- **Captures** (thème clair, base de démonstration `kesh_585`, 1280 px sauf mention) : #253 email défaut/personnalisé, échéances ; #933 aperçu, doublons, lignes refusées, refus de signe ; #1549 détail ; #1016/#1153 réconciliation et en-tête « Proposition » ; #1154 audit ; #1008 tuile 1280 et 1920 ; #1015 375 et 1280 ; #1184 compte vide, libellé long, champ ; #1096 1400 et 1024. **Écarts de recette** : la capture « 1024 » de #1096 sort à 1280 px (pleine page), non bloquante, l'issue étant déjà corrigée ; en-têtes de-CH/it-CH/en-CH non capturés (catalogues inchangés, vérifié au diff) ; lignes « ressemblent à… » non capturées (angle mort : alias de la version 0.17.3 requis), couvertes par le test Vitest ; compte désactivé de #1184 non capturé (couvert par Vitest) ; l'avis de conflit à 1280 px capturé.
+- **Gates** (idefix, `gate-distant.sh story/58-5-cosmetique-ecrans tout`, tête `9ddf55a16`, dernier commit de code ; journaux `/home/gcorbaz/devel/kesh-gate-logs/idefix/20261128-163324-story_58-5-cosmetique-ecrans-tout/`) : `test-fast` code 0, **7006 tests Rust passés, 19 ignorés** ; `gate-ci` code 0 ; frontend code 0 (`check`, `lint-i18n-ownership`, `test:unit` : **333 fichiers, 5905 tests passés**, `build`) ; **E2E complet : 565 passés, 20 ignorés, 7 échecs**, exactement les sept de la KF-029 (`mode-expert.spec.ts:26`, `:41` ; `onboarding-path-b.spec.ts:65`, `:92` ; `onboarding.spec.ts:57`, `:77`, `:150`), jugés fichier par fichier contre `docs/testing.md` § *Les échecs attendus* ; aucun échec de pollution. Le gate Rust ciblé de la fiche est couvert par le `test-fast` complet. Le gate frontend n'a pas été joué en local.
+
 ### File List
+
+Production : `BankImportUpload.svelte`, `bank-import/[id]/+page.svelte`, `ReconciliationProposals.svelte`, `audit-log/+page.svelte`, `BankAccountsCard.svelte`, `CompanyConflictNotice.svelte`, `AccountAutocomplete.svelte`, `email-templates/+page.svelte`, `invoices/due-dates/+page.svelte`, `crates/kesh-i18n/locales/fr-CH/messages.ftl` (1 ligne), `docs/manual/fr/user-manual.tex`. Tests : `colonnes-espacees.test-helper.ts` (neuf), `BankImportUpload.test.ts`, `bank-import-detail-page.test.ts`, `ReconciliationProposals.test.ts`, `audit-log-page.test.ts`, `HomepageCards.test.ts`, `settings-page.test.ts`, `AccountAutocomplete.test.ts`, `due-dates-page.test.ts`, `email-templates.spec.ts`, `reminders.spec.ts`, `invoices.spec.ts`.
 
 ## Change Log
 
