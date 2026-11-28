@@ -195,7 +195,7 @@ Aucune dans cette story : elle n'ajoute ni ne modifie aucun contrôle visible (`
 
 ## Gates et exécution
 
-- **Gates complets sur le serveur idefix**, branche poussée : `$GATE_LOGS/serveur/gate-distant.sh <branche de la 66-1a> tout` (puis `test-fast`, `front`, `e2e` isolément pour un rejeu) ; journaux rapatriés sous `$GATE_LOGS/idefix/<id>/`. Le story file n'affirme que ce qui a tourné. E2E complet au dernier commit de code, en non-régression (la 66-1a n'ajoute aucune spécification Playwright ; `settings-email-test.spec.ts` est celle de la 66-1b) ; « vert » = seulement les échecs attendus (`docs/testing.md` § *Les échecs attendus*).
+- **Gates complets sur le serveur idefix**, branche poussée : `$GATE_LOGS/serveur/gate-distant.sh story/66-1a-email-essai-backend tout` (puis `test-fast`, `front`, `e2e` isolément pour un rejeu) ; journaux rapatriés sous `$GATE_LOGS/idefix/<id>/`. Le story file n'affirme que ce qui a tourné. E2E complet au dernier commit de code, en non-régression (la 66-1a n'ajoute aucune spécification Playwright ; `settings-email-test.spec.ts` est celle de la 66-1b) ; « vert » = seulement les échecs attendus (`docs/testing.md` § *Les échecs attendus*).
 - Entre deux passes de revue, gate ciblé : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run -E 'binary(email_test_e2e) | binary(mail_classify) | binary(admin_pat_denied_e2e) | binary(audit_route_registry) | binary(audit_label_registry) | binary(mcp_outils_e2e)'` et `-p kesh-qrbill`.
 - Pas de migration : `post_restore.rs`, l'audit d'idempotence et `kesh_version_min_required` ne changent pas. Aucune écriture à `kesh-db`.
 - Un LOW de revue qui touche la production se corrige dans la story (lot + passe ciblée) ; sinon issue.

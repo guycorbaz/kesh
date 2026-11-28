@@ -70,7 +70,7 @@ Sur une installation **jetable** (jamais la base du NAS), captures jointes au De
 
 ## Gates et exécution
 
-- **Gates complets sur le serveur idefix**, branche poussée : `$GATE_LOGS/serveur/gate-distant.sh <branche de la 66-1b> tout` (puis `front`, `e2e` isolément pour un rejeu) ; journaux rapatriés sous `$GATE_LOGS/idefix/<id>/`. Le story file n'affirme que ce qui a tourné. E2E complet au dernier commit de code, `settings-email-test.spec.ts` compris ; « vert » = seulement les échecs attendus (`docs/testing.md` § *Les échecs attendus*).
+- **Gates complets sur le serveur idefix**, branche poussée : `$GATE_LOGS/serveur/gate-distant.sh story/66-1b-email-essai-ecran tout` (puis `front`, `e2e` isolément pour un rejeu) ; journaux rapatriés sous `$GATE_LOGS/idefix/<id>/`. Le story file n'affirme que ce qui a tourné. E2E complet au dernier commit de code, `settings-email-test.spec.ts` compris ; « vert » = seulement les échecs attendus (`docs/testing.md` § *Les échecs attendus*).
 - Entre deux passes de revue, gate ciblé : `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit -- EmailTestSection settings`, et la spécification `settings-email-test.spec.ts` seule ; si une clé neuve entre dans un catalogue que lit `textes_coherents.rs`, `cargo nextest run -E 'binary(textes_coherents)'`.
 - Pas de migration ; aucune écriture à `kesh-db`.
 - Un LOW de revue qui touche la production se corrige dans la story (lot + passe ciblée) ; sinon issue.
