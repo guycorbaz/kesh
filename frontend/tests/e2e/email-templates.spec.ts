@@ -208,11 +208,14 @@ test.describe('Modèles d\'e-mail — section Admin', () => {
 		await goToEmailTemplates(page);
 		await page.getByTestId('email-template-type-invoice_reminder').click();
 		await expect(page.getByTestId('email-template-level-1')).toBeVisible();
-		for (const id of ['email-template-type-invoice_reminder', 'email-template-level-1']) {
-			const style = await page
-				.getByTestId(id)
+		// Deux chips sélectionnés : le type « Rappel de facture » et le niveau (le premier : « Générique »).
+		const choisis = page.locator('[data-testid="email-template-selectors"] button[aria-pressed="true"]');
+		await expect(choisis).toHaveCount(2);
+		for (let i = 0; i < 2; i++) {
+			const style = await choisis
+				.nth(i)
 				.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, fg: getComputedStyle(el).color }));
-			expect(style, id).toEqual({ bg: 'rgb(30, 64, 175)', fg: 'rgb(255, 255, 255)' });
+			expect(style, `chip ${i}`).toEqual({ bg: 'rgb(30, 64, 175)', fg: 'rgb(255, 255, 255)' });
 		}
 	});
 
