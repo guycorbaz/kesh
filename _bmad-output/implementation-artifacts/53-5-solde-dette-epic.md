@@ -1,6 +1,6 @@
 # Story 53-5 : Solde de l'Epic 53 — trois issues P4 de dette des stories de l'epic (#1653, #1656, #1657)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-11-28 (Sonnet 5.5), worktree `kesh-53-5`, branche `story/53-5-solde-dette-epic` partie de `epic/53-ecritures-justes` à `4ac401e36`, par le workflow `bmad-create-story`, en autonomie. Epic 53 « Écritures justes » (réduit le 2026-11-28 : il se clôt avec la release des corrections P1), story de solde. **Aucune migration, aucune règle métier, aucun changement d'API.** Les trois issues sont de la dette de revue de priorité basse : aucune ne touche la comptabilité. Validée en quatre passes (voir le Change Log).*
 
@@ -57,18 +57,18 @@ Choix de l'agent (l'issue offre « une phrase » ou « une garde de flux ») : *
 
 ## Tasks / Subtasks
 
-- [ ] **Lot A — #1653** (AC: 1, 2, 3)
-  - [ ] A.1 Assertion `defaultPrevented` écrite, **verte** sur le code actuel (le défaut est un test absent, non un bug) ; le rouge se prouve par M1 et M2 (A.2).
-  - [ ] A.2 Mutations M1 et M2 ; capture de chaque rouge ; restauration ; test vert.
-- [ ] **Lot B — #1656** (AC: 4, 5, 6)
-  - [ ] B.1 Relire `accounts.rs:1221-1225`, `:215-219`, `:1619`, `:1908`, `:2109` (citer les lignes lues).
-  - [ ] B.2 Réécrire la phrase du doc-comment ; greps de AC-5, dont le contrôle « que des `///` ».
-- [ ] **Lot C — #1657** (AC: 7 à 11)
-  - [ ] C.1 Phrase de limite à la doc de `la_lecture_des_types_precede_le_recensement`.
-  - [ ] C.2 Test `…_au_niveau_du_corps` + deux sondes négatives (AC-8, AC-9).
-  - [ ] C.3 Mutations M3 et M4 sur le texte réel ; restauration + `touch` ; garde verte.
-- [ ] **Clôture** (AC: 12, 13)
-  - [ ] Gates de clôture et E2E au dernier commit de code ; Dev Agent Record, Change Log (une entrée) ; `sprint-status.yaml` ; recette de la documentation (aucune).
+- [x] **Lot A — #1653** (AC: 1, 2, 3)
+  - [x] A.1 Assertion `defaultPrevented` écrite, **verte** sur le code actuel (le défaut est un test absent, non un bug) ; le rouge se prouve par M1 et M2 (A.2).
+  - [x] A.2 Mutations M1 et M2 ; capture de chaque rouge ; restauration ; test vert.
+- [x] **Lot B — #1656** (AC: 4, 5, 6)
+  - [x] B.1 Relire `accounts.rs:1221-1225`, `:215-219`, `:1619`, `:1908`, `:2109` (citer les lignes lues).
+  - [x] B.2 Réécrire la phrase du doc-comment ; greps de AC-5, dont le contrôle « que des `///` ».
+- [x] **Lot C — #1657** (AC: 7 à 11)
+  - [x] C.1 Phrase de limite à la doc de `la_lecture_des_types_precede_le_recensement`.
+  - [x] C.2 Test `…_au_niveau_du_corps` + deux sondes négatives (AC-8, AC-9).
+  - [x] C.3 Mutations M3 et M4 sur le texte réel ; restauration + `touch` ; garde verte.
+- [x] **Clôture** (AC: 12, 13)
+  - [x] Gates de clôture et E2E au dernier commit de code ; Dev Agent Record, Change Log (une entrée) ; `sprint-status.yaml` ; recette de la documentation (aucune).
 
 ## Dev Notes
 
@@ -97,14 +97,45 @@ Choix de l'agent (l'issue offre « une phrase » ou « une garde de flux ») : *
 
 ### Agent Model Used
 
+Sonnet 5.5 (`claude-sonnet-5-5`), workflow `bmad-dev-story`, le 2026-11-28, worktree `kesh-53-5`.
+
 ### Debug Log References
+
+Journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e53/s535/` : `mutations/M1.log`, `M2.log`, `M3.log`, `M4.log` (premier jeu, `fail-fast`), `M3-bis.log`, `M4-bis.log` (rejeu `--no-fail-fast`, restauration tracée), `test-fast.log`, `gate-ci.log` et `gate-ci.journal`, `front-*.log`, `e2e.log`, `gate-distant.out`.
 
 ### Completion Notes List
 
+**Commits de code** : `e235b3b00` (lots A, B, C, dernier commit de code gaté) ; `bca9835db` (F4 de la revue : texte de la doc du test, deux limites de plus ; après les gates, voir plus bas).
+
+**Lot A (#1653)** : assertion `expect(poursuivi).toBe(false)` sur le retour de `fireEvent.keyDown`, verte sur le code actuel (AC-1). **M1** (suppression de `e.preventDefault()`, `JournalEntryForm.svelte:898`) : le test rougit (`expected true to be false`, 1 échec sur 2). **M2** (`preventDefault` déplacé après le `return` de la modale) : même rouge. Fichier restauré par `git checkout --` puis `touch`, arbre propre. `blur()` non traité (AC-3, #1787, #1655).
+
+**Lot B (#1656)** : doc-comment de `create_opening_entry` réécrit (`apply_groups` et `create` ajoutés, mode « en partage, ou `FOR UPDATE` quand le geste change ou pose des comptes en devise propres »). Lignes lues (AC-6), cinq appels de `lock_company_currency_in_tx(` hors la définition `:2880` : `accounts.rs:215-219` (`create_in_tx`, `ForUpdate` si `own_fx_accounts.is_some()`, sinon `Share`), `:1221-1225` (`update_in_tx`, `Share` si `OwnFxAccountsChange::Unchanged`, sinon `ForUpdate`), `:1619` (`apply_groups`, `Share`), `:1908` (`archive_guarded`, `Share`), `:2109` (`reactivate`, `Share`). Greps d'AC-5, rejoués après commit : lignes hors `///` du diff `4ac401e36..HEAD` = **0** ; même pipeline sans le dernier `grep -vE` (sonde positive) = **10** ; nouvelle phrase sur le texte joint = **1** ; ancienne chaîne sur le texte joint = **0** ; `grep -rl "en partage d'abord" crates docs` = vide.
+
+**Lot C (#1657)** : phrase de limite ajoutée à `la_lecture_des_types_precede_le_recensement`, test `la_lecture_des_types_et_le_recensement_sont_au_niveau_du_corps`, sonde `sondes_negatives_l_appel_conditionnel_ou_duplique_rougit` (a et b). Binaire `opening_types_sous_verrou_lexical` : 10 sur 10, avant comme après les mutations. **Mutations, rejeu `--no-fail-fast`** (`M3-bis.log`, `M4-bis.log`, restauration `git checkout --` puis `touch` écrite au journal, `git status --porcelain -- journal_entries.rs` vide) :
+- **M3** (forme `if !account_ids.is_empty() { … } else { Vec::new() }`, compile) : 10 tests joués, 7 verts, 3 rouges : `la_lecture_des_types_et_le_recensement_sont_au_niveau_du_corps`, `sondes_negatives_l_appel_conditionnel_ou_duplique_rougit`, `sonde_negative_l_appel_deplace_apres_le_recensement_rougit` (ancre sur la ligne exacte, attendu). **`la_lecture_des_types_precede_le_recensement` reste verte** : la garde d'ordre seule ne voyait pas M3.
+- **M4** (appel dupliqué) : mêmes trois rouges, mêmes sept verts, `la_lecture_des_types_precede_le_recensement` verte.
+- Le premier jeu (`M3.log`, `M4.log`, `fail-fast`, 8 tests sur 10) établit seulement les deux rouges de l'ancre et du test de niveau ; il n'établissait pas le rouge des sondes d'AC-9, établi par le rejeu. Le test d'AC-8 n'a pas été lancé seul par `test(…)` : tout le binaire l'a été, avec la liste des rouges.
+
+**F4 de la revue de code** (commit `bca9835db`, texte de doc d'un test) : limites écrites : retour anticipé **sous une branche** (le code inatteignable au niveau du corps est signalé par le compilateur) et appel dans la condition d'un `else if`. Après ce commit, jouées : `cargo fmt --check` vert, `cargo clippy -p kesh-db --tests -- -D warnings` vert, binaire `opening_types_sous_verrou_lexical` 10 sur 10. **Le gate complet et l'E2E ci-dessous ont été joués à `e235b3b00`, non à `bca9835db`** : celui-ci ne change que des lignes `///` d'un test, et attend sa passe ciblée.
+
+**Gates (locaux, sur la station, à `e235b3b00`)** : le gate distant sur idefix, `gate-distant.sh story/53-5-solde-dette-epic tout`, **a échoué avec le code 255** (le run attendait le verrou, idefix engorgé ; mon PID `gate-branche.sh` a été tué sur décision du Project Lead, `gate-distant.out` : « code 255 ») ; **il est remplacé par les gates locaux** ci-dessous, dans les voies de `docs/agents-orchestration.md` § 5.1 :
+- `test-fast.sh` (voie base, `DATABASE_URL` sur `kesh_535`) : **7 117 tests sur 7 117 passés**, 19 ignorés, `exit 0` ;
+- `gate-ci.sh kesh_ci_535` : **7 136 passés, 0 échoué, 23 ignorés**, code 0 ;
+- frontend : `npm run check`, `lint-i18n-ownership`, `build` à `exit 0` ; `test:unit` **5 965 tests sur 5 965** ;
+- **E2E complet** (voie base, port 3657, base `kesh_e2e_535`, recette de `docs/testing.md` § *Prérequis Playwright local*, backend arrêté par son PID) : **575 passés, 7 échoués, 20 ignorés** (26,1 min) ; les sept échecs sont exactement ceux de la KF-029 (#97) du tableau de `docs/testing.md` § *Les échecs attendus*, jugés fichier par fichier : `mode-expert.spec.ts:26` et `:41`, `onboarding-path-b.spec.ts:65` et `:92`, `onboarding.spec.ts:57`, `:77` et `:150` ; aucun échec de pollution, aucun autre fichier. Vert au sens de la règle.
+
+**Écarts** : gate distant remplacé par le local (ci-dessus) ; `kesh_535` migrée et seedée par l'agent ; recette visuelle sans objet (aucun contrôle visible ne change, AC-12) ; manuel inchangé.
+
 ### File List
+
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.assistant.test.ts` (test, #1653)
+- `crates/kesh-db/src/repositories/journal_entries.rs` (doc-comment seul, #1656)
+- `crates/kesh-db/tests/opening_types_sous_verrou_lexical.rs` (test et doc, #1657)
+- `_bmad-output/implementation-artifacts/53-5-solde-dette-epic.md`, `sprint-status.yaml`, prompts de validation et de revue.
 
 ## Change Log
 
+- 2026-11-28 — **Développement terminé, statut `review`** (Sonnet 5.5). Lots A, B, C livrés ; M1 à M4 jouées ; gates locaux verts (test-fast 7 117/7 117, gate-ci 7 136 passés, Vitest 5 965/5 965, E2E 575 passés et sept échecs de la KF-029) ; gate distant remplacé par le local. Revue de code P1 (Opus) 0/0/2/3 : F1 et F2 réglés par cette clôture, F3 rejeu `--no-fail-fast`, F4 deux limites écrites (`bca9835db`, passe ciblée à venir), F5 sans action.
 - 2026-11-28 — **Validation terminée** : P1 (Opus) 0/0/3/9, P2 (Sonnet) 0/0/1/3, P3 (Opus) 0/0/1/5, P4 (Sonnet) 0/0/0/5, toutes remédiées ; dérogation du Project Lead du 2026-11-28 au choix du lot. P4 : F2 commandes d'AC-5 sûres pour le shell et chaîne désignée, F3 citation `:215-219`, F4 prompt P4 versionné ; F1 (dérogation) portée par l'orchestrateur ; F5 sans défaut, à surveiller en revue (taille du test du lot C). Statut `ready-for-dev`.
 - 2026-11-28 — **F1 (P3) : dérogation du Project Lead** (2026-11-28) : le lot P4 (#1653, #1656, #1657) est conservé contre la règle « priorité puis ancienneté » ; #1580, #1590 et #1591 (P3) passent à l'Epic 67. F1 de la validation P3 est résolu par cette décision.
 - 2026-11-28 — **Validation P3 (Opus) : 0/0/1/5, LOW remédiés ; F1 au Project Lead** (rapport `kesh-gate-logs/e53/s535/53-5-validation-p3.md`, prompt versionné `53-5-solde-dette-epic-validation-prompt-p3.md`). F1 (le lot P4 contredit la règle « priorité puis ancienneté ») **non traité**, en attente du Project Lead ; F2 deux limites ajoutées à AC-11 ; F3 six lignes de grep, définition `:2880` comprise, plage `:1221-1225` ; F4 précondition « lot B commité avant M3 » ; F5 #1655 citée avec #1787 ; F6 subjonctif.
