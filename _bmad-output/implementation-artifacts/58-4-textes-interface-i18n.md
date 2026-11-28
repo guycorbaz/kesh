@@ -1,6 +1,6 @@
 # Story 58-4 : Textes d'interface et catalogues i18n (#324, #339, #844, #861, #873, #908, #1049, #1491)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-11-28 (Sonnet 5.5), worktree `kesh-58-4`, branche `story/58-4-textes-interface-i18n` partie de `epic/65-nettoyage-suite`
 (`287deea33`, v0.20.1), par le workflow `bmad-create-story`, en autonomie. Epic 65 (suite de l'Epic 58 réduit, décision du Project Lead du
@@ -192,15 +192,15 @@ Tests rédigés **avant** le correctif (rouge nommé dans le Dev Agent Record) :
 
 ## Tâches
 
-- [ ] **T0** Brancher, relire les prémisses (lignes ci-dessus à `287deea33` ; ne pas se fier aux numéros d'issue)  ; relevé du markup de `invoices/+page.svelte` (AC4).
-- [ ] **T1 (AC1, AC2, AC9)** catalogues : `journal-entry-form-submit` et `journal-entries-form-submit-edit` (D6), alignement des quatre clés « Passer l'écriture » (D6-bis), retrait de `homepage-bank-no-transactions`, libellé d'audit ; test AC1.
-- [ ] **T2 (AC3)** coque : deux clés, deux layouts.
-- [ ] **T3 (AC4)** liste des factures : `invoices/+page.svelte` et `invoices/new/+page.svelte` ; clés neuves (quatre locales), valeur de `invoice-empty-list`, deux clés de pluriel ; test à marques.
-- [ ] **T4 (AC5)** quatre clés de D4 (quatre locales), replis TS et Rust, tests épinglés.
-- [ ] **T5 (AC6, AC7)** `errors.rs` : mise en forme des dates, fallback, apostrophe ; `period_lock_e2e.rs` ; catalogue fr-CH.
-- [ ] **T6** *vacante* (#874 sortie).
-- [ ] **T7 (AC10, AC11, AC12)** compteur, gardes, manuels ; recette visuelle ; E2E.
-- [ ] **T8** Notes de version dans la fiche ; Dev Agent Record.
+- [x] **T0** Brancher, relire les prémisses (lignes ci-dessus à `287deea33` ; ne pas se fier aux numéros d'issue)  ; relevé du markup de `invoices/+page.svelte` (AC4).
+- [x] **T1 (AC1, AC2, AC9)** catalogues : `journal-entry-form-submit` et `journal-entries-form-submit-edit` (D6), alignement des quatre clés « Passer l'écriture » (D6-bis), retrait de `homepage-bank-no-transactions`, libellé d'audit ; test AC1.
+- [x] **T2 (AC3)** coque : deux clés, deux layouts.
+- [x] **T3 (AC4)** liste des factures : `invoices/+page.svelte` et `invoices/new/+page.svelte` ; clés neuves (quatre locales), valeur de `invoice-empty-list`, deux clés de pluriel ; test à marques.
+- [x] **T4 (AC5)** quatre clés de D4 (quatre locales), replis TS et Rust, tests épinglés.
+- [x] **T5 (AC6, AC7)** `errors.rs` : mise en forme des dates, fallback, apostrophe ; `period_lock_e2e.rs` ; catalogue fr-CH.
+- [x] **T6** *vacante* (#874 sortie).
+- [x] **T7 (AC10, AC11, AC12)** compteur, gardes, manuels ; recette visuelle ; E2E.
+- [x] **T8** Notes de version dans la fiche ; Dev Agent Record.
 
 ## Gates
 
@@ -253,11 +253,42 @@ Moyenne (M) : #339 porte le travail ; #324 (deux clés) et #873 (seize textes) s
 
 ### Agent Model Used
 
+Sonnet 5.5 (`bmad-dev-story`, autonomie).
+
 ### Debug Log References
+
+Tout est sous `kesh-gate-logs/e65/58-4/` : `gate-cible-rust-1.log`, `test-fast-1.log`, `gate-ci-1.log`, `gate-front-1.log`, `playwright-e2e.log`, `mutations/`, `captures/`.
 
 ### Completion Notes List
 
+- **Commits** : `3564e4a91` (#324, #844, #873, #908, #1049, #1491), `93f43317d` (#861), `9b340415f` (#339, `sitesTotal`) ; le commit de clôture porte ce compte rendu.
+- **Gates réellement joués, sur la station, au dernier commit de code (aucun code de production modifié depuis `9b340415f`)** :
+  - gate ciblé Rust (`textes_coherents`, `period_lock_e2e`, `fiscal_years_e2e`, `filet_bilan_clos_e2e`) : 107/107 ; `kesh-i18n` 43/43 ;
+  - `scripts/test-fast.sh` (fmt, clippy, nextest) : exit 0, 7008/7008, 19 ignorés ;
+  - `scripts/gate-ci.sh kesh_ci_584` : exit 0, 7027 passés, 0 échoué (somme des lignes `test result`) ;
+  - frontend : `check` 0 erreur (30 avertissements existants), `lint-i18n-ownership` PASS, `test:unit` 339 fichiers / 5921 tests verts, `build` OK ; `sitesTotal` 3985 → **4023** (+38 : coque 3, `JournalEntryForm` 1, liste des factures 32, `invoices/new` 2), relevé par la garde ; `sitesNonResolus` (31), `relais` (6), `sitesGabarit` (12) inchangés (garde verte) ;
+  - E2E complet (port 3654, base `kesh_e2e_584` recréée) : **563 passés, 20 ignorés, 7 échecs**, exactement les sept de la KF-029 (`mode-expert` :26 et :41, `onboarding-path-b` :65 et :92, `onboarding` :57, :77 et :150), sans pollution ni échec supplémentaire.
+- **Prémisses lues à l'étape 0** : `invoice-empty-list` n'avait aucun site ; le bouton unique de `JournalEntryForm` sert bien création et modification ; `FIND_LATER_CLOSED_SQL` (`fiscal_years.rs:1145-1148`, `ORDER BY start_date ASC LIMIT 1`) est la requête des quatre clés : clé 1 `journal_entries.rs:1793` (`find_later_closed_in_tx`, suppression de l'écriture d'achat à la dévalidation), clé 2 `journal_entries.rs:1502` (`find_later_closed`), clé 3 `journal_entries.rs:578` (`find_later_closed`), clé 4 `fiscal_years.rs:402` (`find_later_closed_in_tx`).
+- **Mutations** (chacune appliquée, test nommé rouge, puis `git checkout --` et `touch` ; journaux `mutations/`) : M1 `fiscal-years-revaluation-submit` de-CH remise à « Buchungen erfassen » → `submit-label-i18n.test.ts` rouge ; M2 bouton à clé unique → `JournalEntryForm.submit-label.test.ts` rouge ; M3 création de-CH = « Speichern » → rouge ; M4a/b/c placeholder, pied de page `(app)` et pied d'onboarding au littéral → tests des layouts rouges ; M5a `<title>` de la liste, M5b un en-tête (« Statut »), M5c `<title>` de `invoices/new` au littéral → rouges ; M6 « (das nächstgelegene) » retiré → `les_refus_nomment_le_plus_proche` rouge ; M7 `to_string()` dans les arguments → `le_seuil_du_verrou_est_inclusif` et `period_locked_carries_its_bounds_in_details_869` rouges ; M8 apostrophe droite dans le seul repli → `les_replis_rust_suivent_le_catalogue` (G9) rouge ; M9 `formatSwissDate` retiré de `blocker-messages.ts` → rouge ; M10 ancien libellé d'audit de-CH → rouge. **Aucune mutation n'est restée verte.** Réserve déclarée : les tests ont été écrits avec le correctif, non avant lui ; la preuve du rouge est portée par ces mutations (retour à l'état d'avant), non par un rouge d'avant correctif.
+- **Choix (`C-58-4-k`)** : termes « Treuhänderin oder Treuhänder » / « una fiduciaria » / « a fiduciary » (D3, relu : le catalogue n'en avait aucun) ; onze clés neuves de la liste des factures (`invoice-filter-{search,status,contact}-label`, `invoice-filter-reset`, `invoice-filter-date-range-error`, `invoice-list-count-{one,other}`, `invoice-list-{view,edit,delete}-aria`, `invoice-list-delete-error`) ; `invoice-new-title` pour `invoices/new` ; `blocker-messages.ts` importe `formatSwissDate` de `reports.api` (comme d'autres écrans, pas de helper local) ; repli Rust de `journal-entries-period-locked` écrit sur une seule ligne pour que G9 le retrouve ; `error-opening-complement-retained-earnings-line` et `journal-entries-period-locked` ajoutées à la `TABLE` de G9.
+- **#339, inventaire clos.** `invoices/+page.svelte` : 32 sites résolus (`<title>`, `h1`, bouton, 5 libellés de filtre, 2 placeholders, 4 options, « Réinitialiser », chargement, liste vide, 6 en-têtes, 3 `aria-label`, 2 clés de pluriel, « Précédent » / « Suivant », message de plage, message de suppression) ; reste, lu au code : nom du contact, numéro, montant et date d'une ligne (valeurs d'API), intérieur de `ContactPicker` et de `DunningPausedBadge`. `invoices/new/+page.svelte` : 2 sites résolus (`<title>`, `h1`), rien ne reste (le formulaire est `InvoiceForm`, #1775). Le commentaire de la page (« FR codé en dur… ») est réécrit.
+- **Manuel (AC12)** : `.tex` et PDF aplatis fr (user, admin, brochure) : aucun passage ne cite un texte changé (0 occurrence de « Rechercher… », « ne remplacent pas un fiduciaire », « Doublon de facture fournisseur », « verrouillées jusqu'au », « Créez votre première facture » ; « Aucune facture « Brouillon » » du manuel utilisateur concerne la liste fournisseur) ; `docs/manual/{de,it,en}/` ne contiennent que `README.md`. `website/` : non touché.
+- **Recette visuelle** (`kesh-gate-logs/e65/58-4/captures/`, thème clair, base de démonstration `kesh_584`, backend sur 3654 avec `KESH_LANG` par langue ; scripts `cap.mjs`, `cap-run.sh`, `setup-demo.py`) : écran d'écriture en création et en modification en fr, de, it, en ; liste des factures vide, `dateRangeError` et `invoices/new` en fr, de, it, en ; coque (placeholder, pied de page) en fr, de, it, en ; conversion de devises (bouton « Passer les écritures ») en 4 langues ; journal d'audit sur « doublon confirmé » en 4 langues ; fiche d'écriture sous exercice postérieur clos (« le plus proche »), refus de saisie sous exercice clos, refus de création d'exercice (clé 4), fiche d'écriture sous verrou et refus `PERIOD_LOCKED` (dates `31.03.2026` dans le texte, ISO dans `details`) en fr et de.
+  - **Non faites, déclarées** : la modale d'écriture manuelle du rapprochement (D6-bis) et les dialogues du solde d'ouverture et de la réévaluation (jeu de données bancaire non monté ; la valeur est tenue par le test du catalogue) ; le refus de dévalidation d'une facture fournisseur (clé 1, tenu par `supplier-invoice-draft-page.test.ts` et `loader.rs`) ; le pied de page de l'onboarding (le chemin démonstration l'a terminé : la route redirige vers l'accueil, tenu par `onboarding-layout-i18n.test.ts`) ; les refus de l'API sont montrés par le texte rendu de la réponse (page de rendu), non par un écran de formulaire.
+  - Le menu utilisateur (rôle, « Langue », « Mode : », « Se déconnecter ») reste en français : attendu, #1788.
+- **Écarts** : `kesh_584` a dû être recréée vide (le gate Rust l'avait polluée) avant la recette ; aucun code de production ne diffère du commit `9b340415f`.
+- **Issues à ouvrir** : aucune.
+
 ### File List
+
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `crates/kesh-i18n/src/loader.rs` (G8-ter)
+- `crates/kesh-api/src/errors.rs`, `crates/kesh-api/tests/period_lock_e2e.rs`, `crates/kesh-api/tests/textes_coherents.rs`
+- `frontend/src/lib/features/journal-entries/{JournalEntryForm.svelte, blocker-messages.ts, blocker-messages.test.ts, submit-label-i18n.test.ts, JournalEntryForm.submit-label.test.ts}`
+- `frontend/src/lib/features/supplier-invoices/supplier-invoice-unvalidate.ts`, `frontend/src/lib/features/reconciliation/ecriture-manuelle-i18n.test.ts`
+- `frontend/src/routes/(app)/+layout.svelte`, `frontend/src/routes/(app)/layout-i18n.test.ts`, `frontend/src/routes/onboarding/+layout.svelte`, `frontend/src/routes/onboarding/onboarding-layout-i18n.test.ts`
+- `frontend/src/routes/(app)/invoices/+page.svelte`, `.../invoices/invoices-list-page-i18n.test.ts`, `.../invoices/new/+page.svelte`, `.../invoices/new/new-page-i18n.test.ts`
+- `frontend/src/routes/(app)/supplier-invoices/[id]/supplier-invoice-draft-page.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`
+- `_bmad-output/implementation-artifacts/58-4-textes-interface-i18n.md`, `sprint-status.yaml`
 
 ## Change Log
 
@@ -268,3 +299,4 @@ Moyenne (M) : #339 porte le travail ; #324 (deux clés) et #873 (seize textes) s
 - 2026-11-28 — **Validation P4 (Sonnet) : 0/0/1/9, remédiée** (rapport `kesh-gate-logs/e65/58-4/58-4-validation-p4.md`). F1 test de marqueur « le plus proche » par clé et par locale, mutation nommée (D4, AC5) ; F2 `blocker-messages.test.ts:27` inventorié ; F3 « quatre refus » ; F4 `repositories/fiscal_years.rs:1145-1148` ; F5 modules recomptés selon le CLAUDE.md : quatre (cinq avec les routes), sous la borne ; F6 `i18n-libelle-en-dur` en AC11 ; F7 « ≈ 33 à 36 » ; F8 libellés traduits dans `dateRangeError` ; F9 `filet_bilan_clos_e2e` au gate ciblé ; F10 libellé de `C-58-4-k` précisé ; correction venue de la 58-5 : `textes_coherents.rs` n'est pas partagé. Le Change Log se fusionne à la clôture.
 - 2026-11-28 — **Validation P5 (Opus) : 0/0/2/6, remédiée ; F1 → #1788, F2 → #1789** (rapport `kesh-gate-logs/e65/58-4/58-4-validation-p5.md`). F1 menu utilisateur de la coque (rôle, « Langue », « Mode : », « Se déconnecter ») : sites non résolus assumés, #1788, Story et recette (c) ajustées ; F2 prémisse fausse corrigée, `settings/+page.svelte:1138-1140` non résolu, #1789 ; F3 trois gestes d'audit nommés (D8) ; F4 une traduction par langue, quatre clés alignées (D6-bis) ; F5 « Rechercher… » typographique (D3) ; F6 doc-comment de G8-bis ou test G8-ter (D4) ; F7 capture de l'onboarding après connexion ; F8 AC1 (c) reformulé.
 - 2026-11-28 — **Validation, entrée finale (boucle terminée à la P6)** : P1 Opus 0/1/10/7, P2 Sonnet 0/0/5/11, P3 Opus 0/0/3/11, P4 Sonnet 0/0/1/9, P5 Opus 0/0/2/6, P6 Sonnet 0/0/0/4 (tendance : la sévérité retombe de HIGH à LOW en six passes ; modèles alternés Opus/Sonnet). **#1086 sortie** (le remède touche aussi les replis : ≈ 2969 lignes frontend et ≈ 3010 lignes Rust, gardes G9 et `i18n-un-repli-par-cle`, coût L ; reste ouverte, piste : traitement unique au rendu) ; **#874 sortie** (le décompte de 68 refus à la P2 passait à ≈ 90 une fois comptés les messages à clé `-error-`/`-errors-`, au-dessus du seuil de 80 ; avec #1783 dans une story de traduction italienne à part). **Recyclage déclaré à la P3** : F1 et F2 (MEDIUM) venaient de la méthode du relevé italien, introduite par la remédiation de la P1 (motif de clés et homographes) ; déclaré au Project Lead. **Sites sortis** : le menu utilisateur de la coque (#1788), la borne du verrou dans les Paramètres (#1789) ; la suite de #339 en #1775 à #1779. **LOW de la P6, corrigés dans la fiche** : F1 AC1 (a) étendu aux quatre clés de D6-bis avec mutation nommée ; F2 anglais aligné (« Post entry » / « Post entries ») ; F3 D6-bis ajoutée à la note de version et à la recette ; F4 deux sites à laisser nommés et lignes à modifier listées. Fiche passée à `ready-for-dev`. Huit issues : #324, #339, #844, #861, #873, #908, #1049, #1491.
+- 2026-11-28 — **Développement terminé** (Sonnet 5.5, `bmad-dev-story`) : statut `review`. Gates et E2E au dernier commit de code : voir le Dev Agent Record. Notes de version : (1) **message `PERIOD_LOCKED`** : les dates du texte passent en `JJ.MM.AAAA`, `details` inchangés (ISO) ; (2) libellés en de/it/en du bouton d'écriture, des boutons « Passer l'écriture(s) » (écriture manuelle du rapprochement, solde d'ouverture, réévaluation, conversion) et du libellé d'audit du doublon confirmé ; la liste des factures et la coque se traduisent ; (3) quatre refus d'exercice clos disent « le plus proche ».
