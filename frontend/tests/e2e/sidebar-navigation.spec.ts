@@ -335,6 +335,16 @@ test.describe('Sidebar navigation v014-1', () => {
 		await toggleOf(page, 'administration').click();
 		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
 		await expect.poll(() => ecritures(page)).toEqual([`${OPEN_KEY}=administration`]);
+		// Point de synchronisation : un second geste, puis comptage exact. Une seconde écriture
+		// différée du premier clic serait arrivée avant la fin du second ; le `poll` ci-dessus
+		// aurait passé au premier instant d'égalité.
+		await toggleOf(page, 'mensuel').click();
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'true');
+		await expect.poll(() => ecritures(page)).toHaveLength(2);
+		expect(await ecritures(page), 'un clic, une écriture').toEqual([
+			`${OPEN_KEY}=administration`,
+			`${OPEN_KEY}=mensuel`,
+		]);
 		const anciennes = await page.evaluate((legacy) => {
 			return ['quotidien', 'mensuel', 'administration'].map((k) => localStorage.getItem(legacy + k));
 		}, LEGACY_PREFIX);
@@ -398,7 +408,16 @@ test.describe('Sidebar navigation v014-1', () => {
 		await loginAsAdmin(page);
 		await partirDeZero(page, '/invoices/new');
 		const q = toggleOf(page, 'quotidien');
-		await q.focus();
+		// Tabulation jusqu'au bouton : on part du menu du profil (dernier contrôle de l'en-tête)
+		// et l'on tabule jusqu'au bouton Quotidien (au plus six crans, bannières comprises).
+		await page.getByTestId('user-menu-trigger').focus();
+		let atteint = false;
+		for (let i = 0; i < 6 && !atteint; i++) {
+			await page.keyboard.press('Tab');
+			atteint = await q.evaluate((el) => el === document.activeElement);
+		}
+		expect(atteint, 'le bouton Quotidien est atteint par la tabulation').toBe(true);
+		await expect(q).toBeFocused();
 		await expect(q).toHaveAttribute('aria-expanded', 'true');
 
 		await page.keyboard.press('Enter');

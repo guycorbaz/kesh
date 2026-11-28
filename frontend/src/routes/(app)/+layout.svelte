@@ -414,7 +414,7 @@
 						aria-expanded={openGroup === group.key}
 						aria-controls={`nav-group-${group.key}-list`}
 						onclick={() => toggleGroup(group.key)}
-						class="kesh-sidebar-summary flex w-full cursor-pointer items-center justify-between rounded-md px-1 py-1 text-left text-xs font-medium uppercase tracking-wider text-text-muted hover:text-text"
+						class="kesh-sidebar-group-toggle flex w-full cursor-pointer items-center justify-between rounded-md px-1 py-1 text-left text-xs font-medium uppercase tracking-wider text-text-muted hover:text-text"
 					>
 						<span>{getGroupLabel(group)}</span>
 						<ChevronDown class="kesh-sidebar-chevron h-4 w-4 transition-transform" aria-hidden="true" />
@@ -485,12 +485,8 @@
 
 <style>
 	/* Story 66-2 — chevron du bouton d'en-tête, tourné quand le groupe est ouvert. */
-	.kesh-sidebar-summary[aria-expanded='true'] > :global(.kesh-sidebar-chevron) {
+	.kesh-sidebar-group-toggle[aria-expanded='true'] > :global(.kesh-sidebar-chevron) {
 		transform: rotate(180deg);
 	}
-	/* Anneau de focus clavier visible. */
-	.kesh-sidebar-summary:focus-visible {
-		outline: 2px solid var(--color-primary, currentColor);
-		outline-offset: 2px;
-	}
+	/* Anneau de focus clavier : la règle globale `:focus-visible` d'`app.css` s'applique. */
 </style>

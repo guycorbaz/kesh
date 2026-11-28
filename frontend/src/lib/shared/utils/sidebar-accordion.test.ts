@@ -196,6 +196,24 @@ describe('stockage indisponible (D6)', () => {
 		expect(readOpenChoice(KEYS, null)).toBe('quotidien');
 		expect(() => writeOpenChoice(null, null)).not.toThrow();
 	});
+
+	it('l\'accès même à window.localStorage qui lève (SecurityError) : défaut, aucune exception', () => {
+		const avant = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+		Object.defineProperty(globalThis, 'localStorage', {
+			configurable: true,
+			get() {
+				throw new Error('SecurityError');
+			},
+		});
+		try {
+			// Sans stockage explicite : `defaultStorage()` lit le getter qui lève.
+			expect(readOpenChoice(KEYS)).toBe('quotidien');
+			expect(() => writeOpenChoice('mensuel')).not.toThrow();
+		} finally {
+			if (avant) Object.defineProperty(globalThis, 'localStorage', avant);
+			else delete (globalThis as { localStorage?: unknown }).localStorage;
+		}
+	});
 });
 
 describe('writeOpenChoice', () => {
