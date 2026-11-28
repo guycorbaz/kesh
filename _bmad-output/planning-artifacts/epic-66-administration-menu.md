@@ -41,8 +41,8 @@ intermédiaire n'en porte pas (CLAUDE.md § *Cadence* : elle concerne les releas
 - 66-1 : `crates/kesh-api` (route, `mail/`, audit), `crates/kesh-qrbill` (spécimen, si le PDF s'y construit),
   `crates/kesh-i18n` (quatre locales), frontend `settings` (domaine des paramètres), `docs/manual/fr/`
   (`admin-manual.tex`, `user-manual.tex`), `docs/api-external.md`.
-- 66-2 : frontend, gabarit `(app)/+layout.svelte` seul (et ses tests).
-- Aucun recouvrement entre les deux stories ; aucun avec l'Epic 53 (release du 2026-12-04), sauf les fichiers communs
+- 66-2 : frontend, gabarit `(app)/+layout.svelte`, module `sidebar-accordion.ts`, leurs tests et les specs E2E du menu ; `docs/manual/fr/user-manual.tex` (point « Barre latérale gauche »).
+- Un seul recouvrement entre les deux stories : `docs/manual/fr/user-manual.tex`, que le second arrivé résout en gardant les deux côtés (relevé de la validation P4 de la 66-2, 2026-11-28) ; aucun avec l'Epic 53 (release du 2026-12-04), sauf les fichiers communs
   (catalogues i18n, `sprint-status.yaml`, compteurs des gardes), résolus à l'intégration.
 
 ## Dépendances
