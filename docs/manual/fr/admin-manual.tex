@@ -239,7 +239,7 @@ cd /opt/kesh
 Télécharger le fichier de référence depuis le dépôt officiel, \textbf{au tag de la version que décrit ce manuel} (\texttt{v\keshVersion}) --- non à la branche \texttt{main}, qui peut être en avance sur l'image publiée ; pour une autre version, remplacez le tag dans l'adresse :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1/docker-compose.yml \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.2/docker-compose.yml \
     -o docker-compose.yml
 \end{lstlisting}
 
@@ -250,7 +250,7 @@ Ce fichier désigne l'image publiée \texttt{gcorbaz/kesh:latest} : \keshcommand
 Copier le fichier d'exemple et l'adapter :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1/.env.example \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.2/.env.example \
     -o .env
 \end{lstlisting}
 
@@ -586,7 +586,7 @@ Télécharger le \keshpath{docker-compose.yml} canonique depuis le dépôt Kesh,
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.2
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 
@@ -1926,7 +1926,7 @@ Les exports ne doivent pas rester dans le dossier de téléchargements : Synolog
 \Needspace{15\baselineskip}
     \item \textbf{Compose et \keshpath{.env.example} au tag de la version relevée, et variables qu'il lit.} Remplacez \texttt{0.15.0} par la version relevée. Les exemples de cette sous-section portent \texttt{0.15.0}, la version de ce manuel ; une production qui satisfait le prérequis porte \textbf{0.15.0 ou plus} : à une version suivante, l'exemple recopié tel quel donnerait une copie qui n'est pas celle de la production. Le contrôle~9 arrête une \textbf{image} d'une autre version ; le tag de \keshcommand{DEPOT}, lui, n'est contrôlé par rien : remplacez les deux.
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.2
 curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
 curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
 grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \
@@ -2245,7 +2245,7 @@ Les deux scripts sont des fichiers du dépôt Kesh, \keshpath{scripts/synology/k
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.2
 curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
 curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
 chmod 700 kesh-dump.sh kesh-restore.sh
@@ -2729,6 +2729,21 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 \end{itemize}
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
+
+\subsubsection{Passer à la 0.20.2}\label{sec:maj-0-20-2}
+\sloppy
+
+La 0.20.2 se pose sur la 0.20.1 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.20.1, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-20-1}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.20.2 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.20.1 sans restauration.} \textbf{La 0.20.2 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (il n'en écrit qu'avant une migration, \S\ref{sec:sauvegarde-avant-maj}). \textbf{Le retour à la 0.20.1 se fait sans restauration} : reprenez l'image \texttt{gcorbaz/kesh:0.20.1} dans le compose et redémarrez ; la 0.20.1 démarre sur la base telle que la 0.20.2 l'a laissée, et ce qui a été saisi entre-temps reste. Une sauvegarde \keshcommand{.keshbackup} prise en 0.20.1 s'importe dans la 0.20.2.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler, mais deux comportements changent. \textbf{Les annulations contre-passent à la date de l'écriture d'origine} : annuler un rapprochement bancaire, le règlement ou le solde d'une facture client, le paiement d'une facture fournisseur ou une facture fournisseur passe l'écriture inverse à la date de l'écriture annulée, dans son exercice, et non plus au jour ; une annulation dont l'écriture est dans une \textbf{période verrouillée} est désormais refusée (l'écran le dit d'avance ; le remède est de reculer le verrou, puis de le reposer), et l'annulation change les totaux de la période de l'écriture, TVA comprise. Les annulations faites avec les versions précédentes ne sont pas corrigées. \textbf{Une écriture identique à une écriture de la même date est refusée} tant que l'utilisateur ne confirme pas qu'elle n'est pas un doublon, dans la saisie comme dans l'assistant de conversion ; quand la réponse du serveur se perd, l'écran se fige et invite à vérifier au journal. \textbf{Aucune facture, aucun avoir et aucun PDF déjà émis ne change.}
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} \texttt{POST /api/v1/journal-entries} et \texttt{POST /api/v1/journal-entries/\allowbreak conversions} rendent \texttt{409 JOURNAL\_ENTRY\_PROBABLE\_DUPLICATE} pour une écriture identique, refus que lève le champ facultatif \texttt{confirmNotDuplicate: true}. Les quatre routes d'annulation (rapprochement, règlement d'une facture client, paiement et annulation d'une facture fournisseur) datent l'inverse à la date de l'écriture, rendent un refus nouveau \texttt{400 PERIOD\_LOCKED} et ne rendent plus \texttt{FISCAL\_YEAR\_INVALID}. \texttt{POST /api/v1/opening-balances} change la précédence de deux refus. Changements de contrat sous \texttt{/api/v1}, sans nouvelle version de l'API ; le détail est au guide de l'API.
+\end{sloppypar}
+
+\fussy
 
 \subsubsection{Passer à la 0.20.1}\label{sec:maj-0-20-1}
 \sloppy
