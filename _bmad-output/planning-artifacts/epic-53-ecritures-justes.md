@@ -72,6 +72,8 @@ dernière, pour la raison ci-dessus ; story de solde à la fin.
 
 Plafond : **trois issues** (décision du Project Lead du 2026-11-23, sur proposition de l'orchestrateur). S'il y en a plus, le choix suit la priorité (P2, puis P3, puis P4), puis l'ancienneté ; le surplus reste ouvert, sur une release ultérieure.
 
+**Dérogation du Project Lead du 2026-11-28** : la story de solde 53-5 retient trois issues P4 (#1653, #1656, #1657) et non les P3 plus anciennes, pour que la release des corrections P1 parte au plus tôt ; la dette P3 de l'epic (#1580, #1590, #1591) passe à l'Epic 67.
+
 ### Décomptes au lancement
 
 Recomptés le 2026-11-23 par les commandes du `CLAUDE.md`. Au tag v0.19.1, reconstitution depuis `createdAt`/`closedAt`
