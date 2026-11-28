@@ -10,7 +10,7 @@ En tant que mainteneur de Kesh, je veux solder la dette que les revues des stori
 
 ## Choix du lot (plafond de trois issues)
 
-Plafond fixé par le Project Lead le 2026-11-23 : **trois issues**, choisies par priorité (P2, P3, P4) puis ancienneté. L'orchestrateur propose #1653, #1656, #1657 ; **les trois sont retenues**, après vérification qu'aucune n'est déjà corrigée (étape 0). Aucune substitution.
+Plafond fixé par le Project Lead le 2026-11-23 : **trois issues** ; la règle du choix est la priorité (P2, P3, P4) puis l'ancienneté. **Dérogation du Project Lead du 2026-11-28** : le lot reste les trois P4 ci-dessous, pour que la release des corrections P1 parte au plus tôt ; les trois P3 de dette de l'epic, #1580, #1590 et #1591, passent à l'**Epic 67**. L'orchestrateur propose #1653, #1656, #1657 ; **les trois sont retenues**, après vérification qu'aucune n'est déjà corrigée (étape 0). Aucune substitution.
 
 ## Étape 0 — prémisses relues au code (`4ac401e36`)
 
@@ -105,6 +105,7 @@ Choix de l'agent (l'issue offre « une phrase » ou « une garde de flux ») : *
 
 ## Change Log
 
+- 2026-11-28 — **F1 (P3) : dérogation du Project Lead** (2026-11-28) : le lot P4 (#1653, #1656, #1657) est conservé contre la règle « priorité puis ancienneté » ; #1580, #1590 et #1591 (P3) passent à l'Epic 67. F1 de la validation P3 est résolu par cette décision.
 - 2026-11-28 — **Validation P3 (Opus) : 0/0/1/5, LOW remédiés ; F1 au Project Lead** (rapport `kesh-gate-logs/e53/s535/53-5-validation-p3.md`, prompt versionné `53-5-solde-dette-epic-validation-prompt-p3.md`). F1 (le lot P4 contredit la règle « priorité puis ancienneté ») **non traité**, en attente du Project Lead ; F2 deux limites ajoutées à AC-11 ; F3 six lignes de grep, définition `:2880` comprise, plage `:1221-1225` ; F4 précondition « lot B commité avant M3 » ; F5 #1655 citée avec #1787 ; F6 subjonctif.
 - 2026-11-28 — **Validation P2 (Sonnet) : 0/0/1/3, remédiée ; F1 → #1787** (rapport `kesh-gate-logs/e53/s535/53-5-validation-p2.md`, prompt versionné `53-5-solde-dette-epic-validation-prompt-p2.md`). F1 : le motif « focus dans la modale » (non établi, et faux sur le déplacement) est retiré ; `blur()` non traité ici, renvoyé à #1787 (P3) ; F2 AC-10 lance le test d'AC-8 par son nom ; F3 limite (5) de frontière d'identifiant en AC-11 ; F4 greps négatifs d'AC-5 sur texte joint.
 - 2026-11-28 — **Validation P1 (Opus) : 0/0/3/9, remédiée** (rapport `kesh-gate-logs/e53/s535/53-5-validation-p1.md`, prompt versionné `53-5-solde-dette-epic-validation-prompt-p1.md`). F1 M3 : forme `if … else` qui compile, équivalente, + preuve sur la sonde AC-9 (a) ; F2 limite complète en AC-8/AC-11 ; F3 gate complet (exception `kesh-db`) ; F4 `apply_groups` ajouté ; F5 condition exacte de `create_in_tx` et raison de sa présence ; F6 diff borné à `4ac401e36` + sonde positive ; F7 grep sur texte joint ; F8 phrase d'AC-7 réécrite ; F9 A.1 renommée ; F10 `blur()` écarté avec sa raison (AC-3) ; F11 écrit comme établi ; F12 push par étape, décompte des modules recompté.
