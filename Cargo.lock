@@ -1988,6 +1988,7 @@ dependencies = [
  "rust_decimal",
  "rust_decimal_macros",
  "rustix",
+ "rustls",
  "rxing",
  "serde",
  "serde_json",
