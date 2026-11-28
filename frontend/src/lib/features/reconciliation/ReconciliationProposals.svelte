@@ -753,7 +753,7 @@
 							/>
 						</td>
 						<td class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</td>
-						<td class="pr-4 text-right">{p.transaction.amount} {p.transaction.currency}</td>
+						<td class="pr-4 text-right whitespace-nowrap">{p.transaction.amount} {p.transaction.currency}</td>
 						<td class="pr-4">{p.transaction.counterpartyName ?? ''}</td>
 						{#if p.notice}
 							<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->

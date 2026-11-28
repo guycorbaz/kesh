@@ -1407,6 +1407,11 @@ describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 		expect(entetes.length).toBe(1);
 		expectColonnesEspacees(entetes[0], 'réconciliation (en-tête)');
 		rangees.forEach((tr, i) => expectColonnesEspacees(tr, `réconciliation (rangée ${i + 1})`));
+		// Le montant ne passe pas à la ligne à 1280 px (#1016).
+		rangees.forEach((tr) => {
+			const montant = tr.querySelector('td.text-right');
+			expect(montant?.classList.contains('whitespace-nowrap')).toBe(true);
+		});
 		// Les cellules fusionnées sont bien celles de la notice et de « sans candidate ».
 		expect(rangees[1].querySelector('td[colspan="2"][data-testid="proposal-notice"]')).not.toBeNull();
 		expect(rangees[2].querySelector('td[colspan="2"]')).not.toBeNull();
