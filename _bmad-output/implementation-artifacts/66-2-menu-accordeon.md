@@ -1,6 +1,6 @@
 # Story 66-2-menu-accordeon : Le menu latéral en accordéon, un seul groupe déplié à la fois (#852, #959)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-11-28 (Sonnet 5.5). Validations : voir le Change Log. Prompts des passes : `66-2-menu-accordeon-validation-prompt-pN.md`, à côté de la fiche. -->
 
@@ -111,7 +111,49 @@ Décisions du Project Lead du **2026-11-28**, qui remplacent les trois questions
 
 ## Dev Agent Record
 
-*(à remplir par le dev)*
+Dev : Sonnet 5.5, 2026-11-28. Branche `story/66-2-menu-accordeon`, base 62ccbd5e4 (v0.20.1), **aucun Rust touché** (`git diff v0.20.1 HEAD -- crates` vide).
+
+**Fichiers touchés** : `frontend/src/lib/shared/utils/sidebar-accordion.ts` (+ `.test.ts`), `frontend/src/routes/(app)/+layout.svelte`, `frontend/tests/e2e/{sidebar-navigation,company-name-header,users,audit-log,bank-accounts-crud,mcp-server}.spec.ts`, `docs/manual/fr/user-manual.tex`. Aucune clé i18n, aucune migration, aucun changement d'API.
+
+**Réalisé** (D1 à D9) : module pur (`readOpenChoice`, `writeOpenChoice`, `resolveOpenGroup`, `LEGACY_DEFAULTS`, stockage injectable) ; layout à boutons `nav-group-<clé>-toggle` (`aria-expanded`, `aria-controls`, liste `<div id hidden>` toujours au DOM), `choice` (miroir du stockage, écrit par un clic seulement), `touched` (remis à `null` par un `$effect` sur `pathname` dérivé), `openGroup` en `$derived` jamais assigné ; `defaultExpanded`, `expandedState`, `autoExpandedPaths`, `handleToggle`, `readPersisted`, `persistGroupState`, `initialOpen` supprimés ; CSS : chevron lu sur `[aria-expanded='true']`, règle `::-webkit-details-marker` retirée, anneau de focus `:focus-visible`. Manuel : le point « Barre latérale gauche » réécrit en entier (trois groupes nommés, sans énumération d'entrées).
+
+**Tests** :
+- Vitest `sidebar-accordion.test.ts` : **27 tests**, verts. Vitest complet : **334 fichiers, 5915 tests, verts** (`gate-front-test:unit.log`).
+- E2E `sidebar-navigation.spec.ts` : **27 tests, 27 verts** en local (backend du binaire v0.20.1, base `kesh_e2e_662`, port 3662, `--workers=1`) ; les autres specs touchées ou relevées au constat 6 (`company-name-header`, `users`, `audit-log`, `bank-accounts-crud`, `mcp-server`, `supplier-invoices`, `opening-balances`, `onboarding-fin`, `mcp-prompts`, `backup-schedule`) : **49 tests, 49 verts**. Journaux : `kesh-gate-logs/e66/66-2/e2e-sidebar-1.log`, `e2e-autres-1.log`.
+- Tests nommés (E2E) : AC1 « accordéon : après chaque clic, au plus un groupe déplié » ; AC2 « défaut » ; AC3 ×3 (un par groupe, choix mémorisé différent) + « sans choix mémorisé » ; AC4 a (logo), b (choix (a)), c et c bis (retour A → B → A), c ter (query côté client, `/reports`), d (rechargement) ; AC5 « un clic ⇒ une seule écriture, anciennes clés intactes » (M7, M10), b (ancien format), c (`foo`), d (stockage qui lève) ; AC6 (clavier, tabulation) et AC6 c (accord `aria-expanded`/`aria-controls`/`hidden`) ; « persistence » (AC5 a) ; #851 réécrit groupe par groupe (11 / 7 / 18 entrées dénombrées dans le DOM, Administration seul déborde) ; `AC-B5 ter` (Comptable tous fermés par un clic ; Administrateur sur `/invoices/new`) ; `AC-B6` inchangé. AC6 d (axe) : le test AC9 de `company-name-header.spec.ts` reste vert.
+- `npm run check` : 0 erreur (30 avertissements préexistants, aucun sur les fichiers touchés) ; `npm run lint-i18n-ownership` : PASS ; `npm run build` : OK (journaux `gate-front-*.log`).
+
+**Mutations** (appliquées, test lancé, fichier restauré par `git checkout -- <fichier>` puis `touch` ; journaux `kesh-gate-logs/e66/66-2/mutations/<id>.log`, `<id>.e2e.log`) : **toutes rouges**.
+
+| Mutation | Test qui rougit | Verdict |
+|---|---|---|
+| M1 `aria-expanded`/`hidden` non dérivés de `openGroup` | AC1 « accordéon » (décompte) | rouge (1 échec) |
+| M2 clic sur le groupe ouvert ne le referme pas | AC1 « accordéon » | rouge (1) |
+| M3 auto-dépliage qui écrit | AC3 (les 4 tests) | rouge (4 sur 4) |
+| M4 `touched` non remis à zéro | AC4 c et c bis (retour A → B → A) | rouge (1) |
+| M5 ancien format ignoré | Vitest D5 (8 échecs) et E2E AC5 b | rouge des deux côtés |
+| M6 ancien défaut de Mensuel oublié | Vitest « Quotidien à false seul : mensuel » | rouge (1) |
+| M7 deux écritures par clic | E2E AC5 « un clic ⇒ une seule écriture » | rouge (1) |
+| M8 | supprimée par la fiche (numéro non réutilisé) | — |
+| M9 groupe d'office retenu en mémoire | AC4 b seul | rouge (1) |
+| M10 un clic écrit une ancienne clé | AC5 « anciennes clés intactes » | rouge (1) ; l'écriture mutée est aussi comptée par le compteur de `setItem` : les deux assertions du test la voient |
+| M11 l'effet lit `page.url` directement | AC4 c ter | rouge (1) |
+| M12 `hidden` désaccordé d'`aria-expanded` (`hidden={true}`) | AC6 c | rouge (1) |
+| M13 garde `touched.path !== pathname` retirée | Vitest « touched.path différent » | rouge (1) |
+
+Motifs de mutation vérifiés uniques avant écriture (`mutate.py` refuse tout motif non unique).
+
+**Recette visuelle** (thème clair, base `kesh_662` posée par le preset `with-data`, fenêtre 1280×720, `kesh-gate-logs/e66/66-2/captures/`) : `1-arrivee-quotidien-seul.png`, `2-mensuel-ouvert-par-clic.png`, `3-administration-defile-en-bas.png`, `4-tous-fermes.png`, `5-focus-clavier.png` (anneau de focus visible sur Quotidien), `6-apres-logo-depuis-administration.png` (relevé de contrôle du script : `quotidien=true mensuel=false administration=false`).
+
+**Écarts et choix** :
+- Pas de gate Rust (la story n'en touche pas). Le backend des E2E locaux est le binaire de la v0.20.1 (`kesh-rel0201`), le Rust étant identique à `v0.20.1`.
+- Pas de test de rendu du layout (la tâche 3 ne l'exige pas ; l'E2E le couvre).
+- L'entrée `DETTE_CONNUE` de `e2e-selecteurs-traduits.test.ts` est conservée : le commentaire de `sidebar-navigation.spec.ts` qui nomme `has-text("Administration")` est resté, le fichier n'est donc pas touché.
+- `i18n-literal-reader.test.ts:80,127` cite encore `+layout.svelte:154` et `:241` : les lignes ont bougé (la fiche demande de ne pas les corriger) ; issue à ouvrir par l'orchestrateur (rapport de l'agent).
+- `AC-B5` (#851) : la constante `MENSUEL` de la spec ne listait que 4 entrées ; elle porte maintenant PayPal, Wise et Stripe (7), et chaque test dénombre les `a` du DOM du groupe.
+- L'ancien test « auto-expand (#424) » devient « l'ancien format Administration fermé n'empêche pas l'ouverture d'office » ; le compteur de `toggle` disparaît avec les `<details>`.
+
+**Gate E2E complet** (`gate-distant.sh story/66-2-menu-accordeon tout`, dernier commit de code `3bcc84795`) : lancé le 2026-11-28 à 16 h 22, puis annulé et relancé à 16 h 33 (run `20261128-163331-story_66-2-menu-accordeon-tout`, consigne de l'orchestrateur sur la répartition de la charge), **en attente du verrou du serveur** à l'écriture de ces lignes ; **résultat non encore lu**, à ajouter ici (journal : `kesh-gate-logs/idefix/20261128-163331-story_66-2-menu-accordeon-tout/`). Un lancement local (test-fast) démarré par erreur entre-temps a été arrêté avant tout résultat : rien n'en est retenu.
 
 ## Change Log
 
@@ -125,4 +167,5 @@ Décisions du Project Lead du **2026-11-28**, qui remplacent les trois questions
 - 2026-11-28 : **Validation P4 (Sonnet) : 0/0/1/8, remédiée.** Rapport : `kesh-gate-logs/e66/66-2/66-2-validation-p4.md`. P4-F1 : AC4 (c) et (c bis) imposent une navigation côté client (lien, logo, `goBack()`), avec un marqueur `window` relu après navigation. P4-F2 : règle de validité de `kesh:sidebar:open` écrite une seule fois en D4 (inconnue = absente), D5 y renvoie, cas Vitest `foo` + anciennes clés. P4-F3 : `resolveOpenGroup` reçoit `pathname` et ignore `touched.path !== pathname`. P4-F4 : pose du choix en AC4 (b) par `evaluate` + rechargement, ou `addInitScript` déclaré avant les compteurs. P4-F5 : mutation M10 (anciennes clés intactes après un clic). P4-F6 : AC3 bis, groupe forcé `mensuel`/`administration` et choix stocké différent. P4-F7 : `user-manual.tex` déclaré commun avec 66-1 au § *Fichiers touchés* ; les deux lignes du fichier d'epic (`epic-66-administration-menu.md` l. 44-45) sont à corriger par l'orchestrateur, hors de ce worktree. P4-F8 : en-tête de `sprint-status.yaml` mis à jour. P4-F9 : deux tests existants de `sidebar-navigation.spec.ts` ajoutés aux sites de la tâche 4.
 - 2026-11-28 : **Validation P5 (Opus) : 0/0/3/9, remédiée hors F2 ; recyclage de la réconciliation déclaré, simplification proposée au Project Lead.** Rapport : `kesh-gate-logs/e66/66-2/66-2-validation-p5.md`. Appliqués : P5-F1 (`pathname` en `$derived`, AC4 (c ter) sur un changement de query, cas `/reports`, mutation M11), P5-F3 (nœud d'accessibilité résolu par `DOM.querySelector` sur `data-testid`, plus de libellé traduit), P5-F4 (entrée `DETTE_CONNUE` et son fichier, tâche 4 et fichiers touchés), P5-F5 (M9 ⇒ AC4 (b) seul), P5-F6 (D2.1 : ouverture réconciliée), P5-F7 (quatre tests lisent le layout), P5-F8 (test « persistence » sur `/invoices/new`, emplacement corrigé), P5-F9 (`user-manual.tex:141-147`), P5-F10 (captures sous `kesh-gate-logs/e66/66-2/captures/`), P5-F11 (`writeOpenChoice(key, storage?)`), P5-F12 (suite d'états d'AC1). **P5-F2 (troisième temps d'AC3 bis, joué côté client) et la réconciliation de l'`ontoggle` ne sont pas touchés** : le remplacement des `<details>` par des boutons est proposé au Project Lead, qui n'a pas encore décidé.
 - 2026-11-28 : **décision du Project Lead, `<details>` remplacés par des boutons ; la réconciliation et ses tests disparaissent.** Décidé après le troisième MEDIUM de suite de la mécanique de réconciliation (P3-F4, P4-F6, P5-F2). Mécanisme : `<button type="button">` d'en-tête avec `aria-expanded` et `aria-controls`, liste enveloppée dans un `<div hidden>` toujours présente au DOM (tranché : `aria-controls` valide, DOM conservé pour AC-B6 et les `toHaveCount(0)`, aucun remontage) ; `openGroup` reste dérivé de `choice` et `touched`. **Supprimés, sans renumérotation** : l'`ontoggle` et la réconciliation (D3), AC3 bis, M8, le compteur de `toggle` des tests, P5-F2, la lecture CDP de l'arbre d'accessibilité (AC6 c, remplacée par `aria-expanded` lu sur `nav-group-<clé>-toggle`). Ajoutés : testid `nav-group-<clé>-toggle`, mutation M12, inventaire des sélecteurs `details`/`summary`/`nav-group-*` sur toutes les specs (constat 6), ordre de tabulation (AC6 a), ligne de Note de version sur Ctrl+F, § *Décisions du Project Lead* point 4. Le manuel garde « groupes dépliables » (vrai pour des boutons de dépliage).
+- 2026-11-28 : développement terminé (Sonnet 5.5), statut `review` ; gate E2E complet distant en attente (voir Dev Agent Record).
 - 2026-11-28 : **Validation terminée (entrée finale), statut `ready-for-dev`.** Tendance par passe (CRITICAL/HIGH/MEDIUM/LOW) : P1 Opus 0/0/8/9, P2 Sonnet 0/0/3/6, P3 Opus 0/0/4/5, P4 Sonnet 0/0/1/8, P5 Opus 0/0/3/9, P6 Sonnet 0/0/0/8 ; arrêt sur une passe sans finding au-dessus de LOW (6 passes sur 8 au plus). Modèles : Opus et Sonnet en alternance, aucune passe à Haiku. Recyclage déclaré à la P3 (F3, F4 : `ontoggle` de réconciliation) puis à la P5 (F2, même mécanique) ; décisions du Project Lead : pas de découpage après la P3, puis **les `<details>` remplacés par des boutons** après la P5 (la réconciliation, AC3 bis, M8 et le compteur de `toggle` supprimés). Reclassements : aucun. Les huit LOW de la P6 sont **corrigés dans la fiche** (P6-F1 sélecteur borné au menu et compteur filtré sur `kesh:sidebar:` ; F2 piège de `/` pour `AC-B5 ter` ; F3 `LEGACY_DEFAULTS` dans le module pur ; F4 Vitest `touched.path` différent et mutation M13 ; F5 commande de recomptage bornée ; F6 vocabulaire et doublon ; F7 statut et en-tête de `sprint-status.yaml` ; F8 #708 en D9), sans passe de plus : texte de fiche seul. Les entrées de passes ci-dessus gardent le détail de chaque remédiation ; les `P<n>-F<m>` se distinguent des mutations `M<n>`.
