@@ -340,6 +340,59 @@ describe('AccountAutocomplete — `allowClear` (Story 16-1b, AC1 / AC1-bis)', ()
 	});
 });
 
+// Story 58-5 (#1184) — le × (`absolute right-2`) ne se pose plus sur la fin d'un libellé long :
+// quand il est affiché, le champ porte `pr-9` ; sans lui, la largeur du champ ne change pas. La
+// condition d'affichage est une dérivée unique (`showClear`), partagée par le × et la classe.
+// Mutations : poser `pr-9` inconditionnellement (rougit les trois cas « sans × ») ; ne jamais le
+// poser (rougit « avec × »).
+describe('AccountAutocomplete — place du × (Story 58-5, #1184)', () => {
+	const accounts = [acc({ id: 1, number: '3000', name: 'Ventes', accountType: 'Revenue' })];
+
+	it('avec le × : le champ porte pr-9', () => {
+		const { getByRole, queryByLabelText } = render(AccountAutocomplete, {
+			accounts,
+			value: 1,
+			allowClear: true,
+			onSelect: () => {},
+		});
+		expect(queryByLabelText(/Effacer le compte/)).not.toBeNull();
+		expect(getByRole('textbox').classList.contains('pr-9')).toBe(true);
+	});
+
+	it('sans `allowClear` : ni ×, ni pr-9', () => {
+		const { getByRole, queryByLabelText } = render(AccountAutocomplete, {
+			accounts,
+			value: 1,
+			onSelect: () => {},
+		});
+		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
+		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
+	});
+
+	it('`allowClear`, valeur vide : ni ×, ni pr-9', () => {
+		const { getByRole, queryByLabelText } = render(AccountAutocomplete, {
+			accounts,
+			value: null,
+			allowClear: true,
+			onSelect: () => {},
+		});
+		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
+		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
+	});
+
+	it('`allowClear`, champ désactivé : ni ×, ni pr-9', () => {
+		const { getByRole, queryByLabelText } = render(AccountAutocomplete, {
+			accounts,
+			value: 1,
+			allowClear: true,
+			disabled: true,
+			onSelect: () => {},
+		});
+		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
+		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
+	});
+});
+
 describe('AccountAutocomplete — `requiredAccountType` filtre le dropdown (passe 2)', () => {
 	const accounts = [
 		acc({ id: 1, number: '3000', name: 'Ventes', accountType: 'Revenue' }),

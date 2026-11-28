@@ -294,12 +294,9 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 		await expect(page.getByTestId('reminders-list')).toBeVisible();
 		await page.waitForLoadState('networkidle');
 		// Scopé au sous-arbre de la story. `button-name` réactivé (#256 clos —
-		// les boutons de la liste portent un `<span class="sr-only">`). Seule
-		// `color-contrast` reste neutralisée : dette systémique #253 encore ouverte.
-		const results = await new AxeBuilder({ page })
-			.include('[data-testid="reminders-list"]')
-			.disableRules(['color-contrast'])
-			.analyze();
+		// les boutons de la liste portent un `<span class="sr-only">`). Story 58-5 (#253) :
+		// `color-contrast` est enforcée aussi.
+		const results = await new AxeBuilder({ page }).include('[data-testid="reminders-list"]').analyze();
 		expect(results.violations).toEqual([]);
 	});
 });

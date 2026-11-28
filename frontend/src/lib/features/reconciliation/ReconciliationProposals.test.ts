@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { expectColonnesEspacees } from '$lib/shared/utils/colonnes-espacees.test-helper';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -1357,6 +1358,63 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 		expect(getByTestId(REGION_TESTID)).toBe(region);
 		expect((region.textContent ?? '').trim()).toBe('');
 		expect(queryByTestId(HINT_TESTID)).toBeNull();
+	});
+
+	// Story 58-5 (#1153) — la colonne se lit « Proposition » en français : le repli Svelte et le
+	// catalogue fr-CH disent le même mot. Mutations : « Candidate » remis au seul repli (la
+	// première comparaison rougit), puis au seul catalogue (la seconde rougit).
+	it('l’en-tête de la colonne vaut « Proposition », comme le catalogue fr-CH (#1153)', async () => {
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [makeProposalWithCandidate(1, 101, 1.0)],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		const { findAllByTestId, container } = render(ReconciliationProposals, { bankAccountId: 17 });
+		await findAllByTestId('reconciliation-row');
+		const entetes = container.querySelectorAll('[data-testid="reconciliation-table"] thead th');
+		expect(entetes.length).toBe(7);
+		const rendu = (entetes[4].textContent ?? '').trim();
+		expect(rendu).toBe('Proposition');
+		expect(rendu).toBe(libelleFr('reconciliation-cols-candidate', {}));
+	});
+});
+
+// Story 58-5 (#1016) — « -1450 CHF » ne touche plus « Contrepartie » : l'en-tête et chaque
+// `reconciliation-row` portent `pr-4` sur toutes les colonnes sauf la dernière (Actions), les
+// `td colspan="2"` de la notice et de « Aucune correspondance » compris (ils précèdent Actions).
+// La rangée `already-booked-row` (case vide + un `td colspan="6"`) est hors règle. Mutations :
+// `pr-4` retiré du `td` Montant seul ; du `th` Montant ; de la deuxième colonne ; du `td colspan`
+// de la notice ; du `td colspan` sans candidate.
+describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('l’en-tête et chaque rangée (avec candidate, notice, sans candidate) portent pr-4 sauf la dernière colonne', async () => {
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [
+				makeProposalWithCandidate(1, 101, 1.0),
+				noticeRow(2, 'FF-LOT-1'),
+				makeProposalWithoutCandidate(3),
+			],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		const { findAllByTestId, container } = render(ReconciliationProposals, { bankAccountId: 17 });
+		const rangees = await findAllByTestId('reconciliation-row');
+		expect(rangees.length).toBe(3);
+		const table = container.querySelector('[data-testid="reconciliation-table"]');
+		if (!table) throw new Error('pas de table');
+		const entetes = table.querySelectorAll('thead tr');
+		expect(entetes.length).toBe(1);
+		expectColonnesEspacees(entetes[0], 'réconciliation (en-tête)');
+		rangees.forEach((tr, i) => expectColonnesEspacees(tr, `réconciliation (rangée ${i + 1})`));
+		// Le montant ne passe pas à la ligne à 1280 px (#1016).
+		rangees.forEach((tr) => {
+			const montant = tr.querySelector('td.text-right');
+			expect(montant?.classList.contains('whitespace-nowrap')).toBe(true);
+		});
+		// Les cellules fusionnées sont bien celles de la notice et de « sans candidate ».
+		expect(rangees[1].querySelector('td[colspan="2"][data-testid="proposal-notice"]')).not.toBeNull();
+		expect(rangees[2].querySelector('td[colspan="2"]')).not.toBeNull();
 	});
 });
 
