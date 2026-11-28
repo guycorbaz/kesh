@@ -1064,10 +1064,12 @@ where
 /// celui que `validate_lines_accounts_in_tx` prend ensuite : **avancé, non neuf**,
 /// donc aucune arête neuve dans le graphe des attentes. Les gestes qui
 /// **modifient** un compte existant (dont le retypage, `accounts::update`,
-/// `archive_guarded`, `reactivate`) prennent `companies` en partage d'abord : ils
-/// s'excluent de cette fonction dès son sentinel. Les créations en lot
-/// (`bulk_create`, `bulk_create_from_chart`) n'insèrent que des comptes neufs,
-/// qu'aucune requête déjà lancée ne peut viser.
+/// `archive_guarded`, `reactivate`, `apply_groups`, et `accounts::create`, qui
+/// rend son parent non imputable) prennent `companies` d'abord, en partage, ou
+/// en `FOR UPDATE` quand le geste change ou pose des comptes en devise propres
+/// (`update`, `create`) : ils s'excluent de cette fonction dès son sentinel.
+/// Les créations en lot (`bulk_create`, `bulk_create_from_chart`) n'insèrent
+/// que des comptes neufs, qu'aucune requête déjà lancée ne peut viser.
 ///
 /// **Portée exacte de la sérialisation** (Pass 1 BH-1 + Pass 3 BH3-1 code
 /// review) : la garde « company vierge » est **company-wide**, donc le verrou
