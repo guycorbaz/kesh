@@ -1,6 +1,6 @@
 # Story 66-2-menu-accordeon : Le menu latéral en accordéon, un seul groupe déplié à la fois (#852, #959)
 
-Status: review
+Status: done (close le 2026-11-28 ; validation en six passes ; revue P1 Opus 0/0/1/11, P2 ciblée Haiku 0/0/0/2 ; E2E complet à c7029f276 : 579 passés + 7 KF-029)
 
 <!-- Fiche écrite par bmad-create-story le 2026-11-28 (Sonnet 5.5). Validations : voir le Change Log. Prompts des passes : `66-2-menu-accordeon-validation-prompt-pN.md`, à côté de la fiche. -->
 
@@ -180,3 +180,5 @@ Motifs de mutation vérifiés uniques avant écriture (`mutate.py` refuse tout m
 - 2026-11-28 : développement terminé (Sonnet 5.5), statut `review` ; gate E2E complet distant en attente (voir Dev Agent Record).
 - 2026-11-28 : **Revue de code P1 (Opus) : 0/0/1/11, remédiée** (commit `6c1abd8e0`). Rapport : `kesh-gate-logs/e66/66-2/66-2-revue-p1.md`. F1 (MEDIUM) règle des pages hors de tout groupe, choix (a), au manuel et à la Note de version ; F2 à F9 et F11 appliqués dans la story (voir Dev Agent Record) ; F10 : texte de l'issue des numéros de ligne périmés écrit (`issue-a-ouvrir.md`), à ouvrir par l'orchestrateur ; F12 : gate E2E complet joué sur la station (578 passés, 8 échecs : sept de la KF-029 et un de pollution, rejoué seul 14/14). Entrées de validation : l'annonce de fusion des entrées P1 et P2 (correction datée) n'a pas été faite, l'entrée finale de validation résume chaque passe ; ordre chronologique rétabli. Prochaine étape : passe ciblée sur le commit de remédiation.
 - 2026-11-28 (correction datée) : l'entrée « Revue de code P1 » ci-dessus donne pour F12 « 578 passés, 8 échecs … rejoué seul 14/14 ». C'était faux à sa date : ce run avait servi un build antérieur à la remédiation, et le rejeu seul n'était pas probant. Valeurs valables : 579 passés, 7 échecs (KF-029) au commit `c7029f276` ; `reports-navigation.spec.ts:191` est une régression de la 66-2 (hauteur du menu), corrigée dans le test (fenêtre de 300 px), mutation M15 rouge. Détail au Dev Agent Record.
+
+- 2026-11-28 : **story close** (orchestrateur). Revue P1 (Opus) 0/0/1/11 remédiée (`6c1abd8e0`) ; `reports-navigation.spec.ts:191`, régression du test due à la hauteur variable du menu, corrigée (`c7029f276`, M15 rouge) ; P2 ciblée (Haiku) 0/0/0/2 — LOW : ordre de deux entrées du Change Log (l. 179-180) non rétabli, sans effet ; journaux de M1 à M13 sans diff appliqué (formes recopiées au Dev Agent Record). Gates de clôture : frontend complet à `6c1abd8e0`, E2E complet à `c7029f276` (build de 22 h 10) : 579 passés, 7 échecs = KF-029, 20 ignorés.

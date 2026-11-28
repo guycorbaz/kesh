@@ -1366,5 +1366,5 @@ development_status:
   # Lead du 2026-11-28) ; aucune migration ; `_bmad-output/planning-artifacts/epic-66-administration-menu.md`.
   epic-66: in-progress
   66-1-email-essai: backlog  # #1771 (CR, P2) : e-mail d'essai, Administrateur seul (D1, D2), saisie libre (D3), QR-facture spécimen (D4)
-  66-2-menu-accordeon: review  # #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
+  66-2-menu-accordeon: done  # 2026-11-28 close (revue P1 Opus 0/0/1/11 → P2 ciblée Haiku 0/0/0/2 ; E2E 579 + 7 KF-029). — #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   epic-66-retrospective: optional
