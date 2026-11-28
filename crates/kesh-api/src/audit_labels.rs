@@ -78,6 +78,7 @@ pub const ACTIONS: &[&str] = &[
     "admin.backup_downloaded",
     "admin.backup_run",
     "admin.backup_schedule_updated",
+    "admin.email_test",
     "admin.full_export",
     "admin.full_import",
     "admin.session_settings_updated",

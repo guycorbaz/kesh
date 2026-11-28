@@ -107,7 +107,10 @@ async fn load_active_contact(
 /// `Personne` avec civilité renseignée : formule genrée, + nom de famille
 /// s'il est disponible. `Entreprise` ou civilité `Neutre` : formule neutre
 /// (jamais de nom).
-fn salutation_line(
+///
+/// `pub(crate)` (Story 66-1a) : l'e-mail d'essai réemploie la formule neutre d'une
+/// `Entreprise` pour son débiteur fictif.
+pub(crate) fn salutation_line(
     salutation: Salutation,
     contact_type: ContactType,
     last_name: Option<&str>,

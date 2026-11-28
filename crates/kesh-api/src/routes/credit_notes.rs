@@ -25,7 +25,8 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::invoice_pdf_service::{
-    CauseRefusPdf, build_i18n, ligne_pdf, map_qrbill_error, refus, sanitize_filename, split_lines,
+    CauseRefusPdf, build_i18n, entete_de_la_societe, ligne_pdf, map_qrbill_error, refus,
+    sanitize_filename, split_lines,
 };
 
 #[derive(Serialize)]
@@ -237,6 +238,9 @@ fn build_credit_note_pdf_data(
     ttc: Decimal,
     origin_reference: Option<String>,
 ) -> InvoicePdfData {
+    // Story 66-1a (F6) — l'en-tête de l'AVOIR vient de la même fonction que celui de la
+    // facture et du spécimen : plus aucune copie des six champs.
+    let entete = entete_de_la_societe(company);
     InvoicePdfData {
         invoice_number: cn
             .credit_note_number
@@ -245,13 +249,12 @@ fn build_credit_note_pdf_data(
         invoice_date: cn.date,
         due_date: None,
         payment_terms: None,
-        creditor_name: company.name.clone(),
-        creditor_address_lines: split_lines(&company.address),
-        creditor_ide: company.ide_number.clone(),
-        // Story 16-3a (#151) — coordonnées de contact, ici pour l'AVOIR.
-        creditor_phone: company.phone.clone(),
-        creditor_email: company.email.clone(),
-        creditor_website: company.website.clone(),
+        creditor_name: entete.name,
+        creditor_address_lines: entete.address_lines,
+        creditor_ide: entete.ide,
+        creditor_phone: entete.phone,
+        creditor_email: entete.email,
+        creditor_website: entete.website,
         debtor_name: contact.name.clone(),
         debtor_address_lines: split_lines(contact.address.as_deref().unwrap_or("")),
         // Story 16-3b (#151) — résolu depuis le CONTACT destinataire (D5), au
@@ -512,6 +515,15 @@ mod tests {
             None,
         );
 
+        // Story 66-1a (F6, M3-P3) — les six champs d'en-tête, contre des LITTÉRAUX de la
+        // fixture (jamais contre `entete_de_la_societe`, qui serait l'autre côté du même
+        // extracteur).
+        assert_eq!(data.creditor_name, "Démo SA");
+        assert_eq!(
+            data.creditor_address_lines,
+            vec!["Rue du Lac 1".to_string(), "1000 Lausanne".to_string()]
+        );
+        assert_eq!(data.creditor_ide.as_deref(), Some("CHE-123.456.789"));
         assert_eq!(
             data.creditor_phone.as_deref(),
             Some("+41 21 123 45 67"),

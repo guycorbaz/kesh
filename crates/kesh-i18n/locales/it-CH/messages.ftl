@@ -4644,3 +4644,13 @@ invoice-line-move-up = Sposta in alto la riga { $n }
 invoice-line-move-down = Sposta in basso la riga { $n }
 invoice-lines-moved-status = Riga spostata alla posizione { $position } di { $total }
 invoice-line-remove = Elimina la riga { $n }
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = FACSIMILE
+email-test-subject-prefix = [Prova Kesh]
+email-test-body-notice = Questa è un'e-mail di prova inviata da Kesh per verificare l'invio delle fatture. L'allegato è un facsimile senza valore: non pagarlo.
+email-test-specimen-number = Facsimile
+email-test-specimen-do-not-pay = non pagare
+email-test-specimen-line-1 = Prestazione di esempio
+email-test-specimen-line-2 = Fornitura di esempio
+audit-log-action-admin-email-test = Prova di invio e-mail
