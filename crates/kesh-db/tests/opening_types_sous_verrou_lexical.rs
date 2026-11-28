@@ -196,7 +196,10 @@ fn ordre_lecture_et_recensement(source: &str) -> Option<(usize, usize)> {
 ///
 /// ⚠️ **Limite** : elle ne connaît que les **noms** des deux appels. Une autre
 /// lecture ordinaire ajoutée avant, sous un autre nom, lui échappe : c'est à la
-/// revue de code de la voir.
+/// revue de code de la voir. Elle compare en outre l'**ordre textuel**, non
+/// l'ordre d'exécution : un appel rendu conditionnel lui échappe, et la garde de
+/// niveau (`la_lecture_des_types_et_le_recensement_sont_au_niveau_du_corps`) n'en
+/// ferme qu'une partie, avec ses propres limites (#1657).
 #[test]
 fn la_lecture_des_types_precede_le_recensement() {
     let (lecture, recensement) = ordre_lecture_et_recensement(&lire(JOURNAL))
@@ -204,6 +207,98 @@ fn la_lecture_des_types_precede_le_recensement() {
     assert!(
         lecture < recensement,
         "la lecture des types suit count_by_company : la vue naîtrait avant le verrou (#669)"
+    );
+}
+
+/// Profondeur d'accolades (relative au corps, dont la première accolade est la
+/// profondeur 1) de **chaque** occurrence de `motif` dans le corps masqué.
+fn profondeurs_des_appels(corps: &str, motif: &str) -> Vec<i64> {
+    assert!(
+        corps.starts_with('{'),
+        "le corps masqué doit commencer à son accolade ouvrante"
+    );
+    let mut out = Vec::new();
+    let mut depuis = 0;
+    while let Some(n) = corps[depuis..].find(motif) {
+        let pos = depuis + n;
+        depuis = pos + motif.len();
+        let ouvrantes = corps[..pos].matches('{').count() as i64;
+        let fermantes = corps[..pos].matches('}').count() as i64;
+        out.push(ouvrantes - fermantes);
+    }
+    out
+}
+
+/// `Err(motif fautif)` si l'un des deux appels n'est pas **unique** et **au
+/// niveau du corps** de `create_opening_entry` (profondeur 1).
+fn appels_au_niveau_du_corps(source: &str) -> Result<(), String> {
+    let corps = corps_masque(source, "create_opening_entry");
+    for motif in [format!("{LECTURE}("), "count_by_company(".to_string()] {
+        let profondeurs = profondeurs_des_appels(&corps, &motif);
+        if profondeurs != [1] {
+            return Err(format!(
+                "{motif} : profondeurs {profondeurs:?}, attendu [1]"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// **#1657** — la lecture des types et le recensement sont chacun **uniques** et
+/// **au niveau du corps** de `create_opening_entry` : ni sous un `if`, `match`,
+/// boucle ou bloc, ni dans une fermeture **à accolades**.
+///
+/// ⚠️ **Limite** (sites non résolus, écrits, non traités) : (1) un retour anticipé
+/// au niveau du corps, **avant** l'appel ; (2) une fermeture sans accolades ou une
+/// fonction locale, appelée sous une branche ; (3) un appel passé en argument
+/// d'une macro à parenthèses ; (4) un renommage en alias (cf. en-tête du fichier) ;
+/// (5) un opérateur à court-circuit au niveau du corps
+/// (`a || lock_types_by_ids_in_tx(…)`) ; (6) un attribut `#[cfg(…)]` sur
+/// l'instruction ; (7) la recherche de sous-chaîne sans frontière d'identifiant
+/// (un `recount_by_company(` serait compté). Ni analyse de flux ni analyse de
+/// syntaxe : c'est à la revue de code de les voir.
+#[test]
+fn la_lecture_des_types_et_le_recensement_sont_au_niveau_du_corps() {
+    if let Err(e) = appels_au_niveau_du_corps(&lire(JOURNAL)) {
+        panic!("{e}");
+    }
+}
+
+/// Sondes négatives de #1657, sur une copie du texte réel (ancre vérifiée
+/// unique, transformation vérifiée effective) : (a) l'appel de lecture sous
+/// `if true { … }` est vu, alors que la garde d'ordre M10, sur la même copie,
+/// reste verte (position textuelle conservée) ; (b) l'appel dupliqué est vu.
+#[test]
+fn sondes_negatives_l_appel_conditionnel_ou_duplique_rougit() {
+    let source = lire(JOURNAL);
+    let appel = format!(
+        "    let types = super::accounts::{LECTURE}(&mut tx, company_id, &account_ids).await?;\n"
+    );
+    assert_eq!(
+        source.matches(&appel).count(),
+        1,
+        "appel introuvable ou ambigu"
+    );
+    assert!(appels_au_niveau_du_corps(&source).is_ok());
+
+    let conditionnelle = source.replacen(&appel, &format!("    if true {{\n{appel}    }}\n"), 1);
+    assert_ne!(source, conditionnelle, "la sonde (a) n'a rien changé");
+    assert!(
+        appels_au_niveau_du_corps(&conditionnelle).is_err(),
+        "l'appel sous `if` doit être vu"
+    );
+    let (lecture, recensement) = ordre_lecture_et_recensement(&conditionnelle)
+        .expect("l'appel est toujours présent dans le corps");
+    assert!(
+        lecture < recensement,
+        "la garde d'ordre reste verte sur l'appel conditionnel : c'est ce que la garde de niveau ajoute"
+    );
+
+    let dupliquee = source.replacen(&appel, &format!("{appel}{appel}"), 1);
+    assert_ne!(source, dupliquee, "la sonde (b) n'a rien changé");
+    assert!(
+        appels_au_niveau_du_corps(&dupliquee).is_err(),
+        "l'appel dupliqué doit être vu"
     );
 }
 
