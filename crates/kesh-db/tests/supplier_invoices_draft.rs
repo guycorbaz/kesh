@@ -1652,7 +1652,7 @@ async fn cles_reversal(pool: &MySqlPool, a: Annulee) -> Vec<i64> {
 ///
 /// Story 63-1 (#1754, AC-11, P9) : la contre-passation de l'annulation est
 /// désormais datée **de l'achat** — la paire est nette à zéro dans la période
-/// même de l'achat, et sa suppression n'y change rien. Avant la v0.21.0, l'inverse
+/// même de l'achat, et sa suppression n'y change rien. Avant la v0.20.2, l'inverse
 /// datée du jour tombait après la veille : la période de l'achat perdait l'achat
 /// (V2-5), ce que ce geste ne peut plus produire.
 #[sqlx::test(migrations = "./test-schema")]
@@ -1789,12 +1789,12 @@ async fn cancelled_invoice_returns_to_draft(pool: MySqlPool) {
 }
 
 /// T1 (AC-11, revue P1 de la 63-1, L9) — l'**état hérité** d'une annulation
-/// d'avant la v0.21.0, que le manuel décrit encore (encadré « nette à zéro qu'au
+/// d'avant la v0.20.2, que le manuel décrit encore (encadré « nette à zéro qu'au
 /// cumul ») : la contre-passation est datée du jour, l'achat de sa date. Repasser
 /// en brouillon laisse le cumul intact, mais la **période de l'achat perd l'achat**
 /// (V2-5) : c'est l'attendu d'avant la story, gardé pour cet état-là. Tue la
 /// perte de cette couverture quand `cancelled_invoice_returns_to_draft` ne
-/// prouve plus que l'état d'après la v0.21.0.
+/// prouve plus que l'état d'après la v0.20.2.
 #[sqlx::test(migrations = "./test-schema")]
 async fn cancelled_invoice_returns_to_draft_legacy_reversal_dated_today(pool: MySqlPool) {
     let (seeded, f) = decor(&pool).await;
@@ -1927,7 +1927,7 @@ async fn cancelled_redraft_refused_when_purchase_year_closed(pool: MySqlPool) {
 }
 
 /// Story 63-1 (#1754, AC-11) — l'**état hérité** d'une annulation d'avant la
-/// v0.21.0 : la contre-passation datée du jour, dans l'exercice du décor (C),
+/// v0.20.2 : la contre-passation datée du jour, dans l'exercice du décor (C),
 /// et non de l'achat. Posé en SQL — le geste ne le produit plus —, pour les
 /// tests de la dévalidation qui jugent une contre-passation d'un autre exercice
 /// ou d'une autre période que l'achat.
@@ -1945,7 +1945,7 @@ async fn datee_du_jour_comme_avant_la_v0210(pool: &MySqlPool, seeded: &SeededCom
 
 /// T3b (AC-4 b) — exercice clos **entre** l'achat et la contre-passation (état
 /// hérité d'avant la v0.13.0, posé en SQL ; la contre-passation datée du jour,
-/// état d'avant la v0.21.0, aussi — Story 63-1) → l'achat rend
+/// état d'avant la v0.20.2, aussi — Story 63-1) → l'achat rend
 /// `LATER_FISCAL_YEAR_CLOSED`, qui nomme l'exercice.
 #[sqlx::test(migrations = "./test-schema")]
 async fn cancelled_redraft_refused_when_a_later_year_is_closed(pool: MySqlPool) {
@@ -1981,7 +1981,7 @@ async fn cancelled_redraft_refused_when_a_later_year_is_closed(pool: MySqlPool) 
 ///
 /// Story 63-1 (#1754, AC-11) : l'annulation date désormais sa contre-passation
 /// **de l'achat** ; une contre-passation datée du jour, avant un achat futur, ne
-/// naît plus que d'une annulation d'**avant la v0.21.0**. L'état hérité est posé
+/// naît plus que d'une annulation d'**avant la v0.20.2**. L'état hérité est posé
 /// en SQL (la contre-passation ramenée au jour, même exercice C), pour garder la
 /// preuve que la dévalidation juge aussi la date de la contre-passation.
 #[sqlx::test(migrations = "./test-schema")]
@@ -2227,7 +2227,7 @@ async fn cancelled_redraft_precedence_closed_year_before_locked_reversal(pool: M
 /// Story 63-1 (#1754, AC-11) : l'annulation date désormais sa contre-passation
 /// de l'achat, dans l'exercice A ; une contre-passation dans un exercice
 /// postérieur (C, au jour) ne naît plus que d'une annulation d'**avant la
-/// v0.21.0** — état hérité posé en SQL, pour garder la preuve de précédence.
+/// v0.20.2** — état hérité posé en SQL, pour garder la preuve de précédence.
 #[sqlx::test(migrations = "./test-schema")]
 async fn cancelled_redraft_precedence_reversal_speaks_first(pool: MySqlPool) {
     let (seeded, f) = decor(&pool).await;
