@@ -90,8 +90,11 @@ afterEach(() => cleanup());
 describe('JournalEntryForm — la modale de remplacement de l’assistant TVA et le gel', () => {
 	it('Ctrl+S, modale ouverte, n’envoie rien', async () => {
 		await saisieAvecModale();
-		await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+		// #1653 : `fireEvent` rend le retour de `dispatchEvent`, `false` quand un écouteur a
+		// annulé l'événement : le navigateur n'enregistre pas la page, même modale ouverte.
+		const poursuivi = await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
 		await tick();
+		expect(poursuivi).toBe(false);
 		expect(createMock).not.toHaveBeenCalled();
 		expect(screen.getByRole('dialog')).toBeTruthy();
 	});
