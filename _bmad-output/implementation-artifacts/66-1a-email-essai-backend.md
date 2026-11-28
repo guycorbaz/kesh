@@ -290,11 +290,108 @@ Découpage décidé par le Project Lead le 2026-11-28, selon le repli que prévo
 
 ### Agent Model Used
 
+Claude Opus 5.5 (`claude-opus-5-5`), agent de développement, worktree `kesh-66-1`, 2026-11-28.
+
 ### Debug Log References
+
+Hors dépôt, sous `kesh-gate-logs/e66/66-1/dev-66-1a/` :
+- `gate-cible-1.log` — gate ciblé de la fiche (fmt, clippy `--workspace --all-targets`, binaires de la route et `kind(lib)` de `kesh-api`, `-p kesh-i18n -p kesh-qrbill`) ;
+- `mutations/*.log` — une mutation par journal : diff appliqué, commande, verdict, restauration (`mutation.sh`) ;
+- `captures/specimen-{FR,DE,IT,EN}.{pdf,png}` — la recette du spécimen (§ ci-dessous) ;
+- `gate-distant-tout.log` et `idefix/<id>/` — gate complet et E2E complet sur idefix.
 
 ### Completion Notes List
 
+**Étape 0 (tâche 0, recontrôle de la P8, M1).** Source de lettre 0.11.23 lue : un serveur qui n'annonce que `AUTH LOGIN` et répond `334 Rm9v` mène à `Auth::new_from_response` (`commands.rs:259-285`), qui décode « Foo » puis appelle `Mechanism::Login.response(…, Some("Foo"))` ; aucun des motifs « User Name » / « Password » ne correspond, d'où `Err(error::client("Unrecognized challenge"))` (`authentication.rs:115`), genre `Kind::Client` (`error.rs:189-190`). **Le scénario de la fiche tient : `is_client()` est vrai** ; la variante `AUTH PLAIN` n'était pas nécessaire (elle est gardée en second test). Confirmé à l'exécution : `regle_6_erreur_cliente_unrecognized_challenge_rend_other` vert, et la mutation M18 (`is_client()` retiré) le fait rougir **seul**, la bannière `150` restant verte (branche `is_response()`), ce qui confirme le constat M1 de la P8. La seconde réserve (`Mailbox` accepte `<a@b.ch>` et `Nom<a@b.ch>`) est confirmée par l'exécution : mutation M09, `{"to":"<a@b.ch>"}` rend 200 sous `Mailbox`.
+
+**Ce qui est fait, par tâche.**
+- Tâche 1 (`kesh-qrbill`) : `generate_specimen_qr_bill_pdf` et `_with_date`, corps commun privé `rendre_qr_facture(…, Filigrane)` ; filigrane `dessiner_filigrane` (partie haute, `Tm` par `TextMatrix::TranslateRotate`, 30°, centré, taille bornée à 72 pt et 150 mm de long, gris 0.85 dans `q … Q`, avant le contenu, Helvetica gras déjà chargée, aucune ressource neuve) ; `invoice-pdf-specimen` en fin de `I18N_KEYS` et de `DEFAULT_EN`. Module de test neuf `analyse_filigrane` (feature `test-support`, comme `empreinte`, qui reste gelé) partagé avec les tests de `kesh-api`.
+- Tâche 2 (`mail/`) : `echec.rs` (`SmtpPhase`, `SmtpFailureKind`, `TexteServeurBrut` sans `Display` ni `Serialize`, `Debug` masqué, `SmtpFailure`, `classify` en sept règles, doc-comment des sites non résolus), `assainir.rs` (`SecretsSmtp`, `assainir`, `base64`), `echeance.rs` (`ECHEANCE_CONNEXION` 10 s, `ECHEANCE_ENVOI` 15 s, `FENETRE_ESSAI` 30 s, assertion de compilation, `avec_echeance`) ; `Mailer::send_test_email` pour les trois mailers ; `MockMailer::failing_test_with` ; `SmtpMailer::pour_test` partageant `construire_le_transport` avec `from_config`. `send_email` et `send_password_reset` inchangés. Dépendance `rustls = { version = "0.23", default-features = false, features = ["std"] }` : `Cargo.lock` sans `aws-lc-rs` (`grep -c 'name = "aws-lc-rs"'` = 0, `cargo tree -i aws-lc-rs` : aucun paquet), `rustls` en version unique (0.23.46).
+- Tâche 3 (route) : `routes/email_test.rs` et `routes/email_test/specimen.rs` ; `entete_de_la_societe` et `adresse_qr_du_creancier` extraites dans `invoice_pdf_service`, appelées par la facture, l'avoir (`build_credit_note_pdf_data`) et le spécimen ; constantes d'exemple de SIX déplacées dans le module du spécimen, `qr_decode_synthetique.rs` les y lit ; `emit_audit` extrait dans `audit.rs` (`backup_schedule.rs` y délègue).
+- Tâche 4 : champ `rate_limiter_email_test`, `build_email_test_rate_limiter()` (un essai par `FENETRE_ESSAI`), les **10 littéraux dans 8 fichiers**, `clear_transient_test_state` ; `Config::with_smtp_for_test`.
+- Tâche 5 : route dans `admin_routes`, au-dessus de la ligne d'avertissement ; commentaire « exactement 57 ».
+- Tâche 6 : `admin_pat_denied_e2e` (57 couples, `(15, 42)`) ; `audit_route_registry` — valeurs **recomptées depuis le registre** par le test lui-même (rouge à l'ajout de l'entrée) : 167 routes de `lib.rs`, 159 tracées, 171 au registre, 135 sans écriture, 171 au total, **conformes à l'attendu de la fiche** ; `admin-manual.tex:3557` réécrit (« 159 des 167 », « 159 + 4 + 4 = 167 », `.tex` seul) ; `audit_labels.rs` (`admin.email_test`, ordre tenu) ; G9 non concerné (aucun repli Rust par `t()` dans `email_test.rs`, choix C-66-1a-2 ci-dessous).
+- Tâche 7 : `tests/email_test_e2e.rs` (16 tests + 1 ignoré), `tests/mail_classify.rs` (29), `tests/common/faux_serveur_smtp.rs`, `tests/common/sommes_de_controle.rs` (extrait de `mcp_outils_e2e.rs`, qui l'importe ; `auto_increments` ajouté).
+- Tâche 8 : huit clés par catalogue (bloc « Epic 66 ») ; `salutation_line` en `pub(crate)` ; glossaire, partie B : « spécimen » ajouté, phrase de décompte réécrite après recomptage (partie A **84** entrées, partie B **4** ; elle disait « deux » et « 76 »).
+- Tâche 11 : `docs/api-external.md` § 4, l'e-mail d'essai ajouté aux opérations de l'interface web (« *depuis la v0.20.2* », numéro à confirmer au tag) ; § 7 et § 10 inchangés.
+
+**Choix tranchés (aucune question posée).**
+- C-66-1a-1 — `Operation` de lopdf n'implémente pas `PartialEq` (la fiche, AC8, le disait) : la comparaison facture / spécimen se fait sur la forme `Debug` de chaque opération (`analyse_filigrane::en_texte`), même information.
+- C-66-1a-2 — Messages de validation de la route en français littéral (`AppError::Validation`), comme `contacts.rs` et l'extracteur de `provider_accept.rs`, plutôt que par `t()` : pas de clé neuve, pas d'entrée G9. Réversible ; à reprendre si la 66-1b veut des messages localisés (elle traduit déjà les titres par `kind`).
+- C-66-1a-3 — Le contenu du spécimen : lignes « Prestation d'exemple » 2 × 120.00 et « Fourniture d'exemple » 1 × 85.50 à 8.1 %, total TTC 351.87 ; numéro et mention de la QR localisés (`Spécimen - ne pas payer`, `Muster - nicht bezahlen`, `Facsimile - non pagare`, `Specimen - do not pay`).
+- C-66-1a-4 — `emit_audit` extrait dans `crate::audit` (prend un pool) ; `backup_schedule.rs` garde une enveloppe d'une ligne pour ne pas toucher ses sites d'appel.
+- C-66-1a-5 — Le faux serveur répond `454` à `STARTTLS` par défaut et annonce `AUTH PLAIN LOGIN` ; `RenvoieAuth` renvoie la dernière ligne `AUTH` reçue (secret compris), pour AC11.
+
+**Écarts constatés à la fiche (déclarés, sans effet sur le contrat).**
+- AC6 : la route de surcharge prend la langue en majuscules (`PUT /api/v1/admin/email-templates/invoice_send/DE`) ; la fiche écrivait `/de`, que `parse_language` refuse.
+- AC7 et AC4 (b) : la base impose `chk_companies_ide_format` (`^CHE[0-9]{9}$`) ; l'IDE des montages est `CHE109322551`.
+- AC9 : pour que la mutation `get_or_freeze` ait un objet, la base porte en plus une **seconde facture validée non figée** (la première, figée, ne ferait rien écrire).
+- AC7 (c) : les sondes de l'en-tête (nom, adresse, IDE, téléphone, e-mail, site, débiteur fictif) lisent la seule **partie haute** du PDF — la mutation M34b (créancier fictif dans l'en-tête seul) **survivait** à une recherche dans tout le PDF, le nom et l'adresse du créancier figurant aussi dans la section de paiement. Test renforcé (commit `3a7e5ed4d`), M34b rejouée et tuée. Les deux journaux sont gardés (`M34b-…essai1-survivante.log`, `M34b-….log`).
+- AC7 (d) (charge utile SPC) est prouvé au niveau du module du spécimen (`la_charge_utile_spc_porte_les_exemples_et_le_message`), les données construites n'étant pas visibles d'un binaire d'intégration.
+- AC2 : couvert par `admin_pat_denied_e2e` (les deux jambes, sur les 57 couples) **et** par `ac2_les_cles_d_api_sont_refusees`.
+
+**Mutations : 49 jouées, 49 tuées** (journaux `mutations/`, chacune appliquée par l'outil d'édition, restaurée par `git checkout --` puis `touch`, restauration contrôlée « oui » dans chaque journal ; deux essais écartés parce qu'ils ne compilaient pas — M19 et M37, journaux `…essai1-ne-compile-pas.log` — puis rejoués sous une forme qui compile). Correspondance avec le tableau de la fiche :
+
+| Ligne du tableau | Mutation(s) | Test(s) rougi(s) |
+|---|---|---|
+| route hors `admin_routes` | M01 | `ac1_…`, `admin_pat_denied_e2e` (`block_declares_…`, `every_admin_couple_…`) |
+| garde `smtp_ready` retirée | M02 | `ac4_smtp_absent_…` |
+| limiteur avant validation / avant rendu | M03a / M03b | `ac3_…` / `ac4b_…` |
+| extracteur nu `Json` | M04 | `ac3_…` |
+| repli inventé | M05 | `ac4b_…` |
+| `HeaderOverflow` en 500 | M06 | `ac4b_…` (cas « en-tête débordant », 500 contre 400) |
+| `check_rate_limit` | M07 | `ac13_deux_essais_…` |
+| limiteur des factures | M08 | `ac13_deux_…`, `ac13_apres_la_fenetre_…` |
+| `Mailbox` au lieu d'`Address` | M09 | `ac3_…` (`<a@b.ch>` rend 200) |
+| `get_or_freeze` | M10 | `ac9_…` (`invoices` change) |
+| `render_document` | M11 | `ac7_…` — rougi dès le volet (b) (pas de filigrane), avant le volet (c) |
+| `warn!` retiré | M12 | `ac12_…` (témoin WARN) |
+| succès de phase B rendu `other` | M13 | `cas_nominal_…` |
+| phase B sans `send` / sans pièce jointe | M14 / M14b | `cas_nominal_…` (verbes de phase B / sonde `DATA`) |
+| NOOP refusé rendu `delivered` | M15 | `noop_refuse_…` |
+| `serverReply` du `Display` | M16 | `regle_4_…_phase_a` (« permanent error (535) ») |
+| `serverReply` nul pour `unreachable`, `tls`, `other` | M17 | `regle_7_…`, `regle_3_starttls_…`, `regle_6_connexion_fermee_…` |
+| `is_client()` retiré de la règle 6 | M18 | `regle_6_erreur_cliente_unrecognized_…` seul |
+| une règle retirée ou permutée | M19 (règle 4), M24 (règle 2), M26 (règle 3), M18 (règle 6) | voir lignes ; permutation non jouée à part (les retraits couvrent l'ordre des règles qui se recouvrent) |
+| `535` en phase A seule | M20 | `regle_4_…_phase_b` seul |
+| autre code que 535 en `authRejected` / texte masqué selon le code | M21 / M22 | trois tests `530` / `ac11_…` (`serverReply` nul) |
+| sans phase confondu avec la phase B | M23 | `sans_phase_530_…`, `sans_phase_553_…` |
+| descente `rustls` retirée | M24 | `regle_2_…` (`unreachable` au lieu de `tls`) |
+| « authentication mechanism » en `authRejected` | M25 | `regle_3_aucun_mecanisme_…`, `sans_phase_aucun_mecanisme_…` |
+| échéance de Kesh retirée | M27 | `echeance_de_kesh_…_phase_a` (borné : rougit à 10 s au lieu de pendre) |
+| `timeout` de Kesh avec un `serverReply` | M28 | test unitaire d'`echeance` et deux tests `echeance_de_kesh_…` |
+| assainissement retiré | M29 | `ac11_…` |
+| table `kind` → `failure` altérée | M30 | `la_table_des_echecs_…`, `ac12_…` |
+| langue ignorée | M31, M31b | `ac6_…` (et `ac7_…` pour M31b) |
+| filigrane retiré / à 50 mm / `Q` retiré / sur la facture | M32 / M-filigrane-50mm / M-filigrane-Q-retire / M-filigrane-sur-la-facture | `ac7_…` / `le_filigrane_est_dans_la_partie_haute_…` / même test, assertion de couleur / `le_specimen_ne_differe_…` + `golden`/`rendu_avant_apres` et cinq tests de `pdf.rs` |
+| IBAN ou QR-IBAN de la société injecté | M33 | `ac7_…` (assertion négative) |
+| créancier fictif, téléphone omis | M34b, M34 | `ac7_…` |
+| `trim` retiré | M35 | `ac5_…` |
+| échéance du PDF ≠ `{dueDate}` | M36 | `ac6_…` |
+| audit retiré / écrit sur un 429 | M37 / M42 | deux tests `ac14_…` / `ac13_deux_…` (deux lignes d'audit) |
+| audit hors de la tâche `tokio::spawn` | M38 | `ac14_un_client_parti_…` seul |
+| copie fidèle à l'avoir / copie fausse | M39 / M40, M41 | `entete_lue_dans_la_seule_fonction_partagee` seul / `credit_note_pdf_carries_…`, `l_entete_de_la_societe_…`, `invoice_pdf_carries_…` |
+
+**Recette du spécimen (L12-P7).** Les quatre PDF sont ceux que **la route** joint au courriel (test ignoré `capture_des_quatre_specimens`, `KESH_CAPTURE_SPECIMEN`), rendus en PNG par `pdftoppm` : `kesh-gate-logs/e66/66-1/dev-66-1a/captures/`. Relu à l'œil (FR et IT, le libellé le plus long) : filigrane gris clair en diagonale montante dans la partie haute, sans débord de page, texte de la facture lisible par-dessus, section de paiement et QR intacts. L'envoi réel contre Mailpit, permis comme sonde, n'a pas été joué (la recette Mailpit est à la 66-1b, D7).
+
+**Gates.**
+- Gate ciblé de la fiche (`gate-cible-1.log`, au commit `b4cd0b0f3` moins le renforcement d'AC9 et d'AC7, rejoués ensuite par binaire) : `cargo fmt --check` et `clippy --workspace --all-targets -D warnings` propres ; `kesh-api` (binaires `email_test_e2e`, `mail_classify`, `admin_pat_denied_e2e`, `audit_route_registry`, `audit_label_registry`, `audit_log_e2e`, `textes_coherents`, `mcp_outils_e2e`, `invoice_send_email_e2e` et `kind(lib)`) **1107 tests, 1107 verts, 6 ignorés** ; `-p kesh-i18n -p kesh-qrbill` **183 verts, 2 ignorés**.
+- Gate complet et E2E complet sur idefix, au dernier commit de code `3a7e5ed4d` : voir l'entrée du Change Log.
+
 ### File List
+
+Hors `_bmad-output/` (47 fichiers, `git diff --name-status <merge-base>..HEAD`) :
+
+- `Cargo.lock`, `crates/kesh-api/Cargo.toml`
+- `crates/kesh-api/src/audit.rs`, `audit_labels.rs`, `config.rs`, `lib.rs`, `main.rs`, `middleware/auth.rs`, `qr_decode_synthetique.rs`
+- `crates/kesh-api/src/mail/mod.rs`, `mail/smtp.rs`, **`mail/assainir.rs`**, **`mail/echeance.rs`**, **`mail/echec.rs`**
+- `crates/kesh-api/src/routes/mod.rs`, `backup_schedule.rs`, `credit_notes.rs`, `invoice_email.rs`, `invoice_pdf_service.rs`, `test_endpoints.rs`, **`email_test.rs`**, **`email_test/specimen.rs`**
+- `crates/kesh-api/tests/admin_pat_denied_e2e.rs`, `audit_route_registry.rs`, `common/mod.rs`, **`common/faux_serveur_smtp.rs`**, **`common/sommes_de_controle.rs`**, **`email_test_e2e.rs`**, **`mail_classify.rs`**, `mcp_outils_e2e.rs`, `invoice_frozen_pdf_e2e.rs`, `invoice_send_email_e2e.rs`, `journal_entry_documents_e2e.rs`, `password_recovery_e2e.rs`, `setup_admin_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `crates/kesh-qrbill/src/lib.rs`, `pdf.rs`, `types.rs`, **`analyse_filigrane.rs`**, **`tests/specimen.rs`**
+- `docs/api-external.md`, `docs/i18n-glossaire.md`, `docs/manual/fr/admin-manual.tex`
+
+Dans `_bmad-output/implementation-artifacts/` : cette fiche, `sprint-status.yaml`, et les prompts de validation P3 à P8 de la fiche (versionnés au premier commit du développement).
 
 ## Change Log
 
