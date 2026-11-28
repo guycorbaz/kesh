@@ -249,11 +249,13 @@ fn appels_au_niveau_du_corps(source: &str) -> Result<(), String> {
 /// boucle ou bloc, ni dans une fermeture **à accolades**.
 ///
 /// ⚠️ **Limite** (sites non résolus, écrits, non traités) : (1) un retour anticipé
-/// au niveau du corps, **avant** l'appel ; (2) une fermeture sans accolades ou une
+/// **sous une branche**, avant l'appel (au niveau du corps, le compilateur signale
+/// déjà le code inatteignable) ; (2) une fermeture sans accolades ou une
 /// fonction locale, appelée sous une branche ; (3) un appel passé en argument
 /// d'une macro à parenthèses ; (4) un renommage en alias (cf. en-tête du fichier) ;
 /// (5) un opérateur à court-circuit au niveau du corps
-/// (`a || lock_types_by_ids_in_tx(…)`) ; (6) un attribut `#[cfg(…)]` sur
+/// (`a || lock_types_by_ids_in_tx(…)`), ou l'appel placé dans la condition d'un
+/// `else if` (évaluée paresseusement : profondeur 1, une occurrence) ; (6) un attribut `#[cfg(…)]` sur
 /// l'instruction ; (7) la recherche de sous-chaîne sans frontière d'identifiant
 /// (un `recount_by_company(` serait compté). Ni analyse de flux ni analyse de
 /// syntaxe : c'est à la revue de code de les voir.
