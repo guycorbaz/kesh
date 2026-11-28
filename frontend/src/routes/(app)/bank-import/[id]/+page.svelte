@@ -166,11 +166,11 @@
 		<table class="mt-2 w-full table-auto text-sm" data-testid="detail-tx-table">
 			<thead>
 				<tr>
-					<th class="text-left">{i18nMsg('bank-import-labels-tx-col-date', 'Date')}</th>
-					<th class="text-right">{i18nMsg('bank-import-labels-tx-col-amount', 'Montant')}</th>
-					<th class="text-left">{i18nMsg('bank-import-detail-col-reference', 'Référence')}</th>
-					<th class="text-left">{i18nMsg('bank-import-labels-tx-col-details', 'Détails')}</th>
-					<th class="text-left">{i18nMsg('bank-import-detail-col-status', 'Statut')}</th>
+					<th class="pr-4 text-left">{i18nMsg('bank-import-labels-tx-col-date', 'Date')}</th>
+					<th class="pr-4 text-right">{i18nMsg('bank-import-labels-tx-col-amount', 'Montant')}</th>
+					<th class="pr-4 text-left">{i18nMsg('bank-import-detail-col-reference', 'Référence')}</th>
+					<th class="pr-4 text-left">{i18nMsg('bank-import-labels-tx-col-details', 'Détails')}</th>
+					<th class="pr-4 text-left">{i18nMsg('bank-import-detail-col-status', 'Statut')}</th>
 					<th class="text-left">
 						{i18nMsg('reconciliation-cancel-column', 'Rapprochement')}
 					</th>
@@ -179,11 +179,11 @@
 			<tbody>
 				{#each detail.transactions as tx (tx.id)}
 					<tr data-testid="detail-tx-row" data-tx-id={tx.id}>
-						<td>{formatSwissDate(tx.bookingDate)}</td>
-						<td class="text-right">{tx.amount} {tx.currency}</td>
-						<td>{tx.reference ?? '—'}</td>
-						<td>{tx.details}</td>
-						<td>{tx.status}</td>
+						<td class="pr-4">{formatSwissDate(tx.bookingDate)}</td>
+						<td class="pr-4 text-right">{tx.amount} {tx.currency}</td>
+						<td class="pr-4">{tx.reference ?? '—'}</td>
+						<td class="pr-4">{tx.details}</td>
+						<td class="pr-4">{tx.status}</td>
 						<td>
 							{#if tx.matchedEntryId !== null}
 								<a

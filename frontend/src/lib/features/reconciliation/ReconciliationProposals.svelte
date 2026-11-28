@@ -703,12 +703,12 @@
 		<table class="w-full table-auto text-sm" data-testid="reconciliation-table">
 			<thead>
 				<tr>
-					<th class="text-left"></th>
-					<th class="text-left">{i18nMsg('reconciliation-cols-tx-date', 'Date')}</th>
-					<th class="text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</th>
-					<th class="text-left">{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</th>
-					<th class="text-left">{i18nMsg('reconciliation-cols-candidate', 'Candidate')}</th>
-					<th class="text-left">{i18nMsg('reconciliation-cols-score', 'Score')}</th>
+					<th class="pr-4 text-left"></th>
+					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-tx-date', 'Date')}</th>
+					<th class="pr-4 text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</th>
+					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</th>
+					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-candidate', 'Proposition')}</th>
+					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-score', 'Score')}</th>
 					<th class="text-left" aria-label={i18nMsg('reconciliation-cols-actions', 'Actions')}>
 						<span class="sr-only">{i18nMsg('reconciliation-cols-actions', 'Actions')}</span>
 					</th>
@@ -718,7 +718,7 @@
 				{#each proposals as p (p.bankTransactionId)}
 					{@const warning = alreadyBookedWarning(p)}
 					<tr data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
-						<td>
+						<td class="pr-4">
 							<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
 							<!-- Story 29-9 (#678, AC11, C-29-9-20, C-29-9-24) — la case nomme sa transaction
 							     par ce que la ligne affiche, tel quel. Deux appels à clé LITTÉRALE : une clé
@@ -752,14 +752,14 @@
 								data-tx-id={p.bankTransactionId}
 							/>
 						</td>
-						<td>{formatSwissDate(p.transaction.bookingDate)}</td>
-						<td class="text-right">{p.transaction.amount} {p.transaction.currency}</td>
-						<td>{p.transaction.counterpartyName ?? ''}</td>
+						<td class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</td>
+						<td class="pr-4 text-right">{p.transaction.amount} {p.transaction.currency}</td>
+						<td class="pr-4">{p.transaction.counterpartyName ?? ''}</td>
 						{#if p.notice}
 							<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
 							<td
 								colspan="2"
-								class="text-text-muted"
+								class="pr-4 text-text-muted"
 								data-testid="proposal-notice"
 								data-notice-code={p.notice.code}
 							>
@@ -777,11 +777,11 @@
 								)}
 							</td>
 						{:else if p.candidates.length === 0}
-							<td colspan="2" class="text-text-muted">
+							<td colspan="2" class="pr-4 text-text-muted">
 								{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
 							</td>
 						{:else}
-							<td>
+							<td class="pr-4">
 								{#if p.candidates[0].candidateType === 'rule'}
 									<span
 										class="mr-1 inline-block rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800"
@@ -831,7 +831,7 @@
 									</span>
 								{/if}
 							</td>
-							<td>
+							<td class="pr-4">
 								<ScoreBadge score={p.candidates[0].score.total} />
 							</td>
 						{/if}
