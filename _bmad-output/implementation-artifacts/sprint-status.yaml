@@ -1297,7 +1297,7 @@ development_status:
   63-1-annulations-datees-origine: done  # 2026-11-28 close (revue : six passes, P1 Opus 0/0/1/13 → P6 Opus 0/0/0/3 ; clôture sur idefix à 8e29ae3fa : test-fast, gate-ci et frontend verts, E2E 549 / 7 = KF-029) ; #1752, #1753, #1754 (P1) ; fiche validée en trois passes (2026-11-27) ; développée le 2026-11-28 (test-fast, gate-ci, front verts sur idefix ; E2E complet à la clôture) ; revue P1 (Opus) à lancer ; aucune migration
   epic-63-retrospective: optional
   # 2026-11-28 — Epic 67 : « Écritures justes, suite » (réduction des Epics 53 et 63, décision du Project Lead) ; release à fixer ; fichier à écrire au kickoff
-  epic-67: backlog  # 53-2 (TVA de l'avoir, migration probable), 53-6b (détection des contre-passations dans un autre exercice), fiche de #401 (frais de rappel) ; les stories gardent leur clé
+  epic-67: backlog  # 53-2 (TVA de l'avoir, migration probable), 53-6b (détection des contre-passations dans un autre exercice), fiche de #401 (frais de rappel) ; les stories gardent leur clé ; dette P3 de l'Epic 53 non prise par sa story de solde (dérogation du Project Lead du 2026-11-28) : #1580, #1590, #1591
   epic-67-retrospective: optional
 
   # 2026-11-18 — Epic 49 « Types de lignes de la facture client » (#1242, P2, demande de Guy, échéance fin novembre), release 0.20.0 ;
