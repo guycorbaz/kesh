@@ -189,7 +189,11 @@ test('AC-5 — valeurs invalides : ignorées, adresse normalisée sans entrée, 
 });
 
 test('AC-10 — un clic d’onglet garde le défilement ; axe à zéro violation', async ({ page }) => {
-	await page.setViewportSize({ width: 1000, height: 420 });
+	// Hauteur 300 : la page doit rester assez haute pour défiler de 120 px avant ET après le clic.
+	// Avec le menu en accordéon (66-2), la barre latérale ne tient plus la page à plus de 1000 px
+	// (un seul groupe déplié) : à 420 px de fenêtre, un rapport court bornait le défilement à 108 px
+	// et le test rougissait pour une raison qui ne tient pas au clic d'onglet.
+	await page.setViewportSize({ width: 1000, height: 300 });
 	await login(page);
 	await page.goto('/reports');
 	await expect(page.getByTestId('report-period-heading')).toBeVisible({ timeout: 10000 });
