@@ -137,12 +137,24 @@ fn le_filigrane_est_dans_la_partie_haute_gris_et_encadre() {
     );
     // Rotation non nulle et montante : b = sin(angle) > 0, et a = cos(angle) > 0.
     assert!(tm[1] > 0.0 && tm[0] > 0.0, "rotation montante : {tm:?}");
-    // Le bloc précède le premier texte du contenu.
-    let premier = premier_tj_hors(&ops, &bloc.etendue()).expect("contenu");
-    assert!(
-        bloc.et < premier,
+    // Le bloc précède le premier texte du contenu : aucun Tj avant lui.
+    assert_eq!(
+        premier_tj_hors(&ops, &(bloc.bt..=bloc.et)),
+        ops.iter()
+            .enumerate()
+            .skip(bloc.et + 1)
+            .find(|(_, op)| op.operator == "Tj")
+            .map(|(i, _)| i),
         "le filigrane se dessine avant le contenu"
     );
+    // Le premier texte du contenu, celui qui suit le bloc du filigrane.
+    let premier = ops
+        .iter()
+        .enumerate()
+        .skip(bloc.et + 1)
+        .find(|(_, op)| op.operator == "Tj")
+        .map(|(i, _)| i)
+        .expect("contenu");
     // Encadré par q … Q, le gris posé DANS l'encadrement.
     assert!(
         bloc.q.is_some() && bloc.fin_q.is_some(),
@@ -152,11 +164,21 @@ fn le_filigrane_est_dans_la_partie_haute_gris_et_encadre() {
         bloc.couleur_dans_l_encadrement,
         "gris posé dans l'encadrement"
     );
-    // La couleur au premier texte du contenu est celle d'avant le filigrane.
+    // La couleur au premier texte du contenu, pile q/Q rejouée, est celle d'avant le
+    // filigrane — non le gris.
     assert_eq!(
         couleur_de_remplissage_avant(&ops, premier),
-        couleur_de_remplissage_avant(&ops, bloc.q.unwrap()),
+        couleur_de_remplissage_avant(&ops, bloc.bt.min(bloc.q.unwrap_or(bloc.bt))),
         "le texte de la facture n'hérite pas du gris"
+    );
+    // L'encadrement ne contient que le libellé du filigrane.
+    let tj_encadres = ops[bloc.etendue()]
+        .iter()
+        .filter(|op| op.operator == "Tj")
+        .count();
+    assert_eq!(
+        tj_encadres, 1,
+        "l'encadrement q … Q ne porte que le filigrane"
     );
     // Et aucun autre Tj du libellé dans la section de paiement.
     let dans_le_paiement =
