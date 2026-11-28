@@ -1,6 +1,6 @@
 # Story 66-1a : L'e-mail d'essai, le serveur — route, spécimen, transport, classification (#1771)
 
-Status: ready-for-dev
+Status: in-progress
 
 <!-- Fiche née le 2026-11-28 du découpage de la 66-1 (décision du Project Lead du 2026-11-28), sur `story/66-1-email-essai`. Le texte est celui de la 66-1 après les validations P1 (Sonnet) et P2 (Opus), dont le Change Log reste dans `66-1-email-essai.md`. La boucle de validation reprend ici à la P3 (Sonnet). -->
 
