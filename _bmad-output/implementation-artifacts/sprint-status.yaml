@@ -1363,7 +1363,7 @@ development_status:
 
   # Epic 68: Budgets (ouvert le 2026-11-29 à la demande du Project Lead ; reprend l'ancien Epic 13 ; kickoff à faire)
   epic-68: backlog
-  68-1-budgets-modele: backlog  # FR57-FR58 : tables, migration, routes CRUD
+  68-1-budgets-modele: ready-for-dev  # FR57-FR58 : tables, migration, routes CRUD
   68-2-budgets-saisie: backlog  # FR57 : grille comptes × mois, préremplissage depuis le réalisé
   68-3-budgets-rapport: backlog  # FR59 : budget contre réalisé, écarts, PDF/CSV
   68-4-budgets-versions: backlog  # FR58 : copie, version de référence, comparaison (peut se fondre)
