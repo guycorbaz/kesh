@@ -1,6 +1,6 @@
 # Story 66-3-noms-tiers-hors-depot : Aucun nom de logiciel ou d'entreprise tiers dans les fichiers publics, et une garde (#1802)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-11-29 (Sonnet 5.5). Validations : voir le Change Log. Cette fiche, archive de `_bmad-output/`, peut nommer les logiciels : c'est la liste de la garde. Les issues, les commits et la PR ne les nomment pas. -->
 
@@ -99,7 +99,25 @@ Voir AC7.
 
 ## Dev Agent Record
 
-(à remplir au développement)
+Développement par Sonnet 5.5, 2026-11-29. Journaux : `kesh-gate-logs/e66/66-3/` (hors dépôt).
+
+**Tâche 1 — relevé et ensemble clos.** `git grep -nIiwE` des huit noms présents, hors `implementation-artifacts/`, `_bmad/`, `.claude/` : **84 lignes dans 18 fichiers** (32 + 13 + 39), comme à la fiche ; aucun site nouveau. Noms cherchés : les huit présents (D3), les onze de prévoyance (dont un, le plus ancien des deux de `epic-21`, apparaissait dans le relevé : P3-1, une seule ligne, déjà inventoriée) ; hors liste, relevés pour mémoire : `sage`, `sap`, `wise`, `stripe`, `paypal`, `excel`, `tesseract`, `sterchi` (5 641 lignes cumulées, presque toutes `sap`/`excel`/`wise`/`stripe`/`paypal`, hors critère).
+
+**Tâche 5 — rouge initial (commit `525f6d833`).** La garde G26, écrite avant toute réécriture, rend sur l'arbre d'origine **84 emplacements** (`fichier:ligne`) : exactement les 84 lignes du relevé. **Portée par empreinte** (test temporaire, non commité, sortie `portee-par-empreinte.log`) : neuf des dix-neuf empreintes ont au moins un hit, soit les **huit noms présents** (51, 4, 4, 10, 13, 4, 4, 3 hits) plus un nom de prévoyance (1 hit, P3-1) ; les dix autres n'en ont aucun, comme prévu. Aucune empreinte fausse. Aucun faux positif sur les concaténations de deux et trois mots (84 = 84). Aucun nom de prévoyance retiré.
+
+**P3-3 — coût de la garde.** Mesuré en profil `dev` : **36,3 s** au premier jet (5,47 millions de mots, hexadécimal de chaque candidat) ; **28 s** avec `sha2` optimisé (`[profile.dev.package.sha2]`, essayé puis **abandonné**, gain trop faible) ; **10,5 s** avec la comparaison sur les octets du condensé et un cache des candidats déjà vus sans nom (`Detecteur`, commit `f8de859e3`) ; **9,7 s** à l'arbre réécrit (7 454 fichiers lus, 5 086 exclus, 57 non UTF-8). Longueurs bornées (4 à 16 octets). Reste plus lent que « quelques secondes » : **à signaler**. Remède possible si cela gêne : parcours en parallèle (`std::thread::scope`), non fait.
+
+**P3-2, P3-4, P3-5 (corrigés dans le code).** Sonde de trois mots (`Zorgl Uba Pi`, empreinte `zorglubapi`) et de quatre mots (non vue) ; angles morts écrits dans l'en-tête de G26 : `NOMLike` (capitales puis majuscule suivie de minuscules), `nom2` (chiffre collé), `xnom`, saut de ligne, plus de trois mots, table d'accents limitée aux quinze lettres, non UTF-8, historique Git, et la réserve « l'empreinte ne cache pas un nom public ». Chaque angle mort épinglé par une sonde « non vu ». P3-1 : D3 dit « zéro occurrence » alors que `epic-21` en porte un (déjà traité ci-dessus). P3-6 : voir ci-dessous.
+
+**Réécritures.** Relevé final `git grep -nIiwE` des huit noms **et** des onze de prévoyance : **0 ligne** (AC1). `docs/kesh-specifications.txt` (32) : section « Analyse des Produits Inspirants » devenue « Analyse des Principes Inspirants » (cinq blocs de principes), tableau des anti-patterns sans colonne de produit, modèle mental sans noms (catégories reformulées), UX-DR30 et son critère « Given/Then » : « anti-pattern : configuration dispersée ». `ux-design-specification.md` (30), `epics.md` (2), `epic-15`, `epic-21` (2), `epic-37`, `epic-43` (3), code (9 lignes), quatre catalogues (commentaires seuls dans leur langue), README et CHANGELOG (le nom seul, D2). **Citations de Guy** (« comme X ») : devenues « comme un logiciel du marché » (`epic-43:14`, `:93`) ou la description du comportement (`epic-15:162`, `GroupSettlementModal.svelte`, fr-CH). **À signaler pour la PR** : `epic-37-multi-devises.md:607` est un fichier de Beat ; une ligne y est touchée (la remarque de Guy sur un logiciel du marché, nom retiré). **Jugements de catégorie** : `:1418` neutralisé (même section) ; `docs/kesh-specifications.txt:44` (« solutions cloud par abonnement et logiciels locaux vieillissants ») et `:104` ne sont pas dans la section réécrite : **laissés et signalés** (D1). Aucun jugement ne subsiste aux sites réécrits.
+
+**AC5, AC6, AC8.** `npm run test:unit -- i18n-keys` : 11 verts, `sitesTotal` inchangé ; `lint-i18n-ownership` PASS ; `npm run check` : 0 erreur. **Manuel** : `git grep` des `.tex` et `pdftotext` aplati des 7 PDF versionnés : **zéro** nom. **PDF** : `docs/kesh-specifications.pdf` absent de `git ls-files` (`git rm`, commit `12d47c530`).
+
+**Mutations** (chacune jouée par script journalisé `mutations.py`/`mutations2.py`, restaurée par `git checkout --` puis `touch` ; arbre propre ensuite) : M1 (retrait de la table d'accents) : sonde rouge ; M2 (minuscules) : sonde rouge ; M3 (transition minuscule vers majuscule) : sonde rouge ; M3 bis-underscore (`_` compté dans le mot) : sonde rouge ; M3 bis, concaténations réduites à un mot puis à deux mots : sonde rouge dans les deux cas (la sonde de trois mots rougit seule dans le second) ; M4 (nom replanté dans un commentaire de catalogue) : garde réelle rouge ; M5 (exclusion `.claude/` retirée) et M5 bis (exclusion `implementation-artifacts/` retirée) : garde réelle **et** sonde rouges ; M6 (nom en clair planté dans `textes_coherents.rs`) : garde réelle rouge. Le contrôle de mot entier (`xzorglub`, `zorglubien`) est épinglé par les sondes « non vu » : il est par construction (la garde ne hache que des mots entiers), sans mutation propre.
+
+**Gates.** Locaux (verrous station et base) : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ; `cargo test -p kesh-api --test textes_coherents` : **38 verts** (dont trois G26). Frontend : voir ci-dessus. Gate distant (idefix) sur `6883b8fda` : voir le journal de run.
+
+**Écarts à la fiche** : (1) temps de la garde 9,7 s, au-dessus de « quelques secondes » (P3-3, remède appliqué en partie) ; (2) `chemins_versionnes()` extrait de `fichiers_versionnes_portant` (DRY, comportement inchangé) ; (3) structure `Detecteur` à cache au lieu d'une fonction pure seule (`noms_de_tiers_dans` reste la fonction pure des sondes) ; (4) la sonde de portée de la vraie liste n'est pas rejouable : le test temporaire n'est pas commité (journal seul).
 
 ## Validation P1
 
