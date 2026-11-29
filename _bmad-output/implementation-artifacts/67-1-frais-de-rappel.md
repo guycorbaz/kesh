@@ -37,3 +37,10 @@ D6 à D8 font foi sur toute formulation antérieure.
 ## Change Log
 
 - 2026-11-29 — Validation P1 (Opus) : 0/2/6/4, remédiée ; découpée (D8) en 67-1a et 67-1b.
+
+## Décisions du Project Lead, suite (2026-11-29)
+
+- **D9 — imputation** : tout paiement inférieur ou égal au reste dû s'impute **d'abord sur la facture** (paiement partiel ordinaire, état « Partiellement payée ») ; seul l'excédent au-delà du reste dû va aux frais, borné par les frais non annulés. Un paiement égal aux frais n'est donc qu'un paiement partiel de la facture. Le manuel le dit, en citant l'art. 85 al. 1 CO (imputation sur les frais d'abord) comme une faculté du créancier que Kesh ne pratique pas.
+- **D10 — la QR-facture du rappel porte le reste dû plus les frais cumulés non annulés** (aujourd'hui le reste dû seul, `invoice_pdf_service.rs:198-200`) : « si le QR n'inclut pas le montant du rappel, il ne sera jamais payé ». Même référence QR que la facture, pour que le rapprochement reconnaisse le paiement exact (D6). À traiter dans la 67-1a (rendu serveur), avec les tests de rendu des rappels (golden, avant/après) et la question des PDF de rappels déjà émis (régénérés à la demande ?), à vérifier au T0.
+- **À trancher** : refuser l'annulation d'un rappel dont les frais sont encaissés (`REMINDER_FEE_COLLECTED`, proposé ; recommandation de l'orchestrateur : refuser).
+- **À vérifier à la validation** : qu'une facture « Partiellement payée » entre dans les candidates au rappel ; que le rappel prend le reste dû du jour de son émission.
