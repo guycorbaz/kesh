@@ -112,3 +112,9 @@ Passe P1 (Sonnet 5.5, relecture en contexte frais, relevé et chiffres recontrô
 
 - 2026-11-29 : fiche créée (bmad-create-story, Sonnet 5.5).
 - 2026-11-29 : validation P1 (Sonnet 5.5) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW, tous remédiés dans la fiche (AC8 ajouté, D3 et D4 précisés, recomptes corrigés). Une P2 d'un autre modèle (Opus) reste à lancer : la règle du dépôt demande une passe sans finding au-dessus de LOW.
+
+## Décisions du Project Lead (2026-11-29)
+
+- **D-PL1 — PDF des spécifications** : `docs/kesh-specifications.pdf` est **retiré du dépôt** (`git rm`), périmé depuis la Story 2.1 et sans commande de régénération au dépôt ; le `.txt` réécrit reste la source. L'historique Git garde l'ancienne version (limite acceptée). AC8 se lit en conséquence : plus de PDF à contrôler.
+- **D-PL2 — « Sterchi » est gardé** : c'est aussi le nom de l'économiste qui a défini ce plan comptable, cité de façon factuelle ; il reste hors de la liste de la garde (la garde G4 qui l'interdit comme plan fictif n'est pas touchée).
+- **D-PL3 — CHANGELOG publié** : neutralisation du nom seul, sans exemption ni réécriture du reste de l'entrée.
