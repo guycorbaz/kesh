@@ -41,7 +41,7 @@ Kesh est un logiciel de comptabilité et de gestion destiné aux indépendants, 
 
 L'application web implémente nativement les standards suisses : facturation QR Bill 2.2, paiements pain.001.001.09.ch.03, import de relevés CAMT.053.001.04, plan comptable helvétique et TVA suisse à taux configurables avec historique. L'interface est disponible en français, allemand, italien et anglais.
 
-Face aux solutions cloud par abonnement et aux logiciels locaux vieillissants, Kesh offre une alternative moderne, gratuite et souveraine. Les standards bancaires suisses ISO 20022 sont aujourd'hui matures et Docker démocratise l'auto-hébergement : le moment est opportun pour une solution open source qui n'existait pas jusqu'ici. L'installation via docker-compose et un onboarding assisté permettent d'être opérationnel en moins de 15 minutes.
+Face à l'abonnement et à l'hébergement chez un tiers, Kesh offre une alternative moderne, gratuite et souveraine. Les standards bancaires suisses ISO 20022 sont aujourd'hui matures et Docker démocratise l'auto-hébergement : le moment est opportun pour une solution open source qui n'existait pas jusqu'ici. L'installation via docker-compose et un onboarding assisté permettent d'être opérationnel en moins de 15 minutes.
 
 ### Ce qui rend Kesh spécial
 

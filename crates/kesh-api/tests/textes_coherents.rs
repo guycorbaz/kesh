@@ -3323,7 +3323,8 @@ fn aucun_chemin_de_station_dans_les_fichiers_versionnes() {
 //   (`NOMLike` : la seule coupure est minuscule vers majuscule) ;
 // - une lettre accentuée hors des quinze de la table (`á`, `ì`, `ñ`, `œ`) : sans
 //   effet sur les noms de la liste, qui n'en portent pas ;
-// - un fichier non UTF-8 (PDF, images, archives) : compté et sauté ;
+// - un fichier non UTF-8 (PDF, images, archives) : compté et sauté (la lecture à perte donne un faux
+//   positif sur un zip : essayée, écartée) ;
 // - l'historique Git, qui n'est pas relu.
 // Une empreinte ne cache pas un nom public : un dictionnaire la retrouve. La
 // garde « ne nomme personne » au sens de la lecture, non de la cryptographie.
@@ -3438,10 +3439,10 @@ fn empreinte_sha256(texte: &str) -> String {
         })
 }
 
-/// Vrai si un mot, ou la concaténation de deux ou trois mots consécutifs, de
-/// `ligne` a une empreinte de `empreintes`.
+/// Détecteur de noms de tiers par empreinte : il ne porte que des condensés, jamais
+/// les noms.
 ///
-/// Le détecteur retient les candidats déjà hachés sans résultat : un texte répète
+/// Il retient les candidats déjà hachés sans résultat : un texte répète
 /// l'essentiel de ses mots, et le hachage de chaque occurrence, en profil `dev`,
 /// portait le parcours du dépôt à plus de vingt secondes.
 struct Detecteur {
@@ -3471,6 +3472,8 @@ impl Detecteur {
         false
     }
 
+    /// Vrai si un mot, ou la concaténation de deux ou trois mots consécutifs, de
+    /// `ligne` a une empreinte de la liste.
     fn ligne_nomme_un_tiers(&mut self, ligne: &str) -> bool {
         let mots = mots_g26(ligne);
         let mut tampon = String::new();
@@ -3654,7 +3657,7 @@ fn g26_la_liste_d_empreintes_est_bien_formee() {
 }
 
 /// Aucun fichier versionné, chemin compris, ne nomme un logiciel ou une entreprise
-/// tiers (hors `EXCLUSIONS_G26`). Un fichier non UTF-8 est compté et sauté.
+/// tiers (hors `EXCLUSIONS_G26`, sautées avant lecture). Un fichier non UTF-8 est compté et sauté.
 #[test]
 fn g26_aucun_nom_de_tiers_dans_les_fichiers_versionnes() {
     let debut = std::time::Instant::now();
@@ -3664,15 +3667,17 @@ fn g26_aucun_nom_de_tiers_dans_les_fichiers_versionnes() {
     let mut hits = Vec::new();
     let mut detecteur = Detecteur::new(&EMPREINTES_DE_TIERS);
     for chemin in &chemins_versionnes() {
-        let Ok(octets) = std::fs::read(racine().join(chemin)) else {
-            continue; // fichier supprimé du worktree, non encore commité
-        };
-        vus += 1;
+        // Les fichiers exclus se sautent avant toute lecture.
         if est_exclu_g26(chemin) {
             exclus += 1;
             continue;
         }
-        // Un fichier non UTF-8 se contrôle par son seul chemin.
+        let Ok(octets) = std::fs::read(racine().join(chemin)) else {
+            continue; // fichier supprimé du worktree, non encore commité
+        };
+        vus += 1;
+        // Un fichier non UTF-8 se contrôle par son seul chemin : lu à perte, un zip
+        // d'exemples donne un faux positif (octets compressés).
         let texte = String::from_utf8(octets).unwrap_or_else(|_| {
             non_utf8 += 1;
             String::new()
@@ -3682,11 +3687,11 @@ fn g26_aucun_nom_de_tiers_dans_les_fichiers_versionnes() {
         }
     }
     eprintln!(
-        "G26 : {vus} fichiers lus, {exclus} exclus, {non_utf8} non UTF-8, {:?}",
+        "G26 : {vus} fichiers lus, {exclus} exclus (non lus), {non_utf8} non UTF-8, {:?}",
         debut.elapsed()
     );
-    // Sondes contre la garde muette : le parcours a lu le dépôt, et les fichiers
-    // exclus ont bien été vus puis sautés.
+    // Sondes contre la garde muette : le parcours a lu le dépôt, et des fichiers
+    // exclus ont bien été vus et sautés.
     assert!(vus > 1000, "seulement {vus} fichiers lus : parcours vide ?");
     assert!(exclus > 0, "aucun fichier exclu vu : exclusions mortes ?");
     assert!(
