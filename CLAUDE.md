@@ -415,9 +415,11 @@ Règle décidée par le Project Lead le 2026-11-21 ; sa mise en œuvre fait l'ob
 |---|---|
 | `epic/N-slug` | un epic, par son développeur ; `story/…` en partent et y reviennent |
 | `main` | intégration : ce qui est terminé, revu, et attend sa release |
+| `release/AAAA-MM-JJ` | l'intégration d'une release, nommée par la date de son milestone |
 | tag `vX.Y.Z` | production : le code exact de l'image publiée |
 | `hotfix/X.Y.Z` | correctif urgent parti du tag, reporté ensuite dans `main` |
 
+- **Une branche de release se nomme par sa date, jamais par un numéro de version** (`release/2026-12-04`) : le numéro ne s'acquiert qu'au tag et peut changer en cours d'intégration ; il n'apparaît qu'au bump Cargo, au CHANGELOG, au titre de la PR et au tag (décision de Guy du 2026-11-29).
 - Pas de branche `develop`.
 - **Une branche par epic, fusionnée une fois** (le squash rend toute suite après fusion source de faux conflits). La protection de `main` impose un historique linéaire : toute PR entre par squash, et une branche d'epic qui continuerait après une entrée dans `main` (exception) reprend `main` aussitôt.
 - **La PR d'un contributeur** (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24) : une PR par epic, en **un seul commit** au-dessus de `main` ; ses epics peuvent s'empiler (l'un part du précédent) ; après le squash du précédent, le contributeur reprend le suivant par `git rebase --onto origin/main <ancien commit> <branche>`, sans faux conflit. **Elle se fusionne, elle ne se ferme pas** : GitHub compte une PR fermée sans fusion comme refusée, et le contributeur en porte le poids. Tant que la CI ne tourne pas complètement sur un fork, une copie du même commit sur une branche du dépôt pose les statuts de CI sur le commit, puis on fusionne la PR du fork elle-même.
