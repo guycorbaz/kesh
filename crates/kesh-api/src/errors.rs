@@ -6317,9 +6317,22 @@ impl IntoResponse for AppError {
                             "settlement-cancel-blocked-account-archived",
                             "Un compte de ce règlement a été archivé : réactivez-le pour pouvoir annuler le règlement.",
                         ),
+                        // Inatteignable en production depuis la Story 63-1
+                        // (D7) : plus aucun geste ne passe `Today` à la queue ;
+                        // clé et repli gardés (issue #1759).
                         SettlementCancelBlocker::NoOpenFiscalYearToday => (
                             "settlement-cancel-blocked-no-fiscal-year",
                             "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce règlement.",
+                        ),
+                        // Story 63-1 (#1752, #1753, D5) — `PeriodLocked`, la clé
+                        // de l'écran (queue partagée). ⚠️ Inatteignable ICI :
+                        // le `match` de refus de chaque geste est une liste
+                        // fermée, et c'est le SOCLE qui refuse ce rang au clic,
+                        // avec sa propre erreur (`400 PERIOD_LOCKED`). La lecture
+                        // l'annonce (`cancelBlockedBy`), avec ce texte.
+                        SettlementCancelBlocker::PeriodLocked => (
+                            "settlement-cancel-blocked-period-locked",
+                            "Cette écriture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
                         ),
                         // Tête du dé-rapprochement : jamais produite par
                         // l'annulation d'un règlement ; son texte est celui
@@ -6485,6 +6498,12 @@ impl IntoResponse for AppError {
                 // ⚠️ Refuser est VOULU : supprimer une écriture qu'on a corrigée
                 // effacerait la correction. Rendu explicite plutôt que laissé
                 // remonter comme une violation de clé étrangère au message opaque.
+                // Story 53-1a (#1355, D1, D7) — le refus d'une écriture saisie en
+                // double. Toujours levable : `confirmable: true`. Le texte est
+                // celui de l'écran (clé `error-journal-entry-probable-duplicate`).
+                DbError::JournalEntryProbableDuplicate { existing } => {
+                    journal_entry_probable_duplicate_response(&existing)
+                }
                 DbError::EntryIsReversed => build_response(
                     StatusCode::CONFLICT,
                     "ENTRY_IS_REVERSED",
@@ -7030,6 +7049,19 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-account-archived",
             "Un compte de l'écriture de ce rapprochement a été archivé : réactivez-le pour pouvoir annuler le rapprochement.",
         ),
+        // Story 53-6a (#1674, D5) — ATTEIGNABLE dans cette famille : les
+        // dé-rapprochements groupés (R4, R5) refusent eux-mêmes tout motif de la
+        // queue, celui-ci compris (`409 PERIOD_LOCKED`, sans `details`) ; pour
+        // les autres bras, c'est le socle qui le refuse au clic (`400`). Sans
+        // variable : l'écran ajoute la borne (`cancelBlockedLabel`).
+        SettlementCancelBlocker::PeriodLocked => (
+            "reconciliation-cancel-blocked-period-locked",
+            "L'écriture de ce rapprochement est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
+        ),
+        // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
+        // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
+        // couvre la date. Clé et repli conservés, le `match` reste exhaustif
+        // (la variante sert encore les gestes depuis la fiche).
         SettlementCancelBlocker::NoOpenFiscalYearToday => (
             "reconciliation-cancel-blocked-no-fiscal-year",
             "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce rapprochement.",
@@ -7079,9 +7111,20 @@ fn supplier_invoice_cancel_blocked_text(
             "supplier-invoices-cancel-blocked-account-archived",
             "Un compte de l'écriture d'achat de cette facture a été archivé : réactivez-le pour pouvoir annuler la facture.",
         ),
+        // Inatteignable depuis la Story 63-1 (D7) : l'annulation d'une facture
+        // est datée de l'achat, dont l'exercice, ouvert, couvre la date ; clé et
+        // repli gardés (issue #1759).
         SettlementCancelBlocker::NoOpenFiscalYearToday => (
             "supplier-invoices-cancel-blocked-no-fiscal-year",
             "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.",
+        ),
+        // Story 63-1 (#1754, D5) — la clé de l'écran. ⚠️ Inatteignable ICI : la
+        // liste fermée de `cancel_in_tx` ne l'admet pas, et c'est le SOCLE qui
+        // refuse ce rang au clic (`400 PERIOD_LOCKED`) ; la lecture l'annonce
+        // (`cancelBlockedBy`), avec ce texte.
+        SettlementCancelBlocker::PeriodLocked => (
+            "supplier-invoices-cancel-blocked-period-locked",
+            "L'écriture d'achat de cette facture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",
@@ -7159,6 +7202,39 @@ fn supplier_invoice_duplicate_response(
                 "internalNumber": existing.internal_number,
                 "status": existing.status,
                 "confirmable": confirmable,
+            },
+        }
+    });
+    (StatusCode::CONFLICT, Json(body)).into_response()
+}
+
+/// Le texte FR (repli) du refus de doublon à la **saisie d'une écriture** — clé
+/// `error-journal-entry-probable-duplicate` (Story 53-1a, D7) ; le même texte
+/// s'affiche à l'écran de la saisie. La conversion de devises (Story 53-1b)
+/// rend le même code, mais son écran a ses propres textes
+/// (`journal-entries-conversion-probable-duplicate-debit`, `-credit`), qui
+/// nomment la colonne.
+const JOURNAL_ENTRY_PROBABLE_DUPLICATE_FR: &str = "Une écriture identique existe déjà à cette date (même journal, même libellé, mêmes comptes et montants). Si c’est la même, ne l’enregistrez pas une seconde fois ; sinon, confirmez que ce n’est pas un doublon.";
+
+/// La réponse **409** d'un refus de doublon à la saisie d'une écriture (Story
+/// 53-1a, #1355, D1, D7) : `details : { journalEntryId, entryNumber, entryDate,
+/// confirmable }`, l'écriture **existante** ; `confirmable` vaut toujours `true`
+/// (Q4 : deux écritures identiques le même jour sont légitimes).
+fn journal_entry_probable_duplicate_response(
+    existing: &kesh_db::errors::ExistingJournalEntry,
+) -> Response {
+    let body = serde_json::json!({
+        "error": {
+            "code": "JOURNAL_ENTRY_PROBABLE_DUPLICATE",
+            "message": t(
+                "error-journal-entry-probable-duplicate",
+                JOURNAL_ENTRY_PROBABLE_DUPLICATE_FR,
+            ),
+            "details": {
+                "journalEntryId": existing.id,
+                "entryNumber": existing.entry_number,
+                "entryDate": existing.entry_date,
+                "confirmable": true,
             },
         }
     });
