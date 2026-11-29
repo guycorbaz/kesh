@@ -3440,40 +3440,91 @@ fn empreinte_sha256(texte: &str) -> String {
 
 /// Vrai si un mot, ou la concaténation de deux ou trois mots consécutifs, de
 /// `ligne` a une empreinte de `empreintes`.
-fn ligne_nomme_un_tiers(ligne: &str, empreintes: &[&str]) -> bool {
-    let mots = mots_g26(ligne);
-    let mut tampon = String::new();
-    for debut in 0..mots.len() {
-        tampon.clear();
-        for mot in &mots[debut..mots.len().min(debut + 3)] {
-            tampon.push_str(mot);
-            if tampon.len() > LONGUEUR_MAX_D_UN_NOM {
-                break;
-            }
-            if tampon.len() >= LONGUEUR_MIN_D_UN_NOM
-                && empreintes.contains(&empreinte_sha256(&tampon).as_str())
-            {
-                return true;
-            }
+///
+/// Le détecteur retient les candidats déjà hachés sans résultat : un texte répète
+/// l'essentiel de ses mots, et le hachage de chaque occurrence, en profil `dev`,
+/// portait le parcours du dépôt à plus de vingt secondes.
+struct Detecteur {
+    empreintes: Vec<[u8; 32]>,
+    sans_nom: std::collections::HashSet<String>,
+}
+
+impl Detecteur {
+    fn new(empreintes: &[&str]) -> Self {
+        Self {
+            empreintes: decoder_empreintes(empreintes),
+            sans_nom: std::collections::HashSet::new(),
         }
     }
-    false
+
+    /// Vrai si le candidat (déjà normalisé, de longueur admise) a une empreinte de la liste.
+    fn candidat_nomme_un_tiers(&mut self, candidat: &str) -> bool {
+        if self.sans_nom.contains(candidat) {
+            return false;
+        }
+        // Comparaison sur les octets du condensé, sans encodage hexadécimal.
+        let condense = Sha256::digest(candidat.as_bytes());
+        if self.empreintes.iter().any(|e| condense.as_slice() == e) {
+            return true;
+        }
+        self.sans_nom.insert(candidat.to_string());
+        false
+    }
+
+    fn ligne_nomme_un_tiers(&mut self, ligne: &str) -> bool {
+        let mots = mots_g26(ligne);
+        let mut tampon = String::new();
+        for debut in 0..mots.len() {
+            tampon.clear();
+            for mot in &mots[debut..mots.len().min(debut + 3)] {
+                tampon.push_str(mot);
+                if tampon.len() > LONGUEUR_MAX_D_UN_NOM {
+                    break;
+                }
+                if tampon.len() >= LONGUEUR_MIN_D_UN_NOM && self.candidat_nomme_un_tiers(&tampon) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Numéros (à partir de 1) des lignes de `texte` qui portent un nom de la liste,
+    /// précédés de `0` si le `chemin` en porte un.
+    fn noms_dans(&mut self, chemin: &str, texte: &str) -> Vec<usize> {
+        let mut hits = Vec::new();
+        if self.ligne_nomme_un_tiers(chemin) {
+            hits.push(0);
+        }
+        for (i, ligne) in texte.lines().enumerate() {
+            if self.ligne_nomme_un_tiers(ligne) {
+                hits.push(i + 1);
+            }
+        }
+        hits
+    }
+}
+
+/// Décode des empreintes hexadécimales (64 caractères) en octets.
+fn decoder_empreintes(empreintes: &[&str]) -> Vec<[u8; 32]> {
+    empreintes
+        .iter()
+        .map(|e| {
+            let mut octets = [0u8; 32];
+            for (i, o) in octets.iter_mut().enumerate() {
+                *o = u8::from_str_radix(&e[2 * i..2 * i + 2], 16)
+                    .unwrap_or_else(|_| panic!("empreinte non hexadécimale : {e}"));
+            }
+            octets
+        })
+        .collect()
 }
 
 /// Numéros (à partir de 1) des lignes de `texte` qui portent un nom de la liste,
 /// précédés de `0` si le `chemin` en porte un. Fonction pure : la liste est un
 /// paramètre, pour que les sondes plantent un mot neutre.
 fn noms_de_tiers_dans(chemin: &str, texte: &str, empreintes: &[&str]) -> Vec<usize> {
-    let mut hits = Vec::new();
-    if ligne_nomme_un_tiers(chemin, empreintes) {
-        hits.push(0);
-    }
-    for (i, ligne) in texte.lines().enumerate() {
-        if ligne_nomme_un_tiers(ligne, empreintes) {
-            hits.push(i + 1);
-        }
-    }
-    hits
+    Detecteur::new(empreintes).noms_dans(chemin, texte)
 }
 
 /// Vrai si le chemin est exclu de la garde (préfixe de `EXCLUSIONS_G26`).
@@ -3484,6 +3535,7 @@ fn est_exclu_g26(chemin: &str) -> bool {
 /// Contrôle des fichiers `(chemin, texte)` : renvoie le nombre de fichiers exclus
 /// (vus puis sautés) et les hits `chemin:ligne` (ligne `0` : le chemin).
 fn controler_g26(fichiers: &[(&str, &str)], empreintes: &[&str]) -> (usize, Vec<String>) {
+    let mut detecteur = Detecteur::new(empreintes);
     let mut exclus = 0;
     let mut hits = Vec::new();
     for (chemin, texte) in fichiers {
@@ -3491,7 +3543,7 @@ fn controler_g26(fichiers: &[(&str, &str)], empreintes: &[&str]) -> (usize, Vec<
             exclus += 1;
             continue;
         }
-        for ligne in noms_de_tiers_dans(chemin, texte, empreintes) {
+        for ligne in detecteur.noms_dans(chemin, texte) {
             hits.push(format!("{chemin}:{ligne}"));
         }
     }
@@ -3610,6 +3662,7 @@ fn g26_aucun_nom_de_tiers_dans_les_fichiers_versionnes() {
     let mut exclus = 0;
     let mut non_utf8 = 0;
     let mut hits = Vec::new();
+    let mut detecteur = Detecteur::new(&EMPREINTES_DE_TIERS);
     for chemin in &chemins_versionnes() {
         let Ok(octets) = std::fs::read(racine().join(chemin)) else {
             continue; // fichier supprimé du worktree, non encore commité
@@ -3619,15 +3672,12 @@ fn g26_aucun_nom_de_tiers_dans_les_fichiers_versionnes() {
             exclus += 1;
             continue;
         }
-        let Ok(texte) = String::from_utf8(octets) else {
+        // Un fichier non UTF-8 se contrôle par son seul chemin.
+        let texte = String::from_utf8(octets).unwrap_or_else(|_| {
             non_utf8 += 1;
-            // Le chemin se contrôle quand même.
-            if ligne_nomme_un_tiers(chemin, &EMPREINTES_DE_TIERS) {
-                hits.push(format!("{chemin}:0"));
-            }
-            continue;
-        };
-        for ligne in noms_de_tiers_dans(chemin, &texte, &EMPREINTES_DE_TIERS) {
+            String::new()
+        });
+        for ligne in detecteur.noms_dans(chemin, &texte) {
             hits.push(format!("{chemin}:{ligne}"));
         }
     }
