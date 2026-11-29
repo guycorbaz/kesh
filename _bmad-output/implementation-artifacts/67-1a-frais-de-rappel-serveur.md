@@ -1,0 +1,83 @@
+# Story 67-1a : Frais de rappel encaissés, le serveur (#401)
+
+Status: drafted
+
+*Fiche fille de la [67-1](67-1-frais-de-rappel.md), découpée le 2026-11-29 (D8). Epic 67, priorité **P1** (#401). **Migration : oui, non breaking** (D2). Suite : [67-1b](67-1b-frais-de-rappel-ecran.md) (écran). Modules de production : `kesh-db`, `kesh-api` (deux ; plus les manuels et le CHANGELOG).*
+
+## Story
+
+En tant que comptable dont le client paie le montant d'un rappel, frais compris, je veux que Kesh **enregistre le paiement en entier** — le reste dû soldé, les frais en produit — afin que le produit encaissé ne reste ni refusé ni saisi à la main hors des règlements.
+
+## Décisions en vigueur (Project Lead, 2026-11-29)
+
+Numérotation unique ; D6 à D8 font foi sur toute formulation antérieure.
+
+- **D1 — TVA** : frais de rappel hors du champ de la TVA (art. 18 al. 2 let. i LTVA) ; la ligne de produit n'a ni taux ni `vat_*`. Le manuel l'écrit et renvoie au comptable la déclaration éventuelle en non-contre-prestation (ch. 910 du décompte AFC), que Kesh ne produit pas. Le rapport TVA lit les lignes de facture et les seuls soldes `write_off` (`crates/kesh-report/src/vat_report.rs:1-27`, `:301-354`) : la ligne de frais n'y entre pas.
+- **D2 — compte de produit désigné par la société** : colonne `company_dunning_settings.fee_income_account_id` (FK `accounts`, `NULL` = non désigné). Migration non breaking ; la release du 2026-12-04 est déjà `b` (migration de l'Epic 47).
+- **D3 — écriture à l'encaissement** (jamais au rappel : produit non encaissé, créance hors `amount_due`, contre-passation à l'annulation). Une seule écriture : débit banque du montant **payé** ; crédit créance du reste **réglé** ; crédit compte de produit des frais.
+- **D4 — frais partiels acceptés** : le montant reçu au-delà du reste dû, borné par les frais non annulés, va au produit ; le solde des frais est abandonné, sans créance.
+- **D5 — priorité P1.**
+- **D6 (H2)** : la proposition automatique du rapprochement n'accepte que le montant **exact**, reste dû avec ou sans les frais non annulés (à l'arrondi près). Un paiement partiel des frais ne passe que par le règlement manuel (« c'est à l'utilisateur de trancher en cas de doute ») ; D4 ne vaut qu'au règlement manuel ; au rapprochement, le montant intermédiaire reste dans la file à traiter.
+- **D7 (D3 revue)** : aucune installation connue n'est touchée ; ni détection ni procédure de rattrapage. Une ligne dans les notes de version suffit.
+- **D8 (M6)** : découpage en 67-1a (serveur) et 67-1b (écran, manuels, notes), la 67-1b dépendant de la 67-1a.
+
+*D6 à D8 : décisions du Project Lead du 2026-11-29.*
+
+## Constats au code (lus)
+
+- **Frais** : `dunning_levels.fee_amount DECIMAL(7,2)` ; instantané `invoice_reminders.fee_amount` (`repositories/invoice_reminders.rs:14,142-149`). Cumul : `sum_fees_deduped_excluding` (`invoice_reminders.rs:65-83`) **exclut toujours un niveau** : la borne « tous niveaux » demande une variante `sum_fees_deduped`, non une valeur sentinelle (L2). Aucun compte de produit n'existe aujourd'hui. La QR ne porte jamais les frais (`invoice_pdf_service.rs:198-200,456-466`).
+- **Refus actuel** : `reconciliation.rs:2932` (`classify_payment`) → `RECONCILIATION_OVERPAYMENT` (`:2934`) ; `settle_invoice` refuse (`invoice_settlements_write.rs:311-322`). La proposition de rapprochement borne par `least_due_without_overpayment(paid) = paid − 0.005` (`invoice_settlements.rs:221`, `repositories/reconciliation.rs:686-695`).
+- **Un chemin écrit faux aujourd'hui (H1)** : un paiement `reste dû + frais` n'est ni candidat ni « légèrement trop-perçu » (garde de la 29-6, 1 à 5 centimes, `repositories/reconciliation.rs:719-741`, lue seulement `if !active_rules.is_empty()`, `kesh-api/src/routes/reconciliation.rs:1291-1303`). Si une règle d'affectation active correspond au nom du client (`kesh-reconciliation/src/rules.rs:146-156`), **la règle devient la proposition** : *Accepter* porte le paiement entier au compte de la règle, la facture restant due.
+- **Règlement groupé (M3)** : il **admet déjà** le trop-perçu, au compte choisi par l'utilisateur, sous le seul plafond de la société (`grouped_settlements.rs:20-23,224-233`, `group_difference` `:318-345`). Le trop-perçu d'un groupe existe donc ; l'affirmation « une facture n'a pas de trop-perçu possible » vaut pour le règlement par facture seulement.
+- **Annulation** : `cancel_settlement_in_tx` (`invoice_settlements_write.rs:1028`) retourne l'écriture entière (`:1137-1146`, commentaire `:1162-1168`), datée de l'origine (63-1). `cancel_reminder` ne verrouille pas la facture (`dunning_reminders.rs:347-365`, `invoice_reminders.rs:170-186`).
+- **Arrondi** : `classify_payment` (`invoice_settlements.rs:179-187`) compare au seul arrondi ; `settlement_journal_lines` (`:237-283`) n'a qu'un compte d'écart.
+
+## Règles
+
+**Classification complète** (`R` reste brut, `A = arrondi(R)`, `F` frais non annulés cumulés tous niveaux, `P` payé) — `classify_payment` gagne les frais en paramètre :
+1. `P = A ≠ R` : règlement au brut + ligne d'arrondi (inchangé).
+2. `P ≤ R` : ordinaire (inchangé).
+3. `R < P ≤ A + F` hors cas 1 (`P − A` ≤ `F`, donc `P ≤ R + F` à l'arrondi près) : **règlement avec frais**, excédent = `P − règlement`, au produit (D4 ; manuel seulement, D6).
+4. **Arrondi et frais ensemble** (M2) : `R = 10.0050`, `F = 20`, `P = 30.01` → règlement au brut `10.0050`, ligne d'arrondi `0.0050`, ligne de frais `20.00` : **quatre lignes**. `settlement_journal_lines` gagne une seconde ligne d'écart (compte d'arrondi et compte de produit, deux comptes distincts) ; elle reste équilibrée par construction, sans ligne à zéro.
+5. `P > A + F` : `Overpayment`, refus inchangé.
+
+**Rapprochement (D6, H2)** : borne de la proposition = `reste dû` ou `reste dû + F` **exactement** (à l'arrondi près), `F` lu par sous-requête sur `invoice_reminders` (niveaux dédupliqués, non annulés). L'invariant « deux intervalles disjoints candidates / légèrement trop-perçues » (`repositories/reconciliation.rs:719-741`) et `least_due_without_overpayment_is_the_exact_overpayment_bound` (`invoice_settlements.rs:919`) se redéfinissent avec les frais. Un montant entre les deux borne reste dans la file ; hors `failed[]` si rattaché à aucune facture.
+
+**Garde de la règle d'affectation (H1)** : la garde des « légèrement trop-perçues » s'étend aux factures où `reste dû < paiement ≤ reste dû + F` : tant que le montant n'est pas **exactement** `reste dû + F`, elles sont lues (si une règle existe) et, portant un indice, **empêchent la règle de s'appliquer** ; la ligne reste « Aucune correspondance ». Pour `reste dû + F` exact, la facture est candidate et passe devant la règle.
+
+**Règlement groupé (M3)** : ce chemin **ne change pas** ; le manuel l'écrit : l'excédent d'un groupe va au compte choisi par l'utilisateur, sans lien avec le rappel.
+
+**Compte de produit (M4)** : contrôle à l'écriture du règlement avec frais — actif, imputable, CHF, différent de la créance (`GapAccountRole` n'a pas de rôle pour lui, `invoice_settlements.rs:704-711` : en ajouter un) ; non désigné → refus `DUNNING_FEE_ACCOUNT_NOT_CONFIGURED` (du seul règlement avec excédent). Le compte de D2 entre dans les gardes des comptes désignés : `DESIGNATED_ACCOUNT_COLUMNS` (`company_invoice_settings.rs:84-99`) ne lit que `company_invoice_settings` ; sa garde d'archivage (`accounts.rs:1941-1948`) et celle du passage en devise (`accounts.rs:3343-3350`) doivent aussi lire `company_dunning_settings.fee_income_account_id` ; export CSV (`exports/csv_tables.rs:1013-1041`, test `admin_full_export_e2e`) ; `.keshbackup` : colonne nullable, import d'une sauvegarde 0.21.0 testé ; place de la table dans `TABLES_TO_TRUNCATE` (`backup.rs:127-128`, après `accounts`) relue contre le commentaire d'ordre (`:63`).
+
+**Trace de la part de frais (M5)** : colonne `invoice_settlements.fee_amount DECIMAL(19,2) NOT NULL DEFAULT 0` (même migration) : la part des frais encaissée, lue par l'historique, les rappels et le manuel. **Annuler un règlement** retire la part avec l'écriture (contre-passation entière). **Annuler un rappel après encaissement de ses frais** : refus `REMINDER_FEE_COLLECTED` (la part se défait par l'annulation du règlement). Ordre des verrous : facture, puis rappels `FOR UPDATE` ; `cancel_reminder` et le règlement les prennent dans cet ordre.
+
+**Rattachement (L4)** : le rattachement d'une transaction à un règlement compare le mouvement de banque de l'écriture (`reconciliation_link.rs:152-197`) : un règlement à lignes de frais s'y rattache au montant payé ; un test le fixe. **Annulation d'un rapprochement** (`reconciliation_cancel.rs`) : contre-passe l'écriture entière ; test dédié.
+
+**Pattern batch** : `accept_one_invoice` : compte non désigné, rappel annulé ou paiement hors des deux montants exacts vont dans `failed[]` (`error_code` constant, `bank_transaction_id`), 200.
+
+## Migration
+
+Une migration non breaking : `ALTER TABLE company_dunning_settings ADD COLUMN fee_income_account_id BIGINT NULL` + FK ; `ALTER TABLE invoice_settlements ADD COLUMN fee_amount …`. Contrôles : P1 à P4 (ajouts, pas de bump) ; **P5** (ligne et deux totaux de `docs/migrations-idempotence-audit.md`, recomptés) ; **P6** (`grep -rn "migrations.len()\|apply_migrations_up_to" crates/`, chaque site inspecté) ; **P7** (aucune donnée écrite : `every_data_backfill_migration_is_triaged`) ; **P8** (contrôle sur base persistante). Schéma de test `crates/kesh-db/test-schema/` et `test_schema_guard.rs` tenus. Release `b` : sauvegarde d'avant la mise à jour en tête des notes.
+
+## Critères d'acceptation
+
+1. Règlement manuel de `R + F` (avec `F` ≤ frais non annulés) : une écriture, banque au payé, créance au réglé, produit à l'excédent ; solde de la facture à zéro ; `invoice_settlements.fee_amount` posé. Un excédent partiel (D4) est accepté au règlement manuel.
+2. Cas d'arrondi et de frais ensemble (4 lignes, grille au dix-millième) : équilibré, sans ligne à zéro.
+3. Rapprochement : `R` ou `R + F` exact proposé ; un montant intermédiaire jamais ; **test A + B** : A de 100 (frais 20) et B de 15 payées par 115 ne donnent pas « A + 15 de frais » ; la ligne reste dans la file.
+4. **Test H1** : avec une règle d'affectation active correspondant au client, un paiement `R < P < R + F` (non exact) n'est pas porté au compte de la règle ; la facture reste due ; la ligne reste « Aucune correspondance ».
+5. Compte non désigné, inactif, non CHF, créance : refus ; archivage et passage en devise du compte désigné gardés ; export CSV et `.keshbackup` (import d'une 0.21.0 compris) corrects.
+6. Annulation du règlement ou du rapprochement : écriture entière contre-passée, datée de l'origine ; annulation d'un rappel encaissé refusée ; verrous dans l'ordre.
+7. Règlement groupé inchangé (test de non-régression) ; rattachement à un règlement à frais (L4).
+8. Avertissements « non comptabilisés » de `invoice_pdf_service.rs:198-200` et `kesh-qrbill/src/types.rs:175` retirés. Manuels et notes de version : dans la 67-1b (D8).
+
+## Tâches
+
+- **T0** — Relire les constats au code ; `grep` du symptôme (`#401`, `frais de rappel`, `REMINDER_FEE`) sur code, i18n des quatre locales, manuels.
+- **T1** — `kesh-db` : migration ; `sum_fees_deduped` ; `classify_payment` et `settlement_journal_lines` à deux écarts ; `settle_invoice` ; trace `fee_amount` ; tests unitaires (grille).
+- **T2** — `kesh-api` : rapprochement (proposition, garde H1, `accept_one_invoice`, `FailedProposal`) ; tests e2e `reconciliation_*` dont A + B et H1.
+- **T3** — Annulations, verrous (M5), gardes des comptes désignés, export, `.keshbackup` (M4) ; API du réglage du compte (lecture et écriture, contrôle).
+- **T4** — Retrait des avertissements du PDF et de la QR (AC 8).
+
+## Change Log
+
+- 2026-11-29 — Validation P1 (Opus) : 0/2/6/4, remédiée ; découpée (D8). H1, H2 (D6), M1 à M5, L1 à L4 portés ici ; M6 (frontend) dans la 67-1b. Une passe P2 (Sonnet) reste à faire.
