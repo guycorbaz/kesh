@@ -506,7 +506,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **174** (story 66-1b, 2026-11-29) : 172 + 2 (`smtpFailureLabel` et `detailText` de `EmailTestSection.svelte`,
 // l'un par sept appels `i18nMsg` littéraux, l'autre sans texte à traduire) ; `conforme` **152** (150 + 2), `ecartee` **22**,
 // relevés par la garde.
-const CANDIDATES_ATTENDUES = 174;
+// **175** (revue P1 de la 66-1b, lot des LOW, 2026-11-29) : 174 + 1 (`sendingText`, l'appel `i18nMsg` unique de
+// l'état « Envoi… », partagé par le bouton et la région vivante) ; `conforme` **153**, `ecartee` **22**, relevés par la garde.
+const CANDIDATES_ATTENDUES = 175;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1023,7 +1025,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 152 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 153 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

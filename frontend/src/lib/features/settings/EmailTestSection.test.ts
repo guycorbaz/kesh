@@ -149,6 +149,24 @@ describe('EmailTestSection (Story 66-1b, AC15)', () => {
 			await r.findByTestId('settings-email-test-delivered');
 			expect(bouton.disabled).toBe(false);
 		});
+
+		it('l’état « Envoi… » est annoncé par une région vivante polie, vidée ensuite', async () => {
+			let resoudre: (v: unknown) => void = () => {};
+			sendMock.mockReturnValue(
+				new Promise((res) => {
+					resoudre = res;
+				})
+			);
+			const r = monter();
+			const region = r.getByTestId('settings-email-test-sending-status');
+			expect(region.getAttribute('aria-live')).toBe('polite');
+			expect(region.textContent?.trim()).toBe('');
+			await fireEvent.click(r.getByTestId('settings-email-test-send'));
+			expect(region.textContent?.trim()).toBe('Envoi…');
+			resoudre({ status: 'delivered', to: 'info@pme.ch', language: 'FR' });
+			await r.findByTestId('settings-email-test-delivered');
+			expect(region.textContent?.trim()).toBe('');
+		});
 	});
 
 	describe('succès', () => {

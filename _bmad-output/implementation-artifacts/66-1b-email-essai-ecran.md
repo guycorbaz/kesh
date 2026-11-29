@@ -156,7 +156,7 @@ Hors dépôt, sous `kesh-gate-logs/e66/66-1/dev-66-1b/` : `gate-textes.log` (bin
 
 **Écarts à la fiche (déclarés).**
 - Le contrôle « table des `kind` dans les deux sens » est fait sur les `case` de `smtpFailureLabel` (une fonction à `switch`, non un `Record`) lus dans le source par le test, comparés aux sept valeurs écrites en dur.
-- Infobulle : `Tooltip.Content` du composant partagé n'a pas de fond (jetons `foreground`/`background` non définis : texte transparent, visible aussi sur la fiche facture) ; la section pose localement `bg-gray-900 text-white`. Le défaut du composant partagé reste à tracer en issue (hors périmètre).
+- Infobulle : `Tooltip.Content` du composant partagé n'a pas de fond (jetons `foreground`/`background` non définis : texte transparent, visible aussi sur la fiche facture) ; la section pose localement `bg-gray-900 text-white`. Le défaut du composant partagé est tracé par #645 (jetons de thème non définis), hors périmètre.
 - Le sélecteur de langue est un `<select>` natif (autonymes Français/Deutsch/Italiano/English, non traduits).
 - Le champ adresse est `type="email"` : une adresse que le navigateur refuse n'atteint pas le serveur (la capture 11 emploie `x@y`, que le navigateur admet et que le serveur refuse).
 - Quelques éditions de fichiers de test et de catalogues ont été faites par script (ajouts en fin de fichier, compteurs) plutôt que par l'outil d'édition ; le code de production, par l'outil d'édition.

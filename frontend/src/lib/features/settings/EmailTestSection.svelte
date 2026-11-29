@@ -56,6 +56,8 @@
 	// svelte-ignore state_referenced_locally
 	let language = $state<EmailTestLanguage>(initialLanguage());
 	let sending = $state(false);
+	/** Libellé de l'état d'envoi : un seul site d'appel, pour le bouton et la région vivante. */
+	const sendingText = $derived(i18nMsg('settings-email-test-sending', 'Envoi…'));
 
 	type Outcome =
 		| { type: 'delivered'; to: string }
@@ -244,7 +246,7 @@
 			{#if featureFlags.smtpConfigured}
 				<Button type="submit" disabled={sending} data-testid="settings-email-test-send">
 					{sending
-						? i18nMsg('settings-email-test-sending', 'Envoi…')
+						? sendingText
 						: i18nMsg('settings-email-test-send', "Envoyer un e-mail d'essai")}
 				</Button>
 			{:else}
@@ -262,7 +264,7 @@
 					</Tooltip.Trigger>
 					<!-- bg/text explicites : les jetons `foreground`/`background` du composant
 					     partagé ne sont pas définis, l'infobulle y serait transparente. -->
-					<Tooltip.Content class="max-w-xs bg-gray-900 text-white">
+					<Tooltip.Content side="bottom" class="max-w-xs bg-gray-900 text-white">
 						{i18nMsg(
 							'tooltip-smtp-not-configured',
 							"L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur."
@@ -272,6 +274,12 @@
 			{/if}
 		</div>
 	</form>
+	<!-- Région vivante : annonce l'état « Envoi… » aux lecteurs d'écran (le bouton
+	     désactivé perd le focus). Toujours présente : une région insérée avec son
+	     texte n'est pas annoncée de façon fiable. -->
+	<p class="sr-only" aria-live="polite" data-testid="settings-email-test-sending-status">
+		{#if sending}{sendingText}{/if}
+	</p>
 
 	{#if outcome?.type === 'delivered'}
 		<div

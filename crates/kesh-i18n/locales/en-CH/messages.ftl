@@ -4683,4 +4683,4 @@ settings-email-test-company-incomplete = The specimen could not be built from th
 settings-email-test-outcome-unknown = The result of the test is unknown: the e-mail may have been sent; check the inbox and the audit log ("Test e-mail sent").
 settings-email-test-rate-limited = A test has just been sent; wait about thirty seconds before trying again.
 settings-email-test-error-generic = The test could not be processed: no result is asserted. Try again, or read the Kesh log.
-tooltip-smtp-not-configured = Email sending is not configured (KESH_SMTP_* variables) — see the administrator manual.
+tooltip-smtp-not-configured = E-mail sending is not configured (KESH_SMTP_* variables) — see the administrator manual.

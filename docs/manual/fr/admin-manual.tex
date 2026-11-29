@@ -1508,9 +1508,10 @@ variables \texttt{KESH\_SMTP\_*} ne sont pas posées.
           alors qu'une vraie facture serait refusée (« compte bancaire
           principal absent »).
     \item \textbf{Société incomplète} : si l'adresse de la société est
-          incomplète, l'essai est refusé comme l'envoi d'une facture ; le
-          message nomme le champ à compléter dans \emph{Paramètres →
-          Organisation}.
+          incomplète, ou si son nom ou son adresse sont trop longs pour
+          l'en-tête de la facture, l'essai est refusé comme l'envoi d'une
+          facture ; le message nomme le champ à compléter ou à raccourcir
+          dans \emph{Paramètres → Organisation}.
     \item \textbf{Cadence et durée} : un essai par 30 secondes ; un essai peut
           durer jusqu'à environ 25 secondes si le serveur ne répond pas (10 s
           pour la connexion, 15 s pour l'envoi). Après un changement de
