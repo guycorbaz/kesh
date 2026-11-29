@@ -76,7 +76,7 @@ test.afterEach(async ({ page }) => {
 
 test('(a) activer le serveur depuis l’écran', async ({ page }) => {
 	await login(page);
-	await page.getByTestId('nav-group-administration').click();
+	await page.getByTestId('nav-group-administration-toggle').click();
 	await page.getByTestId('nav-link-admin-mcp').click();
 	await expect(page).toHaveURL('/admin/mcp');
 	const actif = page.getByTestId('mcp-server-settings-enabled');

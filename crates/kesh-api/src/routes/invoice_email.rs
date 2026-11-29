@@ -107,7 +107,10 @@ async fn load_active_contact(
 /// `Personne` avec civilité renseignée : formule genrée, + nom de famille
 /// s'il est disponible. `Entreprise` ou civilité `Neutre` : formule neutre
 /// (jamais de nom).
-fn salutation_line(
+///
+/// `pub(crate)` (Story 66-1a) : l'e-mail d'essai réemploie la formule neutre d'une
+/// `Entreprise` pour son débiteur fictif.
+pub(crate) fn salutation_line(
     salutation: Salutation,
     contact_type: ContactType,
     last_name: Option<&str>,
@@ -166,34 +169,53 @@ fn build_invoice_vars(
     company: &Company,
     language: Language,
 ) -> HashMap<String, String> {
-    let mut vars = HashMap::new();
-    vars.insert(
-        "salutation".to_string(),
-        salutation_line(
-            contact.salutation,
-            contact.contact_type,
-            contact.last_name.as_deref(),
-            language,
-        ),
-    );
-    vars.insert("contactName".to_string(), contact.name.clone());
-    vars.insert("companyName".to_string(), company.name.clone());
-    vars.insert(
-        "invoiceNumber".to_string(),
-        invoice
-            .invoice_number
-            .clone()
-            .unwrap_or_else(|| format!("#{}", invoice.id)),
-    );
     // Story 25-4-c4-a : arrondi figé compris — le montant de la QR jointe.
     let total_ttc = kesh_core::accounting::vat::invoice_total_ttc_rounded(
         lines.iter().map(|l| (l.line_total, l.vat_rate)),
         invoice.rounding_amount,
     );
-    vars.insert("amount".to_string(), format_money(&total_ttc));
+    variables_invoice_send(&ValeursInvoiceSend {
+        salutation: salutation_line(
+            contact.salutation,
+            contact.contact_type,
+            contact.last_name.as_deref(),
+            language,
+        ),
+        contact_name: contact.name.clone(),
+        company_name: company.name.clone(),
+        invoice_number: invoice
+            .invoice_number
+            .clone()
+            .unwrap_or_else(|| format!("#{}", invoice.id)),
+        total_ttc,
+        due_date: invoice.due_date,
+    })
+}
+
+/// Les valeurs, déjà décidées par l'appelant, des six variables du modèle `invoice_send`.
+/// Partagées par une vraie facture ([`build_invoice_vars`]) et par l'e-mail d'essai (Story
+/// 66-1a, #1771), pour qu'une variable ajoutée au modèle ne manque pas à l'un des deux.
+pub(crate) struct ValeursInvoiceSend {
+    pub salutation: String,
+    pub contact_name: String,
+    pub company_name: String,
+    pub invoice_number: String,
+    pub total_ttc: rust_decimal::Decimal,
+    pub due_date: Option<chrono::NaiveDate>,
+}
+
+/// La map des six variables de `EmailTemplateType::InvoiceSend.allowed_variables()`, valeurs
+/// pré-formatées suisses ; `dueDate` absente → « — ».
+pub(crate) fn variables_invoice_send(valeurs: &ValeursInvoiceSend) -> HashMap<String, String> {
+    let mut vars = HashMap::new();
+    vars.insert("salutation".to_string(), valeurs.salutation.clone());
+    vars.insert("contactName".to_string(), valeurs.contact_name.clone());
+    vars.insert("companyName".to_string(), valeurs.company_name.clone());
+    vars.insert("invoiceNumber".to_string(), valeurs.invoice_number.clone());
+    vars.insert("amount".to_string(), format_money(&valeurs.total_ttc));
     vars.insert(
         "dueDate".to_string(),
-        invoice
+        valeurs
             .due_date
             .as_ref()
             .map(format_date)

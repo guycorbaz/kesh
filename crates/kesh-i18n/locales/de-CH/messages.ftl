@@ -4643,3 +4643,13 @@ invoice-line-move-up = Zeile { $n } nach oben verschieben
 invoice-line-move-down = Zeile { $n } nach unten verschieben
 invoice-lines-moved-status = Zeile an Position { $position } von { $total } verschoben
 invoice-line-remove = Zeile { $n } löschen
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = MUSTER
+email-test-subject-prefix = [Kesh-Test]
+email-test-body-notice = Dies ist eine Test-E-Mail, die Kesh gesendet hat, um den Versand der Rechnungen zu prüfen. Der Anhang ist ein wertloses Muster: Bitte nicht bezahlen.
+email-test-specimen-number = Muster
+email-test-specimen-do-not-pay = nicht bezahlen
+email-test-specimen-line-1 = Beispielleistung
+email-test-specimen-line-2 = Beispiellieferung
+audit-log-action-admin-email-test = Test-E-Mail-Versand

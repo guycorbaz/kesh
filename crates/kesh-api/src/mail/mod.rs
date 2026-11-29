@@ -21,7 +21,13 @@ use kesh_i18n::Locale;
 
 use crate::errors::AppError;
 
+pub mod assainir;
+pub mod echeance;
+pub mod echec;
 pub mod smtp;
+pub use assainir::{SecretsSmtp, assainir};
+pub use echeance::{Echeances, avec_echeance};
+pub use echec::{SmtpFailure, SmtpFailureKind, SmtpPhase, TexteServeurBrut, classify};
 pub use smtp::SmtpMailer;
 
 /// TTL du lien de réinitialisation, en minutes (DC8). Partagé entre le rendu de
@@ -31,6 +37,12 @@ pub const PASSWORD_RESET_TTL_MINUTES: i64 = 30;
 
 /// Future renvoyée par les méthodes de [`Mailer`] (objet-safe sans `async_trait`).
 pub type MailFuture<'a> = Pin<Box<dyn Future<Output = Result<(), AppError>> + Send + 'a>>;
+
+/// Future de [`Mailer::send_test_email`] (Story 66-1a) : l'`AppError` extérieure pour la
+/// seule construction du message (défaut interne, avant tout trafic) ; le [`SmtpFailure`]
+/// pour l'échec du transport.
+pub type SmtpTestFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Result<(), SmtpFailure>, AppError>> + Send + 'a>>;
 
 /// Pièce jointe d'un [`OutgoingEmail`] (Story 20-3b1 — PDF QR-facture).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +101,13 @@ pub trait Mailer: Send + Sync {
     /// remontée au client par l'appelant (contrairement au recovery
     /// fire-and-forget).
     fn send_email<'a>(&'a self, email: &'a OutgoingEmail) -> MailFuture<'a>;
+
+    /// Story 66-1a (#1771, F7) — l'e-mail d'essai de l'Administrateur, par **le même
+    /// transport** que les factures, en deux phases sous l'échéance de Kesh : connexion de
+    /// test (`test_connection`), puis envoi. Rend `Ok(Err(échec))` pour un échec du
+    /// transport, classé ([`classify`]) ; `Err(AppError)` pour la seule construction du
+    /// message, faite avant tout trafic.
+    fn send_test_email<'a>(&'a self, email: &'a OutgoingEmail) -> SmtpTestFuture<'a>;
 }
 
 /// Mailer no-op : ne fait rien, renvoie `Ok`. Défaut quand le recovery est
@@ -111,6 +130,11 @@ impl Mailer for NoopMailer {
         // `smtp_configured()` (412) en amont pour ne jamais marquer un envoi
         // fantôme comme réussi (AC #15.3 Story 20-3b1).
         Box::pin(async { Ok(()) })
+    }
+
+    fn send_test_email<'a>(&'a self, _email: &'a OutgoingEmail) -> SmtpTestFuture<'a> {
+        // Inaccessible derrière la garde 412 `smtp_ready` de la route d'essai.
+        Box::pin(async { Ok(Ok(())) })
     }
 }
 
@@ -151,6 +175,8 @@ pub struct MockMailer {
     /// (recovery) reste intact (33+ call-sites existants).
     sent_emails: Arc<Mutex<Vec<CapturedEmail>>>,
     fail: bool,
+    /// Story 66-1a — l'échec que rend [`Mailer::send_test_email`], s'il en faut un.
+    echec_essai: Option<SmtpFailure>,
 }
 
 impl MockMailer {
@@ -159,10 +185,27 @@ impl MockMailer {
         Self::default()
     }
 
-    /// MockMailer qui échoue à chaque envoi (test SMTP-down, AC23-g).
+    /// MockMailer qui échoue à chaque envoi (test SMTP-down, AC23-g). L'e-mail d'essai
+    /// échoue en `unreachable` (Story 66-1a).
     pub fn failing() -> Self {
         Self {
             fail: true,
+            echec_essai: Some(SmtpFailure {
+                kind: SmtpFailureKind::Unreachable,
+                smtp_code: None,
+                temporary: false,
+                server_reply: None,
+                phase: Some(SmtpPhase::Connexion),
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// Story 66-1a (AC12) — l'e-mail d'essai rend **exactement** `echec`, à chaque appel,
+    /// sans rien capturer ; les autres envois restent nominaux.
+    pub fn failing_test_with(echec: SmtpFailure) -> Self {
+        Self {
+            echec_essai: Some(echec),
             ..Self::default()
         }
     }
@@ -219,20 +262,7 @@ impl Mailer for MockMailer {
     }
 
     fn send_email<'a>(&'a self, email: &'a OutgoingEmail) -> MailFuture<'a> {
-        let captured = CapturedEmail {
-            to: email.to.clone(),
-            subject: email.subject.clone(),
-            body: email.body.clone(),
-            from_display_name: email.from_display_name.clone(),
-            reply_to: email.reply_to.clone(),
-            attachment_filename: email.attachment.as_ref().map(|a| a.filename.clone()),
-            attachment_content_type: email.attachment.as_ref().map(|a| a.content_type.clone()),
-            attachment_size: email.attachment.as_ref().map_or(0, |a| a.bytes.len()),
-            attachment_bytes: email
-                .attachment
-                .as_ref()
-                .map_or_else(Vec::new, |a| a.bytes.clone()),
-        };
+        let captured = CapturedEmail::de(email);
         let fail = self.fail;
         Box::pin(async move {
             if fail {
@@ -246,6 +276,41 @@ impl Mailer for MockMailer {
                 .push(captured);
             Ok(())
         })
+    }
+
+    fn send_test_email<'a>(&'a self, email: &'a OutgoingEmail) -> SmtpTestFuture<'a> {
+        let captured = CapturedEmail::de(email);
+        let echec = self.echec_essai.clone();
+        Box::pin(async move {
+            if let Some(echec) = echec {
+                return Ok(Err(echec));
+            }
+            self.sent_emails
+                .lock()
+                .expect("MockMailer lock poisoned")
+                .push(captured);
+            Ok(Ok(()))
+        })
+    }
+}
+
+impl CapturedEmail {
+    /// La capture d'un e-mail métier (partagée par `send_email` et `send_test_email`).
+    fn de(email: &OutgoingEmail) -> Self {
+        CapturedEmail {
+            to: email.to.clone(),
+            subject: email.subject.clone(),
+            body: email.body.clone(),
+            from_display_name: email.from_display_name.clone(),
+            reply_to: email.reply_to.clone(),
+            attachment_filename: email.attachment.as_ref().map(|a| a.filename.clone()),
+            attachment_content_type: email.attachment.as_ref().map(|a| a.content_type.clone()),
+            attachment_size: email.attachment.as_ref().map_or(0, |a| a.bytes.len()),
+            attachment_bytes: email
+                .attachment
+                .as_ref()
+                .map_or_else(Vec::new, |a| a.bytes.clone()),
+        }
     }
 }
 
@@ -332,5 +397,54 @@ mod tests {
         let r = m.send_email(&sample_email()).await;
         assert!(matches!(r, Err(AppError::SmtpSendFailed(_))));
         assert!(m.sent_emails().is_empty());
+    }
+
+    // --- Story 66-1a : send_test_email ---------------------------------
+
+    #[tokio::test]
+    async fn mock_mailer_send_test_email_captures_like_send_email() {
+        let m = MockMailer::new();
+        assert_eq!(m.send_test_email(&sample_email()).await.unwrap(), Ok(()));
+        assert_eq!(m.sent_emails().len(), 1);
+        assert_eq!(m.sent_emails()[0].to, "client@example.ch");
+    }
+
+    #[tokio::test]
+    async fn failing_test_with_returns_exactly_the_given_failure_each_time() {
+        let echec = SmtpFailure {
+            kind: SmtpFailureKind::SendRejected,
+            smtp_code: Some(553),
+            temporary: false,
+            server_reply: Some(TexteServeurBrut::new("Sender rejected".to_string())),
+            phase: Some(SmtpPhase::Envoi),
+        };
+        let m = MockMailer::failing_test_with(echec.clone());
+        for _ in 0..2 {
+            assert_eq!(
+                m.send_test_email(&sample_email()).await.unwrap(),
+                Err(echec.clone())
+            );
+        }
+        assert!(m.sent_emails().is_empty(), "un échec ne capture rien");
+        // Les autres envois restent nominaux.
+        m.send_email(&sample_email()).await.unwrap();
+        assert_eq!(m.sent_emails().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn failing_mock_mailer_test_email_is_unreachable() {
+        let r = MockMailer::failing()
+            .send_test_email(&sample_email())
+            .await
+            .unwrap();
+        assert_eq!(r.map_err(|e| e.kind), Err(SmtpFailureKind::Unreachable));
+    }
+
+    #[tokio::test]
+    async fn noop_mailer_send_test_email_returns_ok() {
+        assert_eq!(
+            NoopMailer.send_test_email(&sample_email()).await.unwrap(),
+            Ok(())
+        );
     }
 }

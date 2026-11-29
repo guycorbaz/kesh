@@ -29,10 +29,11 @@ de l'API** (une route neuve seulement).*
 
 | Story | Issues | Détail |
 |---|---|---|
-| 66-1-email-essai | #1771 (ferme) | route `POST` neuve sous `/api/v1/admin/…` (dans `admin_routes`), transport SMTP existant (`mail/smtp.rs`, `MockMailer` en mode test), modèles d'e-mail, PDF spécimen, audit, écran *Paramètres* (Administrateur seul), manuels FR, `docs/api-external.md` |
-| 66-2-menu-accordeon | #852, #959 (ferment) | `frontend/src/routes/(app)/+layout.svelte` (groupes `<details>`, état mémorisé), tests Vitest et E2E du menu |
+| 66-1a-email-essai-backend | #1771 | **découpée le 2026-11-28** (décision du Project Lead, signal de recyclage de la validation) : route, spécimen PDF, transport et échéance, classification et assainissement (`mail/`), audit, en-tête de la société partagé avec la facture et l'avoir, `docs/api-external.md` |
+| 66-1b-email-essai-ecran | #1771 (ferme, avec la 66-1a) | écran des paramètres, Vitest, E2E, manuels, recette visuelle (Mailpit sur idefix) ; dépend de la 66-1a |
+| 66-2-menu-accordeon | #852, #959 (ferment) | `frontend/src/routes/(app)/+layout.svelte` (groupes à boutons `aria-expanded`, et non plus `<details>` : décision du Project Lead du 2026-11-28 ; état mémorisé), tests Vitest et E2E du menu |
 
-Deux stories : l'epic tient dans la borne de six. Pas de story de solde séparée : les LOW de revue se corrigent dans
+Trois stories depuis le découpage de la 66-1 : l'epic tient dans la borne de six. Pas de story de solde séparée : les LOW de revue se corrigent dans
 les stories (règle du 2026-11-27) ; un reste hors périmètre s'ouvre en issue. Pas de story de correction : une release
 intermédiaire n'en porte pas (CLAUDE.md § *Cadence* : elle concerne les releases planifiées du vendredi).
 
@@ -41,8 +42,8 @@ intermédiaire n'en porte pas (CLAUDE.md § *Cadence* : elle concerne les releas
 - 66-1 : `crates/kesh-api` (route, `mail/`, audit), `crates/kesh-qrbill` (spécimen, si le PDF s'y construit),
   `crates/kesh-i18n` (quatre locales), frontend `settings` (domaine des paramètres), `docs/manual/fr/`
   (`admin-manual.tex`, `user-manual.tex`), `docs/api-external.md`.
-- 66-2 : frontend, gabarit `(app)/+layout.svelte` seul (et ses tests).
-- Aucun recouvrement entre les deux stories ; aucun avec l'Epic 53 (release du 2026-12-04), sauf les fichiers communs
+- 66-2 : frontend, gabarit `(app)/+layout.svelte`, module `sidebar-accordion.ts`, leurs tests et les specs E2E du menu ; `docs/manual/fr/user-manual.tex` (point « Barre latérale gauche »).
+- Un seul recouvrement entre les deux stories : `docs/manual/fr/user-manual.tex`, que le second arrivé résout en gardant les deux côtés (relevé de la validation P4 de la 66-2, 2026-11-28) ; aucun avec l'Epic 53 (release du 2026-12-04), sauf les fichiers communs
   (catalogues i18n, `sprint-status.yaml`, compteurs des gardes), résolus à l'intégration.
 
 ## Dépendances
