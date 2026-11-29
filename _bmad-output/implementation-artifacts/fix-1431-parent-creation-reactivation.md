@@ -105,6 +105,10 @@ Mutations : voir le Dev Agent Record.
 
 *À reprendre au CHANGELOG de la release du 4 décembre, section « Changed » (changements de contrat de l'API).*
 
+⚠️ **Changement de contrat de l'API** : les refus neufs en `409` (`ACCOUNT_PARENT_HAS_ENTRIES`,
+`ACCOUNT_PARENT_DESIGNATED`) changent la réponse de requêtes qui réussissaient — une création ou une réactivation de
+sous-compte qui répondait `201` ou `200` répond désormais `409` ; le détail des routes est dans la deuxième puce.
+
 - **Un compte qui porte des écritures, désigné dans les réglages de facturation ou compte de produit d'un article, ne
   reçoit plus de sous-compte par la création ou la réactivation d'un sous-compte** ([#1431](https://github.com/guycorbaz/kesh/issues/1431)). Créer un sous-compte sous un
   compte mouvementé, ou réactiver un sous-compte archivé dont le parent a reçu des écritures, est refusé comme l'était
