@@ -108,10 +108,40 @@ Passe P1 (Sonnet 5.5, relecture en contexte frais, relevé et chiffres recontrô
 
 **Axes non exercés** : exécution de la garde et des mutations (aucun build ni test, consigne de la story) ; relecture de sens des 27 phrases de la spécification (faite au développement, AC1) ; PDF des manuels compilés (le relevé des `.tex` est à zéro, les PDF des manuels ne sont pas aplatis ici) ; noms dans les images et fixtures binaires (angle mort assumé, AC2).
 
+## Validation P2
+
+Passe P2 (Opus 5.5, contexte frais, revue adversariale ; relevé refait par `git grep -nIiwE` sur ~150 noms de logiciels, d'ERP, d'éditeurs, de services et de banques, hors `_bmad-output/`, `_bmad/`, `.claude/` ; PDF versionnés aplatis par `pdftotext`). Aucun build ni test.
+
+**Findings : CRITICAL 0, HIGH 1, MEDIUM 5, LOW 7.**
+
+- **HIGH P2-1 — Le texte le plus risqué reste public sous `_bmad-output/planning-artifacts/`.** `ux-design-specification.md` porte 25 lignes nommées, dont les formules mêmes que la fiche juge « les plus risquées » (`:311` « Captivité délibérée des données », `:377` et `:382` « Anti-… », `:394` tableau des anti-patterns) ; `epics.md` (2), `epic-15`, `epic-21` (2), `epic-37`, `epic-43` (3) aussi. Ce ne sont pas des archives (le PRD et la spécification UX y vivent, CLAUDE.md § *Le projet*) : l'exclusion « `_bmad-output/` (archives) » repose sur une prémisse fausse pour ce dossier, et le dépôt est public. **Question à Guy** : réécrire aussi `planning-artifacts/` (et ne garder exclu que `implementation-artifacts/`), ou l'exclure en angle mort écrit. Ne pas trancher à sa place.
+- **MEDIUM P2-2 — Paperless-ngx est comparé, non technique.** D3 l'écarte comme « composant libre technique » ; or `docs/kesh-specifications.txt:1710-1715` en fait un « produit inspirant » (« rétention par la valeur, pas la captivité », jugement implicite des autres) et `:1991` dit « inspiré Paperless-ngx » ; la Tâche 2 réécrit la section « sans produit nommé », ce qui contredit D3. À trancher : principe (« apprentissage local des classements ») sans nom, et liste ou non ; Tesseract (`:1713`, moteur OCR) reste technique.
+- **MEDIUM P2-3 — Les formes collées échappent à la garde.** AC2 compte `_` comme caractère de mot et ignore la casse avant de borner : `bexio_import`, `odoo_like`, `BexioLike`, `GnuCashImporter` sont invisibles, sans être écrits en angle mort. Mesuré sur l'arbre : une borne qui tient aussi `_` et la transition minuscule → majuscule (bornes lues sur le texte d'origine) ne rend **aucun** hit de plus (les `dateV…` des taux de TVA restent hors, `datev` étant au milieu d'un mot). L'adopter, avec deux sondes (`BexioLike`, `bexio_api`), ou l'écrire comme angle mort assumé.
+- **MEDIUM P2-4 — La sonde « chaque nom se détecte lui-même » est vraie par construction.** Planter une entrée de `NOMS_DE_TIERS` et la chercher avec la même entrée la trouve, faute de frappe ou accent décomposé compris : elle ne rougit que sur une entrée vide ou en majuscules. À remplacer par des invariants directs de la liste (entrée non vide, égale à son `to_lowercase`, sans caractère U+0300 à U+036F, sans espace en bord, sans doublon) et par une sonde indépendante : les sept noms présents écrits sous leur forme typographique réelle (`Crésus`, `GnuCash`, `Odoo/Flectra`, `Anti-Bexio`).
+- **MEDIUM P2-5 — L'exclusion du fichier de la garde est trop large.** `textes_coherents.rs` fait 3289 lignes et porte une vingtaine de gardes (G2 à G25) : l'exclure entier rend aveugle un fichier public, alors que le modèle nommé par l'issue (`motif_chemin_de_station`, `:3243`) assemble son motif à l'exécution pour **ne pas** s'exclure. Voies : la liste dans un petit fichier dédié, seul exclu ; ou noms assemblés par fragments, sans exclusion. Dans les deux cas, une mutation **M6** (retirer l'exclusion de la liste : la garde réelle rougit) prouve qu'elle est la seule nécessaire.
+- **MEDIUM P2-6 — La story publie des noms absents du dépôt.** Les quatorze noms « de prévoyance » (D3 : zéro occurrence aujourd'hui, hors cette fiche et `planning-artifacts/epic-21`) entreraient en clair dans un fichier public, contre l'objet même de la story ; ni l'issue (qui ne parle que de la liste des noms trouvés) ni D-PL1 à D-PL3 ne le décident. Ils ajoutent des faux positifs probables (`klara`, prénom allemand de données de démonstration ou de test ; `abacus` ; `banana`, mot anglais). **Question à Guy** : garder, réduire aux sept présents, ou une liste d'empreintes (SHA-256 des mots et bigrammes en minuscules), qui ne nomme personne.
+
+**LOW** (à corriger dans la fiche au développement, ou par l'orchestrateur, sans passe de plus s'ils restent textuels) :
+
+- **P2-7** : D4, AC8, Tâche 6 et § C décrivent encore la régénération du PDF ; après D-PL1, AC8 se réécrit « `docs/kesh-specifications.pdf` absent de `git ls-files` ». Contrôlé : aucun site ne cite ce PDF ni le `.txt` (`git grep -nI 'kesh-specifications'` hors `_bmad-output/` : zéro ; aucun script, lien, manuel ni README) ; D-PL1 ne casse rien.
+- **P2-8** : D1 « aucun jugement ne survit » ne dit pas son sort au jugement de catégorie sans nom : `:1418` garderait « solutions cloud qui retiennent les données en otage » et « logiciels desktop vieillissants » ; `:44` et `:104` portent le même, hors relevé. Préciser la portée.
+- **P2-9** : les noms de deux mots (`sage 50`, `run my accounts`) ne se voient pas sur un saut de ligne, une espace insécable ou une double espace : angle mort à écrire.
+- **P2-10** : un texte en NFD (`Cre` + U+0301 + `sus`) échappe à `to_lowercase` ; angle mort à écrire (zéro occurrence aujourd'hui, `git grep -P` contrôlé).
+- **P2-11** : les « ~35 noms » cherchés ne sont pas énumérés (l'ensemble clos n'est pas écrit). Ce relevé-ci n'a trouvé aucun autre nom comparé ou jugé ; les mentions fonctionnelles relevées (ChatGPT, OpenAI : `docs/api-external.md:6`, `CHANGELOG.md:1555`, spécification `:230` ; Gmail, Google, Apple, Synology, QNAP, Slack, Revolut ; Excel, LibreOffice) sont hors critère D3 et gagnent à figurer au § C.
+- **P2-12** : le commit `c1d9e8c13` ne porte pas `refs #1802`.
+- **P2-13** : M5 ne prouve que l'exclusion de `.claude/` ; une mutation sur `_bmad-output/` (26 fichiers nommants, donc rouge certain) coûte une ligne. AC8 précède AC7.
+
+**Mutations M1 à M5** : M1 (via la sonde `Bexio` plantée), M2, M3, M4 et M5 prouvent chacune ce qu'elles disent ; il manque M6 (P2-5) et la mutation de `_bmad-output/` (P2-13), et la sonde de P2-4 n'est pas une mutation.
+
+**Axes exercés** : 1, inventaire clos (relevé refait, 40 lignes et 12 fichiers recomptés ; sous-chaînes non bornées triées ; noms de fichiers ; 9 PDF versionnés aplatis, seul celui des spécifications nomme ; `website/`, `docs/manual/` `.tex` des quatre langues et PDF français : zéro ; commentaires et valeurs des quatre catalogues ; NFD ; `_bmad-output/planning-artifacts/`) ; 2, garde G26 (bornes, casse, accents, formes collées, auto-exclusion, faux positifs, sonde) ; 3, D-PL1 (sites qui citent le PDF) ; 4, réécritures (D1, D2, catalogues commentaires seuls, messages des commits de la branche, corps de #1802 sans nom) ; 5, mutations.
+
+**Axes non exercés** : exécution de la garde et des mutations (interdit) ; relecture phrase à phrase des réécritures (elles n'existent pas encore) ; images et archives ZIP (`docs/six-references/`, documents de SIX, hors du sujet) ; historique Git (hors périmètre) ; PDF des manuels DE, IT et EN (non versionnés).
+
 ## Change Log
 
 - 2026-11-29 : fiche créée (bmad-create-story, Sonnet 5.5).
 - 2026-11-29 : validation P1 (Sonnet 5.5) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW, tous remédiés dans la fiche (AC8 ajouté, D3 et D4 précisés, recomptes corrigés). Une P2 d'un autre modèle (Opus) reste à lancer : la règle du dépôt demande une passe sans finding au-dessus de LOW.
+- 2026-11-29 : validation P2 (Opus 5.5) : 0 CRITICAL, 1 HIGH, 5 MEDIUM, 7 LOW ; deux questions à Guy (P2-1, P2-6) ; non remédiés à ce commit, une P3 (Sonnet) suit la remédiation.
 
 ## Décisions du Project Lead (2026-11-29)
 
