@@ -77,10 +77,10 @@ pub struct VatReport {
     /// leur ventilation **figée**. Vide sans solde.
     ///
     /// ⚠️ Limites : un solde **annulé** disparaît de sa période (la ligne de
-    /// règlement est retirée : sa diminution n'y figure plus). Depuis la 0.20.2
+    /// règlement est retirée : sa diminution n'y figure plus). Depuis la 0.21.0
     /// (Story 63-1), sa contre-passation est datée du solde, dans cette même
     /// période : décompte et grand livre y disent la même chose. Un solde annulé
-    /// **avant** la 0.20.2, dont la contre-passation est datée du jour de
+    /// **avant** la 0.21.0, dont la contre-passation est datée du jour de
     /// l'annulation, n'est joint nulle part — la reprise de TVA n'apparaît dans
     /// aucun décompte et l'écart reste muet (même comportement que l'avoir, #390) ;
     /// les parts sans TVA (0 %, ou arrondies à zéro) n'apparaissent pas.

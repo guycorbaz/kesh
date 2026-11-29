@@ -329,7 +329,7 @@ async fn unvalidated_keeps_and_revalidated_takes_the_same_number(pool: MySqlPool
 async fn cancelled_then_draft_keeps_the_number(pool: MySqlPool) {
     let d = decor(&pool).await;
     // Story 63-1 (#1754) : la contre-passation se date de l'achat, dans A — A n'a
-    // plus à couvrir le jour (avant la v0.20.2, il fallait l'étendre).
+    // plus à couvrir le jour (avant la v0.21.0, il fallait l'étendre).
     let v = d.emettre(&pool, dans_a()).await;
     let annulee = supplier_invoices::cancel(&pool, d.company(), v.invoice.id, d.user())
         .await

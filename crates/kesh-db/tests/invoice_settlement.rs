@@ -762,7 +762,7 @@ async fn count(pool: &MySqlPool, sql: &str) -> i64 {
 }
 
 /// ⛔ **Le geste nominal** : contre-passation datée du règlement (Story 63-1 ;
-/// datée du jour avant la v0.20.2), ligne retirée,
+/// datée du jour avant la v0.21.0), ligne retirée,
 /// facture remise « à régler », deux lignes d'audit — et l'écriture d'origine
 /// comme sa contre-passation deviennent définitivement intouchables.
 #[sqlx::test(migrations = "./test-schema")]

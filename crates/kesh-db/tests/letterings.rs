@@ -2369,7 +2369,7 @@ async fn group_detail_of_reversal_pairs(pool: MySqlPool) {
     // Paire possédée ET toute close (revue P1, E LOW-2) : le refus 2 parle
     // avant le 3, à la lecture comme à la dissolution.
     // La contre-passation de l'annulation est datée de l'achat (Story 63-1 ;
-    // du jour avant la v0.20.2) : la borne au jour (seuil inclusif, posée en
+    // du jour avant la v0.21.0) : la borne au jour (seuil inclusif, posée en
     // SQL de montage) la couvre de toute façon.
     poser_borne(&pool, s.company_id, crate::jour::aujourd_hui_test()).await;
     let det = detail(&pool, s.company_id, cle_achat).await.unwrap();
