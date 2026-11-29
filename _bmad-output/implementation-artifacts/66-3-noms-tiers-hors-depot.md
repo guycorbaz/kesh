@@ -149,12 +149,35 @@ Passe P2 (Opus 5.5, contexte frais, revue adversariale ; relevé refait par `git
 
 **Axes non exercés** : exécution de la garde et des mutations (interdit) ; relecture phrase à phrase des réécritures (elles n'existent pas encore) ; images et archives ZIP (`docs/six-references/`, documents de SIX, hors du sujet) ; historique Git (hors périmètre) ; PDF des manuels DE, IT et EN (non versionnés).
 
+## Validation P3
+
+Passe P3 (Sonnet 5.5, contexte frais, revue adversariale de la remédiation de la P2 ; relevé refait par `git grep -nIiwE`, garde simulée par un script de lecture seule sur l'arbre : normalisation NFD, découpe aux `_` et aux transitions, concaténations de un à trois mots, les 19 noms). Aucun build ni test.
+
+**Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 6.**
+
+**Recomptes** : 84 lignes dans 18 fichiers (32 + 13 + 39 ; 30, 3, 2, 2, 1, 1 à `planning-artifacts/`) : exacts. Garde simulée sur tout l'arbre hors exclusions : aucun hit de plus que ces 84 lignes, aucun faux positif sur les concaténations de deux et trois mots ; `sage`, `sap`, `wise`, `stripe`, `paypal` : sans objet (hors liste). `klara` et `datev` : retraits justes (aucun hit gagné ni perdu sur l'arbre). Aucune garde, test ou script ne lit `planning-artifacts/` ou la spécification (`git grep`) : les réécritures ne cassent rien ; aucun lien vers ces fichiers hors `_bmad-output/`.
+
+- **LOW P3-1** : D3 dit « zéro occurrence » pour les noms de prévoyance ; `epic-21-echeances-relances.md:62` porte `abacus` (même ligne que `bexio`, donc déjà inventoriée, la réécriture le retire). À corriger dans le texte de D3.
+- **LOW P3-2** : la sonde ne plante aucune **suite de trois mots** (`Zorg Lub Api` ne donne que `zorglubapi`, l'empreinte fixée en AC3 existe mais aucune sonde ne la nomme) ; M3-bis ne prouve que les deux mots. Ajouter la sonde et lui rattacher M3-bis.
+- **LOW P3-3** : coût de la garde non mesuré : environ 4,7 millions de mots hors exclusions, soit 14 millions d'empreintes (1 + 2 + 3 mots), dans un profil `dev` où `sha2` n'est pas optimisé. Le dev mesure le temps du test ; filtre possible (ne hacher que les mots d'au plus la longueur maximale des noms, constante), sans nommer personne.
+- **LOW P3-4** : angle mort non écrit : une majuscule suivie de plusieurs majuscules puis d'une minuscule (`BEXIOLike`) ne se découpe pas (seule la transition minuscule vers majuscule coupe) ; les chiffres collés (`bexio2`) non plus. À ajouter aux angles morts d'AC2.
+- **LOW P3-5** : table d'accents limitée aux quinze lettres de D5 (ni `á`, `ì`, `ñ`, `œ`) : sans effet sur les noms de la liste, à dire.
+- **LOW P3-6** : `epic-37-multi-devises.md:607` est un fichier de Beat (dernier commit : lui) et `epic-43:14`, `:93`, `epic-15:162` citent la parole de Guy (« comme bexio ») : la réécriture neutre perd la provenance du besoin ; garder le sens (« un écran de lettrage à la manière d'un logiciel du marché ») et signaler la ligne d'epic 37 à Beat dans le compte rendu de la PR. Les empreintes de noms publics se retrouvent par dictionnaire : la garde « ne nomme personne » au sens de la lecture, non de la cryptographie (à ne pas promettre davantage).
+
+**Mutations** : M5-bis (une fiche de ce dossier nomme, rouge certain) et M6 (le fichier de la garde est lu) prouvent ce qu'elles disent ; la sonde aux empreintes fixées en dur prouve la normalisation et la découpe indépendamment du code testé (les empreintes `zorglub`, `perou`, `zorglubapi` ne sortent pas de la fonction testée) ; la portée de la vraie liste ne repose que sur le rouge initial, consigné à la main (non rejouable).
+
+**Faisabilité (mardi)** : une seule story de code (la garde) ; le reste est du texte. Modules à code de production touchés par des commentaires seuls : `kesh-api`, `kesh-db`, `kesh-report`, `kesh-i18n`, `frontend/reconciliation` : cinq, au seuil de la règle de splitting (pas au-dessus). Volume : 84 lignes à relire pour le sens, dont 62 sur deux fichiers (spécification, spécification UX). Tenable en une journée ; si la coupure du jeudi presse, sortir `planning-artifacts/` (39 lignes) en story suivante coûte une garde à exclure provisoirement, donc mieux vaut tenir la story entière.
+
+**Axes exercés** : 1 (normalisation, découpe, concaténations, coût, noms de deux mots, sonde, M5-bis, M6), 2 (recompte), 3 (faux positifs, `klara`, `datev`), 4 (réécritures de `planning-artifacts/`), 5 (faisabilité). **Non exercés** : exécution réelle de la garde Rust et des mutations (interdit) ; temps réel du test (P3-3) ; relecture de sens phrase à phrase (au développement) ; PDF et images.
+
 ## Change Log
 
 - 2026-11-29 : fiche créée (bmad-create-story, Sonnet 5.5).
 - 2026-11-29 : validation P1 (Sonnet 5.5) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW, tous remédiés dans la fiche (AC8 ajouté, D3 et D4 précisés, recomptes corrigés). Une P2 d'un autre modèle (Opus) reste à lancer : la règle du dépôt demande une passe sans finding au-dessus de LOW.
 - 2026-11-29 : validation P2 (Opus 5.5) : 0 CRITICAL, 1 HIGH, 5 MEDIUM, 7 LOW ; deux questions à Guy (P2-1, P2-6) ; non remédiés à ce commit, une P3 (Sonnet) suit la remédiation.
 - 2026-11-29 : **Validation P2 (Opus) : 0/1/5/7, remédiée** (Sonnet 5.5, par l'outil Edit). P2-1 : `planning-artifacts/` entre dans le périmètre (D-PL4, 39 lignes dans 6 fichiers, B-bis), seul `implementation-artifacts/` reste exclu. P2-2 : Paperless-ngx retenu (D3, cinq sites). P2-3 : formes collées et transitions couvertes par la découpe (D5, AC2, sondes). P2-4 : sonde indépendante, mot neutre et empreintes calculées à la main (AC3), invariants directs de la liste. P2-5 : plus d'exclusion du fichier de la garde ; M6. P2-6 : liste d'empreintes (D-PL5, D5), noms de prévoyance dans la fiche seule, `klara` et `datev` retirés. P2-7 : AC8, D4, § C alignés sur D-PL1. P2-8 : portée du jugement de catégorie (D1). P2-9, P2-10 : angles morts écrits (AC2), NFD couvert. P2-11 : ensemble clos à écrire (tâche 1), mentions fonctionnelles au § C. P2-12 : note aux Dev Notes. P2-13 : M5-bis, AC8 après AC7. **Prémisses relues au code** : `sha2 = "0.10"` en `[dependencies]` de `kesh-api` (`Cargo.toml:55`), utilisée par `document_storage.rs:23` ; `git grep -niwE` recompté : 32 lignes à la spécification (27 + 5 Paperless), 39 à `planning-artifacts/`, 84 au total. Une P3 (Sonnet) reste à lancer.
+
+- 2026-11-29 : validation P3 (Sonnet 5.5) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW (P3-1 à P3-6), à corriger dans la fiche ou au développement ; la boucle se clôt sur cette passe (aucune sévérité au-dessus de LOW).
 
 ## Décisions du Project Lead (2026-11-29)
 
