@@ -65,3 +65,11 @@ Le rapprochement par lot reste `accept_one_invoice` : un excédent hors frais, u
 - **T4** — Migration et réglage du compte (D4), écran *Rappels*, quatre locales.
 - **T5** — Rapport de détection (D6) si Q3 le retient.
 - **T6** — Manuels utilisateur et administrateur (FR/DE/IT/EN), CHANGELOG (notes de version), recette visuelle des états touchés, E2E.
+
+## Décisions du Project Lead (2026-11-29)
+
+- **D1 — TVA** : les frais de rappel sont hors du champ de la TVA (dommages-intérêts, art. 18 al. 2 let. i LTVA) ; Kesh l'applique par défaut et le manuel l'écrit (confirmation par un comptable, conformité légale = comptable).
+- **D2 — compte de produit désigné par la société** (paramètres des rappels, colonne `fee_income_account_id`) : migration non breaking, P1 à P8 ; la release du 2026-12-04 est déjà `b` (migration de l'Epic 47).
+- **D3 — pas de rapport de détection** : aucune écriture fausse n'est possible ; une procédure au manuel d'administration (régler un paiement resté en attente) suffit.
+- **D4 — paiement partiel des frais accepté** : le montant reçu au-delà du reste dû, borné par les frais non annulés, va au produit ; le solde des frais est abandonné, sans créance (jamais comptabilisé).
+- **D5 — priorité gardée en P1** : « les rappels ne sont pas les opérations les plus courantes, et on oublie vite une procédure » — le paiement refusé laisse un produit encaissé hors des livres tant que personne ne s'en occupe.
