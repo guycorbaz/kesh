@@ -1508,14 +1508,17 @@ variables \texttt{KESH\_SMTP\_*} ne sont pas posées.
           alors qu'une vraie facture serait refusée (« compte bancaire
           principal absent »).
     \item \textbf{Société incomplète} : si l'adresse de la société est
-          incomplète, ou si l'en-tête de la société ne tient pas sur la
+          incomplète, si un de ses champs (nom, rue, NPA, localité) est
+          trop long, ou si l'en-tête de la société ne tient pas sur la
           page, l'essai est refusé comme l'envoi d'une facture, et aucun
           e-mail ne part. L'écran affiche « Le spécimen n'a pas pu être
-          construit avec les données de la société », suivi, en détail, du
+          construit avec les données de la société : aucun e-mail n'est
+          parti », suivi, en détail, du
           message du serveur, qui dit quoi corriger. Pour un en-tête trop
           haut, ce message demande de supprimer une coordonnée — téléphone,
-          e-mail ou site web — dans les Paramètres : les raccourcir ne
-          libère aucune place, chacune occupant une ligne entière.
+          e-mail ou site web — dans les Paramètres : raccourcir une
+          coordonnée ne libère aucune place, chacune occupant une ligne
+          entière.
     \item \textbf{Cadence et durée} : un essai par 30 secondes ; un essai peut
           durer jusqu'à environ 25 secondes si le serveur ne répond pas (10 s
           pour la connexion, 15 s pour l'envoi). Après un changement de
