@@ -1360,3 +1360,11 @@ development_status:
   epic-64: done  # 2026-11-28 close avec la v0.20.1
   64-1-corrections-0201: done  # 2026-11-28 close (revue P1 Opus 0/0/2/8 → P2 Sonnet 0/0/0/5 → P3 Haiku 0/0/0/3 ; clôture : test-fast 6990 et gate-ci 0 sur idefix à 21bd7bd76, frontend 5834 sur la station et E2E 562 / 7 = KF-029 sur idefix à 790f1508f) ; 2026-11-27 revue de code P1 (Opus) 0/0/2/8 remédiée, P2 (Sonnet) 0/0/0/5 : aucun finding au-dessus de LOW ; avant : 2026-11-27 développement terminé (Opus 5.5), front et E2E verts sur idefix (46c15fd6c) ; gates Rust complets à rejouer par l'orchestrateur ; avant : fiche fiche écrite (Sonnet 5.5) ; validation P1 (Opus) faite et remédiée : 0/0/6/10 ; Q1 (Admin seul) et Q2 (pas une rupture, c) tranchées par le Project Lead le 2026-11-27 ; P2 (Sonnet) faite et remédiée : 0/0/2/7 ; P3 (Opus, complète) à lancer : 64-1-corrections-0201-validation-prompt-p3.md ; #1178 aggravé confirmé (ancien taux clos sans successeur), sans effet sur factures ni décomptes, P2 maintenue
   epic-64-retrospective: optional
+
+  # 2026-11-29 — Epic 71 « Corrections de la release du vendredi 2026-12-04 » : 27 issues faciles (1 P2, 5 P3, 21 P4), sans migration ; fichier epic-71-corrections-0204.md
+  epic-71: backlog
+  71-1-correction-0204: backlog  # story de correction : #1784 (P2), #949, #1761, #1223 (P3), #1769, #1789 (P4)
+  71-2-textes-titres-champs-frontend: backlog  # #1788, #1585, #1196, #1232, #1108, #1337, #1338, #1339, #1020 (P4)
+  71-3-pdf-rapports-refus-qrbill: backlog  # #1101, #1102 (P3), #1103, #1212, #1421, #1424, #1425 (P4)
+  71-4-formulaires-frontend: backlog  # #1183, #1191, #1419, #1048, #1072 (P4)
+  epic-71-retrospective: optional
