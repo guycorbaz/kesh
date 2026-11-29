@@ -243,3 +243,31 @@ describe('BankAccountsCard — revue P1', () => {
 		expect(screen.queryByTestId('homepage-bank-gap-unavailable-1')).toBeNull();
 	});
 });
+
+// Story 58-5 (#1008) — « Solde non disponible — lier au plan comptable » ne recouvre plus le nom du
+// compte : la colonne de droite est bornée (`max-w-[60%]`, le lien passe à la ligne dans sa
+// colonne), un écart `gap-3` la sépare du nom, et le nom se coupe (`break-words`). Garde de
+// **classe** : le rendu se juge à la capture. Mutations : `max-w-[60%]` retiré ; `break-words`
+// retiré ; `gap-3` retiré de la ligne `flex items-start justify-between`.
+describe('BankAccountsCard — compte non lié au nom long (#1008)', () => {
+	it('la colonne de droite est bornée, le nom se coupe, un écart les sépare', () => {
+		render(BankAccountsCard, {
+			accounts: [
+				account({
+					description: 'Compte courant des loyers encaissés pour la régie',
+					journalAccountId: null,
+					currentBalance: null,
+				}),
+			],
+		});
+		const droite = screen.getByTestId('homepage-bank-balance-unavailable-1').parentElement;
+		const nom = screen.getByTestId('homepage-bank-name-1');
+		const ligne = droite?.parentElement;
+		expect(droite?.classList.contains('max-w-[60%]')).toBe(true);
+		expect(droite?.classList.contains('min-w-0')).toBe(true);
+		expect(nom.classList.contains('break-words')).toBe(true);
+		expect(ligne?.classList.contains('flex')).toBe(true);
+		expect(ligne?.classList.contains('justify-between')).toBe(true);
+		expect(ligne?.classList.contains('gap-3')).toBe(true);
+	});
+});

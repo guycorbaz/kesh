@@ -44,6 +44,7 @@ import type {
 import type { BankProfile } from './bank-profile.types';
 import type { ApiError } from '$lib/shared/types/api';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
+import { expectTableauEspace } from '$lib/shared/utils/colonnes-espacees.test-helper';
 
 const mockApi = vi.mocked(api);
 const mockProfileApi = vi.mocked(profileApi);
@@ -1037,5 +1038,70 @@ describe('BankImportUpload — compte de prestataire', () => {
 		);
 		expect(values).not.toContain('4');
 		expect(values).toContain('1');
+	});
+});
+
+// Story 58-5 (#933) — l'espacement des colonnes des cinq tableaux de l'écran : chaque colonne
+// sauf la dernière porte `pr-4`, en-tête et cellules (Tailwind remet `padding` à zéro : « 100.00 CHF »
+// touchait son libellé). Chaque tableau a sa mutation, jouée seule : `pr-4` retiré du `td` de la
+// deuxième colonne (`:503`, `:604`, `:680`, `:730`, `:868`), du `th` de la deuxième colonne (les
+// quatre premiers), du `th` Montant (`:872`) et du `td` Montant (`:880`) de l'aperçu.
+// `expectTableauEspace` exige d'abord une rangée rendue (une assertion vraie à vide ne prouve rien).
+describe('BankImportUpload — espacement des colonnes (Story 58-5, #933)', () => {
+	it('aperçu principal : Date, Montant portent pr-4', async () => {
+		const { c } = await mount();
+		await previewWithA(c);
+		expectTableauEspace(get(c, 'preview-tx-table'), 'aperçu principal');
+	});
+
+	it('refus de signe (BANK_CSV_AMOUNT_SIGN_MISMATCH) : Ligne, Code portent pr-4', async () => {
+		const { c } = await mount();
+		await chooseAccount(c, 1);
+		await chooseProfile(c, B);
+		mockApi.previewBankImport.mockRejectedValueOnce(SIGN_REFUSAL);
+		await chooseFile(c);
+		const table = get(c, 'bank-import-error').querySelector('table');
+		expect(table, 'la table du refus de signe').not.toBeNull();
+		expectTableauEspace(table as HTMLElement, 'refus de signe');
+	});
+
+	it('doublons : Ligne, ID existant portent pr-4', async () => {
+		const { c } = await mount();
+		await previewWithA(c, {
+			warnings: { duplicateLines: [{ newIndex: 0, existingTransactionId: 9, key: 'k' }] },
+		});
+		const table = get(c, 'warning-duplicate-lines').querySelector('table');
+		expect(table, 'la table des doublons').not.toBeNull();
+		expectTableauEspace(table as HTMLElement, 'doublons');
+	});
+
+	it('lignes signalées « ressemblent à… » : Ligne, Date, Montant, Détails portent pr-4', async () => {
+		const { c } = await mount();
+		await previewWithA(c, {
+			warnings: { uncertainLegacyLines: [{ newIndex: 0, existingTransactionId: 40 }] },
+		});
+		const table = get(c, 'warning-uncertain-legacy-lines').querySelector('table');
+		expect(table, 'la table des lignes signalées').not.toBeNull();
+		expectTableauEspace(table as HTMLElement, 'lignes signalées');
+	});
+
+	// Le littéral `invalidLines` est celui du cas (d) de V13 : aucun test existant n'interrogeait
+	// la rangée `warning-invalid-lines-row`.
+	it('lignes refusées : Ligne, Code portent pr-4', async () => {
+		const { c } = await mount();
+		await previewWithA(c, {
+			warnings: {
+				invalidLines: {
+					lines: [{ line: 4, code: 'INVALID_DATE', value: 'x', messageI18nKey: 'k' }],
+					totalErrors: 1,
+					truncated: false,
+				},
+			},
+		});
+		const panneau = get(c, 'warning-invalid-lines');
+		expect(panneau.querySelectorAll('[data-testid="warning-invalid-lines-row"]').length).toBeGreaterThan(0);
+		const table = panneau.querySelector('table');
+		expect(table, 'la table des lignes refusées').not.toBeNull();
+		expectTableauEspace(table as HTMLElement, 'lignes refusées');
 	});
 });

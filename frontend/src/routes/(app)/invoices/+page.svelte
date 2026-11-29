@@ -26,10 +26,8 @@
 	import { formatInvoiceTotal } from '$lib/features/invoices/invoice-helpers';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import DunningPausedBadge from '$lib/features/invoices/DunningPausedBadge.svelte';
-	// Story 21-6a : seules les chaînes NOUVELLES passent par i18nMsg. Le reste
-	// de la page est en FR codé en dur — dette pré-existante suivie par #255
-	// (les clés `invoice-col-*`/`invoice-filter-*` existent déjà, traduites,
-	// mais ne sont câblées nulle part). Ne pas élargir ici.
+	// Story 58-4 (#339) : la page entière passe par i18nMsg (balisage, attributs, `<title>`,
+	// messages). Le test `invoices-list-page-i18n.test.ts` en tient la liste fermée.
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import ContactPicker from '$lib/components/invoices/ContactPicker.svelte';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
@@ -155,7 +153,10 @@
 
 	let dateRangeError = $derived(
 		dateFromFilter && dateToFilter && dateFromFilter > dateToFilter
-			? 'La date « Depuis » doit être antérieure ou égale à « Jusqu\'à »'
+			? i18nMsg(
+					'invoice-filter-date-range-error',
+					'La date « Depuis » doit être antérieure ou égale à « Jusqu\'à »',
+				)
 			: '',
 	);
 
@@ -250,7 +251,7 @@
 				deleteError = err.message;
 				notifyError(err.message);
 			} else {
-				deleteError = 'Erreur lors de la suppression';
+				deleteError = i18nMsg('invoice-list-delete-error', 'Erreur lors de la suppression');
 				notifyError(deleteError);
 			}
 		} finally {
@@ -281,40 +282,40 @@
 </script>
 
 <svelte:head>
-	<title>Factures — Kesh</title>
+	<title>{i18nMsg('invoices-page-title', 'Factures')} — Kesh</title>
 </svelte:head>
 
 <div class="mb-6 flex items-center justify-between">
-	<h1 class="text-2xl font-semibold text-text">Factures</h1>
+	<h1 class="text-2xl font-semibold text-text">{i18nMsg('invoices-page-title', 'Factures')}</h1>
 	<Button onclick={() => goto('/invoices/new')} data-testid="invoice-create-button">
 		<Plus class="h-4 w-4" aria-hidden="true" />
-		Nouvelle facture
+		{i18nMsg('invoice-new-button', 'Nouvelle facture')}
 	</Button>
 </div>
 
 <div class="mb-4 flex flex-wrap items-end gap-3">
 	<div class="flex-1 min-w-48 max-w-xs">
-		<label class="mb-1 block text-xs text-text-muted" for="invoice-search">Recherche</label>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-search">{i18nMsg('invoice-filter-search-label', 'Recherche')}</label>
 		<Input
 			id="invoice-search"
 			type="search"
-			placeholder="Rechercher…"
+			placeholder={i18nMsg('invoice-filter-search', 'Rechercher…')}
 			value={search}
 			oninput={onSearchInput}
 		/>
 	</div>
 	<div>
-		<label class="mb-1 block text-xs text-text-muted" for="invoice-status-filter">Statut</label>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-status-filter">{i18nMsg('invoice-filter-status-label', 'Statut')}</label>
 		<select
 			id="invoice-status-filter"
 			bind:value={statusFilter}
 			onchange={() => (offset = 0)}
 			class="h-9 rounded-md border border-border bg-background px-2 text-sm"
 		>
-			<option value="">Tous les statuts</option>
-			<option value="draft">Brouillon</option>
-			<option value="validated">Validée</option>
-			<option value="cancelled">Annulée</option>
+			<option value="">{i18nMsg('invoice-filter-status-all', 'Tous les statuts')}</option>
+			<option value="draft">{i18nMsg('invoice-status-draft', 'Brouillon')}</option>
+			<option value="validated">{i18nMsg('invoice-status-validated', 'Validée')}</option>
+			<option value="cancelled">{i18nMsg('invoice-status-cancelled', 'Annulée')}</option>
 		</select>
 	</div>
 	<div>
@@ -334,18 +335,18 @@
 		</select>
 	</div>
 	<div class="min-w-56">
-		<label class="mb-1 block text-xs text-text-muted" for="invoice-contact-filter">Contact</label>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-contact-filter">{i18nMsg('invoice-filter-contact-label', 'Contact')}</label>
 		<ContactPicker
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;
 				offset = 0;
 			}}
-			placeholder="Tous les contacts"
+			placeholder={i18nMsg('invoice-filter-contact-all', 'Tous les contacts')}
 		/>
 	</div>
 	<div>
-		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-from">Depuis</label>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-from">{i18nMsg('invoice-filter-date-from', 'Depuis')}</label>
 		<Input
 			id="invoice-date-from"
 			type="date"
@@ -359,7 +360,7 @@
 		/>
 	</div>
 	<div>
-		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-to">Jusqu'à</label>
+		<label class="mb-1 block text-xs text-text-muted" for="invoice-date-to">{i18nMsg('invoice-filter-date-to', "Jusqu'à")}</label>
 		<Input
 			id="invoice-date-to"
 			type="date"
@@ -383,7 +384,7 @@
 				offset = 0;
 			}}
 		>
-			Réinitialiser
+			{i18nMsg('invoice-filter-reset', 'Réinitialiser')}
 		</Button>
 	{/if}
 </div>
@@ -394,23 +395,23 @@
 {/if}
 
 {#if loading}
-	<p class="text-sm text-text-muted">Chargement…</p>
+	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if items.length === 0}
-	<p class="text-sm text-text-muted">Aucune facture.</p>
+	<p class="text-sm text-text-muted">{i18nMsg('invoice-empty-list', 'Aucune facture.')}</p>
 {:else}
 	<table class="w-full border-collapse text-sm">
 		<thead>
 			<tr class="border-b border-border text-left">
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('Date')}>Date</th>
+				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('Date')}>{i18nMsg('invoice-col-date', 'Date')}</th>
 				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('ContactName')}>
-					Contact
+					{i18nMsg('invoice-col-contact', 'Contact')}
 				</th>
-				<th class="py-2 pr-2">N°</th>
-				<th class="py-2 pr-2">Statut</th>
+				<th class="py-2 pr-2">{i18nMsg('invoice-col-number', 'N°')}</th>
+				<th class="py-2 pr-2">{i18nMsg('invoice-col-status', 'Statut')}</th>
 				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalAmount')}>
-					Total
+					{i18nMsg('invoice-col-total', 'Total')}
 				</th>
-				<th class="py-2 pr-2 text-right">Actions</th>
+				<th class="py-2 pr-2 text-right">{i18nMsg('invoice-col-actions', 'Actions')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -432,11 +433,11 @@
 						{formatInvoiceTotal(inv.totalAmount)}
 					</td>
 					<td class="flex justify-end gap-1 py-2 pr-2">
-						<Button variant="ghost" size="sm" aria-label={`Voir la facture ${inv.invoiceNumber ?? inv.contactName}`} onclick={() => goto(`/invoices/${inv.id}`)}>
+						<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-view-aria', 'Voir la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}`)}>
 							<Eye class="h-4 w-4" aria-hidden="true" />
 						</Button>
 						{#if inv.status === 'draft'}
-							<Button variant="ghost" size="sm" aria-label={`Modifier la facture ${inv.invoiceNumber ?? inv.contactName}`} onclick={() => goto(`/invoices/${inv.id}/edit`)}>
+							<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-edit-aria', 'Modifier la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}/edit`)}>
 								<Pencil class="h-4 w-4" aria-hidden="true" />
 							</Button>
 							<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` de la
@@ -444,7 +445,7 @@
 							     garder. Même défaut que sur l'écran de fiche — un symptôme se
 							     grepe sur les DEUX écrans. -->
 							{#if isAdmin}
-								<Button variant="ghost" size="sm" aria-label={`Supprimer la facture ${inv.invoiceNumber ?? inv.contactName}`} onclick={() => openDelete(inv)}>
+								<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-delete-aria', 'Supprimer la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => openDelete(inv)}>
 									<Trash2 class="h-4 w-4" aria-hidden="true" />
 								</Button>
 							{/if}
@@ -455,7 +456,9 @@
 		</tbody>
 	</table>
 	<div class="mt-4 flex items-center justify-between text-sm text-text-muted">
-		<span>{total} facture{total > 1 ? 's' : ''}</span>
+		<!-- Deux clés, choisies ici : le frontend reçoit les messages sans arguments, donc sans
+		     sélecteur de pluriel Fluent. -->
+		<span>{#if total > 1}{i18nMsg('invoice-list-count-other', '{ $count } factures', { count: total })}{:else}{i18nMsg('invoice-list-count-one', '{ $count } facture', { count: total })}{/if}</span>
 		<div class="flex gap-2">
 			<Button
 				variant="outline"
@@ -463,7 +466,7 @@
 				disabled={offset === 0}
 				onclick={() => (offset = Math.max(0, offset - limit))}
 			>
-				Précédent
+				{i18nMsg('common-previous', 'Précédent')}
 			</Button>
 			<Button
 				variant="outline"
@@ -471,7 +474,7 @@
 				disabled={offset + limit >= total}
 				onclick={() => (offset = offset + limit)}
 			>
-				Suivant
+				{i18nMsg('common-next', 'Suivant')}
 			</Button>
 		</div>
 	</div>

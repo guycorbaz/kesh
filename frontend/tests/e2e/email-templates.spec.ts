@@ -195,12 +195,45 @@ test.describe('Modèles d\'e-mail — section Admin', () => {
 		// email-templates (Epic 20) porte de la dette a11y pré-existante hors scope
 		// de cette story (landmark `<aside>` imbriqué dans `<main>`). Ce test valide
 		// la sémantique/ARIA que 21-4 introduit (role="group", aria-pressed, labels).
-		// `color-contrast` désactivé : le chip actif `bg-primary-light` (#3b82f6) +
-		// texte foncé échoue au ratio AA (3.97:1) — dette systémique app-wide
-		// (nav, onboarding, Epic 20), suivie par l'issue #253.
+		// Story 58-5 (#253) : `color-contrast` est enforcée — le chip actif porte
+		// `bg-primary` + `text-primary-foreground` (8,72:1), non plus `bg-primary-light`.
+		const results = await new AxeBuilder({ page }).include('[data-testid="email-template-selectors"]').analyze();
+		expect(results.violations).toEqual([]);
+	});
+
+	// Story 58-5 (#253) — la valeur CALCULÉE du chip sélectionné (l'E2E n'en recalcule aucun
+	// ratio : #1e40af sur blanc = 8,72:1, mesuré par `helpers/contrast.ts` au Dev Agent Record).
+	// Mutation : remplacer `class:bg-primary` par `class:bg-primary-light` (type, niveau).
+	test('chips sélectionnés : fond rgb(30, 64, 175), texte rgb(255, 255, 255) (#253)', async ({ page }) => {
+		await goToEmailTemplates(page);
+		await page.getByTestId('email-template-type-invoice_reminder').click();
+		await expect(page.getByTestId('email-template-level-1')).toBeVisible();
+		// Deux chips sélectionnés : le type « Rappel de facture » et le niveau (le premier : « Générique »).
+		const choisis = page.locator('[data-testid="email-template-selectors"] button[aria-pressed="true"]');
+		await expect(choisis).toHaveCount(2);
+		for (let i = 0; i < 2; i++) {
+			const style = await choisis
+				.nth(i)
+				.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, fg: getComputedStyle(el).color }));
+			expect(style, `chip ${i}`).toEqual({ bg: 'rgb(30, 64, 175)', fg: 'rgb(255, 255, 255)' });
+		}
+	});
+
+	// Story 58-5 (#253) — onglets de langue et badge « Personnalisé » sous axe
+	// (`color-contrast` comprise). Le badge `data-variant="custom"` n'existe qu'après
+	// l'enregistrement d'un modèle : le test en crée un d'abord, par l'interface.
+	// Mutations : `class:bg-primary-light` aux onglets de langue (3,98:1) ; `bg-primary-light`
+	// plein au badge (2,37:1).
+	test('a11y : onglets de langue et badge Personnalisé sans violation axe (#253)', async ({ page }) => {
+		await goToEmailTemplates(page);
+		await page.getByTestId('email-template-subject').fill('Sujet 58-5 {invoiceNumber}');
+		await page.getByTestId('email-template-body').fill('{salutation}, montant {amount}. {companyName}');
+		await page.getByTestId('email-template-save-button').click();
+		await expect(page.getByTestId('email-template-badge')).toHaveAttribute('data-variant', 'custom');
+
 		const results = await new AxeBuilder({ page })
-			.include('[data-testid="email-template-selectors"]')
-			.disableRules(['color-contrast'])
+			.include('[data-testid="email-template-lang-tablist"]')
+			.include('[data-testid="email-template-badge"]')
 			.analyze();
 		expect(results.violations).toEqual([]);
 	});

@@ -823,6 +823,21 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("error-default-invoice-accounts-unavailable", 1, &[]),
                 ("error-fiscal-year-create-later-closed", 1, NOM),
                 ("error-later-fiscal-year-closed", 1, NOM),
+                // Story 58-4 (#1049, #908) — l'apostrophe typographique du solde
+                // d'ouverture, et les dates du verrou au format suisse.
+                (
+                    "error-opening-complement-retained-earnings-line",
+                    1,
+                    &[("{ $account }", "{account}")],
+                ),
+                (
+                    "journal-entries-period-locked",
+                    1,
+                    &[
+                        ("{ $lockedThrough }", "{verrou}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
                 // Story 37-1 (D-CR7-2) — un seul site,
                 // `later_fiscal_year_mono_currency_response`.
                 ("error-fiscal-year-create-later-mono-currency", 1, NOM),

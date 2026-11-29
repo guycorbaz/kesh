@@ -1471,7 +1471,9 @@
 		</Button>
 		{#if showSubmit}
 			<Button type="button" onclick={handleSubmit} disabled={!canSubmit} data-testid="journal-entry-submit">
-				{i18nMsg('journal-entry-form-submit', 'Valider')}
+				<!-- #324 : deux appels à clé littérale (le moissonneur et le lint d'ownership
+				     ne résolvent pas une clé calculée). Le repli est le même dans les deux modes. -->
+				{#if isEdit}{i18nMsg('journal-entries-form-submit-edit', 'Valider')}{:else}{i18nMsg('journal-entry-form-submit', 'Valider')}{/if}
 			</Button>
 		{/if}
 	</div>

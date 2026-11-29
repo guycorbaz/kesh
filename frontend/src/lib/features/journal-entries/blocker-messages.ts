@@ -13,6 +13,7 @@
  */
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { formatSwissDate } from '$lib/features/reports/reports.api';
 import type { ModificationBlocker, ReversalBlocker } from './journal-entries.types';
 
 /** Motif de contre-passation, traduit (Story 24-4a). */
@@ -92,14 +93,14 @@ export function modificationBlockerLabel(
 		case 'LATER_FISCAL_YEAR_CLOSED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-later-fiscal-year-closed',
-				'L’exercice postérieur { $name } est clôturé, et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.',
+				'L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.',
 				{ name: label ?? '' }
 			);
 		case 'PERIOD_LOCKED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-period-locked',
 				'La période est verrouillée jusqu’au { $date } : cette écriture, datée dans la période, reste figée. Corrigez-la par une contre-passation.',
-				{ date: label ?? '' }
+				{ date: formatSwissDate(label ?? '') }
 			);
 		case 'DETACHED_SUPPLIER_SETTLEMENT':
 			return i18nMsg(

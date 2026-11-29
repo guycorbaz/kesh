@@ -49,6 +49,7 @@ vi.mock('$lib/features/audit-log/audit-log.api', () => ({
 import Page from './+page.svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
+import { expectTableauEspace } from '$lib/shared/utils/colonnes-espacees.test-helper';
 
 // Revue P1 de la 50-6 (R1-1) : le fuseau du processus est New York pour TOUT le fichier. `formatInstant`
 // garde ses formateurs en cache de module : un formateur construit par un test non épinglé (au fuseau de
@@ -149,6 +150,17 @@ describe('la page', () => {
 		expect(getByTestId('audit-log-details').textContent).toBe(
 			JSON.stringify({ name: 'Dupont SA' }, null, 2),
 		);
+	});
+
+	// Story 58-5 (#1154) — « N° » ne touche plus « Détails » : chaque colonne sauf la dernière porte
+	// `pr-4`, en-tête et cellules. Mutations : `pr-4` retiré du `td` « N° » seul ; du `th` « N° » ;
+	// de la deuxième colonne (Auteur).
+	it('chaque colonne sauf la dernière porte pr-4, en-tête et rangées (#1154)', async () => {
+		listMock.mockResolvedValue(
+			page1([entry(), entry({ id: 2, entityId: 0, details: null })]),
+		);
+		const { findByTestId } = render(Page);
+		expectTableauEspace(await findByTestId('audit-log-table'), 'journal d’audit');
 	});
 
 	it('état vide', async () => {
