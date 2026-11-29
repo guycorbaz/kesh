@@ -1,3 +1,4 @@
+# last_updated: 2026-11-29 (66-1a-email-essai-backend : développement terminé, review ; mutations 49/49, gate complet et E2E verts sur idefix)
 # last_updated: 2026-11-28 (66-1a-email-essai-backend : développement commencé, in-progress)
 # last_updated: 2026-11-27 (Epic 64 ouvert : 64-1-corrections-0201, validations P1 et P2 faites et remédiées, P3 à lancer)
 # last_updated: 2026-11-22 (Epic 39 : 39-11d partie d'epic/39-wise avec epic/40-stripe fusionné, page commune des prestataires ; Epic 39 : fiche 39-11e rédigée, zip de Wise et format des frais). Avant : 2026-11-21 (Epic 39 : remédiation de la validation P1 des fiches 39-12a — 39-12a4a scindée en 39-12a4a1 et 39-12a4a2, fiche neuve 39-12a2b, 39-12a2, 39-12a3 et 39-12b repassées backlog à revalider)
@@ -1366,7 +1367,7 @@ development_status:
   # Lead du 2026-11-28) ; aucune migration ; `_bmad-output/planning-artifacts/epic-66-administration-menu.md`.
   epic-66: in-progress
   66-1-email-essai: split  # 2026-11-28 découpée en 66-1a et 66-1b (décision du Project Lead), après P1 Sonnet 0/4/6/6 et P2 Opus 0/1/5/9 remédiées. — #1771 (CR, P2) : e-mail d'essai, Administrateur seul (D1, D2), saisie libre (D3), QR-facture spécimen (D4)
-  66-1a-email-essai-backend: in-progress  # #1771 : filigrane, spécimen, route, transport et échéance, classification et assainissement dans mail/, audit, api-external ; validation close au plafond (P8) le 2026-11-28, recontrôle à l'étape 0 du développement
+  66-1a-email-essai-backend: review  # #1771 : filigrane, spécimen, route, transport et échéance, classification et assainissement dans mail/, audit, api-external ; validation close au plafond (P8) le 2026-11-28, recontrôle à l'étape 0 du développement
   66-1b-email-essai-ecran: drafted  # #1771 : écran des paramètres, Vitest, E2E, manuels, recette visuelle (Mailpit), notes de version ; dépend de la 66-1a ; validation à partir de la P1
   66-2-menu-accordeon: backlog  # #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   epic-66-retrospective: optional
