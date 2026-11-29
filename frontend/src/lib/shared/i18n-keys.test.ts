@@ -1297,7 +1297,9 @@ const ATTENDU = {
 	// de taux après clôture, cinq de la page de modification d'une facture), relevé par la garde (« expected 3978 to be 3965 »).
 	// Revue P1 de la 64-1 (R1-7) : **3978 → 3979** (+1 : le message du changement de taux après une coupure).
 	// Fusion de la 0.20.1 (2026-11-28) : 3971 (49-2) + 14 (64-1, 3965 → 3979) = **3985**, relevé par la garde.
-	sitesTotal: 3985,
+	// Story 66-1b (#1771) : **3985 → 4011** (+26 : `EmailTestSection.svelte` — huit libellés de `kind`, onze textes d'écran,
+	// sept messages de résultat et de refus), relevé par la garde (« expected 4011 to be 3985 »).
+	sitesTotal: 4011,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
