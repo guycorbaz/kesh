@@ -26,7 +26,11 @@ afin que les écrans de saisie (68-2) et le rapport budget contre réalisé (68-
 
 **Décisions techniques de l'orchestrateur** (2026-11-29) : les montants se saisissent dans le sens naturel du compte, positifs pour une charge comme pour un produit, un négatif étant permis pour une correction ; précision et plafond sont ceux du code existant (AC 5).
 
-**En attente de décision du Project Lead** : AC 6 (exercice clos), AC 8 (suppression de la référence), AC 15 (exposition aux jetons d'API et au MCP). Les recommandations de la validation y sont notées sans être tranchées.
+**Décisions du Project Lead du 2026-11-29 sur les trois points ouverts** (elles l'emportent sur toute mention « en attente » plus bas) :
+
+- **D4 (AC 6)** — un budget se **crée et se modifie aussi sur un exercice clos** : il n'a aucun effet sur les livres (reconstituer un budget voté après coup, par exemple).
+- **D5 (AC 8)** — la **suppression de la version de référence est refusée (409)** tant qu'une autre version existe pour le même exercice ; elle est permise si elle est la seule version.
+- **D6 (AC 15)** — les budgets sont **exposés à l'API publique (clés d'API) et au MCP**, comme les projets : pas de `require_not_pat` sur ces routes ; les droits de la clé suivent ceux des autres données comptables.
 
 ## Acceptance Criteria
 
