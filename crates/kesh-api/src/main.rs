@@ -465,6 +465,8 @@ async fn main() {
         rate_limiter_recovery: Arc::new(rate_limiter_recovery),
         // Story 20-3b1 — limiter envoi de factures par e-mail (company, user).
         rate_limiter_send_email: Arc::new(kesh_api::build_send_email_rate_limiter()),
+        // Story 66-1a — limiter de l'e-mail d'essai (company, user), un par 30 s.
+        rate_limiter_email_test: Arc::new(kesh_api::build_email_test_rate_limiter()),
         i18n: i18n_bundle,
         // Story v011-5 — cache mémoire `users_exist` init avec la valeur réelle
         // DB post-bootstrap. Le middleware 423 Locked lit ce flag lock-free

@@ -30,7 +30,7 @@ use chrono::{Datelike, NaiveDate};
 use kesh_core::text::is_invisible;
 use printpdf::{
     BuiltinFont, Color, IndirectFontRef, Line, Mm, OffsetDateTime, PdfDocument,
-    PdfDocumentReference, PdfLayerReference, Point, Rgb,
+    PdfDocumentReference, PdfLayerReference, Point, Rgb, TextMatrix,
 };
 use qrcodegen::QrCode;
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -60,6 +60,105 @@ pub fn generate_qr_bill_pdf_with_date(
     invoice: &InvoicePdfData,
     i18n: &QrBillI18n,
     creation_date: OffsetDateTime,
+) -> Result<Vec<u8>, QrBillError> {
+    rendre_qr_facture(data, invoice, i18n, creation_date, Filigrane::Aucun)
+}
+
+/// Story 66-1a (#1771, D4) — le PDF d'une QR-facture **spécimen** : le même dessin que
+/// [`generate_qr_bill_pdf`], plus un filigrane localisé (clé `invoice-pdf-specimen`) en
+/// diagonale dans la seule partie haute. Sert à l'e-mail d'essai de l'Administrateur ; le
+/// chemin des factures n'en est pas touché.
+pub fn generate_specimen_qr_bill_pdf(
+    data: &QrBillData,
+    invoice: &InvoicePdfData,
+    i18n: &QrBillI18n,
+) -> Result<Vec<u8>, QrBillError> {
+    generate_specimen_qr_bill_pdf_with_date(data, invoice, i18n, OffsetDateTime::now_utc())
+}
+
+/// Variante déterministe de [`generate_specimen_qr_bill_pdf`] (date fixée, tests).
+pub fn generate_specimen_qr_bill_pdf_with_date(
+    data: &QrBillData,
+    invoice: &InvoicePdfData,
+    i18n: &QrBillI18n,
+    creation_date: OffsetDateTime,
+) -> Result<Vec<u8>, QrBillError> {
+    rendre_qr_facture(data, invoice, i18n, creation_date, Filigrane::Specimen)
+}
+
+/// Le filigrane d'une QR-facture (Story 66-1a) : aucun pour une facture, le libellé
+/// « spécimen » pour l'e-mail d'essai.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Filigrane {
+    Aucun,
+    Specimen,
+}
+
+/// Taille maximale du filigrane, en points.
+const FILIGRANE_TAILLE_MAX: f32 = 72.0;
+/// Largeur maximale du libellé du filigrane, en mm, le long de sa diagonale.
+const FILIGRANE_LARGEUR_MAX: f32 = 150.0;
+/// Angle du filigrane, en degrés, compté dans le sens trigonométrique : strictement
+/// positif, le texte **monte** depuis son origine et ne descend jamais vers la section de
+/// paiement.
+const FILIGRANE_ANGLE: f32 = 30.0;
+/// Gris clair du filigrane (composantes RVB) : sans transparence, aucune ressource neuve.
+const FILIGRANE_GRIS: f32 = 0.85;
+
+/// Dessine le filigrane « spécimen » dans la partie haute (Story 66-1a, F6).
+///
+/// - **Encadré par `q … Q`** : la couleur grise est posée *dans* l'encadrement. Rien ne
+///   pose de couleur de remplissage avant la partie haute ; sans le `Q`, tout le texte de
+///   la facture hériterait du gris.
+/// - **Position par `Tm`** (`TextMatrix::TranslateRotate`), sans `Td` : centré sur la
+///   partie haute, origine au-dessus de `SEP_Y`, angle de [`FILIGRANE_ANGLE`].
+/// - **Avant** le contenu : le texte de la facture se lit par-dessus.
+/// - Aucune ressource neuve : Helvetica gras déjà chargée, couleur `rg` opaque, pas
+///   d'`ExtGState`.
+fn dessiner_filigrane(layer: &PdfLayerReference, libelle: &str, helv_bold: &IndirectFontRef) {
+    let libelle = texte_imprime(libelle);
+    let largeur_par_point = largeur_mm(&libelle, 1.0, true);
+    let taille = if largeur_par_point > 0.0 {
+        (FILIGRANE_LARGEUR_MAX / largeur_par_point).min(FILIGRANE_TAILLE_MAX)
+    } else {
+        FILIGRANE_TAILLE_MAX
+    };
+    let largeur = largeur_par_point * taille;
+    let (sin, cos) = FILIGRANE_ANGLE.to_radians().sin_cos();
+    // Centre de la partie haute ; l'origine recule de la demi-largeur le long de la
+    // diagonale, sans jamais descendre sous le séparateur.
+    let centre_x = PAGE_W / 2.0;
+    let centre_y = (SEP_Y + PAGE_H) / 2.0;
+    let x = centre_x - largeur / 2.0 * cos;
+    let y = (centre_y - largeur / 2.0 * sin).max(SEP_Y + 10.0);
+    layer.save_graphics_state();
+    layer.set_fill_color(Color::Rgb(Rgb::new(
+        FILIGRANE_GRIS,
+        FILIGRANE_GRIS,
+        FILIGRANE_GRIS,
+        None,
+    )));
+    layer.begin_text_section();
+    layer.set_font(helv_bold, taille);
+    layer.set_text_matrix(TextMatrix::TranslateRotate(
+        Mm(x).into(),
+        Mm(y).into(),
+        FILIGRANE_ANGLE,
+    ));
+    layer.write_text(libelle, helv_bold);
+    layer.end_text_section();
+    layer.restore_graphics_state();
+}
+
+/// Le corps commun de [`generate_qr_bill_pdf_with_date`] et de
+/// [`generate_specimen_qr_bill_pdf_with_date`] (Story 66-1a) : un seul dessin, le
+/// filigrane en plus pour le spécimen.
+fn rendre_qr_facture(
+    data: &QrBillData,
+    invoice: &InvoicePdfData,
+    i18n: &QrBillI18n,
+    creation_date: OffsetDateTime,
+    filigrane: Filigrane,
 ) -> Result<Vec<u8>, QrBillError> {
     // HIGH (review pass 1 G2 C) : cross-check QR vs PDF currency. Sans cette
     // garde, le QR encode `data.currency` (lu par la banque) tandis que le
@@ -111,6 +210,10 @@ pub fn generate_qr_bill_pdf_with_date(
     let page = doc.get_page(page_idx);
     let layer = page.get_layer(layer_idx);
 
+    // Story 66-1a — le filigrane du spécimen, AVANT le contenu de la partie haute.
+    if filigrane == Filigrane::Specimen {
+        dessiner_filigrane(&layer, i18n.get("invoice-pdf-specimen"), &helv_bold);
+    }
     // Facture : le contenu s'arrête au séparateur QR (SEP_Y).
     draw_invoice_section(&layer, invoice, i18n, &helv, &helv_bold, SEP_Y)?;
     draw_separator(&layer);

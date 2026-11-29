@@ -7,10 +7,14 @@
 //!
 //! Entry points:
 //! - [`generate_qr_bill_pdf`] — produce the PDF bytes for an invoice + QR bill.
+//! - [`generate_specimen_qr_bill_pdf`] — the same drawing plus a localised "specimen"
+//!   watermark in the upper part only (Story 66-1a, test e-mail); never used for an invoice.
 //! - [`validate`] — static validation of `QrBillData` against SIX 2.2 rules.
 //! - [`build_payload`] — the raw SIX payload string (for tests / external usage).
 //! - [`parse_spc_payload`] — decode a scanned SPC payload back into typed data.
 
+#[cfg(feature = "test-support")]
+pub mod analyse_filigrane;
 #[cfg(feature = "test-support")]
 pub mod empreinte;
 pub mod generator;
@@ -27,7 +31,8 @@ pub use parser::{ScannedAddress, ScannedQrBill, ScannedReference, parse_spc_payl
 pub use pdf::{
     LignesHorsPage, REMINDER_LABEL_MAX_CHARS, REMINDER_NOTE_MAX_CHARS, controler_les_lignes,
     generate_credit_note_pdf, generate_credit_note_pdf_with_date, generate_qr_bill_pdf,
-    generate_qr_bill_pdf_with_date,
+    generate_qr_bill_pdf_with_date, generate_specimen_qr_bill_pdf,
+    generate_specimen_qr_bill_pdf_with_date,
 };
 pub use types::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
