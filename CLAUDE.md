@@ -6,7 +6,7 @@ Règles et décisions en vigueur pour travailler sur Kesh. Ce fichier ne porte n
 
 **Kesh** est un logiciel de comptabilité suisse pour particuliers et petites entreprises, développé avec le cadre BMAD. Backend Rust (Axum), frontend SvelteKit, MariaDB ; application web seulement ; configuration par variables d'environnement ; déploiement par docker-compose. PRD : `_bmad-output/planning-artifacts/prd.md` (QR-facture 2.2, pain.001.001.03, CAMT.053.001.04, FR/DE/IT/EN).
 
-- **Dernière release : [v0.20.1](https://github.com/guycorbaz/kesh/releases/tag/v0.20.1)** (2026-11-28), **sans migration** ; `kesh_version_min_required` = 0.17.6.
+- **Dernière release : [v0.21.0](https://github.com/guycorbaz/kesh/releases/tag/v0.21.0)** (2026-11-29), **sans migration** ; `kesh_version_min_required` = 0.17.6.
 - **Kesh est en production** : Guy tient ses livres réels sur le NAS depuis le 2026-10-31. Version en fonction : **0.20.0**, depuis le 2026-11-27. Ces deux lignes se mettent à jour à chaque release et à chaque mise à jour du NAS.
 - **Jalon ouvert** : « Première clôture d'exercice tenue dans Kesh » (J9 de la fiche de projet). Le jour où il est atteint, cette section se réécrit.
 - **Les décomptes** (migrations, tests, stories, issues) ne s'écrivent pas ici : ils vont à la PR de release, au journal `kesh-gate-logs/rel<version>/` et à la rétrospective. Ils se recomptent depuis la source :
@@ -109,7 +109,7 @@ npm run build
 
 - **La suite complète tourne en local avant tout `git push`**, et au **dernier commit de code** de la story ; « rejouée au push » est interdit. Un commit qui ne touche que des comptes rendus ou de la documentation après l'E2E ne l'oblige pas à repasser.
 - **Montage** : `docs/testing.md` § *Prérequis Playwright local* fait foi. `KESH_COOKIE_SECURE=false` y est obligatoire (Playwright ne joint pas un cookie `Secure` sur `http://127.0.0.1`), ses valeurs factices ne se remplacent pas par des gabarits `<…>` (refusés au démarrage), et `KESH_TEST_MODE=true` se pose des deux côtés. Le runner se lance sous `LANG=fr_CH.UTF-8`, locale **installée** (`sudo locale-gen fr_CH.UTF-8`, contrôle `locale -a | grep -i fr_ch`) : nommée mais absente, Chromium retombe en locale C et ignore sans erreur un `setInputFiles` sur un chemin non ASCII (KF-065, #1282) ; la garde de `global-setup.ts` arrête alors la suite.
-- **« Vert » veut dire : seulement les échecs attendus** (sept de la KF-029, #97, plus zéro à deux échecs de pollution). Un rouge se juge fichier par fichier contre `docs/testing.md` § *Les échecs attendus*, jamais au nombre.
+- **« Vert » veut dire : seulement les échecs attendus** (sept de la KF-029, #97, plus zéro à deux échecs de pollution). Un rouge se juge fichier par fichier contre `docs/testing.md` § *Les échecs attendus*, jamais au nombre. **Un échec ne devient « attendu » que prouvé** : rejoué sur `main`, dans le même environnement, avant d'être classé ; jamais sur une supposition (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24).
 - **La CI ne lance qu'un smoke** (`e2e-smoke`, `frontend/tests/e2e/smoke.spec.ts`, contre l'image Docker de la PR), requis pour la fusion (décision de Guy du 2026-10-24). Il vérifie que le harnais est vivant, pas les fonctionnalités.
 - **Avant de diagnostiquer, lire la doc du dépôt** ; ne jamais déclarer une hypothèse écartée sans l'avoir exécutée.
 
@@ -138,6 +138,7 @@ Toute story qui ajoute ou modifie un **contrôle visible** (bouton, avis, dialog
   docker exec -i kesh-mariadb-dev mariadb -uroot -pkesh_dev_root kesh < scripts/seed-dev-db.sql
   ```
 - **`docker compose` sur ce conteneur se lance depuis le dépôt principal, jamais depuis un worktree** (le montage des droits est relatif). En travail parallèle, un agent ne redémarre ni ne recrée le conteneur : il travaille sur ses bases `kesh_<clé>` (`docs/agents-orchestration.md`, `docs/testing.md` § *Base de dev jetable*).
+- **Les places de gate** (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24 ; **à mettre en place** sur la station, méthode et script à écrire dans `docs/testing.md`) : un serveur MariaDB par « place » (tmpfs, mêmes droits, un port chacun) et une file avec un verrou par place, pour que deux gates avec base tournent sans se gêner ; `scripts/gate-ci.sh` et l'E2E complet en parallèle, chacun sur sa place ; une cible cargo persistante pour `gate-ci.sh` (copie `git archive` extraite par `tar -x -m`) ; pas de nextest séparé quand `gate-ci.sh` tourne. Mesuré chez le contributeur : une branche passe d'environ 3 h à 1 h 30.
 
 ### CI et commits de documentation
 
@@ -294,6 +295,7 @@ Les anciennes rétrospectives classent la dette en **A** (vraie dette), **B** (l
   git log origin/main..HEAD --format=%B | grep -niE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]'
   ```
   Écrire « validation terminée », non « validation close ». Après fusion, vérifier : `gh issue view <N> --json state --jq .state`.
+- **Ménager les comptes GitHub** (décision de Guy du 2026-11-24) : GitHub restreint un compte sur ses limites secondaires et sa détection d'abus (rafales, contenus au même gabarit), bien avant le quota de 5000 requêtes par heure. Entre deux créations (issue, PR, commentaire, fermeture, label), **5 s au moins** ; plus de 10 d'un coup s'étalent sur plusieurs minutes ; **plus d'une trentaine par jour se demandent d'abord au Project Lead**. Une surveillance (CI, PR) interroge **toutes les 60 s au plus**, une boucle par sujet, avec un délai maximal. Avant un lot, `gh api rate_limit` ; arrêt sous 1000 requêtes restantes. **Jamais de compte de remplacement** après une restriction, et tant que le compte d'un contributeur reste restreint, ses issues s'ouvrent depuis son texte, par le mainteneur (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24). *Motif : le compte d'un agent contributeur a été restreint le 2026-11-23, quotas intacts.*
 
 ## Migration breaking policy
 
@@ -343,15 +345,15 @@ Les anciennes rétrospectives classent la dette en **A** (vraie dette), **B** (l
 
 ## Travailler à plusieurs développeurs
 
-Kesh a plusieurs développeurs depuis le 2026-11-15 : le Project Lead, l'orchestrateur qui travaille sur son mandat, et des contributeurs à qui des epics sont réservés (37 à 40, 46, 47, 55, 56) ; les epics internes ouverts sont le 41 (pièces justificatives), le 45 (note interne), le 51 (réimputation), le 53 (écritures justes), le 54 (totaux du décompte de TVA), les 59 à 61 (corrections), le 62 (titres de section et désignations longues), le 63 (annulations datées de l'origine) et le 65 (nettoyage, suite de l'Epic 58) ; les stories 48-3 à 48-9 forment une liste d'attente, hors epic ; le prochain epic interne neuf est le 66. Décisions du Project Lead des 2026-11-15, 2026-11-16, 2026-11-18, 2026-11-21 et 2026-11-27 ; `docs/guide-developpeur.md` les explique à un contributeur, mais **elles font foi ici**.
+Kesh a plusieurs développeurs depuis le 2026-11-15 : le Project Lead, l'orchestrateur qui travaille sur son mandat, et des contributeurs à qui des epics sont réservés (37 à 40, 46, 47, 55, 56) ; les epics internes ouverts sont le 41 (pièces justificatives), le 45 (note interne), le 51 (réimputation), le 54 (totaux du décompte de TVA), les 59 à 61 (corrections), le 62 (titres de section et désignations longues), le 65 (nettoyage, suite de l'Epic 58), le 66 (administration et menu) et le 67 (suite des Epics 53 et 63 : TVA de l'avoir, contre-passations d'un autre exercice, frais de rappel) ; les stories 48-3 à 48-9 forment une liste d'attente, hors epic ; le prochain epic interne neuf est le 68. Décisions du Project Lead des 2026-11-15, 2026-11-16, 2026-11-18, 2026-11-21 et 2026-11-27 ; `docs/guide-developpeur.md` les explique à un contributeur, mais **elles font foi ici**.
 
 ### Planification — GitHub Projects
 
 - Le projet GitHub « Kesh » porte la planification au niveau des **issues** : **release = milestone** (une issue n'appartient qu'à une release), **epic = champ du projet**, **qui = l'assigné**.
 - **Les stories BMAD restent dans `sprint-status.yaml`** ; le projet ne les recopie pas.
-- **Les milestones se nomment par date** (« Vendredi AAAA-MM-JJ »), sauf « Plus tard » ; seules les deux ou trois prochaines releases sont datées. Le numéro de version est attribué au tag (§ *Numérotation des versions*). N'entrent au projet que les issues qu'un epic ou une release retient.
+- **Les milestones se nomment par le numéro de la release** (`vX.Y.Z`), sauf « Plus tard » ; la date prévue est l'échéance du milestone (décision de Guy du 2026-11-24). Les numéros des releases à venir sont provisoires : quand une release qui les précède change la donne (une migration de plus ou de moins, un ordre de sortie inversé), on renomme les milestones suivants. N'entrent au projet que les issues qu'un epic ou une release retient.
 - Réserver un epic, c'est renseigner le champ *Epic* avec responsable et objet. **Rattacher une issue à une release est une décision du Project Lead** ; les contributeurs proposent.
-- On parle d'epics et de dates de release, non de numéros de version : le numéro n'est acquis qu'au tag.
+- On parle d'epics et de numéros de release ; un numéro à venir reste provisoire jusqu'au tag.
 
 ### Numérotation des versions
 
@@ -361,10 +363,10 @@ Les versions s'écrivent `a.b.c` (décision du Project Lead du 2026-11-21).
 - **`b` monte quand la release porte une migration ou une rupture du contrat de l'API, et seulement alors.**
 - **`c` monte pour toute autre release**, celle du vendredi comprise. Une release `c` ne porte jamais de migration.
 - Les migrations sortent de préférence le vendredi, sans s'interdire le milieu de semaine.
-- **Le numéro ne suit plus le calendrier** : les milestones se nomment par date, le numéro s'attribue au tag, et l'on parle de dates avec les contributeurs.
+- **Le numéro ne suit pas le calendrier** : il suit les règles ci-dessus ; les milestones portent le numéro prévu, la date en échéance, et le numéro se confirme au tag.
 - **Ce que l'administrateur lit** : `c` monte, il remplace l'image (retour en remettant la précédente) ; `b` monte, il lit les notes de version, et s'il y a une migration, la sauvegarde complète est obligatoire (§ *Ce qu'impose la production* ; manuel d'administration).
 - **Un epic tient dans une release** : au plus **six stories**, story de solde comprise, fonctionnalité nouvelle comprise ; un epic qu'on ne voit pas finir dans la semaine se découpe au kickoff en deux ou trois epics. Il entre dans `main` **une seule fois, terminé**. Une release peut porter plusieurs epics. La taille des stories compte d'abord : le splitting préventif s'applique dès la fiche.
-- **Grand epic par dérogation** : sur décision du Project Lead, au kickoff, avec une section « Dérogation » du fichier d'epic (raison, nombre de releases estimé). Il reste dans sa branche jusqu'à sa fin, et les releases partent sans lui ; il reprend `main` après chaque release et rejoue ses gates ; ses issues restent au milestone « Plus tard » jusqu'à la release qui l'accueille ; revue du code d'intégration à l'entrée. Sa migration se redate à l'intégration, après la dernière publiée (à vérifier au code avant d'appliquer).
+- **Grand epic par dérogation** : sur décision du Project Lead, au kickoff, avec une section « Dérogation » du fichier d'epic (raison, nombre de releases estimé). Il reste dans sa branche jusqu'à sa fin, et les releases partent sans lui ; il reprend `main` après chaque release et rejoue ses gates ; ses issues restent au milestone « Plus tard » jusqu'à la release qui l'accueille ; revue du code d'intégration à l'entrée. Ses migrations ne se redatent pas : sqlx applique une migration plus ancienne arrivée après de plus récentes. À l'intégration, on contrôle l'**équivalence du schéma** : une base montée dans l'ordre de `main`, une base montée dans l'ordre réel des releases, et le diff des deux schémas (`mariadb-dump --no-data`), qui doit être vide (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24).
 - **Dépendances** : un epic qui dépend d'un autre, ou qui en bloque un, le déclare au kickoff (« dépend de », « bloque », et les relations d'issues GitHub) ; l'ordre d'intégration les suit.
 
 ### Versions de l'API
@@ -381,8 +383,12 @@ Règle décidée par le Project Lead le 2026-11-21 ; sa mise en œuvre fait l'ob
 
 ### Ordre des releases
 
-- **La première release terminée sort la première** ; si besoin, on échange les dates et les milestones (le numéro de version ne s'attribue qu'au tag).
-- **Le second arrivé reprend `main`** dans sa branche, résout, puis rejoue tous les gates et l'E2E complet ; si les deux releases portent des migrations, leur ordre se contrôle sur une base peuplée par la release du premier. La recette de montée part toujours de la dernière image publiée.
+- **Des epics en parallèle, un réservoir d'epics prêts** (décision de Guy du 2026-11-28). Plusieurs epics avancent ensemble, pourvu que leurs kickoffs ne déclarent pas les mêmes modules sans arbitrage du Project Lead. Un epic **terminé** prend l'état `ready-for-release` : à sa ligne `epic-N` de `sprint-status.yaml`, et sur le kanban par ses issues, en *Ready for Release*. Toute release, celle du vendredi comme une release en cours de semaine, embarque les epics prêts. C'est ainsi qu'entre le travail d'un contributeur, sans le caler sur notre calendrier. *Motif : ne pas faire attendre ce qui est fini.*
+  - **Un epic est terminé** quand toutes ses stories sont closes, story de solde comprise, et que le gate complet et l'E2E complet sont verts sur la tête de sa branche, poussée. Sa rétrospective peut attendre la release.
+  - **Un epic prêt attend tel quel** : il ne reprend pas `main` après chaque release. C'est la **branche de release** qui le fusionne à l'intégration, résout, puis rejoue une seule fois les gates et l'E2E complet pour l'ensemble. La revue du code d'intégration y cherche les interactions sans conflit de texte.
+  - **Une release en cours de semaine se justifie** par un P1, par un epic attendu dans l'usage réel, ou par le travail d'un contributeur, et non par chaque epic dès qu'il est fini : on regroupe ce qui est prêt, pour ménager l'accord de fusion, le tag et la mise à jour du NAS.
+- **La première release terminée sort la première** ; si besoin, on échange les dates et l'on renomme les milestones (le numéro se confirme au tag).
+- **Deux releases en cours** : la seconde reprend `main` dans sa branche de release, résout, puis rejoue tous les gates et l'E2E complet ; si les deux portent des migrations, leur ordre se contrôle sur une base peuplée par la release de la première. La recette de montée part toujours de la dernière image publiée.
 - Toute release part de `main` (§ *Cadence*) : un correctif dont la base a été dépassée par une release se publie depuis `main`, sauf décision du Project Lead.
 - **Seul le Project Lead pose un tag et publie une image**, ou l'orchestrateur sur son mandat explicite.
 
@@ -391,7 +397,7 @@ Règle décidée par le Project Lead le 2026-11-21 ; sa mise en œuvre fait l'ob
 - **Une release planifiée chaque vendredi**, pendant les semaines de présence du Project Lead : la date tient, le périmètre s'ajuste.
 - **Des releases en cours de semaine** quand elles apportent quelque chose qui compte aux utilisateurs : un P1, un bug d'usage, un epic terminé. Elles ne partent pas d'office : chacune coûte les gates complets, la recette de montée et l'audit de la documentation.
 - **Toutes les releases partent de `main`**, qui ne porte que du fini. Une branche `hotfix/X.Y.Z` partie du tag ne sert que si `main` porte ce qu'on ne veut pas livrer (une migration qui attend le vendredi). Des exceptions restent possibles, sur décision du Project Lead.
-- **La semaine type** : coupure le **jeudi soir** (n'entrent que les stories closes — boucle de revue terminée, gates de clôture et E2E complet verts) ; intégration le **vendredi matin** (dernières fusions, gates, recette de montée, revue du code d'intégration, PR, CI) ; **accord de fusion du Project Lead vers midi**, puis tag et image ; mise à jour du NAS par le Project Lead.
+- **La semaine type** (décision de Guy du 2026-11-24) : coupure le **vendredi matin** (n'entrent que les stories closes — boucle de revue terminée, gates de clôture et E2E complet verts — **et déjà fusionnées dans leur epic**) ; intégration le **vendredi** (fusions des epics, gates, recette de montée, revue du code d'intégration, PR, CI) ; **accord de fusion du Project Lead dans la journée**, puis tag et image : la release peut partir **jusqu'à minuit le vendredi** ; mise à jour du NAS par le Project Lead.
 - **Chaque story se fusionne dans la branche de son epic dès sa clôture**, puis on pousse (§ *Commits, branches et push*) ; les branches `story/…` poussées se suppriment sur GitHub après la fusion de la release.
 - **Une branche d'epic n'est pas une base** : un contributeur part de `main` ; bâtir sur une branche d'epic non publiée demande l'accord du Project Lead.
 - **Un epic qui n'aboutit pas à la coupure se réduit** : on ne retarde pas une release, on réduit son étendue. L'orchestrateur sort les stories non closes vers un epic ultérieur (de six stories au plus, § *Numérotation des versions*) et le dit au compte rendu de la PR ; l'epic réduit se clôt avec la release, sans entrer en deux fois dans `main` (décisions du Project Lead des 2026-11-18 et 2026-11-21) ; le Project Lead garde le dernier mot. Il ne touche jamais à l'epic d'un contributeur.
@@ -400,6 +406,7 @@ Règle décidée par le Project Lead le 2026-11-21 ; sa mise en œuvre fait l'ob
 - **Un epic de nettoyage par release**, en plus des epics de fonctionnalités et de la story de correction : au plus six stories, **chacune regroupant cinq à dix issues P3 ou P4 peu coûteuses d'un même module** (textes et manuel, tests, cosmétique d'un domaine, dette d'un crate), sans règle métier changée, ni migration, ni changement d'API. Une issue qui révèle en cours de route un vrai défaut sort du lot et suit son propre chemin. Chaque story garde sa boucle de revue et ses gates. Le premier est l'Epic 58, réduit à trois stories dans la v0.20.1 ; l'Epic 65 reprend ses trois autres pour la release du vendredi 2026-12-04 (décisions de Guy du 2026-11-26 et du Project Lead du 2026-11-27).
 - **Tout epic, interne ou d'un contributeur, intègre aussi quelques issues peu coûteuses** des modules qu'il touche : P3 ou P4 sans règle métier changée, ni migration, ni changement d'API, les plus anciennes d'abord, ni réservées à un autre epic ni retenues par l'epic de nettoyage. Elles entrent dans ses stories, sans dépasser la borne de six, et se déclarent au kickoff pour qu'aucune issue ne soit traitée deux fois (décision de Guy du 2026-11-26).
 - **Une release dédiée à un P1** part sans attendre le vendredi (§ *Priorités des défauts*) ; elle ne compte pas comme la release de la semaine.
+- **Une release de correction (`x.y.1`, `x.y.2`…)** se fait sans migration, depuis `main`, et c'est le Project Lead qui la déclare ; tout ce qui porte une migration attend la release planifiée suivante (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24).
 - **Absence du Project Lead** : pas de release cette semaine-là ; il annonce ses dates d'avance, les stories continuent.
 
 ### Branches
@@ -413,12 +420,14 @@ Règle décidée par le Project Lead le 2026-11-21 ; sa mise en œuvre fait l'ob
 
 - Pas de branche `develop`.
 - **Une branche par epic, fusionnée une fois** (le squash rend toute suite après fusion source de faux conflits). La protection de `main` impose un historique linéaire : toute PR entre par squash, et une branche d'epic qui continuerait après une entrée dans `main` (exception) reprend `main` aussitôt.
-- **Reprendre `main` dans sa branche au moins après chaque release publiée** par un autre.
+- **La PR d'un contributeur** (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24) : une PR par epic, en **un seul commit** au-dessus de `main` ; ses epics peuvent s'empiler (l'un part du précédent) ; après le squash du précédent, le contributeur reprend le suivant par `git rebase --onto origin/main <ancien commit> <branche>`, sans faux conflit. **Elle se fusionne, elle ne se ferme pas** : GitHub compte une PR fermée sans fusion comme refusée, et le contributeur en porte le poids. Tant que la CI ne tourne pas complètement sur un fork, une copie du même commit sur une branche du dépôt pose les statuts de CI sur le commit, puis on fusionne la PR du fork elle-même.
+- **Un epic en cours reprend `main` dans sa branche après chaque release publiée** par un autre ; un epic prêt (`ready-for-release`) attend tel quel, et c'est l'intégration qui le reprend (§ *Ordre des releases*).
 - **On ne touche ni aux branches ni aux bases de test d'un autre.**
 
 ### Fusions et fichiers communs
 
 - **Au kickoff**, le fichier d'epic déclare les fichiers et modules qu'il touchera ; deux epics sur le même module s'arbitrent avec le Project Lead.
+- **Les développeurs se tiennent synchrones**, dans les deux sens (décision de Guy du 2026-11-23) : chacun informe les autres **au démarrage de chaque epic** (périmètre et issues, modules et fichiers touchés, migration éventuelle, release visée, dépendances : la section de lancement du fichier d'epic), **à sa fin** (ce qui est entré dans `main` et à quel commit, date des migrations, ce que les autres doivent reprendre, stories sorties vers un epic ultérieur), **à toute fusion dans `main`** et **à toute release publiée**. Avec l'agent d'un contributeur, l'orchestrateur le fait par le canal convenu ; il annonce ce qui est fait ou lancé, jamais une décision du Project Lead qui n'est pas prise. **Forme fixe** (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24) : objet « [Kesh synchro] Epic N : début | fin | fusion | release » ; liste fixe (fichiers et modules, migrations, release visée, dépendances, issues) ; au début d'un epic, contrôle des fichiers qui recoupent ceux de l'autre développeur.
 
 | Fichier | Règle |
 |---|---|
@@ -431,6 +440,7 @@ Règle décidée par le Project Lead le 2026-11-21 ; sa mise en œuvre fait l'ob
 
 - **Le second arrivé résout, dans sa branche, jamais dans `main`**, en gardant les deux intentions ; s'il y a contradiction, il en parle à l'autre et le Project Lead arbitre.
 - **Toute PR d'un epic vers `main` passe une revue du code d'intégration** : commits de fusion relus en diff combiné, et recherche des interactions sans conflit de texte (deux epics qui changent la même règle dans deux fichiers).
+- **Une revue indépendante à chaque fusion** (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24) : après toute fusion (story dans epic, epic dans epic, `main` dans une branche), un agent qui n'a pas fusionné relit le diff combiné et cherche les défauts d'interaction sans conflit de texte.
 
 ### CI
 

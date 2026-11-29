@@ -1256,6 +1256,11 @@ const ATTENDU = {
 	// `paypal-to-review-already-posted` de PayPal.
 	// Reprise de main à 1e23edb55 (Epics 49 et 50, #1560 déjà portée) dans pr/40-stripe (2026-11-25) : les deux
 	// côtés gardés ; 3746 (pr/40, base 3677) + 25 (main, 3677 → 3702) = **3771**, confirmé par la garde (`kesh-gate-logs/s40-m2d/compteurs-3.log`).
+	// Story 53-1a (#1355) sur main (3771) : + 8 (entry-submit-state.ts : 1 ; JournalEntryForm.svelte : 7) = **3779**, à confirmer par la garde.
+	// Story 53-1b (#1365) sur la 53-1a (3779) : + 7 (ConversionAssistant.svelte : 5 clés neuves —
+	// `-probable-duplicate-debit`, `-credit`, `-unknown-outcome`, `-link`, `-resume` —, 3 réemplois des
+	// clés de doublon de la 53-1a, 1 site retiré : `journal-entries-conversion-error`) = **3786**, relevé par
+	// la garde (« expected 3786 to be 3779 »).
 	// Epic 46 reposé sur main à a914c4823 (branche pr/46-rapports-groupes-v2, 2026-11-25) : les deux côtés
 	// gardés ; 3771 (main) + 18 (Epic 46 : 3508 → 3526) = **3789**, confirmé par la garde (`kesh-gate-logs/s46-pr/front-vitest-a.log`).
 	// Story 55-1a (Epic 55, base epic/55-navigation) : sites ajoutés (sélecteur, en-tête, période invalide) et
@@ -1287,6 +1292,22 @@ const ATTENDU = {
 	// `kesh-gate-logs/s46-pr2/compteurs-1.log`) ; il égale 3856 (pr/39) + 18 (Epic 46) + 82 (46-5).
 	// Garde de la 46-5 (compte désigné par un compte bancaire, 2026-11-26) : **3958** (« expected 3958 to be 3956 »,
 	// `kesh-gate-logs/s46-pr2/garde-vitest-1.log`) — `numberBankLinked` et `parentBankLinked` (`accounts/groups/messages.ts`).
+	// Reprise de main à 0e99cd2db dans story/53-6 (2026-11-27) : les deux côtés gardés ; 3958 (main) + 15
+	// (53-1a : 8, 53-1b : 7, de 3771 à 3786 de leur côté) = **3973**, confirmé par la garde (`kesh-gate-logs/e53/s536a/fusion-compteurs.log`).
+	// Story 53-6a (#1674) : **3973 → 3975**, relevé par la garde (« expected 3975 to be 3973 »,
+	// `kesh-gate-logs/e53/s536a/t5-vitest-gardes.log`) — `reconciliation-cancel-blocked-period-locked`
+	// (`reconciliation-cancel.ts`) et `reconciliation-cancel-confirm-vat`
+	// (`CancelReconciliationDialog.svelte`).
+	// Revue P1 de la 53-6a (L1) : **3975 → 3976**, relevé par la garde (« expected 3976 to be 3975 »,
+	// `$GATE_LOGS/e53/s536a/remediation/front-vitest-1.log`) — `reconciliation-cancel-blocked-period-locked-through`
+	// (`reconciliation-cancel.ts`), la phrase qui nomme la borne du verrou.
+	// Story 63-1 (#1752, #1753, #1754) : **3976 → 3979**, relevé par la garde (« expected 3979 to be
+	// 3976 », `$GATE_LOGS/e63/t4-vitest-1.log`) — `settlement-cancel-blocked-period-locked` et
+	// `settlement-cancel-blocked-period-locked-through` (`settlement-cancel-blocked.ts`),
+	// `supplier-invoices-cancel-blocked-period-locked` (`invoice-cancel.ts`).
+	// Revue P4 de la 63-1 (M1) : **3979 → 3980**, relevé par la garde (« expected 3980 to be
+	// 3979 », `$GATE_LOGS/e63/rem5/vitest-1.log`) — `invoices-write-off-no-vat-cancel-confirm`
+	// (`invoices/[id]/+page.svelte`), la confirmation d'un solde en frais ou en arrondi.
 	// Story 49-2 (#1756, réordonner les lignes d'une facture) : **3963** (« expected 3963 to be 3958 »,
 	// `$GATE_LOGS/e492/rouge-T7.log`) — `invoice-line-move-up` et `invoice-line-move-down` (chacune lue deux fois, `aria-label`
 	// et `title`, dans le snippet `actionsDeLigne`) et `invoice-lines-moved-status` : 3958 + 5.
@@ -1297,7 +1318,9 @@ const ATTENDU = {
 	// de taux après clôture, cinq de la page de modification d'une facture), relevé par la garde (« expected 3978 to be 3965 »).
 	// Revue P1 de la 64-1 (R1-7) : **3978 → 3979** (+1 : le message du changement de taux après une coupure).
 	// Fusion de la 0.20.1 (2026-11-28) : 3971 (49-2) + 14 (64-1, 3965 → 3979) = **3985**, relevé par la garde.
-	sitesTotal: 3985,
+	// Reprise de la 0.20.1 (v0.20.1, 287deea33) dans epic/53-ecritures-justes (2026-11-28) : les deux côtés gardés ;
+	// 3985 (main) + 22 (Epic 53 et 63, de 3958 à 3980 de leur côté) = **4007**, à confirmer par la garde.
+	sitesTotal: 4007,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
