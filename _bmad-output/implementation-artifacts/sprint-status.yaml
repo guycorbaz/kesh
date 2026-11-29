@@ -1360,3 +1360,12 @@ development_status:
   epic-64: done  # 2026-11-28 close avec la v0.20.1
   64-1-corrections-0201: done  # 2026-11-28 close (revue P1 Opus 0/0/2/8 → P2 Sonnet 0/0/0/5 → P3 Haiku 0/0/0/3 ; clôture : test-fast 6990 et gate-ci 0 sur idefix à 21bd7bd76, frontend 5834 sur la station et E2E 562 / 7 = KF-029 sur idefix à 790f1508f) ; 2026-11-27 revue de code P1 (Opus) 0/0/2/8 remédiée, P2 (Sonnet) 0/0/0/5 : aucun finding au-dessus de LOW ; avant : 2026-11-27 développement terminé (Opus 5.5), front et E2E verts sur idefix (46c15fd6c) ; gates Rust complets à rejouer par l'orchestrateur ; avant : fiche fiche écrite (Sonnet 5.5) ; validation P1 (Opus) faite et remédiée : 0/0/6/10 ; Q1 (Admin seul) et Q2 (pas une rupture, c) tranchées par le Project Lead le 2026-11-27 ; P2 (Sonnet) faite et remédiée : 0/0/2/7 ; P3 (Opus, complète) à lancer : 64-1-corrections-0201-validation-prompt-p3.md ; #1178 aggravé confirmé (ancien taux clos sans successeur), sans effet sur factures ni décomptes, P2 maintenue
   epic-64-retrospective: optional
+
+  # Epic 68: Budgets (ouvert le 2026-11-29 à la demande du Project Lead ; reprend l'ancien Epic 13 ; kickoff à faire)
+  epic-68: backlog
+  68-1-budgets-modele: backlog  # FR57-FR58 : tables, migration, routes CRUD
+  68-2-budgets-saisie: backlog  # FR57 : grille comptes × mois, préremplissage depuis le réalisé
+  68-3-budgets-rapport: backlog  # FR59 : budget contre réalisé, écarts, PDF/CSV
+  68-4-budgets-versions: backlog  # FR58 : copie, version de référence, comparaison (peut se fondre)
+  68-5-solde: backlog
+  epic-68-retrospective: optional
