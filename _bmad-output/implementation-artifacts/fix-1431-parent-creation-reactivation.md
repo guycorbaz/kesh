@@ -188,3 +188,12 @@ pas par un test déterministe ; il est établi à la lecture de l'ordre des verr
   locales et textes de repli), phrase au guide de l'API. Revue P4 (Sonnet, ciblée sur `6faee0819`, prompt
   `fix-1431-review-prompt-p4.md`) : 0 au-dessus de LOW, 3 LOW, tous de texte — corrigés en un lot sans passe de plus
   (manuel : refus en devise et compte bancaire nommés ; fiche : limite des renvois en français), vérifiés par `grep`.
+- 2026-11-29 — revue d'intégration du mainteneur : paragraphe « Le plan comptable » de la mise à jour 0.20.0 du manuel
+  d'administration récrit (refus d'emblée en `409` depuis la 0.22.0, ancien comportement jusqu'à la 0.21.0, renvoi à la
+  section « Réorganiser le plan comptable » du manuel utilisateur) ; les « 0.21.0 » ajoutés par le correctif passent à
+  0.22.0 (guide de l'API, manuel utilisateur ; la release du 4 décembre suit la 0.21.0), « jusqu'à la v0.20.0 » du guide
+  devient « jusqu'à la v0.21.0 » ; le « v0.21.0 » du prompt P1, compte rendu daté, est laissé ; ligne ⚠️ du changement de
+  contrat en tête des notes de version (commit `763cb72f1`). Gates, texte seulement : `cargo fmt --check` vert ;
+  `textes_coherents` (nextest) **35 sur 35** ; `make user admin` sur une copie, stables en 3 passes, passages récrits relus
+  dans les PDF aplatis ; nextest complet et E2E non rejoués (aucun code touché). Revue P5 (Sonnet, ciblée sur
+  `763cb72f1`, prompt `fix-1431-review-prompt-p5.md`) : 0 finding, quatre axes exercés.
