@@ -26,6 +26,7 @@
 		type CompanyFieldNormalizer,
 	} from '$lib/features/settings/company-conflict';
 	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
+	import EmailTestSection from '$lib/features/settings/EmailTestSection.svelte';
 	import SessionIdleSection from '$lib/features/settings/SessionIdleSection.svelte';
 	import CurrencySettingsSection from '$lib/features/settings/CurrencySettingsSection.svelte';
 	import { bankAccountFullId, bankAccountName } from '$lib/features/bank-accounts/format';
@@ -1259,6 +1260,17 @@
 		</section>
 
 		<Separator />
+
+		<!-- Section E-mail d'essai (Story 66-1b, #1771) — Administrateur seul : la route
+		     rend 403 aux autres rôles. -->
+		{#if isAdmin}
+			<EmailTestSection
+				defaultEmail={data.company.email}
+				defaultLanguage={data.company.instanceLanguage}
+			/>
+
+			<Separator />
+		{/if}
 
 		<!-- Section Rappels débiteurs (Story 21-4, Administrateur) -->
 		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
