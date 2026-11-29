@@ -34,7 +34,7 @@ use kesh_db::entities::contact::{ContactType, Salutation};
 use kesh_db::entities::email_template::EmailTemplateType;
 use kesh_db::entities::{AUDIT_ENTITY_ID_NONE, Language, NewAuditLogEntry};
 use kesh_db::repositories::email_templates;
-use kesh_i18n::{Locale, format_date, format_money};
+use kesh_i18n::Locale;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -46,7 +46,7 @@ use crate::mail::{
 };
 use crate::middleware::auth::CurrentUser;
 use crate::routes::contacts::{MAX_EMAIL_LEN, is_valid_email_simple};
-use crate::routes::invoice_email::salutation_line;
+use crate::routes::invoice_email::{ValeursInvoiceSend, salutation_line, variables_invoice_send};
 use crate::routes::invoice_pdf_service::{
     adresse_qr_du_creancier, build_i18n, entete_de_la_societe, fetch_country, map_qrbill_error,
 };
@@ -115,6 +115,12 @@ fn rejet_du_corps(rejet: JsonRejection) -> AppError {
         JsonRejection::MissingJsonContentType(_) => {
             "Content-Type attendu : application/json".to_string()
         }
+        // Un corps au-delà du plafond d'axum (2 Mio) : le message le dit, au lieu de
+        // laisser croire à un JSON mal formé.
+        _ if rejet.status() == axum::http::StatusCode::PAYLOAD_TOO_LARGE => {
+            "corps trop volumineux : l'e-mail d'essai n'attend qu'une adresse et une langue"
+                .to_string()
+        }
         _ => "corps JSON invalide : `to` (une adresse) et `language` facultatif (FR, DE, IT \
               ou EN) attendus, aucun autre champ"
             .to_string(),
@@ -145,6 +151,26 @@ fn valider_l_adresse(brute: &str) -> Result<String, AppError> {
         ));
     }
     Ok(to.to_string())
+}
+
+/// Les variables du modèle `invoice_send` pour l'essai : celles d'une facture, par la
+/// fonction que celle-ci partage ([`variables_invoice_send`]), avec des valeurs fictives sauf
+/// `companyName`.
+fn variables_du_modele(
+    nom_de_la_societe: &str,
+    numero: &str,
+    total_ttc: rust_decimal::Decimal,
+    echeance: chrono::NaiveDate,
+    language: Language,
+) -> std::collections::HashMap<String, String> {
+    variables_invoice_send(&ValeursInvoiceSend {
+        salutation: salutation_line(Salutation::Neutre, ContactType::Entreprise, None, language),
+        contact_name: NOM_DU_DEBITEUR.to_string(),
+        company_name: nom_de_la_societe.to_string(),
+        invoice_number: numero.to_string(),
+        total_ttc,
+        due_date: Some(echeance),
+    })
 }
 
 /// Le courriel de l'essai, **rendu en entier** avant tout trafic (F2, F5, F6) : société et
@@ -192,16 +218,13 @@ async fn rendre_le_courriel(
         0,
     )
     .await?;
-    let mut vars = std::collections::HashMap::new();
-    vars.insert(
-        "salutation".to_string(),
-        salutation_line(Salutation::Neutre, ContactType::Entreprise, None, language),
+    let vars = variables_du_modele(
+        &company.name,
+        &textes.numero,
+        spec.total_ttc,
+        echeance,
+        language,
     );
-    vars.insert("contactName".to_string(), NOM_DU_DEBITEUR.to_string());
-    vars.insert("companyName".to_string(), company.name.clone());
-    vars.insert("invoiceNumber".to_string(), textes.numero.clone());
-    vars.insert("amount".to_string(), format_money(&spec.total_ttc));
-    vars.insert("dueDate".to_string(), format_date(&echeance));
     let objet = kesh_core::email_template_engine::render(&modele.subject, &vars);
     let corps = kesh_core::email_template_engine::render(&modele.body, &vars);
 
@@ -326,6 +349,26 @@ pub async fn send_test_email(
 mod tests {
     use super::*;
     use crate::mail::{SmtpPhase, TexteServeurBrut};
+
+    /// Garde : le modèle `invoice_send` n'a aucune variable que l'essai ne fournisse (une
+    /// accolade brute resterait dans le courriel), ni l'inverse.
+    #[test]
+    fn l_essai_fournit_toutes_les_variables_du_modele() {
+        for language in [Language::Fr, Language::De, Language::It, Language::En] {
+            let vars = variables_du_modele(
+                "Société",
+                "SPÉCIMEN",
+                rust_decimal::Decimal::new(10_000, 2),
+                chrono::NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+                language,
+            );
+            let mut fournies: Vec<&str> = vars.keys().map(String::as_str).collect();
+            fournies.sort_unstable();
+            let mut attendues = EmailTemplateType::InvoiceSend.allowed_variables().to_vec();
+            attendues.sort_unstable();
+            assert_eq!(fournies, attendues, "{language:?}");
+        }
+    }
 
     #[test]
     fn l_adresse_est_rognee_et_controlee() {

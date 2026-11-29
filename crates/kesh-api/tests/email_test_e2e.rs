@@ -500,6 +500,34 @@ async fn ac3_corps_refuses_en_400_enveloppe_sans_rien_consommer(pool: MySqlPool)
     assert_eq!(r.status(), 200);
 }
 
+/// Un corps au-delà du plafond d'axum rend un message qui le dit (et non « JSON invalide »).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ac3_un_corps_trop_gros_le_dit(pool: MySqlPool) {
+    seed(&pool).await;
+    let mock = MockMailer::new();
+    let app = spawn(pool.clone(), Montage::avec(Arc::new(mock.clone()))).await;
+    let admin = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let r = app
+        .client
+        .post(app.url(ROUTE))
+        .bearer_auth(&admin)
+        .header("Content-Type", "application/json")
+        .body(format!(
+            r#"{{"to":"{}@b.ch"}}"#,
+            "a".repeat(3 * 1024 * 1024)
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 400);
+    let corps: Value = r.json().await.unwrap();
+    assert_eq!(corps["error"]["code"], "VALIDATION_ERROR");
+    let message = corps["error"]["message"].as_str().unwrap();
+    assert!(message.contains("trop volumineux"), "{message}");
+    assert!(mock.sent_emails().is_empty());
+    assert!(audits_essai(&pool).await.is_empty());
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac4_smtp_absent_rend_412_sans_rien_consommer(pool: MySqlPool) {
     seed(&pool).await;
@@ -801,6 +829,16 @@ async fn ac7_le_specimen_porte_l_en_tete_de_la_societe_et_jamais_ses_comptes(poo
         // (b) Le filigrane, par les opérations.
         let ops = operations(&pdf);
         let bloc = bloc_du_filigrane(&ops, filigrane).expect("filigrane localisé");
+        // Un seul tracé du libellé dans tout le PDF : aucun second filigrane, notamment
+        // dans la section de paiement.
+        assert_eq!(
+            textes(&pdf)
+                .iter()
+                .filter(|(_, _, s)| s == filigrane)
+                .count(),
+            1,
+            "{langue} : un seul bloc du filigrane"
+        );
         let tm = bloc.tm.expect("Tm");
         assert!(
             bloc.ordonnee_mm().unwrap() > 105.0,
@@ -1281,11 +1319,11 @@ async fn ac13_apres_la_fenetre_un_essai_repasse_et_les_factures_ne_bloquent_pas(
     assert_eq!(factures.remaining_slots((company_id, admin_id)), 0);
     let mut m = Montage::avec(Arc::new(mock.clone()));
     m.limiteur_factures = factures;
-    m.limiteur_essai = Arc::new(RateLimiter::with_thresholds(
-        1,
-        Duration::from_millis(800),
-        Duration::from_millis(800),
-    ));
+    // Le limiteur de production (un essai par 30 s), injecté ; la sortie de fenêtre est
+    // simulée par `reset` (aucun temps réel : le test ne dépend pas de la charge de la
+    // machine). L'expiration réelle d'une fenêtre est celle de `rate_limit.rs`.
+    let limiteur = Arc::new(kesh_api::build_email_test_rate_limiter());
+    m.limiteur_essai = limiteur.clone();
     let app = spawn(pool.clone(), m).await;
     let jeton = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
     assert_eq!(
@@ -1300,7 +1338,7 @@ async fn ac13_apres_la_fenetre_un_essai_repasse_et_les_factures_ne_bloquent_pas(
             .status(),
         429
     );
-    tokio::time::sleep(Duration::from_millis(1200)).await;
+    limiteur.reset((company_id, admin_id));
     assert_eq!(
         essai(&app, &jeton, json!({ "to": "dest@example.ch" }))
             .await
