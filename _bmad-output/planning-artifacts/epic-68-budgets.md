@@ -23,7 +23,7 @@ la clôture d'exercice, déjà livrée : écart à corriger à la remise en ordr
 |---|---|---|
 | 68-1-budgets-modele | tables `budgets` (exercice, version, nom, statut) et `budget_lines` (compte, mois, montant), repository, routes CRUD, rôles | **la migration** ; P5 à P7 de la politique des migrations |
 | 68-2-budgets-saisie | écran de saisie : grille comptes × mois, total annuel réparti en douze, **préremplissage depuis le réalisé de l'exercice précédent** ou depuis une autre version | le geste de la planification de l'année |
-| 68-3-budgets-rapport | rapport budget contre réalisé : mois, trimestre, cumul ; écarts en CHF et en % ; par groupe de comptes (hiérarchie du plan, v0.20.0) ; PDF et CSV | FR59 |
+| 68-3-budgets-rapport | rapport budget contre réalisé : mois, trimestre, cumul ; écarts en CHF et en % ; par groupe de comptes (hiérarchie du plan, v0.20.0) ; PDF et CSV | **outil MCP neuf, en lecture seule, pour les budgets et le comparatif budget contre réalisé** (le MCP n'a pas d'outil de projets ; décision du Project Lead du 2026-11-29, la 68-1 ne touche pas au MCP) ; FR59 |
 | 68-4-budgets-versions | copier une version, la marquer « de référence », comparer deux versions | FR58 ; peut se fondre dans 68-1 et 68-2 |
 | 68-5-solde | dette des stories de l'epic | plafond fixé au kickoff |
 
@@ -59,8 +59,9 @@ locales, manuels FR (`.tex`). Cinq modules au plus par story : la 68-1 et la 68-
   récurrente ou unique.
 - **R2 précisée** : base du préremplissage d'une ligne récurrente = **douze derniers mois glissants** du réalisé du compte,
   **modifiable** par l'utilisateur avant validation.
-- **R6 — projets** : une ligne de budget peut être **rattachée à un projet** de Kesh ; le rapport suit le budget contre le
-  réalisé **par projet** (réalisé = mouvements du compte imputés au projet).
+- **R6 — comptes analytiques** : une ligne de budget peut être **rattachée à un compte analytique** de Kesh (ex-projet, table
+  `projects`) ; le rapport suit le budget contre le réalisé **par compte analytique** (réalisé = mouvements du compte imputés au
+  compte analytique). Terminologie : décision de #1161, confirmée le 2026-11-29.
 - **R4 précisée** : chez un particulier, l'entretien d'un bâtiment est une charge (déductible, non amortissable) : couvert.
   Une entreprise pourrait l'activer et l'amortir : l'amortissement est une charge, donc budgétable ; l'investissement
   lui-même, sur un compte d'immobilisation, **reste hors de la première version** (issue à ouvrir).
