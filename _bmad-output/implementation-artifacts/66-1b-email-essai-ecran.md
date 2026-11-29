@@ -1,6 +1,6 @@
 # Story 66-1b : L'e-mail d'essai, l'écran — section des paramètres, manuels, recette (#1771)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche née le 2026-11-28 du découpage de la 66-1 (décision du Project Lead du 2026-11-28), sur `story/66-1-email-essai`. Fiche neuve pour la validation : la boucle commence ici à la P1. -->
 
@@ -140,11 +140,39 @@ Découpage décidé par le Project Lead le 2026-11-28, selon le repli que prévo
 
 ### Agent Model Used
 
+Claude Sonnet 5.5 (`claude-sonnet-5-5`), agent de développement, worktree `kesh-66-1b`, 2026-11-29.
+
 ### Debug Log References
+
+Hors dépôt, sous `kesh-gate-logs/e66/66-1/dev-66-1b/` : `gate-textes.log` (binaire `textes_coherents` et `kesh-i18n`), `e2e-spec-*.log` (spécification neuve seule), `mutations/*.log` (une par mutation), `recette.sh`, `capture.cjs`, `fake_smtp.py`, `captures/` (recette visuelle), `gate-distant-*.log` et `idefix/<id>/` (gate complet et E2E complet).
 
 ### Completion Notes List
 
+- **Étape 0** : branche déjà à la tête de la 66-1a (fusion `cd3d03cd7`) ; route et clés serveur présentes.
+- **Fait** : `EmailTestSection.svelte` (+ test), `sendTestEmail` et `EMAIL_TEST_TIMEOUT_MS = 40_000` (`settings.api.ts`, sans `retry: false`), types, rendu `{#if isAdmin}` après *Modèles d'e-mail*, clés `settings-email-test-*` et `tooltip-smtp-not-configured` dans les quatre catalogues, `settings-email-test.spec.ts`, manuels `.tex` (admin : sous-section `sec:email-test`, renvoi depuis le test de `sec:recovery-smtp`, *Garanties et limites*, liste des opérations fermées aux clés ; utilisateur : astuce). PDF non commités ; la régénération locale par `make fr` pour la vérification du manuel contre le PDF **n'a pas été jouée** (à faire à la revue).
+- **Compteurs recomptés par les gardes** : `sitesTotal` 3985 → **4011** (+26) ; candidates de `i18n-libelle-en-dur` 172 → **174** (`smtpFailureLabel`, `detailText`), `conforme` 150 → 152.
+- **Gates** : Vitest ciblé (EmailTestSection, settings-page, settings.api, i18n-keys, i18n-libelle) 191 verts ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ; `nextest` `textes_coherents` + `kesh-i18n` 77 verts ; E2E de la spécification seule 2 verts (localement). Gate complet et E2E complet sur idefix : voir Change Log.
+- **Mutations : 16 jouées (sur les 14 lignes du tableau), 16 tuées** (journaux `mutations/`). Le volet E2E de la ligne « langue non liée » (objet de-CH) n'a pas été rejoué en mutation : seul le Vitest l'a tuée.
+
+**Écarts à la fiche (déclarés).**
+- Le contrôle « table des `kind` dans les deux sens » est fait sur les `case` de `smtpFailureLabel` (une fonction à `switch`, non un `Record`) lus dans le source par le test, comparés aux sept valeurs écrites en dur.
+- Infobulle : `Tooltip.Content` du composant partagé n'a pas de fond (jetons `foreground`/`background` non définis : texte transparent, visible aussi sur la fiche facture) ; la section pose localement `bg-gray-900 text-white`. Le défaut du composant partagé reste à tracer en issue (hors périmètre).
+- Le sélecteur de langue est un `<select>` natif (autonymes Français/Deutsch/Italiano/English, non traduits).
+- Le champ adresse est `type="email"` : une adresse que le navigateur refuse n'atteint pas le serveur (la capture 11 emploie `x@y`, que le navigateur admet et que le serveur refuse).
+- Quelques éditions de fichiers de test et de catalogues ont été faites par script (ajouts en fin de fichier, compteurs) plutôt que par l'outil d'édition ; le code de production, par l'outil d'édition.
+
+**Captures** (`kesh-gate-logs/e66/66-1/dev-66-1b/captures/`) : (1) 01-repos ; (2) 02-envoi-en-cours ; (3) 03-succes ; (3 bis) 03bis-authRejected-detail et 03bis-sendRejected-detail ; (4) 04-echec-unreachable ; (4 bis) 04bis-mailpit-message (envoi réel contre Mailpit : objet `[Essai Kesh] …`, pièce jointe `kesh-specimen.pdf`) ; (4 ter) 04ter-timeout ; (4 quater) 04quater-noop (refus de NOOP obtenu avec un faux serveur répondant `500`) ; (5) 05-cadence ; (6) 06-smtp-non-configure (infobulle ouverte) ; (7) 07-comptable-sans-section ; (8) 08-specimen-1 (QR-IBAN d'exemple `CH44 3199 9123 0008 8901 2` retrouvé par `pdftotext`) ; (9) 09-journal-audit ; (10) 10-societe-sans-npa ; (11) 11-validation-adresse ; (12) 12-reponse-perdue ; (13) 13-entete-demesure.
+
 ### File List
+
+- `frontend/src/lib/features/settings/EmailTestSection.svelte`, `EmailTestSection.test.ts` (neufs)
+- `frontend/src/lib/features/settings/settings.api.ts`, `settings.api.test.ts`, `settings.types.ts`
+- `frontend/src/routes/(app)/settings/+page.svelte`, `settings-page.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` (compteurs)
+- `frontend/tests/e2e/settings-email-test.spec.ts` (neuf)
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/admin-manual.tex`, `docs/manual/fr/user-manual.tex`
+- `_bmad-output/implementation-artifacts/66-1b-email-essai-ecran.md`, `sprint-status.yaml`
 
 ## Change Log
 

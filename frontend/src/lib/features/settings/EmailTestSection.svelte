@@ -260,7 +260,9 @@
 							</span>
 						{/snippet}
 					</Tooltip.Trigger>
-					<Tooltip.Content class="max-w-xs">
+					<!-- bg/text explicites : les jetons `foreground`/`background` du composant
+					     partagé ne sont pas définis, l'infobulle y serait transparente. -->
+					<Tooltip.Content class="max-w-xs bg-gray-900 text-white">
 						{i18nMsg(
 							'tooltip-smtp-not-configured',
 							"L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur."
