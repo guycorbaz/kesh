@@ -1,6 +1,6 @@
 # Story 71-1b : Corrections d'écran — délai de rappel borné, champs vidés, motif de l'assistant (#949, #1761, #1223)
 
-Status: drafted
+Status: ready-for-dev (validation close le 2026-12-01 sur la P5 ciblée, sans finding au-dessus de LOW ; ses LOW de texte se corrigent à l'étape 0 du développement)
 
 <!-- Fille de `71-1-correction.md` (découpée le 2026-11-30 : six modules ; redécoupée le 2026-12-01 : sept modules, signal de splitting déclaré au Project Lead, décision de l'orchestrateur). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1b-corrections-ecran`. Sœurs : `71-1a-delai-smtp.md`, `71-1c-textes-octets-date.md` (#1769, #1789). Les Validations P1 et P2 de la mère (H2, M1, L1 à L3) sont remédiées ici ou en 71-1c ; leur texte intégral reste dans la fiche mère. -->
 

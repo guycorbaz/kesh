@@ -1384,8 +1384,8 @@ development_status:
   # 2026-11-29 — Epic 71 « Corrections de la release du vendredi 2026-12-04 » : 27 issues faciles (1 P2, 5 P3, 21 P4), sans migration ; fichier epic-71-corrections-0204.md
   epic-71: backlog
   71-1-correction: split  # 2026-11-30 DÉCOUPÉE en 71-1a et 71-1b (validation P2 : six modules) ; fiche mère conservée pour l'historique ; 2026-11-30 fiche créée (Sonnet 5.5) : #1784 (P2), #949, #1761, #1223 (réduite à son manuel), #1769, #1789
-  71-1a-delai-smtp: drafted  # 2026-11-30 fille de 71-1 : #1784 (P2), échéance SMTP de bout en bout, borne du client (timeoutMs), lot
-  71-1b-corrections-ecran: drafted  # 2026-12-01 fille de 71-1 : #949 (1 825 jours), #1761, #1223 (manuel, réduite) ; #1769 et #1789 sortis en 71-1c (découpage, sept modules)
+  71-1a-delai-smtp: ready-for-dev  # 2026-11-30 fille de 71-1 : #1784 (P2), échéance SMTP de bout en bout, borne du client (timeoutMs), lot
+  71-1b-corrections-ecran: ready-for-dev  # 2026-12-01 fille de 71-1 : #949 (1 825 jours), #1761, #1223 (manuel, réduite) ; #1769 et #1789 sortis en 71-1c (découpage, sept modules)
   71-1c-textes-octets-date: ready-for-dev  # 2026-12-01 fille de 71-1 : #1769 (texte « octets »), #1789 (date du verrou) ; P4, trois modules, sortie de la 71-1b
   71-2-textes-titres-champs-frontend: backlog  # #1788, #1585, #1196, #1232, #1108, #1337, #1338, #1339, #1020 (P4)
   71-3-pdf-rapports-refus-qrbill: backlog  # #1101, #1102 (P3), #1103, #1212, #1421, #1424, #1425 (P4)

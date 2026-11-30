@@ -1,6 +1,6 @@
 # Story 71-1a : Échéance de l'envoi SMTP de bout en bout, côté serveur et côté écran (#1784)
 
-Status: drafted
+Status: ready-for-dev (validation close le 2026-12-01 sur la P5 ciblée, sans finding au-dessus de LOW ; ses LOW de texte se corrigent à l'étape 0 du développement)
 
 <!-- Fille de `71-1-correction.md` (découpée le 2026-11-30 : règle de splitting, six modules ; signal déclaré au Project Lead). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1a-delai-smtp`. Les Validations P1 et P2 de la mère (H1, M2, L4) sont remédiées ici ; leur texte intégral reste dans la fiche mère. -->
 
