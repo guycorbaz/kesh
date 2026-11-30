@@ -1875,7 +1875,11 @@ e-mail} — le renvoi est autorisé (nouvelle date, nouvelle entrée au journal 
 d'envoi} — ce n'est pas un accusé de réception. Si l'adresse est invalide ou
 la boîte pleine, le rebond n'apparaît pas dans Kesh. En cas d'échec
 \emph{immédiat} (serveur d'envoi injoignable), la facture n'est pas marquée
-envoyée et un message d'erreur s'affiche : vous pouvez réessayer.
+envoyée et un message d'erreur s'affiche : vous pouvez réessayer. Si le
+serveur d'envoi ne répond pas dans les \textbf{45 secondes}, l'envoi est de même
+annoncé en échec et la facture n'est pas marquée envoyée ; l'e-mail peut
+pourtant être parti si le serveur a tardé à répondre après l'avoir reçu :
+\textbf{vérifiez} auprès du destinataire ou de votre boîte d'envoi \textbf{avant de renvoyer}.
 \end{keshnote}
 
 \begin{keshtip}
@@ -2116,8 +2120,8 @@ Depuis la version \textbf{0.7}, l'écran \emph{Factures → Rappels} (réservé 
 \keshscreenshot{rappels-liste.png}{Écran Rappels : factures à relancer groupées par débiteur, prochain niveau, envoi unitaire ou par lot.}  % TODO capture: page /invoices/reminders
 
 \begin{itemize}
-    \item \textbf{Envoi unitaire} : un aperçu du courrier (dans la langue et le ton du niveau — 1er rappel courtois jusqu'à la mise en demeure) s'affiche, modifiable avant envoi ; un \textbf{rappel PDF} est joint (voir ci-dessous). Le destinataire est \textbf{verrouillé} sur l'e-mail de la fiche contact (sécurité).
-    \item \textbf{Envoi par lot} : sélectionnez plusieurs factures (jusqu'à 20) et envoyez-les d'un coup, chacune à son prochain niveau ; un compte-rendu liste les envois réussis et les échecs par facture, avec leur motif~; pour une facture dont le PDF est refusé, le motif dit pourquoi, par la même phrase qu'à l'envoi d'un rappel seul. Le PDF du rappel est produit à chaque envoi, sur les données du moment~: il peut être refusé alors que la fiche de la facture montre sans erreur le PDF émis, qui ne change plus.
+    \item \textbf{Envoi unitaire} : un aperçu du courrier (dans la langue et le ton du niveau — 1er rappel courtois jusqu'à la mise en demeure) s'affiche, modifiable avant envoi ; un \textbf{rappel PDF} est joint (voir ci-dessous). Le destinataire est \textbf{verrouillé} sur l'e-mail de la fiche contact (sécurité). Si le serveur d'envoi ne répond pas dans les \textbf{45 secondes}, l'envoi est annoncé en échec et rien n'est enregistré ; l'e-mail peut pourtant être parti : vérifiez avant de renvoyer.
+    \item \textbf{Envoi par lot} : sélectionnez plusieurs factures (jusqu'à 20) et envoyez-les d'un coup, chacune à son prochain niveau ; un compte-rendu liste les envois réussis et les échecs par facture, avec leur motif~; le lot s'arrête au bout de \textbf{60 secondes} ou à la première échéance de 45 secondes du serveur d'envoi : les factures suivantes ne sont \emph{pas tentées} et apparaissent au compte-rendu comme n'importe quel échec d'envoi ; renvoyez-les ensuite~; pour une facture dont le PDF est refusé, le motif dit pourquoi, par la même phrase qu'à l'envoi d'un rappel seul. Le PDF du rappel est produit à chaque envoi, sur les données du moment~: il peut être refusé alors que la fiche de la facture montre sans erreur le PDF émis, qui ne change plus.
     \item \textbf{Rappel manuel} : enregistrez un rappel déjà envoyé hors Kesh (courrier, recommandé) — utile pour tracer un envoi papier. Le saut direct à un niveau élevé (mise en demeure) est autorisé.
     \item Un contact \textbf{sans adresse e-mail} reste visible (badge « sans e-mail ») : l'envoi e-mail est impossible, mais le rappel papier reste enregistrable.
     \item Une \textbf{protection anti-double-envoi} empêche qu'un double-clic n'envoie deux fois le même rappel. Une facture arrivée au \textbf{dernier niveau} reste affichée avec le badge « Dernier niveau atteint » (poursuite à envisager) — elle ne disparaît jamais silencieusement.

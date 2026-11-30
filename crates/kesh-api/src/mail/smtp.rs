@@ -259,6 +259,11 @@ impl Mailer for SmtpMailer {
         })
     }
 
+    /// Story 71-1a (D3) : le budget de lot de ses échéances (injectable par `pour_test`).
+    fn budget_de_lot(&self) -> std::time::Duration {
+        self.echeances.lot
+    }
+
     /// Story 66-1a (F7) : le message d'abord (une erreur est un défaut interne, sans
     /// trafic) ; puis la phase A, `test_connection()` (connexion, TLS, authentification,
     /// `NOOP`, `QUIT`) ; puis, si elle a réussi, la phase B, `send()` — chacune sous son

@@ -867,6 +867,8 @@ bouton d'envoi est simplement grisé — jamais de refus de démarrage) ; le
     \bottomrule
 \end{tabularx}
 
+\noindent Un envoi (facture, rappel, lien de réinitialisation) que le serveur d'envoi ne conclut pas en \textbf{45 secondes} est abandonné et annoncé en échec. L'e-mail peut toutefois être parti si le serveur a tardé à répondre après avoir reçu le message : Kesh ne l'enregistre alors pas comme envoyé, et il faut vérifier avant de renvoyer (au pire, le destinataire reçoit deux messages). Un envoi \emph{par lot} de rappels s'arrête en outre au bout de \textbf{60 secondes} ou à la première échéance atteinte : les factures restantes ne sont pas tentées.
+
 \paragraph{Téléchargement des transactions PayPal par l'API.}\mbox{}\\
 Une série de trois variables par compte PayPal, \texttt{n} de 1 à 9~; une
 série entièrement vide est absente, une série incomplète refuse le démarrage
