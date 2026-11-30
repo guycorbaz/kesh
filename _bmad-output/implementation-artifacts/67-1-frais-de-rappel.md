@@ -70,3 +70,6 @@ D6 à D8 font foi sur toute formulation antérieure.
 - **Test demandé (M-P5-2)** : `sum_fees_deduped` compte une seule fois un niveau ré-émis et écarte les rappels annulés, avec mutations déclarées (retrait du `GROUP BY`, retrait du filtre `cancelled_at`).
 
 - **D21 — solde par passage en pertes ou par escompte** (Project Lead, 2026-11-30 : « je suis ta recommandation ») : une facture partiellement payée puis soldée par un passage en pertes ou par un escompte vaut renonciation au reste, **frais compris** : les frais ne sont pas « dus » (aucun état « frais dus », aucun abandon nécessaire). 67-1c, M-P1-1.
+
+- **D22 — arrondi et frais bancaires ne sont pas des renonciations** (Project Lead, 2026-11-30) : seuls le passage en pertes et l'escompte (D21) rendent les frais « non dus » ; un solde par arrondi (< 0.05) ou par frais bancaires retenus laisse les frais de rappel **dus**. 67-1c, M-P3-2.
+- **D23 — le paiement croisé ne vaut que pour un paiement qui ne couvre pas les frais** (Project Lead, 2026-11-30) : si le client a payé les frais (reste dû + frais), ils sont acquis et passent au produit (67-1a), quelle que soit la date ; D19 ne s'applique qu'aux frais non payés. 67-1c, M-P3-3.
