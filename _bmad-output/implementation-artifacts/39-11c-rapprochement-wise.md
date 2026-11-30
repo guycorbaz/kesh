@@ -425,7 +425,7 @@ Champ `known_chf` de `ProviderEntry` : non employé (le paiement groupé écrit 
   solde absent : le montage de test et l'usage réel importent CHF et USD sans EUR, et exiger un relevé EUR aurait mis
   toute partielle « à examiner ». Limite écrite (`docs/api-external.md`, entrée d'issue) : une partielle sur deux soldes
   en devise dont l'un manque, et un frais `FEE-CARD` importé plus tard par un second fichier du **même** solde que la carte,
-  ne se décèlent pas. Aucune clé i18n : aucun écran n'affiche encore ces motifs (39-11d).
+  ne se décèlent pas *(annoté le 2026-11-30 : frais `FEE-CARD` d'un second fichier, E39-10 (#1621))*. Aucune clé i18n : aucun écran n'affiche encore ces motifs (39-11d).
 - **Sondes par mutation de la garde M1** (copie hors dépôt, `scratchpad/s39-11c-p1fix/sonde.sh`, journaux `m0` à `mC`) :
   copie non mutée verte (`partielle_dont_un_seul_solde_est_importe` 1/1) ; A (garde de la revue retirée) → rouge,
   `assertion left == right` à `wise_reconciliation_e2e.rs:1044` (nombre de propositions) ; B (garde de l'acceptation
@@ -443,7 +443,7 @@ Champ `known_chf` de `ProviderEntry` : non employé (le paiement groupé écrit 
 - **L1** : trois tests HTTP — `partielle_dont_un_seul_solde_est_importe` (USD seul : « à examiner », forgée refusée, rien
   d'écrit ; le relevé CHF arrive : une proposition, **une** écriture), `partielle_gain_de_change` (cours 0.80 : 13.89 USD =
   11.11 CHF, gain 0.24 au crédit du compte de gain), `regle_forgee_sur_un_versement_stripe` (`kind_changed`). L'interblocage
-  de deux annulations : test trop lourd, **entrée d'issue**.
+  de deux annulations : test trop lourd, **entrée d'issue**. *(Annoté le 2026-11-30 : ouverte, E39-07 (#1618).)*
 - **L2** : `judge_card_group` refuse un montant CHF d'échelle > 2 (`merchant_scale`).
 - **L3** : commentaire de `ProviderEntry.known_chf` corrigé (aucun appelant). La constante `DESCRIPTION_MAX_CHARS` de
   `routes/wise.rs` double celle de la 40-7c : **à unifier à la fusion** avec `ENTRY_DESCRIPTION_MAX_CHARS`.
@@ -451,10 +451,10 @@ Champ `known_chf` de `ProviderEntry` : non employé (le paiement groupé écrit 
   `wise.rs`, relevé du test `ecarts`) ; les fixtures d'import des stories précédentes ne sont pas touchées.
 - **L5** : `settlement_entry_cancel_blocker` aligné sur `status = 'reconciled'` (`NOT (bt.status = 'reconciled' AND …)`).
   Message de la vue et de la réponse sur le retour en attente des autres lignes : laissé à la 39-11d (écran). Interblocage
-  des deux annulations et compte des autres lignes : **issue**.
+  des deux annulations et compte des autres lignes : **issue**. *(Annoté le 2026-11-30 : ouverte, E39-07 (#1618).)*
 - **L7** : `exchange_of` lit le **dernier** élément conforme (`rsplit`) : une description conforme, avant le segment,
   ne l'emporte plus.
-- **L8, L9** : laissés (moteur partagé avec la 40-7c ; perf) — entrées d'issue. **L6** : échec fermé, conforme à A-5, laissé.
+- **L8, L9** : laissés (moteur partagé avec la 40-7c ; perf) — entrées d'issue. *(Annoté le 2026-11-30 : ouvertes, L8 E39-08 (#1619), L9 E39-09 (#1620).)* **L6** : échec fermé, conforme à A-5, laissé.
 - Hors changement : la conversion **totale** (crédit du solde en devise au cours du mois, différence de change) reste
   celle de l'amendement A-1 ; question au responsable de l'epic.
 

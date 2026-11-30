@@ -223,7 +223,7 @@ nommant les colonnes qui manquent, et un relevé dont le solde courant ne se sui
     test `#[ignore]` échoue sans variable ou sans fichier lu, imprime `e.code()` et le nombre de fichiers (3 lus : 64, 68, 129 lignes).
     L7 : test d'un fichier à toutes cellules guillemetées avec une virgule dans une description. L9 : `read_records` et
     `RawRecords` en `pub(crate)` ; fiche alignée (`flexible(true)`, emplacement des montants, tests unitaires).
-  - L2 et L8 : à ouvrir en issues (`kesh-gate-logs/epic-38-kiss/issues-a-ouvrir.md`, nos 12 et 13), sans code.
+  - L2 et L8 : à ouvrir en issues (`kesh-gate-logs/epic-38-kiss/issues-a-ouvrir.md`, nos 12 et 13), sans code. *(Annoté le 2026-11-30 : ouvertes, E39-01 (#1611) et E39-02 (#1612).)*
   - Gate ciblé (cible propre `kesh-wt39`) : fmt `--check` vert, clippy workspace `-D warnings` vert, `cargo test -p kesh-import` vert
     (lib 140, `wise_csv` 29 passés + 1 ignoré, `paypal_csv` 11, doctests 0), `cargo publish --dry-run -p kesh-import` vert (journaux `g4-*.log`).
     Le gate backend complet du 18:25 (`gate-backend.log`) est **non joué** (disque de `kesh-mariadb-dev2` plein, arrêté par l'orchestrateur) ;
@@ -242,7 +242,7 @@ nommant les colonnes qui manquent, et un relevé dont le solde courant ne se sui
   remédiation par la story de solde de l'Epic 39, `39-13-solde-dette` (`backlog` au registre, sur le modèle de `40-9-solde-dette`).
   Entrée au registre des issues à ouvrir : `kesh-gate-logs/epic-38-kiss/issues-a-ouvrir.md`.
 - Restent en issue (même fichier) : L2 de la P1 (numéro de ligne après une ligne vide, no 12) et L8 de la P1 (plafond de
-  100 erreurs et ordre de collecte, no 13).
+  100 erreurs et ordre de collecte, no 13). *(Annoté le 2026-11-30 : ouvertes, E39-01 (#1611) et E39-02 (#1612).)*
 
 ### Gate de clôture
 
