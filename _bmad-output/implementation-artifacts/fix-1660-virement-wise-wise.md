@@ -91,6 +91,12 @@ Sous le **même** identifiant des deux côtés, l'écriture nomme la réception 
   - Mutations rejouées (`mut/resultat-p1.txt`, 127 tests ciblés) : neuf, **neuf tuées** — les sept premières, plus M8
     (revue commune sans les liens des écritures) et M9 (compte de `t` seul, sans les comptes de son compte du plan).
 
+- 2026-11-30 — Revue de code P2, ciblée sur la remédiation `1c8e61010` (Sonnet, contexte frais, lecture seule) :
+  **0 au-dessus de LOW**, 3 LOW laissés (aucun ne décrit un comportement faux) — le découpage de `own_keys` dépasse
+  la borne de liaisons du dépôt au-delà de 500 comptes bancaires sur un même compte du plan (inatteignable, sous la
+  limite de MariaDB) ; aucune mutation ne vise l'union des liens par compte dans la revue commune ; `receptions` fixe
+  heure et montant. Boucle close : P1 2 MEDIUM, 3 LOW → P2 0 au-dessus de LOW.
+
 ## Notes de version
 
 - **Fixed** — Comptes Wise : un virement entre deux de vos comptes Wise, présent dans les deux relevés, ne s'écrit plus
