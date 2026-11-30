@@ -23,13 +23,13 @@ afin de ne plus attendre le SIGKILL de Docker et de ne plus risquer un fichier d
 
 ## Décisions
 
-- **D1 — Signal.** SIGTERM et SIGINT (Ctrl-C) sous Unix ; Ctrl-C seul ailleurs (`cfg(not(unix))`). L'écoute vit dans un module `crates/kesh-api/src/arret.rs` (fonction `attendre_signal()`), testable et documenté.
+- **D1 — Signal.** SIGTERM et SIGINT (Ctrl-C) sous Unix ; Ctrl-C seul ailleurs (`cfg(not(unix))`). L'écoute s'installe au lancement du serveur (étape 7) : le démarrage (migrations comprises) n'est pas interruptible, comme aujourd'hui. L'écoute vit dans un module `crates/kesh-api/src/arret.rs` (fonction `attendre_signal()`), testable et documenté.
 - **D2 — Un jeton d'arrêt commun.** `tokio_util::sync::CancellationToken` (déjà dans les dépendances, module `sync` sans fonctionnalité). Il se déclenche au signal ; le serveur et les deux tâches de fond l'observent.
-- **D3 — Délai borné : 8 s** (`DELAI_ARRET`, constante), inférieur aux 10 s de Docker. Il couvre **l'ensemble** : requêtes en cours puis fin des tâches de fond. Passé le délai, on journalise un avertissement et le processus sort quand même, **avec le code 0** (l'arrêt demandé a eu lieu). Raison : une connexion longue (flux, client lent) fait attendre `with_graceful_shutdown` indéfiniment.
+- **D3 — Délai borné : 8 s** (`DELAI_ARRET`, constante), inférieur aux 10 s de Docker. Il couvre **l'ensemble** : requêtes en cours puis fin des tâches de fond. Passé le délai, on journalise un avertissement et le processus sort quand même, **avec le code 0** (l'arrêt demandé a eu lieu), **par un `std::process::exit(0)` explicite** : la chute du runtime attendrait sans limite un `spawn_blocking` en cours. Le garde du journal fichier se lâche (`drop`) juste avant. Raison : une connexion longue (flux, client lent) fait attendre `with_graceful_shutdown` indéfiniment.
 - **D4 — Tâches de fond.** Elles reçoivent le jeton et rendent leur `JoinHandle`. Le jeton n'est observé qu'**entre** deux tours (à l'attente du tick ou du réveil) : un tour commencé va à son terme ; `main` attend les handles dans la limite de D3. Une sauvegarde qui dépasse le délai est abandonnée avec le processus : c'est un `.partial`, nettoyé au tour suivant (aucun fichier tronqué sous le nom final).
 - **D5 — Les gardes lexicales restent vraies** : `auto_backup::spawn(` et `exchange_rates::spawn(` restent écrits tels quels dans `main.rs` (une fois chacun), le second sous `if !test_mode`.
-- **D6 — Compose.** `init: true` ajouté au service `kesh-api` des trois fichiers `docker-compose*.yml` : défense en profondeur (un init Docker relaie les signaux et récolte les orphelins), le correctif réel étant le gestionnaire. Pas de `tini` dans l'image, pas de `STOPSIGNAL` (SIGTERM est le défaut).
-- **D7 — Manuel.** Une phrase au manuel d'administration français (`docs/manual/fr/admin-manual.tex`), à l'endroit des opérations courantes (arrêt, redémarrage) : Kesh s'arrête sur SIGTERM, termine les requêtes en cours, au plus 8 s ; une sauvegarde interrompue laisse un fichier `.partial` jamais pris pour une sauvegarde. Les manuels DE/IT/EN n'existent que par un `README.md` : rien à y faire.
+- **D6 — Compose.** `init: true` ajouté au service `kesh-api` (`kesh` dans le compose de développement) des trois fichiers `docker-compose*.yml` : défense en profondeur (un init Docker relaie les signaux et récolte les orphelins), le correctif réel étant le gestionnaire. Pas de `tini` dans l'image, pas de `STOPSIGNAL` (SIGTERM est le défaut).
+- **D7 — Manuel.** Une phrase au manuel d'administration français (`docs/manual/fr/admin-manual.tex`), à l'endroit des opérations courantes (arrêt, redémarrage) : Kesh s'arrête sur SIGTERM, termine les requêtes en cours, au plus 8 s (pas pendant le démarrage ni les migrations) ; une sauvegarde interrompue laisse un fichier `.partial` jamais pris pour une sauvegarde. Les manuels DE/IT/EN n'existent que par un `README.md` : rien à y faire.
 
 ## Critères d'acceptation
 
@@ -45,22 +45,33 @@ afin de ne plus attendre le SIGKILL de Docker et de ne plus risquer un fichier d
 
 1. `arret.rs` : `DELAI_ARRET`, `attendre_signal()` ; `pub mod arret;` à `lib.rs`. Tests unitaires de ce qui se teste sans signal (le délai est inférieur à 10 s).
 2. `auto_backup::spawn` et `exchange_rates::spawn` : paramètre `CancellationToken`, retour `JoinHandle<()>`, `select!` entre l'attente et `arret.cancelled()`.
-3. `main.rs` : jeton, tâche d'écoute qui le déclenche, `with_graceful_shutdown`, borne de D3, attente des handles, sortie 0.
+3. `main.rs` : jeton, tâche d'écoute qui le déclenche, `with_graceful_shutdown`, borne de D3, attente des handles, `drop` du garde du journal, `std::process::exit(0)`.
 4. `init: true` dans les trois compose.
-5. Test du binaire `arret_propre.rs` : base éphémère `#[sqlx::test(migrations = false)]` (le binaire joue le vrai `MIGRATOR`), port libre, lancement par `std::process::Command` (sortie dans un fichier), attente de `/health`, **signal envoyé au seul PID lancé** (`kill -TERM <pid>`), attente bornée du code de sortie. Le fichier s'inscrit à `ALLOWED_REAL_MIGRATOR_FILES` (`test_schema_guard.rs`).
+5. Test du binaire `arret_propre.rs` : base éphémère `#[sqlx::test(migrations = false)]` (le binaire joue le vrai `MIGRATOR`), port libre, lancement par `std::process::Command` (sortie dans un fichier), attente de `/health` (jusqu'à 90 s : toutes les migrations se jouent), **signal envoyé au seul PID lancé** (`kill -TERM <pid>`), attente bornée du code de sortie. Le fichier s'inscrit à `ALLOWED_REAL_MIGRATOR_FILES` (`test_schema_guard.rs`).
 6. Manuel d'administration (`.tex`), commentaire d'`auto_backup.rs`, CHANGELOG non touché (assemblé à l'intégration depuis les *Notes de version* ci-dessous).
 
 ## Notes de version
 
-Kesh s'arrête désormais proprement sur SIGTERM : `docker compose stop` ne attend plus le délai de Docker. Les requêtes en cours se terminent (8 s au plus) ; une sauvegarde interrompue ne laisse jamais de fichier `.keshbackup` tronqué. Aucune migration.
+Kesh s'arrête désormais proprement sur SIGTERM : `docker compose stop` n'attend plus le délai de Docker. Les requêtes en cours se terminent (8 s au plus) ; une sauvegarde interrompue ne laisse jamais de fichier `.keshbackup` tronqué. Aucune migration.
 
 ## Validation P1
 
-(Section remplie à l'étape 2.)
+Passe faite par l'auteur de la fiche (Sonnet 5.5), contre le code, le 2026-11-30. **Décompte : CRITICAL 0 / HIGH 0 / MEDIUM 1 / LOW 5**, tous remédiés dans la fiche avant le développement. Une passe d'un autre modèle reste à lancer par l'orchestrateur.
+
+Axes exercés : écriture des sauvegardes (`write_backup_file`, lu en entier) ; boucles de `auto_backup::spawn` et `exchange_rates::spawn` ; gardes lexicales (lues) ; `CancellationToken` sans fonctionnalité (`tokio-util-0.7.20/src/lib.rs:57`, `sync/mod.rs:3`) ; `axum` 0.8.9 ; `Dockerfile` et les trois compose ; gabarit des tests de binaire (`tests/common/binaire.rs`, `sauvegarde_avant_migration.rs`) ; garde `ALLOWED_REAL_MIGRATOR_FILES` ; manuel `.tex`. Non exercés : comportement réel sous Docker (pas de conteneur à redémarrer), manuels DE/IT/EN (un `README.md` chacun).
+
+- **V1 (MEDIUM, remédié).** Sortir de `main` par `return` ne suffit pas : à la chute du runtime `#[tokio::main]`, tokio **attend les `spawn_blocking` en cours** sans limite (l'écriture d'une sauvegarde en est un). Le délai de D3 serait alors faux. **Remède** : après la borne, `main` sort par `std::process::exit(0)`, explicite. D3 et la tâche 3 le disent.
+- **V2 (LOW, remédié).** `process::exit` ne lâche pas `_log_guard` (le journal fichier perdrait ses dernières lignes, limite déjà notée dans `main.rs`). **Remède** : `drop` explicite du garde juste avant la sortie (tâche 3).
+- **V3 (LOW, remédié).** L'écoute du signal ne s'installe qu'à l'étape 7 : pendant le démarrage (vérification de version, sauvegarde avant mise à jour, migrations) le comportement ne change pas. C'est voulu : interrompre une migration DDL n'est pas plus sûr que le SIGKILL actuel. **Remède** : dit en D1, et au manuel (D7).
+- **V4 (LOW, remédié).** Le service du compose de développement s'appelle `kesh` et non `kesh-api` (`docker-compose.dev.yml:6`) ; AC5 et D6 le précisent.
+- **V5 (LOW, remédié).** Faute de français dans les Notes de version (« ne attend »).
+- **V6 (LOW, remédié).** Le test de binaire doit garder un délai d'attente de `/health` généreux (le binaire joue toutes les migrations, plusieurs secondes) ; la tâche 5 le précise. Les e-mails envoyés en tâche de fond après une réponse (manuel, ligne « Arrêt du serveur pendant l'envoi ») ne sont **pas** attendus : la phrase du manuel reste exacte.
+
+Prémisses vérifiées sans écart : sauvegarde déjà en `.partial` puis `rename` ; aucun autre appelant de `auto_backup::spawn` ni `exchange_rates::spawn` que `main.rs` ; aucun autre site de « arrêt gracieux » dans le dépôt hors le commentaire d'`auto_backup.rs:32` (`grep -rnIi "arrêt gracieux"`).
 
 ## Change Log
 
-- 2026-11-30 : fiche créée (Sonnet 5.5).
+- 2026-11-30 : fiche créée (Sonnet 5.5). Validation P1 (auteur, Sonnet 5.5) : 0/0/1/5, remédiée dans la fiche ; une passe d'un autre modèle à lancer.
 
 ## Dev Agent Record
 
