@@ -194,3 +194,29 @@ Axe 1 : aucun reste de D13, D14 ou D16 (AC 12 et 13 retirés ; Règles, Migratio
 - L-P5-1 : Migration écrit `serialize_invoice_settlements_csv` « avec son test d'en-tête exhaustif » ; il n'en a pas de propre : c'est la garde de colonnes globale (`csv_tables.rs:2875-2876`) qui couvre la table. Le dire.
 - L-P5-2 : Pattern batch, « rappel annulé » dans `failed[]` : le cas n'est défini nulle part (un rappel annulé ne bloque ni la proposition ni le règlement, il retire seulement ses frais de `F`) ; préciser ou retirer.
 - L-P5-3 : la 67-1c se contredit sur sa migration (« même migration », règle Abandon, contre sa section Migration, qui en fait une à part « recomptée après celle de la 67-1a ») ; la 67-1a pouvant partir seule (D15), seule la seconde forme tient (P8). À corriger dans la 67-1c.
+
+## Validation P6 (ciblée)
+
+*Passe P6 du 2026-11-30 (Haiku, passe ciblée sur le seul commit `f776f8b46`, contexte frais, une lentille : remédiation de la validation P5 et cohérence des AC 1, 6, 9 et 12 avec D9, D10, D12 et D17) : **0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW**. Non remédiée ici.*
+
+**Axes exercés** : (1) chaque correction de M-P5-1, M-P5-2 et L-P5-1 à L-P5-3, par `grep -nF` ; (2) les `fichier:ligne` neufs (`invoice_pdf_service.rs:479-482`, `validation.rs:17`, `invoice_pdf_service.rs:192`), relus au code, et les `check_len` cités par D17 ; (3) cohérence AC 1, 6, 9, 12 avec D9, D10, D11, D12, D17 et D18 (`MAX(fee_amount)`). **Non exercés** : build et tests (interdits à cette passe) ; corps de `sum_fees_deduped` (lu par `grep` seulement) ; manuel et PDF (67-1b) ; 67-1c au-delà de L-P5-3 et de l'existence de D13 à D20 ; fiche mère au-delà de D12, D15 et D17.
+
+**Corrections vérifiées** :
+- M-P5-1 : D12 (ligne 27) et AC 6 (ligne 79) datés « confirmé le 2026-11-30 » : fait dans la 67-1a. **Reste** dans la fiche mère, D15 : voir M-P6-1.
+- M-P5-2 : cas du niveau ré-émis et du rappel annulé aux AC 1 (ligne 74) et 9 (ligne 82), mutations m1 et m2 déclarées ; le code dédoublonne bien (`repositories/invoice_reminders.rs:83-85`, `MAX(fee_amount)`, `GROUP BY level_number`, `cancelled_at IS NULL`).
+- L-P5-1 : garde de colonnes globale citée, `csv_tables.rs:2875-2876` (ligne 70) : fait, et `csv_tables.rs:2876` est bien l'appel de `serialize_invoice_settlements_csv`.
+- L-P5-2 : « rappel annulé » retiré du pattern batch, qui ne vise plus que « compte non désigné ou paiement hors des deux montants exacts » : fait.
+- L-P5-3 : « même migration » absent de la 67-1c (`grep -nF` vide) : fait.
+- D17 : portée à D17 (ligne 28), AC 12 (ligne 85), T4 (ligne 93) ; la formule « Rappel N de la facture X » est identique aux trois endroits.
+
+**Contrôles `fichier:ligne`** :
+- `invoice_pdf_service.rs:479-482` : `format!("{qr_message_prefix} {n}")` en 480, `take(140)` en 482 : exact.
+- `validation.rs:17` : `pub const USTRD_MAX: usize = 140;` : exact.
+- `invoice_pdf_service.rs:192` : `pub struct ReminderAmounts {` : exact ; ses champs sont `amount_settled`, `amount_due`, `fees`, sans niveau : « le niveau à y porter » reste juste.
+- `check_len` : `validation.rs:248` (définition), `:469` (`unstructured_message`), dans la plage `:468-470` citée par D17 : exact.
+- Test « message identique » : `invoice_pdf_service.rs:1484` dans le test `reminder_qr_carries_the_amount_due_and_keeps_the_reference` (`:1458`), plage `:1483-1485` : exacte.
+
+**Cohérence AC 1, 6, 9, 12 contre D9, D10, D11, D12, D17** : aucune contradiction neuve. Points vérifiés : AC 10 (iii) (`R = 5`, `P = 20`, 5 à la créance et 15 au produit) suit D9 et D11 (2) ; AC 6 et D12 partagent le critère `Σ fee_amount > 0` et « un test par niveau » ; un rappel de niveau 2 annulé n'entre pas dans `F` (AC 1) et n'est pas refusé (D12, « non annulé ») ; AC 9 (`A + F`) suit D10 ; la référence unique de la facture suit D17 et AC 12.
+
+**Findings au-dessus de LOW** :
+- **M-P6-1 (MEDIUM, résiduel de M-P5-1)** : la fiche mère `67-1-frais-de-rappel.md`, D15 (ligne 60), dit encore « D12, à préciser quand plusieurs rappels portent des frais », alors que la même fiche, D12 (ligne 65), dit « D12 confirmée, version prudente ». Contradiction interne au dossier. Remède : retirer « à préciser » de D15 dans la fiche mère. Non modifiée ici : la passe n'écrit que la 67-1a.
