@@ -278,6 +278,16 @@ fn first_spc(payloads: &[String]) -> Result<Option<ScannedQrBill>, DecodeError> 
                 Err(QrBillError::InvalidIban(m)) | Err(QrBillError::InvalidQrIban(m)) => {
                     Err(DecodeError::InvalidIban(m))
                 }
+                // Un IBAN étranger garde son code d'import, et le texte d'avant
+                // (le `Display` de `DecodeError::InvalidIban` dit « IBAN créancier
+                // invalide: … »).
+                Err(QrBillError::IbanPaysNonAdmis(p)) => Err(DecodeError::InvalidIban(format!(
+                    "pays {p} non supporté (CH/LI uniquement)"
+                ))),
+                // Défense : le parseur n'appelle pas `validate`, qui seule la lève.
+                Err(QrBillError::QrIbanSansReference) => Err(DecodeError::InvalidIban(
+                    "QR-IBAN fourni sans référence QRR".into(),
+                )),
                 Err(e) => Err(DecodeError::InvalidSpcPayload(e)),
             };
         }
@@ -1342,5 +1352,26 @@ mod tests {
             first_spc(&["SPC\n0200".to_string()]),
             Err(DecodeError::InvalidSpcPayload(_))
         ));
+    }
+
+    /// **V1, X3 (71-3)** — une QR-facture reçue à IBAN étranger garde le code
+    /// d'erreur d'import `InvalidIban` (et le texte d'avant) : `validate_iban`
+    /// rend désormais `IbanPaysNonAdmis`, que le bras de `first_spc` range avec
+    /// les deux autres. Un QR-IBAN sans référence reste accepté (le parseur
+    /// n'appelle pas `validate`, W2).
+    #[test]
+    fn un_iban_etranger_garde_le_code_d_erreur_d_import() {
+        let payload = build_payload(&donnees_spc_test()).unwrap();
+        for etranger in ["FR1420041010050500013M02606", "DE89370400440532013000"] {
+            let modifie = payload.replacen("CH9300762011623852957", etranger, 1);
+            assert_ne!(modifie, payload);
+            match first_spc(&[modifie]) {
+                Err(DecodeError::InvalidIban(m)) => assert_eq!(
+                    m,
+                    format!("pays {} non supporté (CH/LI uniquement)", &etranger[..2])
+                ),
+                autre => panic!("{etranger} : {autre:?}"),
+            }
+        }
     }
 }

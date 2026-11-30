@@ -4800,3 +4800,7 @@ settings-email-test-outcome-unknown = Le résultat de l'essai est inconnu : l'e-
 settings-email-test-rate-limited = Un essai vient d'être envoyé ; patientez une trentaine de secondes avant de recommencer.
 settings-email-test-error-generic = L'essai n'a pas pu être traité : aucun résultat n'est affirmé. Réessayez, ou consultez le journal de Kesh.
 tooltip-smtp-not-configured = L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.
+
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = L'IBAN du compte bancaire principal est un IBAN étranger (« { $pays } ») : la QR-facture n'admet que la Suisse (CH) et le Liechtenstein (LI). Corrigez-le dans Administration → Comptes bancaires.
+invoice-pdf-error-iban-is-qr-iban = L'IBAN du compte bancaire principal est un QR-IBAN : saisissez-le dans le champ QR-IBAN du compte, non dans le champ IBAN (Administration → Comptes bancaires).
