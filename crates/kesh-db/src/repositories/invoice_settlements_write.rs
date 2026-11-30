@@ -26,15 +26,17 @@ use crate::entities::{
 use crate::errors::{
     ClaimSide, DbError, NonPostableAccount, SettlementCancelBlocker, map_db_error,
 };
-use crate::repositories::invoice_settlements::{ClaimSubject, GapAccountRole, PaymentAgainstDue};
+use crate::repositories::invoice_settlements::{
+    ClaimSubject, FeeLine, GapAccountRole, PaymentAgainstDue,
+};
 use crate::repositories::journal_entries::{CancellationDating, ReversalAuthority};
 use crate::repositories::letterings::{self, Actor};
 use crate::repositories::settlement_cancellation::{
     SettlementCancelHit, settlement_entry_cancel_blocker,
 };
 use crate::repositories::{
-    audit_log, company_invoice_settings, fiscal_years, invoice_settlements, invoices,
-    journal_entries,
+    audit_log, company_dunning_settings, company_invoice_settings, fiscal_years, invoice_reminders,
+    invoice_settlements, invoices, journal_entries,
 };
 
 /// Ce que rend un règlement enregistré : l'écriture créée, le résiduel après, et
@@ -162,6 +164,13 @@ pub async fn settle_invoice(
     }
     let sale_entry_id = sale_entry_id
         .ok_or_else(|| DbError::Invariant("facture validée sans écriture de vente".into()))?;
+
+    // (1 bis) Story 67-1a (M5) — les rappels, APRÈS la facture (même ordre que
+    //     l'annulation d'un rappel) : les frais non annulés (`F`) se lisent sous ce
+    //     verrou, si bien qu'un rappel annulé ou émis entre-temps est vu ou attendu.
+    invoice_reminders::lock_for_invoice_in_tx(&mut tx, company_id, invoice_id).await?;
+    let dunning_fees =
+        invoice_reminders::sum_fees_deduped(&mut *tx, company_id, invoice_id).await?;
 
     // ⛔ Un règlement ne PRÉCÈDE pas sa facture. Règle héritée de `mark_as_paid`,
     // que cette fonction remplace — et la seule de ses gardes qui reste vraie.
@@ -313,14 +322,57 @@ pub async fn settle_invoice(
     //     solde la facture, l'écart passant en écriture ; au-delà du brut, tout le
     //     reste est un trop-perçu, y compris entre le brut et l'arrondi.
     let due_before = invoice_settlements::amount_due(&mut *tx, invoice_id).await?;
-    let (settled_amount, rounding_account_id) =
-        match invoice_settlements::classify_payment(amount, due_before) {
+    let (settled_amount, rounding_account_id, fee_line) =
+        match invoice_settlements::classify_payment(amount, due_before, dunning_fees) {
             PaymentAgainstDue::Overpayment => {
                 return Err(DbError::InvalidInput(format!(
                     "overpayment: amountDue={due_before}, amount={amount}"
                 )));
             }
-            PaymentAgainstDue::Ordinary => (amount, None),
+            PaymentAgainstDue::Ordinary => (amount, None, None),
+            // (4ter) Story 67-1a — règlement avec frais : le compte de produit est
+            //        relu au moment d'écrire (D2, M4) et comparé à la créance ; le
+            //        compte d'arrondi n'est exigé que s'il reste un écart (règle 4).
+            PaymentAgainstDue::SettlesWithFees { settled, fee } => {
+                let fee_account =
+                    company_dunning_settings::fee_income_account_for_write(&mut tx, company_id)
+                        .await?;
+                invoice_settlements::refuse_if_claim_account(
+                    &mut tx,
+                    company_id,
+                    fee_account,
+                    receivable_account_id,
+                    ClaimSubject::Designated(GapAccountRole::DunningFeeIncome),
+                )
+                .await?;
+                let rounding = if (amount - settled - fee).is_zero() {
+                    None
+                } else {
+                    let rounding = company_invoice_settings::rounding_account_for_write(
+                        &mut tx,
+                        company_id,
+                        crate::errors::RoundingContext::Payment,
+                    )
+                    .await?;
+                    invoice_settlements::refuse_if_claim_account(
+                        &mut tx,
+                        company_id,
+                        rounding,
+                        receivable_account_id,
+                        ClaimSubject::Designated(GapAccountRole::Rounding),
+                    )
+                    .await?;
+                    Some(rounding)
+                };
+                (
+                    settled,
+                    rounding,
+                    Some(FeeLine {
+                        account_id: fee_account,
+                        amount: fee,
+                    }),
+                )
+            }
             // (4bis) Le compte d'arrondi n'est exigé QUE s'il y a un écart, et il
             //        est revérifié ici, au moment d'écrire (AC 4) — puis comparé
             //        à la créance (Story 15-6b, AC3 bis) : son type, contrôlé, ne
@@ -341,9 +393,10 @@ pub async fn settle_invoice(
                     ClaimSubject::Designated(GapAccountRole::Rounding),
                 )
                 .await?;
-                (raw_due, Some(rounding))
+                (raw_due, Some(rounding), None)
             }
         };
+    let fee_amount = fee_line.map_or(Decimal::ZERO, |f| f.amount);
 
     // (5) Exercice OUVERT couvrant la date de règlement.
     let fy = fiscal_years::find_open_covering_date(&mut tx, company_id, settled_on)
@@ -377,6 +430,7 @@ pub async fn settle_invoice(
                 amount,
                 settled_amount,
                 rounding_account_id,
+                fee_line,
             )?,
         },
         // Flux automatique : garde de postabilité désactivée (14-3b, D-A0).
@@ -395,6 +449,7 @@ pub async fn settle_invoice(
             // Règlement unitaire : toute la créance de l'écriture (Story 43-1a).
             journal_entry_line_id: None,
             amount: settled_amount,
+            fee_amount,
             settled_on,
             kind: crate::entities::SettlementKind::Choice(choice),
         },
@@ -477,7 +532,8 @@ pub async fn settle_invoice(
                 "settlement_journal_entry_id": je.entry.id,
                 "settled_amount": settled_amount,
                 "paid_amount": amount,
-                "rounding_difference": amount - settled_amount,
+                "dunning_fee_amount": fee_amount,
+                "rounding_difference": amount - settled_amount - fee_amount,
                 "settled_on": settled_on,
                 "amount_due_after": due_after,
                 "fully_settled": fully_settled,
@@ -778,6 +834,7 @@ pub async fn write_off_invoice(
             // Solde unitaire : toute la créance de l'écriture (Story 43-1a).
             journal_entry_line_id: None,
             amount,
+            fee_amount: Decimal::ZERO,
             settled_on,
             kind: SettlementKind::WriteOff {
                 nature,

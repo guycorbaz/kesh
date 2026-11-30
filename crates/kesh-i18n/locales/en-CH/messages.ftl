@@ -391,6 +391,10 @@ error-write-off-account-not-configured-discount = No usable discount account is 
 error-write-off-account-not-configured-bank-fees = No usable bank fees account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
 error-write-off-account-not-configured-bad-debt = No usable bad debt losses account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
 error-write-off-account-not-configured-rounding = No usable rounding differences account is designated: choose one in Administration → Invoicing.
+# Story 67-1a (#401) — frais de rappel encaissés.
+error-dunning-fee-account-not-configured = This payment exceeds the amount due and carries reminder fees, but no usable income account for reminder fees is designated: choose one in Administration → Invoicing, section Reminders.
+error-dunning-fee-account-invalid = This account cannot receive reminder fees: it must be an active, postable income account in Swiss francs, different from the receivable account.
+error-reminder-fee-collected = The reminder fees of this invoice have been collected: cancel the payment first, then the reminder.
 error-invoice-below-minimum = The total of this invoice, CHF { $total }, is below the minimum amount set in Administration → Invoicing, CHF { $minimum }.
 
 # Per-line revenue account (Story 16-1a, #152)
@@ -980,6 +984,10 @@ echeancier-export-error-too-large = Too many results (> { $limit }). Please refi
 # Story 31-5 (#504) — préfixe de la communication de la QR-facture (« <préfixe> <numéro> »),
 # dans la langue du document. Sans variable : aucune marque d'isolation Fluent n'entre dans la QR.
 invoice-qr-message-prefix = Invoice
+# Story 67-1a (D17) — message libre de la QR d'un rappel : « <rappel> <niveau> <de la facture> <numéro> ».
+# Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
+invoice-qr-message-reminder = Reminder
+invoice-qr-message-reminder-of = for invoice
 invoice-pdf-error-contact-missing = The contact linked to this invoice was not found.
 invoice-pdf-error-no-primary-bank = No primary bank account is configured for this company.
 invoice-pdf-error-client-address-required = The client address is required to generate the PDF.

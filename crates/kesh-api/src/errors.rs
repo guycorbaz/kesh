@@ -6798,6 +6798,34 @@ impl IntoResponse for AppError {
                         &t(key, fallback),
                     )
                 }
+                // Story 67-1a (#401) — frais de rappel encaissés : le compte de
+                // produit n'est pas désigné (règlement avec excédent), le compte
+                // proposé est inutilisable (réglages), ou les frais sont déjà
+                // encaissés (annulation d'un rappel).
+                DbError::DunningFeeAccountNotConfigured => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+                    &t(
+                        "error-dunning-fee-account-not-configured",
+                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Rappels.",
+                    ),
+                ),
+                DbError::DunningFeeAccountInvalid { .. } => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_INVALID",
+                    &t(
+                        "error-dunning-fee-account-invalid",
+                        "Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.",
+                    ),
+                ),
+                DbError::ReminderFeeCollected { .. } => build_response(
+                    StatusCode::CONFLICT,
+                    "REMINDER_FEE_COLLECTED",
+                    &t(
+                        "error-reminder-fee-collected",
+                        "Les frais de rappel de cette facture sont encaissés : annulez d'abord l'encaissement, puis le rappel.",
+                    ),
+                ),
                 // Story 16-1a (#152) — comptes de produit de ligne de facture.
                 // Le générique `INACTIVE_OR_INVALID_ACCOUNTS` ci-dessus ne nomme
                 // aucune ligne ; sur une facture pouvant en porter 200, ce

@@ -391,6 +391,10 @@ error-write-off-account-not-configured-discount = Nessun conto sconti utilizzabi
 error-write-off-account-not-configured-bank-fees = Nessun conto spese bancarie utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
 error-write-off-account-not-configured-bad-debt = Nessun conto perdite su crediti utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
 error-write-off-account-not-configured-rounding = Nessun conto differenze di arrotondamento utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione.
+# Story 67-1a (#401) — frais de rappel encaissés.
+error-dunning-fee-account-not-configured = Questo pagamento supera l'importo dovuto e comporta spese di sollecito, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Solleciti.
+error-dunning-fee-account-invalid = Questo conto non può ricevere le spese di sollecito: deve essere un conto di ricavo attivo, contabilizzabile, in franchi svizzeri, diverso dal conto crediti.
+error-reminder-fee-collected = Le spese di sollecito di questa fattura sono incassate: annullate prima l'incasso, poi il sollecito.
 error-invoice-below-minimum = Il totale di questa fattura, CHF { $total }, è inferiore all'importo minimo fissato in Amministrazione → Fatturazione, CHF { $minimum }.
 
 # Conto di ricavo per riga di fattura (Story 16-1a, #152)
@@ -980,6 +984,10 @@ echeancier-export-error-too-large = Troppi risultati (> { $limit }). Affinare i 
 # Story 31-5 (#504) — préfixe de la communication de la QR-facture (« <préfixe> <numéro> »),
 # dans la langue du document. Sans variable : aucune marque d'isolation Fluent n'entre dans la QR.
 invoice-qr-message-prefix = Fattura
+# Story 67-1a (D17) — message libre de la QR d'un rappel : « <rappel> <niveau> <de la facture> <numéro> ».
+# Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
+invoice-qr-message-reminder = Sollecito
+invoice-qr-message-reminder-of = della fattura
 invoice-pdf-error-contact-missing = Il contatto collegato alla fattura non è stato trovato.
 invoice-pdf-error-no-primary-bank = Nessun conto bancario principale configurato per questa azienda.
 invoice-pdf-error-client-address-required = L'indirizzo del cliente è obbligatorio per generare il PDF.

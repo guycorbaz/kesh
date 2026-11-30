@@ -391,6 +391,10 @@ error-write-off-account-not-configured-discount = Es ist kein verwendbares Skont
 error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Konto für Bankgebühren festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
 error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
 error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
+# Story 67-1a (#401) — frais de rappel encaissés.
+error-dunning-fee-account-not-configured = Diese Zahlung übersteigt den offenen Betrag und enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Mahnungen.
+error-dunning-fee-account-invalid = Dieses Konto kann die Mahngebühren nicht aufnehmen: Es muss ein aktives, buchbares Ertragskonto in Schweizer Franken sein und sich vom Forderungskonto unterscheiden.
+error-reminder-fee-collected = Die Mahngebühren dieser Rechnung sind eingezogen: Stornieren Sie zuerst den Zahlungseingang, dann die Mahnung.
 error-invoice-below-minimum = Der Gesamtbetrag dieser Rechnung, CHF { $total }, liegt unter dem unter Administration → Fakturierung festgelegten Mindestbetrag von CHF { $minimum }.
 
 # Ertragskonto pro Rechnungsposition (Story 16-1a, #152)
@@ -980,6 +984,10 @@ echeancier-export-error-too-large = Zu viele Ergebnisse (> { $limit }). Bitte di
 # Story 31-5 (#504) — préfixe de la communication de la QR-facture (« <préfixe> <numéro> »),
 # dans la langue du document. Sans variable : aucune marque d'isolation Fluent n'entre dans la QR.
 invoice-qr-message-prefix = Rechnung
+# Story 67-1a (D17) — message libre de la QR d'un rappel : « <rappel> <niveau> <de la facture> <numéro> ».
+# Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
+invoice-qr-message-reminder = Mahnung
+invoice-qr-message-reminder-of = zu Rechnung
 invoice-pdf-error-contact-missing = Der mit der Rechnung verknüpfte Kontakt wurde nicht gefunden.
 invoice-pdf-error-no-primary-bank = Für dieses Unternehmen ist kein Hauptbankkonto konfiguriert.
 invoice-pdf-error-client-address-required = Die Kundenadresse ist zur PDF-Erstellung erforderlich.

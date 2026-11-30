@@ -78,20 +78,73 @@ pub async fn sum_fees_deduped_excluding<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
+    sum_fees_deduped_inner(executor, company_id, invoice_id, Some(exclude_level)).await
+}
+
+/// Somme des frais des rappels non-annulés, dédupliquée par niveau, **tous niveaux**
+/// (Story 67-1a, M-P5-2) : `F`, la borne des frais qu'un paiement peut encaisser, la
+/// part des frais dans la QR d'un rappel et dans la proposition du rapprochement. Un
+/// niveau ré-émis compte **une fois** (`MAX(fee_amount)` par niveau) ; un rappel
+/// annulé (`cancelled_at` posé) est écarté. 0 si aucun.
+///
+/// Même exécuteur générique que [`sum_fees_deduped_excluding`] : dans une
+/// transaction, après [`lock_for_invoice_in_tx`] pour un règlement.
+pub async fn sum_fees_deduped<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_id: i64,
+) -> Result<rust_decimal::Decimal, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sum_fees_deduped_inner(executor, company_id, invoice_id, None).await
+}
+
+async fn sum_fees_deduped_inner<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_id: i64,
+    exclude_level: Option<i16>,
+) -> Result<rust_decimal::Decimal, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
     let sum: Option<rust_decimal::Decimal> = sqlx::query_scalar(
         "SELECT SUM(fee) FROM ( \
             SELECT level_number, MAX(fee_amount) AS fee FROM invoice_reminders \
-            WHERE company_id = ? AND invoice_id = ? AND cancelled_at IS NULL AND level_number <> ? \
+            WHERE company_id = ? AND invoice_id = ? AND cancelled_at IS NULL \
+              AND (? IS NULL OR level_number <> ?) \
             GROUP BY level_number \
          ) t",
     )
     .bind(company_id)
     .bind(invoice_id)
     .bind(exclude_level)
+    .bind(exclude_level)
     .fetch_one(executor)
     .await
     .map_err(map_db_error)?;
     Ok(sum.unwrap_or(rust_decimal::Decimal::ZERO))
+}
+
+/// Verrouille (`FOR UPDATE`) les rappels d'une facture, annulés compris (Story
+/// 67-1a, M5). **Ordre des verrous : la facture d'abord, puis ses rappels** — le
+/// règlement et l'annulation d'un rappel les prennent dans cet ordre, si bien que
+/// l'un attend l'autre au lieu de se croiser.
+pub async fn lock_for_invoice_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    invoice_id: i64,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "SELECT id FROM invoice_reminders WHERE company_id = ? AND invoice_id = ? FOR UPDATE",
+    )
+    .bind(company_id)
+    .bind(invoice_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(())
 }
 
 /// Niveau courant d'une facture = `MAX(level_number)` des rappels **non-annulés**

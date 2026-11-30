@@ -792,6 +792,9 @@ async fn settle_client_inner(
                 journal_entry_id,
                 journal_entry_line_id: Some(*line_id),
                 amount: m.raw_due,
+                // Règlement groupé inchangé (67-1a, M3) : l'excédent d'un groupe va
+                // au compte choisi par l'utilisateur, sans lien avec le rappel.
+                fee_amount: rust_decimal::Decimal::ZERO,
                 settled_on: value_date,
                 kind: crate::entities::SettlementKind::Choice(
                     crate::entities::SettlementChoice::BankTransfer { bank_account_id },
