@@ -458,7 +458,7 @@ Le plan comptable est la colonne vertébrale de votre comptabilité. Kesh fourni
     \item \textbf{Numéro} : par exemple 1020.1 pour un sous-compte de la banque.
     \item \textbf{Nom} : par exemple « UBS compte courant ».
     \item \textbf{Type} : Actif, Passif, Produit ou Charge.
-    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
+    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Depuis la version~0.22.0, ne reçoit pas non plus de sous-compte un compte qui \textbf{porte des écritures} --- son solde ne se corrigerait plus ---, ni un compte que la \textbf{facturation} emploie : désigné dans \emph{Administration} → \emph{Facturation} (créance, produit, TVA, créanciers, arrondi, escompte, frais bancaires, pertes) ou compte de produit d'un \textbf{article} --- devenu compte de regroupement, il ne serait plus imputable, et la validation des factures ou des règlements qui l'emploient serait refusée. Le message nomme le réglage ou l'article ; désignez-y d'abord un autre compte, ou choisissez un autre parent (\S\ref{sec:reorganiser-plan}). Le champ ne propose pas les comptes qui portent des écritures. Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
     \item \textbf{Rôle} : fonction du compte dans l'application (\emph{Créances clients}, \emph{TVA due}, \emph{Capital}, \emph{Résultat de l'exercice}\ldots) ou \emph{Aucun}. Voir la section \emph{Rôles des comptes} ci-dessous.
     \item \textbf{Postable} : décocher pour un compte de regroupement (compte titre) sur lequel on ne saisit pas d'écriture.
 \end{itemize}
@@ -491,9 +491,11 @@ L'ancien parent garde son état, et redevient postable si vous cochez \textbf{Po
 qu'il n'a plus de sous-compte actif. Le champ ne propose ni le compte lui-même, ni ses
 sous-comptes (un compte ne se range pas sous lui-même), ni les comptes qui portent des écritures.
 Kesh refuse aussi, comme à la création, un parent archivé et un compte de différence de change,
-et le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte
-PayPal, Wise ou Stripe), qui reçoit des écritures automatiques --- le message dit lequel. (À la \emph{création} d'un compte, un parent qui porte des écritures
-est encore accepté~: créez plutôt vos comptes de groupe sans écriture.)
+le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte
+PayPal, Wise ou Stripe), qui reçoit des écritures automatiques, et --- depuis la version~0.22.0
+--- un compte désigné dans \emph{Administration} → \emph{Facturation} ou compte de produit d'un
+article, qui doit rester imputable~; le message dit lequel. Depuis la version~0.22.0, la
+\emph{création} d'un compte refuse elle aussi un parent qui porte des écritures. Pour restructurer autour d'un tel compte, voir \S\ref{sec:reorganiser-plan}.
 
 \begin{keshwarning}
 \textbf{Changer le type d'un compte qui porte des écritures reclasse tout son historique.} Le type — Actif, Passif, Produit, Charge — ne décrit pas seulement le compte : c'est lui qui décide dans quel état ses montants apparaissent. Les rapports le lisent \textbf{au moment où vous les demandez}, jamais au moment où l'écriture a été passée.
@@ -548,6 +550,10 @@ trois zones. \textbf{Rien n'est créé ni déplacé avant votre confirmation.}
     le signale par une erreur qui nomme le compte bancaire, et ne les offre pas comme parent ; Kesh
     le refuse aussi à la confirmation, et quand on y range un compte dessous, à la création d'un
     compte comme à \emph{Modifier le compte}. Ranger ces comptes \emph{dans} un groupe reste possible : ils restent imputables.
+    De même, depuis la version~0.22.0, un compte désigné dans \emph{Administration} →
+    \emph{Facturation} ou compte de produit d'un article ne devient pas groupe~: la page ne le
+    signale pas d'avance, Kesh le refuse à la confirmation, avec un message qui nomme le réglage ou
+    l'article~; rangé \emph{dans} un groupe, il reste imputable.
     Un groupe ne réunit que des comptes \textbf{d'un même type} : des types mêlés sont refusés ;
     décochez les comptes d'un type pour lever le refus. Kesh signale aussi, sans bloquer, des devises
     mêlées (le groupe s'affiche en CHF), les comptes de même préfixe non cochés et deux banques
@@ -590,11 +596,57 @@ groupe ne se range pas dans la même confirmation que ses comptes («~un niveau 
 Déplacer un groupe existant reste un geste de \emph{Modifier le compte}
 (\S\ref{sec:modification-compte}). Cette fonction n'est pas ouverte aux clés d'API.
 
-\subsection{Suppression d'un compte}
+\subsection{Réorganiser le plan comptable}\label{sec:reorganiser-plan}
+
+Deux règles bornent la réorganisation d'un plan qui sert déjà. Le \textbf{numéro} d'un compte ne
+se modifie pas après sa création (\S\ref{sec:modification-compte})~: renuméroter, c'est créer un
+compte neuf. Et \textbf{un compte de regroupement ne porte pas d'écritures}~: on ne peut pas
+désigner comme parent un compte qui en a, \textbf{même si son solde est nul} --- ses écritures y
+resteraient, sur un compte non imputable où plus rien ne les corrigerait. Kesh refuse un tel
+parent à la création d'un compte, par \emph{Modifier le compte}, à la réactivation d'un
+sous-compte et à la confirmation de \emph{Créer des groupes} (\texttt{ACCOUNT\_\allowbreak
+PARENT\_\allowbreak HAS\_\allowbreak ENTRIES})~; le message renvoie à cette section. Pour un
+compte d'actif ou de passif en devise, le refus est \texttt{ACCOUNT\_\allowbreak FOREIGN\_\allowbreak
+PARENT\_\allowbreak HAS\_\allowbreak ENTRIES} (\S\ref{sec:devise-compte}).
+Le compte d'un compte bancaire a sa propre règle (\S\ref{sec:ajout-compte})~: il ne se remplace
+pas ainsi, on range plutôt ce compte et ses voisins sous un groupe.
+
+On ne transforme donc pas l'ancien compte en groupe~: on le remplace, en trois temps.
+
+\begin{enumerate}
+    \item \textbf{Créer les nouveaux comptes} (\S\ref{sec:ajout-compte})~: le compte de groupe,
+    sans écriture, puis les comptes imputables, avec ce groupe pour parent. Par exemple, pour
+    scinder 6500 \emph{Administration}, qui porte des écritures, créez le groupe 650
+    \emph{Administration}, puis 650.1 \emph{Fournitures de bureau} et 650.2 \emph{Frais de port}
+    rangés sous 650.
+    \item \textbf{Reporter le solde} par une \textbf{écriture de reclassement}
+    (\emph{Mensuel} → \emph{Écritures} → \emph{Nouvelle écriture}), datée dans un exercice ouvert
+    et hors de toute période verrouillée (\S\ref{sec:verrou-periode})~: elle solde l'ancien compte
+    et porte le montant sur le ou les nouveaux comptes, en autant de lignes qu'il le faut. Pour
+    un solde débiteur de 1\,200.-- sur 6500~: 650.1 au débit, 6500 au crédit, 1\,200.--. Le grand
+    livre de l'ancien compte (\S\ref{sec:grand-livre}) donne le solde à reporter --- pour un
+    compte de charge ou de produit, celui de l'exercice en cours. Les écritures passées restent
+    sur l'ancien compte~: l'historique ne se réécrit pas.
+    \item \textbf{Archiver l'ancien compte} (\S\ref{sec:suppression-compte})~: il n'est plus
+    proposé à la saisie et reste visible dans les écritures historiques. Kesh ne vérifie pas
+    que son solde est nul~: contrôlez-le au grand livre avant d'archiver. S'il portait un rôle
+    unique (\emph{Créances clients}, \emph{TVA due}\ldots), attribuez ce rôle au nouveau compte
+    \emph{après} l'archivage~: un rôle unique n'est porté que par un seul compte actif.
+\end{enumerate}
+
+\paragraph{Un compte désigné par la facturation.} Un compte désigné dans \emph{Administration} →
+\emph{Facturation}, ou compte de produit d'un article du \emph{Catalogue}, doit rester imputable~:
+il ne devient pas parent, même sans écriture (\texttt{ACCOUNT\_\allowbreak PARENT\_\allowbreak
+DESIGNATED}~; le message nomme le réglage ou l'article et renvoie lui aussi à cette section).
+\textbf{On change d'abord la désignation, puis on restructure}~: désignez un autre compte dans le
+réglage, ou changez le compte de produit de l'article, puis suivez la marche ci-dessus --- ou,
+si l'ancien compte ne porte aucune écriture, choisissez-le directement comme parent.
+
+\subsection{Suppression d'un compte}\label{sec:suppression-compte}
 
 Un compte ne peut être supprimé que s'il n'a aucune écriture ni sous-compte. Sinon, vous pouvez l'\textbf{archiver} (le compte reste visible dans les écritures historiques mais n'est plus proposé à la saisie).
 
-Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
+Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Depuis la version~0.22.0, elle est aussi refusée, comme la création d'un sous-compte, si son compte parent --- repassé imputable pendant l'archivage --- \textbf{porte des écritures}, en CHF compris, ou s'il est \textbf{désigné dans \emph{Administration} → \emph{Facturation}} ou compte de produit d'un \textbf{article}~; le sous-compte reste archivé, et le message nomme le compte parent et ce qui le retient. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
 
 \label{sec:plan-comptable-archivage}
 
@@ -1654,7 +1706,7 @@ Une facture passe par trois états :
 
 \paragraph{Le montant minimum d'une facture.} Une facture d'un très petit montant coûte souvent plus à traiter qu'elle ne rapporte. Dans \emph{Administration} → \emph{Facturation}, section \emph{Montant minimum}, vous pouvez fixer un seuil : une facture dont le total --- arrondi, celui que le client paiera --- lui est \textbf{inférieur} ne peut pas être validée, et le message donne les deux montants. Le brouillon reste enregistrable. Un total égal au seuil est accepté. Laissé vide (c'est le défaut), aucun seuil ne s'applique. Les \textbf{avoirs} ne sont pas concernés : ils annulent une facture déjà émise, quel que soit son montant. Depuis la version~0.19.1, le seuil se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, deux décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ et \emph{Enregistrer} reste inactif tant qu'il n'est pas corrigé. Avant, \texttt{1.250} était lu un franc vingt-cinq sans avertissement~: relisez un seuil saisi ainsi.
 
-\paragraph{Un compte des réglages devenu non imputable ou changé de type.} La validation écrit sur la \textbf{créance} et, si la facture porte de la TVA, sur la \textbf{TVA due} désignées dans \emph{Administration} → \emph{Facturation}. Si l'un de ces comptes est devenu non imputable depuis sa désignation (sous-comptes créés, case \emph{imputable} décochée), la validation est refusée avec un message qui \textbf{nomme le compte} et renvoie à ces paramètres~; la facture reste en brouillon. Un administrateur y désigne un compte imputable, puis la validation se relance telle quelle.
+\paragraph{Un compte des réglages devenu non imputable ou changé de type.} La validation écrit sur la \textbf{créance} et, si la facture porte de la TVA, sur la \textbf{TVA due} désignées dans \emph{Administration} → \emph{Facturation}. Si l'un de ces comptes est devenu non imputable depuis sa désignation (case \emph{imputable} décochée, ou sous-comptes créés avant la version~0.22.0, qui les refuse désormais sous un compte désigné), la validation est refusée avec un message qui \textbf{nomme le compte} et renvoie à ces paramètres~; la facture reste en brouillon. Un administrateur y désigne un compte imputable, puis la validation se relance telle quelle.
 
 \emph{Depuis la 0.17.7}, la validation contrôle aussi leur \textbf{type}~: la créance doit être un compte d'actif, la TVA due un compte de passif. Un compte \textbf{changé de type} dans le plan comptable depuis sa désignation --- une créance passée en passif ou en charge, avec ou sans son rôle --- fait refuser la validation~; rien n'est écrit et aucun numéro n'est attribué. Le message nomme chaque compte en cause, le réglage qui le désigne, son type et celui qu'attend le réglage, par exemple~: «~Le compte 1100, désigné comme compte créance client dans Administration → Facturation, est un compte de passif~; ce réglage demande un compte d'actif.~» Deux voies pour corriger, au choix d'un administrateur~:
 \begin{itemize}
