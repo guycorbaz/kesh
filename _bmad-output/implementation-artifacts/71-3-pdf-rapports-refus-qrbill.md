@@ -150,3 +150,23 @@ Remédiation de la P2 relue au code (`25e0d4c9f`), **confirmée** : `validation.
 - 2026-11-30 : validation P3 (Sonnet 5.5) : 0/0/0/4, aucun finding au-dessus de LOW ; les quatre LOW (X1 à X4) restent à corriger en un lot.
 - 2026-11-30 : validation P2 (Opus) : remédiée (W1 à W5, 0/1/1/3 ; W1 : pays avant longueur, D2, AC6, test 6 ; W2 : AC8 selon le code, QR-IBAN sans référence à l'import hors story, issue à ouvrir ; W3 à W5 : `validate_qr_iban`, table G9, FAQ du manuel).
 - 2026-11-30 : validation P1 (Sonnet 5.5) 0/1/1/1, remédiée (V1 à V3). Fiche créée (Sonnet 5.5). Sept issues retenues, aucune sortie. #1102 retenue avec une décision de conception (D2, variantes de `kesh-qrbill`) ; si le Project Lead préfère ne pas toucher `kesh-qrbill`, elle sort de la story.
+
+## Dev Agent Record
+
+*Développement le 2026-11-30 (Sonnet 5.5), `bmad-dev-story`. Dernier commit de code : `1dca33452` ; les commits suivants ne touchent que le manuel et la fiche.*
+
+**Étape 0.** Branche à jour de `epic/71-corrections-0204` (`6b05e703b`, main v0.22.0). LOW X1 à X4 de la P3 corrigés par Edit (journal des mutations : `kesh-gate-logs/e71/71-3/mutations.md`). Prémisses relues au code : conformes.
+
+**Preuve du rouge** (journaux dans `kesh-gate-logs/e71/71-3/`) : `rouge-report.log` (cinq tests de `kesh-report` rouges avant correctif), `rouge-qrbill.log` (trois rouges : `DE…` de 22 caractères, `FR…` de 27, QR-IBAN sans QRR), `rouge-qr-decode.log` (V1 : sans le bras de `first_spc`, l'IBAN étranger tombe en `InvalidSpcPayload`), `mutation-d7.log` (renommer `creditor.town` en `creditor.ville` dans `validation.rs` fait rougir le test D7, AC7).
+
+**Choix et écarts.**
+- `JR_NAME_MAX_CHARS = 27` (27 capitales `W`, 3,33 mm, tiennent avant le plus long débit) ; titre analytique : le nom seul est abrégé, par boucle sur `largeur_mm`.
+- D4 : `PdfBuilder.en_tete_devises` ; `new_page` redessine l'en-tête ; mono-devise inchangé.
+- **Écart à l'AC8** : les fixtures `tests/fixtures/mono_devise/**` (dix fichiers) sont réenregistrées, car la ligne de période change (`→` devient `–`, D1) ; le diff ne porte que sur cette ligne.
+- **D7** : le test a trouvé que `unstructured_message` « trop long » retombe en `-other` ; inatteignable (`build_qrbill_inputs` tronque à 140), donc exception nommée, avec sa raison.
+- Argument Fluent `pays` (et non `code`) pour `iban-foreign` ; constante `PAYS_IBAN` dans `textes_coherents.rs`.
+- Manuel FR : refus d'IBAN, titre abrégé, en-tête répété, FAQ ; numéro « 0.22.1 » provisoire (à confirmer au tag). DE, IT, EN sans source.
+- Recette visuelle : captures avant/après des PDF dans `kesh-gate-logs/e71/71-3/captures/` ; les deux refus d'IBAN ne sont pas capturés à l'écran, ils sont prouvés par deux E2E Rust (`invoice_pdf_e2e.rs`).
+- Issue à ouvrir (W2) par l'orchestrateur : import d'une QR-facture à QR-IBAN sans référence accepté.
+
+**Gates.** Ciblés sur la station : `kesh-report` (tous binaires), `kesh-qrbill`, `kesh-api` lib (881 verts), `textes_coherents`, `invoice_pdf_e2e`, `wise_reconciliation_e2e` : verts. Gate complet sur idefix : voir ci-dessous.
