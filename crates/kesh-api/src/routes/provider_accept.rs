@@ -389,20 +389,76 @@ async fn already_posted_in_review(
     entry_ids.sort_unstable();
     entry_ids.dedup();
     let linked = linked_to_entries(tx, company_id, &entry_ids).await?;
-    Ok(found
-        .into_iter()
-        .filter_map(|(t, entries)| {
-            first_naming_entry(
-                spec,
-                t,
+    let mut out = HashMap::new();
+    for (t, entries) in found {
+        let on_entries: Vec<BankTransaction> = linked
+            .iter()
+            .filter(|p| {
                 entries
                     .iter()
-                    .map(|e| (e.journal_entry_id, e.description.as_str())),
-                &linked,
-            )
-            .map(|entry_id| (t.id, entry_id))
-        })
-        .collect())
+                    .any(|e| p.matched_entry_id == Some(e.journal_entry_id))
+            })
+            .cloned()
+            .collect();
+        let own = own_keys(tx, company_id, spec, t, &on_entries).await?;
+        if let Some(entry_id) = first_naming_entry(
+            spec,
+            t,
+            entries
+                .iter()
+                .map(|e| (e.journal_entry_id, e.description.as_str())),
+            &on_entries,
+            &own,
+        ) {
+            out.insert(t.id, entry_id);
+        }
+    }
+    Ok(out)
+}
+
+/// Les clés ([`ProviderSpec::match_key`]) des transactions de `linked`
+/// rapprochées depuis un **autre** compte bancaire que `t` que porte aussi une
+/// transaction du compte de `t` — le paramètre `own_keys` de
+/// [`first_naming_entry`] et de [`names_another`] (#1660 : le nom de l'autre
+/// côté d'un virement entre deux comptes du prestataire n'est celui d'une
+/// transaction du côté de `t` que si le compte de `t` le porte). Sans lecture
+/// quand `t` n'est pas d'un genre admis au rattachement de l'autre côté
+/// ([`ProviderSpec::linkable`], seul cas où ces clés comptent) ou qu'aucune de
+/// ces transactions n'a de clé. Lecture ordinaire, par tranches.
+pub async fn own_keys(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    spec: &ProviderSpec,
+    t: &BankTransaction,
+    linked: &[BankTransaction],
+) -> Result<Vec<String>, DbError> {
+    if !(spec.linkable)((spec.classify)(t)) {
+        return Ok(Vec::new());
+    }
+    let mut keys: Vec<String> = linked
+        .iter()
+        .filter(|p| p.bank_account_id != t.bank_account_id)
+        .filter_map(|p| (spec.match_key)(p).map(str::to_string))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let mut out = Vec::new();
+    // Chaque clé est liée deux fois (`transaction_id`, `reference`).
+    for chunk in keys.chunks(reconciliation_repo::MAX_IN_CLAUSE_IDS / 2) {
+        let found =
+            reads::transactions_by_keys(&mut **tx, company_id, t.bank_account_id, chunk).await?;
+        out.extend(
+            chunk
+                .iter()
+                .filter(|k| {
+                    found
+                        .iter()
+                        .any(|f| (spec.match_key)(f) == Some(k.as_str()))
+                })
+                .cloned(),
+        );
+    }
+    Ok(out)
 }
 
 /// Les transactions rapprochées des écritures `entry_ids`, lues par tranches
@@ -1162,6 +1218,9 @@ pub async fn rejudge_writing<'a>(
     let linked = linked_to_entries(tx, ctx.company_id, &entry_ids)
         .await
         .map_err(|e| db_refusal(id, e))?;
+    let own = own_keys(tx, ctx.company_id, ctx.spec, &r.transaction, &linked)
+        .await
+        .map_err(|e| db_refusal(id, e))?;
     // La première qui nomme la transaction, dans l'ordre de la présélection
     // (la plus proche par date, puis la plus ancienne) : la même que nomme la
     // revue (`already_posted_in_review`).
@@ -1172,6 +1231,7 @@ pub async fn rejudge_writing<'a>(
             .iter()
             .map(|c| (c.journal_entry_id, c.description.as_str())),
         &linked,
+        &own,
     ) {
         return Err(failed(
             id,
@@ -1609,9 +1669,6 @@ pub async fn accept_link_entry(
         let description = reads::entry_description(&mut **tx, ctx.company_id, journal_entry_id)
             .await
             .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        if description.is_some_and(|d| names_another(ctx.spec, &r.transaction, &d)) {
-            return Err(stale(bank_transaction_id, "entry_changed"));
-        }
         let posted = reconciliation_link::find_posted_elsewhere(
             &mut **tx,
             ctx.company_id,
@@ -1621,10 +1678,25 @@ pub async fn accept_link_entry(
         )
         .await
         .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        let entry_ids: Vec<i64> = posted.iter().map(|c| c.journal_entry_id).collect();
+        let mut entry_ids: Vec<i64> = posted.iter().map(|c| c.journal_entry_id).collect();
+        entry_ids.push(journal_entry_id);
+        entry_ids.sort_unstable();
+        entry_ids.dedup();
         let linked = linked_to_entries(tx, ctx.company_id, &entry_ids)
             .await
             .map_err(|e| db_refusal(bank_transaction_id, e))?;
+        let own = own_keys(tx, ctx.company_id, ctx.spec, &r.transaction, &linked)
+            .await
+            .map_err(|e| db_refusal(bank_transaction_id, e))?;
+        let on_target: Vec<&BankTransaction> = linked
+            .iter()
+            .filter(|p| p.matched_entry_id == Some(journal_entry_id))
+            .collect();
+        if description
+            .is_some_and(|d| names_another(ctx.spec, &r.transaction, &d, &on_target, &own))
+        {
+            return Err(stale(bank_transaction_id, "entry_changed"));
+        }
         let named = first_naming_entry(
             ctx.spec,
             &r.transaction,
@@ -1632,6 +1704,7 @@ pub async fn accept_link_entry(
                 .iter()
                 .map(|c| (c.journal_entry_id, c.description.as_str())),
             &linked,
+            &own,
         );
         if named.is_some_and(|e| e != journal_entry_id) {
             return Err(stale(bank_transaction_id, "entry_changed"));

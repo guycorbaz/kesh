@@ -826,11 +826,17 @@ mod tests {
             (902, "Versement Stripe po_2 96.80 CHF"),
         ];
         assert_eq!(
-            first_naming_entry(&SPEC, &versement, candidats, &[]),
+            first_naming_entry(&SPEC, &versement, candidats, &[], &[]),
             Some(901)
         );
-        assert_eq!(first_naming_entry(&SPEC, &autre, candidats, &[]), Some(902));
-        assert_eq!(first_naming_entry(&SPEC, &nu, [candidats[0]], &[]), None);
+        assert_eq!(
+            first_naming_entry(&SPEC, &autre, candidats, &[], &[]),
+            Some(902)
+        );
+        assert_eq!(
+            first_naming_entry(&SPEC, &nu, [candidats[0]], &[], &[]),
+            None
+        );
         // #1539 : un libellé qui ne porte qu'une charge ou un paiement, sans le
         // `po_…`, ne nomme aucun versement — la charge est d'un autre genre de
         // clé : le repli prudent le retient, pour l'un et l'autre versement de
@@ -841,7 +847,7 @@ mod tests {
             for v in [&versement, &autre] {
                 assert!(!entry_names(&SPEC, v, &seul, &[]), "{seul}");
                 assert_eq!(
-                    first_naming_entry(&SPEC, v, [(904, seul.as_str())], &[]),
+                    first_naming_entry(&SPEC, v, [(904, seul.as_str())], &[], &[]),
                     Some(904),
                     "{seul}"
                 );
@@ -849,14 +855,14 @@ mod tests {
             let mut porte = payout(5, "-96.80", "po_5");
             porte.matched_entry_id = Some(904);
             assert_eq!(
-                first_naming_entry(&SPEC, &versement, [(904, seul.as_str())], &[porte]),
+                first_naming_entry(&SPEC, &versement, [(904, seul.as_str())], &[porte], &[]),
                 None,
                 "{seul}"
             );
             // Un `po_…` d'un autre versement, même à côté de la charge : exclu.
             let autre_po = format!("Versement Stripe po_2 {jeton} 96.80 CHF");
             assert_eq!(
-                first_naming_entry(&SPEC, &versement, [(905, autre_po.as_str())], &[]),
+                first_naming_entry(&SPEC, &versement, [(905, autre_po.as_str())], &[], &[]),
                 None,
                 "{autre_po}"
             );
@@ -873,13 +879,19 @@ mod tests {
         let mut frais_egaux = tx(7, "-96.80", "charge", "txn_7:FEE");
         frais_egaux.reference = Some("ch_7".into());
         assert_eq!(
-            first_naming_entry(&SPEC, &frais_egaux, [(906, du_versement.as_str())], &[]),
+            first_naming_entry(
+                &SPEC,
+                &frais_egaux,
+                [(906, du_versement.as_str())],
+                &[],
+                &[]
+            ),
             None,
             "{du_versement}"
         );
         // Sans aucun identifiant : le repli prudent vaut aussi pour des frais.
         assert_eq!(
-            first_naming_entry(&SPEC, &frais_egaux, [(907, "Saisie à la main")], &[]),
+            first_naming_entry(&SPEC, &frais_egaux, [(907, "Saisie à la main")], &[], &[]),
             Some(907)
         );
         let mut sans_cle = payout(6, "-1.00", "po_6");
@@ -890,12 +902,12 @@ mod tests {
         for jeton in ["ch_TEST0002", "py_TEST0003"] {
             let mixte = format!("Versement Stripe po_1 96.80 CHF {jeton}");
             assert_eq!(
-                first_naming_entry(&SPEC, &versement, [(903, mixte.as_str())], &[]),
+                first_naming_entry(&SPEC, &versement, [(903, mixte.as_str())], &[], &[]),
                 Some(903),
                 "{mixte}"
             );
             assert_eq!(
-                first_naming_entry(&SPEC, &autre, [(903, mixte.as_str())], &[]),
+                first_naming_entry(&SPEC, &autre, [(903, mixte.as_str())], &[], &[]),
                 None,
                 "{mixte}"
             );

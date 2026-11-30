@@ -948,18 +948,67 @@ pub fn entry_names(
 /// écriture dont le côté prestataire est encore rapproché (une transaction
 /// qu'elle porte toujours, par exemple un retrait d'un mois passé du même
 /// montant) n'est l'écriture d'aucune transaction en attente.
+///
+/// Les identifiants comptés sont ceux qui peuvent nommer une transaction du
+/// côté de `t` ([`ids_on_side`]) : le nom de l'autre côté d'un virement entre
+/// deux comptes du prestataire n'en est pas un (#1660). `own_keys` : voir
+/// [`ids_on_side`].
 pub fn unnamed_and_free(
     spec: &ProviderSpec,
     t: &BankTransaction,
     description: &str,
     linked: &[&BankTransaction],
+    own_keys: &[String],
 ) -> bool {
-    !(spec.extract_ids)(description)
+    !ids_on_side(spec, t, description, linked, own_keys)
         .iter()
         .any(|id| (spec.same_key_kind)(t, id))
         && !linked
             .iter()
             .any(|p| p.bank_account_id == t.bank_account_id)
+}
+
+/// Les identifiants du libellé `description` ([`ProviderSpec::extract_ids`])
+/// qui peuvent nommer une transaction **du côté de `t`** (#1660).
+///
+/// Pour une transaction d'un genre admis au rattachement de l'autre côté déjà
+/// passé ([`ProviderSpec::linkable`] : le virement et le versement Stripe de
+/// Wise), le libellé peut porter le **nom de l'autre côté** : un virement
+/// entre deux comptes Wise, accepté d'abord depuis le compte qui l'envoie, a
+/// une écriture qui nomme l'envoi (`TRANSFER-…`), rapprochée de lui ; sa
+/// réception, sur l'autre compte, peut porter un autre identifiant du même
+/// genre. Cet identifiant ne fait pas de l'écriture celle d'une autre
+/// transaction du côté de `t` : il est retiré, s'il est la clé
+/// ([`ProviderSpec::match_key`]) d'une transaction rapprochée de l'écriture
+/// (`linked`) depuis un **autre** compte bancaire, et qu'**aucune**
+/// transaction du compte de `t` ne porte cette clé (`own_keys` : les clés de
+/// `linked` que porte une transaction du compte bancaire de `t`, lues par
+/// l'appelant). Quand le compte de `t` porte la clé (les deux côtés d'un
+/// virement sous le même identifiant), l'écriture nomme cette transaction-là,
+/// et l'identifiant reste. La clé de `t` reste toujours.
+///
+/// Pour tout autre genre, tous les identifiants : une conversion se nomme par
+/// sa paire ([`entry_names`]), jamais par une transaction rapprochée.
+pub fn ids_on_side(
+    spec: &ProviderSpec,
+    t: &BankTransaction,
+    description: &str,
+    linked: &[&BankTransaction],
+    own_keys: &[String],
+) -> Vec<String> {
+    let mut ids = (spec.extract_ids)(description);
+    if (spec.linkable)((spec.classify)(t)) {
+        let key = (spec.match_key)(t);
+        let other_side_name = |id: &str| {
+            key != Some(id)
+                && !own_keys.iter().any(|k| k == id)
+                && linked.iter().any(|p| {
+                    p.bank_account_id != t.bank_account_id && (spec.match_key)(p) == Some(id)
+                })
+        };
+        ids.retain(|id| !other_side_name(id));
+    }
+    ids
 }
 
 /// L'écriture de libellé `description` nomme-t-elle **une autre** transaction
@@ -971,10 +1020,20 @@ pub fn unnamed_and_free(
 /// passé d'un virement (Wise, 39-11c AC-4) l'écarte de ses candidates. Une
 /// écriture qui porte la clé de `t` n'en nomme jamais une autre, même si son
 /// libellé cite aussi un identifiant du même genre (le libellé du compte du
-/// prestataire, par exemple, qu'écrit l'acceptation).
-pub fn names_another(spec: &ProviderSpec, t: &BankTransaction, description: &str) -> bool {
+/// prestataire, par exemple, qu'écrit l'acceptation). Le nom de l'autre côté
+/// d'un virement entre deux comptes du prestataire n'est pas celui d'une
+/// autre transaction ([`ids_on_side`], #1660) : `linked`, les transactions
+/// rapprochées de l'écriture ; `own_keys`, celles de leurs clés que porte une
+/// transaction du compte de `t`.
+pub fn names_another(
+    spec: &ProviderSpec,
+    t: &BankTransaction,
+    description: &str,
+    linked: &[&BankTransaction],
+    own_keys: &[String],
+) -> bool {
     let key = (spec.match_key)(t);
-    let ids = (spec.extract_ids)(description);
+    let ids = ids_on_side(spec, t, description, linked, own_keys);
     !ids.iter().any(|id| key == Some(id.as_str()))
         && ids.iter().any(|id| (spec.same_key_kind)(t, id))
 }
@@ -998,11 +1057,15 @@ pub fn names_another(spec: &ProviderSpec, t: &BankTransaction, description: &str
 /// transaction de prestataire (#1538) : la revue (sur la lecture par page) et
 /// l'acceptation (sous les verrous du lot) l'appellent sur la même présélection
 /// (`kesh_db::repositories::reconciliation_link::find_posted_elsewhere`).
+///
+/// `own_keys` : les clés des transactions de `linked` que porte aussi une
+/// transaction du compte bancaire de `t` ([`ids_on_side`], #1660).
 pub fn first_naming_entry<'a>(
     spec: &ProviderSpec,
     t: &BankTransaction,
     candidates: impl IntoIterator<Item = (i64, &'a str)>,
     linked: &[BankTransaction],
+    own_keys: &[String],
 ) -> Option<i64> {
     let candidates: Vec<(i64, &str, Vec<&BankTransaction>)> = candidates
         .into_iter()
@@ -1021,7 +1084,7 @@ pub fn first_naming_entry<'a>(
             .map(|(id, _, _)| *id)
     };
     pass(&|d, on| entry_names(spec, t, d, on))
-        .or_else(|| pass(&|d, on| unnamed_and_free(spec, t, d, on)))
+        .or_else(|| pass(&|d, on| unnamed_and_free(spec, t, d, on, own_keys)))
 }
 
 /// Les partenaires possibles de `t` parmi les conversions pending
@@ -1596,17 +1659,29 @@ mod tests {
         let b = typed(tx(2, 10, "-50.00", "CHF"), "wd", "IDB");
         // La plus proche (901) nomme A ; la suivante (902) nomme B.
         let candidates = [(901, "Retrait IDA"), (902, "Retrait IDB")];
-        assert_eq!(first_naming_entry(&SPEC, &a, candidates, &[]), Some(901));
-        assert_eq!(first_naming_entry(&SPEC, &b, candidates, &[]), Some(902));
+        assert_eq!(
+            first_naming_entry(&SPEC, &a, candidates, &[], &[]),
+            Some(901)
+        );
+        assert_eq!(
+            first_naming_entry(&SPEC, &b, candidates, &[], &[]),
+            Some(902)
+        );
         // Une écriture qui ne nomme personne (saisie à la main), côté
         // prestataire libre, retient par prudence toute transaction de la
         // présélection ; une écriture qui nomme `t`, même plus loin, passe
         // avant elle.
         let sans_nom = (903, "Retrait sans identifiant");
-        assert_eq!(first_naming_entry(&SPEC, &a, [sans_nom], &[]), Some(903));
-        assert_eq!(first_naming_entry(&SPEC, &b, [sans_nom], &[]), Some(903));
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom, (901, "Retrait IDA")], &[]),
+            first_naming_entry(&SPEC, &a, [sans_nom], &[], &[]),
+            Some(903)
+        );
+        assert_eq!(
+            first_naming_entry(&SPEC, &b, [sans_nom], &[], &[]),
+            Some(903)
+        );
+        assert_eq!(
+            first_naming_entry(&SPEC, &a, [sans_nom, (901, "Retrait IDA")], &[], &[]),
             Some(901),
             "l'écriture qui nomme passe avant la plus proche sans nom"
         );
@@ -1615,18 +1690,18 @@ mod tests {
         let mut portee = typed(tx(9, 10, "-50.00", "CHF"), "wd", "IDZ");
         portee.matched_entry_id = Some(903);
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[portee.clone()]),
+            first_naming_entry(&SPEC, &a, [sans_nom], &[portee.clone()], &[]),
             None
         );
         // Une transaction d'un autre compte (l'autre côté) ne l'occupe pas.
         let mut autre_cote = tx(10, 99, "50.00", "CHF");
         autre_cote.matched_entry_id = Some(903);
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[autre_cote]),
+            first_naming_entry(&SPEC, &a, [sans_nom], &[autre_cote], &[]),
             Some(903)
         );
         let c = typed(tx(3, 10, "-50.00", "CHF"), "wd", "IDC");
-        assert_eq!(first_naming_entry(&SPEC, &c, candidates, &[]), None);
+        assert_eq!(first_naming_entry(&SPEC, &c, candidates, &[], &[]), None);
     }
 
     /// Correctif #1538 : une conversion en une écriture ne nomme que sa
@@ -1643,24 +1718,24 @@ mod tests {
         autre.end_to_end_id = Some("REF2".into());
         let linked = [debit.clone()];
         assert_eq!(
-            first_naming_entry(&SPEC, &credit, [(901, "Conversion IDD")], &linked),
+            first_naming_entry(&SPEC, &credit, [(901, "Conversion IDD")], &linked, &[]),
             Some(901)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &autre, [(901, "Conversion IDD")], &linked),
+            first_naming_entry(&SPEC, &autre, [(901, "Conversion IDD")], &linked, &[]),
             None,
             "une autre conversion de même montant"
         );
         // La paire doit être rapprochée de CETTE écriture.
         assert_eq!(
-            first_naming_entry(&SPEC, &credit, [(902, "Conversion IDD")], &linked),
+            first_naming_entry(&SPEC, &credit, [(902, "Conversion IDD")], &linked, &[]),
             None
         );
         // Une transaction qui n'est pas une conversion n'est pas nommée par une paire.
         let mut retrait = typed(tx(4, 10, "100.00", "USD"), "wd", "IDW");
         retrait.end_to_end_id = Some("REF1".into());
         assert_eq!(
-            first_naming_entry(&SPEC, &retrait, [(901, "Conversion IDD")], &linked),
+            first_naming_entry(&SPEC, &retrait, [(901, "Conversion IDD")], &linked, &[]),
             None
         );
     }
