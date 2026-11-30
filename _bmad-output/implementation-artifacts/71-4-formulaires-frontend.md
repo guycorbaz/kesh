@@ -1,6 +1,6 @@
 # Story 71-4 : Frontend — formulaires d'écriture, de facture, de règlement groupé et de solde d'ouverture (#1183, #1191, #1232, #1419, #1048, #1072)
 
-Status: drafted
+Status: ready-for-dev (validation close le 2026-11-30 sur la P3, sans finding au-dessus de LOW ; ses LOW de texte se corrigent à l'étape 0 du développement)
 
 *Fiche rédigée le 2026-11-30 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-4-formulaires`, branche `story/71-4-formulaires` (clé de `sprint-status.yaml` : `71-4-formulaires-frontend`), partie de `epic/71-corrections-0204` = `6b05e703b`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-71-corrections-0204.md`. Release visée : vendredi 2026-12-04. **Aucune migration, aucune règle métier changée, aucun changement d'API** : frontend et catalogues i18n seuls, aucune route ne bouge ; aucun effet sur un compte ou une écriture (les envois restent bloqués ou refusés exactement comme avant). Six issues, toutes P4 : les cinq de l'epic, plus **#1232**, venue de la 71-2 (même fichier que #1191).*
 
