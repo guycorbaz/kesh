@@ -929,11 +929,21 @@
 				{#if decomposition && enoughInvoices && decomposition.rounding !== 0n}
 					<!-- D2 bis — l'arrondi est une information, avec ou sans écart. -->
 					<p class="mt-2 text-text-muted" data-testid="group-rounding">
-						{i18nMsg(
-							'reconciliation-group-rounding-info',
-							'Arrondi de { $amount } passé au compte d’arrondi',
-							{ amount: formatSignedUnits(decomposition.rounding) },
-						)}
+						<!-- Story 71-4 (#1419, D2) : sans compte d'arrondi désigné, la phrase ne dit
+						     pas « passé au compte d'arrondi » (l'avertissement ci-dessous la contredirait). -->
+						{#if blocks.includes('rounding-not-configured')}
+							{i18nMsg(
+								'reconciliation-group-rounding-pending',
+								'Arrondi de { $amount } : il sera passé au compte d’arrondi dès que celui-ci sera désigné.',
+								{ amount: formatSignedUnits(decomposition.rounding) },
+							)}
+						{:else}
+							{i18nMsg(
+								'reconciliation-group-rounding-info',
+								'Arrondi de { $amount } passé au compte d’arrondi',
+								{ amount: formatSignedUnits(decomposition.rounding) },
+							)}
+						{/if}
 					</p>
 					{#if blocks.includes('rounding-not-configured')}
 						<p

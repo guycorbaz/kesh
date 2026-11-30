@@ -4719,3 +4719,7 @@ settings-email-test-outcome-unknown = Das Ergebnis des Tests ist unbekannt: Die 
 settings-email-test-rate-limited = Ein Test wurde soeben gesendet; warten Sie etwa dreissig Sekunden, bevor Sie es erneut versuchen.
 settings-email-test-error-generic = Der Test konnte nicht verarbeitet werden: Es wird kein Ergebnis behauptet. Versuchen Sie es erneut oder lesen Sie das Protokoll von Kesh.
 tooltip-smtp-not-configured = Der E-Mail-Versand ist nicht konfiguriert (KESH_SMTP_*-Variablen) — siehe Administratorhandbuch.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048) : Hinweise zur Sammelzahlung und zum Eröffnungssaldo ---
+reconciliation-group-rounding-pending = Rundung von { $amount }: Sie wird auf das Rundungskonto gebucht, sobald dieses bestimmt ist.
+bank-accounts-opening-preview-zero-row = Der Betrag darf nicht null sein: Ein Eröffnungssaldo von null erzeugt keine Buchung.

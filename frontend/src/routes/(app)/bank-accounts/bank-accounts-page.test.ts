@@ -1139,11 +1139,13 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		);
 	});
 
-	it('compte existant : « -0 » donne l’avis du montant nul', async () => {
+	it('compte existant : « -0 » donne le refus du montant nul (Story 71-4, #1048)', async () => {
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
 		await fill(await r.findByTestId('row-opening-amount'), '-0');
-		expect((await r.findByTestId('row-opening-preview')).textContent).toContain('Montant nul');
+		expect((await r.findByTestId('row-opening-preview')).textContent).toContain(
+			'Le montant doit être non nul',
+		);
 	});
 
 	// Story 71-4 (#1048, AC5) — au dialogue de ligne, la route dédiée refuse un montant nul :
@@ -1158,7 +1160,7 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 			await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
 			await fill(await r.findByTestId('row-opening-amount'), raw);
 			expect((await r.findByTestId('row-opening-preview')).textContent).toContain(ZERO_LIGNE);
-			expect(r.getByTestId('row-opening-preview').textContent).not.toContain('aucune écriture d'ouverture ne sera passée');
+			expect(r.getByTestId('row-opening-preview').textContent).not.toContain('Montant nul');
 			const bouton = r.getByTestId('opening-confirm-button') as HTMLButtonElement;
 			expect(bouton.disabled).toBe(true);
 			await fireEvent.click(bouton);
