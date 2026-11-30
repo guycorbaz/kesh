@@ -1,6 +1,6 @@
 [package]
 name = "kesh-api"
-version = "0.21.0"
+version = "0.22.0"
 edition.workspace = true
 license.workspace = true
 
@@ -76,6 +76,15 @@ lettre = { version = "0.11", default-features = false, features = [
     "smtp-transport",
     "builder",
 ] }
+# Story 66-1a (#1771, F8) — le seul TYPE `rustls::Error`, pour reconnaître un échec
+# de poignée de main TLS dans la chaîne `source()` d'une erreur de lettre
+# (`mail::echec::classify`). Déjà au Cargo.lock (par lettre, reqwest, sqlx).
+# ⚠️ `default-features = false` est OBLIGATOIRE : les fonctionnalités par défaut
+# (`aws_lc_rs`, `prefer-post-quantum`) entreraient par unification, installeraient un
+# second fournisseur de chiffrement à côté de `ring` et feraient paniquer
+# `ClientConfig::builder()` à l'exécution. `std` porte `impl std::error::Error for
+# rustls::Error`, sans lequel `downcast_ref` ne compile pas.
+rustls = { version = "0.23", default-features = false, features = ["std"] }
 
 # Story 15-13a (#551) — lecture du mot de passe de `DATABASE_URL` pour
 # l'avertissement « mot de passe publié / gabarit ». `url` rend le mot de passe

@@ -569,6 +569,28 @@ impl Config {
         self
     }
 
+    /// Builder **test-only** (Story 66-1a, AC11) : une configuration SMTP complète, pour
+    /// viser un faux serveur et porter l'utilisateur et le mot de passe que l'assainissement
+    /// doit retirer (`from_fields_for_test` pose `smtp_password: None`).
+    #[doc(hidden)]
+    pub fn with_smtp_for_test(
+        mut self,
+        host: &str,
+        port: u16,
+        user: &str,
+        password: &str,
+        from: &str,
+        tls: bool,
+    ) -> Self {
+        self.smtp_host = Some(host.to_string());
+        self.smtp_port = port;
+        self.smtp_user = Some(user.to_string());
+        self.smtp_password = Some(password.to_string());
+        self.smtp_from = Some(from.to_string());
+        self.smtp_tls = tls;
+        self
+    }
+
     /// Retourne une copie avec la locale modifiée (builder pattern pour tests).
     pub fn with_locale(mut self, locale: kesh_i18n::Locale) -> Self {
         self.locale = locale;

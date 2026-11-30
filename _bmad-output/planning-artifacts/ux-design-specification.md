@@ -29,7 +29,7 @@ documentCounts:
 
 ### Vision Projet
 
-Kesh est la première solution de comptabilité suisse open source, gratuite et auto-hébergée. Face aux solutions cloud qui retiennent les données en otage (exportation difficile, dépendance à l'abonnement), aux logiciels desktop vieillissants (Crésus, Banana) et aux outils open source non adaptés au contexte suisse (GnuCash), Kesh offre une alternative moderne, souveraine et accessible.
+Kesh est la première solution de comptabilité suisse open source, gratuite et auto-hébergée. Kesh offre une alternative moderne, souveraine et accessible : des données exportables en une fois et sans dépendance à un abonnement, une application web actuelle, et un outil pensé pour le contexte suisse.
 
 L'application web (SPA Svelte + API Axum + MariaDB) se déploie via docker-compose sur l'infrastructure de l'utilisateur — NAS, VPS ou serveur local. Les données comptables restent intégralement sous contrôle de l'utilisateur.
 
@@ -299,33 +299,34 @@ Chaque étape doit être franchissable sans blocage. L'utilisateur qui arrive à
 
 ## UX Pattern Analysis & Inspiration
 
-### Analyse des Produits Inspirants
+### Analyse des Principes Inspirants
 
-**Bexio (comptabilité suisse cloud) :**
-- Facturation et paiements fluides — le « core loop » quotidien fonctionne bien
+**Facturation et paiements :**
+- Facturation et paiements fluides — le « core loop » quotidien doit fonctionner sans friction
 - Flux de paiement en deux temps : créer au fil de l'eau, envoyer en lot le jour de paiement — pattern naturel et efficace
-- Scan de factures fournisseurs envoyé à Bexio pour traitement — bon concept, mais données chez un tiers
-- Configuration dispersée dans de multiples menus — difficile de trouver où paramétrer
-- Messages d'erreur cryptiques (configuration comptes bancaires)
-- Saisie d'écritures plus complexe que la facturation
-- Export impossible en une fois — compte par compte, sans pièces jointes. Captivité délibérée des données.
-- Licence coûteuse pour un usage partiel
+- Scan de factures fournisseurs : un bon concept, à condition que les données restent chez l'utilisateur
+- Saisie d'écritures : aussi simple que la facturation
 
-**Odoo (ERP modulaire) :**
+**Configuration et export :**
+- Configuration regroupée en un seul endroit, avec des sous-sections claires
+- Messages d'erreur explicites, avec l'action à mener (configuration des comptes bancaires)
+- Export complet en une fois, avec les pièces jointes : la sortie des données reste toujours accessible
+
+**Onboarding et simplicité dans le temps :**
 - Onboarding guidé efficace — bonne première impression
-- Complexité exponentielle avec les modules
-- Leçon : la simplicité doit tenir dans le temps, pas juste le premier jour
+- Complexité maîtrisée à mesure que les fonctions s'ajoutent
+- Principe : la simplicité doit tenir dans le temps, pas juste le premier jour
 
-**Todoist (gestion de tâches) :**
+**Usage quotidien sans fatigue :**
 - Interface épurée, usage quotidien sans fatigue
 - Chaque action est rapide et prévisible
 - Stabilité de l'interface entre versions — confort de la familiarité
 - Modèle de « routine fluide » à transposer au contexte comptable
 
-**Paperless-ngx (gestion documentaire) :**
+**Apprentissage local des classements :**
 - Apprentissage local par classificateur bayésien — le système observe les classements manuels et apprend à suggérer
 - OCR via Tesseract, 100% local, aucune donnée externe
-- Plus on l'utilise, meilleur il devient — rétention par la valeur, pas la captivité
+- Plus on l'utilise, meilleur il devient — rétention par la valeur
 - Modèle directement transposable aux règles d'affectation comptable
 
 ### Patterns UX Transférables
@@ -342,7 +343,7 @@ Les trois flux principaux partagent la même structure :
 
 L'utilisateur apprend ce pattern une fois et le retrouve partout.
 
-**Flux de paiement en deux temps (inspiré Bexio) :**
+**Flux de paiement en deux temps :**
 
 - Temps 1 (au fil de l'eau) : facture reçue → créer un paiement → ajouté à la liste d'attente
 - Temps 2 (jour de paiement) : sélectionner → vérifier → générer pain.001 → upload e-banking
@@ -360,7 +361,7 @@ L'utilisateur apprend ce pattern une fois et le retrouve partout.
   4. Aucune extraction → saisie manuelle
 - Indicateur de source : 🟢 QR Code / 🟡 IA locale / ⚪ Manuel
 
-**Apprentissage local à la Paperless-ngx :**
+**Apprentissage local des classements :**
 
 - Le système observe les affectations manuelles de l'utilisateur
 - Après N affectations similaires, il commence à suggérer
@@ -374,12 +375,12 @@ L'utilisateur apprend ce pattern une fois et le retrouve partout.
 - Mensuel (accès secondaire) : Réconciliation, Écritures manuelles, Rapports
 - Rare (paramètres) : Plan comptable, Configuration, Export
 
-**Configuration centralisée (Anti-Bexio) :**
+**Configuration centralisée :**
 
 - Un seul menu « Paramètres » avec sous-sections claires
 - Pas de chasse au trésor dans N menus dispersés
 
-**Export global en un clic (Anti-Bexio) :**
+**Export global en un clic :**
 
 - Bouton visible dans le menu principal, pas caché dans les paramètres
 - ZIP complet : CSV par table + pièces justificatives + métadonnées
@@ -387,32 +388,32 @@ L'utilisateur apprend ce pattern une fois et le retrouve partout.
 
 ### Anti-Patterns à Éviter
 
-| Anti-pattern | Observé dans | Pourquoi l'éviter |
-|---|---|---|
-| Configuration dispersée | Bexio | L'utilisateur ne trouve pas où paramétrer |
-| Messages d'erreur cryptiques | Bexio | L'utilisateur ne sait pas quoi corriger |
-| Export verrouillé / par compte | Bexio | Captivité délibérée des données |
-| Complexité exponentielle | Odoo | L'utilisateur perd le contrôle |
-| Interface instable | Apps diverses | Perte de repères, méfiance |
-| IA externe sans consentement | Apps diverses | Violation de la souveraineté |
+| Anti-pattern | Pourquoi l'éviter |
+|---|---|
+| Configuration dispersée | L'utilisateur ne trouve pas où paramétrer |
+| Messages d'erreur cryptiques | L'utilisateur ne sait pas quoi corriger |
+| Export verrouillé / par compte | Les données de l'utilisateur ne lui appartiennent plus vraiment |
+| Complexité exponentielle | L'utilisateur perd le contrôle |
+| Interface instable | Perte de repères, méfiance |
+| IA externe sans consentement | Violation de la souveraineté |
 
 ### Stratégie d'Inspiration Design
 
 **À adopter :**
-- Flux facturation/paiement Bexio — benchmark suisse connu
+- Flux de facturation et de paiement fluides — la référence d'un usage suisse courant
 - Flux en deux temps pour les paiements — naturel et efficace
-- Épure et stabilité Todoist — routine quotidienne sans fatigue
-- Apprentissage local Paperless-ngx — intelligence sans compromis
+- Épure et stabilité de l'interface — routine quotidienne sans fatigue
+- Apprentissage local des classements — intelligence sans compromis
 
 **À adapter :**
-- Configuration Bexio → centraliser au lieu de disperser
-- Onboarding Odoo → garder le guidage, contenir la complexité
-- Inbox Paperless-ngx → transposer au contexte factures fournisseurs
+- Configuration → centraliser au lieu de disperser
+- Onboarding → garder le guidage, contenir la complexité
+- Inbox de documents → transposer au contexte factures fournisseurs
 
 **À éviter :**
-- Export verrouillé (Bexio) → export global accessible
-- Messages cryptiques (Bexio) → messages humains avec action
-- Modules explosifs (Odoo) → produit unique, complexité stable
+- Export verrouillé → export global accessible
+- Messages cryptiques → messages humains avec action
+- Modules explosifs → produit unique, complexité stable
 - IA opaque → transparence sur la source des suggestions
 
 ### Architecture Intelligence Locale
@@ -563,13 +564,13 @@ La démonstration qui convainc : le chemin Exploration de l'onboarding. L'utilis
 ### Modèle Mental de l'Utilisateur
 
 **D'où il vient :**
-- Bexio / logiciel cloud → « Je paie un abonnement pour 10% des fonctionnalités, et je ne peux pas récupérer mes données facilement »
-- Crésus / Banana → « Mon logiciel est vieillissant, l'interface date, les mises à jour sont payantes »
+- Un logiciel cloud → « Je voudrais ne plus dépendre d'un abonnement et pouvoir récupérer mes données facilement »
+- Un logiciel de bureau → « Je voudrais une interface actuelle et des mises à jour comprises »
 - Excel → « Je bricole, c'est source d'erreurs, je n'ai pas de bilan propre »
-- GnuCash → « C'est gratuit mais pas adapté à la Suisse, pas de QR Bill, pas de CAMT.053 »
+- Un outil libre généraliste → « C'est gratuit, mais il me faut le QR Bill et le CAMT.053 propres à la Suisse »
 
 **Ce qu'il attend :**
-- Que ça fonctionne comme ce qu'il connaît (Bexio), en mieux
+- Que ça fonctionne comme ce qu'il connaît d'un logiciel comptable courant, en mieux
 - Que ce soit gratuit — pas de « gratuit mais limité » ou « gratuit pendant 30 jours »
 - Que ses données soient chez lui, pas chez un tiers
 - Qu'il n'ait pas besoin d'un diplôme comptable pour s'en servir
@@ -594,15 +595,15 @@ La démonstration qui convainc : le chemin Exploration de l'onboarding. L'utilis
 
 **Patterns établis (90% de l'interface) :**
 - Saisie comptable débit/crédit — pattern universel de la comptabilité
-- Flux facturation — identique à Bexio (benchmark suisse)
+- Flux facturation — l'usage courant en Suisse
 - Tableaux avec tri/filtre/pagination — pattern standard des apps métier
 - Formulaires CRUD classiques — créer, lire, modifier, archiver
 - Navigation par menu latéral ou supérieur — pattern SPA standard
 - Notifications banner/modal — pattern UX standard
 
 **Patterns adaptés (innovation dans le familier) :**
-- Flux de paiement en deux temps — inspiré Bexio, optimisé
-- Inbox factures fournisseurs avec split view — inspiré Paperless-ngx
+- Flux de paiement en deux temps, optimisé
+- Inbox factures fournisseurs avec split view
 - Mode Guidé / Expert — pas nouveau conceptuellement, mais rare dans la comptabilité
 - Onboarding avec chemin démo — peu courant dans les logiciels comptables, différenciateur fort
 

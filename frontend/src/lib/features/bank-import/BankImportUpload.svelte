@@ -503,16 +503,16 @@
 					<table class="w-full table-auto text-sm">
 						<thead>
 							<tr>
-								<th class="text-left">{i18nMsg('bank-import-labels-col-line', 'Ligne')}</th>
-								<th class="text-left">{i18nMsg('bank-import-labels-col-code', 'Code')}</th>
+								<th class="pr-4 text-left">{i18nMsg('bank-import-labels-col-line', 'Ligne')}</th>
+								<th class="pr-4 text-left">{i18nMsg('bank-import-labels-col-code', 'Code')}</th>
 								<th class="text-left">{i18nMsg('bank-import-labels-col-value', 'Valeur')}</th>
 							</tr>
 						</thead>
 						<tbody>
 							{#each errorDetails.lines as line, i (i)}
 								<tr data-testid="bank-import-error-line">
-									<td>{line.line}</td>
-									<td>
+									<td class="pr-4">{line.line}</td>
+									<td class="pr-4">
 										<code>{line.code}</code>
 										<span data-testid="bank-import-error-line-message">{csvLineErrorLabel(line.code)}</span>
 									</td>
@@ -604,16 +604,16 @@
 					<table class="mt-2 w-full table-auto text-sm">
 						<thead>
 							<tr>
-								<th class="text-left">{i18nMsg('bank-import-labels-duplicate-col-index', 'Ligne')}</th>
-								<th class="text-left">{i18nMsg('bank-import-labels-duplicate-col-existing-id', 'ID existant')}</th>
+								<th class="pr-4 text-left">{i18nMsg('bank-import-labels-duplicate-col-index', 'Ligne')}</th>
+								<th class="pr-4 text-left">{i18nMsg('bank-import-labels-duplicate-col-existing-id', 'ID existant')}</th>
 								<th class="text-left">{i18nMsg('bank-import-labels-duplicate-col-key', 'Clé')}</th>
 							</tr>
 						</thead>
 						<tbody>
 							{#each preview.warnings.duplicateLines as dup (dup.newIndex)}
 								<tr data-testid="warning-duplicate-lines-row">
-									<td>{dup.newIndex + 1}</td>
-									<td>{dup.existingTransactionId}</td>
+									<td class="pr-4">{dup.newIndex + 1}</td>
+									<td class="pr-4">{dup.existingTransactionId}</td>
 									<td><code>{dup.key}</code></td>
 								</tr>
 							{/each}
@@ -680,10 +680,10 @@
 					<table class="mt-2 w-full table-auto text-sm">
 						<thead>
 							<tr>
-								<th class="text-left">{i18nMsg('bank-import-labels-uncertain-col-index', 'Ligne')}</th>
-								<th class="text-left">{i18nMsg('bank-import-labels-tx-col-date', 'Date')}</th>
-								<th class="text-left">{i18nMsg('bank-import-labels-tx-col-amount', 'Montant')}</th>
-								<th class="text-left">{i18nMsg('bank-import-labels-tx-col-details', 'Détails')}</th>
+								<th class="pr-4 text-left">{i18nMsg('bank-import-labels-uncertain-col-index', 'Ligne')}</th>
+								<th class="pr-4 text-left">{i18nMsg('bank-import-labels-tx-col-date', 'Date')}</th>
+								<th class="pr-4 text-left">{i18nMsg('bank-import-labels-tx-col-amount', 'Montant')}</th>
+								<th class="pr-4 text-left">{i18nMsg('bank-import-labels-tx-col-details', 'Détails')}</th>
 								<th class="text-left">{i18nMsg('bank-import-labels-uncertain-col-existing-id', 'ID existant')}</th>
 							</tr>
 						</thead>
@@ -693,10 +693,10 @@
 							{#each preview.warnings.uncertainLegacyLines as line (line.newIndex)}
 								{@const tx = preview.transactions[line.newIndex]}
 								<tr data-testid="warning-uncertain-legacy-lines-row">
-									<td>{line.newIndex + 1}</td>
-									<td>{tx ? formatSwissDate(tx.bookingDate) : ''}</td>
-									<td>{tx ? `${tx.amount} ${tx.currency}` : ''}</td>
-									<td>{tx?.details ?? ''}</td>
+									<td class="pr-4">{line.newIndex + 1}</td>
+									<td class="pr-4">{tx ? formatSwissDate(tx.bookingDate) : ''}</td>
+									<td class="pr-4">{tx ? `${tx.amount} ${tx.currency}` : ''}</td>
+									<td class="pr-4">{tx?.details ?? ''}</td>
 									<td>{line.existingTransactionId}</td>
 								</tr>
 							{/each}
@@ -730,16 +730,16 @@
 						<table class="w-full table-auto text-sm">
 							<thead>
 								<tr>
-									<th class="text-left">{i18nMsg('bank-import-labels-col-line', 'Ligne')}</th>
-									<th class="text-left">{i18nMsg('bank-import-labels-col-code', 'Code')}</th>
+									<th class="pr-4 text-left">{i18nMsg('bank-import-labels-col-line', 'Ligne')}</th>
+									<th class="pr-4 text-left">{i18nMsg('bank-import-labels-col-code', 'Code')}</th>
 									<th class="text-left">{i18nMsg('bank-import-labels-col-value', 'Valeur')}</th>
 								</tr>
 							</thead>
 							<tbody>
 								{#each preview.warnings.invalidLines.lines as line, i (i)}
 									<tr data-testid="warning-invalid-lines-row">
-										<td>{line.line}</td>
-										<td>
+										<td class="pr-4">{line.line}</td>
+										<td class="pr-4">
 											<code>{line.code}</code>
 											<span data-testid="warning-invalid-lines-message">{csvLineErrorLabel(line.code)}</span>
 										</td>
@@ -868,16 +868,16 @@
 			<table class="mt-4 w-full table-auto text-sm" data-testid="preview-tx-table">
 				<thead>
 					<tr>
-						<th class="text-left">{i18nMsg('bank-import-labels-tx-col-date', 'Date')}</th>
-						<th class="text-right">{i18nMsg('bank-import-labels-tx-col-amount', 'Montant')}</th>
+						<th class="pr-4 text-left">{i18nMsg('bank-import-labels-tx-col-date', 'Date')}</th>
+						<th class="pr-4 text-right">{i18nMsg('bank-import-labels-tx-col-amount', 'Montant')}</th>
 						<th class="text-left">{i18nMsg('bank-import-labels-tx-col-details', 'Détails')}</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each preview.transactions as tx, i (i)}
 						<tr data-testid="preview-tx-row">
-							<td>{formatSwissDate(tx.bookingDate)}</td>
-							<td class="text-right">{tx.amount} {tx.currency}</td>
+							<td class="pr-4">{formatSwissDate(tx.bookingDate)}</td>
+							<td class="pr-4 text-right">{tx.amount} {tx.currency}</td>
 							<td>{tx.details}</td>
 						</tr>
 					{/each}

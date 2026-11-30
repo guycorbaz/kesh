@@ -11,7 +11,7 @@ doit pouvoir **sortir seule** à la coupure.*
 ## Objet
 
 Au rapprochement, on choisit une ligne du relevé, puis on y **ajoute des factures une à une** ; un total montre la
-**différence** entre le montant du relevé et les factures imputées ; le geste s'enregistre (« comme bexio », Guy,
+**différence** entre le montant du relevé et les factures imputées ; le geste s'enregistre (« comme un logiciel du marché », Guy,
 2026-11-17). Un **crédit** règle des factures **clients**, un **débit** des factures **fournisseur** — jamais les deux ; les
 factures peuvent être de **tiers différents**. Kesh passe **un** règlement, solde et lettre **chaque** facture. Le virement
 entre comptes propres est déjà traité (0.17.6, 34-11b).
@@ -90,7 +90,7 @@ l'écriture entière.
 
 **C-43-13** — *Tombée* : des tiers différents sont admis ; aucune présélection automatique.
 
-**C-43-14 — Interface « comme bexio »** : ligne du relevé → ajout de factures une à une par recherche → total et
+**C-43-14 — Interface « comme un logiciel du marché »** : ligne du relevé → ajout de factures une à une par recherche → total et
 différence → *Enregistrer*. Fiche 43-3.
 
 **C-43-15 — Pas de mélange** clients / fournisseurs : le sens de la transaction choisit la famille.
@@ -214,7 +214,7 @@ la 43-5 sort de la 0.19.0 (C-43-17).
 | **43-1a** | migration (sans la colonne de la 43-5), entités, lettrage par ligne (deux familles), règlement groupé **client** avec différences, dé-rapprochement client, lecture du plafond | `epic/43` | — |
 | **43-1b** | règlement groupé **fournisseur**, dé-rapprochement, détachement | 43-1a au commit T3 | 43-2, 43-3, 43-7 |
 | **43-2** | API, `docs/api-external.md` | 43-1a au commit T3 | 43-1b, 43-3, 43-7 |
-| **43-3** | écran façon bexio, annulation, i18n, manuel utilisateur, E2E | `epic/43` (Vitest sur contrat) ; E2E sur la branche réunie | tout |
+| **43-3** | écran de règlement multi-factures, annulation, i18n, manuel utilisateur, E2E | `epic/43` (Vitest sur contrat) ; E2E sur la branche réunie | tout |
 | ~~43-5~~ | paiements déjà passés — **`backlog`, sortie de la 0.19.0** (C-43-17), vers l'épique « envoyée » de la 0.20.0 | — | — |
 | **43-6** | refus de la réimputation d'une facture réglée en groupe (42-1) | branche réunie 42-1 + 43-1a | en dernier |
 | **43-7** | réglage du plafond (API, écran, audit) | 43-1a au commit T1 | tout |

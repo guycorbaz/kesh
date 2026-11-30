@@ -328,6 +328,13 @@ async fn creer_ecriture(
     (status, resp.json().await.unwrap_or(Value::Null))
 }
 
+/// #908 : la date au format suisse `JJ.MM.AAAA`, construite **sans** passer par
+/// `kesh_i18n::format_date` (qu'elle contrôle, du dehors).
+fn jj_mm_aaaa(d: NaiveDate) -> String {
+    use chrono::Datelike;
+    format!("{:02}.{:02}.{}", d.day(), d.month(), d.year())
+}
+
 // ---------------------------------------------------------------------------
 // AC 2 — le seuil est INCLUSIF
 // ---------------------------------------------------------------------------
@@ -359,8 +366,8 @@ async fn le_seuil_du_verrou_est_inclusif(pool: MySqlPool) {
     // livres sont fermés envoie l'utilisateur deviner.
     let message = body["error"]["message"].as_str().unwrap_or_default();
     assert!(
-        message.contains(&borne.to_string()),
-        "le message doit nommer la borne, or il dit : {message}"
+        message.contains(&jj_mm_aaaa(borne)),
+        "le message doit nommer la borne au format JJ.MM.AAAA, or il dit : {message}"
     );
 
     // Le lendemain de la borne : accepté.
@@ -395,11 +402,14 @@ async fn period_locked_carries_its_bounds_in_details_869(pool: MySqlPool) {
         tentee.to_string(),
         "{body}"
     );
-    // Le message d'aujourd'hui, inchangé (fr-CH, `journal-entries-period-locked`).
+    // #908 : le message (fr-CH, `journal-entries-period-locked`) dit les dates au
+    // format suisse ; les `details` ci-dessus restent en ISO.
     assert_eq!(
         body["error"]["message"],
         format!(
-            "Les écritures sont verrouillées jusqu'au {borne} ; celle-ci est datée du {tentee}."
+            "Les écritures sont verrouillées jusqu'au {} ; celle-ci est datée du {}.",
+            jj_mm_aaaa(borne),
+            jj_mm_aaaa(tentee)
         ),
         "{body}"
     );

@@ -1320,7 +1320,18 @@ const ATTENDU = {
 	// Fusion de la 0.20.1 (2026-11-28) : 3971 (49-2) + 14 (64-1, 3965 → 3979) = **3985**, relevé par la garde.
 	// Reprise de la 0.20.1 (v0.20.1, 287deea33) dans epic/53-ecritures-justes (2026-11-28) : les deux côtés gardés ;
 	// 3985 (main) + 22 (Epic 53 et 63, de 3958 à 3980 de leur côté) = **4007**, à confirmer par la garde.
-	sitesTotal: 4007,
+	// Story 58-4 (2026-11-28, #324, #861, #339) : **3985 → 4023** (+38, « expected 4023 to be 3985 ») —
+	// la coque +3 (placeholder, pied de page de `(app)` et d'onboarding) ; `JournalEntryForm` +1 (un site devient
+	// deux appels à clé littérale, `sitesNonResolus` inchangé) ; la liste des factures +32 (`<title>`, `h1`, bouton,
+	// cinq libellés de filtre et deux placeholders, quatre options, « Réinitialiser », chargement, liste vide,
+	// six en-têtes, trois `aria-label`, deux clés de pluriel, « Précédent » et « Suivant », message de plage,
+	// message de suppression) ;
+	// `invoices/new` +2 (`<title>`, `h1`) ; 0 pour #873, #908, #1049, #1491, #844.
+	// Fusion dans release/2026-12-01 (2026-11-29) : 4007 (main, v0.21.0) + 38 (Epic 65, 3985 → 4023) = **4045**, à confirmer par la garde.
+	// Story 66-1b (#1771) : **3985 → 4011** (+26 : `EmailTestSection.svelte` — huit libellés de `kind`, onze textes d'écran,
+	// sept messages de résultat et de refus), relevé par la garde (« expected 4011 to be 3985 »).
+	// Fusion de l'Epic 66 dans release/2026-12-01 (2026-11-30) : 4045 (main + Epic 65) + 26 (Epic 66, 3985 → 4011) = **4071**, à confirmer par la garde.
+	sitesTotal: 4071,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
