@@ -1,0 +1,105 @@
+# Story 71-4 : Frontend — formulaires d'écriture, de facture, de règlement groupé et de solde d'ouverture (#1183, #1191, #1232, #1419, #1048, #1072)
+
+Status: drafted
+
+*Fiche rédigée le 2026-11-30 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-4-formulaires`, branche `story/71-4-formulaires` (clé de `sprint-status.yaml` : `71-4-formulaires-frontend`), partie de `epic/71-corrections-0204` = `6b05e703b`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-71-corrections-0204.md`. Release visée : vendredi 2026-12-04. **Aucune migration, aucune règle métier changée, aucun changement d'API** : frontend et catalogues i18n seuls, aucune route ne bouge ; aucun effet sur un compte ou une écriture (les envois restent bloqués ou refusés exactement comme avant). Six issues, toutes P4 : les cinq de l'epic, plus **#1232**, venue de la 71-2 (même fichier que #1191).*
+
+## Story
+
+En tant qu'utilisateur qui saisit une écriture, une facture, un règlement groupé ou un solde d'ouverture, je veux que chaque message d'erreur disparaisse quand je corrige son champ, qu'une cause n'affiche pas deux messages, que le libellé « Contact » désigne son champ et que les avis du règlement groupé et du solde d'ouverture ne se contredisent plus, afin de ne jamais lire un message périmé ni confirmer un geste que l'écran sait refusé.
+
+## Ce qui se lit au code (`6b05e703b`)
+
+Les six défauts existent ; aucune issue n'est déjà corrigée ; aucune ne révèle une règle métier, une migration ni un changement d'API.
+
+### #1183 — « Ligne incomplète » s'ajoute au message d'un montant refusé
+
+`frontend/src/lib/features/journal-entries/JournalEntryForm.svelte:1197-1203` : `{:else if status === 'partial'}` affiche « Ligne incomplète » (`journal-entry-form-incomplete-line`). `lineStatuses` vient de `classifyLine` (`balance.ts:262-290`), qui rend `'partial'` dès qu'un des deux montants ne se lit pas (`:278`) ; en parallèle `lineProblems` (`:624`, `lineAmountProblem`, `balance.ts:128`) rend `'ambiguous'` ou `'unreadable'`, et les messages propres s'affichent aux `:1233` et `:1246`. Pour un montant refusé, les deux blocs s'affichent. Remède : la branche « Ligne incomplète » exige `lineProblems[i] === null`.
+
+### #1191 — le bandeau d'erreur de la facture reste après la correction
+
+`frontend/src/lib/components/invoices/InvoiceForm.svelte` : `errorMsg` (`:276`) est posé au refus de `validateClient()` (`:741-743`) et remis à `''` seulement à l'envoi suivant (`:740`, `:480`, `:579`, `:894`) ; le bandeau (`:914-921`, `data-testid="invoice-form-error"`) ne se recalcule jamais. Seul le refus D4 (client non choisi) se retire déjà seul (`onContactDraftChange`, `:189`). `errorMsg` porte aussi des refus du **serveur** (`:763`, `:770`, `:802`, `:837`) qui, eux, ne doivent pas disparaître à la frappe.
+
+### #1232 — « Contact » ne désigne aucun champ
+
+`InvoiceForm.svelte:933` : `<label … for="invoice-contact">Contact</label>` ; aucun élément ne porte `id="invoice-contact"` (`grep -n invoice-contact` : le `for` seul, plus `invoice-contact-unresolved-error`). `ContactPicker.svelte` (`lib/components/invoices/`, `$props`, `:44-50`) rend un `<Input>` sans `id` (`:315`). Le texte « Contact » est en français en dur alors que la clé `invoice-form-contact` existe dans les quatre catalogues (`messages.ftl:661`) et n'est **employée nulle part** (`grep -rn "invoice-form-contact" frontend/src` : vide). Le libellé n'est donc pas « Client », comme dit l'issue, mais « Contact » : le défaut d'accessibilité est le même.
+
+### #1419 — « Arrondi … passé au compte d'arrondi » sans compte désigné
+
+`lib/features/reconciliation/GroupSettlementModal.svelte:929-937` (clé `reconciliation-group-rounding-info`, `messages.ftl:1856`) affiche la phrase dès que `decomposition.rounding !== 0n`, puis, dessous, `blocks.includes('rounding-not-configured')` (`:938`, de `submitBlocks`, `roundingDesignated`, `:201`) ajoute « Aucun compte de différences d'arrondi n'est désigné ». Les deux phrases se contredisent quand aucun compte n'est désigné ; aucun effet sur les livres (l'enregistrement reste retenu). `designated === null` (réglages pas encore chargés) donne `roundingDesignated: null` : à traiter (D2).
+
+### #1048 — l'aperçu d'un solde nul annonce « aucune écriture » puis le serveur refuse
+
+`routes/(app)/bank-accounts/+page.svelte:1022-1027` (snippet partagé `openingFields(prefix)`, rendu à `:1371` avec `'form'` et à `:1737` avec `'row'`) : pour un montant nul l'aperçu dit « Montant nul : aucune écriture d'ouverture ne sera passée » (`bank-accounts-opening-preview-zero`). C'est exact à la **création** (`parse_opening_balance`, `routes/bank_accounts.rs:1149-1168`, accepte zéro et ne passe rien). Au **dialogue de ligne**, la route dédiée refuse le zéro (`enter_opening_balance`, `bank_accounts.rs:1697-1710`, `parse_opening_balance(…)?.ok_or_else(invalid_opening_amount)` → `OPENING_COMPLEMENT_INVALID_AMOUNT`), alors que `confirmOpeningBalance` (`:444-453`) ne bloque que `null`/illisible et que le bouton `opening-confirm-button` (`:1743-1750`) n'est désactivé que pendant l'envoi : l'utilisateur lit l'aperçu, confirme, et reçoit l'erreur. Le manuel (`user-manual.tex:3185` et son PDF) décrit l'aperçu du zéro pour la création.
+
+### #1072 — l'erreur du solde d'ouverture reste après la correction de la saisie
+
+Même page : `formError` (création, posé à `:719-721` ; il sert aussi à d'autres refus : carte `:501-508`, QR-IBAN `:698`, serveur `:796`, `:857`) et `openingError` (dialogue de ligne, `:450`, `:473`) ne sont remis à `null` qu'au geste suivant (`:388`, `:393`, `:435`, `:445`, `:619`, `:709`). Corriger le montant ou le sens ne les efface pas. Comportement antérieur à la 35-6, non une régression.
+
+## Décisions
+
+- **D1 (#1183).** Le correctif est une condition de rendu, sans toucher à `classifyLine` (qui reste `'partial'` : la ligne n'est pas envoyable) ; « Ligne incomplète » reste pour un compte ou un montant manquant, un montant nul ou négatif, un débit et un crédit ensemble.
+- **D2 (#1419).** Quand `blocks.includes('rounding-not-configured')`, la phrase d'information devient la clé neuve `reconciliation-group-rounding-pending` : « Arrondi de { $amount } : il sera passé au compte d'arrondi dès que celui-ci sera désigné. » (quatre catalogues) ; sinon, la phrase actuelle. Tant que `designated === null` (chargement), on garde la phrase actuelle : `rounding-not-configured` n'est posée qu'une fois les réglages lus (`roundingDesignated === false`) ; à vérifier au test de ce cas.
+- **D3 (#1048).** Au dialogue de ligne seul (`prefix === 'row'`), un montant nul affiche la clé neuve `bank-accounts-opening-preview-zero-row` : « Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture. » ; `confirmOpeningBalance` retient le zéro avec la même phrase (au même rang que `openingAmountRefusal`, garde de défense), et le bouton est désactivé tant que la saisie est nulle. La création garde son aperçu actuel.
+- **D4 (#1191).** `InvoiceForm` mémorise l'**origine client** du bandeau (un drapeau posé quand `errorMsg` vient de `validateClient`) ; tant que le drapeau est levé, un `$effect` rappelle `validateClient()` : `null` efface le bandeau et le drapeau, un autre message le remplace. Un refus du serveur ne lève jamais le drapeau et reste jusqu'à l'envoi suivant. Le recontrôle d'`onSubmit` et le retrait du refus D4 (`:189`) se réduisent à ce mécanisme ou s'y accordent (une seule source de vérité).
+- **D5 (#1072).** L'effacement se fait à la saisie du montant et au changement du sens, **seulement** pour une erreur née de la lecture de l'opening (`openingAmountRefusal`) : un refus de carte, de QR-IBAN ou du serveur reste. Réalisation au choix du développeur (message dérivé de la saisie courante, ou effacement conditionné) ; `openingError` (dialogue de ligne) est entièrement lié à la saisie et au serveur : effacé à la saisie.
+- **D6 (#1232).** `ContactPicker` reçoit une propriété facultative `id` posée sur son `<Input>` ; `InvoiceForm` passe `id="invoice-contact"` et le libellé emploie `i18nMsg('invoice-form-contact', 'Contact')`. Les autres consommateurs (`routes/(app)/invoices/+page.svelte`, `invoices/due-dates/+page.svelte`) ne passent rien : sans changement.
+- **D7. Dépendance et fichiers communs.** `GroupSettlementModal.svelte` est aussi touché par la 71-2 (#1020, `:915`) : le second arrivé résout en gardant les deux intentions.
+
+## Critères d'acceptation
+
+- **AC1 (#1183).** Une ligne dont le montant est « ambigu » ou « illisible » n'affiche que le message du montant ; une ligne sans compte, ou sans montant, affiche encore « Ligne incomplète ».
+- **AC2 (#1191).** Après un refus client (« Ligne 1 : prix unitaire ambigu »), corriger la ligne fait disparaître le bandeau sans envoi ; corriger une ligne mais en laisser une autre fautive remplace le message ; un refus du serveur reste affiché à la frappe.
+- **AC3 (#1232).** Un clic sur le libellé « Contact » place le curseur dans le champ ; le champ est nommé par ce libellé (`getByLabelText`), dans la langue de l'interface.
+- **AC4 (#1419).** Sans compte d'arrondi désigné, la fenêtre ne dit plus « passé au compte d'arrondi » ; avec un compte désigné, la phrase est inchangée ; l'avertissement « Aucun compte… » et le blocage de l'enregistrement sont inchangés.
+- **AC5 (#1048).** Au dialogue de ligne, un montant nul affiche la phrase de refus, le bouton de confirmation est désactivé, aucune requête ne part ; à la création, l'aperçu du zéro est inchangé.
+- **AC6 (#1072).** Après un refus du montant (ambigu, illisible, négatif), corriger la saisie efface le message à la création comme au dialogue de ligne ; une erreur de carte, de QR-IBAN ou du serveur ne s'efface pas à la frappe du montant.
+- **AC7.** Aucun fichier Rust, de migration ou de route touché ; quatre catalogues pour chaque clé neuve (G9) ; `sitesTotal` de `i18n-keys.test.ts` recompté depuis la source avec son périmètre ; le manuel est contrôlé contre le code (Tâches 6).
+
+## Tests à écrire, et la preuve du rouge
+
+Chaque test se montre **rouge sur `6b05e703b`** avant le correctif.
+
+1. `JournalEntryForm` : une ligne avec un compte et `1.234` au débit (ambigu) → `journal-entry-line-…` du montant présent, « Ligne incomplète » absent ; même chose pour un montant illisible ; une ligne sans compte → présent.
+2. `InvoiceForm` : refus de prix ambigu à l'envoi → bandeau ; correction du prix → bandeau absent sans nouvel envoi ; deux lignes fautives, une corrigée → message de l'autre ; refus serveur simulé → bandeau stable à la frappe.
+3. `ContactPicker.test.ts` / `InvoiceForm` : `getByLabelText` du libellé « Contact » désigne le champ (id transmis).
+4. `GroupSettlementModal` : arrondi non nul, `roundingAccountId` nul → ni « passé au compte d'arrondi » ni contradiction, la phrase « dès que celui-ci sera désigné » ; compte désigné → phrase d'origine ; réglages en chargement → phrase d'origine.
+5. Page des comptes bancaires : dialogue de ligne, montant `0` → phrase de refus, bouton désactivé, `enterOpeningBalance` jamais appelée ; création, `0` → aperçu d'origine.
+6. Page des comptes bancaires : création et dialogue de ligne, saisie `1.234` puis envoi refusé, puis `1'234` → message absent ; erreur de carte conservée à la frappe du montant.
+
+## Tâches
+
+1. [ ] Tests rouges (1 à 6) commités avec la preuve du rouge.
+2. [ ] #1183 : condition de rendu.
+3. [ ] #1191, #1232 : `InvoiceForm`, `ContactPicker` (`id`), libellé par la clé existante.
+4. [ ] #1419 : clé neuve en quatre catalogues (bloc de l'Epic 71, en queue des `messages.ftl`), condition de rendu.
+5. [ ] #1048, #1072 : page des comptes bancaires, clé neuve en quatre catalogues.
+6. [ ] **Manuel contre le code** (PDF aplati : `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' '`, puis `grep -F`) : relevés à la fiche : `user-manual.tex:3185` (aperçu du solde nul : préciser que, au dialogue de ligne, un solde nul est refusé), `:4140` (« Arrondi de … passé au compte d'arrondi » : dire que la phrase change tant qu'aucun compte n'est désigné), le formulaire de facture et la saisie d'écriture (grep « Ligne incomplète », « bandeau » : aucun relevé au 2026-11-30, à reconfirmer). `.tex` FR et jumeaux DE, IT, EN ; aucun PDF commité.
+7. [ ] `sitesTotal` recompté ; propagation : `grep -rnF "Ligne incomplète"`, `grep -rn "rounding-info"`, `grep -rn "opening-preview-zero"` sur les sources, catalogues, tests et manuels.
+8. [ ] Recette visuelle, gates.
+
+## Gates
+
+Gate ciblé en cours de boucle : `cd frontend && npm run check && npm run lint-i18n-ownership && npx vitest run <fichiers touchés>` ; `cargo test -p kesh-api --test textes_coherents` (G9, G26) quand un `.ftl` bouge. Gate complet et **E2E complet** à la clôture, au dernier commit de code, base remise à zéro. Aucun nom de logiciel ni d'entreprise tiers (G26).
+
+## Recette visuelle
+
+Captures de chaque état, thème clair, base de démonstration, hors dépôt (`kesh-gate-logs/71-4/captures/`) : écriture manuelle avec un montant ambigu (un seul message) et avec un compte manquant (« Ligne incomplète ») ; facture avec le bandeau avant et après la correction de la ligne ; clic sur le libellé « Contact » (curseur dans le champ) ; règlement groupé avec arrondi, sans puis avec compte désigné ; dialogue de solde d'ouverture de ligne avec `0` (refus, bouton désactivé) et formulaire de création avec `0` ; erreur du montant avant et après la correction, dialogue et création.
+
+## Note de version
+
+*Formulaires : un seul message par montant refusé, bandeau de facture qui se retire à la correction, libellé « Contact » relié à son champ, avis d'arrondi du règlement groupé et solde d'ouverture nul cohérents avec le serveur.*
+
+## Dev Notes
+
+- Aucune migration, route ni crate Rust ; pas de CHANGELOG ; aucun PDF de manuel commité.
+- `OPENING_COMPLEMENT_INVALID_AMOUNT` reste l'autorité : l'écran n'anticipe que le refus du zéro, que `bank_accounts.rs:1697-1710` documente.
+- Le dialogue de ligne et la création partagent le snippet `openingFields` : toute condition se pose sur `prefix`.
+
+## Validation P1
+
+*(section écrite à la passe)*
+
+## Change Log
+
+- 2026-11-30 : fiche créée (Sonnet 5.5). Cinq issues de l'epic retenues ; **#1232 ajoutée** depuis la 71-2 (même fichier que #1191, tient les cinq modules de la règle de splitting).
