@@ -2885,7 +2885,9 @@ async fn lot_serveur_lent_les_factures_au_dela_du_budget_sont_non_tentees(pool: 
     assert_eq!(acceptees + e.len(), 3, "toute facture est rendue : {body}");
     assert!(acceptees >= 1, "la première, sous le budget, part : {body}");
     assert!(
-        !e.is_empty() && e.iter().all(|(_, code, skipped)| code == "SMTP_SEND_FAILED" && *skipped),
+        !e.is_empty()
+            && e.iter()
+                .all(|(_, code, skipped)| code == "SMTP_SEND_FAILED" && *skipped),
         "les factures au-delà du budget sont non tentées : {body}"
     );
     assert_eq!(

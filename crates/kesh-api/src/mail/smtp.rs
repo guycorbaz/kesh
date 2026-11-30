@@ -34,8 +34,8 @@ pub struct SmtpMailer {
     from: Mailbox,
     transport: AsyncSmtpTransport<Tokio1Executor>,
     ttl_minutes: i64,
-    /// Story 66-1a (F7) — les échéances de Kesh de l'e-mail d'essai (les envois de
-    /// factures et de rappels n'en ont pas encore : #1784).
+    /// Les échéances de Kesh : celles de l'e-mail d'essai (Story 66-1a, F7), celle de
+    /// l'envoi métier (`envoi_complet`, Story 71-1a, #1784) et le budget d'un lot (`lot`).
     echeances: Echeances,
 }
 
@@ -231,6 +231,30 @@ impl SmtpMailer {
     }
 }
 
+impl SmtpMailer {
+    /// Story 71-1a (#1784) — **l'unique site** d'envoi métier : `transport.send` sous
+    /// l'échéance de Kesh ([`Echeances::envoi_complet`]). lettre ne borne que la connexion
+    /// TCP : sans elle, un serveur qui accepte puis se tait fait attendre sans fin.
+    ///
+    /// À l'échéance : `AppError::SmtpSendTimeout` (même réponse HTTP que `SmtpSendFailed`,
+    /// mais reconnaissable par le lot sans recherche de sous-chaîne). Les envois métier
+    /// n'appellent pas [`classify`] (promesse de #1772). **Angle mort assumé** : une échéance
+    /// atteinte après l'acceptation de `DATA` mais avant la réponse finale laisse un e-mail
+    /// *peut-être parti* alors que Kesh l'annonce en échec — au pire un doublon, jamais une
+    /// écriture fausse (c'est déjà le cas d'une coupure réseau).
+    async fn envoyer_sous_echeance(&self, message: Message) -> Result<(), AppError> {
+        let duree = self.echeances.envoi_complet;
+        match avec_echeance(Some(SmtpPhase::Envoi), duree, self.transport.send(message)).await {
+            Err(_echeance) => Err(AppError::SmtpSendTimeout(format!(
+                "send: timeout (échéance de Kesh : {} s)",
+                duree.as_secs_f64()
+            ))),
+            Ok(Err(e)) => Err(AppError::SmtpSendFailed(format!("send: {e}"))),
+            Ok(Ok(_)) => Ok(()),
+        }
+    }
+}
+
 impl Mailer for SmtpMailer {
     fn send_password_reset<'a>(
         &'a self,
@@ -240,22 +264,14 @@ impl Mailer for SmtpMailer {
     ) -> MailFuture<'a> {
         Box::pin(async move {
             let email = self.build_message(to, reset_url, locale)?;
-            self.transport
-                .send(email)
-                .await
-                .map_err(|e| AppError::SmtpSendFailed(format!("send: {e}")))?;
-            Ok(())
+            self.envoyer_sous_echeance(email).await
         })
     }
 
     fn send_email<'a>(&'a self, email: &'a OutgoingEmail) -> MailFuture<'a> {
         Box::pin(async move {
             let message = self.build_outgoing_message(email)?;
-            self.transport
-                .send(message)
-                .await
-                .map_err(|e| AppError::SmtpSendFailed(format!("send: {e}")))?;
-            Ok(())
+            self.envoyer_sous_echeance(message).await
         })
     }
 
