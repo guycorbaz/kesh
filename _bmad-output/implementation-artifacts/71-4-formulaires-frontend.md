@@ -48,7 +48,7 @@ Même page : `formError` (création, posé à `:719-721` ; il sert aussi à d'au
 
 ## Critères d'acceptation
 
-- **AC1 (#1183).** Une ligne dont le montant est « ambigu » ou « illisible » n'affiche que le message du montant ; une ligne sans compte, ou sans montant, affiche encore « Ligne incomplète ».
+- **AC1 (#1183).** Une ligne dont le montant est « ambigu » ou « illisible » n'affiche que le message du montant ; une ligne sans compte au montant lisible, ou sans montant, affiche encore « Ligne incomplète » (sans compte **et** à montant refusé : seul le message du montant, choix assumé de D1).
 - **AC2 (#1191).** Après un refus client (« Ligne 1 : prix unitaire ambigu »), corriger la ligne fait disparaître le bandeau sans envoi ; corriger une ligne mais en laisser une autre fautive remplace le message ; un refus du serveur reste affiché à la frappe.
 - **AC3 (#1232).** Sur les trois écrans (formulaire de facture, liste des factures, échéancier), un clic sur le libellé « Contact » place le curseur dans le champ ; le champ est nommé par ce libellé (`getByLabelText`), dans la langue de l'interface.
 - **AC4 (#1419).** Sans compte d'arrondi désigné, la fenêtre ne dit plus « passé au compte d'arrondi » ; avec un compte désigné, la phrase est inchangée ; l'avertissement « Aucun compte… » et le blocage de l'enregistrement sont inchangés.
@@ -73,11 +73,11 @@ Chaque test se montre **rouge sur `6b05e703b`** avant le correctif.
 
 1. [ ] Tests rouges (1 à 6) commités avec la preuve du rouge.
 2. [ ] #1183 : condition de rendu.
-3. [ ] #1191, #1232 : `InvoiceForm`, `ContactPicker` (`id`), libellé par la clé existante.
+3. [ ] #1191, #1232 : `InvoiceForm`, `ContactPicker` (`id`), libellé par la clé existante ; et les deux autres écrans : `routes/(app)/invoices/+page.svelte:338-339` (`id="invoice-contact-filter"`) et `routes/(app)/invoices/due-dates/+page.svelte:517-520` (`id="dd-contact"`).
 4. [ ] #1419 : clé neuve en quatre catalogues (bloc de l'Epic 71, en queue des `messages.ftl`), condition de rendu.
 5. [ ] #1048, #1072 : page des comptes bancaires, clé neuve en quatre catalogues.
-6. [ ] **Manuel contre le code** (PDF aplati : `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' '`, puis `grep -F`) : relevés à la fiche : `user-manual.tex:3185` (la création : aperçu du zéro inchangé) et `:3193` (le dialogue de ligne, « ouvre le même champ […] Outre les refus ci-dessus » : c'est là que va le refus du solde nul), `:4140` (« Arrondi de … passé au compte d'arrondi » : dire que la phrase change tant qu'aucun compte n'est désigné), le formulaire de facture et la saisie d'écriture (grep « Ligne incomplète », « bandeau » : aucun relevé au 2026-11-30, à reconfirmer). `.tex` FR et jumeaux DE, IT, EN ; aucun PDF commité.
-7. [ ] `sitesTotal` recompté ; propagation : `grep -rnF "Ligne incomplète"`, `grep -rn "rounding-info"`, `grep -rn "opening-preview-zero"` sur les sources, catalogues, tests et manuels.
+6. [ ] **Manuel contre le code** (PDF aplati : `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' '`, puis `grep -F`) : relevés à la fiche : `user-manual.tex:3185` (la création : aperçu du zéro inchangé) et `:3193` (le dialogue de ligne, « ouvre le même champ […] Outre les refus ci-dessus » : c'est là que va le refus du solde nul), `:4140` (« Arrondi de … passé au compte d'arrondi » : dire que la phrase change tant qu'aucun compte n'est désigné), le formulaire de facture et la saisie d'écriture (grep « Ligne incomplète », « bandeau » : aucun relevé au 2026-11-30, à reconfirmer). `.tex` FR seul (`docs/manual/{de,en,it}/` ne contiennent que `README.md`) ; aucun PDF commité.
+7. [ ] `sitesTotal` recompté ; propagation : `grep -rn 'for="' frontend/src` croisé avec les `id` de chaque `ContactPicker` (aucun `for` orphelin), `grep -rnF "Ligne incomplète"`, `grep -rn "rounding-info"`, `grep -rn "opening-preview-zero"` sur les sources, catalogues, tests et manuels.
 8. [ ] Recette visuelle, gates.
 
 ## Gates
@@ -142,6 +142,7 @@ Remédiation de la P2 relue au code (`44437a94d`), **confirmée** : `invoices/+p
 
 ## Change Log
 
+- 2026-11-30 : étape 0 du développement : les trois LOW de la P3 (Y1 à Y3) corrigés en un lot (AC1, tâches 3, 6, 7), prémisses relues au code.
 - 2026-11-30 : validation P3 (Sonnet 5.5) : 0/0/0/3, aucun finding au-dessus de LOW ; les trois LOW (Y1 à Y3) restent à corriger en un lot.
 - 2026-11-30 : validation P2 (Opus) : remédiée (W1 à W4, 0/0/1/3 ; W1 : #1232 étendue aux deux autres sites, `invoices/+page.svelte:338` et `due-dates/+page.svelte:517`, un test par site ; W2 : cas assumé en D1 ; W3 : cinq modules, `kesh-i18n` compris ; W4 : manuel `:3193`).
 - 2026-11-30 : validation P1 (Sonnet 5.5) 0/0/1/1, remédiée (V1, V2). Fiche créée (Sonnet 5.5). Cinq issues de l'epic retenues ; **#1232 ajoutée** depuis la 71-2 (même fichier que #1191, tient les cinq modules de la règle de splitting).
