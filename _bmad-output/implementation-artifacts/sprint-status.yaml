@@ -1365,7 +1365,7 @@ development_status:
 
   # 2026-11-28 — Epic 66 « Administration et menu » : release intermédiaire du mardi 2026-12-01 (décision du Project
   # Lead du 2026-11-28) ; aucune migration ; `_bmad-output/planning-artifacts/epic-66-administration-menu.md`.
-  epic-66: in-progress  # 2026-11-29 rouvert pour la 66-3 (#1802, décision du Project Lead) ; avant : 66-1a, 66-1b, 66-2 closes ; gate complet de la branche vert (idefix, run 20261129-113535 : test-fast, gate-ci, front verts ; E2E = les sept KF-029 seuls)
+  epic-66: ready-for-release  # 2026-11-30 prêt : 66-3 close et fusionnée (gate idefix vert) ; avant : 66-1a, 66-1b, 66-2 closes ; gate complet de la branche vert (idefix, run 20261129-113535 : test-fast, gate-ci, front verts ; E2E = les sept KF-029 seuls)
   66-1-email-essai: split  # 2026-11-28 découpée en 66-1a et 66-1b (décision du Project Lead), après P1 Sonnet 0/4/6/6 et P2 Opus 0/1/5/9 remédiées. — #1771 (CR, P2) : e-mail d'essai, Administrateur seul (D1, D2), saisie libre (D3), QR-facture spécimen (D4)
   66-1a-email-essai-backend: done  # 2026-11-29 close (revue P1 Sonnet 0/0/0/6 → P2 ciblée Haiku 0/0/0/2 ; gate idefix vert). — #1771 : filigrane, spécimen, route, transport et échéance, classification et assainissement dans mail/, audit, api-external ; validation close au plafond (P8) le 2026-11-28, recontrôle à l'étape 0 du développement
   66-1b-email-essai-ecran: done  # 2026-11-29 close (P1 Sonnet 0/0/0/5 → P2 Haiku 0/0/1/0 → P3 Sonnet 0/0/0/2 ; gate idefix vert). — 2026-11-29 développement terminé (review) — #1771 : écran des paramètres, Vitest, E2E, manuels, recette visuelle (Mailpit), notes de version ; dépend de la 66-1a ; validation à partir de la P1
