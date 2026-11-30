@@ -1,6 +1,6 @@
 # Story 66-3-noms-tiers-hors-depot : Aucun nom de logiciel ou d'entreprise tiers dans les fichiers publics, et une garde (#1802)
 
-Status: review
+Status: done (close le 2026-11-30 ; revue P1 Sonnet 0/0/1/5 corrigés ; P2 ciblée Haiku 0/0/0/4 ; gate complet idefix vert à 9d1d90cd5)
 
 <!-- Fiche écrite par bmad-create-story le 2026-11-29 (Sonnet 5.5). Validations : voir le Change Log. Cette fiche, archive de `_bmad-output/`, peut nommer les logiciels : c'est la liste de la garde. Les issues, les commits et la PR ne les nomment pas. -->
 
@@ -205,3 +205,5 @@ Passe P3 (Sonnet 5.5, contexte frais, revue adversariale de la remédiation de l
 - **D-PL4 — `planning-artifacts/` se réécrit aussi** (P2-1) : les documents de planification de `_bmad-output/planning-artifacts/` (PRD, spécification UX, `epics.md`, fichiers d'epic) ne nomment ni ne jugent ; seuls `_bmad-output/implementation-artifacts/` (fiches, rétrospectives : archives de travail), `_bmad/` et `.claude/` restent exclus de la garde. Sites à l'inventaire : B-bis.
 - **D-PL5 — Aucun nom en clair dans la garde** (P2-6) : la garde porte une liste d'empreintes SHA-256 de mots normalisés, calcule celle de chaque mot des fichiers contrôlés et la compare ; les noms (présents et de prévoyance) ne figurent que dans cette fiche. Il s'ensuit que le fichier de la garde est contrôlé comme les autres (P2-5). Mise en œuvre : D5, AC2, AC3.
 - **D-PL3 — CHANGELOG publié** : neutralisation du nom seul, sans exemption ni réécriture du reste de l'entrée.
+
+- 2026-11-30 : **story close** (orchestrateur). Revue de code P1 (Sonnet) 0/0/1/5, corrigés à `9d1d90cd5` ; P2 ciblée (Haiku) 0/0/0/4 : LOW 1 et 2 (chiffres de la garde au Dev Agent Record) — chiffres à jour ci-après ; LOW 3 (retour à la ligne d’un commentaire de `routes/invoices.rs:1029`) laissé, pour ne pas relancer le gate pour un mot ; LOW 4 (noms dans la fiche) admis par D-PL5 (la fiche est l’archive de la liste). Gate complet idefix (run `20261129-222400`, tête `9d1d90cd5`) : test-fast 7079 passés, gate-ci et front verts ; E2E 581 passés, 7 échecs = les sept de la KF-029, aucune pollution. G26 : 9,8 s au gate local (`textes_coherents` 38/38).
