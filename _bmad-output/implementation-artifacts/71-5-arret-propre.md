@@ -1,6 +1,6 @@
 # Story 71-5-arret-propre : Arrêt propre de kesh-api sur SIGTERM et Ctrl-C (#1807)
 
-Status: ready-for-dev (fiche écrite le 2026-11-30, Sonnet 5.5 ; validation P1 faite et remédiée, voir plus bas)
+Status: review (développement terminé le 2026-11-30, Sonnet 5.5 ; gate complet distant à lire au run.log ; revue de code à lancer)
 
 ## Story
 
@@ -75,4 +75,11 @@ Prémisses vérifiées sans écart : sauvegarde déjà en `.partial` puis `renam
 
 ## Dev Agent Record
 
-(À remplir au développement.)
+Développement (Sonnet 5.5, 2026-11-30), commit de code `2d58ad28a`.
+
+- Réalisé : `arret.rs` (`DELAI_ARRET` 8 s, `attendre_signal`) ; `auto_backup::spawn` et `exchange_rates::spawn` prennent un `CancellationToken` et rendent leur `JoinHandle` (jeton lu aux attentes seulement) ; `main.rs` : écoute, `with_graceful_shutdown` dans une tâche, borne `timeout(DELAI_ARRET)`, `drop` du garde du journal, `std::process::exit(0)` ; `init: true` aux trois compose ; phrase au manuel d'administration (`.tex`) ; commentaire d'`auto_backup.rs` réécrit ; `arret_propre.rs` inscrit à `ALLOWED_REAL_MIGRATOR_FILES`.
+- Écriture des sauvegardes : inchangée (`.partial` puis renommage, vérifié au code).
+- Gate ciblé (station) : `cargo fmt`, `clippy --workspace --all-targets -D warnings` verts ; nextest 20/20 (arret_propre SIGTERM et SIGINT, gardes lexicales, `write_backup_file_*`, `test_schema_guard`, `sauvegarde_avant_migration`). Journaux : `kesh-gate-logs/e71/71-5/`.
+- Gate complet : voir le compte rendu de l'orchestrateur (idefix, `gate-distant.sh … tout`).
+- Écart de procédure : le fichier `sprint-status.yaml` a été créé par un script Python à l'étape 1 (consigne Edit-seulement), puis tout le reste par Edit.
+- Non fait : mutation du test du binaire (retirer `attendre_signal` pour le voir rougir) ; les assertions sur « SIGTERM reçu » et « Arrêt propre terminé » dans le journal établissent néanmoins que le chemin est exercé.
