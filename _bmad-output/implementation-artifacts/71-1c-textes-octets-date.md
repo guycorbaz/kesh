@@ -39,15 +39,15 @@ Passe complète, contexte frais (Sonnet 5.5), au code `0865ab9f7`. **Décompte :
 ## Critères d'acceptation
 
 1. **#1769 — texte.** Les quatre catalogues disent « octets » (ou son équivalent) pour la clé `invoices-format-error-rendered-too-long` ; le repli du frontend est identique au catalogue `fr-CH`. **Contrôle (L3 de la P3)** : `grep -n "invoices-format-error-rendered-too-long" crates/kesh-i18n/locales/*/messages.ftl` rend quatre lignes, aucune ne contient « caractères », « Zeichen », « caratteri » ni « character » ; un `grep "caractères (max"` seul ne prouve pas les quatre locales (de et en lui échappent). Aucun changement de décompte, aucune mutation prescrite pour le décompte (équivalente : M1 de la P2).
-2. **#1769 — test neuf (L4 de la P3).** Aucun test existant ne cite ce message (`invoice-number-format.test.ts` ne contient que « caractères non autorisés ») : un test neuf valide un format dont le pire cas dépasse `MAX_RENDERED_LEN` (64) et vérifie que l'erreur produite contient « octets » ; un second cas couvre le **repli** quand le catalogue ne répond pas (même texte, « octets »).
-3. **#1789 — date du verrou.** Avec `booksLockedThrough = '2026-03-31'` l'écran affiche « Livres verrouillés jusqu'au 31.03.2026 inclus. » ; aucune forme ISO dans ce paragraphe.
+2. **#1769 — test neuf (L4 de la P3).** Aucun test existant ne cite ce message (`invoice-number-format.test.ts` ne contient que « caractères non autorisés ») : un test neuf valide un format dont le pire cas dépasse `MAX_RENDERED_LEN` (64) et vérifie que l'erreur produite contient « octets » ; un seul test suffit : en test, le catalogue est vide (`_messages`), donc l'erreur est **le repli** ; le texte des quatre catalogues se prouve par le grep ci-dessus, non par Vitest (P1-L1).
+3. **#1789 — date du verrou** (le mock `i18nMsg` de `settings-page.test.ts:15-16` **interpole** `{ $x }` depuis `args`, sans quoi le paragraphe garde `{ $date }` littéral ; assertions du fichier recontrôlées, P1-M1). Avec `booksLockedThrough = '2026-03-31'` l'écran affiche « Livres verrouillés jusqu'au 31.03.2026 inclus. » ; aucune forme ISO dans ce paragraphe.
 4. **Aucune régression** : pas de clé i18n neuve (le compteur `sitesTotal` de `i18n-keys.test.ts` ne bouge pas) ; aucune migration ; aucun PDF commité.
 
 ## Tâches
 
 - [ ] **T1 — #1769, octets** (AC 1, 2) : les quatre `messages.ftl` (`fr-CH:653`, `de-CH:659`, `it-CH:659`, `en-CH:659`) et le repli `invoice-number-format.ts:310` ; test neuf dans `invoice-number-format.test.ts`.
-- [ ] **T2 — #1789, date du verrou** (AC 3) : import de `formatSwissDate` et appel à `settings/+page.svelte:1138-1140` ; test dans `settings-page.test.ts`.
-- [ ] **T3 — propagation** : grep du symptôme sur tout le dépôt, valeur et non formulation : `caractères`/`Zeichen`/`caratteri`/`character` près de `max`, `booksLockedThrough` (un autre affichage ISO hors du fichier : relevé en issue, jamais corrigé ici).
+- [ ] **T2 — #1789, date du verrou** (AC 3) : import de `formatSwissDate` et appel à `settings/+page.svelte:1138-1140` ; mock `i18nMsg` du fichier rendu interpolant (`:15-16`), puis `grep -n '{ \$' settings-page.test.ts` pour les assertions qui attendaient le littéral ; test dans `settings-page.test.ts`.
+- [ ] **T3 — propagation** : grep du symptôme sur tout le dépôt, valeur et non formulation : `caractères`/`Zeichen`/`caratteri`/`character` près de `max`, `booksLockedThrough`, et `kesh-qrbill/src/pdf.rs:392` (doc-comment « 64 caractères », hors des trois modules : relevé en issue après contrôle des doublons, non corrigé ici, P1-L2) (un autre affichage ISO hors du fichier : relevé en issue, jamais corrigé ici).
 
 ## Tests (récapitulatif)
 
@@ -78,4 +78,5 @@ Contrôles visibles touchés : `/settings` (verrou de période en format suisse)
 ### Change Log
 
 - 2026-12-01 — Fiche créée par découpage de `71-1b-corrections-ecran.md` (sept modules ; décision de l'orchestrateur, signal déclaré au Project Lead). Remédie ici L3 (grep des quatre locales) et L4 (test neuf) de la Validation P3 de la 71-1b. Prochaine : validation (contexte frais, modèle différent de la P3 de la 71-1b).
+- 2026-12-01 — Validation P1 (Sonnet 5.5) : 1 MEDIUM (M1, mock `i18nMsg` non interpolant : test AC 3 irréalisable), 3 LOW (L1 second cas redondant, L2 `pdf.rs:392` hors périmètre, L3 estimation `{FY}` = 16 non traitée). M1, L1, L2 remédiés dans la fiche ; L3 assumé. Reclassements : aucun. Une passe ciblée suivra (modèle différent), le patch ne touchant que la fiche.
 - 2026-12-01 — Découpage (sept modules) : issues #1769 et #1789 reprises de la 71-1b.
