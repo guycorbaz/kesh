@@ -89,6 +89,20 @@ Décompte : **0 CRITICAL / 0 HIGH / 1 MEDIUM / 5 LOW**. Axes exercés (au code `
 - **M1** — la dérogation à la règle de splitting n'était pas fondée et le compte était faux (sept modules : `vat-rates`/utilitaire partagé omis) ; proposition 71-1b (#949, #1761, #1223 : quatre modules) + 71-1c (#1769, #1789 : trois modules). **Remédié : découpage fait le 2026-12-01.**
 - **L1** appelants de `decimalOf` (D2) ; **L2** typage des `$state` et test `null` + `''` (D2, AC 4) ; **L5** `try_days` (D1, T1) : remédiés ici. **L3** (grep des quatre locales) et **L4** (test neuf pour #1769) : remédiés dans `71-1c-textes-octets-date.md`.
 
+## Validation P4 (Opus 5.5, contexte frais ; passe complète) — 2026-11-30
+
+Décompte : **0 CRITICAL / 0 HIGH / 1 MEDIUM / 4 LOW**. Axes exercés (au code de la branche, `main` `0865ab9f7` fusionné) : remédiation `4a7ef1bf1` ; #949 (`dunning_eligibility.rs:125-140`, seuls `Duration::` du fichier à `:130`, `:136` ; `dunning_levels.rs:67-75`, `:105`, `:155` ; `company_dunning_settings.rs:66-73` ; autres lecteurs de `delay_days`/`grace_period_days`, `csv_tables.rs:989-1032` sans calcul) ; `try_days` (chrono 0.4.45 au `Cargo.lock`, `TimeDelta::try_days` disponible) ; #1761 (`settings/dunning/+page.svelte:39,41,69,98,110,116,126-131,186-191,199,236,310` ; `dunning-page.test.ts:58-59`, `:222-231`) ; `decimalOf` (`vat-rates.validate.ts:1-30` ; appelants `vat-rates/+page.svelte:26,168,205`, `vat-rates.validate.test.ts:5,20` : tous repris par le ré-export) ; typage des `$state` ; modules ; #1223 (`user-manual.tex:234`, `:246`, `grep -c '\\#710'` = 4) ; manuels FR, dont `admin-manual.tex:1601-1617`, et PDF aplati par `pdftotext` (conforme au source à `:246`). Non exercés : exécution des tests et mutations (interdit), recette visuelle, manuels de/en/it (inexistants).
+
+Confirmé : `try_days` est juste (sans effet pour des `i32` sommés en `i64`, mais complète la garde) ; le ré-export couvre les trois appelants et le test ; `string | number | null` admet les réaffectations par `String(...)` ; le compte des modules reste sous le seuil.
+
+- **M1 — l'AC 3 vise le mauvais manuel, sur une prémisse fausse.** « le manuel ne parle pas de la grâce » est faux : le **manuel d'administration** a la section des réglages, `admin-manual.tex:1601` (« Rappels débiteurs (réglages) »), qui décrit le **Délai** (`:1610`) et la **Période de grâce** (`:1615-1617`). `user-manual.tex:2114` ne fait que renvoyer à l'administrateur. La borne de 1 825 jours (délai **et** grâce, plafond technique et non délai de prescription) et le refus d'un champ vidé s'écrivent donc à `admin-manual.tex:1610` et `:1617` ; l'AC 3, T1 et le grep sont à réécrire en conséquence (`user-manual.tex:2114` peut rester sans phrase).
+- **L1** — AC 4 : « affiche `dunning-form-error-delay` **sous le champ** » ; le refus du délai s'affiche dans le bloc commun `dunning-form-error` (`+page.svelte:130`, `dunning-page.test.ts:59`, `blocCommun`), non sous le champ ; seule la grâce a son message propre.
+- **L2** — l'extraction emporte aussi le type : `decimalOf(value: RateInput)` ; dire si `RateInput` part dans l'utilitaire (sous un nom neutre, ré-exporté par `vat-rates.validate.ts`) ou reste.
+- **L3** — modules : `features/vat-rates` (production modifiée par le ré-export) et `shared/utils` sont deux domaines : cinq modules, non quatre ; sans conséquence (le seuil est « plus de cinq »).
+- **L4** — la section « Validation P3 » a été condensée par la remédiation (`git show 4a7ef1bf1`) : axes et findings détaillés effacés de l'entrée d'une passe passée, contraire à « Recompter n'est pas réécrire l'historique » ; le texte reste dans `git log -p` : le dire par une annotation datée.
+
+Verdict : remédier M1 (manuel d'administration), corriger les LOW dans le même lot, puis passe suivante ; la remédiation ne touche que la fiche et le manuel visé : une passe ciblée suffit.
+
 ## Dev Agent Record / Change Log
 
 ### Change Log
