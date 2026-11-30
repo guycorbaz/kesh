@@ -584,7 +584,7 @@ describe("échéancier — onglet de statut sélectionné (#253)", () => {
 
 // Story 71-4 (#1232) — le libellé « Contact » du filtre désigne son champ (`dd-contact`).
 describe("échéancier — libellé Contact relié au champ (Story 71-4, #1232)", () => {
-  it("getByLabelText(« Contact ») désigne le champ du filtre (mutation : `id` retiré)", async () => {
+  it("getByLabelText(« Contact ») désigne le champ du filtre (le rouge se prouve en retirant l’`id`)", async () => {
     const { findByTestId, getByLabelText } = render(Page);
     await findByTestId("due-dates-amount-due");
     const champ = getByLabelText("Contact") as HTMLInputElement;

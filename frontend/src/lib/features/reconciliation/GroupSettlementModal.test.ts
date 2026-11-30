@@ -1323,7 +1323,6 @@ describe('GroupSettlementModal — phrase d’arrondi sans compte désigné (Sto
 		expect(texte(r, 'group-rounding')).toBe(
 			'Arrondi de -0.0049 : il sera passé au compte d’arrondi dès que celui-ci sera désigné.',
 		);
-		expect(texte(r, 'group-rounding')).not.toContain('passé au compte d’arrondi.');
 		expect(texte(r, 'group-rounding-not-configured')).toBe(
 			'Aucun compte de différences d’arrondi n’est désigné : demandez à l’administrateur de le régler.',
 		);

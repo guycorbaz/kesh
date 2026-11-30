@@ -154,7 +154,7 @@ describe('liste des factures — Réinitialiser vide le champ client (v0190-corr
 
 // Story 71-4 (#1232) — le libellé « Contact » du filtre désigne son champ.
 describe('liste des factures — libellé Contact relié au champ (71-4, #1232)', () => {
-	it('getByLabelText(« Contact ») désigne le champ du filtre (mutation : `id` retiré)', async () => {
+	it('getByLabelText(« Contact ») désigne le champ du filtre (le rouge se prouve en retirant l’`id`)', async () => {
 		const { findByTestId, getByLabelText } = render(Page);
 		await findByTestId('invoice-row-date');
 		const champ = getByLabelText('Contact') as HTMLInputElement;

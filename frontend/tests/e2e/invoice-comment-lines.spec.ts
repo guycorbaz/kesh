@@ -76,7 +76,7 @@ test.describe('Factures — ligne de commentaire (49-1c)', () => {
 		// `data-testid` : un sélecteur ne vise pas un libellé traduit (garde KF-043).
 		const envoyer = page.getByTestId('create-invoice-button');
 		await expect(envoyer).toBeVisible();
-		const contact = page.getByRole('combobox', { name: 'Contact' });
+		const contact = page.locator('#invoice-contact');
 		await contact.click();
 		await contact.fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();

@@ -463,7 +463,8 @@
 	/**
 	 * Story 34-2 (#533, AC-6, AC-7) — passe l'écriture d'ouverture d'un compte
 	 * existant. Le refus du serveur (compte mouvementé, aucun exercice ouvert…)
-	 * reste affiché dans le dialogue.
+	 * s'affiche dans le dialogue ; il s'efface à la première frappe dans le montant ou au
+	 * changement du sens (`clearOpeningRefusals`, D5 de la story 71-4).
 	 */
 	async function confirmOpeningBalance(id: number) {
 		openingError = null;

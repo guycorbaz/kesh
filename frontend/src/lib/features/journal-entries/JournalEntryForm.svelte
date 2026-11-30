@@ -1195,8 +1195,8 @@
 						</td>
 					</tr>
 				{:else if status === 'partial' && lineProblems[i] === null}
-				<!-- Story 71-4 (#1183) : un montant refusé a son propre message (plus bas) ;
-				     « Ligne incomplète » ne s'y ajoute pas. -->
+					<!-- Story 71-4 (#1183) : un montant refusé a son propre message (plus bas) ;
+					     « Ligne incomplète » ne s'y ajoute pas. -->
 					<tr>
 						<td colspan={tableColCount} class="text-xs text-destructive pb-2">
 							{i18nMsg('journal-entry-form-incomplete-line', 'Ligne incomplète')}

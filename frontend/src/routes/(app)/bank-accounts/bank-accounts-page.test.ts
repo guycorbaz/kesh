@@ -1015,7 +1015,7 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		expect(enterOpeningBalanceMock).not.toHaveBeenCalled();
 	});
 
-	it('un refus de l’action de ligne reste affiché dans le dialogue', async () => {
+	it('un refus de l’action de ligne s’affiche dans le dialogue, et s’efface à la frappe (D5, 71-4)', async () => {
 		enterOpeningBalanceMock.mockRejectedValue({
 			code: 'OPENING_COMPLEMENT_ACCOUNT_MOVED',
 			message: 'Le compte 1020 a déjà des mouvements.',
@@ -1026,6 +1026,10 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		await fill(await r.findByTestId('row-opening-amount'), '10');
 		await fireEvent.click(r.getByTestId('opening-confirm-button'));
 		expect((await r.findByTestId('opening-error')).textContent).toBe('Le compte 1020 a déjà des mouvements.');
+		expect(r.getByTestId('opening-balance-dialog')).toBeTruthy();
+		// D5 : le refus du serveur s'efface à la première frappe dans le montant.
+		await fill(r.getByTestId('row-opening-amount'), '11');
+		expect(r.queryByTestId('opening-error')).toBeNull();
 		expect(r.getByTestId('opening-balance-dialog')).toBeTruthy();
 	});
 

@@ -4721,5 +4721,5 @@ settings-email-test-error-generic = Der Test konnte nicht verarbeitet werden: Es
 tooltip-smtp-not-configured = Der E-Mail-Versand ist nicht konfiguriert (KESH_SMTP_*-Variablen) — siehe Administratorhandbuch.
 
 # --- Epic 71 — Story 71-4 (#1419, #1048) : Hinweise zur Sammelzahlung und zum Eröffnungssaldo ---
-reconciliation-group-rounding-pending = Rundung von { $amount }: Sie wird auf das Rundungskonto gebucht, sobald dieses bestimmt ist.
+reconciliation-group-rounding-pending = Rundung von { $amount }: Diese wird auf das Rundungskonto gebucht, sobald dieses bestimmt ist.
 bank-accounts-opening-preview-zero-row = Der Betrag darf nicht null sein: Ein Eröffnungssaldo von null erzeugt keine Buchung.
