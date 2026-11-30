@@ -157,6 +157,46 @@ async fn insert_reminder_at(
 
 // Seed lazy défaut : grâce 5, niveaux 1/2/3 délais 10/10/10. Niveau 1 dû à échéance+15j.
 
+/// #949 — une ligne déjà en base au-delà de la borne de saisie (insérée hors route : grâce et
+/// délais à 2 000 000 000 jours) ne fait pas paniquer `chrono` ; ni le niveau 1 (grâce + délai,
+/// somme `i64`) ni le niveau suivant (dernier rappel + délai) ne rendent la facture éligible.
+#[sqlx::test(migrations = "./test-schema")]
+async fn delais_absurdes_en_base_ne_paniquent_pas(pool: MySqlPool) {
+    let (company_id, contact_id, fy_id) = setup_company(&pool, "Absurde Co").await;
+    let jamais_rappelee =
+        validated_invoice(&pool, company_id, contact_id, fy_id, days_ago(400)).await;
+    let rappelee = validated_invoice(&pool, company_id, contact_id, fy_id, days_ago(400)).await;
+    // Seed lazy, puis la configuration saine : les deux factures sont candidates.
+    let sains =
+        dunning_eligibility::list_reminder_candidates(&pool, company_id, aujourd_hui_test())
+            .await
+            .unwrap();
+    assert_eq!(sains.len(), 2, "configuration saine : deux candidates");
+    insert_reminder(&pool, company_id, rappelee, 1, 400).await;
+
+    sqlx::query("UPDATE dunning_levels SET delay_days = 2000000000 WHERE company_id = ?")
+        .bind(company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET grace_period_days = 2000000000 WHERE company_id = ?",
+    )
+    .bind(company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let list = dunning_eligibility::list_reminder_candidates(&pool, company_id, aujourd_hui_test())
+        .await
+        .unwrap();
+    assert!(
+        list.iter()
+            .all(|c| c.invoice_id != jamais_rappelee && c.invoice_id != rappelee),
+        "aucune facture n'est éligible avec un délai hors plage — {list:?}"
+    );
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn not_yet_overdue_is_absent(pool: MySqlPool) {
     let (company_id, contact_id, fy_id) = setup_company(&pool, "NotDue Co").await;
