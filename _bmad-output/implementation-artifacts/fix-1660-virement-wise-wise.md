@@ -75,6 +75,22 @@ Sous le **même** identifiant des deux côtés, l'écriture nomme la réception 
   compte admis (M3), tout genre admis (M4, tuée aussi par `conversion_nommee_par_sa_paire_rapprochee`), `own_keys`
   toujours vide (M5), revue sans les liens des candidates (M6), rattachement sans les liens de l'écriture visée (M7).
 
+- 2026-11-30 — Gate `scripts/test-fast.sh --ci` au commit `134603da7` : 7120 tests passés, 19 ignorés.
+- 2026-11-30 — Revue de code P1 (Opus, contexte frais, lecture seule) : 2 MEDIUM, 3 LOW.
+  - M-1 (régression du correctif) : `own_keys` ne cherchait la clé que sur le compte de `t` ; deux comptes Wise sur le
+    même compte du plan faisaient passer une réception jamais écrite pour « déjà comptabilisée ». Corrigé : la clé se
+    cherche sur tous les comptes bancaires liés au compte du plan de `t` (`transactions_by_keys` prend une liste de
+    comptes) ; test `s1660_deux_comptes_wise_sur_le_meme_compte_du_plan`.
+  - M-2 : le site `already_posted_in_review` n'était exercé par aucun test. Test
+    `s1660_reception_hors_de_la_fenetre_deja_comptabilisee` (réception sept jours après l'envoi : à examiner sous
+    `already_posted`, règle refusée, rattachement par la réconciliation).
+  - L-1 (manuel) : la phrase couvre l'ordre inverse et le cas hors des cinq jours. L-2 (une lecture par
+    transaction) : `own_keys` lue une fois par compte bancaire dans la revue commune. L-3 (`reference` lue en plus
+    de `transaction_id`) : gardé, et documenté — la requête sert le paramétrage commun (clé Stripe :
+    `reference`), Rust relit par `match_key`.
+  - Mutations rejouées (`mut/resultat-p1.txt`, 127 tests ciblés) : neuf, **neuf tuées** — les sept premières, plus M8
+    (revue commune sans les liens des écritures) et M9 (compte de `t` seul, sans les comptes de son compte du plan).
+
 ## Notes de version
 
 - **Fixed** — Comptes Wise : un virement entre deux de vos comptes Wise, présent dans les deux relevés, ne s'écrit plus

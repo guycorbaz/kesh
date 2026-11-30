@@ -981,11 +981,12 @@ pub fn unnamed_and_free(
 /// transaction du côté de `t` : il est retiré, s'il est la clé
 /// ([`ProviderSpec::match_key`]) d'une transaction rapprochée de l'écriture
 /// (`linked`) depuis un **autre** compte bancaire, et qu'**aucune**
-/// transaction du compte de `t` ne porte cette clé (`own_keys` : les clés de
-/// `linked` que porte une transaction du compte bancaire de `t`, lues par
-/// l'appelant). Quand le compte de `t` porte la clé (les deux côtés d'un
-/// virement sous le même identifiant), l'écriture nomme cette transaction-là,
-/// et l'identifiant reste. La clé de `t` reste toujours.
+/// transaction du côté de `t` ne porte cette clé (`own_keys` : les clés de
+/// `linked` que porte une transaction d'un compte bancaire lié au compte du
+/// plan de `t`, le compte de `t` compris, lues par l'appelant). Quand ce côté
+/// porte la clé (les deux côtés d'un virement sous le même identifiant, ou la
+/// réception d'un autre compte du même compte du plan), l'écriture nomme cette
+/// transaction-là, et l'identifiant reste. La clé de `t` reste toujours.
 ///
 /// Pour tout autre genre, tous les identifiants : une conversion se nomme par
 /// sa paire ([`entry_names`]), jamais par une transaction rapprochée.
@@ -1024,7 +1025,7 @@ pub fn ids_on_side(
 /// d'un virement entre deux comptes du prestataire n'est pas celui d'une
 /// autre transaction ([`ids_on_side`], #1660) : `linked`, les transactions
 /// rapprochées de l'écriture ; `own_keys`, celles de leurs clés que porte une
-/// transaction du compte de `t`.
+/// transaction du côté de `t` (son compte du plan).
 pub fn names_another(
     spec: &ProviderSpec,
     t: &BankTransaction,
@@ -1059,7 +1060,7 @@ pub fn names_another(
 /// (`kesh_db::repositories::reconciliation_link::find_posted_elsewhere`).
 ///
 /// `own_keys` : les clés des transactions de `linked` que porte aussi une
-/// transaction du compte bancaire de `t` ([`ids_on_side`], #1660).
+/// transaction du côté de `t` ([`ids_on_side`], #1660).
 pub fn first_naming_entry<'a>(
     spec: &ProviderSpec,
     t: &BankTransaction,

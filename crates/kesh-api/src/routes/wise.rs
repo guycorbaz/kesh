@@ -368,7 +368,7 @@ async fn build_wise_review(
                 let ids: Vec<i64> = window.iter().map(|c| c.journal_entry_id).collect();
                 let linked =
                     reads::transactions_matched_to_entries(&mut **tx, company_id, &ids).await?;
-                let own = provider_accept::own_keys(tx, company_id, &SPEC, t, &linked).await?;
+                let own = provider_accept::own_keys(tx, company_id, &SPEC, t, l, &linked).await?;
                 window
                     .into_iter()
                     .filter(|c| {

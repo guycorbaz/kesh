@@ -3318,6 +3318,119 @@ async fn rattachement_propose_seulement_vers_l_ecriture_qui_nomme(pool: MySqlPoo
 /// Le second compte Wise du montage des virements entre comptes Wise.
 const PERSO: &str = "Wise Perso";
 
+/// L'identifiant de l'envoi des virements entre comptes Wise.
+const ENVOI: &str = "TRANSFER-74000001";
+
+/// Le montage des virements entre comptes Wise : le solde CHF de « Wise
+/// Perso » (compte du plan `perso`), le relevé de « Wise Pro » importé — un
+/// dépôt, puis l'envoi [`ENVOI`] de 300 CHF à « Wise Perso Fictif » le 15
+/// février —, une règle de chaque côté (contrepartie : le compte du plan de
+/// l'autre solde).
+struct Virement {
+    ctx: Ctx,
+    perso: i64,
+    v_envoi: i64,
+    vers_perso: i64,
+    depuis_pro: i64,
+}
+
+async fn monter_envoi_pro(pool: &MySqlPool) -> Virement {
+    let ctx = monter_sans_import(pool).await;
+    let perso = compte(pool, ctx.seeded.company_id, "1033", "Asset", None).await;
+    ctx.solde_de(PERSO, perso, Some(ctx.frais)).await;
+    let pro = releve_wise(
+        "CHF",
+        &[
+            (
+                ENVOI,
+                "15-02-2020",
+                "10:00:00.000",
+                "-300.00",
+                "700.00",
+                "DEBIT",
+                "Wise Perso Fictif",
+                "",
+                "TRANSFER",
+            ),
+            (
+                "TRANSFER-74000000",
+                "01-02-2020",
+                "09:00:00.000",
+                "1000.00",
+                "1000.00",
+                "CREDIT",
+                "Client Fictif",
+                "",
+                "TRANSFER",
+            ),
+        ],
+    );
+    let (s, b) = ctx.importer_sur(WISE, &[("pro.csv", &pro)]).await;
+    assert_eq!(s, 201, "import Pro : {b}");
+    let vers_perso = ctx
+        .regle_vers(
+            "Vers Wise Perso",
+            "counterparty_contains",
+            "Wise Perso",
+            Some("TRANSFER"),
+            perso,
+        )
+        .await;
+    let depuis_pro = ctx
+        .regle_vers(
+            "Depuis Wise Pro",
+            "counterparty_contains",
+            "Wise Pro",
+            Some("TRANSFER"),
+            ctx.chf,
+        )
+        .await;
+    let v_envoi = ctx.tx(ENVOI, ctx.chf).await;
+    Virement {
+        ctx,
+        perso,
+        v_envoi,
+        vers_perso,
+        depuis_pro,
+    }
+}
+
+impl Virement {
+    /// L'envoi accepté par sa règle : l'écriture du virement.
+    async fn accepter_envoi(&self) -> i64 {
+        let p = proposition(&self.ctx.revue_de(WISE).await, self.v_envoi);
+        assert_eq!(
+            (p["type"].clone(), p["ruleId"].clone()),
+            (json!("rule"), json!(self.vers_perso))
+        );
+        let (s, b) = self.ctx.accepter_sur(WISE, vec![p]).await;
+        assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+        b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap()
+    }
+}
+
+/// Un relevé CHF de réceptions de 300 CHF venues de « Wise Pro Fictif » :
+/// identifiant, date (`JJ-MM-AAAA`), solde après ; la plus récente en tête.
+fn receptions(lignes: &[(&str, &str, &str)]) -> Vec<u8> {
+    let lignes: Vec<LigneWise> = lignes
+        .iter()
+        .map(|(id, date, solde)| {
+            (
+                *id,
+                *date,
+                "10:00:05.000",
+                "300.00",
+                *solde,
+                "CREDIT",
+                "Wise Pro Fictif",
+                "",
+                "TRANSFER",
+            )
+        })
+        .collect();
+    releve_wise("CHF", &lignes)
+}
+
 /// Le scénario de la #1660 : un virement de 300 CHF du compte Wise « Wise
 /// Pro » vers le compte Wise « Wise Perso », présent dans les **deux**
 /// relevés — `TRANSFER-74000001` au débit du premier, `recu` au crédit du
@@ -3342,90 +3455,17 @@ const PERSO: &str = "Wise Perso";
 ///    rapprochée des deux côtés (avant, elle est proposée au rattachement elle
 ///    aussi : l'écriture ne dit pas laquelle des deux est l'autre côté).
 async fn virement_entre_deux_comptes_wise(pool: MySqlPool, recu: &str, autre: &str) {
-    let ctx = monter_sans_import(&pool).await;
-    let c = ctx.seeded.company_id;
-    let perso = compte(&pool, c, "1033", "Asset", None).await;
-    ctx.solde_de(PERSO, perso, Some(ctx.frais)).await;
-    let envoi = "TRANSFER-74000001";
-    let pro = releve_wise(
-        "CHF",
-        &[
-            (
-                envoi,
-                "15-02-2020",
-                "10:00:00.000",
-                "-300.00",
-                "700.00",
-                "DEBIT",
-                "Wise Perso Fictif",
-                "",
-                "TRANSFER",
-            ),
-            (
-                "TRANSFER-74000000",
-                "01-02-2020",
-                "09:00:00.000",
-                "1000.00",
-                "1000.00",
-                "CREDIT",
-                "Client Fictif",
-                "",
-                "TRANSFER",
-            ),
-        ],
-    );
-    let releve_perso = releve_wise(
-        "CHF",
-        &[
-            (
-                autre,
-                "18-02-2020",
-                "10:00:00.000",
-                "300.00",
-                "600.00",
-                "CREDIT",
-                "Wise Pro Fictif",
-                "",
-                "TRANSFER",
-            ),
-            (
-                recu,
-                "15-02-2020",
-                "10:00:05.000",
-                "300.00",
-                "300.00",
-                "CREDIT",
-                "Wise Pro Fictif",
-                "",
-                "TRANSFER",
-            ),
-        ],
-    );
-    let (s, b) = ctx.importer_sur(WISE, &[("pro.csv", &pro)]).await;
-    assert_eq!(s, 201, "import Pro : {b}");
+    let v = monter_envoi_pro(&pool).await;
+    let (ctx, perso, envoi, v_envoi) = (&v.ctx, v.perso, ENVOI, v.v_envoi);
+    let depuis_pro = v.depuis_pro;
+    let releve_perso = receptions(&[
+        (autre, "18-02-2020", "600.00"),
+        (recu, "15-02-2020", "300.00"),
+    ]);
     let (s, b) = ctx
         .importer_sur(PERSO, &[("perso.csv", &releve_perso)])
         .await;
     assert_eq!(s, 201, "import Perso : {b}");
-    let vers_perso = ctx
-        .regle_vers(
-            "Vers Wise Perso",
-            "counterparty_contains",
-            "Wise Perso",
-            Some("TRANSFER"),
-            perso,
-        )
-        .await;
-    let depuis_pro = ctx
-        .regle_vers(
-            "Depuis Wise Pro",
-            "counterparty_contains",
-            "Wise Pro",
-            Some("TRANSFER"),
-            ctx.chf,
-        )
-        .await;
-    let v_envoi = ctx.tx(envoi, ctx.chf).await;
     let v_recu = ctx.tx(recu, perso).await;
     let v_autre = ctx.tx(autre, perso).await;
 
@@ -3438,14 +3478,7 @@ async fn virement_entre_deux_comptes_wise(pool: MySqlPool, recu: &str, autre: &s
     );
 
     // 2. Le débit de « Wise Pro », par sa règle.
-    let p = proposition(&ctx.revue_de(WISE).await, v_envoi);
-    assert_eq!(
-        (p["type"].clone(), p["ruleId"].clone()),
-        (json!("rule"), json!(vers_perso))
-    );
-    let (s, b) = ctx.accepter_sur(WISE, vec![p]).await;
-    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
-    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let ecriture = v.accepter_envoi().await;
     assert_eq!(ctx.mouvement(perso).await.0, dec!(300.00));
 
     // 3. La revue de « Wise Perso » : rattacher, jamais réécrire.
@@ -3485,7 +3518,7 @@ async fn virement_entre_deux_comptes_wise(pool: MySqlPool, recu: &str, autre: &s
     }
 
     // 4. L'ancienne règle, renvoyée : refusée, rien d'écrit.
-    regle_refusee_deja_comptabilisee_sur(&ctx, PERSO, ancienne, v_recu, ecriture).await;
+    regle_refusee_deja_comptabilisee_sur(ctx, PERSO, ancienne, v_recu, ecriture).await;
 
     // 5. Le rattachement : une seule écriture, rapprochée des deux côtés.
     let avant = ctx.ecritures().await;
@@ -3551,4 +3584,119 @@ async fn s1660_virement_wise_wise_meme_identifiant(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s1660_virement_wise_wise_autre_identifiant(pool: MySqlPool) {
     virement_entre_deux_comptes_wise(pool, "TRANSFER-74000002", "TRANSFER-74000003").await;
+}
+
+/// #1660, la décision « déjà comptabilisée » de la revue : la réception, sous
+/// un autre identifiant, arrive **sept jours** après l'envoi — hors de la
+/// fenêtre du rattachement (cinq jours). Aucune candidate : la revue la met à
+/// examiner sous `already_posted` (l'écriture de l'envoi, au repli prudent),
+/// jamais sa règle, que l'acceptation refuse sans rien écrire. Le
+/// rattachement se fait depuis la réconciliation, sans nouvelle écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1660_reception_hors_de_la_fenetre_deja_comptabilisee(pool: MySqlPool) {
+    let v = monter_envoi_pro(&pool).await;
+    let ctx = &v.ctx;
+    let recu = "TRANSFER-74000002";
+    let (s, b) = ctx
+        .importer_sur(
+            PERSO,
+            &[("perso.csv", &receptions(&[(recu, "22-02-2020", "300.00")]))],
+        )
+        .await;
+    assert_eq!(s, 201, "import Perso : {b}");
+    let v_recu = ctx.tx(recu, v.perso).await;
+    let ancienne = proposition(&ctx.revue_de(PERSO).await, v_recu);
+    assert_eq!(ancienne["type"], "rule");
+    let ecriture = v.accepter_envoi().await;
+    let revue = ctx.revue_de(PERSO).await;
+    let m = motif(&revue, v_recu).unwrap_or_else(|| panic!("{revue}"));
+    assert_eq!(m["code"], "already_posted", "{m}");
+    assert_eq!(m["details"], json!({ "journalEntryId": ecriture }));
+    assert!(
+        !revue["proposals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["transaction"]["id"] == v_recu),
+        "{revue}"
+    );
+    regle_refusee_deja_comptabilisee_sur(ctx, PERSO, ancienne, v_recu, ecriture).await;
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.rattacher(v_recu, ecriture).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.ecritures().await, avant);
+    assert_eq!(
+        ctx.etat(v_recu).await,
+        ("reconciled".into(), Some(ecriture))
+    );
+    assert_eq!(ctx.mouvement(v.perso).await.0, dec!(300.00));
+}
+
+/// #1660, revue de code P1 (M-1) : deux comptes Wise, « Wise Perso » et
+/// « Wise Tiers », sur le **même** compte du plan. L'envoi part vers « Wise
+/// Tiers », qui le reçoit sous le même identifiant ; « Wise Perso » reçoit le
+/// même jour un virement de même montant, sous un autre identifiant. L'écriture
+/// de l'envoi nomme la réception de « Wise Tiers » (un compte du même compte
+/// du plan porte la clé) : elle n'est pas l'autre côté de la réception de
+/// « Wise Perso », qui reste à sa règle — ni rattachement, ni « déjà
+/// comptabilisée » — et s'écrit, par une écriture à elle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1660_deux_comptes_wise_sur_le_meme_compte_du_plan(pool: MySqlPool) {
+    let v = monter_envoi_pro(&pool).await;
+    let ctx = &v.ctx;
+    const TIERS: &str = "Wise Tiers";
+    ctx.solde_de(TIERS, v.perso, Some(ctx.frais)).await;
+    let (s, b) = ctx
+        .importer_sur(
+            TIERS,
+            &[("tiers.csv", &receptions(&[(ENVOI, "15-02-2020", "300.00")]))],
+        )
+        .await;
+    assert_eq!(s, 201, "import Tiers : {b}");
+    let autre = "TRANSFER-74000002";
+    let (s, b) = ctx
+        .importer_sur(
+            PERSO,
+            &[("perso.csv", &receptions(&[(autre, "15-02-2020", "300.00")]))],
+        )
+        .await;
+    assert_eq!(s, 201, "import Perso : {b}");
+    let v_tiers = ctx.tx(ENVOI, v.perso).await;
+    let v_autre = ctx.tx(autre, v.perso).await;
+    let ecriture = v.accepter_envoi().await;
+    // « Wise Perso » : sa règle, avant comme après le rattachement de « Wise
+    // Tiers ».
+    for etape in ["avant", "après"] {
+        let revue = ctx.revue_de(PERSO).await;
+        let p = proposition(&revue, v_autre);
+        assert_eq!(
+            (p["type"].clone(), p["ruleId"].clone()),
+            (json!("rule"), json!(v.depuis_pro)),
+            "{etape} : {revue}"
+        );
+        assert!(motif(&revue, v_autre).is_none(), "{etape} : {revue}");
+        if etape == "avant" {
+            let p = proposition(&ctx.revue_de(TIERS).await, v_tiers);
+            assert_eq!(
+                (p["type"].clone(), p["journalEntryId"].clone()),
+                (json!("link_entry"), json!(ecriture))
+            );
+            let (s, b) = ctx.accepter_sur(TIERS, vec![p]).await;
+            assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+        }
+    }
+    let p = proposition(&ctx.revue_de(PERSO).await, v_autre);
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter_sur(PERSO, vec![p]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let neuves = nouvelles(&ctx.ecritures().await, &avant);
+    assert_eq!(neuves.len(), 1, "une écriture à elle");
+    assert_eq!(
+        ctx.etat(v_autre).await,
+        ("reconciled".into(), Some(neuves[0]))
+    );
+    assert_eq!(
+        ctx.etat(v_tiers).await,
+        ("reconciled".into(), Some(ecriture))
+    );
 }

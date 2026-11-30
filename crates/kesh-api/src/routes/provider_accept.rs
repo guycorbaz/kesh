@@ -354,7 +354,7 @@ async fn already_posted_in_review(
     balances: &[ProviderBalance],
     pending: &[BankTransaction],
 ) -> Result<HashMap<i64, i64>, AppError> {
-    let mut found: Vec<(&BankTransaction, Vec<reconciliation_link::PostedEntry>)> = Vec::new();
+    let mut found: Vec<(&BankTransaction, i64, Vec<reconciliation_link::PostedEntry>)> = Vec::new();
     for b in balances {
         let Some(ledger) = b.account.journal_account_id else {
             continue;
@@ -378,19 +378,43 @@ async fn already_posted_in_review(
         .await?;
         for t in pending.iter().filter(|t| t.bank_account_id == b.account.id) {
             if let Some(entries) = posted.remove(&t.id) {
-                found.push((t, entries));
+                found.push((t, ledger, entries));
             }
         }
     }
     let mut entry_ids: Vec<i64> = found
         .iter()
-        .flat_map(|(_, es)| es.iter().map(|e| e.journal_entry_id))
+        .flat_map(|(_, _, es)| es.iter().map(|e| e.journal_entry_id))
         .collect();
     entry_ids.sort_unstable();
     entry_ids.dedup();
     let linked = linked_to_entries(tx, company_id, &entry_ids).await?;
+    // `own_keys`, une lecture par compte bancaire (revue de code P1 de la
+    // #1660, L-2) : elle ne dépend que du compte de la transaction et de son
+    // compte du plan, et une clé de plus, que le compte porte, n'y change
+    // rien ; sur les liens de toutes les écritures présélectionnées du compte.
+    let mut own_by_account: HashMap<i64, Vec<String>> = HashMap::new();
+    for (t, ledger, _) in &found {
+        if own_by_account.contains_key(&t.bank_account_id) || !(spec.linkable)((spec.classify)(t)) {
+            continue;
+        }
+        let on_account: Vec<BankTransaction> = linked
+            .iter()
+            .filter(|p| {
+                found.iter().any(|(u, _, es)| {
+                    u.bank_account_id == t.bank_account_id
+                        && es
+                            .iter()
+                            .any(|e| p.matched_entry_id == Some(e.journal_entry_id))
+                })
+            })
+            .cloned()
+            .collect();
+        let own = own_keys(tx, company_id, spec, t, *ledger, &on_account).await?;
+        own_by_account.insert(t.bank_account_id, own);
+    }
     let mut out = HashMap::new();
-    for (t, entries) in found {
+    for (t, _, entries) in found {
         let on_entries: Vec<BankTransaction> = linked
             .iter()
             .filter(|p| {
@@ -400,7 +424,10 @@ async fn already_posted_in_review(
             })
             .cloned()
             .collect();
-        let own = own_keys(tx, company_id, spec, t, &on_entries).await?;
+        let own = own_by_account
+            .get(&t.bank_account_id)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
         if let Some(entry_id) = first_naming_entry(
             spec,
             t,
@@ -408,7 +435,7 @@ async fn already_posted_in_review(
                 .iter()
                 .map(|e| (e.journal_entry_id, e.description.as_str())),
             &on_entries,
-            &own,
+            own,
         ) {
             out.insert(t.id, entry_id);
         }
@@ -418,18 +445,24 @@ async fn already_posted_in_review(
 
 /// Les clés ([`ProviderSpec::match_key`]) des transactions de `linked`
 /// rapprochées depuis un **autre** compte bancaire que `t` que porte aussi une
-/// transaction du compte de `t` — le paramètre `own_keys` de
+/// transaction d'un compte bancaire lié au compte du plan de `t`
+/// (`ledger_account_id`, le compte de `t` compris) — le paramètre `own_keys` de
 /// [`first_naming_entry`] et de [`names_another`] (#1660 : le nom de l'autre
 /// côté d'un virement entre deux comptes du prestataire n'est celui d'une
-/// transaction du côté de `t` que si le compte de `t` le porte). Sans lecture
-/// quand `t` n'est pas d'un genre admis au rattachement de l'autre côté
+/// transaction du côté de `t` que si aucun compte de ce côté ne le porte). Le
+/// compte du plan, non le seul compte de `t` (revue de code P1 de la #1660,
+/// M-1) : deux comptes bancaires peuvent partager un compte du plan, et
+/// l'écriture qui nomme la réception de l'un, sous l'identifiant de l'envoi,
+/// n'est pas l'autre côté d'une réception de l'autre. Sans lecture quand `t`
+/// n'est pas d'un genre admis au rattachement de l'autre côté
 /// ([`ProviderSpec::linkable`], seul cas où ces clés comptent) ou qu'aucune de
-/// ces transactions n'a de clé. Lecture ordinaire, par tranches.
+/// ces transactions n'a de clé. Lectures ordinaires, par tranches.
 pub async fn own_keys(
     tx: &mut sqlx::Transaction<'_, MySql>,
     company_id: i64,
     spec: &ProviderSpec,
     t: &BankTransaction,
+    ledger_account_id: i64,
     linked: &[BankTransaction],
 ) -> Result<Vec<String>, DbError> {
     if !(spec.linkable)((spec.classify)(t)) {
@@ -442,11 +475,21 @@ pub async fn own_keys(
         .collect();
     keys.sort_unstable();
     keys.dedup();
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut accounts =
+        reads::bank_accounts_on_ledgers(&mut **tx, company_id, &[ledger_account_id]).await?;
+    if !accounts.contains(&t.bank_account_id) {
+        accounts.push(t.bank_account_id);
+    }
     let mut out = Vec::new();
-    // Chaque clé est liée deux fois (`transaction_id`, `reference`).
-    for chunk in keys.chunks(reconciliation_repo::MAX_IN_CLAUSE_IDS / 2) {
-        let found =
-            reads::transactions_by_keys(&mut **tx, company_id, t.bank_account_id, chunk).await?;
+    // Chaque clé est liée deux fois (`transaction_id`, `reference`), après
+    // les comptes.
+    let per_chunk =
+        (reconciliation_repo::MAX_IN_CLAUSE_IDS.saturating_sub(accounts.len()) / 2).max(1);
+    for chunk in keys.chunks(per_chunk) {
+        let found = reads::transactions_by_keys(&mut **tx, company_id, &accounts, chunk).await?;
         out.extend(
             chunk
                 .iter()
@@ -1218,9 +1261,16 @@ pub async fn rejudge_writing<'a>(
     let linked = linked_to_entries(tx, ctx.company_id, &entry_ids)
         .await
         .map_err(|e| db_refusal(id, e))?;
-    let own = own_keys(tx, ctx.company_id, ctx.spec, &r.transaction, &linked)
-        .await
-        .map_err(|e| db_refusal(id, e))?;
+    let own = own_keys(
+        tx,
+        ctx.company_id,
+        ctx.spec,
+        &r.transaction,
+        r.ledger_account_id,
+        &linked,
+    )
+    .await
+    .map_err(|e| db_refusal(id, e))?;
     // La première qui nomme la transaction, dans l'ordre de la présélection
     // (la plus proche par date, puis la plus ancienne) : la même que nomme la
     // revue (`already_posted_in_review`).
@@ -1685,9 +1735,16 @@ pub async fn accept_link_entry(
         let linked = linked_to_entries(tx, ctx.company_id, &entry_ids)
             .await
             .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        let own = own_keys(tx, ctx.company_id, ctx.spec, &r.transaction, &linked)
-            .await
-            .map_err(|e| db_refusal(bank_transaction_id, e))?;
+        let own = own_keys(
+            tx,
+            ctx.company_id,
+            ctx.spec,
+            &r.transaction,
+            r.ledger_account_id,
+            &linked,
+        )
+        .await
+        .map_err(|e| db_refusal(bank_transaction_id, e))?;
         let on_target: Vec<&BankTransaction> = linked
             .iter()
             .filter(|p| p.matched_entry_id == Some(journal_entry_id))
