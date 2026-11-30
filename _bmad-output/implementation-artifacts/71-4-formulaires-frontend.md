@@ -67,6 +67,8 @@ Chaque test se montre **rouge sur `6b05e703b`** avant le correctif.
 5. Page des comptes bancaires : dialogue de ligne, montant `0` → phrase de refus, bouton désactivé, `enterOpeningBalance` jamais appelée ; création, `0` → aperçu d'origine.
 6. Page des comptes bancaires : création et dialogue de ligne, saisie `1.234` puis envoi refusé, puis `1'234` → message absent ; erreur de carte conservée à la frappe du montant.
 
+**Tests existants à relire ou adapter (validation P1, V1)** : `GroupSettlementModal.test.ts:424` et l'E2E `reconciliation-group.spec.ts:666`, `:675` (« Arrondi de … passé au compte d'arrondi » : valables seulement si un compte d'arrondi est désigné dans leur montage, à vérifier) ; `bank-accounts-page.test.ts:895`, `:1060` et `bank-accounts-page-credit-card.test.ts:254` (aperçu du zéro à la création : inchangé, `:1060` vise l'aperçu de ligne : à relire) ; les E2E `invoices.spec.ts:555` et `invoice-comment-lines.spec.ts:99` (bandeau `invoice-form-error` après un refus : ils ne doivent pas supposer que le bandeau survit à la correction du champ).
+
 ## Tâches
 
 1. [ ] Tests rouges (1 à 6) commités avec la preuve du rouge.
@@ -98,8 +100,17 @@ Captures de chaque état, thème clair, base de démonstration, hors dépôt (`k
 
 ## Validation P1
 
-*(section écrite à la passe)*
+Passe P1 (Sonnet 5.5, contexte de rédaction, complète, première passe), 2026-11-30. **Un finding au-dessus de LOW (0 CRITICAL, 0 HIGH, 1 MEDIUM), un LOW ; remédiés.**
+
+| # | Sév. | Finding | Remédiation |
+|---|---|---|---|
+| V1 | MEDIUM | Des tests existants affirment les textes ou les états que la story change (bandeau de facture, phrase d'arrondi, aperçu du solde) et n'étaient pas listés. | Paragraphe « Tests existants à relire ou adapter » ajouté. |
+| V2 | LOW | L'issue #1232 dit « Client » ; le libellé du code est « Contact », en français en dur alors que la clé `invoice-form-contact` existe sans emploi. | Écrit à la fiche (§ #1232) et en D6 : la clé est employée. |
+
+Prémisses relues au code et **confirmées** : `rounding-not-configured` n'est posée que pour `roundingDesignated === false` (`group-settlement.ts:255`), donc le chargement (`null`) ne déclenche pas la nouvelle phrase ; la route dédiée du solde d'ouverture refuse bien le zéro (`bank_accounts.rs:1697-1710`) quand la création l'accepte ; `lineProblems` et `lineStatuses` divergent bien pour un montant refusé (`balance.ts:128`, `:278`).
+
+**Axes exercés** : réalité de chaque symptôme au code (lignes relues) ; issue déjà corrigée (aucune) ; règle métier, migration, API cachées (aucune : refus serveur existants, aucun changement de route) ; clés existantes dans les quatre catalogues (`invoice-form-contact`) ; tests existants touchés (grep dans Vitest et `tests/e2e`) ; manuel FR contre le code (PDF aplati puis `.tex`, `:3185`, `:4140`) ; recette visuelle ; règle des cinq modules (quatre : journal-entries, invoices, reconciliation, bank-accounts) ; interdits (aucun nom tiers). **Axes non exercés** : manuels DE, IT, EN ; exécution (aucun test, par consigne) ; comportement réel du `$effect` de D4 (boucle de réactivité à éprouver au développement) ; rendu des captures.
 
 ## Change Log
 
-- 2026-11-30 : fiche créée (Sonnet 5.5). Cinq issues de l'epic retenues ; **#1232 ajoutée** depuis la 71-2 (même fichier que #1191, tient les cinq modules de la règle de splitting).
+- 2026-11-30 : validation P1 (Sonnet 5.5) 0/0/1/1, remédiée (V1, V2). Fiche créée (Sonnet 5.5). Cinq issues de l'epic retenues ; **#1232 ajoutée** depuis la 71-2 (même fichier que #1191, tient les cinq modules de la règle de splitting).
