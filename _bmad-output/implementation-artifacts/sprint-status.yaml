@@ -1302,6 +1302,7 @@ development_status:
   67-1-frais-de-rappel: split  # 2026-11-29 fiche mère ; #401 (P1) ; validation P1 Opus 0/2/6/4 remédiée ; découpée (D8) en 67-1a et 67-1b
   67-1a-frais-de-rappel-serveur: drafted  # 2026-11-29 migration non breaking ; passe P2 (Sonnet) à faire, puis ready-for-dev
   67-1b-frais-de-rappel-ecran: drafted  # 2026-11-29 dépend de la 67-1a ; passe P2 à faire
+  67-1c-frais-de-rappel-dus: drafted  # 2026-11-30 découpage D15 : frais dus, abandon, rétablissement (D13, D14 a, D16) ; dépend de la 67-1a ; passe P1 à faire
   epic-67-retrospective: optional
 
   # 2026-11-18 — Epic 49 « Types de lignes de la facture client » (#1242, P2, demande de Guy, échéance fin novembre), release 0.20.0 ;

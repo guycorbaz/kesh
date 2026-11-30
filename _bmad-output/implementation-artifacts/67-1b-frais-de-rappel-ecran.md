@@ -42,3 +42,4 @@ D1 (TVA : hors champ), D2 (compte désigné par la société, paramètres des ra
 ## Change Log
 
 - 2026-11-29 — Validation P1 (Opus) : 0/2/6/4, remédiée ; découpée (D8). M6 (frontend, `SettleInvoiceDialog.svelte:211`) porté ici ; le reste dans la 67-1a. Une passe P2 (Sonnet) reste à faire.
+- 2026-11-30 — Découpage D15 (2026-11-30) ; P4 0/0/5/4 répartie. L'état « frais dus » et l'abandon passent à la 67-1c ; l'écran correspondant en dépendra.

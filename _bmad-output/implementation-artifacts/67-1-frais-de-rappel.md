@@ -7,6 +7,7 @@ Status: split
 ## Filles
 
 - [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : migration, classement du paiement, règlement avec frais, rapprochement (garde de la règle d'affectation), annulations, gardes des comptes désignés. Statut `drafted`.
+- [67-1c — frais dus et abandon](67-1c-frais-de-rappel-dus.md) : état « Payée, frais de rappel dus », abandon et rétablissement (D13, D14 a, D16). Statut `drafted`, dépend de la 67-1a.
 - [67-1b — l'écran](67-1b-frais-de-rappel-ecran.md) : dialogue de règlement, réglage du compte, libellés, manuels, notes de version. Statut `drafted`, dépend de la 67-1a.
 
 ## Story
@@ -37,6 +38,7 @@ D6 à D8 font foi sur toute formulation antérieure.
 ## Change Log
 
 - 2026-11-29 — Validation P1 (Opus) : 0/2/6/4, remédiée ; découpée (D8) en 67-1a et 67-1b.
+- 2026-11-30 — Découpage D15 (2026-11-30) ; P4 0/0/5/4 répartie : 67-1a allégée, 67-1c créée.
 
 ## Décisions du Project Lead, suite (2026-11-29)
 
