@@ -84,3 +84,5 @@ D6 à D8 font foi sur toute formulation antérieure.
 - **Annulation d'un rappel dont les frais ne sont pas encaissés** : contre-passation de l'écriture des frais (règle de la v0.21.0 : date de l'écriture d'origine, exercice clos refusé) ; D12 inchangée pour les frais encaissés.
 - **Remplace** : la comptabilisation à l'encaissement de la 67-1a (D2 écriture), le modèle « hors des livres » de D13 et l'abandon « sans écriture » de D14 a et D16 ; D19 (paiement croisé) et D18 (imputation par niveau) restent hors de la story (issues #1810 et à ouvrir).
 - **Conséquence** : les fiches 67-1a et 67-1c sont à reprendre ensemble sur ce modèle ; le développement de la 67-1a est arrêté le 2026-11-30 ; la sortie le 2026-12-04 n'est plus garantie (P1 : release dédiée la semaine suivante au besoin).
+
+- **D25 — remise en brouillon refusée** (Project Lead, 2026-11-30 : « ne pas annuler une facture avec rappel est juste ») : une facture qui a un rappel non annulé portant des frais comptabilisés (D24) ne peut pas être remise en brouillon ; on annule d'abord ses rappels (contre-passation des frais), puis la facture. Code d'erreur constant, AC et test dans la 67-1a.
