@@ -1,6 +1,6 @@
 # Story 71-3 : PDF des rapports et refus du PDF de facture (#1101, #1102, #1103, #1212, #1421, #1424, #1425)
 
-Status: drafted
+Status: ready-for-dev (validation close le 2026-11-30 sur la P3, sans finding au-dessus de LOW ; ses LOW de texte se corrigent à l'étape 0 du développement)
 
 *Fiche rédigée le 2026-11-30 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-3-pdf-rapports`, branche `story/71-3-pdf-rapports` (clé de `sprint-status.yaml` : `71-3-pdf-rapports-refus-qrbill`), partie de `epic/71-corrections-0204` = `6b05e703b`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-71-corrections-0204.md`. Release visée : vendredi 2026-12-04. **Aucune migration, aucune règle métier changée, aucun changement d'API HTTP** : les codes d'erreur et les statuts du refus de PDF ne bougent pas, seules des phrases de refus se précisent (même arbitrage que la 58-1 : une phrase plus juste n'est pas un changement d'API) ; les montants des PDF ne sont jamais touchés. Sept issues : #1101 et #1102 P3, les cinq autres P4.*
 
