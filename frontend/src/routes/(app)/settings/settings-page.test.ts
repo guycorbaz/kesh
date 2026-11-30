@@ -41,7 +41,9 @@ vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchSessionSettings: (...a: unknown[]) => fetchSessionSettingsMock(...a),
 	updateSessionSettings: (...a: unknown[]) => updateSessionSettingsMock(...a),
 	updateCurrencySettings: (...a: unknown[]) => updateCurrencySettingsMock(...a),
+	sendTestEmail: (...a: unknown[]) => sendTestEmailMock(...a),
 }));
+const sendTestEmailMock = vi.fn();
 // Story 37-1 (AC-7) : le bloc multi-devises lit le plan comptable pour ses sélecteurs
 // (une liste vide ici ; ses cas sont dans `CurrencySettingsSection.test.ts`).
 const updateCurrencySettingsMock = vi.fn();
@@ -88,6 +90,42 @@ describe('page Paramètres — section Session (Story v0172-session)', () => {
 			await findByTestId('settings-books-lock');
 			expect(queryByTestId('settings-session')).toBeNull();
 			expect(fetchSessionSettingsMock).not.toHaveBeenCalled();
+			authState.clearSession({ broadcast: false });
+		});
+	}
+});
+
+// Story 66-1b (#1771, AC15) — la section « E-mail d'essai » n'est rendue que pour
+// l'Administrateur (la route rend 403 aux autres rôles).
+describe("page Paramètres — section E-mail d'essai (Story 66-1b)", () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+		fetchSessionSettingsMock.mockResolvedValue({
+			sessionIdleMinutes: 60,
+			version: 0,
+			min: 1,
+			max: 1440,
+		});
+	});
+
+	it("Administrateur : la section est rendue (sonde positive)", async () => {
+		authState.login(
+			{ userId: '1', username: 'admin', role: 'Admin', expiresIn: 900 },
+			{ broadcast: false },
+		);
+		fetchCompanyCurrentMock.mockResolvedValue(reponse(null));
+		const { findByTestId } = render(Page);
+		expect(await findByTestId('settings-email-test')).toBeTruthy();
+		authState.clearSession({ broadcast: false });
+	});
+
+	for (const role of ['Comptable', 'Consultation']) {
+		it(`${role} : section absente`, async () => {
+			authState.login({ userId: '2', username: 'u', role, expiresIn: 900 }, { broadcast: false });
+			fetchCompanyCurrentMock.mockResolvedValue(reponse(null));
+			const { findByTestId, queryByTestId } = render(Page);
+			await findByTestId('settings-books-lock');
+			expect(queryByTestId('settings-email-test')).toBeNull();
 			authState.clearSession({ broadcast: false });
 		});
 	}

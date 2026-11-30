@@ -3132,7 +3132,7 @@ vat-rates-title = MWST-Sätze
 # deux titres : le code CRÉE la facture (`complete_import`, étape 7, `INSERT … status='open'`),
 # et surtout `invoice-validate-confirm-title` portait DÉJÀ ce libellé pour la validation
 # comptable — deux actes distincts, dont un irréversible, sous un seul libellé français.
-# Tranché par Guy le 2026-08-20 : « Créer une facture », l'usage de Bexio. `erstellen` est
+# Tranché par Guy le 2026-08-20 : « Créer une facture », l'usage courant du marché. `erstellen` est
 # attesté dans ce catalogue même (`-completed = Rechnung erstellt.`).
 imported-supplier-invoices-amount = Betrag
 imported-supplier-invoices-completed = Entwurf gespeichert.
@@ -4679,3 +4679,38 @@ invoice-line-move-up = Zeile { $n } nach oben verschieben
 invoice-line-move-down = Zeile { $n } nach unten verschieben
 invoice-lines-moved-status = Zeile an Position { $position } von { $total } verschoben
 invoice-line-remove = Zeile { $n } löschen
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = MUSTER
+email-test-subject-prefix = [Kesh-Test]
+email-test-body-notice = Dies ist eine Test-E-Mail, die Kesh gesendet hat, um den Versand der Rechnungen zu prüfen. Der Anhang ist ein wertloses Muster: Bitte nicht bezahlen.
+email-test-specimen-number = Muster
+email-test-specimen-do-not-pay = nicht bezahlen
+email-test-specimen-line-1 = Beispielleistung
+email-test-specimen-line-2 = Beispiellieferung
+audit-log-action-admin-email-test = Test-E-Mail-Versand
+
+# Epic 66 — Story 66-1b : l'e-mail d'essai (#1771), l'écran
+settings-email-test-title = Test-E-Mail
+settings-email-test-help = Prüft die Konfiguration des Versands: Kesh sendet eine mit Ihren Vorlagen erstellte E-Mail samt einer QR-Rechnung «MUSTER» mit dem Briefkopf Ihrer Firma. Es wird nichts in die Buchhaltung geschrieben. Das Bankkonto der Firma wird nicht geprüft.
+settings-email-test-address-label = Adresse des Empfängers
+settings-email-test-language-label = Sprache der E-Mail
+settings-email-test-send = Test-E-Mail senden
+settings-email-test-sending = Wird gesendet…
+settings-email-test-delivered = An den Versandserver übergeben für { $to }
+settings-email-test-delivered-note = Das ist keine Empfangsbestätigung: Ein Rückläufer kommt nicht in Kesh an.
+settings-email-test-temporary = Vorübergehender Fehler: Ein neuer Versuch kann gelingen.
+settings-email-test-technical-detail = Technische Details
+settings-email-test-kind-unreachable = Der Versandserver ist nicht erreichbar: Prüfen Sie KESH_SMTP_HOST und KESH_SMTP_PORT.
+settings-email-test-kind-timeout = Der Versandserver hat nicht rechtzeitig geantwortet: Prüfen Sie KESH_SMTP_HOST und KESH_SMTP_PORT (Port 465 wird nicht unterstützt; verwenden Sie 587).
+settings-email-test-kind-tls = Die gesicherte Verbindung oder die Authentifizierung beim Versandserver ist fehlgeschlagen: Prüfen Sie KESH_SMTP_TLS, den Port, das Zertifikat des Servers und seine Authentifizierungsart.
+settings-email-test-kind-auth-rejected = Der Versandserver hat den Benutzernamen oder das Passwort abgelehnt: Prüfen Sie KESH_SMTP_USER und KESH_SMTP_PASSWORD.
+settings-email-test-kind-server-rejected = Der Versandserver hat die Verbindung oder die Anmeldung abgelehnt: Seine Antwort, sofern unten angezeigt, nennt die Ursache.
+settings-email-test-kind-send-rejected = Der Versandserver hat den Absender, den Empfänger oder die Nachricht abgelehnt: Seine Antwort, sofern unten angezeigt, nennt die Ursache.
+settings-email-test-kind-other = Der Versand ist aus einem unerwarteten Grund fehlgeschlagen: Lesen Sie die Details unten, sofern angezeigt, und das Protokoll von Kesh.
+settings-email-test-kind-unknown = Versand fehlgeschlagen
+settings-email-test-company-incomplete = Das Muster konnte mit den Daten der Firma nicht erstellt werden: Es wurde keine E-Mail gesendet.
+settings-email-test-outcome-unknown = Das Ergebnis des Tests ist unbekannt: Die E-Mail wurde möglicherweise gesendet; prüfen Sie den Posteingang und das Prüfprotokoll («Test-E-Mail-Versand»).
+settings-email-test-rate-limited = Ein Test wurde soeben gesendet; warten Sie etwa dreissig Sekunden, bevor Sie es erneut versuchen.
+settings-email-test-error-generic = Der Test konnte nicht verarbeitet werden: Es wird kein Ergebnis behauptet. Versuchen Sie es erneut oder lesen Sie das Protokoll von Kesh.
+tooltip-smtp-not-configured = Der E-Mail-Versand ist nicht konfiguriert (KESH_SMTP_*-Variablen) — siehe Administratorhandbuch.

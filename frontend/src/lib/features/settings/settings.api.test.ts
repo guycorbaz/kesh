@@ -13,6 +13,8 @@ vi.mock('$lib/shared/utils/api-client', () => ({
 
 import { apiClient } from '$lib/shared/utils/api-client';
 import {
+	EMAIL_TEST_TIMEOUT_MS,
+	sendTestEmail,
 	updateCompanyAddress,
 	updateCompanyContactDetails,
 	updateCompanyEmail,
@@ -115,5 +117,18 @@ describe('settings.api — updateCompanyContactDetails (16-3a, #151)', () => {
 			website: null,
 			version: 4,
 		});
+	});
+});
+
+describe('settings.api — sendTestEmail (Story 66-1b, #1771)', () => {
+	it('POST au bon chemin, avec le délai explicite de 40 s (sans retry)', async () => {
+		(apiClient.post as ReturnType<typeof vi.fn>).mockResolvedValue({ status: 'delivered' });
+		await sendTestEmail({ to: 'a@b.ch', language: 'DE' });
+		expect(EMAIL_TEST_TIMEOUT_MS).toBe(40_000);
+		expect(apiClient.post).toHaveBeenCalledWith(
+			'/api/v1/admin/email-test',
+			{ to: 'a@b.ch', language: 'DE' },
+			{ timeoutMs: EMAIL_TEST_TIMEOUT_MS }
+		);
 	});
 });

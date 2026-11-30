@@ -3139,7 +3139,7 @@ vat-rates-title = VAT rates
 # code CREATES the invoice (`complete_import`, step 7), and `invoice-validate-confirm-title`
 # ALREADY carried that exact label for the accounting validation — two distinct acts, one of
 # them irreversible, under a single French label. Settled by Guy on 2026-08-20: « Créer une
-# facture », the Bexio wording.
+# facture », the usual wording on the market.
 imported-supplier-invoices-amount = Amount
 imported-supplier-invoices-completed = Draft saved.
 imported-supplier-invoices-completed-reload-failed = Import done, but the list could not be reloaded — refresh the page.
@@ -4685,3 +4685,38 @@ invoice-line-move-up = Move line { $n } up
 invoice-line-move-down = Move line { $n } down
 invoice-lines-moved-status = Line moved to position { $position } of { $total }
 invoice-line-remove = Delete line { $n }
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = SPECIMEN
+email-test-subject-prefix = [Kesh test]
+email-test-body-notice = This is a test e-mail sent from Kesh to check that invoices can be sent. The attachment is a specimen with no value: do not pay it.
+email-test-specimen-number = Specimen
+email-test-specimen-do-not-pay = do not pay
+email-test-specimen-line-1 = Sample service
+email-test-specimen-line-2 = Sample supply
+audit-log-action-admin-email-test = Test e-mail sent
+
+# Epic 66 — Story 66-1b : l'e-mail d'essai (#1771), l'écran
+settings-email-test-title = Test e-mail
+settings-email-test-help = Checks the sending configuration: Kesh sends an e-mail built from your templates, with a "SPECIMEN" QR-bill under your company letterhead. Nothing is written to the books. The company's bank account is not checked.
+settings-email-test-address-label = Recipient address
+settings-email-test-language-label = E-mail language
+settings-email-test-send = Send a test e-mail
+settings-email-test-sending = Sending…
+settings-email-test-delivered = Handed to the mail server for { $to }
+settings-email-test-delivered-note = This is not a delivery receipt: a bounce does not come back to Kesh.
+settings-email-test-temporary = Temporary failure: a new attempt may succeed.
+settings-email-test-technical-detail = Technical detail
+settings-email-test-kind-unreachable = The mail server is unreachable: check KESH_SMTP_HOST and KESH_SMTP_PORT.
+settings-email-test-kind-timeout = The mail server did not answer in time: check KESH_SMTP_HOST and KESH_SMTP_PORT (port 465 is not supported; use 587).
+settings-email-test-kind-tls = The secure connection or the authentication with the mail server failed: check KESH_SMTP_TLS, the port, the server certificate and its authentication method.
+settings-email-test-kind-auth-rejected = The mail server rejected the user name or the password: check KESH_SMTP_USER and KESH_SMTP_PASSWORD.
+settings-email-test-kind-server-rejected = The mail server refused the connection or the session: its reply, when shown below, gives the cause.
+settings-email-test-kind-send-rejected = The mail server refused the sender, the recipient or the message: its reply, when shown below, gives the cause.
+settings-email-test-kind-other = Sending failed for an unexpected reason: read the detail below if shown, and the Kesh log.
+settings-email-test-kind-unknown = Sending failed
+settings-email-test-company-incomplete = The specimen could not be built from the company data: no e-mail was sent.
+settings-email-test-outcome-unknown = The result of the test is unknown: the e-mail may have been sent; check the inbox and the audit log ("Test e-mail sent").
+settings-email-test-rate-limited = A test has just been sent; wait about thirty seconds before trying again.
+settings-email-test-error-generic = The test could not be processed: no result is asserted. Try again, or read the Kesh log.
+tooltip-smtp-not-configured = E-mail sending is not configured (KESH_SMTP_* variables) — see the administrator manual.

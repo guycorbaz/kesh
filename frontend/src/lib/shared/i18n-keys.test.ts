@@ -1328,7 +1328,10 @@ const ATTENDU = {
 	// message de suppression) ;
 	// `invoices/new` +2 (`<title>`, `h1`) ; 0 pour #873, #908, #1049, #1491, #844.
 	// Fusion dans release/2026-12-01 (2026-11-29) : 4007 (main, v0.21.0) + 38 (Epic 65, 3985 → 4023) = **4045**, à confirmer par la garde.
-	sitesTotal: 4045,
+	// Story 66-1b (#1771) : **3985 → 4011** (+26 : `EmailTestSection.svelte` — huit libellés de `kind`, onze textes d'écran,
+	// sept messages de résultat et de refus), relevé par la garde (« expected 4011 to be 3985 »).
+	// Fusion de l'Epic 66 dans release/2026-12-01 (2026-11-30) : 4045 (main + Epic 65) + 26 (Epic 66, 3985 → 4011) = **4071**, à confirmer par la garde.
+	sitesTotal: 4071,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

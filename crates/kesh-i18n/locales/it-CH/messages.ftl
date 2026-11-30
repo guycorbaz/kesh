@@ -3131,7 +3131,7 @@ vat-rates-title = Aliquote IVA
 # ⚠️ `imported-supplier-invoices-save` = `Crea una fattura`. Il francese diceva « Valider la
 # facture », errato due volte : il codice CREA la fattura (`complete_import`, passo 7), e
 # `invoice-validate-confirm-title` portava GIÀ quel testo per la convalida contabile. Deciso
-# da Guy il 2026-08-20 : « Créer une facture », l'uso di Bexio. ⚠️ Verbo RILEVATO su
+# da Guy il 2026-08-20 : « Créer une facture », l'uso corrente del mercato. ⚠️ Verbo RILEVATO su
 # `homepage-invoices-action` (`Creare una fattura`), ma reso all'IMPERATIVO come tutti i
 # pulsanti di questo dominio (`Registra`, `Completa`, `Scarta`, `Paga`).
 # ⚠️ Accordi al FEMMINILE con « fattura » : creata, scartata, importata, annullata.
@@ -4680,3 +4680,38 @@ invoice-line-move-up = Sposta in alto la riga { $n }
 invoice-line-move-down = Sposta in basso la riga { $n }
 invoice-lines-moved-status = Riga spostata alla posizione { $position } di { $total }
 invoice-line-remove = Elimina la riga { $n }
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = FACSIMILE
+email-test-subject-prefix = [Prova Kesh]
+email-test-body-notice = Questa è un'e-mail di prova inviata da Kesh per verificare l'invio delle fatture. L'allegato è un facsimile senza valore: non pagarlo.
+email-test-specimen-number = Facsimile
+email-test-specimen-do-not-pay = non pagare
+email-test-specimen-line-1 = Prestazione di esempio
+email-test-specimen-line-2 = Fornitura di esempio
+audit-log-action-admin-email-test = Prova di invio e-mail
+
+# Epic 66 — Story 66-1b : l'e-mail d'essai (#1771), l'écran
+settings-email-test-title = E-mail di prova
+settings-email-test-help = Verifica la configurazione dell'invio: Kesh invia un'e-mail generata dai tuoi modelli, con una fattura QR «FACSIMILE» intestata alla tua società. Non viene scritto nulla nei libri contabili. Il conto bancario della società non viene verificato.
+settings-email-test-address-label = Indirizzo del destinatario
+settings-email-test-language-label = Lingua dell'e-mail
+settings-email-test-send = Invia un'e-mail di prova
+settings-email-test-sending = Invio…
+settings-email-test-delivered = Consegnata al server di invio per { $to }
+settings-email-test-delivered-note = Non è una conferma di ricezione: un rimbalzo non arriva in Kesh.
+settings-email-test-temporary = Errore temporaneo: un nuovo tentativo può riuscire.
+settings-email-test-technical-detail = Dettaglio tecnico
+settings-email-test-kind-unreachable = Il server di invio non è raggiungibile: verificare KESH_SMTP_HOST e KESH_SMTP_PORT.
+settings-email-test-kind-timeout = Il server di invio non ha risposto in tempo: verificare KESH_SMTP_HOST e KESH_SMTP_PORT (la porta 465 non è supportata; usare la 587).
+settings-email-test-kind-tls = La connessione sicura o l'autenticazione con il server di invio è fallita: verificare KESH_SMTP_TLS, la porta, il certificato del server e il suo metodo di autenticazione.
+settings-email-test-kind-auth-rejected = Il server di invio ha rifiutato l'identificativo o la password: verificare KESH_SMTP_USER e KESH_SMTP_PASSWORD.
+settings-email-test-kind-server-rejected = Il server di invio ha rifiutato la connessione o l'apertura della sessione: la sua risposta, quando è mostrata qui sotto, ne indica la causa.
+settings-email-test-kind-send-rejected = Il server di invio ha rifiutato il mittente, il destinatario o il messaggio: la sua risposta, quando è mostrata qui sotto, ne indica la causa.
+settings-email-test-kind-other = L'invio è fallito per un motivo imprevisto: leggere il dettaglio qui sotto, se mostrato, e il giornale di Kesh.
+settings-email-test-kind-unknown = Invio fallito
+settings-email-test-company-incomplete = Non è stato possibile costruire il facsimile con i dati della società: nessuna e-mail è partita.
+settings-email-test-outcome-unknown = L'esito della prova è sconosciuto: l'e-mail potrebbe essere stata inviata; verificare la posta in arrivo e il giornale di audit («Prova di invio e-mail»).
+settings-email-test-rate-limited = Una prova è appena stata inviata; attendere una trentina di secondi prima di riprovare.
+settings-email-test-error-generic = La prova non ha potuto essere elaborata: nessun esito è affermato. Riprovare, o consultare il giornale di Kesh.
+tooltip-smtp-not-configured = L'invio di e-mail non è configurato (variabili KESH_SMTP_*) — vedere il manuale dell'amministratore.

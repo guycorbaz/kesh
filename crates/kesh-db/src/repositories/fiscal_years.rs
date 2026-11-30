@@ -3,7 +3,7 @@
 //! **Pas de `delete`** : conformément au Code des obligations suisse
 //! (art. 957-964), les exercices comptables ne sont jamais supprimés.
 //! Les transitions autorisées sont `Open` → `Closed` via [`close`] et, depuis
-//! la Story 14-2 (modèle Odoo « verrou réversible tracé »), `Closed` → `Open`
+//! la Story 14-2 (modèle « verrou réversible tracé »), `Closed` → `Open`
 //! via [`reopen`] — réservée aux administrateurs, avec **motif obligatoire** et
 //! **trace d'audit** (`fiscal_year.reopened`). La réouverture reste disciplinée
 //! par une garde LIFO (aucun exercice postérieur ne doit rester clos).
@@ -1604,7 +1604,7 @@ pub async fn close(
 /// Rouvre un exercice clôturé (`Closed` → `Open`) avec audit log tracé du motif
 /// (Story 14-2, décision D2 — calquée sur [`update_name`], PAS sur [`close`]).
 ///
-/// Modèle Odoo « verrou réversible tracé » : la clôture reste un verrou, mais un
+/// Modèle « verrou réversible tracé » : la clôture reste un verrou, mais un
 /// **administrateur** peut le lever avec un **motif obligatoire** (validé au
 /// handler, D4) et une **trace d'audit** (`fiscal_year.reopened`). L'exercice
 /// rouvert redevient éditable (les gardes de `journal_entries` lisent le statut

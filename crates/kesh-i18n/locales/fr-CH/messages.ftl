@@ -1811,7 +1811,7 @@ reconciliation-link-choose = Choisir ce règlement
 reconciliation-link-gap-warning = La transaction dépasse ce règlement de { $gap } CHF. L'écart reste au compte de la banque : justifiez-le (remboursement au client, ou écriture manuelle).
 reconciliation-link-submit = Rattacher
 reconciliation-link-cancel = Annuler
-# Story 43-3 (#823) — régler plusieurs factures par une transaction (écran façon bexio).
+# Story 43-3 (#823) — régler plusieurs factures par une transaction (recherche de factures ouvertes à cocher).
 reconciliation-group-button-label = Régler plusieurs factures…
 reconciliation-group-modal-title = Régler plusieurs factures
 reconciliation-group-search-label = Rechercher une facture
@@ -4760,3 +4760,38 @@ invoice-line-move-up = Monter la ligne { $n }
 invoice-line-move-down = Descendre la ligne { $n }
 invoice-lines-moved-status = Ligne déplacée en position { $position } sur { $total }
 invoice-line-remove = Supprimer la ligne { $n }
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = SPÉCIMEN
+email-test-subject-prefix = [Essai Kesh]
+email-test-body-notice = Ceci est un e-mail d'essai envoyé depuis Kesh pour vérifier l'envoi des factures. La pièce jointe est un spécimen sans valeur : ne la payez pas.
+email-test-specimen-number = Spécimen
+email-test-specimen-do-not-pay = ne pas payer
+email-test-specimen-line-1 = Prestation d'exemple
+email-test-specimen-line-2 = Fourniture d'exemple
+audit-log-action-admin-email-test = Essai d'envoi d'e-mail
+
+# Epic 66 — Story 66-1b : l'e-mail d'essai (#1771), l'écran
+settings-email-test-title = E-mail d'essai
+settings-email-test-help = Vérifie la configuration de l'envoi : Kesh envoie un e-mail rendu par vos modèles, accompagné d'une QR-facture « SPÉCIMEN » à l'en-tête de votre société. Rien n'est écrit dans les livres. Le compte bancaire de la société n'est pas vérifié.
+settings-email-test-address-label = Adresse du destinataire
+settings-email-test-language-label = Langue de l'e-mail
+settings-email-test-send = Envoyer un e-mail d'essai
+settings-email-test-sending = Envoi…
+settings-email-test-delivered = Remis au serveur d'envoi pour { $to }
+settings-email-test-delivered-note = Ce n'est pas un accusé de réception : un rebond n'arrive pas dans Kesh.
+settings-email-test-temporary = Échec temporaire : un nouvel essai peut réussir.
+settings-email-test-technical-detail = Détail technique
+settings-email-test-kind-unreachable = Le serveur d'envoi est injoignable : vérifiez KESH_SMTP_HOST et KESH_SMTP_PORT.
+settings-email-test-kind-timeout = Le serveur d'envoi n'a pas répondu à temps : vérifiez KESH_SMTP_HOST et KESH_SMTP_PORT (le port 465 n'est pas pris en charge ; utilisez 587).
+settings-email-test-kind-tls = La connexion sécurisée ou l'authentification avec le serveur d'envoi a échoué : vérifiez KESH_SMTP_TLS, le port, le certificat du serveur et son mode d'authentification.
+settings-email-test-kind-auth-rejected = Le serveur d'envoi a refusé l'identifiant ou le mot de passe : vérifiez KESH_SMTP_USER et KESH_SMTP_PASSWORD.
+settings-email-test-kind-server-rejected = Le serveur d'envoi a refusé la connexion ou l'ouverture de session : sa réponse, quand elle est affichée ci-dessous, en donne la cause.
+settings-email-test-kind-send-rejected = Le serveur d'envoi a refusé l'expéditeur, le destinataire ou le message : sa réponse, quand elle est affichée ci-dessous, en donne la cause.
+settings-email-test-kind-other = L'envoi a échoué pour une raison inattendue : lisez le détail ci-dessous s'il est affiché, et le journal de Kesh.
+settings-email-test-kind-unknown = Échec de l'envoi
+settings-email-test-company-incomplete = Le spécimen n'a pas pu être construit avec les données de la société : aucun e-mail n'est parti.
+settings-email-test-outcome-unknown = Le résultat de l'essai est inconnu : l'e-mail a peut-être été envoyé ; vérifiez la boîte de réception et le journal d'audit (« Essai d'envoi d'e-mail »).
+settings-email-test-rate-limited = Un essai vient d'être envoyé ; patientez une trentaine de secondes avant de recommencer.
+settings-email-test-error-generic = L'essai n'a pas pu être traité : aucun résultat n'est affirmé. Réessayez, ou consultez le journal de Kesh.
+tooltip-smtp-not-configured = L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.

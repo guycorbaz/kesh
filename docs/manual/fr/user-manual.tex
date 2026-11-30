@@ -140,12 +140,16 @@ L'interface Kesh est organisée comme suit :
 
 \begin{itemize}
     \item \textbf{Barre latérale gauche} : navigation principale, organisée en trois
-    groupes dépliables — \emph{Quotidien} (accueil, carnet d'adresses, catalogue,
-    facturation, échéancier, avoirs, factures et paiements fournisseurs, import de
-    factures, import bancaire), \emph{Mensuel} (écritures, réconciliation, postes ouverts, rapports)
-    et \emph{Administration} (plan comptable, exercices, comptes et profils
-    bancaires, règles d'affectation, export global, paramètres ; et, pour les
-    administrateurs, utilisateurs, facturation, sauvegarde et restauration).
+    groupes dépliables — \emph{Quotidien}, \emph{Mensuel} et \emph{Administration}.
+    Un seul groupe est déplié à la fois : ouvrir un groupe referme celui qui était
+    ouvert, et un clic sur le groupe ouvert les replie tous. Le groupe de la page où
+    vous êtes s'ouvre de lui-même, et se referme quand vous passez à une page d'un
+    autre groupe. Au premier lancement, seul \emph{Quotidien} est déplié. La
+    recherche dans la page (Ctrl+F) ne déplie pas un groupe replié. Sur une page qui
+    n'est pas une entrée du menu (la fiche d'une facture, la création d'une facture),
+    le menu montre le groupe que vous avez ouvert ou fermé à la main en dernier,
+    \emph{Quotidien} par défaut ; ce choix est mémorisé par le navigateur, mais
+    il cède la place au groupe de la page sur une page du menu.
     \item \textbf{Zone centrale} : contenu de la section active.
     \item \textbf{Barre supérieure} : le logo, sous lequel s'affiche le nom de la
     comptabilité ouverte (tel qu'il est enregistré dans
@@ -1826,7 +1830,9 @@ envoyée et un message d'erreur s'affiche : vous pouvez réessayer.
 Bouton grisé avec une infobulle ? L'envoi d'e-mails n'est pas configuré sur
 votre instance (variables \texttt{KESH\_SMTP\_*}) — voyez avec votre
 administrateur (manuel administrateur, section « Envoi de factures par
-e-mail »).
+e-mail »). Une fois la configuration posée, l'administrateur la vérifie par
+l'\emph{e-mail d'essai} de \emph{Paramètres} (manuel administrateur,
+« Vérifier la configuration : l'e-mail d'essai »), sans envoyer de facture.
 \end{keshtip}
 
 \subsubsection{Personnaliser les modèles d'e-mail}
