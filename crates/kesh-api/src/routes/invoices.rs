@@ -1025,8 +1025,8 @@ pub struct UnvalidateInvoiceRequest {
 ///
 /// Montée dans `comptable_routes` : **Administrateur et Comptable**, arbitrage
 /// de Guy du 2026-09-19 — *qui peut valider peut dévalider*. ⚠️ **Les clés API y
-/// passent**, comme pour la validation (« même approche que Bexio », dont l'API
-/// publique porte `revert_issue`) : c'est un **élargissement**, jusqu'ici aucune
+/// passent**, comme pour la validation (une clé API peut annuler la validation) :
+/// c'est un **élargissement**, jusqu'ici aucune
 /// clé ne pouvait détruire l'écriture d'une facture. Une clé `read` reste
 /// refusée par le gate de portée, sur la méthode.
 ///

@@ -3112,7 +3112,7 @@ vat-rates-title = MWST-Sätze
 # deux titres : le code CRÉE la facture (`complete_import`, étape 7, `INSERT … status='open'`),
 # et surtout `invoice-validate-confirm-title` portait DÉJÀ ce libellé pour la validation
 # comptable — deux actes distincts, dont un irréversible, sous un seul libellé français.
-# Tranché par Guy le 2026-08-20 : « Créer une facture », l'usage de Bexio. `erstellen` est
+# Tranché par Guy le 2026-08-20 : « Créer une facture », l'usage courant du marché. `erstellen` est
 # attesté dans ce catalogue même (`-completed = Rechnung erstellt.`).
 imported-supplier-invoices-amount = Betrag
 imported-supplier-invoices-completed = Entwurf gespeichert.

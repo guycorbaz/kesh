@@ -3111,7 +3111,7 @@ vat-rates-title = Aliquote IVA
 # ⚠️ `imported-supplier-invoices-save` = `Crea una fattura`. Il francese diceva « Valider la
 # facture », errato due volte : il codice CREA la fattura (`complete_import`, passo 7), e
 # `invoice-validate-confirm-title` portava GIÀ quel testo per la convalida contabile. Deciso
-# da Guy il 2026-08-20 : « Créer une facture », l'uso di Bexio. ⚠️ Verbo RILEVATO su
+# da Guy il 2026-08-20 : « Créer une facture », l'uso corrente del mercato. ⚠️ Verbo RILEVATO su
 # `homepage-invoices-action` (`Creare una fattura`), ma reso all'IMPERATIVO come tutti i
 # pulsanti di questo dominio (`Registra`, `Completa`, `Scarta`, `Paga`).
 # ⚠️ Accordi al FEMMINILE con « fattura » : creata, scartata, importata, annullata.

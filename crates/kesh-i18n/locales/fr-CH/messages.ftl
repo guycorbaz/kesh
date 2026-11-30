@@ -1791,7 +1791,7 @@ reconciliation-link-choose = Choisir ce règlement
 reconciliation-link-gap-warning = La transaction dépasse ce règlement de { $gap } CHF. L'écart reste au compte de la banque : justifiez-le (remboursement au client, ou écriture manuelle).
 reconciliation-link-submit = Rattacher
 reconciliation-link-cancel = Annuler
-# Story 43-3 (#823) — régler plusieurs factures par une transaction (écran façon bexio).
+# Story 43-3 (#823) — régler plusieurs factures par une transaction (recherche de factures ouvertes à cocher).
 reconciliation-group-button-label = Régler plusieurs factures…
 reconciliation-group-modal-title = Régler plusieurs factures
 reconciliation-group-search-label = Rechercher une facture

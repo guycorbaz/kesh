@@ -3119,7 +3119,7 @@ vat-rates-title = VAT rates
 # code CREATES the invoice (`complete_import`, step 7), and `invoice-validate-confirm-title`
 # ALREADY carried that exact label for the accounting validation — two distinct acts, one of
 # them irreversible, under a single French label. Settled by Guy on 2026-08-20: « Créer une
-# facture », the Bexio wording.
+# facture », the usual wording on the market.
 imported-supplier-invoices-amount = Amount
 imported-supplier-invoices-completed = Draft saved.
 imported-supplier-invoices-completed-reload-failed = Import done, but the list could not be reloaded — refresh the page.
