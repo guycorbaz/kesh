@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.22.0] — Non publié
+## [0.22.0] — 2026-11-30
 
 **Aucune migration, mais le numéro mineur monte** : la 0.22.0 change le contrat de l'API (refus `409` neufs, annoncés ⚠️ ci-dessous). Sauvegarde recommandée avant la mise à jour (base, `.keshbackup`, dossier des documents) ; retour en arrière en remettant l'image 0.21.0 (aucune migration à défaire ; `kesh_version_min_required` reste 0.17.6).
 
