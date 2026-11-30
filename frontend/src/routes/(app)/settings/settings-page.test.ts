@@ -41,7 +41,9 @@ vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchSessionSettings: (...a: unknown[]) => fetchSessionSettingsMock(...a),
 	updateSessionSettings: (...a: unknown[]) => updateSessionSettingsMock(...a),
 	updateCurrencySettings: (...a: unknown[]) => updateCurrencySettingsMock(...a),
+	sendTestEmail: (...a: unknown[]) => sendTestEmailMock(...a),
 }));
+const sendTestEmailMock = vi.fn();
 // Story 37-1 (AC-7) : le bloc multi-devises lit le plan comptable pour ses sélecteurs
 // (une liste vide ici ; ses cas sont dans `CurrencySettingsSection.test.ts`).
 const updateCurrencySettingsMock = vi.fn();
@@ -88,6 +90,42 @@ describe('page Paramètres — section Session (Story v0172-session)', () => {
 			await findByTestId('settings-books-lock');
 			expect(queryByTestId('settings-session')).toBeNull();
 			expect(fetchSessionSettingsMock).not.toHaveBeenCalled();
+			authState.clearSession({ broadcast: false });
+		});
+	}
+});
+
+// Story 66-1b (#1771, AC15) — la section « E-mail d'essai » n'est rendue que pour
+// l'Administrateur (la route rend 403 aux autres rôles).
+describe("page Paramètres — section E-mail d'essai (Story 66-1b)", () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+		fetchSessionSettingsMock.mockResolvedValue({
+			sessionIdleMinutes: 60,
+			version: 0,
+			min: 1,
+			max: 1440,
+		});
+	});
+
+	it("Administrateur : la section est rendue (sonde positive)", async () => {
+		authState.login(
+			{ userId: '1', username: 'admin', role: 'Admin', expiresIn: 900 },
+			{ broadcast: false },
+		);
+		fetchCompanyCurrentMock.mockResolvedValue(reponse(null));
+		const { findByTestId } = render(Page);
+		expect(await findByTestId('settings-email-test')).toBeTruthy();
+		authState.clearSession({ broadcast: false });
+	});
+
+	for (const role of ['Comptable', 'Consultation']) {
+		it(`${role} : section absente`, async () => {
+			authState.login({ userId: '2', username: 'u', role, expiresIn: 900 }, { broadcast: false });
+			fetchCompanyCurrentMock.mockResolvedValue(reponse(null));
+			const { findByTestId, queryByTestId } = render(Page);
+			await findByTestId('settings-books-lock');
+			expect(queryByTestId('settings-email-test')).toBeNull();
 			authState.clearSession({ broadcast: false });
 		});
 	}
@@ -584,6 +622,19 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			expect(updateCompanyAddressMock).toHaveBeenCalledTimes(1);
 		});
 
+		// Story 58-5 (#1015) — l'avis « Repris de l'enregistrement entre-temps » se coupe aussi dans son
+		// cadre (`wrap-anywhere`, `CompanyConflictNotice.svelte:43`). Mutation : le retirer de la seule
+		// ligne 43. Garde de classe : la preuve de l'effet est la mesure du navigateur (recette).
+		it('#1015 — l’avis de fusion se coupe dans son cadre (wrap-anywhere)', async () => {
+			const { getByTestId, findByTestId } = await ouvrir(
+				relue({ addressStructured: { ...ADRESSE, street: 'x'.repeat(200) } }),
+			);
+			await saisir(getByTestId, 'settings-company-address-postal-code-input', '1003');
+			await fireEvent.click(getByTestId('settings-company-address-save'));
+			const avis = await findByTestId('settings-company-address-conflict-merged-street');
+			expect(avis.classList.contains('wrap-anywhere')).toBe(true);
+		});
+
 		it('AC-5 ter — fusion : la rue de l’autre est reprise, le NPA saisi reste, le second clic écrit les deux (M6)', async () => {
 			const { getByTestId, findByTestId, queryByTestId } = await ouvrir(
 				relue({ addressStructured: { ...ADRESSE, street: 'Avenue Neuve' } }),
@@ -698,6 +749,20 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			await fireEvent.click(getByTestId('settings-company-email-save'));
 			await vi.waitFor(() => expect(updateCompanyEmailMock).toHaveBeenCalledTimes(2));
 			expect(updateCompanyEmailMock.mock.calls[1][0]).toEqual({ email: 'moi@test.ch', version: 9 });
+		});
+
+		// Story 58-5 (#1015) — l'avis « Enregistré entre-temps » d'une adresse e-mail de 320 caractères
+		// sans espace se coupe dans son cadre (`wrap-anywhere`, `CompanyConflictNotice.svelte:37`) :
+		// sans lui, le `flex-1` qui le porte s'élargit au mot. Mutation : le retirer de la seule
+		// ligne 37. Garde de classe : la preuve de l'effet est la mesure du navigateur (recette).
+		it('#1015 — l’avis « Enregistré entre-temps » d’une valeur de 320 caractères se coupe (wrap-anywhere)', async () => {
+			const longue = `${'x'.repeat(300)}@${'d'.repeat(14)}.ch`;
+			const { getByTestId, findByTestId } = await ouvrir(relue({ email: longue }));
+			await saisir(getByTestId, 'settings-company-email-input', 'moi@test.ch');
+			await fireEvent.click(getByTestId('settings-company-email-save'));
+			const avis = await findByTestId('settings-company-email-conflict-changed-email');
+			expect(avis.textContent).toContain(longue);
+			expect(avis.classList.contains('wrap-anywhere')).toBe(true);
 		});
 
 		it('la valeur vidée ailleurs se dit « (vide) »', async () => {

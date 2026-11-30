@@ -2,12 +2,19 @@
 
 *Créé le 2026-11-28 par réduction de l'Epic 58 (décision du Project Lead du 2026-11-27 : l'Epic 58 se clôt avec la release v0.20.1 sur ses stories 58-1 à 58-3 ; les stories 58-4, 58-5 et 58-6 passent ici).* Branche `epic/65-nettoyage-suite`, à créer depuis `main` au lancement de sa première story. Release visée : **v0.21.0, vendredi 2026-12-04**. L'epic n'entre dans `main` que terminé. Même règle que l'Epic 58 : cinq à dix issues P3 ou P4 peu coûteuses d'un même module par story, sans règle métier changée, ni migration, ni changement d'API ; boucle de revue et gates propres à chaque story ; pas de CHANGELOG écrit dans les stories ; aucun PDF commité. La 58-4 et la 58-5 touchent des textes et du CSS visibles : recette visuelle exigée.
 
+## État au 2026-11-28 (validations)
+
+- **58-4** : #1086 sortie (≈ 6 000 lignes de replis, story à part) ; #874 sortie (italien au « voi », décision du Project Lead ; ≈ 90 messages de refus, au-dessus du seuil de 80) → story de traduction avec #1783 ; #339 réduite à la liste des factures et à `invoices/new`, suite en #1775 à #1779.
+- **58-5** : #1096 fermée (corrigée en v0.19.0) ; **#996 sortie** (couleur d'avertissement, décision du Project Lead du 2026-11-28 : sa propre story dans cet epic, héritage dans `kesh-gate-logs/e65/996/heritage-58-5.md`) ; #1549 entrée ; `app.css` n'est plus touché.
+- **58-6** : dix issues, plus les sites jumeaux du même module ; hors module : #1780, #1781.
+- Les tableaux ci-dessous gardent la sélection du 2026-11-26 ; les fiches font foi.
+
 ## Stories (clés conservées)
 
 | Story | Module | Issues | Plus ancienne |
 |---|---|---|---|
-| 58-4 | Textes d'interface et catalogues i18n | 10 | #324 |
-| 58-5 | Cosmétique des écrans | 10 | #253 |
+| 58-4 | Textes d'interface et catalogues i18n | 8 (était 10 : #1086 et #874 sorties) | #324 |
+| 58-5 | Cosmétique des écrans | 9 (#1096 fermée, déjà corrigée ; #996 sortie ; #1549 entrée) | #253 |
 | 58-6 | Tests frontend de la réconciliation | 10 | #1078 |
 
 Total : **30 issues** ; la sélection, les correctifs attendus et les gates de chaque story sont ceux du fichier de l'Epic 58 à la date du 2026-11-26, repris ci-dessous. Les stories sont indépendantes entre elles.

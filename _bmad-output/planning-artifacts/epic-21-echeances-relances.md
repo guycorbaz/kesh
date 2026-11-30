@@ -59,7 +59,7 @@ La critique a démontré (vérifié ground-truth) que `invoices.total_amount` es
 
 ### D. Question « ton par niveau » — TRANCHÉE : Option A+ (templates par niveau DANS `email_templates`)
 
-Verdicts divergents — produit : C renforcée (le marché suisse [Bexio, Abacus] porte un texte par niveau ; **le lot tue l'option A** : la mise en demeure partirait sur le ton du 1er rappel, et le **sujet** doit escalader aussi) ; architecture : A (C casse l'invariant « tout texte d'e-mail passe par la validation au save » — tokens fuient littéralement, duplication validation/audit/versioning dans `dunning_levels` = ~60 % du coût de B pour 30 % de sa valeur) ; sécurité : A, B rejetée, C seulement durcie.
+Verdicts divergents — produit : C renforcée (le marché suisse porte un texte par niveau ; **le lot tue l'option A** : la mise en demeure partirait sur le ton du 1er rappel, et le **sujet** doit escalader aussi) ; architecture : A (C casse l'invariant « tout texte d'e-mail passe par la validation au save » — tokens fuient littéralement, duplication validation/audit/versioning dans `dunning_levels` = ~60 % du coût de B pour 30 % de sa valeur) ; sécurité : A, B rejetée, C seulement durcie.
 
 **Arbitrage : Option A+** — le besoin produit (ton par niveau, sujet compris) est réel, et la voie propre est celle que l'architecture elle-même désigne comme évolution : **l'override par niveau vit DANS `email_templates`**, pas dans `dunning_levels` :
 
@@ -116,7 +116,7 @@ Verdicts divergents — produit : C renforcée (le marché suisse [Bexio, Abacus
 - **L21-3** — Contraintes PDF héritées (L20-2) : rappel avec pièce jointe seulement si facture `validated` ≤ 9 lignes, adresses/compte OK → sinon erreur per-facture explicite (le rappel manuel reste possible).
 - **L21-4** — Pas d'envoi automatique planifié (décision produit v1, pas une dette).
 - **L21-5** — « Envoyée » = remise SMTP (hérite L20-3).
-- **L21-6** — Un lot peut envoyer N e-mails le même jour au même contact (modèle par facture, comme Bexio) : la liste groupe par contact pour le rendre visible ; rappel-relevé = v2.
+- **L21-6** — Un lot peut envoyer N e-mails le même jour au même contact (modèle par facture) : la liste groupe par contact pour le rendre visible ; rappel-relevé = v2.
 - **L21-7** — Pas de label custom par niveau (libellés i18n génériques « Rappel N ») ; le ton custom passe par les overrides de templates par niveau.
 - **L21-8** (2026-07-16, arbitrage Guy au splitting de 21-6) — **Cumuls par contact non affichés dans la liste à rappeler.** `ReminderCandidateResponse` (`dunning_reminders.rs:34-59`) ne porte ni TTC, ni frais cumulés, ni `daysOverdue` — seulement `dueDate`. L'intention de L21-6 (« la liste groupe par contact pour que l'utilisateur voie **les cumuls** avant d'envoyer ») n'est donc tenue qu'à moitié en v1 : le groupage rend les factures d'un même débiteur visibles ensemble, mais sans total. Un calcul côté client est **écarté** : le vrai `{totalDue}` (TTC + Σ frais dédoublonnés par niveau) est calculé serveur et un calcul client divergerait de ce que l'e-mail annonce au débiteur. Remédiation = extension de `ReminderCandidateResponse` dans une story future. **Le compteur dashboard (D25) est dérivé côté client** de la réponse complète de `GET /api/v1/dunning/reminders` (pas de pagination → réponse exhaustive) ; aucun endpoint de comptage n'est créé.
 

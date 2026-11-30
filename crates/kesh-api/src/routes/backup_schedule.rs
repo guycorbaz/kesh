@@ -300,23 +300,8 @@ pub async fn download_backup(
         .map(IntoResponse::into_response)
 }
 
-/// Audit best-effort d'un geste de l'administrateur (un échec d'écriture est
-/// journalisé et n'empêche pas la réponse). L'entrée est construite au site
-/// d'appel, l'action écrite en toutes lettres (garde `audit_label_registry`).
+/// Audit best-effort d'un geste de l'administrateur : [`crate::audit::emit_audit`]
+/// (extraite par la Story 66-1a, partagée avec l'e-mail d'essai) sur le pool de l'état.
 async fn emit_audit(state: &AppState, entree: NewAuditLogEntry) {
-    let action = entree.action.clone();
-    let resultat = async {
-        let mut tx = state
-            .pool
-            .begin()
-            .await
-            .map_err(kesh_db::errors::map_db_error)?;
-        kesh_db::repositories::audit_log::insert_in_tx(&mut tx, entree).await?;
-        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
-        Ok::<(), kesh_db::errors::DbError>(())
-    }
-    .await;
-    if let Err(e) = resultat {
-        tracing::warn!(error = ?e, action, "audit non écrit — non bloquant");
-    }
+    crate::audit::emit_audit(&state.pool, entree).await;
 }

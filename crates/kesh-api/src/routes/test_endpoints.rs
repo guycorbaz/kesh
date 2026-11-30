@@ -355,6 +355,8 @@ fn clear_transient_test_state(state: &AppState) {
     state.rate_limiter.clear_all();
     state.rate_limiter_recovery.clear_all();
     state.rate_limiter_send_email.clear_all();
+    // Story 66-1a (F4) — le créneau de l'e-mail d'essai.
+    state.rate_limiter_email_test.clear_all();
     if let Some(mock) = &state.test_mock_mailer {
         mock.clear();
     }

@@ -21,6 +21,12 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
 	import { page } from '$app/state';
+	import {
+		readOpenChoice,
+		resolveOpenGroup,
+		writeOpenChoice,
+		type SidebarTouch,
+	} from '$lib/shared/utils/sidebar-accordion';
 
 	type NavItem =
 		| { i18nKey: string; fallback: string; href: string }
@@ -83,12 +89,11 @@
 	// vingt entrées. Les trois clés `nav-quotidien` / `nav-mensuel` / `nav-administration`
 	// **existaient déjà, traduites dans les quatre catalogues** : elles étaient écrites et
 	// jamais câblées. (Story 23-3b, site 6.)
-	const navGroups: Array<{ key: string; i18nKey: string; fallback: string; defaultExpanded: boolean; items: NavItem[]; comptableOnly?: NavItem[]; adminOnly?: NavItem[] }> = [
+	const navGroups: Array<{ key: string; i18nKey: string; fallback: string; items: NavItem[]; comptableOnly?: NavItem[]; adminOnly?: NavItem[] }> = [
 		{
 			key: 'quotidien',
 			i18nKey: 'nav-quotidien',
 			fallback: 'Quotidien',
-			defaultExpanded: true,
 			items: [
 				{ i18nKey: 'nav-home', fallback: 'Accueil', href: '/' },
 				{ i18nKey: 'nav-contacts', fallback: "Carnet d'adresses", href: '/contacts' },
@@ -127,7 +132,6 @@
 			key: 'mensuel',
 			i18nKey: 'nav-mensuel',
 			fallback: 'Mensuel',
-			defaultExpanded: true,
 			// (Les trois items étaient les derniers en `label:` français en dur du groupe ;
 			// traduits par la story 23-3b — la note qui reportait l'i18n « à v0.2 » est levée.)
 			items: [
@@ -152,7 +156,6 @@
 			key: 'administration',
 			i18nKey: 'nav-administration',
 			fallback: 'Administration',
-			defaultExpanded: false,
 			items: [
 				{ i18nKey: 'nav-accounts', fallback: 'Plan comptable', href: '/accounts' },
 				{ i18nKey: 'nav-fiscal-years', fallback: 'Exercices comptables', href: '/settings/fiscal-years' },
@@ -235,32 +238,10 @@
 		return i18nMsg(group.i18nKey, group.fallback);
 	}
 
-	// Story v014-1 (FINDING-3 Pass 2 Haiku) — Persistence localStorage SSR-safe.
-	// Pattern cohérent `lib/app/stores/mode.svelte.ts:21,30` typeof guard.
-	const STORAGE_PREFIX = 'kesh:sidebar:expanded:';
-
-	function readPersisted(key: string): boolean | null {
-		if (typeof localStorage === 'undefined') return null;
-		const v = localStorage.getItem(STORAGE_PREFIX + key);
-		if (v === 'true') return true;
-		if (v === 'false') return false;
-		return null;
-	}
-
-	function persistGroupState(key: string, open: boolean): void {
-		if (typeof localStorage !== 'undefined') {
-			localStorage.setItem(STORAGE_PREFIX + key, open ? 'true' : 'false');
-		}
-	}
-
-	function initialOpen(key: string, defaultExpanded: boolean): boolean {
-		const persisted = readPersisted(key);
-		return persisted ?? defaultExpanded;
-	}
-
-	// Story v014-1 (FINDING-12 Pass 3 Opus) — auto-expand groupe contenant la route
-	// active au mount (UX + a11y). Ne PAS persister cet auto-expand (sinon l'utilisateur
-	// ne peut plus jamais cacher le groupe contenant sa route fréquente).
+	// Story 66-2 (#852, #959) — menu en accordéon : un seul groupe déplié à la fois. La logique
+	// (choix de l'ouvert, stockage, ancien format) est pure et vit dans `sidebar-accordion.ts`.
+	// Groupe contenant la route active (dépliage d'office, jamais persisté : sinon l'utilisateur
+	// ne pourrait plus cacher le groupe de sa route fréquente, #424). Égalité exacte du chemin.
 	function findGroupKeyForPath(pathname: string): string | null {
 		for (const g of navGroups) {
 			const allItems = [...g.items, ...(g.comptableOnly ?? []), ...(g.adminOnly ?? [])];
@@ -271,40 +252,37 @@
 		return null;
 	}
 
-	let expandedState = $state<Record<string, boolean>>({
-		quotidien: initialOpen('quotidien', true),
-		mensuel: initialOpen('mensuel', true),
-		administration: initialOpen('administration', false),
-	});
+	// `pathname` seul, dérivé : SvelteKit pose un nouvel objet `URL` à chaque navigation, même
+	// quand seule la query change ; un `$derived` primitif inchangé ne propage pas, donc un
+	// changement de query (`/reports?…`) ne remet pas le geste à zéro.
+	const pathname = $derived(page.url.pathname);
 
-	// F10 Pass 1 code review — set des groupes déjà auto-expandés cette session
-	// pour éviter que le $effect re-ouvre le groupe quand l'utilisateur le
-	// ferme manuellement (cf. ECH-7/BH-6). On track UNIQUEMENT le pathname
-	// pour lequel l'auto-expand a déjà été appliqué.
-	let autoExpandedPaths = $state<Set<string>>(new Set());
+	/** Miroir du stockage : modifié par un clic seulement (avec l'écriture). */
+	let choice = $state<string | null>(readOpenChoice(navGroups.map((g) => g.key)));
+	/** Geste fait sur le chemin courant ; oublié à chaque changement de chemin. */
+	let touched = $state<SidebarTouch | null>(null);
 
-	// Force-open groupe contenant la route active (session uniquement, pas
-	// persisté). N'auto-expand qu'UNE seule fois par pathname — si l'utilisateur
-	// ferme ensuite le groupe, on respecte son choix jusqu'à navigation vers
-	// une autre route.
 	$effect(() => {
-		const pathname = page.url.pathname;
-		if (autoExpandedPaths.has(pathname)) return;
-		const groupKey = findGroupKeyForPath(pathname);
-		if (groupKey && !expandedState[groupKey]) {
-			expandedState = { ...expandedState, [groupKey]: true };
-		}
-		autoExpandedPaths = new Set(autoExpandedPaths).add(pathname);
+		void pathname;
+		touched = null;
 	});
 
-	function handleToggle(key: string, e: Event): void {
-		const open = (e.currentTarget as HTMLDetailsElement).open;
-		// `toggle` part aussi quand Kesh pose lui-même `open` : au montage, et à
-		// l'auto-dépliage ci-dessus. L'état vaut alors déjà `open`, et ce n'est pas un
-		// choix de l'utilisateur : rien à écrire (#424, Story 33-9).
-		if (open === expandedState[key]) return;
-		expandedState = { ...expandedState, [key]: open };
-		persistGroupState(key, open);
+	/** Le groupe ouvert : dérivé, jamais assigné (aria-expanded et hidden en découlent). */
+	const openGroup = $derived(
+		resolveOpenGroup({
+			touched,
+			pathname,
+			landing: findGroupKeyForPath(pathname),
+			choice,
+		}),
+	);
+
+	/** Clic sur l'en-tête d'un groupe : seul écrivain du stockage. Ouvre ce groupe (et referme l'autre) ou, s'il est ouvert, referme tout. */
+	function toggleGroup(key: string): void {
+		const next = openGroup === key ? null : key;
+		touched = { path: pathname, group: next };
+		choice = next;
+		writeOpenChoice(next);
 	}
 
 	/**
@@ -342,7 +320,7 @@
 			<Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
 			<Input
 				type="search"
-				placeholder="Rechercher..."
+				placeholder={i18nMsg('layout-search-placeholder', 'Rechercher…')}
 				class="pl-10"
 				readonly
 				onfocus={handleSearchFocus}
@@ -429,15 +407,19 @@
 				{#if i > 0}
 					<Separator class="my-2" />
 				{/if}
-				<details
-					open={expandedState[group.key]}
-					ontoggle={(e) => handleToggle(group.key, e)}
-					data-testid={`nav-group-${group.key}`}
-				>
-					<summary class="kesh-sidebar-summary flex cursor-pointer items-center justify-between rounded-md px-1 py-1 text-xs font-medium uppercase tracking-wider text-text-muted hover:text-text">
+				<div data-testid={`nav-group-${group.key}`}>
+					<button
+						type="button"
+						data-testid={`nav-group-${group.key}-toggle`}
+						aria-expanded={openGroup === group.key}
+						aria-controls={`nav-group-${group.key}-list`}
+						onclick={() => toggleGroup(group.key)}
+						class="kesh-sidebar-group-toggle flex w-full cursor-pointer items-center justify-between rounded-md px-1 py-1 text-left text-xs font-medium uppercase tracking-wider text-text-muted hover:text-text"
+					>
 						<span>{getGroupLabel(group)}</span>
 						<ChevronDown class="kesh-sidebar-chevron h-4 w-4 transition-transform" aria-hidden="true" />
-					</summary>
+					</button>
+					<div id={`nav-group-${group.key}-list`} hidden={openGroup !== group.key}>
 					<ul class="flex flex-col mt-1" style="gap: 2px;">
 						{#each group.items as item}
 							<li>
@@ -480,7 +462,8 @@
 							{/each}
 						{/if}
 					</ul>
-				</details>
+					</div>
+				</div>
 			{/each}
 		</nav>
 		</aside>
@@ -493,7 +476,11 @@
 
 	<!-- Footer discret -->
 	<footer class="border-t border-border px-4 py-2 text-center text-xs text-text-muted">
-		Kesh v{appVersion.value} &mdash; Logiciel libre (EUPL 1.2). Les données ne remplacent pas un fiduciaire.
+		{i18nMsg(
+			'layout-footer-disclaimer',
+			'Kesh v{ $version } — Logiciel libre (EUPL 1.2). Les données ne remplacent pas un fiduciaire.',
+			{ version: appVersion.value }
+		)}
 		{#if modeState.value === 'expert'}
 			<span class="ml-4">{i18nMsg('shortcut-new-entry', 'Ctrl+N : Nouvelle écriture')}</span>
 		{/if}
@@ -501,15 +488,9 @@
 </div>
 
 <style>
-	/* Story v014-1 — chevron rotation pour <details>/<summary> collapsible. */
-	:global(details[open]) > summary > :global(.kesh-sidebar-chevron) {
+	/* Story 66-2 — chevron du bouton d'en-tête, tourné quand le groupe est ouvert. */
+	.kesh-sidebar-group-toggle[aria-expanded='true'] > :global(.kesh-sidebar-chevron) {
 		transform: rotate(180deg);
 	}
-	/* Supprimer le marker natif du <summary> (triangle disclosure browser). */
-	summary.kesh-sidebar-summary {
-		list-style: none;
-	}
-	summary.kesh-sidebar-summary::-webkit-details-marker {
-		display: none;
-	}
+	/* Anneau de focus clavier : la règle globale `:focus-visible` d'`app.css` s'applique. */
 </style>

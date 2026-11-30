@@ -178,7 +178,6 @@ homepage-reminders-count = { $n } invoice(s) to follow up
 homepage-bank-title = Bank accounts
 homepage-bank-empty = No bank account.
 homepage-bank-empty-guided = No bank account configured. Add your account to import statements.
-homepage-bank-no-transactions = No imported transactions
 homepage-bank-action = Configure
 
 # Settings (Story 2.4)
@@ -194,6 +193,8 @@ settings-field-org-type = Organisation type
 settings-field-instance-language = Document language
 settings-field-accounting-language = Accounting language
 search-coming-soon = Search coming soon
+layout-search-placeholder = Search…
+layout-footer-disclaimer = Kesh v{ $version } — Free software (EUPL 1.2). The data does not replace a fiduciary.
 
 # Misc i18n (Story 2.4 review)
 loading = Loading...
@@ -268,9 +269,14 @@ account-field-parent-optional = Parent account (optional)
 accounts-parent-none = None
 accounts-parent-archived = Parent account { $number } is archived. Reactivate it first.
 error-account-parent-cycle = Account { $number } is this account itself or one of its sub-accounts: an account cannot be placed under itself.
-error-account-parent-has-entries = Account { $number } carries entries: placing this account under it would make it non-postable with a balance that no entry could correct any more. Choose a group account without entries.
+error-account-parent-has-entries = Account { $number } carries entries: a group account is not postable, and that balance could no longer be corrected. Choose a group account without entries. How to proceed: user manual (in French), § “Réorganiser le plan comptable”.
 error-account-parent-bank-linked = Account { $number } is designated by the bank account “{ $bank }”: it receives automatic entries and cannot become a group account. Choose another group account.
 error-account-reactivate-parent-bank-linked = Account { $child } cannot be reactivated: its parent account { $number } is designated by the bank account “{ $bank }” and receives automatic entries; it cannot become a group account again. Account { $child } stays archived.
+error-account-reactivate-parent-has-entries = Account { $child } cannot be reactivated: its parent account { $number } carries entries; a group account is not postable, and that balance could no longer be corrected. Account { $child } stays archived. How to proceed: user manual (in French), § “Réorganiser le plan comptable”.
+error-account-parent-designated-settings = Account { $number } is designated in the invoicing settings: it must stay postable, which a group account is not. Choose another group account, or first designate another account in Administration → Invoicing. How to proceed: user manual (in French), § “Réorganiser le plan comptable”.
+error-account-reactivate-parent-designated-settings = Account { $child } cannot be reactivated: its parent account { $number } is designated in the invoicing settings and must stay postable, which a group account is not. Account { $child } stays archived. How to proceed: user manual (in French), § “Réorganiser le plan comptable”.
+error-account-parent-designated-product = Account { $number } is the revenue account of the product “{ $product }”: it must stay postable, which a group account is not. Choose another group account, or first change the product's revenue account. How to proceed: user manual (in French), § “Réorganiser le plan comptable”.
+error-account-reactivate-parent-designated-product = Account { $child } cannot be reactivated: its parent account { $number } is the revenue account of the product “{ $product }” and must stay postable, which a group account is not. Account { $child } stays archived. How to proceed: user manual (in French), § “Réorganiser le plan comptable”.
 error-account-group-invalid-mixed-types = Proposal { $position }: the accounts to place are of different types; a group only brings together accounts of the same type.
 error-account-group-invalid-group-type-mismatch = Proposal { $position }: the group account is of a different type from the accounts to place under it.
 error-account-group-invalid-number-taken = Proposal { $position }: this number is already held by an account, archived ones included, or is requested twice; choose another number.
@@ -327,7 +333,8 @@ journal-entry-form-total-credit = Total credits
 journal-entry-form-diff = Difference
 journal-entry-form-balanced = Balanced
 journal-entry-form-unbalanced = Unbalanced
-journal-entry-form-submit = Save
+journal-entry-form-submit = Post entry
+journal-entries-form-submit-edit = Save changes
 journal-entry-form-cancel = Cancel
 journal-entry-form-incomplete-line = Incomplete line
 journal-entry-form-amount-ambiguous = Ambiguous amount: a point or a comma followed by three digits may separate thousands. Write 1'234 for one thousand two hundred thirty-four, or 1.2340 for one franc and 23.4 centimes.
@@ -484,8 +491,8 @@ journal-entries-delete-blocked-reversed = This entry has been reversed: it can n
 journal-entries-edit-conflict = This entry was modified in the meantime: the page has been reloaded.
 journal-entries-line-account-unusable = Account archived or not postable — replace it
 journal-entries-modify-blocked-fiscal-year-closed = The fiscal year of this entry is closed: it can no longer be modified. Correct it with a reversal.
-journal-entries-modify-blocked-later-fiscal-year-closed = The later fiscal year { $name } is closed, and its balance sheet includes this entry: it stays fixed while that year is closed. Correct it with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
-error-later-fiscal-year-closed = The later fiscal year "{ $name }" is closed, and its balance sheet includes everything before it: no entry dated before its start date can be recorded, changed or deleted while it is closed. An existing entry is corrected with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
+journal-entries-modify-blocked-later-fiscal-year-closed = The later fiscal year { $name } is closed (the nearest), and its balance sheet includes this entry: it stays fixed while that year is closed. Correct it with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
+error-later-fiscal-year-closed = The later fiscal year "{ $name }" is closed (the nearest), and its balance sheet includes everything before it: no entry dated before its start date can be recorded, changed or deleted while it is closed. An existing entry is corrected with a reversal; otherwise, an administrator reopens the later closed fiscal years, starting with the most recent.
 journal-entries-modify-blocked-period-locked = The period is locked through { $date }: this entry, dated within it, stays fixed. Correct it with a reversal.
 journal-entries-modify-blocked-detached-settlement = This payment belongs to a cancelled supplier invoice: the money has left, it stays fixed. Correct it with a reversal.
 journal-entries-modify-blocked-lettered = This entry is matched: unmatch it first.
@@ -685,6 +692,17 @@ invoice-filter-status-all = All statuses
 invoice-filter-contact-all = All contacts
 invoice-filter-date-from = From
 invoice-filter-date-to = To
+invoice-filter-search-label = Search
+invoice-filter-status-label = Status
+invoice-filter-contact-label = Contact
+invoice-filter-reset = Reset
+invoice-filter-date-range-error = The "From" date must be earlier than or equal to the "To" date
+invoice-list-count-one = { $count } invoice
+invoice-list-count-other = { $count } invoices
+invoice-list-view-aria = View invoice { $ref }
+invoice-list-edit-aria = Edit invoice { $ref }
+invoice-list-delete-aria = Delete invoice { $ref }
+invoice-list-delete-error = Error while deleting
 # Story 21-6a (D10) — suspension des rappels : badge + filtre en liste factures.
 invoice-paused-badge = Paused
 invoice-paused-filter-label = Reminders
@@ -696,7 +714,7 @@ invoice-edit-button = Edit
 invoice-delete-button = Delete
 invoice-subtotal = Subtotal
 invoice-total = Total
-invoice-empty-list = No invoices. Create your first one via "New invoice".
+invoice-empty-list = No invoices.
 invoice-created-success = Invoice created
 invoice-updated-success = Invoice updated
 invoice-deleted-success = Invoice deleted
@@ -1156,7 +1174,7 @@ fiscal-years-revaluation-origin-company = company setting
 fiscal-years-revaluation-totals = Gains: { $gains } — Losses: { $losses }
 fiscal-years-revaluation-append-only = Each posting adds its entries without changing the earlier ones; a revaluation is corrected by deleting its entry or by a new posting.
 fiscal-years-revaluation-posted = { $count } entry/entries posted:
-fiscal-years-revaluation-submit = Post the entries
+fiscal-years-revaluation-submit = Post entries
 fiscal-years-revaluation-submit-notice = Revalue
 fiscal-years-checks-k8-more = … and { $n } more, in the supplier invoice list.
 fiscal-years-checks-reminder-none = Nothing to check.
@@ -1171,7 +1189,7 @@ error-fiscal-year-close-earlier-open = First close fiscal year "{ $name }", whic
 # Story 29-1b (#232) — reversal at the start of the next fiscal year.
 error-next-fiscal-year-missing = No fiscal year follows fiscal year "{ $name }": create the next fiscal year, then try again.
 error-next-fiscal-year-closed = The next fiscal year, "{ $name }", is closed: the reversal cannot be dated in it.
-error-fiscal-year-create-later-closed = The later fiscal year "{ $name }" is closed, and its balance sheet includes everything before it: no fiscal year can be created before its start date while it is closed. To create this one, an administrator first reopens the later closed fiscal years, starting with the most recent.
+error-fiscal-year-create-later-closed = The later fiscal year "{ $name }" is closed (the nearest), and its balance sheet includes everything before it: no fiscal year can be created before its start date while it is closed. To create this one, an administrator first reopens the later closed fiscal years, starting with the most recent.
 error-fiscal-year-create-later-mono-currency = The later fiscal year "{ $name }" is single-currency (closed before multi-currency was enabled): no fiscal year can be created before it.
 # Story 37-1 (AC-3) — multi-currency setting and exchange difference accounts.
 error-multi-currency-irreversible = Multi-currency mode is enabled and cannot be disabled.
@@ -1984,7 +2002,7 @@ bank-accounts-opening-side-credit-card = Debt (balance due)
 bank-accounts-opening-preview-zero = Zero amount: no opening entry will be posted.
 bank-accounts-actions-opening-balance = Enter opening balance
 bank-accounts-opening-dialog-title = Opening balance — { $account }
-bank-accounts-opening-dialog-confirm = Post the entry
+bank-accounts-opening-dialog-confirm = Post entry
 bank-accounts-opening-error-amount-required = Enter a positive amount.
 bank-accounts-toast-opening-success = Opening entry no. { $number } of { $date } posted: { $amount }.
 
@@ -3126,7 +3144,7 @@ vat-rates-title = VAT rates
 # code CREATES the invoice (`complete_import`, step 7), and `invoice-validate-confirm-title`
 # ALREADY carried that exact label for the accounting validation — two distinct acts, one of
 # them irreversible, under a single French label. Settled by Guy on 2026-08-20: « Créer une
-# facture », the Bexio wording.
+# facture », the usual wording on the market.
 imported-supplier-invoices-amount = Amount
 imported-supplier-invoices-completed = Draft saved.
 imported-supplier-invoices-completed-reload-failed = Import done, but the list could not be reloaded — refresh the page.
@@ -3352,7 +3370,7 @@ supplier-invoices-err-stale = This invoice has been changed in the meantime: rel
 supplier-invoices-unvalidate-batch-warning = This invoice is part of payment batch no. { $batch }, confirmed on { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = This invoice is part of confirmed payment batch no. { $batch }.
 supplier-invoices-unvalidate-batch-warning-action = If the bank executed that order, the invoice may already have been paid: check the bank statement before changing its amount.
-supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = The later fiscal year “{ $name }” is closed: to return this invoice to draft, an administrator must reopen the later closed fiscal years, starting with the most recent.
+supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = The later fiscal year “{ $name }” is closed (the nearest): to return this invoice to draft, an administrator must reopen the later closed fiscal years, starting with the most recent.
 supplier-invoices-err-invoice-date-plain = Enter the invoice date.
 # Story 30-2b (#685) — the invoice is created next to the document (cf. fr-CH).
 supplier-invoices-new-title = New supplier invoice
@@ -3741,7 +3759,7 @@ audit-log-action-supplier-invoice-updated = Supplier invoice draft updated
 audit-log-action-supplier-invoice-validated = Supplier invoice validated
 audit-log-action-supplier-invoice-unvalidated = Supplier invoice returned to draft
 audit-log-action-supplier-invoice-deleted = Supplier invoice draft deleted
-audit-log-action-supplier-invoice-duplicate-confirmed = Supplier invoice duplicate confirmed
+audit-log-action-supplier-invoice-duplicate-confirmed = Supplier invoice recorded despite a flagged duplicate
 audit-log-action-imported-supplier-invoice-created = Document imported
 audit-log-action-imported-supplier-invoice-completed = Document processed (invoice created)
 audit-log-action-imported-supplier-invoice-discarded = Document removed from the list
@@ -4347,7 +4365,7 @@ journal-entries-conversion-intro = A conversion between two currencies goes thro
 journal-entries-conversion-label-1 = Conversion { $from } → { $to } (1/2)
 journal-entries-conversion-label-2 = Conversion { $from } → { $to } (2/2)
 journal-entries-conversion-preview = Preview
-journal-entries-conversion-submit = Post the entries
+journal-entries-conversion-submit = Post entries
 journal-entries-conversion-title = Currency conversion
 journal-entries-conversion-transit-zero = Conversion account after both entries: 0.00
 journal-entries-fx-adopt = Take the company’s rate
@@ -4672,3 +4690,38 @@ invoice-line-move-up = Move line { $n } up
 invoice-line-move-down = Move line { $n } down
 invoice-lines-moved-status = Line moved to position { $position } of { $total }
 invoice-line-remove = Delete line { $n }
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = SPECIMEN
+email-test-subject-prefix = [Kesh test]
+email-test-body-notice = This is a test e-mail sent from Kesh to check that invoices can be sent. The attachment is a specimen with no value: do not pay it.
+email-test-specimen-number = Specimen
+email-test-specimen-do-not-pay = do not pay
+email-test-specimen-line-1 = Sample service
+email-test-specimen-line-2 = Sample supply
+audit-log-action-admin-email-test = Test e-mail sent
+
+# Epic 66 — Story 66-1b : l'e-mail d'essai (#1771), l'écran
+settings-email-test-title = Test e-mail
+settings-email-test-help = Checks the sending configuration: Kesh sends an e-mail built from your templates, with a "SPECIMEN" QR-bill under your company letterhead. Nothing is written to the books. The company's bank account is not checked.
+settings-email-test-address-label = Recipient address
+settings-email-test-language-label = E-mail language
+settings-email-test-send = Send a test e-mail
+settings-email-test-sending = Sending…
+settings-email-test-delivered = Handed to the mail server for { $to }
+settings-email-test-delivered-note = This is not a delivery receipt: a bounce does not come back to Kesh.
+settings-email-test-temporary = Temporary failure: a new attempt may succeed.
+settings-email-test-technical-detail = Technical detail
+settings-email-test-kind-unreachable = The mail server is unreachable: check KESH_SMTP_HOST and KESH_SMTP_PORT.
+settings-email-test-kind-timeout = The mail server did not answer in time: check KESH_SMTP_HOST and KESH_SMTP_PORT (port 465 is not supported; use 587).
+settings-email-test-kind-tls = The secure connection or the authentication with the mail server failed: check KESH_SMTP_TLS, the port, the server certificate and its authentication method.
+settings-email-test-kind-auth-rejected = The mail server rejected the user name or the password: check KESH_SMTP_USER and KESH_SMTP_PASSWORD.
+settings-email-test-kind-server-rejected = The mail server refused the connection or the session: its reply, when shown below, gives the cause.
+settings-email-test-kind-send-rejected = The mail server refused the sender, the recipient or the message: its reply, when shown below, gives the cause.
+settings-email-test-kind-other = Sending failed for an unexpected reason: read the detail below if shown, and the Kesh log.
+settings-email-test-kind-unknown = Sending failed
+settings-email-test-company-incomplete = The specimen could not be built from the company data: no e-mail was sent.
+settings-email-test-outcome-unknown = The result of the test is unknown: the e-mail may have been sent; check the inbox and the audit log ("Test e-mail sent").
+settings-email-test-rate-limited = A test has just been sent; wait about thirty seconds before trying again.
+settings-email-test-error-generic = The test could not be processed: no result is asserted. Try again, or read the Kesh log.
+tooltip-smtp-not-configured = E-mail sending is not configured (KESH_SMTP_* variables) — see the administrator manual.

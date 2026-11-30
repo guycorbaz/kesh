@@ -200,6 +200,13 @@
 	/** Ce que l'input montre : le brouillon s'il existe, sinon la vérité. */
 	const query = $derived(draft ?? displayLabel);
 
+	/**
+	 * Le bouton × est affiché (#1184) : `allowClear`, champ actif, et quelque chose à effacer.
+	 * Source unique du bouton **et** de la marge droite du champ (`pr-9`) : le texte d'un
+	 * libellé long se coupe avant le ×, sans que la largeur change quand il est absent.
+	 */
+	const showClear = $derived(allowClear && !disabled && (value !== null || query !== ''));
+
 	// Une valeur venue de l'extérieur annule le brouillon : le champ ne peut pas
 	// continuer d'afficher une saisie qui ne correspond plus à rien. Reproduit le
 	// comportement de l'ancien `$effect` pour les consommateurs existants.
@@ -509,6 +516,7 @@
 		<Input
 			{id}
 			type="text"
+			class={showClear ? 'pr-9' : undefined}
 			value={query}
 			oninput={handleInput}
 			onkeydown={handleKeydown}
@@ -535,7 +543,7 @@
 				.join(' ') || undefined}
 		/>
 
-		{#if allowClear && !disabled && (value !== null || query !== '')}
+		{#if showClear}
 			<!--
 				AC1 : le bouton appelle `onSelect(null)` et NE touche PAS `query` —
 				c'est le `$effect` (`value === null` → `query = ''`) qui en est la
