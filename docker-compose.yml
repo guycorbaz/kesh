@@ -49,6 +49,9 @@ services:
       dockerfile: Dockerfile
     container_name: kesh-api
     restart: unless-stopped
+    # Un init relaie les signaux (défense en profondeur : kesh-api gère SIGTERM
+    # lui-même, #1807).
+    init: true
     depends_on:
       mariadb:
         condition: service_healthy

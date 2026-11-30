@@ -499,14 +499,31 @@ async fn main() {
     // ici et ici seulement (ni `build_router`, ni les tests), premier contrôle
     // 5 minutes après le démarrage. Garde lexicale :
     // `auto_backup::tests::lancement_par_main_seulement`.
-    kesh_api::auto_backup::spawn(state.clone());
+    //
+    // Story 71-5 (#1807) — `arret` : jeton d'arrêt propre, déclenché par
+    // SIGTERM ou Ctrl-C ; les tâches de fond le lisent entre deux tours.
+    let arret = tokio_util::sync::CancellationToken::new();
+    let mut taches = vec![kesh_api::auto_backup::spawn(state.clone(), arret.clone())];
 
     // Story 37-2 (AC-4) — la récupération automatique des cours de change :
     // ici et ici seulement, jamais en KESH_TEST_MODE (un tour tomberait au
     // milieu de la suite E2E). Garde lexicale :
     // `exchange_rates::tests::lancement_par_main_seulement`.
     if !test_mode {
-        kesh_api::exchange_rates::spawn(state.clone());
+        taches.push(kesh_api::exchange_rates::spawn(
+            state.clone(),
+            arret.clone(),
+        ));
+    }
+
+    // Story 71-5 (#1807) — l'écoute des signaux. `kesh-api` est le PID 1 du
+    // conteneur : sans elle, SIGTERM est ignoré et Docker attend son SIGKILL.
+    {
+        let declencheur = arret.clone();
+        tokio::spawn(async move {
+            kesh_api::arret::attendre_signal().await;
+            declencheur.cancel();
+        });
     }
 
     let app = build_router(state, static_dir);
@@ -521,10 +538,60 @@ async fn main() {
             std::process::exit(1);
         });
 
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await
-    .expect("Erreur serveur");
+    // Story 71-5 (#1807) — arrêt propre : le serveur cesse d'accepter et laisse
+    // finir les requêtes en cours (`with_graceful_shutdown`) ; l'ensemble, tâches
+    // de fond comprises, tient dans `DELAI_ARRET`.
+    let arret_serveur = arret.clone();
+    let mut serveur = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async move { arret_serveur.cancelled().await })
+        .await
+    });
+    let mut serveur_fini = false;
+    tokio::select! {
+        fin = &mut serveur => {
+            // Le serveur ne s'arrête de lui-même que sur une erreur.
+            serveur_fini = true;
+            match fin {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => {
+                    tracing::error!("Erreur serveur : {e}");
+                    std::process::exit(1);
+                }
+                Err(e) => {
+                    tracing::error!("Tâche serveur interrompue : {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        () = arret.cancelled() => {}
+    }
+    arret.cancel();
+    let attente = async {
+        if !serveur_fini {
+            let _ = (&mut serveur).await;
+        }
+        for tache in taches {
+            let _ = tache.await;
+        }
+    };
+    if tokio::time::timeout(kesh_api::arret::DELAI_ARRET, attente)
+        .await
+        .is_err()
+    {
+        tracing::warn!(
+            "Arrêt : délai de {} s dépassé (requête ou sauvegarde en cours), sortie forcée",
+            kesh_api::arret::DELAI_ARRET.as_secs()
+        );
+    } else {
+        tracing::info!("Arrêt propre terminé");
+    }
+    // Sortie explicite : la chute du runtime attendrait sans limite un
+    // `spawn_blocking` en cours (écriture d'une sauvegarde). Le garde du journal
+    // fichier se lâche d'abord, pour vider son tampon.
+    drop(_log_guard);
+    std::process::exit(0);
 }

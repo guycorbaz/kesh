@@ -316,9 +316,19 @@ pub async fn un_tour(state: &AppState, declencheur: Declencheur) -> Result<Bilan
 /// dans son propre `tokio::spawn` : une panique y est journalisée et n'arrête
 /// pas la tâche. Appelée par `main.rs` **seulement**, hors `KESH_TEST_MODE`
 /// (garde lexicale `tests::lancement_par_main_seulement`).
-pub fn spawn(state: AppState) {
+///
+/// Story 71-5 (#1807) : `arret` est observé aux **attentes** (délai de
+/// démarrage, sommeil entre deux tours), jamais en plein tour ; la tâche rend
+/// alors la main et son `JoinHandle` se termine.
+pub fn spawn(
+    state: AppState,
+    arret: tokio_util::sync::CancellationToken,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        tokio::time::sleep(DELAI_DEMARRAGE).await;
+        tokio::select! {
+            () = tokio::time::sleep(DELAI_DEMARRAGE) => {}
+            () = arret.cancelled() => return,
+        }
         loop {
             let etat = state.clone();
             match tokio::spawn(async move { un_tour(&etat, Declencheur::Tache).await }).await {
@@ -338,9 +348,12 @@ pub fn spawn(state: AppState) {
                 .to_std()
                 .unwrap_or(std::time::Duration::ZERO);
             tracing::debug!(%reveil, "prochaine récupération automatique des cours");
-            tokio::time::sleep(attente).await;
+            tokio::select! {
+                () = tokio::time::sleep(attente) => {}
+                () = arret.cancelled() => return,
+            }
         }
-    });
+    })
 }
 
 // ---------------------------------------------------------------------------

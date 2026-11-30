@@ -29,8 +29,11 @@
 //! - La relecture prouve que l'annuaire central et le manifeste sont lisibles,
 //!   **pas** l'intégrité des entrées `data/` et `files/` (leurs CRC ne sont pas
 //!   relus).
-//! - Pas d'arrêt gracieux : un arrêt pendant l'écriture laisse un `.partial`,
-//!   supprimé au tour suivant.
+//! - Arrêt (Story 71-5, #1807) : le jeton d'arrêt n'est observé qu'**entre**
+//!   deux tours ; un tour commencé va à son terme, dans la limite de
+//!   [`crate::arret::DELAI_ARRET`]. Au-delà, le processus sort pendant
+//!   l'écriture et laisse un `.partial`, supprimé au tour suivant : jamais un
+//!   `.keshbackup` tronqué.
 //! - Horloge déréglée vers le futur : un nom daté du futur passe pour le plus
 //!   récent et survit à la rétention (qui trie par nom).
 
@@ -785,18 +788,27 @@ pub async fn run_once(
 /// tour s'exécute dans son propre `tokio::spawn` : une panique y est
 /// journalisée et n'arrête pas la boucle. Appelée par `main.rs` **seulement**
 /// (ni `build_router`, ni les tests : elle écrirait dans chaque test).
-pub fn spawn(state: AppState) {
+///
+/// Story 71-5 (#1807) : `arret` est observé à l'attente du tick, jamais en
+/// plein tour ; la tâche rend alors la main et son `JoinHandle` se termine.
+pub fn spawn(
+    state: AppState,
+    arret: tokio_util::sync::CancellationToken,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut cadence = tokio::time::interval_at(tokio::time::Instant::now() + CADENCE, CADENCE);
         cadence.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            cadence.tick().await;
+            tokio::select! {
+                _ = cadence.tick() => {}
+                () = arret.cancelled() => return,
+            }
             let etat = state.clone();
             if let Err(e) = tokio::spawn(async move { un_tour(&etat).await }).await {
                 tracing::error!("tour de sauvegarde automatique interrompu : {e}");
             }
         }
-    });
+    })
 }
 
 /// Un tour de la boucle de fond.

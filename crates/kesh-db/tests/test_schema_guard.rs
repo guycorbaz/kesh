@@ -68,6 +68,9 @@ const ALLOWED_REAL_MIGRATOR_FILES: &[&str] = &[
     // `_sqlx_migrations`) — tests internes et test du binaire.
     "crates/kesh-api/src/pre_upgrade_backup/tests.rs",
     "crates/kesh-api/tests/sauvegarde_avant_migration.rs",
+    // Story 71-5 (#1807) : le binaire joue le vrai `MIGRATOR` sur une base
+    // vide, puis reçoit SIGTERM / SIGINT.
+    "crates/kesh-api/tests/arret_propre.rs",
 ];
 
 /// Les deux graphies licites du squash, selon le crate du test.

@@ -2759,6 +2759,8 @@ Ces méthodes ne s'excluent pas : en production, conservez une sauvegarde systè
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Mise à jour de Kesh}\label{sec:mise-a-jour}
 
+\paragraph{Arrêt de Kesh.} Kesh s'arrête sur le signal \texttt{SIGTERM} que \keshcommand{docker compose stop} (ou une mise à jour, ou votre gestionnaire de conteneurs) envoie, et sur Ctrl-C : il n'accepte plus de requête, laisse finir celles en cours et sort en \textbf{8 secondes au plus}, avant le délai de 10 secondes de Docker. Une sauvegarde interrompue ne laisse jamais de fichier \texttt{.keshbackup} tronqué : l'écriture se fait dans un fichier \texttt{.partial}, renommé à la fin, et un \texttt{.partial} abandonné est supprimé au tour suivant. Pendant le démarrage (vérifications, sauvegarde avant mise à jour, migrations), le signal n'est pas pris en compte : attendez que Kesh réponde avant de l'arrêter.
+
 \subsection{Process de release Kesh}
 
 Les versions de Kesh sont publiées sur GitHub avec un tag \texttt{vX.Y.Z} (versionnage sémantique). À chaque release :
