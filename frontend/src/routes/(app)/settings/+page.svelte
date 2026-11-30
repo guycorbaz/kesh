@@ -5,6 +5,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Separator } from '$lib/components/ui/separator';
 	import { i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { lockBooks, releaseBooksLock } from '$lib/features/settings/settings.api';
 	import {
 		fetchCompanyCurrent,
@@ -1137,7 +1138,7 @@
 			<p class="mt-2 text-sm text-text-muted">
 				{#if data?.company.booksLockedThrough}
 					{msg('settings-books-lock-current', 'Livres verrouillés jusqu\'au { $date } inclus.', {
-						date: data.company.booksLockedThrough
+						date: formatSwissDate(data.company.booksLockedThrough)
 					})}
 				{:else}
 					{msg('settings-books-lock-none', "Aucun verrou : toutes les dates d'un exercice ouvert sont acceptées.")}

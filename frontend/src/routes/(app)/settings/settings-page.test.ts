@@ -13,7 +13,8 @@ import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		fallback.replace(/\{ \$(\w+) \}/g, (m, k: string) => (args && k in args ? String(args[k]) : m)),
 }));
 const notifySuccessMock = vi.fn();
 vi.mock('$lib/shared/utils/notify', () => ({
@@ -247,6 +248,14 @@ describe('page Paramètres — erreurs du verrou de période (Story 28-2, A1/A2)
 	it('A2 — déverrouillage en échec imprévu → le générique', async () => {
 		const erreur = await deverrouiller(new Error('boom'));
 		expect(erreur.textContent).toBe('Erreur inattendue.');
+	});
+
+	it('#1789 — la date du verrou s’affiche au format suisse, jamais en ISO', async () => {
+		fetchCompanyCurrentMock.mockResolvedValue(verrouillee());
+		const { findByTestId } = render(Page);
+		const section = await findByTestId('settings-books-lock');
+		expect(section.textContent).toContain('Livres verrouillés jusqu\'au 31.03.2026 inclus.');
+		expect(section.textContent).not.toContain('2026-03-31');
 	});
 });
 
