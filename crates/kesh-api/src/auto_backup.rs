@@ -32,8 +32,9 @@
 //! - Arrêt (Story 71-5, #1807) : le jeton d'arrêt n'est observé qu'**entre**
 //!   deux tours ; un tour commencé va à son terme, dans la limite de
 //!   [`crate::arret::DELAI_ARRET`]. Au-delà, le processus sort pendant
-//!   l'écriture et laisse un `.partial`, supprimé au tour suivant : jamais un
-//!   `.keshbackup` tronqué.
+//!   l'écriture et laisse un `.partial`, supprimé au démarrage suivant
+//!   ([`supprimer_les_partiels_au_demarrage`]) : jamais un `.keshbackup`
+//!   tronqué.
 //! - Horloge déréglée vers le futur : un nom daté du futur passe pour le plus
 //!   récent et survit à la rétention (qui trie par nom).
 
@@ -457,6 +458,35 @@ pub(crate) const PARTIEL_ABANDONNE_APRES: std::time::Duration =
 /// d'une écriture en cours (revue de code P2, M2). Date de modification illisible : le fichier reste. Un échec
 /// est journalisé ; rend le nombre de fichiers supprimés.
 pub(crate) fn supprimer_les_partiels(dir: &Path, prefixe: &str) -> usize {
+    supprimer_les_partiels_ages(dir, prefixe, PARTIEL_ABANDONNE_APRES)
+}
+
+/// Au démarrage de Kesh, supprime **tout** `.keshbackup.partial` de
+/// `pre-upgrade/`, `auto/` et de la racine du dossier de sauvegarde
+/// (pré-import) : rien n'écrit encore, et une seule instance sert la base, si
+/// bien qu'un tel fichier vient d'une écriture interrompue par un arrêt
+/// (Story 71-5, #1807). Rend le nombre de fichiers supprimés.
+pub fn supprimer_les_partiels_au_demarrage(dossier_de_sauvegarde: &Path) -> usize {
+    use std::time::Duration;
+    [
+        (
+            dossier_de_sauvegarde.join(crate::pre_upgrade_backup::PRE_UPGRADE_SUBDIR),
+            "kesh-pre-upgrade-",
+        ),
+        (dossier_de_sauvegarde.join(AUTO_SUBDIR), "kesh-auto-"),
+        (dossier_de_sauvegarde.to_path_buf(), "kesh-pre-import-"),
+    ]
+    .iter()
+    .map(|(dir, prefixe)| supprimer_les_partiels_ages(dir, prefixe, Duration::ZERO))
+    .sum()
+}
+
+/// [`supprimer_les_partiels`] avec un âge minimal `abandonne_apres` choisi.
+fn supprimer_les_partiels_ages(
+    dir: &Path,
+    prefixe: &str,
+    abandonne_apres: std::time::Duration,
+) -> usize {
     let partiels = match fichiers_reguliers(dir, |n| {
         n.starts_with(prefixe) && n.ends_with(".keshbackup.partial")
     }) {
@@ -474,7 +504,7 @@ pub(crate) fn supprimer_les_partiels(dir: &Path, prefixe: &str) -> usize {
                 Ok(age) => age,
                 Err(futur) => futur.duration(),
             })
-            .is_some_and(|ecart| ecart >= PARTIEL_ABANDONNE_APRES)
+            .is_some_and(|ecart| ecart >= abandonne_apres)
     };
     let mut supprimes = 0;
     for (_, meta, chemin) in partiels {
@@ -789,8 +819,8 @@ pub async fn run_once(
 /// journalisée et n'arrête pas la boucle. Appelée par `main.rs` **seulement**
 /// (ni `build_router`, ni les tests : elle écrirait dans chaque test).
 ///
-/// Story 71-5 (#1807) : `arret` est observé à l'attente du tick, jamais en
-/// plein tour ; la tâche rend alors la main et son `JoinHandle` se termine.
+/// Story 71-5 (#1807) : `arret` est observé à l'attente du tick (`biased`, jeton
+/// d'abord : aucun tour neuf pendant l'arrêt), jamais en plein tour ; la tâche rend alors la main et son `JoinHandle` se termine.
 pub fn spawn(
     state: AppState,
     arret: tokio_util::sync::CancellationToken,
@@ -799,9 +829,11 @@ pub fn spawn(
         let mut cadence = tokio::time::interval_at(tokio::time::Instant::now() + CADENCE, CADENCE);
         cadence.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            tokio::select! {
-                _ = cadence.tick() => {}
-                () = arret.cancelled() => return,
+            if crate::arret::attendre_ou_arret(&arret, cadence.tick())
+                .await
+                .is_none()
+            {
+                return;
             }
             let etat = state.clone();
             if let Err(e) = tokio::spawn(async move { un_tour(&etat).await }).await {

@@ -325,9 +325,11 @@ pub fn spawn(
     arret: tokio_util::sync::CancellationToken,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        tokio::select! {
-            () = tokio::time::sleep(DELAI_DEMARRAGE) => {}
-            () = arret.cancelled() => return,
+        if crate::arret::attendre_ou_arret(&arret, tokio::time::sleep(DELAI_DEMARRAGE))
+            .await
+            .is_none()
+        {
+            return;
         }
         loop {
             let etat = state.clone();
@@ -348,9 +350,11 @@ pub fn spawn(
                 .to_std()
                 .unwrap_or(std::time::Duration::ZERO);
             tracing::debug!(%reveil, "prochaine récupération automatique des cours");
-            tokio::select! {
-                () = tokio::time::sleep(attente) => {}
-                () = arret.cancelled() => return,
+            if crate::arret::attendre_ou_arret(&arret, tokio::time::sleep(attente))
+                .await
+                .is_none()
+            {
+                return;
             }
         }
     })

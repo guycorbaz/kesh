@@ -75,6 +75,14 @@ async fn main() {
         tracing::warn!("{warning}");
     }
 
+    // 1-bis. Story 71-5 (#1807) — l'écoute des signaux, **avant** tout le reste :
+    // sous `init: true`, SIGTERM tue sinon le processus tout de suite, au milieu
+    // d'une sauvegarde d'avant mise à jour ou d'une migration. Posée ici, elle
+    // mémorise le signal dans `arret` ; rien ne le lit avant la fin du
+    // démarrage, qui va donc à son terme (voir plus bas).
+    let arret = tokio_util::sync::CancellationToken::new();
+    kesh_api::arret::ecouter(arret.clone());
+
     // 2. Config
     let config = match Config::from_env() {
         Ok(c) => c,
@@ -83,6 +91,18 @@ async fn main() {
             std::process::exit(1);
         }
     };
+
+    // 2-bis. Story 71-5 (#1807) — les `.partial` laissés par une écriture
+    // interrompue (arrêt brutal) : rien n'écrit encore, on les supprime tous.
+    let supprimes = kesh_api::auto_backup::supprimer_les_partiels_au_demarrage(
+        std::path::Path::new(&config.admin_backup_dir),
+    );
+    if supprimes > 0 {
+        tracing::info!(
+            supprimes,
+            "sauvegardes partielles résiduelles supprimées au démarrage"
+        );
+    }
 
     // 3. Pool MariaDB — obligatoire (story 1.5). La session de chaque
     // connexion est remise à zéro à son retour au pool (#842, #540) : un verrou
@@ -457,6 +477,7 @@ async fn main() {
     };
     let test_mode = config.test_mode;
 
+    let pool_arret = pool.clone();
     let state = AppState {
         pool,
         config: Arc::new(config),
@@ -500,9 +521,20 @@ async fn main() {
     // 5 minutes après le démarrage. Garde lexicale :
     // `auto_backup::tests::lancement_par_main_seulement`.
     //
-    // Story 71-5 (#1807) — `arret` : jeton d'arrêt propre, déclenché par
-    // SIGTERM ou Ctrl-C ; les tâches de fond le lisent entre deux tours.
-    let arret = tokio_util::sync::CancellationToken::new();
+    // Story 71-5 (#1807) — un signal reçu pendant le démarrage (sauvegarde,
+    // migrations) a été mémorisé et n'a rien coupé : le démarrage est allé à son
+    // terme. On sort maintenant, proprement, sans servir ni lancer de tâche.
+    if arret.is_cancelled() {
+        tracing::info!(
+            "Arrêt demandé pendant le démarrage : démarrage terminé, sortie sans servir"
+        );
+        pool_arret.close().await;
+        drop(_log_guard);
+        std::process::exit(0);
+    }
+
+    // `arret` : jeton d'arrêt propre (posé en tête de `main`) ; les tâches de
+    // fond le lisent entre deux tours.
     let mut taches = vec![kesh_api::auto_backup::spawn(state.clone(), arret.clone())];
 
     // Story 37-2 (AC-4) — la récupération automatique des cours de change :
@@ -514,16 +546,6 @@ async fn main() {
             state.clone(),
             arret.clone(),
         ));
-    }
-
-    // Story 71-5 (#1807) — l'écoute des signaux. `kesh-api` est le PID 1 du
-    // conteneur : sans elle, SIGTERM est ignoré et Docker attend son SIGKILL.
-    {
-        let declencheur = arret.clone();
-        tokio::spawn(async move {
-            kesh_api::arret::attendre_signal().await;
-            declencheur.cancel();
-        });
     }
 
     let app = build_router(state, static_dir);
@@ -577,6 +599,9 @@ async fn main() {
         for tache in taches {
             let _ = tache.await;
         }
+        // Le pool se ferme dans la borne : MariaDB ne journalise pas de
+        // connexions abandonnées pour les requêtes finies.
+        pool_arret.close().await;
     };
     if tokio::time::timeout(kesh_api::arret::DELAI_ARRET, attente)
         .await
