@@ -1,6 +1,6 @@
 # Story 71-4 : Frontend — formulaires d'écriture, de facture, de règlement groupé et de solde d'ouverture (#1183, #1191, #1232, #1419, #1048, #1072)
 
-Status: ready-for-dev (validation close le 2026-11-30 sur la P3, sans finding au-dessus de LOW ; ses LOW de texte se corrigent à l'étape 0 du développement)
+Status: review (développement terminé le 2026-11-30 ; validation terminée sur la P3, LOW Y1 à Y3 corrigés à l'étape 0 ; gate complet et E2E complet au dernier commit de code, § Dev Agent Record)
 
 *Fiche rédigée le 2026-11-30 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-4-formulaires`, branche `story/71-4-formulaires` (clé de `sprint-status.yaml` : `71-4-formulaires-frontend`), partie de `epic/71-corrections-0204` = `6b05e703b`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-71-corrections-0204.md`. Release visée : vendredi 2026-12-04. **Aucune migration, aucune règle métier changée, aucun changement d'API** : frontend et catalogues i18n seuls, aucune route ne bouge ; aucun effet sur un compte ou une écriture (les envois restent bloqués ou refusés exactement comme avant). Six issues, toutes P4 : les cinq de l'epic, plus **#1232**, venue de la 71-2 (même fichier que #1191).*
 
@@ -71,14 +71,14 @@ Chaque test se montre **rouge sur `6b05e703b`** avant le correctif.
 
 ## Tâches
 
-1. [ ] Tests rouges (1 à 6) commités avec la preuve du rouge.
-2. [ ] #1183 : condition de rendu.
-3. [ ] #1191, #1232 : `InvoiceForm`, `ContactPicker` (`id`), libellé par la clé existante ; et les deux autres écrans : `routes/(app)/invoices/+page.svelte:338-339` (`id="invoice-contact-filter"`) et `routes/(app)/invoices/due-dates/+page.svelte:517-520` (`id="dd-contact"`).
-4. [ ] #1419 : clé neuve en quatre catalogues (bloc de l'Epic 71, en queue des `messages.ftl`), condition de rendu.
-5. [ ] #1048, #1072 : page des comptes bancaires, clé neuve en quatre catalogues.
-6. [ ] **Manuel contre le code** (PDF aplati : `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' '`, puis `grep -F`) : relevés à la fiche : `user-manual.tex:3185` (la création : aperçu du zéro inchangé) et `:3193` (le dialogue de ligne, « ouvre le même champ […] Outre les refus ci-dessus » : c'est là que va le refus du solde nul), `:4140` (« Arrondi de … passé au compte d'arrondi » : dire que la phrase change tant qu'aucun compte n'est désigné), le formulaire de facture et la saisie d'écriture (grep « Ligne incomplète », « bandeau » : aucun relevé au 2026-11-30, à reconfirmer). `.tex` FR seul (`docs/manual/{de,en,it}/` ne contiennent que `README.md`) ; aucun PDF commité.
-7. [ ] `sitesTotal` recompté ; propagation : `grep -rn 'for="' frontend/src` croisé avec les `id` de chaque `ContactPicker` (aucun `for` orphelin), `grep -rnF "Ligne incomplète"`, `grep -rn "rounding-info"`, `grep -rn "opening-preview-zero"` sur les sources, catalogues, tests et manuels.
-8. [ ] Recette visuelle, gates.
+1. [x] Tests rouges (1 à 6) commités avec la preuve du rouge.
+2. [x] #1183 : condition de rendu.
+3. [x] #1191, #1232 : `InvoiceForm`, `ContactPicker` (`id`), libellé par la clé existante ; et les deux autres écrans : `routes/(app)/invoices/+page.svelte:338-339` (`id="invoice-contact-filter"`) et `routes/(app)/invoices/due-dates/+page.svelte:517-520` (`id="dd-contact"`).
+4. [x] #1419 : clé neuve en quatre catalogues (bloc de l'Epic 71, en queue des `messages.ftl`), condition de rendu.
+5. [x] #1048, #1072 : page des comptes bancaires, clé neuve en quatre catalogues.
+6. [x] **Manuel contre le code** (PDF aplati : `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' '`, puis `grep -F`) : relevés à la fiche : `user-manual.tex:3185` (la création : aperçu du zéro inchangé) et `:3193` (le dialogue de ligne, « ouvre le même champ […] Outre les refus ci-dessus » : c'est là que va le refus du solde nul), `:4140` (« Arrondi de … passé au compte d'arrondi » : dire que la phrase change tant qu'aucun compte n'est désigné), le formulaire de facture et la saisie d'écriture (grep « Ligne incomplète », « bandeau » : aucun relevé au 2026-11-30, à reconfirmer). `.tex` FR seul (`docs/manual/{de,en,it}/` ne contiennent que `README.md`) ; aucun PDF commité.
+7. [x] `sitesTotal` recompté ; propagation : `grep -rn 'for="' frontend/src` croisé avec les `id` de chaque `ContactPicker` (aucun `for` orphelin), `grep -rnF "Ligne incomplète"`, `grep -rn "rounding-info"`, `grep -rn "opening-preview-zero"` sur les sources, catalogues, tests et manuels.
+8. [x] Recette visuelle, gates.
 
 ## Gates
 
@@ -140,7 +140,30 @@ Remédiation de la P2 relue au code (`44437a94d`), **confirmée** : `invoices/+p
 
 **Axes exercés** : remédiation de la P2 (D6 étendue, D1/W2, cinq modules, `:3193`) ; défauts neufs introduits (Y1, Y2) ; réalité de chaque `fichier:ligne` neuf ; inventaire des consommateurs de `ContactPicker` ; clés i18n existantes ; absence de règle métier, de migration, d'API ; manuel FR, `.tex` et PDF aplati (`:3185`, `:3193`, `:4140`) ; recette visuelle (couvre les trois écrans). **Axes non exercés** : manuels DE, IT, EN (sans source, Y3) ; exécution (aucun test, par consigne) ; comportement réel du `$effect` de D4 ; textes des issues ; rendu des captures.
 
+## Dev Agent Record
+
+Développement par Sonnet 5.5 en autonomie, le 2026-11-30, depuis `6b05e703b` (= `origin/epic/71-corrections-0204`, à jour de `main` v0.22.0). Journaux, captures et mutations de la fiche : `kesh-gate-logs/e71/71-4/` (`mutations.log`, `captures/`).
+
+**Réalisation.** #1183 : `status === 'partial' && lineProblems[i] === null` (`JournalEntryForm.svelte`). #1191 : `clientErrorShown` + `$effect` qui rappelle `validateClient()` tant que le bandeau porte encore le message posé par lui (`showClientError`) ; un refus du serveur ne l'égale jamais et reste ; le retrait propre du refus D4 dans `onContactDraftChange` est supprimé (une seule source de vérité). #1232 : prop `id` de `ContactPicker`, posée sur ses trois consommateurs (`invoice-contact`, `invoice-contact-filter`, `dd-contact`), libellé du formulaire par la clé `invoice-form-contact`. #1419 : clé `reconciliation-group-rounding-pending` quand `rounding-not-configured`. #1048 : `openingZero`, aperçu `bank-accounts-opening-preview-zero-row` au dialogue de ligne (`prefix === 'row'`), garde dans `confirmOpeningBalance`, bouton désactivé. #1072 : `clearOpeningRefusals` à la saisie et au changement du sens ; `formAmountRefusal` ne laisse effacer à `formError` que le message né de la lecture du montant. Deux clés neuves en quatre catalogues (bloc « Epic 71 » en queue) ; manuel FR (`user-manual.tex`) : écriture, facture, solde d'ouverture (dialogue de ligne), règlement groupé. Aucun fichier Rust, migration ni route.
+
+**Preuve du rouge** (`rouge-sur-6b05e703b.log`) : les tests neufs, joués contre le code de production de `6b05e703b` (sept fichiers `.svelte` remis par `git stash`), rendent **18 échecs** (3 pour #1183, 2 pour #1191, 1 + 3 pour #1232 — facture, liste, échéancier —, 1 pour #1419, 5 pour #1048, 4 pour #1072) ; le cas « refus du serveur reste à la frappe » (#1191) et « réglages en chargement » (#1419) sont verts avant comme après, ce sont des gardes de non-régression. **Écart** : le premier commit de tests rouges portait une apostrophe mal échappée dans `bank-accounts-page.test.ts` (fichier non transformable) ; corrigée au commit suivant, la preuve ci-dessus est celle du fichier corrigé.
+
+**Écarts à la fiche.** (1) Les tests existants listés en V1 : `bank-accounts-page.test.ts` « -0 donne l'avis du montant nul » (dialogue de ligne) attendait « Montant nul » : adapté à la phrase de refus (D3) ; les autres (`GroupSettlementModal.test.ts:424`, `bank-accounts-page-credit-card.test.ts:254`) sont restés verts tels quels. (2) **Effet de bord de #1232 non vu à la fiche** : le libellé « Contact » relié devient le nom accessible du champ et prime sur le placeholder ; les E2E qui le cherchaient par `getByRole('combobox', { name: /Rechercher un contact/ })` (`invoices.spec.ts`, `invoice-line-reorder.spec.ts`, `invoice-comment-lines.spec.ts`, `invoice-contact-tardif.spec.ts`) échouaient (10 échecs au premier passage) ; ils désignent maintenant `{ name: 'Contact' }` (commit `47f260942`). Les tests Vitest, eux, cherchent par placeholder, inchangés. (3) `scripts/gate-ci.sh` refuse `kesh_714` (motif `kesh_ci_<suffixe>`) : joué sur `kesh_ci_714`. (4) L'E2E `reconciliation-group.spec.ts` (test « arrondi ») lit désormais la phrase sans compte désigné.
+
+**Défaut voisin, à ouvrir en issue (hors périmètre de la story, non mécanique ici)** : `reconciliation/ManualMatchModal.svelte:185` a le même défaut que #1232 — `<label for="manual-match-counterparty">` sans élément portant cet `id` (`AccountAutocomplete`). Trouvé par le contrôle de propagation (tous les `for=` statiques de `frontend/src` croisés avec les `id`) : c'est le seul `for` orphelin restant. Issue à ouvrir par l'orchestrateur (`gh issue list --state all` n'en a pas trouvé).
+
+**Gates** (au dernier commit de code, `47f260942`, dont le diff avec `68916d68a` ne touche que des specs E2E) :
+- `npm run check` : 0 erreur, 30 avertissements (inchangés) ; `npm run lint-i18n-ownership` : PASS ; `npm run test:unit` : **347 fichiers, 6118 tests, tous verts** (sur `68916d68a`, code identique) ; `npm run build` : OK.
+- `cargo test -p kesh-api --test textes_coherents` (G9, G26) : 38 verts. **`scripts/gate-ci.sh kesh_ci_714`** : **7224 passés, 0 échec, 24 ignorés**, code 0 (`gate-ci.log`). Aucun fichier Rust touché : `cargo fmt` et `clippy` non rejoués.
+- **E2E complet** (port 3714, base `kesh_e2e_714`, montage de `docs/testing.md`, `LANG=fr_CH.UTF-8`), sur `68916d68a` : **586 passés, 19 ignorés, 17 échecs** — les **sept de la KF-029** (`mode-expert.spec.ts:26`, `:41` ; `onboarding-path-b.spec.ts:65`, `:92` ; `onboarding.spec.ts:57`, `:77`, `:150`), identiques à la liste de `docs/testing.md` § *Les échecs attendus*, plus **dix échecs de la story** (effet de bord de #1232, ci-dessus), corrigés dans les specs à `47f260942` ; rejeu des quatre fichiers touchés (`invoices`, `invoice-comment-lines`, `invoice-contact-tardif`, `invoice-line-reorder`) : **29 verts** (`e2e-rejeu-factures.log`). Aucun échec de pollution. Les sept de la KF-029 n'ont pas été rejoués sur `main` : ils sont ceux de la liste versionnée, aucun ne touche un fichier de la story.
+
+**Recette visuelle** (`captures/`, thème clair, base de démonstration du préréglage `with-company`, navigateur réel ; quinze images) : 01 écriture, montant ambigu, un seul message ; 02 écriture, compte manquant, « Ligne incomplète » ; 03 facture, clic sur le libellé « Contact » (curseur dans le champ) ; 04 et 05 bandeau avant et après la correction du prix ; 06 liste des factures et 07 échéancier, clic sur le libellé ; 08 dialogue de ligne, solde `0` (refus, bouton désactivé) ; 09 et 10 son erreur avant et après correction ; 11 création, `0` (aperçu inchangé) ; 12 et 13 son erreur avant et après correction ; 14 règlement groupé sans compte d'arrondi désigné (nouvelle phrase et avertissement) ; 15 avec compte désigné (phrase d'origine). Les 01 à 13 ont été prises par un script Playwright temporaire (`captures.spec.ts`, copié le temps de la prise, jamais commité), dont les assertions ont toutes passé ; 14 et 15 viennent de l'E2E « arrondi ».
+
+**Compteurs recomptés.** `sitesTotal` : 4071 → 4074 (+3 : `invoice-form-contact`, `reconciliation-group-rounding-pending`, `bank-accounts-opening-preview-zero-row`), relevé par la garde (« expected 4074 to be 4071 »), `sitesNonResolus` inchangé. Périmètre : de `6b05e703b` à `HEAD`.
+
 ## Change Log
+
+- 2026-11-30 : développement (Sonnet 5.5), statut `review` : six issues (#1183, #1191, #1232, #1419, #1048, #1072) ; gates et E2E au dernier commit de code, voir § Dev Agent Record ; un défaut voisin à ouvrir en issue (`ManualMatchModal.svelte:185`).
 
 - 2026-11-30 : étape 0 du développement : les trois LOW de la P3 (Y1 à Y3) corrigés en un lot (AC1, tâches 3, 6, 7), prémisses relues au code.
 - 2026-11-30 : validation P3 (Sonnet 5.5) : 0/0/0/3, aucun finding au-dessus de LOW ; les trois LOW (Y1 à Y3) restent à corriger en un lot.
