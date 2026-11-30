@@ -98,3 +98,5 @@ Les fiches 67-1a et 67-1c sont réécrites ensemble sur le modèle de D24 ; leur
 - **Hors des deux fiches** : D18 (#1810), D19 (issue à ouvrir), #1809 (rappel du solde des frais, report, proposition automatique d'un paiement des seuls frais).
 - **Point à soumettre au Project Lead** : le sort des frais posés quand une facture rappelée non payée est annulée par avoir (aujourd'hui : ils restent une créance ouverte, à abandonner ; AC 10 de la 67-1c).
 - **Sortie** : le 2026-12-04 seulement si la 67-1a est close et fusionnée à la coupure ; sinon release dédiée (P1).
+
+- **D26 — avoir sur une facture rappelée impayée** (Project Lead, 2026-11-30) : à l'émission d'un avoir qui annule une facture dont des frais de rappel sont comptabilisés et non encaissés (D24), Kesh **propose** d'abandonner ces frais dans le même geste (réduction du produit des frais, 67-1c) ; l'utilisateur confirme ; sans confirmation, les frais restent une créance ouverte. Constat accepté : la garde #260 refuse déjà toute remise en brouillon d'une facture qui a eu un rappel, même annulé (D25 tenue et au-delà).
