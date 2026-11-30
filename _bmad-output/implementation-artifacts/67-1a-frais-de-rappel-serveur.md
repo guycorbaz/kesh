@@ -81,3 +81,29 @@ Une migration non breaking : `ALTER TABLE company_dunning_settings ADD COLUMN fe
 ## Change Log
 
 - 2026-11-29 — Validation P1 (Opus) : 0/2/6/4, remédiée ; découpée (D8). H1, H2 (D6), M1 à M5, L1 à L4 portés ici ; M6 (frontend) dans la 67-1b. Une passe P2 (Sonnet) reste à faire.
+
+## Validation P2
+
+*Passe P2 du 2026-11-30 (Sonnet, contexte frais, lecture seule du code au commit `8d83f7815`) : **0 CRITICAL, 1 HIGH, 3 MEDIUM, 5 LOW**. Non remédiée ici : à reprendre avant la P3 (Opus).*
+
+**Axes exercés** : remédiation P1 et découpage (H1, H2/D6, M2 à M5) ; D9, D10, D11 portées par des AC et des tests ; les deux points de la fiche mère, au code ; migration (colonnes, P5 à P7, `.keshbackup`, gardes) ; `REMINDER_FEE_COLLECTED` ; modules, tests, mutations (lecture de la fiche). **Non exercés** : PDF et manuels (67-1b) ; commande P6 et corps de `reverse_owned_in_tx` ; squash `test-schema/` ; `reconciliation_link.rs` et `reconciliation_cancel.rs` en détail.
+
+### HIGH
+
+- **H-P2-1 — D10 n'est portée ni par un AC ni par une tâche.** La fiche mère la dit « à traiter dans la 67-1a » (QR du rappel = reste dû + frais non annulés, même référence, tests golden et avant/après). La 67-1a la passe sous silence : le constat écrit « la QR ne porte jamais les frais » sans l'inscrire à corriger ; AC 8 et T4 ne font que **retirer les avertissements** (`routes/invoice_pdf_service.rs`, doc de `ReminderAmounts.fees` « ⛔ Jamais dans la QR », `qr_amount = reminder_amount_due(a.amount_due)`, lignes 198-205 et 450-466 ; `kesh-qrbill/src/types.rs:175`). Retirés sans changer le montant, ils laissent un code qui affirme faux et une QR qui ne fait jamais payer les frais — le but de la story. Remède : un AC (montant de la QR du rappel = `R + F`, référence inchangée, `reminder_amount_due` et le texte `{totalDue}` accordés), une tâche, le test golden avant/après, et le test de rapprochement du paiement `R + F` exact via cette QR.
+
+### MEDIUM
+
+- **M-P2-1 — D9 et D11 sans AC ni test.** AC 1 ne couvre que `R + F` et l'excédent partiel (D4). Manquent : `P ≤ R` portant la référence du rappel = paiement partiel ordinaire, la facture « Partiellement payée », frais encore dus (D9, D11 (1)) ; `P = F` seul = paiement partiel de la facture ; D11 (2) (frais abandonnés, aucune créance) ; ces cas après annulation du règlement. La règle 2 les porte en code mais aucun test ne les fixe. Remède : un AC et un test par cas.
+- **M-P2-2 — Le garde de la règle d'affectation a un second lecteur oublié.** La fiche (H1) ne nomme que `get_proposals` (`routes/reconciliation.rs:1291-1303`). Or `load_rule_mask` (`routes/reconciliation.rs:493-543`) rejoue le masquage à l'acceptation d'une règle par `find_invoices_slightly_overpaid_for_window`, bande de 1 à 5 centimes (`:536-543`) : si seule la proposition s'élargit à `R < P ≤ R + F`, l'acceptation directe d'une règle porte encore le paiement au compte de la règle, la facture restant due. Remède : T2 et un AC nomment les deux sites, avec un test d'acceptation de règle sur `R < P < R + F`. Le `LIMIT 50` de la requête (`repositories/reconciliation.rs`, `unpaid_invoices_in_window_sql`) peut aussi tronquer la bande élargie avant l'indice : le garde ne doit pas être borné par le `LIMIT`, ou restreint aux factures portant un rappel.
+- **M-P2-3 — `REMINDER_FEE_COLLECTED` écrit comme décision acquise.** La fiche mère le range en « À trancher » (recommandation : refuser) ; la 67-1a l'inscrit dans la règle M5 et l'AC 6 sans le dire. Le Project Lead n'a pas tranché. Remède : « décision en attente du Project Lead (recommandation : refuser) » aux deux sites, et une tâche conditionnelle (T3) ; sans décision, le développement ne livre pas ce refus.
+
+### LOW
+
+- L-P2-1 : les deux points « à vérifier » restent sans réponse écrite. Réponses au code : (a) une facture « Partiellement payée » **entre** dans les candidates au rappel (`dunning_eligibility.rs:93-94` ne filtre que `paid_at IS NULL` ; `dunning_reminders.rs:301`) ; (b) le rapprochement ne propose une facture que si son reste dû est dans `[P − 0,005 ; P + 0,05]` (`repositories/reconciliation.rs:670-695`, `AMOUNT_TOLERANCE_HUNDREDTHS = 5`, `routes/reconciliation.rs:86`) : un paiement partiel plus bas, même portant la référence QR, **n'est pas proposé** et reste dans la file (règlement manuel). Avec la QR `R + F` (D10), le paiement de `R` seul reste candidat exact (D11 (1)). À écrire dans les Constats, avec un test.
+- L-P2-2 : la bande « exacte à l'arrondi près » de `R + F` n'est pas définie face à la tolérance de 5 centimes sous le reste dû : dire qu'elle ne s'applique pas à `R + F`.
+- L-P2-3 : « Modules de production : deux » est faux, `kesh-qrbill` (`types.rs:175`) est touché : trois, sous la borne de cinq.
+- L-P2-4 : le chemin du service PDF est `crates/kesh-api/src/routes/invoice_pdf_service.rs`, non `services/`.
+- L-P2-5 : migration : `fee_amount NOT NULL DEFAULT 0` n'est pas « obligatoire » pour l'import (`ColumnConstraint::is_required`, `backup.rs:767`), donc une sauvegarde 0.21.0 s'importe sans l'inscrire à `ABSENCES_ADMISES_EPIC_37` ; le dire, et nommer le test d'import. P5 à P7 : écrits, justes (aucune donnée écrite).
+
+*Remédiations de la P1 (H1, H2/D6, M2 à M5) : relues, aucun défaut neuf de fond hors M-P2-2.*
