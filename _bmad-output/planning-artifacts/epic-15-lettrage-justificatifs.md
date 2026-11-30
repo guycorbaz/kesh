@@ -159,7 +159,7 @@ opérations, qui rend le cas à cheval possible.
 
 ### D4 — Écran dédié
 
-Un écran de lettrage propre, sur le modèle de Bexio. ⚠️ **Risque à traiter à la
+Un écran de lettrage propre, à la manière d'un logiciel du marché. ⚠️ **Risque à traiter à la
 spécification** : il ressemblera à l'écran de réconciliation, qui propose déjà des
 appariements. Deux écrans voisins qui font des choses différentes se confondent — leur
 frontière doit être lisible **pour l'utilisateur**, pas seulement pour le développeur.

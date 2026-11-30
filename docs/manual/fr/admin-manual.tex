@@ -239,7 +239,7 @@ cd /opt/kesh
 Télécharger le fichier de référence depuis le dépôt officiel, \textbf{au tag de la version que décrit ce manuel} (\texttt{v\keshVersion}) --- non à la branche \texttt{main}, qui peut être en avance sur l'image publiée ; pour une autre version, remplacez le tag dans l'adresse :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1/docker-compose.yml \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0/docker-compose.yml \
     -o docker-compose.yml
 \end{lstlisting}
 
@@ -250,7 +250,7 @@ Ce fichier désigne l'image publiée \texttt{gcorbaz/kesh:latest} : \keshcommand
 Copier le fichier d'exemple et l'adapter :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1/.env.example \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0/.env.example \
     -o .env
 \end{lstlisting}
 
@@ -586,7 +586,7 @@ Télécharger le \keshpath{docker-compose.yml} canonique depuis le dépôt Kesh,
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 
@@ -1388,6 +1388,11 @@ KESH_PUBLIC_BASE_URL=https://kesh.mondomaine.ch
 
 \subsubsection{Test après configuration (recommandé)}
 
+\emph{Depuis la v0.22.0, le moyen recommandé de
+vérifier la configuration d'envoi est l'e-mail d'essai de
+\emph{Paramètres}} (\S\ref{sec:email-test}), qui dit à l'écran pourquoi un
+envoi échoue. Le test par « Mot de passe oublié ? » ci-dessous reste valable.
+
 La CI ne peut pas vérifier la délivrabilité réelle des emails. Après avoir activé la fonctionnalité, effectuez un test manuel de bout en bout :
 
 \begin{enumerate}
@@ -1457,6 +1462,8 @@ spam — ou est rejet\'ee — chez vos clients.
 \begin{itemize}
     \item \textbf{Anti-abus} : 20 envois par fen\^etre de 15 minutes et par
           utilisateur (puis blocage temporaire 15 minutes).
+    \item \textbf{E-mail d'essai} : un essai (\S\ref{sec:email-test}) n'entame
+          pas ces 20 envois ; il a sa propre cadence (un essai par 30 secondes).
     \item \textbf{Tra\c{c}abilit\'e} : chaque envoi est journalis\'e dans
           le journal d'audit (\texttt{invoice.emailed}, avec destinataire et objet).
     \item \textbf{Renvoi} : autoris\'e (chaque renvoi \'ecrase la date
@@ -1470,6 +1477,91 @@ n'est pas remont\'e dans Kesh. En cas d'\'echec de remise imm\'ediat
 (serveur SMTP injoignable), la facture n'est \textbf{pas} marqu\'ee
 envoy\'ee et un message d'erreur clair est affich\'e.
 \end{keshnote}
+
+\subsubsection{V\'erifier la configuration : l'e-mail d'essai}\label{sec:email-test}
+
+\emph{Depuis la v0.22.0.} Avant le premier envoi
+réel, l'Administrateur envoie un e-mail d'essai depuis \emph{Paramètres →
+E-mail d'essai} : l'écran dit si le message a été \textbf{remis au serveur
+d'envoi}, ou pourquoi il ne l'a pas été. La section est réservée à
+l'Administrateur ; le bouton est grisé, avec une infobulle, tant que les
+variables \texttt{KESH\_SMTP\_*} ne sont pas posées.
+
+\begin{itemize}
+    \item \textbf{Ce qui part} : à l'adresse saisie (préremplie par l'e-mail de
+          la société) et dans la langue choisie (celle de l'installation par
+          défaut), le message du modèle d'e-mail \emph{invoice\_send} de cette
+          langue, objet préfixé « [Essai Kesh] », avec en pièce jointe
+          \texttt{kesh-specimen.pdf} : une QR-facture « SPÉCIMEN », sans
+          valeur, à l'\textbf{en-tête réel de la société} mais avec un QR-IBAN
+          d'exemple de SIX (la QR ne se paie pas : le compte bancaire de la
+          société n'est jamais lu).
+    \item \textbf{Ce qui n'est pas fait} : rien n'est écrit dans les livres,
+          aucun numéro de facture n'est attribué ; seule une trace
+          \texttt{admin.email\_test}, libellée « Essai d'envoi d'e-mail », entre
+          au journal d'audit (comme \texttt{admin.backup\_run}).
+    \item \textbf{Le résultat} : « Remis au serveur d'envoi » n'est
+          \textbf{pas} un accusé de réception ; un rebond n'arrive pas dans
+          Kesh.
+    \item \textbf{Ce que l'essai ne vérifie pas} : le \textbf{compte
+          bancaire}. Une société sans compte bancaire principal passe l'essai,
+          alors qu'une vraie facture serait refusée (« compte bancaire
+          principal absent »).
+    \item \textbf{Société incomplète} : si l'adresse de la société est
+          incomplète, si un de ses champs (nom, rue, NPA, localité) est
+          trop long, ou si l'en-tête de la société ne tient pas sur la
+          page, l'essai est refusé comme l'envoi d'une facture, et aucun
+          e-mail ne part. L'écran affiche « Le spécimen n'a pas pu être
+          construit avec les données de la société : aucun e-mail n'est
+          parti », suivi, en détail, du
+          message du serveur, qui dit quoi corriger. Pour un en-tête trop
+          haut, ce message demande de supprimer une coordonnée — téléphone,
+          e-mail ou site web — dans les Paramètres : raccourcir une
+          coordonnée ne libère aucune place, chacune occupant une ligne
+          entière.
+    \item \textbf{Cadence et durée} : un essai par 30 secondes ; un essai peut
+          durer jusqu'à environ 25 secondes si le serveur ne répond pas (10 s
+          pour la connexion, 15 s pour l'envoi). Après un changement de
+          \texttt{KESH\_SMTP\_*}, redémarrez Kesh avant d'essayer.
+\end{itemize}
+
+\paragraph{Les messages d'erreur.} Chaque échec porte un titre propre, puis,
+quand le serveur d'envoi a répondu, un \emph{Détail technique} : la réponse du
+serveur d'envoi, non traduite, précédée de son code SMTP. Un délai dépassé n'a
+pas de détail.
+
+\begin{description}
+    \item[Injoignable] « Le serveur d'envoi est injoignable : vérifiez
+          KESH\_SMTP\_HOST et KESH\_SMTP\_PORT. »
+    \item[Délai dépassé] « Le serveur d'envoi n'a pas répondu à temps :
+          vérifiez KESH\_SMTP\_HOST et KESH\_SMTP\_PORT (le port 465 n'est pas
+          pris en charge ; utilisez 587). » Le port 465 (TLS implicite) n'est
+          pas pris en charge ; utilisez 587 (STARTTLS) : sur 465, client et
+          serveur s'attendent jusqu'à l'échéance.
+    \item[Connexion sécurisée] « La connexion sécurisée ou l'authentification
+          avec le serveur d'envoi a échoué : vérifiez KESH\_SMTP\_TLS, le port,
+          le certificat du serveur et son mode d'authentification. » Kesh
+          n'accepte que les certificats émis par une autorité publique : un
+          serveur d'envoi à certificat auto-signé échoue ici.
+    \item[Identifiant refusé] « Le serveur d'envoi a refusé l'identifiant ou le
+          mot de passe : vérifiez KESH\_SMTP\_USER et KESH\_SMTP\_PASSWORD. »
+    \item[Connexion refusée] « Le serveur d'envoi a refusé la connexion ou
+          l'ouverture de session : sa réponse, quand elle est affichée
+          ci-dessous, en donne la cause. » Vérifiez \texttt{KESH\_SMTP\_FROM}
+          et son domaine, les règles du relais, le journal du serveur d'envoi.
+    \item[Message refusé] « Le serveur d'envoi a refusé l'expéditeur, le
+          destinataire ou le message : sa réponse, quand elle est affichée
+          ci-dessous, en donne la cause. » Vérifiez \texttt{KESH\_SMTP\_FROM} et
+          le domaine du relais, puis le journal du serveur d'envoi.
+    \item[Autre] « L'envoi a échoué pour une raison inattendue : lisez le
+          détail ci-dessous s'il est affiché, et le journal de Kesh. »
+\end{description}
+
+\paragraph{Un essai n'est pas un relais.} L'essai n'accepte aucun texte libre
+(ni objet ni corps) ; mais un Administrateur qui modifie le modèle d'e-mail en
+change le contenu. Les protections : Administrateur seul, route fermée aux
+clés d'API, cadence d'un essai par 30 secondes, avis dans le message (« e-mail
+d'essai, spécimen sans valeur »), trace d'audit de chaque essai.
 
 \subsection{Mod\`eles d'e-mail}\label{sec:email-templates-admin}
 
@@ -1926,7 +2018,7 @@ Les exports ne doivent pas rester dans le dossier de téléchargements : Synolog
 \Needspace{15\baselineskip}
     \item \textbf{Compose et \keshpath{.env.example} au tag de la version relevée, et variables qu'il lit.} Remplacez \texttt{0.15.0} par la version relevée. Les exemples de cette sous-section portent \texttt{0.15.0}, la version de ce manuel ; une production qui satisfait le prérequis porte \textbf{0.15.0 ou plus} : à une version suivante, l'exemple recopié tel quel donnerait une copie qui n'est pas celle de la production. Le contrôle~9 arrête une \textbf{image} d'une autre version ; le tag de \keshcommand{DEPOT}, lui, n'est contrôlé par rien : remplacez les deux.
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
 curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
 grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \
@@ -2245,7 +2337,7 @@ Les deux scripts sont des fichiers du dépôt Kesh, \keshpath{scripts/synology/k
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.20.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
 curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
 curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
 chmod 700 kesh-dump.sh kesh-restore.sh
@@ -2730,6 +2822,36 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.22.0}\label{sec:maj-0-22-0}
+\sloppy
+
+La 0.22.0 se pose sur la 0.21.0 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.21.0, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-21-0}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.22.0 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.21.0 sans restauration.} \textbf{La 0.22.0 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (\S\ref{sec:sauvegarde-avant-maj}). Le retour à la 0.21.0 se fait sans restauration : reprenez l'image \texttt{gcorbaz/kesh:0.21.0} dans le compose et redémarrez.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler. Le menu latéral s'ouvre en accordéon (un seul groupe déplié à la fois) ; l'écran \emph{Paramètres $\rightarrow$ E-mail d'essai} vérifie l'envoi des factures avant le premier envoi réel ; un compte parent qui porte des écritures, ou que la facturation emploie, ne reçoit plus de sous-compte actif.
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} \texttt{POST /api/v1/accounts} (avec \texttt{parentId}) et \texttt{PUT /api/v1/accounts/\allowbreak\{id\}/reactivate} rendent \texttt{409 ACCOUNT\_PARENT\_HAS\_ENTRIES} ou \texttt{409 ACCOUNT\_PARENT\_DESIGNATED} pour un tel parent ; route neuve \texttt{POST /api/v1/admin/email-test}, réservée à l'Administrateur en session. Changement de contrat sous \texttt{/api/v1}, sans nouvelle version de l'API.
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.21.0}\label{sec:maj-0-21-0}
+\sloppy
+
+La 0.21.0 se pose sur la 0.20.1 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.20.1, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-20-1}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.21.0 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.20.1 sans restauration.} \textbf{La 0.21.0 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (il n'en écrit qu'avant une migration, \S\ref{sec:sauvegarde-avant-maj}). \textbf{Le retour à la 0.20.1 se fait sans restauration} : reprenez l'image \texttt{gcorbaz/kesh:0.20.1} dans le compose et redémarrez ; la 0.20.1 démarre sur la base telle que la 0.21.0 l'a laissée, et ce qui a été saisi entre-temps reste. Une sauvegarde \keshcommand{.keshbackup} prise en 0.20.1 s'importe dans la 0.21.0.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler, mais deux comportements changent. \textbf{Les annulations contre-passent à la date de l'écriture d'origine} : annuler un rapprochement bancaire, le règlement ou le solde d'une facture client, le paiement d'une facture fournisseur ou une facture fournisseur passe l'écriture inverse à la date de l'écriture annulée, dans son exercice, et non plus au jour ; une annulation dont l'écriture est dans une \textbf{période verrouillée} est désormais refusée (l'écran le dit d'avance ; le remède est de reculer le verrou, puis de le reposer), et l'annulation change les totaux de la période de l'écriture, TVA comprise. Les annulations faites avec les versions précédentes ne sont pas corrigées. \textbf{Une écriture identique à une écriture de la même date est refusée} tant que l'utilisateur ne confirme pas qu'elle n'est pas un doublon, dans la saisie comme dans l'assistant de conversion ; quand la réponse du serveur se perd, l'écran se fige et invite à vérifier au journal. \textbf{Aucune facture, aucun avoir et aucun PDF déjà émis ne change.}
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} \texttt{POST /api/v1/journal-entries} et \texttt{POST /api/v1/journal-entries/\allowbreak conversions} rendent \texttt{409 JOURNAL\_ENTRY\_PROBABLE\_DUPLICATE} pour une écriture identique, refus que lève le champ facultatif \texttt{confirmNotDuplicate: true}. Les quatre routes d'annulation (rapprochement, règlement d'une facture client, paiement et annulation d'une facture fournisseur) datent l'inverse à la date de l'écriture, rendent un refus nouveau \texttt{400 PERIOD\_LOCKED} et ne rendent plus \texttt{FISCAL\_YEAR\_INVALID}. \texttt{POST /api/v1/opening-balances} change la précédence de deux refus. Changements de contrat sous \texttt{/api/v1}, sans nouvelle version de l'API ; le détail est au guide de l'API.
+\end{sloppypar}
+
+\fussy
+
 \subsubsection{Passer à la 0.20.1}\label{sec:maj-0-20-1}
 \sloppy
 
@@ -2779,7 +2901,7 @@ La 0.20.0 se pose sur la 0.19.1 : elle n'exige ni nouveau compose ni nouvelle va
 
 \paragraph{Export global.} \textbf{L'export global change de forme} : les montants, prix, quantités et totaux s'y écrivent à quatre décimales (\texttt{150.25} devient \texttt{150.2500}), à l'échelle où Kesh les garde ; aucune valeur enregistrée ne change (une fraction de centime que l'export coupait jusqu'ici y paraît désormais entière, \texttt{10.0050}), un tableur relit le même nombre, mais un script qui compare des chaînes ou lit deux décimales fixes est à adapter. Les taux de TVA, les frais de rappel et les montants des relevés restent à deux décimales ; les cours de change gardent leurs dix décimales.
 
-\paragraph{Le plan comptable.} Un compte désigné par un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit plus de sous-compte : la création (\texttt{POST /api/v1/\allowbreak accounts}), le changement de parent (\texttt{PUT /api/v1/\allowbreak accounts/\allowbreak\{id\}}) et la création d'un groupe le refusent en \texttt{409 ACCOUNT\_PARENT\_BANK\_LINKED}. La réactivation d'un sous-compte archivé (\texttt{PUT /api/v1/\allowbreak accounts/\allowbreak\{id\}/\allowbreak reactivate}) rend ce même refus, ou \texttt{409 ACCOUNT\_FOREIGN\_PARENT\_HAS\_ENTRIES} pour un parent de bilan en devise qui porte des écritures ; acceptée, elle rend son parent non imputable. Si ce parent est désigné dans les réglages de facturation ou par un article, ou mouvementé en CHF, la validation d'une facture ou d'un règlement qui l'emploie est ensuite refusée (\texttt{400 ACCOUNT\_NOT\_POSTABLE}) ; aucune écriture n'est faussée, et la correction est suivie avec l'issue \#1431. Le détail est dans \texttt{docs/api-external.md}.
+\paragraph{Le plan comptable.} Un compte désigné par un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit plus de sous-compte : la création (\texttt{POST /api/v1/\allowbreak accounts}), le changement de parent (\texttt{PUT /api/v1/\allowbreak accounts/\allowbreak\{id\}}) et la création d'un groupe le refusent en \texttt{409 ACCOUNT\_PARENT\_BANK\_LINKED}. La réactivation d'un sous-compte archivé (\texttt{PUT /api/v1/\allowbreak accounts/\allowbreak\{id\}/\allowbreak reactivate}) rend ce même refus, ou \texttt{409 ACCOUNT\_FOREIGN\_PARENT\_HAS\_ENTRIES} pour un parent de bilan en devise qui porte des écritures ; acceptée, elle rend son parent non imputable. Jusqu'à la 0.21.0, un parent désigné dans les réglages de facturation ou par un article restait accepté par ces quatre routes, et un parent mouvementé en CHF par la création et la réactivation : la validation d'une facture ou d'un règlement qui l'employait était ensuite refusée (\texttt{400 ACCOUNT\_NOT\_POSTABLE}), sans qu'aucune écriture soit faussée. \textbf{Depuis la 0.22.0} (\#1431), ces cas sont refusés d'emblée, sans rien écrire : un parent désigné par la facturation (réglages ou compte de produit d'un article) en \texttt{409 ACCOUNT\_PARENT\_DESIGNATED}, à la création, à la réactivation, au changement de parent et à la création d'un groupe ; un parent qui porte des écritures, en CHF compris, en \texttt{409 ACCOUNT\_PARENT\_HAS\_ENTRIES}, à la création et à la réactivation comme déjà au changement de parent et à la création d'un groupe. Le sous-compte dont la réactivation est refusée reste archivé. Un compte mouvementé ne devient pas compte de groupe, même à solde nul : la marche à suivre (créer les nouveaux comptes, reporter le solde par une écriture de reclassement, archiver l'ancien compte) est au manuel utilisateur, section « Réorganiser le plan comptable ». Le détail est dans \texttt{docs/api-external.md}.
 
 \paragraph{Les exports des rapports.} \textbf{L'export du bilan, du compte de résultat et de la balance change de défaut} (\texttt{GET /api/v1/\allowbreak reports/\allowbreak balance-sheet/\allowbreak export}, \texttt{\ldots/income-statement/\allowbreak export} et \texttt{\ldots/trial-balance/\allowbreak export}, en PDF comme en CSV) : sans paramètre, il rend désormais la présentation par groupes de l'écran --- tous les groupes ouverts, sous-totaux sur la ligne du titre, colonnes \texttt{Niveau;TypeLigne} au CSV (après \texttt{Section} au bilan et au compte de résultat, en tête à la balance, qui n'a pas de sections), montants arrondis au centime, ligne « Tous les comptes » au PDF ---, et non plus le rapport à plat. Un script qui lit le CSV à plat ajoute \texttt{detailLevel=flat} à sa requête et retrouve l'export d'avant, à l'octet --- à un détail près, commun à tous les rapports de la 0.20.0 : un montant qui porte une fraction de centime s'y arrondit désormais au centime, l'équidistant loin de zéro (\texttt{10.0050} s'écrit \texttt{10.01}, et non plus \texttt{10.00}). Un export qui portait \texttt{subtotalPosition}, \texttt{open} ou \texttt{closed} sans \texttt{detailLevel} était ignoré jusqu'ici (la 0.19.1 n'en lisait aucun) ; il est désormais lu, et l'export est groupé au niveau \texttt{all}. Les routes JSON de ces rapports et les outils MCP, eux, rendent sans paramètre le même rapport à plat (la sortie des outils MCP y gagne seulement un champ \texttt{groupes} à \texttt{null}) ; ils acceptent désormais les mêmes paramètres de présentation par groupes (\texttt{detailLevel}, \texttt{subtotalPosition}, \texttt{open}, \texttt{closed}). Le détail est dans \texttt{docs/api-external.md}.
 
@@ -2863,7 +2985,7 @@ La 0.17.7 est une version corrective, qui se pose sur la 0.17.6 : elle n'exige n
 
 \paragraph{Après la mise à jour : les comptes désignés.} \textbf{Ouvrez \emph{Administration → Facturation} et cliquez \emph{Enregistrer} sans rien changer.} Depuis la 0.17.7, la validation d'une facture et celle d'une facture fournisseur contrôlent le \textbf{type} des comptes désignés (créance client, TVA due, compte créanciers, TVA récupérable) au moment d'écrire, et refusent si l'un a été retypé depuis sa désignation (\texttt{400 DESIGNATED\_ACCOUNT\_WRONG\_TYPE} ; paragraphes \emph{Configuration des comptes TVA} et \emph{Compte créanciers}, plus bas). L'enregistrement de la page nomme un compte fautif à la fois : corrigez-le et recommencez jusqu'à ce qu'il passe ; sans quoi la prochaine validation est refusée. \emph{Depuis la 0.18.0}, le solde du reste d'une facture en escompte ou en perte contrôle de même le type du compte \emph{TVA due}, et le refuse s'il n'est plus un passif.
 
-\paragraph{La date du jour est celle de Zurich.} Tout ce que Kesh date « du jour » ou juge au jour --- contre-passations et annulations, solde d'ouverture, borne du verrou de période, premier exercice de l'assistant, accueil, factures échues, rappels, postes ouverts et balance âgée, noms des fichiers exportés, serveur MCP --- prend désormais le jour de Zurich, et non plus le jour UTC du serveur : entre minuit et une heure du matin (deux en été), ce n'est plus la veille. Rien n'est à régler : le fuseau du conteneur et celui de MariaDB n'y entrent pas. \textbf{Les écritures déjà passées gardent leur date.} Les heures enregistrées restent en UTC, dont celles du journal d'audit ; depuis la 0.18.0, ses filtres et son export choisissent des jours de Zurich, et la fenêtre de 30 jours de la réconciliation compte depuis le jour de Zurich du dernier rappel.
+\paragraph{La date du jour est celle de Zurich.} Tout ce que Kesh date « du jour » ou juge au jour --- contre-passation d'une écriture depuis sa fiche, solde d'ouverture, borne du verrou de période, premier exercice de l'assistant, accueil, factures échues, rappels, postes ouverts et balance âgée, noms des fichiers exportés, serveur MCP --- prend désormais le jour de Zurich, et non plus le jour UTC du serveur (depuis la 0.21.0, l'annulation d'un règlement, d'un solde, d'un paiement ou d'une facture fournisseur et le dé-rapprochement ne sont plus datés du jour mais de l'écriture d'origine~; voir le verrou de période plus bas, \emph{Conformité OLICo Art.~9}, et, au manuel utilisateur, \emph{Arrêter les livres à une date : le verrou de période}) : entre minuit et une heure du matin (deux en été), ce n'est plus la veille. Rien n'est à régler : le fuseau du conteneur et celui de MariaDB n'y entrent pas. \textbf{Les écritures déjà passées gardent leur date.} Les heures enregistrées restent en UTC, dont celles du journal d'audit ; depuis la 0.18.0, ses filtres et son export choisissent des jours de Zurich, et la fenêtre de 30 jours de la réconciliation compte depuis le jour de Zurich du dernier rappel.
 
 \paragraph{Le journal d'audit attribue à la clé d'API ce qu'elle fait sur les écritures.} Les écritures saisies ou contre-passées par une clé d'API, celles qu'un rapprochement bancaire passe par une clé, et le retour en brouillon d'une facture fournisseur par une clé portent désormais la marque « clé API » et le numéro de la clé ; la modification et la suppression d'une écriture la portaient déjà. D'autres gestes faits par une clé (factures clientes, les autres gestes des factures fournisseur, avoirs, règlements saisis sur la facture, solde d'ouverture, comptes, contacts\ldots) restent au nom de son créateur (le détail est au \S\ref{sec:api-keys}, dernier point, \emph{Journal d'audit} --- celui de l'attribution ; suite à l'issue \#431). \textbf{Les entrées de ces gestes écrites avant la 0.17.7 ne se corrigent pas} : une saisie, une contre-passation, une écriture de rapprochement ou un retour en brouillon faits par une clé y gardent la marque « utilisateur ».
 
@@ -3518,7 +3640,7 @@ En complément de l'authentification web par cookie, Kesh permet à des \textbf{
 
 \begin{itemize}
     \item \textbf{Gestion} : les clés se créent et se révoquent depuis l'interface web, page \textbf{Paramètres → Clés API} (\texttt{/settings/api-keys}), accessible aux rôles Comptable et Administrateur. La gestion des clés est \textbf{impossible via l'API elle-même} (protection anti-auto-propagation : une clé compromise ne peut pas en créer d'autres).
-    \item \textbf{Administration} : plus largement, \textbf{aucune route réservée au rôle Administrateur n'est atteignable avec une clé API}, quel que soit le rôle de son créateur --- gestion des utilisateurs et des mots de passe, paramètres de facturation et de relance, taux de TVA, niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, réglage multi-devises (activation et comptes de différences de change et de conversion), mode d'interface Guidé/Expert de l'installation (depuis la v0.20.1), suppression de facture, export et import d'installation, réouverture d'exercice. La réponse est \texttt{403 API\_KEY\_ADMIN\_FORBIDDEN}. Ces opérations se font par une session d'Administrateur --- l'interface web, ou un client HTTP en \texttt{Authorization: Bearer} avec le jeton \texttt{accessToken} rendu par \texttt{POST /api/v1/auth/login} ---, jamais par une clé. Cette fermeture est livrée depuis la v0.10.0, sauf celle du mode d'interface, livrée depuis la v0.20.1 --- voir l'encadré \emph{« Dans quelle version ? »} plus bas.
+    \item \textbf{Administration} : plus largement, \textbf{aucune route réservée au rôle Administrateur n'est atteignable avec une clé API}, quel que soit le rôle de son créateur --- gestion des utilisateurs et des mots de passe, paramètres de facturation et de relance, taux de TVA, niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, réglage multi-devises (activation et comptes de différences de change et de conversion), mode d'interface Guidé/Expert de l'installation (depuis la v0.20.1), e-mail d'essai (\texttt{POST /api/v1/admin/email-test}, depuis la v0.22.0), suppression de facture, export et import d'installation, réouverture d'exercice. La réponse est \texttt{403 API\_KEY\_ADMIN\_FORBIDDEN}. Ces opérations se font par une session d'Administrateur --- l'interface web, ou un client HTTP en \texttt{Authorization: Bearer} avec le jeton \texttt{accessToken} rendu par \texttt{POST /api/v1/auth/login} ---, jamais par une clé. Cette fermeture est livrée depuis la v0.10.0, sauf celle du mode d'interface, livrée depuis la v0.20.1 --- voir l'encadré \emph{« Dans quelle version ? »} plus bas.
     \item \textbf{Journal d'audit} : la \textbf{consultation du journal} --- la liste, le vocabulaire et l'export CSV (\texttt{/api/v1/audit-log*}) --- est elle aussi \textbf{fermée aux clés API}, y compris en lecture seule et y compris pour une clé créée par un Administrateur. \keshAttention\ \emph{La réponse porte ici un \textbf{autre} code~: \texttt{403 API\_KEY\_MANAGEMENT\_FORBIDDEN}, et non \texttt{API\_KEY\_ADMIN\_FORBIDDEN} --- le journal n'est pas une route d'administration. Le libellé parle de «~gestion de clés~» pour des raisons historiques~; sur ces trois routes, il signifie simplement qu'une clé n'y a pas accès. Ne cherchez pas le défaut dans la configuration de la clé.} Le journal d'audit se lit dans l'interface web, par un Comptable ou un Administrateur.
     \item \textbf{Suppression d'un import bancaire} (\texttt{DELETE /api/v1/bank-imports/\{id\}}, depuis la v0.13.2) : \textbf{fermée aux clés API}. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} --- ni suppression ni trace~; une clé \texttt{read} est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. La suppression se fait dans l'interface web, par un Comptable ou un Administrateur (manuel utilisateur, § \emph{Supprimer un import}).
     \item \textbf{Création de groupes du plan} (\texttt{POST /api/v1/accounts/groups}, depuis la v0.20.0) : \textbf{fermée aux clés API}. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} --- rien n'est créé ni déplacé, rien n'est tracé~; une clé \texttt{read} est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. L'aide à la création des groupes se fait dans l'interface web, à l'écran du plan comptable, par un Comptable ou un Administrateur~; une clé \texttt{read-write} range toujours le plan compte par compte (\texttt{POST /api/v1/accounts}, \texttt{PUT /api/v1/accounts/\{id\}}).
@@ -3554,7 +3676,7 @@ Le contrôle d'accès basé sur les rôles est appliqué \textbf{au niveau de ch
 \label{sec:conformite-audit}
 
 \begin{sloppypar}
-La quasi-totalité des actions métier mutantes est enregistrée dans la table \texttt{audit\_log} --- 158 des 166 routes à verbe mutant au moment de la rédaction, dont, depuis la v0.13.0, la configuration d'une installation de production (une entrée par étape franchie), le chargement des données de démonstration (une entrée de synthèse) et leur réinitialisation (\texttt{installation.reset}, qui dit le nombre et la plage d'identifiants des entrées effacées). S'y ajoute une entrée qu'aucune route n'écrit d'elle-même : la réparation d'une installation touchée par \#528 ou \#542, au démarrage ou à l'import d'une sauvegarde (\texttt{installation.repaired}, \S\ref{sec:reparation-installation}). \keshAttention\ \emph{Les exceptions sont connues et comptées~: quatre routes exemptées par décision --- la connexion, la déconnexion, le renouvellement de session et le battement d'activité, qui ne s'inscrivent pas au journal ---, et quatre autres routes qui n'écrivent rien parce qu'elles ne modifient rien~: 158 + 4 + 4 = 166.} Le changement de son propre mot de passe y est inscrit (\texttt{auth.password\_changed}) ; le rejeu d'un jeton de session déjà renouvelé aussi, seule écriture du renouvellement (\texttt{auth.session\_theft\_detected}, avec le nombre de sessions vivantes révoquées, au nom du titulaire de la session et non de l'auteur du rejeu, que Kesh ne connaît pas ; un rejeu qui ne ferme aucune session vivante n'est pas inscrit). Kesh observe un rejeu, non un vol : un renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi. Cette entrée est écrite au mieux : si elle échoue, la révocation et le refus tiennent, et seul le journal du serveur en garde la trace. L'export d'un rapport se distingue de sa consultation, grand livre compris : \texttt{report.exported}, avec son format. \keshAttention\ \emph{Limite connue, suivie par l'issue \#538~: l'entrée du chargement des données de démonstration n'est écrite que lorsqu'il aboutit. Un chargement interrompu --- ou refusé parce que la configuration de production a franchi l'étape entre-temps --- laisse la société renommée, le plan comptable et l'exercice \textbf{sans entrée au journal}.} La liste complète, route par route, est tenue dans le dépôt et contrôlée par un test~:
+La quasi-totalité des actions métier mutantes est enregistrée dans la table \texttt{audit\_log} --- 159 des 167 routes à verbe mutant au moment de la rédaction, dont, depuis la v0.13.0, la configuration d'une installation de production (une entrée par étape franchie), le chargement des données de démonstration (une entrée de synthèse) et leur réinitialisation (\texttt{installation.reset}, qui dit le nombre et la plage d'identifiants des entrées effacées). S'y ajoute une entrée qu'aucune route n'écrit d'elle-même : la réparation d'une installation touchée par \#528 ou \#542, au démarrage ou à l'import d'une sauvegarde (\texttt{installation.repaired}, \S\ref{sec:reparation-installation}). \keshAttention\ \emph{Les exceptions sont connues et comptées~: quatre routes exemptées par décision --- la connexion, la déconnexion, le renouvellement de session et le battement d'activité, qui ne s'inscrivent pas au journal ---, et quatre autres routes qui n'écrivent rien parce qu'elles ne modifient rien~: 159 + 4 + 4 = 167.} Le changement de son propre mot de passe y est inscrit (\texttt{auth.password\_changed}) ; le rejeu d'un jeton de session déjà renouvelé aussi, seule écriture du renouvellement (\texttt{auth.session\_theft\_detected}, avec le nombre de sessions vivantes révoquées, au nom du titulaire de la session et non de l'auteur du rejeu, que Kesh ne connaît pas ; un rejeu qui ne ferme aucune session vivante n'est pas inscrit). Kesh observe un rejeu, non un vol : un renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi. Cette entrée est écrite au mieux : si elle échoue, la révocation et le refus tiennent, et seul le journal du serveur en garde la trace. L'export d'un rapport se distingue de sa consultation, grand livre compris : \texttt{report.exported}, avec son format. \keshAttention\ \emph{Limite connue, suivie par l'issue \#538~: l'entrée du chargement des données de démonstration n'est écrite que lorsqu'il aboutit. Un chargement interrompu --- ou refusé parce que la configuration de production a franchi l'étape entre-temps --- laisse la société renommée, le plan comptable et l'exercice \textbf{sans entrée au journal}.} La liste complète, route par route, est tenue dans le dépôt et contrôlée par un test~:
 \end{sloppypar}
 
 \begin{itemize}
@@ -3568,7 +3690,7 @@ La quasi-totalité des actions métier mutantes est enregistrée dans la table \
 Kesh met en place les éléments que l'OLICo Art. 9 al. 1.b attend d'un support modifiable :
 
 \begin{itemize}
-    \item \textbf{Un verrou de période} arrête les écritures à une date choisie, indépendamment de la clôture annuelle~: aucune écriture ne peut plus être datée d'une période déjà déclarée (typiquement un trimestre TVA déposé), par aucun chemin --- ni la saisie manuelle, ni les flux automatiques --- et aucune écriture de la période ne peut plus en être \textbf{supprimée} ni \textbf{modifiée}, pas même en \textbf{dévalidant} la facture qui la porte. Le \textbf{déverrouillage} est réservé à un administrateur, exige un \textbf{motif} et s'inscrit au journal d'audit ; il est aussi le remède du refus d'annuler un règlement, un solde, un rapprochement, un paiement ou une facture fournisseur dont le \textbf{lettrage} s'est figé avec la période (depuis la v0.13.0)~: la nouvelle borne doit passer \textbf{avant} la date la plus récente du lettrage --- en général celle du dernier règlement ---, et si l'exercice de cette date est clôturé ou suivi d'un exercice clôturé, l'administrateur rouvre aussi les exercices clôturés, du plus récent jusqu'à celui-ci ; une restauration de sauvegarde qui ferait reculer la borne y laisse également une trace (\texttt{books.restored}).
+    \item \textbf{Un verrou de période} arrête les écritures à une date choisie, indépendamment de la clôture annuelle~: aucune écriture ne peut plus être datée d'une période déjà déclarée (typiquement un trimestre TVA déposé), par aucun chemin --- ni la saisie manuelle, ni les flux automatiques --- et aucune écriture de la période ne peut plus en être \textbf{supprimée} ni \textbf{modifiée}, pas même en \textbf{dévalidant} la facture qui la porte. Le \textbf{déverrouillage} est réservé à un administrateur, exige un \textbf{motif} et s'inscrit au journal d'audit ; il est aussi le remède du refus d'annuler un règlement, un solde, un rapprochement, un paiement ou une facture fournisseur dont le \textbf{lettrage} s'est figé avec la période (depuis la v0.13.0)~: la nouvelle borne doit passer \textbf{avant} la date la plus récente du lettrage --- en général celle du dernier règlement ---, et si l'exercice de cette date est clôturé ou suivi d'un exercice clôturé, l'administrateur rouvre aussi les exercices clôturés, du plus récent jusqu'à celui-ci. Depuis la v0.21.0, il est aussi le remède du refus d'annuler un \textbf{rapprochement}, un \textbf{règlement}, un \textbf{solde}, un \textbf{paiement} ou une \textbf{facture fournisseur} dont l'écriture est elle-même dans la période verrouillée, lettrage ou non~: l'annulation contre-passe l'écriture à sa propre date, et la borne doit passer \textbf{avant} cette date --- c'est notamment le cas d'une facture fournisseur d'un trimestre TVA déjà verrouillé, que l'on annule en faisant reculer le verrou, puis en le reposant. \keshAttention\ \emph{Pour une facture fournisseur ou un solde en escompte ou en perte, le trimestre déjà déclaré change alors : sa charge et son impôt préalable (facture fournisseur) ou sa TVA due (solde) ne sont plus ceux du décompte déposé, et Kesh ne garde pas ce décompte. L'écart se corrige auprès de l'AFC, par une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la fiduciaire. Pour un règlement, un paiement ou un solde en frais bancaires ou en reste d'arrondi, et pour le rapprochement de l'un d'eux, aucun décompte de TVA ne change : seuls les soldes de la période changent (le compte de contrepartie, les débiteurs ou les créanciers), et il n'y a rien à corriger auprès de l'AFC. Le rapprochement d'une écriture propre (éclatement, règle, rapprochement manuel ou écriture saisie au journal) ne change la TVA que si cette écriture porte le compte d'impôt préalable.} Une restauration de sauvegarde qui ferait reculer la borne y laisse également une trace (\texttt{books.restored}).
     \item \textbf{Une écriture se modifie tant que son exercice est ouvert} (depuis la v0.13.0) --- si aucun exercice postérieur n'est clôturé, qu'aucune pièce ne la possède, hors période verrouillée et si aucune de ses lignes n'est lettrée (elle se délettre alors d'abord, à l'écran \emph{Postes ouverts}, que le motif de sa fiche ouvre sur le groupe) --- et \textbf{chaque modification est tracée} au journal d'audit avec l'état \textbf{avant et après}, lignes comprises, et son auteur (CO Art.~958f : l'exigence n'est pas qu'on ne se trompe jamais, c'est que la correction soit apparente). La conformité repose donc sur cette \textbf{trace}, sur la \textbf{clôture} et sur le \textbf{verrou de période}, qui figent l'écriture~: ensuite, la correction passe par la \textbf{contre-passation}, qui laisse l'origine et sa correction dans les livres. La \textbf{suppression} d'une écriture suit le même cadre que sa modification (depuis la v0.13.0)~: refusée dès que l'exercice ou un exercice postérieur est clôturé, qu'une pièce la possède, que sa date est verrouillée ou qu'une de ses lignes est lettrée, et \textbf{tracée} avec le contenu complet de l'écriture. Son numéro n'est jamais réattribué~: le trou qu'elle laisse s'explique par cette trace.
 
     \keshAttention\ \textbf{En usage courant, deux voies font disparaître une écriture, et toutes deux sont nommées}~: sa \textbf{suppression} depuis sa fiche ou par l'API (depuis la v0.13.0), sous \texttt{journal\_entry.deleted}, dans le cadre ci-dessus~; et la \textbf{dévalidation} d'une facture (depuis la v0.12.1), qui la repasse en brouillon et supprime l'écriture que sa validation avait créée --- depuis la v0.17.0, aussi celle d'une \textbf{facture fournisseur}, qui supprime son écriture d'achat, et, depuis la v0.17.2, pour une facture fournisseur \textbf{annulée}, son écriture d'achat \textbf{et sa contre-passation} (\texttt{journal\_entry.deleted} pour chacune). La seconde est une \textbf{décision de facturation}~: elle est journalisée sous son propre nom (\texttt{invoice.unvalidated}, \texttt{supplier\_invoice.unvalidated}), refusée sous ses motifs --- neuf pour une facture client, dont l'exercice clos ou suivi d'un exercice clôturé, le verrou de période, la contre-passation et l'envoi au client ; pour une facture fournisseur, le paiement (ou le rapprochement de son règlement), le lot de paiement en cours, pour une annulée le paiement détaché non contre-passé, le rapprochement de l'achat ou de sa contre-passation, puis l'exercice clos, et, pour une annulée, depuis la v0.20.0, une facture équivalente active (le doublon, que lève une confirmation journalisée), puis les autres motifs d'exercice et de période, sur l'une et l'autre écriture, et une ligne lettrée ---, et elle ne touche jamais une écriture saisie à la main. \emph{Hors usage courant, la restauration d'une sauvegarde remet les livres dans l'état de l'archive (\S\ref{sec:backup-ui-keshbackup}).}

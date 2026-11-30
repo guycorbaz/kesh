@@ -152,3 +152,45 @@ export interface UpdateSessionSettingsRequest {
 	sessionIdleMinutes: number;
 	version: number;
 }
+
+/**
+ * Story 66-1b (#1771) — l'e-mail d'essai de l'Administrateur,
+ * `POST /api/v1/admin/email-test` (contrat de la 66-1a, F2 et F11).
+ *
+ * ⚠️ Miroir écrit à la main du DTO Rust (`routes/email_test.rs`), que rien ne
+ * vérifie : l'écran traite un `kind` ou un `status` inconnu par un repli.
+ */
+export type EmailTestLanguage = 'FR' | 'DE' | 'IT' | 'EN';
+
+/** Les sept genres d'échec du transport (F11 de la 66-1a). */
+export type SmtpFailureKind =
+	| 'unreachable'
+	| 'timeout'
+	| 'tls'
+	| 'authRejected'
+	| 'serverRejected'
+	| 'sendRejected'
+	| 'other';
+
+/** Corps de `POST /api/v1/admin/email-test` : une adresse, la langue facultative. */
+export interface EmailTestRequest {
+	to: string;
+	language?: EmailTestLanguage;
+}
+
+/** L'échec d'un essai : `serverReply` est la réponse du serveur, assainie, non traduite. */
+export interface EmailTestFailure {
+	kind: SmtpFailureKind;
+	smtpCode: number | null;
+	temporary: boolean;
+	serverReply: string | null;
+}
+
+/** Réponse `200` : `delivered` ou `failed` (alors `failure` est présent). */
+export interface EmailTestResponse {
+	status: 'delivered' | 'failed';
+	to: string;
+	language: EmailTestLanguage;
+	attachmentFilename?: string;
+	failure?: EmailTestFailure;
+}

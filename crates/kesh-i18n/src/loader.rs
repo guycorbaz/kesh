@@ -1432,6 +1432,43 @@ mod tests {
         assert!(bornees >= 10, "domaine contrôlé trop petit : {domaine:?}");
     }
 
+    /// **G8-ter** (Story 58-4, #873) — les quatre refus qui nomment l'exercice
+    /// postérieur clos disent que c'est **le plus proche** : la requête
+    /// (`FIND_LATER_CLOSED_SQL`, `ORDER BY start_date ASC LIMIT 1`) rend le premier
+    /// exercice clos après la date, non le plus récent, et la consigne finale
+    /// (« en commençant par le plus récent ») le dépasse. Une assertion positive par
+    /// clé et par locale : sans elle, les douze textes de/it/en ne seraient gardés
+    /// par rien.
+    #[test]
+    fn les_refus_nomment_le_plus_proche() {
+        const PROCHE: [(&str, &str); 4] = [
+            ("fr-CH", "(le plus proche)"),
+            ("de-CH", "(das nächstgelegene)"),
+            ("it-CH", "(il più vicino)"),
+            ("en-CH", "(the nearest)"),
+        ];
+        // Liste propre à ce marqueur : la clé de la dévalidation fournisseur n'est
+        // pas dans `CLES_POSTERIEURS` de G8-bis.
+        const CLES: [&str; 4] = [
+            "supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named",
+            "journal-entries-modify-blocked-later-fiscal-year-closed",
+            "error-later-fiscal-year-closed",
+            "error-fiscal-year-create-later-closed",
+        ];
+        for (locale, proche) in PROCHE {
+            let v = valeurs_brutes(locale);
+            for cle in CLES {
+                let valeur = v
+                    .get(cle)
+                    .unwrap_or_else(|| panic!("{locale} : {cle} absente"));
+                assert!(
+                    valeur.contains(proche),
+                    "{locale} : {cle} sans « {proche} » : {valeur}"
+                );
+            }
+        }
+    }
+
     /// **G10** (Story 15-14a, #321) — l'allemand de Suisse écrit `MWST`, jamais `MwSt`.
     #[test]
     fn glossaire_mwst() {

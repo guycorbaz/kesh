@@ -604,7 +604,7 @@ Revue 4 de Guy (page `epic-35-revue.html`, 35-N = 37-N) : tout approuvé, 37-5 s
   travail ici.
 - **A36 — KISS (Beat).** Toute révision de ce cycle retire plutôt qu'elle n'ajoute ; ce qui se simplifie par A34 se
   simplifie.
-- Remarque de Guy (Bexio : devise et CHF par ligne, cours calculé) : déjà couverte par V1/A32 ; la devise reste celle
+- Remarque de Guy (à la manière d'un logiciel du marché : devise et CHF par ligne, cours calculé) : déjà couverte par V1/A32 ; la devise reste celle
   du compte (T3).
 - **Application d'A34 (2026-11-16, Opus ; modèle écrit en tête de 37-1, « Révision CR-7 »).** Le réglage de la
   société devient irréversible (refus 409 `MULTI_CURRENCY_IRREVERSIBLE`, code neuf ; confirmation à l'écran) ;

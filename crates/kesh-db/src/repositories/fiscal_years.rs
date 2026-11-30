@@ -3,7 +3,7 @@
 //! **Pas de `delete`** : conformément au Code des obligations suisse
 //! (art. 957-964), les exercices comptables ne sont jamais supprimés.
 //! Les transitions autorisées sont `Open` → `Closed` via [`close`] et, depuis
-//! la Story 14-2 (modèle Odoo « verrou réversible tracé »), `Closed` → `Open`
+//! la Story 14-2 (modèle « verrou réversible tracé »), `Closed` → `Open`
 //! via [`reopen`] — réservée aux administrateurs, avec **motif obligatoire** et
 //! **trace d'audit** (`fiscal_year.reopened`). La réouverture reste disciplinée
 //! par une garde LIFO (aucun exercice postérieur ne doit rester clos).
@@ -273,6 +273,14 @@ pub const FY_OPENING_FIRST_YEAR_CLOSED_KEY: &str = "fiscal_year:opening-first-ye
 /// d'ouverture n'est autorisée que si la company n'a AUCUNE écriture, dans
 /// AUCUN exercice (garde double-ouverture, finding P3-BH3-1).
 pub const FY_OPENING_ALREADY_HAS_ENTRIES_KEY: &str = "fiscal_year:opening-already-has-entries";
+
+/// `create_opening_entry` a lu, **sous verrou**, une ligne visant un compte de
+/// produits ou de charges (`Revenue` / `Expense`) : un bilan d'ouverture ne
+/// touche que des comptes de bilan (Story 53-3, #513). Émise après les gardes
+/// « société vierge » et de statut, avant le contrôle des comptes de
+/// `create_in_tx` ; re-mappée par `map_opening_balances_error` en
+/// `error-opening-balances-non-balance-account`.
+pub const FY_OPENING_NON_BALANCE_ACCOUNT_KEY: &str = "fiscal_year:opening-non-balance-account";
 
 /// Construit le snapshot JSON utilisé par les entrées d'audit log.
 fn snapshot_json(fy: &FiscalYear) -> serde_json::Value {
@@ -1596,7 +1604,7 @@ pub async fn close(
 /// Rouvre un exercice clôturé (`Closed` → `Open`) avec audit log tracé du motif
 /// (Story 14-2, décision D2 — calquée sur [`update_name`], PAS sur [`close`]).
 ///
-/// Modèle Odoo « verrou réversible tracé » : la clôture reste un verrou, mais un
+/// Modèle « verrou réversible tracé » : la clôture reste un verrou, mais un
 /// **administrateur** peut le lever avec un **motif obligatoire** (validé au
 /// handler, D4) et une **trace d'audit** (`fiscal_year.reopened`). L'exercice
 /// rouvert redevient éditable (les gardes de `journal_entries` lisent le statut

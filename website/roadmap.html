@@ -461,6 +461,20 @@
 					</div>
 					<p class="text-sm text-slate-400">The lines of a draft customer invoice can be <strong class="text-slate-200">moved up or down</strong>, with buttons or the keyboard; the order is that of the PDF and of the credit note, and the total, the VAT and the entry do not change. <strong class="text-slate-200">Reports can be navigated</strong>: the browser&rsquo;s Back and Forward buttons return to the previous report with its settings, the address of a view can be copied, a report loads by itself, an account number opens its ledger, and the <strong class="text-slate-200">supporting documents</strong> of an entry (invoice, credit note, supplier document) open from the journals and the general ledger without freezing an invoice. The VAT rates page saves a rate again, the edit page of a validated invoice sends you to the invoice, and the interface mode of the installation can only be changed by the Administrator (also through the API). No database migration.</p>
 				</div>
+				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
+					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
+						<h3 class="font-semibold">Correct entries: no duplicates, cancellations dated from the original entry (no migration) <span class="text-slate-500 font-mono text-xs">v0.21.0</span></h3>
+						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
+					</div>
+					<p class="text-sm text-slate-400">A corrective release for seven defects that could make the books wrong. A lost server response followed by a second click no longer records an entry, or a currency conversion, twice: an entry identical to one of the same date is <strong class="text-slate-200">refused until you confirm</strong> it is not a duplicate. <strong class="text-slate-200">Cancelling</strong> a bank reconciliation, the settlement of a customer invoice, the payment of a supplier invoice or a supplier invoice now reverses the entry <strong class="text-slate-200">at its own date, in its own fiscal year</strong>, instead of today &mdash; and is refused when that entry lies in a locked period. Opening balances can no longer be posted to an income or expense account retyped at the same moment. Changes to the API contract are announced in the release notes. No database migration.</p>
+				</div>
+				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
+					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
+						<h3 class="font-semibold">Test e-mail, accordion menu, cleanup (no migration) <span class="text-slate-500 font-mono text-xs">v0.22.0</span></h3>
+						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
+					</div>
+					<p class="text-sm text-slate-400">A <strong class="text-slate-200">test e-mail</strong> (<em>Settings &rarr; Test e-mail</em>, Administrator) sends a message rendered by your templates, with a &ldquo;SPECIMEN&rdquo; QR-bill, to check the sending of invoices before the first real one; nothing is written to the books. The <strong class="text-slate-200">side menu</strong> opens one group at a time. An account that carries entries, or that invoicing uses, no longer receives an active sub-account (refused with a 409, contribution by Beat). Interface texts, screen layout and tests of the reconciliation are cleaned up. No database migration.</p>
+				</div>
 			</div>
 		</div>
 	</section>

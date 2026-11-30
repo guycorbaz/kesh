@@ -140,12 +140,16 @@ L'interface Kesh est organisée comme suit :
 
 \begin{itemize}
     \item \textbf{Barre latérale gauche} : navigation principale, organisée en trois
-    groupes dépliables — \emph{Quotidien} (accueil, carnet d'adresses, catalogue,
-    facturation, échéancier, avoirs, factures et paiements fournisseurs, import de
-    factures, import bancaire), \emph{Mensuel} (écritures, réconciliation, postes ouverts, rapports)
-    et \emph{Administration} (plan comptable, exercices, comptes et profils
-    bancaires, règles d'affectation, export global, paramètres ; et, pour les
-    administrateurs, utilisateurs, facturation, sauvegarde et restauration).
+    groupes dépliables — \emph{Quotidien}, \emph{Mensuel} et \emph{Administration}.
+    Un seul groupe est déplié à la fois : ouvrir un groupe referme celui qui était
+    ouvert, et un clic sur le groupe ouvert les replie tous. Le groupe de la page où
+    vous êtes s'ouvre de lui-même, et se referme quand vous passez à une page d'un
+    autre groupe. Au premier lancement, seul \emph{Quotidien} est déplié. La
+    recherche dans la page (Ctrl+F) ne déplie pas un groupe replié. Sur une page qui
+    n'est pas une entrée du menu (la fiche d'une facture, la création d'une facture),
+    le menu montre le groupe que vous avez ouvert ou fermé à la main en dernier,
+    \emph{Quotidien} par défaut ; ce choix est mémorisé par le navigateur, mais
+    il cède la place au groupe de la page sur une page du menu.
     \item \textbf{Zone centrale} : contenu de la section active.
     \item \textbf{Barre supérieure} : le logo, sous lequel s'affiche le nom de la
     comptabilité ouverte (tel qu'il est enregistré dans
@@ -381,9 +385,10 @@ de valeur postérieure, ne crée donc pas d'écart. Trois limites :
     \item quand plusieurs comptes bancaires partagent un même compte du grand livre,
     l'écart n'est pas calculable — la tuile l'indique : le solde de ce compte ne
     s'attribue à aucun d'eux ;
-    \item après l'\textbf{annulation d'un rapprochement}, un mouvement comptabilisé par la
-    banque après la date du relevé mais dont l'écriture d'origine la précédait peut laisser
-    un écart fictif — l'écriture de contre-passation est datée du jour de l'annulation.
+    \item avant la version~0.21.0, l'\textbf{annulation d'un rapprochement} datait sa
+    contre-passation du jour de l'annulation~: une annulation faite après la date du relevé
+    peut encore laisser un écart fictif. Depuis, la contre-passation est datée de l'écriture
+    d'origine, et cette cause d'écart ne se produit plus.
 \end{itemize}
 
 Un compte bancaire sans compte du grand livre lié n'a pas de solde comptable ; la tuile
@@ -457,7 +462,7 @@ Le plan comptable est la colonne vertébrale de votre comptabilité. Kesh fourni
     \item \textbf{Numéro} : par exemple 1020.1 pour un sous-compte de la banque.
     \item \textbf{Nom} : par exemple « UBS compte courant ».
     \item \textbf{Type} : Actif, Passif, Produit ou Charge.
-    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
+    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Depuis la version~0.22.0, ne reçoit pas non plus de sous-compte un compte qui \textbf{porte des écritures} --- son solde ne se corrigerait plus ---, ni un compte que la \textbf{facturation} emploie : désigné dans \emph{Administration} → \emph{Facturation} (créance, produit, TVA, créanciers, arrondi, escompte, frais bancaires, pertes) ou compte de produit d'un \textbf{article} --- devenu compte de regroupement, il ne serait plus imputable, et la validation des factures ou des règlements qui l'emploient serait refusée. Le message nomme le réglage ou l'article ; désignez-y d'abord un autre compte, ou choisissez un autre parent (\S\ref{sec:reorganiser-plan}). Le champ ne propose pas les comptes qui portent des écritures. Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
     \item \textbf{Rôle} : fonction du compte dans l'application (\emph{Créances clients}, \emph{TVA due}, \emph{Capital}, \emph{Résultat de l'exercice}\ldots) ou \emph{Aucun}. Voir la section \emph{Rôles des comptes} ci-dessous.
     \item \textbf{Postable} : décocher pour un compte de regroupement (compte titre) sur lequel on ne saisit pas d'écriture.
 \end{itemize}
@@ -490,9 +495,11 @@ L'ancien parent garde son état, et redevient postable si vous cochez \textbf{Po
 qu'il n'a plus de sous-compte actif. Le champ ne propose ni le compte lui-même, ni ses
 sous-comptes (un compte ne se range pas sous lui-même), ni les comptes qui portent des écritures.
 Kesh refuse aussi, comme à la création, un parent archivé et un compte de différence de change,
-et le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte
-PayPal, Wise ou Stripe), qui reçoit des écritures automatiques --- le message dit lequel. (À la \emph{création} d'un compte, un parent qui porte des écritures
-est encore accepté~: créez plutôt vos comptes de groupe sans écriture.)
+le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte
+PayPal, Wise ou Stripe), qui reçoit des écritures automatiques, et --- depuis la version~0.22.0
+--- un compte désigné dans \emph{Administration} → \emph{Facturation} ou compte de produit d'un
+article, qui doit rester imputable~; le message dit lequel. Depuis la version~0.22.0, la
+\emph{création} d'un compte refuse elle aussi un parent qui porte des écritures. Pour restructurer autour d'un tel compte, voir \S\ref{sec:reorganiser-plan}.
 
 \begin{keshwarning}
 \textbf{Changer le type d'un compte qui porte des écritures reclasse tout son historique.} Le type — Actif, Passif, Produit, Charge — ne décrit pas seulement le compte : c'est lui qui décide dans quel état ses montants apparaissent. Les rapports le lisent \textbf{au moment où vous les demandez}, jamais au moment où l'écriture a été passée.
@@ -547,6 +554,10 @@ trois zones. \textbf{Rien n'est créé ni déplacé avant votre confirmation.}
     le signale par une erreur qui nomme le compte bancaire, et ne les offre pas comme parent ; Kesh
     le refuse aussi à la confirmation, et quand on y range un compte dessous, à la création d'un
     compte comme à \emph{Modifier le compte}. Ranger ces comptes \emph{dans} un groupe reste possible : ils restent imputables.
+    De même, depuis la version~0.22.0, un compte désigné dans \emph{Administration} →
+    \emph{Facturation} ou compte de produit d'un article ne devient pas groupe~: la page ne le
+    signale pas d'avance, Kesh le refuse à la confirmation, avec un message qui nomme le réglage ou
+    l'article~; rangé \emph{dans} un groupe, il reste imputable.
     Un groupe ne réunit que des comptes \textbf{d'un même type} : des types mêlés sont refusés ;
     décochez les comptes d'un type pour lever le refus. Kesh signale aussi, sans bloquer, des devises
     mêlées (le groupe s'affiche en CHF), les comptes de même préfixe non cochés et deux banques
@@ -589,11 +600,57 @@ groupe ne se range pas dans la même confirmation que ses comptes («~un niveau 
 Déplacer un groupe existant reste un geste de \emph{Modifier le compte}
 (\S\ref{sec:modification-compte}). Cette fonction n'est pas ouverte aux clés d'API.
 
-\subsection{Suppression d'un compte}
+\subsection{Réorganiser le plan comptable}\label{sec:reorganiser-plan}
+
+Deux règles bornent la réorganisation d'un plan qui sert déjà. Le \textbf{numéro} d'un compte ne
+se modifie pas après sa création (\S\ref{sec:modification-compte})~: renuméroter, c'est créer un
+compte neuf. Et \textbf{un compte de regroupement ne porte pas d'écritures}~: on ne peut pas
+désigner comme parent un compte qui en a, \textbf{même si son solde est nul} --- ses écritures y
+resteraient, sur un compte non imputable où plus rien ne les corrigerait. Kesh refuse un tel
+parent à la création d'un compte, par \emph{Modifier le compte}, à la réactivation d'un
+sous-compte et à la confirmation de \emph{Créer des groupes} (\texttt{ACCOUNT\_\allowbreak
+PARENT\_\allowbreak HAS\_\allowbreak ENTRIES})~; le message renvoie à cette section. Pour un
+compte d'actif ou de passif en devise, le refus est \texttt{ACCOUNT\_\allowbreak FOREIGN\_\allowbreak
+PARENT\_\allowbreak HAS\_\allowbreak ENTRIES} (\S\ref{sec:devise-compte}).
+Le compte d'un compte bancaire a sa propre règle (\S\ref{sec:ajout-compte})~: il ne se remplace
+pas ainsi, on range plutôt ce compte et ses voisins sous un groupe.
+
+On ne transforme donc pas l'ancien compte en groupe~: on le remplace, en trois temps.
+
+\begin{enumerate}
+    \item \textbf{Créer les nouveaux comptes} (\S\ref{sec:ajout-compte})~: le compte de groupe,
+    sans écriture, puis les comptes imputables, avec ce groupe pour parent. Par exemple, pour
+    scinder 6500 \emph{Administration}, qui porte des écritures, créez le groupe 650
+    \emph{Administration}, puis 650.1 \emph{Fournitures de bureau} et 650.2 \emph{Frais de port}
+    rangés sous 650.
+    \item \textbf{Reporter le solde} par une \textbf{écriture de reclassement}
+    (\emph{Mensuel} → \emph{Écritures} → \emph{Nouvelle écriture}), datée dans un exercice ouvert
+    et hors de toute période verrouillée (\S\ref{sec:verrou-periode})~: elle solde l'ancien compte
+    et porte le montant sur le ou les nouveaux comptes, en autant de lignes qu'il le faut. Pour
+    un solde débiteur de 1\,200.-- sur 6500~: 650.1 au débit, 6500 au crédit, 1\,200.--. Le grand
+    livre de l'ancien compte (\S\ref{sec:grand-livre}) donne le solde à reporter --- pour un
+    compte de charge ou de produit, celui de l'exercice en cours. Les écritures passées restent
+    sur l'ancien compte~: l'historique ne se réécrit pas.
+    \item \textbf{Archiver l'ancien compte} (\S\ref{sec:suppression-compte})~: il n'est plus
+    proposé à la saisie et reste visible dans les écritures historiques. Kesh ne vérifie pas
+    que son solde est nul~: contrôlez-le au grand livre avant d'archiver. S'il portait un rôle
+    unique (\emph{Créances clients}, \emph{TVA due}\ldots), attribuez ce rôle au nouveau compte
+    \emph{après} l'archivage~: un rôle unique n'est porté que par un seul compte actif.
+\end{enumerate}
+
+\paragraph{Un compte désigné par la facturation.} Un compte désigné dans \emph{Administration} →
+\emph{Facturation}, ou compte de produit d'un article du \emph{Catalogue}, doit rester imputable~:
+il ne devient pas parent, même sans écriture (\texttt{ACCOUNT\_\allowbreak PARENT\_\allowbreak
+DESIGNATED}~; le message nomme le réglage ou l'article et renvoie lui aussi à cette section).
+\textbf{On change d'abord la désignation, puis on restructure}~: désignez un autre compte dans le
+réglage, ou changez le compte de produit de l'article, puis suivez la marche ci-dessus --- ou,
+si l'ancien compte ne porte aucune écriture, choisissez-le directement comme parent.
+
+\subsection{Suppression d'un compte}\label{sec:suppression-compte}
 
 Un compte ne peut être supprimé que s'il n'a aucune écriture ni sous-compte. Sinon, vous pouvez l'\textbf{archiver} (le compte reste visible dans les écritures historiques mais n'est plus proposé à la saisie).
 
-Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
+Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Depuis la version~0.22.0, elle est aussi refusée, comme la création d'un sous-compte, si son compte parent --- repassé imputable pendant l'archivage --- \textbf{porte des écritures}, en CHF compris, ou s'il est \textbf{désigné dans \emph{Administration} → \emph{Facturation}} ou compte de produit d'un \textbf{article}~; le sous-compte reste archivé, et le message nomme le compte parent et ce qui le retient. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
 
 \label{sec:plan-comptable-archivage}
 
@@ -684,6 +741,28 @@ Pour chaque ligne :
     \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». L'assistant TVA achat applique la même règle à son montant HT, avec les mêmes messages, et signale en outre un montant HT qui s'arrondit à 0.00 au centime.
     \item \textbf{Description ligne} : précision supplémentaire (optionnel).
 \end{itemize}
+
+\textbf{Une écriture identique.} Kesh refuse d'enregistrer une écriture \textbf{identique à une
+écriture de la même date}, quel que soit le jour où celle-ci a été saisie~: même date, même journal, même libellé (casse comprise)
+et mêmes lignes --- mêmes comptes, mêmes montants au débit et au crédit, même compte analytique, même montant
+en devise, quel que soit l'ordre des lignes. Un message le dit, cite l'écriture existante (son
+numéro et sa date, avec un lien qui s'ouvre dans un nouvel onglet) et la saisie reste à l'écran,
+figée~; deux boutons s'offrent~: \emph{Modifier la saisie}, qui la rend modifiable, et \emph{Ce
+n'est pas un doublon, enregistrer}, qui l'enregistre telle quelle~; la confirmation s'inscrit au
+journal d'audit. Deux écritures identiques le même jour sont parfois légitimes (deux ventes du même
+montant)~: distinguez-les par le libellé, ou confirmez. Les écritures contre-passées et les
+contre-passations ne sont pas comparées. \emph{Modifier} une écriture existante ne contrôle pas les
+doublons.
+
+\textbf{Si la réponse se perd.} Une coupure réseau ou un délai dépassé peut survenir une fois
+l'écriture enregistrée. La saisie se fige alors et un avis dit que l'enregistrement a peut-être
+abouti~: \emph{Valider} disparaît et Ctrl+S ne fait plus rien. Ouvrez le lien de l'avis (le journal, filtré sur
+la date de la saisie, dans un nouvel onglet) et vérifiez si l'écriture existe. Si elle n'existe pas,
+\emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie}~: la saisie est intacte et rien n'est
+envoyé. Si vous reprenez la saisie \textbf{sans avoir vérifié}, puis confirmez « Ce n'est pas un
+doublon », Kesh peut écrire l'écriture deux fois~: la confirmation reste votre décision, et le journal
+d'audit en garde la trace. À la \emph{modification} d'une écriture, une réponse perdue se dit de même
+(la modification a peut-être été enregistrée~: rechargez l'écriture avant de la modifier encore).
 
 \subsection{Exemple de saisie}
 
@@ -816,7 +895,9 @@ facture fournisseur dont le lettrage s'est figé avec la période est donc \text
 administrateur fait reculer le verrou avant la date la plus récente du lettrage --- en général
 celle du dernier règlement --- pour la permettre, et rouvre aussi les exercices clôturés si
 l'exercice de cette date l'est \textbf{ou s'il est suivi d'un exercice clôturé} --- jusqu'à
-celui-ci, en commençant par le plus récent.
+celui-ci, en commençant par le plus récent. L'\textbf{annulation d'un rapprochement} est en
+outre refusée, lettrage ou non, quand l'écriture du rapprochement est elle-même dans la période
+verrouillée~: elle se contre-passe à sa propre date (\S\ref{sec:annuler-rapprochement}).
 
 \begin{keshtip}[title={\faLightbulb\ Deux gestes, deux exigences différentes}]
 \textbf{Verrouiller} est un geste d'hygiène~: un comptable comme un administrateur peut le
@@ -840,6 +921,20 @@ propose cette veille --- la veille du jour de Zurich, quel que soit le fuseau de
 \textbf{Une exception}~: l'annulation d'un règlement (ou d'un paiement) dont le
 \textbf{lettrage} s'est figé avec la période est refusée --- elle défairait un lettrage de la
 période verrouillée~; le verrou doit reculer pour la permettre (ci-dessus).
+\textbf{Une seconde}, depuis la version~0.21.0~: l'\textbf{annulation d'un rapprochement}, et les
+annulations faites depuis la fiche d'une pièce --- \textbf{règlement} ou \textbf{solde} d'une
+facture, \textbf{paiement} ou \textbf{facture fournisseur} --- contre-passent l'écriture \textbf{à
+sa propre date}, non au jour, pour ne jamais fausser deux exercices
+(\S\ref{sec:annuler-rapprochement}, \S\ref{sec:reglement-client},
+\S\ref{sec:regler-facture-fournisseur}, \S\ref{sec:annuler-facture-fournisseur})~; une telle écriture dans la période
+verrouillée ne s'annule donc pas sans faire reculer le verrou --- la fiche le dit avant le clic.
+C'est notamment le cas d'une facture fournisseur d'un trimestre TVA déjà verrouillé~: une fois le
+verrou reculé et l'annulation passée, les totaux de ce trimestre changent (charge, impôt
+préalable), et Kesh ne garde pas le décompte déjà déposé. L'écart se corrige auprès de l'AFC, par
+une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la fiduciaire. La
+contre-passation depuis la fiche d'une écriture \textbf{non possédée} et non rapprochée reste
+datée du jour et passe~; celle d'une écriture rapprochée est refusée par la contre-passation
+directe, qui renvoie à l'annulation du rapprochement.
 \end{keshwarning}
 
 Le verrou et la clôture d'exercice sont \textbf{indépendants}~: clôturer ne touche pas la borne,
@@ -861,8 +956,10 @@ exigent --- non pas qu'on ne se trompe jamais, mais que \textbf{la correction so
 apparente}.
 
 \begin{keshnote}[title={La date du jour est celle de Zurich, même la nuit}]\label{sec:date-du-jour}
-Ce que Kesh date \textbf{du jour} --- la contre-passation et les annulations qui contre-passent
-(règlement, facture fournisseur, rapprochement), le solde d'ouverture d'un compte bancaire et
+Ce que Kesh date \textbf{du jour} --- la contre-passation d'une écriture depuis sa fiche (les
+annulations d'un rapprochement, d'un règlement, d'un solde, d'un paiement ou d'une facture
+fournisseur, elles, se datent de l'écriture depuis la version~0.21.0,
+\S\ref{sec:annuler-rapprochement}, \S\ref{sec:reglement-client}), le solde d'ouverture d'un compte bancaire et
 la régularisation des soldes de départ, l'année du premier exercice que l'assistant crée quand
 on ne lui donne pas de dates (son écran, lui, propose l'année de votre poste, \S\ref{sec:premier-exercice}) --- et la borne du verrou de période, que Kesh refuse au jour même, prennent \textbf{la
 date de Zurich}, même entre minuit et une heure du matin (deux heures en été)~: une correction
@@ -1116,7 +1213,7 @@ On rouvre les exercices \textbf{du plus récent vers l'ancien} : si un exercice 
 
 Les exercices se clôturant désormais dans l'ordre, un exercice ouvert ne peut plus précéder un exercice clôturé. Des données plus anciennes --- une installation mise à jour, une sauvegarde restaurée --- peuvent pourtant porter cet état. Kesh le tolère sans le réparer d'office, et l'écran \emph{Exercices comptables} l'affiche dans un \textbf{bandeau d'avertissement}, visible de tous les rôles~: il nomme l'exercice ouvert le plus ancien, l'exercice clôturé qui le suit, et l'exercice clôturé le plus récent.
 
-Tant que l'ordre n'est pas rétabli, \textbf{rien ne s'enregistre} dans l'exercice ouvert concerné~: ni saisie, ni validation ou règlement de facture, ni paiement fournisseur, ni complément des soldes de départ, ni dévalidation, ni modification, ni suppression. Le bilan étant cumulatif, chacune de ces écritures changerait le bilan de l'exercice clôturé qui le suit. Le refus nomme cet exercice. Une contre-passation, datée du jour, n'est refusée que si l'exercice du jour est lui-même suivi d'un exercice clôturé~; une contre-passation au début de l'exercice suivant (\S\ref{sec:transitoires}), que si \textbf{cet} exercice est clôturé ou suivi d'un exercice clôturé.
+Tant que l'ordre n'est pas rétabli, \textbf{rien ne s'enregistre} dans l'exercice ouvert concerné~: ni saisie, ni validation ou règlement de facture, ni paiement fournisseur, ni complément des soldes de départ, ni dévalidation, ni modification, ni suppression. Le bilan étant cumulatif, chacune de ces écritures changerait le bilan de l'exercice clôturé qui le suit. Le refus nomme cet exercice. Une contre-passation, datée du jour, n'est refusée que si l'exercice du jour est lui-même suivi d'un exercice clôturé~; une contre-passation au début de l'exercice suivant (\S\ref{sec:transitoires}), que si \textbf{cet} exercice est clôturé ou suivi d'un exercice clôturé~; l'annulation d'un rapprochement, d'un règlement, d'un solde, d'un paiement ou d'une facture fournisseur, datée de son écriture depuis la version~0.21.0 (\S\ref{sec:annuler-rapprochement}, \S\ref{sec:reglement-client}), que si l'exercice \textbf{de l'écriture} est suivi d'un exercice clôturé.
 
 \textbf{Des boutons offerts, puis refusés au clic.} Dans cet état, l'écran ne prévoit pas toujours le refus~: les boutons \emph{Annuler} d'un règlement client, d'un rapprochement bancaire, d'un paiement ou d'une facture fournisseur, et \emph{Contre-passer} sur une écriture, restent affichés --- de même \emph{Contre-passer au début de l'exercice suivant} quand cet exercice, ouvert, est suivi d'un exercice clôturé ---, et le complément des soldes de départ reste proposé. Le clic est alors refusé, avec un message qui nomme l'exercice clôturé~: rien n'a été enregistré. Rétablissez l'ordre ci-dessous, puis recommencez (issue \#568).
 
@@ -1430,6 +1527,10 @@ Une conversion entre deux devises --- des euros changés en dollars --- ne tient
 
 \keshscreenshot{md-assistant-conversion.png}{L'assistant Conversion : colonnes Débit et Crédit, et aperçu des deux écritures avec la différence de change.}
 
+\textbf{Une conversion identique.} Comme pour la saisie d'une écriture en partie double, Kesh refuse une conversion dont \textbf{une} des deux écritures est \textbf{identique à une écriture de la même date} --- même date, même journal, même libellé et mêmes lignes. Un avis nomme la colonne concernée (\emph{Débit} ou \emph{Crédit}, celles de l'assistant), cite l'écriture existante (son numéro et sa date, avec un lien qui s'ouvre dans un nouvel onglet) et la saisie reste à l'écran, figée~; deux boutons s'offrent~: \emph{Modifier la saisie}, et \emph{Ce n'est pas un doublon, enregistrer}, qui passe les deux écritures telles quelles --- la confirmation s'inscrit au journal d'audit, une entrée par écriture. \textbf{Le libellé est calculé par l'assistant} (« Conversion EUR → USD (1/2) » et « (2/2) ») et ne se choisit pas~: deux conversions entre les mêmes devises, aux mêmes dates, comptes et montants, ne se distinguent que par la confirmation (le conseil de la saisie, « distinguez-les par le libellé », ne vaut pas ici). Les conversions que Kesh passe seul au rapprochement d'un compte de prestataire ne sont pas comparées.
+
+\textbf{Si la réponse se perd.} Une coupure réseau ou un délai dépassé peut survenir une fois la conversion enregistrée. La saisie se fige alors et un avis dit que la conversion a peut-être été passée~: \emph{Passer les écritures} disparaît. Ouvrez le lien de l'avis (le journal, filtré sur la plage des deux dates, dans un nouvel onglet) et vérifiez si les deux écritures existent. Si elles n'existent pas, \emph{J'ai vérifié, elle n'a pas été passée --- reprendre la saisie}~: la saisie est intacte et rien n'est envoyé. Si vous reprenez la saisie \textbf{sans avoir vérifié}, Kesh refuse le renvoi (une conversion identique à celle qui vient de passer) et vous le dit~; ne confirmez « Ce n'est pas un doublon » qu'après avoir vérifié, la confirmation restant votre décision.
+
 \keshAttention\ \emph{Limite~: le lien entre les deux écritures n'est pas gardé~; chacune se modifie ensuite comme une écriture ordinaire.}
 
 \subsubsection{Soldes d'ouverture en devise}
@@ -1609,7 +1710,7 @@ Une facture passe par trois états :
 
 \paragraph{Le montant minimum d'une facture.} Une facture d'un très petit montant coûte souvent plus à traiter qu'elle ne rapporte. Dans \emph{Administration} → \emph{Facturation}, section \emph{Montant minimum}, vous pouvez fixer un seuil : une facture dont le total --- arrondi, celui que le client paiera --- lui est \textbf{inférieur} ne peut pas être validée, et le message donne les deux montants. Le brouillon reste enregistrable. Un total égal au seuil est accepté. Laissé vide (c'est le défaut), aucun seuil ne s'applique. Les \textbf{avoirs} ne sont pas concernés : ils annulent une facture déjà émise, quel que soit son montant. Depuis la version~0.19.1, le seuil se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, deux décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ et \emph{Enregistrer} reste inactif tant qu'il n'est pas corrigé. Avant, \texttt{1.250} était lu un franc vingt-cinq sans avertissement~: relisez un seuil saisi ainsi.
 
-\paragraph{Un compte des réglages devenu non imputable ou changé de type.} La validation écrit sur la \textbf{créance} et, si la facture porte de la TVA, sur la \textbf{TVA due} désignées dans \emph{Administration} → \emph{Facturation}. Si l'un de ces comptes est devenu non imputable depuis sa désignation (sous-comptes créés, case \emph{imputable} décochée), la validation est refusée avec un message qui \textbf{nomme le compte} et renvoie à ces paramètres~; la facture reste en brouillon. Un administrateur y désigne un compte imputable, puis la validation se relance telle quelle.
+\paragraph{Un compte des réglages devenu non imputable ou changé de type.} La validation écrit sur la \textbf{créance} et, si la facture porte de la TVA, sur la \textbf{TVA due} désignées dans \emph{Administration} → \emph{Facturation}. Si l'un de ces comptes est devenu non imputable depuis sa désignation (case \emph{imputable} décochée, ou sous-comptes créés avant la version~0.22.0, qui les refuse désormais sous un compte désigné), la validation est refusée avec un message qui \textbf{nomme le compte} et renvoie à ces paramètres~; la facture reste en brouillon. Un administrateur y désigne un compte imputable, puis la validation se relance telle quelle.
 
 \emph{Depuis la 0.17.7}, la validation contrôle aussi leur \textbf{type}~: la créance doit être un compte d'actif, la TVA due un compte de passif. Un compte \textbf{changé de type} dans le plan comptable depuis sa désignation --- une créance passée en passif ou en charge, avec ou sans son rôle --- fait refuser la validation~; rien n'est écrit et aucun numéro n'est attribué. Le message nomme chaque compte en cause, le réglage qui le désigne, son type et celui qu'attend le réglage, par exemple~: «~Le compte 1100, désigné comme compte créance client dans Administration → Facturation, est un compte de passif~; ce réglage demande un compte d'actif.~» Deux voies pour corriger, au choix d'un administrateur~:
 \begin{itemize}
@@ -1781,7 +1882,9 @@ envoyée et un message d'erreur s'affiche : vous pouvez réessayer.
 Bouton grisé avec une infobulle ? L'envoi d'e-mails n'est pas configuré sur
 votre instance (variables \texttt{KESH\_SMTP\_*}) — voyez avec votre
 administrateur (manuel administrateur, section « Envoi de factures par
-e-mail »).
+e-mail »). Une fois la configuration posée, l'administrateur la vérifie par
+l'\emph{e-mail d'essai} de \emph{Paramètres} (manuel administrateur,
+« Vérifier la configuration : l'e-mail d'essai »), sans envoyer de facture.
 \end{keshtip}
 
 \subsubsection{Personnaliser les modèles d'e-mail}
@@ -1925,15 +2028,23 @@ administrateur désigne alors un compte de passif dans \emph{Administration} →
 ensuite tel quel. Les \emph{frais bancaires} et le \emph{reste d'arrondi}, qui ne corrigent pas la
 TVA, ne sont pas concernés, non plus qu'un reste de quelques centimes dont la part de TVA,
 arrondie au centime, est nulle. Un solde s'\textbf{annule}
-comme un règlement --- bouton \emph{Annuler le solde}, contre-passation datée du jour, TVA
-comprise.
+comme un règlement --- bouton \emph{Annuler le solde}, contre-passation \textbf{datée du solde},
+dans son exercice (depuis la version~0.21.0~; elle était datée du jour)~: pour un escompte ou une
+perte, la TVA est comprise, et la correction de TVA est reprise dans la période même du solde~;
+les frais bancaires et le reste d'arrondi n'en portent pas, et leur annulation ne change aucun
+décompte de TVA.
 
 \textbf{Annuler.} Un règlement enregistré par erreur ne se supprime pas~: il s'\textbf{annule par
 contre-passation}. Le bouton \emph{Annuler le règlement} de sa ligne (comptable ou
-administrateur) passe une écriture inverse \textbf{datée du jour}, retire le règlement de la
-facture, et le montant redevient dû --- la facture repasse «~validée~» si plus rien ne la solde.
-L'écriture d'origine et sa contre-passation restent toutes deux au grand livre, et le journal
-d'audit nomme le geste.
+administrateur) passe une écriture inverse \textbf{datée du règlement, dans son exercice}, retire
+le règlement de la facture, et le montant redevient dû --- la facture repasse «~validée~» si plus
+rien ne la solde. L'écriture d'origine et sa contre-passation restent toutes deux au grand livre, et
+le journal d'audit nomme le geste. \keshAttention\ Depuis la version~0.21.0, l'écriture inverse
+n'est plus datée du jour~: une annulation faite après la fin de l'exercice du règlement --- rouvert,
+ou pas encore clôturé --- ne passe plus rien dans l'exercice courant. Les soldes de la période du
+règlement changent (le compte de contrepartie et le compte débiteurs), la TVA non~: un règlement
+n'en porte pas. Si cette période est verrouillée, l'annulation est refusée~: un administrateur
+doit d'abord faire reculer le verrou (\S\ref{sec:verrou-periode}).
 
 Quand l'annulation n'est pas possible, le bouton est remplacé par la raison~:
 
@@ -1958,8 +2069,11 @@ Quand l'annulation n'est pas possible, le bouton est remplacé par la raison~:
           annuler ce rapprochement --- le bouton \emph{Annuler le rapprochement} apparaît à
           côté du motif (\S\ref{sec:annuler-rapprochement})~;
     \item \textbf{un compte du règlement a été archivé}~: réactivez-le (son numéro est indiqué)~;
-    \item \textbf{aucun exercice ouvert ne couvre la date du jour}, où la contre-passation serait
-          datée~: créez-le.
+    \item \textbf{le règlement est dans une période verrouillée} (sa date est au plus tard la
+          borne du verrou, indiquée)~: un administrateur doit faire reculer le verrou avant sa
+          date (\S\ref{sec:verrou-periode}). Un règlement ne porte pas de TVA~: l'annuler ne change
+          aucun décompte de TVA déjà déclaré, seulement les soldes de la période (le compte de
+          contrepartie et le compte débiteurs).
 \end{itemize}
 
 \textbf{Lettrage.} Une facture \textbf{soldée} --- par ses règlements, par le solde de son reste
@@ -2450,11 +2564,14 @@ sa correction, ou une correction sans objet. Ici l'achat et sa contre-passation 
 avant la saisie fautive. Votre fiduciaire tranche ce qui vaut pour vos livres.
 
 \begin{keshwarning}
-\textbf{La paire achat et contre-passation n'est nette à zéro qu'au cumul.} L'achat est daté de
-la facture, la contre-passation du jour de l'annulation~: les supprimer change, en sens inverse,
-les totaux de \textbf{deux périodes} --- charge, impôt préalable, \textbf{TVA du trimestre}
-comprise. Si l'une de ces périodes a déjà été déclarée, faites d'abord \textbf{verrouiller} la
-période (\S\ref{sec:verrou-periode})~: le verrou, posé, refuse le geste.
+\textbf{Une facture annulée avant la version~0.21.0~: la paire achat et contre-passation n'est
+nette à zéro qu'au cumul.} L'achat est daté de la facture, la contre-passation de ces annulations
+était datée du jour de l'annulation~: les supprimer change, en sens inverse, les totaux de \textbf{deux
+périodes} --- charge, impôt préalable, \textbf{TVA du trimestre} comprise. Si l'une de ces
+périodes a déjà été déclarée, faites d'abord \textbf{verrouiller} la période
+(\S\ref{sec:verrou-periode})~: le verrou, posé, refuse le geste. Depuis la version~0.21.0, la
+contre-passation est datée de l'achat (\S\ref{sec:annuler-facture-fournisseur})~: la paire est
+nette à zéro dans la période même de l'achat, et sa suppression n'y change rien.
 \end{keshwarning}
 
 \textbf{Une facture payée} affiche aussi le bouton, mais ne repasse pas en brouillon~: le clic
@@ -2580,8 +2697,13 @@ déjà payées avant la mise à jour vers la version 0.13 sont lettrées par la 
 
 \textbf{Annuler le règlement.} Un règlement enregistré par erreur ne se supprime pas~: sur la
 fiche d'une facture payée, \emph{Annuler le règlement} (comptable ou administrateur) passe une
-écriture inverse \textbf{datée du jour} et ramène la facture à \emph{validée}, à payer --- c'est
+écriture inverse \textbf{datée du paiement, dans son exercice} (depuis la version~0.21.0~; elle
+était datée du jour) et ramène la facture à \emph{validée}, à payer --- c'est
 le geste à choisir quand c'est le \textbf{paiement} qui est faux et que vous voulez le refaire.
+Les soldes de la période du paiement changent (le compte de contrepartie et le compte
+créanciers), la TVA non~: un paiement n'en porte pas. Si cette période est verrouillée,
+l'annulation est refusée~: un administrateur doit d'abord faire reculer le verrou
+(\S\ref{sec:verrou-periode}).
 L'écriture d'origine et sa contre-passation restent toutes deux au grand livre, et le journal
 d'audit nomme le geste. Un lien mène de la fiche à l'écriture de règlement. Si c'est la
 \textbf{facture} elle-même qui est à écarter, payée ou non, voyez «~Annuler une facture
@@ -2595,11 +2717,14 @@ jusqu'à celui-ci, en commençant par le plus récent), le \textbf{lettrage} du 
 facture est figé par une période close (un administrateur fait reculer le verrou avant la date
 la plus récente du lettrage et/ou rouvre les exercices clôturés, selon la cause ---
 \S\ref{sec:verrou-periode}), un compte du
-règlement a été \textbf{archivé} (réactivez-le), aucun exercice ouvert ne couvre la date du
-jour (créez-le), ou le paiement est \textbf{rapproché} d'une transaction bancaire --- la
+règlement a été \textbf{archivé} (réactivez-le), le paiement est dans une \textbf{période
+verrouillée} (sa date est au plus tard la borne du verrou, indiquée~: un administrateur fait
+reculer le verrou avant sa date), ou le paiement est \textbf{rapproché} d'une transaction bancaire --- la
 réconciliation l'a réglée (\S\ref{sec:matching-fournisseur})~: annulez d'abord le rapprochement,
 depuis le détail de l'import bancaire (\S\ref{sec:annuler-rapprochement}), qui retire aussi le
-paiement.
+paiement. Un paiement ne porte pas de TVA~: l'annuler ne change aucun décompte de TVA déjà
+déclaré, seulement les soldes de la période (le compte de contrepartie et le compte
+créanciers).
 
 \subsubsection{Une facture fournisseur au total sous le centime}\label{sec:facture-fournisseur-sous-centime}
 
@@ -2656,8 +2781,18 @@ pas due --- s'annule depuis sa fiche (depuis la version~0.20.0, Kesh refuse la p
 doublons dès la saisie, \S\ref{sec:doublons-fournisseur}~; un doublon enregistré avant, ou
 confirmé, s'annule toujours ainsi), \textbf{qu'elle soit validée ou déjà payée}~: bouton
 \emph{Annuler la facture} (comptable ou administrateur). Kesh passe une écriture inverse de
-l'achat, \textbf{datée du jour}, liée à l'écriture d'origine~: la charge et l'impôt préalable
-reviennent à zéro, et la facture passe à \emph{annulée}. Le journal d'audit nomme le geste.
+l'achat, \textbf{datée comme lui, dans son exercice}, liée à l'écriture d'origine~: la charge et
+l'impôt préalable reviennent à zéro \textbf{dans la période de l'achat}, et la facture passe à
+\emph{annulée}. Le journal d'audit nomme le geste. \keshAttention\ Depuis la version~0.21.0, cette
+écriture inverse n'est plus datée du jour~: une annulation faite après la fin de l'exercice de
+l'achat ne fausse plus le résultat ni la TVA de deux exercices. Les totaux de la période de l'achat
+changent, TVA comprise~; si elle a déjà été déclarée, faites-la d'abord verrouiller~: l'annulation
+sera alors refusée, ce qui protège la déclaration. Une facture d'un trimestre déjà verrouillé ne
+s'annule donc qu'après que l'administrateur a fait reculer le verrou avant la date de l'achat
+(\S\ref{sec:verrou-periode}). \textbf{Le trimestre déjà déclaré change alors} : sa charge et son
+impôt préalable ne sont plus ceux du décompte déposé, et Kesh ne garde pas ce décompte. L'écart se
+corrige auprès de l'AFC, par une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la
+fiduciaire~; l'administrateur repose ensuite le verrou.
 
 \textbf{Annuler ou repasser en brouillon~?} Annulez une facture qui \textbf{n'était pas due}~:
 l'achat et sa contre-passation restent aux livres, la correction se voit. Une \textbf{faute de
@@ -2707,8 +2842,9 @@ jusqu'à celui-ci, en commençant par le plus récent), le \textbf{lettrage} de 
 son paiement est figé par une période close (un administrateur fait reculer le verrou avant la
 date la plus récente du lettrage et/ou rouvre les exercices clôturés, selon la cause ---
 \S\ref{sec:verrou-periode}), un compte de l'achat
-a été \textbf{archivé} (réactivez-le), aucun exercice ouvert ne couvre la date du jour
-(créez-le), ou la facture figure dans un \textbf{lot de paiement en cours} (annulez d'abord le
+a été \textbf{archivé} (réactivez-le), l'achat est dans une \textbf{période verrouillée} (sa
+date est au plus tard la borne du verrou, indiquée~: un administrateur fait reculer le verrou
+avant sa date), ou la facture figure dans un \textbf{lot de paiement en cours} (annulez d'abord le
 lot). Une facture annulée ne se \emph{désannule} pas~; si l'annulation était une erreur,
 repassez-la en brouillon (\S\ref{sec:repasser-brouillon}), puis validez-la de nouveau. Depuis
 la version~0.20.0, si une facture équivalente a été saisie entre-temps (le même numéro du
@@ -3890,7 +4026,7 @@ Ces cas ne sont pas signalés sur leur ligne.
 
 \subsubsection{Accepter ou rejeter les propositions}
 
-\emph{Mensuel} → \emph{Réconciliation}, puis choisir le compte bancaire. La page liste les transactions \textbf{en attente} de ce compte --- les 100 plus récentes d'abord ---, une par ligne, avec leur date, leur montant, leur contrepartie, et \textbf{une} candidate~:
+\emph{Mensuel} → \emph{Réconciliation}, puis choisir le compte bancaire. La page liste les transactions \textbf{en attente} de ce compte --- les 100 plus récentes d'abord ---, une par ligne, avec leur date, leur montant, leur contrepartie, et \textbf{une} candidate, sous la colonne \emph{Proposition}~:
 
 \begin{itemize}
     \item la candidate affichée est la \textbf{première} que propose Kesh~: pour un crédit, la facture client la mieux notée s'il y en a une --- à score égal, celle qu'impute la règle de la loi (\S\ref{sec:imputation-score-egal}) ---, avec son numéro et le \textbf{montant qui reste à payer}, au centime --- si la facture est déjà réglée en partie, ce montant est suivi du total d'origine, par exemple «~600, reste dû sur 1000~»~;
@@ -3968,7 +4104,7 @@ L'avis ne suit que le \textbf{rôle} du compte, jamais son numéro~: un compte d
 
 \paragraph{Un virement entre deux de vos comptes.} L'écriture d'un virement --- passée d'un côté par \emph{Écriture manuelle} sur le compte du grand livre de l'autre compte, ou saisie au journal --- est proposée, de l'autre côté, dans la section des écritures~: même montant, sens contraire. La fenêtre dit alors qu'elle est celle d'un virement déjà rapproché de l'autre côté, et qu'\textbf{aujourd'hui} annuler ce rattachement ne retirerait que son lien --- un constat daté~: si l'autre côté est annulé d'abord, ce rattachement devient le dernier, son annulation contre-passe l'écriture, et un exercice clôturé l'empêche~; elle ne demande aucune case à cocher, même dans un exercice clôturé. Une écriture de \textbf{règlement} (facture client ou fournisseur) n'a jamais d'autre côté~: une fois rapprochée, elle ne se rattache plus. Après le rattachement, l'écriture est rapprochée des \textbf{deux} transactions --- une écriture, une transaction de chaque côté ---, et chacun des deux comptes est réconcilié. Cela vaut pour tout virement entre deux de vos comptes~: compte courant et épargne, compte courant et carte de crédit (\S\ref{sec:tenir-carte}).
 
-\textbf{Défaire un rattachement.} \emph{Annuler le rapprochement} (\S\ref{sec:annuler-rapprochement}) défait le lien \textbf{et défait aussi l'écriture}, comme pour une proposition acceptée~: une écriture saisie au journal est \textbf{contre-passée}~; un règlement de facture client est \textbf{retiré}, la facture est de nouveau à régler~; le paiement d'une facture fournisseur est \textbf{annulé}, la facture redevient validée, à payer. Il n'y a pas de geste qui défasse le seul lien (issue \#672) --- sauf pour l'un des deux côtés d'un virement rapproché des deux côtés, dont l'annulation ne retire que le lien (\S\ref{sec:annuler-rapprochement}). Quand vous choisissez une écriture, la fenêtre dit ce qu'il en serait \textbf{aujourd'hui}~: si Kesh ne voit aucun obstacle, que l'annulation contre-passerait l'écriture (ou annulerait le règlement qu'elle porte), en rappelant qu'une clôture d'exercice, une période verrouillée ou un exercice postérieur clos pourraient l'empêcher~; si un obstacle existe déjà --- un exercice clôturé, un compte archivé, un solde de facture ---, qu'elle \textbf{ne pourra pas être annulée tant qu'il dure}, avec ce qui le lève~; il faut alors cocher la case qui le reconnaît pour pouvoir rattacher. C'est un constat daté, non une promesse~: un obstacle peut apparaître plus tard (la clôture de l'exercice), ou disparaître (l'exercice rouvert, le compte réactivé). La section des règlements de factures clients ne porte pas ce constat~; l'annulation d'un tel rattachement suit les mêmes règles (\S\ref{sec:annuler-rapprochement}).
+\textbf{Défaire un rattachement.} \emph{Annuler le rapprochement} (\S\ref{sec:annuler-rapprochement}) défait le lien \textbf{et défait aussi l'écriture}, comme pour une proposition acceptée~: une écriture saisie au journal est \textbf{contre-passée}~; un règlement de facture client est \textbf{retiré}, la facture est de nouveau à régler~; le paiement d'une facture fournisseur est \textbf{annulé}, la facture redevient validée, à payer. Il n'y a pas de geste qui défasse le seul lien (issue \#672) --- sauf pour l'un des deux côtés d'un virement rapproché des deux côtés, dont l'annulation ne retire que le lien (\S\ref{sec:annuler-rapprochement}). Quand vous choisissez une écriture, la fenêtre dit ce qu'il en serait \textbf{aujourd'hui}~: si Kesh ne voit aucun obstacle, que l'annulation contre-passerait l'écriture, à sa date (ou annulerait le règlement qu'elle porte), en rappelant qu'une clôture d'exercice ou un exercice postérieur clos pourraient l'empêcher, comme un verrou de période posé d'ici là~; si un obstacle existe déjà --- un exercice clôturé, une écriture dans la période verrouillée, un compte archivé, un solde de facture ---, qu'elle \textbf{ne pourra pas être annulée tant qu'il dure}, avec ce qui le lève~; il faut alors cocher la case qui le reconnaît pour pouvoir rattacher. C'est un constat daté, non une promesse~: un obstacle peut apparaître plus tard (la clôture de l'exercice), ou disparaître (l'exercice rouvert, le compte réactivé). La section des règlements de factures clients ne porte pas ce constat~; l'annulation d'un tel rattachement suit les mêmes règles (\S\ref{sec:annuler-rapprochement}).
 
 \textbf{Ce qui ne se rattache pas}~:
 \begin{itemize}
@@ -4009,7 +4145,7 @@ Dès qu'un écart existe, un sélecteur \emph{Compte de l'écart} apparaît sous
 
 \textbf{Défaire un règlement groupé.} \emph{Annuler le rapprochement} (\S\ref{sec:annuler-rapprochement}) le défait \textbf{en entier}~: toutes ses factures redeviennent à régler, l'écriture est contre-passée, écart compris. Une facture ne se retire pas seule d'un règlement groupé.
 
-\textbf{Limites.} La ligne de la banque et la ligne de l'écart d'un règlement groupé ne portent \textbf{aucun compte analytique}~; la ligne de chaque facture porte celui de sa facture. Le \textbf{changement de compte analytique} d'une facture réglée en groupe est refusé (\S\ref{sec:reimputation-analytique})~; il redevient possible une fois le rapprochement du groupe annulé. Quand ce rapprochement ne peut pas s'annuler --- exercice clôturé, lettrage figé, facture créditée ou soldée (\S\ref{sec:annuler-rapprochement}) ---, la facture garde son compte analytique. Un paiement \textbf{déjà enregistré} --- règlement saisi depuis la fiche --- ne s'ajoute pas à un règlement groupé~; seules des factures encore à régler s'y ajoutent. Seules les transactions en CHF se règlent ainsi.
+\textbf{Limites.} La ligne de la banque et la ligne de l'écart d'un règlement groupé ne portent \textbf{aucun compte analytique}~; la ligne de chaque facture porte celui de sa facture. Le \textbf{changement de compte analytique} d'une facture réglée en groupe est refusé (\S\ref{sec:reimputation-analytique})~; il redevient possible une fois le rapprochement du groupe annulé. Quand ce rapprochement ne peut pas s'annuler --- exercice clôturé, lettrage figé, écriture dans une période verrouillée, facture créditée ou soldée (\S\ref{sec:annuler-rapprochement}) ---, la facture garde son compte analytique. Un paiement \textbf{déjà enregistré} --- règlement saisi depuis la fiche --- ne s'ajoute pas à un règlement groupé~; seules des factures encore à régler s'y ajoutent. Seules les transactions en CHF se règlent ainsi.
 
 \textbf{Un lot de paiement (pain.001) n'est pas un règlement groupé.} Seules les factures fournisseur \textbf{ouvertes et hors de tout lot de paiement} se règlent par ce geste. Une facture d'un lot \textbf{en cours} (fichier généré) est refusée, et celle d'un lot \textbf{confirmé} est déjà payée~: le débit d'un lot de plusieurs factures, passé en une ligne par la banque, reste à \textbf{rejeter} (\S\ref{sec:matching-fournisseur}). Pour régler ces factures ici, annulez d'abord le lot~: elles redeviennent ouvertes et hors lot, et le débit se règle alors par ce geste.
 
@@ -4079,8 +4215,11 @@ l'annulation du paiement en le disant.
 Avant de confirmer, Kesh dit ce qui va se passer. À la confirmation~:
 
 \begin{itemize}
-    \item une \textbf{écriture inverse}, datée du jour, contre-passe l'écriture du rapprochement
-          --- l'une et l'autre restent au grand livre~;
+    \item une \textbf{écriture inverse} contre-passe l'écriture du rapprochement, \textbf{à sa
+          date et dans son exercice} --- l'une et l'autre restent au grand livre. Depuis la
+          version~0.21.0, annuler en janvier le rapprochement d'un paiement de décembre ne passe
+          plus rien dans le nouvel exercice~: l'écriture et son inverse s'annulent dans le même
+          exercice. La confirmation dit cette date et cet exercice~;
     \item si le rapprochement avait réglé une facture, son \textbf{règlement est retiré}~: la
           facture redevient à régler (ou partiellement réglée, si d'autres règlements
           subsistent). Il en va de même d'une transaction \textbf{rattachée} à un règlement
@@ -4096,6 +4235,18 @@ Avant de confirmer, Kesh dit ce qui va se passer. À la confirmation~:
           prête à être rattachée à la bonne pièce.
 \end{itemize}
 
+\keshAttention\ L'écriture inverse change les \textbf{soldes de la période} de l'écriture. Pour un
+règlement de facture client, un paiement de facture fournisseur ou un règlement groupé, c'est
+tout~: ils ne portent aucune ligne de TVA, et aucun décompte de TVA ne change. Pour une
+\textbf{écriture propre} (éclatement, règle, rapprochement manuel, écriture saisie au journal),
+la TVA de la période ne change que si l'écriture porte le compte d'impôt préalable~: si ce
+décompte de TVA a déjà été déclaré, faites alors d'abord verrouiller la période
+(\S\ref{sec:verrou-periode}) --- l'annulation sera refusée, ce qui protège la déclaration. La
+confirmation d'une écriture propre le rappelle. Si une \textbf{réévaluation de fin d'exercice} des comptes en devise
+(\S\ref{sec:reevaluation-devises}) a déjà été passée dans l'exercice de l'écriture, elle ne se recalcule
+pas d'elle-même~: l'inverse change le solde en devise sur lequel elle portait~; rejouez-la après
+l'annulation.
+
 \paragraph{Un règlement de plusieurs factures.} Depuis la version~0.19.0, un règlement groupé
 (\S\ref{sec:reglement-groupe}) s'annule \textbf{en entier} --- jamais une facture seule. La
 confirmation liste ses factures, qui redeviendront toutes à régler (ou, pour des factures
@@ -4110,8 +4261,8 @@ transaction de sens contraire d'un autre de vos comptes bancaires (\S\ref{sec:ra
 cette transaction~: \textbf{aucune} écriture inverse, l'écriture du virement reste rapprochée de
 l'autre côté, et la transaction redevient à rapprocher. La confirmation le dit, comme le message
 qui suit («~Le lien est retiré~; l'écriture reste celle de l'autre côté du virement~»). Le retrait
-d'un seul lien n'écrit rien au journal~: un exercice clôturé ou un lettrage figé ne l'empêchent
-pas~; un compte bancaire clos, si. L'annulation du \textbf{dernier} côté suit ensuite le chemin
+d'un seul lien n'écrit rien au journal~: un exercice clôturé, un lettrage figé ou une période
+verrouillée ne l'empêchent pas~; un compte bancaire clos, si. L'annulation du \textbf{dernier} côté suit ensuite le chemin
 ordinaire~: elle contre-passe l'écriture, avec les refus ci-dessous. Si les deux côtés sont annulés
 au même instant, l'un retire son lien et l'autre contre-passe~: l'écriture n'est jamais
 contre-passée avec un lien vivant.
@@ -4138,11 +4289,24 @@ possible, Kesh en donne la raison~:
           celle du dernier règlement)~: si elle est sous le verrou de période, un administrateur
           doit faire reculer le verrou avant elle~; et si son exercice est suivi d'un exercice
           clôturé, ou clôturé lui-même, il doit rouvrir les exercices clôturés jusqu'à
-          celui-ci, en commençant par le plus récent (\S\ref{sec:verrou-periode})~;
+          celui-ci, en commençant par le plus récent (\S\ref{sec:verrou-periode}). Pour une
+          facture réglée en plusieurs fois, l'écriture de ce rapprochement peut être plus
+          ancienne que le dernier règlement~: une fois le verrou reculé avant celui-ci,
+          l'annulation peut encore être refusée pour la \textbf{période verrouillée} (puce
+          suivante) --- le verrou recule alors avant la date de \textbf{cette} écriture~;
+    \item \textbf{l'écriture du rapprochement est dans une période verrouillée} (sa date est au
+          plus tard celle du verrou, \S\ref{sec:verrou-periode})~: l'inverse, datée d'elle, serait
+          refusée. Un administrateur doit faire reculer le verrou avant sa date~; la raison
+          affichée dit jusqu'à quand la période est verrouillée («~La période est verrouillée
+          jusqu'au 30.06.2026 inclus~»), non la date de l'écriture. C'est le cas courant d'une
+          période déclarée puis verrouillée~: le verrou la protège, et c'est voulu~;
     \item \textbf{un compte de l'écriture a été archivé}~: réactivez-le (son numéro est
-          indiqué)~;
-    \item \textbf{aucun exercice ouvert ne couvre la date du jour}~: créez-le.
+          indiqué).
 \end{itemize}
+
+Un exercice de l'écriture \textbf{rouvert} par un administrateur est ouvert comme un autre~:
+l'annulation s'y date, et il se clôture ensuite de nouveau. L'exercice du jour, lui, n'intervient
+plus~: il n'a pas besoin d'exister ni d'être ouvert.
 
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Lettrage et postes ouverts}\label{sec:lettrage}
@@ -4751,12 +4915,19 @@ la reprend pas non plus. Le grand livre, lui, est juste dans les deux périodes.
 \textbf{L'alerte n'en dira rien}, et affichera même que tout concorde.
 
 \medskip
-\noindent Le \textbf{solde annulé} suit le même chemin. Annuler un escompte ou une perte retire
-sa diminution de la période du solde --- y compris si elle a déjà été déclarée ---, et la
-contre-passation, datée du jour, n'est reprise nulle part : \textbf{la TVA reprise n'apparaît
-dans aucun décompte}, et l'alerte reste muette. Reportez-la à la main. N'apparaissent pas non
-plus les parts d'un solde sans TVA (lignes exonérées, ou part trop petite pour porter un
-centime de TVA).
+\noindent Le \textbf{solde annulé} ne suit plus ce chemin depuis la version~0.21.0. Annuler un
+escompte ou une perte retire sa diminution de la période du solde, et la contre-passation est
+\textbf{datée du solde}, dans cette même période~: décompte et grand livre y disent la même chose,
+période par période. Si la période du solde a déjà été déclarée, elle change pourtant --- Kesh ne
+tient aucun décompte déposé~: seul le verrou de période la protège (faites-la verrouiller avant
+d'annuler~; l'annulation est alors refusée). Pour l'annuler quand même, l'administrateur fait
+reculer le verrou~: le décompte de la période change, et l'écart se corrige auprès de l'AFC, par
+une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la fiduciaire.
+\textbf{Un solde annulé avant la version~0.21.0}
+garde l'ancien défaut~: sa contre-passation, datée du jour de l'annulation, n'est reprise
+nulle part, \textbf{la TVA reprise n'apparaît dans aucun décompte}, et l'alerte reste muette~;
+reportez-la à la main. N'apparaissent pas non plus les parts d'un solde sans TVA (lignes
+exonérées, ou part trop petite pour porter un centime de TVA).
 
 \medskip
 \noindent \textbf{Conséquence pratique.} Un décompte relancé plus tard peut donner un autre

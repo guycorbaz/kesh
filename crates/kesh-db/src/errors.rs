@@ -217,6 +217,96 @@ impl CurrencyUseSite {
     }
 }
 
+/// La désignation qui interdit à un compte de devenir **parent** (#1431) : un
+/// compte que la facturation emploie doit rester imputable, et un sous-compte
+/// actif le rendrait non imputable — la validation d'une facture ou d'un
+/// règlement qui l'emploie serait alors refusée (`400 ACCOUNT_NOT_POSTABLE`),
+/// sans que rien ne l'ait annoncé. Rendue par
+/// [`DbError::AccountParentDesignated`] ; les codes de `details` reprennent
+/// ceux de [`CurrencyUseSite`] (`invoiceSettings` avec `setting`, `product`
+/// avec `productId`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParentDesignation {
+    /// Désigné dans les réglages de facturation (code de
+    /// `DESIGNATED_ACCOUNT_COLUMNS` : `receivable`, `revenue`, `vatPayable`…).
+    InvoiceSettings(&'static str),
+    /// Compte de produit par défaut d'un article, actif ou archivé (le premier
+    /// par identifiant).
+    Product {
+        /// Identifiant de l'article.
+        product_id: i64,
+        /// Nom de l'article, pour le message.
+        product_name: String,
+    },
+}
+
+impl DbError {
+    /// Le refus d'un parent rendu par une **réactivation** (#1431) : les trois
+    /// variantes qui nomment le sous-compte dans leur message
+    /// ([`DbError::AccountParentBankLinked`], [`DbError::AccountParentDesignated`],
+    /// [`DbError::AccountParentHasEntries`]) reçoivent `reactivated_number` ;
+    /// toute autre erreur est rendue telle quelle. Les `details` ne changent pas.
+    pub fn with_reactivated_number(self, number: &str) -> Self {
+        match self {
+            Self::AccountParentBankLinked {
+                parent_account_id,
+                parent_number,
+                bank_account_id,
+                bank_name,
+                ..
+            } => Self::AccountParentBankLinked {
+                parent_account_id,
+                parent_number,
+                bank_account_id,
+                bank_name,
+                reactivated_number: Some(number.to_string()),
+            },
+            Self::AccountParentDesignated {
+                parent_account_id,
+                parent_number,
+                designation,
+                ..
+            } => Self::AccountParentDesignated {
+                parent_account_id,
+                parent_number,
+                designation,
+                reactivated_number: Some(number.to_string()),
+            },
+            Self::AccountParentHasEntries {
+                parent_account_id,
+                parent_number,
+                ..
+            } => Self::AccountParentHasEntries {
+                parent_account_id,
+                parent_number,
+                reactivated_number: Some(number.to_string()),
+            },
+            other => other,
+        }
+    }
+}
+
+impl ParentDesignation {
+    /// La part propre à la désignation des `details` de la réponse :
+    /// `{ designation: "invoiceSettings", setting }` ou `{ designation:
+    /// "product", productId, productName }`.
+    pub fn details(&self) -> serde_json::Value {
+        match self {
+            Self::InvoiceSettings(setting) => {
+                serde_json::json!({ "designation": "invoiceSettings", "setting": setting })
+            }
+            Self::Product {
+                product_id,
+                product_name,
+            } => serde_json::json!({
+                "designation": "product",
+                "productId": product_id,
+                "productName": product_name,
+            }),
+        }
+    }
+}
+
 /// Raison du refus d'un compte de produit référencé par une ligne de facture
 /// (Story 16-1a, #152 — décision D3).
 ///
@@ -637,6 +727,19 @@ pub struct ExistingSupplierInvoice {
     pub status: String,
 }
 
+/// L'écriture **existante** qu'un refus de doublon de saisie nomme (Story
+/// 53-1a, #1355, D1) : la plus petite en identifiant parmi celles du même
+/// refus. Exposée en `details : { journalEntryId, entryNumber, entryDate }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExistingJournalEntry {
+    /// Son identifiant.
+    pub id: i64,
+    /// Son numéro dans son exercice.
+    pub entry_number: i64,
+    /// Sa date.
+    pub entry_date: chrono::NaiveDate,
+}
+
 /// Le geste qu'un refus de doublon arrête (Story 48-12a, D1, D6bis) : il
 /// décide de `details.confirmable` (par
 /// [`lifted_by_confirmation`](crate::repositories::supplier_invoices::DuplicateRule::lifted_by_confirmation),
@@ -669,10 +772,16 @@ pub enum DuplicateGesture {
 /// **réel** de `reverse_in_tx`, qui contrôle les comptes archivés (étape 3)
 /// avant l'exercice du jour (étape 4) : la lecture se règle sur l'écriture.
 ///
-/// ⚠️ **Qui refuse, à l'écriture** : le geste ne refuse lui-même que les rangs
-/// 1, 1 bis, 2 et 2 bis ([`DbError::SettlementNotCancellable`]) ; les rangs 3 à 5 sont
-/// refusés par le socle, avec son erreur canonique — c'est ce qui garde le 400
-/// qui **nomme** les comptes archivés.
+/// ⚠️ **Qui refuse, à l'écriture** : les gestes **unitaires** (règlement client
+/// ou fournisseur, écriture rapprochée seule) ne refusent eux-mêmes que les
+/// rangs 1, 1 bis, 2 et 2 bis ([`DbError::SettlementNotCancellable`],
+/// [`DbError::ReconciliationNotCancellable`]) ; les rangs 3, 4, `PeriodLocked`
+/// et 5 sont refusés par le socle, avec son erreur canonique — c'est ce qui
+/// garde le 400 qui **nomme** les comptes archivés, et celui qui dit la borne.
+/// ⚠️ Les **dé-rapprochements groupés** (`grouped_settlements::cancel_in_tx`,
+/// Story 43-1a ; `supplier_cancel_in_tx`, 43-1b) refusent eux-mêmes **tous**
+/// les rangs, en [`DbError::ReconciliationNotCancellable`] (409, sans
+/// `details`) : rangs 4, `PeriodLocked` et 5 compris (Story 53-6a, D5).
 ///
 /// ⚠️ **L'annulation d'une FACTURE fournisseur** (Story 25-3-c, #454) emprunte
 /// cet enum sans en suivre l'ordre de déclaration : sa précédence est
@@ -766,8 +875,26 @@ pub enum SettlementCancelBlocker {
     MatchedBankTransaction,
     /// Un compte de l'écriture de règlement a été archivé depuis.
     AccountArchived,
+    /// Story 53-6a (#1674, D5) — **sous la datation `OriginDate` seulement**
+    /// (le dé-rapprochement, et depuis la Story 63-1 les annulations depuis la
+    /// fiche : règlement, solde, paiement et facture fournisseur) : l'écriture
+    /// examinée est datée **au plus tard**
+    /// de la borne du verrou de période (`companies.books_locked_through`,
+    /// seuil inclusif), et sa contre-passation, datée d'elle, serait refusée
+    /// par le socle. La borne voyage en étiquette
+    /// ([`SettlementCancelHit`](crate::repositories::settlement_cancellation::SettlementCancelHit)).
+    ///
+    /// **Place** : l'ordre réel du socle — après les comptes archivés (étape
+    /// 3), à la place du rang 5, inatteignable sous `OriginDate`. **Code
+    /// réemployé** : `PERIOD_LOCKED`, celui de [`DbError::PeriodLocked`] —
+    /// même état du monde.
+    PeriodLocked,
     /// Aucun exercice **ouvert** ne couvre le jour, où la contre-passation
-    /// serait datée.
+    /// serait datée — sous la datation `Today` seulement ; inatteignable sous
+    /// `OriginDate`. ⚠️ **Inatteignable en production depuis la Story 63-1**
+    /// (D7) : plus aucune annulation ne passe `Today` à la queue ; la variante
+    /// reste pour l'exhaustivité des `match` et les tests de précédence (retrait :
+    /// issue #1759).
     NoOpenFiscalYearToday,
     /// Annulation d'une facture fournisseur (Story 25-3-c), **dernier** rang :
     /// la facture est engagée dans un lot de paiement `generated`. Dernier
@@ -783,7 +910,8 @@ impl SettlementCancelBlocker {
     /// (`INVOICE_CREDITED` de [`UnvalidationBlocker`], `FISCAL_YEAR_CLOSED`,
     /// `LETTERING_ALL_LINES_IN_CLOSED_PERIODS` de
     /// [`DbError::LetteringAllLinesInClosedPeriods`], `MATCHED_BANK_TRANSACTION`,
-    /// `ACCOUNT_ARCHIVED`, `FISCAL_YEAR_INVALID`) :
+    /// `ACCOUNT_ARCHIVED`, `PERIOD_LOCKED` de [`DbError::PeriodLocked`],
+    /// `FISCAL_YEAR_INVALID`) :
     /// un même fait ne reçoit pas un second nom.
     pub fn code(self) -> &'static str {
         match self {
@@ -797,6 +925,7 @@ impl SettlementCancelBlocker {
             Self::DocumentLetteringInClosedPeriods => "LETTERING_ALL_LINES_IN_CLOSED_PERIODS",
             Self::MatchedBankTransaction => "MATCHED_BANK_TRANSACTION",
             Self::AccountArchived => "ACCOUNT_ARCHIVED",
+            Self::PeriodLocked => "PERIOD_LOCKED",
             Self::NoOpenFiscalYearToday => "FISCAL_YEAR_INVALID",
             Self::SupplierInvoiceInPaymentBatch => "SUPPLIER_INVOICE_IN_PAYMENT_BATCH",
         }
@@ -1838,12 +1967,43 @@ pub enum DbError {
     /// qu'aucune saisie ne corrigerait plus (correctif `fix-api-parent-compte`,
     /// revue P1-2 ; motif de [`DbError::AccountForeignParentHasEntries`],
     /// étendu à toute devise au `PUT`). HTTP 409 `ACCOUNT_PARENT_HAS_ENTRIES`.
+    ///
+    /// Depuis #1431, refusé aussi à la création d'un sous-compte (`POST
+    /// /accounts` avec `parentId`) et à la réactivation d'un sous-compte
+    /// archivé (`PUT /accounts/{id}/reactivate`), qui rendent le parent non
+    /// imputable de la même façon.
     #[error("Le compte parent {parent_number} porte des écritures")]
     AccountParentHasEntries {
         /// Identifiant du parent demandé.
         parent_account_id: i64,
         /// Numéro du parent demandé.
         parent_number: String,
+        /// Numéro du sous-compte archivé dont la réactivation est refusée
+        /// (#1431) ; `None` pour une création ou un changement de parent. Ne
+        /// sert qu'au message : les `details` ne changent pas.
+        reactivated_number: Option<String>,
+    },
+
+    /// Le parent demandé est désigné dans les réglages de facturation ou comme
+    /// compte de produit par défaut d'un article (#1431) : devenu parent, il
+    /// passerait non imputable, et la validation d'une facture ou d'un
+    /// règlement qui l'emploie serait refusée. Refusé à la création d'un
+    /// sous-compte, au changement de parent (`PUT /accounts/{id}`, `POST
+    /// /accounts/groups`) et à la réactivation d'un sous-compte archivé. HTTP
+    /// 409 `ACCOUNT_PARENT_DESIGNATED`.
+    #[error("Le compte {parent_number} est désigné par la facturation ({designation:?})")]
+    AccountParentDesignated {
+        /// Identifiant du parent demandé.
+        parent_account_id: i64,
+        /// Numéro du parent demandé.
+        parent_number: String,
+        /// La première désignation trouvée (réglages de facturation d'abord,
+        /// dans l'ordre de `DESIGNATED_ACCOUNT_COLUMNS`, puis articles).
+        designation: ParentDesignation,
+        /// Numéro du sous-compte archivé dont la réactivation est refusée ;
+        /// `None` pour une création ou un changement de parent. Ne sert qu'au
+        /// message.
+        reactivated_number: Option<String>,
     },
 
     /// Changement de parent refusé : le parent demandé est désigné par un
@@ -2092,6 +2252,16 @@ pub enum DbError {
         existing: ExistingSupplierInvoice,
         gesture: DuplicateGesture,
     },
+
+    /// **Refus de doublon à la saisie** (Story 53-1a, #1355, D1) : une écriture
+    /// de la même société porte la même date, le même journal, le même libellé
+    /// et le même ensemble de lignes. → **409**
+    /// `JOURNAL_ENTRY_PROBABLE_DUPLICATE`, `details : { journalEntryId,
+    /// entryNumber, entryDate, confirmable: true }` — toujours levable :
+    /// `confirmNotDuplicate: true` (inscrit au journal d'audit,
+    /// `journal_entry.duplicate_confirmed`).
+    #[error("Écriture probablement en double : identique à l'écriture {}", .existing.id)]
+    JournalEntryProbableDuplicate { existing: ExistingJournalEntry },
 
     /// L'écriture ne peut pas être contre-passée (Story 24-4a, #380).
     ///
@@ -2760,6 +2930,7 @@ impl DbError {
             Self::AccountParentCycle { .. } => "ACCOUNT_PARENT_CYCLE",
             Self::AccountParentHasEntries { .. } => "ACCOUNT_PARENT_HAS_ENTRIES",
             Self::AccountParentBankLinked { .. } => "ACCOUNT_PARENT_BANK_LINKED",
+            Self::AccountParentDesignated { .. } => "ACCOUNT_PARENT_DESIGNATED",
             Self::AccountGroupInvalid { .. } => "ACCOUNT_GROUP_INVALID",
             Self::AccountParentNotFound => "VALIDATION_ERROR",
             Self::AccountRoleInvalidForType { .. } => "ACCOUNT_ROLE_INVALID_FOR_TYPE",
@@ -2792,6 +2963,7 @@ impl DbError {
             Self::SupplierInvoiceNotUnvalidatable { blocker, .. } => blocker.code(),
             Self::SupplierInvoiceDuplicate { .. } => "SUPPLIER_INVOICE_DUPLICATE",
             Self::SupplierInvoiceProbableDuplicate { .. } => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            Self::JournalEntryProbableDuplicate { .. } => "JOURNAL_ENTRY_PROBABLE_DUPLICATE",
             Self::EntryIsReversed => "ENTRY_IS_REVERSED",
             // ⚠️ Repli générique, comme `EntryNotReversable` : le code EXPOSÉ
             // vient du mappage `kesh-api`, qui rend `guard.code()`.

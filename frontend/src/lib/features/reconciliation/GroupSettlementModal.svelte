@@ -1,6 +1,6 @@
 <!--
   Story 43-3 (#823) — « Régler plusieurs factures… » : une transaction du relevé règle plusieurs
-  factures, à la manière de bexio (C-43-14).
+  factures, par une recherche de factures ouvertes à cocher (C-43-14).
 
   En tête, la ligne du relevé ; un champ de recherche (`GET …/group-candidates`, Story 43-2)
   dont chaque résultat s'AJOUTE d'un clic ; la liste des factures IMPUTÉES, chacune retirable,

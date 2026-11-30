@@ -1,6 +1,6 @@
 //! Bilan : actifs, passifs, capitaux propres — modèle « temps réel virtuel » (Story 14-1).
 //!
-//! # Report à-nouveau virtuel (Odoo/Flectra)
+//! # Report à-nouveau virtuel
 //!
 //! Les soldes de bilan sont **calculés en direct**, **sans écriture physique** de
 //! clôture/à-nouveau :

@@ -144,7 +144,7 @@ test.describe('nom de la comptabilité — société ordinaire', () => {
 		const ref = await nom.boundingBox();
 		const texte = await nom.textContent();
 		for (const cle of ['quotidien', 'mensuel', 'administration']) {
-			const summary = page.getByTestId(`nav-group-${cle}`).locator('summary');
+			const summary = page.getByTestId(`nav-group-${cle}-toggle`);
 			await summary.click();
 			expect(await nom.boundingBox(), `après clic ${cle}`).toEqual(ref);
 			await summary.click();

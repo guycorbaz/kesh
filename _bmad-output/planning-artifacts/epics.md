@@ -376,7 +376,7 @@ Ce document fournit le découpage complet en epics et stories pour Kesh, en déc
 
 - UX-DR28 : Navigation par activité avec vocabulaire utilisateur — « Facturer » pas « Module Facturation », « Importer un relevé » pas « Import bancaire CAMT.053 », « Voir mes comptes » pas « Balance des comptes »
 - UX-DR29 : Hiérarchie de navigation par fréquence d'usage — Quotidien (accès direct) : Facturer, Paiements, Import relevé ; Mensuel (accès secondaire) : Réconciliation, Écritures manuelles, Rapports ; Rare (paramètres) : Plan comptable, Configuration, Export
-- UX-DR30 : Configuration centralisée — un seul menu « Paramètres » avec sous-sections claires, pas de dispersion (anti-pattern Bexio)
+- UX-DR30 : Configuration centralisée — un seul menu « Paramètres » avec sous-sections claires, pas de dispersion (anti-pattern : configuration dispersée)
 - UX-DR31 : Export global accessible — bouton visible dans le menu principal, ZIP complet (CSV par table + pièces justificatives + métadonnées)
 - UX-DR32 : Aucun cul-de-sac dans la navigation — toujours un chemin de retour ou une action suivante, bouton navigateur (retour arrière) fonctionnel
 - UX-DR33 : Recherche globale accessible partout depuis le header
@@ -758,7 +758,7 @@ L'utilisateur peut attacher des justificatifs aux écritures, lettrer des écrit
 - **Given** utilisateur connecté, **When** affichage page d'accueil, **Then** affichage des dernières écritures, factures ouvertes, soldes des comptes bancaires (FR82)
 - **Given** sidebar, **When** affichage, **Then** navigation par activité organisée par fréquence — Quotidien: Facturer, Paiements, Import; Mensuel: Écritures, Réconciliation, Rapports; Rare: Paramètres
 - **Given** vocabulaire de navigation, **When** labels, **Then** langage utilisateur ("Facturer" pas "Module Facturation", "Importer un relevé" pas "Import CAMT.053")
-- **Given** menu Paramètres, **When** affichage, **Then** configuration centralisée avec sous-sections claires (un seul endroit, anti-pattern Bexio)
+- **Given** menu Paramètres, **When** affichage, **Then** configuration centralisée avec sous-sections claires (un seul endroit, anti-pattern : configuration dispersée)
 - **Given** recherche globale, **When** saisie dans le header, **Then** recherche accessible partout
 - **And** disclaimer légal "ne remplace pas un fiduciaire" visible (FR7)
 - **And** aucun cul-de-sac — toujours un chemin de retour, bouton navigateur fonctionnel

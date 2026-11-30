@@ -82,6 +82,11 @@ pub struct AppState {
     /// authentifié qui spamme, décision #15 epic-20). Seuils hardcodés
     /// 20 envois / 15 min / blocage 15 min (config par env var = L5 v0.2+).
     pub rate_limiter_send_email: Arc<RateLimiter<(i64, i64)>>,
+    /// Story 66-1a (#1771, F4) — instance **dédiée** à l'e-mail d'essai, keyée
+    /// `(company_id, user_id)` : un essai par 30 secondes et par Administrateur
+    /// (`build_email_test_rate_limiter`). Indépendante de `rate_limiter_send_email` :
+    /// un essai ne retire aucun créneau aux factures, et inversement.
+    pub rate_limiter_email_test: Arc<RateLimiter<(i64, i64)>>,
     pub i18n: Arc<kesh_i18n::I18nBundle>,
     pub users_exist: Arc<AtomicBool>,
     /// Story 17-4b — couche d'envoi d'email (recovery + e-mails métier).
@@ -173,6 +178,8 @@ impl AppState {
             rate_limiter_recovery: Arc::new(build_recovery_rate_limiter()),
             // Story 20-3b1 — mêmes seuils send-email que la prod.
             rate_limiter_send_email: Arc::new(build_send_email_rate_limiter()),
+            // Story 66-1a — mêmes seuils d'essai que la prod.
+            rate_limiter_email_test: Arc::new(build_email_test_rate_limiter()),
             // Story 17-4b (P4-1) — champ défauté DANS LE CORPS : signature
             // `new_for_tests` inchangée → les call-sites de test restent intacts.
             mailer: Arc::new(mail::NoopMailer),
@@ -249,6 +256,19 @@ pub fn build_send_email_rate_limiter() -> RateLimiter<(i64, i64)> {
     )
 }
 
+/// Story 66-1a (#1771, F4) — construit l'instance `RateLimiter` dédiée à l'e-mail
+/// d'essai, keyée `(company_id, user_id)` : **un** essai par fenêtre de 30 secondes
+/// (`mail::echeance::FENETRE_ESSAI`), bloqué 30 secondes. À `max = 1`, la première
+/// tentative bloque la clé ; deux clics simultanés n'envoient qu'un courriel. Partagé prod
+/// / `new_for_tests`. En mémoire : un redémarrage le remet à zéro.
+pub fn build_email_test_rate_limiter() -> RateLimiter<(i64, i64)> {
+    RateLimiter::with_thresholds(
+        1,
+        mail::echeance::FENETRE_ESSAI,
+        mail::echeance::FENETRE_ESSAI,
+    )
+}
+
 /// Construit le routeur principal de l'application (routes publiques
 /// uniquement dans cette story).
 ///
@@ -304,7 +324,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 56 (64-1 ; 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 57 (66-1a ; 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -566,6 +586,12 @@ pub fn build_router_avec_registre(
         // les utilisateurs : qui administre l'installation le règle, ni un rôle de
         // lecture, ni une clé d'API. Le mode n'ouvre aucun droit (présentation seule).
         .route("/api/v1/profile/mode", put(routes::profile::set_mode))
+        // Story 66-1a (#1771, D1, D2) : l'e-mail d'essai. Administrateur seul, refusé
+        // aux clés d'API : il éprouve le transport des factures et ses secrets.
+        .route(
+            "/api/v1/admin/email-test",
+            post(routes::email_test::send_test_email),
+        )
         // ⚠️⚠️ TOUTE ROUTE S'AJOUTE AU-DESSUS DE CETTE LIGNE. ⚠️⚠️
         //
         // `route_layer` n'enveloppe que les routes DÉJÀ enregistrées au moment

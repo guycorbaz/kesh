@@ -12,6 +12,26 @@ use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 
 use crate::middleware::auth::CurrentUser;
 
+/// Audit **best-effort** d'un geste de l'administrateur sans entité métier (sauvegarde,
+/// e-mail d'essai) : une transaction à elle seule, et un échec d'écriture est journalisé
+/// (`warn!`) sans empêcher la réponse. L'entrée est construite au site d'appel, l'action
+/// écrite en toutes lettres (garde `audit_label_registry`).
+///
+/// Extraite de `routes/backup_schedule.rs` par la Story 66-1a (F10), pour l'e-mail d'essai.
+pub(crate) async fn emit_audit(pool: &sqlx::MySqlPool, entree: NewAuditLogEntry) {
+    let action = entree.action.clone();
+    let resultat = async {
+        let mut tx = pool.begin().await.map_err(kesh_db::errors::map_db_error)?;
+        kesh_db::repositories::audit_log::insert_in_tx(&mut tx, entree).await?;
+        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
+        Ok::<(), kesh_db::errors::DbError>(())
+    }
+    .await;
+    if let Err(e) = resultat {
+        tracing::warn!(error = ?e, action, "audit non écrit — non bloquant");
+    }
+}
+
 /// L'acteur d'une requête authentifiée (Story 35-8a1, #431) : son utilisateur,
 /// et la clé d'API quand la requête en porte une — ce qu'un dépôt converti
 /// reçoit à la place d'un `user_id` nu.

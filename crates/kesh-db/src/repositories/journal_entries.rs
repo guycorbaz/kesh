@@ -91,10 +91,11 @@ use crate::entities::{
     NewJournalEntryLine, RateProvenance,
 };
 use crate::errors::{
-    ArchivedAccount, DbError, ModificationBlocker, ModificationGuard, NonPostableAccount,
-    ReversalBlocker, map_db_error,
+    ArchivedAccount, DbError, ExistingJournalEntry, ModificationBlocker, ModificationGuard,
+    NonPostableAccount, ReversalBlocker, map_db_error,
 };
 use crate::repositories::audit_log;
+use crate::repositories::duplicate_policy::DuplicatePolicy;
 use crate::repositories::journal_entry_fx::{self, PorteeDevises};
 use crate::util::search::escape_boolean_ft;
 
@@ -333,10 +334,26 @@ pub async fn create(
     acteur: Acteur,
     new: NewJournalEntry,
 ) -> Result<JournalEntryWithLines, DbError> {
+    create_with_policy(pool, fiscal_year_id, acteur, new, DuplicatePolicy::Refuse).await
+}
+
+/// [`create`] avec la politique anti-doublon que demande l'appelant (Story
+/// 53-1a, #1355, D2, D5) : [`DuplicatePolicy::Refuse`] refuse une écriture
+/// identique à une écriture déjà saisie le même jour
+/// ([`DbError::JournalEntryProbableDuplicate`]) ; [`DuplicatePolicy::Confirmed`]
+/// (`confirmNotDuplicate: true`) l'enregistre et inscrit
+/// `journal_entry.duplicate_confirmed` dans la même transaction.
+pub async fn create_with_policy(
+    pool: &MySqlPool,
+    fiscal_year_id: i64,
+    acteur: Acteur,
+    new: NewJournalEntry,
+    policy: DuplicatePolicy,
+) -> Result<JournalEntryWithLines, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
     // Point d'entrée MANUEL (unique appelant `routes/journal_entries.rs`) :
     // la garde de postabilité s'applique (Story 14-3b, D-A0).
-    match create_in_tx(&mut tx, fiscal_year_id, acteur, new, true).await {
+    match create_in_tx_with_policy(&mut tx, fiscal_year_id, acteur, new, true, policy).await {
         Ok(result) => {
             tx.commit().await.map_err(map_db_error)?;
             Ok(result)
@@ -349,6 +366,32 @@ pub async fn create(
             Err(e)
         }
     }
+}
+
+/// [`create_in_tx`] **soumise à la règle anti-doublon** (Story 53-1a, D2) : la
+/// seule entrée, dans la transaction de l'appelant, qui passe une politique.
+/// [`create_with_policy`] l'emploie, comme la conversion de devises
+/// (Story 53-1b, `journal_entry_conversions`). `pub(crate)` : une saisie ne l'atteint que par la route.
+pub(crate) async fn create_in_tx_with_policy(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    fiscal_year_id: i64,
+    acteur: Acteur,
+    new: NewJournalEntry,
+    enforce_postable: bool,
+    policy: DuplicatePolicy,
+) -> Result<JournalEntryWithLines, DbError> {
+    create_in_tx_inner(
+        tx,
+        fiscal_year_id,
+        acteur,
+        new,
+        enforce_postable,
+        true,
+        None,
+        PorteeDevises::UneSeule,
+        Some(policy),
+    )
+    .await
 }
 
 /// Cœur métier de [`create`] — accepte une transaction ouverte par le
@@ -394,6 +437,7 @@ pub async fn create_in_tx(
         true,
         None,
         PorteeDevises::UneSeule,
+        None,
     )
     .await
 }
@@ -421,6 +465,7 @@ pub(crate) async fn create_opening_in_tx(
         true,
         None,
         PorteeDevises::Ouverture,
+        None,
     )
     .await
 }
@@ -458,6 +503,7 @@ pub(crate) async fn create_copying_projects_in_tx(
         false,
         None,
         PorteeDevises::UneSeule,
+        None,
     )
     .await
 }
@@ -481,6 +527,16 @@ pub(crate) async fn create_copying_projects_in_tx(
 /// `reverses_entry_id` — l'écriture contre-passée, `None` pour toute écriture
 /// ordinaire. L'`UNIQUE` de la colonne porte l'idempotence **structurellement**,
 /// sans pré-`SELECT`, donc elle tient sous concurrence.
+///
+/// `duplicates` (Story 53-1a, #1355, D2) — la règle anti-doublon : `None` pour
+/// tous les flux automatiques (`create_in_tx`, ouverture, copie de projets,
+/// contre-passation), `Some(policy)` pour la saisie
+/// ([`create_in_tx_with_policy`]). **Sur le chemin à politique, aucune lecture
+/// ordinaire ne précède le verrou de l'exercice (étape 1)** : la borne du verrou
+/// de période (étape 0-bis) se lit après lui, pour que l'instantané
+/// `REPEATABLE READ` naisse après l'attente — même idiome que `update`
+/// (« aucune lecture ordinaire avant le verrou »). Preuve : AC-7
+/// (`journal_entry_duplicate.rs`, mutation M2).
 #[allow(clippy::too_many_arguments)]
 async fn create_in_tx_inner(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -491,8 +547,10 @@ async fn create_in_tx_inner(
     enforce_project_taggable: bool,
     reverses_entry_id: Option<i64>,
     portee: PorteeDevises,
+    duplicates: Option<DuplicatePolicy>,
 ) -> Result<JournalEntryWithLines, DbError> {
     let mut new = new;
+
     // Étape 0 : validation des projets analytiques par-ligne (Story 19-2).
     // Elle précède l'étape 1 (le re-verrou de l'exercice) : sentinelle et
     // projets avant l'exercice, la convention de Pattern 5 (« Global Lock
@@ -514,7 +572,29 @@ async fn create_in_tx_inner(
         super::projects::validate_taggable_in_tx(tx, new.company_id, &line_project_ids).await?;
     }
 
-    // Étape 0-bis (Story 24-4c, #380) : LIRE la borne du verrou de période.
+    // Étape 1 : re-lock de l'exercice contre une clôture concurrente + bornes de dates.
+    // Story 37-3a (AC-4 rang 2) : le mode de l'exercice se lit dans la même
+    // ligne verrouillée (sérialisée avec l'activation de 37-1, qui l'écrit).
+    let fy_row: Option<(i64, String, NaiveDate, NaiveDate, bool)> = sqlx::query_as(
+        "SELECT id, status, start_date, end_date, multi_currency FROM fiscal_years \
+         WHERE id = ? AND company_id = ? FOR UPDATE",
+    )
+    .bind(fiscal_year_id)
+    .bind(new.company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+
+    // Étape 0-bis (Story 24-4c, #380) : LIRE la borne du verrou de période —
+    // **après** le verrou de l'exercice (Story 53-1a, D3).
+    //
+    // ⛔ **Elle se lit ICI, après l'étape 1, et nulle part avant.** C'est la
+    // première lecture ORDINAIRE de la transaction de saisie (l'étape 0 est
+    // verrouillante) : elle fait naître l'instantané `REPEATABLE READ`, qui doit
+    // naître APRÈS l'attente de l'exercice, faute de quoi la comparaison
+    // anti-doublon de l'étape 3-bis ne verrait pas l'écriture qu'une saisie
+    // concurrente vient de valider (AC-7, mutation M2). L'étiquette « 0-bis »
+    // est gardée : `:600` et `update` y renvoient.
     //
     // ⛔ ELLE SE LIT ICI ET S'ÉVALUE PLUS BAS, et cette dissociation est
     // délibérée : le moment de la LECTURE n'est pas l'ordre des REFUS. Le
@@ -534,19 +614,6 @@ async fn create_in_tx_inner(
             .await
             .map_err(map_db_error)?
             .flatten();
-
-    // Étape 1 : re-lock de l'exercice contre une clôture concurrente + bornes de dates.
-    // Story 37-3a (AC-4 rang 2) : le mode de l'exercice se lit dans la même
-    // ligne verrouillée (sérialisée avec l'activation de 37-1, qui l'écrit).
-    let fy_row: Option<(i64, String, NaiveDate, NaiveDate, bool)> = sqlx::query_as(
-        "SELECT id, status, start_date, end_date, multi_currency FROM fiscal_years \
-         WHERE id = ? AND company_id = ? FOR UPDATE",
-    )
-    .bind(fiscal_year_id)
-    .bind(new.company_id)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(map_db_error)?;
 
     let exercice_multi_devises = fy_row.as_ref().is_some_and(|r| r.4);
     match fy_row {
@@ -671,6 +738,34 @@ async fn create_in_tx_inner(
         super::journal_entry_number_sequences::next_number_for(tx, new.company_id, fiscal_year_id)
             .await?;
 
+    // Étape 3-bis (Story 53-1a, #1355, D1, D3, D6) : la règle anti-doublon, **en
+    // dernier des refus** (après forme, exercice, verrou de période, comptes,
+    // devises) et avant tout `INSERT`. Elle ne s'applique qu'à la saisie
+    // (`Some(policy)`) ; les flux automatiques passent `None` (D2).
+    //
+    // ⛔ **Toutes les lectures ordinaires de cette transaction se font APRÈS le
+    // verrou de l'exercice (étape 1).** Toute écriture d'une société à une date
+    // appartient à l'unique exercice qui la couvre, et tout geste qui fait naître,
+    // disparaître ou change une donnée comparée tient cet exercice `FOR UPDATE`
+    // jusqu'à son `COMMIT` : la comparaison est donc exacte, **pourvu que
+    // l'instantané `REPEATABLE READ` naisse après l'obtention de l'exercice**
+    // (même idiome que `update`, étape 1 : « aucune lecture ordinaire avant le
+    // verrou »). Une lecture ordinaire ajoutée AVANT l'étape 1 fait naître
+    // l'instantané avant l'attente : la saisie concurrente ne voit pas l'écriture
+    // qui vient d'être validée, et écrit un doublon (test
+    // `une_saisie_concurrente_attend_l_exercice_puis_voit_l_ecriture`, mutation
+    // M2). Aucun verrou n'est posé sur `journal_entries` (C-15-8-23 : pas de
+    // verrou d'intervalle sur l'index de date).
+    let doublon_confirme: Option<ExistingJournalEntry> = match duplicates {
+        None => None,
+        Some(policy) => match find_duplicate_in_tx(tx, &new).await? {
+            Some(existing) if policy == DuplicatePolicy::Refuse => {
+                return Err(DbError::JournalEntryProbableDuplicate { existing });
+            }
+            found => found,
+        },
+    };
+
     // Étape 4 : INSERT de l'en-tête.
     //
     // ⛔ **La colonne `reverses_entry_id` n'entre dans l'INSERT que si elle a
@@ -781,7 +876,121 @@ async fn create_in_tx_inner(
     )
     .await?;
 
+    // Story 53-1a (D5) : le refus que la politique `Confirmed` a levé s'inscrit
+    // au journal, dans la même transaction, sur l'écriture créée.
+    if let Some(existing) = doublon_confirme {
+        audit_log::insert_in_tx(
+            tx,
+            NewAuditLogEntry::par(
+                acteur,
+                "journal_entry.duplicate_confirmed".to_string(),
+                "journal_entry".to_string(),
+                entry_id,
+                Some(serde_json::json!({
+                    "journalEntryId": existing.id,
+                    "entryNumber": existing.entry_number,
+                })),
+            ),
+        )
+        .await?;
+    }
+
     Ok(JournalEntryWithLines { entry, lines })
+}
+
+/// La clé d'égalité d'une ligne pour la règle anti-doublon (Story 53-1a, D1) :
+/// compte, débit, crédit (en **valeur** décimale), projet effectif, montant en
+/// devise. La devise suit le compte ; cours et provenance n'entrent pas.
+type CleDeLigne = (i64, Decimal, Decimal, Option<i64>, Option<Decimal>);
+
+/// Une ligne lue pour la comparaison : l'écriture, puis [`CleDeLigne`].
+type LigneLue = (i64, i64, Decimal, Decimal, Option<i64>, Option<Decimal>);
+
+/// Cherche une écriture **identique** à `new` dans la société (Story 53-1a,
+/// #1355, D1) : même date, même journal, même libellé (égalité exacte, casse
+/// comprise, comparée **ici** et non en SQL, dont la collation ignore la casse)
+/// et même multiensemble de lignes. Les écritures contre-passées et les
+/// contre-passations sont **exclues** (Q3) ; aucune fenêtre de temps (Q2). Rend
+/// la plus petite en identifiant.
+///
+/// Lectures **ordinaires** : leur exactitude tient à l'instantané né après le
+/// verrou de l'exercice (cf. l'étape 3-bis de [`create_in_tx_inner`]).
+async fn find_duplicate_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    new: &NewJournalEntry,
+) -> Result<Option<ExistingJournalEntry>, DbError> {
+    // Plage sur `idx_journal_entries_company_date`, sous-requête par
+    // `uq_journal_entries_reverses`.
+    let candidats: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT je.id, je.entry_number, je.description FROM journal_entries je \
+         WHERE je.company_id = ? AND je.entry_date = ? AND je.journal = ? \
+           AND je.reverses_entry_id IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = je.id) \
+         ORDER BY je.id",
+    )
+    .bind(new.company_id)
+    .bind(new.entry_date)
+    .bind(new.journal)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let candidats: Vec<(i64, i64)> = candidats
+        .into_iter()
+        .filter(|(_, _, libelle)| *libelle == new.description)
+        .map(|(id, numero, _)| (id, numero))
+        .collect();
+    if candidats.is_empty() {
+        return Ok(None);
+    }
+
+    let mut requete = QueryBuilder::<sqlx::MySql>::new(
+        "SELECT entry_id, account_id, debit, credit, project_id, amount_currency \
+         FROM journal_entry_lines WHERE entry_id IN (",
+    );
+    let mut ids = requete.separated(", ");
+    for (id, _) in &candidats {
+        ids.push_bind(*id);
+    }
+    requete.push(")");
+    let lignes: Vec<LigneLue> = requete
+        .build_query_as()
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+
+    let mut voulues: Vec<CleDeLigne> = new
+        .lines
+        .iter()
+        .map(|l| {
+            (
+                l.account_id,
+                l.debit,
+                l.credit,
+                l.project_id.or(new.project_id),
+                l.foreign.as_ref().map(|f| f.amount),
+            )
+        })
+        .collect();
+    voulues.sort();
+
+    for (id, numero) in candidats {
+        let mut existantes: Vec<CleDeLigne> = lignes
+            .iter()
+            .filter(|(entry_id, ..)| *entry_id == id)
+            .map(|(_, compte, debit, credit, projet, devise)| {
+                (*compte, *debit, *credit, *projet, *devise)
+            })
+            .collect();
+        existantes.sort();
+        if existantes == voulues {
+            return Ok(Some(ExistingJournalEntry {
+                id,
+                entry_number: numero,
+                entry_date: new.entry_date,
+            }));
+        }
+    }
+    Ok(None)
 }
 
 /// Compte les écritures d'une company, **tous exercices confondus**.
@@ -817,13 +1026,25 @@ where
 /// 1. `tx = pool.begin()` puis sentinel `SELECT id FROM companies WHERE id=?
 ///    FOR UPDATE` (`None` → `NotFound`).
 /// 2. `SELECT id, status FROM fiscal_years WHERE id=? AND company_id=? FOR UPDATE`
-///    → `None` → `NotFound` (le statut est examiné à l'étape 3-bis).
+///    → `None` → `NotFound` (le statut est examiné à l'étape 4).
+///    Puis (**2-bis**, Story 53-3, #513) le **type des comptes visés, lu sous
+///    verrou** : [`super::accounts::lock_types_by_ids_in_tx`] (`LOCK IN SHARE MODE`, scopée
+///    société) — **avant** `count_by_company`, première lecture cohérente de la
+///    transaction : lue vue ouverte, elle rendrait `ER_CHECKREAD` (1020) sous
+///    `innodb_snapshot_isolation` (MariaDB ≥ 11.6, #669 ; sans effet sous
+///    10.11). Le verrou partagé tenu jusqu'au commit est celui que
+///    `validate_lines_accounts_in_tx` prendra ensuite sur les mêmes lignes :
+///    avancé, non neuf. Le refus se juge à l'étape 4-bis.
 /// 3. [`count_by_company`] `(&mut *tx)` **sous le lock** → `> 0` →
 ///    `Invariant(FY_OPENING_ALREADY_HAS_ENTRIES_KEY)` (garde double-ouverture
 ///    company-wide, P3-BH3-1 — évaluée AVANT le statut clos : sur
 ///    « clos + écritures », le verdict doit être `ALREADY_HAS_ENTRIES`, pas le
 ///    conseil trompeur « rouvrez l'exercice »).
 /// 4. Statut `Closed` → `Invariant(FY_OPENING_FIRST_YEAR_CLOSED_KEY)`.
+///    Puis (**4-bis**) un compte lu `Revenue` ou `Expense` →
+///    `Invariant(FY_OPENING_NON_BALANCE_ACCOUNT_KEY)`, sans rien écrire ni
+///    auditer. Un id absent du résultat (inconnu, autre société) n'est pas
+///    refusé ici : `INACTIVE_OR_INVALID_ACCOUNTS` de `create_in_tx` (KF-002).
 /// 5. [`create_in_tx`] (`enforce_postable = true` — la grille n'offre que des
 ///    comptes postables, saisie manuelle assistée) : re-lock ré-entrant même tx,
 ///    validation comptes/équilibre/date, INSERT, audit `journal_entry.created`.
@@ -831,10 +1052,24 @@ where
 ///
 /// **Note atomicité** : l'écriture d'ouverture n'a aucun `project_id` (DTO sans
 /// champ projet) → `create_in_tx` court-circuite l'Étape 0 (validation projets)
-/// et ne verrouille QUE `fiscal_years` — l'ordre reste sentinelle puis
-/// exercice, la convention de Pattern 5, qui réduit la fréquence des
+/// et ne prend aucun verrou de projet : elle reprend `fiscal_years` (ré-entrant),
+/// `accounts` en partage et le compteur de numéros — l'ordre reste sentinelle
+/// puis exercice, la convention de Pattern 5, qui réduit la fréquence des
 /// interblocages sans les exclure (P3-ECH confirmé) : la route est rejouée
 /// (enveloppe `retry_on_deadlock`, Story 15-5e2).
+///
+/// **Verrous, dans l'ordre** (Story 53-3) : `companies` X → `fiscal_years` X →
+/// `accounts` S (les lignes visées, étape 2-bis, avant `count_by_company` pour
+/// ne pas ouvrir la vue : #669) → compteur de numéros. Le verrou `accounts` est
+/// celui que `validate_lines_accounts_in_tx` prend ensuite : **avancé, non neuf**,
+/// donc aucune arête neuve dans le graphe des attentes. Les gestes qui
+/// **modifient** un compte existant (dont le retypage, `accounts::update`,
+/// `archive_guarded`, `reactivate`, `apply_groups`, et `accounts::create`, qui
+/// rend son parent non imputable) prennent `companies` d'abord, en partage, ou
+/// en `FOR UPDATE` quand le geste change ou pose des comptes en devise propres
+/// (`update`, `create`) : ils s'excluent de cette fonction dès son sentinel.
+/// Les créations en lot (`bulk_create`, `bulk_create_from_chart`) n'insèrent
+/// que des comptes neufs, qu'aucune requête déjà lancée ne peut viser.
 ///
 /// **Portée exacte de la sérialisation** (Pass 1 BH-1 + Pass 3 BH3-1 code
 /// review) : la garde « company vierge » est **company-wide**, donc le verrou
@@ -873,6 +1108,7 @@ pub async fn create_opening_entry(
 ) -> Result<JournalEntryWithLines, DbError> {
     use super::fiscal_years::{
         FY_OPENING_ALREADY_HAS_ENTRIES_KEY, FY_OPENING_FIRST_YEAR_CLOSED_KEY,
+        FY_OPENING_NON_BALANCE_ACCOUNT_KEY,
     };
 
     let mut tx = pool.begin().await.map_err(map_db_error)?;
@@ -913,6 +1149,16 @@ pub async fn create_opening_entry(
         Some((_, status)) => status,
     };
 
+    // Étape 2-bis (Story 53-3, #513) : type des comptes visés, lu SOUS VERROU
+    // (`LOCK IN SHARE MODE`) dans la transaction qui écrit — le contrôle fait
+    // par le handler, dans une transaction jetée, laissait une fenêtre où un
+    // compte retypé en `Revenue`/`Expense` recevait une ligne d'ouverture.
+    // Placée **avant** `count_by_company` (première lecture cohérente, qui fige
+    // l'instantané REPEATABLE READ) : verrous d'abord, lectures ensuite, refus
+    // à leur place (étape 4-bis). Cf. doc de `accounts::lock_types_by_ids_in_tx`.
+    let account_ids: Vec<i64> = new.lines.iter().map(|l| l.account_id).collect();
+    let types = super::accounts::lock_types_by_ids_in_tx(&mut tx, company_id, &account_ids).await?;
+
     // Étape 3 : garde « company vierge » SOUS le lock (P3-BH3-1), évaluée
     // AVANT le statut clos (priorité amendée ECH3-2, propagée au chemin
     // d'écriture en Pass 4 — BH4/ECH4 convergés) : sur « clos + écritures »,
@@ -932,6 +1178,21 @@ pub async fn create_opening_entry(
         let _ = tx.rollback().await;
         return Err(DbError::Invariant(
             FY_OPENING_FIRST_YEAR_CLOSED_KEY.to_string(),
+        ));
+    }
+
+    // Étape 4-bis (Story 53-3) : refus d'un compte de produits ou de charges,
+    // après les gardes « société vierge » et de statut (même ordre des verdicts
+    // qu'avant). Un id absent de `types` (inconnu, autre société) n'est pas
+    // refusé ici : il retombe dans `InactiveOrInvalidAccounts` de `create_in_tx`
+    // (anti-énumération, contrat AC-B de la 14-4).
+    if types
+        .iter()
+        .any(|(_, ty)| ty == "Revenue" || ty == "Expense")
+    {
+        let _ = tx.rollback().await;
+        return Err(DbError::Invariant(
+            FY_OPENING_NON_BALANCE_ACCOUNT_KEY.to_string(),
         ));
     }
 
@@ -2822,11 +3083,15 @@ where
 /// transaction) : l'appelant, propriétaire, en est responsable — le drop de
 /// `Transaction` déclenche le rollback automatique de `sqlx`.
 ///
-/// `aujourd_hui` (Story 35-5a0, #929, #1022, #907) : la date du jour, lue
-/// **une fois** sur l'horloge de la requête par l'appelant — la contre-passation
-/// en est datée, dans l'exercice ouvert qui la couvre. La contre-passation ne
-/// lit plus l'heure elle-même (d'autres dépôts le font encore, Story 35-5b :
-/// `kesh-api/tests/date_du_jour_garde.rs` les inventorie).
+/// `dating` (Story 53-6a, #1674) : la datation de l'inverse —
+/// [`CancellationDating::Today`], la date du jour lue **une fois** sur l'horloge
+/// de la requête par l'appelant (Story 35-5a0, #929, #1022, #907 : la
+/// contre-passation ne lit pas l'heure elle-même ;
+/// `kesh-api/tests/date_du_jour_garde.rs` inventorie ceux qui la lisent), ou
+/// [`CancellationDating::OriginDate`], la date de l'écriture d'origine, dans son
+/// exercice — celle du dé-rapprochement et, depuis la Story 63-1, des trois
+/// annulations depuis la fiche (règlement ou solde client, paiement fournisseur,
+/// facture fournisseur).
 ///
 /// `acteur` (Story 35-8a2, #431) : qui contre-passe — l'écriture inverse, la
 /// trace `journal_entry.reversed` et le lettrage `reversal` portent sa clé d'API
@@ -2836,17 +3101,9 @@ pub async fn reverse_in_tx(
     company_id: i64,
     id: i64,
     acteur: Acteur,
-    aujourd_hui: NaiveDate,
+    dating: CancellationDating,
 ) -> Result<JournalEntryWithLines, DbError> {
-    reverse_in_tx_inner(
-        tx,
-        company_id,
-        id,
-        acteur,
-        None,
-        ReversalDating::Today(aujourd_hui),
-    )
-    .await
+    reverse_in_tx_inner(tx, company_id, id, acteur, None, dating.into()).await
 }
 
 /// Ce qu'un appelant a **qualité** pour lever quand il contre-passe l'écriture
@@ -2911,44 +3168,290 @@ impl ReversalAuthority {
 /// à ceci près que le motif que l'`authority` a qualité pour lever n'est pas
 /// opposé. Tous les autres le restent, dans leur ordre.
 ///
-/// `aujourd_hui` : la date du jour reçue de l'appelant (Story 35-5a0), cf.
-/// [`reverse_in_tx`].
+/// `dating` : la datation de l'inverse (Story 53-6a), cf. [`reverse_in_tx`]. Le
+/// dé-rapprochement et, depuis la Story 63-1, les trois gestes depuis la fiche
+/// passent `OriginDate` ; `Today` ne sert plus qu'aux tests de la queue (#1759).
 pub async fn reverse_owned_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     id: i64,
     acteur: Acteur,
     authority: ReversalAuthority,
-    aujourd_hui: NaiveDate,
+    dating: CancellationDating,
 ) -> Result<JournalEntryWithLines, DbError> {
-    reverse_in_tx_inner(
-        tx,
-        company_id,
-        id,
-        acteur,
-        Some(authority),
-        ReversalDating::Today(aujourd_hui),
-    )
-    .await
+    reverse_in_tx_inner(tx, company_id, id, acteur, Some(authority), dating.into()).await
+}
+
+/// La datation qu'une **annulation** choisit pour sa contre-passation — le type
+/// public **étroit** des deux entrées [`reverse_in_tx`] et
+/// [`reverse_owned_in_tx`] (Story 53-6a, #1674, D2, remède (i) de la validation
+/// P2).
+///
+/// ⛔ **Pourquoi pas [`ReversalDating`] lui-même** : rendu public, il rendrait
+/// `NextFiscalYearStart` passable à `reverse_owned_in_tx`, **avec une
+/// autorité** — combinaison que le socle n'a jamais connue (aucune annulation de
+/// pièce ne date au début de l'exercice suivant). Ce type n'expose que les deux
+/// datations d'une annulation ; il se convertit en [`ReversalDating`], qui reste
+/// privé, et la contre-passation reste **une** fonction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CancellationDating {
+    /// Datée **du jour** reçu (lu une fois sur l'horloge de la requête, Story
+    /// 35-5a0), dans l'exercice ouvert qui le couvre — `/reverse` seul (et les
+    /// tests de la queue, #1759) : depuis la Story 63-1, aucune annulation
+    /// depuis la fiche ne le passe plus.
+    Today(NaiveDate),
+    /// Datée de l'**écriture d'origine**, dans **son** exercice, qui doit être
+    /// ouvert (rouvert compris) — le dé-rapprochement (Story 53-6a, Q1 du
+    /// Project Lead du 2026-11-27) et, depuis la Story 63-1 (#1752, #1753,
+    /// #1754), le règlement ou solde client, le paiement fournisseur et la
+    /// facture fournisseur : une annulation ne fausse jamais deux exercices.
+    OriginDate,
+}
+
+impl From<CancellationDating> for ReversalDating {
+    fn from(dating: CancellationDating) -> Self {
+        match dating {
+            CancellationDating::Today(today) => Self::Today(today),
+            CancellationDating::OriginDate => Self::OriginDate,
+        }
+    }
 }
 
 /// La **datation** d'une contre-passation — paramètre interne de
 /// [`reverse_in_tx_inner`], la contre-passation unique (Story 29-1b, #232).
 ///
-/// ⛔ Ce n'est pas un second chemin : les deux valeurs passent par la **même**
+/// ⛔ Ce n'est pas un second chemin : les trois valeurs passent par la **même**
 /// fonction, et ne diffèrent qu'à l'étape (4) — l'exercice et la date de
 /// l'écriture inverse. Liaison, lettrage, refus et audit sont communs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ReversalDating {
     /// Datée **du jour**, dans l'exercice ouvert qui couvre ce jour — la
-    /// contre-passation historique (Story 24-4a), celle de `/reverse` et des
-    /// quatre annulations. Le jour est celui que l'appelant a lu sur
+    /// contre-passation historique (Story 24-4a), celle de `/reverse` seul (et
+    /// des tests de la queue, #1759). Le jour est celui que l'appelant a lu sur
     /// l'horloge de la requête (Story 35-5a0).
     Today(NaiveDate),
     /// Datée du **premier jour de l'exercice qui suit** celui de l'origine,
     /// dans cet exercice — pour les transitoires de fin d'exercice
     /// (`/reverse-at-next-fiscal-year-start`).
     NextFiscalYearStart,
+    /// Datée de l'**écriture d'origine**, dans son exercice — le
+    /// dé-rapprochement (Story 53-6a, #1674) et les trois annulations depuis la
+    /// fiche (Story 63-1, #1752, #1753, #1754).
+    OriginDate,
+}
+
+/// Ce que la règle de datation dit de l'écriture inverse — verdict **pur**,
+/// sans base (Story 53-6a, AC-13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReversalDateVerdict {
+    /// L'inverse se date de ce jour, dans l'exercice **ouvert** qui le couvre —
+    /// que la contre-passation **confirme** ensuite par une lecture
+    /// verrouillante.
+    Dated(NaiveDate),
+    /// L'inverse se date au premier jour de l'exercice qui suit celui de
+    /// l'origine : la date se lit en base (`NextFiscalYearStart`), le verrou de
+    /// période se juge alors sur elle.
+    FirstDayOfNextFiscalYear,
+    /// Datation `OriginDate`, exercice de l'origine **clos** : refus
+    /// (`FISCAL_YEAR_CLOSED`, Q6 — on ne rouvre pas d'office).
+    FiscalYearClosed,
+    /// La date de l'inverse est **sous la borne** du verrou de période (seuil
+    /// **inclusif**, celui de `create_in_tx_inner`, étape 1-bis) : refus
+    /// `PERIOD_LOCKED` (Q2).
+    PeriodLocked {
+        locked_through: NaiveDate,
+        attempted: NaiveDate,
+    },
+}
+
+/// La règle de datation d'une contre-passation, **une fois** (Story 53-6a,
+/// AC-13) : selon la datation, l'état de l'exercice de l'origine et la borne du
+/// verrou de période, la date de l'inverse ou le motif qui la refuse.
+///
+/// - `Today(d)` : datée de `d` ; l'exercice de l'origine n'importe pas (une
+///   écriture d'un exercice clos se contre-passe au jour, dans l'exercice
+///   ouvert) ; `d <= borne` → `PeriodLocked`.
+/// - `OriginDate` : exercice de l'origine clos → `FiscalYearClosed` (avant
+///   tout) ; sinon datée de `origin_date`, et `origin_date <= borne` →
+///   `PeriodLocked`.
+/// - `NextFiscalYearStart` : la date se lit en base —
+///   `FirstDayOfNextFiscalYear`, quels que soient l'état et la borne.
+///
+/// ⛔ « Rouvert » n'existe pas ici : un exercice rouvert est `Open` comme un
+/// autre (il se teste en base, AC-3). Lecteurs : la queue commune des
+/// annulations (rang `PeriodLocked`, `settlement_cancellation`) et l'étape (4)
+/// de la contre-passation (sans borne : c'est `create_in_tx_inner` qui oppose le
+/// verrou, avec ses deux dates — une seule garde par motif).
+fn reversal_date_verdict(
+    dating: ReversalDating,
+    origin_date: NaiveDate,
+    origin_fiscal_year_closed: bool,
+    books_locked_through: Option<NaiveDate>,
+) -> ReversalDateVerdict {
+    let attempted = match dating {
+        ReversalDating::NextFiscalYearStart => {
+            return ReversalDateVerdict::FirstDayOfNextFiscalYear;
+        }
+        ReversalDating::OriginDate if origin_fiscal_year_closed => {
+            return ReversalDateVerdict::FiscalYearClosed;
+        }
+        ReversalDating::OriginDate => origin_date,
+        ReversalDating::Today(today) => today,
+    };
+    match books_locked_through {
+        Some(locked_through) if attempted <= locked_through => ReversalDateVerdict::PeriodLocked {
+            locked_through,
+            attempted,
+        },
+        _ => ReversalDateVerdict::Dated(attempted),
+    }
+}
+
+/// [`reversal_date_verdict`] pour une datation d'annulation — l'entrée de la
+/// queue commune (`settlement_cancellation`), hors du module.
+pub(crate) fn cancellation_date_verdict(
+    dating: CancellationDating,
+    origin_date: NaiveDate,
+    origin_fiscal_year_closed: bool,
+    books_locked_through: Option<NaiveDate>,
+) -> ReversalDateVerdict {
+    reversal_date_verdict(
+        dating.into(),
+        origin_date,
+        origin_fiscal_year_closed,
+        books_locked_through,
+    )
+}
+
+/// Story 53-6a (#1674, AC-13) — la règle de datation, sans base : chaque
+/// datation × exercice de l'origine ouvert/clos × borne absente, antérieure,
+/// égale, postérieure à la date de l'inverse.
+#[cfg(test)]
+mod verdict_de_datation {
+    use super::{ReversalDateVerdict as V, ReversalDating as D, reversal_date_verdict};
+    use chrono::NaiveDate;
+
+    fn j(m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, m, d).unwrap()
+    }
+
+    #[test]
+    fn la_table_des_cas() {
+        let origine = j(3, 14);
+        let jour = j(11, 20);
+        let verrou = |borne: NaiveDate, tentee: NaiveDate| V::PeriodLocked {
+            locked_through: borne,
+            attempted: tentee,
+        };
+        // (datation, exercice de l'origine clos, borne, verdict attendu)
+        let cas: [(D, bool, Option<NaiveDate>, V); 24] = [
+            // OriginDate, exercice ouvert : datée de l'origine, sauf sous la borne.
+            (D::OriginDate, false, None, V::Dated(origine)),
+            (D::OriginDate, false, Some(j(3, 13)), V::Dated(origine)),
+            (
+                D::OriginDate,
+                false,
+                Some(j(3, 14)),
+                verrou(j(3, 14), origine),
+            ),
+            (
+                D::OriginDate,
+                false,
+                Some(j(3, 15)),
+                verrou(j(3, 15), origine),
+            ),
+            // OriginDate, exercice clos : refus, quelle que soit la borne.
+            (D::OriginDate, true, None, V::FiscalYearClosed),
+            (D::OriginDate, true, Some(j(3, 13)), V::FiscalYearClosed),
+            (D::OriginDate, true, Some(j(3, 14)), V::FiscalYearClosed),
+            (D::OriginDate, true, Some(j(3, 15)), V::FiscalYearClosed),
+            // Today : datée du jour, l'exercice de l'origine n'importe pas.
+            (D::Today(jour), false, None, V::Dated(jour)),
+            (D::Today(jour), false, Some(j(11, 19)), V::Dated(jour)),
+            (
+                D::Today(jour),
+                false,
+                Some(j(11, 20)),
+                verrou(j(11, 20), jour),
+            ),
+            (
+                D::Today(jour),
+                false,
+                Some(j(11, 21)),
+                verrou(j(11, 21), jour),
+            ),
+            (D::Today(jour), true, None, V::Dated(jour)),
+            (D::Today(jour), true, Some(j(11, 19)), V::Dated(jour)),
+            (
+                D::Today(jour),
+                true,
+                Some(j(11, 20)),
+                verrou(j(11, 20), jour),
+            ),
+            (
+                D::Today(jour),
+                true,
+                Some(j(11, 21)),
+                verrou(j(11, 21), jour),
+            ),
+            // NextFiscalYearStart : la date se lit en base.
+            (
+                D::NextFiscalYearStart,
+                false,
+                None,
+                V::FirstDayOfNextFiscalYear,
+            ),
+            (
+                D::NextFiscalYearStart,
+                false,
+                Some(j(3, 13)),
+                V::FirstDayOfNextFiscalYear,
+            ),
+            (
+                D::NextFiscalYearStart,
+                false,
+                Some(j(3, 14)),
+                V::FirstDayOfNextFiscalYear,
+            ),
+            (
+                D::NextFiscalYearStart,
+                false,
+                Some(j(3, 15)),
+                V::FirstDayOfNextFiscalYear,
+            ),
+            (
+                D::NextFiscalYearStart,
+                true,
+                None,
+                V::FirstDayOfNextFiscalYear,
+            ),
+            (
+                D::NextFiscalYearStart,
+                true,
+                Some(j(3, 13)),
+                V::FirstDayOfNextFiscalYear,
+            ),
+            (
+                D::NextFiscalYearStart,
+                true,
+                Some(j(3, 14)),
+                V::FirstDayOfNextFiscalYear,
+            ),
+            (
+                D::NextFiscalYearStart,
+                true,
+                Some(j(3, 15)),
+                V::FirstDayOfNextFiscalYear,
+            ),
+        ];
+        for (dating, clos, borne, attendu) in cas {
+            assert_eq!(
+                reversal_date_verdict(dating, origine, clos, borne),
+                attendu,
+                "{dating:?}, clos {clos}, borne {borne:?}"
+            );
+        }
+    }
 }
 
 /// Contre-passe une écriture **au premier jour de l'exercice qui suit le
@@ -3031,7 +3534,14 @@ type OriginLine = (
 ///
 /// # La datation (Story 29-1b, #232)
 ///
-/// `dating` ne change que l'étape (4). [`ReversalDating::Today`] : l'exercice
+/// `dating` ne change que l'étape (4). [`ReversalDating::OriginDate`] (Story
+/// 53-6a, #1674) : la date de l'origine, lue à l'étape (1) par la même requête
+/// verrouillante, dans **son** exercice, **confirmé** ouvert par
+/// `find_open_covering_date` (`None` → `FiscalYearClosed`, filet du rang 2 de la
+/// queue ; un autre exercice → `Invariant`) ; son parcours s'arrête à
+/// l'exercice de l'origine, il verrouille donc **moins** que celui du jour
+/// quand l'annulation est faite plus tard, dans le même ordre ascendant.
+/// [`ReversalDating::Today`] : l'exercice
 /// ouvert du jour, daté du jour. [`ReversalDating::NextFiscalYearStart`] :
 /// l'exercice qui suit celui de l'origine — **trouvé** par une lecture
 /// ordinaire (`fiscal_years::find_next_after`, celle du contrôle K7, sur la
@@ -3105,9 +3615,13 @@ async fn reverse_in_tx_inner(
 ) -> Result<JournalEntryWithLines, DbError> {
     // (1) Verrou sur l'origine, puis recensement des empêchements. La fin de
     // l'exercice de l'origine (`fy.end_date`) est lue par la MÊME requête — mêmes
-    // lignes verrouillées, aucun verrou ajouté (Story 29-1b, AC11).
-    let origin: Option<(i64, i64, String, NaiveDate)> = sqlx::query_as(
-        "SELECT je.id, je.entry_number, fy.name, fy.end_date \
+    // lignes verrouillées, aucun verrou ajouté (Story 29-1b, AC11) ; de même la
+    // date de l'origine, son exercice et l'état de celui-ci, pour `OriginDate`
+    // (Story 53-6a, D2).
+    type OriginHead = (i64, i64, String, NaiveDate, NaiveDate, i64, String);
+    let origin: Option<OriginHead> = sqlx::query_as(
+        "SELECT je.id, je.entry_number, fy.name, fy.end_date, je.entry_date, \
+                je.fiscal_year_id, fy.status \
          FROM journal_entries je \
          JOIN fiscal_years fy ON fy.id = je.fiscal_year_id \
          WHERE je.id = ? AND je.company_id = ? FOR UPDATE",
@@ -3117,7 +3631,15 @@ async fn reverse_in_tx_inner(
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let (_, entry_number, origin_fy_name, origin_fy_end) = origin.ok_or(DbError::NotFound)?;
+    let (
+        _,
+        entry_number,
+        origin_fy_name,
+        origin_fy_end,
+        origin_date,
+        origin_fy_id,
+        origin_fy_status,
+    ) = origin.ok_or(DbError::NotFound)?;
 
     // (1-bis) ⛔ Une autorité fournisseur ne vaut que pour l'écriture de SON
     // rôle — règlement (25-3-a-2) ou achat (25-3-c) — de la facture nommée :
@@ -3285,6 +3807,50 @@ async fn reverse_in_tx_inner(
             }
             (next.start_date, fy)
         }
+        // Story 53-6a (#1674, D2) — la date de l'ORIGINE, dans SON exercice,
+        // CONFIRMÉ ouvert par la lecture verrouillante. La règle de datation
+        // (`reversal_date_verdict`) dit la date ; la borne du verrou de période
+        // n'y est pas passée : `create_in_tx_inner` l'oppose ensuite, avec ses
+        // deux dates (une seule garde par motif).
+        ReversalDating::OriginDate => {
+            let entry_date = match reversal_date_verdict(
+                dating,
+                origin_date,
+                origin_fy_status == "Closed",
+                None,
+            ) {
+                ReversalDateVerdict::Dated(date) => date,
+                // Filet : la queue commune refuse l'exercice clos avant (rang 2).
+                ReversalDateVerdict::FiscalYearClosed => return Err(DbError::FiscalYearClosed),
+                other => {
+                    return Err(DbError::Invariant(format!(
+                        "contre-passation à la date de l'origine : verdict {other:?}"
+                    )));
+                }
+            };
+            // ⚠️ Mutant équivalent assumé (D2, M7 ; revue P1, L6) : l'étape (1)
+            // verrouille, **pour tout appelant**, l'écriture d'origine et son
+            // exercice (`… JOIN fiscal_years … FOR UPDATE`). Quand cette lecture
+            // relit la même ligne, la transaction la tient déjà : une lecture
+            // ordinaire verrait le même état, pour le dé-rapprochement comme pour
+            // un appelant futur. Ce qui garde sa valeur, c'est le contrôle
+            // `fy.id != origin_fy_id` ci-dessous (état forgé, AC-12 a), non le
+            // mode de lecture.
+            let fy = super::fiscal_years::find_open_covering_date(tx, company_id, entry_date)
+                .await?
+                .ok_or(DbError::FiscalYearClosed)?;
+            // Les exercices ne se chevauchent pas : l'exercice ouvert qui couvre
+            // la date de l'origine EST le sien. Autre chose serait un défaut
+            // structurel (patron de `NextFiscalYearStart`).
+            if fy.id != origin_fy_id {
+                return Err(DbError::Invariant(format!(
+                    "contre-passation : l'exercice {} couvre la date de l'origine, \
+                     qui est dans l'exercice {origin_fy_id}",
+                    fy.id
+                )));
+            }
+            (entry_date, fy)
+        }
     };
 
     // Le nom de l'exercice DE L'ORIGINE lève l'ambiguïté du numéro, qui
@@ -3318,6 +3884,8 @@ async fn reverse_in_tx_inner(
         // Exemptée de la règle d'une devise et de `FX_RATE_NOT_AFC` par
         // `reverses_entry_id`, non de `MULTI_CURRENCY_DISABLED` (Story 37-3a).
         PorteeDevises::UneSeule,
+        // Aucun flux automatique ne change de règle (Story 53-1a, D2).
+        None,
     )
     .await?;
 
@@ -3332,6 +3900,11 @@ async fn reverse_in_tx_inner(
         ReversalDating::NextFiscalYearStart => serde_json::json!({
             "reversalJournalEntryId": created.entry.id,
             "dating": "nextFiscalYearStart",
+        }),
+        // Story 53-6a (#1674, D2).
+        ReversalDating::OriginDate => serde_json::json!({
+            "reversalJournalEntryId": created.entry.id,
+            "dating": "originDate",
         }),
     };
     audit_log::insert_in_tx(
@@ -3429,7 +4002,15 @@ pub async fn reverse(
     aujourd_hui: NaiveDate,
 ) -> Result<JournalEntryWithLines, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    match reverse_in_tx(&mut tx, company_id, id, acteur, aujourd_hui).await {
+    match reverse_in_tx(
+        &mut tx,
+        company_id,
+        id,
+        acteur,
+        CancellationDating::Today(aujourd_hui),
+    )
+    .await
+    {
         Ok(created) => {
             tx.commit().await.map_err(map_db_error)?;
             Ok(created)
@@ -3648,6 +4229,14 @@ mod tests {
         }
     }
 
+    /// Story 53-1a (#1355) — la même écriture sous un **libellé distinct** : la saisie
+    /// (`create`) refuse une écriture identique à une écriture du même jour ; un test
+    /// qui en crée plusieurs sans que le doublon soit son objet les rend distinctes.
+    fn avec_libelle(mut e: NewJournalEntry, libelle: &str) -> NewJournalEntry {
+        e.description = libelle.to_string();
+        e
+    }
+
     /// Story 3.5 — vérifie que `create` insère bien une entrée `audit_log`
     /// avec `action = "journal_entry.created"` et un `details_json`
     /// contenant le snapshot direct (PAS de wrapper `{before, after}`).
@@ -3799,9 +4388,16 @@ mod tests {
                     },
                 ],
             );
-            let created = create(&pool, fy_id, Acteur::utilisateur(admin_user_id), new)
-                .await
-                .unwrap();
+            let created = create_with_policy(
+                &pool,
+                fy_id,
+                Acteur::utilisateur(admin_user_id),
+                new,
+                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                DuplicatePolicy::Confirmed,
+            )
+            .await
+            .unwrap();
             match attendu {
                 None => attendu = Some(created.entry.entry_number + 1),
                 Some(n) => {
@@ -3861,7 +4457,7 @@ mod tests {
             &pool,
             fy_id,
             Acteur::utilisateur(admin),
-            mk_entry(company_id, today, paire(a1, a2)),
+            avec_libelle(mk_entry(company_id, today, paire(a1, a2)), "Numéro 1"),
         )
         .await
         .unwrap();
@@ -3869,7 +4465,7 @@ mod tests {
             &pool,
             fy_id,
             Acteur::utilisateur(admin),
-            mk_entry(company_id, today, paire(a1, a2)),
+            avec_libelle(mk_entry(company_id, today, paire(a1, a2)), "Numéro 2"),
         )
         .await
         .unwrap();
@@ -3877,7 +4473,7 @@ mod tests {
             &pool,
             fy_id,
             Acteur::utilisateur(admin),
-            mk_entry(company_id, today, paire(a1, a2)),
+            avec_libelle(mk_entry(company_id, today, paire(a1, a2)), "Numéro 3"),
         )
         .await
         .unwrap();
@@ -3931,7 +4527,7 @@ mod tests {
             &pool,
             fy_id,
             Acteur::utilisateur(admin),
-            mk_entry(company_id, today, paire(a1, a2)),
+            avec_libelle(mk_entry(company_id, today, paire(a1, a2)), "Trou 1"),
         )
         .await
         .unwrap();
@@ -3939,7 +4535,7 @@ mod tests {
             &pool,
             fy_id,
             Acteur::utilisateur(admin),
-            mk_entry(company_id, today, paire(a1, a2)),
+            avec_libelle(mk_entry(company_id, today, paire(a1, a2)), "Trou 2"),
         )
         .await
         .unwrap();
@@ -3947,7 +4543,7 @@ mod tests {
             &pool,
             fy_id,
             Acteur::utilisateur(admin),
-            mk_entry(company_id, today, paire(a1, a2)),
+            avec_libelle(mk_entry(company_id, today, paire(a1, a2)), "Trou 3"),
         )
         .await
         .unwrap();
@@ -3974,7 +4570,7 @@ mod tests {
             &pool,
             fy_id,
             Acteur::utilisateur(admin),
-            mk_entry(company_id, today, paire(a1, a2)),
+            avec_libelle(mk_entry(company_id, today, paire(a1, a2)), "Trou 4"),
         )
         .await
         .unwrap();
@@ -3993,18 +4589,23 @@ mod tests {
         let (company_id, fy_id, admin, today) = setup(&pool).await;
         let (a1, a2) = two_accounts(&pool, company_id).await;
 
+        // L'objet est la numérotation concurrente, non le doublon (Story 53-1a) : les
+        // deux créations sont identiques à dessein, la politique `Confirmed` lève le
+        // refus de doublon (des libellés distincts conviendraient aussi).
         let (g, d) = tokio::join!(
-            create(
+            create_with_policy(
                 &pool,
                 fy_id,
                 Acteur::utilisateur(admin),
-                mk_entry(company_id, today, paire(a1, a2))
+                mk_entry(company_id, today, paire(a1, a2)),
+                DuplicatePolicy::Confirmed
             ),
-            create(
+            create_with_policy(
                 &pool,
                 fy_id,
                 Acteur::utilisateur(admin),
-                mk_entry(company_id, today, paire(a1, a2))
+                mk_entry(company_id, today, paire(a1, a2)),
+                DuplicatePolicy::Confirmed
             ),
         );
 
@@ -4336,7 +4937,7 @@ mod tests {
                 company_id,
                 origine.entry.id,
                 Acteur::utilisateur(admin),
-                jour,
+                CancellationDating::Today(jour),
             )
             .await
             .unwrap();
@@ -4934,7 +5535,7 @@ mod tests {
 
         // Créer 3 écritures à la même date.
         for _ in 0..3 {
-            create(
+            create_with_policy(
                 &pool,
                 fy_id,
                 Acteur::utilisateur(admin_user_id),
@@ -4958,6 +5559,8 @@ mod tests {
                         },
                     ],
                 ),
+                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                DuplicatePolicy::Confirmed,
             )
             .await
             .unwrap();
@@ -5334,7 +5937,7 @@ mod tests {
         let (a1, a2) = two_accounts(&pool, company_id).await;
 
         // Créer 2 écritures Banque + 1 Ventes.
-        for _ in 0..2 {
+        for i in 0..2 {
             let mut e = mk_entry(
                 company_id,
                 today,
@@ -5356,6 +5959,8 @@ mod tests {
                 ],
             );
             e.journal = CoreJournal::Banque.into();
+            // Libellés distincts : le test filtre par journal, non par doublon (53-1a).
+            e.description = format!("Banque {i}");
             create(&pool, fy_id, Acteur::utilisateur(admin_user_id), e)
                 .await
                 .unwrap();
@@ -5404,7 +6009,7 @@ mod tests {
 
         // Créer 5 écritures.
         for _ in 0..5 {
-            create(
+            create_with_policy(
                 &pool,
                 fy_id,
                 Acteur::utilisateur(admin_user_id),
@@ -5428,6 +6033,8 @@ mod tests {
                         },
                     ],
                 ),
+                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                DuplicatePolicy::Confirmed,
             )
             .await
             .unwrap();
@@ -5480,7 +6087,7 @@ mod tests {
         let (a1, a2) = two_accounts(&pool, company_id).await;
 
         for _ in 0..3 {
-            create(
+            create_with_policy(
                 &pool,
                 fy_id,
                 Acteur::utilisateur(admin_user_id),
@@ -5504,6 +6111,8 @@ mod tests {
                         },
                     ],
                 ),
+                // Story 53-1a : écritures identiques à dessein (décor), politique Confirmed.
+                DuplicatePolicy::Confirmed,
             )
             .await
             .unwrap();
@@ -6270,7 +6879,7 @@ mod tests {
                 company_id,
                 origine.entry.id,
                 Acteur::utilisateur(admin_user_id),
-                today,
+                CancellationDating::Today(today),
             )
             .await
             .expect("la contre-passation doit réussir dans la transaction");

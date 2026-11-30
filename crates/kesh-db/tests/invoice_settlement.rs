@@ -672,7 +672,7 @@ async fn un_reglement_ne_precede_pas_sa_facture(pool: MySqlPool) {
 // ===========================================================================
 
 use kesh_db::errors::{DbError, ReversalBlocker, SettlementCancelBlocker};
-use kesh_db::repositories::journal_entries::{self, ReversalAuthority};
+use kesh_db::repositories::journal_entries::{self, CancellationDating, ReversalAuthority};
 use kesh_db::repositories::settlement_cancellation::settlement_entry_cancel_blocker;
 use kesh_db::repositories::{accounts, companies, credit_notes, fiscal_years};
 
@@ -761,7 +761,8 @@ async fn count(pool: &MySqlPool, sql: &str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.expect(sql)
 }
 
-/// ⛔ **Le geste nominal** : contre-passation datée du jour, ligne retirée,
+/// ⛔ **Le geste nominal** : contre-passation datée du règlement (Story 63-1 ;
+/// datée du jour avant la v0.21.0), ligne retirée,
 /// facture remise « à régler », deux lignes d'audit — et l'écriture d'origine
 /// comme sa contre-passation deviennent définitivement intouchables.
 #[sqlx::test(migrations = "./test-schema")]
@@ -782,7 +783,6 @@ async fn annuler_l_unique_reglement_remet_la_facture_a_regler(pool: MySqlPool) {
         seeded.company_id,
         inv_id,
         sid,
-        crate::jour::aujourd_hui_test(),
     )
     .await
     .expect("annulation");
@@ -881,7 +881,6 @@ async fn annuler_un_reglement_parmi_deux(pool: MySqlPool) {
         seeded.company_id,
         inv_id,
         s2,
-        crate::jour::aujourd_hui_test(),
     )
     .await
     .expect("annulation");
@@ -962,7 +961,6 @@ async fn residuel_reste_nul_laisse_paid_at(pool: MySqlPool) {
         seeded.company_id,
         inv_id,
         s1,
-        crate::jour::aujourd_hui_test(),
     )
     .await
     .expect("annulation");
@@ -988,26 +986,12 @@ async fn double_annulation_rend_not_found(pool: MySqlPool) {
         inv_id,
         sid,
     );
-    invoice_settlements_write::cancel_settlement(
-        &pool,
-        args.0,
-        args.1,
-        args.2,
-        args.3,
-        crate::jour::aujourd_hui_test(),
-    )
-    .await
-    .expect("première");
-    let err = invoice_settlements_write::cancel_settlement(
-        &pool,
-        args.0,
-        args.1,
-        args.2,
-        args.3,
-        crate::jour::aujourd_hui_test(),
-    )
-    .await
-    .expect_err("seconde");
+    invoice_settlements_write::cancel_settlement(&pool, args.0, args.1, args.2, args.3)
+        .await
+        .expect("première");
+    let err = invoice_settlements_write::cancel_settlement(&pool, args.0, args.1, args.2, args.3)
+        .await
+        .expect_err("seconde");
     assert!(matches!(err, DbError::NotFound), "got {err:?}");
 }
 
@@ -1028,7 +1012,7 @@ async fn socle_l_autorite_ne_leve_que_son_reglement(pool: MySqlPool) {
         e1,
         Acteur::utilisateur(seeded.admin_user_id),
         ReversalAuthority::ClientSettlement { settlement_id: s2 },
-        crate::jour::aujourd_hui_test(),
+        CancellationDating::Today(crate::jour::aujourd_hui_test()),
     )
     .await
     .expect_err("l'autorité de s2 ne couvre pas l'écriture de s1");
@@ -1062,7 +1046,7 @@ async fn socle_la_precedence_se_poursuit_apres_le_motif_leve(pool: MySqlPool) {
         entry_id,
         Acteur::utilisateur(seeded.admin_user_id),
         ReversalAuthority::ClientSettlement { settlement_id: sid },
-        crate::jour::aujourd_hui_test(),
+        CancellationDating::Today(crate::jour::aujourd_hui_test()),
     )
     .await
     .expect_err("un règlement rapproché ne se contre-passe pas");
@@ -1098,7 +1082,7 @@ async fn le_geste_se_compose_et_s_annule_avec_sa_transaction(pool: MySqlPool) {
             inv_id,
             sid,
             Acteur::utilisateur(seeded.admin_user_id),
-            crate::jour::aujourd_hui_test(),
+            CancellationDating::Today(crate::jour::aujourd_hui_test()),
         )
         .await
         .expect("annulation dans la transaction");
@@ -1173,7 +1157,6 @@ async fn une_autre_societe_ne_peut_pas_annuler(pool: MySqlPool) {
         other,
         inv_id,
         sid,
-        crate::jour::aujourd_hui_test(),
     )
     .await
     .expect_err("autre société");
@@ -1183,7 +1166,7 @@ async fn une_autre_societe_ne_peut_pas_annuler(pool: MySqlPool) {
         &mut conn,
         other,
         sid,
-        crate::jour::aujourd_hui_test(),
+        CancellationDating::Today(crate::jour::aujourd_hui_test()),
     )
     .await
     .expect_err("autre société — lecture");
@@ -1217,6 +1200,19 @@ const RANGS: [SettlementCancelBlocker; 6] = [
     SettlementCancelBlocker::MatchedBankTransaction,
     SettlementCancelBlocker::AccountArchived,
     SettlementCancelBlocker::NoOpenFiscalYearToday,
+];
+
+/// Story 53-6a (#1674, AC-13) — les six rangs **sous la datation
+/// `OriginDate`** (le dé-rapprochement) : `PeriodLocked` prend la place du
+/// rang 5, qui y est inatteignable (l'exercice de l'écriture, ouvert, couvre sa
+/// date) et sort des cas.
+const RANGS_ORIGINE: [SettlementCancelBlocker; 6] = [
+    SettlementCancelBlocker::InvoiceCredited,
+    SettlementCancelBlocker::FiscalYearClosed,
+    SettlementCancelBlocker::DocumentLetteringInClosedPeriods,
+    SettlementCancelBlocker::MatchedBankTransaction,
+    SettlementCancelBlocker::AccountArchived,
+    SettlementCancelBlocker::PeriodLocked,
 ];
 
 /// Monte un règlement qui porte exactement les motifs de `motifs`, par les
@@ -1345,6 +1341,24 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
             .await
             .expect("rattacher le règlement");
     }
+    if motifs.contains(&SettlementCancelBlocker::PeriodLocked)
+        && !motifs.contains(&SettlementCancelBlocker::DocumentLetteringInClosedPeriods)
+    {
+        // Story 53-6a (AC-13) — le rang seul : le règlement PARTIEL de base
+        // (aucun groupe `document`), la borne posée sur sa date (`D − 10`),
+        // APRÈS l'avoir (la facture auxiliaire est datée `D − 20`). La paire
+        // 2 bis × `PeriodLocked` est l'état que le montage du 2 bis produit déjà
+        // (même borne), ci-dessus.
+        companies::lock_books(
+            pool,
+            seeded.admin_user_id,
+            seeded.company_id,
+            d - chrono::Duration::days(10),
+            today,
+        )
+        .await
+        .expect("verrou de période");
+    }
     if motifs.contains(&SettlementCancelBlocker::MatchedBankTransaction) {
         match_to_bank(
             pool,
@@ -1378,9 +1392,17 @@ async fn monter(pool: &MySqlPool, motifs: &[SettlementCancelBlocker]) -> (Seeded
     (seeded, inv_id, sid)
 }
 
-/// L'erreur que l'ÉCRITURE doit rendre pour un motif donné.
-fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError) -> bool {
+/// L'erreur que l'ÉCRITURE doit rendre pour un motif donné, sous la datation
+/// `Today` (`origine = false`) ou `OriginDate` (`origine = true`, Story 53-6a).
+fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError, origine: bool) -> bool {
     match motif {
+        // Story 53-6a — sous `OriginDate`, le socle refuse l'écriture datée de
+        // l'origine sous la borne ; sous `Today`, jamais produit (la queue ne
+        // l'évalue pas) — comme les motifs d'autres gestes.
+        SettlementCancelBlocker::PeriodLocked => {
+            origine && matches!(err, DbError::PeriodLocked { .. })
+        }
+        SettlementCancelBlocker::NoOpenFiscalYearToday if origine => false,
         SettlementCancelBlocker::InvoiceCredited
         | SettlementCancelBlocker::WriteOffExists
         | SettlementCancelBlocker::SupplierInvoiceNotPaid
@@ -1415,11 +1437,55 @@ fn ecriture_attendue(motif: SettlementCancelBlocker, err: &DbError) -> bool {
 /// plus fort, et l'écriture refuse pour CE MÊME motif.** C'est ce qui prouve
 /// que la lecture suit l'écriture — en particulier la paire 4-5, où le socle
 /// contrôle les comptes archivés avant l'exercice du jour.
+///
+/// Story 63-1 (AC-11) : la queue sous `Today` reste testée (D7, #1759), mais le
+/// geste de la fiche ne la reçoit plus — la branche `Today` clique par la forme
+/// `_in_tx` sous `Today`, comme la branche `OriginDate` ; le geste public est
+/// joué par [`s631_la_precedence_du_geste_de_la_fiche`].
 #[sqlx::test(migrations = "./test-schema")]
 async fn la_precedence_de_l_annulation_lecture_et_ecriture(pool: MySqlPool) {
-    let mut cas: Vec<Vec<SettlementCancelBlocker>> = RANGS.iter().map(|r| vec![*r]).collect();
-    for (i, fort) in RANGS.iter().enumerate() {
-        for faible in &RANGS[i + 1..] {
+    precedence(&pool, &RANGS, false, false).await;
+}
+
+/// Story 63-1 (#1752, AC-11, D2) — **le geste de la fiche**
+/// (`invoice_settlements_write::cancel_settlement`, sans date) refuse comme la
+/// lecture sous `OriginDate` annonce : une seule fonction pour lire et pour
+/// écrire, à la datation du geste. `PeriodLocked` est refusé par le socle
+/// (`DbError::PeriodLocked`). Tue M1 et M4 au niveau du dépôt.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s631_la_precedence_du_geste_de_la_fiche(pool: MySqlPool) {
+    precedence(&pool, &RANGS_ORIGINE, true, true).await;
+}
+
+/// Story 53-6a (#1674, AC-13) — **la même précédence sous `OriginDate`** : la
+/// lecture (`settlement_cancel_blocker`) et l'écriture
+/// (`cancel_settlement_in_tx`) reçoivent la datation du dé-rapprochement ;
+/// `PeriodLocked` est placé après `AccountArchived` (ordre réel du socle : les
+/// comptes archivés, étape 3, avant la création datée, étape 4). Tue M6 et M11
+/// au niveau de la queue.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s536a_la_precedence_sous_la_date_de_l_origine(pool: MySqlPool) {
+    precedence(&pool, &RANGS_ORIGINE, true, false).await;
+}
+
+/// Chaque rang de `rangs` seul, puis chaque paire, lus et écrits sous la
+/// datation `Today` ou `OriginDate` (`origine`) ; le clic par la forme `_in_tx`
+/// sous cette datation, ou — `public`, sous `OriginDate` seulement — par le geste
+/// de la fiche (Story 63-1).
+async fn precedence(
+    pool: &MySqlPool,
+    rangs: &[SettlementCancelBlocker; 6],
+    origine: bool,
+    public: bool,
+) {
+    assert!(
+        origine || !public,
+        "le geste de la fiche est daté de l'origine"
+    );
+    let pool = pool.clone();
+    let mut cas: Vec<Vec<SettlementCancelBlocker>> = rangs.iter().map(|r| vec![*r]).collect();
+    for (i, fort) in rangs.iter().enumerate() {
+        for faible in &rangs[i + 1..] {
             // ⛔ Paire EXCLUE, et nommée : `InvoiceCredited` × 2 bis n'existe
             // dans aucune donnée. Une facture créditée ET réglée a `Σ ≠ 0` sur
             // sa créance : aucun chemin n'y pose de groupe `document`
@@ -1441,13 +1507,18 @@ async fn la_precedence_de_l_annulation_lecture_et_ecriture(pool: MySqlPool) {
     for motifs in cas {
         let (seeded, inv_id, sid) = monter(&pool, &motifs).await;
         let attendu = motifs[0]; // ⚠️ `RANGS` est ordonné : le premier est le plus fort.
+        let dating = if origine {
+            CancellationDating::OriginDate
+        } else {
+            CancellationDating::Today(crate::jour::aujourd_hui_test())
+        };
 
         let mut conn = pool.acquire().await.unwrap();
         let lu = invoice_settlements_write::settlement_cancel_blocker(
             &mut conn,
             seeded.company_id,
             sid,
-            crate::jour::aujourd_hui_test(),
+            dating,
         )
         .await
         .expect("lecture");
@@ -1459,24 +1530,49 @@ async fn la_precedence_de_l_annulation_lecture_et_ecriture(pool: MySqlPool) {
         );
         if attendu == SettlementCancelBlocker::AccountArchived {
             assert_eq!(
-                lu.and_then(|h| h.2).as_deref(),
+                lu.as_ref().and_then(|h| h.2.as_deref()),
                 Some("1000"),
                 "le NUMÉRO du compte accompagne le motif"
             );
         }
 
-        let err = invoice_settlements_write::cancel_settlement(
-            &pool,
-            Acteur::utilisateur(seeded.admin_user_id),
-            seeded.company_id,
-            inv_id,
-            sid,
-            crate::jour::aujourd_hui_test(),
-        )
-        .await
-        .expect_err("l'annulation doit être refusée");
+        if attendu == SettlementCancelBlocker::PeriodLocked {
+            assert_eq!(
+                lu.as_ref().and_then(|h| h.2.clone()),
+                Some((crate::jour::aujourd_hui_test() - chrono::Duration::days(70)).to_string()),
+                "la BORNE accompagne le motif"
+            );
+        }
+
+        // La forme `_in_tx` sous la datation reçue, transaction annulée ; ou le
+        // geste de la fiche (R7), daté de l'origine depuis la Story 63-1.
+        let err = if !public {
+            let mut tx = pool.begin().await.unwrap();
+            let err = invoice_settlements_write::cancel_settlement_in_tx(
+                &mut tx,
+                seeded.company_id,
+                inv_id,
+                sid,
+                Acteur::utilisateur(seeded.admin_user_id),
+                dating,
+            )
+            .await
+            .expect_err("l'annulation doit être refusée");
+            tx.rollback().await.unwrap();
+            err
+        } else {
+            invoice_settlements_write::cancel_settlement(
+                &pool,
+                Acteur::utilisateur(seeded.admin_user_id),
+                seeded.company_id,
+                inv_id,
+                sid,
+            )
+            .await
+            .expect_err("l'annulation doit être refusée")
+        };
         assert!(
-            ecriture_attendue(attendu, &err),
+            ecriture_attendue(attendu, &err, origine),
             "écriture, motifs {motifs:?} : attendu {attendu:?}, reçu {err:?}"
         );
         assert_eq!(
@@ -1506,7 +1602,7 @@ async fn la_queue_commune_se_lit_sur_l_ecriture(pool: MySqlPool) {
             seeded.company_id,
             entry_id,
             None,
-            crate::jour::aujourd_hui_test()
+            CancellationDating::Today(crate::jour::aujourd_hui_test())
         )
         .await
         .unwrap(),
@@ -1520,7 +1616,7 @@ async fn la_queue_commune_se_lit_sur_l_ecriture(pool: MySqlPool) {
             seeded.company_id,
             entry_id,
             None,
-            crate::jour::aujourd_hui_test()
+            CancellationDating::Today(crate::jour::aujourd_hui_test())
         )
         .await
         .unwrap(),
@@ -1536,7 +1632,7 @@ async fn la_queue_commune_se_lit_sur_l_ecriture(pool: MySqlPool) {
         seeded.company_id + 999,
         entry_id,
         None,
-        crate::jour::aujourd_hui_test(),
+        CancellationDating::Today(crate::jour::aujourd_hui_test()),
     )
     .await
     .expect_err("autre société");
@@ -1561,9 +1657,13 @@ async fn la_queue_commune_se_lit_sur_l_ecriture(pool: MySqlPool) {
 /// (la clôture n'est pas validée), passe le rang 2, attend au verrou du socle…
 /// puis contre-passe un règlement d'exercice désormais clos.
 ///
-/// Le règlement est dans un exercice **autre** que celui du jour, pour que le
-/// verrou que le socle pose sur l'exercice du jour ne serve pas de garde par
-/// accident.
+/// Le règlement est dans un exercice **autre** que celui du jour. ⚠️ Story 63-1 :
+/// la contre-passation est datée du règlement — le socle verrouille alors
+/// l'exercice **du règlement** (non plus celui du jour), et, sans l'étape 2-bis,
+/// refuserait l'exercice clos par sa propre erreur (`DbError::FiscalYearClosed`,
+/// hors de la famille du geste). Le test attend le refus du **geste**
+/// (`SettlementNotCancellable`), que seul le verrou de l'étape 2-bis produit :
+/// sa preuve tient.
 #[sqlx::test(migrations = "./test-schema")]
 async fn une_cloture_concurrente_attend_l_annulation(pool: MySqlPool) {
     let (seeded, inv_id, sid) = monter(&pool, &[]).await;
@@ -1586,7 +1686,6 @@ async fn une_cloture_concurrente_attend_l_annulation(pool: MySqlPool) {
             company_id,
             inv_id,
             sid,
-            crate::jour::aujourd_hui_test(),
         )
         .await
     });
@@ -2002,7 +2101,7 @@ async fn rank_2_bis_sees_a_frozen_document_group(pool: MySqlPool) {
                 company_id,
                 entry_id,
                 None,
-                crate::jour::aujourd_hui_test(),
+                CancellationDating::Today(crate::jour::aujourd_hui_test()),
             )
             .await
             .expect("lecture")
@@ -2103,7 +2202,7 @@ async fn settlement_cancel_is_refused_under_a_frozen_lettering(pool: MySqlPool) 
                 &mut conn,
                 company_id,
                 sid,
-                crate::jour::aujourd_hui_test(),
+                CancellationDating::Today(crate::jour::aujourd_hui_test()),
             )
             .await
             .expect("lecture")
@@ -2123,7 +2222,6 @@ async fn settlement_cancel_is_refused_under_a_frozen_lettering(pool: MySqlPool) 
         seeded.company_id,
         inv_id,
         sid,
-        crate::jour::aujourd_hui_test(),
     )
     .await
     .expect_err("refusée");
@@ -2206,7 +2304,6 @@ async fn unreconcile_refuses_in_its_family_before_unlinking(pool: MySqlPool) {
         seeded.company_id,
         bt,
         Acteur::utilisateur(seeded.admin_user_id),
-        crate::jour::aujourd_hui_test(),
     )
     .await
     .expect_err("refusé");
@@ -2273,7 +2370,7 @@ async fn later_closed_year_group_is_refused(pool: MySqlPool) {
         &mut conn,
         seeded.company_id,
         sid,
-        crate::jour::aujourd_hui_test(),
+        CancellationDating::Today(crate::jour::aujourd_hui_test()),
     )
     .await
     .expect("lecture");
@@ -2289,7 +2386,6 @@ async fn later_closed_year_group_is_refused(pool: MySqlPool) {
         seeded.company_id,
         inv_id,
         sid,
-        crate::jour::aujourd_hui_test(),
     )
     .await
     .expect_err("refusée");
@@ -2423,7 +2519,6 @@ mod compte_bancaire_clos {
             seeded.company_id,
             inv_id,
             sid,
-            crate::jour::aujourd_hui_test(),
         )
         .await
         .expect("l'annulation d'un règlement vers un compte archivé doit passer");
@@ -2505,7 +2600,6 @@ mod compte_bancaire_clos {
                 company_id,
                 inv_id,
                 sid,
-                today,
             )
             .await
         });
@@ -2645,7 +2739,6 @@ async fn la_sortie_de_l_annulation_porte_la_facture_relue(pool: MySqlPool) {
         seeded.company_id,
         inv,
         settlement_id,
-        crate::jour::aujourd_hui_test(),
     )
     .await
     .expect("annulation");

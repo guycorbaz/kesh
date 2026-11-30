@@ -12,8 +12,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use kesh_db::errors::{
     AccountGroupReason, DbError, FxAccountField, FxAccountReason, ModificationGuard,
-    RejectedRevenueAccount, RevenueAccountRejection, ReversalBlocker, SettlementCancelBlocker,
-    UnvalidationBlocker,
+    ParentDesignation, RejectedRevenueAccount, RevenueAccountRejection, ReversalBlocker,
+    SettlementCancelBlocker, UnvalidationBlocker,
 };
 use kesh_i18n::{FluentArgs, I18nBundle, Locale};
 use serde::Serialize;
@@ -2578,7 +2578,7 @@ fn opening_complement_refusal_response(
             "error-opening-complement-retained-earnings-line",
             // Passe de textes de la 0.17.6 (#1029) : une phrase vraie sur les deux
             // routes qui la rendent (Soldes de départ, solde d'un compte bancaire).
-            format!("Le compte {account} est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d'ouverture, il ne reçoit pas de solde saisi."),
+            format!("Le compte {account} est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d’ouverture, il ne reçoit pas de solde saisi."),
         ),
         R::NotBalanceAccount => (
             StatusCode::BAD_REQUEST,
@@ -2916,7 +2916,7 @@ impl IntoResponse for AppError {
                 fiscal_year_name,
             } => {
                 let fallback = format!(
-                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 later_fiscal_year_closed_response(
                     "LATER_FISCAL_YEAR_CLOSED",
@@ -5335,26 +5335,103 @@ impl IntoResponse for AppError {
                         &t_args("error-account-parent-cycle", &fallback, &args),
                     )
                 }
+                // #1431 : refusé aussi à la création d'un sous-compte et à la
+                // réactivation, dont le message nomme le sous-compte archivé.
                 DbError::AccountParentHasEntries {
                     parent_account_id,
                     parent_number,
+                    reactivated_number,
                 } => {
                     let mut args = FluentArgs::new();
                     args.set("number", parent_number.clone());
-                    coded_response(
-                        StatusCode::CONFLICT,
-                        "ACCOUNT_PARENT_HAS_ENTRIES",
-                        t_args(
+                    let message = match reactivated_number {
+                        Some(child) => {
+                            args.set("child", child.clone());
+                            t_args(
+                                "error-account-reactivate-parent-has-entries",
+                                &format!(
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} porte des écritures ; un compte de groupe n'est pas imputable, et ce solde ne pourrait plus être corrigé. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        None => t_args(
                             "error-account-parent-has-entries",
                             &format!(
-                                "Le compte {parent_number} porte des écritures : y ranger ce compte le rendrait non imputable avec un solde qu'aucune saisie ne pourrait plus corriger. Choisissez un compte de groupe sans écriture."
+                                "Le compte {parent_number} porte des écritures : un compte de groupe n'est pas imputable, et ce solde ne pourrait plus être corrigé. Choisissez un compte de groupe sans écriture. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
                             ),
                             &args,
                         ),
+                    };
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "ACCOUNT_PARENT_HAS_ENTRIES",
+                        message,
                         serde_json::json!({
                             "parentAccountId": parent_account_id,
                             "parentNumber": parent_number,
                         }),
+                    )
+                }
+                // #1431 : un compte que la facturation emploie (réglages de
+                // facturation, compte de produit d'un article) ne devient pas
+                // parent — il passerait non imputable.
+                DbError::AccountParentDesignated {
+                    parent_account_id,
+                    parent_number,
+                    designation,
+                    reactivated_number,
+                } => {
+                    let mut args = FluentArgs::new();
+                    args.set("number", parent_number.clone());
+                    let message = match (&designation, &reactivated_number) {
+                        (ParentDesignation::InvoiceSettings(_), None) => t_args(
+                            "error-account-parent-designated-settings",
+                            &format!(
+                                "Le compte {parent_number} est désigné dans les paramètres de facturation : il doit rester imputable, ce qu'un compte de groupe n'est pas. Choisissez un autre compte de groupe, ou désignez d'abord un autre compte dans Administration → Facturation. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                            ),
+                            &args,
+                        ),
+                        (ParentDesignation::InvoiceSettings(_), Some(child)) => {
+                            args.set("child", child.clone());
+                            t_args(
+                                "error-account-reactivate-parent-designated-settings",
+                                &format!(
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est désigné dans les paramètres de facturation et doit rester imputable, ce qu'un compte de groupe n'est pas. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        (ParentDesignation::Product { product_name, .. }, None) => {
+                            args.set("product", product_name.clone());
+                            t_args(
+                                "error-account-parent-designated-product",
+                                &format!(
+                                    "Le compte {parent_number} est le compte de produit de l'article « {product_name} » : il doit rester imputable, ce qu'un compte de groupe n'est pas. Choisissez un autre compte de groupe, ou changez d'abord le compte de produit de l'article. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        (ParentDesignation::Product { product_name, .. }, Some(child)) => {
+                            args.set("product", product_name.clone());
+                            args.set("child", child.clone());
+                            t_args(
+                                "error-account-reactivate-parent-designated-product",
+                                &format!(
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est le compte de produit de l'article « {product_name} » et doit rester imputable, ce qu'un compte de groupe n'est pas. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                    };
+                    let mut details = designation.details();
+                    details["parentAccountId"] = serde_json::json!(parent_account_id);
+                    details["parentNumber"] = serde_json::json!(parent_number);
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "ACCOUNT_PARENT_DESIGNATED",
+                        message,
+                        details,
                     )
                 }
                 // Epic 46, décision du mainteneur du 2026-11-26 : un compte
@@ -5692,7 +5769,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -6240,9 +6317,22 @@ impl IntoResponse for AppError {
                             "settlement-cancel-blocked-account-archived",
                             "Un compte de ce règlement a été archivé : réactivez-le pour pouvoir annuler le règlement.",
                         ),
+                        // Inatteignable en production depuis la Story 63-1
+                        // (D7) : plus aucun geste ne passe `Today` à la queue ;
+                        // clé et repli gardés (issue #1759).
                         SettlementCancelBlocker::NoOpenFiscalYearToday => (
                             "settlement-cancel-blocked-no-fiscal-year",
                             "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce règlement.",
+                        ),
+                        // Story 63-1 (#1752, #1753, D5) — `PeriodLocked`, la clé
+                        // de l'écran (queue partagée). ⚠️ Inatteignable ICI :
+                        // le `match` de refus de chaque geste est une liste
+                        // fermée, et c'est le SOCLE qui refuse ce rang au clic,
+                        // avec sa propre erreur (`400 PERIOD_LOCKED`). La lecture
+                        // l'annonce (`cancelBlockedBy`), avec ce texte.
+                        SettlementCancelBlocker::PeriodLocked => (
+                            "settlement-cancel-blocked-period-locked",
+                            "Cette écriture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
                         ),
                         // Tête du dé-rapprochement : jamais produite par
                         // l'annulation d'un règlement ; son texte est celui
@@ -6408,6 +6498,12 @@ impl IntoResponse for AppError {
                 // ⚠️ Refuser est VOULU : supprimer une écriture qu'on a corrigée
                 // effacerait la correction. Rendu explicite plutôt que laissé
                 // remonter comme une violation de clé étrangère au message opaque.
+                // Story 53-1a (#1355, D1, D7) — le refus d'une écriture saisie en
+                // double. Toujours levable : `confirmable: true`. Le texte est
+                // celui de l'écran (clé `error-journal-entry-probable-duplicate`).
+                DbError::JournalEntryProbableDuplicate { existing } => {
+                    journal_entry_probable_duplicate_response(&existing)
+                }
                 DbError::EntryIsReversed => build_response(
                     StatusCode::CONFLICT,
                     "ENTRY_IS_REVERSED",
@@ -6478,13 +6574,16 @@ impl IntoResponse for AppError {
                     locked_through,
                     attempted,
                 } => {
+                    // #908 : le texte dit la date au format suisse `JJ.MM.AAAA` ;
+                    // les `details` ci-dessous restent en ISO (contrat client, #869).
+                    let verrou = kesh_i18n::format_date(&locked_through);
+                    let tentee = kesh_i18n::format_date(&attempted);
                     let fallback = format!(
-                        "Les écritures sont verrouillées jusqu'au {locked_through} ; \
-                         celle-ci est datée du {attempted}."
+                        "Les écritures sont verrouillées jusqu'au {verrou} ; celle-ci est datée du {tentee}."
                     );
                     let mut args = FluentArgs::new();
-                    args.set("lockedThrough", locked_through.to_string());
-                    args.set("attempted", attempted.to_string());
+                    args.set("lockedThrough", verrou);
+                    args.set("attempted", tentee);
                     // #869 (0.17.4) — les bornes du verrou en `details`, pour que
                     // l'écran les dise ; le message ne change pas. Les mêmes noms
                     // que le `failed[]` de l'acceptation par lot
@@ -6953,6 +7052,19 @@ fn reconciliation_cancel_blocked_text(
             "reconciliation-cancel-blocked-account-archived",
             "Un compte de l'écriture de ce rapprochement a été archivé : réactivez-le pour pouvoir annuler le rapprochement.",
         ),
+        // Story 53-6a (#1674, D5) — ATTEIGNABLE dans cette famille : les
+        // dé-rapprochements groupés (R4, R5) refusent eux-mêmes tout motif de la
+        // queue, celui-ci compris (`409 PERIOD_LOCKED`, sans `details`) ; pour
+        // les autres bras, c'est le socle qui le refuse au clic (`400`). Sans
+        // variable : l'écran ajoute la borne (`cancelBlockedLabel`).
+        SettlementCancelBlocker::PeriodLocked => (
+            "reconciliation-cancel-blocked-period-locked",
+            "L'écriture de ce rapprochement est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
+        ),
+        // Inatteignable pour le dé-rapprochement depuis la Story 53-6a : la
+        // contre-passation est datée de l'écriture, dont l'exercice, ouvert,
+        // couvre la date. Clé et repli conservés, le `match` reste exhaustif
+        // (la variante sert encore les gestes depuis la fiche).
         SettlementCancelBlocker::NoOpenFiscalYearToday => (
             "reconciliation-cancel-blocked-no-fiscal-year",
             "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler ce rapprochement.",
@@ -7002,9 +7114,20 @@ fn supplier_invoice_cancel_blocked_text(
             "supplier-invoices-cancel-blocked-account-archived",
             "Un compte de l'écriture d'achat de cette facture a été archivé : réactivez-le pour pouvoir annuler la facture.",
         ),
+        // Inatteignable depuis la Story 63-1 (D7) : l'annulation d'une facture
+        // est datée de l'achat, dont l'exercice, ouvert, couvre la date ; clé et
+        // repli gardés (issue #1759).
         SettlementCancelBlocker::NoOpenFiscalYearToday => (
             "supplier-invoices-cancel-blocked-no-fiscal-year",
             "Aucun exercice ouvert ne couvre la date du jour : créez-le pour pouvoir annuler cette facture.",
+        ),
+        // Story 63-1 (#1754, D5) — la clé de l'écran. ⚠️ Inatteignable ICI : la
+        // liste fermée de `cancel_in_tx` ne l'admet pas, et c'est le SOCLE qui
+        // refuse ce rang au clic (`400 PERIOD_LOCKED`) ; la lecture l'annonce
+        // (`cancelBlockedBy`), avec ce texte.
+        SettlementCancelBlocker::PeriodLocked => (
+            "supplier-invoices-cancel-blocked-period-locked",
+            "L'écriture d'achat de cette facture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",
@@ -7082,6 +7205,39 @@ fn supplier_invoice_duplicate_response(
                 "internalNumber": existing.internal_number,
                 "status": existing.status,
                 "confirmable": confirmable,
+            },
+        }
+    });
+    (StatusCode::CONFLICT, Json(body)).into_response()
+}
+
+/// Le texte FR (repli) du refus de doublon à la **saisie d'une écriture** — clé
+/// `error-journal-entry-probable-duplicate` (Story 53-1a, D7) ; le même texte
+/// s'affiche à l'écran de la saisie. La conversion de devises (Story 53-1b)
+/// rend le même code, mais son écran a ses propres textes
+/// (`journal-entries-conversion-probable-duplicate-debit`, `-credit`), qui
+/// nomment la colonne.
+const JOURNAL_ENTRY_PROBABLE_DUPLICATE_FR: &str = "Une écriture identique existe déjà à cette date (même journal, même libellé, mêmes comptes et montants). Si c’est la même, ne l’enregistrez pas une seconde fois ; sinon, confirmez que ce n’est pas un doublon.";
+
+/// La réponse **409** d'un refus de doublon à la saisie d'une écriture (Story
+/// 53-1a, #1355, D1, D7) : `details : { journalEntryId, entryNumber, entryDate,
+/// confirmable }`, l'écriture **existante** ; `confirmable` vaut toujours `true`
+/// (Q4 : deux écritures identiques le même jour sont légitimes).
+fn journal_entry_probable_duplicate_response(
+    existing: &kesh_db::errors::ExistingJournalEntry,
+) -> Response {
+    let body = serde_json::json!({
+        "error": {
+            "code": "JOURNAL_ENTRY_PROBABLE_DUPLICATE",
+            "message": t(
+                "error-journal-entry-probable-duplicate",
+                JOURNAL_ENTRY_PROBABLE_DUPLICATE_FR,
+            ),
+            "details": {
+                "journalEntryId": existing.id,
+                "entryNumber": existing.entry_number,
+                "entryDate": existing.entry_date,
+                "confirmable": true,
             },
         }
     });
@@ -7954,6 +8110,29 @@ mod tests {
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["error"]["code"], "NOT_FOUND");
+    }
+
+    /// #908 — `PERIOD_LOCKED` : le message dit les dates au format suisse
+    /// `JJ.MM.AAAA`, les `details` restent en ISO. Dates **fixes** (les E2E
+    /// dérivent la borne de l'horloge). Sans bundle initialisé, `t_args` rend le
+    /// repli : ce test garde la mise en forme du repli, G9 son égalité avec le
+    /// catalogue.
+    #[tokio::test]
+    async fn period_locked_message_uses_swiss_dates_details_stay_iso() {
+        let resp = AppError::Database(DbError::PeriodLocked {
+            locked_through: chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+            attempted: chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+        })
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "PERIOD_LOCKED");
+        assert_eq!(
+            body["error"]["message"],
+            "Les écritures sont verrouillées jusqu'au 31.03.2026 ; celle-ci est datée du 15.01.2026."
+        );
+        assert_eq!(body["error"]["details"]["lockedThrough"], "2026-03-31");
+        assert_eq!(body["error"]["details"]["attempted"], "2026-01-15");
     }
 
     #[tokio::test]
