@@ -113,6 +113,29 @@ Confirmé : la variante `SmtpSendTimeout` (même 500, même `SMTP_SEND_FAILED`, 
 
 Verdict : remédier M1 à M3 (et les LOW dans le même lot), puis passe suivante (modèle différent).
 
+## Validation P5 (Haiku 5.5, contexte frais ; passe ciblée sur le commit `76f2a9764`) — 2026-11-30
+
+Lentille unique : la remédiation P4 (`76f2a9764`), contrôlée contre le code de `main` (`0865ab9f7`). Les symboles nouveaux (`SmtpSendTimeout`, `budget_de_lot`, `ECHEANCE_LOT`) sont absents du code, attendu : la story est `drafted`.
+
+Décompte : **0 CRITICAL / 0 HIGH / 0 MEDIUM / 4 LOW**. Axes exercés : M1 (AC 1, doc-comments du trait), M2 (D1, D3, T1, T2), M3 (D3, T2, pire cas), sites cités, pire cas du lot, contradictions AC/tâches. Non exercés : exécution des tests et mutations (interdit), recette visuelle, manuels (hors remédiation).
+
+Contrôles `grep -nF` (sorties) :
+- `"SmtpSendFailed"` sur `mail/mod.rs` : `:89` (« En cas d'échec → [`AppError::SmtpSendFailed`] ») et `:100` (« Échec → [`AppError::SmtpSendFailed`] ») : les deux sites existent, à réécrire selon T1.
+- `"SmtpSendTimeout"` et `"budget_de_lot"` et `"ECHEANCE_LOT"` sur `crates/` : aucune occurrence (attendu, à créer).
+- `"check_and_record((company.id, current_user.user_id))"` sur `invoice_email.rs` : `:1354` (le bloc rate-limit commence à `:1350`).
+- `"state.mailer.send_email(&email).await"` : `:1379`, `if let Err(e) = state.mailer.send_email(&email).await {`, bien dans `send_one_batch_reminder` (`:1217`).
+- `"pub mailer: Arc<dyn mail::Mailer>"` : `lib.rs:97`.
+- `"pour_test"` : `smtp.rs:117`, `pub fn pour_test(`.
+- `"SmtpSendFailed"` dans `errors.rs` : `:705` (l'enum), `:3434` (le bras de `match` de la réponse).
+
+Constats :
+- **L1 (site `:1351`)** : `invoice_email.rs:1351` est une ligne de commentaire (« envoi concurrent peut avoir consommé… ») du bloc rate-limit ; le contrôle du budget doit se placer avant `check_and_record`, à `:1354`. Écrire `:1350-1354` dans D3 et T2.
+- **L2 (décompte des modules)** : La ligne « Modules touchés » (Story) dit **trois** (`kesh-api`, `features/invoices`, `features/reminders`), mais « Fichiers » liste `frontend/src/lib/shared/utils/api-client.ts` (constantes, L3 de la P4) : **quatre** modules. Recompter (sous le seuil de cinq, sans conséquence sur la règle de splitting).
+- **L3 (T1 incomplet)** : T1 n'énumère ni le champ `lot` d'`Echeances` (D1, D3), ni la constante `ECHEANCE_LOT` de `mail/echeance.rs` (D3). Et la variante `SmtpSendTimeout` va dans l'enum à côté de `SmtpSendFailed` (`errors.rs:705`), non au bras de `match` (`:3434`, qui ne fait que la journaliser comme l'autre).
+- **L4 (pire cas)** : 60 s (contrôle à 59,9 s au plus tard) + 45 s (échéance d'envoi) + enregistrement (`record_reminder_email`, non mesuré, « quelques secondes ») ≈ 105 s + enregistrement, soit **environ 110 s < 120 s** : le pire cas tient, la marge est d'une quinzaine de secondes. La fiche ne compte pas le temps passé **avant** la boucle (`send_reminder_batch`, `invoice_email.rs:1134-1186` : société, niveaux, quotas, quelques requêtes SQL) ; il est faible, mais le chiffre doit dire ce qu'il compte.
+
+Vérifié, sans écart : M1 (AC 1 = `SmtpSendTimeout` ; T1 nomme `mail/mod.rs:89,100`), M2 (`budget_de_lot` dans D3, T1 et T2 ; injection par `SmtpMailer::pour_test` et `Echeances { lot, .. }` dans D3 et AC 4), M3 (contrôle après le rendu et avant `check_and_record` dans D3, T2 et les notes de D3 ; 120 s maintenu, cohérent avec D2 et AC 5), aucune contradiction AC/tâches nouvelle.
+
 ## Dev Agent Record / Change Log
 
 ### Change Log

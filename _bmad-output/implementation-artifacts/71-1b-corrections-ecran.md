@@ -111,6 +111,24 @@ Confirmé : `try_days` est juste (sans effet pour des `i32` sommés en `i64`, ma
 
 Verdict : remédier M1 (manuel d'administration), corriger les LOW dans le même lot, puis passe suivante ; la remédiation ne touche que la fiche et le manuel visé : une passe ciblée suffit.
 
+## Validation P5 (Haiku 5.5, contexte frais ; passe ciblée sur le commit `76f2a9764`) — 2026-11-30
+
+Lentille unique : la remédiation P4 (`76f2a9764`), contrôlée contre le code de `main` (`0865ab9f7`). Aucun symbole de cette story n'existe encore dans le code, attendu : la story est `drafted`.
+
+Décompte : **0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW**. Axes exercés : M1 (AC 3, T1, D1, sites du manuel et du code), section « Validation P3 » comparée à `8e497ec5c` (`diff` du bloc entier : identique), cohérence AC/tâches/Fichiers. Non exercés : exécution des tests et mutations (interdit), recette visuelle, manuels de/en/it (inexistants).
+
+Contrôles `grep -nF` (sorties) :
+- `"admin-manual.tex"`, sites `:1610` (puce « Délai ») et `:1617` (« La période de grâce… ») : les deux lignes existent.
+- `"1825"`, `"1 825"`, `"825"` sur `docs/manual/fr/admin-manual.tex` : aucune occurrence.
+- `"DELAY_MAX_DAYS"` et `"try_days"` sur `crates/` : aucune occurrence (attendu, à créer).
+- `diff` de la section « Validation P3 » (bloc entier, jusqu'à la section suivante) entre la fiche et `git show 8e497ec5c:` : aucune différence.
+
+Constats :
+- **L1 (M1 de la P4, « dit »)** : la remédiation écrit que le manuel d'administration « dit » déjà que chaque valeur va jusqu'à 1 825 jours et qu'un champ vidé est refusé. Faux aujourd'hui : aucune occurrence de `825` dans le manuel. Les sites `:1610` et `:1617` sont justes et la cible est bien AC 3 et T1 (« doit dire » ; le grep de l'AC 3 échoue tant que la story n'est pas faite). Lire « doit dire » à la place de « dit ».
+- **L2 (Fichiers)** : AC 3, T1 et la section M1 de la P4 placent la phrase dans `admin-manual.tex`, mais la liste « Fichiers » ne nomme que `docs/manual/fr/user-manual.tex`. Ajouter `docs/manual/fr/admin-manual.tex` (le partage des fichiers se déclare au kickoff, `CLAUDE.md`, § Fusions et fichiers communs).
+
+Vérifié, sans écart : M1 de la P4 (`:1610` et `:1617` existent ; AC 3, T1 et le grep de l'AC 3 désignent le manuel d'administration, et non plus le manuel utilisateur `:2114`) ; la Décision D1 (1 825 jours, `try_days`, `checked_add_signed`) reste cohérente avec AC 2 et T1 ; aucune contradiction AC/tâches nouvelle.
+
 ## Dev Agent Record / Change Log
 
 ### Change Log
