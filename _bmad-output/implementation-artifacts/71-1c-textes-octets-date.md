@@ -31,6 +31,45 @@ Passe complète, contexte frais (Sonnet 5.5), au code `0865ab9f7`. **Décompte :
 
 **Axes exercés** : réalité de #1769 et #1789 (aucune règle métier cachée : texte et affichage) ; « octets » dans les quatre `messages.ftl` (`fr-CH:653`, autres `:659`) et le repli (`invoice-number-format.ts:310`) ; décompte `:252` et `ALLOWED_CHAR_RE:29` (ASCII, donc exact) ; `formatSwissDate` (`swiss-date.ts:67`, rend l'entrée telle quelle si non ISO) et `settings/+page.svelte:1138-1140`, `:1161` sans affichage ; trois modules ; recette visuelle (contrôles et états suffisants) ; manuel FR et PDF (`user-manual.tex:1784` et le PDF disent déjà « plus de 64 octets » ; l'exemple « 31 mars 2026 » `:885` est cohérent ; aucun texte du manuel ne cite le message). **Non exercés** : exécution des tests (interdite), E2E, manuels DE/IT/EN.
 
+## Validation P2 (ciblée)
+
+Passe ciblée, contexte frais (Haiku 5.5), lentille unique : remédiation de la Validation P1 (M1, L1, L2), au commit `12d442f86`. **Décompte : 0 finding CRITICAL, HIGH ou MEDIUM ; 2 LOW.**
+
+**Remédiation vérifiée** :
+
+- **M1** (AC 3, T2) : la fiche prescrit le mock interpolant de `settings-page.test.ts:15-16`. Le fichier réel est `frontend/src/routes/(app)/settings/settings-page.test.ts` (la fiche ne donne pas le chemin). Lignes 15-16 : `i18nMsg: (_key: string, fallback: string) => fallback,` ; commentaire `:1426` confirmé.
+- **L1** (AC 2) : un seul test, sur le repli. Vérifié : `invoice-number-format.test.ts` ne contient aucun `vi.mock` ; `i18nMsg` (`frontend/src/lib/shared/utils/i18n.svelte.ts:19`) rend le repli quand `_messages` est vide.
+- **L2** (T3) : `crates/kesh-qrbill/src/pdf.rs:392` existe (« `MAX_RENDERED_LEN = 64` caractères »).
+
+**Contrôles** (sorties de `grep -nF`, état actuel du code, T1 et T2 non encore faits) :
+
+```
+$ grep -nF "invoices-format-error-rendered-too-long" crates/kesh-i18n/locales/*/messages.ftl
+en-CH/messages.ftl:659 ... "...({ $len }-character number (max { $max })"
+de-CH/messages.ftl:659 ... "... mit { $len } Zeichen erzeugen (max. { $max })"
+it-CH/messages.ftl:659 ... "... un numero di { $len } caratteri (max { $max })"
+fr-CH/messages.ftl:653 ... "... un numéro de { $len } caractères (max { $max })"
+$ grep -nF "invoices-format-error-rendered-too-long" frontend/src/lib/features/invoices/invoice-number-format.ts
+invoice-number-format.ts:309 (clé) ; repli à la ligne 310 (« caractères (max »)
+$ grep -nF "{ \$" "frontend/src/routes/(app)/settings/settings-page.test.ts"
+(aucune sortie : aucune assertion sur un littéral à recontrôler pour T2)
+$ grep -nF "64 caractères" crates/kesh-qrbill/src/pdf.rs
+crates/kesh-qrbill/src/pdf.rs:3826 (voir L-B)
+```
+
+Les quatre lignes de catalogue disent encore « caractères », « Zeichen », « caratteri » ou « character » : c'est l'état attendu avant T1, non une régression. La clé n'est pas nouvelle (`sitesTotal` inchangé).
+
+**Findings** :
+
+- **L-A (LOW) — AC 3 au présent.** L'AC 3 écrit que le mock de `settings-page.test.ts:15-16` « interpole `{ $x }` », alors qu'il ne le fait pas encore : c'est la cible de T2. Remède textuel : « doit interpoler » ou « interpolera ». Corrigeable dans la story, sans passe de plus.
+- **L-B (LOW) — second site non cité.** `crates/kesh-qrbill/src/pdf.rs:3826` porte aussi « Le numéro de facture peut atteindre 64 caractères » (doc-comment, même défaut caractères/octets). T3 et L2 ne citent que `:392`, dont le texte porte des backticks et échappe au grep littéral. Hors des trois modules : à ajouter à l'issue de propagation, non corrigé ici.
+
+**Cohérence AC/tâches** : aucune contradiction. AC 1 ↔ T1, AC 2 ↔ T1 (test neuf), AC 3 ↔ T2, AC 4 (aucune clé neuve, aucune migration) compatible avec T1 à T3.
+
+**Axes exercés** : textes des quatre `messages.ftl` (grep) ; repli `invoice-number-format.ts:309-310` ; `settings/+page.svelte:1138-1140` (ligne 1138 = `{#if data?.company.booksLockedThrough}`, `:1140` passe la date brute, `formatSwissDate` non importé) ; mock `i18nMsg` et mécanique d'interpolation (`i18n.svelte.ts:19`) ; `pdf.rs:392` et `:3826` ; cohérence AC/tâches ; propagation du symptôme « 64 caractères » en tant que formulation seule (`grep -nF`).
+
+**Non exercés** : L3 de la Validation P1 (estimation `{FY}` en `invoice-number-format.ts:258`) ; propagation du symptôme par valeur sur tout le dépôt (un grep ciblé seulement) ; build, tests et E2E (interdits) ; manuels ; aucune commande `gh` d'écriture.
+
 ## Décisions
 
 - **D1 — #1769 : dire « octets », sans toucher au décompte.** Message : fr « … un numéro de { $len } octets (max { $max }) », de « … { $len } Bytes … », it « … { $len } byte … », en « … { $len }-byte number … » ; même texte pour le repli `invoice-number-format.ts:310`. Le texte reste juste pour le refus au rendu (`invoice_format.rs:393`, `out.len()` en octets, un nom d'exercice non ASCII étant possible). Le mot « octets » est déjà celui du message voisin `invoices-format-error-too-long` (`:654`).
