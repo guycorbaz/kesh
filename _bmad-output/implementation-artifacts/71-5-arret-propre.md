@@ -1,0 +1,67 @@
+# Story 71-5-arret-propre : Arrêt propre de kesh-api sur SIGTERM et Ctrl-C (#1807)
+
+Status: ready-for-dev (fiche écrite le 2026-11-30, Sonnet 5.5 ; validation P1 faite et remédiée, voir plus bas)
+
+## Story
+
+En tant qu'**administrateur** d'une installation Docker,
+je veux que **`docker compose stop`, une mise à jour ou un gestionnaire de conteneurs arrêtent Kesh en quelques secondes, sans couper une opération en cours**,
+afin de ne plus attendre le SIGKILL de Docker et de ne plus risquer un fichier de sauvegarde tronqué.
+
+- Issue : [#1807](https://github.com/guycorbaz/kesh/issues/1807) (P2). **Epic 71**, release du vendredi 2026-12-04.
+- **Aucune migration, aucun changement d'API, aucune clé i18n.** Code (`kesh-api`), `docker-compose*.yml`, manuel d'administration (`.tex` seul, les PDF se régénèrent à la release).
+- Modules touchés : `kesh-api` seul (plus une ligne d'inscription dans `kesh-db/tests/test_schema_guard.rs`, voir tâche 5).
+
+## Constat au code (2026-11-30)
+
+- `crates/kesh-api/src/main.rs` : `axum::serve(...).await` sans `with_graceful_shutdown` ; aucun `signal`/`ctrl_c` (`grep -nE "with_graceful_shutdown|SignalKind|ctrl_c" crates/kesh-api/src` : vide).
+- `Dockerfile` : `CMD ["./kesh-api"]` en forme exec, donc le binaire est le **PID 1** : sans gestionnaire, le noyau ignore SIGTERM. Aucun `STOPSIGNAL`, aucun `init`.
+- `docker-compose.yml`, `docker-compose.prod.yml`, `docker-compose.dev.yml` : ni `init: true` ni `stop_grace_period` (défaut Docker : 10 s).
+- Tâches de fond : `auto_backup::spawn(state)` (boucle `interval_at` de 5 min, chaque tour dans son propre `tokio::spawn`) et `exchange_rates::spawn(state)` (sommeil jusqu'au prochain réveil, hors `KESH_TEST_MODE`). Les deux rendent `()` et ne s'arrêtent jamais. Gardes lexicales existantes : `auto_backup::tests::lancement_par_main_seulement` (une occurrence de `auto_backup::spawn(` dans `main.rs`, zéro dans `lib.rs`) et son homologue `exchange_rates::tests::lancement_par_main_seulement` (le lancement suit un `if !` portant `test_mode`).
+- **Écriture des sauvegardes : déjà atomique.** `routes::admin::write_backup_file` écrit `<nom>.keshbackup.partial` (`create_new`, 0600), `sync_all`, vérifie que le nom final est libre, puis `rename`. Un arrêt brutal laisse au pire un `.partial`, jamais un `.keshbackup` tronqué ; `auto_backup` supprime les `.partial` abandonnés au tour suivant (`PARTIEL_ABANDONNE_APRES`) et l'écrit lui-même en « angle mort assumé » (« Pas d'arrêt gracieux »). La sauvegarde avant mise à jour (`pre_upgrade_backup`) passe par la même fonction. **Le point 2 de l'issue (« à vérifier au code ») est donc vérifié : rien à changer côté écriture.**
+- Un tour de sauvegarde tourne dans un `spawn_blocking` (écriture du zip) : il ne s'annule pas, il se termine ou il est interrompu avec le processus.
+
+## Décisions
+
+- **D1 — Signal.** SIGTERM et SIGINT (Ctrl-C) sous Unix ; Ctrl-C seul ailleurs (`cfg(not(unix))`). L'écoute vit dans un module `crates/kesh-api/src/arret.rs` (fonction `attendre_signal()`), testable et documenté.
+- **D2 — Un jeton d'arrêt commun.** `tokio_util::sync::CancellationToken` (déjà dans les dépendances, module `sync` sans fonctionnalité). Il se déclenche au signal ; le serveur et les deux tâches de fond l'observent.
+- **D3 — Délai borné : 8 s** (`DELAI_ARRET`, constante), inférieur aux 10 s de Docker. Il couvre **l'ensemble** : requêtes en cours puis fin des tâches de fond. Passé le délai, on journalise un avertissement et le processus sort quand même, **avec le code 0** (l'arrêt demandé a eu lieu). Raison : une connexion longue (flux, client lent) fait attendre `with_graceful_shutdown` indéfiniment.
+- **D4 — Tâches de fond.** Elles reçoivent le jeton et rendent leur `JoinHandle`. Le jeton n'est observé qu'**entre** deux tours (à l'attente du tick ou du réveil) : un tour commencé va à son terme ; `main` attend les handles dans la limite de D3. Une sauvegarde qui dépasse le délai est abandonnée avec le processus : c'est un `.partial`, nettoyé au tour suivant (aucun fichier tronqué sous le nom final).
+- **D5 — Les gardes lexicales restent vraies** : `auto_backup::spawn(` et `exchange_rates::spawn(` restent écrits tels quels dans `main.rs` (une fois chacun), le second sous `if !test_mode`.
+- **D6 — Compose.** `init: true` ajouté au service `kesh-api` des trois fichiers `docker-compose*.yml` : défense en profondeur (un init Docker relaie les signaux et récolte les orphelins), le correctif réel étant le gestionnaire. Pas de `tini` dans l'image, pas de `STOPSIGNAL` (SIGTERM est le défaut).
+- **D7 — Manuel.** Une phrase au manuel d'administration français (`docs/manual/fr/admin-manual.tex`), à l'endroit des opérations courantes (arrêt, redémarrage) : Kesh s'arrête sur SIGTERM, termine les requêtes en cours, au plus 8 s ; une sauvegarde interrompue laisse un fichier `.partial` jamais pris pour une sauvegarde. Les manuels DE/IT/EN n'existent que par un `README.md` : rien à y faire.
+
+## Critères d'acceptation
+
+- **AC1.** Le binaire qui reçoit SIGTERM sort avec le code **0** en moins de 8 s ; idem pour SIGINT. (Tests : `crates/kesh-api/tests/arret_propre.rs`.)
+- **AC2.** Un signal reçu : le serveur cesse d'accepter, laisse finir les requêtes en cours, dans la limite de `DELAI_ARRET` ; passé ce délai, il sort quand même (code 0, avertissement journalisé).
+- **AC3.** `auto_backup` et `exchange_rates` s'arrêtent à la réception du jeton (entre deux tours) ; un tour commencé n'est pas interrompu par le jeton.
+- **AC4.** Aucun `.keshbackup` tronqué : l'écriture reste `.partial` puis renommage (inchangée, vérifiée au code et par le test existant `write_backup_file_*`).
+- **AC5.** `init: true` figure au service `kesh-api` de `docker-compose.yml`, `docker-compose.prod.yml` et `docker-compose.dev.yml`.
+- **AC6.** Le manuel d'administration (`.tex`) dit comment Kesh s'arrête ; le commentaire « Pas d'arrêt gracieux » d'`auto_backup.rs` est réécrit.
+- **AC7.** Les deux gardes lexicales `lancement_par_main_seulement` passent sans modification de leur logique.
+
+## Tâches
+
+1. `arret.rs` : `DELAI_ARRET`, `attendre_signal()` ; `pub mod arret;` à `lib.rs`. Tests unitaires de ce qui se teste sans signal (le délai est inférieur à 10 s).
+2. `auto_backup::spawn` et `exchange_rates::spawn` : paramètre `CancellationToken`, retour `JoinHandle<()>`, `select!` entre l'attente et `arret.cancelled()`.
+3. `main.rs` : jeton, tâche d'écoute qui le déclenche, `with_graceful_shutdown`, borne de D3, attente des handles, sortie 0.
+4. `init: true` dans les trois compose.
+5. Test du binaire `arret_propre.rs` : base éphémère `#[sqlx::test(migrations = false)]` (le binaire joue le vrai `MIGRATOR`), port libre, lancement par `std::process::Command` (sortie dans un fichier), attente de `/health`, **signal envoyé au seul PID lancé** (`kill -TERM <pid>`), attente bornée du code de sortie. Le fichier s'inscrit à `ALLOWED_REAL_MIGRATOR_FILES` (`test_schema_guard.rs`).
+6. Manuel d'administration (`.tex`), commentaire d'`auto_backup.rs`, CHANGELOG non touché (assemblé à l'intégration depuis les *Notes de version* ci-dessous).
+
+## Notes de version
+
+Kesh s'arrête désormais proprement sur SIGTERM : `docker compose stop` ne attend plus le délai de Docker. Les requêtes en cours se terminent (8 s au plus) ; une sauvegarde interrompue ne laisse jamais de fichier `.keshbackup` tronqué. Aucune migration.
+
+## Validation P1
+
+(Section remplie à l'étape 2.)
+
+## Change Log
+
+- 2026-11-30 : fiche créée (Sonnet 5.5).
+
+## Dev Agent Record
+
+(À remplir au développement.)
