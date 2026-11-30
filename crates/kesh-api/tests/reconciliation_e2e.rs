@@ -12166,3 +12166,321 @@ async fn accepting_a_rule_to_a_foreign_currency_account_is_refused_in_failed(poo
     assert_eq!(failed[0]["details"]["currency"], "USD");
     assert_eq!(tx_status(&pool, tx).await, "pending", "rien d'écrit");
 }
+
+// ============================================================
+// Story 67-1a (#401, P1) — frais de rappel encaissés au rapprochement
+//
+// Le rapprochement propose `reste dû` ou `reste dû + frais` EXACT, jamais un
+// montant intermédiaire (D6, H2) ; un paiement `R + F` solde la facture et passe
+// la part de frais en produit (D3). Une règle d'affectation ne prend jamais la
+// place d'une facture que le paiement dépasse sans atteindre `R + F` (H1).
+// ============================================================
+
+/// Désigne le compte de produit des frais de rappel (3490, produit) pour la
+/// société. Rend son id.
+async fn designate_fee_account_671(pool: &MySqlPool, company_id: i64) -> i64 {
+    let id = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type, active, postable) \
+         VALUES (?, '3490', 'Frais de rappel', 'Revenue', 1, 1)",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .expect("compte 3490")
+    .last_insert_id() as i64;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(id)
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+/// Pose un rappel `(niveau, frais)` sur la facture ; rend son id.
+async fn add_reminder_671(
+    pool: &MySqlPool,
+    company_id: i64,
+    invoice_id: i64,
+    level: i16,
+    fee: Decimal,
+) -> i64 {
+    sqlx::query(
+        "INSERT INTO invoice_reminders \
+         (company_id, invoice_id, level_number, fee_amount, sent_at, channel, subject, body) \
+         VALUES (?, ?, ?, ?, '2026-05-10 09:00:00', 'manual', 'Rappel', 'Rappel')",
+    )
+    .bind(company_id)
+    .bind(invoice_id)
+    .bind(level)
+    .bind(fee)
+    .execute(pool)
+    .await
+    .expect("rappel")
+    .last_insert_id() as i64
+}
+
+/// Accepte une règle d'affectation pour une transaction ; rend le corps.
+async fn accept_rule_671(
+    app: &TestApp,
+    ctx: &CompanyCtx,
+    tx_id: i64,
+    rule: &Value,
+    account: i64,
+) -> Value {
+    let resp = app
+        .client
+        .post(app.url("/api/v1/reconciliation/accept"))
+        .bearer_auth(&ctx.jwt)
+        .json(&serde_json::json!({
+            "bankAccountId": ctx.bank_account_id,
+            "proposals": [{
+                "type": "rule", "bankTransactionId": tx_id,
+                "ruleId": rule["id"], "counterpartyAccountId": account,
+            }],
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    resp.json().await.unwrap()
+}
+
+/// AC 1, 3, 9 — `R + F` exact : proposé (score de montant 1), accepté, une écriture
+/// banque 120 / créance 100 / produit 20 ; trace `fee_amount` ; facture soldée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_payment_of_the_due_plus_fees_is_proposed_and_settles_with_a_fee_line(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "FraisA", "CH4431999123000889012", Role::Comptable).await;
+    let fee_account = designate_fee_account_671(&pool, ctx.company_id).await;
+    let (inv_id, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "F-2026-0671",
+        &[(dec!(120.00), "F-2026-0671", "")],
+    )
+    .await;
+    add_reminder_671(&pool, ctx.company_id, inv_id, 2, dec!(20.00)).await;
+    let app = spawn_app(pool.clone()).await;
+
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    let cands = &by_tx[&tx_ids[0]];
+    assert_eq!(cands.len(), 1, "{cands:?}");
+    assert_eq!(cands[0]["invoiceId"], inv_id);
+    assert_eq!(
+        cands[0]["score"]["amountScore"], 1.0,
+        "R + F exact score en montant"
+    );
+
+    let body = post_accept_one(&app, &ctx, tx_ids[0], inv_id).await;
+    assert_eq!(
+        body["accepted"].as_array().map(Vec::len),
+        Some(1),
+        "{body:?}"
+    );
+    let (settled, fee, entry_id): (Decimal, Decimal, i64) = sqlx::query_as(
+        "SELECT amount, fee_amount, journal_entry_id FROM invoice_settlements WHERE invoice_id = ?",
+    )
+    .bind(inv_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((settled, fee), (dec!(100.0000), dec!(20.00)));
+    assert_eq!(
+        entry_lines(&pool, entry_id).await,
+        vec![
+            (ctx.bank_ledger_account_id, dec!(120.00), dec!(0)),
+            (ctx.receivable_account_id, dec!(0), dec!(100.00)),
+            (fee_account, dec!(0), dec!(20.00)),
+        ]
+    );
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        Decimal::ZERO
+    );
+    let (_, paid_at) = settlements_and_paid_at(&pool, inv_id).await;
+    assert!(paid_at.is_some());
+}
+
+/// AC 3 (test A + B) et D6 — un montant intermédiaire n'est jamais proposé : A de
+/// 100 (frais 20) et B de 15 payées par 115 ne donnent pas « A + 15 de frais » ;
+/// la ligne reste dans la file. Accepté directement, `R < P < R + F` va en
+/// `failed[]` sans rien écrire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn an_intermediate_amount_is_never_proposed_nor_accepted(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "FraisB", "CH4431999123000889012", Role::Comptable).await;
+    designate_fee_account_671(&pool, ctx.company_id).await;
+    let (inv_a, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "F-2026-0672",
+        &[(dec!(115.00), "", ""), (dec!(110.00), "F-2026-0672", "")],
+    )
+    .await;
+    let (inv_b, _) = seed_validated_invoice(
+        &pool,
+        ctx.company_id,
+        ctx.contact_id,
+        "F-2026-0673",
+        NaiveDate::from_ymd_opt(2026, 5, 15).unwrap(),
+        dec!(15.00),
+    )
+    .await;
+    add_reminder_671(&pool, ctx.company_id, inv_a, 2, dec!(20.00)).await;
+    let app = spawn_app(pool.clone()).await;
+
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    assert!(
+        by_tx[&tx_ids[0]].is_empty(),
+        "115 = A + B : {:?}",
+        by_tx[&tx_ids[0]]
+    );
+    assert!(
+        by_tx[&tx_ids[1]].is_empty(),
+        "110 : {:?}",
+        by_tx[&tx_ids[1]]
+    );
+
+    let body = post_accept_one(&app, &ctx, tx_ids[1], inv_a).await;
+    assert_eq!(body["accepted"], serde_json::json!([]), "{body}");
+    assert_eq!(
+        body["failed"][0]["errorCode"],
+        "RECONCILIATION_FEE_AMOUNT_NOT_EXACT"
+    );
+    for inv in [inv_a, inv_b] {
+        assert_eq!(settlements_and_paid_at(&pool, inv).await, (0, None));
+    }
+}
+
+/// M4 — sans compte de produit désigné, `R + F` va en `failed[]`
+/// (`DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`), rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_fee_payment_without_a_designated_account_is_refused_per_proposal(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "FraisC", "CH4431999123000889012", Role::Comptable).await;
+    let (inv_id, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "F-2026-0674",
+        &[(dec!(120.00), "F-2026-0674", "")],
+    )
+    .await;
+    add_reminder_671(&pool, ctx.company_id, inv_id, 2, dec!(20.00)).await;
+    let app = spawn_app(pool.clone()).await;
+    let body = post_accept_one(&app, &ctx, tx_ids[0], inv_id).await;
+    assert_eq!(
+        body["failed"][0]["errorCode"], "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+        "{body}"
+    );
+    assert_eq!(settlements_and_paid_at(&pool, inv_id).await, (0, None));
+}
+
+/// AC 4 et 11 (premier site) — H1 : avec une règle d'affectation qui correspond au
+/// client, un paiement `R < P < R + F` n'est pas porté au compte de la règle ; la
+/// ligne reste « Aucune correspondance ». `R + F` exact passe devant la règle.
+/// Second site (`load_rule_mask`) : accepter directement la règle sur `R < P < R + F`
+/// est refusé `RECONCILIATION_RULE_MASKED`, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_rule_never_takes_a_payment_between_the_due_and_the_fees(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Dubois", "CH4431999123000889012", Role::Comptable).await;
+    designate_fee_account_671(&pool, ctx.company_id).await;
+    let (_, revenue_id) = account_ids(&pool, ctx.company_id).await;
+    let (inv_id, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "F-2026-0675",
+        &[
+            (dec!(110.00), "", "Dubois Client"),
+            (dec!(120.00), "", "Dubois Client"),
+        ],
+    )
+    .await;
+    add_reminder_671(&pool, ctx.company_id, inv_id, 2, dec!(20.00)).await;
+    let app = spawn_app(pool.clone()).await;
+    let rule = create_rule_ok(
+        &app,
+        &ctx.jwt,
+        serde_json::json!({
+            "label": "Dubois",
+            "matchType": "counterparty_contains",
+            "matchValue": "Dubois",
+            "counterpartyAccountId": revenue_id,
+        }),
+    )
+    .await;
+
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    assert!(
+        by_tx[&tx_ids[0]].is_empty(),
+        "110 : la facture masque la règle, aucune candidate : {:?}",
+        by_tx[&tx_ids[0]]
+    );
+    let exact = &by_tx[&tx_ids[1]];
+    assert_eq!(exact.len(), 1, "120 : {exact:?}");
+    assert_eq!(exact[0]["candidateType"], "invoice");
+
+    let body = accept_rule_671(&app, &ctx, tx_ids[0], &rule, revenue_id).await;
+    assert_eq!(body["accepted"], serde_json::json!([]), "{body}");
+    assert_eq!(body["failed"][0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    assert_eq!(
+        body["failed"][0]["details"]["reason"],
+        "invoice_slightly_overpaid"
+    );
+    assert_eq!(body["failed"][0]["details"]["invoiceId"], inv_id);
+    assert_eq!(settlements_and_paid_at(&pool, inv_id).await, (0, None));
+}
+
+/// AC 11 — le `LIMIT 50` ne tronque pas la bande élargie : 50 factures plus tôt
+/// exigibles, dont le reste dû (105) tombe dans la bande grossière `[P − F_max ; P[`
+/// mais hors de leur propre bande (sans rappel), puis la cible (reste dû 100, frais
+/// 20, indice) en 51ᵉ position. Mutation déclarée : filtre sur les frais déplacé
+/// après le `LIMIT` (bande grossière dans la requête) → ce test rougit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_widened_rule_guard_is_not_truncated_by_the_limit(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Dubois", "CH4431999123000889012", Role::Comptable).await;
+    designate_fee_account_671(&pool, ctx.company_id).await;
+    let (_, revenue_id) = account_ids(&pool, ctx.company_id).await;
+    let early = NaiveDate::from_ymd_opt(2026, 5, 1).unwrap();
+    for i in 0..50 {
+        seed_validated_invoice(
+            &pool,
+            ctx.company_id,
+            ctx.contact_id,
+            &format!("F-2026-L{i:02}"),
+            early,
+            dec!(105.00),
+        )
+        .await;
+    }
+    let (target, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "F-2026-0676",
+        &[(dec!(110.00), "F-2026-0676", "Dubois Client")],
+    )
+    .await;
+    add_reminder_671(&pool, ctx.company_id, target, 2, dec!(20.00)).await;
+    let app = spawn_app(pool.clone()).await;
+    create_rule_ok(
+        &app,
+        &ctx.jwt,
+        serde_json::json!({
+            "label": "Dubois",
+            "matchType": "counterparty_contains",
+            "matchValue": "Dubois",
+            "counterpartyAccountId": revenue_id,
+        }),
+    )
+    .await;
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    assert!(
+        by_tx[&tx_ids[0]].is_empty(),
+        "la cible en 51e position masque la règle : {:?}",
+        by_tx[&tx_ids[0]]
+    );
+}
