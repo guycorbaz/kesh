@@ -1,0 +1,111 @@
+# Story 71-3 : PDF des rapports et refus du PDF de facture (#1101, #1102, #1103, #1212, #1421, #1424, #1425)
+
+Status: drafted
+
+*Fiche rédigée le 2026-11-30 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-3-pdf-rapports`, branche `story/71-3-pdf-rapports` (clé de `sprint-status.yaml` : `71-3-pdf-rapports-refus-qrbill`), partie de `epic/71-corrections-0204` = `6b05e703b`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-71-corrections-0204.md`. Release visée : vendredi 2026-12-04. **Aucune migration, aucune règle métier changée, aucun changement d'API HTTP** : les codes d'erreur et les statuts du refus de PDF ne bougent pas, seules des phrases de refus se précisent (même arbitrage que la 58-1 : une phrase plus juste n'est pas un changement d'API) ; les montants des PDF ne sont jamais touchés. Sept issues : #1101 et #1102 P3, les cinq autres P4.*
+
+## Story
+
+En tant qu'utilisateur qui imprime ses rapports et ses factures, je veux des PDF dont les titres tiennent dans la page, dont l'en-tête de devise se répète à chaque page, dont les symboles ne disparaissent plus, et un refus de PDF qui dise la vraie cause d'un IBAN refusé, afin de lire un rapport imprimé sans deviner et de corriger la bonne fiche du premier coup.
+
+## Ce qui se lit au code (`6b05e703b`)
+
+Les sept défauts existent ; aucune issue n'est déjà corrigée, aucune ne révèle une migration ni un changement d'API. Les numéros de ligne des issues ont bougé : ceux ci-dessous sont relus. Deux modules de production, `kesh-report` et `kesh-api` (avec `kesh-qrbill` pour #1102 et les catalogues de `kesh-i18n`) : quatre au plus.
+
+### #1212 (P4) — titre trop long des rapports « Dépenses » et « Rendement » par compte analytique
+
+`crates/kesh-report/src/pdf.rs:2126` et `:2269` : `format!("{} — {} {}", labels.title, report.project.code, report.project.name)`, écrit par `write_line(…, 12.0, true, 0.0)` sans troncature, alors que `truncate_with_ellipsis` (`:417`) existe et que le nom d'un compte analytique admet 150 caractères (`routes/projects.rs:121`). Page A4 : `PAGE_WIDTH_MM = 210`, marges de 15 mm (`:49`, `:53-54`).
+
+### #1421 (P4) — l'en-tête « Devise / CHF » n'est écrit qu'en tête du rapport
+
+`draw_currency_columns_header` (`pdf.rs:780`) n'est appelée qu'à `:925` (bilan) et `:1104` (compte de résultat), une seule fois, après `draw_header_with` ; les sauts de page passent par `PdfBuilder::new_page` (`:501`), appelée par `ensure_space_for_row`/`ensure_space_for_rows` (`:515`, `:525`) depuis une vingtaine de sites, qui ne redessinent rien (« le caller est responsable de redessiner le header », `:499-500`). Le grand livre redessine son en-tête de compte à chaque page (`:2553-2554`, `draw_ledger_account_header`). Une reprise **dans `new_page`** couvre tous les sites d'un coup.
+
+### #1424 (P4) — trois symboles hors WinAnsi
+
+`pdf.rs:720` (`→` entre les dates de la ligne de période, tous les rapports), `:2153` et `:2308` (`↳`, sous-projets des deux rapports analytiques), `:2389` (`⚠`, bandeau d'un compte au solde inhabituel). Inventaire clos relu par balayage de tout le code de production de `pdf.rs` (hors commentaires et hors `mod tests`) contre le jeu cp1252 : **ces quatre lignes, et aucune autre** (`≈` du `:69` est un commentaire de fin de ligne ; `𝄞` n'existe que dans des tests). Helvetica intégrée ne sait écrire que WinAnsi (`kesh_qrbill::largeur_mm`, `:397`).
+
+### #1425 (P4) — l'intitulé de compte du PDF des journaux n'est pas tronqué
+
+`pdf.rs:1736` (`render_journal_report_pdf`), `:1795-1801` : `line.account_name` écrit à `MARGIN_LEFT_MM + 30.0` sans troncature ; la colonne du débit se termine à `JR_DEBIT_RIGHT_MM = AMOUNT_RIGHT_MM − 35 = 160 mm` (`:1732`) ; modèle : `TB_NAME_MAX_CHARS = 22` à la balance (`:1451`).
+
+### #1103 (P4) — le code pays refusé n'est pas échappé
+
+`crates/kesh-api/src/routes/invoice_pdf_service.rs:1036-1043` (`pays_iso`) : `code: code.to_string()` ; le caractère refusé d'un autre refus passe par `escape_debug` (`:741`). Même défaut sur `PaysInvalide` (`:624-626`, code taillé d'une glose technique) : l'issue ne nomme que `pays_iso`, mais la cause est la même (le code vient de `kesh-qrbill`), traitée dans la même ligne.
+
+### #1102 (P3) — « IBAN non valable » pour deux causes qui ne le sont pas
+
+`map_qrbill_error` (`invoice_pdf_service.rs:609`) : `InvalidIban(_) => IbanInvalide`. `kesh_qrbill::validate_iban` rend `InvalidIban` pour un pays hors CH/LI (`validation.rs:60-64`) et `validate` rend `InvalidIban("QR-IBAN fourni sans référence QRR…")` (`:440-442`). Le second cas est **atteignable** : `build_qrbill_inputs` pose `Reference::None` dès que la colonne `qr_iban` du compte principal est vide (`invoice_pdf_service.rs:390-412`), donc un QR-IBAN saisi au champ IBAN part sans référence QRR. Le message dit alors « pas valable » d'un IBAN qui l'est, au mauvais champ. Aucune autre voie ne distingue : le texte du détail est en français libre, ne s'y fie pas (D2).
+
+### #1101 (P3) — la table des noms de champ n'est liée à `kesh-qrbill` par aucun test
+
+`refus_pdf` (`invoice_pdf_service.rs:730`) associe des noms de champ littéraux (`creditor.name`, `creditor.postal_code`, `creditor.town`, `debtor.*`, `unstructured_message`) à une clé par raison ; un nom inconnu prend la clé `…-other` (`:813`, `:851`, `:919`). Le test existant (`:1845-1878`) dérive ses cas de ses propres tuples : il ne passe jamais par `kesh_qrbill::validate`. Un renommage dans `validation.rs:373-407` (`field_prefix_*`) laisserait tout vert.
+
+## Décisions
+
+- **D1 (#1424).** `→` devient `–` (U+2013, WinAnsi 0x96, la période se lit « 01.01.2024 – 31.12.2024 ») ; `↳` devient `>` ; `⚠` devient `!`. La police complète (#943) reste une autre issue : ces trois remplacements ne l'attendent pas.
+- **D2 (#1102).** Deux **variantes neuves** de `QrBillError` (`IbanPaysNonAdmis(String)` portant le code pays, et `QrIbanSansReference`), levées par `validate_iban` et `validate` aux endroits cités, **jamais par analyse du texte** d'une variante existante. Conséquence assumée : les assertions `InvalidIban(_)` de `kesh-qrbill` qui visent ces deux cas (`validation.rs:505`, `:515`, `:572`, `:580`, `parser.rs:354` : à relire une à une) suivent les variantes. `map_qrbill_error` est un `match` exhaustif : le compilateur désigne tout oubli ; `kesh-api` est le seul consommateur (`grep -rn "QrBillError::" crates --include=*.rs`). Deux causes neuves de `CauseRefusPdf`, deux clés `invoice-pdf-error-iban-foreign` (`{ $pays }`) et `invoice-pdf-error-iban-is-qr-iban` dans les quatre catalogues, avec repli égal au catalogue fr-CH (garde G9). Phrase fr proposée : « L'IBAN du compte bancaire principal est un IBAN étranger (« { $pays } ») : la QR-facture n'admet que la Suisse (CH) et le Liechtenstein (LI). Corrigez-le dans Administration → Comptes bancaires. » ; « L'IBAN du compte bancaire principal est un QR-IBAN : saisissez-le dans le champ QR-IBAN du compte, non dans le champ IBAN (Administration → Comptes bancaires). »
+- **D3 (#1103).** `escape_debug` appliqué au code dans `pays_iso` et dans le bras `InvalidCountry` ; le message reste le même pour un code ordinaire.
+- **D4 (#1421).** `PdfBuilder` porte un champ `en_tete_devises: bool` (ou les libellés) posé là où `multi` est vrai ; `new_page` redessine `draw_currency_columns_header` en tête de chaque page suivante. L'en-tête ne se dessine jamais deux fois sur la première page.
+- **D5 (#1212, #1425).** Troncature par `truncate_with_ellipsis` ; bornes : intitulé du journal `JR_NAME_MAX_CHARS` posé après mesure (le pire cas de capitales, `largeur_mm`, doit finir avant le bord gauche de la colonne du débit, montants compris : à vérifier par le test) ; titre analytique : on tronque **le nom seul**, le libellé et le code restent entiers, jusqu'à ce que `largeur_mm(titre, 12.0, true)` tienne dans la largeur utile (210 − 2 × 15 mm).
+- **D6. Garde ajoutée.** Un test balaie le code de production de `pdf.rs` (texte entier jusqu'à `#[cfg(test)]`, hors commentaires) et exige que chaque caractère des littéraux soit encodable en cp1252 : l'inventaire clos du #1424 devient une garde. **Angle mort assumé** : les libellés qui viennent des catalogues (`SectionLabels`, `ProjectExpensesPdfLabels`…) ne passent pas par cette garde ; un symbole hors WinAnsi dans un catalogue relève de #943.
+- **D7 (#1101).** Le test fait refuser chaque champ **par `kesh_qrbill::validate`** (donnée construite champ par champ : vide, trop long, caractère refusé), passe l'erreur par `map_qrbill_error` puis `refus_pdf`, et exige une clé qui **ne finit pas par `-other`**, sauf pour les noms rangés dans une liste d'exceptions **nommée** (`billing_information`, `address.*`, dont le repli est voulu, `:1848-1851`). La liste des champs se tire de ce que `validate` rend, non de la table de `refus_pdf`.
+
+## Critères d'acceptation
+
+- **AC1 (#1212).** Avec un compte analytique de 150 caractères, le titre des deux PDF tient dans la page ; le nom est abrégé d'un « … », le libellé et le code sont entiers.
+- **AC2 (#1421).** Un bilan et un compte de résultat multi-devises de plusieurs pages portent « Devise » et « CHF » en tête de **chaque** page ; mono-devise, rien ne change.
+- **AC3 (#1424).** Aucun des trois symboles ne reste dans le code de production de `pdf.rs` ; la ligne de période se lit avec le tiret demi-cadratin, les sous-projets avec `>`, le bandeau de solde inhabituel avec `!`.
+- **AC4 (#1425).** Un intitulé de compte démesuré est abrégé ; il ne recouvre pas la colonne du débit ; les montants sont inchangés.
+- **AC5 (#1103).** Un code pays `C\u{200B}` se lit `C\u{200b}` dans le refus ; un code ordinaire se lit comme avant.
+- **AC6 (#1102).** Un IBAN `DE…` valable et un QR-IBAN saisi au champ IBAN donnent chacun sa phrase, avec le même code d'erreur HTTP et le même statut qu'avant ; l'IBAN de forme invalide garde « pas valable ».
+- **AC7 (#1101).** Renommer un champ dans `validation.rs` fait rougir le test.
+- **AC8.** Aucun montant de PDF ne change (les tests de montants et de PDF figés existants restent verts sans retouche) ; quatre catalogues + replis G9 ; aucun fichier de migration ; aucune route.
+
+## Tests à écrire, et la preuve du rouge
+
+Chaque test se montre **rouge sur `6b05e703b`** avant le correctif.
+
+1. `kesh-report` : titre analytique de 150 caractères, `pdf_text_y` + `largeur_mm` de la ligne ≤ largeur utile (rouge : déborde) ; idem pour le rendement.
+2. `kesh-report` : bilan et compte de résultat multi-devises de plus d'une page (réutiliser les fixtures de `bilan_et_resultat_disent_la_devise_de_leurs_colonnes_en_multi_devises`, `:4401`, avec assez de comptes) : le libellé « Devise » apparaît autant de fois que de pages ; mono-devise : zéro.
+3. `kesh-report` : la garde cp1252 (D6) ; la ligne de période, le titre d'un sous-projet et le bandeau de solde inhabituel contiennent les nouveaux caractères.
+4. `kesh-report` : journal avec un intitulé démesuré, tronqué avec « … », abscisse de fin ≤ colonne du débit.
+5. `kesh-api` : `pays_iso` avec `C\u{200B}` (D3) ; `map_qrbill_error` : une variante par cause (étendre `map_qrbill_error_rend_la_cause_de_chaque_variante`, `:2064`) ; `refus_pdf` de chaque cause neuve avec ses arguments ; G9 via `textes_coherents.rs`.
+6. `kesh-qrbill` : `validate` d'un IBAN `DE…` et d'un QR-IBAN sans QRR rend les variantes neuves ; ceux de forme invalide, `InvalidIban`.
+7. `kesh-api` : test de D7, avec la liste d'exceptions nommée, en échec si un champ rendu par `validate` retombe en `-other` hors exception.
+
+## Tâches
+
+1. [ ] Tests rouges commités avec la preuve du rouge (rapport au Dev Agent Record).
+2. [ ] `pdf.rs` : #1212, #1421 (`new_page`), #1424, #1425, garde D6.
+3. [ ] `kesh-qrbill` : variantes neuves (D2) ; relire chaque assertion citée.
+4. [ ] `invoice_pdf_service.rs` : #1103, causes et clés de #1102 ; quatre `messages.ftl` (bloc de l'Epic 71, en queue) ; repli = fr-CH.
+5. [ ] Test de D7.
+6. [ ] **Manuel contre le code** (PDF aplati : `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' '`, puis `grep -F`) : relevé à la fiche, `user-manual.tex:1808` (« Les caractères d'une QR-facture » : refus d'un caractère ; y ajouter les deux nouveaux refus d'IBAN), `:5086-5125` (rapports Dépenses et Rendement : titre abrégé), les rapports multi-devises (en-tête répété) et la section des comptes bancaires (QR-IBAN dans le champ IBAN, IBAN étranger). Chercher aussi `→`, `⚠`, `↳` dans le manuel : ils n'y décrivent pas le PDF. `.tex` FR et jumeaux DE, IT, EN ; aucun PDF commité.
+7. [ ] Propagation : `grep -rnF '→' '↳' '⚠' crates/kesh-report/src` hors tests ; `grep -rn "IbanInvalide\|iban-invalid"` sur tout le dépôt (catalogues, repli, tests, manuels).
+8. [ ] Gates et recette visuelle.
+
+## Gates
+
+Gate ciblé en cours de boucle : `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run -E 'binary(<binaire touché>)'` sur `kesh-report`, `kesh-qrbill` et `kesh-api` (`textes_coherents`, binaire de `invoice_pdf_service`). **Gate complet** au dernier commit de code, base remise à zéro ; l'E2E complet à la clôture (aucun écran n'est touché, mais le PDF de facture est visé par des specs). Aucun nom de logiciel ni d'entreprise tiers (G26).
+
+## Recette visuelle
+
+Ces PDF sont des contrôles visibles : captures de chaque état, hors dépôt (`kesh-gate-logs/71-3/captures/`), en rendant les pages en images (`pdftoppm`) — titre d'un rapport analytique avec un nom de 150 caractères, avant et après ; bilan multi-devises de deux pages (en-tête en haut de la page 2) ; ligne de période, sous-projets et bandeau de solde inhabituel ; journal avec un intitulé long ; les deux refus d'IBAN à l'écran de la facture (IBAN étranger, QR-IBAN au champ IBAN).
+
+## Note de version
+
+*PDF des rapports : titres tronqués proprement, en-tête de devise répété à chaque page, symboles lisibles ; le refus du PDF de facture distingue l'IBAN étranger et le QR-IBAN mal placé.*
+
+## Dev Notes
+
+- Aucune migration ni route ; pas de CHANGELOG dans la story ; aucun PDF de manuel commité.
+- Dépendances : aucune avec 71-1, 71-2, 71-4. Voisine : #943 (police complète), hors story.
+- `kesh-qrbill` n'est pas publiée : ses variantes d'erreur se changent sans préavis ; `kesh-api` en est le seul consommateur.
+
+## Validation P1
+
+*(section écrite à la passe)*
+
+## Change Log
+
+- 2026-11-30 : fiche créée (Sonnet 5.5). Sept issues retenues, aucune sortie. #1102 retenue avec une décision de conception (D2, variantes de `kesh-qrbill`) ; si le Project Lead préfère ne pas toucher `kesh-qrbill`, elle sort de la story.
