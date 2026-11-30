@@ -34,7 +34,8 @@ const ATTENDU: ReadonlyArray<[ModificationBlocker, string]> = [
 	['MATCHED_BANK_TRANSACTION', 'transaction bancaire'],
 	['DETACHED_SUPPLIER_SETTLEMENT', 'facture fournisseur annulée'],
 	['ENTRY_IS_FX_REVALUATION', 'réévaluation des comptes en devise'],
-	['PERIOD_LOCKED', 'verrouillée jusqu’au 2026-03-31'],
+	// #908 : le serveur donne la borne en ISO, l'écran la dit en JJ.MM.AAAA.
+	['PERIOD_LOCKED', 'verrouillée jusqu’au 31.03.2026'],
 	['ENTRY_LETTERED', 'est lettrée : délettrez-la d’abord']
 ];
 

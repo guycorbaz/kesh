@@ -239,7 +239,7 @@ cd /opt/kesh
 Télécharger le fichier de référence depuis le dépôt officiel, \textbf{au tag de la version que décrit ce manuel} (\texttt{v\keshVersion}) --- non à la branche \texttt{main}, qui peut être en avance sur l'image publiée ; pour une autre version, remplacez le tag dans l'adresse :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.21.0/docker-compose.yml \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0/docker-compose.yml \
     -o docker-compose.yml
 \end{lstlisting}
 
@@ -250,7 +250,7 @@ Ce fichier désigne l'image publiée \texttt{gcorbaz/kesh:latest} : \keshcommand
 Copier le fichier d'exemple et l'adapter :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.21.0/.env.example \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0/.env.example \
     -o .env
 \end{lstlisting}
 
@@ -586,7 +586,7 @@ Télécharger le \keshpath{docker-compose.yml} canonique depuis le dépôt Kesh,
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.21.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 
@@ -1388,6 +1388,11 @@ KESH_PUBLIC_BASE_URL=https://kesh.mondomaine.ch
 
 \subsubsection{Test après configuration (recommandé)}
 
+\emph{Depuis la v0.22.0, le moyen recommandé de
+vérifier la configuration d'envoi est l'e-mail d'essai de
+\emph{Paramètres}} (\S\ref{sec:email-test}), qui dit à l'écran pourquoi un
+envoi échoue. Le test par « Mot de passe oublié ? » ci-dessous reste valable.
+
 La CI ne peut pas vérifier la délivrabilité réelle des emails. Après avoir activé la fonctionnalité, effectuez un test manuel de bout en bout :
 
 \begin{enumerate}
@@ -1457,6 +1462,8 @@ spam — ou est rejet\'ee — chez vos clients.
 \begin{itemize}
     \item \textbf{Anti-abus} : 20 envois par fen\^etre de 15 minutes et par
           utilisateur (puis blocage temporaire 15 minutes).
+    \item \textbf{E-mail d'essai} : un essai (\S\ref{sec:email-test}) n'entame
+          pas ces 20 envois ; il a sa propre cadence (un essai par 30 secondes).
     \item \textbf{Tra\c{c}abilit\'e} : chaque envoi est journalis\'e dans
           le journal d'audit (\texttt{invoice.emailed}, avec destinataire et objet).
     \item \textbf{Renvoi} : autoris\'e (chaque renvoi \'ecrase la date
@@ -1470,6 +1477,91 @@ n'est pas remont\'e dans Kesh. En cas d'\'echec de remise imm\'ediat
 (serveur SMTP injoignable), la facture n'est \textbf{pas} marqu\'ee
 envoy\'ee et un message d'erreur clair est affich\'e.
 \end{keshnote}
+
+\subsubsection{V\'erifier la configuration : l'e-mail d'essai}\label{sec:email-test}
+
+\emph{Depuis la v0.22.0.} Avant le premier envoi
+réel, l'Administrateur envoie un e-mail d'essai depuis \emph{Paramètres →
+E-mail d'essai} : l'écran dit si le message a été \textbf{remis au serveur
+d'envoi}, ou pourquoi il ne l'a pas été. La section est réservée à
+l'Administrateur ; le bouton est grisé, avec une infobulle, tant que les
+variables \texttt{KESH\_SMTP\_*} ne sont pas posées.
+
+\begin{itemize}
+    \item \textbf{Ce qui part} : à l'adresse saisie (préremplie par l'e-mail de
+          la société) et dans la langue choisie (celle de l'installation par
+          défaut), le message du modèle d'e-mail \emph{invoice\_send} de cette
+          langue, objet préfixé « [Essai Kesh] », avec en pièce jointe
+          \texttt{kesh-specimen.pdf} : une QR-facture « SPÉCIMEN », sans
+          valeur, à l'\textbf{en-tête réel de la société} mais avec un QR-IBAN
+          d'exemple de SIX (la QR ne se paie pas : le compte bancaire de la
+          société n'est jamais lu).
+    \item \textbf{Ce qui n'est pas fait} : rien n'est écrit dans les livres,
+          aucun numéro de facture n'est attribué ; seule une trace
+          \texttt{admin.email\_test}, libellée « Essai d'envoi d'e-mail », entre
+          au journal d'audit (comme \texttt{admin.backup\_run}).
+    \item \textbf{Le résultat} : « Remis au serveur d'envoi » n'est
+          \textbf{pas} un accusé de réception ; un rebond n'arrive pas dans
+          Kesh.
+    \item \textbf{Ce que l'essai ne vérifie pas} : le \textbf{compte
+          bancaire}. Une société sans compte bancaire principal passe l'essai,
+          alors qu'une vraie facture serait refusée (« compte bancaire
+          principal absent »).
+    \item \textbf{Société incomplète} : si l'adresse de la société est
+          incomplète, si un de ses champs (nom, rue, NPA, localité) est
+          trop long, ou si l'en-tête de la société ne tient pas sur la
+          page, l'essai est refusé comme l'envoi d'une facture, et aucun
+          e-mail ne part. L'écran affiche « Le spécimen n'a pas pu être
+          construit avec les données de la société : aucun e-mail n'est
+          parti », suivi, en détail, du
+          message du serveur, qui dit quoi corriger. Pour un en-tête trop
+          haut, ce message demande de supprimer une coordonnée — téléphone,
+          e-mail ou site web — dans les Paramètres : raccourcir une
+          coordonnée ne libère aucune place, chacune occupant une ligne
+          entière.
+    \item \textbf{Cadence et durée} : un essai par 30 secondes ; un essai peut
+          durer jusqu'à environ 25 secondes si le serveur ne répond pas (10 s
+          pour la connexion, 15 s pour l'envoi). Après un changement de
+          \texttt{KESH\_SMTP\_*}, redémarrez Kesh avant d'essayer.
+\end{itemize}
+
+\paragraph{Les messages d'erreur.} Chaque échec porte un titre propre, puis,
+quand le serveur d'envoi a répondu, un \emph{Détail technique} : la réponse du
+serveur d'envoi, non traduite, précédée de son code SMTP. Un délai dépassé n'a
+pas de détail.
+
+\begin{description}
+    \item[Injoignable] « Le serveur d'envoi est injoignable : vérifiez
+          KESH\_SMTP\_HOST et KESH\_SMTP\_PORT. »
+    \item[Délai dépassé] « Le serveur d'envoi n'a pas répondu à temps :
+          vérifiez KESH\_SMTP\_HOST et KESH\_SMTP\_PORT (le port 465 n'est pas
+          pris en charge ; utilisez 587). » Le port 465 (TLS implicite) n'est
+          pas pris en charge ; utilisez 587 (STARTTLS) : sur 465, client et
+          serveur s'attendent jusqu'à l'échéance.
+    \item[Connexion sécurisée] « La connexion sécurisée ou l'authentification
+          avec le serveur d'envoi a échoué : vérifiez KESH\_SMTP\_TLS, le port,
+          le certificat du serveur et son mode d'authentification. » Kesh
+          n'accepte que les certificats émis par une autorité publique : un
+          serveur d'envoi à certificat auto-signé échoue ici.
+    \item[Identifiant refusé] « Le serveur d'envoi a refusé l'identifiant ou le
+          mot de passe : vérifiez KESH\_SMTP\_USER et KESH\_SMTP\_PASSWORD. »
+    \item[Connexion refusée] « Le serveur d'envoi a refusé la connexion ou
+          l'ouverture de session : sa réponse, quand elle est affichée
+          ci-dessous, en donne la cause. » Vérifiez \texttt{KESH\_SMTP\_FROM}
+          et son domaine, les règles du relais, le journal du serveur d'envoi.
+    \item[Message refusé] « Le serveur d'envoi a refusé l'expéditeur, le
+          destinataire ou le message : sa réponse, quand elle est affichée
+          ci-dessous, en donne la cause. » Vérifiez \texttt{KESH\_SMTP\_FROM} et
+          le domaine du relais, puis le journal du serveur d'envoi.
+    \item[Autre] « L'envoi a échoué pour une raison inattendue : lisez le
+          détail ci-dessous s'il est affiché, et le journal de Kesh. »
+\end{description}
+
+\paragraph{Un essai n'est pas un relais.} L'essai n'accepte aucun texte libre
+(ni objet ni corps) ; mais un Administrateur qui modifie le modèle d'e-mail en
+change le contenu. Les protections : Administrateur seul, route fermée aux
+clés d'API, cadence d'un essai par 30 secondes, avis dans le message (« e-mail
+d'essai, spécimen sans valeur »), trace d'audit de chaque essai.
 
 \subsection{Mod\`eles d'e-mail}\label{sec:email-templates-admin}
 
@@ -1926,7 +2018,7 @@ Les exports ne doivent pas rester dans le dossier de téléchargements : Synolog
 \Needspace{15\baselineskip}
     \item \textbf{Compose et \keshpath{.env.example} au tag de la version relevée, et variables qu'il lit.} Remplacez \texttt{0.15.0} par la version relevée. Les exemples de cette sous-section portent \texttt{0.15.0}, la version de ce manuel ; une production qui satisfait le prérequis porte \textbf{0.15.0 ou plus} : à une version suivante, l'exemple recopié tel quel donnerait une copie qui n'est pas celle de la production. Le contrôle~9 arrête une \textbf{image} d'une autre version ; le tag de \keshcommand{DEPOT}, lui, n'est contrôlé par rien : remplacez les deux.
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.21.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
 curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
 grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \
@@ -2245,7 +2337,7 @@ Les deux scripts sont des fichiers du dépôt Kesh, \keshpath{scripts/synology/k
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.21.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
 curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
 curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
 chmod 700 kesh-dump.sh kesh-restore.sh
@@ -2729,6 +2821,21 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 \end{itemize}
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
+
+\subsubsection{Passer à la 0.22.0}\label{sec:maj-0-22-0}
+\sloppy
+
+La 0.22.0 se pose sur la 0.21.0 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.21.0, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-21-0}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.22.0 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.21.0 sans restauration.} \textbf{La 0.22.0 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (\S\ref{sec:sauvegarde-avant-maj}). Le retour à la 0.21.0 se fait sans restauration : reprenez l'image \texttt{gcorbaz/kesh:0.21.0} dans le compose et redémarrez.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler. Le menu latéral s'ouvre en accordéon (un seul groupe déplié à la fois) ; l'écran \emph{Paramètres $\rightarrow$ E-mail d'essai} vérifie l'envoi des factures avant le premier envoi réel ; un compte parent qui porte des écritures, ou que la facturation emploie, ne reçoit plus de sous-compte actif.
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} \texttt{POST /api/v1/accounts} (avec \texttt{parentId}) et \texttt{PUT /api/v1/accounts/\allowbreak\{id\}/reactivate} rendent \texttt{409 ACCOUNT\_PARENT\_HAS\_ENTRIES} ou \texttt{409 ACCOUNT\_PARENT\_DESIGNATED} pour un tel parent ; route neuve \texttt{POST /api/v1/admin/email-test}, réservée à l'Administrateur en session. Changement de contrat sous \texttt{/api/v1}, sans nouvelle version de l'API.
+\end{sloppypar}
+
+\fussy
 
 \subsubsection{Passer à la 0.21.0}\label{sec:maj-0-21-0}
 \sloppy
@@ -3533,7 +3640,7 @@ En complément de l'authentification web par cookie, Kesh permet à des \textbf{
 
 \begin{itemize}
     \item \textbf{Gestion} : les clés se créent et se révoquent depuis l'interface web, page \textbf{Paramètres → Clés API} (\texttt{/settings/api-keys}), accessible aux rôles Comptable et Administrateur. La gestion des clés est \textbf{impossible via l'API elle-même} (protection anti-auto-propagation : une clé compromise ne peut pas en créer d'autres).
-    \item \textbf{Administration} : plus largement, \textbf{aucune route réservée au rôle Administrateur n'est atteignable avec une clé API}, quel que soit le rôle de son créateur --- gestion des utilisateurs et des mots de passe, paramètres de facturation et de relance, taux de TVA, niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, réglage multi-devises (activation et comptes de différences de change et de conversion), mode d'interface Guidé/Expert de l'installation (depuis la v0.20.1), suppression de facture, export et import d'installation, réouverture d'exercice. La réponse est \texttt{403 API\_KEY\_ADMIN\_FORBIDDEN}. Ces opérations se font par une session d'Administrateur --- l'interface web, ou un client HTTP en \texttt{Authorization: Bearer} avec le jeton \texttt{accessToken} rendu par \texttt{POST /api/v1/auth/login} ---, jamais par une clé. Cette fermeture est livrée depuis la v0.10.0, sauf celle du mode d'interface, livrée depuis la v0.20.1 --- voir l'encadré \emph{« Dans quelle version ? »} plus bas.
+    \item \textbf{Administration} : plus largement, \textbf{aucune route réservée au rôle Administrateur n'est atteignable avec une clé API}, quel que soit le rôle de son créateur --- gestion des utilisateurs et des mots de passe, paramètres de facturation et de relance, taux de TVA, niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, réglage multi-devises (activation et comptes de différences de change et de conversion), mode d'interface Guidé/Expert de l'installation (depuis la v0.20.1), e-mail d'essai (\texttt{POST /api/v1/admin/email-test}, depuis la v0.22.0), suppression de facture, export et import d'installation, réouverture d'exercice. La réponse est \texttt{403 API\_KEY\_ADMIN\_FORBIDDEN}. Ces opérations se font par une session d'Administrateur --- l'interface web, ou un client HTTP en \texttt{Authorization: Bearer} avec le jeton \texttt{accessToken} rendu par \texttt{POST /api/v1/auth/login} ---, jamais par une clé. Cette fermeture est livrée depuis la v0.10.0, sauf celle du mode d'interface, livrée depuis la v0.20.1 --- voir l'encadré \emph{« Dans quelle version ? »} plus bas.
     \item \textbf{Journal d'audit} : la \textbf{consultation du journal} --- la liste, le vocabulaire et l'export CSV (\texttt{/api/v1/audit-log*}) --- est elle aussi \textbf{fermée aux clés API}, y compris en lecture seule et y compris pour une clé créée par un Administrateur. \keshAttention\ \emph{La réponse porte ici un \textbf{autre} code~: \texttt{403 API\_KEY\_MANAGEMENT\_FORBIDDEN}, et non \texttt{API\_KEY\_ADMIN\_FORBIDDEN} --- le journal n'est pas une route d'administration. Le libellé parle de «~gestion de clés~» pour des raisons historiques~; sur ces trois routes, il signifie simplement qu'une clé n'y a pas accès. Ne cherchez pas le défaut dans la configuration de la clé.} Le journal d'audit se lit dans l'interface web, par un Comptable ou un Administrateur.
     \item \textbf{Suppression d'un import bancaire} (\texttt{DELETE /api/v1/bank-imports/\{id\}}, depuis la v0.13.2) : \textbf{fermée aux clés API}. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} --- ni suppression ni trace~; une clé \texttt{read} est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. La suppression se fait dans l'interface web, par un Comptable ou un Administrateur (manuel utilisateur, § \emph{Supprimer un import}).
     \item \textbf{Création de groupes du plan} (\texttt{POST /api/v1/accounts/groups}, depuis la v0.20.0) : \textbf{fermée aux clés API}. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} --- rien n'est créé ni déplacé, rien n'est tracé~; une clé \texttt{read} est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. L'aide à la création des groupes se fait dans l'interface web, à l'écran du plan comptable, par un Comptable ou un Administrateur~; une clé \texttt{read-write} range toujours le plan compte par compte (\texttt{POST /api/v1/accounts}, \texttt{PUT /api/v1/accounts/\{id\}}).
@@ -3569,7 +3676,7 @@ Le contrôle d'accès basé sur les rôles est appliqué \textbf{au niveau de ch
 \label{sec:conformite-audit}
 
 \begin{sloppypar}
-La quasi-totalité des actions métier mutantes est enregistrée dans la table \texttt{audit\_log} --- 158 des 166 routes à verbe mutant au moment de la rédaction, dont, depuis la v0.13.0, la configuration d'une installation de production (une entrée par étape franchie), le chargement des données de démonstration (une entrée de synthèse) et leur réinitialisation (\texttt{installation.reset}, qui dit le nombre et la plage d'identifiants des entrées effacées). S'y ajoute une entrée qu'aucune route n'écrit d'elle-même : la réparation d'une installation touchée par \#528 ou \#542, au démarrage ou à l'import d'une sauvegarde (\texttt{installation.repaired}, \S\ref{sec:reparation-installation}). \keshAttention\ \emph{Les exceptions sont connues et comptées~: quatre routes exemptées par décision --- la connexion, la déconnexion, le renouvellement de session et le battement d'activité, qui ne s'inscrivent pas au journal ---, et quatre autres routes qui n'écrivent rien parce qu'elles ne modifient rien~: 158 + 4 + 4 = 166.} Le changement de son propre mot de passe y est inscrit (\texttt{auth.password\_changed}) ; le rejeu d'un jeton de session déjà renouvelé aussi, seule écriture du renouvellement (\texttt{auth.session\_theft\_detected}, avec le nombre de sessions vivantes révoquées, au nom du titulaire de la session et non de l'auteur du rejeu, que Kesh ne connaît pas ; un rejeu qui ne ferme aucune session vivante n'est pas inscrit). Kesh observe un rejeu, non un vol : un renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi. Cette entrée est écrite au mieux : si elle échoue, la révocation et le refus tiennent, et seul le journal du serveur en garde la trace. L'export d'un rapport se distingue de sa consultation, grand livre compris : \texttt{report.exported}, avec son format. \keshAttention\ \emph{Limite connue, suivie par l'issue \#538~: l'entrée du chargement des données de démonstration n'est écrite que lorsqu'il aboutit. Un chargement interrompu --- ou refusé parce que la configuration de production a franchi l'étape entre-temps --- laisse la société renommée, le plan comptable et l'exercice \textbf{sans entrée au journal}.} La liste complète, route par route, est tenue dans le dépôt et contrôlée par un test~:
+La quasi-totalité des actions métier mutantes est enregistrée dans la table \texttt{audit\_log} --- 159 des 167 routes à verbe mutant au moment de la rédaction, dont, depuis la v0.13.0, la configuration d'une installation de production (une entrée par étape franchie), le chargement des données de démonstration (une entrée de synthèse) et leur réinitialisation (\texttt{installation.reset}, qui dit le nombre et la plage d'identifiants des entrées effacées). S'y ajoute une entrée qu'aucune route n'écrit d'elle-même : la réparation d'une installation touchée par \#528 ou \#542, au démarrage ou à l'import d'une sauvegarde (\texttt{installation.repaired}, \S\ref{sec:reparation-installation}). \keshAttention\ \emph{Les exceptions sont connues et comptées~: quatre routes exemptées par décision --- la connexion, la déconnexion, le renouvellement de session et le battement d'activité, qui ne s'inscrivent pas au journal ---, et quatre autres routes qui n'écrivent rien parce qu'elles ne modifient rien~: 159 + 4 + 4 = 167.} Le changement de son propre mot de passe y est inscrit (\texttt{auth.password\_changed}) ; le rejeu d'un jeton de session déjà renouvelé aussi, seule écriture du renouvellement (\texttt{auth.session\_theft\_detected}, avec le nombre de sessions vivantes révoquées, au nom du titulaire de la session et non de l'auteur du rejeu, que Kesh ne connaît pas ; un rejeu qui ne ferme aucune session vivante n'est pas inscrit). Kesh observe un rejeu, non un vol : un renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi. Cette entrée est écrite au mieux : si elle échoue, la révocation et le refus tiennent, et seul le journal du serveur en garde la trace. L'export d'un rapport se distingue de sa consultation, grand livre compris : \texttt{report.exported}, avec son format. \keshAttention\ \emph{Limite connue, suivie par l'issue \#538~: l'entrée du chargement des données de démonstration n'est écrite que lorsqu'il aboutit. Un chargement interrompu --- ou refusé parce que la configuration de production a franchi l'étape entre-temps --- laisse la société renommée, le plan comptable et l'exercice \textbf{sans entrée au journal}.} La liste complète, route par route, est tenue dans le dépôt et contrôlée par un test~:
 \end{sloppypar}
 
 \begin{itemize}

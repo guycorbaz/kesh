@@ -355,11 +355,11 @@
 		<table class="w-full border-collapse text-sm" data-testid="audit-log-table">
 			<thead>
 				<tr class="border-b text-left text-text-muted">
-					<th class="py-2">{i18nMsg('audit-log-col-date', 'Date')}</th>
-					<th class="py-2">{i18nMsg('audit-log-col-actor', 'Auteur')}</th>
-					<th class="py-2">{i18nMsg('audit-log-col-action', 'Action')}</th>
-					<th class="py-2">{i18nMsg('audit-log-col-entity-type', "Type d'entité")}</th>
-					<th class="py-2 text-right">{i18nMsg('audit-log-col-entity-id', 'N°')}</th>
+					<th class="py-2 pr-4">{i18nMsg('audit-log-col-date', 'Date')}</th>
+					<th class="py-2 pr-4">{i18nMsg('audit-log-col-actor', 'Auteur')}</th>
+					<th class="py-2 pr-4">{i18nMsg('audit-log-col-action', 'Action')}</th>
+					<th class="py-2 pr-4">{i18nMsg('audit-log-col-entity-type', "Type d'entité")}</th>
+					<th class="py-2 pr-4 text-right">{i18nMsg('audit-log-col-entity-id', 'N°')}</th>
 					<th class="py-2">{i18nMsg('audit-log-col-details', 'Détails')}</th>
 				</tr>
 			</thead>
@@ -371,10 +371,10 @@
 						data-action={e.action}
 						data-entity-type={e.entityType}
 					>
-						<td class="py-2 whitespace-nowrap" data-testid="audit-log-row-date">
+						<td class="py-2 pr-4 whitespace-nowrap" data-testid="audit-log-row-date">
 							{formatInstant(e.createdAt, 'dateHeure', i18nLocale()) ?? e.createdAt}
 						</td>
-						<td class="py-2">
+						<td class="py-2 pr-4">
 							{e.actorLabel}
 							{#if e.actorType === 'api_key'}
 								<span class="text-xs text-text-muted">
@@ -382,9 +382,9 @@
 								</span>
 							{/if}
 						</td>
-						<td class="py-2" data-testid="audit-log-row-action">{e.actionLabel}</td>
-						<td class="py-2">{e.entityTypeLabel}</td>
-						<td class="py-2 text-right">{e.entityId === 0 ? '—' : e.entityId}</td>
+						<td class="py-2 pr-4" data-testid="audit-log-row-action">{e.actionLabel}</td>
+						<td class="py-2 pr-4">{e.entityTypeLabel}</td>
+						<td class="py-2 pr-4 text-right">{e.entityId === 0 ? '—' : e.entityId}</td>
 						<td class="py-2">
 							{#if e.details !== null && e.details !== undefined}
 								<button

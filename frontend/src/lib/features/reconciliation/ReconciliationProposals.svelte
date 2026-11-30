@@ -497,11 +497,13 @@
 	/**
 	 * *Continuer quand même* (ou *Rejeter quand même*) : le geste reprend tel quel. Depuis la
 	 * Story 35-4 (#1024, D3), une relecture de la liste referme la confirmation (`load()`) : le
-	 * geste confirmé porte donc toujours sur la liste que la confirmation a vue. Les gardes
-	 * ci-dessous restent, défensives — revue P2 de la 34-4 (B2-5) : *Écriture manuelle* et
-	 * *Éclater* relisent leur ligne dans la liste **courante** (sortie, rien ne s'ouvre ;
-	 * présente, la modale reçoit la ligne relue) ; *Accepter* et *Rejeter* relisent la sélection
-	 * (`onAccept`, `onReject`, gardés par `selected.size === 0`).
+	 * geste confirmé porte donc toujours sur la liste que la confirmation a vue : la ligne que
+	 * portent *Écriture manuelle*, *Éclater* et *Régler plusieurs factures…* est celle
+	 * qu'a relevée la demande (`guard`), sans relecture dans la liste. Cet invariant est tenu par
+	 * `ReconciliationProposals.test.ts` (« AC4 … une relecture de la liste referme la confirmation »),
+	 * pour les cinq gestes. *Accepter* et *Rejeter* relisent la sélection (`onAccept`, `onReject`,
+	 * gardés par `selected.size === 0`). Le `if (!gesture)` reste : un second clic sur *Continuer*
+	 * pendant la transition de fermeture trouve le geste déjà consommé.
 	 *
 	 * `confirmTransactions` n'est pas vidé ici ni à *Annuler* : le dialogue garde sa liste pendant
 	 * sa transition de fermeture ; la demande suivante la remplace (`guard`).
@@ -510,15 +512,7 @@
 		const gesture = pendingGesture;
 		pendingGesture = null;
 		if (!gesture) return;
-		if (gesture.kind === 'accept' || gesture.kind === 'reject') {
-			runGesture(gesture);
-			return;
-		}
-		const current = proposals.find(
-			(p) => p.bankTransactionId === gesture.proposal.bankTransactionId,
-		);
-		if (!current) return;
-		runGesture({ kind: gesture.kind, proposal: current });
+		runGesture(gesture);
 	}
 
 	/**
@@ -703,12 +697,12 @@
 		<table class="w-full table-auto text-sm" data-testid="reconciliation-table">
 			<thead>
 				<tr>
-					<th class="text-left"></th>
-					<th class="text-left">{i18nMsg('reconciliation-cols-tx-date', 'Date')}</th>
-					<th class="text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</th>
-					<th class="text-left">{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</th>
-					<th class="text-left">{i18nMsg('reconciliation-cols-candidate', 'Candidate')}</th>
-					<th class="text-left">{i18nMsg('reconciliation-cols-score', 'Score')}</th>
+					<th class="pr-4 text-left"></th>
+					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-tx-date', 'Date')}</th>
+					<th class="pr-4 text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</th>
+					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</th>
+					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-candidate', 'Proposition')}</th>
+					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-score', 'Score')}</th>
 					<th class="text-left" aria-label={i18nMsg('reconciliation-cols-actions', 'Actions')}>
 						<span class="sr-only">{i18nMsg('reconciliation-cols-actions', 'Actions')}</span>
 					</th>
@@ -718,7 +712,7 @@
 				{#each proposals as p (p.bankTransactionId)}
 					{@const warning = alreadyBookedWarning(p)}
 					<tr data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
-						<td>
+						<td class="pr-4">
 							<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
 							<!-- Story 29-9 (#678, AC11, C-29-9-20, C-29-9-24) — la case nomme sa transaction
 							     par ce que la ligne affiche, tel quel. Deux appels à clé LITTÉRALE : une clé
@@ -752,14 +746,14 @@
 								data-tx-id={p.bankTransactionId}
 							/>
 						</td>
-						<td>{formatSwissDate(p.transaction.bookingDate)}</td>
-						<td class="text-right">{p.transaction.amount} {p.transaction.currency}</td>
-						<td>{p.transaction.counterpartyName ?? ''}</td>
+						<td class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</td>
+						<td class="pr-4 text-right whitespace-nowrap">{p.transaction.amount} {p.transaction.currency}</td>
+						<td class="pr-4">{p.transaction.counterpartyName ?? ''}</td>
 						{#if p.notice}
 							<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
 							<td
 								colspan="2"
-								class="text-text-muted"
+								class="pr-4 text-text-muted"
 								data-testid="proposal-notice"
 								data-notice-code={p.notice.code}
 							>
@@ -777,11 +771,11 @@
 								)}
 							</td>
 						{:else if p.candidates.length === 0}
-							<td colspan="2" class="text-text-muted">
+							<td colspan="2" class="pr-4 text-text-muted">
 								{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
 							</td>
 						{:else}
-							<td>
+							<td class="pr-4">
 								{#if p.candidates[0].candidateType === 'rule'}
 									<span
 										class="mr-1 inline-block rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800"
@@ -831,7 +825,7 @@
 									</span>
 								{/if}
 							</td>
-							<td>
+							<td class="pr-4">
 								<ScoreBadge score={p.candidates[0].score.total} />
 							</td>
 						{/if}

@@ -330,6 +330,8 @@ pub const I18N_KEYS: &[&str] = &[
     "invoice-pdf-reminder-fees-note",
     // Story 25-4-c4-b (#494) — la ligne d'arrondi à 5 centimes. EN FIN.
     "invoice-pdf-rounding",
+    // Story 66-1a (#1771) — le filigrane du spécimen de l'e-mail d'essai. EN FIN.
+    "invoice-pdf-specimen",
 ];
 
 /// ⚠️ Invariant tenu **à la compilation** : `I18N_KEYS` et `DEFAULT_EN` ont
@@ -394,6 +396,8 @@ const DEFAULT_EN: &[&str] = &[
     "Reminder fees",
     "Reminder fees are not included in the payment slip.",
     "Rounding",
+    // Story 66-1a (#1771) — MÊME POSITION que la dernière de `I18N_KEYS`.
+    "SPECIMEN",
 ];
 
 #[derive(Debug, Error)]

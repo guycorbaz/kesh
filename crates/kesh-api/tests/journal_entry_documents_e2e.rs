@@ -108,6 +108,7 @@ async fn spawn_app(pool: MySqlPool, mailer: MockMailer, documents: PathBuf) -> T
             Duration::from_secs(15 * 60),
             Duration::from_secs(15 * 60),
         )),
+        rate_limiter_email_test: Arc::new(kesh_api::build_email_test_rate_limiter()),
         i18n,
         users_exist: Arc::new(AtomicBool::new(true)),
         mailer: Arc::new(mailer),

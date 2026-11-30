@@ -178,7 +178,6 @@ homepage-reminders-count = { $n } facture(s) à rappeler
 homepage-bank-title = Comptes bancaires
 homepage-bank-empty = Aucun compte bancaire.
 homepage-bank-empty-guided = Aucun compte bancaire configuré. Ajoutez votre compte pour importer vos relevés.
-homepage-bank-no-transactions = Aucune transaction importée
 homepage-bank-action = Configurer
 
 # Paramètres (Story 2.4)
@@ -194,6 +193,8 @@ settings-field-org-type = Type d'organisation
 settings-field-instance-language = Langue des documents
 settings-field-accounting-language = Langue comptable
 search-coming-soon = Recherche bientôt disponible
+layout-search-placeholder = Rechercher…
+layout-footer-disclaimer = Kesh v{ $version } — Logiciel libre (EUPL 1.2). Les données ne remplacent pas un fiduciaire.
 
 # Misc i18n (Story 2.4 review)
 loading = Chargement...
@@ -333,6 +334,7 @@ journal-entry-form-diff = Différence
 journal-entry-form-balanced = Équilibré
 journal-entry-form-unbalanced = Déséquilibré
 journal-entry-form-submit = Valider
+journal-entries-form-submit-edit = Valider
 journal-entry-form-cancel = Annuler
 journal-entry-form-incomplete-line = Ligne incomplète
 journal-entry-form-amount-ambiguous = Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'234 pour mille deux cent trente-quatre, ou 1.2340 pour un franc vingt-trois et quatre dixièmes de centime.
@@ -483,8 +485,8 @@ journal-entries-delete-blocked-reversed = Cette écriture a été contre-passée
 journal-entries-edit-conflict = Cette écriture a été modifiée entre-temps : la fiche a été rechargée.
 journal-entries-line-account-unusable = Compte archivé ou non imputable — à remplacer
 journal-entries-modify-blocked-fiscal-year-closed = L’exercice de cette écriture est clôturé : elle est figée. Corrigez-la par une contre-passation.
-journal-entries-modify-blocked-later-fiscal-year-closed = L’exercice postérieur { $name } est clôturé, et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
-error-later-fiscal-year-closed = L’exercice « { $name } », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
+journal-entries-modify-blocked-later-fiscal-year-closed = L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
+error-later-fiscal-year-closed = L’exercice « { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.
 journal-entries-modify-blocked-period-locked = La période est verrouillée jusqu’au { $date } : cette écriture, datée dans la période, reste figée. Corrigez-la par une contre-passation.
 journal-entries-modify-blocked-detached-settlement = Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, il reste figé. Corrigez-le par une contre-passation.
 journal-entries-modify-blocked-lettered = Cette écriture est lettrée : délettrez-la d’abord.
@@ -684,6 +686,17 @@ invoice-filter-status-all = Tous les statuts
 invoice-filter-contact-all = Tous les contacts
 invoice-filter-date-from = Depuis
 invoice-filter-date-to = Jusqu'à
+invoice-filter-search-label = Recherche
+invoice-filter-status-label = Statut
+invoice-filter-contact-label = Contact
+invoice-filter-reset = Réinitialiser
+invoice-filter-date-range-error = La date « Depuis » doit être antérieure ou égale à « Jusqu'à »
+invoice-list-count-one = { $count } facture
+invoice-list-count-other = { $count } factures
+invoice-list-view-aria = Voir la facture { $ref }
+invoice-list-edit-aria = Modifier la facture { $ref }
+invoice-list-delete-aria = Supprimer la facture { $ref }
+invoice-list-delete-error = Erreur lors de la suppression
 # Story 21-6a (D10) — suspension des rappels : badge + filtre en liste factures.
 invoice-paused-badge = Suspendu
 invoice-paused-filter-label = Rappels
@@ -695,7 +708,7 @@ invoice-edit-button = Modifier
 invoice-delete-button = Supprimer
 invoice-subtotal = Sous-total
 invoice-total = Total
-invoice-empty-list = Aucune facture. Créez votre première facture avec le bouton « Nouvelle facture ».
+invoice-empty-list = Aucune facture.
 invoice-created-success = Facture créée
 invoice-updated-success = Facture modifiée
 invoice-deleted-success = Facture supprimée
@@ -1245,7 +1258,7 @@ error-fiscal-year-close-earlier-open = Clôturez d’abord l’exercice « { $na
 # Story 29-1b (#232) — contre-passation au début de l'exercice suivant.
 error-next-fiscal-year-missing = Aucun exercice ne suit l’exercice « { $name } » : créez l’exercice suivant, puis recommencez.
 error-next-fiscal-year-closed = L’exercice suivant, « { $name } », est clôturé : la contre-passation ne peut pas y être datée.
-error-fiscal-year-create-later-closed = L’exercice « { $name } », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent.
+error-fiscal-year-create-later-closed = L’exercice « { $name } », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent.
 error-fiscal-year-create-later-mono-currency = L’exercice « { $name } », postérieur, est mono-devise (clos avant l’activation du multi-devises) : aucun exercice ne peut être créé avant lui.
 # Story 37-1 (AC-3) — réglage multi-devises et comptes de différence de change.
 error-multi-currency-irreversible = Le mode multi-devises est activé et ne se désactive pas.
@@ -1376,7 +1389,7 @@ error-opening-complement-date-locked = La date du jour tombe dans la période ve
 error-opening-complement-no-retained-earnings = Aucun compte en service ne porte le rôle « Bénéfice/perte reporté » : attribuez-le dans le plan comptable, la contrepartie du complément y est portée.
 error-opening-complement-retained-earnings-not-postable = Le compte de bénéfice reporté n’est pas imputable : rendez-le imputable dans le plan comptable.
 error-opening-complement-account-invalid = Le compte { $account } est inconnu, archivé ou non imputable.
-error-opening-complement-retained-earnings-line = Le compte { $account } est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d'ouverture, il ne reçoit pas de solde saisi.
+error-opening-complement-retained-earnings-line = Le compte { $account } est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d’ouverture, il ne reçoit pas de solde saisi.
 error-opening-complement-not-balance-account = Le compte { $account } est un compte de résultat : seuls les comptes de bilan se complètent.
 error-opening-complement-account-moved = Le compte { $account } a déjà des mouvements : corrigez-le dans le journal, en modifiant l’écriture, par une contre-passation ou une écriture de correction.
 error-opening-complement-no-lines = Saisissez au moins un compte à compléter.
@@ -1727,7 +1740,7 @@ reconciliation-failed-unknown = Refus non reconnu ({ $code }).
 reconciliation-cols-tx-date = Date
 reconciliation-cols-tx-amount = Montant
 reconciliation-cols-tx-counterparty = Contrepartie
-reconciliation-cols-candidate = Candidate
+reconciliation-cols-candidate = Proposition
 reconciliation-cols-score = Score
 reconciliation-actions-accept = Accepter
 reconciliation-actions-reject = Rejeter
@@ -1803,7 +1816,7 @@ reconciliation-link-choose = Choisir ce règlement
 reconciliation-link-gap-warning = La transaction dépasse ce règlement de { $gap } CHF. L'écart reste au compte de la banque : justifiez-le (remboursement au client, ou écriture manuelle).
 reconciliation-link-submit = Rattacher
 reconciliation-link-cancel = Annuler
-# Story 43-3 (#823) — régler plusieurs factures par une transaction (écran façon bexio).
+# Story 43-3 (#823) — régler plusieurs factures par une transaction (recherche de factures ouvertes à cocher).
 reconciliation-group-button-label = Régler plusieurs factures…
 reconciliation-group-modal-title = Régler plusieurs factures
 reconciliation-group-search-label = Rechercher une facture
@@ -3395,7 +3408,7 @@ supplier-invoices-err-stale = Cette facture a été modifiée entre-temps : rech
 supplier-invoices-unvalidate-batch-warning = Cette facture figure dans le lot de paiement n° { $batch }, confirmé le { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = Cette facture figure dans le lot de paiement confirmé n° { $batch }.
 supplier-invoices-unvalidate-batch-warning-action = Si la banque a exécuté cet ordre, la facture a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.
-supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’exercice postérieur « { $name } » est clôturé : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.
+supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’exercice postérieur « { $name } » est clôturé (le plus proche) : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.
 supplier-invoices-err-invoice-date-plain = Saisissez la date de la facture.
 # Story 30-2b (#685) — la facture se crée à côté du document (page `/supplier-invoices/new`,
 # composant `SupplierInvoiceForm`). Les 23 clés du formulaire de complétion en ligne de la page
@@ -3819,7 +3832,7 @@ audit-log-action-supplier-invoice-updated = Brouillon de facture fournisseur mod
 audit-log-action-supplier-invoice-validated = Facture fournisseur validée
 audit-log-action-supplier-invoice-unvalidated = Facture fournisseur repassée en brouillon
 audit-log-action-supplier-invoice-deleted = Brouillon de facture fournisseur supprimé
-audit-log-action-supplier-invoice-duplicate-confirmed = Doublon de facture fournisseur confirmé
+audit-log-action-supplier-invoice-duplicate-confirmed = Facture fournisseur enregistrée malgré un doublon signalé
 audit-log-action-imported-supplier-invoice-created = Document importé
 audit-log-action-imported-supplier-invoice-completed = Document traité (facture créée)
 audit-log-action-imported-supplier-invoice-discarded = Document retiré de la liste
@@ -4752,3 +4765,38 @@ invoice-line-move-up = Monter la ligne { $n }
 invoice-line-move-down = Descendre la ligne { $n }
 invoice-lines-moved-status = Ligne déplacée en position { $position } sur { $total }
 invoice-line-remove = Supprimer la ligne { $n }
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = SPÉCIMEN
+email-test-subject-prefix = [Essai Kesh]
+email-test-body-notice = Ceci est un e-mail d'essai envoyé depuis Kesh pour vérifier l'envoi des factures. La pièce jointe est un spécimen sans valeur : ne la payez pas.
+email-test-specimen-number = Spécimen
+email-test-specimen-do-not-pay = ne pas payer
+email-test-specimen-line-1 = Prestation d'exemple
+email-test-specimen-line-2 = Fourniture d'exemple
+audit-log-action-admin-email-test = Essai d'envoi d'e-mail
+
+# Epic 66 — Story 66-1b : l'e-mail d'essai (#1771), l'écran
+settings-email-test-title = E-mail d'essai
+settings-email-test-help = Vérifie la configuration de l'envoi : Kesh envoie un e-mail rendu par vos modèles, accompagné d'une QR-facture « SPÉCIMEN » à l'en-tête de votre société. Rien n'est écrit dans les livres. Le compte bancaire de la société n'est pas vérifié.
+settings-email-test-address-label = Adresse du destinataire
+settings-email-test-language-label = Langue de l'e-mail
+settings-email-test-send = Envoyer un e-mail d'essai
+settings-email-test-sending = Envoi…
+settings-email-test-delivered = Remis au serveur d'envoi pour { $to }
+settings-email-test-delivered-note = Ce n'est pas un accusé de réception : un rebond n'arrive pas dans Kesh.
+settings-email-test-temporary = Échec temporaire : un nouvel essai peut réussir.
+settings-email-test-technical-detail = Détail technique
+settings-email-test-kind-unreachable = Le serveur d'envoi est injoignable : vérifiez KESH_SMTP_HOST et KESH_SMTP_PORT.
+settings-email-test-kind-timeout = Le serveur d'envoi n'a pas répondu à temps : vérifiez KESH_SMTP_HOST et KESH_SMTP_PORT (le port 465 n'est pas pris en charge ; utilisez 587).
+settings-email-test-kind-tls = La connexion sécurisée ou l'authentification avec le serveur d'envoi a échoué : vérifiez KESH_SMTP_TLS, le port, le certificat du serveur et son mode d'authentification.
+settings-email-test-kind-auth-rejected = Le serveur d'envoi a refusé l'identifiant ou le mot de passe : vérifiez KESH_SMTP_USER et KESH_SMTP_PASSWORD.
+settings-email-test-kind-server-rejected = Le serveur d'envoi a refusé la connexion ou l'ouverture de session : sa réponse, quand elle est affichée ci-dessous, en donne la cause.
+settings-email-test-kind-send-rejected = Le serveur d'envoi a refusé l'expéditeur, le destinataire ou le message : sa réponse, quand elle est affichée ci-dessous, en donne la cause.
+settings-email-test-kind-other = L'envoi a échoué pour une raison inattendue : lisez le détail ci-dessous s'il est affiché, et le journal de Kesh.
+settings-email-test-kind-unknown = Échec de l'envoi
+settings-email-test-company-incomplete = Le spécimen n'a pas pu être construit avec les données de la société : aucun e-mail n'est parti.
+settings-email-test-outcome-unknown = Le résultat de l'essai est inconnu : l'e-mail a peut-être été envoyé ; vérifiez la boîte de réception et le journal d'audit (« Essai d'envoi d'e-mail »).
+settings-email-test-rate-limited = Un essai vient d'être envoyé ; patientez une trentaine de secondes avant de recommencer.
+settings-email-test-error-generic = L'essai n'a pas pu être traité : aucun résultat n'est affirmé. Réessayez, ou consultez le journal de Kesh.
+tooltip-smtp-not-configured = L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.

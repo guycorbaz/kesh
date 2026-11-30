@@ -9,8 +9,8 @@
 //!   séquence des factures — le défaut que la 25-2-c a fermé pour les écritures.
 //! - **le régime des rôles et des clés API** : la route vit dans
 //!   `comptable_routes` (Administrateur **et** Comptable, arbitrage du
-//!   2026-09-19), et les **clés API y passent** en écriture — « même approche
-//!   que Bexio ». C'est un élargissement : jusqu'ici aucune clé ne pouvait
+//!   2026-09-19), et les **clés API y passent** en écriture, comme pour
+//!   la validation. C'est un élargissement : jusqu'ici aucune clé ne pouvait
 //!   détruire l'écriture d'une facture.
 //! - **la garde d'exercice sur le `PUT`** : un brouillon qui porte un numéro ne
 //!   se redate pas hors de l'exercice qui l'a émis.
@@ -527,8 +527,8 @@ async fn creer_cle(app: &TestApp, token: &str, nom: &str, scope: &str) -> String
     body["key"].as_str().unwrap().to_string()
 }
 
-/// ⚠️ **C'est un ÉLARGISSEMENT, et il est voulu** — « même approche que
-/// Bexio », dont l'API publique porte `POST /2.0/kb_invoice/{id}/revert_issue`.
+/// ⚠️ **C'est un ÉLARGISSEMENT, et il est voulu** — même approche que pour la
+/// validation : l'annulation de validation est ouverte aux clés API.
 /// Jusqu'ici aucune clé API ne pouvait détruire l'écriture d'une facture.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn une_cle_read_write_devalide_une_cle_read_est_refusee(pool: MySqlPool) {

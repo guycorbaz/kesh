@@ -1,14 +1,8 @@
 /**
- * Story v014-1 — Tests E2E Playwright pour la sidebar collapsible avec
- * persistence localStorage.
- *
- * AC#33 — couvre :
- *   1. Navigation vers les 5 entrées Administration (Plan comptable,
- *      Exercices, Comptes bancaires, Profils bancaires, Règles d'affectation)
- *      depuis la sidebar.
- *   2. Persistence localStorage : toggle Administration expand → reload
- *      → état préservé.
- *   3. Auto-expand du groupe contenant la route active (F12 Pass 3 Opus).
+ * Story v014-1 puis story 66-2 (#852, #959) — Tests E2E Playwright du menu latéral en
+ * accordéon : un seul groupe déplié à la fois, boutons `nav-group-<clé>-toggle` avec
+ * `aria-expanded`, choix mémorisé sous `kesh:sidebar:open`, groupe de la page ouvert d'office
+ * sans rien écrire, et garde de #851 (le menu défile) rejouée groupe par groupe.
  */
 
 import path from 'node:path';
@@ -36,9 +30,66 @@ async function loginAsAdmin(page: Page): Promise<void> {
 	await expect(page).toHaveURL('/');
 }
 
-/** Le choix enregistré pour le groupe Administration ; `null` s'il n'y en a aucun. */
+const OPEN_KEY = 'kesh:sidebar:open';
+const LEGACY_PREFIX = 'kesh:sidebar:expanded:';
+const TOGGLES = '[data-testid^="nav-group-"][data-testid$="-toggle"]';
+
+/** Le choix enregistré (`kesh:sidebar:open`) ; `null` s'il n'y en a aucun. */
 function choixEnregistre(page: Page): Promise<string | null> {
-	return page.evaluate(() => localStorage.getItem('kesh:sidebar:expanded:administration'));
+	return page.evaluate((k) => localStorage.getItem(k), OPEN_KEY);
+}
+
+/** Le bouton d'en-tête d'un groupe (le conteneur reste `nav-group-<clé>`). */
+function toggleOf(page: Page, cle: string) {
+	return page.locator(`nav[aria-label="Navigation principale"] [data-testid="nav-group-${cle}-toggle"]`);
+}
+
+/** Les boutons de groupe actuellement dépliés (au plus un). */
+function ouverts(page: Page) {
+	return page.locator(`nav[aria-label="Navigation principale"] ${TOGGLES}[aria-expanded="true"]`);
+}
+
+/**
+ * Compte, par `addInitScript` (rejoué à chaque chargement de document), les écritures de
+ * `localStorage` sur les seules clés `kesh:sidebar:` : `mode.svelte.ts` écrit aussi au
+ * chargement. Se déclare AVANT toute pose d'état faite par un `addInitScript` du test.
+ */
+async function compterEcritures(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const w = window as unknown as { __sidebarWrites: string[] };
+		w.__sidebarWrites = [];
+		const orig = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (k: string, v: string) {
+			if (k.startsWith('kesh:sidebar:')) w.__sidebarWrites.push(`${k}=${v}`);
+			return orig.call(this, k, v);
+		};
+	});
+}
+
+function ecritures(page: Page): Promise<string[]> {
+	return page.evaluate(() => (window as unknown as { __sidebarWrites: string[] }).__sidebarWrites);
+}
+
+/** Marqueur posé sur `window` : relu après une navigation, il prouve qu'il n'y a pas eu de rechargement. */
+async function poserMarqueur(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		(window as unknown as { __marqueur: number }).__marqueur = 42;
+	});
+}
+async function marqueur(page: Page): Promise<number | undefined> {
+	return page.evaluate(() => (window as unknown as { __marqueur?: number }).__marqueur);
+}
+
+/** Efface tout état de menu (nouvelle et anciennes clés) puis charge `url` (rechargement complet). */
+async function partirDeZero(page: Page, url: string): Promise<void> {
+	await page.evaluate(
+		([open, legacy]) => {
+			localStorage.removeItem(open);
+			for (const k of ['quotidien', 'mensuel', 'administration']) localStorage.removeItem(legacy + k);
+		},
+		[OPEN_KEY, LEGACY_PREFIX],
+	);
+	await page.goto(url);
 }
 
 test.describe('Sidebar navigation v014-1', () => {
@@ -50,24 +101,22 @@ test.describe('Sidebar navigation v014-1', () => {
 		await loginAsAdmin(page);
 
 		const sidebar = page.locator('nav[aria-label="Navigation principale"]');
-		const adminDetails = sidebar.locator('[data-testid="nav-group-administration"]');
+		const admin = toggleOf(page, 'administration');
 
 		// Défaut fermé.
-		await expect(adminDetails).not.toHaveAttribute('open', /.*/);
+		await expect(admin).toHaveAttribute('aria-expanded', 'false');
 
 		// Click pour ouvrir.
-		await sidebar.locator('[data-testid="nav-group-administration"] summary').click();
-		await expect(adminDetails).toHaveAttribute('open', '');
+		await admin.click();
+		await expect(admin).toHaveAttribute('aria-expanded', 'true');
+		await expect(sidebar.getByTestId('nav-link-users')).toBeVisible();
 	});
 
 	test('navigue vers les 5 entrées Administration', async ({ page }) => {
 		await loginAsAdmin(page);
 		const sidebar = page.locator('nav[aria-label="Navigation principale"]');
-		await expect(sidebar.locator('[data-testid="nav-group-administration"]')).not.toHaveAttribute(
-			'open',
-			/.*/,
-		);
-		await sidebar.locator('[data-testid="nav-group-administration"] summary').click();
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'false');
+		await toggleOf(page, 'administration').click();
 
 		const routes = [
 			{ testid: 'nav-link-accounts', url: '/accounts' },
@@ -80,102 +129,350 @@ test.describe('Sidebar navigation v014-1', () => {
 		for (const { testid, url } of routes) {
 			await sidebar.locator(`[data-testid="${testid}"]`).click();
 			await expect(page).toHaveURL(url);
-			// Le groupe doit rester ouvert (auto-expand F12 Pass 3 Opus pour route active).
-			await expect(
-				sidebar.locator('[data-testid="nav-group-administration"]'),
-			).toHaveAttribute('open', '');
+			// Le groupe de la page courante est ouvert d'office : il reste ouvert.
+			await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
 		}
 	});
 
-	test('persistence localStorage : Administration ouvert puis reload reste ouvert', async ({ page }) => {
+	test('persistence localStorage : Administration ouvert puis reload (page hors groupe) reste ouvert (AC5 a)', async ({ page }) => {
 		await loginAsAdmin(page);
-		const sidebar = page.locator('nav[aria-label="Navigation principale"]');
-		const adminDetails = sidebar.locator('[data-testid="nav-group-administration"]');
-		const summary = sidebar.locator('[data-testid="nav-group-administration"] summary');
+		const admin = toggleOf(page, 'administration');
 
-		// L'état de départ se pose : aucun choix enregistré, groupe fermé. Un groupe ouvert
-		// ici échoue net, avant le clic, et ne se confond pas avec un défaut de persistance.
-		await page.evaluate(() => localStorage.removeItem('kesh:sidebar:expanded:administration'));
+		// L'état de départ se pose : aucun choix enregistré, sur une page hors de tout groupe
+		// (`/invoices/new`) : sur `/`, Quotidien s'ouvre d'office et le test ne prouverait rien.
+		await partirDeZero(page, '/invoices/new');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await expect(admin).toHaveAttribute('aria-expanded', 'false');
+
+		// Ouvrir le groupe : une écriture, la clé du groupe.
+		await admin.click();
+		await expect(admin).toHaveAttribute('aria-expanded', 'true');
+		await expect.poll(() => choixEnregistre(page), { timeout: 2000 }).toBe('administration');
+
+		// Reload — le choix est restitué.
 		await page.reload();
-		await expect(adminDetails).not.toHaveAttribute('open', /.*/);
+		await expect(admin).toHaveAttribute('aria-expanded', 'true');
+		await expect(ouverts(page)).toHaveCount(1);
 
-		// Ouvrir le groupe (persiste via localStorage).
-		await summary.click();
-		await expect(adminDetails).toHaveAttribute('open', '');
-
-		// #424 : `open` se pose au clic, `toggle` est une tâche, et l'écriture la suit de
-		// quelques millisecondes (mesuré : `null`, puis `'true'` 4 à 6 ms plus tard). Lire
-		// une seule fois tombe parfois entre les deux : on attend donc la valeur. Ce poll ne
-		// masque rien : sans écriture, il échoue (mutation M1 de la Story 33-9).
-		await expect.poll(() => choixEnregistre(page), { timeout: 2000 }).toBe('true');
-
-		// Reload — l'état doit persister.
+		// Sens inverse : fermer le groupe ouvert écrit `none` ; tout reste fermé au rechargement.
+		await admin.click();
+		await expect(ouverts(page)).toHaveCount(0);
+		await expect.poll(() => choixEnregistre(page), { timeout: 2000 }).toBe('none');
 		await page.reload();
-		await expect(adminDetails).toHaveAttribute('open', '');
-
-		// Sens inverse : un groupe replié reste replié, même choix, même persistance.
-		await summary.click();
-		await expect(adminDetails).not.toHaveAttribute('open', /.*/);
-		await expect.poll(() => choixEnregistre(page), { timeout: 2000 }).toBe('false');
-		await page.reload();
-		await expect(adminDetails).not.toHaveAttribute('open', /.*/);
+		await expect(admin).toHaveAttribute('aria-expanded', 'false');
+		await expect(ouverts(page)).toHaveCount(0);
 	});
 
-	test('auto-expand : le choix enregistré ne change pas (#424)', async ({ page }) => {
-		// On compte les `toggle` du groupe : c'est après le premier que l'écriture aurait lieu,
-		// et aucune attente fixe ne dirait qu'elle n'a pas eu lieu.
-		await page.addInitScript(() => {
-			const w = window as unknown as { __togglesAdmin: number };
-			w.__togglesAdmin = 0;
-			document.addEventListener(
-				'toggle',
-				(e) => {
-					const cible = e.target as HTMLElement;
-					if (cible.getAttribute('data-testid') === 'nav-group-administration') {
-						w.__togglesAdmin += 1;
-					}
-				},
-				true,
-			);
-		});
+	test('AC1 — accordéon : après chaque clic, au plus un groupe déplié', async ({ page }) => {
 		await loginAsAdmin(page);
-		await page.evaluate(() => {
-			localStorage.setItem('kesh:sidebar:expanded:administration', 'false');
-		});
+		await partirDeZero(page, '/invoices/new');
+		const listes = page.locator('nav[aria-label="Navigation principale"] [id^="nav-group-"][id$="-list"]:visible');
+		// États : Quotidien (départ) → Mensuel → Administration → tout fermé.
+		await expect(ouverts(page)).toHaveCount(1);
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await expect(listes).toHaveCount(1);
 
-		await page.goto('/accounts');
-		const adminDetails = page.locator(
-			'nav[aria-label="Navigation principale"] [data-testid="nav-group-administration"]',
+		await toggleOf(page, 'mensuel').click();
+		await expect(ouverts(page)).toHaveCount(1);
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'true');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'false');
+		await expect(listes).toHaveCount(1);
+
+		await toggleOf(page, 'administration').click();
+		await expect(ouverts(page)).toHaveCount(1);
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'false');
+		await expect(listes).toHaveCount(1);
+
+		await toggleOf(page, 'administration').click();
+		await expect(ouverts(page)).toHaveCount(0);
+		await expect(listes).toHaveCount(0);
+	});
+
+	test('AC2 — défaut : sans clé, sur une page hors groupe, Quotidien seul est ouvert', async ({ page }) => {
+		await loginAsAdmin(page);
+		await partirDeZero(page, '/invoices/new');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'false');
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'false');
+		await expect(ouverts(page)).toHaveCount(1);
+	});
+
+	// AC3 — le groupe de la page courante s'ouvre, quel que soit le choix mémorisé, sans écrire.
+	// Une page par groupe, avec un choix mémorisé différent à chaque fois (#424 reste vrai).
+	for (const { cle, url, memorise } of [
+		{ cle: 'quotidien', url: '/contacts', memorise: 'administration' },
+		{ cle: 'mensuel', url: '/journal-entries', memorise: 'quotidien' },
+		{ cle: 'administration', url: '/accounts', memorise: 'mensuel' },
+	]) {
+		test(`AC3 — ${cle} : l'arrivée sur ${url} l'ouvre d'office, le choix « ${memorise} » n'est pas touché`, async ({ page }) => {
+			await compterEcritures(page);
+			await loginAsAdmin(page);
+			await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OPEN_KEY, memorise]);
+
+			await page.goto(url);
+			await expect(toggleOf(page, cle)).toHaveAttribute('aria-expanded', 'true');
+			await expect(ouverts(page)).toHaveCount(1);
+			expect(await ecritures(page), 'le dépliage d’office n’écrit rien').toEqual([]);
+			expect(await choixEnregistre(page)).toBe(memorise);
+		});
+	}
+
+	test('AC3 — sans choix mémorisé, l’arrivée sur une page de groupe n’écrit rien non plus', async ({ page }) => {
+		await compterEcritures(page);
+		await loginAsAdmin(page);
+		await partirDeZero(page, '/users');
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
+		expect(await ecritures(page)).toEqual([]);
+		expect(await choixEnregistre(page), 'valeur absente avant comme après').toBeNull();
+	});
+
+	test('AC4 a — #959 : le groupe ouvert d’office se referme quand on quitte sa page (navigation par le logo)', async ({ page }) => {
+		await compterEcritures(page);
+		await loginAsAdmin(page);
+		await partirDeZero(page, '/users');
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
+		await poserMarqueur(page);
+
+		// Hors du menu : aucun clic de groupe (un clic sur Quotidien refermerait Administration
+		// par l'accordéon seul et le test passerait aussi sans le correctif).
+		await page.locator('header a[href="/"]').click();
+		await expect(page).toHaveURL('/');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'false');
+		await expect(ouverts(page)).toHaveCount(1);
+		expect(await marqueur(page), 'navigation côté client, sans rechargement').toBe(42);
+		expect(await ecritures(page)).toEqual([]);
+	});
+
+	test('AC4 b — page hors groupe : le choix mémorisé reprend la main, pas le groupe précédent (choix (a))', async ({ page }) => {
+		await compterEcritures(page);
+		await loginAsAdmin(page);
+		await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OPEN_KEY, 'mensuel']);
+		await page.goto('/invoices');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await poserMarqueur(page);
+
+		await page.getByTestId('invoice-create-button').click();
+		await expect(page).toHaveURL('/invoices/new');
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'true');
+		await expect(ouverts(page)).toHaveCount(1);
+		expect(await marqueur(page), 'navigation côté client').toBe(42);
+		expect(await ecritures(page)).toEqual([]);
+	});
+
+	test('AC4 c et c bis — un repli à la main est oublié au changement de chemin, y compris au retour A → B → A', async ({ page }) => {
+		await loginAsAdmin(page);
+		await partirDeZero(page, '/invoices');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await poserMarqueur(page);
+
+		// A = /invoices : l'utilisateur replie à la main.
+		await toggleOf(page, 'quotidien').click();
+		await expect(ouverts(page)).toHaveCount(0);
+
+		// (c) page du même groupe (B = `/`) : le groupe se rouvre.
+		await page.locator('header a[href="/"]').click();
+		await expect(page).toHaveURL('/');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+
+		// (c bis) retour sur A : le repli d'avant est oublié, le groupe de A est ouvert.
+		await page.goBack();
+		await expect(page).toHaveURL(/\/invoices$/);
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await page.goForward();
+		await expect(page).toHaveURL('/');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		expect(await marqueur(page), 'aucune navigation par rechargement').toBe(42);
+	});
+
+	test('AC4 c ter — un changement de query côté client ne remet pas le repli à zéro', async ({ page }) => {
+		await loginAsAdmin(page);
+		await partirDeZero(page, '/reports');
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'true');
+		await poserMarqueur(page);
+
+		await toggleOf(page, 'mensuel').click();
+		await expect(ouverts(page)).toHaveCount(0);
+
+		// `/reports` écrit `?tab=…` par `goto` à chaque changement d'onglet (client, sans rechargement).
+		await page.locator('#reports-tab-trial-balance').click();
+		await expect(page).toHaveURL(/\/reports\?.*tab=/);
+		await expect(page.locator('#reports-tab-trial-balance')).toHaveAttribute('aria-selected', 'true');
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'false');
+		await expect(ouverts(page)).toHaveCount(0);
+		expect(await marqueur(page), 'changement de query côté client').toBe(42);
+	});
+
+	test('AC4 d — un repli à la main puis un rechargement : le groupe se rouvre d’office, une seule écriture', async ({ page }) => {
+		await loginAsAdmin(page);
+		await partirDeZero(page, '/invoices');
+		await toggleOf(page, 'quotidien').click();
+		await expect(ouverts(page)).toHaveCount(0);
+		await expect.poll(() => choixEnregistre(page), { timeout: 2000 }).toBe('none');
+
+		await compterEcritures(page); // pris en compte au rechargement
+		await page.reload();
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		expect(await ecritures(page), 'le rechargement n’écrit rien').toEqual([]);
+		expect(await choixEnregistre(page), 'seule l’écriture du clic de repli a eu lieu').toBe('none');
+	});
+
+	test('AC5 — un clic ⇒ une seule écriture de kesh:sidebar:open, anciennes clés intactes (M7, M10)', async ({ page }) => {
+		await loginAsAdmin(page);
+		await page.evaluate(
+			([legacy]) => {
+				localStorage.setItem(legacy + 'quotidien', 'false');
+				localStorage.setItem(legacy + 'mensuel', 'true');
+				localStorage.setItem(legacy + 'administration', 'true');
+			},
+			[LEGACY_PREFIX],
 		);
-		await expect(adminDetails).toHaveAttribute('open', '');
-		await expect
-			.poll(() =>
-				page.evaluate(() => (window as unknown as { __togglesAdmin: number }).__togglesAdmin),
-			)
-			.toBeGreaterThan(0);
-		expect(await choixEnregistre(page), 'le dépliage automatique n’écrit rien').toBe('false');
+		await compterEcritures(page);
+		await page.goto('/invoices/new');
+		await expect(ouverts(page)).toHaveCount(1);
 
-		// Hors du groupe, le choix enregistré s'applique de nouveau.
-		await page.goto('/');
-		await expect(adminDetails).not.toHaveAttribute('open', /.*/);
+		await toggleOf(page, 'administration').click();
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
+		await expect.poll(() => ecritures(page)).toEqual([`${OPEN_KEY}=administration`]);
+		// Point de synchronisation : un second geste, puis comptage exact. Une seconde écriture
+		// différée du premier clic serait arrivée avant la fin du second ; le `poll` ci-dessus
+		// aurait passé au premier instant d'égalité.
+		await toggleOf(page, 'mensuel').click();
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'true');
+		await expect.poll(() => ecritures(page)).toHaveLength(2);
+		expect(await ecritures(page), 'un clic, une écriture').toEqual([
+			`${OPEN_KEY}=administration`,
+			`${OPEN_KEY}=mensuel`,
+		]);
+		const anciennes = await page.evaluate((legacy) => {
+			return ['quotidien', 'mensuel', 'administration'].map((k) => localStorage.getItem(legacy + k));
+		}, LEGACY_PREFIX);
+		expect(anciennes, 'les trois anciennes clés ne bougent pas').toEqual(['false', 'true', 'true']);
 	});
 
-	test('auto-expand groupe contenant la route active (F12 Pass 3 Opus)', async ({ page }) => {
+	test('AC5 b — l’ancien format est lu sans rien écrire', async ({ page }) => {
+		await compterEcritures(page);
 		await loginAsAdmin(page);
+		await page.evaluate(
+			([open, legacy]) => {
+				localStorage.removeItem(open);
+				localStorage.setItem(legacy + 'quotidien', 'false');
+				localStorage.setItem(legacy + 'mensuel', 'false');
+				localStorage.setItem(legacy + 'administration', 'true');
+			},
+			[OPEN_KEY, LEGACY_PREFIX],
+		);
+		await page.goto('/invoices/new');
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
+		await expect(ouverts(page)).toHaveCount(1);
+		expect(await ecritures(page)).toEqual([]);
+		expect(await choixEnregistre(page)).toBeNull();
+	});
 
-		// Forcer Administration fermé en localStorage AVANT navigation.
-		await page.evaluate(() => {
-			localStorage.setItem('kesh:sidebar:expanded:administration', 'false');
+	test('AC5 c — une valeur inconnue de kesh:sidebar:open vaut une clé absente', async ({ page }) => {
+		await loginAsAdmin(page);
+		await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OPEN_KEY, 'foo']);
+		await page.goto('/invoices/new');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await expect(ouverts(page)).toHaveCount(1);
+	});
+
+	test('AC5 d — un localStorage qui lève ne casse ni le rendu ni les clics', async ({ page }) => {
+		const erreurs: string[] = [];
+		page.on('pageerror', (e) => erreurs.push(e.message));
+		await loginAsAdmin(page);
+		await page.addInitScript(() => {
+			const getItem = Storage.prototype.getItem;
+			const setItem = Storage.prototype.setItem;
+			Storage.prototype.getItem = function (k: string) {
+				if (k.startsWith('kesh:sidebar:')) throw new Error('SecurityError');
+				return getItem.call(this, k);
+			};
+			Storage.prototype.setItem = function (k: string, v: string) {
+				if (k.startsWith('kesh:sidebar:')) throw new Error('QuotaExceededError');
+				return setItem.call(this, k, v);
+			};
 		});
+		await page.goto('/invoices/new');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await toggleOf(page, 'mensuel').click();
+		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'true');
+		await expect(ouverts(page)).toHaveCount(1);
+		await toggleOf(page, 'mensuel').click();
+		await expect(ouverts(page)).toHaveCount(0);
+		expect(erreurs, 'aucune erreur de page').toEqual([]);
+	});
 
-		// Naviguer directement vers /accounts (sous Administration).
+	test('AC6 — clavier : Entrée et Espace, focus conservé, ordre de tabulation, groupe fermé non atteignable', async ({ page }) => {
+		await loginAsAdmin(page);
+		await partirDeZero(page, '/invoices/new');
+		const q = toggleOf(page, 'quotidien');
+		// Tabulation jusqu'au bouton : on part du menu du profil (dernier contrôle de l'en-tête)
+		// et l'on tabule jusqu'au bouton Quotidien (au plus six crans, bannières comprises).
+		await page.getByTestId('user-menu-trigger').focus();
+		let atteint = false;
+		for (let i = 0; i < 6 && !atteint; i++) {
+			await page.keyboard.press('Tab');
+			atteint = await q.evaluate((el) => el === document.activeElement);
+		}
+		expect(atteint, 'le bouton Quotidien est atteint par la tabulation').toBe(true);
+		await expect(q).toBeFocused();
+		await expect(q).toHaveAttribute('aria-expanded', 'true');
+
+		await page.keyboard.press('Enter');
+		await expect(q).toHaveAttribute('aria-expanded', 'false');
+		await expect(q).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(q).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('Space');
+		await expect(q).toHaveAttribute('aria-expanded', 'false');
+		await expect(q).toBeFocused();
+		await page.keyboard.press('Space');
+		await expect(q).toHaveAttribute('aria-expanded', 'true');
+		await expect(q).toBeFocused();
+
+		// Ordre : bouton Quotidien, ses entrées, bouton Mensuel (replié : ses entrées sautées),
+		// bouton Administration (replié).
+		await page.keyboard.press('Tab');
+		await expect(page.getByTestId('nav-link-home')).toBeFocused();
+		for (let i = 1; i < QUOTIDIEN.length; i++) await page.keyboard.press('Tab');
+		await expect(page.getByTestId(QUOTIDIEN[QUOTIDIEN.length - 1])).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(toggleOf(page, 'mensuel')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(toggleOf(page, 'administration')).toBeFocused();
+	});
+
+	test('AC6 c — aria-expanded, aria-controls et hidden s’accordent, à chaque état', async ({ page }) => {
+		await loginAsAdmin(page);
+		await partirDeZero(page, '/invoices/new');
+		const accord = async (attendu: string | null) => {
+			for (const cle of GROUP_KEYS) {
+				const bouton = toggleOf(page, cle);
+				await expect(bouton).toHaveAttribute('aria-expanded', cle === attendu ? 'true' : 'false');
+				const cible = await bouton.getAttribute('aria-controls');
+				expect(cible, `aria-controls de ${cle}`).toBe(`nav-group-${cle}-list`);
+				const liste = page.locator(`#${cible}`);
+				await expect(liste, `liste de ${cle} présente au DOM`).toHaveCount(1);
+				if (cle === attendu) await expect(liste).not.toHaveAttribute('hidden', /.*/);
+				else await expect(liste).toHaveAttribute('hidden', /.*/);
+			}
+		};
+		await accord('quotidien');
+		await toggleOf(page, 'mensuel').click();
+		await accord('mensuel');
+		await toggleOf(page, 'mensuel').click();
+		await accord(null);
+	});
+
+	test('auto-expand : l’ancien format « Administration fermé » n’empêche pas l’ouverture d’office (#424)', async ({ page }) => {
+		await compterEcritures(page);
+		await loginAsAdmin(page);
+		await page.evaluate(([legacy]) => localStorage.setItem(legacy + 'administration', 'false'), [LEGACY_PREFIX]);
 		await page.goto('/accounts');
-
-		// Le groupe Administration doit s'auto-expandre car contient la route active.
-		const sidebar = page.locator('nav[aria-label="Navigation principale"]');
-		await expect(
-			sidebar.locator('[data-testid="nav-group-administration"]'),
-		).toHaveAttribute('open', '');
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
+		expect(await ecritures(page)).toEqual([]);
 	});
 });
 
@@ -208,6 +505,10 @@ const MENSUEL = [
 	'nav-link-reconciliation',
 	'nav-link-open-items',
 	'nav-link-reports',
+	// Comptable+ (réservés au Comptable) : PayPal, Wise, Stripe.
+	'nav-link-reconciliation-paypal',
+	'nav-link-reconciliation-wise',
+	'nav-link-reconciliation-stripe',
 ];
 const ADMINISTRATION = [
 	'nav-link-accounts',
@@ -292,19 +593,18 @@ async function releve(page: Page, ids: string[]): Promise<Releve> {
 	return out;
 }
 
-/** Part de l'état par défaut des groupes (Quotidien et Mensuel dépliés, Administration replié). */
+/** Part de l'état par défaut du menu (aucune clé : Quotidien seul déplié, sur `/`). */
 async function resetGroups(page: Page): Promise<void> {
-	await page.evaluate((keys) => {
-		for (const k of keys) localStorage.removeItem(`kesh:sidebar:expanded:${k}`);
-	}, GROUP_KEYS);
-	await page.reload();
-	await expect(page.locator(`${SIDEBAR} [data-testid="nav-group-quotidien"]`)).toHaveAttribute(
-		'open',
-		'',
+	await page.evaluate(
+		([open, legacy, keys]) => {
+			localStorage.removeItem(open as string);
+			for (const k of keys as string[]) localStorage.removeItem(`${legacy}${k}`);
+		},
+		[OPEN_KEY, LEGACY_PREFIX, GROUP_KEYS],
 	);
-	await expect(
-		page.locator(`${SIDEBAR} [data-testid="nav-group-administration"]`),
-	).not.toHaveAttribute('open', /.*/);
+	await page.reload();
+	await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+	await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'false');
 	const minHeight = await page
 		.getByTestId('nav-link-home')
 		.evaluate((a) => getComputedStyle(a).minHeight);
@@ -337,10 +637,18 @@ async function showBackupBanner(page: Page): Promise<void> {
 	);
 }
 
+/** Les entrées de chaque groupe, avec le nombre attendu (recomptées dans `navGroups`). */
+const ENTREES: Record<string, { ids: string[]; attendu: number }> = {
+	quotidien: { ids: QUOTIDIEN, attendu: 11 },
+	mensuel: { ids: MENSUEL, attendu: 7 },
+	administration: { ids: ADMINISTRATION, attendu: 18 },
+};
+
 /**
- * Le scénario de l'issue : (1) relevé des groupes dépliés par défaut ; (2)
- * ouvrir Administration ; (3) relevé des 18 entrées d'Administration (et des
- * 15 autres) ; (4) cliquer Serveur MCP, puis relever de nouveau les 33.
+ * Le scénario de l'issue, rejoué groupe par groupe (l'accordéon n'en ouvre qu'un) : (1) pour
+ * chaque groupe ouvert seul, toutes ses entrées sont atteignables par défilement ; (2)
+ * Administration ouvert, cliquer Serveur MCP puis relever de nouveau ses 18 entrées.
+ * Les relevés sont rendus dans l'ordre : quotidien, mensuel, administration, /admin/mcp.
  */
 async function scenario851(
 	page: Page,
@@ -355,19 +663,28 @@ async function scenario851(
 	} else {
 		await expect(page.getByTestId('backup-schedule-banner')).toHaveCount(0);
 	}
-	const r1 = await releve(page, [...QUOTIDIEN, ...MENSUEL]);
-	await page.locator(`${SIDEBAR} [data-testid="nav-group-administration"] summary`).click();
-	await expect(
-		page.locator(`${SIDEBAR} [data-testid="nav-group-administration"]`),
-	).toHaveAttribute('open', '');
-	const r3 = await releve(page, [...QUOTIDIEN, ...MENSUEL, ...ADMINISTRATION]);
+	const releves: Releve[] = [];
+	for (const cle of GROUP_KEYS) {
+		if ((await toggleOf(page, cle).getAttribute('aria-expanded')) !== 'true') {
+			await toggleOf(page, cle).click();
+		}
+		await expect(toggleOf(page, cle)).toHaveAttribute('aria-expanded', 'true');
+		await expect(ouverts(page)).toHaveCount(1);
+		const { ids, attendu } = ENTREES[cle];
+		await expect(
+			page.locator(`${SIDEBAR} [data-testid="nav-group-${cle}"] a[data-testid^="nav-link-"]`),
+			`entrées de ${cle} dans le DOM`,
+		).toHaveCount(attendu);
+		releves.push(await releve(page, ids));
+	}
 	await page.getByTestId('nav-link-admin-mcp').click();
 	await expect(page).toHaveURL('/admin/mcp');
-	const r4 = await releve(page, [...QUOTIDIEN, ...MENSUEL, ...ADMINISTRATION]);
+	await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
+	const r4 = await releve(page, ADMINISTRATION);
 	// Capture : la barre défilée jusqu'en bas, sur `/admin/mcp`, cadrée sur la fenêtre.
 	await reachable(page, 'nav-link-admin-mcp-prompts');
 	await page.screenshot({ path: capture851(testInfo, `admin-mcp-${variant}`) });
-	const releves = [r1, r3, r4];
+	releves.push(r4);
 	await testInfo.attach(`releves-851-${variant}.json`, {
 		body: JSON.stringify(releves, null, 2),
 		contentType: 'application/json',
@@ -398,10 +715,8 @@ test.describe('Menu latéral — #851 (v0172-correctifs)', () => {
 			page,
 		}, testInfo) => {
 			test.setTimeout(180_000);
-			const [r1, r3, r4] = await scenario851(page, testInfo, variant);
-			expect(lost(r1, r3), 'entrées perdues à l’ouverture d’Administration').toEqual([]);
-			expect(lost(r1, r4), 'entrées perdues sur /admin/mcp (Quotidien, Mensuel)').toEqual([]);
-			expect(lost(r3, r4), 'entrées perdues sur /admin/mcp').toEqual([]);
+			const [, , r3, r4] = await scenario851(page, testInfo, variant);
+			expect(lost(r3, r4), 'entrées d’Administration perdues sur /admin/mcp').toEqual([]);
 		});
 
 		test(`AC-B5 bis — garde du correctif (${variant}) : toutes les entrées sont atteignables`, async ({
@@ -412,7 +727,7 @@ test.describe('Menu latéral — #851 (v0172-correctifs)', () => {
 			const unreachable = releves.flatMap((r, i) =>
 				Object.entries(r)
 					.filter(([, ok]) => !ok)
-					.map(([id]) => `relevé ${i + 1} : ${id}`),
+					.map(([id]) => `relevé ${['quotidien', 'mensuel', 'administration', '/admin/mcp'][i]} : ${id}`),
 			);
 			expect(unreachable).toEqual([]);
 			if (variant === 'sans-bandeau') {
@@ -458,7 +773,7 @@ test.describe('Menu latéral — #851 (v0172-correctifs)', () => {
 		expect(m.borderRightWidth).toBe('1px');
 	}
 
-	test('AC-B5 ter — l’aspect de la barre : Comptable groupes repliés, Administrateur tout déplié', async ({
+	test('AC-B5 ter — l’aspect de la barre : Comptable tous groupes repliés, Administrateur Administration déplié', async ({
 		page,
 	}, testInfo) => {
 		test.setTimeout(120_000);
@@ -480,34 +795,25 @@ test.describe('Menu latéral — #851 (v0172-correctifs)', () => {
 		await page.fill('#password', 'MotDePasse12345');
 		await page.click('button[type="submit"]');
 		await expect(page).toHaveURL('/');
-		await page.evaluate((keys) => {
-			for (const k of keys) localStorage.setItem(`kesh:sidebar:expanded:${k}`, 'false');
-		}, GROUP_KEYS);
 		await page.reload();
-		// Sur `/`, le groupe Quotidien se déplie de lui-même (route active,
-		// `+layout.svelte`, `$effect` d'auto-dépliage) : on le replie d'un clic.
-		const quotidien = page.locator(`${SIDEBAR} [data-testid="nav-group-quotidien"]`);
-		await expect(quotidien).toHaveAttribute('open', '');
-		await quotidien.locator('summary').click();
+		// Sur `/`, le groupe Quotidien s'ouvre d'office (groupe de la page courante, règle 2) :
+		// seul un clic le replie (`none` mémorisé ne suffirait pas).
+		const quotidien = toggleOf(page, 'quotidien');
+		await expect(quotidien).toHaveAttribute('aria-expanded', 'true');
+		await quotidien.click();
 		for (const k of GROUP_KEYS) {
-			await expect(page.locator(`${SIDEBAR} [data-testid="nav-group-${k}"]`)).not.toHaveAttribute(
-				'open',
-				/.*/,
-			);
+			await expect(toggleOf(page, k)).toHaveAttribute('aria-expanded', 'false');
 		}
 		expectBarAspect(await barBox(page));
 		await page.screenshot({ path: capture851(testInfo, 'aspect-comptable-replie') });
 
-		// Administrateur, tous groupes dépliés.
+		// Administrateur, Administration déplié (le seul groupe qui l'est). Sur `/`, Quotidien
+		// s'ouvrirait d'office : on charge une page hors groupe où le choix mémorisé s'applique.
 		await clearAuthStorage(page);
 		await loginAsAdmin(page);
-		await page.evaluate((keys) => {
-			for (const k of keys) localStorage.setItem(`kesh:sidebar:expanded:${k}`, 'true');
-		}, GROUP_KEYS);
-		await page.reload();
-		await expect(
-			page.locator(`${SIDEBAR} [data-testid="nav-group-administration"]`),
-		).toHaveAttribute('open', '');
+		await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OPEN_KEY, 'administration']);
+		await page.goto('/invoices/new');
+		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
 		expectBarAspect(await barBox(page));
 		await page.screenshot({ path: capture851(testInfo, 'aspect-admin-deplie') });
 	});

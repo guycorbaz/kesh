@@ -33,13 +33,13 @@
 	<div class="mt-3 flex flex-col gap-3">
 		{#each accounts as account (account.id)}
 			{@const gap = statementGap(account)}
-			<div class="flex items-start justify-between border-b border-border pb-2 last:border-b-0 last:pb-0">
+			<div class="flex items-start justify-between gap-3 border-b border-border pb-2 last:border-b-0 last:pb-0">
 				<div class="min-w-0 flex-1">
-					<p class="font-medium" data-testid="homepage-bank-name-{account.id}">{bankAccountName(account)}</p>
+					<p class="font-medium break-words" data-testid="homepage-bank-name-{account.id}">{bankAccountName(account)}</p>
 					<!-- Story 34-11a1 (#972) — IBAN court, « •••• 1234 » d'une carte, ou rien. -->
 					<p class="font-mono text-xs text-text-muted">{bankAccountShortId(account)}</p>
 				</div>
-				<div class="text-right">
+				<div class="min-w-0 max-w-[60%] text-right">
 					{#if account.currentBalance !== null}
 						<p class="text-xs text-text-muted">
 							{i18nMsg('homepage-bank-ledger-balance', 'Solde comptable')}

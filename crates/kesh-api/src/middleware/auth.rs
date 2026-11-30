@@ -294,6 +294,8 @@ mod tests {
             mailer: std::sync::Arc::new(crate::mail::NoopMailer),
             // Story 20-3b1 — littéral-exception (test_state).
             rate_limiter_send_email: std::sync::Arc::new(crate::build_send_email_rate_limiter()),
+            // Story 66-1a — littéral-exception (test_state).
+            rate_limiter_email_test: std::sync::Arc::new(crate::build_email_test_rate_limiter()),
             smtp_ready: false,
             test_mock_mailer: None,
             backup_lock: std::sync::Arc::new(tokio::sync::Mutex::new(())),

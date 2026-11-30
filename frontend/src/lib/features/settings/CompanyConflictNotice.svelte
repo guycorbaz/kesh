@@ -34,13 +34,13 @@
 {#if field !== undefined}
 	{#if notice}
 		{#if notice.changed.includes(field)}
-			<p class="mt-1 text-xs text-warning" data-testid="{testid}-changed-{slug}">
+			<p class="mt-1 text-xs text-warning wrap-anywhere" data-testid="{testid}-changed-{slug}">
 				{i18nMsg('settings-company-conflict-changed', 'Enregistré entre-temps : { $value }', {
 					value: shown(notice.stored[field] ?? ''),
 				})}
 			</p>
 		{:else if notice.merged.includes(field)}
-			<p class="mt-1 text-xs text-text-muted" data-testid="{testid}-merged-{slug}">
+			<p class="mt-1 text-xs text-text-muted wrap-anywhere" data-testid="{testid}-merged-{slug}">
 				{i18nMsg('settings-company-conflict-merged', 'Repris de l’enregistrement entre-temps : { $value }', {
 					value: shown(notice.stored[field] ?? ''),
 				})}

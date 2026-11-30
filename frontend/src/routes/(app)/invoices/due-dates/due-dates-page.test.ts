@@ -558,3 +558,26 @@ describe("échéancier — règlement à une version périmée", () => {
     expect(settleMock.mock.calls[0][1]).toMatchObject({ version: 4 });
   });
 });
+
+// Story 58-5 (#253) — l'onglet de statut sélectionné est lisible au seuil AA : fond
+// `bg-primary` (#1e40af) et texte `text-primary-foreground` (blanc), 8,72:1 ; jamais le fond
+// `bg-primary-light` (#3b82f6, 3,98:1 sous le texte foncé). Garde de classe : la valeur
+// calculée est mesurée par `email-templates.spec.ts` (E2E) ; la recette en fait la capture.
+// Mutation : remettre `class:bg-primary-light` à `+page.svelte:498`.
+describe("échéancier — onglet de statut sélectionné (#253)", () => {
+  it("l'onglet sélectionné porte bg-primary et text-primary-foreground, non bg-primary-light ; un onglet non sélectionné ne les porte pas", async () => {
+    const r = render(Page);
+    await r.findByTestId("due-dates-amount-due");
+    const onglets = r.getAllByRole("tab");
+    expect(onglets.length).toBe(4);
+    const choisis = onglets.filter((o) => o.getAttribute("aria-selected") === "true");
+    expect(choisis.length).toBe(1);
+    expect(choisis[0].classList.contains("bg-primary")).toBe(true);
+    expect(choisis[0].classList.contains("text-primary-foreground")).toBe(true);
+    expect(choisis[0].classList.contains("bg-primary-light")).toBe(false);
+    for (const o of onglets.filter((o) => o.getAttribute("aria-selected") !== "true")) {
+      expect(o.classList.contains("bg-primary")).toBe(false);
+      expect(o.classList.contains("text-primary-foreground")).toBe(false);
+    }
+  });
+});

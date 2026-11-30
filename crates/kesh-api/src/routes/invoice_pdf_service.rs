@@ -361,26 +361,10 @@ fn build_qrbill_inputs(
     document: PdfDocument,
     qr_message_prefix: &str,
 ) -> Result<(QrBillData, InvoicePdfData), AppError> {
-    // Adresse créancier — STRUCTURÉE type S (#213, conformité SIX 21.11.2025).
-    // Story 35-2a (#964, D6) — « vide » se juge par la règle de la QR-facture
-    // (`champ_vide_pour_qr`, celle de la saisie), que `trim` ne tient pas
-    // (U+00AD, U+200B), et le refus nomme le premier champ vide.
-    let ca = company.structured_address();
-    adresse_complete("creditor", &ca.postal_code, &ca.city)?;
-    let creditor = Address {
-        address_type: AddressType::Structured,
-        name: company.name.clone(),
-        line1: ca.street.clone(),
-        line2: ca.building.clone(),
-        postal_code: ca.postal_code.clone(),
-        town: ca.city.clone(),
-        country: if ca.country.trim().is_empty() {
-            creditor_country.to_string()
-        } else {
-            ca.country.clone()
-        },
-    };
-    pays_iso(Partie::Entreprise, &creditor.country)?;
+    // Story 66-1a (F6) — le créancier et l'en-tête de la société, partagés avec le
+    // spécimen de l'e-mail d'essai (et, pour l'en-tête, avec l'avoir).
+    let creditor = adresse_qr_du_creancier(company, creditor_country)?;
+    let entete = entete_de_la_societe(company);
 
     // Adresse débiteur — STRUCTURÉE type S (#213). Requise et complète (NPA + localité).
     let Some(a) = contact.structured_address() else {
@@ -498,16 +482,16 @@ fn build_qrbill_inputs(
         invoice_date: invoice.date,
         due_date: invoice.due_date,
         payment_terms: invoice.payment_terms.clone(),
-        creditor_name: company.name.clone(),
-        creditor_address_lines: split_lines(&company.address),
-        creditor_ide: company.ide_number.clone(),
-        // Story 16-3a (#151) — coordonnées de contact, ici pour la facture.
-        // ⚠️ `InvoicePdfData` est construit à DEUX endroits (facture et
-        // avoir) : un site oublié rendrait un document sans coordonnées
-        // alors que l'autre en porte, sans qu'aucun test de l'autre ne le voie.
-        creditor_phone: company.phone.clone(),
-        creditor_email: company.email.clone(),
-        creditor_website: company.website.clone(),
+        // Story 66-1a (F6) — les six champs d'en-tête viennent de la seule
+        // `entete_de_la_societe`, partagée par la facture, l'avoir et le spécimen :
+        // un site ne peut plus en oublier un (garde statique
+        // `entete_lue_dans_la_seule_fonction_partagee`).
+        creditor_name: entete.name,
+        creditor_address_lines: entete.address_lines,
+        creditor_ide: entete.ide,
+        creditor_phone: entete.phone,
+        creditor_email: entete.email,
+        creditor_website: entete.website,
         debtor_name: contact.name.clone(),
         debtor_address_lines: split_lines(contact.address.as_deref().unwrap_or_default()),
         // Story 16-3b (#151) — résolu depuis le CONTACT destinataire (D5), au
@@ -531,6 +515,64 @@ fn build_qrbill_inputs(
     };
 
     Ok((qr_data, pdf_data))
+}
+
+/// Story 66-1a (#1771, F6) — l'en-tête d'un document de la société : les six champs que
+/// `InvoicePdfData` porte pour l'émetteur.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct EnteteSociete {
+    pub name: String,
+    pub address_lines: Vec<String>,
+    pub ide: Option<String>,
+    pub phone: Option<String>,
+    pub email: Option<String>,
+    pub website: Option<String>,
+}
+
+/// Story 66-1a (#1771, F6) — **la seule** lecture des six champs d'en-tête de la société,
+/// **sans contrôle** : appelée par la facture ([`build_qrbill_inputs`]), l'avoir
+/// (`credit_notes::build_credit_note_pdf_data`) et le spécimen de l'e-mail d'essai. Une
+/// garde statique (`entete_lue_dans_la_seule_fonction_partagee`) exige que ces champs ne
+/// se lisent nulle part ailleurs dans ces trois modules.
+pub(crate) fn entete_de_la_societe(company: &Company) -> EnteteSociete {
+    EnteteSociete {
+        name: company.name.clone(),
+        address_lines: split_lines(&company.address),
+        ide: company.ide_number.clone(),
+        phone: company.phone.clone(),
+        email: company.email.clone(),
+        website: company.website.clone(),
+    }
+}
+
+/// Story 66-1a (#1771, F6) — l'adresse du créancier de la QR-facture : la société, en
+/// adresse **structurée** (type S, #213), son pays (`address_country`, sinon
+/// `creditor_country`, lu par l'appelant), contrôles compris — NPA et localité
+/// (`adresse_complete`, Story 35-2a : « vide » au sens de la QR-facture, le refus nomme le
+/// premier champ vide) et pays ISO (`pays_iso`). Appelée par la facture et par le spécimen
+/// de l'e-mail d'essai (un avoir n'a pas de QR) : une société incomplète est refusée par
+/// l'essai comme elle le serait par une facture.
+pub(crate) fn adresse_qr_du_creancier(
+    company: &Company,
+    creditor_country: &str,
+) -> Result<Address, AppError> {
+    let ca = company.structured_address();
+    adresse_complete("creditor", &ca.postal_code, &ca.city)?;
+    let creditor = Address {
+        address_type: AddressType::Structured,
+        name: company.name.clone(),
+        line1: ca.street.clone(),
+        line2: ca.building.clone(),
+        postal_code: ca.postal_code.clone(),
+        town: ca.city.clone(),
+        country: if ca.country.trim().is_empty() {
+            creditor_country.to_string()
+        } else {
+            ca.country.clone()
+        },
+    };
+    pays_iso(Partie::Entreprise, &creditor.country)?;
+    Ok(creditor)
 }
 
 /// Returns every non-empty line of a multi-line address (for display in the
@@ -1089,6 +1131,120 @@ mod tests {
         assert_eq!(sanitize_filename("F 2026 #42"), "F_2026__42");
     }
 
+    /// Story 66-1a (F6, M3-P3, (1)) — `entete_de_la_societe` recopie les six champs,
+    /// valeur par valeur ; une société sans coordonnées n'en invente aucune.
+    #[test]
+    fn l_entete_de_la_societe_porte_ses_six_champs() {
+        assert_eq!(
+            entete_de_la_societe(&company_with_contact_details()),
+            EnteteSociete {
+                name: "Démo SA".into(),
+                address_lines: vec!["Rue du Lac 1".into(), "1000 Lausanne".into()],
+                ide: Some("CHE-123.456.789".into()),
+                phone: Some("+41 21 123 45 67".into()),
+                email: Some("contact@demo.ch".into()),
+                website: Some("https://demo.ch".into()),
+            }
+        );
+        let nue = kesh_db::entities::Company {
+            ide_number: None,
+            phone: None,
+            email: None,
+            website: None,
+            ..company_with_contact_details()
+        };
+        let e = entete_de_la_societe(&nue);
+        assert_eq!(
+            (e.ide, e.phone, e.email, e.website),
+            (None, None, None, None)
+        );
+    }
+
+    /// Le code de production d'une source, sans son module `#[cfg(test)]` (qui lit ces
+    /// champs dans ses assertions).
+    fn production(source: &'static str) -> &'static str {
+        match source.find("\n#[cfg(test)]\nmod tests") {
+            Some(i) => &source[..i],
+            None => source,
+        }
+    }
+
+    /// Story 66-1a (F6, M3-P3, (3)) — **garde statique d'inventaire**, par la source des
+    /// valeurs : dans la facture, l'avoir et l'e-mail d'essai, les champs d'en-tête de la
+    /// société ne se lisent que dans le corps de `entete_de_la_societe`. Un site qui
+    /// garderait (ou reprendrait) sa copie des six champs rougit ici.
+    ///
+    /// - Exception nommée : `company.email` en `Reply-To` du courriel d'essai.
+    /// - Angle mort assumé (L8-P5) : `company.name` a d'autres usages légitimes (l'adresse
+    ///   de la QR) ; on exige à la place que le littéral exact `creditor_name: company.name`
+    ///   n'apparaisse plus hors de la fonction partagée.
+    /// - Hors de l'inventaire : `routes/companies.rs`, qui lit `company.phone` pour sa
+    ///   propre réponse.
+    #[test]
+    fn entete_lue_dans_la_seule_fonction_partagee() {
+        let sources = [
+            (
+                "invoice_pdf_service.rs",
+                production(include_str!("invoice_pdf_service.rs")),
+            ),
+            (
+                "credit_notes.rs",
+                production(include_str!("credit_notes.rs")),
+            ),
+            ("email_test.rs", production(include_str!("email_test.rs"))),
+            (
+                "email_test/specimen.rs",
+                production(include_str!("email_test/specimen.rs")),
+            ),
+        ];
+        let debut = "pub(crate) fn entete_de_la_societe(";
+        for (nom, source) in sources {
+            // Le corps de la fonction partagée, retiré de la source qui la porte.
+            let hors = match source.find(debut) {
+                Some(i) => {
+                    let fin = i + source[i..].find("\n}\n").expect("fin de la fonction") + 3;
+                    format!("{}{}", &source[..i], &source[fin..])
+                }
+                None => source.to_string(),
+            };
+            for jeton in [
+                "company.phone",
+                "company.website",
+                "company.ide_number",
+                "split_lines(&company.address)",
+                "creditor_name: company.name",
+            ] {
+                assert!(
+                    !hors.contains(jeton),
+                    "{nom} lit « {jeton} » hors de entete_de_la_societe"
+                );
+            }
+            let emails: Vec<&str> = hors
+                .lines()
+                .filter(|l| l.contains("company.email"))
+                .collect();
+            assert!(
+                emails.iter().all(|l| l.contains("reply_to")),
+                "{nom} lit « company.email » hors de entete_de_la_societe et du Reply-To : {emails:?}"
+            );
+        }
+        // Sonde positive : la fonction partagée lit bien ces champs.
+        let p = production(include_str!("invoice_pdf_service.rs"));
+        let i = p.find(debut).unwrap();
+        let corps = &p[i..i + p[i..].find("\n}\n").unwrap()];
+        for jeton in [
+            "company.phone",
+            "company.website",
+            "company.ide_number",
+            "company.email",
+        ] {
+            assert!(
+                corps.contains(jeton),
+                "sonde : {jeton} dans la fonction partagée"
+            );
+        }
+    }
+
     fn company_with_contact_details() -> kesh_db::entities::Company {
         kesh_db::entities::Company {
             id: 1,
@@ -1265,6 +1421,14 @@ mod tests {
         )
         .expect("le montage doit produire un PDF exploitable");
 
+        // Story 66-1a (F6, M3-P3) — les six champs d'en-tête, contre des LITTÉRAUX de la
+        // fixture (jamais contre `entete_de_la_societe`, l'autre côté du même extracteur).
+        assert_eq!(data.creditor_name, "Démo SA");
+        assert_eq!(
+            data.creditor_address_lines,
+            vec!["Rue du Lac 1".to_string(), "1000 Lausanne".to_string()]
+        );
+        assert_eq!(data.creditor_ide.as_deref(), Some("CHE-123.456.789"));
         assert_eq!(
             data.creditor_phone.as_deref(),
             Some("+41 21 123 45 67"),
