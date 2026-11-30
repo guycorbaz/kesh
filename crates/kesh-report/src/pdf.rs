@@ -424,6 +424,27 @@ fn truncate_with_ellipsis(s: &str, max: usize) -> String {
     out
 }
 
+/// Le titre d'un rapport par compte analytique : « <libellé> — <code> <nom> »,
+/// dont seul le **nom** est abrégé (d'un « … ») pour que la ligne, écrite en
+/// gras à 12 pt, tienne dans la largeur utile : le nom d'un compte analytique
+/// admet 150 caractères (#1212).
+fn titre_de_rapport_analytique(
+    libelle: &str,
+    projet: &crate::project_report::ProjectInfo,
+) -> String {
+    let largeur_utile = PAGE_WIDTH_MM - MARGIN_LEFT_MM - MARGIN_RIGHT_MM;
+    let compose = |nom: &str| format!("{libelle} — {} {nom}", projet.code);
+    let mut place = projet.name.chars().count();
+    loop {
+        let nom = truncate_with_ellipsis(&projet.name, place);
+        let titre = compose(&nom);
+        if place <= 1 || largeur_mm(&titre, 12.0, true) <= largeur_utile {
+            return titre;
+        }
+        place -= 1;
+    }
+}
+
 /// « <texte> <suffixe> » en `max` caractères au plus, le **suffixe gardé
 /// entier** : seul `texte` est abrégé d'un « … ». Sert à la ligne « solde
 /// propre » d'un rapport groupé (Story 46-7, relevé de la revue P2 de la
@@ -466,6 +487,10 @@ struct PdfBuilder {
     /// finalisation, et le gabarit ASCII écrit à sa place par printpdf : voir
     /// [`title_placeholder`].
     title_fix: Option<(String, String)>,
+    /// Libellés (devise, devise principale) des deux colonnes de montant d'un
+    /// rapport multi-devises : `new_page` les redessine en tête de chaque page
+    /// suivante (#1421). `None` : rien à répéter.
+    en_tete_devises: Option<(String, String)>,
 }
 
 impl PdfBuilder {
@@ -488,6 +513,7 @@ impl PdfBuilder {
             cursor_y: PAGE_HEIGHT_MM - MARGIN_TOP_MM,
             current_page_idx: 0,
             title_fix,
+            en_tete_devises: None,
         })
     }
 
@@ -497,7 +523,8 @@ impl PdfBuilder {
     }
 
     /// Ajoute une nouvelle page A4 et reset le curseur. Le caller est responsable
-    /// de redessiner le header condensé si nécessaire.
+    /// de redessiner le header condensé si nécessaire ; l'en-tête des colonnes
+    /// de devise d'un rapport multi-devises, lui, se redessine ici (#1421).
     fn new_page(&mut self) {
         let page_num = self.pages.len() + 1;
         let (page_idx, layer_idx) = self.doc.add_page(
@@ -508,6 +535,20 @@ impl PdfBuilder {
         self.pages.push((page_idx, layer_idx));
         self.current_page_idx = self.pages.len() - 1;
         self.cursor_y = PAGE_HEIGHT_MM - MARGIN_TOP_MM;
+        if self.en_tete_devises.is_some() {
+            self.draw_en_tete_devises();
+        }
+    }
+
+    /// Écrit les deux en-têtes de colonnes de devise à la position courante,
+    /// alignés à droite comme elles, puis une ligne d'espace.
+    fn draw_en_tete_devises(&mut self) {
+        let Some((devise, base)) = self.en_tete_devises.clone() else {
+            return;
+        };
+        self.write_right(&devise, FONT_SIZE_PT, true, FX_AMOUNT_RIGHT_MM);
+        self.write_right(&base, FONT_SIZE_PT, true, AMOUNT_RIGHT_MM);
+        self.cursor_y -= LINE_HEIGHT_MM;
     }
 
     /// Vérifie si une nouvelle ligne tient sur la page courante ; sinon ajoute
@@ -717,7 +758,7 @@ fn draw_header_with(
     // Période (taille 10)
     builder.write_line(
         &format!(
-            "{} : {} → {}",
+            "{} : {} – {}",
             ctx.section_labels.header_period,
             format_swiss_date(period_start),
             format_swiss_date(period_end)
@@ -776,17 +817,12 @@ const ACCOUNT_NAME_MAX_CHARS_FX: usize = 34;
 /// alignés à droite comme elles — « Devise » sur les soldes en devise, « CHF »
 /// sur les soldes en devise principale —, dessinés seulement si le rapport
 /// contient un compte en devise : un rapport mono-devise n'a qu'une colonne de
-/// montant et garde son rendu.
+/// montant et garde son rendu. Les libellés sont gardés par le bâtisseur, qui
+/// redessine l'en-tête en tête de chaque page suivante (#1421).
 fn draw_currency_columns_header(builder: &mut PdfBuilder, ctx: &PdfContext) {
     let l = &ctx.section_labels;
-    builder.write_right(
-        &l.col_foreign_currency,
-        FONT_SIZE_PT,
-        true,
-        FX_AMOUNT_RIGHT_MM,
-    );
-    builder.write_right(&l.col_base_currency, FONT_SIZE_PT, true, AMOUNT_RIGHT_MM);
-    builder.cursor_y -= LINE_HEIGHT_MM;
+    builder.en_tete_devises = Some((l.col_foreign_currency.clone(), l.col_base_currency.clone()));
+    builder.draw_en_tete_devises();
 }
 
 /// Vrai si l'un des comptes porte une devise (Story 37-4) : le rapport montre
@@ -1732,6 +1768,12 @@ fn draw_tb_grouped_rows(
 const JR_DEBIT_RIGHT_MM: f32 = AMOUNT_RIGHT_MM - 35.0;
 const JR_CREDIT_RIGHT_MM: f32 = AMOUNT_RIGHT_MM;
 
+/// Longueur maximale de l'intitulé d'un compte dans le PDF des journaux : il
+/// part à 45 mm et doit finir avant les 136,6 mm où commence le plus long
+/// débit ; 27 capitales (`W`, 3,33 mm à 10 pt, le pire cas) tiennent dans
+/// 90 mm (#1425).
+const JR_NAME_MAX_CHARS: usize = 27;
+
 /// Génère le PDF des journaux — 5 sections fixes ou 1 section filtrée (AC #6, #7).
 pub fn render_journal_report_pdf(
     jr: &JournalReport,
@@ -1793,7 +1835,7 @@ pub fn render_journal_report_pdf(
                     &builder.font,
                 );
                 layer.use_text(
-                    &line.account_name,
+                    &truncate_with_ellipsis(&line.account_name, JR_NAME_MAX_CHARS),
                     FONT_SIZE_PT,
                     Mm(MARGIN_LEFT_MM + 30.0),
                     Mm(y),
@@ -2122,10 +2164,7 @@ pub fn render_project_expenses_pdf(
     // En-tête : company + titre + projet + période (une ligne libre chacun).
     builder.write_line(&ctx.company_name, FONT_SIZE_HEADER_PT, true, 0.0);
     builder.write_line(
-        &format!(
-            "{} — {} {}",
-            labels.title, report.project.code, report.project.name
-        ),
+        &titre_de_rapport_analytique(&labels.title, &report.project),
         12.0,
         true,
         0.0,
@@ -2150,7 +2189,7 @@ pub fn render_project_expenses_pdf(
         let section_title = if section.is_root {
             format!("{} {}", section.project.code, section.project.name)
         } else {
-            format!("  ↳ {} {}", section.project.code, section.project.name)
+            format!("  > {} {}", section.project.code, section.project.name)
         };
         builder.write_line(&section_title, FONT_SIZE_PT, true, 0.0);
         for row in &section.rows {
@@ -2265,10 +2304,7 @@ pub fn render_project_return_pdf(
 
     builder.write_line(&ctx.company_name, FONT_SIZE_HEADER_PT, true, 0.0);
     builder.write_line(
-        &format!(
-            "{} — {} {}",
-            labels.title, report.project.code, report.project.name
-        ),
+        &titre_de_rapport_analytique(&labels.title, &report.project),
         12.0,
         true,
         0.0,
@@ -2305,7 +2341,7 @@ pub fn render_project_return_pdf(
         let label = if section.is_root {
             format!("{} {}", section.project.code, section.project.name)
         } else {
-            format!("  ↳ {} {}", section.project.code, section.project.name)
+            format!("  > {} {}", section.project.code, section.project.name)
         };
         draw_return_row(
             &mut builder,
@@ -2386,7 +2422,7 @@ fn draw_ledger_account_header(
         title.push_str(&format!(" ({})", l.ledger_archived));
     }
     if section.unnatural_balance {
-        title.push_str(&format!("  ⚠ {}", l.ledger_unnatural));
+        title.push_str(&format!("  ! {}", l.ledger_unnatural));
     }
     // Story 37-4 : la devise d'un compte en devise, dès le bandeau.
     if let Some(cur) = &section.currency {
@@ -5303,7 +5339,10 @@ mod tests {
                 fin <= PAGE_WIDTH_MM - MARGIN_LEFT_MM + 0.01,
                 "{libelle} : le titre finit à {fin:.1} mm, hors de la page ({texte})"
             );
-            assert!(texte.starts_with(&format!("{libelle} — PROJ-ALPHA ")), "{texte}");
+            assert!(
+                texte.starts_with(&format!("{libelle} — PROJ-ALPHA ")),
+                "{texte}"
+            );
             assert!(texte.ends_with('…'), "{texte}");
         }
     }
@@ -5350,7 +5389,10 @@ mod tests {
         let mut is_ = fixture_is(false);
         is_.revenues.extend((0..120).map(compte_eur));
         for (nom, bytes) in [
-            ("bilan", render_balance_sheet_pdf(&bilan_multi_pages(), &ctx).unwrap()),
+            (
+                "bilan",
+                render_balance_sheet_pdf(&bilan_multi_pages(), &ctx).unwrap(),
+            ),
             ("résultat", render_income_statement_pdf(&is_, &ctx).unwrap()),
         ] {
             let pages = nombre_de_pages(&bytes);
@@ -5371,7 +5413,10 @@ mod tests {
         let bytes = render_balance_sheet_pdf(&mono, &ctx).unwrap();
         assert!(nombre_de_pages(&bytes) >= 2);
         let t = pdf_text(&bytes);
-        assert!(!t.iter().any(|l| l == "Devise" || l == "CHF"), "mono : {t:?}");
+        assert!(
+            !t.iter().any(|l| l == "Devise" || l == "CHF"),
+            "mono : {t:?}"
+        );
     }
 
     /// Les caractères que sait écrire la police intégrée : ASCII, Latin-1 et les
@@ -5387,7 +5432,9 @@ mod tests {
     #[test]
     fn le_code_de_production_de_pdf_ne_contient_que_du_cp1252() {
         let source = include_str!("pdf.rs");
-        let fin = source.find("#[cfg(test)]\nmod tests").expect("borne des tests");
+        let fin = source
+            .find("#[cfg(test)]\nmod tests")
+            .expect("borne des tests");
         let mut fautes = Vec::new();
         for (n, ligne) in source[..fin].lines().enumerate() {
             // On retire le commentaire de fin de ligne (un `//` hors guillemets).
@@ -5424,7 +5471,8 @@ mod tests {
         // Période : l'octet brut 0x96 (`pdf_text` décode en Latin-1 : U+0096).
         let t = pdf_text(&render_balance_sheet_pdf(&fixture_bs(false), &ctx).unwrap());
         assert!(
-            t.iter().any(|l| l.ends_with("01.01.2026 \u{96} 31.12.2026")),
+            t.iter()
+                .any(|l| l.ends_with("01.01.2026 \u{96} 31.12.2026")),
             "période : {t:?}"
         );
         // Bandeau d'un compte au solde inhabituel.
@@ -5461,7 +5509,10 @@ mod tests {
                 .unwrap(),
         ] {
             let t = pdf_text(&bytes);
-            assert!(t.iter().any(|l| l == "  > P2 Enfant"), "sous-projet : {t:?}");
+            assert!(
+                t.iter().any(|l| l == "  > P2 Enfant"),
+                "sous-projet : {t:?}"
+            );
         }
     }
 

@@ -1,6 +1,6 @@
 CI Test Company
 Grand livre
-Période : 01.07.2025  30.06.2026
+Période : 01.07.2025  30.06.2026
 1000  Caisse CI
 Date
 Pièce
