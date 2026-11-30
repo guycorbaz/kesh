@@ -36,7 +36,7 @@ Relu : `grep -c '<title'` rend 0 pour chacune des onze pages `bank-import/profil
 | libellé de règle (120), valeur (255) | `reconciliation/rules/RuleFormModal.svelte:176`, `:226` | `routes/reconciliation_rules.rs:212-227` (`label`/`matchValue trop long`) |
 | type prestataire (64), e-mail (254) du même formulaire | `:251`, `:274` | `reconciliation_rules.rs:246-267` : même défaut, **inclus** (même fichier, même cause) |
 | description (200) du rapprochement manuel et de l'éclatement | `ManualMatchModal.svelte:205`, `TransactionSplitModal.svelte:423` | serveur : `reconciliation.rs:1817`, `:3801`, `:5629` ; **client** : le message « description trop longue » existe déjà (`ManualMatchModal.svelte:123`, `TransactionSplitModal.svelte:273`) mais ne se déclenche jamais, le `maxlength` coupant avant |
-| nom de banque (100), motif de fichier (200), format de date (50) | `bank-import/BankProfileForm.svelte:139`, `:157`, `:170` | `kesh-import/src/csv/profile.rs:211` (nom), `:311` (motif), `:252` (format, borne en octets) ; mappés en `BankCsvProfileValidation` (`bank_profiles.rs:173-178`) |
+| nom de banque (100), motif de fichier (200), format de date (50) | `bank-import/BankProfileForm.svelte:139`, `:157`, `:170` | `kesh-import/src/csv/profile.rs:211` (nom), `:311` (motif), `:256` (format, borne en octets) ; mappés en `BankCsvProfileValidation` (`bank_profiles.rs:173-178`) |
 
 Les trois issues sont donc de pur frontend : le remède de l'issue (« retirer le `maxlength` quand un refus serveur explicite existe ») s'applique partout, aucune borne serveur à ajouter. Le message du serveur pour le profil et les règles est en français technique (`bank_name length 150 doit être 1..=100`) : il s'affiche déjà aujourd'hui pour les autres refus ; sa traduction est hors story (angle mort, D5).
 
@@ -46,10 +46,10 @@ Le serveur normalise (`-1450`, `-612.3`) ; l'écran affiche la chaîne brute : `
 
 ## Décisions
 
-- **D1 (#1788).** Clés du domaine `layout-` : `layout-user-fallback`, `layout-language-label`, `layout-mode-label` (`Mode : { $mode }`, avec l'espace insécable devant « : » en fr et it seulement), `layout-logout`, `layout-role-admin`, `layout-role-comptable`, `layout-role-consultation`. Le rôle passe par **trois appels littéraux** (un `if` sur la valeur), non par une clé composée : les gardes i18n lisent des clés littérales. Une valeur de rôle inconnue s'affiche brute. Les libellés des rôles ne changent pas ailleurs (liste des utilisateurs : angle mort D5).
+- **D1 (#1788).** Clés du domaine `layout-` : `layout-user-fallback`, `layout-language-label`, `layout-mode-label` (`Mode : { $mode }`, avec l'espace insécable devant « : » en fr seulement), `layout-logout`, `layout-role-admin`, `layout-role-comptable`, `layout-role-consultation`. Le rôle passe par **trois appels littéraux** (un `if` sur la valeur), non par une clé composée : les gardes i18n lisent des clés littérales. Une valeur de rôle inconnue s'affiche brute. Les libellés des rôles ne changent pas ailleurs (liste des utilisateurs : angle mort D5).
 - **D2 (#1196).** L'année de l'aperçu est celle de `todayInZurich()` ; `fyName` reçoit la même année (chaîne). Les numéros réellement attribués portent l'année de début de l'exercice : l'aperçu reste un **exemple** (libellé « Aperçu », `settings-invoicing-format-preview`, `messages.ftl:757`) ; rien à ajouter à l'écran. Le test E2E suit : `KF-${année}-0001`, l'année tirée de `todayInZurich()` (helper de `tests/e2e/helpers/dates.ts`).
-- **D3 (#1108).** Une clé de gabarit `reminders-error-pdf-with-message` (`{ $label } : { $message }` ; fr et it avec espace insécable avant « : », de et en sans). `reminderFailureText` l'emploie ; la limite du doc-comment est réécrite (la jointure est résolue, la langue du message reste celle du serveur). **L'issue se ferme sur la jointure** ; la moitié « phrase du serveur dans la langue de l'utilisateur » est reportée en une issue neuve, à ouvrir par l'orchestrateur à la clôture (« une issue par problème », sans mot-clé de fermeture dans le commit).
-- **D4 (#1337-#1339, #1338).** Retrait des `maxlength` des quatorze champs du tableau ; le message client existant de `ManualMatchModal` et `TransactionSplitModal` devient atteignable. Pas de compteur de caractères neuf (hors périmètre).
+- **D3 (#1108).** Une clé de gabarit `reminders-error-pdf-with-message` (`{ $label } : { $message }` ; fr avec espace insécable avant « : », de, it et en sans). `reminderFailureText` l'emploie ; la limite du doc-comment est réécrite (la jointure est résolue, la langue du message reste celle du serveur). **L'issue se ferme sur la jointure** ; la moitié « phrase du serveur dans la langue de l'utilisateur » est reportée en une issue neuve, à ouvrir par l'orchestrateur à la clôture (« une issue par problème », sans mot-clé de fermeture dans le commit).
+- **D4 (#1337-#1339, #1338).** Retrait des `maxlength` des onze champs du tableau ; le message client existant de `ManualMatchModal` et `TransactionSplitModal` devient atteignable. Pas de compteur de caractères neuf (hors périmètre).
 - **D5. Angles morts assumés, sans issue neuve (déjà couverts ou hors règle) :** rôles bruts de `users/+page.svelte` ; textes serveur en français des refus de profil et de règle ; `Langue` reste un menu non fonctionnel (« Story 2.1 », commentaire `:345`).
 - **D6. Signal de splitting préventif, déclaré au Project Lead.** Les modules touchés en code de production sont **six** (coque `(app)/+layout`, `settings` [aperçu, projets, trois titres], `reminders`, `reconciliation`, `bank-import`, `admin/mcp` [titres]) plus les catalogues : au-dessus de la règle des cinq. #1232 (formulaire de facture) a déjà été sorti vers la 71-4 pour tenir ce nombre. Aucun cycle de dépendances ne s'oppose à un découpage 71-2a (#1788, #1585, #1196) / 71-2b (#1108, #1337-#1339, #1020) si le Project Lead l'ordonne ; sinon **dérogation** : chaque site est mécanique (une ligne, une clé existante ou un attribut retiré), revu fichier par fichier. *À arbitrer avant `bmad-dev-story`.*
 
@@ -59,7 +59,7 @@ Le serveur normalise (`-1450`, `-612.3`) ; l'écran affiche la chaîne brute : `
 - **AC2 (#1585).** Chacune des onze pages pose un `<title>` propre, par la clé existante du tableau ; sur un chargement direct l'onglet n'affiche plus « Kesh » seul, et après navigation il ne garde plus le titre de la page précédente.
 - **AC3 (#1196).** Les trois aperçus montrent l'année du jour de Zurich ; au 2027-01-01 ils montrent 2027.
 - **AC4 (#1108).** La ligne d'un refus `INVOICE_NOT_PDF_READY` joint libellé et message par le gabarit de la langue de l'interface ; les autres codes sont inchangés.
-- **AC5 (#1337-#1339).** Un texte collé plus long que la borne se lit en entier dans chacun des champs listés, et le refus (serveur ou message client existant) s'affiche ; plus aucun `maxlength` sur ces quatorze champs.
+- **AC5 (#1337-#1339).** Un texte collé plus long que la borne se lit en entier dans chacun des champs listés, et le refus (serveur ou message client existant) s'affiche ; plus aucun `maxlength` sur ces onze champs.
 - **AC6 (#1020).** `-1450` s'affiche `-1'450.00`, `-612.3` s'affiche `-612.30`, `0.0050` reste à quatre décimales, une chaîne illisible reste telle quelle, sur chaque site de l'inventaire ci-dessus.
 - **AC7.** Les quatre catalogues portent chaque clé neuve (G9 : le repli de chaque `i18nMsg` égale le catalogue fr-CH) ; `sitesTotal` de `i18n-keys.test.ts` est recompté depuis la source avec son périmètre ; aucun fichier de migration, de route ou de crate Rust n'est touché.
 - **AC8.** Le manuel est contrôlé contre le code (voir Tâches 7).
@@ -69,11 +69,13 @@ Le serveur normalise (`-1450`, `-612.3`) ; l'écran affiche la chaîne brute : `
 Chaque test se montre **rouge sur `6b05e703b`** avant le correctif (rapport au Dev Agent Record).
 
 1. `routes/(app)/layout-i18n.test.ts` (mock `i18nMsg` marqué `⟦clé⟧`, rôle `Consultation`) : le menu ouvert porte `⟦layout-language-label⟧`, `⟦layout-logout⟧`, `⟦layout-role-consultation⟧`, `⟦layout-mode-label …⟧` (administrateur) ; le commentaire d'angle mort (`:6-8`) est retiré.
-2. Un test par page de titre, ou un seul test d'inventaire clos (`routes/(app)/titres-d-onglet.test.ts`) : lit le texte des onze pages et exige `<svelte:head>` et `<title` ; il liste **les pages sans `<title>` qui doivent encore en avoir un par un composant** (`admin/backup`, `admin/restore`, `reconciliation/paypal`, `reconciliation/stripe`, relevées par l'issue) pour que l'inventaire des sites non résolus soit clos, chaque exception nommée.
+2. Un test par page de titre, ou un seul test d'inventaire clos (`routes/(app)/titres-d-onglet.test.ts`) : lit le texte des onze pages et exige `<svelte:head>` et `<title` ; il liste **les pages sans `<title>` qui doivent encore en avoir un par un composant** (`admin/backup`, `admin/restore` et les deux pages de prestataires de paiement sous `reconciliation/`, relevées par l'issue) pour que l'inventaire des sites non résolus soit clos, chaque exception nommée.
 3. `invoice-number-format.test.ts` ou un test de la page de réglages sous `pinClock` (`lib/shared/utils/pin-clock.test-helper.ts`) à 2027-01-01 : l'aperçu contient `2027`.
-4. `reminder-error-label.test.ts` : la jointure par la clé du gabarit, fr (espace insécable) et de (sans) ; mêmes cas limites (message vide, non chaîne, autre code).
+4. `reminder-error-label.test.ts` : la jointure par la clé du gabarit, fr (espace insécable) et de, it, en (sans) ; mêmes cas limites (message vide, non chaîne, autre code).
 5. Tests de composant `settings/projects`, `RuleFormModal`, `ManualMatchModal`, `TransactionSplitModal`, `BankProfileForm` : un texte de 201 caractères saisi ne se coupe pas (`input.value.length === 201`) ; pour les deux modales, le message « trop longue » s'affiche.
 6. `already-booked.test.ts` et `ReconciliationProposals.test.ts` : `-1450` → `-1'450.00 CHF`, `-612.3` → `-612.30 CHF` ; une fraction de centime et une chaîne illisible (les cas de `formatAmountString`).
+
+**Tests existants que la story fait changer (relevés à la validation P1, à adapter dans le même commit)** : `frontend/tests/e2e/reconciliation-already-booked.spec.ts:153` (`${-Number(amount)} CHF` : « 612.3 CHF » devient « 612.30 CHF ») ; `frontend/tests/e2e/supplier-internal-number.spec.ts:241` ; `ReconciliationProposals.test.ts` (cellule de montant, dont le cas de la 58-5, `:1381`) et `LinkSettlementModal.test.ts` (`:155`, vérifier qu'il ne vise pas une cellule modifiée) ; `layout-i18n.test.ts`. Un `grep -rn "CHF" frontend/tests/e2e/reconciliation*.spec.ts` sur les montants bruts clôt l'inventaire.
 
 ## Tâches
 
@@ -84,7 +86,7 @@ Chaque test se montre **rouge sur `6b05e703b`** avant le correctif (rapport au D
 5. [ ] #1108 : clé de gabarit, `reminderFailureText`, doc-comment.
 6. [ ] #1337-#1339, #1020 : retraits d'attributs ; `formatAmountString` sur chaque site de l'inventaire ; situer le « bilan d'un lot ».
 7. [ ] **Manuel contre le code** (PDF aplati : `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' '`, puis `grep -F`) : relevés à la fiche : « Se déconnecter » et rôle du menu (`user-manual.tex:131`, « il affiche votre rôle » : à compléter « dans la langue de l'interface »), titre d'onglet (`:159`), reste à relire pour `maxlength` / « coupé » (profils, règles, comptes analytiques), l'aperçu de la numérotation (administration), les montants de la réconciliation. Mettre à jour le `.tex` FR et ses jumeaux DE, IT, EN ; aucun PDF commité (règle des fichiers communs).
-8. [ ] `sitesTotal` recompté ; propagation : `grep -rnF` des cinq textes français, de `2026` dans `settings/invoicing`, de `maxlength=` sur les quatorze sites.
+8. [ ] `sitesTotal` recompté ; propagation : `grep -rnF` des cinq textes français, de `2026` dans `settings/invoicing`, de `maxlength=` sur les onze sites.
 9. [ ] Recette visuelle, gates (ci-dessous).
 
 ## Gates
@@ -107,8 +109,17 @@ Captures de chaque état touché, thème clair, base de démonstration, hors dé
 
 ## Validation P1
 
-*(section écrite à la passe : voir ci-dessous après remédiation)*
+Passe P1 (Sonnet 5.5, contexte de rédaction, complète, première passe), 2026-11-30. **Trois findings au-dessus de LOW (0 CRITICAL, 0 HIGH, 3 MEDIUM), un LOW ; tous remédiés ou déclarés dans cette fiche.**
+
+| # | Sév. | Finding | Remédiation |
+|---|---|---|---|
+| V1 | MEDIUM | Le décompte « quatorze champs » (D4, AC5, tâche 8) est faux : recompté depuis le tableau, 2 (projets) + 4 (règles : 120, 255, 64, 254) + 1 (rapprochement manuel) + 1 (éclatement) + 3 (profil) = **onze**. | Réécrit « onze » aux quatre sites ; grep de la valeur `quatorze` : seule cette ligne. |
+| V2 | MEDIUM | Des tests existants cassent avec #1020 et n'étaient pas listés (E2E `reconciliation-already-booked.spec.ts:153` attend `612.3 CHF`). | Paragraphe « Tests existants que la story fait changer » ajouté. |
+| V3 | MEDIUM | Six modules de production : au-dessus de la règle des cinq. | Déclaré au Project Lead (D6), découpage 71-2a/71-2b chiffré ; arbitrage requis avant le développement. |
+| V4 | LOW | Espace insécable devant « : » prescrite pour it : seule la typographie française la veut. | Corrigé (fr seul) en D1, D3 et test 4. |
+
+**Axes exercés** : réalité de chaque symptôme au code (lignes relues, pas celles des issues) ; issue déjà corrigée (aucune) ; règle métier, migration, API cachées (refus serveur vérifié champ par champ pour les onze `maxlength`, clés existantes vérifiées dans les quatre catalogues pour les titres) ; présence des clés citées en fr, de, it, en (11 clés, 4 catalogues chacune) ; tests existants cassés (grep des textes et des montants dans `tests/e2e` et Vitest) ; décomptes recomptés (onze pages, onze champs, huit issues) ; manuel FR contre le code (PDF aplati puis `.tex`, relevés en tâche 7) ; recette visuelle ; règle des cinq modules ; interdits (aucun nom tiers, aucune commande qui écrit sur GitHub). **Axes non exercés** : manuels DE, IT, EN (jumeaux du FR, à relire à la tâche 7) ; exécution (aucun build, aucun test, par consigne) ; rendu réel des onglets ; `grep` exhaustif des specs E2E sur chaque texte (renvoyé à l'inventaire de la tâche 8).
 
 ## Change Log
 
-- 2026-11-30 : fiche créée (Sonnet 5.5). Neuf issues retenues par l'epic ; **#1232 sortie vers la 71-4** (même fichier que #1191, `InvoiceForm.svelte`) ; **#1108 retenue pour sa seule jointure** (D3).
+- 2026-11-30 : validation P1 (Sonnet 5.5) 0/0/3/1, remédiée (V1 à V4) ; V3 reste à arbitrer par le Project Lead. Fiche créée (Sonnet 5.5). Neuf issues retenues par l'epic ; **#1232 sortie vers la 71-4** (même fichier que #1191, `InvoiceForm.svelte`) ; **#1108 retenue pour sa seule jointure** (D3).
