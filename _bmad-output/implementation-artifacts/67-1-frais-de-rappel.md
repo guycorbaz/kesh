@@ -6,8 +6,8 @@ Status: split
 
 ## Filles
 
-- [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : migration, classement du paiement, règlement avec frais, rapprochement (garde de la règle d'affectation), annulations, gardes des comptes désignés. Statut `drafted`.
-- [67-1c — frais dus et abandon](67-1c-frais-de-rappel-dus.md) : état « Payée, frais de rappel dus », abandon et rétablissement (D13, D14 a, D16). Statut `drafted`, dépend de la 67-1a.
+- [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : écriture des frais à l'envoi (D24), encaissement qui solde la facture puis la créance des frais, annulation d'un rappel par contre-passation, QR à reste dû + frais ouverts (D10, D17), garde H1 et paiement exact (D6), remise en brouillon (D25). Statut `drafted` (refonte D24).
+- [67-1c — frais restés dus](67-1c-frais-de-rappel-dus.md) : créance ouverte ordinaire, paiement des seuls frais, abandon total ou partiel par écriture (réduction du produit des frais) et son retour par contre-passation, D21 et D22. Statut `drafted` (refonte D24), dépend de la 67-1a.
 - [67-1b — l'écran](67-1b-frais-de-rappel-ecran.md) : dialogue de règlement, réglage du compte, libellés, manuels, notes de version. Statut `drafted`, dépend de la 67-1a.
 
 ## Story
@@ -39,6 +39,7 @@ D6 à D8 font foi sur toute formulation antérieure.
 
 - 2026-11-29 — Validation P1 (Opus) : 0/2/6/4, remédiée ; découpée (D8) en 67-1a et 67-1b.
 - 2026-11-30 — Découpage D15 (2026-11-30) ; P4 0/0/5/4 répartie : 67-1a allégée, 67-1c créée.
+- 2026-11-30 — **Refonte D24** : 67-1a et 67-1c réécrites (frais comptabilisés à l'envoi, créance ouverte, abandon par écriture) ; D25 portée dans la 67-1a ; voir *Note de refonte D24*. Les deux filles repassent `drafted`, validation à reprendre.
 
 ## Décisions du Project Lead, suite (2026-11-29)
 
@@ -86,3 +87,14 @@ D6 à D8 font foi sur toute formulation antérieure.
 - **Conséquence** : les fiches 67-1a et 67-1c sont à reprendre ensemble sur ce modèle ; le développement de la 67-1a est arrêté le 2026-11-30 ; la sortie le 2026-12-04 n'est plus garantie (P1 : release dédiée la semaine suivante au besoin).
 
 - **D25 — remise en brouillon refusée** (Project Lead, 2026-11-30 : « ne pas annuler une facture avec rappel est juste ») : une facture qui a un rappel non annulé portant des frais comptabilisés (D24) ne peut pas être remise en brouillon ; on annule d'abord ses rappels (contre-passation des frais), puis la facture. Code d'erreur constant, AC et test dans la 67-1a.
+
+## Note de refonte D24 (2026-11-30)
+
+Les fiches 67-1a et 67-1c sont réécrites ensemble sur le modèle de D24 ; leurs anciennes versions et rapports de validation restent lisibles aux commits `ecae65e7a` (67-1a) et `5f569f584` (67-1c).
+
+- **67-1a** : l'écriture des frais se passe à l'envoi, dans la transaction qui enregistre le rappel, sur les trois chemins (e-mail unitaire, lot, rappel manuel), avec tous les contrôles du compte et de l'exercice **avant le SMTP** ; l'écriture appartient au rappel (`invoice_reminders.fee_journal_entry_id`, propriétaire neuf) ; une réémission de niveau ne porte pas d'écriture ; l'encaissement crédite la créance, jamais le produit ; l'annulation d'un rappel non encaissé contre-passe ses frais (date d'origine, exercice clos refusé). Quatre modules : pas de découpage. La fiche dit, pour le travail arrêté sur `story/67-1a-frais-de-rappel-serveur` (`c4b822627`), ce qui se garde, se change et se retire.
+- **67-1c** : les frais non payés sont une créance ouverte ordinaire (`open_fees`, `dunning_fees_due`) ; paiement des seuls frais ; abandon par **écriture de réduction du produit des frais** (choix justifié dans la fiche : TVA hors champ, renonciation plutôt que perte, un seul compte désigné) ; retour par contre-passation ; D21 en abandon lié au solde ; D22 sans abandon.
+- **D25** : le refus de la remise en brouillon est déjà tenu par la garde #260 (`INVOICE_HAS_REMINDERS`, tout rappel, même annulé) ; la 67-1a ajoute le test. Point signalé : avec cette garde, « puis la facture » ne vaut que pour l'avoir.
+- **Hors des deux fiches** : D18 (#1810), D19 (issue à ouvrir), #1809 (rappel du solde des frais, report, proposition automatique d'un paiement des seuls frais).
+- **Point à soumettre au Project Lead** : le sort des frais posés quand une facture rappelée non payée est annulée par avoir (aujourd'hui : ils restent une créance ouverte, à abandonner ; AC 10 de la 67-1c).
+- **Sortie** : le 2026-12-04 seulement si la 67-1a est close et fusionnée à la coupure ; sinon release dédiée (P1).
