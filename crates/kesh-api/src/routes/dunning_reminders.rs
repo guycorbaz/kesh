@@ -355,14 +355,15 @@ pub async fn cancel_reminder(
         .await
         .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
 
+    // Story 67-1a (D12, M5) : verrou facture puis rappels, refus
+    // `REMINDER_FEE_COLLECTED` tant que des frais sont encaissés sur la facture.
+    let newly_cancelled =
+        invoice_reminders::cancel_guarded_in_tx(&mut tx, current_user.company_id, id, reminder_id)
+            .await?;
     let reminder =
         invoice_reminders::find_by_id_for_company(&mut tx, current_user.company_id, reminder_id)
             .await?
-            .filter(|r| r.invoice_id == id)
             .ok_or(DbError::NotFound)?;
-
-    let newly_cancelled =
-        invoice_reminders::cancel_in_tx(&mut tx, current_user.company_id, reminder_id).await?;
 
     if newly_cancelled {
         audit_log::insert_in_tx(

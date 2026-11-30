@@ -275,6 +275,77 @@ async fn sum_fees_deduped_excludes_level_and_cancelled(pool: MySqlPool) {
     assert_eq!(sum2, Decimal::new(0, 2), "niveau 2 exclu");
 }
 
+/// Story 67-1a (M-P5-2, AC 1 et 9) — `sum_fees_deduped` (tous niveaux) : un niveau
+/// ré-émis compte **une fois**, un rappel annulé est écarté. Mutations déclarées :
+/// (m1) `SUM(fee_amount)` sans `GROUP BY level_number` → le premier cas rougit ;
+/// (m2) retrait de `cancelled_at IS NULL` → le second cas rougit.
+#[sqlx::test(migrations = "./test-schema")]
+async fn sum_fees_deduped_counts_a_reissued_level_once_and_skips_cancelled(pool: MySqlPool) {
+    let company_id = create_test_company(&pool, "Fees all Co").await;
+
+    // Cas 1 — niveau 1 émis deux fois (20 puis 20) : F = 20, non 40.
+    let invoice_a = create_test_invoice(&pool, company_id).await;
+    let mut tx = pool.begin().await.unwrap();
+    for sent in ["2026-07-01 09:00:00", "2026-07-02 09:00:00"] {
+        invoice_reminders::insert_in_tx(
+            &mut tx,
+            &manual_reminder(company_id, invoice_a, 1, "20.00", sent),
+        )
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    assert_eq!(
+        invoice_reminders::sum_fees_deduped(&pool, company_id, invoice_a)
+            .await
+            .unwrap(),
+        Decimal::new(2000, 2),
+        "un niveau ré-émis compte une fois"
+    );
+
+    // Cas 2 — niveaux 1 (20) et 2 (40), le 2 annulé avant le règlement : F = F1.
+    let invoice_b = create_test_invoice(&pool, company_id).await;
+    let mut tx = pool.begin().await.unwrap();
+    invoice_reminders::insert_in_tx(
+        &mut tx,
+        &manual_reminder(company_id, invoice_b, 1, "20.00", "2026-07-01 09:00:00"),
+    )
+    .await
+    .unwrap();
+    let r2 = invoice_reminders::insert_in_tx(
+        &mut tx,
+        &manual_reminder(company_id, invoice_b, 2, "40.00", "2026-07-10 09:00:00"),
+    )
+    .await
+    .unwrap();
+    invoice_reminders::cancel_in_tx(&mut tx, company_id, r2.id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        invoice_reminders::sum_fees_deduped(&pool, company_id, invoice_b)
+            .await
+            .unwrap(),
+        Decimal::new(2000, 2),
+        "un rappel annulé est écarté"
+    );
+
+    // Sans rappel : zéro. Une autre société ne voit rien (scopé).
+    let invoice_c = create_test_invoice(&pool, company_id).await;
+    assert_eq!(
+        invoice_reminders::sum_fees_deduped(&pool, company_id, invoice_c)
+            .await
+            .unwrap(),
+        Decimal::ZERO
+    );
+    assert_eq!(
+        invoice_reminders::sum_fees_deduped(&pool, company_id + 999, invoice_a)
+            .await
+            .unwrap(),
+        Decimal::ZERO
+    );
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn scoping_is_company_isolated(pool: MySqlPool) {
     let company_a = create_test_company(&pool, "Tenant A").await;

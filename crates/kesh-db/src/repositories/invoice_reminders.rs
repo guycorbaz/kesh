@@ -216,6 +216,61 @@ pub async fn insert_in_tx(
         .ok_or_else(|| DbError::Invariant("rappel introuvable après insertion".into()))
 }
 
+/// Annulation d'un rappel **gardée** (Story 67-1a, D12, M5) — la seule que la route
+/// d'annulation emploie : verrou de la facture, puis de ses rappels (même ordre que
+/// le règlement), puis refus [`DbError::ReminderFeeCollected`] de **tout rappel non
+/// annulé** de la facture dès que `Σ invoice_settlements.fee_amount > 0` : pour
+/// revenir en arrière, on annule d'abord l'encaissement, puis les rappels (critère
+/// confirmé par le Project Lead le 2026-11-30). Un rappel **déjà annulé** reste
+/// idempotent, hors du refus. Un rappel à frais qui s'annule change ce que la
+/// facture peut encaisser : `invoices.version` monte, pour que l'acceptation d'un
+/// rapprochement lue sur son instantané soit refusée (invariant du règlement).
+///
+/// Facture ou rappel absents, ou d'une autre société/facture : `NotFound`.
+/// Rend `true` si le rappel vient d'être annulé.
+pub async fn cancel_guarded_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    invoice_id: i64,
+    reminder_id: i64,
+) -> Result<bool, DbError> {
+    let locked: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM invoices WHERE id = ? AND company_id = ? FOR UPDATE")
+            .bind(invoice_id)
+            .bind(company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    locked.ok_or(DbError::NotFound)?;
+    lock_for_invoice_in_tx(tx, company_id, invoice_id).await?;
+    let reminder = find_by_id_for_company(tx, company_id, reminder_id)
+        .await?
+        .filter(|r| r.invoice_id == invoice_id)
+        .ok_or(DbError::NotFound)?;
+    if reminder.cancelled_at.is_some() {
+        return Ok(false);
+    }
+    if crate::repositories::invoice_settlements::collected_fees(&mut **tx, company_id, invoice_id)
+        .await?
+        > rust_decimal::Decimal::ZERO
+    {
+        return Err(DbError::ReminderFeeCollected { invoice_id });
+    }
+    let cancelled = cancel_in_tx(tx, company_id, reminder_id).await?;
+    if cancelled && reminder.fee_amount > rust_decimal::Decimal::ZERO {
+        sqlx::query(
+            "UPDATE invoices SET version = version + 1, updated_at = NOW(3) \
+             WHERE id = ? AND company_id = ?",
+        )
+        .bind(invoice_id)
+        .bind(company_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    }
+    Ok(cancelled)
+}
+
 /// Annulation SOFT d'un rappel (Admin) : pose `cancelled_at = UTC_TIMESTAMP(6)`. Scopé
 /// company. Idempotent : ne réécrit pas un `cancelled_at` déjà posé (garde `IS NULL`).
 /// Retourne `true` si une ligne active a été annulée, `false` sinon (déjà annulé /

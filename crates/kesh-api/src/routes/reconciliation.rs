@@ -44,9 +44,10 @@ use kesh_db::repositories::reconciliation::{
 };
 use kesh_db::repositories::supplier_invoices::{self, SupplierSettlementRefusal};
 use kesh_db::repositories::{
-    accounts as accounts_repo, audit_log, bank_accounts, company_invoice_settings,
-    contacts as contacts_repo, fiscal_years, invoice_settlements, journal_entries, letterings,
-    projects, reconciliation as reconciliation_repo, reconciliation_rules,
+    accounts as accounts_repo, audit_log, bank_accounts, company_dunning_settings,
+    company_invoice_settings, contacts as contacts_repo, fiscal_years, invoice_reminders,
+    invoice_settlements, journal_entries, letterings, projects,
+    reconciliation as reconciliation_repo, reconciliation_rules,
 };
 use kesh_reconciliation::{
     MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
@@ -354,17 +355,30 @@ enum TxDocuments {
 /// Les triplets `(facture, contact, montant à régler)` de `propose_matches`
 /// pour des factures **client** : le montant est le **reste dû** (#420)
 /// **au centime** (#476).
+///
+/// Story 67-1a (D6) : quand le paiement `paid` est **exactement** `reste dû + frais`
+/// (à l'arrondi au centime près, frais de rappel non annulés > 0), le montant à
+/// régler est ce total — le score de montant vaut alors 1, comme pour un reste dû
+/// exact. Un montant intermédiaire garde le reste dû seul : il ne score pas.
 fn client_triples(
     invoices: &[UnpaidInvoiceCandidate],
     contacts: &HashMap<i64, kesh_db::entities::Contact>,
+    paid: Decimal,
 ) -> Vec<(Invoice, Option<kesh_db::entities::Contact>, Decimal)> {
     invoices
         .iter()
         .map(|c| {
+            let due = invoice_settlements::amount_due_to_centime(c.amount_due);
+            let with_fees = due + c.dunning_fees;
+            let to_settle = if c.dunning_fees > Decimal::ZERO && paid.abs() == with_fees {
+                with_fees
+            } else {
+                due
+            };
             (
                 c.invoice.clone(),
                 contacts.get(&c.invoice.contact_id).cloned(),
-                invoice_settlements::amount_due_to_centime(c.amount_due),
+                to_settle,
             )
         })
         .collect()
@@ -542,7 +556,7 @@ async fn load_rule_mask(
     .await?;
     let ids: Vec<i64> = overpaid.iter().map(|c| c.invoice.contact_id).collect();
     let contacts = reconciliation_repo::find_contacts_by_ids_chunked(tx, company_id, &ids).await?;
-    let matches = propose_matches(bt, &client_triples(&overpaid, &contacts));
+    let matches = propose_matches(bt, &client_triples(&overpaid, &contacts, bt.amount));
     Ok(rule_mask_for(None, &[], &matches))
 }
 
@@ -1483,8 +1497,10 @@ pub async fn get_proposals(
                     candidates: candidate_invoices,
                     slightly_overpaid,
                 } => {
-                    let match_proposals =
-                        propose_matches(&tx, &client_triples(&candidate_invoices, &contacts_map));
+                    let match_proposals = propose_matches(
+                        &tx,
+                        &client_triples(&candidate_invoices, &contacts_map, tx.amount),
+                    );
                     // AC #114 : une facture client de score ≥ 0,5 écarte la règle.
                     // Story 29-6 (#665, revue de code P1, E1) — une facture que le
                     // paiement dépasse de 1 à 5 centimes n'est plus candidate ; si
@@ -1494,8 +1510,10 @@ pub async fn get_proposals(
                     // correspondance », rien n'est passé en produit. Les deux
                     // critères passent par `rule_mask_for` (Story 30-1b) ; seul le
                     // second est rejoué à l'acceptation d'une règle (AC-b17).
-                    let overpaid_matches =
-                        propose_matches(&tx, &client_triples(&slightly_overpaid, &contacts_map));
+                    let overpaid_matches = propose_matches(
+                        &tx,
+                        &client_triples(&slightly_overpaid, &contacts_map, tx.amount),
+                    );
                     rule_masked = has_strong_invoice_match(&match_proposals)
                         || rule_mask_for(None, &[], &overpaid_matches).is_some();
 
@@ -2927,24 +2945,91 @@ async fn accept_one_invoice(
             error_code: "DATABASE_ERROR".to_string(),
             details: Some(serde_json::json!({ "message": e.to_string() })),
         })?;
-    let settled_amount =
-        match invoice_settlements::classify_payment(bank_transaction.amount, due_before) {
-            PaymentAgainstDue::Overpayment => {
+    // Story 67-1a (D6, H2) : les frais de rappel non annulés (`F`), lus sur le même
+    // instantané que le reste dû. L'acceptation automatique n'admet que `R` (ou le
+    // partiel) et `R + F` EXACT ; un montant entre les deux relève du règlement
+    // manuel (D4) et va dans `failed[]`.
+    let dunning_fees = invoice_reminders::sum_fees_deduped(&mut **tx, company_id, invoice_id)
+        .await
+        .map_err(|e| FailedProposal {
+            bank_transaction_id,
+            error_code: "DATABASE_ERROR".to_string(),
+            details: Some(serde_json::json!({ "message": e.to_string() })),
+        })?;
+    let classification =
+        invoice_settlements::classify_payment(bank_transaction.amount, due_before, dunning_fees);
+    let (settled_amount, fee_part) = match classification {
+        PaymentAgainstDue::Overpayment => {
+            return Err(FailedProposal {
+                bank_transaction_id,
+                error_code: "RECONCILIATION_OVERPAYMENT".to_string(),
+                details: Some(serde_json::json!({
+                    "amountDue": due_before,
+                    "transactionAmount": bank_transaction.amount,
+                })),
+            });
+        }
+        PaymentAgainstDue::Ordinary => (bank_transaction.amount, Decimal::ZERO),
+        PaymentAgainstDue::SettlesWithRounding { raw_due } => (raw_due, Decimal::ZERO),
+        PaymentAgainstDue::SettlesWithFees { settled, fee } => {
+            if fee != dunning_fees {
                 return Err(FailedProposal {
                     bank_transaction_id,
-                    error_code: "RECONCILIATION_OVERPAYMENT".to_string(),
+                    error_code: "RECONCILIATION_FEE_AMOUNT_NOT_EXACT".to_string(),
                     details: Some(serde_json::json!({
                         "amountDue": due_before,
+                        "dunningFees": dunning_fees,
                         "transactionAmount": bank_transaction.amount,
                     })),
                 });
             }
-            PaymentAgainstDue::Ordinary => bank_transaction.amount,
-            PaymentAgainstDue::SettlesWithRounding { raw_due } => raw_due,
-        };
+            (settled, fee)
+        }
+    };
+    // (c-ter) Le compte de produit des frais, relu au moment d'écrire (D2, M4) —
+    //         refus per-proposal, pattern batch.
+    let fee_line = if fee_part > Decimal::ZERO {
+        match company_dunning_settings::fee_income_account_for_write(tx, company_id).await {
+            Ok(id) => {
+                invoice_settlements::refuse_if_claim_account(
+                    tx,
+                    company_id,
+                    id,
+                    receivable_account_id,
+                    ClaimSubject::Designated(GapAccountRole::DunningFeeIncome),
+                )
+                .await
+                .map_err(|e| claim_account_failed_proposal(bank_transaction_id, e, None))?;
+                Some(invoice_settlements::FeeLine {
+                    account_id: id,
+                    amount: fee_part,
+                })
+            }
+            Err(DbError::DunningFeeAccountNotConfigured) => {
+                return Err(FailedProposal {
+                    bank_transaction_id,
+                    error_code: "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED".to_string(),
+                    details: Some(serde_json::json!({
+                        "amountDue": due_before,
+                        "dunningFees": dunning_fees,
+                        "transactionAmount": bank_transaction.amount,
+                    })),
+                });
+            }
+            Err(e) => {
+                return Err(FailedProposal {
+                    bank_transaction_id,
+                    error_code: "DATABASE_ERROR".to_string(),
+                    details: Some(serde_json::json!({ "message": e.to_string() })),
+                });
+            }
+        }
+    } else {
+        None
+    };
     // (c-bis) Le compte d'arrondi, exigé SEULEMENT s'il y a un écart, et vérifié
     //         au moment d'écrire (AC 4) — refus per-proposal, pattern batch.
-    let rounding_account_id = if settled_amount != bank_transaction.amount {
+    let rounding_account_id = if settled_amount + fee_part != bank_transaction.amount {
         match company_invoice_settings::rounding_account_for_write(
             tx,
             company_id,
@@ -3019,6 +3104,7 @@ async fn accept_one_invoice(
         bank_transaction.amount,
         settled_amount,
         rounding_account_id,
+        fee_line,
     ) {
         Ok(lines) => lines,
         // Seule erreur possible : un écart sans compte d'arrondi — impossible
@@ -3089,6 +3175,7 @@ async fn accept_one_invoice(
             journal_entry_line_id: None,
             // #476 : le reste BRUT quand la transaction solde avec un écart.
             amount: settled_amount,
+            fee_amount: fee_part,
             settled_on: paid_at_candidate,
             // La réconciliation bancaire est, par définition, un virement — et
             // le compte est celui de l'import, pas un choix de l'utilisateur

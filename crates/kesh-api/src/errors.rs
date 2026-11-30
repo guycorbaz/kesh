@@ -7401,6 +7401,12 @@ fn settlement_counterparty_message(
                 "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
             ),
         ),
+        (SettlementAccountRole::DunningFeeIncome, _) => (
+            "error-settlement-dunning-fee-account-is-receivable",
+            format!(
+                "Le compte {account}, désigné dans les réglages de rappel comme compte de produit des frais, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans les réglages de rappel."
+            ),
+        ),
     };
     t_args(key, &fallback, &args)
 }

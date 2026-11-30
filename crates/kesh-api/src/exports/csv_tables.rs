@@ -108,6 +108,8 @@ fn fmt_opt_dt(dt: Option<NaiveDateTime>) -> String {
 
 /// Échelle (nombre de décimales) des colonnes `DECIMAL(19,4)` du schéma.
 const DEC_19_4: usize = 4;
+/// Échelle des colonnes `DECIMAL(19,2)` du schéma.
+const DEC_19_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(18,2)` du schéma.
 const DEC_18_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(7,2)` du schéma.
@@ -1020,6 +1022,8 @@ pub fn serialize_company_dunning_settings_csv<W: Write>(
     csv.write_record([
         "company_id",
         "grace_period_days",
+        // Story 67-1a (D2) — le compte de produit des frais de rappel encaissés.
+        "fee_income_account_id",
         "seeded_at",
         "version",
         "created_at",
@@ -1030,6 +1034,7 @@ pub fn serialize_company_dunning_settings_csv<W: Write>(
         csv.write_record([
             s.company_id.to_string(),
             s.grace_period_days.to_string(),
+            fmt_opt_i64(s.fee_income_account_id),
             fmt_opt_dt(s.seeded_at),
             s.version.to_string(),
             fmt_dt(s.created_at),
@@ -1554,6 +1559,8 @@ pub fn serialize_invoice_settlements_csv<W: Write>(
         "invoice_id",
         "journal_entry_id",
         "amount",
+        // Story 67-1a (M5) — la part de frais de rappel encaissée.
+        "fee_amount",
         "settled_on",
         "settlement_type",
         "settlement_bank_account_id",
@@ -1572,6 +1579,7 @@ pub fn serialize_invoice_settlements_csv<W: Write>(
             st.invoice_id.to_string(),
             st.journal_entry_id.to_string(),
             fmt_decimal_scale(st.amount, DEC_19_4),
+            fmt_decimal_scale(st.fee_amount, DEC_19_2),
             fmt_date(st.settled_on),
             txt(st.settlement_type.clone()),
             fmt_opt_i64(st.settlement_bank_account_id),

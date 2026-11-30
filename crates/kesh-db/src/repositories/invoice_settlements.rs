@@ -221,7 +221,7 @@ pub fn classify_payment(paid: Decimal, raw_due: Decimal, fees: Decimal) -> Payme
 /// quatre décimales et son arrondi au centime qui ne fait pas un trop-perçu.
 /// `Decimal::from_parts` parce qu'elle est `const` (`Decimal::new` ne l'est
 /// pas, et `dec!` n'est disponible qu'en test).
-const HALF_CENTIME: Decimal = Decimal::from_parts(5, 0, 0, false, 3);
+pub const HALF_CENTIME: Decimal = Decimal::from_parts(5, 0, 0, false, 3);
 
 /// Le plus petit reste dû **brut** contre lequel un paiement `paid` n'est
 /// **pas** un trop-perçu : `paid − 0.005` (Story 29-6, #665).
