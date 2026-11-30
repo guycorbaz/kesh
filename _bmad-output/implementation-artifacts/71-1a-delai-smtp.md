@@ -1,0 +1,85 @@
+# Story 71-1a : Échéance de l'envoi SMTP de bout en bout, côté serveur et côté écran (#1784)
+
+Status: drafted
+
+<!-- Fille de `71-1-correction.md` (découpée le 2026-11-30 : règle de splitting, six modules ; signal déclaré au Project Lead). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1a-delai-smtp`. Les Validations P1 et P2 de la mère (H1, M2, L4) sont remédiées ici ; leur texte intégral reste dans la fiche mère. -->
+
+## Story
+
+En tant que **personne qui envoie une facture ou un rappel par e-mail**,
+je veux **qu'un serveur SMTP qui se tait ne bloque pas l'envoi sans fin, et que l'écran n'annonce un échec qu'une fois le serveur d'accord**,
+afin de **savoir si ma facture est partie**.
+
+- Issue : [#1784](https://github.com/guycorbaz/kesh/issues/1784) (**P2**). **Aucune migration, aucun changement de contrat de l'API** (la réponse reste `500 SMTP_SEND_FAILED`, `errors.rs:3434`), **aucune règle comptable**.
+- Modules touchés : **trois** (`kesh-api`, frontend `features/invoices`, frontend `features/reminders`) ; la documentation (`docs/manual/fr`) ne compte pas.
+- Prémisse au code (`main` `0865ab9f7`) : `smtp.rs:243-246` (`send_password_reset`) et `:254-257` (`send_email`) appellent `self.transport.send(…).await` **sans** `avec_echeance` ; lettre 0.11.23 ne borne que la connexion de la socket (`async_net.rs:171-172`). La 66-1a a posé l'outil : `mail/echeance.rs:48-62` (`avec_echeance`), `SmtpFailure::echeance_de_kesh` (`echec.rs:136`) ; elle n'enveloppe que `send_test_email` (`smtp.rs:266-292`). Tous les envois métier passent par le trait `Mailer` : `routes/invoice_email.rs:612` (rappel), `:854` (facture), `:1379` (lot) ; `routes/auth.rs:1204` (mot de passe oublié) : **un seul site à corriger, dans `SmtpMailer`**.
+
+## Décisions
+
+- **D1 — une échéance de bout en bout, `ECHEANCE_ENVOI_COMPLET = 45 s`, posée dans `SmtpMailer`.** `avec_echeance` enveloppe `self.transport.send(…)` dans `send_email` **et** `send_password_reset` (un assistant privé commun `envoyer_sous_echeance`, DRY) : connexion, TLS, `AUTH`, `MAIL`, `RCPT`, `DATA` et sa réponse finale, **une seule échéance**. Constante dans `mail/echeance.rs`, à côté de `ECHEANCE_ENVOI` (15 s, l'essai, dont le commentaire L2-P3 renvoyait ce choix à #1784) ; champ `envoi_complet` dans `Echeances`, injectable par `pour_test`. **45 s** : assez pour un serveur à *greylisting* ou à antispam en ligne (15 à 30 s) et une pièce jointe de PDF.
+  - Le résultat est `AppError::SmtpSendFailed("send: timeout (échéance de Kesh : 45 s)")` : mêmes variante, code et statut qu'un échec de lettre aujourd'hui ; le détail est journalisé, non exposé (`errors.rs:3436`). Le « pourquoi » à l'écran est #1772, hors de cette story.
+  - **Angle mort assumé, écrit au code et aux manuels** : une échéance atteinte après l'acceptation de `DATA` mais avant la réponse finale laisse un e-mail **peut-être parti** alors que Kesh l'annonce en échec (rien n'est enregistré côté rappel, `record_reminder_email` n'est pas appelé). C'est déjà le cas d'une coupure réseau ; au pire un doublon, jamais une écriture fausse.
+  - **L4 (P2)** : les envois métier n'appellent **pas** `classify` (ils font `format!("send: {e}")`, `smtp.rs:243-257`) ; la règle 1 de `classify` (`echec.rs:160-161`) n'est donc pas « inatteignable aussi pour les envois métier », elle n'est pas en jeu. Le commentaire `echec.rs:176` est réécrit en ce sens (le branchement de `classify` sur `send_email` reste la promesse de #1772, `echec.rs:7`).
+- **D2 — H1 (P2) : la borne du client, voie (b), `timeoutMs` explicite au-delà de 45 s.** Le client frontend abandonne tout appel à **30 s** (`api-client.ts:42`, `REQUEST_TIMEOUT_MS = 30_000`, remplacé par `call.timeoutMs`, `:403`) ; `sendInvoiceEmail` (`invoices.api.ts:192`), `sendReminder` et `sendReminderBatch` (`reminders.api.ts:63`, `:71`) n'en passent aucun. Sans correctif, l'écran annonce « Le serveur ne répond pas » à 30 s et bascule en « serveur dégradé » pendant que le serveur poursuit jusqu'à 45 s, puis marque la facture envoyée si l'e-mail part à 31-45 s. **Voie (a) écartée** : une échéance serveur sous 30 s (rendu du PDF compris, ≈ 20 s) réintroduit le compromis L2-P3 (un serveur à *greylisting* de 15 à 30 s rendrait un faux échec). **Voie (b)** : sur le modèle de la 66-1b (`settings.api.ts:112-118`, `EMAIL_TEST_TIMEOUT_MS = 40_000`), une constante `EMAIL_SEND_TIMEOUT_MS = 90_000` (45 s d'échéance serveur + 45 s de marge pour le rendu du PDF, l'audit et le réseau) passée en `{ timeoutMs }` aux trois appels, et un test qui lie les deux nombres (la constante reste strictement supérieure à 45 s plus une marge de 15 s). Pas de `retry: false` : un `POST` n'est jamais rejoué par le client.
+- **D3 — M2 (P2) : l'envoi en lot face à un serveur muet.** L'échéance est par appel de `send_email`, donc un lot n'est pas coupé à tort ; mais un lot de `REMINDER_BATCH_MAX = 20` (`invoice_email.rs:945`) durerait jusqu'à 20 × 45 s = 15 min (chaque facture consommant un jeton du quota, `:1351-1356`), bien au-delà de tout délai du client. **Décision** : à la **première échéance de Kesh atteinte** dans un lot, les factures suivantes ne sont pas tentées et rejoignent `failed[]` avec le code existant `SMTP_SEND_FAILED` et `details: { "skipped": true }` (pattern batch du `CLAUDE.md` : 200, par proposition, jamais d'`AppError` globale) ; le lot dure alors au plus 45 s de plus qu'un lot sain, sous le délai du client du lot (`EMAIL_SEND_BATCH_TIMEOUT_MS = 120_000`). Les factures non tentées ne consomment pas de jeton. **À confirmer par le Project Lead** (c'est un comportement de lot, non une règle comptable) ; sans réponse, cette décision tient.
+- **D4 — documentation.** Manuel d'administration (`docs/manual/fr/admin-manual.tex`, paragraphe « E-mails sortants (SMTP) », `:846`) : un envoi qui dépasse 45 secondes est annoncé en échec, un e-mail peut être parti malgré tout. Manuel d'utilisation (`user-manual.tex:1872-1876`, la note « En cas d'échec \emph{immédiat} … la facture n'est pas marquée envoyée ») : ajouter l'échec par dépassement (45 s, e-mail peut-être parti : vérifier avant de renvoyer) pour l'envoi unitaire, et la phrase du lot (arrêt à la première échéance, factures suivantes non tentées). Aucun PDF commité.
+
+## Critères d'acceptation
+
+1. **L'envoi sous échéance.** Avec un serveur qui accepte la connexion puis se tait (`banniere: Reponse::Silence`), `Mailer::send_email` rend `Err(AppError::SmtpSendFailed(_))` **dans le délai injecté** (300 ms au test) et non après 60 s ; idem quand le silence tombe à l'`AUTH` (`auth: Silence`) et à la réponse finale de `DATA` (`data_fin: Silence`). `send_password_reset` de même (un cas : banniere).
+2. **Un serveur sain n'est pas touché.** Script par défaut : `send_email` rend `Ok(())` et `donnees()` du faux serveur n'est pas vide. `ECHEANCE_ENVOI_COMPLET` (45 s) est bornée par une assertion de compilation : strictement plus que `ECHEANCE_ENVOI` (15 s).
+3. **Un seul site.** `grep -n "transport\.send(" crates/kesh-api/src/mail/smtp.rs` ne rend aucun appel nu : chacun est sous `avec_echeance` (l'essai `:284` et l'assistant commun). Les commentaires de `smtp.rs:37-38`, `echeance.rs:5`, `:19-20` et `echec.rs:176` ne disent plus « #1784 l'enveloppera / pas encore ».
+4. **Le lot (D3).** Contre un serveur muet (échéance injectée 300 ms), un lot de trois factures rend 200, **une** tentative faite (échec `SMTP_SEND_FAILED`), les deux autres en `failed[]` avec `details.skipped = true`, et le quota n'est consommé que pour la tentative faite ; un lot sain reste inchangé.
+5. **L'écran n'annonce pas d'échec pendant que le serveur envoie encore (H1).** Un test Vitest à horloge simulée : l'appel d'`sendInvoiceEmail`, de `sendReminder` et de `sendReminderBatch` ne rejette pas à 31 s et 44 s d'un `fetch` pendant, et rejette au-delà de leur `timeoutMs` ; le test lie la constante à l'échéance du serveur (`EMAIL_SEND_TIMEOUT_MS ≥ 45 000 + 15 000`).
+6. **Manuels** : les phrases de D4 sont écrites ; `grep -n "45 secondes" docs/manual/fr/*.tex` en trouve dans les deux manuels.
+7. **Aucune régression** : `mail_classify.rs` et `email_test_e2e.rs` restent verts après l'ajout du champ à `Echeances` ; pas de clé i18n neuve ; aucune migration ; aucun PDF commité.
+
+## Tâches
+
+- [ ] **T1 — échéance** (AC 1-3).
+  - [ ] `mail/echeance.rs` : `pub const ECHEANCE_ENVOI_COMPLET: Duration = Duration::from_secs(45)` ; champ `envoi_complet` dans `Echeances` (`:34-37`) et son `Default` (`:39-46`) ; assertion de compilation ; en-tête `:1-6` et commentaire L2-P3 `:17-20` réécrits.
+  - [ ] `mail/smtp.rs` : `envoyer_sous_echeance(&self, message: Message) -> Result<(), AppError>` sous `avec_echeance(Some(SmtpPhase::Envoi), self.echeances.envoi_complet, …)`, appelé par `send_password_reset` (`:243-246`) et `send_email` (`:254-257`) ; champ `echeances` documenté sans « pas encore » (`:37-38`).
+  - [ ] `mail/echec.rs:176` (L4) ; littéraux `Echeances { connexion, envoi }` de `tests/email_test_e2e.rs:1054`, `:1429` et de `tests/mail_classify.rs` (`:64`, `:188-`, `:196`, `:214-`) complétés par `..Echeances::default()`.
+- [ ] **T2 — le lot** (AC 4) : `routes/invoice_email.rs` (`send_one_batch_reminder`, `:1379` ; boucle du lot) : drapeau « échéance de Kesh atteinte » ; factures suivantes en `failed[]` `skipped` sans jeton. Pour distinguer l'échéance d'un autre échec, `SmtpSendFailed` porte déjà la chaîne `send: timeout (échéance de Kesh …)` : un prédicat explicite (méthode de `SmtpFailure`/`AppError`) plutôt qu'une recherche de sous-chaîne dans la route.
+- [ ] **T3 — le client** (AC 5) : `EMAIL_SEND_TIMEOUT_MS`, `EMAIL_SEND_BATCH_TIMEOUT_MS` ; `{ timeoutMs }` passé dans `invoices.api.ts:192`, `reminders.api.ts:63`, `:71` (signature de l'appel : `api-client.ts:403`, `:635-662`) ; test Vitest à horloge simulée.
+- [ ] **T4 — manuels** (AC 6) : D4.
+- [ ] **T5 — propagation** : grep du symptôme sur tout le dépôt, valeur et non formulation : `\b60\b` et `\b45\b` dans les commentaires de mail, `timeoutMs` des appels qui déclenchent un envoi SMTP (autres sites que les trois : relevé en issue s'il en reste).
+
+## Tests (récapitulatif)
+
+| AC | Test | Fichier |
+|---|---|---|
+| 1, 2 | banniere / `AUTH` / fin de `DATA` en `Silence` → `Err` sous 2 s ; script sain → `Ok` ; `send_password_reset` sur banniere muette | **nouveau** `crates/kesh-api/tests/mail_echeance_envoi.rs` (sans base ; `FauxServeurSmtp`, `pour_test` avec `envoi_complet: 300 ms`) |
+| 2 | assertion de compilation `ECHEANCE_ENVOI_COMPLET > ECHEANCE_ENVOI` | `mail/echeance.rs` |
+| 4 | lot de trois contre un serveur muet : une tentative, deux `skipped` ; lot sain inchangé | test d'intégration du lot (fichier voisin de l'existant, `grep -ln "send-batch" crates/kesh-api/tests/`) |
+| 5 | horloge simulée : pas de rejet à 31 s et 44 s, rejet au-delà du délai ; lien entre les deux nombres | `frontend/src/lib/features/invoices/invoices.api.test.ts` et `frontend/src/lib/features/reminders/reminders.api.test.ts` |
+
+Mutations à faire tuer : retirer `avec_echeance` de `send_email` (test 1 rouge) ; retirer l'arrêt du lot (test 4 rouge) ; retirer `timeoutMs` d'un des trois appels (test 5 rouge).
+
+## Recette visuelle (thème clair, base de démonstration, captures hors dépôt dans `$GATE_LOGS/e71-1a/`)
+
+Contrôles visibles touchés : l'état de l'écran pendant un envoi qui dure (faux serveur muet de la recette, aucun envoi réel) : pas de « serveur dégradé » à 31 s ; message d'échec d'envoi à 45 s ; rapport d'un lot (factures non tentées). Une capture par état, en `fr-CH`.
+
+## Gates et exécution
+
+- **Entre deux passes** : gate ciblé (`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo nextest run -E 'binary(mail_echeance_envoi) | binary(mail_classify)'` et le binaire du lot, Vitest des deux fichiers). **Gate complet** au dernier commit de code, E2E complet une fois à la revue (`docs/testing.md`).
+- Le faux serveur n'ouvre qu'un port local : aucune base de production, aucun envoi réel (`~/kesh/` intact).
+- **Corps de la PR** : `Closes #1784` (titre ou corps de la PR seulement, jamais dans un commit).
+
+## Fichiers
+
+`crates/kesh-api/src/mail/{echeance,smtp,echec}.rs` ; `crates/kesh-api/src/routes/invoice_email.rs` ; `frontend/src/lib/features/invoices/invoices.api.ts` ; `frontend/src/lib/features/reminders/reminders.api.ts` ; `docs/manual/fr/{user,admin}-manual.tex` ; tests ci-dessus.
+
+## Questions pour le Project Lead
+
+- **Q1 (D3)** : le lot s'arrête à la première échéance de Kesh atteinte (factures suivantes non tentées, `failed[]` avec `skipped`) : confirmé, ou comportement différent ?
+
+## Notes de version (v0.22.1 ou la release du 2026-12-04)
+
+- **Correction.** Un serveur d'e-mail qui se tait ne bloque plus l'envoi d'une facture ou d'un rappel : au bout de 45 secondes l'envoi est annoncé en échec, et l'écran attend ce verdict au lieu de se déclarer en panne à 30 secondes (un e-mail peut être parti malgré tout : vérifiez avant de renvoyer). Dans un envoi par lot, les factures suivant le premier dépassement ne sont pas tentées.
+
+## Dev Agent Record / Change Log
+
+### Change Log
+
+- 2026-11-30 — Validation P2 (Opus) : 0/2/3/4, remédiée ; découpage (six modules). H1 (borne du client à 30 s : `timeoutMs` explicite, D2), M2 (lot face à un serveur muet, D3, phrase de `user-manual.tex:1872-1876`, D4) et L4 (`classify`, D1) traités ici ; le reste est dans `71-1b-corrections-ecran.md`. Prochaine : validation P3 (contexte frais, modèle différent).

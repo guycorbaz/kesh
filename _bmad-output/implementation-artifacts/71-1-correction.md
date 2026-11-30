@@ -1,8 +1,8 @@
 # Story 71-1 : Corrections de la release du 4 décembre — échéance de l'envoi SMTP, délai de rappel, champs vidés, motif de l'assistant, texte « octets », date du verrou (#1784, #949, #1761, #1223, #1769, #1789)
 
-Status: drafted
+Status: split
 
-<!-- Fiche écrite par bmad-create-story le 2026-11-30 (Sonnet 5.5), sur `story/71-1-correction`. Story de correction de la règle (§ Cadence du CLAUDE.md) : un P2, deux P3 réels, une P3 réduite à sa moitié documentaire, deux P4. Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1-correction`. -->
+<!-- FICHE MÈRE, statut `split` (2026-11-30) : découpée en `71-1a-delai-smtp.md` (#1784) et `71-1b-corrections-ecran.md` (#949, #1761, #1769, #1789, #1223) après la Validation P2 (règle de splitting, six modules). Seules les filles se développent ; ce texte reste pour l'historique. Fiche écrite par bmad-create-story le 2026-11-30 (Sonnet 5.5), sur `story/71-1-correction`. Story de correction de la règle (§ Cadence du CLAUDE.md) : un P2, deux P3 réels, une P3 réduite à sa moitié documentaire, deux P4. Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1-correction`. -->
 
 ## Story
 
@@ -147,3 +147,4 @@ Contrôles visibles touchés : `/settings/dunning` (champ vidé : erreur sous le
 
 - 2026-11-30 — Validation P1 (Sonnet 5.5) : 0/0/1/3, remédiée (manuels de, en, it inexistants ; décompte de l'AC3 ; hypothèse du proxy marquée). Prochaine : P2 (Opus, contexte frais).
 - 2026-11-30 — Fiche créée (Sonnet 5.5). Verdict au code sur six issues : toutes réelles ; #1223 réduite à sa moitié documentaire (la traduction relève de #710) ; #1769 élargie au décompte du frontend (UTF-16 contre octets) ; chemin de #1761 corrigé (`settings/dunning`). Aucune issue sortie.
+- 2026-11-30 — Validation P2 (Opus) : 0/2/3/4, remédiée ; découpage (six modules) en 71-1a et 71-1b. Statut `split` ; #949 borné à 1 825 jours (décision du Project Lead). Suite dans les deux filles.
