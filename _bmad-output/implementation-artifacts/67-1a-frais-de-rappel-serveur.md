@@ -1,6 +1,6 @@
 # Story 67-1a : Frais de rappel encaissés, le serveur (#401)
 
-Status: drafted
+Status: ready-for-dev (validation close le 2026-11-30 sur la P7 ciblée, sans finding au-dessus de LOW)
 
 *Fiche fille de la [67-1](67-1-frais-de-rappel.md), découpée le 2026-11-29 (D8). Epic 67, priorité **P1** (#401). **Migration : oui, non breaking** (D2 ; deux colonnes). **Allégée le 2026-11-30 (D15)** : l'état « frais dus » (D13), l'abandon (D14 a) et son rétablissement (D16) passent à la [67-1c](67-1c-frais-de-rappel-dus.md), qui dépend de celle-ci. Suite : [67-1b](67-1b-frais-de-rappel-ecran.md) (écran). Modules de production : `kesh-db`, `kesh-api`, `kesh-qrbill` (trois, sous la borne de cinq ; les manuels et le CHANGELOG vont à la 67-1b).*
 
@@ -230,3 +230,5 @@ Axe 1 : aucun reste de D13, D14 ou D16 (AC 12 et 13 retirés ; Règles, Migratio
 **Résultat** : M-P6-1 corrigée, D15 dit « confirmée le 2026-11-30 dans sa version prudente ». `à préciser` : 67-1a lignes 189 et 222 seulement (sections P5 et P6, historique) ; fiche mère, aucune. `à confirmer` : 67-1a lignes 102, 175, 189 (Change Log et P5, historique) ; fiche mère, aucune. Aucune mention vivante ne contredit D12.
 
 **Findings au-dessus de LOW** : aucun (0/0/0). Boucle close sur cette passe.
+
+- 2026-11-30 : **validation close** (orchestrateur). Tendance : P1 Opus 0/2/6/4 → P2 Sonnet 0/1/3/5 → P3 Opus 0/0/5/5 → P4 Sonnet 0/0/5/4 (signal de splitting déclaré au Project Lead → découpage D15, 67-1c créée) → P5 Opus 0/0/2/3 → P6 ciblée Haiku 0/0/1/0 (texte de la fiche mère, corrigé par l’orchestrateur, `3188123c0`) → P7 ciblée Sonnet 0/0/0/0. Décisions du Project Lead D1 à D20 (fiche mère).
