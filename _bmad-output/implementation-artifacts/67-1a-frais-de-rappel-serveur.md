@@ -171,3 +171,22 @@ Une migration non breaking : `ALTER TABLE company_dunning_settings ADD COLUMN fe
 - L-P4-4 : AC 13 « Consultation refusée, 403 » : citer le code d'erreur constant ; `DUNNING_FEES_NOT_DUE` et le 404 d'une facture d'une autre société, non testé.
 
 *Remédiation de la P3 : D12, D9 à D14 portées ; M-P3-1 à M-P3-5 closes au fond hors M-P4-5.*
+
+## Validation P5
+
+*Passe P5 du 2026-11-30 (Opus, contexte frais, lecture seule du code au commit `75dacf791`, passe complète sur le texte allégé) : **0 CRITICAL, 0 HIGH, 2 MEDIUM, 3 LOW**. Non remédiée ici.*
+
+**Axes exercés** : (1) restes de D13, D14, D16 dans la 67-1a (AC, tâches, tests, migration, champs) et dépendance inverse envers la 67-1c ; (2) AC 1 à 11 contre D6, D9, D10, D12 et H1 ; (3) D12 au code (`cancel_reminder`, `dunning_reminders.rs:347-393`, seul appelant de production de `invoice_reminders::cancel_in_tx`, `invoice_reminders.rs:170-186` ; dédoublonnage `MAX` par niveau, `:65-83`) ; (4) migration : P5 à P7 écrits, `.keshbackup` (`ColumnConstraint::is_required`, `backup.rs:767` ; `TABLES_TO_TRUNCATE`, `backup.rs:58,128`), export CSV (`csv_tables.rs:1013,1544`, garde de colonnes `:2831,2875`) ; (5) tests et mutations déclarés (AC 3, 4, 6, 9, 10, 11) ; (6) `fichier:ligne` neufs depuis la P4 (`csv_tables.rs:572,1013,1544,2180`, `backup.rs:767`, `invoice_settlements.rs:919`, `repositories/reconciliation.rs:660-662`) et modules (trois). **Non exercés** : commande P6 lancée ; squash `test-schema/` ; corps de `reverse_owned_in_tx` et `reconciliation_cancel.rs` ; PDF et manuels (67-1b) ; les `fichier:ligne` déjà relus en P3 et P4 (non relus).
+
+Axe 1 : aucun reste de D13, D14 ou D16 (AC 12 et 13 retirés ; Règles, Migration, T1 à T4 n'en portent plus) ; aucune dépendance de la 67-1a envers la 67-1c. Axe 3 : D12 précisée est juste au code — `fee_amount` n'est posé que par un règlement qui solde la facture (règle 3), aucun rappel ne s'émet donc après lui, et le refus de toute annulation tant que `Σ fee_amount > 0` empêche `F` de passer sous la part encaissée ; l'annulation idempotente d'un rappel déjà annulé reste hors du refus (« non annulé »).
+
+### MEDIUM
+
+- **M-P5-1 — D12 et AC 6 reposent sur un critère « à confirmer par le Project Lead », sans dire ce que fait le développement s'il ne l'est pas.** D12 (« Critère (M-P4-3, proposition à confirmer) ») et AC 6 (« critère à confirmer, M-P4-3 ») ; la fiche mère, D15, dit encore « D12, à préciser quand plusieurs rappels portent des frais ». Une AC ouverte sur une décision de Guy ne se développe pas (CLAUDE.md, *Communication* : on ne tranche pas à sa place). Remède : inscrire la confirmation datée (ou le critère retenu) en D12 et à l'AC 6, ou faire de T0 une condition de départ nommée.
+- **M-P5-2 — Aucun AC ne fixe le dédoublonnage ni l'exclusion des rappels annulés de la nouvelle `sum_fees_deduped`, qui porte la QR (AC 9) et la borne de la règle 3.** T1 dit « tests unitaires (grille) » sans cas ; aucun AC n'emploie un niveau ré-émis (D18, `MAX(fee_amount)` par niveau, `invoice_reminders.rs:65-83`) ni un rappel annulé avant le règlement (AC 6 interdit l'annulation après). La mutation « `SUM(fee_amount)` sans `GROUP BY level_number` » ou « sans `cancelled_at IS NULL` » double `F` : QR surfacturée, produit gonflé au règlement de `R + F`, et tous les tests listés restent verts. Remède : à AC 1 et AC 9, un cas avec un niveau ré-émis et un rappel annulé avant paiement, mutations déclarées.
+
+### LOW
+
+- L-P5-1 : Migration écrit `serialize_invoice_settlements_csv` « avec son test d'en-tête exhaustif » ; il n'en a pas de propre : c'est la garde de colonnes globale (`csv_tables.rs:2875-2876`) qui couvre la table. Le dire.
+- L-P5-2 : Pattern batch, « rappel annulé » dans `failed[]` : le cas n'est défini nulle part (un rappel annulé ne bloque ni la proposition ni le règlement, il retire seulement ses frais de `F`) ; préciser ou retirer.
+- L-P5-3 : la 67-1c se contredit sur sa migration (« même migration », règle Abandon, contre sa section Migration, qui en fait une à part « recomptée après celle de la 67-1a ») ; la 67-1a pouvant partir seule (D15), seule la seconde forme tient (P8). À corriger dans la 67-1c.
