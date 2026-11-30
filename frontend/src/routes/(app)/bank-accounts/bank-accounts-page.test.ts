@@ -1145,4 +1145,110 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		await fill(await r.findByTestId('row-opening-amount'), '-0');
 		expect((await r.findByTestId('row-opening-preview')).textContent).toContain('Montant nul');
 	});
+
+	// Story 71-4 (#1048, AC5) — au dialogue de ligne, la route dédiée refuse un montant nul :
+	// l'écran le dit avant le geste ; à la création, l'aperçu du zéro est inchangé.
+	const ZERO_LIGNE =
+		"Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture.";
+
+	it.each(['0', '0,00', '+0', '-0.00'])(
+		'dialogue de ligne : « %s » dit le refus, bouton désactivé, aucune requête (#1048)',
+		async (raw) => {
+			const r = render(Page);
+			await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
+			await fill(await r.findByTestId('row-opening-amount'), raw);
+			expect((await r.findByTestId('row-opening-preview')).textContent).toContain(ZERO_LIGNE);
+			expect(r.getByTestId('row-opening-preview').textContent).not.toContain('aucune écriture d'ouverture ne sera passée');
+			const bouton = r.getByTestId('opening-confirm-button') as HTMLButtonElement;
+			expect(bouton.disabled).toBe(true);
+			await fireEvent.click(bouton);
+			expect(enterOpeningBalanceMock).not.toHaveBeenCalled();
+		},
+	);
+
+	it('dialogue de ligne : le bouton se réactive quand le montant n’est plus nul (#1048)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
+		await fill(await r.findByTestId('row-opening-amount'), '0');
+		expect((r.getByTestId('opening-confirm-button') as HTMLButtonElement).disabled).toBe(true);
+		await fill(r.getByTestId('row-opening-amount'), '5');
+		expect((r.getByTestId('opening-confirm-button') as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	it('création : « 0 » garde l’aperçu d’origine (#1048)', async () => {
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-opening-amount'), '0');
+		expect((await r.findByTestId('form-opening-preview')).textContent).toContain(
+			"Montant nul : aucune écriture d'ouverture ne sera passée.",
+		);
+	});
+
+	// Story 71-4 (#1072, AC6) — l'erreur du montant disparaît quand on corrige la saisie.
+	it('création : « 1.234 » refusé, puis « 1\'234 » : le message du montant disparaît (#1072)', async () => {
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-opening-amount'), '1.234');
+		await fireEvent.click(r.getByTestId('form-submit'));
+		expect((await r.findByTestId('form-error')).textContent).toContain('Montant ambigu');
+		await fill(r.getByTestId('form-opening-amount'), "1'234");
+		expect(r.queryByTestId('form-error')).toBeNull();
+		expect(createBankAccountMock).not.toHaveBeenCalled();
+	});
+
+	it('création : le refus du montant disparaît aussi au changement du sens (#1072)', async () => {
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-opening-amount'), '1.234');
+		await fireEvent.click(r.getByTestId('form-submit'));
+		await r.findByTestId('form-error');
+		await fireEvent.change(r.getByTestId('form-opening-side'), { target: { value: 'credit' } });
+		expect(r.queryByTestId('form-error')).toBeNull();
+	});
+
+	it('création : un refus de QR-IBAN reste à la frappe du montant (#1072)', async () => {
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-qr-iban'), 'CH3908704016075473007');
+		await fireEvent.click(r.getByTestId('form-submit'));
+		expect((await r.findByTestId('form-error')).textContent).toContain('n\'est pas un QR-IBAN');
+		await fill(r.getByTestId('form-opening-amount'), '12');
+		expect((r.getByTestId('form-error')).textContent).toContain('n\'est pas un QR-IBAN');
+	});
+
+	it('création : un refus du serveur reste à la frappe du montant (#1072)', async () => {
+		createBankAccountMock.mockRejectedValue({
+			code: 'ACCOUNT_REFUSED',
+			message: 'Refus du serveur.',
+			status: 409,
+		});
+		const r = await openCreate();
+		await link(r, BANQUE.id);
+		await fill(r.getByTestId('form-opening-amount'), '12');
+		await fireEvent.click(r.getByTestId('form-submit'));
+		expect((await r.findByTestId('form-error')).textContent).toBe('Refus du serveur.');
+		await fill(r.getByTestId('form-opening-amount'), '13');
+		expect(r.getByTestId('form-error').textContent).toBe('Refus du serveur.');
+	});
+
+	it('dialogue de ligne : « 1.234 » refusé, puis « 1\'234 » : le message disparaît (#1072)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
+		await fill(await r.findByTestId('row-opening-amount'), '1.234');
+		await fireEvent.click(r.getByTestId('opening-confirm-button'));
+		expect((await r.findByTestId('opening-error')).textContent).toContain('Montant ambigu');
+		await fill(r.getByTestId('row-opening-amount'), "1'234");
+		expect(r.queryByTestId('opening-error')).toBeNull();
+		expect(enterOpeningBalanceMock).not.toHaveBeenCalled();
+	});
+
+	it('dialogue de ligne : le refus disparaît aussi au changement du sens (#1072)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('opening-balance-button-8'));
+		await fill(await r.findByTestId('row-opening-amount'), '1.234');
+		await fireEvent.click(r.getByTestId('opening-confirm-button'));
+		await r.findByTestId('opening-error');
+		await fireEvent.change(r.getByTestId('row-opening-side'), { target: { value: 'credit' } });
+		expect(r.queryByTestId('opening-error')).toBeNull();
+	});
 });

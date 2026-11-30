@@ -151,3 +151,14 @@ describe('liste des factures — Réinitialiser vide le champ client (v0190-corr
 		expect(champ.value).toBe('');
 	});
 });
+
+// Story 71-4 (#1232) — le libellé « Contact » du filtre désigne son champ.
+describe('liste des factures — libellé Contact relié au champ (71-4, #1232)', () => {
+	it('getByLabelText(« Contact ») désigne le champ du filtre (mutation : `id` retiré)', async () => {
+		const { findByTestId, getByLabelText } = render(Page);
+		await findByTestId('invoice-row-date');
+		const champ = getByLabelText('Contact') as HTMLInputElement;
+		expect(champ.id).toBe('invoice-contact-filter');
+		expect(champ.getAttribute('placeholder')).toBe('Tous les contacts');
+	});
+});

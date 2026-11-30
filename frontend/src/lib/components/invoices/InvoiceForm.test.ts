@@ -2136,3 +2136,85 @@ describe('InvoiceForm — taux de TVA de même valeur (revue 64-1, R1-1)', () =>
 		vi.mocked(getVatRates).mockImplementation(async () => [{ rate: '8.10' }, { rate: '2.60' }] as never);
 	});
 });
+
+// Story 71-4 (#1191) — le bandeau d'erreur né du contrôle du client se recalcule quand
+// l'utilisateur corrige la ligne ; un refus du serveur, lui, reste jusqu'à l'envoi suivant.
+describe('InvoiceForm — bandeau d’erreur recalculé (71-4, #1191)', () => {
+	function lignePrix(position: number, unitPrice: string) {
+		return { ...line(position, null), unitPrice };
+	}
+	function brouillon(prix: string[]): InvoiceResponse {
+		return {
+			...invoiceWith([]),
+			lines: prix.map((p, i) => lignePrix(i + 1, p)),
+		} as unknown as InvoiceResponse;
+	}
+	const champsPrix = (container: HTMLElement) =>
+		Array.from(
+			container.querySelectorAll<HTMLInputElement>(
+				'[data-testid="invoice-lines-table"] input[inputmode="decimal"]',
+			),
+		).filter((_, k) => k % 2 === 1);
+	async function taper(el: HTMLInputElement, value: string) {
+		await fireEvent.input(el, { target: { value } });
+		await settle();
+	}
+
+	it('refus « prix ambigu » puis correction du prix : le bandeau disparaît sans nouvel envoi', async () => {
+		const { container, getByTestId, queryByTestId } = render(InvoiceForm, {
+			invoice: brouillon(['100.0000']),
+		});
+		await settle();
+		await taper(champsPrix(container)[0], '1.250');
+		await fireEvent.click(getByTestId('create-invoice-button'));
+		await settle();
+		expect(getByTestId('invoice-form-error').textContent).toContain('Ligne 1 : prix unitaire ambigu');
+
+		await taper(champsPrix(container)[0], '125');
+		expect(queryByTestId('invoice-form-error')).toBeNull();
+		expect(updateInvoiceMock).not.toHaveBeenCalled();
+	});
+
+	it('deux lignes fautives, une corrigée : le bandeau nomme l’autre', async () => {
+		const { container, getByTestId } = render(InvoiceForm, {
+			invoice: brouillon(['100.0000', '100.0000']),
+		});
+		await settle();
+		await taper(champsPrix(container)[0], '1.250');
+		await taper(champsPrix(container)[1], '1.250');
+		await fireEvent.click(getByTestId('create-invoice-button'));
+		await settle();
+		expect(getByTestId('invoice-form-error').textContent).toContain('Ligne 1 : prix unitaire ambigu');
+
+		await taper(champsPrix(container)[0], '125');
+		expect(getByTestId('invoice-form-error').textContent).toContain('Ligne 2 : prix unitaire ambigu');
+		expect(getByTestId('invoice-form-error').textContent).not.toContain('Ligne 1');
+	});
+
+	it('refus du serveur (réglages changés) : le bandeau reste à la frappe', async () => {
+		const { container, getByTestId } = render(InvoiceForm, {
+			invoice: brouillon(['100.0000']),
+		});
+		await settle();
+		getInvoiceSettingsMock.mockResolvedValueOnce({
+			defaultReceivableAccountId: 9999,
+			defaultRevenueAccountId: DEFAULT_REVENUE.id,
+		});
+		await fireEvent.click(getByTestId('create-invoice-button'));
+		await settle();
+		expect(getByTestId('invoice-form-error').textContent).toContain('Les paramètres de facturation ont changé');
+
+		await taper(champsPrix(container)[0], '125');
+		expect(getByTestId('invoice-form-error').textContent).toContain('Les paramètres de facturation ont changé');
+	});
+});
+
+// Story 71-4 (#1232) — le libellé « Contact » du formulaire désigne son champ.
+describe('InvoiceForm — libellé Contact relié au champ (71-4, #1232)', () => {
+	it('getByLabelText(« Contact ») désigne le champ client (id invoice-contact)', async () => {
+		const { getByLabelText } = render(InvoiceForm, { invoice: invoiceWith([null]) });
+		await settle();
+		const champ = getByLabelText('Contact') as HTMLInputElement;
+		expect(champ.id).toBe('invoice-contact');
+	});
+});
