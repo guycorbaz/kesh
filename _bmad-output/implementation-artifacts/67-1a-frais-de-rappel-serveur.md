@@ -220,3 +220,13 @@ Axe 1 : aucun reste de D13, D14 ou D16 (AC 12 et 13 retirés ; Règles, Migratio
 
 **Findings au-dessus de LOW** :
 - **M-P6-1 (MEDIUM, résiduel de M-P5-1)** : la fiche mère `67-1-frais-de-rappel.md`, D15 (ligne 60), dit encore « D12, à préciser quand plusieurs rappels portent des frais », alors que la même fiche, D12 (ligne 65), dit « D12 confirmée, version prudente ». Contradiction interne au dossier. Remède : retirer « à préciser » de D15 dans la fiche mère. Non modifiée ici : la passe n'écrit que la 67-1a.
+
+## Validation P7 (ciblée)
+
+*Passe P7 du 2026-11-30 (Sonnet, passe ciblée sur le seul commit `3188123c0`, contexte frais, une lentille : remédiation de M-P6-1).*
+
+**Axes exercés** : (1) diff du commit (une ligne, D15 de la fiche mère) ; (2) `grep -nF "à préciser"` et `grep -nF "à confirmer"` sur les deux fiches ; (3) lecture des mentions vivantes de D12 (fiche mère lignes 54, 60, 65 ; 67-1a lignes 27, 79, 92) ; (4) renvoi « voir plus bas » de D15 : la ligne 65 existe, « D12 confirmée, version prudente ». **Non exercés** : code, manuel (aucune ligne de code ni de texte visible touchée), build et tests (interdits).
+
+**Résultat** : M-P6-1 corrigée, D15 dit « confirmée le 2026-11-30 dans sa version prudente ». `à préciser` : 67-1a lignes 189 et 222 seulement (sections P5 et P6, historique) ; fiche mère, aucune. `à confirmer` : 67-1a lignes 102, 175, 189 (Change Log et P5, historique) ; fiche mère, aucune. Aucune mention vivante ne contredit D12.
+
+**Findings au-dessus de LOW** : aucun (0/0/0). Boucle close sur cette passe.
