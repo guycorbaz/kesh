@@ -149,3 +149,26 @@ Une migration non breaking : `ALTER TABLE company_dunning_settings ADD COLUMN fe
 - L-P3-5 : la règle « Rapprochement » lit `F` « par sous-requête » ; le doc de `find_unpaid_invoices_for_window` (`repositories/reconciliation.rs:660-662`) impose la forme jointe (la corrélée est un N+1 déguisé). Le commit `edf2f2f64` a aussi réécrit le « Remède » de M-P2-3 dans le rapport de la P2, entrée d'une passe passée (`CLAUDE.md`, *Recompter*) : une annotation datée aurait suffi.
 
 *Remédiations de la P2 : H-P2-1 (AC 9, T4) et M-P2-2 (deux sites, AC 11) portées au fond ; M-P2-1 portée avec les deux défauts M-P3-3 et M-P3-4 ; M-P2-3 portée à moitié (M-P3-1).*
+
+## Validation P4
+
+*Passe P4 du 2026-11-30 (Sonnet, contexte frais, lecture seule du code au commit `0ce023946`, passe complète) : **0 CRITICAL, 0 HIGH, 5 MEDIUM, 4 LOW**. Non remédiée ici : à reprendre avant la P5 (Opus).*
+
+**Axes exercés** : D13 (formule, cas rappel annulé, règlement annulé, plusieurs rappels, avoir, write-off, facture antérieure aux règlements) ; D14 (a) (colonne, route contre `pause_dunning`, `lib.rs:885-900`, rôles, audit, codes) ; cohérence des AC 6, 10 à 13 avec D9 à D14 ; `fichier:ligne` neufs (`lib.rs:893`, `dunning_eligibility.rs:93-94`, `invoice_pdf_service.rs:208-215`, `invoice_email.rs:236-237`, `invoice_settlements.rs:919`, `csv_tables.rs`, `invoice_settlements_write.rs:589-612`) : exacts ; modules (trois). **Non exercés** : PDF et manuels (67-1b) ; squash `test-schema/` ligne à ligne ; commande P6 ; `reconciliation_link.rs` et `reconciliation_cancel.rs` ; clés d'API (portée des routes `dunning-*` non lue).
+
+### MEDIUM
+
+- **M-P4-1 — la formule de D13 donne de faux « frais dus ».** Elle ne filtre ni le statut ni la nature du solde. (a) `write_off_invoice` (`invoice_settlements_write.rs:557`) pose `paid_at` sans paiement : une facture passée en pertes avec un rappel affiche « Payée, frais de rappel dus » et la route d'abandon l'accepte. (b) Une facture réglée avant `invoice_settlements` porte `paid_at` **sans aucune ligne** (`:606-608`, commentaire) : `Σ fee_amount = 0`, donc `F` entier « dû » sur une facture ancienne. (c) Une facture `cancelled` (avoir) garde `paid_at` éventuel. Remède : l'état exige `status = 'validated'`, au moins un règlement non annulé de nature paiement, et l'AC 12 le teste ; la route refuse hors de cet état (`DUNNING_FEES_NOT_DUE`).
+- **M-P4-2 — la route d'abandon n'est pas alignée sur ses voisines.** `dunning-pause` et `-resume` sont des **`PUT`** à corps `{version, …}` (`lib.rs:893-900`, `pause_dunning` : `validate_version`, `set_dunning_pause`) ; la fiche écrit `POST` sans corps, sans `version`, sans 409 `OptimisticLockConflict`, sans dire que `invoices.version` monte. « Verrou facture puis rappels » est pessimiste ; le verrou optimiste du client n'est pas écrit. Remède : méthode, corps (`version`), code 409 et incrément de `version` fixés, un test de conflit ; clé d'API : dire si la route lui est ouverte comme `dunning-pause`.
+- **M-P4-3 — D12 : « rappel dont les frais sont encaissés » n'est pas défini.** `invoice_settlements.fee_amount` est par règlement, non par rappel : après `P = R + F1` (niveau 1 seul encaissé) puis niveau 2 émis, annuler le niveau 1 ou le niveau 2 est-il refusé ? Remède : écrire le critère, par exemple refus si `Σ fee_amount > F` recalculé sans ce rappel, et un test par niveau.
+- **M-P4-4 — l'abandon est sans retour, et la fiche ne le dit pas.** Aucune route de reprise, seule l'annulation du règlement le remet à `NULL` ; une erreur de clic perd les frais. Décision de produit à écrire (irréversible assumé, ou geste inverse), avec l'AC 13 et le manuel (67-1b).
+- **M-P4-5 — D4 et D11 (2) disent encore « le solde des frais est abandonné ».** Lignes D4 et D11 (2) de « Décisions en vigueur » et AC 1 contredisent D13 (« jamais abandonné d'office, état frais dus ») ; D11 (2) renvoie à D13 mais garde la formule. Remède : réécrire D4 (« le solde reste dû hors livres, D13 ») et D11 (2).
+
+### LOW
+
+- L-P4-1 : le champ s'écrit `dunning_fees_due` (Règles) et `dunning_fees_dus` (AC 12, T3) ; un seul nom, le contrat d'API.
+- L-P4-2 : Migration et règle citent l'export `csv_tables.rs:1013-1041` (réglage) mais pas `serialize_invoices_csv` (`:572`, test `header_exhaustif` `:2180`) ni `serialize_invoice_settlements_csv` (`:1544`), qui portent les deux autres colonnes.
+- L-P4-3 : aucun AC ne dit que « frais dus » n'entre ni au journal des factures ouvertes, ni aux balances âgées, ni aux rapports (`paid_at` posé : exclue) ; un test de non-régression le fixerait.
+- L-P4-4 : AC 13 « Consultation refusée, 403 » : citer le code d'erreur constant ; `DUNNING_FEES_NOT_DUE` et le 404 d'une facture d'une autre société, non testé.
+
+*Remédiation de la P3 : D12, D9 à D14 portées ; M-P3-1 à M-P3-5 closes au fond hors M-P4-5.*
