@@ -1,7 +1,7 @@
 # API externe de Kesh — clés d'accès PAT
 
 > Public : développeurs et intégrateurs (scripts, agents IA, ETL, dashboards BI, ERP) qui consomment l'API de Kesh au nom d'une entreprise (*company*).
-> API externe ouverte depuis la v0.2 (issue [#100](https://github.com/guycorbaz/kesh/issues/100)) ; ce guide décrit la v0.21.0.
+> API externe ouverte depuis la v0.2 (issue [#100](https://github.com/guycorbaz/kesh/issues/100)) ; ce guide décrit la v0.22.0.
 
 Kesh expose son API HTTP REST aux intégrations externes via des **clés d'accès personnelles** (PAT — *Personal Access Token*). Une clé permet à une IA externe (Claude API, ChatGPT, agent custom) ou à un logiciel tiers de lire (et, si autorisé, modifier) les données comptables d'une company **sans partager d'identifiants utilisateur**.
 
@@ -79,7 +79,7 @@ Après la mise à jour en 0.13.0, une clé qui désignait une société effacée
 
 > ⚠️ **Et cette intersection ne suffit pas : l'administration est fermée aux clés API, sans exception.** Aucune route réservée au rôle **Administrateur** n'est atteignable avec une clé, **quel que soit le rôle de son créateur** — y compris une clé `read-write` créée par un Administrateur. La réponse est `403 API_KEY_ADMIN_FORBIDDEN`.
 >
-> Concrètement, ces opérations se font **dans l'interface web** : gestion des utilisateurs et réinitialisation de mots de passe, paramètres de facturation et de relance de l'entreprise, création et modification des taux de TVA et des niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, suppression d'une facture, suppression d'un brouillon de facture fournisseur (*depuis la v0.17.0*), changement du mode d'interface Guidé/Expert de l'installation (`PUT /api/v1/profile/mode`, *depuis la v0.20.1*), l'e-mail d'essai de l'envoi des factures (`POST /api/v1/admin/email-test`, *depuis la v0.20.3* ; la route et l'écran qui la commande sortent dans la même release), export et import d'installation, réouverture d'un exercice clôturé.
+> Concrètement, ces opérations se font **dans l'interface web** : gestion des utilisateurs et réinitialisation de mots de passe, paramètres de facturation et de relance de l'entreprise, création et modification des taux de TVA et des niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, suppression d'une facture, suppression d'un brouillon de facture fournisseur (*depuis la v0.17.0*), changement du mode d'interface Guidé/Expert de l'installation (`PUT /api/v1/profile/mode`, *depuis la v0.20.1*), l'e-mail d'essai de l'envoi des factures (`POST /api/v1/admin/email-test`, *depuis la v0.22.0* ; la route et l'écran qui la commande sortent dans la même release), export et import d'installation, réouverture d'un exercice clôturé.
 >
 > Le motif est le même que pour la gestion des clés : **une clé compromise ne doit pas pouvoir créer un compte administrateur**, sans quoi la révoquer n'arrêterait plus l'incident.
 
