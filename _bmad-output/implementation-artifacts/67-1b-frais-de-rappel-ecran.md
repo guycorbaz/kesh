@@ -323,7 +323,7 @@ M1 borne au reste dû seul ; M2 avis conditionné à montant ≤ reste dû ; M3 
 - Compteurs recomptés par les gardes : `sitesTotal` 4071 → 4116 (+45, égal au nombre d'appels `i18nMsg` ajoutés hors tests), `CANDIDATES_ATTENDUES` 177 → 179, `conforme` 155 → 157.
 - Rust : aucune source Rust modifiée ; catalogues seulement : `cargo nextest run -p kesh-i18n` 43/43 (`nextest-i18n-2.log`).
 - Manuels : `make fr` sans référence indéfinie (`make-fr-1.log`), PDF aplatis contrôlés puis restaurés (non commités).
-- E2E, port 3672, base `kesh_e2e_672`, recette de `docs/testing.md` : spec neuve 5/5 (`e2e-new-3.log`) ; specs touchées (13 fichiers : `reminder-fees`, `reminders`, `dunning`, `dunning-roundtrip`, `invoices-settlement-cancel`, `invoices-settle-version`, `invoices-settle-unknown-outcome`, `invoice-write-off`, `reconciliation-group`, `reconciliation-cancel`, `project-reassignment`, `invoice-send-email`, `reconciliation`) : **59/59** (`e2e-touched-1.log`). Gate complet (`gate-ci.sh`) et E2E complet : à l'orchestrateur (idefix).
+- E2E, port 3672, base `kesh_e2e_672`, recette de `docs/testing.md` : spec neuve 5/5 (`e2e-new-3.log`) ; specs touchées (13 fichiers : `reminder-fees`, `reminders`, `dunning`, `dunning-roundtrip`, `invoices-settlement-cancel`, `invoices-settle-version`, `invoices-settle-unknown-outcome`, `invoice-write-off`, `reconciliation-group`, `reconciliation-cancel`, `project-reassignment`, `invoice-send-email`, `reconciliation`) : **59/59** (`e2e-touched-1.log`), rejouées au dernier commit de code `d7475441a` : **59/59** (`e2e-touched-2.log`). Gate complet (`gate-ci.sh`) et E2E complet : à l'orchestrateur (idefix).
 
 ### Recette visuelle (thème clair, base `kesh_672`, `kesh-gate-logs/e67/67-1b/captures/`)
 
