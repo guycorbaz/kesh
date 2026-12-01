@@ -1,6 +1,6 @@
 # Story 71-3 : PDF des rapports et refus du PDF de facture (#1101, #1102, #1103, #1212, #1421, #1424, #1425)
 
-Status: in-progress (validation close le 2026-11-30 sur la P3 ; ses LOW X1 à X4 corrigés à l'étape 0 du développement)
+Status: done (close le 2026-12-01 ; revue P1 Opus 0/0/2/7 remédiée → P2 ciblée Sonnet 0/0/0/0 ; gate complet idefix vert sur la tête finale b9a1409da, run 20261201-082144 : test-fast, gate-ci et front verts, E2E 595 + les sept KF-029 seuls)
 
 *Fiche rédigée le 2026-11-30 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-3-pdf-rapports`, branche `story/71-3-pdf-rapports` (clé de `sprint-status.yaml` : `71-3-pdf-rapports-refus-qrbill`), partie de `epic/71-corrections-0204` = `6b05e703b`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-71-corrections-0204.md`. Release visée : vendredi 2026-12-04. **Aucune migration, aucune règle métier changée, aucun changement d'API HTTP** : les codes d'erreur et les statuts du refus de PDF ne bougent pas, seules des phrases de refus se précisent (même arbitrage que la 58-1 : une phrase plus juste n'est pas un changement d'API) ; les montants des PDF ne sont jamais touchés. Sept issues : #1101 et #1102 P3, les cinq autres P4.*
 
@@ -174,3 +174,4 @@ Remédiation de la P2 relue au code (`25e0d4c9f`), **confirmée** : `validation.
 
 **Garde de l'arrondi (gate-ci).** `famille_1_precision_de_format` rougissait (`kesh-report/src/pdf.rs : 5 au lieu de 2`) : les trois précisions neuves (`{fin:.1}` ×2, `{:.1}`) sont des `f32` de géométrie en mm dans des messages de test, pas des montants ; ajoutées à la liste close (2 → 5, total 22 → 25) avec leur justification. Refs #1245.
 - Le gate-ci a aussi révélé deux défauts de la story : un `needless_borrows_for_generic_args` clippy (pdf.rs:1838) et six fixtures `rapports-groupes/export-*-202{5,6}.pdf.txt` à réécrire (ligne de période, `→` devenu `–` par D1, comme les fixtures `mono_devise`) ; corrigés, une ligne par fichier.
+- 2026-12-01 — Gate complet idefix sur la tête finale `b9a1409da` (run `20261201-082144`) : test-fast, gate-ci et front verts ; E2E 595 passés + les sept KF-029 seuls (l'E2E de la tête `72dc3725c` l'était aussi). Boucle de revue : P1 (Opus) 0/0/2/7 → P2 ciblée (Sonnet) 0/0/0/0 ; aucun reclassement. Flèche « → » des libellés de conversion : relevée sur #943. **Story close.**
