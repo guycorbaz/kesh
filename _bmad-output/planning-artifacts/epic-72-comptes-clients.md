@@ -54,6 +54,11 @@ manque la vue **par client** et les gestes qui en découlent.
   deux.
 - **Menus** : l'actuel « Projets » devient « Comptes analytiques » ; « Projets » désigne le nouvel objet.
 - **Les heures se livrent sur un bon** (rapport de travail) que le client signe : **PDF imprimé et signé** (décision du
+- **Retenue de garantie** (décision du Project Lead) : le client retient un pourcentage (5 à 10 % dans le bâtiment)
+  jusqu'à la fin du délai de garantie ; Kesh la gère : montant dû mais non exigible, visible au compte du client avec
+  son échéance (« retenue, échue le … »), réclamée à l'échéance. Traitement comptable et TVA à cadrer avec un comptable.
+- **Bons réguliers en régie** : proposition de l'orchestrateur — un avertissement (jamais un blocage) quand des heures
+  d'un projet ne figurent sur aucun bon depuis un délai réglable.
   Project Lead), numérisé et joint comme pièce justificative (Epic 41).
 - Ordre : Epic 72 (comptes clients, liste « à facturer », bons de livraison), puis offres et acomptes (#230, deux epics
   dans la même release), puis heures (#240).
