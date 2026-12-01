@@ -4729,3 +4729,14 @@ tooltip-smtp-not-configured = E-mail sending is not configured (KESH_SMTP_* vari
 # --- Epic 71 — Story 71-4 (#1419, #1048): grouped-settlement and opening-balance notices ---
 reconciliation-group-rounding-pending = Rounding of { $amount }: it will be posted to the rounding account once one is designated.
 bank-accounts-opening-preview-zero-row = The amount must not be zero: a zero opening balance posts no entry.
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): translated application shell, join in the reminder report ---
+layout-user-fallback = User
+layout-language-label = Language
+layout-mode-label = Mode: { $mode }
+layout-logout = Log out
+layout-nav-label = Main navigation
+layout-role-admin = Administrator
+layout-role-comptable = Accountant
+layout-role-consultation = Read-only
+reminders-error-pdf-with-message = { $label }: { $message }

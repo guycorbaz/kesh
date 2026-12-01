@@ -335,7 +335,15 @@
 						<Button variant="ghost" class="flex items-center gap-2" data-testid="user-menu-trigger" {...props}>
 							<User class="h-4 w-4" aria-hidden="true" />
 							<span class="text-sm">
-								{authState.currentUser?.role ?? 'Utilisateur'}
+								{#if authState.currentUser?.role === 'Admin'}
+									{i18nMsg('layout-role-admin', 'Admin')}
+								{:else if authState.currentUser?.role === 'Comptable'}
+									{i18nMsg('layout-role-comptable', 'Comptable')}
+								{:else if authState.currentUser?.role === 'Consultation'}
+									{i18nMsg('layout-role-consultation', 'Consultation')}
+								{:else}
+									{authState.currentUser?.role ?? i18nMsg('layout-user-fallback', 'Utilisateur')}
+								{/if}
 							</span>
 							<ChevronDown class="h-3 w-3" aria-hidden="true" />
 						</Button>
@@ -343,7 +351,7 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end">
 					<!-- Sélecteur de langue (non fonctionnel — Story 2.1) -->
-					<DropdownMenu.Label>Langue</DropdownMenu.Label>
+					<DropdownMenu.Label>{i18nMsg('layout-language-label', 'Langue')}</DropdownMenu.Label>
 					<DropdownMenu.Item disabled>FR - Fran&ccedil;ais</DropdownMenu.Item>
 					<DropdownMenu.Item disabled>DE - Deutsch</DropdownMenu.Item>
 					<DropdownMenu.Item disabled>IT - Italiano</DropdownMenu.Item>
@@ -354,7 +362,12 @@
 					     (PUT /profile/mode en admin_routes) ; les autres rôles suivent le mode du serveur. -->
 					{#if isAdmin}
 						<DropdownMenu.Item onclick={toggleMode} data-testid="user-menu-mode">
-							Mode : {modeState.value === 'guided' ? i18nMsg('mode-guided-label', 'Guidé') : i18nMsg('mode-expert-label', 'Expert')}
+							{i18nMsg('layout-mode-label', 'Mode : { $mode }', {
+								mode:
+									modeState.value === 'guided'
+										? i18nMsg('mode-guided-label', 'Guidé')
+										: i18nMsg('mode-expert-label', 'Expert'),
+							})}
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator />
 					{/if}
@@ -368,7 +381,7 @@
 						}}
 					>
 						<LogOut class="mr-2 h-4 w-4" aria-hidden="true" />
-						Se déconnecter
+						{i18nMsg('layout-logout', 'Se déconnecter')}
 					</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
@@ -399,7 +412,7 @@
 		     bornée par une hauteur MAXIMALE et défile (`overflow-y-auto`). -->
 		<aside class="w-56 shrink-0 min-h-[calc(100vh-3.5rem)] border-r border-border bg-surface-alt">
 		<nav
-			aria-label="Navigation principale"
+			aria-label={i18nMsg('layout-nav-label', 'Navigation principale')}
 			class="sticky top-14 flex max-h-[calc(100vh-3.5rem)] flex-col overflow-y-auto"
 			style="padding: var(--kesh-padding); overscroll-behavior: auto;"
 		>

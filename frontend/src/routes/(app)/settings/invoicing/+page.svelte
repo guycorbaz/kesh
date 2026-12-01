@@ -34,6 +34,13 @@
 		type AccountResponse,
 	} from '$lib/features/accounts/accounts.types';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
+
+	/**
+	 * L'année de l'aperçu de numérotation : celle du jour de Zurich (#1196). L'aperçu reste un
+	 * exemple ; les numéros attribués portent l'année de début de l'exercice.
+	 */
+	const previewYear = $derived(Number(todayInZurich().slice(0, 4)));
 
 	const JOURNAL_CODES: JournalCode[] = ['Achats', 'Ventes', 'Banque', 'Caisse', 'OD'];
 
@@ -212,7 +219,7 @@
 	);
 	let formatNoSeqHint = $derived(!formatBlocked && formatValidation.code === 'NO_SEQ');
 	let formatPreview = $derived(
-		formatBlocked ? '' : previewInvoiceNumber(format, 2026, '2026', 1),
+		formatBlocked ? '' : previewInvoiceNumber(format, previewYear, String(previewYear), 1),
 	);
 	let creditNoteFormatValidation = $derived(validateFormatTemplate(creditNoteFormat));
 	let creditNoteFormatBlocked = $derived(
@@ -226,14 +233,14 @@
 		!creditNoteFormatBlocked && creditNoteFormatValidation.code === 'NO_SEQ',
 	);
 	let creditNoteFormatPreview = $derived(
-		creditNoteFormatBlocked ? '' : previewInvoiceNumber(creditNoteFormat, 2026, '2026', 1),
+		creditNoteFormatBlocked ? '' : previewInvoiceNumber(creditNoteFormat, previewYear, String(previewYear), 1),
 	);
 	// Story 33-1b (#926) — le numéro interne a une forme fixe (`validate_numbering_template`).
 	let supplierFormatValidation = $derived(
 		validateFormatTemplate(supplierFormat, { numbering: true }),
 	);
 	let supplierFormatPreview = $derived(
-		supplierFormatValidation.ok ? previewInvoiceNumber(supplierFormat, 2026, '', 1) : '',
+		supplierFormatValidation.ok ? previewInvoiceNumber(supplierFormat, previewYear, '', 1) : '',
 	);
 	let descriptionValidation = $derived(validateDescriptionTemplate(descriptionTemplate));
 

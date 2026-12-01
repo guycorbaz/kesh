@@ -4724,3 +4724,14 @@ tooltip-smtp-not-configured = L'invio di e-mail non è configurato (variabili KE
 # --- Epic 71 — Story 71-4 (#1419, #1048): avvisi del pagamento raggruppato e del saldo di apertura ---
 reconciliation-group-rounding-pending = Arrotondamento di { $amount }: sarà registrato sul conto di arrotondamento non appena questo sarà designato.
 bank-accounts-opening-preview-zero-row = L'importo non deve essere nullo: un saldo di apertura nullo non genera alcuna registrazione.
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): guscio dell'applicazione tradotto, giunzione del rapporto dei solleciti ---
+layout-user-fallback = Utente
+layout-language-label = Lingua
+layout-mode-label = Modalità: { $mode }
+layout-logout = Esci
+layout-nav-label = Navigazione principale
+layout-role-admin = Amministratore
+layout-role-comptable = Contabile
+layout-role-consultation = Consultazione
+reminders-error-pdf-with-message = { $label }: { $message }

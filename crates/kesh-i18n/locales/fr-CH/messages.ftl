@@ -4804,3 +4804,14 @@ tooltip-smtp-not-configured = L'envoi d'e-mails n'est pas configuré (variables 
 # --- Epic 71 — Story 71-4 (#1419, #1048) : avis du règlement groupé et du solde d'ouverture ---
 reconciliation-group-rounding-pending = Arrondi de { $amount } : il sera passé au compte d’arrondi dès que celui-ci sera désigné.
 bank-accounts-opening-preview-zero-row = Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture.
+
+# --- Epic 71 — Story 71-2a (#1788, #1108) : coque traduite, jointure du rapport des rappels ---
+layout-user-fallback = Utilisateur
+layout-language-label = Langue
+layout-mode-label = Mode : { $mode }
+layout-logout = Se déconnecter
+layout-nav-label = Navigation principale
+layout-role-admin = Admin
+layout-role-comptable = Comptable
+layout-role-consultation = Consultation
+reminders-error-pdf-with-message = { $label } : { $message }
