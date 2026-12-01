@@ -36,12 +36,16 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 	},
 }));
 
+const getImportedMock = vi.fn();
+// Story 73-1b (#1404) : la page ne lit plus la liste des documents ; ce mock ne sert qu'à
+// prouver qu'elle n'est jamais appelée.
 const listImportedMock = vi.fn();
 const candidatesMock = vi.fn();
 const fetchDocMock = vi.fn();
 const completeMock = vi.fn();
 vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api', () => ({
 	// Story 48-12b (D2) : le mock transmet `CallOptions` (`{ retry: false }` de la relecture).
+	getImported: (...args: unknown[]) => getImportedMock(...args),
 	listImported: (...args: unknown[]) => listImportedMock(...args),
 	getSupplierCandidates: (id: number) => candidatesMock(id),
 	fetchImportedSourceDocument: (id: number) => fetchDocMock(id),
@@ -106,6 +110,7 @@ function doc(over: Partial<ImportedSupplierInvoice> = {}): ImportedSupplierInvoi
 beforeEach(() => {
 	role.value = 'Comptable';
 	url.value = new URL('http://localhost/supplier-invoices/new');
+	getImportedMock.mockReset();
 	listImportedMock.mockReset();
 	candidatesMock.mockReset();
 	fetchDocMock.mockReset();
@@ -122,36 +127,67 @@ describe('page /supplier-invoices/new', () => {
 		await findByTestId('supplier-invoice-form');
 		expect(queryByTestId('supplier-invoice-scan-btn')).not.toBeNull();
 		expect(queryByTestId('supplier-invoice-new-preview')).toBeNull();
+		expect(getImportedMock).not.toHaveBeenCalled();
 		expect(listImportedMock).not.toHaveBeenCalled();
 	});
 
-	it('à côté du document : aperçu et formulaire, sans scan', async () => {
+	it('à côté du document : aperçu et formulaire, sans scan ; UN getImported, listImported jamais appelé (#1404, M11/M16)', async () => {
 		url.value = new URL('http://localhost/supplier-invoices/new?document=7');
-		listImportedMock.mockResolvedValue([doc()]);
+		getImportedMock.mockResolvedValue(doc());
 		const { findByTestId, getByTestId, queryByTestId } = render(Page);
 		await findByTestId('supplier-invoice-form');
 		expect(getByTestId('supplier-invoice-new-preview').textContent).toContain('facture-dubarde.png');
 		expect(queryByTestId('supplier-invoice-scan-btn')).toBeNull();
 		await waitFor(() => expect(fetchDocMock).toHaveBeenCalledWith(7));
+		expect(getImportedMock).toHaveBeenCalledTimes(1);
+		expect(getImportedMock.mock.calls[0][0]).toBe(7);
+		expect(listImportedMock).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		['inconnu', 'document=99'],
-		['illisible', 'document=abc'],
-	])('document %s ou plus à traiter : le même message, un lien, aucun formulaire', async (_l, q) => {
-		url.value = new URL(`http://localhost/supplier-invoices/new?${q}`);
-		listImportedMock.mockResolvedValue([doc()]);
+	const GONE_404 = {
+		code: 'IMPORTED_INVOICE_NOT_FOUND',
+		status: 404,
+		message: 'Document introuvable.',
+	};
+
+	it('document inconnu (404) : le même message, un lien, aucun formulaire — jamais loadError (M16)', async () => {
+		url.value = new URL('http://localhost/supplier-invoices/new?document=99');
+		getImportedMock.mockRejectedValue(GONE_404);
 		const { findByTestId, queryByTestId } = render(Page);
 		const gone = await findByTestId('supplier-invoice-new-doc-gone');
 		expect(gone.textContent).toContain('Ce document n’est plus à traiter.');
 		expect(gone.querySelector('a')?.getAttribute('href')).toBe('/supplier-invoices/import');
 		expect(queryByTestId('supplier-invoice-form')).toBeNull();
+		expect(queryByTestId('supplier-invoice-new-error')).toBeNull();
+		expect(getImportedMock).toHaveBeenCalledTimes(1);
+		expect(listImportedMock).not.toHaveBeenCalled();
 	});
 
-	it('état de chargement, puis état d’erreur de la lecture', async () => {
+	it('paramètre illisible : le même message, AUCUNE requête de document', async () => {
+		url.value = new URL('http://localhost/supplier-invoices/new?document=abc');
+		const { findByTestId, queryByTestId } = render(Page);
+		const gone = await findByTestId('supplier-invoice-new-doc-gone');
+		expect(gone.textContent).toContain('Ce document n’est plus à traiter.');
+		expect(queryByTestId('supplier-invoice-form')).toBeNull();
+		expect(getImportedMock).not.toHaveBeenCalled();
+		expect(listImportedMock).not.toHaveBeenCalled();
+	});
+
+	it.each(['completed', 'discarded'] as const)(
+		'montage : un document « %s » → documentGone, aucun formulaire (M13)',
+		async (status) => {
+			url.value = new URL('http://localhost/supplier-invoices/new?document=7');
+			getImportedMock.mockResolvedValue(doc({ status }));
+			const { findByTestId, queryByTestId } = render(Page);
+			await findByTestId('supplier-invoice-new-doc-gone');
+			expect(queryByTestId('supplier-invoice-form')).toBeNull();
+		},
+	);
+
+	it('état de chargement, puis état d’erreur de la lecture (500 → loadError)', async () => {
 		url.value = new URL('http://localhost/supplier-invoices/new?document=7');
 		let rejectList: (e: unknown) => void = () => {};
-		listImportedMock.mockReturnValue(
+		getImportedMock.mockReturnValue(
 			new Promise((_, reject) => {
 				rejectList = reject;
 			}),
@@ -165,7 +201,7 @@ describe('page /supplier-invoices/new', () => {
 
 	it('propose par IBAN puis par nom, la recherche filtrée sur les fournisseurs (M-b5)', async () => {
 		url.value = new URL('http://localhost/supplier-invoices/new?document=7');
-		listImportedMock.mockResolvedValue([doc()]);
+		getImportedMock.mockResolvedValue(doc());
 		const { findAllByTestId } = render(Page);
 		await findAllByTestId('supplier-invoice-form');
 		await waitFor(() => expect(candidatesMock).toHaveBeenCalledWith(7));
@@ -177,7 +213,7 @@ describe('page /supplier-invoices/new', () => {
 
 	it('un document sans QR ne déclenche aucune proposition', async () => {
 		url.value = new URL('http://localhost/supplier-invoices/new?document=7');
-		listImportedMock.mockResolvedValue([
+		getImportedMock.mockResolvedValue(
 			doc({
 				creditorIban: null,
 				isQrIban: null,
@@ -188,7 +224,7 @@ describe('page /supplier-invoices/new', () => {
 				amount: null,
 				currency: null,
 			}),
-		]);
+		);
 		const { findByTestId } = render(Page);
 		await findByTestId('supplier-invoice-form');
 		expect(candidatesMock).not.toHaveBeenCalled();
@@ -198,7 +234,7 @@ describe('page /supplier-invoices/new', () => {
 	// le dit (clé `imported-supplier-invoices-completed`), plus « Facture créée ».
 	it('après la complétion d’un document, « Brouillon enregistré. », puis la fiche', async () => {
 		url.value = new URL('http://localhost/supplier-invoices/new?document=7');
-		listImportedMock.mockResolvedValue([doc()]);
+		getImportedMock.mockResolvedValue(doc());
 		listContactsMock.mockResolvedValue({
 			items: [{ id: 1, name: 'Dubarde SA', isSupplier: true }],
 			total: 1,
@@ -229,6 +265,7 @@ describe('page /supplier-invoices/new', () => {
 		const { findByTestId, queryByTestId } = render(Page);
 		await findByTestId('supplier-invoice-new-forbidden');
 		expect(queryByTestId('supplier-invoice-form')).toBeNull();
+		expect(getImportedMock).not.toHaveBeenCalled();
 		expect(listContactsMock).not.toHaveBeenCalled();
 	});
 });
@@ -253,7 +290,7 @@ const COMPLETED_TEXT =
 async function completionPrete() {
 	completeMock.mockReset();
 	url.value = new URL('http://localhost/supplier-invoices/new?document=7');
-	listImportedMock.mockResolvedValueOnce([doc()]);
+	getImportedMock.mockResolvedValueOnce(doc());
 	listContactsMock.mockResolvedValue({
 		items: [{ id: 1, name: 'Dubarde SA', isSupplier: true }],
 		total: 1,
@@ -276,12 +313,10 @@ async function completionPrete() {
 }
 
 describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
-	it('IMPORT_NOT_PENDING_COMPLETION : to_complete PUIS completed, sans rejeu → E9 figé, lien nouvel onglet, ancien message absent', async () => {
+	it('IMPORT_NOT_PENDING_COMPLETION : UNE lecture du document, sans rejeu ni liste → E9 figé, lien nouvel onglet, ancien message absent', async () => {
 		const r = await completionPrete();
 		completeMock.mockRejectedValue(NOT_PENDING);
-		listImportedMock
-			.mockResolvedValueOnce([])
-			.mockResolvedValueOnce([doc({ status: 'completed', supplierInvoiceId: 55 })]);
+		getImportedMock.mockResolvedValueOnce(doc({ status: 'completed', supplierInvoiceId: 55 }));
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		const notice = await r.findByTestId('supplier-invoice-already-completed');
 		expect(r.getByTestId('supplier-invoice-already-completed-text').textContent).toBe(COMPLETED_TEXT);
@@ -289,11 +324,9 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 		expect(link.getAttribute('href')).toBe('/supplier-invoices/55');
 		// Mutation « lien de E9 dans le même onglet ».
 		expect(link.getAttribute('target')).toBe('_blank');
-		// Mutation « lire completed d'abord » : l'ordre et `{ retry: false }`.
-		expect(listImportedMock.mock.calls.slice(1)).toEqual([
-			['to_complete', { retry: false }],
-			['completed', { retry: false }],
-		]);
+		// Mutations M11 (retour à la liste) : un seul appel, par identifiant, `{ retry: false }`.
+		expect(getImportedMock.mock.calls.slice(1)).toEqual([[7, { retry: false }]]);
+		expect(listImportedMock).not.toHaveBeenCalled();
 		// Mutation « relancer l'erreur d'origine après la relecture » : l'ancien message absent.
 		expect(r.container.textContent).not.toContain(OLD_MESSAGE);
 		expect(notice).toBeTruthy();
@@ -305,9 +338,7 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 	it('issue inconnue de la complétion, document complété → E9 aussi', async () => {
 		const r = await completionPrete();
 		completeMock.mockRejectedValue(LOST);
-		listImportedMock
-			.mockResolvedValueOnce([])
-			.mockResolvedValueOnce([doc({ status: 'completed', supplierInvoiceId: 56 })]);
+		getImportedMock.mockResolvedValueOnce(doc({ status: 'completed', supplierInvoiceId: 56 }));
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await r.findByTestId('supplier-invoice-already-completed');
 	});
@@ -315,16 +346,20 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 	it('encore à traiter → E7 « pour l’instant », saisie active', async () => {
 		const r = await completionPrete();
 		completeMock.mockRejectedValue(LOST);
-		listImportedMock.mockResolvedValueOnce([doc()]);
+		getImportedMock.mockResolvedValueOnce(doc());
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await waitFor(() => expect(r.getByTestId('supplier-invoice-form-error').textContent?.trim()).toBe(FOR_NOW));
 		expect((r.getByTestId('supplier-invoice-submit') as HTMLButtonElement).disabled).toBe(false);
 	});
 
-	it('retiré (ni à traiter ni complété) → E7, message actuel', async () => {
+	// M12 : un document `discarded` rendu `pending` ; 404 : retiré / autre société.
+	it.each([
+		['404', () => getImportedMock.mockRejectedValueOnce({ code: 'IMPORTED_INVOICE_NOT_FOUND', status: 404, message: 'x' })],
+		['discarded', () => getImportedMock.mockResolvedValueOnce(doc({ status: 'discarded' }))],
+	])('retiré (%s) → E7, message actuel', async (_l, arrange) => {
 		const r = await completionPrete();
 		completeMock.mockRejectedValue(NOT_PENDING);
-		listImportedMock.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+		arrange();
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await waitFor(() =>
 			expect(r.getByTestId('supplier-invoice-form-error').textContent?.trim()).toBe(OLD_MESSAGE),
@@ -334,7 +369,7 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 	it('complété sans supplierInvoiceId → E6 (mutation « traité comme complété »)', async () => {
 		const r = await completionPrete();
 		completeMock.mockRejectedValue(NOT_PENDING);
-		listImportedMock.mockResolvedValueOnce([]).mockResolvedValueOnce([doc({ status: 'completed' })]);
+		getImportedMock.mockResolvedValueOnce(doc({ status: 'completed' }));
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await r.findByTestId('supplier-invoice-unknown-outcome');
 		expect(r.queryByTestId('supplier-invoice-already-completed')).toBeNull();
@@ -345,7 +380,7 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 		completeMock.mockRejectedValue(NOT_PENDING);
 		const sansChamp: Record<string, unknown> = { ...doc({ status: 'completed' }) };
 		delete sansChamp.supplierInvoiceId;
-		listImportedMock.mockResolvedValueOnce([]).mockResolvedValueOnce([sansChamp]);
+		getImportedMock.mockResolvedValueOnce(sansChamp);
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await r.findByTestId('supplier-invoice-unknown-outcome');
 		expect(r.queryByTestId('supplier-invoice-already-completed')).toBeNull();
@@ -357,7 +392,7 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 	it('relecture en échec → E6, jamais « déjà traité » (mutation « déjà traité sur relecture en échec »)', async () => {
 		const r = await completionPrete();
 		completeMock.mockRejectedValue(NOT_PENDING);
-		listImportedMock.mockRejectedValueOnce({ code: 'INTERNAL_ERROR', status: 500, message: 'panne' });
+		getImportedMock.mockRejectedValueOnce({ code: 'INTERNAL_ERROR', status: 500, message: 'panne' });
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await r.findByTestId('supplier-invoice-unknown-outcome');
 		expect(r.container.textContent).not.toContain(OLD_MESSAGE);
@@ -373,7 +408,7 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 		});
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await r.findByTestId('supplier-invoice-probable-duplicate');
-		expect(listImportedMock).toHaveBeenCalledTimes(1);
+		expect(getImportedMock).toHaveBeenCalledTimes(1);
 		// La confirmation renvoie le corps gardé, avec le drapeau.
 		completeMock.mockResolvedValueOnce({ id: 33, status: 'draft' });
 		await fireEvent.click(r.getByTestId('supplier-invoice-confirm-not-duplicate'));
@@ -384,9 +419,10 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 	it('E8 figé : relecture en attente → aucun contrôle de saisie actif, « Enregistrer » inactif', async () => {
 		const r = await completionPrete();
 		completeMock.mockRejectedValue(NOT_PENDING);
-		listImportedMock.mockReturnValueOnce(new Promise(() => {}));
+		getImportedMock.mockReturnValueOnce(new Promise(() => {}));
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
-		await waitFor(() => expect(listImportedMock).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(getImportedMock).toHaveBeenCalledTimes(2));
+		expect(listImportedMock).not.toHaveBeenCalled();
 		expect(r.getByTestId('supplier-invoice-number').matches(':disabled')).toBe(true);
 		expect((r.getByTestId('supplier-invoice-submit') as HTMLButtonElement).disabled).toBe(true);
 	});
@@ -394,14 +430,12 @@ describe('complétion relue (#985, E8 → E9, E7, E6)', () => {
 	it('E6 par relecture en échec, reprise, renvoi → IMPORT_NOT_PENDING → E8 → E9 (V4-3)', async () => {
 		const r = await completionPrete();
 		completeMock.mockRejectedValue(LOST);
-		listImportedMock.mockRejectedValueOnce({ code: 'INTERNAL_ERROR', status: 500, message: 'panne' });
+		getImportedMock.mockRejectedValueOnce({ code: 'INTERNAL_ERROR', status: 500, message: 'panne' });
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await r.findByTestId('supplier-invoice-unknown-outcome');
 		await fireEvent.click(r.getByTestId('supplier-invoice-resume-entry'));
 		completeMock.mockRejectedValue(NOT_PENDING);
-		listImportedMock
-			.mockResolvedValueOnce([])
-			.mockResolvedValueOnce([doc({ status: 'completed', supplierInvoiceId: 57 })]);
+		getImportedMock.mockResolvedValueOnce(doc({ status: 'completed', supplierInvoiceId: 57 }));
 		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
 		await r.findByTestId('supplier-invoice-already-completed');
 	});
