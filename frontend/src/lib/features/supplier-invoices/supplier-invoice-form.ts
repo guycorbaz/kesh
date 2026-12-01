@@ -20,7 +20,12 @@ import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import { isApiError } from '$lib/shared/utils/api-error';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { normalizeIban, qrIbanHasValidQrIid, stripPaymentBlanks } from '$lib/shared/utils/iban';
+import {
+	normalizeIban,
+	qrIbanHasValidQrIid,
+	stripPaymentBlanks,
+	trimPaymentBlanks,
+} from '$lib/shared/utils/iban';
 import type {
 	CreateSupplierInvoiceLineRequest,
 	CreateSupplierInvoiceRequest,
@@ -794,8 +799,11 @@ export function supplierInvoiceDifferences(
 		const iban = (s: { creditorQrIban?: string | null; creditorIban?: string | null }) =>
 			normalizeIban(s.creditorQrIban ?? s.creditorIban ?? '');
 		if (iban(stored) !== iban(sent)) out.push('iban');
-		if (stripPaymentBlanks(stored.paymentReference) !== stripPaymentBlanks(sent.paymentReference))
-			out.push('reference');
+		// Comme le serveur : QR-IBAN envoyé → référence QRR, tous les blancs retirés ;
+		// sinon référence libre, rognée aux extrémités seulement.
+		const qrr = qrIbanHasValidQrIid(sent.creditorQrIban ?? sent.creditorIban ?? '');
+		const ref = qrr ? stripPaymentBlanks : trimPaymentBlanks;
+		if (ref(stored.paymentReference) !== ref(sent.paymentReference)) out.push('reference');
 		if (!sameDecimal(stored.expectedPaymentAmount, sent.expectedPaymentAmount, 4))
 			out.push('expectedAmount');
 	}

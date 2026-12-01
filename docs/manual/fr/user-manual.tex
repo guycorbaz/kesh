@@ -2518,8 +2518,7 @@ fiche ne propose ni \emph{Payer} ni \emph{Annuler la facture}~; elle propose~:
                     onglet.
               \item «~Cette facture n'est plus un brouillon.~» Elle a été validée ou annulée
                     entre-temps, et ne se modifie plus ici. Le formulaire se \textbf{fige} aussi,
-                    avec un lien vers la fiche~; repassez d'abord la facture en brouillon si vous
-                    voulez la corriger.
+                    avec un lien vers la fiche.
               \item «~Cette facture a été modifiée depuis son ouverture.~» L'avis ne dit pas
                     par qui~: il peut s'agir d'un autre utilisateur, ou de votre propre premier
                     envoi, dont la réponse s'était perdue. Il \textbf{nomme les champs qui
@@ -2531,6 +2530,10 @@ fiche ne propose ni \emph{Payer} ni \emph{Annuler la facture}~; elle propose~:
                     onglet, pour comparer les deux versions. Le clic suivant sur \emph{Enregistrer}
                     \textbf{remplace sciemment} ce qui est enregistré par votre saisie~; vous pouvez
                     aussi abandonner votre saisie et recharger la page --- elle est alors perdue.
+                    La comparaison ignore l'IBAN, la référence et le montant attendu quand le
+                    QR de la pièce importée les verrouille~; elle compare la référence comme
+                    Kesh l'enregistre (une référence QRR sans aucun blanc, une référence libre
+                    sans ses blancs de début et de fin seulement).
           \end{itemize}
           Si la relecture échoue elle-même (réseau, facture supprimée), le message d'avant
           s'affiche~: «~rechargez la page, puis refaites votre correction~» pour un conflit de

@@ -533,29 +533,45 @@ describe('supplierInvoiceDifferences — les champs qui diffèrent (D3, D8)', ()
 		).toEqual([]);
 	});
 
-	it('IBAN `ch93 0076…` ≡ `CH930076…` ; référence sans espaces', () => {
+	const QR = { creditorIban: null, creditorQrIban: 'CH4431999123000889012' };
+
+	it('IBAN `ch93 0076…` ≡ `CH930076…` ; référence QRR sans espaces', () => {
 		expect(diff(stored(), sent({ creditorIban: 'ch93 0076 2011 6238 5295 7' }))).toEqual([]);
 		expect(
 			diff(
-				stored({ paymentReference: '210000000003139471430009017' }),
-				sent({ paymentReference: '21 00000 00003 13947 14300 09017' }),
+				stored({ ...QR, paymentReference: '210000000003139471430009017' }),
+				sent({ ...QR, paymentReference: '21 00000 00003 13947 14300 09017' }),
 			),
 		).toEqual([]);
 	});
 
-	it('une référence qui contient U+200B ou U+0085 vaut la même sans : « déjà enregistrée » (R1-M2)', () => {
+	it('une référence QRR qui contient U+200B ou U+0085 vaut la même sans : « déjà enregistrée » (R1-M2)', () => {
 		// Mutation « /\s+/g à la place du jeu de blancs partagé » : U+200B reste, `reference` apparaît.
 		const collee = '21' + String.fromCodePoint(0x200b) + '0000' + String.fromCodePoint(0x85) + '0003';
-		expect(diff(stored({ paymentReference: '2100000003' }), sent({ paymentReference: collee }))).toEqual(
-			[],
-		);
+		expect(
+			diff(
+				stored({ ...QR, paymentReference: '2100000003' }),
+				sent({ ...QR, paymentReference: collee }),
+			),
+		).toEqual([]);
 		expect(
 			sameSupplierInvoiceInput(
-				stored({ paymentReference: '2100000003' }),
-				sent({ paymentReference: collee }),
+				stored({ ...QR, paymentReference: '2100000003' }),
+				sent({ ...QR, paymentReference: collee }),
 				{ qrLocked: false },
 			),
 		).toBe(true);
+	});
+
+	it('une référence libre : les blancs intérieurs comptent, ceux des extrémités non (P2-M1)', () => {
+		// Mutation « retrait total des blancs pour la référence libre » : `reference` disparaît.
+		expect(
+			diff(stored({ paymentReference: 'RF185390' }), sent({ paymentReference: 'RF18 5390' })),
+		).toEqual(['reference']);
+		const bords = String.fromCodePoint(0x200b) + ' RF185390 ' + String.fromCodePoint(0x85);
+		expect(
+			diff(stored({ paymentReference: 'RF185390' }), sent({ paymentReference: bords })),
+		).toEqual([]);
 	});
 
 	it('le QR-IBAN et l’IBAN forment un seul champ de l’écran', () => {
