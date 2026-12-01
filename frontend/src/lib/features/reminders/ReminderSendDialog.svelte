@@ -17,8 +17,11 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import Big from 'big.js';
+	import { untrack } from 'svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { ReminderPreviewResponse } from './reminders.types';
+	import { readReminderFee, reminderFeeMessage } from './reminder-fee';
 
 	type Props = {
 		open: boolean;
@@ -34,7 +37,17 @@
 		submitting?: boolean;
 		errorMsg?: string;
 		onLevelChange: (level: number) => void;
-		onConfirm: (levelNumber: number, subject: string, body: string) => void;
+		/**
+		 * Story 67-1b (#401, AC 4) — des frais valides, différents de ceux de l'aperçu :
+		 * le parent relit l'aperçu à ce `feeAmount` (la plus récente relecture fait foi).
+		 */
+		onFeeChange?: (level: number, feeAmount: string) => void;
+		onConfirm: (
+			levelNumber: number,
+			subject: string,
+			body: string,
+			feeAmount: string | undefined,
+		) => void;
 	};
 
 	let {
@@ -47,6 +60,7 @@
 		submitting = false,
 		errorMsg = '',
 		onLevelChange,
+		onFeeChange,
 		onConfirm,
 	}: Props = $props();
 
@@ -55,15 +69,66 @@
 
 	let subject = $state('');
 	let body = $state('');
+	/** Story 67-1b (AC 4) — la saisie du champ « Frais de ce rappel ». */
+	let fee = $state('');
+	/** Le niveau pour lequel `fee` a été prérempli ; `null` = à préremplir. */
+	let feeLevel = $state<number | null>(null);
 
-	// Re-hydrate depuis l'aperçu à chaque (ré)ouverture ET à chaque changement de
-	// niveau (l'aperçu change) — pas de brouillon conservé.
+	// Re-hydrate depuis l'aperçu à chaque (ré)ouverture ET à chaque nouvel aperçu
+	// (niveau OU frais changés) — pas de brouillon conservé : le corps rendu nomme
+	// les frais et le total, que la QR doit porter (D10). Story 67-1b : le champ
+	// « frais » revient aux frais du niveau à l'ouverture et au changement de niveau.
 	$effect(() => {
-		if (open && preview) {
+		if (!open) {
+			feeLevel = null;
+			return;
+		}
+		if (preview) {
 			subject = preview.subject;
 			body = preview.body;
+			if (untrack(() => feeLevel) !== preview.level) {
+				fee = preview.levelFee ?? preview.feeAmount ?? '';
+				feeLevel = preview.level;
+			}
 		}
 	});
+
+	/** Story 67-1b — le champ n'existe que si le serveur dit les frais du niveau. */
+	let levelFee = $derived(preview?.levelFee ?? null);
+	let feeReading = $derived(levelFee === null ? null : readReminderFee(fee, levelFee));
+	let feeError = $derived(
+		levelFee === null || feeReading === null ? '' : reminderFeeMessage(feeReading, levelFee),
+	);
+	/**
+	 * L'aperçu affiché est-il celui du champ ? Tant qu'il ne l'est pas, *Envoyer* est
+	 * retenu : les `expected*` envoyés seraient ceux d'un autre `feeAmount` (409).
+	 */
+	let previewMatchesFee = $derived.by(() => {
+		if (feeReading === null) return true;
+		if (feeReading.kind !== 'ok') return false;
+		try {
+			return new Big(preview?.feeAmount ?? 'x').eq(feeReading.value);
+		} catch {
+			return false;
+		}
+	});
+
+	/**
+	 * Une saisie valide, différente des frais de l'aperçu, relit l'aperçu ; une saisie
+	 * hors bornes n'appelle pas le serveur. Lue sur la valeur de l'événement (l'ordre
+	 * entre `bind:value` et `oninput` n'est pas garanti).
+	 */
+	function handleFeeInput(e: Event) {
+		if (!preview || levelFee === null) return;
+		const r = readReminderFee((e.target as HTMLInputElement).value, levelFee);
+		if (r.kind !== 'ok') return;
+		try {
+			if (new Big(preview.feeAmount ?? 'x').eq(r.value)) return;
+		} catch {
+			// Aperçu sans frais lisibles : relire.
+		}
+		onFeeChange?.(preview.level, r.payload);
+	}
 
 	const levelOptions = $derived(Array.from({ length: Math.max(1, maxLevel) }, (_, i) => i + 1));
 
@@ -82,9 +147,14 @@
 		onLevelChange(lvl);
 	}
 
+	/** Story 67-1b — tout ce qui retient *Envoyer* du côté des frais. */
+	let feeBlocks = $derived(!!feeError || !previewMatchesFee);
+
 	function handleConfirm() {
-		if (submitting || previewLoading || recipientMissing || clientError) return;
-		onConfirm(preview?.level ?? maxLevel, subject.trim(), body.trim());
+		if (submitting || previewLoading || recipientMissing || clientError || feeBlocks) return;
+		// Story 67-1b : `feeAmount` toujours explicite quand le champ existe.
+		const feeAmount = feeReading?.kind === 'ok' ? feeReading.payload : undefined;
+		onConfirm(preview?.level ?? maxLevel, subject.trim(), body.trim(), feeAmount);
 	}
 </script>
 
@@ -113,6 +183,37 @@
 					{/each}
 				</select>
 			</div>
+			{#if levelFee !== null}
+				<!-- Story 67-1b (#401, AC 4) : les frais de ce rappel, de 0 aux frais du niveau. -->
+				<div>
+					<label class="mb-1 block text-xs text-text-muted" for="{uid}-fee">
+						{i18nMsg('reminders-fee-label', 'Frais de ce rappel (CHF)')}
+					</label>
+					<Input
+						id="{uid}-fee"
+						type="text"
+						inputmode="decimal"
+						class={feeError ? 'w-32 border-destructive' : 'w-32'}
+						bind:value={fee}
+						oninput={handleFeeInput}
+						disabled={submitting}
+						aria-invalid={!!feeError}
+						data-testid="reminder-send-fee"
+					/>
+					<p class="mt-1 text-xs text-text-muted" data-testid="reminder-send-fee-help">
+						{i18nMsg(
+							'reminders-fee-help',
+							'De 0 aux frais du niveau ({ $max }). Modifier les frais régénère l’objet et le texte du courrier.',
+							{ max: levelFee },
+						)}
+					</p>
+					{#if feeError}
+						<p class="mt-1 text-xs text-error" role="alert" data-testid="reminder-send-fee-error">
+							{feeError}
+						</p>
+					{/if}
+				</div>
+			{/if}
 			<div>
 				<div class="mb-1 text-xs text-text-muted">
 					{i18nMsg('reminders-send-to-label', 'Destinataire')}
@@ -166,7 +267,7 @@
 			</Button>
 			<Button
 				onclick={handleConfirm}
-				disabled={submitting || previewLoading || recipientMissing || !!clientError}
+				disabled={submitting || previewLoading || recipientMissing || !!clientError || feeBlocks}
 				data-testid="reminder-send-confirm"
 			>
 				{submitting
