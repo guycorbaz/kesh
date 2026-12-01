@@ -2506,9 +2506,37 @@ fiche ne propose ni \emph{Payer} ni \emph{Annuler la facture}~; elle propose~:
 \begin{description}
     \item[Modifier] (comptable ou administrateur) ouvre la page d'édition, le formulaire de la
           saisie pré-rempli~; \emph{Enregistrer} remplace la facture --- fournisseur, numéro du fournisseur,
-          dates, coordonnées, compte analytique, lignes ---, toujours sans rien passer au journal. Si la
-          facture a été modifiée entre-temps dans une autre session, l'enregistrement est refusé
-          et vous invite à recharger la page. Depuis la version~0.20.0, une modification qui change
+          dates, coordonnées, compte analytique, lignes ---, toujours sans rien passer au journal.
+          \textbf{Si la facture a été modifiée entre-temps}, ou si la réponse d'un enregistrement
+          précédent s'est perdue, l'enregistrement est refusé, et Kesh \textbf{relit la facture}
+          pour vous dire où vous en êtes~; votre saisie n'est jamais remplacée ni vidée, et rien
+          n'est renvoyé de lui-même. Trois avis sont possibles.
+          \begin{itemize}
+              \item «~La facture porte déjà ces valeurs~: votre modification est
+                    enregistrée.~» Ce qui est enregistré égale votre saisie. Le formulaire se
+                    \textbf{fige} et rien n'est renvoyé~; un lien ouvre la fiche, dans un nouvel
+                    onglet.
+              \item «~Cette facture n'est plus un brouillon.~» Elle a été validée ou annulée
+                    entre-temps, et ne se modifie plus ici. Le formulaire se \textbf{fige} aussi,
+                    avec un lien vers la fiche~; repassez d'abord la facture en brouillon si vous
+                    voulez la corriger.
+              \item «~Cette facture a été modifiée depuis son ouverture.~» L'avis ne dit pas
+                    par qui~: il peut s'agir d'un autre utilisateur, ou de votre propre premier
+                    envoi, dont la réponse s'était perdue. Il \textbf{nomme les champs qui
+                    diffèrent} entre ce qui est enregistré et votre saisie --- fournisseur, numéro
+                    du fournisseur, date, échéance, compte analytique, IBAN, référence, montant
+                    attendu, et \emph{Lignes} dès qu'une ligne diffère en quoi que ce soit ---
+                    \textbf{sans en donner la valeur}. Votre saisie reste à l'écran, modifiable.
+                    Le lien \emph{Ouvrir la facture enregistrée} ouvre la fiche dans un nouvel
+                    onglet, pour comparer les deux versions. Le clic suivant sur \emph{Enregistrer}
+                    \textbf{remplace sciemment} ce qui est enregistré par votre saisie~; vous pouvez
+                    aussi abandonner votre saisie et recharger la page --- elle est alors perdue.
+          \end{itemize}
+          Si la relecture échoue elle-même (réseau, facture supprimée), le message d'avant
+          s'affiche~: «~rechargez la page, puis refaites votre correction~» pour un conflit de
+          version, ou le message du serveur~; la saisie reste modifiable. Un refus de
+          \textbf{doublon} ou une erreur de saisie ne relit rien~: ils s'affichent comme avant.
+          Depuis la version~0.20.0, une modification qui change
           le \textbf{fournisseur}, le \textbf{numéro du fournisseur}, la \textbf{date} ou le
           \textbf{montant total} rejoue le refus des doublons (\S\ref{sec:doublons-fournisseur}),
           la facture elle-même mise à part~; une modification qui ne touche aucun des quatre passe,
@@ -2714,8 +2742,12 @@ la facture existe~: si oui, quittez la page~; sinon, \emph{J'ai vérifié, elle 
 reprendre la saisie} rend la saisie modifiable \textbf{sans rien envoyer}, et l'enregistrement
 reste votre geste --- si la facture existait, Kesh le refuse comme doublon. Sur la page de
 \emph{modification}, l'avis dit que la modification a peut-être été enregistrée et le lien ouvre
-la fiche~: si elle l'a été, rechargez la page avant de modifier encore~; sinon, \emph{J'ai
-vérifié, elle n'a pas été enregistrée --- reprendre la saisie}.
+la fiche~: si elle l'a été, vous pouvez quitter la page~; sinon, \emph{J'ai
+vérifié, elle n'a pas été enregistrée --- reprendre la saisie}. Si vous reprenez la saisie alors
+que la modification était bel et bien enregistrée, l'enregistrement suivant est refusé, et Kesh
+relit la facture et vous le dit (\S\ref{sec:brouillon-fournisseur}~:«~La facture porte déjà ces
+valeurs~», ou l'avis qui nomme les champs modifiés depuis son ouverture) --- sans rien renvoyer
+de lui-même ni perdre votre saisie.
 
 \textbf{Lettrage.} Une facture fournisseur \textbf{payée} est \textbf{lettrée} d'office~: sa
 ligne d'achat au compte créanciers et celle du paiement sur ce compte forment un groupe de
