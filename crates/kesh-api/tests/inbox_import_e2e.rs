@@ -3865,16 +3865,26 @@ async fn get_imported_by_id_returns_the_document_or_404(pool: MySqlPool) {
     // 404 IMPORTED_INVOICE_NOT_FOUND : identifiant inconnu.
     let (s, body) = get_imported_by_id(&app, Some(&ctx.jwt), id + 9999).await;
     assert_eq!(s, 404, "{body}");
-    assert_eq!(body["error"]["code"], "IMPORTED_INVOICE_NOT_FOUND", "{body}");
+    assert_eq!(
+        body["error"]["code"], "IMPORTED_INVOICE_NOT_FOUND",
+        "{body}"
+    );
 
     // 404 IMPORTED_INVOICE_NOT_FOUND : le document d'une autre société (anti-IDOR).
     let autre = other_company_jwt(&pool).await;
     let (s, body) = get_imported_by_id(&app, Some(&autre), id).await;
     assert_eq!(s, 404, "{body}");
-    assert_eq!(body["error"]["code"], "IMPORTED_INVOICE_NOT_FOUND", "{body}");
+    assert_eq!(
+        body["error"]["code"], "IMPORTED_INVOICE_NOT_FOUND",
+        "{body}"
+    );
 
     // 403 : Consultation.
-    let consultation = forge_jwt_role(ctx.seeded.admin_user_id, ctx.seeded.company_id, "Consultation");
+    let consultation = forge_jwt_role(
+        ctx.seeded.admin_user_id,
+        ctx.seeded.company_id,
+        "Consultation",
+    );
     let (s, _) = get_imported_by_id(&app, Some(&consultation), id).await;
     assert_eq!(s, 403);
 

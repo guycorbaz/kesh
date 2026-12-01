@@ -265,6 +265,10 @@
 //! |---|---|---|
 //! | `pieces::lister_tout` | `GET /imported-supplier-invoices?status=` | `Comptable` / `DocumentsRead` |
 //! | `pieces::lister` | (l'outil MCP `kesh_pieces` seul) | `Comptable` / `DocumentsRead` |
+//! | `pieces::lire_entiere` | `GET /imported-supplier-invoices/{id}` (Story 73-1b, #1404) | `Comptable` / `DocumentsRead` (jamais servi) |
+//!
+//! `lire_entiere` rend **une** pièce entière (`find_by_id_scoped`, un `SELECT`) :
+//! comme `lister_tout`, pour l'API seulement, jamais nommée dans `src/mcp/`.
 //!
 //! L'ordre de la route est conservé : la société d'abord (`Internal` si elle
 //! manque), puis la validation du statut, puis la lecture

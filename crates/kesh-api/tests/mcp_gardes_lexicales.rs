@@ -1334,7 +1334,7 @@ fn sorties_sans_serialisation_parallele() {
 #[test]
 fn mcp_sans_fichier() {
     let motif = re(
-        r"\bstd\s*::\s*fs\b|\btokio\s*::\s*fs\b|\b(std|tokio)\s*::\s*\{[^}]*\bfs\b|\bFile\s*::|\bOpenOptions\b|\bread_to_string\b|\bdocument_storage\b|storage_path\b|\blister_tout\b|\bImportedSupplierInvoice\b",
+        r"\bstd\s*::\s*fs\b|\btokio\s*::\s*fs\b|\b(std|tokio)\s*::\s*\{[^}]*\bfs\b|\bFile\s*::|\bOpenOptions\b|\bread_to_string\b|\bdocument_storage\b|storage_path\b|\blister_tout\b|\blire_entiere\b|\bImportedSupplierInvoice\b",
     );
     for rouge in [
         // Ma23
@@ -1347,6 +1347,8 @@ fn mcp_sans_fichier() {
         // B4 (32-9b) : la pièce entière.
         "    let toutes = pieces::lister_tout(ctx.acces(), ctx.lecture(), statut).await?;",
         "use kesh_db::entities::imported_supplier_invoice::ImportedSupplierInvoice;",
+        // Story 73-1b (M15) : la lecture d'une pièce entière par identifiant.
+        "    let piece = pieces::lire_entiere(ctx.acces(), ctx.lecture(), id).await?;",
     ] {
         assert_eq!(sites_factices(rouge, &motif), 1, "rouge : {rouge}");
     }
