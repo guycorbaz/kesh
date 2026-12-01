@@ -636,7 +636,7 @@ describe('page d’édition — relecture après un refus de version (#986)', ()
 
 	// (f) P5-1, option A — le lien vers la facture enregistrée (M24).
 	it('le lien « Ouvrir la facture enregistrée » : /supplier-invoices/<id>, nouvel onglet, hors de la liste, ordre texte-lien-liste ; il disparaît au prochain envoi (M24)', async () => {
-		getMock.mockResolvedValueOnce(draft({ id: 9 })).mockResolvedValueOnce(draft({ version: 8, contactId: 2 }));
+		getMock.mockResolvedValueOnce(draft({ id: 47 })).mockResolvedValueOnce(draft({ version: 8, contactId: 2 }));
 		updateMock.mockRejectedValueOnce(CONFLICT);
 		updateMock.mockResolvedValueOnce(draft({ version: 9 }));
 		const v = await openForm();
@@ -647,7 +647,7 @@ describe('page d’édition — relecture après un refus de version (#986)', ()
 		const notice = await v.findByTestId('supplier-invoice-edit-changed');
 		const link = v.getByTestId('supplier-invoice-edit-changed-link');
 		expect(link.textContent).toBe('Ouvrir la facture enregistrée');
-		expect(link.getAttribute('href')).toBe('/supplier-invoices/9');
+		expect(link.getAttribute('href')).toBe('/supplier-invoices/47');
 		expect(link.getAttribute('target')).toBe('_blank');
 		expect(link.getAttribute('rel')).toContain('noopener');
 		expect(link.closest('li')).toBeNull();

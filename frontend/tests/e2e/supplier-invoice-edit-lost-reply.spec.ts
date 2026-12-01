@@ -94,12 +94,13 @@ test('édition : réponse du PUT perdue puis reprise de la saisie, la page dit �
 	await login(page);
 	const id = await draftInvoice(page);
 	let puts = 0;
+	let firstPutStatus = 0;
 	await page.route(`**/api/v1/supplier-invoices/${id}`, async (route) => {
 		if (route.request().method() !== 'PUT') return route.fallback();
 		puts += 1;
 		if (puts > 1) return route.fallback(); // le second envoi va au serveur, qui refuse
 		const response = await route.fetch();
-		expect(response.status(), 'le serveur a bien enregistré').toBe(200);
+		firstPutStatus = response.status();
 		await route.abort('connectionreset');
 	});
 	await page.goto(`/supplier-invoices/${id}/edit`);
@@ -127,5 +128,6 @@ test('édition : réponse du PUT perdue puis reprise de la saisie, la page dit �
 	await expect(page.getByTestId('supplier-invoice-line-unit-price')).toHaveValue('80.00');
 	await expect(page.getByTestId('supplier-invoice-form-error')).toHaveCount(0);
 	expect(puts, 'deux PUT seulement : l’original et la reprise').toBe(2);
+	expect(firstPutStatus, 'le serveur a bien enregistré').toBe(200);
 	await capture(page, testInfo, 'e73-1c-deja-enregistree');
 });

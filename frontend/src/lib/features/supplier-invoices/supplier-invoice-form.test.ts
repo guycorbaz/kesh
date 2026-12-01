@@ -37,10 +37,15 @@ import {
 	stateAfterRejection,
 	SUPPLIER_DUPLICATE_CODES,
 	SUPPLIER_FORM_STATES,
+	supplierInvoiceDifferences,
+	sameSupplierInvoiceInput,
 } from './supplier-invoice-form';
 import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 import { readJournalAmount } from '$lib/features/journal-entries/balance';
-import type { CreateSupplierInvoiceLineRequest } from './supplier-invoices.types';
+import type {
+	CreateSupplierInvoiceLineRequest,
+	CreateSupplierInvoiceRequest,
+} from './supplier-invoices.types';
 
 function line(quantity: string, unitPrice: string): CreateSupplierInvoiceLineRequest {
 	return { ...emptyLine(), description: 'x', quantity, unitPrice, expenseAccountId: 40 };
@@ -437,12 +442,6 @@ describe('readDuplicateRefusal et stateAfterRejection — le contrat de la 48-12
 // `sameSupplierInvoiceInput`.
 // ---------------------------------------------------------------------------
 
-import { supplierInvoiceDifferences, sameSupplierInvoiceInput } from './supplier-invoice-form';
-import type {
-	CreateSupplierInvoiceRequest,
-	SupplierInvoiceResponse,
-} from './supplier-invoices.types';
-
 type Stored = Parameters<typeof supplierInvoiceDifferences>[0];
 
 function stored(over: Partial<Stored> = {}): Stored {
@@ -542,6 +541,21 @@ describe('supplierInvoiceDifferences — les champs qui diffèrent (D3, D8)', ()
 				sent({ paymentReference: '21 00000 00003 13947 14300 09017' }),
 			),
 		).toEqual([]);
+	});
+
+	it('une référence qui contient U+200B ou U+0085 vaut la même sans : « déjà enregistrée » (R1-M2)', () => {
+		// Mutation « /\s+/g à la place du jeu de blancs partagé » : U+200B reste, `reference` apparaît.
+		const collee = '21' + String.fromCodePoint(0x200b) + '0000' + String.fromCodePoint(0x85) + '0003';
+		expect(diff(stored({ paymentReference: '2100000003' }), sent({ paymentReference: collee }))).toEqual(
+			[],
+		);
+		expect(
+			sameSupplierInvoiceInput(
+				stored({ paymentReference: '2100000003' }),
+				sent({ paymentReference: collee }),
+				{ qrLocked: false },
+			),
+		).toBe(true);
 	});
 
 	it('le QR-IBAN et l’IBAN forment un seul champ de l’écran', () => {

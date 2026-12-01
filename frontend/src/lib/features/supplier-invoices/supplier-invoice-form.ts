@@ -20,7 +20,7 @@ import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import { isApiError } from '$lib/shared/utils/api-error';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { normalizeIban, qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
+import { normalizeIban, qrIbanHasValidQrIid, stripPaymentBlanks } from '$lib/shared/utils/iban';
 import type {
 	CreateSupplierInvoiceLineRequest,
 	CreateSupplierInvoiceRequest,
@@ -794,8 +794,7 @@ export function supplierInvoiceDifferences(
 		const iban = (s: { creditorQrIban?: string | null; creditorIban?: string | null }) =>
 			normalizeIban(s.creditorQrIban ?? s.creditorIban ?? '');
 		if (iban(stored) !== iban(sent)) out.push('iban');
-		const reference = (raw: string | null | undefined) => (raw ?? '').replace(/\s+/g, '');
-		if (reference(stored.paymentReference) !== reference(sent.paymentReference))
+		if (stripPaymentBlanks(stored.paymentReference) !== stripPaymentBlanks(sent.paymentReference))
 			out.push('reference');
 		if (!sameDecimal(stored.expectedPaymentAmount, sent.expectedPaymentAmount, 4))
 			out.push('expectedAmount');
