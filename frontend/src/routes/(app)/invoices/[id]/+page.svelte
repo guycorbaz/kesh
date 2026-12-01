@@ -1790,6 +1790,7 @@
 				<Button
 					variant="outline"
 					disabled={reminderCancelSubmitting}
+					data-testid="reminder-cancel-back"
 					onclick={() => {
 						reminderCancelTarget = null;
 						reminderCancelError = '';

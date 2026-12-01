@@ -345,7 +345,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 			await expect(page.getByTestId('reminder-cancel-error')).toBeVisible();
 			await expect(page.getByTestId('reminder-cancel-dialog')).toBeVisible();
 			await page.getByRole('dialog').screenshot({ path: capturePath(testInfo, '67-1b-annuler-rappel-refus') });
-			await page.getByRole('dialog').getByRole('button', { name: 'Retour' }).click();
+			await page.getByTestId('reminder-cancel-back').click();
 			await expect(page.getByTestId('reminder-cancel-dialog')).toBeHidden();
 
 			// Annuler le règlement : la ligne et le total reviennent, sans rechargement.

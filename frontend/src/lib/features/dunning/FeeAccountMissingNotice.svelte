@@ -38,7 +38,7 @@
 		<p data-testid="{testid}-ask-admin">
 			{i18nMsg(
 				'dunning-fee-account-missing-ask-admin',
-				'Demandez à un Administrateur de désigner le compte dans Administration → Paramètres → Rappels débiteurs.',
+				'Demandez à un Administrateur de désigner le compte dans Paramètres → Rappels débiteurs.',
 			)}
 		</p>
 	{/if}

@@ -528,13 +528,13 @@ export function failedProposalLabel(
 			if (fees !== null) {
 				return i18nMsg(
 					'reconciliation-failed-dunning-fee-account-not-configured-fees',
-					'Ce paiement comprend { $fees } de frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Administration → Paramètres → Rappels débiteurs.',
+					'Ce paiement comprend { $fees } de frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.',
 					{ fees }
 				);
 			}
 			return i18nMsg(
 				'reconciliation-failed-dunning-fee-account-not-configured',
-				'Ce paiement comprend des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Administration → Paramètres → Rappels débiteurs.'
+				'Ce paiement comprend des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.'
 			);
 		}
 		case 'SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT':
@@ -552,7 +552,7 @@ export function failedProposalLabel(
 			if (failureRole(details) === 'dunning_fee_income') {
 				return i18nMsg(
 					'reconciliation-failed-dunning-fee-account-is-claim-account',
-					'Le compte de produit des frais de rappel désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Administration → Paramètres → Rappels débiteurs.'
+					'Le compte de produit des frais de rappel désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Paramètres → Rappels débiteurs.'
 				);
 			}
 			// Story 30-1b (P1 R6) — pour une facture fournisseur, la dette est au compte
