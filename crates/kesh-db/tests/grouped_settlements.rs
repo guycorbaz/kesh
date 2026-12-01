@@ -3378,6 +3378,27 @@ async fn s671_a_fee_group_is_read_back_net_of_its_fees(pool: MySqlPool) {
             assert_eq!(vue.grouped_difference_account_id, Some(choisi));
         }
     }
+    // (g) Sans écart : `R1 + R2 + F` exact, la ligne de frais est la dernière ; la
+    // relecture nette ne cherche aucune ligne d'écart (sur le brut, elle prendrait
+    // les frais pour un écart de 20 et ne trouverait pas sa ligne : `Invariant`).
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(fee_account)
+    .bind(m.s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let a = facture(&pool, &m, "FV-X-A", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FV-X-B", dec!(50.00), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let bt = transaction(&pool, &m, dec!(170.00), jour(6, 15)).await;
+    regler(&pool, &m, bt, &[a, b], None).await.expect("réglé");
+    let vue = reconciliation_cancel::get_view(&pool, m.s.company_id, bt)
+        .await
+        .expect("aucun Invariant")
+        .unwrap();
+    assert_eq!(vue.grouped_difference_account_id, None, "aucun écart");
 }
 
 /// AC 7 (i) et m11 — plafond de 5.00 : `R1 + R2 + 20` accepté (le plafond ne voit
