@@ -50,6 +50,27 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
+
+// Story 71-2a (#1196) — l'aperçu des trois formats montre l'année du jour de Zurich. À 00 h 30
+// le 2027-01-01 à Zurich, l'UTC est encore en 2026 : un aperçu figé ou tiré de l'UTC échoue.
+describe('Administration → Facturation — année de l’aperçu de numérotation (#1196)', () => {
+	pinClock('2026-12-31T23:30:00Z');
+
+	it('les trois aperçus montrent 2027, aucun 2026', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(settings());
+		const { findByTestId } = render(Page);
+		for (const id of [
+			'settings-format-preview',
+			'settings-credit-note-format-preview',
+			'settings-supplier-format-preview',
+		]) {
+			const p = await findByTestId(id);
+			await waitFor(() => expect(p.textContent).toContain('2027'));
+			expect(p.textContent, id).not.toContain('2026');
+		}
+	});
+});
 
 function account(
 	id: number,
@@ -193,6 +214,8 @@ describe('Administration → Facturation — compte de différences d’arrondi'
 // Story 35-1 (#932, AC5) — le format des avoirs à l'écran (D3), le compteur obligatoire
 // (D1), jugé seulement quand le format change (D2).
 describe('Administration → Facturation — numérotation des factures et des avoirs', () => {
+	// #1196 : l'aperçu montre l'année du jour ; l'instant est épinglé (2026) pour des attentes stables.
+	pinClock();
 	const saveButton = (getByTestId: (id: string) => HTMLElement) =>
 		getByTestId('settings-invoicing-save') as HTMLButtonElement;
 
@@ -293,6 +316,7 @@ describe('Administration → Facturation — format chargé mal formé', () => {
 
 // Story 25-4-d1 (#384) — les comptes des natures d'écart soldé.
 describe('Administration → Facturation — solde du reste', () => {
+	pinClock(); // #1196 : l'aperçu du format fournisseur (2026) suit l'horloge.
 	const FIELDS = [
 		{ testid: 'settings-discount-account', key: 'defaultDiscountAccountId' },
 		{ testid: 'settings-bank-fees-account', key: 'defaultBankFeesAccountId' },
