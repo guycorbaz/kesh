@@ -11,7 +11,8 @@
     et l'avis se renouvellerait seul. Une phrase statique `role="alert"` est
     annoncée à l'apparition ; le compte à rebours est `aria-hidden`.
   - **Au-dessus d'un dialogue ouvert, sans le fermer** (C-v0174s-13) : `z-[60]`
-    (le dialogue est `z-50`, monté après le layout), `pointer-events: auto`
+    (les dialogues sont `z-50`, montés après le layout ; la confirmation des modifications non enregistrées,
+    `z-[55]`, reste dessous — Story 56-4, revue P2), `pointer-events: auto`
     (`ScrollLock` de bits-ui pose `pointer-events: none` sur `<body>`), et un
     écouteur **natif** `pointerdown` en bouillonnement qui arrête la
     propagation : la couche du dialogue ne décide de se fermer qu'au

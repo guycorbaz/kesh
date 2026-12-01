@@ -32,14 +32,21 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import {
+	add,
+	clientInvoice,
+	clientScene,
 	createContactWithAddressViaApi,
 	createManualCreditStatementViaApi as creditStatement,
 	createManualDebitStatementViaApi,
 	createSupplierInvoiceViaApi,
+	expenseAccount,
+	openGroup,
 	setDesignatedAccountsViaApi,
+	sumCents,
 	todayInZurich,
 	wiredBankAccountViaApi,
 	type DesignatedAccounts,
+	type PlanAccount as Account,
 } from './helpers/api-fixtures';
 import { contrastRatio } from './helpers/contrast';
 
@@ -65,98 +72,6 @@ async function login(page: Page): Promise<void> {
 function capturePath(testInfo: TestInfo, name: string): string {
 	const dossier = process.env.KESH_E2E_CAPTURES_DIR;
 	return dossier ? path.join(dossier, `${name}.png`) : testInfo.outputPath(`${name}.png`);
-}
-
-type Account = { id: number; number: string; name: string; accountType: string; active: boolean; postable: boolean };
-
-/** Un compte de charge imputable, créé à un numéro unique (les comptes désignés de l'écart). */
-async function expenseAccount(ctx: APIRequestContext, name: string): Promise<Account> {
-	const number = `G${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
-	const res = await ctx.post('/api/v1/accounts', {
-		data: { number, name, accountType: 'Expense' },
-	});
-	expect(res.ok(), `compte ${name} : ${res.status()} ${await res.text()}`).toBeTruthy();
-	return (await res.json()) as Account;
-}
-
-/**
- * Une facture client validée d'une ligne sans TVA, de `quantity × unitPrice`, datée `date`.
- * Rend son id, son numéro et son reste dû (le total, lu par l'API).
- */
-async function clientInvoice(
-	ctx: APIRequestContext,
-	contactId: number,
-	unitPrice: string,
-	date: string,
-	quantity = '1',
-): Promise<{ id: number; number: string; total: string }> {
-	const created = await ctx.post('/api/v1/invoices', {
-		data: {
-			contactId,
-			date,
-			dueDate: date,
-			paymentTerms: '30 jours net',
-			lines: [{ description: 'Prestation 43-3', quantity, unitPrice, vatRate: '0.00' }],
-		},
-	});
-	expect(created.ok(), `facture : ${created.status()} ${await created.text()}`).toBeTruthy();
-	const { id } = (await created.json()) as { id: number };
-	const validated = await ctx.post(`/api/v1/invoices/${id}/validate`);
-	expect(validated.ok(), `validation : ${validated.status()}`).toBeTruthy();
-	const inv = (await validated.json()) as { invoiceNumber: string };
-	// Le reste dû (TTC) lu sur la fiche : `totalAmount` est le HT (`routes/invoices.rs`).
-	const fiche = (await (await ctx.get(`/api/v1/invoices/${id}`)).json()) as { amountDue: string };
-	return { id, number: inv.invoiceNumber, total: fiche.amountDue };
-}
-
-/** Additionne des montants décimaux en centimes entiers (montants à deux décimales). */
-function sumCents(...amounts: string[]): number {
-	return amounts.reduce((s, a) => s + Math.round(Number(a) * 100), 0);
-}
-
-/** Ouvre la modale du règlement groupé sur la transaction `txId`. */
-async function openGroup(page: Page, bankAccountId: number, txId: number) {
-	await page.goto('/reconciliation');
-	await page.getByTestId('bank-account-select').selectOption(bankAccountId.toString());
-	const ligne = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${txId}"]`);
-	await expect(ligne).toBeVisible({ timeout: 10000 });
-	await ligne.getByTestId('group-settlement-button').click();
-	const modal = page.getByTestId('group-settlement-modal');
-	await expect(modal).toBeVisible();
-	return { ligne, modal };
-}
-
-/** Cherche par `q`, puis ajoute la facture `invoiceId`. */
-async function add(modal: ReturnType<Page['getByTestId']>, q: string, invoiceId: number) {
-	await modal.getByTestId('group-search-input').fill(q);
-	const bouton = modal.locator(`[data-testid="group-add"][data-invoice-id="${invoiceId}"]`);
-	await expect(bouton).toBeVisible({ timeout: 10000 });
-	await bouton.click();
-	await expect(
-		modal.locator(`[data-testid="group-imputed-row"][data-invoice-id="${invoiceId}"]`),
-	).toBeVisible();
-}
-
-/** Le décor client : deux factures de deux clients, un crédit de `sum + deltaCents`. */
-async function clientScene(page: Page, tag: string, deltaCents: number) {
-	const unique = `${Date.now()}-${tag}`;
-	const today = todayInZurich();
-	const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
-	const ctx = await authedApiContext(page);
-	const a = await createContactWithAddressViaApi(page, `Groupe A ${unique}`);
-	const b = await createContactWithAddressViaApi(page, `Groupe B ${unique}`);
-	const base = 10000 + (Date.now() % 20000);
-	const fa = await clientInvoice(ctx, a, (base / 100).toFixed(2), today);
-	const fb = await clientInvoice(ctx, b, ((base + 3700) / 100).toFixed(2), today);
-	const amount = ((sumCents(fa.total, fb.total) + deltaCents) / 100).toFixed(2);
-	const { importId, txId } = await creditStatement(ctx, {
-		bankAccountId,
-		bookingDate: today,
-		amount,
-		counterpartyName: `Groupe A ${unique}`,
-		details: `Règlement groupé ${unique}`,
-	});
-	return { ctx, unique, bankAccountId, fa, fb, a, b, amount, importId, txId };
 }
 
 /** Le nettoyage : groupe annulé s'il a été passé, import supprimé. */
@@ -198,7 +113,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('deux factures de deux clients, moins-payé de 0.40 sur le compte prérempli, puis annulation', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 'moins', -40);
+		const s = await clientScene(page, TEST_IBAN, 'moins', -40);
 		try {
 			const { ligne, modal } = await openGroup(page, s.bankAccountId, s.txId);
 			// Aucune présélection ; la recherche est préremplie par la contrepartie.
@@ -291,7 +206,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	});
 
 	test('trop-perçu de 0.40 sur un compte choisi', async ({ page }, testInfo) => {
-		const s = await clientScene(page, 'trop', 40);
+		const s = await clientScene(page, TEST_IBAN, 'trop', 40);
 		try {
 			const { modal } = await openGroup(page, s.bankAccountId, s.txId);
 			await add(modal, s.fa.number, s.fa.id);
@@ -317,7 +232,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('écart nul : aucun compte demandé ; écart trop grand : Enregistrer reste inactif', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 'grand', -600);
+		const s = await clientScene(page, TEST_IBAN, 'grand', -600);
 		try {
 			const { modal } = await openGroup(page, s.bankAccountId, s.txId);
 			await add(modal, s.fa.number, s.fa.id);
@@ -333,7 +248,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 			await cleanup(s.ctx, s.txId, s.importId);
 			await disposeContextSafe(s.ctx);
 		}
-		const z = await clientScene(page, 'nul', 0);
+		const z = await clientScene(page, TEST_IBAN, 'nul', 0);
 		try {
 			const { modal } = await openGroup(page, z.bankAccountId, z.txId);
 			await add(modal, z.fa.number, z.fa.id);
@@ -384,7 +299,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('un compte de créance choisi pour l’écart est refusé, et la phrase le dit sous le sélecteur', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 'creance', -40);
+		const s = await clientScene(page, TEST_IBAN, 'creance', -40);
 		try {
 			const { modal } = await openGroup(page, s.bankAccountId, s.txId);
 			await add(modal, s.fa.number, s.fa.id);
@@ -406,7 +321,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('une ligne signalée « déjà comptabilisée » demande confirmation avant la modale', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 'deja', 0);
+		const s = await clientScene(page, TEST_IBAN, 'deja', 0);
 		let entryId: number | null = null;
 		try {
 			const ba = ((await (await s.ctx.get('/api/v1/bank-accounts')).json()) as Array<{
@@ -587,7 +502,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('états de la recherche : chargement, hasMore, aucun résultat, aucune facture à proposer', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 'recherche', 0);
+		const s = await clientScene(page, TEST_IBAN, 'recherche', 0);
 		let mode: 'lent' | 'hasMore' | 'vide' | 'sansSens' = 'lent';
 		const verrou = { relacher: () => {} };
 		await page.route('**/group-candidates**', async (route) => {
@@ -697,7 +612,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	});
 
 	test('compte désigné inutilisable : le champ reste vide', async ({ page }, testInfo) => {
-		const s = await clientScene(page, 'inutilisable', -40);
+		const s = await clientScene(page, TEST_IBAN, 'inutilisable', -40);
 		await page.route('**/api/v1/company/invoice-settings', async (route) => {
 			const reponse = await route.fetch();
 			const corps = await reponse.json();
@@ -722,7 +637,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('refus du serveur : une phrase par cause du compte de l’écart, et la facture refusée nommée', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 'refus', -40);
+		const s = await clientScene(page, TEST_IBAN, 'refus', -40);
 		let refus: { errorCode: string; details: Record<string, unknown> } | null = null;
 		await page.route('**/api/v1/reconciliation/accept', async (route) => {
 			if (!refus) return route.continue();
@@ -791,7 +706,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	});
 
 	test('annulation d’un groupe refusée : la facture en cause est nommée', async ({ page }, testInfo) => {
-		const s = await clientScene(page, 'annul-refus', 0);
+		const s = await clientScene(page, TEST_IBAN, 'annul-refus', 0);
 		try {
 			const r = await s.ctx.post('/api/v1/reconciliation/accept', {
 				data: {
@@ -836,8 +751,8 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('48-14 — règlement abouti fenêtre fermée puis rouverte : la liste se relit à la fermeture', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 't6', 0);
-		const s2 = await clientScene(page, 't6b', 0);
+		const s = await clientScene(page, TEST_IBAN, 't6', 0);
+		const s2 = await clientScene(page, TEST_IBAN, 't6b', 0);
 		expect(s2.bankAccountId).toBe(s.bankAccountId);
 		let relacher!: () => void;
 		const retenu = new Promise<void>((res) => (relacher = res));
@@ -891,8 +806,8 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('48-14 — règlement abouti pendant la confirmation « déjà comptabilisée » : relu à Annuler', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 't6c', 0);
-		const s2 = await clientScene(page, 't6d', 0);
+		const s = await clientScene(page, TEST_IBAN, 't6c', 0);
+		const s2 = await clientScene(page, TEST_IBAN, 't6d', 0);
 		let entryId: number | null = null;
 		let relacher!: () => void;
 		const retenu = new Promise<void>((res) => (relacher = res));
@@ -962,7 +877,7 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 	test('48-14 — demande de compte après relecture, sans sélecteur : « Rien n’a été enregistré »', async ({
 		page,
 	}, testInfo) => {
-		const s = await clientScene(page, 't7', 0);
+		const s = await clientScene(page, TEST_IBAN, 't7', 0);
 		let mode: 'aucun' | 'arrondi' | 'plafond' | 'non-relue' = 'aucun';
 		let sansArrondi = false;
 		await page.route('**/api/v1/reconciliation/accept', async (route) => {

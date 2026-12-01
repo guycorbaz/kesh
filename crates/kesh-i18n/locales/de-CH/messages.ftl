@@ -1148,6 +1148,7 @@ fiscal-years-revaluation-closing-month = Abschlusskurs: Monatskurs { $month }
 fiscal-years-revaluation-rate-input = Kurs { $currency }
 fiscal-years-revaluation-rate-missing = Kein Abschlusskurs: Holen Sie ihn ab oder erfassen Sie ihn in der Ansicht Wechselkurse.
 fiscal-years-revaluation-rate-default = Von der Firma festgelegter Kurs: { $rate }. Dieser Kurs gilt nur für diese Buchung: Der Abschluss prüft zum von der Firma festgelegten Kurs.
+fiscal-years-revaluation-rate-empty = Kurs leer: Geben Sie einen Kurs ein oder heben Sie die Auswahl der Konten dieser Währung auf, um die Buchungen vorzunehmen.
 fiscal-years-revaluation-source-request = manuell
 fiscal-years-revaluation-source-afc = ESTV
 fiscal-years-revaluation-source-manual = erfasster Kurs
@@ -3673,7 +3674,6 @@ reports-ledger-no-movement = Keine Bewegung in dieser Periode. Der Eröffnungssa
 reports-ledger-no-movement-closed = Keine Bewegung in dieser Periode. Das Geschäftsjahr des Eröffnungssaldos endet in der Periode: Der Saldo beginnt neu bei null.
 reports-ledger-empty = Keine Konten für diese Periode.
 reports-ledger-open-from-balance = Details im Hauptbuch ansehen
-reports-ledger-truncated = Es werden nur die ersten { $shown } von { $total } Zeilen angezeigt. Der Export enthält alle.
 # Story 37-4 — Fremdwährungsbeträge der Berichte (Währung des Kontos).
 reports-fx-movement = { $amount } × { $rate } · Saldo { $balance }
 reports-fx-revaluation-balance = Neubewertung zum Kurs { $rate } · Saldo { $balance }
@@ -4619,6 +4619,19 @@ reports-nav-documents-close = Schliessen
 reports-nav-documents-empty = Das erhaltene Dokument ist leer.
 reports-nav-documents-not-issued = PDF noch nicht ausgestellt: Diese Rechnung hat noch kein festgeschriebenes PDF; der nächste Download oder der nächste Versand per E-Mail schreibt es fest.
 reports-nav-ledger-column-documents = Belege
+
+# Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
+reports-ledger-entry-open = Diese Buchung im Hauptbuch anzeigen
+reports-ledger-entry-not-shown-absent = Die gesuchte Buchung hat in diesem Zeitraum keine Zeile auf diesem Konto.
+reports-ledger-load-previous = Die vorherigen { $count } laden
+reports-ledger-load-next = Die nächsten { $count } laden
+reports-ledger-window-range = Zeilen { $first } bis { $last } von { $total }
+reports-ledger-print-loaded-only = Der Druck des Browsers enthält nur die geladenen Zeilen; der PDF-Export enthält alle.
+
+# Story 56-3 (Epic 56, D12 récrite le 2026-11-28) — le dialogue des modifications non enregistrées.
+common-unsaved-changes-title = Sie haben ungespeicherte Änderungen
+common-unsaved-changes-stay = Auf der Seite bleiben
+common-unsaved-changes-leave = Ohne Speichern verlassen
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = Zellenzahl weicht von der Kopfzeile ab

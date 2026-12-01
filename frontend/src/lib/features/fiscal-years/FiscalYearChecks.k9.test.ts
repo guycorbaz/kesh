@@ -6,11 +6,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
+// Story 56-4 (AC-3) : `catalogue.sansCompte` simule une traduction du motif « delta » qui aurait perdu
+// `{ $account }` (la coupe sur le marqueur rend alors `null`).
+const catalogue = vi.hoisted(() => ({ sansCompte: false }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
-		args
-			? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? ''))
-			: fallback,
+	i18nMsg: (key: string, fallback: string, args?: Record<string, string | number>) => {
+		const texte =
+			catalogue.sansCompte && key === 'fiscal-years-checks-k9-delta'
+				? 'Écart de { $delta } à réévaluer.'
+				: fallback;
+		return args ? texte.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : texte;
+	},
 	i18nLocale: () => 'fr-CH'
 }));
 
@@ -47,6 +53,7 @@ function k9Attention() {
 beforeEach(() => {
 	previewMock.mockReset();
 	postMock.mockReset();
+	catalogue.sansCompte = false;
 });
 
 describe('FiscalYearChecks — K9', () => {
@@ -93,5 +100,59 @@ describe('FiscalYearChecks — K9', () => {
 		expect(screen.queryByTestId('fiscal-year-checks-k9-preview')).toBeNull();
 		expect(screen.queryByTestId('revaluation-submit')).toBeNull();
 		expect(previewMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('FiscalYearChecks — K9, le compte ouvre son grand livre (Story 56-4, AC-3)', () => {
+	const GRAND_LIVRE = (id: number) =>
+		`/reports?tab=general-ledger&accountId=${id}&from=2026-01-01&to=2026-12-31`;
+
+	it('chaque compte est un lien vers son grand livre de l’exercice contrôlé, le texte inchangé (mutation : pas de lien)', () => {
+		render(FiscalYearChecks, { loadState: 'ready', checks: k9Attention(), canRevalue: false });
+		for (const [id, libelle] of [
+			[10, '1020 PayPal USD'],
+			[12, '1040 Banque GBP'],
+			[13, '1050 Banque CAD']
+		] as const) {
+			const a = screen.getByTestId(`fiscal-year-checks-k9-link-${id}`);
+			expect(a.tagName).toBe('A');
+			expect(a.getAttribute('href')).toBe(GRAND_LIVRE(id));
+			expect(a.textContent).toBe(libelle);
+			expect(a.getAttribute('title')).toBe('Voir le détail dans le grand livre');
+		}
+		// La phrase autour du lien est celle du message, ponctuation de la locale comprise.
+		const items = screen.getByTestId('fiscal-year-checks-k9-accounts').querySelectorAll('li');
+		expect(items[0].textContent).toMatch(/^1020 PayPal USD : écart de .* à réévaluer\.$/);
+		expect(items[1].textContent).toBe(
+			'1040 Banque GBP : pas de cours de clôture GBP — récupérez-le ou saisissez-le à l’écran Cours de change.'
+		);
+	});
+
+	it('le quatrième motif, écart hors des limites de calcul : lien et texte', () => {
+		const checks = closingChecks({
+			FOREIGN_ACCOUNTS_NOT_REVALUED: {
+				status: 'attention',
+				count: 1,
+				details: {
+					accounts: [
+						{ accountId: 14, number: '1060', name: 'Banque JPY', currency: 'JPY', delta: null, reason: 'NOT_REVALUED' }
+					]
+				}
+			}
+		});
+		render(FiscalYearChecks, { loadState: 'ready', checks, canRevalue: false });
+		const li = screen.getByTestId('fiscal-year-checks-k9-accounts').querySelector('li')!;
+		expect(li.textContent).toBe('1060 Banque JPY : écart hors des limites de calcul.');
+		expect(screen.getByTestId('fiscal-year-checks-k9-link-14').getAttribute('href')).toBe(GRAND_LIVRE(14));
+	});
+
+	it('une traduction sans `{ $account }` : le message rendu en texte, sans lien (repli de la coupe)', () => {
+		catalogue.sansCompte = true;
+		render(FiscalYearChecks, { loadState: 'ready', checks: k9Attention(), canRevalue: false });
+		expect(screen.queryByTestId('fiscal-year-checks-k9-link-10')).toBeNull();
+		const li = screen.getByTestId('fiscal-year-checks-k9-accounts').querySelector('li')!;
+		expect(li.textContent).toMatch(/^Écart de .* à réévaluer\.$/);
+		// Les autres motifs gardent leur lien.
+		expect(screen.getByTestId('fiscal-year-checks-k9-link-12')).toBeTruthy();
 	});
 });

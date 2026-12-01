@@ -15,7 +15,7 @@
   refusé par le serveur sur un compte PayPal).
 -->
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import Big from 'big.js';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -35,6 +35,8 @@
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
 	import BankAccountJournalLinkForm from '$lib/features/bank-accounts/BankAccountJournalLinkForm.svelte';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import {
 		listBankAccounts,
 		createBankAccount,
@@ -285,7 +287,16 @@
 		}
 	}
 
+	/**
+	 * Story 56-3 (AC-3) — le numéro de la dernière lecture lancée : une réponse d'une lecture plus ancienne
+	 * est ignorée. Au *Retour* et au rechargement, le montage lance `reload()`, puis `restore` du `snapshot`
+	 * le relance avec les bascules rendues : deux lectures concurrentes, la seconde seule vaut. Le numéro
+	 * couvre aussi les bascules, la clôture et la réouverture.
+	 */
+	let reloadSeq = 0;
+
 	async function reload() {
+		const seq = ++reloadSeq;
 		// Revue P3 de 40-7d (P3-1) — les destinations de versement, archivées et closes comprises,
 		// lues avant la liste de l'écran ; la même lecture quand l'écran montre déjà tout.
 		const pool = includeArchived && includeClosed ? null : listBankAccounts(true, true);
@@ -296,6 +307,9 @@
 			fetchAccounts(false),
 			getInvoiceSettings(),
 		]);
+		if (seq !== reloadSeq) return; // une lecture plus récente est partie : celle-ci est périmée
+		// L'indicateur de chargement retombe à l'application de la dernière lecture (revue P5, V5-2).
+		loading = false;
 		payoutPool = poolResult.status === 'fulfilled' ? poolResult.value : null;
 		if (baResult.status === 'fulfilled') {
 			bankAccounts = baResult.value;
@@ -323,9 +337,66 @@
 	}
 
 	onMount(async () => {
+		// `reload()` abaisse l'indicateur de chargement à l'application de sa réponse.
 		await reload();
-		loading = false;
 	});
+
+	/**
+	 * Story 56-3 (AC-3) — *Retour* (et le rechargement) rend les bascules « archivés » et « clos », qui ne
+	 * sont pas dans l'adresse : `restore` les remet, puis recharge la liste (la lecture du montage, partie
+	 * avec les bascules par défaut, est alors périmée et ignorée, `reloadSeq`) — sauf si elles n'ont pas changé.
+	 */
+	export const snapshot = {
+		capture: (): { includeArchived: boolean; includeClosed: boolean } => ({ includeArchived, includeClosed }),
+		restore: (v: { includeArchived?: unknown; includeClosed?: unknown } | null | undefined): void => {
+			if (!v) return;
+			const archived = v.includeArchived === true;
+			const closed = v.includeClosed === true;
+			// Revue P1 (R1-4) : bascules inchangées, la lecture du montage est la bonne — pas de seconde lecture.
+			if (archived === includeArchived && closed === includeClosed) return;
+			includeArchived = archived;
+			includeClosed = closed;
+			void reload();
+		},
+	};
+
+	/**
+	 * Story 56-3 (AC-9, D12) — un formulaire modifié demande confirmation avant de partir. À l'ouverture
+	 * d'un formulaire en ligne (création, modification, solde d'ouverture), la page relève ses valeurs,
+	 * après que les présélections (sens du solde) se sont appliquées ; la saisie est « modifiée » quand une
+	 * valeur diffère de ce relevé. *Annuler* et l'enregistrement réussi ferment le formulaire : plus rien
+	 * n'est gardé. Le formulaire « Lier » garde sa propre saisie (`BankAccountJournalLinkForm`).
+	 */
+	let formBaseline = $state<string | null>(null);
+	function formValues(): string {
+		return JSON.stringify([
+			formBankName,
+			formDescription,
+			formIban,
+			formQrIban,
+			formIsPrimary,
+			formJournalAccountId,
+			formKind,
+			formCardLast4,
+			formOpeningAmount,
+			formOpeningSide,
+			formProvider,
+			formProviderAccount,
+			formFeeAccountId,
+			formPayoutBankAccountId,
+		]);
+	}
+	$effect(() => {
+		const m = mode;
+		untrack(() => {
+			formBaseline = null;
+			if (m.kind !== 'create' && m.kind !== 'edit-full' && m.kind !== 'opening-balance') return;
+			void tick().then(() => {
+				if (mode === m) formBaseline = formValues();
+			});
+		});
+	});
+	guardUnsavedChanges({ isDirty: () => formBaseline !== null && formValues() !== formBaseline });
 
 	// Filtrer accounts dropdown : classes 1 (Asset) + 2 (Liability) actifs.
 	// Story 15-5b (AC13, #271) : les deux `<select>` passent par
@@ -945,20 +1016,17 @@
 	 * `reload()` ; un formulaire de création, ou un mode dont le compte reste visible, est
 	 * conservé avec sa saisie.
 	 *
-	 * ⚠️ Angle mort assumé (B-3) : un `reload()` lancé par une clôture ou une réouverture
-	 * réussie et celui d'une bascule cliquée pendant ce temps ne sont pas ordonnés — la
-	 * dernière réponse arrivée gagne (fenêtre d'un aller-retour réseau ; même schéma que la
-	 * bascule des archivés d'avant la 28-4b). Un nouveau clic sur la bascule rétablit la
-	 * liste attendue.
+	 * Story 56-3 (AC-3) — un `reload()` lancé par une clôture ou une réouverture réussie et
+	 * celui d'une bascule cliquée pendant ce temps sont ordonnés par leur numéro (`reloadSeq`) :
+	 * la dernière lecture LANCÉE gagne, une réponse plus ancienne arrivée après elle est
+	 * ignorée (l'angle mort B-3 de la 28-4b, « la dernière réponse arrivée gagne », est fermé).
+	 * L'indicateur de chargement retombe à l'application de la dernière lecture lancée.
 	 */
 	async function toggleAndReload(flip: () => void) {
 		flip();
 		loading = true;
-		try {
-			await reload();
-		} finally {
-			loading = false;
-		}
+		// `reload()` abaisse l'indicateur à l'application de la dernière lecture lancée.
+		await reload();
 	}
 
 	async function handleToggleClosed() {
@@ -1467,7 +1535,19 @@
 								{formatBalance(ba.currentBalance)}
 							</td>
 							<td class="py-2 pr-4 {dimClass(ba)}" data-testid="journal-account-cell-{ba.id}">
-								{accountLabel(ba.journalAccountId)}
+								<!-- Story 56-3 (AC-3, B1) — le compte lié ouvre son grand livre, exercice en cours ;
+								     `#id` (compte archivé) aussi (D3) ; « Non configuré » reste du texte. La cellule
+								     porte l'atténuation : le lien garde sa classe par défaut. -->
+								{#if ba.journalAccountId !== null}
+									<AccountLink
+										accountId={ba.journalAccountId}
+										label={accountLabel(ba.journalAccountId)}
+										at={{ today: true }}
+										testId="journal-account-link-{ba.id}"
+									/>
+								{:else}
+									{accountLabel(ba.journalAccountId)}
+								{/if}
 							</td>
 							<td class="py-2 whitespace-nowrap">
 								{#if !ba.archived && mode.kind === 'none' && ba.closedOn !== null}

@@ -9,6 +9,8 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import LetteringCodeLink from './LetteringCodeLink.svelte';
 	import DocumentCell from './DocumentCell.svelte';
+	// Story 56-5 (AC-3) — la référence d'écriture ouvre l'écriture, la ligne surlignée.
+	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { sameAmount } from './open-items';
 	import {
 		amountWithSideLabel,
@@ -117,7 +119,12 @@
 						{/if}
 						<td class="px-2 py-1 whitespace-nowrap">{formatSwissDate(item.date)}</td>
 						<td class="px-2 py-1 whitespace-nowrap">
-							<a href="/journal-entries/{item.entryId}" class="text-primary underline">{ref}</a>
+							<EntryLink
+								entryId={item.entryId}
+								lineId={item.lineId}
+								label={ref}
+								linkClass="text-primary underline"
+							/>
 						</td>
 						<td class="px-2 py-1">{item.journal}</td>
 						<td class="px-2 py-1">{item.description}</td>

@@ -67,6 +67,7 @@
 	} from '$lib/features/supplier-invoices/supplier-invoice-label';
 	// v0172-correctifs (#880, C-v0172b-11) : date en forme suisse, cellule et `aria-label`.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import {
 		acceptProposals,
 		getProposals,
@@ -790,8 +791,15 @@
 										data-rule-id={p.candidates[0].ruleId}
 									>
 										{p.candidates[0].ruleLabel ?? `#${p.candidates[0].ruleId}`}
-										→ {p.candidates[0].counterpartyAccountName ??
-											`#${p.candidates[0].counterpartyAccountId}`}
+										→ <!-- Story 56-3 (AC-10, R1) — la contrepartie ouvre le grand livre de l'exercice de
+										     la transaction, à la date que prendra l'écriture (`accept_one_rule` : date de
+										     valeur, sinon de comptabilisation) ; rien n'est surligné. --><AccountLink
+											accountId={p.candidates[0].counterpartyAccountId}
+											label={p.candidates[0].counterpartyAccountName ??
+												`#${p.candidates[0].counterpartyAccountId}`}
+											at={{ date: p.transaction.valueDate ?? p.transaction.bookingDate }}
+											testId="candidate-rule-counterparty-link-{p.bankTransactionId}"
+										/>
 									</span>
 								{:else if p.candidates[0].candidateType === 'supplier_invoice'}
 									<!-- Story 30-1b (#686, AC-b11) — une facture fournisseur, pour un débit. -->

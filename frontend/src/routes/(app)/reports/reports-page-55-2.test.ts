@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type { GeneralLedgerDto, ReportQuery, VatReportDto } from '$lib/features/reports/reports.types';
-import { arriverSur, naviguer, pageState, rechercheCourante } from './page-url.test-helper.svelte';
+import { arriverSur, naviguer, navigatingState, pageState, rechercheCourante } from './page-url.test-helper.svelte';
 
 const m = vi.hoisted(() => ({
 	getBalanceSheet: vi.fn(),
@@ -23,7 +23,7 @@ const m = vi.hoisted(() => ({
 	goto: vi.fn(),
 }));
 
-vi.mock('$app/state', () => ({ page: pageState }));
+vi.mock('$app/state', () => ({ page: pageState, navigating: navigatingState }));
 vi.mock('$app/navigation', () => ({ goto: m.goto }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>

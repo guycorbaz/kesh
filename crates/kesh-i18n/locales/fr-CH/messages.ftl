@@ -1217,6 +1217,7 @@ fiscal-years-revaluation-closing-month = Cours de clôture : cours mensuel de { 
 fiscal-years-revaluation-rate-input = Cours { $currency }
 fiscal-years-revaluation-rate-missing = Aucun cours de clôture : récupérez-le, ou saisissez-le à l’écran Cours de change.
 fiscal-years-revaluation-rate-default = Cours retenu par la société : { $rate }. Ce cours ne vaut que pour cette passation : la clôture vérifie au cours retenu par la société.
+fiscal-years-revaluation-rate-empty = Cours vide : saisissez un cours, ou décochez les comptes de cette devise, pour passer les écritures.
 fiscal-years-revaluation-source-request = manuel
 fiscal-years-revaluation-source-afc = AFC
 fiscal-years-revaluation-source-manual = cours saisi
@@ -3751,7 +3752,6 @@ reports-ledger-no-movement = Aucun mouvement sur la période. Le solde d'ouvertu
 reports-ledger-no-movement-closed = Aucun mouvement sur la période. L'exercice de l'ouverture se clôt dans la période : le solde repart de zéro.
 reports-ledger-empty = Aucun compte à afficher sur cette période.
 reports-ledger-open-from-balance = Voir le détail dans le grand livre
-reports-ledger-truncated = Seules les { $shown } premières lignes sur { $total } sont affichées. L'export les contient toutes.
 # Story 37-4 — montants en devise des rapports (devise du compte).
 reports-fx-movement = { $amount } × { $rate } · solde { $balance }
 reports-fx-revaluation-balance = Réévaluation au cours { $rate } · solde { $balance }
@@ -4700,6 +4700,19 @@ reports-nav-documents-close = Fermer
 reports-nav-documents-empty = Le document reçu est vide.
 reports-nav-documents-not-issued = PDF pas encore émis : cette facture n'a pas encore de PDF figé ; son prochain téléchargement, ou son prochain envoi par e-mail, le figera.
 reports-nav-ledger-column-documents = Justificatifs
+
+# Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
+reports-ledger-entry-open = Voir cette écriture dans le grand livre
+reports-ledger-entry-not-shown-absent = L'écriture demandée n'a pas de ligne sur ce compte dans cette période.
+reports-ledger-load-previous = Charger les { $count } précédentes
+reports-ledger-load-next = Charger les { $count } suivantes
+reports-ledger-window-range = Lignes { $first } à { $last } sur { $total }
+reports-ledger-print-loaded-only = L'impression du navigateur ne contient que les lignes chargées ; l'export PDF les contient toutes.
+
+# Story 56-3 (Epic 56, D12 récrite le 2026-11-28) — le dialogue des modifications non enregistrées.
+common-unsaved-changes-title = Vous avez des modifications non enregistrées
+common-unsaved-changes-stay = Rester sur la page
+common-unsaved-changes-leave = Quitter sans enregistrer
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = nombre de cellules différent de l’en-tête

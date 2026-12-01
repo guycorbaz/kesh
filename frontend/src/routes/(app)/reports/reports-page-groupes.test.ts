@@ -29,7 +29,11 @@ const {
 		getAgedReceivablesMock: vi.fn(async () => ({ asOf: '2026-12-31', rows: [], totals: {} })),
 	}));
 
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/reports') } }));
+vi.mock('$app/state', () => ({
+	page: { url: new URL('http://localhost/reports') },
+	// Story 56-1 (AC-5) — la vue du grand livre lit `navigating.type`.
+	navigating: { type: null },
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>

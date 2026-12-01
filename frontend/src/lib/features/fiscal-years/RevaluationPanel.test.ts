@@ -24,8 +24,22 @@ vi.mock('$lib/features/exchange-rates/exchange-rates.api', () => ({
 	fetchRates: (...a: unknown[]) => fetchMock(...a)
 }));
 
+// Story 56-4 (AC-8) — la garde des modifications non enregistrées : `beforeNavigate` capturé, chaque
+// navigation simulée passée à tous les rappels.
+const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
+vi.mock('$app/navigation', () => ({
+	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
+	afterNavigate: () => {},
+	goto: vi.fn(async () => {})
+}));
+
 import RevaluationPanel from './RevaluationPanel.svelte';
 import { line, preview, rate } from './revaluation.test-fixtures';
+import { authState } from '$lib/app/stores/auth.svelte';
+import {
+	resetUnsavedChangesForTests,
+	unsavedChanges
+} from '$lib/shared/navigation/unsaved-changes.svelte';
 
 const fallback = rate({
 	rate: '0.8846000000',
@@ -60,6 +74,8 @@ beforeEach(() => {
 	previewMock.mockReset();
 	postMock.mockReset();
 	fetchMock.mockReset();
+	nav.before.length = 0;
+	resetUnsavedChangesForTests();
 });
 
 describe('RevaluationPanel — écran complet', () => {
@@ -313,5 +329,168 @@ describe('RevaluationPanel — avis de K9', () => {
 		await fireEvent.click(screen.getByTestId('revaluation-fetch-day-USD'));
 		await waitFor(() => expect(onRatesFetched).toHaveBeenCalled());
 		expect(previewMock).toHaveBeenLastCalledWith(1, {});
+	});
+});
+
+describe('RevaluationPanel — le compte, par AccountLink (Story 56-4, AC-4)', () => {
+	it('le lien garde son texte, sa classe et son `data-testid`, et gagne le titre (mutation : pas de titre)', async () => {
+		previewMock.mockResolvedValue(preview());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const a = await screen.findByTestId('revaluation-ledger-10');
+		expect(a.tagName).toBe('A');
+		expect(a.textContent).toBe('1020 PayPal USD');
+		expect(a.getAttribute('class')).toBe('underline');
+		expect(a.getAttribute('title')).toBe('Voir le détail dans le grand livre');
+		expect(a.getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=10&from=2024-01-01&to=2024-12-31'
+		);
+	});
+});
+
+describe('RevaluationPanel — un cours ou une case modifiés demandent confirmation (Story 56-4, AC-8)', () => {
+	/** Une navigation simulée (le lien X3), passée à tous les rappels ; rend son `cancel`. */
+	function naviguer(type = 'link') {
+		const n = {
+			type,
+			to: { url: new URL('http://localhost/reports?tab=general-ledger&accountId=10') },
+			cancel: vi.fn()
+		};
+		for (const fn of [...nav.before]) fn(n);
+		return n.cancel;
+	}
+
+	beforeEach(() => {
+		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+	});
+
+	it('aperçu chargé, rien changé : le lien part', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		await screen.findByTestId('revaluation-rate-input-USD');
+		expect(naviguer()).not.toHaveBeenCalled();
+		expect(unsavedChanges.pending).toBeNull();
+	});
+
+	it('un cours modifié retient le lien, le dialogue est demandé ; remis à sa valeur, le lien part (mutation : garde absente)', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.change(champ, { target: { value: '0.95' } });
+		expect(naviguer()).toHaveBeenCalled();
+		expect(unsavedChanges.pending).not.toBeNull();
+		resetUnsavedChangesForTests();
+		await fireEvent.change(champ, { target: { value: '0.9119300000' } });
+		expect(naviguer()).not.toHaveBeenCalled();
+	});
+
+	it('une case décochée retient ; recochée, le lien part (mutation : cases hors de la garde)', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const caseCompte = await screen.findByTestId('revaluation-select-11');
+		await fireEvent.click(caseCompte);
+		expect(naviguer('popstate')).toHaveBeenCalled();
+		resetUnsavedChangesForTests();
+		await fireEvent.click(caseCompte);
+		expect(naviguer()).not.toHaveBeenCalled();
+	});
+
+	it('un cours tapé, le champ gardant le focus (sans `change`), retient le *Retour* ; effacé à sa valeur, il part (revue P1, R1-1 ; mutation : saleté lue au seul `change`)', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: '0.95' } });
+		expect(naviguer('popstate')).toHaveBeenCalled();
+		expect(unsavedChanges.pending).not.toBeNull();
+		resetUnsavedChangesForTests();
+		await fireEvent.input(champ, { target: { value: '0.9119300000' } });
+		expect(naviguer('popstate')).not.toHaveBeenCalled();
+		// La frappe seule ne relit pas l'aperçu : la relecture reste au `change`.
+		expect(previewMock).toHaveBeenCalledTimes(1);
+	});
+
+	// Story 56-4, suite de la revue P2 (R2-5) — un cours effacé est une saisie, comme un cours tapé.
+	it('un cours effacé, le champ gardant le focus, retient le *Retour* ; retapé à sa valeur, il part (mutation : champ vide hors de la garde)', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: '' } });
+		expect(naviguer('popstate')).toHaveBeenCalled();
+		expect(unsavedChanges.pending).not.toBeNull();
+		resetUnsavedChangesForTests();
+		await fireEvent.input(champ, { target: { value: '0.9119300000' } });
+		expect(naviguer('popstate')).not.toHaveBeenCalled();
+	});
+
+	it('un cours effacé reste vide à la relecture de l’aperçu, retient toujours, et « Passer les écritures » attend un cours (mutation : cours par défaut remis au champ)', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.change(champ, { target: { value: '' } });
+		// La relecture part (sélection non vide), sans le cours vide.
+		await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(2));
+		expect(previewMock).toHaveBeenLastCalledWith(1, { accountIds: [10, 11], rates: {} });
+		await waitFor(() => expect(screen.getByTestId('revaluation-panel')).toBeTruthy());
+		await new Promise((r) => setTimeout(r, 0));
+		expect((screen.getByTestId('revaluation-rate-input-USD') as HTMLInputElement).value).toBe('');
+		expect(naviguer()).toHaveBeenCalled();
+		expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(true);
+		// Le motif est dit sous le champ (S89-3).
+		expect(screen.getByTestId('revaluation-rate-empty-USD').textContent).toMatch(/Cours vide/);
+		// Le compte USD décoché : le cours vide ne compte plus, la passation se réactive, l'avis part (S89b-1).
+		resetUnsavedChangesForTests();
+		await fireEvent.click(screen.getByTestId('revaluation-select-10'));
+		await waitFor(() =>
+			expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(false)
+		);
+		expect(screen.queryByTestId('revaluation-rate-empty-USD')).toBeNull();
+	});
+
+	// Passe ciblée des suites (S89-2) — la récupération répond au champ vide : il reprend le cours récupéré.
+	it('un cours effacé, puis « Récupérer le cours » : le champ reprend le cours récupéré, la garde tombe (mutation : champ vidé gardé « modifié »)', async () => {
+		previewMock.mockResolvedValueOnce(preview({ rates: [fallback] }));
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		previewMock.mockResolvedValueOnce(preview({ rates: [fallback] }));
+		await fireEvent.change(champ, { target: { value: '' } });
+		await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(2));
+		expect(naviguer()).toHaveBeenCalled();
+		resetUnsavedChangesForTests();
+		fetchMock.mockResolvedValue({});
+		previewMock.mockResolvedValueOnce(preview());
+		await fireEvent.click(screen.getByTestId('revaluation-fetch-day-USD'));
+		await waitFor(() =>
+			expect((screen.getByTestId('revaluation-rate-input-USD') as HTMLInputElement).value).toBe(
+				'0.9119300000'
+			)
+		);
+		expect(screen.queryByTestId('revaluation-rate-empty-USD')).toBeNull();
+		expect(naviguer()).not.toHaveBeenCalled();
+	});
+
+	it('la réévaluation passée fait tomber la garde, même si la relecture qui suit échoue (mutation : référence non reprise après la passation)', async () => {
+		previewMock.mockResolvedValue(deux());
+		postMock.mockResolvedValue({ entryIds: [91] });
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const champ = (await screen.findByTestId('revaluation-rate-input-USD')) as HTMLInputElement;
+		await fireEvent.change(champ, { target: { value: '0.95' } });
+		await fireEvent.click(screen.getByTestId('revaluation-select-11'));
+		await waitFor(() =>
+			expect((screen.getByTestId('revaluation-submit') as HTMLButtonElement).disabled).toBe(false)
+		);
+		// La relecture d'après la passation échoue : `load()` ne remet rien à zéro, seule la reprise
+		// de la référence dans `submit` fait tomber la garde (revue P1, R1-2).
+		previewMock.mockRejectedValueOnce(new Error('réseau'));
+		await fireEvent.click(screen.getByTestId('revaluation-submit'));
+		await screen.findByTestId('revaluation-posted');
+		await screen.findByTestId('revaluation-error');
+		expect(naviguer()).not.toHaveBeenCalled();
+	});
+
+	it('mode `notice` (K9, lecture) : aucune garde', async () => {
+		previewMock.mockResolvedValue(deux());
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'notice', today: '2025-01-15' });
+		await screen.findByTestId('revaluation-panel');
+		expect(nav.before).toHaveLength(0);
+		expect(naviguer()).not.toHaveBeenCalled();
 	});
 });

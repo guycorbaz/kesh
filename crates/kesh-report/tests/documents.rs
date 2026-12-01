@@ -597,6 +597,7 @@ async fn ac3_chaque_rattachement_rend_sa_liste_et_le_booleen_la_suit(pool: MySql
             include_zero: false,
             offset: 0,
             limit: None,
+            focus_entry_id: None,
         },
     )
     .await
@@ -859,6 +860,7 @@ async fn ac6_le_champ_est_additif_et_les_exports_l_ignorent(pool: MySqlPool) {
             include_zero: false,
             offset: 0,
             limit: None,
+            focus_entry_id: None,
         },
     )
     .await

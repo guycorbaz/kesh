@@ -1148,6 +1148,7 @@ fiscal-years-revaluation-closing-month = Tasso di chiusura: tasso mensile di { $
 fiscal-years-revaluation-rate-input = Tasso { $currency }
 fiscal-years-revaluation-rate-missing = Nessun tasso di chiusura: recuperalo, o inseriscilo nella schermata Tassi di cambio.
 fiscal-years-revaluation-rate-default = Tasso fissato dalla società: { $rate }. Questo tasso vale solo per questa registrazione: la chiusura verifica al tasso fissato dalla società.
+fiscal-years-revaluation-rate-empty = Tasso vuoto: inserisci un tasso, o deseleziona i conti di questa valuta, per registrare le scritture.
 fiscal-years-revaluation-source-request = manuale
 fiscal-years-revaluation-source-afc = AFC
 fiscal-years-revaluation-source-manual = tasso inserito
@@ -3674,7 +3675,6 @@ reports-ledger-no-movement = Nessun movimento nel periodo. Il saldo di apertura 
 reports-ledger-no-movement-closed = Nessun movimento nel periodo. L'esercizio del saldo di apertura si chiude nel periodo: il saldo riparte da zero.
 reports-ledger-empty = Nessun conto da visualizzare per questo periodo.
 reports-ledger-open-from-balance = Vedi il dettaglio nel libro mastro
-reports-ledger-truncated = Sono visualizzate solo le prime { $shown } righe su { $total }. L'esportazione le contiene tutte.
 # Story 37-4 — importi in valuta dei rapporti (valuta del conto).
 reports-fx-movement = { $amount } × { $rate } · saldo { $balance }
 reports-fx-revaluation-balance = Rivalutazione al corso { $rate } · saldo { $balance }
@@ -4620,6 +4620,19 @@ reports-nav-documents-close = Chiudi
 reports-nav-documents-empty = Il documento ricevuto è vuoto.
 reports-nav-documents-not-issued = PDF non ancora emesso: questa fattura non ha ancora un PDF fissato; il prossimo download, o il prossimo invio per e-mail, lo fisserà.
 reports-nav-ledger-column-documents = Giustificativi
+
+# Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
+reports-ledger-entry-open = Vedi questa registrazione nel libro mastro
+reports-ledger-entry-not-shown-absent = La registrazione richiesta non ha righe su questo conto in questo periodo.
+reports-ledger-load-previous = Carica le { $count } precedenti
+reports-ledger-load-next = Carica le { $count } successive
+reports-ledger-window-range = Righe da { $first } a { $last } su { $total }
+reports-ledger-print-loaded-only = La stampa del browser contiene solo le righe caricate; l'esportazione PDF le contiene tutte.
+
+# Story 56-3 (Epic 56, D12 récrite le 2026-11-28) — le dialogue des modifications non enregistrées.
+common-unsaved-changes-title = Ci sono modifiche non salvate
+common-unsaved-changes-stay = Rimanere sulla pagina
+common-unsaved-changes-leave = Uscire senza salvare
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = numero di celle diverso dall’intestazione

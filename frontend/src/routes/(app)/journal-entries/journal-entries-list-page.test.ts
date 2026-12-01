@@ -43,6 +43,9 @@ const companyMock = vi.fn();
 vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchCompanyCurrent: () => companyMock(),
 }));
+// Story 56-5 (AC-10, E1) — l'icône « Grand livre » du filtre « Compte » résout l'exercice courant sans dates.
+const fiscalYearsMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fiscalYearsMock() }));
 
 import Page from './+page.svelte';
 
@@ -277,4 +280,74 @@ describe('journal — bornes de montant du filtre (Story 48-10)', () => {
 			});
 		});
 	}
+});
+
+// Story 56-5 (AC-2, BE4) — le numéro d'une écriture ouvre l'écriture ; le chevron reste.
+describe('liste du journal — le numéro ouvre l’écriture (56-5, BE4)', () => {
+	it('le numéro est un lien vers `/journal-entries/{id}`, dans la cellule `tabular-nums` ; le chevron reste', async () => {
+		const { container, findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-number-link-2');
+		// Mutation : le numéro resté en texte → rouge.
+		expect(a.tagName).toBe('A');
+		expect(a.getAttribute('href')).toBe('/journal-entries/2');
+		expect(a.textContent).toBe('2');
+		expect(a.closest('td')?.className).toContain('tabular-nums');
+		expect(container.querySelectorAll('[data-testid="journal-entry-open"]')).toHaveLength(2);
+		expect(container.querySelector('[data-testid="journal-entry-open"]')?.getAttribute('href')).toBe('/journal-entries/1');
+	});
+});
+
+// Story 56-5 (AC-10, E1) — l'icône « Grand livre » à côté du filtre « Compte ».
+describe('liste du journal — l’icône « Grand livre » du filtre « Compte » (56-5, E1)', () => {
+	beforeEach(async () => {
+		(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		fiscalYearsMock.mockResolvedValue([{ id: 2, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31' }]);
+	});
+	afterEach(async () => {
+		adresse.url = new URL('http://localhost/journal-entries');
+		const { authState } = await import('$lib/app/stores/auth.svelte');
+		await authState.logout();
+	});
+
+	it('compte filtré et deux dates : le grand livre du compte sur `dateFrom`–`dateTo`', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-02-01&dateTo=2026-03-31');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		// Mutation : la période de l'exercice malgré les dates → rouge.
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-02-01&to=2026-03-31');
+	});
+
+	it('compte filtré sans les deux dates : l’exercice courant (`{ today }`)', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-02-01');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31');
+	});
+
+	// Revue de code P1 de la 56-5 (R1-9) — un filtre aux dates inversées (liste vide) ne donne pas un Grand livre
+	// à période inversée : repli sur l'exercice courant, comme sans dates.
+	it('dates inversées (`dateFrom` après `dateTo`) : l’exercice courant (R1-9)', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-03-31&dateTo=2026-02-01');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		// Mutation : la garde `dateFrom <= dateTo` retirée → `from=2026-03-31&to=2026-02-01`, rouge.
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31');
+	});
+
+	it('une seule journée (`dateFrom` égale à `dateTo`) : cette journée', async () => {
+		adresse.url = new URL('http://localhost/journal-entries?accountId=10&dateFrom=2026-03-31&dateTo=2026-03-31');
+		const { findByTestId } = render(Page);
+		const a = await findByTestId('journal-entries-account-filter-ledger');
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-03-31&to=2026-03-31');
+	});
+
+	it('sans filtre de compte : rien', async () => {
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await new Promise((r) => setTimeout(r, 10));
+		// Mutation : l'icône rendue sans compte → rouge.
+		expect(queryByTestId('journal-entries-account-filter-ledger')).toBeNull();
+	});
 });

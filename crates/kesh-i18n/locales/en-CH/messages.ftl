@@ -1148,6 +1148,7 @@ fiscal-years-revaluation-closing-month = Closing rate: monthly rate of { $month 
 fiscal-years-revaluation-rate-input = { $currency } rate
 fiscal-years-revaluation-rate-missing = No closing rate: fetch it, or enter it on the Exchange rates screen.
 fiscal-years-revaluation-rate-default = Rate set by the company: { $rate }. This rate applies to this posting only: closing checks against the rate set by the company.
+fiscal-years-revaluation-rate-empty = Empty rate: enter a rate, or untick the accounts in this currency, to post the entries.
 fiscal-years-revaluation-source-request = manual
 fiscal-years-revaluation-source-afc = FTA
 fiscal-years-revaluation-source-manual = entered rate
@@ -3679,7 +3680,6 @@ reports-ledger-no-movement = No movement in this period. The opening balance rem
 reports-ledger-no-movement-closed = No movement in this period. The fiscal year of the opening balance closes within the period: the balance restarts at zero.
 reports-ledger-empty = No account to display for this period.
 reports-ledger-open-from-balance = See the detail in the general ledger
-reports-ledger-truncated = Only the first { $shown } of { $total } lines are shown. The export contains them all.
 # Story 37-4 — foreign-currency amounts of the reports (the account's currency).
 reports-fx-movement = { $amount } × { $rate } · balance { $balance }
 reports-fx-revaluation-balance = Revaluation at rate { $rate } · balance { $balance }
@@ -4625,6 +4625,19 @@ reports-nav-documents-close = Close
 reports-nav-documents-empty = The document received is empty.
 reports-nav-documents-not-issued = PDF not yet issued: this invoice has no frozen PDF yet; its next download, or its next sending by e-mail, will freeze it.
 reports-nav-ledger-column-documents = Documents
+
+# Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
+reports-ledger-entry-open = View this entry in the general ledger
+reports-ledger-entry-not-shown-absent = The requested entry has no line on this account in this period.
+reports-ledger-load-previous = Load the previous { $count }
+reports-ledger-load-next = Load the next { $count }
+reports-ledger-window-range = Lines { $first } to { $last } of { $total }
+reports-ledger-print-loaded-only = The browser's print contains only the loaded lines; the PDF export contains them all.
+
+# Story 56-3 (Epic 56, D12 récrite le 2026-11-28) — le dialogue des modifications non enregistrées.
+common-unsaved-changes-title = You have unsaved changes
+common-unsaved-changes-stay = Stay on this page
+common-unsaved-changes-leave = Leave without saving
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = number of cells differs from the header

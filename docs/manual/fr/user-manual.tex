@@ -163,6 +163,18 @@ L'interface Kesh est organisée comme suit :
     autres à leur prochain chargement.
 \end{itemize}
 
+\paragraph{Les liens de compte et le bouton \emph{Retour}.} Sur une écriture, une facture ou un avoir, le
+compte d'une ligne ouvre le \textbf{grand livre} de ce compte, les lignes de la pièce surlignées (hors
+brouillon, qui n'a pas encore d'écriture). Le bouton
+\emph{Retour} du navigateur vous ramène à la page d'où vous êtes parti, avec les \textbf{filtres tenus dans son
+adresse} (liste des écritures, des factures, Rapports\ldots) et à la \textbf{même hauteur} de défilement~;
+\emph{Suivant} fait de même dans l'autre sens. Ce que \emph{Retour} ne rend pas~: un dialogue ouvert au moment
+du clic, ni un filtre qui n'est pas dans l'adresse, sauf les bascules des comptes bancaires
+(\S\ref{sec:comptes-bancaires}). La hauteur est bornée si la page a changé de longueur entre-temps, et une page qui se
+vide le temps de recharger ses données peut ne pas la retrouver. Un geste de votre part (molette, touche,
+clic) pendant le rechargement l'emporte~: la page reste où vous l'avez mise. Au grand livre, la ligne
+surlignée prime sur la hauteur mémorisée. Après un \textbf{rechargement} de la page, la hauteur est perdue.
+
 \subsection{Choix de la langue}
 
 Kesh gère le français, l'allemand, l'italien et l'anglais pour les messages du
@@ -250,7 +262,7 @@ Dès que vous avez choisi la langue comptable, Kesh met en place le plan comptab
 
 Vous êtes alors prêt à saisir vos premières écritures.
 
-Les comptes de TVA ne sont pas désignés d'office~: un assujetti les désigne dans \emph{Administration} → \emph{Facturation} (TVA due, impôt préalable, décompte) avant sa première facture avec TVA, sans quoi la validation est refusée («~Configuration incomplète : configurez les paramètres de facturation avant de valider.~»).
+Les comptes de TVA ne sont pas désignés d'office~: un assujetti les désigne dans \emph{Administration} → \emph{Facturation} (TVA due, impôt préalable, décompte) avant sa première facture avec TVA, sans quoi la validation est refusée («~Configuration incomplète : configurez les paramètres de facturation avant de valider.~»). Sur cette page, une icône «~Grand livre~» à côté de chacun des trois comptes de TVA ouvre son grand livre sur l'exercice en cours (le compte affiché, enregistré ou non)~; elle n'apparaît pas tant qu'aucun compte n'est choisi. Un réglage modifié et non enregistré, sur n'importe quel champ de la page, retient tout départ par le dialogue «~Vous avez des modifications non enregistrées~» (\emph{Rester sur la page}, par défaut, ou \emph{Quitter sans enregistrer})~; enregistré, ou remis à sa valeur, il ne retient plus rien. Une déconnexion n'est jamais retenue~: la saisie est perdue.
 
 \begin{keshnote}
 Vous pourrez à tout moment ajouter ou modifier vos comptes bancaires après l'onboarding (\emph{Administration} → \emph{Comptes bancaires}) et adapter votre plan comptable (cf. section \emph{Plan comptable}).
@@ -448,6 +460,8 @@ Le plan comptable est la colonne vertébrale de votre comptabilité. Kesh fourni
 \emph{Administration} → \emph{Plan comptable}. La page affiche tous les comptes organisés selon leur structure hiérarchique :
 
 \keshscreenshot{plan-comptable.png}{Plan comptable PME affiché par classes hiérarchiques.}  % TODO capture: page plan comptable
+
+Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{grand livre}, sur l'exercice en cours --- ou, si aucun exercice ne contient la date du jour, sur le plus récent ---, y compris pour un compte archivé ou non imputable, dont le grand livre peut être vide. Le \emph{Retour} du navigateur ramène au plan comptable, la case \emph{Afficher les archivés} telle que vous l'aviez mise, et à la même hauteur~; un rechargement de la page garde aussi la case.
 
 \begin{itemize}
     \item Classe 1 : Actifs (1000 Caisse, 1020 Banque, 1100 Débiteurs, 1171 Impôt préalable, etc.).
@@ -818,6 +832,10 @@ dès son enregistrement. Elle reste \textbf{modifiable} --- et \textbf{supprimab
 tant que son exercice est ouvert, dans le cadre décrit ci-dessous --- sauf si l'une de ses
 lignes est \textbf{lettrée}~: délettrez-la d'abord (\S\ref{sec:lettrage}).
 
+Sur la fiche d'une écriture, le compte de chaque ligne est un \textbf{lien}~: il ouvre le grand livre de ce
+compte sur l'exercice de l'écriture, les lignes de cette écriture \textbf{surlignées}~; le \emph{Retour} du navigateur vous
+ramène à la fiche, à la même hauteur.
+
 \subsection{Modifier ou supprimer une écriture}\label{sec:modifier-ecriture}
 
 Une erreur de saisie --- débit et crédit inversés, un mauvais compte, une date ou un libellé
@@ -1147,6 +1165,15 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
     \item Statut (brouillon / validée / annulée).
 \end{itemize}
 
+\textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
+fiche, comme la flèche en fin de ligne~; la fiche s'ouvre en lecture, avec son bouton \emph{Modifier} pour
+qui peut écrire. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
+le suit~: elle ouvre le grand livre de ce compte, sur la période des deux dates du filtre si elles sont
+posées toutes deux et dans l'ordre. Sinon --- une seule date posée, aucune, ou \textbf{deux dates
+inversées}, la fin avant le début --- elle l'ouvre sur l'exercice en cours, celui qui contient la date
+du jour, ou à défaut le plus récent~; sans aucun exercice, ou si les exercices ne peuvent être lus, l'icône n'est pas affichée. Le
+\emph{Retour} du navigateur ramène à la liste filtrée.
+
 \textbf{Taper une date dans un filtre.} Depuis la version~0.17.5, ici comme dans la liste des
 factures, l'échéancier et le journal d'audit, un filtre de date ne s'applique qu'une fois la date
 complète, année comprise~: pendant la frappe, la liste garde son
@@ -1195,7 +1222,7 @@ Le panneau ne bloque rien par lui-même~: \textbf{deux contrôles}, marqués \em
     \item[Écritures incohérentes] Des écritures déséquilibrées, à moins de deux lignes, datées hors de leur exercice, ou appartenant à un autre exercice mais datées dans celui-ci. Chaque écriture listée mène à sa fiche.
     \item[Exercice suivant] Aucun exercice ne suit celui-ci~: créez-le pour y passer les écritures de l'année qui vient --- et pour contre-passer vos transitoires au début de cet exercice (\S\ref{sec:transitoires}). Bouton~: \emph{Créer l'exercice suivant}, qui ouvre la création d'un exercice (administrateur et comptable).
     \item[Factures fournisseur en brouillon] Depuis la version~0.17.0~: des factures fournisseur datées dans l'exercice sont restées en \textbf{brouillon}~: jamais validées, leur achat n'est pas en comptabilité (\S\ref{sec:brouillon-fournisseur}). Le panneau nomme les \textbf{vingt premiers} brouillons, par leur numéro interne pour un brouillon qui en a gardé un (\S\ref{sec:numero-interne-fournisseur}), chacun menant à sa fiche, et dit «~… et N autres~» au-delà~; le lien \emph{Ouvrir les brouillons de factures fournisseurs} ouvre la liste des factures fournisseurs \textbf{filtrée sur les brouillons, de tous les exercices} (depuis la version~0.17.2)~: son compte peut donc dépasser celui du contrôle, qui ne compte que les brouillons datés dans l'exercice.
-    \item[Comptes en devise à réévaluer] Depuis la version~0.19.0, exercice multi-devises seulement~: un compte de bilan en devise a, au cours de clôture retenu par la société, un \textbf{écart} non nul --- il n'est pas (ou plus) réévalué ---, ou sa devise n'a \textbf{pas de cours de clôture} alors qu'il porte un solde. Ce contrôle \textbf{bloque}~: le bouton \emph{Clôturer} est désactivé, et la clôture refuse. Le panneau nomme les comptes concernés et, pour un comptable ou un administrateur, \textbf{montre directement l'aperçu} de la réévaluation (\S\ref{sec:reevaluation-devises})~; son bouton \emph{Réévaluer} passe les écritures montrées, puis le panneau relit les contrôles. Un compte \textbf{archivé} à écart non nul compte aussi~: réactivez-le pour le réévaluer. Il en va de même d'un compte rendu \textbf{non imputable} qui porte encore un solde~: l'aperçu le montre sans case à cocher, la clôture le compte~; rendez-le imputable pour le réévaluer. (Un compte en devise mouvementé ne reçoit pas de sous-compte, \S\ref{sec:devise-compte}~: il ne devient donc pas non imputable par ce chemin, d'où il ne pourrait plus revenir.) Un compte que vous ne réévaluez pas (poste non monétaire) bloque la clôture tant que son écart n'est pas nul~: tenez un tel poste sur un compte \textbf{en CHF}.
+    \item[Comptes en devise à réévaluer] Depuis la version~0.19.0, exercice multi-devises seulement~: un compte de bilan en devise a, au cours de clôture retenu par la société, un \textbf{écart} non nul --- il n'est pas (ou plus) réévalué ---, ou sa devise n'a \textbf{pas de cours de clôture} alors qu'il porte un solde. Ce contrôle \textbf{bloque}~: le bouton \emph{Clôturer} est désactivé, et la clôture refuse. Le panneau nomme les comptes concernés --- le numéro et le nom de chacun ouvrent son grand livre sur l'exercice contrôlé~; le lien ferme le panneau, que le \emph{Retour} du navigateur ne rouvre pas --- et, pour un comptable ou un administrateur, \textbf{montre directement l'aperçu} de la réévaluation (\S\ref{sec:reevaluation-devises})~; son bouton \emph{Réévaluer} passe les écritures montrées, puis le panneau relit les contrôles. Un compte \textbf{archivé} à écart non nul compte aussi~: réactivez-le pour le réévaluer. Il en va de même d'un compte rendu \textbf{non imputable} qui porte encore un solde~: l'aperçu le montre sans case à cocher, la clôture le compte~; rendez-le imputable pour le réévaluer. (Un compte en devise mouvementé ne reçoit pas de sous-compte, \S\ref{sec:devise-compte}~: il ne devient donc pas non imputable par ce chemin, d'où il ne pourrait plus revenir.) Un compte que vous ne réévaluez pas (poste non monétaire) bloque la clôture tant que son écart n'est pas nul~: tenez un tel poste sur un compte \textbf{en CHF}.
 \end{description}
 
 \keshscreenshot{rd-controle-cloture.png}{Préparer la clôture : le contrôle bloquant « Comptes en devise à réévaluer » et son aperçu.}
@@ -1339,6 +1366,8 @@ Cette section décrit le réglage, les comptes qu'il demande, le mode des exerci
 \end{itemize}
 
 \paragraph{Le compte de conversion.} Une conversion d'une devise dans une autre (des euros changés en dollars) passera par lui, en deux écritures, après lesquelles il \textbf{revient à zéro}. C'est un compte de \textbf{bilan} (actif ou passif), en CHF, imputable et actif~; il ne peut donc pas être le compte de gains ou de pertes. Aucun plan livré n'en a~: créez-le, par exemple un actif nommé «~Transferts de fonds~», rattaché au groupe 10 \emph{Actifs circulants}. Un solde qui y reste signale une conversion inachevée.
+
+\paragraph{Le grand livre d'un compte de change.} À côté de chacun des trois sélecteurs, une icône «~Grand livre~» ouvre le grand livre du compte qu'affiche le sélecteur, enregistré ou non, sur l'exercice en cours~; elle est offerte à tous les rôles, le sélecteur fût-il en lecture seule, et n'apparaît pas tant qu'aucun compte n'est choisi. Sur la page \emph{Paramètres}, une saisie modifiée et non enregistrée --- un compte de change, un bloc de la société en cours de modification, la durée de session, une date ou un motif du verrou de période --- retient tout départ de la page (l'icône, un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut, garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Remise à sa valeur, ou enregistrée, elle ne retient plus rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
 
 \paragraph{Changer de compte.} Les contrôles ne portent que sur le compte que vous \textbf{changez}~: un compte resté en place, devenu invalide entre-temps, n'empêche pas d'enregistrer l'autre. Un refus nomme le compte et le motif --- introuvable, archivé, non imputable, mauvais type, tenu en devise, compte de chiffre d'affaires.
 
@@ -1502,7 +1531,7 @@ L'exercice peut avoir n'importe quelle durée~: c'est toujours le dernier jour, 
 
 Le champ du cours d'une devise qui a un cours se modifie~: le cours modifié vaut \textbf{pour cette passation seulement} (source «~manuel~» à l'audit), il n'écrit aucun cours saisi~; le cours retenu par la société reste affiché sous le champ. \keshAttention\ \emph{La clôture vérifie au cours retenu par la société~: une réévaluation passée à un autre cours laisse le contrôle de clôture en attention. Pour clôturer à ce cours, saisissez-le à l'écran} Cours de change \emph{--- ou, s'il est le cours publié du jour de clôture, récupérez-le~; la passation suivante n'ajoute alors que le résidu.}
 
-\paragraph{L'aperçu.} Une ligne par compte~: numéro et nom (lien vers son grand livre), solde en devise, CHF actuel, cours, CHF cible, \textbf{réévaluations déjà passées} dans l'exercice (leur valeur cumulée et des liens vers leurs écritures), \textbf{nouvelle valeur cumulée} et écart~; puis l'écriture prévue et sa contrepartie --- les comptes de différence \textbf{propres} du compte s'il en a (\S\ref{sec:multi-devises-comptes}), sinon ceux de la société (\emph{comptes propres} ou \emph{réglage de la société}). Les totaux des gains et des pertes suivent. Chaque compte se coche ou se décoche~; un compte archivé est grisé. Ce que la passation refuserait (exercice antérieur ouvert, période verrouillée, compte de différence invalide) s'affiche sous le tableau, et \emph{Passer les écritures} reste désactivé.
+\paragraph{L'aperçu.} Une ligne par compte~: numéro et nom (lien vers son grand livre), solde en devise, CHF actuel, cours, CHF cible, \textbf{réévaluations déjà passées} dans l'exercice (leur valeur cumulée et des liens vers leurs écritures), \textbf{nouvelle valeur cumulée} et écart~; puis l'écriture prévue et sa contrepartie --- les comptes de différence \textbf{propres} du compte s'il en a (\S\ref{sec:multi-devises-comptes}), sinon ceux de la société (\emph{comptes propres} ou \emph{réglage de la société}). Les totaux des gains et des pertes suivent. Chaque compte se coche ou se décoche~; un compte archivé est grisé. Ce que la passation refuserait (exercice antérieur ouvert, période verrouillée, compte de différence invalide) s'affiche sous le tableau, et \emph{Passer les écritures} reste désactivé. Des cours ou des cases \textbf{modifiés} et non passés retiennent tout départ de la page --- le lien d'un compte vers son grand livre, le menu, le \emph{Retour} du navigateur --- par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie et la réévaluation ouverte~; \emph{Quitter sans enregistrer} part sans elle. Un cours \textbf{effacé} compte comme modifié~: il retient lui aussi, la relecture de l'aperçu ne le remplit pas, et \emph{Passer les écritures} reste désactivé tant qu'un compte coché a son cours vide, ce que dit un avis sous le champ --- retapez un cours, décochez le compte, ou, si \emph{Récupérer le cours du \ldots} est proposé (cours du jour de clôture remplacé par le cours mensuel), récupérez-le~: il remplit le champ vide. Remis à leurs valeurs, ou la réévaluation passée, ils ne retiennent plus rien. Fermer la réévaluation par son bouton \emph{Fermer} n'est pas retenu~: les cours saisis sont alors perdus.
 
 \keshscreenshot{rd-reevaluation-apercu.png}{Réévaluer les devises : cours de clôture proposé, solde en devise, CHF actuel et cible, écart et écriture prévue.}
 
@@ -1733,7 +1762,7 @@ Une facture passe par trois états :
 
 \begin{enumerate}
     \item \textbf{Brouillon} : modification libre, n'apparaît pas dans les rapports. Un brouillon n'a en général \emph{pas} de numéro --- sauf s'il vient d'être \textbf{dévalidé}, auquel cas il \textbf{conserve} celui qu'il portait, et le reprendra à la revalidation (cf. \S\ref{sec:suppression-facture}).
-    \item \textbf{Validée} : numéro définitif attribué, PDF QR Bill disponible (figé au premier téléchargement ou envoi), écriture comptable créée automatiquement (Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises + 2200 TVA due), et \textbf{comptes de produit figés}. Une facture validée n'est plus modifiable : le compte de chaque ligne reste néanmoins \textbf{consultable} dans la colonne « Compte de produit » de l'écran de détail, où les lignes suivant le compte par défaut de la société l'affichent avec la mention \emph{(défaut)}. C'est le moyen de contrôler la ventilation sans avoir à ouvrir l'écriture comptable et à la relire à l'envers.
+    \item \textbf{Validée} : numéro définitif attribué, PDF QR Bill disponible (figé au premier téléchargement ou envoi), écriture comptable créée automatiquement (Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises + 2200 TVA due), et \textbf{comptes de produit figés}. Une facture validée n'est plus modifiable : le compte de chaque ligne reste néanmoins \textbf{consultable} dans la colonne « Compte de produit » de l'écran de détail~: le compte inscrit à la validation, ou un tiret~(«~---~») pour une ligne restée sans compte. La mention \emph{(défaut)} n'apparaît que sur un \textbf{brouillon}, pour une ligne qui suivra le compte par défaut de la société. C'est le moyen de contrôler la ventilation sans avoir à ouvrir l'écriture comptable et à la relire à l'envers~: le compte de chaque ligne est un \textbf{lien} vers son grand livre, sur l'exercice de la date de la facture, où les lignes de l'écriture de la facture sont \textbf{surlignées} (sur un brouillon, sans écriture, le grand livre s'ouvre sans surlignage~; un brouillon daté hors de tout exercice garde ses comptes en texte, sans lien). Un tiret («~---~») reste du texte, sans lien.
     \item \textbf{Payée} : \textbf{soldée} par un ou plusieurs règlements --- enregistrés à la main
           depuis la fiche, ou par le rapprochement d'une transaction bancaire entrante
           (\S\ref{sec:reglement-client}). Une facture réglée en partie reste \emph{validée}, avec
@@ -2190,7 +2219,7 @@ Un avoir (note de crédit) annule une facture validée : c'est le moyen \textbf{
     \item bascule la facture d'origine au statut \textbf{« annulée »} (sa propre écriture reste intacte, hors la marque de lettrage, qui la rattache à l'avoir).
 \end{itemize}
 
-L'avoir est consultable dans \emph{Avoirs} (menu \emph{Quotidien}), avec un \textbf{PDF « Avoir »} téléchargeable (mention « Avoir », référence à la facture d'origine, sans section QR de paiement). Le \emph{Décompte TVA} de la période tient compte de l'annulation (la TVA de la facture annulée est exclue).
+L'avoir est consultable dans \emph{Avoirs} (menu \emph{Quotidien}), avec un \textbf{PDF « Avoir »} téléchargeable (mention « Avoir », référence à la facture d'origine, sans section QR de paiement). Sur sa fiche, le compte de produit de chaque ligne est un \textbf{lien} vers son grand livre, sur l'exercice de la date de l'avoir, les lignes de l'écriture de contre-passation \textbf{surlignées}~; une ligne sans compte affiche un tiret, sans lien. Le \emph{Décompte TVA} de la période tient compte de l'annulation (la TVA de la facture annulée est exclue).
 
 \begin{keshwarning}
 \textbf{Avoir refusé : « la facture porte un règlement ».} Un avoir annule \emph{toute} la facture. Si
@@ -3199,6 +3228,8 @@ Les comptes bancaires de la société se gèrent dans \emph{Administration} → 
     \item la case \textbf{compte principal} : c'est ce compte que porte la QR-facture~;
     \item à la création, un \textbf{solde d'ouverture} facultatif, dès qu'un compte comptable est lié (\S\ref{sec:solde-ouverture-compte-bancaire}).
 \end{itemize}
+
+Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même archivé (il s'affiche alors par son numéro interne, «~\#12~»)~; «~Non configuré~» n'est pas un lien. Le \emph{Retour} du navigateur ramène à la page, avec ses bascules \emph{Afficher les comptes clos} et \emph{Afficher les archivés} telles que vous les aviez mises, et à la même hauteur~; un rechargement de la page les garde aussi. Un formulaire de création, de modification, de lien ou de solde d'ouverture \textbf{modifié} et non enregistré retient tout départ de la page (un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Un formulaire ouvert sans rien changer, ou remis à ses valeurs, ne retient rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
 
 \subsection{La description d'un compte}
 
@@ -4223,7 +4254,7 @@ Exemple : le loyer est prélevé chaque mois par la régie. Une règle «~Loyer~
 
 \subsubsection{Application des règles}
 
-Au rapprochement d'un compte bancaire, une règle ne s'applique qu'aux transactions en CHF (la page PayPal l'applique aussi aux transactions en devise de ses comptes, \S\ref{sec:comptes-paypal}), et seulement quand \textbf{aucune facture} n'est candidate pour la transaction --- ni désignée, par la référence du paiement ou le nom de son client, alors que le paiement la dépasse de quelques centimes (\S\ref{sec:algorithme-matching}). Pour un débit, une facture fournisseur validée et non payée d'un total égal au débit à 5 centimes près, désignée par la référence du paiement ou le nom de son fournisseur, masque aussi la règle, de même qu'une facture du montant exact dans un lot de paiement en cours sur ce compte (\S\ref{sec:matching-fournisseur}). Une dépense \textbf{déjà réglée} par un autre chemin ne la masque \textbf{pas}~: n'acceptez pas la règle, rattachez la transaction à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Depuis la version~0.14.0, l'\textbf{acceptation} d'une règle est refusée quand une facture fournisseur candidate, une facture fournisseur d'un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes la défend~: rechargez la page et traitez la facture --- acceptez la facture fournisseur proposée, ou, pour un crédit, enregistrez le règlement depuis la fiche de la facture client puis rattachez-y la transaction (\S\ref{sec:rattacher-reglement}). \emph{Écriture manuelle} ne convient que si la transaction ne règle \textbf{aucune} facture saisie et n'est comptabilisée par \textbf{aucune} écriture~: sinon la charge ou le produit serait compté deux fois --- rattachez-la plutôt à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Les règles actives sont essayées par \textbf{priorité croissante}, puis de la plus ancienne à la plus récente~; \textbf{seule la première} qui correspond est proposée. La colonne \emph{Appliquée} compte les acceptations.
+Au rapprochement d'un compte bancaire, une règle ne s'applique qu'aux transactions en CHF (la page PayPal l'applique aussi aux transactions en devise de ses comptes, \S\ref{sec:comptes-paypal}), et seulement quand \textbf{aucune facture} n'est candidate pour la transaction --- ni désignée, par la référence du paiement ou le nom de son client, alors que le paiement la dépasse de quelques centimes (\S\ref{sec:algorithme-matching}). Pour un débit, une facture fournisseur validée et non payée d'un total égal au débit à 5 centimes près, désignée par la référence du paiement ou le nom de son fournisseur, masque aussi la règle, de même qu'une facture du montant exact dans un lot de paiement en cours sur ce compte (\S\ref{sec:matching-fournisseur}). Une dépense \textbf{déjà réglée} par un autre chemin ne la masque \textbf{pas}~: n'acceptez pas la règle, rattachez la transaction à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Depuis la version~0.14.0, l'\textbf{acceptation} d'une règle est refusée quand une facture fournisseur candidate, une facture fournisseur d'un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes la défend~: rechargez la page et traitez la facture --- acceptez la facture fournisseur proposée, ou, pour un crédit, enregistrez le règlement depuis la fiche de la facture client puis rattachez-y la transaction (\S\ref{sec:rattacher-reglement}). \emph{Écriture manuelle} ne convient que si la transaction ne règle \textbf{aucune} facture saisie et n'est comptabilisée par \textbf{aucune} écriture~: sinon la charge ou le produit serait compté deux fois --- rattachez-la plutôt à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Les règles actives sont essayées par \textbf{priorité croissante}, puis de la plus ancienne à la plus récente~; \textbf{seule la première} qui correspond est proposée. La colonne \emph{Appliquée} compte les acceptations. Dans la réconciliation, le compte de contrepartie d'une proposition par règle ouvre le \textbf{grand livre} de ce compte sur l'exercice de la transaction --- celui de sa date de valeur, à défaut de sa date de comptabilisation, la date que prendra l'écriture~; le \emph{Retour} du navigateur ramène à la réconciliation. Dans la liste des règles, le compte de contrepartie de chaque règle ouvre de même son grand livre, sur l'exercice en cours.
 
 \subsubsection{Désactiver, archiver, réactiver}
 
@@ -4285,6 +4316,9 @@ l'annulation.
 (\S\ref{sec:reglement-groupe}) s'annule \textbf{en entier} --- jamais une facture seule. La
 confirmation liste ses factures, qui redeviendront toutes à régler (ou, pour des factures
 fournisseur, validées, à payer), et nomme l'écart et son compte, contre-passés avec l'écriture.
+Le compte de l'écart ouvre le \textbf{grand livre} de ce compte sur l'exercice de l'écriture du
+règlement (datée de la date de valeur), cette écriture surlignée~; le \emph{Retour} du navigateur ramène à la page,
+le dialogue fermé.
 Quand l'annulation est refusée à cause d'\textbf{une} de ses factures --- créditée, soldée, ou
 lettrage figé ---, Kesh nomme cette facture («~Une des factures de ce rapprochement, \ldots~»).
 
@@ -4387,13 +4421,16 @@ Un groupe a l'une de trois origines, que sa vue nomme~:
 \emph{Mensuel} → \emph{Postes ouverts}. Choisissez un \textbf{compte} --- seuls les comptes
 lettrables sont proposés, archivés compris, signalés comme tels --- et une \textbf{date},
 aujourd'hui par défaut. L'adresse de la page garde le compte, la date et le groupe ouvert~: un
-signet, ou un rechargement, retrouve la même vue.
+signet, ou un rechargement, retrouve la même vue. Une \textbf{icône de livre}, à côté du compte
+choisi, ouvre son grand livre sur l'exercice qui contient la date.
 
 L'écran rappelle sa frontière en tête~: \emph{«~Cet écran solde entre elles les lignes des
 comptes de tiers et de passage. Le rapprochement des relevés bancaires se fait dans Mensuel →
 Réconciliation~; les comptes bancaires n'apparaissent pas ici.~»}
 
-Chaque ligne ouverte dit sa date, son écriture (exercice et numéro), son journal, son libellé,
+Chaque ligne ouverte dit sa date, son écriture (exercice et numéro, en lien~: la fiche de l'écriture
+s'ouvre en lecture, la ligne du poste \textbf{surlignée}~; de même dans un groupe de lettrage et dans
+les rapprochements proposés~; le \emph{Retour} du navigateur ramène à l'écran, au même compte et à la même date, mais sur la première page de la liste et sans les lignes cochées), son journal, son libellé,
 sa \textbf{pièce} --- facture, avoir, facture fournisseur (par son numéro interne, à défaut celui du fournisseur), règlement, transaction bancaire, en
 lien vers sa fiche quand elle en a une ---, son débit ou son crédit, et son \textbf{motif}, sur
 deux lignes~:
@@ -4468,7 +4505,9 @@ contre-passation, reviennent ouvertes \textbf{sans pièce} --- le règlement n'e
 Un groupe s'ouvre par son \textbf{code}, de partout où il s'affiche~: le message qui suit un
 lettrage, le motif «~lettrée après cette date~» de la liste, la colonne \textbf{Lettrage} de la
 fiche d'une écriture et du Grand livre (\S\ref{sec:grand-livre}), et le motif d'une écriture
-que son lettrage empêche de modifier. La vue du groupe dit son compte, son origine et ses
+que son lettrage empêche de modifier. La vue du groupe dit son compte --- un lien qui ouvre le
+\textbf{grand livre} du compte sur l'exercice de la dernière écriture du groupe, cette écriture
+surlignée~; le \emph{Retour} du navigateur ramène aux postes ouverts, le groupe ouvert ---, son origine et ses
 lignes, avec leur pièce~; ouvert hors de la liste de son compte (depuis un lien), il offre le bouton \emph{Afficher les
 postes ouverts de ce compte}, qui ramène à la liste.
 
@@ -4887,6 +4926,26 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           comptes sont affichés. Le retour arrière du navigateur ramène au rapport d'où vous veniez,
           avec son exercice et sa période, sans le recharger. Un lien se reconnaît à son
           soulignement léger, sans compter sur la couleur.
+    \item \textbf{Une écriture surlignée.} Sur le grand livre \textbf{d'un compte}, l'adresse peut
+          désigner une écriture~: ses lignes y sont \textbf{surlignées} --- un fond soutenu qui
+          s'estompe vers un fond pâle, et une bordure à gauche qui reste --- et la première est
+          amenée au centre de l'écran. Si l'écriture n'a pas de ligne sur ce compte dans la période,
+          un avis le dit. Un nouveau choix (compte, période, exercice, comptes sans mouvement) ou un
+          clic sur un onglet retire le surlignage~; le retour arrière vers une telle adresse le
+          rétablit.
+    \item \textbf{La pièce ouvre l'écriture.} Le numéro de pièce d'une ligne est un lien vers la
+          fiche de l'écriture, en lecture, cette ligne surlignée et, sur une longue écriture,
+          amenée au centre de l'écran. Sur le grand livre d'un compte,
+          le \emph{Retour} du navigateur ramène aux lignes de cette écriture sur ce compte,
+          surlignées, la première au centre de l'écran, le curseur sur sa pièce~; un second
+          \emph{Retour}, à la page d'avant le grand livre. (Le bouton \emph{Retour} en tête de la
+          fiche de l'écriture, lui, mène à la liste des écritures.)
+    \item \textbf{Lignes chargées.} Le grand livre s'ouvre sur \textbf{500 lignes par compte} au plus~:
+          ouvert sur une écriture, les lignes qui l'entourent~; sinon, les premières. Il n'y a pas
+          d'autre limite~: au-dessus
+          du tableau, \emph{Charger les 250 précédentes}~; en dessous, \emph{Charger les 250
+          suivantes} (ou le reste, s'il en manque moins)~; et «~Lignes N à M sur T~» dit lesquelles
+          sont affichées. Charger des lignes ne change pas l'adresse.
     \item \textbf{Lettrage.} La colonne \emph{Lettrage} porte le \textbf{code} du groupe d'une
           ligne lettrée, en lien vers ce groupe~; une ligne ouverte l'a vide
           (\S\ref{sec:lettrage}). L'en-tête d'un compte lettrable porte le lien
@@ -4905,9 +4964,9 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
 \end{itemize}
 
 \begin{keshnote}
-L'écran s'arrête à \textbf{500 lignes par compte} et le dit quand il tronque. \textbf{Les
-exports, eux, ne sont jamais tronqués} : c'est le fichier produit qui vaut présentation des
-livres.
+L'écran ne montre que les \textbf{lignes chargées}, et l'\textbf{impression du navigateur} aussi~: la
+page le rappelle à côté du bouton PDF. \textbf{Les exports, eux, contiennent toutes les lignes}~: c'est
+le fichier produit qui vaut présentation des livres.
 \end{keshnote}
 
 \subsection{Les rapports d'une société multi-devises}\label{sec:rapports-devise}
@@ -4983,7 +5042,7 @@ Les factures dont les rappels sont \textbf{suspendus restent comptées} dans la 
 
 \subsection{Journal des écritures}
 
-\emph{Mensuel} → \emph{Rapports} → \emph{Journaux}. Liste chronologique de toutes les écritures de la période sélectionnée. Vue brute, idéale pour audit ou contrôle. Le numéro de compte de chaque ligne ouvre le grand livre de ce compte sur la période du journal (\S\ref{sec:grand-livre}).
+\emph{Mensuel} → \emph{Rapports} → \emph{Journaux}. Liste chronologique de toutes les écritures de la période sélectionnée. Vue brute, idéale pour audit ou contrôle. Le numéro de compte de chaque ligne ouvre le grand livre de ce compte sur la période du journal (\S\ref{sec:grand-livre}), et le numéro d'une écriture («~\#12~») ouvre sa fiche, en lecture.
 
 \paragraph{Les justificatifs d'une écriture.}\label{sec:journal-justificatifs} Une écriture qui a un justificatif porte, à côté de son numéro, une \textbf{icône de document}~; un clic l'ouvre dans la visionneuse, sans passer par l'écriture ni par la pièce. Les justificatifs sont le \textbf{PDF de la facture} (l'écriture de vente), le \textbf{PDF de l'avoir}, et le \textbf{document de la facture fournisseur} (son achat)~; l'écriture d'un \textbf{règlement} montre la ou les factures qu'il règle, client ou fournisseur. Avec un seul justificatif, la visionneuse l'ouvre directement~; avec plusieurs, leur liste paraît en haut, et un clic dans la liste change le document affiché. Une facture dont le PDF n'est pas encore émis n'est pas affichée~: la visionneuse dit «~PDF pas encore émis~» --- l'ouvrir depuis les rapports \textbf{ne la fige pas} (\S\ref{sec:pdf-fige}). La visionneuse se ferme par \emph{Fermer}, par un clic à côté ou par la touche Échap~; Échap reste sans effet quand le curseur est dans le PDF lui-même (cliquez à côté ou sur \emph{Fermer}). Le Grand livre porte la même icône sur ses lignes (\S\ref{sec:grand-livre}).
 
@@ -5053,9 +5112,10 @@ que la concordance annuelle exige (art.~72 al.~1 LTVA), et Kesh ne l'outille pas
 
 \paragraph{Naviguer dans les rapports.} L'onglet, l'exercice, la période, la présentation du bilan, du compte de
 résultat et de la balance (hiérarchie, niveau, sous-totaux, groupes ouverts ou fermés à la main) et, au grand
-livre, le compte et les comptes sans mouvement suivent l'adresse de la page, si bien que le retour arrière et l'avance du navigateur les
+livre, le compte, les comptes sans mouvement et l'écriture surlignée suivent l'adresse de la page, si bien que le retour arrière et l'avance du navigateur les
 retrouvent~: chaque clic sur un onglet est une étape de l'historique (les flèches du clavier, elles, n'en ajoutent
-pas), et un rapport déjà affiché revient sans être rechargé. L'adresse se copie~: ouverte par un utilisateur
+pas), et un rapport déjà affiché revient sans être rechargé --- sauf, au grand livre, si l'écriture désignée n'est pas parmi
+ses lignes chargées et n'y a pas déjà été cherchée~: il est alors redemandé autour d'elle. L'adresse se copie~: ouverte par un utilisateur
 connecté, ou rechargée, elle rouvre le même rapport avec ses réglages, sans autre geste. Elle retient le dernier
 rapport chargé, non des dates tapées et pas encore confirmées~; les rapports par compte analytique n'y portent
 que leur onglet. Arriver par le retour arrière ou par un lien pendant le chargement d'un autre rapport~: si le
@@ -5229,7 +5289,10 @@ en vue par \textbf{exercice} ou \textbf{cumulée depuis l'origine} du compte ana
 \begin{itemize}
     \item \textbf{Dépenses par compte analytique} — toutes les charges taguées, groupées par
           sous-compte analytique puis par compte, avec sous-totaux et total. Chaque compte se
-          \textbf{déplie} pour afficher les écritures qui le composent (drill-down).
+          \textbf{déplie} pour afficher les écritures qui le composent (drill-down)~; le numéro
+          («~\#12~») de chacune ouvre sa fiche, en lecture. Une \textbf{icône de livre}, à côté de
+          chaque compte, ouvre son grand livre sur la période du rapport affiché (en vue cumulée,
+          sur l'exercice en cours).
           Idéal pour préparer une déclaration fiscale sans rien oublier.
     \item \textbf{Rendement par compte analytique} — \textbf{coût investi} (charges + actifs immobilisés
           ; la trésorerie banque/caisse en est exclue pour ne pas gonfler le coût),

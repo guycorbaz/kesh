@@ -33,11 +33,11 @@ vi.mock('svelte-sonner', () => ({
 	toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-const fetchAccountsMock = vi.fn<() => Promise<AccountResponse[]>>();
+const fetchAccountsMock = vi.fn<(includeArchived?: boolean) => Promise<AccountResponse[]>>();
 const updateAccountMock = vi.fn();
 const archiveAccountMock = vi.fn();
 vi.mock('$lib/features/accounts/accounts.api', () => ({
-	fetchAccounts: () => fetchAccountsMock(),
+	fetchAccounts: (includeArchived?: boolean) => fetchAccountsMock(includeArchived),
 	updateAccount: (id: number, req: unknown) => updateAccountMock(id, req),
 	createAccount: vi.fn(),
 	archiveAccount: (id: number, req: unknown) => archiveAccountMock(id, req),
@@ -45,11 +45,20 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 }));
 // Story 37-1 : la page lit la société (multi-devises) ; ici, une lecture qui
 // échoue laisse l'écran du mono-devise, celui que ces tests exercent.
+const company = vi.hoisted(() => ({ reads: 0 }));
 vi.mock('$lib/features/settings/settings.api', () => ({
-	fetchCompanyCurrent: () => Promise.reject(new Error('non simulée')),
+	fetchCompanyCurrent: () => {
+		company.reads += 1;
+		return Promise.reject(new Error('non simulée'));
+	},
 }));
+// Story 56-4 (AC-1) — le lien de chaque compte résout l'exercice du jour par la liste des exercices
+// (`link-period.ts`, qui ne lit que `listFiscalYears`).
+const fy = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fy.list() }));
 
 import Page from './+page.svelte';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 
 function account(overrides: Partial<AccountResponse> = {}): AccountResponse {
 	return {
@@ -95,10 +104,16 @@ async function openEditAndSubmit() {
 	await fireEvent.click(submit);
 }
 
+/** L'exercice que résout `{ today: true }` (celui du jour, sinon le plus récent). */
+const EXERCICE = { id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' };
+
 beforeEach(() => {
 	fetchAccountsMock.mockReset();
 	updateAccountMock.mockReset();
 	fetchAccountsMock.mockResolvedValue([account()]);
+	resetLinkPeriodCache();
+	fy.list.mockReset();
+	fy.list.mockResolvedValue([EXERCICE]);
 	authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
 });
 
@@ -352,5 +367,134 @@ describe('retypage d’un compte lié à un compte bancaire', () => {
 		await openEditAndSubmit();
 		expect((await screen.findByRole('alert')).textContent).toContain('Visa — Personnel');
 		expect(screen.queryByTestId('account-retype-dialog-confirm')).toBeNull();
+	});
+});
+
+/** Une promesse tenue en suspens, résolue à la demande. */
+function deferred<T>() {
+	let resolve!: (v: T) => void;
+	const promise = new Promise<T>((r) => (resolve = r));
+	return { promise, resolve };
+}
+
+const GRAND_LIVRE = (id: number) =>
+	`/reports?tab=general-ledger&accountId=${id}&from=2026-01-01&to=2026-12-31`;
+
+describe('Story 56-4 (AC-1) — un compte du plan comptable ouvre son grand livre de l’exercice courant', () => {
+	it('le numéro et le nom forment le lien, avec leurs `data-testid` et leur mise en forme (mutation : pas de lien)', async () => {
+		render(Page);
+		// Le repli rend les mêmes `<span>` sans lien, puis le lien les remplace : l'élément se relit.
+		const lien = () => screen.getByTestId('account-row-6500-number').closest('a');
+		await waitFor(() => expect(lien()).not.toBeNull());
+		const a = lien()!;
+		const numero = screen.getByTestId('account-row-6500-number');
+		expect(a.getAttribute('href')).toBe(GRAND_LIVRE(42));
+		expect(a.getAttribute('title')).toBe('Voir le détail dans le grand livre');
+		// Les deux `<span>` d'aujourd'hui sont le contenu du lien, avec leurs classes.
+		expect(screen.getByTestId('account-row-6500-name').closest('a')).toBe(a);
+		expect(numero.className).toContain('font-mono');
+		expect(screen.getByTestId('account-row-6500-name').className).toContain('truncate');
+		// Le `gap-3` et la troncature restent possibles : le lien est un conteneur flexible.
+		for (const c of ['flex', 'items-center', 'gap-3', 'min-w-0']) expect(a.className.split(' ')).toContain(c);
+		expect(screen.getByTestId('account-row-6500-name').textContent).toBe('Frais de bureau');
+	});
+
+	it('un compte archivé est lié aussi (son grand livre existe)', async () => {
+		fetchAccountsMock.mockResolvedValue([account({ id: 77, number: '6510', name: 'Ancien', active: false })]);
+		render(Page);
+		await waitFor(() =>
+			expect(screen.getByTestId('account-row-6510-number').closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(77)),
+		);
+	});
+
+	it('un compte non imputable est lié aussi (il peut porter un solde)', async () => {
+		fetchAccountsMock.mockResolvedValue([account({ id: 78, number: '6000', name: 'Groupe', postable: false })]);
+		render(Page);
+		await waitFor(() =>
+			expect(screen.getByTestId('account-row-6000-number').closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(78)),
+		);
+	});
+
+	it('une espace sépare le numéro du nom, dans le repli sans lien comme dans le lien (revue P1, R1-5 ; mutation : `<span>` accolés)', async () => {
+		const exercices = deferred<unknown[]>();
+		fy.list.mockReturnValue(exercices.promise);
+		render(Page);
+		const numero = await screen.findByTestId('account-row-6500-number');
+		// Le repli : un `<span>` en ligne, où « 6500Frais de bureau » se lirait accolé.
+		expect(numero.parentElement!.textContent).toBe('6500 Frais de bureau');
+		exercices.resolve([EXERCICE]);
+		await waitFor(() => expect(screen.getByTestId('account-row-6500-number').closest('a')).not.toBeNull());
+		expect(screen.getByTestId('account-row-6500-number').closest('a')!.textContent).toBe('6500 Frais de bureau');
+	});
+
+	it('avant la résolution de l’exercice : les `data-testid` sont là, sans `<a>` ; puis le lien', async () => {
+		const exercices = deferred<unknown[]>();
+		fy.list.mockReturnValue(exercices.promise);
+		render(Page);
+		await screen.findByTestId('account-row-6500-number');
+		expect(screen.getByTestId('account-row-6500-name')).toBeTruthy();
+		expect(screen.getByTestId('account-row-6500').querySelector('a')).toBeNull();
+		exercices.resolve([EXERCICE]);
+		await waitFor(() =>
+			expect(screen.getByTestId('account-row-6500-number').closest('a')?.getAttribute('href')).toBe(GRAND_LIVRE(42)),
+		);
+	});
+});
+
+describe('Story 56-4 (AC-2) — le filtre « archivés » revient au Retour (`snapshot`)', () => {
+	type Snap = { capture: () => unknown; restore: (v: unknown) => void };
+	const snapOf = (r: { component: unknown }) => (r.component as { snapshot: Snap }).snapshot;
+	const ARCHIVE = account({ id: 77, number: '6510', name: 'Ancien', active: false });
+
+	it('capture rend la case', async () => {
+		const r = render(Page);
+		await screen.findByTestId('account-row-6500');
+		expect(snapOf(r).capture()).toEqual({ showArchived: false });
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		expect(snapOf(r).capture()).toEqual({ showArchived: true });
+	});
+
+	it('cocher « Afficher les archivés » ne lance qu’une lecture (revue P1, issue 2 du Dev Agent Record ; mutation : `onchange` qui relit aussi)', async () => {
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledTimes(1));
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledWith(true));
+		await new Promise((res) => setTimeout(res, 0));
+		expect(fetchAccountsMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('cocher « Afficher les archivés » ne relit pas la société (revue P2, R2-2 ; mutation : société lue dans l’effet de la liste)', async () => {
+		company.reads = 0;
+		render(Page);
+		await screen.findByTestId('account-row-6500');
+		await waitFor(() => expect(company.reads).toBe(1));
+		await fireEvent.click(screen.getByTestId('account-show-archived-toggle'));
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledWith(true));
+		await new Promise((res) => setTimeout(res, 0));
+		expect(company.reads).toBe(1);
+	});
+
+	it('restore({ showArchived: true }) coche la case et recharge avec les archivés (mutation : restore sans effet)', async () => {
+		fetchAccountsMock.mockImplementation(async (a) => (a ? [account(), ARCHIVE] : [account()]));
+		const r = render(Page);
+		await screen.findByTestId('account-row-6500');
+		snapOf(r).restore({ showArchived: true });
+		expect(await screen.findByTestId('account-row-6510')).toBeTruthy();
+		expect(fetchAccountsMock).toHaveBeenCalledWith(true);
+		expect((screen.getByTestId('account-show-archived-toggle') as HTMLInputElement).checked).toBe(true);
+	});
+
+	it('la réponse du montage, arrivée APRÈS celle du restore, est ignorée (mutation : numéro de séquence retiré)', async () => {
+		const montage = deferred<AccountResponse[]>();
+		const retour = deferred<AccountResponse[]>();
+		fetchAccountsMock.mockImplementation((a) => (a ? retour.promise : montage.promise));
+		const r = render(Page);
+		snapOf(r).restore({ showArchived: true });
+		retour.resolve([account(), ARCHIVE]);
+		expect(await screen.findByTestId('account-row-6510')).toBeTruthy();
+		montage.resolve([account()]);
+		await new Promise((res) => setTimeout(res, 0));
+		expect(screen.queryByTestId('account-row-6510')).not.toBeNull();
 	});
 });

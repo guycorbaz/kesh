@@ -36,6 +36,7 @@
 	import { isPlausibleEmail } from '$lib/shared/utils/email';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { dayBefore, todayInZurich } from '$lib/shared/utils/local-date';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 	// ⚠️ Le troisième argument porte les variables Fluent. Il passe par
 	// `i18nMsg` et JAMAIS par un `.replace()` maison : le backend pré-résout
@@ -743,6 +744,32 @@
 			lockBusy = false;
 		}
 	}
+
+	/**
+	 * Story 56-4 (AC-9, D12) — la page porte l'icône « Grand livre » des comptes de change (section des
+	 * devises) : une saisie non enregistrée, dans n'importe quelle section, retient tout départ par le
+	 * dialogue de confirmation. Chaque section garde sur sa propre référence :
+	 * - un bloc de la société **en édition** (nom, courriel, contact, adresse), sur la base qu'il tient déjà
+	 *   (`*Base`, relevée à l'ouverture et reprise après un 409), comparée par `sameBlockValues` ; fermer ou
+	 *   enregistrer le bloc lève sa garde ;
+	 * - le verrou des livres, dont les champs commencent vides : « modifié » veut dire « non vide », pour les
+	 *   seuls champs visibles (la date du verrou, et la date et le motif du déverrouillage quand leur panneau
+	 *   est ouvert) ; la pose et la levée réussies vident leurs champs ;
+	 * - la section des devises et la durée de session gardent chacune dans leur composant.
+	 */
+	function companyBlocksDirty(): boolean {
+		return (
+			(nameEditing && !sameBlockValues(nameBase, { name: nameValue }, NAME_FIELDS)) ||
+			(emailEditing && !sameBlockValues(emailBase, { email: emailValue }, EMAIL_FIELDS)) ||
+			(contactEditing &&
+				!sameBlockValues(contactBase, { phone: phoneValue, website: websiteValue }, CONTACT_FIELDS)) ||
+			(addressEditing && !sameBlockValues(addressBase, addressForm, ADDRESS_FIELDS, ADDRESS_NORMALIZERS))
+		);
+	}
+	function booksLockDirty(): boolean {
+		return lockThrough !== '' || (showUnlock && (unlockThrough !== '' || unlockMotif !== ''));
+	}
+	guardUnsavedChanges({ isDirty: () => companyBlocksDirty() || booksLockDirty() });
 
 </script>
 

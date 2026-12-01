@@ -1321,6 +1321,16 @@ const ATTENDU = {
 	// Fusion de pr/46-rapports-groupes-v2 (ecf6cf835, main avec les Epics 39 et 40, garde de la 46-5) dans
 	// epic/55-navigation (2026-11-26) : les deux côtés gardés ; 3958 (pr/46) + 7 (Epic 55, 3789 → 3796 de son côté)
 	// = **3965**, confirmé par la garde (`kesh-gate-logs/s55-revue/fusion/gardes-1.log`).
+	// Story 56-1 (2026-11-28) : **3970** relevé par la garde (« expected 3970 to be 3965 »,
+	// `kesh-gate-logs/s56-1/front-1/front-test-unit.log`) — six appels neufs de l'Epic 56 (titre de l'écriture,
+	// avis « absente », deux boutons « Charger », fenêtre, impression), moins l'avis de troncature retiré : +5.
+	// Fusion de la 0.20.1 dans epic/56-liens-de-compte-v2 (2026-11-28) : les deux côtés gardés, 3985 (main) + 5 (56-1) = **3990**, à relever par la garde.
+	// Story 56-3 (2026-11-28, relevé par la garde, « expected 3993 to be 3990 », `$GATE_LOGS/s56-dev2/56-3/front-1/
+	// front-test-unit.log`) — les trois appels du dialogue des modifications non enregistrées (titre, Rester,
+	// Quitter) : +3 ; le lien de R7 ne fait aucun site neuf (la clé de l'écart garde son unique appel, D7).
+	// Story 56-5 (2026-11-30, relevé par la garde, « expected 3994 to be 3993 », `$GATE_LOGS/s56-dev2/56-5/front-1/
+	// front-test-unit.log`) — le texte `sr-only` de l'icône « Grand livre » (`LedgerIconLink`), site d'appel neuf de
+	// `reports-ledger-open-from-balance` (D9, aucune clé neuve) : +1.
 	// Branche pr/47-comptes-miroirs-v2 (l'Epic 47 reposé sur main à 0c44f7d1a, 2026-11-28) : **3972**, relevé par
 	// la garde (« expected 3972 to be 3965 », `kesh-gate-logs/s47-v2/garde-i18n-1.log`) = 3965 + les 7 sites de
 	// l'Epic 47 (5 de la 47-2, champ « Compte miroir » ; 2 de la 47-4, `MirrorOfNote.svelte`).
@@ -1343,9 +1353,16 @@ const ATTENDU = {
 	// Story 66-1b (#1771) : **3985 → 4011** (+26 : `EmailTestSection.svelte` — huit libellés de `kind`, onze textes d'écran,
 	// sept messages de résultat et de refus), relevé par la garde (« expected 4011 to be 3985 »).
 	// Fusion de l'Epic 66 dans release/2026-12-01 (2026-11-30) : 4045 (main + Epic 65) + 26 (Epic 66, 3985 → 4011) = **4071**, à confirmer par la garde.
+	// Reprise de la 0.22.0 (0865ab9f7) dans epic/56-liens-de-compte-v2 (2026-11-30) : les deux côtés gardés ;
+	// 4071 (main) + 9 (Epic 56, 3985 → 3994 de son côté) = **4080**, confirmé par la garde avant le commit de la fusion (`$GATE_LOGS/s56-dev2/fusion-022/gardes.log`).
+	// Suites 8 et 9 de l'Epic 56 (2026-11-30, passe ciblée, S89-3 ; relevé par la garde, « expected 4081 to be
+	// 4080 ») — l'avis du cours vide de la réévaluation, `fiscal-years-revaluation-rate-empty`, clé neuve : +1.
 	// Fusion de la 0.22.0 (origin/main à 0865ab9f7) dans pr/47-comptes-miroirs-v2 (2026-11-30) : les deux côtés gardés,
 	// 4071 (main) + 9 (Epic 47 : 3965 → 3974) = **4080**, à confirmer par la garde (`kesh-gate-logs/s47-v2/v0220/`).
-	sitesTotal: 4080,
+	// Reprise de main à c9a40abf7 (l'Epic 47 fusionné, #1796) dans epic/56-liens-de-compte-v2 (2026-12-01) : les deux
+	// côtés gardés ; 4080 (main, Epic 47 compris) + 10 (Epic 56 : 3985 → 3994, puis l'avis du cours vide) = **4090**,
+	// à confirmer par la garde (`$GATE_LOGS/s56-dev2/main-c9a4/`).
+	sitesTotal: 4090,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

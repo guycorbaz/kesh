@@ -49,7 +49,20 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 		listBankAccountsMock(includeArchived, includeClosed),
 }));
 
+// Story 56-4 (AC-9) — l'icône « Grand livre » des comptes de TVA (exercice du jour) et la garde des
+// modifications non enregistrées (`beforeNavigate` capturé).
+const fy = vi.hoisted(() => ({ years: [] as unknown[] }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: async () => fy.years }));
+const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
+vi.mock('$app/navigation', () => ({
+	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
+	afterNavigate: () => {},
+	goto: async () => {},
+}));
+
 import Page from './+page.svelte';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 function account(
 	id: number,
@@ -792,5 +805,107 @@ describe('Administration → Facturation — montant minimum ambigu (Story 48-10
 		await fireEvent.input(input, { target: { value: "1'250" } });
 		expect(['false', null]).toContain(input.getAttribute('aria-invalid'));
 		expect((input.getAttribute('aria-describedby') ?? '').split(' ')).not.toContain(id);
+	});
+});
+
+describe('Administration → Facturation — l’icône « Grand livre » des comptes de TVA et la garde (Story 56-4, AC-9)', () => {
+	const GRAND_LIVRE = (id: number) =>
+		`/reports?tab=general-ledger&accountId=${id}&from=2026-01-01&to=2026-12-31`;
+	const TVA = settings({
+		defaultVatPayableAccountId: 2,
+		defaultVatRecoverableAccountId: 1,
+		defaultVatDecompteAccountId: 7,
+	});
+	const AVEC_DECOMPTE = [...ACCOUNTS, account(7, '2201', 'Liability')];
+
+	/** Une navigation simulée (l'icône), passée à tous les rappels ; rend son `cancel`. */
+	function naviguer() {
+		const n = { type: 'link', to: { url: new URL(`http://localhost${GRAND_LIVRE(2)}`) }, cancel: vi.fn() };
+		for (const fn of [...nav.before]) fn(n);
+		return n.cancel;
+	}
+	function retenue(): boolean {
+		const cancel = naviguer();
+		resetUnsavedChangesForTests();
+		return cancel.mock.calls.length > 0;
+	}
+	const select = (c: HTMLElement, suffixe: string) =>
+		c.querySelector(`select[id$="-${suffixe}"]`) as HTMLSelectElement;
+
+	beforeEach(() => {
+		fy.years = [{ id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' }];
+		resetLinkPeriodCache();
+		resetUnsavedChangesForTests();
+		nav.before.length = 0;
+		fetchAccountsMock.mockResolvedValue(AVEC_DECOMPTE);
+	});
+
+	it('une icône à côté des trois comptes de TVA, vers leur grand livre de l’exercice courant (mutation : icône absente)', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(TVA);
+		const r = render(Page);
+		for (const [cle, id, suffixe] of [
+			['payable', 2, 'vat-payable'],
+			['recoverable', 1, 'vat-recoverable'],
+			['decompte', 7, 'vat-decompte'],
+		] as const) {
+			const a = await r.findByTestId(`settings-invoicing-vat-${cle}-ledger`);
+			expect(a.getAttribute('href')).toBe(GRAND_LIVRE(id));
+			// Même ligne que le sélecteur.
+			expect(a.closest('div')?.contains(select(r.container, suffixe))).toBe(true);
+		}
+		// Les autres sélecteurs restent sans icône.
+		expect(r.container.querySelectorAll('[data-testid$="-ledger"]')).toHaveLength(3);
+	});
+
+	it('rien sans compte ; l’icône suit le compte choisi', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(settings());
+		const r = render(Page);
+		await r.findByTestId('settings-rounding-account');
+		await new Promise((res) => setTimeout(res, 0));
+		expect(r.queryByTestId('settings-invoicing-vat-payable-ledger')).toBeNull();
+		const due = select(r.container, 'vat-payable');
+		await fireEvent.change(due, { target: { value: '2' } });
+		expect((await r.findByTestId('settings-invoicing-vat-payable-ledger')).getAttribute('href')).toBe(GRAND_LIVRE(2));
+	});
+
+	it('garde : un champ changé retient ; remis, le lien part (mutation : garde absente)', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(TVA);
+		const r = render(Page);
+		await r.findByTestId('settings-invoicing-vat-payable-ledger');
+		expect(retenue()).toBe(false);
+		const due = select(r.container, 'vat-payable');
+		await fireEvent.change(due, { target: { value: '7' } });
+		expect(retenue()).toBe(true);
+		await fireEvent.change(due, { target: { value: '2' } });
+		expect(retenue()).toBe(false);
+		// Tout le formulaire, non les seuls comptes de TVA.
+		const minimum = r.getByTestId('settings-minimum-invoice-amount');
+		await fireEvent.input(minimum, { target: { value: '10' } });
+		expect(retenue()).toBe(true);
+	});
+
+	it('garde : après l’enregistrement, le lien part', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(TVA);
+		updateInvoiceSettingsMock.mockResolvedValue({ ...TVA, defaultVatPayableAccountId: 7, version: 4 });
+		const r = render(Page);
+		await r.findByTestId('settings-invoicing-vat-payable-ledger');
+		await fireEvent.change(select(r.container, 'vat-payable'), { target: { value: '7' } });
+		await fireEvent.submit(r.container.querySelector('form')!);
+		await waitFor(() => expect(updateInvoiceSettingsMock).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(retenue()).toBe(false));
+	});
+
+	it('garde : après le rechargement sur conflit 409, le lien part (mutation : relevé non repris après le 409)', async () => {
+		getInvoiceSettingsMock
+			.mockResolvedValueOnce(TVA)
+			.mockResolvedValueOnce({ ...TVA, defaultVatRecoverableAccountId: null, version: 5 });
+		updateInvoiceSettingsMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'Conflit', status: 409 });
+		const r = render(Page);
+		await r.findByTestId('settings-invoicing-vat-payable-ledger');
+		await fireEvent.change(select(r.container, 'vat-payable'), { target: { value: '7' } });
+		await fireEvent.submit(r.container.querySelector('form')!);
+		await waitFor(() => expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(select(r.container, 'vat-payable').value).toBe('2'));
+		expect(retenue()).toBe(false);
 	});
 });

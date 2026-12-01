@@ -84,6 +84,7 @@
           "runningBalance": "597.2000"
         }
       ],
+      "offset": 0,
       "opening": "-50.0000",
       "totalCredit": "1577.3500",
       "totalDebit": "2224.5500",
@@ -100,6 +101,7 @@
       "fiscalYearBreaks": [],
       "lineCount": 0,
       "lines": [],
+      "offset": 0,
       "opening": "50.0000",
       "totalCredit": "0.0000",
       "totalDebit": "0.0000",
@@ -151,6 +153,7 @@
           "runningBalance": "11079.9000"
         }
       ],
+      "offset": 0,
       "opening": "10000.0000",
       "totalCredit": "420.1000",
       "totalDebit": "1500.0000",
@@ -167,6 +170,7 @@
       "fiscalYearBreaks": [],
       "lineCount": 0,
       "lines": [],
+      "offset": 0,
       "opening": "10000.0000",
       "totalCredit": "0.0000",
       "totalDebit": "0.0000",
@@ -224,6 +228,7 @@
           "runningBalance": "990.0000"
         }
       ],
+      "offset": 0,
       "opening": "0.0000",
       "totalCredit": "2224.5500",
       "totalDebit": "0.0000",
@@ -281,6 +286,7 @@
           "runningBalance": "77.3500"
         }
       ],
+      "offset": 0,
       "opening": "0.0000",
       "totalCredit": "0.0000",
       "totalDebit": "497.4500",

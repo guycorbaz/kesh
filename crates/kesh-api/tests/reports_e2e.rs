@@ -2784,6 +2784,292 @@ async fn s55_3a_has_documents_au_journal_et_au_grand_livre(pool: MySqlPool) {
 }
 
 // ============================================================
+// Story 56-1 (D11) — la fenêtre autour d'une écriture : `focusEntryId`
+// ============================================================
+
+/// Lignes du compte de frais du jeu de la fenêtre (R-3 de la 56-1 : au moins 650
+/// pour que l'écriture du rang 400 rende une page pleine de 500 lignes).
+const FENETRE_ECRITURES: usize = 700;
+
+/// Le jeu de la fenêtre : `setup_full`, plus un compte de frais 6000 portant
+/// [`FENETRE_ECRITURES`] écritures d'une ligne de 1.00 au débit, et UNE écriture
+/// à deux lignes sur 6000 (1.00 + 1.00), au milieu de l'exercice.
+///
+/// ⚠️ Les écritures sont créées dans l'ordre **inverse** de leur date : l'ordre
+/// des identifiants (`jel.id`) contredit ainsi l'ordre du grand livre, et un rang
+/// lu dans un autre ordre que celui de `fetch_lines` donnerait un autre décalage.
+/// Rend le contexte, l'identifiant du compte et celui de l'écriture à deux lignes.
+async fn setup_fenetre(pool: &MySqlPool) -> (Ctx, i64, i64) {
+    let ctx = setup_full(pool, "co_fenetre", Role::Comptable).await;
+    let frais = create_acc(
+        pool,
+        ctx.user_id,
+        ctx.company_id,
+        "6000",
+        "Frais",
+        AccountType::Expense,
+    )
+    .await;
+    let debut = NaiveDate::from_ymd_opt(2026, 7, 1).unwrap();
+    // Deux écritures par jour : 350 jours, dans l'exercice (365).
+    for k in (0..FENETRE_ECRITURES).rev() {
+        post_entry(
+            pool,
+            ctx.user_id,
+            ctx.fy_id,
+            ctx.company_id,
+            debut + chrono::Days::new((k / 2) as u64),
+            Journal::OD,
+            &format!("Frais {k}"),
+            frais,
+            ctx.acc_1000_asset,
+            dec!(1.00),
+        )
+        .await;
+    }
+    let double = journal_entries::create(
+        pool,
+        ctx.fy_id,
+        Acteur::utilisateur(ctx.user_id),
+        NewJournalEntry {
+            company_id: ctx.company_id,
+            entry_date: NaiveDate::from_ymd_opt(2027, 2, 15).unwrap(),
+            journal: Journal::OD,
+            description: "Frais en deux lignes".into(),
+            project_id: None,
+            lines: [
+                (frais, dec!(1.00), Decimal::ZERO),
+                (frais, dec!(1.00), Decimal::ZERO),
+            ]
+            .into_iter()
+            .chain([(ctx.acc_1000_asset, Decimal::ZERO, dec!(2.00))])
+            .map(|(account_id, debit, credit)| NewJournalEntryLine {
+                account_id,
+                debit,
+                credit,
+                project_id: None,
+                foreign: None,
+            })
+            .collect(),
+        },
+    )
+    .await
+    .unwrap()
+    .entry
+    .id;
+    (ctx, frais, double)
+}
+
+/// `GET /api/v1/reports/general-ledger` de l'exercice du jeu, avec `extra`.
+async fn grand_livre_json(app: &TestApp, ctx: &Ctx, extra: &str) -> Value {
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/reports/general-ledger?from=2026-07-01&to=2027-06-30{extra}"
+        )))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "{extra}");
+    resp.json().await.unwrap()
+}
+
+/// Les identifiants d'écriture des lignes du compte, dans l'ordre du grand livre,
+/// lus par deux pages d'affichage (`offset` 0 et 500) : la vérité de l'ordre,
+/// indépendante de la requête de rang.
+async fn ordre_du_compte(app: &TestApp, ctx: &Ctx, compte: i64) -> Vec<i64> {
+    let mut ids = Vec::new();
+    for offset in [0, 500] {
+        let body =
+            grand_livre_json(app, ctx, &format!("&accountIds={compte}&offset={offset}")).await;
+        for l in body["sections"][0]["lines"].as_array().unwrap() {
+            ids.push(l["entryId"].as_i64().unwrap());
+        }
+    }
+    ids
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn general_ledger_focus_window_starts_250_lines_before_entry(pool: MySqlPool) {
+    let (ctx, frais, _) = setup_fenetre(&pool).await;
+    let app = spawn_app(pool).await;
+    let ordre = ordre_du_compte(&app, &ctx, frais).await;
+    assert_eq!(
+        ordre.len(),
+        FENETRE_ECRITURES + 2,
+        "toutes les lignes de 6000"
+    );
+
+    // Rang 400 : décalage 150, page pleine de 500 lignes (R-3).
+    let cible = ordre[400];
+    assert_ne!(ordre[399], cible, "l'écriture visée n'a qu'une ligne");
+    let body = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={frais}&focusEntryId={cible}"),
+    )
+    .await;
+    let s = &body["sections"][0];
+    assert_eq!(s["offset"], 150, "décalage = rang 400 − 250");
+    let lignes = s["lines"].as_array().unwrap();
+    assert_eq!(lignes.len(), 500, "page pleine");
+    assert_eq!(
+        lignes[0]["entryId"].as_i64().unwrap(),
+        ordre[150],
+        "première ligne au rang 150"
+    );
+    assert_eq!(
+        lignes[250]["entryId"].as_i64().unwrap(),
+        cible,
+        "l'écriture au rang 250 de la page"
+    );
+    // AC-S4 : le solde progressif part de l'ouverture (0) plus les 150 lignes
+    // sautées, toutes de 1.00 (l'écriture à deux lignes est au-delà du rang 150).
+    let solde: Decimal = lignes[0]["runningBalance"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(solde, dec!(151.00), "ouverture + 150 sautées + la ligne");
+    assert_eq!(
+        s["lineCount"],
+        (FENETRE_ECRITURES + 2) as i64,
+        "lineCount inchangé"
+    );
+    // Les mêmes chiffres qu'avec `offset=150` demandé à la main.
+    let manuel = grand_livre_json(&app, &ctx, &format!("&accountIds={frais}&offset=150")).await;
+    assert_eq!(body, manuel, "la fenêtre ne fait que choisir l'offset");
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn general_ledger_focus_window_near_start_and_two_lines(pool: MySqlPool) {
+    let (ctx, frais, double) = setup_fenetre(&pool).await;
+    let app = spawn_app(pool).await;
+    let ordre = ordre_du_compte(&app, &ctx, frais).await;
+
+    // Rang 100 : le décalage ne descend pas sous 0.
+    let body = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={frais}&focusEntryId={}", ordre[100]),
+    )
+    .await;
+    assert_eq!(body["sections"][0]["offset"], 0, "rang 100 → offset 0");
+
+    // L'écriture à deux lignes : le rang de sa PREMIÈRE ligne.
+    let p = ordre.iter().position(|e| *e == double).unwrap() as i64;
+    assert_eq!(ordre[p as usize + 1], double, "deux lignes consécutives");
+    assert!(p > 251, "assez loin du début pour que le rang compte ({p})");
+    let body = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={frais}&focusEntryId={double}"),
+    )
+    .await;
+    assert_eq!(
+        body["sections"][0]["offset"],
+        p - 250,
+        "rang de la première ligne − 250"
+    );
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn general_ledger_focus_ignored_when_not_applicable(pool: MySqlPool) {
+    let ctx = setup_full(&pool, "co_focus_ignore", Role::Comptable).await;
+    let app = spawn_app(pool).await;
+    let compte = ctx.acc_2000_liab;
+    // Les deux écritures de 2000 (E1, E3) ; E2 n'a pas de ligne sur 2000.
+    let base = grand_livre_json(&app, &ctx, &format!("&accountIds={compte}")).await;
+    let lignes = base["sections"][0]["lines"].as_array().unwrap();
+    assert_eq!(lignes.len(), 2);
+    let e3 = lignes[1]["entryId"].as_i64().unwrap();
+    let toutes = grand_livre_json(&app, &ctx, "").await;
+    let e2 = toutes["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["accountId"] == ctx.acc_4000_revenue)
+        .unwrap()["lines"][0]["entryId"]
+        .as_i64()
+        .unwrap();
+
+    // Écriture absente du compte : l'offset demandé s'applique.
+    let b = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={compte}&focusEntryId={e2}&offset=1"),
+    )
+    .await;
+    assert_eq!(b["sections"][0]["offset"], 1, "absente : offset demandé");
+    assert_eq!(b["sections"][0]["lines"].as_array().unwrap().len(), 1);
+
+    // Deux comptes demandés : ignoré.
+    let b = grand_livre_json(
+        &app,
+        &ctx,
+        &format!(
+            "&accountIds={compte},{}&focusEntryId={e3}&offset=1",
+            ctx.acc_1090_archived
+        ),
+    )
+    .await;
+    for s in b["sections"].as_array().unwrap() {
+        assert_eq!(s["offset"], 1, "deux comptes : offset demandé, {s}");
+    }
+
+    // `focusEntryId=0` (et négatif) : ignoré.
+    for v in ["0", "-4"] {
+        let b = grand_livre_json(
+            &app,
+            &ctx,
+            &format!("&accountIds={compte}&focusEntryId={v}&offset=1"),
+        )
+        .await;
+        assert_eq!(b["sections"][0]["offset"], 1, "focusEntryId={v} ignoré");
+    }
+
+    // Sans focus : chaque section porte `offset`, 0 par défaut.
+    for s in toutes["sections"].as_array().unwrap() {
+        assert_eq!(s["offset"], 0, "{s}");
+    }
+    // Avec un focus présent (E3 rang 1 → max(0, 1 − 250) = 0) : 0.
+    let b = grand_livre_json(
+        &app,
+        &ctx,
+        &format!("&accountIds={compte}&focusEntryId={e3}&offset=1"),
+    )
+    .await;
+    assert_eq!(
+        b["sections"][0]["offset"], 0,
+        "présente : la fenêtre remplace l'offset demandé"
+    );
+
+    // L'export ignore `focusEntryId` : CSV identique.
+    let csv = |q: String| {
+        let app = &app;
+        let jwt = ctx.jwt.clone();
+        async move {
+            app.client
+                .get(app.url(&format!(
+                    "/api/v1/reports/general-ledger/export?format=csv&from=2026-07-01&to=2027-06-30{q}"
+                )))
+                .bearer_auth(jwt)
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap()
+        }
+    };
+    let sans = csv(format!("&accountIds={compte}")).await;
+    let avec = csv(format!("&accountIds={compte}&focusEntryId={e3}")).await;
+    assert!(!sans.is_empty());
+    assert_eq!(sans, avec, "export inchangé");
+}
+
+// ============================================================
 // Story 47-3, AC-10 et AC-11 — l'exemple chiffré des comptes miroirs
 // ============================================================
 

@@ -38,7 +38,9 @@
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
-	import { invoiceRevenueAccountLabel } from '$lib/features/accounts/account-label';
+	import { invoiceRevenueAccountLabel, NO_ACCOUNT_LABEL } from '$lib/features/accounts/account-label';
+	// Story 56-2 (F1, AC-2) — le compte de produit ouvre son grand livre, l'écriture surlignée.
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import PaymentStatusBadge from '$lib/features/invoices/PaymentStatusBadge.svelte';
 	import SettleInvoiceDialog, {
 		type SettlementPayload,
@@ -334,15 +336,22 @@
 	 * fiduciaire qui reprend un dossier.
 	 *
 	 * Règle déléguée à `account-label` — l'écran d'AVOIR utilise la fonction
-	 * jumelle, dont la seule différence est le traitement de `null`.
+	 * jumelle, dont la seule différence est le traitement de `null`. Rend le
+	 * libellé et le compte qu'il nomme, vers lequel pointe le lien (56-2).
 	 */
-	function revenueAccountCell(revenueAccountId: number | null): string {
-		return invoiceRevenueAccountLabel(
+	function revenueAccountCell(revenueAccountId: number | null): { id: number | null; label: string } {
+		const defaultId = invoiceSettings?.defaultRevenueAccountId ?? null;
+		const label = invoiceRevenueAccountLabel(
 			accounts,
 			revenueAccountId,
-			invoiceSettings?.defaultRevenueAccountId ?? null,
+			defaultId,
 			invoice?.status === 'draft'
 		);
+		// Story 56-2 (F1, AC-2 ; revue P1, R4) — le compte du lien se déduit du libellé, seule source de la
+		// règle : une ligne à `null` nomme le défaut de la société, sauf quand le libellé est « — » (hors
+		// brouillon, ou défaut absent), qui reste du texte.
+		const id = revenueAccountId ?? (label === NO_ACCOUNT_LABEL ? null : defaultId);
+		return { id, label };
 	}
 
 	let projects = $state<ProjectResponse[]>([]);
@@ -1401,7 +1410,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each invoice.lines as l (l.id)}
+				{#each invoice.lines as l, index (l.id)}
 					{#if estLigneDeTexte(l.lineType)}
 						<!-- Story 49-1c (D7) — un commentaire (ou un titre, jusqu'à la 49-3) :
 						     une cellule sur toutes les colonnes, sauts de ligne gardés, sans
@@ -1412,6 +1421,7 @@
 							>
 						</tr>
 					{:else}
+					{@const cell = revenueAccountCell(l.revenueAccountId)}
 					<tr class="border-b border-border">
 						<td class="py-2 pr-2">{l.description}</td>
 						<!-- Story v0171 (#866) : la quantité lisible, `1.0000` → `1`. -->
@@ -1419,7 +1429,15 @@
 						<td class="py-2 pr-2 font-mono">{formatInvoiceTotal(l.unitPrice)}</td>
 						<td class="py-2 pr-2">{l.vatRate}%</td>
 						<td class="py-2 pr-2" data-testid="invoice-line-revenue-account">
-							{revenueAccountCell(l.revenueAccountId)}
+							<!-- Story 56-2 (F1, AC-2) — hors brouillon, l'écriture de la facture est surlignée ;
+							     « — » reste du texte (aucun compte). -->
+							<AccountLink
+								accountId={cell.id}
+								label={cell.label}
+								entryId={invoice.status === 'draft' ? null : invoice.journalEntryId}
+								at={{ date: invoice.date }}
+								testId="invoice-line-revenue-account-link-{index}"
+							/>
 						</td>
 						<td class="py-2 pr-2 text-right font-mono">
 							{formatInvoiceTotal(l.lineTotal)}

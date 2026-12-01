@@ -21,7 +21,17 @@ vi.mock('$lib/shared/utils/notify', () => ({
 	notifySuccess: (...a: unknown[]) => notifySuccessMock(...a),
 }));
 
+// Story 56-4 (AC-9, hôte 7) — la garde des modifications non enregistrées : `beforeNavigate` capturé.
+const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
+vi.mock('$app/navigation', () => ({
+	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
+	afterNavigate: () => {},
+	goto: async () => {},
+}));
+
 import SessionIdleSection from './SessionIdleSection.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 const ETAT = { sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 };
 
@@ -78,5 +88,41 @@ describe('SessionIdleSection (Story v0172-session, AC-8)', () => {
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(input.value).toBe('30');
 		expect(setMinutesMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('SessionIdleSection — la garde (Story 56-4, AC-9, hôte 7)', () => {
+	/** Une navigation simulée, passée à tous les rappels ; rend son `cancel`. */
+	function naviguer() {
+		const n = { type: 'link', to: { url: new URL('http://localhost/reports') }, cancel: vi.fn() };
+		for (const fn of [...nav.before]) fn(n);
+		return n.cancel;
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchMock.mockResolvedValue(ETAT);
+		nav.before.length = 0;
+		resetUnsavedChangesForTests();
+		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+	});
+
+	it('valeur lue : le lien part ; changée, retenu ; remise, le lien part (mutation : garde absente)', async () => {
+		const { input } = await monter();
+		expect(naviguer()).not.toHaveBeenCalled();
+		await fireEvent.input(input, { target: { value: '45' } });
+		expect(naviguer()).toHaveBeenCalled();
+		resetUnsavedChangesForTests();
+		await fireEvent.input(input, { target: { value: '60' } });
+		expect(naviguer()).not.toHaveBeenCalled();
+	});
+
+	it('après l’enregistrement, le lien part', async () => {
+		updateMock.mockResolvedValue({ ...ETAT, sessionIdleMinutes: 45, version: 1 });
+		const { input, getByTestId } = await monter();
+		await fireEvent.input(input, { target: { value: '45' } });
+		await fireEvent.click(getByTestId('settings-session-save'));
+		await vi.waitFor(() => expect(notifySuccessMock).toHaveBeenCalled());
+		expect(naviguer()).not.toHaveBeenCalled();
 	});
 });

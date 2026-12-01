@@ -10,6 +10,11 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
 }));
 
+// Story 56-5 (AC-10, L1) — l'icône « Grand livre » du compte choisi résout l'exercice de la date d'arrêté.
+// Par défaut, aucun exercice : l'icône ne se rend pas (les tests d'avant la 56-5 n'en voient aucune).
+const fiscalYearsMock = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fiscalYearsMock() }));
+
 const fetchAccountsMock = vi.fn();
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: (a: boolean) => fetchAccountsMock(a),
@@ -630,5 +635,33 @@ describe('revue P1 — réponses tardives, pages, messages (B-1, E-1 à E-9)', (
 		fetchAccountsMock.mockResolvedValueOnce([account({ letterable: false })]);
 		const b = mount('?asOf=2026-03-31');
 		await waitFor(() => expect(b.getByTestId('open-items-no-account')).toBeTruthy());
+	});
+});
+
+// Story 56-5 (AC-10, L1) — l'icône « Grand livre » à côté du sélecteur du compte, sur l'exercice de la date.
+describe('56-5 — l’icône « Grand livre » du compte choisi (L1)', () => {
+	beforeEach(async () => {
+		(await import('$lib/features/reports/link-period')).resetLinkPeriodCache();
+		fiscalYearsMock.mockResolvedValue([
+			{ id: 2, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31' },
+			{ id: 1, name: '2025', startDate: '2025-01-01', endDate: '2025-12-31' },
+		]);
+	});
+
+	it('compte et date choisis : le grand livre du compte sur l’exercice qui contient la date', async () => {
+		const r = mount('?accountId=7&asOf=2025-06-30');
+		const a = await r.findByTestId('open-items-account-ledger');
+		// Mutation : l'exercice courant au lieu de celui de la date → rouge.
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=7&from=2025-01-01&to=2025-12-31');
+		// Hors du sélecteur, sans le changer.
+		expect(r.getByTestId('open-items-account').contains(a)).toBe(false);
+		expect(r.getByTestId('open-items-account').tagName).toBe('SELECT');
+	});
+
+	it('sans compte choisi : rien', async () => {
+		const r = mount('?asOf=2026-03-31');
+		await waitFor(() => expect(r.getByTestId('open-items-account')).toBeTruthy());
+		await new Promise((res) => setTimeout(res, 10));
+		expect(r.queryByTestId('open-items-account-ledger')).toBeNull();
 	});
 });

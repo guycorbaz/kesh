@@ -10,6 +10,8 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import DocumentCell from './DocumentCell.svelte';
+	// Story 56-5 (AC-3) — la référence d'écriture ouvre l'écriture, la ligne surlignée.
+	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { groupDocument } from './open-items';
 	import {
 		dissolutionBlockerLabel,
@@ -17,7 +19,8 @@
 		formatAmountString,
 		originLabel,
 	} from './open-items-labels';
-	import type { GroupState } from './open-items.types';
+	import type { GroupState, LetteringDetailLine } from './open-items.types';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 
 	interface Props {
 		group: GroupState;
@@ -29,6 +32,19 @@
 	let { group, canWrite, busy, onDissolve, onClose }: Props = $props();
 
 	let doc = $derived(group.status === 'ready' ? groupDocument(group.data) : null);
+
+	/**
+	 * Story 56-3 (AC-2, L2, défaut de Q10) — la ligne de la dernière écriture du groupe : date maximale,
+	 * puis identifiant d'écriture maximal à date égale. Son écriture est surlignée au grand livre, ouvert
+	 * sur l'exercice de cette ligne.
+	 */
+	function latestLine(lines: LetteringDetailLine[]): LetteringDetailLine | null {
+		let best: LetteringDetailLine | null = null;
+		for (const l of lines) {
+			if (best === null || l.date > best.date || (l.date === best.date && l.entryId > best.entryId)) best = l;
+		}
+		return best;
+	}
 
 	/** Un montant nul ne s'écrit pas. */
 	function amountOrBlank(v: string): string {
@@ -66,9 +82,20 @@
 		<p class="text-sm" data-testid="lettering-group-origin">
 			{originLabel(g.origin, doc?.number ?? null)}
 		</p>
+		{@const last = latestLine(g.lines)}
 		<p class="text-sm" data-testid="lettering-group-account">
-			<span class="font-mono">{g.accountNumber}</span>
-			{g.accountName}
+			{#snippet accountText()}<span class="font-mono">{g.accountNumber}</span> {g.accountName}{/snippet}
+			{#if last}
+				<AccountLink
+					accountId={g.accountId}
+					entryId={last.entryId}
+					at={{ fiscalYearId: last.fiscalYearId }}
+					testId="lettering-group-account-link"
+					children={accountText}
+				/>
+			{:else}
+				{@render accountText()}
+			{/if}
 		</p>
 		<div class="overflow-x-auto">
 			<table class="w-full border-collapse text-sm">
@@ -94,9 +121,13 @@
 						<tr class="border-b" data-testid="lettering-group-line-{l.id}">
 							<td class="px-2 py-1 whitespace-nowrap">{formatSwissDate(l.date)}</td>
 							<td class="px-2 py-1 whitespace-nowrap">
-								<a href="/journal-entries/{l.entryId}" class="text-primary underline"
-									>{entryRefLabel(l.fiscalYearName, l.entryNumber)}</a
-								>
+								<!-- `l.id` : l'identifiant de LIGNE du groupe. -->
+								<EntryLink
+									entryId={l.entryId}
+									lineId={l.id}
+									label={entryRefLabel(l.fiscalYearName, l.entryNumber)}
+									linkClass="text-primary underline"
+								/>
 							</td>
 							<td class="px-2 py-1">{l.journal}</td>
 							<td class="px-2 py-1">{l.description}</td>

@@ -11,6 +11,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifySuccess } from '$lib/shared/utils/notify';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { withCurrentAccount } from '$lib/features/accounts/account-options';
 	import {
@@ -76,6 +77,10 @@
 
 	// Désactiver submit si pas de changement (KF-004 no-op cohérent UX).
 	const isNoOp = $derived(selectedAccountId === bankAccount.journalAccountId);
+
+	// Story 56-3 (AC-9, D12) — un compte choisi, différent du compte lié, demande confirmation avant de
+	// quitter la page ; remis au compte lié, plus rien n'est gardé ; le formulaire démonté, la garde tombe.
+	guardUnsavedChanges({ isDirty: () => !isNoOp });
 
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();

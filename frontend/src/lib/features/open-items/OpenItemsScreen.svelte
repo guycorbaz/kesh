@@ -22,6 +22,9 @@
 	// en devise compris).
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import LetteringCodeLink from './LetteringCodeLink.svelte';
+	// Story 56-5 (AC-10, L1) — l'icône « Grand livre » du compte choisi.
+	import LedgerIconLink from '$lib/features/reports/LedgerIconLink.svelte';
+	import type { LinkPeriodAt } from '$lib/features/reports/link-period';
 	import OpenItemsTable from './OpenItemsTable.svelte';
 	import ProposalsPanel from './ProposalsPanel.svelte';
 	import LetteringGroupPanel from './LetteringGroupPanel.svelte';
@@ -80,6 +83,11 @@
 	let accountsStatus = $state<'loading' | 'ready' | 'error'>('loading');
 	let accountId = $state<number | null>(null);
 	let asOf = $state<string>('');
+	/**
+	 * Story 56-5 (AC-10, L1) — la période de l'icône « Grand livre » : l'exercice qui contient la date d'arrêté
+	 * (sans date, l'exercice courant). Dérivée : une référence neuve seulement quand la date change.
+	 */
+	const ledgerAt = $derived<LinkPeriodAt>(asOf ? { date: asOf } : { today: true });
 	let groupCode = $state<string | null>(null);
 	let offset = $state(0);
 	let list = $state<ListState>({ status: 'idle' });
@@ -389,24 +397,28 @@
 	</p>
 
 	<div class="flex flex-wrap items-end gap-4">
-		<label class="flex flex-col gap-1 text-sm">
-			<span>{i18nMsg('open-items-account-label', 'Compte')}</span>
-			<select
-				class="rounded border px-2 py-1"
-				value={accountId === null ? '' : String(accountId)}
-				onchange={onAccountChange}
-				disabled={busy}
-				data-testid="open-items-account"
-			>
-				<option value="">{i18nMsg('open-items-account-placeholder', 'Choisissez un compte')}</option>
-				{#each accounts as a (a.id)}
-					<option value={String(a.id)}>
-						{a.number} — {a.name}{#if !a.active}
-							({i18nMsg('open-items-account-archived', 'archivé')}){/if}
-					</option>
-				{/each}
-			</select>
-		</label>
+		<!-- Story 56-5 (AC-10, L1) — l'icône suit le sélecteur, sur la même ligne, sans le changer. -->
+		<div class="flex items-end gap-1">
+			<label class="flex flex-col gap-1 text-sm">
+				<span>{i18nMsg('open-items-account-label', 'Compte')}</span>
+				<select
+					class="rounded border px-2 py-1"
+					value={accountId === null ? '' : String(accountId)}
+					onchange={onAccountChange}
+					disabled={busy}
+					data-testid="open-items-account"
+				>
+					<option value="">{i18nMsg('open-items-account-placeholder', 'Choisissez un compte')}</option>
+					{#each accounts as a (a.id)}
+						<option value={String(a.id)}>
+							{a.number} — {a.name}{#if !a.active}
+								({i18nMsg('open-items-account-archived', 'archivé')}){/if}
+						</option>
+					{/each}
+				</select>
+			</label>
+			<span class="pb-1"><LedgerIconLink {accountId} at={ledgerAt} testId="open-items-account-ledger" /></span>
+		</div>
 		<label class="flex flex-col gap-1 text-sm">
 			<span>{i18nMsg('open-items-as-of-label', 'Date')}</span>
 			<input

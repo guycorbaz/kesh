@@ -140,6 +140,10 @@ pub struct LedgerSection {
     pub fiscal_year_breaks: Vec<FiscalYearBreak>,
     /// Nombre total de lignes sur la période, **avant pagination**.
     pub line_count: i64,
+    /// Story 56-1 (D11) — le décalage **appliqué** à la section : lignes de la
+    /// période sautées avant la première ligne rendue (0 à l'export). Celui de
+    /// la fenêtre autour d'une écriture, ou l'`offset` demandé.
+    pub offset: i64,
     /// Devise du compte (`accounts.currency`, Story 37-4) ; `None` pour un
     /// compte en devise principale, qui n'a alors **aucun** champ en devise —
     /// ni dans la section, ni dans ses lignes, ni dans ses ruptures (AC-1).
@@ -496,6 +500,54 @@ async fn select_accounts(
     Ok(rows)
 }
 
+/// Les lignes d'un compte sur la période : `FROM` et `WHERE` communs à
+/// [`fetch_lines`] et à [`focus_rank`], liés dans l'ordre `account_id`,
+/// `company_id`, `from`, `to`.
+const LIGNES_DU_COMPTE: &str = "FROM journal_entry_lines jel
+        INNER JOIN journal_entries je ON je.id = jel.entry_id
+        INNER JOIN fiscal_years fy ON fy.id = je.fiscal_year_id
+        WHERE jel.account_id = ? AND je.company_id = ?
+          AND je.entry_date >= ? AND je.entry_date <= ?";
+
+/// L'ordre des lignes d'un compte — **une seule définition** (Story 56-1,
+/// AC-S2) : [`fetch_lines`] l'emploie pour rendre les lignes, [`focus_rank`]
+/// pour compter le rang d'une écriture. Un rang compté dans un autre ordre que
+/// celui des lignes rendues décalerait la fenêtre.
+const ORDRE_DES_LIGNES: &str = "je.entry_date ASC, je.fiscal_year_id ASC, je.entry_number ASC,
+                 jel.line_order ASC, jel.id ASC";
+
+/// Lignes rendues **avant** l'écriture visée par
+/// [`LedgerOptions::focus_entry_id`] (Story 56-1, D11) : la moitié d'une page
+/// d'écran de [`MAX_LEDGER_LIMIT`] lignes.
+pub const FOCUS_LINES_BEFORE: i64 = 250;
+
+/// Le rang, compté depuis 0 dans l'ordre de [`fetch_lines`], de la **première**
+/// ligne de l'écriture `entry_id` sur le compte et la période ; `None` si
+/// l'écriture n'y a aucune ligne. Une seule requête (`ROW_NUMBER()`).
+async fn focus_rank(
+    pool: &MySqlPool,
+    company_id: i64,
+    account_id: i64,
+    period: &LedgerPeriod,
+    entry_id: i64,
+) -> Result<Option<i64>, ReportError> {
+    let sql = format!(
+        "SELECT CAST(MIN(r.rang) AS SIGNED) FROM (
+            SELECT jel.entry_id, ROW_NUMBER() OVER (ORDER BY {ORDRE_DES_LIGNES}) - 1 AS rang
+            {LIGNES_DU_COMPTE}
+        ) r WHERE r.entry_id = ?"
+    );
+    sqlx::query_scalar::<_, Option<i64>>(&sql)
+        .bind(account_id)
+        .bind(company_id)
+        .bind(period.from)
+        .bind(period.to)
+        .bind(entry_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
+}
+
 /// Lignes d'un compte sur la période, dans l'ordre de lecture d'un réviseur.
 ///
 /// ⚠️ `fiscal_year_id` est trié **avant** `entry_number` : ce dernier repart à 1
@@ -510,21 +562,17 @@ async fn fetch_lines(
     // `None` ⇒ pas de borne (export).
     limit: Option<i64>,
 ) -> Result<Vec<RawLine>, ReportError> {
-    let sql = "
-        SELECT jel.id AS line_id, je.id AS entry_id, je.entry_date, je.fiscal_year_id,
+    let sql = format!(
+        "SELECT jel.id AS line_id, je.id AS entry_id, je.entry_date, je.fiscal_year_id,
                fy.name AS fiscal_year_name,
                je.entry_number, je.journal, je.description, jel.debit, jel.credit,
                jel.lettering_key, jel.amount_currency, jel.exchange_rate, jel.rate_source
-        FROM journal_entry_lines jel
-        INNER JOIN journal_entries je ON je.id = jel.entry_id
-        INNER JOIN fiscal_years fy ON fy.id = je.fiscal_year_id
-        WHERE jel.account_id = ? AND je.company_id = ?
-          AND je.entry_date >= ? AND je.entry_date <= ?
-        ORDER BY je.entry_date ASC, je.fiscal_year_id ASC, je.entry_number ASC,
-                 jel.line_order ASC, jel.id ASC
-        LIMIT ? OFFSET ?";
+        {LIGNES_DU_COMPTE}
+        ORDER BY {ORDRE_DES_LIGNES}
+        LIMIT ? OFFSET ?"
+    );
 
-    sqlx::query_as::<_, RawLine>(sql)
+    sqlx::query_as::<_, RawLine>(&sql)
         .bind(account_id)
         .bind(company_id)
         .bind(period.from)
@@ -799,6 +847,13 @@ pub struct LedgerOptions {
     /// prend l'export, qui doit rendre le livre entier. L'appelant qui veut le
     /// défaut d'écran passe `Some(MAX_LEDGER_LIMIT)` explicitement.
     pub limit: Option<i64>,
+    /// Story 56-1 (D11) — l'écriture autour de laquelle rendre la page. Retenue
+    /// seulement si **un seul** compte est demandé et que l'écriture y a une
+    /// ligne dans la période : le décalage devient alors `max(0, p −`
+    /// [`FOCUS_LINES_BEFORE`]`)`, `p` le rang de sa première ligne, et remplace
+    /// [`Self::offset`]. Sinon ignorée, comme une valeur `≤ 0`. L'export passe
+    /// `None`.
+    pub focus_entry_id: Option<i64>,
 }
 
 /// Génère le grand livre.
@@ -820,7 +875,12 @@ pub async fn generate(
     let accounts = select_accounts(pool, company_id, options.account_ids.as_deref()).await?;
 
     let limit = options.limit.map(|l| l.clamp(1, MAX_LEDGER_LIMIT));
-    let offset = options.offset.max(0);
+    let offset_demande = options.offset.max(0);
+    // Story 56-1 (D11) : l'écriture visée, sur un seul compte demandé.
+    let focus = match (options.focus_entry_id, options.account_ids.as_deref()) {
+        (Some(e), Some([_])) if e > 0 => Some(e),
+        _ => None,
+    };
 
     // Les deux exercices qui encadrent la période — communs à tous les comptes.
     let exercice_initial = fiscal_year_containing(pool, company_id, period.from).await?;
@@ -868,6 +928,15 @@ pub async fn generate(
             continue;
         }
 
+        // Le décalage de CETTE section : la fenêtre autour de l'écriture visée,
+        // ou le décalage demandé (AC-S2). Les chiffres qui suivent ne dépendent
+        // que de lui (AC-S4).
+        let offset = match focus {
+            Some(e) => focus_rank(pool, company_id, acc.account_id, period, e)
+                .await?
+                .map_or(offset_demande, |p| (p - FOCUS_LINES_BEFORE).max(0)),
+            None => offset_demande,
+        };
         let raw = fetch_lines(pool, company_id, acc.account_id, period, offset, limit).await?;
         let entry_ids: Vec<i64> = raw.iter().map(|r| r.entry_id).collect();
         let counterparts = fetch_counterparts(pool, company_id, acc.account_id, &entry_ids).await?;
@@ -1003,6 +1072,7 @@ pub async fn generate(
             unnatural_balance: closing.is_sign_negative() && !closing.is_zero(),
             fiscal_year_breaks: breaks,
             line_count,
+            offset,
             currency: acc.currency,
             opening_currency: opening_fx,
             total_debit_currency: en_devise.then_some(totaux.debit_fx),
@@ -1080,6 +1150,7 @@ mod tests {
             unnatural_balance: false,
             fiscal_year_breaks: breaks,
             line_count: 0,
+            offset: 0,
             currency: None,
             opening_currency: None,
             total_debit_currency: None,
