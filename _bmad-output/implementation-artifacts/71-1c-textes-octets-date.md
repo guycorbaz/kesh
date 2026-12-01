@@ -1,6 +1,6 @@
 # Story 71-1c : Textes et date — « octets » du format de numéro, date du verrou en format suisse (#1769, #1789)
 
-Status: ready-for-dev (validation close le 2026-12-01 sur la P2 ciblée, sans finding au-dessus de LOW ; L-A, formulation de l’AC 3 au futur, se corrige à l’étape 0 du développement ; L-B porté à #1118)
+Status: review (développement fait, dernier commit de code e10de7441 ; gate complet idefix vert, run 20261130-235006 : test-fast 7205, gate-ci et front verts, E2E = les sept KF-029 seuls)
 
 <!-- Fille de `71-1-correction.md`, sortie de `71-1b-corrections-ecran.md` le 2026-12-01 (règle de splitting : sept modules, dérogation non fondée ; décision de l'orchestrateur, à déclarer au Project Lead). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1c-textes-octets-date`. Verdict au code et décisions D4/D5 repris de la 71-1b, au code `0865ab9f7`. -->
 
