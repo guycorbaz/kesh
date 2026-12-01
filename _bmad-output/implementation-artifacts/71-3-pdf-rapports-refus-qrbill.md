@@ -170,3 +170,5 @@ Remédiation de la P2 relue au code (`25e0d4c9f`), **confirmée** : `validation.
 - Issue à ouvrir (W2) par l'orchestrateur : import d'une QR-facture à QR-IBAN sans référence accepté.
 
 **Gates.** Ciblés sur la station : `kesh-report` (tous binaires), `kesh-qrbill`, `kesh-api` lib (881 verts), `textes_coherents`, `invoice_pdf_e2e`, `wise_reconciliation_e2e` : verts. Gate complet sur idefix : voir ci-dessous.
+
+**Garde de l'arrondi (gate-ci).** `famille_1_precision_de_format` rougissait (`kesh-report/src/pdf.rs : 5 au lieu de 2`) : les trois précisions neuves (`{fin:.1}` ×2, `{:.1}`) sont des `f32` de géométrie en mm dans des messages de test, pas des montants ; ajoutées à la liste close (2 → 5, total 22 → 25) avec leur justification. Refs #1245.

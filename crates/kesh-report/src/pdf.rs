@@ -1835,7 +1835,7 @@ pub fn render_journal_report_pdf(
                     &builder.font,
                 );
                 layer.use_text(
-                    &truncate_with_ellipsis(&line.account_name, JR_NAME_MAX_CHARS),
+                    truncate_with_ellipsis(&line.account_name, JR_NAME_MAX_CHARS),
                     FONT_SIZE_PT,
                     Mm(MARGIN_LEFT_MM + 30.0),
                     Mm(y),
