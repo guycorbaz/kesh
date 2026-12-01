@@ -2734,7 +2734,9 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
             par_echelle(2),
             par_echelle(10)
         ),
-        (38, 25, 10, 3),
+        // Story 67-1a : + `invoice_settlements.fee_amount` (DECIMAL(19,2)), recompté
+        // depuis `information_schema` (39 = 38 + 1, à 2 : 10 + 1).
+        (39, 25, 11, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
