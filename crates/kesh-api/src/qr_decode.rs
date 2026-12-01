@@ -278,9 +278,11 @@ fn first_spc(payloads: &[String]) -> Result<Option<ScannedQrBill>, DecodeError> 
                 Err(QrBillError::InvalidIban(m)) | Err(QrBillError::InvalidQrIban(m)) => {
                     Err(DecodeError::InvalidIban(m))
                 }
-                // Un IBAN étranger garde son code d'import, et le texte d'avant
-                // (le `Display` de `DecodeError::InvalidIban` dit « IBAN créancier
-                // invalide: … »).
+                // Un IBAN étranger garde son code d'import `INVALID_IBAN`. Le texte
+                // est celui de l'ancien contrôle du pays, vrai pour un IBAN de 21
+                // caractères ; un `FR…` de 27 rendait « longueur 27 », et rend
+                // désormais ce texte, plus juste (le `Display` de
+                // `DecodeError::InvalidIban` dit « IBAN créancier invalide: … »).
                 Err(QrBillError::IbanPaysNonAdmis(p)) => Err(DecodeError::InvalidIban(format!(
                     "pays {p} non supporté (CH/LI uniquement)"
                 ))),
@@ -1355,7 +1357,7 @@ mod tests {
     }
 
     /// **V1, X3 (71-3)** — une QR-facture reçue à IBAN étranger garde le code
-    /// d'erreur d'import `InvalidIban` (et le texte d'avant) : `validate_iban`
+    /// d'erreur d'import `InvalidIban` (le texte du pays, plus juste que celui de la longueur) : `validate_iban`
     /// rend désormais `IbanPaysNonAdmis`, que le bras de `first_spc` range avec
     /// les deux autres. Un QR-IBAN sans référence reste accepté (le parseur
     /// n'appelle pas `validate`, W2).

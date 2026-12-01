@@ -1769,9 +1769,11 @@ const JR_DEBIT_RIGHT_MM: f32 = AMOUNT_RIGHT_MM - 35.0;
 const JR_CREDIT_RIGHT_MM: f32 = AMOUNT_RIGHT_MM;
 
 /// Longueur maximale de l'intitulé d'un compte dans le PDF des journaux : il
-/// part à 45 mm et doit finir avant les 136,6 mm où commence le plus long
-/// débit ; 27 capitales (`W`, 3,33 mm à 10 pt, le pire cas) tiennent dans
-/// 90 mm (#1425).
+/// part à 45 mm et doit finir avant le début du plus long débit (99'999'999.99,
+/// environ 138 mm en police maigre). 27 capitales `W` (3,33 mm à 10 pt) tiennent
+/// dans 90 mm ; le `W` n'est pas le pire cas (`@` 1015, `Æ`, `Œ`, `—`, `…`, `™`
+/// 1000, contre 944 pour `W`, en millièmes d'em), mais 27 de ces signes dans un
+/// intitulé de compte ne se rencontrent pas (#1425).
 const JR_NAME_MAX_CHARS: usize = 27;
 
 /// Génère le PDF des journaux — 5 sections fixes ou 1 section filtrée (AC #6, #7).
@@ -5419,16 +5421,20 @@ mod tests {
         );
     }
 
-    /// Les caractères que sait écrire la police intégrée : ASCII, Latin-1 et les
+    /// Les caractères que sait écrire la police intégrée : ASCII, Latin-1 (sans
+    /// l'espace insécable U+00A0, que `lopdf` retire à l'écriture) et les
     /// vingt-sept signes de 0x80 à 0x9F de WinAnsi (cp1252).
     fn est_cp1252(c: char) -> bool {
         const SPECIAUX: &str = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
-        c.is_ascii() || ('\u{A0}'..='\u{FF}').contains(&c) || SPECIAUX.contains(c)
+        c.is_ascii() || ('\u{A1}'..='\u{FF}').contains(&c) || SPECIAUX.contains(c)
     }
 
     /// #1424, D6 (AC3) — le code de production de `pdf.rs` (hors commentaires et
     /// hors tests) ne contient aucun caractère hors cp1252 : Helvetica intégrée
-    /// ne sait pas les écrire. Angle mort : les libellés des catalogues (#943).
+    /// ne sait pas les écrire. Angles morts : les libellés des catalogues (#943) ;
+    /// sur la ligne de continuation d'une chaîne multiligne, un `//` (une URL) est
+    /// pris pour un commentaire et le reste de la ligne n'est pas contrôlé. Un
+    /// échappement `\u{…}` est refusé tel quel, faute de savoir le résoudre.
     #[test]
     fn le_code_de_production_de_pdf_ne_contient_que_du_cp1252() {
         let source = include_str!("pdf.rs");
@@ -5455,6 +5461,9 @@ mod tests {
                 echappe = dans_chaine && c == '\\' && !echappe;
                 garde.push(c);
                 prec = c;
+            }
+            if garde.contains("\\u{") {
+                fautes.push(format!("pdf.rs:{} : échappement \\u{{…}}", n + 1));
             }
             for c in garde.chars().filter(|c| !est_cp1252(*c)) {
                 fautes.push(format!("pdf.rs:{} : « {c} » (U+{:04X})", n + 1, c as u32));

@@ -2217,10 +2217,23 @@ mod tests {
     /// communication est tronquée à 140 caractères par `build_qrbill_inputs`, son
     /// refus « trop long » est inatteignable (son refus de caractère, lui, a sa clé).
     /// Toute autre entrée serait un défaut de la table de `refus_pdf`.
-    const CHAMPS_AU_REPLI_VOULU: &[(&str, &str)] = &[
-        ("billing_information", "jamais renseigné"),
-        ("unstructured_message", "trop long : tronqué avant"),
+    const CHAMPS_AU_REPLI_VOULU: &[(&str, Repli, &str)] = &[
+        ("billing_information", Repli::Toujours, "jamais renseigné"),
+        (
+            "unstructured_message",
+            Repli::TropLongSeulement,
+            "trop long : tronqué avant",
+        ),
     ];
+
+    /// Quels refus d'un champ retombent volontairement sur le repli `-other`.
+    #[derive(Clone, Copy)]
+    enum Repli {
+        /// Tous les refus du champ.
+        Toujours,
+        /// Seul le refus « trop long ».
+        TropLongSeulement,
+    }
 
     fn donnees_qr_valides() -> kesh_qrbill::QrBillData {
         use kesh_qrbill::{Address, AddressType, Currency, QrBillData, Reference};
@@ -2321,10 +2334,9 @@ mod tests {
                 };
                 champs.insert(champ);
                 let trop_long = matches!(erreur, QrBillError::FieldTooLong { .. });
-                if CHAMPS_AU_REPLI_VOULU
-                    .iter()
-                    .any(|(c, raison)| *c == champ && (trop_long || raison.starts_with("jamais")))
-                {
+                if CHAMPS_AU_REPLI_VOULU.iter().any(|(c, repli, _)| {
+                    *c == champ && (trop_long || matches!(repli, Repli::Toujours))
+                }) {
                     continue;
                 }
                 assert_ne!(
