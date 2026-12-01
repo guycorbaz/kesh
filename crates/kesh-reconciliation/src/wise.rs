@@ -1051,16 +1051,16 @@ mod tests {
 
         // Saisie à la main, côté Wise libre : une carte citée → repli prudent.
         let carte = "Virement vers la banque CARD-70000009";
-        assert!(unnamed_and_free(&SPEC, &virement, carte, &[]));
+        assert!(unnamed_and_free(&SPEC, &virement, carte, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(901, carte)], &[]),
+            first_naming_entry(&SPEC, &virement, [(901, carte)], &[], &[]),
             Some(901)
         );
         // Un autre virement nommé : jamais retenue, ni candidate au rattachement.
         let autre = "Wise Pro · TRANSFER · TRANSFER-70000077";
-        assert!(names_another(&SPEC, &virement, autre));
+        assert!(names_another(&SPEC, &virement, autre, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(902, autre)], &[]),
+            first_naming_entry(&SPEC, &virement, [(902, autre)], &[], &[]),
             None
         );
         // Le sien, même si le libellé du compte cite un autre virement : il ne
@@ -1068,13 +1068,15 @@ mod tests {
         assert!(!names_another(
             &SPEC,
             &virement,
-            "Wise TRANSFER-1 · TRANSFER · TRANSFER-70000001"
+            "Wise TRANSFER-1 · TRANSFER · TRANSFER-70000001",
+            &[],
+            &[]
         ));
         // Le sien : nommé, retenu, même après une écriture sans nom plus proche.
         let sien = "Wise Pro · TRANSFER · TRANSFER-70000001";
-        assert!(!names_another(&SPEC, &virement, sien));
+        assert!(!names_another(&SPEC, &virement, sien, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(903, carte), (904, sien)], &[]),
+            first_naming_entry(&SPEC, &virement, [(903, carte), (904, sien)], &[], &[]),
             Some(904)
         );
         // Côté Wise encore rapproché (une transaction du même solde) : la
@@ -1082,7 +1084,7 @@ mod tests {
         let mut porte = tx(5, 1, "TRANSFER-70000002", "-120.00", "CHF");
         porte.matched_entry_id = Some(901);
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(901, carte)], &[porte]),
+            first_naming_entry(&SPEC, &virement, [(901, carte)], &[porte], &[]),
             None
         );
     }
@@ -1100,7 +1102,7 @@ mod tests {
         let label = "Vérification de carte CARD-71000005";
         for t in [&debit, &credit] {
             assert!(entry_names(&SPEC, t, label, &[]));
-            assert!(!names_another(&SPEC, t, label));
+            assert!(!names_another(&SPEC, t, label, &[], &[]));
         }
     }
 
@@ -1114,5 +1116,68 @@ mod tests {
         let label = entry_label(EntryKind::Conversion, "Wise Pro", &chf);
         assert!(entry_names(&SPEC, &chf, &label, &[]));
         assert!(entry_names(&SPEC, &eur, &label, &[]));
+    }
+
+    /// #1660 — un virement entre deux comptes Wise : l'écriture de l'envoi
+    /// (`TRANSFER-74000001`, compte 1), rapprochée de lui, nomme l'envoi ; la
+    /// réception (compte 2) porte un autre identifiant. Le nom de l'envoi est
+    /// celui de l'autre côté, non d'un autre virement du compte 2 :
+    /// l'écriture n'en nomme pas une autre, et vaut, au repli prudent, pour la
+    /// réception. Les sondes négatives : le compte 2 porte la clé citée (les
+    /// deux côtés sous le même identifiant, l'écriture nomme alors celle-là) ;
+    /// la transaction citée est du **même** compte que la réception, ou n'est
+    /// pas rapprochée de l'écriture ; la réception n'est pas d'un genre admis
+    /// au rattachement de l'autre côté (une carte).
+    #[test]
+    fn s1660_le_nom_de_l_autre_cote_n_est_pas_celui_d_un_autre_virement() {
+        use crate::provider_review::{
+            first_naming_entry, ids_on_side, names_another, unnamed_and_free,
+        };
+        let label = "Wise Pro · TRANSFER · TRANSFER-74000001 · Wise Perso Fictif";
+        let mut envoi = tx(1, 1, "TRANSFER-74000001", "-300.00", "CHF");
+        envoi.matched_entry_id = Some(901);
+        let recu = tx(2, 2, "TRANSFER-74000002", "300.00", "CHF");
+        let lie = [&envoi];
+        assert!(ids_on_side(&SPEC, &recu, label, &lie, &[]).is_empty());
+        assert!(!names_another(&SPEC, &recu, label, &lie, &[]));
+        assert!(unnamed_and_free(&SPEC, &recu, label, &lie, &[]));
+        assert_eq!(
+            first_naming_entry(&SPEC, &recu, [(901, label)], &[envoi.clone()], &[]),
+            Some(901)
+        );
+        // Sans le lien de l'envoi : l'écriture nomme un autre virement.
+        assert!(names_another(&SPEC, &recu, label, &[], &[]));
+        assert_eq!(
+            first_naming_entry(&SPEC, &recu, [(901, label)], &[], &[]),
+            None
+        );
+        // Le compte de la réception porte la clé citée : l'écriture est
+        // celle de cette transaction-là.
+        let propre = ["TRANSFER-74000001".to_string()];
+        assert!(names_another(&SPEC, &recu, label, &lie, &propre));
+        assert_eq!(
+            first_naming_entry(&SPEC, &recu, [(901, label)], &[envoi.clone()], &propre),
+            None
+        );
+        // La transaction citée est du compte de la réception.
+        let mut voisin = envoi.clone();
+        voisin.bank_account_id = 2;
+        assert!(names_another(&SPEC, &recu, label, &[&voisin], &[]));
+        // Une carte n'est pas admise au rattachement de l'autre côté.
+        let carte = tx(3, 2, "CARD-74000009", "300.00", "CHF");
+        let des_cartes = "Wise Pro · CARD · CARD-74000001";
+        let mut paiement = tx(4, 1, "CARD-74000001", "-300.00", "CHF");
+        paiement.matched_entry_id = Some(902);
+        assert_eq!(
+            ids_on_side(&SPEC, &carte, des_cartes, &[&paiement], &[]),
+            vec!["CARD-74000001".to_string()]
+        );
+        assert!(names_another(&SPEC, &carte, des_cartes, &[&paiement], &[]));
+        // La clé de la transaction reste toujours.
+        let meme = tx(5, 2, "TRANSFER-74000001", "300.00", "CHF");
+        assert_eq!(
+            ids_on_side(&SPEC, &meme, label, &lie, &[]),
+            vec!["TRANSFER-74000001".to_string()]
+        );
     }
 }

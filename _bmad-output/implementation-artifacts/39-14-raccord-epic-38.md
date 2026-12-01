@@ -78,7 +78,7 @@ disparaisse.
   que soit son montant (ensemble des identifiants, distinct des deux ensembles par sens) : doublons inchangés pour
   PayPal. `existing_transaction_ids` (`kesh-db`) perd son dernier appelant de `kesh-api` ; il reste (fonction publique,
   lue par d'autres branches d'epic), et ses commentaires et ceux d'`existing_transactions_by_ids`, qui nomment leurs
-  appelants, deviennent inexacts : **à tracer en issue** par l'orchestrateur (validation P2, L2). Les lignes d'un
+  appelants, deviennent inexacts : **à tracer en issue** par l'orchestrateur (validation P2, L2). *(Annoté le 2026-11-30 : ouverte, E39-18 (#1629).)* Les lignes d'un
   relevé s'insèrent dans l'ordre de `csv.rows`, comme avant (L6).
 - **D4 — `CurrencyReport.warnings: Option<Vec<ImportWarning>>`**, omis quand `None` : la réponse PayPal reste octet
   pour octet ; `Some` (éventuellement vide) pour `Statements`. `ImportWarning` = l'ancien `FileWarning` de Wise
@@ -147,7 +147,7 @@ disparaisse.
 | 6 | AC-4 |
 | 7 | D1, D5 : `files` gardé, sans `currencies` |
 | 8 | D1 (période et soldes du relevé entier), AC-5 |
-| 10 | hors périmètre (Epic 40 : `served()`, et `json.paypal.or(json.wise)`, `kesh-db/src/entities/bank_account.rs:215`) : **à tracer en issue** par l'orchestrateur (cette story n'a pas le droit d'ouvrir d'issue) |
+| 10 | hors périmètre (Epic 40 : `served()`, et `json.paypal.or(json.wise)`, `kesh-db/src/entities/bank_account.rs:215`) : **à tracer en issue** par l'orchestrateur (cette story n'a pas le droit d'ouvrir d'issue) *(annoté le 2026-11-30 : E39-12 (#1623))* |
 
 ## Tâches
 
@@ -282,7 +282,7 @@ station) ; les quatre autres une à une, chacune dans son appel de `heavy.sh`, `
 - **À tracer en issue par l'orchestrateur** (cette story n'ouvre pas d'issue) : point 10 de la 39-11b
   (`json.paypal.or(json.wise)`, `bank_account.rs:215`, et `served()` pour l'Epic 40) ; commentaires
   d'`existing_transaction_ids` et d'`existing_transactions_by_ids` (`kesh-db`) devenus inexacts, la première sans
-  appelant dans `kesh-api`.
+  appelant dans `kesh-api`. *(Annoté le 2026-11-30 : ouvertes, point 10 E39-12 (#1623), `existing_transaction_ids` E39-18 (#1629).)*
 
 ### Remédiation de la revue de code P1 (`revue-p1-rapport.md`)
 
@@ -318,7 +318,7 @@ station) ; les quatre autres une à une, chacune dans son appel de `heavy.sh`, `
 - 2026-11-22 — Validation P2 (Claude Opus 5.5, contexte frais, lecture seule, `validation-p2-rapport.md`) : 0 C, 0 H,
   2 M, 7 L. Remédiations de P1 tenues. M1 : clés exactes du compte rendu PayPal (réponse, trace, fichier et
   téléchargement) en AC-2 ; M2 : `epic/40-stripe` aux fichiers communs, `dedupe_groups` gardé (D3). LOW : L1
-  (empreinte stockée en AC-5), L2 (issue à tracer), L5, L6, L7 écrits ; L3 (grep : `WriteFuture`, `CurrencyImport`,
+  (empreinte stockée en AC-5), L2 (issue à tracer ; *annoté le 2026-11-30 : E39-18 (#1629)*), L5, L6, L7 écrits ; L3 (grep : `WriteFuture`, `CurrencyImport`,
   `WiseWriter`, `existing_keys` ajoutés à l'AC-1) ; L4 (test `les_cles_existantes_lisent_le_sens_au_signe` couvre la
   ligne sans sens au débit, au crédit et à zéro).
 - 2026-11-22 — Validation P1 (Claude Sonnet 5.5, contexte séparé, lecture seule, `kesh-gate-logs/s39-14/validation-p1-rapport.md`) :

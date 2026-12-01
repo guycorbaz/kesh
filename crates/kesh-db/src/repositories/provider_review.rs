@@ -274,6 +274,48 @@ where
     q.fetch_all(executor).await.map_err(map_db_error)
 }
 
+/// Les transactions des comptes bancaires `bank_account_ids` dont
+/// l'identifiant chez le prestataire (`transaction_id`) **ou** la référence
+/// (`reference`) est l'une de `keys`, triées par identifiant — les deux
+/// colonnes qui portent la clé de rattachement d'un prestataire
+/// (`kesh_reconciliation::provider_review::ProviderSpec::match_key` :
+/// `transaction_id` pour PayPal et Wise, `reference` pour Stripe), que
+/// l'appelant relit en Rust. Correctif #1660 : un compte du côté d'une
+/// transaction porte-t-il la clé de l'autre côté d'un virement ? Lecture
+/// ordinaire, sans verrou ; vide, sans requête, pour `bank_account_ids` ou
+/// `keys` vide. Au plus [`super::reconciliation::MAX_IN_CLAUSE_IDS`]
+/// liaisons (`bank_account_ids`, puis `keys` deux fois) : l'appelant découpe.
+pub async fn transactions_by_keys<'e, E>(
+    executor: E,
+    company_id: i64,
+    bank_account_ids: &[i64],
+    keys: &[String],
+) -> Result<Vec<BankTransaction>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    if bank_account_ids.is_empty() || keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT {BANK_TX_COLUMNS} FROM bank_transactions \
+         WHERE company_id = ? AND bank_account_id IN ({}) \
+           AND (transaction_id IN ({in_keys}) OR reference IN ({in_keys})) ORDER BY id",
+        placeholders(bank_account_ids.len()),
+        in_keys = placeholders(keys.len())
+    );
+    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    for id in bank_account_ids {
+        q = q.bind(*id);
+    }
+    for _ in 0..2 {
+        for k in keys {
+            q = q.bind(k);
+        }
+    }
+    q.fetch_all(executor).await.map_err(map_db_error)
+}
+
 /// Ceux des identifiants `ids` qui sont une écriture de la société (lecture
 /// ordinaire, sur le pool : pré-vol de l'acceptation). Le lot ne pré-verrouille
 /// que ceux-là : un identifiant absent ou d'une autre société ne pose aucun

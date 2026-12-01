@@ -50,7 +50,7 @@ montant. Le fichier entier est refusé, et le relevé CHF 2025 comme celui de 20
 **Limite assumée.** Un même identifiant deux fois dans le **même** sens d'un même solde (débit, recrédit, puis
 nouveau débit sous le même identifiant, si une capture se faisait sur le même solde après expiration de la
 réserve) est refusé en entier, comme avant : refus bruyant, jamais un mouvement perdu. Aucun cas dans les relevés
-2025–2026. À tracer en issue (sans `gh` dans cette story : à ouvrir par l'orchestrateur).
+2025–2026. À tracer en issue (sans `gh` dans cette story : à ouvrir par l'orchestrateur). *(Annoté le 2026-11-30 : ouverte, E39-05 (#1616).)*
 
 ## Critères d'acceptation
 
@@ -152,7 +152,7 @@ bout) ; montant nul exclu du crédit (1) ; exclu du débit (1) ; filtre des doub
 **Pour l'orchestrateur.**
 
 - À ouvrir en issue (non ouverte ici, sans `gh`) : la limite assumée — un même identifiant deux fois dans le même
-  sens d'un même solde est refusé en entier (aucun cas dans les relevés 2025–2026).
+  sens d'un même solde est refusé en entier (aucun cas dans les relevés 2025–2026). *(Annoté le 2026-11-30 : ouverte, E39-05 (#1616).)*
 - Raccord 39-14 : voir « À raccorder » ; le test `import_meme_identifiant_au_debit_puis_au_credit` est le garde-fou.
 - Les fiches 39-12a3 (AC-4, règle de base des doublons) et 39-11c ne sont pas modifiées par cette story.
 

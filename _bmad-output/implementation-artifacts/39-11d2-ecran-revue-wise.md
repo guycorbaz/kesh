@@ -357,9 +357,9 @@ s'acceptent d'un geste.
 ### Hors périmètre, à ouvrir en issue (T6, signalé à l'orchestrateur)
 
 - L'écran d'annulation d'une transaction (`GET /reconciliation/transactions/{id}`) ne dit pas que les autres lignes
-  d'un paiement groupé reviennent en attente (le manuel le dit).
+  d'un paiement groupé reviennent en attente (le manuel le dit). *(Annoté le 2026-11-30 : ouverte, E39-13 (#1624).)*
 - Revue d'intégration L3 : aucun test de bout en bout ne joue la chaîne `POST /stripe/accept` (versement vers un
-  compte Wise) → `GET /wise/review` propose `link_entry` → `POST /wise/accept` ; non ajouté ici.
+  compte Wise) → `GET /wise/review` propose `link_entry` → `POST /wise/accept` ; non ajouté ici. *(Annoté le 2026-11-30 : ouverte, E39-17 (#1628).)*
 
 ### Fichiers
 

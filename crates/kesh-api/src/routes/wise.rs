@@ -31,7 +31,11 @@
 //!    [`wise::LINK_MAX_DAYS`] jours au plus **en Rust** (la lecture trie sans
 //!    filtrer) : une → `link_entry` ; plusieurs → `ambiguous_link` ; aucune →
 //!    `stripe_payout_unmatched` (versement, jamais de règle) ou les règles
-//!    (virement : `rule`, sinon `no_rule`).
+//!    (virement : `rule`, sinon `no_rule`). Une écriture qui nomme un autre
+//!    virement n'est pas candidate (`names_another`) — sauf si le nom cité est
+//!    celui de **l'autre côté**, rapproché d'elle depuis un autre compte, et
+//!    qu'aucune ligne du solde ne le porte : un virement entre deux comptes
+//!    Wise, sous deux identifiants (#1660, `provider_review::ids_on_side`).
 //! 3. **Écarts** (AC-6) : `fee_without_origin`, `balance_gap` (la règle de
 //!    continuité de la Story 39-11b, `bank_imports::continuity_gap`, relue sur
 //!    l'état présent des relevés) ; `conversion_half_missing` vient de la
@@ -349,12 +353,33 @@ async fn build_wise_review(
             // Une écriture qui nomme un autre virement (ou versement) n'est
             // pas l'autre côté de celui-ci : la règle commune du nom
             // (`names_another`), comme pour la décision « déjà comptabilisée ».
-            (Some(b), Some(l)) => find_matched_elsewhere(&mut **tx, company_id, t, l, b.currency())
-                .await?
-                .into_iter()
-                .filter(|c| c.days_apart <= wise::LINK_MAX_DAYS)
-                .filter(|c| !names_another(&SPEC, t, &c.description))
-                .collect(),
+            // Le nom de l'autre côté — l'envoi d'un virement entre deux
+            // comptes Wise, rapproché de l'écriture depuis l'autre compte —
+            // n'est pas celui d'un autre virement (#1660) : les transactions
+            // rapprochées des candidates, et celles de leurs clés que porte le
+            // compte de `t` (`own_keys`).
+            (Some(b), Some(l)) => {
+                let window: Vec<EntryCandidate> =
+                    find_matched_elsewhere(&mut **tx, company_id, t, l, b.currency())
+                        .await?
+                        .into_iter()
+                        .filter(|c| c.days_apart <= wise::LINK_MAX_DAYS)
+                        .collect();
+                let ids: Vec<i64> = window.iter().map(|c| c.journal_entry_id).collect();
+                let linked =
+                    reads::transactions_matched_to_entries(&mut **tx, company_id, &ids).await?;
+                let own = provider_accept::own_keys(tx, company_id, &SPEC, t, l, &linked).await?;
+                window
+                    .into_iter()
+                    .filter(|c| {
+                        let on_entry: Vec<&BankTransaction> = linked
+                            .iter()
+                            .filter(|p| p.matched_entry_id == Some(c.journal_entry_id))
+                            .collect();
+                        !names_another(&SPEC, t, &c.description, &on_entry, &own)
+                    })
+                    .collect()
+            }
             _ => Vec::new(),
         };
         // L'écriture déjà passée qui nomme `t` (ou, par prudence, ne nomme
