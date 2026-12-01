@@ -2748,7 +2748,8 @@ async fn last_fee(pool: &MySqlPool, invoice_id: i64) -> rust_decimal::Decimal {
 /// Les détails du dernier audit `invoice.reminder_sent` de la facture.
 async fn last_reminder_audit(pool: &MySqlPool, invoice_id: i64) -> serde_json::Value {
     sqlx::query_scalar(
-        "SELECT details FROM audit_log WHERE action = 'invoice.reminder_sent' AND entity_id = ? \
+        "SELECT details_json FROM audit_log \
+         WHERE action = 'invoice.reminder_sent' AND entity_id = ? \
          ORDER BY id DESC LIMIT 1",
     )
     .bind(invoice_id)

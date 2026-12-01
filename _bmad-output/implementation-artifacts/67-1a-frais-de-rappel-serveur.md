@@ -303,3 +303,42 @@ Aucune question ouverte. M-P2-5 est tranchée (D28) ; « dernier » = plus grand
 
 *Les rapports des validations P1 et P2 de la refonte D24 sont retirés de cette fiche (ils portaient sur l'écriture à l'envoi) ; ils restent lisibles au commit `e2f9e31df`.*
 
+## Dev Agent Record
+
+### Mise en place et T0 (2026-12-01)
+
+- Branche `story/67-1a-frais-de-rappel-serveur` (tête `c4b822627`), arbre propre ; fusion de `origin/main` (`cf05d21f1`) puis de `origin/story/67-1-frais-de-rappel` (fiches à jour) : sans conflit. Base `kesh_671` supprimée et recréée, migrée (99 migrations, dont `20261130000001`, inchangée), seedée.
+- **Recalage** : les `fichier:ligne` de la fiche ont été relus sur la branche fusionnée ; écarts de numérotation seulement (`send_reminder` `invoice_email.rs:489`, `record_reminder_email` `:662`, `reminder_amounts` `invoice_pdf_service.rs:229`, `send_one_batch_reminder` `:1217`, `record_manual_reminder` `dunning_reminders.rs:255`, `settle_client_inner` `grouped_settlements.rs:564`, `ids.sort_unstable()` `:608`, `difference_account_of` `:1390`) ; aucune règle de la fiche n'en dépend.
+- **Ordre des membres du groupe** : `ids.sort_unstable()` inchangé (identifiant croissant).
+- **`reminder-sent-at.ts` et `swiss-date.ts` relus** (L-P7-3) : « aujourd'hui » → `now.toISOString().slice(0, 19)` (instant UTC), date passée → `${sentAt}T12:00:00` ; `formatSwissDate` rend le jour de Zurich d'un horodatage. Les deux formes que suppose la D29 sont inchangées : AC 17 et m14b/m14d gardés tels quels.
+- **Champ `feeAmount`** : l'aperçu (`preview_reminder_email`) et l'envoi (`send_reminder`) fixaient les frais par `level.fee_amount` ; une seule fonction, `dunning_reminders::reminder_fee`, sert désormais les trois sites.
+- **`grep` du symptôme** : aucun nom de la version D24 (`fee_journal_entry_id`, `open_fees`, `OwnedByReminder`, `REMINDER_FEE_CARRIED_BY_LEVEL`, `fee_carrier_level`, `dunning_fee_waivers`) dans `crates`, `frontend`, `docs` ; « Jamais dans la QR » : un seul site (`invoice_pdf_service.rs`), réécrit. Le manuel utilisateur (`docs/manual/fr/user-manual.tex`, § « Ce que réclame un rappel ») dit encore que la QR porte le reste dû seul et que les frais n'y sont jamais inclus : **à la 67-1b** (signalé, non modifié).
+- **T0, `FicheFactureSansFichier` (L-P3-1)** : `unpaidReminderFees` **n'entre pas** dans la projection MCP ; le contrat de l'outil ne change pas.
+- **T0, tests e2e de la branche** : les cinq tests du rapprochement avec frais écrits à `c4b822627` ont tourné (verts, après passage à `unpaid_fees`).
+
+### Ce qui a été fait
+
+- **`kesh-db`** — `invoice_reminders` : `F` au dernier rappel non annulé de chaque niveau (jointure sur `MAX(id)`, D28) aux formes scalaire (`sum_fees_deduped`, `sum_fees_deduped_excluding`) et jointe (`UNPAID_FEES_JOIN_SQL`, qui remplace `DUNNING_FEES_JOIN_SQL` de `reconciliation.rs` et sert aussi les candidates du groupe) ; `unpaid_fees` (une fonction, `max(0, F − Σ fee_amount)`, au centime) et sa variante `unpaid_fees_if_sent` (la QR) ; `last_active_of_level_in_tx` (D28, D29) ; `insert_after_invoice_lock_in_tx` (montée de version si les frais du niveau baissent, M-P3-1). `settle_invoice` et `accept_one_invoice` lisent `unpaid_fees`. Règlement groupé : répartition de l'excédent au centime avant le plafond (`allocate_group_fees`, ordre des membres), ligne de produit placée après les créances, `fee_amount` par facture, refus `DunningFeeAccountNotConfigured`, décomposition et relecture nettes des frais (`difference_account_of` par position), audits (`fees`, `fee_amount`, `dunning_fee_account_id`), annulations (`feeAmount` à l'audit de `cancel_settlement_in_tx` et du groupe). Candidates du groupe : `unpaid_reminder_fees`.
+- **`kesh-api`** — `record_reminder_email` : verrou de la facture en première instruction, instant lu après lui, règle de version, audit `feeAmount`/`levelFee` ; `record_manual_reminder` : `feeAmount`, garde D29 au jour de Zurich (`REMINDER_SENT_BEFORE_LAST`, 422, variante d'`AppError`), règle de version, audit ; aperçu (`feeAmount`, `levelFee`) ; `reminder_amounts` sur `unpaid_fees_if_sent` ; QR à `A + frais`, message « Rappel N de la facture X » (`reminder-qr-message-prefix`, 140 caractères sans couper le numéro) ; `REMINDER_FEE_AMOUNT_INVALID` (400) ; audits d'`accept_one_invoice` (`dunning_fee_amount`, arrondi sans les frais) ; réponse du groupe (`fees`, `settledInvoices[].feeAmount`), vue (`groupedInvoices[].feeAmount`, `gap` net) ; détail d'une facture (`unpaidReminderFees`) ; candidates (`unpaidReminderFees`) ; `docs/api-external.md` (§ « Frais de rappel », règlement groupé, tableau des erreurs).
+- **`kesh-i18n`** — `error-reminder-fee-amount-invalid`, `error-reminder-sent-before-last`, `reminder-qr-message-prefix` (quatre locales) ; `invoice-pdf-reminder-fees-note` dit désormais que les frais **sont** compris dans le bulletin (quatre locales).
+- **`kesh-qrbill`** — commentaires de `ReminderPdf` (la QR comprend les frais) ; le repli anglais de la mention des frais est gardé, commenté (voir *Écarts*).
+- **Migration** : celle de la branche, inchangée (P8) ; P5 : 99 fichiers `.sql`, 99 lignes, 14 `yes` + 0 `no` + 85 `tracked-by-sqlx` (recomptés) ; P6 : sites de `migrations.len()`/`apply_migrations_up_to` relus, inchangés ; P7 : DDL seul.
+
+### Écarts à la fiche
+
+1. **Mention des frais du PDF** : la fiche ne nommait pas la ligne « Les frais de rappel ne sont pas compris dans le bulletin de versement » (`invoice-pdf-reminder-fees-note`), devenue fausse avec D10 ; le texte des quatre catalogues est corrigé (`kesh-i18n`, module déjà touché). Le repli anglais codé dans `kesh-qrbill/src/types.rs` garde l'ancienne phrase : le scénario S5 de `tests/rendu_avant_apres.rs` est une référence gelée qui la contient (une nouvelle capture n'est pas de cette story) ; la production passe toujours le catalogue. À trancher (issue ou 67-1b).
+2. **Course de l'AC 2 (h)** : la preuve « une acceptation lue avant la réémission à frais réduits et exécutée après est refusée » est faite au **règlement groupé** (`s671_a_concurrent_fee_change_refuses_the_group`, au dépôt, même barrière `UPDATE … AND version = ?`), non par `accept_one_invoice` en HTTP, qu'aucun crochet ne permet d'entrelacer ; m13 rougit par ce test et par la montée de version asserte en e2e.
+3. **`invoice_settlement_response_e2e`** : `unpaidReminderFees` n'est rendu que par le détail ; le test « la réponse égale le GET » le retire du `GET` avant de comparer (et contrôle son absence de la réponse du geste), le geste ne relisant rien après son commit (Story 33-6).
+4. **Version provisoire** : `docs/api-external.md` écrit « v0.23.0 » (release `b`, migration), à confirmer au tag.
+5. **Ajout de test hors des binaires de la fiche** : `crates/kesh-db/tests/invoice_reminders_repository.rs` porte l'AC 3 ; `grouped_settlements.rs` l'AC 7 ; `dunning_fee_collection.rs` les AC 4, 8, 9 ; `invoice_send_email_e2e.rs` les AC 1, 2, 15, 16, 17 ; `reconciliation_e2e.rs` les AC 4 (ix bis), 5, 6 ; `admin_full_import_e2e.rs` l'AC 12.
+6. **Non couverts par un test neuf** (déclarés) : AC 13 (TVA, le rapport ne lit que les lignes de facture et les soldes `write_off`, inchangés) ; AC 7 (g) côté route (`group_view_fields`, `gap` de la vue en HTTP : la relecture est prouvée au dépôt par `difference_account_of`) ; AC 10, QR d'un rappel antérieur payée après un niveau supérieur ou d'un rappel remplacé (la classification le couvre, pas de test de bout en bout) ; AC 15 (c), champ des candidates du groupe (servi par la même jointure que la forme testée).
+
+### Signalé à l'orchestrateur (hors de cette story)
+
+- **67-1b** : le manuel (§ « Ce que réclame un rappel ») et ses PDF ; le calcul de l'écart côté client (`group-settlement.ts:123`) doit retrancher les frais ; le dialogue manuel doit afficher `REMINDER_SENT_BEFORE_LAST` ; recharger la facture après un rappel (version montée) ; notes de version (D7, D28, D29, sauvegarde d'avant la mise à jour).
+- Le repli anglais de `kesh-qrbill` (écart 1).
+
+### Gates et mutations
+
+*(complété ci-dessous à la fin du travail)*
+

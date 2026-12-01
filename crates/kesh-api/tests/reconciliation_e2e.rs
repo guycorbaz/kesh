@@ -12306,6 +12306,20 @@ async fn a_payment_of_the_due_plus_fees_is_proposed_and_settles_with_a_fee_line(
     );
     let (_, paid_at) = settlements_and_paid_at(&pool, inv_id).await;
     assert!(paid_at.is_some());
+    // AC 16 : les deux audits portent la part de frais, et un arrondi qui l'exclut.
+    let traces: Vec<Value> = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log \
+         WHERE action IN ('reconciliation.accepted', 'invoice.paid') ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(traces.len(), 2, "{traces:?}");
+    for t in &traces {
+        let num = |v: &Value| v.as_str().unwrap().parse::<Decimal>().unwrap();
+        assert_eq!(num(&t["dunning_fee_amount"]), dec!(20.00), "{t}");
+        assert_eq!(num(&t["rounding_difference"]), Decimal::ZERO, "{t}");
+    }
 }
 
 /// AC 3 (test A + B) et D6 — un montant intermédiaire n'est jamais proposé : A de

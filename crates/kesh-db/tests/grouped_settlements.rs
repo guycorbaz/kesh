@@ -3210,6 +3210,19 @@ async fn s671_group_excess_goes_first_to_unpaid_reminder_fees(pool: MySqlPool) {
         );
         assert_eq!(reste(&pool, a).await, Decimal::ZERO);
         assert_eq!(reste(&pool, b).await, Decimal::ZERO);
+        // AC 16 : l'audit du groupe porte les frais à part, l'écart net.
+        let trace: Value = sqlx::query_scalar(
+            "SELECT details_json FROM audit_log WHERE action = 'reconciliation.accepted' \
+             AND entity_id = ?",
+        )
+        .bind(bt)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let num = |v: &Value| v.as_str().unwrap().parse::<Decimal>().unwrap();
+        assert_eq!(num(&trace["fees"]), frais, "{paye} : {trace}");
+        assert_eq!(num(&trace["gap"]), ecart, "{paye} : {trace}");
+        assert_eq!(num(&trace["invoices"][0]["fee_amount"]), frais, "{trace}");
     }
 }
 
