@@ -1432,8 +1432,8 @@ describe('page Paramètres — nom de la société (Story v0190-nom-societe)', (
 	});
 
 	// Revue P1 (E3, C-v0190c-25) : la longueur se refuse ici, sans appel ; la saisie reste.
-	// Le mock d'`i18nMsg` rend le repli sans l'interpoler : les nombres du message se
-	// vérifient dans l'E2E (`company-name.spec.ts`), où la vraie fonction les pose.
+	// Le mock d'`i18nMsg` interpole le repli (story 71-1c) ; les nombres du message se
+	// vérifient aussi dans l'E2E (`company-name.spec.ts`), où la vraie fonction les pose.
 	it('71 caractères (un nom collé) : refus local, aucun appel, la saisie reste entière', async () => {
 		connecter('Admin');
 		fetchCompanyCurrentMock.mockResolvedValue(societe());

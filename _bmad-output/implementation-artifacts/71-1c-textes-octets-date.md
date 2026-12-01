@@ -1,6 +1,6 @@
 # Story 71-1c : Textes et date — « octets » du format de numéro, date du verrou en format suisse (#1769, #1789)
 
-Status: review (développement fait, dernier commit de code e10de7441 ; gate complet idefix vert, run 20261130-235006 : test-fast 7205, gate-ci et front verts, E2E = les sept KF-029 seuls)
+Status: done (close le 2026-12-01 ; revue P1 Opus 0/0/0/4, LOW de texte corrigés ; gate complet idefix vert)
 
 <!-- Fille de `71-1-correction.md`, sortie de `71-1b-corrections-ecran.md` le 2026-12-01 (règle de splitting : sept modules, dérogation non fondée ; décision de l'orchestrateur, à déclarer au Project Lead). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1c-textes-octets-date`. Verdict au code et décisions D4/D5 repris de la 71-1b, au code `0865ab9f7`. -->
 
@@ -95,9 +95,9 @@ Les quatre lignes de catalogue disent encore « caractères », « Zeichen », �
 | 1, 2 | format dont le pire cas dépasse 64 : message contenant « octets » ; repli identique | `frontend/src/lib/features/invoices/invoice-number-format.test.ts` (**test neuf**, dans le fichier existant) |
 | 3 | `booksLockedThrough = '2026-03-31'` → « 31.03.2026 », jamais « 2026-03-31 » dans le paragraphe | `frontend/src/routes/(app)/settings/settings-page.test.ts` (fixture `:197`) |
 
-## Recette visuelle (thème clair, base de démonstration, captures hors dépôt dans `$GATE_LOGS/e71-1c/`)
+## Recette visuelle (thème clair, base de démonstration, captures hors dépôt dans `$GATE_LOGS/e71/71-1c/captures/`)
 
-Contrôles visibles touchés : `/settings` (verrou de période en format suisse) ; Facturation → format de numéro (message « octets »). Une capture par état, en `fr-CH` ; `de-CH` pour « Bytes ».
+Contrôles visibles touchés : `/settings` (verrou de période en format suisse) ; Facturation → format de numéro (message « octets »). Une capture par état, en `fr-CH` ; le texte `de-CH` (« Bytes ») se prouve par le grep des catalogues (aucune capture `de-CH` prise).
 
 ## Gates et exécution
 
@@ -123,3 +123,4 @@ Contrôles visibles touchés : `/settings` (verrou de période en format suisse)
 - Vitest ciblé (`invoice-number-format`, `settings-page`, `i18n-keys`) : 3 fichiers, 164 tests verts.
 - Recette visuelle : `kesh-gate-logs/e71/71-1c/captures/` (`01-format-trop-long-octets-fr.png`, `02-verrou-date-suisse.png`), fr-CH, thème clair ; la capture de-CH (« Bytes ») n'a pas été prise (le texte se prouve par le grep des catalogues).
 - Gate complet : lancé sur idefix (`gate-distant.sh story/71-1c-textes-octets-date tout`, run `20261130-235006-…-tout`), en attente du verrou de la file depuis 23 h 50 ; résultat dans `kesh-gate-logs/e71/71-1c/gate-distant.out`.
+- 2026-12-01 — Gate complet idefix (run `20261130-235006`) : test-fast 7205, gate-ci et front verts, E2E = les sept KF-029 seuls. Revue de code P1 (Opus) : 0/0/0/4, LOW de texte corrigés par l'orchestrateur (commentaire de `settings-page.test.ts:1435`, T1-T3 cochées, chemin des captures, absence de capture de-CH dite) et vérifiés par grep, sans passe de plus. Statut : done.
