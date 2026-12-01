@@ -1,14 +1,26 @@
 // Story 19-6a — tests Vitest pour ProjectExpensesView.svelte.
 // Couvre le rendu des sections + le drill-down expandable (code-review Pass 1).
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
+// Story 56-5 (AC-10, Q1) — l'icône « Grand livre » en mode cumulé résout l'exercice courant.
+// Par défaut, aucun exercice : en mode cumulé, l'icône ne se rend pas.
+const fy = vi.hoisted(() => ({ list: vi.fn(async () => [] as unknown[]) }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: fy.list }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { userId: '1', username: 'a', role: 'Admin' } },
+}));
+vi.mock('$lib/shared/utils/local-date', async (orig) => ({
+	...(await orig<typeof import('$lib/shared/utils/local-date')>()),
+	todayInZurich: () => '2026-05-10',
+}));
 
 import ProjectExpensesView from './ProjectExpensesView.svelte';
+import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 import type { ProjectExpensesDto } from './reports.types';
 
 function makeReport(): ProjectExpensesDto {
@@ -83,5 +95,59 @@ describe('ProjectExpensesView', () => {
 		const empty = { ...makeReport(), sections: [], grandTotal: '0.00' };
 		const { findByTestId } = render(ProjectExpensesView, { report: empty });
 		await findByTestId('project-expenses-empty');
+	});
+});
+
+// Story 56-5 (AC-2, BE3) — « #n » ouvre l'écriture, souligné ; la date et le libellé restent du texte.
+describe('ProjectExpensesView — « #n » ouvre l’écriture (56-5, BE3)', () => {
+	it('seul « #42 » est lié, vers `/journal-entries/5`, classe `LINK_CLASS` soulignée', async () => {
+		const { findByTestId, getByTestId } = render(ProjectExpensesView, { report: makeReport() });
+		await fireEvent.click(await findByTestId('project-expenses-row-1-10'));
+		const a = getByTestId('project-expenses-entry-link-5');
+		// Mutation : le numéro resté en texte → rouge.
+		expect(a.tagName).toBe('A');
+		expect(a.getAttribute('href')).toBe('/journal-entries/5');
+		expect(a.textContent).toBe('#42');
+		const cls = (a.getAttribute('class') ?? '').split(' ');
+		for (const c of LINK_CLASS.split(' ')) expect(cls).toContain(c);
+		expect(cls).toContain('underline');
+		const cell = getByTestId('project-expenses-entry-5');
+		expect(cell.textContent).toContain('Matériaux chantier');
+		expect(cell.querySelectorAll('a')).toHaveLength(1);
+	});
+});
+
+// Story 56-5 (AC-10, Q1) — l'icône « Grand livre » à côté du bouton d'une ligne de compte, hors du bouton.
+describe('ProjectExpensesView — l’icône « Grand livre » (56-5, Q1)', () => {
+	beforeEach(async () => {
+		(await import('./link-period')).resetLinkPeriodCache();
+		fy.list.mockClear();
+	});
+
+	it('période passée : le grand livre du compte sur la période, hors du bouton ; `testId` unique par sous-projet', async () => {
+		const { getByTestId } = render(ProjectExpensesView, {
+			report: makeReport(),
+			period: { from: '2026-01-01', to: '2026-06-30' },
+		});
+		const a = getByTestId('project-expenses-ledger-1-10');
+		expect(a.tagName).toBe('A');
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-06-30');
+		// Mutation : l'icône dans le bouton (un lien dans un bouton) → rouge.
+		expect(getByTestId('project-expenses-row-1-10').contains(a)).toBe(false);
+		// Le même compte sous le sous-projet 2 : un autre `testId`.
+		expect(getByTestId('project-expenses-ledger-2-10').getAttribute('href')).toBe(a.getAttribute('href'));
+	});
+
+	it('mode cumulé (`period` nul) : l’exercice courant (`{ today }`)', async () => {
+		fy.list.mockResolvedValue([
+			{ id: 2, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31' },
+			{ id: 1, name: '2025', startDate: '2025-01-01', endDate: '2025-12-31' },
+		]);
+		const { findByTestId } = render(ProjectExpensesView, { report: makeReport(), period: null });
+		const a = await findByTestId('project-expenses-ledger-1-10');
+		await vi.waitFor(() => expect(a.tagName).toBe('A'));
+		expect((await findByTestId('project-expenses-ledger-1-10')).getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31',
+		);
 	});
 });

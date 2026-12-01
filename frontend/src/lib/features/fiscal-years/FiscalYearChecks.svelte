@@ -24,6 +24,8 @@
 		notRevaluedText
 	} from './closing-checks-labels';
 	import RevaluationPanel from './RevaluationPanel.svelte';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
 	import type {
 		ClosingCheck,
 		ClosingChecksResponse,
@@ -130,6 +132,20 @@
 	}
 	function nextName(c: ClosingCheck): string {
 		return (c.details.fiscalYear as NextFiscalYearRef | null | undefined)?.name ?? '';
+	}
+
+	/**
+	 * Story 56-4 (AC-3, D7) — le message d'un compte de K9, rendu avec le marqueur à la place du compte, puis
+	 * coupé : le compte devient un lien entre les deux morceaux, la phrase restant celle de la locale. `parts`
+	 * nul (traduction qui aurait perdu ou doublé `{ $account }`) : le message en texte, le compte remis.
+	 */
+	function k9Line(a: NotRevaluedAccount): {
+		label: string;
+		text: string;
+		parts: { before: string; after: string } | null;
+	} {
+		const text = notRevaluedText(a, MARKER);
+		return { label: `${a.number} ${a.name}`, text, parts: splitAroundPlaceholder(text, MARKER) };
 	}
 
 	function invoicesHref(c: ClosingChecksResponse): string {
@@ -364,7 +380,16 @@
 								</p>
 								<ul class="ml-4 list-disc text-xs" data-testid="fiscal-year-checks-k9-accounts">
 									{#each notRevaluedAccounts(check) as a (a.accountId)}
-										<li>{notRevaluedText(a)}</li>
+										{@const l = k9Line(a)}
+										<!-- Story 56-4 (AC-3) — le compte ouvre son grand livre de l'exercice contrôlé ; le
+										     clic quitte la page, donc ferme le dialogue (D6). -->
+										<li>{#if l.parts && checks}{l.parts.before}<AccountLink
+													accountId={a.accountId}
+													label={l.label}
+													from={checks.startDate}
+													to={checks.endDate}
+													testId="fiscal-year-checks-k9-link-{a.accountId}"
+												/>{l.parts.after}{:else}{l.text.replaceAll(MARKER, l.label)}{/if}</li>
 									{/each}
 								</ul>
 								{#if canRevalue && checks}

@@ -9,6 +9,7 @@
 		isReportEmpty,
 	} from './reports.api';
 	import AccountLink from './AccountLink.svelte';
+	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import EntryDocuments, { entryDocumentsButton } from './EntryDocuments.svelte';
 	import { entryDocumentsTitle } from './entry-documents';
 	import ReportPeriodHeading from './ReportPeriodHeading.svelte';
@@ -72,7 +73,11 @@
 								>
 									<span class="inline-flex items-center gap-1"
 										><span class="font-mono" data-testid="journal-entry-number-{entry.entryId}"
-											>#{entry.entryNumber}</span
+											><!-- Story 56-5 (AC-2, BE1) — le numéro ouvre l'écriture, puis vient l'icône des justificatifs. --><EntryLink
+												entryId={entry.entryId}
+												label="#{entry.entryNumber}"
+												testId="journal-entry-link-{entry.entryId}"
+											/></span
 										>{#if entry.hasDocuments}
 											<!-- Story 55-3b (AC-1) — une icône, quel que soit le nombre de justificatifs. -->
 											{@render entryDocumentsButton({

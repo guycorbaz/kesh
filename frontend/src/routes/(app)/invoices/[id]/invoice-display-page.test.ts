@@ -75,6 +75,11 @@ vi.mock("$lib/features/invoices/invoices.api", () => ({
 vi.mock("$lib/features/accounts/accounts.api", () => ({
   fetchAccounts: vi.fn(async () => []),
 }));
+// Story 56-2 (AC-2, AC-4) — la période du lien de compte, résolue par `AccountLink` (cache de la 56-1).
+const listFiscalYearsMock = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
+vi.mock("$lib/features/fiscal-years/fiscal-years.api", () => ({
+  listFiscalYears: () => listFiscalYearsMock(),
+}));
 vi.mock("$lib/features/bank-accounts/bank-accounts.api", () => ({
   listBankAccounts: vi.fn(async () => []),
 }));
@@ -394,4 +399,116 @@ describe("fiche facture — ligne de commentaire (49-1c)", () => {
       expect(chiffree.querySelectorAll(":scope > td")).toHaveLength(6);
     });
   }
+});
+
+// Story 56-2 (F1, AC-2, AC-4) — le compte de produit en lien vers son grand livre, sur l'exercice de la
+// date de la facture ; hors brouillon, l'écriture de la facture est surlignée (`entryId`). Le texte est
+// celui d'aujourd'hui, « (défaut) » compris ; « — » reste du texte.
+describe("fiche facture — le compte de produit en lien (56-2, AC-2)", () => {
+  const FY = { id: 1, companyId: 1, name: "2026", startDate: "2026-01-01", endDate: "2026-12-31", status: "Open" };
+  const ACCOUNTS = [
+    { id: 30, number: "3000", name: "Ventes" },
+    { id: 32, number: "3200", name: "Honoraires" },
+  ];
+  const BASE = "/reports?tab=general-ledger";
+
+  function chiffree(id: number, revenueAccountId: number | null) {
+    return { ...ligne(id, "1.0000"), lineType: "priced", revenueAccountId };
+  }
+
+  beforeEach(async () => {
+    const { resetLinkPeriodCache } = await import("$lib/features/reports/link-period");
+    resetLinkPeriodCache();
+    const { fetchAccounts } = await import("$lib/features/accounts/accounts.api");
+    vi.mocked(fetchAccounts).mockResolvedValue(ACCOUNTS as never);
+    const { getInvoiceSettings } = await import("$lib/features/invoices/invoices.api");
+    vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultRevenueAccountId: 30 } as never);
+    listFiscalYearsMock.mockResolvedValue([FY]);
+  });
+
+  /** La seule requête dont les cas ont besoin (le type générique de `render` ne s'y réduit pas). */
+  type Requetes = { getByTestId: (id: string) => HTMLElement };
+
+  async function lien(over: Partial<InvoiceResponse>, index = 0) {
+    getInvoiceMock.mockResolvedValue(invoice(over));
+    const r = render(Page);
+    const el = await r.findByTestId(`invoice-line-revenue-account-link-${index}`);
+    return { r, el };
+  }
+
+  async function estLien(testId: string, r: Requetes) {
+    return waitFor(() => {
+      const el = r.getByTestId(testId);
+      expect(el.tagName).toBe("A");
+      return el;
+    });
+  }
+
+  it("validée : lien, écriture surlignée, période de la date de la facture (mutations : `entryId` omis, autre période)", async () => {
+    const { r } = await lien({ lines: [chiffree(1, 32)] } as unknown as Partial<InvoiceResponse>);
+    const a = await estLien("invoice-line-revenue-account-link-0", r);
+    expect(a.getAttribute("href")).toBe(`${BASE}&accountId=32&from=2026-01-01&to=2026-12-31&entryId=9`);
+    await waitFor(() => expect(a.textContent).toBe("3200 — Honoraires"));
+    // La cellule garde son `data-testid` et son texte.
+    expect(r.getByTestId("invoice-line-revenue-account").textContent?.trim()).toBe("3200 — Honoraires");
+  });
+
+  it("validée et payée (`paidAt` posé) : même lien — filet de non-régression, la règle ne lit pas `paidAt`", async () => {
+    const { r } = await lien({ paidAt: "2026-03-10T00:00:00", lines: [chiffree(1, 32)] } as unknown as Partial<InvoiceResponse>);
+    const a = await estLien("invoice-line-revenue-account-link-0", r);
+    expect(a.getAttribute("href")).toContain("&entryId=9");
+  });
+
+  it("annulée : l'écriture gardée est surlignée (mutation : `entryId` réservé aux validées)", async () => {
+    const { r } = await lien({ status: "cancelled", lines: [chiffree(1, 32)] } as unknown as Partial<InvoiceResponse>);
+    const a = await estLien("invoice-line-revenue-account-link-0", r);
+    expect(a.getAttribute("href")).toContain("&entryId=9");
+  });
+
+  it("brouillon au compte choisi : lien sans `entryId` (mutation : `entryId` sur un brouillon)", async () => {
+    const { r } = await lien({ status: "draft", journalEntryId: null, lines: [chiffree(1, 32)] } as unknown as Partial<InvoiceResponse>);
+    const a = await estLien("invoice-line-revenue-account-link-0", r);
+    expect(a.getAttribute("href")).toBe(`${BASE}&accountId=32&from=2026-01-01&to=2026-12-31`);
+  });
+
+  it("brouillon au compte par défaut : « (défaut) » dans le lien, vers le compte par défaut", async () => {
+    const { r } = await lien({ status: "draft", journalEntryId: null, lines: [chiffree(1, null)] } as unknown as Partial<InvoiceResponse>);
+    const a = await estLien("invoice-line-revenue-account-link-0", r);
+    await waitFor(() => expect(a.textContent).toBe("3000 — Ventes (défaut)"));
+    expect(a.getAttribute("href")).toBe(`${BASE}&accountId=30&from=2026-01-01&to=2026-12-31`);
+  });
+
+  it("« — » (ligne à `null` hors brouillon) : du texte, sans lien (mutation : lien vers le compte par défaut)", async () => {
+    const { r, el } = await lien({ lines: [chiffree(1, null)] } as unknown as Partial<InvoiceResponse>);
+    await waitFor(() => expect(el.textContent).toBe("—"));
+    // Laisser la période se résoudre : toujours du texte.
+    await new Promise((res) => setTimeout(res, 0));
+    expect(r.getByTestId("invoice-line-revenue-account-link-0").tagName).toBe("SPAN");
+  });
+
+  it("`journalEntryId` nul (cas résiduel) : un lien sans surlignage", async () => {
+    const { r } = await lien({ journalEntryId: null, lines: [chiffree(1, 32)] } as unknown as Partial<InvoiceResponse>);
+    const a = await estLien("invoice-line-revenue-account-link-0", r);
+    expect(a.getAttribute("href")).not.toContain("entryId");
+  });
+
+  it("exercices en échec : le libellé en texte, sans erreur", async () => {
+    // Revue P1 (R3) : le contrôle du `SPAN` attend que le rejet ait été consommé.
+    const rejet = Promise.reject(new Error("500"));
+    rejet.catch(() => {});
+    listFiscalYearsMock.mockReturnValue(rejet);
+    const { r } = await lien({ lines: [chiffree(1, 32)] } as unknown as Partial<InvoiceResponse>);
+    await waitFor(() => expect(r.getByTestId("invoice-line-revenue-account-link-0").textContent).toBe("3200 — Honoraires"));
+    await waitFor(() => expect(listFiscalYearsMock).toHaveBeenCalled());
+    await rejet.catch(() => {});
+    await new Promise((res) => setTimeout(res, 0));
+    expect(r.getByTestId("invoice-line-revenue-account-link-0").tagName).toBe("SPAN");
+  });
+
+  it("AC-4 : deux liens, un seul appel de `listFiscalYears` (mutation : une lecture par lien)", async () => {
+    const { r } = await lien({ lines: [chiffree(1, 32), chiffree(2, 30)] } as unknown as Partial<InvoiceResponse>);
+    await estLien("invoice-line-revenue-account-link-0", r);
+    await estLien("invoice-line-revenue-account-link-1", r);
+    expect(listFiscalYearsMock).toHaveBeenCalledTimes(1);
+  });
 });

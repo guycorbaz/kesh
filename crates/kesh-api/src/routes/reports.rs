@@ -155,6 +155,11 @@ pub struct GeneralLedgerQuery {
     pub include_zero: Option<bool>,
     pub offset: Option<i64>,
     pub limit: Option<i64>,
+    /// Story 56-1 (D11) — `focusEntryId` : l'écriture autour de laquelle rendre
+    /// la page, sur un seul compte demandé ; `offset` est alors celui de la
+    /// fenêtre (250 lignes avant la première ligne de l'écriture). Ignoré
+    /// sinon, et si `≤ 0`.
+    pub focus_entry_id: Option<i64>,
 }
 
 /// Query params de l'export du grand livre.
@@ -180,6 +185,7 @@ impl GeneralLedgerQuery {
             include_zero: self.include_zero.unwrap_or(false),
             offset: self.offset,
             limit: self.limit,
+            focus_entry_id: self.focus_entry_id,
         }
     }
 }
@@ -194,6 +200,7 @@ impl GeneralLedgerExportQuery {
             // Sans effet : l'export n'a jamais de pagination (service).
             offset: None,
             limit: None,
+            focus_entry_id: None,
         }
     }
 }

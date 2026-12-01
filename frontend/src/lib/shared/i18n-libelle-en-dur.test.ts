@@ -512,6 +512,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **172** (story 64-1, revue P2, lot L2-1/L2-4, 2026-11-28) : 171 + 1 (`hasOwnLabel` de
 // `vat-rates.distinct.ts`, booléen, aucun texte rendu) ; `conforme` **150** (149 + 1), `ecartee` **22**,
 // confirmés par la garde (`$GATE_LOGS/e64/rem/garde-libelles-1.log`).
+// **173** (story 56-3, 2026-11-28) : 172 + 1 (`gapAccountLabel` de `CancelReconciliationDialog.svelte`, le compte
+// de l'écart « numéro nom », chaîne vide sans compte : `ecartee`) ; `conforme` **150**, `ecartee` **23**, relevés
+// par la garde (« expected 173 to be 172 », `$GATE_LOGS/s56-dev2/56-3/front-1/front-test-unit.log`).
+// **173**, ventilation déplacée (story 56-2, revue P2, R2-2, 2026-11-30) : `invoiceRevenueAccountLabel` et
+// `creditNoteRevenueAccountLabel` rendent la constante `NO_ACCOUNT_LABEL` au lieu du littéral « — » ; `ecartee`
+// **21** (23 − 2), `conforme` **152** (150 + 2), relevés par la garde (`$GATE_LOGS/s56-dev2/56-3/vitest-libelle.log`).
 // **174** (reprise de la 0.20.1 dans epic/53-ecritures-justes, 2026-11-28) : 172 (main) + 2 (53-1a `entryDuplicateText`,
 // 53-6a `vatText`) ; `conforme` **152** (150 + 2), `ecartee` **22** ; à confirmer par la garde.
 // **174** (story 66-1b, 2026-11-29) : 172 + 2 (`smtpFailureLabel` et `detailText` de `EmailTestSection.svelte`,
@@ -519,7 +525,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // relevés par la garde.
 // **175** (revue P1 de la 66-1b, lot des LOW, 2026-11-29) : 174 + 1 (`sendingText`, l'appel `i18nMsg` unique de
 // l'état « Envoi… », partagé par le bouton et la région vivante) ; `conforme` **153**, `ecartee` **22**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 177;
+// **178** (reprise de la 0.22.0, 0865ab9f7, dans epic/56-liens-de-compte-v2, 2026-11-30) : 177 (main) + 1 (Epic 56,
+// `gapAccountLabel`) ; `conforme` **157** (155 + 2, `NO_ACCOUNT_LABEL`), `ecartee` **21** (22 + 1 − 2), confirmés par la garde avant le commit de la fusion
+// (`$GATE_LOGS/s56-dev2/fusion-022/gardes.log`).
+const CANDIDATES_ATTENDUES = 178;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1036,7 +1045,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 155 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 157 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -8,7 +8,7 @@
 // onAccept top-1.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, cleanup, within } from '@testing-library/svelte';
+import { render, fireEvent, cleanup, within, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { expectColonnesEspacees } from '$lib/shared/utils/colonnes-espacees.test-helper';
 import { readFileSync } from 'node:fs';
@@ -72,10 +72,20 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
 }));
 
+// Story 56-3 (AC-10, R1) — la période du lien de contrepartie, résolue par `AccountLink` (cache de la 56-1).
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', async (orig) => ({
+	...(await orig<typeof import('$lib/features/fiscal-years/fiscal-years.api')>()),
+	listFiscalYears: vi.fn(),
+}));
+
 import * as api from './reconciliation.api';
 import * as bankAccountsApi from '$lib/features/bank-accounts/bank-accounts.api';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 import ReconciliationProposals from './ReconciliationProposals.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 
 const mockApi = vi.mocked(api);
 
@@ -2370,5 +2380,72 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		await laisser();
 		await laisser();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
+	});
+});
+
+// Story 56-3 (AC-10, R1) — la contrepartie d'une proposition par règle ouvre le grand livre de l'exercice
+// de la TRANSACTION, à la date que prendra l'écriture (`valueDate ?? bookingDate`, `accept_one_rule`) ;
+// rien n'est surligné (la proposition n'est pas comptabilisée). Le texte de la candidate est inchangé.
+describe('ReconciliationProposals — la contrepartie d’une règle ouvre le grand livre (Story 56-3, AC-10)', () => {
+	const exercice = (id: number, y: number): FiscalYearResponse =>
+		({ id, name: String(y), startDate: `${y}-01-01`, endDate: `${y}-12-31`, status: 'Open' }) as FiscalYearResponse;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		resetLinkPeriodCache();
+		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		vi.mocked(listFiscalYears).mockResolvedValue([exercice(1, 2026), exercice(2, 2027)]);
+	});
+	afterEach(() => authState.clearSession({ broadcast: false }));
+
+	function monter(candidate: Candidate, bookingDate: string, valueDate: string | null) {
+		const p = makeProposalWithCandidates(42, [candidate]);
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [{ ...p, transaction: { ...p.transaction, bookingDate, valueDate } }],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		return render(ReconciliationProposals, { bankAccountId: 17 });
+	}
+
+	async function lien(v: ReturnType<typeof monter>) {
+		await waitFor(() => expect(v.getByTestId('candidate-rule-counterparty-link-42').tagName).toBe('A'));
+		return v.getByTestId('candidate-rule-counterparty-link-42');
+	}
+
+	it('comptabilisée le 30.12, valorisée le 2.1 : l’exercice suivant (mutation : bookingDate seule)', async () => {
+		const v = monter(ruleCandidate(9, 3000), '2026-12-30', '2027-01-02');
+		const a = await lien(v);
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=3000&from=2027-01-01&to=2027-12-31');
+		expect(a.textContent).toBe('3000 Ventes');
+	});
+
+	it('sans date de valeur : l’exercice de la date de comptabilisation', async () => {
+		const v = monter(ruleCandidate(9, 3000), '2026-12-30', null);
+		expect((await lien(v)).getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=3000&from=2026-01-01&to=2026-12-31',
+		);
+	});
+
+	it('contrepartie sans nom : `#id`, lié (D3)', async () => {
+		const v = monter({ ...ruleCandidate(9, 3000), counterpartyAccountName: null }, '2026-05-15', null);
+		const a = await lien(v);
+		expect(a.textContent).toBe('#3000');
+	});
+
+	it('contrepartie nulle : du texte, sans lien', async () => {
+		const v = monter({ ...ruleCandidate(9, 3000), counterpartyAccountId: null, counterpartyAccountName: null }, '2026-05-15', null);
+		await v.findByTestId('candidate-top-1');
+		await new Promise((r) => setTimeout(r, 20));
+		expect(v.getByTestId('candidate-top-1').querySelector('a')).toBeNull();
+	});
+
+	it('(filet) le textContent de candidate-top-1 est inchangé, lien posé', async () => {
+		const v = monter(ruleCandidate(9, 3000), '2026-05-15', null);
+		await lien(v);
+		const top = v.getByTestId('candidate-top-1');
+		// Relevé sur le composant d'avant la story (2026-11-28, même cas) : la même chaîne, blancs compris.
+		expect(top.textContent).toBe('Dubois\n\t\t\t\t\t\t\t\t\t\t→ 3000 Ventes');
+		expect(top.getAttribute('data-candidate-type')).toBe('rule');
+		expect(top.getAttribute('data-rule-id')).toBe('9');
 	});
 });

@@ -91,9 +91,13 @@ export function checkHelp(code: ClosingCheckCode): string {
 	}
 }
 
-/** Un compte relevé par K9 (Story 37-5) : son écart, ou l'absence de cours de clôture. */
-export function notRevaluedText(a: NotRevaluedAccount): string {
-	const account = `${a.number} ${a.name}`;
+/**
+ * Un compte relevé par K9 (Story 37-5) : son écart, ou l'absence de cours de clôture.
+ *
+ * Story 56-4 (AC-3, D7) — `account`, le texte mis à la place de `{ $account }` : « numéro nom » par défaut ;
+ * la page passe le marqueur de `splitAroundPlaceholder` pour couper le message et rendre le compte en lien.
+ */
+export function notRevaluedText(a: NotRevaluedAccount, account = `${a.number} ${a.name}`): string {
 	if (a.reason === 'NOT_POSTABLE') {
 		return i18nMsg(
 			'fiscal-years-checks-k9-not-postable',

@@ -20,6 +20,9 @@ function label(accounts: AccountResponse[], id: number): string {
 	return a ? `${a.number} — ${a.name}` : `#${id}`;
 }
 
+/** Le libellé d'une ligne sans compte à nommer : un tiret, en texte (la facture le compare, 56-2, revue P2). */
+export const NO_ACCOUNT_LABEL = '—';
+
 /**
  * Libellé côté **facture** : une ligne à `null` nomme le compte par défaut de la
  * société, suivi de la mention « (défaut) ».
@@ -45,8 +48,8 @@ export function invoiceRevenueAccountLabel(
 	// La population existe : le backfill de 16-1a-bis laisse délibérément à
 	// `NULL` les pièces dont l'écriture a été retouchée, et exclut les
 	// `cancelled`.
-	if (!isDraft) return '—';
-	if (defaultRevenueAccountId === null) return '—';
+	if (!isDraft) return NO_ACCOUNT_LABEL;
+	if (defaultRevenueAccountId === null) return NO_ACCOUNT_LABEL;
 	return `${label(accounts, defaultRevenueAccountId)} ${i18nMsg('common-account-default-suffix', '(défaut)')}`;
 }
 
@@ -67,6 +70,6 @@ export function creditNoteRevenueAccountLabel(
 	accounts: AccountResponse[],
 	revenueAccountId: number | null
 ): string {
-	if (revenueAccountId === null) return '—';
+	if (revenueAccountId === null) return NO_ACCOUNT_LABEL;
 	return label(accounts, revenueAccountId);
 }

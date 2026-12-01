@@ -192,11 +192,12 @@ describe('GeneralLedgerView', () => {
 		expect(txt).toContain('Exercice 2026/12');
 	});
 
-	it('avertit quand la page rendue ne contient pas toutes les lignes', () => {
-		const { container } = render(GeneralLedgerView, {
-			dto: dto({ sections: [section({ lineCount: 812 })] }),
+	it('dit la fenêtre quand la page rendue ne contient pas toutes les lignes (Story 56-1, D11)', () => {
+		const { getByTestId } = render(GeneralLedgerView, {
+			dto: dto({ sections: [section({ lineCount: 812, offset: 0 })] }),
 		});
-		expect(container.textContent).toContain('812');
+		// Story 56-1 (AC-12) — l'avis de troncature est remplacé par le texte de la fenêtre et les boutons.
+		expect(getByTestId('ledger-window-range-7').textContent).toContain('Lignes 1 à 1 sur 812');
 	});
 
 	it('rend un compte sans mouvement en disant que l’ouverture reste due', () => {

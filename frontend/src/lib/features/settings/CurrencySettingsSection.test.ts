@@ -25,7 +25,21 @@ vi.mock('$lib/shared/utils/notify', () => ({
 	notifySuccess: (...a: unknown[]) => notifySuccessMock(...a),
 }));
 
+// Story 56-4 (AC-9) — l'icône « Grand livre » (exercice du jour, `link-period.ts`) et la garde des
+// modifications non enregistrées (`beforeNavigate` capturé).
+const fy = vi.hoisted(() => ({ years: [] as unknown[] }));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: async () => fy.years }));
+const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
+vi.mock('$app/navigation', () => ({
+	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
+	afterNavigate: () => {},
+	goto: async () => {},
+}));
+
 import CurrencySettingsSection from './CurrencySettingsSection.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 function acc(id: number, number: string, accountType: AccountResponse['accountType']): AccountResponse {
 	return {
@@ -294,5 +308,94 @@ describe('CurrencySettingsSection (Story 37-1, AC-7)', () => {
 	it('hors Administrateur, mono-devise : la case ne se coche pas', async () => {
 		const r = await monter(company(), false);
 		expect((r.getByTestId('settings-currency-enabled') as HTMLInputElement).disabled).toBe(true);
+	});
+});
+
+describe('CurrencySettingsSection — l’icône « Grand livre » et la garde (Story 56-4, AC-9)', () => {
+	const GRAND_LIVRE = (id: number) =>
+		`/reports?tab=general-ledger&accountId=${id}&from=2026-01-01&to=2026-12-31`;
+
+	/** Une navigation simulée (l'icône), passée à tous les rappels ; rend son `cancel`. */
+	function naviguer(type = 'link') {
+		const n = { type, to: { url: new URL(`http://localhost${GRAND_LIVRE(68)}`) }, cancel: vi.fn() };
+		for (const fn of [...nav.before]) fn(n);
+		return n.cancel;
+	}
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		fetchAccountsMock.mockResolvedValue(ACCOUNTS);
+		fy.years = [{ id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' }];
+		resetLinkPeriodCache();
+		resetUnsavedChangesForTests();
+		nav.before.length = 0;
+		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+	});
+
+	it('une icône à côté de chacun des trois sélecteurs, vers le grand livre du compte choisi (mutation : icône absente)', async () => {
+		const r = await monter(company({ ...ACTIVE }));
+		for (const [cote, id] of [
+			['gain', 68],
+			['loss', 69],
+			['transit', 10],
+		] as const) {
+			const a = await r.findByTestId(`settings-fx-${cote}-ledger`);
+			expect(a.tagName).toBe('A');
+			expect(a.getAttribute('href')).toBe(GRAND_LIVRE(id));
+			// Même ligne que le sélecteur : le parent de l'icône contient aussi le sélecteur.
+			expect(a.closest('div')?.querySelector(`[data-testid="settings-currency-${cote}"]`)).not.toBeNull();
+		}
+	});
+
+	it('l’icône suit le compte choisi, enregistré ou non', async () => {
+		const r = await monter(company({ ...ACTIVE }));
+		const loss = (await r.findByTestId('settings-currency-loss')) as HTMLSelectElement;
+		await waitFor(() => expect(loss.options.length).toBe(3));
+		await fireEvent.change(loss, { target: { value: '68' } });
+		await waitFor(() =>
+			expect(r.getByTestId('settings-fx-loss-ledger').getAttribute('href')).toBe(GRAND_LIVRE(68)),
+		);
+	});
+
+	it('rien sans compte choisi', async () => {
+		const r = await monter(company());
+		await fireEvent.click(r.getByTestId('settings-currency-enabled'));
+		await r.findByTestId('settings-currency-gain');
+		await new Promise((res) => setTimeout(res, 0));
+		expect(r.queryByTestId('settings-fx-gain-ledger')).toBeNull();
+		expect(r.queryByTestId('settings-fx-loss-ledger')).toBeNull();
+		expect(r.queryByTestId('settings-fx-transit-ledger')).toBeNull();
+	});
+
+	it('hors Administrateur : l’icône est là, sélecteur désactivé', async () => {
+		authState.login({ userId: '2', username: 'c', role: 'Comptable', expiresIn: 900 }, { broadcast: false });
+		const r = await monter(company({ ...ACTIVE }), false);
+		expect((r.getByTestId('settings-currency-gain') as HTMLSelectElement).disabled).toBe(true);
+		expect((await r.findByTestId('settings-fx-gain-ledger')).getAttribute('href')).toBe(GRAND_LIVRE(68));
+	});
+
+	it('garde : un compte changé retient l’icône ; remis, le lien part (mutation : garde absente)', async () => {
+		const r = await monter(company({ ...ACTIVE }));
+		const loss = (await r.findByTestId('settings-currency-loss')) as HTMLSelectElement;
+		await waitFor(() => expect(loss.options.length).toBe(3));
+		expect(naviguer()).not.toHaveBeenCalled();
+		await fireEvent.change(loss, { target: { value: '68' } });
+		expect(naviguer()).toHaveBeenCalled();
+		resetUnsavedChangesForTests();
+		await fireEvent.change(loss, { target: { value: '69' } });
+		expect(naviguer()).not.toHaveBeenCalled();
+	});
+
+	it('garde : après l’enregistrement, le lien part', async () => {
+		updateMock.mockResolvedValue(company({ ...ACTIVE, fxLossAccountId: 68, version: 6 }));
+		const r = await monter(company({ ...ACTIVE, version: 5 }));
+		const loss = (await r.findByTestId('settings-currency-loss')) as HTMLSelectElement;
+		await waitFor(() => expect(loss.options.length).toBe(3));
+		await fireEvent.change(loss, { target: { value: '68' } });
+		await fireEvent.click(r.getByTestId('settings-currency-save'));
+		await waitFor(() => expect(r.onSaved).toHaveBeenCalled());
+		// La page rend la société enregistrée (`onSaved` → `adoptCompany`).
+		await r.rerender({ company: company({ ...ACTIVE, fxLossAccountId: 68, version: 6 }), isAdmin: true, onSaved: r.onSaved });
+		expect(naviguer()).not.toHaveBeenCalled();
 	});
 });

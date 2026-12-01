@@ -20,6 +20,8 @@ const { getGeneralLedgerMock, fetchAccountsMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/state', () => ({
+	// Story 56-1 (AC-5) — la vue du grand livre lit `navigating.type`.
+	navigating: { type: null },
 	page: {
 		url: new URL('http://localhost/reports?tab=general-ledger&from=2026-01-01&to=2026-12-31'),
 	},

@@ -1964,6 +1964,7 @@ mod tests {
                 unnatural_balance: false,
                 fiscal_year_breaks: vec![],
                 line_count: 1,
+                offset: 0,
                 currency: None,
                 opening_currency: None,
                 total_debit_currency: None,

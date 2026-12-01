@@ -12,8 +12,9 @@
 	// Règles de relecture (AC-1, AC-4) : toute relecture porte la sélection courante et
 	// les cours MODIFIÉS de ses seules devises ; seule la dernière réponse est retenue ;
 	// à sélection vide, aucune relecture. Après une récupération de cours, un champ non
-	// modifié reprend le nouveau cours par défaut. La passation reçoit les cours AFFICHÉS
-	// des devises d'au moins un compte coché.
+	// modifié, ou vidé, reprend le nouveau cours par défaut. La passation
+	// reçoit les cours AFFICHÉS des devises d'au moins un compte coché, et attend qu'aucun
+	// ne soit vide (56-4, suite de R2-5).
 	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -21,7 +22,9 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { formatChfBalance } from '$lib/features/bank-accounts/format';
-	import { formatSwissDate, ledgerHref } from '$lib/features/reports/reports.api';
+	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import { fetchRates } from '$lib/features/exchange-rates/exchange-rates.api';
 	import { fetchFailureText } from '$lib/features/exchange-rates/exchange-rates-labels';
 	import { formatRate } from '$lib/features/exchange-rates/exchange-rates-grid';
@@ -35,11 +38,14 @@
 		differsFromDefault,
 		isMonthlyFallback,
 		kindLabel,
+		missingSelectedRate,
 		monthFetchRequest,
 		naturalAmount,
 		originLabel,
 		postRequest,
 		previewRequest,
+		rateEdited,
+		selectedCurrencies,
 		sourceLabel
 	} from './revaluation.helpers';
 	import type { RevaluationPreview, RevaluationRate } from './fiscal-years.types';
@@ -63,6 +69,8 @@
 	let inputs = $state<Record<string, string>>({});
 	let modified = $state<Record<string, boolean>>({});
 	let selected = $state<Set<number>>(new Set());
+	/** Story 56-4 (AC-8) — les cases de l'aperçu chargé (présélection), référence de la garde. */
+	let loadedSelection = $state<Set<number>>(new Set());
 	let fetchMessage = $state<Record<string, string>>({});
 	let fetching = $state<string | null>(null);
 	let posting = $state(false);
@@ -85,6 +93,7 @@
 		inputs = next;
 		if (!keepSelection) {
 			selected = new Set(p.lines.filter((l) => l.selected).map((l) => l.accountId));
+			loadedSelection = new Set(selected);
 		}
 		loadState = 'ready';
 	}
@@ -130,9 +139,19 @@
 		void reread();
 	}
 
-	function changeRate(rate: RevaluationRate, value: string): void {
+	/**
+	 * Story 56-4 (revue P1, R1-1) — chaque frappe tient le cours saisi et son état « modifié » : la garde
+	 * voit le cours dès qu'il est tapé, même si le champ garde le focus (le *Retour* au clavier ou par la
+	 * souris ne le déplace pas, et aucun `change` ne part). La relecture de l'aperçu reste au `change`.
+	 * Un champ effacé est modifié (`rateEdited`) : la garde le retient, et la relecture ne le remplit pas.
+	 */
+	function typeRate(rate: RevaluationRate, value: string): void {
 		inputs = { ...inputs, [rate.currency]: value };
-		modified = { ...modified, [rate.currency]: differsFromDefault(value, rate) };
+		modified = { ...modified, [rate.currency]: rateEdited(value, rate) };
+	}
+
+	function changeRate(rate: RevaluationRate, value: string): void {
+		typeRate(rate, value);
 		void reread();
 	}
 
@@ -150,6 +169,11 @@
 				await load();
 				onRatesFetched?.();
 			} else {
+				// Story 56-4 (passe ciblée des suites, S89-2) — un champ vidé reprend le cours
+				// récupéré : la récupération est la réponse au champ vide, il n'y a rien à garder.
+				if ((inputs[rate.currency] ?? '').trim() === '') {
+					modified = { ...modified, [rate.currency]: false };
+				}
 				// L'écran complet relit avec la sélection ; à sélection vide (devise sans
 				// cours : aucune case cochable), l'aperçu se recharge entier, faute de quoi
 				// le cours récupéré ne paraîtrait jamais (37-5-CR-P2-1).
@@ -166,15 +190,19 @@
 
 	async function submit(): Promise<void> {
 		if (!preview || rereading > 0 || loadState === 'loading') return;
+		if (editable && missingSelectedRate(preview, inputs, selected)) return;
 		posting = true;
 		postError = '';
 		try {
 			const r = await postRevaluation(fiscalYearId, postRequest(preview, inputs, selected));
 			posted = r.entryIds;
-			onPosted?.(r.entryIds);
-			// Les deux modes relisent : l'avis de K9 resté monté (un compte archivé
-			// ou sans cours le garde en attention) ne montre pas les écarts passés.
+			// Story 56-4 (AC-8) — la réévaluation passée fait tomber la garde : la saisie est enregistrée,
+			// et la garde tombe même si la relecture qui suit échoue. Les deux modes relisent ensuite :
+			// l'avis de K9 resté monté (un compte archivé ou sans cours le garde en attention) ne montre
+			// pas les écarts passés.
 			modified = {};
+			loadedSelection = new Set(selected);
+			onPosted?.(r.entryIds);
 			await load();
 		} catch (err) {
 			postError = errorMessageOf(err);
@@ -186,6 +214,23 @@
 	onMount(() => {
 		void load();
 	});
+
+	/**
+	 * Story 56-4 (AC-8, D12) — en mode `full`, des cours ou des cases qui diffèrent de l'aperçu chargé
+	 * retiennent tout départ (le lien d'un compte, le menu, un onglet, le *Retour*) par le dialogue de
+	 * confirmation ; remis à leur valeur, ou la réévaluation passée, ils ne retiennent plus. Le mode `notice`
+	 * (K9, cours en lecture) n'a pas de garde. La fermeture du dialogue de réévaluation par son bouton n'est
+	 * pas une navigation : elle reste sans garde.
+	 */
+	function isDirty(): boolean {
+		if (Object.values(modified).some(Boolean)) return true;
+		if (selected.size !== loadedSelection.size) return true;
+		for (const id of selected) if (!loadedSelection.has(id)) return true;
+		return false;
+	}
+	// `mode` est fixé par l'hôte au montage (le dialogue de réévaluation, ou l'avis de K9).
+	// svelte-ignore state_referenced_locally
+	if (mode === 'full') guardUnsavedChanges({ isDirty });
 
 	function chf(v: string | null): string {
 		return v === null ? '—' : formatChfBalance(v);
@@ -228,6 +273,7 @@
 								})}
 								data-testid="revaluation-rate-input-{rate.currency}"
 								value={inputs[rate.currency] ?? ''}
+								oninput={(e) => typeRate(rate, (e.currentTarget as HTMLInputElement).value)}
 								onchange={(e) => changeRate(rate, (e.currentTarget as HTMLInputElement).value)}
 							/>
 						{:else}
@@ -283,6 +329,16 @@
 							{i18nMsg(
 								'fiscal-years-revaluation-day-not-published',
 								'Date de clôture pas encore passée : cours du jour non publié.'
+							)}
+						</p>
+					{/if}
+					{#if editable && rate.defaultRate !== null && (inputs[rate.currency] ?? '').trim() === '' && selectedCurrencies(preview.lines, selected).has(rate.currency)}
+						<!-- Story 56-4 (passe ciblée des suites, S89-3 ; S89b-1) — le motif de « Passer les
+						     écritures » désactivé par un cours vide : seulement si un compte coché a cette devise. -->
+						<p class="mt-1 text-xs text-text-muted" data-testid="revaluation-rate-empty-{rate.currency}">
+							{i18nMsg(
+								'fiscal-years-revaluation-rate-empty',
+								'Cours vide : saisissez un cours, ou décochez les comptes de cette devise, pour passer les écritures.'
 							)}
 						</p>
 					{/if}
@@ -352,13 +408,16 @@
 								</td>
 							{/if}
 							<td class="p-1">
-								<a
-									class="underline"
-									href={ledgerHref(line.accountId, preview.startDate, preview.endDate)}
-									data-testid="revaluation-ledger-{line.accountId}"
-								>
-									{line.accountNumber} {line.accountName}
-								</a>
+								<!-- Story 56-4 (AC-4) — le lien d'aujourd'hui, par AccountLink : même texte, même classe,
+								     même période ; le titre s'ajoute. -->
+								<AccountLink
+									accountId={line.accountId}
+									label="{line.accountNumber} {line.accountName}"
+									linkClass="underline"
+									from={preview.startDate}
+									to={preview.endDate}
+									testId="revaluation-ledger-{line.accountId}"
+								/>
 								{#if line.reason === 'ACCOUNT_ARCHIVED'}
 									<span class="block text-warning" data-testid="revaluation-archived-{line.accountId}">
 										{i18nMsg(
@@ -462,7 +521,11 @@
 			<Button
 				type="button"
 				data-testid="revaluation-submit"
-				disabled={posting || rereading > 0 || loadState === 'loading' || !canPost(preview, selected)}
+				disabled={posting ||
+					rereading > 0 ||
+					loadState === 'loading' ||
+					!canPost(preview, selected) ||
+					(editable && missingSelectedRate(preview, inputs, selected))}
 				onclick={submit}
 			>
 				{mode === 'full'

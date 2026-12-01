@@ -121,3 +121,31 @@ describe('JournalReportView — Story 55-2, liens de compte', () => {
 		);
 	});
 });
+
+// Story 56-5 (AC-2, BE1) — le numéro d'une écriture ouvre l'écriture ; le `<span class="font-mono">` garde sa
+// classe et contient le lien ; le lien précède l'icône des justificatifs (55-3b).
+describe('JournalReportView — le numéro ouvre l’écriture (56-5, BE1)', () => {
+	it('« #7 » est un lien vers `/journal-entries/1`, dans le `<span class="font-mono">`, sans titre', () => {
+		const { getByTestId } = render(JournalReportView, { dto: makeDto(CHF) });
+		const a = getByTestId('journal-entry-link-1');
+		// Mutation : le numéro resté en texte → rouge.
+		expect(a.tagName).toBe('A');
+		expect(a.getAttribute('href')).toBe('/journal-entries/1');
+		expect(a.textContent).toBe('#7');
+		expect(a.hasAttribute('title')).toBe(false);
+		const span = getByTestId('journal-entry-number-1');
+		expect(span.className).toContain('font-mono');
+		expect(span.contains(a)).toBe(true);
+	});
+
+	it('avec justificatifs : le lien d’abord, puis l’icône, chacun son nom accessible', () => {
+		const dto = makeDto(CHF);
+		dto.journals[0].entries[0].hasDocuments = true;
+		const { getByTestId } = render(JournalReportView, { dto });
+		const a = getByTestId('journal-entry-link-1');
+		const icone = getByTestId('journal-entry-documents-1');
+		expect(a.compareDocumentPosition(icone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(a.textContent).toBe('#7');
+		expect(icone.getAttribute('aria-label') ?? icone.textContent).toBeTruthy();
+	});
+});

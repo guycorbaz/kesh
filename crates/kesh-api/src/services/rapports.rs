@@ -398,6 +398,10 @@ pub struct DemandeGrandLivre {
     /// Lignes par compte (affichage seulement ; défaut et plafond
     /// `MAX_LEDGER_LIMIT`). L'export n'a jamais de borne.
     pub limit: Option<i64>,
+    /// Story 56-1 (D11) — l'écriture autour de laquelle rendre la page
+    /// (affichage seulement ; voir `LedgerOptions::focus_entry_id`). L'export
+    /// l'ignore.
+    pub focus_entry_id: Option<i64>,
 }
 
 /// Mode de période d'un rapport de projet.
@@ -937,8 +941,8 @@ pub async fn tva<U: Usage>(
 
 /// Le grand livre — deux régimes : l'affichage lit `offset` et borne `limit`
 /// (défaut et plafond `MAX_LEDGER_LIMIT`) ; l'export rend le livre **entier**
-/// (`offset` 0, aucune borne) : un export tronqué n'aurait aucune valeur
-/// probante.
+/// (`offset` 0, aucune borne, `focus_entry_id` ignoré) : un export tronqué
+/// n'aurait aucune valeur probante.
 pub async fn grand_livre<U: Usage>(
     acces: &ContexteAcces,
     lecture: &Lecture,
@@ -948,20 +952,22 @@ pub async fn grand_livre<U: Usage>(
     acces.exiger(EXIGENCES_GRAND_LIVRE.pour(&usage))?;
     let period = LedgerPeriod::new(demande.from, demande.to)?;
     let account_ids = parse_ledger_account_ids(demande.account_ids.as_deref())?;
-    let (offset, limit) = match usage.format_export() {
+    let (offset, limit, focus_entry_id) = match usage.format_export() {
         // Écran : le défaut est le plafond.
         None => (
             demande.offset.unwrap_or(0),
             Some(demande.limit.unwrap_or(MAX_LEDGER_LIMIT)),
+            demande.focus_entry_id,
         ),
-        // Export : `None` = aucune borne.
-        Some(_) => (0, None),
+        // Export : `None` = aucune borne, ni fenêtre (le livre entier).
+        Some(_) => (0, None, None),
     };
     let options = LedgerOptions {
         account_ids,
         include_zero: demande.include_zero,
         offset,
         limit,
+        focus_entry_id,
     };
     let contenu =
         generate_general_ledger(lecture.pool(), acces.company_id(), &period, &options).await?;

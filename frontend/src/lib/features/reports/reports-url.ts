@@ -5,13 +5,15 @@
  * page appelle ces fonctions, et seulement elle.
  *
  * **Ordre canonique** : `tab`, `fy`, `accountId`, `from`, `to`, `includeZero`, puis, sur les onglets
- * groupés (Story 55-1b), la présentation `view`, `level`, `subtotals`, `open`, `closed` ; forme de
+ * groupés (Story 55-1b), la présentation `view`, `level`, `subtotals`, `open`, `closed`, et, en dernier,
+ * l'écriture surlignée `entryId` du grand livre d'un compte (Story 56-1, D2) ; forme de
  * `URLSearchParams.toString()` (la virgule des listes s'écrit `%2C`, la lecture accepte aussi la virgule brute). Pour le grand livre, il rend exactement la sortie historique de
  * `ledgerHref` (`tab`, `accountId`, `from`, `to`), et `build(parse(u)) === u` pour toute URL canonique.
  */
 
 import { estDateStockable } from '$lib/shared/utils/date-filtre';
 import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
+import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { groupingFromParams } from './reports-grouping';
 import type { GroupingParams } from './reports.types';
 
@@ -93,16 +95,16 @@ export interface ReportUrlParams {
 	 * étant alors ignorés ; sinon la vue de l'adresse, les champs absents à leur valeur par défaut.
 	 */
 	presentation: Presentation | null;
+	/**
+	 * Story 56-1 (D2, AC-1) — l'écriture surlignée du grand livre : valide seulement sur l'onglet
+	 * `general-ledger`, avec `accountId` et les deux dates ; `null` sinon. Elle n'entre pas dans la clé de
+	 * requête (C-56-1-1) : le surlignage n'est pas un autre rapport.
+	 */
+	entryId: number | null;
 }
 
-const ENTIER = /^[1-9][0-9]*$/;
-
-/** Un entier strictement positif sûr, ou `null`. */
-function entier(raw: string | null): number | null {
-	if (raw === null || !ENTIER.test(raw)) return null;
-	const n = Number(raw);
-	return Number.isSafeInteger(n) ? n : null;
-}
+/** Un entier strictement positif sûr, ou `null` (l'analyseur partagé, Story 56-1). */
+const entier = parsePositiveSafeInt;
 
 /**
  * Lit une URL des Rapports (D5) : chaque paramètre est jugé seul, une valeur invalide ou qui ne sert
@@ -117,16 +119,21 @@ export function parseReportUrl(
 	const datee = tab !== null && (isClassicTab(tab) || tab === 'general-ledger');
 	const ledger = tab === 'general-ledger';
 	const fy = tab !== null && isClassicTab(tab) ? entier(search.get('fy')) : null;
-	const from = search.get('from');
-	const to = search.get('to');
+	const rawFrom = search.get('from');
+	const rawTo = search.get('to');
+	const from = datee && estDateStockable(rawFrom) ? rawFrom : null;
+	const to = datee && estDateStockable(rawTo) ? rawTo : null;
+	const accountId = ledger ? entier(search.get('accountId')) : null;
 	return {
 		tab,
 		fy: fy !== null && fiscalYearIds.includes(fy) ? fy : null,
-		from: datee && estDateStockable(from) ? from : null,
-		to: datee && estDateStockable(to) ? to : null,
-		accountId: ledger ? entier(search.get('accountId')) : null,
+		from,
+		to,
+		accountId,
 		includeZero: ledger && search.get('includeZero') === '1',
 		presentation: tab !== null && isGroupedTab(tab) ? presentationOf(search) : null,
+		// Story 56-1 (AC-1) — `get` rend la première valeur d'un paramètre répété.
+		entryId: accountId !== null && from !== null && to !== null ? entier(search.get('entryId')) : null,
 	};
 }
 
@@ -172,6 +179,10 @@ export function buildReportSearch(p: Partial<ReportUrlParams> & { tab: TabId }):
 			if (p.presentation.closed.length > 0) qs.set('closed', idList(p.presentation.closed));
 		}
 	}
+	// Story 56-1 (AC-1) — en dernier, et seulement pour le grand livre d'un compte sur une période complète.
+	if (ledger && p.accountId != null && p.from && p.to && p.entryId != null) {
+		qs.set('entryId', String(p.entryId));
+	}
 	return qs.toString();
 }
 
@@ -182,6 +193,17 @@ export function buildReportSearch(p: Partial<ReportUrlParams> & { tab: TabId }):
 export function reportPart(search: string): string {
 	const qs = new URLSearchParams(search);
 	for (const name of PRESENTATION_PARAMS) qs.delete(name);
+	qs.delete('entryId');
+	return qs.toString();
+}
+
+/**
+ * Story 56-1 (AC-2) — la clé de REQUÊTE d'une recherche : la recherche sans `entryId`. Deux adresses qui ne
+ * diffèrent que par l'écriture surlignée désignent le même rapport.
+ */
+export function requestPart(search: string): string {
+	const qs = new URLSearchParams(search);
+	qs.delete('entryId');
 	return qs.toString();
 }
 

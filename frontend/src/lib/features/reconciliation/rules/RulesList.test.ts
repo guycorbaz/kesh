@@ -11,7 +11,7 @@
 // test passerait à côté de la branche qu'il couvre.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/svelte';
+import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { ReconciliationRule } from './rules.types';
 
@@ -24,7 +24,17 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
 
+// Story 56-3 (AC-4, R9) — la période du lien de contrepartie, résolue par `AccountLink` (cache de la 56-1).
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', async (orig) => ({
+	...(await orig<typeof import('$lib/features/fiscal-years/fiscal-years.api')>()),
+	listFiscalYears: vi.fn(),
+}));
+
 import RulesList from './RulesList.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
+import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
+import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 import { deleteRule, updateRule } from './rules.api';
 
 const NOT_POSTABLE = {
@@ -106,5 +116,38 @@ describe('RulesList — refus du serveur lisibles (Story 15-5b, AC14)', () => {
 		await fireEvent.click(getByTestId('delete-button-1'));
 		const error = await findByTestId('rules-list-error');
 		expect(error.textContent).toBe('Règle introuvable.');
+	});
+});
+
+describe('RulesList — la contrepartie ouvre le grand livre (Story 56-3, AC-4)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		resetLinkPeriodCache();
+		authState.login({ userId: '1', username: 'a', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		// Un seul exercice : `{ today }` le rend, qu'il contienne le jour ou non (le plus récent).
+		vi.mocked(listFiscalYears).mockResolvedValue([
+			{ id: 1, name: '2026', startDate: '2026-01-01', endDate: '2026-12-31', status: 'Open' } as FiscalYearResponse,
+		]);
+	});
+	afterEach(() => authState.clearSession({ broadcast: false }));
+
+	function monter(r: ReconciliationRule) {
+		return render(RulesList, { rules: [r], accounts, onEdit: () => {}, onRefresh: () => {} });
+	}
+
+	it('href sur l’exercice en cours, le libellé d’aujourd’hui (mutation : lien absent)', async () => {
+		const { getByTestId } = monter(rule({ id: 1 }));
+		await waitFor(() => expect(getByTestId('rule-counterparty-link-1').tagName).toBe('A'));
+		const a = getByTestId('rule-counterparty-link-1');
+		expect(a.getAttribute('href')).toBe('/reports?tab=general-ledger&accountId=10&from=2026-01-01&to=2026-12-31');
+		expect(a.textContent).toBe('6500 — Frais de bureau');
+	});
+
+	it('contrepartie archivée (absente de la liste) : `#id`, lié (D3)', async () => {
+		const { getByTestId } = monter(rule({ id: 2, counterpartyAccountId: 99 }));
+		await waitFor(() => expect(getByTestId('rule-counterparty-link-2').tagName).toBe('A'));
+		const a = getByTestId('rule-counterparty-link-2');
+		expect(a.textContent).toBe('#99');
+		expect(a.getAttribute('href')).toContain('accountId=99&');
 	});
 });

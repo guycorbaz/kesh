@@ -10,6 +10,8 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import DocumentCell from './DocumentCell.svelte';
+	// Story 56-5 (AC-3) — la référence d'écriture ouvre l'écriture, la ligne surlignée.
+	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { entryRefLabel, formatAmountString } from './open-items-labels';
 	import type { Proposal, ProposalLine, ProposalsState } from './open-items.types';
 
@@ -27,9 +29,12 @@
 	<div class="flex flex-wrap gap-x-3 text-xs" data-testid="proposal-line-{l.lineId}">
 		<span class="font-semibold">{side}</span>
 		<span>{formatSwissDate(l.date)}</span>
-		<a href="/journal-entries/{l.entryId}" class="text-primary underline"
-			>{entryRefLabel(l.fiscalYearName, l.entryNumber)}</a
-		>
+		<EntryLink
+			entryId={l.entryId}
+			lineId={l.lineId}
+			label={entryRefLabel(l.fiscalYearName, l.entryNumber)}
+			linkClass="text-primary underline"
+		/>
 		<span>{l.journal}</span>
 		<span>{l.description}</span>
 		<DocumentCell document={l.document} />
