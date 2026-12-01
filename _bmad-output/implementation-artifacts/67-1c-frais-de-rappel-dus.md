@@ -1,6 +1,6 @@
-# Story 67-1c : Frais de rappel restés dus (#401) — retrait proposé (D27)
+# Story 67-1c : Frais de rappel restés dus (#401) — retirée (D27)
 
-Status: drafted (**retrait proposé** au Project Lead le 2026-12-01, D27 ; rien ne se développe)
+Status: retired (**retirée par le Project Lead le 2026-12-01**, sous la D27 : ni créance des frais, ni abandon, ni état « frais dus » ; rien ne se développe ; texte gardé pour l'historique ; paiement des seuls frais après le solde : Epic 72, #1817)
 
 *Fiche fille de la [67-1](67-1-frais-de-rappel.md). Epic 67, priorité **P1** (#401). Les versions antérieures restent lisibles : modèle « hors des livres » au commit `5f569f584` (validations P1 à P4), modèle D24 au commit `e2f9e31df`.*
 
@@ -108,3 +108,4 @@ Une migration non breaking, fichier distinct de celui de la 67-1a (ordre des hor
 - 2026-11-30 — Création par le découpage D15 ; reprise de D13, D14 a, D16 ; validations P1 (Opus) 0/0/4/4, P2 (Sonnet) 0/1/2/4, P3 (Opus) 0/0/4/4, P4 (Sonnet) 0/0/1/4 sur le modèle « hors des livres », remédiées jusqu'à la P3 ; signal de splitting déclaré en P4 (paiement croisé). Rapports au commit `5f569f584`.
 - 2026-11-30 — **Refonte D24** : frais restés dus = créance ouverte ordinaire (`open_fees`, champ `dunning_fees_due`) ; paiement des seuls frais (contrainte `amount >= 0 AND amount + fee_amount > 0`) ; abandon total ou partiel **par écriture de réduction du produit des frais** (choix justifié : TVA hors champ, renonciation plutôt que perte, un seul compte désigné), table `dunning_fee_waivers` ; retour par contre-passation datée de l'origine ; D21 en abandon automatique lié au solde, D22 sans abandon ; D19 (issue à ouvrir) et D18 (#1810) sortis ; la colonne `dunning_fees_waived_amount` et toute logique de date (D19, D23) retirées. Statut `drafted` ; validation à reprendre depuis une P1 complète.
 - 2026-12-01 — **Décision D27 du Project Lead du 2026-12-01** (frais comptabilisés à l'encaissement seulement ; liste des frais impayés et suggestion à la facture suivante écartées le même jour) : la créance ouverte, l'abandon, `dunning_fee_waivers`, D21 et D22 tombent. **Retrait de la fiche proposé** au Project Lead, avec sa raison (§ *Proposition de retrait*) ; le paiement des seuls frais après le solde, seul reste possible, est signalé dans la fiche mère et non retenu ici. Le corps D24 est gardé, marqué caduc. Statut `drafted` en attendant la décision ; aucune migration ni aucun développement.
+- 2026-12-01 — **Retrait décidé par le Project Lead** (proposition de l'orchestrateur acceptée) : statut `retired`, texte gardé. Raison : sous la D27 il n'y a ni créance des frais, ni abandon, ni D21 ni D22 ; le paiement des seuls frais après le solde de la facture relève du relevé de compte de l'Epic 72 (#1817).
