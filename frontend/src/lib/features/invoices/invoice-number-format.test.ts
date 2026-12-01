@@ -191,6 +191,13 @@ describe('validateFormatTemplate, blancs et longueur (#1120)', () => {
 	it('accepte la tabulation', () => {
 		expect(validateFormatTemplate('F-{YEAR}\t-{SEQ}').ok).toBe(true);
 	});
+	it('numéro rendu trop long (#1769) : le message dit des octets', () => {
+		// 50 + 19 (pire cas de {SEQ}) = 69 > 64 ; en test le catalogue est vide : c'est le repli.
+		const r = validateFormatTemplate('A'.repeat(50) + '{SEQ}');
+		expect(r.ok).toBe(false);
+		expect(r.error).toContain('69 octets (max 64)');
+		expect(r.error).not.toContain('caractères');
+	});
 	it('compte en octets : 33 « é » + {SEQ} = 71 octets, trop long', () => {
 		const r = validateFormatTemplate('é'.repeat(33) + '{SEQ}');
 		expect(r.ok).toBe(false);
