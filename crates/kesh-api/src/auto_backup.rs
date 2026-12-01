@@ -446,7 +446,9 @@ pub(crate) const PARTIEL_ABANDONNE_APRES: std::time::Duration =
 /// d'écriture (chaque écriture avance sa date de modification) et reste. Le
 /// verrou `backup_lock` garantit qu'aucune écriture **de ce processus** n'est
 /// en cours ; le délai protège celle d'un autre (deux processus sur un même
-/// dossier, ou des tests parallèles qui le partagent — C-31-1-82). L'écart
+/// dossier, ou des tests parallèles qui le partagent — C-31-1-82) : la
+/// fonction **ne suppose donc pas** une instance unique par dossier, à la
+/// différence de [`supprimer_les_partiels_au_demarrage`]. L'écart
 /// se mesure **dans les deux sens** : une date postérieure à `maintenant`
 /// d'au moins ce délai (horloge revenue en arrière depuis l'arrêt brutal)
 /// vaut abandon ; à moins de ce délai dans le futur (horloge d'un partage
@@ -463,9 +465,12 @@ pub(crate) fn supprimer_les_partiels(dir: &Path, prefixe: &str) -> usize {
 
 /// Au démarrage de Kesh, supprime **tout** `.keshbackup.partial` de
 /// `pre-upgrade/`, `auto/` et de la racine du dossier de sauvegarde
-/// (pré-import) : rien n'écrit encore, et une seule instance sert la base, si
-/// bien qu'un tel fichier vient d'une écriture interrompue par un arrêt
-/// (Story 71-5, #1807). Rend le nombre de fichiers supprimés.
+/// (pré-import) : rien n'écrit encore, et un tel fichier vient d'une écriture
+/// interrompue par un arrêt (Story 71-5, #1807). **Hypothèse : une seule
+/// instance de Kesh par dossier de sauvegarde** ; si un second Kesh démarrait
+/// pendant qu'un premier écrit dans le même dossier, il supprimerait le
+/// `.partial` en cours de celui-ci (docker compose arrête l'ancien avant de
+/// lancer le nouveau). Rend le nombre de fichiers supprimés.
 pub fn supprimer_les_partiels_au_demarrage(dossier_de_sauvegarde: &Path) -> usize {
     use std::time::Duration;
     [

@@ -528,7 +528,16 @@ async fn main() {
         tracing::info!(
             "Arrêt demandé pendant le démarrage : démarrage terminé, sortie sans servir"
         );
-        pool_arret.close().await;
+        // Même borne que l'arrêt normal : la fermeture ne doit jamais bloquer.
+        if tokio::time::timeout(kesh_api::arret::DELAI_ARRET, pool_arret.close())
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                "Fermeture du pool : délai de {} s dépassé, sortie forcée",
+                kesh_api::arret::DELAI_ARRET.as_secs()
+            );
+        }
         drop(_log_guard);
         std::process::exit(0);
     }
