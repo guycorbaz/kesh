@@ -26,3 +26,7 @@ Les stories suivantes (P3 et P4 restants du milestone) ne s'ouvrent que si la ch
 
 73-1 : `crates/kesh-api` (routes des comptes bancaires, factures fournisseur, lots de paiement), `frontend`
 (`bank-accounts`, `supplier-invoices`, `payments`). 73-2 : tests seuls, frontend et Rust.
+
+## Report de la 73-2a (décision du Project Lead, 2026-12-01)
+
+La **73-2a** (#1125, tests datés de 2026) sort de cette release : l'essai de la suite complète sous une date de 2027 se fait **fin décembre 2026**, avant le 1er janvier ; la fiche se réduira ensuite aux tests qui rougissent réellement. La 73-2b (#1127) reste dans l'epic.
