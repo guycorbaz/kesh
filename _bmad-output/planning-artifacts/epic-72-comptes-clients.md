@@ -28,6 +28,9 @@ manque la vue **par client** et les gestes qui en découlent.
 - **Facturation par bon de livraison** retenue, en général : un achat à compte, ou toute livraison, se constate par un
   bon de livraison rattaché au client, sans écriture ; la facture (récapitulative du mois, ou unitaire) reprend les bons
   et passe l'écriture. C'est l'usage courant.
+- **TVA d'une facture récapitulative à cheval sur un changement de taux** : le taux suit la **date de livraison** de
+  chaque bon, non la date de la facture (principe de l'art. 115 LTVA, appliqué par l'AFC au relèvement du
+  2024-01-01 ; texte à vérifier, confirmation par un comptable) ; la facture regroupe ses lignes par taux.
 - **Paiement des seuls frais de rappel après le solde de la facture** : refusé dans #401 (67-1a) ; traité ici, par le
   relevé de compte.
 
