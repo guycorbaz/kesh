@@ -1,6 +1,6 @@
 # Story 71-2b : Frontend — champs qui coupent en silence, montants de la réconciliation à deux décimales (#1337, #1338, #1339, #1020)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `71-2-textes-titres-champs-frontend.md` (découpée le 2026-12-01 : six modules, signal de splitting préventif V3/D6, la 71-2 reste dans la release du 2026-12-04 par décision du Project Lead du 2026-12-01). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-2b-champs-coupes-montants`. Sœur : `71-2a-textes-titres-coque.md` (#1788, #1585, #1196, #1108). Les décisions, critères, constats relus et remédiations de la validation P1 de la mère qui concernent ces quatre issues sont repris ici à l'identique ; le texte intégral de la validation reste dans la fiche mère. Fiche mère rédigée le 2026-11-30 (Sonnet 5.5), workflow `bmad-create-story`. Worktree de cette fille : `/home/gcorbaz/devel/kesh-71-2b`, branche `story/71-2b-champs-coupes-montants`, partie de `epic/71-corrections-0204` (celui de la mère, `kesh-71-2-textes-frontend` / `story/71-2-textes-frontend`, ne sert plus). Release visée : vendredi 2026-12-04. -->
 
@@ -75,11 +75,11 @@ Chaque test se montre **rouge sur `6b05e703b`** avant le correctif (rapport au D
 
 ## Tâches
 
-1. [ ] Branche déjà posée ; tests rouges (5 et 6) commités avec la preuve du rouge.
-2. [ ] #1337-#1339, #1020, #1179 : retraits d'attributs ; argument `max` (D7) ; `formatAmountString` sur chaque site de l'inventaire, `displayDue` à `GroupSettlementModal.svelte:915` (D8). Le « bilan d'un lot » est situé (`describeTransaction`).
-3. [ ] **Manuel contre le code** — relu à la validation P2 (PDF aplati, `user-manual.pdf` 0.22.0) : aucune borne des onze champs n'y figure (`grep -F` de « 32 caractères », « 150 », « 120 », « 200 », « 100 », « 50 », « 254 caractères » : vide), rien à corriger pour #1337-#1339. Pour #1020, **un site** : `docs/manual/fr/user-manual.tex:4034` (PDF : « par exemple « 600, reste dû sur 1000 » ») devient « 600.00, reste dû sur 1’000.00 ». `docs/manual/{de,en,it}/` ne portent qu'un `README.md` (contrôlé) : rien à y faire. Aucun PDF commité (règle des fichiers communs).
-4. [ ] Propagation : `grep -rn 'maxlength=' frontend/src | grep -v '\.test\.ts:' | wc -l` passe de 25 à **14** ; `grep -rnE '\{[a-zA-Z.\[\]0-9]*\.(amount|gap|invoiceAmount|invoiceTotalTtc)\}' frontend/src/lib/features/reconciliation --include=*.svelte` ne ramène plus que des sites hors inventaire (sonde positive : le grep ramène aujourd'hui dix lignes, dont `:415` hors inventaire) ; le même contrôle sur les `.ts` : `grep -rnE '\$\{[a-zA-Z.]*\.(amount|gap)\}' frontend/src/lib/features/reconciliation --include=*.ts` ne ramène plus `already-booked.ts:119` (une ligne aujourd'hui) ; arguments `amount:`/`gap:`/`total:` des `i18nMsg` du rapprochement relus.
-5. [ ] Recette visuelle, gates (ci-dessous).
+1. [x] Branche déjà posée ; tests rouges (5 et 6) commités avec la preuve du rouge.
+2. [x] #1337-#1339, #1020, #1179 : retraits d'attributs ; argument `max` (D7) ; `formatAmountString` sur chaque site de l'inventaire, `displayDue` à `GroupSettlementModal.svelte:915` (D8). Le « bilan d'un lot » est situé (`describeTransaction`).
+3. [x] **Manuel contre le code** — relu à la validation P2 (PDF aplati, `user-manual.pdf` 0.22.0) : aucune borne des onze champs n'y figure (`grep -F` de « 32 caractères », « 150 », « 120 », « 200 », « 100 », « 50 », « 254 caractères » : vide), rien à corriger pour #1337-#1339. Pour #1020, **un site** : `docs/manual/fr/user-manual.tex:4034` (PDF : « par exemple « 600, reste dû sur 1000 » ») devient « 600.00, reste dû sur 1’000.00 ». `docs/manual/{de,en,it}/` ne portent qu'un `README.md` (contrôlé) : rien à y faire. Aucun PDF commité (règle des fichiers communs).
+4. [x] Propagation : `grep -rn 'maxlength=' frontend/src | grep -v '\.test\.ts:' | wc -l` passe de 25 à **14** ; `grep -rnE '\{[a-zA-Z.\[\]0-9]*\.(amount|gap|invoiceAmount|invoiceTotalTtc)\}' frontend/src/lib/features/reconciliation --include=*.svelte` ne ramène plus que des sites hors inventaire (sonde positive : le grep ramène aujourd'hui dix lignes, dont `:415` hors inventaire) ; le même contrôle sur les `.ts` : `grep -rnE '\$\{[a-zA-Z.]*\.(amount|gap)\}' frontend/src/lib/features/reconciliation --include=*.ts` ne ramène plus `already-booked.ts:119` (une ligne aujourd'hui) ; arguments `amount:`/`gap:`/`total:` des `i18nMsg` du rapprochement relus.
+5. [x] Recette visuelle, gates (ci-dessous) — gate complet Rust et E2E complet : à l'orchestrateur (idefix).
 
 ## Gates
 
@@ -159,7 +159,27 @@ Passe complète, au code de `877a00bb3`. **Décompte : 0 CRITICAL, 0 HIGH, 0 MED
 
 Tendance des passes : P1 (mère) 0/0/3/1 ; P2 0/0/4/8 ; **P3 0/0/0/7**. Modèles : Sonnet 5.5, Opus 5.5, Sonnet 5.5. Les LOW sont des corrections de texte de la fiche (grep à l'appui), qui ne demandent pas de passe de plus (règle des LOW).
 
+## Dev Agent Record
+
+Développement par Sonnet 5.5, 2026-12-01. Journaux : `kesh-gate-logs/e71/71-2b/` (`rouge.log`, `vert-cible.log`, `check.log`, `lint-i18n.log`, `vitest-complet.log`, `build.log`, `mutations.md`, `e2e-captures/`, `e2e-specs/`) ; captures : `kesh-gate-logs/e71/71-2b/captures/` (thème clair, base `kesh_722`).
+
+**Commits** : `8e6571a65` (tests rouges) ; `e34059796` (correctif : onze `maxlength` retirés, `formatAmountString` sur les sites de l'inventaire, `displayDue` à `GroupSettlementModal`, `{ max }` à `ManualMatchModal`, manuel `.tex:4034`) ; `b3128e42d` (espaces du rappel normalisés dans un test) ; `ef7c49f91` (**dernier commit de code** : `invoiceAmount` nullable → `?? ''`, découvert par `npm run check`, et adaptation des deux specs E2E). Tous `refs` des issues, aucun mot-clé de fermeture.
+
+**Preuve du rouge** (sur `6b05e703b` + tests seuls, `rouge.log` : 21 échecs, 613 verts) : les 4 `maxlength` de `RuleFormModal`, 3 de `BankProfileForm`, 2 de `projects`, 1 de `ManualMatchModal` et 1 de `TransactionSplitModal` rouges ; montants rouges dans `already-booked.test.ts` (3), `ReconciliationProposals.test.ts` (les 3 nouveaux, plus 2 existants adaptés), `LinkSettlementModal.test.ts` (1) ; le message « trop longue (max 200 caractères) » de `ManualMatchModal` rouge (limite absente). **Non rouge à vide, déclaré** : « 201 caractères → `split-client-error` » de `TransactionSplitModal` était déjà vert sur la base (jsdom n'applique pas `maxlength` à une valeur posée par programme) ; sa preuve est le test d'absence de l'attribut, rouge.
+
+**Mutations** (`mutations.md`) : M1 (`maxlength` remis sur `project-code`), M2 (`{ max }` retiré), M3 (`formatAmountString` retiré de `describeTransaction`), M4 (idem pour l'argument `total` de la candidate) : chacune rouge, restaurée par `git checkout` puis `touch`, `git status --short` vide.
+
+**Gates qui ont tourné** (sous `flock /tmp/station-heavy.lock flock .gate.lock scripts/mem-guard.sh`) : `npm run check` 0 erreur (30 avertissements, préexistants ; une première passe a rendu 2 erreurs de type, corrigées au commit `ef7c49f91`) ; `npm run lint-i18n-ownership` PASS ; `npm run test:unit` **349 fichiers, 6144 tests verts** au dernier commit de code ; `npm run build` ; E2E rejoués seuls sur le port 3722, base `kesh_e2e_722` : `tests/e2e/reconciliation*` et `projects.spec.ts`, **65 verts** (dont `reconciliation-already-booked` et `reconciliation-amount-due`, adaptées). Aucun code Rust touché : ni fmt, ni clippy, ni nextest. **Pas lancés** : gate complet (`gate-ci.sh`), E2E complet — à l'orchestrateur.
+
+**Écarts à la fiche** : (1) `invoiceAmount` est `string | null` (candidate de règle) : l'argument de `formatAmountString` est `?? ''`, qui rend vide comme avant ; (2) garde i18n de D7 : la clé ajoutée au tableau « aucun placeholder ne survit au rendu » et un test « entrée relevée » (`i18n-entrees-a-variables.test.ts`), `sitesTotal` inchangé ; (3) le bilan d'un lot n'a pas de capture propre : il lit `describeTransaction`, couverte par `already-booked.test.ts` et par la capture de la confirmation (`e344-confirmation-ecriture-manuelle.png`, `-735.15 CHF` : montant du seul E2E, vérifié à deux décimales).
+
+**Propagation** (tâche 4) : `grep -rn 'maxlength=' frontend/src | grep -v '\.test\.ts:' | wc -l` = **14** (25 avant) ; le grep des `.svelte` ne ramène que `TransactionSplitModal.svelte:416` (`bind:value`, hors inventaire) ; celui des `.ts` ne ramène plus `already-booked.ts`.
+
+**Captures** (`captures/`) : `71-2b-projets-refus` (code de 40 caractères, « dépasse 32 caractères »), `71-2b-profil-refus` (nom de 150 caractères), `71-2b-regle-refus` (« label trop long (max 120 chars) »), `71-2b-ecriture-manuelle-trop-longue` (« Description trop longue (max 200 caractères) », rappel `-1’450.00 CHF`), `71-2b-eclatement-description`, `71-2b-rattachement` (rappel `-1’450.00`), `71-2b-ligne-montants` (`1’081.00`, `-612.30`, `-1’450.00`, candidate `(1’081.00)`), `e344-confirmation-ecriture-manuelle`. Les captures des autres specs, produites par la même exécution, sont rangées dans `captures-autres-specs/`. Le refus serveur du profil et de la règle est en français technique (D5, #710).
+
 ## Change Log
+
+- 2026-12-01 : développement terminé (Sonnet 5.5) ; statut `review` ; gate complet et E2E complet à lancer par l'orchestrateur.
 
 - 2026-12-01 : fiche créée par découpage de la 71-2 (quatre issues, trois modules). Contenu repris de la mère issue par issue (#1337, #1338, #1339, #1020). Statut `drafted`, P2 due.
 - 2026-12-01 : validation P2 (Opus 5.5, complète) 0/0/4/8, tous remédiés dans la fiche (P2-1 à P2-12) : #1179 intégrée (D7), inventaire de #1020 clos (sept sites de plus, un site du manuel, deux tests existants), test 5 réécrit pour pouvoir rougir, séparateur U+2019 (D9), repli de `GroupSettlementModal` par `displayDue` (D8), inventaire clos des 25 `maxlength`. Une issue à ouvrir par l'orchestrateur (`bank-accounts/+page.svelte:1160`). Statut `drafted`, P3 due (Sonnet).
