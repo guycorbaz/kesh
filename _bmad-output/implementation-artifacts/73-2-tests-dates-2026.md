@@ -1,6 +1,8 @@
 # Story 73-2 : les tests datés de 2026 passent le 1er janvier 2027, et les mutations de la 35-5a se jouent à chaque site (#1125, #1127)
 
-Status: drafted
+Status: split
+
+<!-- FICHE MÈRE, statut `split` (2026-12-01) : découpée par issue en `73-2a-tests-dates-2027.md` (#1125 entière : tests datés de 2026, campagne sous 2027, AC1 à AC7, AC10 à AC12, D1 à D7, tâche 6-bis ; port 3732, bases `kesh_732` et `kesh_e2e_732`) et `73-2b-mutations-jour-suisse.md` (#1127 entière : les sept mutations des sites 1, 2, 3, 4, 7, 8 et 17 de la 35-5a, AC8 et AC9 ; port 3734, bases `kesh_734` et `kesh_e2e_734`) par la règle de splitting préventif : la validation **recycle** (voir § *Validation P4*, réponse 5), signal déclaré au Project Lead ; découpage décidé par l'orchestrateur, sans scinder aucune issue (coupe de réserve de § *Modules touchés*). Seules les filles se développent ; ce texte reste pour l'historique. Clé `sprint-status.yaml` : `73-2-tests-dates-2026`. -->
 
 *Fiche rédigée le 2026-12-01 par un agent de rédaction (`bmad-create-story`), code lu sur `main` à `cf05d21f1`, sans
 exécuter ni `cargo`, ni `docker`, ni `curl`, ni `faketime` : tout ce qui suit est établi à la lecture ; ce qui demande
@@ -716,3 +718,17 @@ l'étape 0).
 
 **Verdict** : deux MEDIUM rendus et remédiés dans la fiche, hors production : la règle de la boucle appelle une **passe
 P5** (contexte frais, Opus). Statut maintenu à `drafted`, fiche et `sprint-status.yaml`.
+
+## Change Log
+
+- **2026-12-01 — Découpage (statut `split`).** Le recyclage constaté à la validation P4 (réponse 5 : MEDIUM de P2, P3 et
+  P4 nés des remédiations précédentes) déclenche la règle de splitting préventif ; le signal est déclaré au Project Lead.
+  Découpage décidé par l'orchestrateur selon la coupe de réserve de § *Modules touchés*, **par issue, sans en scinder
+  aucune** : **73-2a-tests-dates-2027** (#1125 entière : AC1 à AC7, AC10 à AC12, D1 à D7, tâches 1 à 4, 6, 6-bis et 7,
+  recette E2E copiée sous `e732/`, port 3732, bases `kesh_732` et `kesh_e2e_732`) et **73-2b-mutations-jour-suisse**
+  (#1127 entière : sept mutations des sites 1, 2, 3, 4, 7, 8 et 17, AC8 et AC9, AC10 et AC12 pour mémoire, port 3734,
+  bases `kesh_734` et `kesh_e2e_734`, journaux `e734/`). Les deux filles reprennent à l'identique ce qui les concerne,
+  historique des validations P1 à P4 et findings remédiés compris ; la numérotation des AC et des décisions de la mère
+  est conservée. Modules de production touchés : aucun, ni pour l'une ni pour l'autre ; le motif du découpage est le
+  recyclage et le volume. Fichier commun possible : `jour_suisse_nuit_e2e.rs`, seulement si la campagne de la 73-2a y
+  trouve un rouge (la 73-2b part alors de la 73-2a fusionnée). La P5 prévue se joue sur chaque fille, non sur la mère.

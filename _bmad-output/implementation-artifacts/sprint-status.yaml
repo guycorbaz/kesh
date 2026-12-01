@@ -1394,5 +1394,7 @@ development_status:
   # Epic 73: Corrections, suite (ouvert le 2026-12-01 ; point jeudi 2026-12-03 au soir : release du 4.12 ou intermédiaire)
   epic-73: backlog
   73-1-reponses-perdues: backlog  # #984, #986, #1356, #1404 (P2)
-  73-2-tests-dates-2026: drafted  # fiche rédigée le 2026-12-01 ; validation P1 (Opus) 0/2/3/4, P2 (Sonnet) 0/0/2/5 puis P3 (Opus) 0/0/4/3 remédiées dans la fiche, D7 (préchargement sous scripts/), P4 à lancer ; #1125, #1127 ; échéance réelle 2026-12-31
+  73-2-tests-dates-2026: split  # 2026-12-01 DÉCOUPÉE par issue en 73-2a et 73-2b (la validation recycle, P1 0/2/3/4, P2 0/0/2/5, P3 0/0/4/3, P4 0/0/2/3 ; signal déclaré au Project Lead) ; fiche mère conservée pour l'historique ; #1125, #1127 ; échéance réelle 2026-12-31
+  73-2a-tests-dates-2027: drafted  # 2026-12-01 fille de 73-2 : #1125 entière (tests datés de 2026, campagne sous 2027, D7 scripts/date-decalee.mjs) ; aucun module de production ; port 3732, bases kesh_732 et kesh_e2e_732 ; P5 à lancer ; échéance réelle 2026-12-31
+  73-2b-mutations-jour-suisse: drafted  # 2026-12-01 fille de 73-2 : #1127 entière (sept mutations, sites 35-5a 1, 2, 3, 4, 7, 8 et 17) ; aucun module de production ; port 3734, bases kesh_734 et kesh_e2e_734 ; P5 à lancer
   epic-73-retrospective: optional
