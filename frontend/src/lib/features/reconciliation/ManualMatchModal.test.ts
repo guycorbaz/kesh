@@ -28,9 +28,14 @@ vi.mock('$lib/features/projects/projects.api', () => ({
 // chargé ; une copie en dur resterait vraie si le catalogue changeait.
 vi.mock('$lib/shared/utils/i18n.svelte', async () => {
 	const { readFileSync } = await import('node:fs');
-	const { join } = await import('node:path');
+	const { resolve, dirname } = await import('node:path');
+	const { fileURLToPath } = await import('node:url');
+	// Relatif à CE fichier, non au répertoire de lancement de vitest (71-2b, revue P1 L7).
 	const ftl = readFileSync(
-		join(process.cwd(), '../crates/kesh-i18n/locales/fr-CH/messages.ftl'),
+		resolve(
+			dirname(fileURLToPath(import.meta.url)),
+			'../../../../../crates/kesh-i18n/locales/fr-CH/messages.ftl',
+		),
 		'utf-8',
 	);
 	const valeurCatalogue = (cle: string): string | null => {
@@ -562,6 +567,23 @@ describe('ManualMatchModal — date en forme suisse (v0172, #880)', () => {
 		const summary = await findByTestId('manual-match-tx-summary');
 		expect(summary.textContent).toContain('15.05.2026');
 		expect(summary.textContent).not.toContain('2026-05-15');
+	});
+
+	// Story 71-2b (#1020, revue P1 L2) : le montant du rappel porte l'apostrophe des milliers.
+	it('le rappel dit le montant avec l’apostrophe des milliers (-1’450.00 CHF)', async () => {
+		const proposal = makeProposal();
+		proposal.transaction.amount = '-1450.00';
+		const { findByTestId } = render(ManualMatchModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal,
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const summary = await findByTestId('manual-match-tx-summary');
+		expect(summary.textContent).toContain('-1’450.00');
+		expect(summary.textContent).not.toContain('-1450.00');
 	});
 });
 

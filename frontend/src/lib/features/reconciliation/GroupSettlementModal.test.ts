@@ -249,6 +249,18 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures.');
 	});
 
+	// Story 71-2b (#1020, D8, revue P1 L2/L5) : quand un montant d'une facture est illisible, la
+	// décomposition manque et le montant du relevé se rend par `displayDue` : la notation de la
+	// fenêtre (sans séparateur des milliers, D8) et la forme de la branche décomposée (`|montant|`,
+	// sans le signe du débit).
+	it('montant du relevé sans décomposition : notation de la fenêtre, valeur absolue', async () => {
+		serve([inv(12, '??'), inv(15, '300.0000', 'Autre SàRL')]);
+		const { r } = monter(proposal('-1450.00'));
+		await r.findAllByTestId('group-result-row');
+		await ajouter(r, 12);
+		expect(texte(r, 'group-transaction-amount')).toBe('1450.00');
+	});
+
 	it('une facture ajoutée part dans exclude et quitte les résultats ; retirée, elle y revient', async () => {
 		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
 		const { r } = monter();

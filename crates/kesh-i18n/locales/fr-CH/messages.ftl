@@ -1602,7 +1602,7 @@ bank-import-csv-errors-no-profile-match = Aucun profil bancaire ne matche ce fic
 bank-import-csv-errors-unsupported-encoding = Encoding du fichier non supporté (UTF-8 ou ISO-8859-1 attendu).
 bank-import-csv-errors-encoding-mismatch = L'encoding détecté diffère du profil. Confirmez via confirmEncodingMismatch=true.
 bank-import-csv-errors-partial-failure = Certaines lignes du CSV n'ont pas pu être parsées.
-bank-import-csv-errors-profile-invalid = Profil bancaire invalide.
+bank-import-csv-errors-profile-invalid = Profil bancaire invalide : { $reason }
 bank-import-csv-errors-profile-duplicate = Un profil avec ce nom de banque existe déjà.
 bank-import-csv-errors-profile-misconfigured = Profil bancaire mal configuré.
 bank-import-csv-errors-empty-file = Fichier CSV vide ou aucune ligne de données.

@@ -63,6 +63,9 @@ async fn spawn_app(pool: MySqlPool) -> TestApp {
         )
         .expect("load test i18n"),
     );
+    // Sans cela, `errors::t` rend le repli du code : un test ne verrait jamais
+    // ce que dit le catalogue (Story 71-2b, revue P1 M1).
+    kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
     let state = AppState::new_for_tests(pool, Arc::new(config), Arc::new(rate_limiter), i18n);
 
     let app = build_router(state.clone(), "nonexistent-static-dir".to_string());
@@ -792,4 +795,34 @@ async fn profile_currency_column_round_trips_and_collision_is_refused(pool: MySq
         "{body}"
     );
     assert_eq!(profile_count(&pool).await, before);
+}
+
+/// Story 71-2b (#1339, revue P1 M1) : le refus d'un profil dit sa cause. Le
+/// message vient du **catalogue** (l'i18n est initialisée) : un nom de banque
+/// trop long y nomme le champ et la borne, et non plus « Profil bancaire
+/// invalide. » seul.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn profile_refusal_message_states_its_cause(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let company_id = create_company(&pool, "C1").await;
+    let user_id = create_user(&pool, "comp", Role::Comptable, company_id).await;
+    let token = forge_jwt(user_id, "Comptable", company_id);
+
+    let payload = valid_profile_payload(&"B".repeat(150));
+    let (status, body) = post_profile(&app, &token, &payload).await;
+    assert_eq!(status, 422, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["error"]["code"], "BANK_CSV_PROFILE_INVALID");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("Profil bancaire invalide : "),
+        "{message}"
+    );
+    assert!(
+        message.contains("bank_name length 150 doit être 1..=100"),
+        "{message}"
+    );
+    // Fluent isole chaque variable par U+2068/U+2069 : copiées, elles gêneraient.
+    assert!(!message.contains(['\u{2068}', '\u{2069}']), "{message:?}");
+    assert_eq!(profile_count(&pool).await, 0);
 }

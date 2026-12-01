@@ -292,6 +292,21 @@ describe('TransactionSplitModal — date en forme suisse (v0172, #880)', () => {
 		expect(summary.textContent).toContain('31.05.2026');
 		expect(summary.textContent).not.toContain('2026-05-31');
 	});
+
+	// Story 71-2b (#1020, revue P1 L2) : le montant du rappel porte l'apostrophe des milliers.
+	it('le rappel dit le montant avec l’apostrophe des milliers (-1’450.00 CHF)', async () => {
+		const { findByTestId } = render(TransactionSplitModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal('-1450.00'),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const summary = await findByTestId('split-tx-summary');
+		expect(summary.textContent).toContain('-1’450.00');
+		expect(summary.textContent).not.toContain('-1450.00');
+	});
 });
 
 // Story 34-3 (#967, AC-3, AC-4) — *Éclater* propose la même liste que *Écriture manuelle* : tout
@@ -680,6 +695,16 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 		expect(message.textContent).toContain('doit égaler 388.20 (écart actuel -358.20)');
 		const indicateur = await r.findByTestId('split-balance-indicator');
 		expect(indicateur.textContent).toContain('attendu 388.20, écart -358.20');
+	});
+
+	// Story 71-2b (#1020, revue P1 L1) : l'attendu porte l'apostrophe des milliers, comme le
+	// rappel de la transaction — une seule notation dans la fenêtre.
+	it('V-b — l’attendu se dit avec l’apostrophe des milliers, comme le rappel', async () => {
+		const { r } = await remplir(['10', '20'], '-1450.00');
+		const message = await r.findByTestId('split-client-error');
+		expect(message.textContent).toContain('doit égaler 1’450.00 (écart actuel');
+		const indicateur = await r.findByTestId('split-balance-indicator');
+		expect(indicateur.textContent).toContain('attendu 1’450.00,');
 	});
 
 	// Revue P1 (B3) : une ligne sans montant lu — l'écart n'est pas calculable, et se dit tel.

@@ -67,7 +67,7 @@ async function login(page: Page): Promise<void> {
  * Un montant en centimes, tel que l'écran l'affiche (Story 71-2b, #1020) : deux décimales,
  * apostrophe typographique (U+2019) des milliers — le serveur envoie `Decimal::normalize`.
  */
-function normalized(cents: number): string {
+function displayed(cents: number): string {
 	return (cents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, '’');
 }
 
@@ -171,8 +171,8 @@ test('le solde d’une facture réglée en partie est proposé, avec son reste',
 		`[data-testid="candidate-top-1"][data-invoice-id="${invoiceId}"]`,
 	);
 	await expect(candidate).toBeVisible({ timeout: 10000 });
-	await expect(candidate).toContainText(`(${normalized(dueCents)},`);
+	await expect(candidate).toContainText(`(${displayed(dueCents)},`);
 	await expect(candidate.getByTestId('candidate-top-1-amount-due-of')).toContainText(
-		normalized(TTC_CENTS),
+		displayed(TTC_CENTS),
 	);
 });

@@ -184,9 +184,12 @@
 
 	/**
 	 * L'attendu tel qu'affiché : deux décimales, comme l'écart (C-36-2-19) — le serveur rend le
-	 * montant normalisé (« -388.2 »), et « attendu 388.2, écart -358.20 » se lisait mal.
+	 * montant normalisé (« -388.2 »), et « attendu 388.2, écart -358.20 » se lisait mal. Même notation
+	 * que le rappel de la transaction (apostrophe des milliers : « 1’450.00 », 71-2b, #1020).
 	 */
-	const expectedLabel = $derived(expectedBig !== null ? expectedBig.toFixed(2) : txAbsAmount);
+	const expectedLabel = $derived(
+		formatAmountString(expectedBig !== null ? expectedBig.toFixed(2) : txAbsAmount),
+	);
 
 	/**
 	 * Story 36-2 (#1151, C-36-2-18, revue P1 E1/E2) — les largeurs des colonnes, à partir de

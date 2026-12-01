@@ -4391,14 +4391,22 @@ impl IntoResponse for AppError {
                 (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
             }
 
-            AppError::BankCsvProfileValidation(reason) => build_response(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "BANK_CSV_PROFILE_INVALID",
-                &t(
-                    "bank-import-csv-errors-profile-invalid",
-                    &format!("Profil bancaire invalide : {}", reason),
-                ),
-            ),
+            AppError::BankCsvProfileValidation(reason) => {
+                // Story 71-2b (#1339, revue P1 M1) : le catalogue porte `{ $reason }` — la
+                // cause (champ et borne) arrive à l'écran, qui affiche `message` tel quel. Elle
+                // reste en français dans les quatre langues (#710).
+                let mut args = FluentArgs::new();
+                args.set("reason", reason.clone());
+                build_response(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "BANK_CSV_PROFILE_INVALID",
+                    &t_args(
+                        "bank-import-csv-errors-profile-invalid",
+                        &format!("Profil bancaire invalide : {reason}"),
+                        &args,
+                    ),
+                )
+            }
 
             AppError::BankCsvProfileDuplicate => build_response(
                 StatusCode::CONFLICT,
