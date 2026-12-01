@@ -1390,3 +1390,9 @@ development_status:
   66-2-menu-accordeon: done  # 2026-11-28 close (revue P1 Opus 0/0/1/11 → P2 ciblée Haiku 0/0/0/2 ; E2E 579 + 7 KF-029). — #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   66-3-noms-tiers-hors-depot: done  # 2026-11-30 close (P1 Sonnet 0/0/1/5 → P2 ciblée Haiku 0/0/0/4 ; gate idefix vert). — 2026-11-29 fiche créée, validation à venir ; #1802 (P2) : retirer des fichiers publics les noms de logiciels et d’entreprises tiers, et une garde ; texte et une garde de test ; décision du Project Lead du 2026-11-29 (release de mardi)
   epic-66-retrospective: optional
+
+  # Epic 73: Corrections, suite (ouvert le 2026-12-01 ; point jeudi 2026-12-03 au soir : release du 4.12 ou intermédiaire)
+  epic-73: backlog
+  73-1-reponses-perdues: backlog  # #984, #986, #1356, #1404 (P2)
+  73-2-tests-dates-2026: backlog  # #1125, #1127 ; échéance réelle 2026-12-31
+  epic-73-retrospective: optional
