@@ -62,7 +62,7 @@ Fonction commune existante : `formatAmountString` (`lib/features/open-items/open
 
 - **AC5 (#1337-#1339, #1179).** Un texte collé plus long que la borne se lit en entier dans chacun des champs listés, et le refus (serveur ou message client existant) s'affiche ; plus aucun `maxlength` sur ces onze champs. Le message client de l'écriture manuelle dit la limite (« max 200 caractères ») avec le catalogue chargé (D7).
 - **AC6 (#1020).** `-1450` s'affiche `-1’450.00` (U+2019, D9), `-612.3` s'affiche `-612.30`, `0.0050` reste à quatre décimales, une chaîne illisible reste telle quelle, sur chaque site de l'inventaire ci-dessus, noms accessibles et arguments de message compris ; `GroupSettlementModal.svelte:915` suit la convention de sa fenêtre (`displayDue`, D8).
-- **AC7.** Aucune clé neuve ; aucun fichier de migration, de route ou de crate Rust n'est touché.
+- **AC7.** Aucune clé neuve ; aucun fichier de migration ni de route n'est touché. Le remède A (revue P1 M1) touche `kesh-api` (`errors.rs`) et les quatre catalogues `.ftl` (valeur de `bank-import-csv-errors-profile-invalid`, qui prend `{ $reason }` : valeur modifiée, pas de clé neuve).
 - **AC8.** Le manuel est contrôlé contre le code (voir Tâches 3).
 
 ## Tests à écrire, et la preuve du rouge
@@ -191,6 +191,7 @@ Journaux : `kesh-gate-logs/e71/71-2b/` (`rouge-m1.log`, `mutation-m1.log`, `vert
 
 - 2026-12-01 : développement terminé (Sonnet 5.5) ; statut `review` ; gate complet et E2E complet à lancer par l'orchestrateur.
 - 2026-12-01 : Revue P1 (Opus) : 0/0/1/7, remédiée ; M1 par le remède A (décision du Project Lead du 2026-12-01). Fiche corrigée (D5, D5 bis, Dev Agent Record, modules : cinq, règle de splitting respectée). Dernier commit de code : voir le rapport de l'orchestrateur.
+- 2026-12-01 : Revue P2 (Sonnet) : 0/0/1/4, remédiée. M1 : manuel FR (bornes des onze champs, « refusé, jamais coupé », cause du refus d'un profil et réserve #710, format des montants des fenêtres de rapprochement). L1 : AC7 réécrite. L3 : le test du remède relit aussi le refus en allemand (rouge sans catalogue ; mutation jouée). L4 : capture du refus refaite sans l'en-tête collant. L2 relève de #710 (dite au manuel).
 
 - 2026-12-01 : fiche créée par découpage de la 71-2 (quatre issues, trois modules). Contenu repris de la mère issue par issue (#1337, #1338, #1339, #1020). Statut `drafted`, P2 due.
 - 2026-12-01 : validation P2 (Opus 5.5, complète) 0/0/4/8, tous remédiés dans la fiche (P2-1 à P2-12) : #1179 intégrée (D7), inventaire de #1020 clos (sept sites de plus, un site du manuel, deux tests existants), test 5 réécrit pour pouvoir rougir, séparateur U+2019 (D9), repli de `GroupSettlementModal` par `displayDue` (D8), inventaire clos des 25 `maxlength`. Une issue à ouvrir par l'orchestrateur (`bank-accounts/+page.svelte:1160`). Statut `drafted`, P3 due (Sonnet).

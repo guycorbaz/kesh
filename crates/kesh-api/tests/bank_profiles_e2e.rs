@@ -825,4 +825,31 @@ async fn profile_refusal_message_states_its_cause(pool: MySqlPool) {
     // Fluent isole chaque variable par U+2068/U+2069 : copiées, elles gêneraient.
     assert!(!message.contains(['\u{2068}', '\u{2069}']), "{message:?}");
     assert_eq!(profile_count(&pool).await, 0);
+
+    // Revue P2 L3 : le repli de `errors.rs` rend la même phrase qu'en français,
+    // donc le français seul ne prouve pas le catalogue. En allemand, seul le
+    // catalogue dit « Bankprofil ungültig: » : sans `init_error_i18n`, ou sans
+    // `{ $reason }` dans le .ftl, ce test rougit.
+    let i18n = Arc::new(
+        kesh_i18n::I18nBundle::load(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("kesh-i18n/locales")
+                .as_path(),
+        )
+        .expect("load test i18n"),
+    );
+    kesh_api::errors::init_error_i18n(i18n.clone(), kesh_i18n::Locale::DeCh);
+    let (status, body) = post_profile(&app, &token, &payload).await;
+    kesh_api::errors::init_error_i18n(i18n, kesh_i18n::Locale::FrCh);
+    assert_eq!(status, 422, "{body}");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(message.starts_with("Bankprofil ungültig: "), "{message}");
+    assert!(
+        message.contains("bank_name length 150 doit être 1..=100"),
+        "{message}"
+    );
+    assert_eq!(profile_count(&pool).await, 0);
 }
