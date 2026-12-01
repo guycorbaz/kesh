@@ -1345,7 +1345,10 @@ const ATTENDU = {
 	// Fusion de l'Epic 66 dans release/2026-12-01 (2026-11-30) : 4045 (main + Epic 65) + 26 (Epic 66, 3985 → 4011) = **4071**, à confirmer par la garde.
 	// Fusion de la 0.22.0 (origin/main à 0865ab9f7) dans pr/47-comptes-miroirs-v2 (2026-11-30) : les deux côtés gardés,
 	// 4071 (main) + 9 (Epic 47 : 3965 → 3974) = **4080**, à confirmer par la garde (`kesh-gate-logs/s47-v2/v0220/`).
-	sitesTotal: 4080,
+	// Story 73-1c (#986) : 4080 → **4096**, relevé par la garde (« expected 4096 to be 4080 »,
+	// `kesh-gate-logs/e73/73-1c/unit-1.log`), non additionné — les douze clés
+	// `supplier-invoices-edit-…` de l'édition d'un brouillon relu après un refus de version.
+	sitesTotal: 4096,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
