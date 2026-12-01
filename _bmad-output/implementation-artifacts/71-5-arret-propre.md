@@ -1,6 +1,6 @@
 # Story 71-5-arret-propre : Arrêt propre de kesh-api sur SIGTERM et Ctrl-C (#1807)
 
-Status: review (développement terminé le 2026-11-30, Sonnet 5.5 ; gate complet distant à lire au run.log ; revue de code à lancer)
+Status: done (close le 2026-12-01 ; revue P1 Opus 0/1/2/5 remédiée, P2 Sonnet 0/0/0/4 corrigés, P3 ciblée Haiku 0/0/0/1 de texte corrigé ; gate-ci 7231 au dernier commit de code 2911949c3 ; E2E complet 595 + 7 KF-029 au commit 724961b42, le patch suivant ne touchant que main.rs (borne de pool.close) et des commentaires)
 
 ## Story
 
@@ -99,3 +99,5 @@ Commit de code `724961b42` (manuel : `c0ebee94b`, garde G14 : la commande d'arr�
 ### Revue P2 (Sonnet 5.5, 2026-12-01)
 
 Revue P2 (Sonnet) : 0/0/0/4, LOW corrigés (un lot). L1 : doc de `supprimer_les_partiels` et de `supprimer_les_partiels_au_demarrage` alignées sur l'hypothèse « une seule instance par dossier de sauvegarde », dite au manuel. L2 : `pool.close()` de la sortie sans servir sous `DELAI_ARRET`. L3 : angle mort documenté au manuel (second Ctrl-C hors Docker mémorisé, seul `kill -9` force), pas de code : un arrêt forcé au milieu d'une migration est plus risqué que le défaut. L4 : doc de G14 distingue `stop -t 30 kesh-api` (non lue) de `stop kesh-api -t 120` (lue). Gates : fmt, clippy `-D warnings` verts ; nextest ciblé 42/42 (`arret_propre`, `configuration_transmise`, `arret::`) ; `gate-ci.sh kesh_ci_715` 7231 passés, 0 échoué, 24 ignorés.
+
+- 2026-12-01 — Revue P3 ciblée (Haiku) sur `2911949c3` : 0/0/0/1. LOW de texte (manuel : second Ctrl-C « mémorisé », « seul kill -9 ») corrigé par l'orchestrateur, vérifié par grep, sans passe de plus. **Story close.** Tendance des revues : P1 (Opus) 0/1/2/5 → P2 (Sonnet) 0/0/0/4 → P3 ciblée (Haiku) 0/0/0/1 ; aucun reclassement.
