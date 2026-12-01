@@ -2690,7 +2690,7 @@ api-keys-toast-copy-failed = Kopieren nicht möglich — bitte manuell markieren
 api-keys-toast-revoke-success = Schlüssel widerrufen.
 
 # Story 17-4b — Passwort-Wiederherstellung per E-Mail (Backend-Rendering, DC10)
-error-smtp-send-failed = Der E-Mail-Versand ist fehlgeschlagen. Bitte versuchen Sie es in Kürze erneut.
+error-smtp-send-failed = Der E-Mail-Versand ist fehlgeschlagen. Hat der Versandserver zu langsam geantwortet, ist die Nachricht möglicherweise trotzdem versandt worden: Prüfen Sie dies, bevor Sie erneut senden.
 
 # Story 20-3b1 — Rechnungsversand per E-Mail
 error-smtp-not-configured = Der E-Mail-Versand ist auf dieser Instanz nicht konfiguriert (Variablen KESH_SMTP_*).

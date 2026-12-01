@@ -173,8 +173,9 @@ impl SmtpFailure {
 /// - (a) la règle 7 est le **puits** : un genre d'erreur ajouté demain par lettre y tombera
 ///   et s'affichera « serveur injoignable » ;
 /// - (b) la règle 1 est **inatteignable dans l'essai** tant que le délai de connexion de
-///   lettre (60 s) dépasse l'échéance de Kesh (10 s) ; elle reste pour #1772 et #1784,
-///   sans test (un délai de connexion TCP demande une adresse « trou noir ») ;
+///   lettre (60 s) dépasse l'échéance de Kesh (10 s) ; elle reste pour #1772, qui
+///   branchera `classify` sur les envois métier (ceux-ci, à #1784, ne l'appellent pas
+///   encore : ils rendent `AppError::SmtpSendFailed` ou `SmtpSendTimeout`), sans test (un délai de connexion TCP demande une adresse « trou noir ») ;
 /// - une bannière jamais reçue parce que le serveur ferme aussitôt rend « incomplete
 ///   response » : règle 6, `other`, non « injoignable » ;
 /// - un serveur qui ferme la connexion au `QUIT` de la phase A sans répondre `221` rend lui

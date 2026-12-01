@@ -2690,7 +2690,7 @@ api-keys-toast-copy-failed = Copy failed — please select and copy manually.
 api-keys-toast-revoke-success = Key revoked.
 
 # Story 17-4b — Password recovery by email (backend rendering, DC10)
-error-smtp-send-failed = Email delivery failed. Please try again shortly.
+error-smtp-send-failed = Email delivery failed. If the mail server was slow to answer, the message may have been sent: check before sending again.
 
 # Story 20-3b1 — invoice sending by email
 error-smtp-not-configured = Email sending is not configured on this instance (KESH_SMTP_* variables).

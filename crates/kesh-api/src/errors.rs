@@ -704,6 +704,14 @@ pub enum AppError {
     #[error("Échec envoi email SMTP : {0}")]
     SmtpSendFailed(String),
 
+    /// Story 71-1a (#1784) — l'envoi d'un e-mail a dépassé l'échéance de Kesh
+    /// (`ECHEANCE_ENVOI_COMPLET`) : même réponse que [`AppError::SmtpSendFailed`] (HTTP 500,
+    /// `SMTP_SEND_FAILED`, détail journalisé, jamais exposé), mais reconnaissable sans
+    /// recherche de sous-chaîne — l'envoi par lot s'arrête à la première échéance.
+    /// **Angle mort assumé** : l'e-mail peut être parti malgré l'échéance.
+    #[error("Échéance de l'envoi email SMTP : {0}")]
+    SmtpSendTimeout(String),
+
     /// Story 20-3b1 — le transport SMTP n'est pas configuré/prêt
     /// (`AppState.smtp_ready == false`) : l'envoi d'e-mails métier est
     /// indisponible. HTTP 412 `SMTP_NOT_CONFIGURED`, i18n key
@@ -3431,14 +3439,14 @@ impl IntoResponse for AppError {
 
             // Story 17-4b — échec envoi email SMTP (recovery). Détail loggé,
             // jamais exposé. (17-4c : fire-and-forget, n'atteint pas le client.)
-            AppError::SmtpSendFailed(detail) => {
+            AppError::SmtpSendFailed(detail) | AppError::SmtpSendTimeout(detail) => {
                 tracing::error!("smtp send failed: {detail}");
                 build_response(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "SMTP_SEND_FAILED",
                     &t(
                         "error-smtp-send-failed",
-                        "Échec de l'envoi de l'email. Réessayez dans quelques instants.",
+                        "L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.",
                     ),
                 )
             }

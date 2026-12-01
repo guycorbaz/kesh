@@ -64,6 +64,7 @@ fn echeances_courtes() -> Echeances {
     Echeances {
         connexion: Duration::from_millis(1500),
         envoi: Duration::from_millis(1500),
+        ..Echeances::default()
     }
 }
 
@@ -196,6 +197,7 @@ async fn echeance_de_kesh_serveur_muet_en_phase_a_rend_timeout_sans_detail() {
         Echeances {
             connexion: Duration::from_millis(300),
             envoi: Duration::from_millis(300),
+            ..Echeances::default()
         },
     )
     .await
@@ -225,6 +227,7 @@ async fn echeance_de_kesh_serveur_muet_au_mail_from_rend_timeout_de_phase_b() {
         Echeances {
             connexion: Duration::from_secs(2),
             envoi: Duration::from_millis(300),
+            ..Echeances::default()
         },
     )
     .await
