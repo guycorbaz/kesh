@@ -533,8 +533,8 @@ finding : la boucle se clôt. Statut passé à `ready-for-dev`, fiche et `sprint
   existantes. `git status --porcelain` vide, `git diff --stat origin/main...HEAD -- 'crates/*/src/*' 'frontend/src'`
   vide (AC10).
 - Gates de fin : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert
-  (`e734/clippy.log`, `clippy=0`) ; **nextest des deux binaires (voie 2) : EN ATTENTE** au moment de ce commit (en
-  file sur les verrous), son résultat s'écrit au commit suivant (`e734/final.log`). **Non joués** : `scripts/test-fast.sh --ci` complet, `gate-ci.sh`, gates frontend
+  (`e734/clippy.log`, `clippy=0`) ; **nextest des deux binaires (voie 2, après restauration des sept mutations) :
+  96 tests, 96 verts**, `rc=0` (`e734/final.log`). **Non joués** : `scripts/test-fast.sh --ci` complet, `gate-ci.sh`, gates frontend
   (aucun fichier de code ne change ; la garde `date_du_jour_garde.rs` n'a pas été rejouée hors du filtre des deux
   binaires — AC12 reste à confirmer au gate complet de la revue). Recette visuelle sans objet.
 
