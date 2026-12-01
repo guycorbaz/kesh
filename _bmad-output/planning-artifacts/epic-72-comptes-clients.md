@@ -34,6 +34,20 @@ manque la vue **par client** et les gestes qui en découlent.
 - **Paiement des seuls frais de rappel après le solde de la facture** : refusé dans #401 (67-1a) ; traité ici, par le
   relevé de compte.
 
+## Architecture retenue au cadrage (Project Lead, 2026-12-01)
+
+- **Éléments facturables** : ce qui est livré ou dû sans être encore facturé — bons de livraison (marchandises), heures
+  de travail, échéances d'une offre (#230). Un seul mécanisme : une liste « à facturer » par client, d'où Kesh propose
+  une facture (unitaire ou récapitulative) en brouillon. Les trois sortes s'y branchent (#240 pour les heures).
+- **Le client est obligatoire, le projet facultatif** : le maçon qui va chercher des fournitures chez son fournisseur a un
+  compte client, pas de projet.
+- **Chaque projet a son compte analytique** (aujourd'hui, un projet de Kesh *est* un compte analytique) : il dit si le
+  projet est bénéficiaire.
+- **Les heures se livrent sur un bon** (rapport de travail) que le client signe : il accepte ainsi la livraison avant la
+  facture. Forme de la signature à cadrer (papier signé et numérisé, joint comme pièce — Epic 41 — ou signature à l'écran).
+- Ordre : Epic 72 (comptes clients, liste « à facturer », bons de livraison), puis offres et acomptes (#230, deux epics
+  dans la même release), puis heures (#240).
+
 ## Points à cadrer au kickoff
 
 - **Achats à compte et comptabilité** : un achat à compte n'est pas encore une facture ; le produit et la TVA naissent à
