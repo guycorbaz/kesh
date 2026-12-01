@@ -74,19 +74,27 @@
 	/** Le niveau pour lequel `fee` a été prérempli ; `null` = à préremplir. */
 	let feeLevel = $state<number | null>(null);
 
-	// Re-hydrate depuis l'aperçu à chaque (ré)ouverture ET à chaque nouvel aperçu
-	// (niveau OU frais changés) — pas de brouillon conservé : le corps rendu nomme
-	// les frais et le total, que la QR doit porter (D10). Story 67-1b : le champ
-	// « frais » revient aux frais du niveau à l'ouverture et au changement de niveau.
+	/** Les textes du dernier aperçu reçu : ce qui n'en diffère pas n'a pas été retouché. */
+	let hydratedSubject = '';
+	let hydratedBody = '';
+
+	// Re-hydrate depuis l'aperçu à chaque (ré)ouverture, à chaque changement de niveau, et
+	// à chaque relecture pour le texte que l'utilisateur n'a pas retouché. Une relecture
+	// des frais (même niveau) ne remplace jamais l'objet ou le corps qu'il a modifiés :
+	// seuls les frais et les montants de l'aperçu changent. Le champ « frais » revient aux
+	// frais du niveau à l'ouverture et au changement de niveau.
 	$effect(() => {
 		if (!open) {
 			feeLevel = null;
 			return;
 		}
 		if (preview) {
-			subject = preview.subject;
-			body = preview.body;
-			if (untrack(() => feeLevel) !== preview.level) {
+			const newLevel = untrack(() => feeLevel) !== preview.level;
+			if (newLevel || untrack(() => subject) === hydratedSubject) subject = preview.subject;
+			if (newLevel || untrack(() => body) === hydratedBody) body = preview.body;
+			hydratedSubject = preview.subject;
+			hydratedBody = preview.body;
+			if (newLevel) {
 				fee = preview.levelFee ?? preview.feeAmount ?? '';
 				feeLevel = preview.level;
 			}
@@ -200,7 +208,7 @@
 					<p class="mt-1 text-xs text-text-muted" data-testid="reminder-send-fee-help">
 						{i18nMsg(
 							'reminders-fee-help',
-							'De 0 aux frais du niveau ({ $max }). Modifier les frais régénère l’objet et le texte du courrier.',
+							'De 0 aux frais du niveau ({ $max }). Modifier les frais met à jour les montants de l’aperçu ; l’objet et le texte que vous avez retouchés sont conservés.',
 							{ max: levelFee },
 						)}
 					</p>

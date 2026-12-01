@@ -11,6 +11,7 @@
 import Big from 'big.js';
 import { readCentimesEntry } from '$lib/features/journal-entries/amount-entry-centimes';
 import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
+import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
 export type ReminderFeeReading =
@@ -45,7 +46,7 @@ export function reminderFeeMessage(reading: ReminderFeeReading, levelFee: string
 			return i18nMsg(
 				'reminders-fee-over',
 				'Les frais de ce rappel vont de 0 aux frais du niveau, { $max }.',
-				{ max: new Big(levelFee).toFixed(2) },
+				{ max: formatExactAmount(levelFee) },
 			);
 		default:
 			return amountEntryMessage(reading.kind, 2);

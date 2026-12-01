@@ -109,14 +109,53 @@ describe('rappel par e-mail — frais de ce rappel', () => {
 		});
 	});
 
-	it('objet édité, frais changés : objet et corps du nouvel aperçu (mutation : réhydratation au seul changement de niveau)', async () => {
+	it('objet et corps retouchés, frais changés : le texte retouché reste, l’aperçu change (mutation : réhydratation inconditionnelle à chaque aperçu)', async () => {
 		const r = await ouvrirEnvoi();
 		const objet = document.querySelector('input[id$="-subject"]') as HTMLInputElement;
+		const corps = document.querySelector('textarea') as HTMLTextAreaElement;
 		await fireEvent.input(objet, { target: { value: 'Mon objet' } });
+		await fireEvent.input(corps, { target: { value: 'Mon texte' } });
+		await fireEvent.input(r.fee(), { target: { value: '5' } });
+		await waitFor(() => expect(api.getReminderPreview).toHaveBeenLastCalledWith(5, 2, '5'));
+		await waitFor(() =>
+			expect((r.getByTestId('reminder-send-confirm') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect(objet.value).toBe('Mon objet');
+		expect(corps.value).toBe('Mon texte');
+	});
+
+	it('texte non retouché, frais changés : objet et corps du nouvel aperçu', async () => {
+		const r = await ouvrirEnvoi();
+		const objet = document.querySelector('input[id$="-subject"]') as HTMLInputElement;
 		await fireEvent.input(r.fee(), { target: { value: '5' } });
 		await waitFor(() => expect(objet.value).toBe('Rappel 2 — frais 5'));
 		const corps = document.querySelector('textarea') as HTMLTextAreaElement;
 		expect(corps.value).toBe('Total avec frais 15.00');
+	});
+
+	it('corps retouché, niveau changé : le corps du nouveau niveau', async () => {
+		const r = await ouvrirEnvoi();
+		const corps = document.querySelector('textarea') as HTMLTextAreaElement;
+		await fireEvent.input(corps, { target: { value: 'Mon texte' } });
+		await fireEvent.change(r.getByTestId('reminder-send-level'), { target: { value: '1' } });
+		await waitFor(() => expect(corps.value).toBe('Total avec frais 20.00'));
+	});
+
+	it('réponse en vol, puis saisie vidée : *Envoyer* reste retenu, message présent (mutation : retenue levée à l’arrivée de la réponse)', async () => {
+		const r = await ouvrirEnvoi();
+		let resoudre: (p: ReminderPreviewResponse) => void = () => {};
+		api.getReminderPreview.mockImplementationOnce(
+			() => new Promise<ReminderPreviewResponse>((res) => (resoudre = res)),
+		);
+		await fireEvent.input(r.fee(), { target: { value: '7' } });
+		await fireEvent.input(r.fee(), { target: { value: '' } });
+		const envoyer = () => r.getByTestId('reminder-send-confirm') as HTMLButtonElement;
+		expect(envoyer().disabled).toBe(true);
+		expect(r.getByTestId('reminder-send-fee-error')).toBeTruthy();
+		resoudre(apercu(2, '20.00', '7', '17.00'));
+		await new Promise((res) => setTimeout(res, 20));
+		expect(envoyer().disabled).toBe(true);
+		expect(r.getByTestId('reminder-send-fee-error')).toBeTruthy();
 	});
 
 	it('hors bornes : aucun appel au serveur, *Envoyer* retenu', async () => {
