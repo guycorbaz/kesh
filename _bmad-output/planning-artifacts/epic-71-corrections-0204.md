@@ -15,6 +15,12 @@ Sélection : issues ouvertes `bug`/`known-failure` P2, P3 ou P4, les P2 d'abord,
 
 71-1 est la story de correction de la règle (P2, P3 et P4) ; elle part en premier. 71-2 et 71-4 exigent la recette visuelle ; 71-3 exige un gate Rust ciblé sur `kesh-report`.
 
+## Dérogation à la borne de six stories
+
+Accordée par le Project Lead le 2026-12-01. L'epic compte **huit stories** (71-1a, 71-1b, 71-1c, 71-2a, 71-2b, 71-3,
+71-4, 71-5) au lieu de six : la 71-1 et la 71-2 ont été découpées par la règle de splitting (plus de cinq modules,
+signal déclaré au Project Lead), sans rien ajouter au périmètre du kickoff. Release visée inchangée : 2026-12-04.
+
 ## Exclusions
 
 - Milestones « Lundi 2026-11-30 » et « Mardi 2026-12-01 » ; issues déjà retenues par les Epics 65, 66, 68, 70 et la release 0.20.2 (801 numéros relevés dans leurs fichiers d'epic et `sprint-status.yaml`) ; Epic 67 : #401, #1580, #1590, #1591 ; #996.
