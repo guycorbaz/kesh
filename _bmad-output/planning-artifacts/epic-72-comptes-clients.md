@@ -88,3 +88,9 @@ manque la vue **par client** et les gestes qui en découlent.
 `crates/kesh-db` (migrations, repositories), `crates/kesh-core` (imputation), `crates/kesh-api` (routes),
 `crates/kesh-qrbill` (QR du relevé), `crates/kesh-report` (relevé PDF), `frontend/src/lib/features/` (contacts,
 invoices, nouveau domaine), catalogues i18n, manuels FR.
+
+## Reprise de l'existant (Project Lead, 2026-12-01 : « attention à la migration avec les comptes client »)
+
+- Les **frais de rappel non encaissés** (#401, D27 et D28) s'affichent déjà sur la fiche de chaque facture (D31 de la 67-1b) : le compte client les reprend **depuis la même source** (`unpaidReminderFees`, le dernier rappel non annulé de chaque niveau), sans second calcul ni copie en base.
+- Toute migration de l'epic (séparation du projet et du compte analytique, relevés, bons de livraison, acomptes) **reprend les données existantes en production sans perte** : factures ouvertes, règlements partiels, rappels et leurs frais, projets actuels devenus comptes analytiques. Elle se répète d'abord sur une copie peuplée par la version d'où l'on part (`scripts/recette-montee.sh`), et elle se trie au registre `POST_RESTORE_BACKFILLS` (import d'une sauvegarde antérieure).
+- Une installation qui a déjà des rappels avec frais encaissés ou non doit montrer, après la mise à jour, **le même solde dû par client** que la somme de ses factures et de ses frais non encaissés avant la mise à jour : contrôle à écrire comme test de montée.
