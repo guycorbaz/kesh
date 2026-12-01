@@ -79,7 +79,6 @@
 		payoutAccountCandidates,
 		providerAccountLabels,
 		providerPayload,
-		providerSettingsOf,
 		providerSummaryLine,
 		type ConfigurableProvider,
 	} from '$lib/features/bank-accounts/provider';
@@ -415,8 +414,13 @@
 			return i18nMsg('bank-accounts-labels-not-configured', 'Non configuré');
 		}
 		const acc = accounts.find((a) => a.id === journalAccountId);
-		if (!acc) return `#${journalAccountId}`;
+		if (!acc) return missingAccountLabel();
 		return `${acc.number} — ${acc.name}`;
+	}
+
+	/** Story 73-1a (#984, L-5) — un compte absent des listes lues se nomme, il ne s'affiche jamais par son identifiant. */
+	function missingAccountLabel(): string {
+		return i18nMsg('bank-accounts-labels-account-missing', '(compte introuvable)');
 	}
 
 	/** Story 38-11d — le compte du plan lié porte-t-il une devise ? (pas de solde d'ouverture par cet écran) */
@@ -668,23 +672,14 @@
 
 	function openEditFull(ba: BankAccountSummary) {
 		const src = bankAccountEditSourceOf(ba);
-		formBankName = src.bankName;
-		formDescription = src.description ?? '';
 		// Story 34-11a2 (#972, points hérités E5/B7) — une carte s'édite sans
 		// IBAN : le payload d'une carte n'en porte pas (`submitUpdateFull`).
-		formIban = src.iban ?? '';
-		formQrIban = src.qrIban ?? '';
-		formIsPrimary = src.isPrimary;
-		formJournalAccountId = src.journalAccountId;
+		// Story 73-1a (#984, L-6) — les onze champs se posent par `adoptStoredField`, seul site d'affectation.
+		for (const field of BANK_ACCOUNT_CONFLICT_FIELDS) adoptStoredField(field, src);
 		formVersion = ba.version;
 		formError = null;
 		formKind = ba.accountKind;
-		formCardLast4 = src.cardLast4 ?? '';
-		formProvider = src.provider;
 		formWasProvider = formProvider;
-		formProviderAccount = src.providerAccount ?? '';
-		formFeeAccountId = src.feeAccountId;
-		formPayoutBankAccountId = src.payoutBankAccountId;
 		// Story 73-1a (#984, D1) — la copie de départ du jugement d'un conflit de version.
 		formBase = bankAccountConflictValues(src);
 		editConflict = null;
@@ -744,6 +739,11 @@
 			case 'isPrimary':
 				formIsPrimary = src.isPrimary;
 				break;
+			default: {
+				// Garde d'exhaustivité : un champ ajouté à `BANK_ACCOUNT_CONFLICT_FIELDS` sans son `case` ne compile plus.
+				const unhandled: never = field;
+				return unhandled;
+			}
 		}
 	}
 
@@ -759,7 +759,7 @@
 				? accountLabel(null)
 				: (() => {
 						const b = payoutSource.find((x) => x.id === payout);
-						return b ? bankAccountName(b) : `#${payout}`;
+						return b ? bankAccountName(b) : missingAccountLabel();
 					})();
 		return {
 			...values,

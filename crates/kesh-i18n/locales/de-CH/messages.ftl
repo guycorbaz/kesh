@@ -1812,6 +1812,7 @@ bank-accounts-labels-bank-name = Bank
 bank-accounts-labels-iban = IBAN
 bank-accounts-labels-journal-account-id = Verbundenes Buchhaltungskonto
 bank-accounts-labels-not-configured = Nicht konfiguriert
+bank-accounts-labels-account-missing = (Konto nicht gefunden)
 bank-accounts-labels-empty = Keine Bankkonten konfiguriert.
 bank-accounts-labels-empty-hidden = Kein offenes Bankkonto. Allfällige aufgelöste oder archivierte Konten sind ausgeblendet: Zeigen Sie sie mit den Schaltflächen oben an.
 bank-accounts-labels-empty-hidden-archived = Kein Bankkonto anzuzeigen. Allfällige archivierte Konten sind ausgeblendet: Zeigen Sie sie mit «Archivierte anzeigen» an.

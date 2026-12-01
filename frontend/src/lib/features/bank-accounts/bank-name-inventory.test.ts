@@ -72,10 +72,11 @@ const ATTENDU: Record<string, { n: number; motif: string }> = {
 	'routes/(app)/bank-accounts/+page.svelte': {
 		// Story 34-11a2 : 3 → 5, les payloads d'une carte (création, `PUT`) en
 		// plus de ceux d'un compte bancaire. Story 38-11d : 5 → 7, les payloads
-		// d'un compte PayPal (création, `PUT`). Story 73-1a : 7 → 11, le conflit de
-		// version de la modification (`openEditFull`, `formSource`, `adoptStoredField` : lecture
-		// et reprise du champ du formulaire ; jamais un affichage).
-		n: 11,
+		// d'un compte PayPal (création, `PUT`). Story 73-1a : 7 → 10, le conflit de
+		// version de la modification (`formSource`, `adoptStoredField` : lecture
+		// et reprise du champ du formulaire ; jamais un affichage) ; `openEditFull`
+		// passe par `adoptStoredField` (revue P1, L-6 : 11 → 10).
+		n: 10,
 		motif: 'E1 — préremplissage et payloads du formulaire (saisie, pas affichage)',
 	},
 	// Story 73-1a (#984) : la source de la règle du conflit de version porte le champ du formulaire.

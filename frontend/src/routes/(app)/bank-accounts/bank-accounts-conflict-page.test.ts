@@ -267,6 +267,19 @@ describe('modification — 409 OPTIMISTIC_LOCK_CONFLICT (Story 73-1a, D1, AC1)',
 		expect(r.getByTestId('edit-conflict-merged-is-primary').textContent).not.toMatch(/true|41/);
 	});
 
+	it('un compte lié absent des listes lues se nomme « (compte introuvable) », jamais « #<id> » (L-5, M24)', async () => {
+		const r = render(Page);
+		await openEdit(r);
+		await fill(r.getByTestId('edit-bank-name'), 'BCV 2');
+		listBankAccountsMock.mockResolvedValue([{ ...BA, version: 3, journalAccountId: 99 }, AUTRE_COMPTE]);
+		updateBankAccountMock.mockRejectedValueOnce(conflict409());
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+
+		const ligne = (await r.findByTestId('edit-conflict-merged-journal-account-id')).textContent ?? '';
+		expect(ligne).toContain('(compte introuvable)');
+		expect(ligne).not.toContain('#99');
+	});
+
 	it('409 PROVIDER_ACCOUNT_IN_USE : message du serveur, aucune relecture, aucun avis de conflit (M19)', async () => {
 		const r = render(Page);
 		await openEdit(r);
