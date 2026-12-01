@@ -57,6 +57,18 @@ const api = vi.hoisted(() => ({
   cancelReminder: vi.fn(),
   reassignInvoiceProject: vi.fn(),
   getDunningSettings: vi.fn(),
+  refreezeInvoicePdf: vi.fn(),
+  getBlob: vi.fn(),
+}));
+// L-3 : le téléchargement du PDF (410 puis refigeage) passe par `apiClient.getBlob`.
+vi.mock("$lib/shared/utils/api-client", async (importOriginal) => {
+  const real = await importOriginal<typeof import("$lib/shared/utils/api-client")>();
+  return { ...real, apiClient: { ...real.apiClient, getBlob: (u: string) => api.getBlob(u) } };
+});
+// L-3 : le dialogue d'annulation d'un rapprochement, réduit à son seul succès.
+vi.mock("$lib/features/reconciliation/CancelReconciliationDialog.svelte", async () => ({
+  default: (await import("$lib/features/reconciliation/CancelReconciliationDialogStub.test.svelte"))
+    .default,
 }));
 vi.mock("$lib/features/invoices/invoices.api", () => ({
   getInvoice: api.getInvoice,
@@ -65,7 +77,7 @@ vi.mock("$lib/features/invoices/invoices.api", () => ({
   deleteInvoice: vi.fn(),
   validateInvoice: vi.fn(),
   unvalidateInvoice: vi.fn(),
-  refreezeInvoicePdf: vi.fn(),
+  refreezeInvoicePdf: api.refreezeInvoicePdf,
   settleInvoice: api.settleInvoice,
   getInvoiceEmailPreview: api.getInvoiceEmailPreview,
   sendInvoiceEmail: api.sendInvoiceEmail,
@@ -524,6 +536,85 @@ describe("fiche facture — D35 : la facture et l'historique relus après chaque
     expect(r.queryByText("Le montant dépasse ce qui reste dû sur cette facture")).toBeNull();
     await fireEvent.input(input(), { target: { value: "90.01" } });
     expect(await r.findByText("Le montant dépasse ce qui reste dû sur cette facture")).toBeTruthy();
+  });
+});
+
+/**
+ * L-3 — les sites de relecture que la mutation « relecture retirée de `rereadAfterGesture` »
+ * ne touche pas, ou que `GESTES` ne joue pas : chacun a son cas, avec sa mutation.
+ */
+describe("fiche facture — D35 : les autres sites de relecture", () => {
+  const apresRelecture = async (r: R) => {
+    expect(await fees(r)).toContain("30.00");
+    api.getInvoice.mockResolvedValue(apres);
+    api.listReminderHistory.mockResolvedValue([R3, R2, R1]);
+  };
+  const detailRelu = (r: R) =>
+    waitFor(() => {
+      expect(r.getByTestId("invoice-reminder-fees").textContent).toContain("45.00");
+      expect(r.getByTestId("invoice-reminder-fees-detail").textContent).toContain(
+        "niveau 3 : 15.00 (20.11.2026)",
+      );
+    });
+  const reglement = (blocage: object) => ({
+    id: 7,
+    journalEntryId: 11,
+    amount: "10.00",
+    settledOn: "2026-03-05",
+    settlementType: "internal_account",
+    writeOffNature: null,
+    cancellable: true,
+    cancelBlockedBy: null,
+    cancelBlockedLabel: null,
+    cancelBlockedDocumentId: null,
+    ...blocage,
+  });
+
+  it("refus d'annuler un règlement : la fiche se relit, facture et historique (mutation : relecture retirée du refus)", async () => {
+    api.listInvoiceSettlements.mockResolvedValue([reglement({})]);
+    api.cancelInvoiceSettlement.mockRejectedValue({ code: "PERIOD_LOCKED", message: "refus", status: 422 });
+    const r = render(Page);
+    await apresRelecture(r);
+    await fireEvent.click(await r.findByTestId("invoice-settlement-cancel"));
+    await fireEvent.click(r.getByTestId("invoice-settlement-cancel-confirm"));
+    await waitFor(() => expect(api.cancelInvoiceSettlement).toHaveBeenCalled());
+    await detailRelu(r);
+  });
+
+  it("conflit 409 d'une suspension : la fiche se relit, facture et historique (mutation : relecture retirée de `handleToggleError`)", async () => {
+    api.pauseDunning.mockRejectedValue({ code: "OPTIMISTIC_LOCK_CONFLICT", message: "conflit", status: 409 });
+    const r = render(Page);
+    await apresRelecture(r);
+    await GESTES[4].play(r);
+    await detailRelu(r);
+  });
+
+  it("refigeage du PDF : la fiche se relit, facture et historique (mutation : relecture retirée de `confirmRefreeze`)", async () => {
+    auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+    api.getBlob.mockRejectedValue({ code: "INVOICE_PDF_GONE", message: "manque", status: 410 });
+    api.refreezeInvoicePdf.mockResolvedValue(gestureInvoice({ version: 4 }));
+    const r = render(Page);
+    await apresRelecture(r);
+    await fireEvent.click(await r.findByTestId("invoice-download-pdf"));
+    await fireEvent.click(await r.findByTestId("invoice-pdf-refreeze-button"));
+    await fireEvent.click(await r.findByTestId("invoice-pdf-refreeze-confirm"));
+    await waitFor(() => expect(api.refreezeInvoicePdf).toHaveBeenCalled());
+    await detailRelu(r);
+  });
+
+  it("rapprochement annulé : la fiche se relit, facture et historique (mutation : relecture retirée de `afterReconciliationCancelled`)", async () => {
+    api.listInvoiceSettlements.mockResolvedValue([
+      reglement({
+        cancellable: false,
+        cancelBlockedBy: "MATCHED_BANK_TRANSACTION",
+        cancelBlockedDocumentId: 33,
+      }),
+    ]);
+    const r = render(Page);
+    await apresRelecture(r);
+    await fireEvent.click(await r.findByTestId("invoice-settlement-cancel-reconciliation"));
+    await fireEvent.click(await r.findByTestId("stub-reconciliation-success"));
+    await detailRelu(r);
   });
 });
 

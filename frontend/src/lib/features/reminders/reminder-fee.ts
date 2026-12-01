@@ -3,8 +3,8 @@
  * unitaire (e-mail ou manuel) : de 0 aux frais du niveau, au centime.
  *
  * Lu comme le montant d'une écriture (`readCentimesEntry`, patron des frais de
- * `/settings/dunning`) : « 1'0 » se lit, « 12.505 », « 1e2 » et « -5 » sont
- * illisibles ; comparé en `Big`, jamais en `Number`. Le serveur garde la défense
+ * `/settings/dunning`) : « 1'250 » et « 7,5 » se lisent, « 1'0 » (groupe de
+ * moins de trois chiffres), « 12.505 », « 1e2 » et « -5 » sont illisibles ; comparé en `Big`, jamais en `Number`. Le serveur garde la défense
  * (`400 REMINDER_FEE_AMOUNT_INVALID`).
  */
 

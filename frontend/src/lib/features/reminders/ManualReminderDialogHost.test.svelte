@@ -21,9 +21,12 @@
 			feeAmount: string | undefined,
 		) => void;
 	};
-	let { fees, refusal, onConfirm }: Props = $props();
+	/** `feesLate` : la liste des niveaux n'est pas encore lue à l'ouverture (`null`) ; `host-reassign-fees` la livre. */
+	let { fees, refusal, onConfirm, feesLate = false }: Props & { feesLate?: boolean } = $props();
 	let open = $state(true);
-	let levelFees = $state<Record<number, string>>(untrack(() => ({ ...fees })));
+	let levelFees = $state<Record<number, string> | null>(
+		untrack(() => (feesLate ? null : { ...fees })),
+	);
 	let errorMsg = $state('');
 </script>
 

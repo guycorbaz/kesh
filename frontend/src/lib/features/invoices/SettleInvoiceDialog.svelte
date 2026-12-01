@@ -26,7 +26,7 @@
 	import { bankAccountOptionLabel } from '$lib/features/bank-accounts/format';
 	import { withoutCreditCards } from '$lib/features/bank-accounts/credit-card';
 	import { withoutProviders } from '$lib/features/bank-accounts/provider';
-	import { dueToCentime } from './invoice-helpers';
+	import { dueToCentime, formatExactAmount } from './invoice-helpers';
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { todayLocal } from '$lib/shared/utils/local-date';
@@ -313,8 +313,9 @@
 					'invoices-settle-unpaid-fees',
 					'Reste dû : { $amountDue } ; frais de rappel non encaissés : { $fees }. Un montant au-delà du reste dû, jusqu’à ces frais, va au produit des frais de rappel.',
 					{
-						amountDue: amountDue !== null ? dueToCentime(amountDue).toFixed(2) : '—',
-						fees: unpaidFees.toFixed(2),
+						amountDue:
+							amountDue !== null ? formatExactAmount(dueToCentime(amountDue).toFixed(2)) : '—',
+						fees: formatExactAmount(unpaidFees.toFixed(2)),
 					},
 				)}
 			</p>
@@ -415,11 +416,14 @@
 					{i18nMsg(
 						'invoices-settle-fee-part-account',
 						'Dont { $fee } de frais de rappel, portés au compte { $account }.',
-						{ fee: feePart.toFixed(2), account: feeAccountLabel(accounts, feeIncomeAccountId) },
+						{
+							fee: formatExactAmount(feePart.toFixed(2)),
+							account: feeAccountLabel(accounts, feeIncomeAccountId),
+						},
 					)}
 				{:else}
 					{i18nMsg('invoices-settle-fee-part', 'Dont { $fee } de frais de rappel.', {
-						fee: feePart.toFixed(2),
+						fee: formatExactAmount(feePart.toFixed(2)),
 					})}
 				{/if}
 			</p>

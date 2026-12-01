@@ -964,14 +964,6 @@
 					</dd>
 					<dt>{i18nMsg('reconciliation-group-total-imputed', 'Total imputé')}</dt>
 					<dd class="text-right" data-testid="group-total-imputed">{totalText}</dd>
-					<dt>{i18nMsg('reconciliation-group-gap-label', 'Écart')}</dt>
-					<dd
-						class="text-right font-semibold {tooLarge && enoughInvoices ? 'text-destructive' : ''}"
-						data-testid="group-gap"
-						data-gap-sense={enoughInvoices ? (sense ?? 'none') : 'none'}
-					>
-						{gapText}
-					</dd>
 				</dl>
 
 				{#if groupFees}
@@ -1006,6 +998,18 @@
 						{/if}
 					</div>
 				{/if}
+
+				<!-- L-6 : l'écart vient après les frais, pour que l'addition se lise (relevé − imputé − frais). -->
+				<dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1" aria-live="polite">
+					<dt>{i18nMsg('reconciliation-group-gap-label', 'Écart')}</dt>
+					<dd
+						class="text-right font-semibold {tooLarge && enoughInvoices ? 'text-destructive' : ''}"
+						data-testid="group-gap"
+						data-gap-sense={enoughInvoices ? (sense ?? 'none') : 'none'}
+					>
+						{gapText}
+					</dd>
+				</dl>
 
 				{#if decomposition && enoughInvoices && decomposition.rounding !== 0n}
 					<!-- D2 bis — l'arrondi est une information, avec ou sans écart. -->

@@ -189,8 +189,10 @@
 	 * Story 67-1b (#401, D35) — **la** relecture de la fiche : le détail de la facture
 	 * (seul porteur de `unpaidReminderFees`, que les réponses des gestes n'ont pas) et
 	 * l'historique des rappels, **ensemble**. Appelée après tout geste réussi sur la
-	 * fiche et après toute relecture sur refus ou conflit ; aucun autre site ne relit
-	 * la facture validée.
+	 * fiche et après toute relecture sur refus ou conflit. Angle mort assumé :
+	 * `confirmValidate` relit la facture par `getInvoice` direct (validation d'un
+	 * brouillon, ou conflit de validation), sans l'historique ; sans effet, l'historique
+	 * d'un brouillon étant vide (somme des frais < X : ni détail ni « déjà encaissé »).
 	 *
 	 * Échec toléré : la facture affichée (la réponse du geste) reste, l'historique
 	 * aussi, et le détail par niveau est retiré tant que les deux ne sont pas relus

@@ -114,19 +114,16 @@
 	});
 
 	/**
-	 * Une saisie valide, différente des frais de l'aperçu, relit l'aperçu ; une saisie
-	 * hors bornes n'appelle pas le serveur. Lue sur la valeur de l'événement (l'ordre
-	 * entre `bind:value` et `oninput` n'est pas garanti).
+	 * Toute saisie valide relit l'aperçu, même égale à celui qu'on affiche : une relecture
+	 * précédente peut encore être en vol, et seule une nouvelle requête la rend périmée
+	 * (la page ne garde que la plus récente). Une saisie hors bornes n'appelle pas le
+	 * serveur. Lue sur la valeur de l'événement (l'ordre entre `bind:value` et `oninput`
+	 * n'est pas garanti).
 	 */
 	function handleFeeInput(e: Event) {
 		if (!preview || levelFee === null) return;
 		const r = readReminderFee((e.target as HTMLInputElement).value, levelFee);
 		if (r.kind !== 'ok') return;
-		try {
-			if (new Big(preview.feeAmount ?? 'x').eq(r.value)) return;
-		} catch {
-			// Aperçu sans frais lisibles : relire.
-		}
 		onFeeChange?.(preview.level, r.payload);
 	}
 

@@ -85,6 +85,14 @@
 		}
 	});
 
+	// Story 67-1b (L-5) — la liste des niveaux arrive dialogue ouvert (`null`, puis la
+	// liste) : le champ, resté vide faute de frais connus, se remplit à ce passage seul.
+	// Le suivi porte sur un booléen : une liste réassignée ne relance rien (AC 5).
+	let feesKnown = $derived(levelFees != null);
+	$effect(() => {
+		if (open && feesKnown && untrack(() => fee) === '') fee = untrack(() => levelFeeOf(level) ?? '');
+	});
+
 	// Story 67-1b (AC 4) — un changement de niveau remet les frais à ceux du nouveau
 	// niveau : une valeur retouchée pour un niveau ne part jamais pour un autre.
 	let previousLevel = untrack(() => level);

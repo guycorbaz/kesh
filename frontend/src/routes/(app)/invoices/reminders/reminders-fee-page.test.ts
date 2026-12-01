@@ -142,6 +142,26 @@ describe('rappel par e-mail — frais de ce rappel', () => {
 		);
 	});
 
+	it('« 2 » puis « 0 », la réponse de « 2 » arrive en dernier : l’aperçu dit 20.00, *Envoyer* actif (mutation : saisie égale à l’aperçu sans relecture)', async () => {
+		const r = await ouvrirEnvoi();
+		let resoudre2: (p: ReminderPreviewResponse) => void = () => {};
+		let resoudre20: (p: ReminderPreviewResponse) => void = () => {};
+		api.getReminderPreview
+			.mockImplementationOnce(() => new Promise<ReminderPreviewResponse>((res) => (resoudre2 = res)))
+			.mockImplementationOnce(() => new Promise<ReminderPreviewResponse>((res) => (resoudre20 = res)));
+		await fireEvent.input(r.fee(), { target: { value: '2' } });
+		await fireEvent.input(r.fee(), { target: { value: '20' } });
+		expect(api.getReminderPreview).toHaveBeenLastCalledWith(5, 2, '20');
+		resoudre20(apercu(2, '20.00', '20.00', '30.00'));
+		resoudre2(apercu(2, '20.00', '2.00', '12.00'));
+		await waitFor(() =>
+			expect((r.getByTestId('reminder-send-confirm') as HTMLButtonElement).disabled).toBe(false),
+		);
+		expect(r.fee().value).toBe('20');
+		const corps = document.querySelector('textarea') as HTMLTextAreaElement;
+		expect(corps.value).toBe('Total avec frais 30.00');
+	});
+
 	it('changement de niveau : le champ revient aux frais du nouveau niveau', async () => {
 		const r = await ouvrirEnvoi();
 		await fireEvent.input(r.fee(), { target: { value: '3' } });

@@ -54,6 +54,20 @@ describe('ManualReminderDialog — frais de ce rappel (67-1b)', () => {
 		return { ...r, onConfirm, fee, level };
 	}
 
+	it('liste des niveaux reçue dialogue ouvert (null, puis la liste) : le champ se remplit aux frais du niveau (L-5 ; mutation : effet de remplissage retiré)', async () => {
+		const r = render(ManualReminderDialogHost, {
+			fees: FRAIS,
+			refusal: REFUS,
+			onConfirm: vi.fn(),
+			feesLate: true,
+		});
+		expect(r.queryByTestId('manual-reminder-fee')).toBeNull();
+		await fireEvent.click(r.getByTestId('host-reassign-fees'));
+		await waitFor(() =>
+			expect((r.getByTestId('manual-reminder-fee') as HTMLInputElement).value).toBe('10.00'),
+		);
+	});
+
 	it('prérempli avec les frais du niveau proposé, envoyé explicitement même égal', async () => {
 		const r = ouvrir();
 		expect(r.fee().value).toBe('10.00');
