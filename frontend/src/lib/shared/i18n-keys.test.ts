@@ -1331,7 +1331,11 @@ const ATTENDU = {
 	// Story 66-1b (#1771) : **3985 → 4011** (+26 : `EmailTestSection.svelte` — huit libellés de `kind`, onze textes d'écran,
 	// sept messages de résultat et de refus), relevé par la garde (« expected 4011 to be 3985 »).
 	// Fusion de l'Epic 66 dans release/2026-12-01 (2026-11-30) : 4045 (main + Epic 65) + 26 (Epic 66, 3985 → 4011) = **4071**, à confirmer par la garde.
-	sitesTotal: 4071,
+	// Story 71-4 (#1232, #1419, #1048) : **4071 → 4074** (+3, un site chacun : le libellé « Contact » de
+	// `InvoiceForm` par `invoice-form-contact`, la phrase d'arrondi sans compte désigné
+	// `reconciliation-group-rounding-pending`, le refus du solde nul `bank-accounts-opening-preview-zero-row`),
+	// relevé par la garde (« expected 4074 to be 4071 ») ; `sitesNonResolus` inchangé.
+	sitesTotal: 4074,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

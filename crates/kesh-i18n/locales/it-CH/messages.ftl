@@ -4720,3 +4720,7 @@ settings-email-test-outcome-unknown = L'esito della prova è sconosciuto: l'e-ma
 settings-email-test-rate-limited = Una prova è appena stata inviata; attendere una trentina di secondi prima di riprovare.
 settings-email-test-error-generic = La prova non ha potuto essere elaborata: nessun esito è affermato. Riprovare, o consultare il giornale di Kesh.
 tooltip-smtp-not-configured = L'invio di e-mail non è configurato (variabili KESH_SMTP_*) — vedere il manuale dell'amministratore.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048): avvisi del pagamento raggruppato e del saldo di apertura ---
+reconciliation-group-rounding-pending = Arrotondamento di { $amount }: sarà registrato sul conto di arrotondamento non appena questo sarà designato.
+bank-accounts-opening-preview-zero-row = L'importo non deve essere nullo: un saldo di apertura nullo non genera alcuna registrazione.
