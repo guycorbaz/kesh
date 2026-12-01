@@ -23,9 +23,28 @@ vi.mock('$lib/features/projects/projects.api', () => ({
 }));
 
 // Mock i18n util pour rendre déterministe.
-vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
-}));
+// Story 71-2b (D7, #1179) : pour la seule clé « description trop longue », le mock lit la valeur du
+// catalogue fr-CH (`messages.ftl`) et y substitue les arguments, comme `i18nMsg` avec le catalogue
+// chargé ; une copie en dur resterait vraie si le catalogue changeait.
+vi.mock('$lib/shared/utils/i18n.svelte', async () => {
+	const { readFileSync } = await import('node:fs');
+	const { join } = await import('node:path');
+	const ftl = readFileSync(
+		join(process.cwd(), '../crates/kesh-i18n/locales/fr-CH/messages.ftl'),
+		'utf-8',
+	);
+	const valeurCatalogue = (cle: string): string | null => {
+		const ligne = ftl.split('\n').find((l) => l.startsWith(`${cle} = `));
+		return ligne ? ligne.slice(cle.length + 3) : null;
+	};
+	return {
+		i18nMsg: (key: string, fallback: string, args?: Record<string, string | number>) => {
+			if (key !== 'reconciliation-manual-error-description-too-long') return fallback;
+			const brut = valeurCatalogue(key) ?? fallback;
+			return brut.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args?.[k] ?? ''));
+		},
+	};
+});
 
 // Story 58-6 (#1080, D6) : l'original, enveloppé d'un espion — les autres tests du fichier gardent
 // le comportement réel (`clearAllMocks` garde l'implémentation d'un `vi.fn(original)`).
@@ -543,5 +562,44 @@ describe('ManualMatchModal — date en forme suisse (v0172, #880)', () => {
 		const summary = await findByTestId('manual-match-tx-summary');
 		expect(summary.textContent).toContain('15.05.2026');
 		expect(summary.textContent).not.toContain('2026-05-15');
+	});
+});
+
+// Story 71-2b (#1338, #1179 / D7) — la description ne coupe plus un texte collé, et le refus
+// client dit sa limite.
+describe('ManualMatchModal — description sans maxlength (Story 71-2b, #1338, #1179)', () => {
+	async function ouvrirAvecCompte() {
+		const r = render(ManualMatchModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal(),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const champ = document.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
+		await fireEvent.focus(champ);
+		const options = await r.findAllByRole('option');
+		const frais = options.find((o) => o.textContent?.includes('6810'));
+		expect(frais, 'le compte 6810 doit être proposé').toBeTruthy();
+		await fireEvent.mouseDown(frais as HTMLElement);
+		return r;
+	}
+
+	it('le champ description ne porte aucun attribut maxlength', async () => {
+		const r = await ouvrirAvecCompte();
+		const champ = await r.findByTestId('manual-match-description-input');
+		expect(champ.hasAttribute('maxlength')).toBe(false);
+	});
+
+	it('201 caractères : le message dit la limite (max 200 caractères) et l’écriture est grisée', async () => {
+		const r = await ouvrirAvecCompte();
+		const champ = (await r.findByTestId('manual-match-description-input')) as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: 'x'.repeat(201) } });
+		await waitFor(() =>
+			expect(document.body.textContent).toContain('Description trop longue (max 200 caractères)'),
+		);
+		const submit = (await r.findByTestId('manual-match-submit')) as HTMLButtonElement;
+		expect(submit.disabled).toBe(true);
 	});
 });

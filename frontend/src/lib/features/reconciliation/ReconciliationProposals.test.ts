@@ -194,7 +194,7 @@ describe('ReconciliationProposals', () => {
 		});
 
 		const tops = await findAllByTestId('candidate-top-1');
-		expect(tops[0].textContent).toContain('(600, reste dû sur 1000)');
+		expect(tops[0].textContent).toContain('(600.00, reste dû sur 1’000.00)');
 		expect(tops[1].textContent).toContain('(100.00)');
 		expect(tops[1].textContent).not.toContain('reste dû sur');
 		expect(queryAllByTestId('candidate-top-1-amount-due-of')).toHaveLength(1);
@@ -1378,7 +1378,7 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 	});
 });
 
-// Story 58-5 (#1016) — « -1450 CHF » ne touche plus « Contrepartie » : l'en-tête et chaque
+// Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie » : l'en-tête et chaque
 // `reconciliation-row` portent `pr-4` sur toutes les colonnes sauf la dernière (Actions), les
 // `td colspan="2"` de la notice et de « Aucune correspondance » compris (ils précèdent Actions).
 // La rangée `already-booked-row` (case vide + un `td colspan="6"`) est hors règle. Mutations :
@@ -1495,7 +1495,7 @@ describe('ReconciliationProposals — factures fournisseur (Story 30-1b)', () =>
 		expect(first.getAttribute('data-supplier-invoice-id')).toBe('55');
 		expect(first.textContent).toContain('Garage Bel-Air SA');
 		expect(first.textContent).toContain('FF-2026-17');
-		expect(first.textContent).toContain('480');
+		expect(first.textContent).toContain('(480.00)');
 		expect(row(1).querySelector('[data-testid="candidate-supplier-invoice-badge"]')?.textContent).toContain(
 			'Facture fournisseur',
 		);
@@ -2370,5 +2370,72 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		await laisser();
 		await laisser();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
+	});
+});
+
+// ============================================================
+// Story 71-2b (#1020) — les montants de la ligne à deux décimales
+// ============================================================
+describe('ReconciliationProposals — montants à deux décimales (Story 71-2b, #1020)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+	afterEach(() => {
+		cleanup();
+	});
+
+	function ligneMontant(montant: string, counterpartyName: string | null = 'ACME GMBH') {
+		const p = makeProposalWithCandidate(1, 101, 1.0, {
+			invoiceAmount: '600',
+			invoiceTotalTtc: '1000',
+		});
+		return { ...p, transaction: { ...p.transaction, amount: montant, counterpartyName } };
+	}
+
+	async function rendre(proposals: GetProposalsResponse['proposals']) {
+		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false } satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+
+	it('la cellule Montant : -1450 → -1’450.00 CHF, -612.3 → -612.30 CHF', async () => {
+		const a = ligneMontant('-1450');
+		const b = { ...ligneMontant('-612.3'), bankTransactionId: 2 };
+		const { findAllByTestId } = await rendre([a, b]);
+		const cellules = (await findAllByTestId('reconciliation-row')).map(
+			(tr) => tr.querySelector('td.text-right')?.textContent?.trim() ?? '',
+		);
+		expect(cellules).toEqual(['-1’450.00 CHF', '-612.30 CHF']);
+	});
+
+	it('une fraction de centime reste à quatre décimales, une chaîne illisible telle quelle', async () => {
+		const a = ligneMontant('0.0050');
+		const b = { ...ligneMontant('abc'), bankTransactionId: 2 };
+		const { findAllByTestId } = await rendre([a, b]);
+		const cellules = (await findAllByTestId('reconciliation-row')).map(
+			(tr) => tr.querySelector('td.text-right')?.textContent?.trim() ?? '',
+		);
+		expect(cellules).toEqual(['0.0050 CHF', 'abc CHF']);
+	});
+
+	it('le nom accessible de la case dit le montant à deux décimales, avec et sans contrepartie', async () => {
+		const a = ligneMontant('-1450');
+		const b = { ...ligneMontant('-612.3', null), bankTransactionId: 2 };
+		const { getByRole } = await rendre([a, b]);
+		expect(
+			getByRole('checkbox', {
+				name: 'Sélectionner la transaction du 15.05.2026, -1’450.00 CHF, ACME GMBH',
+			}),
+		).toBeTruthy();
+		expect(
+			getByRole('checkbox', { name: 'Sélectionner la transaction du 15.05.2026, -612.30 CHF' }),
+		).toBeTruthy();
+	});
+
+	it('la candidate : 600 → 600.00, total d’origine 1000 → 1’000.00', async () => {
+		const { findByTestId } = await rendre([ligneMontant('600')]);
+		const top = await findByTestId('candidate-top-1');
+		expect(top.textContent).toContain('(600.00, reste dû sur 1’000.00)');
 	});
 });

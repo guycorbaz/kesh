@@ -800,3 +800,40 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 		expect(indicateur.textContent).not.toContain('{ $');
 	});
 });
+
+// Story 71-2b (#1338) — la description d'une ligne ne coupe plus un texte collé ; le refus client
+// existant devient atteignable.
+describe('TransactionSplitModal — description sans maxlength (Story 71-2b, #1338)', () => {
+	it('le champ description d’une ligne ne porte aucun attribut maxlength', async () => {
+		const { findByTestId } = render(TransactionSplitModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal('-100.00'),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const champ = await findByTestId('split-description-0');
+		expect(champ.hasAttribute('maxlength')).toBe(false);
+	});
+
+	it('201 caractères : « description trop longue (max 200) » s’affiche', async () => {
+		const { findByTestId } = render(TransactionSplitModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal('-100.00'),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		await choisirCompte(findByTestId, 0, '5000');
+		await choisirCompte(findByTestId, 1, '5700');
+		await fireEvent.input(await findByTestId('split-amount-0'), { target: { value: '60' } });
+		await fireEvent.input(await findByTestId('split-amount-1'), { target: { value: '40' } });
+		await fireEvent.input(await findByTestId('split-description-0'), {
+			target: { value: 'x'.repeat(201) },
+		});
+		const msg = await findByTestId('split-client-error');
+		expect(msg.textContent).toContain('description trop longue (max 200)');
+	});
+});
