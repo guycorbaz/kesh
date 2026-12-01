@@ -26,5 +26,6 @@ describe('integerOf', () => {
 		expect(integerOf(' 12 ')).toBe(12);
 		expect(integerOf(1.5)).toBeNull();
 		expect(integerOf('abc')).toBeNull();
+		for (const s of ['0x10', '1e3', '1.0', '1,5']) expect(integerOf(s)).toBeNull();
 	});
 });

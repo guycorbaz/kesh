@@ -173,6 +173,17 @@ async fn delais_absurdes_en_base_ne_paniquent_pas(pool: MySqlPool) {
             .unwrap();
     assert_eq!(sains.len(), 2, "configuration saine : deux candidates");
     insert_reminder(&pool, company_id, rappelee, 1, 400).await;
+    // Configuration saine, après le rappel de niveau 1 : `rappelee` est éligible au niveau 2.
+    let sains =
+        dunning_eligibility::list_reminder_candidates(&pool, company_id, aujourd_hui_test())
+            .await
+            .unwrap();
+    assert!(
+        sains
+            .iter()
+            .any(|c| c.invoice_id == rappelee && c.current_level == 1),
+        "configuration saine : la facture rappelée est éligible au niveau 2 — {sains:?}"
+    );
 
     sqlx::query("UPDATE dunning_levels SET delay_days = 2000000000 WHERE company_id = ?")
         .bind(company_id)

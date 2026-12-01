@@ -19,11 +19,13 @@ export function decimalOf(value: NumberInputValue): string {
 
 /**
  * Entier lu dans la valeur liée, ou `null` si le champ est vidé (`null`, `undefined`, `''`,
- * espaces seuls) ou ne porte pas un entier. `0` saisi explicitement est un entier valide.
+ * espaces seuls) ou ne s'écrit pas en chiffres décimaux (`0x10`, `1e3`, `1.0` refusés). `0` saisi explicitement est un entier valide.
  */
 export function integerOf(value: NumberInputValue): number | null {
 	const text = decimalOf(value);
 	if (text === '') return null;
+	// Chiffres décimaux seulement : `0x10`, `1e3` ou `1.0` ne sont pas lus (`Number` les accepterait).
+	if (!/^-?\d+$/.test(text)) return null;
 	const n = Number(text);
-	return Number.isInteger(n) ? n : null;
+	return Number.isSafeInteger(n) ? n : null;
 }

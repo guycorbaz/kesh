@@ -54,9 +54,6 @@ struct CandidateRow {
     last_reminder_at: Option<NaiveDateTime>,
 }
 
-/// Retourne les factures à rappeler pour une company (déclenche le seed lazy des
-/// niveaux par défaut si la company n'a jamais été seedée). Vide si dunning désactivé.
-///
 /// `date + jours`, ou `None` si la durée ou la date sort de la plage de `chrono` (#949) :
 /// `Duration::days` et l'opérateur `+` paniquent hors plage, ce qu'une valeur déjà en base
 /// (insérée hors route, avant la borne de saisie) ne doit jamais provoquer.
@@ -64,6 +61,9 @@ fn plus_jours(date: NaiveDate, jours: i64) -> Option<NaiveDate> {
     Duration::try_days(jours).and_then(|d| date.checked_add_signed(d))
 }
 
+/// Retourne les factures à rappeler pour une company (déclenche le seed lazy des
+/// niveaux par défaut si la company n'a jamais été seedée). Vide si dunning désactivé.
+///
 /// `aujourd_hui` est la date du jour de Zurich, lue par l'appelant (Story 35-5b, #929).
 pub async fn list_reminder_candidates(
     pool: &MySqlPool,
