@@ -18,6 +18,9 @@ sous `scripts/`), voir § *Validation P3*.*
 *Validation P4 (2026-12-01, Sonnet) : 0/0/2/3 remédiée, voir § *Validation P4* ; recyclage constaté, signal de
 splitting déclaré ; P5 à lancer.*
 
+*Validation P5 (2026-12-01, Opus, sur cette fille) : 0/0/2/6 remédiée, voir § *Validation P5* ; recyclage persistant
+(AC5 et recettes copiées), signal redéclaré ; P6 à lancer.*
+
 *Validation P2 (2026-12-01, Sonnet) : 0/0/2/5 remédiée, voir § *Validation P2*.*
 
 *Validation P1 (2026-12-01, contexte frais) : sites relus sur `main` à `0865ab9f7` (deux commits après `cf05d21f1`, qui ne
@@ -125,7 +128,11 @@ du jour **dans le fichier de test**) qui sert à ordonner la campagne ; il ne pe
   sur la base de dev se rejoue une fois avec `--run-ignored all` ; les autres restent un angle mort assumé ; (ii) **MariaDB reste à l'heure réelle** sous les trois recettes (`docs/testing.md:134`) :
   un jugement par `NOW()`/`CURRENT_TIMESTAMP` côté base n'est jamais décalé — la garde `date_du_jour_garde.rs`
   (`CURDATE(`, `CURRENT_DATE`, `DATE(`) le tient hors de `crates/*/src` ; (iii) un instant autre que ceux rejoués
-  (fin de mois, 29 février) n'est pas établi (`docs/testing.md:121`).
+  (fin de mois, 29 février) n'est pas établi (`docs/testing.md:121`) ; (iv) *(validation P5)* **les doctests** ne
+  tournent pas sous nextest : ni l'AC1 ni l'AC3 ne les jouent sous 2027 ; huit fichiers de `crates/*/src` portent un
+  bloc de doctest (une ligne de commentaire `///` ou `//!` qui n'est qu'une clôture de code, nue ou `rust`) et un
+  commentaire qui cite `\b2026\b`, à `c9ca4d24b` ; un doctest ne reçoit ni `KESH_TEST_INSTANT` ni l'horloge de test, il ne juge pas le jour —
+  angle mort assumé, que le `cargo test` de la CI rejoue à l'heure réelle dès le 2027-01-01.
 
 Commandes de la validation P1 (à la racine, `cf05d21f1`) :
 
@@ -251,7 +258,9 @@ annulations qui ne lisent plus le jour, les tests tueurs) sont dans `73-2b-mutat
 
 1. **AC1 — La suite Rust verte sous 2027.** `KESH_TEST_INSTANT=2027-01-04T10:00:00Z scripts/test-fast.sh --ci`,
    `…=2026-12-31T23:30:00Z` (jour suisse 2027-01-01, jour UTC 2026-12-31) et `…=2029-06-15T10:00:00Z` : **0 échec**, aux
-   rouges de charge nommés près. Journaux `kesh-gate-logs/e732/`. Chaque rouge se classe : défaut de test (corrigé),
+   rouges de charge nommés près — *(précisé par la validation P5)* un rouge de charge est un échec intermittent sans
+   rapport avec l'année (par exemple un `reconciliation_*_e2e` sous `test-threads = 8`, `CLAUDE.md` § *Gate rapide*),
+   classé tel **seulement** après un rejeu isolé vert sous le même instant, journal `ac1-rejeu-<test>.log`. Journaux `kesh-gate-logs/e732/`. Chaque rouge se classe : défaut de test (corrigé),
    défaut de production (issue, D5), rouge de la famille faketime (nommé).
 2. **AC2 — La suite Rust sous horloge de processus.** nextest sous `faketime '@2027-01-04 11:00:00'` (recette de
    `docs/testing.md:124-134`, cargo à l'heure réelle, borné par `timeout`) : les seuls rouges sont les **six** de la liste
@@ -264,7 +273,11 @@ annulations qui ne lisent plus le jour, les tests tueurs) sont dans `73-2b-mutat
    *(Validation P3.)* Un module d'aide de la liste (`common/…`, `support/…`) se joue par ses **binaires consommateurs**
    (`grep -rln '<module>' crates/*/tests`), nommés au Change Log ; les fichiers de `crates/*/src` ajoutés depuis `v0.18.0`
    qui portent `\b2026\b` (commande de § *Constats*) se jouent par `package(<crate>) & kind(lib)` (`kind(lib)` seul prendrait les tests de
-   bibliothèque de tous les crates). **Sonde du filtre** : avant le
+   bibliothèque de tous les crates). *(Validation P5 : 30 fichiers à `c9ca4d24b`, tête de la branche, dans six crates ; tous
+   sont des modules de bibliothèque — `kesh-api/src/main.rs` ne déclare aucun `mod` ; trois ne portent **aucun test**
+   et ne citent 2026 qu'en commentaire : `kesh-api/src/exchange_rates/recuperation.rs`,
+   `kesh-db/src/repositories/journal_entry_conversions.rs`, `kesh-db/src/repositories/provider_review.rs`, dont le
+   verdict au Change Log est « sans test », non « vert ».)* **Sonde du filtre** : avant le
    rejeu, `cargo nextest list --message-format json -E '<filtre>'` (un seul appel) est groupé par identifiant de binaire :
    chaque binaire nommé, et chaque `package(…) & kind(lib)`, rend un nombre de tests non nul, écrit au journal — un
    terme qui ne sélectionne rien donnerait un vert à vide, que le refus par défaut d'un filtre entièrement vide
@@ -310,15 +323,22 @@ annulations qui ne lisent plus le jour, les tests tueurs) sont dans `73-2b-mutat
    `ac5-rejeu-<spec>-<ligne>.log` comme à la 36-7a, et se classe. **Angle mort assumé** : un test déjà rouge à l'heure
    réelle s'arrête à son premier échec ; ce qui le suit n'est exercé par **aucun** des deux runs, et la comparaison ne
    peut rien en dire. C'est le cas des sept tests de la KF-029 (#97), dont `onboarding-path-b.spec.ts:65` et `:92` et
-   `onboarding.spec.ts`, où la finalisation crée le premier exercice à l'année du jour (site 17) ; ce chemin n'est **pas** exercé de bout en bout sous 2027
-   (*corrigé par la validation P4* : la fiche le disait couvert « par l'AC1 » ; or
-   `fiscal_years_e2e::path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` monte son propre instant fixe
-   `2025-12-31T23:30:00Z` par `spawn_app_a(pool, Some(instant))` et attend « Exercice 2026 » : `KESH_TEST_INSTANT` n'y
-   change rien, l'AC1 ne l'exerce pas sous 2027). Ce que le test établit, et seule la mutation M3-e (AC8, portée par la 73-2b) le prouve : le
-   site 17 lit l'horloge injectée et le jour suisse, donc l'année du premier exercice suit le jour de Zurich quel qu'il
-   soit. Ce qui reste hors de toute preuve : la **suite des sept tests** après leur premier échec. Elle ne porte une date
-   que pour les trois `onboarding*.spec.ts` (finalisation) ; `mode-expert.spec.ts:26` et `:41` ne font que se connecter
-   (`changeme`) et ne lisent aucune date. L'angle mort s'écrit au Change Log dans ces termes.
+   `onboarding.spec.ts`, où la finalisation crée le premier exercice à l'année du jour (site 17). *(Réécrit par la
+   validation P5 : la P4 avait corrigé à raison le test de minuit, mais conclu à tort que seul le côté navigateur et la
+   mutation M3-e de la 73-2b touchaient ce chemin.)* **Côté serveur, le chemin est exercé sous 2027 par l'AC1** :
+   `fiscal_years_e2e::path_b_finalize_creates_fiscal_year` (`:1053`) monte son serveur par `spawn_app` →
+   `spawn_app_a(pool, None)` → `AppState::new_for_tests` (`:47-70`), donc sur l'horloge de test qui lit
+   `KESH_TEST_INSTANT`, puis attend le nom `Exercice {année d'aujourd_hui_test()}` et les bornes `{année}-01-01` /
+   `{année}-12-31` (`:1078-1084`) ; de même `demo_path_creates_fiscal_year` (`:1631-1632`) pour le chemin A. Sous
+   `2027-01-04T10:00:00Z` et `2026-12-31T23:30:00Z`, ces deux tests attendent « Exercice 2027 » : leur vert, **nommé au
+   journal de l'AC1 pour chacun des trois instants** (`--status-level pass` ou relevé du rapport), est la preuve de
+   cette story. `path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` (`:1115`), lui, monte un instant fixe
+   (`2025-12-31T23:30:00Z`, « Exercice 2026 ») : `KESH_TEST_INSTANT` n'y change rien, il ne compte pas ici. La mutation
+   M3-e de la 73-2b prouve autre chose (que ces assertions **tuent** une lecture du jour UTC) ; cette story n'en dépend
+   pas. Ce qui reste hors de toute preuve : la **suite côté navigateur des sept tests** après leur premier échec. Elle ne
+   porte une date que pour les trois `onboarding*.spec.ts` (affichage après la finalisation) ; `mode-expert.spec.ts:26`
+   et `:41` ne font que se connecter (`changeme`) et ne lisent aucune date. L'angle mort s'écrit au Change Log dans ces
+   termes.
 6. **AC6 — Les neuf rouges de l'instant antérieur sont verts** : `scripts/test-fast.sh --ci` sous
    `KESH_TEST_INSTANT=2026-03-10T23:30:00Z` : 0 échec ; les neuf tests du tableau passent. Un instant antérieur au
    2026-01-01 ou postérieur au 2029-12-31 n'est pas visé (exercice de la base de dev 2020-2030, garde `y <= 2029`).
@@ -360,7 +380,8 @@ production**. *(Le cas d'une assertion manquante à un site de #1127 est porté 
 
 ## Tâches
 
-1. **Étape 0** : brancher depuis `main` ; relire `docs/testing.md:119-135` ; rejouer les rouges de départ (AC6, AC9) ;
+1. **Étape 0** : brancher depuis `main` ; relire `docs/testing.md:119-135` ; rejouer les rouges de départ (AC6 ; ceux
+   de l'AC9 sont à la 73-2b) ;
    relire au code les numéros de ligne de tout le document (§ *Constats*) et corriger la fiche si l'un a bougé ;
    recalculer les populations par les commandes de § *Constats* ; noter si la 71-2a est fusionnée dans la base de la
    branche (elle change l'aperçu et `supplier-internal-number.spec.ts`, sans effet sur l'AC5).
@@ -374,7 +395,8 @@ production**. *(Le cas d'une assertion manquante à un site de #1127 est porté 
 6. Documentation (`docs/testing.md:119`, `:121`, `:135` et `:137`, AC11).
 6-bis. *(À jouer **avant la tâche 2**, dont l'AC2 emploie déjà la recette `ac4-36-7a.sh` copiée ; corrigé par la
    validation P4, qui lisait « avant l'AC4 » pour les deux.)* **Verser `scripts/date-decalee.mjs`** (D7), avant l'AC4 : repris de
-   `kesh-gate-logs/e36-7/date-decalee-36-7.mjs`, en-tête réécrit (usage, variable, limites, plus de « hors dépôt ») ;
+   `kesh-gate-logs/e36-7/date-decalee-36-7.mjs`, en-tête réécrit (usage, variable, limites, plus de « hors dépôt » ;
+   aucun chemin absolu de la station : la commande y écrit `$PWD/scripts/date-decalee.mjs`, *validation P5*) ;
    sonde positive journalisée (`kesh-gate-logs/e732/vitest-sonde.log` : 2027 avec la variable, 2026 sans) ; commit
    propre. Copier et adapter les recettes `e2e-36-7a.sh` et `ac4-36-7a.sh` sous `kesh-gate-logs/e732/` (AC5) avant tout
    lancement.
@@ -445,7 +467,25 @@ l'Epic 67 (TVA de l'avoir, contre-passations d'un autre exercice) et de l'Epic 7
   `flock /tmp/station-heavy.lock flock <kesh-gate-logs>/.gate.lock scripts/mem-guard.sh …`), `TMPDIR` propre
   `/tmp/kesh-732` ; la voie 2 (`kesh-mariadb-dev2`, `3307`, `.gate-base2.lock`) n'est employée que si l'orchestrateur la
   désigne au lancement, et l'en-tête du journal nomme celle qui l'a été. Les recettes copiées ne gardent aucune valeur de
-  la 36-7a (`kesh-36-7`, `3367`, `kesh_e367`, `kesh_e2e_e367`, `.gate-base2.lock`, `/tmp/kesh-voie2`). E2E : `KESH_COOKIE_SECURE=false`,
+  la 36-7a (`kesh-36-7`, `3367`, `kesh_e367`, `kesh_e2e_e367`, `.gate-base2.lock`, `/tmp/kesh-voie2`).
+  **Structure des verrous des deux copies** *(validation P5 : remplacer seulement la valeur du verrou ne suffit pas)* :
+  - `e2e-36-7a.sh` ne prend aucun verrou lui-même : sa copie se lance **sous** la prise de la voie, une prise par run
+    (`flock /tmp/station-heavy.lock flock <kesh-gate-logs>/.gate.lock scripts/mem-guard.sh <copie> <run> …`), comme
+    son en-tête le dit pour la voie 2.
+  - `ac4-36-7a.sh` prend **lui-même** son verrou (`flock $V2LOCK` avant la suite et avant la sonde) et son
+    `mem-guard` (archive), et lance la suite sous `faketime` **hors de `mem-guard`**. Sa copie **ne se lance pas** sous
+    la prise de la voie : un `flock .gate.lock` intérieur, ouvert sur une autre description de fichier, attendrait
+    sans fin le verrou que tient la prise extérieure, et un `mem-guard` imbriqué prendrait une seconde place des deux
+    de la station. La copie se lance nue ; à l'intérieur, l'archive passe par `scripts/mem-guard.sh` seul (voie
+    compilation), et chaque commande qui touche la base — `base()`, la suite, la sonde — par la prise entière de la voie
+    (`flock /tmp/station-heavy.lock flock <kesh-gate-logs>/.gate.lock scripts/mem-guard.sh timeout … faketime …
+    cargo-nextest …`), `mem-guard` et les verrous à l'heure réelle, `faketime` en dernier (`docs/testing.md:124`).
+  - Les deux copies créent leur `TMPDIR` (`mkdir -p /tmp/kesh-732`) avant de l'exporter : les originaux l'exportent
+    sans le créer, et `/tmp/kesh-732` n'existe pas.
+  - Vitest (AC4) et le versement de D7 passent par la **voie frontend**
+    (`flock <kesh-gate-logs>/.gate-front.lock scripts/mem-guard.sh …`), non par celle de la base.
+
+  E2E : `KESH_COOKIE_SECURE=false`,
   `KESH_TEST_MODE=true` des deux côtés, `LANG=fr_CH.UTF-8` (`docs/testing.md` § *Prérequis Playwright local*).
 - Journaux : `/home/gcorbaz/devel/kesh-gate-logs/e732/`. Verrou de gate :
   `flock /home/gcorbaz/devel/kesh-gate-logs/.gate.lock scripts/mem-guard.sh …`.
@@ -655,6 +695,67 @@ l'étape 0).
 **Verdict** : deux MEDIUM rendus et remédiés dans la fiche, hors production : la règle de la boucle appelle une **passe
 P5** (contexte frais, Opus). Statut maintenu à `drafted`, fiche et `sprint-status.yaml`.
 
+## Validation P5
+
+*2026-12-01, `bmad-create-story validate`, contexte frais (Opus), passe complète sur la fille, lecture seule du code : ni
+`cargo`, ni `faketime`, ni `docker` qui écrive, ni commande `gh` qui écrit. Fiche lue à `c9ca4d24b` (tête de la
+branche) ; recettes et préchargement de la 36-7a lus en entier sous `kesh-gate-logs/e36-7/`.*
+
+**Décompte : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW**, tous remédiés dans la fiche.
+
+| # | Sévérité | Finding | Preuve lue | Remède |
+|---|---|---|---|---|
+| V5-1 | MEDIUM | AC5 : la remédiation V4-1 a sur-corrigé. Elle concluait que le chemin de la finalisation (site 17) n'est **pas** exercé sous 2027 côté Rust et que « seule la mutation M3-e » de la 73-2b le prouve — d'où une preuve de cette story qui dépendait de la fille sœur. Or `path_b_finalize_creates_fiscal_year` et `demo_path_creates_fiscal_year` montent le serveur sur l'horloge de test (`KESH_TEST_INSTANT`) et attendent l'exercice de l'année du jour : l'AC1 les joue sous 2027. | `fiscal_years_e2e.rs:47-70` (`spawn_app` → `spawn_app_a(pool, None)` → `new_for_tests`), `:1053`, `:1078-1084`, `:1631-1632` | AC5 réécrite : côté serveur prouvé par l'AC1 (deux tests nommés au journal sous chaque instant) ; M3-e prouve autre chose ; angle mort restreint à la suite côté navigateur |
+| V5-2 | MEDIUM | Recettes copiées : remplacer seulement la valeur du verrou rend `ac4-36-7a.sh` inexécutable sous la place retenue. Le script prend lui-même `flock $V2LOCK` ; lancé sous la prise prescrite par § *Ressources réservées* (`flock … .gate.lock scripts/mem-guard.sh …`) avec `.gate.lock` à l'intérieur, il attend sans fin le verrou de sa propre prise ; et sa suite sous `faketime` tourne hors de `mem-guard` (un `mem-guard` imbriqué prendrait une seconde place sur deux). | `ac4-36-7a.sh` (`V2LOCK`, `flock $V2LOCK timeout …` ×2, `scripts/mem-guard.sh cargo nextest archive`) ; `e2e-36-7a.sh` (aucun verrou intérieur, « à lancer SOUS le verrou ») ; `docs/agents-orchestration.md:195-204` ; `scripts/mem-guard.sh` (deux places par station) | § *Ressources réservées* : structure des verrous de chaque copie écrite |
+| V5-3 | LOW | Tâche 1 : « rejouer les rouges de départ (AC6, AC9) » — l'AC9 est à la 73-2b : renvoi cassé par le découpage. | ligne de la tâche 1 | renvoi corrigé |
+| V5-4 | LOW | AC1 : « rouges de charge » sans définition ni preuve de classement. | AC1 | défini, classé après un rejeu isolé vert |
+| V5-5 | LOW | Les deux recettes exportent `TMPDIR` sans le créer ; `/tmp/kesh-732` n'existe pas. | `e2e-36-7a.sh`, `ac4-36-7a.sh` (`export TMPDIR=…`) ; `ls /tmp/kesh-732` : absent | `mkdir -p` prescrit |
+| V5-6 | LOW | Vitest (AC4) et D7 : voie de verrou non nommée (voie frontend). | `docs/agents-orchestration.md:198` | nommée |
+| V5-7 | LOW | AC3 : trois des 30 fichiers de `src` n'ont aucun test (un `vert` y serait vide) ; les doctests ne tournent pas sous nextest (angle mort non nommé). | `grep` des `cfg(test)` et `#[test]` sur les 30 ; huit fichiers à doctest et commentaire `2026` | « sans test » au Change Log ; angle mort (iv) |
+| V5-8 | LOW | D7 / tâche 6-bis : rien n'interdit un chemin absolu de la station dans l'en-tête de `scripts/date-decalee.mjs` (décision de Guy du 2026-11-27, garde à venir ; la garde actuelle de `textes_coherents.rs:3261` ne vise que `/ho`+`me/b`). | `textes_coherents.rs:3259-3262` | en-tête sans chemin absolu |
+
+**Réponses aux vérifications demandées.**
+1. *Cohérence seule* : les renvois à la 73-2b sont tous des renvois de périmètre (AC8, AC9, tâche 5, § *#1127*,
+   § *Les mutations à jouer*), valides : la fiche sœur existe et porte ces éléments ; un seul cassé (V5-3), et une
+   dépendance de preuve (V5-1), tous deux levés. Les renvois à la mère restent historiques (§ *Modules touchés*,
+   validations P1 à P4), annoncés comme tels.
+2. *AC3* : recompté à `c9ca4d24b` — 174 fichiers, **41 ajoutés**, dont deux modules d'aide (`common/sommes_de_controle.rs`,
+   `support/jeu_pme.rs`) ; **30** fichiers de `src` ajoutés, tous de bibliothèque ; `package(<crate>) & kind(lib)` et la
+   sonde par binaire sont corrects ; trois fichiers sans test (V5-7).
+3. *AC5* : rapport JSON (`--reporter=line,json`, `PLAYWRIGHT_JSON_OUTPUT_NAME`), identité fichier-ligne-titre, message
+   normalisé, rejeu isolé : praticables ; `workers: 1` vérifié (`playwright.config.ts:53`) ; aucun `retries` dans le
+   fichier (défaut 0).
+4. *Angle mort de la KF-029* : couvert **côté Rust par l'AC1** (V5-1), et non seulement par M3-e ; reste hors preuve la
+   suite côté navigateur des trois `onboarding*.spec.ts`.
+5. *Recettes et place* : les copies n'atteignent ni la base ni le worktree d'une autre story (les `DROP DATABASE` ne
+   visent que la base nommée ; `mkdir -p "$D/…"` part de `WT` ; droits `kesh%` du fichier `01-dev-grants.sql` couvrant
+   `kesh_732` et `kesh_e2e_732`). Défauts de verrou et de `TMPDIR` corrigés (V5-2, V5-5).
+6. *D7* : le fichier d'origine (vingt lignes) est correct ; la tâche 6-bis précède bien la tâche 2.
+7. *Production* : aucun module de production n'est touché ; AC10 le contrôle.
+8. *Recyclage* : **oui, encore.** Les deux MEDIUM naissent de remédiations antérieures : V5-1 de V4-1 (même paragraphe
+   de l'AC5, troisième réécriture de l'angle mort de la KF-029 : V3-2 → V4-1 → V5-1) ; V5-2 de V3-3 et V4-2 (adaptation
+   des recettes de la 36-7a, troisième passe). Sévérité égale (MEDIUM) à P2, P3 et P4. Le découpage par issue ayant
+   déjà été fait, le signal se déclare au Project Lead ; ce qui recycle n'est plus le périmètre, mais deux paragraphes
+   de procédure qu'aucune lecture ne prouve — seule l'exécution de l'étape 0 les tranchera.
+
+**Axes exercés** : cohérence de la fille seule (renvois à la 73-2b et à la mère) ; recompte de l'AC3 et nature des 30
+fichiers de `src` ; praticabilité de l'AC5 (rapport, configuration Playwright) ; l'angle mort de la KF-029 contre
+`fiscal_years_e2e.rs` (montage de l'horloge lu jusqu'à `new_for_tests`) ; les deux recettes de la 36-7a et le
+préchargement, ligne à ligne, contre la place retenue, `docs/agents-orchestration.md` § 4 et § 5.1, `mem-guard` et le
+fichier des droits ; les lignes de `docs/testing.md` (`:119`, `:121`, `:123`, `:124`, `:134`, `:135`, `:137`) et la
+liste des six rouges de faketime ; la garde des chemins ; l'absence de module de production ; la propagation (grep de
+« seule la mutation », `M3-e`, `AC9`, `V2LOCK`, `kesh-voie2` dans la fiche, et de `path_b_finalize` dans la 73-2b).
+
+**Axes non exercés** : aucune exécution (interdite) : nextest, Vitest, faketime, campagne, sonde ; le comportement de
+`flock(1)` imbriqué n'est établi que par sa sémantique (une description de fichier par `open`), non rejoué ; le contenu
+des 41 fichiers ajoutés, des Vitest non épinglés et des 28 specs E2E (laissé à la campagne, D2) ; les neuf lignes de
+l'instant antérieur (relues par la P2, à relire à l'étape 0) ; le manuel (`docs/manual/`, PDF compris) : aucun texte
+visible n'est touché, l'axe revient à la revue de code ; la fiche sœur 73-2b n'a été lue qu'aux lignes qui citent
+la 73-2a, `M3-e` et `path_b_finalize`.
+
+**Verdict** : deux MEDIUM rendus et remédiés dans la fiche, hors production ; recyclage déclaré. La règle de la boucle
+appelle une **passe P6** (contexte frais, Sonnet), complète. Statut maintenu à `drafted`, fiche et `sprint-status.yaml`.
+
 ## Change Log
 
 - **2026-12-01 — Fille de la 73-2 (statut `drafted`).** Découpage par issue de la fiche mère `73-2-tests-dates-2026.md`
@@ -663,3 +764,6 @@ P5** (contexte frais, Opus). Statut maintenu à `drafted`, fiche et `sprint-stat
   #1127 entière. Ce qui a été retiré de la mère : § *#1127* des constats, § *Les mutations à jouer*, AC8 et AC9 (renvois
   conservés), tâche 5, le cas « assertion manquante » des tests, la ligne de la note de version. Tout le reste, historique
   des validations P1 à P4 compris, est à l'identique. La passe P5 se joue sur cette fille.
+- **2026-12-01 — Validation P5 (Opus) : 0/0/2/6, remédiée dans la fiche.** Tendance des passes : P1 0/2/3/4 (Opus), P2
+  0/0/2/5 (Sonnet), P3 0/0/4/3 (Opus), P4 0/0/2/3 (Sonnet), P5 0/0/2/6 (Opus). Recyclage persistant (V5-1 né de V4-1,
+  V5-2 de V3-3 et V4-2), signal redéclaré au Project Lead. Statut `drafted` ; P6 à lancer (Sonnet, complète).
