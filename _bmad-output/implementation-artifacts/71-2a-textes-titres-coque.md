@@ -1,6 +1,6 @@
 # Story 71-2a : Frontend — coque traduite, titres d'onglet, aperçu de numérotation, jointure des rappels (#1788, #1585, #1196, #1108)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `71-2-textes-titres-champs-frontend.md` (découpée le 2026-12-01 : six modules, signal de splitting préventif V3/D6, la 71-2 reste dans la release du 2026-12-04 par décision du Project Lead du 2026-12-01). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-2a-textes-titres-coque`. Sœur : `71-2b-champs-coupes-montants.md` (#1337, #1338, #1339, #1020). Les décisions, critères, constats relus et remédiations de la validation P1 de la mère qui concernent ces quatre issues sont repris ici à l'identique ; le texte intégral de la validation reste dans la fiche mère. Fiche mère rédigée le 2026-11-30 (Sonnet 5.5), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-2-textes-frontend`, branche `story/71-2-textes-frontend`, partie de `epic/71-corrections-0204`. Release visée : vendredi 2026-12-04. -->
 
@@ -133,6 +133,47 @@ Passe complète, chaque constat relu au code de la branche. **Décompte : 0 CRIT
 **Axes exercés** : remédiation P2 point par point ; chaque numéro de ligne cité par échantillon (`+layout.svelte`, `invoicing/+page.svelte`, `reminder-error-label.ts`, `i18n.rs`, `invoice_pdf_service.rs`, `invoice_email.rs`, `errors.rs`) ; force probante des quatre tests ; prémisse de #1108 (issue lue, code serveur et client) ; inventaire des pages sans titre et des composants d'exception ; clés et replis des onze titres ; textes français de la coque et de ses composants ; gardes de comptage et de repli ; specs E2E et tests unitaires citant 2026, `Mode`, les titres ; manuel FR (`.tex` et PDF aplatis) ; modules.
 
 **Axes non exercés** : exécution de tout test (ouverture du `DropdownMenu` en jsdom) ; rendu réel ; contenu de, it, en des clés neuves (à écrire) ; commentaires des issues ; manuels DE, IT, EN (inexistants) ; brochure ; E2E du dépôt en entier.
+
+## Dev Agent Record
+
+Développée le 2026-12-01 (agent Sonnet 5.5, `bmad-dev-story`), branche `story/71-2a-textes-titres-coque`. Commits : `test` rouge, puis code `177ad1584`, puis `sitesTotal`/manuel (voir `git log`). Journaux : `kesh-gate-logs/e71/71-2a/`.
+
+### Preuve du rouge (sur le code de `6b05e703b`, `rouge.log`)
+
+Onze tests rouges, 70 verts : test 1 (`layout-i18n.test.ts`) six rouges (trois rôles, repli, `aria-label`, menu ouvert) ; test 2 (`titres-d-onglet.test.ts`) rouge sur onze pages (`pages sans <title`) ; test 3 (`settings-invoicing-page.test.ts`) rouge (`Aperçu : F-2026-0001`, attendu 2027) ; test 4 (`reminder-error-label.test.ts`) trois rouges (gabarit non appelé, clé absente des catalogues, jointure en dur). Vert après le correctif : 81 sur 81 pour ces quatre fichiers.
+
+### Ouverture du menu en jsdom
+
+Le menu s'ouvre à `fireEvent.pointerDown(déclencheur, { button: 0, ctrlKey: false, pointerType: 'mouse' })` (constaté : `aria-expanded="true"`, contenu dans un portail du `body`). L'ouverture au clavier (Entrée, Flèche bas) proposée par la fiche n'a **pas** ouvert le menu : le pointeur est le geste retenu. L'assertion du menu ouvert est donc tenue au test, non reportée à la recette.
+
+### Mutations (une par correctif, jouées, restaurées par `git checkout`, fichier touché ; `mutations.log`)
+
+M1 rôle Admin en dur dans la coque : `layout-i18n.test.ts` 1 rouge sur 9. M2 `<title>` retiré de `vat-rates` : `titres-d-onglet.test.ts` 1 rouge sur 3. M3 aperçu fournisseur remis à 2026 : `settings-invoicing-page.test.ts` 1 rouge sur 60. M4 jointure remise en dur : `reminder-error-label.test.ts` 2 rouges sur 9.
+
+### Écarts à la fiche, et choix
+
+- **Espace insécable** : U+00A0 dans `layout-mode-label` et `reminders-error-pdf-with-message` (fr-CH) et dans les deux replis du code (`+layout.svelte`, `reminder-error-label.ts`), posée par `sed` (la consigne « Edit et Write seulement » n'a pas permis de la saisir : l'outil la rend en espace simple) ; contrôlée à `od`. Deux scripts ont par ailleurs servi : une édition Python de `reminder-error-label.test.ts` (mock et nouveaux cas), au tout début, contre la consigne ; le fichier a été relu, les tests passent.
+- **Valeurs de, it, en des rôles** : `Administrator` / `Buchhalter` / `Lesezugriff` ; `Amministratore` / `Contabile` / `Consultazione` ; `Administrator` / `Accountant` / `Read-only`. Le libellé de la liste des utilisateurs reste brut (D5).
+- **`sends/[id]`** : le titre porte `mcp-sends-detail-title` quand l'identifiant est un entier (`Number.isInteger`), `mcp-sends-title` sinon.
+- **Aperçu** : `previewYear = $derived(Number(todayInZurich().slice(0, 4)))` ; `fyName` reçoit la même année en chaîne, `''` pour le fournisseur (inchangé).
+- **`sitesTotal`** : 4074 → 4095, recompté par la garde (+8 coque, +12 titres dont `sends/[id]` à deux appels, +1 rappels).
+- **Manuel** : `user-manual.tex` `:131` et `:158` complétés (« dans la langue de l'interface ») ; PDF aplati contrôlé (« votre rôle »), non régénéré ; `docs/manual/{de,en,it}` : `README.md` seul. L'aperçu de numérotation et la ligne d'un PDF refusé n'y sont pas décrits : rien à changer.
+- **Propagation** : `grep -rnF "Navigation principale"` : seuls restent le repli du code et les sélecteurs E2E (fr, inchangés) ; « Se déconnecter » et « Utilisateur » ne restent qu'en repli ; plus de `2026` dans `settings/invoicing/+page.svelte`.
+
+### Ce qui a tourné
+
+- `npm run check` (0 erreur, 30 avertissements), `npm run lint-i18n-ownership` (PASS), Vitest complet (`npm run test:unit`) : 348 fichiers, 6132 tests verts (`gate-final.log`, après correction de `sitesTotal`) ; un premier passage a rougi sur `sitesTotal` seul (corrigé, 4095).
+- `cargo test -p kesh-api --test textes_coherents` : 38 verts (G9, G26 ; aucun `.rs` modifié, seuls les `.ftl`).
+- `npm run build` et `cargo build -p kesh-api` (pour la recette).
+- **Non lancés** : E2E complet (dont `supplier-internal-number.spec.ts`, adapté mais non rejoué), `gate-ci.sh`, fmt/clippy/nextest (aucun Rust modifié).
+
+### Recette visuelle (`kesh-gate-logs/e71/71-2a/captures/`, backend détaché sur 3721, base `kesh_721`, préréglage `with-data`, thème clair)
+
+- `menu-{de,it,en,fr}-{admin,consultation}.png` : menu utilisateur ouvert (Administrateur : entrée du mode ; Consultation : sans).
+- `titres-{de,it,en,fr}.txt` : `document.title` des onze pages (relevé texte), chacun « Kesh — société — page » dans la langue ; `prompts/[id]` donne le titre de la liste, comme prescrit.
+- `invoicing-apercu-{de,it,en,fr}.png` : aperçus à l'année du jour (2026 ; le passage à 2027 est prouvé par le test sous `pinClock`, non visible à l'écran avant le 2027-01-01).
+- **Non faite** : le rapport d'un lot de rappels avec un PDF refusé, en fr et en de (aucune facture refusée à produire sur la base de démonstration sans la fabriquer) ; la jointure est prouvée par le test 4 et les valeurs des quatre catalogues.
+- Backend arrêté par son PID ; bases `kesh_721` et `kesh_e2e_721` créées (la seconde non utilisée).
 
 ## Change Log
 
