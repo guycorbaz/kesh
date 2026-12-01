@@ -763,8 +763,9 @@ describe('LinkSettlementModal — montants à deux décimales (Story 71-2b, #102
 		);
 		const [radio] = await findAllByTestId('link-candidate-radio');
 		const ligne = radio.closest('tr') as HTMLElement;
+		// Colonnes à droite : montant, écart, puis les jours d'écart (« 2 », non monétaire).
 		const cellules = Array.from(ligne.querySelectorAll('td.text-right')).map((td) => td.textContent);
-		expect(cellules).toEqual(['1’450.00', '1’234.50']);
+		expect(cellules.slice(0, 2)).toEqual(['1’450.00', '1’234.50']);
 		expect(getByTestId('link-tx-summary').textContent).toContain('1’450.00 CHF');
 		const [radioEcriture] = await findAllByTestId('entry-candidate-radio');
 		expect((radioEcriture.closest('tr') as HTMLElement).textContent).toContain('1’450.00 CHF');

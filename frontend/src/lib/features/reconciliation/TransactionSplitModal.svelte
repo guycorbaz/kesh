@@ -28,6 +28,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	// v0172-correctifs (#880) : date de la transaction en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -366,7 +367,7 @@
 		{#if proposal}
 			<div class="text-sm text-text-muted">
 				<span data-testid="split-tx-summary">
-					{formatSwissDate(proposal.transaction.bookingDate)} — {proposal.transaction.amount}
+					{formatSwissDate(proposal.transaction.bookingDate)} — {formatAmountString(proposal.transaction.amount)}
 					{proposal.transaction.currency}
 				</span>
 			</div>
@@ -420,7 +421,6 @@
 									<Input
 										data-testid={`split-description-${i}`}
 										bind:value={splits[i].description}
-										maxlength={MAX_DESCRIPTION_LEN}
 										disabled={submitting}
 									/>
 								</td>
