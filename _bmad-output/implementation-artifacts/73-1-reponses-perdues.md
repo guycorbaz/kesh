@@ -1,6 +1,8 @@
 # Story 73-1 : Réponses perdues et conflits de version — comptes bancaires, brouillon fournisseur, lot de paiement, relecture d'un document (#984, #986, #1356, #1404)
 
-Status: drafted
+Status: split
+
+<!-- FICHE MÈRE, statut `split` (2026-12-01) : découpée en `73-1a-reponses-perdues-ecrans.md` (lot A : #984, #986 ; `features/bank-accounts`, `features/supplier-invoices`, `kesh-i18n` ; port 3731, bases `kesh_731` et `kesh_e2e_731`) et `73-1b-reponses-perdues-lot-et-piece.md` (lot B : #1356, #1404 ; `features/payment-batches`, `features/imported-supplier-invoices`, `kesh-api`, `kesh-i18n` ; port 3733, bases `kesh_733` et `kesh_e2e_733`) par la règle de splitting préventif (six modules, au-dessus de la borne de cinq) ; découpage décidé par l'orchestrateur, signal déclaré au Project Lead. Seules les filles se développent ; ce texte reste pour l'historique. Clé `sprint-status.yaml` : `73-1-reponses-perdues`. -->
 
 *Fiche rédigée le 2026-12-01 (Sonnet 5.5, `bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-73-1-reponses-perdues`, branche `story/73-1-reponses-perdues`, partie de `main` à **`cf05d21f1`**. **Tout le code cité est lu à `cf05d21f1`** (la branche porte en plus le seul commit `5f0785eb4`, qui ouvre l'Epic 73 : aucun fichier de code). Epic : `epic-73-corrections-suite.md`, release visée : celle du vendredi 2026-12-04 si prête au point du jeudi soir, sinon la release intermédiaire suivante. **Aucune migration.** Ressources réservées : port **3731**, bases **`kesh_731`** et **`kesh_e2e_731`**, journaux `/home/gcorbaz/devel/kesh-gate-logs/e731/`.*
 
@@ -175,3 +177,4 @@ Le manuel décrit ces écrans ; il se met à jour **dans la même story** (les P
 ## Change Log
 
 - 2026-12-01 — fiche rédigée (Sonnet 5.5), `drafted`. Constats relus à `cf05d21f1` ; découpage déclaré (six modules de production, deux lots) ; motif retenu : le comparateur à trois voies de la 34-6, le crochet `onRefusal` et la table d'états d'issue inconnue de la 48-12b, sans mécanisme neuf. Validation (`bmad-create-story validate`) à lancer : première passe **complète**, jamais ciblée, jamais Haiku.
+- 2026-12-01 — **Signal de la règle de splitting préventif déclaré au Project Lead** : six modules de production (`features/bank-accounts`, `features/supplier-invoices`, `features/payment-batches`, `features/imported-supplier-invoices`, `kesh-api`, `kesh-i18n`), au-dessus de la borne de cinq ; aucun cycle de dépendance, donc pas de dérogation. Découpage décidé par l'orchestrateur selon les deux lots déjà étiquetés : **73-1a** (lot A, #984 et #986, trois modules, port 3731, bases `kesh_731` et `kesh_e2e_731`) et **73-1b** (lot B, #1356 et #1404, quatre à cinq modules, port 3733, bases `kesh_733` et `kesh_e2e_733`). Statut `split` ; les filles reprennent à l'identique constats, décisions, AC, tests, mutations, recette visuelle, manuel et notes de version de leur lot, sans renumérotation. Seules les filles se développent.
