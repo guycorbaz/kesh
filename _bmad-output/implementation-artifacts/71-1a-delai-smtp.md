@@ -1,6 +1,6 @@
 # Story 71-1a : Échéance de l'envoi SMTP de bout en bout, côté serveur et côté écran (#1784)
 
-Status: ready-for-dev (validation close le 2026-12-01 sur la P5 ciblée, sans finding au-dessus de LOW ; ses LOW de texte se corrigent à l'étape 0 du développement)
+Status: review (développement terminé le 2026-12-01 ; validation close sur la P5 ciblée, ses quatre LOW de texte corrigés à l'étape 0)
 
 <!-- Fille de `71-1-correction.md` (découpée le 2026-11-30 : règle de splitting, six modules ; signal déclaré au Project Lead). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1a-delai-smtp`. Les Validations P1 et P2 de la mère (H1, M2, L4) sont remédiées ici ; leur texte intégral reste dans la fiche mère. -->
 
@@ -40,15 +40,15 @@ afin de **savoir si ma facture est partie**.
 
 ## Tâches
 
-- [ ] **T1 — échéance** (AC 1-3).
-  - [ ] `mail/echeance.rs` : `pub const ECHEANCE_ENVOI_COMPLET: Duration = Duration::from_secs(45)` et `pub const ECHEANCE_LOT: Duration = Duration::from_secs(60)` (D3) ; champs `envoi_complet` et `lot` dans `Echeances` (`:34-37`) et son `Default` (`:39-46`) ; assertion de compilation ; en-tête `:1-6` et commentaire L2-P3 `:17-20` réécrits.
-  - [ ] `mail/smtp.rs` : `envoyer_sous_echeance(&self, message: Message) -> Result<(), AppError>` sous `avec_echeance(Some(SmtpPhase::Envoi), self.echeances.envoi_complet, …)`, appelé par `send_password_reset` (`:243-246`) et `send_email` (`:254-257`) ; champ `echeances` documenté sans « pas encore » (`:37-38`).
-  - [ ] `errors.rs` : variante `SmtpSendTimeout` dans l'enum (`:705`, à côté de `SmtpSendFailed`) et son bras de `match` de la réponse (`:3434`, journalisé comme l'autre) (D1) ; `mail/mod.rs:81-103` : le trait gagne `budget_de_lot` (D3) et ses doc-comments `:89` et `:100` (« Échec → `SmtpSendFailed` ») disent « `SmtpSendFailed` ou `SmtpSendTimeout` » (M1 de la P4).
-  - [ ] `mail/echec.rs:176` (L4) ; littéraux `Echeances { connexion, envoi }` de `tests/email_test_e2e.rs:1054`, `:1429` et de `tests/mail_classify.rs` (`:64`, `:188-`, `:196`, `:214-`) complétés par `..Echeances::default()` (L3 de la P3 : ces tests n'exercent que l'essai, `connexion`/`envoi` : `envoi_complet` et le budget de lot gardent leurs valeurs de production sans les ralentir ; à vérifier au gate).
-- [ ] **T2 — le lot** (AC 4) : `routes/invoice_email.rs` (`send_one_batch_reminder`, `:1379` ; boucle du lot) : drapeau « échéance de Kesh atteinte » ; factures suivantes en `failed[]` `skipped` sans jeton. Budget `ECHEANCE_LOT` (60 s), lu par `Mailer::budget_de_lot` (D3, M2 de la P4), contrôlé **après le rendu et avant `check_and_record`** (`:1351`, M3) ; champ `timeout` de `BatchItemError` (L1) ; l'échéance se reconnaît par la variante `AppError::SmtpSendTimeout` (D1, M2), sans recherche de sous-chaîne ; `EMAIL_SEND_BATCH_TIMEOUT_MS` aligné (D3).
-- [ ] **T3 — le client** (AC 5) : `EMAIL_SEND_TIMEOUT_MS`, `EMAIL_SEND_BATCH_TIMEOUT_MS` ; `{ timeoutMs }` passé dans `invoices.api.ts:192`, `reminders.api.ts:63`, `:71` (signature de l'appel : `api-client.ts:403`, `:635-662`) ; test Vitest à horloge simulée.
-- [ ] **T4 — manuels** (AC 6) : D4 ; `docs/api-external.md` : une ligne pour `SMTP_SEND_FAILED` du lot avec `details: { "skipped": true }` (L2 de la P4).
-- [ ] **T5 — propagation** : grep du symptôme sur tout le dépôt, valeur et non formulation : `\b60\b` et `\b45\b` dans les commentaires de mail, `timeoutMs` des appels qui déclenchent un envoi SMTP (autres sites que les trois : relevé en issue s'il en reste).
+- [x] **T1 — échéance** (AC 1-3).
+  - [x] `mail/echeance.rs` : `pub const ECHEANCE_ENVOI_COMPLET: Duration = Duration::from_secs(45)` et `pub const ECHEANCE_LOT: Duration = Duration::from_secs(60)` (D3) ; champs `envoi_complet` et `lot` dans `Echeances` (`:34-37`) et son `Default` (`:39-46`) ; assertion de compilation ; en-tête `:1-6` et commentaire L2-P3 `:17-20` réécrits.
+  - [x] `mail/smtp.rs` : `envoyer_sous_echeance(&self, message: Message) -> Result<(), AppError>` sous `avec_echeance(Some(SmtpPhase::Envoi), self.echeances.envoi_complet, …)`, appelé par `send_password_reset` (`:243-246`) et `send_email` (`:254-257`) ; champ `echeances` documenté sans « pas encore » (`:37-38`).
+  - [x] `errors.rs` : variante `SmtpSendTimeout` dans l'enum (`:705`, à côté de `SmtpSendFailed`) et son bras de `match` de la réponse (`:3434`, journalisé comme l'autre) (D1) ; `mail/mod.rs:81-103` : le trait gagne `budget_de_lot` (D3) et ses doc-comments `:89` et `:100` (« Échec → `SmtpSendFailed` ») disent « `SmtpSendFailed` ou `SmtpSendTimeout` » (M1 de la P4).
+  - [x] `mail/echec.rs:176` (L4) ; littéraux `Echeances { connexion, envoi }` de `tests/email_test_e2e.rs:1054`, `:1429` et de `tests/mail_classify.rs` (`:64`, `:188-`, `:196`, `:214-`) complétés par `..Echeances::default()` (L3 de la P3 : ces tests n'exercent que l'essai, `connexion`/`envoi` : `envoi_complet` et le budget de lot gardent leurs valeurs de production sans les ralentir ; à vérifier au gate).
+- [x] **T2 — le lot** (AC 4) : `routes/invoice_email.rs` (`send_one_batch_reminder`, `:1379` ; boucle du lot) : drapeau « échéance de Kesh atteinte » ; factures suivantes en `failed[]` `skipped` sans jeton. Budget `ECHEANCE_LOT` (60 s), lu par `Mailer::budget_de_lot` (D3, M2 de la P4), contrôlé **après le rendu et avant `check_and_record`** (`:1351`, M3) ; champ `timeout` de `BatchItemError` (L1) ; l'échéance se reconnaît par la variante `AppError::SmtpSendTimeout` (D1, M2), sans recherche de sous-chaîne ; `EMAIL_SEND_BATCH_TIMEOUT_MS` aligné (D3).
+- [x] **T3 — le client** (AC 5) : `EMAIL_SEND_TIMEOUT_MS`, `EMAIL_SEND_BATCH_TIMEOUT_MS` ; `{ timeoutMs }` passé dans `invoices.api.ts:192`, `reminders.api.ts:63`, `:71` (signature de l'appel : `api-client.ts:403`, `:635-662`) ; test Vitest à horloge simulée.
+- [x] **T4 — manuels** (AC 6) : D4 ; `docs/api-external.md` : une ligne pour `SMTP_SEND_FAILED` du lot avec `details: { "skipped": true }` (L2 de la P4).
+- [x] **T5 — propagation** : grep du symptôme sur tout le dépôt, valeur et non formulation : `\b60\b` et `\b45\b` dans les commentaires de mail, `timeoutMs` des appels qui déclenchent un envoi SMTP (autres sites que les trois : relevé en issue s'il en reste).
 
 ## Tests (récapitulatif)
 
@@ -138,9 +138,46 @@ Vérifié, sans écart : M1 (AC 1 = `SmtpSendTimeout` ; T1 nomme `mail/mod.rs:89
 
 ## Dev Agent Record / Change Log
 
+### Dev Agent Record
+
+**Agent** : Sonnet 5.5 (`bmad-dev-story`), 2026-12-01. Branche `story/71-1a-delai-smtp`, #1784 (P2). Aucune migration, aucune clé i18n neuve, aucun PDF commité.
+
+**Étape 0** (commit `d341e963d`) : `origin/epic/71-corrections-0204` est déjà ancêtre de la branche (14 commits d'avance, 0 de retard) ; les quatre LOW de la P5 corrigés dans la fiche par l'outil Edit (`:1350-1354` à D3, « quatre modules », champs `envoi_complet` et `lot` et constante `ECHEANCE_LOT` à T1, variante dans l'enum `errors.rs:705` à côté du bras de `match` `:3434`, pire cas « compté depuis le début de la boucle »). Prémisses relues au code : `smtp.rs:243`/`:254` sans échéance, `avec_echeance` et `echeance_de_kesh` en place, `invoice_email.rs:1354` `check_and_record`, `:1379` `send_email`, `lib.rs:97` `Arc<dyn Mailer>`, `pour_test` `smtp.rs:117`, seul `errors.rs:3434` à compléter pour `SmtpSendTimeout`.
+
+**Réalisation**
+- `mail/echeance.rs` : `ECHEANCE_ENVOI_COMPLET` (45 s), `ECHEANCE_LOT` (60 s), champs `envoi_complet` et `lot` d'`Echeances` (+ `Default`), assertion de compilation `> ECHEANCE_ENVOI`, en-tête et commentaire L2-P3 réécrits.
+- `mail/smtp.rs` : **un seul site**, `SmtpMailer::envoyer_sous_echeance`, sous `avec_echeance(Some(SmtpPhase::Envoi), envoi_complet, …)` ; appelé par `send_password_reset` et `send_email` ; `budget_de_lot` surchargé (lit `echeances.lot`). `grep -n "transport\.send(" smtp.rs` : deux lignes, toutes deux sous `avec_echeance` (l'assistant `:250`, l'essai `:311`).
+- `errors.rs` : variante `SmtpSendTimeout(String)`, même 500, même `SMTP_SEND_FAILED`, détail journalisé, bras de `match` commun avec `SmtpSendFailed` (aucun autre `match` exhaustif sur cette variante : `grep -rn SmtpSendFailed crates/`). `mail/mod.rs` : méthode de trait `budget_de_lot` (défaut `ECHEANCE_LOT`), doc-comments `:89` et `:100`. `mail/echec.rs` : commentaire de la règle 1 réécrit (L4 de la P2).
+- `routes/invoice_email.rs` : `ArretDuLot { debut, budget, echeance_atteinte }` (Copy) ; `BatchItemError.timeout` posé ssi `matches!(e, AppError::SmtpSendTimeout(_))` ; contrôle **après le rendu du PDF et avant `check_and_record`** : budget écoulé ou échéance déjà atteinte → `failed[]` `SMTP_SEND_FAILED` + `details: { "skipped": true }`, sans jeton ; 200, jamais d'`AppError` globale.
+- Frontend : `EMAIL_SEND_TIMEOUT_MS = 90_000` et `EMAIL_SEND_BATCH_TIMEOUT_MS = 120_000` définies une fois dans `api-client.ts`, importées par `invoices.api.ts` (`sendInvoiceEmail`) et `reminders.api.ts` (`sendReminder`, `sendReminderBatch`) ; pas de `retry: false`.
+- Manuels FR : `admin-manual.tex` (paragraphe SMTP), `user-manual.tex` (note de la facture, puces « Envoi unitaire » et « Envoi par lot » des rappels) ; `docs/api-external.md` : ligne `500 SMTP_SEND_FAILED` avec `details.skipped`. `grep -n "45 secondes" docs/manual/fr/*.tex` : les deux manuels. Aucun PDF régénéré ni commité (règle des fichiers communs).
+
+**Tests**
+- Rouge d'abord (commit `0b71a3465`) : `mail_echeance_envoi` 4 rouges sur 8 (`send_email` banniere/`AUTH`/fin de `DATA` muets et `send_password_reset`, qui pendent 5 s contre la borne extérieure), journal `rouge1.log`. Le rouge Vitest n'a pu être pris à ce moment (`node_modules` absent du worktree) : il est prouvé par les mutations ci-dessous.
+- Vert (commit `8aab3d221`) : `mail_echeance_envoi` 8/8 ; lot (`invoice_send_email_e2e`) : muet (une tentative, deux `skipped`, quota : un second lot de deux factures passe le pré-check), lent mais répondant (budget injecté 500 ms, réponse à 700 ms : au-delà du budget `skipped`, nombre d'envois reçus = nombre d'acceptées), sain inchangé (trois acceptées, trois rappels enregistrés) ; Vitest `invoices.api.delai.test.ts` et `reminders.api.delai.test.ts` (horloge simulée contre le **vrai** `apiClient` : pas de rejet à 31 s ni 44 s, rejet au délai, un seul `fetch`) et assertions du 3e argument dans `invoices.api.test.ts` / `reminders.api.test.ts` (leur mock reprend les vraies constantes par `importOriginal`).
+- Écart à la fiche : le test d'horloge est dans deux fichiers voisins `*.api.delai.test.ts` et non dans les fichiers `*.api.test.ts`, qui simulent `apiClient` et ne peuvent donc pas voir le délai.
+
+**Mutations (journal `kesh-gate-logs/e71/71-1a/mutations.journal`, scripts `mutation-front.sh` et `mutation-rust.sh`, restauration par `cp` puis `touch`, arbre vérifié propre)**
+- `send_email` sans `avec_echeance` : `mail_echeance_envoi` 4 rouges sur 8 ;
+- lot sans arrêt (`doit_s_arreter` figée à `false`) : 2 rouges sur 3 des tests du lot (le lot sain reste vert, attendu) ;
+- `timeoutMs` retiré de chacun des trois appels : 2 rouges à chaque fois (l'assertion du 3e argument et le test d'horloge).
+
+**Gates** (station, sous `station-heavy` + verrous, tout dans `kesh-gate-logs/e71/71-1a/`)
+- ciblé : `cargo fmt --check` et `clippy --workspace --all-targets -D warnings` verts ; nextest `mail_echeance_envoi | mail_classify | email_test_e2e | invoice_send_email_e2e` : 105 passés, 1 ignoré (`vert-rust1.log`) ; Vitest des trois fichiers et `api-client` : 75 passés.
+- complet : `scripts/gate-ci.sh kesh_ci_718` : **7235 passés, 0 échoué, 24 ignorés**, code 0 (`gate-ci.log`) ; frontend `check` 0 erreur (30 avertissements préexistants), `lint-i18n-ownership` vert, `test:unit` 348 fichiers / **6097 tests** verts, `build` vert.
+- E2E complet (station, port 3718, base `kesh_e2e_718`, recette de `docs/testing.md`, `LANG=fr_CH.UTF-8`, tête `8aab3d221`) : **595 passés, 7 échoués, 20 ignorés** (25,6 min) ; les sept échecs sont exactement ceux de la KF-029 (#97) listés à `docs/testing.md` § *Les échecs attendus* (`mode-expert.spec.ts:26` et `:41`, `onboarding-path-b.spec.ts:65` et `:92`, `onboarding.spec.ts:57`, `:77` et `:150`), aucun échec de pollution, aucun autre ; liste dans `e2e-echecs.txt`. Les tests ne rejouent pas les échecs sur `main` : ils sont attendus au sens du dépôt, non nouveaux.
+- Le gate de l'idefix a été lancé puis **annulé par PID** (cinq gates devant, file d'attente de plusieurs heures) ; le gate complet est celui de la station.
+
+**Recette visuelle** : non prise. Aucun contrôle visible n'est ajouté ni modifié (le message d'échec, le bandeau « serveur dégradé » et le rapport du lot existent) ; les états demandés dépendent d'un serveur muet pendant 45 s et d'un backend à SMTP réel, hors du montage E2E (qui substitue un `MockMailer`). Le comportement est prouvé par l'horloge simulée et par le faux serveur. À reprendre à la revue si Guy la veut.
+
+**Angle mort assumé, écrit au code et aux manuels** : une échéance atteinte après l'acceptation de `DATA` laisse un e-mail peut-être parti alors que l'écran annonce l'échec.
+
+**Question restante pour le Project Lead (Q1, D3)** : comportement du lot (arrêt à 60 s ou à la première échéance) à confirmer ; sans réponse, la décision tient.
+
 ### Change Log
 
 - 2026-11-30 — Validation P2 (Opus) : 0/2/3/4, remédiée ; découpage (six modules). H1 (borne du client à 30 s : `timeoutMs` explicite, D2), M2 (lot face à un serveur muet, D3, phrase de `user-manual.tex:1872-1876`, D4) et L4 (`classify`, D1) traités ici ; le reste est dans `71-1b-corrections-ecran.md`. Prochaine : validation P3 (contexte frais, modèle différent).
 - 2026-12-01 — Validation P3 (Sonnet) : 0/0/2/3, remédiée (M1 budget de lot de 60 s, D3 ; M2 variante `SmtpSendTimeout` et test sur `SmtpMailer`/`FauxServeurSmtp`, D1 et AC 4 ; L1 deux sites du manuel ; L2 affichage indistinct écrit ; L3 `Echeances::default()`). Prochaine : passe ciblée sur les remèdes (`kesh-api` seul).
 - 2026-12-01 — Validation P4 (Opus) : remédiée (0/0/3/4 ; M1 `SmtpSendTimeout` à l'AC 1 et doc-comments du trait, M2 `Mailer::budget_de_lot`, M3 contrôle du budget après le rendu et avant `check_and_record`, 120 s maintenu ; L1 à L4).
 - 2026-12-01 — Découpage (sept modules) de la fiche sœur 71-1b en 71-1b et 71-1c ; sans effet sur cette fiche.
+- 2026-12-01 — Développement (Sonnet 5.5, `bmad-dev-story`) : T1 à T5 faites, AC 1 à 7 couverts ; statut `review`. Gate complet de la station vert (gate-ci 7235/0/24 ; frontend 6097 tests) ; E2E complet : 595 passés, 7 échoués (KF-029, attendus), 20 ignorés.
