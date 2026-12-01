@@ -214,6 +214,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{i18nMsg('dunning-title', 'Rappels débiteurs')} — Kesh</title>
+</svelte:head>
+
 <div class="flex flex-col gap-6">
 	<div>
 		<h1 class="text-2xl font-bold">{i18nMsg('dunning-title', 'Rappels débiteurs')}</h1>

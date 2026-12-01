@@ -3,6 +3,10 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 </script>
 
+<svelte:head>
+	<title>{i18nMsg('bank-import-profile-labels-page-title', 'Profils bancaires CSV')} — Kesh</title>
+</svelte:head>
+
 <h1 data-testid="bank-import-profile-page-title" class="text-2xl font-semibold">
 	{i18nMsg('bank-import-profile-labels-page-title', 'Profils bancaires CSV')}
 </h1>

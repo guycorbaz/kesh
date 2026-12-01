@@ -3051,7 +3051,7 @@ settings-invoicing-credit-note-format-label = Formato delle note di credito
 settings-invoicing-credit-note-format-help = Gli stessi segnaposto del formato di numerazione delle fatture; il contatore è obbligatorio. Vale per le note di credito future: quelle già emesse non cambiano.
 settings-invoicing-format-invalid = Formato non valido
 settings-invoicing-format-label = Formato di numerazione
-settings-invoicing-format-preview = Anteprima
+settings-invoicing-format-preview-label = Anteprima:
 settings-invoicing-numbering-title = Numerazione
 settings-invoicing-seq-range = (NN tra 1 e 10)
 settings-invoicing-description-help = Segnaposto: {"{"}YEAR{"}"}, {"{"}INVOICE_NUMBER{"}"}, {"{"}CONTACT_NAME{"}"}.
@@ -4727,3 +4727,14 @@ bank-accounts-opening-preview-zero-row = L'importo non deve essere nullo: un sal
 # Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
 invoice-pdf-error-iban-foreign = L'IBAN del conto bancario principale è un IBAN estero («{ $pays }»): la QR-fattura ammette solo la Svizzera (CH) e il Liechtenstein (LI). Correggerlo in Amministrazione → Conti bancari.
 invoice-pdf-error-iban-is-qr-iban = L'IBAN del conto bancario principale è un QR-IBAN: inserirlo nel campo QR-IBAN del conto, non nel campo IBAN (Amministrazione → Conti bancari).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): guscio dell'applicazione tradotto, giunzione del rapporto dei solleciti ---
+layout-user-fallback = Utente
+layout-language-label = Lingua
+layout-mode-label = Modalità: { $mode }
+layout-logout = Esci
+layout-nav-label = Navigazione principale
+layout-role-admin = Amministratore
+layout-role-comptable = Contabile
+layout-role-consultation = Consultazione
+reminders-error-pdf-with-message = { $label }: { $message }

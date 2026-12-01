@@ -754,7 +754,7 @@ invoices-format-error-no-seq = Le format doit contenir un compteur ({"{"}SEQ{"}"
 invoices-format-error-unmatched-brace = Accolade non appariée dans le format
 settings-invoicing-credit-note-format-label = Format des avoirs
 settings-invoicing-credit-note-format-help = Mêmes placeholders que le format de numérotation des factures ; le compteur est obligatoire. S'applique aux avoirs à venir : ceux déjà émis ne changent pas.
-settings-invoicing-format-preview = Aperçu
+settings-invoicing-format-preview-label = Aperçu :
 settings-invoicing-receivable-account = Compte créance client (Actif)
 settings-invoicing-payable-account = Compte créanciers (Passif)
 settings-invoicing-account-archived = (archivé)
@@ -4807,3 +4807,14 @@ bank-accounts-opening-preview-zero-row = Le montant doit être non nul : un sold
 # Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
 invoice-pdf-error-iban-foreign = L'IBAN du compte bancaire principal est un IBAN étranger (« { $pays } ») : la QR-facture n'admet que la Suisse (CH) et le Liechtenstein (LI). Corrigez-le dans Administration → Comptes bancaires.
 invoice-pdf-error-iban-is-qr-iban = L'IBAN du compte bancaire principal est un QR-IBAN : saisissez-le dans le champ QR-IBAN du compte, non dans le champ IBAN (Administration → Comptes bancaires).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108) : coque traduite, jointure du rapport des rappels ---
+layout-user-fallback = Utilisateur
+layout-language-label = Langue
+layout-mode-label = Mode : { $mode }
+layout-logout = Se déconnecter
+layout-nav-label = Navigation principale
+layout-role-admin = Admin
+layout-role-comptable = Comptable
+layout-role-consultation = Consultation
+reminders-error-pdf-with-message = { $label } : { $message }

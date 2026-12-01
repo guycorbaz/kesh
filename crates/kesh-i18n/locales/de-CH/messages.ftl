@@ -3050,7 +3050,7 @@ settings-invoicing-credit-note-format-label = Format der Gutschriften
 settings-invoicing-credit-note-format-help = Dieselben Platzhalter wie beim Nummernformat der Rechnungen; der Zähler ist Pflicht. Gilt für künftige Gutschriften: bereits ausgestellte ändern sich nicht.
 settings-invoicing-format-invalid = Ungültiges Format
 settings-invoicing-format-label = Nummerierungsformat
-settings-invoicing-format-preview = Vorschau
+settings-invoicing-format-preview-label = Vorschau:
 settings-invoicing-numbering-title = Nummerierung
 settings-invoicing-seq-range = (NN zwischen 1 und 10)
 settings-invoicing-description-help = Platzhalter: {"{"}YEAR{"}"}, {"{"}INVOICE_NUMBER{"}"}, {"{"}CONTACT_NAME{"}"}.
@@ -4726,3 +4726,14 @@ bank-accounts-opening-preview-zero-row = Der Betrag darf nicht null sein: Ein Er
 # Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
 invoice-pdf-error-iban-foreign = Die IBAN des Hauptbankkontos ist eine ausländische IBAN («{ $pays }»): Die QR-Rechnung lässt nur die Schweiz (CH) und Liechtenstein (LI) zu. Korrigieren Sie sie unter Administration → Bankkonten.
 invoice-pdf-error-iban-is-qr-iban = Die IBAN des Hauptbankkontos ist eine QR-IBAN: Tragen Sie sie in das Feld QR-IBAN des Kontos ein, nicht in das Feld IBAN (Administration → Bankkonten).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): übersetzte Anwendungshülle, Verbindung im Mahnungsbericht ---
+layout-user-fallback = Benutzer
+layout-language-label = Sprache
+layout-mode-label = Modus: { $mode }
+layout-logout = Abmelden
+layout-nav-label = Hauptnavigation
+layout-role-admin = Administrator
+layout-role-comptable = Buchhalter
+layout-role-consultation = Lesezugriff
+reminders-error-pdf-with-message = { $label }: { $message }

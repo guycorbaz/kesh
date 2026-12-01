@@ -3057,7 +3057,7 @@ settings-invoicing-credit-note-format-label = Credit note format
 settings-invoicing-credit-note-format-help = The same placeholders as the invoice numbering format; the counter is required. Applies to future credit notes: those already issued do not change.
 settings-invoicing-format-invalid = Invalid format
 settings-invoicing-format-label = Numbering format
-settings-invoicing-format-preview = Preview
+settings-invoicing-format-preview-label = Preview:
 settings-invoicing-numbering-title = Numbering
 settings-invoicing-seq-range = (NN between 1 and 10)
 settings-invoicing-description-help = Placeholders: {"{"}YEAR{"}"}, {"{"}INVOICE_NUMBER{"}"}, {"{"}CONTACT_NAME{"}"}.
@@ -4732,3 +4732,14 @@ bank-accounts-opening-preview-zero-row = The amount must not be zero: a zero ope
 # Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
 invoice-pdf-error-iban-foreign = The IBAN of the primary bank account is a foreign IBAN (“{ $pays }”): the QR-bill accepts only Switzerland (CH) and Liechtenstein (LI). Correct it in Administration → Bank accounts.
 invoice-pdf-error-iban-is-qr-iban = The IBAN of the primary bank account is a QR-IBAN: enter it in the account's QR-IBAN field, not in the IBAN field (Administration → Bank accounts).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): translated application shell, join in the reminder report ---
+layout-user-fallback = User
+layout-language-label = Language
+layout-mode-label = Mode: { $mode }
+layout-logout = Log out
+layout-nav-label = Main navigation
+layout-role-admin = Administrator
+layout-role-comptable = Accountant
+layout-role-consultation = Read-only
+reminders-error-pdf-with-message = { $label }: { $message }

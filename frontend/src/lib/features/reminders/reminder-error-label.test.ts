@@ -1,10 +1,20 @@
 // Story 21-6b — tests du mapping errorCode → libellé + classification « e-mail parti ».
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
-// i18nMsg renvoie le fallback tel quel en test (pas de bundle chargé).
+// i18nMsg rend le fallback (pas de bundle chargé), arguments `{ $nom }` substitués, et
+// enregistre chaque appel (clé, fallback, arguments) : la jointure est un gabarit (#1108).
+const appels = vi.hoisted(
+	() => [] as Array<{ key: string; fallback: string; args?: Record<string, unknown> }>,
+);
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string, args?: Record<string, unknown>) =>
-		args ? `${fallback} ${JSON.stringify(args)}` : fallback,
+	i18nMsg: (key: string, fallback: string, args?: Record<string, unknown>) => {
+		appels.push({ key, fallback, args });
+		return args
+			? fallback.replace(/\{ \$(\w+) \}/g, (_m, nom: string) => String(args[nom]))
+			: fallback;
+	},
 }));
 
 import { reminderErrorLabel, reminderFailureText } from './reminder-error-label';
@@ -36,11 +46,35 @@ describe('reminderFailureText', () => {
 	const PDF = 'INVOICE_NOT_PDF_READY';
 	const LIBELLE = 'Facture non imprimable en PDF';
 	const PHRASE = 'La localité du client contient « – » (U+2013).';
+	const CLE = 'reminders-error-pdf-with-message';
 
-	it('ajoute le message du serveur au libellé, après « : »', () => {
-		expect(reminderFailureText({ errorCode: PDF, details: { message: PHRASE } })).toBe(
-			`${LIBELLE} : ${PHRASE}`,
+	/** La valeur d'une clé sur une seule ligne du catalogue de la locale. */
+	function valeur(locale: string, cle: string): string | undefined {
+		const texte = readFileSync(
+			join('../crates/kesh-i18n/locales', locale, 'messages.ftl'),
+			'utf-8',
 		);
+		const prefixe = `${cle} = `;
+		return texte
+			.split('\n')
+			.find((l) => l.startsWith(prefixe))
+			?.slice(prefixe.length);
+	}
+
+	it('joint le message du serveur au libellé par le gabarit de la langue de l’interface (#1108)', () => {
+		appels.length = 0;
+		expect(reminderFailureText({ errorCode: PDF, details: { message: PHRASE } })).toBe(
+			`${LIBELLE}\u00a0: ${PHRASE}`,
+		);
+		const appel = appels.find((a) => a.key === CLE);
+		expect(appel?.args).toEqual({ label: LIBELLE, message: PHRASE });
+	});
+
+	it('le gabarit des quatre catalogues : U+00A0 avant « : » en fr-CH seulement', () => {
+		expect(valeur('fr-CH', CLE)).toBe('{ $label }\u00a0: { $message }');
+		for (const locale of ['de-CH', 'it-CH', 'en-CH']) {
+			expect(valeur(locale, CLE), locale).toBe('{ $label }: { $message }');
+		}
 	});
 
 	it('rend le libellé seul quand le message manque, est vide, blanc ou n’est pas une chaîne', () => {
@@ -67,7 +101,7 @@ describe('reminderFailureText', () => {
 
 	it('garde un message balisé tel quel, en texte', () => {
 		expect(reminderFailureText({ errorCode: PDF, details: { message: '<b>gras</b>' } })).toBe(
-			`${LIBELLE} : <b>gras</b>`,
+			`${LIBELLE}\u00a0: <b>gras</b>`,
 		);
 	});
 });
