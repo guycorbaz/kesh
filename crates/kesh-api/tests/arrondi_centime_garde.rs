@@ -152,7 +152,7 @@ fn assert_liste_close(famille: &str, releve: &BTreeMap<String, usize>, attendu: 
     );
 }
 
-/// Famille 1, la liste close **après** la story 48-11 : 22 occurrences dans 8 fichiers, une
+/// Famille 1, la liste close **après** la story 48-11 : 25 occurrences dans 8 fichiers, une
 /// justification par fichier. Nombres écrits à la main.
 const PRECISIONS_ADMISES: &[(&str, usize)] = &[
     // La fonction commune : `{:.2}` sur la valeur **déjà arrondie** (`round_for_display`), la
@@ -175,8 +175,9 @@ const PRECISIONS_ADMISES: &[(&str, usize)] = &[
     // `Decimal`.
     ("kesh-qrbill/src/pdf.rs", 13),
     // `format_exchange_rate` (`.prec$`, précision jamais inférieure à l'échelle de la valeur :
-    // elle complète) et un `f32` de géométrie dans `mod tests`.
-    ("kesh-report/src/pdf.rs", 2),
+    // elle complète) et quatre `f32` de géométrie en millimètres dans `mod tests` (`{bord:.3}`,
+    // `{fin:.1}` et `{:.1}`, messages d'échec des tests de bords, story 71-3) : pas un `Decimal`.
+    ("kesh-report/src/pdf.rs", 5),
 ];
 
 /// Famille 2, la liste close : ni l'un ni l'autre n'affiche un montant.
@@ -227,7 +228,7 @@ fn sonde_positive_famille_2() {
     assert_eq!(compte(TRONCATURE, sonde), 2);
 }
 
-/// AC9 — famille 1 : 22 occurrences dans 8 fichiers, tout autre fichier compte 0.
+/// AC9 — famille 1 : 25 occurrences dans 8 fichiers, tout autre fichier compte 0.
 #[test]
 fn famille_1_precision_de_format() {
     let releve = par_fichier(PRECISION, &sources());
@@ -237,7 +238,7 @@ fn famille_1_precision_de_format() {
         PRECISIONS_ADMISES,
     );
     // Le total écrit à la main, pour que la liste ne soit pas sa propre source.
-    assert_eq!(releve.values().sum::<usize>(), 22);
+    assert_eq!(releve.values().sum::<usize>(), 25);
     assert_eq!(releve.len(), 8);
 }
 

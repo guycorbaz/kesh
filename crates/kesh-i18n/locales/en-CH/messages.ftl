@@ -4729,3 +4729,6 @@ tooltip-smtp-not-configured = E-mail sending is not configured (KESH_SMTP_* vari
 # --- Epic 71 — Story 71-4 (#1419, #1048): grouped-settlement and opening-balance notices ---
 reconciliation-group-rounding-pending = Rounding of { $amount }: it will be posted to the rounding account once one is designated.
 bank-accounts-opening-preview-zero-row = The amount must not be zero: a zero opening balance posts no entry.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = The IBAN of the primary bank account is a foreign IBAN (“{ $pays }”): the QR-bill accepts only Switzerland (CH) and Liechtenstein (LI). Correct it in Administration → Bank accounts.
+invoice-pdf-error-iban-is-qr-iban = The IBAN of the primary bank account is a QR-IBAN: enter it in the account's QR-IBAN field, not in the IBAN field (Administration → Bank accounts).

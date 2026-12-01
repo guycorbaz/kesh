@@ -1,6 +1,6 @@
 Société PME 46-3
 Bilan
-Période : 01.01.2026 31.12.2026
+Période : 01.01.2026  31.12.2026
 Devise CHF
 Actifs
 1020 Banque 20'433.00

@@ -4723,3 +4723,6 @@ tooltip-smtp-not-configured = Der E-Mail-Versand ist nicht konfiguriert (KESH_SM
 # --- Epic 71 — Story 71-4 (#1419, #1048) : Hinweise zur Sammelzahlung und zum Eröffnungssaldo ---
 reconciliation-group-rounding-pending = Rundung von { $amount }: Diese wird auf das Rundungskonto gebucht, sobald dieses bestimmt ist.
 bank-accounts-opening-preview-zero-row = Der Betrag darf nicht null sein: Ein Eröffnungssaldo von null erzeugt keine Buchung.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = Die IBAN des Hauptbankkontos ist eine ausländische IBAN («{ $pays }»): Die QR-Rechnung lässt nur die Schweiz (CH) und Liechtenstein (LI) zu. Korrigieren Sie sie unter Administration → Bankkonten.
+invoice-pdf-error-iban-is-qr-iban = Die IBAN des Hauptbankkontos ist eine QR-IBAN: Tragen Sie sie in das Feld QR-IBAN des Kontos ein, nicht in das Feld IBAN (Administration → Bankkonten).

@@ -774,6 +774,8 @@ fn les_replis_rust_suivent_le_catalogue() {
     const CARACTERE: &[(&str, &str)] = &[("{ $car }", "{car}"), ("{ $point }", "{point}")];
     const LONGUEUR: &[(&str, &str)] = &[("{ $max }", "{max}"), ("{ $got }", "{got}")];
     const PAYS: &[(&str, &str)] = &[("{ $code }", "{code}")];
+    // Story 71-3 (#1102) — le code pays d'un IBAN étranger, nommé `pays`.
+    const PAYS_IBAN: &[(&str, &str)] = &[("{ $pays }", "{pays}")];
     // Story 35-2b (#955, revue P1 B1) — le nombre de lignes du refus « trop de lignes ».
     const LIGNES: &[(&str, &str)] = &[("{ $count }", "{n}")];
     // Story 49-4a (#1364) — les lignes demandées et offertes du refus à la validation.
@@ -1093,6 +1095,8 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("invoice-pdf-error-too-long-other", 1, LONGUEUR),
                 ("invoice-pdf-error-iban-invalid", 1, &[]),
                 ("invoice-pdf-error-qr-iban-invalid", 1, &[]),
+                ("invoice-pdf-error-iban-foreign", 1, PAYS_IBAN),
+                ("invoice-pdf-error-iban-is-qr-iban", 1, &[]),
                 ("invoice-pdf-error-internal", 1, &[]),
                 ("invoice-pdf-error-amount-invalid", 1, &[]),
                 ("invoice-pdf-error-currency-invalid", 1, &[]),

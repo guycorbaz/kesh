@@ -608,6 +608,8 @@ pub(crate) fn map_qrbill_error(err: QrBillError) -> AppError {
     let cause = match &err {
         QrBillError::InvalidIban(_) => C::IbanInvalide,
         QrBillError::InvalidQrIban(_) => C::QrIbanInvalide,
+        QrBillError::IbanPaysNonAdmis(pays) => C::IbanEtranger { pays: pays.clone() },
+        QrBillError::QrIbanSansReference => C::IbanEstUnQrIban,
         // La QRR est calculée par Kesh, le payload SPC n'est lu qu'à l'import :
         // l'utilisateur ne corrige ni l'une ni l'autre.
         QrBillError::InvalidQrr(_) | QrBillError::InvalidPayload(_) => C::PanneInterne,
@@ -622,7 +624,12 @@ pub(crate) fn map_qrbill_error(err: QrBillError) -> AppError {
         // Défensif : `build_qrbill_inputs` contrôle le pays de chaque partie avant
         // (D7). `validate_country` suffixe le code d'une glose technique, retirée.
         QrBillError::InvalidCountry(c) => C::PaysInvalide {
-            code: c.split(" (").next().unwrap_or_default().to_string(),
+            code: c
+                .split(" (")
+                .next()
+                .unwrap_or_default()
+                .escape_debug()
+                .to_string(),
         },
         QrBillError::InvalidCharset { field, codepoint } => C::CaractereRefuse {
             champ: field,
@@ -690,6 +697,12 @@ pub(crate) enum CauseRefusPdf {
     IbanInvalide,
     /// Le QR-IBAN du compte principal.
     QrIbanInvalide,
+    /// L'IBAN du compte principal, bien formé, est d'un pays que la QR-facture
+    /// n'admet pas (seuls CH et LI le sont) ; porte le code pays (#1102).
+    IbanEtranger { pays: String },
+    /// Un QR-IBAN saisi au champ IBAN du compte principal, donc sans référence
+    /// QRR : la colonne QR-IBAN du compte est vide (#1102).
+    IbanEstUnQrIban,
     /// QRR, payload : une panne interne, que l'utilisateur ne corrige pas.
     PanneInterne,
     /// Le montant, hors des bornes de la QR-facture.
@@ -936,6 +949,17 @@ pub(crate) fn refus_pdf(cause: &CauseRefusPdf) -> RefusPdf {
             "invoice-pdf-error-qr-iban-invalid",
             "Le QR-IBAN du compte bancaire principal n'est pas valable pour la QR-facture. Corrigez-le dans Administration → Comptes bancaires.",
         ),
+        C::IbanEtranger { pays } => RefusPdf {
+            cle: "invoice-pdf-error-iban-foreign",
+            args: vec![("pays", pays.clone())],
+            repli: format!(
+                "L'IBAN du compte bancaire principal est un IBAN étranger (« {pays} ») : la QR-facture n'admet que la Suisse (CH) et le Liechtenstein (LI). Corrigez-le dans Administration → Comptes bancaires."
+            ),
+        },
+        C::IbanEstUnQrIban => sans_argument(
+            "invoice-pdf-error-iban-is-qr-iban",
+            "L'IBAN du compte bancaire principal est un QR-IBAN : saisissez-le dans le champ QR-IBAN du compte, non dans le champ IBAN (Administration → Comptes bancaires).",
+        ),
         C::PanneInterne => sans_argument(
             "invoice-pdf-error-internal",
             "La QR-facture n'a pas pu être construite (erreur interne, non corrigeable depuis l'écran). Contactez l'administrateur.",
@@ -1039,7 +1063,7 @@ fn pays_iso(partie: Partie, code: &str) -> Result<(), AppError> {
     }
     Err(refus(CauseRefusPdf::PaysDeLaPartie {
         partie,
-        code: code.to_string(),
+        code: code.escape_debug().to_string(),
     }))
 }
 
@@ -1882,6 +1906,16 @@ mod tests {
                 "invoice-pdf-error-qr-iban-invalid",
                 vec![],
             ),
+            (
+                C::IbanEtranger { pays: "DE".into() },
+                "invoice-pdf-error-iban-foreign",
+                vec!["pays"],
+            ),
+            (
+                C::IbanEstUnQrIban,
+                "invoice-pdf-error-iban-is-qr-iban",
+                vec![],
+            ),
             (C::PanneInterne, "invoice-pdf-error-internal", vec![]),
             (
                 C::MontantInvalide,
@@ -2033,9 +2067,10 @@ mod tests {
                 par_champ += 1;
             }
         }
-        // AC8 : 27 clés par champ, 3 replis par raison, 9 causes sans champ, 3 reprises.
+        // AC8 : 27 clés par champ, 3 replis par raison, 11 causes sans champ (dont
+        // les deux refus d'IBAN de la 71-3), 3 reprises.
         assert_eq!(par_champ, 27);
-        assert_eq!(cles.len(), 42, "{cles:?}");
+        assert_eq!(cles.len(), 44, "{cles:?}");
     }
 
     /// D4 — le caractère s'écrit par `escape_debug` (un saut de ligne en `\n`, deux
@@ -2072,6 +2107,11 @@ mod tests {
         for (erreur, cause) in [
             (QrBillError::InvalidIban("x".into()), C::IbanInvalide),
             (QrBillError::InvalidQrIban("x".into()), C::QrIbanInvalide),
+            (
+                QrBillError::IbanPaysNonAdmis("DE".into()),
+                C::IbanEtranger { pays: "DE".into() },
+            ),
+            (QrBillError::QrIbanSansReference, C::IbanEstUnQrIban),
             (QrBillError::InvalidQrr("x".into()), C::PanneInterne),
             (QrBillError::InvalidPayload("x".into()), C::PanneInterne),
             (QrBillError::InvalidAmount("x".into()), C::MontantInvalide),
@@ -2149,5 +2189,164 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **#1103 (D3, AC5)** — le code pays refusé se lit échappé, dans le refus de
+    /// `pays_iso` ; un code ordinaire se lit comme avant.
+    #[test]
+    fn le_code_pays_refuse_est_echappe() {
+        let message = |code: &str| match pays_iso(Partie::Client, code) {
+            Err(AppError::InvoiceNotPdfReady(m)) => m,
+            autre => panic!("{autre:?}"),
+        };
+        let m = message("C\u{200B}");
+        assert!(m.contains("C\\u{200b}"), "{m}");
+        assert!(!m.contains('\u{200B}'), "{m}");
+        assert!(message("SU").contains("« SU »"));
+        // Le bras défensif de `map_qrbill_error` (code taillé d'une glose).
+        let AppError::InvoiceNotPdfReady(m) =
+            map_qrbill_error(QrBillError::InvalidCountry("C\u{200B} (non ISO)".into()))
+        else {
+            panic!("refus attendu")
+        };
+        assert!(m.contains("C\\u{200b}") && !m.contains('\u{200B}'), "{m}");
+    }
+
+    /// Champs que `refus_pdf` rend volontairement par le repli `-other`, avec la
+    /// raison : `billing_information` est toujours `None` dans Kesh ; la
+    /// communication est tronquée à 140 caractères par `build_qrbill_inputs`, son
+    /// refus « trop long » est inatteignable (son refus de caractère, lui, a sa clé).
+    /// Toute autre entrée serait un défaut de la table de `refus_pdf`.
+    const CHAMPS_AU_REPLI_VOULU: &[(&str, Repli, &str)] = &[
+        ("billing_information", Repli::Toujours, "jamais renseigné"),
+        (
+            "unstructured_message",
+            Repli::TropLongSeulement,
+            "trop long : tronqué avant",
+        ),
+    ];
+
+    /// Quels refus d'un champ retombent volontairement sur le repli `-other`.
+    #[derive(Clone, Copy)]
+    enum Repli {
+        /// Tous les refus du champ.
+        Toujours,
+        /// Seul le refus « trop long ».
+        TropLongSeulement,
+    }
+
+    fn donnees_qr_valides() -> kesh_qrbill::QrBillData {
+        use kesh_qrbill::{Address, AddressType, Currency, QrBillData, Reference};
+        let adresse = |t| Address {
+            address_type: t,
+            name: "Robert Schneider SA".into(),
+            line1: "Rue du Lac".into(),
+            line2: "1268".into(),
+            postal_code: "2501".into(),
+            town: "Biel".into(),
+            country: "CH".into(),
+        };
+        QrBillData {
+            creditor_iban: "CH9300762011623852957".into(),
+            creditor: adresse(AddressType::Structured),
+            ultimate_debtor: Some(adresse(AddressType::Structured)),
+            amount: Some(dec!(100.00)),
+            currency: Currency::Chf,
+            reference: Reference::None,
+            unstructured_message: Some("Facture test".into()),
+            billing_information: None,
+        }
+    }
+
+    fn adresse_de(d: &mut kesh_qrbill::QrBillData, creancier: bool) -> &mut kesh_qrbill::Address {
+        if creancier {
+            &mut d.creditor
+        } else {
+            d.ultimate_debtor.as_mut().unwrap()
+        }
+    }
+
+    /// **#1101 (D7, AC7)** — chaque champ que `kesh_qrbill::validate` refuse (vide,
+    /// trop long, caractère refusé) passe par `map_qrbill_error` et obtient une clé
+    /// propre, jamais le repli `-other` : renommer un champ dans `validation.rs`
+    /// fait rougir ce test. La liste des champs se tire de ce que `validate` rend.
+    #[test]
+    fn chaque_champ_refuse_par_validate_a_sa_cle_propre() {
+        use kesh_qrbill::QrBillData;
+        type Muteur = Box<dyn Fn(&mut QrBillData, String)>;
+        let mut muteurs: Vec<(&str, Muteur)> = Vec::new();
+        for partie in ["creditor", "debtor"] {
+            let creancier = partie == "creditor";
+            muteurs.push((
+                "name",
+                Box::new(move |d, v| adresse_de(d, creancier).name = v),
+            ));
+            muteurs.push((
+                "line1",
+                Box::new(move |d, v| adresse_de(d, creancier).line1 = v),
+            ));
+            muteurs.push((
+                "line2",
+                Box::new(move |d, v| adresse_de(d, creancier).line2 = v),
+            ));
+            muteurs.push((
+                "postal",
+                Box::new(move |d, v| adresse_de(d, creancier).postal_code = v),
+            ));
+            muteurs.push((
+                "town",
+                Box::new(move |d, v| adresse_de(d, creancier).town = v),
+            ));
+        }
+        muteurs.push(("message", Box::new(|d, v| d.unstructured_message = Some(v))));
+        let message = |e: QrBillError| match map_qrbill_error(e) {
+            AppError::InvoiceNotPdfReady(m) => m,
+            autre => panic!("{autre:?}"),
+        };
+        let mut champs = std::collections::BTreeSet::new();
+        for (_, muter) in &muteurs {
+            for valeur in [String::new(), "x".repeat(300), "a\u{2013}b".to_string()] {
+                let mut d = donnees_qr_valides();
+                muter(&mut d, valeur.clone());
+                let Err(erreur) = kesh_qrbill::validate(&d) else {
+                    continue; // valeur admise pour ce champ (message vide, par exemple)
+                };
+                let (champ, autre) = match &erreur {
+                    QrBillError::FieldEmpty(f) => {
+                        (*f, QrBillError::FieldEmpty("billing_information"))
+                    }
+                    QrBillError::FieldTooLong { field, max, got } => (
+                        *field,
+                        QrBillError::FieldTooLong {
+                            field: "billing_information",
+                            max: *max,
+                            got: *got,
+                        },
+                    ),
+                    QrBillError::InvalidCharset { field, codepoint } => (
+                        *field,
+                        QrBillError::InvalidCharset {
+                            field: "billing_information",
+                            codepoint: *codepoint,
+                        },
+                    ),
+                    autre => panic!("refus inattendu : {autre:?}"),
+                };
+                champs.insert(champ);
+                let trop_long = matches!(erreur, QrBillError::FieldTooLong { .. });
+                if CHAMPS_AU_REPLI_VOULU.iter().any(|(c, repli, _)| {
+                    *c == champ && (trop_long || matches!(repli, Repli::Toujours))
+                }) {
+                    continue;
+                }
+                assert_ne!(
+                    message(erreur),
+                    message(autre),
+                    "le champ « {champ} » retombe sur le repli `-other`"
+                );
+            }
+        }
+        // Le jeu rendu par `validate` : créancier, débiteur et message.
+        assert!(champs.len() >= 11, "champs vus : {champs:?}");
     }
 }

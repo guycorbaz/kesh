@@ -4804,3 +4804,6 @@ tooltip-smtp-not-configured = L'envoi d'e-mails n'est pas configuré (variables 
 # --- Epic 71 — Story 71-4 (#1419, #1048) : avis du règlement groupé et du solde d'ouverture ---
 reconciliation-group-rounding-pending = Arrondi de { $amount } : il sera passé au compte d’arrondi dès que celui-ci sera désigné.
 bank-accounts-opening-preview-zero-row = Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = L'IBAN du compte bancaire principal est un IBAN étranger (« { $pays } ») : la QR-facture n'admet que la Suisse (CH) et le Liechtenstein (LI). Corrigez-le dans Administration → Comptes bancaires.
+invoice-pdf-error-iban-is-qr-iban = L'IBAN du compte bancaire principal est un QR-IBAN : saisissez-le dans le champ QR-IBAN du compte, non dans le champ IBAN (Administration → Comptes bancaires).
