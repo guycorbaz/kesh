@@ -203,6 +203,15 @@ async fn usable_fee_income_account(
 /// Absent ou inutilisable → [`DbError::DunningFeeAccountNotConfigured`]. ⛔ Jamais de
 /// repli sur un compte déduit. Que ce compte ne soit pas la créance se vérifie par
 /// l'appelant (`refuse_if_claim_account`, rôle `DunningFeeIncome`).
+///
+/// **Ordres de verrous** (revue P1, LOW 6, assumés) : le règlement groupé et
+/// `accept_one_invoice` prennent ce compte `FOR UPDATE` **avant** l'`UPDATE
+/// invoices`, alors que `settle_invoice` prend la facture d'abord — le même motif
+/// existe déjà avec le compte d'arrondi. Et le changement de devise d'un compte
+/// prend `company_dunning_settings` en partage après le compte, alors que `update`
+/// prend les réglages puis le compte. Dans les deux cas MariaDB détecte
+/// l'interblocage : l'une des deux transactions est rejouée ou refusée, jamais
+/// bloquée ni écrite à moitié.
 pub async fn fee_income_account_for_write(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,

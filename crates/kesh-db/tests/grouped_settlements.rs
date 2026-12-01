@@ -3425,6 +3425,59 @@ async fn s671_the_ceiling_only_sees_the_residual_gap(pool: MySqlPool) {
     assert_eq!(done.fees, dec!(20.00));
 }
 
+/// Revue P1 (LOW 1), **limite documentée** — l'excédent du groupe se calcule sur la
+/// **somme des restes bruts** (quatre décimales), arrondie une fois au centime, non
+/// sur la somme des restes arrondis un à un. Deux factures à `10.0040` (chacune
+/// réclamée `10.00` par sa QR), 20.00 de frais sur l'une, payées 40.00 : `d = 40 −
+/// 20.008 = 19.992`, donc **19.99** de frais encaissés et non 20.00. La différence
+/// d'un centime reste dans les livres (le reste brut `0.002` au compte d'arrondi,
+/// l'écriture équilibrée) ; elle laisse **0.01** de frais « non encaissés » sur une
+/// facture soldée, qui ne s'encaissera jamais (reste dû nul). Ni perte de somme ni
+/// écriture déséquilibrée : le centime se déplace de l'arrondi au produit des frais.
+/// Ce test fige le comportement ; le changer serait une décision de règle de groupe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_group_fees_follow_the_sum_of_raw_dues_not_of_rounded_dues(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let arrondi = designate_rounding_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let a = facture(&pool, &m, "FQ-A", dec!(10.0040), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FQ-B", dec!(10.0040), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let bt = transaction(&pool, &m, dec!(40.00), jour(6, 15)).await;
+    let done = regler(&pool, &m, bt, &[a, b], None)
+        .await
+        .expect("la différence est un arrondi : aucun compte d'écart");
+    assert_eq!(done.fees, dec!(19.99), "19.99, non 20.00");
+    assert_eq!(part_de_frais(&pool, a).await, dec!(19.99));
+    let ecriture = lignes(&pool, done.journal_entry_id).await;
+    let debit: Decimal = ecriture.iter().map(|l| l.1).sum();
+    let credit: Decimal = ecriture.iter().map(|l| l.2).sum();
+    assert_eq!(debit, dec!(40.00));
+    assert_eq!(debit, credit, "l'écriture est équilibrée : {ecriture:?}");
+    assert!(
+        ecriture
+            .iter()
+            .any(|l| l.0 == fee_account && l.2 == dec!(19.99)),
+        "{ecriture:?}"
+    );
+    // Le reste sous le centime (0.002) va au compte d'arrondi.
+    assert!(
+        ecriture.iter().any(|l| l.0 == arrondi),
+        "ligne d'arrondi : {ecriture:?}"
+    );
+    assert_eq!(reste(&pool, a).await, Decimal::ZERO);
+    assert_eq!(reste(&pool, b).await, Decimal::ZERO);
+    // Le centime de frais restant ne s'encaissera jamais : la facture est soldée.
+    let restant = invoice_reminders::unpaid_fees(&pool, m.s.company_id, a)
+        .await
+        .unwrap();
+    assert_eq!(restant, dec!(0.01));
+}
+
 /// AC 7 (h) — l'annulation du groupe contre-passe tout, retire `fee_amount`, et le
 /// rappel redevient annulable (D12).
 #[sqlx::test(migrations = "./test-schema")]

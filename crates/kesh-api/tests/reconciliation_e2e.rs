@@ -12540,3 +12540,84 @@ async fn a_settled_fee_invoice_cannot_be_collected_twice(pool: MySqlPool) {
             .unwrap();
     assert_eq!(collected, dec!(20.00));
 }
+
+/// AC 8 (revue P1, M-2) — l'annulation d'un rapprochement **isolé** à frais : la
+/// contre-passation est entière (créance, banque, produit des frais), le règlement
+/// et sa part de frais disparaissent, la facture est de nouveau à régler, et les
+/// frais redeviennent encaissables (le même paiement `R + F` s'accepte à nouveau,
+/// pour `Σ fee_amount = F`, non `2 F`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cancelling_a_fee_reconciliation_gives_the_fees_back(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "FraisE", "CH4431999123000889012", Role::Comptable).await;
+    ensure_fiscal_year_today(&pool, ctx.company_id).await;
+    let fee_account = designate_fee_account_671(&pool, ctx.company_id).await;
+    let (inv_id, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "F-2026-0678",
+        &[(dec!(120.00), "F-2026-0678", "")],
+    )
+    .await;
+    add_reminder_671(&pool, ctx.company_id, inv_id, 2, dec!(20.00)).await;
+    let app = spawn_app(pool.clone()).await;
+
+    let receivable_before = receivable_balance(&pool, ctx.receivable_account_id).await;
+    let body = post_accept_one(&app, &ctx, tx_ids[0], inv_id).await;
+    assert_eq!(body["accepted"].as_array().map(Vec::len), Some(1), "{body}");
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        Decimal::ZERO
+    );
+    assert_eq!(
+        credit_minus_debit_671(&pool, fee_account).await,
+        dec!(20.00)
+    );
+
+    let (st, done) = cancel_reco(&app, &ctx.jwt, tx_ids[0]).await;
+    assert_eq!(st, 200, "{done:?}");
+    // Rien ne reste du règlement ni de sa part de frais ; la facture est à régler.
+    assert_eq!(settlements_and_paid_at(&pool, inv_id).await, (0, None));
+    let collected: Decimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(fee_amount), 0) FROM invoice_settlements WHERE invoice_id = ?",
+    )
+    .bind(inv_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(collected, Decimal::ZERO);
+    // La contre-passation est entière : la créance est rétablie, le produit annulé.
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        receivable_before
+    );
+    assert_eq!(
+        credit_minus_debit_671(&pool, fee_account).await,
+        Decimal::ZERO
+    );
+
+    // Les frais sont de nouveau encaissables, une seule fois.
+    let again = post_accept_one(&app, &ctx, tx_ids[0], inv_id).await;
+    assert_eq!(
+        again["accepted"].as_array().map(Vec::len),
+        Some(1),
+        "{again}"
+    );
+    let collected: Decimal =
+        sqlx::query_scalar("SELECT SUM(fee_amount) FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(inv_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(collected, dec!(20.00));
+}
+
+/// `crédit − débit` cumulé d'un compte (toutes écritures, contre-passations comprises).
+async fn credit_minus_debit_671(pool: &MySqlPool, account_id: i64) -> Decimal {
+    sqlx::query_scalar::<_, Decimal>(
+        "SELECT COALESCE(SUM(credit) - SUM(debit), 0) FROM journal_entry_lines WHERE account_id = ?",
+    )
+    .bind(account_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}

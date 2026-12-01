@@ -1257,3 +1257,42 @@ async fn the_type_stays_checked_for_a_historical_field_only(pool: MySqlPool) {
         "{refused}"
     );
 }
+
+/// Story 67-1a, revue P1 (M-2), AC 12 — le compte de produit des frais de rappel
+/// (réglage de `company_dunning_settings`, hors des dix de facturation) est gardé
+/// à l'archivage **par l'API** : 409 qui le nomme (`dunningFeeIncome`), compte
+/// intact ; confirmé, il s'archive et la trace le nomme.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn the_dunning_fee_income_account_is_guarded_at_archive(pool: MySqlPool) {
+    let (app, seeded) = setup(&pool).await;
+    let id = new_account(&pool, seeded.company_id, "3490", "Revenue").await;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(id)
+    .bind(seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let resp = app.archive(id, json!({ "version": 1 })).await;
+    assert_eq!(resp.status(), 409);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "ACCOUNT_DESIGNATED_IN_SETTINGS");
+    assert_eq!(settings_of(&body), vec!["dunningFeeIncome".to_string()]);
+    assert_eq!(account_state(&pool, id).await, (true, 1));
+
+    let resp = app
+        .archive(id, json!({ "version": 1, "confirmDesignated": true }))
+        .await;
+    assert_eq!(resp.status(), 200);
+    let details = audit_details(&pool, "account", id, "account.archived")
+        .await
+        .expect("details_json");
+    assert_eq!(details["designatedSettings"], json!(["dunningFeeIncome"]));
+}

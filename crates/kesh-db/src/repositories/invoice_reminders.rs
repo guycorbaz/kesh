@@ -77,6 +77,13 @@ pub async fn list_all_by_company(
 /// déguisé). Non scopée par société : la jointure se fait sur une facture déjà
 /// scopée. **Prérequis : la facture sous l'alias `i`.** Une facture sans rappel n'a
 /// pas de ligne : lire `COALESCE(uf.unpaid_fees, 0)`.
+///
+/// **Coût assumé** (revue P1, LOW 5) : les tables dérivées agrègent les rappels et
+/// les règlements de **toutes les sociétés** à chaque requête qui les joint ; le
+/// résultat est juste (jointure par `invoice_id`), seul le coût grandit avec le
+/// nombre total de rappels de l'installation. Aucune société n'est scopée ici, pour
+/// garder une constante sans paramètre liée aux trois sites. À scoper (`company_id`
+/// dans les deux agrégats) si une installation héberge un jour beaucoup de sociétés.
 pub const UNPAID_FEES_JOIN_SQL: &str = "LEFT JOIN (SELECT f.invoice_id, \
          GREATEST(f.fees - COALESCE(c.collected, 0), 0) AS unpaid_fees \
      FROM (SELECT r.invoice_id, SUM(r.fee_amount) AS fees \
@@ -430,6 +437,12 @@ pub async fn insert_after_invoice_lock_in_tx(
 /// idempotent, hors du refus. Un rappel à frais qui s'annule change ce que la
 /// facture peut encaisser : `invoices.version` monte, pour que l'acceptation d'un
 /// rapprochement lue sur son instantané soit refusée (invariant du règlement).
+///
+/// **Cas limite assumé** (revue P1, LOW 9) : annuler un **dernier rappel à frais
+/// nuls** quand le précédent du niveau valait davantage **relève** les frais non
+/// encaissés (`F` remonte) sans monter la version. C'est le sens sûr : une
+/// acceptation lue avant refuse (montant exact non atteint) ou envoie l'excédent à
+/// l'écart sous plafond ; elle n'encaisse jamais plus que ce qui est dû.
 ///
 /// Facture ou rappel absents, ou d'une autre société/facture : `NotFound`.
 /// Rend `true` si le rappel vient d'être annulé.
