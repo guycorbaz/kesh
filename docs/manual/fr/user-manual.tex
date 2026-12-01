@@ -3492,8 +3492,8 @@ Le format CSV n'étant pas standardisé, chaque banque propose son propre format
 
 \begin{itemize}
     \item le \textbf{nom} du profil (ex. « UBS CHF Compte courant »), de 100 caractères au plus ;
-    \item le \textbf{motif de nom de fichier} (expression régulière, facultative, 200 caractères au plus) : un fichier dont le nom y répond est reconnu d'office par ce profil ;
-    \item le \textbf{format de date} (ex. \texttt{\%d.\%m.\%Y} ou \texttt{\%Y-\%m-\%d}), de 50 caractères au plus ;
+    \item le \textbf{motif de nom de fichier} (expression régulière, facultative, 200 octets au plus : un caractère accentué en compte deux) : un fichier dont le nom y répond est reconnu d'office par ce profil ;
+    \item le \textbf{format de date} (ex. \texttt{\%d.\%m.\%Y} ou \texttt{\%Y-\%m-\%d}), de 50 octets au plus ;
     \item les \textbf{séparateurs} de champs (point-virgule, virgule, tabulation) et de décimales (point ou virgule) ;
     \item l'\textbf{encodage} : UTF-8, ISO-8859-1, ou détection automatique ;
     \item les \textbf{lignes à ignorer avant les données}, de 0 à 20, \textbf{ligne de titres comprise}. Seules les lignes \emph{non vides} comptent : une ligne vide (aucun caractère) est sautée par le lecteur et n'entre pas dans le compte, alors qu'une ligne faite d'espaces ou de points-virgules compte ;
@@ -4160,7 +4160,7 @@ Dès qu'un écart existe, un sélecteur \emph{Compte de l'écart} apparaît sous
 Cas d'usage : un prélèvement de carte de crédit de CHF 480 couvre des frais de déplacement, des fournitures et un abonnement, à imputer sur trois comptes de charges.
 
 \begin{enumerate}
-    \item Cliquer sur \emph{Éclater} sur la ligne de la transaction. Les fenêtres de rapprochement (liste des propositions, éclatement, rattachement à une écriture) montrent les montants à \textbf{deux décimales}, avec l'\textbf{apostrophe des milliers} (\texttt{-1'450.00}, \texttt{612.30}) ; un montant plus fin que le centime garde ses décimales.
+    \item Cliquer sur \emph{Éclater} sur la ligne de la transaction. Les fenêtres de rapprochement (liste des propositions, éclatement, rattachement à une écriture) montrent les montants à \textbf{deux décimales}, avec l'\textbf{apostrophe des milliers} (\texttt{-1’450.00}, \texttt{612.30}) ; un montant plus fin que le centime garde ses décimales.
     \item Saisir les lignes~: pour chacune, un \textbf{compte} --- choisi dans le même sélecteur que l'écriture manuelle (tout compte actif et imputable, sauf celui de la banque~; l'avis débiteurs ou créanciers s'affiche sous la ligne concernée) ---, un montant, une description (200 caractères au plus, \textbf{refusée, jamais coupée} si elle est plus longue, même collée) et, au besoin, un compte analytique. Deux lignes au moins, cinquante au plus~; la somme doit égaler le montant de la transaction. Un montant s'écrit en chiffres, avec un point ou une virgule décimale, l'apostrophe des milliers (\texttt{1'200.50}) et deux décimales au plus --- la saisie en admet jusqu'à quatre, les zéros au-delà de deux étant admis (\texttt{60.0000} vaut \texttt{60.00}) ---, sans signe ni espace, pas même en tête ou en fin de saisie~; un montant ambigu (\texttt{1.234}, qui peut se lire mille deux cent trente-quatre), illisible ou plus fin que le centime est signalé.
     \item Cliquer sur \emph{Éclater}. Le bouton reste grisé tant qu'une ligne est incomplète ou que la somme n'égale pas le montant~; le message sous les lignes dit alors ce qui manque~: le compte ou le montant de quelle ligne, ou, quand toutes les lignes sont lues, la somme que les montants doivent atteindre et l'écart actuel. L'indicateur au-dessus constate l'état («~Balance non équilibrée --- attendu \ldots, écart \ldots~», l'écart étant «~non calculable~» tant qu'une ligne n'a pas de montant lu), puis dit «~Balance équilibrée~» et le montant quand la somme est juste.
 \end{enumerate}
