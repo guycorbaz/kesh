@@ -124,7 +124,7 @@ fusions : non touchés ici.
 Restent à ouvrir en issues (liste hors dépôt) : 39-11a L2 et L8 (numéro de ligne après une ligne vide, ordre des 100
 erreurs) ; 39-11b P3 (rognage du libellé) ; 39-11a2 (même identifiant deux fois dans le même sens) ; 39-11c P1 L5, L8,
 L9, M1 ; 39-11e P1 L3 ; 39-14 (`json.paypal.or(json.wise)`) ; 39-11d2 (avertissement d'annulation d'un groupe) ; 39-11d
-(garde des codes traduits), 39-11d P2 L1 et L2 ; intégration 39/40 (chaîne Stripe → Wise sans test).
+(garde des codes traduits), 39-11d P2 L1 et L2 ; intégration 39/40 (chaîne Stripe → Wise sans test). *(Annoté le 2026-11-30 : ouvertes, dans l'ordre : 39-11a L2 E39-01 (#1611), L8 E39-02 (#1612) ; 39-11b P3 E39-04 (#1614) ; 39-11a2 E39-05 (#1616) ; 39-11c P1 L5 E39-07 (#1618), L8 E39-08 (#1619), L9 E39-09 (#1620), M1 E39-10 (#1621) ; 39-11e P1 L3 E39-11 (#1622) ; 39-14 E39-12 (#1623) ; 39-11d2 E39-13 (#1624) ; 39-11d E39-14 (#1625), P2 L1 E39-15 (#1626), L2 E39-16 (#1627) ; intégration 39/40 E39-17 (#1628).)*
 
 ## Note de version
 
