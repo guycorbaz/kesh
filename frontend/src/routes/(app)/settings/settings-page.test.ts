@@ -13,7 +13,8 @@ import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		fallback.replace(/\{ \$(\w+) \}/g, (m, k: string) => (args && k in args ? String(args[k]) : m)),
 }));
 const notifySuccessMock = vi.fn();
 vi.mock('$lib/shared/utils/notify', () => ({
@@ -247,6 +248,14 @@ describe('page Paramètres — erreurs du verrou de période (Story 28-2, A1/A2)
 	it('A2 — déverrouillage en échec imprévu → le générique', async () => {
 		const erreur = await deverrouiller(new Error('boom'));
 		expect(erreur.textContent).toBe('Erreur inattendue.');
+	});
+
+	it('#1789 — la date du verrou s’affiche au format suisse, jamais en ISO', async () => {
+		fetchCompanyCurrentMock.mockResolvedValue(verrouillee());
+		const { findByTestId } = render(Page);
+		const section = await findByTestId('settings-books-lock');
+		expect(section.textContent).toContain('Livres verrouillés jusqu\'au 31.03.2026 inclus.');
+		expect(section.textContent).not.toContain('2026-03-31');
 	});
 });
 
@@ -1423,8 +1432,8 @@ describe('page Paramètres — nom de la société (Story v0190-nom-societe)', (
 	});
 
 	// Revue P1 (E3, C-v0190c-25) : la longueur se refuse ici, sans appel ; la saisie reste.
-	// Le mock d'`i18nMsg` rend le repli sans l'interpoler : les nombres du message se
-	// vérifient dans l'E2E (`company-name.spec.ts`), où la vraie fonction les pose.
+	// Le mock d'`i18nMsg` interpole le repli (story 71-1c) ; les nombres du message se
+	// vérifient aussi dans l'E2E (`company-name.spec.ts`), où la vraie fonction les pose.
 	it('71 caractères (un nom collé) : refus local, aucun appel, la saisie reste entière', async () => {
 		connecter('Admin');
 		fetchCompanyCurrentMock.mockResolvedValue(societe());

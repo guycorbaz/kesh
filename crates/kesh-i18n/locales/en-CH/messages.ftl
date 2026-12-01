@@ -656,7 +656,7 @@ invoices-format-error-bad-chars = The format contains disallowed characters
 invoices-format-error-bad-padding = Invalid padding {"{"}SEQ:{ $n }{"}"} — must be between 1 and { $max }
 invoices-format-error-unknown-placeholder = Unknown placeholder: {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = The format must contain at least one known placeholder ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = The format would produce a { $len }-character number (max { $max })
+invoices-format-error-rendered-too-long = The format would produce a { $len }-byte number (max { $max })
 invoice-new-title = New invoice
 invoice-edit-title = Edit invoice
 invoice-edit-forbidden = Your role does not allow editing an invoice.
@@ -4725,3 +4725,7 @@ settings-email-test-outcome-unknown = The result of the test is unknown: the e-m
 settings-email-test-rate-limited = A test has just been sent; wait about thirty seconds before trying again.
 settings-email-test-error-generic = The test could not be processed: no result is asserted. Try again, or read the Kesh log.
 tooltip-smtp-not-configured = E-mail sending is not configured (KESH_SMTP_* variables) — see the administrator manual.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048): grouped-settlement and opening-balance notices ---
+reconciliation-group-rounding-pending = Rounding of { $amount }: it will be posted to the rounding account once one is designated.
+bank-accounts-opening-preview-zero-row = The amount must not be zero: a zero opening balance posts no entry.

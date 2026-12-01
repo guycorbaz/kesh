@@ -131,6 +131,21 @@
 	let formOpeningAmount = $state('');
 	let formOpeningSide = $state<OpeningBalanceSide>('debit');
 	let openingError = $state<string | null>(null);
+	/**
+	 * Story 71-4 (#1072) — le message de refus du montant posé à `formError` par la création ;
+	 * `formError` ne s'efface à la saisie que s'il lui est égal (un refus de carte, de QR-IBAN
+	 * ou du serveur reste).
+	 */
+	let formAmountRefusal = $state<string | null>(null);
+	/** Story 71-4 (#1048) — la saisie du montant se lit « zéro » (0, 0,00, +0, -0…). */
+	const openingZero = $derived(/^0+(\.0+)?$/.test(openingAmountPayload(formOpeningAmount) ?? ''));
+
+	/** Story 71-4 (#1072) — corriger le montant ou le sens efface le refus né de sa lecture. */
+	function clearOpeningRefusals() {
+		openingError = null;
+		if (formAmountRefusal !== null && formError === formAmountRefusal) formError = null;
+		formAmountRefusal = null;
+	}
 
 	// La présélection suit le compte lié choisi — elle ne relit pas `accounts`
 	// d'elle-même (un rechargement ne défait pas un choix fait à la main).
@@ -391,6 +406,7 @@
 		formOpeningAmount = '';
 		formOpeningSide = 'debit';
 		openingError = null;
+		formAmountRefusal = null;
 		formProvider = null;
 		formProviderAccount = '';
 		formFeeAccountId = null;
@@ -425,6 +441,14 @@
 		}
 	}
 
+	/** Story 71-4 (#1048) — le refus d'un solde nul au dialogue de ligne (aperçu et garde de confirmation). */
+	function openingZeroRowMessage(): string {
+		return i18nMsg(
+			'bank-accounts-opening-preview-zero-row',
+			"Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture.",
+		);
+	}
+
 	/**
 	 * Story 34-2 (#533, AC-7) — ouvre le dialogue « Saisir le solde d'ouverture »
 	 * d'un compte ouvert et lié ; le sens est présélectionné par le type du compte lié.
@@ -439,7 +463,8 @@
 	/**
 	 * Story 34-2 (#533, AC-6, AC-7) — passe l'écriture d'ouverture d'un compte
 	 * existant. Le refus du serveur (compte mouvementé, aucun exercice ouvert…)
-	 * reste affiché dans le dialogue.
+	 * s'affiche dans le dialogue ; il s'efface à la première frappe dans le montant ou au
+	 * changement du sens (`clearOpeningRefusals`, D5 de la story 71-4).
 	 */
 	async function confirmOpeningBalance(id: number) {
 		openingError = null;
@@ -448,6 +473,12 @@
 		const refusal = openingAmountRefusal(reading.kind);
 		if (refusal !== null || reading.payload === undefined) {
 			openingError = refusal;
+			return;
+		}
+		// Story 71-4 (#1048) : la route dédiée refuse un montant nul (`OPENING_COMPLEMENT_INVALID_AMOUNT`) ;
+		// garde de défense, le bouton étant déjà désactivé pour une saisie nulle.
+		if (openingZero) {
+			openingError = openingZeroRowMessage();
 			return;
 		}
 		const amount = reading.payload;
@@ -719,6 +750,7 @@
 			const refusal = openingAmountRefusal(opening.kind);
 			if (refusal !== null) {
 				formError = refusal;
+				formAmountRefusal = refusal;
 				return;
 			}
 		}
@@ -994,6 +1026,7 @@
 		<Input
 			id="{prefix}-opening-amount"
 			bind:value={formOpeningAmount}
+			oninput={clearOpeningRefusals}
 			inputmode="decimal"
 			placeholder="0.00"
 			data-testid="{prefix}-opening-amount"
@@ -1004,6 +1037,7 @@
 		<select
 			id="{prefix}-opening-side"
 			bind:value={formOpeningSide}
+			onchange={clearOpeningRefusals}
 			class="rounded border border-border px-3 py-2 text-sm"
 			data-testid="{prefix}-opening-side"
 		>
@@ -1020,7 +1054,10 @@
 		<!-- Revue P1 (B-1) — le montant tel qu'il sera écrit, avant le geste. Passe de textes
 		     de la 0.17.6 (#1027) : un montant nul n'écrit rien, et l'aperçu le dit. -->
 		<p class="mt-1 text-sm font-medium text-text" data-testid="{prefix}-opening-preview">
-			{#if /^0+(\.0+)?$/.test(openingAmountPayload(formOpeningAmount) ?? '')}
+			{#if openingZero && prefix === 'row'}
+				<!-- Story 71-4 (#1048) : la route dédiée du dialogue de ligne refuse un solde nul. -->
+				{openingZeroRowMessage()}
+			{:else if openingZero}
 				{i18nMsg(
 					'bank-accounts-opening-preview-zero',
 					"Montant nul : aucune écriture d'ouverture ne sera passée.",
@@ -1742,7 +1779,7 @@
 										<div class="mt-4 flex gap-2">
 											<Button
 												onclick={() => confirmOpeningBalance(ba.id)}
-												disabled={submitting}
+												disabled={submitting || openingZero}
 												data-testid="opening-confirm-button"
 											>
 												{i18nMsg('bank-accounts-opening-dialog-confirm', "Passer l'écriture")}

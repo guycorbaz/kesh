@@ -76,7 +76,7 @@ test('un client choisi avant la fin du chargement du client d’origine n’est 
 	);
 
 	await page.goto(`/invoices/${idFacture}/edit`);
-	const champ = page.getByRole('combobox', { name: /Rechercher un contact/ });
+	const champ = page.locator('#invoice-contact');
 	await expect(champ).toBeVisible();
 	await expect(champ).toHaveValue('');
 
@@ -109,5 +109,5 @@ test('un client choisi avant la fin du chargement du client d’origine n’est 
 	await page.unroute(versOrigine);
 	await page.goto(`/invoices/${idFacture}/edit`);
 	await page.reload();
-	await expect(page.getByRole('combobox', { name: /Rechercher un contact/ })).toHaveValue(choisi);
+	await expect(page.locator('#invoice-contact')).toHaveValue(choisi);
 });

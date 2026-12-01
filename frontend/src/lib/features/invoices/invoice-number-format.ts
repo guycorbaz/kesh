@@ -307,7 +307,7 @@ function validateTemplateRules(template: string): FormatValidationResult {
 			ok: false,
 			error: i18nMsg(
 				'invoices-format-error-rendered-too-long',
-				'Le format générerait un numéro de { $len } caractères (max { $max })',
+				'Le format générerait un numéro de { $len } octets (max { $max })',
 				{ len: worstCaseLen, max: MAX_RENDERED_LEN },
 			),
 		};

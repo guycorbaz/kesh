@@ -656,7 +656,7 @@ invoices-format-error-bad-chars = Das Format enthält unzulässige Zeichen
 invoices-format-error-bad-padding = Ungültiges Padding {"{"}SEQ:{ $n }{"}"} — muss zwischen 1 und { $max } liegen
 invoices-format-error-unknown-placeholder = Unbekannter Platzhalter: {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = Das Format muss mindestens einen bekannten Platzhalter enthalten ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = Das Format würde eine Nummer mit { $len } Zeichen erzeugen (max. { $max })
+invoices-format-error-rendered-too-long = Das Format würde eine Nummer mit { $len } Bytes erzeugen (max. { $max })
 invoice-new-title = Neue Rechnung
 invoice-edit-title = Rechnung bearbeiten
 invoice-edit-forbidden = Ihre Rolle erlaubt es nicht, eine Rechnung zu ändern.
@@ -4719,3 +4719,7 @@ settings-email-test-outcome-unknown = Das Ergebnis des Tests ist unbekannt: Die 
 settings-email-test-rate-limited = Ein Test wurde soeben gesendet; warten Sie etwa dreissig Sekunden, bevor Sie es erneut versuchen.
 settings-email-test-error-generic = Der Test konnte nicht verarbeitet werden: Es wird kein Ergebnis behauptet. Versuchen Sie es erneut oder lesen Sie das Protokoll von Kesh.
 tooltip-smtp-not-configured = Der E-Mail-Versand ist nicht konfiguriert (KESH_SMTP_*-Variablen) — siehe Administratorhandbuch.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048) : Hinweise zur Sammelzahlung und zum Eröffnungssaldo ---
+reconciliation-group-rounding-pending = Rundung von { $amount }: Diese wird auf das Rundungskonto gebucht, sobald dieses bestimmt ist.
+bank-accounts-opening-preview-zero-row = Der Betrag darf nicht null sein: Ein Eröffnungssaldo von null erzeugt keine Buchung.

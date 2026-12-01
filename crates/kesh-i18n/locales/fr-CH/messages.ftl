@@ -650,7 +650,7 @@ invoices-format-error-bad-chars = Le format contient des caractères non autoris
 invoices-format-error-bad-padding = Padding {"{"}SEQ:{ $n }{"}"} invalide — doit être entre 1 et { $max }
 invoices-format-error-unknown-placeholder = Placeholder inconnu : {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = Le format doit contenir au moins un placeholder reconnu ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = Le format générerait un numéro de { $len } caractères (max { $max })
+invoices-format-error-rendered-too-long = Le format générerait un numéro de { $len } octets (max { $max })
 invoice-new-title = Nouvelle facture
 invoice-edit-title = Modifier la facture
 invoice-edit-forbidden = Votre rôle ne permet pas de modifier une facture.
@@ -4800,3 +4800,7 @@ settings-email-test-outcome-unknown = Le résultat de l'essai est inconnu : l'e-
 settings-email-test-rate-limited = Un essai vient d'être envoyé ; patientez une trentaine de secondes avant de recommencer.
 settings-email-test-error-generic = L'essai n'a pas pu être traité : aucun résultat n'est affirmé. Réessayez, ou consultez le journal de Kesh.
 tooltip-smtp-not-configured = L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048) : avis du règlement groupé et du solde d'ouverture ---
+reconciliation-group-rounding-pending = Arrondi de { $amount } : il sera passé au compte d’arrondi dès que celui-ci sera désigné.
+bank-accounts-opening-preview-zero-row = Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture.

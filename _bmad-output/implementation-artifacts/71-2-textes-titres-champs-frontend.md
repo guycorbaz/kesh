@@ -1,6 +1,8 @@
 # Story 71-2 : Frontend — coque traduite, titres d'onglet, aperçu de numérotation, rappels, champs coupés, montants de la réconciliation (#1788, #1585, #1196, #1108, #1337, #1338, #1339, #1020)
 
-Status: drafted
+Status: split
+
+<!-- FICHE MÈRE, statut `split` (2026-12-01) : découpée en `71-2a-textes-titres-coque.md` (#1788, #1585, #1196, #1108) et `71-2b-champs-coupes-montants.md` (#1337, #1338, #1339, #1020) sur le signal de splitting préventif (six modules, V3/D6), décision du Project Lead du 2026-12-01 : la 71-2 reste dans la release du 2026-12-04. Seules les filles se développent ; ce texte reste pour l'historique. -->
 
 *Fiche rédigée le 2026-11-30 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-2-textes-frontend`, branche `story/71-2-textes-frontend` (clé de `sprint-status.yaml` : `71-2-textes-titres-champs-frontend`), partie de `epic/71-corrections-0204` = `6b05e703b`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-71-corrections-0204.md`. Release visée : vendredi 2026-12-04. **Aucune migration, aucune règle métier changée, aucun changement d'API** : frontend et catalogues i18n seuls ; aucune route du serveur ne bouge. Issues P4 toutes les huit.*
 
@@ -122,4 +124,5 @@ Passe P1 (Sonnet 5.5, contexte de rédaction, complète, première passe), 2026-
 
 ## Change Log
 
+- 2026-12-01 : **signal de splitting préventif déclaré au Project Lead** (six modules de production, V3/D6) ; **découpée en 71-2a (cinq modules : coque, `settings`, `reminders`, `bank-import`, `admin/mcp`) et 71-2b (trois modules : `settings`, `reconciliation`, `bank-import`)**, la 71-2 restant dans la release du 2026-12-04 (décision du Project Lead du 2026-12-01). Les décisions, AC, tests, constats et remédiations de la validation P1 sont repris à l'identique dans les filles (répartition issue par issue) ; statut `split`. Chaque fille reçoit sa propre passe P2 (Opus), la P1 ayant rendu des MEDIUM.
 - 2026-11-30 : validation P1 (Sonnet 5.5) 0/0/3/1, remédiée (V1 à V4) ; V3 reste à arbitrer par le Project Lead. Fiche créée (Sonnet 5.5). Neuf issues retenues par l'epic ; **#1232 sortie vers la 71-4** (même fichier que #1191, `InvoiceForm.svelte`) ; **#1108 retenue pour sa seule jointure** (D3).
