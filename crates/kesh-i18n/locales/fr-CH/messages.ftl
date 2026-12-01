@@ -393,7 +393,7 @@ error-write-off-account-not-configured-bank-fees = Aucun compte de frais bancair
 error-write-off-account-not-configured-bad-debt = Aucun compte de pertes sur créances utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
 error-write-off-account-not-configured-rounding = Aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.
 # Story 67-1a (#401) — frais de rappel encaissés.
-error-dunning-fee-account-not-configured = Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Rappels.
+error-dunning-fee-account-not-configured = Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Paramètres → Rappels débiteurs.
 error-dunning-fee-account-invalid = Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.
 error-reminder-fee-collected = Les frais de rappel de cette facture sont encaissés : annulez d'abord l'encaissement, puis le rappel.
 error-reminder-fee-amount-invalid = Les frais du rappel doivent être compris entre 0 et { $max } (les frais du niveau), au centime.

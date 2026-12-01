@@ -393,7 +393,7 @@ error-write-off-account-not-configured-bank-fees = Nessun conto spese bancarie u
 error-write-off-account-not-configured-bad-debt = Nessun conto perdite su crediti utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
 error-write-off-account-not-configured-rounding = Nessun conto differenze di arrotondamento utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione.
 # Story 67-1a (#401) — frais de rappel encaissés.
-error-dunning-fee-account-not-configured = Questo pagamento supera l'importo dovuto e comporta spese di sollecito, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Solleciti.
+error-dunning-fee-account-not-configured = Questo pagamento supera l'importo dovuto e comporta spese di sollecito, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: sceglietene uno in Impostazioni → Solleciti debitori.
 error-dunning-fee-account-invalid = Questo conto non può ricevere le spese di sollecito: deve essere un conto di ricavo attivo, contabilizzabile, in franchi svizzeri, diverso dal conto crediti.
 error-reminder-fee-collected = Le spese di sollecito di questa fattura sono incassate: annullate prima l'incasso, poi il sollecito.
 error-reminder-fee-amount-invalid = Le spese del sollecito devono essere comprese tra 0 e { $max } (le spese del livello), al centesimo.

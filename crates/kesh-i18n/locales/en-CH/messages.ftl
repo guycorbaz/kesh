@@ -393,7 +393,7 @@ error-write-off-account-not-configured-bank-fees = No usable bank fees account i
 error-write-off-account-not-configured-bad-debt = No usable bad debt losses account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
 error-write-off-account-not-configured-rounding = No usable rounding differences account is designated: choose one in Administration → Invoicing.
 # Story 67-1a (#401) — frais de rappel encaissés.
-error-dunning-fee-account-not-configured = This payment exceeds the amount due and carries reminder fees, but no usable income account for reminder fees is designated: choose one in Administration → Invoicing, section Reminders.
+error-dunning-fee-account-not-configured = This payment exceeds the amount due and carries reminder fees, but no usable income account for reminder fees is designated: choose one in Settings → Debtor reminders.
 error-dunning-fee-account-invalid = This account cannot receive reminder fees: it must be an active, postable income account in Swiss francs, different from the receivable account.
 error-reminder-fee-collected = The reminder fees of this invoice have been collected: cancel the payment first, then the reminder.
 error-reminder-fee-amount-invalid = The reminder fees must be between 0 and { $max } (the fees of the level), to the centime.

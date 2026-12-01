@@ -3478,6 +3478,44 @@ async fn s671_group_fees_follow_the_sum_of_raw_dues_not_of_rounded_dues(pool: My
     assert_eq!(restant, dec!(0.01));
 }
 
+/// Revue P2 (LOW 3), **cas inverse** de la limite précédente — mêmes causes (la
+/// somme des restes bruts), sens opposé. Deux factures à `10.0060` (chacune réclamée
+/// `10.01` par sa QR), 20.00 de frais sur l'une, payées `40.02` (la somme des QR
+/// et des frais) : `e₀ = centime(40.02 − 20.012) = 20.01`, les frais encaissés
+/// sont plafonnés à 20.00, et **0.01** reste à porter au compte d'écart choisi par
+/// l'utilisateur, bien qu'il ait payé exactement ce que disaient les QR. Ce test
+/// fige le comportement ; le changer serait une décision de règle de groupe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_group_fees_inverse_case_leaves_a_cent_for_the_chosen_account(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    designate_rounding_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let a = facture(&pool, &m, "FR-A", dec!(10.0060), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FR-B", dec!(10.0060), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let choisi = m.s.accounts["4000"];
+    let bt = transaction(&pool, &m, dec!(40.02), jour(6, 15)).await;
+    let done = regler(&pool, &m, bt, &[a, b], Some(choisi))
+        .await
+        .expect("le centime d'écart se porte au compte choisi");
+    assert_eq!(done.fees, dec!(20.00), "frais plafonnés à 20.00");
+    assert_eq!(part_de_frais(&pool, a).await, dec!(20.00));
+    let ecriture = lignes(&pool, done.journal_entry_id).await;
+    let debit: Decimal = ecriture.iter().map(|l| l.1).sum();
+    let credit: Decimal = ecriture.iter().map(|l| l.2).sum();
+    assert_eq!(debit, credit, "l'écriture est équilibrée : {ecriture:?}");
+    assert!(
+        ecriture
+            .iter()
+            .any(|l| l.0 == choisi && l.1 + l.2 == dec!(0.01)),
+        "0.01 au compte choisi : {ecriture:?}"
+    );
+}
+
 /// AC 7 (h) — l'annulation du groupe contre-passe tout, retire `fee_amount`, et le
 /// rappel redevient annulable (D12).
 #[sqlx::test(migrations = "./test-schema")]

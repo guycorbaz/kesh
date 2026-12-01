@@ -393,7 +393,7 @@ error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Kont
 error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
 error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
 # Story 67-1a (#401) — frais de rappel encaissés.
-error-dunning-fee-account-not-configured = Diese Zahlung übersteigt den offenen Betrag und enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Mahnungen.
+error-dunning-fee-account-not-configured = Diese Zahlung übersteigt den offenen Betrag und enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Wählen Sie eines unter Einstellungen → Mahnungen.
 error-dunning-fee-account-invalid = Dieses Konto kann die Mahngebühren nicht aufnehmen: Es muss ein aktives, buchbares Ertragskonto in Schweizer Franken sein und sich vom Forderungskonto unterscheiden.
 error-reminder-fee-collected = Die Mahngebühren dieser Rechnung sind eingezogen: Stornieren Sie zuerst den Zahlungseingang, dann die Mahnung.
 error-reminder-fee-amount-invalid = Die Mahngebühren müssen zwischen 0 und { $max } (den Gebühren der Stufe) liegen, auf den Rappen genau.

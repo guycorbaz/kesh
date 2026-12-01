@@ -1600,6 +1600,11 @@ async fn transaction_inexistante_rend_404(pool: MySqlPool) {
 /// banque), le rattachement n'écrit ni écriture ni règlement et ne touche pas à la
 /// part de frais ; une seconde transaction du même montant ne peut plus se rattacher
 /// à ce règlement (aucun second encaissement), `Σ fee_amount` restant `F`.
+///
+/// Portée (revue P2, LOW 2) : le code du rattachement est inchangé par la story ; le
+/// test garde ce comportement face aux frais (liste des candidates, montant payé).
+/// Un rattachement n'écrit ni règlement ni frais : il n'y a pas d'encaissement à
+/// empêcher, et le refus propre du rattachement n'est pas muté ici.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s671_le_rattachement_a_un_reglement_a_frais_ne_l_encaisse_pas_deux_fois(pool: MySqlPool) {
     let ctx = monter(&pool).await;

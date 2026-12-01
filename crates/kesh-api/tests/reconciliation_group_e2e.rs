@@ -2372,6 +2372,12 @@ async fn le_genre_de_l_annulation_hors_groupe(pool: MySqlPool) {
 /// à frais déjà soldée par `R + F` est refusé par membre (`invoice_already_paid`),
 /// sans rien écrire : les frais ne s'encaissent pas deux fois, `Σ fee_amount` reste
 /// `F`.
+///
+/// Limite de la preuve (revue P2, LOW 1) : une facture soldée a un reste dû nul, donc
+/// la garde de secours `nothing_due` refuse aussi le groupe ; retirer la seule garde
+/// `invoice_already_paid` fait rougir le **motif** (`nothing_due` au lieu de
+/// `invoice_already_paid`), non un double encaissement. Le « pas deux fois » tient par
+/// ces deux gardes ensemble ; ce test fige l'étiquette du refus et l'absence d'écriture.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn s671_un_groupe_ne_reencaisse_pas_une_facture_a_frais_soldee(pool: MySqlPool) {
     let ctx = monter(&pool).await;
