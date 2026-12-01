@@ -1335,7 +1335,12 @@ const ATTENDU = {
 	// `InvoiceForm` par `invoice-form-contact`, la phrase d'arrondi sans compte désigné
 	// `reconciliation-group-rounding-pending`, le refus du solde nul `bank-accounts-opening-preview-zero-row`),
 	// relevé par la garde (« expected 4074 to be 4071 ») ; `sitesNonResolus` inchangé.
-	sitesTotal: 4074,
+	// Story 71-2a (#1788, #1585, #1108) : **4074 → 4095** (+21, un site chacun : la coque +8 — trois rôles, le
+	// repli « Utilisateur », « Langue », « Mode : », « Se déconnecter », l'`aria-label` de la barre latérale ;
+	// onze `<title>` de page, dont `sends/[id]` à deux appels, +12 ; la jointure du rapport de rappels +1),
+	// relevé par la garde (« expected 4095 to be 4074 ») ; `sitesNonResolus` inchangé. Périmètre : de
+	// la base de la branche (4074) à sa tête.
+	sitesTotal: 4095,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
