@@ -1,6 +1,6 @@
 Société PME 46-3
 Compte de résultat
-Période : 01.01.2025 31.12.2025
+Période : 01.01.2025  31.12.2025
 Produits
 3000 Ventes de marchandises 8'000.00
 6950 Produits financiers 50.00
