@@ -373,3 +373,4 @@ Ce qui a tourné, et seulement cela (journaux dans `kesh-gate-logs/e67/67-1a/`) 
 - `cargo clippy --workspace --all-targets -- -D warnings` et `cargo fmt --all -- --check` rejoués à `5a905c017` : propres (`clippy-final-2.log`).
 - E2E Playwright : non lancé ici (à l'orchestrateur, sur idefix).
 
+- 2026-12-01 — Revue P3 ciblée (Haiku) sur `6e584c612` : 0/0/0/1, boucle de revue terminée (P1 Opus 0/0/2/9 → P2 Sonnet 0/0/1/8 → P3 ciblée Haiku 0/0/0/1). LOW facultatif consigné : l'assertion du cas inverse ne nomme pas la ligne d'écart (elle ne peut être satisfaite par une autre ligne). Clôture au gate complet idefix sur la tête finale ; la story ne se livre qu'avec la 67-1b (décision à confirmer par le Project Lead).
