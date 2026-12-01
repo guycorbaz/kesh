@@ -41,10 +41,14 @@ manque la vue **par client** et les gestes qui en découlent.
   une facture (unitaire ou récapitulative) en brouillon. Les trois sortes s'y branchent (#240 pour les heures).
 - **Le client est obligatoire, le projet facultatif** : le maçon qui va chercher des fournitures chez son fournisseur a un
   compte client, pas de projet.
-- **Chaque projet a son compte analytique** (aujourd'hui, un projet de Kesh *est* un compte analytique) : il dit si le
-  projet est bénéficiaire.
-- **Les heures se livrent sur un bon** (rapport de travail) que le client signe : il accepte ainsi la livraison avant la
-  facture. Forme de la signature à cadrer (papier signé et numérisé, joint comme pièce — Epic 41 — ou signature à l'écran).
+- **Un projet n'est pas un compte analytique** (rectification du Project Lead) : un compte analytique analyse des
+  éléments — des projets, mais aussi un département, une activité, un véhicule. Un projet est un objet métier (client,
+  offre, étapes, statut) qui **porte** un compte analytique pour en connaître le rendement. Aujourd'hui Kesh confond les
+  deux (les « projets » sont des comptes analytiques) : la séparation demande une migration qui garde les données
+  existantes, en production.
+- **Les étapes du projet suivent les points de l'offre**, et chaque étape porte son échéance de facturation (#230).
+- **Les heures se livrent sur un bon** (rapport de travail) que le client signe : **PDF imprimé et signé** (décision du
+  Project Lead), numérisé et joint comme pièce justificative (Epic 41).
 - Ordre : Epic 72 (comptes clients, liste « à facturer », bons de livraison), puis offres et acomptes (#230, deux epics
   dans la même release), puis heures (#240).
 
