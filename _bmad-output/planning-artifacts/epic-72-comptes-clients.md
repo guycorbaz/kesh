@@ -47,6 +47,12 @@ manque la vue **par client** et les gestes qui en découlent.
   deux (les « projets » sont des comptes analytiques) : la séparation demande une migration qui garde les données
   existantes, en production.
 - **Les étapes du projet suivent les points de l'offre**, et chaque étape porte son échéance de facturation (#230).
+- **Projet sans offre** (régie) : permis, avec des **bons de livraison réguliers** pour éviter les litiges.
+- **Plusieurs offres par projet dès le départ**, y compris les **avenants** demandés en cours de projet (un mur, une prise,
+  un module non prévus) : chaque avenant est une offre complémentaire acceptée par le client, rattachée au projet.
+- **Facturation d'une étape** : à la fin de l'étape, ou par **situation de travaux** (pourcentage d'avancement) ; les
+  deux.
+- **Menus** : l'actuel « Projets » devient « Comptes analytiques » ; « Projets » désigne le nouvel objet.
 - **Les heures se livrent sur un bon** (rapport de travail) que le client signe : **PDF imprimé et signé** (décision du
   Project Lead), numérisé et joint comme pièce justificative (Epic 41).
 - Ordre : Epic 72 (comptes clients, liste « à facturer », bons de livraison), puis offres et acomptes (#230, deux epics
