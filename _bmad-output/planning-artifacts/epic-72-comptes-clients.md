@@ -23,6 +23,14 @@ manque la vue **par client** et les gestes qui en découlent.
 4. **Achats à compte** : un client achète en magasin et dit « mettez-le sur mon compte » ; ses achats s'accumulent et
    le commerçant envoie **une facture par mois** (facture récapitulative).
 
+## Décisions du Project Lead (2026-12-01)
+
+- **Facturation par bon de livraison** retenue, en général : un achat à compte, ou toute livraison, se constate par un
+  bon de livraison rattaché au client, sans écriture ; la facture (récapitulative du mois, ou unitaire) reprend les bons
+  et passe l'écriture. C'est l'usage courant.
+- **Paiement des seuls frais de rappel après le solde de la facture** : refusé dans #401 (67-1a) ; traité ici, par le
+  relevé de compte.
+
 ## Points à cadrer au kickoff
 
 - **Achats à compte et comptabilité** : un achat à compte n'est pas encore une facture ; le produit et la TVA naissent à
