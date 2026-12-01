@@ -1,6 +1,6 @@
 # Story 73-1b : Issue inconnue — lot de paiement figé et document relu par identifiant (#1356, #1404)
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `73-1-reponses-perdues.md` (découpée le 2026-12-01 : règle de splitting, six modules ; signal déclaré au Project Lead). Reprend le lot B de la mère. Épic : `planning-artifacts/epic-73-corrections-suite.md`. Clé `sprint-status.yaml` : `73-1b-reponses-perdues-lot-et-piece`. Fiche sœur : `73-1a-reponses-perdues-ecrans.md` (lot A). Les constats, décisions, critères, tests et mutations ci-dessous sont ceux de la mère, à l'identique ; la numérotation des AC, des décisions et des mutations de la mère est conservée (pas de renumérotation) pour que les renvois restent valables. -->
 
@@ -198,9 +198,29 @@ Le manuel décrit ces écrans ; il se met à jour **dans la même story** (les P
 
 **Suite** : un MEDIUM (V2-1, corrigé) : la Review Iteration Rule demande une **passe P3**, **Opus**, complète ou ciblée sur le seul commit de cette remédiation (fiche seule : la ciblée suffit, lentille « inventaire et mutations »). Statut **maintenu `drafted`** (fiche et `sprint-status.yaml`).
 
+## Validation P3 (ciblée)
+
+*2026-12-01, `bmad-create-story validate`, troisième passe, **ciblée** sur le seul commit `eace4b6bd` (remédiation V2-1 à V2-7), contexte frais, Haiku 5.5 (passe ciblée : Haiku admis, modèle différent de la P2 complète, Sonnet). Lentille unique : **exactitude de chaque correction au code**. Fiche seule : aucun code modifié, aucun test lancé.*
+
+**Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW.** Aucun finding au-dessus de LOW ; aucun LOW de texte à corriger. Tendance : P1 0/0/5/7, P2 0/0/1/6, P3 0/0/0/0.
+
+**Vérifié, sans écart** (`grep -nF`, sorties citées) :
+
+1. **V2-1, inventaire de `new-page.test.ts`.** `grep -nE "^\s*(it|it\.each|describe|test)\("` : 17 `it(` (l. 120, 128, 151, 166, 178, 199, 227, 279, 305, 315, 324, 334, 343, 357, 366, 384, 394) et un `it.each([` à **l. 138** (cas `inconnu` / `document=99`, `illisible` / `document=abc`, soit 19 tests à l'exécution). Lecture de `listImportedMock` : 16 `it(` + l'`it.each` = **17 blocs**, conformes à la liste de la fiche (l. 120, 128, 138, 151, 166, 178, 199, 279, 305, 315, 324, 334, 343, 357, 366, 384, 394). **L. 227** (« pour un rôle Consultation ») : son corps (l. 227-232) n'appelle pas `listImportedMock` ; la seule occurrence voisine, l. 256, est dans l'aide `completionPrete` (l. 253), hors du test. Le `it.each` lit bien la liste (l. 143, `listImportedMock.mockResolvedValue([doc()])`).
+2. **Libellé « Déjà dans un lot créé ».** `grep -rnF` : `crates/kesh-i18n/locales/fr-CH/messages.ftl:3542` (`payment-batches-failed-already-in-generated-batch = Déjà dans un lot créé`) ; `frontend/src/lib/features/payment-batches/payment-batch-helpers.ts:103` (`i18nMsg(…, 'Déjà dans un lot créé')`, case l. 102) ; `payment-batch-helpers.test.ts:91` (`toBe('Déjà dans un lot créé')`). Citation de la fiche (§ #1356 et § *Manuel*) exacte.
+3. **M10, `FIND_BY_ID_SQL`.** Existe : `crates/kesh-db/src/repositories/imported_supplier_invoices.rs:29-30` (`"SELECT * FROM imported_supplier_invoices WHERE id = ? AND company_id = ?"`), utilisé l. 111 et 125. Les autres occurrences du symbole dans le dépôt (`contacts.rs`, une migration en commentaire) ne concernent pas cette table. Localisation et mutation temporaire exactes.
+4. **Reprise hors du `<fieldset disabled>`.** Constat : **la page ne contient aucun `<fieldset`** (`grep -rnF "fieldset"` sur `frontend/src/routes/(app)/supplier-invoices/new/` et `payment-batches/` : aucune sortie). Ce n'est pas un écart : la story n'est pas implémentée, la fiche prescrit le placement (D4, « Ce qui se fige »), et la règle est exacte (un `fieldset disabled` désactive les boutons descendants). Rien à corriger avant `bmad-dev-story`.
+
+**Axes exercés** : les quatre de la demande ; en plus, le décompte recompté depuis `grep` sur le fichier de test, le cas `it.each` lu ligne à ligne, l'emplacement de l'aide `completionPrete`, l'emplacement exact de `FIND_BY_ID_SQL` et de ses deux usages, la présence du libellé dans les tests.
+
+**Axes non exercés** : le reste de la fiche (D1 à D5, ACs, tâches 1 à 9, § Manuel et notes de version) hors des corrections V2-1 à V2-7 ; les autres catalogues (DE/IT/EN) pour le libellé ; le contenu du manuel (non relu à cette passe, rien n'y étant corrigé) ; tout test lancé.
+
+**Suite** : aucun finding au-dessus de LOW : la Review Iteration Rule est satisfaite pour cette lentille, la boucle se ferme. Statut passé à **`ready-for-dev`** (fiche et `sprint-status.yaml`, ligne 1398).
+
 ## Change Log
 
 - 2026-12-01 — fiche rédigée (Sonnet 5.5) dans la mère `73-1-reponses-perdues.md`, `drafted`. Constats relus à `cf05d21f1` ; motif retenu : la table d'états d'issue inconnue de la 48-12b, sans mécanisme neuf, et une seule route de lecture.
 - 2026-12-01 — fille de la 73-1, `drafted` : lot B de la mère (#1356, #1404), quatre à cinq modules ; texte repris à l'identique de la mère, hors les parties du lot A. Validation (`bmad-create-story validate`) à lancer : première passe **complète**, jamais ciblée, jamais Haiku.
 - 2026-12-01 — validation P1 (Opus 5.5, complète, contexte frais) : 12 findings (0 CRITICAL, 0 HIGH, 5 MEDIUM, 7 LOW), tous remédiés dans la fiche (§ *Validation P1*) : portée du `catch` et transitions de D4, montage par `getImported` hors `Promise.all` avec contrôle du statut, service renommé `lire_entiere` et trois gardes nommées, inventaire des dix-sept tests de `new-page.test.ts` à réécrire ; AC7bis, mutations M13 à M15 ajoutées ; #1404 reclassé P3 dans la fiche (lu sur GitHub). Statut maintenu `drafted` : passe P2 complète sur Sonnet à lancer.
 - 2026-12-01 — validation P2 (Sonnet 5.5, complète, contexte frais) : 7 findings (0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW), tous remédiés (§ *Validation P2*) : inventaire de `new-page.test.ts` recompté (`it.each` de la l. 138 omis, l. 227 en trop), reprise hors du `fieldset`, M8 réécrite, M16 et M17 ajoutées, M10 localisée, libellé « Déjà dans un lot créé », clés de la tâche 9. Tendance P1 0/0/5/7, P2 0/0/1/6. Statut maintenu `drafted` : passe P3 (Opus) à lancer.
+- 2026-12-01 — validation P3 (Haiku 5.5, ciblée sur `eace4b6bd`, contexte frais, lentille « exactitude des corrections au code ») : 0 finding (0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW) ; V2-1 (17 blocs lisant `listImportedMock`, `it.each` l. 138, l. 227 non lisant), libellé « Déjà dans un lot créé », `FIND_BY_ID_SQL` (`imported_supplier_invoices.rs:29-30`) et placement de la reprise (la page n'a pas encore de `fieldset`, prescription D4) vérifiés. Statut passé à `ready-for-dev` (fiche et `sprint-status.yaml`). Tendance P1 0/0/5/7, P2 0/0/1/6, P3 0/0/0/0.
