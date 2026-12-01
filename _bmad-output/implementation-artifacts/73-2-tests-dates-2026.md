@@ -10,7 +10,10 @@ Release visée : celle du vendredi 2026-12-04, sinon la release intermédiaire d
 **avant le 2026-12-26** (le premier rouge à l'heure réelle, voir § *Constats*). Aucune migration, aucune ligne de code de
 production.*
 
-*Validation P2 (2026-12-01, Sonnet) : 0/0/2/5 remédiée, voir § *Validation P2* ; P3 à lancer.*
+*Validation P3 (2026-12-01, Opus) : 0/0/4/3 remédiée, plus la décision D7 du Project Lead (préchargement Vitest versé
+sous `scripts/`), voir § *Validation P3* ; P4 à lancer.*
+
+*Validation P2 (2026-12-01, Sonnet) : 0/0/2/5 remédiée, voir § *Validation P2*.*
 
 *Validation P1 (2026-12-01, contexte frais) : sites relus sur `main` à `0865ab9f7` (deux commits après `cf05d21f1`, qui ne
 touchent aucun des fichiers de test cités ici, `wise_reconciliation_e2e.rs` excepté) ; corrections portées dans le texte,
@@ -163,6 +166,19 @@ omettait : `kesh-api/tests/account_groups_e2e.rs`, `common/sommes_de_controle.rs
 `journal_entries_fx_ecrans_e2e.rs`, `paypal_reconciliation_e2e.rs`, `kesh-db/tests/account_columns_inventory.rs`. Les
 fichiers non `.rs` de `tests/fixtures/` ne sont pas des tests : ils ne comptent pas.)*
 
+*(Validation P3 : 174 / 41 / 98 recomptés à `538d45169`, sans renommage depuis `v0.18.0` — `git diff --name-status -M`
+ne rend que des `A` et des `M` ; écrire tout de même `--no-renames` dans les deux `git diff`, faute de quoi un fichier
+renommé sortirait des deux listes. L'ensemble est **reproductible, non clos** : (i) deux des 41 ne sont pas des binaires
+de test, mais des modules d'aide — `kesh-api/tests/common/sommes_de_controle.rs` (aucun test ; inclus par
+`common/mod.rs`, employé par `email_test_e2e` et `mcp_outils_e2e`) et `kesh-api/tests/support/jeu_pme.rs` (employé par
+`reports_e2e` et `reports_export_e2e`, deux fichiers **modifiés**) : un filtre `binary(…)` ne peut pas les nommer, il
+nomme leurs binaires consommateurs ; (ii) un fichier ajouté qui n'écrit pas `2026` mais appelle une aide qui l'écrit
+échappe au filtre ; (iii) au moins vingt fichiers de `crates/*/src` ajoutés depuis `v0.18.0` portent `\b2026\b` (taux de
+change, Stripe, PayPal, `email_test`, `exercice.rs`, `grouped_settlements.rs`…), dans leurs `mod tests` jamais joués par
+la campagne de la 36-7a :
+`git diff --no-renames --name-only --diff-filter=A v0.18.0 HEAD -- 'crates/*/src/*' | xargs -r grep -lE '\b2026\b'`.
+L'AC3 les rejoue par `kind(lib)`. Seule l'AC1 ferme la couche.)*
+
 Des 35 ajoutés, **20** passent le filtre de lecture du jour : les 17 de la fiche d'origine (`kesh-api/tests/` :
 `email_test_e2e.rs`, `exchange_rates_api_e2e.rs`, `exchange_rates_fetch_e2e.rs`, `journal_entry_documents_e2e.rs`,
 `paypal_import_e2e.rs`, `stripe_client.rs`, `stripe_import_e2e.rs`, `wise_import_e2e.rs` ; `kesh-db/tests/` :
@@ -252,6 +268,12 @@ Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouver
   est **écartée** : la lecture ne suffit pas à distinguer un décor volontaire d'un défaut, et la garde existante
   (`date_du_jour_garde.rs`, `local-date-guard.test.ts`) tient déjà les lectures du jour. La campagne annuelle de
   `docs/testing.md:121` est le filet ; elle s'écrit au rappel de fin d'année.
+- **D7 — Le préchargement Vitest entre au dépôt comme un vrai fichier** (décision du Project Lead du 2026-12-01,
+  transmise à la validation P3) : `scripts/date-decalee.mjs`, repris de `kesh-gate-logs/e36-7/date-decalee-36-7.mjs`,
+  et non un bloc de code dans `docs/testing.md` (ce que prescrivait la P2) ; `docs/testing.md` y renvoie et donne la
+  commande. Le fichier est de l'outillage de test, non du code de production (AC10) ; sa preuve est la sonde positive de
+  l'AC4 (une année lue de 2027 sous `KESH_TEST_INSTANT_JS=2027-01-04T10:00:00Z`, de 2026 sans), journalisée. Le choix
+  C-36-7-4 tombe pour ce seul fichier : les scripts de relevé de la 36-7a restent hors dépôt.
 
 ## Critères d'acceptation
 
@@ -267,14 +289,20 @@ Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouver
    la commande de § *Constats*, motif large) sont rejoués sous les trois instants de l'AC1 par un
    **filtre nommé** (`-E 'binary(…) | …'`) avant la suite entière, et leur verdict est écrit au Change Log fichier par
    fichier. Les fichiers modifiés depuis `v0.18.0` sont couverts par l'AC1, sans verdict séparé.
-4. **AC4 — Vitest sous 2027.** `npm run test:unit` sous le préchargement Node qui existe déjà hors dépôt,
-   `kesh-gate-logs/e36-7/date-decalee-36-7.mjs` (Story 36-7a ; il lit **`KESH_TEST_INSTANT_JS`**, non
-   `KESH_TEST_INSTANT`), copié sous `kesh-gate-logs/e732/` : `KESH_TEST_INSTANT_JS=2027-01-04T10:00:00Z
-   NODE_OPTIONS="--import <copie>"` (`docs/testing.md:135`), sous `mem-guard` comme `ac6-vitest-A2027.log` de la 36-7a.
-   *(Validation P2 : le préchargement fait vingt lignes ; il décale `Date.now()` et `new Date()` sans argument, et un test
-   qui arrête lui-même l'horloge le remplace. Pour que la preuve se rejoue sans `kesh-gate-logs`, son **texte** est versé
-   en bloc de code dans `docs/testing.md` § *Les tests dans une autre année* (AC11) : de la documentation, non un script
-   outillé, le choix C-36-7-4 reste.)*
+   *(Validation P3.)* Un module d'aide de la liste (`common/…`, `support/…`) se joue par ses **binaires consommateurs**
+   (`grep -rln '<module>' crates/*/tests`), nommés au Change Log ; les fichiers de `crates/*/src` ajoutés depuis `v0.18.0`
+   qui portent `\b2026\b` (commande de § *Constats*) se jouent par `kind(lib)` du crate. **Sonde du filtre** : avant le
+   rejeu, `cargo nextest list -E '<filtre>'` rend un nombre de tests non nul par terme du filtre, écrit au journal — un
+   terme qui ne sélectionne rien donnerait un vert à vide.
+4. **AC4 — Vitest sous 2027.** `npm run test:unit` sous le préchargement Node **versé au dépôt** par la story
+   (décision D7) : `scripts/date-decalee.mjs`, repris de `kesh-gate-logs/e36-7/date-decalee-36-7.mjs` (Story 36-7a ; il
+   lit **`KESH_TEST_INSTANT_JS`**, non `KESH_TEST_INSTANT`) : `KESH_TEST_INSTANT_JS=2027-01-04T10:00:00Z
+   NODE_OPTIONS="--import $PWD/scripts/date-decalee.mjs"` (chemin **absolu** : les processus de Vitest le résolvent
+   depuis `frontend/`), sous `mem-guard` comme `ac6-vitest-A2027.log` de la 36-7a. Le fichier décale `Date.now()` et
+   `new Date()` sans argument ; un test qui arrête lui-même l'horloge le remplace ; son en-tête dit ses limites
+   (`Date()` appelé sans `new` lève une `TypeError` sous la classe dérivée ; un `Intl.DateTimeFormat#format()` sans
+   argument lit l'heure réelle — aucun site de `frontend/src` ne fait ni l'un ni l'autre à `538d45169`, le dire au
+   Change Log après un `grep` refait) et ne porte plus la mention « hors dépôt ».
    Sonde positive d'abord (un test qui affiche l'année lue rend 2027). 0 échec ; les fichiers non épinglés qui portent
    2026 sont nommés depuis la commande de § *Constats*, leur verdict écrit. Un test rouge est corrigé par `pinClock`, non
    par une date plus lointaine.
@@ -290,6 +318,23 @@ Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouver
    sous `faketime`, avant l'E2E complet, et son verdict s'écrit au Change Log ; les 28 specs à littéral `\b2026\b`
    (commande de § *Constats*) sont nommées au journal avec leur verdict. Recette : `kesh-gate-logs/e36-7/e2e-36-7a.sh` (verrou et `mem-guard` à l'heure réelle, `faketime` en
    dernier, chaque processus borné par `timeout`).
+   *(Validation P3.)* **La recette ne se lance pas telle quelle** : elle est câblée sur le worktree retiré
+   `kesh-36-7` (`WT=`), le port `3367`, la base `kesh_e2e_e367` du conteneur `kesh-mariadb-dev2` (`3307`) et le verrou
+   `.gate-base2.lock` (de même `ac4-36-7a.sh` : `kesh_e367`, `3307`). Lancée ainsi, son `mkdir -p "$D/inbox"`, qui précède
+   le `cd`, **crée `kesh-36-7/` hors du worktree**, puis elle supprime et recrée `kesh_e2e_e367`. Elle se **copie** sous
+   `kesh-gate-logs/e732/` et s'adapte avant tout lancement : `WT` = ce worktree, port `3732`, bases `kesh_732` /
+   `kesh_e2e_732`, conteneur, port MariaDB et verrou de la place réellement employée (§ *Ressources réservées*) ; l'en-tête
+   du journal nomme ces valeurs. **La comparaison se fait sur des rapports lisibles par machine** : chaque run écrit un
+   rapport JSON (`--reporter=line,json`, `PLAYWRIGHT_JSON_OUTPUT_NAME=<journal>.json`) ; l'identité d'un test est
+   fichier, ligne et titre ; son message est la première ligne de l'erreur, durées (`\d+ms`) et identifiants aléatoires
+   retirés, **dates gardées**. Toute différence — test rouge d'un seul côté, message changé, y compris un échec de
+   pollution qui varie d'un run à l'autre — se rejoue **seule** à l'heure réelle puis sous `faketime`, journal
+   `ac5-rejeu-<spec>-<ligne>.log` comme à la 36-7a, et se classe. **Angle mort assumé** : un test déjà rouge à l'heure
+   réelle s'arrête à son premier échec ; ce qui le suit n'est exercé par **aucun** des deux runs, et la comparaison ne
+   peut rien en dire. C'est le cas des sept tests de la KF-029 (#97), dont `onboarding-path-b.spec.ts:65` et `:92` et
+   `onboarding.spec.ts`, où la finalisation crée le premier exercice à l'année du jour (site 17) ; ce chemin est couvert
+   côté Rust par `fiscal_years_e2e::path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` et par l'AC1, et
+   l'angle mort s'écrit au Change Log.
 6. **AC6 — Les neuf rouges de l'instant antérieur sont verts** : `scripts/test-fast.sh --ci` sous
    `KESH_TEST_INSTANT=2026-03-10T23:30:00Z` : 0 échec ; les neuf tests du tableau passent. Un instant antérieur au
    2026-01-01 ou postérieur au 2029-12-31 n'est pas visé (exercice de la base de dev 2020-2030, garde `y <= 2029`).
@@ -307,19 +352,24 @@ Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouver
    le relevé liste assertion par assertion (voir § *Tests*). Les tests `ac3_annulation_*` n'en font pas partie : ils ne jugent plus le jour.
 10. **AC10 — Aucune ligne de production ne bouge** : `git diff --stat origin/main...HEAD -- 'crates/*/src/*'
     'crates/*/src/**' 'frontend/src'` ne contient que des fichiers de test (`*.test.ts`, `pin-clock.test-helper.ts`) ;
+    `scripts/date-decalee.mjs` (D7) est de l'outillage de test et n'entre pas dans ce contrôle ;
     **seule exception**, un rouge d'un `mod tests` de `crates/*/src` (exceptions (b) et (c) de `docs/testing.md:119`) :
     le diff de ce fichier ne touche alors que des lignes du bloc `#[cfg(test)]`, ce que le Change Log démontre.
 11. **AC11 — Les docs disent vrai** : `docs/testing.md:119` n'annonce plus l'exception (a) des neuf tests ; la recette
-    de fin d'année (`:121`) nomme les instants rejoués et la date du rejeu ; **le texte du préchargement Vitest**
-    (`date-decalee-36-7.mjs`, vingt lignes) est versé en bloc de code à la recette de `:135` ; aucun manuel d'utilisateur
-    ne change. Si la story se découpe, `:119` et l'exception (a) vont à la 73-2b, `:121` et `:135` à la 73-2a.
+    de fin d'année (`:121`) nomme les instants rejoués et la date du rejeu ; la recette Vitest (`:135`) **renvoie à
+    `scripts/date-decalee.mjs`** (D7) et donne la commande entière (variable `KESH_TEST_INSTANT_JS`, chemin absolu,
+    sonde positive) ; la phrase du choix C-36-7-4 (`:137`, « ces recettes ne sont pas outillées dans le dépôt ») se
+    réécrit : le préchargement l'est désormais, les scripts de relevé ne le sont pas ; aucun manuel d'utilisateur ne
+    change. Toute la documentation reste dans la story qui porte #1125 (§ *Modules touchés*, découpage par issue).
 12. **AC12 — La garde est intacte** : `date_du_jour_garde.rs` et `local-date-guard.test.ts` verts sans retouche de
     leurs listes closes.
 
 ## Les mutations à jouer (#1127)
 
-Chaque mutation s'applique à **un site de production**, est commitée avant d'être jouée, se restaure par
-`git restore --worktree -- <fichier>` puis `touch` (binaire périmé). **L'instant est celui du test** : les tests de
+Chaque mutation s'applique à **un site de production**, sur un arbre propre (tout commité **avant** la mutation ;
+la mutation elle-même **ne se commite jamais** — *corrigé par la validation P3* : commitée, elle ne se restaurerait pas
+par `git restore --worktree`, qui reprend l'index), se restaure par `git restore --worktree -- <fichier>` puis `touch`
+(binaire périmé) ; `git status --porcelain` vide après chaque restauration, écrit au journal. **L'instant est celui du test** : les tests de
 `jour_suisse_nuit_e2e.rs` montent leur horloge par `monter(&pool, <instant>, …)` (la nuit où jours UTC et suisse diffèrent)
 et `path_b_finalize_…` par `spawn_app_a(pool, Some(instant))` ; `KESH_TEST_INSTANT` n'y change rien. La mutation
 remplace `state.horloge.aujourd_hui()` par le jour UTC de `state.horloge.maintenant()`.
@@ -338,8 +388,10 @@ remplace `state.horloge.aujourd_hui()` par le jour UTC de `state.horloge.mainten
 
 **Ne se jouent pas, et s'écrivent au Change Log avec leur preuve** : M3 sur le site 5 (jouée par la 35-5a, journal
 d'origine cité) ; le rang 5 du site 6 (inatteignable en production depuis la 63-1, #1759) ; M7 sur toute annulation (aucune
-ne lit plus le jour depuis les Stories 53-6a et 63-1 ; preuve : `grep -rn 'CancellationDating::Today(' crates/*/src`, qui
-ne doit rendre que `journal_entries.rs:4010` hors `mod tests`).
+ne lit plus le jour depuis les Stories 53-6a et 63-1 ; preuve : `grep -rn 'CancellationDating::Today(' crates/*/src`,
+qui rend hors `mod tests` **une seule construction**, `journal_entries.rs:4010`, et deux bras de `match` qui n'en
+construisent pas — `journal_entries.rs:3214` (`From<CancellationDating> for ReversalDating`) et
+`settlement_cancellation.rs:244` (rang 5, #1759) ; *précisé par la validation P3*, le grep rendant trois sites et non un).
 
 ## Tests à écrire, et la preuve du rouge
 
@@ -371,7 +423,12 @@ assertion manque à un site de #1127 (une mutation qui reste verte), un test s'a
    `supplier-internal-number.spec.ts` (AC7).
 4. Corriger les neuf montages de l'instant antérieur (AC6) ; relancer AC1 et AC6.
 5. Mutations de #1127 (AC8, AC9) ; ajouter l'assertion qui manque, le cas échéant.
-6. Documentation (`docs/testing.md:119` et `:121`, AC11).
+6. Documentation (`docs/testing.md:119`, `:121`, `:135` et `:137`, AC11).
+6-bis. **Verser `scripts/date-decalee.mjs`** (D7) avant l'AC4 de la tâche 2 : repris de
+   `kesh-gate-logs/e36-7/date-decalee-36-7.mjs`, en-tête réécrit (usage, variable, limites, plus de « hors dépôt ») ;
+   sonde positive journalisée (`kesh-gate-logs/e732/vitest-sonde.log` : 2027 avec la variable, 2026 sans) ; commit
+   propre. Copier et adapter les recettes `e2e-36-7a.sh` et `ac4-36-7a.sh` sous `kesh-gate-logs/e732/` (AC5) avant tout
+   lancement.
 7. Gates (§ *Dev Notes*) → `Status: review`, Dev Agent Record, prompt de la revue P1 de la story, recette visuelle
    sans objet (aucun contrôle visible touché).
 
@@ -404,15 +461,20 @@ frontend dont le **code de production** change, et la 73-2 n'en change aucun. Le
 campagne le montre), `frontend` (seulement des `*.test.ts` ou specs que la campagne fait rougir ; jamais
 `supplier-internal-number.spec.ts`), `docs/testing.md`. Le seuil de cinq modules de la règle de splitting n'est donc pas
 le signal ici ; le signal est le **volume** (D2 : la liste des rouges n'est connue qu'après la campagne) et
-l'**échéance**. **Déclaration de découpage** : si la campagne trouve plus de
-quinze fichiers à corriger, ou demande une ligne de production (D5 : alors une issue, pas un correctif ici), la story se
-**découpe** — 73-2a (campagne de 2027, échéance 2026-12-31 : AC1 à AC5, AC7) et 73-2b (instant antérieur, AC6, et
-mutations de #1127, AC8 et AC9 ; sans échéance) — sans cycle de dépendance : 73-2b part de `main` ou de 73-2a fusionnée,
-au choix, ses fichiers (les neuf montages, `jour_suisse_nuit_e2e.rs`) ne recoupant ceux de 73-2a que si la campagne y
-trouve un rouge. AC10 à AC12 valent pour les deux. **Contrainte** (décision de Guy du 2026-11-19, « une issue, une release ») : #1125
-porte la 73-2a (2027) **et** la 73-2b (neuf rouges) ; les deux sortent dans la **même release**, sinon le Project Lead
-scinde l'issue avant le tag (une issue neuve pour les neuf rouges) ; #1127 va entière à la 73-2b. Le signal se déclare
-au Project Lead avec le constat au Change Log.
+l'**échéance**.
+
+**Une seule story** *(réécrit par la validation P3)*. Le volume le permet : neuf montages connus dans huit fichiers, au
+remède écrit ; la campagne, dont la 36-7a a tiré treize rouges sur une suite plus petite ; sept mutations sur un même
+fichier de tests ; un fichier d'outillage (D7) et `docs/testing.md`. L'ancienne coupe par instant (73-2a : 2027 ;
+73-2b : instant antérieur et #1127) partageait #1125 entre deux stories, ce que la règle « une issue, une release »
+(décision de Guy du 2026-11-19) interdit sans scission de l'issue par le Project Lead : elle ne pouvait donc pas faire
+partir 2027 plus tôt, seul motif d'un découpage. **Déclaration de découpage, en réserve** : si la campagne trouve plus de
+quinze fichiers à corriger, ou si l'échéance (premier rouge réel le 2026-12-26) est menacée, la coupe se fait **par
+issue** — 73-2a = **#1125 entière** (AC1 à AC7, AC11, la campagne, les neuf montages et D7) ; 73-2b = **#1127 entière**
+(AC8, AC9 ; sans échéance, P3) — sans cycle : leurs fichiers ne se recoupent que sur `jour_suisse_nuit_e2e.rs`, et
+seulement si la campagne y trouve un rouge (la 73-2b part alors de la 73-2a fusionnée). AC10 et AC12 valent pour les
+deux. Aucune issue ne se partage, aucune décision du Project Lead n'est requise ; le signal se déclare tout de même au
+Project Lead, avec le constat au Change Log.
 
 ### Fichiers communs
 
@@ -534,3 +596,47 @@ manuel (`docs/manual/`, PDF compris) : aucun texte visible n'est touché, l'axe 
 
 **Verdict** : deux MEDIUM rendus, remédiés dans la fiche hors production : la règle de la boucle appelle une **passe P3**
 (contexte frais, Opus) ; statut maintenu à `drafted`.
+
+## Validation P3
+
+*2026-12-01, `bmad-create-story validate`, contexte frais (Opus), lecture seule du code : ni `cargo`, ni `faketime`, ni
+`docker` qui écrive, ni commande `gh` qui écrit. Fiche et populations lues à `538d45169` (tête de la branche) ; sites de
+production lus sur `main` (`0865ab9f7`) et sur `origin/main` (`cf05d21f1`), identiques aux lignes citées. En cours de
+passe, décision du Project Lead transmise par l'orchestrateur : D7 (préchargement versé sous `scripts/`).*
+
+**Décompte : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 3 LOW**, tous remédiés dans la fiche ; plus la décision D7 portée au texte.
+
+| # | Sévérité | Finding | Preuve lue | Remède |
+|---|---|---|---|---|
+| V3-1 | MEDIUM | AC3 : les 41 / 98 de la P2 se recomptent (174 fichiers à `\b2026\b`, 160 ajoutés, 129 modifiés), mais l'ensemble n'est pas jouable tel quel ni clos : deux des 41 sont des modules d'aide, que `binary(…)` ne peut nommer (vert à vide) ; au moins vingt fichiers de `crates/*/src` ajoutés depuis `v0.18.0` portent `2026` dans des `mod tests` jamais joués sous 2027 ; un renommage sortirait un fichier des deux listes. | `common/sommes_de_controle.rs` (0 test, `common/mod.rs:300`) ; `support/jeu_pme.rs` (consommé par `reports_e2e`, `reports_export_e2e`) ; `git diff --diff-filter=A v0.18.0 HEAD -- 'crates/*/src/*' \| xargs grep -lE '\b2026\b'` | § *Constats* (note P3), AC3 : binaires consommateurs, `kind(lib)`, `--no-renames`, sonde `nextest list` non nulle par terme |
+| V3-2 | MEDIUM | AC5 : la comparaison « test par test, message par message » n'avait ni support (pas de rapport lisible par machine), ni règle de normalisation, ni traitement des échecs de pollution variables. Et elle **peut encore masquer** un rouge de 2027 : un test rouge à l'heure réelle s'arrête à son premier échec, la suite du test n'est exercée par aucun run — c'est le cas de la KF-029, dont `onboarding-path-b`, qui crée le premier exercice à l'année du jour (site 17). | `docs/testing.md:455-485` (sept KF-029) ; `playwright.config.ts:53` ; #97 ouverte | AC5 : rapport JSON, identité et message normalisés (dates gardées), rejeu isolé de toute différence, angle mort nommé et couvert côté Rust |
+| V3-3 | MEDIUM | La recette E2E prescrite (`e2e-36-7a.sh`, et `ac4-36-7a.sh`) est câblée sur le worktree retiré `kesh-36-7`, le port `3367`, `kesh_e2e_e367` / `kesh_e367` sur `kesh-mariadb-dev2` et `.gate-base2.lock`, contre les ressources réservées de la fiche ; lancée telle quelle, son `mkdir -p` crée `kesh-36-7/` hors du worktree avant le `cd`, puis elle recrée une base d'une autre story. | `e2e-36-7a.sh:12`, `:15-16`, `:28`, `:30`, `:33` ; `ac4-36-7a.sh:11-26` ; `ls /home/gcorbaz/devel/kesh-36-7` : absent | AC5 : copie adaptée sous `e732/`, valeurs au journal ; tâche 6-bis |
+| V3-4 | MEDIUM | Découpage : la coupe 73-2a / 73-2b partageait #1125 ; « une issue, une release » obligeait alors à sortir les deux ensemble ou à faire scinder l'issue par le Project Lead — la coupe ne pouvait pas avancer 2027, son seul motif. | § *Modules touchés* (P2) ; décision de Guy du 2026-11-19 | une seule story ; coupe de réserve **par issue** (#1125 entière / #1127 entière) ; AC11 réécrite |
+| V3-5 | LOW | Le préchargement versé en bloc de code (P2) n'était pas rejouable tel quel : commande absente, chemin absolu non dit, en-tête « hors dépôt », limites non écrites (`Date()` sans `new`, `format()` sans argument). Superseded par D7. | `date-decalee-36-7.mjs:1-4` ; `local-date-guard.test.ts:36-37` (ces deux formes déjà relevées par la garde) | D7, AC4, AC10, AC11, tâche 6-bis |
+| V3-6 | LOW | Preuve de M7 : `grep 'CancellationDating::Today('` rend trois sites hors `mod tests`, non un ; deux sont des bras de `match`. | `journal_entries.rs:3214`, `:4010` ; `settlement_cancellation.rs:244` | texte précisé |
+| V3-7 | LOW | Mutations « commitées avant d'être jouées » puis restaurées par `git restore --worktree` : une mutation commitée ne se restaure pas ainsi (l'index la porte). | § *Les mutations à jouer* | arbre commité avant, mutation jamais commitée, `git status --porcelain` vide au journal |
+
+**Les sept mutations de #1127, sur `main`** (`0865ab9f7`, et `origin/main` `cf05d21f1`) : sans finding. Les sept sites
+lisent bien `state.horloge.aujourd_hui()` aux lignes citées (`bank_accounts.rs:1433`, `:1708` ; `opening_balances.rs:284`,
+`:684` ; `companies.rs:711`, `:732` ; `onboarding.rs:1048`), et les comparaisons `kesh-db` `companies.rs:1202`
+(`through >= aujourd_hui`) et `:1290` (`d >= aujourd_hui`) ; les tests tueurs existent aux lignes citées
+(`jour_suisse_nuit_e2e.rs:565`, `:641`, `:903`, `:911`, `:919` ; `fiscal_years_e2e.rs:1115`, instant fixe
+`2025-12-31T23:30:00Z`, que la mutation au jour UTC fait passer à l'exercice 2025). Sites 5, 6 et M7 : sans objet, preuve
+précisée (V3-6).
+
+**Axes exercés** : recompte de V2-1 (motif large, ajoutés, modifiés, renommages, supprimés) et clôture de l'ensemble ;
+jouabilité d'un filtre `binary(…)` par fichier ; `mod tests` de `src` ajoutés ; praticabilité et masquage de l'AC5
+(échecs attendus, configuration Playwright, recette de la 36-7a lue ligne à ligne) ; le préchargement lu en entier et
+contre `todayInZurich`, l'environnement `jsdom` et la garde `local-date-guard.test.ts` ; découpage et « une issue, une
+release » ; les sept sites et leurs tests sur `main` ; la procédure de mutation ; les lignes de `docs/testing.md`
+(`:119`, `:121`, `:135`, `:137`, `:455`).
+
+**Axes non exercés** : aucune exécution (interdite) — ni nextest, ni Vitest, ni faketime, ni mutation : la propagation de
+`NODE_OPTIONS` aux processus de Vitest sous `mem-guard` n'est établie que par `ac6-vitest-A2027.log` et
+`ac6-vitest-sonde.log` de la 36-7a ; contenu des 41 fichiers ajoutés et des Vitest non épinglés, site par site (laissé à
+la campagne, D2) ; le manuel (`docs/manual/`, PDF compris) : aucun texte visible n'est touché, l'axe revient à la revue
+de code ; les 21 `#[ignore]` (relus par la P2).
+
+**Verdict** : quatre MEDIUM rendus et remédiés dans la fiche, plus une décision du Project Lead portée au texte : la règle
+de la boucle appelle une **passe P4** (contexte frais, Sonnet), complète (la remédiation touche AC3, AC4, AC5, AC10,
+AC11, D7, les tâches et le découpage). Statut maintenu à `drafted`.
