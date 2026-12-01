@@ -1,6 +1,6 @@
 # Story 73-2b : les mutations de la 35-5a se jouent à chaque site, la nuit du jour suisse (#1127)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `73-2-tests-dates-2026.md` (découpée le 2026-12-01 : règle de splitting préventif, la validation recycle ; signal déclaré au Project Lead). Reprend **#1127 entière** de la mère : les sept mutations sur les sites 1, 2, 3, 4, 7, 8 et 17 de la 35-5a, chacune tuée par un test nommé ; AC8 et AC9 (AC10 et AC12 valent aussi pour elle), tâches 1, 5 et 7. Épic : `planning-artifacts/epic-73-corrections-suite.md`. Clé `sprint-status.yaml` : `73-2b-mutations-jour-suisse`. Fiche sœur : `73-2a-tests-dates-2027.md` (#1125 entière). Les constats, décisions, critères, tests, mutations et l'historique des validations P1 à P4 ci-dessous sont ceux de la mère, à l'identique pour ce qui concerne #1127 ; la numérotation des AC, des décisions et des mutations de la mère est conservée (pas de renumérotation) pour que les renvois restent valables. Ressources de cette fille : port **3734**, bases **`kesh_734`** et **`kesh_e2e_734`**, journaux `/home/gcorbaz/devel/kesh-gate-logs/e734/`. -->
 
@@ -517,8 +517,58 @@ compris), la fiche ne touchant ni code ni texte visible ; l'historique P1 à P5 
 **Verdict** : aucun finding. La dernière remédiation (P5) est de la fiche seule et cette passe ciblée la relit sans
 finding : la boucle se clôt. Statut passé à `ready-for-dev`, fiche et `sprint-status.yaml`.
 
+## Dev Agent Record
+
+*2026-12-01, `bmad-dev-story` (Sonnet), worktree `kesh-73-2b`, branche `story/73-2b-mutations-jour-suisse`, tête de
+`origin/main` `0865ab9f7`+. Ce qui a tourné, et rien d'autre.*
+
+- **Rouge de départ** (voie 1, `kesh-mariadb-dev`) : `cargo nextest run -E 'binary(jour_suisse_nuit_e2e) |
+  binary(fiscal_years_e2e)'` : **96 tests, 96 verts** (`e734/depart.log`). Arbre propre.
+- **Mutations** (voie 2, `kesh-mariadb-dev2` 3307, base `kesh_734`, sous `flock /tmp/station-heavy.lock flock
+  .gate-base2.lock scripts/mem-guard.sh`, désignée par l'orchestrateur ; aucun `GRANT`, la base créée par
+  `CREATE DATABASE`) : `e734/scripts/mut.sh` pose `state.horloge.maintenant().date_naive()` à la ligne seule (motif
+  vérifié unique à la ligne), joue le test nommé, restaure par `git restore --worktree -- <fichier>` puis `touch`.
+  `git status --porcelain` vide après chacune (écrit au journal). Journaux `e734/mut/M*.log`.
+- **Aucun test ajouté, aucune ligne de production modifiée** : les sept mutations sont tuées par des assertions
+  existantes. `git status --porcelain` vide, `git diff --stat origin/main...HEAD -- 'crates/*/src/*' 'frontend/src'`
+  vide (AC10).
+- Gates de fin : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert
+  (`e734/clippy.log`, `clippy=0`) ; **nextest des deux binaires (voie 2) : EN ATTENTE** au moment de ce commit (en
+  file sur les verrous), son résultat s'écrit au commit suivant (`e734/final.log`). **Non joués** : `scripts/test-fast.sh --ci` complet, `gate-ci.sh`, gates frontend
+  (aucun fichier de code ne change ; la garde `date_du_jour_garde.rs` n'a pas été rejouée hors du filtre des deux
+  binaires — AC12 reste à confirmer au gate complet de la revue). Recette visuelle sans objet.
+
+### Tableau AC9 : assertion → mutation qui la fait rougir
+
+| Assertion (fichier:ligne) | Mutation | Journal | Panique observée |
+|---|---|---|---|
+| `jour_suisse_nuit_e2e.rs:594` `openingEntry.entryDate` (site 1) | M3-a, `bank_accounts.rs:1433` | `e734/mut/M3-a.log` | `:594:5` |
+| `jour_suisse_nuit_e2e.rs:608` `entryDate` du compte existant (site 2) | M3-b, `bank_accounts.rs:1708` | `M3-b.log` | `:608:5` |
+| `jour_suisse_nuit_e2e.rs:614` `complementDate` (site 3) | M3-c, `opening_balances.rs:284` | `M3-c.log` | `:614:5` |
+| `jour_suisse_nuit_e2e.rs:627` date et exercice du complément (site 4) | M3-d, `opening_balances.rs:684` | `M3-d.log` | `:627:5` |
+| `fiscal_years_e2e.rs:1143` `list[0].name == "Exercice 2026"` (site 17) | M3-e, `onboarding.rs:1048` | `M3-e.log` | `:1143:5` |
+| `jour_suisse_nuit_e2e.rs:893` acceptation de la veille, `ac4_verrouiller_jusqu_a_hier_la_nuit` et `…_une_nuit_d_ete` (site 7) | M4-a, `routes/companies.rs:711` | `M4-a.log` | `:893:5`, pour les deux tests |
+| `jour_suisse_nuit_e2e.rs:939` acceptation de la cible `2026-03-10` (site 8) | M4-b, `routes/companies.rs:732` | `M4-b.log` | `:939:5` |
+| `:885`, `:937` (`assert_borne_refusee`) | aucune | — | ne peuvent pas rougir au jour UTC : la nuit, le jour UTC est la veille du jour suisse, la borne au jour suisse reste refusée |
+| `:593`, `:607`, `:625` (les `201`) | aucune | — | passent sous les mutations des sites 1 à 4 (jour `2025-12-31`, exercice 2025 ouvert) ; ne portent pas de date |
+
+Les assertions `:594` à `:627` d'`ac2_…` ne sont atteintes qu'une à une : chaque mutation par site arrête le test à
+l'assertion de son site, les autres sites lisant encore le jour suisse. La première assertion rouge sous M1 (jour UTC
+partout) est `:594` (= M3-a) ; M1 n'a pas été rejouée à part, la fiche (AC9 réécrite par la P5) la réduit à cette
+première assertion.
+
+**Sites sans objet** (AC8) : site 5 (contre-passation directe), jouée par la 35-5a (`e355a/mut/M3.log`) ; rang 5 du site
+6 (inatteignable en production, #1759) ; M7 sur toute annulation (plus aucune ne lit le jour depuis les Stories 53-6a
+et 63-1) — la preuve par `grep` de la fiche (`CancellationDating::Today(` : une seule construction hors tests,
+`journal_entries.rs:4010`) n'a pas été rejouée ici : elle date de la P5.
+
 ## Change Log
 
+- **2026-12-01 — Développement (statut `review`).** Les sept mutations de #1127 (M3-a à M3-e, M4-a, M4-b) sont jouées
+  sur la voie 2 et **tuées** aux lignes attendues (`:594`, `:608`, `:614`, `:627`, `fiscal_years_e2e.rs:1143`, `:893`,
+  `:939`), chacune restaurée (`git status --porcelain` vide au journal). Aucune assertion ne manquait : aucun test ni
+  ligne de production ne change (AC10 : diff `src` vide). Rouge de départ : 96/96 verts. Voie 1 laissée libre à la
+  demande de l'orchestrateur ; la voie 2 a servi aux mutations et aux gates de fin.
 - **2026-12-01 — Fille de la 73-2 (statut `drafted`).** Découpage par issue de la fiche mère `73-2-tests-dates-2026.md`
   (passée en `split`), décidé par l'orchestrateur : le recyclage constaté à la validation P4 (réponse 5) déclenche la
   règle de splitting préventif, signal déclaré au Project Lead. Cette fille porte **#1127 entière** ; la 73-2a porte
