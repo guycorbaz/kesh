@@ -11,6 +11,8 @@ une exécution est prescrit au développement et nommé comme tel. Epic 73
 à #1125). Release visée : celle du vendredi 2026-12-04 si prête au point du jeudi soir, sinon la release intermédiaire
 suivante. Aucune migration, aucune ligne de code de production.*
 
+*Validation P5 (2026-12-01, Opus, sur cette fille) : 0/0/2/4 remédiée, voir § *Validation P5* ; P6 à lancer.*
+
 *Validation P3 (2026-12-01, Opus) : 0/0/4/3 remédiée, plus la décision D7 du Project Lead (préchargement Vitest versé
 sous `scripts/`, portée par la 73-2a), voir § *Validation P3*.*
 
@@ -67,7 +69,8 @@ que par `journal_entries::reverse` (`journal_entries.rs:4010` ; `:4940`, `:6882`
 Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouverture_la_nuit_du_nouvel_an` `:565` (sites
 1 à 4), `ac3_contre_passation_la_nuit_du_nouvel_an` `:641` (site 5), `ac4_verrouiller_jusqu_a_hier_la_nuit` `:903`,
 `…_une_nuit_d_ete` `:911`, `ac4_lever_le_verrou_jusqu_a_hier_la_nuit` `:919` (sites 7, 8) ; pour le site 17,
-`fiscal_years_e2e.rs` `path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` `:1115` (à confirmer à l'étape 0).
+`fiscal_years_e2e.rs` `path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` `:1115` (confirmé par la
+validation P5 : `finalize` sans corps, `premier_exercice` prend l'année de `aujourd_hui`, `onboarding.rs:961`).
 **Ce qui manque** : un rouge de départ relevé **à chaque** assertion de ces tests, et une mutation par site restant (1, 2,
 3, 4, 7, 8, 17), tuée par une assertion nommée.
 
@@ -90,15 +93,22 @@ numérotation conservée.
    journal `kesh-gate-logs/e734/mut/M<n>.log`. Un site dont la mutation ne rougit pas se dit : test muet, ou équivalent
    constaté (raison lue), jamais déclaré par simple lecture. Les sites 5 (déjà joué), 6 et M7 (sans objet depuis les
    Stories 53-6a et 63-1) s'écrivent au Change Log avec leur preuve (journal d'origine ; lignes de code citées).
-9. **AC9 — Le rouge de départ de chaque assertion de #1127** est relevé : pour `ac2_solde_d_ouverture_la_nuit_du_nouvel_an`,
-   `ac3_contre_passation_la_nuit_du_nouvel_an`, les trois tests `ac4_*` du verrou et le test du site 17, la mutation M1
-   (`jour_suisse` rend le jour UTC) rougit **à chaque assertion qui porte une date ou un exercice**, non à la première seule ;
-   le relevé liste assertion par assertion (voir § *Tests*). Les tests `ac3_annulation_*` n'en font pas partie : ils ne jugent plus le jour.
+9. **AC9 — Le rouge de départ de chaque assertion de #1127** est relevé. *Réécrit par la validation P5* : un test Rust
+   s'arrête à sa première assertion fausse, si bien que M1 (`jour_suisse` rend le jour UTC) ne montre que **la
+   première** ; le rouge de chaque assertion suivante vient des mutations **par site** de l'AC8, une à la fois. Le
+   relevé est un tableau « assertion (fichier:ligne) → mutation qui la fait rougir (journal) », qui couvre, pour
+   `ac2_solde_d_ouverture_la_nuit_du_nouvel_an`, `ac3_contre_passation_la_nuit_du_nouvel_an` (site 5 : journal de la
+   35-5a), les trois tests `ac4_*` du verrou et le test du site 17, **chaque assertion qui porte une date ou un
+   exercice** ; M1 s'y joue une fois en plus, sa première assertion rouge notée par test. Une assertion qu'aucune mutation
+   au jour UTC ne peut faire rougir s'y écrit avec sa raison (les refus de borne, § *Les mutations à jouer*). Les tests
+   `ac3_annulation_*` n'en font pas partie : ils ne jugent plus le jour.
 10. **AC10 — Aucune ligne de production ne bouge** : `git diff --stat origin/main...HEAD -- 'crates/*/src/*'
     'crates/*/src/**' 'frontend/src'` ne contient que des fichiers de test (`*.test.ts`, `pin-clock.test-helper.ts`) ;
     **seule exception**, un rouge d'un `mod tests` de `crates/*/src` (exceptions (b) et (c) de `docs/testing.md:119`) :
     le diff de ce fichier ne touche alors que des lignes du bloc `#[cfg(test)]`, ce que le Change Log démontre.
-    *(Valable pour les deux filles ; le passage sur `scripts/date-decalee.mjs` (D7) est propre à la 73-2a.)*
+    *(Valable pour les deux filles ; le passage sur `scripts/date-decalee.mjs` (D7) est propre à la 73-2a. Pour la
+    73-2b, qui ne touche que `crates/kesh-api/tests/`, hors de ce pathspec, le diff attendu est **vide** — précisé par
+    la validation P5.)*
 11. **AC11 — (#1125) portée par la 73-2a** (`docs/testing.md`).
 12. **AC12 — La garde est intacte** : `date_du_jour_garde.rs` et `local-date-guard.test.ts` verts sans retouche de
     leurs listes closes. *(Valable pour les deux filles.)*
@@ -111,19 +121,35 @@ par `git restore --worktree`, qui reprend l'index), se restaure par `git restore
 (binaire périmé) ; `git status --porcelain` vide après chaque restauration, écrit au journal. **L'instant est celui du test** : les tests de
 `jour_suisse_nuit_e2e.rs` montent leur horloge par `monter(&pool, <instant>, …)` (la nuit où jours UTC et suisse diffèrent)
 et `path_b_finalize_…` par `spawn_app_a(pool, Some(instant))` ; `KESH_TEST_INSTANT` n'y change rien. La mutation
-remplace `state.horloge.aujourd_hui()` par le jour UTC de `state.horloge.maintenant()`.
+remplace, **à la ligne de la route seulement**, `state.horloge.aujourd_hui()` par
+`state.horloge.maintenant().date_naive()` (le jour UTC de l'instant du test). *Précisé par la validation P5* :
+
+- **Pas `chrono::Utc::now()`** (forme de la 35-5a, `kesh-gate-logs/e355a/mut/M3.log`, `M4.log`) : l'horloge réelle
+  (décembre 2026) ne rejoue pas la nuit du test, et un test peut rougir pour une autre raison que le jour.
+- **Pas la comparaison de `kesh-db`** (`companies.rs:1202`, `:1290`) : elle compare un `aujourd_hui` reçu en paramètre
+  et ne lit aucune horloge ; la muter ne dit rien de la lecture du jour par la route.
+- **La garde rougit par construction** : `\.date_naive\s*\(` est une de ses formes (`date_du_jour_garde.rs:137`).
+  Ses rouges (`inventaire_des_dates_du_jour` et les sondes) ne comptent **pas** comme mise à mort : le filtre de la
+  mutation est `binary(jour_suisse_nuit_e2e) | binary(fiscal_years_e2e)`, et le journal cite la ligne de la
+  **panique de l'assertion nommée** au tableau. La garde se rejoue verte après restauration (AC12).
+- Restauration : `git restore --worktree -- <fichier>` (équivalent de `git checkout -- <fichier>`), puis `touch
+  <fichier>`, puis `git status --porcelain` vide, au journal.
 
 *(Réécrit par la validation P1 : M3-f, M7-a à M7-d retirés, M3-g scindé ; voir § *#1127*.)*
 
 | M | Site 35-5a muté (relu à `0865ab9f7`, à relire à l'étape 0) | Mutation | Test qui la tue (attendu) |
 |---|---|---|---|
-| M3-a | 1 — `routes/bank_accounts.rs:1433`, création d'un compte avec solde d'ouverture | `state.horloge.aujourd_hui()` → jour UTC | `ac2_solde_d_ouverture_la_nuit_du_nouvel_an` (`:565`), assertion de l'écriture du compte créé (`2026-01-01`, exercice 2026) |
-| M3-b | 2 — `routes/bank_accounts.rs:1708`, solde d'ouverture d'un compte existant | idem | idem, assertion du second appel |
-| M3-c | 3 — `routes/opening_balances.rs:284`, statut du complément | idem | idem, assertion du statut |
-| M3-d | 4 — `routes/opening_balances.rs:684`, complément (`POST /complete`) | idem | idem, assertion de la date de l'écriture du complément |
-| M3-e | 17 — `routes/onboarding.rs:1048`, année du premier exercice | idem | `fiscal_years_e2e.rs::path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` (`:1115`), à confirmer à l'étape 0 |
-| M4-a | 7 — `lock_books` (`routes/companies.rs:711`, ou la comparaison `kesh-db` `companies.rs:1202`) | jour UTC | `ac4_verrouiller_jusqu_a_hier_la_nuit` (`:903`), `…_une_nuit_d_ete` (`:911`) — M4 de la 35-5a déjà tuée par le premier : recompter, ne pas rejouer à l'identique |
-| M4-b | 8 — `unlock_books` (`routes/companies.rs:732`, ou `companies.rs:1290`) | jour UTC | `ac4_lever_le_verrou_jusqu_a_hier_la_nuit` (`:919`) |
+| M3-a | 1 — `routes/bank_accounts.rs:1433`, création d'un compte avec solde d'ouverture | `state.horloge.aujourd_hui()` → `state.horloge.maintenant().date_naive()` | `ac2_solde_d_ouverture_la_nuit_du_nouvel_an` (`:565`), `entryDate` du compte créé, `:594` (obtenu `2025-12-31`, attendu `2026-01-01`) |
+| M3-b | 2 — `routes/bank_accounts.rs:1708`, solde d'ouverture d'un compte existant | idem | idem, `entryDate` du second appel, `:608` |
+| M3-c | 3 — `routes/opening_balances.rs:284`, statut du complément | idem | idem, `complementDate`, `:614` (branche (b) `TODAY` sur `2025-12-31`, exercice 2025 ouvert : `decide_date`, `opening_complement.rs`) |
+| M3-d | 4 — `routes/opening_balances.rs:684`, complément (`POST /complete`) | idem | idem, date et exercice de l'écriture du complément, `:627` |
+| M3-e | 17 — `routes/onboarding.rs:1048`, année du premier exercice | idem | `fiscal_years_e2e.rs::path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` (`:1115`), `list[0].name == "Exercice 2026"`, `:1143` |
+| M4-a | 7 — `lock_books`, `routes/companies.rs:711` | idem | `ac4_verrouiller_jusqu_a_hier_la_nuit` (`:903`) et `…_une_nuit_d_ete` (`:911`), l'acceptation de la veille, `:893` (au jour UTC, la veille suisse égale le jour : refusée). M4 de la 35-5a a muté le même site sous la forme `Utc::now()` (`e355a/mut/M4.log`) : M4-a se joue sous la forme de l'horloge et cite ce journal |
+| M4-b | 8 — `unlock_books`, `routes/companies.rs:732` | idem | `ac4_lever_le_verrou_jusqu_a_hier_la_nuit` (`:919`), l'acceptation de la cible `2026-03-10`, `:939` |
+
+*Les assertions de refus (`assert_borne_refusee`, `:885`, `:937`) ne peuvent pas rougir sous le jour UTC* : la nuit,
+le jour UTC est la veille du jour suisse, et une borne au jour suisse reste refusée. Elles s'écrivent au tableau de
+l'AC9 avec cette raison, non comme « muettes ».
 
 **Ne se jouent pas, et s'écrivent au Change Log avec leur preuve** : M3 sur le site 5 (jouée par la 35-5a, journal
 d'origine cité) ; le rang 5 du site 6 (inatteignable en production depuis la 63-1, #1759) ; M7 sur toute annulation (aucune
@@ -136,12 +162,14 @@ construisent pas — `journal_entries.rs:3214` (`From<CancellationDating> for Re
 
 La story **ajoute zéro test de production** ; si une
 assertion manque à un site de #1127 (une mutation qui reste verte), un test s'ajoute dans
-`jour_suisse_nuit_e2e.rs`, rouge d'abord, nommé `ac2_`/`ac3_…` selon le site, avec l'assertion qui tue la mutation.
+`jour_suisse_nuit_e2e.rs` (`ac2_…` pour les sites 1 à 4, `ac4_…` pour les sites 7 et 8) ou dans `fiscal_years_e2e.rs`
+(site 17), rouge d'abord, avec l'assertion qui tue la mutation.
 
 - **Sonde positive du harnais** : un grep « vide » sur une famille corrigée éveille le soupçon (§ *Propagation
   post-patch* du `CLAUDE.md`).
-- **Rouge de départ, #1127** : pour chaque test de l'AC9, relever **chaque** assertion qui rougit à la mutation M1 (jour
-  UTC partout), non la première seule ; un tableau « assertion → rouge ? » au Change Log.
+- **Rouge de départ, #1127** : pour chaque test de l'AC9, le tableau « assertion → mutation qui la fait rougir » au
+  Change Log ; M1 (jour UTC partout) ne montre que la première assertion de chaque test, les suivantes se prouvent par
+  les mutations par site (AC9, réécrite par la validation P5).
 
 ## Tâches
 
@@ -395,6 +423,57 @@ l'étape 0).
 **Verdict** : deux MEDIUM rendus et remédiés dans la fiche, hors production : la règle de la boucle appelle une **passe
 P5** (contexte frais, Opus). Statut maintenu à `drafted`, fiche et `sprint-status.yaml`.
 
+## Validation P5
+
+*2026-12-01, `bmad-create-story validate`, contexte frais (Opus), sur la fille 73-2b seule ; lecture seule du code : ni
+`cargo`, ni `faketime`, ni `docker`, ni commande `gh` qui écrit. Fiche lue à `c9ca4d24b` ; code lu par
+`git show origin/main:<chemin>` (`origin/main` = `cf05d21f1`).*
+
+**Décompte : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 4 LOW**, tous remédiés dans la fiche.
+
+| # | Sévérité | Finding | Preuve lue | Remède |
+|---|---|---|---|---|
+| V5-1 | MEDIUM | AC9 n'était pas exécutable telle qu'écrite : un test Rust panique à sa **première** assertion fausse, M1 ne peut donc montrer le rouge que de la première ; « à chaque assertion, non à la première seule » sous M1 menait à un relevé impossible ou affirmé sans exécution. Et les assertions de refus de borne des tests `ac4_*` ne peuvent rougir sous aucune mutation au jour UTC (la nuit, le jour UTC est la veille du jour suisse ; la borne au jour suisse reste refusée). | `jour_suisse_nuit_e2e.rs:593-627` (quatre sites enchaînés), `:885`, `:893`, `:937`, `:939` ; `companies.rs:1202`, `:1290` (`kesh-db`) | AC9 réécrite : tableau assertion → mutation par site (AC8), M1 pour la première ; refus de borne écrits avec leur raison ; § *Tests* aligné |
+| V5-2 | MEDIUM | M4-a et M4-b offraient de muter « ou la comparaison `kesh-db` » : celle-ci ne lit aucune horloge (elle reçoit `aujourd_hui` en paramètre) ; la seule mutation « jour UTC » possible y est `Utc::now()`, l'horloge réelle, qui ne rejoue pas la nuit du test et ne dit rien de la lecture du jour par la route. | `kesh-db` `companies.rs:1195-1203`, `:1289-1292` ; `routes/companies.rs:711`, `:732` | lignes de la route seules ; forme exacte écrite |
+| V5-3 | LOW | La forme exacte de la mutation n'était pas écrite ; celle de la 35-5a (`chrono::Utc::now().date_naive()`) diffère de celle de la fiche. | `e355a/mut/M3.log`, `M4.log` (en-têtes) ; `kesh-core/src/horloge.rs:35` (`maintenant`) | `state.horloge.maintenant().date_naive()`, `Utc::now()` écarté avec sa raison |
+| V5-4 | LOW | La garde rougit sous chaque mutation (`\.date_naive\s*\(`) : son rouge pouvait être pris pour la mise à mort. | `date_du_jour_garde.rs:137` ; `e355a/mut/M4.log` (rouges de la garde) | filtre `binary(jour_suisse_nuit_e2e) \| binary(fiscal_years_e2e)`, garde exclue du décompte, rejouée verte après restauration |
+| V5-5 | LOW | Assertions tueuses désignées vaguement (« assertion du statut », site 17 « à confirmer »). | lignes `:594`, `:608`, `:614`, `:627`, `:893`, `:939` ; `fiscal_years_e2e.rs:1143` ; `onboarding.rs:961` ; `decide_date` (`opening_complement.rs`) | ligne de chaque assertion au tableau ; site 17 confirmé |
+| V5-6 | LOW | AC10 et § *Tests* parlaient de `*.test.ts` et de tests `ac2_`/`ac3_` seulement, hors de propos pour la 73-2b (sites 7, 8 en `ac4_`, site 17 en `fiscal_years_e2e.rs`). | AC10 ; § *Tests* | diff `src` attendu vide ; nommage par site |
+
+**Les sept mutations, raisonnées sur l'assertion** (sous chaque mutation seule, le reste du test lit le jour suisse) :
+M3-a, M3-b : solde d'ouverture daté `2025-12-31` dans l'exercice 2025 ouvert (borne `2025-06-30`), `201` puis
+`entryDate` rouge (`:594`, `:608`) ; M3-c : `decide_date` prend la branche (b) au `2025-12-31` (le premier jour de 2025
+est verrouillé), `complementDate` rouge (`:614`) ; M3-d : écriture du complément au `2025-12-31`, exercice 2025, rouge à
+`:627` ; M3-e : `premier_exercice` sans corps prend l'année 2025, « Exercice 2025 », rouge à `:1143` ; M4-a : au jour UTC
+`2026-03-10` (été : `2026-07-01`), la veille suisse égale le jour, refusée, rouge à `:893` pour les deux tests ; M4-b : la
+cible `2026-03-10` refusée, rouge à `:939`. **Toutes tuées par raisonnement ; l'exécution reste à l'AC8.**
+
+**Sites 5, 6 et M7, sans objet : juste.** `git grep 'CancellationDating::Today' origin/main -- 'crates/*/src/*'
+'crates/*/src/**'` : une seule construction hors tests (`journal_entries.rs:4010`, dans `reverse`, seul appelant
+`routes/journal_entries.rs:580`, site 5, M3 de la 35-5a, `e355a/mut/M3.log`) ; bras de `match` `:3214` et
+`settlement_cancellation.rs:244` (commentaire `:242-243`, #1759) ; `:4940`, `:6882` après `mod tests` (`:4087`) ; les
+tests d'annulation le disent (`jour_suisse_nuit_e2e.rs:661`, `:683`, `:701-702`, `:735-737`).
+
+**Vérifié sans finding** : les sept lignes de production (`bank_accounts.rs:1433`, `:1708` ; `opening_balances.rs:284`,
+`:684` ; `routes/companies.rs:711`, `:732` ; `onboarding.rs:1048`) et `kesh-db` `companies.rs:1202`, `:1290` ; les lignes
+des tests (`:565`, `:641`, `:903`, `:911`, `:919` ; `fiscal_years_e2e.rs:1115`) ; `monter` et `spawn_app_a` posent
+l'horloge de l'état ; la procédure de restauration (arbre commité avant, `git restore --worktree` ≡ `git checkout --`,
+`touch`, `git status --porcelain` vide) ; AC8 ; la fiche se lit seule : renvois internes (§ *#1127*, § *Tests*,
+§ *Constats*, § *Dev Notes*) présents, renvois à la 73-2a (D1 à D4, D6, D7, AC1 à AC7, AC11) vers un fichier qui existe
+et ne sont pas nécessaires au travail de la 73-2b ; aucun module de production (AC10, diff `src` vide).
+
+**Axes exercés** : chaque mutation (site, ligne, forme, assertion tueuse raisonnée) ; les refus de borne ; sites 5, 6,
+M7 et la preuve par grep ; journaux de la 35-5a (`e355a/mut/M3.log`, `M4.log`, `M7.log`) ; la garde contre la forme de la
+mutation ; restauration ; AC8, AC9, AC10 ; autonomie de la fiche ; statut dans `sprint-status.yaml`.
+
+**Axes non exercés** : aucune exécution (interdite) — ni mutation, ni nextest : les mises à mort sont raisonnées ; le
+manuel (`docs/manual/`, PDF compris) n'a pas été grepé : la 73-2b ne touche ni code de production ni texte visible,
+l'axe revient à la revue de code ; l'historique P1 à P4 recopié de la mère, propre à #1125, non relu.
+
+**Verdict** : deux MEDIUM rendus et remédiés dans la fiche : la règle de la boucle appelle une **passe P6** (contexte
+frais, Sonnet), complète ou ciblée sur ce commit (remédiation de fiche seule, AC9 et § *Les mutations à jouer*). Statut
+maintenu à `drafted`, fiche et `sprint-status.yaml`.
+
 ## Change Log
 
 - **2026-12-01 — Fille de la 73-2 (statut `drafted`).** Découpage par issue de la fiche mère `73-2-tests-dates-2026.md`
@@ -403,4 +482,5 @@ P5** (contexte frais, Opus). Statut maintenu à `drafted`, fiche et `sprint-stat
   #1125 entière. Ce qui lui est propre : § *#1127*, § *Les mutations à jouer*, AC8 et AC9, tâches 1, 5 et 7, ressources
   (port 3734, bases `kesh_734` et `kesh_e2e_734`, journaux `e734/`). L'historique des validations P1 à P4 de la mère est
   repris en entier (les passages qui concernent #1125 y sont conservés, pour que rien ne se perde). La passe P5 se joue
-  sur cette fille.
+  sur cette fille : 0/0/2/4 (Opus), remédiée (AC9 réécrite, mutation à la route seule et sous sa forme exacte, garde
+  exclue du décompte, assertions tueuses nommées à la ligne) ; P6 à lancer.

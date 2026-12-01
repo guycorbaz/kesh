@@ -1396,5 +1396,5 @@ development_status:
   73-1-reponses-perdues: backlog  # #984, #986, #1356, #1404 (P2)
   73-2-tests-dates-2026: split  # 2026-12-01 DÉCOUPÉE par issue en 73-2a et 73-2b (la validation recycle, P1 0/2/3/4, P2 0/0/2/5, P3 0/0/4/3, P4 0/0/2/3 ; signal déclaré au Project Lead) ; fiche mère conservée pour l'historique ; #1125, #1127 ; échéance réelle 2026-12-31
   73-2a-tests-dates-2027: drafted  # 2026-12-01 fille de 73-2 : #1125 entière (tests datés de 2026, campagne sous 2027, D7 scripts/date-decalee.mjs) ; aucun module de production ; port 3732, bases kesh_732 et kesh_e2e_732 ; P5 à lancer ; échéance réelle 2026-12-31
-  73-2b-mutations-jour-suisse: drafted  # 2026-12-01 fille de 73-2 : #1127 entière (sept mutations, sites 35-5a 1, 2, 3, 4, 7, 8 et 17) ; aucun module de production ; port 3734, bases kesh_734 et kesh_e2e_734 ; P5 à lancer
+  73-2b-mutations-jour-suisse: drafted  # 2026-12-01 fille de 73-2 : #1127 entière (sept mutations, sites 35-5a 1, 2, 3, 4, 7, 8 et 17) ; aucun module de production ; port 3734, bases kesh_734 et kesh_e2e_734 ; P5 (Opus) 0/0/2/4 remédiée, P6 à lancer
   epic-73-retrospective: optional
