@@ -6,7 +6,7 @@ Status: split
 
 ## Filles
 
-- [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : aucune écriture à l'envoi (D27) ; encaissement qui solde la facture puis porte l'excédent au produit des frais, jusqu'à hauteur des frais non encaissés (D9, D27), au règlement, au rapprochement, au règlement groupé et au rattachement ; QR à reste dû + frais non encaissés (D10, D17) ; garde H1 et paiement exact (D6) ; refus d'annuler un rappel dont les frais sont encaissés (D12) ; champ « frais » des rappels unitaires (H-P2-1, accepté). Statut `drafted` (validations D27 du 2026-12-01 : P1 0/1/4/6, P2 0/0/5/8, P3 0/0/1/5, P4 0/0/1/4 ; D28 et D29 portées, aucune question de produit ouverte ; signal de recyclage déclaré en P4 ; passe P5 due).
+- [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : aucune écriture à l'envoi (D27) ; encaissement qui solde la facture puis porte l'excédent au produit des frais, jusqu'à hauteur des frais non encaissés (D9, D27), au règlement, au rapprochement, au règlement groupé et au rattachement ; QR à reste dû + frais non encaissés (D10, D17) ; garde H1 et paiement exact (D6) ; refus d'annuler un rappel dont les frais sont encaissés (D12) ; champ « frais » des rappels unitaires (H-P2-1, accepté). Statut `drafted` (validations D27 du 2026-12-01 : P1 0/1/4/6, P2 0/0/5/8, P3 0/0/1/5, P4 0/0/1/4, P5 0/0/1/4 ; D28 et D29 portées, aucune question de produit ouverte ; signal de recyclage déclaré en P4 et P5 ; passe P6 due).
 - [67-1c — frais restés dus](67-1c-frais-de-rappel-dus.md) : **retirée par le Project Lead le 2026-12-01 (D27)** : sans créance des frais, il n'y a ni frais « dus » au grand livre, ni abandon, ni D21 ni D22. Statut `retired`, texte gardé.
 - [67-1b — l'écran](67-1b-frais-de-rappel-ecran.md) : dialogue de règlement, champ « frais » des dialogues de rappel unitaire, réglage du compte, libellés, manuels, notes de version. Statut `drafted`, dépend de la 67-1a.
 
@@ -137,7 +137,7 @@ Tranche la question M-P2-5 de la validation P2 de la 67-1a (réémission d'un ni
 
 Proposée par l'orchestrateur à la validation P4 de la 67-1a, acceptée par le Project Lead : le dernier rappel enregistré d'un niveau doit logiquement porter aussi la date d'envoi la plus récente.
 
-- L'enregistrement d'un rappel (manuel ou envoi) dont la date d'envoi est **antérieure** à celle du dernier rappel non annulé du même niveau est **refusé**, en 400, avec un code dédié (`REMINDER_SENT_BEFORE_LAST`) et un message qui nomme la date du rappel existant.
+- L'enregistrement d'un rappel (manuel ou envoi) dont la date d'envoi est **antérieure, au jour près** (le jour, non l'heure : le dialogue manuel envoie midi pour une date passée, validation P5 de la 67-1a), à celle du dernier rappel non annulé du même niveau est **refusé**, en 400, avec un code dédié (`REMINDER_SENT_BEFORE_LAST`) et un message qui nomme la date du rappel existant.
 - « Dernier » reste le plus grand `id` non annulé (D28). Une date égale passe ; un rappel annulé n'entre pas dans la comparaison.
 - En pratique, seul le rappel manuel peut être refusé : un envoi par e-mail porte la date du jour, et aucun rappel n'est daté du futur. La 67-1a porte la règle, l'AC 17 et la mutation m14.
 
