@@ -497,6 +497,61 @@ async fn les_reglages_refusent_un_compte_inutilisable(pool: MySqlPool) {
     assert_eq!(cleared.fee_income_account_id, None);
 }
 
+/// Story 67-1a (inventaire des colonnes de compte, Story 37-3a) — un compte de
+/// produit des frais **en devise** ne se désigne pas (`DUNNING_FEE_ACCOUNT_INVALID`),
+/// et un compte désigné passé en devise hors de l'API n'est plus utilisable à
+/// l'écriture d'un règlement avec frais (`DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`) :
+/// aucune ligne CHF n'atteint un compte en devise.
+#[sqlx::test(migrations = "./test-schema")]
+async fn le_compte_des_frais_en_devise_est_refuse(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.expect("seed");
+    let settings = company_dunning_settings::get_or_create_default(&pool, seeded.company_id)
+        .await
+        .unwrap();
+    let eur: i64 = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type, currency) \
+         VALUES (?, '3495', 'Frais en euros', 'Revenue', 'EUR')",
+    )
+    .bind(seeded.company_id)
+    .execute(&pool)
+    .await
+    .expect("compte en devise")
+    .last_insert_id() as i64;
+    let err = company_dunning_settings::update(
+        &pool,
+        seeded.company_id,
+        settings.version,
+        seeded.admin_user_id,
+        CompanyDunningSettingsUpdate {
+            grace_period_days: settings.grace_period_days,
+            fee_income_account_id: Some(Some(eur)),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(err, DbError::DunningFeeAccountInvalid { .. }),
+        "{err:?}"
+    );
+
+    let fee_account = designate_dunning_fee_account(&pool, seeded.company_id)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET currency = 'EUR' WHERE id = ?")
+        .bind(fee_account)
+        .execute(&pool)
+        .await
+        .expect("passage en devise hors de l'API");
+    let inv = validated_invoice(&pool, &seeded, dec!(100.00)).await;
+    reminder(&pool, &seeded, inv, 1, dec!(20.00)).await;
+    let err = pay(&pool, &seeded, inv, dec!(120.00)).await.unwrap_err();
+    assert!(
+        matches!(err, DbError::DunningFeeAccountNotConfigured),
+        "{err:?}"
+    );
+    assert_eq!(fee_collected(&pool, &seeded, inv).await, Decimal::ZERO);
+}
+
 /// Annule un règlement (contre-passation datée de l'origine).
 async fn cancel_settlement(pool: &MySqlPool, seeded: &SeededCompany, inv: i64, settlement_id: i64) {
     let mut tx = pool.begin().await.unwrap();

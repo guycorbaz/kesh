@@ -2695,14 +2695,16 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         si_id,
         v4
     );
-    // invoice_settlements
+    // invoice_settlements (Story 67-1a : `fee_amount`, la part de frais, à l'échelle 2)
     ins!(
-        "INSERT INTO invoice_settlements (company_id, invoice_id, journal_entry_id, amount, settled_on, \
-         settlement_type, settlement_account_id) VALUES (?, ?, ?, ?, '2026-03-03', 'internal_account', ?) RETURNING id",
+        "INSERT INTO invoice_settlements (company_id, invoice_id, journal_entry_id, amount, fee_amount, \
+         settled_on, settlement_type, settlement_account_id) \
+         VALUES (?, ?, ?, ?, ?, '2026-03-03', 'internal_account', ?) RETURNING id",
         cid,
         invoice_id,
         fictif + 6,
         v4,
+        v2,
         fictif + 7
     );
     sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
@@ -2804,5 +2806,6 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         );
         verifiees += 1;
     }
-    assert_eq!(verifiees, 38);
+    // Story 67-1a : une colonne de plus (`invoice_settlements.fee_amount`).
+    assert_eq!(verifiees, 39);
 }
