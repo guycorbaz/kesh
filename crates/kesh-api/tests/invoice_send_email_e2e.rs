@@ -2854,16 +2854,22 @@ async fn lot_serveur_muet_une_tentative_puis_les_autres_non_tentees(pool: MySqlP
     assert_eq!(second["failed"].as_array().unwrap().len(), 2, "{second}");
 }
 
-/// (b) Serveur lent mais répondant (chaque envoi 400 ms), budget de lot injecté à 500 ms :
-/// la deuxième facture, rendue après le budget, est écartée sans envoi ; aucune n'est
-/// tentée après lui.
+/// Budget de lot injecté aux tests (b) et (b'), et durée de l'envoi du faux serveur : la
+/// première facture part bien sous le budget (marge de 1,5 s pour sa transaction et son
+/// rendu, même sous la charge de nextest), puis son envoi dépasse le budget (2 s > 1,5 s).
+const BUDGET_LOT_TEST: Duration = Duration::from_millis(1500);
+const ENVOI_LENT_TEST: Duration = Duration::from_millis(2000);
+
+/// (b) Serveur lent mais répondant (chaque envoi 2 s), budget de lot injecté à 1,5 s :
+/// les factures suivantes, commencées après le budget, sont écartées sans envoi ; aucune
+/// n'est tentée après lui.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn lot_serveur_lent_les_factures_au_dela_du_budget_sont_non_tentees(pool: MySqlPool) {
     use common::faux_serveur_smtp::{FauxServeurSmtp, Reponse, Script};
     let ids = seed_lot_de_trois(&pool).await;
     let serveur = FauxServeurSmtp::demarrer(vec![Script {
         data_fin: Reponse::Apres(
-            Duration::from_millis(700),
+            ENVOI_LENT_TEST,
             Box::new(Reponse::ligne("250 2.0.0 Queued")),
         ),
         ..Script::default()
@@ -2872,7 +2878,7 @@ async fn lot_serveur_lent_les_factures_au_dela_du_budget_sont_non_tentees(pool: 
     let mailer = smtp_mailer_de_test(
         serveur.port(),
         kesh_api::mail::Echeances {
-            lot: Duration::from_millis(500),
+            lot: BUDGET_LOT_TEST,
             ..Default::default()
         },
     );
@@ -2894,6 +2900,64 @@ async fn lot_serveur_lent_les_factures_au_dela_du_budget_sont_non_tentees(pool: 
         serveur.donnees().len(),
         acceptees,
         "aucun envoi après le budget"
+    );
+}
+
+/// (b') M1 de la P6 : une facture commencée après le budget est écartée **en tête**, avant
+/// son verrou `FOR UPDATE` et son rendu. Preuve : le test tient lui-même le verrou de la
+/// deuxième et de la troisième facture. Si le lot les verrouillait avant de les écarter, il
+/// attendrait la fin de ce verrou (timeout de MariaDB, bien au-delà de la borne ci-dessous)
+/// et ne rendrait pas `skipped` ; le rendu du PDF, lui, vient après ce verrou.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn lot_les_factures_ecartees_ne_sont_ni_verrouillees_ni_rendues(pool: MySqlPool) {
+    use common::faux_serveur_smtp::{FauxServeurSmtp, Reponse, Script};
+    let ids = seed_lot_de_trois(&pool).await;
+    let serveur = FauxServeurSmtp::demarrer(vec![Script {
+        data_fin: Reponse::Apres(
+            ENVOI_LENT_TEST,
+            Box::new(Reponse::ligne("250 2.0.0 Queued")),
+        ),
+        ..Script::default()
+    }])
+    .await;
+    let mailer = smtp_mailer_de_test(
+        serveur.port(),
+        kesh_api::mail::Echeances {
+            lot: BUDGET_LOT_TEST,
+            ..Default::default()
+        },
+    );
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    // Le test tient le verrou de ligne des deux factures qui seront écartées.
+    let mut verrou = pool.begin().await.unwrap();
+    // Une requête par clé primaire : un verrou de ligne seul, sans verrou d'intervalle (un
+    // `IN (…)` verrouillerait aussi l'écart qui précède la première facture).
+    for id in &ids[1..] {
+        sqlx::query("SELECT id FROM invoices WHERE id = ? FOR UPDATE")
+            .bind(id)
+            .fetch_all(&mut *verrou)
+            .await
+            .unwrap();
+    }
+
+    let debut = std::time::Instant::now();
+    let body = lot(&app, &token, &ids).await;
+    let duree = debut.elapsed();
+    verrou.rollback().await.unwrap();
+
+    assert!(
+        duree < Duration::from_secs(15),
+        "le lot a attendu le verrou d'une facture écartée ({duree:?}) : {body}"
+    );
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    let e = echecs(&body);
+    assert_eq!(e.len(), 2, "{body}");
+    assert!(
+        e.iter()
+            .all(|(_, code, skipped)| code == "SMTP_SEND_FAILED" && *skipped),
+        "les deux factures écartées sont `skipped` : {body}"
     );
 }
 

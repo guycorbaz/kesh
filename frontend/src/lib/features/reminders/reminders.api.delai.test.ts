@@ -15,12 +15,9 @@ import {
 	EMAIL_SEND_TIMEOUT_MS,
 } from '$lib/shared/utils/api-client';
 import { authState } from '$lib/app/stores/auth.svelte';
+import { BUDGET_LOT_MS, ECHEANCE_SERVEUR_MS } from '$lib/shared/utils/echeances-serveur.test-helper';
 import { sendReminder, sendReminderBatch } from './reminders.api';
 
-/** L'échéance de Kesh côté serveur (`ECHEANCE_ENVOI_COMPLET`, `mail/echeance.rs`). */
-const ECHEANCE_SERVEUR_MS = 45_000;
-/** Le budget d'un lot (`ECHEANCE_LOT`, `mail/echeance.rs`). */
-const BUDGET_LOT_MS = 60_000;
 const MARGE_MS = 15_000;
 
 function fetchQuiPend(): ReturnType<typeof vi.fn> {

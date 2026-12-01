@@ -2690,7 +2690,7 @@ api-keys-toast-copy-failed = Copia non riuscita — seleziona e copia manualment
 api-keys-toast-revoke-success = Chiave revocata.
 
 # Story 17-4b — Recupero della password via email (rendering backend, DC10)
-error-smtp-send-failed = Invio dell'email non riuscito. Riprova tra qualche istante.
+error-smtp-send-failed = Invio dell'email non riuscito. Se il server di invio ha tardato a rispondere, il messaggio potrebbe essere partito: verifica prima di inviare di nuovo.
 
 # Story 20-3b1 — invio fattura via e-mail
 error-smtp-not-configured = L'invio di e-mail non è configurato su questa istanza (variabili KESH_SMTP_*).

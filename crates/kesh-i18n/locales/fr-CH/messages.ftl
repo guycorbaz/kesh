@@ -2784,7 +2784,7 @@ api-keys-toast-copy-failed = Copie impossible — sélectionnez et copiez manuel
 api-keys-toast-revoke-success = Clé révoquée.
 
 # Story 17-4b — Recovery de mot de passe par email (rendu backend, DC10)
-error-smtp-send-failed = L'envoi de l'email a échoué. Réessayez dans quelques instants.
+error-smtp-send-failed = L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.
 
 # Story 20-3b1 — envoi de facture par e-mail
 error-smtp-not-configured = L'envoi d'e-mails n'est pas configuré sur cette instance (variables KESH_SMTP_*).

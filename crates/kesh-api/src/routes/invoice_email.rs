@@ -608,7 +608,8 @@ pub async fn send_reminder(
         }),
     };
 
-    // (b) SMTP — échec → 500, rien enregistré (e-mail pas parti).
+    // (b) SMTP — échec → 500, rien enregistré. Sur une échéance de Kesh (`SmtpSendTimeout`),
+    // l'e-mail a pu partir (angle mort assumé, Story 71-1a) : même 500, rien enregistré.
     state.mailer.send_email(&email).await?;
 
     // (c) Enregistrement BEST-EFFORT post-SMTP (l'e-mail est parti).
@@ -1256,6 +1257,16 @@ async fn send_one_batch_reminder(
     aujourd_hui: chrono::NaiveDate,
     arret: ArretDuLot,
 ) -> Result<AcceptedReminder, BatchItemError> {
+    // Story 71-1a (D3, M1 de la P6) : une facture commencée après le budget ou après une
+    // échéance est écartée **avant** tout travail — ni verrou `FOR UPDATE`, ni rendu du PDF,
+    // ni jeton. Le contrôle après le rendu reste : une facture admise ici peut franchir le
+    // budget pendant son rendu.
+    if arret.doit_s_arreter() {
+        return Err(BatchItemError::failed_with(
+            "SMTP_SEND_FAILED",
+            serde_json::json!({ "skipped": true }),
+        ));
+    }
     // (a) Gardes pré-SMTP sous verrou bref.
     let next_level = {
         let mut tx = state
@@ -1381,7 +1392,7 @@ async fn send_one_batch_reminder(
     .await
     .map_err(|e| classify_render_error(e, invoice_id))?;
 
-    // Story 71-1a (D3, M3) : le budget du lot se contrôle **après le rendu du PDF** (compté
+    // Story 71-1a (D3, M3) : le budget du lot se recontrôle **après le rendu du PDF** (compté
     // dans les 60 s) et **avant le jeton de quota** : une facture écartée ici n'envoie rien
     // et ne consomme rien. Pas d'`AppError` globale : l'échec reste per-facture (pattern batch).
     if arret.doit_s_arreter() {

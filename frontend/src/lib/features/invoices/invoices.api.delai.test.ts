@@ -12,10 +12,9 @@ vi.mock('$lib/shared/utils/api-health.svelte', () => ({
 
 import { EMAIL_SEND_TIMEOUT_MS } from '$lib/shared/utils/api-client';
 import { authState } from '$lib/app/stores/auth.svelte';
+import { ECHEANCE_SERVEUR_MS } from '$lib/shared/utils/echeances-serveur.test-helper';
 import { sendInvoiceEmail } from './invoices.api';
 
-/** L'échéance de Kesh côté serveur (`ECHEANCE_ENVOI_COMPLET`, `mail/echeance.rs`). */
-const ECHEANCE_SERVEUR_MS = 45_000;
 /** Marge minimale pour le rendu du PDF, l'audit et le réseau. */
 const MARGE_MS = 15_000;
 

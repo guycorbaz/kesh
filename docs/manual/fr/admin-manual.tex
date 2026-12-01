@@ -867,7 +867,7 @@ bouton d'envoi est simplement grisé — jamais de refus de démarrage) ; le
     \bottomrule
 \end{tabularx}
 
-\noindent Un envoi (facture, rappel, lien de réinitialisation) que le serveur d'envoi ne conclut pas en \textbf{45 secondes} est abandonné et annoncé en échec. L'e-mail peut toutefois être parti si le serveur a tardé à répondre après avoir reçu le message : Kesh ne l'enregistre alors pas comme envoyé, et il faut vérifier avant de renvoyer (au pire, le destinataire reçoit deux messages). Un envoi \emph{par lot} de rappels s'arrête en outre au bout de \textbf{60 secondes} ou à la première échéance atteinte : les factures restantes ne sont pas tentées.
+\noindent Un envoi (facture, rappel, lien de réinitialisation) que le serveur d'envoi ne conclut pas en \textbf{45 secondes} est abandonné et annoncé en échec. L'e-mail peut toutefois être parti si le serveur a tardé à répondre après avoir reçu le message : Kesh ne l'enregistre alors pas comme envoyé, et il faut vérifier avant de renvoyer (au pire, le destinataire reçoit deux messages). Un envoi \emph{par lot} de rappels s'arrête en outre au bout de \textbf{60 secondes} ou à la première échéance atteinte : les factures restantes ne sont pas tentées. La réponse d'un lot peut ainsi attendre jusqu'à environ \textbf{105 secondes} : un proxy inversé placé devant Kesh (\S\ref{sec:reverse-proxy}) doit attendre au moins aussi longtemps, faute de quoi il rend une erreur alors que Kesh poursuit ses envois ; le délai du portail de DSM n'étant pas documenté, vérifiez les rappels envoyés avant de relancer un lot.
 
 \paragraph{Téléchargement des transactions PayPal par l'API.}\mbox{}\\
 Une série de trois variables par compte PayPal, \texttt{n} de 1 à 9~; une
