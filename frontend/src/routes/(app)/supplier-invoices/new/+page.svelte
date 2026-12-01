@@ -62,10 +62,18 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
 
-	/** `?document=<id>` : `null` sans paramètre ; un paramètre illisible vaut « inconnu ». */
+	/**
+	 * `?document=<id>` : `null` sans paramètre ; un paramètre illisible vaut « inconnu » (`-1`),
+	 * y compris un entier au-delà de `Number.MAX_SAFE_INTEGER` (que `Number()` arrondirait et
+	 * que le serveur refuserait en 400, `Path<i64>`) : il rend `documentGone`, non `loadError`.
+	 */
 	const documentParam = page.url.searchParams.get('document');
 	const documentId: number | null =
-		documentParam === null ? null : /^\d+$/.test(documentParam) ? Number(documentParam) : -1;
+		documentParam === null
+			? null
+			: /^\d+$/.test(documentParam) && Number(documentParam) <= Number.MAX_SAFE_INTEGER
+				? Number(documentParam)
+				: -1;
 
 	let loading = $state(true);
 	let loadError = $state('');
@@ -170,6 +178,11 @@
 	/** Story 48-12b (D2bis, E9) — la pièce est déjà enregistrée : le formulaire se fige. */
 	let locked = $state(false);
 
+	/** Le seul refus que la lecture d'un document traduit en « plus à traiter » (404). */
+	function estIntrouvable(err: unknown): boolean {
+		return isApiError(err) && err.status === 404 && err.code === 'IMPORTED_INVOICE_NOT_FOUND';
+	}
+
 	/**
 	 * Story 48-12b (#985, D2, D2bis) — après un refus de la **complétion**, relit le
 	 * document, mais **seulement** pour `IMPORT_NOT_PENDING_COMPLETION` et une issue
@@ -181,11 +194,6 @@
 	 * `completed` sans facture → `unknown` ; `discarded` ou 404 → `gone`. Toute autre
 	 * lecture en échec lève : le formulaire passe en E6.
 	 */
-	/** Le seul refus que la lecture d'un document traduit en « plus à traiter » (404). */
-	function estIntrouvable(err: unknown): boolean {
-		return isApiError(err) && err.status === 404 && err.code === 'IMPORTED_INVOICE_NOT_FOUND';
-	}
-
 	async function relireApresRefus(err: unknown): Promise<RefusalNotice | null> {
 		const current = doc;
 		if (current === null) return null;

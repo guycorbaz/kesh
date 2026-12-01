@@ -266,7 +266,7 @@
 
 		<button
 			type="submit"
-			class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
+			class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
 			data-testid="payment-batch-submit"
 			disabled={etat !== 'saisie'}
 		>

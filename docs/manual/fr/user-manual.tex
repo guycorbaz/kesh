@@ -2883,10 +2883,12 @@ bancaire à son propre compte de banque puis confirmer, ou annuler le lot et ré
 depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est alors la
 première qu'il faut choisir.
 
-\textbf{Réponse perdue.} Depuis la version~0.22.1, si la réponse se perd pendant la
+% Numéro à confirmer au tag de la release (migration : 0.23.0 prévu).
+\textbf{Réponse perdue.} Depuis la version~0.23.0, si la réponse se perd pendant la
 \textbf{création} d'un lot (coupure, délai dépassé, panne du serveur), le formulaire \textbf{se
 fige}, garde votre saisie et dit que le lot a \textbf{peut-être été créé}~; Kesh relit alors la
-liste des lots, plus bas sur la page. Vérifiez-y si le lot existe~: si oui, ne le recréez pas~;
+liste des lots, plus bas sur la page. Vérifiez-y si le lot existe (s'il n'y figure pas encore,
+rechargez la page~: la relecture peut précéder de peu l'enregistrement du lot)~: si oui, ne le recréez pas~;
 sinon, \emph{J'ai vérifié, il n'existe pas --- reprendre la saisie} rend la saisie modifiable
 \textbf{sans rien envoyer}, et la création reste votre geste. Un second lot sur les mêmes
 factures ne se crée jamais~: une facture déjà dans un lot créé apparaît parmi les refus
