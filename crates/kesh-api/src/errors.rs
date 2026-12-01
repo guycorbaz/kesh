@@ -3446,7 +3446,7 @@ impl IntoResponse for AppError {
                     "SMTP_SEND_FAILED",
                     &t(
                         "error-smtp-send-failed",
-                        "Échec de l'envoi de l'email. Réessayez dans quelques instants.",
+                        "L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.",
                     ),
                 )
             }
