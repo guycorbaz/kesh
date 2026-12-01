@@ -10,6 +10,8 @@ Release visée : celle du vendredi 2026-12-04, sinon la release intermédiaire d
 **avant le 2026-12-26** (le premier rouge à l'heure réelle, voir § *Constats*). Aucune migration, aucune ligne de code de
 production.*
 
+*Validation P2 (2026-12-01, Sonnet) : 0/0/2/5 remédiée, voir § *Validation P2* ; P3 à lancer.*
+
 *Validation P1 (2026-12-01, contexte frais) : sites relus sur `main` à `0865ab9f7` (deux commits après `cf05d21f1`, qui ne
 touchent aucun des fichiers de test cités ici, `wise_reconciliation_e2e.rs` excepté) ; corrections portées dans le texte,
 détail en § *Validation P1*.*
@@ -109,7 +111,9 @@ du jour **dans le fichier de test**) qui sert à ordonner la campagne ; il ne pe
   donnés avec leur commande (ci-dessous) et se **recomptent à l'étape 0** ;
 - **trois angles morts de la campagne elle-même**, assumés : (i) les **21** tests `#[ignore]` de `crates/*/tests`
   (`grep -rn '#\[ignore' crates/*/tests | wc -l`) ne tournent ni au gate ni en campagne (relevés réels hors dépôt,
-  générateurs, bancs de coût) ; (ii) **MariaDB reste à l'heure réelle** sous les trois recettes (`docs/testing.md:134`) :
+  générateurs, bancs de coût, placeholder `reconciliation_e2e.rs:2282` ; **treize fichiers**, dont huit portent
+  `\b2026\b`) ; l'étape 0 relit la **raison** de chacun et l'écrit au Change Log, un test à date fixe qui pourrait tourner
+  sur la base de dev se rejoue une fois avec `--run-ignored all` ; les autres restent un angle mort assumé ; (ii) **MariaDB reste à l'heure réelle** sous les trois recettes (`docs/testing.md:134`) :
   un jugement par `NOW()`/`CURRENT_TIMESTAMP` côté base n'est jamais décalé — la garde `date_du_jour_garde.rs`
   (`CURDATE(`, `CURRENT_DATE`, `DATE(`) le tient hors de `crates/*/src` ; (iii) un instant autre que ceux rejoués
   (fin de mois, 29 février) n'est pas établi (`docs/testing.md:121`).
@@ -145,9 +149,19 @@ ne se recopie pas :
 
 ```sh
 git diff --name-only --diff-filter=A v0.18.0 HEAD -- 'crates/*/tests/*' | LC_ALL=C sort > ajoutes.txt   # 160 fichiers ajoutés
-LC_ALL=C comm -12 ajoutes.txt lit.txt      # 35 ajoutés portent un littéral de 2026
+LC_ALL=C comm -12 ajoutes.txt lit.txt      # 35 ajoutés portent un littéral de 2026 (motif P, voir ci-dessous)
 git diff --name-only --diff-filter=M v0.18.0 HEAD -- 'crates/*/tests/*' | LC_ALL=C sort | LC_ALL=C comm -12 - lit.txt   # 81 modifiés
 ```
+
+*(Corrigé par la validation P2 : le motif `P` ci-dessus porte une **apostrophe de tête** — `P="'2026-[0-9]{2}|…` — qui
+restreint sa première branche aux dates entre apostrophes SQL ; il ne voit ni `"2026-06-20"` de `json!`, ni `2026-` hors
+guillemets. Les chiffres 133 / 35 / 81 / 85 ne se reproduisent qu'avec cette apostrophe. **La population de l'AC3 se
+calcule avec le motif large** `'\b2026\b'`, sur `--include=*.rs` :
+`grep -rlE '\b2026\b' --include=*.rs crates/*/tests | LC_ALL=C sort > lit3.txt`, puis les deux `comm -12` ci-dessus sur
+`lit3.txt` : **41 fichiers ajoutés** et **98 modifiés** à `781e4abd1` (contre 35 et 81). Les six que le motif étroit
+omettait : `kesh-api/tests/account_groups_e2e.rs`, `common/sommes_de_controle.rs`, `invoice_line_types_e2e.rs`,
+`journal_entries_fx_ecrans_e2e.rs`, `paypal_reconciliation_e2e.rs`, `kesh-db/tests/account_columns_inventory.rs`. Les
+fichiers non `.rs` de `tests/fixtures/` ne sont pas des tests : ils ne comptent pas.)*
 
 Des 35 ajoutés, **20** passent le filtre de lecture du jour : les 17 de la fiche d'origine (`kesh-api/tests/` :
 `email_test_e2e.rs`, `exchange_rates_api_e2e.rs`, `exchange_rates_fetch_e2e.rs`, `journal_entry_documents_e2e.rs`,
@@ -248,14 +262,19 @@ Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouver
 2. **AC2 — La suite Rust sous horloge de processus.** nextest sous `faketime '@2027-01-04 11:00:00'` (recette de
    `docs/testing.md:124-134`, cargo à l'heure réelle, borné par `timeout`) : les seuls rouges sont les **six** de la liste
    connue ; tout autre rouge est classé comme à l'AC1.
-3. **AC3 — Les fichiers ajoutés depuis `v0.18.0`** qui portent un littéral de 2026 (35 à la validation P1, liste
-   **recalculée** à l'étape 0 par la commande de § *Constats*) sont rejoués sous les trois instants de l'AC1 par un
+3. **AC3 — Les fichiers ajoutés depuis `v0.18.0`** qui portent `\b2026\b` (**41** à la validation P2, avec le motif
+   large de § *Constats* ; 35 avec le motif étroit de la P1, qui en omettait six ; liste **recalculée** à l'étape 0 par
+   la commande de § *Constats*, motif large) sont rejoués sous les trois instants de l'AC1 par un
    **filtre nommé** (`-E 'binary(…) | …'`) avant la suite entière, et leur verdict est écrit au Change Log fichier par
    fichier. Les fichiers modifiés depuis `v0.18.0` sont couverts par l'AC1, sans verdict séparé.
 4. **AC4 — Vitest sous 2027.** `npm run test:unit` sous le préchargement Node qui existe déjà hors dépôt,
    `kesh-gate-logs/e36-7/date-decalee-36-7.mjs` (Story 36-7a ; il lit **`KESH_TEST_INSTANT_JS`**, non
    `KESH_TEST_INSTANT`), copié sous `kesh-gate-logs/e732/` : `KESH_TEST_INSTANT_JS=2027-01-04T10:00:00Z
    NODE_OPTIONS="--import <copie>"` (`docs/testing.md:135`), sous `mem-guard` comme `ac6-vitest-A2027.log` de la 36-7a.
+   *(Validation P2 : le préchargement fait vingt lignes ; il décale `Date.now()` et `new Date()` sans argument, et un test
+   qui arrête lui-même l'horloge le remplace. Pour que la preuve se rejoue sans `kesh-gate-logs`, son **texte** est versé
+   en bloc de code dans `docs/testing.md` § *Les tests dans une autre année* (AC11) : de la documentation, non un script
+   outillé, le choix C-36-7-4 reste.)*
    Sonde positive d'abord (un test qui affiche l'année lue rend 2027). 0 échec ; les fichiers non épinglés qui portent
    2026 sont nommés depuis la commande de § *Constats*, leur verdict écrit. Un test rouge est corrigé par `pinClock`, non
    par une date plus lointaine.
@@ -263,7 +282,13 @@ Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouver
    puis l'E2E complet, serveur et runner sous `faketime` (`docs/testing.md:134`) : les seuls rouges sont les **échecs
    attendus** du dépôt (§ *Les échecs attendus*, KF-029) plus `audit-log.spec.ts:56` ; `supplier-internal-number.spec.ts`
    vert (avec ou sans la 71-2a, voir § *Constats*). Un échec n'est « attendu » que prouvé (rejoué sur `main`, même
-   environnement). Recette : `kesh-gate-logs/e36-7/e2e-36-7a.sh` (verrou et `mem-guard` à l'heure réelle, `faketime` en
+   environnement). **Un rouge attendu peut en masquer un de 2027** : la même campagne se joue d'abord **à l'heure réelle**
+   dans le même montage (base, ports, `LANG`), et l'on compare, spec par spec et **test par test**, l'ensemble des échecs
+   et le **message** de chacun ; un échec attendu dont le message ou le test change sous `faketime` est un rouge à classer,
+   non un attendu. **Sites jugés par le serveur** : la spec témoin `supplier-invoice-draft-cycle.spec.ts` (dates fixes de
+   2026 envoyées à des routes qui les comparent au jour : le filtre de formes ne la voit pas) se joue **seule d'abord**
+   sous `faketime`, avant l'E2E complet, et son verdict s'écrit au Change Log ; les 28 specs à littéral `\b2026\b`
+   (commande de § *Constats*) sont nommées au journal avec leur verdict. Recette : `kesh-gate-logs/e36-7/e2e-36-7a.sh` (verrou et `mem-guard` à l'heure réelle, `faketime` en
    dernier, chaque processus borné par `timeout`).
 6. **AC6 — Les neuf rouges de l'instant antérieur sont verts** : `scripts/test-fast.sh --ci` sous
    `KESH_TEST_INSTANT=2026-03-10T23:30:00Z` : 0 échec ; les neuf tests du tableau passent. Un instant antérieur au
@@ -281,17 +306,23 @@ Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouver
    (`jour_suisse` rend le jour UTC) rougit **à chaque assertion qui porte une date ou un exercice**, non à la première seule ;
    le relevé liste assertion par assertion (voir § *Tests*). Les tests `ac3_annulation_*` n'en font pas partie : ils ne jugent plus le jour.
 10. **AC10 — Aucune ligne de production ne bouge** : `git diff --stat origin/main...HEAD -- 'crates/*/src/*'
-    'crates/*/src/**' 'frontend/src'` ne contient que des fichiers de test (`*.test.ts`, `pin-clock.test-helper.ts`).
+    'crates/*/src/**' 'frontend/src'` ne contient que des fichiers de test (`*.test.ts`, `pin-clock.test-helper.ts`) ;
+    **seule exception**, un rouge d'un `mod tests` de `crates/*/src` (exceptions (b) et (c) de `docs/testing.md:119`) :
+    le diff de ce fichier ne touche alors que des lignes du bloc `#[cfg(test)]`, ce que le Change Log démontre.
 11. **AC11 — Les docs disent vrai** : `docs/testing.md:119` n'annonce plus l'exception (a) des neuf tests ; la recette
-    de fin d'année (`:121`) nomme les instants rejoués et la date du rejeu ; aucun manuel d'utilisateur ne change.
+    de fin d'année (`:121`) nomme les instants rejoués et la date du rejeu ; **le texte du préchargement Vitest**
+    (`date-decalee-36-7.mjs`, vingt lignes) est versé en bloc de code à la recette de `:135` ; aucun manuel d'utilisateur
+    ne change. Si la story se découpe, `:119` et l'exception (a) vont à la 73-2b, `:121` et `:135` à la 73-2a.
 12. **AC12 — La garde est intacte** : `date_du_jour_garde.rs` et `local-date-guard.test.ts` verts sans retouche de
     leurs listes closes.
 
 ## Les mutations à jouer (#1127)
 
 Chaque mutation s'applique à **un site de production**, est commitée avant d'être jouée, se restaure par
-`git restore --worktree -- <fichier>` puis `touch` (binaire périmé), et se joue sous
-`KESH_TEST_INSTANT=2025-12-31T23:30:00Z` ou l'instant du test nommé (la nuit où jours UTC et suisse diffèrent).
+`git restore --worktree -- <fichier>` puis `touch` (binaire périmé). **L'instant est celui du test** : les tests de
+`jour_suisse_nuit_e2e.rs` montent leur horloge par `monter(&pool, <instant>, …)` (la nuit où jours UTC et suisse diffèrent)
+et `path_b_finalize_…` par `spawn_app_a(pool, Some(instant))` ; `KESH_TEST_INSTANT` n'y change rien. La mutation
+remplace `state.horloge.aujourd_hui()` par le jour UTC de `state.horloge.maintenant()`.
 
 *(Réécrit par la validation P1 : M3-f, M7-a à M7-d retirés, M3-g scindé ; voir § *#1127*.)*
 
@@ -378,8 +409,10 @@ quinze fichiers à corriger, ou demande une ligne de production (D5 : alors une 
 **découpe** — 73-2a (campagne de 2027, échéance 2026-12-31 : AC1 à AC5, AC7) et 73-2b (instant antérieur, AC6, et
 mutations de #1127, AC8 et AC9 ; sans échéance) — sans cycle de dépendance : 73-2b part de `main` ou de 73-2a fusionnée,
 au choix, ses fichiers (les neuf montages, `jour_suisse_nuit_e2e.rs`) ne recoupant ceux de 73-2a que si la campagne y
-trouve un rouge. AC10 à AC12 valent pour les deux. Le signal se déclare au Project Lead avec le constat au Change
-Log.
+trouve un rouge. AC10 à AC12 valent pour les deux. **Contrainte** (décision de Guy du 2026-11-19, « une issue, une release ») : #1125
+porte la 73-2a (2027) **et** la 73-2b (neuf rouges) ; les deux sortent dans la **même release**, sinon le Project Lead
+scinde l'issue avant le tag (une issue neuve pour les neuf rouges) ; #1127 va entière à la 73-2b. Le signal se déclare
+au Project Lead avec le constat au Change Log.
 
 ### Fichiers communs
 
@@ -460,3 +493,44 @@ grepé : la story ne touche aucun texte visible, l'axe revient à la revue de co
 
 **Verdict** : des findings HIGH et MEDIUM ont été rendus ; remédiés dans la fiche, ils appellent une **passe P2** (contexte
 frais, Sonnet) avant `ready-for-dev`. Statut maintenu à `drafted`.
+
+## Validation P2
+
+*2026-12-01, `bmad-create-story validate`, contexte frais (Sonnet), lecture seule du code : ni `cargo`, ni `faketime`, ni
+`docker`, ni commande `gh` qui écrit. Code lu à `781e4abd1` (tête de la branche ; `main` à `0865ab9f7`).*
+
+**Décompte : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW**, tous remédiés dans la fiche.
+
+| # | Sévérité | Finding | Preuve lue | Remède |
+|---|---|---|---|---|
+| V2-1 | MEDIUM | Le motif `P` des commandes de population porte une apostrophe de tête (`P="'2026-…`) : sa première branche ne voit que les dates entre apostrophes SQL. Les chiffres de la P1 (133, 35, 81, 85) ne se reproduisent qu'avec elle ; l'AC3 omettait **six fichiers ajoutés** (et 17 modifiés). | `grep` rejoué : 133 / 35 / 81 / 85 avec l'apostrophe ; `'\b2026\b'` sur `*.rs` : 174 fichiers, **41 ajoutés**, **98 modifiés** | § *Constats* : motif large, chiffres et six noms ; AC3 |
+| V2-2 | MEDIUM | AC5 : « seuls rouges = échecs attendus » peut masquer un rouge de 2027 dans une spec déjà rouge (KF-029) ; et les specs jugées par le serveur (`supplier-invoice-draft-cycle.spec.ts`) n'avaient ni verdict ni ordre. | AC5 d'origine ; spec : dates fixes `:129`, `:202`, `:315`, `:323` | AC5 : rejeu à l'heure réelle, comparaison test par test et message par message ; spec témoin jouée seule d'abord ; 28 specs nommées au journal |
+| V2-3 | LOW | Préchargement Vitest hors dépôt : la preuve ne se rejoue qu'avec `kesh-gate-logs`. | `date-decalee-36-7.mjs` (vingt lignes) ; `docs/testing.md:137` (C-36-7-4) | texte versé en bloc de code à `docs/testing.md:135` (AC4, AC11), sans script outillé |
+| V2-4 | LOW | § *Mutations* : « jouée sous `KESH_TEST_INSTANT=2025-12-31T23:30:00Z` » : les tests posent leur propre instant (`monter(…)`, `spawn_app_a`), la variable n'y fait rien. | `jour_suisse_nuit_e2e.rs:565-575`, `:903-925` ; `fiscal_years_e2e.rs:1115-1121` | texte réécrit ; forme de la mutation précisée |
+| V2-5 | LOW | AC10 interdit tout fichier de `crates/*/src`, alors que les exceptions (b) et (c) vivent dans des `mod tests` de `src`. | `docs/testing.md:119` | exception bornée au bloc `#[cfg(test)]`, démontrée au Change Log |
+| V2-6 | LOW | Les 21 `#[ignore]` : angle mort assumé, mais sans nommer qu'ils sont dans treize fichiers dont huit portent 2026, ni relire leurs raisons. | `grep` : générateurs, bancs, relevés réels, placeholder `reconciliation_e2e.rs:2282` | raisons relues à l'étape 0, rejeu `--run-ignored all` si praticable |
+| V2-7 | LOW | Découpage 73-2a / 73-2b : #1125 s'y partage, contre « une issue, une release » ; `docs/testing.md:119` et `:121` ne vont pas à la même story. | décision de Guy du 2026-11-19 ; AC11 | contrainte ajoutée à la déclaration de découpage ; AC11 ventilée |
+
+**Vérifié sans finding** : les sept sites de production de #1127 relus à `781e4abd1` (`bank_accounts.rs:1433`, `:1708` ;
+`opening_balances.rs:284`, `:684` ; `companies.rs:711`, `:732` et leurs comparaisons `kesh-db` `companies.rs:1202`, `:1290` ;
+`onboarding.rs:1048`) et leurs numéros de la fiche 35-5a (1, 2, 3, 4, 7, 8, 17) ; chaque site a une assertion nommée qui le
+tue (`ac2_…` : `entryDate`, `fiscalYearId`, `complementDate`, `complementDateKind`, date du complément ; `ac4_*` : refus
+et acceptation de la borne ; site 17 : nom et bornes de l'exercice) ; les sites 5, 6 et M7 sans objet ; la remédiation de
+#1196 (aucune ligne ne touche `supplier-internal-number.spec.ts`) ; `KESH_TEST_INSTANT` (`horloge.rs:30`),
+`KESH_TEST_INSTANT_JS` (`date-decalee-36-7.mjs:5`), `/usr/bin/faketime`, `horloge-sonde.spec.ts`, les scripts de la 36-7a,
+`ac6-vitest-A2027.log` (3 709 verts) ; les lignes de `docs/testing.md` (`:119`, `:121`, `:124-134`, `:135`, `:137`) ; les
+lignes des neuf tests (`admin_full_import_e2e.rs:2004`, `:2278` ; `invoice_echeancier_e2e.rs:2022` ;
+`reconciliation_e2e.rs:7523` ; `supplier_settlement_cancel_e2e.rs:807` ; `supplier_invoices_draft.rs:1662`, `:1802`) ; les
+21 `#[ignore]`. L'ensemble clos : les rouges de la campagne couvrent bien le juge serveur, puisque la suite Rust monte le
+serveur sur l'horloge de test et que l'E2E décale le binaire servi.
+
+**Axes exercés** : remédiation V1-1 et V1-2 ; sept lignes de production ; assertions tueuses ; ensemble clos et sites
+jugés par le serveur ; angles morts ; existence des mécanismes ; reproduction des commandes (rejouées, avec et sans
+apostrophe) ; AC3, AC10, AC11, découpage ; statut dans `sprint-status.yaml`.
+
+**Axes non exercés** : aucune exécution (interdite) : mutations, campagne, sonde ; contenu des specs E2E et des Vitest
+non épinglés (laissé à la campagne, D2) ; compatibilité `faketime` / `mem-guard` (journaux de la 36-7a seulement) ; le
+manuel (`docs/manual/`, PDF compris) : aucun texte visible n'est touché, l'axe revient à la revue de code.
+
+**Verdict** : deux MEDIUM rendus, remédiés dans la fiche hors production : la règle de la boucle appelle une **passe P3**
+(contexte frais, Opus) ; statut maintenu à `drafted`.
