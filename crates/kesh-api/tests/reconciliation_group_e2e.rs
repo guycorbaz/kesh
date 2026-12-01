@@ -850,10 +850,12 @@ async fn un_groupe_client_se_regle_et_se_trace_une_fois(pool: MySqlPool) {
     assert_eq!(
         ok["settledInvoices"],
         json!([
-            { "invoiceId": a, "amount": "500.0000" },
-            { "invoiceId": b, "amount": "300.0000" }
+            // Story 67-1a : `feeAmount`, la part de frais de rappel (aucune ici).
+            { "invoiceId": a, "amount": "500.0000", "feeAmount": "0.00" },
+            { "invoiceId": b, "amount": "300.0000", "feeAmount": "0.00" }
         ])
     );
+    assert_eq!(ok["fees"], "0.00");
     let accepted: Vec<Value> = sqlx::query_scalar(
         "SELECT details_json FROM audit_log WHERE action = 'reconciliation.accepted' \
          AND entity_id = ?",
@@ -1454,8 +1456,8 @@ async fn la_vue_et_l_annulation_d_un_groupe(pool: MySqlPool) {
     assert_eq!(
         v["groupedInvoices"],
         json!([
-            { "kind": "invoice", "id": a, "number": "V-1", "amount": "500.0000" },
-            { "kind": "invoice", "id": b, "number": "V-2", "amount": "300.0000" }
+            { "kind": "invoice", "id": a, "number": "V-1", "amount": "500.0000", "feeAmount": "0.00" },
+            { "kind": "invoice", "id": b, "number": "V-2", "amount": "300.0000", "feeAmount": "0.00" }
         ])
     );
     assert_eq!(v["gap"], "-0.40");
@@ -1801,8 +1803,8 @@ async fn un_groupe_fournisseur_se_regle(pool: MySqlPool) {
     assert_eq!(
         ok["settledInvoices"],
         json!([
-            { "supplierInvoiceId": a, "amount": "120.0000" },
-            { "supplierInvoiceId": b, "amount": "80.0000" }
+            { "supplierInvoiceId": a, "amount": "120.0000", "feeAmount": "0.00" },
+            { "supplierInvoiceId": b, "amount": "80.0000", "feeAmount": "0.00" }
         ])
     );
     // P3-6 — ce qui est écrit : les factures payées, l'écriture, la transaction
@@ -2029,8 +2031,8 @@ async fn la_vue_et_l_annulation_d_un_groupe_fournisseur(pool: MySqlPool) {
     assert_eq!(
         v["groupedInvoices"],
         json!([
-            { "kind": "supplier_invoice", "id": a, "number": "FF-1", "amount": "120.0000" },
-            { "kind": "supplier_invoice", "id": b, "number": "FF-2", "amount": "80.0000" }
+            { "kind": "supplier_invoice", "id": a, "number": "FF-1", "amount": "120.0000", "feeAmount": "0.00" },
+            { "kind": "supplier_invoice", "id": b, "number": "FF-2", "amount": "80.0000", "feeAmount": "0.00" }
         ])
     );
     assert_eq!(v["gap"], "-0.40");

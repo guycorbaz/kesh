@@ -2235,8 +2235,9 @@ mod tests {
     fn s671_the_qr_message_never_cuts_the_number() {
         let numero = "N".repeat(130);
         let msg = qr_unstructured_message("Rappel 3 de la facture", &numero);
-        assert_eq!(msg.chars().count(), 140);
-        assert!(msg.ends_with(&numero), "{msg}");
+        // « Rappel 3 » (la coupe tombe sur l'espace, retiré) + espace + numéro.
+        assert_eq!(msg, format!("Rappel 3 {numero}"));
+        assert!(msg.chars().count() <= 140);
         assert_eq!(
             qr_unstructured_message("Rappel 3 de la facture", "F-1"),
             "Rappel 3 de la facture F-1"

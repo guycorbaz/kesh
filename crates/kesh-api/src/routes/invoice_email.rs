@@ -596,7 +596,8 @@ pub async fn send_reminder(
     let language = resolve_language(&contact, &company);
     let locale = kesh_i18n::Locale::from(language.as_str());
     // Story 25-4-b2 (#416) : le texte vient de l'aperçu (déjà édité), mais le PDF
-    // est un RAPPEL dont la QR porte le reste dû — calculé ICI, avant le SMTP, ce
+    // est un RAPPEL dont la QR porte le reste dû plus les frais non encaissés
+    // (Story 67-1a, D10), ceux de CE rappel compris — calculé ICI, avant le SMTP, ce
     // qui refuse aussi un reste nul (`ReminderNothingDue`) avant tout envoi.
     let amounts =
         invoice_pdf_service::reminder_amounts(&state.pool, company.id, id, req.level_number, fee)

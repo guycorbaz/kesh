@@ -2884,13 +2884,29 @@ async fn s671_reminders_write_nothing_and_snapshot_their_fees(pool: MySqlPool) {
     assert_eq!(mock.sent_emails().len(), 0);
     assert_eq!(reminder_count(&pool, invoice_id).await, 0);
 
-    // (b) 0 < f ≤ frais du niveau, aperçu et envoi d'accord.
+    // Le niveau 1 d'abord (l'envoi unitaire n'admet pas de saut de niveau), par un
+    // rappel papier : frais du niveau, 10.
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 1, "sentAt": "2015-03-01T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["feeAmount"], "10.00");
+
+    // (b) 0 < f ≤ frais du niveau, aperçu et envoi d'accord : les frais non
+    // encaissés après l'envoi valent 10 (niveau 1) + 5.
+    let (s, p) = get_preview(&app, &token, invoice_id, "level=2&feeAmount=5.00").await;
+    assert_eq!(s, 200, "{p}");
+    assert_eq!(p["fees"], "15.00", "{p}");
     let (s, r) = post_send(
         &app,
         &token,
         invoice_id,
         json!({ "levelNumber": 2, "subject": "R", "body": "B", "feeAmount": "5.00",
-                "expectedFees": "5.00" }),
+                "expectedFees": "15.00" }),
     )
     .await;
     assert_eq!(s, 201, "{r}");
@@ -2976,6 +2992,15 @@ async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
 
+    // Le niveau 1 (frais 0) d'abord : l'envoi unitaire n'admet pas de saut.
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 1, "sentAt": "2026-01-05T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
     let (s, r) = post_send(
         &app,
         &token,
