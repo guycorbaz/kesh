@@ -347,3 +347,4 @@ Sonnet 5.5 (Claude Code), 2026-12-01, worktree `/home/gcorbaz/devel/kesh-73-1a`,
 - `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`, `frontend/src/lib/features/bank-accounts/bank-name-inventory.test.ts` (gardes recomptées)
 - `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` (sept clés `bank-accounts-conflict-*`, plus `bank-accounts-labels-account-missing`)
 - `docs/manual/fr/user-manual.tex`
+- 2026-12-01 — Revue P2 ciblée (Haiku) sur `4c8d363d2` : 0/0/0/0, boucle de revue terminée (P1 Opus 0/0/0/7 → P2 ciblée Haiku 0/0/0/0). Observation consignée, sans correction : si le plan comptable n'est pas encore chargé ou échoue à se charger, la liste affiche « (compte introuvable) » pour un compte qui existe — comme elle affichait `#id` avant la story, ce n'est pas une régression ; un libellé neutre de chargement pourra venir avec #1820. Clôture au gate complet idefix sur la tête finale.
