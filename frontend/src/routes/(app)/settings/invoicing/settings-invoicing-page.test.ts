@@ -7,6 +7,8 @@
 //
 // Mocks hoistés avant l'import de la page ; `authState` est le vrai store.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import Big from 'big.js';
@@ -816,5 +818,35 @@ describe('Administration → Facturation — montant minimum ambigu (Story 48-10
 		await fireEvent.input(input, { target: { value: "1'250" } });
 		expect(['false', null]).toContain(input.getAttribute('aria-invalid'));
 		expect((input.getAttribute('aria-describedby') ?? '').split(' ')).not.toContain(id);
+	});
+});
+
+// Revue P1 de la 71-2a (M1, #1108) — le « : » après « Aperçu » est celui de la langue : il vit
+// dans le gabarit `settings-invoicing-format-preview-label` (U+00A0 en fr-CH seulement), non dans
+// la page.
+describe('libellé de l’aperçu : le « : » vient du catalogue', () => {
+	const CLE = 'settings-invoicing-format-preview-label';
+	const valeur = (locale: string): string | undefined => {
+		const texte = readFileSync(
+			join('../crates/kesh-i18n/locales', locale, 'messages.ftl'),
+			'utf-8',
+		);
+		return texte
+			.split('\n')
+			.find((l) => l.startsWith(`${CLE} = `))
+			?.slice(`${CLE} = `.length);
+	};
+
+	it('les quatre catalogues portent le gabarit, U+00A0 devant « : » en fr-CH seulement', () => {
+		expect(valeur('fr-CH')).toBe('Aperçu :');
+		expect(valeur('de-CH')).toBe('Vorschau:');
+		expect(valeur('it-CH')).toBe('Anteprima:');
+		expect(valeur('en-CH')).toBe('Preview:');
+	});
+
+	it('la page ne joint plus « : » en dur et son repli égale le catalogue fr-CH', () => {
+		const source = readFileSync(join(process.cwd(), 'src/routes/(app)/settings/invoicing/+page.svelte'), 'utf-8');
+		expect(source).not.toMatch(/\)\}\s*:/);
+		expect(source.split(`i18nMsg('${CLE}', 'Aperçu :')`).length - 1).toBe(3);
 	});
 });

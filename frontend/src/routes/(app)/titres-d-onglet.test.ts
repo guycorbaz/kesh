@@ -16,6 +16,16 @@ function pages(dossier: string): string[] {
 	});
 }
 
+/** Le texte sans commentaires HTML ni commentaires JS : un `<title` ou un nom cité dans l'un d'eux ne compte pas. */
+function sansCommentaires(texte: string): string {
+	return texte.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+}
+
+/** Vrai si le texte pose un `<title>` réel dans un `<svelte:head>` (hors commentaire). */
+function poseUnTitre(texte: string): boolean {
+	return /<svelte:head>[\s\S]*?<title[\s>][\s\S]*?<\/svelte:head>/.test(sansCommentaires(texte));
+}
+
 /** Pages dont le `<title` vient d'un composant importé (chacune avec ce composant). */
 const PAR_COMPOSANT: Record<string, string> = {
 	'admin/backup/+page.svelte': 'src/lib/features/admin-backup/AdminBackupPanel.svelte',
@@ -37,20 +47,32 @@ describe('titres d’onglet — chaque page de la coque (app) en pose un (#1585)
 		for (const chemin of toutes) {
 			const rel = relative(RACINE, chemin);
 			const texte = readFileSync(chemin, 'utf-8');
-			if (texte.includes('<title')) continue;
+			if (poseUnTitre(texte)) continue;
 			const composant = PAR_COMPOSANT[rel];
 			if (composant) {
 				const nom = composant.split('/').pop()!.replace('.svelte', '');
-				expect(texte, `${rel} doit importer ${nom}`).toContain(nom);
 				expect(
-					readFileSync(join(process.cwd(), composant), 'utf-8'),
+					new RegExp(`^\\s*import\\s[^;]*\\bfrom\\s+['"][^'"]*/${nom}\\.svelte['"]`, 'm').test(
+						sansCommentaires(texte),
+					),
+					`${rel} doit importer ${nom}`,
+				).toBe(true);
+				expect(
+					poseUnTitre(readFileSync(join(process.cwd(), composant), 'utf-8')),
 					`${composant} doit porter <title`,
-				).toContain('<title');
+				).toBe(true);
 				continue;
 			}
 			sans.push(rel);
 		}
 		expect(sans, 'pages sans <title').toEqual([]);
+	});
+
+	it('un `<title` en commentaire, ou hors <svelte:head>, ne compte pas (sonde de la détection)', () => {
+		expect(poseUnTitre('<svelte:head><title>A</title></svelte:head>')).toBe(true);
+		expect(poseUnTitre('<!-- <svelte:head><title>A</title></svelte:head> -->')).toBe(false);
+		expect(poseUnTitre('<!-- <title> -->\n<svelte:head></svelte:head>')).toBe(false);
+		expect(poseUnTitre('<h1>x</h1>')).toBe(false);
 	});
 
 	it('chaque exception nommée existe encore (pas de liste périmée)', () => {

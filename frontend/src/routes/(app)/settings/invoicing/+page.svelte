@@ -450,7 +450,7 @@
 				</p>
 				{#if !formatBlocked}
 					<p class="mt-1 text-sm" data-testid="settings-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{formatPreview}</span>
 					</p>
 					{#if formatNoSeqHint}
@@ -483,7 +483,7 @@
 				</p>
 				{#if !creditNoteFormatBlocked}
 					<p class="mt-1 text-sm" data-testid="settings-credit-note-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{creditNoteFormatPreview}</span>
 					</p>
 					{#if creditNoteFormatNoSeqHint}
@@ -519,7 +519,7 @@
 				</p>
 				{#if supplierFormatValidation.ok}
 					<p class="mt-1 text-sm" data-testid="settings-supplier-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{supplierFormatPreview}</span>
 					</p>
 				{:else}
