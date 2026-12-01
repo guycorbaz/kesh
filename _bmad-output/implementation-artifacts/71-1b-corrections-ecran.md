@@ -137,3 +137,29 @@ Vérifié, sans écart : M1 de la P4 (`:1610` et `:1617` existent ; AC 3, T1 et 
 - 2026-12-01 — Validation P3 (Sonnet) : 0/0/1/5, remédiée (M1 découpage, L1 à L5 ; voir la section ci-dessus). Prochaine : passe ciblée sur les remèdes.
 - 2026-12-01 — Découpage (sept modules) : #1769 et #1789 sortent en `71-1c-textes-octets-date.md` ; la dérogation et Q3 sont supprimées ; 71-1b garde #949, #1761, #1223 (quatre modules).
 - 2026-12-01 — Validation P4 (Opus) : remédiée (0/0/1/4 ; M1 manuel d'administration `:1610`, `:1617` ; L1 bloc d'erreur commun ; L2 `RateInput` déplacé sous `NumberInputValue` et ré-exporté ; L3 cinq modules ; L4 section « Validation P3 » rétablie dans son texte d'origine, repris de `git show 8e497ec5c`, la condensation de `4a7ef1bf1` annulée).
+- 2026-12-01 — Validation P5 (Haiku, ciblée) : 0/0/0/2, LOW corrigés à l'étape 0 du développement (AC 3 : « dit » devient « doit dire » ; Fichiers : `admin-manual.tex` ajouté). Prémisses relues au code avant d'écrire : `dunning_eligibility.rs:130,136` (seuls `Duration::days`), `validate_delay` (`< 0` seul), `company_dunning_settings.rs:69-73`, `vat-rates.validate.ts:5-26`, `+page.svelte:39,69,128,189`, `admin-manual.tex:1610,1617`, `user-manual.tex:246` : toutes conformes à la fiche.
+
+### Dev Agent Record
+
+Agent : Sonnet 5.5 (`bmad-dev-story`). Base : `origin/epic/71-corrections-0204` (déjà à jour). Worktree `kesh-71-1b-corrections-ecran`, bases `kesh_719` et `kesh_e2e_719`, port 3719.
+
+**Réalisé**
+- **T1 (#949)** : `DELAY_MAX_DAYS = 1825` (`routes/dunning_levels.rs`, `pub(crate)`), refus `Validation` au délai (POST et PUT) et à la grâce (`routes/company_dunning_settings.rs`) ; `kesh-db/src/repositories/dunning_eligibility.rs` : fonction `plus_jours` (`Duration::try_days` puis `checked_add_signed`, somme en `i64`), `None` = facture non éligible ; `grep -n "Duration::days"` : zéro site nu. Manuel d'administration : phrase à `admin-manual.tex:1610` (délai) et `:1617` (grâce), plafond technique et non délai de prescription, champ vidé refusé.
+- **T2 (#1761)** : `frontend/src/lib/shared/utils/number-input.ts` (`NumberInputValue`, `decimalOf`, `integerOf`) ; `vat-rates.validate.ts` le réexporte (`decimalOf`, type `RateInput`) : appelants inchangés ; `settings/dunning/+page.svelte` : `fDelay` et `graceInput` typés `NumberInputValue`, lecture par `integerOf` (un champ vidé est refusé avec le message existant ; `0` saisi reste accepté).
+- **T3 (#1223)** : phrase à `user-manual.tex:246` ; `grep -c '\\#710'` passe de 4 à 5. Aucun PDF commité, aucun manuel de/en/it.
+- **T4 (propagation)** : `\b1825\b` : seuls les sites de la story. `Number(` sur la valeur liée d'un `<Input type="number">` : **`AutoBackupSection.svelte:101-102,180-181`** (`Number(intervalHours)`, `Number(retentionCount)`) suit le même motif ; relevé pour une issue, non corrigé ici (autre module, règle de la fiche).
+
+**Tests** : `dunning_config_e2e` (`delay_days_bounded_to_1825`, `grace_period_bounded_to_1825`), `dunning_eligibility` (`delais_absurdes_en_base_ne_paniquent_pas`), `dunning-page.test.ts` (5 tests : délai vidé en création et en modification, grâce vidée, 0 accepté, valide-vide-valide), `number-input.test.ts` (`null`, `undefined`, `''`, espaces).
+
+**Mutations** (journal `kesh-gate-logs/e71/71-1b/mutations.log`, script `mutations.sh`, rejouées une fois : le premier passage est invalide, disque plein de la station, `No space left on device`) :
+- A, `plus_jours` sans garde (retrait de `try_days`/`checked_add_signed`) : `delais_absurdes_en_base_ne_paniquent_pas` panique à `dunning_eligibility.rs:64`, 1 échec sur 8 tests joués (tué) ;
+- B, retour à `Number(…)` sans garde dans la page : 4 échecs sur `dunning-page.test.ts` (tués) ; fichiers restaurés par `git checkout` puis `touch`, `git status` vide.
+
+**Gates**
+- Ciblé Rust : `nextest -E 'binary(dunning_config_e2e) | binary(dunning_eligibility)'` : 15 sur 15.
+- Ciblé frontend : 4 fichiers, 75 tests verts.
+- Frontend complet : `npm run check` 0 erreur (30 avertissements, aucun dans les fichiers touchés), `lint-i18n-ownership` PASS, `test:unit` 347 fichiers, 6 101 tests verts, `npm run build` réussi. `sitesTotal` inchangé (aucune clé i18n).
+
+**Recette visuelle** (`kesh-gate-logs/e71/71-1b/captures/`, thème clair, `fr-CH`, base jetable `kesh_719`, preset `with-company`) : `01-etat-initial`, `02-delai-vide-refuse` (erreur dans le bloc commun), `03-delai-1826-refus-serveur`, `04-grace-videe-refusee`, `05-grace-1826-refus-serveur` (« La période de grâce ne peut dépasser 1825 jours. », en français, #710), `06-grace-1825-acceptee`.
+
+**Écart déclaré** : le délai et la grâce au-delà de 1 825 jours rendent le message du serveur, sans contrôle local (L3 de la P2, limite connue).
