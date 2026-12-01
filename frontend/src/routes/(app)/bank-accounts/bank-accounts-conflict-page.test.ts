@@ -113,7 +113,8 @@ async function fill(el: HTMLElement, value: string) {
 	await fireEvent.input(el, { target: { value } });
 }
 
-type Rendered = ReturnType<typeof render>;
+const mount = () => render(Page);
+type Rendered = ReturnType<typeof mount>;
 
 async function openEdit(r: Rendered, id = 5) {
 	await fireEvent.click(await r.findByTestId(`edit-button-${id}`));
