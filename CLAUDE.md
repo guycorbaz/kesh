@@ -66,6 +66,7 @@ Les chemins se vérifient, ils ne se supposent pas. Ne pas écrire ici de nombre
 - **Tests** : tout ce qui se teste se teste — unitaires pour la logique métier (moteur comptable, TVA, calculs financiers), intégration pour les parseurs (CAMT.053, QR-facture, pain.001), Playwright pour chaque parcours du PRD.
 - **Endpoints batch** : § *Pattern batch — FailedProposal per-proposal*.
 - **Un appariement automatique propose, il ne crée jamais.** Quand Kesh rapproche une donnée entrante d'une entité existante (fournisseur, débiteur, article), il propose un rattachement ; il ne crée jamais l'entité d'office et ne tranche jamais seul un cas douteux, qui va dans une file « à rattacher ». La prévention se place à la saisie : signaler un contact proche, jamais bloquer. *Motif : le faux rattachement est muet, le doublon ne l'est pas.*
+- **Toute règle visible s'écrit au manuel** (décision de Guy du 2026-12-01) : refus et leur cause, bornes, ordre d'imputation, ce qui est comptabilisé ou non, qui peut faire quoi — toute règle qui peut susciter la question d'un utilisateur. Chaque fiche porte une tâche « manuel » qui les liste ; chaque passe de validation et de revue vérifie que chacune y figure, et pas seulement que le manuel ne contredit pas le code.
 
 ## Test Locally First
 
@@ -338,6 +339,7 @@ Les anciennes rétrospectives classent la dette en **A** (vraie dette), **B** (l
   2. `website/index.html`, `website/roadmap.html` — rien de promis qui ne soit dans `main`, rien de livré qui manque ; `website/issues.html` aligné sur les labels GitHub ;
   3. manuels LaTeX (`docs/manual/fr/` : `admin-manual`, `user-manual`, `marketing-brochure` ; DE/IT/EN) — mis à jour si la story touche installation, configuration, sécurité ou usage ;
   4. **(4-bis) macros de version, à toute release, sans condition** : `\keshVersion{X.Y.Z}` (= version Cargo et `/health`), `\keshReleaseDate{AAAA-MM-JJ}`, `\keshTargetRelease{vX.Y}` dans `docs/manual/shared/kesh-style.sty`, puis les PDF régénérés (`make fr` dans `docs/manual/`). Un tag dont la version diffère de `\keshVersion` est un défaut de release. Les URL `raw.githubusercontent.com/guycorbaz/kesh/<réf>/…` des manuels, du README et de `website/` portent le même tag `vX.Y.Z`, jamais `main` (garde G19 de `crates/kesh-api/tests/textes_coherents.rs`) ;
+  4-ter. **les PDF des manuels et de la brochure se joignent à la release GitHub**, nommés avec la version (`kesh-manuel-utilisateur-X.Y.Z.pdf`, `kesh-manuel-administrateur-X.Y.Z.pdf`, `kesh-brochure-X.Y.Z.pdf`), pour être téléchargés sans LaTeX ; ils restent aussi dans le dépôt (décision de Guy du 2026-12-01). Les traductions DE, IT et EN des manuels viendront plus tard ;
   5. `CHANGELOG.md` — entrée de la release, au format Keep a Changelog, assemblée depuis les *Notes de version* des fiches ;
   6. **`scripts/prepare-release.sh`, à lancer** : bump Cargo, datation du CHANGELOG, rappels sans autre filet ; il refuse la release quand une exemption datée de `EXEMPT_MIGRATIONS` est démentie par un tag publié. Poser un tag à la main contourne ce contrôle ;
   7. `scripts/recette-montee.sh` — montée et retour depuis la dernière image publiée (`docs/testing.md`) ;
