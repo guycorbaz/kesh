@@ -375,6 +375,9 @@ async fn invoice_with_reminders(
     invoice_id
 }
 
+/// Un cas : nom, rappels `(niveau, frais, envoi)`, indices annulés, `F` attendu.
+type CasF<'a> = (&'a str, Vec<(i16, &'a str, &'a str)>, Vec<usize>, &'a str);
+
 /// Story 67-1a (AC 3, D28) — `F` = somme, par niveau, des frais du **dernier rappel
 /// non annulé** (plus grand `id`) du niveau ; trois sites, une définition (la forme
 /// scalaire, la forme qui exclut un niveau, la jointure des propositions).
@@ -387,7 +390,7 @@ async fn invoice_with_reminders(
 async fn f_is_the_last_active_reminder_of_each_level(pool: MySqlPool) {
     let company_id = create_test_company(&pool, "D28 Co").await;
     let d = |s: &str| s.parse::<Decimal>().unwrap();
-    let cases: Vec<(&str, Vec<(i16, &str, &str)>, Vec<usize>, &str)> = vec![
+    let cases: Vec<CasF> = vec![
         (
             "niveau 1 émis deux fois",
             vec![

@@ -395,8 +395,8 @@ pub async fn insert_in_tx(
 /// Enregistre un rappel **sous le verrou de la facture, déjà pris par l'appelant**
 /// (Story 67-1a, M-P3-1) : insertion, puis — si ses frais sont **strictement
 /// inférieurs** à ceux de `last`, le dernier rappel non annulé de son niveau lu par
-/// l'appelant sous le même verrou ([`last_active_of_level_in_tx`]) — `invoices.version
-/// + 1` dans la même transaction. D28 : le rappel enregistré devient le dernier de
+/// l'appelant sous le même verrou ([`last_active_of_level_in_tx`]) — la montée de
+/// `invoices.version` dans la même transaction. D28 : le rappel enregistré devient le dernier de
 /// son niveau, si bien qu'un frais réduit **baisse** les frais non encaissés ;
 /// l'acceptation d'un rapprochement ou un règlement groupé lus avant doivent alors
 /// échouer à leur contrôle de version, faute de quoi ils encaisseraient plus que la

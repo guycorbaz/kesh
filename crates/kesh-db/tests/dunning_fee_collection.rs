@@ -660,11 +660,13 @@ async fn cancelling_a_reminder_writes_nothing_and_is_refused_once_fees_are_colle
     assert_eq!(unpaid(&pool, &seeded, libre).await, Decimal::ZERO);
 
     // Frais encaissés : chaque niveau refusé.
-    let inv = validated_invoice(&pool, &seeded, dec!(100.00)).await;
+    // Un autre montant que la première : deux écritures de vente identiques seraient
+    // un doublon probable.
+    let inv = validated_invoice(&pool, &seeded, dec!(200.00)).await;
     reminder(&pool, &seeded, inv, 1, dec!(10.00)).await;
     reminder(&pool, &seeded, inv, 2, dec!(20.00)).await;
     reminder(&pool, &seeded, inv, 3, dec!(0.00)).await;
-    pay(&pool, &seeded, inv, dec!(130.00)).await.expect("R + F");
+    pay(&pool, &seeded, inv, dec!(230.00)).await.expect("R + F");
     for id in reminder_ids(&pool, inv).await {
         let err = cancel_reminder(&pool, &seeded, inv, id).await.unwrap_err();
         assert!(
