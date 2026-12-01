@@ -3039,7 +3039,13 @@ impl IntoResponse for AppError {
                 (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
             }
             AppError::ReminderFeeAmountInvalid { level_fee } => {
-                let fee = format!("{:.2}", level_fee);
+                // Les frais d'un niveau sont tenus au centime (`DECIMAL(7,2)`) :
+                // `rescale(2)` ne fait que fixer l'échelle, sans arrondi qui compte.
+                let fee = {
+                    let mut f = level_fee;
+                    f.rescale(2);
+                    f.to_string()
+                };
                 let mut args = FluentArgs::new();
                 args.set("max", fee.clone());
                 let body = serde_json::json!({
