@@ -1,6 +1,6 @@
 # Story 73-1b : Issue inconnue — lot de paiement figé et document relu par identifiant (#1356, #1404)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fille de `73-1-reponses-perdues.md` (découpée le 2026-12-01 : règle de splitting, six modules ; signal déclaré au Project Lead). Reprend le lot B de la mère. Épic : `planning-artifacts/epic-73-corrections-suite.md`. Clé `sprint-status.yaml` : `73-1b-reponses-perdues-lot-et-piece`. Fiche sœur : `73-1a-reponses-perdues-ecrans.md` (lot A). Les constats, décisions, critères, tests et mutations ci-dessous sont ceux de la mère, à l'identique ; la numérotation des AC, des décisions et des mutations de la mère est conservée (pas de renumérotation) pour que les renvois restent valables. -->
 
@@ -217,6 +217,69 @@ Le manuel décrit ces écrans ; il se met à jour **dans la même story** (les P
 
 **Suite** : aucun finding au-dessus de LOW : la Review Iteration Rule est satisfaite pour cette lentille, la boucle se ferme. Statut passé à **`ready-for-dev`** (fiche et `sprint-status.yaml`, ligne 1398).
 
+## Dev Agent Record
+
+*2026-12-01, `bmad-dev-story`, Sonnet 5.5. Branche `story/73-1b-reponses-perdues-lot-et-piece`, partie de `main` à jour (`0865ab9f7`, qui porte #1805). Journaux : `/home/gcorbaz/devel/kesh-gate-logs/e73/73-1b/` (le dossier demandé par l'orchestrateur ; la fiche citait `e733/`).*
+
+### Ce qui a été fait
+
+- **#1356 (D4)** — `routes/(app)/payment-batches/+page.svelte` : état `saisie | en-vol | fige` porté par la page ; `submit` commence par `if (etat !== 'saisie') return` (garde synchrone, avant tout `await`). L'issue inconnue se juge sur le seul échec de `createPaymentBatch` (`isSettlementOutcomeUnknown`, réemployé tel quel) : écran **figé** (`<fieldset disabled>` autour des champs, bouton « Créer le lot » inactif), `reload()` lancé sans attente et son échec attrapé ; avis `payment-batch-unknown-outcome` et bouton `payment-batch-resume-entry` **hors du fieldset**. La reprise ne fait que repasser en `saisie` (sélection, compte et date gardés, rien envoyé). Un refus 4xx reste `formError`. Un lot créé dont la relecture échoue : résultat affiché, jamais figé ; **choix du développeur** : l'échec de `reload()` / `loadOpenInvoices()` après un succès se dit par `formError` s'il s'agit d'une `ApiError`, se tait sinon. `payment-batch-helpers.ts` non touché.
+- **#1404 (D5)** — `GET /api/v1/imported-supplier-invoices/{id}` : `services::pieces::lire_entiere` (exigence `EXIGENCE_LISTER`, société, `find_by_id_scoped`, `None` → `ImportedInvoiceNotFound`), handler `get_imported`, route dans `comptable_routes` à côté de la liste. Client : `getImported(id, call?)`. `new/+page.svelte` : `relireApresRefus` fait **un** `getImported(id, { retry: false })` (`to_complete` → `pending`, `completed` avec facture → `completed`, sans facture → `unknown`, `discarded` ou 404 `IMPORTED_INVOICE_NOT_FOUND` → `gone`, tout autre échec lève) ; le montage enveloppe la lecture (404 → `gone`) dans le `Promise.all`, `-1` → `documentGone` sans requête, statut vérifié. En-têtes réécrits.
+- **Gardes** (même commit) : `services_motif.rs` (`HANDLERS_MIGRES` + `SITES_NON_RESOLUS` `9, 12` → `10, 13`, rouge au départ de la modification), `mcp_gardes_lexicales.rs::mcp_sans_fichier` (motif + cas rouge factice), `services_rollout.rs::ac_b1_pieces_refus_controle_positif_lecture_seule` (refus avant lecture pour toutes les portées sauf `DocumentsRead`, témoin, Consultation refusé, Comptable et Admin servis), tableau du rollout de `services/mod.rs`, en-tête de `routes/imported_supplier_invoices.rs`.
+- **i18n ×4** : `payment-batches-unknown-outcome`, `payment-batches-resume-entry`. Compteurs relevés par la garde, non additionnés : `sitesTotal` 4071 → 4073, `CLES_RELEVEES` (domaine `supplier-invoices`) 481 → 483.
+- **Manuel** : § *Paiements par fichier pain.001* (`user-manual.tex`), paragraphe « Réponse perdue » ; `.tex` seul, PDF non régénérés. **`docs/api-external.md`** : l'entrée de la route (« depuis la v0.22.1 », provisoire). `README.md` : rien (Epic 73 non clos).
+- **Test de la route** : placé dans `inbox_import_e2e.rs` (`get_imported_by_id_returns_the_document_or_404`, choix de la P2 : DRY, helpers `setup` / `other_company_jwt` / `seed_staging` réemployés), non dans un binaire neuf ; la forme est comparée à l'élément de la liste (`assert_eq!`), le code `IMPORTED_INVOICE_NOT_FOUND` se lit dans le corps. **E2E** : `payment-batches.spec.ts`, un test (`page.route` : le serveur crée le lot, la réponse est coupée), les captures 7 et 8.
+
+### Tests rouges avant correctif (journaux `rouge-*.log`)
+
+`rouge-1356.log` : 5 tests de la page des lots rouges sur `0e1b8681c` (AC6, AC7, 4xx, AC7bis, relecture figée — AC7bis rougit ici par l'absence du `fieldset`, non par un figement : il ne prouve que par M14) ; `rouge-1404-front.log` : 23 tests rouges (client, page de complétion) ; `rouge-1404.log` : la route absente rend 404 pour 200 (`left: 404, right: 200`).
+
+### Inventaire de `new-page.test.ts` (ancien test → nouveau)
+
+Le fichier passe de 17 `it(` + l'`it.each` (19 tests) à 22 tests ; `listImportedMock` devient `getImportedMock` (renommage), et un `listImportedMock` neuf ne sert qu'à prouver qu'il n'est **jamais appelé**.
+
+| Ancien (ligne de la fiche) | Nouveau |
+|---|---|
+| l. 120 sans document | idem, + `getImported` et `listImported` jamais appelés |
+| l. 128 montage d'un document | « UN `getImported`, `listImported` jamais appelé (#1404, M11/M16) » |
+| l. 138 `it.each` (`document=99`, `document=abc`) | scindé : 404 → `documentGone`, jamais `loadError` ; paramètre illisible → `documentGone`, **aucune requête** ; + `it.each` `completed` / `discarded` → `documentGone` (M13) |
+| l. 151 chargement puis erreur | « 500 → `loadError` » |
+| l. 166, 178 propositions | `getImported` rend le document seul |
+| l. 199 complétion réussie | idem |
+| l. 227 Consultation | + `getImported` non appelé |
+| l. 279 `IMPORT_NOT_PENDING_COMPLETION` → E9 | un seul appel `[7, { retry: false }]`, liste jamais appelée |
+| l. 305 issue inconnue, complété → E9 | idem, un seul `getImported` |
+| l. 315 `to_complete` → E7 | `getImported` rend `to_complete` |
+| l. 324 retiré → E7 | `it.each` : 404 **et** `discarded` |
+| l. 334, 343 complété sans facture → E6 | `getImported` rend le document sans `supplierInvoiceId` / sans le champ |
+| l. 357 relecture en échec → E6 | idem (500) |
+| l. 366 doublon → aucune relecture | idem |
+| l. 384 E8 en attente | + `listImported` jamais appelé |
+| l. 394 chaîne V4-3 | un `getImported` par relecture |
+
+### Mutations (journaux `mut/`, chacune restaurée par `git checkout` puis `touch`, arbre propre contrôlé)
+
+M7 (serveur, `ALREADY_IN_GENERATED_BATCH` neutralisé) : les deux tests de `payment_batches_repository` rougissent. M8 : AC6 et AC7. M9 : AC7 et « figé, relecture en échec ». M10 (`FIND_BY_ID_SQL` sans filtre de société, par `AND ? > 0` pour garder le nombre de paramètres) : `get_imported_by_id_returns_the_document_or_404` rougit. M11 : sept tests (rejouée avec l'import de `listImported`, sans quoi la mutation aurait pu rougir par `ReferenceError`). M12 : « retiré (discarded) ». M13 : les deux cas `completed` / `discarded` du montage. M14 (rejouée fidèlement : `await reload()` déplacé dans le `try` de l'envoi ; ma première version, qui ajoutait un second appel, était infidèle et a été écartée) : AC7bis. M15 : `mcp_sans_fichier`. M16 : « document inconnu (404) … jamais `loadError` ». M17 : AC7. **Toutes tuées.**
+
+### Gates qui ont tourné (voie `flock … mem-guard`, jamais gate-ci ni E2E complet)
+
+- `cargo fmt --all -- --check` : propre. `cargo clippy --workspace --all-targets -- -D warnings` : propre (`clippy.log`).
+- `cargo nextest` ciblé : `services_motif`, `mcp_gardes_lexicales`, `services_rollout` et `inbox_import_e2e::get_imported_by_id…` : **79 tests, 79 verts** (`vert-1404.log`) ; `payment_batches_repository` et `inbox_import_e2e` en entier : voir `vert-binaires.log` (ligne ci-dessous).
+- `npm run check` : 0 erreur, 30 avertissements (aucun dans les fichiers touchés). `npm run lint-i18n-ownership` : PASS. **Vitest complet** : 346 fichiers, 6103 tests, **2 rouges** — les deux compteurs i18n ci-dessus, corrigés ; **le Vitest complet n'a pas été rejoué en entier après ce correctif**, seuls `i18n-keys.test.ts` et `i18n-un-repli-par-cle.test.ts` l'ont été (15 verts). `npm run build` : réussi.
+- **E2E** : seule `payment-batches.spec.ts`, sur le port 3733 et `kesh_e2e_733` : **2 passés** (`e2e-payment-batches.log`) ; backend arrêté par son PID (`e2e-pid.txt`). Pas d'E2E complet (l'orchestrateur).
+- **Grep du symptôme** : `listImported\(` ne reste que dans `supplier-invoices/import/+page.svelte` et `AttachDocumentPicker.svelte` (les deux sites qui veulent la liste) ; `if (saving)` : aucun site de production.
+
+### Recette visuelle (AC12), thème clair, base jetable `kesh_e2e_733`
+
+`/home/gcorbaz/devel/kesh-gate-logs/e73/73-1b/captures/` : `73-1b-7-lot-avis-fige.png` (avis lu, bouton de reprise actif, case et bouton « Créer le lot » grisés, lot #2 apparu dans la liste relue) ; `73-1b-8-lot-apres-verification.png` (avis disparu, sélection gardée, saisie rendue). Les deux images ont été regardées.
+
+### Reste à faire / à signaler
+
+- Le gate complet, `gate-ci.sh`, l'E2E complet et la revue de code : à l'orchestrateur.
+- Étiquette de #1356 (« un second lot est créé ») à nuancer au compte rendu de la PR : le second lot n'est pas atteignable (serveur), le correctif est la garde synchrone et l'avis. L'E2E le montre : le renvoi après reprise rend « Déjà dans un lot créé ».
+- Revue d'intégration avec la `73-1a` : `RefusalNotice.kind` (V1-12), non touché ici.
+- Le numéro « v0.22.1 » de `api-external.md` et du manuel est provisoire, confirmé au tag.
+
 ## Change Log
 
 - 2026-12-01 — fiche rédigée (Sonnet 5.5) dans la mère `73-1-reponses-perdues.md`, `drafted`. Constats relus à `cf05d21f1` ; motif retenu : la table d'états d'issue inconnue de la 48-12b, sans mécanisme neuf, et une seule route de lecture.
@@ -224,3 +287,4 @@ Le manuel décrit ces écrans ; il se met à jour **dans la même story** (les P
 - 2026-12-01 — validation P1 (Opus 5.5, complète, contexte frais) : 12 findings (0 CRITICAL, 0 HIGH, 5 MEDIUM, 7 LOW), tous remédiés dans la fiche (§ *Validation P1*) : portée du `catch` et transitions de D4, montage par `getImported` hors `Promise.all` avec contrôle du statut, service renommé `lire_entiere` et trois gardes nommées, inventaire des dix-sept tests de `new-page.test.ts` à réécrire ; AC7bis, mutations M13 à M15 ajoutées ; #1404 reclassé P3 dans la fiche (lu sur GitHub). Statut maintenu `drafted` : passe P2 complète sur Sonnet à lancer.
 - 2026-12-01 — validation P2 (Sonnet 5.5, complète, contexte frais) : 7 findings (0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW), tous remédiés (§ *Validation P2*) : inventaire de `new-page.test.ts` recompté (`it.each` de la l. 138 omis, l. 227 en trop), reprise hors du `fieldset`, M8 réécrite, M16 et M17 ajoutées, M10 localisée, libellé « Déjà dans un lot créé », clés de la tâche 9. Tendance P1 0/0/5/7, P2 0/0/1/6. Statut maintenu `drafted` : passe P3 (Opus) à lancer.
 - 2026-12-01 — validation P3 (Haiku 5.5, ciblée sur `eace4b6bd`, contexte frais, lentille « exactitude des corrections au code ») : 0 finding (0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW) ; V2-1 (17 blocs lisant `listImportedMock`, `it.each` l. 138, l. 227 non lisant), libellé « Déjà dans un lot créé », `FIND_BY_ID_SQL` (`imported_supplier_invoices.rs:29-30`) et placement de la reprise (la page n'a pas encore de `fieldset`, prescription D4) vérifiés. Statut passé à `ready-for-dev` (fiche et `sprint-status.yaml`). Tendance P1 0/0/5/7, P2 0/0/1/6, P3 0/0/0/0.
+- 2026-12-01 — développement (`bmad-dev-story`, Sonnet 5.5) : #1356 (page des lots figée après une réponse perdue, garde synchrone) et #1404 (route `GET /imported-supplier-invoices/{id}`, `getImported`, relecture et montage par identifiant) ; tests rouges d'abord, onze mutations tuées, gates ciblés verts (voir § Dev Agent Record, qui dit ce qui n'a pas tourné). Statut passé à `review` (fiche et `sprint-status.yaml`).
