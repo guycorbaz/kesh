@@ -1,6 +1,6 @@
 # Story 73-2b : les mutations de la 35-5a se jouent à chaque site, la nuit du jour suisse (#1127)
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fille de `73-2-tests-dates-2026.md` (découpée le 2026-12-01 : règle de splitting préventif, la validation recycle ; signal déclaré au Project Lead). Reprend **#1127 entière** de la mère : les sept mutations sur les sites 1, 2, 3, 4, 7, 8 et 17 de la 35-5a, chacune tuée par un test nommé ; AC8 et AC9 (AC10 et AC12 valent aussi pour elle), tâches 1, 5 et 7. Épic : `planning-artifacts/epic-73-corrections-suite.md`. Clé `sprint-status.yaml` : `73-2b-mutations-jour-suisse`. Fiche sœur : `73-2a-tests-dates-2027.md` (#1125 entière). Les constats, décisions, critères, tests, mutations et l'historique des validations P1 à P4 ci-dessous sont ceux de la mère, à l'identique pour ce qui concerne #1127 ; la numérotation des AC, des décisions et des mutations de la mère est conservée (pas de renumérotation) pour que les renvois restent valables. Ressources de cette fille : port **3734**, bases **`kesh_734`** et **`kesh_e2e_734`**, journaux `/home/gcorbaz/devel/kesh-gate-logs/e734/`. -->
 
@@ -11,7 +11,7 @@ une exécution est prescrit au développement et nommé comme tel. Epic 73
 à #1125). Release visée : celle du vendredi 2026-12-04 si prête au point du jeudi soir, sinon la release intermédiaire
 suivante. Aucune migration, aucune ligne de code de production.*
 
-*Validation P5 (2026-12-01, Opus, sur cette fille) : 0/0/2/4 remédiée, voir § *Validation P5* ; P6 à lancer.*
+*Validation P5 (2026-12-01, Opus, sur cette fille) : 0/0/2/4 remédiée, voir § *Validation P5*. *Validation P6 (2026-12-01, Sonnet, ciblée sur `e5612f168`) : 0/0/0/0, voir § *Validation P6 (ciblée)* ; statut `ready-for-dev`.*
 
 *Validation P3 (2026-12-01, Opus) : 0/0/4/3 remédiée, plus la décision D7 du Project Lead (préchargement Vitest versé
 sous `scripts/`, portée par la 73-2a), voir § *Validation P3*.*
@@ -474,6 +474,49 @@ l'axe revient à la revue de code ; l'historique P1 à P4 recopié de la mère, 
 frais, Sonnet), complète ou ciblée sur ce commit (remédiation de fiche seule, AC9 et § *Les mutations à jouer*). Statut
 maintenu à `drafted`, fiche et `sprint-status.yaml`.
 
+## Validation P6 (ciblée)
+
+*2026-12-01, passe ciblée, contexte frais (Sonnet), une seule lentille : les deux corrections de la P5 sont-elles
+exactes au code ? Sur le seul commit `e5612f168` ; lecture seule (ni `cargo`, ni commande `gh` qui écrit). Code lu par
+`git show origin/main:<chemin>`, chaque ligne citée vérifiée par `awk 'NR==<n>'` ou `grep -nF`.*
+
+**Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW.**
+
+**V5-1 (AC9, tableau assertion → mutation)** : exact.
+- `jour_suisse_nuit_e2e.rs:594` (`openingEntry.entryDate`, site 1), `:608` (`entryDate`, site 2), `:614`
+  (`complementDate`, site 3), `:627` (`ctx.date_et_exercice(id)` contre `(jour(2026, 1, 1), fy_2026)`, site 4) : chacune
+  existe à sa ligne et juge la date du site que la fiche lui attribue ; les `201` (`:593`, `:607`, `:625`) les
+  précèdent et passent sous la mutation (jour `2025-12-31`, exercice 2025 ouvert, borne `2025-06-30`).
+- Site 3 : `decide_date` (`opening_complement.rs:262`) saute la branche (a) (`first.start_date > l` faux, verrou
+  `2025-06-30`), prend (b) avec `today` au `2025-12-31`, exercice 2025 qui le couvre : `complementDate` rouge à `:614`.
+- `:893` (`assert_eq!(s, 200, …)`, acceptation de la veille) dans `verrouiller_jusqu_a_hier` (`:871`), appelée par `:903`
+  et `:911` ; `:939` (`assert_eq!(s, 200, …)`, cible `2026-03-10`) : au jour UTC, `through >= aujourd_hui`
+  (`kesh-db` `companies.rs:1202`, `:1290`) refuse : rouge.
+- `fiscal_years_e2e.rs:1143` : `assert_eq!(list[0].name, "Exercice 2026")` dans le test `:1115` (instant
+  `2025-12-31T23:30:00Z`, `spawn_app_a`) ; `onboarding.rs:961` prend `aujourd_hui.year()`, lu à `:1048`.
+- Refus `:885` et `:937` (`assert_borne_refusee`, défini `:948`) : justifiés. `:885` refuse `aujourd_hui` suisse
+  (`2026-03-11`), `:937` la cible `2026-03-11` ; au jour UTC (`2026-03-10`), `2026-03-11 >= 2026-03-10` reste refusé.
+- Les cinq lignes de production des sites 1 à 4 et 17 portent bien `state.horloge.aujourd_hui()` (cible de la mutation) :
+  `bank_accounts.rs:1433`, `:1708` ; `opening_balances.rs:284`, `:684` ; `onboarding.rs:1048`.
+
+**V5-2** : exact. `routes/companies.rs:711` et `:732` portent `state.horloge.aujourd_hui()` : c'est la ligne **avant**
+mutation, que la mutation remplace par `state.horloge.maintenant().date_naive()` (forme qui compile : `Horloge::maintenant`,
+`kesh-core/src/horloge.rs:35`). `kesh-db/src/repositories/companies.rs:1202` (`through >= aujourd_hui`) et `:1290`
+(`d >= aujourd_hui`) comparent un paramètre `aujourd_hui` (`:1195`) ; `grep -nF 'Utc::now'` y est vide et `horloge` n'y
+figure que dans un commentaire (`:1175-1176`) : aucune horloge lue.
+
+**Garde** : exact. `date_du_jour_garde.rs:137` porte `\.date_naive\s*\(` ; la mutation `….maintenant().date_naive()` la
+fait rougir par construction ; le filtre `binary(jour_suisse_nuit_e2e) | binary(fiscal_years_e2e)` et la citation de la
+ligne de panique de l'assertion nommée excluent ces rouges du décompte ; elle se rejoue verte après restauration (AC12).
+
+**Axes exercés** : chaque ligne tueuse (existence, objet, site) ; les deux refus ; les cinq lignes de production des
+sites 1 à 4 et 17 et les deux de `routes/companies.rs` ; les deux comparaisons `kesh-db` ; `decide_date` (site 3) ; la
+forme de la mutation ; la garde. **Non exercés** : aucune exécution (interdite) ; le manuel (`docs/manual/`, PDF
+compris), la fiche ne touchant ni code ni texte visible ; l'historique P1 à P5 hors du commit.
+
+**Verdict** : aucun finding. La dernière remédiation (P5) est de la fiche seule et cette passe ciblée la relit sans
+finding : la boucle se clôt. Statut passé à `ready-for-dev`, fiche et `sprint-status.yaml`.
+
 ## Change Log
 
 - **2026-12-01 — Fille de la 73-2 (statut `drafted`).** Découpage par issue de la fiche mère `73-2-tests-dates-2026.md`
@@ -483,4 +526,5 @@ maintenu à `drafted`, fiche et `sprint-status.yaml`.
   (port 3734, bases `kesh_734` et `kesh_e2e_734`, journaux `e734/`). L'historique des validations P1 à P4 de la mère est
   repris en entier (les passages qui concernent #1125 y sont conservés, pour que rien ne se perde). La passe P5 se joue
   sur cette fille : 0/0/2/4 (Opus), remédiée (AC9 réécrite, mutation à la route seule et sous sa forme exacte, garde
-  exclue du décompte, assertions tueuses nommées à la ligne) ; P6 à lancer.
+  exclue du décompte, assertions tueuses nommées à la ligne). La passe P6 (Sonnet, ciblée sur `e5612f168`) : 0/0/0/0,
+  boucle close, statut `ready-for-dev`.
