@@ -1,6 +1,6 @@
 # Story 71-4 : Frontend — formulaires d'écriture, de facture, de règlement groupé et de solde d'ouverture (#1183, #1191, #1232, #1419, #1048, #1072)
 
-Status: review (développement terminé le 2026-11-30 ; validation terminée sur la P3, LOW Y1 à Y3 corrigés à l'étape 0 ; gate complet et E2E complet au dernier commit de code, § Dev Agent Record)
+Status: review (développement terminé le 2026-11-30 ; validation terminée sur la P3, LOW Y1 à Y3 corrigés à l'étape 0 ; revue P1 remédiée le 2026-12-01 ; au dernier commit de code `29dfc720d` : frontend complet vert (check, lint-i18n-ownership, 347 fichiers / 6118 tests, build) et E2E complet 594 passés, 20 ignorés, 8 échecs = les sept de la KF-029 plus `backup-restore-new-install.spec.ts:140` (dossier des documents réutilisé d'un passage à l'autre, vert rejoué seul) ; gate Rust non rejoué, aucun Rust touché depuis le gate de `47f260942`, seul `de-CH/messages.ftl` a bougé)
 
 *Fiche rédigée le 2026-11-30 (Sonnet 5.5, en autonomie), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-71-4-formulaires`, branche `story/71-4-formulaires` (clé de `sprint-status.yaml` : `71-4-formulaires-frontend`), partie de `epic/71-corrections-0204` = `6b05e703b`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-71-corrections-0204.md`. Release visée : vendredi 2026-12-04. **Aucune migration, aucune règle métier changée, aucun changement d'API** : frontend et catalogues i18n seuls, aucune route ne bouge ; aucun effet sur un compte ou une écriture (les envois restent bloqués ou refusés exactement comme avant). Six issues, toutes P4 : les cinq de l'epic, plus **#1232**, venue de la 71-2 (même fichier que #1191).*
 
@@ -163,6 +163,7 @@ Développement par Sonnet 5.5 en autonomie, le 2026-11-30, depuis `6b05e703b` (=
 
 ## Change Log
 
+- 2026-12-01 : revue de code P1 (Opus) : 0/0/3/6, remédiée. M1 : les quatre specs E2E (17 sites) visent `#invoice-contact` ; la garde `e2e-selecteurs-traduits` ne pouvait pas le voir (« Contact » n'a ni accent ni mot-outil : angle mort qu'elle documente) et l'étendre demande de trier les noms accessibles courts, hors périmètre : **issue à ouvrir par l'orchestrateur**. M2 : manuel (`user-manual.tex`) et doc-comment de `confirmOpeningBalance` disent ce que fait le code (tout message du dialogue, refus du serveur compris, s'efface à la première frappe, D5), AC6 reformulé *proposition de l'orchestrateur, à confirmer par le Project Lead*, test d'effacement à la frappe ajouté. M3 : ligne `Status:` réécrite. L1 (indentation), L2 (assertion vide retirée), L3 (« Diese wird » en de-CH), L4 (manuel : « Contact »), L6 (intitulés sans « mutation ») corrigés ; L5 déjà ouverte en #1812, non corrigée. Gates : voir `Status:`.
 - 2026-11-30 : développement (Sonnet 5.5), statut `review` : six issues (#1183, #1191, #1232, #1419, #1048, #1072) ; gates et E2E au dernier commit de code, voir § Dev Agent Record ; un défaut voisin à ouvrir en issue (`ManualMatchModal.svelte:185`).
 
 - 2026-11-30 : étape 0 du développement : les trois LOW de la P3 (Y1 à Y3) corrigés en un lot (AC1, tâches 3, 6, 7), prémisses relues au code.
