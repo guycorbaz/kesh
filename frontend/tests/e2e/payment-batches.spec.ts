@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import path from 'node:path';
+import { expect, test, type TestInfo } from '@playwright/test';
 import {
 	seedTestState,
 	clearAuthStorage,
@@ -184,5 +185,69 @@ test.describe('Lots de paiement pain.001', () => {
 		} finally {
 			await disposeContextSafe(ctx2);
 		}
+	});
+});
+
+/** Captures (thème clair) : `KESH_E2E_CAPTURES_DIR` s'il est posé, sinon la sortie du test. */
+function capturePath(testInfo: TestInfo, name: string): string {
+	const dossier = process.env.KESH_E2E_CAPTURES_DIR;
+	return dossier ? path.join(dossier, `${name}.png`) : testInfo.outputPath(`${name}.png`);
+}
+
+test.describe('Lots de paiement — réponse perdue (Story 73-1b, #1356)', () => {
+	test('le lot créé, la réponse perdue : avis, liste relue, aucun renvoi, reprise', async (
+		{ page },
+		testInfo,
+	) => {
+		await login(page);
+		const { expenseAccountId } = await ensureSetup(page);
+		await createSupplierWithInvoice(page, expenseAccountId);
+
+		await page.goto('/payment-batches');
+		await page.getByTestId('payment-batch-new').click();
+		const form = page.getByTestId('payment-batch-form');
+		await form.locator('select').selectOption({ index: 1 });
+		await page.getByTestId('payment-batch-invoice-checkbox').first().check();
+
+		// Issue inconnue simulée : le serveur crée le lot, la réponse n'arrive jamais.
+		let envois = 0;
+		await page.route('**/api/v1/payment-batches', async (route) => {
+			if (route.request().method() !== 'POST') return route.fallback();
+			envois += 1;
+			await route.fetch();
+			await route.abort('connectionreset');
+		});
+		await page.getByTestId('payment-batch-submit').click();
+
+		const avis = page.getByTestId('payment-batch-unknown-outcome');
+		await expect(avis).toBeVisible();
+		await expect(avis).toContainText('Le lot a peut-être été créé');
+		// La liste a été relue : le lot que la réponse perdue n'a pas annoncé y figure.
+		await expect(page.getByTestId('payment-batch-row').first()).toBeVisible();
+		// Écran figé : rien ne part.
+		await expect(page.getByTestId('payment-batch-submit')).toBeDisabled();
+		expect(envois).toBe(1);
+		await page.screenshot({
+			path: capturePath(testInfo, '73-1b-7-lot-avis-fige'),
+			fullPage: true,
+			animations: 'disabled',
+		});
+
+		// « J'ai vérifié… » : la saisie est rendue, la sélection gardée, rien n'est envoyé.
+		await page.getByTestId('payment-batch-resume-entry').click();
+		await expect(avis).toHaveCount(0);
+		await expect(page.getByTestId('payment-batch-invoice-checkbox').first()).toBeChecked();
+		await expect(page.getByTestId('payment-batch-submit')).toBeEnabled();
+		expect(envois).toBe(1);
+		await page.screenshot({
+			path: capturePath(testInfo, '73-1b-8-lot-apres-verification'),
+			fullPage: true,
+			animations: 'disabled',
+		});
+
+		// Le renvoi ne crée pas de second lot : la facture est déjà dans un lot créé.
+		await page.unroute('**/api/v1/payment-batches');
+		await page.getByTestId('payment-batch-submit').click();
+		await expect(page.getByTestId('payment-batch-result')).toContainText('Déjà dans un lot créé');
 	});
 });
