@@ -237,6 +237,79 @@ async fn update_settings_stale_version_409(pool: MySqlPool) {
     assert_eq!(res.status(), 409);
 }
 
+/// #949 — le délai d'un niveau est borné à 1825 jours : 1825 passe, 1826 rend 400 (POST et PUT).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn delay_days_bounded_to_1825(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let cid = create_company(&pool, "Borne Delai Co").await;
+    let admin = create_user(&pool, "admin1", Role::Admin, cid).await;
+    let token = forge_jwt(admin, "Admin", cid);
+
+    let post = |delay: i64| {
+        app.client
+            .post(app.url("/api/v1/dunning-levels"))
+            .bearer_auth(&token)
+            .json(&json!({ "delayDays": delay, "feeAmount": "0.00" }))
+            .send()
+    };
+    let refused = post(1826).await.unwrap();
+    assert_eq!(refused.status(), 400);
+    let body: Value = refused.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "VALIDATION_ERROR");
+    let ok = post(1825).await.unwrap();
+    assert_eq!(ok.status(), 201);
+    let created: Value = ok.json().await.unwrap();
+
+    let put = |delay: i64| {
+        app.client
+            .put(app.url(&format!("/api/v1/dunning-levels/{}", created["id"])))
+            .bearer_auth(&token)
+            .json(
+                &json!({ "delayDays": delay, "feeAmount": "0.00", "version": created["version"] }),
+            )
+            .send()
+    };
+    assert_eq!(put(1826).await.unwrap().status(), 400);
+    assert_eq!(put(1825).await.unwrap().status(), 200);
+}
+
+/// #949 — la période de grâce est bornée à 1825 jours : 1825 passe, 1826 rend 400.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn grace_period_bounded_to_1825(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let cid = create_company(&pool, "Borne Grace Co").await;
+    let admin = create_user(&pool, "admin1", Role::Admin, cid).await;
+    let token = forge_jwt(admin, "Admin", cid);
+
+    let seeded: Value = app
+        .client
+        .get(app.url("/api/v1/company/dunning-settings"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let version = seeded["version"].as_i64().unwrap();
+
+    let put = |grace: i64, version: i64| {
+        app.client
+            .put(app.url("/api/v1/company/dunning-settings"))
+            .bearer_auth(&token)
+            .json(&json!({ "gracePeriodDays": grace, "version": version }))
+            .send()
+    };
+    let refused = put(1826, version).await.unwrap();
+    assert_eq!(refused.status(), 400);
+    let body: Value = refused.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "VALIDATION_ERROR");
+    let ok = put(1825, version).await.unwrap();
+    assert_eq!(ok.status(), 200);
+    let updated: Value = ok.json().await.unwrap();
+    assert_eq!(updated["gracePeriodDays"], 1825);
+}
+
 /// IDOR : modifier un niveau d'une autre company → 404 (jamais 403, anti-énumération).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn update_level_cross_tenant_404(pool: MySqlPool) {

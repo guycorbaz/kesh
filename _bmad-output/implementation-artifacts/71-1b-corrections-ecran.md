@@ -1,6 +1,6 @@
 # Story 71-1b : Corrections d'écran — délai de rappel borné, champs vidés, motif de l'assistant (#949, #1761, #1223)
 
-Status: ready-for-dev (validation close le 2026-12-01 sur la P5 ciblée, sans finding au-dessus de LOW ; ses LOW de texte se corrigent à l'étape 0 du développement)
+Status: done (close le 2026-12-01 ; revue P1 Opus 0/0/1/4 remédiée → P2 ciblée Haiku 0/0/0/2 ; gate complet idefix vert sur la tête finale a02ad9868, run 20261201-082757 : test-fast, gate-ci et front verts, E2E 595 + les sept KF-029 seuls)
 
 <!-- Fille de `71-1-correction.md` (découpée le 2026-11-30 : six modules ; redécoupée le 2026-12-01 : sept modules, signal de splitting déclaré au Project Lead, décision de l'orchestrateur). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1b-corrections-ecran`. Sœurs : `71-1a-delai-smtp.md`, `71-1c-textes-octets-date.md` (#1769, #1789). Les Validations P1 et P2 de la mère (H2, M1, L1 à L3) sont remédiées ici ou en 71-1c ; leur texte intégral reste dans la fiche mère. -->
 
@@ -35,7 +35,7 @@ afin de **ne plus voir un rappel arriver trop tôt sans l'avoir voulu**.
 
 1. **#949 — saisie.** `POST`/`PUT /api/v1/dunning-levels` avec `delayDays = 1826` rend `400 VALIDATION_ERROR` ; `1825` passe ; `PUT /api/v1/company/dunning-settings` avec `gracePeriodDays = 1826` rend `400`, `1825` passe.
 2. **#949 — calcul.** Avec en base un niveau à `delay_days = 2_000_000_000` (inséré par le dépôt, hors route) et une grâce `2_000_000_000`, le calcul d'éligibilité **ne panique pas** et ne rend pas la facture éligible ; une configuration saine rend le même résultat qu'avant (tests existants de `dunning_eligibility.rs` inchangés et verts).
-3. **#949 — manuel.** Le **manuel d'administration** (`docs/manual/fr/admin-manual.tex`, section « Rappels débiteurs (réglages) », `:1601-1617`) dit, à la puce **Délai** (`:1610`) et à la **Période de grâce** (`:1615-1617`), que chacun va jusqu'à 1 825 jours (5 ans), **plafond technique et non délai légal de prescription**, et qu'un champ vidé est refusé (M1 de la P4) ; `user-manual.tex:2114` ne fait que renvoyer à l'administrateur et reste sans phrase. Contrôle : `grep -n "1\\\\,825\|1825\|1 825" docs/manual/fr/admin-manual.tex` en trouve aux deux sites.
+3. **#949 — manuel.** Le **manuel d'administration** (`docs/manual/fr/admin-manual.tex`, section « Rappels débiteurs (réglages) », `:1601-1617`) doit dire, à la puce **Délai** (`:1610`) et à la **Période de grâce** (`:1615-1617`), que chacun va jusqu'à 1 825 jours (5 ans), **plafond technique et non délai légal de prescription**, et qu'un champ vidé est refusé (M1 de la P4) ; `user-manual.tex:2114` ne fait que renvoyer à l'administrateur et reste sans phrase. Contrôle : `grep -n "1\\\\,825\|1825\|1 825" docs/manual/fr/admin-manual.tex` en trouve aux deux sites.
 4. **#1761 — champs vidés.** Sur `/settings/dunning`, vider « Délai » puis enregistrer affiche `dunning-form-error-delay` dans le bloc d'erreur commun du formulaire (`dunning-form-error`, `+page.svelte:130` ; L1 de la P4) et **n'appelle pas** `createDunningLevel`/`updateDunningLevel` ; vider « Grâce » affiche `dunning-grace-error` et n'appelle pas `updateDunningSettings`. Le test couvre **les deux valeurs de champ vidé, `null` et `''`** (L2 de la P3 : un test de seule saisie valide ne tue pas la mutation « retirer la garde »). `0` saisi explicitement reste accepté ; **une valeur valide saisie après coup s'enregistre sans `TypeError`** (valide, vide, puis valide). La clause « espaces seuls » est sans objet (L2 de la P2).
 5. **#1223 — manuel.** `user-manual.tex` porte la phrase de D3 à `:246` ; `grep -c '\\#710'` y trouve une occurrence de plus. Aucun manuel de, en, it.
 6. **Aucune régression** : pas de clé i18n neuve (le compteur `sitesTotal` de `i18n-keys.test.ts` ne bouge pas) ; les tests des taux de TVA restent verts après l'extraction de `decimalOf` ; aucune migration ; aucun PDF commité.
@@ -70,7 +70,7 @@ Contrôle visible touché : `/settings/dunning` (champ vidé : erreur sous le ch
 
 ## Fichiers
 
-`crates/kesh-api/src/routes/{dunning_levels,company_dunning_settings}.rs` ; `crates/kesh-db/src/repositories/dunning_eligibility.rs` ; `frontend/src/routes/(app)/settings/dunning/+page.svelte` ; `frontend/src/lib/shared/utils/` (utilitaire `decimalOf`) ; `frontend/src/lib/features/vat-rates/vat-rates.validate.ts` (ré-export) ; `docs/manual/fr/user-manual.tex` ; tests ci-dessus.
+`crates/kesh-api/src/routes/{dunning_levels,company_dunning_settings}.rs` ; `crates/kesh-db/src/repositories/dunning_eligibility.rs` ; `frontend/src/routes/(app)/settings/dunning/+page.svelte` ; `frontend/src/lib/shared/utils/` (utilitaire `decimalOf`) ; `frontend/src/lib/features/vat-rates/vat-rates.validate.ts` (ré-export) ; `docs/manual/fr/admin-manual.tex` (AC 3) ; `docs/manual/fr/user-manual.tex` (AC 5) ; tests ci-dessus.
 
 ## Questions pour le Project Lead
 
@@ -137,3 +137,31 @@ Vérifié, sans écart : M1 de la P4 (`:1610` et `:1617` existent ; AC 3, T1 et 
 - 2026-12-01 — Validation P3 (Sonnet) : 0/0/1/5, remédiée (M1 découpage, L1 à L5 ; voir la section ci-dessus). Prochaine : passe ciblée sur les remèdes.
 - 2026-12-01 — Découpage (sept modules) : #1769 et #1789 sortent en `71-1c-textes-octets-date.md` ; la dérogation et Q3 sont supprimées ; 71-1b garde #949, #1761, #1223 (quatre modules).
 - 2026-12-01 — Validation P4 (Opus) : remédiée (0/0/1/4 ; M1 manuel d'administration `:1610`, `:1617` ; L1 bloc d'erreur commun ; L2 `RateInput` déplacé sous `NumberInputValue` et ré-exporté ; L3 cinq modules ; L4 section « Validation P3 » rétablie dans son texte d'origine, repris de `git show 8e497ec5c`, la condensation de `4a7ef1bf1` annulée).
+- 2026-12-01 — Validation P5 (Haiku, ciblée) : 0/0/0/2, LOW corrigés à l'étape 0 du développement (AC 3 : « dit » devient « doit dire » ; Fichiers : `admin-manual.tex` ajouté). Prémisses relues au code avant d'écrire : `dunning_eligibility.rs:130,136` (seuls `Duration::days`), `validate_delay` (`< 0` seul), `company_dunning_settings.rs:69-73`, `vat-rates.validate.ts:5-26`, `+page.svelte:39,69,128,189`, `admin-manual.tex:1610,1617`, `user-manual.tex:246` : toutes conformes à la fiche.
+- 2026-12-01 — Revue P1 (Opus) : 0/0/1/4, remédiée (M1 doc-comments de `plus_jours` et `list_reminder_candidates` séparées ; L1 test `delais_absurdes…` : éligibilité au niveau 2 en configuration saine ; L2 manuel d'administration : valeur déjà en base au-delà de 1825 ; L3 « 1825 » sans espace, comme le message du serveur ; L4 `integerOf` ne lit que les chiffres décimaux, `0x10`, `1e3`, `1.0` refusés, test ajouté) ; gate ciblé vert, gate complet sur idefix à venir.
+
+### Dev Agent Record
+
+Agent : Sonnet 5.5 (`bmad-dev-story`). Base : `origin/epic/71-corrections-0204` (déjà à jour). Worktree `kesh-71-1b-corrections-ecran`, bases `kesh_719` et `kesh_e2e_719`, port 3719.
+
+**Réalisé**
+- **T1 (#949)** : `DELAY_MAX_DAYS = 1825` (`routes/dunning_levels.rs`, `pub(crate)`), refus `Validation` au délai (POST et PUT) et à la grâce (`routes/company_dunning_settings.rs`) ; `kesh-db/src/repositories/dunning_eligibility.rs` : fonction `plus_jours` (`Duration::try_days` puis `checked_add_signed`, somme en `i64`), `None` = facture non éligible ; `grep -n "Duration::days"` : zéro site nu. Manuel d'administration : phrase à `admin-manual.tex:1610` (délai) et `:1617` (grâce), plafond technique et non délai de prescription, champ vidé refusé.
+- **T2 (#1761)** : `frontend/src/lib/shared/utils/number-input.ts` (`NumberInputValue`, `decimalOf`, `integerOf`) ; `vat-rates.validate.ts` le réexporte (`decimalOf`, type `RateInput`) : appelants inchangés ; `settings/dunning/+page.svelte` : `fDelay` et `graceInput` typés `NumberInputValue`, lecture par `integerOf` (un champ vidé est refusé avec le message existant ; `0` saisi reste accepté).
+- **T3 (#1223)** : phrase à `user-manual.tex:246` ; `grep -c '\\#710'` passe de 4 à 5. Aucun PDF commité, aucun manuel de/en/it.
+- **T4 (propagation)** : `\b1825\b` : seuls les sites de la story. `Number(` sur la valeur liée d'un `<Input type="number">` : **`AutoBackupSection.svelte:101-102,180-181`** (`Number(intervalHours)`, `Number(retentionCount)`) suit le même motif ; relevé pour une issue, non corrigé ici (autre module, règle de la fiche).
+
+**Tests** : `dunning_config_e2e` (`delay_days_bounded_to_1825`, `grace_period_bounded_to_1825`), `dunning_eligibility` (`delais_absurdes_en_base_ne_paniquent_pas`), `dunning-page.test.ts` (5 tests : délai vidé en création et en modification, grâce vidée, 0 accepté, valide-vide-valide), `number-input.test.ts` (`null`, `undefined`, `''`, espaces).
+
+**Mutations** (journal `kesh-gate-logs/e71/71-1b/mutations.log`, script `mutations.sh`, rejouées une fois : le premier passage est invalide, disque plein de la station, `No space left on device`) :
+- A, `plus_jours` sans garde (retrait de `try_days`/`checked_add_signed`) : `delais_absurdes_en_base_ne_paniquent_pas` panique à `dunning_eligibility.rs:64`, 1 échec sur 8 tests joués (tué) ;
+- B, retour à `Number(…)` sans garde dans la page : 4 échecs sur `dunning-page.test.ts` (tués) ; fichiers restaurés par `git checkout` puis `touch`, `git status` vide.
+
+**Gates**
+- Ciblé Rust : `nextest -E 'binary(dunning_config_e2e) | binary(dunning_eligibility)'` : 15 sur 15.
+- Ciblé frontend : 4 fichiers, 75 tests verts.
+- Frontend complet : `npm run check` 0 erreur (30 avertissements, aucun dans les fichiers touchés), `lint-i18n-ownership` PASS, `test:unit` 347 fichiers, 6 101 tests verts, `npm run build` réussi. `sitesTotal` inchangé (aucune clé i18n).
+
+**Recette visuelle** (`kesh-gate-logs/e71/71-1b/captures/`, thème clair, `fr-CH`, base jetable `kesh_719`, preset `with-company`) : `01-etat-initial`, `02-delai-vide-refuse` (erreur dans le bloc commun), `03-delai-1826-refus-serveur`, `04-grace-videe-refusee`, `05-grace-1826-refus-serveur` (« La période de grâce ne peut dépasser 1825 jours. », en français, #710), `06-grace-1825-acceptee`.
+
+**Écart déclaré** : le délai et la grâce au-delà de 1 825 jours rendent le message du serveur, sans contrôle local (L3 de la P2, limite connue).
+- 2026-12-01 — Revue P2 ciblée (Haiku) : 0/0/0/2, boucle terminée. LOW de texte consignés : `integerOf` refuse `1e21` (sans effet, le serveur refuse aussi) ; une valeur hors plage de chrono rendrait la facture jamais rappelée, sans message (valeur impossible par l'API). Gate complet idefix sur la tête finale `a02ad9868` (run `20261201-082757`) : test-fast, gate-ci et front verts, E2E 595 + les sept KF-029 seuls. **Story close.**
