@@ -264,7 +264,7 @@ M7 (serveur, `ALREADY_IN_GENERATED_BATCH` neutralisé) : les deux tests de `paym
 ### Gates qui ont tourné (voie `flock … mem-guard`, jamais gate-ci ni E2E complet)
 
 - `cargo fmt --all -- --check` : propre. `cargo clippy --workspace --all-targets -- -D warnings` : propre (`clippy.log`).
-- `cargo nextest` ciblé : `services_motif`, `mcp_gardes_lexicales`, `services_rollout` et `inbox_import_e2e::get_imported_by_id…` : **79 tests, 79 verts** (`vert-1404.log`) ; `payment_batches_repository` et `inbox_import_e2e` en entier : voir `vert-binaires.log` (ligne ci-dessous).
+- `cargo nextest` ciblé : `services_motif`, `mcp_gardes_lexicales`, `services_rollout` et `inbox_import_e2e::get_imported_by_id…` : **79 tests, 79 verts** (`vert-1404.log`) ; `payment_batches_repository` et `inbox_import_e2e` en entier (dernier commit de code `263b5a163`) : **76 tests, 76 verts** (`vert-binaires.log`).
 - `npm run check` : 0 erreur, 30 avertissements (aucun dans les fichiers touchés). `npm run lint-i18n-ownership` : PASS. **Vitest complet** : 346 fichiers, 6103 tests, **2 rouges** — les deux compteurs i18n ci-dessus, corrigés ; **le Vitest complet n'a pas été rejoué en entier après ce correctif**, seuls `i18n-keys.test.ts` et `i18n-un-repli-par-cle.test.ts` l'ont été (15 verts). `npm run build` : réussi.
 - **E2E** : seule `payment-batches.spec.ts`, sur le port 3733 et `kesh_e2e_733` : **2 passés** (`e2e-payment-batches.log`) ; backend arrêté par son PID (`e2e-pid.txt`). Pas d'E2E complet (l'orchestrateur).
 - **Grep du symptôme** : `listImported\(` ne reste que dans `supplier-invoices/import/+page.svelte` et `AttachDocumentPicker.svelte` (les deux sites qui veulent la liste) ; `if (saving)` : aucun site de production.
