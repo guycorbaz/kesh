@@ -10,7 +10,8 @@
 
 use kesh_db::entities::account::{
     Account, AccountType, AccountUpdate, CurrencyChange, GroupKind, GroupMember, GroupProposal,
-    MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS, NewAccount, OwnFxAccountsChange, ParentChange,
+    MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS, MirrorChange, NewAccount, OwnFxAccountsChange,
+    ParentChange,
 };
 use kesh_db::errors::{AccountGroupReason, DbError, GroupStepError};
 use kesh_db::repositories::accounts;
@@ -221,6 +222,7 @@ async fn ranger(
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent: ParentChange::Under(parent),
+            mirror: MirrorChange::Unchanged,
         },
         false,
     )
@@ -340,6 +342,7 @@ async fn membre_retype_depuis_l_apercu_rend_409_et_non_mixed_types(pool: MySqlPo
             currency: CurrencyChange::Unchanged,
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent: ParentChange::Unchanged,
+            mirror: MirrorChange::Unchanged,
         },
         false,
     )
@@ -1113,6 +1116,7 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
                 currency: CurrencyChange::Unchanged,
                 own_fx_accounts: OwnFxAccountsChange::Unchanged,
                 parent: ParentChange::Unchanged,
+                mirror: MirrorChange::Unchanged,
             },
             false,
         )
@@ -1226,4 +1230,82 @@ async fn creation_d_un_sous_compte_sous_un_compte_lie_refusee(pool: MySqlPool) {
         matches!(err, DbError::AccountParentHasEntries { parent_account_id, .. } if parent_account_id == mouvemente),
         "{err:?}"
     );
+}
+
+/// Revue d'intégration P1 de la PR de l'Epic 47 (L-1) — un **compte miroir** ne
+/// reçoit pas de sous-compte par la route groupée : refusé en groupe réutilisé
+/// (au rangement de son premier membre) et en parent d'un groupe créé (étape
+/// sans compte), `ACCOUNT_IS_MIRROR` `child` nommant la source, sans rien écrire.
+#[sqlx::test(migrations = "./test-schema")]
+async fn compte_miroir_ne_devient_pas_groupe(pool: MySqlPool) {
+    use kesh_db::errors::AccountIsMirrorReason;
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let source = compte(&pool, &s, "1029", None).await;
+    let miroir = compte_dans(
+        &pool,
+        s.admin_user_id,
+        s.company_id,
+        "2199.1",
+        AccountType::Liability,
+        None,
+    )
+    .await;
+    sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ?")
+        .bind(miroir)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET mirror_account_id = ? WHERE id = ?")
+        .bind(miroir)
+        .bind(source)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let membre_passif = compte_dans(
+        &pool,
+        s.admin_user_id,
+        s.company_id,
+        "2198",
+        AccountType::Liability,
+        None,
+    )
+    .await;
+    let avant = etat(&pool, &s).await;
+    let sources_de = |e: &DbError| match e {
+        DbError::AccountIsMirror { reason, sources } => {
+            assert_eq!(*reason, AccountIsMirrorReason::Child);
+            sources.iter().map(|x| x.id).collect::<Vec<_>>()
+        }
+        other => panic!("ACCOUNT_IS_MIRROR attendu, reçu {other:?}"),
+    };
+
+    let e = appliquer(
+        &pool,
+        &s,
+        &[reutiliser(miroir, membres(&pool, &[membre_passif]).await)],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        (e.group_index, e.account_id),
+        (Some(0), Some(membre_passif))
+    );
+    assert_eq!(sources_de(&e.source), vec![source]);
+    assert_eq!(etat(&pool, &s).await, avant, "tout ou rien");
+
+    let e = appliquer(
+        &pool,
+        &s,
+        &[creer(
+            "219",
+            Some(miroir),
+            membres(&pool, &[membre_passif]).await,
+        )],
+    )
+    .await
+    .unwrap_err();
+    assert_eq!((e.group_index, e.account_id), (Some(0), None));
+    assert_eq!(sources_de(&e.source), vec![source]);
+    assert_eq!(etat(&pool, &s).await, avant, "tout ou rien");
+    assert_eq!(lire(&pool, membre_passif).await.parent_id, None);
 }
