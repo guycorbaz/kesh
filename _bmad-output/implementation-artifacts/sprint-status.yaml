@@ -1414,7 +1414,7 @@ development_status:
   epic-73: backlog
   73-1-reponses-perdues: split  # 2026-12-01 DÉCOUPÉE en 73-1a, 73-1b et 73-1c (six modules > cinq, signal déclaré au Project Lead) ; fiche mère conservée pour l'historique ; #984, #986, #1356, #1404 (P2)
   73-1a-reponses-perdues-ecrans: drafted  # 2026-12-01 fille de 73-1 : lot A, #984 seul (#986 sorti vers 73-1c le même jour : la validation recyclait, signal déclaré au Project Lead) ; features/bank-accounts, kesh-i18n ; port 3731, bases kesh_731 et kesh_e2e_731
-  73-1c-reponses-perdues-facture-fournisseur: ready-for-dev  # 2026-12-01 fille de 73-1a : #986 ; features/supplier-invoices, kesh-i18n ; port 3735, bases kesh_735 et kesh_e2e_735 ; validation P1 à P6 faites (P6 : 0/0/0/3) ; D8 (encart sans valeurs) et option A (lien « Ouvrir la facture enregistrée », P5-1 résolu) portées
+  73-1c-reponses-perdues-facture-fournisseur: review  # 2026-12-01 fille de 73-1a : #986 ; features/supplier-invoices, kesh-i18n ; port 3735, bases kesh_735 et kesh_e2e_735 ; validation P1 à P6 faites (P6 : 0/0/0/3) ; D8 (encart sans valeurs) et option A (lien « Ouvrir la facture enregistrée », P5-1 résolu) portées
   73-1b-reponses-perdues-lot-et-piece: drafted  # 2026-12-01 fille de 73-1 : lot B, #1356 et #1404 ; features/payment-batches, features/imported-supplier-invoices, kesh-api, kesh-i18n ; port 3733, bases kesh_733 et kesh_e2e_733
   73-2-tests-dates-2026: backlog  # #1125, #1127 ; échéance réelle 2026-12-31
   epic-73-retrospective: optional
