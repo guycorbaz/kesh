@@ -1,6 +1,6 @@
 # Story 71-1b : Corrections d'écran — délai de rappel borné, champs vidés, motif de l'assistant (#949, #1761, #1223)
 
-Status: review (développement fait, dernier commit de code b5cf06040 ; gate complet idefix vert au commit 108892acd, run 20261201-003004 : test-fast 7208, gate-ci et front verts, E2E = les sept KF-029 seuls)
+Status: done (close le 2026-12-01 ; revue P1 Opus 0/0/1/4 remédiée → P2 ciblée Haiku 0/0/0/2 ; gate complet idefix vert sur la tête finale a02ad9868, run 20261201-082757 : test-fast, gate-ci et front verts, E2E 595 + les sept KF-029 seuls)
 
 <!-- Fille de `71-1-correction.md` (découpée le 2026-11-30 : six modules ; redécoupée le 2026-12-01 : sept modules, signal de splitting déclaré au Project Lead, décision de l'orchestrateur). Épic : `planning-artifacts/epic-71-corrections-0204.md`. Clé `sprint-status.yaml` : `71-1b-corrections-ecran`. Sœurs : `71-1a-delai-smtp.md`, `71-1c-textes-octets-date.md` (#1769, #1789). Les Validations P1 et P2 de la mère (H2, M1, L1 à L3) sont remédiées ici ou en 71-1c ; leur texte intégral reste dans la fiche mère. -->
 
@@ -164,3 +164,4 @@ Agent : Sonnet 5.5 (`bmad-dev-story`). Base : `origin/epic/71-corrections-0204` 
 **Recette visuelle** (`kesh-gate-logs/e71/71-1b/captures/`, thème clair, `fr-CH`, base jetable `kesh_719`, preset `with-company`) : `01-etat-initial`, `02-delai-vide-refuse` (erreur dans le bloc commun), `03-delai-1826-refus-serveur`, `04-grace-videe-refusee`, `05-grace-1826-refus-serveur` (« La période de grâce ne peut dépasser 1825 jours. », en français, #710), `06-grace-1825-acceptee`.
 
 **Écart déclaré** : le délai et la grâce au-delà de 1 825 jours rendent le message du serveur, sans contrôle local (L3 de la P2, limite connue).
+- 2026-12-01 — Revue P2 ciblée (Haiku) : 0/0/0/2, boucle terminée. LOW de texte consignés : `integerOf` refuse `1e21` (sans effet, le serveur refuse aussi) ; une valeur hors plage de chrono rendrait la facture jamais rappelée, sans message (valeur impossible par l'API). Gate complet idefix sur la tête finale `a02ad9868` (run `20261201-082757`) : test-fast, gate-ci et front verts, E2E 595 + les sept KF-029 seuls. **Story close.**
