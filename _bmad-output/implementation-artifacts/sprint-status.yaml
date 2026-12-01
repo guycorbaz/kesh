@@ -1393,6 +1393,6 @@ development_status:
 
   # Epic 73: Corrections, suite (ouvert le 2026-12-01 ; point jeudi 2026-12-03 au soir : release du 4.12 ou intermédiaire)
   epic-73: backlog
-  73-1-reponses-perdues: backlog  # #984, #986, #1356, #1404 (P2)
+  73-1-reponses-perdues: drafted  # #984, #986, #1356, #1404 (P2) ; fiche 2026-12-01 ; découpage déclaré : lot A (#984, #986) et lot B (#1356, #1404), six modules > cinq, au Project Lead
   73-2-tests-dates-2026: backlog  # #1125, #1127 ; échéance réelle 2026-12-31
   epic-73-retrospective: optional
