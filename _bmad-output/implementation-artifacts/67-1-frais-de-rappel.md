@@ -6,7 +6,7 @@ Status: split
 
 ## Filles
 
-- [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : aucune écriture à l'envoi (D27) ; encaissement qui solde la facture puis porte l'excédent au produit des frais, jusqu'à hauteur des frais non encaissés (D9, D27), au règlement, au rapprochement, au règlement groupé et au rattachement ; QR à reste dû + frais non encaissés (D10, D17) ; garde H1 et paiement exact (D6) ; refus d'annuler un rappel dont les frais sont encaissés (D12) ; champ « frais » des rappels unitaires (H-P2-1, accepté). Statut `drafted` (validations D27 du 2026-12-01 : P1 0/1/4/6, P2 0/0/5/8 ; une question au Project Lead, M-P2-5 ; passe P3 due).
+- [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : aucune écriture à l'envoi (D27) ; encaissement qui solde la facture puis porte l'excédent au produit des frais, jusqu'à hauteur des frais non encaissés (D9, D27), au règlement, au rapprochement, au règlement groupé et au rattachement ; QR à reste dû + frais non encaissés (D10, D17) ; garde H1 et paiement exact (D6) ; refus d'annuler un rappel dont les frais sont encaissés (D12) ; champ « frais » des rappels unitaires (H-P2-1, accepté). Statut `drafted` (validations D27 du 2026-12-01 : P1 0/1/4/6, P2 0/0/5/8, P3 0/0/1/5 ; D28 portée, aucune question ouverte ; passe P4 due).
 - [67-1c — frais restés dus](67-1c-frais-de-rappel-dus.md) : **retirée par le Project Lead le 2026-12-01 (D27)** : sans créance des frais, il n'y a ni frais « dus » au grand livre, ni abandon, ni D21 ni D22. Statut `retired`, texte gardé.
 - [67-1b — l'écran](67-1b-frais-de-rappel-ecran.md) : dialogue de règlement, champ « frais » des dialogues de rappel unitaire, réglage du compte, libellés, manuels, notes de version. Statut `drafted`, dépend de la 67-1a.
 
@@ -124,4 +124,14 @@ Le Project Lead revient sur la D24. **Motifs** : la complexité ; la prudence (a
 
 **Conséquence** : 67-1a réécrite (sa migration de la branche `c4b822627`, deux colonnes, se garde telle quelle) ; 67-1c retirée (décision du Project Lead du 2026-12-01) ; 67-1b alignée ; validations complètes à reprendre depuis une P1.
 
+## Décision D28 — le dernier rappel d'un niveau fait foi (Project Lead, 2026-12-01)
+
+Tranche la question M-P2-5 de la validation P2 de la 67-1a (réémission d'un niveau avec des frais réduits, où le texte du rappel se contredisait avec son total et sa QR).
+
+- **Un rappel réémis remplace le précédent du même niveau.** Son texte, son total et son QR disent les frais du **dernier envoi** du niveau.
+- **Les frais non encaissés se calculent sur le dernier rappel de chaque niveau**, et non sur la somme des réémissions ni sur le plus haut instantané : `F` = somme, par niveau, des frais (`invoice_reminders.fee_amount`) du **dernier rappel non annulé** de ce niveau.
+- **« Dernier »** = le rappel non annulé de plus grand `id` du niveau, c'est-à-dire l'ordre d'enregistrement (lecture de l'orchestrateur : `sent_at` ne convient pas, un rappel manuel peut être daté d'avant un envoi par e-mail déjà enregistré). Annuler le dernier rappel d'un niveau redonne la place au précédent non annulé de ce niveau, avec ses frais.
+- **Conséquences assumées** : (1) le champ « frais » d'un rappel unitaire (H-P2-1) peut **réduire** à la réémission les frais réclamés d'un niveau, sans annuler le précédent ; le lot, qui reprend les frais du niveau, les **rétablit** ; (2) un client qui paie la QR d'un rappel **remplacé** à frais plus hauts n'est pas un paiement exact (D6) : il va au règlement manuel, où le surplus au-delà des frais non encaissés reste refusé ; (3) l'émission d'un rappel qui **abaisse** les frais d'un niveau change ce qu'une facture peut encaisser : elle monte `invoices.version`, comme l'annulation d'un rappel à frais (67-1a).
+
+- 2026-12-01 — **Décision D28 du Project Lead** (dernier rappel d'un niveau fait foi) portée dans la 67-1a (calcul de `unpaid_fees`, QR, AC 2, 3, 10, mutations m12 et m13) ; M-P2-5 close.
 - 2026-12-01 — **Décisions du Project Lead (suite)** : 67-1c **retirée** (statut `retired`, texte gardé) ; D19 et D23 marquées « remplacées par D27 » ; paiement des seuls frais après le solde : **refusé** dans la 67-1a, traité par le relevé de compte de l'Epic 72 (#1817). Plus aucune question ouverte sur la 67-1.
