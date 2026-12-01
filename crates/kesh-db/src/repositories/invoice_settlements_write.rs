@@ -168,9 +168,10 @@ pub async fn settle_invoice(
     // (1 bis) Story 67-1a (M5) — les rappels, APRÈS la facture (même ordre que
     //     l'annulation d'un rappel) : les frais non annulés (`F`) se lisent sous ce
     //     verrou, si bien qu'un rappel annulé ou émis entre-temps est vu ou attendu.
+    //     Ce qu'un paiement peut encaisser : les frais NON ENCAISSÉS (`F − Σ
+    //     fee_amount`, D27), non `F`.
     invoice_reminders::lock_for_invoice_in_tx(&mut tx, company_id, invoice_id).await?;
-    let dunning_fees =
-        invoice_reminders::sum_fees_deduped(&mut *tx, company_id, invoice_id).await?;
+    let dunning_fees = invoice_reminders::unpaid_fees(&mut *tx, company_id, invoice_id).await?;
 
     // ⛔ Un règlement ne PRÉCÈDE pas sa facture. Règle héritée de `mark_as_paid`,
     // que cette fonction remplace — et la seule de ses gardes qui reste vraie.
@@ -1104,8 +1105,10 @@ pub async fn cancel_settlement_in_tx(
     //     règlement d'une autre facture n'existe pas pour cette route.
     //     Story 28-4a (#642, W25) : `settlement_bank_account_id` ajouté à cette
     //     instruction (même ligne, même clé primaire, verrou inchangé).
-    let settlement: Option<(i64, Decimal, NaiveDate, Option<i64>)> = sqlx::query_as(
-        "SELECT journal_entry_id, amount, settled_on, settlement_bank_account_id \
+    //     Story 67-1a : `fee_amount` lu de même, pour l'audit (part de frais
+    //     contre-passée avec l'écriture).
+    let settlement: Option<(i64, Decimal, NaiveDate, Option<i64>, Decimal)> = sqlx::query_as(
+        "SELECT journal_entry_id, amount, settled_on, settlement_bank_account_id, fee_amount \
          FROM invoice_settlements \
          WHERE id = ? AND company_id = ? AND invoice_id = ? FOR UPDATE",
     )
@@ -1115,7 +1118,7 @@ pub async fn cancel_settlement_in_tx(
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let (entry_id, amount, settled_on, settlement_bank_account_id) =
+    let (entry_id, amount, settled_on, settlement_bank_account_id, fee_amount) =
         settlement.ok_or(DbError::NotFound)?;
 
     // (2-bis) ⛔ Verrou sur l'EXERCICE de l'écriture de règlement — et sur
@@ -1271,6 +1274,7 @@ pub async fn cancel_settlement_in_tx(
             Some(serde_json::json!({
                 "settlementId": settlement_id,
                 "settledAmount": amount,
+                "feeAmount": fee_amount,
                 "settledOn": settled_on,
                 "settlementJournalEntryId": entry_id,
                 "reversalJournalEntryId": reversal.entry.id,

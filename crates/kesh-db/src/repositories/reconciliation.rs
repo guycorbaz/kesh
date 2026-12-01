@@ -77,6 +77,7 @@ use crate::entities::contact::Contact;
 use crate::entities::invoice::Invoice;
 use crate::entities::supplier_invoice::SupplierInvoice;
 use crate::errors::{DbError, map_db_error};
+use crate::repositories::invoice_reminders::UNPAID_FEES_JOIN_SQL;
 use crate::repositories::invoice_settlements::{
     HALF_CENTIME, INVOICE_AMOUNT_DUE_DERIVED_SQL, amount_due_derived_joins,
     least_due_without_overpayment,
@@ -110,9 +111,10 @@ pub struct UnpaidInvoiceCandidate {
     pub invoice: Invoice,
     pub amount_due: Decimal,
     pub total_ttc: Decimal,
-    /// Les frais de rappel non annulés cumulés, tous niveaux, un niveau ré-émis
-    /// compté une fois (Story 67-1a) : lus par jointure ([`DUNNING_FEES_JOIN_SQL`]),
-    /// `0` sans rappel. Le montant que la proposition accepte en plus du reste dû.
+    /// Les frais de rappel **non encaissés** (Story 67-1a, D27, D28 : `F − Σ
+    /// fee_amount`, `F` au dernier rappel non annulé de chaque niveau), lus par
+    /// jointure (`invoice_reminders::UNPAID_FEES_JOIN_SQL`), `0` sans rappel. Le
+    /// montant que la proposition accepte en plus du reste dû.
     pub dunning_fees: Decimal,
 }
 
@@ -768,16 +770,6 @@ where
     .map_err(map_db_error)
 }
 
-/// Les frais de rappel d'une facture, **sous forme jointe** (alias `ft`, colonne
-/// `fees`) : `Σ` par facture du `MAX(fee_amount)` de chaque niveau, rappels annulés
-/// écartés — la même définition que `invoice_reminders::sum_fees_deduped`, en
-/// agrégat (la forme corrélée serait un N+1 déguisé). Non scopée par société : la
-/// jointure se fait sur `i.id`, déjà scopé. **Prérequis : alias `i`.**
-const DUNNING_FEES_JOIN_SQL: &str = "LEFT JOIN (SELECT t.invoice_id, SUM(t.fee) AS fees FROM \
-     (SELECT invoice_id, level_number, MAX(fee_amount) AS fee FROM invoice_reminders \
-      WHERE cancelled_at IS NULL GROUP BY invoice_id, level_number) t \
-     GROUP BY t.invoice_id) ft ON ft.invoice_id = i.id";
-
 /// La requête commune de [`find_unpaid_invoices_for_window`] et de
 /// [`find_invoices_slightly_overpaid_for_window`] : filtres 1 à 3, ordre
 /// d'imputation, `LIMIT 50` ; seule la condition `having` sur le reste dû
@@ -797,8 +789,8 @@ fn unpaid_invoices_in_window_sql(having: &str) -> String {
     // alias de SELECT.
     format!(
         "SELECT {INVOICE_COLUMNS}, {due} AS amount_due, {ttc} AS total_ttc, \
-                COALESCE(ft.fees, 0) AS dunning_fees \
-         FROM invoices i {joins} {DUNNING_FEES_JOIN_SQL} {INVOICE_PAYMENT_ANCHOR_JOIN_SQL} \
+                COALESCE(uf.unpaid_fees, 0) AS dunning_fees \
+         FROM invoices i {joins} {UNPAID_FEES_JOIN_SQL} {INVOICE_PAYMENT_ANCHOR_JOIN_SQL} \
          WHERE i.company_id = ? \
            AND i.status = 'validated' \
            AND i.paid_at IS NULL \

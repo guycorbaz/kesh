@@ -396,6 +396,10 @@ error-write-off-account-not-configured-rounding = Aucun compte de différences d
 error-dunning-fee-account-not-configured = Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Rappels.
 error-dunning-fee-account-invalid = Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.
 error-reminder-fee-collected = Les frais de rappel de cette facture sont encaissés : annulez d'abord l'encaissement, puis le rappel.
+error-reminder-fee-amount-invalid = Les frais du rappel doivent être compris entre 0 et { $max } (les frais du niveau), au centime.
+error-reminder-sent-before-last = Un rappel de niveau { $level } est déjà enregistré au { $date } : un rappel de ce niveau ne peut pas être daté d'avant.
+# Story 67-1a (D17) — message libre de la QR d'un rappel, suivi du numéro de la facture.
+reminder-qr-message-prefix = Rappel { $level } de la facture
 error-invoice-below-minimum = Le total de cette facture, CHF { $total }, est inférieur au montant minimum fixé dans Administration → Facturation, CHF { $minimum }.
 
 # Compte de produit par ligne de facture (Story 16-1a, #152)
@@ -820,7 +824,7 @@ invoice-pdf-reminder-title = Rappel
 invoice-pdf-settled = Déjà réglé
 invoice-pdf-amount-due = Reste à payer
 invoice-pdf-reminder-fees = Frais de rappel
-invoice-pdf-reminder-fees-note = Les frais de rappel ne sont pas compris dans le bulletin de versement.
+invoice-pdf-reminder-fees-note = Les frais de rappel sont compris dans le bulletin de versement.
 invoice-pdf-recipient = Destinataire
 invoice-pdf-description = Description
 invoice-pdf-quantity = Qté

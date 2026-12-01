@@ -396,6 +396,10 @@ error-write-off-account-not-configured-rounding = Nessun conto differenze di arr
 error-dunning-fee-account-not-configured = Questo pagamento supera l'importo dovuto e comporta spese di sollecito, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Solleciti.
 error-dunning-fee-account-invalid = Questo conto non può ricevere le spese di sollecito: deve essere un conto di ricavo attivo, contabilizzabile, in franchi svizzeri, diverso dal conto crediti.
 error-reminder-fee-collected = Le spese di sollecito di questa fattura sono incassate: annullate prima l'incasso, poi il sollecito.
+error-reminder-fee-amount-invalid = Le spese del sollecito devono essere comprese tra 0 e { $max } (le spese del livello), al centesimo.
+error-reminder-sent-before-last = Un sollecito di livello { $level } è già registrato al { $date }: un sollecito di questo livello non può essere datato prima.
+# Story 67-1a (D17) — message libre de la QR d'un rappel, suivi du numéro de la facture.
+reminder-qr-message-prefix = Sollecito { $level } della fattura
 error-invoice-below-minimum = Il totale di questa fattura, CHF { $total }, è inferiore all'importo minimo fissato in Amministrazione → Fatturazione, CHF { $minimum }.
 
 # Conto di ricavo per riga di fattura (Story 16-1a, #152)
@@ -763,7 +767,7 @@ invoice-pdf-reminder-title = Sollecito
 invoice-pdf-settled = Già pagato
 invoice-pdf-amount-due = Rimanenza da pagare
 invoice-pdf-reminder-fees = Spese di sollecito
-invoice-pdf-reminder-fees-note = Le spese di sollecito non sono comprese nella polizza di versamento.
+invoice-pdf-reminder-fees-note = Le spese di sollecito sono comprese nella polizza di versamento.
 invoice-pdf-recipient = Destinatario
 invoice-pdf-description = Descrizione
 invoice-pdf-quantity = Qtà

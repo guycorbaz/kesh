@@ -396,6 +396,10 @@ error-write-off-account-not-configured-rounding = No usable rounding differences
 error-dunning-fee-account-not-configured = This payment exceeds the amount due and carries reminder fees, but no usable income account for reminder fees is designated: choose one in Administration → Invoicing, section Reminders.
 error-dunning-fee-account-invalid = This account cannot receive reminder fees: it must be an active, postable income account in Swiss francs, different from the receivable account.
 error-reminder-fee-collected = The reminder fees of this invoice have been collected: cancel the payment first, then the reminder.
+error-reminder-fee-amount-invalid = The reminder fees must be between 0 and { $max } (the fees of the level), to the centime.
+error-reminder-sent-before-last = A reminder of level { $level } is already recorded on { $date }: a reminder of this level cannot be dated earlier.
+# Story 67-1a (D17) — message libre de la QR d'un rappel, suivi du numéro de la facture.
+reminder-qr-message-prefix = Reminder { $level } for invoice
 error-invoice-below-minimum = The total of this invoice, CHF { $total }, is below the minimum amount set in Administration → Invoicing, CHF { $minimum }.
 
 # Per-line revenue account (Story 16-1a, #152)
@@ -763,7 +767,7 @@ invoice-pdf-reminder-title = Reminder
 invoice-pdf-settled = Already paid
 invoice-pdf-amount-due = Amount due
 invoice-pdf-reminder-fees = Reminder fees
-invoice-pdf-reminder-fees-note = Reminder fees are not included in the payment slip.
+invoice-pdf-reminder-fees-note = Reminder fees are included in the payment slip.
 invoice-pdf-recipient = Recipient
 invoice-pdf-description = Description
 invoice-pdf-quantity = Qty

@@ -496,3 +496,203 @@ async fn les_reglages_refusent_un_compte_inutilisable(pool: MySqlPool) {
     .unwrap();
     assert_eq!(cleared.fee_income_account_id, None);
 }
+
+/// Annule un règlement (contre-passation datée de l'origine).
+async fn cancel_settlement(pool: &MySqlPool, seeded: &SeededCompany, inv: i64, settlement_id: i64) {
+    let mut tx = pool.begin().await.unwrap();
+    invoice_settlements_write::cancel_settlement_in_tx(
+        &mut tx,
+        seeded.company_id,
+        inv,
+        settlement_id,
+        Acteur::utilisateur(seeded.admin_user_id),
+        kesh_db::repositories::journal_entries::CancellationDating::OriginDate,
+    )
+    .await
+    .expect("annulation du règlement");
+    tx.commit().await.unwrap();
+}
+
+async fn unpaid(pool: &MySqlPool, seeded: &SeededCompany, inv: i64) -> Decimal {
+    invoice_reminders::unpaid_fees(pool, seeded.company_id, inv)
+        .await
+        .unwrap()
+}
+
+/// AC 3 — `unpaid_fees = F − Σ fee_amount`, lu sur la fonction : un règlement
+/// `R + 10` avec `F = 20` laisse 10 de frais non encaissés (jamais écrits).
+/// Mutation (m4) : `Σ fee_amount` non retranché → 20, rouge.
+#[sqlx::test(migrations = "./test-schema")]
+async fn unpaid_fees_subtracts_the_collected_part(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.expect("seed");
+    designate_dunning_fee_account(&pool, seeded.company_id)
+        .await
+        .unwrap();
+    let inv = validated_invoice(&pool, &seeded, dec!(100.00)).await;
+    reminder(&pool, &seeded, inv, 1, dec!(20.00)).await;
+    assert_eq!(unpaid(&pool, &seeded, inv).await, dec!(20.00));
+    pay(&pool, &seeded, inv, dec!(110.00))
+        .await
+        .expect("R + 10");
+    assert_eq!(unpaid(&pool, &seeded, inv).await, dec!(10.00));
+    assert_eq!(
+        invoice_reminders::unpaid_fees_joined(&pool, seeded.company_id, inv)
+            .await
+            .unwrap(),
+        dec!(10.00),
+        "la forme jointe retranche aussi"
+    );
+}
+
+/// AC 4 (ix, ix bis) et m8 — facture soldée avec ses frais (`R = 0`) : un second
+/// paiement est refusé proprement (jamais l'erreur 500 de la contrainte
+/// `amount > 0`), `Σ fee_amount` reste `F`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_paiement_apres_le_solde_est_refuse_sans_500(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.expect("seed");
+    designate_dunning_fee_account(&pool, seeded.company_id)
+        .await
+        .unwrap();
+    let inv = validated_invoice(&pool, &seeded, dec!(100.00)).await;
+    reminder(&pool, &seeded, inv, 1, dec!(20.00)).await;
+    reminder(&pool, &seeded, inv, 2, dec!(30.00)).await;
+    pay(&pool, &seeded, inv, dec!(120.00))
+        .await
+        .expect("R + 20");
+    // Il reste 30 de frais non encaissés, mais la facture est soldée.
+    for p in [dec!(5.00), dec!(30.00)] {
+        let err = pay(&pool, &seeded, inv, p).await.unwrap_err();
+        assert!(
+            matches!(&err, DbError::InvalidInput(m) if m.starts_with("overpayment")),
+            "P = {p} : {err:?}"
+        );
+    }
+    assert_eq!(fee_collected(&pool, &seeded, inv).await, dec!(20.00));
+}
+
+/// AC 8 — annulation d'un règlement antérieur sans frais : `S1` partiel, `S2` =
+/// reste + frais, puis annulation de `S1` : `Σ fee_amount` reste `F`, les frais non
+/// encaissés tombent à 0, et le reste rouvert se solde sans frais ; un excédent est
+/// refusé. Seule la soustraction couvre ce cas (m4).
+#[sqlx::test(migrations = "./test-schema")]
+async fn annuler_un_reglement_anterieur_laisse_les_frais_encaisses(pool: MySqlPool) {
+    let seeded = seed_accounting_company(&pool).await.expect("seed");
+    let fee_account = designate_dunning_fee_account(&pool, seeded.company_id)
+        .await
+        .unwrap();
+    let inv = validated_invoice(&pool, &seeded, dec!(100.00)).await;
+    reminder(&pool, &seeded, inv, 1, dec!(20.00)).await;
+    pay(&pool, &seeded, inv, dec!(30.00)).await.expect("S1");
+    let s1: i64 = sqlx::query_scalar(
+        "SELECT id FROM invoice_settlements WHERE invoice_id = ? ORDER BY id LIMIT 1",
+    )
+    .bind(inv)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    pay(&pool, &seeded, inv, dec!(90.00))
+        .await
+        .expect("S2 = 70 + 20");
+    cancel_settlement(&pool, &seeded, inv, s1).await;
+    assert_eq!(fee_collected(&pool, &seeded, inv).await, dec!(20.00));
+    assert_eq!(unpaid(&pool, &seeded, inv).await, Decimal::ZERO);
+    let err = pay(&pool, &seeded, inv, dec!(40.00)).await.unwrap_err();
+    assert!(
+        matches!(&err, DbError::InvalidInput(m) if m.starts_with("overpayment")),
+        "{err:?}"
+    );
+    let out = pay(&pool, &seeded, inv, dec!(30.00)).await.expect("reste");
+    assert!(out.fully_settled);
+    assert_eq!(solde(&pool, fee_account).await, dec!(-20.00));
+}
+
+async fn reminder_ids(pool: &MySqlPool, inv: i64) -> Vec<i64> {
+    sqlx::query_scalar("SELECT id FROM invoice_reminders WHERE invoice_id = ? ORDER BY id")
+        .bind(inv)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+async fn cancel_reminder(
+    pool: &MySqlPool,
+    seeded: &SeededCompany,
+    inv: i64,
+    reminder_id: i64,
+) -> Result<bool, DbError> {
+    let mut tx = pool.begin().await.unwrap();
+    let out =
+        invoice_reminders::cancel_guarded_in_tx(&mut tx, seeded.company_id, inv, reminder_id).await;
+    if out.is_ok() {
+        tx.commit().await.unwrap();
+    }
+    out
+}
+
+async fn entries(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// AC 9 et m7 — annuler un rappel à frais non encaissés : aucune écriture, la
+/// version monte, les frais sortent de `F` ; D12 : dès que des frais sont
+/// encaissés, **tout** rappel non annulé de la facture est refusé
+/// (`REMINDER_FEE_COLLECTED`), un cas par niveau ; après l'annulation du
+/// règlement, l'annulation passe. Mutation (m7) : garde D12 retirée → rouge.
+#[sqlx::test(migrations = "./test-schema")]
+async fn cancelling_a_reminder_writes_nothing_and_is_refused_once_fees_are_collected(
+    pool: MySqlPool,
+) {
+    let seeded = seed_accounting_company(&pool).await.expect("seed");
+    designate_dunning_fee_account(&pool, seeded.company_id)
+        .await
+        .unwrap();
+    // Frais non encaissés : l'annulation n'écrit rien et monte la version.
+    let libre = validated_invoice(&pool, &seeded, dec!(100.00)).await;
+    reminder(&pool, &seeded, libre, 1, dec!(20.00)).await;
+    let id = reminder_ids(&pool, libre).await[0];
+    let (avant, v0) = (entries(&pool).await, version(&pool, libre).await);
+    assert!(cancel_reminder(&pool, &seeded, libre, id).await.unwrap());
+    assert_eq!(entries(&pool).await, avant, "aucune écriture");
+    assert_eq!(version(&pool, libre).await, v0 + 1);
+    assert_eq!(unpaid(&pool, &seeded, libre).await, Decimal::ZERO);
+
+    // Frais encaissés : chaque niveau refusé.
+    let inv = validated_invoice(&pool, &seeded, dec!(100.00)).await;
+    reminder(&pool, &seeded, inv, 1, dec!(10.00)).await;
+    reminder(&pool, &seeded, inv, 2, dec!(20.00)).await;
+    reminder(&pool, &seeded, inv, 3, dec!(0.00)).await;
+    pay(&pool, &seeded, inv, dec!(130.00)).await.expect("R + F");
+    for id in reminder_ids(&pool, inv).await {
+        let err = cancel_reminder(&pool, &seeded, inv, id).await.unwrap_err();
+        assert!(
+            matches!(err, DbError::ReminderFeeCollected { .. }),
+            "{id} : {err:?}"
+        );
+    }
+    // Le règlement annulé, le rappel s'annule.
+    let settlement: i64 =
+        sqlx::query_scalar("SELECT id FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(inv)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    cancel_settlement(&pool, &seeded, inv, settlement).await;
+    let ids = reminder_ids(&pool, inv).await;
+    assert!(cancel_reminder(&pool, &seeded, inv, ids[1]).await.unwrap());
+    assert_eq!(
+        unpaid(&pool, &seeded, inv).await,
+        dec!(10.00),
+        "les frais du niveau 2 sortent de F"
+    );
+}
+
+async fn version(pool: &MySqlPool, inv: i64) -> i32 {
+    sqlx::query_scalar("SELECT version FROM invoices WHERE id = ?")
+        .bind(inv)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}

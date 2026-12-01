@@ -3094,6 +3094,39 @@ async fn full_import_without_minimum_amount_column_leaves_no_threshold(pool: MyS
     );
 }
 
+/// Story 67-1a (AC 12) — une sauvegarde 0.22.0, sans les deux colonnes des frais
+/// de rappel (`company_dunning_settings.fee_income_account_id`,
+/// `invoice_settlements.fee_amount`), s'importe : le compte de produit reste non
+/// désigné, la part de frais des règlements vaut 0 (valeur par défaut).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sauvegarde_0_22_0_sans_colonnes_frais(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "frais_absents").await;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(ctx.company_id)
+        .execute(&pool)
+        .await
+        .expect("réglages de rappel");
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, data) = unzip(&backup);
+    strip_column(
+        &mut manifest,
+        "company_dunning_settings",
+        "fee_income_account_id",
+    );
+    strip_column(&mut manifest, "invoice_settlements", "fee_amount");
+    import_ok(&app, &ctx.jwt, &manifest, &data).await;
+    let designes: Vec<Option<i64>> =
+        sqlx::query_scalar("SELECT fee_income_account_id FROM company_dunning_settings")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(
+        !designes.is_empty() && designes.iter().all(Option::is_none),
+        "{designes:?}"
+    );
+}
+
 /// **Story 25-4-d2a (#384) — un backup antérieur au solde du reste reste
 /// importable, et ses règlements arrivent sans nature ni ventilation.**
 ///

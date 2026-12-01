@@ -12466,7 +12466,7 @@ async fn the_widened_rule_guard_is_not_truncated_by_the_limit(pool: MySqlPool) {
     .await;
     add_reminder_671(&pool, ctx.company_id, target, 2, dec!(20.00)).await;
     let app = spawn_app(pool.clone()).await;
-    create_rule_ok(
+    let rule = create_rule_ok(
         &app,
         &ctx.jwt,
         serde_json::json!({
@@ -12483,4 +12483,46 @@ async fn the_widened_rule_guard_is_not_truncated_by_the_limit(pool: MySqlPool) {
         "la cible en 51e position masque la règle : {:?}",
         by_tx[&tx_ids[0]]
     );
+    // Second site (`load_rule_mask`, AC 6) : l'acceptation directe de la règle est
+    // refusée elle aussi, la cible au-delà des 50 premières factures.
+    let body = accept_rule_671(&app, &ctx, tx_ids[0], &rule, revenue_id).await;
+    assert_eq!(body["accepted"], serde_json::json!([]), "{body}");
+    assert_eq!(body["failed"][0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    assert_eq!(body["failed"][0]["details"]["invoiceId"], target);
+    assert_eq!(settlements_and_paid_at(&pool, target).await, (0, None));
+}
+
+/// AC 4 (ix bis) et AC 5 — après un règlement exact `R + F` par le rapprochement,
+/// la facture est soldée : une autre transaction de `R + F` ne la propose plus, et
+/// son acceptation forcée est refusée par proposition, `Σ fee_amount` restant `F`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_settled_fee_invoice_cannot_be_collected_twice(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "FraisD", "CH4431999123000889012", Role::Comptable).await;
+    designate_fee_account_671(&pool, ctx.company_id).await;
+    let (inv_id, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "F-2026-0677",
+        &[
+            (dec!(120.00), "F-2026-0677", ""),
+            (dec!(120.00), "F-2026-0677", ""),
+        ],
+    )
+    .await;
+    add_reminder_671(&pool, ctx.company_id, inv_id, 2, dec!(20.00)).await;
+    let app = spawn_app(pool.clone()).await;
+    let body = post_accept_one(&app, &ctx, tx_ids[0], inv_id).await;
+    assert_eq!(body["accepted"].as_array().map(Vec::len), Some(1), "{body}");
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    assert!(by_tx[&tx_ids[1]].is_empty(), "{:?}", by_tx[&tx_ids[1]]);
+    let body = post_accept_one(&app, &ctx, tx_ids[1], inv_id).await;
+    assert_eq!(body["accepted"], serde_json::json!([]), "{body}");
+    assert!(body["failed"][0]["errorCode"].is_string(), "{body}");
+    let collected: Decimal =
+        sqlx::query_scalar("SELECT SUM(fee_amount) FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(inv_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(collected, dec!(20.00));
 }

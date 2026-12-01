@@ -62,10 +62,59 @@ pub async fn list_all_by_company(
     .map_err(map_db_error)
 }
 
-/// Somme des frais des rappels non-annulés, **dédupliquée par niveau** (un même niveau
-/// ré-émis — D18 — ne compte le frais qu'UNE fois : `MAX(fee_amount)`), en **excluant**
-/// `exclude_level` (le niveau en cours d'envoi, dont le frais de config est ajouté à part
-/// par l'appelant — évite le double comptage H2). Pour `{totalDue}` (21-5b). 0 si aucun.
+/// Les **frais non encaissés** de chaque facture sous forme jointe, alias `uf`,
+/// colonne `unpaid_fees` : `max(0, F − Σ invoice_settlements.fee_amount)` — la même
+/// définition que [`unpaid_fees`].
+///
+/// **`F`, selon la D28** (le dernier rappel d'un niveau fait foi) : les frais du
+/// **dernier rappel non annulé** de chaque niveau — plus grand `id`, l'ordre
+/// d'enregistrement, jamais `sent_at` qu'un rappel manuel peut antidater —, sommés
+/// sur les niveaux ; jamais un `MAX(fee_amount)`.
+///
+/// Tables dérivées sur toutes les factures, à joindre par `invoice_id` : la forme
+/// que lisent la proposition du rapprochement, les candidates du règlement groupé et
+/// le détail d'une facture (une sous-requête corrélée par ligne serait un N+1
+/// déguisé). Non scopée par société : la jointure se fait sur une facture déjà
+/// scopée. **Prérequis : la facture sous l'alias `i`.** Une facture sans rappel n'a
+/// pas de ligne : lire `COALESCE(uf.unpaid_fees, 0)`.
+pub const UNPAID_FEES_JOIN_SQL: &str = "LEFT JOIN (SELECT f.invoice_id, \
+         GREATEST(f.fees - COALESCE(c.collected, 0), 0) AS unpaid_fees \
+     FROM (SELECT r.invoice_id, SUM(r.fee_amount) AS fees \
+           FROM invoice_reminders r \
+           JOIN (SELECT invoice_id, level_number, MAX(id) AS id FROM invoice_reminders \
+                 WHERE cancelled_at IS NULL GROUP BY invoice_id, level_number) l ON l.id = r.id \
+           GROUP BY r.invoice_id) f \
+     LEFT JOIN (SELECT invoice_id, SUM(fee_amount) AS collected FROM invoice_settlements \
+                GROUP BY invoice_id) c ON c.invoice_id = f.invoice_id) uf ON uf.invoice_id = i.id";
+
+/// Les frais non encaissés d'**une** facture lus par [`UNPAID_FEES_JOIN_SQL`] — la
+/// forme jointe, exposée pour que les tests la comparent à la forme scalaire
+/// ([`unpaid_fees`]) : trois sites, une définition (AC 3). Scopée société ; 0 pour
+/// une facture absente.
+pub async fn unpaid_fees_joined<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_id: i64,
+) -> Result<rust_decimal::Decimal, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let v: Option<rust_decimal::Decimal> = sqlx::query_scalar(&format!(
+        "SELECT COALESCE(uf.unpaid_fees, 0) FROM invoices i {UNPAID_FEES_JOIN_SQL} \
+         WHERE i.id = ? AND i.company_id = ?"
+    ))
+    .bind(invoice_id)
+    .bind(company_id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)?;
+    Ok(at_centime(v.unwrap_or(rust_decimal::Decimal::ZERO)))
+}
+
+/// Somme des frais des rappels non annulés, **dédupliquée par niveau** selon la D28
+/// (les frais du dernier rappel non annulé de chaque niveau), en **excluant**
+/// `exclude_level` (le niveau en cours d'envoi, dont les frais sont ajoutés à part
+/// par l'appelant — évite le double comptage H2). 0 si aucun.
 ///
 /// Générique sur l'exécuteur (Story 25-4-b2) : les montants d'un rappel se lisent
 /// dans UNE transaction, avec le reste dû et le réglé, pour voir le même instantané.
@@ -81,14 +130,13 @@ where
     sum_fees_deduped_inner(executor, company_id, invoice_id, Some(exclude_level)).await
 }
 
-/// Somme des frais des rappels non-annulés, dédupliquée par niveau, **tous niveaux**
-/// (Story 67-1a, M-P5-2) : `F`, la borne des frais qu'un paiement peut encaisser, la
-/// part des frais dans la QR d'un rappel et dans la proposition du rapprochement. Un
-/// niveau ré-émis compte **une fois** (`MAX(fee_amount)` par niveau) ; un rappel
-/// annulé (`cancelled_at` posé) est écarté. 0 si aucun.
+/// `F`, **tous niveaux** (Story 67-1a, D28) : les frais du dernier rappel non annulé
+/// (plus grand `id`) de chaque niveau, sommés. Un niveau réémis compte une fois, et
+/// pour les frais de son dernier rappel ; un rappel annulé est écarté (annuler le
+/// dernier d'un niveau redonne la place au précédent). 0 si aucun.
 ///
-/// Même exécuteur générique que [`sum_fees_deduped_excluding`] : dans une
-/// transaction, après [`lock_for_invoice_in_tx`] pour un règlement.
+/// Ce n'est pas encore ce qu'un paiement peut encaisser : voir [`unpaid_fees`], qui
+/// retranche la part déjà encaissée.
 pub async fn sum_fees_deduped<'e, E>(
     executor: E,
     company_id: i64,
@@ -109,22 +157,150 @@ async fn sum_fees_deduped_inner<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    let sum: Option<rust_decimal::Decimal> = sqlx::query_scalar(
-        "SELECT SUM(fee) FROM ( \
-            SELECT level_number, MAX(fee_amount) AS fee FROM invoice_reminders \
-            WHERE company_id = ? AND invoice_id = ? AND cancelled_at IS NULL \
-              AND (? IS NULL OR level_number <> ?) \
-            GROUP BY level_number \
-         ) t",
+    let sum: Option<rust_decimal::Decimal> =
+        sqlx::query_scalar(&format!("SELECT SUM(r.fee_amount) {LAST_FEES_SCALAR_FROM}"))
+            .bind(company_id)
+            .bind(invoice_id)
+            .bind(exclude_level)
+            .bind(exclude_level)
+            .fetch_one(executor)
+            .await
+            .map_err(map_db_error)?;
+    Ok(sum.unwrap_or(rust_decimal::Decimal::ZERO))
+}
+
+/// Le `FROM … JOIN` de la forme scalaire de `F` (D28) pour une facture, un niveau
+/// éventuellement exclu. Paramètres : `company_id`, `invoice_id`, `exclude_level`
+/// (deux fois, `NULL` pour aucun).
+const LAST_FEES_SCALAR_FROM: &str = "FROM invoice_reminders r \
+     JOIN (SELECT level_number, MAX(id) AS id FROM invoice_reminders \
+           WHERE company_id = ? AND invoice_id = ? AND cancelled_at IS NULL \
+             AND (? IS NULL OR level_number <> ?) \
+           GROUP BY level_number) l ON l.id = r.id";
+
+/// **Les frais non encaissés** d'une facture (Story 67-1a) : `max(0, F − Σ
+/// invoice_settlements.fee_amount)`, en une requête (un seul instantané). **La
+/// seule fonction** que lisent le règlement manuel, l'acceptation d'un
+/// rapprochement et le détail d'une facture ; la QR d'un rappel lit sa variante
+/// [`unpaid_fees_if_sent`], la proposition et le groupe sa forme jointe
+/// ([`UNPAID_FEES_JOIN_SQL`]). Un règlement annulé est supprimé : il ne compte pas.
+///
+/// Sous les verrous de la facture puis de ses rappels quand elle borne une
+/// écriture du règlement manuel ; sur l'instantané, gardée par le contrôle de
+/// version, à l'acceptation d'un rapprochement.
+pub async fn unpaid_fees<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_id: i64,
+) -> Result<rust_decimal::Decimal, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    unpaid_fees_inner(executor, company_id, invoice_id, None).await
+}
+
+/// [`unpaid_fees`] **tel qu'il sera après l'envoi** d'un rappel du niveau
+/// `level_number` à `level_fee` (D28 : ce rappel devient le dernier de son niveau) :
+/// `max(0, F des autres niveaux + level_fee − Σ fee_amount)`. C'est la part des
+/// frais que porte la QR d'un rappel (D10), égale à [`unpaid_fees`] lu après
+/// l'enregistrement, réémission à frais réduits comprise.
+pub async fn unpaid_fees_if_sent<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_id: i64,
+    level_number: i16,
+    level_fee: rust_decimal::Decimal,
+) -> Result<rust_decimal::Decimal, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    unpaid_fees_inner(
+        executor,
+        company_id,
+        invoice_id,
+        Some((level_number, level_fee)),
     )
+    .await
+}
+
+async fn unpaid_fees_inner<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_id: i64,
+    sent: Option<(i16, rust_decimal::Decimal)>,
+) -> Result<rust_decimal::Decimal, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let (exclude_level, added) = match sent {
+        Some((level, fee)) => (Some(level), fee),
+        None => (None, rust_decimal::Decimal::ZERO),
+    };
+    let v: rust_decimal::Decimal = sqlx::query_scalar(&format!(
+        "SELECT GREATEST( \
+             COALESCE((SELECT SUM(r.fee_amount) {LAST_FEES_SCALAR_FROM}), 0) + ? \
+             - COALESCE((SELECT SUM(fee_amount) FROM invoice_settlements \
+                         WHERE company_id = ? AND invoice_id = ?), 0), \
+             0)"
+    ))
     .bind(company_id)
     .bind(invoice_id)
     .bind(exclude_level)
     .bind(exclude_level)
+    .bind(added)
+    .bind(company_id)
+    .bind(invoice_id)
     .fetch_one(executor)
     .await
     .map_err(map_db_error)?;
-    Ok(sum.unwrap_or(rust_decimal::Decimal::ZERO))
+    Ok(at_centime(v))
+}
+
+/// Un montant de frais à deux décimales exactement (`0.00` sans frais) : les frais
+/// sont tenus au centime, et l'API les rend sous cette forme.
+fn at_centime(mut v: rust_decimal::Decimal) -> rust_decimal::Decimal {
+    v.rescale(2);
+    v
+}
+
+/// Le dernier rappel non annulé d'un niveau (plus grand `id`), ce que lisent la règle
+/// de version (un rappel qui abaisse les frais de son niveau monte
+/// `invoices.version`, M-P3-1) et la garde de la date d'envoi (D29).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastOfLevel {
+    pub id: i64,
+    pub fee_amount: rust_decimal::Decimal,
+    /// Instant UTC naïf, tel que stocké.
+    pub sent_at: chrono::NaiveDateTime,
+}
+
+/// [`LastOfLevel`] d'une facture et d'un niveau, sous la transaction de l'appelant —
+/// **après le verrou de la facture** (tout écrivain de `invoice_reminders` le tient
+/// d'abord : pas besoin de verrouiller les rappels). `None` si le niveau n'a aucun
+/// rappel non annulé.
+pub async fn last_active_of_level_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    invoice_id: i64,
+    level_number: i16,
+) -> Result<Option<LastOfLevel>, DbError> {
+    let row: Option<(i64, rust_decimal::Decimal, chrono::NaiveDateTime)> = sqlx::query_as(
+        "SELECT id, fee_amount, sent_at FROM invoice_reminders \
+         WHERE company_id = ? AND invoice_id = ? AND level_number = ? \
+           AND cancelled_at IS NULL \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(company_id)
+    .bind(invoice_id)
+    .bind(level_number)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(row.map(|(id, fee_amount, sent_at)| LastOfLevel {
+        id,
+        fee_amount,
+        sent_at,
+    }))
 }
 
 /// Verrouille (`FOR UPDATE`) les rappels d'une facture, annulés compris (Story
@@ -214,6 +390,35 @@ pub async fn insert_in_tx(
     find_by_id_for_company(tx, new.company_id, result.last_insert_id() as i64)
         .await?
         .ok_or_else(|| DbError::Invariant("rappel introuvable après insertion".into()))
+}
+
+/// Enregistre un rappel **sous le verrou de la facture, déjà pris par l'appelant**
+/// (Story 67-1a, M-P3-1) : insertion, puis — si ses frais sont **strictement
+/// inférieurs** à ceux de `last`, le dernier rappel non annulé de son niveau lu par
+/// l'appelant sous le même verrou ([`last_active_of_level_in_tx`]) — `invoices.version
+/// + 1` dans la même transaction. D28 : le rappel enregistré devient le dernier de
+/// son niveau, si bien qu'un frais réduit **baisse** les frais non encaissés ;
+/// l'acceptation d'un rapprochement ou un règlement groupé lus avant doivent alors
+/// échouer à leur contrôle de version, faute de quoi ils encaisseraient plus que la
+/// borne relue. Un rappel qui monte ou garde les frais ne change pas la version.
+pub async fn insert_after_invoice_lock_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    new: &NewInvoiceReminder,
+    last: Option<&LastOfLevel>,
+) -> Result<InvoiceReminder, DbError> {
+    let created = insert_in_tx(tx, new).await?;
+    if last.is_some_and(|l| new.fee_amount < l.fee_amount) {
+        sqlx::query(
+            "UPDATE invoices SET version = version + 1, updated_at = NOW(3) \
+             WHERE id = ? AND company_id = ?",
+        )
+        .bind(new.invoice_id)
+        .bind(new.company_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    }
+    Ok(created)
 }
 
 /// Annulation d'un rappel **gardée** (Story 67-1a, D12, M5) — la seule que la route

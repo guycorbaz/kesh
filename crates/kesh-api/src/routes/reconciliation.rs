@@ -2945,11 +2945,14 @@ async fn accept_one_invoice(
             error_code: "DATABASE_ERROR".to_string(),
             details: Some(serde_json::json!({ "message": e.to_string() })),
         })?;
-    // Story 67-1a (D6, H2) : les frais de rappel non annulés (`F`), lus sur le même
-    // instantané que le reste dû. L'acceptation automatique n'admet que `R` (ou le
-    // partiel) et `R + F` EXACT ; un montant entre les deux relève du règlement
-    // manuel (D4) et va dans `failed[]`.
-    let dunning_fees = invoice_reminders::sum_fees_deduped(&mut **tx, company_id, invoice_id)
+    // Story 67-1a (D6, H2) : les frais de rappel NON ENCAISSÉS, lus sur le même
+    // instantané que le reste dû — sans verrou des rappels (il inverserait l'ordre
+    // facture puis rappels) : la barrière est l'`UPDATE … AND version = ?` plus bas,
+    // car tout geste qui baisse ces frais (annulation d'un rappel à frais,
+    // réémission à frais réduits) monte `invoices.version`. L'acceptation
+    // automatique n'admet que `R` (ou le partiel) et `R + frais` EXACT ; un montant
+    // entre les deux relève du règlement manuel (D4) et va dans `failed[]`.
+    let dunning_fees = invoice_reminders::unpaid_fees(&mut **tx, company_id, invoice_id)
         .await
         .map_err(|e| FailedProposal {
             bank_transaction_id,
@@ -3332,7 +3335,10 @@ async fn accept_one_invoice(
         // #476 : réglé ≠ payé quand la transaction solde avec un écart d'arrondi.
         "settled_amount": settled_amount,
         "paid_amount": bank_transaction.amount,
-        "rounding_difference": bank_transaction.amount - settled_amount,
+        // Story 67-1a (M-P2-4) : la part des frais de rappel à part, jamais
+        // confondue avec l'arrondi.
+        "dunning_fee_amount": fee_part,
+        "rounding_difference": bank_transaction.amount - settled_amount - fee_part,
         "amount_due_after": due_after,
         "fully_settled": fully_settled,
     });
@@ -3374,7 +3380,8 @@ async fn accept_one_invoice(
         // #476 : réglé ≠ payé quand la transaction solde avec un écart d'arrondi.
         "settled_amount": settled_amount,
         "paid_amount": bank_transaction.amount,
-        "rounding_difference": bank_transaction.amount - settled_amount,
+        "dunning_fee_amount": fee_part,
+        "rounding_difference": bank_transaction.amount - settled_amount - fee_part,
         "amount_due_after": due_after,
         "before": { "paid_at": null, "version": invoice_version_pre },
         "after": {

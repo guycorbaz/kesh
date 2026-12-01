@@ -396,6 +396,10 @@ error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto
 error-dunning-fee-account-not-configured = Diese Zahlung übersteigt den offenen Betrag und enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Mahnungen.
 error-dunning-fee-account-invalid = Dieses Konto kann die Mahngebühren nicht aufnehmen: Es muss ein aktives, buchbares Ertragskonto in Schweizer Franken sein und sich vom Forderungskonto unterscheiden.
 error-reminder-fee-collected = Die Mahngebühren dieser Rechnung sind eingezogen: Stornieren Sie zuerst den Zahlungseingang, dann die Mahnung.
+error-reminder-fee-amount-invalid = Die Mahngebühren müssen zwischen 0 und { $max } (den Gebühren der Stufe) liegen, auf den Rappen genau.
+error-reminder-sent-before-last = Eine Mahnung der Stufe { $level } ist bereits am { $date } erfasst: Eine Mahnung dieser Stufe kann nicht früher datiert werden.
+# Story 67-1a (D17) — message libre de la QR d'un rappel, suivi du numéro de la facture.
+reminder-qr-message-prefix = Mahnung { $level } zur Rechnung
 error-invoice-below-minimum = Der Gesamtbetrag dieser Rechnung, CHF { $total }, liegt unter dem unter Administration → Fakturierung festgelegten Mindestbetrag von CHF { $minimum }.
 
 # Ertragskonto pro Rechnungsposition (Story 16-1a, #152)
@@ -763,7 +767,7 @@ invoice-pdf-reminder-title = Mahnung
 invoice-pdf-settled = Bereits bezahlt
 invoice-pdf-amount-due = Noch zu bezahlen
 invoice-pdf-reminder-fees = Mahngebühren
-invoice-pdf-reminder-fees-note = Die Mahngebühren sind im Einzahlungsschein nicht enthalten.
+invoice-pdf-reminder-fees-note = Die Mahngebühren sind im Einzahlungsschein enthalten.
 invoice-pdf-recipient = Empfänger
 invoice-pdf-description = Beschreibung
 invoice-pdf-quantity = Menge
