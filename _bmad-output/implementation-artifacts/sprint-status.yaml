@@ -1390,3 +1390,10 @@ development_status:
   66-2-menu-accordeon: done  # 2026-11-28 close (revue P1 Opus 0/0/1/11 → P2 ciblée Haiku 0/0/0/2 ; E2E 579 + 7 KF-029). — #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   66-3-noms-tiers-hors-depot: done  # 2026-11-30 close (P1 Sonnet 0/0/1/5 → P2 ciblée Haiku 0/0/0/4 ; gate idefix vert). — 2026-11-29 fiche créée, validation à venir ; #1802 (P2) : retirer des fichiers publics les noms de logiciels et d’entreprises tiers, et une garde ; texte et une garde de test ; décision du Project Lead du 2026-11-29 (release de mardi)
   epic-66-retrospective: optional
+
+  # Epic 72: Comptes clients (ouvert le 2026-12-01 ; après #401 ; kickoff, découpage et release à faire)
+  epic-72: backlog
+  72-1-fiche-compte-client: backlog  # solde courant par client
+  72-2-releve-de-compte: backlog  # #1817 : relevé, QR du total, imputation des plus anciennes d'abord
+  72-3-achats-a-compte: backlog  # bons de livraison, facture récapitulative du mois
+  epic-72-retrospective: optional
