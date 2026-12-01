@@ -775,7 +775,7 @@ function linesDiffer(
  * {@link sameSupplierInvoiceInput} : deux calculs séparés pourraient se contredire.
  *
  * La comparaison se fait **sous la forme que le serveur range** (montants et taux en
- * décimal, textes rognés, chaîne vide ⇔ `null`, IBAN et référence sans espaces, lignes
+ * décimal, textes rognés, chaîne vide ⇔ `null`, IBAN sans espaces ; référence sans aucun blanc si un QR-IBAN est envoyé (QRR), rognée aux seules extrémités sinon, comme `validate_payment_details` ; lignes
  * dans l'ordre) et ne porte que sur les champs que le corps du `PUT` fixe. Jamais sur ce
  * que le serveur dérive (`totalAmount`, `lineTotal`, `internalNumber`, `status`,
  * `version`…). `qrLocked` (au sens du formulaire : le document porte un IBAN) : le corps
