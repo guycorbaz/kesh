@@ -83,13 +83,20 @@ export function formatTotal(units: bigint): string {
 	return units % CENTIME === 0n ? formatUnits(units, 2) : formatUnits(units, 4);
 }
 
-/** `d` décomposé : écart au centime `e` et arrondi `r = d − e`. */
+/** `d` décomposé : frais de rappel encaissés, écart au centime `e` et arrondi `r = d − e`. */
 export interface Decomposition {
 	/** `|montant|`, en unités. */
 	transaction: bigint;
 	/** `Σ amountDueRaw`, en unités. */
 	total: bigint;
-	/** `d = transaction − total`. */
+	/**
+	 * Story 67-1b (#401, AC 7) — les frais de rappel que l'excédent encaisse, au centime
+	 * (multiple de 100) ; `0` sans excédent, ou pour un groupe fournisseur.
+	 */
+	fees: bigint;
+	/** Story 67-1b — la part de chaque facture (identifiant → unités), sans les parts nulles. */
+	feesByInvoice: Map<number, bigint>;
+	/** `d = transaction − total − fees` : la différence **nette** des frais. */
 	difference: bigint;
 	/** `e`, multiple de 100. */
 	gap: bigint;
@@ -103,13 +110,29 @@ export function gapOf(difference: bigint): bigint {
 	return difference < 0n ? -e : e;
 }
 
+/** Story 67-1b — les frais de rappel non encaissés d'une facture imputée. */
+export interface InvoiceReminderFees {
+	invoiceId: number;
+	/** `unpaidReminderFees` de la candidate, au centime ; absent ou `null` : zéro. */
+	unpaidReminderFees?: string | null;
+}
+
 /**
  * Décompose l'écart d'un groupe. `null` si un montant est illisible (l'écran n'envoie rien
  * qu'il ne sait pas calculer).
+ *
+ * Story 67-1b (#401, AC 7) — la règle des frais du serveur (`allocate_group_fees`,
+ * `group_difference`, 67-1a ; `docs/api-external.md`, « Les frais de rappel du groupe ») :
+ * l'excédent `e₀ = |montant| − Σ restes dus bruts`, arrondi **une fois** au centime (comme
+ * `gapOf`), **sans plafond** ; s'il est positif, `frais = min(e₀, Σ frais non encaissés)`,
+ * répartis dans l'ordre des identifiants de facture croissants, chacune à concurrence de ses
+ * frais ; puis `d = |montant| − Σ restes dus bruts − frais`, dont se tirent l'écart et
+ * l'arrondi. Seul cet écart **résiduel** passe le plafond et demande un compte.
  */
 export function decompose(
 	transactionAmount: string,
 	rawDues: readonly string[],
+	invoiceFees: readonly InvoiceReminderFees[] = [],
 ): Decomposition | null {
 	const signed = parseUnits(transactionAmount);
 	if (signed === null) return null;
@@ -120,9 +143,29 @@ export function decompose(
 		total += u;
 	}
 	const transaction = abs(signed);
-	const difference = transaction - total;
+	const owed: { invoiceId: number; units: bigint }[] = [];
+	for (const f of invoiceFees) {
+		if (f.unpaidReminderFees === null || f.unpaidReminderFees === undefined) continue;
+		const u = parseUnits(f.unpaidReminderFees);
+		if (u === null) return null;
+		if (u > 0n) owed.push({ invoiceId: f.invoiceId, units: u });
+	}
+	const excess = gapOf(transaction - total);
+	const feesByInvoice = new Map<number, bigint>();
+	let fees = 0n;
+	if (excess > 0n) {
+		let left = excess;
+		for (const o of owed.sort((a, b) => a.invoiceId - b.invoiceId)) {
+			if (left === 0n) break;
+			const take = o.units < left ? o.units : left;
+			feesByInvoice.set(o.invoiceId, take);
+			fees += take;
+			left -= take;
+		}
+	}
+	const difference = transaction - total - fees;
 	const gap = gapOf(difference);
-	return { transaction, total, difference, gap, rounding: difference - gap };
+	return { transaction, total, fees, feesByInvoice, difference, gap, rounding: difference - gap };
 }
 
 /** La famille du règlement : clients pour un crédit, fournisseurs pour un débit (C-43-15). */

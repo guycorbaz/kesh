@@ -263,11 +263,14 @@ describe("fiche facture — la ligne des frais de rappel (D31, D34)", () => {
  * et 2) ; le serveur rend ensuite au détail `X` = 45.00 et un niveau 3 à 15.00 (un rappel
  * envoyé ailleurs, qui ne monte pas la version). La réponse du geste n'a pas le champ.
  */
+const monterPage = () => render(Page);
+type R = ReturnType<typeof monterPage>;
+
 type Geste = {
   nom: string;
   role?: "Admin" | "Comptable";
   arm: () => void;
-  play: (r: ReturnType<typeof render>) => Promise<void>;
+  play: (r: R) => Promise<void>;
 };
 
 const apres = invoice({ unpaidReminderFees: "45.00", version: 4 });

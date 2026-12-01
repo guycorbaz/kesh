@@ -12,6 +12,7 @@
   `features/reminders/`, contrainte lint #30).
 -->
 <script lang="ts">
+	import { Button } from '$lib/components/ui/button';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatInvoiceTotal } from '$lib/features/invoices/invoice-helpers';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -85,14 +86,14 @@
 						{#if canCancel}
 							<td class="py-2 text-right">
 								{#if !cancelled}
-									<button
-										type="button"
-										class="text-xs text-destructive underline"
+									<Button
+										variant="outline"
+										size="sm"
 										data-testid="reminder-history-cancel"
 										onclick={() => onCancel?.(r)}
 									>
 										{i18nMsg('reminders-cancel-button', 'Annuler ce rappel')}
-									</button>
+									</Button>
 								{/if}
 							</td>
 						{/if}

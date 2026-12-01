@@ -8,6 +8,7 @@
   paraît changée et que l'effet de réinitialisation se rejoue (cf. `SettleInvoiceDialogHost`).
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import ManualReminderDialog from './ManualReminderDialog.svelte';
 
 	type Props = {
@@ -22,7 +23,7 @@
 	};
 	let { fees, refusal, onConfirm }: Props = $props();
 	let open = $state(true);
-	let levelFees = $state<Record<number, string>>({ ...fees });
+	let levelFees = $state<Record<number, string>>(untrack(() => ({ ...fees })));
 	let errorMsg = $state('');
 </script>
 

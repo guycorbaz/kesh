@@ -1331,7 +1331,13 @@ const ATTENDU = {
 	// Story 66-1b (#1771) : **3985 → 4011** (+26 : `EmailTestSection.svelte` — huit libellés de `kind`, onze textes d'écran,
 	// sept messages de résultat et de refus), relevé par la garde (« expected 4011 to be 3985 »).
 	// Fusion de l'Epic 66 dans release/2026-12-01 (2026-11-30) : 4045 (main + Epic 65) + 26 (Epic 66, 3985 → 4011) = **4071**, à confirmer par la garde.
-	sitesTotal: 4071,
+	// Story 67-1b (#401) : **4071 → 4116** (+45, « expected 4116 to be 4071 »,
+	// `kesh-gate-logs/e67/67-1b/vitest-1.log`) — quarante-cinq appels `i18nMsg` à clé littérale
+	// ajoutés par la story (frais de rappel : dialogue de règlement, fiche de la facture,
+	// annulation d'un rappel, champ « frais » des deux dialogues de rappel, réglages des rappels,
+	// règlement groupé et son annulation, libellés des refus) ; compté aussi sur le diff
+	// (`grep -o "i18nMsg("` des lignes ajoutées hors tests : 45, aucune retirée).
+	sitesTotal: 4116,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

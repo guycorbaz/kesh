@@ -30,6 +30,14 @@
  * propre au groupe de `ROUNDING_ACCOUNT_NOT_CONFIGURED` et les libellés qui nomment le **compte
  * de l'écart** ; sans lui, les libellés restent ceux de l'unitaire.
  *
+ * Story 67-1b (#401, AC 3) — **50 codes** : deux littéraux neufs de `reconciliation.rs`, posés
+ * par la 67-1a (relevé de la commande ci-dessus : 36 → 38), `RECONCILIATION_FEE_AMOUNT_NOT_EXACT`
+ * (un montant entre le reste dû et le reste dû plus les frais non encaissés) et
+ * `DUNNING_FEE_ACCOUNT_NOT_CONFIGURED` (aussi posé par le groupe, avec `details.fees`, que le
+ * libellé cite) ; et le rôle neuf `dunning_fee_income` de
+ * `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`. `REMINDER_FEE_COLLECTED` (409 de l'annulation d'un
+ * rappel) et `DUNNING_FEE_ACCOUNT_INVALID` (400 des réglages) ne sont pas des refus de `failed[]`.
+ *
  * Story 30-1b (#686) — cinq littéraux neufs, qui portent le compte de 29 à 34 :
  * `RECONCILIATION_TRANSACTION_NOT_DEBIT` (un crédit ou un montant nul proposé contre une facture
  * fournisseur), `SUPPLIER_INVOICE_NOT_FOUND` (même libellé que la facture client),
@@ -507,6 +515,28 @@ export function failedProposalLabel(
 				'error-rounding-account-not-configured',
 				"Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation."
 			);
+		// Story 67-1b (#401, AC 3) — les deux codes de la 67-1a (frais de rappel encaissés).
+		case 'RECONCILIATION_FEE_AMOUNT_NOT_EXACT':
+			return i18nMsg(
+				'reconciliation-failed-fee-amount-not-exact',
+				'Le montant n’est ni le reste dû de la facture, ni le reste dû plus ses frais de rappel non encaissés : enregistrez le règlement depuis la fiche de la facture.'
+			);
+		case 'DUNNING_FEE_ACCOUNT_NOT_CONFIGURED': {
+			// Au groupe, `details.fees` (la part qui irait au produit) ; à l'unitaire, `details`
+			// porte `amountDue`, `dunningFees` et `transactionAmount`, que le libellé ne lit pas.
+			const fees = detailString(details, 'fees');
+			if (fees !== null) {
+				return i18nMsg(
+					'reconciliation-failed-dunning-fee-account-not-configured-fees',
+					'Ce paiement comprend { $fees } de frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Administration → Paramètres → Rappels débiteurs.',
+					{ fees }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-dunning-fee-account-not-configured',
+				'Ce paiement comprend des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Administration → Paramètres → Rappels débiteurs.'
+			);
+		}
 		case 'SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT':
 			// Story 15-6b (#474) : l'écriture serait `D 1100 / C 1100`. Deux remèdes selon le
 			// compte en cause — le seul `rounding` renvoie aux réglages ; tout autre rôle est le
@@ -515,6 +545,14 @@ export function failedProposalLabel(
 				return i18nMsg(
 					'reconciliation-failed-rounding-account-is-claim-account',
 					'Le compte d’arrondi désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Administration → Facturation.'
+				);
+			}
+			// Story 67-1b (#401, AC 3) — le compte de produit des frais de rappel désigné est
+			// le compte de créance de la facture : remède aux réglages des rappels.
+			if (failureRole(details) === 'dunning_fee_income') {
+				return i18nMsg(
+					'reconciliation-failed-dunning-fee-account-is-claim-account',
+					'Le compte de produit des frais de rappel désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Administration → Paramètres → Rappels débiteurs.'
 				);
 			}
 			// Story 30-1b (P1 R6) — pour une facture fournisseur, la dette est au compte

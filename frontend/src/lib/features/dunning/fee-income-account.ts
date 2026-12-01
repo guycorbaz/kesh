@@ -7,7 +7,10 @@
  * règlement et la fenêtre du règlement groupé s'en servent.
  */
 
-import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+import {
+	withoutForeignCurrency,
+	type AccountResponse,
+} from '$lib/features/accounts/accounts.types';
 
 /**
  * Les comptes qu'on peut désigner : **actifs, imputables, de produit, en CHF**
@@ -17,13 +20,8 @@ import type { AccountResponse } from '$lib/features/accounts/accounts.types';
  * CHF » seulement.
  */
 export function eligibleFeeIncomeAccounts(accounts: AccountResponse[]): AccountResponse[] {
-	return accounts.filter(
-		(a) =>
-			a.active &&
-			a.postable &&
-			a.accountType === 'Revenue' &&
-			(a.currency ?? null) === null &&
-			a.role !== 'Receivable',
+	return withoutForeignCurrency(accounts).filter(
+		(a) => a.active && a.postable && a.accountType === 'Revenue' && a.role !== 'Receivable',
 	);
 }
 
