@@ -1,16 +1,30 @@
-# Story 67-1c : Frais de rappel restés dus, une créance ouverte ordinaire (#401)
+# Story 67-1c : Frais de rappel restés dus (#401) — retrait proposé (D27)
 
-Status: drafted (refonte D24 du 2026-11-30 ; validation à reprendre depuis la P1)
+Status: drafted (**retrait proposé** au Project Lead le 2026-12-01, D27 ; rien ne se développe)
 
-*Fiche fille de la [67-1](67-1-frais-de-rappel.md). Epic 67, priorité **P1** (#401). **Réécrite le 2026-11-30 selon D24** : les frais sont comptabilisés à l'envoi du rappel ([67-1a](67-1a-frais-de-rappel-serveur.md)) ; ceux qui ne sont pas payés restent une **créance ouverte ordinaire**, et tout geste sur eux est une **écriture**. La version précédente (frais « hors des livres », abandon sans écriture, paiement croisé) est au commit `5f569f584` avec ses rapports de validation P1 à P4 ; ils ne portent plus sur ce texte. **Dépend de la 67-1a** (`fee_journal_entry_id`, `open_fees`, `invoice_settlements.fee_amount`, `DocumentKind::Reminder`). **Migration : oui, non breaking**, distincte de celle de la 67-1a. Modules de production : `kesh-db`, `kesh-api`, `kesh-i18n` (trois, sous la borne de cinq). Affichage, manuels, notes de version : 67-1b.*
+*Fiche fille de la [67-1](67-1-frais-de-rappel.md). Epic 67, priorité **P1** (#401). Les versions antérieures restent lisibles : modèle « hors des livres » au commit `5f569f584` (validations P1 à P4), modèle D24 au commit `e2f9e31df`.*
 
-## Story
+## Proposition de retrait (D27, 2026-12-01)
+
+**Décision D27 du Project Lead du 2026-12-01** : les frais de rappel se comptabilisent à l'encaissement seulement ; des frais non payés ne sont jamais comptabilisés ; la liste des frais impayés et la suggestion à la facture suivante sont **écartées par le Project Lead** le même jour.
+
+**Proposition de l'orchestrateur : retirer la 67-1c**, car rien de son objet ne survit :
+- la **créance ouverte des frais** (`open_fees`, champ `dunning_fees_due`) n'existe plus : sans écriture à l'envoi, il n'y a rien au grand livre à montrer ; l'afficher autrement serait la liste des frais impayés, écartée ;
+- l'**abandon** total ou partiel, son retour par contre-passation, la table `dunning_fee_waivers`, les routes `waive` et `reverse`, `DocumentKind::DunningFeeWaiver` et les gardes croisées tombent (rien à abandonner : D27 ; D26 remplacée) ;
+- **D21 et D22** sont sans objet (le passage en pertes n'a pas de frais comptabilisés à solder) ;
+- le **paiement des seuls frais** après le solde de la facture est le seul reste possible ; la D27 ne le tranche pas. Il demanderait de relâcher `chk_invoice_settlements_amount_positive` (migration). Il est **signalé au Project Lead** dans la fiche mère, non retenu ici ; s'il le veut, il entre dans une story à créer (la règle d'encaissement à `R = 0`), non dans cette fiche.
+
+Ce qui de la 67-1c serait encore utile sous la D27 — l'imputation d'un excédent aux frais, le refus d'annuler un rappel dont les frais sont encaissés — est déjà dans la [67-1a](67-1a-frais-de-rappel-serveur.md). **En attendant la décision de retrait**, la fiche reste `drafted` au `sprint-status.yaml` ; le texte ci-dessous, écrit selon la D24, est **caduc** (remplacé par D27) et gardé pour l'historique seulement.
+
+---
+
+## Story (caduque, D24)
 
 En tant que comptable dont le client n'a pas payé tous les frais de rappel, je veux les voir comme une **créance ouverte** de la facture, pouvoir les **encaisser seuls**, les **abandonner** en tout ou en partie par une écriture, et revenir sur un abandon par contre-passation, afin que mes livres disent toujours ce qui reste dû et pourquoi il ne l'est plus.
 
-## Décisions en vigueur
+## Décisions en vigueur (caduques, D24)
 
-- **D24** (fiche mère) : frais comptabilisés à l'envoi ; paiement partiel des frais et abandon : **une écriture** ; remplace le modèle « hors des livres » de D13 et l'abandon « sans écriture » de D14 a et D16.
+- **D24** (fiche mère) — **remplacée par D27 (2026-12-01)** : frais comptabilisés à l'envoi ; paiement partiel des frais et abandon : **une écriture** ; remplace le modèle « hors des livres » de D13 et l'abandon « sans écriture » de D14 a et D16.
 - **D1 — TVA** : frais hors du champ ; l'écriture d'abandon n'a ni taux ni `vat_*`, et ne touche pas le décompte de TVA.
 - **D13 (revu par D24)** : la facture payée dont les frais ne le sont pas montre « Payée, frais de rappel dus : F' » ; F' est désormais le **solde de la créance des frais**, lu dans les tables, sans aucune logique de date.
 - **D14 a (revu)** : abandonner les frais est un geste **avec écriture** ; (b) rappel du solde des frais et (c) report sur une facture suivante : #1809.
@@ -93,3 +107,4 @@ Une migration non breaking, fichier distinct de celui de la 67-1a (ordre des hor
 
 - 2026-11-30 — Création par le découpage D15 ; reprise de D13, D14 a, D16 ; validations P1 (Opus) 0/0/4/4, P2 (Sonnet) 0/1/2/4, P3 (Opus) 0/0/4/4, P4 (Sonnet) 0/0/1/4 sur le modèle « hors des livres », remédiées jusqu'à la P3 ; signal de splitting déclaré en P4 (paiement croisé). Rapports au commit `5f569f584`.
 - 2026-11-30 — **Refonte D24** : frais restés dus = créance ouverte ordinaire (`open_fees`, champ `dunning_fees_due`) ; paiement des seuls frais (contrainte `amount >= 0 AND amount + fee_amount > 0`) ; abandon total ou partiel **par écriture de réduction du produit des frais** (choix justifié : TVA hors champ, renonciation plutôt que perte, un seul compte désigné), table `dunning_fee_waivers` ; retour par contre-passation datée de l'origine ; D21 en abandon automatique lié au solde, D22 sans abandon ; D19 (issue à ouvrir) et D18 (#1810) sortis ; la colonne `dunning_fees_waived_amount` et toute logique de date (D19, D23) retirées. Statut `drafted` ; validation à reprendre depuis une P1 complète.
+- 2026-12-01 — **Décision D27 du Project Lead du 2026-12-01** (frais comptabilisés à l'encaissement seulement ; liste des frais impayés et suggestion à la facture suivante écartées le même jour) : la créance ouverte, l'abandon, `dunning_fee_waivers`, D21 et D22 tombent. **Retrait de la fiche proposé** au Project Lead, avec sa raison (§ *Proposition de retrait*) ; le paiement des seuls frais après le solde, seul reste possible, est signalé dans la fiche mère et non retenu ici. Le corps D24 est gardé, marqué caduc. Statut `drafted` en attendant la décision ; aucune migration ni aucun développement.

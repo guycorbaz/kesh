@@ -2,13 +2,13 @@
 
 Status: split
 
-*Fiche créée le 2026-11-29, Epic 67 « Écritures justes, suite ». Priorité **P1** (#401, reclassée par le Project Lead le 2026-11-26). Migration : oui, non breaking (67-1a). **Découpée le 2026-11-29 (D8)** : cette fiche ne se développe pas ; elle garde l'origine, les décisions et le rapport de validation.*
+*Fiche créée le 2026-11-29, Epic 67 « Écritures justes, suite ». Priorité **P1** (#401, reclassée par le Project Lead le 2026-11-26). Migration : oui, non breaking (67-1a, deux colonnes). **Découpée le 2026-11-29 (D8)** : cette fiche ne se développe pas ; elle garde l'origine, les décisions et le rapport de validation. **La D27 (Project Lead, 2026-12-01) fait foi** : frais comptabilisés à l'encaissement seulement ; elle remplace la D24.*
 
 ## Filles
 
-- [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : écriture des frais à l'envoi (D24), encaissement qui solde la facture puis la créance des frais, annulation d'un rappel par contre-passation, QR à reste dû + frais ouverts (D10, D17), garde H1 et paiement exact (D6), remise en brouillon (D25). Statut `drafted` (refonte D24).
-- [67-1c — frais restés dus](67-1c-frais-de-rappel-dus.md) : créance ouverte ordinaire, paiement des seuls frais, abandon total ou partiel par écriture (réduction du produit des frais) et son retour par contre-passation, D21 et D22. Statut `drafted` (refonte D24), dépend de la 67-1a.
-- [67-1b — l'écran](67-1b-frais-de-rappel-ecran.md) : dialogue de règlement, réglage du compte, libellés, manuels, notes de version. Statut `drafted`, dépend de la 67-1a.
+- [67-1a — le serveur](67-1a-frais-de-rappel-serveur.md) : aucune écriture à l'envoi (D27) ; encaissement qui solde la facture puis porte l'excédent au produit des frais, jusqu'à hauteur des frais non encaissés (D9, D27), au règlement, au rapprochement, au règlement groupé et au rattachement ; QR à reste dû + frais non encaissés (D10, D17) ; garde H1 et paiement exact (D6) ; refus d'annuler un rappel dont les frais sont encaissés (D12) ; champ « frais » des rappels unitaires (H-P2-1, accepté). Statut `drafted` (réécrite selon la D27), validation complète due.
+- [67-1c — frais restés dus](67-1c-frais-de-rappel-dus.md) : **retrait proposé (D27)** : sans créance des frais, il n'y a ni frais « dus » au grand livre, ni abandon, ni D21 ni D22 ; voir la fiche. Statut `drafted` en attendant la décision de retrait.
+- [67-1b — l'écran](67-1b-frais-de-rappel-ecran.md) : dialogue de règlement, champ « frais » des dialogues de rappel unitaire, réglage du compte, libellés, manuels, notes de version. Statut `drafted`, dépend de la 67-1a.
 
 ## Story
 
@@ -40,6 +40,7 @@ D6 à D8 font foi sur toute formulation antérieure.
 - 2026-11-29 — Validation P1 (Opus) : 0/2/6/4, remédiée ; découpée (D8) en 67-1a et 67-1b.
 - 2026-11-30 — Découpage D15 (2026-11-30) ; P4 0/0/5/4 répartie : 67-1a allégée, 67-1c créée.
 - 2026-11-30 — **Refonte D24** : 67-1a et 67-1c réécrites (frais comptabilisés à l'envoi, créance ouverte, abandon par écriture) ; D25 portée dans la 67-1a ; voir *Note de refonte D24*. Les deux filles repassent `drafted`, validation à reprendre.
+- 2026-12-01 — **Décision D27 du Project Lead du 2026-12-01** (retour sur la D24 ; motifs : la complexité, la prudence de l'art. 960 CO) : frais comptabilisés à l'encaissement seulement. D24, D25, D26 et la Proposition M-P2-3 de la 67-1a marquées « remplacée par D27 », non effacées ; H-P2-1 acceptée (champ « frais » des rappels unitaires) ; liste des frais impayés et suggestion à la facture suivante **écartées par le Project Lead** le même jour. 67-1a réécrite (migration de la branche gardée telle quelle, deux colonnes) ; 67-1c proposée au retrait ; 67-1b alignée. Les trois filles au statut `drafted` : validation complète due.
 
 ## Décisions du Project Lead, suite (2026-11-29)
 
@@ -75,7 +76,9 @@ D6 à D8 font foi sur toute formulation antérieure.
 - **D22 — arrondi et frais bancaires ne sont pas des renonciations** (Project Lead, 2026-11-30) : seuls le passage en pertes et l'escompte (D21) rendent les frais « non dus » ; un solde par arrondi (< 0.05) ou par frais bancaires retenus laisse les frais de rappel **dus**. 67-1c, M-P3-2.
 - **D23 — le paiement croisé ne vaut que pour un paiement qui ne couvre pas les frais** (Project Lead, 2026-11-30) : si le client a payé les frais (reste dû + frais), ils sont acquis et passent au produit (67-1a), quelle que soit la date ; D19 ne s'applique qu'aux frais non payés. 67-1c, M-P3-3.
 
-## Décision D24 — comptabilisation des frais de rappel dès l'envoi (Project Lead, 2026-11-30)
+## Décision D24 — comptabilisation des frais de rappel dès l'envoi (Project Lead, 2026-11-30) — **remplacée par D27 (2026-12-01)**
+
+*Texte gardé pour l'historique ; il ne fait plus foi.*
 
 « Je penche pour l'envoi : de cette manière, on est clean ; ce n'est pas très souvent, et en cas d'audit de la part du fisc, on est couvert. »
 
@@ -86,9 +89,11 @@ D6 à D8 font foi sur toute formulation antérieure.
 - **Remplace** : la comptabilisation à l'encaissement de la 67-1a (D2 écriture), le modèle « hors des livres » de D13 et l'abandon « sans écriture » de D14 a et D16 ; D19 (paiement croisé) et D18 (imputation par niveau) restent hors de la story (issues #1810 et à ouvrir).
 - **Conséquence** : les fiches 67-1a et 67-1c sont à reprendre ensemble sur ce modèle ; le développement de la 67-1a est arrêté le 2026-11-30 ; la sortie le 2026-12-04 n'est plus garantie (P1 : release dédiée la semaine suivante au besoin).
 
-- **D25 — remise en brouillon refusée** (Project Lead, 2026-11-30 : « ne pas annuler une facture avec rappel est juste ») : une facture qui a un rappel non annulé portant des frais comptabilisés (D24) ne peut pas être remise en brouillon ; on annule d'abord ses rappels (contre-passation des frais), puis la facture. Code d'erreur constant, AC et test dans la 67-1a.
+- **D25 — remplacée par D27 (2026-12-01)** : sans écriture à l'envoi, le blocage n'a plus d'objet propre ; la garde #260 existante (`INVOICE_HAS_REMINDERS`) reste, sans code ni test neuf. Texte d'origine : **remise en brouillon refusée** (Project Lead, 2026-11-30 : « ne pas annuler une facture avec rappel est juste ») : une facture qui a un rappel non annulé portant des frais comptabilisés (D24) ne peut pas être remise en brouillon ; on annule d'abord ses rappels (contre-passation des frais), puis la facture. Code d'erreur constant, AC et test dans la 67-1a.
 
-## Note de refonte D24 (2026-11-30)
+## Note de refonte D24 (2026-11-30) — **remplacée par D27 (2026-12-01)**
+
+*Gardée pour l'historique ; les fiches ont été réécrites selon la D27 (section suivante).*
 
 Les fiches 67-1a et 67-1c sont réécrites ensemble sur le modèle de D24 ; leurs anciennes versions et rapports de validation restent lisibles aux commits `ecae65e7a` (67-1a) et `5f569f584` (67-1c).
 
@@ -99,4 +104,22 @@ Les fiches 67-1a et 67-1c sont réécrites ensemble sur le modèle de D24 ; leur
 - **Point à soumettre au Project Lead** : le sort des frais posés quand une facture rappelée non payée est annulée par avoir (aujourd'hui : ils restent une créance ouverte, à abandonner ; AC 10 de la 67-1c).
 - **Sortie** : le 2026-12-04 seulement si la 67-1a est close et fusionnée à la coupure ; sinon release dédiée (P1).
 
-- **D26 — avoir sur une facture rappelée impayée** (Project Lead, 2026-11-30) : à l'émission d'un avoir qui annule une facture dont des frais de rappel sont comptabilisés et non encaissés (D24), Kesh **propose** d'abandonner ces frais dans le même geste (réduction du produit des frais, 67-1c) ; l'utilisateur confirme ; sans confirmation, les frais restent une créance ouverte. Constat accepté : la garde #260 refuse déjà toute remise en brouillon d'une facture qui a eu un rappel, même annulé (D25 tenue et au-delà).
+- **D26 — remplacée par D27 (2026-12-01)** : aucuns frais ne sont comptabilisés avant leur encaissement, il n'y a donc rien à abandonner à l'avoir ; la table `dunning_fee_waivers` et la part de la 67-1c qui en dépend tombent. Texte d'origine : **avoir sur une facture rappelée impayée** (Project Lead, 2026-11-30) : à l'émission d'un avoir qui annule une facture dont des frais de rappel sont comptabilisés et non encaissés (D24), Kesh **propose** d'abandonner ces frais dans le même geste (réduction du produit des frais, 67-1c) ; l'utilisateur confirme ; sans confirmation, les frais restent une créance ouverte. Constat accepté : la garde #260 refuse déjà toute remise en brouillon d'une facture qui a eu un rappel, même annulé (D25 tenue et au-delà).
+
+## Décision D27 — frais de rappel comptabilisés à l'encaissement seulement (Project Lead, 2026-12-01)
+
+Le Project Lead revient sur la D24. **Motifs** : la complexité ; la prudence (art. 960 CO) : un produit incertain ne s'inscrit pas. **La D27 remplace la D24.**
+
+- **À l'envoi du rappel, aucune écriture.** Le rappel garde l'instantané de ses frais (`invoice_reminders.fee_amount`). La QR porte le reste dû de la facture plus les frais non encaissés (D10, inchangée).
+- **À l'encaissement** (rapprochement isolé, règlement groupé, rattachement) : le paiement s'impute d'abord à la facture (D9) ; le surplus, jusqu'à hauteur des frais non encaissés, va au compte de produit « frais de rappel » (D2). Le rapprochement exact accepte `R` ou `R + frais` (D6, inchangée).
+- **Le client ne paie que la facture** : la facture est soldée, les frais ne sont jamais comptabilisés. Rien à abandonner, aucune écriture.
+- **Annulation d'un rappel** : sans effet sur les livres, sauf si ses frais ont déjà été encaissés ; la règle prudente de la D12 reste (refus d'annuler un rappel dont les frais sont payés, version du 2026-11-30 : `Σ invoice_settlements.fee_amount > 0`).
+- **Ce qui tombe** : la créance des frais et l'écriture à l'envoi ; la contre-passation à l'annulation d'un rappel ; l'abandon par l'avoir (D26), la table `dunning_fee_waivers` et la part de la 67-1c qui en dépend ; le blocage D25 (la garde #260 existante reste) ; la Proposition M-P2-3 de la 67-1a, sans objet puisque le règlement groupé applique simplement la règle d'encaissement.
+- **H-P2-1 acceptée** : un champ « frais » sur **tout rappel unitaire** (e-mail ou manuel), prérempli avec les frais du niveau, modifiable de 0 à ce montant. Le lot garde les frais du niveau. Simple instantané, sans écriture.
+- **Écartées par le Project Lead (2026-12-01)** : une liste calculée des frais réclamés et non payés ; une suggestion, à la saisie de la facture suivante d'un client, d'une ligne « Frais de rappel ». Les frais non payés ne sont simplement jamais comptabilisés.
+
+**Sort des décisions antérieures sous la D27** (lecture de l'orchestrateur, à confirmer en validation) : D3 (écriture à l'encaissement) est rétablie dans son principe ; D13, D14 a et D16 (état « frais dus », abandon, rétablissement) restent caduques, la D27 ne les rétablissant pas, et l'affichage d'un état « frais dus » serait la liste écartée ; D21 et D22 sont sans objet (rien à abandonner au passage en pertes) ; D19 et D23 paraissent sans objet (des frais non payés ne sont jamais comptabilisés, quelle que soit la date du paiement) ; D18 reste à #1810.
+
+**Point signalé, non tranché** : un paiement des seuls frais **après** le solde de la facture (`R = 0`). La D27 ne le dit pas ; aujourd'hui le règlement le refuse (contrainte `amount > 0`), et la 67-1a garde ce refus (cas `R = 0` → refus explicite, jamais un 500). L'accepter demanderait de relâcher la contrainte (migration) : à soumettre au Project Lead si le cas se présente.
+
+**Conséquence** : 67-1a réécrite (sa migration de la branche `c4b822627`, deux colonnes, se garde telle quelle) ; 67-1c proposée au retrait ; 67-1b alignée ; validations complètes à reprendre depuis une P1.
