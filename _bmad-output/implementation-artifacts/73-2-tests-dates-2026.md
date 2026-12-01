@@ -10,6 +10,10 @@ Release visée : celle du vendredi 2026-12-04, sinon la release intermédiaire d
 **avant le 2026-12-26** (le premier rouge à l'heure réelle, voir § *Constats*). Aucune migration, aucune ligne de code de
 production.*
 
+*Validation P1 (2026-12-01, contexte frais) : sites relus sur `main` à `0865ab9f7` (deux commits après `cf05d21f1`, qui ne
+touchent aucun des fichiers de test cités ici, `wise_reconciliation_e2e.rs` excepté) ; corrections portées dans le texte,
+détail en § *Validation P1*.*
+
 ## Story
 
 En tant que mainteneur de Kesh, je veux que la suite entière (Rust, Vitest, Playwright) reste verte le 1er janvier 2027
@@ -39,12 +43,23 @@ sous `2027-01-04T10:00:00Z`, `2026-12-31T23:30:00Z` et `2029-06-15T10:00:00Z` (`
 jamais rouge à l'heure réelle ; (ii) **ce qui a été écrit depuis la campagne** (la tête de la 0.18.0 est le 2026-11-16 ;
 35 commits ont suivi jusqu'à `cf05d21f1`), que la campagne n'a jamais vu.
 
-### Un rouge réel au 2027-01-01, encore au code
+### `supplier-internal-number.spec.ts:241` : pas un rouge de 2027, et réglé par la 71-2a
 
-- `frontend/tests/e2e/supplier-internal-number.spec.ts:241` : `toContainText('KF-2026-0001')`, l'aperçu d'un format
-  `KF-{YEAR}-{SEQ:04}` avec une année littérale. Relevé par la 35-5c (commentaire de #1125), **non corrigé** :
-  `:249` (`/^KF-\d{4}-\d{4,}$/`) montre que le test sait déjà tolérer l'année. Il rougit **à l'heure réelle** dès le
-  2027-01-01 (si l'aperçu suit l'année du jour : à lire au code de l'aperçu, étape 0). Remède : année d'`todayInZurich()`.
+*(Corrigé par la validation P1 : la fiche le donnait pour « un rouge réel au 2027-01-01 ».)*
+
+- Sur `main` (`0865ab9f7`), la spec attend `toContainText('KF-2026-0001')` **et** l'aperçu est figé sur 2026 **dans le
+  code de production** : `frontend/src/routes/(app)/settings/invoicing/+page.svelte:236`,
+  `previewInvoiceNumber(supplierFormat, 2026, '', 1)` (de même `:215` et `:229` pour les factures et les avoirs). Les deux
+  côtés disent 2026 quel que soit le jour : la spec **reste verte** le 2027-01-01, à l'heure réelle comme sous faketime.
+  Le défaut est l'aperçu figé, un défaut de **production** (#1196), non un défaut de test.
+- La story **71-2a** (`origin/story/71-2a-textes-titres-coque`, commit `177ad1584`, release du 2026-12-04) corrige les
+  deux ensemble : l'aperçu prend `previewYear = Number(todayInZurich().slice(0, 4))` (`+page.svelte:43`, `:222`,
+  `:236`, `:243` de sa branche) et la spec attend `` `KF-${todayInZurich().slice(0, 4)}-0001` `` (`:241-243`). Avec ou
+  sans elle, le site ne rougit pas en 2027.
+- **Conséquence pour la 73-2** : ce site sort du périmètre. Le corriger ici, comme le prescrivait l'ancienne AC7, aurait
+  **créé** un rouge sur `main` dès le 2027-01-01 (spec à l'année du jour contre un aperçu figé sur 2026) et un conflit
+  avec la 71-2a. La 73-2 ne touche pas `supplier-internal-number.spec.ts` ; la campagne E2E (AC5) le juge tel qu'il est
+  sur la base de la branche.
 
 ### Les neuf rouges sous un instant antérieur (ex-36-7b, ex-48-5)
 
@@ -65,35 +80,86 @@ date fixe de 2026 que le jour du test n'a pas encore atteinte. **Ils ne rougisse
 | `supplier_invoice_draft_e2e::the_open_items_document_carries_both_numbers` | `"paymentDate": "2026-06-20"` | `asOf` explicite, ou jour − k |
 | `kesh-db::supplier_invoices_draft::cancelled_invoice_returns_to_draft` | `jour(2026, 6, 15)` | année calculée (N-1) |
 
-Les numéros de ligne de ce tableau sont ceux de la fiche d'origine pour les sites que le code a déplacés : **à relire à
-l'étape 0** (`grep -nE '\b2026\b'` sur chaque fichier), avant tout correctif. Règle des remèdes : `docs/testing.md:121`
+Lignes relues par la validation P1 (`cf05d21f1`, fichiers inchangés jusqu'à `0865ab9f7`) : `invoice_echeancier_e2e`
+fn `:1998`, date `:2022` ; `reconciliation_e2e` fn `:7519`, date `:7523` ; `supplier_settlement_cancel_e2e` fn `:804`,
+date `:807` ; `project_reports_e2e` fn `:224`, la date est dans l'aide `post_expense` (`:131`) ; `services_rollout` fn
+`:1254`, `poser_livres` (`:1255`), dates `:207`, `:240` ; `supplier_invoice_draft_e2e` fn `:1863`, `"2026-06-20"` dans une
+aide appelée (candidats `:1843`, `:1853`) ; `kesh-db::supplier_invoices_draft` fn `:1659`, date `:1662` (voisin non
+relevé : `cancelled_invoice_returns_to_draft_legacy_reversal_dated_today` `:1799`, même date `:1802`, à juger par le
+rejeu). Ces numéros restent **à relire à l'étape 0** (`grep -nE '\b2026\b'` sur chaque fichier), avant tout correctif. Règle des remèdes : `docs/testing.md:121`
 (« N = l'année d'`aujourd_hui_test()` ; pièces passées en N-1 ; verrou glissant par `jours_avant(k)` ; une date de décor
 partagé ne change pas, le test en dérive sa copie »).
 
-### Inventaire clos, par couche (grep du symptôme, lu à `cf05d21f1`)
+### Inventaire d'ordonnancement, par couche (formes connues, lu à `cf05d21f1`) — l'ensemble clos est la campagne
 
-**Le symptôme** : une date ou un exercice fixe de 2026 qui rencontre un jugement « au jour » (lecture de l'horloge, du
-jour du serveur, ou de MariaDB). Un littéral seul ne suffit pas : sur 4 033 occurrences de `2026` dans `crates/*/tests`,
-l'écrasante majorité est un décor en vase clos (relevé CAMT, migrations numérotées `2026…`, noms de fichiers). L'inventaire
-s'établit donc en trois filtres, comptés depuis la source :
+*(Corrigé par la validation P1 : la section s'intitulait « Inventaire clos » ; elle n'en est pas un.)*
+
+**Le symptôme** : un test qui rougit quand le jour passe en 2027 (ou sous un instant antérieur). **L'ensemble clos des
+sites qui ne résolvent pas est la liste des rouges de la campagne**, couche par couche (AC1, AC2, AC4, AC5, AC6) : chaque
+rouge y est classé (défaut de test corrigé, défaut de production en issue, famille faketime nommée), et un vert de la
+campagne ferme la couche. Le tableau ci-dessous n'est qu'un **filtre de formes** (un littéral de 2026 **et** une lecture
+du jour **dans le fichier de test**) qui sert à ordonner la campagne ; il ne peut pas être clos, pour trois raisons :
+
+- **le juge du jour est le plus souvent le serveur**, non le fichier de test : une date fixe de 2026 envoyée à une route
+  qui la compare au jour (verrou, exercice, échéance) rougit sans que le fichier lise l'horloge. Exemple :
+  `frontend/tests/e2e/supplier-invoice-draft-cycle.spec.ts` porte des dates fixes de 2026 (`:129`, `:478`, `:522`
+  `requestedExecutionDate: '2026-07-31'`, `:699-701`) sans aucune lecture du jour ; le filtre ne le voit pas, la campagne
+  si ;
+- **les décomptes de la fiche d'origine ne se reproduisent pas** (commandes non écrites) ; ceux de la validation P1 sont
+  donnés avec leur commande (ci-dessous) et se **recomptent à l'étape 0** ;
+- **trois angles morts de la campagne elle-même**, assumés : (i) les **21** tests `#[ignore]` de `crates/*/tests`
+  (`grep -rn '#\[ignore' crates/*/tests | wc -l`) ne tournent ni au gate ni en campagne (relevés réels hors dépôt,
+  générateurs, bancs de coût) ; (ii) **MariaDB reste à l'heure réelle** sous les trois recettes (`docs/testing.md:134`) :
+  un jugement par `NOW()`/`CURRENT_TIMESTAMP` côté base n'est jamais décalé — la garde `date_du_jour_garde.rs`
+  (`CURDATE(`, `CURRENT_DATE`, `DATE(`) le tient hors de `crates/*/src` ; (iii) un instant autre que ceux rejoués
+  (fin de mois, 29 février) n'est pas établi (`docs/testing.md:121`).
+
+Commandes de la validation P1 (à la racine, `cf05d21f1`) :
+
+```sh
+P="'2026-[0-9]{2}|from_ymd_opt\(2026|\(2026, *[0-9]+, *[0-9]+\)|year_span\(2026|Exercice 2026"
+grep -rlE "$P" crates/*/tests | sort > lit.txt                                   # 133 fichiers
+grep -lE 'aujourd_hui_test|jours_avant|Utc::now|Local::now|horloge|CURDATE|NOW\(' $(cat lit.txt)   # 85 : api 46, db 30, report 9
+# Vitest (frontend/) : fichiers *.test.ts|*.spec.ts de src (342) ; lisant le jour
+#   (new Date()|Date.now(|todayInZurich|todayIso|aujourd) : 28 ; dont \b2026\b : 26 ; dont sans
+#   useFakeTimers|setSystemTime|pinClock : 19. Sans filtre de lecture : 187 portent 2026, 168 non épinglés.
+# Playwright : 141 specs (tests/e2e/*.spec.ts) ; 28 portent \b2026\b ; 5 de ces 28 lisent le jour
+#   (todayInZurich|new Date(|ajouterJoursIso).
+```
+
+Les décomptes ci-dessous sont ceux de la fiche d'origine, **non reproduits** par la validation P1 (écarts : 150 contre
+133, 78 contre 85, Vitest 36/34/26 contre 28/26/19, E2E « ~30 avec littéral **et** lecture » contre 28 avec littéral dont
+5 avec lecture). Ils ne fondent aucun critère : seule la campagne en fonde.
 
 | Couche | Population | Candidats (littéral 2026 **et** lecture du jour) | Dont déjà vus par la campagne de la 36-7a |
 |---|---|---|---|
-| Rust, `crates/*/tests` (`#[sqlx::test]`, ~4 738 tests) | 150 fichiers portent une date de 2026 (`'2026-MM`, `from_ymd_opt(2026`, `(2026, m, j)`, `year_span(2026`, `"Exercice 2026"`) | **78 fichiers** : kesh-api 38, kesh-db 31, kesh-report 9 | **61** ; **17 sont postérieurs** (ajoutés depuis `v0.18.0`, liste ci-dessous) |
+| Rust, `crates/*/tests` (`#[sqlx::test]`, ~4 738 tests) | 150 fichiers portent une date de 2026 (`'2026-MM`, `from_ymd_opt(2026`, `(2026, m, j)`, `year_span(2026`, `"Exercice 2026"`) | **78 fichiers** : kesh-api 38, kesh-db 31, kesh-report 9 (validation P1 : 133 puis 85, api 46, db 30, report 9) | **61** ; **17 sont postérieurs** (validation P1 : 20 ajoutés passent le filtre, 35 ajoutés portent un littéral, 81 modifiés ; liste ci-dessous) |
 | Rust, `crates/*/src` (tests unitaires et `mod tests`) | 153 sites de lecture du jour dans `src`, dont les tests | exceptions (b) et (c) de `docs/testing.md:119` ; reste tenu par la garde `date_du_jour_garde.rs` | tous |
-| Vitest, `frontend/src` | 36 fichiers de test lisent l'horloge ; 34 portent `2026` | **26** sans `useFakeTimers`/`setSystemTime`/`pinClock` ; **8** épinglés | non joués (Vitest ne lit pas la variable) |
-| Playwright, `frontend/tests/e2e` | 141 specs ; ~30 portent un littéral 2026 et un `todayInZurich`/`new Date` | **1 rouge connu** (`supplier-internal-number.spec.ts:241`), le reste à la campagne | sonde `horloge-sonde.spec.ts` seule |
+| Vitest, `frontend/src` | 36 fichiers de test lisent l'horloge ; 34 portent `2026` | **26** sans `useFakeTimers`/`setSystemTime`/`pinClock` ; **8** épinglés (validation P1 : 28 / 26 / 19 ; sans filtre de lecture, 168 fichiers non épinglés portent 2026) | joués sous préchargement par la 36-7a (`kesh-gate-logs/e36-7/ac6-vitest-A2027.log` : 3 709 verts) ; ce qui a été écrit depuis, non |
+| Playwright, `frontend/tests/e2e` | 141 specs ; 28 portent un littéral 2026, dont 5 lisent le jour (validation P1) | **aucun rouge connu** (`supplier-internal-number.spec.ts:241` n'en est pas un, voir plus haut) ; les specs à dates fixes jugées par le serveur (`supplier-invoice-draft-cycle.spec.ts`) d'abord, le reste à la campagne | sonde `horloge-sonde.spec.ts` seule |
 | Fixtures et seeds | `scripts/seed-dev-db.sql`, `crates/kesh-seed/src` : **0** littéral `2026` ; fixtures CAMT (`v04_overlap.xml` 18, `camt053_v04_overlap.xml` 18, `v04_minimal` 12) | **aucun** : relevés datés de 2026 volontairement (dates de pièces d'un décor) | sans objet |
 
-Les **17 fichiers Rust postérieurs à la campagne** (à jouer en premier, car personne ne les a vus sous 2027) :
-`kesh-api/tests/` : `email_test_e2e.rs`, `exchange_rates_api_e2e.rs`, `exchange_rates_fetch_e2e.rs`,
-`journal_entry_documents_e2e.rs`, `paypal_import_e2e.rs`, `stripe_client.rs`, `stripe_import_e2e.rs`,
-`wise_import_e2e.rs` ; `kesh-db/tests/` : `grouped_settlements.rs`, `grouped_settlements_supplier.rs`,
-`journal_entries_foreign_currency.rs`, `journal_entry_conversions.rs`, `journal_entry_duplicate.rs`,
-`reconciliation_group_candidates.rs` ; `kesh-report/tests/` : `documents.rs`, `rapports_en_devise.rs`,
-`rapports_mono_devise.rs`.
+**Les fichiers Rust que la campagne de la 36-7a n'a pas vus** (tête de la 0.18.0, tag `v0.18.0`, 2026-11-16 ; à jouer
+en premier). *(Corrigé par la validation P1 : la fiche en nommait 17, liste incomplète.)* La population se calcule, elle
+ne se recopie pas :
 
-**Classement des sites par remède** (lecture ; la colonne de preuve est la campagne, § *Méthode de preuve*) :
+```sh
+git diff --name-only --diff-filter=A v0.18.0 HEAD -- 'crates/*/tests/*' | LC_ALL=C sort > ajoutes.txt   # 160 fichiers ajoutés
+LC_ALL=C comm -12 ajoutes.txt lit.txt      # 35 ajoutés portent un littéral de 2026
+git diff --name-only --diff-filter=M v0.18.0 HEAD -- 'crates/*/tests/*' | LC_ALL=C sort | LC_ALL=C comm -12 - lit.txt   # 81 modifiés
+```
+
+Des 35 ajoutés, **20** passent le filtre de lecture du jour : les 17 de la fiche d'origine (`kesh-api/tests/` :
+`email_test_e2e.rs`, `exchange_rates_api_e2e.rs`, `exchange_rates_fetch_e2e.rs`, `journal_entry_documents_e2e.rs`,
+`paypal_import_e2e.rs`, `stripe_client.rs`, `stripe_import_e2e.rs`, `wise_import_e2e.rs` ; `kesh-db/tests/` :
+`grouped_settlements.rs`, `grouped_settlements_supplier.rs`, `journal_entries_foreign_currency.rs`,
+`journal_entry_conversions.rs`, `journal_entry_duplicate.rs`, `reconciliation_group_candidates.rs` ; `kesh-report/tests/` :
+`documents.rs`, `rapports_en_devise.rs`, `rapports_mono_devise.rs`) **plus** `kesh-api/tests/account_currency_e2e.rs`,
+`journal_entries_foreign_currency_e2e.rs` et `reconciliation_group_e2e.rs`, que la fiche omettait. Les **81 fichiers
+modifiés** depuis `v0.18.0` portent aussi des tests que la campagne n'a pas vus (par exemple les tests `s536a_*` de
+`jour_suisse_nuit_e2e.rs`) : ils ne se distinguent pas, la suite entière de l'AC1 les couvre.
+
+**Classement des sites par remède** (lecture ; la preuve est la campagne, décisions D2 et D3) :
 
 | Famille | Sites lus | Remède |
 |---|---|---|
@@ -101,8 +167,9 @@ Les **17 fichiers Rust postérieurs à la campagne** (à jouer en premier, car p
 | **Rien : fonction pure, sans base** | `journal_entries.rs` (lib) `mod verdict_de_datation`, `j(m, d)` = `from_ymd_opt(2026, m, d)` (`:3335`) ; `stripe_client.rs:438` (`debut_du_jour_suisse(jour(2026, 11, 1))`) | aucun |
 | **Rien : décor en vase clos, exercices 2026 et 2027 posés par le test** | `rapports_en_devise.rs:147`/`:679` (FY 2026 et FY 2027), `rapports_mono_devise.rs:97` (FY 2026 seul : à confirmer, pièces et rapports portent des dates explicites) | aucun si la campagne reste verte |
 | **Exceptions (b) et (c) tenues par la garde** | `journal_entries.rs` (lib) `setup()` `:4135` (`jour_suisse(Utc::now())`, jour réel lu une fois), `middleware/auth.rs:302` `test_state()` | aucun : la garde `date_du_jour_garde.rs` tient close la liste |
-| **À corriger** | les neuf tests de l'instant antérieur (tableau ci-dessus) ; `supplier-internal-number.spec.ts:241` | année calculée, `jours_avant(k)`, `asOf` explicite, `todayInZurich()` |
-| **À prouver par la campagne** | `paypal_import_e2e.rs:1152`, `stripe_import_e2e.rs:1102`, `wise_import_e2e.rs:1389` (jour du test mêlé à des relevés et règlements fixes de 2026, refusés `409 BANK_ACCOUNT_IS_PROVIDER` avant tout écrit) ; les `NOW()` des fixtures de `grouped_settlements*.rs`, `reconciliation_group_candidates.rs`, `documents.rs`, `journal_entries_foreign_currency.rs` (horodatages, non dates comptables) ; les 26 Vitest non épinglés | rien tant que la campagne est verte ; correctif à la ligne du premier rouge |
+| **À corriger** | les neuf tests de l'instant antérieur (tableau ci-dessus) | année calculée, `jours_avant(k)`, `asOf` explicite |
+| **Hors périmètre** | `supplier-internal-number.spec.ts:241` (vert en 2027 sur `main` ; corrigé avec l'aperçu par la 71-2a, #1196) | aucun ici |
+| **À prouver par la campagne** | `paypal_import_e2e.rs:1152`, `stripe_import_e2e.rs:1102`, `wise_import_e2e.rs:1389` (jour du test mêlé à des relevés et règlements fixes de 2026, refusés `409 BANK_ACCOUNT_IS_PROVIDER` avant tout écrit) ; les `NOW()` des fixtures de `grouped_settlements*.rs`, `reconciliation_group_candidates.rs`, `documents.rs`, `journal_entries_foreign_currency.rs` (horodatages, non dates comptables) ; les Vitest non épinglés qui portent 2026 (commande de § *Constats*) ; les specs E2E à dates fixes jugées par le serveur | rien tant que la campagne est verte ; correctif à la ligne du premier rouge |
 
 **Les rouges attendus sous faketime sont déjà connus** (`docs/testing.md:134`) : six tests Rust dont les durées sont
 calculées sur l'horloge du processus et jugées par `NOW(3)` de MariaDB (`refresh_tokens_repository` ×2,
@@ -116,18 +183,39 @@ sans rapport avec l'année. À ne pas « corriger » ici ; à reclasser seulemen
 Constat de la 35-5a (`35-5a-date-du-jour-horloge.md`, § *LOW non traités*, A4). Les tests d'AC2 (solde d'ouverture) et
 d'AC3 (contre-passation et annulations) enchaînent plusieurs sites qui lisent la date du jour ; **M3** (« un site qui lit
 `Utc::now()` ») n'a été jouée que sur `journal_entries.rs` et **M7** (« la contre-passation de l'annulation relit
-l'horloge ») que sur l'annulation du règlement d'une facture client (`ac3_annulation_d_un_reglement_client_la_nuit`). Pour
-les autres, la couverture est « établie par lecture ». Les tests sont dans
-`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs` (`ac2_solde_d_ouverture_la_nuit_du_nouvel_an` `:565`,
-`ac3_contre_passation_la_nuit_du_nouvel_an` `:641`, `ac3_annulation_d_un_reglement_client_la_nuit` `:664`,
-`ac3_annulation_d_une_facture_fournisseur_la_nuit` `:685`, `ac3_annulation_d_un_reglement_fournisseur_la_nuit` `:704`,
-`ac3_annulation_d_un_rapprochement_la_nuit` `:739`, et les cas « sans exercice au jour suisse » `:788`, `:819`). Les sites
-de production à muter, relus : `routes/bank_accounts.rs` (`state.horloge.aujourd_hui()` à `:1433`, `:1708`, `:2323`),
-`routes/opening_balances.rs` (`:284`, `:684`), `routes/onboarding.rs` (`:271`, `:1048`), `routes/journal_entries.rs:577`,
-et les sites du noyau (`ReversalDating::Today`, rang 5 d'`settlement_cancellation.rs`, `lock_books`/`unlock_books` de
-`companies.rs`), dont les lignes **se relisent à l'étape 0** : les numéros de la fiche 35-5a (`:2935`, `:172`, `:1013`,
-`:1100`) ont bougé. **Ce qui manque** : un rouge de départ relevé **à chaque** assertion de ces tests, et une mutation
-par site, tuée par une assertion nommée.
+l'horloge ») que sur l'annulation du règlement d'une facture client (`invoice_settlements_write.rs`,
+`ac3_annulation_d_un_reglement_client_la_nuit`). Pour les autres, la couverture est « établie par lecture ».
+
+*(Corrigé par la validation P1 : la liste des sites mêlait des sites de la 35-5b et des gestes qui ne lisent plus le jour.)*
+Les sites de #1127 sont les **sites 35-5a** de la fiche `35-5a-date-du-jour-horloge.md` (§ *Ce qui se lit au code*,
+sites 1 à 8 et 17). Relus sur `main` à `0865ab9f7` :
+
+| Site 35-5a | Lecture du jour aujourd'hui | Statut pour #1127 |
+|---|---|---|
+| 1 — solde d'ouverture à la création d'un compte | `routes/bank_accounts.rs:1433` (`OpeningRequest.today`) | **à muter** |
+| 2 — solde d'ouverture d'un compte existant | `routes/bank_accounts.rs:1708` | **à muter** |
+| 3 — statut du complément | `routes/opening_balances.rs:284` | **à muter** |
+| 4 — date du complément | `routes/opening_balances.rs:684` | **à muter** |
+| 5 — contre-passation directe (`ReversalDating::Today`) | `routes/journal_entries.rs:577` → `kesh-db` `journal_entries::reverse` (`CancellationDating::Today`, `:4010`) | **déjà jouée** (M3 de la 35-5a) ; ne se rejoue pas |
+| 6 — rang 5 de `settlement_cancellation.rs` (exercice ouvert au jour d'annulation) | bras `CancellationDating::Today` (`:244-245`) | **sans objet** : inatteignable en production depuis la Story 63-1 (doc-comment `:67-73`, `:110-113`) ; retrait suivi par #1759 |
+| 7 — `lock_books` | lu par `routes/companies.rs:711`, comparé à `companies.rs:1202` (`kesh-db`) | **à muter** (M4 de la 35-5a jouée sur `ac4_verrouiller_jusqu_a_hier_la_nuit` seul : recompter) |
+| 8 — `unlock_books` | lu par `routes/companies.rs:732`, comparé à `companies.rs:1290` | **à muter** |
+| 17 — année du premier exercice (chemin B) | `routes/onboarding.rs:1048` | **à muter** |
+
+Les **annulations** (règlement client et fournisseur, facture fournisseur, rapprochement) **ne lisent plus le jour** :
+datées de l'origine (`CancellationDating::OriginDate`) depuis la Story 53-6a (#1674, rapprochement) et la Story 63-1
+(#1752, #1753, #1754, gestes depuis la fiche). Les tests le disent eux-mêmes (`jour_suisse_nuit_e2e.rs:661`, `:683`,
+`:701-702`, « ne tue plus M7 de la 35-5a0 » ; `:735-737` pour le rapprochement, Story 53-6a) ; en production, `CancellationDating::Today(` n'est plus passé
+que par `journal_entries::reverse` (`journal_entries.rs:4010` ; `:4940`, `:6882` sont dans le `mod tests` ouvert à
+`:4087`). **M7 n'a donc plus aucun site à muter** : elle est sans objet, non « à jouer ». `routes/bank_accounts.rs:2323`
+(`closedOn`, site 11) et `routes/onboarding.rs:271` (`seed_demo`, site 26) sont des sites **35-5b**, hors de #1127.
+
+Les tests (`crates/kesh-api/tests/jour_suisse_nuit_e2e.rs`) : `ac2_solde_d_ouverture_la_nuit_du_nouvel_an` `:565` (sites
+1 à 4), `ac3_contre_passation_la_nuit_du_nouvel_an` `:641` (site 5), `ac4_verrouiller_jusqu_a_hier_la_nuit` `:903`,
+`…_une_nuit_d_ete` `:911`, `ac4_lever_le_verrou_jusqu_a_hier_la_nuit` `:919` (sites 7, 8) ; pour le site 17,
+`fiscal_years_e2e.rs` `path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` `:1115` (à confirmer à l'étape 0).
+**Ce qui manque** : un rouge de départ relevé **à chaque** assertion de ces tests, et une mutation par site restant (1, 2,
+3, 4, 7, 8, 17), tuée par une assertion nommée.
 
 ## Décisions
 
@@ -160,27 +248,38 @@ par site, tuée par une assertion nommée.
 2. **AC2 — La suite Rust sous horloge de processus.** nextest sous `faketime '@2027-01-04 11:00:00'` (recette de
    `docs/testing.md:124-134`, cargo à l'heure réelle, borné par `timeout`) : les seuls rouges sont les **six** de la liste
    connue ; tout autre rouge est classé comme à l'AC1.
-3. **AC3 — Les 17 fichiers postérieurs à la campagne** sont rejoués sous les trois instants de l'AC1 par un **filtre
-   nommé** (`-E 'binary(…) | …'`) avant la suite entière, et leur verdict est écrit au Change Log fichier par fichier.
-4. **AC4 — Vitest sous 2027.** `npm run test:unit` sous préchargement Node décalant `Date` à `2027-01-04T10:00:00Z`
-   (`NODE_OPTIONS="--import <fichier>"`, fichier **hors dépôt**, `docs/testing.md:135`) : 0 échec ; les 26 fichiers non
-   épinglés sont nommés, leur verdict écrit. Un test rouge est corrigé par `pinClock`, non par une date plus lointaine.
+3. **AC3 — Les fichiers ajoutés depuis `v0.18.0`** qui portent un littéral de 2026 (35 à la validation P1, liste
+   **recalculée** à l'étape 0 par la commande de § *Constats*) sont rejoués sous les trois instants de l'AC1 par un
+   **filtre nommé** (`-E 'binary(…) | …'`) avant la suite entière, et leur verdict est écrit au Change Log fichier par
+   fichier. Les fichiers modifiés depuis `v0.18.0` sont couverts par l'AC1, sans verdict séparé.
+4. **AC4 — Vitest sous 2027.** `npm run test:unit` sous le préchargement Node qui existe déjà hors dépôt,
+   `kesh-gate-logs/e36-7/date-decalee-36-7.mjs` (Story 36-7a ; il lit **`KESH_TEST_INSTANT_JS`**, non
+   `KESH_TEST_INSTANT`), copié sous `kesh-gate-logs/e732/` : `KESH_TEST_INSTANT_JS=2027-01-04T10:00:00Z
+   NODE_OPTIONS="--import <copie>"` (`docs/testing.md:135`), sous `mem-guard` comme `ac6-vitest-A2027.log` de la 36-7a.
+   Sonde positive d'abord (un test qui affiche l'année lue rend 2027). 0 échec ; les fichiers non épinglés qui portent
+   2026 sont nommés depuis la commande de § *Constats*, leur verdict écrit. Un test rouge est corrigé par `pinClock`, non
+   par une date plus lointaine.
 5. **AC5 — Playwright sous 2027.** La sonde `horloge-sonde.spec.ts` d'abord, avec `KESH_SONDE_JOUR_ATTENDU=2027-01-04`,
    puis l'E2E complet, serveur et runner sous `faketime` (`docs/testing.md:134`) : les seuls rouges sont les **échecs
    attendus** du dépôt (§ *Les échecs attendus*, KF-029) plus `audit-log.spec.ts:56` ; `supplier-internal-number.spec.ts`
-   vert. Un échec n'est « attendu » que prouvé (rejoué sur `main`, même environnement).
+   vert (avec ou sans la 71-2a, voir § *Constats*). Un échec n'est « attendu » que prouvé (rejoué sur `main`, même
+   environnement). Recette : `kesh-gate-logs/e36-7/e2e-36-7a.sh` (verrou et `mem-guard` à l'heure réelle, `faketime` en
+   dernier, chaque processus borné par `timeout`).
 6. **AC6 — Les neuf rouges de l'instant antérieur sont verts** : `scripts/test-fast.sh --ci` sous
    `KESH_TEST_INSTANT=2026-03-10T23:30:00Z` : 0 échec ; les neuf tests du tableau passent. Un instant antérieur au
    2026-01-01 ou postérieur au 2029-12-31 n'est pas visé (exercice de la base de dev 2020-2030, garde `y <= 2029`).
-7. **AC7 — `supplier-internal-number.spec.ts:241`** attend l'aperçu de l'**année du jour de Zurich**
-   (`todayInZurich().slice(0, 4)`), non `2026`.
-8. **AC8 — Les mutations de la 35-5a à chaque site (#1127).** Pour chaque site de la liste de § *Les mutations à jouer*,
-   la mutation (repasser au jour UTC, M3 ; relire l'horloge réelle, M7) est jouée **et tuée par une assertion nommée**,
-   journal `kesh-gate-logs/e732/mut/M<n>.log`. Un site dont la mutation ne rougit se dit : test muet, ou équivalent
-   constaté (raison lue), jamais déclaré par simple lecture.
-9. **AC9 — Le rouge de départ de chaque assertion de #1127** est relevé : pour chaque test d'AC2 et d'AC3 de la
-   35-5a, le code de départ (avant la 35-5a, ou la mutation M1) rougit **à chaque assertion**, non à la première seule ;
-   le relevé liste assertion par assertion (voir § *Tests*).
+7. **AC7 — `supplier-internal-number.spec.ts` n'est pas touché** par la 73-2 (*réécrite par la validation P1* : l'ancienne
+   AC7 aurait créé un rouge sur `main` en 2027, voir § *Constats*) ; `git diff --stat origin/main...HEAD --
+   frontend/tests/e2e/supplier-internal-number.spec.ts` est vide.
+8. **AC8 — Les mutations de la 35-5a à chaque site restant (#1127).** Pour chaque ligne de § *Les mutations à jouer*
+   (sites 1, 2, 3, 4, 7, 8, 17), la mutation (repasser au jour UTC) est jouée **et tuée par une assertion nommée**,
+   journal `kesh-gate-logs/e732/mut/M<n>.log`. Un site dont la mutation ne rougit pas se dit : test muet, ou équivalent
+   constaté (raison lue), jamais déclaré par simple lecture. Les sites 5 (déjà joué), 6 et M7 (sans objet depuis les
+   Stories 53-6a et 63-1) s'écrivent au Change Log avec leur preuve (journal d'origine ; lignes de code citées).
+9. **AC9 — Le rouge de départ de chaque assertion de #1127** est relevé : pour `ac2_solde_d_ouverture_la_nuit_du_nouvel_an`,
+   `ac3_contre_passation_la_nuit_du_nouvel_an`, les trois tests `ac4_*` du verrou et le test du site 17, la mutation M1
+   (`jour_suisse` rend le jour UTC) rougit **à chaque assertion qui porte une date ou un exercice**, non à la première seule ;
+   le relevé liste assertion par assertion (voir § *Tests*). Les tests `ac3_annulation_*` n'en font pas partie : ils ne jugent plus le jour.
 10. **AC10 — Aucune ligne de production ne bouge** : `git diff --stat origin/main...HEAD -- 'crates/*/src/*'
     'crates/*/src/**' 'frontend/src'` ne contient que des fichiers de test (`*.test.ts`, `pin-clock.test-helper.ts`).
 11. **AC11 — Les docs disent vrai** : `docs/testing.md:119` n'annonce plus l'exception (a) des neuf tests ; la recette
@@ -194,26 +293,27 @@ Chaque mutation s'applique à **un site de production**, est commitée avant d'�
 `git restore --worktree -- <fichier>` puis `touch` (binaire périmé), et se joue sous
 `KESH_TEST_INSTANT=2025-12-31T23:30:00Z` ou l'instant du test nommé (la nuit où jours UTC et suisse diffèrent).
 
-| M | Site muté (relu à l'étape 0) | Mutation | Test qui la tue (attendu) |
-|---|---|---|---|
-| M3-a | `bank_accounts.rs` création d'un compte avec solde d'ouverture (`:1433`) | `state.horloge.aujourd_hui()` → jour UTC | `ac2_solde_d_ouverture_la_nuit_du_nouvel_an` (assertion « écriture datée `2026-01-01` dans l'exercice 2026 ») |
-| M3-b | `bank_accounts.rs` solde d'ouverture d'un compte existant (`:1708`) | idem | idem, second appel |
-| M3-c | `opening_balances.rs` statut du complément (`:284`, `GET`, `branch: Today`) | idem | idem, assertion du statut |
-| M3-d | `opening_balances.rs` complément (`:684`, `POST /complete`) | idem | idem, assertion de la date de l'écriture |
-| M3-e | `onboarding.rs` année du premier exercice (`:1048`) | idem | `ac5` de la 35-5a (finalisation du chemin B) ; à nommer à l'étape 0 |
-| M3-f | rang 5 d'`settlement_cancellation.rs` (exercice ouvert au jour d'annulation) | idem | `ac3_sans_exercice_au_jour_suisse_l_annulation_passe` (`:788`) et `…_d_un_paiement_fournisseur_passe` (`:819`) |
-| M3-g | `lock_books` / `unlock_books` (`companies.rs`) | idem | `ac4_verrouiller_jusqu_a_hier_la_nuit` (`:903`), `…_une_nuit_d_ete` (`:911`), `ac4_lever_le_verrou_jusqu_a_hier_la_nuit` (`:919`) — la 35-5a en a déjà joué une (M4) : recompter, ne pas rejouer à l'identique |
-| M7-a | annulation d'une facture fournisseur validée (`supplier_invoices.rs`, la date de l'écriture inverse) | relit l'horloge au lieu de la date du bloqueur | `ac3_annulation_d_une_facture_fournisseur_la_nuit` (`:685`) |
-| M7-b | annulation du règlement d'une facture fournisseur | idem | `ac3_annulation_d_un_reglement_fournisseur_la_nuit` (`:704`) |
-| M7-c | annulation d'un rapprochement (`reconciliation_cancel.rs`) | idem | `ac3_annulation_d_un_rapprochement_la_nuit` (`:739`) |
-| M7-d | contre-passation directe (`routes/journal_entries.rs:577`) | idem | `ac3_contre_passation_la_nuit_du_nouvel_an` (`:641`) — M3 y a déjà été jouée ; recompter |
+*(Réécrit par la validation P1 : M3-f, M7-a à M7-d retirés, M3-g scindé ; voir § *#1127*.)*
 
-**Ce qui est joué une seule fois par la 35-5a** (M3 sur `journal_entries.rs`, M7 sur le règlement client) **ne se
-rejoue pas** : la ligne du tableau se barre au Change Log, avec la référence du journal d'origine.
+| M | Site 35-5a muté (relu à `0865ab9f7`, à relire à l'étape 0) | Mutation | Test qui la tue (attendu) |
+|---|---|---|---|
+| M3-a | 1 — `routes/bank_accounts.rs:1433`, création d'un compte avec solde d'ouverture | `state.horloge.aujourd_hui()` → jour UTC | `ac2_solde_d_ouverture_la_nuit_du_nouvel_an` (`:565`), assertion de l'écriture du compte créé (`2026-01-01`, exercice 2026) |
+| M3-b | 2 — `routes/bank_accounts.rs:1708`, solde d'ouverture d'un compte existant | idem | idem, assertion du second appel |
+| M3-c | 3 — `routes/opening_balances.rs:284`, statut du complément | idem | idem, assertion du statut |
+| M3-d | 4 — `routes/opening_balances.rs:684`, complément (`POST /complete`) | idem | idem, assertion de la date de l'écriture du complément |
+| M3-e | 17 — `routes/onboarding.rs:1048`, année du premier exercice | idem | `fiscal_years_e2e.rs::path_b_finalize_a_minuit_le_1er_janvier_cree_l_exercice_suisse` (`:1115`), à confirmer à l'étape 0 |
+| M4-a | 7 — `lock_books` (`routes/companies.rs:711`, ou la comparaison `kesh-db` `companies.rs:1202`) | jour UTC | `ac4_verrouiller_jusqu_a_hier_la_nuit` (`:903`), `…_une_nuit_d_ete` (`:911`) — M4 de la 35-5a déjà tuée par le premier : recompter, ne pas rejouer à l'identique |
+| M4-b | 8 — `unlock_books` (`routes/companies.rs:732`, ou `companies.rs:1290`) | jour UTC | `ac4_lever_le_verrou_jusqu_a_hier_la_nuit` (`:919`) |
+
+**Ne se jouent pas, et s'écrivent au Change Log avec leur preuve** : M3 sur le site 5 (jouée par la 35-5a, journal
+d'origine cité) ; le rang 5 du site 6 (inatteignable en production depuis la 63-1, #1759) ; M7 sur toute annulation (aucune
+ne lit plus le jour depuis les Stories 53-6a et 63-1 ; preuve : `grep -rn 'CancellationDating::Today(' crates/*/src`, qui
+ne doit rendre que `journal_entries.rs:4010` hors `mod tests`).
 
 ## Tests à écrire, et la preuve du rouge
 
-La story **corrige des montages** (neuf tests Rust, une spec Playwright) et **ajoute zéro test de production** ; si une
+La story **corrige des montages** (neuf tests Rust, plus les rouges que la campagne trouverait) et **ajoute zéro test de
+production** ; si une
 assertion manque à un site de #1127 (une mutation qui reste verte), un test s'ajoute dans
 `jour_suisse_nuit_e2e.rs`, rouge d'abord, nommé `ac2_`/`ac3_…` selon le site, avec l'assertion qui tue la mutation.
 
@@ -222,19 +322,22 @@ assertion manque à un site de #1127 (une mutation qui reste verte), un test s'a
   nombre exact se **recompte**.
 - **Sonde positive du harnais** : un test corrigé rougit sous `KESH_TEST_INSTANT=pas-un-instant` (panique d'`instant_de_test`) ;
   un grep « vide » sur une famille corrigée éveille le soupçon (§ *Propagation post-patch* du `CLAUDE.md`).
-- **Rouge de départ, #1127** : pour chaque test d'AC2 et d'AC3, relever **chaque** assertion qui rougit à la mutation
-  M1 (jour UTC partout), non la première seule ; un tableau « assertion → rouge ? » au Change Log.
+- **Rouge de départ, #1127** : pour chaque test de l'AC9, relever **chaque** assertion qui rougit à la mutation M1 (jour
+  UTC partout), non la première seule ; un tableau « assertion → rouge ? » au Change Log.
+- **Rouge de départ, #1125, journal d'origine** : `kesh-gate-logs/e36-7/inventaire-B2026.log` (et le script
+  `inventaire-36-7.sh` du même dossier).
 
 ## Tâches
 
 1. **Étape 0** : brancher depuis `main` ; relire `docs/testing.md:119-135` ; rejouer les rouges de départ (AC6, AC9) ;
-   relire au code les numéros de ligne de tout le document (§ *Constats*) et corriger la fiche si l'un a bougé ; lire au
-   code de l'aperçu de la numérotation interne (frontend) si l'année vient du jour (AC7).
-2. **Campagne 2027** (dans cet ordre, une commande lourde à la fois, sous `flock` et `mem-guard`) : les 17 fichiers
-   postérieurs (AC3) ; la suite Rust sous les trois instants (AC1) ; nextest sous faketime (AC2) ; Vitest sous préchargement
+   relire au code les numéros de ligne de tout le document (§ *Constats*) et corriger la fiche si l'un a bougé ;
+   recalculer les populations par les commandes de § *Constats* ; noter si la 71-2a est fusionnée dans la base de la
+   branche (elle change l'aperçu et `supplier-internal-number.spec.ts`, sans effet sur l'AC5).
+2. **Campagne 2027** (dans cet ordre, une commande lourde à la fois, sous `flock` et `mem-guard`) : les fichiers
+   ajoutés depuis `v0.18.0` (AC3) ; la suite Rust sous les trois instants (AC1) ; nextest sous faketime (AC2) ; Vitest sous préchargement
    (AC4) ; E2E sous faketime (AC5). Journaux classés rouge par rouge.
-3. Corriger les rouges de test trouvés (D1), dont `supplier-internal-number.spec.ts:241` (AC7) ; ouvrir en issue tout
-   défaut de production (D5).
+3. Corriger les rouges de test trouvés (D1) ; ouvrir en issue tout défaut de production (D5) ; ne pas toucher
+   `supplier-internal-number.spec.ts` (AC7).
 4. Corriger les neuf montages de l'instant antérieur (AC6) ; relancer AC1 et AC6.
 5. Mutations de #1127 (AC8, AC9) ; ajouter l'assertion qui manque, le cas échéant.
 6. Documentation (`docs/testing.md:119` et `:121`, AC11).
@@ -255,19 +358,27 @@ les mutations qui garantissent le jour de Zurich la nuit sont jouées à chaque 
 - Les six rouges de la famille faketime et `audit-log.spec.ts:56` : connus, sans rapport avec l'année.
 - L'exercice de la base de dev (2020-2030) : au-delà de 2029, la suite n'est pas établie ; à écrire en issue seulement si
   la campagne le demande, sans rien changer ici.
+- `supplier-internal-number.spec.ts:241` et l'aperçu de numérotation figé sur 2026 : #1196, Story 71-2a.
+- Le retrait du rang 5 inatteignable de `settlement_cancellation.rs` : #1759.
 - La story 48-5 (`ready-for-dev`, sans fiche) et la fiche `36-7b` (`superseded`) : **reprises par cette story**. Au
   passage en `done`, `sprint-status.yaml` passe la 48-5 en `superseded`, avec la référence à la 73-2 (le jour de la
   clôture, non maintenant).
 
 ### Modules touchés (règle de splitting)
 
-Cinq modules, borne atteinte : `kesh-api` (tests : neuf à douze fichiers, dont `jour_suisse_nuit_e2e.rs`),
-`kesh-db` (tests : `supplier_invoices_draft.rs`, au besoin d'autres de la campagne), `kesh-report` (tests, seulement si la
-campagne le montre), `frontend` (`tests/e2e/supplier-internal-number.spec.ts`, et au besoin des `*.test.ts`),
-`docs` (`testing.md`). **Aucun fichier de production.** **Déclaration de découpage** : si la campagne trouve plus de
-quinze fichiers à corriger, ou touche un sixième module (un crate de `src`), la story se **découpe** — 73-2a (rouges réels
-de 2027, échéance 2026-12-31 : AC1 à AC5, AC7) et 73-2b (instant antérieur, AC6, et mutations de #1127, AC8 et AC9) —
-sans cycle de dépendance (73-2b part de 73-2a fusionnée). Le signal se déclare au Project Lead avec le constat au Change
+*(Corrigé par la validation P1.)* **Aucun module au sens du `CLAUDE.md`** : un module est un crate ou un domaine du
+frontend dont le **code de production** change, et la 73-2 n'en change aucun. Les arborescences de tests touchées :
+`kesh-api/tests` (sept fichiers des neuf rouges, `jour_suisse_nuit_e2e.rs` si une assertion manque),
+`kesh-db/tests` (`supplier_invoices_draft.rs`, au besoin d'autres de la campagne), `kesh-report/tests` (seulement si la
+campagne le montre), `frontend` (seulement des `*.test.ts` ou specs que la campagne fait rougir ; jamais
+`supplier-internal-number.spec.ts`), `docs/testing.md`. Le seuil de cinq modules de la règle de splitting n'est donc pas
+le signal ici ; le signal est le **volume** (D2 : la liste des rouges n'est connue qu'après la campagne) et
+l'**échéance**. **Déclaration de découpage** : si la campagne trouve plus de
+quinze fichiers à corriger, ou demande une ligne de production (D5 : alors une issue, pas un correctif ici), la story se
+**découpe** — 73-2a (campagne de 2027, échéance 2026-12-31 : AC1 à AC5, AC7) et 73-2b (instant antérieur, AC6, et
+mutations de #1127, AC8 et AC9 ; sans échéance) — sans cycle de dépendance : 73-2b part de `main` ou de 73-2a fusionnée,
+au choix, ses fichiers (les neuf montages, `jour_suisse_nuit_e2e.rs`) ne recoupant ceux de 73-2a que si la campagne y
+trouve un rouge. AC10 à AC12 valent pour les deux. Le signal se déclare au Project Lead avec le constat au Change
 Log.
 
 ### Fichiers communs
@@ -303,3 +414,49 @@ Axes à exercer et déclarer **exercés/non exercés** : la lecture de chaque co
 `\b2026\b` sur les tests touchés, du jeton `KF-2026` et de `2027-01-01`) ; l'absence de toute ligne de production ;
 **le manuel** (`docs/manual/`, PDF compris, aplati par `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) : aucun contrôle
 visible n'est touché, le grep doit le **confirmer**, non le supposer.
+
+## Validation P1
+
+*2026-12-01, `bmad-create-story validate`, contexte frais (Opus), lecture seule du code : ni `cargo`, ni `faketime`, ni
+`docker`, ni commande `gh` qui écrit. Code lu sur `main` à `0865ab9f7` et sur la tête de la branche (`cf05d21f1` pour le
+code) ; branche de la 71-2a lue à `origin/story/71-2a-textes-titres-coque`.*
+
+**Décompte : 0 CRITICAL, 2 HIGH, 3 MEDIUM, 4 LOW**, tous remédiés dans la fiche.
+
+| # | Sévérité | Finding | Preuve lue | Remède |
+|---|---|---|---|---|
+| V1-1 | HIGH | Le « rouge réel au 2027-01-01 » de `supplier-internal-number.spec.ts:241` n'en est pas un : sur `main`, l'aperçu est figé sur 2026 dans le code de production, la spec est verte en 2027. L'ancienne AC7 (spec à l'année du jour) aurait **créé** ce rouge, et un conflit avec la 71-2a, qui corrige aperçu et spec ensemble (#1196). | `+page.svelte:215`, `:229`, `:236` sur `main` ; `+page.svelte:43`, spec `:241-243` sur la branche de la 71-2a (`177ad1584`) | § *Constats* réécrit ; AC7 réécrite (fichier non touché) ; tâches 1 et 3, tableau de classement, Hors périmètre |
+| V1-2 | HIGH | Le tableau des mutations de #1127 était périmé : depuis les Stories 53-6a et 63-1, aucune annulation ne lit plus le jour (M7-a à M7-c sans objet, les tests le disent) ; le rang 5 (M3-f) est inatteignable en production (#1759) ; M7-d confondait la contre-passation directe (site 5, M3 déjà jouée) avec M7 ; `bank_accounts.rs:2323` et `onboarding.rs:271` sont des sites 35-5b, hors de #1127 ; `unlock_books` n'était pas distingué de `lock_books`. | `settlement_cancellation.rs:67-73`, `:110-113` ; `jour_suisse_nuit_e2e.rs:661`, `:683`, `:701-702`, `:735-737` ; `CancellationDating::Today(` hors tests seulement à `journal_entries.rs:4010` ; fiche 35-5a, tableau des sites | § *#1127* (tableau des sites 1-8 et 17), § *Les mutations à jouer* (sept lignes : sites 1, 2, 3, 4, 7, 8, 17), AC8, AC9 |
+| V1-3 | MEDIUM | L'« inventaire clos » est une liste de formes (littéral **et** lecture du jour dans le fichier), non l'ensemble clos des sites qui ne résolvent pas : le juge du jour est le plus souvent le serveur. Décomptes non reproductibles (commandes absentes) ; angles morts non nommés. | contre-exemple `supplier-invoice-draft-cycle.spec.ts` (`:522`, sans lecture du jour) ; 21 `#[ignore]` ; recomptes 133/85, 28/26/19, 28 dont 5 | section retitrée, ensemble clos = rouges de la campagne, commandes et chiffres écrits, trois angles morts assumés |
+| V1-4 | MEDIUM | « 17 fichiers postérieurs à la campagne » : 20 fichiers ajoutés depuis `v0.18.0` passent le même filtre (trois omis), 35 ajoutés portent un littéral, 81 modifiés portent aussi des tests jamais joués sous 2027. | `git diff --diff-filter=A/M v0.18.0 HEAD` (commandes en § *Constats*) | paragraphe réécrit, AC3 par commande |
+| V1-5 | MEDIUM | AC4 ne désignait pas le préchargement : il existe hors dépôt (`kesh-gate-logs/e36-7/date-decalee-36-7.mjs`) et lit `KESH_TEST_INSTANT_JS`, non `KESH_TEST_INSTANT` ; écrit d'après la fiche, un préchargement neuf pouvait rester sans effet, et le tableau disait Vitest « non joué » par la 36-7a, alors qu'il l'a été (3 709 verts). | `date-decalee-36-7.mjs:5`, `ac6-vitest-A2027.log` | AC4 nomme le fichier, la variable, `mem-guard` et une sonde positive ; tableau corrigé |
+| V1-6 | LOW | « Cinq modules, borne atteinte » : des fichiers de test ne font pas un module au sens du `CLAUDE.md`. | `CLAUDE.md` § *La passe ciblée* | § *Modules touchés* réécrit ; déclaration de découpage gardée, sur le volume et l'échéance |
+| V1-7 | LOW | Renvoi à une section « § *Méthode de preuve* » qui n'existe pas. | grep de la fiche | renvoi à D2 et D3 |
+| V1-8 | LOW | Lignes des neuf tests de l'instant antérieur absentes pour six d'entre eux ; un voisin (`…_legacy_reversal_dated_today`, `:1799`) à la même date fixe non mentionné. | lecture des huit fichiers | lignes écrites, voisin signalé, relecture à l'étape 0 gardée |
+| V1-9 | LOW | AC9 exigeait un rouge « à chaque assertion », y compris celles qui ne portent aucune date (statut HTTP). | `jour_suisse_nuit_e2e.rs:641-655` | AC9 : chaque assertion qui porte une date ou un exercice |
+
+**Vérifié sans finding** : les numéros de ligne des sites de production de #1127 sur `main` (`bank_accounts.rs:1433`,
+`:1708`, `:2323`, `opening_balances.rs:284`, `:684`, `onboarding.rs:271`, `:1048`, `journal_entries.rs:577` : tous justes) ;
+les lignes de `docs/testing.md` citées (`:119`, `:121`, `:123`, `:124`, `:134`, `:135`) ; `KESH_TEST_INSTANT`
+(`kesh-core/src/horloge.rs:30`, `tests/support/jour.rs`), `faketime` (`/usr/bin/faketime`, libfaketime 0.9.10),
+`cargo-nextest` (`~/.cargo/bin`), `pin-clock.test-helper.ts`, `common/horloge.rs`, `horloge-sonde.spec.ts` existent ;
+les recettes de la 36-7a sont praticables sous `mem-guard` (archive construite sous `mem-guard`, `faketime` en dernier,
+`timeout` : `kesh-gate-logs/e36-7/ac4-36-7a.sh:31-38`, `e2e-36-7a.sh:9-23`) ; les trois sites « à prouver » des imports
+(`paypal_import_e2e.rs:1152`, `stripe_import_e2e.rs:1102`, `wise_import_e2e.rs:1389`) ; la reprise de la 48-5 (aucune
+fiche propre, `sprint-status.yaml` : `ready-for-dev`) et de la 36-7b (`superseded`), passage de la 48-5 en `superseded`
+à la clôture seulement.
+
+**Axes exercés** : la correction du constat 71-2a (branche lue) ; l'inventaire contre le symptôme, un grep par couche
+(Rust `tests/`, Vitest, E2E) refait et comparé ; les fichiers postérieurs à `v0.18.0` ; l'existence des trois mécanismes
+au code, dans `docs/testing.md` et dans les journaux de la 36-7a, et leur emploi sous `mem-guard` ; les sites de #1127
+contre la fiche 35-5a et le code actuel (Stories 53-6a, 63-1) ; les lignes citées ; les modules et le découpage ; la
+reprise de la 48-5 et de la 36-7b.
+
+**Axes non exercés** : aucune exécution (interdite) — ni le rejeu des neuf rouges, ni la campagne, ni les mutations : les
+décomptes de rouges restent ceux de la fiche d'origine ; le contenu des 168 fichiers Vitest non épinglés et des 23 specs E2E
+à littéral sans lecture du jour n'a pas été lu site par site (laissé à la campagne, D2) ; la compatibilité de `faketime`
+avec `mem-guard` n'est établie que par les journaux de la 36-7a, non rejouée ; le manuel (`docs/manual/`) n'a pas été
+grepé : la story ne touche aucun texte visible, l'axe revient à la revue de code.
+
+**Verdict** : des findings HIGH et MEDIUM ont été rendus ; remédiés dans la fiche, ils appellent une **passe P2** (contexte
+frais, Sonnet) avant `ready-for-dev`. Statut maintenu à `drafted`.

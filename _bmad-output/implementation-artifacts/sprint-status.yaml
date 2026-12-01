@@ -1394,5 +1394,5 @@ development_status:
   # Epic 73: Corrections, suite (ouvert le 2026-12-01 ; point jeudi 2026-12-03 au soir : release du 4.12 ou intermédiaire)
   epic-73: backlog
   73-1-reponses-perdues: backlog  # #984, #986, #1356, #1404 (P2)
-  73-2-tests-dates-2026: drafted  # fiche rédigée le 2026-12-01 ; #1125, #1127 ; échéance réelle 2026-12-31
+  73-2-tests-dates-2026: drafted  # fiche rédigée le 2026-12-01 ; validation P1 (Opus) 0/2/3/4 remédiée dans la fiche, P2 à lancer ; #1125, #1127 ; échéance réelle 2026-12-31
   epic-73-retrospective: optional
