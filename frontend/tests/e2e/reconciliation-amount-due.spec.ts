@@ -63,9 +63,12 @@ async function login(page: Page): Promise<void> {
 	await expect(page).toHaveURL('/');
 }
 
-/** Un montant en centimes, au format du backend (`Decimal::normalize`). */
+/**
+ * Un montant en centimes, tel que l'écran l'affiche (Story 71-2b, #1020) : deux décimales,
+ * apostrophe typographique (U+2019) des milliers — le serveur envoie `Decimal::normalize`.
+ */
 function normalized(cents: number): string {
-	return String(cents / 100);
+	return (cents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, '’');
 }
 
 /**

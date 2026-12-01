@@ -812,12 +812,12 @@
 											internalNumber: p.candidates[0].internalNumber,
 											supplierInvoiceNumber: p.candidates[0].invoiceNumber,
 										})}
-										({formatAmountString(p.candidates[0].invoiceAmount)})
+										({formatAmountString(p.candidates[0].invoiceAmount ?? '')})
 									</span>
 								{:else}
 									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
 										{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
-										({formatAmountString(p.candidates[0].invoiceAmount)}{#if p.candidates[0].invoiceTotalTtc}
+										({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
 											<span data-testid="candidate-top-1-amount-due-of"
 												>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {
 													total: formatAmountString(p.candidates[0].invoiceTotalTtc),
