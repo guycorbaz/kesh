@@ -4759,3 +4759,8 @@ settings-email-test-outcome-unknown = Das Ergebnis des Tests ist unbekannt: Die 
 settings-email-test-rate-limited = Ein Test wurde soeben gesendet; warten Sie etwa dreissig Sekunden, bevor Sie es erneut versuchen.
 settings-email-test-error-generic = Der Test konnte nicht verarbeitet werden: Es wird kein Ergebnis behauptet. Versuchen Sie es erneut oder lesen Sie das Protokoll von Kesh.
 tooltip-smtp-not-configured = Der E-Mail-Versand ist nicht konfiguriert (KESH_SMTP_*-Variablen) — siehe Administratorhandbuch.
+
+# Epic 75 — Story 75-2 (#1354) : eine verlorene Antwort auf « Rechnung erstellen » (Kundenrechnung)
+invoice-form-unknown-outcome = Die Erstellung ist möglicherweise gelungen. Prüfen Sie in der Liste, ob die Rechnung existiert, bevor Sie sie erneut erfassen.
+invoice-form-unknown-outcome-link = Rechnungen dieses Kunden anzeigen
+invoice-form-resume-entry = Geprüft, sie existiert nicht — Eingabe fortsetzen

@@ -4840,3 +4840,8 @@ settings-email-test-outcome-unknown = Le résultat de l'essai est inconnu : l'e-
 settings-email-test-rate-limited = Un essai vient d'être envoyé ; patientez une trentaine de secondes avant de recommencer.
 settings-email-test-error-generic = L'essai n'a pas pu être traité : aucun résultat n'est affirmé. Réessayez, ou consultez le journal de Kesh.
 tooltip-smtp-not-configured = L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.
+
+# Epic 75 — Story 75-2 (#1354) : une réponse perdue à « Créer la facture » (facture client)
+invoice-form-unknown-outcome = La création a peut-être abouti. Vérifiez dans la liste si la facture existe avant de la saisir de nouveau.
+invoice-form-unknown-outcome-link = Voir les factures de ce client
+invoice-form-resume-entry = J’ai vérifié, elle n’existe pas — reprendre la saisie

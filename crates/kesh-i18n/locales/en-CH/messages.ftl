@@ -4765,3 +4765,8 @@ settings-email-test-outcome-unknown = The result of the test is unknown: the e-m
 settings-email-test-rate-limited = A test has just been sent; wait about thirty seconds before trying again.
 settings-email-test-error-generic = The test could not be processed: no result is asserted. Try again, or read the Kesh log.
 tooltip-smtp-not-configured = E-mail sending is not configured (KESH_SMTP_* variables) — see the administrator manual.
+
+# Epic 75 — Story 75-2 (#1354): a lost response to "Create invoice" (customer invoice)
+invoice-form-unknown-outcome = The creation may have succeeded. Check in the list whether the invoice exists before entering it again.
+invoice-form-unknown-outcome-link = See this customer's invoices
+invoice-form-resume-entry = I checked, it does not exist — resume the entry

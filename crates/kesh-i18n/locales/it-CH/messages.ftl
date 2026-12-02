@@ -4760,3 +4760,8 @@ settings-email-test-outcome-unknown = L'esito della prova è sconosciuto: l'e-ma
 settings-email-test-rate-limited = Una prova è appena stata inviata; attendere una trentina di secondi prima di riprovare.
 settings-email-test-error-generic = La prova non ha potuto essere elaborata: nessun esito è affermato. Riprovare, o consultare il giornale di Kesh.
 tooltip-smtp-not-configured = L'invio di e-mail non è configurato (variabili KESH_SMTP_*) — vedere il manuale dell'amministratore.
+
+# Epic 75 — Story 75-2 (#1354) : una risposta persa a « Crea la fattura » (fattura cliente)
+invoice-form-unknown-outcome = La creazione potrebbe essere riuscita. Verifica nell'elenco se la fattura esiste prima di inserirla di nuovo.
+invoice-form-unknown-outcome-link = Vedere le fatture di questo cliente
+invoice-form-resume-entry = Ho verificato, non esiste — riprendere l'inserimento

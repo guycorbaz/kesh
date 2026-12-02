@@ -7,6 +7,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { Plus, Trash2, Package, MessageSquareText, ArrowUp, ArrowDown } from '@lucide/svelte';
@@ -42,6 +43,9 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 
+	// Story 75-2 (#1354) — l'avis d'issue inconnue : le composant de la facture fournisseur,
+	// réemployé tel quel (texte, lien dans un nouvel onglet, boutons passés par l'appelant).
+	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
 	import ContactPicker from './ContactPicker.svelte';
 	import ProductPicker from './ProductPicker.svelte';
 	import { getVatRates } from '$lib/features/vat-rates';
@@ -273,6 +277,20 @@
 	);
 
 	let submitting = $state(false);
+	/**
+	 * Story 75-2 (#1354, D2) — l'issue de la CRÉATION est inconnue : la réponse à `createInvoice`
+	 * ne parvient pas (délai, coupure, 5xx, erreur brute), la facture a peut-être été créée. La
+	 * saisie est figée sans rien vider, « Créer la facture » est retiré, `onSubmit` rend la main ;
+	 * seul « J'ai vérifié, elle n'existe pas — reprendre la saisie » lève le gel (`resumeEntry`).
+	 */
+	let unknownOutcome = $state(false);
+	/** Le client ENVOYÉ avec la création perdue (D4) : `selectedContact` a pu changer pendant le vol. */
+	let lostContactId = $state<number | null>(null);
+	/**
+	 * Story 75-2 (D3) — l'envoi a abouti (création ou modification) : il reste fermé jusqu'au départ
+	 * de la page, `goto` n'étant pas attendu ; le `finally` ne remet `submitting` à faux que si faux.
+	 */
+	let created = $state(false);
 	let errorMsg = $state<string>('');
 	let productPickerOpen = $state(false);
 	let conflictOpen = $state(false);
@@ -472,6 +490,8 @@
 	});
 
 	function onContactSelect(c: ContactResponse) {
+		// Story 75-2 (D2) : gelé (issue inconnue), aucun geste n'écrit la saisie.
+		if (unknownOutcome) return;
 		// Story 48-13 (D1) : le choix jette la réponse tardive du chargement initial.
 		contactGen++;
 		selectedContact = c;
@@ -489,6 +509,7 @@
 	}
 
 	function addFreeLine() {
+		if (unknownOutcome) return;
 		lines.push({
 			lineType: 'priced',
 			description: '',
@@ -511,6 +532,7 @@
 	 * type ne change plus : on la supprime et on en ajoute une autre.
 	 */
 	function addCommentLine() {
+		if (unknownOutcome) return;
 		lines.push({
 			lineType: 'comment',
 			description: '',
@@ -523,6 +545,7 @@
 	}
 
 	function onProductSelect(p: ProductResponse) {
+		if (unknownOutcome) return;
 		lines.push({
 			lineType: 'priced',
 			description: p.name,
@@ -548,7 +571,7 @@
 	 * ou un rechargement : la charge envoyée et l'écran ne doivent pas diverger (revue P1 de la 49-2).
 	 */
 	function removeLine(i: number) {
-		if (submitting || conflictOpen || reloading) return;
+		if (submitting || conflictOpen || reloading || unknownOutcome) return;
 		lines.splice(i, 1);
 	}
 
@@ -571,7 +594,7 @@
 	 * bouton de la ligne déplacée, ou sur l'autre si celui-ci est devenu désactivé.
 	 */
 	async function moveLine(i: number, sens: -1 | 1) {
-		if (submitting || conflictOpen || reloading) return;
+		if (submitting || conflictOpen || reloading || unknownOutcome) return;
 		const cible = i + sens;
 		if (i < 0 || i >= lines.length || cible < 0 || cible >= lines.length) return;
 		const key = lines[i]._uiKey;
@@ -733,6 +756,8 @@
 			notifyError('Veuillez d\'abord résoudre le conflit de version avant de ré-enregistrer');
 			return;
 		}
+		// Story 75-2 (D2, D3) : issue inconnue ou envoi abouti — rien ne repart, avant tout `await`.
+		if (unknownOutcome || created) return;
 		// Positionner submitting EN PREMIER pour fermer la fenêtre de double-submit
 		// (clics rapides avant que la propagation $state n'atteigne le disabled du bouton).
 		if (submitting) return;
@@ -805,30 +830,34 @@
 			}
 			payloadLines.push(ligneAEnvoyer({ ...lines[i], unitPrice: prix.payload }));
 		}
+		// Story 75-2 (D3, V2-4) : `payload` se construit avant le `try` — le `catch` de la création
+		// en lit `contactId` (le client ENVOYÉ, D4). `selectedContact` est non nul ici (`validateClient`).
+		const payload: CreateInvoiceRequest = {
+			contactId: selectedContact!.id,
+			date,
+			dueDate: dueDate || null,
+			paymentTerms: paymentTerms.trim() || null,
+			projectId,
+			lines: payloadLines,
+		};
+		// Story 75-2 (D3) : le `try` ne couvre que l'appel d'écriture ; `notifySuccess` et `goto`
+		// en sortent, pour qu'une exception levée là ne se lise pas « issue inconnue ».
+		let savedId = 0;
 		try {
-			const payload: CreateInvoiceRequest = {
-				contactId: selectedContact!.id,
-				date,
-				dueDate: dueDate || null,
-				paymentTerms: paymentTerms.trim() || null,
-				projectId,
-				lines: payloadLines,
-			};
 			if (invoice) {
 				const req: UpdateInvoiceRequest = { ...payload, version: invoice.version };
-				const updated = await updateInvoice(invoice.id, req);
-				notifySuccess('Facture modifiée');
-				// Review P5 : rediriger vers la vue détail pour exposer le bouton
-				// « Valider » aux comptables/admins (Scope §9 — validation depuis
-				// l'écran d'édition après sauvegarde draft).
-				goto(`/invoices/${updated.id}`);
+				savedId = (await updateInvoice(invoice.id, req)).id;
 			} else {
-				const created = await createInvoice(payload);
-				notifySuccess('Facture créée');
-				goto(`/invoices/${created.id}`);
+				savedId = (await createInvoice(payload)).id;
 			}
+			created = true;
 		} catch (err) {
-			if (isApiError(err)) {
+			if (!invoice && isSettlementOutcomeUnknown(err)) {
+				// Story 75-2 (D2, D4, D5) : la facture a peut-être été créée. Ni message ni
+				// notification (l'avis suffit), aucune relecture automatique : l'utilisateur juge.
+				lostContactId = payload.contactId;
+				unknownOutcome = true;
+			} else if (isApiError(err)) {
 				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT' && invoice) {
 					// Modale dédiée — la spec (T4.3) requiert un dialog avec bouton
 					// de rechargement, pas un simple toast.
@@ -842,8 +871,27 @@
 				notifyError(errorMsg);
 			}
 		} finally {
-			submitting = false;
+			// Après un succès l'envoi reste fermé (D3) : `goto` n'est pas attendu.
+			if (!created) submitting = false;
 		}
+		if (created) {
+			// Un lancer synchrone ici est consigné, il ne rouvre rien (D3, V2-1).
+			try {
+				notifySuccess(invoice ? 'Facture modifiée' : 'Facture créée');
+				// Review P5 : rediriger vers la vue détail pour exposer le bouton
+				// « Valider » aux comptables/admins (Scope §9 — validation depuis
+				// l'écran d'édition après sauvegarde draft).
+				goto(`/invoices/${savedId}`);
+			} catch (err) {
+				console.error('InvoiceForm : sortie du succès', err);
+			}
+		}
+	}
+
+	/** Story 75-2 (D2) — « J'ai vérifié, elle n'existe pas » : lève le gel, rien n'est envoyé ni vidé. */
+	function resumeEntry() {
+		unknownOutcome = false;
+		lostContactId = null;
 	}
 
 	async function reloadFromServer() {
@@ -928,6 +976,14 @@
 		</div>
 	{/if}
 
+	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
+	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
+	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
+	<fieldset
+		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
+		disabled={unknownOutcome}
+		data-testid="invoice-fields"
+	>
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-contact">Contact</label>
@@ -1037,7 +1093,7 @@
 		<!-- Story 49-2 (D2) — la cellule d'actions d'une ligne, écrite une fois : monter, descendre,
 		     supprimer. Rendue par la rangée de texte comme par la rangée chiffrée. -->
 		{#snippet actionsDeLigne(line: LineState, i: number)}
-			{@const verrouille = submitting || conflictOpen || reloading}
+			{@const verrouille = submitting || conflictOpen || reloading || unknownOutcome}
 			<div class="flex gap-0.5">
 				<Button
 					type="button"
@@ -1249,7 +1305,7 @@
 				<Plus class="h-4 w-4" aria-hidden="true" />
 				Ligne libre
 			</Button>
-			<Button type="button" variant="outline" onclick={() => (productPickerOpen = true)}>
+			<Button type="button" variant="outline" onclick={() => { if (!unknownOutcome) productPickerOpen = true; }}>
 				<Package class="h-4 w-4" aria-hidden="true" />
 				Depuis catalogue
 			</Button>
@@ -1266,16 +1322,46 @@
 			</Button>
 		</div>
 	</div>
+	</fieldset>
+
+	{#if unknownOutcome}
+		<SupplierInvoiceNotice
+			testid="invoice-unknown-outcome"
+			text={i18nMsg(
+				'invoice-form-unknown-outcome',
+				'La création a peut-être abouti. Vérifiez dans la liste si la facture existe avant de la saisir de nouveau.',
+			)}
+			link={{
+				href: `/invoices?contactId=${lostContactId}&sortBy=CreatedAt&sortDirection=Desc`,
+				label: i18nMsg('invoice-form-unknown-outcome-link', 'Voir les factures de ce client'),
+				testid: 'invoice-unknown-outcome-link',
+			}}
+		>
+			<button
+				type="button"
+				class="rounded border px-3 py-1 text-sm"
+				data-testid="invoice-resume-entry"
+				onclick={() => resumeEntry()}
+			>
+				{i18nMsg(
+					'invoice-form-resume-entry',
+					'J’ai vérifié, elle n’existe pas — reprendre la saisie',
+				)}
+			</button>
+		</SupplierInvoiceNotice>
+	{/if}
 
 	<div class="flex justify-end gap-2">
 		<Button type="button" variant="outline" onclick={() => goto('/invoices')}>Annuler</Button>
+		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"
-			disabled={submitting || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0}
+			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
 			{invoice ? 'Enregistrer' : 'Créer la facture'}
 		</Button>
+		{/if}
 	</div>
 </form>
 
