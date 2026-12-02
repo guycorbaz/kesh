@@ -1,6 +1,6 @@
 CI Test Company
 Bilan
-Période : 01.01.2026  31.12.2026
+Période : 01.01.2026  31.12.2026
 Actifs
 1000
 Caisse CI

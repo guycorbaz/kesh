@@ -1362,7 +1362,18 @@ const ATTENDU = {
 	// Reprise de main à c9a40abf7 (l'Epic 47 fusionné, #1796) dans epic/56-liens-de-compte-v2 (2026-12-01) : les deux
 	// côtés gardés ; 4080 (main, Epic 47 compris) + 10 (Epic 56 : 3985 → 3994, puis l'avis du cours vide) = **4090**,
 	// à confirmer par la garde (`$GATE_LOGS/s56-dev2/main-c9a4/`).
-	sitesTotal: 4090,
+	// Story 71-4 (#1232, #1419, #1048) : **4071 → 4074** (+3, un site chacun : le libellé « Contact » de
+	// `InvoiceForm` par `invoice-form-contact`, la phrase d'arrondi sans compte désigné
+	// `reconciliation-group-rounding-pending`, le refus du solde nul `bank-accounts-opening-preview-zero-row`),
+	// relevé par la garde (« expected 4074 to be 4071 ») ; `sitesNonResolus` inchangé.
+	// Story 71-2a (#1788, #1585, #1108) : **4074 → 4095** (+21, un site chacun : la coque +8 — trois rôles, le
+	// repli « Utilisateur », « Langue », « Mode : », « Se déconnecter », l'`aria-label` de la barre latérale ;
+	// onze `<title>` de page, dont `sends/[id]` à deux appels, +12 ; la jointure du rapport de rappels +1),
+	// relevé par la garde (« expected 4095 to be 4074 ») ; `sitesNonResolus` inchangé. Périmètre : de
+	// la base de la branche (4074) à sa tête.
+	// Fusion de l'Epic 71 dans release/2026-12-02 (2026-12-02) : les deux côtés gardés ; 4090 (main, Epics 47 et 56)
+	// + 24 (Epic 71 : 4071 → 4095) = **4114**, à confirmer par la garde.
+	sitesTotal: 4114,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

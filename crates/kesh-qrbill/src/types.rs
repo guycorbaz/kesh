@@ -406,6 +406,15 @@ pub enum QrBillError {
     InvalidIban(String),
     #[error("QR-IBAN invalide: {0}")]
     InvalidQrIban(String),
+    /// IBAN **bien formé** d'un pays que la QR-facture n'admet pas (seuls CH et LI
+    /// le sont, SIX 2.2). Porte le code pays. Distinct de [`Self::InvalidIban`] :
+    /// l'IBAN n'est pas « invalide », il n'est pas admis ici (#1102).
+    #[error("IBAN d'un pays non admis: {0} (CH/LI uniquement)")]
+    IbanPaysNonAdmis(String),
+    /// QR-IBAN (IID 30000-31999) fourni sans référence QRR : combinaison interdite
+    /// par SIX 2.2 §3.3. Distinct de [`Self::InvalidIban`] (#1102).
+    #[error("QR-IBAN fourni sans référence QRR — combinaison interdite SIX §3.3")]
+    QrIbanSansReference,
     #[error("Référence QRR invalide: {0}")]
     InvalidQrr(String),
     #[error("Champ {field} trop long (max {max}, got {got})")]

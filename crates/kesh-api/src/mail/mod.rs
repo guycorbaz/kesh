@@ -86,7 +86,7 @@ pub trait Mailer: Send + Sync {
     /// - `locale` : langue de l'installation (DC10 — pas de locale per-utilisateur).
     ///
     /// Le sujet/corps sont rendus via Fluent (`email-password-reset-subject` /
-    /// `email-password-reset-body`). En cas d'échec → [`AppError::SmtpSendFailed`]
+    /// `email-password-reset-body`). En cas d'échec → [`AppError::SmtpSendFailed`] ou [`AppError::SmtpSendTimeout`]
     /// (loggée ; côté 17-4c le flux forgot-password est fire-and-forget, l'erreur
     /// n'atteint jamais le client — anti-énumération DC4).
     fn send_password_reset<'a>(
@@ -97,10 +97,18 @@ pub trait Mailer: Send + Sync {
     ) -> MailFuture<'a>;
 
     /// Envoie un e-mail métier générique (objet + corps fournis, pièce jointe
-    /// optionnelle — Story 20-3b1). Échec → [`AppError::SmtpSendFailed`],
+    /// optionnelle — Story 20-3b1). Échec → [`AppError::SmtpSendFailed`] ou, à l'échéance de Kesh,
+    /// [`AppError::SmtpSendTimeout`],
     /// remontée au client par l'appelant (contrairement au recovery
     /// fire-and-forget).
     fn send_email<'a>(&'a self, email: &'a OutgoingEmail) -> MailFuture<'a>;
+
+    /// Story 71-1a (#1784, D3) — le budget d'un lot de rappels, mesuré depuis le début de la
+    /// boucle : au-delà, les factures restantes ne sont pas tentées. Défaut
+    /// [`echeance::ECHEANCE_LOT`] ; `SmtpMailer` lit celui de ses échéances (injectable au test).
+    fn budget_de_lot(&self) -> std::time::Duration {
+        echeance::ECHEANCE_LOT
+    }
 
     /// Story 66-1a (#1771, F7) — l'e-mail d'essai de l'Administrateur, par **le même
     /// transport** que les factures, en deux phases sous l'échéance de Kesh : connexion de

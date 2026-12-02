@@ -655,7 +655,7 @@ invoices-format-error-bad-chars = Le format contient des caractères non autoris
 invoices-format-error-bad-padding = Padding {"{"}SEQ:{ $n }{"}"} invalide — doit être entre 1 et { $max }
 invoices-format-error-unknown-placeholder = Placeholder inconnu : {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = Le format doit contenir au moins un placeholder reconnu ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = Le format générerait un numéro de { $len } caractères (max { $max })
+invoices-format-error-rendered-too-long = Le format générerait un numéro de { $len } octets (max { $max })
 invoice-new-title = Nouvelle facture
 invoice-edit-title = Modifier la facture
 invoice-edit-forbidden = Votre rôle ne permet pas de modifier une facture.
@@ -759,7 +759,7 @@ invoices-format-error-no-seq = Le format doit contenir un compteur ({"{"}SEQ{"}"
 invoices-format-error-unmatched-brace = Accolade non appariée dans le format
 settings-invoicing-credit-note-format-label = Format des avoirs
 settings-invoicing-credit-note-format-help = Mêmes placeholders que le format de numérotation des factures ; le compteur est obligatoire. S'applique aux avoirs à venir : ceux déjà émis ne changent pas.
-settings-invoicing-format-preview = Aperçu
+settings-invoicing-format-preview-label = Aperçu :
 settings-invoicing-receivable-account = Compte créance client (Actif)
 settings-invoicing-payable-account = Compte créanciers (Passif)
 settings-invoicing-account-archived = (archivé)
@@ -1624,7 +1624,7 @@ bank-import-csv-errors-no-profile-match = Aucun profil bancaire ne matche ce fic
 bank-import-csv-errors-unsupported-encoding = Encoding du fichier non supporté (UTF-8 ou ISO-8859-1 attendu).
 bank-import-csv-errors-encoding-mismatch = L'encoding détecté diffère du profil. Confirmez via confirmEncodingMismatch=true.
 bank-import-csv-errors-partial-failure = Certaines lignes du CSV n'ont pas pu être parsées.
-bank-import-csv-errors-profile-invalid = Profil bancaire invalide.
+bank-import-csv-errors-profile-invalid = Profil bancaire invalide : { $reason }
 bank-import-csv-errors-profile-duplicate = Un profil avec ce nom de banque existe déjà.
 bank-import-csv-errors-profile-misconfigured = Profil bancaire mal configuré.
 bank-import-csv-errors-empty-file = Fichier CSV vide ou aucune ligne de données.
@@ -2810,7 +2810,7 @@ api-keys-toast-copy-failed = Copie impossible — sélectionnez et copiez manuel
 api-keys-toast-revoke-success = Clé révoquée.
 
 # Story 17-4b — Recovery de mot de passe par email (rendu backend, DC10)
-error-smtp-send-failed = L'envoi de l'email a échoué. Réessayez dans quelques instants.
+error-smtp-send-failed = L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.
 
 # Story 20-3b1 — envoi de facture par e-mail
 error-smtp-not-configured = L'envoi d'e-mails n'est pas configuré sur cette instance (variables KESH_SMTP_*).
@@ -4840,3 +4840,21 @@ settings-email-test-outcome-unknown = Le résultat de l'essai est inconnu : l'e-
 settings-email-test-rate-limited = Un essai vient d'être envoyé ; patientez une trentaine de secondes avant de recommencer.
 settings-email-test-error-generic = L'essai n'a pas pu être traité : aucun résultat n'est affirmé. Réessayez, ou consultez le journal de Kesh.
 tooltip-smtp-not-configured = L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048) : avis du règlement groupé et du solde d'ouverture ---
+reconciliation-group-rounding-pending = Arrondi de { $amount } : il sera passé au compte d’arrondi dès que celui-ci sera désigné.
+bank-accounts-opening-preview-zero-row = Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = L'IBAN du compte bancaire principal est un IBAN étranger (« { $pays } ») : la QR-facture n'admet que la Suisse (CH) et le Liechtenstein (LI). Corrigez-le dans Administration → Comptes bancaires.
+invoice-pdf-error-iban-is-qr-iban = L'IBAN du compte bancaire principal est un QR-IBAN : saisissez-le dans le champ QR-IBAN du compte, non dans le champ IBAN (Administration → Comptes bancaires).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108) : coque traduite, jointure du rapport des rappels ---
+layout-user-fallback = Utilisateur
+layout-language-label = Langue
+layout-mode-label = Mode : { $mode }
+layout-logout = Se déconnecter
+layout-nav-label = Navigation principale
+layout-role-admin = Admin
+layout-role-comptable = Comptable
+layout-role-consultation = Consultation
+reminders-error-pdf-with-message = { $label } : { $message }
