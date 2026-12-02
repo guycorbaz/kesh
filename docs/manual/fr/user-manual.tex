@@ -1842,6 +1842,7 @@ Le numéro de facture est généré automatiquement selon un pattern configurabl
     \item Pattern par défaut : \texttt{F-\{YEAR\}-\{SEQ:04\}} (ex. F-2026-0042).
     \item Le pattern s'écrit avec \texttt{\{YEAR\}} (l'année de début de l'exercice), \texttt{\{FY\}} (le nom de l'exercice), \texttt{\{SEQ\}} ou \texttt{\{SEQ:NN\}} (le compteur, sur NN chiffres au moins, de 1 à 10), et du texte limité aux lettres de A à Z sans accent, aux chiffres, à \texttt{-}, \texttt{\_}, \texttt{/}, \texttt{.}, \texttt{\#} et \texttt{:}, à l'espace et à la tabulation : par exemple \texttt{INV-\{YEAR\}-\{SEQ:03\}}. Le mois et la société n'y entrent pas.
     \item \textbf{Le compteur est obligatoire} (\emph{depuis la 0.17.7}) : un pattern sans \texttt{\{SEQ\}} ni \texttt{\{SEQ:NN\}}, comme \texttt{F-\{YEAR\}}, donnerait le même numéro à toutes les factures d'un exercice ; la page le refuse à l'enregistrement. Un pattern \textbf{déjà enregistré} sans compteur n'est pas réécrit par la mise à jour, et il n'empêche pas d'enregistrer les autres réglages : la page l'affiche avec un avertissement, et il suffit d'y ajouter le compteur (par exemple \texttt{F-\{YEAR\}-\{SEQ:04\}}) puis d'enregistrer.
+    \item \textbf{L'aperçu} du format, sur cette page, prend l'\textbf{année du jour, à l'heure de Zurich} ; les numéros réellement émis portent l'\textbf{année de début de l'exercice}. Pour un exercice à cheval sur deux années, les deux peuvent différer : l'aperçu ne dit pas le numéro que recevra la prochaine facture.
     \item Le \textbf{format des avoirs} se règle sur la même page, champ \emph{Format des avoirs} (par défaut \texttt{AV-\{YEAR\}-\{SEQ:04\}}), avec les mêmes placeholders et le même compteur obligatoire. Les numéros déjà attribués ne changent pas.
     \item Le compteur repart à 1 à chaque exercice, alors qu'un numéro ne peut servir qu'une fois dans la société : un pattern doit donc aussi distinguer les exercices --- \texttt{\{FY\}}, ou \texttt{\{YEAR\}} si deux exercices ne commencent jamais la même année. \texttt{FACT\{SEQ\}} donnerait au deuxième exercice un numéro déjà attribué.
     \item \textbf{Un numéro impossible à produire est refusé, sans rien enregistrer} (\emph{depuis la 0.17.7}) : si le pattern donne un numéro trop long (plus de 64 octets : 64 caractères sans accent, moins si le nom d'exercice repris par \texttt{\{FY\}} porte des caractères qui pèsent plus d'un octet : deux pour une lettre accentuée, trois pour « – » ou « € », quatre pour un emoji), reprend un nom d'exercice qui contient une accolade, ou produit un numéro déjà attribué (dans l'exercice, dans un autre, ou sous un format précédent), la validation de la facture --- ou la création de l'avoir --- est refusée (\texttt{NUMBER\_FORMAT\_\allowbreak UNRENDERABLE}) avec un message qui nomme le pattern, l'exercice et la cause, et dit qu'un administrateur doit corriger (\emph{Administration} → \emph{Facturation} ; le nom de l'exercice seulement si le pattern le reprend par \texttt{\{FY\}}). Aucun numéro n'est consommé ; la facture reste un brouillon. Jusqu'à la 0.17.6, ces cas finissaient en « erreur interne ».
@@ -4772,6 +4773,10 @@ pas.
     \item \textbf{Les exports PDF et CSV} du bilan et du compte de résultat montrent la même présentation, le miroir
         comme un compte ordinaire, sans la mention ; le serveur MCP de même ; l'API ajoute à la ligne du miroir la liste
         des comptes d'origine. Un miroir dont aucun compte n'a de solde de sens inverse ne paraît pas.
+    \item \textbf{La ligne d'un compte miroir est en CHF seulement}, quelle que soit la devise de ses comptes
+        d'origine (\S\ref{sec:rapports-devise}). Quand la seule source en devise d'un rapport passe sur un miroir,
+        l'en-tête «~Devise / CHF~» et la colonne de devise \textbf{disparaissent} du rapport, à l'écran comme en PDF.
+        Le solde en devise du compte d'origine se lit à la balance et au grand livre.
     \item \textbf{La balance des comptes et le grand livre} restent sur les soldes réels : le compte d'origine y
         garde son solde, de sens inverse, et le miroir, qui ne porte aucune écriture, y reste à zéro.
     \item \textbf{L'accueil} lit lui aussi les soldes réels (\S\ref{sec:graphiques-accueil}).
@@ -4984,7 +4989,7 @@ le fichier produit qui vaut présentation des livres.
 
 Dans une société passée en multi-devises (\S\ref{sec:multi-devises}), un compte \textbf{en devise}
 (\S\ref{sec:devise-compte}) se lit aux rapports \textbf{dans les deux devises}~: son montant en CHF,
-comme tout compte, et, à côté, le même montant \textbf{dans sa devise} --- de quoi rapprocher un
+comme tout compte (sauf la ligne d'un compte miroir, en CHF seulement, \S\ref{sec:rapports-miroirs}), et, à côté, le même montant \textbf{dans sa devise} --- de quoi rapprocher un
 compte PayPal ou Wise de son relevé, et contrôler la réévaluation de fin d'exercice. Un compte en CHF
 ne change pas, et une société sans compte en devise voit ses rapports \textbf{comme avant}, à l'écran
 comme en PDF, et ses exports CSV avec les mêmes colonnes (seul l'échappement des cellules de texte,

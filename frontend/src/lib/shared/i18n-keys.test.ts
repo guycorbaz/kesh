@@ -1372,7 +1372,7 @@ const ATTENDU = {
 	// relevé par la garde (« expected 4095 to be 4074 ») ; `sitesNonResolus` inchangé. Périmètre : de
 	// la base de la branche (4074) à sa tête.
 	// Fusion de l'Epic 71 dans release/2026-12-02 (2026-12-02) : les deux côtés gardés ; 4090 (main, Epics 47 et 56)
-	// + 24 (Epic 71 : 4071 → 4095) = **4114**, à confirmer par la garde.
+	// + 24 (Epic 71 : 4071 → 4095) = **4114**.
 	sitesTotal: 4114,
 	sitesNonResolus: 31,
 	relais: 6,
