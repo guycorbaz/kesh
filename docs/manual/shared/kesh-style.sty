@@ -84,6 +84,10 @@
 \definecolor{keshSuccess}{HTML}{16A34A}        % success green
 \definecolor{keshError}{HTML}{DC2626}          % error red
 \definecolor{keshWarning}{HTML}{D97706}        % warning amber
+% Titre des encadrés « Attention » sur fond blanc : D97706 n'y atteint que 3,19:1 ;
+% B45309 (amber-700) atteint 5,02:1, au-dessus du seuil de 4,5:1 (#1782). Le cadre
+% et le fond gardent keshWarning.
+\definecolor{keshWarningText}{HTML}{B45309}    % warning amber, texte
 \definecolor{keshInfo}{HTML}{0EA5E9}           % info sky
 \definecolor{keshText}{HTML}{1E293B}           % main text (slate-800)
 \definecolor{keshTextMuted}{HTML}{64748B}      % muted text (slate-500)
@@ -307,7 +311,7 @@
     leftrule=4pt,
     arc=2pt,
     fonttitle=\sffamily\bfseries,
-    coltitle=keshWarning,
+    coltitle=keshWarningText,
     title=\faExclamationTriangle\ Attention,
     attach boxed title to top left={xshift=10pt, yshift=-2pt},
     boxed title style={colback=white, colframe=keshWarning},
@@ -363,6 +367,44 @@
     itemsep=0.2em,
     parsep=0pt
 }
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Gabarit de section en trois parties (docs/manual/guide-de-redaction.md, § 5)
+%%─────────────────────────────────────────────────────────────────────────────
+%
+% Un concept par \subsection, puis ses trois parties, dans cet ordre :
+%   \keshconcept       (a) ce que c'est, à quoi il sert, ce que Kesh fait ;
+%   \keshmiseenoeuvre  (b) les étapes, en environnement keshetapes ;
+%   \keshregles        (c) les refus, bornes, messages et droits.
+% Les intertitres sont des \subsubsection* : non numérotés, hors de la table des
+% matières et des signets. Un chapitre réécrit n'emploie plus de \subsubsection
+% numéroté ni de \paragraph. Exemple complet : shared/gabarit-section.tex.
+% Les intitulés se redéfinissent par langue (\renewcommand{\keshtitreconcept}{…}).
+\newcommand{\keshtitreconcept}{Ce que c'est}
+\newcommand{\keshtitremiseenoeuvre}{Comment faire}
+\newcommand{\keshtitreregles}{Règles et limites}
+\newcommand{\keshconcept}{\subsubsection*{\keshtitreconcept}}
+\newcommand{\keshmiseenoeuvre}{\subsubsection*{\keshtitremiseenoeuvre}}
+\newcommand{\keshregles}{\subsubsection*{\keshtitreregles}}
+
+% keshetapes — les étapes d'une procédure : liste numérotée, une action par étape,
+% 20 mots au plus. Elle n'hérite pas de \setlist[enumerate,1] : son style est
+% recopié ici.
+\newlist{keshetapes}{enumerate}{1}
+\setlist[keshetapes]{
+    label=\color{keshPrimary}\bfseries\arabic*.,
+    leftmargin=*,
+    topsep=0.4em,
+    itemsep=0.2em,
+    parsep=0pt
+}
+
+% \keshterme{terme}{définition}{termes à éviter} — une entrée du glossaire
+% comptable, dans un environnement description. Le PDF n'imprime que le terme et
+% sa définition ; la troisième colonne (termes séparés par « ; ») est lue par
+% scripts/langage-clair.py (commande glossaire). Elle ne porte aucun terme qu'une
+% garde de textes_coherents.rs interdit (G2, G4, G5, G20, G25, G26).
+\newcommand{\keshterme}[3]{\item[{#1}] #2}
 
 %%─────────────────────────────────────────────────────────────────────────────
 %% Tableaux — style moderne sans bordures lourdes
