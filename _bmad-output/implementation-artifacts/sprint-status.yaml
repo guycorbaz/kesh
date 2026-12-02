@@ -1424,7 +1424,7 @@ development_status:
 
   # Epic 76: Nettoyage, jeudi (ouvert le 2026-12-02 ; coupure jeudi 2026-12-03 au soir)
   epic-76: backlog
-  76-1-roles-page-utilisateurs: backlog  # #1818
+  76-1-roles-page-utilisateurs: drafted  # 2026-12-02 fiche créée ; #1818 (P4) : clés propres users-role-* (D1), l Epic 71 n étant pas dans main
   76-2-mcp-instructions: backlog  # #803
   76-3-mcp-401-id: backlog  # #805
   76-4-manuel-restauration: backlog  # #709
