@@ -109,10 +109,10 @@ test('création coupée après l’écriture : avis, lien vers la liste du clien
 	await expect(page.getByTestId('invoice-form-error')).toHaveCount(0);
 	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 	await expect(page.locator('#invoice-payment-terms')).toBeDisabled();
-	await expect(page.getByTestId('invoice-cancel')).toBeEnabled();
+	await expect(page.getByTestId('invoice-form-cancel')).toBeEnabled();
 	await capture(page, testInfo, '2-issue-inconnue');
 
-	// Entrée dans un champ gelé : rien ne part.
+	// Entrée (le focus est sur le corps de la page, aucun champ n'est actif) : rien ne part.
 	await page.keyboard.press('Enter');
 	await page.waitForTimeout(300);
 	expect(posts).toHaveLength(1);
@@ -146,7 +146,7 @@ test('création coupée après l’écriture : avis, lien vers la liste du clien
 	await capture(page, testInfo, '4-apres-reprise');
 
 	// « Annuler » quitte le formulaire ; la liste du client compte toujours une facture.
-	await page.getByTestId('invoice-cancel').click();
+	await page.getByTestId('invoice-form-cancel').click();
 	await expect(page).toHaveURL(/\/invoices$/);
 	expect(await invoicesOf(page, contactId)).toBe(1);
 });

@@ -1355,7 +1355,7 @@
 	{/if}
 
 	<div class="flex justify-end gap-2">
-		<Button type="button" variant="outline" data-testid="invoice-cancel" onclick={() => goto('/invoices')}>Annuler</Button>
+		<Button type="button" variant="outline" data-testid="invoice-form-cancel" onclick={() => goto('/invoices')}>Annuler</Button>
 		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"

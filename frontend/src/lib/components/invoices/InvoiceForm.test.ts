@@ -2334,7 +2334,7 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 			expect(createInvoiceMock).toHaveBeenCalledTimes(1);
 		});
 
-		it('M8 — après le succès, la saisie reste verrouillée (suppression d’une ligne inactive) jusqu’au départ de la page', async () => {
+		it('M8 — après le succès, les gestes de ligne restent verrouillés jusqu’au départ de la page', async () => {
 			createInvoiceMock.mockResolvedValue({ id: 9 });
 			const { form, container, getByRole } = await monter();
 			await fireEvent.click(getByRole('button', { name: 'Ligne libre' }));

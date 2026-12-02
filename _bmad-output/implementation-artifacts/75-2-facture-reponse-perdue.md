@@ -2,7 +2,7 @@
 
 Status: review
 
-*Fiche rédigée le 2026-12-02 (Sonnet 5.5, `bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-75-2`, branche `story/75-2-facture-reponse-perdue`, partie de l'Epic 75 à **`36ecc85b5`** (lui-même parti de `main` à `34e48cb25`). **Tout le code cité est lu à `36ecc85b5`.** Epic : `planning-artifacts/epic-75-corrections-jeudi.md` ; **coupure jeudi 2026-12-03 au soir**, release visée : celle du vendredi 2026-12-04. **Aucune migration.** Ressources réservées : port **3752**, bases **`kesh_752`** et **`kesh_e2e_752`**, journaux `/home/gcorbaz/devel/kesh-gate-logs/e752/`.*
+*Fiche rédigée le 2026-12-02 (Sonnet 5.5, `bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-75-2`, branche `story/75-2-facture-reponse-perdue`, partie de l'Epic 75 à **`36ecc85b5`** (lui-même parti de `main` à `34e48cb25`). **Tout le code cité est lu à `36ecc85b5`.** Epic : `planning-artifacts/epic-75-corrections-jeudi.md` ; **coupure jeudi 2026-12-03 au soir**, release visée : celle du vendredi 2026-12-04. **Aucune migration.** Ressources réservées : port **3752**, bases **`kesh_752`** et **`kesh_e2e_752`**, journaux `/home/gcorbaz/devel/kesh-gate-logs/e75/75-2/`.*
 
 ## Story
 
@@ -70,7 +70,7 @@ Tous dans `frontend/src/lib/components/invoices/InvoiceForm.svelte` :
 
 ## Tests — un test rouge, puis les mutations
 
-Les tests s'écrivent **avant** le correctif et **rougissent sur `36ecc85b5`** (journal de chaque rouge dans `e752/`).
+Les tests s'écrivent **avant** le correctif et **rougissent sur `36ecc85b5`** (journal de chaque rouge dans `e75/75-2/`).
 
 | Test | AC | Rouge parce que… |
 |---|---|---|
@@ -86,7 +86,7 @@ Les tests s'écrivent **avant** le correctif et **rougissent sur `36ecc85b5`** (
 | « gelé : ajout, catalogue, commentaire, déplacement, suppression, choix du client sans effet » | AC8 | seuls `removeLine`/`moveLine` ignorent `conflictOpen`, aucun ne connaît `unknownOutcome` ; `fireEvent` n'écarte pas une cible `disabled` (V3-1) : sans la garde de chaque fonction, ce test rougit aussi sous M7b |
 | E2E `invoice-create-unknown-outcome.spec.ts` (un parcours ; nom aligné sur `journal-entry-unknown-outcome.spec.ts` et `supplier-invoice-unknown-outcome.spec.ts`, gabarit de ce dernier) : seule la requête `POST /api/v1/invoices` est interceptée (le `GET` des réglages qui la précède passe) ; elle part au serveur (`route.fetch()`), la réponse est jetée (`route.abort()`) ; l'avis paraît ; le lien s'ouvre dans un nouvel onglet (`context.waitForEvent('page')`) et la liste montre **une** facture du client ; « Annuler » quitte le formulaire (aucun bouton « elle existe » : V1-6) ; la liste des factures du client en compte toujours **une** | AC2, AC3 | l'avis n'existe pas |
 
-**Mutations** (chacune doit être **tuée** ; journal `e752/mut/`, fichier **touché après restauration** — binaire périmé sinon) :
+**Mutations** (chacune doit être **tuée** ; journal `e75/75-2/mut/`, fichier **touché après restauration** — binaire périmé sinon) :
 
 | # | Mutation | Test qui doit rougir |
 |---|---|---|
@@ -117,7 +117,7 @@ Règles des migrations (P1 à P8) : sans objet, **aucune migration**.
 
 ## Recette visuelle (AC10)
 
-Contrôles visibles touchés : l'avis, son lien, le bouton de reprise, le bouton « Créer la facture » retiré et la saisie grisée. Captures, thème clair, base de démonstration **jetable** `kesh_e2e_752` (jamais la base du NAS), données factices, dans `/home/gcorbaz/devel/kesh-gate-logs/e752/captures/` : (1) formulaire rempli avant l'envoi ; (2) avis d'issue inconnue, saisie grisée, bouton « Créer la facture » absent ; (3) la liste ouverte par le lien (une seule facture du client) ; (4) après « J'ai vérifié… » : saisie intacte, bouton revenu ; (5) refus ordinaire (422) : message, aucun avis. La réponse perdue se provoque par interception de requête (Playwright `route`), jamais sur une base de production ; chaque prise vérifie d'abord l'état (texte de l'avis lu). Captures jointes au Dev Agent Record et au prompt de la revue.
+Contrôles visibles touchés : l'avis, son lien, le bouton de reprise, le bouton « Créer la facture » retiré et la saisie grisée. Captures, thème clair, base de démonstration **jetable** `kesh_e2e_752` (jamais la base du NAS), données factices, dans `/home/gcorbaz/devel/kesh-gate-logs/e75/75-2/captures/` : (1) formulaire rempli avant l'envoi ; (2) avis d'issue inconnue, saisie grisée, bouton « Créer la facture » absent ; (3) la liste ouverte par le lien (une seule facture du client) ; (4) après « J'ai vérifié… » : saisie intacte, bouton revenu ; (5) refus ordinaire (422) : message, aucun avis. La réponse perdue se provoque par interception de requête (Playwright `route`), jamais sur une base de production ; chaque prise vérifie d'abord l'état (texte de l'avis lu). Captures jointes au Dev Agent Record et au prompt de la revue.
 
 ## Le manuel (`docs/manual/fr/user-manual.tex`)
 
@@ -134,7 +134,7 @@ Le manuel décrit l'écran ; il se met à jour **dans la même story** (`.tex` s
 
 ## Ressources réservées
 
-- Port du backend de test : **3752** ; bases : **`kesh_752`** (gate), **`kesh_e2e_752`** (E2E) ; journaux : `/home/gcorbaz/devel/kesh-gate-logs/e752/` ; verrou `flock …/.gate.lock` pour tout gate lourd ; `scripts/mem-guard.sh` pour tout travail lourd. Le conteneur MariaDB n'est ni redémarré ni recréé par l'agent (`docs/agents-orchestration.md`).
+- Port du backend de test : **3752** ; bases : **`kesh_752`** (gate), **`kesh_e2e_752`** (E2E) ; journaux : `/home/gcorbaz/devel/kesh-gate-logs/e75/75-2/` ; verrou `flock …/.gate.lock` pour tout gate lourd ; `scripts/mem-guard.sh` pour tout travail lourd. Le conteneur MariaDB n'est ni redémarré ni recréé par l'agent (`docs/agents-orchestration.md`).
 - Gates : **ciblé** entre les passes (Vitest du fichier `InvoiceForm.test.ts` ; `lint-i18n-ownership`), **complet** avant tout push et à la clôture (`scripts/test-fast.sh`, `scripts/gate-ci.sh`, frontend `check`, `lint-i18n-ownership`, `test:unit`, `build`, E2E complet ; `KESH_COOKIE_SECURE=false`, `LANG=fr_CH.UTF-8` locale installée). **Le story file n'affirme que ce qui a tourné.**
 - Aucun fichier Rust ne change, sauf les catalogues `.ftl` : les tests Rust ne sont lancés que par le gate complet.
 
@@ -244,17 +244,17 @@ Le manuel décrit l'écran ; il se met à jour **dans la même story** (`.tex` s
 
 **Mutations** (Edit, `mut/`, fichier touché avant chaque rejeu) : M1, M2, M3, M4, M5, M6, M7, M7b (remove), M7b (move), M7b (contact), M9 et M10 (garde de l'ouverture du catalogue) **tuées**. **M8 a d'abord SURVÉCU** (113 verts) : la garde `created` d'`onSubmit` et le `disabled` du bouton ferment à eux seuls le second envoi, si bien que remettre `submitting = false` ne change rien aux tests de la fiche. Non déclarée équivalente : `submitting` tient aussi les gestes de ligne (`verrouille`) ; un test ajouté (« M8 — après le succès, la saisie reste verrouillée ») le tue (`mut/M8-final.log`). Écart : un premier essai de ce test échouait pour une mauvaise raison (ligne 2 sans description, `createInvoice` non appelé) ; corrigé, puis M8 rejouée.
 
-**Inventaire AC8 des sites qui écrivent la saisie** (`InvoiceForm.svelte`) : gelés par le `fieldset` (M7, témoin `#invoice-payment-terms`) : date, échéance, conditions, projet, description, quantité, prix, taux, texte de commentaire, champ de compte ; gardés par leur fonction : `onContactSelect`, `addFreeLine`, `addCommentLine`, `onProductSelect`, `removeLine`, `moveLine`, rappel `onSelect` du compte, ouverture du catalogue. **Angles morts nommés** : le repli du taux provisoire (`$effect`, l. 121, non un geste) ; le chargement initial du client et `reloadFromServer` (modification seulement, inatteignables à la création). Gardes de `addFreeLine`, `addCommentLine`, `onProductSelect` et `onSelect` (compte) : non éprouvées par mutation propre (le test clique le bouton, que la garde de la fonction ne distingue pas du `fieldset` pour ces trois-là hors M10).
+**Inventaire AC8 des sites qui écrivent la saisie** (`InvoiceForm.svelte`) : gelés par le `fieldset` (M7, témoin `#invoice-payment-terms`) : date, échéance, conditions, projet, description, quantité, prix, taux, texte de commentaire, champ de compte ; gardés par leur fonction : `onContactSelect`, `addFreeLine`, `addCommentLine`, `onProductSelect`, `removeLine`, `moveLine`, rappel `onSelect` du compte, ouverture du catalogue. **Angles morts nommés** : le repli du taux provisoire (`$effect`, l. 121, non un geste) ; le chargement initial du client et `reloadFromServer` (modification seulement, inatteignables à la création). Gardes de `addFreeLine` et `addCommentLine` : éprouvées par AC8. Angles morts : `onProductSelect` et le rappel `onSelect` du compte (non éprouvés par mutation propre).
 
-**Gates** : Vitest du fichier 114/114 (`q/17.log`) ; Vitest complet : 1er passage 3 rouges dont `i18n-keys` (« expected 4093 to be 4090 » → `sitesTotal` 4090 → **4093**, +3 sites `i18nMsg`) et `e2e-selecteurs-traduits` (mon spec ciblait « Annuler » par son libellé → `data-testid="invoice-cancel"` ajouté) ; après correction, `src/lib/shared` + `components/invoices` : 44 fichiers, 712 tests verts (`q/25.log`). **Le Vitest complet n'a pas été rejoué en entier après ces deux corrections** (le 3e rouge du premier passage n'a pas été lu : sortie tronquée ; le rejeu des deux dossiers touchés est vert) : à l'orchestrateur. `CLES_RELEVEES` (481) inchangé, vert. `npm run check` : 0 erreur, 30 avertissements, aucun sur `InvoiceForm` (`q/18.log`). `lint-i18n-ownership` PASS. `cargo test -p kesh-i18n` : 43 verts. `npm run build` OK, `cargo build -p kesh-api` OK. **Non lancés** : gate complet Rust, gate-ci, E2E complet (orchestrateur, idefix).
+**Gates** : Vitest du fichier 114/114 (`q/17.log`) ; Vitest complet : 1er passage 3 rouges dont `i18n-keys` (« expected 4093 to be 4090 » → `sitesTotal` 4090 → **4093**, +3 sites `i18nMsg`) et `e2e-selecteurs-traduits` (mon spec ciblait « Annuler » par son libellé → `data-testid="invoice-form-cancel"` ajouté) ; après correction, `src/lib/shared` + `components/invoices` : 44 fichiers, 712 tests verts (`q/25.log`). **Le Vitest complet n'a pas été rejoué en entier après ces deux corrections** (le 3e rouge du premier passage n'a pas été lu : sortie tronquée ; le rejeu des deux dossiers touchés est vert) : à l'orchestrateur. `CLES_RELEVEES` (481) inchangé, vert. `npm run check` : 0 erreur, 30 avertissements, aucun sur `InvoiceForm` (`q/18.log`). `lint-i18n-ownership` PASS. `cargo test -p kesh-i18n` : 43 verts. `npm run build` OK, `cargo build -p kesh-api` OK. **Non lancés** : gate complet Rust, gate-ci, E2E complet (orchestrateur, idefix).
 
 **E2E** de la story seule (backend détaché sur 3752, base `kesh_e2e_752`, arrêté par son PID) : 2 passés (`q/27.log`).
 
 **Captures** (thème clair, base jetable, données factices) dans `captures/` : 1 formulaire rempli, 2 avis d'issue inconnue (saisie grisée, bouton absent), 3 liste du client (une facture), 4 après reprise, 5 refus 422. Remarque : la capture 2 montre le bandeau jaune « Base de données temporairement indisponible », posé par l'application après la coupure simulée de la connexion, sans rapport avec la story.
 
-**Manuel FR** : paragraphe « Si la réponse se perd » dans `user-manual.tex` § Création d'une facture, points (1) à (9) ; version écrite : **0.22.1 (provisoire, à confirmer au tag)** ; aucun PDF commité ; PDF non recontrôlé (revue de code).
+**Manuel FR** : paragraphe « Si la réponse se perd » dans `user-manual.tex` § Création d'une facture, points (1) à (9) ; aucune mention de version dans le corps (décision du Project Lead) ; aucun PDF commité ; PDF non recontrôlé (revue de code).
 
-**Écarts** : `data-testid="invoice-cancel"` ajouté au bouton « Annuler » (hors fiche) ; garde supplémentaire sur `onSelect` du compte et sur l'ouverture du catalogue.
+**Écarts** : `data-testid="invoice-form-cancel"` ajouté au bouton « Annuler » (hors fiche) ; garde supplémentaire sur `onSelect` du compte et sur l'ouverture du catalogue.
 
 ## Change Log
 
@@ -264,3 +264,4 @@ Le manuel décrit l'écran ; il se met à jour **dans la même story** (`.tex` s
 - 2026-12-02 — validation P3 (Haiku 5.5, ciblée sur `be9f7b740`, contexte frais) : 0 C / 0 H / 1 M / 4 L, tous remédiés dans la fiche (§ *Validation P3*). Tendance : 0/0/2/3 → 0/0/1/4. M7b n'est plus déclarée équivalente (V3-1) : un test de la fiche la tue. Statut inchangé, `drafted` : passe suivante à lancer, forme laissée à l'orchestrateur.
 - 2026-12-02 — validation P4 (Sonnet 5.5, ciblée sur `d7866da50`, contexte frais) : 0 C / 0 H / 0 M / 4 L, tous remédiés (§ *Validation P4*). Tendance : 0/0/1/4 → 0/0/0/4. Boucle close ; statut `ready-for-dev`.
 - 2026-12-02 — développement (Sonnet 5.5) : tests rouges, correctif, mutations, manuel FR, E2E ; statut `review`.
+- 2026-12-02 — revue de code P1 : 0 C / 0 H / 2 M / 9 L, remédiés en un lot. Manuel : mention de version retirée du corps ; cas « l'ouverture de la facture échoue » réécrit d'après `InvoiceForm.svelte` (`notifySuccess` l. 880, `goto` l. 884, bouton grisé l. 1359-1362) ; « l'a peut-être déjà écrite » ; phrase sur le bandeau général qui peut s'afficher à côté de l'avis (tracé par #1414, non corrigé ici) ; nuance : la saisie tapée pendant l'envoi reste à l'écran sans partir, le lien suit le client envoyé (saisie volontairement non figée). `data-testid` du bouton « Annuler » renommé `invoice-form-cancel` (composant, E2E, fiche) ; commentaire de l'E2E (Entrée, focus sur le corps) ; test M8 renommé ; Dev Agent Record (gardes AC8, angles morts `onProductSelect` et `onSelect` du compte) ; commentaires de `sprint-status.yaml` ; journaux sous `e75/75-2/`. Grep du symptôme (`0.22.1`, `invoice-cancel` en testid) : aucun reste. Gate ciblé et E2E de la spec : relevés à la ligne suivante.
