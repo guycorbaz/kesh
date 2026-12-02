@@ -3,7 +3,7 @@
 Status: drafted
 
 *Fiche rédigée le 2026-12-02 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-1`, branche
-`story/77-1-guide-et-pilote-facturation` partie de `epic/77-documentation-langage-clair` à `264cfd32c` (base `main` :
+`story/77-1-guide-et-pilote-facturation` partie de `epic/77-documentation-langage-clair` à `98cbc2308` (base `main` :
 `34e48cb25`). Epic 77, grand epic par dérogation (`_bmad-output/planning-artifacts/epic-77-documentation-langage-clair.md`).
 **Aucune migration, aucun code de production, aucun changement d'API.** Aucune compilation ni aucun gate lancé pour
 écrire la fiche ; les mesures citées sont des estimations grossières faites en lecture seule.*

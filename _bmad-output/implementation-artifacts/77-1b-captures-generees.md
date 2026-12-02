@@ -3,7 +3,7 @@
 Status: drafted
 
 *Fiche rédigée le 2026-12-02 (Opus 5.5) selon le gabarit de `bmad-create-story`, dans le worktree `kesh-77-1` (branche
-`story/77-1-guide-et-pilote-facturation`, partie de `epic/77-documentation-langage-clair` à `264cfd32c`), à côté de la
+`story/77-1-guide-et-pilote-facturation`, partie de `epic/77-documentation-langage-clair` à `98cbc2308`), à côté de la
 77-1a dont elle est la seconde moitié. Son développement se fera sur une branche propre,
 `story/77-1b-captures-generees`, partie de l'epic **après la fusion de la 77-1a** (elle place ses captures dans les
 parties (b) du chapitre réécrit). Décision du Project Lead du 2026-12-02 (D11 du fichier d'epic). **Aucune migration,
