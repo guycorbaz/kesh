@@ -1427,7 +1427,7 @@ development_status:
   76-1-roles-page-utilisateurs: backlog  # #1818
   76-2-mcp-instructions: backlog  # #803
   76-3-mcp-401-id: backlog  # #805
-  76-4-manuel-restauration: drafted  # 2026-12-02 fiche créée ; #709 (P3) : critère de réussite du test de restauration périodique, D1 tranchée le 2026-12-02 ; validation P1 : 2 MEDIUM corrigés, passe P2 requise
+  76-4-manuel-restauration: drafted  # 2026-12-02 fiche créée ; #709 (P3) : critère de réussite du test de restauration périodique, D1 tranchée le 2026-12-02 ; validation P1 : 2 MEDIUM corrigés ; validation P2 : 3 MEDIUM corrigés, passe P3 requise
   76-5-taux-tva-fournisseur: backlog  # #826
   76-6-refus-description: backlog  # #763
   epic-76-retrospective: optional
