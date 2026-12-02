@@ -1,6 +1,6 @@
 # Story 73-2b : les mutations de la 35-5a se jouent à chaque site, la nuit du jour suisse (#1127)
 
-Status: review
+Status: done
 
 <!-- Fille de `73-2-tests-dates-2026.md` (découpée le 2026-12-01 : règle de splitting préventif, la validation recycle ; signal déclaré au Project Lead). Reprend **#1127 entière** de la mère : les sept mutations sur les sites 1, 2, 3, 4, 7, 8 et 17 de la 35-5a, chacune tuée par un test nommé ; AC8 et AC9 (AC10 et AC12 valent aussi pour elle), tâches 1, 5 et 7. Épic : `planning-artifacts/epic-73-corrections-suite.md`. Clé `sprint-status.yaml` : `73-2b-mutations-jour-suisse`. Fiche sœur : `73-2a-tests-dates-2027.md` (#1125 entière). Les constats, décisions, critères, tests, mutations et l'historique des validations P1 à P4 ci-dessous sont ceux de la mère, à l'identique pour ce qui concerne #1127 ; la numérotation des AC, des décisions et des mutations de la mère est conservée (pas de renumérotation) pour que les renvois restent valables. Ressources de cette fille : port **3734**, bases **`kesh_734`** et **`kesh_e2e_734`**, journaux `/home/gcorbaz/devel/kesh-gate-logs/e734/`. -->
 
