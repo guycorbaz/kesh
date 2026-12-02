@@ -414,7 +414,7 @@ Décision de Guy du 2026-12-02 : les releases ne partent plus à jour fixe, mais
   - un **défaut de comportement** y entre par une **story de correction**, une issue chacune ; une **issue sans risque** (une P4, ou une P3 sans règle métier changée) entre par l'**epic de nettoyage** de la semaine ;
   - dans chaque priorité, ce qui touche l'usage réel du Project Lead passe d'abord, puis le plus ancien.
 
-  Elles s'ajoutent à la story de solde et à la correction des LOW, sans les remplacer (décisions de Guy du 2026-11-26 et du Project Lead du 2026-12-02).
+  Les stories de correction et l'epic de nettoyage s'ajoutent à la story de solde et à la correction des LOW, sans les remplacer (décisions de Guy du 2026-11-26 et du Project Lead du 2026-12-02).
 - **Deux traitements selon la nature du défaut** (décision de Guy du 2026-12-02).
   - **Un défaut de comportement** (P1, P2, et P3 qui changent ce que fait Kesh) : **une issue par story**. *Motif : les fiches à plusieurs défauts voisins recyclent en validation.*
   - **Les issues sans risque** (textes, traductions, manuel, cosmétique, tests, dette d'un même module, sans règle métier changée, ni migration, ni changement d'API) : **10 à 15 issues par story**, regroupées par module. Une issue qui révèle en cours de route un vrai défaut sort du lot et suit son propre chemin.
