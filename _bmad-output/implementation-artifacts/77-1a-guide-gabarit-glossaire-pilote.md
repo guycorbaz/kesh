@@ -1,6 +1,6 @@
 # Story 77-1a : Guide de rédaction, gabarit de section, glossaire et chapitre pilote de la facturation (#1507)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-02 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-1`, branche
 `story/77-1-guide-et-pilote-facturation` partie de `epic/77-documentation-langage-clair` à `98cbc2308` (base `main` :
@@ -148,6 +148,10 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   règles de mesure fines** (listes, séquences de contrôle, accolades imbriquées, guillemets, légende de capture)
   sont ceux de la **77-1c**, qui part de cette story fusionnée. Les phrases que le script de base compte à tort
   (listes, abréviations, citations) se **relisent à la main** et se notent au Dev Agent Record, sans bloquer.
+  **Dérogation assumée à « tout ce qui se teste se teste »** (validation P4) : le script de base n'a aucun test, car la
+  77-1c le remplace par la version testée ; il ne rend aucun verdict (ni garde ni CI) et ne sert qu'à chiffrer. Pour que
+  ses chiffres ne reposent pas sur lui seul, l'agent **recoupe** le chiffre « avant » par une seconde méthode
+  indépendante (dix phrases tirées au hasard, mots comptés par `wc -w`) et l'écrit au Dev Agent Record.
   *Le texte de la fiche d'avant le découpage, qui décrivait ces règles, est repris dans la 77-1c (C1 à C5) et reste lu
   dans les sections de validation ci-dessous.*
   - **Identification du chapitre** : par étiquette, jamais par titre (le titre du pilote change, F5). Le
@@ -297,8 +301,8 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   capture hors de la partie (b). Un faux positif du script de base (liste, abréviation, citation de l'écran) se relit
   à la main et se note au Dev Agent Record ; la 77-1c fixera les exceptions déclarées.
 - **AC15 — Issues et versions retirées** (D17, F7 ; validation P2). **Contrôlé à la main dans cette story** (commandes
-  ci-dessous, résultats au Dev Agent Record) ; le contrôle automatique en CI est celui de la 77-1c. Sur le chapitre réécrit : `grep -c '\\#[0-9]'` rend
-  **0** (les 10 numéros d'issue de `34e48cb25` sont retirés, quatre limites citées par leur issue passées en partie (c)
+  ci-dessous, résultats au Dev Agent Record) ; le contrôle automatique en CI est celui de la 77-1c. Sur le chapitre réécrit : `grep -o '\\#[0-9]\+' | wc -l` (et non `grep -c`, qui
+  compte les lignes : 8 pour 10 numéros à `34e48cb25`) rend **0** (les 10 numéros d'issue de `34e48cb25` sont retirés, quatre limites citées par leur issue passées en partie (c)
   sans numéro) ; `grep -oE '(version|la|Kesh|vers)[~ ]+(\\textbf\{)?v?[0-9]+\.[0-9]+(\.[0-9]+)?'` (F7 ; **42** à
   `34e48cb25`) ne rend que les mentions qui **conditionnent une règle** (F7), **chacune listée** au Dev Agent Record
   avec la règle qu'elle conditionne, sinon **0** ; aucune mention historique (« depuis la 0.18.0 », « jusqu'à la
@@ -477,6 +481,66 @@ validation P1 à P3 ci-dessous gardent leur texte d'origine : elles lisent la fi
 **Cohérence avec la 77-1b** : sa fiche cite le script de la 77-1a (commande `structure`) et la mesure de la légende de
 `\keshscreenshot` (AC3), qui s'écrit à la 77-1c ; le point se règle à la validation de la 77-1b (voir la 77-1c, « Contexte
 relevé »).
+
+## Validation P4
+
+*Passe P4 du 2026-12-02 (`bmad-create-story validate`, adversariale, complète), Sonnet 5.5, contexte frais, sur la
+fiche **réduite à la rédaction** (commit `302e8a078`, base du code `34e48cb25`). Lectures et commandes en lecture
+seule, hors les gates ci-dessous ; aucun code, aucun `gh` qui écrit, `CLAUDE.md` intact.*
+
+**Décompte : 0 HIGH, 0 MEDIUM, 2 LOW (Y1, Y2) — 2 findings, corrigés dans la fiche par ce commit.** Tendance : 14, 8,
+7, **2** ; MEDIUM : 10, 3, 3, **0**. Pas de signal de recyclage : les deux LOW ne naissent pas d'un correctif de la P3.
+
+| # | Sév. | Constat (preuve) | Correctif |
+|---|---|---|---|
+| Y1 | LOW | AC15 prescrit `grep -c '\\#[0-9]'` pour les numéros d'issue : `-c` compte les lignes (8 sur le chapitre, lignes 1722 à 2351) et non les 10 numéros annoncés ; la cible 0 reste juste, mais le contrôle « avant » ne retrouve pas 10. | AC15 : `grep -o … \| wc -l`, avec la raison. |
+| Y2 | LOW | F4 et AC4 laissent le script de base sans test, sans dire que c'est une dérogation à « tout ce qui se teste se teste » ni comment ses chiffres se recoupent. | F4 : dérogation écrite (script remplacé par la version testée de la 77-1c, aucun verdict) et recoupement du chiffre « avant » par une seconde méthode, au Dev Agent Record. |
+
+**1. Périmètre après le découpage : cohérent.** Grep de `ci.yml`, `docs/ci.md`, `langage-clair.toml`, `G4-bis`, `G25`,
+`manuels_fr`, `liste fermée`, `mutation`, `sonde`, `tomllib` et `gate-ci` sur les sections actives (lignes 1 à 480) :
+chaque occurrence est une exclusion (« ne change pas », « passe à la 77-1c », « sans CI »), la conséquence 1 de F3
+(gardes relues sans changement) ou l'historique du découpage. Aucun AC, aucune tâche ni aucune mutation n'exige la CI,
+une garde modifiée ou un script testé. AC14 est retiré ; les Gates nomment le gate ciblé et `make`. La phrase de Q1
+(« Cette story posait le branchement ») est suivie de son annotation de découpage : lisible, laissée.
+
+**2. Glossaire dans l'annexe : tient.** `\subsection{Glossaire comptable}` existe (`user-manual.tex:5820`, liste
+`description`, **33** `\item[` recomptés) ; elle n'a pas encore d'étiquette (`sec:glossaire-comptable` est bien neuve) ;
+**`\keshterme` n'existe nulle part** (`grep` de `shared/` et `fr/` : vide) et se crée dans `kesh-style.sty` (F2, F3) ;
+`enumitem` est chargé ligne 20 et `secnumdepth` reste par défaut, donc `\subsubsection*` est le bon niveau non numéroté.
+**Les 20 lignes** de `textes_coherents.rs` qui nomment `user-manual.tex` (60, 172, 175, 221, 472, 677, 1395, 1399,
+1405, 1486, 1496, 1501, 1677, 1918, 1922, 2762, 3231, 3233, 3841, 3845) lisent le même fichier, au même chemin : elles
+restent vertes tant que le texte ne porte ni terme interdit ni « projet » (conséquence 3 de F3). `manuels_fr()` compte
+trois `.tex` : inchangé. G12 : **11** occurrences sur le texte normalisé (seuil 7). Le catalogue fr-CH porte 38 lignes
+« QR-facture » et aucune valeur « QR Bill » ; seules les lignes 5859 et 5860 du manuel disent encore « QR Bill ».
+
+**3. Script réduit : suffisant, dérogation acceptable (Y2).** Les commandes `mesure`, `glossaire` et `structure`
+suffisent aux chiffres avant et après (phrases, médiane, maximum, au-dessus du seuil, paragraphes longs) et à AC5. Sans
+test, il déroge à CLAUDE.md ; c'est acceptable parce qu'il est jetable, qu'il ne porte aucun verdict en CI, que la 77-1c
+le remplace par la version testée, et que le risque d'un chiffre faux se couvre par le recoupement ajouté.
+
+**4. Inventaire, étiquettes, contradiction : conformes.** Les **32** blocs de F5 ont chacun une ligne au tableau
+d'inventaire (numéros 1 à 32, recomptés par `awk`). Le chapitre tient aux lignes **1722 à 2351** : **sept**
+`\paragraph{` (1772, 1774, 1776, 1871, 2189, 2203, 2209), **cinq** `\keshscreenshot`, **42** mentions de version,
+**huit** lignes à numéro d'issue. Les huit `\label` existent (`sec:avoirs` et `sec:suppression-facture` sont sur la
+ligne qui suit leur `\subsection`, aux lignes 2212 et 2269) ; `sec:pdf-fige` est sur un `\subsubsection` (1887) que F2
+convertit ; `sec:facturation` est bien neuve. **Contradiction** : la ligne 1735 contient « papier compris », la 2323
+« un PDF téléchargé puis transmis à la main » ; `unvalidate` (`invoices.rs:1637`) ne refuse « envoyée » que sur
+`current.emailed_at.is_some()` (1733) et refuse un état non validé (1660) : **1735 fausse, 2323 juste**, tranché juste.
+**AC15 manuel** : commandes exécutables telles quelles, au corrigé Y1 près.
+
+**5. Gates de la passe : lancés, non terminés à ce commit.** Le gate ciblé (`textes_coherents`,
+`configuration_transmise`, puis `le_manuel_cite_les_taux_poses_par_kesh`) et `make user admin brochure` attendaient une
+place de la station (`station-place`) quand ce commit est parti ; la passe ne porte que sur la fiche, la branche ne
+changeant ni manuel ni code depuis la base. **Rien n'est affirmé vert ici** ; le résultat se lit à
+`/tmp/p4-gate1.log`, `/tmp/p4-gate2.log` et `/tmp/p4-make.log` et se reporte au Dev Agent Record à l'étape 0.
+
+**Axes exercés** : périmètre résiduel (greps du point 1) ; glossaire (annexe, étiquette, macro, 33 entrées, catalogue
+fr-CH, `docs/i18n-glossaire.md`) ; les 20 sites de `textes_coherents.rs` et `manuels_fr()` ; G12 ; inventaire des 32
+blocs ; huit `\label` ; contradiction 1735/2323 contre `invoices.rs` ; bornes, paragraphes, captures, versions et
+issues du chapitre ; macros et `enumitem` contre `kesh-style.sty` ; dérogation de test.
+**Axes non exercés** : le contrôle de chaque règle du chapitre contre le code (étape 0 de F6) ; la conformité de chaque
+libellé d'écran (étape 0) ; le PDF du manuel actuel aplati (la passe porte sur la fiche, non sur un texte réécrit) ;
+les issues `documentation` du chapitre (étape 0) ; le contraste de #1782 (calcul de la P1, non refait).
 
 ## Validation P1
 
@@ -736,3 +800,5 @@ lancer sur ce commit ; le signal de recyclage va d'abord au Project Lead.
 - 2026-12-02 — découpage (Project Lead, règle de splitting préventif) : l'outillage part à la 77-1c ; la 77-1a garde la
   rédaction (guide, gabarit, glossaire, pilote). Glossaire inclus dans l'annexe existante (aucune garde changée).
   AC14 retiré (passé à la 77-1c, AC2). Statut maintenu `drafted` ; la validation reprend sur le périmètre réduit.
+- 2026-12-02 — validation P4 (Sonnet 5.5, contexte frais, fiche réduite) : 0 HIGH, 0 MEDIUM, 2 LOW corrigés (AC15, F4).
+  Tendance : 14, 8, 7, 2 ; MEDIUM : 10, 3, 3, 0. Aucun finding au-dessus de LOW : statut `ready-for-dev`.
