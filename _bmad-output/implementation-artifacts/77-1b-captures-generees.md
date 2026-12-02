@@ -47,9 +47,12 @@ qui a changé.
   `scripts/mem-guard.sh`, et écrit dans `docs/manual/fr/screenshots/`.
 - **C2 — Une base déterministe.** Le script part d'une installation vierge : onboarding, `seed-demo`, puis les données
   du chapitre créées **par l'API** (contacts, articles, factures, un règlement, un rappel), avec des valeurs fictives
-  fixes et des dates explicites. L'horloge du navigateur est figée (`page.clock`). **La date du serveur ne se fige pas
-  sans code de production** (Q1 du fichier d'epic) : en attendant la réponse, les captures évitent ce qui montre la date
-  du jour ou l'année de l'exercice (recadrage, ou masque sur le champ), et l'agent liste chaque élément daté qu'il masque.
+  fixes et des dates explicites. L'horloge du navigateur est figée (`page.clock`). **Le jour du serveur** se fige par la
+  recette de l'horloge décalée de `docs/testing.md` (le backend lancé sous un instant donné, ligne 134 à `34e48cb25`) :
+  aucun code de production, le serveur de production ne lisant pas `KESH_TEST_INSTANT`
+  (`crates/kesh-api/src/horloge.rs`). Instant proposé : un jour ouvré fixe, le même à chaque release. MariaDB reste à
+  l'heure réelle : ce qu'elle date (journal d'audit) ne paraît pas dans une capture, ou se masque, et l'agent liste
+  chaque élément masqué. À confirmer par le Project Lead (Q1).
 - **C3 — Thème clair, cadre fixe.** Fenêtre de 1280 × 800, facteur d'échelle 2 au plus, thème clair (Kesh n'a pas de
   thème sombre). Chaque capture se **recadre sur l'élément utile** (`locator.screenshot()` sur le formulaire, la
   modale, le bouton ou l'avis), sauf quand la tâche montre un écran entier.
@@ -102,8 +105,8 @@ qui a changé.
 
 ## Tâches
 
-- [ ] **Étape 0** : relire la fiche au code ; vérifier le montage jetable (`docs/testing.md`) ; trancher C2 selon la
-  réponse à Q1 du fichier d'epic ; choisir le rendu de `facture-qrbill.png`.
+- [ ] **Étape 0** : relire la fiche au code ; vérifier le montage jetable (`docs/testing.md`) ; jouer la recette de l'horloge
+  décalée sur l'installation jetable (C2) ; choisir le rendu de `facture-qrbill.png`.
 - [ ] T1 — La garde G28 et ses sondes, rouges d'abord (AC5). Commit.
 - [ ] T2 — La macro commune (AC4). Commit.
 - [ ] T3 — Le script, sa configuration, le lanceur et le manifeste (AC1). Commit.
@@ -125,8 +128,8 @@ suite ne lance pas le script de capture et garde ses seuls échecs attendus.
 
 ## Questions pour le Project Lead
 
-- **Q1** — la date du serveur (fichier d'epic, Q2) : captures du jour de la génération, ou CR pour figer la date en mode
-  de test ?
+- **Q1** — la date du serveur (fichier d'epic, Q2) : la recette de l'horloge décalée convient-elle, ou des captures
+  datées du jour de la génération ?
 - **Q2** — les bornes : 1600 pixels de large et 200 Ko par capture ?
 - **Q3** — la régénération des captures entre-t-elle dans la liste des gestes de chaque release (`CLAUDE.md`
   § *Documentation à synchroniser*, avec les macros de version) ?
