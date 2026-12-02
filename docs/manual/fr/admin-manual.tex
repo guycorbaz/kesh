@@ -3793,7 +3793,7 @@ Depuis la 0.16.0, Kesh porte un \textbf{serveur MCP} (\emph{Model Context Protoc
     \item \textbf{L'en-tête \texttt{Origin}}, s'il est présent : une origine qu'aucune société servie n'admet reçoit \texttt{403} (\S\ref{sec:mcp-origin}).
     \item \textbf{Le type du corps} : \texttt{application/json} (sinon \texttt{415}).
     \item \textbf{La révision} annoncée par l'en-tête \texttt{MCP-Protocol-Version}, s'il est présent : \texttt{2025-11-25} ou \texttt{2025-06-18} (sinon \texttt{400}).
-    \item \textbf{La clé}, \texttt{Authorization: Bearer kesh\_mcp\_\ldots} : absente, inconnue, révoquée, expirée, d'une société qui ne sert pas ce client, ou présentée avec une origine que sa société n'admet pas --- le même \texttt{401}. La clé se contrôle \textbf{avant} la lecture du corps : une clé révoquée est refusée dès sa première requête.
+    \item \textbf{La clé}, \texttt{Authorization: Bearer kesh\_mcp\_\ldots} : absente, inconnue, révoquée, expirée, d'une société qui ne sert pas ce client, dont le créateur n'est plus actif et Administrateur, ou présentée avec une origine que sa société n'admet pas --- le même \texttt{401}, au corps identique pour toutes ces causes : une erreur JSON-RPC \texttt{-32001} (« Non authentifié. ») sous \texttt{application/json}, dont l'\texttt{id} vaut \texttt{null}, puisque Kesh ne lit rien du corps de la requête avant d'avoir authentifié. La clé se contrôle \textbf{avant} la lecture du corps : une clé révoquée est refusée dès sa première requête.
     \item \textbf{Le corps}, borné à 1~Mio (sinon \texttt{413}), puis le message JSON-RPC : un lot de messages ou un message de type réponse reçoit \texttt{400} ; une notification reçoit \texttt{202}, sans corps.
     \item \textbf{La méthode JSON-RPC} : \texttt{initialize}, \texttt{ping}, \texttt{tools/list}, \texttt{tools/call}, \texttt{prompts/list} et \texttt{prompts/get} ; toute autre reçoit l'erreur \texttt{-32601}.
     \item \textbf{L'outil}, pour \texttt{tools/call} : un outil hors des portées de la clé est répondu comme un outil inconnu (\S\ref{sec:mcp-outils}) ; un outil de lecture s'exécute sur une connexion \textbf{en lecture seule}, en 30~secondes au plus.
@@ -4049,7 +4049,7 @@ Si l'entrée d'un appel d'outil ou d'un prompt servi ne s'écrit pas, \textbf{ri
     \item L'en-tête \texttt{MCP-Protocol-Version}, s'il est présent, vaut \texttt{2025-11-25} ou \texttt{2025-06-18} (sinon \texttt{400}).
     \item Un en-tête de contrôle répété est refusé : \texttt{Origin} → \texttt{403}, \texttt{Authorization} → \texttt{401}, \texttt{Content-Type} → \texttt{415}, \texttt{MCP-Protocol-Version} → \texttt{400}. Une \texttt{Origin} refusée rend \texttt{403} ou \texttt{401} selon l'étape (\S\ref{sec:mcp-origin}).
     \item Une clé absente, inconnue, révoquée ou expirée, d'une société non servie ou dont le créateur n'est plus actif et Administrateur, reçoit le même \texttt{401}.
-    \item Toute notification reçoit \texttt{202} ; un message de type réponse reçoit \texttt{400} ; les erreurs JSON-RPC du transport n'ont pas d'\texttt{id}.
+    \item Toute notification reçoit \texttt{202} ; un message de type réponse reçoit \texttt{400} ; les erreurs JSON-RPC du transport n'ont pas d'\texttt{id}, sauf le \texttt{401}, dont l'\texttt{id} vaut \texttt{null}.
     \item Un outil dispose de \textbf{30 secondes} ; au-delà, l'outil rend une erreur, inscrite au journal d'audit. Chaque emprunt d'une connexion à la base par un outil ouvre une connexion MariaDB neuve.
 \end{itemize}
 

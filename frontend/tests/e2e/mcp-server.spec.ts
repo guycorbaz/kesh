@@ -19,8 +19,8 @@ import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe }
 
 const BACKEND_URL = process.env.KESH_BACKEND_URL ?? 'http://127.0.0.1';
 
-/** Le 401 fixe de la 32-6a (`crates/kesh-api/src/mcp/textes.rs`, `TEXTE_NON_AUTHENTIFIE`). */
-const NON_AUTHENTIFIE = { jsonrpc: '2.0', error: { code: -32001, message: 'Non authentifié.' } };
+/** Le 401 fixe de la 32-6a (`crates/kesh-api/src/mcp/textes.rs`, `TEXTE_NON_AUTHENTIFIE`), à `"id": null` (#805). */
+const NON_AUTHENTIFIE = { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Non authentifié.' } };
 
 async function login(page: Page, username = 'admin', password = 'admin123'): Promise<void> {
 	await page.goto('/login');

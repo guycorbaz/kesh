@@ -358,6 +358,14 @@ async fn desactive_indiscernable_d_une_route_absente(pool: MySqlPool) {
             Some("application/json")
         );
     }
+    // AC2 (#805, C-32-6-27) : rien n'est lu du corps avant l'authentification —
+    // clé inconnue, corps JSON invalide non vide : le même 401 qu'avec un corps
+    // bien formé (jamais le 400 `JsonInvalide`).
+    for corps in ["{", LISTE] {
+        let r = envoyer(&app, post_mcp(Some("kesh_mcp_inconnue_326"), corps)).await;
+        assert_eq!(r.statut, StatusCode::UNAUTHORIZED, "clé inconnue : 401");
+        assert_eq!(r.corps, TEXTE_NON_AUTHENTIFIE.as_bytes());
+    }
     let r = envoyer(
         &app,
         requete_matrice("POST", "/mcp", Some(&jeton), TROIS_MIO),
@@ -2228,8 +2236,13 @@ async fn aucun_refus_au_format_de_l_api(pool: MySqlPool) {
             "format de l'API"
         );
     }
+    // Le 401 : `id` présent et nul (D1 révisée, 2026-12-02 ; C-32-6-27).
+    let v: serde_json::Value =
+        serde_json::from_str(TEXTE_NON_AUTHENTIFIE).expect("constante JSON");
+    assert_eq!(v.get("id"), Some(&serde_json::Value::Null), "401 : id null");
+    assert_eq!(v["jsonrpc"], json!("2.0"));
+    assert_eq!(v["error"]["code"], json!(-32001));
     for constante in [
-        TEXTE_NON_AUTHENTIFIE,
         TEXTE_ORIGINE_REFUSEE,
         CORPS_ERREUR_INTERNE,
         CORPS_JSON_INVALIDE,
