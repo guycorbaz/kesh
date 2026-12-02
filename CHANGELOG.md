@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.23.0] — Non publié
+## [0.23.0] — 2026-12-02
 
 ⚠️ **Sauvegarde complète obligatoire avant la mise à jour** : la base, un `.keshbackup` et le dossier des documents. La 0.23.0 porte **une migration** (`20261119000001_account_mirror`, 99 au total) : une colonne facultative sur les comptes et un index, aucune ligne réécrite ; elle ne relève pas `kesh_version_min_required`, qui reste à 0.17.6. Comme toute migration, elle empêche la 0.22.0 de démarrer sur la base migrée, et la 0.22.0 refuse une sauvegarde prise après la mise à jour (`IMPORT_SCHEMA_MISMATCH`) : **le retour à la 0.22.0 passe uniquement par la sauvegarde d'avant la mise à jour**, importée dans une 0.22.0 neuve ; ce qui a été saisi entre-temps est perdu. Kesh écrit aussi, avant de migrer, une sauvegarde dans `backup/pre-upgrade/`, qui ne dispense pas de la vôtre : elle est sur le même disque. Une sauvegarde de la 0.22.0 s'importe dans la 0.23.0. Le détail est au manuel d'administration, *Passer à la 0.23.0*.
 
