@@ -1,8 +1,8 @@
 # Story 76-5-taux-tva-fournisseur : Une ligne de facture fournisseur à plus de deux décimales de TVA est refusée, non arrondie en silence (#826)
 
-Status: drafted
+Status: ready-for-dev
 
-<!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation P1 faite le 2026-12-02 (Sonnet 5.5) : 2 MEDIUM remédiés, passe P2 à faire (Opus). Validation P2 faite le 2026-12-02 (Opus 5.5) : 2 MEDIUM remédiés, passe P3 à faire (Sonnet). -->
+<!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation P1 faite le 2026-12-02 (Sonnet 5.5) : 2 MEDIUM remédiés, passe P2 à faire (Opus). Validation P2 faite le 2026-12-02 (Opus 5.5) : 2 MEDIUM remédiés, passe P3 à faire (Sonnet). Validation P3 ciblée faite le 2026-12-02 (Sonnet 5.5) : 1 LOW corrigé, `ready-for-dev`. -->
 
 ## Story
 
@@ -41,13 +41,13 @@ Tout chemin qui écrit `supplier_invoice_lines.vat_rate`, **résolu ou écrit co
 | graine `kesh-seed/src/pieges.rs:627` | non (dépôt direct) | `vat_rate: Decimal::ZERO` : non concernée |
 | restauration `.keshbackup` / import d'installation (`backup.rs`, `post_restore.rs`) | non | recopient des valeurs **déjà lues d'une colonne `DECIMAL(5,2)`** : non concernées |
 
-**Un nombre JSON n'atteint pas le contrôle** (corrigé à la validation P2, relu au code) : la feature `serde-str` de `rust_decimal` (`crates/kesh-api/Cargo.toml:47`, sans `serde-float` dans aucun crate du workspace) fait désérialiser `Decimal` par `deserialize_str` (`rust_decimal-1.43.0/src/serde.rs:289-295`) ; un `vatRate` envoyé en **nombre** (`8.125`, non `"8.125"`) est donc refusé **par l'extracteur `axum::Json`** des trois routes (`supplier_invoices.rs:747`, `:797`, `imported_supplier_invoices.rs:135`), en **`422` natif d'Axum, corps en texte**, avant toute conversion, et rien n'est écrit — comme une quantité ou un prix en nombre aujourd'hui (même remarque au code, `routes/journal_entries.rs:98-100`). Le nouveau contrôle ne le voit jamais ; ce n'est **pas** un `400 VALIDATION_ERROR`, et la story ne le change pas (ces routes n'emploient pas `impl_validation_extractor`). `docs/api-external.md` le couvre déjà par la ligne « Corps illisible … rejet de l'extracteur `400` / `422` ».
+**Un nombre JSON n'atteint pas le contrôle** (corrigé à la validation P2, relu au code) : la feature `serde-str` de `rust_decimal` (`crates/kesh-api/Cargo.toml:47`, sans `serde-float` dans aucun crate du workspace) fait désérialiser `Decimal` par `deserialize_str` (`rust_decimal-1.43.0/src/serde.rs:289-295`) ; un `vatRate` envoyé en **nombre** (`8.125`, non `"8.125"`) est donc refusé **par l'extracteur `axum::Json`** des trois routes (`supplier_invoices.rs:747`, `:797`, `imported_supplier_invoices.rs:135`), en **`422` natif d'Axum, corps en texte**, avant toute conversion, et rien n'est écrit — comme une quantité ou un prix en nombre aujourd'hui (même remarque au code, `routes/journal_entries.rs:98-100`). Le nouveau contrôle ne le voit jamais ; ce n'est **pas** un `400 VALIDATION_ERROR`, et la story ne le change pas (ces routes n'emploient pas `impl_validation_extractor`). `docs/api-external.md` **ne le dit pas pour ces routes** : les lignes « Corps illisible … rejet de l'extracteur `400` / `422` » (`:444`, `:695`) sont celles des écritures et des règlements, non de la facture fournisseur ; le § Manuel ajoute donc une phrase à `:1318-1323` (validation P3).
 
 **La relecture ne casse rien** : le contrôle ne vise que le corps reçu. Le formulaire renvoie le taux stocké (`supplier-invoice-form.ts:289-296`, deux décimales au plus) ; un brouillon enregistré à `8.13` se relit et se modifie à l'identique (test de non-régression en § Tests rouges, n° 4).
 
 ## Critères d'acceptation
 
-- **AC1 — Le refus.** Une ligne dont `vatRate`, **zéros de fin ignorés** (`normalize()`), porte **plus de deux décimales** est refusée en **`400 VALIDATION_ERROR`**, message `Ligne N : le taux de TVA doit avoir au plus 2 décimales` (N à partir de 1), **rien n'est écrit**. `8.125` est refusé ; `8.1`, `8.10`, `8.100` (zéros de fin) et `0` passent, **à la même valeur stockée** qu'avant.
+- **AC1 — Le refus.** Une ligne dont `vatRate` (envoyé en chaîne ; un nombre JSON est refusé en `422` avant ce contrôle, § Inventaire), **zéros de fin ignorés** (`normalize()`), porte **plus de deux décimales** est refusée en **`400 VALIDATION_ERROR`**, message `Ligne N : le taux de TVA doit avoir au plus 2 décimales` (N à partir de 1), **rien n'est écrit**. `8.125` est refusé ; `8.1`, `8.10`, `8.100` (zéros de fin) et `0` passent, **à la même valeur stockée** qu'avant.
 - **AC2 — Les quatre chemins.** Le refus vaut pour la création, la modification d'un brouillon, la complétion d'un document importé et la modification d'un brouillon né d'un document (un seul site de code, quatre tests de chemin ou trois plus la preuve par lecture que le quatrième passe par le même site).
 - **AC3 — L'ordre des refus.** Jugé **dans la boucle des lignes existante**, par ligne : quantité, prix, **puis taux** ; avant l'échéance et les coordonnées de paiement (AC-2 de la v017-3b inchangé). Ce qui précède la conversion ne bouge pas : sur `PUT`, le verrou du brouillon (`404`, `409` de version, `supplier_invoices.rs:832-839`) ; à la complétion, le statut du document et le contrôle IBAN/référence tiré du document (`imported_supplier_invoices.rs` avant `:326`) ; les tests de chemin envoient donc une version et un document valides.
 - **AC4 — Un message, deux bornes.** `limits.rs` porte **un** helper (DRY) qui rend le refus de l'échelle pour une borne donnée : **`line_scale_error_max(index, field, max)`** (choix tranché à la validation : `line_scale_error` garde sa signature et **délègue** à lui avec `MAX_DECIMAL_SCALE`, de sorte que les deux appels de `routes/invoices.rs` ne bougent pas) ; la borne de deux décimales est une **constante nommée** `MAX_VAT_RATE_SCALE: u32 = 2` de `limits.rs`, documentée comme l'échelle de `DECIMAL(5,2)` (aucun `2` en dur dans `supplier_invoices.rs`) ; **le texte « 4 décimales » des refus existants ne change pas d'un caractère** (facture client, produit, quantité, prix).
@@ -77,7 +77,7 @@ Une requête acceptée jusqu'ici (`201`, taux arrondi) sera refusée (`400`). Le
 ## Manuel
 
 - `docs/manual/fr/user-manual.tex`, § de la saisie d'une facture fournisseur (`:2430-2448`, *Les montants* et *Une ligne se saisit au centime*) : ajouter qu'**un taux de TVA s'écrit avec deux décimales au plus** (`8.1` ou `8.10`) et qu'**un taux à plus de deux décimales (`8.125`) est refusé**, le message nommant la ligne ; l'écran, y compris celui de la complétion d'un document importé, propose les taux du catalogue : le refus ne se rencontre que par l'**API** (clé d'API comprise), jamais à l'écran. Ajouter aussi que **les factures déjà enregistrées ne changent pas** et que **l'import automatique d'un document n'est jamais refusé pour un taux** (le taux ne se saisit qu'à la complétion). Une phrase de plus, au même niveau que le refus des quatre décimales.
-- `docs/api-external.md:1318-1323` : le nouveau refus porte le marqueur ⚠️ *(depuis la vX.Y.Z)* de la release (numéro provisoire, § *Changement de contrat*) ; **la phrase d'introduction** (`:1318`, « une quantité ou un prix à plus de quatre décimales ») **et** la ligne `VALIDATION_ERROR` du tableau (`:1323`) gagnent « un `vatRate` à plus de deux décimales significatives (zéros de fin ignorés) » ; la ligne dit aussi que la complétion d'un document et `PUT` sont couverts.
+- `docs/api-external.md:1318-1323` : le nouveau refus porte le marqueur ⚠️ *(depuis la vX.Y.Z)* de la release (numéro provisoire, § *Changement de contrat*) ; **la phrase d'introduction** (`:1318`, « une quantité ou un prix à plus de quatre décimales ») **et** la ligne `VALIDATION_ERROR` du tableau (`:1323`) gagnent « un `vatRate` à plus de deux décimales significatives (zéros de fin ignorés) » ; la ligne dit aussi que la complétion d'un document et `PUT` sont couverts. **Une phrase de plus** : un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé par ce contrôle : l'extracteur le refuse en **`422`** (corps en texte), rien n'est écrit, comme une quantité ou un prix en nombre.
 - Pas de manuel DE/IT/EN (README seulement). **Le PDF ne se commite pas** dans la branche. Les passes de revue vérifient le manuel contre le code, **PDF compris** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`).
 
 ## Recette visuelle
@@ -137,8 +137,24 @@ Passe P2, Opus 5.5, contexte frais, complète, le 2026-12-02. Base `bb5a7b3de` (
 
 **Verdict** : deux MEDIUM rendus (remédiés dans la fiche, M-P2-2 par signalement au Project Lead) : la règle d'itération impose une **passe P3, Sonnet**. Statut **maintenu à `drafted`**.
 
+## Validation P3
+
+Passe P3, Sonnet 5.5, contexte frais, **ciblée** (une lentille : le nombre JSON refusé en `422` par l'extracteur, non en `400`, dit pareil partout), sur le seul commit de remédiation de la P2 (`57fd4469c`), le 2026-12-02.
+
+**Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** (recomptés ; périmètre : cette passe).
+
+- **L-P3-1 (LOW, remédié)** : l'inventaire affirmait que `docs/api-external.md` couvre déjà le `422` « par la ligne *Corps illisible … `400` / `422`* ». Faux au guide : les deux lignes de ce nom (`:444`, `:695`) sont celles de la modification d'une écriture et des règlements ; la section de la facture fournisseur (`:1312-1323`) n'en porte aucune. L'inventaire le dit désormais, et le § Manuel prescrit une phrase au guide (nombre JSON : `422`, rien d'écrit). AC1 précise que le `400` vaut pour un `vatRate` en chaîne.
+
+**Vérifié au code, concordant** : `serde-str` seul (`kesh-api/Cargo.toml:47`) ; `axum::Json` aux trois routes (`supplier_invoices.rs:747`, `:797` ; `imported_supplier_invoices.rs:135`) ; aucun `impl_validation_extractor` dans ces routes (`grep -rnF` : macro employée ailleurs, `auth.rs:768`) ; le commentaire de `journal_entries.rs:96-100` dit le même `422`. Inventaire, test n° 4 (`422`, rien d'écrit), AC1, AC7 (⚠️, `400` pour le taux à plus de deux décimales, sans promesse sur le nombre), § Changement de contrat (`201` devenu `400`, classification laissée au Project Lead) et § Manuel disent la même chose après la remédiation.
+
+**Axes exercés** : cohérence du `422` entre inventaire, test n° 4, AC1, AC7, § Changement de contrat, § Manuel ; manuel FR (`.tex` : le nombre JSON n'a pas à y figurer, canal API seul) ; `docs/api-external.md` (lignes `:444`, `:695`, `:1312-1323`) ; extracteurs des routes. **Non exercés** : classification `b` ou `c` (réservée au Project Lead, non tranchée) ; PDF (relu en P2, inchangé) ; exécution d'un test (aucun code) ; manuels DE/IT/EN (hors périmètre).
+
+**Verdict** : aucun finding au-dessus de LOW ; LOW de texte corrigé par vérification au `grep` ; boucle close. Statut **`ready-for-dev`**.
+
 ## Change Log
 
 - 2026-12-02 : fiche créée, statut `drafted`.
 - 2026-12-02 : validation P1 (Sonnet 5.5) : 0/0/2/4, remédiée, passe P2 à lancer.
 - 2026-12-02 : validation P2 (Opus 5.5) : 0/0/2/4, remédiée (nombre JSON en `422` ; changement de contrat signalé au Project Lead), passe P3 à lancer.
+- 2026-12-02 : validation P3 (Sonnet 5.5, ciblée) : 0/0/0/1, LOW corrigé (le guide de l'API ne couvrait pas le `422`), boucle close, statut `ready-for-dev`.
+- Tendance des passes : P1 0/0/2/4, P2 0/0/2/4, P3 0/0/0/1 ; modèles Sonnet, Opus, Sonnet.
