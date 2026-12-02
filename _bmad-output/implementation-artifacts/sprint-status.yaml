@@ -1427,6 +1427,6 @@ development_status:
   75-1-pain001-arrondi: backlog  # #1441, #822
   75-2-facture-reponse-perdue: backlog  # #1354
   75-3-avoir-reponse-perdue: backlog  # #1357
-  75-4-releve-manuel-reponse-perdue: backlog  # #1366
+  75-4-releve-manuel-reponse-perdue: drafted  # 2026-12-02 fiche rédigée (#1366, P2) : issue encore présente mais atténuée côté serveur (BANK_IMPORT_DUPLICATE_FILE) ; motif 73-1b réemployé (isSettlementOutcomeUnknown, SupplierInvoiceNotice) ; deux modules (features/bank-import, kesh-i18n) ; port 3754, bases kesh_754 et kesh_e2e_754 ; validation à lancer
   75-5-tracage-cle-api: backlog  # #431
   epic-75-retrospective: optional
