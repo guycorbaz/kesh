@@ -67,28 +67,28 @@ Les deux manuels sont de classe `article` : leur niveau « chapitre » est `\sec
 docs/manual/fr/*.tex` ne rend **rien** ; l'inventaire se fait par `grep -n '^\\section{'`. Le guide de l'API se découpe
 en parties `## N.`. Les lignes sont celles du source, à titre d'ordre de grandeur.
 
-**Manuel utilisateur** (`docs/manual/fr/user-manual.tex`, 5762 lignes) — **25 chapitres** :
+**Manuel utilisateur** (`docs/manual/fr/user-manual.tex`, 5934 lignes) — **25 chapitres** :
 
 | # | Chapitre | Lignes |
 |---|---|---|
 | U1 | Bienvenue dans Kesh | 28 |
-| U2 | Premiers pas | 127 |
+| U2 | Premiers pas | 139 |
 | U3 | Onboarding | 60 |
-| U4 | Tableau de bord | 141 |
+| U4 | Tableau de bord | 146 |
 | U5 | Gestion de votre compte | 32 |
-| U6 | Plan comptable | 285 |
-| U7 | Écritures comptables | 405 |
+| U6 | Plan comptable | 316 |
+| U7 | Écritures comptables | 418 |
 | U8 | Exercices comptables | 145 |
-| U9 | Comptabilité multi-devises | 277 |
-| U10 | Carnet d'adresses | 110 |
+| U9 | Comptabilité multi-devises | 279 |
+| U10 | Carnet d'adresses (contacts, catalogue produits, conditions de paiement) | 110 |
 | U11 | **Facturation QR Bill** (pilote) | 630 |
 | U12 | Factures fournisseurs et paiements | 867 |
-| U13 | Comptes bancaires | 193 |
+| U13 | Comptes bancaires | 195 |
 | U14 | Import bancaire | 603 |
-| U15 | Réconciliation bancaire | 360 |
-| U16 | Lettrage et postes ouverts | 195 |
-| U17 | Rapports comptables | 534 |
-| U18 | Comptabilité analytique | 97 |
+| U15 | Réconciliation bancaire | 363 |
+| U16 | Lettrage et postes ouverts | 200 |
+| U17 | Rapports comptables | 630 |
+| U18 | Comptabilité analytique | 100 |
 | U19 | Exports de souveraineté | 125 |
 | U20 | Isolation des données par société | 18 |
 | U21 | Traçabilité (journal d'audit) | 149 |
@@ -97,7 +97,7 @@ en parties `## N.`. Les lignes sont celles du source, à titre d'ordre de grande
 | U24 | Conseils d'utilisation au quotidien | 45 |
 | U25 | Annexes | 117 |
 
-**Manuel d'administration** (`docs/manual/fr/admin-manual.tex`, 4557 lignes) — **15 chapitres** :
+**Manuel d'administration** (`docs/manual/fr/admin-manual.tex`, 4577 lignes) — **15 chapitres** :
 
 | # | Chapitre | Lignes |
 |---|---|---|
@@ -108,7 +108,7 @@ en parties `## N.`. Les lignes sont celles du source, à titre d'ordre de grande
 | A5 | Configuration | 555 |
 | A6 | Premier démarrage | 517 |
 | A7 | Sauvegarde et restauration | 968 |
-| A8 | Mise à jour de Kesh | 815 |
+| A8 | Mise à jour de Kesh | 835 |
 | A9 | Sécurité | 186 |
 | A10 | Le serveur MCP | 312 |
 | A11 | Monitoring et logs | 140 |
@@ -117,22 +117,22 @@ en parties `## N.`. Les lignes sont celles du source, à titre d'ordre de grande
 | A14 | Maintenance | 60 |
 | A15 | Annexes | 82 |
 
-**Guide de l'API** (`docs/api-external.md`, 1737 lignes) — **12 parties** : §1 Vue d'ensemble, §2 Authentification,
+**Guide de l'API** (`docs/api-external.md`, 1779 lignes) — **12 parties** : §1 Vue d'ensemble, §2 Authentification,
 §3 Créer et gérer ses clés, §4 Portées, §5 URL de base et périmètre, §6 Exemples (ensemble ≈ 225 lignes) ; **§7
-Ressources disponibles (≈ 1330 lignes)** ; §8 Sécurité, §8 bis Sémantique du `PUT`, §9 Limitations connues, §10 Gestion
-des erreurs, « Voir aussi » (ensemble ≈ 180 lignes).
+Ressources disponibles (≈ 1370 lignes)** ; §8 Sécurité, §8 bis Sémantique du `PUT`, §9 Limitations connues, §10 Gestion
+des erreurs, « Voir aussi » (ensemble ≈ 185 lignes).
 
 **Total : 52 chapitres** (25 + 15 + 12).
 
 Mesure de départ du pilote (estimation grossière, découpage aux ponctuations fortes, commandes LaTeX retirées, au
-2026-12-02) : le chapitre Facturation compte environ 500 phrases, médiane 20 mots, la plus longue 139 mots, **environ
-190 phrases au-dessus de 25 mots**. Le manuel utilisateur entier : environ 3560 phrases, environ 1460 au-dessus de 25
+2026-12-02) : le chapitre Facturation compte environ 490 phrases, médiane 21 mots, la plus longue 139 mots, **environ
+190 phrases au-dessus de 25 mots**. Le manuel utilisateur entier : environ 3660 phrases, environ 1470 au-dessus de 25
 mots, la plus longue 379 mots. Le script de la story 77-1a remplacera cette estimation par une mesure reproductible.
 
 Captures : le manuel utilisateur appelle **48 captures** par la macro `\keshscreenshot` (d'où deux `\includegraphics`
 seulement, dans la définition de la macro) ; **23 PNG** existent dans `docs/manual/fr/screenshots/` ; **25 appels**
 retombent sur `_placeholder.png`, marqués `% TODO capture`. Le dossier pèse 2,2 Mo ; le PDF du manuel utilisateur,
-2,8 Mo. Le chapitre Facturation appelle six captures, toutes en attente : `produit-nouveau.png`,
+2,8 Mo. Le chapitre Facturation appelle cinq captures, toutes en attente :
 `facture-nouvelle.png`, `facture-qrbill.png`, `facture-envoi-email.png`, `facture-echeancier.png`,
 `rappels-liste.png`. Aucun outil ne génère les captures existantes.
 
@@ -180,7 +180,7 @@ peuvent se scinder à la fiche, par la règle de splitting. Les clés ci-dessous
 | 77-5 | Plan comptable | U6 |
 | 77-6 | Écritures comptables | U7 |
 | 77-7 | Exercices comptables, Comptabilité multi-devises | U8, U9 |
-| 77-8 | Carnet d'adresses, Comptes bancaires | U10, U13 |
+| 77-8 | Carnet d'adresses, Comptes bancaires (U10 mêle trois concepts : contacts, catalogue, conditions de paiement ; à séparer en sections) | U10, U13 |
 | 77-9 | Factures fournisseurs et paiements (scission possible) | U12 |
 | 77-10 | Import bancaire | U14 |
 | 77-11 | Réconciliation bancaire, Lettrage et postes ouverts | U15, U16 |
@@ -207,7 +207,7 @@ peuvent se scinder à la fiche, par la règle de splitting. Les clés ci-dessous
 
 **Estimation : 32 stories** (77-1a et 77-1b, 28 stories de chapitres, les aide-mémoire, la solde), **34 environ** si
 les trois chapitres les plus longs (U12, A7, A8) se scindent. Le guide de l'API ne suit pas la règle « un ou deux
-chapitres » à la lettre : ses parties §1 à §6 sont courtes, et §7 est plus long qu'un manuel entier de chapitres moyens ;
+chapitres » à la lettre : ses parties §1 à §6 sont courtes, et §7 compte à lui seul environ 1370 lignes ;
 il se découpe par taille (question au Project Lead).
 
 Les captures (D11) des chapitres suivants entrent dans la story de chaque chapitre, par l'outil de la 77-1b : une
@@ -215,7 +215,7 @@ capture par tâche, de préférence partielle.
 
 ## Dérogation
 
-**Raison.** L'epic réécrit 52 chapitres, environ 12 000 lignes de source, avec une revue par chapitre qui mesure les
+**Raison.** L'epic réécrit 52 chapitres, environ 12 300 lignes de source, avec une revue par chapitre qui mesure les
 phrases, vérifie la séparation des concepts et contrôle chaque règle contre le code. Il ne tient ni dans la borne de six
 stories ni dans une release. Le découper en une quinzaine d'epics de deux à trois stories multiplierait les kickoffs et
 les fichiers d'epic sans rien gagner : toutes les stories suivent le même guide, le même gabarit et la même revue.
