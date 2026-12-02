@@ -1,6 +1,6 @@
 Société PME 46-3
 Balance des comptes
-Période : 01.01.2025 31.12.2025
+Période : 01.01.2025  31.12.2025
 N° compte Intitulé Ouverture CHF Débit CHF Crédit CHF Clôture CHF
 1 Actifs 0.00 0.00 0.00 0.00
 10 Actifs circulants 0.00 0.00 0.00 0.00

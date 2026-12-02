@@ -1,6 +1,6 @@
 CI Test Company
 Compte de résultat
-Période : 01.01.2026  31.12.2026
+Période : 01.01.2026  31.12.2026
 Produits
 3000
 Ventes CI

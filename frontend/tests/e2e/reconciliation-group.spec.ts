@@ -601,6 +601,10 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 			await add(modal, f1.number, f1.id);
 			await add(modal, f2.number, f2.id);
 			await expect(modal.getByTestId('group-rounding-not-configured')).toBeVisible();
+			// Story 71-4 (#1419) : sans compte désigné, la phrase ne dit plus « passé au compte d'arrondi ».
+			await expect(modal.getByTestId('group-rounding')).toHaveText(
+				'Arrondi de +0.0010 : il sera passé au compte d’arrondi dès que celui-ci sera désigné.',
+			);
 			await expect(modal.getByTestId('group-submit')).toBeDisabled();
 			await modal.screenshot({ path: capturePath(testInfo, '43-3-arrondi-sans-compte') });
 		} finally {

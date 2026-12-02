@@ -2,7 +2,7 @@
  * Client API typé pour les factures brouillon (Story 5.1).
  */
 
-import { apiClient } from '$lib/shared/utils/api-client';
+import { apiClient, EMAIL_SEND_TIMEOUT_MS } from '$lib/shared/utils/api-client';
 import type {
 	CreateInvoiceRequest,
 	DueDatesQuery,
@@ -189,7 +189,9 @@ export async function sendInvoiceEmail(
 	id: number,
 	req: SendInvoiceEmailRequest,
 ): Promise<InvoiceResponse> {
-	return apiClient.post(`/api/v1/invoices/${id}/send-email`, req);
+	return apiClient.post(`/api/v1/invoices/${id}/send-email`, req, {
+		timeoutMs: EMAIL_SEND_TIMEOUT_MS,
+	});
 }
 
 /**

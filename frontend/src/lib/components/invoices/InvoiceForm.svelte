@@ -186,7 +186,8 @@
 		// brouillon quand `selected` change) ; le texte reste, et l'envoi est refusé.
 		if (unresolved) contactGen++;
 		contactUnresolved = unresolved;
-		if (!unresolved && errorMsg === contactUnresolvedMessage()) errorMsg = '';
+		// Story 71-4 (#1191) : le retrait du bandeau du refus D4 n'est plus ici ; l'effet
+		// `clientErrorShown` recontrôle le formulaire (une seule source de vérité).
 	}
 	// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
 	let date = $state<string>(initialInvoice?.date ?? todayLocal());
@@ -723,6 +724,27 @@
 		return null;
 	}
 
+	/**
+	 * Story 71-4 (#1191, D4) — le message du bandeau tel que `validateClient` l'a posé ;
+	 * `null` sinon. Tant que le bandeau porte encore ce message, l'effet ci-dessous le
+	 * recalcule à chaque correction : `null` le retire, un autre message le remplace. Un
+	 * refus du serveur (ou un bandeau effacé, ou un autre message) ne l'égale jamais : il
+	 * reste tel quel jusqu'à l'envoi suivant.
+	 */
+	let clientErrorShown = $state<string | null>(null);
+	$effect(() => {
+		if (clientErrorShown === null || errorMsg !== clientErrorShown) return;
+		const fresh = validateClient();
+		if (fresh === clientErrorShown) return;
+		errorMsg = fresh ?? '';
+		clientErrorShown = fresh;
+	});
+	/** Pose un bandeau né d'un contrôle du client (recalculé à la correction, D4). */
+	function showClientError(message: string) {
+		errorMsg = message;
+		clientErrorShown = message;
+	}
+
 	async function onSubmit(e: Event) {
 		e.preventDefault();
 		// Bloquer toute soumission pendant que la modale de conflit est ouverte :
@@ -740,7 +762,7 @@
 		errorMsg = '';
 		const err = validateClient();
 		if (err) {
-			errorMsg = err;
+			showClientError(err);
 			submitting = false;
 			return;
 		}
@@ -777,7 +799,7 @@
 		// l'attente des réglages : un texte tapé alors arrête l'envoi, comme le prix
 		// retapé ci-dessous (36-3b).
 		if (contactUnresolved) {
-			errorMsg = contactUnresolvedMessage();
+			showClientError(contactUnresolvedMessage());
 			submitting = false;
 			return;
 		}
@@ -799,7 +821,7 @@
 			}
 			const prix = readLineUnitPrice(i, lines[i].unitPrice);
 			if (!prix.ok) {
-				errorMsg = prix.message;
+				showClientError(prix.message);
 				submitting = false;
 				return;
 			}
@@ -930,8 +952,9 @@
 
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 		<div>
-			<label class="mb-1 block text-sm font-medium" for="invoice-contact">Contact</label>
+			<label class="mb-1 block text-sm font-medium" for="invoice-contact">{i18nMsg('invoice-form-contact', 'Contact')}</label>
 			<ContactPicker
+				id="invoice-contact"
 				selected={selectedContact}
 				onSelect={onContactSelect}
 				keepDraftOnBlur

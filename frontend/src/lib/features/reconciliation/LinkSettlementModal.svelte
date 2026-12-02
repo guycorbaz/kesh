@@ -45,6 +45,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	// v0172-correctifs (#880) : dates en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import type { EntryCandidate, LinkCandidate, LinkTarget } from './reconciliation.types';
@@ -210,7 +211,7 @@
 				<!-- La date de paiement (valeur, à défaut comptabilisation) : celle d'où se
 				     comptent les « jours d'écart » (revue de code P1, A7, C-29-8-39). -->
 				<span data-testid="link-tx-summary">
-					{formatSwissDate(proposal.transaction.valueDate ?? proposal.transaction.bookingDate)} — {proposal.transaction.amount}
+					{formatSwissDate(proposal.transaction.valueDate ?? proposal.transaction.bookingDate)} — {formatAmountString(proposal.transaction.amount)}
 					{proposal.transaction.currency}{#if proposal.transaction.counterpartyName}
 						{' '}— {proposal.transaction.counterpartyName}{/if}
 				</span>
@@ -296,8 +297,8 @@
 												<td class="whitespace-nowrap">{c.invoiceNumber ?? `#${c.invoiceId}`}</td>
 												<td>{c.contactName}</td>
 												<td class="whitespace-nowrap">{formatSwissDate(c.settledOn)}</td>
-												<td class="text-right">{c.amount}</td>
-												<td class="text-right">{c.gap}</td>
+												<td class="text-right">{formatAmountString(c.amount)}</td>
+												<td class="text-right">{formatAmountString(c.gap)}</td>
 												<td class="text-right">{c.daysApart}</td>
 											</tr>
 										{/each}
@@ -358,7 +359,7 @@
 											<td class="whitespace-nowrap">{formatSwissDate(e.entryDate)}</td>
 											<td class="whitespace-nowrap">{e.journal}</td>
 											<td>{e.description}</td>
-											<td class="text-right whitespace-nowrap">{e.amount} {proposal.transaction.currency}</td>
+											<td class="text-right whitespace-nowrap">{formatAmountString(e.amount)} {proposal.transaction.currency}</td>
 											<td class="text-right">{e.daysApart}</td>
 										</tr>
 									{/each}
@@ -377,7 +378,7 @@
 					{i18nMsg(
 						'reconciliation-link-gap-warning',
 						"La transaction dépasse ce règlement de { $gap } CHF. L'écart reste au compte de la banque : justifiez-le (remboursement au client, ou écriture manuelle).",
-						{ gap: selected.gap },
+						{ gap: formatAmountString(selected.gap) },
 					)}
 				</div>
 			{/if}
