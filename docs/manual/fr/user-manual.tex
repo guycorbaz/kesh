@@ -2467,7 +2467,7 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     un exposant (\texttt{1e3}), plus de quatre décimales écrites & illisibles & écrivez le montant en chiffres \\ % R269
     un montant nul ou négatif, ou au-delà du reste dû & nul ou négatif, il ne règle rien~; au-delà, ce serait un trop-perçu & saisissez un montant positif, au plus le reste dû \\ % R270
     l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte~; un acompte passe toujours \\ % R274
-    un compte bancaire archivé ou clos, que le dialogue ne propose pas & il ne reçoit plus d'écriture & choisissez un compte actif \\ % R275
+    un compte bancaire archivé ou clos, que le dialogue ne propose pas & on n'encaisse plus sur un tel compte & choisissez un compte actif \\ % R275
     pour contrepartie le compte débiteurs, ou un compte bancaire qui lui est lié & l'écriture serait nulle & changez de contrepartie, ou reliez le compte bancaire à son compte de banque \\ % R278 % R280
     un compte de différences d'arrondi qui est le compte débiteurs, seulement s'il y a un écart d'arrondi & l'écart retomberait sur la créance elle-même & un administrateur en désigne un autre dans \emph{Administration} → \emph{Facturation} \\ % R281
     un compte interne inactif, non imputable ou hors francs & Kesh ne peut pas y passer l'écriture & choisissez un autre compte \\ % R282
@@ -2551,7 +2551,7 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
     un exercice clôturé & il ne s'écrit plus & un administrateur rouvre les exercices clôturés jusqu'à celui-ci, du plus récent au plus ancien \\ % R314
     un lettrage figé par une période close & toutes ses lignes sont en période close & voir ci-dessous \\ % R315
     un règlement rapproché d'une transaction bancaire & le rapprochement en dépend & \emph{Annuler le rapprochement} d'abord (\S\ref{sec:annuler-rapprochement}) \\ % R316
-    un compte comptable archivé & il ne reçoit plus d'écriture & réactivez le compte dont le message donne le numéro \\ % R317
+    un compte comptable archivé & le plan comptable ne l'accepte plus en imputation & réactivez le compte dont le message donne le numéro \\ % R317
     un compte bancaire clos & il ne s'écrit plus & rouvrez-le \\ % R318
     une période verrouillée & la période n'admet plus d'écriture & un administrateur recule le verrou avant la date que donne le message (\S\ref{sec:verrou-periode}) \\ % R319
 \end{keshrefus}
@@ -2800,10 +2800,9 @@ Dans la facture validée, cliquez sur \emph{Dévalider}, lisez les effets rappel
     une facture envoyée par e-mail depuis Kesh, refus définitif & le client l'a reçue & corrigez-la par un avoir (\S\ref{sec:avoirs}) \\ % R408
     une écriture rapprochée d'une transaction bancaire & le rapprochement en dépend & annulez d'abord le rapprochement (\S\ref{sec:annuler-rapprochement}) \\ % R409
     une écriture d'un exercice clôturé & l'exercice clôturé la fige & corrigez par un avoir \\ % R410
-    une écriture d'un exercice suivi d'un exercice clôturé & le bilan de l'exercice suivant la reprend (\S\ref{sec:exercices-desordre}) & corrigez par un avoir, ou un administrateur rouvre les exercices clôturés suivants, du plus récent au plus ancien \\ % R411
+    une écriture d'un exercice suivi d'un exercice clôturé & le bilan de l'exercice suivant la reprend (\S\ref{sec:exercices-desordre}) & corrigez par un avoir (le message dit «~contre-passation~»~: c'est l'avoir), ou un administrateur rouvre ces exercices, du plus récent au plus ancien \\ % R411
     une écriture contre-passée & elle est déjà corrigée & --- \\ % R412
-    une écriture en période verrouillée & la période est figée & un administrateur recule le verrou avant la date de l'écriture (\S\ref{sec:verrou-periode}) \\ % R413
-    une écriture dont une ligne est lettrée & le lettrage en dépend & délettrez d'abord l'écriture (\S\ref{sec:lettrage}) \\ % R414
+    une écriture en période verrouillée & la dévalidation supprime l'écriture, que le verrou protège & un administrateur recule le verrou avant la date de l'écriture (\S\ref{sec:verrou-periode}) \\ % R413
 \end{keshrefus}
 
 \begin{keshwarning}

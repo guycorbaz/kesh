@@ -66,7 +66,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | 36 | Supprimer un brouillon | R392-R397 |
 | 37 | Dévalider une facture (`sec:suppression-facture`) | R398-R415 |
 
-## Règles gardées ou ajoutées (422)
+## Règles gardées ou ajoutées (421)
 
 | R | Règle | Avant | Site dans le code |
 |---|---|---|---|
@@ -483,7 +483,6 @@ omettait (règle du Project Lead du 2026-12-01).
 | R411 | Refus : suivi d'un exercice clôturé | 2330 | JE:2462 |
 | R412 | Refus : contre-passée | 2332 | JE:2475 |
 | R413 | Refus : période verrouillée | 2333 | JE:2508 |
-| R414 | Refus : ligne lettrée | ajoutée | JE:2519 |
 | R415 | Remise à la main : se dévalide | 2323 | INV:1727-1733 (seul `emailed_at`) |
 | R416 | Brouillon hors exercice : comptes en texte | 1765 | `frontend/src/lib/features/reports/AccountLink.svelte:87-102` |
 | R417 | *Conditions de paiement* : texte libre, 255 caractères au plus, repris de la fiche du client si vide (revue P1, L4) | ajoutée | RINV:59, 659-662 ; IF:194, 483-485, 950-957 |
@@ -493,7 +492,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R421 | Règlement : le dialogue refuse toute date antérieure à la date de facture ; le rapprochement bancaire et l'API tolèrent un jour (revue P1, L13 ; revue P2, M1 ; revue P3, M1 ; écart tracé par #1842) | ajoutée | ISW:166-175 ; ERR:7078-7081 ; FTL:1018 ; `reconciliation.rs:288, 547` (`PAYMENT_BEFORE_INVOICE_TOLERANCE_DAYS = 1`) ; `SettleInvoiceDialog.svelte:180-185, 344` |
 | R422 | Solde : le dialogue refuse toute date antérieure ; l'API tolère un jour ; le rapprochement ne solde pas (revue P1, L13 ; revue P2, M1 ; revue P3, M1 ; #1842) | ajoutée | ISW:616-619 ; `WriteOffDialog.svelte:103-108, 202-210` |
 
-## Règles écartées (5) et reformulées
+## Règles écartées (6) et reformulées
 
 | Texte de départ | Ligne | Sort | Preuve |
 |---|---|---|---|
@@ -502,6 +501,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | Échéancier : « Factures à échoir (dans les **30 prochains jours**) » | 1995 | écartée : aucune fenêtre de 30 jours ; filtres *Toutes*, *Impayées*, *En retard*, *Payées* | INV:183-189 ; FTL:877-880 |
 | « Contacts » donné comme nom du menu des contacts | 1731, 1917 | écartée : le menu s'appelle *Carnet d'adresses* | FTL:122 (`nav-contacts`) |
 | « l'écran *Factures → Rappels* » (sous-menu) | 2177 | écartée : *Rappels* est une entrée du menu *Quotidien*, sœur de *Factures* | `+layout.svelte:107-109` ; FTL:127 |
+| R414, refus « une écriture dont une ligne est lettrée » (ligne de tableau de « Dévalider une facture ») | ajoutée, puis écartée (passe ciblée) | écartée : inatteignable par la dévalidation | `invoices.rs:1611-1620` (le doc-comment tient `ENTRY_LETTERED` pour inatteignable : une facture lettrée a un règlement ou un avoir, refusés avant, `INVOICE_HAS_SETTLEMENTS` et `INVOICE_CREDITED`) ; `journal_entries.rs:1719-1721` et `letterings.rs:1100-1112`, `1752-1790` (une ligne n'est lettrée que par un règlement ou un avoir) |
 
 Reformulées (le fait demeure, la forme suit le code) : « exercice déclaré » → « exercice clôturé » (JE:2456 ;
 1735, 2345) ; « il affiche ce compte entre parenthèses » → « suivi de « (défaut société) » » (IF:321-327) ; « la
@@ -538,14 +538,14 @@ R410+R411 (ligne de tableau).
 
 **Refus en tableau** (`keshrefus`, « Kesh refuse… / Pourquoi / Que faire », une ligne par refus, marqueur en fin de
 ligne) : § 5 R037-R039, R044 · § 8 R062, R064, R065, R068 · § 12 R109-R111, R113, R115 · § 25 R268-R270, R274,
-R275, R278, R280-R283 · § 27 R300-R303, R422 · § 28 R312-R319 · § 37 R404-R414.
+R275, R278, R280-R283 · § 27 R300-R303, R422 · § 28 R312-R319 · § 37 R404-R413.
 
 Précisions faites à la lecture du code pendant la passe : R281, le refus vise le compte de différences d'arrondi
 **qui est le compte débiteurs de la facture** (`invoice_settlements_write.rs:336-344`, `refuse_if_claim_account`) ;
 R381, le renvoi pour annuler un règlement va à `sec:annuler-reglement` (et non `sec:reglement-client`) ; R242
 renvoie à `sec:coordonnees-emetteur` (R093) plutôt que de redire le champ ; R336 renvoie au destinataire verrouillé
 de `sec:envoi-email` (R229). Les colonnes « Que faire » vides (« — ») marquent un refus dont le texte vérifié ne
-donnait pas de remède (R312, R406, R407, R409, R412, R413, R414) : aucun remède n'y est inventé.
+donnait pas de remède (R312, R406, R407, R409, R412, R413) : aucun remède n'y est inventé.
 
 ## Remédiation de la revue P4 de la concision (2026-12-02)
 
@@ -576,10 +576,9 @@ Aucune ligne à trois marqueurs.
 - R409 : annulez d'abord le rapprochement (`sec:annuler-rapprochement`) — FTL:47
   `error-invoice-unvalidate-blocked-matched` ; ERR:6357-6360.
 - R413 : un administrateur recule le verrou avant la date de l'écriture (`sec:verrou-periode`), comme R319.
-- R414 : délettrez d'abord l'écriture (`sec:lettrage`) — FTL:497 `journal-entries-modify-blocked-lettered` ;
-  ERR:5765-5768. Le doc-comment de `invoices::unvalidate` (INV:1611-1614) tient ce refus pour inatteignable
-  par la dévalidation (une facture lettrée a un règlement ou un avoir, refusés avant) ; la ligne reste, le
-  refus étant tenu au même point de passage.
+- R414 : remède écrit d'abord (délettrer, FTL:497), puis **règle écartée** par la passe ciblée : le refus est
+  inatteignable par la dévalidation (voir *Règles écartées*, preuve : INV:1611-1620, JE:1719-1721, LET:1100-1112
+  et 1752-1790). Elle ne figure plus ni au chapitre ni au tableau des règles gardées.
 - R411 : corrigez par un avoir, ou un administrateur rouvre les exercices clôturés suivants, du plus récent
   au plus ancien — FTL:493 `journal-entries-modify-blocked-later-fiscal-year-closed`, comme R314.
 
@@ -601,7 +600,8 @@ nomme son motif. » devient la dernière puce de la § 37, rattachée au tableau
 
 ## Recompte (AC7)
 
-- Avant : 422 règles gardées ou ajoutées (tableau ci-dessus) + 5 écartées = 427 lignes d'inventaire.
+- Avant : 421 règles gardées ou ajoutées (tableau ci-dessus) + 6 écartées = 427 lignes d'inventaire (422 + 5
+  avant la passe ciblée, qui écarte R414).
 - Après : `grep -o '% R[0-9]\{3\}'` sur le chapitre extrait entre ses bornes = 422 marqueurs, 422 distincts
   (remédiation de la revue P1 : six règles ajoutées, R417 à R422 ; des puces fusionnées portent deux marqueurs).
 - Ajoutées (règles du code que le texte omettait) : voir le décompte `grep '^| R[0-9]\{3\} |' | grep -c ajoutée`
@@ -612,6 +612,9 @@ nomme son motif. » devient la dernière puce de la § 37, rattachée au tableau
   Recompté après la remédiation de la revue P4 (2026-12-02), chapitre de sa ligne 1722 à 2817 : 422 marqueurs,
   422 distincts, `diff` vide avec ce tableau ; 72 puces ou lignes à deux marqueurs, aucune à trois
   (`kesh-gate-logs/e77/77-1a/marqueurs-diff-p4.txt`).
+  Recompté après la passe ciblée (2026-12-02) : 421 marqueurs, 421 distincts (R414 écartée), `diff` vide avec le
+  tableau ; motifs variés pour R275 (on n'encaisse plus sur un tel compte), R317 (le plan comptable ne l'accepte
+  plus en imputation) et R413 (la dévalidation supprime l'écriture, que le verrou protège).
 - Chaque bloc de l'inventaire de la validation P1 a au moins une règle au tableau (blocs 1726-1731 → R011-R015 ;
   1735 → R022-R045, R053-R059 ; 1736 → R046-R051 ; 1737-1740 → R020, écartée « Remarques » ; 1742-1757 → R050,
   R052 ; 1761-1770 → R001-R010 ; 1772 → R076-R082 ; 1774 → R083-R090 ; 1776-1783 → R065-R074 ; 1785-1813 →

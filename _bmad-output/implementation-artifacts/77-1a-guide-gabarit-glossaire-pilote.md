@@ -1116,7 +1116,8 @@ laissé à l'arbitrage du Project Lead. *(Arbitré le 2026-12-02, D20 : aucun pl
 et au catalogue fr-CH avant l'écriture (détail et sites : inventaire, *Remédiation de la revue P4*).
 - M1 : remèdes écrits pour R409 (annuler le rapprochement, FTL:47), R413 (verrou reculé par un administrateur,
   comme R319) et R414 (délettrer, FTL:497). Lu au passage : le doc-comment de `invoices::unvalidate`
-  (`invoices.rs:1611-1614`) tient le refus R414 pour inatteignable par la dévalidation ; la ligne reste.
+  (`invoices.rs:1611-1614`) tient le refus R414 pour inatteignable par la dévalidation. *(La ligne a été
+  gardée alors ; la passe ciblée du 2026-12-02 l'a retirée et écartée, voir le Change Log final.)*
 - M2 : R408, « le client l'a reçue » (FTL:46) ; R410 et R411 séparés, chacun son motif (FTL:492, FTL:493) ; R411
   ajoute la réouverture des exercices suivants par un administrateur, comme R314.
 - M3 : le guide borne la fusion (point 15 : au plus deux marqueurs, jamais deux sujets ni deux rôles ; point 6
@@ -1242,3 +1243,24 @@ sous-sections, 0 erreur, 422 marqueurs distincts ; `diff` des marqueurs avec l'i
   Garde `textes_coherents` **verte**, 40 tests sur 40, sur `3fd56288c`
   (`kesh-gate-logs/e77/77-1a/gate-textes-coherents-p4.log`). Statut maintenu `review` : le patch touche le texte du manuel, une
   passe ciblée est à lancer.
+- 2026-12-02 — passe ciblée sur la remédiation de la revue P4 : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 1 LOW ; un lot.
+  M1 : R414 (ligne « une écriture dont une ligne est lettrée » de « Dévalider une facture ») **retirée du chapitre
+  et écartée**, preuve : `invoices.rs:1611-1620` (`ENTRY_LETTERED` inatteignable : une facture lettrée a un
+  règlement ou un avoir, refusés avant), `journal_entries.rs:1719-1721`, `letterings.rs:1100-1112` et 1752-1790.
+  L'inventaire la range parmi les règles écartées (6) ; 421 règles gardées + 6 écartées = 427 ; l'entrée du
+  2026-12-02 qui disait « la ligne reste » est annotée. M2 : le chemin de R410 lu au code : la route
+  (`unvalidate_invoice_handler`) renvoie l'erreur de la base telle quelle, `errors.rs:6819` la traduit en
+  `FISCAL_YEAR_CLOSED` avec le texte **générique** `error-fiscal-year-closed-generic` (FTL:364, sans conseil), et
+  l'écran de la facture (`invoices/[id]/+page.svelte`, `confirmUnvalidate`) affiche `err.message` tel quel ;
+  `blocker-messages.ts:90` (« Corrigez-la par une contre-passation ») n'est pas sur ce chemin (écran des
+  écritures). R410 garde donc le conseil du manuel, « corrigez par un avoir ». Pour R411, le message affiché
+  (`error-later-fiscal-year-closed`, FTL:494) dit « contre-passation » : le remède du manuel l'annonce, « le message
+  dit contre-passation : c'est l'avoir ». L1 : motifs variés, R275 « on n'encaisse plus sur un tel compte »,
+  R317 « le plan comptable ne l'accepte plus en imputation », R413 « la dévalidation supprime l'écriture, que le
+  verrou protège ». Mesure (`--label sec:facturation`, lignes 1722-2816) : 760 phrases, moyenne 10,7, plus longue
+  25 mots, 0 au-dessus de 25, 0 paragraphe de plus de 5 phrases ; `structure` 37 sous-sections, 0 erreur, 421
+  marqueurs distincts, `diff` vide avec l'inventaire ; `glossaire` 49 entrées, 0 terme. `make user` vert (2 passes,
+  stable). Chapitre extrait (pages 81-109) : `kesh-gate-logs/e77/77-1a/pilote-concis.pdf`, 29 pages, 9 673 mots ;
+  PDF du dépôt restaurés. Garde `textes_coherents` : lancée en arrière-plan, journal
+  `kesh-gate-logs/e77/77-1a/gate-textes-coherents-cible.log`, résultat non connu à l'écriture. Statut maintenu
+  `review` ; une issue P4 pour un message propre à la facture (R410) est proposée à Guy, non ouverte.
