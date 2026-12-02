@@ -522,7 +522,7 @@ describe('ManualStatementForm — réponse perdue à l’enregistrement (75-4, #
 		const links = qa(c, 'bank-import-manual-found-link');
 		expect(links.map((a) => a.getAttribute('href'))).toEqual(['/bank-import/21']);
 		expect(links[0].textContent).toContain('relevé #21');
-		expect(q(c, 'bank-import-manual-found')?.textContent).toContain('couvre déjà cette période');
+		expect(q(c, 'bank-import-manual-found')?.textContent).toContain('porte déjà la même période (mêmes dates de début et de fin)');
 		expect(q(c, 'bank-import-manual-not-found')).toBeNull();
 		expect(q(c, 'bank-import-manual-resume')).not.toBeNull();
 		expect(mockApi.createManualStatement).toHaveBeenCalledTimes(1);
@@ -550,13 +550,35 @@ describe('ManualStatementForm — réponse perdue à l’enregistrement (75-4, #
 		expect(q(c, 'bank-import-manual-resume')).not.toBeNull();
 	});
 
-	it('T4 — la relecture n’enregistre rien : un seul envoi, aucune case cochée par elle', async () => {
+	it('T4 — la relecture n’enregistre rien : un seul envoi, aucune case cochée par elle, aucun « déjà enregistré » sans lien (cases rendues, écran figé)', async () => {
 		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
-		await ready(c);
+		await ready(
+			c,
+			previewOk({
+				duplicateFile: { existingImportId: 1, existingFilename: 'f', existingImportedAt: 'x' },
+			}),
+		);
+		// « Enregistrer » exige la case : seule celle de l'utilisateur est cochée.
+		await fireEvent.click(q(c, 'bank-import-manual-confirm-duplicate-file')!);
+		await flush();
 		await lose(c, list([stmt()]));
 		expect(mockApi.createManualStatement).toHaveBeenCalledTimes(1);
-		expect(mockApi.createManualStatement.mock.calls[0][0].confirmDuplicateFile).toBe(false);
-		expect(c.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(0);
+		const sent = mockApi.createManualStatement.mock.calls[0][0];
+		expect([sent.confirmDuplicateFile, sent.confirmDuplicateLines, sent.confirmOpeningBalanceGap]).toEqual([
+			true,
+			false,
+			false,
+		]);
+		// Les cases sont rendues : le test n'est pas vide ; la relecture n'en a coché aucune de plus.
+		const boxes = c.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+		expect(boxes.length).toBeGreaterThan(0);
+		const checked = [...c.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')];
+		expect(checked.map((b) => b.dataset.testid)).toEqual(['bank-import-manual-confirm-duplicate-file']);
+		// L-3 : l'écran figé désactive aussi les cases de confirmation.
+		for (const b of boxes) expect(b.disabled).toBe(true);
+		// La relecture propose des liens ; elle ne présente rien comme « déjà enregistré ».
+		expect(q(c, 'bank-import-manual-found')?.textContent).not.toContain('enregistré');
+		expect(q(c, 'bank-import-manual-resumed-duplicate')).toBeNull();
 	});
 
 	it('T4 — tant que la relecture n’est pas revenue : texte de base, lien et reprise, aucun résultat', async () => {
@@ -607,20 +629,36 @@ describe('ManualStatementForm — réponse perdue à l’enregistrement (75-4, #
 		expect(mockApi.createManualStatement).toHaveBeenCalledTimes(1);
 	});
 
-	it('T7 — une relecture lente qui revient après la reprise n’affiche rien', async () => {
-		const d = deferred<never>();
+	it('T7 — une relecture lente qui revient après la reprise n’affiche rien, même pendant une seconde issue inconnue dont la relecture est différée', async () => {
+		const slow = deferred<never>();
+		const second = deferred<never>();
 		mockApi.createManualStatement.mockRejectedValueOnce(LOST);
-		mockApi.listBankImports.mockReturnValueOnce(d.promise);
+		mockApi.listBankImports.mockReturnValueOnce(slow.promise);
 		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
 		await ready(c);
 		await clickSave(c);
 		await fireEvent.click(q(c, 'bank-import-manual-resume')!);
 		await flush();
-		d.resolve(list([stmt()]) as never);
-		await flush();
 		for (const id of ['found', 'not-found', 'reread-failed', 'unknown-outcome']) {
 			expect(q(c, `bank-import-manual-${id}`)).toBeNull();
 		}
+		// Seconde issue inconnue : sa relecture n'est pas revenue.
+		await fireEvent.click(q(c, 'bank-import-manual-verify')!);
+		await flush();
+		mockApi.createManualStatement.mockRejectedValueOnce(LOST);
+		mockApi.listBankImports.mockReturnValueOnce(second.promise);
+		await clickSave(c);
+		expect(q(c, NOTICE)).not.toBeNull();
+		// La première relecture revient maintenant : aucun « trouvé » avant le retour de la seconde.
+		slow.resolve(list([stmt({ id: 61 })]) as never);
+		await flush();
+		for (const id of ['found', 'found-link', 'not-found', 'reread-failed']) {
+			expect(q(c, `bank-import-manual-${id}`)).toBeNull();
+		}
+		second.resolve(list([]) as never);
+		await flush();
+		expect(q(c, 'bank-import-manual-found')).toBeNull();
+		expect(q(c, 'bank-import-manual-not-found')).not.toBeNull();
 	});
 
 	it('T7 — une première relecture lente, revenue pendant une seconde issue inconnue, n’écrase pas la seconde', async () => {
@@ -732,6 +770,27 @@ describe('ManualStatementForm — réponse perdue à l’enregistrement (75-4, #
 			await fireEvent.click(q(c, 'bank-import-manual-verify')!);
 			await flush();
 			expect(q(c, 'bank-import-manual-warning-duplicate-file')).not.toBeNull();
+			expect(q(c, LINE)).toBeNull();
+		});
+
+		it('(f) un doublon voulu (case cochée dans le corps perdu) : la ligne ne paraît ni à la vérification ni au refus 422', async () => {
+			const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+			await ready(c, previewOk({ duplicateFile: DUP }));
+			await fireEvent.click(q(c, 'bank-import-manual-confirm-duplicate-file')!);
+			await flush();
+			await lose(c);
+			expect(mockApi.createManualStatement.mock.calls[0][0].confirmDuplicateFile).toBe(true);
+			await fireEvent.click(q(c, 'bank-import-manual-resume')!);
+			await flush();
+			await fireEvent.click(q(c, 'bank-import-manual-verify')!);
+			await flush();
+			expect(q(c, 'bank-import-manual-warning-duplicate-file')).not.toBeNull();
+			expect(q(c, LINE)).toBeNull();
+			await fireEvent.click(q(c, 'bank-import-manual-confirm-duplicate-file')!);
+			await flush();
+			mockApi.createManualStatement.mockRejectedValueOnce(DUP_422({ existingImportId: 7 }));
+			await clickSave(c);
+			expect(q(c, 'bank-import-manual-error')).not.toBeNull();
 			expect(q(c, LINE)).toBeNull();
 		});
 

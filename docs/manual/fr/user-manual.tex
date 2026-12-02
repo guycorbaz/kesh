@@ -3704,8 +3704,8 @@ cette voie que pour un compte sans relevé électronique~: un fichier, quand il 
     \item l'écran \textbf{se fige} (champs, \emph{Vérifier} et \emph{Enregistrer} inactifs) et
           le dit par un avis --- «~Le relevé a peut-être été enregistré~» --- \textbf{sans
           message d'erreur ordinaire}~;
-    \item Kesh \textbf{relit les relevés du compte} et signale ceux qui couvrent la même période
-          (et portent le même numéro, si vous en avez saisi un), chacun avec son lien
+    \item Kesh \textbf{relit les relevés du compte} et signale ceux qui ont la même période (mêmes
+          dates de début et de fin, et le même numéro si vous en avez saisi un), chacun avec son lien
           (\emph{relevé \#n}). C'est une \textbf{information}~: Kesh ne choisit ni n'écarte rien
           à votre place. Si l'un d'eux est le vôtre, \textbf{il n'y a rien à refaire}~:
           quittez la page~;
@@ -3726,6 +3726,15 @@ cette voie que pour un compte sans relevé électronique~: un fichier, quand il 
           Kesh ne l'affirme plus. La même ligne accompagne le refus d'un relevé identique à
           l'enregistrement. Ne cochez la case que pour enregistrer réellement deux fois le même
           relevé~;
+    \item \textbf{si vous aviez voulu un doublon} (case «~Enregistrer quand même ce relevé~»
+          cochée avant l'envoi perdu), Kesh \textbf{n'ajoute pas} la ligne «~celui que vous
+          venez d'enregistrer~» : le relevé identique que Kesh désigne est le premier de même
+          empreinte, qui peut être l'original et non le doublon voulu. Vérifiez vous-même
+          dans la liste des relevés si le second a été enregistré~;
+    \item \textbf{recharger la page} efface l'avis, la relecture et cette ligne~: la saisie
+          refaite retombe sur l'avertissement «~Relevé identique~» à confirmer, sans la ligne
+          «~celui que vous venez d'enregistrer~». Ouvrez d'abord la liste des relevés~;
+    \item pendant que l'écran est figé, les cases de confirmation sont inactives elles aussi~;
     \item un refus lisible (relevé identique, ligne en double, valeur refusée, compte clos ou
           verrouillé) ne fige rien~: il se lit et se corrige comme avant.
 \end{itemize}

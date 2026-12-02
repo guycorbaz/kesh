@@ -199,7 +199,7 @@ test('un Comptable saisit un relevé de trois lignes, le rapproche et le retrouv
 /** Second IBAN synthétique valide, pour la story 75-4 (aucun relevé des autres tests). */
 const IBAN_C = 'CH3808888123456789012';
 /** Troisième, pour la recette visuelle de la story 75-4. */
-const IBAN_D = 'CH7600762341100249817';
+const IBAN_D = 'CH1300762999055504401';
 const URL_CREATION = '**/api/v1/bank-imports/manual';
 /** La liste des relevés d'un compte (`GET /api/v1/bank-imports?…`), lue par la relecture. */
 const URL_LISTE = /\/api\/v1\/bank-imports\?/;
@@ -585,7 +585,7 @@ test('recette visuelle de la réponse perdue (75-4, AC9)', async ({ page }, test
 	await perdreLaReponse(page, true);
 	await page.getByTestId('bank-import-manual-save').click();
 	await expect(page.getByTestId('bank-import-manual-found-link')).toHaveCount(1);
-	await expect(page.getByTestId('bank-import-manual-found')).toContainText('couvre déjà cette période');
+	await expect(page.getByTestId('bank-import-manual-found')).toContainText('porte déjà la même période');
 	await capture(page, testInfo, '75-4-01-avis-releve-trouve');
 	await page.unroute(URL_CREATION);
 	await page.getByTestId('bank-import-manual-resume').click();

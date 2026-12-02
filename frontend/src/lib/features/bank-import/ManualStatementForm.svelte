@@ -130,6 +130,12 @@
 	 * relevé courant est celui-là.
 	 */
 	let resumedKey = $state<string | null>(null);
+	/**
+	 * Le corps dont la réponse s'est perdue portait `confirmDuplicateFile` : l'utilisateur voulait
+	 * un doublon. Le serveur désigne alors le premier relevé de même empreinte, peut-être
+	 * l'original — D7 ne dit pas « celui que vous venez d'enregistrer » (revue P1, M-1).
+	 */
+	let lostBodyConfirmedDuplicate = false;
 
 	const built = $derived(
 		buildManualStatementBody(form, { confirmDuplicateFile, confirmDuplicateLines, confirmOpeningBalanceGap }),
@@ -225,6 +231,7 @@
 			// relit la liste du compte et le dit ; aucun message d'erreur ordinaire.
 			if (isSettlementOutcomeUnknown(err)) {
 				outcomeUnknown = true;
+				lostBodyConfirmedDuplicate = sent.body.confirmDuplicateFile;
 				submitting = false;
 				void rereadStatements(sent.body);
 				return;
@@ -276,7 +283,7 @@
 		rereadToken++;
 		rereadResult = null;
 		outcomeUnknown = false;
-		resumedKey = currentKey;
+		resumedKey = lostBodyConfirmedDuplicate ? null : currentKey;
 		preview = null;
 		previewStale = false;
 		resetConfirmations();
@@ -676,7 +683,7 @@
 						<p>
 							{i18nMsg(
 								'bank-import-manual-found',
-								'Au moins un relevé de ce compte couvre déjà cette période : ouvrez-le avant de reprendre.',
+								'Au moins un relevé de ce compte porte déjà la même période (mêmes dates de début et de fin) : ouvrez-le avant de reprendre.',
 							)}
 						</p>
 						<ul class="list-disc pl-5">
@@ -774,7 +781,7 @@
 						{@render resumedDuplicate(warnings.duplicateFile.existingImportId)}
 					{/if}
 					<label class="mt-2 flex items-center gap-2">
-						<input type="checkbox" data-testid="bank-import-manual-confirm-duplicate-file" bind:checked={confirmDuplicateFile} />
+						<input type="checkbox" disabled={frozen} data-testid="bank-import-manual-confirm-duplicate-file" bind:checked={confirmDuplicateFile} />
 						{i18nMsg('bank-import-manual-confirm-duplicate-file', 'Enregistrer quand même ce relevé')}
 					</label>
 				</div>
@@ -796,7 +803,7 @@
 						{/if}
 					</p>
 					<label class="mt-2 flex items-center gap-2">
-						<input type="checkbox" data-testid="bank-import-manual-confirm-duplicate-lines" bind:checked={confirmDuplicateLines} />
+						<input type="checkbox" disabled={frozen} data-testid="bank-import-manual-confirm-duplicate-lines" bind:checked={confirmDuplicateLines} />
 						{i18nMsg('bank-import-manual-confirm-duplicate-lines', 'Enregistrer aussi ces lignes')}
 					</label>
 				</div>
@@ -815,7 +822,7 @@
 						)}
 					</p>
 					<label class="mt-2 flex items-center gap-2">
-						<input type="checkbox" data-testid="bank-import-manual-confirm-opening-gap" bind:checked={confirmOpeningBalanceGap} />
+						<input type="checkbox" disabled={frozen} data-testid="bank-import-manual-confirm-opening-gap" bind:checked={confirmOpeningBalanceGap} />
 						{i18nMsg('bank-import-manual-confirm-opening-gap', 'Enregistrer avec ce solde de départ')}
 					</label>
 				</div>
