@@ -762,6 +762,19 @@ describe('ManualStatementForm — réponse perdue à l’enregistrement (75-4, #
 			expect(q(c, LINE)).toBeNull();
 		});
 
+		it('(e) un rechargement (démontage puis remontage) ne garde ni l’avis ni la ligne', async () => {
+			const first = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+			await lostThenResumed(first.container);
+			first.unmount();
+			const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+			expect(q(c, NOTICE)).toBeNull();
+			expect(q(c, LINE)).toBeNull();
+			await ready(c, previewOk({ duplicateFile: DUP }));
+			expect(q(c, 'bank-import-manual-warning-duplicate-file')).not.toBeNull();
+			expect(q(c, NOTICE)).toBeNull();
+			expect(q(c, LINE)).toBeNull();
+		});
+
 		it('(d) le relevé modifié après la reprise n’est plus celui de la réponse perdue : pas de ligne', async () => {
 			const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
 			await lostThenResumed(c);
