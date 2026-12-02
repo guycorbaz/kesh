@@ -102,7 +102,7 @@ déclaré au Project Lead avec ce kickoff.
 - **70-1a** : `<horodatage>_product_prices.sql` — table `product_prices` (prix datés), colonne `products.product_type`
   (code texte, `DEFAULT 'other'`, jamais un `ENUM`), reprise du prix courant de chaque produit comme première entrée
   datée. **Non breaking** (ajouts seuls ; `products.unit_price` reste), sans bump de `kesh_version_min_required`.
-  Écrit des données : triée au registre `POST_RESTORE_BACKFILLS` (classe B, sentinelle `products.product_type`), et la
+  Écrit des données : triée au registre `POST_RESTORE_BACKFILLS` (classe A, rejeu inconditionnel de l'`INSERT` gardé, retenue à la validation P2 de la 70-1a), et la
   table neuve inscrite aux absences admises de l'import, pour qu'une sauvegarde de la v0.22.0 reste importable. Détail :
   fiche 70-1a.
 - **70-2** : une **seconde migration** (tables du contrat récurrent et de ses lignes), annoncée dès maintenant ; les
