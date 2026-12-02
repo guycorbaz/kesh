@@ -43,3 +43,7 @@ Déclaré au Project Lead le 2026-12-01 : la validation de la 73-2 **recycle** (
 ## Report de la 73-2a (décision du Project Lead, 2026-12-01)
 
 La **73-2a** (#1125, tests datés de 2026) sort de cette release : l'essai de la suite complète sous une date de 2027 se fait **fin décembre 2026**, avant le 1er janvier ; la fiche se réduira ensuite aux tests qui rougissent réellement. La 73-2b (#1127) reste dans l'epic.
+
+## Clôture (2026-12-02)
+
+Toutes les stories de la release sont closes (73-1a, 73-1b, 73-1c, 73-2b). La **73-2a sort de l'epic** vers un epic ultérieur (campagne sous 2027 fin décembre, décision du Project Lead). Pas de story de solde : aucune dette ouverte, les LOW hors périmètre sont tracés en issues. Gate complet idefix vert sur `7dc1a6434` (gate-ci 7283 passés, frontend vert, E2E 601 passés et les 7 KF-029 seuls, run `20261202-145551`). Statut : **ready-for-release**.
