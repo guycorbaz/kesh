@@ -201,8 +201,15 @@ peuvent se scinder à la fiche, par la règle de splitting. Les clés ci-dessous
 
 | Story | Contenu | Chapitres |
 |---|---|---|
-| **77-1a-guide-gabarit-glossaire-pilote** | guide de rédaction, gabarit en trois parties, glossaire contrôlé, mesure outillée, **chapitre pilote Facturation réécrit** | U11 |
+| **77-1a-guide-gabarit-glossaire-pilote** | guide de rédaction, gabarit en trois parties, glossaire (dans l'annexe existante), **chapitre pilote Facturation réécrit** ; le script de mesure n'y est qu'un outil | U11 |
 | **77-1b-captures-generees** | outil de capture, garde des captures, captures du chapitre pilote ; dépend de la 77-1a | U11 (captures) |
+| **77-1c-outillage-langage-clair** | script de mesure complet et testé, liste fermée en CI (D16), contrôle automatique des versions et des issues (D17), règles de mesure fines ; part de la 77-1a fusionnée | — |
+
+*Découpage du 2026-12-02 (Project Lead, règle de splitting préventif) : la validation de la fiche 77-1a recyclait ses
+défauts dans l'outillage seul (3 MEDIUM en P2 et en P3, deux sur trois nés des corrections précédentes) ; l'outillage
+passe à la 77-1c, et la 77-1a garde la rédaction. Le glossaire reste dans l'annexe du manuel, sans fichier `.tex` neuf, ce
+qui évite de toucher `manuels_fr()`, G4-bis et G25. L'epic compte ainsi une story de plus (estimation : 33 stories, voir
+ci-dessous).*
 | 77-2 | Bienvenue, Conseils d'utilisation au quotidien | U1, U24 |
 | 77-3 | Premiers pas, Onboarding | U2, U3 |
 | 77-4 | Tableau de bord, Gestion de votre compte | U4, U5 |
@@ -234,7 +241,7 @@ peuvent se scinder à la fiche, par la règle de splitting. Les clés ci-dessous
 | 77-30 | Les deux fiches aide-mémoire (D9) | — |
 | 77-31 | Story de solde de l'epic | — |
 
-**Estimation : 32 stories** (77-1a et 77-1b, 28 stories de chapitres, les aide-mémoire, la solde), **34 environ** si
+**Estimation : 33 stories** (77-1a, 77-1b et 77-1c, 28 stories de chapitres, les aide-mémoire, la solde), **35 environ** si
 les trois chapitres les plus longs (U12, A7, A8) se scindent. Le guide de l'API ne suit pas la règle « un ou deux
 chapitres » à la lettre : ses parties §1 à §6 sont courtes, et §7 compte à lui seul environ 1370 lignes ;
 il se découpe par taille (D12). Les annexes des deux manuels tiennent dans la seule 77-25 (D14). Les traductions DE, IT
