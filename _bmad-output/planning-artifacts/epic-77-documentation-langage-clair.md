@@ -59,7 +59,33 @@ s'illustre de captures d'écran générées. L'epic finit par deux fiches aide-m
   - la story 1 pose l'outil, avec les captures du chapitre pilote de la facturation.
 
 Règle reprise : **toute règle visible s'écrit au manuel** (décision du Project Lead du 2026-12-01, pas encore écrite au
-`CLAUDE.md` de `main`). Dans cet epic, elle vit dans la partie (c) de chaque section (D3).
+`CLAUDE.md` de `main` ; voir D18). Dans cet epic, elle vit dans la partie (c) de chaque section (D3).
+
+## Décisions du Project Lead sur les questions du lancement (2026-12-02)
+
+Le Project Lead a tranché le 2026-12-02 les dix questions posées au lancement (quatre de ce fichier, quatre de la fiche
+77-1a, deux propres à la fiche 77-1b ; la question de la date figée était commune aux deux fichiers).
+
+- **D12 — Le guide de l'API se découpe par taille**, et non chapitre par chapitre : §1 à §6 ensemble, §7 en deux, §8 à
+  §10 et « Voir aussi » ensemble (stories 77-26 à 77-29).
+- **D13 — La date du serveur pour les captures** se fige par la recette de l'horloge décalée de `docs/testing.md`, sans
+  code de production (fiche 77-1b, C2).
+- **D14 — Les annexes des deux manuels** tiennent dans une seule story (77-25).
+- **D15 — Les traductions DE, IT et EN forment un epic à part**, plus tard, après la version française simplifiée (D7).
+  Elles sortent de l'estimation de cet epic.
+- **D16 — Le script de mesure tourne en CI**, mais il **ne bloque que les chapitres déjà réécrits**, selon une **liste
+  fermée** qui croît au fil de l'epic : chaque story de chapitre y ajoute le sien. Un chapitre hors de la liste n'est ni
+  mesuré ni bloqué par la CI. La 77-1a pose le branchement en CI, avec le seul chapitre pilote dans la liste.
+- **D17 — Les numéros d'issue sont retirés des manuels.** Les mentions « depuis la version X » quittent le corps du
+  texte ; l'historique reste au `CHANGELOG.md` et dans les notes de version. Ce retrait se fait **au fil de la réécriture
+  de chaque chapitre**, jamais en un lot sur les chapitres non réécrits.
+- **D18 — `CLAUDE.md`** recevra le renvoi au guide de rédaction et la règle du 2026-12-01 (« toute règle visible s'écrit
+  au manuel »), ainsi que le geste de D21. C'est le travail de l'orchestrateur, avec l'allègement de `CLAUDE.md` :
+  **aucune story de l'epic ne modifie `CLAUDE.md`**.
+- **D19 — Un paragraphe compte cinq phrases au plus.** Le seuil s'écrit au guide et se mesure par le script.
+- **D20 — Les captures** font au plus **1600 pixels de large** et **200 Ko** chacune.
+- **D21 — La régénération des captures** entre dans la liste des gestes de chaque release (écrite au `CLAUDE.md` par
+  l'orchestrateur, D18).
 
 ## Inventaire du périmètre (relevé du 2026-12-02 à `34e48cb25`)
 
@@ -207,7 +233,8 @@ peuvent se scinder à la fiche, par la règle de splitting. Les clés ci-dessous
 **Estimation : 32 stories** (77-1a et 77-1b, 28 stories de chapitres, les aide-mémoire, la solde), **34 environ** si
 les trois chapitres les plus longs (U12, A7, A8) se scindent. Le guide de l'API ne suit pas la règle « un ou deux
 chapitres » à la lettre : ses parties §1 à §6 sont courtes, et §7 compte à lui seul environ 1370 lignes ;
-il se découpe par taille (question au Project Lead).
+il se découpe par taille (D12). Les annexes des deux manuels tiennent dans la seule 77-25 (D14). Les traductions DE, IT
+et EN ne sont pas des stories de cet epic : elles forment un epic à part, plus tard (D15).
 
 Les captures (D11) des chapitres suivants entrent dans la story de chaque chapitre, par l'outil de la 77-1b : une
 capture par tâche, de préférence partielle.
@@ -246,6 +273,11 @@ capture passe le gate complet de la story avant sa clôture. Les PDF ne se commi
 
 - Le **guide de rédaction** (`docs/manual/guide-de-redaction.md`, dès la 77-1a) est cité dans chaque prompt de
   développement et de revue (D10), avec le manuel (`CLAUDE.md` § *Le prompt d'une passe doit NOMMER le manuel*).
+- Chaque story de chapitre ajoute son chapitre à la **liste fermée** des chapitres que la CI mesure et bloque (D16).
+- Chaque chapitre réécrit perd ses numéros d'issue et ses mentions « depuis la version X » (D17) ; les autres chapitres
+  les gardent jusqu'à leur propre réécriture.
+- Un paragraphe compte cinq phrases au plus (D19) ; une capture, 1600 pixels de large et 200 Ko au plus (D20).
+- Aucune story ne modifie `CLAUDE.md` (D18).
 - La revue de chaque story exerce trois axes obligatoires : la **mesure** (script de la 77-1a, seuils du guide), la
   **séparation des concepts** (une section, un concept ; parties (a), (b), (c) présentes), et **chaque règle contre le
   code** (partie (c) : refus, bornes, messages, lus au code avec fichier et ligne).
@@ -258,12 +290,4 @@ capture passe le gate complet de la story avant sa clôture. Les PDF ne se commi
 
 ## Questions pour le Project Lead
 
-1. **Découpage du guide de l'API** : par taille (§1–§6, §7 en deux, §8–§10) plutôt qu'un ou deux chapitres à la lettre ?
-2. **Date figée des captures** : `kesh-seed` crée l'exercice de l'**année du jour** (`seed_demo` reçoit
-   `aujourd_hui`), et le serveur de production ne lit pas `KESH_TEST_INSTANT` (`crates/kesh-api/src/horloge.rs`).
-   La recette de l'horloge décalée de `docs/testing.md` (le backend lancé sous un instant donné, sans code de
-   production) peut figer le jour du serveur ; MariaDB reste à l'heure réelle (dates du journal d'audit). La fiche
-   77-1b retient cette recette : convient-elle, ou préférez-vous des captures datées du jour de la génération ?
-3. **Annexes** : les annexes des deux manuels dans une seule story (77-25), plutôt qu'une par manuel ?
-4. **Traductions** : `docs/manual/{de,it,en}/` ne portent qu'un `README.md` ; les traductions sont donc une création,
-   non une mise à jour. Un epic à part, après la 77-29 ?
+Aucune question ouverte : les dix questions du lancement sont tranchées (D12 à D21, décisions du 2026-12-02).
