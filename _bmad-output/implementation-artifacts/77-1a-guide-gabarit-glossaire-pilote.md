@@ -1227,3 +1227,17 @@ sous-sections, 0 erreur, 422 marqueurs distincts ; `diff` des marqueurs avec l'i
   (`kesh-gate-logs/e77/77-1a/gate-textes-coherents-concis.log`) : **résultat non connu à l'écriture de cette ligne**.
   PDF du dépôt restaurés, aucun commité. Statut maintenu `review` : le patch touche le texte et le style, une passe
   de revue est à lancer.
+- 2026-12-02 — décision D20 du Project Lead (aucun plafond de pages, lisibilité d'abord, interligne aéré gardé)
+  inscrite au guide (point 15) et à la fiche ; remédiation de la revue P4 de la concision (0/0/3/9, Opus 5.5), en un
+  lot, commit `3fd56288c` : M1 (remèdes R409, R413, R414), M2 (R408 ; R410 et R411 séparés, réouverture pour R411),
+  M3 (fusion bornée au guide : deux marqueurs au plus, jamais deux sujets ni deux rôles ; 5 lignes à trois marqueurs
+  et 19 fusions défaites, 72 lignes à deux marqueurs restent), L1 à L9 et les deux ajouts au guide. Prémisses relues
+  au code et au catalogue fr-CH (sites : inventaire, *Remédiation de la revue P4*). Mesure (chapitre 1722-2817) :
+  763 phrases, plus longue 25 mots, 0 au-dessus de 25, 0 paragraphe de plus de 5 phrases ; `glossaire` 49 entrées,
+  0 terme ; `structure` 37 sous-sections, 0 erreur, 422 marqueurs distincts ; `diff` des marqueurs vide. Gates
+  **exécutés** : `make user admin brochure` vert (manuel utilisateur, 2 passes, stable ; admin et brochure à jour,
+  rien à refaire) ; aucune référence indéfinie ; Overfull 169 → 170, six dans le chapitre, aucun sur une ligne
+  modifiée. Chapitre extrait : `kesh-gate-logs/e77/77-1a/pilote-concis.pdf`, 29 pages (28 avant), 9 625 mots
+  au PDF (9 343 avant ; la hausse vient des remèdes et des motifs écrits, D20 l'admet). PDF du dépôt restaurés.
+  Garde `textes_coherents` : RESULTAT_GARDE. Statut maintenu `review` : le patch touche le texte du manuel, une
+  passe ciblée est à lancer.
