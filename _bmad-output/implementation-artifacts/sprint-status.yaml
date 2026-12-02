@@ -1426,7 +1426,7 @@ development_status:
   epic-75: backlog
   75-1-pain001-arrondi: backlog  # #1441, #822
   75-2-facture-reponse-perdue: backlog  # #1354
-  75-3-avoir-reponse-perdue: backlog  # #1357
+  75-3-avoir-reponse-perdue: drafted  # 2026-12-02 fiche rédigée : #1357 ; fiche sur la page invoices/[id] et kesh-i18n (deux modules) ; port 3753, bases kesh_753 et kesh_e2e_753 ; second avoir déjà refusé par le serveur, reste l avis d issue inconnue
   75-4-releve-manuel-reponse-perdue: backlog  # #1366
   75-5-tracage-cle-api: backlog  # #431
   epic-75-retrospective: optional
