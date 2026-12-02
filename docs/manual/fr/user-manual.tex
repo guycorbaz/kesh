@@ -2810,7 +2810,7 @@ dans un lot pain.001}~: le fichier porte son montant arrondi au centime
 (\S\ref{sec:paiements-fournisseurs}), et c'est ce montant que la banque débite, alors que le
 règlement écrit au compte de la banque le montant exact. L'écart, d'au plus un demi-centime par
 facture, se cumule sur le lot et reste au compte de la banque jusqu'à la correction de la
-facture, ci-dessous.
+facture, ci-dessous~; il ne disparaît que si la facture corrigée égale le montant débité.
 
 \textbf{La corriger au centime}, selon son état (depuis la version~0.17.0, le repassage en
 brouillon remplace l'annulation suivie d'une nouvelle saisie, \S\ref{sec:repasser-brouillon})~:
@@ -2952,12 +2952,14 @@ depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque
 première qu'il faut choisir.
 
 \textbf{Les montants du fichier.} Chaque montant que le fichier porte est arrondi \textbf{au
-centime, le demi-centime loin de zéro}, comme à l'écran~: 10.005 s'écrit 10.01 (depuis la
-version~0.23.0~; avant, le demi-centime s'arrondissait au pair, 10.005 donnant 10.00). Le total
+centime, le demi-centime loin de zéro}, comme l'écran des lots~: 10.005 s'écrit 10.01. Le total
 de contrôle du fichier est la \textbf{somme des montants écrits}, et le \textbf{total du lot} que
-l'écran affiche est cette même somme. Un lot créé avant la version~0.23.0 garde le total
+l'écran affiche est cette même somme. Un lot créé avant cette règle garde le total
 enregistré à sa création~: s'il porte une facture à plus de deux décimales, l'écran peut le
-montrer d'un centime sous celui du fichier, régénéré à chaque téléchargement.
+montrer à l'écart de celui du fichier, régénéré à chaque téléchargement, d'au plus un
+demi-centime par facture, dans un sens ou dans l'autre. Le règlement du lot, lui, écrit au compte
+de la banque le montant exact de chaque facture, non le montant arrondi du fichier
+(\S\ref{sec:facture-fournisseur-sous-centime}).
 
 Une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales
 entre dans un lot~; le fichier en porte le montant arrondi au centime, selon la même règle, alors

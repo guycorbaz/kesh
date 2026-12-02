@@ -500,6 +500,22 @@ async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
     assert_eq!(lot.batch.total_amount.to_string(), "300.0100");
 }
 
+/// Les lignes du lot gardent le montant **brut** de la facture (que le fichier arrondit) :
+/// `payment_batch_items.amount` n'est pas le montant du fichier. Rougit si l'INSERT des
+/// lignes écrit `instructed_amount(acc.amount)`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn les_lignes_du_lot_gardent_le_montant_brut(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (batch_id, _) = lot_a_demi_centimes(&pool, &ctx).await;
+    let lot = payment_batches::get(&pool, ctx.seeded.company_id, batch_id)
+        .await
+        .unwrap()
+        .expect("lot");
+    let mut montants: Vec<String> = lot.items.iter().map(|i| i.amount.to_string()).collect();
+    montants.sort();
+    assert_eq!(montants, vec!["100.0050", "200.0050"]);
+}
+
 /// D1, AC 1 (#1441) — **parité avec l'écran**. `kesh-payment`, sans dépendance
 /// interne, réécrit la règle d'arrondi ; ce test la compare à celle de l'écran
 /// (`kesh-core`) : la valeur (`==`), le texte et le signe d'un zéro (`to_string()`,
