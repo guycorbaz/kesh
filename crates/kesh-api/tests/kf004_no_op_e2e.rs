@@ -331,6 +331,123 @@ async fn put_product_no_op_returns_200_unchanged_version(pool: MySqlPool) {
     assert_eq!(body["updatedAt"].as_str().unwrap(), updated_at_initial);
 }
 
+/// Crée « Conseil » à 150.00, puis lui ajoute un prix FUTUR de 180.00 (au
+/// 9999-01-01 : futur quel que soit le jour de l'horloge de test) ; rend le
+/// corps de l'article relu.
+async fn product_with_future_price(app: &TestApp, token: &str) -> serde_json::Value {
+    let created: serde_json::Value = app
+        .client
+        .post(app.url("/api/v1/products"))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({ "name": "Conseil", "unitPrice": "150.00", "vatRate": "8.10" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let id = created["id"].as_i64().unwrap();
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/products/{id}/prices")))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({ "validFrom": "9999-01-01", "unitPrice": "180.00", "version": created["version"] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201, "prix futur ajouté");
+    app.client
+        .get(app.url(&format!("/api/v1/products/{id}")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+/// Story 70-1a (F5, mutation M15) — un `PUT` identique au `GET` d'un article
+/// qui porte un prix FUTUR reste un no-op : le prix se compare au prix en
+/// vigueur aujourd'hui, non au miroir (le prix futur). Aucune entrée écrite.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_product_identical_to_get_with_future_price_is_no_op(pool: MySqlPool) {
+    truncate_all(&pool).await.expect("truncate");
+    let (company_id, _) = create_seeded_company(&pool).await;
+    create_company_user(&pool, company_id, "alice", "password123").await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app, "alice", "password123").await;
+
+    let got = product_with_future_price(&app, &token).await;
+    let id = got["id"].as_i64().unwrap();
+    assert_eq!(got["unitPrice"], "150.0000", "le GET rend le prix du jour");
+
+    let put_resp = app
+        .client
+        .put(app.url(&format!("/api/v1/products/{id}")))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({
+            "name": got["name"],
+            "description": got["description"],
+            "unitPrice": got["unitPrice"],
+            "vatRate": got["vatRate"],
+            "defaultRevenueAccountId": got["defaultRevenueAccountId"],
+            "productType": got["productType"],
+            "version": got["version"],
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_resp.status(), 200);
+    let body: serde_json::Value = put_resp.json().await.unwrap();
+    assert_eq!(body["version"], got["version"], "no-op : version inchangée");
+    let entries: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM product_prices WHERE product_id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(entries, 2, "aucune entrée écrite par le no-op");
+}
+
+/// Story 70-1a (F5, mutation M15b) — un `PUT` qui ne change QUE le type écrit et
+/// fait monter la `version`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_product_only_type_is_written(pool: MySqlPool) {
+    truncate_all(&pool).await.expect("truncate");
+    let (company_id, _) = create_seeded_company(&pool).await;
+    create_company_user(&pool, company_id, "alice", "password123").await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app, "alice", "password123").await;
+
+    let got = product_with_future_price(&app, &token).await;
+    let id = got["id"].as_i64().unwrap();
+    assert_eq!(got["productType"], "other");
+
+    let put_resp = app
+        .client
+        .put(app.url(&format!("/api/v1/products/{id}")))
+        .header("Authorization", format!("Bearer {token}"))
+        .json(&json!({
+            "name": got["name"],
+            "unitPrice": got["unitPrice"],
+            "vatRate": got["vatRate"],
+            "productType": "service",
+            "version": got["version"],
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(put_resp.status(), 200);
+    let body: serde_json::Value = put_resp.json().await.unwrap();
+    assert_eq!(body["productType"], "service");
+    assert_eq!(
+        body["version"].as_i64().unwrap(),
+        got["version"].as_i64().unwrap() + 1,
+        "le seul type a changé : écrit, version + 1"
+    );
+}
+
 /// AC #21 — PUT /api/v1/invoices/{id} avec body identique (header + lignes)
 /// → 200 OK + version inchangée + updatedAt inchangé.
 ///

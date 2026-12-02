@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 99 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 100 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1227,6 +1227,21 @@ CREATE TABLE `payment_batches` (
   CONSTRAINT `chk_payment_batches_total_non_negative` CHECK (`total_amount` >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `product_prices`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `product_prices` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `product_id` bigint(20) NOT NULL,
+  `valid_from` date NOT NULL,
+  `unit_price` decimal(19,4) NOT NULL,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_product_prices_product_date` (`product_id`,`valid_from`),
+  CONSTRAINT `fk_product_prices_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
+  CONSTRAINT `chk_product_prices_unit_price_range` CHECK (`unit_price` >= 0 and `unit_price` <= 1000000000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `products`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -1242,6 +1257,7 @@ CREATE TABLE `products` (
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
   `default_revenue_account_id` bigint(20) DEFAULT NULL,
+  `product_type` varchar(32) NOT NULL DEFAULT 'other',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_products_company_name` (`company_id`,`name`),
   KEY `idx_products_company_active` (`company_id`,`active`),
@@ -1253,7 +1269,8 @@ CREATE TABLE `products` (
   CONSTRAINT `chk_products_name_not_empty` CHECK (char_length(trim(`name`)) > 0),
   CONSTRAINT `chk_products_price_non_negative` CHECK (`unit_price` >= 0),
   CONSTRAINT `chk_products_price_upper_bound` CHECK (`unit_price` <= 1000000000),
-  CONSTRAINT `chk_products_vat_rate_range` CHECK (`vat_rate` >= 0 and `vat_rate` <= 100)
+  CONSTRAINT `chk_products_vat_rate_range` CHECK (`vat_rate` >= 0 and `vat_rate` <= 100),
+  CONSTRAINT `chk_products_product_type_not_empty` CHECK (char_length(trim(`product_type`)) > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `projects`;

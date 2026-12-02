@@ -8,19 +8,22 @@
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
 use kesh_core::listing::SortDirection;
+use kesh_core::products::ProductType;
 use kesh_db::entities::account::AccountType;
-use kesh_db::entities::product::{NewProduct, Product, ProductUpdate};
+use kesh_db::entities::product::{NewProduct, ProductUpdate};
+use kesh_db::entities::product_price::ProductPrice;
 use kesh_db::errors::{DbError, RevenueAccountRejection};
 use kesh_db::repositories::accounts;
-use kesh_db::repositories::products::{self, ProductListQuery, ProductSortBy};
+use kesh_db::repositories::products::{self, PricedProduct, ProductListQuery, ProductSortBy};
 
 use crate::AppState;
+use crate::dates_recues;
 use crate::errors::AppError;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
@@ -58,6 +61,64 @@ pub struct ListProductsQuery {
     pub limit: Option<i64>,
     #[serde(default)]
     pub offset: Option<i64>,
+    /// Story 70-1a (F8) — la date à laquelle lire le prix de chaque article ;
+    /// absente : le jour (`Horloge::aujourd_hui`). Bornée aux années 1000 à
+    /// 9999 (400 hors plage).
+    #[serde(default, deserialize_with = "dates_recues::date_opt")]
+    pub price_date: Option<NaiveDate>,
+}
+
+/// Story 70-1a (F8) — `GET /api/v1/products/{id}?priceDate=`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GetProductQuery {
+    #[serde(default, deserialize_with = "dates_recues::date_opt")]
+    pub price_date: Option<NaiveDate>,
+}
+
+/// Story 70-1a (F4) — corps de `POST /api/v1/products/{id}/prices`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddProductPriceRequest {
+    #[serde(deserialize_with = "dates_recues::date")]
+    pub valid_from: NaiveDate,
+    pub unit_price: Decimal,
+    /// La `version` de l'**article** (verrou optimiste).
+    pub version: i32,
+}
+
+/// Story 70-1a (F4) — `DELETE /api/v1/products/{id}/prices/{priceId}?version=`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveProductPriceQuery {
+    pub version: i32,
+}
+
+/// Une entrée de l'historique des prix (F8).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductPriceResponse {
+    pub id: i64,
+    pub valid_from: NaiveDate,
+    pub unit_price: Decimal,
+}
+
+impl From<ProductPrice> for ProductPriceResponse {
+    fn from(e: ProductPrice) -> Self {
+        Self {
+            id: e.id,
+            valid_from: e.valid_from,
+            unit_price: e.unit_price,
+        }
+    }
+}
+
+/// Un type d'article et son taux de TVA **proposé** à la création (F7, DP14).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductTypeResponse {
+    pub code: &'static str,
+    pub proposed_vat_rate: Option<Decimal>,
 }
 
 #[derive(Deserialize)]
@@ -85,6 +146,9 @@ pub struct CreateProductRequest {
     /// haut, repose sur ce même comportement.
     #[serde(default)]
     pub default_revenue_account_id: Option<i64>,
+    /// Story 70-1a (F7) — facultatif, `other` par défaut.
+    #[serde(default)]
+    pub product_type: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -103,6 +167,11 @@ pub struct UpdateProductRequest {
     /// **efface** le compte, sans erreur. C'est le CR #278, différé.
     #[serde(default)]
     pub default_revenue_account_id: Option<i64>,
+    /// Story 70-1a (F7) — facultatif ; **absent = inchangé** : sur ce champ,
+    /// le `PUT` n'est pas un remplacement complet, pour qu'un client v1 qui ne
+    /// le connaît pas n'efface rien.
+    #[serde(default)]
+    pub product_type: Option<String>,
     pub version: i32,
 }
 
@@ -119,9 +188,16 @@ pub struct ProductResponse {
     pub company_id: i64,
     pub name: String,
     pub description: Option<String>,
-    /// Sérialisé en string via la feature `serde-str` de `rust_decimal`.
+    /// Le prix **en vigueur** à `price_date` (Story 70-1a, F2, F8), lu dans
+    /// l'historique — jamais le miroir. Sérialisé en string via la feature
+    /// `serde-str` de `rust_decimal`.
     pub unit_price: Decimal,
+    /// La date à laquelle `unit_price` est lu : la date demandée, ou le jour
+    /// (Story 70-1a, F8) — jamais la date de l'entrée retenue.
+    pub price_date: NaiveDate,
     pub vat_rate: Decimal,
+    /// Le code du type (Story 70-1a, F7), rendu tel quel même inconnu.
+    pub product_type: String,
     /// Toujours présent, `null` quand l'article n'impose aucun compte — le
     /// patron du fichier, aucun champ ne porte `skip_serializing_if`.
     pub default_revenue_account_id: Option<i64>,
@@ -131,15 +207,22 @@ pub struct ProductResponse {
     pub updated_at: NaiveDateTime,
 }
 
-impl From<Product> for ProductResponse {
-    fn from(p: Product) -> Self {
+impl From<PricedProduct> for ProductResponse {
+    fn from(priced: PricedProduct) -> Self {
+        let PricedProduct {
+            product: p,
+            unit_price,
+            price_date,
+        } = priced;
         Self {
             id: p.id,
             company_id: p.company_id,
             name: p.name,
             description: p.description,
-            unit_price: p.unit_price,
+            unit_price,
+            price_date,
             vat_rate: p.vat_rate,
+            product_type: p.product_type,
             default_revenue_account_id: p.default_revenue_account_id,
             active: p.active,
             version: p.version,
@@ -162,6 +245,36 @@ fn normalize_optional(s: Option<String>) -> Option<String> {
             Some(t.to_string())
         }
     })
+}
+
+/// Les bornes d'un prix unitaire d'article (≥ 0, quatre décimales, ≤ 1e9),
+/// partagées par la fiche (`validate_common`) et l'ajout d'un prix daté
+/// (Story 70-1a, F4).
+fn validate_unit_price(unit_price: Decimal) -> Result<(), AppError> {
+    if unit_price < Decimal::ZERO {
+        return Err(AppError::Validation(
+            "Le prix unitaire doit être positif ou nul".into(),
+        ));
+    }
+    // Scale ≤ 4 : empêche toute truncation silencieuse MariaDB sur DECIMAL(19,4).
+    if !scale_within(&unit_price, MAX_DECIMAL_SCALE) {
+        return Err(AppError::Validation(format!(
+            "Le prix unitaire doit avoir au plus {MAX_DECIMAL_SCALE} décimales"
+        )));
+    }
+    // Plafond 1 milliard CHF : anti-overflow Epic 5 (ligne facture = prix × qty).
+    if unit_price > *MAX_UNIT_PRICE {
+        return Err(AppError::Validation(
+            "Le prix unitaire doit être inférieur ou égal à 1 000 000 000".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Le code d'un type d'article reçu à l'écriture (F7) : un code de
+/// [`ProductType`], à l'octet près, ou 400 `PRODUCT_TYPE_UNKNOWN`.
+fn parse_product_type(code: &str) -> Result<ProductType, AppError> {
+    ProductType::from_code(code).ok_or_else(|| AppError::ProductTypeUnknown(code.to_string()))
 }
 
 #[derive(Debug)]
@@ -201,23 +314,7 @@ fn validate_common(
         )));
     }
 
-    if unit_price < Decimal::ZERO {
-        return Err(AppError::Validation(
-            "Le prix unitaire doit être positif ou nul".into(),
-        ));
-    }
-    // Scale ≤ 4 : empêche toute truncation silencieuse MariaDB sur DECIMAL(19,4).
-    if !scale_within(&unit_price, MAX_DECIMAL_SCALE) {
-        return Err(AppError::Validation(format!(
-            "Le prix unitaire doit avoir au plus {MAX_DECIMAL_SCALE} décimales"
-        )));
-    }
-    // Plafond 1 milliard CHF : anti-overflow Epic 5 (ligne facture = prix × qty).
-    if unit_price > *MAX_UNIT_PRICE {
-        return Err(AppError::Validation(
-            "Le prix unitaire doit être inférieur ou égal à 1 000 000 000".into(),
-        ));
-    }
+    validate_unit_price(unit_price)?;
 
     Ok(ValidatedFields {
         name: trimmed_name,
@@ -272,8 +369,16 @@ pub async fn list_products(
         offset,
     };
 
-    let result =
-        products::list_by_company_paginated(&state.pool, current_user.company_id, query).await?;
+    let price_date = params
+        .price_date
+        .unwrap_or_else(|| state.horloge.aujourd_hui());
+    let result = products::list_by_company_paginated(
+        &state.pool,
+        current_user.company_id,
+        query,
+        price_date,
+    )
+    .await?;
 
     Ok(Json(ListResponse {
         items: result
@@ -292,12 +397,98 @@ pub async fn get_product(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
+    Query(params): Query<GetProductQuery>,
 ) -> Result<Json<ProductResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
-    let product = products::find_by_id(&state.pool, company.id, id)
+    let price_date = params
+        .price_date
+        .unwrap_or_else(|| state.horloge.aujourd_hui());
+    let product = products::find_by_id_at(&state.pool, company.id, id, price_date)
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
     Ok(Json(ProductResponse::from(product)))
+}
+
+/// Story 70-1a (F8) — l'historique des prix d'un article, trié par date
+/// croissante. La garde d'appartenance est la jointure de
+/// `products::list_prices` : un article existant a toujours une entrée, une
+/// liste vide est donc un article d'une autre société ou inexistant (404).
+pub async fn list_product_prices(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> Result<Json<Vec<ProductPriceResponse>>, AppError> {
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let history = products::list_prices(&state.pool, company.id, id).await?;
+    if history.is_empty() {
+        return Err(AppError::Database(DbError::NotFound));
+    }
+    Ok(Json(
+        history
+            .into_iter()
+            .map(ProductPriceResponse::from)
+            .collect(),
+    ))
+}
+
+/// Story 70-1a (F4) — ajoute un prix daté ; 201 avec l'article relu au jour.
+pub async fn add_product_price(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Json(req): Json<AddProductPriceRequest>,
+) -> Result<(StatusCode, Json<ProductResponse>), AppError> {
+    let company = get_company_for(&current_user, &state.pool).await?;
+    validate_unit_price(req.unit_price)?;
+    let product = products::add_price(
+        &state.pool,
+        current_user.user_id,
+        company.id,
+        id,
+        req.version,
+        req.valid_from,
+        req.unit_price,
+        state.horloge.aujourd_hui(),
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(ProductResponse::from(product))))
+}
+
+/// Story 70-1a (F4) — retire un prix daté de l'article ; 200 avec l'article
+/// relu au jour.
+pub async fn remove_product_price(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path((id, price_id)): Path<(i64, i64)>,
+    Query(params): Query<RemoveProductPriceQuery>,
+) -> Result<Json<ProductResponse>, AppError> {
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let product = products::remove_price(
+        &state.pool,
+        current_user.user_id,
+        company.id,
+        id,
+        params.version,
+        price_id,
+        state.horloge.aujourd_hui(),
+    )
+    .await?;
+    Ok(Json(ProductResponse::from(product)))
+}
+
+/// Story 70-1a (F7) — la liste fixe des types d'article et le taux de TVA
+/// **proposé** pour chacun, dans l'ordre de [`ProductType::ALL`], pour que le
+/// frontend n'en tienne pas une seconde liste.
+pub async fn list_product_types() -> Json<Vec<ProductTypeResponse>> {
+    Json(
+        ProductType::ALL
+            .into_iter()
+            .map(|t| ProductTypeResponse {
+                code: t.code(),
+                proposed_vat_rate: t.proposed_vat_rate(),
+            })
+            .collect(),
+    )
 }
 
 /// Valide le compte de produit choisi sur une fiche article — décision **D3**.
@@ -385,6 +576,10 @@ pub async fn create_product(
     let company = get_company_for(&current_user, &state.pool).await?;
 
     let v = validate_common(req.name, req.description, req.unit_price, req.vat_rate)?;
+    let product_type = match req.product_type.as_deref() {
+        Some(code) => parse_product_type(code)?,
+        None => ProductType::DEFAULT,
+    };
     vat::verify_vat_rates_against_db(&state.pool, current_user.company_id, &[v.vat_rate]).await?;
 
     // D3 s'applique **inconditionnellement** à la création : il n'existe aucun
@@ -398,10 +593,17 @@ pub async fn create_product(
         description: v.description,
         unit_price: v.unit_price,
         vat_rate: v.vat_rate,
+        product_type: product_type.code().to_string(),
         default_revenue_account_id: req.default_revenue_account_id,
     };
 
-    let product = products::create(&state.pool, current_user.user_id, new).await?;
+    let product = products::create(
+        &state.pool,
+        current_user.user_id,
+        new,
+        state.horloge.aujourd_hui(),
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(ProductResponse::from(product))))
 }
 
@@ -413,6 +615,13 @@ pub async fn update_product(
 ) -> Result<Json<ProductResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
     let v = validate_common(req.name, req.description, req.unit_price, req.vat_rate)?;
+    // Story 70-1a (F7) : absent = inchangé ; un code inconnu — même relu tel
+    // quel d'un `GET` — est refusé.
+    let product_type = req
+        .product_type
+        .as_deref()
+        .map(parse_product_type)
+        .transpose()?;
     vat::verify_vat_rates_against_db(&state.pool, current_user.company_id, &[v.vat_rate]).await?;
 
     // --- Décision D4 : la validation ne se déclenche QUE si le compte CHANGE.
@@ -489,9 +698,11 @@ pub async fn update_product(
         description: v.description,
         unit_price: v.unit_price,
         vat_rate: v.vat_rate,
+        product_type: product_type.map(|t| t.code().to_string()),
         default_revenue_account_id: req.default_revenue_account_id,
     };
 
+    // Story 70-1a (F5, DP5) : le prix vaut à partir d'aujourd'hui.
     let product = products::update(
         &state.pool,
         company.id,
@@ -499,6 +710,7 @@ pub async fn update_product(
         req.version,
         current_user.user_id,
         changes,
+        state.horloge.aujourd_hui(),
     )
     .await?;
     Ok(Json(ProductResponse::from(product)))
@@ -517,6 +729,7 @@ pub async fn archive_product(
         id,
         req.version,
         current_user.user_id,
+        state.horloge.aujourd_hui(),
     )
     .await?;
     Ok(Json(ProductResponse::from(product)))

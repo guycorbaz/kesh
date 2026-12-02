@@ -1,6 +1,6 @@
 # Story 70-1a : prix datés et type de produit — la migration, la règle et le serveur
 
-Status: ready-for-dev
+Status: in-progress
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — décisions **D5** (prix datés, prix de la
 période facturée, pour tout produit), **D6** (type de produit, code texte, jamais un `ENUM`), **D8** (changement de
@@ -590,6 +590,22 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
   au Project Lead comme signal de recyclage faible. Statut maintenu `drafted` : une passe P4 est requise (Opus).
 - 2026-12-02 — validation P4 (Haiku, ciblée sur `c682998f7`, lentille « sauvegarde et rejeu ») : 0 CRITICAL,
   0 HIGH, 0 MEDIUM, 3 LOW, tous de texte, remédiés dans la fiche (§ Validation P4). Statut passé à `ready-for-dev`.
+- 2026-12-02 — **T0 du développement** (Opus 5.5, worktree `kesh-70-1`, voie 2), sur `8403d83ec` (`origin/main` =
+  `34e48cb25`, ancêtre de la branche). **Horodatage** : `git diff --name-only origin/main...origin/<b>` sur toutes les
+  branches `origin/epic/*` et `origin/release/*` : aucune migration postérieure à `20261120000003` (seules des
+  migrations déjà sur `main` apparaissent, dans les branches de releases passées) ; `20261202000001` retenu.
+  **P6** (`grep -rn "migrations.len()\|apply_migrations_up_to" crates/`) : `migrations_upgrade_path.rs` (positionnel,
+  gardé par `total == 100` et `total - 66`, frontière 34) ; `sauvegarde_avant_migration.rs` l. 28/43 et
+  `pre_upgrade_backup/tests.rs` l. 187/194/509 (résolus par version, `migrations_before(20261027000001,
+  "mcp_prompts")`) ; `grouped_settlements.rs` l. 1304 et les tests de backfill de `kesh-db/tests/`
+  (`migrations_before(…)`, résolus par version) ; `common/mod.rs` (l'aide elle-même). **Bases partielles** : aucune
+  ne lit `products` par les listes de colonnes du dépôt avant `MIGRATOR.run()` (les bases partielles s'arrêtent
+  toutes avant `20261202000001` et n'appellent pas `repositories::products`). **Semis SQL de `products`**
+  (`grep -rn "INTO products" crates/ scripts/ frontend/tests`) : `test_fixtures.rs` l. 560 (complété : première
+  entrée à date littérale) ; `exports_global_e2e.rs` l. 409, 1508, 1701, `accounts_parent_guard_e2e.rs` l. 296,
+  `currency_settings_repository.rs` l. 274, `account_currency_repository.rs` l. 583 : aucune lecture de prix
+  ensuite (export par `list_all_by_company`, gardes de compte) — laissés tels quels ; `repositories/products.rs`
+  l. 1200 (test du `CHECK`, insertion refusée). Aucun semis dans `scripts/` ni `frontend/tests`.
 
 ## Validation P1
 

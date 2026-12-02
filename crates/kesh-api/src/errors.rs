@@ -329,6 +329,12 @@ pub enum AppError {
     #[error("Compte de produit invalide sur la fiche produit")]
     ProductRevenueAccountInvalid(RevenueAccountRejection),
 
+    /// Story 70-1a (#1832, F7) — `productType` n'est pas un code de
+    /// `kesh_core::products::ProductType` (400 `PRODUCT_TYPE_UNKNOWN`). Le
+    /// `String` porte le code reçu, pour les logs.
+    #[error("Type d'article inconnu : {0}")]
+    ProductTypeUnknown(String),
+
     // --- Story 1.6 ---
     /// Rate limiting déclenché : trop de tentatives de login depuis cette IP.
     /// `retry_after` = secondes avant déblocage, transmis dans le header `Retry-After`.
@@ -2915,6 +2921,16 @@ impl IntoResponse for AppError {
                 (StatusCode::BAD_REQUEST, Json(body)).into_response()
             }
 
+            // Story 70-1a (#1832, F7) — code de type d'article inconnu.
+            AppError::ProductTypeUnknown(code) => {
+                tracing::debug!(code = %code, "productType inconnu refusé");
+                build_response(
+                    StatusCode::BAD_REQUEST,
+                    "PRODUCT_TYPE_UNKNOWN",
+                    &t("error-product-type-unknown", "Type d'article inconnu."),
+                )
+            }
+
             // Story v011-5 — onboarding self-service.
             AppError::SetupRequired => build_response(
                 StatusCode::LOCKED,
@@ -5293,6 +5309,16 @@ impl IntoResponse for AppError {
                         "Conflit de version — la ressource a été modifiée",
                     ),
                 ),
+                // Story 70-1a (#1832, F4) : la dernière entrée de l'historique des
+                // prix d'un article ne se retire pas.
+                DbError::ProductPriceLastEntry => build_response(
+                    StatusCode::CONFLICT,
+                    "PRODUCT_PRICE_LAST_ENTRY",
+                    &t(
+                        "error-product-price-last-entry",
+                        "Ce prix est le seul de l'article : un article garde toujours un prix.",
+                    ),
+                ),
                 // Story 33-8 (#486) : le même patron que `AccountHasEntries` ci-dessous,
                 // le refus nomme les réglages.
                 DbError::AccountDesignatedInSettings { settings } => {
@@ -5419,6 +5445,19 @@ impl IntoResponse for AppError {
                             &t(
                                 "journal-entries-reverse-blocked-already-reversed",
                                 "Cette écriture a déjà été contre-passée.",
+                            ),
+                        );
+                    }
+                    // Story 70-1a (#1832, F4) : une date déjà portée par
+                    // l'historique des prix de l'article. La contrainte nommée
+                    // porte seule le refus, deux ajouts concurrents compris.
+                    if m.contains("uq_product_prices_product_date") {
+                        return build_response(
+                            StatusCode::CONFLICT,
+                            "PRODUCT_PRICE_DATE_TAKEN",
+                            &t(
+                                "error-product-price-date-taken",
+                                "Cet article a déjà un prix à cette date. Pour le corriger, retirez ce prix, puis ajoutez-en un autre.",
                             ),
                         );
                     }

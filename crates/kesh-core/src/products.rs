@@ -102,8 +102,13 @@ pub struct DatedPrice {
 /// erreur interne, jamais en prix nul.
 #[must_use]
 pub fn price_at(history: &[DatedPrice], date: NaiveDate) -> Option<Decimal> {
-    let _ = (history, date);
-    None
+    let en_vigueur = history
+        .iter()
+        .filter(|e| e.valid_from <= date)
+        .max_by_key(|e| e.valid_from);
+    // DP4 : avant la première entrée, le premier prix.
+    let retenue = en_vigueur.or_else(|| history.iter().min_by_key(|e| e.valid_from));
+    retenue.map(|e| e.unit_price)
 }
 
 #[cfg(test)]

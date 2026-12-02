@@ -1,52 +1,125 @@
-//! Repository CRUD pour `Product` (Story 4.2).
+//! Repository CRUD pour `Product` (Story 4.2) et son historique daté des prix
+//! (Story 70-1a, #1832).
 //!
 //! Pattern strictement calqué sur `contacts.rs` (Story 4.1) :
-//! - Mutations (`create`, `update`, `archive`) avec audit log atomique
-//!   dans la même transaction, rollback explicite sur erreur.
+//! - Mutations (`create`, `update`, `archive`, `add_price`, `remove_price`)
+//!   avec audit log atomique dans la même transaction, rollback explicite sur
+//!   erreur.
 //! - Convention `details_json` : snapshot direct pour create/archive,
 //!   wrapper `{before, after}` pour update.
 //! - Liste paginée via deux `QueryBuilder` distincts (COUNT + SELECT).
+//!
+//! ## Le prix d'un article (Story 70-1a, F1, F2)
+//!
+//! L'historique `product_prices` **fait foi** : le prix à une date se lit par
+//! [`kesh_core::products::price_at`]. La colonne `products.unit_price` est un
+//! **miroir**, égal au prix de l'entrée la plus récemment datée (grand
+//! `valid_from`, éventuellement futur), **recalculé depuis l'historique** dans
+//! la transaction de toute écriture de prix (`write_mirror_in_tx`) et jamais
+//! recopié d'un corps de requête. Elle ne sert plus qu'à l'export CSV. Le
+//! champ de l'entité s'appelle `unit_price_mirror` pour que le compilateur
+//! désigne chaque lecteur.
+//!
+//! « Aujourd'hui » est toujours passé par l'appelant (`Horloge::aujourd_hui`),
+//! jamais lu en SQL.
 
+use std::collections::HashMap;
+use std::ops::Deref;
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::QueryBuilder;
 use sqlx::mysql::MySqlPool;
 
 use kesh_core::listing::SortDirection;
+use kesh_core::products::{DatedPrice, price_at};
 
 use crate::entities::audit_log::NewAuditLogEntry;
 use crate::entities::product::{NewProduct, Product, ProductUpdate};
+use crate::entities::product_price::ProductPrice;
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::{accounts, audit_log};
 use crate::util::search::escape_boolean_ft;
 
 const COLUMNS: &str = "id, company_id, name, description, unit_price, vat_rate, \
-    default_revenue_account_id, active, version, created_at, updated_at";
+    product_type, default_revenue_account_id, active, version, created_at, updated_at";
 
 /// Toujours scopé par `company_id` (anti-IDOR multi-tenant).
 ///
 /// ⚠️ **Seconde liste de colonnes écrite à la main**, qui ne dérive pas de
-/// [`COLUMNS`] : elle alimente six `query_as::<_, Product>`. `Product` dérive
+/// [`COLUMNS`] : elle alimente les `query_as::<_, Product>`. `Product` dérive
 /// `sqlx::FromRow`, donc une colonne absente ici produit un `ColumnNotFound`
 /// **à l'exécution** — et met toutes les routes produits en 500. Toute
 /// évolution du schéma doit toucher **les deux** constantes.
 const FIND_BY_ID_SCOPED_SQL: &str = "SELECT id, company_id, name, description, unit_price, \
-    vat_rate, default_revenue_account_id, active, version, created_at, updated_at FROM products \
-    WHERE id = ? AND company_id = ?";
+    vat_rate, product_type, default_revenue_account_id, active, version, created_at, updated_at \
+    FROM products WHERE id = ? AND company_id = ?";
+
+/// Colonnes d'une entrée de l'historique, préfixées par l'alias `pp`.
+const PRICE_COLUMNS: &str = "pp.id, pp.product_id, pp.valid_from, pp.unit_price, pp.created_at";
+
+/// Un article et son prix **en vigueur** à une date (F2, F8).
+///
+/// Se déréférence en [`Product`] pour ses autres champs ; `unit_price` est
+/// celui de la date, jamais le miroir.
+#[derive(Debug, Clone)]
+pub struct PricedProduct {
+    pub product: Product,
+    /// Le prix en vigueur à `price_date`, lu dans l'historique.
+    pub unit_price: Decimal,
+    /// La date à laquelle le prix est lu : la date demandée, ou le jour.
+    pub price_date: NaiveDate,
+}
+
+impl Deref for PricedProduct {
+    type Target = Product;
+
+    fn deref(&self) -> &Product {
+        &self.product
+    }
+}
 
 /// Snapshot JSON d'un produit pour l'audit log.
-/// `unit_price` et `vat_rate` sérialisés en string décimal (pas de perte de précision).
-fn product_snapshot_json(p: &Product) -> serde_json::Value {
+///
+/// `unit_price` est le prix **en vigueur au jour de l'écriture** (Story 70-1a,
+/// AC-8), jamais le miroir : avec un prix futur, le miroir ferait lire à la
+/// piste de contrôle un changement de 120 à 120 pour un prix du jour passé de
+/// 100 à 110. Montants sérialisés en string décimal (pas de perte de précision).
+fn product_snapshot_json(p: &Product, unit_price: Decimal) -> serde_json::Value {
     serde_json::json!({
         "id": p.id,
         "companyId": p.company_id,
         "name": p.name,
         "description": p.description,
-        "unitPrice": p.unit_price.to_string(),
+        "unitPrice": unit_price.to_string(),
         "vatRate": p.vat_rate.to_string(),
+        "productType": p.product_type,
         "defaultRevenueAccountId": p.default_revenue_account_id,
         "active": p.active,
         "version": p.version,
     })
+}
+
+/// La violation d'invariant d'un article sans historique (F2 : un article a
+/// toujours un prix, jamais un prix nul) — erreur interne, tracée.
+fn empty_history(product_id: i64) -> DbError {
+    tracing::error!(
+        product_id,
+        "article sans historique de prix — invariant F2 violé"
+    );
+    DbError::Invariant(format!("product {product_id} sans historique de prix"))
+}
+
+/// Le prix en vigueur à `date`, ou une violation d'invariant si l'historique
+/// est vide.
+fn price_or_invariant(
+    product_id: i64,
+    history: &[ProductPrice],
+    date: NaiveDate,
+) -> Result<Decimal, DbError> {
+    let dated: Vec<DatedPrice> = history.iter().map(ProductPrice::dated).collect();
+    price_at(&dated, date).ok_or_else(|| empty_history(product_id))
 }
 
 /// Colonne de tri pour la liste des produits (whitelist anti-injection).
@@ -54,20 +127,11 @@ fn product_snapshot_json(p: &Product) -> serde_json::Value {
 pub enum ProductSortBy {
     #[default]
     Name,
+    /// Le prix **en vigueur** à la date de la liste (Story 70-1a, F1), non le
+    /// miroir : la liste trie sur ce qu'elle affiche.
     UnitPrice,
     VatRate,
     CreatedAt,
-}
-
-impl ProductSortBy {
-    pub fn as_sql_column(&self) -> &'static str {
-        match self {
-            Self::Name => "name",
-            Self::UnitPrice => "unit_price",
-            Self::VatRate => "vat_rate",
-            Self::CreatedAt => "created_at",
-        }
-    }
 }
 
 /// Paramètres de recherche, tri et pagination pour `list_by_company_paginated`.
@@ -98,7 +162,7 @@ impl Default for ProductListQuery {
 /// Résultat paginé retourné par `list_by_company_paginated`.
 #[derive(Debug)]
 pub struct ProductListResult {
-    pub items: Vec<Product>,
+    pub items: Vec<PricedProduct>,
     pub total: i64,
     pub offset: i64,
     pub limit: i64,
@@ -109,11 +173,11 @@ fn push_where_clauses<'a>(
     company_id: i64,
     query: &'a ProductListQuery,
 ) {
-    qb.push(" WHERE company_id = ");
+    qb.push(" WHERE p.company_id = ");
     qb.push_bind(company_id);
 
     if !query.include_archived {
-        qb.push(" AND active = TRUE");
+        qb.push(" AND p.active = TRUE");
     }
 
     if let Some(ref search) = query.search {
@@ -135,12 +199,50 @@ fn push_where_clauses<'a>(
                 qb.push(" AND FALSE");
             } else {
                 let bool_query = format!("{escaped}*");
-                qb.push(" AND (MATCH(name) AGAINST(");
+                qb.push(" AND (MATCH(p.name) AGAINST(");
                 qb.push_bind(bool_query.clone());
-                qb.push(" IN BOOLEAN MODE) OR MATCH(description) AGAINST(");
+                qb.push(" IN BOOLEAN MODE) OR MATCH(p.description) AGAINST(");
                 qb.push_bind(bool_query);
                 qb.push(" IN BOOLEAN MODE))");
             }
+        }
+    }
+}
+
+/// La clé de tri d'une page de liste.
+///
+/// Pour [`ProductSortBy::UnitPrice`], c'est **la seconde écriture de F2**, en
+/// SQL — assumée, le tri d'une page se faisant en base : le prix de l'entrée la
+/// plus récente datée au plus tard de `price_date`, et, à défaut (date
+/// antérieure à la première entrée, DP4), le premier prix. Le test
+/// `tri_unit_price_au_prix_en_vigueur` la tient égale à
+/// [`kesh_core::products::price_at`].
+fn push_order_key(
+    qb: &mut QueryBuilder<'_, sqlx::MySql>,
+    sort_by: ProductSortBy,
+    price_date: NaiveDate,
+) {
+    match sort_by {
+        ProductSortBy::Name => {
+            qb.push("p.name");
+        }
+        ProductSortBy::VatRate => {
+            qb.push("p.vat_rate");
+        }
+        ProductSortBy::CreatedAt => {
+            qb.push("p.created_at");
+        }
+        ProductSortBy::UnitPrice => {
+            qb.push(
+                "COALESCE((SELECT pp.unit_price FROM product_prices pp \
+                 WHERE pp.product_id = p.id AND pp.valid_from <= ",
+            );
+            qb.push_bind(price_date);
+            qb.push(
+                " ORDER BY pp.valid_from DESC LIMIT 1), \
+                 (SELECT pp.unit_price FROM product_prices pp \
+                 WHERE pp.product_id = p.id ORDER BY pp.valid_from ASC LIMIT 1))",
+            );
         }
     }
 }
@@ -165,11 +267,77 @@ async fn guard_revenue_account_in_tx(
     accounts::refuse_designation_in_tx(tx, company_id, &state, account_id, true).await
 }
 
-/// Crée un produit avec audit log atomique.
+/// L'historique d'un article, trié par date croissante, dans la transaction.
+/// Sans garde d'appartenance : l'appelant a déjà résolu l'article dans sa
+/// société.
+async fn history_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    product_id: i64,
+) -> Result<Vec<ProductPrice>, DbError> {
+    sqlx::query_as::<_, ProductPrice>(&format!(
+        "SELECT {PRICE_COLUMNS} FROM product_prices pp \
+         WHERE pp.product_id = ? ORDER BY pp.valid_from"
+    ))
+    .bind(product_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Écrit le miroir `products.unit_price` (F1) : le prix de l'entrée la plus
+/// récemment datée, **recalculé depuis l'historique** de la transaction.
+async fn write_mirror_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    product_id: i64,
+) -> Result<(), DbError> {
+    let history = history_in_tx(tx, product_id).await?;
+    let latest = history
+        .iter()
+        .max_by_key(|e| e.valid_from)
+        .ok_or_else(|| empty_history(product_id))?;
+    sqlx::query("UPDATE products SET unit_price = ? WHERE id = ?")
+        .bind(latest.unit_price)
+        .bind(product_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    Ok(())
+}
+
+/// Relit un article dans la transaction, avec son prix en vigueur à `date`.
+async fn priced_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    date: NaiveDate,
+) -> Result<PricedProduct, DbError> {
+    let product = sqlx::query_as::<_, Product>(FIND_BY_ID_SCOPED_SQL)
+        .bind(id)
+        .bind(company_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    let history = history_in_tx(tx, id).await?;
+    let unit_price = price_or_invariant(id, &history, date)?;
+    Ok(PricedProduct {
+        product,
+        unit_price,
+        price_date: date,
+    })
+}
+
+/// Crée un produit, sa première entrée d'historique datée de `today` et son
+/// miroir, avec audit log atomique.
 ///
 /// Story 37-1 (AC-4) : le compte de produit par défaut passe
-/// [`guard_revenue_account_in_tx`] avant l'`INSERT`.
-pub async fn create(pool: &MySqlPool, user_id: i64, new: NewProduct) -> Result<Product, DbError> {
+/// [`guard_revenue_account_in_tx`] avant l'`INSERT`. Story 70-1a (F4) :
+/// `today` est le jour de l'appelant (`Horloge::aujourd_hui`).
+pub async fn create(
+    pool: &MySqlPool,
+    user_id: i64,
+    new: NewProduct,
+    today: NaiveDate,
+) -> Result<PricedProduct, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
     if let Some(account_id) = new.default_revenue_account_id {
@@ -178,14 +346,15 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewProduct) -> Result<P
 
     let result = sqlx::query(
         "INSERT INTO products (company_id, name, description, unit_price, vat_rate, \
-         default_revenue_account_id) \
-         VALUES (?, ?, ?, ?, ?, ?)",
+         product_type, default_revenue_account_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(&new.name)
     .bind(&new.description)
     .bind(new.unit_price)
     .bind(new.vat_rate)
+    .bind(&new.product_type)
     .bind(new.default_revenue_account_id)
     .execute(&mut *tx)
     .await
@@ -201,13 +370,16 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewProduct) -> Result<P
     let id = i64::try_from(last_id)
         .map_err(|_| DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")))?;
 
-    let product = sqlx::query_as::<_, Product>(FIND_BY_ID_SCOPED_SQL)
+    sqlx::query("INSERT INTO product_prices (product_id, valid_from, unit_price) VALUES (?, ?, ?)")
         .bind(id)
-        .bind(new.company_id)
-        .fetch_optional(&mut *tx)
+        .bind(today)
+        .bind(new.unit_price)
+        .execute(&mut *tx)
         .await
-        .map_err(map_db_error)?
-        .ok_or_else(|| DbError::Invariant(format!("product {id} introuvable après INSERT")))?;
+        .map_err(map_db_error)?;
+    write_mirror_in_tx(&mut tx, id).await?;
+
+    let priced = priced_in_tx(&mut tx, new.company_id, id, today).await?;
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
@@ -215,8 +387,8 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewProduct) -> Result<P
             user_id,
             "product.created".to_string(),
             "product".to_string(),
-            product.id,
-            Some(product_snapshot_json(&product)),
+            id,
+            Some(product_snapshot_json(&priced.product, priced.unit_price)),
         ),
     )
     .await
@@ -226,7 +398,7 @@ pub async fn create(pool: &MySqlPool, user_id: i64, new: NewProduct) -> Result<P
     }
 
     tx.commit().await.map_err(map_db_error)?;
-    Ok(product)
+    Ok(priced)
 }
 
 /// Retourne un produit par ID, scopé par `company_id` (anti-IDOR).
@@ -243,14 +415,35 @@ pub async fn find_by_id(
         .map_err(map_db_error)
 }
 
-/// Liste paginée avec filtres dynamiques.
+/// Un produit, scopé par `company_id`, avec son prix en vigueur à `date` (F8).
+pub async fn find_by_id_at(
+    pool: &MySqlPool,
+    company_id: i64,
+    id: i64,
+    date: NaiveDate,
+) -> Result<Option<PricedProduct>, DbError> {
+    let Some(product) = find_by_id(pool, company_id, id).await? else {
+        return Ok(None);
+    };
+    let history = list_prices(pool, company_id, id).await?;
+    let unit_price = price_or_invariant(id, &history, date)?;
+    Ok(Some(PricedProduct {
+        product,
+        unit_price,
+        price_date: date,
+    }))
+}
+
+/// Liste paginée avec filtres dynamiques ; chaque article porte son prix en
+/// vigueur à `price_date` (F8), lu en **une** requête pour la page.
 pub async fn list_by_company_paginated(
     pool: &MySqlPool,
     company_id: i64,
     query: ProductListQuery,
+    price_date: NaiveDate,
 ) -> Result<ProductListResult, DbError> {
     let mut count_qb: QueryBuilder<sqlx::MySql> =
-        QueryBuilder::new("SELECT COUNT(*) FROM products");
+        QueryBuilder::new("SELECT COUNT(*) FROM products p");
     push_where_clauses(&mut count_qb, company_id, &query);
     let total: i64 = count_qb
         .build_query_scalar()
@@ -258,26 +451,40 @@ pub async fn list_by_company_paginated(
         .await
         .map_err(map_db_error)?;
 
+    let qualified: Vec<String> = COLUMNS.split(", ").map(|c| format!("p.{c}")).collect();
     let mut items_qb: QueryBuilder<sqlx::MySql> =
-        QueryBuilder::new(&format!("SELECT {COLUMNS} FROM products"));
+        QueryBuilder::new(format!("SELECT {} FROM products p", qualified.join(", ")));
     push_where_clauses(&mut items_qb, company_id, &query);
     items_qb.push(" ORDER BY ");
-    items_qb.push(query.sort_by.as_sql_column());
+    push_order_key(&mut items_qb, query.sort_by, price_date);
     items_qb.push(" ");
     items_qb.push(query.sort_direction.as_sql_keyword());
     // Tiebreaker déterministe : garantit que la pagination ne skip/duplique pas
     // lorsque plusieurs lignes ont la même valeur sur la colonne de tri.
-    items_qb.push(", id ASC");
+    items_qb.push(", p.id ASC");
     items_qb.push(" LIMIT ");
     items_qb.push_bind(query.limit);
     items_qb.push(" OFFSET ");
     items_qb.push_bind(query.offset);
 
-    let items: Vec<Product> = items_qb
+    let products: Vec<Product> = items_qb
         .build_query_as()
         .fetch_all(pool)
         .await
         .map_err(map_db_error)?;
+
+    let ids: Vec<i64> = products.iter().map(|p| p.id).collect();
+    let mut histories = prices_for(pool, company_id, &ids).await?;
+    let mut items = Vec::with_capacity(products.len());
+    for product in products {
+        let history = histories.remove(&product.id).unwrap_or_default();
+        let unit_price = price_or_invariant(product.id, &history, price_date)?;
+        items.push(PricedProduct {
+            product,
+            unit_price,
+            price_date,
+        });
+    }
 
     Ok(ProductListResult {
         items,
@@ -287,18 +494,106 @@ pub async fn list_by_company_paginated(
     })
 }
 
+/// L'historique d'un article de la société, trié par date croissante (F8).
+/// Scopé par jointure sur `products` : vide pour un article d'une autre société
+/// ou inexistant — un article existant a toujours au moins une entrée.
+pub async fn list_prices(
+    pool: &MySqlPool,
+    company_id: i64,
+    product_id: i64,
+) -> Result<Vec<ProductPrice>, DbError> {
+    sqlx::query_as::<_, ProductPrice>(&format!(
+        "SELECT {PRICE_COLUMNS} FROM product_prices pp \
+         JOIN products p ON p.id = pp.product_id \
+         WHERE pp.product_id = ? AND p.company_id = ? \
+         ORDER BY pp.valid_from"
+    ))
+    .bind(product_id)
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Les historiques de plusieurs articles de la société, en **une** requête (pas
+/// de N+1 sur une page de liste), par identifiant d'article.
+pub async fn prices_for(
+    pool: &MySqlPool,
+    company_id: i64,
+    product_ids: &[i64],
+) -> Result<HashMap<i64, Vec<ProductPrice>>, DbError> {
+    let mut out: HashMap<i64, Vec<ProductPrice>> = HashMap::new();
+    if product_ids.is_empty() {
+        return Ok(out);
+    }
+    let mut qb: QueryBuilder<sqlx::MySql> = QueryBuilder::new(format!(
+        "SELECT {PRICE_COLUMNS} FROM product_prices pp \
+         JOIN products p ON p.id = pp.product_id WHERE p.company_id = "
+    ));
+    qb.push_bind(company_id);
+    qb.push(" AND pp.product_id IN (");
+    let mut sep = qb.separated(", ");
+    for id in product_ids {
+        sep.push_bind(*id);
+    }
+    sep.push_unseparated(") ORDER BY pp.product_id, pp.valid_from");
+    let rows: Vec<ProductPrice> = qb
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
+    for row in rows {
+        out.entry(row.product_id).or_default().push(row);
+    }
+    Ok(out)
+}
+
+/// Tout l'historique des prix de la société, pour l'export global (archives
+/// comprises). `product_prices` n'a pas de `company_id` : **scopé par
+/// jointure** sur `products`.
+pub async fn list_all_prices_by_company(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> Result<Vec<ProductPrice>, DbError> {
+    sqlx::query_as::<_, ProductPrice>(&format!(
+        "SELECT {PRICE_COLUMNS} FROM product_prices pp \
+         JOIN products p ON p.id = pp.product_id \
+         WHERE p.company_id = ? \
+         ORDER BY pp.product_id, pp.valid_from"
+    ))
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Compare l'état persisté au payload — `true` si aucun champ métier ne diffère
 /// (KF-004 : court-circuit no-op pour ne pas bumper version inutilement).
-fn is_no_op_change(before: &Product, changes: &ProductUpdate) -> bool {
+///
+/// Story 70-1a (F5) : le prix se compare au prix **en vigueur aujourd'hui**
+/// (`price_today`), jamais au miroir — sans quoi un `PUT` identique au `GET`
+/// d'un article qui porte un prix futur ferait monter la `version` ; et le type
+/// compte quand le corps le porte.
+fn is_no_op_change(before: &Product, price_today: Decimal, changes: &ProductUpdate) -> bool {
     before.name == changes.name
         && before.description == changes.description
-        && before.unit_price == changes.unit_price
+        && price_today == changes.unit_price
         && before.vat_rate == changes.vat_rate
         && before.default_revenue_account_id == changes.default_revenue_account_id
+        && changes
+            .product_type
+            .as_ref()
+            .is_none_or(|t| *t == before.product_type)
 }
 
 /// Met à jour un produit actif. Verrouillage optimiste + audit {before, after}.
 /// Scopé par `company_id` (anti-IDOR multi-tenant).
+///
+/// Story 70-1a (F5, DP5) : si `changes.unit_price` diffère du prix en vigueur
+/// `today`, une entrée **datée de `today`** est écrite (ou remplace celle du
+/// jour) ; le miroir est ensuite recalculé depuis l'historique — le corps n'est
+/// jamais recopié dans `products.unit_price`. `product_type` à `None` laisse le
+/// type inchangé.
 pub async fn update(
     pool: &MySqlPool,
     company_id: i64,
@@ -306,7 +601,8 @@ pub async fn update(
     version: i32,
     user_id: i64,
     changes: ProductUpdate,
-) -> Result<Product, DbError> {
+    today: NaiveDate,
+) -> Result<PricedProduct, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
     // Story 37-1 (AC-4) — le compte demandé est lu sous verrou AVANT la ligne
@@ -350,15 +646,21 @@ pub async fn update(
         }
         Some(p) => p,
     };
+    let history_before = history_in_tx(&mut tx, id).await?;
+    let price_before = price_or_invariant(id, &history_before, today)?;
 
     // KF-004 : court-circuit no-op AVANT toute mutation.
     // NOTE concurrence (KF-004): sous REPEATABLE READ + plain SELECT, si une tx
     // parallèle commit entre notre BEGIN et ce check, on retourne notre snapshot
     // stale au lieu d'un 409. Race acceptée v0.1 (cf. spec 7-3 §race-condition).
     // Mitigation future: SELECT FOR UPDATE partout (non v0.1).
-    if is_no_op_change(&before, &changes) {
+    if is_no_op_change(&before, price_before, &changes) {
         tx.rollback().await.map_err(map_db_error)?;
-        return Ok(before);
+        return Ok(PricedProduct {
+            product: before,
+            unit_price: price_before,
+            price_date: today,
+        });
     }
 
     if let Some(refusal) = revenue_refusal
@@ -368,15 +670,18 @@ pub async fn update(
         return Err(refusal);
     }
 
+    // `unit_price` n'est PAS écrit ici : le miroir se recalcule depuis
+    // l'historique (F1, M12).
     let rows = sqlx::query(
-        "UPDATE products SET name = ?, description = ?, unit_price = ?, vat_rate = ?, \
+        "UPDATE products SET name = ?, description = ?, vat_rate = ?, \
+         product_type = COALESCE(?, product_type), \
          default_revenue_account_id = ?, version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND active = TRUE",
     )
     .bind(&changes.name)
     .bind(&changes.description)
-    .bind(changes.unit_price)
     .bind(changes.vat_rate)
+    .bind(&changes.product_type)
     .bind(changes.default_revenue_account_id)
     .bind(id)
     .bind(company_id)
@@ -391,17 +696,37 @@ pub async fn update(
         return Err(DbError::OptimisticLockConflict);
     }
 
-    let after = sqlx::query_as::<_, Product>(FIND_BY_ID_SCOPED_SQL)
+    // F5 : le prix changé vaut à partir d'aujourd'hui — l'entrée du jour est
+    // écrite, ou remplacée si elle existe.
+    let price_entry = if changes.unit_price != price_before {
+        sqlx::query(
+            "INSERT INTO product_prices (product_id, valid_from, unit_price) VALUES (?, ?, ?) \
+             ON DUPLICATE KEY UPDATE unit_price = VALUES(unit_price)",
+        )
         .bind(id)
-        .bind(company_id)
-        .fetch_one(&mut *tx)
+        .bind(today)
+        .bind(changes.unit_price)
+        .execute(&mut *tx)
         .await
         .map_err(map_db_error)?;
+        Some(serde_json::json!({
+            "validFrom": today.to_string(),
+            "unitPrice": changes.unit_price.to_string(),
+        }))
+    } else {
+        None
+    };
+    write_mirror_in_tx(&mut tx, id).await?;
 
-    let audit_details = serde_json::json!({
-        "before": product_snapshot_json(&before),
-        "after": product_snapshot_json(&after),
+    let after = priced_in_tx(&mut tx, company_id, id, today).await?;
+
+    let mut audit_details = serde_json::json!({
+        "before": product_snapshot_json(&before, price_before),
+        "after": product_snapshot_json(&after.product, after.unit_price),
     });
+    if let Some(entry) = price_entry {
+        audit_details["priceEntry"] = entry;
+    }
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
         NewAuditLogEntry::user(
@@ -423,14 +748,16 @@ pub async fn update(
 }
 
 /// Archive un produit (active = false). Verrouillage optimiste + audit.
-/// Scopé par `company_id` (anti-IDOR multi-tenant).
+/// Scopé par `company_id` (anti-IDOR multi-tenant). Le produit est relu au
+/// prix en vigueur `today` (Story 70-1a, F8).
 pub async fn archive(
     pool: &MySqlPool,
     company_id: i64,
     id: i64,
     version: i32,
     user_id: i64,
-) -> Result<Product, DbError> {
+    today: NaiveDate,
+) -> Result<PricedProduct, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
     let current_opt = sqlx::query_as::<_, Product>(FIND_BY_ID_SCOPED_SQL)
@@ -475,12 +802,7 @@ pub async fn archive(
         return Err(DbError::OptimisticLockConflict);
     }
 
-    let product = sqlx::query_as::<_, Product>(FIND_BY_ID_SCOPED_SQL)
-        .bind(id)
-        .bind(company_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(map_db_error)?;
+    let priced = priced_in_tx(&mut tx, company_id, id, today).await?;
 
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
@@ -489,7 +811,7 @@ pub async fn archive(
             "product.archived".to_string(),
             "product".to_string(),
             id,
-            Some(product_snapshot_json(&product)),
+            Some(product_snapshot_json(&priced.product, priced.unit_price)),
         ),
     )
     .await
@@ -499,7 +821,182 @@ pub async fn archive(
     }
 
     tx.commit().await.map_err(map_db_error)?;
-    Ok(product)
+    Ok(priced)
+}
+
+/// **La garde d'appartenance des écritures de prix** (Story 70-1a, F4) :
+/// verrouille l'article de la société (`FOR UPDATE`), exige qu'il soit actif et
+/// à la `version` donnée. Un article d'une autre société est introuvable (404).
+async fn lock_product_for_price_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    product_id: i64,
+    version: i32,
+) -> Result<Product, DbError> {
+    let current = sqlx::query_as::<_, Product>(&format!("{FIND_BY_ID_SCOPED_SQL} FOR UPDATE"))
+        .bind(product_id)
+        .bind(company_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    match current {
+        None => Err(DbError::NotFound),
+        Some(p) if !p.active => Err(DbError::IllegalStateTransition(
+            "impossible de modifier les prix d'un produit archivé".into(),
+        )),
+        Some(p) if p.version != version => Err(DbError::OptimisticLockConflict),
+        Some(p) => Ok(p),
+    }
+}
+
+/// Fait monter la `version` de l'article d'un cran, sous verrou optimiste.
+async fn bump_version_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    product_id: i64,
+    version: i32,
+) -> Result<(), DbError> {
+    let rows = sqlx::query(
+        "UPDATE products SET version = version + 1 \
+         WHERE id = ? AND company_id = ? AND version = ? AND active = TRUE",
+    )
+    .bind(product_id)
+    .bind(company_id)
+    .bind(version)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    if rows == 0 {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    Ok(())
+}
+
+/// Ajoute un prix daté à un article (F4) : date et montant, dates passées comme
+/// futures. Verrou optimiste sur l'article (sa `version` monte d'un cran),
+/// article actif exigé, miroir recalculé, audit `product.price_added`.
+///
+/// Une date déjà portée est refusée par la contrainte
+/// `uq_product_prices_product_date` (409 `PRODUCT_PRICE_DATE_TAKEN` côté API,
+/// y compris sous deux ajouts concurrents). Le produit est relu au prix en
+/// vigueur `today`.
+#[allow(clippy::too_many_arguments)]
+pub async fn add_price(
+    pool: &MySqlPool,
+    user_id: i64,
+    company_id: i64,
+    product_id: i64,
+    version: i32,
+    valid_from: NaiveDate,
+    unit_price: Decimal,
+    today: NaiveDate,
+) -> Result<PricedProduct, DbError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    lock_product_for_price_in_tx(&mut tx, company_id, product_id, version).await?;
+
+    sqlx::query("INSERT INTO product_prices (product_id, valid_from, unit_price) VALUES (?, ?, ?)")
+        .bind(product_id)
+        .bind(valid_from)
+        .bind(unit_price)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+    bump_version_in_tx(&mut tx, company_id, product_id, version).await?;
+    write_mirror_in_tx(&mut tx, product_id).await?;
+
+    let priced = priced_in_tx(&mut tx, company_id, product_id, today).await?;
+    if let Err(e) = audit_log::insert_in_tx(
+        &mut tx,
+        NewAuditLogEntry::user(
+            user_id,
+            "product.price_added".to_string(),
+            "product".to_string(),
+            product_id,
+            Some(serde_json::json!({
+                "validFrom": valid_from.to_string(),
+                "unitPrice": unit_price.to_string(),
+            })),
+        ),
+    )
+    .await
+    {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(e);
+    }
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(priced)
+}
+
+/// Retire un prix daté d'un article (F4). Le prix doit appartenir **à cet
+/// article** de la société (`priceId` d'un autre article : 404) ; la dernière
+/// entrée n'est pas retirable ([`DbError::ProductPriceLastEntry`]) — un
+/// article a toujours un prix. Verrou optimiste, article actif exigé, miroir
+/// recalculé, audit `product.price_removed`.
+pub async fn remove_price(
+    pool: &MySqlPool,
+    user_id: i64,
+    company_id: i64,
+    product_id: i64,
+    version: i32,
+    price_id: i64,
+    today: NaiveDate,
+) -> Result<PricedProduct, DbError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    lock_product_for_price_in_tx(&mut tx, company_id, product_id, version).await?;
+
+    let entry = sqlx::query_as::<_, ProductPrice>(&format!(
+        "SELECT {PRICE_COLUMNS} FROM product_prices pp \
+         JOIN products p ON p.id = pp.product_id \
+         WHERE pp.id = ? AND pp.product_id = ? AND p.company_id = ?"
+    ))
+    .bind(price_id)
+    .bind(product_id)
+    .bind(company_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
+
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM product_prices WHERE product_id = ?")
+        .bind(product_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+    if count <= 1 {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::ProductPriceLastEntry);
+    }
+
+    sqlx::query("DELETE FROM product_prices WHERE id = ?")
+        .bind(entry.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+    bump_version_in_tx(&mut tx, company_id, product_id, version).await?;
+    write_mirror_in_tx(&mut tx, product_id).await?;
+
+    let priced = priced_in_tx(&mut tx, company_id, product_id, today).await?;
+    if let Err(e) = audit_log::insert_in_tx(
+        &mut tx,
+        NewAuditLogEntry::user(
+            user_id,
+            "product.price_removed".to_string(),
+            "product".to_string(),
+            product_id,
+            Some(serde_json::json!({
+                "validFrom": entry.valid_from.to_string(),
+                "unitPrice": entry.unit_price.to_string(),
+            })),
+        ),
+    )
+    .await
+    {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(e);
+    }
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(priced)
 }
 
 /// Story 9-2b T3.2.3 — Liste **tous** les produits d'une company sans filtre
@@ -507,7 +1004,9 @@ pub async fn archive(
 /// archivés inclus pour cohérence référentielle factures).
 ///
 /// Distincte de [`list_by_company_paginated`] (qui propose un filtre
-/// `active`). Tri stable `id ASC`.
+/// `active`). Tri stable `id ASC`. Chaque produit porte son **miroir**
+/// (`unit_price_mirror`, dernier prix daté) : c'est la colonne `unit_price` de
+/// `products.csv` (Story 70-1a, F1).
 pub async fn list_all_by_company(
     pool: &MySqlPool,
     company_id: i64,
@@ -554,12 +1053,40 @@ mod tests {
         row.0
     }
 
-    async fn cleanup_test_products(pool: &MySqlPool, company_id: i64) {
-        sqlx::query("DELETE FROM products WHERE company_id = ? AND name LIKE 'TestProduct%'")
+    /// Le « aujourd'hui » des tests du dépôt : une date **littérale** (jamais
+    /// lue de l'heure, garde `date_du_jour_garde.rs`).
+    fn today() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 6, 15).unwrap()
+    }
+
+    fn d(y: i32, m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, j).unwrap()
+    }
+
+    /// Supprime les articles de test dont le nom suit `motif` (`LIKE`), leurs
+    /// prix **d'abord** : la FK `fk_product_prices_product` est `RESTRICT`, et
+    /// un `DELETE FROM products` seul échouerait — en silence sous l'ancien
+    /// `.ok()`, polluant les tests suivants (`UNIQUE (company_id, name)`).
+    async fn cleanup_products_like(pool: &MySqlPool, company_id: i64, motif: &str) {
+        sqlx::query(
+            "DELETE pp FROM product_prices pp JOIN products p ON p.id = pp.product_id \
+             WHERE p.company_id = ? AND p.name LIKE ?",
+        )
+        .bind(company_id)
+        .bind(motif)
+        .execute(pool)
+        .await
+        .expect("nettoyage des prix de test");
+        sqlx::query("DELETE FROM products WHERE company_id = ? AND name LIKE ?")
             .bind(company_id)
+            .bind(motif)
             .execute(pool)
             .await
-            .ok();
+            .expect("nettoyage des articles de test");
+    }
+
+    async fn cleanup_test_products(pool: &MySqlPool, company_id: i64) {
+        cleanup_products_like(pool, company_id, "TestProduct%").await;
     }
 
     fn new_product(company_id: i64, name: &str) -> NewProduct {
@@ -569,6 +1096,7 @@ mod tests {
             description: None,
             unit_price: dec!(100.00),
             vat_rate: dec!(8.10),
+            product_type: "other".into(),
             default_revenue_account_id: None,
         }
     }
@@ -584,6 +1112,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct 001"),
+            today(),
         )
         .await
         .unwrap();
@@ -591,10 +1120,18 @@ mod tests {
         assert!(product.active);
         assert_eq!(product.version, 1);
         assert_eq!(product.unit_price, dec!(100.0000));
+        assert_eq!(product.unit_price_mirror, dec!(100.0000));
         assert_eq!(product.vat_rate, dec!(8.10));
+        assert_eq!(product.product_type, "other");
 
         let found = find_by_id(&pool, company_id, product.id).await.unwrap();
         assert!(found.is_some());
+
+        // Story 70-1a (F4) : la création date la première entrée du jour passé.
+        let history = list_prices(&pool, company_id, product.id).await.unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].valid_from, today());
+        assert_eq!(history[0].unit_price, dec!(100.0000));
 
         cleanup_test_products(&pool, company_id).await;
     }
@@ -610,6 +1147,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Audit"),
+            today(),
         )
         .await
         .unwrap();
@@ -640,6 +1178,10 @@ mod tests {
             details.get("vatRate").and_then(|v| v.as_str()),
             Some("8.10")
         );
+        assert_eq!(
+            details.get("productType").and_then(|v| v.as_str()),
+            Some("other")
+        );
 
         cleanup_test_products(&pool, company_id).await;
     }
@@ -655,6 +1197,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Dup"),
+            today(),
         )
         .await
         .unwrap();
@@ -663,6 +1206,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Dup"),
+            today(),
         )
         .await
         .unwrap_err();
@@ -682,6 +1226,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Lock"),
+            today(),
         )
         .await
         .unwrap();
@@ -697,8 +1242,10 @@ mod tests {
                 description: Some("desc".into()),
                 unit_price: dec!(250.5000),
                 vat_rate: dec!(2.60),
+                product_type: None,
                 default_revenue_account_id: None,
             },
+            today(),
         )
         .await
         .unwrap();
@@ -717,8 +1264,10 @@ mod tests {
                 description: None,
                 unit_price: dec!(0),
                 vat_rate: dec!(0),
+                product_type: None,
                 default_revenue_account_id: None,
             },
+            today(),
         )
         .await
         .unwrap_err();
@@ -738,6 +1287,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Before"),
+            today(),
         )
         .await
         .unwrap();
@@ -753,8 +1303,10 @@ mod tests {
                 description: None,
                 unit_price: dec!(200.0000),
                 vat_rate: dec!(8.10),
+                product_type: None,
                 default_revenue_account_id: None,
             },
+            today(),
         )
         .await
         .unwrap();
@@ -797,6 +1349,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct ArchUpd"),
+            today(),
         )
         .await
         .unwrap();
@@ -806,6 +1359,7 @@ mod tests {
             product.id,
             product.version,
             admin_user_id,
+            today(),
         )
         .await
         .unwrap();
@@ -821,8 +1375,10 @@ mod tests {
                 description: None,
                 unit_price: dec!(1),
                 vat_rate: dec!(0),
+                product_type: None,
                 default_revenue_account_id: None,
             },
+            today(),
         )
         .await
         .unwrap_err();
@@ -842,6 +1398,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Arch"),
+            today(),
         )
         .await
         .unwrap();
@@ -851,6 +1408,7 @@ mod tests {
             product.id,
             product.version,
             admin_user_id,
+            today(),
         )
         .await
         .unwrap();
@@ -882,6 +1440,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct DoubleArch"),
+            today(),
         )
         .await
         .unwrap();
@@ -891,6 +1450,7 @@ mod tests {
             product.id,
             product.version,
             admin_user_id,
+            today(),
         )
         .await
         .unwrap();
@@ -900,12 +1460,20 @@ mod tests {
             archived.id,
             archived.version,
             admin_user_id,
+            today(),
         )
         .await
         .unwrap_err();
         assert!(matches!(err, DbError::IllegalStateTransition(_)));
 
         cleanup_test_products(&pool, company_id).await;
+    }
+
+    /// Liste des produits de test, au prix du jour.
+    async fn list(pool: &MySqlPool, company_id: i64, query: ProductListQuery) -> ProductListResult {
+        list_by_company_paginated(pool, company_id, query, today())
+            .await
+            .unwrap()
     }
 
     #[tokio::test]
@@ -919,6 +1487,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Alpha"),
+            today(),
         )
         .await
         .unwrap();
@@ -926,11 +1495,12 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Beta"),
+            today(),
         )
         .await
         .unwrap();
 
-        let result = list_by_company_paginated(
+        let result = list(
             &pool,
             company_id,
             ProductListQuery {
@@ -939,8 +1509,7 @@ mod tests {
                 ..Default::default()
             },
         )
-        .await
-        .unwrap();
+        .await;
         assert!(result.items.iter().any(|p| p.name.contains("Alpha")));
         assert!(!result.items.iter().any(|p| p.name.contains("Beta")));
 
@@ -963,6 +1532,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Gamma"),
+            today(),
         )
         .await
         .unwrap();
@@ -970,12 +1540,13 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Delta"),
+            today(),
         )
         .await
         .unwrap();
 
         for gibberish in ["+++", "***", "()()", "~~~"] {
-            let result = list_by_company_paginated(
+            let result = list(
                 &pool,
                 company_id,
                 ProductListQuery {
@@ -984,8 +1555,7 @@ mod tests {
                     ..Default::default()
                 },
             )
-            .await
-            .unwrap();
+            .await;
             assert_eq!(
                 result.total, 0,
                 "input pure-opérateurs `{gibberish}` doit retourner 0, pas tout le catalogue"
@@ -1014,12 +1584,13 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Cremant Alsace"),
+            today(),
         )
         .await
         .unwrap();
 
         // « mant » fragment mid-word de « Cremant » → 0 résultat.
-        let mid = list_by_company_paginated(
+        let mid = list(
             &pool,
             company_id,
             ProductListQuery {
@@ -1028,15 +1599,14 @@ mod tests {
                 ..Default::default()
             },
         )
-        .await
-        .unwrap();
+        .await;
         assert_eq!(
             mid.total, 0,
             "régression mid-word search documentée : `mant` ne doit plus matcher `Cremant`"
         );
 
         // Préfixe `crem` matche bien.
-        let prefix = list_by_company_paginated(
+        let prefix = list(
             &pool,
             company_id,
             ProductListQuery {
@@ -1045,8 +1615,7 @@ mod tests {
                 ..Default::default()
             },
         )
-        .await
-        .unwrap();
+        .await;
         assert!(
             prefix.items.iter().any(|p| p.name.contains("Cremant")),
             "préfixe `crem` doit matcher `Cremant` via FULLTEXT prefix wildcard"
@@ -1066,6 +1635,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Charlie"),
+            today(),
         )
         .await
         .unwrap();
@@ -1073,6 +1643,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Alpha"),
+            today(),
         )
         .await
         .unwrap();
@@ -1080,11 +1651,12 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Bravo"),
+            today(),
         )
         .await
         .unwrap();
 
-        let asc = list_by_company_paginated(
+        let asc = list(
             &pool,
             company_id,
             ProductListQuery {
@@ -1095,8 +1667,7 @@ mod tests {
                 ..Default::default()
             },
         )
-        .await
-        .unwrap();
+        .await;
         let names: Vec<_> = asc.items.iter().map(|p| p.name.as_str()).collect();
         let a = names.iter().position(|n| n.contains("Alpha")).unwrap();
         let b = names.iter().position(|n| n.contains("Bravo")).unwrap();
@@ -1109,7 +1680,7 @@ mod tests {
             ProductSortBy::VatRate,
             ProductSortBy::CreatedAt,
         ] {
-            let _ = list_by_company_paginated(
+            let _ = list(
                 &pool,
                 company_id,
                 ProductListQuery {
@@ -1119,8 +1690,7 @@ mod tests {
                     ..Default::default()
                 },
             )
-            .await
-            .unwrap();
+            .await;
         }
 
         cleanup_test_products(&pool, company_id).await;
@@ -1137,6 +1707,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct Active"),
+            today(),
         )
         .await
         .unwrap();
@@ -1144,6 +1715,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct ToArch"),
+            today(),
         )
         .await
         .unwrap();
@@ -1153,11 +1725,12 @@ mod tests {
             to_arch.id,
             to_arch.version,
             admin_user_id,
+            today(),
         )
         .await
         .unwrap();
 
-        let default_list = list_by_company_paginated(
+        let default_list = list(
             &pool,
             company_id,
             ProductListQuery {
@@ -1166,12 +1739,11 @@ mod tests {
                 ..Default::default()
             },
         )
-        .await
-        .unwrap();
+        .await;
         assert!(default_list.items.iter().any(|p| p.id == active.id));
         assert!(!default_list.items.iter().any(|p| p.id == to_arch.id));
 
-        let full = list_by_company_paginated(
+        let full = list(
             &pool,
             company_id,
             ProductListQuery {
@@ -1181,8 +1753,7 @@ mod tests {
                 ..Default::default()
             },
         )
-        .await
-        .unwrap();
+        .await;
         assert!(full.items.iter().any(|p| p.id == to_arch.id));
 
         cleanup_test_products(&pool, company_id).await;
@@ -1266,7 +1837,7 @@ mod tests {
 
         let mut new = new_product(company_id, "TestProduct Persist");
         new.default_revenue_account_id = Some(account_id);
-        let created = create(&pool, admin_user_id, new).await.unwrap();
+        let created = create(&pool, admin_user_id, new, today()).await.unwrap();
         assert_eq!(created.default_revenue_account_id, Some(account_id));
 
         let found = find_by_id(&pool, company_id, created.id)
@@ -1304,6 +1875,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct OnlyAccount"),
+            today(),
         )
         .await
         .unwrap();
@@ -1318,6 +1890,7 @@ mod tests {
             created.version,
             admin_user_id,
             changes,
+            today(),
         )
         .await
         .unwrap();
@@ -1364,6 +1937,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct AuditKey"),
+            today(),
         )
         .await
         .unwrap();
@@ -1378,6 +1952,7 @@ mod tests {
             created.version,
             admin_user_id,
             changes,
+            today(),
         )
         .await
         .unwrap();
@@ -1431,7 +2006,7 @@ mod tests {
 
         let mut new = new_product(company_id, "TestProduct NoOp");
         new.default_revenue_account_id = Some(account_id);
-        let created = create(&pool, admin_user_id, new).await.unwrap();
+        let created = create(&pool, admin_user_id, new, today()).await.unwrap();
 
         let unchanged = update(
             &pool,
@@ -1440,6 +2015,7 @@ mod tests {
             created.version,
             admin_user_id,
             product_to_update(&created),
+            today(),
         )
         .await
         .unwrap();
@@ -1452,12 +2028,15 @@ mod tests {
         cleanup_test_products(&pool, company_id).await;
     }
 
-    fn product_to_update(p: &Product) -> ProductUpdate {
+    /// Le corps d'un `PUT` identique au `GET` : le prix **du jour** (Story
+    /// 70-1a, F5), le type absent (inchangé).
+    fn product_to_update(p: &PricedProduct) -> ProductUpdate {
         ProductUpdate {
             name: p.name.clone(),
             description: p.description.clone(),
             unit_price: p.unit_price,
             vat_rate: p.vat_rate,
+            product_type: None,
             default_revenue_account_id: p.default_revenue_account_id,
         }
     }
@@ -1474,6 +2053,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct NoOp"),
+            today(),
         )
         .await
         .unwrap();
@@ -1487,6 +2067,7 @@ mod tests {
             version_initial,
             admin_user_id,
             product_to_update(&product),
+            today(),
         )
         .await
         .unwrap();
@@ -1518,6 +2099,7 @@ mod tests {
             &pool,
             admin_user_id,
             new_product(company_id, "TestProduct PriceUp"),
+            today(),
         )
         .await
         .unwrap();
@@ -1533,6 +2115,7 @@ mod tests {
             version_initial,
             admin_user_id,
             changes,
+            today(),
         )
         .await
         .unwrap();
@@ -1549,5 +2132,300 @@ mod tests {
         assert_eq!(count.0, 1);
 
         cleanup_test_products(&pool, company_id).await;
+    }
+
+    // ======================================================================
+    // Story 70-1a (#1832) — l'historique daté des prix.
+    //
+    // Chaque test nomme ses articles `TestPrix <nom du test>` et ne nettoie
+    // que les siens : les tests de ce module tournent en parallèle sur la même
+    // base persistante.
+    // ======================================================================
+
+    /// Crée un article `TestPrix <suffixe>` à 100.00, au jour des tests.
+    async fn prix_article(pool: &MySqlPool, company_id: i64, suffixe: &str) -> PricedProduct {
+        let name = format!("TestPrix {suffixe}");
+        cleanup_products_like(pool, company_id, &name).await;
+        let admin = get_admin_user_id(pool).await;
+        create(pool, admin, new_product(company_id, &name), today())
+            .await
+            .unwrap()
+    }
+
+    async fn miroir(pool: &MySqlPool, id: i64) -> Decimal {
+        sqlx::query_scalar("SELECT unit_price FROM products WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    /// F1 (mutation M4) : un prix daté **postérieur** à toutes les entrées
+    /// devient le miroir — sans quoi le miroir ne changerait pas et le test ne
+    /// prouverait rien.
+    #[tokio::test]
+    async fn add_price_recalcule_le_miroir() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "MiroirAjout").await;
+        assert_eq!(miroir(&pool, p.id).await, dec!(100));
+
+        let after = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2027, 4, 1),
+            dec!(130),
+            today(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            after.version,
+            p.version + 1,
+            "la version de l'article monte"
+        );
+        assert_eq!(
+            after.unit_price,
+            dec!(100),
+            "relu au jour : le prix du jour"
+        );
+        assert_eq!(
+            miroir(&pool, p.id).await,
+            dec!(130),
+            "le miroir suit le dernier prix daté"
+        );
+
+        let entries = audit_log::find_by_entity(&pool, "product", p.id, 10)
+            .await
+            .unwrap();
+        let added = entries
+            .iter()
+            .find(|e| e.action == "product.price_added")
+            .expect("audit product.price_added");
+        let details = added.details_json.as_ref().unwrap();
+        assert_eq!(details["validFrom"], "2027-04-01");
+        assert_eq!(details["unitPrice"], "130");
+
+        cleanup_products_like(&pool, c, "TestPrix MiroirAjout").await;
+    }
+
+    /// F4 (mutation M5) : la dernière entrée ne se retire pas ; une autre, si.
+    #[tokio::test]
+    async fn remove_price_refuse_la_derniere_entree() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "Derniere").await;
+        let history = list_prices(&pool, c, p.id).await.unwrap();
+        assert_eq!(history.len(), 1);
+
+        let err = remove_price(&pool, admin, c, p.id, p.version, history[0].id, today())
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DbError::ProductPriceLastEntry), "{err:?}");
+        assert_eq!(list_prices(&pool, c, p.id).await.unwrap().len(), 1);
+
+        let p2 = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2027, 1, 1),
+            dec!(120),
+            today(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(miroir(&pool, p.id).await, dec!(120));
+        let removed = remove_price(&pool, admin, c, p.id, p2.version, history[0].id, today())
+            .await
+            .unwrap();
+        assert_eq!(removed.version, p2.version + 1);
+        assert_eq!(
+            removed.unit_price,
+            dec!(120),
+            "avant la première entrée restante, le premier prix (DP4)"
+        );
+        assert_eq!(miroir(&pool, p.id).await, dec!(120));
+
+        cleanup_products_like(&pool, c, "TestPrix Derniere").await;
+    }
+
+    /// F4 : une date déjà portée est refusée par la contrainte nommée.
+    #[tokio::test]
+    async fn add_price_refuse_une_date_deja_portee() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "DatePortee").await;
+
+        let err = add_price(&pool, admin, c, p.id, p.version, today(), dec!(1), today())
+            .await
+            .unwrap_err();
+        match err {
+            DbError::UniqueConstraintViolation(m) => {
+                assert!(m.contains("uq_product_prices_product_date"), "{m}")
+            }
+            autre => panic!("attendu la contrainte d'unicité nommée, reçu {autre:?}"),
+        }
+
+        cleanup_products_like(&pool, c, "TestPrix DatePortee").await;
+    }
+
+    /// F5, F1 (mutation M12) : un prix futur existe ; un `PUT` qui ne change que
+    /// le nom laisse le miroir au prix futur.
+    #[tokio::test]
+    async fn update_garde_le_miroir_sur_le_prix_futur() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "MiroirFutur").await;
+        let p = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2027, 4, 1),
+            dec!(120),
+            today(),
+        )
+        .await
+        .unwrap();
+
+        let mut changes = product_to_update(&p);
+        changes.name = "TestPrix MiroirFutur bis".into();
+        let after = update(&pool, c, p.id, p.version, admin, changes, today())
+            .await
+            .unwrap();
+        assert_eq!(after.version, p.version + 1);
+        assert_eq!(after.unit_price, dec!(100), "le prix du jour, inchangé");
+        assert_eq!(
+            miroir(&pool, p.id).await,
+            dec!(120),
+            "le miroir reste le prix futur déjà annoncé"
+        );
+        assert_eq!(
+            list_prices(&pool, c, p.id).await.unwrap().len(),
+            2,
+            "aucune entrée écrite : le prix du jour n'a pas changé"
+        );
+
+        cleanup_products_like(&pool, c, "TestPrix MiroirFutur%").await;
+    }
+
+    /// AC-8 (mutation M16) : prix futur à 120.00, `PUT` du prix de 100.00 à
+    /// 110.00 → l'audit montre 100.00 → 110.00, non 120.00 → 120.00, et nomme
+    /// l'entrée du jour écrite.
+    #[tokio::test]
+    async fn update_audit_montre_le_prix_du_jour() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "AuditJour").await;
+        let p = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2027, 4, 1),
+            dec!(120),
+            today(),
+        )
+        .await
+        .unwrap();
+
+        let mut changes = product_to_update(&p);
+        changes.unit_price = dec!(110);
+        let after = update(&pool, c, p.id, p.version, admin, changes, today())
+            .await
+            .unwrap();
+        assert_eq!(after.unit_price, dec!(110));
+
+        let entries = audit_log::find_by_entity(&pool, "product", p.id, 10)
+            .await
+            .unwrap();
+        let upd = entries
+            .iter()
+            .find(|e| e.action == "product.updated")
+            .expect("audit product.updated");
+        let details = upd.details_json.as_ref().unwrap();
+        assert_eq!(details["before"]["unitPrice"], "100.0000");
+        assert_eq!(details["after"]["unitPrice"], "110.0000");
+        assert_eq!(details["priceEntry"]["validFrom"], "2026-06-15");
+        assert_eq!(details["priceEntry"]["unitPrice"], "110");
+
+        cleanup_products_like(&pool, c, "TestPrix AuditJour").await;
+    }
+
+    /// AC-8 (mutations M14, M14b) : le tri `UnitPrice` suit le prix **en
+    /// vigueur** à la date de la liste — trois articles dont le miroir (prix
+    /// futur) **inverse** l'ordre, et un dont la première entrée est postérieure
+    /// à la date (repli DP4). L'ordre rendu est celui des prix affichés.
+    #[tokio::test]
+    async fn tri_unit_price_au_prix_en_vigueur() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        cleanup_products_like(&pool, c, "TestTri %").await;
+        let date = d(2026, 9, 1);
+
+        // A : 100 aujourd'hui, 500 au 2027-01-01 (miroir 500).
+        // B : 200 aujourd'hui, 50 au 2027-01-01 (miroir 50).
+        // C : créé en 2026-12-01 (après la date) à 150 : avant sa première
+        //     entrée, le premier prix (DP4) vaut 150.
+        let mut ids = Vec::new();
+        for (name, prix, jour, futur) in [
+            ("TestTri A", dec!(100), today(), Some(dec!(500))),
+            ("TestTri B", dec!(200), today(), Some(dec!(50))),
+            ("TestTri C", dec!(150), d(2026, 12, 1), None),
+        ] {
+            let mut new = new_product(c, name);
+            new.unit_price = prix;
+            let p = create(&pool, admin, new, jour).await.unwrap();
+            if let Some(f) = futur {
+                add_price(&pool, admin, c, p.id, p.version, d(2027, 1, 1), f, today())
+                    .await
+                    .unwrap();
+            }
+            ids.push(p.id);
+        }
+
+        let result = list_by_company_paginated(
+            &pool,
+            c,
+            ProductListQuery {
+                search: Some("TestTri".into()),
+                sort_by: ProductSortBy::UnitPrice,
+                sort_direction: SortDirection::Asc,
+                limit: 100,
+                ..Default::default()
+            },
+            date,
+        )
+        .await
+        .unwrap();
+        let rendu: Vec<(&str, Decimal)> = result
+            .items
+            .iter()
+            .map(|p| (p.name.as_str(), p.unit_price))
+            .collect();
+        assert_eq!(
+            rendu,
+            vec![
+                ("TestTri A", dec!(100.0000)),
+                ("TestTri C", dec!(150.0000)),
+                ("TestTri B", dec!(200.0000)),
+            ],
+            "trié sur le prix en vigueur au {date}, non sur le miroir (500, 150, 50)"
+        );
+
+        cleanup_products_like(&pool, c, "TestTri %").await;
     }
 }

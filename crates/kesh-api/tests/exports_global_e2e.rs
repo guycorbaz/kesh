@@ -694,6 +694,88 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
     }
 }
 
+/// Story 70-1a (#1832, AC-10, mutation M10c) — `product_prices.csv` porte
+/// l'historique des articles de la société A, et **pas celui de B** : la table
+/// n'a pas de `company_id`, son filtre passe par une jointure sur `products` —
+/// « le genre de scoping qu'on oublie ». `products.csv` gagne `product_type`
+/// en dernière colonne, et sa colonne `unit_price` est le miroir (dernier prix
+/// daté, ici futur).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_product_prices_sont_scopes(pool: MySqlPool) {
+    let a = seed_company(&pool, "co_701_a", Role::Comptable).await;
+    let b = seed_company(&pool, "co_701_b", Role::Comptable).await;
+    for (ctx, suffixe, prix) in [(&a, "A", "111.1100"), (&b, "B", "222.2200")] {
+        let product_id: i64 = sqlx::query_scalar(
+            "INSERT INTO products (company_id, name, unit_price, vat_rate, product_type) \
+             VALUES (?, ?, ?, 8.10, 'rent') RETURNING id",
+        )
+        .bind(ctx.company_id)
+        .bind(format!("Article701{suffixe}"))
+        .bind(prix)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        for (jour, p) in [("2026-01-01", "100.0000"), ("2099-01-01", prix)] {
+            sqlx::query(
+                "INSERT INTO product_prices (product_id, valid_from, unit_price) VALUES (?, ?, ?)",
+            )
+            .bind(product_id)
+            .bind(jour)
+            .bind(p)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+
+    let app = spawn_app(pool).await;
+    let resp = app
+        .client
+        .get(app.url("/api/v1/exports/global.zip"))
+        .bearer_auth(&a.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body = resp.bytes().await.unwrap();
+    let entries = assert_zip_response(&body);
+
+    let prices = std::str::from_utf8(&entry_bytes(&entries, "product_prices.csv")[3..])
+        .unwrap()
+        .to_string();
+    let mut lines = prices.split("\r\n").filter(|l| !l.is_empty());
+    assert_eq!(
+        lines.next().unwrap(),
+        "id;product_id;valid_from;unit_price;created_at"
+    );
+    let rows: Vec<&str> = lines.collect();
+    assert_eq!(
+        rows.len(),
+        2,
+        "les deux entrées de A, et elles seules : {rows:?}"
+    );
+    assert!(rows.iter().any(|r| r.contains(";2099-01-01;111.1100;")));
+    assert!(
+        !prices.contains("222.2200"),
+        "l'historique de B ne fuit pas dans l'export de A"
+    );
+
+    let products = std::str::from_utf8(&entry_bytes(&entries, "products.csv")[3..])
+        .unwrap()
+        .to_string();
+    let mut lines = products.split("\r\n").filter(|l| !l.is_empty());
+    let header: Vec<&str> = lines.next().unwrap().split(';').collect();
+    assert_eq!(header.last(), Some(&"product_type"), "en dernière colonne");
+    assert_eq!(header[header.len() - 2], "updated_at", "rien de décalé");
+    let row: Vec<&str> = lines.next().unwrap().split(';').collect();
+    assert_eq!(row.last(), Some(&"rent"));
+    let i = header.iter().position(|h| *h == "unit_price").unwrap();
+    assert_eq!(
+        row[i], "111.1100",
+        "unit_price : le miroir, dernier prix daté"
+    );
+}
+
 // ============================================================
 // AC #29(a) — Success path
 // ============================================================
@@ -1556,7 +1638,8 @@ async fn export_global_zip_includes_archived_products(pool: MySqlPool) {
         .trim_start_matches('\u{feff}');
     assert_eq!(
         header,
-        "id;company_id;name;description;unit_price;vat_rate;default_revenue_account_id;active;version;created_at;updated_at",
+        // Story 70-1a : `product_type` en dernière colonne.
+        "id;company_id;name;description;unit_price;vat_rate;default_revenue_account_id;active;version;created_at;updated_at;product_type",
         "en-tête CSV des produits — la nouvelle colonne est à sa position dans COLUMNS"
     );
 
@@ -2510,6 +2593,16 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         .execute(&pool)
         .await
         .unwrap();
+    // Story 70-1a : une entrée d'historique des prix à l'échelle 4.
+    sqlx::query(
+        "INSERT INTO product_prices (product_id, valid_from, unit_price) \
+         SELECT id, '2030-01-01', ? FROM products WHERE company_id = ?",
+    )
+    .bind(v4)
+    .bind(cid)
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO company_invoice_settings (company_id) VALUES (?) \
          ON DUPLICATE KEY UPDATE company_id = company_id",
@@ -2735,7 +2828,8 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
             par_echelle(2),
             par_echelle(10)
         ),
-        (38, 25, 10, 3),
+        // Story 70-1a : + `product_prices.unit_price` (à 4) — 39, 26.
+        (39, 26, 10, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -2803,5 +2897,5 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         );
         verifiees += 1;
     }
-    assert_eq!(verifiees, 38);
+    assert_eq!(verifiees, 39);
 }

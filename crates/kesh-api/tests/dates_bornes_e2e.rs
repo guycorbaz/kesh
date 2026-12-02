@@ -619,7 +619,7 @@ async fn requete(
 }
 
 // ---------------------------------------------------------------------------
-// Requêtes (17 + 2 chaînes)
+// Requêtes (19 + 2 chaînes)
 // ---------------------------------------------------------------------------
 
 const J: &str = "2026-01-01";
@@ -813,9 +813,45 @@ champ_requete!(
     B,
     true
 );
+// Story 70-1a (#1832, F8) : le prix d'un article à une date, en liste et en
+// fiche (`q_produit_price_date`, ci-dessous).
+champ_requete!(
+    q_produits_price_date,
+    "/api/v1/products",
+    "priceDate",
+    CRequete,
+    true
+);
+
+/// Story 70-1a — un article neuf, au nom unique ; rend `(id, version)`.
+async fn article(m: &Monde) -> (i64, i64) {
+    let r = m
+        .post(
+            "/api/v1/products",
+            json!({"name": format!("Article {}", seq()), "unitPrice": "10.00", "vatRate": "8.10"}),
+        )
+        .await;
+    Monde::id_version(&r, "article")
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn q_produit_price_date(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, _) = article(&m).await;
+    requete(
+        &m,
+        "GET /api/v1/products/{id} priceDate",
+        &format!("/api/v1/products/{id}"),
+        "priceDate",
+        J,
+        CRequete,
+        true,
+    )
+    .await;
+}
 
 // ---------------------------------------------------------------------------
-// Corps (29)
+// Corps (30)
 // ---------------------------------------------------------------------------
 
 /// Un test de corps : `$prepare` monte, pour chaque valeur (`$v`), ce qu'il faut
@@ -1253,6 +1289,26 @@ champ_corps!(
             avec(
                 json!({"code": format!("P{}", seq()), "name": "Projet"}),
                 "endDate",
+                v,
+            ),
+        )
+        .await
+    }
+);
+
+// Story 70-1a (#1832, F4) : la date d'un prix daté.
+champ_corps!(
+    c_produit_prix_date,
+    "POST products/{id}/prices validFrom",
+    CCorps,
+    "2026-01-01",
+    |m, v| {
+        let (id, version) = article(m).await;
+        m.post(
+            &format!("/api/v1/products/{id}/prices"),
+            avec(
+                json!({"unitPrice": "12.00", "version": version}),
+                "validFrom",
                 v,
             ),
         )

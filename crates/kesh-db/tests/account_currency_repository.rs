@@ -1192,34 +1192,43 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
     let fx = multi(&pool, &s).await;
     let c = s.company_id;
     let usd = compte(&pool, c, "3990", "Revenue", Some("USD"), None).await;
+    // Story 70-1a : le jour passé au dépôt, littéral.
+    let jour = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
     let nouveau = |compte: Option<i64>| NewProduct {
         company_id: c,
         name: "Article".into(),
         description: None,
         unit_price: Decimal::new(10, 0),
         vat_rate: Decimal::new(81, 1),
+        product_type: "other".into(),
         default_revenue_account_id: compte,
     };
-    let err = products::create(&pool, s.admin_user_id, nouveau(Some(usd)))
+    let err = products::create(&pool, s.admin_user_id, nouveau(Some(usd)), jour)
         .await
         .unwrap_err();
     assert!(
         matches!(err, DbError::AccountInForeignCurrency { .. }),
         "{err:?}"
     );
-    let err = products::create(&pool, s.admin_user_id, nouveau(Some(fx.gain)))
+    let err = products::create(&pool, s.admin_user_id, nouveau(Some(fx.gain)), jour)
         .await
         .unwrap_err();
     assert_eq!(designation(err).0, FxDesignation::Gain);
 
-    let p = products::create(&pool, s.admin_user_id, nouveau(Some(s.accounts["3000"])))
-        .await
-        .unwrap();
+    let p = products::create(
+        &pool,
+        s.admin_user_id,
+        nouveau(Some(s.accounts["3000"])),
+        jour,
+    )
+    .await
+    .unwrap();
     let maj = |compte: Option<i64>, nom: &str| ProductUpdate {
         name: nom.into(),
         description: None,
         unit_price: Decimal::new(10, 0),
         vat_rate: Decimal::new(81, 1),
+        product_type: None,
         default_revenue_account_id: compte,
     };
     let err = products::update(
@@ -1229,6 +1238,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         p.version,
         s.admin_user_id,
         maj(Some(fx.perte), "A"),
+        jour,
     )
     .await
     .unwrap_err();
@@ -1240,6 +1250,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         p.version,
         s.admin_user_id,
         maj(Some(usd), "A"),
+        jour,
     )
     .await
     .unwrap_err();
@@ -1261,6 +1272,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         p.version,
         s.admin_user_id,
         maj(Some(usd), "Renommé"),
+        jour,
     )
     .await
     .unwrap();

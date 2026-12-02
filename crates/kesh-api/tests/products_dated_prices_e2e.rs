@@ -225,7 +225,13 @@ async fn add_price(
 }
 
 /// Ajoute un prix daté qui doit réussir ; rend le produit relu.
-async fn add_price_ok(app: &TestApp, id: i64, version: i64, valid_from: &str, price: &str) -> Value {
+async fn add_price_ok(
+    app: &TestApp,
+    id: i64,
+    version: i64,
+    valid_from: &str,
+    price: &str,
+) -> Value {
     let resp = add_price(app, id, version, valid_from, price).await;
     assert_eq!(resp.status(), 201, "ajout du prix {price} au {valid_from}");
     resp.json().await.unwrap()
@@ -253,14 +259,28 @@ fn dates_et_prix(h: &[(String, String, i64)]) -> Vec<(&str, &str)> {
 
 /// **AC-12, cas d'API rouge d'abord** (mutation M13) : la liste rend, à
 /// `priceDate=2027-03-01`, le prix daté du 2027-02-01.
-#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn liste_au_prix_de_price_date(pool: MySqlPool) {
     seed_accounting_company(&pool).await.unwrap();
     let app = spawn_app(pool).await;
     let p = create_product(&app, "Loyer atelier").await;
     let id = p["id"].as_i64().unwrap();
-    let p = add_price_ok(&app, id, p["version"].as_i64().unwrap(), "2027-02-01", "200.00").await;
-    add_price_ok(&app, id, p["version"].as_i64().unwrap(), "2027-04-01", "300.00").await;
+    let p = add_price_ok(
+        &app,
+        id,
+        p["version"].as_i64().unwrap(),
+        "2027-02-01",
+        "200.00",
+    )
+    .await;
+    add_price_ok(
+        &app,
+        id,
+        p["version"].as_i64().unwrap(),
+        "2027-04-01",
+        "300.00",
+    )
+    .await;
 
     let resp = app.get("/api/v1/products?priceDate=2027-03-01").await;
     assert_eq!(resp.status(), 200);
@@ -289,12 +309,15 @@ async fn liste_au_prix_de_price_date(pool: MySqlPool) {
         .json()
         .await
         .unwrap();
-    assert_eq!(one["unitPrice"], "100.0000", "avant la première entrée : le premier prix");
+    assert_eq!(
+        one["unitPrice"], "100.0000",
+        "avant la première entrée : le premier prix"
+    );
 }
 
 /// F4 : l'historique est trié, chaque geste fait monter la `version`, le retrait
 /// rend le produit relu au jour.
-#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn historique_ajout_et_retrait(pool: MySqlPool) {
     seed_accounting_company(&pool).await.unwrap();
     let app = spawn_app(pool).await;
@@ -319,7 +342,10 @@ async fn historique_ajout_et_retrait(pool: MySqlPool) {
     );
 
     let resp = app
-        .delete(&format!("/api/v1/products/{id}/prices/{}?version=3", h[2].2))
+        .delete(&format!(
+            "/api/v1/products/{id}/prices/{}?version=3",
+            h[2].2
+        ))
         .await;
     assert_eq!(resp.status(), 200);
     let p: Value = resp.json().await.unwrap();
@@ -330,7 +356,7 @@ async fn historique_ajout_et_retrait(pool: MySqlPool) {
 
 /// F4 : une date déjà portée → 409 `PRODUCT_PRICE_DATE_TAKEN` ; la dernière
 /// entrée n'est pas retirable → 409 `PRODUCT_PRICE_LAST_ENTRY` (mutation M5).
-#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn refus_date_portee_et_derniere_entree(pool: MySqlPool) {
     seed_accounting_company(&pool).await.unwrap();
     let app = spawn_app(pool).await;
@@ -344,7 +370,10 @@ async fn refus_date_portee_et_derniere_entree(pool: MySqlPool) {
     let h = prices(&app, id).await;
     assert_eq!(h.len(), 1);
     let resp = app
-        .delete(&format!("/api/v1/products/{id}/prices/{}?version=1", h[0].2))
+        .delete(&format!(
+            "/api/v1/products/{id}/prices/{}?version=1",
+            h[0].2
+        ))
         .await;
     assert_eq!(resp.status(), 409);
     assert_eq!(error_code(resp).await, "PRODUCT_PRICE_LAST_ENTRY");
@@ -353,7 +382,7 @@ async fn refus_date_portee_et_derniere_entree(pool: MySqlPool) {
 
 /// Un `priceId` d'un **autre** produit de la même société, ou inexistant →
 /// 404 (mutation M10b).
-#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn price_id_d_un_autre_produit_404(pool: MySqlPool) {
     seed_accounting_company(&pool).await.unwrap();
     let app = spawn_app(pool).await;
@@ -371,8 +400,16 @@ async fn price_id_d_un_autre_produit_404(pool: MySqlPool) {
             prix_de_b[1].2
         ))
         .await;
-    assert_eq!(resp.status(), 404, "le prix d'un autre produit n'est pas à lui");
-    assert_eq!(prices(&app, b_id).await.len(), 2, "B garde ses deux entrées");
+    assert_eq!(
+        resp.status(),
+        404,
+        "le prix d'un autre produit n'est pas à lui"
+    );
+    assert_eq!(
+        prices(&app, b_id).await.len(),
+        2,
+        "B garde ses deux entrées"
+    );
 
     let resp = app
         .delete(&format!("/api/v1/products/{a_id}/prices/999999?version=2"))
@@ -383,7 +420,7 @@ async fn price_id_d_un_autre_produit_404(pool: MySqlPool) {
 /// Produit archivé → 409 `ILLEGAL_STATE_TRANSITION` ; `version` périmée → 409
 /// `OPTIMISTIC_LOCK_CONFLICT` ; `version` absente → 422 (`POST`, corps JSON) et
 /// 400 (`DELETE`, paramètre de requête).
-#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn refus_archive_version_perimee_et_absente(pool: MySqlPool) {
     seed_accounting_company(&pool).await.unwrap();
     let app = spawn_app(pool).await;
@@ -396,7 +433,10 @@ async fn refus_archive_version_perimee_et_absente(pool: MySqlPool) {
     assert_eq!(resp.status(), 409);
     assert_eq!(error_code(resp).await, "OPTIMISTIC_LOCK_CONFLICT");
     let resp = app
-        .delete(&format!("/api/v1/products/{id}/prices/{}?version=1", h[1].2))
+        .delete(&format!(
+            "/api/v1/products/{id}/prices/{}?version=1",
+            h[1].2
+        ))
         .await;
     assert_eq!(resp.status(), 409);
     assert_eq!(error_code(resp).await, "OPTIMISTIC_LOCK_CONFLICT");
@@ -424,7 +464,10 @@ async fn refus_archive_version_perimee_et_absente(pool: MySqlPool) {
     assert_eq!(resp.status(), 409);
     assert_eq!(error_code(resp).await, "ILLEGAL_STATE_TRANSITION");
     let resp = app
-        .delete(&format!("/api/v1/products/{id}/prices/{}?version=3", h[1].2))
+        .delete(&format!(
+            "/api/v1/products/{id}/prices/{}?version=3",
+            h[1].2
+        ))
         .await;
     assert_eq!(resp.status(), 409);
     assert_eq!(error_code(resp).await, "ILLEGAL_STATE_TRANSITION");
@@ -433,7 +476,7 @@ async fn refus_archive_version_perimee_et_absente(pool: MySqlPool) {
 /// F5, DP5 (mutation M11) : un prix changé par `PUT` vaut **à partir
 /// d'aujourd'hui** — l'entrée du jour est remplacée, le prix futur reste, et
 /// le miroir n'est pas recopié du corps.
-#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn put_prix_vaut_a_partir_d_aujourd_hui(pool: MySqlPool) {
     seed_accounting_company(&pool).await.unwrap();
     let app = spawn_app(pool.clone()).await;
@@ -467,7 +510,7 @@ async fn put_prix_vaut_a_partir_d_aujourd_hui(pool: MySqlPool) {
 
 /// F7 : `productType` à la création (défaut `other`), au `PUT` (absent =
 /// inchangé), code inconnu refusé ; `GET /api/v1/product-types`.
-#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn type_de_produit(pool: MySqlPool) {
     seed_accounting_company(&pool).await.unwrap();
     let app = spawn_app(pool).await;
@@ -478,7 +521,14 @@ async fn type_de_produit(pool: MySqlPool) {
     let codes: Vec<&str> = types.iter().map(|t| t["code"].as_str().unwrap()).collect();
     assert_eq!(
         codes,
-        vec!["goods", "service", "rent", "subscription", "membership", "other"]
+        vec![
+            "goods",
+            "service",
+            "rent",
+            "subscription",
+            "membership",
+            "other"
+        ]
     );
     for t in &types {
         if t["code"] == "rent" {
@@ -539,12 +589,15 @@ async fn type_de_produit(pool: MySqlPool) {
     let p: Value = resp.json().await.unwrap();
     assert_eq!(p["productType"], "service");
     assert_eq!(p["version"], 3);
-    assert_eq!(p["vatRate"], "0.00", "le serveur n'applique aucune TVA selon le type");
+    assert_eq!(
+        p["vatRate"], "0.00",
+        "le serveur n'applique aucune TVA selon le type"
+    );
 }
 
 /// **AC-9, F6 — une facture émise ne change jamais** (mutation M9). Garde verte
 /// dès l'origine : la ligne de facture porte sa propre copie du prix.
-#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn facture_emise_et_brouillon_ne_changent_jamais(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
     bank_accounts::upsert_primary(
@@ -631,7 +684,14 @@ async fn facture_emise_et_brouillon_ne_changent_jamais(pool: MySqlPool) {
 
     // Un prix rétroactif au 2027-01-01, puis un autre au 2027-02-01.
     let p = add_price_ok(&app, id, 1, "2027-01-01", "200.00").await;
-    add_price_ok(&app, id, p["version"].as_i64().unwrap(), "2027-02-01", "250.00").await;
+    add_price_ok(
+        &app,
+        id,
+        p["version"].as_i64().unwrap(),
+        "2027-02-01",
+        "250.00",
+    )
+    .await;
 
     assert_eq!(
         invoice_snapshot(&pool, c, validated.id).await,
