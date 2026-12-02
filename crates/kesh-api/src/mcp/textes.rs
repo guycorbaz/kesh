@@ -6,9 +6,11 @@
 //!
 //! - les **corps entiers** (`TEXTE_NON_AUTHENTIFIE`, `TEXTE_ORIGINE_REFUSEE`,
 //!   `CORPS_*`) des refus que le transport rend avant de connaître l'`id` de
-//!   la requête. Les erreurs JSON-RPC y sont **sans `id`** : le schéma de la
-//!   révision `2025-11-25` déclare `JSONRPCErrorResponse.id` facultatif et de
-//!   type `string | number`, jamais `null` (C-32-6-42, relevé à l'étape 0) ;
+//!   la requête. Les erreurs JSON-RPC y sont **sans `id`** — sauf le 401, à
+//!   `"id": null` (décision du Project Lead du 2026-12-02, #805) : le schéma
+//!   de la révision `2025-11-25` déclare `JSONRPCErrorResponse.id` facultatif
+//!   et de type `string | number`, jamais `null` (C-32-6-42, relevé à
+//!   l'étape 0) ;
 //! - les **messages** (`MESSAGE_*`) et les **textes d'outil** (`TEXTE_*`)
 //!   qu'une réponse portant l'`id` de la requête enveloppe.
 
@@ -74,9 +76,12 @@ pub const CODE_ERREUR_INTERNE: i64 = -32603;
 
 /// 401 — clé absente, refusée, ou d'une société qui ne sert pas : **un seul
 /// corps** pour toutes les causes (AC-a14), sans `WWW-Authenticate`
-/// (C-32-6-27).
+/// (C-32-6-27). L'`id` est **`null`**, non absent : Kesh refuse avant de lire
+/// le corps de la requête et ne peut donc pas le déterminer — le cas que
+/// JSON-RPC 2.0 (§ 5) prévoit. Le schéma MCP `2025-11-25` n'admet pas `null`
+/// (C-32-6-42) ; les SDK Python et TypeScript lisent ce 401 sans rejet.
 pub const TEXTE_NON_AUTHENTIFIE: &str =
-    r#"{"jsonrpc":"2.0","error":{"code":-32001,"message":"Non authentifié."}}"#;
+    r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Non authentifié."}}"#;
 
 /// 403 — en-tête `Origin` refusé (AC-a10).
 pub const TEXTE_ORIGINE_REFUSEE: &str =
