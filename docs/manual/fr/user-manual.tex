@@ -3697,6 +3697,52 @@ cette voie que pour un compte sans relevé électronique~: un fichier, quand il 
     comme format.
 \end{enumerate}
 
+\paragraph{Si la réponse se perd.} Il arrive que Kesh n'obtienne pas de réponse à
+\emph{Enregistrer} (connexion coupée, délai dépassé, erreur du serveur)~: le relevé
+\textbf{a peut-être été enregistré}. Dans ce cas~:
+\begin{itemize}
+    \item l'écran \textbf{se fige} (champs, \emph{Vérifier} et \emph{Enregistrer} inactifs) et
+          le dit par un avis --- «~Le relevé a peut-être été enregistré~» --- \textbf{sans
+          message d'erreur ordinaire}~;
+    \item Kesh \textbf{relit les relevés du compte} et signale ceux qui ont la même période (mêmes
+          dates de début et de fin, et le même numéro si vous en avez saisi un), chacun avec son lien
+          (\emph{relevé \#n}). C'est une \textbf{information}~: Kesh ne choisit ni n'écarte rien
+          à votre place. Si l'un d'eux est le vôtre, \textbf{il n'y a rien à refaire}~:
+          quittez la page~;
+    \item s'il n'en trouve aucun, il le dit «~\textbf{pas encore}~»~: l'enregistrement peut être
+          encore en cours côté serveur, et la liste relue est un instantané qui peut le
+          précéder. Rouvrez la liste dans un moment avant de reprendre. Si la liste n'a pas pu
+          être relue, l'avis le dit aussi~;
+    \item la relecture ne lit que les \textbf{20 relevés les plus récents} du compte~; pendant
+          qu'elle rejoue ses requêtes, l'avis de base s'affiche \textbf{seul}, sans résultat,
+          le temps de ses reprises (environ 14~secondes de pauses, plus jusqu'à 30~secondes
+          d'attente par tentative si le serveur ne répond pas)~;
+    \item le lien \emph{Ouvrir la liste des relevés} ouvre la liste dans un \textbf{nouvel
+          onglet}~: la saisie reste à l'écran pour la comparaison. Le bouton \emph{J'ai vérifié,
+          il n'existe pas --- reprendre la saisie} rouvre le formulaire, \textbf{valeurs
+          conservées}, mais retire la vérification et ses cases~;
+    \item après la reprise, \emph{Enregistrer} est de nouveau inactif~: \textbf{vérifiez le
+          relevé}. Si le relevé avait bien été enregistré, la vérification signale le
+          \emph{Relevé identique}, avec sa case~; Kesh ajoute alors qu'il s'agit très
+          probablement de celui que vous venez d'enregistrer, avec un lien pour l'ouvrir (sans
+          lien si Kesh ne reçoit pas son identifiant). Cette ligne ne vaut que tant que vous ne
+          modifiez pas le relevé repris~: modifié, ce n'est plus celui de la réponse perdue et
+          Kesh ne l'affirme plus. La même ligne accompagne le refus d'un relevé identique à
+          l'enregistrement. Ne cochez la case que pour enregistrer réellement deux fois le même
+          relevé~;
+    \item \textbf{si vous aviez voulu un doublon} (case «~Enregistrer quand même ce relevé~»
+          cochée avant l'envoi perdu), Kesh \textbf{n'ajoute pas} la ligne «~celui que vous
+          venez d'enregistrer~» : le relevé identique que Kesh désigne est le premier de même
+          empreinte, qui peut être l'original et non le doublon voulu. Vérifiez vous-même
+          dans la liste des relevés si le second a été enregistré~;
+    \item \textbf{recharger la page} efface l'avis, la relecture et cette ligne~: la saisie
+          refaite retombe sur l'avertissement «~Relevé identique~» à confirmer, sans la ligne
+          «~celui que vous venez d'enregistrer~». Ouvrez d'abord la liste des relevés~;
+    \item pendant que l'écran est figé, les cases de confirmation sont inactives elles aussi~;
+    \item un refus lisible (relevé identique, ligne en double, valeur refusée, compte clos ou
+          verrouillé) ne fige rien~: il se lit et se corrige comme avant.
+\end{itemize}
+
 \paragraph{Le contrôle d'équilibre est exact.} \emph{Enregistrer} reste inactif tant que le solde
 calculé ne donne pas \textbf{au centime près} le solde d'arrivée~: aucune tolérance, aucune
 confirmation «~malgré l'écart~». Un relevé papier dont les soldes ne se retrouvent pas (page
