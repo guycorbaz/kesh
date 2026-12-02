@@ -45,7 +45,8 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
   `sitesGabarit` ; `frontend/scripts/lint-i18n-ownership.js` (`keyBelongsToFeature`, l. 184) : dans
   `features/products`, une clé `product-…` n'appartient pas à la feature `products`.
 - **Manuel FR** `docs/manual/fr/user-manual.tex` : § *Catalogue produits* (l. 1690), *Création d'un produit*
-  (l. 1694, prix l. 1703), *Création d'une facture* (l. 1724, bouton *Depuis catalogue* l. 1735).
+  (l. 1694, prix l. 1703), *Création d'une facture* (l. 1724, bouton *Depuis catalogue* l. 1735 ; « la ligne ne
+  reste pas liée à lui » l. 1736).
 - **E2E** : `frontend/tests/e2e/products.spec.ts`, `product-revenue-account.spec.ts`, `invoices.spec.ts`,
   `invoice-line-reorder.spec.ts` (créent des articles par l'API).
 
@@ -54,8 +55,9 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
 - **E1 — la date de la facture fixe le prix au choix de l'article.** Le sélecteur reçoit la date de la facture et
   appelle `listProducts({ …, priceDate: date })` ; la ligne reprend ce prix. La liste du sélecteur affiche le prix **à
   cette date** et dit « prix au <date> » (date formatée par `formatSwissDate`, texte par `i18nMsg`, clé `invoice-…` :
-  `ProductPicker.svelte` n'a aujourd'hui aucun texte traduit). La date n'est envoyée que si elle est complète
-  (`^\d{4}-\d{2}-\d{2}$`) et dans les années 1000 à 9999 (borne du serveur, 70-1a F8) ; vide ou incomplète, le
+  `ProductPicker.svelte` n'a aujourd'hui aucun texte traduit). La date n'est envoyée que si elle est **stockable** au
+  sens du garde partagé `estDateStockable` (`shared/utils/date-filtre.ts` l. 19-25 : format, année ≥ 1000, date
+  réelle ; borne du serveur, 70-1a F8), jamais par une expression réécrite à la main ; vide ou incomplète, le
   paramètre est **omis** et le serveur prend le jour de Zurich, que l'étiquette reprend de `priceDate` dans la réponse
   (jamais `todayLocal()`). Avant le premier prix d'un article, le premier prix (DP4).
 - **E2 — changer la date d'un brouillon ne réécrit aucune ligne ; un avis propose (DP6).** Une ligne saisie appartient
@@ -68,10 +70,12 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     (DP11, option (a)) ; la colonne `invoice_lines.product_id`, qui la lèverait, est à étudier avec la 70-2 (fichier
     d'epic).
   - **Ligne éligible** : chiffrée, `_productId` posé, prix inchangé depuis le choix (`unitPrice` égal à `_pickedPrice`,
-    comparé en `Big`). Une ligne dont le prix a été retapé sort de l'avis ; la description ne compte pas.
-  - **Déclencheur** : le seul geste sur le champ date (`onchange`), après la garde de format d'E1, un délai de 300 ms
-    et une garde de séquence contre les réponses tardives ; **jamais** un `$effect` sur `date` (l'ouverture d'un
-    brouillon et `reloadFromServer`, qui écrit `date = fresh.date`, ne doivent rien proposer).
+    comparé en `Big`). Une ligne dont le prix a été retapé sort de l'avis ; la description ne compte pas. Un
+    `unitPrice` illisible pour `Big` ne lève pas d'exception : la ligne est inéligible.
+  - **Déclencheur** : le seul geste sur le champ date (`onchange`), après la garde d'E1 (`estDateStockable`), un délai
+    de 300 ms et une garde de séquence contre les réponses tardives ; **jamais** un `$effect` sur `date` (l'ouverture
+    d'un brouillon et `reloadFromServer`, qui écrit `date = fresh.date`, ne doivent rien proposer). `reloadFromServer`
+    (l. 868-875, qui remplace `lines`) **efface** l'avis affiché.
   - **Calcul** : un `GET /api/v1/products/{id}?priceDate=<nouvelle date>` par article distinct des lignes éligibles ;
     avis pour les seules lignes dont le prix rendu diffère ; aucun avis sinon ; un échec de lecture n'affiche pas
     d'avis et ne bloque jamais l'enregistrement.
@@ -79,11 +83,18 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     (ligne, description, prix actuel → prix du catalogue) ; boutons **Reprendre ces prix** (en bloc : n'écrit que
     `unitPrice` et `_pickedPrice` des lignes listées, jamais description, taux ni compte) et **Garder les prix
     actuels** (écarte l'avis jusqu'au prochain changement de date). Rien sans geste.
+  - **Reprendre, au clic** : les lignes listées se retrouvent par leur `_uiKey` (jamais par leur rang : les lignes se
+    déplacent par ↑/↓) ; seules celles **encore présentes et encore éligibles** (`unitPrice` toujours égal à
+    `_pickedPrice`) sont réécrites — une ligne retapée, supprimée ou déplacée depuis l'avis n'est ni écrasée ni
+    confondue avec une autre ; la valeur écrite dans `unitPrice` et `_pickedPrice` est
+    `unitPriceFieldValue(<prix rendu>)` (la forme d'`onProductSelect`, l. 530). Le geste est refusé, comme
+    `removeLine` (l. 545-546), pendant `submitting`, `conflictOpen` ou `reloading`.
   - Une facture validée n'est pas éditable (le formulaire ne sert qu'aux brouillons) et l'avoir n'a pas de sélecteur
     d'articles (`ProductPicker` n'a pas d'autre usage) : l'avis ne les concerne pas.
 - **E3 — la fiche d'un article montre son historique.** Dans le dialogue de modification :
   - le **type** (liste lue par `GET /api/v1/product-types`, libellés i18n) ; un code inconnu (écrit par une version
-    plus récente) s'affiche « Autre » par une option propre et, tant que l'utilisateur ne touche pas le sélecteur,
+    plus récente) s'affiche par une option propre, libellée « Autre (type non reconnu) » pour ne pas se confondre avec
+    le vrai « Autre », et, tant que l'utilisateur ne touche pas le sélecteur,
     `productType` est **omis** du `PUT` (absent = inchangé, 70-1a AC-10 ; renvoyer le code serait refusé, 400
     `PRODUCT_TYPE_UNKNOWN`) ;
   - le **champ prix reste** en modification (DP5), pré-rempli du prix en vigueur aujourd'hui, avec l'aide « vaut à
@@ -99,34 +110,63 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     l'article ;
   - une section **Prix** : tableau des prix datés (date de validité, montant ; le prix **en vigueur aujourd'hui**
     marqué, aujourd'hui étant la `priceDate` rendue par le serveur ; si toutes les entrées sont futures, la marque est
-    sur la plus ancienne, DP4), bouton **Ajouter un prix** (date et montant ; date du jour proposée) et un bouton
+    sur la plus ancienne, DP4), bouton **Ajouter un prix** (date et montant ; date du jour proposée ; « Ajouter » du
+    dialogue **inactif** tant que `validFrom` n'est pas stockable — `estDateStockable` : vide, incomplète comme
+    `0202`, hors des années 1000 à 9999 —, le motif dit sous le champ ; un 422 du serveur s'affiche de même sous le
+    champ) et un bouton
     **Retirer** par ligne, désactivé sur la dernière, son motif dit par un texte relié en `aria-describedby` (non une
     simple infobulle) ;
   - **droits (DP13)** : « Ajouter un prix » et « Retirer » sont **masqués** (absents du DOM, non désactivés) pour un
     utilisateur en lecture seule — rôle `Consultation` ; affichés pour `Admin` et `Comptable`, selon le patron `canWrite`
     d'`OpenItemsScreen.svelte` (l. 107-108, `authState.currentUser?.role`) ; le tableau des prix reste lisible.
     Le serveur refuse déjà ces écritures au rôle `Consultation` (`comptable_routes`, 70-1a AC-10) ;
-  - **confirmation avant « Retirer » (DP13)** : un dialogue (patron de la confirmation d'archivage, `+page.svelte`
-    l. 819) nomme l'entrée retirée (date formatée, montant) ; « Annuler » ne touche à rien ; seul « Retirer » du
+  - **confirmation avant « Retirer » (DP13)** : un dialogue **imbriqué** dans celui de l'article (le patron de la
+    confirmation d'archivage, `+page.svelte` l. 819, est de premier niveau) nomme l'entrée retirée (date formatée,
+    montant) ; « Annuler » et Échap ne ferment **que** la confirmation, sans rien toucher ; seul « Retirer » du
     dialogue appelle `removeProductPrice` ;
-  - **après chaque ajout ou retrait**, l'écran remplace l'article tenu par le dialogue par l'article rendu (nouvelle
-    `version` : le `PUT` suivant ne part pas en 409) et recharge la section ; si l'utilisateur n'a pas touché le champ
-    prix (drapeau `priceTouched`), le champ est recalé sur le `unitPrice` rendu — sans quoi l'enregistrement du
+  - **la base du dialogue** : à `openEdit`, l'écran garde une copie `base` des valeurs du formulaire telles que
+    posées (nom, description, prix — forme `unitPriceFieldValue` —, TVA, compte, type ; code inconnu compris), puis
+    la remplace à chaque **recalage** (après un ajout, un retrait ou une relecture). Un champ est **touché** quand sa
+    valeur diffère de `base` (le prix comparé en `Big`, illisible = touché) — non un drapeau de geste : un prix retapé
+    puis remis à sa valeur n'est pas touché. `vatTouched` (E5) est remis à `false` par `openCreate`, les `$state` de
+    la page survivant à la fermeture du dialogue (`+page.svelte` l. 285-300) ;
+  - **après chaque ajout ou retrait**, l'écran remplace l'article tenu par le dialogue **et l'élément de `products`**
+    par l'article rendu (nouvelle `version` et prix du jour : le `PUT` suivant, comme un « Modifier » rouvert après
+    « Annuler » ou un « Archiver », ne part pas en 409, et le tableau montre le prix du jour) et recharge la section ;
+    si le champ prix n'est pas touché, il est recalé sur le `unitPrice` rendu — sans quoi l'enregistrement du
     formulaire écrirait l'ancien prix à la date du jour et remplacerait celui qu'on vient d'ajouter (70-1a F5) ; s'il
-    l'a touché, sa saisie est gardée et un avis le dit ;
+    l'est, la saisie est gardée et un avis le dit (« votre prix sera enregistré à partir d'aujourd'hui ; le catalogue
+    donne <prix rendu> ») ; dans les deux cas `base.prix` prend le prix rendu ;
+  - **refus de l'ajout ou du retrait, par `err.code`** : `PRODUCT_PRICE_DATE_TAKEN` et `PRODUCT_PRICE_LAST_ENTRY` →
+    message du serveur sous le champ, saisie de la section gardée, aucune relecture ; `OPTIMISTIC_LOCK_CONFLICT` →
+    relecture de l'article (comme #1371 ci-dessous), saisie de la section gardée ; `ILLEGAL_STATE_TRANSITION` →
+    traitement de l'article archivé (ci-dessous) ;
   - **#1371 (DP10) — un conflit 409 du `PUT` ne ferme plus le formulaire** : aujourd'hui, `OPTIMISTIC_LOCK_CONFLICT`
     remet `editing = null`, ferme le dialogue et ouvre « Conflit de version » (`+page.svelte` l. 451-456), et la
-    saisie est perdue. Désormais le dialogue **reste ouvert, la saisie entière gardée** (nom, description, prix, TVA,
-    compte, type) ; l'écran relit l'article (`getProduct`) et montre, dans un avis `role="alert"` du dialogue, les
-    valeurs enregistrées par l'autre geste pour chaque champ qui diffère de la saisie ; l'article relu remplace
-    l'article tenu par le dialogue (nouvelle `version`) et recharge la section des prix ; l'utilisateur choisit
-    d'enregistrer sa saisie (le `PUT` suivant part avec la nouvelle `version`) ou d'annuler. Si la relecture échoue
-    (article archivé ou disparu entre-temps : 404, ou réseau), le dialogue reste ouvert avec la saisie et un message ;
-    rien n'est enregistré. Le même traitement vaut pour un 409 d'ajout ou de retrait d'un prix (saisie de la section
-    gardée, article relu). Le dialogue « Conflit de version » reste pour l'archivage (l. 494-497), hors de #1371 ;
+    saisie est perdue. Désormais le dialogue **reste ouvert** ; l'écran relit l'article (`getProduct`) et applique la
+    **fusion à trois voies** déjà en place sur `main`, `companyEditConflict`
+    (`features/settings/company-conflict.ts` l. 17-27 et 80 ; étendue aux comptes bancaires par l'Epic 73,
+    `bank-account-conflict.ts`), réutilisée telle quelle (DRY) sur `base`, l'article relu et la saisie : un champ
+    **non touché** prend la valeur relue (`merged` : aucun travail perdu, et le `PUT` suivant ne rétablit pas
+    l'ancienne valeur sur l'écriture d'un collègue — pour le prix, il n'écrit pas une entrée du jour qui remplacerait
+    celle qu'un collègue vient d'ajouter) ; un champ **modifié des deux côtés** à des valeurs différentes (`changed`)
+    est montré dans un avis `role="alert"` du dialogue (valeur enregistrée ailleurs, saisie gardée) ; `already-saved`
+    le dit et ne renvoie rien. Normalisateurs : prix en `Big`, TVA en `Big`, type (un code inconnu relu reste omis du
+    `PUT` tant que le sélecteur n'est pas touché). L'article relu remplace l'article tenu par le dialogue et
+    l'élément de `products` (nouvelle `version`), `base` prend ses valeurs, la section des prix se recharge ;
+    l'utilisateur enregistre de nouveau ou annule. Si la relecture échoue (réseau, ou 404 d'un article devenu
+    introuvable), le dialogue reste ouvert avec la saisie et un message ; rien n'est enregistré. Le dialogue
+    « Conflit de version » reste pour l'archivage (l. 494-497), hors de #1371 ;
+  - **un article archivé entre-temps** (un autre onglet ou un collègue) : le `PUT`, l'ajout et le retrait d'un prix
+    rendent 409 `ILLEGAL_STATE_TRANSITION` — la garde d'archivage du dépôt passe **avant** la `version`
+    (`repositories/products.rs` l. 341-345, puis l. 347) — et non `OPTIMISTIC_LOCK_CONFLICT` ; `getProduct` d'un
+    article archivé rend 200 (`FIND_BY_ID_SCOPED_SQL`, l. 32-34, ne filtre pas `active`). L'écran traite ce code à
+    part : le dialogue reste ouvert avec un message (« cet article a été archivé ; il ne se modifie plus »), la saisie
+    visible, « Enregistrer », « Ajouter un prix » et « Retirer » neutralisés, la liste rechargée (`loadProducts`) ;
   - un article **archivé** n'offre pas « Modifier » (`+page.svelte` l. 631, `{#if p.active}`) : son historique n'est
-    pas visible à l'écran, et le refus « archivé » n'est atteignable que par l'API ; dit au manuel.
-- **E4 — le tableau du catalogue** gagne la colonne **Type** ; la colonne **Prix** est le prix en vigueur aujourd'hui.
+    pas visible à l'écran ; dit au manuel, avec le refus d'un article archivé pendant sa modification.
+- **E4 — le tableau du catalogue** gagne la colonne **Type** (les `colspan="5"` des lignes vide et de chargement,
+  l. 613 et 616, passent à 6) ; la colonne **Prix** est le prix en vigueur aujourd'hui.
   La marque « nouveau prix le <date> » d'un prix **à venir** figure **sur la fiche de l'article seulement** (E3, DP12),
   **pas dans le tableau du catalogue** : la liste de la 70-1a ne rend pas le prochain prix, et un `GET …/prices` par
   ligne serait un N+1.
@@ -134,7 +174,8 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
   « Loyer » **propose** le taux à 0 % (le taux rendu par `GET /api/v1/product-types`, `proposedVatRate`, retrouvé parmi
   les taux **actifs** en `Big`, non en chaîne) si l'utilisateur n'a pas déjà choisi un taux dans ce dialogue (drapeau
   `vatTouched`) — un avis le dit (« proposé pour un loyer : TVA exclue, art. 21 LTVA, sauf option ») ; le champ reste
-  modifiable ; aucun taux à 0 % actif : rien n'est proposé, et l'avis ne paraît pas. Repasser à un autre type ne
+  modifiable ; aucun taux à 0 % actif : rien n'est proposé, et l'avis ne paraît pas ; `vatTouched` est remis à
+  `false` à chaque `openCreate`. Repasser à un autre type ne
   remet pas l'ancien taux. **En modification d'un article existant, changer le type ne touche jamais au taux** et
   n'affiche pas l'avis. **Aucun compte de produits n'est proposé selon le type** (DP8).
 
@@ -142,7 +183,10 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
 
 1. **Types et client API** : `ProductResponse` gagne `productType` et `priceDate` (la date **demandée**, 70-1a F8) ;
    `ListProductsQuery` et `getProduct` gagnent `priceDate` ; nouvelles fonctions `listProductPrices` (réponse
-   `[{ id, validFrom, unitPrice }]`, 70-1a F8), `addProductPrice`, `removeProductPrice`, `listProductTypes` ; tests
+   `[{ id, validFrom, unitPrice }]`, 70-1a F8), `addProductPrice`, `removeProductPrice`, `listProductTypes` ;
+   `CreateProductRequest` et `UpdateProductRequest` (`products.types.ts` l. 39-64) gagnent `productType?` —
+   **facultatif**, contre la convention « non optionnel » du fichier, justifié en doc-comment (absent = inchangé au
+   `PUT`, 70-1a AC-10 ; le code inconnu doit pouvoir être omis) ; tests
    Vitest de la chaîne de requête (`priceDate` présent, absent, omis s'il est incomplet). Les mocks de `products.api`
    d'`InvoiceForm.test.ts` (l. 55-57) et de `products-page.test.ts` (l. 49-54) sont étendus (`getProduct`,
    `listProductTypes`, `listProductPrices`, `addProductPrice`, `removeProductPrice`) ; le mock de `listProducts` et
@@ -161,49 +205,66 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
    - (c) une ligne dont le prix a été retapé n'est pas listée ; (d) une ligne libre ou de commentaire non plus ;
    - (e) un brouillon ouvert (`invoice` fourni) n'affiche **aucun** avis et n'appelle **aucun** `getProduct`, ni à
      l'ouverture ni après `reloadFromServer` ;
-   - (f) date vide ou incomplète : aucun appel ; (g) deux changements de date rapides : seul le dernier avis
-     s'affiche ; (h) « Garder les prix actuels » écarte l'avis ; (i) échec du `GET` : pas d'avis, enregistrement
-     possible ;
+   - (f) date vide ou incomplète (`0202`) : aucun appel ; (g) deux changements de date **espacés de plus de 300 ms**
+     (minuteries simulées), la réponse du premier résolue **après** celle du second (promesses différées) : seul
+     l'avis du second s'affiche ; (h) « Garder les prix actuels » écarte l'avis ; (i) échec du `GET` : pas d'avis,
+     enregistrement possible ;
+   - (k) prix d'une ligne listée retapé **après** l'affichage de l'avis, puis « Reprendre » : cette ligne n'est pas
+     réécrite, les autres le sont ; (l) une ligne listée supprimée, une autre déplacée par ↑/↓, puis « Reprendre » :
+     seules les lignes encore présentes, retrouvées par `_uiKey`, sont réécrites ; (m) `reloadFromServer` efface
+     l'avis ; « Reprendre » refusé pendant `submitting` ;
    - (j) si la story 75-2 est dans la base de départ : l'avis et « Reprendre » sont inactifs quand l'issue de
      l'enregistrement est inconnue (`unknownOutcome`), comme les autres gestes de saisie qu'elle gèle.
 3. **Fiche de l'article (E3, E5)**, Vitest pour chaque état : type (liste lue du serveur ; code inconnu affiché
-   « Autre » et **absent du corps du `PUT`** tant que le sélecteur n'est pas touché) ; champ prix en modification
+   « Autre (type non reconnu) » et **absent du corps du `PUT`** tant que le sélecteur n'est pas touché) ; champ prix en modification
    (DP5 : prix modifié → `updateProduct` reçoit le nouveau `unitPrice` ; prix inchangé → la même valeur ; aide « vaut à
    partir d'aujourd'hui ») ; section des prix (marque du prix en vigueur à la `priceDate` du serveur ; toutes futures →
-   marque sur la plus ancienne) ; ajout, retrait ; refus de la dernière entrée et de la date déjà portée (message du
-   serveur sous le champ, **saisie de la section gardée**, y compris sur un 409 de l'ajout ou du retrait) ; **après un
-   ajout, le `PUT` suivant envoie la nouvelle `version`**, et un prix du jour ajouté puis le formulaire enregistré sans
-   toucher au prix renvoie le prix ajouté ; et encore :
+   marque sur la plus ancienne) ; ajout, retrait ; un test par code de refus : `PRODUCT_PRICE_LAST_ENTRY` et
+   `PRODUCT_PRICE_DATE_TAKEN` (message du serveur sous le champ, **saisie de la section gardée**, aucun `getProduct`),
+   `OPTIMISTIC_LOCK_CONFLICT` (relecture), `ILLEGAL_STATE_TRANSITION` (ci-dessous) ; `validFrom` vide ou `0202` →
+   « Ajouter » inactif, motif sous le champ, aucun appel ; **après un ajout comme après un retrait, le `PUT` suivant
+   envoie la nouvelle `version`**, et un prix du jour ajouté puis le formulaire enregistré sans toucher au prix
+   renvoie le prix ajouté ; prix **touché** puis ajout → saisie gardée et avis ; prix retapé puis remis à sa valeur,
+   puis ajout → non touché, recalé ; ajout, « Annuler », puis « Archiver » ou « Modifier » de la même ligne → aucun
+   409 (élément de `products` remplacé), tableau au prix du jour ; et encore :
    - **proposition de TVA du loyer (E5, DP14)** : à la création, « Loyer » choisi sans taux touché → taux à 0 % et
-     avis ; taux déjà choisi (`vatTouched`) → inchangé ; aucun taux à 0 % actif → rien ; **en modification**, un
+     avis ; taux déjà choisi (`vatTouched`) → inchangé ; aucun taux à 0 % actif → rien ; deux créations de suite, un
+     taux choisi à la première → la seconde propose de nouveau (`vatTouched` remis à zéro) ; **en modification**, un
      article à 8.1 % passé à « Loyer » garde 8.1 %, sans avis, et le `PUT` envoie 8.1 ;
    - **droits (DP13)** : `authState` mocké en `Consultation` → ni « Ajouter un prix » ni « Retirer » dans le DOM, le
      tableau des prix présent ; en `Comptable` et en `Admin` → présents ;
    - **confirmation (DP13)** : « Retirer » ouvre le dialogue qui nomme l'entrée ; « Annuler » → `removeProductPrice`
-     jamais appelé ; confirmer → appelé une fois, avec l'`id` de l'entrée et la `version` tenue ;
+     jamais appelé ; Échap ferme la seule confirmation (le dialogue de l'article reste ouvert) ; confirmer → appelé
+     une fois, avec l'`id` de l'entrée et la `version` tenue ;
    - **#881 (DP10)** : `openEdit` d'un article à `0.1250` → champ `0.125` ; `1000.1230` → `1000.123` ; `100.0000` →
      `100.00` ; `33.3330` → `33.3330` (forme courte ambiguë), et l'enregistrement sans retouche part sans refus du champ ;
-   - **#1371 (DP10)** : `updateProduct` rejette `OPTIMISTIC_LOCK_CONFLICT` → le dialogue reste ouvert, **chaque
-     champ garde la saisie**, `getProduct` est appelé, l'avis montre la valeur concurrente d'un champ qui diffère ;
-     l'enregistrement suivant envoie la `version` relue ; relecture en échec → dialogue ouvert, saisie gardée,
-     message ; le dialogue « Conflit de version » ne s'ouvre pas sur un 409 du `PUT`.
-4. **Catalogue (E4)** : colonne Type (libellé ; code inconnu « Autre »), prix d'aujourd'hui ; **aucune** marque de
+   - **#1371 (DP10)** : `updateProduct` rejette `OPTIMISTIC_LOCK_CONFLICT` → le dialogue reste ouvert, `getProduct`
+     est appelé ; un champ **non touché** que le collègue a changé (dont le prix) prend la valeur relue, et le `PUT`
+     suivant l'envoie ; un champ touché que le collègue n'a pas changé garde la saisie ; un champ changé des deux
+     côtés garde la saisie et l'avis montre la valeur concurrente ; saisie égale à l'article relu → `already-saved`
+     dit, rien n'est renvoyé ; l'enregistrement suivant envoie la `version` relue ; relecture en échec → dialogue
+     ouvert, saisie gardée, message ; le dialogue « Conflit de version » ne s'ouvre pas sur un 409 du `PUT` ;
+   - **article archivé entre-temps** : `updateProduct`, `addProductPrice` ou `removeProductPrice` rejette
+     `ILLEGAL_STATE_TRANSITION` → dialogue ouvert, message, « Enregistrer », « Ajouter un prix » et « Retirer »
+     neutralisés, `listProducts` rappelé.
+4. **Catalogue (E4)** : colonne Type (libellé ; code inconnu « Autre (type non reconnu) »), prix d'aujourd'hui ; **aucune** marque de
    prix à venir dans le tableau (DP12 : elle est sur la fiche, AC-3) ; Vitest.
 5. **Une facture émise ne change jamais**, vu de l'écran : E2E — facture validée et brouillon montés depuis un article,
    puis un prix rétroactif ajouté sur la fiche → la facture validée et le brouillon rouverts montrent leurs prix
    d'origine, et le brouillon rouvert n'affiche **aucun avis** (E2). Les dates restent dans un exercice ouvert (le
-   test crée l'exercice 2027 s'il date en 2027) ; dates du jour par `todayInZurich()` / `ajouterJoursIso`
-   (`tests/e2e/helpers/dates.ts`), jamais `new Date()`.
+   test crée l'exercice 2027 s'il date en 2027) ; dates du jour par `todayInZurich()`
+   (`tests/e2e/helpers/api-fixtures.ts`) et `ajouterJoursIso` (`tests/e2e/helpers/dates.ts`), jamais `new Date()`.
 6. **E2E** `frontend/tests/e2e/product-dated-prices.spec.ts` (neuf) : parcours « annoncer en décembre le loyer de
    janvier » — créer l'article « Loyer, objet A » de type Loyer (montants factices, **aucune donnée réelle**), ajouter un
    prix au 1er janvier, saisir une facture datée de janvier depuis le catalogue (prix de janvier), une autre datée de
    décembre (prix de décembre) ; puis, dans la saisie de décembre, changer la date en janvier : l'avis propose le prix
-   de janvier, « Reprendre ces prix » l'applique. Dates relatives au jour par `tests/e2e/helpers/dates.ts`.
+   de janvier, « Reprendre ces prix » l'applique. Dates relatives au jour par les mêmes helpers (AC-5).
 7. **Textes** : chaque texte neuf de l'écran a sa clé dans les **quatre** catalogues (`crates/kesh-i18n/locales/*/messages.ftl`),
    `npm run lint-i18n-ownership` vert : dans `lib/features/products/*`, des clés `products-…` (une clé `product-…`
    n'appartient pas à la feature `products`), ou les libellés `product-type-<code>` de la 70-1a résolus dans la page
    (`routes/`), comme le fait déjà `+page.svelte` ; textes de `ProductPicker.svelte` et de l'avis en `invoice-…` par
-   `i18nMsg`. `i18n-keys.test.ts` : le préfixe `'product-type-'` ajouté à `MOTIFS_DYNAMIQUES` avec ses six codes ;
+   `i18nMsg`. `i18n-keys.test.ts` : le préfixe `'product-type-'` ajouté à `MOTIFS_DYNAMIQUES` avec ses six codes, et
+   à `CARDINALITES` (`'product-type-': 6`, l. 1489 ; le test l. 1785 exige les mêmes clés que `MOTIFS_DYNAMIQUES`) ;
    `sitesGabarit`, `sitesNonResolus` et `sitesTotal` (4090 à `34e48cb25`) **recomptés depuis la source après la
    reprise** des Epics 71 et 73 et de la story 75-2. Les dates affichées passent par `formatSwissDate`
    (`local-date-guard.test.ts`).
@@ -215,32 +276,44 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
    - N3 le changement de date réécrit les lignes sans geste → AC-2b (a) rouge ;
    - N4 le bouton Retirer actif sur la dernière entrée → AC-3 rouge ;
    - N5 à la création, le type Loyer écrase un taux déjà choisi (`vatTouched` ignoré) → AC-3 rouge ;
-   - N6 l'avis calculé par un `$effect` sur `date` → AC-2b (e) rouge ;
+   - N6 — **retirée à la validation P2** : un `$effect` sur `date` ne serait pas observable, aucune ligne d'un
+     brouillon ouvert ou relu n'ayant de `_productId` (l. 868-875) ; la propriété « rien à l'ouverture » est
+     structurelle et AC-2b (e) la garde comme témoin ;
    - N7 les lignes à prix retapé ne sont pas exclues → AC-2b (c) rouge ;
-   - N8 pas de garde de séquence → AC-2b (g) rouge ;
+   - N8 pas de garde de séquence → AC-2b (g) rouge (deux appels espacés de plus de 300 ms, réponses inversées) ;
    - N9 « Reprendre » réécrit aussi la description → AC-2b (b) rouge ;
    - N10 le champ prix masqué en modification → AC-3 (DP5) rouge ;
-   - N11 l'article tenu par le dialogue n'est pas remplacé après un ajout → AC-3 (`version`) rouge ;
+   - N11 l'article tenu par le dialogue n'est pas remplacé après un ajout → AC-3 (`version`) rouge ; N11b de même
+     après un retrait → AC-3 rouge ; N11c l'élément de `products` n'est pas remplacé → AC-3 (« Annuler » puis
+     « Archiver ») rouge ;
    - N12 le `PUT` renvoie le code de type inconnu → AC-3 rouge ;
    - N13 la proposition du loyer joue aussi en modification (garde « création seulement » retirée) → AC-3 (DP14) rouge ;
    - N14 « Ajouter un prix » et « Retirer » affichés quel que soit le rôle → AC-3 (DP13, `Consultation`) rouge ;
    - N15 « Retirer » appelle `removeProductPrice` sans confirmation → AC-3 (« Annuler ») rouge ;
    - N16 `openEdit` remis à `fixed.replace(/(\.\d{2})0+$/, '$1')` → AC-3 (#881, `0.1250`) rouge ;
-   - N17 le 409 du `PUT` referme le dialogue (`formOpen = false`) → AC-3 (#1371) rouge.
+   - N17 le 409 du `PUT` referme le dialogue (`formOpen = false`) → AC-3 (#1371) rouge ;
+   - N18 fusion retirée (la saisie entière gardée, sans `merged`) → AC-3 (#1371, champ non touché) rouge ;
+   - N19 « touché » redevenu un drapeau de geste → AC-3 (prix retapé puis remis) rouge ;
+   - N20 la garde `estDateStockable` retirée de `validFrom` → AC-3 (`0202`, appel parti) rouge ; de `priceDate` →
+     AC-2 et AC-2b (f) rouges ;
+   - N21 « Reprendre » ne revérifie pas l'éligibilité au clic → AC-2b (k) rouge ;
+   - N22 `ILLEGAL_STATE_TRANSITION` traité comme une erreur quelconque → AC-3 (article archivé) rouge ;
+   - N23 `DATE_TAKEN` traité comme un conflit (relecture) → AC-3 (aucun `getProduct`) rouge.
 10. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`, jointes au Dev Agent
     Record et au prompt de la revue de code) : catalogue avec colonne Type ; fiche d'un article avec historique et
     prix en vigueur marqué ; prix annoncé à une date future rappelé sous le champ prix ; champ prix en modification et
     son aide « vaut à partir d'aujourd'hui » (DP5) ; dialogue d'ajout ; refus de la dernière entrée ; refus de la date
     déjà portée ; dialogue de confirmation du retrait (DP13) ; fiche vue par un utilisateur `Consultation`, sans
-    « Ajouter un prix » ni « Retirer » (DP13) ; article dont tous les prix sont futurs ; type inconnu affiché
-    « Autre » ; proposition de TVA du loyer à la création (DP14) ; prix `0.1250` rouvert en `0.125` (#881) ;
+    « Ajouter un prix » ni « Retirer » (DP13) ; article dont tous les prix sont futurs ; proposition de TVA du loyer à la création (DP14) ; prix `0.1250` rouvert en `0.125` (#881) ;
     sélecteur d'articles montrant « prix au <date> » ; ligne de facture reprise au prix de la date ; **avis de DP6**
-    affiché, puis après « Reprendre ces prix », puis écarté ; le conflit 409 du `PUT`, dialogue ouvert, saisie gardée
-    et valeur concurrente montrée (#1371).
+    affiché, puis après « Reprendre ces prix », puis écarté ; le conflit 409 du `PUT`, dialogue ouvert, champ non
+    touché repris et valeur concurrente montrée (#1371) ; l'avis « votre prix sera enregistré à partir
+    d'aujourd'hui » après un ajout, prix touché ; « Ajouter » inactif sur une date `0202` ; l'article archivé
+    pendant sa modification ; l'option « Autre (type non reconnu) ».
     Les captures de la fiche et de la facture remplacent les `\keshscreenshot` périmés du manuel.
 11. **Manuel FR** (`docs/manual/fr/user-manual.tex`, § *Catalogue produits* l. 1690, *Création d'un produit* l. 1694,
     *Création d'une facture* l. 1724) — **toute règle visible écrite** (règle du Project Lead du 2026-12-01) : le type
-    et sa liste ; un type inconnu lu « Autre » ; le prix en vigueur à une date (l'entrée la plus récente au plus tard à
+    et sa liste ; le prix en vigueur à une date (l'entrée la plus récente au plus tard à
     cette date ; avant le premier prix, le premier prix — DP4) ; le prix modifié dans la fiche vaut à partir
     d'aujourd'hui, un prix futur ou passé passe par la section Prix (DP5) ; le prix repris à la **date de la facture**
     au choix de l'article ; changer ensuite la date ne réécrit rien, **un avis propose** de reprendre les prix (DP6),
@@ -252,12 +325,17 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     pour un utilisateur en lecture seule (rôle Consultation, DP13) ; le prochain prix annoncé rappelé **sur la fiche**
     seulement, non dans la liste (DP12) ; la proposition de TVA du loyer, **à la création seulement** — changer le type
     d'un article existant ne touche pas à son taux (DP14) ; le prix rouvert dans la fiche sous sa forme la plus courte,
-    sauf s'il se lirait ambigu (`33.3330` ; #881, même phrase que pour la ligne de facture, l. 1735) ; un conflit de
-    modification garde la saisie, montre la valeur enregistrée ailleurs et laisse choisir (#1371) ; « une facture
-    émise, comme un brouillon, garde ses prix » ; la reprise à la mise à jour (prix daté de la création de l'article,
-    type « autre »). Texte périmé corrigé dans la même passe : l. 1735 (« la ligne ne reste pas liée à lui », à
-    nuancer pour l'avis) ; l. 1698-1704 citent « Code interne » et « Unité », absents du formulaire : corrigés ici
-    (même section). Captures `\keshscreenshot` à jour. PDF non commités. **Seul le manuel
+    sauf s'il se lirait ambigu (`33.3330` ; #881, même phrase que pour la ligne de facture, l. 1736) ; un conflit de
+    modification garde ce que l'utilisateur a changé, reprend ce que le collègue a changé et qu'il n'a pas touché,
+    montre les champs changés des deux côtés et laisse choisir (#1371) ; un article archivé pendant sa modification
+    ne s'enregistre plus, le message le dit ; un prix retapé dans la fiche puis un prix ajouté : la saisie gagne à
+    partir d'aujourd'hui, un avis le dit ; la colonne Prix de la liste est le prix d'aujourd'hui ; un type inconnu
+    se lit « Autre (type non reconnu) » ; une sous-section *Modification d'un produit* (DP5, section Prix) ;
+    « Reprendre ces prix » ne réécrit que les lignes encore inchangées ; « une facture émise, comme un brouillon,
+    garde ses prix » ; la reprise à la mise à jour (prix daté de la création de l'article, type « autre »). Texte
+    périmé corrigé dans la même passe (même section, aussi dans le PDF aplati) : l. 1736 (« la ligne ne reste pas
+    liée à lui », à nuancer pour l'avis) ; l. 1701-1705 : « Code interne » et « Unité », absents du formulaire,
+    retirés ; « Désignation » devient « Nom », et le champ « Description » est ajouté. Captures `\keshscreenshot` à jour. PDF non commités. **Seul le manuel
     FR** (DP9) ; DE, IT, EN plus tard.
 12. **Gates** : frontend (`npm run check`, `lint-i18n-ownership`, `test:unit`, `build`), Rust (les catalogues
     `kesh-i18n` changent : `cargo test -p kesh-i18n` et le gate complet au push), **E2E complet** en local avant tout
@@ -273,12 +351,13 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
         `id="invoice-contact"` vers l. 952, à dix lignes du champ date) et `InvoiceForm.test.ts` (+82 en fin de
         fichier), `invoices.spec.ts` et `invoice-line-reorder.spec.ts` ; ni `date`, ni `onProductSelect`, ni l'ajout de
         ligne, ni le chargement d'un brouillon ;
-      - `origin/story/75-2-facture-reponse-perdue` n'a encore que des tests (`InvoiceForm.test.ts` +306/−1), mais sa
-        fiche annonce dans `InvoiceForm.svelte` un `<fieldset disabled={unknownOutcome}>` autour des champs (date
-        comprise), des gardes dans `onProductSelect` et le bouton « Depuis catalogue », un `catch` borné autour de
-        `createInvoice` : l'avis de DP6 se place hors du `fieldset` ou y est gardé explicitement (AC-2b (j)) ;
+      - `origin/story/75-2-facture-reponse-perdue` (tête `7cad1b23e` à la validation P2) modifie désormais
+        `InvoiceForm.svelte` (+134 : `unknownOutcome`, `<fieldset disabled={unknownOutcome}>` autour des champs, date
+        comprise, gardes dans `onProductSelect` et le bouton « Depuis catalogue », `catch` borné autour de
+        `createInvoice`) en plus de ses tests : l'avis de DP6 se place hors du `fieldset` ou y est gardé explicitement
+        (AC-2b (j)) ;
       - `origin/epic/73-corrections-suite` et les stories 75-3 et 75-4 touchent `user-manual.tex` hors des sections du
-        catalogue (l. 1690-1735) ;
+        catalogue (l. 1690-1736) ;
       - tests neufs dans des `describe` à part, en fin de fichier ; `sitesTotal` recompté après la reprise ;
       P3/P4 retenues par le Project Lead (DP10 : **#881** et **#1371** ; #1340 non retenue) ; Change Log.
 - [ ] T1 — test rouge (AC-8).
@@ -318,14 +397,14 @@ que les deux boutons de la section des prix.
 
 ## Questions au Project Lead
 
+*Toutes tranchées le 2026-12-02 : § Décisions du Project Lead (2026-12-02) ci-dessous.*
+
 - **Q1** — changer la date d'une facture après avoir choisi des articles : rien ne bouge (E2). Voulez-vous un avis qui
   propose de reprendre les prix du catalogue à la nouvelle date ? Il demande de garder dans la ligne, à l'écran
   seulement, l'article d'origine. → **tranchée : DP6** (un avis propose).
 - **Q2** — le prix ne se modifie plus dans le formulaire d'un article existant, seulement par la section des prix
   (E3). D'accord ? → **tranchée : DP5** (le prix de la fiche reste modifiable et vaut à partir d'aujourd'hui ; un prix
   futur ou passé passe par la section des prix datés).
-*Toutes tranchées le 2026-12-02 : § Décisions du Project Lead (2026-12-02) ci-dessous.*
-
 - **Q3** — P3/P4 du même écran à retenir : #881, #1371, et le site des articles de #1340 (à scinder d'abord). →
   **tranchée : DP10** (#881 et #1371 retenues ; #1340 non).
 - **Q4 (validation P1)** — **limite de DP6** : la ligne de facture ne garde pas l'article côté serveur ; l'avis ne vaut
@@ -405,6 +484,10 @@ Décisions du Project Lead du **2026-12-02** sur les questions Q3 à Q7 de la va
   masqués en lecture seule et confirmation du retrait (DP13) ; proposition du loyer à la création seule (DP14).
   Réécrits : E2, E3, E4, E5, AC-3, AC-4, AC-9 (N5 ; N13 à N17 neuves), AC-10, AC-11, T0, hors périmètre, notes de
   version.
+- 2026-12-02 — validation P2 (Opus, contexte frais, adversariale) : 0 CRITICAL, 0 HIGH, 8 MEDIUM, 12 LOW ; tous
+  remédiés dans la fiche (§ Validation P2). Reclassement : la mutation N6 est retirée, non observable (P2-M6). La
+  conception de #1371 passe d'une comparaison à deux voies à la fusion à trois voies de `companyEditConflict` (P2-M1).
+  Statut maintenu `drafted` : des MEDIUM ont été corrigés, une passe P3 complète est requise (Sonnet).
 
 ## Validation P1
 
@@ -446,6 +529,59 @@ squash ont été écartées comme bruit. À reprendre par la passe P2.
 
 **Suite** : une passe P2 **complète** (MEDIUM+ à la P1, plusieurs modules), en contexte frais, modèle **Opus** ; puis
 `ready-for-dev` si elle ne rend rien au-dessus de LOW et si Q3 est tranchée (AC-3).
+
+## Validation P2
+
+*2026-12-02 — passe complète, adversariale, en contexte frais ; modèle **Opus** (la P1 était de Sonnet), sur
+`59e547af6` (décisions DP10 à DP14 inscrites, 70-1a remédiée de sa P2). Lecture seule ; aucun `npm`, `cargo`,
+`docker` ni script du dépôt. Code relu à `origin/main` = `34e48cb25` ; recoupements à `origin/epic/71-corrections-0204`
+(`9cc4da96b`), `origin/story/75-2-facture-reponse-perdue` (`7cad1b23e`), `origin/epic/73-corrections-suite`
+(`3168f8c49`). Prémisses des MEDIUM contrôlées au code par l'agent de la story avant remédiation :
+`company-conflict.ts` l. 15-27 et 80 (fusion à trois voies `merged` / `changed` / `already-saved`) ;
+`repositories/products.rs` l. 341-347 (refus d'un article archivé **avant** la `version`) ; `date-filtre.ts` l. 17-25
+(`estDateStockable`) ; `tests/e2e/helpers/api-fixtures.ts` (`todayInZurich`).*
+
+**Décompte** : CRITICAL 0 · HIGH 0 · MEDIUM 8 · LOW 12 (20 findings).
+
+| Id | Sév. | Finding | Remédiation (où) |
+|---|---|---|---|
+| P2-M1 | MEDIUM | #1371 inventait une comparaison à deux voies, contre `companyEditConflict` (34-6, étendue par l'Epic 73) : un champ non touché, gardé après le 409, écrasait l'écriture du collègue — pour le prix, une entrée du jour qui remplaçait la sienne (70-1a F5) ; entorse à DRY | E3 (base, fusion à trois voies réutilisée, normalisateurs), AC-3, N18, manuel |
+| P2-M2 | MEDIUM | après un ajout ou un retrait, seul `editing` était remplacé : `products[]` gardait l'ancienne `version` (409 après « Annuler » puis « Modifier » ou « Archiver ») et l'ancien prix au tableau | E3 (élément de `products` remplacé), AC-3, N11c |
+| P2-M3 | MEDIUM | article archivé entre-temps : 409 `ILLEGAL_STATE_TRANSITION` (garde d'archivage avant la `version`), et `getProduct` rend 200, non 404 ; « atteignable que par l'API » faux | E3 (traitement propre), AC-3, N22, manuel |
+| P2-M4 | MEDIUM | « même traitement pour un 409 d'ajout ou de retrait » ambigu : `DATE_TAKEN`, `LAST_ENTRY` et `ILLEGAL_STATE_TRANSITION` sont aussi des 409 | E3 (par `err.code`), AC-3 (un test par code), N23 |
+| P2-M5 | MEDIUM | « Reprendre ces prix » : lignes retrouvées comment, éligibilité au clic, gestes concurrents (↑/↓, suppression, `reloadFromServer`, `submitting`) | E2 (`_uiKey`, revérification, gardes de `removeLine`, avis effacé), AC-2b (k)-(m), N21 |
+| P2-M6 | MEDIUM | N6 et N8 ne mordaient pas : `$effect` sans ligne éligible à l'ouverture ; deux changements « rapides » fusionnés par le délai | N6 retirée (propriété structurelle, AC-2b (e) témoin) ; AC-2b (g) et N8 avec minuteries simulées et réponses inversées |
+| P2-M7 | MEDIUM | `priceTouched` : drapeau de geste (prix retapé puis remis = touché), remise à zéro non dite, branche « touché » sans test, capture ni manuel ; N11 sur l'ajout seul | E3 (« touché » = différent de `base`, comparé en `Big`), AC-3, N11b, N19, recette, manuel |
+| P2-M8 | MEDIUM | bornes de dates réécrites à la main au lieu d'`estDateStockable` ; `validFrom` sans garde à l'écran, 422 sans place | E1, E2, E3 (`estDateStockable`, « Ajouter » inactif, motif et 422 sous le champ), AC-3, N20 |
+| P2-L1-L12 | LOW | T0 périmé (75-2 modifie maintenant `InvoiceForm.svelte`, +134) ; numéros du manuel (l. 1736, 1701-1705 ; « Désignation », « Description ») ; `todayInZurich` dans `api-fixtures.ts` ; `CARDINALITES` ; `productType?` des requêtes ; deux options « Autre » ; `vatTouched` à `openCreate` ; forme écrite par « Reprendre » et `Big` illisible ; colonne Prix et sous-section *Modification* au manuel, `colspan` ; confirmation imbriquée et Échap ; « DE/IT/EN : à arbitrer » au fichier d'epic ; place de la ligne « Toutes tranchées » | tous corrigés dans la fiche (même lot) ; le fichier d'epic sur sa branche |
+
+**Points vérifiés et justes** (au code) : #881 — `unitPriceFieldValue` donne `0.125`, `1000.123`, `100.00` et garde
+`33.3330` (`isAmbiguousThousands`, `shared/utils/amount-ambiguity.ts` l. 38-43, même prédicat que
+`classifyPriceInput` ; repli de `readableUnambiguousAmount`, `supplier-invoice-form.ts` l. 274-278) ; N16 mord ;
+le cas nominal de l'axe « `version` et prix après un ajout » ; les numéros de ligne cités de `+page.svelte`,
+`OpenItemsScreen.svelte`, `InvoiceForm.svelte`, `invoice-lines.ts`, `lint-i18n-ownership.js`, `i18n-keys.test.ts`,
+`user-manual.tex` et des mocks ; aucune trace du masquage du prix contraire à DP5 (seules Q2 et la ligne H1 de la P1,
+historiques) ; borne de modules : 3 (#881 et la fusion de #1371 importent sans modifier les domaines des factures et
+des réglages).
+
+**Axes exercés** (au code) : `version` et prix après un ajout ou un retrait, `priceTouched` ; absence du masquage du
+prix (fiche, 70-1a, fichier d'epic) ; bornes de `priceDate` et de `validFrom` (E1, `date-filtre.ts`,
+`dates_recues.rs`) ; #881, #1371 (y compris le chemin du dépôt pour un article archivé), droits (`canWrite`,
+`authState`), confirmation, DP14 en création et en modification ; avis de DP6 (déclencheur, délai, séquence,
+brouillon rouvert, `reloadFromServer`, 75-2), chaque mutation N1-N17 confrontée à son test ; i18n (règle de préfixe,
+`MOTIFS_DYNAMIQUES`, `CARDINALITES`, `sitesTotal`) ; mocks Vitest ; E2E existants et helpers de dates ; recette
+visuelle état par état ; manuel FR (`.tex` et PDF aplati) ; borne de modules ; recoupements avec les trois
+branches ; données réelles et noms de logiciels tiers (aucun).
+
+**Axes non exercés, ou exercés en partie** : rien n'a été lancé (lint i18n, `check`, Vitest, E2E) : les effets sur
+`sitesTotal` et `CARDINALITES` et la morsure des mutations sont raisonnés, non mesurés ; branche 75-2 : seuls les
+ajouts liés à `unknownOutcome`, `fieldset` et `onProductSelect` lus ; catalogues `messages.ftl` non relus clé par clé ;
+mise en page des dialogues (largeur avec la section Prix) non évaluable sans rendu (recette visuelle) ; existence des
+images `produit-nouveau.png` et `facture-nouvelle.png` non vérifiée. À reprendre par la passe P3.
+
+**Suite** : des MEDIUM ont été rendus et corrigés : une passe **P3 complète** est requise (CLAUDE.md, Review Iteration
+Rule), en contexte frais, modèle **Sonnet** (alternance) — non ciblée, la remédiation changeant la conception de #1371
+et de l'avis. Statut maintenu **`drafted`**.
 
 ## Dev Agent Record
 
