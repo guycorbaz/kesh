@@ -88,6 +88,11 @@ Chaque section (`\subsection`) traite **un seul concept**. Elle a trois parties,
 Une partie sans contenu s'écrit quand même, avec une phrase qui le dit (« Aucune règle propre à ce
 sujet. »). Le modèle complet est dans `docs/manual/shared/gabarit-section.tex`.
 
+Un chapitre réécrit en trois parties s'ouvre par `\keshdebuttroisparties`, juste après son `\section`, et
+se ferme par `\keshfintroisparties`, juste avant le `\section` suivant. Entre les deux, une sous-section
+commence à la page suivante quand la place manque pour son titre et ses premières lignes : aucun titre ne
+reste seul en bas de page.
+
 La partie (b) change selon le document :
 
 - **manuel utilisateur** : des étapes à l'écran (menu, bouton, champ) ;

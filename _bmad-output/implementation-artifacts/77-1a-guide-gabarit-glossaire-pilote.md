@@ -1030,11 +1030,60 @@ code avant correction :
 `structure` 37 sous-sections, 0 erreur, 422 marqueurs distincts. Inventaire : 422 règles (43 « ajoutée ») et
 5 écartées ; `diff` vide entre les marqueurs du chapitre et le tableau.
 
+**Remédiation de la revue de code P2 (0 CRITICAL, 0 HIGH, 6 MEDIUM, 12 LOW), en un lot.** Chaque prémisse lue au
+code avant correction :
+
+- M1 (R421, R422) : la tolérance d'un jour n'existe que par l'API (`invoice_settlements_write.rs:173` et `:617`) ;
+  les dialogues refusent toute date antérieure (`SettleInvoiceDialog.svelte:180`, `WriteOffDialog.svelte:103`,
+  `min={invoiceDate}`). Texte : « À l'écran, aucune date antérieure à la date de facture. Par l'API, Kesh tolère
+  un jour d'avance. » L'écart est tracé par **#1842** (« Règlement d'une facture : l'API tolère un jour d'avance
+  sur la date de facture, l'écran aucun »). La recherche demandée (`gh issue list --search "tolère un jour"`) ne
+  la rend pas, l'index de recherche n'ayant pas encore pris l'issue ouverte le jour même : elle a été trouvée par
+  la liste des issues ouvertes, en lecture seule.
+- M2 (R389) : rôle repris → `ACCOUNT_ROLE_ALREADY_ASSIGNED` → dialogue *Réactiver sans le rôle*
+  (`accounts/+page.svelte:568-575, 1078-1091` ; FTL:298-299 ; `clear_role`, `accounts.rs` de kesh-db 2244-2257).
+  Le geste est décrit dans R389 ; l'ancien geste (retirer le rôle du nouveau compte) est retiré. R390 relue :
+  toujours vraie. Le § du plan comptable (`sec:plan-comptable-archivage`, ligne 699) ne décrit pas ce dialogue ;
+  il n'est pas touché ici (hors du chapitre pilote) : à reprendre à sa réécriture.
+- M3 : quatre états (*Annulée* : `invoice-status-cancelled`, `credit_notes.rs:843` ; ni règlement, ni envoi, ni
+  suppression : `invoice_settlements_write.rs:155, 600`, R228, R393), plus *Partiellement payée* à l'écran.
+- M4 : titre « Rappeler les débiteurs », étiquette `sec:relances-user` gardée.
+- M5 : `needspace` est installé (`kpsewhich needspace.sty`). `kesh-style.sty` charge `needspace` et définit
+  `\keshdebuttroisparties` / `\keshfintroisparties` : entre les deux, chaque `\subsection` est précédée de
+  `\Needspace{7\baselineskip}`. Le chapitre de la facturation s'ouvre et se ferme par elles ; les autres chapitres
+  ne changent pas. Le guide (§ 5) et le gabarit les nomment. La protection n'a pas pu se placer dans
+  `\keshconcept` : la coupure tombe entre le titre de la sous-section et l'intertitre, déjà composé.
+- M6 (§ 35) : le compte de TVA due contrôlé est le compte désigné aujourd'hui
+  (`credit_notes.rs:545`, `settings.default_vat_payable_account_id`). Concept corrigé ; le geste de la TVA n'est
+  plus écrit que dans « Comment faire » ; R388 dit le fait, sans le geste.
+- L1 R404 ; L2 R302 « ne vise pas » ; L3 « gel » et « refigeage » retirés (R178, R206, R209, R214, R235), libellé
+  *Refiger le document* gardé (FTL:2928) ; L4 libellés d'écran en italique (R006, R010, R043, R049, R077, R079,
+  R124, R125, R127, R179, R218, R260, R263, R299, R333, R343, R345, R363, R375, R420, § 11, § 12, § 29) ;
+  L5 R157 (code d'erreur retiré), R178, R182 à R185 lisibles seules ; L6 R006, R188, R216 au présent ; L7 R118
+  renvoie à `sec:pdf-qr-facture` (étiquette neuve), phrase du compte principal retirée de l'exemple du § 2 ;
+  L8 § 30 (*Rappel~2*, ton donné par le modèle d'e-mail, niveau 3 = mise en demeure par défaut :
+  `company_dunning_settings.rs:150`, `email_template_defaults.rs:66-103`) et R342 ; L9 glossaire ; L10 R073 ;
+  L11 R003 ; L12 R065, R163, R212, R399, R401, R402.
+
+**Exceptions à l'AC3 ajoutées par la remédiation P2** (annexe du glossaire) :
+
+- `Avoir (note de crédit)` → `Avoir` (le terme à éviter « note de crédit » ne figure plus dans le terme lui-même) ;
+- `Compte analytique` : entrée neuve ;
+- `Reste dû` : « … le total moins les règlements. » → « … le total moins les règlements. Solder le reste le ramène
+  à zéro. » ;
+- `Mise en demeure` : « Dans Kesh, c'est le niveau 3 par défaut. » ajouté.
+
+**Mesure après la remédiation P2** (`--label sec:facturation`) : 909 phrases, moyenne 11,0, médiane 11, plus longue
+25 mots, 0 au-dessus de 25, 0 paragraphe de plus de cinq phrases ; `glossaire` 49 entrées, 0 terme à éviter ;
+`structure` 37 sous-sections, 0 erreur, 422 marqueurs distincts (422 marqueurs). Inventaire : 422 règles
+(43 « ajoutée ») et 5 écartées ; `diff` vide entre les marqueurs du chapitre et le tableau.
+
 ### File List
 
 - `docs/manual/guide-de-redaction.md` (neuf)
 - `docs/manual/README.md` (une ligne vers le guide)
-- `docs/manual/shared/kesh-style.sty` (gabarit en trois parties, `keshetapes`, `\keshterme`, #1782)
+- `docs/manual/shared/kesh-style.sty` (gabarit en trois parties, `keshetapes`, `\keshterme`, #1782,
+  `\keshdebuttroisparties` et `\keshfintroisparties`)
 - `docs/manual/shared/gabarit-section.tex` (neuf)
 - `docs/manual/fr/user-manual.tex` (chapitre de la facturation réécrit, annexe du glossaire, deux renvois aux
   lignes 1065 et 1148)
