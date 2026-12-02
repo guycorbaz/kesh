@@ -1,6 +1,6 @@
 # Story 70-1b : prix datés et type de produit — l'écran du catalogue et la saisie d'une facture
 
-Status: drafted
+Status: ready-for-dev
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — **D5**, **D6**, **D8**. Issues : **#1832**,
 au service de **#223**. **Dépend de la 70-1a** (migration, règle du prix à une date, routes) : elle ne se développe
@@ -135,8 +135,18 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     « Annuler » ou un « Archiver », ne part pas en 409, et le tableau montre le prix du jour) et recharge la section ;
     si le champ prix n'est pas touché, il est recalé sur le `unitPrice` rendu — sans quoi l'enregistrement du
     formulaire écrirait l'ancien prix à la date du jour et remplacerait celui qu'on vient d'ajouter (70-1a F5) ; s'il
-    l'est, la saisie est gardée et un avis le dit (« votre prix sera enregistré à partir d'aujourd'hui ; le catalogue
-    donne <prix rendu> ») ; dans les deux cas `base.prix` prend le prix rendu ;
+    l'est, la saisie est gardée et, **si le prix rendu diffère de l'ancien `base.prix`** (l'ajout ou le retrait a
+    changé le prix du jour), un avis le dit (« votre prix sera enregistré à partir d'aujourd'hui ; le catalogue
+    donne <prix rendu> ») — un prix annoncé à une date future ne change pas le prix du jour et n'appelle aucun avis
+    (P3-L5) ; dans les deux cas `base.prix` prend le prix rendu ;
+  - **lectures qui échouent** (P3-L4) : si `listProductPrices` échoue à l'ouverture, la section Prix montre un
+    message d'erreur, sans « Ajouter un prix » ni « Retirer », et le reste du dialogue reste utilisable ; si
+    `listProductTypes` échoue, le sélecteur ne propose que le type courant (ou « Autre » à la création, le serveur
+    prenant `other` par défaut) ; aucun des deux n'empêche d'enregistrer ;
+  - **dialogue ouvert à cheval sur minuit** (P3-L6) : le champ prix, rempli du prix en vigueur à l'ouverture, partirait
+    avec l'ancien prix après qu'un prix annoncé est entré en vigueur, et l'entrée du jour du `PUT` (70-1a F5)
+    l'écraserait. **Angle mort assumé** (rare, jamais silencieux sur l'écran : le tableau montre le prix du jour au
+    rechargement) ; à tracer en **issue** à l'ouverture de la story, hors périmètre (décision du Project Lead) ;
   - **refus de l'ajout ou du retrait, par `err.code`** : `PRODUCT_PRICE_DATE_TAKEN` et `PRODUCT_PRICE_LAST_ENTRY` →
     message du serveur sous le champ, saisie de la section gardée, aucune relecture ; `OPTIMISTIC_LOCK_CONFLICT` →
     relecture de l'article (comme #1371 ci-dessous), saisie de la section gardée ; `ILLEGAL_STATE_TRANSITION` →
@@ -150,9 +160,19 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     **non touché** prend la valeur relue (`merged` : aucun travail perdu, et le `PUT` suivant ne rétablit pas
     l'ancienne valeur sur l'écriture d'un collègue — pour le prix, il n'écrit pas une entrée du jour qui remplacerait
     celle qu'un collègue vient d'ajouter) ; un champ **modifié des deux côtés** à des valeurs différentes (`changed`)
-    est montré dans un avis `role="alert"` du dialogue (valeur enregistrée ailleurs, saisie gardée) ; `already-saved`
-    le dit et ne renvoie rien. Normalisateurs : prix en `Big`, TVA en `Big`, type (un code inconnu relu reste omis du
-    `PUT` tant que le sélecteur n'est pas touché). L'article relu remplace l'article tenu par le dialogue et
+    est montré dans un avis du dialogue (valeur enregistrée ailleurs, saisie gardée) ; `already-saved` : le dialogue
+    **se ferme**, un message de succès le dit (« Ces valeurs étaient déjà enregistrées »), l'élément de `products` est
+    remplacé par l'article relu et rien n'est renvoyé (usage de la 73-1a, `bank-accounts/+page.svelte`).
+    Normalisateurs : prix en `Big`, TVA en `Big`, type (un code inconnu relu reste omis du `PUT` tant que le
+    sélecteur n'est pas touché) ; **valeurs ramenées à la forme canonique de chaîne** que `companyEditConflict`
+    compare (`CompanyFieldValue`), pour `base`, l'article relu et la saisie à l'identique — l'identifiant du compte
+    (nombre ou `null`) en décimal, vide pour `null` —, sur le patron de `bankAccountConflictValues`
+    (`features/bank-accounts/bank-account-conflict.ts`, Epic 73) ; **l'affichage** de ces champs ne passe jamais par
+    cette forme. **Avis** (DRY, P3-L1) : la fonction `conflictNotice` et, **par champ**, le composant
+    `CompanyConflictNotice` (`features/settings/`, avec `field` et un `testid`, comme la page des comptes bancaires de
+    la 73-1a) sont réutilisés ; son avis **de bloc** (sans `field`) dit « la société » et ne sert pas : l'avis de bloc
+    du dialogue est propre à la page (clés `products-…`, région vive `role="status"` présente dès l'ouverture, vide
+    jusqu'au conflit — la règle de la revue P2 de la 34-6 —, non un `role="alert"` créé avec son texte). L'article relu remplace l'article tenu par le dialogue et
     l'élément de `products` (nouvelle `version`), `base` prend ses valeurs, la section des prix se recharge ;
     l'utilisateur enregistre de nouveau ou annule. Si la relecture échoue (réseau, ou 404 d'un article devenu
     introuvable), le dialogue reste ouvert avec la saisie et un message ; rien n'est enregistré. Le dialogue
@@ -238,11 +258,14 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
      une fois, avec l'`id` de l'entrée et la `version` tenue ;
    - **#881 (DP10)** : `openEdit` d'un article à `0.1250` → champ `0.125` ; `1000.1230` → `1000.123` ; `100.0000` →
      `100.00` ; `33.3330` → `33.3330` (forme courte ambiguë), et l'enregistrement sans retouche part sans refus du champ ;
+   - **lectures en échec** : `listProductPrices` rejeté → message dans la section, ni « Ajouter un prix » ni
+     « Retirer » ; `listProductTypes` rejeté → sélecteur réduit au type courant ; dans les deux cas « Enregistrer »
+     reste actif ;
    - **#1371 (DP10)** : `updateProduct` rejette `OPTIMISTIC_LOCK_CONFLICT` → le dialogue reste ouvert, `getProduct`
      est appelé ; un champ **non touché** que le collègue a changé (dont le prix) prend la valeur relue, et le `PUT`
      suivant l'envoie ; un champ touché que le collègue n'a pas changé garde la saisie ; un champ changé des deux
-     côtés garde la saisie et l'avis montre la valeur concurrente ; saisie égale à l'article relu → `already-saved`
-     dit, rien n'est renvoyé ; l'enregistrement suivant envoie la `version` relue ; relecture en échec → dialogue
+     côtés garde la saisie et l'avis montre la valeur concurrente ; saisie égale à l'article relu → `already-saved` :
+     dialogue fermé, message de succès, rien n'est renvoyé, élément de `products` remplacé ; l'enregistrement suivant envoie la `version` relue ; relecture en échec → dialogue
      ouvert, saisie gardée, message ; le dialogue « Conflit de version » ne s'ouvre pas sur un 409 du `PUT` ;
    - **article archivé entre-temps** : `updateProduct`, `addProductPrice` ou `removeProductPrice` rejette
      `ILLEGAL_STATE_TRANSITION` → dialogue ouvert, message, « Enregistrer », « Ajouter un prix » et « Retirer »
@@ -310,7 +333,9 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     touché repris et valeur concurrente montrée (#1371) ; l'avis « votre prix sera enregistré à partir
     d'aujourd'hui » après un ajout, prix touché ; « Ajouter » inactif sur une date `0202` ; l'article archivé
     pendant sa modification ; l'option « Autre (type non reconnu) ».
-    Les captures de la fiche et de la facture remplacent les `\keshscreenshot` périmés du manuel.
+    Les captures de la fiche et de la facture remplacent les `\keshscreenshot` périmés du manuel : `produit-nouveau.png`
+    et `facture-nouvelle.png` **n'existent pas** dans `docs/manual/fr/screenshots/` (le manuel les cite sous
+    `% TODO capture`) ; elles sont à **créer** à cet endroit (P3-L7), les PDF ne se commitant pas.
 11. **Manuel FR** (`docs/manual/fr/user-manual.tex`, § *Catalogue produits* l. 1690, *Création d'un produit* l. 1694,
     *Création d'une facture* l. 1724) — **toute règle visible écrite** (règle du Project Lead du 2026-12-01) : le type
     et sa liste ; le prix en vigueur à une date (l'entrée la plus récente au plus tard à
@@ -488,6 +513,9 @@ Décisions du Project Lead du **2026-12-02** sur les questions Q3 à Q7 de la va
   remédiés dans la fiche (§ Validation P2). Reclassement : la mutation N6 est retirée, non observable (P2-M6). La
   conception de #1371 passe d'une comparaison à deux voies à la fusion à trois voies de `companyEditConflict` (P2-M1).
   Statut maintenu `drafted` : des MEDIUM ont été corrigés, une passe P3 complète est requise (Sonnet).
+- 2026-12-02 — validation P3 (Sonnet, contexte frais, adversariale) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW ; tous
+  remédiés dans la fiche (§ Validation P3), textes seulement, vérifiés par `grep`. Aucun finding au-dessus de LOW :
+  statut **`ready-for-dev`**, la boucle se clôt sur cette passe.
 
 ## Validation P1
 
@@ -582,6 +610,57 @@ images `produit-nouveau.png` et `facture-nouvelle.png` non vérifiée. À repren
 **Suite** : des MEDIUM ont été rendus et corrigés : une passe **P3 complète** est requise (CLAUDE.md, Review Iteration
 Rule), en contexte frais, modèle **Sonnet** (alternance) — non ciblée, la remédiation changeant la conception de #1371
 et de l'avis. Statut maintenu **`drafted`**.
+
+## Validation P3
+
+*2026-12-02 — passe complète, adversariale, en contexte frais ; modèle **Sonnet** (la P2 était d'Opus), sur
+`59e547af6` puis `a47e5e00d` + la remédiation P3 de la 70-1a. Lecture seule ; aucun `npm`, `cargo`, `docker` ni
+script du dépôt. Code relu à `main` = `34e48cb25` ; la 73-1a lue à `origin/epic/73-corrections-suite`.*
+
+**Décompte** : CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 7 (7 findings).
+
+| Id | Sév. | Finding | Remédiation (où) |
+|---|---|---|---|
+| P3-L1 | LOW | #1371 : l'affichage du conflit n'était pas rattaché au précédent (`conflictNotice`, `CompanyConflictNotice` par champ ; l'avis de bloc du composant dit « la société ») ; `role="alert"` contre la région vive `status` de la 34-6 | E3 |
+| P3-L2 | LOW | `companyEditConflict` compare des chaînes : le compte (nombre ou `null`) n'avait pas sa forme canonique (patron `bankAccountConflictValues`, 73-1a) | E3 |
+| P3-L3 | LOW | `already-saved` : le sort du dialogue n'était pas dit (précédent : fermeture et message de succès) | E3, AC-3 |
+| P3-L4 | LOW | échec de `listProductPrices` ou de `listProductTypes` non spécifié | E3, AC-3 |
+| P3-L5 | LOW | l'avis « votre prix sera enregistré… » paraîtrait aussi après l'ajout d'un prix futur, qui ne change pas le prix du jour | E3 |
+| P3-L6 | LOW | dialogue ouvert à cheval sur minuit : un prix entré en vigueur est écrasé par le `PUT` (F5 de la 70-1a) | E3 (angle mort assumé, à tracer en issue) |
+| P3-L7 | LOW | `produit-nouveau.png` et `facture-nouvelle.png` n'existent pas : « remplacent les périmés » était inexact | AC-10 |
+
+**Points vérifiés et justes** (au code) : `companyEditConflict` **existe** à `main` sous ce nom
+(`features/settings/company-conflict.ts`, générique sur `K extends string`, `normalizers` par champ) et **convient
+aux articles** pour la fusion à trois voies (`merged`, `changed`, `already-saved`) ; elle est déjà réutilisée hors de
+la société par la 73-1a (`bank-account-conflict.ts`, `bank-accounts/+page.svelte`, **seulement sur la branche
+d'epic**, non à `main`) ; `unitPriceFieldValue` donne `0.125`, `1000.123`, `100.00` et garde `33.3330`
+(`isAmbiguousThousands`, `amount-ambiguity.ts` : partie entière nulle ou de quatre chiffres non ambiguë, `33.333`
+ambigu, repli `toFixed(4)` de `readableUnambiguousAmount`) ; `estDateStockable` (`date-filtre.ts`) : format, année
+≥ 1000, date réelle, quatre chiffres donc ≤ 9999 — borne du serveur ; l'article archivé : le dépôt refuse `update`
+avant la `version` (`products.rs` l. 341-347 : 409 `ILLEGAL_STATE_TRANSITION`) ; « Reprendre ces prix » : lignes
+retrouvées par `_uiKey`, éligibilité revérifiée au clic, gardes de `removeLine` (`InvoiceForm.svelte` l. 545) ;
+`onProductSelect` recopie bien nom, prix, taux, compte (l. 525-546) et `reloadFromServer` passe par
+`ligneDepuisReponse` (l. 868-875) ; `ProductPicker` n'a aucun texte traduit ni date (l. 48) ; l'ajout d'un prix avec
+une `version` périmée rend 409 : aucun écrasement silencieux d'un champ d'un collègue ; borne de modules : 3.
+
+**Axes exercés** (au code) : #1371 (fusion, normalisateurs, `already-saved`, affichage) contre `company-conflict.ts`
+et la 73-1a ; #881 ; `estDateStockable` ; l'article archivé entre-temps ; « Reprendre ces prix » et l'avis de DP6 ;
+le sélecteur (`ProductPicker.svelte`) ; droits (`canWrite`) ; manuel FR (`user-manual.tex` l. 1690-1740 : « Code
+interne », « Unité », « Désignation », `produit-nouveau.png` absente) ; textes, i18n et borne de modules ; données
+réelles et noms de tiers (aucun) ; récidive (voir Suite).
+
+**Axes non exercés, ou exercés en partie** : rien n'a été lancé (Vitest, `check`, lint i18n, E2E) : la morsure des
+mutations N1 à N23 reste raisonnée (relue à la P2, non reprise une à une) ; le PDF du manuel n'a pas été aplati
+(seul le `.tex` l. 1690-1740 est confronté) ; `messages.ftl` non relus clé par clé ; rendu des dialogues non évalué
+(recette visuelle) ; la branche 75-2 n'a pas été relue ; le comportement de `bits-ui` pour deux dialogues imbriqués
+(Échap) n'est pas éprouvé.
+
+**Suite** : aucun finding au-dessus de LOW ; les LOW sont des textes, corrigés en un lot et vérifiés par `grep`
+(`conflictNotice`, `already-saved`, `P3-L`), ce qui ferme la boucle (CLAUDE.md, § Priorités des défauts, LOW).
+**Recyclage** : P2 (8 MEDIUM) et P3 (0) baissent ; les LOW de P3 touchent la zone de #1371, objet de P2-M1, mais
+comme précisions d'affichage, non comme défauts d'origine commune : pas de signal de découpage pour la 70-1b.
+**Dépendance** : la 70-1b ne se développe qu'une fois la 70-1a close ; la 70-1a reste `drafted` (P4). Statut :
+**`ready-for-dev`**.
 
 ## Dev Agent Record
 
