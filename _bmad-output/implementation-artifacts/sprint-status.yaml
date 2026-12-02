@@ -1426,7 +1426,7 @@ development_status:
   # aucune migration, aucun code de production ; fichier planning-artifacts/epic-77-documentation-langage-clair.md ; 32 stories estimées.
   epic-77: in-progress  # 2026-12-02 kickoff ; branche epic/77-documentation-langage-clair partie de origin/main à 34e48cb25
   77-1a-guide-gabarit-glossaire-pilote: drafted  # 2026-12-02 fiche rédigée (Opus 5.5) ; validation P1 (Opus 5.5) : 1 HIGH, 10 MEDIUM, 3 LOW corrigés, P2 (Sonnet) à lancer ; guide de rédaction, gabarit en trois parties, glossaire, mesure, chapitre pilote Facturation (D5)
-  77-1b-captures-generees: drafted  # 2026-12-02 fiche rédigée (Opus 5.5) sur la branche de la 77-1a, développement sur story/77-1b-captures-generees après la fusion de la 77-1a ; outil de capture, garde, captures du pilote (D11) ; dépend de la 77-1a
+  77-1b-captures-generees: drafted  # 2026-12-02 fiche rédigée (Opus 5.5) ; validation P1 (Opus 5.5) : 1 HIGH, 5 MEDIUM, 2 LOW corrigés, P2 (Sonnet) à lancer ; sur la branche de la 77-1a, développement sur story/77-1b-captures-generees après la fusion de la 77-1a ; outil de capture, garde, captures du pilote (D11) ; dépend de la 77-1a
   77-2-bienvenue-conseils: backlog
   77-3-premiers-pas-onboarding: backlog
   77-4-tableau-de-bord-compte: backlog

@@ -53,19 +53,53 @@ qui a changé.
   (`crates/kesh-api/src/horloge.rs`). Instant proposé : un jour ouvré fixe, le même à chaque release. MariaDB reste à
   l'heure réelle : ce qu'elle date (journal d'audit) ne paraît pas dans une capture, ou se masque, et l'agent liste
   chaque élément masqué. Retenu par le Project Lead le 2026-12-02 (D13).
-- **C3 — Thème clair, cadre fixe.** Fenêtre de 1280 × 800, facteur d'échelle 2 au plus, thème clair (Kesh n'a pas de
-  thème sombre). Chaque capture se **recadre sur l'élément utile** (`locator.screenshot()` sur le formulaire, la
-  modale, le bouton ou l'avis), sauf quand la tâche montre un écran entier.
-- **C4 — Un manifeste.** Le script déclare ses captures dans une table (nom du fichier, route, élément recadré, tâche du
-  manuel). Le nom du fichier égale celui de l'appel `\keshscreenshot`. Une capture neuve s'ajoute au manifeste et au
-  manuel dans le même commit.
+  - **La recette, telle que `docs/testing.md` l'écrit** (lignes 124 à 134) : le backend construit à l'heure réelle
+    (`cargo` et `rustc` ne tournent jamais sous faketime), puis lancé (`target/debug/kesh-api`, montage de § *Prérequis
+    Playwright local*) sous `TZ=Europe/Zurich NO_FAKE_STAT=1 FAKETIME_SKIP_CMDS=rustc,cargo faketime
+    --exclude-monotonic -f '@<instant>'`, borné par `timeout`. L'horloge part de l'instant et **avance** : le jour est
+    figé, non l'heure. Le runner Playwright tourne sous la même commande ; `page.clock` ne s'ajoute pas (une seule
+    horloge pour le navigateur et le runner, celle de la recette).
+  - **Le jour se prouve avant toute capture** : le lanceur joue d'abord la sonde `tests/e2e/horloge-sonde.spec.ts` avec
+    `KESH_SONDE_JOUR_ATTENDU=<jour de l'instant>` (sans la variable, la sonde ne vérifie que l'accord des horloges, que
+    trois horloges réelles satisfont aussi) ; rouge, il s'arrête sans écrire d'image.
+  - **Ce que la base doit porter, au-delà de `seed-demo`** (qui crée société, plan, exercice et réglages de
+    facturation, mais **aucun** compte bancaire, contact ni facture ; `crates/kesh-seed/src/lib.rs`) : un compte
+    bancaire **principal** à QR-IBAN de test (sans lui, pas de QR-facture) ; des contacts fictifs avec e-mail, langue
+    et civilité ; des articles ; des factures dont l'échéance précède le jour figé (pour l'échéancier et les
+    rappels) ; un règlement partiel ; les niveaux de rappel (défauts à vérifier à l'étape 0, sinon posés par l'API).
+    Les quatre `KESH_SMTP_*` factices du montage sont **obligatoires** : sans elles, `featureFlags.smtpConfigured` est
+    faux et le bouton d'envoi reste grisé (`frontend/src/routes/(app)/invoices/[id]/+page.svelte`, ligne 1145) ; en
+    `KESH_TEST_MODE`, le boot substitue alors un `MockMailer` (aucun envoi réel). La capture de la fenêtre d'envoi se
+    prend avant tout envoi.
+  - **L'heure qui avance** : toute heure affichée (« Envoyée le … à 10 h 03 ») varie d'une exécution à l'autre ; elle se
+    masque comme les dates de MariaDB, et l'agent la liste.
+- **C3 — Thème clair, cadre fixe.** Fenêtre de 1280 × 800, thème clair (Kesh n'a pas de thème sombre). Chaque capture
+  se **recadre sur l'élément utile** (`locator.screenshot()` sur le formulaire, la modale, le bouton ou l'avis), sauf
+  quand la tâche montre un écran entier. **Le facteur d'échelle se choisit par capture** pour tenir la borne de D20 :
+  un écran entier se prend à l'échelle 1 (1280 pixels) ; une capture partielle peut prendre l'échelle 2 si l'élément
+  fait 800 pixels de large au plus (largeur finale ≤ 1600). À l'échelle 2, un écran entier ferait 2560 pixels et G28 le
+  refuserait. Le manifeste (C4) porte l'échelle de chaque capture.
+- **C4 — Un manifeste.** Les captures se déclarent dans **un fichier de données**, `docs/manual/captures.json` (nom du
+  fichier, langue, route, élément recadré, échelle, étiquette de la section du manuel), **lu à la fois** par le script
+  de capture (import JSON en TypeScript) et par G28 (`serde_json`, déjà dépendance de `kesh-api`). Une table écrite en
+  TypeScript obligerait la garde Rust à analyser du TypeScript : une seule source, un seul format. Le nom du fichier
+  égale celui de l'appel `\keshscreenshot`. Une capture neuve s'ajoute au manifeste et au manuel dans le même commit.
 - **C5 — Le poids borné.** Chaque PNG : largeur de 1600 pixels au plus, poids de 200 Ko au plus (décision du Project
   Lead du 2026-12-02, D20). Le script compresse sans perte avec ce que la station porte déjà ; rien ne s'installe sans le Project Lead.
   La recette relève le poids du PDF avant et après.
+  - **Ce que la station porte** (relevé de la validation P1) : ImageMagick (`magick`, `convert`) et `pdftoppm` ; ni
+    `optipng`, ni `oxipng`, ni `pngcrush`, ni `zopflipng`. ImageMagick écrit par défaut des blocs de date
+    (`date:create`, `date:modify`) qui changent à chaque exécution : la recompression passe par `-strip` et
+    `-define png:exclude-chunks=date,time`, sans quoi AC1 (images identiques à l'octet) ne tient pas.
+  - **Les 23 PNG existants** tiennent déjà dans les bornes (le plus large : 1600 pixels ; le plus lourd : 170 Ko,
+    `md-comptes-propres.png`) et sont tous appelés par le manuel : G28 ne rougit pas sur eux à sa pose.
 - **C6 — La macro devient commune et accepte une largeur.** `\keshscreenshot[largeur]{fichier}{légende}` passe dans
   `docs/manual/shared/kesh-style.sty` (le manuel d'administration pourra s'en servir) ; largeur par défaut 0,85 du texte,
   plus petite pour une capture partielle. Le chemin reste relatif au manuel (`screenshots/` de sa langue) : les autres
-  locales se généreront plus tard par le même script (D11), dans `docs/manual/<langue>/screenshots/`.
+  locales se généreront plus tard par le même script (D11), dans `docs/manual/<langue>/screenshots/`. La macro ne
+  repose plus sur le `\graphicspath` du préambule du manuel utilisateur (que le manuel d'administration n'a pas) :
+  elle nomme `screenshots/#1` et `screenshots/_placeholder` elle-même, chemins relatifs au dossier de compilation
+  (`cd fr/` de la règle `%.pdf` du `Makefile`).
 - **C7 — La garde G28** dans `crates/kesh-api/tests/textes_coherents.rs` (fichier de test seul), adossée comme les autres
   à une assertion positive (fichier lu, au moins N appels trouvés) :
   1. chaque appel `\keshscreenshot` des manuels français a son fichier dans `screenshots/`, **sauf** une liste fermée
@@ -76,22 +110,39 @@ qui a changé.
      23 actuelles), qui ne fait que décroître ;
   4. chaque PNG respecte les bornes de C5 (largeur lue dans l'en-tête PNG, poids du fichier).
 
-  Elle se déclare dans la table des gardes en tête du fichier. Chaque branche de refus a sa sonde sur des données
-  fabriquées, et chacune a été vue rouge.
+  Elle se déclare dans la table des gardes en tête du fichier (le numéro G28 est libre : `grep -rn G28 crates/` ne rend
+  rien à `34e48cb25`). Chaque branche de refus a sa sonde sur des données fabriquées, et chacune a été vue rouge.
+
+  **Lecture précise** (validation P1) :
+  - un appel se reconnaît sur le source brut, **hors commentaire** (`%` non échappé avant lui sur la ligne), avec ou
+    sans largeur facultative (`\keshscreenshot[0.6]{f.png}{…}`, C6) ; la définition de la macro dans `kesh-style.sty`
+    n'est pas un appel ; les fichiers lus sont ceux de `manuels_fr()` (le glossaire inclus n'appelle aucune capture) ;
+  - `_placeholder.png` n'est ni un appel ni une capture ;
+  - « la liste ne fait que décroître » ne se prouve pas sans l'historique : chaque liste fermée est **épinglée par son
+    effectif** (`assert_eq!(EN_ATTENTE.len(), N)`, `assert_eq!(FAITES_A_LA_MAIN.len(), 23)`), si bien qu'une entrée
+    ajoutée oblige à changer le nombre, visible en revue ; l'effectif de `EN_ATTENTE` se recompte depuis le manuel
+    réécrit par la 77-1a (les appels `% TODO capture` y bougent), et non depuis les 25 de `34e48cb25` ;
+  - la largeur se lit dans l'en-tête PNG (octets 16 à 19 du bloc `IHDR`, gros-boutiste) après contrôle de la signature ;
+    un fichier de `screenshots/` qui n'est pas un PNG est une erreur ;
+  - les captures d'une langue autre que le français n'existent pas encore : la garde ne lit que `docs/manual/fr/`.
 
 ## Critères d'acceptation
 
 - **AC1** — `scripts/captures-manuel.sh` monte ou vérifie l'installation jetable, lance le script de capture et écrit
   les PNG du manifeste ; deux exécutions successives donnent des images **identiques à l'octet**, ou les différences sont
-  expliquées (anticrénelage) et bornées ; la preuve va au Dev Agent Record.
+  expliquées (anticrénelage) et bornées ; la preuve va au Dev Agent Record. Le lanceur joue d'abord la sonde
+  d'horloge avec `KESH_SONDE_JOUR_ATTENDU` (C2) et s'arrête sans écrire d'image si elle rougit ; la preuve de ce rouge
+  (instant volontairement faux) va au Dev Agent Record.
 - **AC2** — Les captures du chapitre pilote existent et sont générées : au moins `facture-nouvelle.png`,
   `facture-envoi-email.png`, `facture-echeancier.png`, `rappels-liste.png`, et une capture par tâche de la partie (b)
   des sections réécrites par la 77-1a, **de préférence partielle** (D11). `facture-qrbill.png` (un PDF) se rend depuis
   le PDF que Kesh produit pour la facture de démonstration, ou reste en attente avec sa raison (choix à l'étape 0).
 - **AC3** — Chaque capture est placée dans la partie (b) de sa section, avec une légende qui suit le guide de rédaction
-  (`docs/manual/guide-de-redaction.md`, livré par la 77-1a) ; aucune capture n'est en partie (a) ou (c).
-- **AC4** — La macro est dans `kesh-style.sty` avec sa largeur facultative ; `make user` et `make admin` compilent ; les
-  48 appels existants rendent comme avant (hors ceux que la story remplace).
+  (`docs/manual/guide-de-redaction.md`, livré par la 77-1a) ; aucune capture n'est en partie (a) ou (c), ce que la
+  commande `structure` du script de la 77-1a contrôle, et `langage-clair.py ci` reste vert (la légende est mesurée).
+- **AC4** — La macro est dans `kesh-style.sty` avec sa largeur facultative ; `make user`, `make admin` et
+  `make brochure` compilent ; les appels existants (48 à `34e48cb25`, recomptés sur le manuel réécrit par la 77-1a)
+  rendent comme avant, hors ceux que la story remplace.
 - **AC5** — G28 (C7) est verte, et chacune de ses branches a été vue rouge (capture retirée, PNG orphelin, PNG hors
   manifeste et hors liste, PNG trop large ou trop lourd), consigné.
 - **AC6** — Aucune donnée réelle : sociétés, personnes, IBAN et montants fictifs ; IBAN et QR-IBAN de test.
@@ -115,9 +166,13 @@ qui a changé.
 
 ## Gates
 
-Une garde de test change et un script du frontend s'ajoute : **gate complet** au dernier commit (`scripts/test-fast.sh`
-puis `scripts/gate-ci.sh`), frontend (`npm run check`, `npm run test:unit`), et un **E2E complet** qui montre que la
-suite ne lance pas le script de capture et garde ses seuls échecs attendus.
+Une garde de test change et un script du frontend s'ajoute : **gate complet** au dernier commit
+(`station-place scripts/test-fast.sh` puis `station-place scripts/gate-ci.sh <base>`), frontend
+(`station-place scripts/mem-guard.sh npm --prefix frontend run check`, puis `… run test:unit`), et un **E2E complet**
+qui montre que la suite ne lance pas le script de capture et garde ses seuls échecs attendus. Toute compilation, tout
+test, toute compilation LaTeX (`station-place make -C docs/manual user admin brochure`) et chaque exécution du lanceur de
+captures passent par `station-place` (`~/.local/bin/station-place`, qui remplace `flock /tmp/station-heavy.lock`) ; la
+construction du backend reste hors de faketime (C2).
 
 ## Notes de version (à reprendre au CHANGELOG à l'intégration)
 
@@ -140,7 +195,8 @@ Réponses du Project Lead du 2026-12-02 aux trois questions de la fiche (fichier
 ### Modules touchés (règle de splitting) — aucun module de production
 
 Fichiers : `frontend/tests/captures/` et `frontend/playwright.captures.config.ts` (neufs, outillage de test),
-`scripts/captures-manuel.sh` (neuf), `crates/kesh-api/tests/textes_coherents.rs` (garde G28),
+`scripts/captures-manuel.sh` (neuf), `docs/manual/captures.json` (neuf, manifeste, C4),
+`crates/kesh-api/tests/textes_coherents.rs` (garde G28),
 `docs/manual/shared/kesh-style.sty` (macro), `docs/manual/fr/user-manual.tex` (préambule et appels du pilote),
 `docs/manual/fr/screenshots/` (PNG), `docs/manual/guide-de-redaction.md`, `docs/manual/README.md`.
 
@@ -156,6 +212,45 @@ Fichiers : `frontend/tests/captures/` et `frontend/playwright.captures.config.ts
 - Story précédente : `77-1a-guide-gabarit-glossaire-pilote.md`.
 - Montage : `docs/testing.md` § *Prérequis Playwright local* ; `CLAUDE.md` § *Recette visuelle*.
 
+## Validation P1
+
+*Passe P1 du 2026-12-02 (`bmad-create-story validate`, adversariale), Opus 5.5, contexte frais, sur la fiche à
+`2a858b880` ; base du code : `34e48cb25`. Lectures et commandes en lecture seule ; aucun gate, aucune capture, aucune
+compilation lancés.*
+
+**Décompte : 1 HIGH, 5 MEDIUM (V2 à V6), 2 LOW (V7, V8) — 8 findings**, tous corrigés dans la fiche par ce commit.
+
+| # | Sév. | Constat (preuve) | Correctif |
+|---|---|---|---|
+| V1 | HIGH | C3 permettait l'échelle 2 sur une fenêtre de 1280 pixels : un écran entier ferait 2560 pixels, au-delà de la borne de D20, et G28 (C7, branche 4) l'aurait refusé ; AC2 devenait intenable pour toute capture d'écran entier. | C3 : échelle par capture, portée au manifeste. |
+| V2 | MEDIUM | Le manifeste en table TypeScript aurait obligé G28, en Rust, à analyser du TypeScript (deux lecteurs d'une même donnée, l'un fragile). | C4 : `docs/manual/captures.json`, lu par les deux. |
+| V3 | MEDIUM | C2 ne disait pas ce que la base doit porter : `seed-demo` ne crée ni compte bancaire (pas de QR-facture sans compte principal), ni contact, ni facture ; sans les `KESH_SMTP_*`, le bouton d'envoi reste grisé (`invoices/[id]/+page.svelte:1145`). | C2 : liste des données, SMTP factice et `MockMailer`. |
+| V4 | MEDIUM | La recette de l'horloge décalée fige le jour, pas l'heure, et ne se prouve que par la sonde avec `KESH_SONDE_JOUR_ATTENDU` ; C2 mêlait `page.clock` et la recette (deux horloges), sans preuve du jour avant capture. | C2, AC1 : une horloge, la sonde d'abord, arrêt sans image. |
+| V5 | MEDIUM | AC1 (images identiques à l'octet) contre C5 : le seul outil de la station, ImageMagick, écrit des blocs de date ; aucun compresseur PNG dédié n'est installé. L'heure qui avance sous faketime change aussi les écrans. | C5, C2 : `-strip`, `exclude-chunks`, heures masquées. |
+| V6 | MEDIUM | G28 imprécise : appels en commentaire, largeur facultative de C6, définition de la macro, et « la liste ne fait que décroître » sans moyen de le prouver ; l'effectif des appels en attente bouge avec la réécriture de la 77-1a. | C7 (lecture précise, listes épinglées par leur effectif). |
+| V7 | LOW | La macro commune reposait sur le `\graphicspath` du seul manuel utilisateur. | C6. |
+| V8 | LOW | Gates sans `station-place` ; `make brochure` absent alors que le style est partagé. | Gates, AC4. |
+
+**Contrôles qui n'ont rien trouvé** : les 23 PNG existants tiennent dans les bornes de D20 (largeur et poids lus par
+l'en-tête et la taille) et sont tous appelés : G28 ne rougit pas à sa pose ; les comptes de la fiche (48 appels,
+25 en attente, 23 PNG, 2,2 Mo) sont justes à `34e48cb25` ; `testDir: 'tests/e2e'` et `testMatch` du
+`playwright.config.ts` n'atteignent pas `tests/captures/` ; `seed_demo` crée bien l'exercice de l'année du jour
+(`kesh-seed/src/lib.rs:288`) ; le serveur servi ne lit pas `KESH_TEST_INSTANT` (`docs/testing.md`, ligne 119) ;
+G28 est un numéro libre ; G26 ne voit d'une image que son chemin (fichier non UTF-8), d'où l'exigence de données
+fictives (AC6) ; D13, D20 et D21 sont inscrites, et la story ne touche pas `CLAUDE.md` (D18).
+
+**Axes exercés** : D11, D13, D18, D20, D21 contre la fiche ; le script de capture et son isolement de la suite E2E ; le
+manifeste et sa lecture par G28 ; G28 et ses listes fermées ; les bornes des captures contre la fenêtre et l'échelle ;
+les PNG existants ; la base de démonstration (`seed-demo`, données manquantes, SMTP) ; la recette de l'horloge décalée
+et sa sonde ; le déterminisme (compression, heures) ; la macro commune et ses chemins ; l'emploi de `station-place`.
+
+**Axes non exercés** : aucune capture n'a été prise ni la recette de l'horloge jouée (étape 0 du développement) ; les
+niveaux de rappel par défaut (étape 0) ; le rendu de `facture-qrbill.png` depuis le PDF (choix de l'étape 0) ; le
+manuel n'a pas été compilé ni aplati.
+
+**Statut** : la passe rend des findings au-dessus de LOW ; la fiche reste `drafted`. Une passe P2, en contexte frais,
+sur **Sonnet**, est à lancer. La 77-1b dépend en outre de la 77-1a (macro, guide, script) : sa P2 suit celle de la 77-1a.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -170,3 +265,5 @@ Fichiers : `frontend/tests/captures/` et `frontend/playwright.captures.config.ts
 
 - 2026-12-02 — fiche rédigée (Opus 5.5), statut `drafted` ; née de la scission de la story 1 au kickoff (D11).
 - 2026-12-02 — décisions du Project Lead du 2026-12-02 inscrites (Q1 à Q3 → D13, D20, D21) : C2, C5 et AC9 mis à jour.
+- 2026-12-02 — validation P1 (Opus 5.5, contexte frais) : 1 HIGH, 5 MEDIUM, 2 LOW, corrigés dans la fiche (C2 à C7,
+  AC1, AC3, AC4, Gates, Dev Notes). Statut maintenu `drafted` ; P2 sur Sonnet à lancer.
