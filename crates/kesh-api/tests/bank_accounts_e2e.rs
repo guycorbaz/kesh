@@ -2106,7 +2106,7 @@ async fn post_bank_account_validation_de_la_description(pool: MySqlPool) {
         assert_eq!(
             body["error"]["message"],
             format!(
-                "La description contient un caractère interdit à la position {position} ({code}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué."
+                "La description contient un caractère interdit à la position {position} ({code}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué"
             )
         );
     }

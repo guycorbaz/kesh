@@ -53,7 +53,7 @@ pub fn is_invisible(c: char) -> bool {
 /// 1. la **catégorie générale** Unicode du caractère est `Format` (Cf : marques
 ///    bidirectionnelles, espaces de largeur nulle, étiquettes, marques de
 ///    format de certaines écritures), `PrivateUse` (Co : sans signification
-///    convenue, tel le logo Apple U+F8FF) ou `Unassigned` (Cn : non attribué —
+///    convenue, tel U+F8FF) ou `Unassigned` (Cn : non attribué —
 ///    un point absent de la table de la crate rend `Unassigned`, si bien qu'un
 ///    caractère attribué par une version d'Unicode postérieure à celle de la
 ///    crate est refusé, le cas strict) ;
@@ -326,7 +326,7 @@ mod tests {
         }
     }
 
-    /// Voie 1, `PrivateUse` (Co) : les trois plages, dont le logo Apple (M03).
+    /// Voie 1, `PrivateUse` (Co) : les trois plages, dont U+F8FF (M03).
     #[test]
     fn famille_co_refusee() {
         for cp in [0xE000, 0xF8FF, 0xF0000, 0xFFFFD, 0x100000, 0x10FFFD] {

@@ -579,7 +579,7 @@ pub(crate) fn normalize_description(description: Option<&str>) -> Result<Option<
         let rognes = description.map_or(0, |d| d.chars().count() - d.trim_start().chars().count());
         let fautif = trimmed.chars().nth(rang).unwrap_or_default();
         return Err(AppError::Validation(format!(
-            "La description contient un caractère interdit à la position {} (U+{:04X}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué.",
+            "La description contient un caractère interdit à la position {} (U+{:04X}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué",
             rognes + rang + 1,
             fautif as u32
         )));
@@ -2739,7 +2739,7 @@ mod tests {
 
     /// Story 32-8b0 (AC-03) — un point **hors de l'ancienne liste fermée** pour
     /// chaque voie neuve du prédicat partagé : contrôle de format attribué
-    /// (U+0600, Cf), usage privé (U+F8FF, le logo Apple), non attribué (U+0378),
+    /// (U+0600, Cf), usage privé (U+F8FF), non attribué (U+0378),
     /// remplissage `Lo` (U+115F), sélecteur de variante supplémentaire `Mn`
     /// (U+E0100). Tous étaient admis avant la 32-8b0 (M08).
     #[test]
@@ -2770,6 +2770,15 @@ mod tests {
         assert!(m.contains("position 4") && m.contains("U+200B"), "{m}");
         let m = refus("\n a\u{200B}");
         assert!(m.contains("position 4") && m.contains("U+200B"), "{m}");
+        // Blancs de tête sur plusieurs octets : la position se compte en
+        // caractères, non en octets (U+3000 : 3 octets, U+00A0 : 2 octets).
+        let m = refus("\u{3000}a\u{200B}");
+        assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
+        let m = refus("\u{00A0}a\u{200B}");
+        assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
+        // Au-delà de U+FFFF : cinq chiffres hexadécimaux, au moins quatre.
+        let m = refus("a\u{E0100}");
+        assert!(m.contains("position 2") && m.contains("(U+E0100)"), "{m}");
         // Deux fautifs : le premier.
         let m = refus("ab\u{200B}c\u{F8FF}");
         assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
