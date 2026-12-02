@@ -443,7 +443,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R371 | Contre-passation, une ligne de TVA par taux | 2218 | CN:183, 259 |
 | R372 | Compte débiteurs débité par la facture | 2218 | CN ~485 |
 | R373 | Arrondi sur le compte mouvementé | 2218 | CN ~495, 722-740 |
-| R374 | Limite : TVA sur le compte désigné aujourd'hui | 2218 | CN:314, 721 |
+| R374 | Limite : TVA sur le compte désigné aujourd'hui ; le fait n'est dit qu'au concept du § 11.35, R374 et R388 y renvoient (revue P3, L2) | 2218 | CN:314, 721 |
 | R375 | Facture « annulée », écriture intacte | 2219 | CN:843, 861 |
 | R376 | PDF « Avoir », référence, sans section de paiement | 2222 | FTL:809 ; `routes/credit_notes.rs` ~242-300 |
 | R377 | Comptes en lien, contre-passation surlignée | 2222 | `credit-notes/[id]/+page.svelte:201-209` |
@@ -490,8 +490,8 @@ omettait (règle du Project Lead du 2026-12-01).
 | R418 | Conditions imprimées en bas du tableau des lignes ; champ vide sans ligne (revue P1, L4) | ajoutée | QR:864-873 ; FTL:834 |
 | R419 | *Compte analytique (optionnel)* : visible s'il existe des comptes analytiques ; vaut pour la facture (revue P1, M1) | ajoutée | IF:255, 960-990 ; FTL:3138 ; RINV:125-129 |
 | R420 | Compte analytique archivé non proposé ; affiché « Compte analytique archivé » (revue P1, M1) | ajoutée | IF:973-981 ; FTL:3139 |
-| R421 | Règlement : à l'écran, aucune date antérieure à la date de facture ; par l'API, un jour de tolérance (revue P1, L13 ; revue P2, M1 ; écart tracé par #1842) | ajoutée | ISW:166-175 ; ERR:7078-7081 ; FTL:1018 ; `SettleInvoiceDialog.svelte:180-185, 344` |
-| R422 | Solde : à l'écran, aucune date antérieure ; par l'API, un jour de tolérance (revue P1, L13 ; revue P2, M1 ; #1842) | ajoutée | ISW:616-619 ; `WriteOffDialog.svelte:103-108, 202-210` |
+| R421 | Règlement : le dialogue refuse toute date antérieure à la date de facture ; le rapprochement bancaire et l'API tolèrent un jour (revue P1, L13 ; revue P2, M1 ; revue P3, M1 ; écart tracé par #1842) | ajoutée | ISW:166-175 ; ERR:7078-7081 ; FTL:1018 ; `reconciliation.rs:288, 547` (`PAYMENT_BEFORE_INVOICE_TOLERANCE_DAYS = 1`) ; `SettleInvoiceDialog.svelte:180-185, 344` |
+| R422 | Solde : le dialogue refuse toute date antérieure ; l'API tolère un jour ; le rapprochement ne solde pas (revue P1, L13 ; revue P2, M1 ; revue P3, M1 ; #1842) | ajoutée | ISW:616-619 ; `WriteOffDialog.svelte:103-108, 202-210` |
 
 ## Règles écartées (5) et reformulées
 

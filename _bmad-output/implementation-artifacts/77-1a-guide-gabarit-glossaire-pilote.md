@@ -1145,3 +1145,15 @@ code avant correction :
   `pilote-apres.pdf` (PDF entier) et `user-manual-p2.texlog` dans `kesh-gate-logs/e77/77-1a/` ; PDF du dépôt
   restauré, aucun commité. Statut maintenu `review` : la remédiation touche le texte du manuel et le style, une
   passe de revue suivante est à lancer.
+- 2026-12-02 — remédiation de la revue de code P3 (0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW), en un lot, prémisses lues au
+  code. M1 : le rapprochement tolère un jour (`reconciliation.rs:288, 547`) ; R421 le dit, R422 non (le rapprochement
+  ne solde pas), inventaire corrigé. M2 : § 11.35, les trois étapes valent aussi pour le compte de TVA due archivé ;
+  désigner un autre compte n'est que l'exception, et le réglage vaut pour les factures suivantes. L1 : « Relancer les
+  débiteurs » (`admin-manual.tex:1603`, seul site du dépôt) devient « Rappeler les débiteurs ». L2 : le fait de la
+  TVA de l'avoir n'est dit qu'au concept du § 11.35 ; R374 et R388 y renvoient. L4, L5, L6 corrigés (§ 11.1, 11.11,
+  11.18, 11.25). L3 : voir la ligne de gates. **Signal de recyclage déclaré au Project Lead** : les deux MEDIUM de la
+  P3 naissent des corrections M1 et M6 de la P2 (affirmer un fait sur l'écran sans contrôler les autres chemins, ni
+  la portée d'un remède). Tendance de la revue de code : P1 0/0/11/14, P2 0/0/6/12, P3 0/0/2/6. Mesure : 912
+  phrases, plus longue 25 mots, 0 au-dessus de 25 ; `glossaire` 49 entrées, 0 terme ; `structure` 37 sous-sections,
+  0 erreur, 422 marqueurs distincts. Statut maintenu `review` : le patch touche le texte du manuel, passe suivante
+  à lancer.
