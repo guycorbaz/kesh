@@ -10,8 +10,9 @@ l'API, avec le manuel lui-même.
 ## 1. Le fondement
 
 Le guide suit la norme **ISO 24495-1:2023**, *Langage clair et simple — Partie 1 : Principes
-directeurs et lignes directrices*. Le lecteur doit trouver ce qu'il cherche, le comprendre du premier
-coup et savoir quoi faire. Les seuils chiffrés reprennent l'ordre de grandeur des langues contrôlées
+directeurs et lignes directrices*. Elle pose quatre principes : le texte est **pertinent** (il donne
+au lecteur ce dont il a besoin, et rien de plus), **trouvable**, **compréhensible** et **utilisable**.
+Le lecteur doit trouver ce qu'il cherche, le comprendre du premier coup et savoir quoi faire. Les seuils chiffrés reprennent l'ordre de grandeur des langues contrôlées
 de la rédaction technique. La norme est une référence, non un produit.
 
 ## 2. Les seuils chiffrés
@@ -33,8 +34,9 @@ Une phrase plus longue se coupe en deux. Un paragraphe plus long se coupe, ou de
 
 *Après* :
 
-> Le PDF d'une facture tient sur une page. Il imprime huit lignes au plus. Une ligne chiffrée prend
-> une ligne. Un commentaire prend autant de lignes que son texte.
+> Le PDF d'une facture tient sur une page. Il imprime huit lignes au plus, moins avec un
+> récapitulatif. Une ligne chiffrée prend une ligne. Un commentaire prend autant de lignes que son
+> texte.
 
 ## 3. Une idée par phrase, une action par étape
 
@@ -132,7 +134,7 @@ le bouton, l'avis) vaut mieux qu'un écran entier.
 
 Un élément de l'écran se nomme par son **libellé exact** du catalogue fr-CH
 (`crates/kesh-i18n/locales/fr-CH/messages.ftl`), en italique (`\emph{…}`), sous cette seule forme. Un
-chemin de menu s'écrit avec la flèche : *Factures* → *Échéancier*. Un message de l'écran se cite
+chemin de menu s'écrit avec la flèche : *Quotidien* → *Échéancier*. Un message de l'écran se cite
 entre guillemets, mot pour mot.
 
 *Avant* : « le bouton **« Supprimer »** », « cliquez sur **« Créer un avoir »** », « le bouton

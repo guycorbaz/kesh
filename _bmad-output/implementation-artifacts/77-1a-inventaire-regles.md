@@ -29,7 +29,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | § | Section | Règles |
 |---|---|---|
 | 1 | La facture et ses états | R001-R010, R416 |
-| 2 | Créer une facture | R011-R021 |
+| 2 | Créer une facture | R011-R021, R417-R420 |
 | 3 | Les lignes de facture | R022-R028 |
 | 4 | L'ordre des lignes | R029-R035 |
 | 5 | Le prix et le taux de TVA d'une ligne | R036-R045 |
@@ -52,20 +52,21 @@ omettait (règle du Project Lead du 2026-12-01).
 | 22 | Les modèles d'e-mail | R244-R253 |
 | 23 | La langue et la civilité du contact | R254-R257 |
 | 24 | L'échéancier | R258-R264 |
-| 25 | Enregistrer un règlement (`sec:reglement-client`) | R265-R283 |
+| 25 | Enregistrer un règlement (`sec:reglement-client`) | R265-R283, R421 |
 | 26 | Un règlement refusé ou incertain | R284-R290 |
-| 27 | Solder le reste | R291-R304 |
+| 27 | Solder le reste | R291-R304, R422 |
 | 28 | Annuler un règlement ou un solde | R305-R320 |
 | 29 | Le lettrage d'une facture soldée | R321-R333 |
 | 30 | Relancer les débiteurs (`sec:relances-user`) | R334-R346 |
 | 31 | Ce que réclame un rappel | R347-R360 |
 | 32 | Suspendre les rappels d'une facture | R361-R364 |
 | 33 | L'historique des rappels | R365-R367 |
-| 34 | L'avoir (`sec:avoirs`) | R368-R391 |
-| 35 | Supprimer un brouillon | R392-R397 |
-| 36 | Dévalider une facture (`sec:suppression-facture`) | R398-R415 |
+| 34 | L'avoir (`sec:avoirs`) | R368-R382, R391 |
+| 35 | Un avoir refusé pour un compte archivé (`sec:avoir-compte-archive`, revue P1, M11) | R383-R390 |
+| 36 | Supprimer un brouillon | R392-R397 |
+| 37 | Dévalider une facture (`sec:suppression-facture`) | R398-R415 |
 
-## Règles gardées ou ajoutées (416)
+## Règles gardées ou ajoutées (422)
 
 | R | Règle | Avant | Site dans le code |
 |---|---|---|---|
@@ -132,7 +133,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R061 | Créance et produit par défaut désignés exigés | ajoutée | INV:2269-2275 |
 | R062 | Total nul refusé | ajoutée | INV:2290-2293 |
 | R063 | Compte de produit actif, imputable, de type produit | ajoutée | INV ~2362-2395 |
-| R064 | Compte analytique archivé bloque | ajoutée | INV:2245-2263 |
+| R064 | Facture dont le compte analytique (porté par la facture, non par la ligne) est archivé : ne se valide pas (revue P1, M1) | ajoutée | INV:2244-2261 (`invoice_before.project_id`) |
 | R065 | Compte désigné non imputable : refus, compte nommé | 1776 | CIS:1299-1301 ; FTL:371-375 |
 | R066 | Compte désigné à sous-comptes non imputable ; création refusée | 1776 | ERR:5556 ; FTL:281-282 |
 | R067 | Créance = actif ; TVA due = passif | 1778 | CIS:981-988 |
@@ -158,7 +159,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R087 | Seuil vide par défaut | 1774 | migration `20261001000002_invoice_minimum_amount.sql:14` |
 | R088 | Avoirs hors seuil | 1774 | CN (aucune lecture de `minimum`) |
 | R089 | Seuil : deux décimales, positif | 1774 + ajoutée | SET:80-91 ; RCIS:515-523 |
-| R090 | `1.250` ambigu, message sous le champ, *Enregistrer* inactif | 1774 | SET:91, 822-827, 897-902 ; FTL:3 |
+| R090 | `1.250` ambigu, message sous le champ, *Enregistrer* inactif ; seuil saisi avant la 0.19.1 à relire (repère conservé, revue P1, L2) | 1774 | SET:91, 822-827, 897-902 ; FTL:3 |
 | R091 | Coordonnées : Administrateur | 1789 | LIB:520-546 |
 | R092 | Champ facultatif, vide sans ligne | 1792 | QR:576-604 |
 | R093 | E-mail imprimé et adresse de réponse | 1795 | PDFS ~574 ; IE:845 |
@@ -221,7 +222,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R150 | Format des avoirs, même règle | 1845 | SET:503 ; migration `20260627000001`:102 ; CIS:384-388 |
 | R151 | Numéros attribués inchangés | 1845 | INV:2484 |
 | R152 | Compteur à 1 par exercice | 1846 | INV:2489 ; `credit_note_number_sequences.rs:23` |
-| R153 | Unicité dans la société ; distinguer les exercices | 1846 | migrations `20260417000001`:57, `20260627000001`:55 ; IFMT:185-190 |
+| R153 | Unicité dans la société ; Kesh n'impose que le compteur ; `{FY}`, ou `{YEAR}` si deux exercices ne commencent jamais la même année (revue P1, M3) | 1846 | migrations `20260417000001`:57, `20260627000001`:55 ; IFMT:185-190 |
 | R154 | Numéro impossible : refus, rien consommé | 1847 | INV:2488-2503 ; FTL:387-388 |
 | R155 | 64 octets, accolade, doublon | 1847 | IFMT:39-41 ; `kesh-db/src/errors.rs:1305, 2978-3010` |
 | R156 | Poids en octets | 1847 | IFMT:39 ; FTL:389 |
@@ -253,8 +254,8 @@ omettait (règle du Project Lead du 2026-12-01).
 | R182 | Repli des noms et adresses au corps | 1873 | QR:535-549, 649-652 |
 | R183 | Reste du corps sans repli | 1873 | QR:594, 2264 |
 | R184 | Commentaire : repli et typographie gardée | 1873 | QR:1391-1428 |
-| R185 | Commentaire : autres caractères perdus | 1873 | QR:1411-1427 |
-| R186 | Espaces multiples réduits aux adresses | 1873 | QR:1446-1449, 1489-1497 |
+| R185 | Commentaire : tout caractère hors WinAnsi retiré (« − », grec sauf µ, flèches, émojis, invisibles) ; tout autre blanc imprimé comme une espace (revue P1, L3) | 1873 | QR:1393-1430 (`texte_de_commentaire` : `is_whitespace` → espace, filtre `largeur_mm > 0`) ; TXT:58-61 |
+| R186 | Espaces multiples réduits aux adresses ; le code QR les garde | 1873 | QR:1466-1480 (`split(' ').filter`) ; TXT:19-26 (`texte_code` ne rogne que les bords) |
 | R187 | Apostrophe et cadratin droits au corps | 1873 | QR:535-549 |
 | R188 | Limite : police embarquée à venir | 1873 | TXT:16 |
 | R189 | Nom, rue et numéro, NPA et localité imprimés | 1877 | QR:1319-1345 |
@@ -281,7 +282,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R210 | Annulée : PDF gardé, sans mention | 1894 | ISS (`Usage::Download`) ; QR (aucune mention) |
 | R211 | Annulée jamais figée : pas de PDF | 1894 | ISS:101-106 |
 | R212 | Validée sans PDF figé : figée au prochain téléchargement | 1895 | ISS:95-110 |
-| R213 | Envoyée avant la version 0.12.1 : PDF pas forcément celui reçu | 1894-1895 | ISS:95-110 (repère de version conservé, F7) |
+| R213 | *Document figé le* postérieur à *Envoyée le* : PDF pas forcément celui reçu (critère visible, revue P1, L1) | 1894-1895 | ISS:95-110 |
 | R214 | Restauration antérieure au gel : nouveau document | 1896 | ISS:325 |
 | R215 | Ancien fichier et empreinte gardés | 1896 | INV ~1773-1779 |
 | R216 | Dévalidation détache ; revalidation refige | 1897 | INV:1784 |
@@ -344,7 +345,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R273 | 10.01 pour 10.0050 : solde, écart sur l'arrondi | 2059 | IS:179-188, 237-265 |
 | R274 | Sans compte d'arrondi : refus ; acompte passe | 2061 | ISW:323-335 |
 | R275 | Compte archivé ou clos non proposé, refusé | 2032-2034 | ISW:224-229 ; `bank_accounts.rs:244-252` |
-| R276 | Annulation : archivé oui ; clos après réouverture | 2033-2035 | ISW:1096-1101 |
+| R276 | Annulation : compte bancaire archivé oui ; clos après réouverture (revue P1, M2) | 2033-2035 | ISW:1096-1101 |
 | R277 | Carte de crédit, prestataire non proposés | ajoutée | ISW:230-235 ; `SettleInvoiceDialog.svelte:117-123` |
 | R278 | Contrepartie ≠ compte débiteurs | 2035 | ISW:302-309 ; ERR:7665 |
 | R279 | Non proposé si rôle de créances ; sinon refus | 2038 | `SettleInvoiceDialog.svelte:113-160` ; ISW:302 |
@@ -380,12 +381,12 @@ omettait (règle du Project Lead du 2026-12-01).
 | R309 | Rien dans l'exercice courant | 2106 | ISW:1263-1280 (`OriginDate`) |
 | R310 | Escompte, perte : correction de TVA dans la période du solde | 2096 | FTL:953 |
 | R311 | Frais, arrondi : aucun décompte changé | 2097 | FTL:954 |
-| R312 | Refus : créditée (données d'avant la version 0.12.1) | 2115 | ISW:943-946 ; FTL:946 (repère conservé, F7) |
+| R312 | Refus : créditée (repère de version retiré, revue P1, L1) | 2115 | ISW:943-946 ; FTL:946 |
 | R313 | Refus : reste soldé | 2119 | ISW:951-954 ; FTL:947 |
 | R314 | Refus : exercice clôturé | 2121 | SCAN:141 ; FTL:976 |
 | R315 | Refus : lettrage figé | 2124 | SCAN:155 ; LET:604-609 ; FTL:977 |
 | R316 | Refus : rapproché ; *Annuler le rapprochement* | 2131 | SCAN:192 ; `InvoiceSettlements.svelte:108-118` |
-| R317 | Refus : compte archivé, numéro indiqué | 2134 | SCAN:202 ; FTL:979 |
+| R317 | Refus : compte comptable archivé, numéro indiqué (revue P1, M2) | 2134 | SCAN:202 ; FTL:979 |
 | R318 | Refus : compte bancaire clos | ajoutée | ISW:1100 |
 | R319 | Refus : période verrouillée, borne indiquée | 2135 | SCAN:233 ; FTL:982-983 |
 | R320 | Remède du lettrage figé | 2126-2130 | FTL:977 ; ERR:970-976 |
@@ -395,13 +396,13 @@ omettait (règle du Project Lead du 2026-12-01).
 | R324 | Annulation délettre | 2147 | ISW:1127 |
 | R325 | Règlement annulé lettré avec sa contre-passation | 2149 | LET:1845, 1939 |
 | R326 | Lettrage si les lignes se soldent | 2161 | LET ~1724 |
-| R327 | Avoir d'avant la version 0.13, créditée et réglée d'avant la version 0.12.1 : non lettrés | 2162 | LET ~1724 (repères conservés, F7) |
+| R327 | Avoir d'avant la version 0.13 sur un autre compte (repère conservé) ; facture à la fois créditée et réglée (repère retiré, revue P1, L1) : non lettrés | 2162 | LET ~1724 |
 | R328 | Compte non lettrable : règlement enregistré sans lettrage | 2164 | LET:363 ; ISW:432 |
 | R329 | Lettrage antérieur subsiste, annulation le défait | 2166 | LET `dissolve_document_in_tx` |
 | R330 | Annulation défaisant un lettrage figé refusée | 2168 | SCAN:155 ; ISW:1111 |
 | R331 | Pièces d'avant la version 0.13 lettrées par la mise à jour, sans audit | 2153 | historique de migration ; non relu au code (repère conservé, F7) |
 | R332 | En période close : restées ouvertes, non lettrables à la main | 2156 | LET:1699-1712 |
-| R333 | Payée d'avant la version 0.12 sans règlement | 2171 | INV:1686 (repère conservé, F7) |
+| R333 | Marquée « payée » sans règlement à la liste : rien à annuler (critère visible, revue P1, L1) | 2171 | INV:1686 |
 | R334 | *Rappels* : Comptable et Administrateur | 2177 | LIB:915 ; FTL:3047 |
 | R335 | Niveaux : Administrateur | 2177 | LIB:363-373 |
 | R336 | Destinataire verrouillé | 2182 | IE:76, 562 |
@@ -413,7 +414,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R342 | Manuel : saut de niveau ; date future refusée | 2184 + ajoutée | DR (`record_manual_reminder`, `ReminderDateInFuture`) ; `ManualReminderDialog.svelte:8` |
 | R343 | Sans e-mail : badge, manuel possible | 2185 | `reminders/+page.svelte:325-326, 367, 374` ; FTL:3058 |
 | R344 | Double clic bloqué à l'écran (le serveur ne l'interdit pas : nuance du relevé) | 2186 | `reminders/+page.svelte:196-197, 404` |
-| R345 | Dernier niveau : badge | 2186 | FTL:3059 ; `reminders/+page.svelte:351` |
+| R345 | Dernier niveau : badge ; ne disparaît jamais en silence (revue P1, L12) | 2186 | FTL:3059 ; `reminders/+page.svelte:351` |
 | R346 | Non validée, payée, suspendue : pas de rappel e-mail | ajoutée | IE:534-548 |
 | R347 | Rien payé : montant total | 2189 | PDFS:229-257 |
 | R348 | Frais nuls : pas de mention | 2189 | QR:2239 (PDF) ; gabarit d'e-mail non relu |
@@ -457,8 +458,8 @@ omettait (règle du Project Lead du 2026-12-01).
 | R386 | Message « Impossible d'émettre l'avoir… » | 2255 | FTL:410 ; ERR:7699 |
 | R387 | Ces comptes contrôlés d'abord | 2261 | CN:588 puis 707 |
 | R388 | TVA due : désigner un compte actif | 2259 | CN:314, 545 |
-| R389 | Réactivation refusée : parent archivé, rôle repris | 2248, 2257 | renvoi à `sec:plan-comptable-archivage` (non relu au code ici) |
-| R390 | Compte réactivé dans tous les sélecteurs | 2248 | comportement du plan comptable (non relu ici) |
+| R389 | Réactivation refusée : parent archivé, rôle repris ; geste : retirer le rôle *Créances clients* du nouveau compte (revue P1, M6) | 2248, 2257 | renvoi à `sec:plan-comptable-archivage` (non relu au code ici) |
+| R390 | Compte réactivé dans tous les sélecteurs ; en cabinet, un collègue pourrait y imputer (revue P1, L12) | 2248 | comportement du plan comptable (non relu ici) |
 | R391 | Date de l'avoir dans un exercice ouvert | ajoutée | CN:598 |
 | R392 | Suppression : Administrateur | 2272 | LIB:382-383 ; PG:113, 1105 |
 | R393 | Validée ou annulée non supprimable | 2286 + ajoutée | INV:1522, 1527-1531 |
@@ -485,6 +486,12 @@ omettait (règle du Project Lead du 2026-12-01).
 | R414 | Refus : ligne lettrée | ajoutée | JE:2519 |
 | R415 | Remise à la main : se dévalide | 2323 | INV:1727-1733 (seul `emailed_at`) |
 | R416 | Brouillon hors exercice : comptes en texte | 1765 | `frontend/src/lib/features/reports/AccountLink.svelte:87-102` |
+| R417 | *Conditions de paiement* : texte libre, 255 caractères au plus, repris de la fiche du client si vide (revue P1, L4) | ajoutée | RINV:59, 659-662 ; IF:194, 483-485, 950-957 |
+| R418 | Conditions imprimées en bas du tableau des lignes ; champ vide sans ligne (revue P1, L4) | ajoutée | QR:864-873 ; FTL:834 |
+| R419 | *Compte analytique (optionnel)* : visible s'il existe des comptes analytiques ; vaut pour la facture (revue P1, M1) | ajoutée | IF:255, 960-990 ; FTL:3138 ; RINV:125-129 |
+| R420 | Compte analytique archivé non proposé ; affiché « Compte analytique archivé » (revue P1, M1) | ajoutée | IF:973-981 ; FTL:3139 |
+| R421 | Règlement : calendrier borné à la date de facture ; un jour de tolérance, refus au-delà (revue P1, L13) | ajoutée | ISW:166-175 ; ERR:7078-7081 ; FTL:1018 ; `SettleInvoiceDialog.svelte:344` |
+| R422 | Solde : même borne de date (revue P1, L13) | ajoutée | ISW:616-619 ; `WriteOffDialog.svelte:202-210` |
 
 ## Règles écartées (5) et reformulées
 
@@ -506,14 +513,17 @@ version 0.17.5 / 0.17.7 / 0.18.0 / 0.19.0 / 0.19.1 / 0.21.0 », « Jusqu'à la 0
 erreur interne », « Avant, `1.250` était lu un franc vingt-cinq », « La partie paiement s'imprime depuis la
 version 0.17.5 », les deux limites de la 0.18.0 levées en 0.19.0, « Depuis la version v0.6, Kesh peut aussi
 l'envoyer par e-mail », « Depuis la version 0.7, l'écran Rappels », « Jusqu'à la version 0.12, supprimer une
-facture validée effaçait son écriture » (encadré « Pourquoi deux gestes »), « avoir partiel prévu pour une
-version ultérieure » et le renvoi aux paiements `pain.001` (feuille de route, non une règle de ce chapitre).
+facture validée effaçait son écriture », « avoir partiel prévu pour une version ultérieure ». La revue P1 (L12) a
+rendu, sans leur repère de version, l'encadré « Pourquoi deux gestes » (§ 37), l'encadré de l'avoir partiel et le
+renvoi `sec:paiements-fournisseurs` (§ 34), et cinq remèdes ou critères (R010 état payée, R065, R142, R345, R390).
 
 ## Recompte (AC7)
 
-- Avant : 416 règles gardées ou ajoutées (tableau ci-dessus) + 5 écartées = 421 lignes d'inventaire.
-- Après : `grep -o '% R[0-9]\{3\}'` sur le chapitre extrait entre ses bornes = 416 marqueurs, 416 distincts.
-- Ajoutées (règles du code que le texte omettait) : 37 lignes portent « ajoutée » ci-dessus (`grep '^| R[0-9]\{3\} |' | grep -c ajoutée`), dont plusieurs complètent une règle déjà présente (« 1774 + ajoutée »).
+- Avant : 422 règles gardées ou ajoutées (tableau ci-dessus) + 5 écartées = 427 lignes d'inventaire.
+- Après : `grep -o '% R[0-9]\{3\}'` sur le chapitre extrait entre ses bornes = 422 marqueurs, 422 distincts
+  (remédiation de la revue P1 : six règles ajoutées, R417 à R422 ; des puces fusionnées portent deux marqueurs).
+- Ajoutées (règles du code que le texte omettait) : voir le décompte `grep '^| R[0-9]\{3\} |' | grep -c ajoutée`
+  au Change Log de la fiche, dont plusieurs complètent une règle déjà présente (« 1774 + ajoutée »).
 - Contrôle croisé : la liste des identifiants du chapitre et celle de ce tableau sont identiques (`diff` vide).
 - Chaque bloc de l'inventaire de la validation P1 a au moins une règle au tableau (blocs 1726-1731 → R011-R015 ;
   1735 → R022-R045, R053-R059 ; 1736 → R046-R051 ; 1737-1740 → R020, écartée « Remarques » ; 1742-1757 → R050,
