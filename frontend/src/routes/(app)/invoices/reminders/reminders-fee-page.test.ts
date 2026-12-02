@@ -117,11 +117,80 @@ describe('rappel par e-mail — frais de ce rappel', () => {
 		await fireEvent.input(corps, { target: { value: 'Mon texte' } });
 		await fireEvent.input(r.fee(), { target: { value: '5' } });
 		await waitFor(() => expect(api.getReminderPreview).toHaveBeenLastCalledWith(5, 2, '5'));
-		await waitFor(() =>
-			expect((r.getByTestId('reminder-send-confirm') as HTMLButtonElement).disabled).toBe(false),
-		);
+		await waitFor(() => expect(r.getByTestId('reminder-send-text-stale')).toBeTruthy());
 		expect(objet.value).toBe('Mon objet');
 		expect(corps.value).toBe('Mon texte');
+	});
+
+	// D36 (#401) : le QR suit les frais, le texte retouché doit dire les mêmes montants.
+	const envoyer = (r: { getByTestId: (id: string) => HTMLElement }) =>
+		r.getByTestId('reminder-send-confirm') as HTMLButtonElement;
+
+	async function retoucherPuisChangerLesFrais(valeur = '5') {
+		const r = await ouvrirEnvoi();
+		const corps = document.querySelector('textarea') as HTMLTextAreaElement;
+		await fireEvent.input(corps, { target: { value: 'Mon texte' } });
+		await fireEvent.input(r.fee(), { target: { value: valeur } });
+		await waitFor(() => expect(api.getReminderPreview).toHaveBeenLastCalledWith(5, 2, valeur));
+		await waitFor(() => expect(r.getByTestId('reminder-send-text-stale')).toBeTruthy());
+		return { ...r, corps };
+	}
+
+	it('D36 : frais changés après une retouche → avertissement, *Envoyer* retenu (mutation : blocage retiré)', async () => {
+		const r = await retoucherPuisChangerLesFrais();
+		expect(r.getByTestId('reminder-send-text-stale').textContent).toContain(
+			'Les montants écrits dans votre texte ne correspondent plus aux frais',
+		);
+		expect(envoyer(r).disabled).toBe(true);
+		await fireEvent.click(envoyer(r));
+		expect(api.sendReminder).not.toHaveBeenCalled();
+	});
+
+	it('D36 : « Régénérer le texte » reprend l’aperçu, lève l’avertissement et l’envoi', async () => {
+		const r = await retoucherPuisChangerLesFrais();
+		await fireEvent.click(r.getByTestId('reminder-send-text-regenerate'));
+		await waitFor(() => expect(r.corps.value).toBe('Total avec frais 15.00'));
+		expect(r.queryByTestId('reminder-send-text-stale')).toBeNull();
+		await waitFor(() => expect(envoyer(r).disabled).toBe(false));
+		await fireEvent.click(envoyer(r));
+		await waitFor(() => expect(api.sendReminder).toHaveBeenCalledTimes(1));
+		expect(api.sendReminder.mock.calls[0][1]).toMatchObject({ body: 'Total avec frais 15.00' });
+	});
+
+	it('D36 : « J’ai corrigé les montants du texte » garde le texte et débloque l’envoi', async () => {
+		const r = await retoucherPuisChangerLesFrais();
+		await fireEvent.click(r.getByTestId('reminder-send-text-confirm'));
+		expect(r.queryByTestId('reminder-send-text-stale')).toBeNull();
+		expect(r.corps.value).toBe('Mon texte');
+		await waitFor(() => expect(envoyer(r).disabled).toBe(false));
+		await fireEvent.click(envoyer(r));
+		await waitFor(() => expect(api.sendReminder).toHaveBeenCalledTimes(1));
+		expect(api.sendReminder.mock.calls[0][1]).toMatchObject({ body: 'Mon texte' });
+	});
+
+	it('D36 : un nouveau changement des frais après la confirmation réarme l’avertissement (mutation : réarmement retiré)', async () => {
+		const r = await retoucherPuisChangerLesFrais();
+		await fireEvent.click(r.getByTestId('reminder-send-text-confirm'));
+		await fireEvent.input(r.fee(), { target: { value: '8' } });
+		await waitFor(() => expect(api.getReminderPreview).toHaveBeenLastCalledWith(5, 2, '8'));
+		await waitFor(() => expect(r.getByTestId('reminder-send-text-stale')).toBeTruthy());
+		expect(r.corps.value).toBe('Mon texte');
+		expect(envoyer(r).disabled).toBe(true);
+	});
+
+	it('D36 : texte non retouché, frais changés → aucun avertissement', async () => {
+		const r = await ouvrirEnvoi();
+		await fireEvent.input(r.fee(), { target: { value: '5' } });
+		await waitFor(() => expect(api.getReminderPreview).toHaveBeenLastCalledWith(5, 2, '5'));
+		await waitFor(() => expect(envoyer(r).disabled).toBe(false));
+		expect(r.queryByTestId('reminder-send-text-stale')).toBeNull();
+	});
+
+	it('D36 : texte retouché, niveau changé → texte régénéré, aucun avertissement', async () => {
+		const r = await retoucherPuisChangerLesFrais();
+		await fireEvent.change(r.getByTestId('reminder-send-level'), { target: { value: '1' } });
+		await waitFor(() => expect(r.queryByTestId('reminder-send-text-stale')).toBeNull());
+		await waitFor(() => expect(r.corps.value).toBe('Total avec frais 20.00'));
 	});
 
 	it('texte non retouché, frais changés : objet et corps du nouvel aperçu', async () => {

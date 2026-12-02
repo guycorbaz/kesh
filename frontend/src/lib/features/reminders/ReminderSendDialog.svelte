@@ -77,12 +77,20 @@
 	/** Les textes du dernier aperçu reçu : ce qui n'en diffère pas n'a pas été retouché. */
 	let hydratedSubject = '';
 	let hydratedBody = '';
+	/** Les frais du dernier aperçu reçu : un aperçu à d'autres frais les change. */
+	let hydratedFee: string | null = null;
+	/**
+	 * D36 (#401) — le texte retouché dit-il encore les frais du QR ? `ok` : rien à dire ;
+	 * `stale` : les frais ont changé après une retouche, *Envoyer* est retenu ; `confirmed` :
+	 * l'utilisateur a corrigé les montants. Un nouveau changement des frais réarme `stale`.
+	 */
+	let textState = $state<'ok' | 'stale' | 'confirmed'>('ok');
 
 	// Re-hydrate depuis l'aperçu à chaque (ré)ouverture, à chaque changement de niveau, et
 	// à chaque relecture pour le texte que l'utilisateur n'a pas retouché. Une relecture
 	// des frais (même niveau) ne remplace jamais l'objet ou le corps qu'il a modifiés :
-	// seuls les frais et les montants de l'aperçu changent. Le champ « frais » revient aux
-	// frais du niveau à l'ouverture et au changement de niveau.
+	// seuls les frais et les montants de l'aperçu changent, et la fenêtre le signale (D36).
+	// Le champ « frais » revient aux frais du niveau à l'ouverture et au changement de niveau.
 	$effect(() => {
 		if (!open) {
 			feeLevel = null;
@@ -90,10 +98,21 @@
 		}
 		if (preview) {
 			const newLevel = untrack(() => feeLevel) !== preview.level;
-			if (newLevel || untrack(() => subject) === hydratedSubject) subject = preview.subject;
-			if (newLevel || untrack(() => body) === hydratedBody) body = preview.body;
+			const subjectTouched = untrack(() => subject) !== hydratedSubject;
+			const bodyTouched = untrack(() => body) !== hydratedBody;
+			if (newLevel) {
+				textState = 'ok';
+			} else if (
+				(subjectTouched || bodyTouched) &&
+				(preview.feeAmount ?? null) !== hydratedFee
+			) {
+				textState = 'stale';
+			}
+			if (newLevel || !subjectTouched) subject = preview.subject;
+			if (newLevel || !bodyTouched) body = preview.body;
 			hydratedSubject = preview.subject;
 			hydratedBody = preview.body;
+			hydratedFee = preview.feeAmount ?? null;
 			if (newLevel) {
 				fee = preview.levelFee ?? preview.feeAmount ?? '';
 				feeLevel = preview.level;
@@ -153,7 +172,17 @@
 	}
 
 	/** Story 67-1b — tout ce qui retient *Envoyer* du côté des frais. */
-	let feeBlocks = $derived(!!feeError || !previewMatchesFee);
+	let feeBlocks = $derived(!!feeError || !previewMatchesFee || textState === 'stale');
+
+	/** D36 — reprend l'objet et le corps de l'aperçu courant ; les retouches sont perdues. */
+	function regenerateText() {
+		if (!preview) return;
+		subject = preview.subject;
+		body = preview.body;
+		hydratedSubject = preview.subject;
+		hydratedBody = preview.body;
+		textState = 'ok';
+	}
 
 	function handleConfirm() {
 		if (submitting || previewLoading || recipientMissing || clientError || feeBlocks) return;
@@ -208,7 +237,7 @@
 					<p class="mt-1 text-xs text-text-muted" data-testid="reminder-send-fee-help">
 						{i18nMsg(
 							'reminders-fee-help',
-							'De 0 aux frais du niveau ({ $max }). Modifier les frais met à jour les montants de l’aperçu ; l’objet et le texte que vous avez retouchés sont conservés.',
+							'De 0 aux frais du niveau ({ $max }). Modifier les frais met à jour la QR-facture et les montants de l’aperçu ; un objet ou un texte que vous avez retouchés sont conservés, et vous devez alors régénérer le texte ou confirmer que ses montants sont corrects avant d’envoyer.',
 							{ max: levelFee },
 						)}
 					</p>
@@ -257,6 +286,39 @@
 				></textarea>
 			</div>
 		</div>
+		{#if textState === 'stale'}
+			<!-- D36 (#401) : le QR suit les frais, le texte retouché peut ne plus les dire. -->
+			<div
+				class="rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+				role="alert"
+				data-testid="reminder-send-text-stale"
+			>
+				<p>
+					{i18nMsg(
+						'reminders-text-stale',
+						'Les montants écrits dans votre texte ne correspondent plus aux frais.',
+					)}
+				</p>
+				<div class="mt-2 flex flex-wrap gap-2">
+					<Button
+						variant="outline"
+						onclick={regenerateText}
+						disabled={submitting || previewLoading}
+						data-testid="reminder-send-text-regenerate"
+					>
+						{i18nMsg('reminders-text-regenerate', 'Régénérer le texte')}
+					</Button>
+					<Button
+						variant="outline"
+						onclick={() => (textState = 'confirmed')}
+						disabled={submitting}
+						data-testid="reminder-send-text-confirm"
+					>
+						{i18nMsg('reminders-text-confirmed', 'J’ai corrigé les montants du texte')}
+					</Button>
+				</div>
+			</div>
+		{/if}
 		{#if clientError}
 			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
 				{clientError}

@@ -1337,7 +1337,9 @@ const ATTENDU = {
 	// annulation d'un rappel, champ « frais » des deux dialogues de rappel, réglages des rappels,
 	// règlement groupé et son annulation, libellés des refus) ; compté aussi sur le diff
 	// (`grep -o "i18nMsg("` des lignes ajoutées hors tests : 45, aucune retirée).
-	sitesTotal: 4116,
+	// D36 (2026-12-02) : **4116 → 4119** (+3 : avertissement du texte retouché et ses deux boutons,
+	// `ReminderSendDialog.svelte`), relevé par la garde (« expected 4119 to be 4116 »).
+	sitesTotal: 4119,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

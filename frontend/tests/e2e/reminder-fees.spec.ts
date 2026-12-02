@@ -266,6 +266,44 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		}
 	});
 
+	test('texte retouché puis frais changés : avertissement, envoi retenu, texte régénéré (D36)', async ({ page }, testInfo) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const ctx = await authedApiContext(page);
+		const levels = await setDelays(ctx, 0);
+		try {
+			const name = uniq('Texte retouché SA');
+			const contact = await createContactWithAddressViaApi(page, name, 'frais@example.ch', 'Madame');
+			const id = await invoice100(ctx, contact);
+			await manualReminder(ctx, id, 1, ajouterJoursIso(todayInZurich(), -2));
+
+			await page.goto('/invoices/reminders');
+			const row = page.locator('div.rounded', { hasText: name }).getByTestId('reminder-row').first();
+			const before = (await fetchSentEmails(page)).length;
+			await row.getByTestId('reminder-send-open').click();
+			const dialog = page.getByRole('dialog');
+			const texte = dialog.locator('textarea');
+			await expect(page.getByTestId('reminder-send-fee')).toHaveValue('20.00');
+			await expect(texte).toHaveValue(/20\.00/);
+			await texte.fill('Texte retouché, frais de 20.00.');
+			await page.getByTestId('reminder-send-fee').fill('5.00');
+			await expect(page.getByTestId('reminder-send-text-stale')).toBeVisible();
+			await expect(page.getByTestId('reminder-send-confirm')).toBeDisabled();
+			await expect(texte).toHaveValue('Texte retouché, frais de 20.00.');
+			await dialog.screenshot({ path: capturePath(testInfo, '67-1b-rappel-email-texte-retouche-avertissement') });
+			await page.getByTestId('reminder-send-text-regenerate').click();
+			await expect(page.getByTestId('reminder-send-text-stale')).toHaveCount(0);
+			await expect(texte).toHaveValue(/5\.00/);
+			await expect(page.getByTestId('reminder-send-confirm')).toBeEnabled();
+			await page.getByTestId('reminder-send-confirm').click();
+			await expect.poll(async () => (await fetchSentEmails(page)).length, { timeout: 10000 }).toBe(before + 1);
+			await expect.poll(() => unpaidFees(ctx, id)).toBe('5.00');
+		} finally {
+			await setDelays(ctx, levels);
+			await disposeContextSafe(ctx);
+		}
+	});
+
 	test('rappel manuel antidaté refusé (D29), annulation par l’Administrateur (D30), puis accepté', async ({ page }, testInfo) => {
 		await login(page);
 		const ctx = await authedApiContext(page);
