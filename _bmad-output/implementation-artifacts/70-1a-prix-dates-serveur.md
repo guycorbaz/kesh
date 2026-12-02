@@ -113,7 +113,8 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
   type** (DP8).
 - **F8 — la liste des produits dit le prix à une date.** `GET /api/v1/products` gagne le paramètre facultatif
   `priceDate=AAAA-MM-JJ` : chaque `unitPrice` y est le prix **en vigueur à cette date** (F2) ; sans lui, à la date du
-  jour. Chaque élément (`ProductResponse`) gagne `priceDate` (la date appliquée) et `productType` — **par élément**,
+  jour. Chaque élément (`ProductResponse`) gagne `priceDate` (la date **demandée**, ou le jour de Zurich sans
+  paramètre — jamais le `valid_from` de l'entrée retenue) et `productType` — **par élément**,
   l'enveloppe générique `ListResponse<T>` reste inchangée — et rien d'autre ne change : un ajout, sans rupture.
   `GET /api/v1/products/{id}` fait de même. Les réponses des écritures (`POST`, `PUT`, archivage, ajout et retrait d'un
   prix) rendent le produit relu **au jour** (`Horloge::aujourd_hui`). `priceDate` et `validFrom` sont **bornés aux
@@ -122,7 +123,7 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
   `GET /api/v1/products/{id}?priceDate=`, un appel par article distinct ; la 70-1a ne persiste **pas** l'article dans
   la ligne de facture (aucune colonne `invoice_lines.product_id`, F6) : l'avis porte sur les lignes dont l'écran
   connaît l'article (fiche 70-1b, E2). L'historique se lit par `GET /api/v1/products/{id}/prices`
-  (trié par date croissante). Les types se lisent par `GET /api/v1/product-types` (code et TVA proposée), pour que le
+  (trié par date croissante ; chaque entrée `{ id, validFrom, unitPrice }`, l'`id` servant au retrait). Les types se lisent par `GET /api/v1/product-types` (code et TVA proposée), pour que le
   frontend n'en tienne pas une seconde liste.
 
 ## Critères d'acceptation
@@ -469,6 +470,8 @@ d'epic, D9 à D11).
 - 2026-12-02 — décisions du Project Lead DP4 à DP9 inscrites (commit `4094c6309`).
 - 2026-12-02 — validation P1 (Sonnet, contexte frais, adversariale) : 0 CRITICAL, 3 HIGH, 9 MEDIUM, 12 LOW ; tous
   remédiés dans la fiche (§ Validation P1). Statut maintenu `drafted` : une passe P2 complète est requise (Opus).
+- 2026-12-02 — suite de la validation P1 de la 70-1b (H3, M2) : F8 précise le sens de `priceDate` (date demandée) et
+  la forme d'une entrée de l'historique (`{ id, validFrom, unitPrice }`).
 
 ## Validation P1
 
