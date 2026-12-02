@@ -52,15 +52,15 @@ qui a changé.
   aucun code de production, le serveur de production ne lisant pas `KESH_TEST_INSTANT`
   (`crates/kesh-api/src/horloge.rs`). Instant proposé : un jour ouvré fixe, le même à chaque release. MariaDB reste à
   l'heure réelle : ce qu'elle date (journal d'audit) ne paraît pas dans une capture, ou se masque, et l'agent liste
-  chaque élément masqué. À confirmer par le Project Lead (Q1).
+  chaque élément masqué. Retenu par le Project Lead le 2026-12-02 (D13).
 - **C3 — Thème clair, cadre fixe.** Fenêtre de 1280 × 800, facteur d'échelle 2 au plus, thème clair (Kesh n'a pas de
   thème sombre). Chaque capture se **recadre sur l'élément utile** (`locator.screenshot()` sur le formulaire, la
   modale, le bouton ou l'avis), sauf quand la tâche montre un écran entier.
 - **C4 — Un manifeste.** Le script déclare ses captures dans une table (nom du fichier, route, élément recadré, tâche du
   manuel). Le nom du fichier égale celui de l'appel `\keshscreenshot`. Une capture neuve s'ajoute au manifeste et au
   manuel dans le même commit.
-- **C5 — Le poids borné.** Chaque PNG : largeur de 1600 pixels au plus, poids de 200 Ko au plus (seuils proposés,
-  Q2). Le script compresse sans perte avec ce que la station porte déjà ; rien ne s'installe sans le Project Lead.
+- **C5 — Le poids borné.** Chaque PNG : largeur de 1600 pixels au plus, poids de 200 Ko au plus (décision du Project
+  Lead du 2026-12-02, D20). Le script compresse sans perte avec ce que la station porte déjà ; rien ne s'installe sans le Project Lead.
   La recette relève le poids du PDF avant et après.
 - **C6 — La macro devient commune et accepte une largeur.** `\keshscreenshot[largeur]{fichier}{légende}` passe dans
   `docs/manual/shared/kesh-style.sty` (le manuel d'administration pourra s'en servir) ; largeur par défaut 0,85 du texte,
@@ -98,8 +98,8 @@ qui a changé.
 - **AC7** — Le poids du PDF du manuel utilisateur avant et après est relevé ; s'il croît de plus de 1 Mo, l'agent le
   dit et propose une borne plus basse.
 - **AC8** — Le guide de rédaction reçoit la procédure : comment ajouter une capture (manifeste, appel, régénération).
-- **AC9** — `docs/manual/README.md` dit comment régénérer les captures ; la liste des gestes de la release
-  (`CLAUDE.md` § *Documentation à synchroniser*) n'est pas modifiée ici (question Q3).
+- **AC9** — `docs/manual/README.md` dit comment régénérer les captures. La régénération entre dans la liste des gestes de
+  chaque release (D21), mais `CLAUDE.md` ne se modifie pas ici : l'orchestrateur l'y écrit (D18).
 - **AC10** — Recette (hors du dépôt, `kesh-gate-logs/e77/77-1b/`) : les pages du chapitre avec leurs captures, et la
   sortie du lanceur.
 
@@ -126,13 +126,14 @@ suite ne lance pas le script de capture et garde ses seuls échecs attendus.
 - Le manuel utilisateur montre les écrans de la facturation par des captures générées automatiquement, refaites à
   chaque version.
 
-## Questions pour le Project Lead
+## Décisions du Project Lead (2026-12-02)
 
-- **Q1** — la date du serveur (fichier d'epic, Q2) : la recette de l'horloge décalée convient-elle, ou des captures
-  datées du jour de la génération ?
-- **Q2** — les bornes : 1600 pixels de large et 200 Ko par capture ?
-- **Q3** — la régénération des captures entre-t-elle dans la liste des gestes de chaque release (`CLAUDE.md`
-  § *Documentation à synchroniser*, avec les macros de version) ?
+Réponses du Project Lead du 2026-12-02 aux trois questions de la fiche (fichier d'epic, D13, D20, D21, et D18) :
+
+- **Q1 → D13 — La date du serveur** se fige par la recette de l'horloge décalée de `docs/testing.md`, sans code (C2).
+- **Q2 → D20 — Les bornes** : 1600 pixels de large et 200 Ko au plus par capture (C5, C7).
+- **Q3 → D21 — La régénération des captures** entre dans la liste des gestes de chaque release. Elle s'écrit au
+  `CLAUDE.md` par l'orchestrateur (D18) : **cette story ne modifie pas `CLAUDE.md`** (AC9).
 
 ## Dev Notes
 
@@ -168,3 +169,4 @@ Fichiers : `frontend/tests/captures/` et `frontend/playwright.captures.config.ts
 ## Change Log
 
 - 2026-12-02 — fiche rédigée (Opus 5.5), statut `drafted` ; née de la scission de la story 1 au kickoff (D11).
+- 2026-12-02 — décisions du Project Lead du 2026-12-02 inscrites (Q1 à Q3 → D13, D20, D21) : C2, C5 et AC9 mis à jour.

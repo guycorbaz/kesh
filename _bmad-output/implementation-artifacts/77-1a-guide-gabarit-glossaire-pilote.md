@@ -102,8 +102,8 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   Code de sortie non nul dès qu'une phrase dépasse le seuil, qu'un terme à éviter paraît ou qu'une partie manque, dans
   la portée demandée. Tests : `scripts/tests/langage-clair.test.sh`, sur des fixtures écrites pour eux (une phrase à 25
   et à 26 mots, une abréviation « p. ex. » qui ne coupe pas la phrase, un listing ignoré, un terme à éviter dans un
-  `\texttt` ignoré, une sous-section sans partie (c)). **La CI ne lance pas le script** dans cette story : le moyen de
-  contrôle reste à décider (#1507, critère « Moyen de contrôle choisi » ; question Q1).
+  `\texttt` ignoré, une sous-section sans partie (c)). **La CI lance le script** (décision du Project Lead du
+  2026-12-02, D16) sur la seule liste fermée des chapitres réécrits ; cette story y inscrit le chapitre pilote.
 - **F5 — Le pilote** se réécrit en place, dans `user-manual.tex`, entre les mêmes bornes. Structure proposée (un concept
   par sous-section ; l'agent la confirme ou l'ajuste à l'étape 0, et l'écrit au Dev Agent Record) :
   1. La facture client et ses états (brouillon, validée, réglée) ;
@@ -133,9 +133,9 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   ne se recopie pas : l'écart s'écrit au Dev Agent Record et devient une issue `documentation` (à ouvrir par
   l'orchestrateur), ou un bug si le code est faux. Une règle du code que le texte omettait s'ajoute en partie (c)
   (règle du Project Lead du 2026-12-01 : toute règle visible au manuel).
-- **F7 — Les mentions de version et d'issue** (« depuis la version 0.17.5 », « (\#710) ») : le guide propose leur
-  place (question Q2). En attendant la réponse, la réécriture les garde là où elles disent un comportement que
-  l'utilisateur peut encore rencontrer (un PDF figé émis avant une version), en partie (c).
+- **F7 — Les mentions de version et d'issue** (« depuis la version 0.17.5 », « (\#710) ») : le chapitre pilote les
+  retire toutes (décision du Project Lead du 2026-12-02, D17) ; l'historique reste au `CHANGELOG.md` et dans les notes de
+  version. Le guide écrit la règle. Les autres chapitres les gardent jusqu'à leur propre réécriture.
 
 ## Critères d'acceptation
 
@@ -143,7 +143,7 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   manuel :
   1. le fondement : ISO 24495-1 (langage clair) ;
   2. les seuils chiffrés : 25 mots au plus par phrase de description, 20 au plus par étape de procédure ; un paragraphe
-     de cinq phrases au plus (seuil proposé, à confirmer en validation) ;
+     de cinq phrases au plus (décision du Project Lead du 2026-12-02, D19) ;
   3. une idée par phrase, une action par étape ; la voix active ; l'impératif dans les procédures ;
   4. un terme par notion, tiré du glossaire ; ni tournure idiomatique ni sous-entendu ;
   5. un concept par section et les trois parties (D3), avec ce que chacune contient pour chaque type de document
@@ -229,18 +229,19 @@ Story de documentation : aucun code exécutable de production. Les gardes lisent
 - Le glossaire comptable du manuel utilisateur fixe un terme par notion.
 - Les encadrés « Attention » des manuels ont un titre plus lisible (#1782).
 
-## Questions pour le Project Lead
+## Décisions du Project Lead (2026-12-02)
 
-- **Q1 — Contrôle en CI.** Le script de mesure tourne-t-il en CI (une garde qui échoue sur une phrase trop longue des
-  chapitres déjà réécrits), ou seulement à la revue ? La fiche retient la revue seule, en attendant.
-- **Q2 — Versions et issues dans le texte.** Le manuel dit souvent « depuis la version X » et cite des numéros d'issue.
-  Proposition : le manuel décrit le comportement actuel ; une mention de version ne reste que si l'utilisateur peut
-  encore rencontrer l'ancien comportement (un PDF figé), en partie (c) ; les numéros d'issue sortent du manuel
-  utilisateur (le CHANGELOG les porte).
-- **Q3 — Le guide au `CLAUDE.md`.** D10 demande de citer le guide dans chaque prompt. Faut-il l'écrire au `CLAUDE.md`
-  (§ *Le prompt d'une passe doit NOMMER le manuel*), avec la règle du 2026-12-01 (toute règle visible au manuel), dans
-  cette story ?
-- **Q4 — Seuil de paragraphe.** Cinq phrases au plus par paragraphe : à confirmer.
+Réponses du Project Lead du 2026-12-02 aux quatre questions de la fiche (fichier d'epic, D16 à D19) :
+
+- **Q1 → D16 — Le script de mesure tourne en CI**, mais il **ne bloque que les chapitres déjà réécrits**, selon une
+  **liste fermée** qui croît au fil de l'epic. Cette story pose le branchement, avec le seul chapitre pilote dans la
+  liste (F4).
+- **Q2 → D17 — Les numéros d'issue sont retirés des manuels**, et les mentions « depuis la version X » quittent le
+  corps du texte ; l'historique reste au `CHANGELOG.md` et dans les notes de version. Ce retrait se fait au fil de la
+  réécriture de chaque chapitre : ici, le seul chapitre pilote (F7).
+- **Q3 → D18 — `CLAUDE.md`** recevra le renvoi au guide et la règle du 2026-12-01, par l'orchestrateur, avec
+  l'allègement de `CLAUDE.md`. **Cette story ne modifie pas `CLAUDE.md`.**
+- **Q4 → D19 — Un paragraphe compte cinq phrases au plus.** Le seuil s'écrit au guide (AC1) et se mesure (F4).
 
 ## Dev Notes
 
@@ -289,3 +290,4 @@ Fichiers : `docs/manual/guide-de-redaction.md` (neuf), `docs/manual/shared/kesh-
 ## Change Log
 
 - 2026-12-02 — fiche rédigée (Opus 5.5), statut `drafted` ; scission 77-1a / 77-1b au kickoff (D11).
+- 2026-12-02 — décisions du Project Lead du 2026-12-02 inscrites (Q1 à Q4 → D16 à D19) : F4, F7 et AC1 mis à jour.
