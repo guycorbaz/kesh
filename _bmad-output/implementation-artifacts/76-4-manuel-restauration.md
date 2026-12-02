@@ -1,6 +1,6 @@
 # Story 76-4-manuel-restauration : Le test de restauration périodique a un critère qui se peut vérifier (#709)
 
-Status: ready-for-dev — D1 tranchée ; validation close à la P3 (0 finding au-dessus de LOW)
+Status: review — développée le 2026-12-02 ; mesure faite, repli confirmé ; revue de code à lancer
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation P1 le 2026-12-02. -->
 
@@ -66,7 +66,7 @@ Aucun contrôle visible de l'interface touché : pas de capture ; **le PDF compi
 
 ## Notes de version
 
-Voir AC6.
+Le manuel d'administration décrit, pour le test de restauration périodique, un critère de réussite qui peut se vérifier : l'empreinte de chaque table de l'export, `audit_log` exceptée, et, à défaut d'export pris avant la sauvegarde, un contrôle plus faible du nombre de lignes (#709).
 
 ## Ressources
 
@@ -84,6 +84,26 @@ Worktree `/home/gcorbaz/devel/kesh-76-4`, branche `story/76-4-manuel-restauratio
 - 2026-12-02 : D1 tranchée par le Project Lead (critère : lignes et empreinte de chaque table, `audit_log` exceptée ; repli accepté s'il se vérifie). Validation P1 (Sonnet 5.5) : voir ci-dessous.
 - 2026-12-02 : validation P2 (Opus 5.5) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 3 LOW, tous corrigés dans la fiche. Statut maintenu à `drafted` : passe P3 requise (Sonnet).
 - 2026-12-02 : validation P3 (Sonnet 5.5, ciblée) : 0 au-dessus de LOW, 3 LOW de texte corrigés. Statut `ready-for-dev`.
+- 2026-12-02 : développement (Sonnet 5.5) : mesure sur instance jetable, repli **confirmé**, manuel réécrit (`a1a50738b`). Statut `review`.
+
+## Dev Agent Record
+
+**Agent** : Sonnet 5.5, 2026-12-02. Journal complet : `kesh-gate-logs/e76/76-4/mesure.md` (hors dépôt).
+
+**Mesure (tâches 1 et 2)** : binaire `target/debug/kesh-api` du worktree (0.22.0), même binaire pour les deux instances ; port 3764 ; source sur `kesh_764`, restaurée sur `kesh_e2e_764` (créée vide, migrée par le démarrage) ; dossiers propres sous `kesh-gate-logs/e76/76-4/` ; base de démonstration du backend ; ni `~/kesh/`, ni la base de production. Restauration par `/setup/admin` (administrateur provisoire) puis `POST /api/v1/admin/full-import`, reconnexion avec les identifiants de la source.
+- **Cycle 1** : export de souveraineté de la source, puis `.keshbackup`, sans écriture entre les deux ; restauration (44 tables, 107 lignes, 0 pièce) ; export de la copie aussitôt reconnecté. Commande de la répétition (empreinte de chaque table, `diff`) : 31 tables des deux côtés ; **une seule différence, `audit_log.csv`** (production 6 lignes, copie 9).
+- **Repli** (manifeste de 45 tables contre `rowCount` de l'export de la copie, 31 tables) : 31 tables communes, aucune table de l'export sans manifeste ; **une seule divergence, `audit_log`** (manifeste 7, export 9).
+- **Cycle 2** (lignes de `company_invoice_settings` et `company_dunning_settings` supprimées de la source avant la sauvegarde) : le `manifest.json` annonce 1 et 1 (la sauvegarde les crée dans son instantané), la restauration les porte, et **seule `audit_log` diverge** (11 contre 13). Les deux réglages ne sont donc **pas** des exceptions du repli ; la liste mesurée est `audit_log` seule. Le défaut du code est écarté : rien à ouvrir de ce côté.
+- **Non-vacuité (ii)** : une ligne ajoutée par SQL à `contacts` de la copie, second export : le repli affiche `contacts 0 1` (et `audit_log`), le critère principal affiche `contacts.csv` (0 ligne, autre empreinte) et `audit_log.csv`. Le contrôle n'est pas vacuant.
+- Les commandes du manuel ont été **extraites du `.tex` par `sed -n` (lecture)** dans `repli-du-manuel.sh` et `principal-du-manuel.sh`, puis jouées telles quelles sur les archives mesurées : `comparées : 31 sur 31`, `audit_log 7 9` ; principal : `production : 31 tables`, `copie : 31 tables`, seule différence `audit_log.csv`.
+
+**Branche AC3 appliquée : « confirmé ».** (i) et (ii) vérifiés ; le repli est écrit au manuel, avec sa faiblesse (nombres de lignes, non contenu) et la consigne de le noter « repli » au procès-verbal. Aucune issue ouverte (AC3-non non appliqué).
+
+**Écarts** : (1) le critère (i) prévoyait les deux réglages comme exceptions « le cas échéant » : la mesure montre qu'ils ne divergent pas, le manuel n'en dit rien ; (2) la mesure n'a pas pris le verrou de station pour le démarrage de la source et de la restauration (la file des places était saturée, le backend léger a tourné sans place) ; la compilation, `make fr` et la garde sont passés par la place ; (3) `LC_ALL=C` ajouté aux `sort` et `join` de la commande du repli (`join` exige le même classement que `sort`) ; (4) `KESH_LOCALES_DIR` posée pour lancer le binaire hors de la racine du dépôt (mesure seulement).
+
+**Manuel** (`docs/manual/fr/admin-manual.tex`) : étape 3 réécrite (export de l'instance de test aussitôt reconnecté, puis vérifications ; bilan des pièces en étape 4 ; procès-verbal en étape 5) ; paragraphe *Le critère de réussite* (principal et conditions a, b, c ; prérequis `$COPIE/telechargements/`, `unzip`, `jq` ; commande par renvoi à `sec:repetition-cloture` ; repli avec sa commande, sa lecture et sa faiblesse) ; les trois renvois à #709 et « ne remplace pas » réécrits (« peut tenir lieu »). `sec:test-restauration` conservé. Rien n'affirme que Kesh « satisfait » l'OLICo.
+
+**Contrôles** : `make fr` vert (3 PDF régénérés, **aucun commité**, restaurés par `git checkout`) ; `pdftotext | tr` : zéro « 709 » et zéro « pas tranché » ; les « identique à celui » restants sont ceux du compte PayPal/Stripe (l. 878, 894) ; page du critère relue en image (listing replié, lisible) ; pièce : `admin-manual-fr.pdf` dans `kesh-gate-logs/e76/76-4/`. Garde `textes_coherents` : voir `garde.log` (résultat ci-dessous).
 
 ## Validation P1 (2026-12-02, Sonnet 5.5, contexte frais)
 
