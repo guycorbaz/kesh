@@ -1424,7 +1424,7 @@ development_status:
 
   # Epic 75: Corrections, jeudi (ouvert le 2026-12-02 ; coupure jeudi 2026-12-03 au soir)
   epic-75: backlog
-  75-1-pain001-arrondi: drafted  # 2026-12-02 validation P1 (Opus 5.5) : 0C/1H/4M/4L remédiés dans la fiche (AC 9 inexécutable, D1 sans dépendance kesh-core, D6 total du lot = CtrlSum, écart des livres couvert par #687) ; P2 complète Sonnet à lancer. — fiche rédigée (Sonnet 5.5). — #1441 (P2) arrondi au pair, #822 (P3) CtrlSum sur somme brute : même calcul, deux tests rouges ; modules kesh-payment, kesh-api (garde), kesh-db (une ligne de code + tests, depuis la P1), manuel fr ; sans migration
+  75-1-pain001-arrondi: ready-for-dev  # 2026-12-02 validation P2 (Sonnet 5.5, complète) : 0C/0H/0M/7L remédiés, boucle close ; #1830 (0.00) hors story. Avant : validation P1 (Opus 5.5) : 0C/1H/4M/4L remédiés dans la fiche (AC 9 inexécutable, D1 sans dépendance kesh-core, D6 total du lot = CtrlSum, écart des livres couvert par #687) ; P2 complète Sonnet à lancer. — fiche rédigée (Sonnet 5.5). — #1441 (P2) arrondi au pair, #822 (P3) CtrlSum sur somme brute : même calcul, deux tests rouges ; modules kesh-payment, kesh-api (garde), kesh-db (une ligne de code + tests, depuis la P1), manuel fr ; sans migration
   75-2-facture-reponse-perdue: backlog  # #1354
   75-3-avoir-reponse-perdue: backlog  # #1357
   75-4-releve-manuel-reponse-perdue: backlog  # #1366
