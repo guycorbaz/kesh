@@ -1427,6 +1427,6 @@ development_status:
   75-1-pain001-arrondi: backlog  # #1441, #822
   75-2-facture-reponse-perdue: backlog  # #1354
   75-3-avoir-reponse-perdue: backlog  # #1357
-  75-4-releve-manuel-reponse-perdue: drafted  # 2026-12-02 fiche rédigée (#1366, P2) : issue encore présente mais atténuée côté serveur (BANK_IMPORT_DUPLICATE_FILE) ; motif 73-1b réemployé (isSettlementOutcomeUnknown, SupplierInvoiceNotice) ; deux modules (features/bank-import, kesh-i18n) ; port 3754, bases kesh_754 et kesh_e2e_754 ; validation P1 (Opus) 0C/0H/2M/9L remédiés dans la fiche (D7 : relevé identique nommé après reprise ; relecture « pas encore ») ; passe 2 complète (Sonnet) à lancer
+  75-4-releve-manuel-reponse-perdue: drafted  # 2026-12-02 fiche rédigée (#1366, P2) : issue encore présente mais atténuée côté serveur (BANK_IMPORT_DUPLICATE_FILE) ; motif 73-1b réemployé (isSettlementOutcomeUnknown, SupplierInvoiceNotice) ; deux modules (features/bank-import, kesh-i18n) ; port 3754, bases kesh_754 et kesh_e2e_754 ; validation P1 (Opus) 0C/0H/2M/9L remédiés dans la fiche (D7 : relevé identique nommé après reprise ; relecture « pas encore ») ; validation P2 (Sonnet) 0C/0H/1M/3L remédiés (D7 bornée par resumedKey, existingImportId du refus acheminé) ; passe 3 complète (Opus) à lancer
   75-5-tracage-cle-api: backlog  # #431
   epic-75-retrospective: optional
