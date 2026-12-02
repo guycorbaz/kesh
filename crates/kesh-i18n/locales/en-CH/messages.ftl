@@ -267,6 +267,11 @@ accounts-retype-closed-years = Closed fiscal years affected: { $years }. Their r
 accounts-retype-confirm = Change the type anyway
 account-field-parent-optional = Parent account (optional)
 accounts-parent-none = None
+# Story 47-2 — compte miroir au dialogue d'un compte
+accounts-mirror-label = Mirror account
+accounts-mirror-none = None
+accounts-mirror-help = The mirror account is a presentation account: not postable, with no role and no entries. This account’s balance, when of opposite sign, appears there in the balance sheet or income statement.
+accounts-mirror-of = This account is the mirror account of { $numbers }.
 accounts-parent-archived = Parent account { $number } is archived. Reactivate it first.
 error-account-parent-cycle = Account { $number } is this account itself or one of its sub-accounts: an account cannot be placed under itself.
 error-account-parent-has-entries = Account { $number } carries entries: a group account is not postable, and that balance could no longer be corrected. Choose a group account without entries. How to proceed: user manual (in French), § “Réorganiser le plan comptable”.
@@ -1231,6 +1236,22 @@ error-account-in-foreign-currency = This account is kept in { $currency }: it ca
 error-account-is-fx-difference-account = This account is an exchange difference account of the company: it cannot be archived, retyped, made non-postable, or receive a currency, a sub-account or a revenue role.
 error-account-is-fx-difference-account-own = This account is an exchange difference account of the foreign-currency account { $number }: it cannot be archived, retyped, made non-postable, or receive a currency, a sub-account or a revenue role.
 error-account-is-fx-transit-account = This account is the company’s conversion account: it cannot be archived, retyped outside the balance sheet, made non-postable, or receive a currency or a sub-account.
+# Story 47-1 (AC-9) — mirror account: refusals of MIRROR_ACCOUNT_INVALID (one key per reason) and ACCOUNT_IS_MIRROR.
+error-mirror-account-self = An account cannot be its own mirror account.
+error-mirror-account-unknown = The mirror account cannot be found or does not belong to this company.
+error-mirror-account-archived = The mirror account is archived.
+error-mirror-account-account-type = The mirror account must be on the other side of the same report: a liability for an asset, an asset for a liability, an expense for a revenue, a revenue for an expense.
+error-mirror-account-equity = An equity account (capital, other equity, retained earnings, result for the year) does not designate a mirror account.
+error-mirror-account-not-presentation = The mirror account must be a presentation account: non-postable, without a role and without entries.
+error-mirror-account-has-children = The mirror account cannot be a group account: it has sub-accounts.
+error-mirror-account-chain = Mirror accounts do not chain: account { $number } is already linked by a mirror.
+error-account-is-mirror-archive = This account is the mirror account of { $sources }: it can only be archived once the link is removed.
+error-account-is-mirror-postable = This account is the mirror account of { $sources }: it stays non-postable while the link remains.
+error-account-is-mirror-account-type = This account is the mirror account of { $sources }: its type does not change while the link remains.
+error-account-is-mirror-role = This account is the mirror account of { $sources }: it receives no role while the link remains.
+error-account-is-mirror-child = This account is the mirror account of { $sources }: it receives no sub-account while the link remains.
+error-account-is-mirror-reactivate-first = { $archived } is archived: reactivate it first, then remove its mirror account.
+error-account-is-mirror-reactivate-first-many = { $archived } are archived: reactivate them first, then remove their mirror account.
 # Story 37-3a — foreign-currency entries.
 error-multi-currency-disabled-fiscal-year = This fiscal year is single-currency: this foreign-currency operation is not possible in it.
 error-fx-multiple-currencies = An entry carries a single foreign currency (here: { $currencies }). Book a conversion between currencies through the conversion account, in two entries.
@@ -2279,6 +2300,10 @@ reports-retained-earnings-loss = Accumulated loss
 # Alerts + badges UI (2 — code review Pass 1 i18n leaks)
 reports-equation-warning = ⚠️ Balance sheet equation unbalanced (verify source data).
 reports-archived-label = archived
+
+# Story 47-4 — under the line of a mirror account.
+reports-mirror-of-one = Balance of { $sources }
+reports-mirror-of-other = Balances of { $sources }
 
 # Reports page — chrome (3 — code review Pass 1 i18n leaks)
 reports-page-title = Accounting Reports
@@ -3367,6 +3392,18 @@ supplier-invoices-unvalidate-blocked-lettered = The purchase entry of this invoi
 supplier-invoices-unvalidate-error = The invoice could not be returned to draft.
 supplier-invoices-edit-title = Edit the draft
 supplier-invoices-edit-not-draft = Only a draft can be edited: return the invoice to draft first.
+supplier-invoices-edit-already-saved = The invoice already holds these values: your change is saved.
+supplier-invoices-edit-already-saved-link = Open the invoice
+supplier-invoices-edit-not-draft-notice = This invoice is no longer a draft: it can no longer be edited here. Open it to see its status.
+supplier-invoices-edit-not-draft-link = Open the invoice
+supplier-invoices-edit-changed = This invoice was modified since you opened it; open the saved invoice to compare. Saving will replace what is saved with your entry.
+supplier-invoices-edit-changed-link = Open the saved invoice
+supplier-invoices-edit-changed-fields = Fields that differ:
+supplier-invoices-edit-changed-field-number = Supplier's no.
+supplier-invoices-edit-changed-field-project = Analytical account
+supplier-invoices-edit-changed-field-iban = IBAN / QR-IBAN
+supplier-invoices-edit-changed-field-reference = Reference
+supplier-invoices-edit-changed-field-expected-amount = Expected amount incl. VAT
 supplier-invoices-back-to-invoice = Back to the invoice
 supplier-invoices-updated = Draft saved.
 supplier-invoices-save-draft = Save the draft
@@ -4237,6 +4274,8 @@ accounts-groups-msg-parent-missing = The accounts have no common parent: choose 
 accounts-groups-msg-parent-has-entries = Parent { $number } « { $name } » has entries: choose another parent.
 accounts-groups-msg-number-bank-linked = Account { $number } « { $name } » is the account of bank account « { $bank } »: it receives automatic entries and cannot become a group. Enter another number.
 accounts-groups-msg-parent-bank-linked = Parent { $number } « { $name } » is the account of bank account « { $bank } »: it cannot become a group. Choose another parent.
+accounts-groups-msg-number-is-mirror = Account { $number } « { $name } » is the mirror account of { $sources }: a mirror account receives no sub-account and cannot become a group. Enter another number.
+accounts-groups-msg-parent-is-mirror = Parent { $number } « { $name } » is the mirror account of { $sources }: it cannot receive a sub-account. Choose another parent.
 accounts-groups-msg-root = Without a parent, the group will be at the top level of the chart.
 accounts-groups-msg-mixed-names = This group would join { $names }: their numbers do not follow the tens. Untick the extra accounts, or use the « single group » mode.
 accounts-groups-msg-reuse-not-postable = Account { $number } « { $name } », with no entries, will become the group and will no longer accept postings.

@@ -1,6 +1,9 @@
 <!--
   Story 48-12b (#975, #985) — l'avis d'un refus de doublon (E4, E5, F4), d'une issue
-  inconnue (E6) ou d'une pièce déjà enregistrée (E9).
+  inconnue (E6) ou d'une pièce déjà enregistrée (E9) ; Story 73-1c (#986) — et, à
+  l'édition d'un brouillon, d'une facture qui porte déjà la saisie ou n'est plus un
+  brouillon (E9), ou modifiée depuis son ouverture (E7 : texte, lien, puis la liste des
+  champs en `children`).
 
   Un texte, puis, s'il y en a un, un lien qui s'ouvre **dans un nouvel onglet**
   (`target="_blank" rel="noopener"` : la saisie, figée ou non, reste à l'écran pour la

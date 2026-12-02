@@ -290,8 +290,13 @@ const PREFIXES = [
  * Story 63-1 (#1754) : **480 → 481**, relevé par la garde (`expected 481 to be 480`,
  * `$GATE_LOGS/e63/t4-vitest-1.log`) — `supplier-invoices-cancel-blocked-period-locked`
  * (`invoice-cancel.ts`), le motif de la période verrouillée.
+ *
+ * Story 73-1c (#986) : **481 → 493**, relevé par la garde (`expected 493 to be 481`,
+ * `kesh-gate-logs/e73/73-1c/unit-1.log`), non additionné — les douze clés
+ * `supplier-invoices-edit-…` (trois avis et leurs liens, l'intitulé de la liste, cinq libellés
+ * courts de champ).
  */
-const CLES_RELEVEES = 481;
+const CLES_RELEVEES = 493;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

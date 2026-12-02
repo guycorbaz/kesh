@@ -267,6 +267,11 @@ accounts-retype-closed-years = Exercices clos concernés : { $years }. Leur rés
 accounts-retype-confirm = Changer le type quand même
 account-field-parent-optional = Compte parent (optionnel)
 accounts-parent-none = Aucun
+# Story 47-2 — compte miroir au dialogue d'un compte
+accounts-mirror-label = Compte miroir
+accounts-mirror-none = Aucun
+accounts-mirror-help = Le compte miroir est un compte de présentation : non postable, sans rôle ni écriture. Le solde de ce compte, s’il est de sens inverse, y paraît dans le bilan ou le compte de résultat.
+accounts-mirror-of = Ce compte est le compte miroir de { $numbers }.
 accounts-parent-archived = Le compte parent { $number } est archivé. Réactivez-le d'abord.
 error-account-parent-cycle = Le compte { $number } est ce compte ou l'un de ses sous-comptes : un compte ne peut pas être rangé sous lui-même.
 error-account-parent-has-entries = Le compte { $number } porte des écritures : un compte de groupe n'est pas imputable, et ce solde ne pourrait plus être corrigé. Choisissez un compte de groupe sans écriture. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable ».
@@ -1300,6 +1305,22 @@ error-account-in-foreign-currency = Ce compte est tenu en { $currency } : il ne 
 error-account-is-fx-difference-account = Ce compte est un compte de différence de change de la société : il ne peut être ni archivé, ni retypé, ni rendu non imputable, ni recevoir de devise, de sous-compte ou de rôle de produit.
 error-account-is-fx-difference-account-own = Ce compte est un compte de différence de change du compte en devise { $number } : il ne peut être ni archivé, ni retypé, ni rendu non imputable, ni recevoir de devise, de sous-compte ou de rôle de produit.
 error-account-is-fx-transit-account = Ce compte est le compte de conversion de la société : il ne peut être ni archivé, ni retypé hors du bilan, ni rendu non imputable, ni recevoir de devise ou de sous-compte.
+# Story 47-1 (AC-9) — compte miroir : refus de MIRROR_ACCOUNT_INVALID (une clé par raison) et d’ACCOUNT_IS_MIRROR.
+error-mirror-account-self = Un compte ne peut pas être son propre compte miroir.
+error-mirror-account-unknown = Le compte miroir est introuvable ou n’appartient pas à cette société.
+error-mirror-account-archived = Le compte miroir est archivé.
+error-mirror-account-account-type = Le compte miroir doit être de l’autre côté du même rapport : un passif pour un actif, un actif pour un passif, une charge pour un produit, un produit pour une charge.
+error-mirror-account-equity = Un compte de fonds propres (capital, autres fonds propres, bénéfice reporté, résultat de l’exercice) ne désigne pas de compte miroir.
+error-mirror-account-not-presentation = Le compte miroir doit être un compte de présentation : non imputable, sans rôle et sans écriture.
+error-mirror-account-has-children = Le compte miroir ne peut pas être un compte de groupe : il a des sous-comptes.
+error-mirror-account-chain = Les comptes miroirs ne s’enchaînent pas : le compte { $number } est déjà lié par un miroir.
+error-account-is-mirror-archive = Ce compte est le compte miroir de { $sources } : il ne s’archive qu’une fois le lien retiré.
+error-account-is-mirror-postable = Ce compte est le compte miroir de { $sources } : il reste non imputable tant que le lien demeure.
+error-account-is-mirror-account-type = Ce compte est le compte miroir de { $sources } : il ne change pas de type tant que le lien demeure.
+error-account-is-mirror-role = Ce compte est le compte miroir de { $sources } : il ne reçoit pas de rôle tant que le lien demeure.
+error-account-is-mirror-child = Ce compte est le compte miroir de { $sources } : il ne reçoit pas de sous-compte tant que le lien demeure.
+error-account-is-mirror-reactivate-first = { $archived } est archivé : réactivez-le d’abord, puis retirez son compte miroir.
+error-account-is-mirror-reactivate-first-many = { $archived } sont archivés : réactivez-les d’abord, puis retirez leur compte miroir.
 # Story 37-3a — écritures en devise.
 error-multi-currency-disabled-fiscal-year = Cet exercice est mono-devise : cette opération en devise n’y est pas possible.
 error-fx-multiple-currencies = Une écriture ne porte qu’une devise étrangère (ici : { $currencies }). Passez une conversion entre devises par le compte de conversion, en deux écritures.
@@ -2370,6 +2391,10 @@ reports-retained-earnings-loss = Perte reportée
 reports-equation-warning = ⚠️ Équation bilan déséquilibrée (vérifier données source).
 reports-archived-label = archivé
 
+# Story 47-4 — sous la ligne d’un compte miroir (bilan, compte de résultat) : le ou les comptes dont le solde y est présenté ; numéros et noms déjà joints.
+reports-mirror-of-one = Solde de { $sources }
+reports-mirror-of-other = Soldes de { $sources }
+
 # Page rapports — chrome (3 — code review Pass 1 i18n leaks)
 reports-page-title = Rapports comptables
 reports-loading = Chargement…
@@ -3402,6 +3427,18 @@ supplier-invoices-unvalidate-blocked-lettered = L’écriture d’achat de cette
 supplier-invoices-unvalidate-error = La facture n’a pas pu repasser en brouillon.
 supplier-invoices-edit-title = Modifier le brouillon
 supplier-invoices-edit-not-draft = Seul un brouillon se modifie : repassez d’abord la facture en brouillon.
+supplier-invoices-edit-already-saved = La facture porte déjà ces valeurs : votre modification est enregistrée.
+supplier-invoices-edit-already-saved-link = Ouvrir la facture
+supplier-invoices-edit-not-draft-notice = Cette facture n’est plus un brouillon : elle ne se modifie plus ici. Ouvrez-la pour voir son état.
+supplier-invoices-edit-not-draft-link = Ouvrir la facture
+supplier-invoices-edit-changed = Cette facture a été modifiée depuis son ouverture ; ouvrez la facture enregistrée pour comparer. Enregistrer remplacera ce qui est enregistré par votre saisie.
+supplier-invoices-edit-changed-link = Ouvrir la facture enregistrée
+supplier-invoices-edit-changed-fields = Champs qui diffèrent :
+supplier-invoices-edit-changed-field-number = N° du fournisseur
+supplier-invoices-edit-changed-field-project = Compte analytique
+supplier-invoices-edit-changed-field-iban = IBAN / QR-IBAN
+supplier-invoices-edit-changed-field-reference = Référence
+supplier-invoices-edit-changed-field-expected-amount = Montant attendu TTC
 supplier-invoices-back-to-invoice = Revenir à la facture
 supplier-invoices-updated = Brouillon enregistré.
 supplier-invoices-save-draft = Enregistrer le brouillon
@@ -4310,6 +4347,8 @@ accounts-groups-msg-parent-missing = Les comptes n'ont pas de parent commun : ch
 accounts-groups-msg-parent-has-entries = Le parent { $number } « { $name } » porte des écritures : choisissez un autre parent.
 accounts-groups-msg-number-bank-linked = Le compte { $number } « { $name } » est le compte du compte bancaire « { $bank } » : il reçoit des écritures automatiques et ne peut pas devenir un groupe. Saisissez un autre numéro.
 accounts-groups-msg-parent-bank-linked = Le parent { $number } « { $name } » est le compte du compte bancaire « { $bank } » : il ne peut pas devenir un groupe. Choisissez un autre parent.
+accounts-groups-msg-number-is-mirror = Le compte { $number } « { $name } » est le compte miroir de { $sources } : un compte miroir ne reçoit pas de sous-compte et ne peut pas devenir un groupe. Saisissez un autre numéro.
+accounts-groups-msg-parent-is-mirror = Le parent { $number } « { $name } » est le compte miroir de { $sources } : il ne peut pas recevoir de sous-compte. Choisissez un autre parent.
 accounts-groups-msg-root = Sans parent, le groupe sera une racine du plan.
 accounts-groups-msg-mixed-names = Ce groupe réunirait { $names } : leurs numéros ne suivent pas les dizaines. Décochez les comptes en trop, ou utilisez le mode « un seul groupe ».
 accounts-groups-msg-reuse-not-postable = Le compte { $number } « { $name } », sans écriture, deviendra le groupe et ne sera plus imputable.

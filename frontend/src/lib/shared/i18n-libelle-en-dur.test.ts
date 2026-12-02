@@ -524,7 +524,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **155 → 156**, `ecartee` **22**, relevés par la garde (« expected 178 to be 177 », `e73/73-1a/vitest-complet.log`).
 // **178 → 179** (revue P1 de la 73-1a, lot des LOW) : `missingAccountLabel`, l'appel `i18nMsg` unique du libellé d'un compte
 // introuvable, qui remplace `#<id>` ; `conforme` **156 → 157**, `ecartee` **22**, relevés par la garde (« expected 179 to be 178 »).
-const CANDIDATES_ATTENDUES = 179;
+// **+1** (Story 73-1c, #986, 2026-12-01) : `changedFieldLabel` (`SupplierInvoiceForm.svelte` : chaque branche délègue
+// à `i18nMsg`, aucun littéral). Fusion dans epic/73 (2026-12-02) : 179 + 1, valeur recomptée par la garde.
+const CANDIDATES_ATTENDUES = 180;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1041,7 +1043,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 157 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 158 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

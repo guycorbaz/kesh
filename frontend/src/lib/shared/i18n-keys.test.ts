@@ -1318,8 +1318,20 @@ const ATTENDU = {
 	// de taux après clôture, cinq de la page de modification d'une facture), relevé par la garde (« expected 3978 to be 3965 »).
 	// Revue P1 de la 64-1 (R1-7) : **3978 → 3979** (+1 : le message du changement de taux après une coupure).
 	// Fusion de la 0.20.1 (2026-11-28) : 3971 (49-2) + 14 (64-1, 3965 → 3979) = **3985**, relevé par la garde.
+	// Fusion de pr/46-rapports-groupes-v2 (ecf6cf835, main avec les Epics 39 et 40, garde de la 46-5) dans
+	// epic/55-navigation (2026-11-26) : les deux côtés gardés ; 3958 (pr/46) + 7 (Epic 55, 3789 → 3796 de son côté)
+	// = **3965**, confirmé par la garde (`kesh-gate-logs/s55-revue/fusion/gardes-1.log`).
+	// Branche pr/47-comptes-miroirs-v2 (l'Epic 47 reposé sur main à 0c44f7d1a, 2026-11-28) : **3972**, relevé par
+	// la garde (« expected 3972 to be 3965 », `kesh-gate-logs/s47-v2/garde-i18n-1.log`) = 3965 + les 7 sites de
+	// l'Epic 47 (5 de la 47-2, champ « Compte miroir » ; 2 de la 47-4, `MirrorOfNote.svelte`).
+	// **3974** (revue d'intégration P1 de la PR de l'Epic 47, M-2), relevé par la garde (« expected 3974 to be
+	// 3972 ») : + `accounts-groups-msg-number-is-mirror` et `accounts-groups-msg-parent-is-mirror` (`groups/messages.ts`).
+	// Fusion de la 0.20.1 (origin/main à 287deea33) dans pr/47-comptes-miroirs-v2 (2026-11-28) : les deux côtés gardés,
+	// 3985 (main) + 9 (Epic 47 : 3965 → 3974) = **3994**, relevé par la garde (`kesh-gate-logs/s47-v2/v0201/garde-i18n.log`).
 	// Reprise de la 0.20.1 (v0.20.1, 287deea33) dans epic/53-ecritures-justes (2026-11-28) : les deux côtés gardés ;
 	// 3985 (main) + 22 (Epic 53 et 63, de 3958 à 3980 de leur côté) = **4007**, à confirmer par la garde.
+	// Fusion de la 0.21.0 (origin/main à 6510735c1) dans pr/47-comptes-miroirs-v2 (2026-11-29) : les deux côtés gardés,
+	// 4007 (main) + 9 (Epic 47 : 3965 → 3974) = **4016**, à confirmer par la garde (`kesh-gate-logs/s47-v2/v0210/`).
 	// Story 58-4 (2026-11-28, #324, #861, #339) : **3985 → 4023** (+38, « expected 4023 to be 3985 ») —
 	// la coque +3 (placeholder, pied de page de `(app)` et d'onboarding) ; `JournalEntryForm` +1 (un site devient
 	// deux appels à clé littérale, `sitesNonResolus` inchangé) ; la liste des factures +32 (`<title>`, `h1`, bouton,
@@ -1336,7 +1348,10 @@ const ATTENDU = {
 	// `-reloaded`) et « oui »/« non » (`-yes`, `-no`) de la page `bank-accounts/+page.svelte`, chacun lu une fois.
 	// Revue P1 de la 73-1a (lot des LOW) : **4078 → 4079** (+1, « expected 4079 to be 4078 ») — `bank-accounts-labels-account-missing`
 	// (« (compte introuvable) », `missingAccountLabel`), qui remplace l'identifiant brut `#<id>`.
-	sitesTotal: 4079,
+	// Story 73-1c (#986) : +16 sur sa base (4080 → 4096, « expected 4096 to be 4080 »), les douze clés
+	// `supplier-invoices-edit-…` de l'édition d'un brouillon relu après un refus de version. Fusion dans
+	// epic/73 (2026-12-02) : 4079 (73-1a) + 25 = **4104**, relevé par la garde (« expected 4104 to be 4095 »).
+	sitesTotal: 4104,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
