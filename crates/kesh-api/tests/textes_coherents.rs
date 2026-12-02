@@ -778,6 +778,8 @@ fn les_replis_rust_suivent_le_catalogue() {
     const PAYS_IBAN: &[(&str, &str)] = &[("{ $pays }", "{pays}")];
     // Story 35-2b (#955, revue P1 B1) — le nombre de lignes du refus « trop de lignes ».
     const LIGNES: &[(&str, &str)] = &[("{ $count }", "{n}")];
+    // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil d'import bancaire.
+    const RAISON: &[(&str, &str)] = &[("{ $reason }", "{reason}")];
     // Story 49-4a (#1364) — les lignes demandées et offertes du refus à la validation.
     const BESOIN_PLACE: &[(&str, &str)] = &[("{ $besoin }", "{besoin}"), ("{ $place }", "{place}")];
     type Cles = &'static [(&'static str, usize, &'static [(&'static str, &'static str)])];
@@ -874,6 +876,8 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $line }", "{line}")],
                 ),
+                // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil.
+                ("bank-import-csv-errors-profile-invalid", 1, RAISON),
                 // Story 27-2 (#624) — le refus de devise, chemin CSV compris.
                 ("bank-import-errors-unsupported-currency", 1, &[]),
                 ("bank-import-csv-errors-mixed-currencies", 1, DEVISES),

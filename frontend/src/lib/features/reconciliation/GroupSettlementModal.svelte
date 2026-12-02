@@ -912,7 +912,7 @@
 				<dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1" aria-live="polite">
 					<dt>{i18nMsg('reconciliation-group-total-transaction', 'Montant du relevé')}</dt>
 					<dd class="text-right" data-testid="group-transaction-amount">
-						{decomposition ? formatUnits(decomposition.transaction) : proposal.transaction.amount}
+						{decomposition ? formatUnits(decomposition.transaction) : displayDue(proposal.transaction.amount.replace(/^-/, ''))}
 					</dd>
 					<dt>{i18nMsg('reconciliation-group-total-imputed', 'Total imputé')}</dt>
 					<dd class="text-right" data-testid="group-total-imputed">{totalText}</dd>

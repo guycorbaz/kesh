@@ -27,6 +27,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	// v0172-correctifs (#880) : date de la transaction en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -123,7 +124,8 @@
 		if (description.length > MAX_DESCRIPTION_LEN) {
 			return i18nMsg(
 				'reconciliation-manual-error-description-too-long',
-				`Description trop longue (max ${MAX_DESCRIPTION_LEN} caractères)`,
+				'Description trop longue (max { $max } caractères)',
+				{ max: MAX_DESCRIPTION_LEN },
 			);
 		}
 		return '';
@@ -176,7 +178,7 @@
 		{#if proposal}
 			<div class="text-sm text-text-muted">
 				<span data-testid="manual-match-tx-summary">
-					{formatSwissDate(proposal.transaction.bookingDate)} — {proposal.transaction.amount}
+					{formatSwissDate(proposal.transaction.bookingDate)} — {formatAmountString(proposal.transaction.amount)}
 					{proposal.transaction.currency}
 				</span>
 			</div>
@@ -202,7 +204,6 @@
 					id="manual-match-description"
 					data-testid="manual-match-description-input"
 					bind:value={description}
-					maxlength={MAX_DESCRIPTION_LEN}
 					placeholder={i18nMsg(
 						'reconciliation-manual-description-placeholder',
 						'Frais bancaires mai',

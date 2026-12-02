@@ -739,3 +739,40 @@ describe('LinkSettlementModal — transaction seule, en devise (Story 38-11d, AC
 		await waitFor(() => expect(mockApi.getLinkCandidates).toHaveBeenCalledWith(77));
 	});
 });
+
+// Story 71-2b (#1020) — les montants de la fenêtre de rattachement à deux décimales, en notation
+// suisse (le serveur normalise : `1450`, `612.3`).
+describe('LinkSettlementModal — montants à deux décimales (Story 71-2b, #1020)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('rappel de la transaction, montant et écart du règlement, écriture : deux décimales', async () => {
+		mockApi.getLinkCandidates.mockResolvedValue({
+			bankTransactionId: 42,
+			candidates: [{ ...candidate(1, '1234.5'), amount: '1450' }],
+		});
+		mockApi.getEntryCandidates.mockResolvedValue({
+			bankTransactionId: 42,
+			candidates: [entry(5, null, null, '1450')],
+		});
+		const { findAllByTestId, getByTestId, findByTestId } = mount(
+			vi.fn(),
+			vi.fn(),
+			proposal(42, '2026-06-18', '2026-06-18', '1450'),
+		);
+		const [radio] = await findAllByTestId('link-candidate-radio');
+		const ligne = radio.closest('tr') as HTMLElement;
+		// Colonnes à droite : montant, écart, puis les jours d'écart (« 2 », non monétaire).
+		const cellules = Array.from(ligne.querySelectorAll('td.text-right')).map((td) => td.textContent);
+		expect(cellules.slice(0, 2)).toEqual(['1’450.00', '1’234.50']);
+		expect((getByTestId('link-tx-summary').textContent ?? '').replace(/\s+/g, ' ')).toContain(
+			'1’450.00 CHF',
+		);
+		const [radioEcriture] = await findAllByTestId('entry-candidate-radio');
+		expect((radioEcriture.closest('tr') as HTMLElement).textContent).toContain('1’450.00 CHF');
+		await fireEvent.click(radio);
+		const warning = await findByTestId('link-gap-warning');
+		expect(warning.textContent).toContain('dépasse ce règlement de 1’234.50 CHF');
+	});
+});
