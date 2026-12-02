@@ -5374,6 +5374,7 @@ mod tests {
                 role: None,
                 currency: Some("EUR".into()),
                 balance_currency: Some(dec!(9)),
+                mirror_of: Vec::new(),
             });
         }
         bs
@@ -5398,6 +5399,7 @@ mod tests {
             role: None,
             currency: Some("EUR".into()),
             balance_currency: Some(dec!(9)),
+            mirror_of: Vec::new(),
         };
         let mut is_ = fixture_is(false);
         is_.revenues.extend((0..120).map(compte_eur));
