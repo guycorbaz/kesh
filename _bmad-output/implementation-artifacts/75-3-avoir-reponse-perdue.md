@@ -1,6 +1,6 @@
 # Story 75-3 : Avoir — une réponse perdue ne se rejoue pas à l'aveugle (#1357)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche rédigée le 2026-12-02 (Sonnet 5.5, `bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-75-3`, branche `story/75-3-avoir-reponse-perdue`, partie de `epic/75-corrections-jeudi` à **`36ecc85b5`** (elle-même partie de `main` à `34e48cb25`). **Tout le code cité est lu à `36ecc85b5`.** Epic : `planning-artifacts/epic-75-corrections-jeudi.md`. Clé `sprint-status.yaml` : `75-3-avoir-reponse-perdue`. Coupure : jeudi 2026-12-03 au soir, release du vendredi 2026-12-04. **Aucune migration.** -->
 
@@ -191,6 +191,20 @@ Passe **ciblée**, une seule lentille (cohérence de la remédiation P2 avec le 
 **Axes non exercés** : tout le reste de la fiche (AC1-AC3, AC5-AC9, tests rouges, mutations M1-M8, recette visuelle), le manuel PDF aplati (`pdftotext`), les textes DE/IT/EN des clés neuves, `README.md`, la branche 75-2, l'exécution de tests ou d'E2E (aucun code).
 
 **Statut** : aucun finding au-dessus de LOW ⇒ `ready-for-dev` (fiche et `sprint-status.yaml`). Réserve signalée à l'orchestrateur : la fiche prescrivait (§ *Validation P2*) une passe 3 **complète** (Opus) ; la passe ciblée ne se justifie que si la dernière remédiation ne touche pas de code de production, ce qui est le cas du commit `5953b5aab`. L'arbitrage revient à l'orchestrateur.
+
+## Dev Agent Record
+
+Développement (Sonnet 5.5), 2026-12-02. Journaux : `kesh-gate-logs/e75/75-3/` (`rouge.log`, `vert.log`, `mut/M*.log`, `front-final.log`, `check-final.log`, `i18n.log`, `manuel-aplati.txt`, `e2e.log`). Commits : tests rouges `613c31b49` ; correctif `0c5c420ef` ; manuel `46064a429` ; E2E `c52c7e8e4` puis `4757e0b72` (fonction dupliquée retirée).
+
+- **Étape 0** : `origin/story/75-2-facture-reponse-perdue` ne porte que la fiche (aucun helper partagé) : rien à importer, logique locale à la page. Prémisse de D3 rejouée : `status = 'cancelled'` n'est écrit que par `credit_notes.rs:843`.
+- **Test rouge** (`rouge.log`) : 13 rouges sur 14 (AC5 vert dès le départ). **Vert** : 14/14 (`vert.log`).
+- **Correctif** : `+page.svelte` — garde synchrone (D1), `creditNoteOutcome` (`known`/`verify`/`blocked`) et `rereadAfterCreditNote` (D2), branche `ILLEGAL_STATE_TRANSITION` par `code` (D6), avis `credit-note-unknown-outcome` selon le seul statut relu (D3) avec « Relire » (`credit-note-unknown-reread`), bouton « Créer un avoir » `disabled` si bloqué, retour à `known` à la réouverture ; `data-testid="invoice-view-credit-notes"` ajouté à « Voir les avoirs » (la garde `e2e-selecteurs-traduits` refusait un sélecteur sur le libellé) ; doc-comment d'`isSettlementOutcomeUnknown` complété.
+- **i18n** : quatre clés `credit-notes-unknown-*` dans les quatre locales, repli Svelte identique au fr-CH ; `sitesTotal` **4090 → 4095** (4 avis + « Relire », relevé par la garde). `cargo test -p kesh-i18n` : 43 passés. `lint-i18n-ownership` : PASS.
+- **Mutations** (Edit, restaurées par Edit, `git diff` vide, fichier touché) : M1 tuée (AC1), M2 tuée (12 rouges), M3 tuée (AC5 + test 25-4-a), M5 tuée (2), M6 tuée (AC4), M7 tuée (AC10), M8 tuée (AC3), M9 tuée (AC5), M10 tuée (AC4). **M4** (serveur, `credit_notes.rs:399`) tuée par `credit_note_refused_on_draft_invoice` (`credit_notes_repository.rs:240`) ; **écart avec la fiche** : `credit_note_refused_when_already_credited` (:323) **survit** à M4, car le refus de l'avoir déjà présent (l. 446) rattrape la facture annulée : AC6 se fige par :240 et :323 ensemble.
+- **Gates** : `npm run check` 0 erreur (`check-final.log`) ; Vitest complet 365 fichiers, 6499 tests verts (`front-final.log`) ; `cargo test -p kesh-i18n` vert. Manuel FR : `make user` compile, PDF aplati lu (`manuel-aplati.txt`), PDF non commité. Gate complet Rust et `gate-ci` : à l'orchestrateur (idefix).
+- **Manuel** : `keshnote` « Réponse perdue à la création d'un avoir » (`user-manual.tex`, § avoirs), trois avis, « Voir les avoirs », « Relire », blocage, 409, double clic.
+- **Grep du symptôme** : `createCreditNote(` un seul site hors tests (`+page.svelte`).
+- **E2E et captures** : voir ci-dessous.
 
 ## Change Log
 
