@@ -140,6 +140,8 @@ test("fiche facture : réponse d'avoir coupée après l'écriture, l'écran reli
 });
 
 test("captures de la recette visuelle (KESH_CAPTURE_DIR)", async ({ browser, page }) => {
+  // La relecture en échec rejoue ses GET une quinzaine de secondes : le délai par défaut ne suffit pas.
+  test.setTimeout(120_000);
   const dir = process.env.KESH_CAPTURE_DIR;
   test.skip(!dir, "KESH_CAPTURE_DIR non posé");
   const shot = (name: string) => page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
@@ -176,7 +178,14 @@ test("captures de la recette visuelle (KESH_CAPTURE_DIR)", async ({ browser, pag
   await openDialog(page, id);
   await page.route(`**/api/v1/invoices/${id}`, (route) => route.abort("connectionreset"));
   await page.getByTestId("invoice-credit-note-confirm").click();
-  await expect(page.getByTestId("credit-note-unknown-outcome")).toContainText("n’a pas pu être relue");
+  // Pendant la relecture (les GET sont rejoués une quinzaine de secondes) : texte neutre, jamais l'échec.
+  const avisRelecture = page.getByTestId("credit-note-unknown-outcome");
+  await expect(avisRelecture).toContainText("Relecture en cours");
+  await expect(avisRelecture).not.toContainText("n’a pas pu être relue");
+  await expect(page.getByTestId("invoice-credit-note-button")).toBeDisabled();
+  await shot("4a-relecture-en-cours");
+  // L'échec ne se dit qu'une fois la relecture finie.
+  await expect(avisRelecture).toContainText("n’a pas pu être relue", { timeout: 40_000 });
   await expect(page.getByTestId("invoice-credit-note-button")).toBeDisabled();
   await shot("4-relecture-en-echec");
   await page.unroute(`**/api/v1/invoices/${id}`);

@@ -114,7 +114,7 @@ Règle « toute règle visible s'écrit au manuel » : l'avis et le blocage sont
 
 ## Notes de version (pour l'assemblage du `CHANGELOG.md` par l'orchestrateur)
 
-*Corrigé* — « Fiche d'une facture : si la réponse à « Créer un avoir » se perd, l'écran relit la facture et dit si l'avoir a été créé, au lieu de laisser rejouer le geste ; un refus parce que la facture n'est plus validée la relit de même ; un double clic ne part plus deux fois (#1357). » **Aucune migration, aucune rupture d'API.** (Un second avoir n'a jamais pu être créé : le serveur le refusait ; le défaut était l'absence d'avertissement.)
+*Corrigé* — « Fiche d'une facture : si la réponse à « Créer un avoir » se perd, l'écran relit la facture et dit si l'avoir a été créé, au lieu de laisser rejouer le geste ; un refus parce que la facture n'est plus validée la relit de même ; un double clic ne part plus deux fois (#1357). » **Aucune migration, aucune rupture d'API.** (Le serveur refusait déjà un second avoir ; le défaut était l'absence d'avertissement.)
 
 ## Ressources réservées
 
