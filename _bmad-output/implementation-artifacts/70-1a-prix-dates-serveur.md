@@ -1,6 +1,6 @@
 # Story 70-1a : prix datés et type de produit — la migration, la règle et le serveur
 
-Status: drafted
+Status: ready-for-dev
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — décisions **D5** (prix datés, prix de la
 période facturée, pour tout produit), **D6** (type de produit, code texte, jamais un `ENUM`), **D8** (changement de
@@ -222,9 +222,9 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
    - `class_a_entries_are_no_ops_on_a_nominal_up_to_date_base` sème un article **avec** un historique de deux entrées
      (dont une datée d'un autre jour que `DATE(created_at)`) et vérifie `rows_affected == 0` **et** les deux entrées
      intactes (`CLIENT_FOUND_ROWS` : un rejeu sans la garde `NOT EXISTS` y échouerait sur la contrainte d'unicité) ;
-   - `full_import_report_mirrors_the_production_registry` (`admin_full_import_e2e.rs`, l. 1561) reste vrai : il
+   - `full_import_report_mirrors_the_production_registry` (`admin_full_import_e2e.rs`, l. 1563) reste vrai : il
      attend `REPLAYED_UNCONDITIONAL` et `rows_affected == 0` de chaque entrée de classe A sur une base à jour ;
-     contrôle au T0 que `seed_business` ne sème aucun article sans entrée (sinon, l'inscrire à AC-8) ;
+     contrôle au T0 qu'aucun semis ne crée d'article sans entrée : `admin_full_import_e2e.rs` ne mentionne ni `products` ni `product_prices` (vérifié en P4 : `seed_business` et `validated_invoice` n'en créent aucun) ; un futur semis d'article passe par le chemin qui écrit son entrée (AC-8) ;
    - **greper le symptôme** « le registre ne porte plus de classe A » (commentaires de `post_restore.rs` l. 213-217
      et de `post_restore_class_a.rs` l. 81-84) et les corriger dans le même patch.
 5. **Une sauvegarde de la v0.22.0 reste importable** (production : Guy garde ses `.keshbackup`). `product_prices` entre
@@ -375,8 +375,9 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
     - M6 la reprise date les entrées de `CURDATE()` → `migrations_upgrade_path` rouge ;
     - M7 l'entrée du registre `POST_RESTORE_BACKFILLS` retirée → test d'import d'AC-5 rouge (et
       `every_data_backfill_migration_is_triaged`) ; M7b la garde `NOT EXISTS` retirée de l'`INSERT` rejoué **et** de
-      sa source (copie de travail de la migration, jamais commitée : P8) → le cas « historique de deux entrées » d'AC-5
-      et le no-op d'AC-4 rouges (contrainte d'unicité) ;
+      sa source (copie de travail de la migration, jamais commitée : P8) → le no-op d'AC-4 rouge dans son cas
+      « historique de deux entrées » (contrainte d'unicité `uq_product_prices_product_date`, ou écart de
+      `rows_affected`) ;
     - M8 un code de type ajouté à `ProductType::ALL` sans libellé → garde d'AC-11 rouge ;
     - M9 une écriture de prix qui réécrit les `invoice_lines` des brouillons du produit (par le nom) → AC-9 rouge ;
     - M10 le filtre `company_id` retiré de la **seule** garde d'appartenance des routes de prix — le développeur la
@@ -587,6 +588,8 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
 - 2026-12-02 — validation P3 (Sonnet, contexte frais, adversariale) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW ; tous
   remédiés dans la fiche (§ Validation P3). Le MEDIUM naît de la remédiation P2-M7 (classe B → classe A) : à déclarer
   au Project Lead comme signal de recyclage faible. Statut maintenu `drafted` : une passe P4 est requise (Opus).
+- 2026-12-02 — validation P4 (Haiku, ciblée sur `c682998f7`, lentille « sauvegarde et rejeu ») : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 3 LOW, tous de texte, remédiés dans la fiche (§ Validation P4). Statut passé à `ready-for-dev`.
 
 ## Validation P1
 
@@ -735,6 +738,59 @@ production de test (`kesh-db`). **Recyclage** : P3-M1 naît du correctif de P2 (
 MEDIUM ; le signal du splitting préventif est donc **faible mais réel** pour la partie « sauvegarde et rejeu ». Il est
 à déclarer au Project Lead ; si la P4 rend encore un MEDIUM dans cette zone, extraire la migration, l'import et le rejeu
 en une story zéro. Statut maintenu **`drafted`**.
+
+## Validation P4
+
+*2026-12-02 — passe **ciblée** (une lentille : « la zone sauvegarde et rejeu est-elle complète ? »), en contexte
+frais, modèle **Haiku** (passe ciblée, après la P3 de Sonnet), sur le seul commit `c682998f7` (remédiation P3).
+Lecture seule au code ; aucun `cargo`, `sqlx`, `npm`, `docker` ni script du dépôt. Remédiation de la P3 contrôlée
+au texte : P3-M1 (tests de la machinerie de classe A), M7b (mutation), `full_import_report…`.*
+
+**Décompte** : CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 3 (3 findings, tous de texte).
+
+| Id | Sév. | Finding | Remédiation (où) |
+|---|---|---|---|
+| P4-L1 | LOW | citation `admin_full_import_e2e.rs` l. 1561 : la fonction `full_import_report_mirrors_the_production_registry` est à l. 1563 (attribut `#[sqlx::test]` l. 1562) | Tests de la machinerie de classe A, puce 3 |
+| P4-L2 | LOW | M7b attribue « le cas historique de deux entrées » à AC-5 : ce cas est dans le no-op de `post_restore_class_a.rs` (AC-4, puce 2) | Validation P3, M7b |
+| P4-L3 | LOW | « sinon, l'inscrire à AC-8 » : formule obscure ; vérifié, `seed_business` et `validated_invoice` ne créent aucun produit, donc la base est « à jour » au sens du test | Tests de la machinerie de classe A, puce 3 |
+
+**Réponses à la lentille** (au code, `grep -nF` cité) :
+
+1. *Entrée dans `class_a_entries()`* : la fiche le dit (« entre donc, sans qu'on l'y inscrive, dans
+   `class_a_entries()` ») ; le chaînage est au code, `post_restore_class_a.rs` l. 87-94 (`POST_RESTORE_BACKFILLS`
+   `.chain(RETIRED_BACKFILLS)`, filtre `Unconditional`). *Base sans article sans historique* : le test ne la
+   **trouve** pas, il la **sème** (deux articles en SQL brut, `created_at` ancien, AC-3) ; la fiche le dit. Le
+   test existant (l. 386-442) ne sème pas d'article : sans l'extension, `rows > 0` rougit pour l'entrée neuve,
+   comme la fiche l'annonce. Vérifié.
+2. *`full_import_report_mirrors_the_production_registry`* (l. 1563-1618) : la fiche dit ce qui change — rien
+   d'écrit en dur, l'entrée neuve entre dans `attendues` et s'attend en `REPLAYED_UNCONDITIONAL`, `rows_affected == 0`
+   sur une base à jour ; le contrôle T0 est désormais vérifié (`grep -nF products` et `product_prices` sur le
+   fichier : aucune occurrence). **Point à ne pas confondre** : ce test suit le registre, il ne détecte donc pas le
+   retrait d'une entrée (M7 se voit ailleurs, non relu en P4).
+3. *M7b* : le no-op d'AC-4 (l. 473-) sème un article avec deux entrées dont une sur `DATE(created_at)` (fiche
+   l. 222-224). Sans la garde `NOT EXISTS`, l'`INSERT` rejoué heurte `uq_product_prices_product_date` (erreur, rejeu
+   en `.expect`, test rouge) ; si l'entrée n'est pas sur ce jour, il compte une ligne (`rows_affected == 0` rouge).
+   **Rougit dans les deux cas** ; établi par lecture, non exécuté.
+4. *Autres énumérations du registre* (`grep -rnF` sur `crates/`) : `post_restore.rs` l. 893-1560 (triage, fenêtre,
+   verbatim, DDL, classe B), `admin_full_import_e2e.rs` l. 1573 et 1601 (couvert), `post_restore_class_a.rs` (couvert).
+   `post_restore_transactionality.rs` et `grouped_settlements.rs` n'énumèrent pas le registre (fixtures propres,
+   `RETIRED_BACKFILLS` seul pour M1) : rien à ajouter. **Aucun oubli** dans la fiche sur ce point.
+
+**Axes exercés** : (1) chaînage `class_a_entries()` et sa non-vacuité ; (2) `full_import_report…` et le T0 de
+semis ; (3) M7b contre le no-op d'AC-4 ; (4) énumérations de `POST_RESTORE_BACKFILLS`, `RETIRED_BACKFILLS`,
+`Unconditional` dans `crates/` ; (5) symptôme « le registre ne porte plus de classe A » (`post_restore.rs` l. 213-217,
+`post_restore_class_a.rs` l. 81-84 : les deux sites sont dans la fiche ; aucun autre trouvé) ; (6) citations de
+lignes de la fiche.
+
+**Axes non exercés** : aucune exécution (ni `cargo test`, ni gate) ; le corps de `replay_class_a` (l. 347-360 de
+`post_restore_class_a.rs`) n'est pas relu ; les tests de `post_restore.rs` l. 893-1560 ne sont pas lus un à un (seulement
+repérés) ; le test qui doit rougir au retrait d'une entrée (M7, « test d'import d'AC-5 ») n'est pas identifié ; la
+garde verbatim (`extract_statements_are_verbatim_substrings_of_source_migration`) n'est pas relue ; le manuel, l'i18n
+et le 70-1b ne sont pas dans la lentille.
+
+**Suite** : aucun MEDIUM dans la zone « sauvegarde et rejeu » : **pas de signal de recyclage** pour cette zone à
+cette passe. Statut passé à **`ready-for-dev`** (fiche et `sprint-status.yaml`). La passe P4 du commit `c682998f7`
+ne déclenche pas de passe de plus : les LOW sont de texte et corrigés sans passe (règle de clôture de boucle).
 
 ## Dev Agent Record
 

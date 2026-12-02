@@ -1424,7 +1424,7 @@ development_status:
   # Epic 70: Factures récurrentes (ouvert le 2026-11-29 ; release visée 2026-12-18 ; kickoff le 2026-12-02, branche reprise sur main à 34e48cb25)
   epic-70: in-progress  # 2026-12-02 kickoff : section de lancement au fichier d'epic ; six stories (à la borne) ; deux migrations annoncées (70-1a, 70-2) ; #223, #1832
   70-1-produits-types-et-prix-dates: split  # 2026-12-02 découpée en 70-1a et 70-1b (règle de splitting : six modules)
-  70-1a-prix-dates-serveur: drafted  # 2026-12-02 fiche rédigée, validation à venir ; #1832 : la migration (product_prices, product_type), règle du prix à une date, dépôt, import, routes
+  70-1a-prix-dates-serveur: ready-for-dev  # 2026-12-02 fiche validée (P1 à P4, P4 sans finding au-dessus de LOW) ; #1832 : la migration (product_prices, product_type), règle du prix à une date, dépôt, import, routes
   70-1b-prix-dates-ecrans: drafted  # 2026-12-02 fiche rédigée, validation à venir ; #1832 : écran du catalogue, prix à la date de la facture, manuel, recette visuelle ; dépend de la 70-1a
   70-2-contrats-recurrents: backlog  # #223
   70-3-lot-de-la-periode: backlog  # #223
