@@ -1,6 +1,6 @@
 # Story 75-1-pain001-arrondi : pain.001 — chaque montant émis et le `CtrlSum` justes au centime, `Σ InstdAmt = CtrlSum`
 
-Status: ready-for-dev  <!-- validation P1 (Opus) : 1 H / 4 M remédiés ; P2 (Sonnet) le 2026-12-02 : 0 finding au-dessus de LOW, 7 LOW remédiés -->
+Status: review  <!-- validation P1 (Opus) : 1 H / 4 M remédiés ; P2 (Sonnet) le 2026-12-02 : 0 finding au-dessus de LOW, 7 LOW remédiés ; développement le 2026-12-02 (Opus 5.5) -->
 
 *Fiche rédigée le 2026-12-02 (Sonnet 5.5), workflow `bmad-create-story`. Worktree `/home/gcorbaz/devel/kesh-75-1`, branche `story/75-1-pain001-arrondi`, partie de `epic/75-corrections-jeudi` (= `36ecc85b5`, qui descend de `main` = `34e48cb25`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-75-corrections-jeudi.md`. **Coupure : jeudi 2026-12-03 au soir** — n'entre que ce qui est clos (boucle de revue terminée, gate complet vert) ; le reste part à la release suivante. Sans migration. Issues : #1441 (P2), #822 (P3). Une même fonction, un même fichier : les deux issues se règlent ensemble (le fichier d'epic le prévoit), chacune avec son test rouge.*
 
@@ -236,7 +236,52 @@ Quatre : **(1)** `crates/kesh-payment` (code, tests) ; **(2)** `crates/kesh-db` 
 
 ## Dev Agent Record
 
-*(À remplir par le développeur : sortie du rouge sur `36ecc85b5`, journal des mutations M1 à M8, gates réellement exécutés, D1 tenue — ou variante D1-bis, seulement sur décision du Project Lead, citée.)*
+*Développement le 2026-12-02, `bmad-dev-story`, Opus 5.5, worktree `kesh-75-1`, base `kesh_751` (port 3751 réservé, non employé : aucun backend lancé). Journaux sous `kesh-gate-logs/751/`.*
+
+**Commits** : `d13ab41fb` (tests rouges), `aa08d97b4` (correctif, garde), `3b57e4454` (manuel FR, guide de l'API), puis le commit de cette fiche. Poussés sur `story/75-1-pain001-arrondi` à chaque étape.
+
+**D1 tenue** (pas de variante D1-bis) : `kesh_payment::pain001::instructed_amount` locale, `MidpointAwayFromZero`, zéro rendu `Decimal::ZERO` ; `crates/kesh-payment/Cargo.toml` et `Cargo.lock` inchangés. `amt` écrit `{:.2}` sur la valeur déjà arrondie ; plus aucun appel `round_dp(` dans `kesh-payment` (une seule mention, dans le doc-comment qui met en garde). D2 : un `Vec<Decimal>` arrondi une fois, passé à `write_tx`, sommé dans `CtrlSum`. D6 : `create_batch` somme `instructed_amount` (une ligne, `payment_batches.rs:240-243`).
+
+**Le rouge** (`kesh-gate-logs/751/rouge.log`, code de production de `0655fe6eb` = `36ecc85b5` pour le code) — 6 tests rouges, 2 verts hors sujet :
+- `un_montant_au_demi_centime_est_arrondi_loin_de_zero` : `left: ["10.00"]`, `right: ["10.01"]` ;
+- `le_ctrlsum_somme_les_montants_emis` : `left: ["0.02", "0.02"]`, `right: ["0.03", "0.03"]` ;
+- `somme_des_instdamt_relue_dans_le_xml_egale_ctrlsum` : `CtrlSum` `1301.03` contre `Σ InstdAmt` relue `1301.02` ;
+- `un_lot_de_500_lignes_au_demi_centime` ; `generate_pain001_xml_arrondit_les_montants_a_quatre_decimales` ; `un_lot_existant_garde_son_total` (`CtrlSum` `300.02` présent 0 fois au lieu de 2).
+Que le test de #822 reste rouge **avec le seul correctif de #1441** est établi par M2 ci-dessous (lignes justes, `CtrlSum` sur la somme brute : rouge).
+
+**Tests écrits** : dans `pain001/mod.rs` (`mod tests`) les quatre ci-dessus et `instructed_amount_rend_un_zero_sans_signe`, avec un extracteur de texte `textes(xml, balise)` indépendant du générateur ; dans `payment_batches_repository.rs` les deux tests d'intégration (AC 9, AC 11 ; facture forgée par `UPDATE supplier_invoices SET total_amount`) et la parité `le_montant_du_fichier_est_celui_de_l_ecran` (valeur, `to_string()`, `is_sign_negative()`, et texte de l'`InstdAmt` relu dans le XML contre `format_two_decimals`, sur 18 montants dont les négatifs, `±0.004`, `-0.0049`, `0`). Aucun `{:.2}` ni `{:.*}` dans les tests neufs de `src/`.
+
+**Mutations** (outil Edit, restauration par `git checkout -- <fichier>` puis `touch` ; journaux `mut-M<n>.log`) — toutes rouges :
+
+| Mutation | Tests rouges |
+|---|---|
+| M1 `round_dp(2)` dans `instructed_amount` | 8 : les quatre de `mod.rs`, le zéro sans signe, la parité, AC 9, AC 11 |
+| M2 `CtrlSum` = arrondi de la somme brute (lignes justes) | 5 : `le_ctrlsum…`, `somme_des_instdamt…`, 500 lignes, AC 9, AC 11 |
+| M3 `RoundingStrategy::ToZero` | 8 (mêmes que M1) **et** la garde, famille 2 : `kesh-payment/src/pain001/mod.rs : 1 au lieu de 0` (`mut-M3-garde.log`) |
+| M4 `MidpointTowardZero` | 8 (mêmes que M1) ; la garde ne le voit pas (angle mort assumé) |
+| M5 `CtrlSum` du `PmtInf` sur la somme brute, `GrpHdr` juste | 5 (mêmes que M2) |
+| M6 une ligne retirée du vecteur arrondi (`.skip(1)`), `NbOfTxs` = nombre de transactions | 14, dont `somme_des_instdamt…` sur l'assertion `NbOfTxs` (`["5","5"]` contre `["4","4"]`), `golden_file_matches`, `pain001_special_chars` |
+| M7 total du lot à la somme brute (`payment_batches.rs`) | `generate_pain001_xml_arrondit…` : `left: 300.0100`, `right: 300.02` |
+| M8 sans le zéro sans signe | 2 : `instructed_amount_rend_un_zero_sans_signe` et la parité, sur `to_string()` (`"0.00"` contre `"0"`, l'échelle) |
+
+Constat de M8 : ce qui distingue est l'**échelle** du zéro (`0.00` contre `0`), non le signe ; `{:.2}` d'un zéro négatif écrit `0.00` sans signe, si bien que le fichier n'écrit jamais `-0.00` même sous M8 (le cas `-0.004` du test XML reste vert sous M8). La promesse « zéro sans signe » est donc tenue par la valeur rendue et prouvée par `to_string()`.
+
+**XSD SIX** (`xmllint`, déjà installé ; `kesh-gate-logs/751/xsd/`) : un fichier tiré du fichier de référence, montants remplacés par des valeurs arrondies (`10.01`, `0.01`, `CtrlSum` `10.02`), **valide** contre `pain.001.001.09.ch.03.xsd` (`InstdAmt` : `fractionDigits 5`, `minInclusive 0`). ⚠️ **Hors story, préexistant** : les deux fichiers de référence **ne valident pas** contre ce XSD — `DbtrAgt/FinInstnId/Othr` n'est pas admis par le type restreint `_pain001_ch_2` (attendu : `BICFI`, `ClrSysMmbId` ou `LEI`). Pour la validation des montants, `Othr/NOTPROVIDED` a été remplacé dans la copie par un `BICFI` factice. Aucune issue trouvée (`gh issue list --state all` sur « pain.001 XSD », « DbtrAgt », « NOTPROVIDED », « pain.001 schéma », « pain001 validation ») : **issue demandée à l'orchestrateur**.
+
+**Garde** `arrondi_centime_garde.rs` : entrée `("kesh-payment/src/pain001/mod.rs", 1)` maintenue, commentaire réécrit ; angle mort `round_dp(` sans #1441 ; totaux `22` / `8` (`:155`, `:231`, `:241-242`) inchangés — verts au gate ciblé (5/5 tests du binaire, sondes positives comprises).
+
+**Manuel FR** (`user-manual.tex`) : § « Paiements par fichier pain.001 » (règle de l'arrondi, `CtrlSum`, total du lot, lot ancien ; la phrase « la banque peut refuser un lot » retirée) ; § `sec:facture-fournisseur-sous-centime` (« Ses livres sont justes » précisé pour le lot pain.001, renvoi à `sec:paiements-fournisseurs`). Compilé (`make -C docs/manual user`, 3 passes, aucune référence indéfinie, `kesh-gate-logs/751/manuel.log`), texte relu dans le PDF aplati, puis PDF restauré par `git checkout` : **aucun PDF commité**. `docs/api-external.md` : un paragraphe après `:828`.
+
+**Version nommée** : manuel et guide de l'API écrivent « depuis la v0.23.0 » — numéro **provisoire**, pris sur celui que d'autres passages de `api-external.md` donnent déjà à la release à venir ; à confirmer au tag (grep `0\.23\.0` dans ces deux fichiers).
+
+**Propagation** (grep) : `\b1441\b|#822\b` sur `crates docs website README.md` → seuls les sites neufs de la story et trois `1441` sans rapport (minutes de session) ; « au pair » → aucun site vivant qui décrive l'ancien comportement du fichier ; `round_dp(` dans `crates/kesh-payment` → le seul doc-comment ; « Ses livres sont justes » → la phrase précisée.
+
+**Gates réellement exécutés** :
+- gate ciblé au commit `3b57e4454` (code identique au dernier commit de code `aa08d97b4`), `kesh-gate-logs/751/gate-cible.log` : `cargo fmt --all -- --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ; `cargo nextest run` sur `binary(kesh_payment) | binary(pain001_special_chars) | binary(payment_batches_repository) | binary(arrondi_centime_garde) | binary(textes_coherents)` : **89/89** ;
+- auparavant, au correctif : `kesh-gate-logs/751/vert.log`, 44/44 sur `kesh_payment`, `pain001_special_chars`, `payment_batches_repository`.
+- **Non lancés ici** : gate complet (`gate-ci.sh`, exigé par l'exception `kesh-db` puisque `payment_batches.rs` change) et E2E complet — **à l'orchestrateur, sur idefix**. Frontend non touché.
+
+**Écarts** : aucun à la fiche, sauf l'emploi de `station-place` au lieu de `flock /tmp/station-heavy.lock` à partir de M1 (consigne du Project Lead du 2026-12-02 transmise en cours de route) ; les mutations M2 à M8 ont tourné sans le binaire `kesh-api` (seule M3 lance la garde), pour ne pas recompiler tous ses tests à chaque mutation.
 
 ## Change Log
 
@@ -244,3 +289,4 @@ Quatre : **(1)** `crates/kesh-payment` (code, tests) ; **(2)** `crates/kesh-db` 
 - 2026-12-02 : validation P1 (Opus 5.5) — 0 C / 1 H / 4 M / 4 L, remédiés dans la fiche (L3 : issue proposée). D1 réécrite (pas de dépendance à `kesh-core` sans décision du Project Lead), D6 (total du lot = total du fichier) et D7 (schéma `.09`) ajoutées, AC 11 ajouté, AC 6, 8, 9, 10 corrigés, M7 ajoutée. Statut `drafted` ; P2 complète en Sonnet à lancer.
 - 2026-12-02 : validation P2 (Sonnet 5.5, passe complète) — 0 C / 0 H / 0 M / 7 L, remédiés en un lot (parité sur le texte et le signe, M8, lot existant, audit, #1830, AC 9, XSD de référence). Tendance P1 → P2 : 0/1/4/4 → 0/0/0/7. Modèles : Opus 5.5 puis Sonnet 5.5. Aucun reclassement. Statut `ready-for-dev`.
 - 2026-12-02 : passe ciblée des LOW (Haiku 5.5, contexte frais, lentille unique, sur `1cadfdfcc` et `b60e5ede9`) — 0 C / 0 H / 0 M / 1 L, corrigé (grand livre `300.0100`, D6). Tendance P2 → ciblée : 0/0/0/7 → 0/0/0/1. Aucun reclassement. Statut `ready-for-dev` maintenu.
+- 2026-12-02 : développement (`bmad-dev-story`, Opus 5.5) — tests rouges `d13ab41fb`, correctif `aa08d97b4`, manuel et guide de l'API `3b57e4454` ; D1 tenue sans dépendance ; mutations M1 à M8 toutes rouges ; gate ciblé vert (fmt, clippy, 89/89) ; gate complet et E2E à l'orchestrateur. Statut `review`.
