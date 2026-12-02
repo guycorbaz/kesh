@@ -2748,6 +2748,44 @@ mod tests {
         }
     }
 
+    /// Story 76-6 (#763) : le refus nomme la position (en points de code, dans
+    /// le texte reçu) et le point de code du premier caractère fautif.
+    #[test]
+    fn description_refus_nomme_position_et_point_de_code() {
+        fn refus(saisie: &str) -> String {
+            match normalize_description(Some(saisie)) {
+                Err(AppError::Validation(m)) => m,
+                autre => panic!("{saisie:?} doit être refusée : {autre:?}"),
+            }
+        }
+        let m = refus("Épargne \u{F8FF}");
+        assert!(m.contains("position 9") && m.contains("U+F8FF"), "{m}");
+        let m = refus("  a\u{200B}");
+        assert!(m.contains("position 4") && m.contains("U+200B"), "{m}");
+        let m = refus("\n a\u{200B}");
+        assert!(m.contains("position 4") && m.contains("U+200B"), "{m}");
+        // Deux fautifs : le premier.
+        let m = refus("ab\u{200B}c\u{F8FF}");
+        assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
+        // Points de code, non signes visibles.
+        let m = refus("Épargne \u{2764}\u{FE0F}");
+        assert!(m.contains("position 10") && m.contains("U+FE0F"), "{m}");
+        let m = refus("E\u{0301}\u{200B}");
+        assert!(m.contains("position 3") && m.contains("U+200B"), "{m}");
+        assert_eq!(
+            normalize_description(Some("E\u{0301}")).unwrap().as_deref(),
+            Some("E\u{0301}")
+        );
+        // Non-régression : les caractères de bord rognés ne sont pas jugés.
+        assert_eq!(
+            normalize_description(Some("\nÉpargne\n")).unwrap().as_deref(),
+            Some("Épargne")
+        );
+        // Ordre : la longueur d'abord.
+        let long = format!("{}\u{200B}", "a".repeat(60));
+        assert!(refus(&long).contains("dépasser"), "{}", refus(&long));
+    }
+
     /// Story 32-8b0 (AC-04), non-régression : un emoji simple est admis dans
     /// une description, un emoji composé (sélecteur U+FE0F, liant U+200D) y est
     /// refusé — l'ancienne liste le tenait déjà.
