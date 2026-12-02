@@ -1,4 +1,4 @@
-# Story 77-1a : Guide de rédaction, gabarit de section, glossaire contrôlé et chapitre pilote de la facturation (#1507)
+# Story 77-1a : Guide de rédaction, gabarit de section, glossaire et chapitre pilote de la facturation (#1507)
 
 Status: drafted
 
@@ -15,6 +15,12 @@ est rédactionnelle (phrases, concepts, règles contre le code) ; celle de la 77
 démonstration, date figée, garde Rust). Les mêler fait recycler une validation sur deux lentilles. La 77-1a garde le
 chapitre pilote, pour que le Project Lead juge le texte sur pièce (D5) sans attendre l'outil de capture ; la 77-1b y
 ajoute les captures.*
+
+*Nouveau découpage du 2026-12-02 (Project Lead) : l'outillage de la mesure (script complet et testé, liste fermée en CI,
+contrôle automatique des versions et des issues, règles fines) part à la **77-1c** (`77-1c-outillage-langage-clair.md`).
+La 77-1a garde la rédaction : guide, gabarit, glossaire (dans l'annexe existante), chapitre pilote. Voir la section
+« Découpage du 2026-12-02 » ; les sections de validation P1 à P3 restent telles, pour l'historique, et lisent la fiche
+d'avant le découpage.*
 
 ## Story
 
@@ -98,146 +104,59 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   qui le dit (« Aucune règle propre à ce sujet. »), pour que la structure se contrôle. Le guide décrit aussi la forme
   du gabarit pour le guide de l'API (Markdown : `###` par partie ; la mise en œuvre y est une requête et sa réponse) et
   pour le manuel d'administration (la mise en œuvre y est une suite de commandes).
-- **F3 — Le glossaire** vit dans **un seul fichier source**, `docs/manual/fr/glossaire-comptable.tex`, fait d'entrées
-  `\keshterme{terme}{définition}{termes à éviter}` (macro définie dans `kesh-style.sty`, qui rend `\item[terme]
-  définition` dans l'environnement `description` de l'annexe ; les termes à éviter se séparent par `;`). L'annexe du
-  manuel utilisateur l'inclut par `\input{glossaire-comptable}` (la compilation se fait dans `docs/manual/fr/`, règle
-  `%.pdf` du `Makefile`) : le PDF affiche le terme et sa définition, pas la troisième colonne. Le script de contrôle lit
-  le même fichier. Pas de copie Markdown : une seule source (DRY). Les **33** entrées actuelles (`grep -c '\\item\['`
-  sur l'annexe, à `34e48cb25`) s'y reportent sans changer leur sens ni leur texte (leurs mentions de version restent
-  jusqu'à la 77-25, D17) ; la story ajoute celles du chapitre pilote. **Trois notions du pilote ont déjà leur entrée**
-  (validation P3) : `Avoir (note de crédit)`, `Échéance` et `QR Bill`. Elles ne se dédoublent pas (un terme par
-  notion, D2) : `Avoir` et `Échéance` gardent leur définition et reçoivent leur troisième colonne (« note de crédit »
-  passe en terme à éviter de « avoir », ou reste un synonyme annoncé, choix écrit au Dev Agent Record) ; l'entrée
-  `QR Bill` devient `QR-facture`, sa définition gardée, « QR Bill » passé en terme à éviter, et la définition de
-  `QR-IBAN` dit « QR-facture » au lieu de « QR Bill ». Ces trois ou quatre entrées sont les **seules** exceptions de la
-  comparaison « avant et après » de l'AC3, listées au Dev Agent Record avec leur texte avant et après. Chaque terme fr-CH égale le lemme de
+- **F3 — Le glossaire reste dans l'annexe existante du manuel utilisateur** (`\subsection{Glossaire comptable}`,
+  `user-manual.tex`), **sans nouveau fichier `.tex`** (décision de la fiche du 2026-12-02, au découpage ; voir
+  « Découpage du 2026-12-02 »). Chaque entrée devient `\keshterme{terme}{définition}{termes à éviter}` (macro définie
+  dans `kesh-style.sty`, qui rend `\item[terme] définition` dans l'environnement `description` de l'annexe ; les termes
+  à éviter se séparent par `;`) : le PDF affiche le terme et sa définition, pas la troisième colonne. Le script de
+  mesure lit l'annexe par son étiquette, que la story pose (`\label{sec:glossaire-comptable}`, neuve). Pas de copie
+  Markdown : une seule source (DRY). Les **33** entrées actuelles (`grep -c '\\item\['` sur l'annexe, à `34e48cb25`)
+  s'y reportent sans changer leur sens ni leur texte (leurs mentions de version restent jusqu'à la 77-25, D17) ; la
+  story ajoute celles du chapitre pilote. **Trois notions du pilote ont déjà leur entrée** (validation P3) : `Avoir
+  (note de crédit)`, `Échéance` et `QR Bill`. Elles ne se dédoublent pas (un terme par notion, D2) : `Avoir` et
+  `Échéance` gardent leur définition et reçoivent leur troisième colonne (« note de crédit » passe en terme à éviter de
+  « avoir », ou reste un synonyme annoncé, choix écrit au Dev Agent Record) ; l'entrée `QR Bill` devient `QR-facture`,
+  sa définition gardée, « QR Bill » passé en terme à éviter, et la définition de `QR-IBAN` dit « QR-facture » au lieu de
+  « QR Bill ». Ces trois ou quatre entrées sont les **seules** exceptions de la comparaison « avant et après » de l'AC3,
+  listées au Dev Agent Record avec leur texte avant et après. Chaque terme fr-CH égale le lemme de
   `docs/i18n-glossaire.md` et le libellé du catalogue fr-CH quand l'écran le nomme (le catalogue fr-CH dit
   « QR-facture » : 38 lignes, aucune « QR Bill » dans une valeur).
-  - **Trois conséquences du fichier neuf, à traiter dans la story** (validation P1) :
-    1. **`manuels_fr()`** (`crates/kesh-api/tests/textes_coherents.rs`, lignes 48 à 74) exige que `docs/manual/fr`
-       porte **exactement** trois `.tex`, chacun avec `\begin{document}` : un quatrième fichier fait rougir toutes les
-       gardes qui l'appellent (G2, G4-bis, G4-ter, G18, G20…). La story change la garde : une liste fermée des
-       **fragments inclus** (le glossaire), lus et rendus avec les manuels, sans l'exigence de `\begin{document}`, et
-       une assertion positive sur leur contenu (au moins N entrées `\keshterme`). Le texte du glossaire reste ainsi
-       sous les gardes qui le lisaient dans `user-manual.tex`. Une garde change : **gate complet** (§ Gates).
-       **Mais `manuels_fr()` ne suffit pas** (validation P2) : plusieurs gardes nomment `user-manual.tex` **en dur** ou
-       portent leur propre liste de fichiers, et le glossaire en sortirait. Sites à `34e48cb25`, à traiter un par un :
-       la table de G4-bis (`fichiers`, ligne 472 : numéros de compte cités en exemple) et `G25_DOCUMENTS` (ligne 2761 :
-       « compte analytique », jamais « projet ») **reçoivent le glossaire** ; les autres sites
-       (`aucun_renvoi_au_menu_reglages` positif, G12, listes d'exceptions de G18, positives des lignes 1677, 3231 et
-       3841) ne lisent que des phrases du corps du manuel : l'agent le **relit au code** et l'écrit au Dev Agent Record
-       (`grep -n 'user-manual.tex' crates/kesh-api/tests/textes_coherents.rs` : 20 lignes, dont 15 sites de code et 5 commentaires ou messages). Une sonde rouge par garde
-       élargie (un « projet » au sens analytique, un numéro de compte faux, posés dans une copie du glossaire).
-       **L'assertion positive de G25 ne convient pas au glossaire** (validation P3) : G25 exige de chaque document
-       `texte.lines().count() > 100` (`textes_coherents.rs:3224`, « lu à vide ») ; le glossaire, une entrée par ligne,
-       en compte une cinquantaine (33 entrées à `34e48cb25`, plus celles du pilote) et ferait rougir G25 sans défaut. La
-       garde reçoit pour le glossaire **sa propre preuve de lecture** — au moins N entrées `\keshterme` (N = effectif
-       recompté du fichier livré) —, et le seuil de 100 lignes reste tel quel pour les cinq autres documents : on ne
-       l'abaisse pas pour tous. La sonde rouge de cette preuve (un glossaire vidé de ses entrées) s'écrit au Dev Agent
-       Record.
-       **La troisième colonne ne porte aucun terme qu'une garde interdit** (validation P3) : le glossaire sera lu par
-       les gardes négatives de `manuels_fr()` (G2 « Réglages », G5 « dossier surveillé », G20, et G4 « Sterchi »,
-       « KMU »), par G25 (« projet », toute casse) et par G26 (noms de tiers). Un tel terme écrit comme « à éviter » les
-       ferait rougir. Il ne s'y écrit donc pas : le guide (AC1, point 4) dit que ces termes sont interdits par la garde
-       qu'il nomme, et la garde suffit à le contrôler. Aucune entrée du pilote (AC3) n'en appelle à `34e48cb25`.
-       **Inventaire clos** des sites de `textes_coherents.rs` qui nomment un fichier du manuel en dur, et de leur sort :
-       tableau de la section « Validation P3 » ;
-    2. le `Makefile` ne connaît comme dépendances que le `.tex` principal et `shared/kesh-style.sty` : le glossaire
-       s'ajoute par **une ligne de dépendance seule** (`fr/user-manual.pdf: fr/glossaire-comptable.tex`), **sans
-       toucher à la règle générique `%.pdf`** dont la recette lit `$<` (avec une règle implicite, `$<` reste le
-       premier prérequis de la règle implicite : le `.tex` du manuel), sans quoi `make user` dit « à jour » après une
-       modification du seul glossaire ; la recette de l'AC2 le prouve (toucher le seul glossaire, `make user`
-       recompile) ;
-    3. le **manuel d'administration** a son propre `\subsection{Glossaire}` (`admin-manual.tex:4535`, 13 entrées), qui
+  - **Conséquences du choix de l'annexe**, à contrôler par la story :
+    1. **Aucune garde de `textes_coherents.rs` ne change.** Le glossaire reste dans `user-manual.tex` : `manuels_fr()`
+       (qui exige trois `.tex` portant chacun `\begin{document}`), G4-bis (numéros de compte en exemple), G25
+       (« compte analytique », jamais « projet » ; seuil de 100 lignes par document) et les 15 sites qui nomment
+       `user-manual.tex` en dur le lisent comme avant. L'agent le **vérifie** (`grep -n 'user-manual.tex'
+       crates/kesh-api/tests/textes_coherents.rs`, 20 lignes à `34e48cb25`) et l'écrit au Dev Agent Record. **Le
+       changement de ces gardes si le glossaire devient un jour un fichier à part passe à la 77-1c** (C3 de cette fiche).
+    2. **Le `Makefile` ne change pas** : l'annexe est dans le `.tex` principal, déjà dépendance de
+       `fr/user-manual.pdf`.
+    3. **La troisième colonne ne porte aucun terme qu'une garde interdit** (validation P3) : l'annexe est lue par les
+       gardes négatives de `manuels_fr()` (G2 « Réglages », G5 « dossier surveillé », G20, et G4 « Sterchi », « KMU »),
+       par G25 (« projet », toute casse) et par G26 (noms de tiers). Un tel terme écrit comme « à éviter » les ferait
+       rougir. Il ne s'y écrit donc pas : le guide (AC1, point 4) dit que ces termes sont interdits par la garde qu'il
+       nomme, et la garde suffit à le contrôler. Aucune entrée du pilote (AC3) n'en appelle à `34e48cb25`.
+    4. Le **manuel d'administration** a son propre `\subsection{Glossaire}` (`admin-manual.tex:4535`, 13 entrées), qui
        répète deux notions du glossaire comptable : « Journal d'audit (angl. audit log) » et « QR Bill ». Ce second
        glossaire reste hors de la story (annexes : 77-25, D14) ; l'écart (« QR Bill » contre « QR-facture ») s'écrit au
        Dev Agent Record et se règle à la 77-25.
-- **F4 — La mesure** : un script `scripts/langage-clair.py` (Python 3, bibliothèque standard seule, lancé par
-  `python3 -I`), quatre commandes :
-  - `mesure <fichier> [--section <étiquette>]` : découpe en phrases (règles ci-dessous), compte les mots, rend le
-    nombre de phrases, la médiane, le maximum, **chaque phrase au-dessus du seuil et chaque paragraphe de plus de cinq
-    phrases, avec sa ligne** ;
-  - `glossaire <fichier> [--section <étiquette>]` : chaque terme à éviter trouvé, avec sa ligne et le terme retenu ;
-  - `structure <fichier> --section <étiquette>` : chaque `\subsection` du chapitre porte les trois parties, dans
-    l'ordre ;
-  - `ci` : les trois contrôles sur chaque chapitre de la liste fermée (D16), et rien d'autre.
-
-  Code de sortie non nul dès qu'une phrase dépasse le seuil, qu'un paragraphe dépasse cinq phrases, qu'un terme à
-  éviter paraît ou qu'une partie manque, dans la portée demandée. **La CI lance le script** (décision du Project Lead
-  du 2026-12-02, D16) sur la seule liste fermée des chapitres réécrits ; cette story y inscrit le chapitre pilote.
-
-  **Ce que le script mesure, défini pour ne bloquer ni trop ni trop peu** (validation P1) :
-  - **Unité de phrase.** Une phrase se termine par `.`, `!` ou `?` (le deux-points et le point-virgule ne la coupent
-    pas) ; elle se termine aussi, sans ponctuation, à chaque `\item`, **au début** et à la fin d'un environnement de
-    liste ou d'encadré (`\begin{itemize}`, `enumerate`, `description`, `keshetapes`, `keshnote`, `keshwarning`,
-    `keshtip`), à une ligne vide, à chaque cellule de tableau (`&` **non échappé** : `\&` est du texte, « Müller \& Söhne », ligne 1871 ; `\\`) et à chaque titre (validation P2 : sans le
-    **début** d'environnement, l'amorce d'une liste, « Le refus nomme son motif~: », se collait au premier item,
-    souvent long, et le script rougissait à tort). **Le texte hors mots** : toute séquence de contrôle sans argument
-    de texte (`\keshAttention\ `, `\faLightbulb\ `, `\medskip`, `\noindent`, `\S`, `\,`, `\ `) se retire avant le
-    décompte, et le titre d'un encadré, `[title={\faLightbulb\ …}]`, est lu **accolades imbriquées comprises** (un
-    analyseur d'accolades, non une expression régulière non gourmande). Les titres (`\section`, `\subsection`, `\subsubsection`, `\paragraph{…}`,
-    titre facultatif d'un encadré) ne sont pas des phrases. Sans cette règle, une liste d'items sans point se lirait
-    comme une seule phrase géante.
-  - **Ce qui ne coupe pas une phrase** : une liste fermée d'abréviations (`p.~ex.`, `ex.`, `cf.`, `art.`, `Art.`,
-    `al.`, `ch.`, `env.`, `etc.` suivi d'une minuscule, `S~4.1.1`, `n\textsuperscript{o}`) ; un point entre deux
-    chiffres (`2.6\%`, `4'950.00`, `0.17.5`) ; `\ldots`, `...` suivis d'une minuscule.
-  - **Ce qui compte pour un mot** : une suite séparée par des blancs (l'espace insécable `~` est un blanc), après retrait des commandes de mise en forme
-    (`\textbf`, `\emph`… dépliées) ; `l'exercice` compte un mot ; `---`, `--` et la ponctuation isolée, zéro.
-    **Comptent pour un seul mot** : le contenu d'un `\texttt`, `\keshcommand`, `\keshpath`, `\keshkey`, `\url`,
-    `\href` (son texte), une formule `$…$`, un renvoi `\S\ref{…}` et **une citation d'un message de l'écran entre
-    guillemets** `«~…~»` (l'utilisateur ne peut pas la raccourcir ; sa ponctuation interne ne coupe pas). Les guillemets
-    se lisent **avec leur profondeur**, comme les accolades (validation P3) : le pilote en imbrique deux fois, ligne 1871
-    (« «~La localité … refusé par la QR-facture~: «~–~» (U+2013). Corrigez …~» » et « «~Le pays de l'entreprise
-    («~SU~») …~» ») ; une expression non gourmande fermerait la citation au guillemet intérieur et couperait la suite.
-    **Angle mort assumé** (validation P2) : le script ne peut pas savoir qu'un texte entre guillemets est bien un
-    message de l'écran ; une longue phrase d'explication mise entre guillemets passerait pour un mot. Le guide
-    **réserve les guillemets aux textes de l'écran** (AC1, règle 8), et la revue le relit (règle « relue », AC1
-    point 12) ; un test du script borne seulement la forme (guillemets non appariés = erreur de lecture).
-  - **Exclus de la mesure** : `lstlisting`, `verbatim`, les commentaires `%`, les arguments de `\label`, `\ref`,
-    `\input`, `\includegraphics`, et le **nom de fichier** de `\keshscreenshot` ; sa **légende** (dernier argument) se
-    mesure comme une phrase à part (validation P3 : la 77-1b, AC3, s'appuie sur cette mesure ; exclue, une légende
-    échapperait au guide). Les **tableaux se mesurent cellule par cellule** (la partie (c)
-    range ses règles en tableau : les exclure les soustrairait à la mesure).
-  - **Seuils** : 20 mots pour chaque item de l'environnement `keshetapes` (une étape) ; 25 partout ailleurs ;
-    **cinq phrases au plus par paragraphe** (D19), un paragraphe étant un bloc entre deux lignes vides hors des listes,
-    ou un `\item`.
-  - **Glossaire** : recherche d'un terme à éviter insensible à la casse, aux bornes de mot, au singulier et au pluriel
-    (`s`/`x` final) ; mêmes exclusions que la mesure, plus le fichier du glossaire lui-même.
-  - **Structure** : le chapitre va du `\section` à la `\section` suivante ; un texte d'introduction avant la première
-    `\subsection` est admis (trois phrases au plus) ; chaque `\subsection` porte `\keshconcept`, `\keshmiseenoeuvre` et
-    `\keshregles`, dans cet ordre, une fois chacun ; un `\subsubsection` y est une erreur (les parties occupent ce
-    niveau), de même qu'un `\paragraph{…}` (titre en continu, que le pilote emploie **sept fois** à `34e48cb25`, lignes
-    1772, 1774, 1776, 1871, 2189, 2203 et 2209) ; un `\keshscreenshot` hors de la partie (b) est une erreur (D11).
-  - **La liste fermée et les exceptions** vivent dans **un seul fichier de données**, `docs/manual/langage-clair.toml`
-    (lu par `tomllib`, bibliothèque standard) : la liste des chapitres contrôlés, chacun par son **étiquette**, et les
-    exceptions (fichier, étiquette, début de la phrase, raison). Le guide renvoie à ce fichier, sans le recopier. Une
-    entrée se retire seulement par décision écrite au Change Log de la story qui la retire.
+- **F4 — La mesure est un simple outil** (découpage du 2026-12-02) : un script `scripts/langage-clair.py` (Python 3,
+  bibliothèque standard seule, lancé par `python3 -I`), avec les commandes `mesure`, `glossaire` et `structure` et les
+  règles de base (seuil de 25 mots par phrase, 20 par étape, cinq phrases par paragraphe, termes à éviter, parties
+  présentes), **sans CI, sans garde, sans fichier de données ni suite de tests**. Il sert à écrire le chapitre pilote :
+  les chiffres **avant** et **après** (nombre de phrases, médiane, maximum, phrases au-dessus du seuil) s'écrivent au
+  Dev Agent Record. **Le script complet et testé, le fichier `docs/manual/langage-clair.toml`, l'étape de CI et les
+  règles de mesure fines** (listes, séquences de contrôle, accolades imbriquées, guillemets, légende de capture)
+  sont ceux de la **77-1c**, qui part de cette story fusionnée. Les phrases que le script de base compte à tort
+  (listes, abréviations, citations) se **relisent à la main** et se notent au Dev Agent Record, sans bloquer.
+  *Le texte de la fiche d'avant le découpage, qui décrivait ces règles, est repris dans la 77-1c (C1 à C5) et reste lu
+  dans les sections de validation ci-dessous.*
   - **Identification du chapitre** : par étiquette, jamais par titre (le titre du pilote change, F5). Le
     `\section{Facturation QR Bill}` n'a **aucune** étiquette à `34e48cb25` : la réécriture lui en pose une,
-    `\label{sec:facturation}` (neuve, sans effet sur les renvois existants).
-  - **Markdown** : le guide de l'API (`docs/api-external.md`) n'entre qu'à la 77-26. Dans cette story, le script
-    **refuse** un fichier `.md` avec un message clair (« Markdown pris en charge à partir de la story 77-26 ») : aucun
-    code non testé.
-  - **Le branchement en CI** : une étape au **début** du job `backend` de `.github/workflows/ci.yml` (job requis pour la
-    fusion ; l'étape tourne avant la compilation, pour échouer tôt), qui lance `bash scripts/tests/langage-clair.test.sh`
-    puis `python3 -I scripts/langage-clair.py ci` (contrôle des seuls chapitres de la liste). `docs/ci.md` décrit
-    l'étape et la commande locale à lancer avant un push qui touche un chapitre de la liste. Cette commande locale
-    entrera au `CLAUDE.md` par l'orchestrateur (D18) : la story le signale au Dev Agent Record, sans écrire `CLAUDE.md`.
-    `scripts/gate-ci.sh` ne rejoue que `cargo test` : il n'a pas à changer.
-
-  **Tests** : `scripts/tests/langage-clair.test.sh`, sur des fixtures écrites pour eux, chaque cas vu rouge : une phrase à
-  25 et à 26 mots ; une étape `keshetapes` à 20 et à 21 mots ; un paragraphe de cinq et de six phrases ; une liste
-  d'items sans point (chaque item mesuré seul) ; chaque abréviation de la liste fermée ; un nombre décimal ; une citation
-  «~…~» de 40 mots dans une phrase de 10 ; une formule `$\uparrow$` ; un `\texttt{NUMBER\_FORMAT\_\allowbreak
-  UNRENDERABLE}` ; l'amorce d'une liste (« … cas suivants~: » puis `\begin{itemize}`) comptée à part du premier item ;
-  un `\keshAttention\ ` et un `\faLightbulb\ ` sans effet sur le décompte ; un `[title={\faLightbulb\ …}]` à accolades
-  imbriquées ; un tableau dont une cellule dépasse le seuil ; un `lstlisting` ignoré ; un commentaire `%` ignoré ;
-  un terme à éviter dans un `\texttt` ignoré, au pluriel trouvé ; une sous-section sans partie (c) ; une capture en
-  partie (a) ; une exception du fichier de données qui lève un dépassement, et une exception orpheline (sa phrase
-  n'existe plus) qui fait échouer ; un fichier `.md` refusé ; une citation à guillemets imbriqués comptée pour un mot ;
-  un `\&` qui ne coupe pas la phrase ; une légende de `\keshscreenshot` de 26 mots trouvée, son nom de fichier ignoré
-  (validation P3).
+    `\label{sec:facturation}` (neuve, sans effet sur les renvois existants), que la 77-1c emploie.
+  - **Structure vérifiée par la commande `structure`** : chaque `\subsection` porte `\keshconcept`, `\keshmiseenoeuvre` et
+    `\keshregles`, dans cet ordre, une fois chacun ; ni `\subsubsection` ni `\paragraph{…}` (le pilote emploie ce
+    dernier **sept fois** à `34e48cb25`, lignes 1772, 1774, 1776, 1871, 2189, 2203 et 2209 : titres en continu à
+    remplacer) ; un `\keshscreenshot` hors de la partie (b) est une erreur (D11).
 - **F5 — Le pilote** se réécrit en place, dans `user-manual.tex`, entre les mêmes bornes. Structure proposée (un concept
   par sous-section ; l'agent la confirme ou l'ajuste à l'étape 0, et l'écrit au Dev Agent Record) :
   1. La facture client et ses états (brouillon, validée, payée ; « Partiellement payée » à l'écran) ;
@@ -361,26 +280,24 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   commentaire ; `docs/manual/shared/gabarit-section.tex` montre une section complète et se compile seul ; `make user`,
   `make admin` et `make brochure` compilent sans erreur. Aucune autre section des manuels ne change de rendu (hors
   #1782, le pilote et l'annexe du glossaire, dont le texte rendu reste le même).
-- **AC3 — Glossaire.** `docs/manual/fr/glossaire-comptable.tex` porte les 33 entrées actuelles, plus chaque notion du
-  chapitre pilote (au moins : facture, brouillon, valider, dévalider, avoir, rappel, frais de rappel, règlement, reste
-  dû, solder, échéance, échéancier, QR-facture, PDF figé, débiteur, numéro de client, compte de produit), chacune avec
-  ses termes à éviter. L'annexe du manuel utilisateur l'inclut par `\input` et rend les mêmes définitions qu'avant pour
-  les 33 entrées (comparaison du texte de l'annexe, PDF aplati, avant et après), hors les seules exceptions listées
-  par F3 (`Avoir`, `Échéance`, `QR Bill` devenu `QR-facture`, `QR-IBAN`) : aucune notion n'a deux entrées. Chaque terme fr-CH concorde avec
-  `docs/i18n-glossaire.md` ; un écart s'écrit au Dev Agent Record. `manuels_fr()` lit le glossaire comme fragment inclus
-  (F3, conséquence 1), et le `Makefile` le compte en dépendance (conséquence 2).
-- **AC4 — Script.** `scripts/langage-clair.py` rend les quatre commandes de F4 ; `bash scripts/tests/langage-clair.test.sh`
-  passe, et **chaque cas de test a été vu rouge** (le seuil changé à 26, l'exclusion des listings retirée…), consigné.
+- **AC3 — Glossaire.** L'annexe `\subsection{Glossaire comptable}` du manuel utilisateur (étiquette
+  `sec:glossaire-comptable`) porte les 33 entrées actuelles, plus chaque notion du chapitre pilote (au moins : facture,
+  brouillon, valider, dévalider, avoir, rappel, frais de rappel, règlement, reste dû, solder, échéance, échéancier,
+  QR-facture, PDF figé, débiteur, numéro de client, compte de produit), chacune en `\keshterme` avec ses termes à
+  éviter. **Aucun nouveau fichier `.tex`.** Le PDF rend les mêmes définitions qu'avant pour les 33 entrées (comparaison
+  du texte de l'annexe, PDF aplati, avant et après), hors les seules exceptions listées par F3 (`Avoir`, `Échéance`,
+  `QR Bill` devenu `QR-facture`, `QR-IBAN`) : aucune notion n'a deux entrées. Chaque terme fr-CH concorde avec
+  `docs/i18n-glossaire.md` ; un écart s'écrit au Dev Agent Record.
+- **AC4 — Mesure du pilote, outil seul.** `scripts/langage-clair.py` (F4, règles de base) mesure le chapitre avant et
+  après la réécriture ; **les chiffres avant et après** (phrases, médiane, maximum, phrases au-dessus de 25 mots,
+  paragraphes de plus de cinq phrases) **sont au Dev Agent Record**, avec la commande. Pas de CI, pas de garde, pas de
+  suite de tests du script : ils sont à la 77-1c.
 - **AC5 — Le pilote mesuré.** Sur le chapitre réécrit : `mesure` ne rend **aucune** phrase au-dessus du seuil ni aucun
   paragraphe de plus de cinq phrases, `glossaire` **aucun** terme à éviter, `structure` **aucune** partie manquante ni
-  capture hors de la partie (b). Toute exception se déclare dans `docs/manual/langage-clair.toml`, avec sa raison
-  (F4) ; une citation de l'écran entre guillemets n'en demande pas, puisqu'elle compte pour un mot.
-- **AC14 — La mesure en CI** (D16). `docs/manual/langage-clair.toml` liste le seul chapitre `sec:facturation` ;
-  l'étape du job `backend` lance les tests du script puis `langage-clair.py ci` ; `docs/ci.md` la décrit. Preuve au
-  Dev Agent Record : `python3 -I scripts/langage-clair.py ci` vert sur la branche, et rouge quand une phrase de 30 mots
-  est ajoutée au pilote dans une copie de travail (puis retirée) ; une phrase de 30 mots ajoutée à un **autre**
-  chapitre ne le fait pas rougir.
-- **AC15 — Issues et versions retirées** (D17, F7 ; validation P2). Sur le chapitre réécrit : `grep -c '\\#[0-9]'` rend
+  capture hors de la partie (b). Un faux positif du script de base (liste, abréviation, citation de l'écran) se relit
+  à la main et se note au Dev Agent Record ; la 77-1c fixera les exceptions déclarées.
+- **AC15 — Issues et versions retirées** (D17, F7 ; validation P2). **Contrôlé à la main dans cette story** (commandes
+  ci-dessous, résultats au Dev Agent Record) ; le contrôle automatique en CI est celui de la 77-1c. Sur le chapitre réécrit : `grep -c '\\#[0-9]'` rend
   **0** (les 10 numéros d'issue de `34e48cb25` sont retirés, quatre limites citées par leur issue passées en partie (c)
   sans numéro) ; `grep -oE '(version|la|Kesh|vers)[~ ]+(\\textbf\{)?v?[0-9]+\.[0-9]+(\.[0-9]+)?'` (F7 ; **42** à
   `34e48cb25`) ne rend que les mentions qui **conditionnent une règle** (F7), **chacune listée** au Dev Agent Record
@@ -400,13 +317,13 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   ni « Rerun » à la dernière passe ; le PDF aplati ne contient pas « ?? ». Les renvois des autres chapitres vers le
   pilote lisent encore juste (une phrase qui renvoie à « l'encadré *Avoir ou dévalidation ?* » nomme un élément qui
   existe).
-- **AC9 — Gardes vertes.** Le **gate complet** passe (une garde change, F3). Les binaires qui lisent les manuels sont
-  nommés pour le gate ciblé : `textes_coherents` et `configuration_transmise` (kesh-api ; le second lit tous les `.tex`
-  de `docs/manual/fr`, glossaire compris), `audit_route_registry` et `mcp_matrice_manuel` (manuel d'administration :
-  style commun seul), et le test `le_manuel_cite_les_taux_poses_par_kesh` (kesh-db, `vat_rates.rs`, qui lit lui aussi
-  tous les `.tex` et dont la ligne `\textbf{Taux TVA}`, ligne 1704, est hors du pilote). Points connus :
-  - **`manuels_fr()`** : changée pour lire le glossaire comme fragment inclus (F3) ; sa sonde rouge (un `.tex` non
-    déclaré dans `docs/manual/fr`) reste rouge, vue au Dev Agent Record ;
+- **AC9 — Gardes vertes, sans les changer.** Aucune garde ne change (F3, conséquence 1) : les **gardes existantes de
+  `textes_coherents.rs` restent vertes**. Les binaires qui lisent les manuels sont nommés pour le gate ciblé :
+  `textes_coherents` et `configuration_transmise` (kesh-api ; le second lit tous les `.tex` de `docs/manual/fr`),
+  `audit_route_registry` et `mcp_matrice_manuel` (manuel d'administration : style commun seul), et le test
+  `le_manuel_cite_les_taux_poses_par_kesh` (kesh-db, `vat_rates.rs`, qui lit lui aussi tous les `.tex` et dont la ligne
+  `\textbf{Taux TVA}`, ligne 1704, est hors du pilote). Points connus :
+  - **`manuels_fr()`** : inchangée ; `docs/manual/fr` garde ses trois `.tex` (aucun fichier neuf) ;
   - **G12** compte « en commençant par le plus récent » sur `user-manual.tex` normalisé : **11** occurrences à la base
     (lignes 950, 1206, 1285, 2122, 2130, 2664, 2779, 2904, 4350, 4360, 5750 ; relevé de la validation P1), **7**
     exigées ; **deux** sont dans le pilote (2122-2123 et 2130). Hors du pilote, il en reste neuf : la réécriture n'est
@@ -414,15 +331,15 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
     seuil de 7 s'approchera à mesure que les chapitres suivants se réécrivent (neuf occurrences hors du pilote ; si
     l'epic réécrit leurs chapitres, elles s'en iront avec) ; le fichier d'epic le note, et la story qui ferait tomber le
     compte sous 7 réécrit la garde (sa borne suit le texte), sans l'affaiblir ;
-  - **Glossaire et gardes à liste propre** (validation P2) : G4-bis et `G25_DOCUMENTS` reçoivent le glossaire (F3,
-    conséquence 1), chacun avec sa sonde rouge ; les 15 sites de `user-manual.tex` du fichier sont relus ; G25 lit le
-    glossaire avec sa propre preuve de lecture (entrées `\keshterme`), non le seuil de 100 lignes (validation P3) ;
+  - **Glossaire et gardes à liste propre** : l'annexe reste dans `user-manual.tex`, que G4-bis, `G25_DOCUMENTS` et les
+    15 sites qui le nomment en dur lisent toujours ; la story le **relit** et l'écrit au Dev Agent Record (F3,
+    conséquence 1). Le changement de ces gardes, si le glossaire devient un fichier à part, est à la 77-1c ;
   - **`le_manuel_cite_les_taux_poses_par_kesh`** lit **chaque** `.tex` de `docs/manual/fr` (glossaire compris) et refuse
     les taux périmés `2.5`, `3.7`, `7.7` suivis de `%` : le chapitre réécrit n'en cite aucun (aucun à `34e48cb25`) ;
   - **G4-bis / G4-ter** : les formes « 1100 Débiteurs », « 3000 Ventes », « 3200 Prestations de services » du pilote
     restent justes contre les plans livrés ;
   - **G25** (« compte analytique », jamais « projet »), **G2** (« Paramètres », jamais « Réglages »), **G19** (URL au
-    tag), **G26** (aucun nom de tiers ; le guide et le glossaire sont des fichiers publics, lus par la garde).
+    tag), **G26** (aucun nom de tiers ; le guide et l'annexe du glossaire sont des fichiers publics, lus par la garde).
 - **AC10 — Mise en page.** Le nombre d'avertissements « Overfull \hbox » de `make user` ne croît pas (journal avant et
   après) ; aucun listing ni tableau du chapitre n'est coupé par un saut de page (#731 n'est pas réglée ici : relecture
   du PDF).
@@ -442,28 +359,25 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
   chapitre (lecture seule) ; trancher les intitulés des parties et la structure F5 ; relever le tableau des règles (F6).
 - [ ] T1 — Écrire le guide (AC1). Commit.
 - [ ] T2 — Écrire les macros, l'environnement et l'exemple (AC2) ; corriger #1782 (AC11). Commit.
-- [ ] T3 — Écrire le glossaire et brancher l'annexe (AC3). Commit.
-- [ ] T4 — Écrire le script, son fichier de données et ses tests, rouges d'abord (AC4) ; brancher la CI et
-  `docs/ci.md` (AC14) ; changer `manuels_fr()` (AC9). Commit au rouge, puis au vert.
+- [ ] T3 — Écrire le glossaire dans l'annexe, en `\keshterme` (AC3). Commit.
+- [ ] T4 — Écrire le script de base (F4, AC4), employé comme simple outil. Commit.
 - [ ] T5 — Mesurer le chapitre **avant** (recette) ; réécrire le chapitre section par section (AC5 à AC8), un commit
   par groupe de sections.
-- [ ] T6 — Gardes (AC9), compilation et mise en page (AC10), recette (AC12). Commit et poussée de la branche à chaque
-  étape franchie.
+- [ ] T6 — Gardes (AC9, relues sans changement), compilation et mise en page (AC10), recette (AC12). Commit et
+  poussée de la branche à chaque étape franchie.
 
 ## Gates
 
-Story de documentation : aucun code exécutable de production. Mais une garde change (`manuels_fr()`, F3) et la CI
-reçoit une étape : **gate complet au dernier commit**. Toute compilation et tout test passent par la place de la
-station, `station-place` (`~/.local/bin/station-place`, qui remplace `flock /tmp/station-heavy.lock`), et par
-`scripts/mem-guard.sh` :
+Story de documentation : aucun code de production, **aucune garde ni aucune CI ne change** (découpage du 2026-12-02).
+Toute compilation et tout test passent par la place de la station, `station-place` (`~/.local/bin/station-place`, qui
+remplace `flock /tmp/station-heavy.lock`), et par `scripts/mem-guard.sh` :
 - entre deux étapes, gate ciblé :
   `station-place scripts/mem-guard.sh cargo nextest run -E 'binary(textes_coherents) | binary(configuration_transmise)'`
   et `station-place scripts/mem-guard.sh cargo nextest run -p kesh-db -E 'test(le_manuel_cite_les_taux_poses_par_kesh)'` ;
-- `bash scripts/tests/langage-clair.test.sh` et `python3 -I scripts/langage-clair.py ci` (légers : sans place) ;
 - `station-place make -C docs/manual user admin brochure` (copie de travail ; PDF non commités) ;
-- au dernier commit : `station-place scripts/test-fast.sh`, puis `station-place scripts/gate-ci.sh <base>` (base remise
-  à zéro selon `CLAUDE.md` § *Base de gate*, par l'orchestrateur ou sur une base `kesh_ci_<clé>`). E2E : sans objet
-  (aucun écran ni aucun code du frontend ne change).
+- au dernier commit : le même gate ciblé, vert sur la tête de la branche ; le gate complet (`station-place
+  scripts/test-fast.sh`, puis `scripts/gate-ci.sh <base>`) est celui de la 77-1c, qui change la CI. Le story file
+  n'écrit que ce qui a tourné. E2E : sans objet (aucun écran ni aucun code du frontend ne change).
 
 ## Notes de version (à reprendre au CHANGELOG à l'intégration)
 
@@ -480,7 +394,8 @@ station, `station-place` (`~/.local/bin/station-place`, qui remplace `flock /tmp
 Réponses du Project Lead du 2026-12-02 aux quatre questions de la fiche (fichier d'epic, D16 à D19) :
 
 - **Q1 → D16 — Le script de mesure tourne en CI**, mais il **ne bloque que les chapitres déjà réécrits**, selon une
-  **liste fermée** qui croît au fil de l'epic. Cette story pose le branchement, avec le seul chapitre pilote dans la
+  **liste fermée** qui croît au fil de l'epic. *(Depuis le découpage du 2026-12-02, c'est la 77-1c qui pose le
+  branchement.)* Cette story posait le branchement, avec le seul chapitre pilote dans la
   liste (F4).
 - **Q2 → D17 — Les numéros d'issue sont retirés des manuels**, et les mentions « depuis la version X » quittent le
   corps du texte ; l'historique reste au `CHANGELOG.md` et dans les notes de version. Ce retrait se fait au fil de la
@@ -494,13 +409,11 @@ Réponses du Project Lead du 2026-12-02 aux quatre questions de la fiche (fichie
 ### Modules touchés (règle de splitting) — aucun module de production
 
 Fichiers : `docs/manual/guide-de-redaction.md` (neuf), `docs/manual/shared/kesh-style.sty`,
-`docs/manual/shared/gabarit-section.tex` (neuf), `docs/manual/fr/glossaire-comptable.tex` (neuf),
-`docs/manual/fr/user-manual.tex` (chapitre pilote et annexe du glossaire), `scripts/langage-clair.py` (neuf),
-`scripts/tests/langage-clair.test.sh` (neuf), `docs/manual/langage-clair.toml` (neuf, F4), `docs/manual/Makefile`
-(dépendance du glossaire ; cible `mesure` facultative), `docs/manual/README.md` (une ligne vers le guide),
-`.github/workflows/ci.yml` (une étape du job `backend`), `docs/ci.md`, et `crates/kesh-api/tests/textes_coherents.rs`
-(`manuels_fr()`, fichier de test seul). Aucun code de production : ni `crates/*/src`, ni `frontend/src`. **`CLAUDE.md`
-ne change pas** (D18).
+`docs/manual/shared/gabarit-section.tex` (neuf), `docs/manual/fr/user-manual.tex` (chapitre pilote et annexe du
+glossaire), `scripts/langage-clair.py` (neuf, simple outil, F4), `docs/manual/README.md` (une ligne vers le guide).
+**Ne changent pas** : `crates/kesh-api/tests/textes_coherents.rs`, `docs/manual/Makefile`, `.github/workflows/ci.yml`,
+`docs/ci.md` (à la 77-1c, si besoin). Aucun code de production : ni `crates/*/src`, ni `frontend/src`. **`CLAUDE.md` ne
+change pas** (D18).
 
 ### Ce qui doit rester vrai
 
@@ -526,6 +439,44 @@ ne change pas** (D18).
   `crates/kesh-db/src/repositories/vat_rates.rs` (`le_manuel_cite_les_taux_poses_par_kesh`).
 - Glossaire de traduction : `docs/i18n-glossaire.md`.
 - Montage de la compilation : `docs/manual/README.md`, `docs/manual/Makefile`.
+
+## Découpage du 2026-12-02
+
+**Décision du Project Lead du 2026-12-02** (règle de splitting préventif) : la validation de cette fiche recyclait ses
+défauts dans l'**outillage seul** (en P2 puis en P3, 3 MEDIUM chacune, dont deux sur trois nés des corrections
+précédentes : V1 → W1 → X1, V3 → W2, W3 → X2). La fiche se découpe :
+
+- **77-1a, la rédaction** (cette fiche, son nom gardé) : le guide de rédaction, le gabarit en trois parties (macros et
+  `keshetapes` de `kesh-style.sty`) avec #1782, le glossaire, la **réécriture du chapitre pilote** de la facturation.
+  Elle garde l'inventaire des 32 blocs de règles `R###` (F5, F6), les `\label`, la contradiction tranchée (la ligne 1735
+  est fausse, la 2323 juste), le retrait des numéros d'issue et des « depuis la version X » du chapitre (F7, AC15, au
+  contrôle manuel), et les gardes **existantes** de `textes_coherents.rs`, qui restent vertes. Le script
+  `scripts/langage-clair.py` y est **un simple outil**, sans CI ni garde : les chiffres avant et après vont au Dev Agent
+  Record (F4, AC4).
+- **77-1c, l'outillage** (`77-1c-outillage-langage-clair.md`, nouvelle) : le script complet et testé, la **liste fermée en
+  CI** (job `backend`, `docs/ci.md`, `docs/manual/langage-clair.toml`), les gardes qui nomment les manuels en dur
+  (`manuels_fr()`, G4-bis, G25) **si** le glossaire devient un fichier à part, le **contrôle automatique d'AC15**
+  (versions et issues), et les règles de mesure fines (listes, séquences de contrôle, accolades imbriquées,
+  guillemets). Elle part de la 77-1a fusionnée. Les findings P1 à P3 qui la concernent y sont repris.
+
+**Décision de la fiche — le glossaire dans l'annexe existante (point à régler du Project Lead).** Le glossaire en
+fichier `.tex` à part (`glossaire-comptable.tex`) faisait rougir `manuels_fr()` (trois `.tex` exactement, chacun avec
+`\begin{document}`), G4-bis (table propre) et G25 (`G25_DOCUMENTS`, seuil de 100 lignes). Deux voies : (1) inclure le
+glossaire dans l'annexe existante du manuel, sans nouveau fichier ; (2) garder le fichier à part et changer ces trois
+gardes au minimum. **Voie retenue : la 1.** Motif : elle ne touche aucune garde, ne demande ni ligne de `Makefile`, ni
+fragment inclus, ni preuve de lecture propre, ni sonde rouge de plus ; les défauts de l'outillage venaient d'elle. Le
+glossaire reste une source unique (l'annexe, en `\keshterme`), que le script lit par l'étiquette `sec:glossaire-comptable`.
+Si un fichier à part s'impose plus tard, la voie 2 est écrite à la 77-1c (C3), avec les cinq contrôles des findings W1,
+X1 et X4.
+
+**Ce qui change dans la fiche** : F3 (annexe, sans fichier neuf, quatre conséquences relues), F4 (simple outil), AC3,
+AC4, AC5, AC9, AC15 (contrôle manuel), Tâches (T4 : script de base), Gates (gate ciblé ; le gate complet est celui de la
+77-1c), Dev Notes (fichiers touchés), et suppression d'AC14 (la mesure en CI, passée à la 77-1c, AC2). Les sections de
+validation P1 à P3 ci-dessous gardent leur texte d'origine : elles lisent la fiche d'avant le découpage.
+
+**Cohérence avec la 77-1b** : sa fiche cite le script de la 77-1a (commande `structure`) et la mesure de la légende de
+`\keshscreenshot` (AC3), qui s'écrit à la 77-1c ; le point se règle à la validation de la 77-1b (voir la 77-1c, « Contexte
+relevé »).
 
 ## Validation P1
 
@@ -782,3 +733,6 @@ lancer sur ce commit ; le signal de recyclage va d'abord au Project Lead.
 - 2026-12-02 — validation P3 (Opus 5.5, contexte frais) : 0 HIGH, 3 MEDIUM, 4 LOW, corrigés dans la fiche (F3, F4, F7,
   AC3, AC9, AC15). Tendance : 14, 8, 7 ; MEDIUM : 10, 3, 3. Signal de recyclage présent (X1 et X2 nés des corrections
   W1 et W3), à déclarer au Project Lead. Aucun reclassement. Statut maintenu `drafted` : P4 sur Sonnet à lancer.
+- 2026-12-02 — découpage (Project Lead, règle de splitting préventif) : l'outillage part à la 77-1c ; la 77-1a garde la
+  rédaction (guide, gabarit, glossaire, pilote). Glossaire inclus dans l'annexe existante (aucune garde changée).
+  AC14 retiré (passé à la 77-1c, AC2). Statut maintenu `drafted` ; la validation reprend sur le périmètre réduit.
