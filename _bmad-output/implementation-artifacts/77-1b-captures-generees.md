@@ -63,14 +63,23 @@ qui a changé.
     serveur (décalée) et jugé par `NOW(3)` de MariaDB (**réel**) : `FIND_ACTIVE_BY_TOKEN_SQL`,
     `crates/kesh-db/src/repositories/refresh_tokens.rs:59` à `61` (`expires_at > NOW(3)`). Un instant **antérieur** au
     jour réel (ce que devient tout instant fixe après sa première release) fait naître un jeton **déjà expiré** pour la
-    base ; or le frontend renouvelle la session **au démarrage** de chaque chargement de page (`tryRefresh`,
-    `frontend/src/lib/shared/utils/api-client.ts`), donc chaque `page.goto` perdrait la session. `docs/testing.md`
-    (ligne 134) ne l'a rencontré que sous des instants **futurs** (2027), où l'expiration ne mord pas. **L'étape 0
-    tranche, preuve à l'appui**, entre : (i) un instant **postérieur** au jour réel de toute génération prévue
-    (`2029-06-15`, déjà nommé à `docs/testing.md` ; les dates visibles des captures sont alors fictives, ce que le guide
-    dit), ou (ii) une connexion par l'API avant chaque capture, sans `page.goto` après elle. **Preuve exigée avant toute
-    capture** : la sonde du jour, puis une **sonde de session** du script (connexion, `page.reload()`, la page reste
-    connectée) ; rouge, le lanceur s'arrête sans écrire d'image.
+    base. **Quand il est lu** (corrigé en validation P3, lu au code) : non à chaque chargement de page, mais seulement
+    quand `/me` rend 401. `authState.hydrate()` (`frontend/src/lib/app/stores/auth.svelte.ts`, lignes 364 à 380)
+    n'appelle `tryRefresh` que sur ce 401 ; tant que le cookie d'accès `kesh_access_token` vit (`Max-Age` =
+    `jwt_expiry`, 15 minutes par défaut, `KESH_JWT_EXPIRY_MINUTES` de 1 à 1440, `routes/auth.rs:72` ; jeton jugé par
+    l'horloge décalée du serveur), un `page.goto` ou un `page.reload()` garde la session. La perte survient **au premier
+    renouvellement**, une fois le jeton d'accès échu : c'est là que `NOW(3)` réel juge un `expires_at` né dans le passé.
+    `docs/testing.md` (ligne 134) ne l'a rencontré que sous des instants **futurs** (2027), où l'expiration ne mord pas.
+    **L'étape 0 tranche, preuve à l'appui**, entre : (i) un instant **postérieur** au jour réel de toute génération
+    prévue (`2029-06-15`, déjà nommé à `docs/testing.md` ; les dates visibles des captures sont alors fictives, ce que le
+    guide dit), ou (ii) un instant fixe passé, avec un `KESH_JWT_EXPIRY_MINUTES` de l'installation jetable plus long que
+    toute la génération, pour qu'aucun renouvellement n'ait lieu, et le lanceur borné par `timeout` à cette durée.
+    **Preuve exigée avant toute capture** : la sonde du jour, puis une **sonde de session** qui **force le
+    renouvellement** — connexion, retrait du seul cookie d'accès (`context.clearCookies({ name: 'kesh_access_token' })`,
+    Playwright 1.59 du dépôt), `page.reload()`, la page doit rester connectée (le renouvellement a réussi). Une sonde
+    qui recharge sans retirer le cookie d'accès resterait verte sous un instant passé et ne prouverait rien. Rouge, le
+    lanceur s'arrête sans écrire d'image. Sous l'option (ii), la sonde est rouge par construction : la preuve est alors
+    la durée de la génération, mesurée, inférieure à `KESH_JWT_EXPIRY_MINUTES`, écrite au Dev Agent Record.
   - **Les niveaux de rappel** (validation P2) : le seed des **trois niveaux par défaut est paresseux**, au premier accès à
     la configuration (`crates/kesh-db/migrations/20260714000001_dunning_config.sql`, commentaire des lignes 15 à 19 ;
     aucun `INSERT` dans le fichier). Le script appelle donc la configuration des rappels (`routes/dunning_levels.rs`)
@@ -78,8 +87,10 @@ qui a changé.
   - **L'ordre des étapes du lanceur** (validation P2) : la sonde `horloge-sonde.spec.ts` appelle `seedTestState('with-company')`,
     qui **vide la base** puis la remplit (`POST /api/v1/_test/seed`) ; l'installation qu'elle laisse a franchi
     l'onboarding, et `seed-demo` y est refusé (`StepAlreadyCompleted`, étape ≠ 2). Le lanceur joue donc : 1) la sonde du
-    jour ; 2) `POST /api/v1/_test/reset` (préréglage `fresh`, `KESH_TEST_MODE`) ; 3) l'onboarding jusqu'à l'étape 2 ;
-    4) `seed-demo` ; 5) les données du chapitre. Un seul instant de faketime pour toutes les étapes.
+    jour ; 2) `POST /api/v1/_test/reset` (préréglage `fresh` : le seul utilisateur `changeme`, `KESH_TEST_MODE`) ;
+    3) l'onboarding jusqu'à l'étape 2, connecté comme cet utilisateur ; 4) la **sonde de session**, sur cette même
+    connexion (validation P3 : jouée avant le `reset`, elle prouverait la session d'un utilisateur que le `reset` efface) ;
+    5) `seed-demo` ; 6) les données du chapitre. Un seul instant de faketime pour toutes les étapes.
   - **Le jour se prouve avant toute capture** : le lanceur joue d'abord la sonde `tests/e2e/horloge-sonde.spec.ts` avec
     `KESH_SONDE_JOUR_ATTENDU=<jour de l'instant>` (sans la variable, la sonde ne vérifie que l'accord des horloges, que
     trois horloges réelles satisfont aussi) ; rouge, il s'arrête sans écrire d'image.
@@ -145,7 +156,9 @@ qui a changé.
      chaque nom de fichier y est **unique** ; chaque **échelle** vaut 1 ou 2 ; chaque entrée a son PNG dans
      `screenshots/` **sauf** si son appel figure dans la liste `EN_ATTENTE` ; **aucun nom n'est à la fois au manifeste et
      dans la liste « faites à la main »** (une capture générée en sort) ; chaque **étiquette de section** nommée existe
-     comme `\label{…}` dans un manuel de `manuels_fr()` ; chaque nom du manifeste est appelé par un manuel.
+     comme `\label{…}` dans un manuel de `manuels_fr()` ; chaque nom du manifeste est appelé par un manuel ; chaque
+     **langue** vaut `fr` tant que la garde ne lit que `docs/manual/fr/` (validation P3 : une entrée `de` ne serait
+     contrôlée nulle part).
 
   Elle se déclare dans la table des gardes en tête du fichier (le numéro G28 est libre : `grep -rn G28 crates/` ne rend
   rien à `34e48cb25`). Chaque branche de refus a sa sonde sur des données fabriquées, et chacune a été vue rouge.
@@ -169,9 +182,11 @@ qui a changé.
   les PNG du manifeste ; deux exécutions successives donnent des images **identiques à l'octet**, ou les différences sont
   expliquées (anticrénelage) et bornées ; la preuve va au Dev Agent Record. Le lanceur joue d'abord la sonde
   d'horloge avec `KESH_SONDE_JOUR_ATTENDU` (C2) et s'arrête sans écrire d'image si elle rougit ; la preuve de ce rouge
-  (instant volontairement faux) va au Dev Agent Record. Il joue ensuite la **sonde de session** et suit l'ordre des
-  étapes de C2 (sonde, `reset`, onboarding, `seed-demo`, données) ; la preuve du rouge de la sonde de session (un instant
-  antérieur au jour réel, si l'étape 0 retient l'instant fixe passé) va aussi au Dev Agent Record.
+  (instant volontairement faux) va au Dev Agent Record. Il suit l'ordre des étapes de C2 (sonde du jour, `reset`,
+  onboarding, **sonde de session**, `seed-demo`, données). La sonde de session force le renouvellement (cookie d'accès
+  retiré, C2) ; sa preuve de rouge (un instant antérieur au jour réel) et, sous l'instant retenu, sa preuve de vert vont
+  au Dev Agent Record — ou, si l'étape 0 retient l'option (ii), la durée mesurée de la génération contre
+  `KESH_JWT_EXPIRY_MINUTES`.
 - **AC2** — Les captures du chapitre pilote existent et sont générées : au moins `facture-nouvelle.png`,
   `facture-envoi-email.png`, `facture-echeancier.png`, `rappels-liste.png`, et une capture par tâche de la partie (b)
   des sections réécrites par la 77-1a, **de préférence partielle** (D11). `facture-qrbill.png` (un PDF) se rend depuis
@@ -183,9 +198,9 @@ qui a changé.
   `make brochure` compilent ; les appels existants (48 à `34e48cb25`, recomptés sur le manuel réécrit par la 77-1a)
   rendent comme avant, hors ceux que la story remplace.
 - **AC5** — G28 (C7) est verte, et chacune de ses branches a été vue rouge (capture retirée, PNG orphelin, PNG hors
-  manifeste et hors liste, PNG trop large ou trop lourd, et les cinq refus du manifeste de C7 : entrée sans fichier,
-  doublon, échelle hors de {1, 2}, nom à la fois au manifeste et dans la liste « à la main », étiquette inexistante),
-  consigné.
+  manifeste et hors liste, PNG trop large ou trop lourd, et les sept refus du manifeste de C7 : manifeste illisible ou
+  sous son effectif, entrée sans fichier, doublon, échelle hors de {1, 2}, nom à la fois au manifeste et dans la liste
+  « à la main », étiquette inexistante, nom du manifeste qu'aucun manuel n'appelle, langue autre que `fr`), consigné.
 - **AC6** — Aucune donnée réelle : sociétés, personnes, IBAN et montants fictifs ; IBAN et QR-IBAN de test.
 - **AC7** — Le poids du PDF du manuel utilisateur avant et après est relevé ; s'il croît de plus de 1 Mo, l'agent le
   dit et propose une borne plus basse.
@@ -332,6 +347,48 @@ d'elle).
 **Statut** : la passe rend 3 MEDIUM ; la fiche reste `drafted`. Une passe P3 (Opus, contexte frais) est à lancer sur ce
 commit, après celle de la 77-1a.
 
+## Validation P3
+
+*Passe P3 du 2026-12-02 (`bmad-create-story validate`, adversariale, complète), Opus 5.5, contexte frais, sur la fiche
+à `ab51eb6be`, après la P3 de la 77-1a (`d281caca2`) ; base du code : `34e48cb25` (`crates/` identique). Lectures en
+lecture seule ; aucune capture, aucune compilation, aucun gate, aucune commande `gh`.*
+
+**Décompte : 0 HIGH, 1 MEDIUM (Z1), 2 LOW (Z2, Z3) — 3 findings**, tous corrigés dans la fiche par ce commit.
+
+| # | Sév. | Constat (preuve) | Correctif |
+|---|---|---|---|
+| Z1 | MEDIUM | La P2 (Y1) disait que le frontend renouvelle la session « au démarrage de chaque chargement de page ». Faux au code : `hydrate()` (`auth.svelte.ts:364-380`) n'appelle `tryRefresh` que si `/me` rend 401 ; le cookie `kesh_access_token` (`Max-Age` = `jwt_expiry`, 15 min par défaut, `routes/auth.rs:72`) est jugé par l'horloge décalée du serveur. La sonde de session prescrite (connexion, `page.reload()`) reste donc **verte sous un instant passé** : elle ne prouve rien, et la preuve de rouge exigée par l'AC1 est impossible à obtenir. L'option (ii) (« connexion par l'API, sans `page.goto` après elle ») était incohérente : toute capture demande au moins un chargement de page. | C2 (mécanisme, option (ii) réécrite, sonde qui retire le cookie d'accès), AC1. |
+| Z2 | LOW | AC5 ne demandait le rouge que de cinq des refus du manifeste : manquaient « manifeste illisible ou sous son effectif » et « nom qu'aucun manuel n'appelle » ; le champ `langue` n'était contrôlé nulle part. | C7 (langue `fr`), AC5 (sept refus). |
+| Z3 | LOW | La sonde de session n'avait pas de place dans l'ordre numéroté de C2 ; jouée avant le `reset`, elle prouverait la session d'un utilisateur que le `reset` efface. | C2 (étape 4, après l'onboarding), AC1. |
+
+**Contrôles qui n'ont rien trouvé** (lus au code) : `FIND_ACTIVE_BY_TOKEN_SQL` juge `expires_at > NOW(3)`
+(`refresh_tokens.rs:59-61`), et `expires_at` est l'échéance d'inactivité écrite à l'horloge de l'application
+(`set_idle_deadline`, ligne 277) : sous un instant futur, le jeton reste valide pour la base ; l'ordre sonde → `reset` →
+onboarding → `seed-demo` tient : la sonde appelle `seedTestState('with-company')` (`horloge-sonde.spec.ts:42`), le
+préréglage `fresh` ne laisse que l'utilisateur `changeme` (`test_endpoints.rs:17`, `test_fixtures.rs:469-487`, société
+provisoire), et `seed_demo` refuse hors de l'étape 2 (`onboarding.rs:258-260`) ; G28 reste un numéro libre ; la largeur
+du PNG aux octets 16 à 19 est juste (signature de 8 octets, longueur et type du bloc `IHDR`) ;
+`screenshot({ scale: 'css' })` existe dans Playwright 1.59. **Contrôle croisé** : la 77-1a excluait la légende de
+`\keshscreenshot` de la mesure, contre l'AC3 de cette fiche ; corrigé dans la 77-1a (P3, X7), l'AC3 tient.
+
+**Recyclage** : **le signal est présent, en recul.** En P2, deux MEDIUM sur trois naissaient des corrections de la P1
+(Y2 de la sonde posée par V4, Y3 du manifeste posé par V2) ; Y1 était d'origine. En P3, le seul MEDIUM (Z1) naît de la
+correction Y1 de la P2. La sévérité maximale est égale (MEDIUM), mais le nombre décroît : findings 8, 5, 3 ; MEDIUM 5, 3,
+1. À déclarer au Project Lead avec celui de la 77-1a.
+
+**Axes exercés** : la session sous horloge figée (jeton de rafraîchissement, cookie d'accès, échéance d'inactivité,
+chemin de `hydrate`) ; l'ordre sonde → `reset` → onboarding → `seed-demo` (préréglages, garde d'étape) ; les branches de
+G28 sur le manifeste, une par une, contre l'AC5 ; la lecture de la largeur PNG ; l'accord avec la 77-1a (macro,
+mesure de la légende, `manuels_fr()` étendu au glossaire) ; le recyclage.
+
+**Axes non exercés** : aucune capture prise, aucune recette d'horloge jouée (étape 0) ; la tenue de Chromium sous
+`faketime` ; le rendu de `facture-qrbill.png` ; la compilation de la macro commune ; le comportement d'un instant
+**futur** sur les autres comparaisons entre horloges (limites de connexion, purge du démarrage) : la sonde du jour et
+celle de session le montreront à l'étape 0.
+
+**Statut** : la passe rend 1 MEDIUM ; la fiche reste `drafted`. Une passe P4 (Sonnet), en contexte frais, est à lancer
+sur ce commit, après celle de la 77-1a.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -350,3 +407,6 @@ commit, après celle de la 77-1a.
   AC1, AC3, AC4, Gates, Dev Notes). Statut maintenu `drafted` ; P2 sur Sonnet à lancer.
 - 2026-12-02 — validation P2 (Sonnet 5.5, contexte frais) : 0 HIGH, 3 MEDIUM, 2 LOW, corrigés dans la fiche (C2, C3, C5,
   C7, AC1, AC5). Tendance : 8 (P1) puis 5 (P2) ; aucun reclassement. Statut maintenu `drafted` : P3 sur Opus à lancer.
+- 2026-12-02 — validation P3 (Opus 5.5, contexte frais) : 0 HIGH, 1 MEDIUM, 2 LOW, corrigés dans la fiche (C2, C7, AC1,
+  AC5). Tendance : 8, 5, 3 ; MEDIUM : 5, 3, 1. Signal de recyclage présent mais en recul (Z1 né de la correction Y1), à
+  déclarer au Project Lead. Aucun reclassement. Statut maintenu `drafted` : P4 sur Sonnet à lancer.
