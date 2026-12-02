@@ -5338,7 +5338,7 @@ contestation, complétez cet export par un dispositif d'archivage tiers.
 
 \subsection{Contenu du ZIP}
 
-L'archive contient \textbf{un fichier CSV par table}, plus un manifeste. Les trente et une tables
+L'archive contient \textbf{un fichier CSV par table}, plus un manifeste. Les trente-deux tables
 couvrent l'ensemble de votre comptabilité~:
 
 \begin{itemize}
@@ -5351,7 +5351,9 @@ couvrent l'ensemble de votre comptabilité~:
           \texttt{imported\_supplier\_invoices.csv} (les pièces reçues),
           \texttt{payment\_batches.csv} et \texttt{payment\_batch\_items.csv} (les ordres de virement).
     \item \textbf{Tiers et analytique}~: \texttt{contacts.csv}, \texttt{contact\_persons.csv},
-          \texttt{products.csv}, \texttt{projects.csv}.
+          \texttt{products.csv}, \texttt{product\_prices.csv}, \texttt{projects.csv}. La colonne
+          \texttt{unit\_price} de \texttt{products.csv} donne le \textbf{dernier prix daté, éventuellement
+          futur}, et non le prix du jour~; l'historique des prix est dans \texttt{product\_prices.csv}.
     \item \textbf{Banque}~: \texttt{bank\_accounts.csv}, \texttt{bank\_imports.csv},
           \texttt{bank\_transactions.csv}, \texttt{reconciliation\_rules.csv}, \texttt{bank\_profiles.csv}.
     \item \textbf{Paramètres et traçabilité}~: \texttt{company.csv}, \texttt{vat\_rates.csv},

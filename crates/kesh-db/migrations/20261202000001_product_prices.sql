@@ -30,8 +30,8 @@
 --     inscrite aux absences admises de l'import (`ABSENCES_ADMISES_EPIC_37`).
 --     Une sauvegarde antérieure reçoit ainsi, à l'import, une entrée par article.
 -- (c) LE SQL QUI DÉFAIT CETTE MIGRATION (P1), dans cet ordre :
---       DROP TABLE product_prices;
---       ALTER TABLE products DROP CONSTRAINT chk_products_product_type_not_empty, DROP COLUMN product_type;
+--       DROP TABLE IF EXISTS product_prices;
+--       ALTER TABLE products DROP CONSTRAINT IF EXISTS chk_products_product_type_not_empty, DROP COLUMN IF EXISTS product_type;
 --       DELETE FROM _sqlx_migrations WHERE version = 20261202000001;
 --     Le retour ordinaire reste la sauvegarde d'avant la mise à jour. Les prix
 --     datés saisis depuis la mise à jour sont alors perdus ; chaque article

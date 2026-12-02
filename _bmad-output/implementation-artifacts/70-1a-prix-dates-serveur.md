@@ -380,7 +380,7 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
       `rows_affected`) ;
     - M8 un code de type ajouté à `ProductType::ALL` sans libellé → garde d'AC-11 rouge ;
     - M9 une écriture de prix qui réécrit les `invoice_lines` des brouillons du produit (par le nom) → AC-9 rouge ;
-    - M10 le filtre `company_id` retiré de la **seule** garde d'appartenance des routes de prix — le développeur la
+    - M10 le filtre `company_id` retiré de la garde principale d'appartenance des routes de prix (`bump_version_in_tx` en est une seconde, d'où le 409 sous M10) — le développeur la
       nomme au Dev Agent Record : la résolution du produit (`find_by_id` scopé, patron de `get_product`,
       `routes/products.rs` l. 297-299) si le handler la fait d'abord, sinon la requête de prix — → cas des prix de
       `idor_multi_tenant_e2e.rs` rouge (une mutation d'une requête doublée par une garde amont ne mordrait pas) ;
@@ -614,6 +614,20 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
   partielle lisait bien la table — la sauvegarde d'avant mise à jour de `pre_upgrade_backup/tests.rs` (base
   arrêtée avant `20261027000001`) ; `product_prices` ajoutée à `TABLES_EN_ATTENTE`. `gate-ci.sh` et E2E non
   lancés (orchestrateur, clôture). Statut passé à `review`.
+- 2026-12-02 — **remédiation de la revue de code P1** (0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW), en un lot :
+  MEDIUM-1 manuel de l'utilisateur, § export global (trente-deux tables, comptées dans `TABLES_EXPORTEES` : 32 ;
+  `product_prices.csv` listé ; `unit_price` de `products.csv` = dernier prix daté, éventuellement futur, historique
+  dans `product_prices.csv`) ; MEDIUM-2 manuel d'administration (paragraphe ouvert sur la règle, sans mention de
+  version ni de numéro de release ; `git diff 95ac8d2bc~1..HEAD -- docs/manual` : aucune autre mention de version
+  ajoutée hors du paragraphe de compatibilité des sauvegardes, où elle est permise) ; LOW-1 sans changement : la
+  ligne 2565 de `admin-manual.tex` (« numéro de release se confirme au tag ») est à résoudre à l'intégration ;
+  LOW-2 SQL d'annulation (c) de la migration rendu conditionnel (`IF EXISTS`), migration non publiée donc P8
+  permet encore la modification, empreinte de `migrations.sha384` mise à jour (`sha384sum`, `a4e544f9…`), le
+  squash de test ne porte pas le texte de la migration (pas de régénération) ; **`kesh_701` a enregistré
+  l'ancienne empreinte : à recréer par l'orchestrateur** ; LOW-3 phrase « seule garde d'appartenance » réécrite
+  (AC-13 et Dev Agent Record) ; LOW-4 doc-comment du module `products.rs` ; LOW-5 frontend : voir le compte rendu
+  de la remédiation. M3 jouée (tableau des mutations) : rouge sur `avant_la_premiere_entree_le_premier_prix` et
+  `entrees_dans_le_desordre`, restaurée par Edit puis `touch`.
 
 ## Validation P1
 
@@ -883,7 +897,7 @@ l'assertion attendue, relevée au journal) :
 |---|---|---|---|
 | M1 | `<=` → `<` dans `price_at` | `date_egale_a_la_seconde_entree_cette_entree` (100 au lieu de 200) | B1 |
 | M2 | `price_at` rend la dernière entrée | `date_entre_deux_entrees_la_precedente` (300 au lieu de 200) | B2 |
-| M3 | — | voir écarts | — |
+| M3 | repli DP4 retiré de `price_at` (`let retenue = en_vigueur;`) | `avant_la_premiere_entree_le_premier_prix` et `entrees_dans_le_desordre` (`None` au lieu de `Some(100)`) ; jouée à la remédiation P1, `kesh-gate-logs/70-1a/mut-M3.log` | remédiation |
 | M4 | `add_price` n'écrit pas le miroir | `add_price_recalcule_le_miroir` (100 au lieu de 130) | B4 |
 | M5 | `count <= 1` → `count < 1` | `remove_price_refuse_la_derniere_entree` ; API `refus_date_portee_et_derniere_entree` (500 au lieu de 409) | B1 |
 | M6 | reprise `CURDATE()` | `upgrade_path_preserves_data` (2026-12-02 au lieu de 2026-03-15) | B2 |
@@ -903,7 +917,7 @@ l'assertion attendue, relevée au journal) :
 | M15b | type absent du no-op | `put_product_only_type_is_written` (`other` au lieu de `service`) | B4 |
 | M16 | snapshot d'audit au miroir | `update_audit_montre_le_prix_du_jour` (`120.0000` au lieu de `100.0000`) | B5 |
 
-**La seule garde d'appartenance des routes de prix** (M10) : `lock_product_for_price_in_tx` (`WHERE id = ? AND
+**La garde principale d'appartenance des routes de prix** (M10 ; `bump_version_in_tx` en est une seconde, d'où le 409 sous M10) : `lock_product_for_price_in_tx` (`WHERE id = ? AND
 company_id = ?`, `FOR UPDATE`) pour l'ajout et le retrait ; la lecture de l'historique (`GET …/prices`) est gardée
 par la jointure de `products::list_prices` (liste vide → 404). Sous M10, le `POST` d'une autre société rend 409 et
 non 201 : `bump_version_in_tx`, verrou optimiste, porte aussi `company_id` — la mutation mord (404 attendu), rien
