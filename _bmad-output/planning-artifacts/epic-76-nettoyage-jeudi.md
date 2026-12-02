@@ -13,7 +13,7 @@ règle métier. **Une issue par story.***
 | 76-2-mcp-instructions | #803 | MCP : le texte INSTRUCTIONS dit « en lecture seule » alors que `proposer_prompt` écrit | P3 |
 | 76-3-mcp-401-id | #805 | MCP : le 401 rend un corps JSON-RPC sans `id` pour une requête bien formée | P3 |
 | 76-4-manuel-restauration | #709 | manuel : le test de restauration périodique exige un SHA-256 identique de l'export | P3 |
-| 76-5-taux-tva-fournisseur | #826 | facture fournisseur : le taux de TVA est arrondi en silence par sa colonne | P3 |
+| 76-5-taux-tva-fournisseur | #826 | facture fournisseur : le taux de TVA est arrondi en silence par sa colonne | P3 — **sortie vers l'Epic 67** le 2026-12-03 (décision du Project Lead) : elle refuse ce qui était accepté, donc release `b` (0.24.0), avec #401 |
 | 76-6-refus-description | #763 | message de refus d'une description qui ne nomme pas le caractère | P3 |
 
 ## Modules (prévision)
