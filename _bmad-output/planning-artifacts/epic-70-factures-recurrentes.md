@@ -26,8 +26,9 @@ maintenance, honoraires forfaitaires, cotisations d'association — au lieu de l
   retenu est celui de la **période facturée** (non du jour de préparation), **pour tout produit**, factures ordinaires
   comprises ; une facture émise garde le prix de son émission.
 - **D6 — type de produit**, liste **fixe tenue dans le code** : marchandise, service, loyer, abonnement, cotisation,
-  autre. Le type porte des valeurs **proposées** à la saisie (compte de produit ; pour un loyer, TVA « exclu », art. 21
-  LTVA, sauf option). Stocké en **code texte vérifié par Kesh, jamais un `ENUM`** : un type neuf = une release `c`, sans
+  autre. Le type porte une valeur **proposée** à la saisie : pour un loyer, TVA « exclu », art. 21 LTVA, sauf option
+  (proposée à la création d'un article seulement, DP14). Aucun compte de produits n'est proposé selon le type (DP8,
+  2026-12-02). Stocké en **code texte vérifié par Kesh, jamais un `ENUM`** : un type neuf = une release `c`, sans
   migration ; une garde vérifie que chaque type a ses libellés dans les quatre locales. Les produits existants migrent
   en « autre », sans deviner. Une catégorie libre, sans comportement, pourra s'ajouter plus tard.
 - **D7 — un produit par objet loué** (« Loyer, appartement 1 ») ; un prix propre au contrat, qui l'emporte sur celui du
@@ -45,8 +46,10 @@ Réponses aux questions Q1 à Q3 du kickoff (§ Points encore ouverts).
 - **D11 — deux migrations dans la même release** sont acceptées : celle de la 70-1a et celle de la 70-2.
 
 Les décisions propres aux stories 70-1a et 70-1b (prix avant la première date, `PUT` d'un produit, avis au changement
-de date d'un brouillon, colonne `products.unit_price` et issue #1833, compte de produit par type, manuel FR seul) sont
-inscrites dans leurs fiches.
+de date d'un brouillon, colonne `products.unit_price` et issue #1833, compte de produit par type, manuel FR seul ;
+puis, le même jour, issues retenues — #881 et #1371, non #1340 —, limite de l'avis, marque du prochain prix, droits
+et confirmation du retrait d'un prix, proposition du loyer à la création seule : DP4 à DP14) sont inscrites dans
+leurs fiches.
 
 ## Stories proposées (borne de six)
 
@@ -125,7 +128,9 @@ Factures de janvier 2027 à préparer fin décembre.
 
 - **#223** (P2, principale) ; **#1832** (70-1a et 70-1b).
 - **P3 et P4 peu coûteuses des modules touchés, candidates** (relevées le 2026-12-02 par `gh issue list`, en lecture
-  seule ; **non retenues d'office** — le Project Lead tranche, dans la borne de six stories) :
+  seule ; **non retenues d'office** — le Project Lead tranche, dans la borne de six stories). **Tranché le
+  2026-12-02 (DP10)** : la 70-1b retient **#881** et **#1371** ; **#1340 n'est pas retenue** (plusieurs écrans, à
+  scinder plus tard) :
   - **#881** (P4) — fiche d'un article : le prix ne perd ses zéros de fin que si les deux dernières décimales sont
     nulles ; même code que la 70-1b (`openEdit`, `products/+page.svelte`), qu'elle récrit pour les prix datés ;
   - **#1371** (P3) — articles : un conflit (409) ferme le formulaire et la saisie est perdue ; même écran, même
@@ -143,4 +148,11 @@ Factures de janvier 2027 à préparer fin décembre.
 - ~~Q1, Q2, Q3~~ — tranchées le 2026-12-02 (D9 : e-mail en option par contrat dès la 70-3 ; D10 : contrat générique
   dès la 70-2 ; D11 : deux migrations dans la même release).
 - **Q4** — prix propre au contrat (D7, « à étudier à la fiche ») : relève de la 70-2.
+- **À étudier avec la 70-2 : la colonne `invoice_lines.product_id`** (option (c) de la question Q4 de la 70-1b ;
+  décision DP11 du Project Lead du 2026-12-02, qui retient pour la 70-1b l'option (a)). Une ligne de facture ne garde
+  pas aujourd'hui l'article dont elle vient : l'avis de DP6 (reprendre les prix du catalogue quand la date d'un
+  brouillon change) ne vaut donc que pour les lignes prises au catalogue dans la même saisie, et cette limite s'écrit
+  au manuel. Persister l'article dans la ligne étendrait l'avis aux brouillons rouverts, et servirait le contrat
+  récurrent ; ce serait une migration additive, à regrouper avec celle de la 70-2 (D11). À trancher à la fiche de la
+  70-2.
 - Les questions propres à la 70-1a et à la 70-1b sont dans leurs fiches (§ Questions au Project Lead).
