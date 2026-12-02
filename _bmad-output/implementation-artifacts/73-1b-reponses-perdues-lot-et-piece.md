@@ -1,6 +1,6 @@
 # Story 73-1b : Issue inconnue — lot de paiement figé et document relu par identifiant (#1356, #1404)
 
-Status: review
+Status: done
 
 <!-- Fille de `73-1-reponses-perdues.md` (découpée le 2026-12-01 : règle de splitting, six modules ; signal déclaré au Project Lead). Reprend le lot B de la mère. Épic : `planning-artifacts/epic-73-corrections-suite.md`. Clé `sprint-status.yaml` : `73-1b-reponses-perdues-lot-et-piece`. Fiche sœur : `73-1a-reponses-perdues-ecrans.md` (lot A). Les constats, décisions, critères, tests et mutations ci-dessous sont ceux de la mère, à l'identique ; la numérotation des AC, des décisions et des mutations de la mère est conservée (pas de renumérotation) pour que les renvois restent valables. -->
 
