@@ -973,6 +973,63 @@ Les gates réellement exécutés sont dans le Change Log.
 - Arbitrage du Project Lead sur la table des matières (AC10).
 - Jugement du Project Lead sur pièce (AC12).
 
+**Remédiation de la revue de code P1 (0 CRITICAL, 0 HIGH, 11 MEDIUM, 14 LOW), en un lot.** Chaque prémisse lue au
+code avant correction :
+
+- M1 : le compte analytique est porté par la facture (`invoices.rs` du dépôt, 2244-2261, `invoice_before.project_id`)
+  → R064 « Une facture dont le compte analytique est archivé ne se valide pas » ; champ *Compte analytique
+  (optionnel)* présenté dans « Créer une facture » (étape, R419, R420 ; `InvoiceForm.svelte:255, 960-990`).
+- M2 : R276 « compte bancaire », R317 « compte comptable ». M3 : R153 rend la condition de `{YEAR}`.
+- M4 : libellés exacts *Envoyer un rappel*, *Envoyer le rappel*, *Envoyer les rappels sélectionnés* (FTL:3055, 3065,
+  3072), aux trois procédures. M5 : § 28 (a), écriture inverse datée du règlement ou du solde (FTL:953-954).
+- M6 : R389 dit le geste. M7 : guide § 8, *Quotidien* → *Échéancier* (`+layout.svelte:101-108`).
+- M8 : voix active appliquée, règle du guide inchangée. Passives « est/sont/reste(nt) refusé(e)(s) » dans le
+  chapitre : 26 → 0 ; « Kesh refuse » : 12 → 50 (`grep -c` entre les bornes du chapitre). Restent des participes
+  adjectifs (« un PDF refusé dans un lot ») et les titres « Un règlement refusé… », « Un avoir refusé… ».
+- M9 : entrée « Avoir » : « annule entièrement », « Kesh n'émet pas d'avoir partiel ».
+- M10 : puces fusionnées, chacune lisible seule, deux marqueurs `% R### % R###` sur une même puce : R099+R101,
+  R154+R155, R157+R158, R180+R181, R198+R199, R273+R274, R300+R301, R302+R303, R331+R332 ; puces rendues autonomes
+  sans fusion : R112, R123, R177, R186, R279, R285, R370, R373 (et R156, R178, R179, R182, R183, R329). Pas de
+  tableau : les puces suffisent.
+- M11 : section neuve « Un avoir refusé pour un compte archivé » (`sec:avoir-compte-archive`, § 35, R383-R390, trois
+  parties) ; § 34 y renvoie ; les sections suivantes deviennent 36 et 37.
+- L1 : versions retirées de R312, R327 (second membre), R333 ; R213 par *Document figé le* postérieur à *Envoyée
+  le* ; gardées R221, R327 (premier membre), R331. L2 : R090 rend le seuil saisi avant la 0.19.1.
+- L3 : R185 vérifiée à `pdf.rs:1393-1430` (`texte_de_commentaire`) : tout caractère hors WinAnsi retiré (« − »,
+  grec sauf µ, flèches, émojis, invisibles), tout autre blanc imprimé comme une espace.
+- L4 : *Conditions de paiement* (R417, R418 ; `routes/invoices.rs:59, 659-662`, `pdf.rs:864-873`).
+- L5, L6 : guide § 2 (exemple « après » avec « moins avec un récapitulatif ») et § 1 (principes d'ISO 24495-1, dont
+  « pertinent »).
+- L7, glossaire : « Grand livre » ; « QR-facture » sans « SIX Group » ni « 2020+ » ; « Écriture en partie double »
+  fusionnée dans « Partie double » ; « Contre-passation » et « Mise en demeure » ajoutées. 47 → 48 entrées.
+- L8 (#1839) et L14 (table des matières) : non touchés, comme demandé.
+- L9 : gabarit aligné (« ni numéro définitif ni écriture comptable », texte et entrée), compilé seul.
+- L10 : répétitions de R010 (concept du § 1) et de R020 (concept du § 2) retirées. L11 : « serveur » → « Kesh »
+  (R004, R035, R290).
+- L12 : rendus le renvoi `sec:paiements-fournisseurs` et l'encadré de l'avoir partiel (§ 34), « Pourquoi deux gestes »
+  (§ 37, sans repère de version), « en cabinet, un collègue » (R390), « la valeur complète reste sur la fiche » (R142),
+  « la facture reste en brouillon » (R065), le rapprochement d'une transaction entrante (§ 1, état *Payée*), « elle ne
+  disparaît jamais en silence » (R345).
+- L13 : R421 (règlement) et R422 (solde) : un jour de tolérance (`invoice_settlements_write.rs:173, 617`), calendrier
+  borné à la date de facture (`SettleInvoiceDialog.svelte:344`, `WriteOffDialog.svelte:208`), message FTL:1018.
+
+**Exceptions à l'AC3 ajoutées par la remédiation** (texte de l'annexe avant → après) :
+
+- `Avoir (note de crédit)` : « Document qui annule tout ou partie d'une facture émise (l'inverse d'une facture). » →
+  « Document qui annule entièrement une facture émise (l'inverse d'une facture). Kesh n'émet pas d'avoir partiel. »
+  (contradiction avec R379) ;
+- `QR-facture` : « Standard suisse 2020+ de facture avec QR code (SIX Group). » → « Standard suisse de facture avec
+  code QR. » (aucun nom de tiers, guide § 14) ;
+- `Grand-livre` → `Grand livre` (graphie du chapitre et de la section `sec:grand-livre`) ;
+- `Partie double` absorbe `Écriture en partie double`, retirée (un terme par notion) : « Principe selon lequel toute
+  opération s'enregistre sur au moins deux comptes, la somme des débits égalant celle des crédits. Une écriture en
+  partie double respecte ce principe. »
+
+**Mesure après la remédiation** (`--label sec:facturation`) : 896 phrases, moyenne 11,0, médiane 11, plus longue
+25 mots, 0 au-dessus de 25, 0 paragraphe de plus de cinq phrases ; `glossaire` 48 entrées, 0 terme à éviter ;
+`structure` 37 sous-sections, 0 erreur, 422 marqueurs distincts. Inventaire : 422 règles (43 « ajoutée ») et
+5 écartées ; `diff` vide entre les marqueurs du chapitre et le tableau.
+
 ### File List
 
 - `docs/manual/guide-de-redaction.md` (neuf)
@@ -1012,3 +1069,15 @@ Les gates réellement exécutés sont dans le Change Log.
   `configuration_transmise`, `audit_route_registry`, `mcp_matrice_manuel`, `le_manuel_cite_les_taux_poses_par_kesh`
   (le chapitre ne cite aucun taux `2.5`, `3.7`, `7.7` : `grep` vide). PDF restaurés, aucun commité. AC10 non tenu
   à la lettre (table des matières, voir Completion Notes). Statut `review`.
+- 2026-12-02 — remédiation de la revue de code P1 (0 CRITICAL, 0 HIGH, 11 MEDIUM, 14 LOW), en un lot, commit
+  `c9b167310` : M1 à M11 et L1 à L13 corrigés (L8 → #1839 et L14, table des matières, non touchés) ; détail et
+  exceptions neuves de l'AC3 au Dev Agent Record. Section neuve `sec:avoir-compte-archive` (37 sous-sections) ;
+  règles R417 à R422 ajoutées : 422 marqueurs, 422 distincts, `diff` vide avec l'inventaire (43 « ajoutée »).
+  Mesure : 896 phrases, plus longue 25 mots, 0 au-dessus de 25, 0 paragraphe de plus de 5 phrases ; `glossaire`
+  48 entrées, 0 terme ; `structure` 0 erreur. Gates **exécutés** sur `c9b167310` : `station-place nice -n 19
+  scripts/mem-guard.sh cargo nextest run -p kesh-api -E 'binary(textes_coherents)'` 40 tests, 40 verts
+  (`kesh-gate-logs/e77/77-1a/gate-textes-coherents-p1.log`) ; `make user` vert (3 passes, stable, aucune référence
+  indéfinie, aucun « ?? » au PDF aplati ; Overfull « in paragraph » 43 → 41, table des matières une ligne de plus,
+  L14) ; `gabarit-section.tex` compilé seul. PDF restauré, aucun commité. `pilote-apres.pdf` régénéré : PDF entier,
+  `qpdf` absent. Statut maintenu `review` : la remédiation touche le texte du manuel, une passe de revue suivante
+  est à lancer.
