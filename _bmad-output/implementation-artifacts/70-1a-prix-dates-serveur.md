@@ -625,9 +625,13 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
   permet encore la modification, empreinte de `migrations.sha384` mise à jour (`sha384sum`, `a4e544f9…`), le
   squash de test ne porte pas le texte de la migration (pas de régénération) ; **`kesh_701` a enregistré
   l'ancienne empreinte : à recréer par l'orchestrateur** ; LOW-3 phrase « seule garde d'appartenance » réécrite
-  (AC-13 et Dev Agent Record) ; LOW-4 doc-comment du module `products.rs` ; LOW-5 frontend : voir le compte rendu
-  de la remédiation. M3 jouée (tableau des mutations) : rouge sur `avant_la_premiere_entree_le_premier_prix` et
-  `entrees_dans_le_desordre`, restaurée par Edit puis `touch`.
+  (AC-13 et Dev Agent Record) ; LOW-4 doc-comment du module `products.rs` ; LOW-5 `npm run test:unit` 364 fichiers / 6485 tests verts (`rem2-vitest.log`), `lint-i18n-ownership` PASS
+  (`rem-i18n.log`), aucun compteur à recompter. M3 jouée (tableau des mutations) : rouge sur `avant_la_premiere_entree_le_premier_prix` et
+  `entrees_dans_le_desordre`, restaurée par Edit puis `touch`. **Gate ciblé** (`cedd66be7`, voie 2, `kesh_701`) : fmt et clippy `-D warnings` verts
+  (`rem-fmt.log`, `rem-clippy.log`) ; nextest `kesh-core` + `migrations_upgrade_path`, `test_schema_guard`, `post_restore*`,
+  `textes_coherents`, tests `products` : 578/578 (`rem3-nextest.log`). Un premier essai sur la base `kesh` de la voie 1,
+  non migrée, a rougi `add_price_recalcule_le_miroir` (table absente : environnement, `rem2-nextest.log`). Gate complet et
+  E2E à la clôture.
 
 ## Validation P1
 
