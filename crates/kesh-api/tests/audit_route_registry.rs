@@ -1791,7 +1791,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     // 168 → 169 (le téléchargement par l'API Stripe).
     // Story 46-5a (Epic 46) : 169 → 170 (la création de groupes du plan).
     // Story 66-1a (Epic 66) : 170 → 171 (l'e-mail d'essai).
-    assert_eq!(tout.len(), 171);
+    // Story 70-1a (Epic 70) : 171 → 173 (l'ajout et le retrait d'un prix daté).
+    assert_eq!(tout.len(), 173);
 }
 
 /// Visiteur `syn` d'un fichier de routes : relève chaque appel à la primitive
