@@ -359,15 +359,15 @@ une mesure outillée, afin que chaque chapitre suivant se réécrive et se contr
 
 ## Tâches
 
-- [ ] **Étape 0** : relire la fiche contre le code à la base de la branche ; recontrôler les issues de documentation du
+- [x] **Étape 0** : relire la fiche contre le code à la base de la branche ; recontrôler les issues de documentation du
   chapitre (lecture seule) ; trancher les intitulés des parties et la structure F5 ; relever le tableau des règles (F6).
-- [ ] T1 — Écrire le guide (AC1). Commit.
-- [ ] T2 — Écrire les macros, l'environnement et l'exemple (AC2) ; corriger #1782 (AC11). Commit.
-- [ ] T3 — Écrire le glossaire dans l'annexe, en `\keshterme` (AC3). Commit.
-- [ ] T4 — Écrire le script de base (F4, AC4), employé comme simple outil. Commit.
-- [ ] T5 — Mesurer le chapitre **avant** (recette) ; réécrire le chapitre section par section (AC5 à AC8), un commit
+- [x] T1 — Écrire le guide (AC1). Commit.
+- [x] T2 — Écrire les macros, l'environnement et l'exemple (AC2) ; corriger #1782 (AC11). Commit.
+- [x] T3 — Écrire le glossaire dans l'annexe, en `\keshterme` (AC3). Commit.
+- [x] T4 — Écrire le script de base (F4, AC4), employé comme simple outil. Commit.
+- [x] T5 — Mesurer le chapitre **avant** (recette) ; réécrire le chapitre section par section (AC5 à AC8), un commit
   par groupe de sections.
-- [ ] T6 — Gardes (AC9, relues sans changement), compilation et mise en page (AC10), recette (AC12). Commit et
+- [x] T6 — Gardes (AC9, relues sans changement), compilation et mise en page (AC10), recette (AC12). Commit et
   poussée de la branche à chaque étape franchie.
 
 ## Gates
@@ -779,11 +779,211 @@ lancer sur ce commit ; le signal de recyclage va d'abord au Project Lead.
 
 ### Agent Model Used
 
+Opus 5.5 (`bmad-dev-story`, 2026-12-02), worktree `kesh-77-1`. Les quatre relevés de règles contre le code (étape 0,
+F6) ont été faits par quatre agents de lecture (Sonnet 5.5), un par tranche du texte de départ ; leurs sites ont
+été repris et, pour les points discutés, relus (`AccountLink.svelte`, contraste, glossaire).
+
 ### Debug Log References
+
+Journaux et pièces hors du dépôt, `kesh-gate-logs/e77/77-1a/` : `mesures.md`, `mesure-avant.txt`,
+`mesure-apres.txt`, `recoupement-phrases.txt`, `pilote-avant.pdf`, `pilote-apres.pdf`, `user-manual-{avant,apres}.pdf`
+et `.texlog`, `make-*.log`, `gate-textes-coherents.log`, `glossaire-diff.txt`, `gabarit/` (compilation seule de
+`gabarit-section.tex`).
 
 ### Completion Notes List
 
+**Étape 0.**
+
+- Base : `git diff --stat origin/main HEAD -- docs crates` vide à l'ouverture ; `origin/main` = `34e48cb25`.
+- Bornes du chapitre confirmées (1722 à 2350, `\section{Factures fournisseurs et paiements}` à 2352).
+- Issues `documentation` ouvertes (lecture `gh issue list --label documentation --state open --search <mot>`, mots
+  facture, rappel, avoir, règlement, QR) : seule **#1065** vise ce chapitre (« rendre au compte son type d'origine »
+  ne vaut pas pour une désignation jamais du bon type). Traitée dans la story (§ « Valider une facture » : la
+  désignation d'un autre compte est la voie générale, le retour au type d'origine celle d'un compte retypé).
+  #1264, #1275 (règlement et dé-rapprochement groupés), #1068, #1384 (fiche, code) et #1692, #709 (autres
+  chapitres) sont hors périmètre. **À fermer par la PR, après revue : #1065.**
+- Intitulés des trois parties : « Ce que c'est », « Comment faire », « Règles et limites » (redéfinissables par
+  `\keshtitreconcept`, `\keshtitremiseenoeuvre`, `\keshtitreregles` pour les traductions).
+- Structure F5 retenue avec quatre ajustements (36 sections au lieu de 32), chacun pour séparer deux concepts :
+  « L'ordre des lignes » sort de « Les lignes de facture » ; « Une modification de la société faite entre-temps »
+  sort de « Corriger l'adresse et le nom » ; « Ce que le PDF imprime » sort des caractères admis ; « Supprimer un
+  brouillon » et « Dévalider une facture » restent séparés (F5, 31 et 32). Le chapitre s'ouvre sur un paragraphe
+  d'introduction ; « Le prix et le taux de TVA d'une ligne » réunit les deux saisies chiffrées d'une ligne (un
+  seul concept : ce que Kesh lit d'une ligne chiffrée).
+- Libellés d'écran : relus au catalogue fr-CH par les relevés (*Ligne libre*, *Depuis catalogue*, *Commentaire*,
+  *Valider*, *Dévalider*, *Supprimer*, *Créer un avoir*, *Échéancier*, *Rappels*, *Régler*, *Relire*, *Solder le
+  reste*, *Annuler le solde*, *Refiger le document*, *Télécharger PDF*, *Suspendre les rappels*, *Reprendre les
+  rappels*, *Carnet d'adresses*…). Deux écarts du texte de départ : le menu des contacts s'appelle *Carnet
+  d'adresses* (FTL:122), non « Contacts » ; *Rappels* est une entrée du menu *Quotidien*, non un sous-menu de
+  *Factures* (`+layout.svelte:107-109`). Le repli en dur du menu dit « Facturer » (`+layout.svelte:107`) quand
+  le catalogue dit « Factures » (FTL:123) : écart de code, hors périmètre, **issue à ouvrir** (P4).
+- Inventaire des règles : `77-1a-inventaire-regles.md` (annexe de ce Dev Agent Record), 416 règles `R###` avec
+  ligne de départ, section d'arrivée et site dans le code, et 5 règles écartées avec leur preuve.
+
+**Contradiction 1735 / 2323 (F6).** Confirmée au code : `unvalidate` ne refuse « envoyée » que sur
+`current.emailed_at.is_some()` (`invoices.rs:1733`), et `emailed_at` n'est posé que par `mark_emailed`
+(`invoices.rs:2843`). « ou déjà remise (papier compris) » est écartée ; un encadré de « Dévalider une facture »
+(R415) dit qu'une facture remise à la main se dévalide.
+
+**Écarts du texte de départ démentis par le code** (corrigés dans le chapitre ; aucune issue à ouvrir, le manuel
+réécrit les corrige) : le champ « Remarques » n'existe pas ; l'échéancier n'a pas de fenêtre « à échoir dans les
+30 jours » (filtres *Toutes*, *Impayées*, *En retard*, *Payées*). Nuances reprises : « exercice déclaré » devient
+« exercice clôturé » ; le compte par défaut s'affiche suivi de « (défaut société) » ; une annulation de
+règlement laisse la facture validée (non « repasse validée ») ; le double envoi d'un rappel n'est bloqué qu'à
+l'écran (le serveur n'interdit pas un second envoi du même niveau : relevé, non une erreur du manuel réécrit).
+
+**Glossaire (AC3).**
+
+- 33 entrées converties en `\keshterme`, 14 ajoutées (brouillon, compte de produit, débiteur, dévalider,
+  échéancier, facture, frais de rappel, numéro de client, PDF figé, rappel, règlement, reste dû, solder le
+  reste, valider) : 47 entrées, `\label{sec:glossaire-comptable}` posé.
+- Comparaison du texte de l'annexe, PDF aplati avant et après (`glossaire-diff.txt`) : seules des insertions, plus
+  les deux remplacements prévus.
+- Exceptions de F3, texte avant → après :
+  - `QR Bill` → `QR-facture` (définition gardée, « Standard suisse 2020+ de facture avec QR code (SIX Group). ») ;
+  - `QR-IBAN` : « IBAN spécial pour les paiements QR Bill avec référence structurée. » → « … pour les paiements
+    par QR-facture avec référence structurée. » ;
+  - `Avoir (note de crédit)` et `Échéance` : texte rendu inchangé ; troisième colonne ajoutée.
+- Choix pour « note de crédit » : terme à éviter dans le corps du texte ; il reste annoncé comme synonyme dans
+  le titre de l'entrée, que l'AC3 interdit de changer.
+- Concordance avec `docs/i18n-glossaire.md` :
+  - facture, avoir, brouillon, valider, dévalider, échéance, règlement, QR-facture et numéro de client égalent
+    les lemmes ;
+  - écart : le lemme « rappel / relance » est double ; le glossaire comptable retient « rappel », comme l'écran,
+    et met « relance » en terme à éviter ;
+  - les autres termes ajoutés suivent les libellés du catalogue (« Reste dû », « Solder le reste », «
+    Échéancier », « Frais de rappel »).
+- Aucun terme interdit par une garde dans la troisième colonne (conséquence 3 de F3).
+- Second glossaire du manuel d'administration (`admin-manual.tex`, entrée « QR Bill ») : écart avec « QR-facture »
+  laissé à la 77-25.
+
+**Gabarit (AC2) et #1782 (AC11).**
+
+- `\keshconcept`, `\keshmiseenoeuvre` et `\keshregles` sont des `\subsubsection*` ; `keshetapes` vient de
+  `\newlist` d'`enumitem`, avec son propre `\setlist` ; `\keshterme` rend `\item[{#1}] #2`.
+- `gabarit-section.tex` se compile seul depuis `shared/` (journal sans erreur, `gabarit/compile.log`).
+- #1782 : nouvelle couleur `keshWarningText` = `B45309`, employée en `coltitle` de `keshwarning`. Contraste sur
+  blanc, formule WCAG (luminance relative, `(1,05)/(L+0,05)`) : `D97706` 3,19:1, `B45309` 5,02:1. Le cadre et le
+  fond gardent `keshWarning`, et la brochure n'emploie pas `coltitle`.
+
+**Mesure (AC4, AC5).** Le script a été corrigé pendant la réécriture, et la mesure « avant » refaite avec la version
+finale :
+
+- un `\paragraph` en continu est mesuré, non sauté ;
+- une cellule de tableau compte comme une phrase ;
+- un tableau ne compte pas comme un paragraphe ;
+- « etc. » n'est pas une abréviation.
+
+Commandes :
+
+- avant : `python3 -I scripts/langage-clair.py mesure <copie de 34e48cb25>/docs/manual/fr/user-manual.tex --lignes 1722-2350 --detail` ;
+- après : `python3 -I scripts/langage-clair.py mesure docs/manual/fr/user-manual.tex --label sec:facturation --detail`,
+  puis `glossaire` et `structure`, avec les mêmes arguments.
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Phrases | 474 | 858 |
+| Mots par phrase, moyenne / médiane | 23,5 / 20 | 10,7 / 10 |
+| Plus longue | 127 mots (ligne 1847) | 25 mots |
+| Au-dessus de 25 mots | 174 | 0 |
+| Paragraphes de plus de 5 phrases | 19 | 0 |
+| Erreurs de `structure` | 28 | 0 |
+| Termes à éviter (`glossaire`) | — | 0 |
+| Marqueurs `% R###` | — | 416 |
+
+Les chiffres « après » ont été mesurés au commit de la réécriture. Les remédiations suivantes (#1065, R416) sont
+remesurées au dernier commit, voir le Change Log.
+
+Recoupement du chiffre « avant » par une méthode indépendante (PDF aplati par `pdftotext`, dix phrases tirées au
+hasard avec la graine 77, mots comptés par `wc -w`) : 4 phrases sur 10 dépassent 25 mots, pour une moyenne de 28,2.
+Le script donne 37 % au-dessus de 25 mots et une moyenne de 23,5. L'ordre de grandeur concorde ; `wc -w` compte en
+plus la ponctuation isolée. Aucun faux positif du script n'est resté à relire sur le chapitre réécrit. Angle mort
+déclaré : une citation « … » compte pour un mot.
+
+**AC15 — issues et versions.** L'extrait du chapitre s'obtient par
+`awk '/label\{sec:facturation\}/{p=1} /^\\section\{Factures fournisseurs/{p=0} p' docs/manual/fr/user-manual.tex`.
+
+- `grep -o '\\#[0-9]\+' | wc -l` donne **0**.
+- Le motif de F7 donne 8 occurrences :
+  - 1 faux positif, « version 2.2 » de la norme de la QR-facture ;
+  - 7 mentions qui conditionnent une règle sur des données anciennes, gardées parce que la version est le seul
+    repère, et soumises au jugement du Project Lead (D5) :
+
+| Mention | Règle conditionnée |
+|---|---|
+| version 0.12.1 | R213 : une facture envoyée avant cette version a pu être figée après coup |
+| version 0.15.0 | R221 : une sauvegarde d'avant cette version n'emporte pas le fichier figé |
+| version 0.12.1 | R312 : une facture créditée et réglée ne vient que de données d'avant cette version |
+| version 0.13 | R327 : un avoir émis avant cette version sur un autre compte n'est pas lettré |
+| version 0.12.1 | R327 : une facture créditée et réglée avant cette version n'est pas lettrée |
+| version 0.13 | R331 : les pièces soldées avant cette version ont été lettrées par la mise à jour |
+| version 0.12 | R333 : une facture réglée avant cette version porte « payée » sans règlement |
+
+Les mentions d'une version comme seule condition d'un réglage ont été réécrites par ce que l'utilisateur voit :
+
+- « société configurée avant la version 0.17.4 » devient « Si le pays enregistré n'est pas un code connu » ;
+- « nom saisi avant la version 0.19.1 » devient « Kesh refuse un caractère que la QR-facture n'admet pas » ;
+- « sous-comptes créés avant la version 0.22.0 » devient « Un compte désigné qui porte des sous-comptes » ;
+- le format sans compteur et le contrôle préventif ne nomment plus de version.
+
+**AC7 — recompte.** 416 marqueurs `% R###` dans le chapitre, tous distincts ; la liste du chapitre et celle de
+l'inventaire sont identiques (`diff` vide). L'inventaire compte 416 règles gardées ou ajoutées (dont 37 marquées
+« ajoutée ») et 5 écartées, avec leur preuve. Commandes dans l'inventaire, § « Recompte ».
+
+**AC8 — renvois.**
+
+- Les huit étiquettes sont conservées, et `sec:facturation` est posée. Étiquettes neuves : `sec:lignes-facture`,
+  `sec:numerotation-factures`, `sec:langue-civilite`, `sec:rappel-reclame`, `sec:annuler-reglement`.
+- Les deux renvois d'autres chapitres qui citaient le titre « Supprimer ou dévalider une facture » (lignes 1065 et
+  1148) nomment « Dévalider une facture » et portent `\S\ref{sec:suppression-facture}`.
+- Le manuel d'administration cite « Relancer les débiteurs » : ce titre est gardé pour la section des rappels.
+- L'encadré « Avoir ou dévalidation ? » existe.
+- Le journal de `make user` ne porte aucune référence indéfinie. La seule ligne « Rerun » est la bannière du paquet
+  `rerunfilecheck`, présente aussi avant. Le PDF aplati ne contient aucun « ?? ».
+
+**AC10 — mise en page.**
+
+- Les Overfull \hbox « in paragraph » passent de 43 avant à 43 après (un débordement de 0,64 pt, à la ligne de
+  R324, a été corrigé).
+- Les Overfull « detected at line » de la table des matières passent de 89 à 125. Les numéros 11.10 à 11.36 y
+  débordent de 3,3 pt : c'est un défaut du style existant, qui touche toute section de plus de neuf
+  sous-sections.
+- Je n'ai pas changé le style de la table des matières : l'AC2 interdit de changer le rendu des autres sections.
+  Le point est signalé au Project Lead, qui décide. AC10 n'est donc **pas** tenu à la lettre.
+- Relecture du PDF : les quatre tableaux du chapitre ne sont pas coupés, et le chapitre ne porte aucun listing.
+
+**AC9 — gardes.** Aucune garde n'a été changée. Les 20 lignes de `textes_coherents.rs` qui nomment
+`user-manual.tex` lisent le même fichier, sans changement (`grep -n 'user-manual.tex'`, 20 lignes). Points relus
+dans le texte réécrit :
+
+- G12 : « en commençant par le plus récent » est gardé deux fois dans le chapitre (R314, R320) ;
+- G25 : aucun « projet » (« compte analytique archivé », R064) ;
+- G2 : aucun « Réglages » ;
+- G4-bis : comptes 1100, 2200, 3000, 3200, 3200.1, comme avant ;
+- G26 : aucun nom de tiers (les banques et le logiciel de traitement de texte sont retirés) ;
+- G19 : aucune URL `raw`.
+
+Les gates réellement exécutés sont dans le Change Log.
+
+**Actions demandées à l'orchestrateur.**
+
+- Ouvrir une issue P4 : le repli en dur du menu « Facturer » (`+layout.svelte:107`) diffère du catalogue
+  « Factures ».
+- Fermer #1065 par la PR, après revue.
+- Arbitrage du Project Lead sur la table des matières (AC10).
+- Jugement du Project Lead sur pièce (AC12).
+
 ### File List
+
+- `docs/manual/guide-de-redaction.md` (neuf)
+- `docs/manual/README.md` (une ligne vers le guide)
+- `docs/manual/shared/kesh-style.sty` (gabarit en trois parties, `keshetapes`, `\keshterme`, #1782)
+- `docs/manual/shared/gabarit-section.tex` (neuf)
+- `docs/manual/fr/user-manual.tex` (chapitre de la facturation réécrit, annexe du glossaire, deux renvois aux
+  lignes 1065 et 1148)
+- `scripts/langage-clair.py` (neuf, outil de base)
+- `_bmad-output/implementation-artifacts/77-1a-inventaire-regles.md` (neuf, inventaire des règles)
+- `_bmad-output/implementation-artifacts/77-1a-guide-gabarit-glossaire-pilote.md` (cette fiche)
 
 ## Change Log
 

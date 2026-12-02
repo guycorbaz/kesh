@@ -1754,6 +1754,7 @@ Vous n'avez rien à faire~: Kesh change l'état de la facture à chaque geste. L
     \item Le compte d'une ligne est un lien vers son grand livre, sur l'exercice de la date de la facture. % R007
     \item Le grand livre surligne les lignes de l'écriture de la facture. Pour un brouillon, il s'ouvre sans surlignage. % R008
     \item Un tiret reste du texte, sans lien. % R009
+    \item Un brouillon daté hors de tout exercice affiche ses comptes en texte, sans lien. % R416
     \item Une facture réglée en partie reste validée~; elle devient payée quand son reste dû atteint zéro. % R010
 \end{itemize}
 
@@ -1970,12 +1971,15 @@ La validation rend la facture définitive. Kesh lui attribue son numéro et pass
     \item Cliquez sur \emph{Valider}, puis confirmez.
 \end{keshetapes}
 
-Si un compte désigné est refusé, un administrateur le corrige de l'une de ces deux façons~:
+Si un compte désigné est refusé, un administrateur le corrige~:
 
 \begin{keshetapes}
-    \item Dans \emph{Administration} → \emph{Facturation}, désignez un autre compte, imputable et du bon type.
-    \item Ou, dans le plan comptable, rendez au compte son type d'origine.
+    \item Ouvrez \emph{Administration} → \emph{Facturation}.
+    \item Désignez un autre compte, imputable et du bon type.
+    \item Enregistrez.
 \end{keshetapes}
+
+Si le compte a changé de type après sa désignation, l'administrateur peut aussi lui rendre son type d'origine dans le plan comptable.
 
 Relancez ensuite la validation, telle quelle. Pour contrôler les comptes avant la prochaine facture, ouvrez \emph{Administration} → \emph{Facturation} et cliquez sur \emph{Enregistrer} sans rien changer.
 
