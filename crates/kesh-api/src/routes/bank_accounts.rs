@@ -572,11 +572,17 @@ pub(crate) fn normalize_description(description: Option<&str>) -> Result<Option<
             "La description ne peut pas dépasser {BANK_ACCOUNT_DESCRIPTION_MAX_CHARS} caractères"
         )));
     }
-    if trimmed.chars().any(is_forbidden_in_description) {
-        return Err(AppError::Validation(
-            "La description ne peut pas contenir de saut de ligne ni de caractère de contrôle ou de mise en page"
-                .into(),
-        ));
+    if let Some(rang) = trimmed.chars().position(is_forbidden_in_description) {
+        // Position 1-based en points de code dans le texte **reçu** : les
+        // caractères que `trim` a retirés en tête comptent, mais le prédicat ne
+        // juge toujours que le texte rogné (#763).
+        let rognes = description.map_or(0, |d| d.chars().count() - d.trim_start().chars().count());
+        let fautif = trimmed.chars().nth(rang).unwrap_or_default();
+        return Err(AppError::Validation(format!(
+            "La description contient un caractère interdit à la position {} (U+{:04X}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué.",
+            rognes + rang + 1,
+            fautif as u32
+        )));
     }
     Ok(Some(trimmed.to_string()))
 }
@@ -2778,7 +2784,9 @@ mod tests {
         );
         // Non-régression : les caractères de bord rognés ne sont pas jugés.
         assert_eq!(
-            normalize_description(Some("\nÉpargne\n")).unwrap().as_deref(),
+            normalize_description(Some("\nÉpargne\n"))
+                .unwrap()
+                .as_deref(),
             Some("Épargne")
         );
         // Ordre : la longueur d'abord.
