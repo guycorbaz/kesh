@@ -141,6 +141,8 @@ async function confirmer(r: Awaited<ReturnType<typeof ouvrir>>) {
 beforeEach(() => {
   getInvoiceMock.mockReset();
   createCreditNoteMock.mockReset();
+  listSettlementsMock.mockReset();
+  listSettlementsMock.mockResolvedValue([]);
 });
 
 afterEach(() => cleanup());
