@@ -264,8 +264,8 @@ fn sans_session(r: &Rendu) {
 enum IdAttendu {
     /// La réponse à une **requête** dont l'`id` a été lu : présent et égal.
     Lu(i64),
-    /// Une erreur de transport sans `id` (ou, pour `RefusAvantLeCorps`, à `id`
-    /// présent et nul) : la marque dépend du **fondement**, cas par cas (revue
+    /// Une erreur de transport sans `id` — sauf `RefusAvantLeCorps`, qui exige
+    /// un `id` présent et nul (le nom de la variante est historique) : la marque dépend du **fondement**, cas par cas (revue
     /// de code P2, R1).
     SansId(Fondement),
 }
