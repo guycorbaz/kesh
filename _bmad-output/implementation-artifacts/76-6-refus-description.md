@@ -1,6 +1,6 @@
 # Story 76-6-refus-description : Le refus d'une description de compte bancaire nomme le caractère fautif (#763)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validations P1 (Sonnet 5.5) et P2 (Opus 5.5) faites le 2026-12-02 ; passe P3 ciblée faite le 2026-12-02 (Sonnet 5.5) : 1 LOW corrigé, `ready-for-dev`. -->
 
@@ -128,3 +128,18 @@ Passe P3, Sonnet 5.5, contexte frais, **ciblée** (une lentille : la position co
 - 2026-12-02 : validation P2 (Opus 5.5) : 0/0/1/3, remédiée (position en points de code, rognage de l'assistant), issue voisine #1831 reportée, passe P3 à lancer.
 - 2026-12-02 : validation P3 (Sonnet 5.5, ciblée) : 0/0/0/1, LOW corrigé (caractère combinant : admis, mais décale la position), boucle close, statut `ready-for-dev`.
 - Tendance des passes : P1 0/0/2/2, P2 0/0/1/3, P3 0/0/0/1 ; modèles Sonnet, Opus, Sonnet.
+
+## Dev Agent Record
+
+Développement par Sonnet 5.5, le 2026-12-02. Branche `story/76-6-refus-description`.
+
+- **Commits** : `7327891c2` (tests rouges : unitaire, E2E des six saisies et de l'assistant, E2E AC5 ; 4 rouges constatés), `9c91b35e2` (correctif dans `normalize_description`, manuel FR `user-manual.tex`, `docs/api-external.md` note 7).
+- **Correctif** : position = blancs de tête retirés par `trim` + rang du premier caractère fautif dans le texte rogné + 1 ; point de code `U+{:04X}`. Prédicat de `kesh-core` et ordre des refus inchangés. Un site de production du gabarit (`git grep` : 1).
+- **Gate ciblé** (`station-place`, `mem-guard`) : `cargo fmt --check` vert ; `cargo clippy --workspace --all-targets -- -D warnings` vert ; nextest `kesh-api` (`bank_accounts_e2e`, `onboarding_bank_account_e2e`, tests d'unité `bank_accounts::tests`) et `kesh-core` : 510 passés, 0 échec. Gate complet et E2E Playwright complète : **non lancés** (à faire au push de PR).
+- **Mutations** (Edit, rouge, restauration, `touch`) : M1 (`rognes + rang`, sans `+ 1`) rouge, position 8 au lieu de 9 ; M2 (blancs de tête non comptés) rouge, position 2 au lieu de 4 ; M3 (`{:04x}`) rouge, `U+f8ff` ; M4 (dernier fautif) rouge, position 5 au lieu de 3 ; M5 (`is_hidden_format` retiré de `is_hidden_in_line`) : 3 rouges, `description_refuse_par_categorie` et deux E2E de `bank_accounts_e2e`. Les restaurations de M1, M2 et M3 se sont faites par Edit ; celles de M4 et M5 par `git checkout` du fichier (identique au commit), suivies de `touch`.
+- **Écart : recette visuelle non faite.** Les trois captures (dialogue, modification U+F8FF, notification de l'assistant) n'ont pas été prises : backend, frontend et navigateur n'ont pas été montés. Répertoire `kesh-gate-logs/e76/76-6/captures/` créé, vide. À faire avant la revue.
+- **Notes de version (AC7)** : « Le refus d'une description de compte bancaire contenant un caractère invisible ou de contrôle indique la position et le point de code Unicode de ce caractère (#763). »
+
+## Change Log (développement)
+
+- 2026-12-02 : développement terminé hors recette visuelle et E2E Playwright ; statut `review`.
