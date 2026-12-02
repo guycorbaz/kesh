@@ -1421,3 +1421,40 @@ development_status:
   66-2-menu-accordeon: done  # 2026-11-28 close (revue P1 Opus 0/0/1/11 → P2 ciblée Haiku 0/0/0/2 ; E2E 579 + 7 KF-029). — #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   66-3-noms-tiers-hors-depot: done  # 2026-11-30 close (P1 Sonnet 0/0/1/5 → P2 ciblée Haiku 0/0/0/4 ; gate idefix vert). — 2026-11-29 fiche créée, validation à venir ; #1802 (P2) : retirer des fichiers publics les noms de logiciels et d’entreprises tiers, et une garde ; texte et une garde de test ; décision du Project Lead du 2026-11-29 (release de mardi)
   epic-66-retrospective: optional
+  # 2026-12-02 — Epic 77 « Documentation en langage clair » (#1507, CR) : décisions du Project Lead du 2026-12-02 (D1 à D11) ;
+  # grand epic par dérogation, sur plusieurs releases (estimation : 9, de 7 à 11) ; chaque chapitre réécrit entre dans une release dès qu'il est prêt ;
+  # aucune migration, aucun code de production ; fichier planning-artifacts/epic-77-documentation-langage-clair.md ; 32 stories estimées.
+  epic-77: in-progress  # 2026-12-02 kickoff ; branche epic/77-documentation-langage-clair partie de origin/main à 34e48cb25
+  77-1a-guide-gabarit-glossaire-pilote: backlog  # guide de rédaction, gabarit en trois parties, glossaire, mesure, chapitre pilote Facturation (D5)
+  77-1b-captures-generees: backlog  # outil de capture, garde, captures du pilote (D11) ; dépend de la 77-1a
+  77-2-bienvenue-conseils: backlog
+  77-3-premiers-pas-onboarding: backlog
+  77-4-tableau-de-bord-compte: backlog
+  77-5-plan-comptable: backlog
+  77-6-ecritures-comptables: backlog
+  77-7-exercices-multi-devises: backlog
+  77-8-carnet-adresses-comptes-bancaires: backlog
+  77-9-factures-fournisseurs: backlog
+  77-10-import-bancaire: backlog
+  77-11-reconciliation-lettrage: backlog
+  77-12-rapports-comptables: backlog
+  77-13-analytique-exports: backlog
+  77-14-isolation-tracabilite: backlog
+  77-15-agent-ia-faq: backlog
+  77-16-admin-a-propos-presentation: backlog
+  77-17-admin-prerequis-installation: backlog
+  77-18-admin-configuration: backlog
+  77-19-admin-premier-demarrage: backlog
+  77-20-admin-sauvegarde-restauration: backlog
+  77-21-admin-mise-a-jour: backlog
+  77-22-admin-securite-mcp: backlog
+  77-23-admin-monitoring-conformite: backlog
+  77-24-admin-depannage-maintenance: backlog
+  77-25-annexes-deux-manuels: backlog
+  77-26-api-parties-1-a-6: backlog
+  77-27-api-ressources-premiere-moitie: backlog
+  77-28-api-ressources-seconde-moitie: backlog
+  77-29-api-parties-8-a-10: backlog
+  77-30-aide-memoire: backlog  # dernière story (D9)
+  77-31-solde-dette-epic: backlog
+  epic-77-retrospective: optional
