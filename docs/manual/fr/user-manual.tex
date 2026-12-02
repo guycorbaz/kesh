@@ -1734,7 +1734,7 @@ Une facture réclame à un client le prix d'une vente ou d'une prestation. Elle 
 \begin{itemize}
     \item \textbf{Brouillon}~: la facture est enregistrée, mais pas encore définitive. Vous la modifiez librement.
     \item \textbf{Validée}~: la facture a son numéro définitif et son écriture comptable. Elle ne se modifie plus.
-    \item \textbf{Payée}~: des règlements ont éteint tout le reste dû. Vous les saisissez depuis la fiche, ou le rapprochement d'une transaction bancaire entrante les passe (\S\ref{sec:reglement-client}).
+    \item \textbf{Payée}~: des règlements, ou un solde, ont éteint tout le reste dû. Vous les saisissez depuis la fiche, ou le rapprochement d'une transaction bancaire entrante les passe (\S\ref{sec:reglement-client}).
     \item \textbf{Annulée}~: un avoir a annulé la facture (\S\ref{sec:avoirs}). Elle ne se règle, ne s'envoie et ne se supprime plus.
 \end{itemize}
 
@@ -2083,7 +2083,7 @@ Le bloc en haut à gauche du PDF porte votre nom, votre adresse et votre numéro
     \item Saisissez vos coordonnées, puis enregistrez.
 \end{keshetapes}
 
-L'e-mail se saisit au même endroit, champ \emph{E-mail (adresse de réponse)}.
+L'e-mail a son propre bloc, dans la même section \emph{Organisation}, avec son propre bouton \emph{Modifier}. Il se saisit dans le champ \emph{E-mail (adresse de réponse)}.
 
 \keshregles
 
@@ -2329,7 +2329,7 @@ Si Kesh refuse le téléchargement pour un caractère~:
 
 \keshconcept
 
-Le code QR porte les données exactes, lues par la banque. L'imprimé, lui, dépend de la police du PDF, qui n'a pas toutes les lettres du jeu admis. Sur les champs qu'il imprime, l'imprimé dit donc la même chose que le code, à deux exceptions près.
+Le code QR porte les données exactes, lues par la banque. L'imprimé, lui, dépend de la police du PDF, qui n'a pas toutes les lettres du jeu admis. Sur les champs qu'il imprime, l'imprimé dit donc la même chose que le code, à deux exceptions près. La première~: les 125 lettres que la police n'a pas. La seconde~: les espaces multiples des adresses du reçu et de la section de paiement.
 
 \keshmiseenoeuvre
 
@@ -2595,7 +2595,7 @@ Un règlement enregistre une somme reçue du client contre sa facture. Kesh pass
 
 La fiche liste ensuite chaque règlement~: date, montant, mode, et lien vers son écriture.
 
-Le rapprochement bancaire enregistre ses règlements lui-même. Si le virement est déjà importé, rattachez la transaction au règlement (\S\ref{sec:rattacher-reglement}). Sinon, elle reste en attente et empêche la clôture du compte bancaire.
+Le rapprochement bancaire enregistre ses règlements lui-même. Si le virement est déjà importé, rattachez la transaction au règlement (\S\ref{sec:rattacher-reglement}). Si vous ne la rattachez pas, elle reste en attente et empêche la clôture du compte bancaire.
 
 \keshregles
 
@@ -2618,7 +2618,7 @@ Le rapprochement bancaire enregistre ses règlements lui-même. Si le virement e
     \item Si Kesh refuse le compte de différences d'arrondi comme contrepartie, un administrateur en désigne un autre dans \emph{Administration} → \emph{Facturation}. % R281
     \item Un compte interne de contrepartie doit être actif, imputable et en francs. % R282
     \item La date du règlement doit tomber dans un exercice ouvert. % R283
-    \item Un règlement ne précède pas la facture. À l'écran, aucune date antérieure à la date de facture~: le dialogue la refuse par «~La date de règlement ne peut être antérieure à la date de facture~». Par l'API, Kesh tolère un jour d'avance, pour une date de valeur bancaire. % R421
+    \item Un règlement ne précède pas la facture. Le dialogue de règlement refuse toute date antérieure à la date de facture, par «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour d'avance, pour une date de valeur bancaire. % R421
 \end{itemize}
 
 %%── 26 ──
@@ -2681,7 +2681,7 @@ Chaque nature a son compte, que l'administrateur désigne dans \emph{Administrat
     \item Kesh refuse le solde, sans rien écrire, si le compte de la nature, d'arrondi ou de TVA due est le compte débiteurs de la facture. Un administrateur désigne alors un autre compte dans \emph{Administration} → \emph{Facturation}. % R300 % R301
     \item Kesh refuse un escompte ou une perte si le compte \emph{TVA due} a changé de type depuis sa désignation. Le message nomme le compte, le réglage et le type attendu. Ce refus ne vise pas les frais bancaires, le reste d'arrondi, ni un reste dont la part de TVA arrondie est nulle. % R302 % R303
     \item Pour une facture dont le client a réglé une partie et ne paiera pas le reste, soldez le reste en perte. Kesh refuse un avoir sur une facture réglée (\S\ref{sec:avoirs}). % R304
-    \item La date du solde ne précède pas la facture. À l'écran, aucune date antérieure à la date de facture. Par l'API, Kesh tolère un jour d'avance. % R422
+    \item La date du solde ne précède pas la facture. Le dialogue de solde refuse toute date antérieure à la date de facture. L'API tolère un jour d'avance~; le rapprochement bancaire ne solde pas. % R422
 \end{itemize}
 
 %%── 28 ──
@@ -2920,7 +2920,7 @@ Si Kesh refuse l'avoir parce qu'un compte est archivé, voyez \S\ref{sec:avoir-c
     \item L'écriture contre-passe la créance, le produit et la TVA due, une ligne par taux. % R371
     \item L'avoir crédite le compte débiteurs que la facture a débité, même si le réglage a changé depuis. % R372
     \item L'avoir contre-passe l'arrondi sur le compte que la facture a mouvementé. % R373
-    \item Limite connue~: la TVA se contre-passe sur le compte de TVA due désigné aujourd'hui. Si ce réglage a changé, l'avoir débite le nouveau compte. % R374
+    \item Limite connue~: la TVA se contre-passe sur le compte de TVA due désigné aujourd'hui, non sur celui de la facture (\S\ref{sec:avoir-compte-archive}). % R374
     \item La facture d'origine passe au statut \emph{Annulée}. Son écriture reste intacte, hors la marque de lettrage qui la rattache à l'avoir. % R375
     \item Le PDF de l'avoir porte la mention «~Avoir~» et la référence de la facture, sans section de paiement. % R376
     \item Sur la fiche de l'avoir, le compte de chaque ligne est un lien vers son grand livre, avec les lignes de la contre-passation surlignées. % R377
@@ -2955,7 +2955,7 @@ Pour un compte de la facture d'origine, enchaînez sans interruption ces trois �
 
 Le journal d'audit inscrit la réactivation et le nouvel archivage. Un réviseur voit ainsi pourquoi le compte a été rouvert quelques minutes (CO art. 957a).
 
-Pour le compte de TVA due, le remède diffère. Un administrateur désigne un compte de TVA due actif dans \emph{Administration} → \emph{Facturation}, de préférence celui que la facture a crédité. Vous émettez ensuite l'avoir.
+Ces trois étapes valent aussi pour le compte de TVA due archivé, cas courant~: le réglage est inchangé et le compte a été archivé. Si le réglage désigne un compte que vous ne voulez pas rouvrir, un administrateur en désigne un autre, actif. Il le fait dans \emph{Administration} → \emph{Facturation}, de préférence avec celui que la facture a crédité. Ce réglage vaut pour toutes les factures suivantes. Vous émettez ensuite l'avoir.
 
 \keshregles
 
@@ -2964,7 +2964,7 @@ Pour le compte de TVA due, le remède diffère. Un administrateur désigne un co
     \item Pour une ligne dont le compte de produit est archivé, Kesh ne se replie pas sur le compte par défaut. Ce repli fausserait le compte de résultat sans le dire. % R384
     \item Kesh refuse un avoir si le compte débiteurs, le compte d'arrondi ou le compte de TVA due est archivé. Le message «~Impossible d'émettre l'avoir --- compte(s) archivé(s)~: \ldots{} Réactivez le ou les comptes concernés.~» nomme le compte. % R385 % R386
     \item Kesh contrôle le compte débiteurs, le compte d'arrondi et le compte de TVA due avant les comptes de produit. Les deux refus peuvent donc se suivre. % R387
-    \item Le compte de TVA due contrôlé est celui que désigne \emph{Administration} → \emph{Facturation} au jour de l'avoir. C'est aussi celui que l'avoir débite (\S\ref{sec:avoirs}). % R388
+    \item Le compte de TVA due contrôlé est celui que désigne \emph{Administration} → \emph{Facturation} au jour de l'avoir (\S\ref{sec:avoir-compte-archive}). % R388
     \item Kesh refuse de réactiver un compte dont le parent est archivé (\S\ref{sec:plan-comptable-archivage}). Si un autre compte a repris son rôle, l'écran propose \emph{Réactiver sans le rôle}~: confirmez, et le compte redevient actif sans son rôle. Le rôle reste au compte qui l'a repris. % R389
     \item Pendant qu'il est réactivé, le compte réapparaît dans tous les sélecteurs de compte. En cabinet, un collègue pourrait y imputer une écriture~: n'interrompez pas les trois étapes. % R390
 \end{itemize}
