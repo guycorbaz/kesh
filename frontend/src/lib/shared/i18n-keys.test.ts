@@ -1362,7 +1362,10 @@ const ATTENDU = {
 	// Reprise de main à c9a40abf7 (l'Epic 47 fusionné, #1796) dans epic/56-liens-de-compte-v2 (2026-12-01) : les deux
 	// côtés gardés ; 4080 (main, Epic 47 compris) + 10 (Epic 56 : 3985 → 3994, puis l'avis du cours vide) = **4090**,
 	// à confirmer par la garde (`$GATE_LOGS/s56-dev2/main-c9a4/`).
-	sitesTotal: 4090,
+	// Story 75-2 (#1354, 2026-12-02 ; relevé par la garde, « expected 4093 to be 4090 ») — l'avis d'issue inconnue
+	// de la création d'une facture client, trois sites `i18nMsg` de `InvoiceForm.svelte` (`invoice-form-unknown-outcome`,
+	// `-link`, `invoice-form-resume-entry`) : +3 = **4093**.
+	sitesTotal: 4093,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

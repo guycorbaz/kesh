@@ -2334,6 +2334,18 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 			expect(createInvoiceMock).toHaveBeenCalledTimes(1);
 		});
 
+		it('M8 — après le succès, la saisie reste verrouillée (suppression d’une ligne inactive) jusqu’au départ de la page', async () => {
+			createInvoiceMock.mockResolvedValue({ id: 9 });
+			const { form, container, getByRole } = await monter();
+			await fireEvent.click(getByRole('button', { name: 'Ligne libre' }));
+			expect(gele(getByRole('button', { name: 'Supprimer la ligne 1' }))).toBe(false);
+			const description2 = rangs(container)[1].querySelector('input[type="text"]') as HTMLInputElement;
+			await fireEvent.input(description2, { target: { value: 'Prestation B' } });
+			await soumettre(form);
+			expect(createInvoiceMock).toHaveBeenCalledTimes(1);
+			expect((getByRole('button', { name: 'Supprimer la ligne 1' }) as HTMLButtonElement).disabled).toBe(true);
+		});
+
 		it.each([
 			[
 				'goto',

@@ -1249,7 +1249,10 @@
 								postableExemptAccountId={invoiceSettings?.defaultRevenueAccountId ?? null}
 								placeholder={defaultAccountPlaceholder}
 								ariaLabel={`${i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')} — ${i18nMsg('invoice-line-aria-line', 'ligne { $n }', { n: i + 1 })}`}
-								onSelect={(id) => (line.revenueAccountId = id)}
+								onSelect={(id) => {
+									// Story 75-2 (D2) : gelé (issue inconnue), le choix d'un compte n'écrit rien.
+									if (!unknownOutcome) line.revenueAccountId = id;
+								}}
 							/>
 						</td>
 						<td class="py-2 pr-2 text-right font-mono">
@@ -1352,7 +1355,7 @@
 	{/if}
 
 	<div class="flex justify-end gap-2">
-		<Button type="button" variant="outline" onclick={() => goto('/invoices')}>Annuler</Button>
+		<Button type="button" variant="outline" data-testid="invoice-cancel" onclick={() => goto('/invoices')}>Annuler</Button>
 		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"

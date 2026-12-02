@@ -1739,6 +1739,26 @@ dans la recherche. La forme imprimée sur les documents officiels,
 
 Le formulaire ne demande pas de compte bancaire : la QR-facture porte toujours le \textbf{compte bancaire principal} de la société (\emph{Administration} → \emph{Comptes bancaires}, case \emph{Compte principal} ; cf. \S\ref{sec:comptes-bancaires}).
 
+\textbf{Si la réponse se perd}, depuis la version~0.22.1. Une coupure réseau, un délai dépassé ou une
+panne du serveur peut survenir \emph{au moment de créer} la facture, alors que Kesh l'a déjà écrite. La
+saisie se \textbf{fige} alors, \textbf{sans rien vider}~: \emph{Créer la facture} disparaît, et
+\emph{Entrée} ne fait plus rien. Un avis dit que la création a \textbf{peut-être abouti}. Son lien ouvre,
+\textbf{dans un nouvel onglet}, la liste des factures \textbf{du client envoyé}, la plus récemment créée
+en tête (un brouillon n'a pas encore de numéro)~; la saisie reste à l'écran pour la comparaison. Si la
+facture y est, \emph{Annuler} quitte le formulaire sans rien envoyer. Sinon, \emph{J'ai vérifié, elle
+n'existe pas --- reprendre la saisie} rend la saisie modifiable, \textbf{sans rien envoyer}.
+\textbf{À la différence d'une facture fournisseur ou d'une écriture, Kesh ne reconnaît pas un doublon de
+facture client}~: si vous reprenez la saisie sans avoir vérifié, puis créez, Kesh \textbf{crée une seconde
+facture} (le brouillon en double n'écrit rien aux comptes tant qu'il n'est pas validé, mais il recevrait
+son propre numéro à la validation). Un refus que Kesh explique (un champ manquant, un taux refusé) n'est
+pas cela~: le message s'affiche et le formulaire reste modifiable. \textbf{Après une création réussie}, si le
+passage à la liste échoue (cas rare), la facture \textbf{est créée} mais le formulaire reste ouvert, sans
+\emph{Créer la facture} et sans message~: \emph{Annuler} est la sortie, et la facture se retrouve dans la
+liste. \textbf{Limite}~: à la \emph{modification} d'un brouillon, une réponse perdue s'annonce encore comme
+un échec, et un nouvel enregistrement ouvre l'avis de conflit de version~; rechargez la facture pour voir ce
+qui est enregistré (issue \#1828). La facture fournisseur porte la même forme d'avis
+(\S\ref{sec:regler-facture-fournisseur}).
+
 \subsubsection{Exemple : facture d'une agence web}
 
 \emph{ABC Web Sàrl} facture une prestation à son client \emph{Boutique Pierre Exemple Sàrl} :
