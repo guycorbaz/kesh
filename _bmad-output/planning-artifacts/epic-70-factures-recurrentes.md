@@ -1,7 +1,8 @@
 # Epic 70 — Factures récurrentes : loyers, abonnements, cotisations
 
 *Ouvert le 2026-11-29 à la demande du Project Lead (cadrage oral du même jour). Branche `epic/70-factures-recurrentes`,
-partie de `main` à `287deea33` (la v0.20.1). **Échéance : fin décembre 2026** (factures de janvier 2027) — release
+partie de `main` à `287deea33` (la v0.20.1), **reprise sur `main` à `34e48cb25` le 2026-12-02** (après la v0.22.0 et
+l'Epic 56). **Échéance : fin décembre 2026** (factures de janvier 2027) — release
 visée le **vendredi 2026-12-18**, kickoff le mardi 2026-12-01. **Porte une migration** : la release fait monter `b`, et
 la sauvegarde complète d'avant la mise à jour est obligatoire. Issue principale : #223 (P2).*
 
@@ -37,17 +38,99 @@ maintenance, honoraires forfaitaires, cotisations d'association — au lieu de l
 
 | Story | Objet |
 |---|---|
-| 70-1-produits-types-et-prix-dates | types de produit (D6) et historique daté des prix (D5) ; **la migration** ; première story (décision du Project Lead) |
+| 70-1-produits-types-et-prix-dates | **découpée le 2026-12-02** (règle de splitting : six modules) en 70-1a et 70-1b ci-dessous |
+| 70-1a-prix-dates-serveur | types de produit (D6) et historique daté des prix (D5) : **la migration**, la règle du prix en vigueur (`kesh-core`), le dépôt, l'import d'une sauvegarde, les routes ; première story (décision du Project Lead) |
+| 70-1b-prix-dates-ecrans | l'écran du catalogue (type, prix datés), le prix repris à la date de la facture, le manuel, la recette visuelle, l'E2E |
 | 70-2-contrats-recurrents | contrat : client, lignes, périodicité (mois, trimestre, semestre, année), début et fin, prorata, réglage d'envoi ; liste, suspension, résiliation |
 | 70-3-lot-de-la-periode | préparation du lot de brouillons, validation en lot, PDF papier |
 | 70-4-rapprochement-ordres-permanents | le rapprochement **propose** le lien d'un virement sans référence QR (débiteur, IBAN, montant) ; un montant différent se signale en paiement partiel ; sort de la release la première si le temps manque |
 | 70-5-solde | dette des stories de l'epic |
 
+Avec le découpage de la 70-1, l'epic compte **six stories, à la borne** : rien ne s'y ajoute sans en sortir une. La
+70-4 sort la première si le temps manque (déjà écrit ci-dessus).
+
 ## Dépendances
 
-- **dépend de** : Epic 66 (configuration de l'envoi par e-mail, pour l'envoi plus tard) ;
+- **dépend de** : Epic 66 (configuration de l'envoi par e-mail, pour l'envoi plus tard) — **dans `main` depuis la
+  v0.22.0** : la dépendance est levée ;
 - **voisin de** : Epic 68 (budgets : versant fournisseur), Epic 69 (amortissements, à venir) ; #877 (décomptes de charges).
 
 ## Issues
 
-#223 (principale) ; une issue neuve pour l'historique daté des prix des produits, à ouvrir au kickoff.
+#223 (principale) ; **#1832** (historique daté des prix et type de produit), ouverte au kickoff pour la 70-1.
+
+## Section de lancement (kickoff du 2026-12-02)
+
+*Forme fixe du CLAUDE.md § Fusions et fichiers communs — à transmettre telle quelle sous l'objet « [Kesh synchro]
+Epic 70 : début ».*
+
+### Modules et fichiers touchés, par story
+
+Un **module** est un crate ou un domaine du frontend dont le code de production change (CLAUDE.md § La passe ciblée).
+
+| Story | Modules (≤ 5) | Fichiers principaux |
+|---|---|---|
+| 70-1a | **4** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | `kesh-core/src/products/` (neuf : type, règle du prix à une date) ; `kesh-db/migrations/<horodatage>_product_prices.sql`, `entities/product.rs`, `repositories/products.rs`, `backup.rs`, `post_restore.rs` (+ `post_restore/<version>_product_prices.sql`), `test-schema/0001_schema_squash.sql` (régénéré) ; `kesh-api/src/routes/products.rs`, `lib.rs` (routes), `exports/global.rs`, `exports/csv_tables.rs`, `errors.rs` ; `kesh-i18n/locales/*/messages.ftl` (libellés des types, messages d'erreur) ; `docs/migrations-idempotence-audit.md`, `docs/api-external.md` |
+| 70-1b | **3** : `kesh-i18n`, `frontend/…/products`, `frontend/…/invoices` | `frontend/src/lib/features/products/*`, `routes/(app)/products/+page.svelte`, `lib/components/invoices/ProductPicker.svelte`, `InvoiceForm.svelte` ; `docs/manual/fr/user-manual.tex` (DE/IT/EN : à arbitrer) ; `frontend/tests/e2e/products*.spec.ts` |
+| 70-2 | à établir à sa fiche ; au moins `kesh-db` (**seconde migration** : tables du contrat), `kesh-api`, `kesh-core`, un domaine frontend neuf (`features/recurring-invoices`), `kesh-i18n` | — |
+| 70-3 | à établir ; `kesh-db` (factures), `kesh-api`, `kesh-qrbill` (PDF du lot), `frontend/…/invoices`, `kesh-i18n` | — |
+| 70-4 | à établir ; `kesh-reconciliation`, `kesh-api`, `frontend/…/reconciliation`, `kesh-i18n` | — |
+
+La 70-1 entière en touchait **six** (`kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, produits et factures du
+frontend) : **découpée** avant sa fiche (règle de splitting préventif), le serveur d'abord, les écrans ensuite. Signal
+déclaré au Project Lead avec ce kickoff.
+
+### Migrations
+
+- **70-1a** : `<horodatage>_product_prices.sql` — table `product_prices` (prix datés), colonne `products.product_type`
+  (code texte, `DEFAULT 'other'`, jamais un `ENUM`), reprise du prix courant de chaque produit comme première entrée
+  datée. **Non breaking** (ajouts seuls ; `products.unit_price` reste), sans bump de `kesh_version_min_required`.
+  Écrit des données : triée au registre `POST_RESTORE_BACKFILLS` (classe B, sentinelle `products.product_type`), et la
+  table neuve inscrite aux absences admises de l'import, pour qu'une sauvegarde de la v0.22.0 reste importable. Détail :
+  fiche 70-1a.
+- **70-2** : une **seconde migration** (tables du contrat récurrent et de ses lignes), annoncée dès maintenant ; les
+  deux se regroupent dans la même release (question Q3 ci-dessous).
+- La release fait donc monter **`b`** ; sauvegarde complète d'avant la mise à jour obligatoire (en tête des notes et au
+  manuel d'administration).
+
+### Release visée
+
+**Vendredi 2026-12-18** (numéro provisoire jusqu'au tag : `v0.23.0` si aucune autre release à migration ne la précède).
+Factures de janvier 2027 à préparer fin décembre.
+
+### Dépendances
+
+- **dépend de** : rien qui ne soit dans `main` (l'Epic 66 y est depuis la v0.22.0).
+- **recoupe** : l'**Epic 71** (corrections du 2026-12-04) modifie `frontend/src/lib/components/invoices/InvoiceForm.svelte`
+  (+28/−5 à `origin/epic/71-corrections-0204`) ; la 70-1b, qui y passe la date de la facture au sélecteur d'articles,
+  part de `main` **après** la release de l'Epic 71, ou résout dans sa branche. Les Epics 67 et 68 ne touchent à
+  `origin/epic/…` ni aux produits ni aux factures client à ce jour (contrôlé le 2026-12-02 : `git diff --name-only`).
+- **bloque** : rien hors de l'epic ; dans l'epic, la 70-1a bloque la 70-1b, la 70-2 et la 70-3.
+
+### Issues
+
+- **#223** (P2, principale) ; **#1832** (70-1a et 70-1b).
+- **P3 et P4 peu coûteuses des modules touchés, candidates** (relevées le 2026-12-02 par `gh issue list`, en lecture
+  seule ; **non retenues d'office** — le Project Lead tranche, dans la borne de six stories) :
+  - **#881** (P4) — fiche d'un article : le prix ne perd ses zéros de fin que si les deux dernières décimales sont
+    nulles ; même code que la 70-1b (`openEdit`, `products/+page.svelte`), qu'elle récrit pour les prix datés ;
+  - **#1371** (P3) — articles : un conflit (409) ferme le formulaire et la saisie est perdue ; même écran, même
+    gestion d'erreur que la 70-1b ;
+  - **#1340** (P4) — champs coupés en silence (`maxlength`) : le seul site des articles (description, 1000) entre
+    dans la 70-1b ; l'issue en porte cinq autres, hors de l'epic (la règle « une issue, une release » demande de la
+    scinder avant d'en traiter une part) ;
+  - **#498** (KF-054, P3) — `products.spec.ts:166` intermittent : l'E2E des articles est touché par la 70-1b ; cause
+    inconnue, donc **pas** peu coûteuse — à ne retenir que si la 70-1b la reproduit ;
+  - écartées : **#286** (P3, sortie pour un compte de produit devenu inutilisable : règle de produit à décider),
+    **#1360** (P3, six écrans, à scinder d'abord).
+
+### Points encore ouverts
+
+- **Envoi** (D3) : papier dans la 70-3 ; **l'e-mail** est annoncé « plus tard » — la 70-3 doit-elle déjà l'offrir,
+  l'Epic 66 ayant livré la configuration, ou reste-t-il hors de l'epic ? (Q1)
+- **Autres usages** : abonnements, contrats de maintenance, honoraires forfaitaires, cotisations — le contrat de la
+  70-2 les couvre-t-il tous dès la release, ou le loyer seul est-il recetté et les autres annoncés plus tard ? (Q2)
+- **Q3** — deux migrations dans la release (70-1a, 70-2), ou une seule, la 70-1a créant d'avance les tables du
+  contrat ? Proposition : deux, chacune dans sa story, regroupées dans la même release.
+- **Q4** — prix propre au contrat (D7, « à étudier à la fiche ») : relève de la 70-2.
+- Les questions propres à la 70-1a et à la 70-1b sont dans leurs fiches (§ Questions au Project Lead).
