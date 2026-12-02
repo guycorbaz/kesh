@@ -170,7 +170,11 @@ retombent sur `_placeholder.png`, marqués `% TODO capture`. Le dossier pèse 2,
   - `docs/manual/guide-de-redaction.md` et `docs/manual/glossaire.md` (neufs, story 77-1a) ;
   - `scripts/` : la mesure des phrases et le contrôle du glossaire (77-1a), le lancement des captures (77-1b) ;
   - `frontend/tests/` : le script de capture, hors des specs E2E (77-1b) ;
-  - `crates/kesh-api/tests/` : la garde des captures (77-1b) — fichier de test seulement ;
+  - `crates/kesh-api/tests/` : `manuels_fr()` qui lit le glossaire inclus (77-1a) et la garde des captures (77-1b) —
+    fichiers de test seulement ;
+  - `.github/workflows/ci.yml` (une étape du job `backend`) et `docs/ci.md` : la mesure en CI (77-1a, D16) ;
+  - `docs/manual/langage-clair.toml` (liste fermée des chapitres contrôlés et exceptions, 77-1a) et
+    `docs/manual/captures.json` (manifeste des captures, 77-1b) ;
   - `docs/manual/fr/screenshots/` : captures générées ;
   - `docs/manual/Makefile` : cibles de mesure et de captures, si la fiche le retient ;
   - les aide-mémoire, `docs/manual/fr/aide-memoire-*.tex` (dernière story).
