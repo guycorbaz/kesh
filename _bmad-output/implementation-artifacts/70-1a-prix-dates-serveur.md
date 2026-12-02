@@ -1,6 +1,6 @@
 # Story 70-1a : prix datés et type de produit — la migration, la règle et le serveur
 
-Status: in-progress
+Status: review
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — décisions **D5** (prix datés, prix de la
 période facturée, pour tout produit), **D6** (type de produit, code texte, jamais un `ENUM`), **D8** (changement de
@@ -606,6 +606,14 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
   `currency_settings_repository.rs` l. 274, `account_currency_repository.rs` l. 583 : aucune lecture de prix
   ensuite (export par `list_all_by_company`, gardes de compte) — laissés tels quels ; `repositories/products.rs`
   l. 1200 (test du `CHECK`, insertion refusée). Aucun semis dans `scripts/` ni `frontend/tests`.
+- 2026-12-02 — **développement** (Opus 5.5, voie 2) : `9f4ac9bc4` (rouge, rejoué : `rouge.log`), `14123b6f9`
+  (migration et code), `976e847c4` (registre des routes), commit de clôture (deux gardes de tests, Dev Agent
+  Record). P5 (100 : 14 + 86 + 0), P6 (100, `total - 66`), P7 (classe A, absence admise), P8 (démarrage sur
+  `kesh_701` peuplée en 0.22.0) ; vingt mutations sur vingt et une mordent (M3 non jouée, écrit aux écarts) ;
+  gate complet voie 2 : 6385/6388, les 3 rouges corrigés et leurs tests rejoués. **Annotation au T0** : une base
+  partielle lisait bien la table — la sauvegarde d'avant mise à jour de `pre_upgrade_backup/tests.rs` (base
+  arrêtée avant `20261027000001`) ; `product_prices` ajoutée à `TABLES_EN_ATTENTE`. `gate-ci.sh` et E2E non
+  lancés (orchestrateur, clôture). Statut passé à `review`.
 
 ## Validation P1
 
@@ -812,8 +820,161 @@ ne déclenche pas de passe de plus : les LOW sont de texte et corrigés sans pas
 
 ### Agent Model Used
 
+Opus 5.5 (Claude Code), 2026-12-02, worktree `kesh-70-1`, voie 2 (`kesh-mariadb-dev2`, bases `kesh_701` et
+`kesh_e2e_701`), port 3701 réservé (servi pour P8 seulement).
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/701/` : `rouge.log` (AC-12), `p8.log` (P8), `regen.log` (squash), `cible2.log`,
+`cible3.log`, `registre.log` (gates ciblés), `mut-B1.log` à `mut-B5.log` (mutations), `complet-*.log` (nextest
+complet de `kesh-core`, `kesh-db`, `kesh-api`).
 
 ### Completion Notes List
 
+**Commits** : `9f4ac9bc4` (tests rouges) ; `14123b6f9` (migration et code) ; `976e847c4` (total du registre des
+routes, 171 → 173) ; plus le commit de clôture de cette fiche.
+
+**AC-12 — rouge d'abord.** Commit `9f4ac9bc4`, rejoué sur une copie `git archive` (cible cargo du worktree) :
+`kesh-gate-logs/701/rouge.log`. Rouges à l'exécution : les cinq tests de `price_at` qui attendent un prix
+(`left: None`, squelette) et `liste_au_prix_de_price_date` (`left: 405, right: 201` : la route des prix
+n'existait pas) ; verts : `historique_vide_none`, les codes et le taux proposé.
+
+**Gates** (tous sur la voie 2) :
+- ciblé, après le code (`cible3.log`, `14123b6f9` + arbre) : fmt, clippy `-D warnings` verts ; nextest 358 tests,
+  357 verts, 1 rouge (`the_replay_partition_is_what_the_story_declares`, total 171 → 173 oublié) — corrigé par
+  `976e847c4`, `binary(audit_route_registry)` 14/14 (`registre.log`) ;
+- complet `kesh-core` + `kesh-db` + `kesh-api` : voir « Gate complet » ci-dessous ;
+- **non lancés** : `scripts/gate-ci.sh` (voie 1, à l'orchestrateur sur idefix), le frontend (aucun fichier du
+  frontend ne change) et l'E2E Playwright (aucun écran ne change ; à la clôture).
+
+**P5** — ligne `20261202000001_product_prices.sql` au tableau, verdict `tracked-by-sqlx` ; recompté depuis la
+source : `ls crates/kesh-db/migrations/*.sql | wc -l` = 100, `grep -c '^| \`20'` = 100, partition 14 `yes` + 86
+`tracked-by-sqlx` + 0 `no` = 100 ; en-tête et ligne `Total` à 100.
+
+**P6** — `migrations_upgrade_path.rs` : `total == 100`, `total - 66`, frontière 34 ; messages, doc-comment et
+commentaires ramenés (65 → 66, 99/98 → 100), généalogie complétée ; le test sème deux articles d'avant la
+migration (`created_at` 2026-03-15 23:59:30 et 2026-05-02 10:00:00, l'un en version 2) et vérifie `other` et une
+entrée chacun, au prix, datée de `DATE(created_at)`. Autres sites : résolus par version (T0, Change Log).
+
+**P7** — entrée de **classe A** à `POST_RESTORE_BACKFILLS` (justification écrite à l'entrée), SQL rejoué
+`post_restore/20261202000001_product_prices.sql` (l'`INSERT` gardé, recopié à l'identique) ; `Absence::Table
+("product_prices")` aux absences admises (`migration: 20261202000001`) ; `product_prices` à `TABLES_TO_TRUNCATE`
+avant `products`. `post_restore_class_a.rs` étendu (deux articles sans historique sur la base d'avant ; un
+article à deux entrées sur la base à jour, historique intact) ; symptôme « le registre ne porte plus de classe
+A » corrigé dans `post_restore.rs` et `post_restore_class_a.rs`. Test d'import d'AC-5 :
+`full_import_of_a_backup_without_product_prices_gives_each_product_one_price` (forme 0.22.0, colonne sans table,
+sauvegarde complète ; `REPLAYED_UNCONDITIONAL`, `rows_affected == 0`). `retirees` reste 13.
+
+**P8** — `kesh-gate-logs/701/p8.log` : base persistante `kesh_701` montée par les 99 migrations de la v0.22.0,
+deux articles posés en SQL (`created_at` anciens, l'un en version 2) ; démarrage de `target/debug/kesh-api`
+(branche) : sauvegarde d'avant mise à jour écrite (`backup/pre-upgrade/…-to-0.22.0.keshbackup`), migration
+`20261202000001` appliquée (`success = 1`, 100 lignes), `/health` vert ; après : `product_type = other`, une entrée
+par article au prix courant, datée du jour de création ; backend arrêté par son PID. Le checksum de la migration
+est inscrit à `migrations.sha384` (`e0b1a28c…`), recontrôlé après chaque mutation de la migration (M6, M7b).
+
+**Squash** — `scripts/regen-test-schema.sh` sur la voie 2 (`regen.log` : 51 tables, rejeu vérifié) ;
+`test_schema_guard` vert. Les tests neufs de `kesh-api` montent le squash (un premier jet en `MIGRATOR` réel a
+été refusé par `every_sqlx_test_attribute_is_accounted_for`).
+
+**Mutations** (Edit, chaque fichier restauré puis touché ; lots aux cibles disjointes, cible rouge par
+l'assertion attendue, relevée au journal) :
+
+| Mut. | Geste | Cible rouge (assertion) | Lot |
+|---|---|---|---|
+| M1 | `<=` → `<` dans `price_at` | `date_egale_a_la_seconde_entree_cette_entree` (100 au lieu de 200) | B1 |
+| M2 | `price_at` rend la dernière entrée | `date_entre_deux_entrees_la_precedente` (300 au lieu de 200) | B2 |
+| M3 | — | voir écarts | — |
+| M4 | `add_price` n'écrit pas le miroir | `add_price_recalcule_le_miroir` (100 au lieu de 130) | B4 |
+| M5 | `count <= 1` → `count < 1` | `remove_price_refuse_la_derniere_entree` ; API `refus_date_portee_et_derniere_entree` (500 au lieu de 409) | B1 |
+| M6 | reprise `CURDATE()` | `upgrade_path_preserves_data` (2026-12-02 au lieu de 2026-03-15) | B2 |
+| M7 | entrée retirée du registre | `full_import_…_gives_each_product_one_price` (historique vide) ; `every_data_backfill_migration_is_triaged` | B3 |
+| M7b | `NOT EXISTS` retiré du SQL rejoué et de la migration (copie de travail) | `class_a_entries_are_no_ops_on_a_nominal_up_to_date_base` (`Duplicate entry … uq_product_prices_product_date`) | B4 |
+| M8 | type `lease` ajouté à `ALL` sans libellé | `chaque_type_a_son_libelle_dans_chaque_locale` (et `type_de_produit`) | B1 |
+| M9 | `add_price` réécrit les lignes des brouillons par le nom | `facture_emise_et_brouillon_ne_changent_jamais` (« brouillon inchangé ») | B2 |
+| M10 | filtre `company_id` retiré de `lock_product_for_price_in_tx` | `idor_products_cross_company_returns_404` (409 au lieu de 404 au `POST`) | B2 |
+| M10b | `pp.product_id = ?` retiré du retrait | `price_id_d_un_autre_produit_404` (200 au lieu de 404) | B4 |
+| M10c | export des prix sans la jointure | `export_global_zip_product_prices_sont_scopes` (4 lignes au lieu de 2) | B1 |
+| M11 | entrée du `PUT` datée de `created_at` | `put_prix_vaut_a_partir_d_aujourd_hui` (prix du jour 100 au lieu de 110) | B1 |
+| M12 | `update` recopie le corps dans le miroir | `update_garde_le_miroir_sur_le_prix_futur` (100 au lieu de 120) | B5 |
+| M13 | la liste ignore `priceDate` | `liste_au_prix_de_price_date` (« prix daté du 2027-02-01 », 100 au lieu de 200) | B1 |
+| M14 | tri sur `p.unit_price` | `tri_unit_price_au_prix_en_vigueur` (B, C, A) | B3 |
+| M14b | clé de tri sans le repli DP4 | même test (C en tête : clé NULL) | B4 |
+| M15 | no-op au miroir | `put_product_identical_to_get_with_future_price_is_no_op` (version 3 au lieu de 2) | B3 |
+| M15b | type absent du no-op | `put_product_only_type_is_written` (`other` au lieu de `service`) | B4 |
+| M16 | snapshot d'audit au miroir | `update_audit_montre_le_prix_du_jour` (`120.0000` au lieu de `100.0000`) | B5 |
+
+**La seule garde d'appartenance des routes de prix** (M10) : `lock_product_for_price_in_tx` (`WHERE id = ? AND
+company_id = ?`, `FOR UPDATE`) pour l'ajout et le retrait ; la lecture de l'historique (`GET …/prices`) est gardée
+par la jointure de `products::list_prices` (liste vide → 404). Sous M10, le `POST` d'une autre société rend 409 et
+non 201 : `bump_version_in_tx`, verrou optimiste, porte aussi `company_id` — la mutation mord (404 attendu), rien
+n'est écrit (transaction annulée).
+
+**Inventaire des sites non résolus du miroir (AC-7)** — le champ renommé `unit_price_mirror` ; lecteurs relevés
+par le compilateur : `exports/csv_tables.rs` (colonne `unit_price` de `products.csv`, voulu),
+`repositories/products.rs` (tests), `routes/products.rs` (`ProductResponse::from` lit désormais le prix à la
+date). Garde SQL : `crates/kesh-db/tests/products_mirror_garde.rs`, détecteur parti du symptôme
+(`FROM|JOIN|UPDATE|INTO products` dont la requête nomme `unit_price`), sonde positive sur le dépôt, deux sites
+admis avec motif (`test_fixtures.rs`, écriture ; SQL rejoué de la reprise, F3), angles morts écrits en tête du
+test.
+
+**Choix** :
+- `PricedProduct` (article + prix à la date + date) rendu par le dépôt et se déréférençant en `Product` ;
+  `create`, `update`, `archive`, `add_price`, `remove_price` prennent `today` de l'appelant (en plus de la
+  signature de la fiche pour les deux derniers : relecture au jour, F8).
+- `PRODUCT_PRICE_DATE_TAKEN` porté par la contrainte seule (`uq_product_prices_product_date`, traduite dans
+  `errors.rs`), sans pré-contrôle : une seule voie, concurrence comprise.
+- `product.updated` porte `priceEntry: { validFrom, unitPrice }` quand le `PUT` écrit l'entrée du jour ; les
+  snapshots portent aussi `productType`.
+- `GET …/prices` d'un article sans historique (invariant violé) rendrait 404, non 500 : la liste vide ne
+  distingue pas ce cas d'un article absent ; les autres lectures rendent 500 (`DbError::Invariant`, tracé).
+- AC-9 : l'exercice 2020-2030 de `seed_accounting_company` couvre 2027 ; le test n'en crée pas.
+
+**Écarts à la fiche** :
+- **M3** n'a pas été jouée : avec le repli DP4 écrit par `or_else`, « rendre `None` avant la première entrée »
+  revient à retirer ce repli ; le test « date avant » l'a vu sous le squelette (`left: None`, `rouge.log`), et
+  M14b éprouve le repli côté SQL. À jouer si la revue l'exige.
+- Les mutations ont été jouées **par lots** (B1 à B5, cibles disjointes) et non une à une, faute de places sur la
+  station (plus de trois heures d'attente pour la première compilation) ; M15b, masquée par M15 dans B3, a été
+  rejouée seule dans B4. Chaque cible a rougi sur l'assertion qui nomme sa mutation (tableau).
+- Les tests neufs du dépôt nettoient leurs seuls articles (`TestPrix …`, `TestTri …`) : la base de test est
+  partagée entre processus.
+- Manuel FR : la phrase « La 0.23.0 n'ajoute aucune table » est laissée, la nouvelle phrase (numéro de release
+  provisoire) la suit ; la réconciliation reste à l'intégration (AC-14). Les paragraphes de release (« Une
+  migration », « Le retour… », « Pour les intégrations ») restent à l'intégration (D11). Aucun PDF régénéré ni
+  commité.
+- Un arrêt par `systemd-oomd` (pression mémoire de toute la station, 18:16, `mem-guard --status`) a coupé le
+  premier lancement de B1 ; relancé tel quel.
+
+**Gate complet** (voie 2, `kesh_701` remise à neuf : DROP/CREATE, 100 migrations, seed ; `976e847c4`) :
+`complet-fmt.log` et `complet-clippy.log` verts ; `complet-nextest.log` (`kesh-core`, `kesh-db`, `kesh-api`) :
+6388 tests, 6385 verts, 15 ignorés, **3 rouges**, tous de la story, corrigés dans le commit de clôture :
+- `audit_acteur_garde::chaque_acteur_sans_cle_de_la_production_est_inventorie_site_par_site` — `add_price` et
+  `remove_price` passent un `user_id` nu, comme leurs voisins du dépôt : inscrits à la table `SITES` en
+  `AConvertir`, avec leur route (convertir à `Acteur` tout le dépôt des produits sort du périmètre) ;
+- `pre_upgrade_backup::tests::t1_sauvegarde_ecrite_puis_migration` et `t1_ter_importable_par_la_version_de_depart`
+  — la base partielle (avant `20261027000001`) n'a pas `product_prices` : ajoutée à `TABLES_EN_ATTENTE`, comme
+  `exchange_rates`.
+
+Après correctif : gate ciblé `binary(audit_acteur_garde) | (binary_id(kesh-api) & test(pre_upgrade_backup::))`
+34/34 (`mut-fix1.log`), fmt et clippy `-D warnings` verts (`fix1-lint.log`). Le nextest complet n'a pas été
+rejoué après ces deux correctifs de tests (aucun code de production touché) : à reprendre par le gate complet de
+l'orchestrateur.
+
 ### File List
+
+- `crates/kesh-core/src/lib.rs`, `crates/kesh-core/src/products.rs` (neuf)
+- `crates/kesh-db/migrations/20261202000001_product_prices.sql` (neuf), `crates/kesh-db/migrations.sha384`
+- `crates/kesh-db/src/entities/{mod.rs,product.rs,product_price.rs (neuf)}`
+- `crates/kesh-db/src/repositories/products.rs`, `crates/kesh-db/src/errors.rs`, `crates/kesh-db/src/backup.rs`,
+  `crates/kesh-db/src/post_restore.rs`, `crates/kesh-db/src/post_restore/20261202000001_product_prices.sql`
+  (neuf), `crates/kesh-db/src/test_fixtures.rs`, `crates/kesh-db/test-schema/0001_schema_squash.sql`
+- `crates/kesh-db/tests/{migrations_upgrade_path.rs,post_restore_class_a.rs,kf005_fulltext_index_e2e.rs,
+  account_currency_repository.rs,products_mirror_garde.rs (neuf)}`
+- `crates/kesh-api/src/{lib.rs,errors.rs,audit_labels.rs,routes/products.rs,exports/global.rs,
+  exports/csv_tables.rs}`
+- `crates/kesh-api/tests/{products_dated_prices_e2e.rs (neuf),product_type_labels.rs (neuf),kf004_no_op_e2e.rs,
+  idor_multi_tenant_e2e.rs,dates_bornes_e2e.rs,dates_recues_garde.rs,exports_global_e2e.rs,admin_full_import_e2e.rs,
+  admin_full_export_e2e.rs,audit_route_registry.rs}`
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `docs/api-external.md`, `docs/manual/fr/admin-manual.tex`, `docs/migrations-idempotence-audit.md`
+- `_bmad-output/implementation-artifacts/70-1a-prix-dates-serveur.md`, `…/sprint-status.yaml`
