@@ -149,8 +149,7 @@ retombent sur `_placeholder.png`, marqués `% TODO capture`. Le dossier pèse 2,
   - `docs/manual/Makefile` : cibles de mesure et de captures, si la fiche le retient ;
   - les aide-mémoire, `docs/manual/fr/aide-memoire-*.tex` (dernière story).
 - **Aucune migration.** **Aucun code de production** : ni `crates/*/src`, ni `frontend/src`. Une story qui en
-  découvrirait le besoin (par exemple une date figée côté serveur pour les captures) le dit au Project Lead et sort ce
-  besoin en issue ou en CR, sans l'écrire.
+  découvrirait le besoin le dit au Project Lead et sort ce besoin en issue ou en CR, sans l'écrire.
 - **Aucune rupture de l'API** : le guide change de forme, non de contrat.
 - **Release visée** : le pilote (77-1a) pour la release du vendredi **2026-12-11** au plus tôt, s'il est jugé ; puis un
   à quatre chapitres par release (section « Dérogation »). Numéro attribué au tag ; documentation seule : `c` monte.
@@ -261,8 +260,10 @@ capture passe le gate complet de la story avant sa clôture. Les PDF ne se commi
 
 1. **Découpage du guide de l'API** : par taille (§1–§6, §7 en deux, §8–§10) plutôt qu'un ou deux chapitres à la lettre ?
 2. **Date figée des captures** : `kesh-seed` crée l'exercice de l'**année du jour** (`seed_demo` reçoit
-   `aujourd_hui`), et la date du serveur ne se fige pas sans code de production. Préférez-vous des captures datées du
-   jour de la génération (régénérées à chaque release), ou une CR qui permet de figer la date en mode de test ?
+   `aujourd_hui`), et le serveur de production ne lit pas `KESH_TEST_INSTANT` (`crates/kesh-api/src/horloge.rs`).
+   La recette de l'horloge décalée de `docs/testing.md` (le backend lancé sous un instant donné, sans code de
+   production) peut figer le jour du serveur ; MariaDB reste à l'heure réelle (dates du journal d'audit). La fiche
+   77-1b retient cette recette : convient-elle, ou préférez-vous des captures datées du jour de la génération ?
 3. **Annexes** : les annexes des deux manuels dans une seule story (77-25), plutôt qu'une par manuel ?
 4. **Traductions** : `docs/manual/{de,it,en}/` ne portent qu'un `README.md` ; les traductions sont donc une création,
    non une mise à jour. Un epic à part, après la 77-29 ?
