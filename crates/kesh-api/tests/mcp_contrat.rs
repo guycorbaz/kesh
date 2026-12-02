@@ -938,7 +938,11 @@ async fn k16_sans_authorization(pool: MySqlPool) {
     assert_eq!(r.statut, StatusCode::UNAUTHORIZED, "DECISION_KESH : 401");
     assert_eq!(r.en_tete("www-authenticate"), None, "DECISION_KESH");
     let v = enveloppe_conforme(&r, SansId(Fondement::RefusAvantLeCorps));
-    assert_eq!(v.get("id"), Some(&Value::Null), "DECISION_KESH : id présent et nul");
+    assert_eq!(
+        v.get("id"),
+        Some(&Value::Null),
+        "DECISION_KESH : id présent et nul"
+    );
     assert_eq!(
         v["error"],
         json!({ "code": -32001, "message": "Non authentifié." }),
@@ -947,7 +951,8 @@ async fn k16_sans_authorization(pool: MySqlPool) {
     // L'attendu s'écrit en toutes lettres : il ne sort pas du serveur.
     assert_eq!(
         r.corps.as_slice(),
-        br#"{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Non authentifié."}}"#,
+        r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Non authentifié."}}"#
+            .as_bytes(),
         "DECISION_KESH : corps fixe"
     );
 }

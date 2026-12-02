@@ -2237,8 +2237,7 @@ async fn aucun_refus_au_format_de_l_api(pool: MySqlPool) {
         );
     }
     // Le 401 : `id` présent et nul (D1 révisée, 2026-12-02 ; C-32-6-27).
-    let v: serde_json::Value =
-        serde_json::from_str(TEXTE_NON_AUTHENTIFIE).expect("constante JSON");
+    let v: serde_json::Value = serde_json::from_str(TEXTE_NON_AUTHENTIFIE).expect("constante JSON");
     assert_eq!(v.get("id"), Some(&serde_json::Value::Null), "401 : id null");
     assert_eq!(v["jsonrpc"], json!("2.0"));
     assert_eq!(v["error"]["code"], json!(-32001));
