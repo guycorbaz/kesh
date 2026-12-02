@@ -227,7 +227,8 @@ def unites(lignes: list[str], premiere: int) -> list[Unite]:
                         pile.pop()
                 reste = s[env.end():]
                 reste = re.sub(r"^\[[^\]]*\]", "", reste)  # titre d'encadré
-                if genre == "begin" and reste.lstrip().startswith("{"):
+                # Arguments d'environnement (largeur et colonnes d'un tableau) : exclus.
+                while genre == "begin" and reste.lstrip().startswith("{"):
                     _, k = argument(reste.lstrip(), 0)
                     reste = reste.lstrip()[k:]
                 if reste.strip():
@@ -271,7 +272,15 @@ def unites(lignes: list[str], premiere: int) -> list[Unite]:
 
 
 def phrases(u: Unite) -> list[Phrase]:
-    texte = nettoyer(u.texte)
+    # Une cellule de tableau (séparée par & ou \\) se mesure comme une phrase.
+    cellules = re.split(r"(?<!\\)&|\\\\", u.texte)
+    res = []
+    for cellule in cellules:
+        res.extend(_phrases_de(nettoyer(cellule), u))
+    return res
+
+
+def _phrases_de(texte: str, u: Unite) -> list[Phrase]:
     res = []
     for bout in re.split(r"(?<=[.!?…])\s+(?=[A-ZÀ-ÖØ-Þ«(0-9\\§])", texte):
         mots = [w for w in bout.split() if re.search(r"\w", w)]
@@ -288,7 +297,9 @@ def cmd_mesure(args: argparse.Namespace) -> int:
         print("aucune phrase")
         return 1
     longues = [p for p in toutes if p.mots > (SEUIL_ETAPE if p.etape else SEUIL_DESCRIPTION)]
-    paragraphes = [(u, len(phrases(u))) for u in us if len(phrases(u)) > SEUIL_PARAGRAPHE]
+    # Un tableau n'est pas un paragraphe : ses cellules se mesurent, non leur nombre.
+    paragraphes = [(u, len(phrases(u))) for u in us
+                   if len(phrases(u)) > SEUIL_PARAGRAPHE and not re.search(r"(?<!\\)&", u.texte)]
     compte = [p.mots for p in toutes]
     plus_longue = max(toutes, key=lambda p: p.mots)
     print(f"lignes mesurées         : {premiere} à {premiere + len(lignes) - 1}")
