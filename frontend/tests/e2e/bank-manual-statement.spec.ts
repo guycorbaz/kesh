@@ -199,8 +199,10 @@ test('un Comptable saisit un relevé de trois lignes, le rapproche et le retrouv
 /** Second IBAN synthétique valide, pour la story 75-4 (aucun relevé des autres tests). */
 const IBAN_C = 'CH3808888123456789012';
 /** Troisième, pour la recette visuelle de la story 75-4. */
-const IBAN_D = 'CH66000762011623852958';
+const IBAN_D = 'CH7600762341100249817';
 const URL_CREATION = '**/api/v1/bank-imports/manual';
+/** La liste des relevés d'un compte (`GET /api/v1/bank-imports?…`), lue par la relecture. */
+const URL_LISTE = /\/api\/v1\/bank-imports\?/;
 
 /** Les relevés du compte, tels que la liste de `/bank-import` les lit (plus récent d'abord). */
 async function relevesDuCompte(page: Page, bankAccountId: number): Promise<{ id: number }[]> {
@@ -566,13 +568,16 @@ test('recette visuelle de la réponse perdue (75-4, AC9)', async ({ page }, test
 	// (3) — la relecture échoue.
 	await releveDUnJour(page, compte, jour(7), 10, 10);
 	await perdreLaReponse(page, false);
-	await page.route('**/api/v1/bank-imports?*', (route) =>
+	await page.route(URL_LISTE, (route) =>
 		route.request().method() === 'GET' ? route.abort('connectionreset') : route.continue(),
 	);
 	await page.getByTestId('bank-import-manual-save').click();
-	await expect(page.getByTestId('bank-import-manual-reread-failed')).toContainText('n’a pas pu être relue');
+	// Le client rejoue une lecture coupée (délais de 0,3 + 1 + 3 + 10 s, `api-client.ts`) avant de rendre l'échec.
+	await expect(page.getByTestId('bank-import-manual-reread-failed')).toContainText('n’a pas pu être relue', {
+		timeout: 30_000,
+	});
 	await capture(page, testInfo, '75-4-03-relecture-en-echec');
-	await page.unroute('**/api/v1/bank-imports?*');
+	await page.unroute(URL_LISTE);
 	await page.unroute(URL_CREATION);
 
 	// (1) et (5) — le relevé est écrit : la relecture le trouve ; reprise, nouvelle vérification.

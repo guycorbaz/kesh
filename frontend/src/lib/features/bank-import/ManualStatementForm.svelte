@@ -636,7 +636,7 @@
 
 	<!-- Story 75-4 (D7) : le relevé identique, nommé pour ce qu'il est probablement après une reprise. -->
 	{#snippet resumedDuplicate(existingImportId: number | null)}
-		<p class="mt-2" data-testid="bank-import-manual-resumed-duplicate">
+		<p class="mt-2 text-sm" data-testid="bank-import-manual-resumed-duplicate">
 			{i18nMsg(
 				'bank-import-manual-resumed-duplicate',
 				'Après la réponse perdue, ce relevé identique est très probablement celui que vous venez d’enregistrer : ouvrez-le. S’il correspond, il n’y a rien à refaire ; ne cochez la case que pour enregistrer réellement deux fois le même relevé.',
