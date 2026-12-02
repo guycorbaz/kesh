@@ -1130,3 +1130,18 @@ code avant correction :
   L14) ; `gabarit-section.tex` compilé seul. PDF restauré, aucun commité. `pilote-apres.pdf` régénéré : PDF entier,
   `qpdf` absent. Statut maintenu `review` : la remédiation touche le texte du manuel, une passe de revue suivante
   est à lancer.
+- 2026-12-02 — remédiation de la revue de code P2 (0 CRITICAL, 0 HIGH, 6 MEDIUM, 12 LOW), en un lot : commit
+  `87ef9e7d4` (chapitre, glossaire, style, inventaire), puis `c3ea2846e` (guide § 5, gabarit, Dev Agent Record) et
+  ce Change Log. M1 à M6 et L1 à L12 corrigés ; détail et exceptions neuves de l'AC3 au Dev Agent Record. Écart
+  écran / API des dates tracé par #1842. Tendance de la revue de code : P1 0/0/11/14, P2 0/0/6/12. Mesure :
+  909 phrases, plus longue 25 mots, 0 au-dessus de 25, 0 paragraphe de plus de 5 phrases ; `glossaire` 49 entrées,
+  0 terme ; `structure` 37 sous-sections, 0 erreur, 422 marqueurs distincts, `diff` vide avec l'inventaire. Gates
+  **exécutés** sur `87ef9e7d4` : `station-place nice -n 19 scripts/mem-guard.sh cargo nextest run -p kesh-api -E
+  'binary(textes_coherents)'` 40 tests, 40 verts (`kesh-gate-logs/e77/77-1a/gate-textes-coherents-p2.log` ; la
+  garde ne lit ni le guide ni le gabarit, changés ensuite) ; `make user` vert (2 passes, stable, aucune référence
+  indéfinie, aucun « ?? » au PDF aplati ; Overfull « in paragraph » 41 → 41, total 169 → 169) ; PDF aplati page
+  par page : **aucun titre de sous-section ni intertitre seul en bas de page** dans le chapitre (pages 81 à 117),
+  11.7, 11.12, 11.14, 11.18 et 11.34 suivis de leur « Ce que c'est » ; `gabarit-section.tex` compilé seul, vert.
+  `pilote-apres.pdf` (PDF entier) et `user-manual-p2.texlog` dans `kesh-gate-logs/e77/77-1a/` ; PDF du dépôt
+  restauré, aucun commité. Statut maintenu `review` : la remédiation touche le texte du manuel et le style, une
+  passe de revue suivante est à lancer.
