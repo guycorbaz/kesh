@@ -57,41 +57,6 @@ async function validatedInvoice(page: import("@playwright/test").Page): Promise<
   }
 }
 
-/** Une facture validée de 100.00 HT (108.10 TTC), sans règlement ; rend son id. */
-async function validatedInvoice(page: import("@playwright/test").Page): Promise<number> {
-  const ctx = await authedApiContext(page);
-  try {
-    const contact = await ctx.post("/api/v1/contacts", {
-      data: {
-        contactType: "Entreprise",
-        name: `Issue inconnue ${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
-        isClient: true,
-        isSupplier: false,
-      },
-    });
-    expect(contact.ok(), `contact: ${contact.status()}`).toBeTruthy();
-    const created = await ctx.post("/api/v1/invoices", {
-      data: {
-        contactId: (await contact.json()).id,
-        date: todayInZurich(),
-        dueDate: todayInZurich(),
-        paymentTerms: null,
-        lines: [
-          { description: "Prestation", quantity: "1", unitPrice: "100.00", vatRate: "8.10" },
-        ],
-      },
-    });
-    expect(created.ok(), `facture: ${created.status()}`).toBeTruthy();
-    const id = (await created.json()).id as number;
-    const validated = await ctx.post(`/api/v1/invoices/${id}/validate`);
-    expect(validated.ok(), `validation: ${validated.status()}`).toBeTruthy();
-    return id;
-  } finally {
-    await disposeContextSafe(ctx);
-  }
-}
-
-
 /**
  * Story 75-3 (#1357) : la réponse de « Créer un avoir » perdue. La coupure est réelle :
  * `route.fetch()` envoie la requête au serveur (l'avoir est écrit), puis `route.abort()`
