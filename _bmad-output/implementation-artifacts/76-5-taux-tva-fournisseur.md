@@ -57,7 +57,7 @@ Tout chemin qui écrit `supplier_invoice_lines.vat_rate`, **résolu ou écrit co
 
 ## Changement de contrat : question au Project Lead (validation P2)
 
-Une requête acceptée jusqu'ici (`201`, taux arrondi) sera refusée (`400`). Les précédents de la v0.21.0 et de la v0.22.0 (CHANGELOG, « Aucune migration, mais le numéro mineur monte : la 0.2x.0 change le contrat de l'API (refus neufs, annoncés ⚠️) ») et CLAUDE.md § *Versions de l'API* classent un tel refus neuf en **`b`**, annoncé ⚠️ en tête des notes. **Conséquence** : si cette story entre dans la release du 2026-12-04, celle-ci se numérote en `b` (0.23.0, provisoire) et non en `c`, à moins que le Project Lead ne juge que l'arrondi silencieux n'était pas un comportement documenté et que le refus relève de `c`. **La fiche ne tranche pas** : la question est posée par l'orchestrateur au Project Lead ; le développement n'en dépend pas (le code est le même), seuls le numéro de version, le marqueur `*(depuis la vX.Y.Z)*` de `docs/api-external.md` et du manuel, et la note ⚠️ en dépendent — le marqueur s'écrit avec le numéro **provisoire** du milestone et se confirme à l'intégration.
+Une requête acceptée jusqu'ici (`201`, taux arrondi) sera refusée (`400`). Les précédents de la v0.21.0 et de la v0.22.0 (CHANGELOG, « Aucune migration, mais le numéro mineur monte : la 0.2x.0 change le contrat de l'API (refus neufs, annoncés ⚠️) ») et CLAUDE.md § *Versions de l'API* classent un tel refus neuf en **`b`**, annoncé ⚠️ en tête des notes. **Décision du Project Lead du 2026-12-02** : la 76-5 part dans la **0.24.0**, une release `b`, avec #401. Le code est le même ; le marqueur `*(depuis la v0.24.0)*` de `docs/api-external.md` et du manuel (le manuel n'en porte plus) en découle. Hors périmètre : le code `409 ILLEGAL_STATE_TRANSITION` d'un taux hors bornes (0-100) relève de #396 ; l'arrondi silencieux d'une mantisse de plus de 28 chiffres significatifs est tracé en #1846.
 
 ## Tests rouges d'abord
 
@@ -173,7 +173,7 @@ Développement par Sonnet 5.5, le 2026-12-02, worktree `kesh-76-5`, branche `sto
 - `limits.rs` : `MAX_VAT_RATE_SCALE = 2` (échelle de `DECIMAL(5,2)`), `line_scale_error_max(index, field, max)` ; `line_scale_error` y délègue avec `MAX_DECIMAL_SCALE` (les deux appels de `routes/invoices.rs` et le texte « 4 décimales » ne bougent pas). Test d'unité `line_scale_error_max_names_its_bound`.
 - `supplier_invoices.rs`, `to_new_supplier_invoice` (seul site) : après quantité et prix, `scale_within(&line.vat_rate.normalize(), MAX_VAT_RATE_SCALE)`, sinon `400 VALIDATION_ERROR` « Ligne N : le taux de TVA doit avoir au plus 2 décimales ». Doc-comment mis à jour.
 - Tests E2E : `a_vat_rate_with_more_than_two_decimals_is_refused_on_post` (8.125 refusé, rien d'écrit ; 8.1, 8.10, 8.100, 0 acceptés ; 8.100 stocké à 8.10 ; ordre prix avant taux), `..._on_put` (8.13 puis 8.1300 passent, 8.125 refusé, brouillon intact), `..._on_completion` (complétion puis `PUT` du brouillon né d'un document), `a_json_number_vat_rate_is_refused_by_the_extractor` (`422`, rien d'écrit, comportement figé).
-- Documentation : manuel FR (paragraphe *Le taux de TVA d'une ligne*), `docs/api-external.md` (introduction, ligne `VALIDATION_ERROR`, phrase sur le nombre JSON et le changement de contrat). Marqueur *depuis la v0.23.0* **provisoire** : le classement `b` ou `c` attend le Project Lead. Aucun PDF commité.
+- Documentation : manuel FR (paragraphe *Le taux de TVA d'une ligne*), `docs/api-external.md` (introduction, ligne `VALIDATION_ERROR`, phrase sur le nombre JSON et le changement de contrat). Marqueur *depuis la v0.24.0* (décision du Project Lead du 2026-12-02, release `b`). Borne 0-100 (`409`) ajoutée au guide et au manuel. Aucun PDF commité.
 
 ### Rouge puis vert
 
@@ -206,3 +206,4 @@ Développement par Sonnet 5.5, le 2026-12-02, worktree `kesh-76-5`, branche `sto
 ## Change Log (développement)
 
 - 2026-12-02 : développement (Sonnet 5.5), statut `review`.
+- 2026-12-02 : revue de code P1 : 0/0/2/5, remédiée en un lot (texte seul, aucun code). M-1 : manuel, « Depuis la version 0.23.0 » retiré. M-2 : guide, marqueurs en v0.24.0, « jusqu'à la v0.23.x ». L-1 : décision du Project Lead inscrite. L-2 : `PUT` nommé dans l'introduction du guide. L-3 : borne 0-100 (`409`) au guide et au manuel (code 409 : #396). L-4 : arrondi de mantisse tracé en #1846. L-5 : le `422` d'un nombre JSON n'est testé que sur `POST`.
