@@ -238,7 +238,7 @@ Pour tout endpoint qui traite N propositions et rend `{ accepted, failed }` :
 
 ## Priorités des défauts
 
-Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui ordonne le travail. La conformité légale relève du comptable ou de l'utilisateur, non du logiciel seul : elle est P2, sauf si le défaut produit une erreur dans les livres (décision du Project Lead du 2026-11-21). **Tout P1 passe en priorité dans la release suivante**, quitte à une release dédiée. **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle** : tous les P1 ouverts qu'il peut tenir, puis au moins une issue de chacune des autres priorités — les défauts de comportement en stories de correction, les issues sans risque à l'epic de nettoyage (§ *Cadence*).
+Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui ordonne le travail. La conformité légale relève du comptable ou de l'utilisateur, non du logiciel seul : elle est P2, sauf si le défaut produit une erreur dans les livres (décision du Project Lead du 2026-11-21). **Tout P1 passe en priorité dans la release suivante**, quitte à une release dédiée. **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle** : tous les P1 ouverts qu'il peut tenir, puis au moins une issue de chacune des autres priorités — les défauts de comportement en stories de correction, une issue chacune, les issues sans risque à l'epic de nettoyage (§ *Cadence*).
 
 | Label | Niveau | Critère |
 |---|---|---|
@@ -411,7 +411,7 @@ Décision de Guy du 2026-12-02 : les releases ne partent plus à jour fixe, mais
 - **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle des priorités** (§ *Priorités des défauts*), en plus des epics :
   - d'abord **tous les P1 ouverts** qu'il peut tenir ;
   - puis **au moins une issue P2, une P3 et une P4**, pour qu'aucune priorité ne reste figée ; à défaut de P1, il commence par les P2 ;
-  - un **défaut de comportement** y entre par une **story de correction**, une issue chacune ; une **issue sans risque** (une P4, ou une P3 sans règle métier changée) entre par l'**epic de nettoyage** de la semaine ;
+  - un **défaut de comportement** y entre par une **story de correction**, une issue chacune ; une **issue sans risque** (texte, traduction, manuel, cosmétique, test, quelle que soit sa priorité) entre par l'**epic de nettoyage** de la semaine ;
   - dans chaque priorité, ce qui touche l'usage réel du Project Lead passe d'abord, puis le plus ancien.
 
   Les stories de correction et l'epic de nettoyage s'ajoutent à la story de solde et à la correction des LOW, sans les remplacer (décisions de Guy du 2026-11-26 et du Project Lead du 2026-12-02).
