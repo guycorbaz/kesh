@@ -1428,5 +1428,5 @@ development_status:
   75-2-facture-reponse-perdue: backlog  # #1354
   75-3-avoir-reponse-perdue: backlog  # #1357
   75-4-releve-manuel-reponse-perdue: backlog  # #1366
-  75-5-tracage-cle-api: backlog  # #431
+  75-5-tracage-cle-api: drafted  # 2026-12-02 fiche écrite (bmad-create-story, Sonnet 5.5) ; #431 ; 50 sites AConvertir / 14 repositories, remplace 48-6 à 48-9 ; sans migration ; pas de livraison partielle, sort entière si non close jeudi 2026-12-03 au soir
   epic-75-retrospective: optional
