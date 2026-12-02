@@ -1424,7 +1424,7 @@ development_status:
 
   # Epic 75: Corrections, jeudi (ouvert le 2026-12-02 ; coupure jeudi 2026-12-03 au soir)
   epic-75: backlog
-  75-1-pain001-arrondi: backlog  # #1441, #822
+  75-1-pain001-arrondi: drafted  # 2026-12-02 fiche rédigée (Sonnet 5.5), validation à venir. — #1441 (P2) arrondi au pair, #822 (P3) CtrlSum sur somme brute : même calcul, deux tests rouges ; modules kesh-payment, kesh-api (garde), kesh-db (test), manuel fr ; sans migration
   75-2-facture-reponse-perdue: backlog  # #1354
   75-3-avoir-reponse-perdue: backlog  # #1357
   75-4-releve-manuel-reponse-perdue: backlog  # #1366
