@@ -238,7 +238,7 @@ Pour tout endpoint qui traite N propositions et rend `{ accepted, failed }` :
 
 ## Priorités des défauts
 
-Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui ordonne le travail. La conformité légale relève du comptable ou de l'utilisateur, non du logiciel seul : elle est P2, sauf si le défaut produit une erreur dans les livres (décision du Project Lead du 2026-11-21). **Tout P1 passe en priorité dans la release suivante**, quitte à une release dédiée. **Chaque semaine, des stories de correction, une issue de comportement chacune, descendent l'échelle** : tous les P1 ouverts, puis au moins une issue de chacune des autres priorités (§ *Cadence*).
+Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui ordonne le travail. La conformité légale relève du comptable ou de l'utilisateur, non du logiciel seul : elle est P2, sauf si le défaut produit une erreur dans les livres (décision du Project Lead du 2026-11-21). **Tout P1 passe en priorité dans la release suivante**, quitte à une release dédiée. **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle** : tous les P1 ouverts qu'il peut tenir, puis au moins une issue de chacune des autres priorités — les défauts de comportement en stories de correction, les issues sans risque à l'epic de nettoyage (§ *Cadence*).
 
 | Label | Niveau | Critère |
 |---|---|---|
@@ -408,9 +408,10 @@ Décision de Guy du 2026-12-02 : les releases ne partent plus à jour fixe, mais
 - **Chaque story se fusionne dans la branche de son epic dès sa clôture**, puis on pousse (§ *Commits, branches et push*). Les branches `story/…` poussées se suppriment sur GitHub après la fusion de la release.
 - **Une branche d'epic n'est pas une base** : un contributeur part de `main`. Bâtir sur une branche d'epic non publiée demande l'accord du Project Lead.
 - **Une échéance annoncée qu'un epic ne tient pas le réduit** : on ne retarde pas une release, on réduit l'étendue de l'epic. L'orchestrateur sort les stories non closes vers un epic ultérieur (six stories au plus, § *Numérotation des versions*) et le dit au compte rendu de la PR. L'epic réduit se clôt avec la release, sans entrer en deux fois dans `main` (décisions du Project Lead des 2026-11-18 et 2026-11-21). Le Project Lead garde le dernier mot ; l'orchestrateur ne touche jamais à l'epic d'un contributeur. **Une story sortie emporte sa migration.**
-- **Chaque semaine, des stories de correction**, en plus des epics, **une issue de comportement chacune** (un défaut de comportement par story), descendent l'échelle des priorités (§ *Priorités des défauts*) :
-  - d'abord **tous les P1 ouverts** qu'elles peuvent tenir ;
-  - puis **au moins une issue P2, une P3 et une P4**, pour qu'aucune priorité ne reste figée ; à défaut de P1, elles commencent par les P2 ; les P3 et P4 sans risque peuvent aller à l'epic de nettoyage ;
+- **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle des priorités** (§ *Priorités des défauts*), en plus des epics :
+  - d'abord **tous les P1 ouverts** qu'il peut tenir ;
+  - puis **au moins une issue P2, une P3 et une P4**, pour qu'aucune priorité ne reste figée ; à défaut de P1, il commence par les P2 ;
+  - un **défaut de comportement** y entre par une **story de correction**, une issue chacune ; une **issue sans risque** (une P4, ou une P3 sans règle métier changée) entre par l'**epic de nettoyage** de la semaine ;
   - dans chaque priorité, ce qui touche l'usage réel du Project Lead passe d'abord, puis le plus ancien.
 
   Elles s'ajoutent à la story de solde et à la correction des LOW, sans les remplacer (décisions de Guy du 2026-11-26 et du Project Lead du 2026-12-02).
