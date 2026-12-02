@@ -1,6 +1,6 @@
 # Story 73-1a : Conflit de version relu et montré — comptes bancaires (modification, archivage) (#984)
 
-Status: review
+Status: done (close le 2026-12-02 ; boucle de revue terminée ; gate complet idefix vert sur la tête finale, run 20261201-152154 : gate-ci et front verts, E2E = les sept KF-029 seuls)
 
 > **Note de découpage (2026-12-01).** Cette fiche portait #984 (comptes bancaires) **et** #986 (brouillon de facture fournisseur). Sa validation **recyclait** ses défauts (les findings de la P3 naissaient des corrections de la P2) : règle de *splitting préventif*, signal déclaré au Project Lead, découpage **par issue** décidé par l'orchestrateur. **Elle ne garde que #984** (`features/bank-accounts`, `kesh-i18n` ; port 3731, bases `kesh_731` et `kesh_e2e_731`, journaux `e731/`). **#986 passe à la 73-1c** (`73-1c-reponses-perdues-facture-fournisseur.md` : `features/supplier-invoices`, `kesh-i18n` ; port 3735, bases `kesh_735` et `kesh_e2e_735`, journaux `e735/`), qui reprend à l'identique le texte relatif à #986, historique des validations P1 à P3 compris. Les numéros d'AC, de décisions, de mutations, de captures et de findings sont **conservés** (pas de renumérotation) : les numéros manquants ici sont à la 73-1c (ou à la 73-1b).
 
@@ -348,3 +348,4 @@ Sonnet 5.5 (Claude Code), 2026-12-01, worktree `/home/gcorbaz/devel/kesh-73-1a`,
 - `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` (sept clés `bank-accounts-conflict-*`, plus `bank-accounts-labels-account-missing`)
 - `docs/manual/fr/user-manual.tex`
 - 2026-12-01 — Revue P2 ciblée (Haiku) sur `4c8d363d2` : 0/0/0/0, boucle de revue terminée (P1 Opus 0/0/0/7 → P2 ciblée Haiku 0/0/0/0). Observation consignée, sans correction : si le plan comptable n'est pas encore chargé ou échoue à se charger, la liste affiche « (compte introuvable) » pour un compte qui existe — comme elle affichait `#id` avant la story, ce n'est pas une régression ; un libellé neutre de chargement pourra venir avec #1820. Clôture au gate complet idefix sur la tête finale.
+- 2026-12-02 — Gate complet idefix sur la tête finale (run `20261201-152154`) : gate-ci, front et E2E verts (seuls les sept KF-029). **Story close.**
