@@ -2262,13 +2262,13 @@ Ce refus est distinct du précédent~: celui du compte de produit nomme une \tex
 \end{keshwarning}
 
 \begin{keshnote}
-\textbf{Réponse perdue à la création d'un avoir.} Si la connexion tombe, ou si le serveur ne répond pas, pendant « Créer un avoir », l'avoir a peut-être été écrit. Kesh ferme le dialogue, \textbf{relit la facture} et dit ce qu'il a vu, sans rien conclure de plus~:
+\textbf{Réponse perdue à la création d'un avoir.} Une coupure réseau ou une panne du serveur peut survenir pendant « Créer un avoir » : l'avoir a peut-être été écrit. Kesh ferme le dialogue, \textbf{relit la facture} et dit ce qu'il a vu, sans rien conclure de plus~:
 \begin{itemize}
     \item \textbf{facture annulée}~: « La facture est annulée : l'avoir a été créé. » Le bouton \emph{Voir les avoirs} mène à la liste, où l'avoir figure~;
     \item \textbf{facture encore validée}~: « aucun avoir n'est enregistré \emph{pour l'instant} ». Après un délai dépassé, le serveur peut encore écrire, sans que Kesh puisse dire jusqu'à quand~: cliquez sur \emph{Relire}, le bouton de l'avis, avant de recommencer~;
     \item \textbf{facture ni validée ni annulée} (dévalidée entre-temps, dans un autre onglet)~: « La facture n'est plus validée : aucun avoir n'a été créé. »
 \end{itemize}
-Tant que la relecture échoue, \emph{Créer un avoir} est inactif et \emph{Relire} est le seul geste offert. Si un nouvel essai est refusé parce que la facture n'est plus validée (un avoir déjà créé, par exemple depuis un autre onglet), Kesh la relit de même et dit si l'avoir a été créé, au lieu d'afficher un refus général. Un double clic n'envoie la demande qu'une fois. Un second avoir sur la même facture n'a jamais pu être créé~: le serveur le refuse.
+Pendant la relecture, l'avis dit «~Relecture en cours…~» et \emph{Créer un avoir} est inactif~; l'avis « encore validée » reste affiché si vous rouvrez le dialogue, et ne s'efface qu'à l'envoi d'une nouvelle demande. Tant que la relecture échoue, \emph{Créer un avoir} est inactif et \emph{Relire} est le seul geste offert. Si un nouvel essai est refusé parce que la facture n'est plus validée (un avoir déjà créé, par exemple depuis un autre onglet), Kesh la relit de même et dit si l'avoir a été créé, au lieu d'afficher un refus général. Un double clic n'envoie la demande qu'une fois. Le serveur refuse un second avoir sur la même facture.
 \end{keshnote}
 
 \begin{keshnote}

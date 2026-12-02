@@ -5,7 +5,7 @@
  * Après une issue inconnue (coupure, délai dépassé, 5xx), ou un refus 409
  * `ILLEGAL_STATE_TRANSITION`, l'écran ferme le dialogue, relit la facture et dit
  * ce que la relecture a vu, sans rien conclure de plus. Chaque test nomme la
- * mutation qu'il attrape (M1 à M10 de la fiche). Patron :
+ * mutation qu'il attrape (M1 à M10 de la fiche ; M11 à M13 : remédiation de la revue). Patron :
  * `invoice-settlements-page.test.ts`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -183,7 +183,7 @@ describe("fiche facture — créer un avoir : réponse perdue (Story 75-3, #1357
     },
   );
 
-  it("AC3 — relue `cancelled` : « l'avoir a été créé » + « Voir les avoirs » (M5 : avis sans la facture relue)", async () => {
+  it("AC3 — relue `cancelled` : « l'avoir a été créé » + « Voir les avoirs » (cas nominal : M5 se tue par les tests `validated` et `draft`, non par celui-ci)", async () => {
     createCreditNoteMock.mockRejectedValue({ code: "NETWORK_ERROR", status: 0, message: "x" });
     const r = await ouvrir();
     getInvoiceMock.mockResolvedValue(invoice({ status: "cancelled" }));
@@ -203,6 +203,40 @@ describe("fiche facture — créer un avoir : réponse perdue (Story 75-3, #1357
     expect(avis.textContent).toContain("relisez la facture avant de recommencer");
     expect(avis.textContent).not.toContain("l’avoir a été créé");
     expect(avis.textContent).not.toContain("aucun avoir n’a été enregistré");
+    // L-2 : relue `validated`, le geste est rouvert (M12 : `disabled` hors de `known`).
+    const creer = r.getByTestId("invoice-credit-note-button") as HTMLButtonElement;
+    expect(creer.disabled).toBe(false);
+  });
+
+  it("M-1 — pendant la relecture, texte neutre, jamais « n'a pas pu être relue » (M11 : `blocked` sans garde `creditNoteRereading`)", async () => {
+    createCreditNoteMock.mockRejectedValue({ code: "TIMEOUT", status: 0, message: "x" });
+    const r = await ouvrir();
+    let finir: (v: InvoiceResponse) => void = () => {};
+    getInvoiceMock.mockReturnValue(new Promise((res) => (finir = res)));
+    await confirmer(r);
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(1));
+    const avis = await r.findByTestId(AVIS);
+    await waitFor(() => expect(avis.textContent).toContain("Relecture en cours"));
+    expect(avis.textContent).not.toContain("n’a pas pu être relue");
+    expect((r.getByTestId("invoice-credit-note-button") as HTMLButtonElement).disabled).toBe(true);
+    finir(invoice({ status: "validated" }));
+    await waitFor(() => expect(avis.textContent).toContain("pour l’instant"));
+    expect(avis.textContent).not.toContain("Relecture en cours");
+  });
+
+  it("L-5 — rouvrir le dialogue garde l'avis « encore validée » ; l'envoi l'efface (M13 : remise à `known` à l'ouverture)", async () => {
+    createCreditNoteMock.mockRejectedValue({ code: "TIMEOUT", status: 0, message: "x" });
+    const r = await ouvrir();
+    await confirmer(r);
+    await waitFor(() =>
+      expect(r.getByTestId(AVIS).textContent).toContain("pour l’instant"),
+    );
+    await fireEvent.click(r.getByTestId("invoice-credit-note-button"));
+    await r.findByTestId("invoice-credit-note-confirm");
+    expect(r.queryByTestId(AVIS)).not.toBeNull();
+    createCreditNoteMock.mockReturnValue(new Promise(() => {}));
+    await confirmer(r);
+    await waitFor(() => expect(r.queryByTestId(AVIS)).toBeNull());
   });
 
   it("AC3 — relue `draft` : « n'est plus validée » (M5)", async () => {

@@ -142,6 +142,7 @@
 		if (!invoice) return;
 		creditNoteSubmitting = true;
 		creditNoteError = '';
+		creditNoteOutcome = 'known';
 		try {
 			// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
 			const cn = await createCreditNote({ invoiceId: invoice.id, date: todayLocal() });
@@ -1237,7 +1238,8 @@
 					data-testid="invoice-credit-note-button"
 					disabled={creditNoteOutcome === 'blocked'}
 					onclick={() => {
-						creditNoteOutcome = 'known';
+						// L'avis (« encore validée ») reste affiché à l'ouverture : il ne s'efface
+						// qu'à l'envoi effectif (`confirmCreateCreditNote`).
 						creditNoteOpen = true;
 					}}
 				>
@@ -1314,7 +1316,9 @@
 		data-testid="credit-note-unknown-outcome"
 	>
 		<p>
-			{#if creditNoteOutcome === 'blocked'}
+			{#if creditNoteRereading}
+				{i18nMsg('credit-notes-unknown-rereading', 'Relecture en cours…')}
+			{:else if creditNoteOutcome === 'blocked'}
 				{i18nMsg(
 					'credit-notes-unknown-reread-failed',
 					'L’issue de la création de l’avoir n’est pas connue, et la facture n’a pas pu être relue. « Créer un avoir » reste indisponible tant qu’elle n’a pas été relue.',

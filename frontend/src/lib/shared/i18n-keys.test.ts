@@ -1364,7 +1364,8 @@ const ATTENDU = {
 	// à confirmer par la garde (`$GATE_LOGS/s56-dev2/main-c9a4/`).
 	// Story 75-3 (#1357, 2026-12-02) : la fiche d'une facture dit l'issue inconnue d'un avoir : 4 avis + « Relire »
 	// (clé existante, nouveau site) = +5 ; 4090 → **4095**, relevé par la garde.
-	sitesTotal: 4095,
+	// Remédiation de la revue (M-1) : « Relecture en cours… » = +1 ; 4095 → **4096**.
+	sitesTotal: 4096,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
