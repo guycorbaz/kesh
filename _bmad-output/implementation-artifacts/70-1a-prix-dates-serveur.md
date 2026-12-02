@@ -632,6 +632,11 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
   `textes_coherents`, tests `products` : 578/578 (`rem3-nextest.log`). Un premier essai sur la base `kesh` de la voie 1,
   non migrée, a rougi `add_price_recalcule_le_miroir` (table absente : environnement, `rem2-nextest.log`). Gate complet et
   E2E à la clôture.
+- 2026-12-02 — **passe P2** (Sonnet, contexte frais) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW. LOW 1 à 3 corrigés en un lot,
+  texte seul : doc-comment d'en-tête de `products.rs` (rollbacks explicites sur échec d'audit et `ProductPriceLastEntry`),
+  « n'écrit aucune entrée de prix » et règles des prix datés au manuel d'administration, colonnes de `products.csv` et
+  `product_prices.csv` au manuel de l'utilisateur. LOW 4 noté pour l'intégration : substituts de numéro au tag, bases
+  persistantes à recréer pour l'empreinte, recomptes après la reprise de `main`.
 
 ## Validation P1
 

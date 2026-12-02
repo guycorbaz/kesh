@@ -3,10 +3,12 @@
 //!
 //! Pattern strictement calqué sur `contacts.rs` (Story 4.1) :
 //! - Mutations (`create`, `update`, `archive`, `add_price`, `remove_price`)
-//!   avec audit log atomique dans la même transaction. `create`, `update` et
-//!   `archive` font un rollback explicite sur erreur ; `add_price` et
-//!   `remove_price` (Story 70-1a) laissent le rollback se faire à l'abandon de
-//!   la transaction (`Drop` de `tx`).
+//!   avec audit log atomique dans la même transaction. Toutes font un rollback
+//!   explicite sur un échec d'audit ; `remove_price` en fait un aussi sur
+//!   `ProductPriceLastEntry`. Dans `add_price` et `remove_price` (Story
+//!   70-1a), seuls les retours précoces par `?` (la garde
+//!   `lock_product_for_price_in_tx`, les écritures SQL) laissent le rollback se
+//!   faire à l'abandon de la transaction (`Drop` de `tx`).
 //! - Convention `details_json` : snapshot direct pour create/archive,
 //!   wrapper `{before, after}` pour update.
 //! - Liste paginée via deux `QueryBuilder` distincts (COUNT + SELECT).
