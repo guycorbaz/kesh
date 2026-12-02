@@ -5817,28 +5817,38 @@ Le journal d'audit garde toujours la trace de l'action originale ET de l'action 
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Annexes}
 
-\subsection{Glossaire comptable}
+\subsection{Glossaire comptable}\label{sec:glossaire-comptable}
 
+%% Une entrée par notion : \keshterme{terme}{définition}{termes à éviter}.
+%% La troisième colonne n'est pas imprimée ; scripts/langage-clair.py la lit
+%% (guide de rédaction, docs/manual/guide-de-redaction.md, § 4).
 \begin{description}
-    \item[Actif] Ce que possède l'entreprise (liquidités, créances, stocks, immobilisations). Classe 1 du plan comptable.
-    \item[Amortissement] Constatation comptable de la perte de valeur d'une immobilisation sur sa durée d'utilisation.
-    \item[Avoir (note de crédit)] Document qui annule tout ou partie d'une facture émise (l'inverse d'une facture).
-    \item[Balance des comptes] Liste des comptes avec, sur une période, leur solde d'ouverture, leurs mouvements et leur solde de clôture.
-    \item[Bilan] État du patrimoine d'une entreprise à une date donnée (actifs = passifs + capitaux propres).
-    \item[Capitaux propres] Fonds appartenant aux propriétaires (capital, réserves, résultat reporté). Différence entre actifs et dettes.
-    \item[Charge] Coût supporté par l'entreprise (achats, salaires, loyer). Classes 4 à 6.
-    \item[Compte de résultat] État des produits et charges d'une période (bénéfice ou perte).
-    \item[Créance] Somme due à l'entreprise par un tiers (typiquement un client). Compte « Débiteurs » (1100).
-    \item[Débit / Crédit] Sens d'une opération comptable. Par convention, débit = entrée pour l'actif et sortie pour le passif.
-    \item[Dette] Somme due à un tiers (fournisseur). Compte « Créanciers » (2000).
-    \item[Échéance] Date à laquelle une facture devient exigible.
-    \item[Écriture en partie double] Saisie respectant le principe somme(débits) = somme(crédits) (cf. \emph{Partie double}).
-    \item[Exercice] Période sur laquelle s'établissent les comptes annuels.
-    \item[Grand-livre] Ensemble des comptes individuels reprenant toutes les écritures qui les concernent.
-    \item[IDE] Identifiant Unique des Entreprises (Suisse), format CHE-XXX.XXX.XXX.
-    \item[Journal] Enregistrement chronologique de toutes les écritures comptables.
-    \item[Journal d'audit (angl. audit log)] Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision --- voir la section «~Traçabilité~».} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucune entrée ne peut y être modifiée, ni supprimée sur une installation en service.
-    \item[Lettrage] Marque posée sur des lignes d'un même compte d'actif ou de passif dont la
+    \keshterme{Actif}{Ce que possède l'entreprise (liquidités, créances, stocks, immobilisations). Classe 1 du plan comptable.}{}
+    \keshterme{Amortissement}{Constatation comptable de la perte de valeur d'une immobilisation sur sa durée d'utilisation.}{}
+    \keshterme{Avoir (note de crédit)}{Document qui annule tout ou partie d'une facture émise (l'inverse d'une facture).}{note de crédit; facture d'avoir}
+    \keshterme{Balance des comptes}{Liste des comptes avec, sur une période, leur solde d'ouverture, leurs mouvements et leur solde de clôture.}{}
+    \keshterme{Bilan}{État du patrimoine d'une entreprise à une date donnée (actifs = passifs + capitaux propres).}{}
+    \keshterme{Brouillon}{Facture enregistrée mais pas encore validée. Elle n'a ni numéro définitif ni écriture comptable, et reste modifiable.}{facture provisoire}
+    \keshterme{Capitaux propres}{Fonds appartenant aux propriétaires (capital, réserves, résultat reporté). Différence entre actifs et dettes.}{}
+    \keshterme{Charge}{Coût supporté par l'entreprise (achats, salaires, loyer). Classes 4 à 6.}{}
+    \keshterme{Compte de produit}{Compte du plan comptable que crédite une ligne de facture. Il reçoit le chiffre d'affaires de la ligne.}{compte de revenu; compte de vente}
+    \keshterme{Compte de résultat}{État des produits et charges d'une période (bénéfice ou perte).}{}
+    \keshterme{Créance}{Somme due à l'entreprise par un tiers (typiquement un client). Compte « Débiteurs » (1100).}{}
+    \keshterme{Débit / Crédit}{Sens d'une opération comptable. Par convention, débit = entrée pour l'actif et sortie pour le passif.}{}
+    \keshterme{Débiteur}{Client qui doit encore tout ou partie d'une facture.}{mauvais payeur}
+    \keshterme{Dette}{Somme due à un tiers (fournisseur). Compte « Créanciers » (2000).}{}
+    \keshterme{Dévalider}{Ramener une facture validée à l'état de brouillon. Kesh supprime son écriture comptable et garde son numéro.}{invalider; annuler la validation}
+    \keshterme{Échéance}{Date à laquelle une facture devient exigible.}{date limite de paiement}
+    \keshterme{Échéancier}{Écran qui liste les factures avec leur échéance et leur reste dû.}{liste des échéances}
+    \keshterme{Écriture en partie double}{Saisie respectant le principe somme(débits) = somme(crédits) (cf. \emph{Partie double}).}{}
+    \keshterme{Exercice}{Période sur laquelle s'établissent les comptes annuels.}{}
+    \keshterme{Facture}{Document qui réclame à un client le prix d'une vente ou d'une prestation. Une facture validée crée une créance.}{note d'honoraires}
+    \keshterme{Frais de rappel}{Frais qu'un rappel réclame en plus du reste dû. Kesh ne les comptabilise pas.}{frais de relance}
+    \keshterme{Grand-livre}{Ensemble des comptes individuels reprenant toutes les écritures qui les concernent.}{}
+    \keshterme{IDE}{Identifiant Unique des Entreprises (Suisse), format CHE-XXX.XXX.XXX.}{}
+    \keshterme{Journal}{Enregistrement chronologique de toutes les écritures comptables.}{}
+    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision --- voir la section «~Traçabilité~».} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucune entrée ne peut y être modifiée, ni supprimée sur une installation en service.}{}
+    \keshterme{Lettrage}{Marque posée sur des lignes d'un même compte d'actif ou de passif dont la
           somme est nulle, pour dire qu'elles se soldent entre elles (une écriture et sa
           contre-passation, un acompte et sa reprise\ldots). Le lettrage manuel, les
           rapprochements proposés et le délettrage se font à l'écran \emph{Postes ouverts}
@@ -5848,21 +5858,28 @@ Le journal d'audit garde toujours la trace de l'action originale ET de l'action 
           version 0.13, celles qui l'étaient déjà, sauf en période close~; un
           lettrage de pièce figé par une période close ne se défait pas~: l'annulation qui le
           défairait est refusée (\S\ref{sec:verrou-periode}). Une écriture dont une
-          ligne est lettrée ne se modifie ni ne se supprime~: elle se délettre d'abord.
-    \item[Liquidités] Avoirs immédiatement disponibles (caisse, comptes bancaires et postaux).
-    \item[Partie double] Principe selon lequel toute opération est enregistrée sur au moins deux comptes, débit = crédit.
-    \item[Passif] Origine des ressources de l'entreprise (dettes + capitaux propres). Classe 2.
-    \item[Plan comptable] Liste structurée et hiérarchisée des comptes utilisés.
-    \item[Postes ouverts] Lignes d'un compte lettrable qui ne sont pas lettrées à une date~: leur total égale le solde du compte à cette date (\S\ref{sec:lettrage}).
-    \item[Produit] Revenu généré par l'activité (ventes, honoraires, cotisations). Classe 3.
-    \item[Provision] Charge estimée et comptabilisée d'avance pour un risque ou une dépense future probable.
-    \item[QR Bill] Standard suisse 2020+ de facture avec QR code (SIX Group).
-    \item[QR-IBAN] IBAN spécial pour les paiements QR Bill avec référence structurée.
-    \item[Réconciliation bancaire] Passage en comptabilité des transactions du relevé bancaire~: Kesh crée l'écriture, en réglant une facture client (crédit) ou fournisseur (débit), ou en imputant un compte de contrepartie~; une transaction déjà comptabilisée --- règlement saisi depuis une fiche, écriture saisie au journal --- se rattache à cette écriture déjà passée, sans écriture nouvelle.
-    \item[Référence structurée] Référence numérique unique attachée à un paiement (QRR ou ISO 11649). Kesh produit une référence QRR quand le compte principal porte un QR-IBAN, et aucune sinon.
-    \item[Report à nouveau] Solde d'un compte de bilan reporté d'un exercice sur le suivant~; Kesh le calcule automatiquement, que l'exercice précédent soit clôturé ou non, sans écriture de report.
-    \item[Sous-compte (auxiliaire)] Compte de détail rattaché à un compte principal (ex. 1100.1 pour un client important).
-    \item[TVA] Taxe sur la valeur ajoutée (Loi LTVA, RS 641.20).
+          ligne est lettrée ne se modifie ni ne se supprime~: elle se délettre d'abord.}{}
+    \keshterme{Liquidités}{Avoirs immédiatement disponibles (caisse, comptes bancaires et postaux).}{}
+    \keshterme{Numéro de client}{Référence sous laquelle vous identifiez un client, saisie sur sa fiche. Elle s'imprime sur ses factures.}{code client; référence client}
+    \keshterme{Partie double}{Principe selon lequel toute opération est enregistrée sur au moins deux comptes, débit = crédit.}{}
+    \keshterme{Passif}{Origine des ressources de l'entreprise (dettes + capitaux propres). Classe 2.}{}
+    \keshterme{PDF figé}{PDF d'une facture conservé tel qu'il a été émis, au premier téléchargement ou au premier envoi. Kesh le rend ensuite à l'identique.}{document gelé; PDF archivé}
+    \keshterme{Plan comptable}{Liste structurée et hiérarchisée des comptes utilisés.}{}
+    \keshterme{Postes ouverts}{Lignes d'un compte lettrable qui ne sont pas lettrées à une date~: leur total égale le solde du compte à cette date (\S\ref{sec:lettrage}).}{}
+    \keshterme{Produit}{Revenu généré par l'activité (ventes, honoraires, cotisations). Classe 3.}{}
+    \keshterme{Provision}{Charge estimée et comptabilisée d'avance pour un risque ou une dépense future probable.}{}
+    \keshterme{QR-facture}{Standard suisse 2020+ de facture avec QR code (SIX Group).}{QR Bill; QR-bill; bulletin de versement QR}
+    \keshterme{QR-IBAN}{IBAN spécial pour les paiements par QR-facture avec référence structurée.}{}
+    \keshterme{Rappel}{Courrier qui réclame à un débiteur une facture échue. Il porte un niveau, du premier rappel à la mise en demeure.}{relance; sommation}
+    \keshterme{Réconciliation bancaire}{Passage en comptabilité des transactions du relevé bancaire~: Kesh crée l'écriture, en réglant une facture client (crédit) ou fournisseur (débit), ou en imputant un compte de contrepartie~; une transaction déjà comptabilisée --- règlement saisi depuis une fiche, écriture saisie au journal --- se rattache à cette écriture déjà passée, sans écriture nouvelle.}{}
+    \keshterme{Référence structurée}{Référence numérique unique attachée à un paiement (QRR ou ISO 11649). Kesh produit une référence QRR quand le compte principal porte un QR-IBAN, et aucune sinon.}{}
+    \keshterme{Règlement}{Somme reçue d'un client et enregistrée contre une de ses factures. Il réduit le reste dû.}{encaissement}
+    \keshterme{Report à nouveau}{Solde d'un compte de bilan reporté d'un exercice sur le suivant~; Kesh le calcule automatiquement, que l'exercice précédent soit clôturé ou non, sans écriture de report.}{}
+    \keshterme{Reste dû}{Part d'une facture que le client n'a pas encore payée : le total moins les règlements.}{solde dû; montant restant}
+    \keshterme{Solder le reste}{Éteindre le reste dû d'une facture que le client ne paiera pas, en le passant au compte d'une nature (escompte, frais, perte, arrondi).}{radier}
+    \keshterme{Sous-compte (auxiliaire)}{Compte de détail rattaché à un compte principal (ex. 1100.1 pour un client important).}{}
+    \keshterme{TVA}{Taxe sur la valeur ajoutée (Loi LTVA, RS 641.20).}{}
+    \keshterme{Valider}{Rendre une facture définitive. Kesh lui attribue son numéro et passe son écriture comptable.}{finaliser}
 \end{description}
 
 \subsection{Raccourcis clavier}
