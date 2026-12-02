@@ -1078,12 +1078,42 @@ code avant correction :
 `structure` 37 sous-sections, 0 erreur, 422 marqueurs distincts (422 marqueurs). Inventaire : 422 règles
 (43 « ajoutée ») et 5 écartées ; `diff` vide entre les marqueurs du chapitre et le tableau.
 
+**Passe de concision (décision du Project Lead du 2026-12-02).**
+
+- Guide : point 15 neuf, *Concision* (une règle écrite une fois puis renvoyée, aucune phrase d'annonce, refus voisins
+  en tableau « Kesh refuse… / Pourquoi / Que faire », le mot juste, fusion de deux règles à marqueurs gardés). **Le
+  « Comment faire » sans geste reste** (le contrôle `structure` exige les trois parties) **et tient en une phrase**
+  (« Rien à faire : … ») ; le point 5 le dit. Ligne de contrôle ajoutée au point 12. Ajouté en fin de guide pour ne
+  pas renuméroter les points cités par l'historique de cette fiche.
+- Style, entre `\keshdebuttroisparties` et `\keshfintroisparties` seulement : les trois intertitres deviennent des
+  `\paragraph*` en début de ligne (gras, couleur primaire), le texte suit sur la même ligne ; « Comment faire » et
+  « Règles et limites » sont précédés d'un `\Needspace{3\baselineskip}`, la `\subsection` d'un
+  `\Needspace{6\baselineskip}` (7 avant : l'intertitre ne prend plus sa ligne) ; `itemize` (niveau 1) et
+  `keshetapes` passent à `topsep` 0,15em, `itemsep` 0. `\keshfintroisparties` rend le `\paragraph`, les intertitres et
+  les espacements d'origine. Environnement neuf `keshrefus` (`xltabular`, coupable d'une page à l'autre, en-tête
+  répété), paquet `xltabular` chargé.
+- Chapitre : phrases d'annonce retirées (ouverture du chapitre), « Comment faire » sans geste en une phrase,
+  redites retirées au profit de renvois (R242 → R093, R336 → R229, R304/R382 courts), 91 lignes à plusieurs
+  marqueurs (dont 5 lignes de tableau ; 10 avant la passe) et sept tableaux de refus (détail : inventaire, *Passe
+  de concision* ; liste des groupes recoupée au chapitre, `diff` vide). Les colonnes « Que faire » sans remède dans le
+  texte vérifié portent « — » : aucun remède inventé. Lus au code pendant la passe : R281
+  (`invoice_settlements_write.rs:336-344`), R006 (`invoices/[id]/+page.svelte:342-354`).
+- R404 n'est plus porté qu'une fois (la puce des rôles l'avait en double après fusion) : 422 marqueurs, 422 distincts.
+
+**Mesure après la passe de concision** (détail : `kesh-gate-logs/e77/77-1a/mesures-concision.md`) : mots au PDF
+11 795 → 9 343 (−20,8 %) ; pages 37 → 28 ; `mesure` 912 → 752 phrases, moyenne 11,1 → 10,5, plus longue 25, 0
+au-dessus de 25, 0 paragraphe de plus de cinq phrases ; `structure` 37 sous-sections, 0 erreur, 422 marqueurs
+distincts, `diff` vide avec l'inventaire ; `glossaire` 49 entrées, 0 terme. L'objectif (≈ 25 %, ≈ 25 pages) n'est
+pas tenu en entier ; un essai d'interligne 1,1 dans la seule zone en trois parties donne 26 pages, **non appliqué**,
+laissé à l'arbitrage du Project Lead.
+
 ### File List
 
 - `docs/manual/guide-de-redaction.md` (neuf)
 - `docs/manual/README.md` (une ligne vers le guide)
 - `docs/manual/shared/kesh-style.sty` (gabarit en trois parties, `keshetapes`, `\keshterme`, #1782,
-  `\keshdebuttroisparties` et `\keshfintroisparties`)
+  `\keshdebuttroisparties` et `\keshfintroisparties` ; passe de concision : intertitres en début de ligne, listes
+  resserrées, `keshrefus`, `xltabular`)
 - `docs/manual/shared/gabarit-section.tex` (neuf)
 - `docs/manual/fr/user-manual.tex` (chapitre de la facturation réécrit, annexe du glossaire, deux renvois aux
   lignes 1065 et 1148)
@@ -1157,3 +1187,15 @@ code avant correction :
   phrases, plus longue 25 mots, 0 au-dessus de 25 ; `glossaire` 49 entrées, 0 terme ; `structure` 37 sous-sections,
   0 erreur, 422 marqueurs distincts. Statut maintenu `review` : le patch touche le texte du manuel, passe suivante
   à lancer.
+- 2026-12-02 — passe de concision (décision du Project Lead du 2026-12-02, Opus 5.5) : commit `12ac15e7e` (guide,
+  point 15 *Concision* ; style compact des sections en trois parties), puis le chapitre, l'environnement
+  `keshrefus` (`xltabular`), l'inventaire et cette fiche. Aucune règle retirée : 422 marqueurs, 422 distincts,
+  `diff` vide avec l'inventaire ; 91 lignes à plusieurs marqueurs, sept tableaux de refus. Mesure : mots au PDF
+  11 795 → 9 343 (−20,8 %), pages 37 → 28, 912 → 752 phrases, plus longue 25 mots, 0 au-dessus de 25, 0 paragraphe
+  de plus de 5 phrases ; `structure` 0 erreur ; `glossaire` 49 entrées, 0 terme. Objectif (≈ 25 %, ≈ 25 pages) non
+  tenu en entier ; essai d'interligne 1,1 (26 pages) non appliqué, à arbitrer. Gates **exécutés** : `make user admin
+  brochure` verts (2 passes, stables ; aucune référence indéfinie, aucun « ?? », Overfull 169 → 169) ;
+  `gabarit-section.tex` compilé seul, vert. Garde `textes_coherents` lancée sur l'état final du chapitre
+  (`kesh-gate-logs/e77/77-1a/gate-textes-coherents-concis.log`) : **résultat non connu à l'écriture de cette ligne**.
+  PDF du dépôt restaurés, aucun commité. Statut maintenu `review` : le patch touche le texte et le style, une passe
+  de revue est à lancer.

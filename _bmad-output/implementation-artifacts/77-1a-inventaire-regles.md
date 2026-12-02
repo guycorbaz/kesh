@@ -517,6 +517,36 @@ facture validée effaçait son écriture », « avoir partiel prévu pour une ve
 rendu, sans leur repère de version, l'encadré « Pourquoi deux gestes » (§ 37), l'encadré de l'avoir partiel et le
 renvoi `sec:paiements-fournisseurs` (§ 34), et cinq remèdes ou critères (R010 état payée, R065, R142, R345, R390).
 
+## Passe de concision (2026-12-02)
+
+Décision du Project Lead du 2026-12-02 (guide, point 15). Aucune règle n'est retirée ni changée sur le fond ; les
+422 marqueurs restent, chacun une fois. Deux formes de regroupement :
+
+**Puces fusionnées** (une puce ou une ligne de tableau, plusieurs marqueurs, chaque fait gardé ; 91 groupes, dont 10
+déjà présents avant la passe) : R007+R008 · R009+R416 · R011+R012 ·
+R016+R017 · R018+R019 · R419+R420 · R029+R030 · R033+R034 · R040+R041 · R048+R049 · R053+R054 · R060+R074 ·
+R067+R071 · R069+R070 · R077+R078 · R079+R080 · R084+R085 · R086+R088 · R094+R095 · R096+R097 · R099+R101 ·
+R109+R110 (ligne de tableau) · R116+R117 · R119+R120 · R124+R125 · R132+R133 · R136+R137 · R140+R141 · R146+R147 · R148+R149 ·
+R151+R152 · R154+R155 · R157+R158 · R159+R160 · R164+R165 · R167+R168 · R170+R171 · R176+R177 · R180+R181 ·
+R189+R190 · R191+R193 · R195+R196 · R198+R199 · R202+R203 · R206+R207 · R208+R209 · R210+R211 · R214+R215 ·
+R218+R219 · R224+R225 · R227+R243 · R229+R230 · R231+R232 · R233+R234 · R236+R237 · R244+R245 · R254+R255 ·
+R256+R257 · R259+R261+R263 · R266+R267 · R278+R280 (ligne de tableau) · R287+R289 · R292+R298 · R294+R295 ·
+R300+R301 (ligne de tableau) · R302+R303 (ligne de tableau) · R305+R307 · R310+R311 · R321+R322+R323 · R324+R325 · R328+R329 · R331+R332 · R334+R335 ·
+R336+R337 · R338+R339+R340 · R347+R348+R357 · R350+R351 · R353+R354+R355 · R362+R363 · R366+R367 · R369+R370 ·
+R372+R373 · R379+R380 · R381+R382 · R383+R384 · R385+R386 · R392+R393 · R394+R395 · R399+R400 · R401+R402 ·
+R410+R411 (ligne de tableau).
+
+**Refus en tableau** (`keshrefus`, « Kesh refuse… / Pourquoi / Que faire », une ligne par refus, marqueur en fin de
+ligne) : § 5 R037-R039, R044 · § 8 R062, R064, R065, R068 · § 12 R109-R111, R113, R115 · § 25 R268-R270, R274,
+R275, R278, R280-R283 · § 27 R300-R303, R422 · § 28 R312-R319 · § 37 R404-R414.
+
+Précisions faites à la lecture du code pendant la passe : R281, le refus vise le compte de différences d'arrondi
+**qui est le compte débiteurs de la facture** (`invoice_settlements_write.rs:336-344`, `refuse_if_claim_account`) ;
+R381, le renvoi pour annuler un règlement va à `sec:annuler-reglement` (et non `sec:reglement-client`) ; R242
+renvoie à `sec:coordonnees-emetteur` (R093) plutôt que de redire le champ ; R336 renvoie au destinataire verrouillé
+de `sec:envoi-email` (R229). Les colonnes « Que faire » vides (« — ») marquent un refus dont le texte vérifié ne
+donnait pas de remède (R312, R406, R407, R409, R412, R413, R414) : aucun remède n'y est inventé.
+
 ## Recompte (AC7)
 
 - Avant : 422 règles gardées ou ajoutées (tableau ci-dessus) + 5 écartées = 427 lignes d'inventaire.
@@ -525,6 +555,8 @@ renvoi `sec:paiements-fournisseurs` (§ 34), et cinq remèdes ou critères (R010
 - Ajoutées (règles du code que le texte omettait) : voir le décompte `grep '^| R[0-9]\{3\} |' | grep -c ajoutée`
   au Change Log de la fiche, dont plusieurs complètent une règle déjà présente (« 1774 + ajoutée »).
 - Contrôle croisé : la liste des identifiants du chapitre et celle de ce tableau sont identiques (`diff` vide).
+  Recompté après la passe de concision (2026-12-02) : 422 marqueurs, 422 distincts, `diff` vide
+  (`kesh-gate-logs/e77/77-1a/marqueurs-diff-concis.txt`).
 - Chaque bloc de l'inventaire de la validation P1 a au moins une règle au tableau (blocs 1726-1731 → R011-R015 ;
   1735 → R022-R045, R053-R059 ; 1736 → R046-R051 ; 1737-1740 → R020, écartée « Remarques » ; 1742-1757 → R050,
   R052 ; 1761-1770 → R001-R010 ; 1772 → R076-R082 ; 1774 → R083-R090 ; 1776-1783 → R065-R074 ; 1785-1813 →

@@ -22,6 +22,7 @@
 \RequirePackage{parskip}
 \RequirePackage{booktabs}
 \RequirePackage{tabularx}
+\RequirePackage{xltabular}
 \RequirePackage{array}
 \RequirePackage{colortbl}
 \RequirePackage{hyperref}
@@ -441,6 +442,27 @@
     \renewcommand{\keshmiseenoeuvre}{\subsubsection*{\keshtitremiseenoeuvre}}%
     \renewcommand{\keshregles}{\subsubsection*{\keshtitreregles}}%
     \kesh@espacementlistes{0.4em}{0.2em}%
+}
+
+% keshrefus — les refus voisins d'une partie « Règles et limites », en tableau à
+% trois colonnes (guide, point 15). Une ligne par refus, terminée par \\ et son
+% marqueur % R###. Les intitulés se redéfinissent par langue.
+\newcommand{\keshtitrerefus}{Kesh refuse…}
+\newcommand{\keshtitrepourquoi}{Pourquoi}
+\newcommand{\keshtitrequefaire}{Que faire}
+% Le tableau se coupe d'une page à l'autre (xltabular), en-tête répété : un long
+% tableau ne laisse pas de blanc en bas de page.
+\newenvironment{keshrefus}{%
+    \setlength{\LTpre}{0.3em}\setlength{\LTpost}{0.3em}%
+    \renewcommand{\arraystretch}{1.15}%
+    \xltabular{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \keshtableheader{\keshtitrerefus} & \keshtableheader{\keshtitrepourquoi} & \keshtableheader{\keshtitrequefaire} \\
+    \midrule
+    \endhead
+}{%
+    \bottomrule
+    \endxltabular
 }
 
 % keshetapes — les étapes d'une procédure : liste numérotée, une action par étape,

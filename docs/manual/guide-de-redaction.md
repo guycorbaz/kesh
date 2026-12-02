@@ -247,7 +247,8 @@ Un texte court se lit et se retrouve plus vite. Chaque mot doit servir au lecteu
   |---|---|---|
   | une échéance antérieure à la date | la facture serait échue avant d'exister | corrigez l'une des deux dates |
 
-  Le marqueur `% R###` se place à la fin de la ligne du tableau.
+  En LaTeX, l'environnement `keshrefus` de `kesh-style.sty` pose l'en-tête ; une ligne par refus, terminée par
+  `\\` et son marqueur `% R###`. Une colonne sans remède porte « — » : on n'invente pas de remède.
 - **Le mot juste plutôt que le groupe de mots** : « refuse » et non « n'accepte pas de valider » ; « avant »
   et non « à une date antérieure à » ; « si » et non « dans le cas où ».
 - **Deux règles proches peuvent tenir dans une phrase.** Leurs deux marqueurs restent, et l'inventaire du
