@@ -264,14 +264,16 @@ fn sans_session(r: &Rendu) {
 enum IdAttendu {
     /// La réponse à une **requête** dont l'`id` a été lu : présent et égal.
     Lu(i64),
-    /// Une erreur de transport sans `id` : la marque dépend du **fondement**,
-    /// cas par cas (revue de code P2, R1).
+    /// Une erreur de transport sans `id` (ou, pour `RefusAvantLeCorps`, à `id`
+    /// présent et nul) : la marque dépend du **fondement**, cas par cas (revue
+    /// de code P2, R1).
     SansId(Fondement),
 }
 
 use IdAttendu::{Lu, SansId};
 
-/// Le fondement d'une erreur de transport rendue sans `id`.
+/// Le fondement d'une erreur de transport rendue sans `id` lu (absent, ou
+/// présent et nul pour `RefusAvantLeCorps`).
 #[derive(Clone, Copy)]
 enum Fondement {
     /// K15 — TRANSPORTS, *Security Warning* : « If the `Origin` header is

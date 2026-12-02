@@ -6,11 +6,11 @@
 //!
 //! - les **corps entiers** (`TEXTE_NON_AUTHENTIFIE`, `TEXTE_ORIGINE_REFUSEE`,
 //!   `CORPS_*`) des refus que le transport rend avant de connaître l'`id` de
-//!   la requête. Les erreurs JSON-RPC y sont **sans `id`** — sauf le 401, à
-//!   `"id": null` (décision du Project Lead du 2026-12-02, #805) : le schéma
-//!   de la révision `2025-11-25` déclare `JSONRPCErrorResponse.id` facultatif
-//!   et de type `string | number`, jamais `null` (C-32-6-42, relevé à
-//!   l'étape 0) ;
+//!   la requête. Les erreurs JSON-RPC y sont **sans `id`** : le schéma de la
+//!   révision `2025-11-25` déclare `JSONRPCErrorResponse.id` facultatif et de
+//!   type `string | number`, jamais `null` (C-32-6-42, relevé à l'étape 0).
+//!   Le 401 en est l'exception décidée, à `"id": null` (décision du Project
+//!   Lead du 2026-12-02, #805) ;
 //! - les **messages** (`MESSAGE_*`) et les **textes d'outil** (`TEXTE_*`)
 //!   qu'une réponse portant l'`id` de la requête enveloppe.
 
