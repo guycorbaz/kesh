@@ -1,6 +1,6 @@
 # Story 77-1a : Guide de rédaction, gabarit de section, glossaire et chapitre pilote de la facturation (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-02 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-1`, branche
 `story/77-1-guide-et-pilote-facturation` partie de `epic/77-documentation-langage-clair` à `98cbc2308` (base `main` :
@@ -1002,3 +1002,13 @@ Les gates réellement exécutés sont dans le Change Log.
   AC14 retiré (passé à la 77-1c, AC2). Statut maintenu `drafted` ; la validation reprend sur le périmètre réduit.
 - 2026-12-02 — validation P4 (Sonnet 5.5, contexte frais, fiche réduite) : 0 HIGH, 0 MEDIUM, 2 LOW corrigés (AC15, F4).
   Tendance : 14, 8, 7, 2 ; MEDIUM : 10, 3, 3, 0. Aucun finding au-dessus de LOW : statut `ready-for-dev`.
+- 2026-12-02 — développement (`bmad-dev-story`, Opus 5.5) : guide de rédaction, gabarit en trois parties et #1782,
+  glossaire en `\keshterme` (47 entrées), script de base, chapitre pilote réécrit (36 sections, 416 règles `R###`,
+  5 écartées), #1065 traitée. Mesure au dernier commit (`--label sec:facturation`) : 861 phrases, moyenne 10,7,
+  médiane 10, plus longue 25 mots, 0 au-dessus de 25, 0 paragraphe de plus de 5 phrases ; `structure` 0 erreur ;
+  `glossaire` 0 terme. Gates **exécutés** : `station-place scripts/mem-guard.sh cargo nextest run -p kesh-api -E
+  'binary(textes_coherents)'` 40 tests, 40 verts, sur l'état de `d454e1b2a` ; `make user` (dernier état, 2 passes,
+  stable), `make admin brochure` verts ; `gabarit-section.tex` compilé seul. **Non exécutés** dans cette story :
+  `configuration_transmise`, `audit_route_registry`, `mcp_matrice_manuel`, `le_manuel_cite_les_taux_poses_par_kesh`
+  (le chapitre ne cite aucun taux `2.5`, `3.7`, `7.7` : `grep` vide). PDF restaurés, aucun commité. AC10 non tenu
+  à la lettre (table des matières, voir Completion Notes). Statut `review`.
