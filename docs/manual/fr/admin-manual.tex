@@ -239,7 +239,7 @@ cd /opt/kesh
 Télécharger le fichier de référence depuis le dépôt officiel, \textbf{au tag de la version que décrit ce manuel} (\texttt{v\keshVersion}) --- non à la branche \texttt{main}, qui peut être en avance sur l'image publiée ; pour une autre version, remplacez le tag dans l'adresse :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0/docker-compose.yml \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.0/docker-compose.yml \
     -o docker-compose.yml
 \end{lstlisting}
 
@@ -250,7 +250,7 @@ Ce fichier désigne l'image publiée \texttt{gcorbaz/kesh:latest} : \keshcommand
 Copier le fichier d'exemple et l'adapter :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0/.env.example \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.0/.env.example \
     -o .env
 \end{lstlisting}
 
@@ -586,7 +586,7 @@ Télécharger le \keshpath{docker-compose.yml} canonique depuis le dépôt Kesh,
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.0
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 
@@ -2020,7 +2020,7 @@ Les exports ne doivent pas rester dans le dossier de téléchargements : Synolog
 \Needspace{15\baselineskip}
     \item \textbf{Compose et \keshpath{.env.example} au tag de la version relevée, et variables qu'il lit.} Remplacez \texttt{0.15.0} par la version relevée. Les exemples de cette sous-section portent \texttt{0.15.0}, la version de ce manuel ; une production qui satisfait le prérequis porte \textbf{0.15.0 ou plus} : à une version suivante, l'exemple recopié tel quel donnerait une copie qui n'est pas celle de la production. Le contrôle~9 arrête une \textbf{image} d'une autre version ; le tag de \keshcommand{DEPOT}, lui, n'est contrôlé par rien : remplacez les deux.
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
 curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
 grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \
@@ -2339,7 +2339,7 @@ Les deux scripts sont des fichiers du dépôt Kesh, \keshpath{scripts/synology/k
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.22.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.0
 curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
 curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
 chmod 700 kesh-dump.sh kesh-restore.sh
@@ -2832,8 +2832,6 @@ Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans
 % base 0.22.0, le refus de démarrer de la 0.22.0 sur la base migrée, le refus
 % d'une sauvegarde de cette release par la 0.22.0, et le retour par la
 % sauvegarde pre-upgrade/ importée dans une 0.22.0 neuve.
-% Numéro 0.23.0 à confirmer au tag. D'autres sujets de la 0.23.0 s'ajoutent
-% sous ce même titre.
 \sloppy
 
 La 0.23.0 se pose sur la 0.22.0 (\S\ref{sec:maj-0-22-0}) ; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre. Elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. \textbf{Prenez avant la mise à jour une sauvegarde manuelle complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents. \textbf{Le retour à la 0.22.0 passe uniquement par la sauvegarde d'avant la mise à jour.}
@@ -2843,6 +2841,8 @@ La 0.23.0 se pose sur la 0.22.0 (\S\ref{sec:maj-0-22-0}) ; depuis une version an
 \paragraph{Le retour à la 0.22.0.} Comme pour toute migration, la 0.22.0 \textbf{ne démarre plus} sur la base migrée (le journal nomme \texttt{20261119000001}) ; elle refuse aussi une sauvegarde prise après la mise à jour, dont elle ne connaît pas la colonne neuve (\texttt{IMPORT\_SCHEMA\_MISMATCH}). Le retour se fait sur une base neuve, par la sauvegarde d'avant la mise à jour --- celle de \keshpath{backup/pre-upgrade/}, ou la vôtre ---, que la 0.22.0 importe, comme au \S\ref{sec:revenir-version-precedente}. \textbf{Tout ce qui a été saisi depuis la mise à jour est perdu}, miroirs compris. Dans l'autre sens, une sauvegarde de la 0.22.0 s'importe dans la 0.23.0 : ses comptes n'y ont pas de miroir.
 
 \paragraph{Pour les intégrations.} L'API des comptes porte un champ neuf, \texttt{mirrorAccountId}, absent quand le compte n'a pas de miroir ; au \texttt{PUT /api/v1/accounts/\{id\}}, son absence laisse le miroir inchangé. \textbf{La présentation des rapports change} dès qu'un compte désigne un miroir : le bilan (\texttt{GET /api/v1/reports/balance-sheet}), le compte de résultat (\texttt{GET /api/v1/reports/income-statement}), leurs exports PDF et CSV et les outils MCP \texttt{kesh\_bilan} et \texttt{kesh\_compte\_de\_resultat} déplacent le compte de sens inverse dans l'autre section et le présentent sur la ligne de son miroir ; seul le JSON des deux routes de rapport porte, sur cette ligne --- à plat comme dans \texttt{groupedRows} ---, le champ \texttt{mirrorOf} (les exports et le MCP montrent la présentation sans ce champ). Aucun champ n'est retiré, renommé ni changé de type, et un rapport sans miroir posé rend le même JSON qu'avant : un client existant ne voit rien tant que personne ne pose de miroir, mais un client qui recalcule depuis les lignes du bilan doit lire la balance (\texttt{GET /api/v1/reports/trial-balance}), qui reste sur les soldes réels. Deux codes de refus naissent : \texttt{MIRROR\_ACCOUNT\_INVALID} (\texttt{400}) et \texttt{ACCOUNT\_IS\_MIRROR} (\texttt{409}) ; un compte de groupe n'est pas un compte miroir, et un compte miroir ne reçoit pas de sous-compte, ni par la création d'un groupe. Dans l'export global, \texttt{accounts.csv} gagne la colonne \texttt{mirror\_account\_id} \textbf{en fin de ligne}, après \texttt{updated\_at} : les colonnes d'avant ne bougent pas. Le détail est dans \texttt{docs/api-external.md}.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler. Kesh s'arrête désormais proprement sur \texttt{SIGTERM} (\S\ref{sec:mise-a-jour}, \emph{Arrêt de Kesh}) : ne l'arrêtez pas pendant un import ou un export d'installation. Les compose fournis ajoutent \texttt{init: true} au service \keshcommand{kesh-api} ; un compose à vous peut l'ajouter aussi, sans que ce soit nécessaire, l'arrêt propre étant assuré par Kesh lui-même. L'envoi d'une facture ou d'un rappel par e-mail est annoncé en échec après 45~secondes sans réponse du serveur d'envoi, et un envoi de rappels par lot s'arrête au bout de 60~secondes.
 
 \fussy
 
