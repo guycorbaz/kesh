@@ -1428,5 +1428,5 @@ development_status:
   75-2-facture-reponse-perdue: backlog  # #1354
   75-3-avoir-reponse-perdue: backlog  # #1357
   75-4-releve-manuel-reponse-perdue: backlog  # #1366
-  75-5-tracage-cle-api: backlog  # #431
+  75-5-tracage-cle-api: backlog  # #431 — SORTIE de l'epic le 2026-12-02 (trop lourde pour la coupure), fiche sur story/75-5-tracage-cle-api
   epic-75-retrospective: optional

@@ -22,3 +22,7 @@ Les stories 75-2 à 75-4 reprennent le motif posé par les 73-1b et 73-1c (garde
 
 75-1 : `crates/kesh-payment`. 75-2 à 75-4 : `features/invoices`, `features/credit-notes` ou `invoices`,
 `features/bank-import` ou `bank-accounts`, `kesh-i18n`. 75-5 : `crates/kesh-db`, `crates/kesh-api`.
+
+## Story sortie (2026-12-02)
+
+La **75-5** (#431, traçage par clé d'API) sort de l'epic : sa fiche relève 50 sites à convertir dans 14 repositories, trop lourd pour la coupure du jeudi, et la règle « une issue, une release » interdit de la livrer par morceaux. Elle part à une release suivante ; sa fiche reste sur `story/75-5-tracage-cle-api` (D4 : périmètre des sites d'administration, à confirmer par le Project Lead).
