@@ -1,8 +1,8 @@
 # Story 76-6-refus-description : Le refus d'une description de compte bancaire nomme le caractère fautif (#763)
 
-Status: drafted
+Status: ready-for-dev
 
-<!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validations P1 (Sonnet 5.5) et P2 (Opus 5.5) faites le 2026-12-02 ; passe P3 à faire (Sonnet). -->
+<!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validations P1 (Sonnet 5.5) et P2 (Opus 5.5) faites le 2026-12-02 ; passe P3 ciblée faite le 2026-12-02 (Sonnet 5.5) : 1 LOW corrigé, `ready-for-dev`. -->
 
 ## Story
 
@@ -25,7 +25,7 @@ afin de **retrouver à l'œil nu un logo Apple (U+F8FF) ou un caractère invisib
 ## Critères d'acceptation
 
 - **AC1 — Le message nomme le caractère.** Le refus est un `400 VALIDATION_ERROR` dont le message dit **la position** (1-based, en caractères Unicode, **dans la description telle que reçue**, espaces de tête compris : c'est ce que voit l'utilisateur ; elle vaut donc **le nombre de caractères rognés en tête + le rang du caractère dans le texte rogné**, le prédicat ne jugeant **que le texte rogné** : `Épargne\n` et `\n Épargne` restent **acceptés**, comme avant) et **le point de code** du **premier** caractère fautif, au format `U+XXXX` (au moins quatre chiffres hexadécimaux majuscules). Forme proposée : `La description contient un caractère interdit à la position 7 (U+F8FF) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué.` (« invisible » ajouté à la validation P2 : le prédicat refuse aussi des caractères d'autres catégories, remplissages hangûl `Lo`, sélecteurs de variante `Mn`, `kesh-core/src/text.rs:91-104`, que les autres mots ne couvrent pas.)
-  - **La position compte des caractères Unicode (points de code), non des signes visibles** (précisé à la validation P2) — comme la limite de 60 caractères (`trimmed.chars().count()`, `bank_accounts.rs:570`). Elle diffère de ce que l'œil compte quand un caractère invisible s'attache à un signe visible : `Épargne ❤️` porte U+2764 **puis** U+FE0F (sélecteur de variante, refusé, test `emojis_simples_admis_composes_refuses`) ; le message dit `position 10 (U+FE0F)` quand l'utilisateur voit neuf signes. Même décalage pour un accent décomposé (`E` + U+0301, texte collé en forme NFD). Kesh ne compte pas en graphèmes (aucun changement de dépendance) ; **le manuel le dit** (§ Manuel).
+  - **La position compte des caractères Unicode (points de code), non des signes visibles** (précisé à la validation P2) — comme la limite de 60 caractères (`trimmed.chars().count()`, `bank_accounts.rs:570`). Elle diffère de ce que l'œil compte quand un caractère invisible s'attache à un signe visible : `Épargne ❤️` porte U+2764 **puis** U+FE0F (sélecteur de variante, refusé, test `emojis_simples_admis_composes_refuses`) ; le message dit `position 10 (U+FE0F)` quand l'utilisateur voit neuf signes. Même décalage pour un accent décomposé (`E` + U+0301, texte collé en forme NFD) : U+0301 (`Mn`) n'est **pas** refusé (`is_hidden_format` ne nomme que U+034F parmi les marques combinantes), mais il compte pour un caractère et décale la position d'un caractère fautif qui le suit. Kesh ne compte pas en graphèmes (aucun changement de dépendance) ; **le manuel le dit** (§ Manuel).
   - **L'assistant rogne avant d'envoyer** (`onboarding/+page.svelte:495`, `bankDescription.trim() || null`) : à l'étape bancaire, la position se compte donc à partir du premier caractère non blanc du champ ; à *Comptes bancaires*, le champ part tel quel (`descriptionPayload`, `bank-accounts/+page.svelte:761-763`) et la position compte les blancs de tête. Angle mort assumé, sans changement d'écran ; l'écart entre `trim()` de JavaScript et `str::trim` de Rust (U+FEFF, U+0085) est déjà tracé en #992.
   - **L'ordre des refus ne bouge pas** : la longueur (`:570-574`) est jugée avant le caractère ; une description de plus de 60 caractères qui porte aussi un caractère interdit rend le refus de longueur, comme avant.
 - **AC2 — Le premier, seulement.** Avec plusieurs caractères fautifs, le message nomme le **premier** (position la plus petite).
@@ -37,7 +37,7 @@ afin de **retrouver à l'œil nu un logo Apple (U+F8FF) ou un caractère invisib
 
 ## Tests rouges d'abord
 
-1. **Unitaire** (`mod tests` de `bank_accounts.rs`) : `normalize_description(Some("Épargne \u{F8FF}"))` → `Err(AppError::Validation(m))` avec `m` contenant `position 9` (« Épargne » = 7 caractères, espace = 8, U+F8FF = 9) et `U+F8FF` ; la même avec une espace de tête (`"  a\u{200B}"`) → `position 4`, `U+200B` (position dans le texte **reçu**), et avec un **saut de ligne de tête** (`"\n a\u{200B}"`) → `position 4` (le `\n` de tête est rogné, non refusé) ; **non-régression** : `"\nÉpargne\n"` reste `Ok(Some("Épargne"))` (les caractères de bord que `trim` retire ne sont jamais nommés) ; écrire « É » en précomposé (U+00C9) dans les littéraux ; deux caractères fautifs → la plus petite position ; **points de code** : `"Épargne \u{2764}\u{FE0F}"` → `position 10`, `U+FE0F` (fige le comptage en caractères Unicode, non en signes visibles, validation P2) ; **ordre** : 61 caractères dont un U+200B → refus de **longueur**. **Rouge** sur le code actuel (message sans position).
+1. **Unitaire** (`mod tests` de `bank_accounts.rs`) : `normalize_description(Some("Épargne \u{F8FF}"))` → `Err(AppError::Validation(m))` avec `m` contenant `position 9` (« Épargne » = 7 caractères, espace = 8, U+F8FF = 9) et `U+F8FF` ; la même avec une espace de tête (`"  a\u{200B}"`) → `position 4`, `U+200B` (position dans le texte **reçu**), et avec un **saut de ligne de tête** (`"\n a\u{200B}"`) → `position 4` (le `\n` de tête est rogné, non refusé) ; **non-régression** : `"\nÉpargne\n"` reste `Ok(Some("Épargne"))` (les caractères de bord que `trim` retire ne sont jamais nommés) ; écrire « É » en précomposé (U+00C9) dans les littéraux ; deux caractères fautifs → la plus petite position ; **points de code** : `"Épargne \u{2764}\u{FE0F}"` → `position 10`, `U+FE0F` (fige le comptage en caractères Unicode, non en signes visibles, validation P2) ; **caractère combinant** : `"E\u{0301}\u{200B}"` → `position 3`, `U+200B`, et `"E\u{0301}"` seul reste admis (validation P3) ; **ordre** : 61 caractères dont un U+200B → refus de **longueur**. **Rouge** sur le code actuel (message sans position).
 2. **E2E** : les littéraux de `bank_accounts_e2e.rs:2108` et `onboarding_bank_account_e2e.rs:543` deviennent **le message exact** de chaque saisie (la boucle y met la position et le point de code attendus pour chacune des six saisies, par exemple `a\nb` → position 2, `U+000A` ; `a\tb` → `U+0009` ; `a\u{2028}b` → `U+2028`) : **rouge** d'abord, vert ensuite.
 3. **E2E de l'AC5** : `PUT` d'un compte dont la description porte U+F8FF.
 
@@ -51,7 +51,7 @@ afin de **retrouver à l'œil nu un logo Apple (U+F8FF) ou un caractère invisib
 
 ## Manuel
 
-`docs/manual/fr/user-manual.tex:248` (étape *Compte bancaire* de l'assistant) et `:3225` (§ des comptes bancaires) : ajouter que la description **ne peut pas contenir de saut de ligne, de tabulation ni de caractère invisible ou de contrôle**, et que **le refus indique la position et le code Unicode du caractère fautif** (un logo Apple ou un caractère collé d'un traitement de texte se retrouve ainsi) — la position se compte **en caractères, comme les 60 caractères de la limite** : un caractère invisible accolé à un signe (le sélecteur qui suit un emoji, un accent collé séparément) en compte un de plus que ce que l'œil voit ; dans l'assistant, elle part du premier caractère non blanc (§ AC1) ; le message est rédigé en français quelle que soit la langue de l'interface ; ajouter que le caractère se **retire** pour pouvoir modifier le compte, IBAN compris. **`docs/api-external.md:260`** (note ⁷, la description d'un compte) : ajouter la même règle et le refus nommé (`400 VALIDATION_ERROR`, position et `U+XXXX` du premier caractère fautif), et que les caractères de bord retirés par le rognage ne sont pas jugés (validation P1, M-2 : une règle visible s'écrit au manuel et au guide de l'API). Pas de manuel DE/IT/EN (README seulement). **Le PDF ne se commite pas** dans la branche ; les passes de revue vérifient le manuel contre le code, **PDF compris** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`).
+`docs/manual/fr/user-manual.tex:248` (étape *Compte bancaire* de l'assistant) et `:3225` (§ des comptes bancaires) : ajouter que la description **ne peut pas contenir de saut de ligne, de tabulation ni de caractère invisible ou de contrôle**, et que **le refus indique la position et le code Unicode du caractère fautif** (un logo Apple ou un caractère collé d'un traitement de texte se retrouve ainsi) — la position se compte **en caractères, comme les 60 caractères de la limite** : un signe écrit en plusieurs caractères (un emoji suivi de son sélecteur de variante, refusé ; une lettre suivie de son accent collé séparément, admis) en compte un de plus que ce que l'œil voit ; dans l'assistant, elle part du premier caractère non blanc (§ AC1) ; le message est rédigé en français quelle que soit la langue de l'interface ; ajouter que le caractère se **retire** pour pouvoir modifier le compte, IBAN compris. **`docs/api-external.md:260`** (note ⁷, la description d'un compte) : ajouter la même règle et le refus nommé (`400 VALIDATION_ERROR`, position et `U+XXXX` du premier caractère fautif), et que les caractères de bord retirés par le rognage ne sont pas jugés (validation P1, M-2 : une règle visible s'écrit au manuel et au guide de l'API). Pas de manuel DE/IT/EN (README seulement). **Le PDF ne se commite pas** dans la branche ; les passes de revue vérifient le manuel contre le code, **PDF compris** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`).
 
 ## Recette visuelle
 
@@ -107,8 +107,24 @@ Passe P2, Opus 5.5, contexte frais, complète, le 2026-12-02. Base `323288510` (
 
 **Verdict** : un MEDIUM rendu (remédié dans la fiche) : la règle d'itération impose une **passe P3, Sonnet**. Statut **maintenu à `drafted`**.
 
+## Validation P3
+
+Passe P3, Sonnet 5.5, contexte frais, **ciblée** (une lentille : la position comptée en points de code, dite pareil à l'AC1, au test, au manuel et au message), sur le seul commit de remédiation de la P2 (`61b01b0fb`), le 2026-12-02.
+
+**Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW** (recomptés ; périmètre : cette passe).
+
+- **L-P3-1 (LOW, remédié)** : le cas du caractère combinant n'était couvert qu'en prose. L'AC1 et le manuel le disaient « invisible accolé à un signe », alors que U+0301 n'est **pas** refusé (`kesh-core/src/text.rs:91-104` : seul U+034F est nommé parmi les marques combinantes) : il décale seulement la position d'un fautif qui le suit. Texte de l'AC1 et du manuel corrigés (« un signe écrit en plusieurs caractères », emoji + sélecteur refusé, lettre + accent admis) ; deux cas ajoutés au test n° 1 (`"E\u{0301}\u{200B}"` → position 3 ; `"E\u{0301}"` admis).
+
+**Vérifié, sans contradiction** : `"Épargne \u{F8FF}"` → 9 (7 + espace + 1) ; `"Épargne \u{2764}\u{FE0F}"` → 10 (U+2764 `So` admis en 9, U+FE0F refusé en 10 ; l'œil compte neuf signes) ; la limite de 60 compte en `chars().count()` (`bank_accounts.rs:570`), comme la position ; le message proposé liste les « invisibles » ; l'AC1, le test n° 1, le § Manuel, la Dev Note (`chars().position` sur le rogné + blancs de tête) et le texte du message disent tous « caractères Unicode, points de code », sans graphèmes.
+
+**Axes exercés** : unité de la position (AC1, test, manuel, message, Dev Note) ; emoji + U+FE0F ; accent décomposé ; arithmétique des positions des exemples ; prédicat relu (`text.rs`) ; test `emojis_simples_admis_composes_refuses` (`:2755`). **Non exercés** : exécution d'un test (aucun code) ; PDF (relu en P2, inchangé) ; manuels DE/IT/EN (hors périmètre) ; rendu réel de l'écran.
+
+**Verdict** : aucun finding au-dessus de LOW ; LOW de texte corrigé, vérifié au `grep` ; boucle close. Statut **`ready-for-dev`**.
+
 ## Change Log
 
 - 2026-12-02 : fiche créée, statut `drafted`.
 - 2026-12-02 : validation P1 (Sonnet 5.5) : 0/0/2/2, remédiée, passe P2 à lancer.
 - 2026-12-02 : validation P2 (Opus 5.5) : 0/0/1/3, remédiée (position en points de code, rognage de l'assistant), issue voisine #1831 reportée, passe P3 à lancer.
+- 2026-12-02 : validation P3 (Sonnet 5.5, ciblée) : 0/0/0/1, LOW corrigé (caractère combinant : admis, mais décale la position), boucle close, statut `ready-for-dev`.
+- Tendance des passes : P1 0/0/2/2, P2 0/0/1/3, P3 0/0/0/1 ; modèles Sonnet, Opus, Sonnet.

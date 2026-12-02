@@ -1429,5 +1429,5 @@ development_status:
   76-3-mcp-401-id: backlog  # #805
   76-4-manuel-restauration: backlog  # #709
   76-5-taux-tva-fournisseur: backlog  # #826
-  76-6-refus-description: drafted  # 2026-12-02 fiche créée ; #763 (P3) : le refus d une description nomme la position et le point de code du caractère
+  76-6-refus-description: ready-for-dev  # 2026-12-02 fiche validée (P3) ; #763 (P3) : le refus d une description nomme la position et le point de code du caractère
   epic-76-retrospective: optional
