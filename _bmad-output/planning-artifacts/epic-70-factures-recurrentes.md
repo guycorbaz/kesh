@@ -34,6 +34,20 @@ maintenance, honoraires forfaitaires, cotisations d'association — au lieu de l
   produit, est à étudier à la fiche.
 - **D8 — prorata** de la première et de la dernière période ; **changement de montant daté** par l'historique des prix.
 
+## Décisions du Project Lead (2026-12-02)
+
+Réponses aux questions Q1 à Q3 du kickoff (§ Points encore ouverts).
+
+- **D9 — l'envoi par e-mail du lot du mois** est prévu dès la première version, **en option par contrat** (story
+  70-3). Il s'ajoute à l'envoi papier de D3 ; « e-mail plus tard » ne vaut plus.
+- **D10 — le contrat est générique dès le départ** : loyers, abonnements, contrats de maintenance, honoraires,
+  cotisations (story 70-2).
+- **D11 — deux migrations dans la même release** sont acceptées : celle de la 70-1a et celle de la 70-2.
+
+Les décisions propres aux stories 70-1a et 70-1b (prix avant la première date, `PUT` d'un produit, avis au changement
+de date d'un brouillon, colonne `products.unit_price` et issue #1833, compte de produit par type, manuel FR seul) sont
+inscrites dans leurs fiches.
+
 ## Stories proposées (borne de six)
 
 | Story | Objet |
@@ -42,7 +56,7 @@ maintenance, honoraires forfaitaires, cotisations d'association — au lieu de l
 | 70-1a-prix-dates-serveur | types de produit (D6) et historique daté des prix (D5) : **la migration**, la règle du prix en vigueur (`kesh-core`), le dépôt, l'import d'une sauvegarde, les routes ; première story (décision du Project Lead) |
 | 70-1b-prix-dates-ecrans | l'écran du catalogue (type, prix datés), le prix repris à la date de la facture, le manuel, la recette visuelle, l'E2E |
 | 70-2-contrats-recurrents | contrat : client, lignes, périodicité (mois, trimestre, semestre, année), début et fin, prorata, réglage d'envoi ; liste, suspension, résiliation |
-| 70-3-lot-de-la-periode | préparation du lot de brouillons, validation en lot, PDF papier |
+| 70-3-lot-de-la-periode | préparation du lot de brouillons, validation en lot, PDF papier, envoi par e-mail en option par contrat (D9) |
 | 70-4-rapprochement-ordres-permanents | le rapprochement **propose** le lien d'un virement sans référence QR (débiteur, IBAN, montant) ; un montant différent se signale en paiement partiel ; sort de la release la première si le temps manque |
 | 70-5-solde | dette des stories de l'epic |
 
@@ -89,7 +103,7 @@ déclaré au Project Lead avec ce kickoff.
   table neuve inscrite aux absences admises de l'import, pour qu'une sauvegarde de la v0.22.0 reste importable. Détail :
   fiche 70-1a.
 - **70-2** : une **seconde migration** (tables du contrat récurrent et de ses lignes), annoncée dès maintenant ; les
-  deux se regroupent dans la même release (question Q3 ci-dessous).
+  deux se regroupent dans la même release (D11, décision du Project Lead du 2026-12-02).
 - La release fait donc monter **`b`** ; sauvegarde complète d'avant la mise à jour obligatoire (en tête des notes et au
   manuel d'administration).
 
@@ -126,11 +140,7 @@ Factures de janvier 2027 à préparer fin décembre.
 
 ### Points encore ouverts
 
-- **Envoi** (D3) : papier dans la 70-3 ; **l'e-mail** est annoncé « plus tard » — la 70-3 doit-elle déjà l'offrir,
-  l'Epic 66 ayant livré la configuration, ou reste-t-il hors de l'epic ? (Q1)
-- **Autres usages** : abonnements, contrats de maintenance, honoraires forfaitaires, cotisations — le contrat de la
-  70-2 les couvre-t-il tous dès la release, ou le loyer seul est-il recetté et les autres annoncés plus tard ? (Q2)
-- **Q3** — deux migrations dans la release (70-1a, 70-2), ou une seule, la 70-1a créant d'avance les tables du
-  contrat ? Proposition : deux, chacune dans sa story, regroupées dans la même release.
+- ~~Q1, Q2, Q3~~ — tranchées le 2026-12-02 (D9 : e-mail en option par contrat dès la 70-3 ; D10 : contrat générique
+  dès la 70-2 ; D11 : deux migrations dans la même release).
 - **Q4** — prix propre au contrat (D7, « à étudier à la fiche ») : relève de la 70-2.
 - Les questions propres à la 70-1a et à la 70-1b sont dans leurs fiches (§ Questions au Project Lead).
