@@ -29,6 +29,7 @@
 \RequirePackage{listings}
 \RequirePackage{setspace}
 \RequirePackage{afterpage}
+\RequirePackage{needspace}
 
 % Icônes textuelles simples (compatibles toutes polices, look minimaliste moderne)
 % Remplace fontawesome5 (non disponible par défaut sur tous les TeX Live)
@@ -386,6 +387,19 @@
 \newcommand{\keshconcept}{\subsubsection*{\keshtitreconcept}}
 \newcommand{\keshmiseenoeuvre}{\subsubsection*{\keshtitremiseenoeuvre}}
 \newcommand{\keshregles}{\subsubsection*{\keshtitreregles}}
+
+% Titre isolé en bas de page (revue de code P2 de la 77-1a, M5) : dans un chapitre
+% en trois parties, le titre d'une \subsection restait seul en bas de page, son
+% « Ce que c'est » passant à la page suivante. \keshdebuttroisparties, placé après
+% le \section du chapitre, fait précéder chaque \subsection d'un \Needspace : la
+% sous-section commence à la page suivante s'il ne reste pas la place du titre,
+% de l'intertitre et de deux lignes. \keshfintroisparties, placé avant le \section
+% suivant, rend la \subsection d'origine : les chapitres non réécrits ne changent pas.
+\newcommand{\keshdebuttroisparties}{%
+    \let\kesh@subsectionorigine\subsection
+    \renewcommand{\subsection}{\Needspace{7\baselineskip}\kesh@subsectionorigine}%
+}
+\newcommand{\keshfintroisparties}{\let\subsection\kesh@subsectionorigine}
 
 % keshetapes — les étapes d'une procédure : liste numérotée, une action par étape,
 % 20 mots au plus. Elle n'hérite pas de \setlist[enumerate,1] : son style est

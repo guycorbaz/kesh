@@ -57,7 +57,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | 27 | Solder le reste | R291-R304, R422 |
 | 28 | Annuler un règlement ou un solde | R305-R320 |
 | 29 | Le lettrage d'une facture soldée | R321-R333 |
-| 30 | Relancer les débiteurs (`sec:relances-user`) | R334-R346 |
+| 30 | Rappeler les débiteurs (`sec:relances-user`) | R334-R346 |
 | 31 | Ce que réclame un rappel | R347-R360 |
 | 32 | Suspendre les rappels d'une facture | R361-R364 |
 | 33 | L'historique des rappels | R365-R367 |
@@ -72,7 +72,7 @@ omettait (règle du Project Lead du 2026-12-01).
 |---|---|---|---|
 | R001 | Brouillon absent des rapports | 1764 | pas d'écriture avant `validate_invoice` (INV ~2197) ; rapports TVA sur `status='validated'` (`vat_report.rs:135`) |
 | R002 | Brouillon sans numéro, sauf dévalidé (garde et reprend le sien) | 1764 | INV:~1740, 2484-2486 |
-| R003 | Écriture de validation 1100 / 3000 (+ 2200) | 1765 | INV ~2530-2550 |
+| R003 | Écriture de validation 1100 / 3000 (+ 2200), avec les comptes par défaut (revue P2, L11) | 1765 | INV ~2530-2550 |
 | R004 | Facture validée non modifiable (serveur) | 1765 | INV:1263-1268 |
 | R005 | Colonne *Compte de produit* : compte ou tiret | 1765 | PG:1432-1440, 304-325 |
 | R006 | « (défaut) » sur brouillon seul | 1765 | PG:314-319 ; FTL:3150 |
@@ -187,7 +187,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R115 | Pays inconnu refusé même inchangé | 1799 | COMP:365-375 |
 | R116 | Ancien texte d'adresse affiché, remplacé | 1799 | `settings/+page.svelte:838-841` |
 | R117 | Ancien texte au journal d'audit | 1799 | COMP ~410-425 |
-| R118 | PDF : compte principal et adresse du client | 1799 | PDFS:372-375 |
+| R118 | PDF : d'autres données exigées, renvoi à `sec:pdf-qr-facture` (R166 ; revue P2, L7) | 1799 | PDFS:372-375 |
 | R119 | Nom corrigé valable pour tous les documents | 1801 | PDFS `entete_de_la_societe` |
 | R120 | PDF figé inchangé | 1801 | ISS:350-368 |
 | R121 | Personne physique : prénom et nom inchangés | 1801 | COMP ~551-575 |
@@ -247,7 +247,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R175 | Invisible échappé avec point de code | 1871 | PDFS ~740-745 |
 | R176 | Nom et adresse du client et de l'entreprise | 1871 | VAL:296-340 |
 | R177 | Numéro de facture contrôlé | 1871 | PDFS:429 ; FTL:1070 |
-| R178 | Même refus à l'envoi, au rappel, au refigeage | 1871 | IE:1845 ; PDFS:442-450 ; ISS:238-260 |
+| R178 | Même refus à l'envoi, au rappel, à *Refiger le document* (revue P2, L3, L5) | 1871 | IE:1845 ; PDFS:442-450 ; ISS:238-260 |
 | R179 | Lot : « Facture non imprimable en PDF » | 1871 | FTL:3095 |
 | R180 | 125 lettres absentes de la police | 1873 | TXT:59, 230 |
 | R181 | Repli au reçu et à la section de paiement | 1873 | TXT:48-56 ; QR:1311-1345 |
@@ -257,7 +257,7 @@ omettait (règle du Project Lead du 2026-12-01).
 | R185 | Commentaire : tout caractère hors WinAnsi retiré (« − », grec sauf µ, flèches, émojis, invisibles) ; tout autre blanc imprimé comme une espace (revue P1, L3) | 1873 | QR:1393-1430 (`texte_de_commentaire` : `is_whitespace` → espace, filtre `largeur_mm > 0`) ; TXT:58-61 |
 | R186 | Espaces multiples réduits aux adresses ; le code QR les garde | 1873 | QR:1466-1480 (`split(' ').filter`) ; TXT:19-26 (`texte_code` ne rogne que les bords) |
 | R187 | Apostrophe et cadratin droits au corps | 1873 | QR:535-549 |
-| R188 | Limite : police embarquée à venir | 1873 | TXT:16 |
+| R188 | Limite : aucun réglage ne rend les lettres absentes de la police (état présent ; revue P2, L6) | 1873 | TXT:16 |
 | R189 | Nom, rue et numéro, NPA et localité imprimés | 1877 | QR:1319-1345 |
 | R190 | Pays avant le NPA hors de Suisse | 1877 | QR:1323-1328 |
 | R191 | Ligne vide non imprimée, coupe entre mots | 1877 | QR:1319, 1343, 1446-1466 |
@@ -275,17 +275,17 @@ omettait (règle du Project Lead du 2026-12-01).
 | R203 | Ciseaux | 1883 | QR:1107, 1120 |
 | R204 | Point de dépôt à droite, 5 mm | 1883 | QR:44, 1847-1849 |
 | R205 | PDF figé : mise en page d'émission ; sinon actuelle | 1885 | ISS:350-368 ; PDFS:442 |
-| R206 | Langue figée au gel | 1889 | ISS:151 |
+| R206 | Langue du client quand le PDF a été figé | 1889 | ISS:151 |
 | R207 | Modifications sans effet sur une facture figée | 1892 | ISS:350-368 |
 | R208 | Premier téléchargement fige, quel qu'en soit l'auteur | 1893 | LIB:1347-1349 ; ISS (`PdfContext`) |
-| R209 | Gel au journal d'audit | 1893 | INV:2960-2972 |
+| R209 | PDF figé inscrit au journal d'audit | 1893 | INV:2960-2972 |
 | R210 | Annulée : PDF gardé, sans mention | 1894 | ISS (`Usage::Download`) ; QR (aucune mention) |
 | R211 | Annulée jamais figée : pas de PDF | 1894 | ISS:101-106 |
 | R212 | Validée sans PDF figé : figée au prochain téléchargement | 1895 | ISS:95-110 |
 | R213 | *Document figé le* postérieur à *Envoyée le* : PDF pas forcément celui reçu (critère visible, revue P1, L1) | 1894-1895 | ISS:95-110 |
-| R214 | Restauration antérieure au gel : nouveau document | 1896 | ISS:325 |
+| R214 | Restauration antérieure au PDF figé : nouveau document | 1896 | ISS:325 |
 | R215 | Ancien fichier et empreinte gardés | 1896 | INV ~1773-1779 |
-| R216 | Dévalidation détache ; revalidation refige | 1897 | INV:1784 |
+| R216 | Dévalidation détache ; après la revalidation, le prochain téléchargement ou envoi fige | 1897 | INV:1784 |
 | R217 | Rappels non figés | 1898 | IE:594 ; PDFS:442 |
 | R218 | Rapports ne figent pas ; « PDF pas encore émis » | 1899 | `reports/entry-documents.ts:1-52` ; FTL:4701 |
 | R219 | État à l'ouverture de la visionneuse | 1899 | `EntryDocumentsViewer.svelte:39` |
@@ -457,8 +457,8 @@ omettait (règle du Project Lead du 2026-12-01).
 | R385 | Refus : débiteurs, arrondi, TVA archivés | 2255 | CN:545-588 |
 | R386 | Message « Impossible d'émettre l'avoir… » | 2255 | FTL:410 ; ERR:7699 |
 | R387 | Ces comptes contrôlés d'abord | 2261 | CN:588 puis 707 |
-| R388 | TVA due : désigner un compte actif | 2259 | CN:314, 545 |
-| R389 | Réactivation refusée : parent archivé, rôle repris ; geste : retirer le rôle *Créances clients* du nouveau compte (revue P1, M6) | 2248, 2257 | renvoi à `sec:plan-comptable-archivage` (non relu au code ici) |
+| R388 | TVA due contrôlée et débitée : le compte désigné au jour de l'avoir ; le geste (désigner un compte actif) est dans « Comment faire » seul (revue P2, M6) | 2259 | CN:314, 545-551 (`settings.default_vat_payable_account_id`), 571-581 |
+| R389 | Réactivation refusée : parent archivé ; rôle repris : dialogue *Réactiver sans le rôle* (revue P2, M2) | 2248, 2257 | `accounts/+page.svelte:568-575, 1078-1091` ; FTL:298-299 ; `accounts.rs` (kesh-db) 2244-2257, 2348-2357 (`clear_role`) |
 | R390 | Compte réactivé dans tous les sélecteurs ; en cabinet, un collègue pourrait y imputer (revue P1, L12) | 2248 | comportement du plan comptable (non relu ici) |
 | R391 | Date de l'avoir dans un exercice ouvert | ajoutée | CN:598 |
 | R392 | Suppression : Administrateur | 2272 | LIB:382-383 ; PG:113, 1105 |
@@ -490,8 +490,8 @@ omettait (règle du Project Lead du 2026-12-01).
 | R418 | Conditions imprimées en bas du tableau des lignes ; champ vide sans ligne (revue P1, L4) | ajoutée | QR:864-873 ; FTL:834 |
 | R419 | *Compte analytique (optionnel)* : visible s'il existe des comptes analytiques ; vaut pour la facture (revue P1, M1) | ajoutée | IF:255, 960-990 ; FTL:3138 ; RINV:125-129 |
 | R420 | Compte analytique archivé non proposé ; affiché « Compte analytique archivé » (revue P1, M1) | ajoutée | IF:973-981 ; FTL:3139 |
-| R421 | Règlement : calendrier borné à la date de facture ; un jour de tolérance, refus au-delà (revue P1, L13) | ajoutée | ISW:166-175 ; ERR:7078-7081 ; FTL:1018 ; `SettleInvoiceDialog.svelte:344` |
-| R422 | Solde : même borne de date (revue P1, L13) | ajoutée | ISW:616-619 ; `WriteOffDialog.svelte:202-210` |
+| R421 | Règlement : à l'écran, aucune date antérieure à la date de facture ; par l'API, un jour de tolérance (revue P1, L13 ; revue P2, M1 ; écart tracé par #1842) | ajoutée | ISW:166-175 ; ERR:7078-7081 ; FTL:1018 ; `SettleInvoiceDialog.svelte:180-185, 344` |
+| R422 | Solde : à l'écran, aucune date antérieure ; par l'API, un jour de tolérance (revue P1, L13 ; revue P2, M1 ; #1842) | ajoutée | ISW:616-619 ; `WriteOffDialog.svelte:103-108, 202-210` |
 
 ## Règles écartées (5) et reformulées
 
