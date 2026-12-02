@@ -156,9 +156,9 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
      reprise rejouable après un échec de l'`INSERT`. **Aucun commentaire `--` à l'intérieur de l'`INSERT`** : la garde
      verbatim compare le SQL brut de la migration au statement décommenté de l'extrait (`post_restore.rs`
      l. 1313-1315).
-   - **Ni `CREATE TABLE IF NOT EXISTS` ni `ADD COLUMN IF NOT EXISTS`** : `adds_column` (`post_restore.rs`) lit le jeton
-     qui suit `ADD COLUMN `, et `absences_admises_epic_37_sont_gardees` (`backup.rs`) cherche `CREATE TABLE
-     PRODUCT_PRICES`.
+   - **Ni `CREATE TABLE IF NOT EXISTS` ni `ADD COLUMN IF NOT EXISTS`** : `absences_admises_epic_37_sont_gardees`
+     (`backup.rs`) cherche `CREATE TABLE PRODUCT_PRICES`, et le verdict `tracked-by-sqlx` d'AC-2 suppose ces formes
+     sans garde. (`adds_column` de `post_restore.rs` ne sert plus qu'aux entrées de classe B : P3-L3.)
    En-tête (immuable une fois appliqué, P8) : objet, F1/F3/F7 en une phrase chacune, verdict **non breaking** sur la
    formule du précédent (ligne de `20261120000003` à `docs/migrations-idempotence-audit.md`) — ajouts seuls, aucune
    colonne lue retirée ni retypée ; comme toute migration, elle empêche le binaire antérieur de **démarrer** (sqlx
@@ -182,7 +182,8 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
    Change Log. Sites connus à `9beced673` : `crates/kesh-db/tests/migrations_upgrade_path.rs` (compte en dur
    `total == 99` l. 142 et fenêtre `total - 65` l. 245, frontière figée à **34** : passent à **100** et **`total -
    66`** du même pas (100 − 66 = 34), une ligne de plus à la généalogie du commentaire ; **greper la valeur** : le
-   message l. 49-51, le doc-comment l. 68-69 et les commentaires l. 154-163 portent aussi 65 et 99), `crates/kesh-api/tests/sauvegarde_avant_migration.rs`
+   message l. 49-51, le doc-comment l. 68-69 et les commentaires l. 154-164 portent aussi 65, 99 et **98** (l. 154 et
+   164, périmés depuis la 47-1 : les ramener à 100 avec le reste, P3-L2)), `crates/kesh-api/tests/sauvegarde_avant_migration.rs`
    (l. 28, 43), `crates/kesh-api/src/pre_upgrade_backup/tests.rs` (l. 187, 194, 509), et les tests de backfill de
    `crates/kesh-db/tests/` qui passent par `migrations_before(…)` (résolus par version, sans effet). **Bases
    partielles** : un test qui monte une base partielle puis lit `products` par les listes de colonnes du dépôt
@@ -207,11 +208,32 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
    que l'entrée soit **dans la fenêtre d'import** (`registry_entries_are_within_import_window`), la table neuve est
    inscrite aux **absences admises** (AC-5) — sans quoi elle refermerait la fenêtre et le registre devrait sortir aussi
    `20261106000001`. `every_data_backfill_migration_is_triaged` vert.
+
+   **Tests de la machinerie de classe A (P3-M1)** : cette entrée est la **première de classe A du registre de
+   production** (la seule entrée actuelle, `20261106000001`, est de classe B). Elle entre donc, **sans qu'on l'y
+   inscrive**, dans `class_a_entries()` de `crates/kesh-db/tests/post_restore_class_a.rs` (registre de production
+   chaîné aux entrées retirées), dont les deux tests bouclent sur chaque entrée. Sans remédiation,
+   `class_a_entries_are_not_vacuous_on_a_pre_migration_base` rougit (« n'a touché AUCUNE ligne » : sa base ne porte
+   aucun article sans historique ; `seed_accounting_company` n'en sème pas). Sont donc **étendus** :
+   - `class_a_entries_are_not_vacuous_on_a_pre_migration_base` sème, en SQL brut, **deux articles sans aucune
+     entrée** (l'état d'avant la migration ; `created_at` explicite et ancien, AC-3) et vérifie après le rejeu
+     **une** entrée par article, à son prix, datée de `DATE(created_at)` ; la boucle `rows > 0` reste vraie pour
+     l'entrée neuve ;
+   - `class_a_entries_are_no_ops_on_a_nominal_up_to_date_base` sème un article **avec** un historique de deux entrées
+     (dont une datée d'un autre jour que `DATE(created_at)`) et vérifie `rows_affected == 0` **et** les deux entrées
+     intactes (`CLIENT_FOUND_ROWS` : un rejeu sans la garde `NOT EXISTS` y échouerait sur la contrainte d'unicité) ;
+   - `full_import_report_mirrors_the_production_registry` (`admin_full_import_e2e.rs`, l. 1561) reste vrai : il
+     attend `REPLAYED_UNCONDITIONAL` et `rows_affected == 0` de chaque entrée de classe A sur une base à jour ;
+     contrôle au T0 que `seed_business` ne sème aucun article sans entrée (sinon, l'inscrire à AC-8) ;
+   - **greper le symptôme** « le registre ne porte plus de classe A » (commentaires de `post_restore.rs` l. 213-217
+     et de `post_restore_class_a.rs` l. 81-84) et les corriger dans le même patch.
 5. **Une sauvegarde de la v0.22.0 reste importable** (production : Guy garde ses `.keshbackup`). `product_prices` entre
    dans `TABLES_TO_TRUNCATE` **avant `products`** (enfant, `RESTRICT`), avec son commentaire ; elle est vidée à la
    remise à zéro (absente de `RESET_PRESERVED_TABLES` ; `reset_partition_is_guarded_by_the_schema` vert). Les
-   absences admises gagnent **`Absence::Table("product_prices")` seulement** (le nom `ABSENCES_ADMISES_EPIC_37` est
-   gardé, un commentaire « Story 70-1a » ouvre le bloc ; renommer est hors périmètre). **Pas d'`Absence::Colonne`
+   absences admises gagnent **`Absence::Table("product_prices")` seulement**, avec son champ `migration:` égal à
+   l'horodatage de la migration d'AC-1 (la garde `absences_admises_epic_37_sont_gardees` le retrouve au `MIGRATOR`,
+   exige qu'il soit ≥ `PREMIERE_MIGRATION_EPIC_37` et que son SQL contienne `CREATE TABLE PRODUCT_PRICES`) (le nom
+   `ABSENCES_ADMISES_EPIC_37` est gardé, un commentaire « Story 70-1a » ouvre le bloc ; renommer est hors périmètre). **Pas d'`Absence::Colonne`
    pour `products.product_type`** : une colonne `NOT NULL DEFAULT` n'est pas requise dans la source
    (`ColumnConstraint::is_required`, `backup.rs` l. 767), la règle générique tolère déjà son absence (précédent de la
    47-1), et l'entrée ne joue pas sur la fenêtre d'import (seules les tables comptent). La sauvegarde gagne un
@@ -352,7 +374,9 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
       `PRODUCT_PRICE_LAST_ENTRY` de `products_dated_prices_e2e.rs` rouges ;
     - M6 la reprise date les entrées de `CURDATE()` → `migrations_upgrade_path` rouge ;
     - M7 l'entrée du registre `POST_RESTORE_BACKFILLS` retirée → test d'import d'AC-5 rouge (et
-      `every_data_backfill_migration_is_triaged`) ;
+      `every_data_backfill_migration_is_triaged`) ; M7b la garde `NOT EXISTS` retirée de l'`INSERT` rejoué **et** de
+      sa source (copie de travail de la migration, jamais commitée : P8) → le cas « historique de deux entrées » d'AC-5
+      et le no-op d'AC-4 rouges (contrainte d'unicité) ;
     - M8 un code de type ajouté à `ProductType::ALL` sans libellé → garde d'AC-11 rouge ;
     - M9 une écriture de prix qui réécrit les `invoice_lines` des brouillons du produit (par le nom) → AC-9 rouge ;
     - M10 le filtre `company_id` retiré de la **seule** garde d'appartenance des routes de prix — le développeur la
@@ -389,7 +413,8 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
     figure — ; **toute règle visible de l'intégrateur est écrite** (règle du Project Lead du 2026-12-01 : F2 et la
     règle d'avant la première entrée — DP4 —, F4 et ses refus, F5 — DP5 —, le no-op du `PUT` au prix du jour, le
     `PUT` qui cesse d'être un remplacement complet pour `productType` (absent = inchangé), `version` absente : 422 au
-    `POST` et 400 au `DELETE`, F7). Les paragraphes de release (« Une
+    `POST` et 400 au `DELETE`, F7 ; **un code de type inconnu lu par `GET` (F7) est refusé s'il est renvoyé tel quel
+    au `PUT`** — 400 `PRODUCT_TYPE_UNKNOWN` : un client qui relit puis réécrit l'omet, comme le fait l'écran, P3-L5). Les paragraphes de release (« Une
     migration », « Le retour à la version précédente », « Pour les intégrations », modèle l. 2837-2840 environ) sont
     renvoyés **explicitement** à l'intégration de la release, qui regroupe les deux migrations de l'epic (D11) : la
     fiche les fournit en § Notes de version. Le manuel de l'utilisateur est à la 70-1b. Les PDF ne se commitent pas
@@ -409,7 +434,7 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
 - [ ] T1 — tests rouges (AC-12), commit et push de la branche.
 - [ ] T2 — `kesh-core` : `ProductType`, `DatedPrice`, `price_at` (AC-7, AC-11 côté codes).
 - [ ] T3 — migration, audit P5, P6, squash, `migrations_upgrade_path` (AC-1 à AC-3, AC-6).
-- [ ] T4 — sauvegarde et rejeu (AC-4, AC-5).
+- [ ] T4 — sauvegarde et rejeu (AC-4, AC-5), tests de la machinerie de classe A étendus (AC-4, P3-M1).
 - [ ] T5 — entité, dépôt, miroir, `update` (AC-8), garde du miroir (AC-7).
 - [ ] T6 — routes, erreurs, IDOR, registre d'audit, export global (`product_prices` à `TABLES_EXPORTEES`, sérialiseur
       `product_prices.csv` ; `product_type` dans `products.csv`) (AC-10).
@@ -438,7 +463,8 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
 | no-op | `kesh-api/tests/kf004_no_op_e2e.rs` | F5, M15, M15b |
 | export | `kesh-api/tests/exports_global_e2e.rs` | AC-10, M10c |
 | migration | `kesh-db/tests/migrations_upgrade_path.rs` | AC-1, AC-3, M6 |
-| rejeu | `kesh-db/src/post_restore.rs` (gardes) + `kesh-api/tests/admin_full_import_e2e.rs` | AC-4, AC-5, M7 |
+| rejeu | `kesh-db/src/post_restore.rs` (gardes) + `kesh-api/tests/admin_full_import_e2e.rs` | AC-4, AC-5, M7, M7b |
+| machinerie de classe A | `kesh-db/tests/post_restore_class_a.rs` (étendu), `admin_full_import_e2e.rs` (`full_import_report_mirrors_the_production_registry`) | AC-4 (P3-M1), M7b |
 | API | `kesh-api/tests/products_dated_prices_e2e.rs` (neuf), `idor_multi_tenant_e2e.rs`, `dates_bornes_e2e.rs` | AC-9, AC-10, M9, M10, M10b, M11, M13 |
 | i18n | garde des libellés de types | AC-11, M8 |
 
@@ -558,6 +584,9 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
 - 2026-12-02 — validation P2 (Opus, contexte frais, adversariale) : 0 CRITICAL, 0 HIGH, 7 MEDIUM, 9 LOW ; tous
   remédiés dans la fiche (§ Validation P2) ; reclassement : le backfill passe de la classe B à la **classe A**
   (P2-M7). Statut maintenu `drafted` : des MEDIUM ont été corrigés, une passe P3 complète est requise (Sonnet).
+- 2026-12-02 — validation P3 (Sonnet, contexte frais, adversariale) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW ; tous
+  remédiés dans la fiche (§ Validation P3). Le MEDIUM naît de la remédiation P2-M7 (classe B → classe A) : à déclarer
+  au Project Lead comme signal de recyclage faible. Statut maintenu `drafted` : une passe P4 est requise (Opus).
 
 ## Validation P1
 
@@ -651,6 +680,61 @@ listes d'exceptions ; manuel : les règles des articles absentes du `.tex` n'ont
 **Suite** : des MEDIUM ont été rendus et corrigés : une passe **P3 complète** est requise (CLAUDE.md, Review Iteration
 Rule), en contexte frais, modèle **Sonnet** (alternance) — non ciblée, la remédiation touchant plusieurs modules
 (`kesh-db`, `kesh-api`) et une règle de rejeu (classe A). Statut maintenu **`drafted`**.
+
+## Validation P3
+
+*2026-12-02 — passe complète, adversariale, en contexte frais ; modèle **Sonnet** (la P2 était d'Opus), sur
+`a47e5e00d`. Lecture seule ; aucun `cargo`, `sqlx`, `npm`, `docker` ni script du dépôt. Prémisse du MEDIUM
+contrôlée au code (Haiku-specific guardrails) : `post_restore_class_a.rs` l. 87-92 (`class_a_entries()` chaîne
+`POST_RESTORE_BACKFILLS` aux entrées retirées), l. 385-470 (boucle `rows > 0` sur une base sans article) ;
+`post_restore.rs` l. 213-217 et 301, 377 (la seule entrée de production est de classe B) ; `admin_full_import_e2e.rs`
+l. 1561-1625.*
+
+**Décompte** : CRITICAL 0 · HIGH 0 · MEDIUM 1 · LOW 5 (6 findings).
+
+| Id | Sév. | Finding | Remédiation (où) |
+|---|---|---|---|
+| P3-M1 | MEDIUM | la classe A de P2-M7 fait entrer l'entrée dans `class_a_entries()` : `class_a_entries_are_not_vacuous_on_a_pre_migration_base` rougit (aucun article sans historique en base), les tests de la machinerie et `full_import_report_mirrors_the_production_registry` ne sont nommés nulle part | AC-4 (paragraphe « Tests de la machinerie de classe A »), stratégie de tests, T4 |
+| P3-L1 | LOW | l'`AbsenceAdmise` porte un champ `migration:` (gardé par `absences_admises_epic_37_sont_gardees`) que l'AC-5 ne nommait pas | AC-5 |
+| P3-L2 | LOW | `total == 98` périmé aux l. 154 et 164 de `migrations_upgrade_path.rs` (le grep de la valeur n'en listait que 99 et 65) | AC-3 |
+| P3-L3 | LOW | justification de « ni `IF NOT EXISTS` » par `adds_column`, qui ne sert plus qu'à la classe B | AC-1 |
+| P3-L4 | LOW | aucune mutation sur la garde `NOT EXISTS` du rejeu de classe A | AC-13 (M7b) |
+| P3-L5 | LOW | un `GET` puis `PUT` d'un type inconnu est refusé (400) : non écrit à l'API | AC-14 |
+
+**Points vérifiés et justes** (au code) : le rejeu de classe A est **gardé** au sens de P7 (un seul `INSERT`, jamais
+d'`UPDATE` ni de `DELETE` ; il n'écrit que pour un article sans aucune entrée, que `remove_price` interdit de
+produire) ; le SQL rejoué est le texte de l'`INSERT` de la migration (garde verbatim, `post_restore.rs` l. 1300-1320 ;
+aucun DDL dans l'entrée, l. 1395 ; aucun `--` ni `;` en littéral, l. 1448) ; la fenêtre d'import reste ouverte
+(`registry_entries_are_within_import_window`, l. 940 : l'entrée est postérieure à la dernière création de table non
+admise, la table neuve étant inscrite aux absences admises) ; `registry_entries_match_a_real_migration` ; une
+sauvegarde de la 0.22.0 (table et colonne absentes) reçoit une entrée par article ; une sauvegarde prise après la
+migration (table présente) rejoue l'`INSERT` sans effet ; `truncate_all` et la remise à zéro suivent
+`TABLES_TO_TRUNCATE` (FK `RESTRICT` : `product_prices` avant `products`) ; aucun autre lecteur SQL de
+`products.unit_price` hors du dépôt des produits (`grep` de `FROM products` dans `crates/*/src`) ; compteurs : 99
+migrations et 99 lignes d'audit, `data_count, 45`, `LIB_ROUTES` ; phrase « La 0.23.0 n'ajoute aucune table »
+(`admin-manual.tex` l. 2565) à réconcilier à l'intégration, déjà écrit ; pas d'OpenAPI au dépôt.
+
+**Axes exercés** (au code) : (1) classe A, garde contre l'écrasement, identité du SQL rejoué à la migration,
+sauvegardes de la 0.22.0 et d'après la migration, manifeste « colonne présente, table absente » ; (2) F5 contre
+`update` et `is_no_op_change` (`products.rs` l. 286-423 : garde d'archivage avant `version`, no-op avant écriture) ;
+(3) toutes les gardes de `post_restore.rs` bouclant sur le registre (l. 893-1560) et les tests de classe A
+(`post_restore_class_a.rs`) ; (4) `backup.rs` : absences admises, `TABLES_TO_TRUNCATE`, `truncate_all` ; (5) P1 à P8,
+P6 (`migrations_upgrade_path.rs`) ; (6) `date_du_jour_garde.rs` (ne balaie que les `.rs` : le SQL rejoué et la
+migration portent `DATE(` sans effet sur ses listes) ; (7) manuel d'administration FR (`.tex` l. 2565, 3699) ;
+(8) borne de modules (4) ; (9) données réelles et noms de tiers (aucun) ; (10) récidive : P3-M1 naît d'un correctif
+de P2 (voir Suite).
+
+**Axes non exercés, ou exercés en partie** : rien n'a été **exécuté** (le rouge de `class_a_entries_are_not_vacuous…`
+est établi par lecture du code, non par un lancement) ; le PDF du manuel n'a pas été aplati (aucune règle de la
+70-1a ne change un écran, et le `.tex` est cité) ; `i18n` (règle de préfixe, G9) et `dates_recues_garde.rs` (listes
+d'exceptions) non relus ; routes, rôles et IDOR relus à la P2 seulement.
+
+**Suite** : un MEDIUM a été rendu et corrigé : une passe **P4** est requise (Opus, alternance), **ciblée** possible
+sur la seule remédiation (AC-4, tests de la machinerie de classe A, M7b) — elle ne touche qu'un module de
+production de test (`kesh-db`). **Recyclage** : P3-M1 naît du correctif de P2 (P2-M7), et P2 comme P3 plafonnent à
+MEDIUM ; le signal du splitting préventif est donc **faible mais réel** pour la partie « sauvegarde et rejeu ». Il est
+à déclarer au Project Lead ; si la P4 rend encore un MEDIUM dans cette zone, extraire la migration, l'import et le rejeu
+en une story zéro. Statut maintenu **`drafted`**.
 
 ## Dev Agent Record
 
