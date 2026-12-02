@@ -377,8 +377,9 @@
 %   \keshconcept       (a) ce que c'est, à quoi il sert, ce que Kesh fait ;
 %   \keshmiseenoeuvre  (b) les étapes, en environnement keshetapes ;
 %   \keshregles        (c) les refus, bornes, messages et droits.
-% Les intertitres sont des \subsubsection* : non numérotés, hors de la table des
-% matières et des signets. Un chapitre réécrit n'emploie plus de \subsubsection
+% Hors d'un chapitre en trois parties, les intertitres sont des \subsubsection* :
+% non numérotés, hors de la table des matières et des signets ; dans un tel chapitre,
+% des titres en début de ligne (voir \keshdebuttroisparties ci-dessous). Un chapitre réécrit n'emploie plus de \subsubsection
 % numéroté ni de \paragraph. Exemple complet : shared/gabarit-section.tex.
 % Les intitulés se redéfinissent par langue (\renewcommand{\keshtitreconcept}{…}).
 \newcommand{\keshtitreconcept}{Ce que c'est}
@@ -395,11 +396,52 @@
 % sous-section commence à la page suivante s'il ne reste pas la place du titre,
 % de l'intertitre et de deux lignes. \keshfintroisparties, placé avant le \section
 % suivant, rend la \subsection d'origine : les chapitres non réécrits ne changent pas.
+%
+% Mise en page compacte (passe de concision de la 77-1a, 2026-12-02), entre
+% \keshdebuttroisparties et \keshfintroisparties seulement :
+%   - les trois intertitres deviennent des titres en début de ligne (\paragraph*
+%     en gras, suivi du texte sur la même ligne), au lieu d'un titre sur sa ligne ;
+%     « Ce que c'est » suit le titre de la \subsection sans espace de plus ;
+%     « Comment faire » et « Règles et limites » sont précédés d'un \Needspace :
+%     ils passent à la page suivante s'il ne reste pas trois lignes ;
+%   - les listes itemize (niveau 1) et keshetapes sont resserrées.
+% \keshfintroisparties rend le \paragraph, les intertitres et les espacements
+% d'origine : les autres chapitres ne changent pas.
+\newcommand{\kesh@paragraphecompact}{%
+    \titleformat{\paragraph}[runin]
+        {\sffamily\bfseries\color{keshPrimary}}
+        {}{0em}{}%
+    \titlespacing*{\paragraph}{0pt}{0.5em plus 0.2em minus 0.1em}{0.6em}%
+}
+\newcommand{\kesh@paragrapheorigine}{%
+    \titleformat{\paragraph}[runin]
+        {\sffamily\large\bfseries\color{keshPrimaryLight}}
+        {}{0em}{}
+        [\hspace{0.3em}]%
+    \titlespacing*{\paragraph}{0pt}{3.25ex plus 1ex minus .2ex}{1em}%
+}
+% #1 : topsep, #2 : itemsep, pour itemize (niveau 1) et keshetapes.
+\newcommand{\kesh@espacementlistes}[2]{%
+    \setlist*[itemize,1]{topsep=#1, itemsep=#2}%
+    \setlist*[keshetapes]{topsep=#1, itemsep=#2}%
+}
 \newcommand{\keshdebuttroisparties}{%
     \let\kesh@subsectionorigine\subsection
-    \renewcommand{\subsection}{\Needspace{7\baselineskip}\kesh@subsectionorigine}%
+    \renewcommand{\subsection}{\Needspace{6\baselineskip}\kesh@subsectionorigine}%
+    \kesh@paragraphecompact
+    \renewcommand{\keshconcept}{\paragraph*{\keshtitreconcept}}%
+    \renewcommand{\keshmiseenoeuvre}{\Needspace{3\baselineskip}\paragraph*{\keshtitremiseenoeuvre}}%
+    \renewcommand{\keshregles}{\Needspace{3\baselineskip}\paragraph*{\keshtitreregles}}%
+    \kesh@espacementlistes{0.15em}{0pt}%
 }
-\newcommand{\keshfintroisparties}{\let\subsection\kesh@subsectionorigine}
+\newcommand{\keshfintroisparties}{%
+    \let\subsection\kesh@subsectionorigine
+    \kesh@paragrapheorigine
+    \renewcommand{\keshconcept}{\subsubsection*{\keshtitreconcept}}%
+    \renewcommand{\keshmiseenoeuvre}{\subsubsection*{\keshtitremiseenoeuvre}}%
+    \renewcommand{\keshregles}{\subsubsection*{\keshtitreregles}}%
+    \kesh@espacementlistes{0.4em}{0.2em}%
+}
 
 % keshetapes — les étapes d'une procédure : liste numérotée, une action par étape,
 % 20 mots au plus. Elle n'hérite pas de \setlist[enumerate,1] : son style est

@@ -85,13 +85,14 @@ Chaque section (`\subsection`) traite **un seul concept**. Elle a trois parties,
 | (b) La mise en œuvre | `\keshmiseenoeuvre` (« Comment faire ») | les étapes numérotées (`keshetapes`), une action par étape |
 | (c) Les règles et limites | `\keshregles` (« Règles et limites ») | refus, bornes, messages, droits, en liste ou en tableau |
 
-Une partie sans contenu s'écrit quand même, avec une phrase qui le dit (« Aucune règle propre à ce
-sujet. »). Le modèle complet est dans `docs/manual/shared/gabarit-section.tex`.
+Les trois parties s'écrivent toujours : `structure` les contrôle. Une partie sans contenu tient en une
+phrase (point 15). Le modèle complet est dans `docs/manual/shared/gabarit-section.tex`.
 
 Un chapitre réécrit en trois parties s'ouvre par `\keshdebuttroisparties`, juste après son `\section`, et
 se ferme par `\keshfintroisparties`, juste avant le `\section` suivant. Entre les deux, une sous-section
 commence à la page suivante quand la place manque pour son titre et ses premières lignes : aucun titre ne
-reste seul en bas de page.
+reste seul en bas de page. Entre les deux, les trois intertitres s'impriment en début de ligne, en gras,
+suivis du texte, et les listes sont resserrées.
 
 La partie (b) change selon le document :
 
@@ -201,6 +202,7 @@ Chaque prompt de développement et de revue d'un chapitre cite ce guide
 | Chaque règle contre le code | relue en revue, fichier et ligne |
 | Versions et numéros d'issue | relue en revue (point 13) |
 | Aucun nom de tiers | relue en revue, et garde G26 pour sa liste |
+| Concision : une règle écrite une fois, pas d'annonce | relue en revue (point 15), mots et pages mesurés à chaque passe |
 
 ## 13. Versions et numéros d'issue
 
@@ -226,3 +228,32 @@ référence : la directive de la QR-facture, ISO 20022, ISO 24495-1.
 banques). »
 
 *Après* : « Les applications de paiement des banques suisses lisent le code QR. »
+
+## 15. Concision
+
+Un texte court se lit et se retrouve plus vite. Chaque mot doit servir au lecteur.
+
+- **Ne pas redire le concept dans les règles.** La partie (a) dit ce que c'est ; la partie (c) ne le
+  répète pas.
+- **Une règle s'écrit une seule fois.** Ailleurs, un renvoi suffit : « (\S\ref{sec:pdf-fige}) ».
+- **Aucune phrase d'annonce ni de transition** : ni « Cette section décrit… », ni « Voici… », ni « Ci-dessous… ».
+  Le titre annonce.
+- **Pas de « Comment faire » vide.** Les trois parties restent (point 5, contrôle `structure`). S'il n'y a
+  rien à faire, une phrase suffit : « Rien à faire : Kesh l'applique seul. » ou un renvoi vers la section
+  qui porte le geste. Pas d'étape évidente (« Lisez le message. »).
+- **Les refus voisins vont dans un tableau** à trois colonnes, plutôt qu'en suite de puces :
+
+  | Kesh refuse… | Pourquoi | Que faire |
+  |---|---|---|
+  | une échéance antérieure à la date | la facture serait échue avant d'exister | corrigez l'une des deux dates |
+
+  Le marqueur `% R###` se place à la fin de la ligne du tableau.
+- **Le mot juste plutôt que le groupe de mots** : « refuse » et non « n'accepte pas de valider » ; « avant »
+  et non « à une date antérieure à » ; « si » et non « dans le cas où ».
+- **Deux règles proches peuvent tenir dans une phrase.** Leurs deux marqueurs restent, et l'inventaire du
+  chapitre le dit.
+
+*Avant* : « Cette section décrit comment Kesh calcule l'échéance. L'échéance d'une facture est la date à
+laquelle le client doit payer. Kesh calcule l'échéance à partir des conditions de paiement du client. »
+
+*Après* : « Kesh calcule l'échéance selon les conditions de paiement du client. »
