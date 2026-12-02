@@ -1428,6 +1428,6 @@ development_status:
   76-2-mcp-instructions: backlog  # #803
   76-3-mcp-401-id: backlog  # #805
   76-4-manuel-restauration: backlog  # #709
-  76-5-taux-tva-fournisseur: ready-for-dev  # 2026-12-02 fiche validée (P3) ; #826 (P3) : refus explicite d un taux de TVA à plus de deux décimales, sans migration
+  76-5-taux-tva-fournisseur: review  # 2026-12-02 développée (Sonnet 5.5), en revue ; fiche validée (P3) ; #826 (P3) : refus explicite d un taux de TVA à plus de deux décimales, sans migration
   76-6-refus-description: backlog  # #763
   epic-76-retrospective: optional

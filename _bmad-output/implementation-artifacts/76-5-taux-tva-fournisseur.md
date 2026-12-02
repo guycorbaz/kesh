@@ -1,6 +1,6 @@
 # Story 76-5-taux-tva-fournisseur : Une ligne de facture fournisseur à plus de deux décimales de TVA est refusée, non arrondie en silence (#826)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation P1 faite le 2026-12-02 (Sonnet 5.5) : 2 MEDIUM remédiés, passe P2 à faire (Opus). Validation P2 faite le 2026-12-02 (Opus 5.5) : 2 MEDIUM remédiés, passe P3 à faire (Sonnet). Validation P3 ciblée faite le 2026-12-02 (Sonnet 5.5) : 1 LOW corrigé, `ready-for-dev`. -->
 
@@ -158,3 +158,51 @@ Passe P3, Sonnet 5.5, contexte frais, **ciblée** (une lentille : le nombre JSON
 - 2026-12-02 : validation P2 (Opus 5.5) : 0/0/2/4, remédiée (nombre JSON en `422` ; changement de contrat signalé au Project Lead), passe P3 à lancer.
 - 2026-12-02 : validation P3 (Sonnet 5.5, ciblée) : 0/0/0/1, LOW corrigé (le guide de l'API ne couvrait pas le `422`), boucle close, statut `ready-for-dev`.
 - Tendance des passes : P1 0/0/2/4, P2 0/0/2/4, P3 0/0/0/1 ; modèles Sonnet, Opus, Sonnet.
+
+## Dev Agent Record
+
+Développement par Sonnet 5.5, le 2026-12-02, worktree `kesh-76-5`, branche `story/76-5-taux-tva-fournisseur`. **Aucune migration** (`git diff --stat` : ni `crates/kesh-db/migrations/` ni `crates/kesh-db/src/`).
+
+### Commits
+
+- `417a38a40` : tests rouges (E2E, `supplier_invoice_draft_e2e.rs`).
+- `9f042f4db` : correctif (`limits.rs`, `supplier_invoices.rs`), manuel FR, `docs/api-external.md`.
+
+### Ce qui a été fait
+
+- `limits.rs` : `MAX_VAT_RATE_SCALE = 2` (échelle de `DECIMAL(5,2)`), `line_scale_error_max(index, field, max)` ; `line_scale_error` y délègue avec `MAX_DECIMAL_SCALE` (les deux appels de `routes/invoices.rs` et le texte « 4 décimales » ne bougent pas). Test d'unité `line_scale_error_max_names_its_bound`.
+- `supplier_invoices.rs`, `to_new_supplier_invoice` (seul site) : après quantité et prix, `scale_within(&line.vat_rate.normalize(), MAX_VAT_RATE_SCALE)`, sinon `400 VALIDATION_ERROR` « Ligne N : le taux de TVA doit avoir au plus 2 décimales ». Doc-comment mis à jour.
+- Tests E2E : `a_vat_rate_with_more_than_two_decimals_is_refused_on_post` (8.125 refusé, rien d'écrit ; 8.1, 8.10, 8.100, 0 acceptés ; 8.100 stocké à 8.10 ; ordre prix avant taux), `..._on_put` (8.13 puis 8.1300 passent, 8.125 refusé, brouillon intact), `..._on_completion` (complétion puis `PUT` du brouillon né d'un document), `a_json_number_vat_rate_is_refused_by_the_extractor` (`422`, rien d'écrit, comportement figé).
+- Documentation : manuel FR (paragraphe *Le taux de TVA d'une ligne*), `docs/api-external.md` (introduction, ligne `VALIDATION_ERROR`, phrase sur le nombre JSON et le changement de contrat). Marqueur *depuis la v0.23.0* **provisoire** : le classement `b` ou `c` attend le Project Lead. Aucun PDF commité.
+
+### Rouge puis vert
+
+- Rouge sur le code d'avant (journal `765-rouge.log`) : 3 échecs (POST, PUT, complétion), le test du nombre JSON passe (comportement figé). Le test d'unité ne compile pas avant le correctif (helper et constante absents), il a donc été livré avec lui.
+- Vert : 93 tests (`supplier_invoice_draft_e2e`, `inbox_import_e2e`, `invoice_line_types_e2e`, unité `limits`) ; gate ciblé final sur le code restauré : `cargo fmt --check` OK, `clippy --workspace --all-targets -D warnings` OK, nextest 133 tests (ajout de `textes_coherents`), 133 passés. **Gate complet et E2E Playwright complète : à faire au push de la PR** (gate ciblé seulement ici).
+
+### Mutations (Edit ; restauration par `git checkout --` puis `touch`)
+
+| | Mutation | Résultat |
+|---|---|---|
+| M1 | contrôle du taux désactivé (`false &&`) | rouge : POST, PUT, complétion |
+| M2 | sans `.normalize()` | rouge : POST et PUT (`8.100` refusé à tort) |
+| M3a | borne 3 | rouge : POST, PUT, complétion (`8.125` accepté) |
+| M3b | borne 1 | rouge : PUT (`8.13`) et POST, complétion |
+| M4 | taux jugé avant le prix | rouge : POST (test d'ordre) seul |
+| M5 | contrôle retiré de la conversion, gardé au seul `POST` | rouge : PUT (`200` au lieu de `400`) et complétion ; POST rouge aussi, par l'ordre (le contrôle du handler précède le prix) |
+
+### Écarts et points à relever
+
+- **Preuve de parcours `curl`** (port 3765, base `kesh_765`) **non faite** : les E2E en processus par HTTP (`axum::serve`) couvrent les mêmes réponses ; à faire à l'intégration si le Project Lead y tient.
+- M5 : le contrôle ne se laisse pas distinguer par `PaymentSource` (le corps sert aussi à la complétion sans QR) ; la mutation a donc déplacé le contrôle au handler `POST`.
+- Un premier run de M3a a été tué par `mem-guard` au plafond de 10 Go (pression d'autres agents) et rejoué à l'identique.
+- Un lancement de M2 sur code non muté (Edit refusé : fichier relu requis) a été arrêté avant la fin, sans résultat retenu ; M2 rejoué proprement.
+- Aucun défaut voisin à tracer. Un taux négatif ou supérieur à 100 (hors périmètre, Dev Notes) n'a pas été essayé.
+
+### Note de version (AC7)
+
+⚠️ Une ligne de facture fournisseur dont le taux de TVA porte plus de deux décimales est refusée (`400 VALIDATION_ERROR`), au lieu d'être arrondie en silence par la base (#826). Changement de contrat de l'API, sous `/api/v1`, sans nouvelle version de l'API : un client qui envoyait un tel taux, accepté jusqu'ici en `201`, reçoit le refus. Classement de la release (`b` ou `c`) : au Project Lead.
+
+## Change Log (développement)
+
+- 2026-12-02 : développement (Sonnet 5.5), statut `review`.
