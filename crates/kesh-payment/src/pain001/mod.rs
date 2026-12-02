@@ -389,6 +389,136 @@ mod tests {
         let xml = generate_pain001(&sample_batch(vec![tx])).unwrap();
         assert!(!xml.contains("<RmtInf>"));
     }
+
+    // --- Story 75-1 (#1441, #822) : arrondi au centime et `CtrlSum` ---
+
+    /// Les textes de chaque élément `<balise …>texte</balise>` du XML, dans l'ordre.
+    /// Balayage de texte, **indépendant** de `generate_pain001` : il relit ce que le
+    /// fichier écrit, sans passer par le calcul qui l'a produit.
+    fn textes(xml: &str, balise: &str) -> Vec<String> {
+        let fermeture = format!("</{balise}>");
+        let ouverture = format!("<{balise}");
+        let mut morceaux: Vec<&str> = xml.split(fermeture.as_str()).collect();
+        morceaux.pop(); // après la dernière fermeture : aucun élément
+        morceaux
+            .into_iter()
+            .map(|m| {
+                let reste = &m[m.rfind(ouverture.as_str()).expect("ouverture")..];
+                reste[reste.find('>').expect("fin de l'ouverture") + 1..].to_string()
+            })
+            .collect()
+    }
+
+    /// Une transaction IBAN au montant donné, de numéro `n`.
+    fn tx_montant(n: usize, amount: Decimal) -> Pain001Tx {
+        let mut tx = tx_iban();
+        tx.end_to_end_id = format!("PAY-75-1-{n}");
+        tx.amount = amount;
+        tx
+    }
+
+    /// Le XML d'un lot de transactions aux montants donnés.
+    fn lot(montants: &[Decimal]) -> String {
+        let txs = montants
+            .iter()
+            .enumerate()
+            .map(|(n, a)| tx_montant(n, *a))
+            .collect();
+        generate_pain001(&sample_batch(txs)).unwrap()
+    }
+
+    /// #1441 — chaque montant est arrondi au centime, le demi-centime **loin de zéro**
+    /// (la règle de l'écran), jamais au pair ; jamais « -0.00 ». Un lot d'un montant :
+    /// le `CtrlSum` porte la même valeur que l'`InstdAmt`.
+    #[test]
+    fn un_montant_au_demi_centime_est_arrondi_loin_de_zero() {
+        let cas = [
+            (dec!(10.005), "10.01"),
+            (dec!(10.015), "10.02"),
+            (dec!(10.025), "10.03"),
+            (dec!(0.005), "0.01"),
+            (dec!(1081.00), "1081.00"),
+            (dec!(500.5), "500.50"),
+            (dec!(9.994), "9.99"),
+            (dec!(9.995), "10.00"),
+            (dec!(0.004), "0.00"),
+            (dec!(-0.004), "0.00"),
+            (dec!(100.0050), "100.01"),
+        ];
+        for (montant, attendu) in cas {
+            let xml = lot(&[montant]);
+            assert_eq!(
+                textes(&xml, "InstdAmt"),
+                vec![attendu.to_string()],
+                "InstdAmt de {montant}"
+            );
+            assert_eq!(
+                textes(&xml, "CtrlSum"),
+                vec![attendu.to_string(), attendu.to_string()],
+                "CtrlSum d'un lot d'un montant {montant}"
+            );
+        }
+    }
+
+    /// #822 — le `CtrlSum` est la somme des montants **écrits**, non l'arrondi de la
+    /// somme des montants bruts : trois `0.0050` font trois `0.01` et `0.03`, au
+    /// `GrpHdr` et au `PmtInf`.
+    #[test]
+    fn le_ctrlsum_somme_les_montants_emis() {
+        let xml = lot(&[dec!(0.0050), dec!(0.0050), dec!(0.0050)]);
+        assert_eq!(
+            textes(&xml, "CtrlSum"),
+            vec!["0.03".to_string(), "0.03".to_string()],
+            "CtrlSum du GrpHdr et du PmtInf"
+        );
+        assert_eq!(textes(&xml, "InstdAmt"), vec!["0.01".to_string(); 3]);
+    }
+
+    /// #822, AC 4 — relu dans le XML : `Σ InstdAmt = CtrlSum` (deux occurrences) et
+    /// `NbOfTxs` = nombre d'`InstdAmt`, sur un lot qui mêle un montant entier, un
+    /// demi-centime pair, un demi-centime impair et des demi-centimes à quatre décimales.
+    #[test]
+    fn somme_des_instdamt_relue_dans_le_xml_egale_ctrlsum() {
+        let xml = lot(&[
+            dec!(1081.00),
+            dec!(10.005),
+            dec!(10.015),
+            dec!(0.0050),
+            dec!(200.0050),
+        ]);
+        let instd: Vec<Decimal> = textes(&xml, "InstdAmt")
+            .iter()
+            .map(|t| t.parse().unwrap())
+            .collect();
+        let somme: Decimal = instd.iter().sum();
+        let ctrl: Vec<Decimal> = textes(&xml, "CtrlSum")
+            .iter()
+            .map(|t| t.parse().unwrap())
+            .collect();
+        assert_eq!(ctrl.len(), 2, "CtrlSum au GrpHdr et au PmtInf");
+        for c in &ctrl {
+            assert_eq!(*c, somme, "CtrlSum contre Σ InstdAmt relue");
+        }
+        assert_eq!(
+            textes(&xml, "NbOfTxs"),
+            vec![instd.len().to_string(), instd.len().to_string()]
+        );
+        assert_eq!(textes(&xml, "CtrlSum")[0], "1301.05");
+    }
+
+    /// Le plafond d'un lot : 500 lignes à `0.0050` font 500 `InstdAmt` `0.01` et un
+    /// `CtrlSum` de `5.00`.
+    #[test]
+    fn un_lot_de_500_lignes_au_demi_centime() {
+        let xml = lot(&[dec!(0.0050); 500]);
+        let instd = textes(&xml, "InstdAmt");
+        assert_eq!(instd.len(), 500);
+        assert!(instd.iter().all(|t| t == "0.01"));
+        assert_eq!(
+            textes(&xml, "CtrlSum"),
+            vec!["5.00".to_string(), "5.00".to_string()]
+        );
+    }
 }
 
 #[cfg(test)]

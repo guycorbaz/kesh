@@ -414,6 +414,83 @@ async fn generate_pain001_xml_is_well_formed(pool: MySqlPool) {
 }
 
 // ===========================================================================
+// Story 75-1 (#1441, #822) — montants du fichier et total du lot au centime
+// ===========================================================================
+
+/// Un lot de deux factures d'avant la 0.17.0, à `100.0050` et `200.0050` : créées au
+/// centime (la saisie refuse un total sous le centime), puis leur total forgé en base
+/// avant `create_batch`, qui lit `supplier_invoices.total_amount`. Rend l'id du lot et
+/// son total enregistré.
+async fn lot_a_demi_centimes(pool: &MySqlPool, ctx: &Ctx) -> (i64, Decimal) {
+    let inv1 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("F1"), dec!(100.00)).await;
+    let inv2 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("F2"), dec!(200.00)).await;
+    for (id, total) in [(inv1, dec!(100.0050)), (inv2, dec!(200.0050))] {
+        sqlx::query("UPDATE supplier_invoices SET total_amount = ? WHERE id = ?")
+            .bind(total)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    let batch = payment_batches::create_batch(
+        pool,
+        new_batch(ctx, vec![inv1, inv2]),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot créé")
+    .batch;
+    (batch.id, batch.total_amount)
+}
+
+/// AC 9 et 11 (#1441, #822, D6) — chaque montant du fichier est arrondi loin de zéro,
+/// le `CtrlSum` est leur somme (`300.02`, non l'arrondi `300.01` de la somme brute
+/// `300.0100`), et le total d'un lot neuf est ce même `CtrlSum`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn generate_pain001_xml_arrondit_les_montants_a_quatre_decimales(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (batch_id, total) = lot_a_demi_centimes(&pool, &ctx).await;
+
+    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
+        .await
+        .unwrap();
+    assert!(xml.contains("<InstdAmt Ccy=\"CHF\">100.01</InstdAmt>"), "{xml}");
+    assert!(xml.contains("<InstdAmt Ccy=\"CHF\">200.01</InstdAmt>"), "{xml}");
+    assert_eq!(
+        xml.matches("<CtrlSum>300.02</CtrlSum>").count(),
+        2,
+        "CtrlSum au GrpHdr et au PmtInf : {xml}"
+    );
+    assert_eq!(total, dec!(300.02), "total du lot neuf = CtrlSum du fichier");
+}
+
+/// AC 11 (D4, D6) — un lot créé avant la mise à jour garde son total enregistré (la
+/// somme brute) ; seul le fichier régénéré suit la règle.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (batch_id, _) = lot_a_demi_centimes(&pool, &ctx).await;
+    sqlx::query("UPDATE payment_batches SET total_amount = 300.0100 WHERE id = ?")
+        .bind(batch_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
+        .await
+        .unwrap();
+    assert_eq!(xml.matches("<CtrlSum>300.02</CtrlSum>").count(), 2, "{xml}");
+    let lot = payment_batches::get(&pool, ctx.seeded.company_id, batch_id)
+        .await
+        .unwrap()
+        .expect("lot");
+    assert_eq!(lot.batch.total_amount, dec!(300.0100), "total non réécrit");
+    assert_eq!(lot.batch.total_amount.to_string(), "300.0100");
+}
+
+// ===========================================================================
 // Story 25-3-a-2 (#414) — annuler le règlement d'une facture payée par lot
 // ===========================================================================
 
