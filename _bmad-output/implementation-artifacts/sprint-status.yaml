@@ -1426,7 +1426,7 @@ development_status:
   # Epic 75: Corrections, jeudi (ouvert le 2026-12-02 ; coupure jeudi 2026-12-03 au soir)
   epic-75: backlog
   75-1-pain001-arrondi: backlog  # #1441, #822
-  75-2-facture-reponse-perdue: drafted  # 2026-12-02 fiche rédigée (Sonnet 5.5) ; #1354 (P2) ; components/invoices (InvoiceForm), kesh-i18n ; port 3752, bases kesh_752 et kesh_e2e_752 ; validation à lancer
+  75-2-facture-reponse-perdue: drafted  # 2026-12-02 fiche rédigée (Sonnet 5.5) ; #1354 (P2) ; components/invoices (InvoiceForm), kesh-i18n ; port 3752, bases kesh_752 et kesh_e2e_752 ; validation P1 (Opus 5.5) : 0C/0H/6M/6L remédiés, passe 2 complète (Sonnet) à lancer
   75-3-avoir-reponse-perdue: backlog  # #1357
   75-4-releve-manuel-reponse-perdue: backlog  # #1366
   75-5-tracage-cle-api: backlog  # #431
