@@ -855,6 +855,40 @@ async fn refus_d_un_qr_iban_invalide(pool: MySqlPool) {
     assert_eq!(m, fr("invoice-pdf-error-qr-iban-invalid"));
 }
 
+/// 71-3 (#1102) — un IBAN étranger valable (`DE…`, 22 caractères) : la phrase du
+/// pays, non « pas valable » ; même statut qu'avant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refus_d_un_iban_etranger(pool: MySqlPool) {
+    let (company_id, _, invoice_id) = montage_refus(&pool).await;
+    sql(
+        &pool,
+        "UPDATE bank_accounts SET iban = ? WHERE company_id = ? AND is_primary",
+        "DE89370400440532013000",
+        company_id,
+    )
+    .await;
+    let m = message_du_refus(&pool, invoice_id).await;
+    assert!(m.contains("IBAN étranger"), "{m}");
+    assert!(m.contains("« DE »"), "{m}");
+    assert_ne!(m, fr("invoice-pdf-error-iban-invalid"));
+}
+
+/// 71-3 (#1102) — un QR-IBAN saisi au champ IBAN (colonne `qr_iban` vide) : la
+/// phrase qui dit de le saisir au champ QR-IBAN, non « pas valable ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refus_d_un_qr_iban_saisi_au_champ_iban(pool: MySqlPool) {
+    let (company_id, _, invoice_id) = montage_refus(&pool).await;
+    sql(
+        &pool,
+        "UPDATE bank_accounts SET iban = ?, qr_iban = NULL WHERE company_id = ? AND is_primary",
+        "CH4431999123000889012",
+        company_id,
+    )
+    .await;
+    let m = message_du_refus(&pool, invoice_id).await;
+    assert_eq!(m, fr("invoice-pdf-error-iban-is-qr-iban"));
+}
+
 /// Retire un contact malgré les clés étrangères, sur une seule connexion : le
 /// seul moyen d'atteindre « contact introuvable », qu'aucune route ne produit.
 async fn retirer_le_contact(pool: &MySqlPool, contact_id: i64) {

@@ -7,6 +7,11 @@
 -->
 <script lang="ts">
 	import McpPromptsList from '$lib/features/mcp-prompts/McpPromptsList.svelte';
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 </script>
+
+<svelte:head>
+	<title>{i18nMsg('mcp-prompts-title', 'Prompts du serveur MCP')} — Kesh</title>
+</svelte:head>
 
 <McpPromptsList />

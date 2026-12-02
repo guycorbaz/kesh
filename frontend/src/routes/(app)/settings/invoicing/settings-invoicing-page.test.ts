@@ -7,6 +7,8 @@
 //
 // Mocks hoistés avant l'import de la page ; `authState` est le vrai store.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import Big from 'big.js';
@@ -63,6 +65,27 @@ vi.mock('$app/navigation', () => ({
 import Page from './+page.svelte';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
+import { pinClock } from '$lib/shared/utils/pin-clock.test-helper';
+
+// Story 71-2a (#1196) — l'aperçu des trois formats montre l'année du jour de Zurich. À 00 h 30
+// le 2027-01-01 à Zurich, l'UTC est encore en 2026 : un aperçu figé ou tiré de l'UTC échoue.
+describe('Administration → Facturation — année de l’aperçu de numérotation (#1196)', () => {
+	pinClock('2026-12-31T23:30:00Z');
+
+	it('les trois aperçus montrent 2027, aucun 2026', async () => {
+		getInvoiceSettingsMock.mockResolvedValue(settings());
+		const { findByTestId } = render(Page);
+		for (const id of [
+			'settings-format-preview',
+			'settings-credit-note-format-preview',
+			'settings-supplier-format-preview',
+		]) {
+			const p = await findByTestId(id);
+			await waitFor(() => expect(p.textContent).toContain('2027'));
+			expect(p.textContent, id).not.toContain('2026');
+		}
+	});
+});
 
 function account(
 	id: number,
@@ -206,6 +229,8 @@ describe('Administration → Facturation — compte de différences d’arrondi'
 // Story 35-1 (#932, AC5) — le format des avoirs à l'écran (D3), le compteur obligatoire
 // (D1), jugé seulement quand le format change (D2).
 describe('Administration → Facturation — numérotation des factures et des avoirs', () => {
+	// #1196 : l'aperçu montre l'année du jour ; l'instant est épinglé (2026) pour des attentes stables.
+	pinClock();
 	const saveButton = (getByTestId: (id: string) => HTMLElement) =>
 		getByTestId('settings-invoicing-save') as HTMLButtonElement;
 
@@ -306,6 +331,7 @@ describe('Administration → Facturation — format chargé mal formé', () => {
 
 // Story 25-4-d1 (#384) — les comptes des natures d'écart soldé.
 describe('Administration → Facturation — solde du reste', () => {
+	pinClock(); // #1196 : l'aperçu du format fournisseur (2026) suit l'horloge.
 	const FIELDS = [
 		{ testid: 'settings-discount-account', key: 'defaultDiscountAccountId' },
 		{ testid: 'settings-bank-fees-account', key: 'defaultBankFeesAccountId' },
@@ -907,5 +933,35 @@ describe('Administration → Facturation — l’icône « Grand livre » des co
 		await waitFor(() => expect(getInvoiceSettingsMock).toHaveBeenCalledTimes(2));
 		await waitFor(() => expect(select(r.container, 'vat-payable').value).toBe('2'));
 		expect(retenue()).toBe(false);
+	});
+});
+
+// Revue P1 de la 71-2a (M1, #1108) — le « : » après « Aperçu » est celui de la langue : il vit
+// dans le gabarit `settings-invoicing-format-preview-label` (U+00A0 en fr-CH seulement), non dans
+// la page.
+describe('libellé de l’aperçu : le « : » vient du catalogue', () => {
+	const CLE = 'settings-invoicing-format-preview-label';
+	const valeur = (locale: string): string | undefined => {
+		const texte = readFileSync(
+			join('../crates/kesh-i18n/locales', locale, 'messages.ftl'),
+			'utf-8',
+		);
+		return texte
+			.split('\n')
+			.find((l) => l.startsWith(`${CLE} = `))
+			?.slice(`${CLE} = `.length);
+	};
+
+	it('les quatre catalogues portent le gabarit, U+00A0 devant « : » en fr-CH seulement', () => {
+		expect(valeur('fr-CH')).toBe('Aperçu :');
+		expect(valeur('de-CH')).toBe('Vorschau:');
+		expect(valeur('it-CH')).toBe('Anteprima:');
+		expect(valeur('en-CH')).toBe('Preview:');
+	});
+
+	it('la page ne joint plus « : » en dur et son repli égale le catalogue fr-CH', () => {
+		const source = readFileSync(join(process.cwd(), 'src/routes/(app)/settings/invoicing/+page.svelte'), 'utf-8');
+		expect(source).not.toMatch(/\)\}\s*:/);
+		expect(source.split(`i18nMsg('${CLE}', 'Aperçu :')`).length - 1).toBe(3);
 	});
 });

@@ -249,6 +249,18 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures.');
 	});
 
+	// Story 71-2b (#1020, D8, revue P1 L2/L5) : quand un montant d'une facture est illisible, la
+	// décomposition manque et le montant du relevé se rend par `displayDue` : la notation de la
+	// fenêtre (sans séparateur des milliers, D8) et la forme de la branche décomposée (`|montant|`,
+	// sans le signe du débit).
+	it('montant du relevé sans décomposition : notation de la fenêtre, valeur absolue', async () => {
+		serve([inv(12, '??'), inv(15, '300.0000', 'Autre SàRL')]);
+		const { r } = monter(proposal('-1450.00'));
+		await r.findAllByTestId('group-result-row');
+		await ajouter(r, 12);
+		expect(texte(r, 'group-transaction-amount')).toBe('1450.00');
+	});
+
 	it('une facture ajoutée part dans exclude et quitte les résultats ; retirée, elle y revient', async () => {
 		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
 		const { r } = monter();
@@ -1302,5 +1314,44 @@ describe('GroupSettlementModal — un débit règle plusieurs factures fournisse
 		await r.findByTestId('group-refusal');
 		expect(texte(r, 'group-refusal')).toContain('Facture FF-8 : Une autre facture fournisseur');
 		expect(r.getAllByTestId('group-imputed-row').map((x) => x.getAttribute('data-invoice-id'))).toEqual(['7']);
+	});
+});
+
+// Story 71-4 (#1419) — sans compte d'arrondi désigné, la phrase d'information ne dit plus
+// « passé au compte d'arrondi » (elle contredisait l'avertissement placé dessous).
+describe('GroupSettlementModal — phrase d’arrondi sans compte désigné (Story 71-4, #1419)', () => {
+	async function arrondi() {
+		serve([inv(12, '10.0049'), inv(15, '10.0000', 'Autre SàRL')]);
+		const m = monter(proposal('20.00'));
+		await ajouter(m.r, 12);
+		await ajouter(m.r, 15);
+		return m;
+	}
+
+	it('sans compte désigné : « dès que celui-ci sera désigné », avertissement et blocage inchangés', async () => {
+		mockSettings.mockResolvedValue(settings(null, 6940));
+		const { r } = await arrondi();
+		await r.findByTestId('group-rounding-not-configured');
+		expect(texte(r, 'group-rounding')).toBe(
+			'Arrondi de -0.0049 : il sera passé au compte d’arrondi dès que celui-ci sera désigné.',
+		);
+		expect(texte(r, 'group-rounding-not-configured')).toBe(
+			'Aucun compte de différences d’arrondi n’est désigné : demandez à l’administrateur de le régler.',
+		);
+		expect(submit(r).disabled).toBe(true);
+	});
+
+	it('compte désigné : la phrase d’origine', async () => {
+		mockSettings.mockResolvedValue(settings(6960, 6940));
+		const { r } = await arrondi();
+		expect(texte(r, 'group-rounding')).toBe('Arrondi de -0.0049 passé au compte d’arrondi');
+		expect(r.queryByTestId('group-rounding-not-configured')).toBeNull();
+	});
+
+	it('réglages en chargement : la phrase d’origine, sans avertissement', async () => {
+		mockSettings.mockReturnValue(new Promise(() => {}));
+		const { r } = await arrondi();
+		expect(texte(r, 'group-rounding')).toBe('Arrondi de -0.0049 passé au compte d’arrondi');
+		expect(r.queryByTestId('group-rounding-not-configured')).toBeNull();
 	});
 });

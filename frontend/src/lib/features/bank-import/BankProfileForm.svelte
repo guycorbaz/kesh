@@ -136,7 +136,6 @@
 		type="text"
 		bind:value={bankName}
 		required
-		maxlength="100"
 		class="mt-1 block w-full rounded border-border bg-surface p-2 text-text"
 	/>
 
@@ -154,7 +153,6 @@
 		data-testid="filename-pattern-input"
 		type="text"
 		bind:value={filenamePattern}
-		maxlength="200"
 		class="mt-1 block w-full rounded border-border bg-surface p-2 text-text"
 	/>
 
@@ -167,7 +165,6 @@
 		type="text"
 		bind:value={dateFormat}
 		required
-		maxlength="50"
 		class="mt-1 block w-full rounded border-border bg-surface p-2 text-text"
 	/>
 

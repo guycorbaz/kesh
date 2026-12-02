@@ -1,6 +1,6 @@
 CI Test Company
 Balance des comptes
-Période : 01.01.2026  31.12.2026
+Période : 01.01.2026  31.12.2026
 N° compte
 Intitulé
 Ouverture

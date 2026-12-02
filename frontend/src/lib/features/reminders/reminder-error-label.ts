@@ -51,9 +51,11 @@ export function reminderErrorLabel(code: string): string {
  * texte technique — et seulement s'il est une chaîne non vide. Le résultat est du
  * texte : le composant l'affiche par `{…}`, jamais `{@html}`.
  *
- * Limite assumée (fiche, D2.4) : le séparateur « : » est écrit en dur dans les quatre
- * langues, et la phrase est dans la langue du serveur, le libellé dans celle de
- * l'interface.
+ * La jointure est un gabarit (`reminders-error-pdf-with-message`) : l'espace avant « : »
+ * est celle de la langue (insécable en fr). Libellé et phrase sont tous deux dans la
+ * langue de l'installation (`KESH_LANG`) : l'interface la prend du serveur
+ * (`GET /api/v1/i18n/messages`), et le serveur résout la phrase dans la même langue ;
+ * Kesh n'a pas de langue par utilisateur.
  */
 export function reminderFailureText(
 	failed: Pick<FailedReminder, 'errorCode' | 'details'>,
@@ -62,5 +64,8 @@ export function reminderFailureText(
 	if (failed.errorCode !== 'INVOICE_NOT_PDF_READY') return libelle;
 	const message = failed.details?.message;
 	if (typeof message !== 'string' || message.trim() === '') return libelle;
-	return `${libelle} : ${message.trim()}`;
+	return i18nMsg('reminders-error-pdf-with-message', '{ $label } : { $message }', {
+		label: libelle,
+		message: message.trim(),
+	});
 }

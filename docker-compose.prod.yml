@@ -62,6 +62,9 @@ services:
     image: gcorbaz/kesh:latest
     container_name: kesh-api
     restart: unless-stopped
+    # Un init relaie les signaux (défense en profondeur : kesh-api gère SIGTERM
+    # lui-même, #1807).
+    init: true
     environment:
       # ⚠️ Seules les variables listées ici atteignent Kesh : Compose lit `.env`
       # pour remplir les `${…}` de ce fichier, sans le transmettre au conteneur.

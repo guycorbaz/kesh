@@ -42,6 +42,23 @@ export const DEGRADED_RETRY_DELAYS_MS = [300, 1000, 3000, 10000] as const;
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
+ * Délai d'un envoi d'e-mail par le serveur (Story 71-1a, #1784, H1) : l'échéance de Kesh
+ * côté serveur (`ECHEANCE_ENVOI_COMPLET`, 45 s) plus 45 s de marge pour le rendu du PDF,
+ * l'audit et le réseau. Le défaut du client (30 s) abandonnerait l'appel pendant que le
+ * serveur envoie encore, annoncerait « serveur dégradé » et laisserait l'utilisateur
+ * renvoyer une facture déjà partie. Pour `sendInvoiceEmail` et `sendReminder`. Pas de
+ * `retry: false` : un `POST` n'est jamais rejoué par le client.
+ */
+export const EMAIL_SEND_TIMEOUT_MS = 90_000;
+
+/**
+ * Délai de l'envoi par lot de rappels (Story 71-1a, D3) : le budget du lot côté serveur
+ * (`ECHEANCE_LOT`, 60 s, rendu des PDF compris) plus une dernière échéance d'envoi (45 s)
+ * plus 15 s de marge pour l'enregistrement et le réseau. Pour `sendReminderBatch`.
+ */
+export const EMAIL_SEND_BATCH_TIMEOUT_MS = 120_000;
+
+/**
  * Délai des opérations longues (Story 31-1b, AC18b, C-31-1-25) : une heure.
  *
  * Le délai du client court **jusqu'à l'arrivée des en-têtes**. Or l'export d'une

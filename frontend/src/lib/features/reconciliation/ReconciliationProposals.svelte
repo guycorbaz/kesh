@@ -87,6 +87,7 @@
 	import GroupSettlementModal from './GroupSettlementModal.svelte';
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import { alreadyBookedWarning, describeTransaction, isAlreadyBooked } from './already-booked';
+	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — passe les comptes aux modales de rapprochement,
 	// filtrées par `counterpartyAccounts`.
@@ -729,7 +730,7 @@
 											'Sélectionner la transaction du { $date }, { $amount } { $currency }, { $counterparty }',
 											{
 												date: formatSwissDate(p.transaction.bookingDate),
-												amount: p.transaction.amount,
+												amount: formatAmountString(p.transaction.amount),
 												currency: p.transaction.currency,
 												counterparty: p.transaction.counterpartyName,
 											},
@@ -739,7 +740,7 @@
 											'Sélectionner la transaction du { $date }, { $amount } { $currency }',
 											{
 												date: formatSwissDate(p.transaction.bookingDate),
-												amount: p.transaction.amount,
+												amount: formatAmountString(p.transaction.amount),
 												currency: p.transaction.currency,
 											},
 										)}
@@ -748,7 +749,7 @@
 							/>
 						</td>
 						<td class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</td>
-						<td class="pr-4 text-right whitespace-nowrap">{p.transaction.amount} {p.transaction.currency}</td>
+						<td class="pr-4 text-right whitespace-nowrap">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</td>
 						<td class="pr-4">{p.transaction.counterpartyName ?? ''}</td>
 						{#if p.notice}
 							<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
@@ -819,15 +820,15 @@
 											internalNumber: p.candidates[0].internalNumber,
 											supplierInvoiceNumber: p.candidates[0].invoiceNumber,
 										})}
-										({p.candidates[0].invoiceAmount})
+										({formatAmountString(p.candidates[0].invoiceAmount ?? '')})
 									</span>
 								{:else}
 									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
 										{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
-										({p.candidates[0].invoiceAmount}{#if p.candidates[0].invoiceTotalTtc}
+										({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
 											<span data-testid="candidate-top-1-amount-due-of"
 												>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {
-													total: p.candidates[0].invoiceTotalTtc,
+													total: formatAmountString(p.candidates[0].invoiceTotalTtc),
 												})}</span
 											>{/if})
 									</span>
