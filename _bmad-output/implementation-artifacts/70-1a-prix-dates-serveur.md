@@ -53,7 +53,7 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
 - **Rejeu après import** : `POST_RESTORE_BACKFILLS` et `EXEMPT_MIGRATIONS` (`crates/kesh-db/src/post_restore.rs`,
   l. 210 et 425) ; gardes `every_data_backfill_migration_is_triaged`, `registry_entries_are_within_import_window`,
   `class_b_sentinel_column_is_added_by_its_own_migration`.
-- **Export global** : `TABLES_EXPORTEES` / `TABLES_HORS_EXPORT` (`crates/kesh-api/src/exports/global.rs`, l. 122 et
+- **Export global** : `TABLES_EXPORTEES` / `TABLES_HORS_EXPORT` (`crates/kesh-api/src/exports/global.rs`, l. 118 et
   175, garde `export_couvre_toutes_les_tables`) ; `serialize_products_csv` (`exports/csv_tables.rs`, l. 538).
 - **Horloge** : `kesh_core::horloge::Horloge::aujourd_hui` (jour civil à Zurich, `KESH_TEST_INSTANT` pour les tests) ;
   côté API, `crates/kesh-api/src/horloge.rs`.
@@ -69,7 +69,9 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
   `valid_from`), **recalculée depuis l'historique** après chaque écriture, jamais recopiée d'un corps de requête (AC-8).
   Elle ne sert plus qu'à l'export CSV de `products` (colonne `unit_price` = dernier prix daté, éventuellement futur ;
   écrit à `docs/api-external.md`) ; le tri `sortBy=UnitPrice` se fait sur le **prix en vigueur à `priceDate`**
-  (sous-requête sur `product_prices`), pour que la liste trie sur ce qu'elle affiche. **Aucun code ne lit
+  (sous-requête sur `product_prices`, forme fixée à l'AC-8, repli DP4 compris), pour que la liste trie sur ce qu'elle
+  affiche. Le snapshot d'audit d'un produit (`repositories/products.rs` l. 44, `"unitPrice"`) porte le **prix en
+  vigueur au jour de l'écriture**, non le miroir (AC-8). **Aucun code ne lit
   `products.unit_price` pour fixer un prix** (garde d'AC-7). Un binaire antérieur ne la relit pas après une
   restauration : il refuse la base (migration inconnue de sqlx) et un `.keshbackup` qui porte `product_prices`.
 - **F2 — la règle du prix en vigueur (D5).** Le prix à la date *d* est celui de l'entrée dont la date de validité est
@@ -94,8 +96,9 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
   diffère du prix en vigueur **aujourd'hui**, le dépôt écrit une entrée **datée d'aujourd'hui** (ou remplace celle du
   jour, s'il y en a une) : c'est le sens qu'avait déjà le geste — « le prix change à partir de maintenant » —, sans
   réécrire le passé (DP5 ; un prix futur ou passé passe par la section des prix datés, F4). S'il est égal, aucune
-  entrée n'est écrite (le no-op KF-004 compare le prix **en vigueur aujourd'hui**, non le miroir) ; si un autre champ
-  change (nom, compte, type), le produit est écrit **sans** recopier `unitPrice` dans `products.unit_price` : le miroir
+  entrée n'est écrite (le no-op KF-004 compare le prix **en vigueur aujourd'hui**, non le miroir, et compte
+  `productType` quand le corps le porte : un `PUT` qui ne change que le type écrit et fait monter la `version`) ; si
+  un autre champ change (nom, compte, type), le produit est écrit **sans** recopier `unitPrice` dans `products.unit_price` : le miroir
   est recalculé depuis l'historique et reste, par exemple, le prix futur déjà annoncé (AC-8, M12). « Aujourd'hui » est
   passé par l'appelant (`Horloge::aujourd_hui`), jamais lu en SQL (`CURDATE`, `DATE(NOW())`) ni par `.date()` (garde
   `date_du_jour_garde.rs`). Écrit à `docs/api-external.md` et au manuel d'administration FR.
@@ -136,8 +139,11 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
    Change Log). Contenu, dans cet ordre :
    - `CREATE TABLE product_prices` : `id BIGINT AUTO_INCREMENT`, `product_id BIGINT NOT NULL` (FK vers `products(id)`
      `ON DELETE RESTRICT`), `valid_from DATE NOT NULL`, `unit_price DECIMAL(19,4) NOT NULL`, `created_at DATETIME(3)
-     NOT NULL DEFAULT CURRENT_TIMESTAMP(3)` ; `UNIQUE (product_id, valid_from)` ; `CHECK (unit_price >= 0)`,
-     `CHECK (unit_price <= 1000000000)` (les bornes de `products`) ; `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+     NOT NULL DEFAULT CURRENT_TIMESTAMP(3)` ; `CONSTRAINT uq_product_prices_product_date UNIQUE (product_id,
+     valid_from)` — **nommée**, et traduite en `PRODUCT_PRICE_DATE_TAKEN` (409) par `errors.rs` sur le patron de
+     `uq_journal_entries_reverses` (l. 5402-5440) : deux ajouts concurrents à la même date ne tombent pas sur le
+     `RESOURCE_CONFLICT` générique ; `CONSTRAINT chk_product_prices_unit_price_range CHECK (unit_price >= 0 AND
+     unit_price <= 1000000000)` (les bornes de `products`) ; `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
      COLLATE=utf8mb4_unicode_ci` (obligatoire, cf. en-tête de `20260415000001`) ;
    - `ALTER TABLE products ADD COLUMN product_type VARCHAR(32) NOT NULL DEFAULT 'other'` et la contrainte **nommée**
      `CONSTRAINT chk_products_product_type_not_empty CHECK (CHAR_LENGTH(TRIM(product_type)) > 0)` — **aucun `ENUM`,
@@ -147,12 +153,17 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
      product_prices pp WHERE pp.product_id = p.id);` (F3). Sur la table neuve la garde est sans effet ; elle est là
      parce que le SQL rejoué après import (AC-4) doit être un **sous-texte verbatim** de la migration
      (`extract_statements_are_verbatim_substrings_of_source_migration`, `post_restore.rs` l. 1304), et elle rend la
-     reprise rejouable après un échec de l'`INSERT`.
+     reprise rejouable après un échec de l'`INSERT`. **Aucun commentaire `--` à l'intérieur de l'`INSERT`** : la garde
+     verbatim compare le SQL brut de la migration au statement décommenté de l'extrait (`post_restore.rs`
+     l. 1313-1315).
    - **Ni `CREATE TABLE IF NOT EXISTS` ni `ADD COLUMN IF NOT EXISTS`** : `adds_column` (`post_restore.rs`) lit le jeton
      qui suit `ADD COLUMN `, et `absences_admises_epic_37_sont_gardees` (`backup.rs`) cherche `CREATE TABLE
      PRODUCT_PRICES`.
-   En-tête : objet, F1/F3/F7 en une phrase chacune, verdict **non breaking** (P1 : ajouts seuls, aucune colonne lue
-   retirée ni retypée ; un binaire antérieur lit et écrit `products` comme avant, `product_type` prenant son défaut),
+   En-tête (immuable une fois appliqué, P8) : objet, F1/F3/F7 en une phrase chacune, verdict **non breaking** sur la
+   formule du précédent (ligne de `20261120000003` à `docs/migrations-idempotence-audit.md`) — ajouts seuls, aucune
+   colonne lue retirée ni retypée ; comme toute migration, elle empêche le binaire antérieur de **démarrer** (sqlx
+   refuse une migration inconnue), et ce binaire **refuse** une sauvegarde qui porte la table
+   (`INVALID_BACKUP_STRUCTURE`) ; le retour passe par la sauvegarde d'avant la mise à jour ou par le SQL ci-dessous —,
    donc **pas de bump** de `kesh_version_min_required` (reste 0.17.6) ni de bump Cargo lié (P2, P2-bis) ; P3 sans
    objet (aucun `DROP`, `RENAME`, `MODIFY`, `CHANGE`) ; le triage P7 (AC-4) ; et **le SQL qui défait la migration**
    (`DROP TABLE product_prices;`, `ALTER TABLE products DROP CONSTRAINT chk_products_product_type_not_empty, DROP
@@ -180,13 +191,19 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
    **avec un `created_at` explicite et ancien** (par exemple `2026-03-15 23:59:30`, près de minuit pour sonder #669 —
    sans quoi la mutation M6, `CURDATE()`, rendrait le même jour qu'un `created_at` par défaut et ne mordrait pas),
    ressortent avec `product_type = 'other'` et **une** entrée chacun, au prix courant, datée de `DATE(created_at)`.
-4. **P7** — la migration écrit des données : entrée au registre **`POST_RESTORE_BACKFILLS`**, **classe B**, sentinelle
-   `("products", "product_type")` — valide parce que la colonne est ajoutée **par le même fichier** que l'`INSERT`
-   (`class_b_sentinel_column_is_added_by_its_own_migration` vert). Le SQL rejoué,
+4. **P7** — la migration écrit des données : entrée au registre **`POST_RESTORE_BACKFILLS`**, **classe A**
+   (`BackfillTrigger::Unconditional`, `post_restore.rs` l. 128 ; précédents l. 301 et 377), remédiation P2-M7 : la
+   classe B (sentinelle `products.product_type`) rendait `Skipped` sur un manifeste « colonne présente, table
+   absente » — celui que fabrique le test d'import 0.17.6 d'`admin_full_import_e2e.rs` (l. 5952-5969), et que rien
+   ne refuse, l'absence de table étant admise sans condition —, et laissait des produits **sans historique**, la
+   violation d'invariant de F2. **Justification écrite de la classe A** (à l'entrée du registre ; jamais déduite du
+   texte, CLAUDE.md P7) : l'unique instruction est un `INSERT` qui n'écrit que pour un produit **sans aucune entrée**,
+   état que l'invariant de F2 interdit sur toute base cohérente ; elle ne modifie ni ne supprime aucune ligne, donc
+   n'écrase jamais une valeur de l'utilisateur, et son rejeu après chaque import est sans effet sur une sauvegarde
+   complète. Le SQL rejoué,
    `crates/kesh-db/src/post_restore/<version>_product_prices.sql`, recopie **à l'identique** l'`INSERT` gardé de la
    migration (AC-1), qui ne crée que les entrées **manquantes** ; `extract_statements_are_verbatim_substrings_of_source_migration`
-   et `extract_carries_every_write_statement_of_its_source_migration` verts ; la
-   classe B est **déclarée** par la justification écrite à l'entrée, non déduite du `NOT EXISTS` (CLAUDE.md, P7). Pour
+   et `extract_carries_every_write_statement_of_its_source_migration` verts. Pour
    que l'entrée soit **dans la fenêtre d'import** (`registry_entries_are_within_import_window`), la table neuve est
    inscrite aux **absences admises** (AC-5) — sans quoi elle refermerait la fenêtre et le registre devrait sortir aussi
    `20261106000001`. `every_data_backfill_migration_is_triaged` vert.
@@ -197,24 +214,32 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
    gardé, un commentaire « Story 70-1a » ouvre le bloc ; renommer est hors périmètre). **Pas d'`Absence::Colonne`
    pour `products.product_type`** : une colonne `NOT NULL DEFAULT` n'est pas requise dans la source
    (`ColumnConstraint::is_required`, `backup.rs` l. 767), la règle générique tolère déjà son absence (précédent de la
-   47-1), et l'entrée ne joue pas sur la fenêtre d'import (seules les tables comptent) ; le compteur `retirees`
-   d'`admin_full_import_e2e.rs` (l. 5968, 13) se recompte depuis la source après l'ajout de l'entrée de table. Test
+   47-1), et l'entrée ne joue pas sur la fenêtre d'import (seules les tables comptent). La sauvegarde gagne un
+   fichier de données : `admin_full_export_e2e.rs` l. 281-282 (`data_count, 45` — les fichiers du `.keshbackup`, non
+   ceux de l'export global) et son message se recomptent depuis la source. Test
    d'intégration (`crates/kesh-api/tests/admin_full_import_e2e.rs` ou
    voisin) : une sauvegarde **sans** la table ni la colonne, portant deux produits **à `created_at` explicites et
    anciens** (comme AC-3), s'importe ; après l'import, chaque
    produit a `product_type = 'other'` et **exactement une** entrée, à son prix, datée de son `created_at` ; une
-   sauvegarde **avec** la colonne et un historique de deux entrées s'importe sans entrée de plus (classe B :
-   `Skipped`).
+   sauvegarde **avec la colonne mais sans la table** (le manifeste du test 0.17.6, l. 5952-5969) s'importe de même,
+   chaque produit recevant **une** entrée ; une sauvegarde **avec** la colonne et un historique de deux entrées
+   s'importe **sans entrée de plus** (classe A : `ReplayedUnconditional`, l'`INSERT` ne trouvant aucun produit sans
+   entrée). Le compteur `retirees` (l. 5968) reste **13** (aucune colonne ajoutée aux absences admises) ; son
+   message est relu.
 6. **Squash de test régénéré** (`scripts/regen-test-schema.sh`), jamais édité ; `test_schema_guard` vert.
 7. **Règle du prix à une date (F2), dans `kesh-core`** (zéro I/O) : un module `products` (ou `pricing`) expose
    `ProductType` (F7 : `code()`, `from_code()`, `ALL`, `proposed_vat_rate()`) et une fonction pure
    `price_at(history: &[DatedPrice], date: NaiveDate) -> Option<Decimal>` — `None` pour un historique vide seulement ;
-   l'ordre de l'entrée n'importe pas. Tests unitaires : date avant la première entrée (premier prix), date égale à une
-   entrée (cette entrée), date entre deux entrées (la précédente), date après la dernière (la dernière), entrées
+   l'ordre de l'entrée n'importe pas. Tests unitaires : date avant la première entrée (premier prix), date égale à la
+   **seconde** entrée (cette entrée ; sur la première, le repli DP4 rendrait le même prix et M1 ne mordrait pas), date
+   entre deux entrées (la précédente), date après la dernière (la dernière), entrées
    données dans le désordre, historique vide (`None`). **Garde du miroir, structurelle** : le champ de l'entité
    `Product` est **renommé** (`unit_price_mirror`, `#[sqlx(rename = "unit_price")]`), pour que le compilateur désigne
    chaque lecteur — sites connus à la validation P1 : `exports/csv_tables.rs` (l. 538), `routes/products.rs`
-   (`ProductResponse::from`, qui passe au prix lu à la date), `repositories/products.rs`, `test_endpoints.rs` ; chacun
+   (`ProductResponse::from`, qui passe au prix lu à la date), `repositories/products.rs` (dont le snapshot d'audit,
+   l. 44) ; lus à la validation P2 et touchés par le changement de signature de `create` et `update` :
+   `test_fixtures.rs` (l. 560, écriture), `kf005_fulltext_index_e2e.rs` (l. 122), `account_currency_repository.rs`
+   (l. 1203-1257) ; chacun
    résolu ou autorisé, **inventaire des sites non résolus** au Change Log (CLAUDE.md, § Inventorier les sites NON
    RÉSOLUS). Un `grep` dans un test (`kesh-db` ou `kesh-api`) ne garde plus que le **SQL** de production : aucune
    requête hors du dépôt des produits et de l'export ne lit `unit_price` depuis `products` (un `grep` sur
@@ -230,19 +255,36 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
      `company_id`** (jointure sur `products`) **et**, pour le retrait, par le produit de la route : `WHERE pp.id = ? AND
      pp.product_id = ? AND p.company_id = ?` — un `priceId` d'un **autre** produit de la même société rend 404 ;
    - `list_prices(pool, company_id, product_id)` ; `prices_for(pool, company_id, &[product_id])` en **une** requête
-     pour une page de liste (pas de N+1) ;
+     pour une page de liste (pas de N+1) ; `list_all_prices_by_company` pour l'export global, **scopée par jointure**
+     sur `products` (`product_prices` n'a pas de `company_id`) ;
+   - **tri `sortBy=UnitPrice`** (F1) : la clé de tri est, en SQL, `COALESCE((SELECT pp.unit_price FROM
+     product_prices pp WHERE pp.product_id = p.id AND pp.valid_from <= ? ORDER BY pp.valid_from DESC LIMIT 1),
+     (SELECT pp.unit_price FROM product_prices pp WHERE pp.product_id = p.id ORDER BY pp.valid_from ASC LIMIT 1))` —
+     seconde écriture de F2, **assumée** (le tri d'une page se fait en base) et tenue égale à `price_at` par un test :
+     `tri_unit_price_au_prix_en_vigueur`, trois produits dont le miroir (prix futur) **inverse** l'ordre et un dont la
+     première entrée est postérieure à `priceDate` (repli DP4) ; l'ordre rendu est celui des `unitPrice` affichés
+     (mutations M14, M14b) ;
    - `update(…, today: NaiveDate)` (F5, DP5) : `today` passé par l'appelant (`state.horloge.aujourd_hui()`) ; entrée
-     du jour si le prix diffère du prix en vigueur `today` ; no-op KF-004 sur ce même prix ; l'`UPDATE products` (l.
-     330-345 environ, qui écrit aujourd'hui `unit_price = changes.unit_price`) **n'écrit plus le corps de la requête
-     dans `unit_price`** : le miroir est recalculé depuis l'historique après l'écriture éventuelle. Test nommé
+     du jour si le prix diffère du prix en vigueur `today` ; l'`UPDATE products` (l. 371-387, qui écrit aujourd'hui
+     `unit_price = ?` depuis `changes.unit_price`) **n'écrit plus le corps de la requête dans `unit_price`** : le
+     miroir est recalculé depuis l'historique après l'écriture éventuelle. Test nommé
      `update_garde_le_miroir_sur_le_prix_futur` : un prix futur existe, un `PUT` qui ne change que le nom laisse le
      miroir au prix futur (mutation M12) ;
+   - **no-op KF-004** (`is_no_op_change`, l. 292-298, qui compare aujourd'hui `before.unit_price` au corps et ignore
+     tout type) : compare `price_at(today)` — non le miroir — et `product_type` quand le corps le porte. Deux tests à
+     `kf004_no_op_e2e.rs` : `PUT` identique au `GET` d'un produit qui a un prix futur → `version` inchangée, aucune
+     entrée écrite ; `PUT` du seul `productType` → écrit, `version` + 1 (mutations M15, M15b) ;
+   - **audit du `PUT`** : le snapshot (`"unitPrice"`, l. 44) porte le prix en vigueur `today` avant et après ; le
+     détail de `product.updated` nomme l'entrée datée écrite ou remplacée (`{ validFrom, unitPrice }`). Test
+     `update_audit_montre_le_prix_du_jour` : prix futur à 120.00, `PUT` du prix de 100.00 à 110.00 → l'audit montre
+     100.00 → 110.00, non 120.00 → 120.00 (mutation M16) ;
    - **aucun** `CURDATE(`, `DATE(NOW(`, ni `.date()` dans le dépôt des produits (garde `date_du_jour_garde.rs`) ;
    - `cleanup_test_products` (`repositories/products.rs`, l. 558, `DELETE FROM products … .ok()`) supprime d'abord les
      prix du produit : sinon la FK `RESTRICT` le fait échouer **en silence** et pollue les tests suivants
      (`UNIQUE (company_id, name)`) ; même contrôle pour tout nettoyage de test qui supprime des `products` ;
    - `test_fixtures.rs` (l. 560) et tout semis de production qui écrit `products` en SQL brut écrivent aussi la
-     première entrée ; les tests qui semment des produits en SQL brut (`exports_global_e2e.rs`,
+     première entrée, datée d'une **date littérale** (sans effet sur le prix, DP4) — jamais `CURDATE(` ni `DATE(`, que
+     `date_du_jour_garde.rs` (l. 8-12, 23-26) compte en liste close dans `crates/*/src` ; les tests qui semment des produits en SQL brut (`exports_global_e2e.rs`,
      `accounts_parent_guard_e2e.rs`, `currency_settings_repository.rs`, `account_currency_repository.rs`, et ceux
      que le T0 trouvera) sont inventoriés : ceux qui passent ensuite par une lecture de prix sont complétés.
 9. **Une facture émise ne change jamais (F6) — test de non-régression** (`crates/kesh-api/tests/products_dated_prices_e2e.rs`) :
@@ -261,8 +303,9 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
       `deserialize_with = "dates_recues::date_opt"` avec `default` ; illisible ou hors des années 1000 à 9999 → 400
       (message nommant le paramètre) ;
     - `GET /api/v1/products/{id}/prices` ; `POST /api/v1/products/{id}/prices` (`{ validFrom, unitPrice, version }`,
-      `validFrom` en `deserialize_with = "dates_recues::date"` — hors plage : 422 —, prix validé par `validate_common`,
-      mêmes bornes) → 201 avec le produit relu au jour ; `DELETE /api/v1/products/{id}/prices/{priceId}?version=` →
+      `validFrom` en `deserialize_with = "dates_recues::date"` — hors plage : 422 —, prix validé par une fonction
+      `validate_unit_price` **extraite** de `validate_common` (l. 175-220, qui exige aussi un nom) et appelée par les
+      deux, mêmes bornes) → 201 avec le produit relu au jour ; `DELETE /api/v1/products/{id}/prices/{priceId}?version=` →
       200 avec le produit relu au jour ; `priceId` d'un autre produit de la société, ou inexistant → 404 ;
     - `dates_recues_garde.rs` vert ; un test par champ daté neuf à `dates_bornes_e2e.rs` (les valeurs `HORS_PLAGE` et
       un témoin dans la plage) ;
@@ -272,17 +315,21 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
       `PRODUCT_TYPE_UNKNOWN` ;
     - produit d'une autre société → 404 sur chaque route (IDOR, ajouté à `idor_multi_tenant_e2e.rs`) ; produit archivé →
       409 `ILLEGAL_STATE_TRANSITION` (code existant) sur ajout et retrait de prix ; `version` périmée → 409
-      `OPTIMISTIC_LOCK_CONFLICT` ; `version` absente → 400 ;
-    - `sortBy=UnitPrice` trie sur le prix en vigueur à `priceDate` (F1) ;
+      `OPTIMISTIC_LOCK_CONFLICT` ; `version` absente : **422** pour le `POST` (corps `Json` d'axum, précédent
+      `invoice_settlement_response_e2e.rs` l. 697), **400** pour le `DELETE` (`Query`) — les deux testés et écrits à
+      `api-external.md` ;
+    - `sortBy=UnitPrice` trie sur le prix en vigueur à `priceDate` (F1, forme SQL et test à l'AC-8) ;
     - les nouvelles routes d'écriture inscrites à `audit_route_registry.rs` ; **compteurs à recompter depuis la
       source** (valeurs lues à la validation P1) : `LIB_ROUTES.len()` 167 (l. 1212) et le registre 171 (l. 1324),
       chacun + 2, avec la généalogie de leurs messages ; la partition du registre ; et la phrase du manuel
       d'administration FR que `le_manuel_dit_le_compte_du_registre` relit (`admin-manual.tex` l. 3699 : « 159 des 167
       routes à verbe mutant » et « 159 + 4 + 4 = 167 ») ;
     - export global : `product_prices` à `TABLES_EXPORTEES`, sérialiseur `product_prices.csv`, `product_type` **ajoutée
-      en fin** de `products.csv` (pas au milieu, pour ne pas décaler les colonnes d'un client) ; compteurs à recompter :
-      `admin_full_export_e2e.rs` l. 281-282 (`data_count, 45`, et son message) et le doc-comment de `exports/global.rs`
-      (l. 172, « les 45 tables ») ;
+      en fin** de `products.csv` (pas au milieu, pour ne pas décaler les colonnes d'un client) ; `TABLES_EXPORTEES`
+      est à la l. 118 ; `product_prices.csv` est **scopé par jointure** (AC-8) et testé avec deux sociétés dans
+      `exports_global_e2e.rs`, au patron d'`export_global_zip_onze_tables_neuves_sortent_et_sont_scopees` (l. 1933-1940 :
+      « le genre de scoping qu'on oublie »), mutation M10c ; compteur à recompter : le doc-comment de
+      `exports/global.rs` (l. 172, « les 45 tables ») ;
     - codes d'erreur neufs (`PRODUCT_PRICE_DATE_TAKEN`, `PRODUCT_PRICE_LAST_ENTRY`, `PRODUCT_TYPE_UNKNOWN`) dans
       `errors.rs`, chacun avec son message dans les **quatre** catalogues.
 11. **Libellés des types dans les quatre locales** : clés `product-type-<code>` dans `crates/kesh-i18n/locales/{fr-CH,
@@ -299,7 +346,8 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
     - M1 `price_at` : `<=` devient `<` (une entrée datée du jour même ignorée) → test « date égale » rouge ;
     - M2 `price_at` rend la dernière entrée quelle que soit la date (lecture du miroir) → test « date entre deux » rouge ;
     - M3 `price_at` rend `None` avant la première entrée → test « date avant » rouge ;
-    - M4 le dépôt n'écrit pas le miroir à l'ajout d'un prix → `add_price_recalcule_le_miroir` (tests du dépôt) rouge ;
+    - M4 le dépôt n'écrit pas le miroir à l'ajout d'un prix → `add_price_recalcule_le_miroir` (tests du dépôt, qui
+      ajoute une entrée **postérieure** à toutes les autres, sans quoi le miroir ne change pas) rouge ;
     - M5 le retrait de la dernière entrée est permis → `remove_price_refuse_la_derniere_entree` (dépôt) et le cas 409
       `PRODUCT_PRICE_LAST_ENTRY` de `products_dated_prices_e2e.rs` rouges ;
     - M6 la reprise date les entrées de `CURDATE()` → `migrations_upgrade_path` rouge ;
@@ -307,14 +355,24 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
       `every_data_backfill_migration_is_triaged`) ;
     - M8 un code de type ajouté à `ProductType::ALL` sans libellé → garde d'AC-11 rouge ;
     - M9 une écriture de prix qui réécrit les `invoice_lines` des brouillons du produit (par le nom) → AC-9 rouge ;
-    - M10 la requête de prix sans filtre `company_id` → cas des prix de `idor_multi_tenant_e2e.rs` rouge ; M10b le
-      retrait sans filtre `pp.product_id` → cas « `priceId` d'un autre produit de la société » (404) de
-      `products_dated_prices_e2e.rs` rouge ;
-    - M11 F5 : l'entrée du `PUT` datée de `created_at` au lieu d'aujourd'hui (horloge fixe, `KESH_TEST_INSTANT`) →
+    - M10 le filtre `company_id` retiré de la **seule** garde d'appartenance des routes de prix — le développeur la
+      nomme au Dev Agent Record : la résolution du produit (`find_by_id` scopé, patron de `get_product`,
+      `routes/products.rs` l. 297-299) si le handler la fait d'abord, sinon la requête de prix — → cas des prix de
+      `idor_multi_tenant_e2e.rs` rouge (une mutation d'une requête doublée par une garde amont ne mordrait pas) ;
+      M10b le retrait sans filtre `pp.product_id` → cas « `priceId` d'un autre produit de la société » (404) de
+      `products_dated_prices_e2e.rs` rouge ; M10c l'export des prix sans la jointure sur `products` → test à deux
+      sociétés d'`exports_global_e2e.rs` rouge ;
+    - M11 F5 : l'entrée du `PUT` datée de `created_at` au lieu d'aujourd'hui (horloge fixe, `KESH_TEST_INSTANT`
+      réglé sur un jour **différent** du jour réel, `created_at` étant posé par la base) →
       `put_prix_vaut_a_partir_d_aujourd_hui` (`products_dated_prices_e2e.rs`) rouge ;
     - M12 `update` recopie `changes.unit_price` dans `products.unit_price` → `update_garde_le_miroir_sur_le_prix_futur`
       rouge ;
-    - M13 la liste ignore `priceDate` (prix du jour) → le cas d'API d'AC-12 (`priceDate=2027-03-01`) rouge.
+    - M13 la liste ignore `priceDate` (prix du jour) → le cas d'API d'AC-12 (`priceDate=2027-03-01`) rouge ;
+    - M14 le tri sur la colonne miroir → `tri_unit_price_au_prix_en_vigueur` rouge ; M14b la clé de tri sans le repli
+      DP4 (premier `SELECT` seul) → même test rouge ;
+    - M15 `is_no_op_change` compare le miroir → test KF-004 « `PUT` identique au `GET` avec prix futur » rouge ; M15b
+      `product_type` absent de la comparaison → test « `PUT` du seul type » rouge ;
+    - M16 le snapshot d'audit relit le miroir → `update_audit_montre_le_prix_du_jour` rouge.
 14. **Documentation** : `docs/api-external.md` (routes neuves, `priceDate` par élément, `productType`, sens du `PUT`
     sur `unitPrice` — F5, DP5 —, la plage des années 1000 à 9999 de `priceDate` et `validFrom`, le tri
     `sortBy=UnitPrice` au prix en vigueur, les codes d'erreur et leurs statuts — `PRODUCT_PRICE_DATE_TAKEN`,
@@ -324,9 +382,14 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
     d'administration FR (`docs/manual/fr/admin-manual.tex`) : section des sauvegardes — une sauvegarde antérieure
     s'importe, chaque article y reçoit son prix comme premier prix daté et le type « autre » ; la phrase
     « Compatibilité » (l. 2565 environ, « les mêmes tables ») cite `product_prices` parmi les absences admises, comme
-    `exchange_rates` ; la phrase du compte des routes auditées (l. 3699, AC-10) ; le nombre de migrations s'il y
+    `exchange_rates`, et dit que la version antérieure **refuse** une sauvegarde qui porte la table, avec
+    `INVALID_BACKUP_STRUCTURE` (non `IMPORT_SCHEMA_MISMATCH`) ; le numéro de la release y reste provisoire jusqu'au
+    tag, et la phrase existante « La 0.23.0 n'ajoute aucune table » (même ligne, écrite pour une autre release) est
+    **réconciliée à l'intégration** : elle doit rester vraie pour la release qui porte cette migration ; la phrase du compte des routes auditées (l. 3699, AC-10) ; le nombre de migrations s'il y
     figure — ; **toute règle visible de l'intégrateur est écrite** (règle du Project Lead du 2026-12-01 : F2 et la
-    règle d'avant la première entrée — DP4 —, F4 et ses refus, F5 — DP5 —, F7). Les paragraphes de release (« Une
+    règle d'avant la première entrée — DP4 —, F4 et ses refus, F5 — DP5 —, le no-op du `PUT` au prix du jour, le
+    `PUT` qui cesse d'être un remplacement complet pour `productType` (absent = inchangé), `version` absente : 422 au
+    `POST` et 400 au `DELETE`, F7). Les paragraphes de release (« Une
     migration », « Le retour à la version précédente », « Pour les intégrations », modèle l. 2837-2840 environ) sont
     renvoyés **explicitement** à l'intégration de la release, qui regroupe les deux migrations de l'epic (D11) : la
     fiche les fournit en § Notes de version. Le manuel de l'utilisateur est à la 70-1b. Les PDF ne se commitent pas
@@ -371,7 +434,9 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
 | Niveau | Fichier | Couvre |
 |---|---|---|
 | unitaire | `kesh-core` (module des produits) | F2, F7 |
-| intégration DB | `kesh-db/src/repositories/products.rs` (tests du module) | F1, F4, F5, miroir, refus, M4, M5, M12 |
+| intégration DB | `kesh-db/src/repositories/products.rs` (tests du module) | F1, F4, F5, miroir, tri, audit, refus, M4, M5, M12, M14, M16 |
+| no-op | `kesh-api/tests/kf004_no_op_e2e.rs` | F5, M15, M15b |
+| export | `kesh-api/tests/exports_global_e2e.rs` | AC-10, M10c |
 | migration | `kesh-db/tests/migrations_upgrade_path.rs` | AC-1, AC-3, M6 |
 | rejeu | `kesh-db/src/post_restore.rs` (gardes) + `kesh-api/tests/admin_full_import_e2e.rs` | AC-4, AC-5, M7 |
 | API | `kesh-api/tests/products_dated_prices_e2e.rs` (neuf), `idor_multi_tenant_e2e.rs`, `dates_bornes_e2e.rs` | AC-9, AC-10, M9, M10, M10b, M11, M13 |
@@ -490,6 +555,9 @@ entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
   la forme d'une entrée de l'historique (`{ id, validFrom, unitPrice }`).
 - 2026-12-02 — décisions du Project Lead sur les questions de la 70-1b inscrites (DP11, DP13, DP14 pour cette fiche) :
   F7 (proposition du loyer à la création seule), F8 (limite de DP6 au manuel), DP8 (D6 de l'epic mise en accord).
+- 2026-12-02 — validation P2 (Opus, contexte frais, adversariale) : 0 CRITICAL, 0 HIGH, 7 MEDIUM, 9 LOW ; tous
+  remédiés dans la fiche (§ Validation P2) ; reclassement : le backfill passe de la classe B à la **classe A**
+  (P2-M7). Statut maintenu `drafted` : des MEDIUM ont été corrigés, une passe P3 complète est requise (Sonnet).
 
 ## Validation P1
 
@@ -533,6 +601,56 @@ seule). À reprendre par la passe P2.
 
 **Suite** : une passe P2 **complète** (findings MEDIUM+ à la P1, remédiations de fiche touchant plusieurs modules),
 en contexte frais, modèle **Opus**.
+
+## Validation P2
+
+*2026-12-02 — passe complète, adversariale, en contexte frais ; modèle **Opus** (la P1 était de Sonnet), sur
+`377f25873` (décisions DP10 à DP14 inscrites). Lecture seule ; aucun `cargo`, `sqlx`, `npm`, `docker`, `make` ni
+script du dépôt. Axes de la P1 non exercés repris en priorité. Prémisses des MEDIUM contrôlées au code par l'agent de
+la story avant remédiation : `repositories/products.rs` l. 44 (snapshot `"unitPrice": p.unit_price`) et l. 292-298
+(`is_no_op_change` sans type, sur le miroir) ; `admin_full_import_e2e.rs` l. 5950-5970 (le test 0.17.6 retire les
+tables admises mais seulement les colonnes inscrites) ; `invoice_settlement_response_e2e.rs` l. 697 (422 sur un
+corps sans `version`) ; `exports_global_e2e.rs` l. 1933-1940 (scoping par jointure) ; `post_restore.rs` l. 128, 301,
+377 (`BackfillTrigger::Unconditional`).*
+
+**Décompte** : CRITICAL 0 · HIGH 0 · MEDIUM 7 · LOW 9 (16 findings).
+
+| Id | Sév. | Finding | Remédiation (où) |
+|---|---|---|---|
+| P2-M1 | MEDIUM | le snapshot d'audit écrit le miroir : avec un prix futur, `product.updated` montrait 120 → 120 pour un prix du jour passé de 100 à 110 (piste de contrôle muette) | F1, AC-8 (snapshot au prix du jour, détail de l'entrée écrite), test `update_audit_montre_le_prix_du_jour`, M16 |
+| P2-M2 | MEDIUM | tri `sortBy=UnitPrice` : seconde écriture de F2 en SQL, sans forme fixée, sans repli DP4, sans test ni mutation | AC-8 (forme `COALESCE` fixée, duplication assumée et tenue par test), AC-10, M14, M14b |
+| P2-M3 | MEDIUM | no-op KF-004 : comparaison au miroir et `product_type` absent — un `PUT` identique au `GET` ferait monter la `version`, un `PUT` du seul type serait avalé | F5, AC-8 (`price_at(today)` et type), deux tests à `kf004_no_op_e2e.rs`, M15, M15b |
+| P2-M4 | MEDIUM | `product_prices.csv` de l'export global sans `company_id` : jointure non exigée ni testée | AC-8 (`list_all_prices_by_company` par jointure), AC-10 (test à deux sociétés), M10c |
+| P2-M5 | MEDIUM | M10 pouvait ne pas mordre si une garde amont (`find_by_id` scopé) double la requête de prix | AC-13 : M10 vise la **seule** garde, nommée au Dev Agent Record |
+| P2-M6 | MEDIUM | « `version` absente → 400 » faux pour le `POST` (corps `Json` : 422) | AC-10 (422 au `POST`, 400 au `DELETE`), AC-14 |
+| P2-M7 | MEDIUM | classe B : un manifeste « colonne présente, table absente » (test 0.17.6, ou sauvegarde trafiquée, rien ne le refusant) rendait `Skipped` et laissait des produits sans historique (violation d'invariant de F2) | AC-4 : **classe A** (`Unconditional`), justification écrite ; AC-5 : import de ce manifeste testé, `retirees` reste 13 ; fichier d'epic aligné |
+| P2-L1-L9 | LOW | M1 ne mordait que sur la seconde entrée ; M11 (instant ≠ jour réel) et M4 (entrée postérieure) ; en-tête de migration (formule du précédent, P8) ; références (`UPDATE` l. 371-387, `TABLES_EXPORTEES` l. 118, `test_endpoints.rs` → `test_fixtures.rs`, `kf005_fulltext_index_e2e.rs`, `account_currency_repository.rs` ; `data_count, 45` compte le `.keshbackup`) ; date littérale des semis SQL ; contrainte `UNIQUE` sans nom (409 générique sous concurrence) ; phrase « Compatibilité » (`INVALID_BACKUP_STRUCTURE`, numéro provisoire, « La 0.23.0 n'ajoute aucune table ») et `PUT` non full-replace pour `productType` ; aucun `--` dans l'`INSERT` ; `validate_unit_price` extraite | tous corrigés dans la fiche (même lot) : AC-1, AC-5, AC-7, AC-8, AC-10, AC-13, AC-14 |
+
+**Axes exercés** (au code) : les cinq axes prioritaires — (1) garde `NOT EXISTS` identique dans la migration et le SQL
+rejoué, gardes verbatim (`post_restore.rs` l. 1305-1322) et de cardinalité (l. 1341-1376), `adds_column`
+(l. 1575-1594), fenêtre d'import (`creates_application_table` écarte les absences admises, l. 1005-1011),
+`absences_admises_epic_37_sont_gardees` (`backup.rs` l. 1149-1201), `restore_body` sur une table absente (`backup.rs`
+l. 906-932), sauvegarde avant mise à jour (`backup.rs` l. 599-700) ; (2) bornes de dates, `dates_recues::date` et
+`date_opt` (`dates_recues.rs` l. 43-52 ; 400 sur un `Query`, 422 sur un corps), `dates_bornes_e2e.rs` l. 562-563 ;
+(3) le `PUT` (`update`, `is_no_op_change`, l'`UPDATE products`, l. 292-423) ; (4) la réponse après ajout ou retrait
+(`ProductResponse` porte `version` et `unitPrice`, `routes/products.rs` l. 117-132 : l'écran continue sans 409) ;
+(5) aucun masquage du prix dans la 70-1a, F5 cohérente avec la 70-1b E3. Puis : P1 à P8 (horodatage
+`20261202000001` libre ; P5 recompté : 99 et 99, partition 14 + 85 + 0 ; P6 : sites de l'AC-3 confirmés, plus
+`grouped_settlements.rs` l. 1304, résolu par version) ; routes, rôles, IDOR (`lib.rs` l. 750-757, 1310-1311) ;
+compteurs du registre (l. 1212, 1324) et phrase du manuel (l. 3699 du `.tex`, « 159 des 167 » dans le PDF aplati) ;
+export ; mutations M1 à M13 une à une ; manuel d'administration (`.tex` l. 2565, 2830-2965, 3699, et PDF aplati) ;
+`api-external.md` (l. 236, 1387) ; diff de la branche (documentation seule) ; borne de modules (4) ; données réelles et
+noms de logiciels tiers (aucun).
+
+**Axes non exercés, ou exercés en partie** : rien n'a été **exécuté** (aucune base, aucun test) : l'import, les
+extracteurs d'axum (400 contre 422) et les gardes sont déduits du code et des précédents ; i18n : la règle de préfixe
+de `lint-i18n-ownership` et G9 de `textes_coherents.rs` non relues ; `dates_recues_garde.rs` : en-tête seul, non ses
+listes d'exceptions ; manuel : les règles des articles absentes du `.tex` n'ont pas été cherchées dans le PDF ; la
+70-1b lue pour la cohérence seulement ; recette visuelle sans objet. À reprendre par la passe P3.
+
+**Suite** : des MEDIUM ont été rendus et corrigés : une passe **P3 complète** est requise (CLAUDE.md, Review Iteration
+Rule), en contexte frais, modèle **Sonnet** (alternance) — non ciblée, la remédiation touchant plusieurs modules
+(`kesh-db`, `kesh-api`) et une règle de rejeu (classe A). Statut maintenu **`drafted`**.
 
 ## Dev Agent Record
 
