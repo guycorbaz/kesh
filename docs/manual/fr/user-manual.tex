@@ -2805,7 +2805,12 @@ est toujours au centime. La réconciliation ne la propose jamais pour un débit
 (\S\ref{sec:matching-fournisseur}). Tant qu'elle est validée et non payée, elle peut en outre retenir la
 proposition d'une règle d'affectation pour un débit égal à son total à 5~centimes près, lorsque
 la référence du paiement ou le nom du fournisseur la désigne (\S\ref{sec:regles-affectation}).
-Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas.
+Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas. \textbf{Sauf
+dans un lot pain.001}~: le fichier porte son montant arrondi au centime
+(\S\ref{sec:paiements-fournisseurs}), et c'est ce montant que la banque débite, alors que le
+règlement écrit au compte de la banque le montant exact. L'écart, d'au plus un demi-centime par
+facture, se cumule sur le lot et reste au compte de la banque jusqu'à la correction de la
+facture, ci-dessous.
 
 \textbf{La corriger au centime}, selon son état (depuis la version~0.17.0, le repassage en
 brouillon remplace l'annulation suivie d'une nouvelle saisie, \S\ref{sec:repasser-brouillon})~:
@@ -2946,9 +2951,18 @@ bancaire à son propre compte de banque puis confirmer, ou annuler le lot et ré
 depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est alors la
 première qu'il faut choisir.
 
+\textbf{Les montants du fichier.} Chaque montant que le fichier porte est arrondi \textbf{au
+centime, le demi-centime loin de zéro}, comme à l'écran~: 10.005 s'écrit 10.01 (depuis la
+version~0.23.0~; avant, le demi-centime s'arrondissait au pair, 10.005 donnant 10.00). Le total
+de contrôle du fichier est la \textbf{somme des montants écrits}, et le \textbf{total du lot} que
+l'écran affiche est cette même somme. Un lot créé avant la version~0.23.0 garde le total
+enregistré à sa création~: s'il porte une facture à plus de deux décimales, l'écran peut le
+montrer d'un centime sous celui du fichier, régénéré à chaque téléchargement.
+
 Une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales
-entre dans un lot~; le fichier en porte le montant arrondi au centime, et la banque peut refuser
-un lot qui en contient (\S\ref{sec:facture-fournisseur-sous-centime}).
+entre dans un lot~; le fichier en porte le montant arrondi au centime, selon la même règle, alors
+que le règlement, à la confirmation, s'écrit au montant exact
+(\S\ref{sec:facture-fournisseur-sous-centime}).
 
 \begin{keshwarning}[title=\faExclamationTriangle\ Annuler le règlement d'une facture payée par lot]
 Le règlement d'une facture payée par un lot \textbf{confirmé} peut être annulé --- le cas
