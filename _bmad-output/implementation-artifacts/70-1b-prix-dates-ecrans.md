@@ -64,7 +64,9 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     `_productId?: number` et `_pickedPrice?: string`, jamais envoyés au serveur (comme `_uiKey`) ; `onProductSelect`
     les pose ; `addFreeLine`, `addCommentLine` et `ligneDepuisReponse` ne les posent pas. La ligne de facture ne garde
     pas l'article côté serveur (70-1a F6, F8) : **un brouillon enregistré puis rouvert n'a plus de lien**, et l'avis
-    ne vaut que pour les lignes prises au catalogue **dans la même saisie** (limite remontée au Project Lead, Q4).
+    ne vaut que pour les lignes prises au catalogue **dans la même saisie**. Limite **assumée et écrite au manuel**
+    (DP11, option (a)) ; la colonne `invoice_lines.product_id`, qui la lèverait, est à étudier avec la 70-2 (fichier
+    d'epic).
   - **Ligne éligible** : chiffrée, `_productId` posé, prix inchangé depuis le choix (`unitPrice` égal à `_pickedPrice`,
     comparé en `Big`). Une ligne dont le prix a été retapé sort de l'avis ; la description ne compte pas.
   - **Déclencheur** : le seul geste sur le champ date (`onchange`), après la garde de format d'E1, un délai de 300 ms
@@ -86,28 +88,55 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     `PRODUCT_TYPE_UNKNOWN`) ;
   - le **champ prix reste** en modification (DP5), pré-rempli du prix en vigueur aujourd'hui, avec l'aide « vaut à
     partir d'aujourd'hui ; pour une autre date, utilisez la section Prix » ; un prix déjà annoncé à une date future est
-    rappelé sous le champ (« nouveau prix le <date> ») ;
+    rappelé sous le champ (« nouveau prix le <date> » : le plus proche des prix futurs, DP12) ;
+  - **#881 (DP10)** : la valeur du serveur (`DECIMAL(19,4)`) entre dans le champ par `unitPriceFieldValue`
+    (`features/invoices/unit-price.ts`, celle des lignes de facture, 36-3b) au lieu de
+    `fixed.replace(/(\.\d{2})0+$/, '$1')` (`openEdit`, l. 312) : la forme la plus courte, deux décimales au moins
+    (`0.1250` → `0.125`, `1000.1230` → `1000.123`, `100.0000` → `100.00`), **sauf** si cette forme serait refusée comme
+    ambiguë par la lecture du champ (`classifyPriceInput`, 48-10, #1173) : `33.3330` garde alors ses quatre décimales,
+    sans quoi l'article ne se réenregistrerait pas. Les montants **affichés** (tableau du catalogue, section **Prix**)
+    gardent `formatPrice` (`product-helpers.ts`, l. 628 de la page) ; `unitPriceFieldValue` ne sert qu'au **champ** prix de
+    l'article ;
   - une section **Prix** : tableau des prix datés (date de validité, montant ; le prix **en vigueur aujourd'hui**
     marqué, aujourd'hui étant la `priceDate` rendue par le serveur ; si toutes les entrées sont futures, la marque est
     sur la plus ancienne, DP4), bouton **Ajouter un prix** (date et montant ; date du jour proposée) et un bouton
     **Retirer** par ligne, désactivé sur la dernière, son motif dit par un texte relié en `aria-describedby` (non une
     simple infobulle) ;
+  - **droits (DP13)** : « Ajouter un prix » et « Retirer » sont **masqués** (absents du DOM, non désactivés) pour un
+    utilisateur en lecture seule — rôle `Consultation` ; affichés pour `Admin` et `Comptable`, selon le patron `canWrite`
+    d'`OpenItemsScreen.svelte` (l. 107-108, `authState.currentUser?.role`) ; le tableau des prix reste lisible.
+    Le serveur refuse déjà ces écritures au rôle `Consultation` (`comptable_routes`, 70-1a AC-10) ;
+  - **confirmation avant « Retirer » (DP13)** : un dialogue (patron de la confirmation d'archivage, `+page.svelte`
+    l. 819) nomme l'entrée retirée (date formatée, montant) ; « Annuler » ne touche à rien ; seul « Retirer » du
+    dialogue appelle `removeProductPrice` ;
   - **après chaque ajout ou retrait**, l'écran remplace l'article tenu par le dialogue par l'article rendu (nouvelle
     `version` : le `PUT` suivant ne part pas en 409) et recharge la section ; si l'utilisateur n'a pas touché le champ
     prix (drapeau `priceTouched`), le champ est recalé sur le `unitPrice` rendu — sans quoi l'enregistrement du
     formulaire écrirait l'ancien prix à la date du jour et remplacerait celui qu'on vient d'ajouter (70-1a F5) ; s'il
     l'a touché, sa saisie est gardée et un avis le dit ;
+  - **#1371 (DP10) — un conflit 409 du `PUT` ne ferme plus le formulaire** : aujourd'hui, `OPTIMISTIC_LOCK_CONFLICT`
+    remet `editing = null`, ferme le dialogue et ouvre « Conflit de version » (`+page.svelte` l. 451-456), et la
+    saisie est perdue. Désormais le dialogue **reste ouvert, la saisie entière gardée** (nom, description, prix, TVA,
+    compte, type) ; l'écran relit l'article (`getProduct`) et montre, dans un avis `role="alert"` du dialogue, les
+    valeurs enregistrées par l'autre geste pour chaque champ qui diffère de la saisie ; l'article relu remplace
+    l'article tenu par le dialogue (nouvelle `version`) et recharge la section des prix ; l'utilisateur choisit
+    d'enregistrer sa saisie (le `PUT` suivant part avec la nouvelle `version`) ou d'annuler. Si la relecture échoue
+    (article archivé ou disparu entre-temps : 404, ou réseau), le dialogue reste ouvert avec la saisie et un message ;
+    rien n'est enregistré. Le même traitement vaut pour un 409 d'ajout ou de retrait d'un prix (saisie de la section
+    gardée, article relu). Le dialogue « Conflit de version » reste pour l'archivage (l. 494-497), hors de #1371 ;
   - un article **archivé** n'offre pas « Modifier » (`+page.svelte` l. 631, `{#if p.active}`) : son historique n'est
     pas visible à l'écran, et le refus « archivé » n'est atteignable que par l'API ; dit au manuel.
 - **E4 — le tableau du catalogue** gagne la colonne **Type** ; la colonne **Prix** est le prix en vigueur aujourd'hui.
-  La marque « nouveau prix le <date> » d'un prix **à venir** est **réservée à la fiche de l'article** (E3) : la liste
-  de la 70-1a ne rend pas le prochain prix, et un `GET …/prices` par ligne serait un N+1 (variante au tableau : Q5).
-- **E5 — la proposition du type (D6).** À la **création** comme à la modification, choisir « Loyer » **propose** le taux
-  à 0 % s'il est actif et si l'utilisateur n'a pas déjà choisi un taux dans ce dialogue (drapeau `vatTouched`) — un avis
-  le dit (« proposé pour un loyer : TVA exclue, art. 21 LTVA, sauf option ») ; le champ reste modifiable ; le taux
-  enregistré d'un article existant n'est pas remplacé à l'ouverture du dialogue, seulement au changement de type, et
-  l'avis le montre (taux proposé comparé en `Big`, non en chaîne). **Aucun compte de produits n'est proposé selon le
-  type** (DP8).
+  La marque « nouveau prix le <date> » d'un prix **à venir** figure **sur la fiche de l'article seulement** (E3, DP12),
+  **pas dans le tableau du catalogue** : la liste de la 70-1a ne rend pas le prochain prix, et un `GET …/prices` par
+  ligne serait un N+1.
+- **E5 — la proposition du type (D6), à la création seulement (DP14).** Dans le dialogue de **création**, choisir
+  « Loyer » **propose** le taux à 0 % (le taux rendu par `GET /api/v1/product-types`, `proposedVatRate`, retrouvé parmi
+  les taux **actifs** en `Big`, non en chaîne) si l'utilisateur n'a pas déjà choisi un taux dans ce dialogue (drapeau
+  `vatTouched`) — un avis le dit (« proposé pour un loyer : TVA exclue, art. 21 LTVA, sauf option ») ; le champ reste
+  modifiable ; aucun taux à 0 % actif : rien n'est proposé, et l'avis ne paraît pas. Repasser à un autre type ne
+  remet pas l'ancien taux. **En modification d'un article existant, changer le type ne touche jamais au taux** et
+  n'affiche pas l'avis. **Aucun compte de produits n'est proposé selon le type** (DP8).
 
 ## Critères d'acceptation
 
@@ -144,11 +173,22 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
    marque sur la plus ancienne) ; ajout, retrait ; refus de la dernière entrée et de la date déjà portée (message du
    serveur sous le champ, **saisie de la section gardée**, y compris sur un 409 de l'ajout ou du retrait) ; **après un
    ajout, le `PUT` suivant envoie la nouvelle `version`**, et un prix du jour ajouté puis le formulaire enregistré sans
-   toucher au prix renvoie le prix ajouté ; proposition de TVA du loyer (`vatTouched`). Le conflit 409 du **`PUT`**
-   (**#1371** : saisie gardée, avis de conflit) n'entre que si le Project Lead retient #1371 (Q3) ; sinon, le
-   comportement actuel (fermeture) reste et `products-page.test.ts` le garde.
-4. **Catalogue (E4)** : colonne Type (libellé ; code inconnu « Autre »), prix d'aujourd'hui ; la marque du prix à venir
-   est dans la fiche (AC-3) ; Vitest.
+   toucher au prix renvoie le prix ajouté ; et encore :
+   - **proposition de TVA du loyer (E5, DP14)** : à la création, « Loyer » choisi sans taux touché → taux à 0 % et
+     avis ; taux déjà choisi (`vatTouched`) → inchangé ; aucun taux à 0 % actif → rien ; **en modification**, un
+     article à 8.1 % passé à « Loyer » garde 8.1 %, sans avis, et le `PUT` envoie 8.1 ;
+   - **droits (DP13)** : `authState` mocké en `Consultation` → ni « Ajouter un prix » ni « Retirer » dans le DOM, le
+     tableau des prix présent ; en `Comptable` et en `Admin` → présents ;
+   - **confirmation (DP13)** : « Retirer » ouvre le dialogue qui nomme l'entrée ; « Annuler » → `removeProductPrice`
+     jamais appelé ; confirmer → appelé une fois, avec l'`id` de l'entrée et la `version` tenue ;
+   - **#881 (DP10)** : `openEdit` d'un article à `0.1250` → champ `0.125` ; `1000.1230` → `1000.123` ; `100.0000` →
+     `100.00` ; `33.3330` → `33.3330` (forme courte ambiguë), et l'enregistrement sans retouche part sans refus du champ ;
+   - **#1371 (DP10)** : `updateProduct` rejette `OPTIMISTIC_LOCK_CONFLICT` → le dialogue reste ouvert, **chaque
+     champ garde la saisie**, `getProduct` est appelé, l'avis montre la valeur concurrente d'un champ qui diffère ;
+     l'enregistrement suivant envoie la `version` relue ; relecture en échec → dialogue ouvert, saisie gardée,
+     message ; le dialogue « Conflit de version » ne s'ouvre pas sur un 409 du `PUT`.
+4. **Catalogue (E4)** : colonne Type (libellé ; code inconnu « Autre »), prix d'aujourd'hui ; **aucune** marque de
+   prix à venir dans le tableau (DP12 : elle est sur la fiche, AC-3) ; Vitest.
 5. **Une facture émise ne change jamais**, vu de l'écran : E2E — facture validée et brouillon montés depuis un article,
    puis un prix rétroactif ajouté sur la fiche → la facture validée et le brouillon rouverts montrent leurs prix
    d'origine, et le brouillon rouvert n'affiche **aucun avis** (E2). Les dates restent dans un exercice ouvert (le
@@ -174,21 +214,29 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
    - N2 le sélecteur reçoit `todayLocal()` au lieu de la date de la facture → AC-2 rouge ;
    - N3 le changement de date réécrit les lignes sans geste → AC-2b (a) rouge ;
    - N4 le bouton Retirer actif sur la dernière entrée → AC-3 rouge ;
-   - N5 le type Loyer écrase un taux déjà choisi → AC-3 rouge ;
+   - N5 à la création, le type Loyer écrase un taux déjà choisi (`vatTouched` ignoré) → AC-3 rouge ;
    - N6 l'avis calculé par un `$effect` sur `date` → AC-2b (e) rouge ;
    - N7 les lignes à prix retapé ne sont pas exclues → AC-2b (c) rouge ;
    - N8 pas de garde de séquence → AC-2b (g) rouge ;
    - N9 « Reprendre » réécrit aussi la description → AC-2b (b) rouge ;
    - N10 le champ prix masqué en modification → AC-3 (DP5) rouge ;
    - N11 l'article tenu par le dialogue n'est pas remplacé après un ajout → AC-3 (`version`) rouge ;
-   - N12 le `PUT` renvoie le code de type inconnu → AC-3 rouge.
+   - N12 le `PUT` renvoie le code de type inconnu → AC-3 rouge ;
+   - N13 la proposition du loyer joue aussi en modification (garde « création seulement » retirée) → AC-3 (DP14) rouge ;
+   - N14 « Ajouter un prix » et « Retirer » affichés quel que soit le rôle → AC-3 (DP13, `Consultation`) rouge ;
+   - N15 « Retirer » appelle `removeProductPrice` sans confirmation → AC-3 (« Annuler ») rouge ;
+   - N16 `openEdit` remis à `fixed.replace(/(\.\d{2})0+$/, '$1')` → AC-3 (#881, `0.1250`) rouge ;
+   - N17 le 409 du `PUT` referme le dialogue (`formOpen = false`) → AC-3 (#1371) rouge.
 10. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`, jointes au Dev Agent
     Record et au prompt de la revue de code) : catalogue avec colonne Type ; fiche d'un article avec historique et
     prix en vigueur marqué ; prix annoncé à une date future rappelé sous le champ prix ; champ prix en modification et
     son aide « vaut à partir d'aujourd'hui » (DP5) ; dialogue d'ajout ; refus de la dernière entrée ; refus de la date
-    déjà portée ; article dont tous les prix sont futurs ; type inconnu affiché « Autre » ; proposition de TVA du
-    loyer ; sélecteur d'articles montrant « prix au <date> » ; ligne de facture reprise au prix de la date ; **avis de
-    DP6** affiché, puis après « Reprendre ces prix », puis écarté ; l'état 409 avec saisie gardée si #1371 est retenu.
+    déjà portée ; dialogue de confirmation du retrait (DP13) ; fiche vue par un utilisateur `Consultation`, sans
+    « Ajouter un prix » ni « Retirer » (DP13) ; article dont tous les prix sont futurs ; type inconnu affiché
+    « Autre » ; proposition de TVA du loyer à la création (DP14) ; prix `0.1250` rouvert en `0.125` (#881) ;
+    sélecteur d'articles montrant « prix au <date> » ; ligne de facture reprise au prix de la date ; **avis de DP6**
+    affiché, puis après « Reprendre ces prix », puis écarté ; le conflit 409 du `PUT`, dialogue ouvert, saisie gardée
+    et valeur concurrente montrée (#1371).
     Les captures de la fiche et de la facture remplacent les `\keshscreenshot` périmés du manuel.
 11. **Manuel FR** (`docs/manual/fr/user-manual.tex`, § *Catalogue produits* l. 1690, *Création d'un produit* l. 1694,
     *Création d'une facture* l. 1724) — **toute règle visible écrite** (règle du Project Lead du 2026-12-01) : le type
@@ -196,13 +244,20 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
     cette date ; avant le premier prix, le premier prix — DP4) ; le prix modifié dans la fiche vaut à partir
     d'aujourd'hui, un prix futur ou passé passe par la section Prix (DP5) ; le prix repris à la **date de la facture**
     au choix de l'article ; changer ensuite la date ne réécrit rien, **un avis propose** de reprendre les prix (DP6),
-    et ses limites : seules les lignes prises au catalogue dans la même saisie et dont le prix n'a pas été retapé, pas
-    à l'ouverture d'un brouillon enregistré, rien sans geste ; l'ajout et le retrait d'un prix, leurs refus (dernière
-    entrée, date déjà portée, article archivé — non modifiable à l'écran —, années 1000 à 9999) ; la proposition de
-    TVA du loyer ; « une facture émise, comme un brouillon, garde ses prix » ; la reprise à la mise à jour (prix daté
-    de la création de l'article, type « autre »). Texte périmé corrigé dans la même passe : l. 1735 (« la ligne ne
-    reste pas liée à lui », à nuancer pour l'avis) ; l. 1698-1704 citent « Code interne » et « Unité », absents du
-    formulaire : corrigés ici (même section). Captures `\keshscreenshot` à jour. PDF non commités. **Seul le manuel
+    et ses limites (DP11, option (a)) : seules les lignes prises au catalogue dans la même saisie et dont le prix n'a
+    pas été retapé ; **une ligne déjà enregistrée ne garde pas son article** : un brouillon enregistré puis rouvert
+    n'offre pas l'avis, et ses prix se reprennent ligne par ligne ; rien sans geste ; l'ajout et le retrait d'un prix,
+    leurs refus (dernière entrée, date déjà portée, article archivé — non modifiable à l'écran —, années 1000 à
+    9999) ; la **confirmation** demandée avant de retirer un prix, et l'absence d'« Ajouter un prix » et de « Retirer »
+    pour un utilisateur en lecture seule (rôle Consultation, DP13) ; le prochain prix annoncé rappelé **sur la fiche**
+    seulement, non dans la liste (DP12) ; la proposition de TVA du loyer, **à la création seulement** — changer le type
+    d'un article existant ne touche pas à son taux (DP14) ; le prix rouvert dans la fiche sous sa forme la plus courte,
+    sauf s'il se lirait ambigu (`33.3330` ; #881, même phrase que pour la ligne de facture, l. 1735) ; un conflit de
+    modification garde la saisie, montre la valeur enregistrée ailleurs et laisse choisir (#1371) ; « une facture
+    émise, comme un brouillon, garde ses prix » ; la reprise à la mise à jour (prix daté de la création de l'article,
+    type « autre »). Texte périmé corrigé dans la même passe : l. 1735 (« la ligne ne reste pas liée à lui », à
+    nuancer pour l'avis) ; l. 1698-1704 citent « Code interne » et « Unité », absents du formulaire : corrigés ici
+    (même section). Captures `\keshscreenshot` à jour. PDF non commités. **Seul le manuel
     FR** (DP9) ; DE, IT, EN plus tard.
 12. **Gates** : frontend (`npm run check`, `lint-i18n-ownership`, `test:unit`, `build`), Rust (les catalogues
     `kesh-i18n` changent : `cargo test -p kesh-i18n` et le gate complet au push), **E2E complet** en local avant tout
@@ -225,7 +280,7 @@ Aucun crate serveur (`kesh-i18n` ne change que par ses catalogues `.ftl`). Borne
       - `origin/epic/73-corrections-suite` et les stories 75-3 et 75-4 touchent `user-manual.tex` hors des sections du
         catalogue (l. 1690-1735) ;
       - tests neufs dans des `describe` à part, en fin de fichier ; `sitesTotal` recompté après la reprise ;
-      P3/P4 retenues par le Project Lead (Q3 : #881, #1371, #1340 pour le seul site des articles) ; Change Log.
+      P3/P4 retenues par le Project Lead (DP10 : **#881** et **#1371** ; #1340 non retenue) ; Change Log.
 - [ ] T1 — test rouge (AC-8).
 - [ ] T2 — types et client API (AC-1).
 - [ ] T3 — sélecteur et formulaire de facture, avis de DP6 (AC-2, AC-2b).
@@ -247,8 +302,12 @@ local* (`KESH_COOKIE_SECURE=false`, `KESH_TEST_MODE=true` des deux côtés, `LAN
 
 Le contrat récurrent et la date de **période** (70-2, 70-3 : la période facturée, non la date de la facture, y fixe le
 prix). Le prix propre au contrat (D7). Le lien persistant d'une ligne de facture à son article (colonne
-`invoice_lines.product_id`), qui étendrait l'avis de DP6 aux brouillons rouverts (Q4). Un compte de produits proposé
-selon le type (DP8). Les manuels DE, IT, EN (DP9).
+`invoice_lines.product_id`), qui étendrait l'avis de DP6 aux brouillons rouverts : à étudier avec la 70-2 (DP11). Un
+compte de produits proposé selon le type (DP8). Les manuels DE, IT, EN (DP9). **#1340** (champs coupés en silence par
+`maxlength`, dont la description d'un article) : non retenue (DP10), elle couvre plusieurs écrans et se scindera plus
+tard ; le `maxlength={1000}` de la description (l. 707) reste tel quel. Les droits des autres gestes de la page
+(« Nouveau produit », « Modifier », « Archiver », offerts aujourd'hui à tout rôle, le serveur refusant) : DP13 ne vise
+que les deux boutons de la section des prix.
 
 ### References
 
@@ -265,22 +324,26 @@ selon le type (DP8). Les manuels DE, IT, EN (DP9).
 - **Q2** — le prix ne se modifie plus dans le formulaire d'un article existant, seulement par la section des prix
   (E3). D'accord ? → **tranchée : DP5** (le prix de la fiche reste modifiable et vaut à partir d'aujourd'hui ; un prix
   futur ou passé passe par la section des prix datés).
+*Toutes tranchées le 2026-12-02 : § Décisions du Project Lead (2026-12-02) ci-dessous.*
+
 - **Q3** — P3/P4 du même écran à retenir : #881, #1371, et le site des articles de #1340 (à scinder d'abord). →
-  **ouverte** (non tranchée le 2026-12-02).
+  **tranchée : DP10** (#881 et #1371 retenues ; #1340 non).
 - **Q4 (validation P1)** — **limite de DP6** : la ligne de facture ne garde pas l'article côté serveur ; l'avis ne vaut
   donc que pour les lignes prises au catalogue dans la même saisie. Le cas d'usage « préparer en décembre la facture
   de janvier » passe souvent par un brouillon enregistré, rouvert, puis redaté : l'avis n'y apparaît pas. Options :
   (a) l'assumer et l'écrire au manuel (retenu par la fiche en attendant) ; (b) retrouver l'article à la réouverture
   par la description égale au nom, unique dans la société — fragile ; (c) persister `invoice_lines.product_id`
   (migration additive, à rapprocher de celle de la 70-2, D11). Recommandation : (a) ici, (c) à étudier avec la 70-2.
+  → **tranchée : DP11** (option (a)).
 - **Q5 (validation P1)** — la marque « nouveau prix le <date> » au **tableau** du catalogue demanderait un champ
   `nextPriceDate` / `nextUnitPrice` dans la liste de la 70-1a ; la fiche la réserve à la fiche de l'article (E4).
-  La voulez-vous au tableau ?
+  La voulez-vous au tableau ? → **tranchée : DP12** (fiche de l'article seulement).
 - **Q6 (validation P1)** — **droits** : la page des articles ne lit aucun rôle ; faut-il masquer « Ajouter un prix » et
-  « Retirer » à un Lecteur (le serveur refuse déjà) ? Et une **confirmation** avant « Retirer » ?
+  « Retirer » à un utilisateur en lecture seule (le serveur refuse déjà) ? Et une **confirmation** avant « Retirer » ?
+  → **tranchée : DP13** (masqués ; confirmation).
 - **Q7 (validation P1)** — **E5 sur un article existant** : choisir « Loyer » propose 0 % même si l'article portait un
   autre taux enregistré (le changement de type est un geste, l'avis le montre). Ou la proposition se limite-t-elle à
-  la création ?
+  la création ? → **tranchée : DP14** (création seulement).
 
 ## Décisions du Project Lead (2026-12-02)
 
@@ -297,15 +360,37 @@ d'epic, D9 à D11). Les mêmes figurent à la fiche 70-1a.
 - **DP8 — Aucun compte de produits n'est proposé selon le type de produit.**
 - **DP9 — Seul le manuel FR se met à jour dans ces stories** ; les traductions DE, IT et EN viennent plus tard.
 
+Décisions du Project Lead du **2026-12-02** sur les questions Q3 à Q7 de la validation P1, inscrites telles quelles
+(numérotées DP10 à DP14 à la suite) :
+
+- **DP10 (Q3) — La 70-1b retient #881** (le prix d'un article qui perd ses zéros de fin) **et #1371** (un conflit 409
+  qui ferme le formulaire de l'article et perd la saisie). **#1340 n'est pas retenue** : elle couvre plusieurs écrans
+  et se scindera plus tard. (E3, AC-3.)
+- **DP11 (Q4) — Option (a).** La limite de l'avis de DP6 s'écrit au manuel : une ligne déjà enregistrée ne garde pas
+  son article. L'option (c), la colonne `invoice_lines.product_id`, est à étudier avec la 70-2 (noté au fichier
+  d'epic). (E2, AC-11.)
+- **DP12 (Q5) — La marque « nouveau prix le <date> » figure sur la fiche de l'article seulement**, pas dans le tableau
+  du catalogue. (E3, E4, AC-4.)
+- **DP13 (Q6) — « Ajouter un prix » et « Retirer » sont masqués pour un utilisateur en lecture seule**, et une
+  **confirmation** est demandée avant « Retirer ». (E3, AC-3.)
+- **DP14 (Q7) — La proposition d'un taux de 0 % pour « Loyer » ne se fait qu'à la création d'un article.** Sur un
+  article existant, changer le type ne touche pas au taux. (E5, AC-3.)
+
 ## Notes de version
 
 - La fiche d'un article montre son **type** et ses **prix datés** ; on y annonce un nouveau prix à une date future.
 - Une ligne de facture reprise du catalogue prend **le prix en vigueur à la date de la facture** ; changer la date
   ensuite ne modifie pas les lignes déjà saisies, mais un avis propose de reprendre les prix du catalogue à la
-  nouvelle date (pour les lignes prises au catalogue pendant la même saisie).
+  nouvelle date (pour les lignes prises au catalogue pendant la même saisie ; un brouillon enregistré puis rouvert ne
+  le propose pas).
 - Le prix modifié dans la fiche d'un article vaut à partir d'aujourd'hui ; un prix futur ou passé se saisit dans la
-  section des prix datés.
+  section des prix datés. Retirer un prix demande une confirmation ; un utilisateur en lecture seule ne voit ni
+  « Ajouter un prix » ni « Retirer ».
+- Choisir le type « Loyer » à la création d'un article propose la TVA à 0 %.
 - Les factures émises et les brouillons gardent leurs prix.
+- Corrigé : le prix d'un article se rouvre sous sa forme la plus courte (`0.1250` → `0.125`), sauf s'il se lirait
+  ambigu (#881) ; un conflit de modification d'un article ne ferme plus le formulaire et ne perd plus la saisie
+  (#1371).
 
 ## Change Log
 
@@ -315,6 +400,11 @@ d'epic, D9 à D11). Les mêmes figurent à la fiche 70-1a.
 - 2026-12-02 — validation P1 (Sonnet, contexte frais, adversariale) : 0 CRITICAL, 4 HIGH, 9 MEDIUM, 5 LOW ; tous
   remédiés dans la fiche (§ Validation P1) ; quatre questions neuves au Project Lead (Q4 à Q7) ; Q3 reste ouverte.
   Statut maintenu `drafted` : une passe P2 complète est requise (Opus), et AC-3 dépend de Q3.
+- 2026-12-02 — décisions du Project Lead sur Q3 à Q7 inscrites (DP10 à DP14) : #881 et #1371 retenues, #1340 non
+  (DP10) ; limite de DP6 au manuel (DP11) ; marque du prochain prix sur la fiche seule (DP12) ; boutons des prix
+  masqués en lecture seule et confirmation du retrait (DP13) ; proposition du loyer à la création seule (DP14).
+  Réécrits : E2, E3, E4, E5, AC-3, AC-4, AC-9 (N5 ; N13 à N17 neuves), AC-10, AC-11, T0, hors périmètre, notes de
+  version.
 
 ## Validation P1
 

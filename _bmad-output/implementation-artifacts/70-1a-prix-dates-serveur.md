@@ -109,7 +109,8 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
   `PRODUCT_TYPE_UNKNOWN`) ; **à la lecture**, un code inconnu (écrit par une version plus récente, puis retour en
   arrière) passe **tel quel**, sans erreur, et se lit « autre » à l'écran (70-1b). Valeur proposée portée par le type
   dans cette story : la **TVA à 0 %** pour `rent` (art. 21 LTVA, loyer exclu sauf option) — une **proposition** au
-  formulaire (70-1b), jamais une valeur imposée ni recopiée d'office. **Aucun compte de produits n'est proposé selon le
+  formulaire de **création** d'un article seulement (70-1b, DP14), jamais une valeur imposée ni recopiée d'office ; le
+  serveur ne l'applique jamais lui-même (ni à la création, ni au `PUT` qui change le type). **Aucun compte de produits n'est proposé selon le
   type** (DP8).
 - **F8 — la liste des produits dit le prix à une date.** `GET /api/v1/products` gagne le paramètre facultatif
   `priceDate=AAAA-MM-JJ` : chaque `unitPrice` y est le prix **en vigueur à cette date** (F2) ; sans lui, à la date du
@@ -122,7 +123,8 @@ messages d'erreur, libellés d'audit, dans les quatre locales). Aucun domaine du
   toute date reçue. **Pour l'avis de DP6** (70-1b), l'écran lit le prix d'un article à la nouvelle date par
   `GET /api/v1/products/{id}?priceDate=`, un appel par article distinct ; la 70-1a ne persiste **pas** l'article dans
   la ligne de facture (aucune colonne `invoice_lines.product_id`, F6) : l'avis porte sur les lignes dont l'écran
-  connaît l'article (fiche 70-1b, E2). L'historique se lit par `GET /api/v1/products/{id}/prices`
+  connaît l'article (fiche 70-1b, E2) ; limite assumée et écrite au manuel de l'utilisateur (DP11, option (a)), la
+  colonne étant à étudier avec la 70-2. L'historique se lit par `GET /api/v1/products/{id}/prices`
   (trié par date croissante ; chaque entrée `{ id, validFrom, unitPrice }`, l'`id` servant au retrait). Les types se lisent par `GET /api/v1/product-types` (code et TVA proposée), pour que le
   frontend n'en tienne pas une seconde liste.
 
@@ -438,9 +440,23 @@ d'epic, D9 à D11).
   fiche 70-1b, E2.)
 - **DP7 — La colonne `products.unit_price` reste.** Son retrait, une migration breaking, est tracé par l'issue
   **#1833**. (F1, Q2.)
-- **DP8 — Aucun compte de produits n'est proposé selon le type de produit.** (F7, Q3 ; la mention « compte de produit »
-  de D6 au fichier d'epic ne vaut plus.)
+- **DP8 — Aucun compte de produits n'est proposé selon le type de produit.** (F7, Q3 ; D6 du fichier d'epic mise en
+  accord le 2026-12-02.)
 - **DP9 — Seul le manuel FR se met à jour dans ces stories** ; les traductions DE, IT et EN viennent plus tard. (Q4.)
+
+Décisions du Project Lead du **2026-12-02** sur les questions Q3 à Q7 de la validation P1 de la **70-1b** (texte
+entier à la fiche 70-1b, DP10 à DP14) ; celles qui touchent cette fiche :
+
+- **DP11 (Q4) — Option (a)** : la ligne de facture ne garde pas son article ; la limite de l'avis de DP6 s'écrit au
+  manuel de l'utilisateur (70-1b). La 70-1a ne crée **pas** `invoice_lines.product_id` (option (c), à étudier avec la
+  70-2, noté au fichier d'epic). F6 et F8 inchangés.
+- **DP13 (Q6)** — « Ajouter un prix » et « Retirer » masqués à l'écran pour un utilisateur en lecture seule ; côté
+  serveur, rien de neuf : les routes d'écriture des prix sont sous `comptable_routes` (AC-10), qui refusent déjà le
+  rôle `Consultation`.
+- **DP14 (Q7)** — la proposition de TVA à 0 % du loyer ne se fait qu'à la **création** d'un article (F7) ;
+  `GET /api/v1/product-types` rend toujours `proposedVatRate`, c'est l'écran qui la limite.
+- DP10 (#881, #1371) et DP12 (marque du prochain prix sur la fiche seule) ne concernent que les écrans (70-1b) ; la
+  liste de la 70-1a ne gagne aucun champ de prochain prix.
 
 ## Notes de version
 
@@ -472,6 +488,8 @@ d'epic, D9 à D11).
   remédiés dans la fiche (§ Validation P1). Statut maintenu `drafted` : une passe P2 complète est requise (Opus).
 - 2026-12-02 — suite de la validation P1 de la 70-1b (H3, M2) : F8 précise le sens de `priceDate` (date demandée) et
   la forme d'une entrée de l'historique (`{ id, validFrom, unitPrice }`).
+- 2026-12-02 — décisions du Project Lead sur les questions de la 70-1b inscrites (DP11, DP13, DP14 pour cette fiche) :
+  F7 (proposition du loyer à la création seule), F8 (limite de DP6 au manuel), DP8 (D6 de l'epic mise en accord).
 
 ## Validation P1
 
