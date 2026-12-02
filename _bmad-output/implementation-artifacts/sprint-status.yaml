@@ -1426,7 +1426,7 @@ development_status:
   epic-76: backlog
   76-1-roles-page-utilisateurs: backlog  # #1818
   76-2-mcp-instructions: backlog  # #803
-  76-3-mcp-401-id: review  # 2026-12-02 développée (dev-story) ; fiche créée ; #805 (P3) : 401 JSON-RPC à "id": null, application/json (D1 révisée du 2026-12-02) ; validations P1, P2 puis P3 (0 finding au-dessus de LOW)
+  76-3-mcp-401-id: done  # 2026-12-02 close, gate idefix vert ; 2026-12-02 développée (dev-story) ; fiche créée ; #805 (P3) : 401 JSON-RPC à "id": null, application/json (D1 révisée du 2026-12-02) ; validations P1, P2 puis P3 (0 finding au-dessus de LOW)
   76-4-manuel-restauration: backlog  # #709
   76-5-taux-tva-fournisseur: backlog  # #826
   76-6-refus-description: backlog  # #763
