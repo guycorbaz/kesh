@@ -1783,9 +1783,10 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item Un champ client vidé puis quitté réaffiche le client retenu. % R013
     \item Dans les filtres des listes de factures et de l'échéancier, un texte non choisi s'abandonne en quittant le champ. % R014
     \item Un client absent se crée d'abord au \emph{Carnet d'adresses}. Un contact archivé n'est pas proposé. % R015
-    \item La date de facture est par défaut celle du jour. L'échéance, modifiable, suit les conditions du client. % R016 % R017
-    \item Kesh refuse une échéance antérieure à la date de facture. Une facture porte de 1 à 200 lignes. % R018 % R019
-    \item La QR-facture porte toujours le compte bancaire principal (\S\ref{sec:comptes-bancaires})~: le formulaire n'en demande pas. % R020
+    \item La date de facture est par défaut celle du jour. % R016
+    \item L'échéance, modifiable, suit les conditions du client. Kesh refuse une échéance antérieure à la date de facture. % R017 % R018
+    \item Une facture porte de 1 à 200 lignes. % R019
+    \item La QR-facture porte toujours le compte bancaire principal (case \emph{Compte principal}, \S\ref{sec:comptes-bancaires})~: le formulaire n'en demande pas. % R020
     \item Le numéro s'attribue à la validation (\S\ref{sec:numerotation-factures}). % R021
     \item \emph{Conditions de paiement}~: 255 caractères au plus. Vide, le champ reprend celles du client choisi. % R417
     \item Le PDF les imprime sous les lignes, après «~Conditions de paiement~». Un champ vide n'imprime rien. % R418
@@ -1857,9 +1858,9 @@ Saisissez le prix, par exemple \texttt{1'250.50}, puis choisissez le taux.
 \keshregles
 
 \begin{itemize}
-    \item Le prix admet un point ou une virgule décimale, quatre décimales au plus, et l'apostrophe des milliers. % R036
+    \item Le prix admet un point ou une virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'250}). % R036
     \item La quantité n'est pas soumise à cette lecture. % R042
-    \item Un prix enregistré ambigu au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}). Un autre, au plus court avec deux décimales au moins (\texttt{0.125}, \texttt{100.00}). % R040 % R041
+    \item Un prix enregistré ambigu au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}). Un autre se rouvre au plus court, avec deux décimales au moins (\texttt{0.125}, \texttt{100.00}). % R040 % R041
     \item Une ligne au taux désactivé affiche ce taux suivi de \emph{(désactivé)}. % R043
     \item L'écran \emph{Taux de TVA} n'offre \emph{Changer le taux} et \emph{Désactiver} que pour un taux actif~; il ne réactive pas. % R045
 \end{itemize}
@@ -1867,8 +1868,8 @@ Saisissez le prix, par exemple \texttt{1'250.50}, puis choisissez le taux.
 \begin{keshrefus}
     un prix ambigu, \texttt{1.250} & mille deux cent cinquante, ou un franc vingt-cinq~? & écrivez \texttt{1'250} ou \texttt{1.2500} \\ % R038
     un exposant (\texttt{1e3}), \texttt{.5}, \texttt{5.}, un signe & Kesh ne les lit pas & écrivez le prix en chiffres \\ % R037
-    l'enregistrement, prix ambigu ou illisible & le message nomme la ligne & corrigez le prix \\ % R039
-    l'enregistrement, taux inactif & seuls les taux actifs s'appliquent~; le message nomme la ligne & choisissez un taux actif \\ % R044
+    l'enregistrement, prix ambigu ou illisible & Kesh ne sait pas quel prix facturer & corrigez le prix de la ligne que nomme le message \\ % R039
+    l'enregistrement, taux inactif & un taux désactivé ne s'applique plus & choisissez un taux actif pour la ligne que nomme le message \\ % R044
 \end{keshrefus}
 
 %%── 6 ──
@@ -1936,10 +1937,12 @@ Un compte qui a changé de type peut aussi reprendre son type d'origine au plan 
 \keshregles
 
 \begin{itemize}
-    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} valident une facture. Seul l'\emph{Administrateur} modifie les comptes désignés. % R060 % R074
-    \item La validation exige un compte de créance et un compte de produit par défaut désignés. % R061
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} valident une facture. % R060
+    \item Seul l'\emph{Administrateur} modifie les comptes désignés. % R074
+    \item La validation exige un compte de créance et un compte de produit par défaut, désignés dans \emph{Administration} → \emph{Facturation}. % R061
     \item Le compte de produit de chaque ligne est actif, imputable et de type produit. % R063
-    \item Le compte de créance désigné est un compte d'actif, le compte de TVA due un compte de passif. Celui-ci n'est contrôlé que s'il y a de la TVA. % R067 % R071
+    \item Le compte de créance désigné est un compte d'actif. % R067
+    \item Le compte de TVA due désigné est un compte de passif. Kesh ne le contrôle que s'il y a de la TVA. % R071
     \item Un compte qui porte des sous-comptes n'est pas imputable~: Kesh refuse d'en créer sous un compte désigné. % R066
     \item Le message d'un refus de type nomme chaque compte, son réglage, son type et le type attendu. Par exemple~: «~Le compte 1100, désigné comme compte créance client dans Administration → Facturation, est un compte de passif~; ce réglage demande un compte d'actif.~» % R069 % R070
     \item \emph{Administration} → \emph{Facturation} refuse un compte du mauvais type et nomme un seul champ fautif à la fois. % R072
@@ -1948,10 +1951,10 @@ Un compte qui a changé de type peut aussi reprendre son type d'origine au plan 
 \end{itemize}
 
 \begin{keshrefus}
-    un total nul & il n'y a rien à réclamer & ajoutez une ligne chiffrée \\ % R062
+    un total nul & il n'y a rien à réclamer & ajoutez au moins une ligne avec un prix unitaire supérieur à zéro \\ % R062
     un compte analytique archivé & il n'est plus en usage & changez ou retirez le compte analytique \\ % R064
-    un compte désigné devenu non imputable & le message le nomme~; la facture reste brouillon & désignez un compte imputable \\ % R065
-    un compte désigné qui a changé de type & Kesh n'écrit rien et n'attribue aucun numéro & désignez un compte du bon type \\ % R068
+    un compte désigné devenu non imputable & un compte non imputable ne reçoit aucune écriture & la facture reste brouillon~: désignez un compte imputable à la place de celui que nomme le message \\ % R065
+    un compte désigné qui a changé de type & l'écriture tomberait sur un compte de la mauvaise nature & rien n'est écrit ni numéroté~: désignez un compte du bon type \\ % R068
 \end{keshrefus}
 
 %%── 9 ──
@@ -1973,7 +1976,8 @@ Selon l'usage suisse, la validation arrondit le total à 5~centimes~: 123.44 dev
 
 \begin{itemize}
     \item La case est cochée par défaut. % R076
-    \item La fiche et le PDF portent une ligne \emph{Arrondi} entre la TVA et le total, avec l'écart signé (+0.01, -0.02). La QR-facture porte le montant arrondi. % R077 % R078
+    \item La fiche et le PDF portent une ligne \emph{Arrondi} entre la TVA et le total, avec l'écart signé (+0.01, -0.02). % R077
+    \item La QR-facture porte le montant arrondi. % R078
     \item Un brouillon montre \emph{Arrondi (estimé)} et un total estimé. La validation fige l'arrondi, que le réglage ne change plus. % R079 % R080
     \item Un avoir reprend l'arrondi de la facture et l'annule. % R081
     \item Sans compte de différences d'arrondi, une facture au total pas déjà rond ne se valide pas. % R082
@@ -1994,10 +1998,11 @@ Dans \emph{Administration} → \emph{Facturation}, section \emph{Montant minimum
 \begin{itemize}
     \item Kesh compare le seuil au total payé par le client, arrondi compris. % R083
     \item Kesh refuse de valider sous le seuil. Le message donne le total et le seuil. Un total égal passe. % R084 % R085
-    \item Le brouillon reste enregistrable. Les avoirs ne sont pas soumis au seuil. % R086 % R088
+    \item Sous le seuil, le brouillon reste enregistrable. % R086
+    \item Les avoirs ne sont pas soumis au seuil. % R088
     \item Un seuil vide, le défaut, n'impose aucun minimum. % R087
     \item Le seuil, positif, se lit comme le montant d'une écriture, deux décimales au plus. % R089
-    \item Kesh refuse \texttt{1.250}, ambigu~: écrivez \texttt{1'250} ou \texttt{1.25}. Le message s'affiche sous le champ, \emph{Enregistrer} reste inactif. Avant la version 0.19.1, \texttt{1.250} valait un franc vingt-cinq~: relisez un tel seuil. % R090
+    \item Kesh refuse \texttt{1.250}, ambigu~: écrivez \texttt{1'250} ou \texttt{1.25}. Le message s'affiche sous le champ, \emph{Enregistrer} reste inactif. Avant la version 0.19.1, \texttt{1.250} valait un franc vingt-cinq, sans avertissement~: relisez un tel seuil. % R090
 \end{itemize}
 
 %%── 11 ──
@@ -2064,8 +2069,8 @@ Dans \emph{Paramètres}, section \emph{Organisation}, cliquez sur \emph{Modifier
 \end{tabularx}
 
 \begin{keshrefus}
-    un champ trop long & le message nomme le champ et le nombre de caractères saisis~; rien n'est coupé & raccourcissez la saisie, restée à l'écran \\ % R109 % R110
-    un caractère que la QR-facture n'admet pas & le message nomme le champ et le caractère & remplacez le caractère \\ % R111
+    un champ trop long, sans le couper & la QR-facture borne la longueur de chaque champ & raccourcissez le champ que nomme le message, avec le nombre de caractères saisis~; votre saisie reste à l'écran \\ % R109 % R110
+    un caractère que la QR-facture n'admet pas & la QR-facture n'admet qu'un jeu de caractères restreint & remplacez le caractère que nomme le message, dans le champ qu'il nomme \\ % R111
     un nom vide & le nom s'imprime sur chaque document & saisissez le nom \\ % R113
     un pays inconnu, même inchangé & seul un code ISO connu est admis & corrigez le pays \\ % R115
 \end{keshrefus}
@@ -2155,11 +2160,13 @@ Dans \emph{Administration} → \emph{Facturation}, saisissez le format des factu
     \item Le texte admet les lettres de A à Z sans accent, les chiffres, l'espace, la tabulation et \texttt{- \_ / . \# :}. Ni le mois ni la société n'entrent dans le format. % R146 % R147
     \item Le compteur est obligatoire~: la page refuse \texttt{F-\{YEAR\}}. Un format sans compteur déjà enregistré reste, avec un avertissement, sans bloquer les autres paramètres. % R148 % R149
     \item Le format des avoirs, par défaut \texttt{AV-\{YEAR\}-\{SEQ:04\}}, suit les mêmes règles. % R150
-    \item Un nouveau format ne change pas les numéros attribués. Le compteur repart à 1 à chaque exercice. % R151 % R152
+    \item Un nouveau format ne change pas les numéros attribués. % R151
+    \item Le compteur repart à 1 à chaque exercice. % R152
     \item Un numéro sert une fois dans la société, et Kesh n'impose que le compteur. Distinguez donc les exercices par \texttt{\{FY\}}, ou par \texttt{\{YEAR\}} s'ils ne commencent jamais la même année. % R153
     \item Kesh refuse un numéro impossible~: plus de 64 octets, une accolade dans le nom de l'exercice, ou déjà attribué. Aucun numéro n'est consommé~; la facture reste brouillon. % R154 % R155
     \item Pour les 64 octets, une lettre accentuée compte deux octets, «~€~» trois, un émoji quatre. % R156
-    \item Il en va de même pour créer un avoir. Le message nomme le format, l'exercice et la cause, et demande à un administrateur de corriger le format. % R157 % R158
+    \item Kesh refuse aussi de créer un avoir dont il ne peut pas produire le numéro. Le message nomme le format, l'exercice et la cause. % R157
+    \item Le message d'un tel refus, facture ou avoir, demande à un administrateur de corriger le format dans \emph{Administration} → \emph{Facturation}. % R158
     \item Les numéros s'attribuent dans l'ordre et ne se réattribuent jamais (CO art. 957a). Supprimer un brouillon numéroté laisse un trou. % R159 % R160
     \item Deux validations simultanées reçoivent deux numéros distincts~: le compteur est verrouillé et la base refuse un doublon. % R161
 \end{itemize}
@@ -2250,7 +2257,8 @@ Pour payer sur papier, le débiteur la découpe le long des lignes pointillées.
     \item Une ligne vide ne s'imprime pas~; une ligne trop longue se coupe entre deux mots. Kesh mesure chaque lettre~: rien ne déborde sur la marge ou le code QR. % R191 % R193
     \item Le reçu porte aussi la référence, s'il y en a une. % R192
     \item \emph{Payable par} s'imprime au reçu sous la référence, à droite sous les informations supplémentaires. % R194
-    \item Le montant est à la même hauteur des deux côtés. Un espace libre de 5~mm entoure le code QR. % R195 % R196
+    \item Le montant est à la même hauteur des deux côtés. % R195
+    \item Un espace libre de 5~mm entoure le code QR. % R196
     \item Un message long se coupe sur plusieurs lignes, puis, faute de place, se raccourcit par «~...~». % R197
     \item Au reçu, des adresses trop longues perdent ensemble rue et numéro, puis ne gardent que nom et localité, raccourcis par «~...~». % R198 % R199
     \item À droite, faute de place, le message et chaque ligne d'adresse tiennent sur une ligne, raccourcis de même. % R200
@@ -2315,7 +2323,7 @@ Kesh envoie une facture validée à votre client, sans votre messagerie, avec le
 \keshregles
 
 \begin{itemize}
-    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} envoient une facture. Seul l'\emph{Administrateur} modifie l'adresse de réponse. % R227 % R243
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} envoient une facture. % R227
     \item Le bouton n'existe que sur une facture validée. Une facture annulée ne s'envoie plus. % R228
     \item Le destinataire, affiché mais verrouillé, est l'e-mail de la fiche du contact~: pour une autre adresse, modifiez la fiche. Un contact sans e-mail ou archivé ne reçoit rien. % R229 % R230
     \item L'objet et le message sont pré-remplis dans la langue de correspondance du client (\S\ref{sec:langue-civilite}). Ce que vous voyez part~; Kesh refuse un objet ou un message vide. % R231 % R232
@@ -2327,6 +2335,7 @@ Kesh envoie une facture validée à votre client, sans votre messagerie, avec le
     \item Kesh limite le nombre d'envois dans un court délai. % R240
     \item Un bouton grisé signale un envoi non configuré (\texttt{KESH\_SMTP\_*}~; manuel d'administration, «~Envoi de factures par e-mail~»). % R241
     \item L'adresse de réponse est l'e-mail de la société (\S\ref{sec:coordonnees-emetteur}). % R242
+    \item Seul l'\emph{Administrateur} modifie l'adresse de réponse. % R243
 \end{itemize}
 
 \begin{keshtip}
@@ -2351,7 +2360,8 @@ Un modèle fixe, par langue, l'objet et le corps des e-mails de facture et de ra
 \keshregles
 
 \begin{itemize}
-    \item Seul un \emph{Administrateur} modifie les modèles. Chaque langue a un modèle par défaut. % R244 % R245
+    \item Seul un \emph{Administrateur} modifie les modèles. % R244
+    \item Chaque langue a un modèle par défaut. % R245
     \item Kesh refuse un modèle à variable inconnue, ou à objet ou corps vide. % R246
 \end{itemize}
 
@@ -2413,7 +2423,9 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
 
 \begin{itemize}
     \item Une facture est en retard dès le lendemain de son échéance, au jour de Zurich, même la nuit (\S\ref{sec:date-du-jour}). % R258
-    \item Chaque ligne montre le total TVA comprise et le reste dû, que l'export CSV reprend. Les totaux du haut additionnent les restes dus. % R259 % R261 % R263
+    \item Chaque ligne montre le total TVA comprise et le reste dû. % R259
+    \item L'export CSV porte la même colonne \emph{Reste dû}. % R263
+    \item Les totaux du haut additionnent les restes dus. % R261
     \item Une facture réglée en partie porte le statut \emph{Partiellement payée}. % R260
     \item \emph{Régler} ouvre le dialogue de règlement, pré-rempli au reste dû, modifiable pour un acompte. % R262
     \item Une facture aux rappels suspendus reste dans l'échéancier. % R264
@@ -2440,7 +2452,7 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
 
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} enregistrent un règlement. % R265
-    \item Le montant se lit comme celui d'une écriture, deux décimales au plus, zéros de fin non comptés (\texttt{10.0100} passe). % R266 % R267
+    \item Le montant se lit comme celui d'une écriture (\texttt{1'250}), deux décimales au plus, zéros de fin non comptés (\texttt{10.0100} passe). % R266 % R267
     \item Un règlement partiel laisse la facture validée, avec son reste dû~; à zéro, elle est payée. % R271
     \item Une facture au total de plus de deux décimales se règle au reste dû arrondi au centime, que le dialogue propose. % R272
     \item Payer 10.01 une facture de 10.0050 la solde~: l'écart, un demi-centime au plus, va au compte de différences d'arrondi. % R273
@@ -2453,12 +2465,12 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
 \begin{keshrefus}
     \texttt{10.000}, \texttt{1.250} & ambigus & écrivez \texttt{10.00}, \texttt{10'000}, \texttt{1'250} ou \texttt{1.25} \\ % R268
     un exposant (\texttt{1e3}), plus de quatre décimales écrites & illisibles & écrivez le montant en chiffres \\ % R269
-    un montant nul, négatif ou au-delà du reste dû & pas de trop-perçu & saisissez au plus le reste dû \\ % R270
+    un montant nul ou négatif, ou au-delà du reste dû & nul ou négatif, il ne règle rien~; au-delà, ce serait un trop-perçu & saisissez un montant positif, au plus le reste dû \\ % R270
     l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte~; un acompte passe toujours \\ % R274
-    un compte bancaire archivé ou clos & non proposé, refusé par l'API & choisissez un compte actif \\ % R275
+    un compte bancaire archivé ou clos, que le dialogue ne propose pas & il ne reçoit plus d'écriture & choisissez un compte actif \\ % R275
     pour contrepartie le compte débiteurs, ou un compte bancaire qui lui est lié & l'écriture serait nulle & changez de contrepartie, ou reliez le compte bancaire à son compte de banque \\ % R278 % R280
-    un compte de différences d'arrondi qui est le compte débiteurs & idem & un administrateur en désigne un autre \\ % R281
-    un compte interne inactif, non imputable ou hors francs & inutilisable & choisissez un autre compte \\ % R282
+    un compte de différences d'arrondi qui est le compte débiteurs, seulement s'il y a un écart d'arrondi & l'écart retomberait sur la créance elle-même & un administrateur en désigne un autre dans \emph{Administration} → \emph{Facturation} \\ % R281
+    un compte interne inactif, non imputable ou hors francs & Kesh ne peut pas y passer l'écriture & choisissez un autre compte \\ % R282
     une date hors d'un exercice ouvert & aucun exercice ne la reçoit & changez la date \\ % R283
 \end{keshrefus}
 
@@ -2484,7 +2496,7 @@ Après la relecture de la facture, vérifiez la liste des règlements. Enregistr
 \end{itemize}
 
 %%── 27 ──
-\subsection{Solder le reste}
+\subsection{Solder le reste}\label{sec:solder-reste}
 
 \keshconcept
 
@@ -2503,13 +2515,13 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     \item Sans compte désigné pour la nature, le dialogue le signale. % R296
     \item Le \emph{Reste d'arrondi} n'est proposé que sous 5~centimes. % R297
     \item La liste des règlements montre le solde (\emph{Solde --- escompte accordé}). La fiche distingue \emph{Déjà réglé} et \emph{Soldé}. % R299
-    \item Le reste d'une facture réglée en partie se solde en perte~: elle n'admet plus d'avoir (\S\ref{sec:avoirs}). % R304
+    \item Le reste d'une facture réglée en partie se solde en perte, non par un avoir (\S\ref{sec:avoirs}). % R304
 \end{itemize}
 
 \begin{keshrefus}
-    un compte de nature, d'arrondi ou de TVA due qui est le compte débiteurs & l'écriture serait nulle~; rien ne s'écrit & un administrateur désigne un autre compte \\ % R300 % R301
-    un escompte ou une perte dont le compte \emph{TVA due} a changé de type (sauf part de TVA arrondie nulle) & le message nomme le compte, le réglage et le type attendu & désignez un compte du bon type \\ % R302 % R303
-    une date antérieure à la date de facture & l'API tolère un jour~; le rapprochement ne solde pas & corrigez la date \\ % R422
+    un compte de nature qui est le compte débiteurs, ou un compte d'arrondi ou de TVA due qui l'est, quand le solde s'en sert & l'écriture serait nulle & rien ne s'écrit~: un administrateur désigne un autre compte dans \emph{Administration} → \emph{Facturation} \\ % R300 % R301
+    un escompte ou une perte dont le compte \emph{TVA due} a changé de type (sauf part de TVA arrondie nulle) & la correction de TVA tomberait sur un compte de la mauvaise nature & un administrateur désigne un compte du bon type~; le message nomme le compte, le réglage et le type attendu \\ % R302 % R303
+    une date antérieure à la date de facture (l'API tolère un jour~; le rapprochement ne solde pas) & le solde ne précède pas la créance & corrigez la date \\ % R422
 \end{keshrefus}
 
 %%── 28 ──
@@ -2525,7 +2537,8 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
 \keshregles
 
 \begin{itemize}
-    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} annulent un règlement. Le journal d'audit nomme le geste. % R305 % R307
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} annulent un règlement. % R305
+    \item Le journal d'audit nomme le geste. % R307
     \item La facture n'est plus payée si plus rien ne la solde~; elle reste validée. % R306
     \item Les soldes de la période du règlement changent (contrepartie, débiteurs), pas la TVA~: un règlement n'en porte pas. % R308
     \item Après la fin de l'exercice du règlement, l'annulation ne passe rien dans l'exercice courant. % R309
@@ -2538,9 +2551,9 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
     un exercice clôturé & il ne s'écrit plus & un administrateur rouvre les exercices clôturés jusqu'à celui-ci, du plus récent au plus ancien \\ % R314
     un lettrage figé par une période close & toutes ses lignes sont en période close & voir ci-dessous \\ % R315
     un règlement rapproché d'une transaction bancaire & le rapprochement en dépend & \emph{Annuler le rapprochement} d'abord (\S\ref{sec:annuler-rapprochement}) \\ % R316
-    un compte comptable archivé & le message donne son numéro & réactivez-le \\ % R317
+    un compte comptable archivé & il ne reçoit plus d'écriture & réactivez le compte dont le message donne le numéro \\ % R317
     un compte bancaire clos & il ne s'écrit plus & rouvrez-le \\ % R318
-    une période verrouillée & le message donne la date & un administrateur recule le verrou avant elle (\S\ref{sec:verrou-periode}) \\ % R319
+    une période verrouillée & la période n'admet plus d'écriture & un administrateur recule le verrou avant la date que donne le message (\S\ref{sec:verrou-periode}) \\ % R319
 \end{keshrefus}
 
 Lettrage figé~: prenez sa date la plus récente, en général celle du dernier règlement. Un administrateur recule le verrou avant elle, et rouvre de même son exercice s'il est clôturé ou suivi d'un exercice clôturé. % R320
@@ -2558,7 +2571,8 @@ Rien à faire~: chaque règlement, solde, avoir ou annulation lettre ou délettr
 \keshregles
 
 \begin{itemize}
-    \item Une facture se lettre si ses règlements, le solde de son reste ou son avoir la soldent. La fiche, l'échéancier et les rappels le disent aussi. Un règlement partiel ne lettre rien. % R321 % R322 % R323
+    \item Une facture se lettre si ses règlements, le solde de son reste ou son avoir la soldent. Un règlement partiel ne lettre rien. % R321 % R323
+    \item La fiche, l'échéancier et les rappels disent aussi que la facture est soldée. % R322
     \item Annuler un règlement, un solde ou un rapprochement délettre la facture~: sa créance et ses autres règlements se rouvrent. Le règlement annulé se lettre avec sa contre-passation. % R324 % R325
     \item Kesh ne lettre que si les lignes de la facture au compte débiteurs se soldent au grand livre. % R326
     \item Ne sont donc pas lettrés un avoir d'avant la version 0.13 passé sur un autre compte, ni une facture à la fois créditée et réglée. % R327
@@ -2590,9 +2604,12 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
 \keshregles
 
 \begin{itemize}
-    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent \emph{Rappels}. Seul l'\emph{Administrateur} règle niveaux, délais et frais. % R334 % R335
-    \item Le destinataire est verrouillé, comme pour la facture (\S\ref{sec:envoi-email}). L'e-mail porte un rappel PDF (\S\ref{sec:rappel-reclame}). % R336 % R337
-    \item Un lot compte 20 factures au plus, chacune à son prochain niveau. Son compte-rendu donne réussites et échecs, avec leur motif, le même qu'en envoi seul. % R338 % R339 % R340
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent \emph{Rappels}. % R334
+    \item Seul l'\emph{Administrateur} règle niveaux, délais et frais. % R335
+    \item Le destinataire est verrouillé, comme pour la facture (\S\ref{sec:envoi-email}). % R336
+    \item L'e-mail porte un rappel PDF (\S\ref{sec:rappel-reclame}). % R337
+    \item Un lot compte 20 factures au plus, chacune à son prochain niveau. % R338
+    \item Le compte-rendu du lot donne réussites et échecs, chacun avec son motif, le même qu'en envoi seul. % R339 % R340
     \item Le rappel PDF se produit à chaque envoi, sur les données du moment~: Kesh peut le refuser alors que la fiche montre le PDF figé. % R341
     \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3~; sa date n'est pas future. % R342
     \item Un contact sans e-mail reste visible, badge \emph{sans e-mail}~: rappel manuel seulement. % R343
@@ -2618,12 +2635,14 @@ Si un règlement est arrivé entre-temps, fermez l'aperçu et rouvrez-le~: il re
 \keshregles
 
 \begin{itemize}
-    \item Sans paiement, le rappel réclame le montant total. À frais nuls, le courrier ne parle pas de frais. Un reste dû nul ne se rappelle pas. % R347 % R348 % R357
+    \item Sans paiement, le rappel réclame le montant total. Un reste dû nul ne se rappelle pas. % R347 % R357
+    \item À frais nuls, le courrier ne parle pas de frais. % R348
     \item Kesh refuse l'envoi si un règlement est enregistré entre l'aperçu et l'envoi~: courrier et QR-facture annonceraient des montants différents. % R349
     \item Le rappel PDF porte son titre et le numéro de la facture. Après un règlement, il montre \emph{Déjà réglé} et \emph{Reste à payer} sous le total. % R350 % R351
     \item Il ne part qu'avec un rappel par e-mail. % R356
     \item Les frais ne sont jamais dans la QR-facture~: une ligne à part le dit. % R352
-    \item Le rapprochement bancaire propose la facture contre un paiement du seul reste dû. Ce paiement arrive au plus 30 jours après le dernier rappel, l'échéance ou la date de facture, la plus tardive. Un rappel annulé ne compte pas (\S\ref{sec:algorithme-matching}). % R353 % R354 % R355
+    \item Le rapprochement bancaire propose la facture contre un paiement du seul reste dû. % R353
+    \item Le paiement doit arriver au plus 30 jours après le dernier rappel, l'échéance ou la date de facture, la plus tardive. Un rappel annulé ne compte pas (\S\ref{sec:algorithme-matching}). % R354 % R355
 \end{itemize}
 
 \begin{keshwarning}
@@ -2684,7 +2703,8 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
 
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} créent un avoir. % R368
-    \item L'avoir reprend toutes les lignes, commentaires compris, à la même place. Il reçoit son numéro selon le \emph{Format des avoirs} (\S\ref{sec:numerotation-factures}). % R369 % R370
+    \item L'avoir reprend toutes les lignes, commentaires compris, à la même place. % R369
+    \item L'avoir reçoit son numéro selon le \emph{Format des avoirs} (\S\ref{sec:numerotation-factures}). % R370
     \item L'écriture contre-passe la créance, le produit et la TVA due, une ligne par taux. % R371
     \item Il crédite le compte débiteurs débité par la facture, même si le réglage a changé, et contre-passe l'arrondi sur le compte mouvementé. % R372 % R373
     \item Limite connue~: la TVA se contre-passe sur le compte de TVA due désigné aujourd'hui (\S\ref{sec:avoir-compte-archive}). % R374
@@ -2693,7 +2713,8 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item Sur la fiche, le compte de chaque ligne mène à son grand livre, lignes de la contre-passation surlignées. % R377
     \item Le décompte TVA de la période exclut la TVA de la facture annulée. % R378
     \item L'avoir est total, et unique par facture. % R379 % R380
-    \item Kesh refuse un avoir dès qu'un règlement existe, même partiel~: annulez-le d'abord (\S\ref{sec:annuler-reglement}). Un reste que le client ne paiera pas se solde en perte, sans avoir. % R381 % R382
+    \item Kesh refuse un avoir dès qu'un règlement existe, même partiel~: annulez-le d'abord (\S\ref{sec:annuler-reglement}). % R381
+    \item Un reste que le client ne paiera pas se solde en perte (\S\ref{sec:solder-reste}). % R382
     \item La date de l'avoir tombe dans un exercice ouvert. % R391
 \end{itemize}
 
@@ -2743,7 +2764,8 @@ Dans le brouillon ou la liste des factures, cliquez sur \emph{Supprimer}, puis c
 \keshregles
 
 \begin{itemize}
-    \item Seul un \emph{Administrateur} supprime un brouillon. Une facture validée ou annulée ne se supprime pas. % R392 % R393
+    \item Seul un \emph{Administrateur} supprime un brouillon. % R392
+    \item Une facture validée ou annulée ne se supprime pas. % R393
     \item Un brouillon dévalidé porte déjà un numéro~: le supprimer laisse un trou définitif, que la confirmation nomme. % R394 % R395
     \item Un trou se voit et s'explique~: Kesh ne réattribue jamais un numéro. % R396
     \item Le journal d'audit inscrit la suppression, avec un instantané. % R397
@@ -2764,8 +2786,10 @@ Dans la facture validée, cliquez sur \emph{Dévalider}, lisez les effets rappel
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} dévalident. % R398
     \item En une transaction, l'écriture disparaît et le brouillon revient. Le numéro reste et revient à la revalidation~: le compteur n'avance pas. % R399 % R400
-    \item Le PDF figé se détache~; son empreinte reste au journal d'audit, qui inscrit la dévalidation sous son nom, avec un instantané. % R401 % R402
+    \item Le PDF figé se détache. Son empreinte reste au journal d'audit. % R401
+    \item Le journal d'audit inscrit la dévalidation sous son nom, avec un instantané. % R402
     \item Un brouillon dévalidé ne change pas d'exercice par sa date. % R403
+    \item Chaque refus de dévalider, au tableau, nomme son motif.
 \end{itemize}
 
 \begin{keshrefus}
@@ -2773,15 +2797,14 @@ Dans la facture validée, cliquez sur \emph{Dévalider}, lisez les effets rappel
     une facture réglée, même en partie & le règlement en dépend & annulez-le d'abord (\S\ref{sec:annuler-reglement}) \\ % R405
     une facture créditée par un avoir & l'avoir est déjà la correction & --- \\ % R406
     une facture avec un historique de rappels & ce serait effacer la preuve du recouvrement & --- \\ % R407
-    une facture envoyée par e-mail depuis Kesh & refus définitif & avoir (\S\ref{sec:avoirs}) \\ % R408
-    une écriture rapprochée d'une transaction bancaire & le rapprochement en dépend & --- \\ % R409
-    une écriture d'un exercice clôturé, ou suivi d'un exercice clôturé & son bilan la reprend (\S\ref{sec:exercices-desordre}) & avoir \\ % R410 % R411
+    une facture envoyée par e-mail depuis Kesh, refus définitif & le client l'a reçue & corrigez-la par un avoir (\S\ref{sec:avoirs}) \\ % R408
+    une écriture rapprochée d'une transaction bancaire & le rapprochement en dépend & annulez d'abord le rapprochement (\S\ref{sec:annuler-rapprochement}) \\ % R409
+    une écriture d'un exercice clôturé & l'exercice clôturé la fige & corrigez par un avoir \\ % R410
+    une écriture d'un exercice suivi d'un exercice clôturé & le bilan de l'exercice suivant la reprend (\S\ref{sec:exercices-desordre}) & corrigez par un avoir, ou un administrateur rouvre les exercices clôturés suivants, du plus récent au plus ancien \\ % R411
     une écriture contre-passée & elle est déjà corrigée & --- \\ % R412
-    une écriture en période verrouillée & la période est figée (\S\ref{sec:verrou-periode}) & --- \\ % R413
-    une écriture dont une ligne est lettrée & le lettrage en dépend & --- \\ % R414
+    une écriture en période verrouillée & la période est figée & un administrateur recule le verrou avant la date de l'écriture (\S\ref{sec:verrou-periode}) \\ % R413
+    une écriture dont une ligne est lettrée & le lettrage en dépend & délettrez d'abord l'écriture (\S\ref{sec:lettrage}) \\ % R414
 \end{keshrefus}
-
-Chaque refus nomme son motif.
 
 \begin{keshwarning}
 Kesh ne connaît que ses propres envois. Une facture remise à la main, sur papier ou par votre messagerie, se dévalide~; le document remis reste valable, mais Kesh ne le conserve plus. Préférez l'avoir. % R415

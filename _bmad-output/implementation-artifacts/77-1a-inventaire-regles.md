@@ -547,6 +547,58 @@ renvoie à `sec:coordonnees-emetteur` (R093) plutôt que de redire le champ ; R3
 de `sec:envoi-email` (R229). Les colonnes « Que faire » vides (« — ») marquent un refus dont le texte vérifié ne
 donnait pas de remède (R312, R406, R407, R409, R412, R413, R414) : aucun remède n'y est inventé.
 
+## Remédiation de la revue P4 de la concision (2026-12-02)
+
+Revue P4 : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 9 LOW ; un seul lot. Aucune règle retirée ; les 422 marqueurs restent,
+chacun une fois. Ce relevé remplace, pour l'état courant, la liste des puces fusionnées de la passe de concision.
+
+**Fusions défaites** (guide, point 15 : au plus deux marqueurs, jamais deux sujets ni deux rôles) :
+- les cinq lignes à trois marqueurs : R259 · R263 · R261 ; R321+R323 · R322 ; R338 · R339+R340 ;
+  R347+R357 · R348 ; R353 · R354+R355 ;
+- les fusions à rôles différents : R060 · R074 ; R227 · R243 (R243 rejoint R242, adresse de réponse, en
+  puce à part) ; R244 · R245 ; R305 · R307 ; R334 · R335 ; R392 · R393 ;
+- les fusions à sujets différents : R016 · R017+R018 · R019 ; R067 · R071 ; R077 · R078 ; R086 · R088 ;
+  R151 · R152 ; R157 · R158 ; R195 · R196 ; R336 · R337 ; R369 · R370 ; R381 · R382 ; R401 · R402 ;
+  R410 · R411 (ligne de tableau).
+
+**Puces ou lignes à deux marqueurs restantes (72)** : R007+R008 · R009+R416 · R011+R012 · R017+R018 ·
+R419+R420 · R029+R030 · R033+R034 · R040+R041 · R048+R049 · R053+R054 · R069+R070 · R079+R080 · R084+R085 ·
+R094+R095 · R096+R097 · R099+R101 · R109+R110 (tableau) · R116+R117 · R119+R120 · R124+R125 · R132+R133 ·
+R136+R137 · R140+R141 · R146+R147 · R148+R149 · R154+R155 · R159+R160 · R164+R165 · R167+R168 · R170+R171 ·
+R176+R177 · R180+R181 · R189+R190 · R191+R193 · R198+R199 · R202+R203 · R206+R207 · R208+R209 · R210+R211 ·
+R214+R215 · R218+R219 · R224+R225 · R229+R230 · R231+R232 · R233+R234 · R236+R237 · R254+R255 · R256+R257 ·
+R266+R267 · R278+R280 (tableau) · R287+R289 · R292+R298 · R294+R295 · R300+R301 (tableau) · R302+R303
+(tableau) · R310+R311 · R321+R323 · R324+R325 · R328+R329 · R331+R332 · R339+R340 · R347+R357 · R350+R351 ·
+R354+R355 · R362+R363 · R366+R367 · R372+R373 · R379+R380 · R383+R384 · R385+R386 · R394+R395 · R399+R400.
+Aucune ligne à trois marqueurs.
+
+**Remèdes écrits** (colonnes « — » dont le remède était au catalogue ou au chapitre) :
+- R409 : annulez d'abord le rapprochement (`sec:annuler-rapprochement`) — FTL:47
+  `error-invoice-unvalidate-blocked-matched` ; ERR:6357-6360.
+- R413 : un administrateur recule le verrou avant la date de l'écriture (`sec:verrou-periode`), comme R319.
+- R414 : délettrez d'abord l'écriture (`sec:lettrage`) — FTL:497 `journal-entries-modify-blocked-lettered` ;
+  ERR:5765-5768. Le doc-comment de `invoices::unvalidate` (INV:1611-1614) tient ce refus pour inatteignable
+  par la dévalidation (une facture lettrée a un règlement ou un avoir, refusés avant) ; la ligne reste, le
+  refus étant tenu au même point de passage.
+- R411 : corrigez par un avoir, ou un administrateur rouvre les exercices clôturés suivants, du plus récent
+  au plus ancien — FTL:493 `journal-entries-modify-blocked-later-fiscal-year-closed`, comme R314.
+
+Restent sans remède vérifié : R312, R406, R407, R412.
+
+**Motifs (« Pourquoi ») réécrits** : une raison, jamais le contenu du message, qui passe à « Que faire » :
+R039, R044, R065, R068, R109+R110, R111, R275, R282, R302+R303, R317, R319, R408 (« le client l'a reçue »,
+FTL:46), R410 (l'exercice clôturé la fige, FTL:492), R411 (le bilan de l'exercice suivant la reprend, FTL:493),
+R422 ; R270 donne un motif à chaque cas (nul ou négatif ; au-delà du reste dû).
+
+**Autres corrections** : R062, remède du catalogue (FTL:411, « au moins une ligne avec un prix unitaire
+supérieur à zéro ») ; R281 sans « idem », avec sa condition (seulement s'il y a un écart d'arrondi, ISW:324-344)
+et le lieu *Administration* → *Facturation*, lieu repris pour R300+R301, R061 et R158 ; R300+R301, les comptes
+d'arrondi et de TVA due ne sont contrôlés que quand le solde s'en sert (ISW:698-731) ; R157 et R158 autonomes ;
+R040+R041 avec leur verbe ; R090 retrouve « sans avertissement » ; l'exemple `1'250` (R036, R266), le libellé
+« Compte principal » (R020, FTL:2040) et la colonne « Reste dû » (R263, FTL:1047) reviennent ; R304 ne redit plus
+le refus d'avoir de R381, et R382 renvoie à `sec:solder-reste` (étiquette ajoutée) ; la phrase « Chaque refus
+nomme son motif. » devient la dernière puce de la § 37, rattachée au tableau.
+
 ## Recompte (AC7)
 
 - Avant : 422 règles gardées ou ajoutées (tableau ci-dessus) + 5 écartées = 427 lignes d'inventaire.
@@ -557,6 +609,9 @@ donnait pas de remède (R312, R406, R407, R409, R412, R413, R414) : aucun remèd
 - Contrôle croisé : la liste des identifiants du chapitre et celle de ce tableau sont identiques (`diff` vide).
   Recompté après la passe de concision (2026-12-02) : 422 marqueurs, 422 distincts, `diff` vide
   (`kesh-gate-logs/e77/77-1a/marqueurs-diff-concis.txt`).
+  Recompté après la remédiation de la revue P4 (2026-12-02), chapitre de sa ligne 1722 à 2817 : 422 marqueurs,
+  422 distincts, `diff` vide avec ce tableau ; 72 puces ou lignes à deux marqueurs, aucune à trois
+  (`kesh-gate-logs/e77/77-1a/marqueurs-diff-p4.txt`).
 - Chaque bloc de l'inventaire de la validation P1 a au moins une règle au tableau (blocs 1726-1731 → R011-R015 ;
   1735 → R022-R045, R053-R059 ; 1736 → R046-R051 ; 1737-1740 → R020, écartée « Remarques » ; 1742-1757 → R050,
   R052 ; 1761-1770 → R001-R010 ; 1772 → R076-R082 ; 1774 → R083-R090 ; 1776-1783 → R065-R074 ; 1785-1813 →

@@ -111,8 +111,9 @@ montant minimum d'une facture », « Valider une facture ».
 ## 6. La place des règles visibles
 
 Toute règle visible de l'utilisateur s'écrit au manuel : un refus, une borne, un message, un effet,
-un droit. Elle va dans la partie (c), en liste ou en tableau, une règle par puce. Chaque règle se
-vérifie au code avant d'être écrite.
+un droit. Elle va dans la partie (c), en liste ou en tableau, une règle par puce ; deux règles
+proches peuvent partager une puce, dans les bornes du point 15. Chaque règle se vérifie au code avant
+d'être écrite.
 
 *Avant* : « La rue compte 70 caractères au plus, le numéro et le NPA 16, la localité 35 : un champ
 trop long est refusé, jamais coupé, le message nomme le champ […] ».
@@ -231,14 +232,18 @@ banques). »
 
 ## 15. Concision
 
-Un texte court se lit et se retrouve plus vite. Chaque mot doit servir au lecteur.
+Un texte court se lit et se retrouve plus vite. Chaque mot doit servir au lecteur. La concision sert la
+lisibilité : **aucun plafond de pages** ne s'impose à un chapitre. Une documentation un peu plus longue,
+mais facile à lire, claire et concise, avec des copies d'écran ou des parties de copies d'écran, vaut
+mieux qu'un texte tassé ; l'interligne aéré reste (décision du Project Lead du 2026-12-02).
 
 - **Ne pas redire le concept dans les règles.** La partie (a) dit ce que c'est ; la partie (c) ne le
   répète pas.
 - **Une règle s'écrit une seule fois.** Ailleurs, un renvoi suffit : « (\S\ref{sec:pdf-fige}) ».
 - **Aucune phrase d'annonce ni de transition** : ni « Cette section décrit… », ni « Voici… », ni « Ci-dessous… ».
   Le titre annonce.
-- **Pas de « Comment faire » vide.** Les trois parties restent (point 5, contrôle `structure`). S'il n'y a
+- **Pas de « Comment faire » vide.** Les trois parties restent (point 5, contrôle `structure`). La partie
+  « Comment faire » peut tenir en une phrase, sans liste d'étapes, quand le geste est unique. S'il n'y a
   rien à faire, une phrase suffit : « Rien à faire : Kesh l'applique seul. » ou un renvoi vers la section
   qui porte le geste. Pas d'étape évidente (« Lisez le message. »).
 - **Les refus voisins vont dans un tableau** à trois colonnes, plutôt qu'en suite de puces :
@@ -248,11 +253,26 @@ Un texte court se lit et se retrouve plus vite. Chaque mot doit servir au lecteu
   | une échéance antérieure à la date | la facture serait échue avant d'exister | corrigez l'une des deux dates |
 
   En LaTeX, l'environnement `keshrefus` de `kesh-style.sty` pose l'en-tête ; une ligne par refus, terminée par
-  `\\` et son marqueur `% R###`. Une colonne sans remède porte « — » : on n'invente pas de remède.
+  `\\` et son marqueur `% R###`.
+  - **« Pourquoi »** donne la raison du refus : ce que Kesh protège, ou ce qui rendrait l'opération fausse
+    (« le client l'a reçue », « l'écriture serait nulle »). Jamais le contenu du message (« le message
+    nomme la ligne ») : ce que nomme le message va dans « Que faire » (« corrigez le prix de la ligne que
+    nomme le message »).
+  - Un refus qui couvre plusieurs cas donne un motif à chaque cas.
+  - **« Que faire »** : chercher le remède dans le catalogue (`messages.ftl`) et dans le chapitre avant
+    d'écrire « — ». « — » ne marque qu'un refus sans remède vérifié : on n'invente pas de remède.
+  - Une ligne se lit seule : ni « idem », ni « de même » qui renvoie à la ligne voisine ; la condition et le
+    lieu (*Administration* → *Facturation*) se répètent.
 - **Le mot juste plutôt que le groupe de mots** : « refuse » et non « n'accepte pas de valider » ; « avant »
   et non « à une date antérieure à » ; « si » et non « dans le cas où ».
-- **Deux règles proches peuvent tenir dans une phrase.** Leurs deux marqueurs restent, et l'inventaire du
-  chapitre le dit.
+- **Deux règles proches peuvent partager une puce, une ligne de tableau ou une phrase**, dans deux bornes :
+  - **au plus deux marqueurs** par puce, par ligne de tableau ou par phrase ;
+  - **jamais deux règles à sujets différents** (la date de facture et l'échéance), ni **à rôles
+    différents** (« Seuls le *Comptable* et l'*Administrateur* envoient » et « Seul l'*Administrateur*
+    modifie ») : chacune a sa puce.
+
+  Les deux marqueurs restent, et l'inventaire du chapitre le dit. Chaque phrase garde son verbe et se lit
+  seule : « Un autre se rouvre au plus court », non « Un autre, au plus court ».
 
 *Avant* : « Cette section décrit comment Kesh calcule l'échéance. L'échéance d'une facture est la date à
 laquelle le client doit payer. Kesh calcule l'échéance à partir des conditions de paiement du client. »

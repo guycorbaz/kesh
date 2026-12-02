@@ -407,6 +407,11 @@ Réponses du Project Lead du 2026-12-02 aux quatre questions de la fiche (fichie
 - **Q3 → D18 — `CLAUDE.md`** recevra le renvoi au guide et la règle du 2026-12-01, par l'orchestrateur, avec
   l'allègement de `CLAUDE.md`. **Cette story ne modifie pas `CLAUDE.md`.**
 - **Q4 → D19 — Un paragraphe compte cinq phrases au plus.** Le seuil s'écrit au guide (AC1) et se mesure (F4).
+- **D20 — Aucun plafond de pages** (Project Lead, 2026-12-02) : « il n'est pas nécessaire de limiter à 25 pages ;
+  je préfère une documentation un peu plus longue, mais facile à lire, claire et concise, avec des copies d'écran
+  ou des parties de copies d'écran ». La lisibilité prime ; l'interligne actuel, aéré, est gardé. L'objectif
+  « ≈ 25 pages » de la passe de concision tombe, et l'essai d'interligne 1,1 n'a plus d'objet. Écrite au guide,
+  point 15.
 
 ## Dev Notes
 
@@ -1105,7 +1110,30 @@ code avant correction :
 au-dessus de 25, 0 paragraphe de plus de cinq phrases ; `structure` 37 sous-sections, 0 erreur, 422 marqueurs
 distincts, `diff` vide avec l'inventaire ; `glossaire` 49 entrées, 0 terme. L'objectif (≈ 25 %, ≈ 25 pages) n'est
 pas tenu en entier ; un essai d'interligne 1,1 dans la seule zone en trois parties donne 26 pages, **non appliqué**,
-laissé à l'arbitrage du Project Lead.
+laissé à l'arbitrage du Project Lead. *(Arbitré le 2026-12-02, D20 : aucun plafond de pages, interligne gardé.)*
+
+**Remédiation de la revue P4 de la concision (2026-12-02, un lot)** — revue 0/0/3/9. Chaque prémisse relue au code
+et au catalogue fr-CH avant l'écriture (détail et sites : inventaire, *Remédiation de la revue P4*).
+- M1 : remèdes écrits pour R409 (annuler le rapprochement, FTL:47), R413 (verrou reculé par un administrateur,
+  comme R319) et R414 (délettrer, FTL:497). Lu au passage : le doc-comment de `invoices::unvalidate`
+  (`invoices.rs:1611-1614`) tient le refus R414 pour inatteignable par la dévalidation ; la ligne reste.
+- M2 : R408, « le client l'a reçue » (FTL:46) ; R410 et R411 séparés, chacun son motif (FTL:492, FTL:493) ; R411
+  ajoute la réouverture des exercices suivants par un administrateur, comme R314.
+- M3 : le guide borne la fusion (point 15 : au plus deux marqueurs, jamais deux sujets ni deux rôles ; point 6
+  accordé). Cinq lignes à trois marqueurs et 19 fusions à sujets ou rôles différents défaites ; 72 lignes à deux
+  marqueurs restent, aucune à trois.
+- L1 : « Pourquoi » défini au guide (une raison, jamais le contenu du message) ; motifs réécrits sur 18 lignes de tableau (R039, R044, R065, R068, R109+R110,
+  R111, R270, R275, R281, R282, R300+R301, R302+R303, R317, R319, R408, R410, R411, R422). L2 à L9
+  corrigés (R062 ; R270 un motif par cas ; R281 sans « idem », avec sa condition et le lieu, repris pour R300,
+  R301, R061, R158 ; R157 et R158 autonomes ; R040+R041 ; R090 ; `1'250`, « Compte principal », « Reste dû » ;
+  R304/R381/R382, étiquette `sec:solder-reste` ; « Chaque refus nomme son motif. » rattaché au tableau).
+- Guide : « Que faire » cherche le remède au catalogue et au chapitre avant d'écrire « — » ; « Comment faire »
+  peut tenir en une phrase ; D20 (aucun plafond de pages) écrite au point 15.
+
+Mesure après la remédiation (chapitre 1722-2817) : `mesure` 763 phrases, moyenne 10,7, plus longue 25 mots, 0
+au-dessus de 25, 0 paragraphe de plus de cinq phrases ; `glossaire` 49 entrées, 0 terme ; `structure` 37
+sous-sections, 0 erreur, 422 marqueurs distincts ; `diff` des marqueurs avec l'inventaire vide
+(`kesh-gate-logs/e77/77-1a/marqueurs-diff-p4.txt`).
 
 ### File List
 
