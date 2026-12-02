@@ -319,16 +319,35 @@ Pas de Playwright neuf ici (aucun écran) ; l'E2E complet tourne quand même ava
 
 ## Questions au Project Lead
 
+*Toutes tranchées le 2026-12-02 : § Décisions du Project Lead (2026-12-02) ci-dessous.*
+
 - **Q1 — avant la première date.** Une facture datée **avant** le premier prix d'un article reçoit ce premier prix
-  (F2). Autre choix : la refuser ou laisser le prix vide. Proposition : le premier prix, écrit au manuel.
+  (F2). Autre choix : la refuser ou laisser le prix vide. Proposition : le premier prix, écrit au manuel. → **DP4**.
 - **Q2 — `products.unit_price`.** Gardée comme miroir (F1) pour rester non breaking ; son retrait est une migration
-  breaking d'une release ultérieure. Faut-il ouvrir l'issue dès maintenant ?
+  breaking d'une release ultérieure. Faut-il ouvrir l'issue dès maintenant ? → **DP7** (#1833).
 - **Q3 — compte de produit proposé par type (D6).** Les plans comptables diffèrent d'une société à l'autre ; proposer un
   compte par numéro fixe serait fragile. Proposition : pas de compte proposé par type dans la 70-1 (le compte reste
-  celui de l'article, ou le défaut de la société) ; à reprendre avec la 70-2 si le contrat en a besoin.
-- **Q4 — manuels DE, IT, EN** : dans cette story, ou à la story de solde ?
+  celui de l'article, ou le défaut de la société) ; à reprendre avec la 70-2 si le contrat en a besoin. → **DP8**.
+- **Q4 — manuels DE, IT, EN** : dans cette story, ou à la story de solde ? → **DP9**.
 - **Q5 — `PUT` et prix (F5)** : un prix changé par le formulaire ordinaire vaut « à partir d'aujourd'hui ». Le
-  confirmez-vous, ou le `PUT` doit-il refuser un prix différent et renvoyer à l'historique ?
+  confirmez-vous, ou le `PUT` doit-il refuser un prix différent et renvoyer à l'historique ? → **DP5**.
+
+## Décisions du Project Lead (2026-12-02)
+
+Inscrites telles quelles ; numérotées comme dans la consigne du Project Lead (les décisions 1 à 3 sont au fichier
+d'epic, D9 à D11).
+
+- **DP4 — Une facture datée avant le premier prix reçoit ce premier prix.** (F2, Q1.)
+- **DP5 — Un prix modifié dans la fiche du produit (`PUT /products/{id}`) vaut à partir d'aujourd'hui. Un prix futur ou
+  passé se saisit dans la section des prix datés.** (F5, Q5.)
+- **DP6 — Changer la date d'une facture en brouillon ne réécrit pas ses lignes, mais un avis propose de reprendre les
+  prix en vigueur à la nouvelle date.** C'est la règle « propose, ne crée jamais ». (Écran : 70-1b ; côté serveur, la
+  70-1a fournit `GET /api/v1/products?priceDate=` et `GET /api/v1/products/{id}?priceDate=`, qui suffisent.)
+- **DP7 — La colonne `products.unit_price` reste.** Son retrait, une migration breaking, est tracé par l'issue
+  **#1833**. (F1, Q2.)
+- **DP8 — Aucun compte de produits n'est proposé selon le type de produit.** (F7, Q3 ; la mention « compte de produit »
+  de D6 au fichier d'epic ne vaut plus.)
+- **DP9 — Seul le manuel FR se met à jour dans ces stories** ; les traductions DE, IT et EN viennent plus tard. (Q4.)
 
 ## Notes de version
 

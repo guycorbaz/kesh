@@ -141,10 +141,27 @@ prix). Le prix propre au contrat (D7). L'avis de prix divergent après changemen
 
 - **Q1** — changer la date d'une facture après avoir choisi des articles : rien ne bouge (E2). Voulez-vous un avis qui
   propose de reprendre les prix du catalogue à la nouvelle date ? Il demande de garder dans la ligne, à l'écran
-  seulement, l'article d'origine.
+  seulement, l'article d'origine. → **tranchée : DP6** (un avis propose).
 - **Q2** — le prix ne se modifie plus dans le formulaire d'un article existant, seulement par la section des prix
-  (E3). D'accord ?
-- **Q3** — P3/P4 du même écran à retenir : #881, #1371, et le site des articles de #1340 (à scinder d'abord).
+  (E3). D'accord ? → **tranchée : DP5** (le prix de la fiche reste modifiable et vaut à partir d'aujourd'hui ; un prix
+  futur ou passé passe par la section des prix datés).
+- **Q3** — P3/P4 du même écran à retenir : #881, #1371, et le site des articles de #1340 (à scinder d'abord). →
+  **ouverte** (non tranchée le 2026-12-02).
+
+## Décisions du Project Lead (2026-12-02)
+
+Inscrites telles quelles ; numérotées comme dans la consigne du Project Lead (les décisions 1 à 3 sont au fichier
+d'epic, D9 à D11). Les mêmes figurent à la fiche 70-1a.
+
+- **DP4 — Une facture datée avant le premier prix reçoit ce premier prix.**
+- **DP5 — Un prix modifié dans la fiche du produit (`PUT /products/{id}`) vaut à partir d'aujourd'hui. Un prix futur ou
+  passé se saisit dans la section des prix datés.**
+- **DP6 — Changer la date d'une facture en brouillon ne réécrit pas ses lignes, mais un avis propose de reprendre les
+  prix en vigueur à la nouvelle date.** C'est la règle « propose, ne crée jamais ».
+- **DP7 — La colonne `products.unit_price` reste.** Son retrait, une migration breaking, est tracé par l'issue
+  **#1833**.
+- **DP8 — Aucun compte de produits n'est proposé selon le type de produit.**
+- **DP9 — Seul le manuel FR se met à jour dans ces stories** ; les traductions DE, IT et EN viennent plus tard.
 
 ## Notes de version
 
