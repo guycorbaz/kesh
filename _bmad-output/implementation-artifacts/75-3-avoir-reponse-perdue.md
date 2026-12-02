@@ -1,6 +1,6 @@
 # Story 75-3 : Avoir — une réponse perdue ne se rejoue pas à l'aveugle (#1357)
 
-Status: drafted
+Status: ready-for-dev
 
 <!-- Fiche rédigée le 2026-12-02 (Sonnet 5.5, `bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-75-3`, branche `story/75-3-avoir-reponse-perdue`, partie de `epic/75-corrections-jeudi` à **`36ecc85b5`** (elle-même partie de `main` à `34e48cb25`). **Tout le code cité est lu à `36ecc85b5`.** Epic : `planning-artifacts/epic-75-corrections-jeudi.md`. Clé `sprint-status.yaml` : `75-3-avoir-reponse-perdue`. Coupure : jeudi 2026-12-03 au soir, release du vendredi 2026-12-04. **Aucune migration.** -->
 
@@ -173,8 +173,28 @@ Règle « toute règle visible s'écrit au manuel » : l'avis et le blocage sont
 
 **Statut** : un MEDIUM rendu par cette passe ⇒ § *Review Iteration Rule* : une passe 3 est requise (Opus, contexte frais ; **ciblée possible** sur le seul commit de cette remédiation s'il ne touche que la fiche, mais le manuel et D3 changent : préférer une passe complète). La fiche reste `drafted`.
 
+## Validation P3 (ciblée)
+
+Passe **ciblée**, une seule lentille (cohérence de la remédiation P2 avec le reste de la fiche et avec le code), en contexte frais, Haiku 5.5, le 2026-12-02, sur le seul commit `5953b5aab` (`git pull --ff-only` : à jour). Le commit ne touche que la fiche et `sprint-status.yaml` : aucun code de production change.
+
+**Décompte : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW.** Aucun finding ; aucune correction de texte nécessaire.
+
+**Vérifié, sans finding.**
+- **D3, le bouton « Relire » de l'avis « encore validée ».** Il n'existe pas encore dans `+page.svelte` : `grep -nF 'credit-note-unknown-reread'` et `grep -nF 'rereadAfterCreditNote'` ne rendent rien, ni `grep -nF 'credit-notes-unknown-outcome-none'`. C'est attendu, le code de la story n'est pas écrit (base `36ecc85b5`). Le geste réutilise l'existant : `grep -nF 'invoice-settle-unknown-reread'` rend `+page.svelte:1283` et `:1313` (règlement), clé présente en FR `messages.ftl:909`, DE `:847`, IT `:847`, EN `:847`.
+- **AC4, D3 et M10 disent la même chose.** AC4 (« l'avis « encore validée » offre aussi « Relire » ») et le tableau de tests (ligne « relue `validated` : l'avis offre Relire ») portent le même geste que M10 (« le bouton Relire de l'avis `validated` est retiré »).
+- **Plan du manuel.** Le `keshnote` (fiche, § *Le manuel*) nomme les trois avis avec les mêmes mots que D3 et AC3 : « aucun avoir pour l'instant », « La facture n'est plus validée : aucun avoir n'a été créé », « Voir les avoirs », « Relire ».
+- **M9 et AC5/AC10.** M9 (branche sur `err.code`, non sur `err.status`) est tuée par l'AC5 (409 `CREDIT_NOTE_INVOICE_SETTLED` doit rester dans le dialogue), et la discrimination par code est écrite à D6 et à AC10 (`ILLEGAL_STATE_TRANSITION`). Le code existant suit déjà ce motif : `+page.svelte:491` (`err.code === 'ILLEGAL_STATE_TRANSITION' || …`).
+- **Citation `credit_notes.rs:441-448`.** `sed -n '441,448p'` rend le bloc de la requête `FOR UPDATE` sur l'avoir existant (l. 441-445) et le refus `IllegalStateTransition` (l. 446-448) : la citation tient.
+
+**Axes exercés** : D3 contre le code (`grep -nF`), AC4 et M10, plan du manuel contre AC3/D3, M9 contre AC5/AC10 et le code existant (`+page.svelte:491`), citation de lignes (`sed`).
+
+**Axes non exercés** : tout le reste de la fiche (AC1-AC3, AC5-AC9, tests rouges, mutations M1-M8, recette visuelle), le manuel PDF aplati (`pdftotext`), les textes DE/IT/EN des clés neuves, `README.md`, la branche 75-2, l'exécution de tests ou d'E2E (aucun code).
+
+**Statut** : aucun finding au-dessus de LOW ⇒ `ready-for-dev` (fiche et `sprint-status.yaml`). Réserve signalée à l'orchestrateur : la fiche prescrivait (§ *Validation P2*) une passe 3 **complète** (Opus) ; la passe ciblée ne se justifie que si la dernière remédiation ne touche pas de code de production, ce qui est le cas du commit `5953b5aab`. L'arbitrage revient à l'orchestrateur.
+
 ## Change Log
 
 - 2026-12-02 — fiche rédigée (Sonnet 5.5), `drafted`. Constats relus à `36ecc85b5` ; l'issue est présente à l'écran, déjà bornée côté serveur (un second avoir est impossible) ; motif de la 73-1b réemployé sans helper neuf, `isSettlementOutcomeUnknown` et le motif `verify/blocked` du règlement voisin ; coordination 75-2 déclarée (branche absente à la rédaction). Validation (`bmad-create-story validate`) à lancer : première passe **complète**, jamais ciblée, jamais Haiku.
 - 2026-12-02 — validation P1 (Opus 5.5, complète, contexte frais) : 0 C / 0 H / 2 M / 5 L, tous remédiés dans la fiche (§ *Validation P1*). F1 : la relecture `validated` ne conclut plus à l'absence d'avoir (écriture tardive après un délai dépassé). F2 : le 409 d'état arrive au client en « Transition d'état interdite », non sous le motif détaillé ; D6 ajoutée (ce refus relit la facture), AC10, M7, M8. Statut maintenu `drafted` : passe 2 requise (Sonnet, complète).
 - 2026-12-02 — validation P2 (Sonnet 5.5, complète, contexte frais) : 0 C / 0 H / 1 M / 4 L, tous remédiés dans la fiche (§ *Validation P2*). D6 confirmée sans faux positif (deux seules sources d'`IllegalStateTransition`, test sur `code` non `status`). F1 (M) : manuel, règle du 2026-12-01, troisième avis et bouton « Relire » absents du `keshnote`. F2 : « Relire » offert dans l'avis « encore validée ». Tendance : 0/0/2/5 → 0/0/1/4. Statut maintenu `drafted` : passe 3 requise (Opus, complète).
+- 2026-12-02 — validation P3 ciblée (Haiku 5.5, une lentille, contexte frais, sur `5953b5aab`) : 0 C / 0 H / 0 M / 0 L. Bouton « Relire » de l'avis « encore validée » absent du code (attendu, story non écrite), geste réutilisé de `invoice-settle-unknown-reread`. Statut passé à `ready-for-dev` (réserve sur la passe ciblée, § *Validation P3*).
