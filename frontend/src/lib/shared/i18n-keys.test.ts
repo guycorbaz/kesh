@@ -1351,7 +1351,10 @@ const ATTENDU = {
 	// Story 73-1c (#986) : +16 sur sa base (4080 → 4096, « expected 4096 to be 4080 »), les douze clés
 	// `supplier-invoices-edit-…` de l'édition d'un brouillon relu après un refus de version. Fusion dans
 	// epic/73 (2026-12-02) : 4079 (73-1a) + 25 = **4104**, relevé par la garde (« expected 4104 to be 4095 »).
-	sitesTotal: 4104,
+	// Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
+	// l'avis figé de la page des lots) ; fusion dans epic/73 (2026-12-02) : 4104 + 2 = **4106**,
+	// à confirmer par la garde.
+	sitesTotal: 4106,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

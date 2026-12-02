@@ -295,8 +295,11 @@ const PREFIXES = [
  * `kesh-gate-logs/e73/73-1c/unit-1.log`), non additionné — les douze clés
  * `supplier-invoices-edit-…` (trois avis et leurs liens, l'intitulé de la liste, cinq libellés
  * courts de champ).
+ *
+ * Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
+ * page des lots) ; fusion dans epic/73 (2026-12-02) : 493 + 2 = **495**, à confirmer par la garde.
  */
-const CLES_RELEVEES = 493;
+const CLES_RELEVEES = 495;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

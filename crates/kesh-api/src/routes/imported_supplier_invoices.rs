@@ -2,6 +2,7 @@
 //!
 //! - `POST /api/v1/inbox-import`                                 déclenche un run d'import (Comptable+)
 //! - `GET  /api/v1/imported-supplier-invoices?status=`          liste filtrée par statut (Comptable+)
+//! - `GET  /api/v1/imported-supplier-invoices/{id}`             un document par identifiant (Comptable+, Story 73-1b)
 //! - `POST /api/v1/imported-supplier-invoices/{id}/complete`    complétion atomique DC6 (Comptable+)
 //! - `POST /api/v1/imported-supplier-invoices/{id}/discard`     écarte une importée (Comptable+)
 //! - `GET  /api/v1/imported-supplier-invoices/{id}/supplier-candidates`  fournisseurs
@@ -99,6 +100,28 @@ pub async fn list_imported(
     )
     .await?;
     Ok(Json(items))
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/imported-supplier-invoices/{id}
+// ---------------------------------------------------------------------------
+
+/// Lit UN document par identifiant (Comptable+, Story 73-1b, #1404) — la même forme
+/// qu'un élément de [`list_imported`]. `404 IMPORTED_INVOICE_NOT_FOUND` pour un
+/// identifiant inconnu **ou d'une autre société** (anti-IDOR). Passe par
+/// `services::pieces::lire_entiere`, comme la liste par `lister_tout` (32-9b).
+pub async fn get_imported(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> Result<Json<ImportedSupplierInvoice>, AppError> {
+    let doc = pieces::lire_entiere(
+        &ContexteAcces::depuis_api(&current_user),
+        &state.lecture(),
+        id,
+    )
+    .await?;
+    Ok(Json(doc))
 }
 
 // ---------------------------------------------------------------------------
