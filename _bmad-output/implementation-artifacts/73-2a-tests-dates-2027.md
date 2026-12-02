@@ -672,7 +672,7 @@ qui écrive, ni commande `gh` qui écrit. Fiche lue à `b0402035b`.*
 4. *D7 / 6-bis* : `scripts/date-decalee.mjs` (vingt lignes, `KESH_TEST_INSTANT_JS`) est correct ; `Date()` sans `new` lève
    bien une `TypeError` sous la classe dérivée, limite écrite à l'AC4 ; aucune garde du dépôt ne lit `scripts/*.mjs`
    (`date_du_jour_garde.rs` : `crates/*/src` ; `local-date-guard.test.ts` : `frontend/src`) ; le motif de la garde des
-   chemins est `/home/b`, non les chemins de Guy. Défaut d'ordre corrigé (V4-4).
+   chemins est le préfixe d’un dossier personnel de la station, non les chemins de Guy. Défaut d'ordre corrigé (V4-4).
 5. *Recyclage* : **oui, la fiche recycle.** Des quatre MEDIUM de la P3 : V3-1 (AC3 non jouable) et V3-2 (comparaison AC5
    sans support) sont nés des **corrections de la P2** (V2-1 et V2-2) ; V3-4 (découpage) est né de la remédiation V2-7 ;
    seul V3-3 (recette câblée sur la 36-7a) est un défaut d'origine. Les deux MEDIUM de la P4 naissent à leur tour de
