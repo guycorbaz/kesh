@@ -59,6 +59,27 @@ qui a changé.
     --exclude-monotonic -f '@<instant>'`, borné par `timeout`. L'horloge part de l'instant et **avance** : le jour est
     figé, non l'heure. Le runner Playwright tourne sous la même commande ; `page.clock` ne s'ajoute pas (une seule
     horloge pour le navigateur et le runner, celle de la recette).
+  - **Le sens de l'instant et la session** (validation P2). Le jeton de rafraîchissement est écrit avec l'horloge du
+    serveur (décalée) et jugé par `NOW(3)` de MariaDB (**réel**) : `FIND_ACTIVE_BY_TOKEN_SQL`,
+    `crates/kesh-db/src/repositories/refresh_tokens.rs:59` à `61` (`expires_at > NOW(3)`). Un instant **antérieur** au
+    jour réel (ce que devient tout instant fixe après sa première release) fait naître un jeton **déjà expiré** pour la
+    base ; or le frontend renouvelle la session **au démarrage** de chaque chargement de page (`tryRefresh`,
+    `frontend/src/lib/shared/utils/api-client.ts`), donc chaque `page.goto` perdrait la session. `docs/testing.md`
+    (ligne 134) ne l'a rencontré que sous des instants **futurs** (2027), où l'expiration ne mord pas. **L'étape 0
+    tranche, preuve à l'appui**, entre : (i) un instant **postérieur** au jour réel de toute génération prévue
+    (`2029-06-15`, déjà nommé à `docs/testing.md` ; les dates visibles des captures sont alors fictives, ce que le guide
+    dit), ou (ii) une connexion par l'API avant chaque capture, sans `page.goto` après elle. **Preuve exigée avant toute
+    capture** : la sonde du jour, puis une **sonde de session** du script (connexion, `page.reload()`, la page reste
+    connectée) ; rouge, le lanceur s'arrête sans écrire d'image.
+  - **Les niveaux de rappel** (validation P2) : le seed des **trois niveaux par défaut est paresseux**, au premier accès à
+    la configuration (`crates/kesh-db/migrations/20260714000001_dunning_config.sql`, commentaire des lignes 15 à 19 ;
+    aucun `INSERT` dans le fichier). Le script appelle donc la configuration des rappels (`routes/dunning_levels.rs`)
+    avant de créer le rappel du chapitre ; il ne pose pas de niveaux à la main.
+  - **L'ordre des étapes du lanceur** (validation P2) : la sonde `horloge-sonde.spec.ts` appelle `seedTestState('with-company')`,
+    qui **vide la base** puis la remplit (`POST /api/v1/_test/seed`) ; l'installation qu'elle laisse a franchi
+    l'onboarding, et `seed-demo` y est refusé (`StepAlreadyCompleted`, étape ≠ 2). Le lanceur joue donc : 1) la sonde du
+    jour ; 2) `POST /api/v1/_test/reset` (préréglage `fresh`, `KESH_TEST_MODE`) ; 3) l'onboarding jusqu'à l'étape 2 ;
+    4) `seed-demo` ; 5) les données du chapitre. Un seul instant de faketime pour toutes les étapes.
   - **Le jour se prouve avant toute capture** : le lanceur joue d'abord la sonde `tests/e2e/horloge-sonde.spec.ts` avec
     `KESH_SONDE_JOUR_ATTENDU=<jour de l'instant>` (sans la variable, la sonde ne vérifie que l'accord des horloges, que
     trois horloges réelles satisfont aussi) ; rouge, il s'arrête sans écrire d'image.
@@ -79,13 +100,23 @@ qui a changé.
   un écran entier se prend à l'échelle 1 (1280 pixels) ; une capture partielle peut prendre l'échelle 2 si l'élément
   fait 800 pixels de large au plus (largeur finale ≤ 1600). À l'échelle 2, un écran entier ferait 2560 pixels et G28 le
   refuserait. Le manifeste (C4) porte l'échelle de chaque capture.
+  - **Forme technique** (validation P2) : le facteur d'échelle de Playwright (`deviceScaleFactor`) se règle **par
+    contexte**, non par capture. Le script ouvre un contexte par échelle du manifeste (1 et 2), ou prend l'échelle 1 dans
+    un contexte à 2 par `screenshot({ scale: 'css' })` ; il connecte chaque contexte à part (cookie de session). « Écran
+    entier » veut dire **la fenêtre** de 1280 × 800 (`page.screenshot()` sans `fullPage`), non la page défilée ; un
+    écran plus haut se prend par l'élément. Le script **mesure la largeur finale avant d'écrire** (`boundingBox().width ×
+    échelle ≤ 1600`) et s'arrête en nommant la capture, au lieu de laisser G28 rougir plus tard.
+  - **Le poids** : à l'échelle 2, un PNG sans perte peut dépasser la borne de C5 (200 000 octets). Aucune quantification
+    n'entre sans décision du Project Lead : la capture qui dépasse passe à l'échelle 1 (manifeste) ou se recadre plus
+    serré, et le lanceur dit laquelle.
 - **C4 — Un manifeste.** Les captures se déclarent dans **un fichier de données**, `docs/manual/captures.json` (nom du
   fichier, langue, route, élément recadré, échelle, étiquette de la section du manuel), **lu à la fois** par le script
   de capture (import JSON en TypeScript) et par G28 (`serde_json`, déjà dépendance de `kesh-api`). Une table écrite en
   TypeScript obligerait la garde Rust à analyser du TypeScript : une seule source, un seul format. Le nom du fichier
   égale celui de l'appel `\keshscreenshot`. Une capture neuve s'ajoute au manifeste et au manuel dans le même commit.
 - **C5 — Le poids borné.** Chaque PNG : largeur de 1600 pixels au plus, poids de 200 Ko au plus (décision du Project
-  Lead du 2026-12-02, D20). Le script compresse sans perte avec ce que la station porte déjà ; rien ne s'installe sans le Project Lead.
+  Lead du 2026-12-02, D20). **« Ko » vaut 1 000 octets** (validation P2) : la garde G28 compare à **200 000 octets**,
+  et le lanceur aussi ; le PNG existant le plus lourd pèse 174 299 octets. Le script compresse sans perte avec ce que la station porte déjà ; rien ne s'installe sans le Project Lead.
   La recette relève le poids du PDF avant et après.
   - **Ce que la station porte** (relevé de la validation P1) : ImageMagick (`magick`, `convert`) et `pdftoppm` ; ni
     `optipng`, ni `oxipng`, ni `pngcrush`, ni `zopflipng`. ImageMagick écrit par défaut des blocs de date
@@ -108,7 +139,13 @@ qui a changé.
   2. chaque PNG de `screenshots/` (hors `_placeholder.png`) est appelé par un manuel ;
   3. chaque PNG est soit au manifeste du script (C4), soit dans une liste fermée « faites à la main, à régénérer » (les
      23 actuelles), qui ne fait que décroître ;
-  4. chaque PNG respecte les bornes de C5 (largeur lue dans l'en-tête PNG, poids du fichier).
+  4. chaque PNG respecte les bornes de C5 (largeur lue dans l'en-tête PNG, poids du fichier : 200 000 octets au plus) ;
+  5. **le manifeste est cohérent** (validation P2 : sans cette branche, une entrée sans fichier, un doublon ou une
+     échelle fausse ne rougissaient nulle part) : le JSON se lit et porte au moins N entrées (assertion positive) ;
+     chaque nom de fichier y est **unique** ; chaque **échelle** vaut 1 ou 2 ; chaque entrée a son PNG dans
+     `screenshots/` **sauf** si son appel figure dans la liste `EN_ATTENTE` ; **aucun nom n'est à la fois au manifeste et
+     dans la liste « faites à la main »** (une capture générée en sort) ; chaque **étiquette de section** nommée existe
+     comme `\label{…}` dans un manuel de `manuels_fr()` ; chaque nom du manifeste est appelé par un manuel.
 
   Elle se déclare dans la table des gardes en tête du fichier (le numéro G28 est libre : `grep -rn G28 crates/` ne rend
   rien à `34e48cb25`). Chaque branche de refus a sa sonde sur des données fabriquées, et chacune a été vue rouge.
@@ -132,7 +169,9 @@ qui a changé.
   les PNG du manifeste ; deux exécutions successives donnent des images **identiques à l'octet**, ou les différences sont
   expliquées (anticrénelage) et bornées ; la preuve va au Dev Agent Record. Le lanceur joue d'abord la sonde
   d'horloge avec `KESH_SONDE_JOUR_ATTENDU` (C2) et s'arrête sans écrire d'image si elle rougit ; la preuve de ce rouge
-  (instant volontairement faux) va au Dev Agent Record.
+  (instant volontairement faux) va au Dev Agent Record. Il joue ensuite la **sonde de session** et suit l'ordre des
+  étapes de C2 (sonde, `reset`, onboarding, `seed-demo`, données) ; la preuve du rouge de la sonde de session (un instant
+  antérieur au jour réel, si l'étape 0 retient l'instant fixe passé) va aussi au Dev Agent Record.
 - **AC2** — Les captures du chapitre pilote existent et sont générées : au moins `facture-nouvelle.png`,
   `facture-envoi-email.png`, `facture-echeancier.png`, `rappels-liste.png`, et une capture par tâche de la partie (b)
   des sections réécrites par la 77-1a, **de préférence partielle** (D11). `facture-qrbill.png` (un PDF) se rend depuis
@@ -144,7 +183,9 @@ qui a changé.
   `make brochure` compilent ; les appels existants (48 à `34e48cb25`, recomptés sur le manuel réécrit par la 77-1a)
   rendent comme avant, hors ceux que la story remplace.
 - **AC5** — G28 (C7) est verte, et chacune de ses branches a été vue rouge (capture retirée, PNG orphelin, PNG hors
-  manifeste et hors liste, PNG trop large ou trop lourd), consigné.
+  manifeste et hors liste, PNG trop large ou trop lourd, et les cinq refus du manifeste de C7 : entrée sans fichier,
+  doublon, échelle hors de {1, 2}, nom à la fois au manifeste et dans la liste « à la main », étiquette inexistante),
+  consigné.
 - **AC6** — Aucune donnée réelle : sociétés, personnes, IBAN et montants fictifs ; IBAN et QR-IBAN de test.
 - **AC7** — Le poids du PDF du manuel utilisateur avant et après est relevé ; s'il croît de plus de 1 Mo, l'agent le
   dit et propose une borne plus basse.
@@ -251,6 +292,46 @@ manuel n'a pas été compilé ni aplati.
 **Statut** : la passe rend des findings au-dessus de LOW ; la fiche reste `drafted`. Une passe P2, en contexte frais,
 sur **Sonnet**, est à lancer. La 77-1b dépend en outre de la 77-1a (macro, guide, script) : sa P2 suit celle de la 77-1a.
 
+## Validation P2
+
+*Passe P2 du 2026-12-02 (`bmad-create-story validate`, adversariale, complète), Sonnet 5.5, contexte frais, sur la fiche
+à `3eafcaf4b` ; base du code : `34e48cb25`. Lectures en lecture seule ; aucune capture, aucune compilation, aucun gate.*
+
+**Décompte : 0 HIGH, 3 MEDIUM (Y1 à Y3), 2 LOW (Y4, Y5) — 5 findings**, tous corrigés dans la fiche par ce commit.
+
+| # | Sév. | Constat (preuve) | Correctif |
+|---|---|---|---|
+| Y1 | MEDIUM | L'instant fixe de C2 devient **passé** après la première release ; le jeton de rafraîchissement, daté par le serveur décalé, est jugé par `NOW(3)` réel (`refresh_tokens.rs:59-61`, `expires_at > NOW(3)`), donc né expiré ; le frontend renouvelle la session au démarrage de chaque page (`api-client.ts`, `tryRefresh`) : chaque `page.goto` perdrait la session. `docs/testing.md` n'a connu que des instants futurs. La sonde du jour ne le voit pas. | C2 (sens de l'instant, sonde de session), AC1. |
+| Y2 | MEDIUM | C2 était inexécutable dans son ordre : la sonde `horloge-sonde.spec.ts` appelle `seedTestState('with-company')`, qui vide la base et franchit l'onboarding ; `seed-demo` y est refusé (étape ≠ 2, `onboarding.rs:250`). | C2 (ordre : sonde, `_test/reset`, onboarding, `seed-demo`, données), AC1. |
+| Y3 | MEDIUM | G28 ne contrôlait pas le manifeste : une entrée sans PNG, un doublon, une échelle fausse, un nom à la fois au manifeste et dans la liste « à la main », une étiquette inexistante passaient tous. | C7 (cinquième branche), AC5. |
+| Y4 | LOW | C3 et C5 : `deviceScaleFactor` se règle par contexte, non par capture ; « écran entier » non défini (fenêtre ou page) ; « 200 Ko » ambigu (le plus lourd existant : 174 299 octets) ; aucun repli quand un PNG à l'échelle 2 dépasse la borne et qu'aucun compresseur n'est installé. | C3 (forme technique, poids), C5. |
+| Y5 | LOW | Niveaux de rappel : la fiche les renvoyait à l'étape 0 ; le seed est paresseux (aucun `INSERT` dans la migration), un premier accès à la configuration suffit. | C2 (niveaux de rappel). |
+
+**Contrôles qui n'ont rien trouvé** : le montage SMTP factice et le `MockMailer` en `KESH_TEST_MODE`
+(`main.rs:362-363`, `docs/testing.md` lignes 214 et 229), le bouton d'envoi grisé sans `smtpConfigured`
+(`invoices/[id]/+page.svelte:1144-1145`, réservé à `canManage`) ; `seed_demo` ne crée ni compte bancaire, ni contact, ni
+facture (`kesh-seed/src/lib.rs`) et prend l'année du jour (ligne 288) ; `POST /api/v1/onboarding/seed-demo` existe à
+l'étape 2 ; `CreateBankAccountBody` porte `qrIban` et `isPrimary` (`bank_accounts.rs`) ; `playwright.config.ts` :
+`testDir: 'tests/e2e'`, `testMatch` `spec`, donc `tests/captures/` n'est pas lancé par la suite ; G28 est un numéro libre
+(`grep -rn G28` : rien) ; 48 appels, 25 `% TODO capture`, 23 PNG, largeur maximale 1600 pixels : comptes justes ; le
+manuel d'administration n'appelle aucune capture ; `manuels_fr()` n'est lue que par la garde G28 une fois étendue (dépend
+de la 77-1a, F3) ; D13, D20, D21 inscrites, `CLAUDE.md` non touché (D18).
+
+**Axes exercés** : l'échelle et la fenêtre contre la borne de 1 600 pixels ; le poids contre l'outillage de la station ;
+le manifeste JSON lu par le script et par G28 (branches, doublons, échelle, chevauchement avec la liste « à la main ») ;
+les données requises (compte QR-IBAN principal, SMTP factice, niveaux de rappel) ; la sonde d'horloge et son ordre avec la
+remise à zéro de la base ; la **session sous horloge décalée** (jeton de rafraîchissement, `NOW(3)`) ; les effectifs
+épinglés de G28 (`EN_ATTENTE`, `FAITES_A_LA_MAIN` = 23) ; l'isolement du script de la suite E2E ; la macro commune.
+
+**Axes non exercés** : aucune capture prise ni recette d'horloge jouée (étape 0 du développement) ; le rendu de
+`facture-qrbill.png` depuis le PDF (choix de l'étape 0) ; la compilation de la macro commune ; la tenue de Chromium
+sous `faketime` (la sonde le prouve à l'étape 0) ; le comportement réel de la session sous un instant passé (déduit du
+code, à prouver par la sonde de session) ; le contenu de l'effectif `EN_ATTENTE` après la réécriture de la 77-1a (dépend
+d'elle).
+
+**Statut** : la passe rend 3 MEDIUM ; la fiche reste `drafted`. Une passe P3 (Opus, contexte frais) est à lancer sur ce
+commit, après celle de la 77-1a.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -267,3 +348,5 @@ sur **Sonnet**, est à lancer. La 77-1b dépend en outre de la 77-1a (macro, gui
 - 2026-12-02 — décisions du Project Lead du 2026-12-02 inscrites (Q1 à Q3 → D13, D20, D21) : C2, C5 et AC9 mis à jour.
 - 2026-12-02 — validation P1 (Opus 5.5, contexte frais) : 1 HIGH, 5 MEDIUM, 2 LOW, corrigés dans la fiche (C2 à C7,
   AC1, AC3, AC4, Gates, Dev Notes). Statut maintenu `drafted` ; P2 sur Sonnet à lancer.
+- 2026-12-02 — validation P2 (Sonnet 5.5, contexte frais) : 0 HIGH, 3 MEDIUM, 2 LOW, corrigés dans la fiche (C2, C3, C5,
+  C7, AC1, AC5). Tendance : 8 (P1) puis 5 (P2) ; aucun reclassement. Statut maintenu `drafted` : P3 sur Opus à lancer.
