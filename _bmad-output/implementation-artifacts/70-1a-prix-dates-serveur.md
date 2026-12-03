@@ -1,6 +1,6 @@
 # Story 70-1a : prix datés et type de produit — la migration, la règle et le serveur
 
-Status: review
+Status: done
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — décisions **D5** (prix datés, prix de la
 période facturée, pour tout produit), **D6** (type de produit, code texte, jamais un `ENUM`), **D8** (changement de
@@ -1001,3 +1001,4 @@ l'orchestrateur.
 - `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
 - `docs/api-external.md`, `docs/manual/fr/admin-manual.tex`, `docs/migrations-idempotence-audit.md`
 - `_bmad-output/implementation-artifacts/70-1a-prix-dates-serveur.md`, `…/sprint-status.yaml`
+- 2026-12-03 : story close. Gate complet sur idefix vert sur `56c5b679d` (run 20261202-221652 : gate-ci 7316 passés, 0 échoué ; E2E 622 passés, 7 échecs, tous de la KF-029). Release visée : v0.24.0 (migration).
