@@ -1437,5 +1437,7 @@ development_status:
   # 2026-12-03 — Epic 79 « Corrections » : release qui suit la v0.23.1 (numéro provisoire) ; aucune migration ; `_bmad-output/planning-artifacts/epic-79-corrections-1211.md`.
   epic-79: in-progress  # 2026-12-03 ouvert ; deux stories, une issue de comportement chacune ; la 79-1 attend l'entrée de la 75-1 (même module) dans main
   79-1-pain001-schema-six: drafted  # 2026-12-03 fiche créée (Sonnet 5.5) : #1843 (P2), DbtrAgt en ClrSysMmbId tiré de l'IBAN, test XSD ; décisions D1 (débiteur non suisse) et D2 (xmllint obligatoire) au Project Lead ; validation à venir
-  79-2-nom-des-sauvegardes: drafted  # 2026-12-03 fiche créée (Sonnet 5.5) : #1847 (P3), kesh-installation-<société>-<AAAA-MM-JJ>-<HHMM>.keshbackup, heure de Zurich ; validation à venir
+  79-2-nom-des-sauvegardes: split  # 2026-12-03 soir : découpée en 79-2a et 79-2b (Q3 révisée du Project Lead, domaine P1), livrées dans la même release ; la fiche mère ne se développe plus
+  79-2a-nom-au-telechargement: drafted  # 2026-12-03 : nom de l'export manuel et nom au téléchargement (automatique, avant import) ; findings M1-M4 et L1-L10 de la P3 appliqués ; validation P1 à venir
+  79-2b-nom-sur-le-disque-tri-purge: drafted  # 2026-12-03 : nom sur le disque (société), deux formes reconnues, tri et purge par l'instant du nom, onze tests, recette de montée ; dépend de la 79-2a ; validation P1 à venir
   epic-79-retrospective: optional
