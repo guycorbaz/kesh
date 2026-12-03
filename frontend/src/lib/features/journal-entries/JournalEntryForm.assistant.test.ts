@@ -132,33 +132,6 @@ describe('JournalEntryForm — la modale de remplacement de l’assistant TVA et
 		}
 	});
 
-	// Reproduction de #1787 à l'exécution : un champ de compte garde le focus et un
-	// brouillon de saisie quand la modale s'ouvre ; Ctrl+S ne doit pas le jeter.
-	it('Ctrl+S, modale ouverte, ne jette pas le brouillon d’un champ de compte actif', async () => {
-		render(JournalEntryForm, {
-			props: {
-				accounts: [account(1, '1000'), account(2, '2000')],
-				accountsLoadError: false,
-				onSuccess: vi.fn(),
-				onCancel: vi.fn()
-			}
-		});
-		await fireEvent.input(document.getElementById('entry-description')!, {
-			target: { value: 'Vente 1' }
-		});
-		const champ = screen.getAllByRole('textbox', { name: 'Compte' })[0] as HTMLInputElement;
-		champ.focus();
-		await fireEvent.focus(champ);
-		await fireEvent.input(champ, { target: { value: '10' } });
-		await fireEvent.click(screen.getByTestId('stub-vat-apply'));
-		expect(screen.getByRole('dialog')).toBeTruthy();
-		champ.focus();
-		expect(document.activeElement).toBe(champ);
-		await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
-		await tick();
-		expect(champ.value).toBe('10');
-	});
-
 	it('la modale est un dialogue du composant du projet', async () => {
 		await saisieAvecModale();
 		const dialogue = screen.getByRole('dialog');

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import * as Select from '$lib/components/ui/select';
 	import { toast } from 'svelte-sonner';
@@ -577,6 +578,8 @@
 		// Story 53-1a (D8, revue P1 E1) : la modale de remplacement est hors du
 		// `<fieldset>` ; à partir de J2b elle ne doit plus écrire la saisie (le corps
 		// gardé divergerait de ce que l'écran montre).
+		// Défense en profondeur : inatteignable tant que `canSubmit` refuse l'envoi
+		// modale ouverte ; non testé, voir 78-3 D7.
 		if (!canWriteEntry(phase)) return;
 		lines = result.lines;
 		// Les lignes sont remplacées : les refus par ligne ne visent plus rien.
@@ -600,6 +603,8 @@
 
 	// Story 53-1a (E1) : la confirmation de remplacement se ferme dès que la saisie
 	// n'est plus modifiable (J2a, J2b, J3, J5, J6 : la saisie est figée).
+	// Défense en profondeur : inatteignable tant que `canSubmit` refuse l'envoi modale
+	// ouverte ; non testé, voir 78-3 D7.
 	$effect(() => {
 		if (!canWriteEntry(phase)) pendingAssistant = null;
 	});
@@ -635,6 +640,8 @@
 
 	const canSubmit = $derived.by(() => {
 		if (submitting) return false;
+		// Story 78-3 (#1655, D3) : modale de remplacement ouverte, rien ne part.
+		if (pendingAssistant !== null) return false;
 		// Story 53-1a : à la création, l'envoi ne part que des états de saisie.
 		if (!isEdit && !canWriteEntry(phase)) return false;
 		if (description.trim() === '') return false;
@@ -896,12 +903,14 @@
 		// Ctrl+S → submit
 		if ((e.ctrlKey || e.metaKey) && e.key === 's') {
 			e.preventDefault();
+			// Story 53-1a (E1) : modale de remplacement ouverte, le raccourci n'envoie rien.
+			// Story 78-3 (#1787, D4) : cette garde précède le `blur()`, qui jetterait le
+			// brouillon d'un champ de compte resté actif.
+			if (pendingAssistant !== null) return;
 			// Story 35-7, revue P1 (E1, #1000) : le raccourci soumet sans quitter le
 			// champ. Rendre le focus fait passer un brouillon de compte par le `blur`
 			// d'`AccountAutocomplete`, qui le jette : le champ montre le compte qui part.
 			(document.activeElement as HTMLElement | null)?.blur();
-			// Story 53-1a (E1) : modale de remplacement ouverte, le raccourci n'envoie rien.
-			if (pendingAssistant !== null) return;
 			if (canSubmit) handleSubmit();
 		}
 	}
@@ -925,7 +934,10 @@
 	<!-- Story 53-1a (table J) — UN `<fieldset disabled>` enveloppe tous les contrôles qui
 	     écrivent la saisie (date, journal, libellé, lignes, assistant TVA, cours) ; figé en
 	     J2a, J2b, J3, J5, J6, sans rien vider. Atténué : un champ inactif doit en avoir l'air.
-	     Les avis (J5, J6) et les boutons d'action sont hors du fieldset, donc actifs. -->
+	     Les avis (J5, J6) et les boutons d'action sont hors du fieldset, donc actifs.
+	     La confirmation de remplacement de l'assistant (modale en fin de fichier) n'y est
+	     pas : c'est un dialogue à part, rendu inactif pour le reste de l'écran par le
+	     composant `Dialog` du projet (78-3). -->
 	<fieldset
 		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
 		disabled={frozen}
@@ -1481,33 +1493,34 @@
 	</div>
 </div>
 
-<!-- Modale de confirmation de remplacement par l'assistant TVA achat (Story 18-1c) -->
-{#if pendingAssistant}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="vat-replace-title"
-		aria-describedby="vat-replace-desc"
-	>
-		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 shadow-lg">
-			<h2 id="vat-replace-title" class="text-lg font-semibold mb-2">
+<!-- Modale de confirmation de remplacement par l'assistant TVA achat (Story 18-1c ;
+     composant de dialogue du projet depuis la 78-3, #1655) : piège de focus, Échap et clic
+     extérieur valent « Annuler ». Focus initial sur « Annuler » (premier tabulable). -->
+<Dialog.Root
+	open={pendingAssistant !== null}
+	onOpenChange={(v) => {
+		if (!v) pendingAssistant = null;
+	}}
+>
+	<Dialog.Content showCloseButton={false} class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>
 				{i18nMsg('vat-purchase-replace-title', 'Remplacer le brouillon ?')}
-			</h2>
-			<p id="vat-replace-desc" class="text-sm text-text-muted mb-4">
+			</Dialog.Title>
+			<Dialog.Description>
 				{i18nMsg(
 					'vat-purchase-replace-message',
 					'Des lignes ou un libellé ont déjà été saisis. Continuer écrasera le brouillon actuel.'
 				)}
-			</p>
-			<div class="flex justify-end gap-2">
-				<Button type="button" variant="outline" onclick={() => (pendingAssistant = null)}>
-					{i18nMsg('journal-entry-form-cancel', 'Annuler')}
-				</Button>
-				<Button type="button" onclick={confirmAssistantReplace}>
-					{i18nMsg('vat-purchase-replace-confirm', 'Remplacer')}
-				</Button>
-			</div>
-		</div>
-	</div>
-{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+		<Dialog.Footer>
+			<Button type="button" variant="outline" onclick={() => (pendingAssistant = null)}>
+				{i18nMsg('journal-entry-form-cancel', 'Annuler')}
+			</Button>
+			<Button type="button" onclick={confirmAssistantReplace}>
+				{i18nMsg('vat-purchase-replace-confirm', 'Remplacer')}
+			</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>
