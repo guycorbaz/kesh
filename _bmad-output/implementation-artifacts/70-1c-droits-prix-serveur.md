@@ -41,10 +41,22 @@ Les réserves de la rédaction sont levées : les questions Q1 à Q3 de la valid
   et elle protège d'une clé volée. Conséquence : une clé d'Admin en `read-write` ne corrige pas un prix.
 - **DP20 (ex-Q2) — la variante simple.** Un comptable peut remplacer le prix du jour **seulement le jour de la création
   de l'article** (`created_at` de l'article, converti au jour de Zurich, égal à aujourd'hui) ; aucune lecture des
-  factures. Défaut connu : si une facture validée du jour porte déjà le prix, un comptable peut encore le remplacer le
-  jour même (la facture ne change pas) ; le lendemain, le verrou joue.
+  factures. La conversion s'écrit **`kesh_core::horloge::jour_suisse(created_at.and_utc())`** : `created_at` est un
+  `NaiveDateTime` en UTC (le pool force `time_zone = '+00:00'`), jamais `created_at.date()`. Défaut connu : si une
+  facture validée du jour porte déjà le prix, un comptable peut encore le remplacer le jour même (la facture ne
+  change pas) ; le lendemain, le verrou joue. **Issue à ouvrir par l'orchestrateur avant la clôture de la fiche**
+  (« on trace toujours ») ; la fiche en citera le numéro.
 - **Q3 (borne de l'epic)** — tranchée par le découpage de l'Epic 70 du 2026-12-03 : « prix datés » (70-1a, 1c, 1b-1,
   1b-2, 70-5) reste l'Epic 70 ; les factures récurrentes passent à l'Epic 80 (voir le fichier d'epic).
+
+## Questions au Project Lead
+
+- **Q4 — le classement du changement du `PUT` pour un client de la 0.23.x.** Un geste qui réussissait (remplacer le
+  prix du jour par `PUT /products/{id}`, pour un comptable ou une clé) devient 403. DP18 à DP20 tranchent les droits,
+  non ce classement (§ *Versions de l'API*). **Recommandation de l'orchestrateur** : « correction d'un comportement
+  contraire au contrat », annoncée ⚠️ en tête des notes de version, release `b`, **sans `/api/v2`** (la route des
+  prix de la 70-1a n'est pas publiée, le `PUT` est le seul geste de la 0.23.x touché, la production n'a qu'un
+  utilisateur humain). La fiche est rédigée selon cette recommandation, **sous réserve** de la réponse.
 
 ## Modules touchés
 
@@ -56,7 +68,7 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
 ## Le code actuel (lu à `597175828`, branche `epic/70-factures-recurrentes`)
 
 - `crates/kesh-api/src/lib.rs` : `POST /api/v1/products/{id}/prices` et `DELETE …/prices/{price_id}` sont dans
-  **`comptable_routes`** (l. 761-768), à côté de `PUT /products/{id}`. `GET …/prices` est en lectures (Consultation).
+  **`comptable_routes`** (l. 751-768, à relire au T0), à côté de `PUT /products/{id}`. `GET …/prices` est en lectures (Consultation).
 - `routes/products.rs` : `add_product_price` (valide le prix, appelle `products::add_price`), `remove_product_price`,
   `update_product` (gardes d'archivage et de `version` du handler, puis `validate_revenue_account`, puis
   `products::update`).
@@ -65,7 +77,7 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   `INSERT … ON DUPLICATE KEY UPDATE` à la date du jour quand le prix diffère du prix en vigueur.
 - Rôles : `Role` est ordonné (`Consultation < Comptable < Admin`) ; `require_admin_role` + `require_not_pat` en
   `route_layer` sur `admin_routes` (ces deux couches ne s'appliquent qu'aux routes posées **avant** elles, `lib.rs`
-  l. 597-615). Un refus de rôle rend `AppError::Forbidden` (403 `FORBIDDEN`).
+  l. 590-612 environ, à relire au T0). Un refus de rôle rend `AppError::Forbidden` (403 `FORBIDDEN`).
 - **Une clé d'API (PAT) porte le rôle de son créateur** (`CurrentUser.role = creator_role`, `auth/api_key.rs` l. 205) ;
   **mais aucune clé n'atteint une route d'administration** (`require_not_pat` : 403 `API_KEY_ADMIN_FORBIDDEN`, quel que
   soit le rôle du créateur, décision D6 de la 22-4a), et un geste réservé à l'Admin dans une route mixte se juge sur
@@ -125,14 +137,16 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   - un `PUT` dont `unitPrice` **égale** le prix du jour n'est jamais refusé pour ce motif (le no-op et les autres champs
     passent), **même si une entrée du jour existe** ;
   - pour l'Admin (JWT) : comportement **inchangé** (remplace l'entrée du jour).
-  - **Changement de comportement pour un client de la 0.23.0** (H2 de la validation P1). En 0.23.0, `PUT
+  - **Changement de comportement pour un client jusqu'à la 0.23.x** (H2 de la validation P1). Jusqu'à la 0.23.x, `PUT
     /products/{id}` réécrit `unit_price` sans restriction, autant de fois qu'on veut dans la journée, pour tout rôle
     écrivant. Après la 70-1c, un Comptable ou une clé qui change le prix une seconde fois le même jour, sur un article
     créé un jour antérieur et qui porte déjà une entrée du jour, reçoit 403 `PRODUCT_PRICE_TODAY_LOCKED`. Ce n'est **pas un
     simple ajout de code d'erreur** : le geste « remplacer le prix du jour » réussissait ; il est désormais refusé. Le
     changement est annoncé **⚠️ en tête des notes de version** (la release est `b` de toute façon, par la migration de la
-    70-1a), écrit au manuel (AC-8) et couvert par la matrice (AC-2). Pas de nouvelle version de l'API : la correction
-    d'un comportement que DP18 rend contraire au contrat, annoncée en tête (§ *Versions de l'API*).
+    70-1a), écrit au manuel (AC-8) et couvert par la matrice (AC-2). **Classement (Q4, sous réserve du Project
+    Lead)** : correction d'un comportement contraire au contrat que DP18 pose, annoncée ⚠️ en tête, `b`, sans nouvelle
+    version de l'API (§ *Versions de l'API*). Le contrat publié de la 0.23.0 laissait pourtant ce geste libre : le
+    classement est une décision, non un constat.
 - **F5 — l'ordre des contrôles, écrit et testé** (le premier qui échoue répond), pour **chaque** geste :
   1. authentification (401) ; **rôle de la route** (403 `FORBIDDEN` ; 403 `API_KEY_READ_ONLY` pour une clé `read`, par
      le gate de portée, sur tout geste d'écriture ; 403 `API_KEY_ADMIN_FORBIDDEN` pour une clé `read-write` sur
@@ -150,11 +164,15 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   l'apprend d'abord, relit, puis découvre le droit, au lieu de corriger une date qui n'est pas en cause. Le 404 passe en
   premier pour ne rien révéler d'une autre société.*
 - **F6 — le verrou du jour vit au dépôt** : `products::update(…, may_rewrite: bool)` et
-  `products::add_price(…, may_rewrite: bool)` ; `update` reçoit aussi `today` (le jour de Zurich, passé par le handler)
-  pour la règle de la création (DP20). Le handler `update_product` n'a pas à relire l'historique. Le dépôt lit
-  l'historique **déjà lu** (`history_in_tx`) : « une entrée d'aujourd'hui existe » est `history.iter().any(|e|
-  e.valid_from == today)` ; « l'article a été créé aujourd'hui » est la date de `created_at` au jour de Zurich (la
-  conversion se lit au T0 : aide existante de l'horloge, sinon une fonction pure dans `kesh-core`).
+  `products::add_price(…, may_rewrite: bool)` ; `update` **reçoit déjà `today`** (7 paramètres, `products.rs` l. 601) :
+  avec `may_rewrite` il passe à 8 et déclenche `clippy::too_many_arguments` sous `-D warnings` : lui poser
+  `#[allow(clippy::too_many_arguments)]`, comme `add_price` le porte déjà. Le handler `update_product` n'a pas à
+  relire l'historique. Le dépôt lit l'historique **déjà lu** (`history_in_tx`) : « une entrée d'aujourd'hui existe »
+  est `history.iter().any(|e| e.valid_from == today)` ; « l'article a été créé aujourd'hui » est
+  **`kesh_core::horloge::jour_suisse(created_at.and_utc()) == today`** (fonction existante, `horloge.rs` l. 67 ;
+  `kesh-db` dépend déjà de `kesh-core`, aucun crate de plus). **Place du contrôle dans `update`** : **après** le bloc
+  `revenue_refusal` (jugé en transaction) et **avant** l'`UPDATE products`, donc après les gardes d'archivage et de
+  `version`, et après le compte (F5).
 - **F7 — l'audit** : un refus n'écrit rien (aucun `audit_log`) ; les gestes permis gardent leurs actions
   (`product.price_added`, `product.price_removed`, `product.updated` avec `priceEntry`), avec `actor_type = user` même
   pour une clé (défaut connu **#431**, hors périmètre). Le registre
@@ -173,7 +191,8 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
    | `POST` prix à la date du jour, libre | 403 `FORBIDDEN` | 201 | 201 | 201 | 201 |
    | `POST` prix futur, libre | 403 | 201 | 201 | 201 | 201 |
    | `POST` prix passé | 403 | 403 `PRODUCT_PRICE_PAST_FORBIDDEN` | 201 | 403 `PRODUCT_PRICE_PAST_FORBIDDEN` | 403 `PRODUCT_PRICE_PAST_FORBIDDEN` |
-   | `POST` à une date déjà portée (jour, futur ou passé, Admin pour le passé) | 403 | 409 `PRODUCT_PRICE_DATE_TAKEN` | 409 `PRODUCT_PRICE_DATE_TAKEN` | 409 `…DATE_TAKEN` | 409 `…DATE_TAKEN` |
+   | `POST` à une date déjà portée, **jour ou futur** | 403 | 409 `PRODUCT_PRICE_DATE_TAKEN` | 409 `PRODUCT_PRICE_DATE_TAKEN` | 409 `…DATE_TAKEN` | 409 `…DATE_TAKEN` |
+   | `POST` à une date **passée** déjà portée | 403 | 403 `PRODUCT_PRICE_PAST_FORBIDDEN` | 409 `PRODUCT_PRICE_DATE_TAKEN` | 403 `PRODUCT_PRICE_PAST_FORBIDDEN` | 403 `PRODUCT_PRICE_PAST_FORBIDDEN` |
    | `PUT` avec nouveau prix, aucune entrée du jour | 403 | 200, entrée du jour écrite | 200 | 200 | 200 |
    | `PUT` avec nouveau prix, une entrée du jour existe, article **créé un jour antérieur** | 403 | 403 `PRODUCT_PRICE_TODAY_LOCKED`, **rien écrit** | 200, entrée du jour remplacée | 403 `PRODUCT_PRICE_TODAY_LOCKED` | 403 `PRODUCT_PRICE_TODAY_LOCKED` |
    | `POST /products` puis `PUT` nouveau prix, **même jour** (article créé aujourd'hui ; DP20) | 403 | 200, entrée du jour remplacée | 200 | 200 | 200 |
@@ -181,6 +200,12 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
    | `PUT` avec nouveau prix, **prix futur existant, aucune entrée du jour** (montage : horloge à J-1 ou fixture SQL) | 403 | 200, entrée du jour écrite | 200 | 200 | 200 |
    | `DELETE` d'une entrée | 403 | 403 `FORBIDDEN` | 200 | 403 `API_KEY_ADMIN_FORBIDDEN` | 403 `API_KEY_ADMIN_FORBIDDEN` |
 
+   **Montage de `created_at` (DP20)** : l'horloge est fixe, mais `products.created_at` est posé par MariaDB à l'heure
+   **réelle** (`DEFAULT CURRENT_TIMESTAMP(3)`). Les tests (e2e et dépôt) **posent donc `created_at` par SQL**
+   (`UPDATE products SET created_at = ?`, UTC) : pour « créé aujourd'hui », à l'instant de l'horloge fixée ; pour
+   « créé un jour antérieur », à une veille. Poser l'horloge à l'heure réelle est interdit (`date_du_jour_garde.rs`,
+   instable à minuit de Zurich). La ligne « `POST /products` puis `PUT` même jour » se monte ainsi : création, puis
+   `UPDATE` de `created_at` à l'instant fixé.
    *(Une clé `read` reçoit `API_KEY_READ_ONLY` sur tout geste d'écriture, dont le `DELETE` : une case de plus, F5
    étape 1.)* Chaque refus **n'écrit rien** : `version` de l'article, historique et `audit_log` relus identiques ;
    chaque geste permis écrit son audit (`product.price_added`, `product.price_removed`, `product.updated`),
@@ -188,7 +213,14 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
    `products` en `Acteur` est une autre story ; `audit_acteur_garde.rs` les classe `User, AConvertir`).
 3. **Le jour de Zurich** : horloge arrêtée à **23:30 UTC** le jour *J* (soit 00:30 le jour *J*+1 à Zurich, en hiver) —
    `validFrom = J` est **passé** (refusé au Comptable), `validFrom = J+1` est **le jour** (permis) ; un second test, à
-   l'heure d'été (22:30 UTC, 00:30 Zurich), pose la même frontière. *(Mutation : le jour pris à `horloge.maintenant().date_naive()`, le jour UTC, au lieu de `aujourd_hui()`.)*
+   l'heure d'été (22:30 UTC, 00:30 Zurich), pose la même frontière. *(Mutation : le jour pris à `horloge.maintenant().date_naive()`, le jour UTC, au lieu de `aujourd_hui()`.)* **Étendu au `PUT`** (qui a son propre site
+   `state.horloge.aujourd_hui()`, `routes/products.rs` l. 713) : horloge à 23:30 UTC le jour *J*, entrée datée *J*+1
+   (le jour de Zurich), article créé la veille (`created_at` posé par SQL), nouveau prix par un Comptable →
+   `PRODUCT_PRICE_TODAY_LOCKED` ; et la même frontière à l'heure d'été (22:30 UTC). **Frontière de `created_at`
+   (M15)**, dans les deux sens : *hiver* — `created_at` = 23:15 UTC le jour *J*, horloge à 23:30 UTC (jour de
+   Zurich *J*+1) : article créé hier à Zurich, le Comptable ne remplace pas (403) ; `created_at` = 23:45 UTC *J*
+   avec horloge à 23:50 UTC *J*, soit les deux le *J*+1 à Zurich : le Comptable remplace (200) ; *été* — mêmes cas
+   à 22:15 / 22:30 / 22:45 / 22:50 UTC.
 4. **Ordre des contrôles** (F5), **un test par paire** qui se disputent, chacun prouvant le premier refus par son code :
    Comptable + article d'une autre société + date passée → 404 ; archivé + date passée → 409
    `ILLEGAL_STATE_TRANSITION` ; `version` périmée + date passée → 409 `OPTIMISTIC_LOCK_CONFLICT` ; `PUT` entrée du jour
@@ -199,7 +231,11 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
 5. **Dépôt** (`kesh-db`, tests d'intégration) : `add_price(…, may_rewrite = false)` refuse la date passée **sous le
    verrou** et ne laisse ni ligne ni `version` bumpée ; `update(…, may_rewrite = false)` refuse le remplacement du jour
    (`DbError::ProductPriceTodayLocked`, code `PRODUCT_PRICE_TODAY_LOCKED`) et rend l'article intact, sauf pour un
-   article créé le jour même (DP20) ; `may_rewrite = true` : comportement inchangé (les tests de la 70-1a passent sans
+   article créé le jour même (DP20) ; **paires de dépôt pour `update(may_rewrite = false)`** (le handler garde
+   l'archivage et la `version` avant le dépôt : ces tests seuls prouvent l'ordre du dépôt) : article archivé + entrée
+   du jour → l'erreur d'archivage ; `version` périmée + entrée du jour → `OptimisticLockConflict` ; compte de
+   produit refusé en transaction (`revenue_refusal`) + entrée du jour → l'erreur de compte ; `created_at` posé par
+   SQL (voir AC-2) ; `may_rewrite = true` : comportement inchangé (les tests de la 70-1a passent sans
    retouche autre que le paramètre). **Tous les appels de `update` et `add_price`** de l'inventaire (« Le code actuel » :
    3 dans `account_currency_repository.rs`, 19 dans le module de tests de `products.rs`) reçoivent `true`.
 6. **Erreurs** : `DbError::ProductPricePastForbidden` → 403 `PRODUCT_PRICE_PAST_FORBIDDEN` ;
@@ -209,7 +245,11 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
    `error-product-price-today-locked` **dans les quatre locales**, qui disent le **geste permis** : « Seul un
    administrateur connecté (pas une clé d'API) ajoute un prix daté d'une date passée. Vous pouvez ajouter un prix à
    partir d'aujourd'hui. » ; « Un prix est déjà fixé pour aujourd'hui. Seul un administrateur connecté (pas une clé
-   d'API) le remplace ; vous pouvez ajouter un prix à une date future. ». **Gardes** : `parity_between_locales`
+   d'API) le remplace ; vous pouvez ajouter un prix à une date future. ». **Message existant à réécrire**
+   (`error-product-price-date-taken`, 409) : il dit « retirez ce prix, puis ajoutez-en un autre », geste que ni un
+   comptable ni une clé ne peuvent plus faire. Le réécrire (« un administrateur connecté corrige le prix » ou
+   « ajoutez un prix à une autre date »), **dans les quatre locales** (`messages.ftl` fr l. 609, it, en, de l. 615) **et
+   le repli Rust de `errors.rs`** (G9 : égal au fr-CH). **Gardes** : `parity_between_locales`
    (`kesh-i18n/src/loader.rs` l. 854) et G9 (`textes_coherents.rs` l. 752) couvrent les deux clés ; le garde i18n de la
    70-1a ne couvre que `product-type-*` et ne s'applique pas.
 7. **Registre d'audit et gardes existantes** : `audit_route_registry` toujours vert (la ligne `delete
@@ -218,10 +258,13 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
      il recevra 403, le test rougit. **Ne pas se contenter d'attendre 403** (la couverture anti-IDOR du `DELETE`
      disparaîtrait) : créer un **Admin de la société B** et garder l'attente 404 ;
    - `admin_pat_denied_e2e.rs` : ajouter le couple de la route à `ADMIN_COUPLES` ; corriger le décompte « 57
-     constructeurs » ; corriger le compteur `(reached_layer, stopped_by_scope)` du test read-only (+1 arrêté par le
-     gate de portée) ;
-   - `audit_acteur_garde.rs` l. 354 : `remove_price` passe de `AConvertir` à `AdminSansCle`, avec sa liste de références
-     (raison finale) ; les quatre autres écritures restent `AConvertir` (#431).
+     constructeurs » (écrit aux l. 46 et 808, en commentaire, et dans `ADMIN_COUPLES`) ; le compteur
+     `(reached_layer, stopped_by_scope)` du test read-only gagne 1 côté **`stopped_by_scope`** (le `DELETE` n'est pas un
+     `GET`, le gate de portée l'arrête) ;
+   - `audit_acteur_garde.rs` l. 354 : `remove_price` passe de `AConvertir` à `AdminSansCle`, avec sa liste de
+     références : **deux entrées de `REFERENCES`** à écrire — `products::remove_price`, avec sa référence dans
+     `routes/products.rs` (`remove_product_price`, 1), et `routes::products::remove_product_price` avec
+     `(LIB, ROUTEUR, 1)` ; les quatre autres écritures restent `AConvertir` (#431).
    Constat au Change Log, ligne lue citée.
 8. **Documentation** (règle du 2026-12-01 : toute règle visible est écrite) :
    - `docs/api-external.md` § « Articles — prix datés et type » : le tableau de DP18 ; sous « Ajouter un prix daté »,
@@ -231,17 +274,29 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
      aujourd'hui (DP20) et le texte « un administrateur remplace le prix du jour ; un comptable ajoute » ; une phrase
      **claire pour les clés** : « une clé d'API se comporte comme un comptable, même créée par un administrateur » (F2,
      DP19) ; **l'ordre des contrôles** (F5) ; les deux lignes du tableau des codes d'erreur
-     (l. 1705-1706 environ) ; le paragraphe de compatibilité : **changement de comportement pour un client de la 0.23.0**
-     (F4 : le remplacement du prix du jour, libre en 0.23.0, est refusé au non-administrateur) ; **deux sites
+     (l. 1705-1706 environ) ; le paragraphe de compatibilité : **changement de comportement pour un client jusqu'à la 0.23.x**
+     (F4 : le remplacement du prix du jour, libre jusqu'à la 0.23.x, est refusé au non-administrateur) ; **deux sites
      supplémentaires** : le tableau des ressources (l. 236), qui range `DELETE /products/{id}/prices/{priceId}` parmi
      les gestes d'une clé `read-write` — faux après la 70-1c — et la l. 1482 (« Les dates sont libres, passées comme
-     futures »).
+     futures ») ; **sites de la validation P2 (M1, M2)** : l. 1469 (« changement additif » devient faux) ; l. 1484
+     (« Pour corriger une entrée, on la retire puis on en ajoute une autre ») et l. 1705 (« Pour corriger un prix,
+     retirer l'entrée puis en ajouter une »), qui disent le geste que le comptable n'a plus ; l. 1495 (« (ou remplace
+     celle du jour, s'il y en a une) », à conditionner au rôle) ; **§4 (l. 76 à 88)** : « la permission effective est
+     l'intersection du rôle du créateur et de la portée » : DP19 y fait exception pour deux gestes, à marquer ⚠️ comme
+     pour `/profile/mode` (précédent : l. 768, `PROJECT_REASSIGNMENT_..._ADMIN_ONLY`).
+   - **Manuel d'administration FR, sites supplémentaires** : `admin-manual.tex` l. 3691, § « Les prix datés des
+     articles, pour les intégrations » (il dit que les prix « s'ajoutent et se retirent » et que le `PUT` « remplace
+     celle du jour » : à réécrire selon DP18 à DP20) ; l. 3667, la liste des routes d'administration fermées aux
+     clés, qui doit nommer le retrait d'un prix.
+   - **Grep de la valeur au T5**, sur `docs/` et les `.ftl` : `corrig`, `remplace celle du jour`, `se retirent`,
+     `additif`, `retire`, `libres` ; chaque occurrence traitée ou justifiée.
    - **Manuel de l'utilisateur FR** (`docs/manual/fr/user-manual.tex`, sous-section du catalogue, **hors** de ce que
      la 70-1b-1 écrit pour l'écran, sous un `\paragraph{Qui peut modifier les prix.}` ; style du guide : **phrases de
      25 mots au plus, aucune mention de version**) : « Un comptable ajoute un prix à partir d'aujourd'hui, ou à une date
-     future. Il ne peut pas ajouter un prix à une date passée. Il ne peut pas remplacer le prix déjà fixé pour aujourd'hui.
-     Il ne peut pas retirer un prix de l'historique. Ces trois gestes sont réservés à l'administrateur. Un
-     administrateur corrige ainsi une erreur de saisie. » ; le refus du comptable et sa cause ; que la facture déjà émise
+     future. Il ne peut pas ajouter un prix à une date passée. Il ne peut pas remplacer le prix déjà fixé pour aujourd'hui,
+     sauf le jour où l'article a été créé. Il ne peut pas retirer un prix de l'historique. Ces trois gestes sont réservés à l'administrateur. Un
+     administrateur corrige ainsi une erreur de saisie. » (la phrase « trois gestes » se recompte avec l'exception) ;
+     **un refus du `PUT` n'enregistre rien, nom compris** (atomicité, F4) ; le refus du comptable et sa cause ; que la facture déjà émise
      ne change jamais ; que la **clé d'API** d'un administrateur se comporte comme un comptable ; que « aujourd'hui » est
      le **jour civil en Suisse** ; **le cas de l'article créé aujourd'hui** (son prix du jour reste remplaçable par un
      comptable le jour même, DP20). L'écran lui-même
@@ -257,15 +312,16 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
    | M3 | `may_rewrite` calculé `role >= Comptable` | `POST` passé, `PUT` verrouillé |
    | M4 | `may_rewrite` calculé sans `api_key_id.is_none()` | clé créée par un Admin, `POST` passé et `PUT` |
    | M5 | le `DELETE` remis en `comptable_routes` | `DELETE` par un Comptable → 403 attendu |
-   | M6 | le contrôle de date placé avant l'archivage et la `version` | paires de l'AC-4 |
+   | M6 | le contrôle de date placé avant l'archivage et la `version` | paires de l'AC-4 pour `add_price` ; pour `update`, les **paires de dépôt** de l'AC-5 (le handler garde l'archivage et la `version` avant le dépôt : les paires de l'AC-4 ne suffisent pas) |
    | M7 | le verrou du jour testé hors du `if changes.unit_price != price_before` | `PUT` qui change **le nom** avec **le même prix**, une entrée du jour existante, par un Comptable → 200 attendu (un `PUT` à corps identique est un no-op : `is_no_op_change`, l. 661, répond avant tout verrou, la mutation y survivrait) |
    | M8 | le verrou du jour jugé sur le rôle de la route et non `may_rewrite` | Admin, remplacement du jour |
-   | M9 | le jour pris à `horloge.maintenant().date_naive()` (jour UTC) | frontières de Zurich (AC-3) |
+   | M9 | le jour pris à `horloge.maintenant().date_naive()` (jour UTC), **appliquée à chacun des deux sites** : `POST` et `PUT` (`routes/products.rs` l. 713) | frontières de Zurich (AC-3, `POST` et `PUT`) |
    | M10 | le refus du `PUT` écrit le nom **et commite** avant de refuser (écriture partielle) | « rien n'est écrit ». *(Une erreur rendue sans `commit` détruit la transaction : la variante « sans commit » est équivalente et n'est pas retenue.)* |
-   | M11 | `DELETE` accepté pour la clé d'un Admin | clé créée par un Admin, `DELETE` |
+   | M11 | le `DELETE` remis en `comptable_routes`, avec un contrôle de handler `role == Admin` **sans** `api_key_id.is_none()` (distincte de M5) | clé créée par un Admin, `DELETE` → 403 `API_KEY_ADMIN_FORBIDDEN` attendu |
    | M12 | le verrou du jour retiré de `update` | `PUT` nouveau prix, entrée du jour, article ancien, Comptable → 403 attendu |
    | M13 | `e.valid_from == today` devenu `>=` (une entrée future compte comme entrée du jour) | `PUT`, prix futur existant et aucune entrée du jour, Comptable → 200 attendu |
-   | M14 | l'exception « article créé aujourd'hui » (DP20) retirée | `POST /products` puis `PUT`, même jour, Comptable → 200 attendu |
+   | M14 | l'exception « article créé aujourd'hui » (DP20) retirée | `POST /products` puis `PUT`, même jour (`created_at` posé par SQL à l'instant fixé), Comptable → 200 attendu |
+   | M15 | `created_at.date()` (jour UTC) au lieu de `jour_suisse(created_at.and_utc())` | les quatre cas de frontière de `created_at` de l'AC-3 (hiver et été, dans les deux sens) |
 10. **Gates** : `scripts/test-fast.sh` puis `scripts/gate-ci.sh` verts au dernier commit de code (exception
     `kesh-db` : tout patch du dépôt passe le gate complet) ; frontend non touché (`npm run check`/`build` non requis) ;
     **E2E complet** en local avant tout `git push` de code, « vert » = seulement les échecs attendus ; aucun scénario
@@ -278,7 +334,8 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   rôle** : un Comptable et un Consultation créés par `users::create` (patron de `rbac_e2e.rs`) ; **une clé d'API par
   créateur** (patron de `api_keys_e2e.rs`, `read-write`). Le montage commun (`spawn_app`, `TestApp`) s'extrait plutôt
   que de se copier si la place le permet (DRY) — décision du développeur, au Change Log.
-- Un test **par case de la matrice** (AC-2), un par paire de l'AC-4, deux pour Zurich (AC-3).
+- Un test **par case de la matrice** (AC-2), un par paire de l'AC-4, ceux de Zurich (AC-3, `POST`, `PUT` et
+  frontière de `created_at`). `created_at` se pose par SQL (AC-2), jamais par l'horloge réelle.
 - `crates/kesh-db/tests/` (ou le module de tests du dépôt) : les cas de l'AC-5, sous verrou.
 - Les tests de la 70-1a restent verts ; leur appel `add_price`/`update` reçoit `may_rewrite = true`.
 
@@ -290,6 +347,16 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
       rôles du manuel d'administration, `products*.spec.ts` (AC-7, AC-8, AC-10) ; relire l'inventaire des sites
       d'écriture (« Le code actuel ») ; vérifier **aucune migration** (`ls
       crates/kesh-db/migrations/*.sql | wc -l` inchangé) ; **recouvrements** : voir la section ci-dessous ; Change Log.
+      **Constats de la validation P2, à relire** : (a) **la 70-1c ne sort pas sans la 70-1b-1** : elles partent dans
+      la **même release** (l'écran de la 0.23.0 envoie un `PUT` avec `unitPrice` à chaque enregistrement : sans
+      la 70-1b-1, un comptable verrait un 403 non géré) ; (b) **`created_at` à la restauration et à l'import
+      complet** — vérifié au code à la rédaction : `restore_tables_in_tx` (`backup.rs`) insère les colonnes du
+      manifeste telles qu'exportées, `created_at` compris (seul `audit_log` écarte `id`) ; le backfill de
+      `post_restore` n'écrit l'entrée d'historique que pour un article **sans** historique, à `DATE(created_at)`.
+      L'import conserve donc `created_at` : DP20 ne s'ouvre pas à tous les articles le jour d'un import ; **à
+      reconfirmer au T0** si `backup.rs` a changé ; (c) `sprint-status.yaml` l. 1441 dit encore « validation P1 à
+      venir » : à mettre à jour par l'orchestrateur (P1 et P2 faites, remédiées) ; (d) les numéros de ligne cités
+      se relisent (`lib.rs`, `products.rs`, `api-external.md`, `.tex`).
 - [ ] T1 — tests rouges (AC-2 à AC-5) ; commit et push de la branche.
 - [ ] T2 — `kesh-db` : variantes d'erreur, `may_rewrite` dans `add_price` et `update` (AC-5, AC-6).
 - [ ] T3 — `kesh-api` : `DELETE` en `admin_routes`, handlers, correspondance des erreurs, messages dans les quatre
@@ -312,7 +379,12 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   elle devra, selon DP18, **masquer ou désactiver** pour un Comptable « Retirer » et le geste « remplacer le prix du
   jour », et **refuser côté écran** une date passée avec le message de la 70-1c ; elle rend le code
   `PRODUCT_PRICE_PAST_FORBIDDEN` / `PRODUCT_PRICE_TODAY_LOCKED` par le message du serveur. **La fiche 70-1b-1 n'est pas
-  modifiée par cette fiche** (consigne) ; son orchestrateur la reprendra.
+  modifiée par cette fiche** (consigne) ; son orchestrateur la reprendra. **Exigences à lui transmettre** (P2, L6) :
+  masquer ou désactiver « Retirer » pour un comptable, et le remplacement du prix du jour (sauf article créé
+  aujourd'hui) ; refuser côté écran une date passée ; rendre les deux codes 403 par le message du serveur ;
+  `createdAt` est un `NaiveDateTime` UTC **sans suffixe `Z`** dans `ProductResponse` : l'écran le convertit en jour
+  de Zurich, non en jour du navigateur (DP20) ; les scénarios Playwright des deux fiches jouent un **comptable**.
+  **La 70-1c ne sort pas sans la 70-1b-1** (même release).
 - **70-1b-2** : lit les prix, n'en écrit aucun : aucun effet.
 - **Epics 71 et 73** : ils touchent `errors.rs`, `lib.rs` et `api-external.md` (recouvrements de **texte**
   seulement, à résoudre par le second arrivé, en gardant les deux côtés) ; **à reconfirmer** au T0.
@@ -327,7 +399,7 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
 
 *(À reprendre au CHANGELOG à l'intégration.)*
 
-- ⚠️ **Changement de comportement (en tête des notes de version).** En 0.23.0, un comptable ou une clé d'API réécrit
+- ⚠️ **Changement de comportement (en tête des notes de version).** Jusqu'à la 0.23.x, un comptable ou une clé d'API réécrit
   le prix d'un article autant de fois qu'il veut dans la journée par `PUT /products/{id}`. Désormais, le prix déjà
   fixé pour aujourd'hui ne se remplace plus que par un administrateur connecté (le jour de la création de l'article
   excepté, DP20) : un second changement de prix le même jour reçoit `403 PRODUCT_PRICE_TODAY_LOCKED`. Le
@@ -339,7 +411,7 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   PRODUCT_PRICE_PAST_FORBIDDEN`) ; `PUT /products/{id}` refuse le remplacement du prix du jour à un non-administrateur
   (`403 PRODUCT_PRICE_TODAY_LOCKED`) ; `DELETE /products/{id}/prices/{priceId}` est réservé à l'administrateur. Une
   **clé d'API** se comporte comme un comptable, même créée par un administrateur (DP19). Deux codes
-  d'erreur neufs ; **aucune route ni aucun champ ne change**, mais le refus du `PUT` change un comportement de la 0.23.0
+  d'erreur neufs ; **aucune route ni aucun champ ne change**, mais le refus du `PUT` change un comportement jusqu'à la 0.23.x
   (voir ⚠️).
 
 ## Change Log
@@ -357,3 +429,14 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   d'administration, `API_KEY_READ_ONLY`, modules et recouvrements, « jour civil en Suisse »). Passe suivante
   nécessaire : le lot change une règle métier (variante DP20, 403).
 - 2026-12-03 — décisions du Project Lead : Q1 et Q2 tranchées (DP19 : une clé d'API agit comme un comptable ; DP20 : variante simple, le comptable remplace le prix du jour le seul jour de la création de l'article) ; Q3 tranchée par le découpage de l'Epic 70 (Epic 80 pour les factures récurrentes). Réserves levées ; rien d'autre ne change dans la fiche.
+- 2026-12-03 — validation P2 (Sonnet) 0/1/4/9, remédiée en un lot (rapport `kesh-gate-logs/701/70-1c-validation-P2.md`) :
+  H1 (formule `jour_suisse(created_at.and_utc())`, `created_at` posé par SQL dans les tests, M15, AC-3 étendu au `PUT`) ;
+  M1 (message `error-product-price-date-taken` réécrit, quatre locales et repli, l. 1484 et 1705 de `api-external.md`) ;
+  M2 (sites de documentation ajoutés à l'AC-8, grep de la valeur au T5) ; M3 devenue **Q4** au Project Lead (classement
+  du `PUT`, rédigé selon la recommandation, sous réserve, « jusqu'à la 0.23.x ») ; M4 (paires de dépôt pour `update`,
+  place du contrôle à F6) ; L1 (`too_many_arguments`), L2 (ligne de matrice scindée), L3 (deux entrées de
+  `REFERENCES`, compteur), L4 (exception de création au manuel, atomicité), L5 (M11 définie), L6 (70-1c non
+  livrable sans 70-1b-1, exigences d'écran), L7 (issue à ouvrir par l'orchestrateur), L8 (`sprint-status.yaml` :
+  constat au T0, à mettre à jour par l'orchestrateur), L9 (numéros de ligne). Point non exercé levé : la restauration
+  conserve `created_at` (`backup.rs`, `restore_tables_in_tx`, colonnes du manifeste telles qu'exportées). Passe P3
+  complète nécessaire (le lot change la règle de conversion et les tests).
