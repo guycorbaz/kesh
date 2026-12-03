@@ -10,10 +10,10 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { toast } from 'svelte-sonner';
 	import { UserPlus, Pencil, KeyRound, UserX } from '@lucide/svelte';
+	import { ROLE_OPTIONS, userRoleLabel } from '$lib/shared/utils/role-label';
 	import type { Role, UserResponse, UserListResponse } from '$lib/shared/types/user';
 
 	const PAGE_SIZE = 50;
-	const ROLES: Role[] = ['Admin', 'Comptable', 'Consultation'];
 	const MIN_PASSWORD_LENGTH = 12;
 
 	// --- State ---
@@ -326,7 +326,7 @@
 							</span>
 						{/if}
 					</Table.Cell>
-					<Table.Cell>{user.role}</Table.Cell>
+					<Table.Cell>{userRoleLabel(user.role)}</Table.Cell>
 					<Table.Cell>
 						{#if user.active}
 							<span class="text-sm text-green-700">Actif</span>
@@ -401,11 +401,11 @@
 				<label for="create-role" class="text-sm font-medium text-text">Rôle</label>
 				<Select.Root type="single" bind:value={createRole}>
 					<Select.Trigger id="create-role" class="w-full mt-1">
-						{createRole}
+						{userRoleLabel(createRole)}
 					</Select.Trigger>
 					<Select.Content>
-						{#each ROLES as role}
-							<Select.Item value={role} label={role}>{role}</Select.Item>
+						{#each ROLE_OPTIONS as role}
+							<Select.Item value={role} label={userRoleLabel(role)}>{userRoleLabel(role)}</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
@@ -437,11 +437,11 @@
 				<label for="edit-role" class="text-sm font-medium text-text">Rôle</label>
 				<Select.Root type="single" bind:value={editRole}>
 					<Select.Trigger id="edit-role" class="w-full mt-1">
-						{editRole}
+						{userRoleLabel(editRole)}
 					</Select.Trigger>
 					<Select.Content>
-						{#each ROLES as role}
-							<Select.Item value={role} label={role}>{role}</Select.Item>
+						{#each ROLE_OPTIONS as role}
+							<Select.Item value={role} label={userRoleLabel(role)}>{userRoleLabel(role)}</Select.Item>
 						{/each}
 					</Select.Content>
 				</Select.Root>
