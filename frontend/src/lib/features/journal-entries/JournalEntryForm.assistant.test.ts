@@ -1,7 +1,8 @@
-// Story 53-1a (D8, revue P1 E1) — la modale « Remplacer le brouillon ? » de l'assistant TVA,
-// hors du `<fieldset>`, ne doit ni laisser partir la saisie par Ctrl+S ni la réécrire une
-// fois l'envoi parti (J2b, J5, J6) : l'écran montrerait une écriture, la confirmation en
-// enverrait une autre. L'assistant est remplacé par un bouton qui rend un résultat fixe.
+// Story 53-1a (D8, revue P1 E1) puis 78-3 — la modale « Remplacer le brouillon ? » de
+// l'assistant TVA, hors du `<fieldset>`, ne doit laisser partir la saisie ni par Valider ni
+// par Ctrl+S, ni jeter un brouillon de champ par le `blur()`. Le cas « envoi parti, modale
+// ouverte » est inatteignable depuis la 78-3 (D7) et n'est plus testé. L'assistant est
+// remplacé par un bouton qui rend un résultat fixe.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, cleanup, waitFor, within } from '@testing-library/svelte';
@@ -124,8 +125,11 @@ describe('JournalEntryForm — la modale de remplacement de l’assistant TVA et
 		await saisieAvecModale();
 		const blur = vi.spyOn(HTMLElement.prototype, 'blur');
 		try {
-			await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+			// `false` : le gestionnaire a bien tourné (il annule l'événement, #1653) ; sans
+			// cela, un gestionnaire détaché ferait passer l'assertion à vide.
+			const poursuivi = await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
 			await tick();
+			expect(poursuivi).toBe(false);
 			expect(blur).not.toHaveBeenCalled();
 		} finally {
 			blur.mockRestore();
@@ -169,11 +173,14 @@ describe('JournalEntryForm — la modale de remplacement de l’assistant TVA et
 });
 
 // Story 78-3 (AC-1) : aucun `role="dialog"` écrit à la main dans le formulaire.
-const aDialogueAMain = (src: string) => src.includes('role="dialog"');
+const aDialogueAMain = (src: string) => /role\s*=\s*\{?\s*["']dialog/.test(src);
 
 describe('JournalEntryForm — aucun dialogue écrit à la main (78-3, AC-1)', () => {
 	it('la sonde reconnaît un dialogue écrit à la main', () => {
 		expect(aDialogueAMain('<div role="dialog" aria-modal="true">')).toBe(true);
+		expect(aDialogueAMain("<div role='dialog'>")).toBe(true);
+		expect(aDialogueAMain("<div role={'dialog'}>")).toBe(true);
+		expect(aDialogueAMain('<div role = "dialog">')).toBe(true);
 		expect(aDialogueAMain('<Dialog.Content>')).toBe(false);
 	});
 

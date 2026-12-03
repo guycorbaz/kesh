@@ -579,7 +579,9 @@
 		// `<fieldset>` ; à partir de J2b elle ne doit plus écrire la saisie (le corps
 		// gardé divergerait de ce que l'écran montre).
 		// Défense en profondeur : inatteignable tant que `canSubmit` refuse l'envoi
-		// modale ouverte ; non testé, voir 78-3 D7.
+		// modale ouverte ET que l'assistant reste dans le `<fieldset>` figé (il est absent
+		// en modification, `{#if !isEdit}`) ; si l'assistant en sortait, cette garde
+		// redeviendrait atteignable. Non testé, voir 78-3 D7.
 		if (!canWriteEntry(phase)) return;
 		lines = result.lines;
 		// Les lignes sont remplacées : les refus par ligne ne visent plus rien.
@@ -604,7 +606,9 @@
 	// Story 53-1a (E1) : la confirmation de remplacement se ferme dès que la saisie
 	// n'est plus modifiable (J2a, J2b, J3, J5, J6 : la saisie est figée).
 	// Défense en profondeur : inatteignable tant que `canSubmit` refuse l'envoi modale
-	// ouverte ; non testé, voir 78-3 D7.
+	// ouverte ET que l'assistant reste dans le `<fieldset>` figé (absent en modification,
+	// `{#if !isEdit}`) ; si l'assistant en sortait, cet effet redeviendrait atteignable.
+	// Non testé, voir 78-3 D7.
 	$effect(() => {
 		if (!canWriteEntry(phase)) pendingAssistant = null;
 	});
@@ -936,8 +940,8 @@
 	     J2a, J2b, J3, J5, J6, sans rien vider. Atténué : un champ inactif doit en avoir l'air.
 	     Les avis (J5, J6) et les boutons d'action sont hors du fieldset, donc actifs.
 	     La confirmation de remplacement de l'assistant (modale en fin de fichier) n'y est
-	     pas : c'est un dialogue à part, rendu inactif pour le reste de l'écran par le
-	     composant `Dialog` du projet (78-3). -->
+	     pas : c'est un dialogue à part, dont le composant `Dialog` du projet (78-3) rend
+	     le reste de l'écran inactif. -->
 	<fieldset
 		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
 		disabled={frozen}
