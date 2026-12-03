@@ -105,3 +105,11 @@ Les noms **sur le disque** de `auto/`, `pre-upgrade/` et `pre-import` (voir plus
 
 - 2026-12-03 : validation P1 (Opus) 0/0/5/8, remédiée. M1 (manuel FR seul, AC-6), M2 (tiret initial retiré dans la fonction pure, `slugify` intact, tests ajoutés), M3 (seconde phrase du manuel, affirmation sur le navigateur retirée), huit LOW appliqués ; M2 (société provisoire), M4 (plusieurs sociétés) et M5 (sauvegardes automatiques téléchargées) rédigés sous réserve, § *Questions au Project Lead*. Passe complète suivante par un autre modèle (Sonnet).
 - 2026-12-03 : validation P2 (Sonnet) 0/0/3/5, remédiée. M1 (seuls `auto` et `pre-import` se téléchargent, `pre-upgrade` rend 404 ; test 6 réécrit), M2 (AC-6 : trois sites du manuel, règles 1 à 5 dont l'exception DST, désormais au manuel faute d'exception à CLAUDE.md), M3 (AC-7 : repli sur date impossible et société introuvable, `jeton_societe` partagée, mutations MUT-9 à MUT-14), LOW L1 à L5 appliqués (DRY, description exacte de la garde, horloge à compteur du test 7, instant fixé du test 3, mutations préfixées `MUT-` et ordonnées, `auto_backup.rs` ajouté aux fichiers). Décision annexe de la validation : pré-import alignée au téléchargement, **sous réserve** (Q3). Passe P3 suivante par un autre modèle (Opus).
+
+## Décisions du Project Lead (2026-12-03)
+
+Ces décisions lèvent les réserves de la section « Questions au Project Lead ».
+
+- **Q1, société provisoire** : accord. Le nom prend `installation`, et le manuel d'administration écrit ce comportement.
+- **Q2, plusieurs sociétés** : sans objet. Chaque société a sa propre instance de Kesh, et il n'y aura pas d'installation à plusieurs sociétés. Le manuel ne décrit donc aucune « limite » : il dit que le nom porte la société de l'installation.
+- **Q3, sauvegardes téléchargées** : accord. Les sauvegardes automatiques et celles d'avant un import se téléchargent sous le nom `kesh-installation-<société>-<date>-<HHMM>`, à l'heure de Zurich. Leur nom sur le disque ne change pas.
