@@ -528,8 +528,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **178** (reprise de la 0.22.0, 0865ab9f7, dans epic/56-liens-de-compte-v2, 2026-11-30) : 177 (main) + 1 (Epic 56,
 // `gapAccountLabel`) ; `conforme` **157** (155 + 2, `NO_ACCOUNT_LABEL`), `ecartee` **21** (22 + 1 − 2), confirmés par la garde avant le commit de la fusion
 // (`$GATE_LOGS/s56-dev2/fusion-022/gardes.log`).
-// **179** (story 76-1, #1818, 2026-12-03) : 178 + 1 (`ROLE_OPTIONS` de `shared/utils/role-label.ts`, les trois valeurs brutes des
-// rôles, sans texte à traduire) ; `conforme` **158**, `ecartee` **21**, relevés par la garde.
+// **179** (story 76-1, #1818, 2026-12-03) : 178 + 1 (la fonction exportée `userRoleLabel` de `shared/utils/role-label.ts`, dont le nom
+// finit en `Label` ; `ROLE_OPTIONS` n'est pas retenue : la garde ne prend que les suffixes `Label`, `Text` ou `Display`) ; `conforme` **158**, `ecartee` **21**, relevés par la garde.
 const CANDIDATES_ATTENDUES = 179;
 
 /** Les trois délimiteurs de littéral en JS/TS. */

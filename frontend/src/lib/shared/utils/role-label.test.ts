@@ -12,33 +12,33 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		table.marque ? `⟦${key}⟧` : (table.messages[key] ?? fallback),
 }));
 
-import { ROLE_OPTIONS, roleLabel } from './role-label';
+import { ROLE_OPTIONS, userRoleLabel } from './role-label';
 
 beforeEach(() => {
 	table.messages = {};
 	table.marque = false;
 });
 
-describe('roleLabel (#1818)', () => {
+describe('userRoleLabel (#1818)', () => {
 	it('ROLE_OPTIONS ne porte que les trois valeurs brutes', () => {
 		expect([...ROLE_OPTIONS]).toEqual(['Admin', 'Comptable', 'Consultation']);
 	});
 
 	it('chaque rôle passe par sa clé layout-role-*', () => {
 		table.marque = true;
-		expect(roleLabel('Admin')).toBe('⟦layout-role-admin⟧');
-		expect(roleLabel('Comptable')).toBe('⟦layout-role-comptable⟧');
-		expect(roleLabel('Consultation')).toBe('⟦layout-role-consultation⟧');
+		expect(userRoleLabel('Admin')).toBe('⟦layout-role-admin⟧');
+		expect(userRoleLabel('Comptable')).toBe('⟦layout-role-comptable⟧');
+		expect(userRoleLabel('Consultation')).toBe('⟦layout-role-consultation⟧');
 	});
 
 	it('le libellé suit un catalogue chargé après l’import du module', () => {
-		expect(roleLabel('Comptable')).toBe('Comptable');
+		expect(userRoleLabel('Comptable')).toBe('Comptable');
 		table.messages['layout-role-comptable'] = 'Buchhalter';
-		expect(roleLabel('Comptable')).toBe('Buchhalter');
+		expect(userRoleLabel('Comptable')).toBe('Buchhalter');
 	});
 
 	it('un rôle inconnu se rend brut', () => {
-		expect(roleLabel('Inconnu')).toBe('Inconnu');
+		expect(userRoleLabel('Inconnu')).toBe('Inconnu');
 	});
 
 	it('les quatre catalogues portent les trois clés', () => {

@@ -19,7 +19,7 @@
 	import { Search, LogOut, User, Settings, ChevronDown } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { roleLabel } from '$lib/shared/utils/role-label';
+	import { userRoleLabel } from '$lib/shared/utils/role-label';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
 	import { page } from '$app/state';
 	// Story 56-2 (D5, AC-5) — Retour rend la position de défilement de la page d'origine.
@@ -342,7 +342,7 @@
 						<Button variant="ghost" class="flex items-center gap-2" data-testid="user-menu-trigger" {...props}>
 							<User class="h-4 w-4" aria-hidden="true" />
 							<span class="text-sm">
-								{authState.currentUser ? roleLabel(authState.currentUser.role) : i18nMsg('layout-user-fallback', 'Utilisateur')}
+								{authState.currentUser ? userRoleLabel(authState.currentUser.role) : i18nMsg('layout-user-fallback', 'Utilisateur')}
 							</span>
 							<ChevronDown class="h-3 w-3" aria-hidden="true" />
 						</Button>

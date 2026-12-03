@@ -11,11 +11,11 @@
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import type { Role } from '$lib/shared/types/user';
 
-/** Les trois rôles, en valeurs brutes (sans libellé : voir `roleLabel`). */
+/** Les trois rôles, en valeurs brutes (sans libellé : voir `userRoleLabel`). */
 export const ROLE_OPTIONS: readonly Role[] = ['Admin', 'Comptable', 'Consultation'];
 
 /** Libellé traduit d'un rôle ; un rôle inconnu du client se rend brut. */
-export function roleLabel(role: string): string {
+export function userRoleLabel(role: string): string {
 	switch (role) {
 		case 'Admin':
 			return i18nMsg('layout-role-admin', 'Admin');
