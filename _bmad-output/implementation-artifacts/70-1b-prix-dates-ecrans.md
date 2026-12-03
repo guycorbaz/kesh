@@ -2,14 +2,14 @@
 
 Status: drafted
 
-*(Statut ramené à `drafted` le 2026-12-03 : la validation P1 de cette date a rendu 2 HIGH et 3 MEDIUM, remédiés ; une
-passe P2 complète, sur un autre modèle, est requise.)*
+*(Statut ramené à `drafted` le 2026-12-03 : la validation P1 de cette date a rendu 2 HIGH et 3 MEDIUM, remédiés ; la
+passe P2 (Sonnet) a rendu 2 MEDIUM et 9 LOW, remédiés : une passe P3 complète, sur un autre modèle (Opus), est requise.)*
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — **D5**, **D6**, **D8**. Issues : **#1832**,
 au service de **#223**. **Dépend de la 70-1a** (migration, règle du prix à une date, routes) : elle ne se développe
 qu'une fois la 70-1a close et fusionnée dans `epic/70-factures-recurrentes`. Seconde moitié du découpage de la 70-1
 (2026-12-02, six modules). **Dépend aussi, pour son manuel, de l'Epic 77** (Q8, sous réserve de l'arbitrage du Project
-Lead) : elle se développe **après** l'entrée de la 77-1a et de la 77-0.
+Lead) : elle se développe, **sous réserve de l'arbitrage (Q8)**, **après** l'entrée de la 77-1a et de la 77-0.
 
 ## Story
 
@@ -147,11 +147,16 @@ ou par nom de fonction font foi).*
     (`listProductPrices`) **avant** de remplir `base` et le formulaire : le prix du champ, la `version` tenue et la
     `priceDate` qui sert de marque « en vigueur » viennent de cette lecture, et l'élément de `products` est remplacé par
     l'article relu (le tableau montre le prix du jour). Si `getProduct` échoue, le dialogue ne s'ouvre pas et un message
-    le dit (rien n'est rempli depuis une donnée possiblement périmée) ; l'échec de `listProductPrices` suit P3-L4 ;
+    le dit (rien n'est rempli depuis une donnée possiblement périmée) ; si l'article relu est **archivé** (`active =
+    false`, `getProduct` rend 200), le dialogue s'ouvre directement dans l'état « archivé » de l'article archivé
+    entre-temps (ci-dessous) : champs visibles, « Enregistrer », « Ajouter un prix » et « Retirer » neutralisés,
+    message, liste rechargée ; l'échec de `listProductPrices` suit P3-L4 ;
   - **la base du dialogue** : à `openEdit`, l'écran garde une copie `base` des valeurs du formulaire telles que
     posées (nom, description, prix — forme `unitPriceFieldValue` —, TVA, compte, type ; code inconnu compris), puis
     la remplace à chaque **recalage** (après un ajout, un retrait ou une relecture). Un champ est **touché** quand sa
-    valeur diffère de `base` (le prix comparé en `Big`, illisible = touché) — non un drapeau de geste : un prix retapé
+    valeur diffère de `base` (le prix : `normalizePriceInput(champ)` comparé en `Big` à `base.prix` — `1'250.00` ou `1250,00`
+    retapés à l'identique de `1250.00` ne sont **pas** touchés ; seul un texte illisible ou ambigu est tenu pour
+    touché) — non un drapeau de geste : un prix retapé
     puis remis à sa valeur n'est pas touché. `vatTouched` (E5) est remis à `false` par `openCreate`, les `$state` de
     la page survivant à la fermeture du dialogue (`+page.svelte` l. 285-300) ;
   - **après chaque ajout ou retrait**, l'écran remplace l'article tenu par le dialogue **et l'élément de `products`**
@@ -173,12 +178,17 @@ ou par nom de fonction font foi).*
     afficherait la valeur réécrite). Parade : à « Enregistrer », **si le champ prix n'est pas touché**, l'écran relit
     l'article (`getProduct`) ; si le prix du jour rendu diffère de `base.prix`, le prix envoyé est le **prix rendu**
     (le champ et `base.prix` sont recalés) et un avis le dit (« le prix du jour a changé pendant votre saisie ; il est
-    conservé »). Si le prix est touché, la saisie part telle quelle : c'est un geste de l'utilisateur, à partir
+    conservé »). **La `version` envoyée avec ce `PUT` reste celle tenue par le dialogue, jamais celle de la relecture
+    d'enregistrement** : si la relecture rend une autre `version` (un collègue a modifié le nom ou la TVA entre-temps),
+    le 409 qui suit ouvre la fusion de #1371, et le `PUT` ne rétablit pas en silence les anciens champs de `base`.
+    Le recalage recharge aussi la section Prix et la `priceDate` qui marque « en vigueur » (la marque n'est plus celle
+    de l'ouverture). Si le prix est touché, la saisie part telle quelle : c'est un geste de l'utilisateur, à partir
     d'aujourd'hui (DP5). Une relecture qui échoue n'empêche pas l'enregistrement. Aucune issue à ouvrir : le cas est
     couvert ici, et aucune décision du Project Lead n'a classé ce point hors périmètre ;
   - **refus de l'ajout ou du retrait, par `err.code`** : `PRODUCT_PRICE_DATE_TAKEN` et `PRODUCT_PRICE_LAST_ENTRY` →
     message du serveur sous le champ, saisie de la section gardée, aucune relecture ; `OPTIMISTIC_LOCK_CONFLICT` →
-    relecture de l'article (comme #1371 ci-dessous), saisie de la section gardée ; `ILLEGAL_STATE_TRANSITION` →
+    relecture de l'article et **fusion à trois voies complète de #1371 ci-dessous** (sur `base`, l'article relu et la
+    saisie du formulaire de l'article), saisie de la section (date et montant) gardée ; `ILLEGAL_STATE_TRANSITION` →
     traitement de l'article archivé (ci-dessous) ;
   - **#1371 (DP10) — un conflit 409 du `PUT` ne ferme plus le formulaire** : aujourd'hui, `OPTIMISTIC_LOCK_CONFLICT`
     remet `editing = null`, ferme le dialogue et ouvre « Conflit de version » (`+page.svelte` l. 451-456), et la
@@ -236,7 +246,9 @@ ou par nom de fonction font foi).*
    `CreateProductRequest` et `UpdateProductRequest` (`products.types.ts` l. 39-64) gagnent `productType?` —
    **facultatif**, contre la convention « non optionnel » du fichier, justifié en doc-comment (absent = inchangé au
    `PUT`, 70-1a AC-10 ; le code inconnu doit pouvoir être omis) ; tests
-   Vitest de la chaîne de requête (`priceDate` présent, absent, omis s'il est incomplet). Les mocks de `products.api`
+   Vitest de la chaîne de requête (`priceDate` présent, absent) ; la garde « omis s'il est incomplet »
+   (`estDateStockable`) appartient à l'**appelant** (le sélecteur, AC-2), non au client API, qui envoie ce qu'on lui
+   donne. Les mocks de `products.api`
    d'`InvoiceForm.test.ts` (l. 55-57) et de `products-page.test.ts` (l. 49-54) sont étendus (`getProduct`,
    `listProductTypes`, `listProductPrices`, `addProductPrice`, `removeProductPrice`) ; le mock de `listProducts` et
    de `getProduct` **applique la règle du prix à une date** sur `priceDate` (DP4 compris), sans quoi N1 ne mordrait
@@ -245,7 +257,10 @@ ou par nom de fonction font foi).*
    prix à cette date. Vitest (`describe` à part, en fin d'`InvoiceForm.test.ts`) : facture datée du 2027-01-15, article
    à 1000.00 dès sa création et 1100.00 au 2027-01-01 → la ligne porte 1100.00 **et**
    `listProductsMock.mock.calls[…][0].priceDate === '2027-01-15'` ; datée du 2026-12-20 → 1000.00 ; datée d'avant le
-   premier prix → le premier prix (DP4) ; date incomplète (année 0202) → paramètre omis, aucun toast d'erreur.
+   premier prix → le premier prix (DP4) ; date incomplète (année 0202) → paramètre omis, aucun toast d'erreur ; **étiquette « prix au
+   <date> » (M2 de la P2)** : facture à date valide → l'étiquette porte cette date, formatée par `formatSwissDate` ;
+   date vide ou incomplète → l'étiquette porte la `priceDate` **de la réponse** du serveur (mock rendant une date
+   distincte du jour de l'horloge simulée, pour que `todayLocal()` ne passe pas).
 2b. **L'avis de DP6 (E2)**, Vitest :
    - (a) deux lignes prises au catalogue (1000.00 ; article à 1100.00 au 2027-01-01), puis date changée au 2027-01-15 :
      l'avis liste les deux lignes, **les lignes restent à 1000.00** ;
@@ -268,7 +283,9 @@ ou par nom de fonction font foi).*
 3. **Fiche de l'article (E3, E5)**, Vitest pour chaque état : type (liste lue du serveur ; code inconnu affiché
    « Autre (type non reconnu) » et **absent du corps du `PUT`** tant que le sélecteur n'est pas touché) ; champ prix en modification
    (DP5 : prix modifié → `updateProduct` reçoit le nouveau `unitPrice` ; prix inchangé → la même valeur ; aide « vaut à
-   partir d'aujourd'hui ») ; section des prix (marque du prix en vigueur à la `priceDate` du serveur ; toutes futures →
+   partir d'aujourd'hui ») ; **rappel du prix futur (M2 de la P2, DP12)** : un article à deux prix futurs affiche
+   « nouveau prix le <date> » du **plus proche** ; sans prix futur, aucun rappel ; le tableau du catalogue n'en porte
+   pas (AC-4) ; section des prix (marque du prix en vigueur à la `priceDate` du serveur ; toutes futures →
    marque sur la plus ancienne) ; ajout, retrait ; un test par code de refus : `PRODUCT_PRICE_LAST_ENTRY` et
    `PRODUCT_PRICE_DATE_TAKEN` (message du serveur sous le champ, **saisie de la section gardée**, aucun `getProduct`),
    `OPTIMISTIC_LOCK_CONFLICT` (relecture), `ILLEGAL_STATE_TRANSITION` (ci-dessous) ; `validFrom` vide ou `0202` →
@@ -290,6 +307,17 @@ ou par nom de fonction font foi).*
    - **`Retirer` sur la dernière entrée (L3)** : le bouton est désactivé et son motif est relié par `aria-describedby` ;
      le test d'un `PRODUCT_PRICE_LAST_ENTRY` rendu par le serveur est **défensif** (message sous la ligne, aucune
      relecture), non un parcours de l'écran ;
+   - **`version` au recalage d'enregistrement (M1 de la P2)** : prix non touché, `getProduct` rend le prix B et la
+     `version` +1 ; `updateProduct` est appelé avec **la `version` tenue par le dialogue** (non celle de la relecture)
+     et le prix B ; un 409 simulé de ce `PUT` ouvre la fusion de #1371 (dialogue ouvert, `getProduct` rappelé) ;
+   - **article archivé à l'ouverture (L1 de la P2)** : `getProduct` rend `active = false` → dialogue ouvert dans l'état
+     « archivé » (message, « Enregistrer », « Ajouter un prix » et « Retirer » neutralisés) ;
+   - **recalage à cheval sur minuit (L2)** : après le recalage, la section Prix est rechargée et la marque « en
+     vigueur » suit la `priceDate` de la relecture ;
+   - **« touché » et formes du montant (L4)** : `1'250.00` ou `1250,00` retapés pour un `base.prix` de `1250.00` → non
+     touché, recalage joué ;
+   - **409 d'un ajout ou d'un retrait (L5)** : `OPTIMISTIC_LOCK_CONFLICT` → `getProduct` rappelé, fusion complète sur
+     `base`, article relu et saisie ; le montant et la date saisis dans la section sont gardés ;
    - **proposition de TVA du loyer (E5, DP14)** : à la création, « Loyer » choisi sans taux touché → taux à 0 % et
      avis ; taux déjà choisi (`vatTouched`) → inchangé ; aucun taux à 0 % actif → rien ; deux créations de suite, un
      taux choisi à la première → la seconde propose de nouveau (`vatTouched` remis à zéro) ; **en modification**, un
@@ -332,7 +360,7 @@ ou par nom de fonction font foi).*
    `i18nMsg`. `i18n-keys.test.ts` : le préfixe `'product-type-'` ajouté à `MOTIFS_DYNAMIQUES` avec ses six codes, et
    à `CARDINALITES` (`'product-type-': 6`, l. 1500 ; le test voisin exige les mêmes clés que `MOTIFS_DYNAMIQUES`) ;
    `sitesGabarit`, `sitesNonResolus` et `sitesTotal` (4114 à `e23c3e9ad`) **recomptés depuis la source** après les
-   ajouts de la story, puis **à la fusion de la branche de release** (M3). Les dates affichées passent par `formatSwissDate`
+   ajouts de la story, puis **à la fusion de la branche de release** (M3 de la validation P1 du 2026-12-03). Les dates affichées passent par `formatSwissDate`
    (`local-date-guard.test.ts`).
 8. **Test rouge d'abord** : AC-2 (la ligne à 1100.00) et AC-2b (a) rouges au premier commit, hash et sortie au Dev
    Agent Record.
@@ -366,10 +394,16 @@ ou par nom de fonction font foi).*
    - N22 `ILLEGAL_STATE_TRANSITION` traité comme une erreur quelconque → AC-3 (article archivé) rouge ;
    - N23 `DATE_TAKEN` traité comme un conflit (relecture) → AC-3 (aucun `getProduct`) rouge ;
    - N24 (P1-H1) la relecture de l'article retirée à l'ouverture de « Modifier » (le formulaire se remplit de l'élément
-     de `products`) → AC-3 (« article lu la veille », champ à B) rouge ; de même, le recalage retiré à
-     l'enregistrement → AC-3 (« à cheval sur minuit ») rouge ;
+     de `products`) → AC-3 (« article lu la veille », champ à B) rouge ;
+   - N24a le recalage retiré à l'enregistrement → AC-3 (« à cheval sur minuit ») rouge ;
+   - N24b (P2-M1) le recalage adopte la `version` de la relecture d'enregistrement au lieu de celle du dialogue →
+     AC-3 (« `version` au recalage d'enregistrement ») rouge ;
    - N25 (P1-M1) le lecteur du montant de l'ajout retiré (saisie brute envoyée) → AC-3 (`1.250` inactif, `1'250`
-     normalisé) rouge.
+     normalisé) rouge ;
+   - N26 (P2-M2) l'étiquette « prix au <date> » lue depuis `todayLocal()` au lieu de la date de la facture ou de la
+     `priceDate` de la réponse → AC-2 (étiquette) rouge ;
+   - N27 (P2-M2) le rappel du prix futur prend le plus lointain des prix futurs, ou s'affiche sans prix futur →
+     AC-3 (rappel du prix futur) rouge.
 10. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`, jointes au Dev Agent
     Record et au prompt de la revue de code) : catalogue avec colonne Type ; fiche d'un article avec historique et
     prix en vigueur marqué ; prix annoncé à une date future rappelé sous le champ prix ; champ prix en modification et
@@ -413,7 +447,12 @@ ou par nom de fonction font foi).*
     pas été retapé ; **une ligne déjà enregistrée ne garde pas son article** : un brouillon enregistré puis rouvert
     n'offre pas l'avis, et ses prix se reprennent ligne par ligne ; rien sans geste ; l'ajout et le retrait d'un prix,
     leurs refus (dernière entrée, date déjà portée, article archivé — non modifiable à l'écran —, années 1000 à
-    9999) ; la **confirmation** demandée avant de retirer un prix, et l'absence d'« Ajouter un prix » et de « Retirer »
+    9999 ; montant au plus égal à 1 000 000 000) ; **retirer l'entrée en vigueur fait revenir le prix du jour à la
+    précédente, et ajouter un prix daté d'aujourd'hui change le prix du jour** ; « Garder les prix actuels » écarte
+    l'avis **jusqu'au prochain changement de date** ; une **date de facture vide ou incomplète** donne au sélecteur le
+    prix du jour (Zurich) ; la **colonne Type** du catalogue ; **la saisie du prix dans la fiche remplace le prix du
+    jour même si celui-ci a changé depuis l'ouverture** (c'est un geste de l'utilisateur, DP5 ; seul un prix non touché
+    est recalé) ; la **confirmation** demandée avant de retirer un prix, et l'absence d'« Ajouter un prix » et de « Retirer »
     pour un utilisateur en lecture seule (rôle Consultation, DP13) ; le prochain prix annoncé rappelé **sur la fiche**
     seulement, non dans la liste (DP12) ; la proposition de TVA du loyer, **à la création seulement** — changer le type
     d'un article existant ne touche pas à son taux (DP14) ; le prix rouvert dans la fiche sous sa forme la plus courte,
@@ -428,7 +467,8 @@ ou par nom de fonction font foi).*
     périmé corrigé dans la même passe (mêmes sections, **PDF aplati** compris, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) :
     la phrase « la ligne ne reste pas liée à lui » du paragraphe des lignes (à nuancer pour l'avis) ; « Code interne » et
     « Unité », absents du formulaire, retirés ; « Désignation » devient « Nom », et le champ « Description » est
-    ajouté. Captures : voir AC-10 (mécanisme de la 77-1b, ou `% TODO capture`). PDF non commités. **Seul le manuel
+    ajouté. Les étiquettes `(DP4)`, `(DP5)`, `(P1-H1)` et les numéros d'issue de cet AC sont destinés au développeur :
+    **elles ne se recopient pas dans le manuel**. Captures : voir AC-10 (mécanisme de la 77-1b, ou `% TODO capture`). PDF non commités. **Seul le manuel
     FR** (DP9) ; DE, IT, EN plus tard.
 12. **Gates** : frontend (`npm run check`, `lint-i18n-ownership`, `test:unit`, `build`), Rust (les catalogues
     `kesh-i18n` changent : `cargo test -p kesh-i18n` et le gate complet au push), **E2E complet** en local avant tout
@@ -450,8 +490,9 @@ ou par nom de fonction font foi).*
       une base. Les normalisateurs de #1371 s'écrivent donc **sur le modèle de** `bankAccountConflictValues`, lu sur
       `origin/epic/73-corrections-suite` ; la branche de release les rapprochera. **AC-2b (j)** et la place de l'avis
       par rapport au `fieldset` de la 75-2 sont **renvoyés à la revue du code d'intégration** ; `sitesTotal` se recompte
-      à la fusion. **Dépendance de l'Epic 77 (Q8, sous réserve de l'arbitrage)** : la story se développe **après**
-      l'entrée de la 77-1a et de la 77-0 ; ses captures et son texte du manuel suivent AC-10 et AC-11. Recoupements
+      à la fusion. **Dépendance de l'Epic 77 (Q8, sous réserve de l'arbitrage)** : la story se développe, **sous
+      réserve de l'arbitrage (Q8)**, **après** l'entrée de la 77-1a et de la 77-0 (l'ordre se coordonne avec la date de
+      janvier, cas d'usage de l'Epic 70 : le Project Lead le sait par Q8) ; ses captures et son texte du manuel suivent AC-10 et AC-11. Recoupements
       relevés à la validation P1 (2026-12-02), complétés le 2026-12-03 :
       - **Epic 77** : 77-1a réécrit `\section{Facturation QR Bill}` (dont *Création d'une facture* et le paragraphe des
         lignes) ; 77-1b génère les captures du manuel (`facture-nouvelle.png`) ; 77-0 découpe le manuel ;
@@ -479,7 +520,9 @@ ou par nom de fonction font foi).*
 - [ ] T4 — fiche de l'article et catalogue (AC-3, AC-4).
 - [ ] T5 — textes et catalogues (AC-7) ; texte « 32 tables » et sa garde (AC-13).
 - [ ] T6 — E2E (AC-5, AC-6) ; mutations (AC-9).
-- [ ] T7 — recette visuelle (AC-10) ; manuel (AC-11) ; notes de version.
+- [ ] T7 — recette visuelle (AC-10) ; manuel (AC-11) ; notes de version. **Contrôle de forme avant la revue (L7)** : sur
+      le `.tex` neuf et sur le PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), aucune phrase de plus de 25
+      mots, et `grep -nE '#[0-9]{3,}|[Vv]ersion|DP[0-9]'` vide sur le texte neuf ou retouché.
 - [ ] T8 — gates (AC-12).
 
 ## Dev Notes
@@ -634,6 +677,14 @@ Décisions du Project Lead du **2026-12-02** sur les questions Q3 à Q7 de la va
   visibles, 25 mots, pas de mention de version). M3 : base de départ = la branche de l'epic (T0). L1 : références
   relues à `e23c3e9ad`. L2 : AC-13. L3 : « Retirer » sur la dernière entrée (E3, AC-3, AC-10). L4 : recoupements des
   Epics 74 et 78 en T0. Statut ramené à `drafted` : une passe P2 complète, sur un autre modèle (Sonnet), est requise.
+- 2026-12-03 — validation P2 (Sonnet) 0/0/2/9, remédiée (rapport `kesh-gate-logs/701/70-1b-validation-P2.md`). M1 : la
+  `version` du `PUT` après le recalage d'enregistrement reste celle du dialogue (E3, AC-3, N24 scindée en N24, N24a,
+  N24b). M2 : tests et mutations du rappel du prix futur et de l'étiquette « prix au <date> » (AC-2, AC-3, N26, N27).
+  L1 : article archivé à l'ouverture (E3, AC-3). L2 : recalage et section Prix à minuit (E3, AC-3). L3 : limite du prix
+  touché (AC-11). L4 : définition de « touché » par `normalizePriceInput` (E3, AC-3). L5 : 409 d'un ajout ou retrait =
+  fusion complète (E3, AC-3). L6 : AC-11 complété. L7 : contrôle de forme du manuel (T7, AC-11). L8 : AC-1, AC-7, N24.
+  L9 : « sous réserve de l'arbitrage (Q8) » à l'en-tête et à T0. Statut maintenu `drafted` : des MEDIUM ont été
+  corrigés, une passe P3 complète (Opus) est requise.
 
 ## Validation P1 du 2026-12-03
 
