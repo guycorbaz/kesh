@@ -4455,6 +4455,8 @@ reconciliation-failed-fx-revaluation = The targeted entry is a revaluation of th
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Invoice analytical account changed
+# Story 78-2 (#1450) — une trace par écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Journal entry analytical account changed
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Changing the analytical account would modify one entry of a closed fiscal year or a locked period. Confirm to continue.
    *[other] Changing the analytical account would modify { $entryCount } entries of a closed fiscal year or a locked period. Confirm to continue.

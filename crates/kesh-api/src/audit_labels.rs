@@ -166,6 +166,7 @@ pub const ACTIONS: &[&str] = &[
     "journal_entry.created",
     "journal_entry.deleted",
     "journal_entry.duplicate_confirmed",
+    "journal_entry.project_reassigned",
     "journal_entry.reversed",
     "journal_entry.updated",
     "lettering.created",

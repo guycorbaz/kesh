@@ -4449,6 +4449,8 @@ reconciliation-failed-fx-revaluation = Die betroffene Buchung ist eine Neubewert
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Analytisches Konto der Rechnung geändert
+# Story 78-2 (#1450) — une trace par écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Analytisches Konto der Buchung geändert
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Das Ändern des analytischen Kontos würde eine Buchung eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern. Bestätigen Sie, um fortzufahren.
    *[other] Das Ändern des analytischen Kontos würde { $entryCount } Buchungen eines abgeschlossenen Geschäftsjahres oder einer gesperrten Periode ändern. Bestätigen Sie, um fortzufahren.

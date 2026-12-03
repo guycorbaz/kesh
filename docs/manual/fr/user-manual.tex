@@ -893,14 +893,16 @@ l'écriture ne se modifie pas, elle ne se supprime pas non plus~: la fiche n'off
 \emph{Modifier} ni \emph{Supprimer}, et affiche le motif.
 
 \textbf{La correction reste apparente.} Chaque modification est inscrite au journal
-d'audit (\S\ref{sec:tracabilite}), avec l'écriture \textbf{avant et après}, lignes
-comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'art.~958f CO
+d'audit (\S\ref{sec:tracabilite}), avec l'auteur --- ou la clé d'API --- et l'heure. Une
+modification de saisie y garde l'écriture \textbf{avant et après}, lignes comprises. C'est
+l'exigence de l'art.~958f CO
 et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
 correction soit apparente}. Une fois l'exercice clôturé, ou la période verrouillée,
 l'écriture est figée et ne se corrige plus que par contre-passation. La fiche d'une écriture
-modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
-journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
-(rôles Administrateur et Comptable).
+modifiée porte la mention \textbf{«~Modifiée~»}. Son lien \textbf{Historique} ouvre le
+journal d'audit filtré sur elle (rôles Administrateur et Comptable). Il montre sa création,
+chacune de ses modifications et, pour un changement de compte analytique, l'ancien et le
+nouveau compte.
 
 \begin{keshwarning}
 \textbf{Modifier une écriture change les rapports déjà tirés} sur sa période --- c'est le
@@ -5294,9 +5296,13 @@ inactif tant que rien n'a changé.
           rapports analytiques de cette période changeront~--- et lui demande de
           \emph{Confirmer}. Un Comptable, ou une clé d'API, reçoit un refus qui le dit, et rien
           n'est écrit.
-    \item \textbf{La trace}~: chaque changement est inscrit au journal d'audit (\emph{Compte
-          analytique de la facture changé}), avec l'ancien et le nouveau compte, les écritures
-          touchées, et si une période close a été confirmée~; une clé d'API y est nommée.
+    \item \textbf{La trace}~: le changement est inscrit au journal d'audit, d'abord sur la
+          facture (\emph{Compte analytique de la facture changé}). Chaque écriture modifiée
+          reçoit aussi sa trace (\emph{Compte analytique de l'écriture changé}). La trace de la
+          facture garde l'ancien et le nouveau compte, les écritures touchées, et si une période
+          close a été confirmée. L'\emph{Historique} d'une écriture montre ce changement. Une clé
+          d'API y est nommée. Si l'\emph{Historique} d'une écriture modifiée ne montre pas ce
+          changement, la trace de la facture indique les écritures touchées.
 \end{itemize}
 
 \subsection{Les deux rapports par compte analytique}

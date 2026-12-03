@@ -4450,6 +4450,8 @@ reconciliation-failed-fx-revaluation = La registrazione interessata è una rival
 
 # Story 36-16a (#1167) — changer le compte analytique après coup
 audit-log-action-invoice-project-reassigned = Conto analitico della fattura cambiato
+# Story 78-2 (#1450) — une trace par écriture modifiée
+audit-log-action-journal-entry-project-reassigned = Conto analitico della registrazione cambiato
 error-project-reassignment-closed-period = { $entryCount ->
     [one] Cambiare il conto analitico modificherebbe una registrazione di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
    *[other] Cambiare il conto analitico modificherebbe { $entryCount } registrazioni di un esercizio chiuso o di un periodo bloccato. Confermare per continuare.
