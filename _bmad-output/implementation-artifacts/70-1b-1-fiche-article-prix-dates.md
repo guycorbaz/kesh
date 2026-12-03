@@ -644,3 +644,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 ### Completion Notes List
 
 ### File List
+
+## Décision du Project Lead sur Q10 (2026-12-03)
+
+Q10 est acceptée. Avant tout enregistrement, l'écran relit l'article, que le prix ait été touché ou non. L'enregistrement s'arrête, avec un message, si le jour ou le prix du jour a changé depuis l'ouverture. La réserve « sous réserve (Q10) » est levée.
