@@ -1438,7 +1438,7 @@ development_status:
   # Epic 76: Nettoyage, jeudi (ouvert le 2026-12-02 ; coupure jeudi 2026-12-03 au soir)
   epic-76: backlog
   76-1-roles-page-utilisateurs: backlog  # #1818
-  76-2-mcp-instructions: backlog  # #803
+  76-2-mcp-instructions: done  #2026-12-03 développement terminé ; #2026-12-02 fiche créée ; #803 (P3) : texte INSTRUCTIONS vrai, trois littéraux à tenir ensemble ; validation P1 (Sonnet 5.5) 0/0/1/2 remédiée (le texte proposé « seul proposer_prompt écrit » était faux : trace et envois) ; P2 (Opus 5.5) 0/0/1/3 remédiée (phrase prévue au manuel fausse sur le texte qu'elle décrit) ; P3 (Sonnet 5.5, ciblée) 0/0/0/2 remédiée, boucle close
   76-3-mcp-401-id: done  # 2026-12-02 close, gate idefix vert ; 2026-12-02 développée (dev-story) ; fiche créée ; #805 (P3) : 401 JSON-RPC à "id": null, application/json (D1 révisée du 2026-12-02) ; validations P1, P2 puis P3 (0 finding au-dessus de LOW)
   76-4-manuel-restauration: done  # 2026-12-03 close, gate idefix vert ; 2026-12-02 développée : mesure faite, repli CONFIRMÉ ; revue à lancer ; fiche créée ; #709 (P3) : critère de réussite du test de restauration périodique, D1 tranchée le 2026-12-02 ; validation P1 : 2 MEDIUM corrigés ; validation P2 : 3 MEDIUM corrigés ; validation P3 : 0 au-dessus de LOW, 3 LOW corrigés
   76-5-taux-tva-fournisseur: superseded  # 2026-12-03 sortie vers l'Epic 67 sur décision du Project Lead : la story refuse ce qui était accepté (release b, 0.24.0, avec #401) ; elle garde sa clé — #826

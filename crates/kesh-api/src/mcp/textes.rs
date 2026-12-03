@@ -151,8 +151,10 @@ pub const TEXTE_ENVOIS_TROP_NOMBREUX: &str = "Trop d'envois attendent la validat
 
 /// Les `instructions` d'`initialize`, avec la consigne de relecture des envois
 /// (Story 32-8b, AC-B13).
-pub const INSTRUCTIONS: &str = "Serveur MCP de Kesh, en lecture seule : les outils lisent les \
-     livres dans les portées de la clé, sans jamais les modifier. Sous une clé soumise à \
+pub const INSTRUCTIONS: &str = "Serveur MCP de Kesh : les outils lisent les livres dans les \
+     portées de la clé, sans jamais les modifier. Sous une clé qui porte prompts:write, l'outil \
+     proposer_prompt dépose en outre une version de prompt « à valider », qui n'est servie \
+     qu'après approbation par un administrateur. Sous une clé soumise à \
      validation, un outil de données ne rend pas les données : il rend « envoi n° X en \
      attente ». L'utilisateur les voit dans Kesh et choisit de les envoyer telles quelles, de \
      les modifier ou de les refuser. Quand il vous l'a dit, appelez kesh_lire_envoi avec ce \
@@ -336,6 +338,20 @@ pub fn depuis_app_error(e: AppError) -> ErreurOutil {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #803 : `INSTRUCTIONS` ne se dit plus « en lecture seule » (`proposer_prompt`
+    /// écrit une version de prompt) et nomme l'outil, sa portée et l'approbation.
+    /// Ne porte que sur la constante : `TEXTE_ENTETE_DONNEES` garde un « lecture
+    /// seule » exact.
+    #[test]
+    fn instructions_ne_pretendent_pas_la_lecture_seule() {
+        let bas = INSTRUCTIONS.to_lowercase();
+        assert!(!bas.contains("lecture seule"));
+        assert!(!INSTRUCTIONS.contains("Seul l'outil"));
+        assert!(INSTRUCTIONS.contains("proposer_prompt"));
+        assert!(INSTRUCTIONS.contains("prompts:write"));
+        assert!(INSTRUCTIONS.contains("approbation"));
+    }
 
     /// AC-B5, AC-B6 — chaque texte rendu à l'agent sur le chemin de la
     /// validation, épinglé par un **littéral** écrit en toutes lettres, et non
