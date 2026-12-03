@@ -190,8 +190,8 @@ test.describe('Assistant TVA achat', () => {
 		const annuler = dialog.getByRole('button').first();
 		const remplacer = dialog.getByRole('button').last();
 		const focusDansDialogue = () =>
-			page.evaluate(
-				() => document.activeElement?.closest('[data-slot="dialog-content"]') !== null
+			page.evaluate(() =>
+				Boolean(document.activeElement?.closest('[data-slot="dialog-content"]'))
 			);
 
 		// 1. Ouverture : focus initial sur « Annuler » ; Tab ×6 ne sort pas de la modale.
@@ -234,6 +234,21 @@ test.describe('Assistant TVA achat', () => {
 		// 3b. Troisième ouverture : un clic sur le voile (hors du contenu) vaut « Annuler ».
 		await insert.click();
 		await expect(dialog).toBeVisible();
+		// Le clic n'est pris pour un clic extérieur qu'une fois l'animation d'ouverture finie
+		// (même attente que `reconciliation-already-booked-reject.spec.ts`).
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() =>
+						document
+							.getAnimations()
+							.filter(
+								(a) =>
+									a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity
+							).length
+				)
+			)
+			.toBe(0);
 		await page.mouse.click(5, 5);
 		await expect(dialog).toHaveCount(0);
 		await expect(page.locator('#entry-description')).toHaveValue('Brouillon E2E 78-3');
