@@ -211,3 +211,28 @@ describe('RuleFormModal — comptes en devise (38-11c2, revue P3, M3)', () => {
 		expect(values).toContain('11');
 	});
 });
+
+// Story 71-2b (#1339) — aucun champ du formulaire de règle ne coupe en silence un texte collé ;
+// le serveur refuse explicitement (`label`, `matchValue`, filtres trop longs).
+describe('RuleFormModal — champs sans maxlength (Story 71-2b, #1339)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it.each([
+		'rule-form-label',
+		'rule-form-match-value',
+		'rule-form-provider-type',
+		'rule-form-counterparty-email',
+	])('%s : l’attribut maxlength est absent', async (testid) => {
+		const { findByTestId } = render(RuleFormModal, {
+			rule: null,
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+			onCancel: () => {},
+		});
+		const champ = await findByTestId(testid);
+		expect(champ.tagName).toBe('INPUT');
+		expect(champ.hasAttribute('maxlength')).toBe(false);
+	});
+});

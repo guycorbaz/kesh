@@ -12,6 +12,7 @@
 // de passe), pas d'API publique nécessaire hors crate (review 17-3a Pass 1).
 pub mod address_input;
 pub(crate) mod admin_backup;
+pub mod arret;
 pub mod audit;
 pub mod audit_labels;
 pub mod auth;

@@ -661,7 +661,7 @@ invoices-format-error-bad-chars = Das Format enthält unzulässige Zeichen
 invoices-format-error-bad-padding = Ungültiges Padding {"{"}SEQ:{ $n }{"}"} — muss zwischen 1 und { $max } liegen
 invoices-format-error-unknown-placeholder = Unbekannter Platzhalter: {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = Das Format muss mindestens einen bekannten Platzhalter enthalten ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = Das Format würde eine Nummer mit { $len } Zeichen erzeugen (max. { $max })
+invoices-format-error-rendered-too-long = Das Format würde eine Nummer mit { $len } Bytes erzeugen (max. { $max })
 invoice-new-title = Neue Rechnung
 invoice-edit-title = Rechnung bearbeiten
 invoice-edit-forbidden = Ihre Rolle erlaubt es nicht, eine Rechnung zu ändern.
@@ -1543,7 +1543,7 @@ bank-import-csv-errors-no-profile-match = Kein Bankprofil entspricht dieser Date
 bank-import-csv-errors-unsupported-encoding = Datei-Encoding nicht unterstützt (UTF-8 oder ISO-8859-1 erwartet).
 bank-import-csv-errors-encoding-mismatch = Erkanntes Encoding weicht vom Profil ab. Bestätigen Sie via confirmEncodingMismatch=true.
 bank-import-csv-errors-partial-failure = Einige Zeilen der CSV-Datei konnten nicht verarbeitet werden.
-bank-import-csv-errors-profile-invalid = Bankprofil ungültig.
+bank-import-csv-errors-profile-invalid = Bankprofil ungültig: { $reason }
 bank-import-csv-errors-profile-duplicate = Ein Profil mit diesem Banknamen existiert bereits.
 bank-import-csv-errors-profile-misconfigured = Bankprofil falsch konfiguriert.
 bank-import-csv-errors-empty-file = CSV-Datei leer oder keine Datenzeilen.
@@ -2716,7 +2716,7 @@ api-keys-toast-copy-failed = Kopieren nicht möglich — bitte manuell markieren
 api-keys-toast-revoke-success = Schlüssel widerrufen.
 
 # Story 17-4b — Passwort-Wiederherstellung per E-Mail (Backend-Rendering, DC10)
-error-smtp-send-failed = Der E-Mail-Versand ist fehlgeschlagen. Bitte versuchen Sie es in Kürze erneut.
+error-smtp-send-failed = Der E-Mail-Versand ist fehlgeschlagen. Hat der Versandserver zu langsam geantwortet, ist die Nachricht möglicherweise trotzdem versandt worden: Prüfen Sie dies, bevor Sie erneut senden.
 
 # Story 20-3b1 — Rechnungsversand per E-Mail
 error-smtp-not-configured = Der E-Mail-Versand ist auf dieser Instanz nicht konfiguriert (Variablen KESH_SMTP_*).
@@ -3076,7 +3076,7 @@ settings-invoicing-credit-note-format-label = Format der Gutschriften
 settings-invoicing-credit-note-format-help = Dieselben Platzhalter wie beim Nummernformat der Rechnungen; der Zähler ist Pflicht. Gilt für künftige Gutschriften: bereits ausgestellte ändern sich nicht.
 settings-invoicing-format-invalid = Ungültiges Format
 settings-invoicing-format-label = Nummerierungsformat
-settings-invoicing-format-preview = Vorschau
+settings-invoicing-format-preview-label = Vorschau:
 settings-invoicing-numbering-title = Nummerierung
 settings-invoicing-seq-range = (NN zwischen 1 und 10)
 settings-invoicing-description-help = Platzhalter: {"{"}YEAR{"}"}, {"{"}INVOICE_NUMBER{"}"}, {"{"}CONTACT_NAME{"}"}.
@@ -4759,3 +4759,21 @@ settings-email-test-outcome-unknown = Das Ergebnis des Tests ist unbekannt: Die 
 settings-email-test-rate-limited = Ein Test wurde soeben gesendet; warten Sie etwa dreissig Sekunden, bevor Sie es erneut versuchen.
 settings-email-test-error-generic = Der Test konnte nicht verarbeitet werden: Es wird kein Ergebnis behauptet. Versuchen Sie es erneut oder lesen Sie das Protokoll von Kesh.
 tooltip-smtp-not-configured = Der E-Mail-Versand ist nicht konfiguriert (KESH_SMTP_*-Variablen) — siehe Administratorhandbuch.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048) : Hinweise zur Sammelzahlung und zum Eröffnungssaldo ---
+reconciliation-group-rounding-pending = Rundung von { $amount }: Diese wird auf das Rundungskonto gebucht, sobald dieses bestimmt ist.
+bank-accounts-opening-preview-zero-row = Der Betrag darf nicht null sein: Ein Eröffnungssaldo von null erzeugt keine Buchung.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = Die IBAN des Hauptbankkontos ist eine ausländische IBAN («{ $pays }»): Die QR-Rechnung lässt nur die Schweiz (CH) und Liechtenstein (LI) zu. Korrigieren Sie sie unter Administration → Bankkonten.
+invoice-pdf-error-iban-is-qr-iban = Die IBAN des Hauptbankkontos ist eine QR-IBAN: Tragen Sie sie in das Feld QR-IBAN des Kontos ein, nicht in das Feld IBAN (Administration → Bankkonten).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): übersetzte Anwendungshülle, Verbindung im Mahnungsbericht ---
+layout-user-fallback = Benutzer
+layout-language-label = Sprache
+layout-mode-label = Modus: { $mode }
+layout-logout = Abmelden
+layout-nav-label = Hauptnavigation
+layout-role-admin = Administrator
+layout-role-comptable = Buchhalter
+layout-role-consultation = Lesezugriff
+reminders-error-pdf-with-message = { $label }: { $message }

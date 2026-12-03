@@ -705,6 +705,14 @@ pub enum AppError {
     #[error("Échec envoi email SMTP : {0}")]
     SmtpSendFailed(String),
 
+    /// Story 71-1a (#1784) — l'envoi d'un e-mail a dépassé l'échéance de Kesh
+    /// (`ECHEANCE_ENVOI_COMPLET`) : même réponse que [`AppError::SmtpSendFailed`] (HTTP 500,
+    /// `SMTP_SEND_FAILED`, détail journalisé, jamais exposé), mais reconnaissable sans
+    /// recherche de sous-chaîne — l'envoi par lot s'arrête à la première échéance.
+    /// **Angle mort assumé** : l'e-mail peut être parti malgré l'échéance.
+    #[error("Échéance de l'envoi email SMTP : {0}")]
+    SmtpSendTimeout(String),
+
     /// Story 20-3b1 — le transport SMTP n'est pas configuré/prêt
     /// (`AppState.smtp_ready == false`) : l'envoi d'e-mails métier est
     /// indisponible. HTTP 412 `SMTP_NOT_CONFIGURED`, i18n key
@@ -3598,14 +3606,14 @@ impl IntoResponse for AppError {
 
             // Story 17-4b — échec envoi email SMTP (recovery). Détail loggé,
             // jamais exposé. (17-4c : fire-and-forget, n'atteint pas le client.)
-            AppError::SmtpSendFailed(detail) => {
+            AppError::SmtpSendFailed(detail) | AppError::SmtpSendTimeout(detail) => {
                 tracing::error!("smtp send failed: {detail}");
                 build_response(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "SMTP_SEND_FAILED",
                     &t(
                         "error-smtp-send-failed",
-                        "Échec de l'envoi de l'email. Réessayez dans quelques instants.",
+                        "L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.",
                     ),
                 )
             }
@@ -4558,14 +4566,22 @@ impl IntoResponse for AppError {
                 (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
             }
 
-            AppError::BankCsvProfileValidation(reason) => build_response(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "BANK_CSV_PROFILE_INVALID",
-                &t(
-                    "bank-import-csv-errors-profile-invalid",
-                    &format!("Profil bancaire invalide : {}", reason),
-                ),
-            ),
+            AppError::BankCsvProfileValidation(reason) => {
+                // Story 71-2b (#1339, revue P1 M1) : le catalogue porte `{ $reason }` — la
+                // cause (champ et borne) arrive à l'écran, qui affiche `message` tel quel. Elle
+                // reste en français dans les quatre langues (#710).
+                let mut args = FluentArgs::new();
+                args.set("reason", reason.clone());
+                build_response(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "BANK_CSV_PROFILE_INVALID",
+                    &t_args(
+                        "bank-import-csv-errors-profile-invalid",
+                        &format!("Profil bancaire invalide : {reason}"),
+                        &args,
+                    ),
+                )
+            }
 
             AppError::BankCsvProfileDuplicate => build_response(
                 StatusCode::CONFLICT,

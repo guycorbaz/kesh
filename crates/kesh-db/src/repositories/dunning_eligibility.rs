@@ -54,6 +54,13 @@ struct CandidateRow {
     last_reminder_at: Option<NaiveDateTime>,
 }
 
+/// `date + jours`, ou `None` si la durée ou la date sort de la plage de `chrono` (#949) :
+/// `Duration::days` et l'opérateur `+` paniquent hors plage, ce qu'une valeur déjà en base
+/// (insérée hors route, avant la borne de saisie) ne doit jamais provoquer.
+fn plus_jours(date: NaiveDate, jours: i64) -> Option<NaiveDate> {
+    Duration::try_days(jours).and_then(|d| date.checked_add_signed(d))
+}
+
 /// Retourne les factures à rappeler pour une company (déclenche le seed lazy des
 /// niveaux par défaut si la company n'a jamais été seedée). Vide si dunning désactivé.
 ///
@@ -127,14 +134,15 @@ pub async fn list_reminder_candidates(
             // Niveau 1 (jamais rappelée) : échéance + grâce + délai(niveau 1).
             // `level_number` contigu 1-based (D5) → le niveau 1 existe dès que la config
             // est non vide.
-            let trigger = row.due_date + Duration::days((grace + delay_of(1)) as i64);
-            today >= trigger
+            // Somme en `i64` et addition gardée : une ligne déjà en base au-delà de la borne de
+            // saisie (#949) ne fait pas paniquer `chrono` ; sa facture n'est jamais éligible.
+            plus_jours(row.due_date, i64::from(grace) + i64::from(delay_of(1)))
+                .is_some_and(|trigger| today >= trigger)
         } else if let Some(nl) = next_level {
             // Niveau N>1 : dernier rappel + délai(niveau suivant).
             match row.last_reminder_at {
-                Some(lr) => {
-                    today >= jour_suisse(lr.and_utc()) + Duration::days(delay_of(nl) as i64)
-                }
+                Some(lr) => plus_jours(jour_suisse(lr.and_utc()), i64::from(delay_of(nl)))
+                    .is_some_and(|trigger| today >= trigger),
                 None => false,
             }
         } else {

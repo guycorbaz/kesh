@@ -238,7 +238,9 @@ test.describe('Le numéro interne', () => {
 			await capture(page, testInfo, 'reglage-refus');
 
 			await champ.fill('KF-{YEAR}-{SEQ:04}');
-			await expect(page.getByTestId('settings-supplier-format-preview')).toContainText('KF-2026-0001');
+			await expect(page.getByTestId('settings-supplier-format-preview')).toContainText(
+				`KF-${todayInZurich().slice(0, 4)}-0001`,
+			);
 			await page.locator('form button[type="submit"]').first().click();
 			await expect(async () => {
 				const s = await (await d.ctx.get('/api/v1/company/invoice-settings')).json();
