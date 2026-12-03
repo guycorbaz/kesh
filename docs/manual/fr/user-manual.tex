@@ -901,8 +901,8 @@ correction soit apparente}. Une fois l'exercice clôturé, ou la période verrou
 l'écriture est figée et ne se corrige plus que par contre-passation. La fiche d'une écriture
 modifiée porte la mention \textbf{«~Modifiée~»}. Son lien \textbf{Historique} ouvre le
 journal d'audit filtré sur elle (rôles Administrateur et Comptable). Il montre sa création,
-chacune de ses modifications et, pour un changement de compte analytique, l'ancien et le
-nouveau compte.
+chacune de ses modifications. Au détail, un changement de compte analytique garde les
+identifiants de l'ancien et du nouveau compte.
 
 \begin{keshwarning}
 \textbf{Modifier une écriture change les rapports déjà tirés} sur sa période --- c'est le
@@ -5296,9 +5296,9 @@ inactif tant que rien n'a changé.
           rapports analytiques de cette période changeront~--- et lui demande de
           \emph{Confirmer}. Un Comptable, ou une clé d'API, reçoit un refus qui le dit, et rien
           n'est écrit.
-    \item \textbf{La trace}~: le changement est inscrit au journal d'audit, d'abord sur la
-          facture (\emph{Compte analytique de la facture changé}). Chaque écriture modifiée
-          reçoit aussi sa trace (\emph{Compte analytique de l'écriture changé}). La trace de la
+    \item \textbf{La trace}~: le changement est inscrit au journal d'audit, sur la
+          facture (\emph{Compte analytique de la facture changé}) et sur chaque écriture
+          modifiée (\emph{Compte analytique de l'écriture changé}). La trace de la
           facture garde l'ancien et le nouveau compte, les écritures touchées, et si une période
           close a été confirmée. L'\emph{Historique} d'une écriture montre ce changement. Une clé
           d'API y est nommée. Si l'\emph{Historique} d'une écriture modifiée ne montre pas ce

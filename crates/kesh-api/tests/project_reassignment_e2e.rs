@@ -1583,6 +1583,12 @@ async fn an_acknowledgement_in_an_open_period_is_not_recorded(pool: MySqlPool) {
     assert_eq!(status, 200, "{body}");
     let traces = audits(&pool, "invoice.project_reassigned").await;
     assert_eq!(traces[0].3["closedPeriodsAcknowledged"], false);
+    // Les traces d'écriture portent le drapeau du geste (faux ici), non l'accusé brut de la requête.
+    let entry_traces = audit_rows(&pool, ENTRY_TRACE).await;
+    assert!(!entry_traces.is_empty());
+    for t in &entry_traces {
+        assert_eq!(t.details["closedPeriodsAcknowledged"], false);
+    }
 }
 
 /// `projectId` est exigé : un corps qui l'omet ne retire pas le compte.
