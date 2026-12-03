@@ -337,6 +337,7 @@
 	<div class="min-w-56">
 		<label class="mb-1 block text-xs text-text-muted" for="invoice-contact-filter">{i18nMsg('invoice-filter-contact-label', 'Contact')}</label>
 		<ContactPicker
+			id="invoice-contact-filter"
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;

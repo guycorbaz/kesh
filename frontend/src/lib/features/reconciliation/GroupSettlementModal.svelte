@@ -912,7 +912,7 @@
 				<dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1" aria-live="polite">
 					<dt>{i18nMsg('reconciliation-group-total-transaction', 'Montant du relevé')}</dt>
 					<dd class="text-right" data-testid="group-transaction-amount">
-						{decomposition ? formatUnits(decomposition.transaction) : proposal.transaction.amount}
+						{decomposition ? formatUnits(decomposition.transaction) : displayDue(proposal.transaction.amount.replace(/^-/, ''))}
 					</dd>
 					<dt>{i18nMsg('reconciliation-group-total-imputed', 'Total imputé')}</dt>
 					<dd class="text-right" data-testid="group-total-imputed">{totalText}</dd>
@@ -929,11 +929,21 @@
 				{#if decomposition && enoughInvoices && decomposition.rounding !== 0n}
 					<!-- D2 bis — l'arrondi est une information, avec ou sans écart. -->
 					<p class="mt-2 text-text-muted" data-testid="group-rounding">
-						{i18nMsg(
-							'reconciliation-group-rounding-info',
-							'Arrondi de { $amount } passé au compte d’arrondi',
-							{ amount: formatSignedUnits(decomposition.rounding) },
-						)}
+						<!-- Story 71-4 (#1419, D2) : sans compte d'arrondi désigné, la phrase ne dit
+						     pas « passé au compte d'arrondi » (l'avertissement ci-dessous la contredirait). -->
+						{#if blocks.includes('rounding-not-configured')}
+							{i18nMsg(
+								'reconciliation-group-rounding-pending',
+								'Arrondi de { $amount } : il sera passé au compte d’arrondi dès que celui-ci sera désigné.',
+								{ amount: formatSignedUnits(decomposition.rounding) },
+							)}
+						{:else}
+							{i18nMsg(
+								'reconciliation-group-rounding-info',
+								'Arrondi de { $amount } passé au compte d’arrondi',
+								{ amount: formatSignedUnits(decomposition.rounding) },
+							)}
+						{/if}
 					</p>
 					{#if blocks.includes('rounding-not-configured')}
 						<p

@@ -14,6 +14,7 @@ use kesh_db::repositories::company_dunning_settings;
 use crate::AppState;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
+use crate::routes::dunning_levels::DELAY_MAX_DAYS;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +71,11 @@ pub async fn update_dunning_settings(
         return Err(AppError::Validation(
             "La période de grâce ne peut être négative.".into(),
         ));
+    }
+    if req.grace_period_days > DELAY_MAX_DAYS {
+        return Err(AppError::Validation(format!(
+            "La période de grâce ne peut dépasser {DELAY_MAX_DAYS} jours."
+        )));
     }
 
     let updated = company_dunning_settings::update(

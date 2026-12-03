@@ -263,3 +263,21 @@ describe('BankProfileForm — colonne Devise et clés non montrées (Story 27-2)
 		expect(sent).toEqual(['amount', 'date']);
 	});
 });
+
+// Story 71-2b (#1339) — les champs texte du profil ne coupent plus en silence ; le serveur refuse
+// explicitement (`BankCsvProfileValidation`).
+describe('BankProfileForm — champs sans maxlength (Story 71-2b, #1339)', () => {
+	afterEach(() => {
+		cleanup();
+	});
+
+	it.each(['bank-name-input', 'filename-pattern-input', 'date-format-input'])(
+		'%s : l’attribut maxlength est absent',
+		(testid) => {
+			const { container } = render(BankProfileForm, { props: {} });
+			const champ = container.querySelector(`[data-testid="${testid}"]`);
+			expect(champ, testid).not.toBeNull();
+			expect((champ as HTMLElement).hasAttribute('maxlength')).toBe(false);
+		},
+	);
+});

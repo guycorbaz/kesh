@@ -1054,6 +1054,7 @@ async fn essai_contre_le_faux_serveur(
         Echeances {
             connexion: Duration::from_secs(5),
             envoi: Duration::from_secs(5),
+            ..Echeances::default()
         },
     )
     .unwrap();
@@ -1429,6 +1430,7 @@ async fn ac14_un_client_parti_n_empeche_ni_l_essai_ni_son_audit(pool: MySqlPool)
         Echeances {
             connexion: Duration::from_secs(5),
             envoi: Duration::from_secs(5),
+            ..Echeances::default()
         },
     )
     .unwrap();

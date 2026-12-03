@@ -661,7 +661,7 @@ invoices-format-error-bad-chars = The format contains disallowed characters
 invoices-format-error-bad-padding = Invalid padding {"{"}SEQ:{ $n }{"}"} — must be between 1 and { $max }
 invoices-format-error-unknown-placeholder = Unknown placeholder: {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = The format must contain at least one known placeholder ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = The format would produce a { $len }-character number (max { $max })
+invoices-format-error-rendered-too-long = The format would produce a { $len }-byte number (max { $max })
 invoice-new-title = New invoice
 invoice-edit-title = Edit invoice
 invoice-edit-forbidden = Your role does not allow editing an invoice.
@@ -1552,7 +1552,7 @@ bank-import-csv-errors-no-profile-match = No bank profile matches this file.
 bank-import-csv-errors-unsupported-encoding = File encoding not supported (UTF-8 or ISO-8859-1 expected).
 bank-import-csv-errors-encoding-mismatch = Detected encoding differs from profile. Confirm via confirmEncodingMismatch=true.
 bank-import-csv-errors-partial-failure = Some CSV lines could not be parsed.
-bank-import-csv-errors-profile-invalid = Bank profile invalid.
+bank-import-csv-errors-profile-invalid = Bank profile invalid: { $reason }
 bank-import-csv-errors-profile-duplicate = A profile with this bank name already exists.
 bank-import-csv-errors-profile-misconfigured = Bank profile misconfigured.
 bank-import-csv-errors-empty-file = Empty CSV file or no data rows.
@@ -2725,7 +2725,7 @@ api-keys-toast-copy-failed = Copy failed — please select and copy manually.
 api-keys-toast-revoke-success = Key revoked.
 
 # Story 17-4b — Password recovery by email (backend rendering, DC10)
-error-smtp-send-failed = Email delivery failed. Please try again shortly.
+error-smtp-send-failed = Email delivery failed. If the mail server was slow to answer, the message may have been sent: check before sending again.
 
 # Story 20-3b1 — invoice sending by email
 error-smtp-not-configured = Email sending is not configured on this instance (KESH_SMTP_* variables).
@@ -3092,7 +3092,7 @@ settings-invoicing-credit-note-format-label = Credit note format
 settings-invoicing-credit-note-format-help = The same placeholders as the invoice numbering format; the counter is required. Applies to future credit notes: those already issued do not change.
 settings-invoicing-format-invalid = Invalid format
 settings-invoicing-format-label = Numbering format
-settings-invoicing-format-preview = Preview
+settings-invoicing-format-preview-label = Preview:
 settings-invoicing-numbering-title = Numbering
 settings-invoicing-seq-range = (NN between 1 and 10)
 settings-invoicing-description-help = Placeholders: {"{"}YEAR{"}"}, {"{"}INVOICE_NUMBER{"}"}, {"{"}CONTACT_NAME{"}"}.
@@ -4774,3 +4774,21 @@ settings-email-test-outcome-unknown = The result of the test is unknown: the e-m
 settings-email-test-rate-limited = A test has just been sent; wait about thirty seconds before trying again.
 settings-email-test-error-generic = The test could not be processed: no result is asserted. Try again, or read the Kesh log.
 tooltip-smtp-not-configured = E-mail sending is not configured (KESH_SMTP_* variables) — see the administrator manual.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048): grouped-settlement and opening-balance notices ---
+reconciliation-group-rounding-pending = Rounding of { $amount }: it will be posted to the rounding account once one is designated.
+bank-accounts-opening-preview-zero-row = The amount must not be zero: a zero opening balance posts no entry.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = The IBAN of the primary bank account is a foreign IBAN (“{ $pays }”): the QR-bill accepts only Switzerland (CH) and Liechtenstein (LI). Correct it in Administration → Bank accounts.
+invoice-pdf-error-iban-is-qr-iban = The IBAN of the primary bank account is a QR-IBAN: enter it in the account's QR-IBAN field, not in the IBAN field (Administration → Bank accounts).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): translated application shell, join in the reminder report ---
+layout-user-fallback = User
+layout-language-label = Language
+layout-mode-label = Mode: { $mode }
+layout-logout = Log out
+layout-nav-label = Main navigation
+layout-role-admin = Administrator
+layout-role-comptable = Accountant
+layout-role-consultation = Read-only
+reminders-error-pdf-with-message = { $label }: { $message }

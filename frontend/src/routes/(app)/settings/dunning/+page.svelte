@@ -8,6 +8,7 @@
 	import { toast } from 'svelte-sonner';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import {
 		listDunningLevels,
 		createDunningLevel,
@@ -36,7 +37,8 @@
 	// Machine à états du formulaire de niveau.
 	type Mode = { kind: 'none' } | { kind: 'create' } | { kind: 'edit'; level: DunningLevelResponse };
 	let mode = $state<Mode>({ kind: 'none' });
-	let fDelay = $state('10');
+	// `<Input type="number" bind:value>` lie un nombre, ou `null` si le champ est vidé (#1761).
+	let fDelay = $state<NumberInputValue>('10');
 	let fFee = $state('0.00');
 	let formError = $state('');
 	let submitting = $state(false);
@@ -66,7 +68,7 @@
 	}
 	let confirmDelete = $state<DunningLevelResponse | null>(null);
 
-	let graceInput = $state('5');
+	let graceInput = $state<NumberInputValue>('5');
 	let graceSaving = $state(false);
 	let graceError = $state('');
 
@@ -125,8 +127,9 @@
 
 	async function submitForm() {
 		formError = '';
-		const delay = Number(fDelay);
-		if (!Number.isInteger(delay) || delay < 0) {
+		// Un champ vidé est `null` : `Number(null)` vaudrait 0 et s'enregistrerait (#1761).
+		const delay = integerOf(fDelay);
+		if (delay === null || delay < 0) {
 			formError = i18nMsg('dunning-form-error-delay', 'Le délai doit être un entier positif.');
 			return;
 		}
@@ -186,8 +189,8 @@
 
 	async function saveGrace() {
 		graceError = '';
-		const grace = Number(graceInput);
-		if (!Number.isInteger(grace) || grace < 0) {
+		const grace = integerOf(graceInput);
+		if (grace === null || grace < 0) {
 			graceError = i18nMsg('dunning-grace-error', 'La période de grâce doit être un entier positif.');
 			return;
 		}
@@ -210,6 +213,10 @@
 		}
 	}
 </script>
+
+<svelte:head>
+	<title>{i18nMsg('dunning-title', 'Rappels débiteurs')} — Kesh</title>
+</svelte:head>
 
 <div class="flex flex-col gap-6">
 	<div>

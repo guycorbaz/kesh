@@ -12,7 +12,11 @@
  * verrouillé serveur, anti-exfiltration).
  */
 
-import { apiClient } from '$lib/shared/utils/api-client';
+import {
+	apiClient,
+	EMAIL_SEND_BATCH_TIMEOUT_MS,
+	EMAIL_SEND_TIMEOUT_MS,
+} from '$lib/shared/utils/api-client';
 import type {
 	ReminderListResponse,
 	ReminderPreviewResponse,
@@ -61,16 +65,22 @@ export async function sendReminder(
 	invoiceId: number,
 	payload: SendReminderRequest,
 ): Promise<ReminderResponse> {
-	return apiClient.post<ReminderResponse>(`/api/v1/invoices/${invoiceId}/reminders/send`, payload);
+	return apiClient.post<ReminderResponse>(
+		`/api/v1/invoices/${invoiceId}/reminders/send`,
+		payload,
+		{ timeoutMs: EMAIL_SEND_TIMEOUT_MS },
+	);
 }
 
 /** Envoi par lot (prochain niveau de chaque facture). HTTP 200 en succès partiel. */
 export async function sendReminderBatch(
 	invoiceIds: number[],
 ): Promise<SendReminderBatchResponse> {
-	return apiClient.post<SendReminderBatchResponse>('/api/v1/dunning/reminders/send-batch', {
-		invoiceIds,
-	});
+	return apiClient.post<SendReminderBatchResponse>(
+		'/api/v1/dunning/reminders/send-batch',
+		{ invoiceIds },
+		{ timeoutMs: EMAIL_SEND_BATCH_TIMEOUT_MS },
+	);
 }
 
 /** Enregistre un rappel papier (déjà envoyé hors Kesh). `sentAt` = NaiveDateTime (bug #249). */

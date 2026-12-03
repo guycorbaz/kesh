@@ -28,6 +28,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	// v0172-correctifs (#880) : date de la transaction en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -183,9 +184,12 @@
 
 	/**
 	 * L'attendu tel qu'affiché : deux décimales, comme l'écart (C-36-2-19) — le serveur rend le
-	 * montant normalisé (« -388.2 »), et « attendu 388.2, écart -358.20 » se lisait mal.
+	 * montant normalisé (« -388.2 »), et « attendu 388.2, écart -358.20 » se lisait mal. Même notation
+	 * que le rappel de la transaction (apostrophe des milliers : « 1’450.00 », 71-2b, #1020).
 	 */
-	const expectedLabel = $derived(expectedBig !== null ? expectedBig.toFixed(2) : txAbsAmount);
+	const expectedLabel = $derived(
+		formatAmountString(expectedBig !== null ? expectedBig.toFixed(2) : txAbsAmount),
+	);
 
 	/**
 	 * Story 36-2 (#1151, C-36-2-18, revue P1 E1/E2) — les largeurs des colonnes, à partir de
@@ -366,7 +370,7 @@
 		{#if proposal}
 			<div class="text-sm text-text-muted">
 				<span data-testid="split-tx-summary">
-					{formatSwissDate(proposal.transaction.bookingDate)} — {proposal.transaction.amount}
+					{formatSwissDate(proposal.transaction.bookingDate)} — {formatAmountString(proposal.transaction.amount)}
 					{proposal.transaction.currency}
 				</span>
 			</div>
@@ -420,7 +424,6 @@
 									<Input
 										data-testid={`split-description-${i}`}
 										bind:value={splits[i].description}
-										maxlength={MAX_DESCRIPTION_LEN}
 										disabled={submitting}
 									/>
 								</td>

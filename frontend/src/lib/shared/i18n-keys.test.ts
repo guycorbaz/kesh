@@ -1362,10 +1362,23 @@ const ATTENDU = {
 	// Reprise de main à c9a40abf7 (l'Epic 47 fusionné, #1796) dans epic/56-liens-de-compte-v2 (2026-12-01) : les deux
 	// côtés gardés ; 4080 (main, Epic 47 compris) + 10 (Epic 56 : 3985 → 3994, puis l'avis du cours vide) = **4090**,
 	// à confirmer par la garde (`$GATE_LOGS/s56-dev2/main-c9a4/`).
+	// Story 71-4 (#1232, #1419, #1048) : **4071 → 4074** (+3, un site chacun : le libellé « Contact » de
+	// `InvoiceForm` par `invoice-form-contact`, la phrase d'arrondi sans compte désigné
+	// `reconciliation-group-rounding-pending`, le refus du solde nul `bank-accounts-opening-preview-zero-row`),
+	// relevé par la garde (« expected 4074 to be 4071 ») ; `sitesNonResolus` inchangé.
+	// Story 71-2a (#1788, #1585, #1108) : **4074 → 4095** (+21, un site chacun : la coque +8 — trois rôles, le
+	// repli « Utilisateur », « Langue », « Mode : », « Se déconnecter », l'`aria-label` de la barre latérale ;
+	// onze `<title>` de page, dont `sends/[id]` à deux appels, +12 ; la jointure du rapport de rappels +1),
+	// relevé par la garde (« expected 4095 to be 4074 ») ; `sitesNonResolus` inchangé. Périmètre : de
+	// la base de la branche (4074) à sa tête.
+	// Fusion de l'Epic 71 dans release/2026-12-02 (2026-12-02) : les deux côtés gardés ; 4090 (main, Epics 47 et 56)
+	// + 24 (Epic 71 : 4071 → 4095) = **4114**.
 	// Story 75-4 (2026-12-02, #1366 ; relevé par la garde, « expected 4099 to be 4090 ») : **4090 → 4099** (+9 :
 	// `ManualStatementForm.svelte`, sept clés de l'avis d'issue inconnue — avis, lien, relevé trouvé, lien du
 	// relevé, aucun relevé, relecture en échec, reprise — et deux de la ligne D7, texte et lien).
-	sitesTotal: 4099,
+	// Reprise de main (v0.23.0) dans epic/75-corrections-jeudi (2026-12-03) : les deux côtés gardés ; 4114 (main)
+	// + 9 (story 75-4) = **4123**, à confirmer par la garde.
+	sitesTotal: 4123,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
