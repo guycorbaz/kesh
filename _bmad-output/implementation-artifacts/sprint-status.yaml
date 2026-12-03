@@ -1434,3 +1434,8 @@ development_status:
   66-2-menu-accordeon: done  # 2026-11-28 close (revue P1 Opus 0/0/1/11 → P2 ciblée Haiku 0/0/0/2 ; E2E 579 + 7 KF-029). — #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   66-3-noms-tiers-hors-depot: done  # 2026-11-30 close (P1 Sonnet 0/0/1/5 → P2 ciblée Haiku 0/0/0/4 ; gate idefix vert). — 2026-11-29 fiche créée, validation à venir ; #1802 (P2) : retirer des fichiers publics les noms de logiciels et d’entreprises tiers, et une garde ; texte et une garde de test ; décision du Project Lead du 2026-11-29 (release de mardi)
   epic-66-retrospective: optional
+  # 2026-12-03 — Epic 79 « Corrections » : release qui suit la v0.23.1 (numéro provisoire) ; aucune migration ; `_bmad-output/planning-artifacts/epic-79-corrections-1211.md`.
+  epic-79: in-progress  # 2026-12-03 ouvert ; deux stories, une issue de comportement chacune ; la 79-1 attend l'entrée de la 75-1 (même module) dans main
+  79-1-pain001-schema-six: drafted  # 2026-12-03 fiche créée (Sonnet 5.5) : #1843 (P2), DbtrAgt en ClrSysMmbId tiré de l'IBAN, test XSD ; décisions D1 (débiteur non suisse) et D2 (xmllint obligatoire) au Project Lead ; validation à venir
+  79-2-nom-des-sauvegardes: drafted  # 2026-12-03 fiche créée (Sonnet 5.5) : #1847 (P3), kesh-installation-<société>-<AAAA-MM-JJ>-<HHMM>.keshbackup, heure de Zurich ; validation à venir
+  epic-79-retrospective: optional
