@@ -1437,7 +1437,7 @@ development_status:
   epic-78: in-progress  # 2026-12-03 ouvert à la demande du Project Lead (bugs simples, v0.23.1 si fini à la coupure) ; fichier planning-artifacts/epic-78-bugs-simples.md
   78-1-reconciliation-refus-prestataire: ready-for-dev  # #1468 (P2)
   78-2-audit-reimputation-par-ecriture: drafted  # #1450 (P2)
-  78-3-saisie-modale-remplacer-brouillon: drafted  # #1655 (P3)
+  78-3-saisie-modale-remplacer-brouillon: ready-for-dev  # #1655 (P3)
   78-4-ecran-rapports: backlog  # #1711 #1715 #1716 #1717 #1719 #1721 #1723 #1726 (P3/P4)
   78-5-textes-interface: backlog  # #1727 #1819 #1838 #1718 #1724 #1725 #1537 #1812 (P4)
   78-6-solde: backlog

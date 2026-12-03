@@ -1,6 +1,6 @@
 # Story 78-3-saisie-modale-remplacer-brouillon : la modale « Remplacer le brouillon ? » devient un vrai dialogue (#1655, #1787)
 
-Status: drafted
+Status: ready-for-dev
 
 ## Story
 
@@ -37,7 +37,7 @@ Les deux défauts existent encore. `frontend/src/lib/features/journal-entries/Jo
 1. **AC-1** — La confirmation est rendue par `Dialog.Root`/`Dialog.Content` ; plus de `role="dialog"` écrit à la main dans `JournalEntryForm.svelte` (`grep -nF 'role="dialog"' JournalEntryForm.svelte` vide).
 2. **AC-2 (focus)** — modale ouverte, Tab et Maj+Tab **bouclent dans la modale** (*Annuler*, *Remplacer*) ; aucun champ, ni *Valider*, ni *Annuler* du formulaire ne reçoit le focus. À l'ouverture, le focus entre dans la modale, **sur *Annuler*** (D1).
 3. **AC-3 (inactif)** — modale ouverte, le reste de l'écran est inactif pour le clavier et la souris : Entrée n'actionne rien derrière ; *Valider* est désactivé (D3). (Le composant ne pose ni `inert` ni `aria-hidden` : cet AC ne promet rien pour un lecteur d'écran.)
-4. **AC-4 (aucun envoi)** — modale ouverte, ni clic sur *Valider* (même forcé), ni Entrée, ni Ctrl+S n'appelle `createJournalEntry` ; la modale reste ouverte.
+4. **AC-4 (aucun envoi)** — modale ouverte, ni clic sur *Valider* (même forcé), ni Entrée, ni Ctrl+S n'appelle `createJournalEntry` ; la modale reste ouverte. La part « Entrée » n'a pas de test jsdom (Entrée n'envoyait déjà rien) : l'E2E la couvre, par Entrée sur *Annuler*.
 5. **AC-5 (#1787)** — Ctrl+S, modale ouverte, **n'appelle pas `blur()`** (D4) : le test espionne `blur()` et vérifie qu'il n'est pas appelé. Que le focus ne puisse plus rester sur un champ derrière la modale est prouvé par **l'E2E** (piège de focus), non sous jsdom.
 6. **AC-6 (issues de la modale)** — *Remplacer* applique l'assistant et ferme ; *Annuler*, Échap et clic extérieur ferment **sans** toucher le brouillon ; à la fermeture, le focus revient sur « Insérer les lignes » (`vat-purchase-insert`) : prouvé par l'**E2E** (`document.activeElement`), jsdom ne le rejoue pas.
 7. **AC-7 (non-régression 53-1a, réécrit)** — les tests de `JournalEntryForm.assistant.test.ts` passent, **sauf un, remplacé**. Le test « envoi parti, modale ouverte… (J5) » n'atteignait J5 qu'en cliquant *Valider* modale ouverte : D3 supprime ce scénario (`handleSubmit` sort aussitôt sur `!canSubmit`), il est **remplacé**, et son assertion « saisie non réécrite » passe au test 1 (aucun envoi, saisie intacte). Restent : Ctrl+S sans envoi et `fireEvent.keyDown` rendu `false` (#1653). L'effet de fermeture et la garde de `applyAssistant` restent au code sans test (D7).
@@ -102,7 +102,7 @@ Dans `frontend/src/lib/features/journal-entries/JournalEntryForm.assistant.test.
 
 - 2026-12-03 : fiche créée (`bmad-create-story`), défauts revérifiés au code de `origin/main` (v0.23.0). Validation à lancer (§ *Review Iteration Rule*).
 - 2026-12-03 : validation P1 (Opus) 0/1/1/9, remédiée. Statut remis à `drafted`. Corrections : H-1 AC-7 et D7 réécrits (test de la 53-1a remplacé avec son motif, assertion au test 1, effet et garde de `applyAssistant` gardés en défense en profondeur avec commentaires, mutations adaptées) ; M-1 AC-5 et test 2 reformulés (espion de `blur()` sous Ctrl+S, modale ouverte, sans focus forcé ; piège de focus prouvé par l'E2E) ; L-1 D3 : la garde de `handleKeydown` reste ; L-2 « inerte » corrigé (ni `inert` ni `aria-hidden`) ; L-3 #1848 citée ; L-4 sonde positive synthétique ; L-5 retour du focus ajouté à l'E2E ; L-6 libellé « Insérer les lignes » ; L-7 focus initial sur *Annuler* décidé et vérifié à l'E2E ; L-8 #1787 ajoutée au fichier d'epic sous réserve ; L-9 emplacement du manuel nommé, statut.
-- 2026-12-03 : validation P2 (Sonnet) 0/0/0/6, remédiée (LOW corrigés en un lot, fiche seule). Corrections : L-1 manuels DE/IT/EN « rien à modifier » (propagation du L-6 de la 78-2) ; L-2 test 3 sous jsdom : focus dans la modale par `waitFor`, « sur *Annuler* » laissé à l'E2E ; L-3 test 1 : Entrée retirée, clic forcé seul ; L-4 test 2 : espion restauré ; L-5 Échap : motif de `invoice-write-off-page.test.ts` cité ; L-6 E2E : deux ouvertures, retour du focus après *Remplacer*.
+- 2026-12-03 : validation P2 (Sonnet) 0/0/0/6, remédiée (LOW corrigés en un lot, fiche seule). Corrections : L-1 manuels DE/IT/EN « rien à modifier » (propagation du L-6 de la 78-2) ; L-2 test 3 sous jsdom : focus dans la modale par `waitFor`, « sur *Annuler* » laissé à l'E2E ; L-3 test 1 : Entrée retirée, clic forcé seul ; L-4 test 2 : espion restauré ; L-5 Échap : motif de `invoice-write-off-page.test.ts` cité ; L-6 E2E : deux ouvertures ; retour du focus après *Remplacer* contrôlé, ou déclaré non exercé au Dev Agent Record.
 
 ## Dev Agent Record
 
@@ -113,3 +113,4 @@ Dans `frontend/src/lib/features/journal-entries/JournalEntryForm.assistant.test.
 ### Completion Notes List
 
 ### File List
+- 2026-12-03 : passe ciblée (Haiku) sur fe12d6a7c, 0/0/0/2 (AC-4 « Entrée » sans test jsdom ; Change Log L-6 plus fort que la fiche) ; corrigés par l'orchestrateur (texte de fiche, grep). **Validation terminée** : P1 Opus 0/1/1/9 → P2 Sonnet 0/0/0/6 → ciblée Haiku 0/0/0/2. Statut `ready-for-dev` ; #1787 incluse sous réserve de l'accord du Project Lead.
