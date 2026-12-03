@@ -153,10 +153,10 @@ describe('B1 — le compte comptable lié ouvre le grand livre (Story 56-3, AC-3
 		expect(a.className).not.toContain('opacity-50');
 	});
 
-	it('compte archivé, absent de la liste chargée : `#id`, lié (D3)', async () => {
+	it('compte archivé, absent de la liste chargée : « (compte introuvable) » (73-1a, L-5), lié (D3)', async () => {
 		const r = render(Page);
 		const a = await lienDe(r, 6);
-		expect(a.textContent).toBe('#99');
+		expect(a.textContent).toBe('(compte introuvable)');
 		expect(a.getAttribute('href')).toContain('accountId=99&');
 	});
 

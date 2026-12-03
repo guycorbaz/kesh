@@ -1384,8 +1384,8 @@ const ATTENDU = {
 	// Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
 	// l'avis figé de la page des lots) ; fusion dans epic/73 (2026-12-02) : 4104 + 2 = **4106**,
 	// à confirmer par la garde.
-	// Fusion de l'Epic 73 dans release/2026-12-04 (2026-12-03) : les deux côtés gardés ; 4114 (main, v0.23.0) + 35 (Epic 73 : 4071 → 4106) = **4149**, à confirmer par la garde.
-	sitesTotal: 4149,
+	// Fusion de l'Epic 73 dans release/2026-12-04 (2026-12-03) : les deux côtés gardés ; 4114 (main, v0.23.0) + 26 (Epic 73, ses seules stories : 73-1a +8, 73-1c +16, 73-1b +2) = **4140**, relevé par la garde (« expected 4140 to be 4149 » : l'estimation 4149 partait de la base 4071 de la branche d'epic, qui ne portait pas l'Epic 71).
+	sitesTotal: 4140,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

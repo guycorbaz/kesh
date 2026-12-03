@@ -1814,7 +1814,7 @@
 							</td>
 							<td class="py-2 pr-4 {dimClass(ba)}" data-testid="journal-account-cell-{ba.id}">
 								<!-- Story 56-3 (AC-3, B1) — le compte lié ouvre son grand livre, exercice en cours ;
-								     `#id` (compte archivé) aussi (D3) ; « Non configuré » reste du texte. La cellule
+								     un compte absent de la liste (archivé) aussi (D3), sous le libellé « (compte introuvable) » de la 73-1a ; « Non configuré » reste du texte. La cellule
 								     porte l'atténuation : le lien garde sa classe par défaut. -->
 								{#if ba.journalAccountId !== null}
 									<AccountLink
