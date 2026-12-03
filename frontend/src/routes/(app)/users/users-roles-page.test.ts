@@ -76,7 +76,7 @@ describe('utilisateurs — le rôle dans la langue de l’interface (#1818)', ()
 	it('le déclencheur de la création montre le libellé ; le rôle envoyé reste brut', async () => {
 		charger();
 		postMock.mockResolvedValue({});
-		const { findByTestId, container } = render(Page);
+		const { findByTestId } = render(Page);
 		await findByTestId('user-row-adm');
 		await fireEvent.click(await findByTestId('user-create-button'));
 		const trigger = await waitFor(() => {
@@ -86,7 +86,13 @@ describe('utilisateurs — le rôle dans la langue de l’interface (#1818)', ()
 		});
 		expect(trigger.textContent).toContain('⟦layout-role-comptable⟧');
 		expect(trigger.textContent).not.toMatch(/\bComptable\b/);
-		void container;
+		// Le rôle envoyé au serveur reste la valeur brute.
+		await fireEvent.input(document.querySelector('#create-username')!, { target: { value: 'nouveau' } });
+		await fireEvent.input(document.querySelector('#create-password')!, { target: { value: 'un-mot-de-passe-long-1' } });
+		await fireEvent.input(document.querySelector('#create-confirm')!, { target: { value: 'un-mot-de-passe-long-1' } });
+		await fireEvent.click(await findByTestId('user-create-dialog-submit'));
+		await waitFor(() => expect(postMock).toHaveBeenCalled());
+		expect(postMock.mock.calls[0][1]).toMatchObject({ role: 'Comptable' });
 	});
 
 	it('la liste de choix de la création porte les trois libellés', async () => {
@@ -99,6 +105,28 @@ describe('utilisateurs — le rôle dans la langue de l’interface (#1818)', ()
 			if (!t) throw new Error('déclencheur absent');
 			return t as HTMLElement;
 		});
+		await fireEvent.click(trigger);
+		await fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+		await waitFor(() => {
+			const opts = Array.from(document.querySelectorAll('[role="option"]')).map((o) => o.textContent?.trim());
+			expect(opts).toEqual([
+				'⟦layout-role-admin⟧',
+				'⟦layout-role-comptable⟧',
+				'⟦layout-role-consultation⟧',
+			]);
+		});
+	});
+
+	it('la modification : déclencheur et entrées portent les libellés', async () => {
+		charger();
+		const { findByRole } = render(Page);
+		await fireEvent.click(await findByRole('button', { name: 'Modifier lecteur' }));
+		const trigger = await waitFor(() => {
+			const t = document.querySelector('#edit-role');
+			if (!t) throw new Error('déclencheur absent');
+			return t as HTMLElement;
+		});
+		expect(trigger.textContent).toContain('⟦layout-role-consultation⟧');
 		await fireEvent.click(trigger);
 		await fireEvent.keyDown(trigger, { key: 'ArrowDown' });
 		await waitFor(() => {
