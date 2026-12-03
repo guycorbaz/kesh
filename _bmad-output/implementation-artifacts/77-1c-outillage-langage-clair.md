@@ -25,9 +25,14 @@ redevienne pas illisible sans que personne le voie.
 
 ## Contexte relevé
 
-- **Le script de la 77-1a** (`scripts/langage-clair.py`) mesure sans bloquer : phrases au-dessus du seuil, paragraphes de
-  plus de cinq phrases, termes à éviter, parties manquantes. Il n'a ni test, ni fichier de données, ni code de sortie
-  contractuel. Les chiffres « avant » et « après » du pilote sont au Dev Agent Record de la 77-1a.
+- **Le script de la 77-1a** (`scripts/langage-clair.py`) fait déjà l'essentiel : trois commandes (`mesure`, `glossaire`,
+  `structure`), **codes de sortie 0, 1 et 2** (écart, erreur d'emploi : docstring), citations imbriquées, légende de
+  `\keshscreenshot` mesurée, `\&` qui ne coupe pas, fin de phrase au début d'un environnement, `structure` complète
+  (`\paragraph`, `\subsubsection`, capture hors de (b)). Il n'a **ni test, ni fichier de données, ni commande `ci`, ni
+  CI**. Son interface est `--label <étiquette>` ou `--lignes A-B` (chapitre sans étiquette), plus `--detail` ; le guide
+  (§10) la décrit et dit qu'il « ne bloque rien en CI ». Les chiffres « avant » et « après » du pilote sont au Dev Agent
+  Record de la 77-1a. **Relevé à relire à l'étape 0** : tout ce que le texte ci-dessous décrit comme neuf s'est d'abord
+  confronté au script livré (tableau de C1).
 - **Le chapitre pilote** (`\label{sec:facturation}`, posée par la 77-1a) est le seul chapitre de la liste fermée au
   départ.
 - **Le glossaire** vit dans l'annexe existante du manuel utilisateur (`\subsection{Glossaire comptable}`), en entrées
@@ -46,14 +51,26 @@ redevienne pas illisible sans que personne le voie.
 Reprises de la fiche 77-1a (F4, F3 conséquence 1, F7, AC14, AC15) et renumérotées.
 
 - **C1 — Le script** `scripts/langage-clair.py` (Python 3, bibliothèque standard seule, lancé par `python3 -I`), quatre
-  commandes :
-  - `mesure <fichier> [--section <étiquette>]` : découpe en phrases (règles C5), compte les mots, rend le nombre de
+  commandes. **Interface conservée** (validation P1, C1 du rapport) : `--label <étiquette>`, `--lignes A-B` et `--detail`,
+  telles que la 77-1a les livre ; la fiche ne renomme rien (`--section` n'existe pas). Si l'étape 0 renomme malgré tout,
+  le guide §10 se met à jour dans la même story.
+
+  | Ce que décrit la fiche | État dans le script de la 77-1a | À faire ici |
+  |---|---|---|
+  | codes de sortie 0, 1, 2 | livré (docstring) | tester |
+  | citations `«~…~»` imbriquées, `\&`, début d'environnement, légende de `\keshscreenshot` | livrés | tester chaque cas (C9) |
+  | `structure` : `\paragraph`, `\subsubsection`, capture hors de (b) | livré | tester ; contrôler en plus les deux macros d'ouverture et de fermeture (C7) |
+  | `mesure`, `glossaire` | livrés (sans exceptions) | lire les exceptions du fichier de données, exception orpheline |
+  | commande `ci`, `langage-clair.toml`, refus du Markdown, contrôle des versions et des issues | **absents** | écrire |
+  | tests (`langage-clair.test.sh`) | **absents** | écrire |
+
+  - `mesure <fichier> [--label <étiquette>]` : découpe en phrases (règles C5), compte les mots, rend le nombre de
     phrases, la médiane, le maximum, **chaque phrase au-dessus du seuil et chaque paragraphe de plus de cinq phrases,
     avec sa ligne** ;
-  - `glossaire <fichier> [--section <étiquette>]` : chaque terme à éviter trouvé, avec sa ligne et le terme retenu ;
-  - `structure <fichier> --section <étiquette>` : chaque `\subsection` du chapitre porte les trois parties, dans
+  - `glossaire <fichier> [--label <étiquette>]` : chaque terme à éviter trouvé, avec sa ligne et le terme retenu ;
+  - `structure <fichier> --label <étiquette>` : chaque `\subsection` du chapitre porte les trois parties, dans
     l'ordre ;
-  - `ci` : les trois contrôles sur chaque chapitre de la liste fermée (C2), et rien d'autre.
+  - `ci` (nouvelle) : les trois contrôles sur chaque chapitre de la liste fermée (C2), et rien d'autre.
 
   Code de sortie non nul dès qu'une phrase dépasse le seuil, qu'un paragraphe dépasse cinq phrases, qu'un terme à
   éviter paraît ou qu'une partie manque, dans la portée demandée.
@@ -61,13 +78,16 @@ Reprises de la fiche 77-1a (F4, F3 conséquence 1, F7, AC14, AC15) et renumérot
   réécrits, qui croît au fil de l'epic : chaque story de chapitre y ajoute le sien ; un chapitre hors liste n'est ni
   mesuré ni bloqué.
   - **La liste fermée et les exceptions** vivent dans **un seul fichier de données**, `docs/manual/langage-clair.toml`
-    (lu par `tomllib`, bibliothèque standard) : la liste des chapitres contrôlés, chacun par son **étiquette**, et les
-    exceptions (fichier, étiquette, début de la phrase, raison). Le guide renvoie à ce fichier, sans le recopier. Une
+    (lu par `tomllib`, bibliothèque standard) : la liste des chapitres contrôlés, chacun par son **étiquette** et son **fichier** (`docs/manual/fr/user-manual.tex` ; les
+    chapitres du manuel d'administration viendront), et les exceptions (fichier, étiquette, début de la phrase, raison). Le guide renvoie à ce fichier, sans le recopier. Une
     entrée se retire seulement par décision écrite au Change Log de la story qui la retire. La liste contient d'abord le
     seul chapitre `sec:facturation`.
   - **Identification du chapitre** : par étiquette, jamais par titre (le titre du pilote peut changer).
-  - **Le branchement** : une étape au **début** du job `backend` de `ci.yml` (l'étape tourne avant la compilation, pour
-    échouer tôt), qui lance `bash scripts/tests/langage-clair.test.sh` puis `python3 -I scripts/langage-clair.py ci`.
+  - **Le branchement** : une étape du job `backend` de `ci.yml`, **juste après `actions/checkout`** (avant la
+    compilation, pour échouer tôt), qui lance `bash scripts/tests/langage-clair.test.sh` puis `python3 -I scripts/langage-clair.py ci`.
+    **Les quatre lecteurs de `ci.yml`** (validation P1) : `scripts/tests/gate-ci.test.sh`,
+    `scripts/tests/ci-mariadb-fork.test.sh`, `scripts/tests/ci-seuls-artefacts.test.sh` et
+    `crates/kesh-db/tests/gate_ci_script.rs` ; chacun se relit à l'étape 0 et reste vert (AC6).
     `docs/ci.md` décrit l'étape et la commande locale à lancer avant un push qui touche un chapitre de la liste. Cette
     commande locale entrera au `CLAUDE.md` par l'orchestrateur (D18) : la story le signale au Dev Agent Record, sans
     écrire `CLAUDE.md`.
@@ -85,10 +105,21 @@ Reprises de la fiche 77-1a (F4, F3 conséquence 1, F7, AC14, AC15) et renumérot
   entre dans la commande `ci`, pour chaque chapitre de la liste :
   - aucun numéro d'issue : `\\#[0-9]` ne se trouve nulle part dans l'extrait (de la ligne de `\label` du chapitre à la
     ligne qui précède le `\section` suivant) ;
-  - mentions de version : le motif `(version|la|Kesh|vers)[~ ]+(\\textbf\{)?v?[0-9]+\.[0-9]+(\.[0-9]+)?` (celui de la
-    77-1a, F7, qui voit 42 mentions sur le pilote à `34e48cb25` là où `version~?[ ]?[0-9]+…` n'en voyait que 29) ne
-    trouve que les mentions **déclarées** dans `langage-clair.toml` (celles qui conditionnent une règle sur données
-    anciennes, chacune avec la règle qu'elle conditionne) ; toute autre mention est une erreur ;
+  - **mentions de version** (validation P1, C2 du rapport) : on part de l'**ensemble clos des versions publiées**, lu dans
+    les titres `## [x.y.z]` du `CHANGELOG.md` (50 titres à `fb291efc2`). **Tout jeton de cet ensemble** trouvé dans
+    l'extrait (`0.19.1`, `v0.12`, « version 0.17.7 », version nue ou entre parenthèses) est une mention, **déclarée ou
+    erreur** ; un numéro absent de l'ensemble (la « version 2.2 » de la norme QR-facture) n'en est pas une. Le motif de la
+    77-1a (`(version|la|Kesh|vers)[~ ]+…`, 42 mentions sur le pilote) ne sert plus de définition : il énumérait des formes,
+    non l'ensemble des sites. **Exceptions** : seules les mentions déclarées dans `langage-clair.toml`, **chacune avec la
+    règle qu'elle conditionne et la référence d'une décision du Project Lead** (C3 du rapport) ; le script refuse une
+    exception sans cette référence. Aucune mention « depuis la version X » n'entre au corps du manuel (D23, décision du
+    2026-12-03). **Les quatre mentions qui restent au pilote** (« Avant la version 0.19.1… », « 0.15.0 », « 0.13 » deux
+    fois, lignes 2005, 2299, 2578 et 2581 à `34e48cb25`) sont posées au Project Lead directement ; tant qu'il n'a pas
+    répondu, elles sont soit retirées du texte, soit déclarées avec sa décision. Tests : une version nue, « v0.12 »,
+    « version 2.2 » (admise), un numéro d'issue.
+  - **portée du contrôle des issues** (C10 du rapport) : un numéro d'issue est `\\#[0-9]` **et** une URL
+    `…/issues/<N>` (y compris dans un `\href`) ; les **commentaires `%` sont exclus** (ils ne s'impriment pas). Un test
+    pour chacun des trois cas.
   - les tournures « jusqu'à la », « à partir de la », « depuis la » hors d'un numéro de version restent permises
     (« jusqu'à la validation ») : le motif exige le numéro.
 - **C5 — Les règles de mesure fines**, définies pour ne bloquer ni trop ni trop peu (reprises de la 77-1a, F4, et
@@ -126,9 +157,14 @@ Reprises de la fiche 77-1a (F4, F3 conséquence 1, F7, AC14, AC15) et renumérot
     **cinq phrases au plus par paragraphe** (D19), un paragraphe étant un bloc entre deux lignes vides hors des listes,
     ou un `\item`.
   - **Glossaire** : recherche d'un terme à éviter insensible à la casse, aux bornes de mot, au singulier et au pluriel
-    (`s`/`x` final) ; mêmes exclusions que la mesure, plus l'annexe du glossaire elle-même.
+    (`s`/`x` final) ; mêmes exclusions que la mesure, plus l'annexe du glossaire elle-même, **plus les citations `«~…~»`**
+    (validation P1 : le guide §8 exige de citer un message de l'écran mot pour mot ; un message qui emploie un terme à
+    éviter ne doit pas rougir). Un test pour la citation exclue, un pour le même terme hors citation trouvé.
   - **Structure** : le chapitre va de son `\label` à la `\section` suivante ; un texte d'introduction avant la première
-    `\subsection` est admis (trois phrases au plus) ; chaque `\subsection` porte `\keshconcept`, `\keshmiseenoeuvre` et
+    `\subsection` est admis (**la limite de trois phrases est une règle absente du guide : elle attend la décision du Project
+    Lead**, « Questions au Project Lead », C7 ; sans décision, le script ne contrôle pas la longueur de l'introduction) ;
+    `\keshdebuttroisparties` (juste après le `\section`) et `\keshfintroisparties` (juste avant le `\section` suivant)
+    sont contrôlés (guide §5), chacun avec son test (C7 du rapport) ; chaque `\subsection` porte `\keshconcept`, `\keshmiseenoeuvre` et
     `\keshregles`, dans cet ordre, une fois chacun ; un `\subsubsection` y est une erreur (les parties occupent ce
     niveau), de même qu'un `\paragraph{…}` (titre en continu) ; un `\keshscreenshot` hors de la partie (b) est une
     erreur (D11).
@@ -147,13 +183,21 @@ Reprises de la fiche 77-1a (F4, F3 conséquence 1, F7, AC14, AC15) et renumérot
   numéro d'issue `\#123` dans un chapitre de la liste trouvé ; une mention de version non déclarée trouvée, une mention
   déclarée admise ; une mention « jusqu'à la validation » admise.
 
+  **Cas ajoutés par la validation P1** (C2, C4, C7, C9, C10 du rapport) : une version nue (« 0.17.7 »), « v0.12 » sans
+  préfixe et une version entre parenthèses trouvées, « version 2.2 » (norme) admise ; une exception de version sans
+  référence de décision refusée ; un message de l'écran entre guillemets qui contient un terme à éviter, admis, et le même
+  terme hors guillemets, trouvé ; `\keshdebuttroisparties` ou `\keshfintroisparties` manquant ; `\keshscreenshot[0.6]{f.png}{…}`
+  (largeur facultative de la 77-1b) ; un `\keshscreenshot` au **milieu d'une ligne** (`CMD_SUPPRIMEES` ne doit pas en
+  retirer la légende de la mesure) ; un numéro d'issue dans un commentaire `%` (ignoré) et dans un `\href{…/issues/N}{…}`
+  (trouvé). **Tableau cas → mutation** au Dev Agent Record : chaque cas, la mutation du script qui le rougit.
+
 ## Critères d'acceptation
 
 - **AC1 — Script.** `scripts/langage-clair.py` rend les quatre commandes de C1, avec les règles de C5 ;
   `bash scripts/tests/langage-clair.test.sh` passe, et **chaque cas de test a été vu rouge** (le seuil changé à 26,
-  l'exclusion des listings retirée…), consigné au Dev Agent Record.
+  l'exclusion des listings retirée…), consigné au Dev Agent Record **en tableau cas → mutation** (C9 du rapport).
 - **AC2 — La mesure en CI** (D16). `docs/manual/langage-clair.toml` liste le seul chapitre `sec:facturation` ;
-  l'étape du job `backend` lance les tests du script puis `langage-clair.py ci` ; `docs/ci.md` la décrit. Preuve au Dev
+  l'étape du job `backend`, juste après `actions/checkout`, lance les tests du script puis `langage-clair.py ci` ; `docs/ci.md` la décrit. Preuve au Dev
   Agent Record : `python3 -I scripts/langage-clair.py ci` vert sur la branche, et rouge quand une phrase de 30 mots est
   ajoutée au pilote dans une copie de travail (puis retirée) ; une phrase de 30 mots ajoutée à un **autre** chapitre ne
   le fait pas rougir.
@@ -171,14 +215,14 @@ Reprises de la fiche 77-1a (F4, F3 conséquence 1, F7, AC14, AC15) et renumérot
   `le_manuel_cite_les_taux_poses_par_kesh` restent verts sans modification (C3) ; le Dev Agent Record le dit, avec le
   contrôle que le glossaire est toujours dans `user-manual.tex`. Si la voie du fichier à part est prise, C3 s'applique en
   entier et le gate est complet.
-- **AC6 — Aucune régression de la CI.** `scripts/tests/gate-ci.test.sh` reste vert (aucune garde de `ci.yml` ne lit
-  l'étape neuve) ; le filtre `scripts/ci-seuls-artefacts.sh` n'est pas touché ; `docs/ci.md` est cohérent avec
+- **AC6 — Aucune régression de la CI.** Les **quatre lecteurs de `ci.yml`** restent verts (`gate-ci.test.sh`,
+  `ci-mariadb-fork.test.sh`, `ci-seuls-artefacts.test.sh`, `gate_ci_script.rs`) : aucune garde ne lit l'étape neuve ; le filtre `scripts/ci-seuls-artefacts.sh` n'est pas touché ; `docs/ci.md` est cohérent avec
   `ci.yml`.
 
 ## Tâches
 
 - [ ] **Étape 0** : relire la fiche contre le code à la base de la branche (script livré par la 77-1a, annexe du
-  glossaire, `ci.yml`, `docs/ci.md`) ; confirmer que le glossaire est dans l'annexe (C3).
+  glossaire, `ci.yml`, `docs/ci.md`, les quatre lecteurs de `ci.yml`) ; **relever le script** et confirmer le tableau de C1 ; confirmer que le glossaire est dans l'annexe (C3).
 - [ ] T1 — Écrire les tests du script, rouges d'abord (AC1). Commit au rouge.
 - [ ] T2 — Compléter le script jusqu'au vert, fichier de données compris (AC1, AC3). Commit.
 - [ ] T3 — Ajouter le contrôle des versions et des issues (AC4). Commit.
@@ -198,6 +242,10 @@ compilation et tout test passent par la place de la station, `station-place` (`~
   `station-place scripts/mem-guard.sh cargo nextest run -E 'binary(textes_coherents) | binary(configuration_transmise)'`
   et `… -p kesh-db -E 'test(le_manuel_cite_les_taux_poses_par_kesh)'`.
 
+**Miroir local** (C8 du rapport) : ni `scripts/gate-ci.sh` ni `scripts/test-fast.sh` ne lancent la mesure ; le miroir
+local de l'étape de CI attend la commande de D18 (écrite au `CLAUDE.md` par l'orchestrateur). Le Dev Agent Record le dit ;
+la story n'appelle pas la mesure depuis `test-fast.sh`.
+
 ## Notes de version (à reprendre au CHANGELOG à l'intégration)
 
 Aucune : outillage interne (CI et scripts), sans effet sur l'utilisateur.
@@ -207,7 +255,9 @@ Aucune : outillage interne (CI et scripts), sans effet sur l'utilisateur.
 ### Modules touchés (règle de splitting) — aucun module de production
 
 Fichiers : `scripts/langage-clair.py` (complété), `scripts/tests/langage-clair.test.sh` (neuf),
-`docs/manual/langage-clair.toml` (neuf), `.github/workflows/ci.yml` (une étape du job `backend`), `docs/ci.md`, et, **si
+`docs/manual/langage-clair.toml` (neuf), `.github/workflows/ci.yml` (une étape du job `backend`), `docs/ci.md`,
+`docs/manual/guide-de-redaction.md` (§10 : le script bloque en CI sur la liste fermée ; §13 : exceptions de version ;
+règle d'introduction si le Project Lead l'adopte), et, **si
 le glossaire devient un fichier à part seulement**, `crates/kesh-api/tests/textes_coherents.rs` (fichier de test seul) et
 `docs/manual/Makefile`. **`CLAUDE.md` ne change pas** (D18).
 
@@ -259,6 +309,41 @@ Ceux qui concernent l'outillage, déjà corrigés dans le texte ci-dessus ; la f
 regroupement dans une story propre est la réponse du Project Lead du 2026-12-02. Les passes de validation de cette
 fiche commencent à zéro (P1 sur un contexte frais).
 
+## Questions au Project Lead
+
+- **C3 — Les quatre mentions de version qui restent au pilote** (« Avant la version 0.19.1… », « 0.15.0 », « 0.13 » deux
+  fois). Posée au Project Lead directement, **hors de cette fiche** ; une exception de version porte la référence de sa
+  décision (C4). À noter ici seulement.
+- **C7 — La règle « introduction de trois phrases au plus »** avant la première sous-section d'un chapitre : absente du
+  guide, présente dans C5. *Recommandation de l'orchestrateur* : l'adopter et l'écrire au guide (§5).
+
+## Validation P1
+
+*Passe P1 du 2026-12-03 (`bmad-create-story validate`, adversariale, complète), Opus 5.5, contexte frais, sur la fiche à
+`e408285dc` ; base du code : `34e48cb25`. Rapport : `kesh-gate-logs/e77/77-1b-1c-validation.md`. Script lu et lancé en
+lecture seule ; aucune compilation, aucun gate.*
+
+**Décompte : 0 HIGH, 4 MEDIUM (C1 à C4), 6 LOW (C5 à C10) — 10 findings.** Tous corrigés dans la fiche, sauf C3 (posé au
+Project Lead) et la règle de C7 (« Questions au Project Lead »).
+
+| # | Sév. | Constat | Traitement |
+|---|---|---|---|
+| C1 | MEDIUM | Doublon et conflit avec le script livré ; interface divergente (`--section` contre `--label`) ; guide §10 absent des fichiers. | Contexte, C1 (tableau livré / à faire, `--label`), Dev Notes |
+| C2 | MEDIUM | Motif des versions : faux positif (« version 2.2 »), faux négatifs. | C4 : ensemble clos des versions du `CHANGELOG.md`, tests |
+| C3 | MEDIUM | Décision du Project Lead : quatre mentions restantes ; exceptions sans décision. | C4 (référence de décision) ; question posée directement |
+| C4 | MEDIUM | Le glossaire rougit sur une citation de l'écran. | C5 (citations exclues), tests |
+| C5 | LOW | `ci.yml` lu par quatre scripts ; emplacement de l'étape. | C2, AC2, AC6 |
+| C6 | LOW | Champ `fichier` absent de la liste fermée. | C2 |
+| C7 | LOW | Règle d'introduction absente du guide ; macros non contrôlées. | Question au Project Lead ; macros testées |
+| C8 | LOW | Aucun miroir local de la mesure. | Gates |
+| C9 | LOW | Tests manquants (largeur facultative, milieu de ligne) ; pas de tableau cas → mutation. | Tests, AC1 |
+| C10 | LOW | Portée du contrôle des issues non dite. | C4 |
+
+**Axes non exercés** (déclarés par la passe) : aucune compilation LaTeX ; les sections P1 à P3 de la 77-1a relues
+seulement dans ce que citent les fiches ; décisions du 2026-12-03 non contrôlées ailleurs que dans le prompt.
+
+**Statut** : la passe rend 4 MEDIUM ; la fiche reste `drafted`. Une passe P2 (Sonnet, contexte frais) est à lancer.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -275,3 +360,8 @@ fiche commencent à zéro (P1 sur un contexte frais).
   2026-12-02) : script complet et ses tests, liste fermée en CI, gardes (si le glossaire sort de l'annexe), contrôle
   automatique des versions et des issues, règles de mesure fines. Part de la 77-1a fusionnée. Aucune passe de validation
   encore.
+- 2026-12-03 — décision du Project Lead du 2026-12-03 inscrite : D23 (aucune mention « depuis la version X » dans le corps
+  du manuel), reprise en C4 ; point C3 (quatre mentions du pilote) posé au Project Lead directement.
+- 2026-12-03 — validation P1 (Opus 5.5, contexte frais) : 0 HIGH, 4 MEDIUM, 6 LOW (10 findings), corrigés dans la fiche
+  (Contexte, C1, C2, C4, C5, tests, AC1, AC2, AC6, Gates, Dev Notes, tâches) sauf C3 et la règle de C7, posés au Project
+  Lead. Aucun reclassement. Statut maintenu `drafted` : P2 sur Sonnet à lancer.
