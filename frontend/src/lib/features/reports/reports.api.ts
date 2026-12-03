@@ -6,6 +6,7 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { todayLocal } from '$lib/shared/utils/local-date';
 import { ZONE_SUISSE, instantDuServeur, formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
 import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { isPositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { reportHref } from './reports-url';
 import type {
 	AgedReceivablesDto,
@@ -538,6 +539,7 @@ export async function getGeneralLedger(query: LedgerQuery): Promise<GeneralLedge
 		includeZero: query.includeZero ? 'true' : undefined,
 		offset: query.offset,
 		limit: query.limit,
+		focusEntryId: query.focusEntryId ?? undefined,
 	});
 	return apiClient.get<GeneralLedgerDto>(`/api/v1/reports/general-ledger?${qs}`);
 }
@@ -573,11 +575,23 @@ export async function downloadGeneralLedger(
  * page que personne n'ouvre, alors que la question « de quoi ce solde est-il
  * fait ? » se pose toujours devant un bilan ou une balance.
  */
-export function ledgerHref(accountId: number, from: string, to: string): string {
+export function ledgerHref(
+	accountId: number,
+	from: string,
+	to: string,
+	entryId?: number | null,
+): string {
 	// Story 55-1a (AC-6, D6) — écrite sur la fonction d'écriture de l'URL des Rapports : sortie
 	// inchangée à l'octet près (`tab`, `accountId`, `from`, `to`), que l'accueil et la réévaluation
-	// emploient et que `homepage-charts.spec.ts` vérifie dans cet ordre.
-	return reportHref({ tab: 'general-ledger', accountId, from, to });
+	// emploient et que `homepage-charts.spec.ts` vérifie dans cet ordre. Story 56-1 (AC-3) : une écriture
+	// (entier positif sûr) s'ajoute en fin, `&entryId=<n>` ; sinon, rien ne change.
+	return reportHref({
+		tab: 'general-ledger',
+		accountId,
+		from,
+		to,
+		entryId: isPositiveSafeInt(entryId) ? entryId : null,
+	});
 }
 
 /**

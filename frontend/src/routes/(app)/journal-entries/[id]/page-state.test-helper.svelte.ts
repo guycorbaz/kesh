@@ -10,4 +10,11 @@
  *
  * ⚠️ Module de test : il n'est importé que par `journal-entry-page.test.ts`.
  */
-export const pageState = $state({ params: { id: '7' } as Record<string, string> });
+export const pageState = $state({
+	params: { id: '7' } as Record<string, string>,
+	/**
+	 * Story 56-5 (AC-3) — l'adresse : la page lit `?lineId=` dans `page.url`. Seule la recherche compte ; le
+	 * chemin n'est pas tenu égal à `params.id` (la page ne le lit pas).
+	 */
+	url: new URL('http://localhost/journal-entries/7'),
+});

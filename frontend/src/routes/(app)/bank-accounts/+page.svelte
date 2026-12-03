@@ -15,7 +15,7 @@
   refusé par le serveur sur un compte PayPal).
 -->
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import Big from 'big.js';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -35,6 +35,8 @@
 	import { Input } from '$lib/components/ui/input';
 	import { toast } from 'svelte-sonner';
 	import BankAccountJournalLinkForm from '$lib/features/bank-accounts/BankAccountJournalLinkForm.svelte';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import {
 		listBankAccounts,
 		createBankAccount,
@@ -131,6 +133,21 @@
 	let formOpeningAmount = $state('');
 	let formOpeningSide = $state<OpeningBalanceSide>('debit');
 	let openingError = $state<string | null>(null);
+	/**
+	 * Story 71-4 (#1072) — le message de refus du montant posé à `formError` par la création ;
+	 * `formError` ne s'efface à la saisie que s'il lui est égal (un refus de carte, de QR-IBAN
+	 * ou du serveur reste).
+	 */
+	let formAmountRefusal = $state<string | null>(null);
+	/** Story 71-4 (#1048) — la saisie du montant se lit « zéro » (0, 0,00, +0, -0…). */
+	const openingZero = $derived(/^0+(\.0+)?$/.test(openingAmountPayload(formOpeningAmount) ?? ''));
+
+	/** Story 71-4 (#1072) — corriger le montant ou le sens efface le refus né de sa lecture. */
+	function clearOpeningRefusals() {
+		openingError = null;
+		if (formAmountRefusal !== null && formError === formAmountRefusal) formError = null;
+		formAmountRefusal = null;
+	}
 
 	// La présélection suit le compte lié choisi — elle ne relit pas `accounts`
 	// d'elle-même (un rechargement ne défait pas un choix fait à la main).
@@ -285,7 +302,16 @@
 		}
 	}
 
+	/**
+	 * Story 56-3 (AC-3) — le numéro de la dernière lecture lancée : une réponse d'une lecture plus ancienne
+	 * est ignorée. Au *Retour* et au rechargement, le montage lance `reload()`, puis `restore` du `snapshot`
+	 * le relance avec les bascules rendues : deux lectures concurrentes, la seconde seule vaut. Le numéro
+	 * couvre aussi les bascules, la clôture et la réouverture.
+	 */
+	let reloadSeq = 0;
+
 	async function reload() {
+		const seq = ++reloadSeq;
 		// Revue P3 de 40-7d (P3-1) — les destinations de versement, archivées et closes comprises,
 		// lues avant la liste de l'écran ; la même lecture quand l'écran montre déjà tout.
 		const pool = includeArchived && includeClosed ? null : listBankAccounts(true, true);
@@ -296,6 +322,9 @@
 			fetchAccounts(false),
 			getInvoiceSettings(),
 		]);
+		if (seq !== reloadSeq) return; // une lecture plus récente est partie : celle-ci est périmée
+		// L'indicateur de chargement retombe à l'application de la dernière lecture (revue P5, V5-2).
+		loading = false;
 		payoutPool = poolResult.status === 'fulfilled' ? poolResult.value : null;
 		if (baResult.status === 'fulfilled') {
 			bankAccounts = baResult.value;
@@ -323,9 +352,66 @@
 	}
 
 	onMount(async () => {
+		// `reload()` abaisse l'indicateur de chargement à l'application de sa réponse.
 		await reload();
-		loading = false;
 	});
+
+	/**
+	 * Story 56-3 (AC-3) — *Retour* (et le rechargement) rend les bascules « archivés » et « clos », qui ne
+	 * sont pas dans l'adresse : `restore` les remet, puis recharge la liste (la lecture du montage, partie
+	 * avec les bascules par défaut, est alors périmée et ignorée, `reloadSeq`) — sauf si elles n'ont pas changé.
+	 */
+	export const snapshot = {
+		capture: (): { includeArchived: boolean; includeClosed: boolean } => ({ includeArchived, includeClosed }),
+		restore: (v: { includeArchived?: unknown; includeClosed?: unknown } | null | undefined): void => {
+			if (!v) return;
+			const archived = v.includeArchived === true;
+			const closed = v.includeClosed === true;
+			// Revue P1 (R1-4) : bascules inchangées, la lecture du montage est la bonne — pas de seconde lecture.
+			if (archived === includeArchived && closed === includeClosed) return;
+			includeArchived = archived;
+			includeClosed = closed;
+			void reload();
+		},
+	};
+
+	/**
+	 * Story 56-3 (AC-9, D12) — un formulaire modifié demande confirmation avant de partir. À l'ouverture
+	 * d'un formulaire en ligne (création, modification, solde d'ouverture), la page relève ses valeurs,
+	 * après que les présélections (sens du solde) se sont appliquées ; la saisie est « modifiée » quand une
+	 * valeur diffère de ce relevé. *Annuler* et l'enregistrement réussi ferment le formulaire : plus rien
+	 * n'est gardé. Le formulaire « Lier » garde sa propre saisie (`BankAccountJournalLinkForm`).
+	 */
+	let formBaseline = $state<string | null>(null);
+	function formValues(): string {
+		return JSON.stringify([
+			formBankName,
+			formDescription,
+			formIban,
+			formQrIban,
+			formIsPrimary,
+			formJournalAccountId,
+			formKind,
+			formCardLast4,
+			formOpeningAmount,
+			formOpeningSide,
+			formProvider,
+			formProviderAccount,
+			formFeeAccountId,
+			formPayoutBankAccountId,
+		]);
+	}
+	$effect(() => {
+		const m = mode;
+		untrack(() => {
+			formBaseline = null;
+			if (m.kind !== 'create' && m.kind !== 'edit-full' && m.kind !== 'opening-balance') return;
+			void tick().then(() => {
+				if (mode === m) formBaseline = formValues();
+			});
+		});
+	});
+	guardUnsavedChanges({ isDirty: () => formBaseline !== null && formValues() !== formBaseline });
 
 	// Filtrer accounts dropdown : classes 1 (Asset) + 2 (Liability) actifs.
 	// Story 15-5b (AC13, #271) : les deux `<select>` passent par
@@ -391,6 +477,7 @@
 		formOpeningAmount = '';
 		formOpeningSide = 'debit';
 		openingError = null;
+		formAmountRefusal = null;
 		formProvider = null;
 		formProviderAccount = '';
 		formFeeAccountId = null;
@@ -425,6 +512,14 @@
 		}
 	}
 
+	/** Story 71-4 (#1048) — le refus d'un solde nul au dialogue de ligne (aperçu et garde de confirmation). */
+	function openingZeroRowMessage(): string {
+		return i18nMsg(
+			'bank-accounts-opening-preview-zero-row',
+			"Le montant doit être non nul : un solde d'ouverture nul ne passe aucune écriture.",
+		);
+	}
+
 	/**
 	 * Story 34-2 (#533, AC-7) — ouvre le dialogue « Saisir le solde d'ouverture »
 	 * d'un compte ouvert et lié ; le sens est présélectionné par le type du compte lié.
@@ -439,7 +534,8 @@
 	/**
 	 * Story 34-2 (#533, AC-6, AC-7) — passe l'écriture d'ouverture d'un compte
 	 * existant. Le refus du serveur (compte mouvementé, aucun exercice ouvert…)
-	 * reste affiché dans le dialogue.
+	 * s'affiche dans le dialogue ; il s'efface à la première frappe dans le montant ou au
+	 * changement du sens (`clearOpeningRefusals`, D5 de la story 71-4).
 	 */
 	async function confirmOpeningBalance(id: number) {
 		openingError = null;
@@ -448,6 +544,12 @@
 		const refusal = openingAmountRefusal(reading.kind);
 		if (refusal !== null || reading.payload === undefined) {
 			openingError = refusal;
+			return;
+		}
+		// Story 71-4 (#1048) : la route dédiée refuse un montant nul (`OPENING_COMPLEMENT_INVALID_AMOUNT`) ;
+		// garde de défense, le bouton étant déjà désactivé pour une saisie nulle.
+		if (openingZero) {
+			openingError = openingZeroRowMessage();
 			return;
 		}
 		const amount = reading.payload;
@@ -719,6 +821,7 @@
 			const refusal = openingAmountRefusal(opening.kind);
 			if (refusal !== null) {
 				formError = refusal;
+				formAmountRefusal = refusal;
 				return;
 			}
 		}
@@ -945,20 +1048,17 @@
 	 * `reload()` ; un formulaire de création, ou un mode dont le compte reste visible, est
 	 * conservé avec sa saisie.
 	 *
-	 * ⚠️ Angle mort assumé (B-3) : un `reload()` lancé par une clôture ou une réouverture
-	 * réussie et celui d'une bascule cliquée pendant ce temps ne sont pas ordonnés — la
-	 * dernière réponse arrivée gagne (fenêtre d'un aller-retour réseau ; même schéma que la
-	 * bascule des archivés d'avant la 28-4b). Un nouveau clic sur la bascule rétablit la
-	 * liste attendue.
+	 * Story 56-3 (AC-3) — un `reload()` lancé par une clôture ou une réouverture réussie et
+	 * celui d'une bascule cliquée pendant ce temps sont ordonnés par leur numéro (`reloadSeq`) :
+	 * la dernière lecture LANCÉE gagne, une réponse plus ancienne arrivée après elle est
+	 * ignorée (l'angle mort B-3 de la 28-4b, « la dernière réponse arrivée gagne », est fermé).
+	 * L'indicateur de chargement retombe à l'application de la dernière lecture lancée.
 	 */
 	async function toggleAndReload(flip: () => void) {
 		flip();
 		loading = true;
-		try {
-			await reload();
-		} finally {
-			loading = false;
-		}
+		// `reload()` abaisse l'indicateur à l'application de la dernière lecture lancée.
+		await reload();
 	}
 
 	async function handleToggleClosed() {
@@ -994,6 +1094,7 @@
 		<Input
 			id="{prefix}-opening-amount"
 			bind:value={formOpeningAmount}
+			oninput={clearOpeningRefusals}
 			inputmode="decimal"
 			placeholder="0.00"
 			data-testid="{prefix}-opening-amount"
@@ -1004,6 +1105,7 @@
 		<select
 			id="{prefix}-opening-side"
 			bind:value={formOpeningSide}
+			onchange={clearOpeningRefusals}
 			class="rounded border border-border px-3 py-2 text-sm"
 			data-testid="{prefix}-opening-side"
 		>
@@ -1020,7 +1122,10 @@
 		<!-- Revue P1 (B-1) — le montant tel qu'il sera écrit, avant le geste. Passe de textes
 		     de la 0.17.6 (#1027) : un montant nul n'écrit rien, et l'aperçu le dit. -->
 		<p class="mt-1 text-sm font-medium text-text" data-testid="{prefix}-opening-preview">
-			{#if /^0+(\.0+)?$/.test(openingAmountPayload(formOpeningAmount) ?? '')}
+			{#if openingZero && prefix === 'row'}
+				<!-- Story 71-4 (#1048) : la route dédiée du dialogue de ligne refuse un solde nul. -->
+				{openingZeroRowMessage()}
+			{:else if openingZero}
 				{i18nMsg(
 					'bank-accounts-opening-preview-zero',
 					"Montant nul : aucune écriture d'ouverture ne sera passée.",
@@ -1467,7 +1572,19 @@
 								{formatBalance(ba.currentBalance)}
 							</td>
 							<td class="py-2 pr-4 {dimClass(ba)}" data-testid="journal-account-cell-{ba.id}">
-								{accountLabel(ba.journalAccountId)}
+								<!-- Story 56-3 (AC-3, B1) — le compte lié ouvre son grand livre, exercice en cours ;
+								     `#id` (compte archivé) aussi (D3) ; « Non configuré » reste du texte. La cellule
+								     porte l'atténuation : le lien garde sa classe par défaut. -->
+								{#if ba.journalAccountId !== null}
+									<AccountLink
+										accountId={ba.journalAccountId}
+										label={accountLabel(ba.journalAccountId)}
+										at={{ today: true }}
+										testId="journal-account-link-{ba.id}"
+									/>
+								{:else}
+									{accountLabel(ba.journalAccountId)}
+								{/if}
 							</td>
 							<td class="py-2 whitespace-nowrap">
 								{#if !ba.archived && mode.kind === 'none' && ba.closedOn !== null}
@@ -1742,7 +1859,7 @@
 										<div class="mt-4 flex gap-2">
 											<Button
 												onclick={() => confirmOpeningBalance(ba.id)}
-												disabled={submitting}
+												disabled={submitting || openingZero}
 												data-testid="opening-confirm-button"
 											>
 												{i18nMsg('bank-accounts-opening-dialog-confirm', "Passer l'écriture")}

@@ -5,6 +5,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Separator } from '$lib/components/ui/separator';
 	import { i18nMsg } from '$lib/features/onboarding/onboarding.svelte';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { lockBooks, releaseBooksLock } from '$lib/features/settings/settings.api';
 	import {
 		fetchCompanyCurrent,
@@ -26,6 +27,7 @@
 		type CompanyFieldNormalizer,
 	} from '$lib/features/settings/company-conflict';
 	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
+	import EmailTestSection from '$lib/features/settings/EmailTestSection.svelte';
 	import SessionIdleSection from '$lib/features/settings/SessionIdleSection.svelte';
 	import CurrencySettingsSection from '$lib/features/settings/CurrencySettingsSection.svelte';
 	import { bankAccountFullId, bankAccountName } from '$lib/features/bank-accounts/format';
@@ -35,6 +37,7 @@
 	import { isPlausibleEmail } from '$lib/shared/utils/email';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { dayBefore, todayInZurich } from '$lib/shared/utils/local-date';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 	// ⚠️ Le troisième argument porte les variables Fluent. Il passe par
 	// `i18nMsg` et JAMAIS par un `.replace()` maison : le backend pré-résout
@@ -743,6 +746,32 @@
 		}
 	}
 
+	/**
+	 * Story 56-4 (AC-9, D12) — la page porte l'icône « Grand livre » des comptes de change (section des
+	 * devises) : une saisie non enregistrée, dans n'importe quelle section, retient tout départ par le
+	 * dialogue de confirmation. Chaque section garde sur sa propre référence :
+	 * - un bloc de la société **en édition** (nom, courriel, contact, adresse), sur la base qu'il tient déjà
+	 *   (`*Base`, relevée à l'ouverture et reprise après un 409), comparée par `sameBlockValues` ; fermer ou
+	 *   enregistrer le bloc lève sa garde ;
+	 * - le verrou des livres, dont les champs commencent vides : « modifié » veut dire « non vide », pour les
+	 *   seuls champs visibles (la date du verrou, et la date et le motif du déverrouillage quand leur panneau
+	 *   est ouvert) ; la pose et la levée réussies vident leurs champs ;
+	 * - la section des devises et la durée de session gardent chacune dans leur composant.
+	 */
+	function companyBlocksDirty(): boolean {
+		return (
+			(nameEditing && !sameBlockValues(nameBase, { name: nameValue }, NAME_FIELDS)) ||
+			(emailEditing && !sameBlockValues(emailBase, { email: emailValue }, EMAIL_FIELDS)) ||
+			(contactEditing &&
+				!sameBlockValues(contactBase, { phone: phoneValue, website: websiteValue }, CONTACT_FIELDS)) ||
+			(addressEditing && !sameBlockValues(addressBase, addressForm, ADDRESS_FIELDS, ADDRESS_NORMALIZERS))
+		);
+	}
+	function booksLockDirty(): boolean {
+		return lockThrough !== '' || (showUnlock && (unlockThrough !== '' || unlockMotif !== ''));
+	}
+	guardUnsavedChanges({ isDirty: () => companyBlocksDirty() || booksLockDirty() });
+
 </script>
 
 <svelte:head>
@@ -1136,7 +1165,7 @@
 			<p class="mt-2 text-sm text-text-muted">
 				{#if data?.company.booksLockedThrough}
 					{msg('settings-books-lock-current', 'Livres verrouillés jusqu\'au { $date } inclus.', {
-						date: data.company.booksLockedThrough
+						date: formatSwissDate(data.company.booksLockedThrough)
 					})}
 				{:else}
 					{msg('settings-books-lock-none', "Aucun verrou : toutes les dates d'un exercice ouvert sont acceptées.")}
@@ -1259,6 +1288,17 @@
 		</section>
 
 		<Separator />
+
+		<!-- Section E-mail d'essai (Story 66-1b, #1771) — Administrateur seul : la route
+		     rend 403 aux autres rôles. -->
+		{#if isAdmin}
+			<EmailTestSection
+				defaultEmail={data.company.email}
+				defaultLanguage={data.company.instanceLanguage}
+			/>
+
+			<Separator />
+		{/if}
 
 		<!-- Section Rappels débiteurs (Story 21-4, Administrateur) -->
 		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">

@@ -504,3 +504,34 @@ describe('34-10 (#970) — couleurs unies et anneau', () => {
 		expect(tiny.closest('[data-href]')?.getAttribute('data-href')).toContain('accountId=6100');
 	});
 });
+
+describe('Story 56-4 (AC-4) — le poste de charge, par AccountLink', () => {
+	const deuxPostes = () =>
+		summary({
+			expensePosts: [post(6000, 'Loyer', '200', '66.7'), post(6100, 'Assurances', '100', '33.3')],
+			expensePostsBase: '300',
+			totalExpenses: '300',
+		});
+
+	it('le lien garde son texte et sa classe, et gagne le titre (mutation : pas de titre)', () => {
+		render(HomepageCharts, { state: 'ready', summary: deuxPostes() });
+		const [loyer] = screen.getAllByTestId('homepage-chart-post-link');
+		expect(loyer.tagName).toBe('A');
+		expect(loyer.textContent).toBe('6000 Loyer');
+		expect(loyer.getAttribute('class')).toBe('text-primary underline');
+		expect(loyer.getAttribute('title')).toBe('Voir le détail dans le grand livre');
+	});
+
+	it('filet : le lien du tableau et la part du graphique mènent à la même adresse', () => {
+		render(HomepageCharts, { state: 'ready', summary: deuxPostes() });
+		const liens = screen.getAllByTestId('homepage-chart-post-link');
+		const parts = screen.getAllByTestId('homepage-chart-post-mark');
+		expect(liens).toHaveLength(2);
+		liens.forEach((a, i) => {
+			expect(a.getAttribute('href')).toBe(parts[i].getAttribute('data-href'));
+		});
+		expect(liens[0].getAttribute('href')).toBe(
+			'/reports?tab=general-ledger&accountId=6000&from=2026-01-01&to=2026-12-31',
+		);
+	});
+});

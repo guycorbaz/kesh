@@ -178,7 +178,6 @@ homepage-reminders-count = { $n } fattura/e da sollecitare
 homepage-bank-title = Conti bancari
 homepage-bank-empty = Nessun conto bancario.
 homepage-bank-empty-guided = Nessun conto bancario configurato. Aggiungete il vostro conto per importare gli estratti conto.
-homepage-bank-no-transactions = Nessuna transazione importata
 homepage-bank-action = Configurare
 
 # Impostazioni (Story 2.4)
@@ -194,6 +193,8 @@ settings-field-org-type = Tipo di organizzazione
 settings-field-instance-language = Lingua dei documenti
 settings-field-accounting-language = Lingua contabile
 search-coming-soon = Ricerca presto disponibile
+layout-search-placeholder = Cerca…
+layout-footer-disclaimer = Kesh v{ $version } — Software libero (EUPL 1.2). I dati non sostituiscono una fiduciaria.
 
 # Misc i18n (Story 2.4 review)
 loading = Caricamento...
@@ -266,11 +267,21 @@ accounts-retype-closed-years = Esercizi chiusi interessati: { $years }. Il loro 
 accounts-retype-confirm = Cambia comunque il tipo
 account-field-parent-optional = Conto padre (facoltativo)
 accounts-parent-none = Nessuno
+# Story 47-2 — compte miroir au dialogue d'un compte
+accounts-mirror-label = Conto specchio
+accounts-mirror-none = Nessuno
+accounts-mirror-help = Il conto specchio è un conto di presentazione: non registrabile, senza ruolo né registrazioni. Il saldo di questo conto, se di segno inverso, vi figura nel bilancio o nel conto economico.
+accounts-mirror-of = Questo conto è il conto specchio di { $numbers }.
 accounts-parent-archived = Il conto padre { $number } è archiviato. Riattivatelo prima.
 error-account-parent-cycle = Il conto { $number } è questo conto stesso o uno dei suoi sottoconti: un conto non può essere collocato sotto sé stesso.
-error-account-parent-has-entries = Il conto { $number } porta delle registrazioni: collocandovi sotto questo conto, diventerebbe non imputabile con un saldo che nessuna registrazione potrebbe più correggere. Scegliete un conto di gruppo senza registrazioni.
+error-account-parent-has-entries = Il conto { $number } porta delle registrazioni: un conto di gruppo non è imputabile, e questo saldo non potrebbe più essere corretto. Scegliete un conto di gruppo senza registrazioni. Procedura: manuale utente (in francese), § «Réorganiser le plan comptable».
 error-account-parent-bank-linked = Il conto { $number } è designato dal conto bancario «{ $bank }»: riceve registrazioni automatiche e non può diventare un conto di gruppo. Scegliete un altro conto di gruppo.
 error-account-reactivate-parent-bank-linked = Il conto { $child } non può essere riattivato: il suo conto padre { $number } è designato dal conto bancario «{ $bank }» e riceve registrazioni automatiche; non può tornare a essere un conto di gruppo. Il conto { $child } resta archiviato.
+error-account-reactivate-parent-has-entries = Il conto { $child } non può essere riattivato: il suo conto padre { $number } porta delle registrazioni; un conto di gruppo non è imputabile, e questo saldo non potrebbe più essere corretto. Il conto { $child } resta archiviato. Procedura: manuale utente (in francese), § «Réorganiser le plan comptable».
+error-account-parent-designated-settings = Il conto { $number } è designato nei parametri di fatturazione: deve restare imputabile, cosa che un conto di gruppo non è. Scegliete un altro conto di gruppo, oppure designate prima un altro conto in Amministrazione → Fatturazione. Procedura: manuale utente (in francese), § «Réorganiser le plan comptable».
+error-account-reactivate-parent-designated-settings = Il conto { $child } non può essere riattivato: il suo conto padre { $number } è designato nei parametri di fatturazione e deve restare imputabile, cosa che un conto di gruppo non è. Il conto { $child } resta archiviato. Procedura: manuale utente (in francese), § «Réorganiser le plan comptable».
+error-account-parent-designated-product = Il conto { $number } è il conto di ricavo dell'articolo «{ $product }»: deve restare imputabile, cosa che un conto di gruppo non è. Scegliete un altro conto di gruppo, oppure cambiate prima il conto di ricavo dell'articolo. Procedura: manuale utente (in francese), § «Réorganiser le plan comptable».
+error-account-reactivate-parent-designated-product = Il conto { $child } non può essere riattivato: il suo conto padre { $number } è il conto di ricavo dell'articolo «{ $product }» e deve restare imputabile, cosa che un conto di gruppo non è. Il conto { $child } resta archiviato. Procedura: manuale utente (in francese), § «Réorganiser le plan comptable».
 error-account-group-invalid-mixed-types = Proposta { $position }: i conti da collocare sono di tipi diversi; un gruppo riunisce solo conti dello stesso tipo.
 error-account-group-invalid-group-type-mismatch = Proposta { $position }: il conto di gruppo è di un tipo diverso da quello dei conti da collocarvi.
 error-account-group-invalid-number-taken = Proposta { $position }: questo numero è già portato da un conto, archiviati compresi, o è richiesto due volte; scegliete un altro numero.
@@ -327,7 +338,8 @@ journal-entry-form-total-credit = Totale Avere
 journal-entry-form-diff = Differenza
 journal-entry-form-balanced = Bilanciato
 journal-entry-form-unbalanced = Non bilanciato
-journal-entry-form-submit = Salva
+journal-entry-form-submit = Contabilizza
+journal-entries-form-submit-edit = Salva modifiche
 journal-entry-form-cancel = Annulla
 journal-entry-form-incomplete-line = Riga incompleta
 journal-entry-form-amount-ambiguous = Importo ambiguo: un punto o una virgola seguiti da tre cifre possono separare le migliaia. Scrivi 1'234 per milleduecentotrentaquattro, o 1.2340 per un franco e 23,4 centesimi.
@@ -484,8 +496,8 @@ journal-entries-delete-blocked-reversed = Questa scrittura è stata stornata: no
 journal-entries-edit-conflict = Questa scrittura è stata modificata nel frattempo: la scheda è stata ricaricata.
 journal-entries-line-account-unusable = Conto archiviato o non imputabile — da sostituire
 journal-entries-modify-blocked-fiscal-year-closed = L’esercizio di questa scrittura è chiuso: non si modifica più. Correggetela con uno storno.
-journal-entries-modify-blocked-later-fiscal-year-closed = L’esercizio successivo { $name } è chiuso, e il suo bilancio riprende questa scrittura: resta bloccata finché lo è. Correggetela con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
-error-later-fiscal-year-closed = L’esercizio successivo « { $name } » è chiuso, e il suo bilancio riprende tutto ciò che lo precede: nessuna scrittura datata prima della sua data d’inizio può essere registrata, modificata o eliminata finché lo è. Una scrittura esistente si corregge con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
+journal-entries-modify-blocked-later-fiscal-year-closed = L’esercizio successivo { $name } è chiuso (il più vicino), e il suo bilancio riprende questa scrittura: resta bloccata finché lo è. Correggetela con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
+error-later-fiscal-year-closed = L’esercizio successivo « { $name } » è chiuso (il più vicino), e il suo bilancio riprende tutto ciò che lo precede: nessuna scrittura datata prima della sua data d’inizio può essere registrata, modificata o eliminata finché lo è. Una scrittura esistente si corregge con uno storno; altrimenti, un amministratore riapre gli esercizi successivi chiusi, cominciando dal più recente.
 journal-entries-modify-blocked-period-locked = Il periodo è bloccato fino al { $date }: questa scrittura, datata nel periodo, resta bloccata. Correggetela con uno storno.
 journal-entries-modify-blocked-detached-settlement = Questo pagamento appartiene a una fattura fornitore annullata: il denaro è uscito, resta bloccato. Correggetelo con uno storno.
 journal-entries-modify-blocked-lettered = Questa scrittura è abbinata: disabbinatela prima.
@@ -649,7 +661,7 @@ invoices-format-error-bad-chars = Il formato contiene caratteri non consentiti
 invoices-format-error-bad-padding = Padding {"{"}SEQ:{ $n }{"}"} non valido — deve essere tra 1 e { $max }
 invoices-format-error-unknown-placeholder = Segnaposto sconosciuto: {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = Il formato deve contenere almeno un segnaposto riconosciuto ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = Il formato genererebbe un numero di { $len } caratteri (max { $max })
+invoices-format-error-rendered-too-long = Il formato genererebbe un numero di { $len } byte (max { $max })
 invoice-new-title = Nuova fattura
 invoice-edit-title = Modifica fattura
 invoice-edit-forbidden = Il suo ruolo non consente di modificare una fattura.
@@ -685,6 +697,17 @@ invoice-filter-status-all = Tutti gli stati
 invoice-filter-contact-all = Tutti i contatti
 invoice-filter-date-from = Da
 invoice-filter-date-to = A
+invoice-filter-search-label = Ricerca
+invoice-filter-status-label = Stato
+invoice-filter-contact-label = Contatto
+invoice-filter-reset = Reimposta
+invoice-filter-date-range-error = La data «Da» deve essere anteriore o uguale alla data «A»
+invoice-list-count-one = { $count } fattura
+invoice-list-count-other = { $count } fatture
+invoice-list-view-aria = Mostra la fattura { $ref }
+invoice-list-edit-aria = Modifica la fattura { $ref }
+invoice-list-delete-aria = Elimina la fattura { $ref }
+invoice-list-delete-error = Errore durante l’eliminazione
 # Story 21-6a (D10) — suspension des rappels : badge + filtre en liste factures.
 invoice-paused-badge = Sospeso
 invoice-paused-filter-label = Solleciti
@@ -696,7 +719,7 @@ invoice-edit-button = Modifica
 invoice-delete-button = Elimina
 invoice-subtotal = Subtotale
 invoice-total = Totale
-invoice-empty-list = Nessuna fattura. Crea la prima con «Nuova fattura».
+invoice-empty-list = Nessuna fattura.
 invoice-created-success = Fattura creata
 invoice-updated-success = Fattura modificata
 invoice-deleted-success = Fattura eliminata
@@ -1125,6 +1148,7 @@ fiscal-years-revaluation-closing-month = Tasso di chiusura: tasso mensile di { $
 fiscal-years-revaluation-rate-input = Tasso { $currency }
 fiscal-years-revaluation-rate-missing = Nessun tasso di chiusura: recuperalo, o inseriscilo nella schermata Tassi di cambio.
 fiscal-years-revaluation-rate-default = Tasso fissato dalla società: { $rate }. Questo tasso vale solo per questa registrazione: la chiusura verifica al tasso fissato dalla società.
+fiscal-years-revaluation-rate-empty = Tasso vuoto: inserisci un tasso, o deseleziona i conti di questa valuta, per registrare le scritture.
 fiscal-years-revaluation-source-request = manuale
 fiscal-years-revaluation-source-afc = AFC
 fiscal-years-revaluation-source-manual = tasso inserito
@@ -1156,7 +1180,7 @@ fiscal-years-revaluation-origin-company = impostazione della società
 fiscal-years-revaluation-totals = Utili: { $gains } — Perdite: { $losses }
 fiscal-years-revaluation-append-only = Ogni registrazione aggiunge le sue scritture senza modificare le precedenti; una rivalutazione si corregge eliminando la sua scrittura o con una nuova registrazione.
 fiscal-years-revaluation-posted = { $count } scrittura/e registrata/e:
-fiscal-years-revaluation-submit = Registra le scritture
+fiscal-years-revaluation-submit = Contabilizza le scritture
 fiscal-years-revaluation-submit-notice = Rivaluta
 fiscal-years-checks-k8-more = … e { $n } altra/e, nell’elenco delle fatture fornitori.
 fiscal-years-checks-reminder-none = Nessun punto da verificare.
@@ -1171,7 +1195,7 @@ error-fiscal-year-close-earlier-open = Chiudi prima l’esercizio « { $name } �
 # Story 29-1b (#232) — storno all'inizio dell'esercizio successivo.
 error-next-fiscal-year-missing = Nessun esercizio segue l’esercizio « { $name } »: crea l’esercizio successivo, poi riprova.
 error-next-fiscal-year-closed = L’esercizio successivo, « { $name } », è chiuso: lo storno non può esservi datato.
-error-fiscal-year-create-later-closed = L’esercizio successivo « { $name } » è chiuso, e il suo bilancio riprende tutto ciò che lo precede: nessun esercizio può essere creato prima della sua data d’inizio finché lo è. Per crearlo, un amministratore riapre prima gli esercizi successivi chiusi, cominciando dal più recente.
+error-fiscal-year-create-later-closed = L’esercizio successivo « { $name } » è chiuso (il più vicino), e il suo bilancio riprende tutto ciò che lo precede: nessun esercizio può essere creato prima della sua data d’inizio finché lo è. Per crearlo, un amministratore riapre prima gli esercizi successivi chiusi, cominciando dal più recente.
 error-fiscal-year-create-later-mono-currency = L’esercizio successivo « { $name } » è monovaluta (chiuso prima dell’attivazione della multivaluta): nessun esercizio può essere creato prima di esso.
 # Story 37-1 (AC-3) — impostazione multivaluta e conti delle differenze di cambio.
 error-multi-currency-irreversible = La modalità multivaluta è attivata e non può essere disattivata.
@@ -1213,6 +1237,22 @@ error-account-in-foreign-currency = Questo conto è tenuto in { $currency }: non
 error-account-is-fx-difference-account = Questo conto è un conto di differenza di cambio della società: non può essere né archiviato, né cambiato di tipo, né reso non imputabile, né ricevere una valuta, un sottoconto o un ruolo di ricavo.
 error-account-is-fx-difference-account-own = Questo conto è un conto di differenza di cambio del conto in valuta { $number }: non può essere né archiviato, né cambiato di tipo, né reso non imputabile, né ricevere una valuta, un sottoconto o un ruolo di ricavo.
 error-account-is-fx-transit-account = Questo conto è il conto di conversione della società: non può essere né archiviato, né cambiato di tipo fuori dal bilancio, né reso non imputabile, né ricevere una valuta o un sottoconto.
+# Story 47-1 (AC-9) — conto specchio: rifiuti di MIRROR_ACCOUNT_INVALID (una chiave per motivo) e di ACCOUNT_IS_MIRROR.
+error-mirror-account-self = Un conto non può essere il proprio conto specchio.
+error-mirror-account-unknown = Il conto specchio è introvabile o non appartiene a questa società.
+error-mirror-account-archived = Il conto specchio è archiviato.
+error-mirror-account-account-type = Il conto specchio deve trovarsi dall’altra parte dello stesso rendiconto: un passivo per un attivo, un attivo per un passivo, un costo per un ricavo, un ricavo per un costo.
+error-mirror-account-equity = Un conto di capitale proprio (capitale, altro capitale proprio, utile riportato, risultato d’esercizio) non designa un conto specchio.
+error-mirror-account-not-presentation = Il conto specchio deve essere un conto di presentazione: non imputabile, senza ruolo e senza registrazioni.
+error-mirror-account-has-children = Il conto specchio non può essere un conto di gruppo: ha dei sottoconti.
+error-mirror-account-chain = I conti specchio non si concatenano: il conto { $number } è già collegato da uno specchio.
+error-account-is-mirror-archive = Questo conto è il conto specchio di { $sources }: si archivia solo dopo aver rimosso il collegamento.
+error-account-is-mirror-postable = Questo conto è il conto specchio di { $sources }: resta non imputabile finché il collegamento rimane.
+error-account-is-mirror-account-type = Questo conto è il conto specchio di { $sources }: non cambia tipo finché il collegamento rimane.
+error-account-is-mirror-role = Questo conto è il conto specchio di { $sources }: non riceve un ruolo finché il collegamento rimane.
+error-account-is-mirror-child = Questo conto è il conto specchio di { $sources }: non riceve un sottoconto finché il collegamento rimane.
+error-account-is-mirror-reactivate-first = { $archived } è archiviato: riattivatelo prima, poi rimuovete il suo conto specchio.
+error-account-is-mirror-reactivate-first-many = { $archived } sono archiviati: riattivateli prima, poi rimuovete il loro conto specchio.
 # Story 37-3a — registrazioni in valuta.
 error-multi-currency-disabled-fiscal-year = Questo esercizio è monovaluta: questa operazione in valuta non vi è possibile.
 error-fx-multiple-currencies = Una registrazione porta una sola valuta estera (qui: { $currencies }). Registri un cambio tra valute tramite il conto di conversione, in due registrazioni.
@@ -1503,7 +1543,7 @@ bank-import-csv-errors-no-profile-match = Nessun profilo bancario corrisponde a 
 bank-import-csv-errors-unsupported-encoding = Codifica del file non supportata (UTF-8 o ISO-8859-1 attesa).
 bank-import-csv-errors-encoding-mismatch = La codifica rilevata differisce dal profilo. Conferma tramite confirmEncodingMismatch=true.
 bank-import-csv-errors-partial-failure = Alcune righe del CSV non sono state elaborate.
-bank-import-csv-errors-profile-invalid = Profilo bancario non valido.
+bank-import-csv-errors-profile-invalid = Profilo bancario non valido: { $reason }
 bank-import-csv-errors-profile-duplicate = Un profilo con questo nome banca esiste già.
 bank-import-csv-errors-profile-misconfigured = Profilo bancario configurato male.
 bank-import-csv-errors-empty-file = File CSV vuoto o nessuna riga di dati.
@@ -1668,7 +1708,7 @@ reconciliation-manual-counterparty-label = Conto controparte
 reconciliation-manual-description-label = Descrizione
 reconciliation-manual-bank-account-not-configured = Il conto bancario non è configurato. Configurare il conto contabile collegato in /bank-accounts.
 reconciliation-manual-value-date-label = Data valuta
-reconciliation-manual-submit = Registra
+reconciliation-manual-submit = Contabilizza
 reconciliation-manual-error-no-proposal = Nessuna transazione selezionata
 reconciliation-manual-error-counterparty-required = Conto controparte obbligatorio
 reconciliation-manual-error-description-too-long = Descrizione troppo lunga (max { $max } caratteri)
@@ -1984,7 +2024,7 @@ bank-accounts-opening-side-credit-card = Debito (saldo dovuto)
 bank-accounts-opening-preview-zero = Importo nullo: nessuna registrazione di apertura sarà contabilizzata.
 bank-accounts-actions-opening-balance = Inserire il saldo di apertura
 bank-accounts-opening-dialog-title = Saldo di apertura — { $account }
-bank-accounts-opening-dialog-confirm = Registra
+bank-accounts-opening-dialog-confirm = Contabilizza
 bank-accounts-opening-error-amount-required = Inserisci un importo positivo.
 bank-accounts-toast-opening-success = Registrazione di apertura n. { $number } del { $date } effettuata: { $amount }.
 
@@ -2253,6 +2293,10 @@ reports-retained-earnings-loss = Perdita riportata
 # Alerts + badges UI (2 — code review Pass 1 i18n leaks)
 reports-equation-warning = ⚠️ Equazione di bilancio non bilanciata (verificare i dati sorgente).
 reports-archived-label = archiviato
+
+# Story 47-4 — sotto la riga di un conto specchio.
+reports-mirror-of-one = Saldo di { $sources }
+reports-mirror-of-other = Saldi di { $sources }
 
 # Pagina rapporti — chrome (3 — code review Pass 1 i18n leaks)
 reports-page-title = Rapporti contabili
@@ -2672,7 +2716,7 @@ api-keys-toast-copy-failed = Copia non riuscita — seleziona e copia manualment
 api-keys-toast-revoke-success = Chiave revocata.
 
 # Story 17-4b — Recupero della password via email (rendering backend, DC10)
-error-smtp-send-failed = Invio dell'email non riuscito. Riprova tra qualche istante.
+error-smtp-send-failed = Invio dell'email non riuscito. Se il server di invio ha tardato a rispondere, il messaggio potrebbe essere partito: verifica prima di inviare di nuovo.
 
 # Story 20-3b1 — invio fattura via e-mail
 error-smtp-not-configured = L'invio di e-mail non è configurato su questa istanza (variabili KESH_SMTP_*).
@@ -3033,7 +3077,7 @@ settings-invoicing-credit-note-format-label = Formato delle note di credito
 settings-invoicing-credit-note-format-help = Gli stessi segnaposto del formato di numerazione delle fatture; il contatore è obbligatorio. Vale per le note di credito future: quelle già emesse non cambiano.
 settings-invoicing-format-invalid = Formato non valido
 settings-invoicing-format-label = Formato di numerazione
-settings-invoicing-format-preview = Anteprima
+settings-invoicing-format-preview-label = Anteprima:
 settings-invoicing-numbering-title = Numerazione
 settings-invoicing-seq-range = (NN tra 1 e 10)
 settings-invoicing-description-help = Segnaposto: {"{"}YEAR{"}"}, {"{"}INVOICE_NUMBER{"}"}, {"{"}CONTACT_NAME{"}"}.
@@ -3118,7 +3162,7 @@ vat-rates-title = Aliquote IVA
 # ⚠️ `imported-supplier-invoices-save` = `Crea una fattura`. Il francese diceva « Valider la
 # facture », errato due volte : il codice CREA la fattura (`complete_import`, passo 7), e
 # `invoice-validate-confirm-title` portava GIÀ quel testo per la convalida contabile. Deciso
-# da Guy il 2026-08-20 : « Créer une facture », l'uso di Bexio. ⚠️ Verbo RILEVATO su
+# da Guy il 2026-08-20 : « Créer une facture », l'uso corrente del mercato. ⚠️ Verbo RILEVATO su
 # `homepage-invoices-action` (`Creare una fattura`), ma reso all'IMPERATIVO come tutti i
 # pulsanti di questo dominio (`Registra`, `Completa`, `Scarta`, `Paga`).
 # ⚠️ Accordi al FEMMINILE con « fattura » : creata, scartata, importata, annullata.
@@ -3347,7 +3391,7 @@ supplier-invoices-err-stale = Questa fattura è stata modificata nel frattempo: 
 supplier-invoices-unvalidate-batch-warning = Questa fattura figura nell’ordine di pagamento n. { $batch }, confermato il { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = Questa fattura figura nell’ordine di pagamento confermato n. { $batch }.
 supplier-invoices-unvalidate-batch-warning-action = Se la banca ha eseguito quest’ordine, la fattura è forse già stata pagata: verifica l’estratto conto prima di modificarne l’importo.
-supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’esercizio successivo «{ $name }» è chiuso: per poter riportare questa fattura in bozza, un amministratore deve riaprire gli esercizi successivi chiusi, cominciando dal più recente.
+supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’esercizio successivo «{ $name }» è chiuso (il più vicino): per poter riportare questa fattura in bozza, un amministratore deve riaprire gli esercizi successivi chiusi, cominciando dal più recente.
 supplier-invoices-err-invoice-date-plain = Inserisci la data della fattura.
 # Story 30-2b (#685) — la fattura si crea accanto al documento (cf. fr-CH).
 supplier-invoices-new-title = Nuova fattura fornitore
@@ -3631,7 +3675,6 @@ reports-ledger-no-movement = Nessun movimento nel periodo. Il saldo di apertura 
 reports-ledger-no-movement-closed = Nessun movimento nel periodo. L'esercizio del saldo di apertura si chiude nel periodo: il saldo riparte da zero.
 reports-ledger-empty = Nessun conto da visualizzare per questo periodo.
 reports-ledger-open-from-balance = Vedi il dettaglio nel libro mastro
-reports-ledger-truncated = Sono visualizzate solo le prime { $shown } righe su { $total }. L'esportazione le contiene tutte.
 # Story 37-4 — importi in valuta dei rapporti (valuta del conto).
 reports-fx-movement = { $amount } × { $rate } · saldo { $balance }
 reports-fx-revaluation-balance = Rivalutazione al corso { $rate } · saldo { $balance }
@@ -3736,7 +3779,7 @@ audit-log-action-supplier-invoice-updated = Bozza di fattura fornitore aggiornat
 audit-log-action-supplier-invoice-validated = Fattura fornitore convalidata
 audit-log-action-supplier-invoice-unvalidated = Fattura fornitore riportata in bozza
 audit-log-action-supplier-invoice-deleted = Bozza di fattura fornitore eliminata
-audit-log-action-supplier-invoice-duplicate-confirmed = Doppione di fattura fornitore confermato
+audit-log-action-supplier-invoice-duplicate-confirmed = Fattura fornitore registrata nonostante un doppione segnalato
 audit-log-action-imported-supplier-invoice-created = Documento importato
 audit-log-action-imported-supplier-invoice-completed = Documento trattato (fattura creata)
 audit-log-action-imported-supplier-invoice-discarded = Documento tolto dall'elenco
@@ -4206,6 +4249,8 @@ accounts-groups-msg-parent-missing = I conti non hanno un conto superiore comune
 accounts-groups-msg-parent-has-entries = Il conto superiore { $number } « { $name } » ha registrazioni: sceglietene un altro.
 accounts-groups-msg-number-bank-linked = Il conto { $number } « { $name } » è il conto del conto bancario « { $bank } »: riceve registrazioni automatiche e non può diventare un gruppo. Inserite un altro numero.
 accounts-groups-msg-parent-bank-linked = Il conto superiore { $number } « { $name } » è il conto del conto bancario « { $bank } »: non può diventare un gruppo. Sceglietene un altro.
+accounts-groups-msg-number-is-mirror = Il conto { $number } « { $name } » è il conto specchio di { $sources }: un conto specchio non riceve sottoconti e non può diventare un gruppo. Inserite un altro numero.
+accounts-groups-msg-parent-is-mirror = Il conto superiore { $number } « { $name } » è il conto specchio di { $sources }: non può ricevere sottoconti. Sceglietene un altro.
 accounts-groups-msg-root = Senza conto superiore, il gruppo sarà al livello superiore del piano.
 accounts-groups-msg-mixed-names = Questo gruppo riunirebbe { $names }: i loro numeri non seguono le decine. Deselezionate i conti in più, o usate la modalità « un solo gruppo ».
 accounts-groups-msg-reuse-not-postable = Il conto { $number } « { $name } », senza registrazioni, diventerà il gruppo e non sarà più imputabile.
@@ -4342,7 +4387,7 @@ journal-entries-conversion-intro = Una conversione tra due valute passa dal vost
 journal-entries-conversion-label-1 = Conversione { $from } → { $to } (1/2)
 journal-entries-conversion-label-2 = Conversione { $from } → { $to } (2/2)
 journal-entries-conversion-preview = Anteprima
-journal-entries-conversion-submit = Registrare le scritture
+journal-entries-conversion-submit = Contabilizza le scritture
 journal-entries-conversion-title = Conversione di valute
 journal-entries-conversion-transit-zero = Conto di conversione dopo le due registrazioni: 0.00
 journal-entries-fx-adopt = Riprendere il tasso della società
@@ -4576,6 +4621,19 @@ reports-nav-documents-empty = Il documento ricevuto è vuoto.
 reports-nav-documents-not-issued = PDF non ancora emesso: questa fattura non ha ancora un PDF fissato; il prossimo download, o il prossimo invio per e-mail, lo fisserà.
 reports-nav-ledger-column-documents = Giustificativi
 
+# Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
+reports-ledger-entry-open = Vedi questa registrazione nel libro mastro
+reports-ledger-entry-not-shown-absent = La registrazione richiesta non ha righe su questo conto in questo periodo.
+reports-ledger-load-previous = Carica le { $count } precedenti
+reports-ledger-load-next = Carica le { $count } successive
+reports-ledger-window-range = Righe da { $first } a { $last } su { $total }
+reports-ledger-print-loaded-only = La stampa del browser contiene solo le righe caricate; l'esportazione PDF le contiene tutte.
+
+# Story 56-3 (Epic 56, D12 récrite le 2026-11-28) — le dialogue des modifications non enregistrées.
+common-unsaved-changes-title = Ci sono modifiche non salvate
+common-unsaved-changes-stay = Rimanere sulla pagina
+common-unsaved-changes-leave = Uscire senza salvare
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = numero di celle diverso dall’intestazione
 wise-csv-line-date = data illeggibile o fuori formato (atteso GG-MM-AAAA o AAAA-MM-GG)
@@ -4667,3 +4725,56 @@ invoice-line-move-up = Sposta in alto la riga { $n }
 invoice-line-move-down = Sposta in basso la riga { $n }
 invoice-lines-moved-status = Riga spostata alla posizione { $position } di { $total }
 invoice-line-remove = Elimina la riga { $n }
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = FACSIMILE
+email-test-subject-prefix = [Prova Kesh]
+email-test-body-notice = Questa è un'e-mail di prova inviata da Kesh per verificare l'invio delle fatture. L'allegato è un facsimile senza valore: non pagarlo.
+email-test-specimen-number = Facsimile
+email-test-specimen-do-not-pay = non pagare
+email-test-specimen-line-1 = Prestazione di esempio
+email-test-specimen-line-2 = Fornitura di esempio
+audit-log-action-admin-email-test = Prova di invio e-mail
+
+# Epic 66 — Story 66-1b : l'e-mail d'essai (#1771), l'écran
+settings-email-test-title = E-mail di prova
+settings-email-test-help = Verifica la configurazione dell'invio: Kesh invia un'e-mail generata dai tuoi modelli, con una fattura QR «FACSIMILE» intestata alla tua società. Non viene scritto nulla nei libri contabili. Il conto bancario della società non viene verificato.
+settings-email-test-address-label = Indirizzo del destinatario
+settings-email-test-language-label = Lingua dell'e-mail
+settings-email-test-send = Invia un'e-mail di prova
+settings-email-test-sending = Invio…
+settings-email-test-delivered = Consegnata al server di invio per { $to }
+settings-email-test-delivered-note = Non è una conferma di ricezione: un rimbalzo non arriva in Kesh.
+settings-email-test-temporary = Errore temporaneo: un nuovo tentativo può riuscire.
+settings-email-test-technical-detail = Dettaglio tecnico
+settings-email-test-kind-unreachable = Il server di invio non è raggiungibile: verificare KESH_SMTP_HOST e KESH_SMTP_PORT.
+settings-email-test-kind-timeout = Il server di invio non ha risposto in tempo: verificare KESH_SMTP_HOST e KESH_SMTP_PORT (la porta 465 non è supportata; usare la 587).
+settings-email-test-kind-tls = La connessione sicura o l'autenticazione con il server di invio è fallita: verificare KESH_SMTP_TLS, la porta, il certificato del server e il suo metodo di autenticazione.
+settings-email-test-kind-auth-rejected = Il server di invio ha rifiutato l'identificativo o la password: verificare KESH_SMTP_USER e KESH_SMTP_PASSWORD.
+settings-email-test-kind-server-rejected = Il server di invio ha rifiutato la connessione o l'apertura della sessione: la sua risposta, quando è mostrata qui sotto, ne indica la causa.
+settings-email-test-kind-send-rejected = Il server di invio ha rifiutato il mittente, il destinatario o il messaggio: la sua risposta, quando è mostrata qui sotto, ne indica la causa.
+settings-email-test-kind-other = L'invio è fallito per un motivo imprevisto: leggere il dettaglio qui sotto, se mostrato, e il giornale di Kesh.
+settings-email-test-kind-unknown = Invio fallito
+settings-email-test-company-incomplete = Non è stato possibile costruire il facsimile con i dati della società: nessuna e-mail è partita.
+settings-email-test-outcome-unknown = L'esito della prova è sconosciuto: l'e-mail potrebbe essere stata inviata; verificare la posta in arrivo e il giornale di audit («Prova di invio e-mail»).
+settings-email-test-rate-limited = Una prova è appena stata inviata; attendere una trentina di secondi prima di riprovare.
+settings-email-test-error-generic = La prova non ha potuto essere elaborata: nessun esito è affermato. Riprovare, o consultare il giornale di Kesh.
+tooltip-smtp-not-configured = L'invio di e-mail non è configurato (variabili KESH_SMTP_*) — vedere il manuale dell'amministratore.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048): avvisi del pagamento raggruppato e del saldo di apertura ---
+reconciliation-group-rounding-pending = Arrotondamento di { $amount }: sarà registrato sul conto di arrotondamento non appena questo sarà designato.
+bank-accounts-opening-preview-zero-row = L'importo non deve essere nullo: un saldo di apertura nullo non genera alcuna registrazione.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = L'IBAN del conto bancario principale è un IBAN estero («{ $pays }»): la QR-fattura ammette solo la Svizzera (CH) e il Liechtenstein (LI). Correggerlo in Amministrazione → Conti bancari.
+invoice-pdf-error-iban-is-qr-iban = L'IBAN del conto bancario principale è un QR-IBAN: inserirlo nel campo QR-IBAN del conto, non nel campo IBAN (Amministrazione → Conti bancari).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): guscio dell'applicazione tradotto, giunzione del rapporto dei solleciti ---
+layout-user-fallback = Utente
+layout-language-label = Lingua
+layout-mode-label = Modalità: { $mode }
+layout-logout = Esci
+layout-nav-label = Navigazione principale
+layout-role-admin = Amministratore
+layout-role-comptable = Contabile
+layout-role-consultation = Consultazione
+reminders-error-pdf-with-message = { $label }: { $message }

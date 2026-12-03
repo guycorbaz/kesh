@@ -6,6 +6,7 @@
 	// couleur de la carte, le total des dépenses de l'exercice au centre (C-e342-17).
 	import { goto } from '$app/navigation';
 	import { ledgerHref } from '$lib/features/reports/reports.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		OTHERS_STYLE,
@@ -59,7 +60,11 @@
 		return summary.expensePosts.find((p) => p.accountId === accountId) ?? null;
 	}
 
-	/** Le grand livre du compte, sur l'exercice entier (C-e332-20). */
+	/**
+	 * Le grand livre du compte, sur l'exercice entier (C-e332-20). Story 56-4 (AC-4) : la source de l'adresse
+	 * de la part du graphique (`data-href`) ; le lien du tableau, rendu par `AccountLink` sur la même période,
+	 * mène à la même adresse (filet Vitest).
+	 */
 	function postHref(accountId: number): string {
 		return ledgerHref(accountId, summary.fiscalYear.startDate, summary.fiscalYear.endDate);
 	}
@@ -199,7 +204,7 @@
 							<svg class="mr-1 inline-block align-[-2px]" aria-hidden="true" width="14" height="14"><rect width="14" height="14" fill={postStyle(i).color} /></svg>{i + 1}
 						</td>
 						<th scope="row" class="py-1 text-left font-normal [overflow-wrap:anywhere]">
-							<a class="text-primary underline" href={postHref(post.accountId)} data-testid="homepage-chart-post-link">{post.number} {post.name}</a>
+							<AccountLink accountId={post.accountId} label="{post.number} {post.name}" linkClass="text-primary underline" from={summary.fiscalYear.startDate} to={summary.fiscalYear.endDate} testId="homepage-chart-post-link" />
 						</th>
 						<td class="py-1 pl-3 text-right font-mono">{chartAmount(post.amount)}</td>
 						<td class="whitespace-nowrap py-1 pl-3 text-right font-mono">{post.share} %</td>

@@ -989,6 +989,7 @@ fn demande_grand_livre(dem: Dem, p: &Params) -> DemandeGrandLivre {
         include_zero: false,
         offset: None,
         limit: None,
+        focus_entry_id: None,
     }
 }
 
@@ -1970,6 +1971,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
         include_zero: false,
         offset,
         limit,
+        focus_entry_id: None,
     };
 
     // Export sans paramètre : le livre entier, au-delà du plafond d'écran.

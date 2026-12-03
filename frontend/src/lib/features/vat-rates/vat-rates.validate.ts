@@ -11,19 +11,15 @@
  * évidents que `validate_rate` du serveur refuserait (`vat.rs`).
  */
 
+import { decimalOf, type NumberInputValue as RateInput } from '$lib/shared/utils/number-input';
+
+export { decimalOf };
+
 /** Valeur liée au champ : nombre, chaîne (champ jamais touché) ou `null` (champ vidé). */
-export type RateInput = string | number | null | undefined;
+export type { RateInput };
 
 /** Cause d'un refus ; la page la traduit en message i18n. */
 export type RateError = 'required' | 'invalid' | 'range' | 'decimals';
-
-/** Le seul point de conversion : la valeur liée devient une chaîne décimale. */
-export function decimalOf(value: RateInput): string {
-	if (value === null || value === undefined) return '';
-	// `-0 + 0` vaut `0` : `-0` s'écrit « 0 ».
-	if (typeof value === 'number') return String(value + 0);
-	return value.trim();
-}
 
 /** `null` si le taux est admis ; sinon la cause du refus. */
 export function validateRateInput(value: RateInput): RateError | null {

@@ -166,8 +166,8 @@ describe('parentCandidates', () => {
 	const M = acc({ id: 6, number: '1020', name: 'Mouvementé', currencyLocked: true });
 	const PLAN = [PE, V, AR, E, G, M];
 
-	it('à la création, tous les comptes actifs, mouvementés compris', () => {
-		expect(parentCandidates(PLAN, null).map((a) => a.id)).toEqual([3, 4, 2, 1, 6]);
+	it('à la création, les comptes actifs, sans ceux qui portent des écritures (#1431)', () => {
+		expect(parentCandidates(PLAN, null).map((a) => a.id)).toEqual([3, 4, 2, 1]);
 	});
 
 	it('à la modification, ni le compte ni ses sous-comptes à tous les niveaux', () => {
@@ -180,6 +180,16 @@ describe('parentCandidates', () => {
 		expect(parentCandidates(PLAN, V).map((a) => a.id)).not.toContain(6);
 		const sousM = acc({ id: 7, number: '1021', name: 'Sous M', parentId: 6 });
 		expect(parentCandidates([...PLAN, sousM], sousM).map((a) => a.id)).toContain(6);
+	});
+
+	it('écarte un compte miroir, sauf s’il est le parent actuel (M-1)', () => {
+		const miroir = acc({ id: 9, number: '2100.1', name: 'Miroir' });
+		const source = acc({ id: 10, number: '1020', name: 'Banque', mirrorAccountId: 9 });
+		const plan = [V, miroir, source];
+		expect(parentCandidates(plan, null).map((a) => a.id)).toEqual([4, 10]);
+		expect(parentCandidates(plan, V).map((a) => a.id)).toEqual([10]);
+		const sous = acc({ id: 11, number: '2100.2', name: 'Sous miroir', parentId: 9 });
+		expect(parentCandidates([...plan, sous], sous).map((a) => a.id)).toContain(9);
 	});
 
 	it('se termine sur une liste qui porterait un cycle', () => {

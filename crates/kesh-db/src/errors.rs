@@ -151,6 +151,117 @@ impl AccountGroupReason {
     ];
 }
 
+/// Raison du refus d'un compte miroir (Story 47-1, AC-4) — `details.reason` de
+/// `MIRROR_ACCOUNT_INVALID`. **Liste close**, dans l'ordre où les règles sont
+/// jugées par [`crate::repositories::accounts::check_mirror`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MirrorReason {
+    /// La cible est le compte lui-même.
+    SelfLink,
+    /// Cible introuvable ou d'une autre société (non distingués, anti-IDOR).
+    Unknown,
+    /// Cible archivée.
+    Archived,
+    /// La cible n'est pas de l'autre côté du même rapport (actif ↔ passif,
+    /// produit ↔ charge).
+    AccountType,
+    /// Le compte source porte un rôle de fonds propres (D8).
+    Equity,
+    /// La cible n'est pas un compte de présentation : imputable, ou porteuse
+    /// d'un rôle, ou d'au moins une ligne d'écriture (C-47-1-2).
+    NotPresentationAccount,
+    /// La cible a des sous-comptes : un compte de groupe (Epic 46) n'est pas
+    /// un compte miroir (revue d'intégration P1 de l'Epic 47, M-1).
+    HasChildren,
+    /// La cible a elle-même un miroir, ou la source est déjà le miroir d'un
+    /// autre compte.
+    Chain,
+}
+
+impl MirrorReason {
+    /// Le code de la raison côté API (`details.reason`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SelfLink => "self",
+            Self::Unknown => "unknown",
+            Self::Archived => "archived",
+            Self::AccountType => "accountType",
+            Self::Equity => "equity",
+            Self::NotPresentationAccount => "notPresentationAccount",
+            Self::HasChildren => "hasChildren",
+            Self::Chain => "chain",
+        }
+    }
+
+    /// La liste close, dans l'ordre de jugement.
+    pub const ALL: [Self; 8] = [
+        Self::SelfLink,
+        Self::Unknown,
+        Self::Archived,
+        Self::AccountType,
+        Self::Equity,
+        Self::NotPresentationAccount,
+        Self::HasChildren,
+        Self::Chain,
+    ];
+}
+
+/// Le geste refusé sur un compte désigné comme miroir (Story 47-1, AC-5) —
+/// `details.reason` de `ACCOUNT_IS_MIRROR`. **Liste close.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AccountIsMirrorReason {
+    /// L'archiver (`confirm_designated` ne le lève pas).
+    Archive,
+    /// Le rendre imputable.
+    Postable,
+    /// Le retyper.
+    AccountType,
+    /// Lui poser un rôle.
+    Role,
+    /// Lui donner un sous-compte (création sous lui, ou changement de parent
+    /// vers lui) : un compte miroir ne devient pas un compte de groupe (revue
+    /// d'intégration P1 de l'Epic 47, M-1).
+    Child,
+}
+
+impl AccountIsMirrorReason {
+    /// Le code de la raison côté API (`details.reason`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Archive => "archive",
+            Self::Postable => "postable",
+            Self::AccountType => "accountType",
+            Self::Role => "role",
+            Self::Child => "child",
+        }
+    }
+
+    /// La liste close.
+    pub const ALL: [Self; 5] = [
+        Self::Archive,
+        Self::Postable,
+        Self::AccountType,
+        Self::Role,
+        Self::Child,
+    ];
+}
+
+/// Un compte qui désigne un compte comme son miroir (Story 47-1, AC-5) —
+/// `details.sources[]` de `ACCOUNT_IS_MIRROR`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MirrorSourceAccount {
+    /// Identifiant du compte source.
+    pub id: i64,
+    /// Son numéro.
+    pub number: String,
+    /// Son nom.
+    pub name: String,
+    /// Actif ou archivé : une source archivée se réactive d'abord pour retirer
+    /// le lien.
+    pub active: bool,
+}
+
 /// La désignation qui fait d'un compte un compte de différence de change
 /// (Story 37-1, AC-4, AC-4 bis) — `details.designation` de
 /// `ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT`.
@@ -213,6 +324,96 @@ impl CurrencyUseSite {
             Self::ReconciliationRule(id) => {
                 serde_json::json!({ "site": "reconciliationRule", "ruleId": id })
             }
+        }
+    }
+}
+
+/// La désignation qui interdit à un compte de devenir **parent** (#1431) : un
+/// compte que la facturation emploie doit rester imputable, et un sous-compte
+/// actif le rendrait non imputable — la validation d'une facture ou d'un
+/// règlement qui l'emploie serait alors refusée (`400 ACCOUNT_NOT_POSTABLE`),
+/// sans que rien ne l'ait annoncé. Rendue par
+/// [`DbError::AccountParentDesignated`] ; les codes de `details` reprennent
+/// ceux de [`CurrencyUseSite`] (`invoiceSettings` avec `setting`, `product`
+/// avec `productId`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParentDesignation {
+    /// Désigné dans les réglages de facturation (code de
+    /// `DESIGNATED_ACCOUNT_COLUMNS` : `receivable`, `revenue`, `vatPayable`…).
+    InvoiceSettings(&'static str),
+    /// Compte de produit par défaut d'un article, actif ou archivé (le premier
+    /// par identifiant).
+    Product {
+        /// Identifiant de l'article.
+        product_id: i64,
+        /// Nom de l'article, pour le message.
+        product_name: String,
+    },
+}
+
+impl DbError {
+    /// Le refus d'un parent rendu par une **réactivation** (#1431) : les trois
+    /// variantes qui nomment le sous-compte dans leur message
+    /// ([`DbError::AccountParentBankLinked`], [`DbError::AccountParentDesignated`],
+    /// [`DbError::AccountParentHasEntries`]) reçoivent `reactivated_number` ;
+    /// toute autre erreur est rendue telle quelle. Les `details` ne changent pas.
+    pub fn with_reactivated_number(self, number: &str) -> Self {
+        match self {
+            Self::AccountParentBankLinked {
+                parent_account_id,
+                parent_number,
+                bank_account_id,
+                bank_name,
+                ..
+            } => Self::AccountParentBankLinked {
+                parent_account_id,
+                parent_number,
+                bank_account_id,
+                bank_name,
+                reactivated_number: Some(number.to_string()),
+            },
+            Self::AccountParentDesignated {
+                parent_account_id,
+                parent_number,
+                designation,
+                ..
+            } => Self::AccountParentDesignated {
+                parent_account_id,
+                parent_number,
+                designation,
+                reactivated_number: Some(number.to_string()),
+            },
+            Self::AccountParentHasEntries {
+                parent_account_id,
+                parent_number,
+                ..
+            } => Self::AccountParentHasEntries {
+                parent_account_id,
+                parent_number,
+                reactivated_number: Some(number.to_string()),
+            },
+            other => other,
+        }
+    }
+}
+
+impl ParentDesignation {
+    /// La part propre à la désignation des `details` de la réponse :
+    /// `{ designation: "invoiceSettings", setting }` ou `{ designation:
+    /// "product", productId, productName }`.
+    pub fn details(&self) -> serde_json::Value {
+        match self {
+            Self::InvoiceSettings(setting) => {
+                serde_json::json!({ "designation": "invoiceSettings", "setting": setting })
+            }
+            Self::Product {
+                product_id,
+                product_name,
+            } => serde_json::json!({
+                "designation": "product",
+                "productId": product_id,
+                "productName": product_name,
+            }),
         }
     }
 }
@@ -1442,6 +1643,30 @@ pub enum DbError {
         holder_number: Option<String>,
     },
 
+    /// Un compte miroir est refusé (Story 47-1, AC-4) — à la création ou à la
+    /// modification d'un compte qui en désigne un. Mappé vers HTTP **400**
+    /// `MIRROR_ACCOUNT_INVALID`, `details: { reason[, linkedAccountNumber] }`.
+    #[error("Compte miroir refusé ({reason:?})")]
+    MirrorAccountInvalid {
+        /// La raison, de la liste close.
+        reason: MirrorReason,
+        /// Le compte en cause, pour la raison `chain` : la cible qui a déjà un
+        /// miroir, ou le compte dont la source est déjà le miroir.
+        linked_account_number: Option<String>,
+    },
+
+    /// Le geste viderait de son sens un compte désigné comme miroir par au
+    /// moins un compte de la société, source archivée comprise (Story 47-1,
+    /// AC-5). Mappé vers HTTP **409** `ACCOUNT_IS_MIRROR`,
+    /// `details: { reason, sources }`.
+    #[error("Le compte est le compte miroir d'un autre compte ({reason:?})")]
+    AccountIsMirror {
+        /// Le geste refusé.
+        reason: AccountIsMirrorReason,
+        /// Les comptes qui le désignent, triés par numéro (jamais vide).
+        sources: Vec<MirrorSourceAccount>,
+    },
+
     /// Une écriture porte des comptes de **deux devises étrangères
     /// différentes** (Story 37-3a, AC-4 rang 2 bis, R7). Mappé vers HTTP **400**
     /// `FX_MULTIPLE_CURRENCIES`, `details: { currencies }` (triées).
@@ -1877,12 +2102,43 @@ pub enum DbError {
     /// qu'aucune saisie ne corrigerait plus (correctif `fix-api-parent-compte`,
     /// revue P1-2 ; motif de [`DbError::AccountForeignParentHasEntries`],
     /// étendu à toute devise au `PUT`). HTTP 409 `ACCOUNT_PARENT_HAS_ENTRIES`.
+    ///
+    /// Depuis #1431, refusé aussi à la création d'un sous-compte (`POST
+    /// /accounts` avec `parentId`) et à la réactivation d'un sous-compte
+    /// archivé (`PUT /accounts/{id}/reactivate`), qui rendent le parent non
+    /// imputable de la même façon.
     #[error("Le compte parent {parent_number} porte des écritures")]
     AccountParentHasEntries {
         /// Identifiant du parent demandé.
         parent_account_id: i64,
         /// Numéro du parent demandé.
         parent_number: String,
+        /// Numéro du sous-compte archivé dont la réactivation est refusée
+        /// (#1431) ; `None` pour une création ou un changement de parent. Ne
+        /// sert qu'au message : les `details` ne changent pas.
+        reactivated_number: Option<String>,
+    },
+
+    /// Le parent demandé est désigné dans les réglages de facturation ou comme
+    /// compte de produit par défaut d'un article (#1431) : devenu parent, il
+    /// passerait non imputable, et la validation d'une facture ou d'un
+    /// règlement qui l'emploie serait refusée. Refusé à la création d'un
+    /// sous-compte, au changement de parent (`PUT /accounts/{id}`, `POST
+    /// /accounts/groups`) et à la réactivation d'un sous-compte archivé. HTTP
+    /// 409 `ACCOUNT_PARENT_DESIGNATED`.
+    #[error("Le compte {parent_number} est désigné par la facturation ({designation:?})")]
+    AccountParentDesignated {
+        /// Identifiant du parent demandé.
+        parent_account_id: i64,
+        /// Numéro du parent demandé.
+        parent_number: String,
+        /// La première désignation trouvée (réglages de facturation d'abord,
+        /// dans l'ordre de `DESIGNATED_ACCOUNT_COLUMNS`, puis articles).
+        designation: ParentDesignation,
+        /// Numéro du sous-compte archivé dont la réactivation est refusée ;
+        /// `None` pour une création ou un changement de parent. Ne sert qu'au
+        /// message.
+        reactivated_number: Option<String>,
     },
 
     /// Changement de parent refusé : le parent demandé est désigné par un
@@ -2775,6 +3031,8 @@ impl DbError {
             Self::AccountCurrencyProviderLinked { .. } => "ACCOUNT_CURRENCY_PROVIDER_LINKED",
             Self::AccountInForeignCurrency { .. } => "ACCOUNT_IN_FOREIGN_CURRENCY",
             Self::AccountIsFxDifferenceAccount { .. } => "ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT",
+            Self::MirrorAccountInvalid { .. } => "MIRROR_ACCOUNT_INVALID",
+            Self::AccountIsMirror { .. } => "ACCOUNT_IS_MIRROR",
             Self::FxMultipleCurrencies { .. } => "FX_MULTIPLE_CURRENCIES",
             Self::AccountRequiresCurrency { .. } => "ACCOUNT_REQUIRES_CURRENCY",
             Self::FxAccountInChf { .. } => "FX_ACCOUNT_IN_CHF",
@@ -2809,6 +3067,7 @@ impl DbError {
             Self::AccountParentCycle { .. } => "ACCOUNT_PARENT_CYCLE",
             Self::AccountParentHasEntries { .. } => "ACCOUNT_PARENT_HAS_ENTRIES",
             Self::AccountParentBankLinked { .. } => "ACCOUNT_PARENT_BANK_LINKED",
+            Self::AccountParentDesignated { .. } => "ACCOUNT_PARENT_DESIGNATED",
             Self::AccountGroupInvalid { .. } => "ACCOUNT_GROUP_INVALID",
             Self::AccountParentNotFound => "VALIDATION_ERROR",
             Self::AccountRoleInvalidForType { .. } => "ACCOUNT_ROLE_INVALID_FOR_TYPE",

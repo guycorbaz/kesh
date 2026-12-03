@@ -12,7 +12,8 @@ use lettre::transport::smtp::AsyncSmtpTransport;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncTransport, Message, Tokio1Executor};
 
-use super::{MailFuture, Mailer, OutgoingEmail};
+use super::echec::{SmtpFailure, SmtpPhase, classify};
+use super::{Echeances, MailFuture, Mailer, OutgoingEmail, SmtpTestFuture, avec_echeance};
 use crate::config::Config;
 use crate::errors::AppError;
 
@@ -33,6 +34,33 @@ pub struct SmtpMailer {
     from: Mailbox,
     transport: AsyncSmtpTransport<Tokio1Executor>,
     ttl_minutes: i64,
+    /// Les échéances de Kesh : celles de l'e-mail d'essai (Story 66-1a, F7), celle de
+    /// l'envoi métier (`envoi_complet`, Story 71-1a, #1784) et le budget d'un lot (`lot`).
+    echeances: Echeances,
+}
+
+/// Le transport lettre, construit **une fois** : STARTTLS requis si `tls` (défaut, port
+/// 587), sinon en clair (`KESH_SMTP_TLS=false`, LAN strict), avec les `Credentials`.
+/// Partagé par [`SmtpMailer::from_config`] et [`SmtpMailer::pour_test`] (Story 66-1a).
+fn construire_le_transport(
+    host: &str,
+    port: u16,
+    tls: bool,
+    user: String,
+    password: String,
+) -> Result<AsyncSmtpTransport<Tokio1Executor>, String> {
+    let creds = Credentials::new(user, password);
+    let builder = if tls {
+        // STARTTLS submission (défaut, port 587).
+        AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(host)
+            .map_err(|e| format!("init STARTTLS ({host}): {e}"))?
+    } else {
+        // Plaintext (LAN strict, KESH_SMTP_TLS=false) — la doc 17-4f
+        // déconseille (token brut en clair dans l'email + AUTH SMTP en
+        // clair sur le réseau ; main.rs loggue un warn boot explicite).
+        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host)
+    };
+    Ok(builder.port(port).credentials(creds).build())
 }
 
 impl SmtpMailer {
@@ -67,24 +95,44 @@ impl SmtpMailer {
             .ok_or("KESH_SMTP_PASSWORD absente au build du mailer")?
             .to_string();
 
-        let creds = Credentials::new(user, password);
-        let builder = if config.smtp_tls {
-            // STARTTLS submission (défaut, port 587).
-            AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host)
-                .map_err(|e| format!("init STARTTLS ({host}): {e}"))?
-        } else {
-            // Plaintext (LAN strict, KESH_SMTP_TLS=false) — la doc 17-4f
-            // déconseille (token brut en clair dans l'email + AUTH SMTP en
-            // clair sur le réseau ; main.rs loggue un warn boot explicite).
-            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host)
-        };
-        let transport = builder.port(config.smtp_port).credentials(creds).build();
+        let transport =
+            construire_le_transport(&host, config.smtp_port, config.smtp_tls, user, password)?;
 
         Ok(Self {
             i18n,
             from,
             transport,
             ttl_minutes,
+            echeances: Echeances::default(),
+        })
+    }
+
+    /// Story 66-1a (AC10, AC11) — constructeur **de test** : hôte, port, TLS, identifiant,
+    /// expéditeur et échéances donnés, pour viser un faux serveur SMTP. Il partage avec
+    /// [`SmtpMailer::from_config`] la construction du transport ([`construire_le_transport`]) :
+    /// pas de second constructeur divergent. `pub` et caché : les tests d'intégration sont
+    /// un binaire distinct, qui ne voit pas un constructeur privé.
+    #[doc(hidden)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn pour_test(
+        host: &str,
+        port: u16,
+        tls: bool,
+        user: &str,
+        password: &str,
+        from: Mailbox,
+        i18n: Arc<I18nBundle>,
+        ttl_minutes: i64,
+        echeances: Echeances,
+    ) -> Result<Self, String> {
+        let transport =
+            construire_le_transport(host, port, tls, user.to_string(), password.to_string())?;
+        Ok(Self {
+            i18n,
+            from,
+            transport,
+            ttl_minutes,
+            echeances,
         })
     }
 
@@ -183,6 +231,30 @@ impl SmtpMailer {
     }
 }
 
+impl SmtpMailer {
+    /// Story 71-1a (#1784) — **l'unique site** d'envoi métier : `transport.send` sous
+    /// l'échéance de Kesh ([`Echeances::envoi_complet`]). lettre ne borne que la connexion
+    /// TCP : sans elle, un serveur qui accepte puis se tait fait attendre sans fin.
+    ///
+    /// À l'échéance : `AppError::SmtpSendTimeout` (même réponse HTTP que `SmtpSendFailed`,
+    /// mais reconnaissable par le lot sans recherche de sous-chaîne). Les envois métier
+    /// n'appellent pas [`classify`] (promesse de #1772). **Angle mort assumé** : une échéance
+    /// atteinte après l'acceptation de `DATA` mais avant la réponse finale laisse un e-mail
+    /// *peut-être parti* alors que Kesh l'annonce en échec — au pire un doublon, jamais une
+    /// écriture fausse (c'est déjà le cas d'une coupure réseau).
+    async fn envoyer_sous_echeance(&self, message: Message) -> Result<(), AppError> {
+        let duree = self.echeances.envoi_complet;
+        match avec_echeance(Some(SmtpPhase::Envoi), duree, self.transport.send(message)).await {
+            Err(_echeance) => Err(AppError::SmtpSendTimeout(format!(
+                "send: timeout (échéance de Kesh : {} s)",
+                duree.as_secs_f64()
+            ))),
+            Ok(Err(e)) => Err(AppError::SmtpSendFailed(format!("send: {e}"))),
+            Ok(Ok(_)) => Ok(()),
+        }
+    }
+}
+
 impl Mailer for SmtpMailer {
     fn send_password_reset<'a>(
         &'a self,
@@ -192,22 +264,49 @@ impl Mailer for SmtpMailer {
     ) -> MailFuture<'a> {
         Box::pin(async move {
             let email = self.build_message(to, reset_url, locale)?;
-            self.transport
-                .send(email)
-                .await
-                .map_err(|e| AppError::SmtpSendFailed(format!("send: {e}")))?;
-            Ok(())
+            self.envoyer_sous_echeance(email).await
         })
     }
 
     fn send_email<'a>(&'a self, email: &'a OutgoingEmail) -> MailFuture<'a> {
         Box::pin(async move {
             let message = self.build_outgoing_message(email)?;
-            self.transport
-                .send(message)
-                .await
-                .map_err(|e| AppError::SmtpSendFailed(format!("send: {e}")))?;
-            Ok(())
+            self.envoyer_sous_echeance(message).await
+        })
+    }
+
+    /// Story 71-1a (D3) : le budget de lot de ses échéances (injectable par `pour_test`).
+    fn budget_de_lot(&self) -> std::time::Duration {
+        self.echeances.lot
+    }
+
+    /// Story 66-1a (F7) : le message d'abord (une erreur est un défaut interne, sans
+    /// trafic) ; puis la phase A, `test_connection()` (connexion, TLS, authentification,
+    /// `NOOP`, `QUIT`) ; puis, si elle a réussi, la phase B, `send()` — chacune sous son
+    /// échéance de Kesh, sur **le transport des factures**. Deux connexions, assumées (D9).
+    fn send_test_email<'a>(&'a self, email: &'a OutgoingEmail) -> SmtpTestFuture<'a> {
+        Box::pin(async move {
+            let message = self.build_outgoing_message(email)?;
+            let connexion = Some(SmtpPhase::Connexion);
+            match avec_echeance(
+                connexion,
+                self.echeances.connexion,
+                self.transport.test_connection(),
+            )
+            .await
+            {
+                Err(echeance) => return Ok(Err(echeance)),
+                Ok(Err(e)) => return Ok(Err(classify(connexion, &e))),
+                // lettre avale la réponse au NOOP refusé : sortie nommée (M1-P6).
+                Ok(Ok(false)) => return Ok(Err(SmtpFailure::noop_refuse())),
+                Ok(Ok(true)) => {}
+            }
+            let envoi = Some(SmtpPhase::Envoi);
+            match avec_echeance(envoi, self.echeances.envoi, self.transport.send(message)).await {
+                Err(echeance) => Ok(Err(echeance)),
+                Ok(Err(e)) => Ok(Err(classify(envoi, &e))),
+                Ok(Ok(_)) => Ok(Ok(())),
+            }
         })
     }
 }
@@ -233,6 +332,7 @@ mod tests {
             from: "noreply@example.com".parse().expect("from de test valide"),
             transport: AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous("localhost").build(),
             ttl_minutes: 30,
+            echeances: Echeances::default(),
         }
     }
 

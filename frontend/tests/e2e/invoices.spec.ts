@@ -436,11 +436,9 @@ test.describe('Factures — suspension & historique sur la fiche (21-6c)', () =>
 	});
 
 	// axe scopé (AC 18) : sous-arbre de la fiche facture (badge suspendu +
-	// historique + boutons Suspendre/Reprendre). `color-contrast` et `button-name`
-	// désactivés = dettes PRÉ-EXISTANTES #253 (PaymentStatusBadge .unpaid) et #256
-	// (boutons d'action icône seule) neutralisées — hors scope de cette story. Le
-	// badge suspendu (AA 11.4:1) est couvert par le test axe non-neutralisé du
-	// describe 21-6a ; les boutons de cette story portent un libellé texte.
+	// historique + boutons Suspendre/Reprendre). Story 58-5 (#253) : `color-contrast` et
+	// `button-name` sont enforcées (#253 et #256 : le badge `.unpaid` et les boutons d'action
+	// sont corrigés, comme le test voisin de la liste peuplée l'enforce déjà).
 	test('axe-core sans violations sur la fiche (badge suspendu + historique)', async ({ page }) => {
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
@@ -457,10 +455,7 @@ test.describe('Factures — suspension & historique sur la fiche (21-6c)', () =>
 		await expect(page.getByTestId('reminder-history')).toBeVisible();
 		await page.waitForLoadState('networkidle');
 
-		const results = await new AxeBuilder({ page })
-			.include('[data-testid="invoice-detail"]')
-			.disableRules(['color-contrast', 'button-name'])
-			.analyze();
+		const results = await new AxeBuilder({ page }).include('[data-testid="invoice-detail"]').analyze();
 		expect(results.violations).toEqual([]);
 	});
 });
@@ -477,9 +472,9 @@ test.describe('Factures — création brouillon', () => {
 		// Sélection du contact via le combobox
 		// Strict-mode fix (KF #57 cascade-cleared) : `getByRole('combobox')` matche
 		// 2 éléments (contact picker + VAT rate select `data-testid=invoice-line-vat-rate`).
-		// Discriminer par placeholder du picker contact (cf. ContactPicker component).
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		// Discriminer par le libellé « Contact » du picker (relié à son champ depuis la 71-4, #1232).
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		// Ligne libre par défaut : remplir description, quantité, prix
@@ -512,7 +507,7 @@ test.describe('Factures — création brouillon', () => {
 
 		await page.goto('/invoices/new');
 		await expect(page.getByRole('heading', { name: 'Nouvelle facture' })).toBeVisible();
-		const champ = page.getByRole('combobox', { name: /Rechercher un contact/ });
+		const champ = page.locator('#invoice-contact');
 		await champ.click();
 		await champ.fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
@@ -587,8 +582,8 @@ test.describe('Factures — création brouillon', () => {
 
 		await page.goto('/invoices/new');
 		await expect(page.getByRole('heading', { name: 'Nouvelle facture' })).toBeVisible();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		const firstRow = page.locator('tbody tr').first();
@@ -657,8 +652,8 @@ test.describe('Factures — création brouillon', () => {
 		await expect(page.locator('#invoice-due-date')).toHaveValue('');
 		await expect(page.locator('#invoice-payment-terms')).toHaveValue('');
 
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		// Échéance = date du jour + 30 (calcul UTC identique à addDaysIso). La date du jour
@@ -702,8 +697,8 @@ test.describe('Factures — création brouillon', () => {
 		await page.goto('/invoices/new');
 		await expect(page.getByRole('heading', { name: 'Nouvelle facture' })).toBeVisible();
 
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		const firstRow = page.locator('tbody tr').first();
@@ -747,9 +742,9 @@ test.describe('Factures — création brouillon', () => {
 		// Contact
 		// Strict-mode fix (KF #57 cascade-cleared) : `getByRole('combobox')` matche
 		// 2 éléments (contact picker + VAT rate select `data-testid=invoice-line-vat-rate`).
-		// Discriminer par placeholder du picker contact (cf. ContactPicker component).
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		// Discriminer par le libellé « Contact » du picker (relié à son champ depuis la 71-4, #1232).
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 
 		// Ligne libre (celle par défaut)
@@ -843,9 +838,9 @@ test.describe('Factures — téléchargement PDF (Story 5.3)', () => {
 		await page.goto('/invoices/new');
 		// Strict-mode fix (KF #57 cascade-cleared) : `getByRole('combobox')` matche
 		// 2 éléments (contact picker + VAT rate select `data-testid=invoice-line-vat-rate`).
-		// Discriminer par placeholder du picker contact (cf. ContactPicker component).
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).click();
-		await page.getByRole('combobox', { name: /Rechercher un contact/ }).fill(contactName);
+		// Discriminer par le libellé « Contact » du picker (relié à son champ depuis la 71-4, #1232).
+		await page.locator('#invoice-contact').click();
+		await page.locator('#invoice-contact').fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
 		const firstRow = page.locator('tbody tr').first();
 		await firstRow.locator('input[type="text"]').first().fill('Item');

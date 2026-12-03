@@ -56,6 +56,7 @@ vi.mock('$lib/features/reconciliation/reconciliation.api', () => ({
 import { fireEvent, waitFor } from '@testing-library/svelte';
 import Page from './+page.svelte';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
+import { expectTableauEspace } from '$lib/shared/utils/colonnes-espacees.test-helper';
 
 function detail(): BankImportDetailResponse {
 	return {
@@ -359,5 +360,17 @@ describe('page détail — dates en forme suisse (v0172, #880)', () => {
 		await findAllByTestId('detail-tx-row');
 		expect(container.textContent).toMatch(/Saisi le\s*05\.03\.2026 11:00/);
 		expect(container.textContent).not.toMatch(/2026-03-0\d/);
+	});
+});
+
+// Story 58-5 (#1549) — « Montant » ne touche plus « Référence » : chaque colonne sauf la dernière
+// (Rapprochement) porte `pr-4`, en-tête et rangées. Mutations : `pr-4` retiré du `td` Montant
+// seul ; du `th` Montant ; de la deuxième colonne (Montant aussi : Date est la première).
+describe('page détail d’import — espacement des colonnes (#1549)', () => {
+	it('chaque colonne sauf la dernière porte pr-4, en-tête et rangées', async () => {
+		role.value = 'Comptable';
+		getMock.mockResolvedValue(detailTroisLignes());
+		const { findByTestId } = render(Page);
+		expectTableauEspace(await findByTestId('detail-tx-table'), 'détail d’un import');
 	});
 });

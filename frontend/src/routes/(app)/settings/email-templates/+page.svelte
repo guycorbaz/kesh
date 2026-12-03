@@ -250,7 +250,8 @@
 					aria-pressed={activeType === type}
 					class="rounded-md border px-3 py-1 text-sm"
 					class:border-primary={activeType === type}
-					class:bg-primary-light={activeType === type}
+					class:bg-primary={activeType === type}
+					class:text-primary-foreground={activeType === type}
 					onclick={() => selectType(type)}
 				>
 					{typeLabel(type)}
@@ -273,7 +274,8 @@
 						aria-pressed={activeLevel === level}
 						class="rounded-md border px-3 py-1 text-sm"
 						class:border-primary={activeLevel === level}
-						class:bg-primary-light={activeLevel === level}
+						class:bg-primary={activeLevel === level}
+						class:text-primary-foreground={activeLevel === level}
 						onclick={() => selectLevel(level)}
 					>
 						{levelLabel(level)}
@@ -295,7 +297,7 @@
 				>
 			{:else}
 				<span
-					class="rounded-full bg-primary-light px-3 py-1 text-xs font-medium text-primary"
+					class="rounded-full bg-primary-light/20 px-3 py-1 text-xs font-medium text-primary"
 					data-testid="email-template-badge"
 					data-variant="custom"
 					>{msg('email-templates-badge-custom', 'Personnalisé')}</span
@@ -304,7 +306,12 @@
 		</div>
 
 		<!-- Onglets de langue -->
-		<div role="tablist" class="flex gap-1" aria-label={msg('email-templates-lang-tablist', 'Langue')}>
+		<div
+			role="tablist"
+			class="flex gap-1"
+			data-testid="email-template-lang-tablist"
+			aria-label={msg('email-templates-lang-tablist', 'Langue')}
+		>
 			{#each EMAIL_TEMPLATE_LANGUAGES as lang (lang)}
 				<button
 					role="tab"
@@ -316,7 +323,8 @@
 					data-testid="email-template-lang-tab-{lang}"
 					class="rounded-md border px-3 py-1 text-sm"
 					class:border-primary={activeLang === lang}
-					class:bg-primary-light={activeLang === lang}
+					class:bg-primary={activeLang === lang}
+					class:text-primary-foreground={activeLang === lang}
 					onclick={() => selectLang(lang)}
 				>
 					{lang}

@@ -28,6 +28,7 @@ describe('reports-url — lecture (D5)', () => {
 			accountId: null,
 			includeZero: false,
 			presentation: null,
+			entryId: null,
 		});
 		expect(lire('tab=general-ledger&accountId=17&from=2026-01-01&to=2026-12-31&includeZero=1')).toEqual({
 			tab: 'general-ledger',
@@ -37,6 +38,7 @@ describe('reports-url — lecture (D5)', () => {
 			accountId: 17,
 			includeZero: true,
 			presentation: null,
+			entryId: null,
 		});
 	});
 
@@ -213,5 +215,51 @@ describe('reports-url — présentation (Story 55-1b)', () => {
 		expect(reportPart(`${B}&view=grouped&level=2&subtotals=footer&open=3%2C9`)).toBe(B);
 		expect(reportPart(`${B}&view=flat`)).toBe(B);
 		expect(reportPart(B)).toBe(B);
+	});
+});
+
+// Story 56-1 (D2, AC-1, AC-3) — l'écriture surlignée du grand livre d'un compte.
+describe('56-1 — `entryId` dans l’URL du grand livre', () => {
+	const BASE = 'tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31';
+
+	it('aller-retour : `build(parse(u)) === u`, `entryId` en dernier', () => {
+		for (const u of [`${BASE}&entryId=42`, `${BASE}&includeZero=1&entryId=7`]) {
+			expect(buildReportSearch({ ...lire(u), tab: 'general-ledger' })).toBe(u);
+		}
+	});
+
+	it.each(['0', '-3', 'abc', '1.5', '9007199254740992'])('rejette `entryId=%s`', (v) => {
+		expect(lire(`${BASE}&entryId=${v}`).entryId).toBeNull();
+	});
+
+	it('accepte `Number.MAX_SAFE_INTEGER`, et ne garde que la première valeur répétée', () => {
+		expect(lire(`${BASE}&entryId=9007199254740991`).entryId).toBe(9007199254740991);
+		expect(lire(`${BASE}&entryId=3&entryId=4`).entryId).toBe(3);
+	});
+
+	it('retire `entryId` sans `accountId`, sans dates complètes et sur un autre onglet', () => {
+		for (const u of [
+			'tab=general-ledger&from=2026-01-01&to=2026-12-31&entryId=4',
+			'tab=general-ledger&accountId=5&from=2026-01-01&entryId=4',
+			'tab=balance-sheet&fy=2&from=2026-01-01&to=2026-12-31&entryId=4',
+		]) {
+			const p = lire(u);
+			expect(p.entryId).toBeNull();
+			expect(buildReportSearch({ ...p, tab: p.tab ?? 'balance-sheet' })).not.toContain('entryId');
+		}
+	});
+
+	it('`ledgerHref` : sans écriture, la sortie à l’octet d’aujourd’hui ; avec, suivie de `&entryId=`', () => {
+		expect(ledgerHref(5, '2026-01-01', '2026-12-31')).toBe(`/reports?${BASE}`);
+		expect(ledgerHref(5, '2026-01-01', '2026-12-31', null)).toBe(`/reports?${BASE}`);
+		expect(ledgerHref(5, '2026-01-01', '2026-12-31', 42)).toBe(`/reports?${BASE}&entryId=42`);
+		// `0`, `1.5` et `2^53` ne s'ajoutent pas.
+		for (const n of [0, 1.5, 2 ** 53]) {
+			expect(ledgerHref(5, '2026-01-01', '2026-12-31', n)).toBe(`/reports?${BASE}`);
+		}
+	});
+
+	it('`reportPart` ignore `entryId` (même rapport)', () => {
+		expect(reportPart(`${BASE}&entryId=42`)).toBe(BASE);
 	});
 });

@@ -292,6 +292,21 @@ describe('TransactionSplitModal — date en forme suisse (v0172, #880)', () => {
 		expect(summary.textContent).toContain('31.05.2026');
 		expect(summary.textContent).not.toContain('2026-05-31');
 	});
+
+	// Story 71-2b (#1020, revue P1 L2) : le montant du rappel porte l'apostrophe des milliers.
+	it('le rappel dit le montant avec l’apostrophe des milliers (-1’450.00 CHF)', async () => {
+		const { findByTestId } = render(TransactionSplitModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal('-1450.00'),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const summary = await findByTestId('split-tx-summary');
+		expect(summary.textContent).toContain('-1’450.00');
+		expect(summary.textContent).not.toContain('-1450.00');
+	});
 });
 
 // Story 34-3 (#967, AC-3, AC-4) — *Éclater* propose la même liste que *Écriture manuelle* : tout
@@ -526,12 +541,16 @@ describe('TransactionSplitModal — compte retiré de la sélection (Story 35-7,
 
 		await resoudreBanque(r);
 
-		await waitFor(async () => expect((await champ(r, 0)).value).toBe(''));
-		expect((await champ(r, 1)).value).toBe('6900 — Frais financiers');
+		// Story 58-6 (#1079) : la VALEUR d'abord. Le champ qui s'affiche vide ne prouve rien : il
+		// l'est dès que le compte de la banque sort des options, même si la ligne garde son
+		// identifiant. Le bouton désactivé, le message et l'absence d'appel prouvent que la valeur
+		// est nulle ; le texte du champ vient ensuite.
 		await waitFor(() => expect(submit.disabled).toBe(true));
 		expect(await r.findByText('Ligne 1 : compte requis')).toBeTruthy();
 		await fireEvent.click(submit);
 		expect(mockApi.splitTransaction).not.toHaveBeenCalled();
+		await waitFor(async () => expect((await champ(r, 0)).value).toBe(''));
+		expect((await champ(r, 1)).value).toBe('6900 — Frais financiers');
 	});
 
 	it('la ligne 2 seule sur le compte de la banque, la ligne 1 remplie → « Ligne 2 : compte requis »', async () => {
@@ -543,25 +562,57 @@ describe('TransactionSplitModal — compte retiré de la sélection (Story 35-7,
 
 		await resoudreBanque(r);
 
-		await waitFor(async () => expect((await champ(r, 1)).value).toBe(''));
-		expect((await champ(r, 0)).value).toBe('6900 — Frais financiers');
+		// Story 58-6 (#1079) : la valeur d'abord (voir le test précédent), le texte du champ ensuite.
 		await waitFor(() => expect(submit.disabled).toBe(true));
 		expect(await r.findByText('Ligne 2 : compte requis')).toBeTruthy();
 		expect(mockApi.splitTransaction).not.toHaveBeenCalled();
+		await waitFor(async () => expect((await champ(r, 1)).value).toBe(''));
+		expect((await champ(r, 0)).value).toBe('6900 — Frais financiers');
 	});
 
-	it('deux comptes restés proposés ne sont pas touchés', async () => {
+	// Story 58-6 (#1083) : la boucle de l'effet parcourt TOUTES les lignes, non les deux premières.
+	// Le message nomme la première ligne en défaut (« Ligne 2 »), non la dernière.
+	it('trois lignes, les lignes 2 et 3 sur le compte de la banque → toutes deux vidées, « Ligne 2 : compte requis »', async () => {
 		const r = monter();
-		await remplir(r, 0, '6900', '60');
-		await remplir(r, 1, '6900', '40');
+		await fireEvent.click(await r.findByTestId('split-add-line'));
+		await remplir(r, 0, '6900', '50');
+		await remplir(r, 1, '1020', '30');
+		await remplir(r, 2, '1020', '20');
+		const submit = (await r.findByTestId('split-submit')) as HTMLButtonElement;
+		// Prémisse : les trois choix ont pris.
+		await waitFor(() => expect(submit.disabled).toBe(false));
+		expect((await champ(r, 2)).value).toBe('1020 — Banque');
+
+		await resoudreBanque(r);
+
+		await waitFor(() => expect(submit.disabled).toBe(true));
+		expect(await r.findByText('Ligne 2 : compte requis')).toBeTruthy();
+		expect(r.queryByText('Ligne 3 : compte requis')).toBeNull();
+		await fireEvent.click(submit);
+		expect(mockApi.splitTransaction).not.toHaveBeenCalled();
+		await waitFor(async () => expect((await champ(r, 1)).value).toBe(''));
+		expect((await champ(r, 2)).value).toBe('');
+		expect((await champ(r, 0)).value).toBe('6900 — Frais financiers');
+	});
+
+	it('deux comptes restés proposés ne sont pas touchés, la ligne 3 sur la banque est vidée', async () => {
+		const r = monter();
+		await fireEvent.click(await r.findByTestId('split-add-line'));
+		await remplir(r, 0, '6900', '50');
+		await remplir(r, 1, '6900', '30');
+		await remplir(r, 2, '1020', '20');
 		const submit = (await r.findByTestId('split-submit')) as HTMLButtonElement;
 		await waitFor(() => expect(submit.disabled).toBe(false));
 
 		await resoudreBanque(r);
 
-		await waitFor(() => expect(submit.disabled).toBe(false));
+		await waitFor(() => expect(submit.disabled).toBe(true));
+		expect(await r.findByText('Ligne 3 : compte requis')).toBeTruthy();
 		expect((await champ(r, 0)).value).toBe('6900 — Frais financiers');
 		expect((await champ(r, 1)).value).toBe('6900 — Frais financiers');
+		await waitFor(async () => expect((await champ(r, 2)).value).toBe(''));
+		await fireEvent.click(submit);
+		expect(mockApi.splitTransaction).not.toHaveBeenCalled();
 	});
 });
 
@@ -644,6 +695,16 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 		expect(message.textContent).toContain('doit égaler 388.20 (écart actuel -358.20)');
 		const indicateur = await r.findByTestId('split-balance-indicator');
 		expect(indicateur.textContent).toContain('attendu 388.20, écart -358.20');
+	});
+
+	// Story 71-2b (#1020, revue P1 L1) : l'attendu porte l'apostrophe des milliers, comme le
+	// rappel de la transaction — une seule notation dans la fenêtre.
+	it('V-b — l’attendu se dit avec l’apostrophe des milliers, comme le rappel', async () => {
+		const { r } = await remplir(['10', '20'], '-1450.00');
+		const message = await r.findByTestId('split-client-error');
+		expect(message.textContent).toContain('doit égaler 1’450.00 (écart actuel');
+		const indicateur = await r.findByTestId('split-balance-indicator');
+		expect(indicateur.textContent).toContain('attendu 1’450.00,');
 	});
 
 	// Revue P1 (B3) : une ligne sans montant lu — l'écart n'est pas calculable, et se dit tel.
@@ -762,5 +823,42 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 		expect(indicateur.textContent).toContain('Balance équilibrée');
 		expect(indicateur.textContent).toContain('100.00');
 		expect(indicateur.textContent).not.toContain('{ $');
+	});
+});
+
+// Story 71-2b (#1338) — la description d'une ligne ne coupe plus un texte collé ; le refus client
+// existant devient atteignable.
+describe('TransactionSplitModal — description sans maxlength (Story 71-2b, #1338)', () => {
+	it('le champ description d’une ligne ne porte aucun attribut maxlength', async () => {
+		const { findByTestId } = render(TransactionSplitModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal('-100.00'),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		const champ = await findByTestId('split-description-0');
+		expect(champ.hasAttribute('maxlength')).toBe(false);
+	});
+
+	it('201 caractères : « description trop longue (max 200) » s’affiche', async () => {
+		const { findByTestId } = render(TransactionSplitModal, {
+			open: true,
+			onOpenChange: () => {},
+			bankAccountId: 17,
+			proposal: makeProposal('-100.00'),
+			accounts: makeAccounts(),
+			onSuccess: () => {},
+		});
+		await choisirCompte(findByTestId, 0, '5000');
+		await choisirCompte(findByTestId, 1, '5700');
+		await fireEvent.input(await findByTestId('split-amount-0'), { target: { value: '60' } });
+		await fireEvent.input(await findByTestId('split-amount-1'), { target: { value: '40' } });
+		await fireEvent.input(await findByTestId('split-description-0'), {
+			target: { value: 'x'.repeat(201) },
+		});
+		const msg = await findByTestId('split-client-error');
+		expect(msg.textContent).toContain('description trop longue (max 200)');
 	});
 });

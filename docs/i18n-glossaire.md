@@ -224,6 +224,7 @@ contraignantes pour tout le rollout.
 | personne physique / morale | natürliche / juristische Person | persona fisica / giuridica | individual / legal entity | |
 | **réglages de facturation** | **Fakturierungseinstellungen** | **impostazioni di fatturazione** | **invoicing settings** | story 25-1c-a (#378), libellé d'audit `company_invoice_settings.updated`. ⚠️ **COMPOSÉ, non relevé** : `Fakturierung` est attesté (`settings-invoicing-title`) et `Einstellungen` l'est en partie A, mais leur composition n'a **aucun précédent hors des clés que cette story crée** — c'est-à-dire qu'il s'atteste lui-même, le défaut que ce glossaire documente sur son entrée « lot ». À trancher avant qu'un rollout ne le fige. *(Son voisin `Mahneinstellungen`, lui, a un précédent : `dunning-load-error`.)* |
 | bascule (**interrupteur**) | Umschalter | interruttore | toggle | élément d'interface. ⚠️ **NE PAS employer pour « date de bascule »**, qui est un changement de taux et vit en partie A |
+| **spécimen** (*filigrane et numéro d'un document d'essai*) | **Muster** | **facsimile** | **specimen** | story 66-1a (#1771), clés `invoice-pdf-specimen` (en capitales : « SPÉCIMEN », « MUSTER », « FACSIMILE », « SPECIMEN ») et `email-test-specimen-number`. ⚠️ **Aucun précédent** : « spécimen », « Muster » et « facsimile » ne sont attestés nulle part au catalogue avant cette story, qui les crée — le terme s'atteste lui-même (décision de Guy du 2026-08-20 : aucune relecture par un locuteur natif, le relevé dans les catalogues est la seule discipline). |
 
 ---
 
@@ -238,10 +239,12 @@ s'agit de **deux termes sous un seul mot**. L'entrée de partie B est l'**interr
 traduction sans rapport. Traduire la seconde d'après la première aurait donné un contresens plein —
 et c'est le glossaire lui-même qui aurait induit en erreur, ce qui est pire qu'un glossaire muet.
 
-**Deux** termes restent ouverts. *(La partie B comptait 16 entrées, 15 après l'arbitrage sur
-« analytique », 12 après la 23-1b, 10 après la 23-2, 4 après la 23-3 et **2** après sa passe 2. La
-partie A compte **76** entrées. Les deux nombres sont **recomptés depuis les tableaux**, comme
-l'exige la § « Recompter ses propres comptes rendus ».)*
+**Quatre** termes restent ouverts. *(La partie B comptait 16 entrées, 15 après l'arbitrage sur
+« analytique », 12 après la 23-1b, 10 après la 23-2, 4 après la 23-3, 2 après sa passe 2, 3 après la
+25-1c-a (« réglages de facturation ») et **4** après la 66-1a (« spécimen »). La partie A compte
+**84** entrées. Les deux nombres sont **recomptés depuis les tableaux**, comme l'exige la
+§ « Recompter ses propres comptes rendus » ; la story 66-1a les a recomptés le 2026-11-28, la phrase
+disant encore « deux » et « 76 ».)*
 
 ⚠️ **70 → 76 à la story 23-4** : `lot (de paiement)`, `NPA`, `projet parent / racine`,
 `clôture (d'exercice)`, `modèle (d'e-mail)` et `objet (d'un e-mail)`. ⚠️ **Aucun n'est un

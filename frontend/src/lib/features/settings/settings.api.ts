@@ -2,6 +2,8 @@ import { apiClient } from '$lib/shared/utils/api-client';
 import type {
 	CompanyCurrentResponse,
 	CompanyJson,
+	EmailTestRequest,
+	EmailTestResponse,
 	SessionSettings,
 	UpdateCompanyAddressRequest,
 	UpdateCompanyContactDetailsRequest,
@@ -103,4 +105,25 @@ export async function updateSessionSettings(
 	req: UpdateSessionSettingsRequest
 ): Promise<SessionSettings> {
 	return apiClient.put<SessionSettings>('/api/v1/admin/session-settings', req);
+}
+
+/**
+ * Délai de l'e-mail d'essai (Story 66-1b, F12) : les 25 s au plus du serveur
+ * (10 s de connexion, 15 s d'envoi) plus 15 s de marge pour le rendu du PDF,
+ * l'audit et le réseau. Le défaut du client (30 s) laisse trop peu de marge et
+ * son dépassement bascule l'écran en « serveur dégradé » ; une heure serait
+ * démesurée pour une opération bornée. Pas de `retry: false` : un `POST` n'est
+ * jamais rejoué par le client.
+ */
+export const EMAIL_TEST_TIMEOUT_MS = 40_000;
+
+/**
+ * Envoie l'e-mail d'essai (Story 66-1b, #1771) — Administrateur en session
+ * seul. `200` dans les deux issues : l'échec du transport se lit dans le corps
+ * (`status: 'failed'`).
+ */
+export async function sendTestEmail(req: EmailTestRequest): Promise<EmailTestResponse> {
+	return apiClient.post<EmailTestResponse>('/api/v1/admin/email-test', req, {
+		timeoutMs: EMAIL_TEST_TIMEOUT_MS
+	});
 }

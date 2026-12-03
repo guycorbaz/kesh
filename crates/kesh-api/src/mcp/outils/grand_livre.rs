@@ -155,6 +155,7 @@ impl McpTool for KeshGrandLivre {
                 include_zero: true,
                 offset: Some(offset),
                 limit: Some(limit),
+                focus_entry_id: None,
             };
             let rapport = rapports::grand_livre(ctx.acces(), ctx.lecture(), demande, Affichage)
                 .await

@@ -125,6 +125,35 @@ describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Sto
 		expect(onSelect).not.toHaveBeenCalled();
 	});
 
+	// Story 58-6 (#1084) : on FIXE le comportement, on ne le change pas (D2 de la 35-7). Tab ne
+	// choisit rien : un numéro complet tapé, option désignée et liste ouverte, puis Tab, ne
+	// sélectionne pas le compte ; le champ strict, quitté, jette le brouillon et réaffiche le compte
+	// retenu. Faire choisir l'unique correspondance exacte serait une règle d'interface nouvelle.
+	it('sans `allowClear` : un numéro complet tapé puis Tab ne choisit rien, le champ réaffiche le compte (Story 58-6, #1084)', async () => {
+		const onSelect = vi.fn();
+		const comptes = [...accounts, acc({ id: 69, number: '6900', name: 'Frais financiers', accountType: 'Expense' })];
+		const { getByRole, queryAllByRole } = render(AccountAutocomplete, {
+			accounts: comptes,
+			value: 1,
+			onSelect,
+		});
+
+		const input = getByRole('textbox') as HTMLInputElement;
+		await fireEvent.focus(input);
+		await fireEvent.input(input, { target: { value: '6900' } });
+		// Prémisse : la liste est ouverte et propose le compte, désigné par la saisie.
+		const options = queryAllByRole('option');
+		expect(options).toHaveLength(1);
+		expect(options[0].textContent).toContain('6900');
+		expect(options[0].getAttribute('aria-selected')).toBe('true');
+
+		await fireEvent.keyDown(input, { key: 'Tab' });
+		await fireEvent.blur(input);
+
+		expect(onSelect).not.toHaveBeenCalled();
+		expect(input.value).toBe('1000 — Caisse');
+	});
+
 	it('sans `allowClear`, valeur nulle : un texte libre est jeté au `blur`, le champ reste vide (Story 35-7, AC1)', async () => {
 		const onSelect = vi.fn();
 		const { getByRole } = render(AccountAutocomplete, { accounts, value: null, onSelect });
@@ -308,6 +337,59 @@ describe('AccountAutocomplete — `allowClear` (Story 16-1b, AC1 / AC1-bis)', ()
 		// Le champ ne peut jamais afficher un texte qui contredit `value`.
 		expect(input.value).toBe('3000 — Ventes');
 		expect(onSelect).not.toHaveBeenCalled();
+	});
+});
+
+// Story 58-5 (#1184) — le × (`absolute right-2`) ne se pose plus sur la fin d'un libellé long :
+// quand il est affiché, le champ porte `pr-9` ; sans lui, la largeur du champ ne change pas. La
+// condition d'affichage est une dérivée unique (`showClear`), partagée par le × et la classe.
+// Mutations : poser `pr-9` inconditionnellement (rougit les trois cas « sans × ») ; ne jamais le
+// poser (rougit « avec × »).
+describe('AccountAutocomplete — place du × (Story 58-5, #1184)', () => {
+	const accounts = [acc({ id: 1, number: '3000', name: 'Ventes', accountType: 'Revenue' })];
+
+	it('avec le × : le champ porte pr-9', () => {
+		const { getByRole, queryByLabelText } = render(AccountAutocomplete, {
+			accounts,
+			value: 1,
+			allowClear: true,
+			onSelect: () => {},
+		});
+		expect(queryByLabelText(/Effacer le compte/)).not.toBeNull();
+		expect(getByRole('textbox').classList.contains('pr-9')).toBe(true);
+	});
+
+	it('sans `allowClear` : ni ×, ni pr-9', () => {
+		const { getByRole, queryByLabelText } = render(AccountAutocomplete, {
+			accounts,
+			value: 1,
+			onSelect: () => {},
+		});
+		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
+		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
+	});
+
+	it('`allowClear`, valeur vide : ni ×, ni pr-9', () => {
+		const { getByRole, queryByLabelText } = render(AccountAutocomplete, {
+			accounts,
+			value: null,
+			allowClear: true,
+			onSelect: () => {},
+		});
+		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
+		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
+	});
+
+	it('`allowClear`, champ désactivé : ni ×, ni pr-9', () => {
+		const { getByRole, queryByLabelText } = render(AccountAutocomplete, {
+			accounts,
+			value: 1,
+			allowClear: true,
+			disabled: true,
+			onSelect: () => {},
+		});
+		expect(queryByLabelText(/Effacer le compte/)).toBeNull();
+		expect(getByRole('textbox').classList.contains('pr-9')).toBe(false);
 	});
 });
 

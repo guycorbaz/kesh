@@ -178,7 +178,6 @@ homepage-reminders-count = { $n } Rechnung(en) zu mahnen
 homepage-bank-title = Bankkonten
 homepage-bank-empty = Kein Bankkonto.
 homepage-bank-empty-guided = Kein Bankkonto konfiguriert. Fügen Sie Ihr Konto hinzu, um Kontoauszüge zu importieren.
-homepage-bank-no-transactions = Keine importierten Transaktionen
 homepage-bank-action = Konfigurieren
 
 # Einstellungen (Story 2.4)
@@ -194,6 +193,8 @@ settings-field-org-type = Organisationstyp
 settings-field-instance-language = Dokumentensprache
 settings-field-accounting-language = Buchhaltungssprache
 search-coming-soon = Suche bald verfügbar
+layout-search-placeholder = Suchen…
+layout-footer-disclaimer = Kesh v{ $version } — Freie Software (EUPL 1.2). Die Daten ersetzen keine Treuhänderin oder keinen Treuhänder.
 
 # Misc i18n (Story 2.4 review)
 loading = Laden...
@@ -266,11 +267,21 @@ accounts-retype-closed-years = Betroffene abgeschlossene Geschäftsjahre: { $yea
 accounts-retype-confirm = Kontotyp trotzdem ändern
 account-field-parent-optional = Übergeordnetes Konto (optional)
 accounts-parent-none = Keines
+# Story 47-2 — compte miroir au dialogue d'un compte
+accounts-mirror-label = Spiegelkonto
+accounts-mirror-none = Keines
+accounts-mirror-help = Das Spiegelkonto ist ein Darstellungskonto: nicht buchbar, ohne Rolle und ohne Buchung. Ein Saldo dieses Kontos mit umgekehrtem Vorzeichen erscheint dort in der Bilanz oder der Erfolgsrechnung.
+accounts-mirror-of = Dieses Konto ist das Spiegelkonto von { $numbers }.
 accounts-parent-archived = Das übergeordnete Konto { $number } ist archiviert. Reaktivieren Sie es zuerst.
 error-account-parent-cycle = Das Konto { $number } ist dieses Konto selbst oder eines seiner Unterkonten: Ein Konto kann nicht unter sich selbst eingeordnet werden.
-error-account-parent-has-entries = Das Konto { $number } enthält Buchungen: Würde dieses Konto darunter eingeordnet, würde es mit einem Saldo nicht bebuchbar, den keine Erfassung mehr korrigieren könnte. Wählen Sie ein Gruppenkonto ohne Buchungen.
+error-account-parent-has-entries = Das Konto { $number } enthält Buchungen: Ein Gruppenkonto ist nicht bebuchbar, und dieser Saldo liesse sich nicht mehr korrigieren. Wählen Sie ein Gruppenkonto ohne Buchungen. Vorgehen: Benutzerhandbuch (auf Französisch), § «Réorganiser le plan comptable».
 error-account-parent-bank-linked = Das Konto { $number } ist dem Bankkonto «{ $bank }» zugeordnet: Es erhält automatische Buchungen und kann kein Gruppenkonto werden. Wählen Sie ein anderes Gruppenkonto.
 error-account-reactivate-parent-bank-linked = Das Konto { $child } kann nicht reaktiviert werden: Sein übergeordnetes Konto { $number } ist dem Bankkonto «{ $bank }» zugeordnet und erhält automatische Buchungen; es kann nicht wieder ein Gruppenkonto werden. Das Konto { $child } bleibt archiviert.
+error-account-reactivate-parent-has-entries = Das Konto { $child } kann nicht reaktiviert werden: Sein übergeordnetes Konto { $number } enthält Buchungen; ein Gruppenkonto ist nicht bebuchbar, und dieser Saldo liesse sich nicht mehr korrigieren. Das Konto { $child } bleibt archiviert. Vorgehen: Benutzerhandbuch (auf Französisch), § «Réorganiser le plan comptable».
+error-account-parent-designated-settings = Das Konto { $number } ist in den Fakturierungseinstellungen festgelegt: Es muss bebuchbar bleiben, was ein Gruppenkonto nicht ist. Wählen Sie ein anderes Gruppenkonto, oder legen Sie zuerst unter Administration → Fakturierung ein anderes Konto fest. Vorgehen: Benutzerhandbuch (auf Französisch), § «Réorganiser le plan comptable».
+error-account-reactivate-parent-designated-settings = Das Konto { $child } kann nicht reaktiviert werden: Sein übergeordnetes Konto { $number } ist in den Fakturierungseinstellungen festgelegt und muss bebuchbar bleiben, was ein Gruppenkonto nicht ist. Das Konto { $child } bleibt archiviert. Vorgehen: Benutzerhandbuch (auf Französisch), § «Réorganiser le plan comptable».
+error-account-parent-designated-product = Das Konto { $number } ist das Ertragskonto des Artikels «{ $product }»: Es muss bebuchbar bleiben, was ein Gruppenkonto nicht ist. Wählen Sie ein anderes Gruppenkonto, oder ändern Sie zuerst das Ertragskonto des Artikels. Vorgehen: Benutzerhandbuch (auf Französisch), § «Réorganiser le plan comptable».
+error-account-reactivate-parent-designated-product = Das Konto { $child } kann nicht reaktiviert werden: Sein übergeordnetes Konto { $number } ist das Ertragskonto des Artikels «{ $product }» und muss bebuchbar bleiben, was ein Gruppenkonto nicht ist. Das Konto { $child } bleibt archiviert. Vorgehen: Benutzerhandbuch (auf Französisch), § «Réorganiser le plan comptable».
 error-account-group-invalid-mixed-types = Vorschlag { $position }: Die einzuordnenden Konten sind von unterschiedlichem Typ; eine Gruppe fasst nur Konten desselben Typs zusammen.
 error-account-group-invalid-group-type-mismatch = Vorschlag { $position }: Das Gruppenkonto ist von einem anderen Typ als die darunter einzuordnenden Konten.
 error-account-group-invalid-number-taken = Vorschlag { $position }: Diese Nummer ist bereits von einem Konto belegt (archivierte eingeschlossen) oder wird zweimal verlangt; wählen Sie eine andere Nummer.
@@ -327,7 +338,8 @@ journal-entry-form-total-credit = Summe Haben
 journal-entry-form-diff = Differenz
 journal-entry-form-balanced = Ausgeglichen
 journal-entry-form-unbalanced = Unausgeglichen
-journal-entry-form-submit = Speichern
+journal-entry-form-submit = Buchen
+journal-entries-form-submit-edit = Änderungen speichern
 journal-entry-form-cancel = Abbrechen
 journal-entry-form-incomplete-line = Unvollständige Zeile
 journal-entry-form-amount-ambiguous = Mehrdeutiger Betrag: Ein Punkt oder ein Komma gefolgt von drei Ziffern kann Tausender trennen. Schreiben Sie 1'234 für eintausendzweihundertvierunddreissig oder 1.2340 für einen Franken und 23,4 Rappen.
@@ -484,8 +496,8 @@ journal-entries-delete-blocked-reversed = Diese Buchung wurde storniert: Sie kan
 journal-entries-edit-conflict = Diese Buchung wurde inzwischen geändert: Die Detailansicht wurde neu geladen.
 journal-entries-line-account-unusable = Konto archiviert oder nicht bebuchbar — bitte ersetzen
 journal-entries-modify-blocked-fiscal-year-closed = Das Geschäftsjahr dieser Buchung ist abgeschlossen: Sie kann nicht mehr geändert werden. Korrigieren Sie sie durch eine Stornobuchung.
-journal-entries-modify-blocked-later-fiscal-year-closed = Das spätere Geschäftsjahr { $name } ist abgeschlossen, und seine Bilanz enthält diese Buchung: Sie bleibt fixiert, solange es abgeschlossen ist. Korrigieren Sie sie durch eine Stornobuchung; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
-error-later-fiscal-year-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen, und seine Bilanz enthält alles, was ihm vorangeht: Eine Buchung vor seinem Beginn kann weder erfasst noch geändert oder gelöscht werden, solange es abgeschlossen ist. Eine bestehende Buchung wird durch eine Stornobuchung korrigiert; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
+journal-entries-modify-blocked-later-fiscal-year-closed = Das spätere Geschäftsjahr { $name } ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält diese Buchung: Sie bleibt fixiert, solange es abgeschlossen ist. Korrigieren Sie sie durch eine Stornobuchung; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
+error-later-fiscal-year-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält alles, was ihm vorangeht: Eine Buchung vor seinem Beginn kann weder erfasst noch geändert oder gelöscht werden, solange es abgeschlossen ist. Eine bestehende Buchung wird durch eine Stornobuchung korrigiert; andernfalls eröffnet eine Administratorin oder ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
 journal-entries-modify-blocked-period-locked = Die Periode ist bis zum { $date } gesperrt: Diese Buchung, datiert in der Periode, bleibt fixiert. Korrigieren Sie sie durch eine Stornobuchung.
 journal-entries-modify-blocked-detached-settlement = Diese Zahlung gehört zu einer stornierten Lieferantenrechnung: Das Geld ist abgeflossen, sie bleibt unveränderlich. Korrigieren Sie sie durch eine Stornobuchung.
 journal-entries-modify-blocked-lettered = Diese Buchung ist ausgeglichen: Heben Sie den Ausgleich zuerst auf.
@@ -649,7 +661,7 @@ invoices-format-error-bad-chars = Das Format enthält unzulässige Zeichen
 invoices-format-error-bad-padding = Ungültiges Padding {"{"}SEQ:{ $n }{"}"} — muss zwischen 1 und { $max } liegen
 invoices-format-error-unknown-placeholder = Unbekannter Platzhalter: {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = Das Format muss mindestens einen bekannten Platzhalter enthalten ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = Das Format würde eine Nummer mit { $len } Zeichen erzeugen (max. { $max })
+invoices-format-error-rendered-too-long = Das Format würde eine Nummer mit { $len } Bytes erzeugen (max. { $max })
 invoice-new-title = Neue Rechnung
 invoice-edit-title = Rechnung bearbeiten
 invoice-edit-forbidden = Ihre Rolle erlaubt es nicht, eine Rechnung zu ändern.
@@ -685,6 +697,17 @@ invoice-filter-status-all = Alle Status
 invoice-filter-contact-all = Alle Kontakte
 invoice-filter-date-from = Von
 invoice-filter-date-to = Bis
+invoice-filter-search-label = Suche
+invoice-filter-status-label = Status
+invoice-filter-contact-label = Kontakt
+invoice-filter-reset = Zurücksetzen
+invoice-filter-date-range-error = Das Datum «Von» muss vor dem Datum «Bis» liegen oder mit ihm übereinstimmen
+invoice-list-count-one = { $count } Rechnung
+invoice-list-count-other = { $count } Rechnungen
+invoice-list-view-aria = Rechnung { $ref } anzeigen
+invoice-list-edit-aria = Rechnung { $ref } bearbeiten
+invoice-list-delete-aria = Rechnung { $ref } löschen
+invoice-list-delete-error = Fehler beim Löschen
 # Story 21-6a (D10) — suspension des rappels : badge + filtre en liste factures.
 invoice-paused-badge = Pausiert
 invoice-paused-filter-label = Mahnungen
@@ -696,7 +719,7 @@ invoice-edit-button = Bearbeiten
 invoice-delete-button = Löschen
 invoice-subtotal = Zwischensumme
 invoice-total = Total
-invoice-empty-list = Keine Rechnungen. Erstellen Sie Ihre erste Rechnung mit «Neue Rechnung».
+invoice-empty-list = Keine Rechnungen.
 invoice-created-success = Rechnung erstellt
 invoice-updated-success = Rechnung aktualisiert
 invoice-deleted-success = Rechnung gelöscht
@@ -1125,6 +1148,7 @@ fiscal-years-revaluation-closing-month = Abschlusskurs: Monatskurs { $month }
 fiscal-years-revaluation-rate-input = Kurs { $currency }
 fiscal-years-revaluation-rate-missing = Kein Abschlusskurs: Holen Sie ihn ab oder erfassen Sie ihn in der Ansicht Wechselkurse.
 fiscal-years-revaluation-rate-default = Von der Firma festgelegter Kurs: { $rate }. Dieser Kurs gilt nur für diese Buchung: Der Abschluss prüft zum von der Firma festgelegten Kurs.
+fiscal-years-revaluation-rate-empty = Kurs leer: Geben Sie einen Kurs ein oder heben Sie die Auswahl der Konten dieser Währung auf, um die Buchungen vorzunehmen.
 fiscal-years-revaluation-source-request = manuell
 fiscal-years-revaluation-source-afc = ESTV
 fiscal-years-revaluation-source-manual = erfasster Kurs
@@ -1156,7 +1180,7 @@ fiscal-years-revaluation-origin-company = Einstellung der Firma
 fiscal-years-revaluation-totals = Gewinne: { $gains } — Verluste: { $losses }
 fiscal-years-revaluation-append-only = Jede Buchung fügt ihre Buchungssätze hinzu, ohne die früheren zu ändern; eine Bewertung wird durch Löschen ihres Buchungssatzes oder durch eine neue Buchung korrigiert.
 fiscal-years-revaluation-posted = { $count } Buchung(en) gebucht:
-fiscal-years-revaluation-submit = Buchungen erfassen
+fiscal-years-revaluation-submit = Buchen
 fiscal-years-revaluation-submit-notice = Bewerten
 fiscal-years-checks-k8-more = … und { $n } weitere, in der Liste der Lieferantenrechnungen.
 fiscal-years-checks-reminder-none = Keine Punkte zu prüfen.
@@ -1171,7 +1195,7 @@ error-fiscal-year-close-earlier-open = Schliessen Sie zuerst das Geschäftsjahr 
 # Story 29-1b (#232) — Stornierung zu Beginn des folgenden Geschäftsjahres.
 error-next-fiscal-year-missing = Auf das Geschäftsjahr „{ $name }“ folgt kein Geschäftsjahr: Erstellen Sie das folgende Geschäftsjahr und versuchen Sie es dann erneut.
 error-next-fiscal-year-closed = Das folgende Geschäftsjahr „{ $name }“ ist abgeschlossen: Die Stornobuchung kann nicht darin datiert werden.
-error-fiscal-year-create-later-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen, und seine Bilanz enthält alles, was ihm vorangeht: Vor seinem Beginn kann kein Geschäftsjahr erstellt werden, solange es abgeschlossen ist. Um dieses zu erstellen, eröffnet eine Administratorin oder ein Administrator zuerst die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
+error-fiscal-year-create-later-closed = Das spätere Geschäftsjahr „{ $name }“ ist abgeschlossen (das nächstgelegene), und seine Bilanz enthält alles, was ihm vorangeht: Vor seinem Beginn kann kein Geschäftsjahr erstellt werden, solange es abgeschlossen ist. Um dieses zu erstellen, eröffnet eine Administratorin oder ein Administrator zuerst die späteren abgeschlossenen Geschäftsjahre wieder, beginnend mit dem neuesten.
 error-fiscal-year-create-later-mono-currency = Das spätere Geschäftsjahr „{ $name }“ ist einwährig (vor der Aktivierung der Mehrwährungsbuchhaltung abgeschlossen): Vor ihm kann kein Geschäftsjahr erstellt werden.
 # Story 37-1 (AC-3) — Mehrwährungseinstellung und Kursdifferenzkonten.
 error-multi-currency-irreversible = Die Mehrwährungsbuchhaltung ist aktiviert und lässt sich nicht deaktivieren.
@@ -1213,6 +1237,22 @@ error-account-in-foreign-currency = Dieses Konto wird in { $currency } geführt:
 error-account-is-fx-difference-account = Dieses Konto ist ein Kursdifferenzkonto der Firma: Es kann weder archiviert, umtypisiert oder nicht bebuchbar gemacht werden noch eine Währung, ein Unterkonto oder eine Ertragsrolle erhalten.
 error-account-is-fx-difference-account-own = Dieses Konto ist ein Kursdifferenzkonto des Fremdwährungskontos { $number }: Es kann weder archiviert, umtypisiert oder nicht bebuchbar gemacht werden noch eine Währung, ein Unterkonto oder eine Ertragsrolle erhalten.
 error-account-is-fx-transit-account = Dieses Konto ist das Umrechnungskonto der Firma: Es kann weder archiviert, ausserhalb der Bilanz umtypisiert oder nicht bebuchbar gemacht werden noch eine Währung oder ein Unterkonto erhalten.
+# Story 47-1 (AC-9) — Spiegelkonto: Ablehnungen von MIRROR_ACCOUNT_INVALID (ein Schlüssel pro Grund) und ACCOUNT_IS_MIRROR.
+error-mirror-account-self = Ein Konto kann nicht sein eigenes Spiegelkonto sein.
+error-mirror-account-unknown = Das Spiegelkonto ist nicht auffindbar oder gehört nicht zu dieser Firma.
+error-mirror-account-archived = Das Spiegelkonto ist archiviert.
+error-mirror-account-account-type = Das Spiegelkonto muss auf der anderen Seite desselben Berichts stehen: ein Passivkonto für ein Aktivkonto, ein Aktivkonto für ein Passivkonto, ein Aufwandkonto für ein Ertragskonto, ein Ertragskonto für ein Aufwandkonto.
+error-mirror-account-equity = Ein Eigenkapitalkonto (Kapital, übriges Eigenkapital, Gewinnvortrag, Jahresergebnis) bestimmt kein Spiegelkonto.
+error-mirror-account-not-presentation = Das Spiegelkonto muss ein Darstellungskonto sein: nicht bebuchbar, ohne Rolle und ohne Buchung.
+error-mirror-account-has-children = Das Spiegelkonto kann kein Gruppenkonto sein: Es hat Unterkonten.
+error-mirror-account-chain = Spiegelkonten lassen sich nicht verketten: Das Konto { $number } ist bereits durch einen Spiegel verbunden.
+error-account-is-mirror-archive = Dieses Konto ist das Spiegelkonto von { $sources }: Es lässt sich erst archivieren, wenn die Verknüpfung entfernt ist.
+error-account-is-mirror-postable = Dieses Konto ist das Spiegelkonto von { $sources }: Es bleibt nicht bebuchbar, solange die Verknüpfung besteht.
+error-account-is-mirror-account-type = Dieses Konto ist das Spiegelkonto von { $sources }: Sein Typ ändert sich nicht, solange die Verknüpfung besteht.
+error-account-is-mirror-role = Dieses Konto ist das Spiegelkonto von { $sources }: Es erhält keine Rolle, solange die Verknüpfung besteht.
+error-account-is-mirror-child = Dieses Konto ist das Spiegelkonto von { $sources }: Es erhält kein Unterkonto, solange die Verknüpfung besteht.
+error-account-is-mirror-reactivate-first = { $archived } ist archiviert: Reaktivieren Sie es zuerst und entfernen Sie dann sein Spiegelkonto.
+error-account-is-mirror-reactivate-first-many = { $archived } sind archiviert: Reaktivieren Sie sie zuerst und entfernen Sie dann ihr Spiegelkonto.
 # Story 37-3a — Buchungen in Fremdwährung.
 error-multi-currency-disabled-fiscal-year = Dieses Geschäftsjahr ist einwährungsbasiert: Dieser Vorgang in Fremdwährung ist darin nicht möglich.
 error-fx-multiple-currencies = Eine Buchung enthält nur eine Fremdwährung (hier: { $currencies }). Buchen Sie einen Währungswechsel über das Umrechnungskonto, in zwei Buchungen.
@@ -1503,7 +1543,7 @@ bank-import-csv-errors-no-profile-match = Kein Bankprofil entspricht dieser Date
 bank-import-csv-errors-unsupported-encoding = Datei-Encoding nicht unterstützt (UTF-8 oder ISO-8859-1 erwartet).
 bank-import-csv-errors-encoding-mismatch = Erkanntes Encoding weicht vom Profil ab. Bestätigen Sie via confirmEncodingMismatch=true.
 bank-import-csv-errors-partial-failure = Einige Zeilen der CSV-Datei konnten nicht verarbeitet werden.
-bank-import-csv-errors-profile-invalid = Bankprofil ungültig.
+bank-import-csv-errors-profile-invalid = Bankprofil ungültig: { $reason }
 bank-import-csv-errors-profile-duplicate = Ein Profil mit diesem Banknamen existiert bereits.
 bank-import-csv-errors-profile-misconfigured = Bankprofil falsch konfiguriert.
 bank-import-csv-errors-empty-file = CSV-Datei leer oder keine Datenzeilen.
@@ -1668,7 +1708,7 @@ reconciliation-manual-counterparty-label = Gegenkonto
 reconciliation-manual-description-label = Bezeichnung
 reconciliation-manual-bank-account-not-configured = Das Bankkonto ist nicht konfiguriert. Verknüpfen Sie das Buchhaltungskonto unter /bank-accounts.
 reconciliation-manual-value-date-label = Valutadatum
-reconciliation-manual-submit = Buchung erfassen
+reconciliation-manual-submit = Buchen
 reconciliation-manual-error-no-proposal = Keine Transaktion ausgewählt
 reconciliation-manual-error-counterparty-required = Gegenkonto erforderlich
 reconciliation-manual-error-description-too-long = Bezeichnung zu lang (max. { $max } Zeichen)
@@ -1984,7 +2024,7 @@ bank-accounts-opening-side-credit-card = Schuld (offener Saldo)
 bank-accounts-opening-preview-zero = Betrag null: Es wird keine Eröffnungsbuchung erfasst.
 bank-accounts-actions-opening-balance = Eröffnungssaldo erfassen
 bank-accounts-opening-dialog-title = Eröffnungssaldo — { $account }
-bank-accounts-opening-dialog-confirm = Buchung erfassen
+bank-accounts-opening-dialog-confirm = Buchen
 bank-accounts-opening-error-amount-required = Geben Sie einen positiven Betrag ein.
 bank-accounts-toast-opening-success = Eröffnungsbuchung Nr. { $number } vom { $date } erfasst: { $amount }.
 
@@ -2253,6 +2293,10 @@ reports-retained-earnings-loss = Verlustvortrag
 # Alerts + badges UI (2 — code review Pass 1 i18n leaks)
 reports-equation-warning = ⚠️ Bilanzgleichung ungültig (Quelldaten prüfen).
 reports-archived-label = archiviert
+
+# Story 47-4 — unter der Zeile eines Spiegelkontos.
+reports-mirror-of-one = Saldo von { $sources }
+reports-mirror-of-other = Salden von { $sources }
 
 # Berichte-Seite — chrome (3 — code review Pass 1 i18n leaks)
 reports-page-title = Buchhaltungsberichte
@@ -2672,7 +2716,7 @@ api-keys-toast-copy-failed = Kopieren nicht möglich — bitte manuell markieren
 api-keys-toast-revoke-success = Schlüssel widerrufen.
 
 # Story 17-4b — Passwort-Wiederherstellung per E-Mail (Backend-Rendering, DC10)
-error-smtp-send-failed = Der E-Mail-Versand ist fehlgeschlagen. Bitte versuchen Sie es in Kürze erneut.
+error-smtp-send-failed = Der E-Mail-Versand ist fehlgeschlagen. Hat der Versandserver zu langsam geantwortet, ist die Nachricht möglicherweise trotzdem versandt worden: Prüfen Sie dies, bevor Sie erneut senden.
 
 # Story 20-3b1 — Rechnungsversand per E-Mail
 error-smtp-not-configured = Der E-Mail-Versand ist auf dieser Instanz nicht konfiguriert (Variablen KESH_SMTP_*).
@@ -3032,7 +3076,7 @@ settings-invoicing-credit-note-format-label = Format der Gutschriften
 settings-invoicing-credit-note-format-help = Dieselben Platzhalter wie beim Nummernformat der Rechnungen; der Zähler ist Pflicht. Gilt für künftige Gutschriften: bereits ausgestellte ändern sich nicht.
 settings-invoicing-format-invalid = Ungültiges Format
 settings-invoicing-format-label = Nummerierungsformat
-settings-invoicing-format-preview = Vorschau
+settings-invoicing-format-preview-label = Vorschau:
 settings-invoicing-numbering-title = Nummerierung
 settings-invoicing-seq-range = (NN zwischen 1 und 10)
 settings-invoicing-description-help = Platzhalter: {"{"}YEAR{"}"}, {"{"}INVOICE_NUMBER{"}"}, {"{"}CONTACT_NAME{"}"}.
@@ -3119,7 +3163,7 @@ vat-rates-title = MWST-Sätze
 # deux titres : le code CRÉE la facture (`complete_import`, étape 7, `INSERT … status='open'`),
 # et surtout `invoice-validate-confirm-title` portait DÉJÀ ce libellé pour la validation
 # comptable — deux actes distincts, dont un irréversible, sous un seul libellé français.
-# Tranché par Guy le 2026-08-20 : « Créer une facture », l'usage de Bexio. `erstellen` est
+# Tranché par Guy le 2026-08-20 : « Créer une facture », l'usage courant du marché. `erstellen` est
 # attesté dans ce catalogue même (`-completed = Rechnung erstellt.`).
 imported-supplier-invoices-amount = Betrag
 imported-supplier-invoices-completed = Entwurf gespeichert.
@@ -3346,7 +3390,7 @@ supplier-invoices-err-stale = Diese Rechnung wurde inzwischen geändert: Laden S
 supplier-invoices-unvalidate-batch-warning = Diese Rechnung ist im Zahlungsauftrag Nr. { $batch } enthalten, bestätigt am { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = Diese Rechnung ist im bestätigten Zahlungsauftrag Nr. { $batch } enthalten.
 supplier-invoices-unvalidate-batch-warning-action = Hat die Bank diesen Auftrag ausgeführt, wurde die Rechnung vielleicht bereits bezahlt: Prüfen Sie den Kontoauszug, bevor Sie ihren Betrag ändern.
-supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = Das spätere Geschäftsjahr «{ $name }» ist abgeschlossen: Damit diese Rechnung in den Entwurf zurückgesetzt werden kann, muss ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder eröffnen, beginnend mit dem neuesten.
+supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = Das spätere Geschäftsjahr «{ $name }» ist abgeschlossen (das nächstgelegene): Damit diese Rechnung in den Entwurf zurückgesetzt werden kann, muss ein Administrator die späteren abgeschlossenen Geschäftsjahre wieder eröffnen, beginnend mit dem neuesten.
 supplier-invoices-err-invoice-date-plain = Geben Sie das Rechnungsdatum ein.
 # Story 30-2b (#685) — die Rechnung wird neben dem Dokument erfasst (cf. fr-CH).
 supplier-invoices-new-title = Neue Lieferantenrechnung
@@ -3630,7 +3674,6 @@ reports-ledger-no-movement = Keine Bewegung in dieser Periode. Der Eröffnungssa
 reports-ledger-no-movement-closed = Keine Bewegung in dieser Periode. Das Geschäftsjahr des Eröffnungssaldos endet in der Periode: Der Saldo beginnt neu bei null.
 reports-ledger-empty = Keine Konten für diese Periode.
 reports-ledger-open-from-balance = Details im Hauptbuch ansehen
-reports-ledger-truncated = Es werden nur die ersten { $shown } von { $total } Zeilen angezeigt. Der Export enthält alle.
 # Story 37-4 — Fremdwährungsbeträge der Berichte (Währung des Kontos).
 reports-fx-movement = { $amount } × { $rate } · Saldo { $balance }
 reports-fx-revaluation-balance = Neubewertung zum Kurs { $rate } · Saldo { $balance }
@@ -3735,7 +3778,7 @@ audit-log-action-supplier-invoice-updated = Lieferantenrechnungsentwurf aktualis
 audit-log-action-supplier-invoice-validated = Lieferantenrechnung validiert
 audit-log-action-supplier-invoice-unvalidated = Lieferantenrechnung in den Entwurf zurückgesetzt
 audit-log-action-supplier-invoice-deleted = Lieferantenrechnungsentwurf gelöscht
-audit-log-action-supplier-invoice-duplicate-confirmed = Duplikat einer Lieferantenrechnung bestätigt
+audit-log-action-supplier-invoice-duplicate-confirmed = Lieferantenrechnung trotz gemeldetem Duplikat erfasst
 audit-log-action-imported-supplier-invoice-created = Dokument importiert
 audit-log-action-imported-supplier-invoice-completed = Dokument bearbeitet (Rechnung erstellt)
 audit-log-action-imported-supplier-invoice-discarded = Dokument aus der Liste entfernt
@@ -4205,6 +4248,8 @@ accounts-groups-msg-parent-missing = Die Konten haben kein gemeinsames übergeor
 accounts-groups-msg-parent-has-entries = Das übergeordnete Konto { $number } « { $name } » hat Buchungen: Wählen Sie ein anderes.
 accounts-groups-msg-number-bank-linked = Das Konto { $number } « { $name } » ist das Konto des Bankkontos « { $bank } »: Es erhält automatische Buchungen und kann keine Gruppe werden. Geben Sie eine andere Nummer ein.
 accounts-groups-msg-parent-bank-linked = Das übergeordnete Konto { $number } « { $name } » ist das Konto des Bankkontos « { $bank } »: Es kann keine Gruppe werden. Wählen Sie ein anderes.
+accounts-groups-msg-number-is-mirror = Das Konto { $number } « { $name } » ist das Spiegelkonto von { $sources }: Ein Spiegelkonto erhält keine Unterkonten und kann keine Gruppe werden. Geben Sie eine andere Nummer ein.
+accounts-groups-msg-parent-is-mirror = Das übergeordnete Konto { $number } « { $name } » ist das Spiegelkonto von { $sources }: Es kann keine Unterkonten erhalten. Wählen Sie ein anderes.
 accounts-groups-msg-root = Ohne übergeordnetes Konto steht die Gruppe auf der obersten Ebene des Kontenplans.
 accounts-groups-msg-mixed-names = Diese Gruppe würde { $names } zusammenfassen: Ihre Nummern folgen nicht den Zehnern. Kreuzen Sie die überzähligen Konten ab oder verwenden Sie den Modus « eine einzige Gruppe ».
 accounts-groups-msg-reuse-not-postable = Das Konto { $number } « { $name } » ohne Buchung wird zur Gruppe und ist nicht mehr bebuchbar.
@@ -4341,7 +4386,7 @@ journal-entries-conversion-intro = Eine Umrechnung zwischen zwei Währungen läu
 journal-entries-conversion-label-1 = Umrechnung { $from } → { $to } (1/2)
 journal-entries-conversion-label-2 = Umrechnung { $from } → { $to } (2/2)
 journal-entries-conversion-preview = Vorschau
-journal-entries-conversion-submit = Buchungen erfassen
+journal-entries-conversion-submit = Buchen
 journal-entries-conversion-title = Währungsumrechnung
 journal-entries-conversion-transit-zero = Umrechnungskonto nach beiden Buchungen: 0.00
 journal-entries-fx-adopt = Kurs der Firma übernehmen
@@ -4575,6 +4620,19 @@ reports-nav-documents-empty = Das erhaltene Dokument ist leer.
 reports-nav-documents-not-issued = PDF noch nicht ausgestellt: Diese Rechnung hat noch kein festgeschriebenes PDF; der nächste Download oder der nächste Versand per E-Mail schreibt es fest.
 reports-nav-ledger-column-documents = Belege
 
+# Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
+reports-ledger-entry-open = Diese Buchung im Hauptbuch anzeigen
+reports-ledger-entry-not-shown-absent = Die gesuchte Buchung hat in diesem Zeitraum keine Zeile auf diesem Konto.
+reports-ledger-load-previous = Die vorherigen { $count } laden
+reports-ledger-load-next = Die nächsten { $count } laden
+reports-ledger-window-range = Zeilen { $first } bis { $last } von { $total }
+reports-ledger-print-loaded-only = Der Druck des Browsers enthält nur die geladenen Zeilen; der PDF-Export enthält alle.
+
+# Story 56-3 (Epic 56, D12 récrite le 2026-11-28) — le dialogue des modifications non enregistrées.
+common-unsaved-changes-title = Sie haben ungespeicherte Änderungen
+common-unsaved-changes-stay = Auf der Seite bleiben
+common-unsaved-changes-leave = Ohne Speichern verlassen
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = Zellenzahl weicht von der Kopfzeile ab
 wise-csv-line-date = Datum unlesbar oder im falschen Format (TT-MM-JJJJ oder JJJJ-MM-TT erwartet)
@@ -4666,3 +4724,56 @@ invoice-line-move-up = Zeile { $n } nach oben verschieben
 invoice-line-move-down = Zeile { $n } nach unten verschieben
 invoice-lines-moved-status = Zeile an Position { $position } von { $total } verschoben
 invoice-line-remove = Zeile { $n } löschen
+
+# Epic 66 — Story 66-1a : l'e-mail d'essai (#1771), le serveur
+invoice-pdf-specimen = MUSTER
+email-test-subject-prefix = [Kesh-Test]
+email-test-body-notice = Dies ist eine Test-E-Mail, die Kesh gesendet hat, um den Versand der Rechnungen zu prüfen. Der Anhang ist ein wertloses Muster: Bitte nicht bezahlen.
+email-test-specimen-number = Muster
+email-test-specimen-do-not-pay = nicht bezahlen
+email-test-specimen-line-1 = Beispielleistung
+email-test-specimen-line-2 = Beispiellieferung
+audit-log-action-admin-email-test = Test-E-Mail-Versand
+
+# Epic 66 — Story 66-1b : l'e-mail d'essai (#1771), l'écran
+settings-email-test-title = Test-E-Mail
+settings-email-test-help = Prüft die Konfiguration des Versands: Kesh sendet eine mit Ihren Vorlagen erstellte E-Mail samt einer QR-Rechnung «MUSTER» mit dem Briefkopf Ihrer Firma. Es wird nichts in die Buchhaltung geschrieben. Das Bankkonto der Firma wird nicht geprüft.
+settings-email-test-address-label = Adresse des Empfängers
+settings-email-test-language-label = Sprache der E-Mail
+settings-email-test-send = Test-E-Mail senden
+settings-email-test-sending = Wird gesendet…
+settings-email-test-delivered = An den Versandserver übergeben für { $to }
+settings-email-test-delivered-note = Das ist keine Empfangsbestätigung: Ein Rückläufer kommt nicht in Kesh an.
+settings-email-test-temporary = Vorübergehender Fehler: Ein neuer Versuch kann gelingen.
+settings-email-test-technical-detail = Technische Details
+settings-email-test-kind-unreachable = Der Versandserver ist nicht erreichbar: Prüfen Sie KESH_SMTP_HOST und KESH_SMTP_PORT.
+settings-email-test-kind-timeout = Der Versandserver hat nicht rechtzeitig geantwortet: Prüfen Sie KESH_SMTP_HOST und KESH_SMTP_PORT (Port 465 wird nicht unterstützt; verwenden Sie 587).
+settings-email-test-kind-tls = Die gesicherte Verbindung oder die Authentifizierung beim Versandserver ist fehlgeschlagen: Prüfen Sie KESH_SMTP_TLS, den Port, das Zertifikat des Servers und seine Authentifizierungsart.
+settings-email-test-kind-auth-rejected = Der Versandserver hat den Benutzernamen oder das Passwort abgelehnt: Prüfen Sie KESH_SMTP_USER und KESH_SMTP_PASSWORD.
+settings-email-test-kind-server-rejected = Der Versandserver hat die Verbindung oder die Anmeldung abgelehnt: Seine Antwort, sofern unten angezeigt, nennt die Ursache.
+settings-email-test-kind-send-rejected = Der Versandserver hat den Absender, den Empfänger oder die Nachricht abgelehnt: Seine Antwort, sofern unten angezeigt, nennt die Ursache.
+settings-email-test-kind-other = Der Versand ist aus einem unerwarteten Grund fehlgeschlagen: Lesen Sie die Details unten, sofern angezeigt, und das Protokoll von Kesh.
+settings-email-test-kind-unknown = Versand fehlgeschlagen
+settings-email-test-company-incomplete = Das Muster konnte mit den Daten der Firma nicht erstellt werden: Es wurde keine E-Mail gesendet.
+settings-email-test-outcome-unknown = Das Ergebnis des Tests ist unbekannt: Die E-Mail wurde möglicherweise gesendet; prüfen Sie den Posteingang und das Prüfprotokoll («Test-E-Mail-Versand»).
+settings-email-test-rate-limited = Ein Test wurde soeben gesendet; warten Sie etwa dreissig Sekunden, bevor Sie es erneut versuchen.
+settings-email-test-error-generic = Der Test konnte nicht verarbeitet werden: Es wird kein Ergebnis behauptet. Versuchen Sie es erneut oder lesen Sie das Protokoll von Kesh.
+tooltip-smtp-not-configured = Der E-Mail-Versand ist nicht konfiguriert (KESH_SMTP_*-Variablen) — siehe Administratorhandbuch.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048) : Hinweise zur Sammelzahlung und zum Eröffnungssaldo ---
+reconciliation-group-rounding-pending = Rundung von { $amount }: Diese wird auf das Rundungskonto gebucht, sobald dieses bestimmt ist.
+bank-accounts-opening-preview-zero-row = Der Betrag darf nicht null sein: Ein Eröffnungssaldo von null erzeugt keine Buchung.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = Die IBAN des Hauptbankkontos ist eine ausländische IBAN («{ $pays }»): Die QR-Rechnung lässt nur die Schweiz (CH) und Liechtenstein (LI) zu. Korrigieren Sie sie unter Administration → Bankkonten.
+invoice-pdf-error-iban-is-qr-iban = Die IBAN des Hauptbankkontos ist eine QR-IBAN: Tragen Sie sie in das Feld QR-IBAN des Kontos ein, nicht in das Feld IBAN (Administration → Bankkonten).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): übersetzte Anwendungshülle, Verbindung im Mahnungsbericht ---
+layout-user-fallback = Benutzer
+layout-language-label = Sprache
+layout-mode-label = Modus: { $mode }
+layout-logout = Abmelden
+layout-nav-label = Hauptnavigation
+layout-role-admin = Administrator
+layout-role-comptable = Buchhalter
+layout-role-consultation = Lesezugriff
+reminders-error-pdf-with-message = { $label }: { $message }

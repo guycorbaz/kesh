@@ -1194,7 +1194,9 @@
 							{/if}
 						</td>
 					</tr>
-				{:else if status === 'partial'}
+				{:else if status === 'partial' && lineProblems[i] === null}
+					<!-- Story 71-4 (#1183) : un montant refusé a son propre message (plus bas) ;
+					     « Ligne incomplète » ne s'y ajoute pas. -->
 					<tr>
 						<td colspan={tableColCount} class="text-xs text-destructive pb-2">
 							{i18nMsg('journal-entry-form-incomplete-line', 'Ligne incomplète')}
@@ -1471,7 +1473,9 @@
 		</Button>
 		{#if showSubmit}
 			<Button type="button" onclick={handleSubmit} disabled={!canSubmit} data-testid="journal-entry-submit">
-				{i18nMsg('journal-entry-form-submit', 'Valider')}
+				<!-- #324 : deux appels à clé littérale (le moissonneur et le lint d'ownership
+				     ne résolvent pas une clé calculée). Le repli est le même dans les deux modes. -->
+				{#if isEdit}{i18nMsg('journal-entries-form-submit-edit', 'Valider')}{:else}{i18nMsg('journal-entry-form-submit', 'Valider')}{/if}
 			</Button>
 		{/if}
 	</div>

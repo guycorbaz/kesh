@@ -91,6 +91,7 @@ async fn spawn_app_with_config(
         mailer: Arc::new(kesh_api::mail::NoopMailer),
         // Story 20-3b1 — champs hors scope setup (défauts).
         rate_limiter_send_email: Arc::new(kesh_api::build_send_email_rate_limiter()),
+        rate_limiter_email_test: Arc::new(kesh_api::build_email_test_rate_limiter()),
         smtp_ready: false,
         test_mock_mailer: None,
         backup_lock: Arc::new(tokio::sync::Mutex::new(())),

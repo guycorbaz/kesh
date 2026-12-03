@@ -18,6 +18,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { fetchSessionSettings, updateSessionSettings } from './settings.api';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import type { SessionSettings } from './settings.types';
 
 	let settings = $state<SessionSettings | null>(null);
@@ -40,6 +41,15 @@
 				"Impossible de lire la durée d'inactivité.",
 			);
 		}
+	});
+
+	/**
+	 * Story 56-4 (AC-9, D12) — une durée saisie qui diffère de la valeur lue retient tout départ de la page
+	 * par le dialogue de confirmation ; l'enregistrement réussi (ou la relecture après un 409) la reprend
+	 * comme référence (`apply`), et la garde tombe.
+	 */
+	guardUnsavedChanges({
+		isDirty: () => settings !== null && value.trim() !== String(settings.sessionIdleMinutes),
 	});
 
 	/** Un entier dans les bornes, ou `null`. */

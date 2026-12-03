@@ -31,7 +31,7 @@ use std::time::Duration;
 use chrono::{NaiveDate, TimeDelta};
 use kesh_api::auth::password::hash_password;
 use kesh_api::config::Config;
-use kesh_api::mail::MockMailer;
+use kesh_api::mail::{Mailer, MockMailer};
 use kesh_api::middleware::rate_limit::RateLimiter;
 use kesh_api::{AppState, build_router};
 use kesh_db::entities::Language;
@@ -87,6 +87,17 @@ async fn spawn_app(
     smtp_ready: bool,
     send_email_max: u32,
 ) -> TestApp {
+    spawn_app_avec_mailer(pool, Arc::new(mailer), smtp_ready, send_email_max).await
+}
+
+/// Comme [`spawn_app`], avec un mailer quelconque (Story 71-1a : un vrai `SmtpMailer`
+/// contre un faux serveur, pour exercer l'échéance de Kesh).
+async fn spawn_app_avec_mailer(
+    pool: MySqlPool,
+    mailer: Arc<dyn kesh_api::mail::Mailer>,
+    smtp_ready: bool,
+    send_email_max: u32,
+) -> TestApp {
     let config = test_config();
     let rate_limiter = RateLimiter::new(&config);
     let i18n = Arc::new(
@@ -111,9 +122,10 @@ async fn spawn_app(
             Duration::from_secs(15 * 60),
             Duration::from_secs(15 * 60),
         )),
+        rate_limiter_email_test: Arc::new(kesh_api::build_email_test_rate_limiter()),
         i18n,
         users_exist: Arc::new(AtomicBool::new(true)),
-        mailer: Arc::new(mailer),
+        mailer,
         smtp_ready,
         test_mock_mailer: None,
         backup_lock: Arc::new(tokio::sync::Mutex::new(())),
@@ -1063,6 +1075,7 @@ async fn test_sent_emails_endpoint_captures_and_guards(pool: MySqlPool) {
         rate_limiter: Arc::new(rate_limiter),
         rate_limiter_recovery: Arc::new(kesh_api::build_recovery_rate_limiter()),
         rate_limiter_send_email: Arc::new(kesh_api::build_send_email_rate_limiter()),
+        rate_limiter_email_test: Arc::new(kesh_api::build_email_test_rate_limiter()),
         i18n,
         users_exist: Arc::new(AtomicBool::new(true)),
         mailer: Arc::new(mock.clone()),
@@ -1185,6 +1198,7 @@ async fn test_sent_emails_endpoint_400_without_capture(pool: MySqlPool) {
         rate_limiter: Arc::new(rate_limiter),
         rate_limiter_recovery: Arc::new(kesh_api::build_recovery_rate_limiter()),
         rate_limiter_send_email: Arc::new(kesh_api::build_send_email_rate_limiter()),
+        rate_limiter_email_test: Arc::new(kesh_api::build_email_test_rate_limiter()),
         i18n,
         users_exist: Arc::new(AtomicBool::new(true)),
         mailer: Arc::new(kesh_api::mail::NoopMailer),
@@ -2706,4 +2720,262 @@ async fn send_reminder_batch_mixte_trop_de_lignes_porte_le_message(pool: MySqlPo
         1,
         "seul l'envoi accepté est parti"
     );
+}
+
+// ─── Story 71-1a (#1784, D3) — le lot face à un serveur muet ou lent ──────────
+
+/// Un `SmtpMailer` réel contre le faux serveur `port`, avec les échéances injectées.
+fn smtp_mailer_de_test(port: u16, echeances: kesh_api::mail::Echeances) -> Arc<dyn Mailer> {
+    let i18n = Arc::new(
+        kesh_i18n::I18nBundle::load(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .join("kesh-i18n/locales")
+                .as_path(),
+        )
+        .expect("locales"),
+    );
+    Arc::new(
+        kesh_api::mail::SmtpMailer::pour_test(
+            "127.0.0.1",
+            port,
+            false,
+            "kesh-essai",
+            "Secret-De-Test-71",
+            "noreply@kesh.test".parse().unwrap(),
+            i18n,
+            30,
+            echeances,
+        )
+        .expect("mailer de test"),
+    )
+}
+
+/// Trois factures validées d'un même contact, dunning seedé, prêtes pour un lot.
+async fn seed_lot_de_trois(pool: &MySqlPool) -> Vec<i64> {
+    let (admin_id, company_id) = seed_base(pool).await;
+    let contact_id = seed_contact(
+        pool,
+        company_id,
+        admin_id,
+        Some("pia@example.ch"),
+        None,
+        Salutation::Madame,
+        Some("Rutschmann"),
+    )
+    .await;
+    seed_primary_bank(pool, company_id).await;
+    seed_dunning(pool, company_id).await;
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(seed_validated_invoice(pool, company_id, contact_id, admin_id).await);
+    }
+    ids
+}
+
+async fn lot(app: &TestApp, token: &str, ids: &[i64]) -> serde_json::Value {
+    let resp = app
+        .client
+        .post(app.url("/api/v1/dunning/reminders/send-batch"))
+        .bearer_auth(token)
+        .json(&json!({ "invoiceIds": ids }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "un lot partiel reste un 200");
+    resp.json().await.unwrap()
+}
+
+/// Les `failed[]` du lot : (identifiant, code, `details.skipped`).
+fn echecs(body: &serde_json::Value) -> Vec<(i64, String, bool)> {
+    body["failed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["invoiceId"].as_i64().unwrap(),
+                f["errorCode"].as_str().unwrap().to_string(),
+                f["details"]["skipped"].as_bool().unwrap_or(false),
+            )
+        })
+        .collect()
+}
+
+/// (a) Serveur muet : une tentative, qui atteint l'échéance de Kesh ; les deux autres
+/// factures ne sont pas tentées (`skipped`), sans jeton de quota.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn lot_serveur_muet_une_tentative_puis_les_autres_non_tentees(pool: MySqlPool) {
+    use common::faux_serveur_smtp::{FauxServeurSmtp, Reponse, Script};
+    let ids = seed_lot_de_trois(&pool).await;
+    let serveur = FauxServeurSmtp::demarrer(vec![Script {
+        banniere: Reponse::Silence,
+        ..Script::default()
+    }])
+    .await;
+    let mailer = smtp_mailer_de_test(
+        serveur.port(),
+        kesh_api::mail::Echeances {
+            envoi_complet: Duration::from_millis(300),
+            ..Default::default()
+        },
+    );
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 3).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let debut = std::time::Instant::now();
+    let body = lot(&app, &token, &ids).await;
+    assert!(
+        debut.elapsed() < Duration::from_secs(20),
+        "le lot ne dure pas trois échéances de production"
+    );
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 0);
+    let e = echecs(&body);
+    assert_eq!(e.len(), 3, "les trois factures sont en failed[] : {body}");
+    assert!(e.iter().all(|(_, code, _)| code == "SMTP_SEND_FAILED"));
+    assert_eq!(
+        e.iter().filter(|(_, _, skipped)| *skipped).count(),
+        2,
+        "deux factures non tentées (details.skipped) : {body}"
+    );
+    assert!(
+        !e[0].2,
+        "la première (la tentée) n'est pas `skipped` : {body}"
+    );
+    // Une seule connexion au serveur : les deux autres factures n'ont rien tenté.
+    assert_eq!(serveur.connexions().len(), 1, "une seule tentative d'envoi");
+    for id in &ids {
+        assert_eq!(reminder_count(&pool, *id).await, 0);
+    }
+    // Quota 3, un seul jeton consommé (la tentative faite) : un second lot de deux
+    // factures passe le pré-check de capacité ; avec trois jetons pris, il rendrait 429.
+    let second = lot(&app, &token, &ids[..2]).await;
+    assert_eq!(second["failed"].as_array().unwrap().len(), 2, "{second}");
+}
+
+/// Budget de lot injecté aux tests (b) et (b'), et durée de l'envoi du faux serveur : la
+/// première facture part bien sous le budget (marge de 1,5 s pour sa transaction et son
+/// rendu, même sous la charge de nextest), puis son envoi dépasse le budget (2 s > 1,5 s).
+const BUDGET_LOT_TEST: Duration = Duration::from_millis(1500);
+const ENVOI_LENT_TEST: Duration = Duration::from_millis(2000);
+
+/// (b) Serveur lent mais répondant (chaque envoi 2 s), budget de lot injecté à 1,5 s :
+/// les factures suivantes, commencées après le budget, sont écartées sans envoi ; aucune
+/// n'est tentée après lui.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn lot_serveur_lent_les_factures_au_dela_du_budget_sont_non_tentees(pool: MySqlPool) {
+    use common::faux_serveur_smtp::{FauxServeurSmtp, Reponse, Script};
+    let ids = seed_lot_de_trois(&pool).await;
+    let serveur = FauxServeurSmtp::demarrer(vec![Script {
+        data_fin: Reponse::Apres(
+            ENVOI_LENT_TEST,
+            Box::new(Reponse::ligne("250 2.0.0 Queued")),
+        ),
+        ..Script::default()
+    }])
+    .await;
+    let mailer = smtp_mailer_de_test(
+        serveur.port(),
+        kesh_api::mail::Echeances {
+            lot: BUDGET_LOT_TEST,
+            ..Default::default()
+        },
+    );
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let body = lot(&app, &token, &ids).await;
+    let acceptees = body["accepted"].as_array().unwrap().len();
+    let e = echecs(&body);
+    assert_eq!(acceptees + e.len(), 3, "toute facture est rendue : {body}");
+    assert!(acceptees >= 1, "la première, sous le budget, part : {body}");
+    assert!(
+        !e.is_empty()
+            && e.iter()
+                .all(|(_, code, skipped)| code == "SMTP_SEND_FAILED" && *skipped),
+        "les factures au-delà du budget sont non tentées : {body}"
+    );
+    assert_eq!(
+        serveur.donnees().len(),
+        acceptees,
+        "aucun envoi après le budget"
+    );
+}
+
+/// (b') M1 de la P6 : une facture commencée après le budget est écartée **en tête**, avant
+/// son verrou `FOR UPDATE` et son rendu. Preuve : le test tient lui-même le verrou de la
+/// deuxième et de la troisième facture. Si le lot les verrouillait avant de les écarter, il
+/// attendrait la fin de ce verrou (timeout de MariaDB, bien au-delà de la borne ci-dessous)
+/// et ne rendrait pas `skipped` ; le rendu du PDF, lui, vient après ce verrou.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn lot_les_factures_ecartees_ne_sont_ni_verrouillees_ni_rendues(pool: MySqlPool) {
+    use common::faux_serveur_smtp::{FauxServeurSmtp, Reponse, Script};
+    let ids = seed_lot_de_trois(&pool).await;
+    let serveur = FauxServeurSmtp::demarrer(vec![Script {
+        data_fin: Reponse::Apres(
+            ENVOI_LENT_TEST,
+            Box::new(Reponse::ligne("250 2.0.0 Queued")),
+        ),
+        ..Script::default()
+    }])
+    .await;
+    let mailer = smtp_mailer_de_test(
+        serveur.port(),
+        kesh_api::mail::Echeances {
+            lot: BUDGET_LOT_TEST,
+            ..Default::default()
+        },
+    );
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    // Le test tient le verrou de ligne des deux factures qui seront écartées.
+    let mut verrou = pool.begin().await.unwrap();
+    // Une requête par clé primaire : un verrou de ligne seul, sans verrou d'intervalle (un
+    // `IN (…)` verrouillerait aussi l'écart qui précède la première facture).
+    for id in &ids[1..] {
+        sqlx::query("SELECT id FROM invoices WHERE id = ? FOR UPDATE")
+            .bind(id)
+            .fetch_all(&mut *verrou)
+            .await
+            .unwrap();
+    }
+
+    let debut = std::time::Instant::now();
+    let body = lot(&app, &token, &ids).await;
+    let duree = debut.elapsed();
+    verrou.rollback().await.unwrap();
+
+    assert!(
+        duree < Duration::from_secs(15),
+        "le lot a attendu le verrou d'une facture écartée ({duree:?}) : {body}"
+    );
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    let e = echecs(&body);
+    assert_eq!(e.len(), 2, "{body}");
+    assert!(
+        e.iter()
+            .all(|(_, code, skipped)| code == "SMTP_SEND_FAILED" && *skipped),
+        "les deux factures écartées sont `skipped` : {body}"
+    );
+}
+
+/// (c) Un lot sain reste inchangé : trois acceptées, trois enregistrements.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn lot_sain_inchange_avec_un_vrai_smtp(pool: MySqlPool) {
+    use common::faux_serveur_smtp::{FauxServeurSmtp, Script};
+    let ids = seed_lot_de_trois(&pool).await;
+    let serveur = FauxServeurSmtp::demarrer(vec![Script::default()]).await;
+    let mailer = smtp_mailer_de_test(serveur.port(), Default::default());
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let body = lot(&app, &token, &ids).await;
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 3, "{body}");
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+    assert_eq!(serveur.donnees().len(), 3);
+    for id in &ids {
+        assert_eq!(reminder_count(&pool, *id).await, 1);
+    }
 }

@@ -26,6 +26,20 @@ export interface AccountBalance {
 	currency?: string;
 	/** Story 37-4 — solde en devise, signé comme `balance` ; absent hors compte en devise. */
 	balanceCurrency?: string;
+	/** Story 47-3 / 47-4 — sur la ligne d'un **compte miroir** seulement : les comptes dont
+	 *  le solde de sens inverse paraît sur cette ligne. Absent (champ omis du JSON) partout
+	 *  ailleurs ; les vues affichent alors la ligne comme avant. */
+	mirrorOf?: MirrorSource[];
+}
+
+/** Story 47-4 — un compte dont le solde de sens inverse est présenté sous son miroir
+ *  (`MirrorSource` de `kesh-report`). */
+export interface MirrorSource {
+	accountId: number;
+	accountNumber: string;
+	accountName: string;
+	/** Solde brut de la source, signé dans sa nature (donc négatif) — chaîne décimale. */
+	balance: string;
 }
 
 // --- Story 46-2 — bilan et compte de résultat par groupes (contrat de la 46-1) ---
@@ -91,6 +105,10 @@ export interface GroupedRowBase {
 export interface GroupedRow extends GroupedRowBase {
 	balance: string;
 	role?: AccountRole | null;
+	/** Story 47-3 (§ *Recâblage*, point 3) — sur la ligne `account` d'un **compte
+	 *  miroir** seulement, comme `AccountBalance.mirrorOf` sur la ligne à plat ;
+	 *  absent partout ailleurs (et jamais à la balance). */
+	mirrorOf?: MirrorSource[];
 }
 
 /**
@@ -498,6 +516,12 @@ export interface LedgerSection {
 	fiscalYearBreaks: FiscalYearBreak[];
 	/** Nombre de lignes sur la période, **avant pagination**. */
 	lineCount: number;
+	/**
+	 * Story 56-1 (D11, AC-S3) — le décalage appliqué à la section : le rang, compté depuis 0, de sa première
+	 * ligne rendue parmi les `lineCount` lignes de la période (0 à l'export). Toujours rendu par le serveur ;
+	 * facultatif ici pour les réponses simulées d'avant la 56-1 (lu `offset ?? 0`).
+	 */
+	offset?: number;
 	/** Story 37-4 — devise du compte ; absente (avec les champs suivants) pour un compte
 	 *  en devise principale. */
 	currency?: string;
@@ -520,6 +544,11 @@ export interface LedgerQuery {
 	includeZero?: boolean;
 	offset?: number;
 	limit?: number;
+	/**
+	 * Story 56-1 (D11, AC-S1) — l'écriture autour de laquelle le serveur choisit le décalage (un seul compte
+	 * demandé) : la page de 500 lignes porte les 250 lignes d'avant, l'écriture et les suivantes.
+	 */
+	focusEntryId?: number | null;
 }
 
 /**

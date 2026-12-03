@@ -128,7 +128,7 @@ Un lien expiré ou déjà utilisé affiche « lien invalide ou expiré » : cliq
 
 \subsection{Déconnexion}
 
-Ouvrez le \emph{menu utilisateur} (coin supérieur droit, il affiche votre rôle) → \emph{Se déconnecter}. Le jeton de renouvellement \textbf{de cette session} est révoqué ; vos sessions sur d'autres appareils restent ouvertes.
+Ouvrez le \emph{menu utilisateur} (coin supérieur droit, il affiche votre rôle, dans la langue de l'interface) → \emph{Se déconnecter}. Le jeton de renouvellement \textbf{de cette session} est révoqué ; vos sessions sur d'autres appareils restent ouvertes.
 
 \begin{keshtip}
 Si vous utilisez Kesh sur un ordinateur partagé, déconnectez-vous toujours après usage. Le mode \emph{HttpOnly Secure} des cookies de session protège contre certaines attaques, mais ne remplace pas une déconnexion explicite.
@@ -140,24 +140,40 @@ L'interface Kesh est organisée comme suit :
 
 \begin{itemize}
     \item \textbf{Barre latérale gauche} : navigation principale, organisée en trois
-    groupes dépliables — \emph{Quotidien} (accueil, carnet d'adresses, catalogue,
-    facturation, échéancier, avoirs, factures et paiements fournisseurs, import de
-    factures, import bancaire), \emph{Mensuel} (écritures, réconciliation, postes ouverts, rapports)
-    et \emph{Administration} (plan comptable, exercices, comptes et profils
-    bancaires, règles d'affectation, export global, paramètres ; et, pour les
-    administrateurs, utilisateurs, facturation, sauvegarde et restauration).
+    groupes dépliables — \emph{Quotidien}, \emph{Mensuel} et \emph{Administration}.
+    Un seul groupe est déplié à la fois : ouvrir un groupe referme celui qui était
+    ouvert, et un clic sur le groupe ouvert les replie tous. Le groupe de la page où
+    vous êtes s'ouvre de lui-même, et se referme quand vous passez à une page d'un
+    autre groupe. Au premier lancement, seul \emph{Quotidien} est déplié. La
+    recherche dans la page (Ctrl+F) ne déplie pas un groupe replié. Sur une page qui
+    n'est pas une entrée du menu (la fiche d'une facture, la création d'une facture),
+    le menu montre le groupe que vous avez ouvert ou fermé à la main en dernier,
+    \emph{Quotidien} par défaut ; ce choix est mémorisé par le navigateur, mais
+    il cède la place au groupe de la page sur une page du menu.
     \item \textbf{Zone centrale} : contenu de la section active.
     \item \textbf{Barre supérieure} : le logo, sous lequel s'affiche le nom de la
     comptabilité ouverte (tel qu'il est enregistré dans
     \emph{Administration $\rightarrow$ Paramètres} ; le nom complet apparaît au
     survol quand il est coupé), un champ de recherche (à venir) et le
-    \emph{menu utilisateur} (affiche votre rôle ; déconnexion ; pour
+    \emph{menu utilisateur} (affiche votre rôle, dans la langue de l'interface ; déconnexion ; pour
     l'Administrateur seul, bascule du mode Guidé/Expert de l'installation). Le titre de l'onglet du navigateur porte le même nom
     (« Kesh --- \emph{nom} --- \emph{page} »), ce qui permet de distinguer deux
     comptabilités ouvertes dans deux onglets. Corrigé dans \emph{Administration
     $\rightarrow$ Paramètres}, le nom change aussitôt dans cet onglet, et dans les
     autres à leur prochain chargement.
 \end{itemize}
+
+\paragraph{Les liens de compte et le bouton \emph{Retour}.} Sur une écriture, une facture ou un avoir, le
+compte d'une ligne ouvre le \textbf{grand livre} de ce compte, les lignes de la pièce surlignées (hors
+brouillon, qui n'a pas encore d'écriture). Le bouton
+\emph{Retour} du navigateur vous ramène à la page d'où vous êtes parti, avec les \textbf{filtres tenus dans son
+adresse} (liste des écritures, des factures, Rapports\ldots) et à la \textbf{même hauteur} de défilement~;
+\emph{Suivant} fait de même dans l'autre sens. Ce que \emph{Retour} ne rend pas~: un dialogue ouvert au moment
+du clic, ni un filtre qui n'est pas dans l'adresse, sauf les bascules des comptes bancaires
+(\S\ref{sec:comptes-bancaires}). La hauteur est bornée si la page a changé de longueur entre-temps, et une page qui se
+vide le temps de recharger ses données peut ne pas la retrouver. Un geste de votre part (molette, touche,
+clic) pendant le rechargement l'emporte~: la page reste où vous l'avez mise. Au grand livre, la ligne
+surlignée prime sur la hauteur mémorisée. Après un \textbf{rechargement} de la page, la hauteur est perdue.
 
 \subsection{Choix de la langue}
 
@@ -239,14 +255,14 @@ Dès que vous avez choisi la langue comptable, Kesh met en place le plan comptab
 \begin{itemize}
     \item après l'étape du compte bancaire (\emph{Enregistrer} ou \emph{Configurer plus tard}), l'écran «~Configuration en cours…~» s'affiche pendant que Kesh met en place les réglages de facturation, les taux de TVA et le premier exercice~; ne fermez pas la page~;
     \item vient ensuite la page \textbf{«~Configuration terminée~»}, qui rappelle ce qui a été créé --- la société, le plan comptable (type d'organisation et langue comptable), l'exercice et ses dates, le compte bancaire s'il a été saisi (nom de la banque et description, jamais l'IBAN) --- et ce qui reste à faire~: désigner les comptes de TVA si vous êtes assujetti, ajouter le compte bancaire si vous l'avez passé. Le bouton \emph{Commencer} ouvre Kesh~; si le récapitulatif ne peut pas être lu, une ligne le dit, et \emph{Commencer} reste disponible~;
-    \item si la mise en place échoue, son motif reste affiché, avec \emph{Réessayer}~; aucune page vide, aucun rechargement nécessaire~; quand le motif nomme un réglage de facturation en défaut, un lien ouvre \emph{Administration} → \emph{Facturation}. Les dates du premier exercice restent affichées sous le motif, et modifiables~: \emph{Réessayer} --- ou la touche Entrée dans un champ de date --- crée l'exercice aux dates affichées, et reste désactivé, avec le motif, tant qu'elles ne conviennent pas~;
+    \item si la mise en place échoue, son motif reste affiché --- \textbf{il peut être rédigé en français quelle que soit la langue de l'interface} (\#710) ---, avec \emph{Réessayer}~; aucune page vide, aucun rechargement nécessaire~; quand le motif nomme un réglage de facturation en défaut, un lien ouvre \emph{Administration} → \emph{Facturation}. Les dates du premier exercice restent affichées sous le motif, et modifiables~: \emph{Réessayer} --- ou la touche Entrée dans un champ de date --- crée l'exercice aux dates affichées, et reste désactivé, avec le motif, tant qu'elles ne conviennent pas~;
     \item si vous rechargez la page ou revenez à l'assistant avant la fin de la mise en place, il affiche «~Configuration incomplète : terminez-la avant d'utiliser Kesh.~» et \emph{Terminer la configuration}, qui la reprend --- il ne la relance jamais de lui-même~; les dates du premier exercice choisies sont de nouveau affichées au-dessus du bouton, et modifiables, et \emph{Terminer la configuration} crée l'exercice aux dates affichées --- c'est le cas aussi quand vous revenez après avoir suivi le lien vers \emph{Administration} → \emph{Facturation}. Kesh garde ces dates pour l'onglet du navigateur~: dans un autre onglet, ou si le navigateur ne conserve rien (navigation privée stricte, stockage bloqué), ce sont les dates proposées (l'année civile en cours) qui s'affichent --- vérifiez-les avant de terminer. Dans l'application, une bannière porte la même phrase tant que la configuration n'est pas terminée. Rechargée une fois la configuration terminée, la page de l'assistant montre de nouveau la page «~Configuration terminée~»~;
     \item en mode démonstration, «~Chargement des données de démonstration…~» s'affiche pendant leur chargement, puis Kesh s'ouvre.
 \end{itemize}
 
 Vous êtes alors prêt à saisir vos premières écritures.
 
-Les comptes de TVA ne sont pas désignés d'office~: un assujetti les désigne dans \emph{Administration} → \emph{Facturation} (TVA due, impôt préalable, décompte) avant sa première facture avec TVA, sans quoi la validation est refusée («~Configuration incomplète : configurez les paramètres de facturation avant de valider.~»).
+Les comptes de TVA ne sont pas désignés d'office~: un assujetti les désigne dans \emph{Administration} → \emph{Facturation} (TVA due, impôt préalable, décompte) avant sa première facture avec TVA, sans quoi la validation est refusée («~Configuration incomplète : configurez les paramètres de facturation avant de valider.~»). Sur cette page, une icône «~Grand livre~» à côté de chacun des trois comptes de TVA ouvre son grand livre sur l'exercice en cours (le compte affiché, enregistré ou non)~; elle n'apparaît pas tant qu'aucun compte n'est choisi. Un réglage modifié et non enregistré, sur n'importe quel champ de la page, retient tout départ par le dialogue «~Vous avez des modifications non enregistrées~» (\emph{Rester sur la page}, par défaut, ou \emph{Quitter sans enregistrer})~; enregistré, ou remis à sa valeur, il ne retient plus rien. Une déconnexion n'est jamais retenue~: la saisie est perdue.
 
 \begin{keshnote}
 Vous pourrez à tout moment ajouter ou modifier vos comptes bancaires après l'onboarding (\emph{Administration} → \emph{Comptes bancaires}) et adapter votre plan comptable (cf. section \emph{Plan comptable}).
@@ -317,7 +333,12 @@ porte tous, et les chiffres. Un mois peut être négatif : sa barre part sous l'
     \item Kesh ne passe aucune écriture de clôture : il n'y a rien à écarter à ce titre.
 \end{itemize}
 Le total des barres \textbf{égale le compte de résultat} de l'exercice : c'est ce qui permet
-de les recouper. Le grand livre d'un poste ou les écritures d'un mois peuvent en revanche
+de les recouper. Une exception : un compte de produits ou de charges qui a un \textbf{compte miroir}
+(\S\ref{sec:rapports-miroirs}) \emph{et} dont le solde est de sens inverse. L'accueil lit
+les soldes réels ; le compte de résultat présente ce solde sous le miroir, si bien que ses
+totaux des produits et des charges dépassent alors ceux des barres du même montant ; le
+\textbf{résultat net} reste le même. Un compte miroir dont le compte d'origine garde un solde de
+sens normal ne change rien. Le grand livre d'un poste ou les écritures d'un mois peuvent en revanche
 montrer des lignes que le graphique n'a pas retenues : les deux écritures d'une paire écartée,
 dont la somme est nulle.
 
@@ -440,6 +461,8 @@ Le plan comptable est la colonne vertébrale de votre comptabilité. Kesh fourni
 
 \keshscreenshot{plan-comptable.png}{Plan comptable PME affiché par classes hiérarchiques.}  % TODO capture: page plan comptable
 
+Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{grand livre}, sur l'exercice en cours --- ou, si aucun exercice ne contient la date du jour, sur le plus récent ---, y compris pour un compte archivé ou non imputable, dont le grand livre peut être vide. Le \emph{Retour} du navigateur ramène au plan comptable, la case \emph{Afficher les archivés} telle que vous l'aviez mise, et à la même hauteur~; un rechargement de la page garde aussi la case.
+
 \begin{itemize}
     \item Classe 1 : Actifs (1000 Caisse, 1020 Banque, 1100 Débiteurs, 1171 Impôt préalable, etc.).
     \item Classe 2 : Passifs (2000 Créanciers, 2200 TVA due, 2800 Capital social, etc.).
@@ -458,9 +481,10 @@ Le plan comptable est la colonne vertébrale de votre comptabilité. Kesh fourni
     \item \textbf{Numéro} : par exemple 1020.1 pour un sous-compte de la banque.
     \item \textbf{Nom} : par exemple « UBS compte courant ».
     \item \textbf{Type} : Actif, Passif, Produit ou Charge.
-    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
+    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Depuis la version~0.22.0, ne reçoit pas non plus de sous-compte un compte qui \textbf{porte des écritures} --- son solde ne se corrigerait plus ---, ni un compte que la \textbf{facturation} emploie : désigné dans \emph{Administration} → \emph{Facturation} (créance, produit, TVA, créanciers, arrondi, escompte, frais bancaires, pertes) ou compte de produit d'un \textbf{article} --- devenu compte de regroupement, il ne serait plus imputable, et la validation des factures ou des règlements qui l'emploient serait refusée. Le message nomme le réglage ou l'article ; désignez-y d'abord un autre compte, ou choisissez un autre parent (\S\ref{sec:reorganiser-plan}). Le champ ne propose pas les comptes qui portent des écritures. Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
     \item \textbf{Rôle} : fonction du compte dans l'application (\emph{Créances clients}, \emph{TVA due}, \emph{Capital}, \emph{Résultat de l'exercice}\ldots) ou \emph{Aucun}. Voir la section \emph{Rôles des comptes} ci-dessous.
     \item \textbf{Postable} : décocher pour un compte de regroupement (compte titre) sur lequel on ne saisit pas d'écriture.
+    \item \textbf{Compte miroir} : \emph{Aucun}, ou le compte de présentation sur lequel le solde de ce compte paraîtra s'il est de sens inverse (\S\ref{sec:compte-miroir}).
 \end{itemize}
 
 Aucune case du plan comptable ne fait d'un compte un compte bancaire. Le compte bancaire se
@@ -478,7 +502,7 @@ l'exige (\S\ref{sec:import-dans-kesh}).
 
 On modifie un compte actif par le bouton crayon de sa ligne (\emph{Modifier le compte}), présent pour
 les rôles Comptable et Administrateur ; aucune ligne du plan ne s'ouvre d'un clic. Vous pouvez modifier le \textbf{nom}, le \textbf{rôle},
-l'indicateur \textbf{postable} et le \textbf{compte parent}. Le \textbf{numéro} n'est jamais modifiable après la création
+l'indicateur \textbf{postable}, le \textbf{compte parent} et le \textbf{compte miroir} (\S\ref{sec:compte-miroir}). Le \textbf{numéro} n'est jamais modifiable après la création
 (pour préserver le journal d'audit). Le \textbf{type} se modifie librement tant que le compte ne porte aucune écriture ; au-delà, Kesh vous avertit avant de le laisser faire (voir ci-dessous).
 
 \paragraph{Ranger un compte sous un autre.} Le champ \textbf{Compte parent (optionnel)} range le
@@ -491,9 +515,11 @@ L'ancien parent garde son état, et redevient postable si vous cochez \textbf{Po
 qu'il n'a plus de sous-compte actif. Le champ ne propose ni le compte lui-même, ni ses
 sous-comptes (un compte ne se range pas sous lui-même), ni les comptes qui portent des écritures.
 Kesh refuse aussi, comme à la création, un parent archivé et un compte de différence de change,
-et le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte
-PayPal, Wise ou Stripe), qui reçoit des écritures automatiques --- le message dit lequel. (À la \emph{création} d'un compte, un parent qui porte des écritures
-est encore accepté~: créez plutôt vos comptes de groupe sans écriture.)
+le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte
+PayPal, Wise ou Stripe), qui reçoit des écritures automatiques, et --- depuis la version~0.22.0
+--- un compte désigné dans \emph{Administration} → \emph{Facturation} ou compte de produit d'un
+article, qui doit rester imputable~; le message dit lequel. Depuis la version~0.22.0, la
+\emph{création} d'un compte refuse elle aussi un parent qui porte des écritures. Pour restructurer autour d'un tel compte, voir \S\ref{sec:reorganiser-plan}.
 
 \begin{keshwarning}
 \textbf{Changer le type d'un compte qui porte des écritures reclasse tout son historique.} Le type — Actif, Passif, Produit, Charge — ne décrit pas seulement le compte : c'est lui qui décide dans quel état ses montants apparaissent. Les rapports le lisent \textbf{au moment où vous les demandez}, jamais au moment où l'écriture a été passée.
@@ -509,6 +535,29 @@ C'est pourquoi Kesh \textbf{refuse le changement au premier essai} et vous indiq
 
 \paragraph{Un compte lié à un compte bancaire ou à une carte.} Un compte du plan lié à un compte bancaire \textbf{non archivé} ne change pas de type vers un type que ce lien n'admet plus : un compte bancaire se lie à un actif ou à un passif, une carte de crédit à un \textbf{passif} seulement (\S\ref{sec:carte-credit}). Le refus nomme le compte bancaire (\texttt{ACCOUNT\_LINKED\_\allowbreak TO\_BANK\_ACCOUNT}) et aucune confirmation ne le lève : changez d'abord le compte lié du compte bancaire, sur la page \emph{Comptes bancaires}. Un compte lié à un compte bancaire \textbf{archivé} se retype comme les autres.
 
+\paragraph{Un compte qui a un compte miroir.} Un compte ne se retype pas vers un type qui le mettrait du même côté du rapport que son compte miroir : le refus s'affiche sous le champ \textbf{Compte miroir}. Choisissez \emph{Aucun} dans ce champ en même temps que le nouveau type (\S\ref{sec:compte-miroir}).
+
+\subsection{Compte miroir}\label{sec:compte-miroir}
+
+Un compte dont le solde change de sens --- une banque à découvert, une créance sociale devenue une dette, des gains de change que les pertes dépassent --- paraît dans les rapports \textbf{du mauvais côté}, avec un montant négatif. Le \textbf{compte miroir} règle cette présentation : vous désignez, pour ce compte, un compte de présentation de l'autre côté du même rapport, et son solde, quand il est de sens inverse, y paraît --- dans le bilan, comme le prévoit sa présentation (art.~959a CO), ou dans le compte de résultat. \textbf{Aucune écriture n'est passée et rien n'est compensé} : le compte garde ses écritures et son solde, que la balance de vérification et le grand livre montrent tels quels ; ce que montrent les rapports est décrit au \S\ref{sec:rapports-miroirs}. (Les avertissements sur la structure du bilan et du compte de résultat, au chapitre des rapports, restent valables.)
+
+\paragraph{Créer le compte de présentation, puis le choisir.} Le compte miroir est un compte \textbf{de présentation} : créez-le par \emph{Nouveau compte}, \textbf{Postable} décoché, \textbf{sans rôle} et \textbf{sans compte parent}, de l'autre côté du compte qu'il complète (un passif pour un actif et inversement, une charge pour un produit et inversement). Ne lui donnez pas de compte parent : un compte qui reçoit un premier sous-compte devient non postable, si bien que 6900.1 créé sous 6900 Charges financières rendrait 6900 non postable --- l'inverse de l'exemple de l'\emph{Ajout d'un compte}, qui pose un parent. Ouvrez ensuite le compte à compléter par \emph{Modifier le compte} (ou choisissez son miroir dès sa création) : le champ \textbf{Compte miroir}, en dernier, ne propose que les comptes qui conviennent --- actifs, de l'autre côté du type choisi, non postables, sans rôle, sans miroir eux-mêmes et \textbf{sans sous-compte} (un compte de groupe n'est jamais un compte miroir) ; Kesh refuse au moment d'enregistrer un compte qui porte des écritures, un compte de fonds propres qui désignerait un miroir, ou --- en modifiant le \textbf{type} d'un compte --- un retypage qui le mettrait du même côté du rapport que son miroir ; le message s'affiche sous le champ. Pour retyper un tel compte, choisissez \emph{Aucun} dans le champ \textbf{Compte miroir} \textbf{en même temps} que le nouveau type, puis désignez un compte de l'autre côté si vous le souhaitez. \emph{Aucun} retire le lien.
+
+Exemples, sur le plan PME livré (les comptes de présentation sont à créer, sans compte parent) :
+\begin{itemize}
+    \item 1020 Banque, à découvert : son miroir est 2100.1 « Découvert bancaire » (passif, non postable) ;
+    \item 2270 AVS/AI/APG, quand les acomptes dépassent la dette : son miroir est 1040.1 « Créances AVS/AI/APG » (actif, non postable) ;
+    \item 6950.1 « Gains de change » (produit, postable, à créer), quand les pertes l'emportent : son miroir est 6900.1 « Pertes de change » (charge, non postable).
+\end{itemize}
+En multi-devises, désignez 6950.1 comme compte des gains \textbf{et} des pertes de change : un compte non postable comme 6900.1 ne peut pas être un compte de différence de change.
+
+\paragraph{Plusieurs comptes, un seul miroir.} Plusieurs comptes peuvent partager le même compte miroir --- par exemple plusieurs comptes bancaires et un seul compte de découvert. Quand vous ouvrez un compte miroir, le dialogue ne montre pas de champ \textbf{Compte miroir} mais une phrase : «~Ce compte est le compte miroir de 1020.~» --- un compte miroir n'a pas lui-même de miroir. La phrase nomme les comptes que le plan \textbf{affiché} contient : si les seuls comptes qui le désignent sont archivés et que \emph{Afficher les archivés} est décoché, le champ \textbf{Compte miroir} paraît à la place, et Kesh refuse alors, au moment d'enregistrer, ce que la règle ci-dessus interdit.
+
+\paragraph{Ce qui est refusé tant qu'un compte est miroir.} Tant qu'au moins un compte le désigne, un compte miroir n'accepte \textbf{aucune écriture} (il est non postable), \textbf{ne redevient pas postable}, \textbf{ne change pas de type}, \textbf{ne reçoit pas de rôle}, \textbf{ne reçoit pas de sous-compte} (ni à la création d'un compte sous lui, ni en changeant le parent d'un compte, ni par \emph{Créer des groupes}) et \textbf{ne s'archive pas} (voir \emph{Suppression d'un compte}) ; le message nomme les comptes qui le désignent. Retirez d'abord le lien (\emph{Aucun}) sur chacun d'eux.
+
+\begin{keshwarning}
+\textbf{Ne choisissez pas comme miroir un compte que les réglages de facturation, un article ou une règle de rapprochement désignent.} Un compte miroir est non postable : le flux qui l'emploierait --- une facture, une facture fournisseur, un rapprochement --- serait refusé, et le message nommerait le compte. Désignez d'abord un autre compte dans ces réglages.
+\end{keshwarning}
 \subsection{Créer des groupes d'après les numéros}\label{sec:creer-groupes}
 
 Pour structurer un plan existant --- une banque par groupe, puis les liquidités ---, le bouton
@@ -548,6 +597,13 @@ trois zones. \textbf{Rien n'est créé ni déplacé avant votre confirmation.}
     le signale par une erreur qui nomme le compte bancaire, et ne les offre pas comme parent ; Kesh
     le refuse aussi à la confirmation, et quand on y range un compte dessous, à la création d'un
     compte comme à \emph{Modifier le compte}. Ranger ces comptes \emph{dans} un groupe reste possible : ils restent imputables.
+    De même, depuis la version~0.22.0, un compte désigné dans \emph{Administration} →
+    \emph{Facturation} ou compte de produit d'un article ne devient pas groupe~: la page ne le
+    signale pas d'avance, Kesh le refuse à la confirmation, avec un message qui nomme le réglage ou
+    l'article~; rangé \emph{dans} un groupe, il reste imputable.
+    \textbf{Un compte miroir ne devient jamais un groupe} non plus (\S\ref{sec:compte-miroir}) : ni groupe réutilisé, ni
+    parent d'un groupe créé ; la page le signale par une erreur qui nomme les comptes qui le désignent, et ne l'offre
+    pas comme parent.
     Un groupe ne réunit que des comptes \textbf{d'un même type} : des types mêlés sont refusés ;
     décochez les comptes d'un type pour lever le refus. Kesh signale aussi, sans bloquer, des devises
     mêlées (le groupe s'affiche en CHF), les comptes de même préfixe non cochés et deux banques
@@ -590,11 +646,59 @@ groupe ne se range pas dans la même confirmation que ses comptes («~un niveau 
 Déplacer un groupe existant reste un geste de \emph{Modifier le compte}
 (\S\ref{sec:modification-compte}). Cette fonction n'est pas ouverte aux clés d'API.
 
-\subsection{Suppression d'un compte}
+\subsection{Réorganiser le plan comptable}\label{sec:reorganiser-plan}
+
+Deux règles bornent la réorganisation d'un plan qui sert déjà. Le \textbf{numéro} d'un compte ne
+se modifie pas après sa création (\S\ref{sec:modification-compte})~: renuméroter, c'est créer un
+compte neuf. Et \textbf{un compte de regroupement ne porte pas d'écritures}~: on ne peut pas
+désigner comme parent un compte qui en a, \textbf{même si son solde est nul} --- ses écritures y
+resteraient, sur un compte non imputable où plus rien ne les corrigerait. Kesh refuse un tel
+parent à la création d'un compte, par \emph{Modifier le compte}, à la réactivation d'un
+sous-compte et à la confirmation de \emph{Créer des groupes} (\texttt{ACCOUNT\_\allowbreak
+PARENT\_\allowbreak HAS\_\allowbreak ENTRIES})~; le message renvoie à cette section. Pour un
+compte d'actif ou de passif en devise, le refus est \texttt{ACCOUNT\_\allowbreak FOREIGN\_\allowbreak
+PARENT\_\allowbreak HAS\_\allowbreak ENTRIES} (\S\ref{sec:devise-compte}).
+Le compte d'un compte bancaire a sa propre règle (\S\ref{sec:ajout-compte})~: il ne se remplace
+pas ainsi, on range plutôt ce compte et ses voisins sous un groupe.
+
+On ne transforme donc pas l'ancien compte en groupe~: on le remplace, en trois temps.
+
+\begin{enumerate}
+    \item \textbf{Créer les nouveaux comptes} (\S\ref{sec:ajout-compte})~: le compte de groupe,
+    sans écriture, puis les comptes imputables, avec ce groupe pour parent. Par exemple, pour
+    scinder 6500 \emph{Administration}, qui porte des écritures, créez le groupe 650
+    \emph{Administration}, puis 650.1 \emph{Fournitures de bureau} et 650.2 \emph{Frais de port}
+    rangés sous 650.
+    \item \textbf{Reporter le solde} par une \textbf{écriture de reclassement}
+    (\emph{Mensuel} → \emph{Écritures} → \emph{Nouvelle écriture}), datée dans un exercice ouvert
+    et hors de toute période verrouillée (\S\ref{sec:verrou-periode})~: elle solde l'ancien compte
+    et porte le montant sur le ou les nouveaux comptes, en autant de lignes qu'il le faut. Pour
+    un solde débiteur de 1\,200.-- sur 6500~: 650.1 au débit, 6500 au crédit, 1\,200.--. Le grand
+    livre de l'ancien compte (\S\ref{sec:grand-livre}) donne le solde à reporter --- pour un
+    compte de charge ou de produit, celui de l'exercice en cours. Les écritures passées restent
+    sur l'ancien compte~: l'historique ne se réécrit pas.
+    \item \textbf{Archiver l'ancien compte} (\S\ref{sec:suppression-compte})~: il n'est plus
+    proposé à la saisie et reste visible dans les écritures historiques. Kesh ne vérifie pas
+    que son solde est nul~: contrôlez-le au grand livre avant d'archiver. S'il portait un rôle
+    unique (\emph{Créances clients}, \emph{TVA due}\ldots), attribuez ce rôle au nouveau compte
+    \emph{après} l'archivage~: un rôle unique n'est porté que par un seul compte actif.
+\end{enumerate}
+
+\paragraph{Un compte désigné par la facturation.} Un compte désigné dans \emph{Administration} →
+\emph{Facturation}, ou compte de produit d'un article du \emph{Catalogue}, doit rester imputable~:
+il ne devient pas parent, même sans écriture (\texttt{ACCOUNT\_\allowbreak PARENT\_\allowbreak
+DESIGNATED}~; le message nomme le réglage ou l'article et renvoie lui aussi à cette section).
+\textbf{On change d'abord la désignation, puis on restructure}~: désignez un autre compte dans le
+réglage, ou changez le compte de produit de l'article, puis suivez la marche ci-dessus --- ou,
+si l'ancien compte ne porte aucune écriture, choisissez-le directement comme parent.
+
+\subsection{Suppression d'un compte}\label{sec:suppression-compte}
 
 Un compte ne peut être supprimé que s'il n'a aucune écriture ni sous-compte. Sinon, vous pouvez l'\textbf{archiver} (le compte reste visible dans les écritures historiques mais n'est plus proposé à la saisie).
 
-Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
+Pour retrouver un compte archivé, cocher \emph{Afficher les archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Depuis la version~0.22.0, elle est aussi refusée, comme la création d'un sous-compte, si son compte parent --- repassé imputable pendant l'archivage --- \textbf{porte des écritures}, en CHF compris, ou s'il est \textbf{désigné dans \emph{Administration} → \emph{Facturation}} ou compte de produit d'un \textbf{article}~; le sous-compte reste archivé, et le message nomme le compte parent et ce qui le retient. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
+
+\paragraph{Archiver un compte miroir.} Un compte qui est le compte miroir d'au moins un compte ne s'archive pas : le dialogue d'archivage le dit, nomme les comptes qui le désignent, et ne propose que \emph{Annuler}. Retirez d'abord le lien sur chacun d'eux (\emph{Modifier le compte}, \textbf{Compte miroir} : \emph{Aucun}), puis archivez. Si l'un de ces comptes est \textbf{archivé}, il ne se modifie pas : le message vous dit de le \textbf{réactiver} d'abord (\emph{Afficher les archivés}, \textbf{Réactiver}), puis de retirer son lien, avant d'archiver le compte miroir.
 
 \label{sec:plan-comptable-archivage}
 
@@ -682,7 +786,7 @@ Pour chaque ligne :
 
 \begin{itemize}
     \item \textbf{Compte} : sélection dans le plan comptable.
-    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». L'assistant TVA achat applique la même règle à son montant HT, avec les mêmes messages, et signale en outre un montant HT qui s'arrondit à 0.00 au centime.
+    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. L'assistant TVA achat applique la même règle à son montant HT, avec les mêmes messages, et signale en outre un montant HT qui s'arrondit à 0.00 au centime.
     \item \textbf{Description ligne} : précision supplémentaire (optionnel).
 \end{itemize}
 
@@ -727,6 +831,10 @@ d'état « brouillon » : il n'y a rien à valider, et une écriture apparaît d
 dès son enregistrement. Elle reste \textbf{modifiable} --- et \textbf{supprimable} ---
 tant que son exercice est ouvert, dans le cadre décrit ci-dessous --- sauf si l'une de ses
 lignes est \textbf{lettrée}~: délettrez-la d'abord (\S\ref{sec:lettrage}).
+
+Sur la fiche d'une écriture, le compte de chaque ligne est un \textbf{lien}~: il ouvre le grand livre de ce
+compte sur l'exercice de l'écriture, les lignes de cette écriture \textbf{surlignées}~; le \emph{Retour} du navigateur vous
+ramène à la fiche, à la même hauteur.
 
 \subsection{Modifier ou supprimer une écriture}\label{sec:modifier-ecriture}
 
@@ -1057,6 +1165,15 @@ exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne 
     \item Statut (brouillon / validée / annulée).
 \end{itemize}
 
+\textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
+fiche, comme la flèche en fin de ligne~; la fiche s'ouvre en lecture, avec son bouton \emph{Modifier} pour
+qui peut écrire. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
+le suit~: elle ouvre le grand livre de ce compte, sur la période des deux dates du filtre si elles sont
+posées toutes deux et dans l'ordre. Sinon --- une seule date posée, aucune, ou \textbf{deux dates
+inversées}, la fin avant le début --- elle l'ouvre sur l'exercice en cours, celui qui contient la date
+du jour, ou à défaut le plus récent~; sans aucun exercice, ou si les exercices ne peuvent être lus, l'icône n'est pas affichée. Le
+\emph{Retour} du navigateur ramène à la liste filtrée.
+
 \textbf{Taper une date dans un filtre.} Depuis la version~0.17.5, ici comme dans la liste des
 factures, l'échéancier et le journal d'audit, un filtre de date ne s'applique qu'une fois la date
 complète, année comprise~: pendant la frappe, la liste garde son
@@ -1105,7 +1222,7 @@ Le panneau ne bloque rien par lui-même~: \textbf{deux contrôles}, marqués \em
     \item[Écritures incohérentes] Des écritures déséquilibrées, à moins de deux lignes, datées hors de leur exercice, ou appartenant à un autre exercice mais datées dans celui-ci. Chaque écriture listée mène à sa fiche.
     \item[Exercice suivant] Aucun exercice ne suit celui-ci~: créez-le pour y passer les écritures de l'année qui vient --- et pour contre-passer vos transitoires au début de cet exercice (\S\ref{sec:transitoires}). Bouton~: \emph{Créer l'exercice suivant}, qui ouvre la création d'un exercice (administrateur et comptable).
     \item[Factures fournisseur en brouillon] Depuis la version~0.17.0~: des factures fournisseur datées dans l'exercice sont restées en \textbf{brouillon}~: jamais validées, leur achat n'est pas en comptabilité (\S\ref{sec:brouillon-fournisseur}). Le panneau nomme les \textbf{vingt premiers} brouillons, par leur numéro interne pour un brouillon qui en a gardé un (\S\ref{sec:numero-interne-fournisseur}), chacun menant à sa fiche, et dit «~… et N autres~» au-delà~; le lien \emph{Ouvrir les brouillons de factures fournisseurs} ouvre la liste des factures fournisseurs \textbf{filtrée sur les brouillons, de tous les exercices} (depuis la version~0.17.2)~: son compte peut donc dépasser celui du contrôle, qui ne compte que les brouillons datés dans l'exercice.
-    \item[Comptes en devise à réévaluer] Depuis la version~0.19.0, exercice multi-devises seulement~: un compte de bilan en devise a, au cours de clôture retenu par la société, un \textbf{écart} non nul --- il n'est pas (ou plus) réévalué ---, ou sa devise n'a \textbf{pas de cours de clôture} alors qu'il porte un solde. Ce contrôle \textbf{bloque}~: le bouton \emph{Clôturer} est désactivé, et la clôture refuse. Le panneau nomme les comptes concernés et, pour un comptable ou un administrateur, \textbf{montre directement l'aperçu} de la réévaluation (\S\ref{sec:reevaluation-devises})~; son bouton \emph{Réévaluer} passe les écritures montrées, puis le panneau relit les contrôles. Un compte \textbf{archivé} à écart non nul compte aussi~: réactivez-le pour le réévaluer. Il en va de même d'un compte rendu \textbf{non imputable} qui porte encore un solde~: l'aperçu le montre sans case à cocher, la clôture le compte~; rendez-le imputable pour le réévaluer. (Un compte en devise mouvementé ne reçoit pas de sous-compte, \S\ref{sec:devise-compte}~: il ne devient donc pas non imputable par ce chemin, d'où il ne pourrait plus revenir.) Un compte que vous ne réévaluez pas (poste non monétaire) bloque la clôture tant que son écart n'est pas nul~: tenez un tel poste sur un compte \textbf{en CHF}.
+    \item[Comptes en devise à réévaluer] Depuis la version~0.19.0, exercice multi-devises seulement~: un compte de bilan en devise a, au cours de clôture retenu par la société, un \textbf{écart} non nul --- il n'est pas (ou plus) réévalué ---, ou sa devise n'a \textbf{pas de cours de clôture} alors qu'il porte un solde. Ce contrôle \textbf{bloque}~: le bouton \emph{Clôturer} est désactivé, et la clôture refuse. Le panneau nomme les comptes concernés --- le numéro et le nom de chacun ouvrent son grand livre sur l'exercice contrôlé~; le lien ferme le panneau, que le \emph{Retour} du navigateur ne rouvre pas --- et, pour un comptable ou un administrateur, \textbf{montre directement l'aperçu} de la réévaluation (\S\ref{sec:reevaluation-devises})~; son bouton \emph{Réévaluer} passe les écritures montrées, puis le panneau relit les contrôles. Un compte \textbf{archivé} à écart non nul compte aussi~: réactivez-le pour le réévaluer. Il en va de même d'un compte rendu \textbf{non imputable} qui porte encore un solde~: l'aperçu le montre sans case à cocher, la clôture le compte~; rendez-le imputable pour le réévaluer. (Un compte en devise mouvementé ne reçoit pas de sous-compte, \S\ref{sec:devise-compte}~: il ne devient donc pas non imputable par ce chemin, d'où il ne pourrait plus revenir.) Un compte que vous ne réévaluez pas (poste non monétaire) bloque la clôture tant que son écart n'est pas nul~: tenez un tel poste sur un compte \textbf{en CHF}.
 \end{description}
 
 \keshscreenshot{rd-controle-cloture.png}{Préparer la clôture : le contrôle bloquant « Comptes en devise à réévaluer » et son aperçu.}
@@ -1249,6 +1366,8 @@ Cette section décrit le réglage, les comptes qu'il demande, le mode des exerci
 \end{itemize}
 
 \paragraph{Le compte de conversion.} Une conversion d'une devise dans une autre (des euros changés en dollars) passera par lui, en deux écritures, après lesquelles il \textbf{revient à zéro}. C'est un compte de \textbf{bilan} (actif ou passif), en CHF, imputable et actif~; il ne peut donc pas être le compte de gains ou de pertes. Aucun plan livré n'en a~: créez-le, par exemple un actif nommé «~Transferts de fonds~», rattaché au groupe 10 \emph{Actifs circulants}. Un solde qui y reste signale une conversion inachevée.
+
+\paragraph{Le grand livre d'un compte de change.} À côté de chacun des trois sélecteurs, une icône «~Grand livre~» ouvre le grand livre du compte qu'affiche le sélecteur, enregistré ou non, sur l'exercice en cours~; elle est offerte à tous les rôles, le sélecteur fût-il en lecture seule, et n'apparaît pas tant qu'aucun compte n'est choisi. Sur la page \emph{Paramètres}, une saisie modifiée et non enregistrée --- un compte de change, un bloc de la société en cours de modification, la durée de session, une date ou un motif du verrou de période --- retient tout départ de la page (l'icône, un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut, garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Remise à sa valeur, ou enregistrée, elle ne retient plus rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
 
 \paragraph{Changer de compte.} Les contrôles ne portent que sur le compte que vous \textbf{changez}~: un compte resté en place, devenu invalide entre-temps, n'empêche pas d'enregistrer l'autre. Un refus nomme le compte et le motif --- introuvable, archivé, non imputable, mauvais type, tenu en devise, compte de chiffre d'affaires.
 
@@ -1412,7 +1531,7 @@ L'exercice peut avoir n'importe quelle durée~: c'est toujours le dernier jour, 
 
 Le champ du cours d'une devise qui a un cours se modifie~: le cours modifié vaut \textbf{pour cette passation seulement} (source «~manuel~» à l'audit), il n'écrit aucun cours saisi~; le cours retenu par la société reste affiché sous le champ. \keshAttention\ \emph{La clôture vérifie au cours retenu par la société~: une réévaluation passée à un autre cours laisse le contrôle de clôture en attention. Pour clôturer à ce cours, saisissez-le à l'écran} Cours de change \emph{--- ou, s'il est le cours publié du jour de clôture, récupérez-le~; la passation suivante n'ajoute alors que le résidu.}
 
-\paragraph{L'aperçu.} Une ligne par compte~: numéro et nom (lien vers son grand livre), solde en devise, CHF actuel, cours, CHF cible, \textbf{réévaluations déjà passées} dans l'exercice (leur valeur cumulée et des liens vers leurs écritures), \textbf{nouvelle valeur cumulée} et écart~; puis l'écriture prévue et sa contrepartie --- les comptes de différence \textbf{propres} du compte s'il en a (\S\ref{sec:multi-devises-comptes}), sinon ceux de la société (\emph{comptes propres} ou \emph{réglage de la société}). Les totaux des gains et des pertes suivent. Chaque compte se coche ou se décoche~; un compte archivé est grisé. Ce que la passation refuserait (exercice antérieur ouvert, période verrouillée, compte de différence invalide) s'affiche sous le tableau, et \emph{Passer les écritures} reste désactivé.
+\paragraph{L'aperçu.} Une ligne par compte~: numéro et nom (lien vers son grand livre), solde en devise, CHF actuel, cours, CHF cible, \textbf{réévaluations déjà passées} dans l'exercice (leur valeur cumulée et des liens vers leurs écritures), \textbf{nouvelle valeur cumulée} et écart~; puis l'écriture prévue et sa contrepartie --- les comptes de différence \textbf{propres} du compte s'il en a (\S\ref{sec:multi-devises-comptes}), sinon ceux de la société (\emph{comptes propres} ou \emph{réglage de la société}). Les totaux des gains et des pertes suivent. Chaque compte se coche ou se décoche~; un compte archivé est grisé. Ce que la passation refuserait (exercice antérieur ouvert, période verrouillée, compte de différence invalide) s'affiche sous le tableau, et \emph{Passer les écritures} reste désactivé. Des cours ou des cases \textbf{modifiés} et non passés retiennent tout départ de la page --- le lien d'un compte vers son grand livre, le menu, le \emph{Retour} du navigateur --- par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie et la réévaluation ouverte~; \emph{Quitter sans enregistrer} part sans elle. Un cours \textbf{effacé} compte comme modifié~: il retient lui aussi, la relecture de l'aperçu ne le remplit pas, et \emph{Passer les écritures} reste désactivé tant qu'un compte coché a son cours vide, ce que dit un avis sous le champ --- retapez un cours, décochez le compte, ou, si \emph{Récupérer le cours du \ldots} est proposé (cours du jour de clôture remplacé par le cours mensuel), récupérez-le~: il remplit le champ vide. Remis à leurs valeurs, ou la réévaluation passée, ils ne retiennent plus rien. Fermer la réévaluation par son bouton \emph{Fermer} n'est pas retenu~: les cours saisis sont alors perdus.
 
 \keshscreenshot{rd-reevaluation-apercu.png}{Réévaluer les devises : cours de clôture proposé, solde en devise, CHF actuel et cible, écart et écriture prévue.}
 
@@ -1609,7 +1728,7 @@ dans la recherche. La forme imprimée sur les documents officiels,
 \keshscreenshot{facture-nouvelle.png}{Création d'une facture multi-lignes avec sélection du client.}  % TODO capture: form nouvelle facture
 
 \begin{itemize}
-    \item \textbf{Client} : se choisit \textbf{dans la liste} du carnet d'adresses, que la frappe filtre~: un clic choisit un client, \emph{Entrée} choisit celui que la frappe ou les flèches ont mis en évidence. Tant qu'un texte tapé n'a pas été choisi dans la liste, \textbf{la facture ne s'enregistre pas}~: ni \emph{Entrée} ni le bouton ne la font partir, le message «~Choisissez le client dans la liste~» le dit, et le texte reste affiché pour que vous puissiez choisir (un champ vidé au clavier puis quitté réaffiche le client retenu). Dans les filtres des listes de factures et d'échéances, un texte non choisi est abandonné en quittant le champ. Un client absent de la liste se crée d'abord dans \emph{Contacts}.
+    \item \textbf{Contact} : se choisit \textbf{dans la liste} du carnet d'adresses, que la frappe filtre~: un clic choisit un client, \emph{Entrée} choisit celui que la frappe ou les flèches ont mis en évidence. Tant qu'un texte tapé n'a pas été choisi dans la liste, \textbf{la facture ne s'enregistre pas}~: ni \emph{Entrée} ni le bouton ne la font partir, le message «~Choisissez le client dans la liste~» le dit, et le texte reste affiché pour que vous puissiez choisir (un champ vidé au clavier puis quitté réaffiche le client retenu). Dans les filtres des listes de factures et d'échéances, un texte non choisi est abandonné en quittant le champ. Un client absent de la liste se crée d'abord dans \emph{Contacts}.
     \item \textbf{Date de facture} : par défaut aujourd'hui.
     \item \textbf{Date d'échéance} : calculée automatiquement selon les conditions de paiement du client (modifiable).
     \item \textbf{Numéro} : généré automatiquement selon le pattern configuré (cf. \emph{Numérotation}).
@@ -1643,7 +1762,7 @@ Une facture passe par trois états :
 
 \begin{enumerate}
     \item \textbf{Brouillon} : modification libre, n'apparaît pas dans les rapports. Un brouillon n'a en général \emph{pas} de numéro --- sauf s'il vient d'être \textbf{dévalidé}, auquel cas il \textbf{conserve} celui qu'il portait, et le reprendra à la revalidation (cf. \S\ref{sec:suppression-facture}).
-    \item \textbf{Validée} : numéro définitif attribué, PDF QR Bill disponible (figé au premier téléchargement ou envoi), écriture comptable créée automatiquement (Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises + 2200 TVA due), et \textbf{comptes de produit figés}. Une facture validée n'est plus modifiable : le compte de chaque ligne reste néanmoins \textbf{consultable} dans la colonne « Compte de produit » de l'écran de détail, où les lignes suivant le compte par défaut de la société l'affichent avec la mention \emph{(défaut)}. C'est le moyen de contrôler la ventilation sans avoir à ouvrir l'écriture comptable et à la relire à l'envers.
+    \item \textbf{Validée} : numéro définitif attribué, PDF QR Bill disponible (figé au premier téléchargement ou envoi), écriture comptable créée automatiquement (Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises + 2200 TVA due), et \textbf{comptes de produit figés}. Une facture validée n'est plus modifiable : le compte de chaque ligne reste néanmoins \textbf{consultable} dans la colonne « Compte de produit » de l'écran de détail~: le compte inscrit à la validation, ou un tiret~(«~---~») pour une ligne restée sans compte. La mention \emph{(défaut)} n'apparaît que sur un \textbf{brouillon}, pour une ligne qui suivra le compte par défaut de la société. C'est le moyen de contrôler la ventilation sans avoir à ouvrir l'écriture comptable et à la relire à l'envers~: le compte de chaque ligne est un \textbf{lien} vers son grand livre, sur l'exercice de la date de la facture, où les lignes de l'écriture de la facture sont \textbf{surlignées} (sur un brouillon, sans écriture, le grand livre s'ouvre sans surlignage~; un brouillon daté hors de tout exercice garde ses comptes en texte, sans lien). Un tiret («~---~») reste du texte, sans lien.
     \item \textbf{Payée} : \textbf{soldée} par un ou plusieurs règlements --- enregistrés à la main
           depuis la fiche, ou par le rapprochement d'une transaction bancaire entrante
           (\S\ref{sec:reglement-client}). Une facture réglée en partie reste \emph{validée}, avec
@@ -1654,7 +1773,7 @@ Une facture passe par trois états :
 
 \paragraph{Le montant minimum d'une facture.} Une facture d'un très petit montant coûte souvent plus à traiter qu'elle ne rapporte. Dans \emph{Administration} → \emph{Facturation}, section \emph{Montant minimum}, vous pouvez fixer un seuil : une facture dont le total --- arrondi, celui que le client paiera --- lui est \textbf{inférieur} ne peut pas être validée, et le message donne les deux montants. Le brouillon reste enregistrable. Un total égal au seuil est accepté. Laissé vide (c'est le défaut), aucun seuil ne s'applique. Les \textbf{avoirs} ne sont pas concernés : ils annulent une facture déjà émise, quel que soit son montant. Depuis la version~0.19.1, le seuil se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, deux décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ et \emph{Enregistrer} reste inactif tant qu'il n'est pas corrigé. Avant, \texttt{1.250} était lu un franc vingt-cinq sans avertissement~: relisez un seuil saisi ainsi.
 
-\paragraph{Un compte des réglages devenu non imputable ou changé de type.} La validation écrit sur la \textbf{créance} et, si la facture porte de la TVA, sur la \textbf{TVA due} désignées dans \emph{Administration} → \emph{Facturation}. Si l'un de ces comptes est devenu non imputable depuis sa désignation (sous-comptes créés, case \emph{imputable} décochée), la validation est refusée avec un message qui \textbf{nomme le compte} et renvoie à ces paramètres~; la facture reste en brouillon. Un administrateur y désigne un compte imputable, puis la validation se relance telle quelle.
+\paragraph{Un compte des réglages devenu non imputable ou changé de type.} La validation écrit sur la \textbf{créance} et, si la facture porte de la TVA, sur la \textbf{TVA due} désignées dans \emph{Administration} → \emph{Facturation}. Si l'un de ces comptes est devenu non imputable depuis sa désignation (case \emph{imputable} décochée, ou sous-comptes créés avant la version~0.22.0, qui les refuse désormais sous un compte désigné), la validation est refusée avec un message qui \textbf{nomme le compte} et renvoie à ces paramètres~; la facture reste en brouillon. Un administrateur y désigne un compte imputable, puis la validation se relance telle quelle.
 
 \emph{Depuis la 0.17.7}, la validation contrôle aussi leur \textbf{type}~: la créance doit être un compte d'actif, la TVA due un compte de passif. Un compte \textbf{changé de type} dans le plan comptable depuis sa désignation --- une créance passée en passif ou en charge, avec ou sans son rôle --- fait refuser la validation~; rien n'est écrit et aucun numéro n'est attribué. Le message nomme chaque compte en cause, le réglage qui le désigne, son type et celui qu'attend le réglage, par exemple~: «~Le compte 1100, désigné comme compte créance client dans Administration → Facturation, est un compte de passif~; ce réglage demande un compte d'actif.~» Deux voies pour corriger, au choix d'un administrateur~:
 \begin{itemize}
@@ -1723,6 +1842,7 @@ Le numéro de facture est généré automatiquement selon un pattern configurabl
     \item Pattern par défaut : \texttt{F-\{YEAR\}-\{SEQ:04\}} (ex. F-2026-0042).
     \item Le pattern s'écrit avec \texttt{\{YEAR\}} (l'année de début de l'exercice), \texttt{\{FY\}} (le nom de l'exercice), \texttt{\{SEQ\}} ou \texttt{\{SEQ:NN\}} (le compteur, sur NN chiffres au moins, de 1 à 10), et du texte limité aux lettres de A à Z sans accent, aux chiffres, à \texttt{-}, \texttt{\_}, \texttt{/}, \texttt{.}, \texttt{\#} et \texttt{:}, à l'espace et à la tabulation : par exemple \texttt{INV-\{YEAR\}-\{SEQ:03\}}. Le mois et la société n'y entrent pas.
     \item \textbf{Le compteur est obligatoire} (\emph{depuis la 0.17.7}) : un pattern sans \texttt{\{SEQ\}} ni \texttt{\{SEQ:NN\}}, comme \texttt{F-\{YEAR\}}, donnerait le même numéro à toutes les factures d'un exercice ; la page le refuse à l'enregistrement. Un pattern \textbf{déjà enregistré} sans compteur n'est pas réécrit par la mise à jour, et il n'empêche pas d'enregistrer les autres réglages : la page l'affiche avec un avertissement, et il suffit d'y ajouter le compteur (par exemple \texttt{F-\{YEAR\}-\{SEQ:04\}}) puis d'enregistrer.
+    \item \textbf{L'aperçu} du format, sur cette page, prend l'\textbf{année du jour, à l'heure de Zurich} ; les numéros réellement émis portent l'\textbf{année de début de l'exercice}. Pour un exercice à cheval sur deux années, les deux peuvent différer : l'aperçu ne dit pas le numéro que recevra la prochaine facture.
     \item Le \textbf{format des avoirs} se règle sur la même page, champ \emph{Format des avoirs} (par défaut \texttt{AV-\{YEAR\}-\{SEQ:04\}}), avec les mêmes placeholders et le même compteur obligatoire. Les numéros déjà attribués ne changent pas.
     \item Le compteur repart à 1 à chaque exercice, alors qu'un numéro ne peut servir qu'une fois dans la société : un pattern doit donc aussi distinguer les exercices --- \texttt{\{FY\}}, ou \texttt{\{YEAR\}} si deux exercices ne commencent jamais la même année. \texttt{FACT\{SEQ\}} donnerait au deuxième exercice un numéro déjà attribué.
     \item \textbf{Un numéro impossible à produire est refusé, sans rien enregistrer} (\emph{depuis la 0.17.7}) : si le pattern donne un numéro trop long (plus de 64 octets : 64 caractères sans accent, moins si le nom d'exercice repris par \texttt{\{FY\}} porte des caractères qui pèsent plus d'un octet : deux pour une lettre accentuée, trois pour « – » ou « € », quatre pour un emoji), reprend un nom d'exercice qui contient une accolade, ou produit un numéro déjà attribué (dans l'exercice, dans un autre, ou sous un format précédent), la validation de la facture --- ou la création de l'avoir --- est refusée (\texttt{NUMBER\_FORMAT\_\allowbreak UNRENDERABLE}) avec un message qui nomme le pattern, l'exercice et la cause, et dit qu'un administrateur doit corriger (\emph{Administration} → \emph{Facturation} ; le nom de l'exercice seulement si le pattern le reprend par \texttt{\{FY\}}). Aucun numéro n'est consommé ; la facture reste un brouillon. Jusqu'à la 0.17.6, ces cas finissaient en « erreur interne ».
@@ -1748,6 +1868,8 @@ Le PDF est téléchargeable depuis la facture validée — pour l'imprimer (envo
 \begin{keshtip}
 Le choix du format dépend du compte bancaire principal : s'il porte un QR-IBAN, la QR-facture utilise ce QR-IBAN et une référence QRR ; sinon, son IBAN, sans référence structurée.
 \end{keshtip}
+
+\paragraph{Un IBAN refusé pour la QR-facture.} Depuis la version~0.23.0, le refus du PDF dit \textbf{la vraie cause} au lieu de «~pas valable~» pour tout IBAN. Un \textbf{IBAN étranger} (allemand, français\ldots), bien formé mais que la QR-facture n'admet pas --- elle ne connaît que la Suisse et le Liechtenstein ---, est refusé en nommant le pays~: «~L'IBAN du compte bancaire principal est un IBAN étranger (« DE »)~», à corriger dans \emph{Administration → Comptes bancaires}. Un \textbf{QR-IBAN saisi dans le champ IBAN} du compte (et non dans le champ QR-IBAN) est refusé en le disant~: la QR-facture exigerait alors une référence QRR, que Kesh ne produit que pour le champ QR-IBAN. Le pays se contrôle avant la forme~: un IBAN étranger mal formé reçoit lui aussi «~IBAN étranger~». Un IBAN suisse ou liechtensteinois dont la forme ou les chiffres de contrôle sont faux reste «~pas valable~», sauf s'il tombe dans la plage des QR-IBAN, auquel cas c'est le message du QR-IBAN qui s'affiche.
 
 \paragraph{Les caractères d'une QR-facture.} Depuis la version~0.17.5, Kesh admet tout le jeu de caractères de la directive SIX (\S~4.1.1)~: un nom comme \emph{Müller \& Söhne} reçoit sa QR-facture, là où le téléchargement du PDF était refusé, et les lettres roumaines Ș, ș, Ț, ț passent aussi. Dans le code QR, l'apostrophe typographique devient une apostrophe droite, le tiret cadratin un trait d'union, l'espace insécable une espace~; le trait d'union conditionnel et les blancs en début ou en fin de champ sont retirés. Les guillemets typographiques, le tiret demi-cadratin et les points de suspension restent refusés (issue \#942). Depuis la version~0.17.7, le téléchargement refusé \textbf{nomme le champ et le caractère à corriger}, et dit où le corriger, par exemple~: «~La localité du client contient un caractère refusé par la QR-facture~: «~–~» (U+2013). Corrigez la fiche du client dans le carnet d'adresses.~» Le nom de l'entreprise se corrige dans \emph{Paramètres → Organisation} depuis la version~0.19.0, et le message y renvoie. Le refus de l'envoi par e-mail, d'un rappel seul et du refigeage dit la même chose, et le compte-rendu d'un lot de rappels la reprend, après le libellé «~Facture non imprimable en PDF~». Un caractère invisible (un saut de ligne, une espace de largeur nulle) s'écrit échappé, comme \keshcommand{\textbackslash n}, suivi de son point de code. Ces caractères se cherchent dans le nom et l'adresse du client et de l'entreprise, et dans le \textbf{numéro de facture}, qui entre dans la communication du code QR~: une facture validée ne se corrige pas, c'est alors le format de numérotation, dans \emph{Administration → Facturation}, qui est à revoir pour les factures suivantes. De même, une adresse incomplète nomme le champ vide («~Adresse du client incomplète~: la localité est vide.~»), y compris quand il ne porte qu'un caractère invisible, et un code pays hors de la liste ISO nomme la partie et le code («~Le pays de l'entreprise («~SU~») n'est pas un code ISO valide.~»).
 
@@ -1819,14 +1941,20 @@ e-mail} — le renvoi est autorisé (nouvelle date, nouvelle entrée au journal 
 d'envoi} — ce n'est pas un accusé de réception. Si l'adresse est invalide ou
 la boîte pleine, le rebond n'apparaît pas dans Kesh. En cas d'échec
 \emph{immédiat} (serveur d'envoi injoignable), la facture n'est pas marquée
-envoyée et un message d'erreur s'affiche : vous pouvez réessayer.
+envoyée et un message d'erreur s'affiche : vous pouvez réessayer. Si le
+serveur d'envoi ne répond pas dans les \textbf{45 secondes}, l'envoi est de même
+annoncé en échec et la facture n'est pas marquée envoyée ; l'e-mail peut
+pourtant être parti si le serveur a tardé à répondre après l'avoir reçu :
+\textbf{vérifiez} auprès du destinataire ou de votre boîte d'envoi \textbf{avant de renvoyer}.
 \end{keshnote}
 
 \begin{keshtip}
 Bouton grisé avec une infobulle ? L'envoi d'e-mails n'est pas configuré sur
 votre instance (variables \texttt{KESH\_SMTP\_*}) — voyez avec votre
 administrateur (manuel administrateur, section « Envoi de factures par
-e-mail »).
+e-mail »). Une fois la configuration posée, l'administrateur la vérifie par
+l'\emph{e-mail d'essai} de \emph{Paramètres} (manuel administrateur,
+« Vérifier la configuration : l'e-mail d'essai »), sans envoyer de facture.
 \end{keshtip}
 
 \subsubsection{Personnaliser les modèles d'e-mail}
@@ -2058,8 +2186,8 @@ Depuis la version \textbf{0.7}, l'écran \emph{Factures → Rappels} (réservé 
 \keshscreenshot{rappels-liste.png}{Écran Rappels : factures à relancer groupées par débiteur, prochain niveau, envoi unitaire ou par lot.}  % TODO capture: page /invoices/reminders
 
 \begin{itemize}
-    \item \textbf{Envoi unitaire} : un aperçu du courrier (dans la langue et le ton du niveau — 1er rappel courtois jusqu'à la mise en demeure) s'affiche, modifiable avant envoi ; un \textbf{rappel PDF} est joint (voir ci-dessous). Le destinataire est \textbf{verrouillé} sur l'e-mail de la fiche contact (sécurité).
-    \item \textbf{Envoi par lot} : sélectionnez plusieurs factures (jusqu'à 20) et envoyez-les d'un coup, chacune à son prochain niveau ; un compte-rendu liste les envois réussis et les échecs par facture, avec leur motif~; pour une facture dont le PDF est refusé, le motif dit pourquoi, par la même phrase qu'à l'envoi d'un rappel seul. Le PDF du rappel est produit à chaque envoi, sur les données du moment~: il peut être refusé alors que la fiche de la facture montre sans erreur le PDF émis, qui ne change plus.
+    \item \textbf{Envoi unitaire} : un aperçu du courrier (dans la langue et le ton du niveau — 1er rappel courtois jusqu'à la mise en demeure) s'affiche, modifiable avant envoi ; un \textbf{rappel PDF} est joint (voir ci-dessous). Le destinataire est \textbf{verrouillé} sur l'e-mail de la fiche contact (sécurité). Si le serveur d'envoi ne répond pas dans les \textbf{45 secondes}, l'envoi est annoncé en échec et rien n'est enregistré ; l'e-mail peut pourtant être parti : vérifiez avant de renvoyer.
+    \item \textbf{Envoi par lot} : sélectionnez plusieurs factures (jusqu'à 20) et envoyez-les d'un coup, chacune à son prochain niveau ; un compte-rendu liste les envois réussis et les échecs par facture, avec leur motif~; le lot s'arrête au bout de \textbf{60 secondes} ou à la première échéance de 45 secondes du serveur d'envoi : les factures suivantes ne sont \emph{pas tentées} et apparaissent au compte-rendu comme n'importe quel échec d'envoi ; renvoyez-les ensuite~; pour une facture dont le PDF est refusé, le motif dit pourquoi, par la même phrase qu'à l'envoi d'un rappel seul. Le PDF du rappel est produit à chaque envoi, sur les données du moment~: il peut être refusé alors que la fiche de la facture montre sans erreur le PDF émis, qui ne change plus.
     \item \textbf{Rappel manuel} : enregistrez un rappel déjà envoyé hors Kesh (courrier, recommandé) — utile pour tracer un envoi papier. Le saut direct à un niveau élevé (mise en demeure) est autorisé.
     \item Un contact \textbf{sans adresse e-mail} reste visible (badge « sans e-mail ») : l'envoi e-mail est impossible, mais le rappel papier reste enregistrable.
     \item Une \textbf{protection anti-double-envoi} empêche qu'un double-clic n'envoie deux fois le même rappel. Une facture arrivée au \textbf{dernier niveau} reste affichée avec le badge « Dernier niveau atteint » (poursuite à envisager) — elle ne disparaît jamais silencieusement.
@@ -2098,7 +2226,7 @@ Un avoir (note de crédit) annule une facture validée : c'est le moyen \textbf{
     \item bascule la facture d'origine au statut \textbf{« annulée »} (sa propre écriture reste intacte, hors la marque de lettrage, qui la rattache à l'avoir).
 \end{itemize}
 
-L'avoir est consultable dans \emph{Avoirs} (menu \emph{Quotidien}), avec un \textbf{PDF « Avoir »} téléchargeable (mention « Avoir », référence à la facture d'origine, sans section QR de paiement). Le \emph{Décompte TVA} de la période tient compte de l'annulation (la TVA de la facture annulée est exclue).
+L'avoir est consultable dans \emph{Avoirs} (menu \emph{Quotidien}), avec un \textbf{PDF « Avoir »} téléchargeable (mention « Avoir », référence à la facture d'origine, sans section QR de paiement). Sur sa fiche, le compte de produit de chaque ligne est un \textbf{lien} vers son grand livre, sur l'exercice de la date de l'avoir, les lignes de l'écriture de contre-passation \textbf{surlignées}~; une ligne sans compte affiche un tiret, sans lien. Le \emph{Décompte TVA} de la période tient compte de l'annulation (la TVA de la facture annulée est exclue).
 
 \begin{keshwarning}
 \textbf{Avoir refusé : « la facture porte un règlement ».} Un avoir annule \emph{toute} la facture. Si
@@ -2314,7 +2442,9 @@ le \textbf{prix unitaire} et le \textbf{montant attendu} se lisent comme le mont
 milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez
 \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~;
 le message s'affiche sous le champ, et la facture n'est pas enregistrée --- pour un prix, le
-message nomme la ligne. Un prix ou un montant attendu enregistré qui se lirait ambigu une fois
+message nomme la ligne. Le message du bandeau en tête du formulaire se retire de lui-même dès
+que la ligne est corrigée, sans nouvel envoi~; un refus du serveur, lui, reste affiché
+jusqu'à l'envoi suivant. Un prix ou un montant attendu enregistré qui se lirait ambigu une fois
 écrit au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}), forme qui
 n'est pas refusée. La quantité n'est pas concernée. Une quantité laissée vide vaut~1, au total
 affiché comme à l'enregistrement~; un prix est obligatoire. Le \textbf{total} TTC qui s'affiche sous les lignes, pendant la saisie, porte ses
@@ -3108,6 +3238,8 @@ Les comptes bancaires de la société se gèrent dans \emph{Administration} → 
     \item à la création, un \textbf{solde d'ouverture} facultatif, dès qu'un compte comptable est lié (\S\ref{sec:solde-ouverture-compte-bancaire}).
 \end{itemize}
 
+Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même archivé (il s'affiche alors par son numéro interne, «~\#12~»)~; «~Non configuré~» n'est pas un lien. Le \emph{Retour} du navigateur ramène à la page, avec ses bascules \emph{Afficher les comptes clos} et \emph{Afficher les archivés} telles que vous les aviez mises, et à la même hauteur~; un rechargement de la page les garde aussi. Un formulaire de création, de modification, de lien ou de solde d'ouverture \textbf{modifié} et non enregistré retient tout départ de la page (un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Un formulaire ouvert sans rien changer, ou remis à ses valeurs, ne retient rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
+
 \subsection{La description d'un compte}
 
 Avec une description, Kesh nomme le compte « UBS --- Personnel » partout où il le montre : dans \textbf{les listes de comptes} (cette page, la tuile des comptes de l'accueil, \emph{Paramètres}) et dans \textbf{les sélecteurs} --- import bancaire, réconciliation, règlement d'une facture, règlement d'une facture fournisseur, lot de paiement ---, où l'IBAN reste affiché à la suite ; pour une carte de crédit, ce sont ses quatre derniers chiffres, « Visa --- Personnel (\textbullet\textbullet\textbullet\textbullet~2041) » (\S\ref{sec:carte-credit}). Un compte \textbf{sans description} s'affiche exactement comme avant. Deux comptes peuvent porter la même description : l'IBAN les distingue, ou, pour deux cartes, leurs quatre derniers chiffres.
@@ -3132,7 +3264,7 @@ Pour qui modifie un compte par l'API : \texttt{PUT /bank-accounts/\{id\}} rempla
 
 \textbf{Le compte et son écriture se créent ensemble, ou pas du tout.} L'écriture est refusée, avec le motif, dans les mêmes cas que le mode \emph{compléter}~: le compte lié a \textbf{déjà des mouvements}~; il est lui-même le compte \emph{Bénéfice/perte reporté}~; aucun compte en service ne porte ce rôle (ou il n'est pas imputable)~; aucun exercice ouvert ne couvre la date~; la date tombe dans la période verrouillée~; ou un exercice suivant est déjà clôturé (données antérieures à la v0.13.0, \S\ref{sec:exercices-desordre}). Le compte bancaire n'est alors \textbf{pas créé}, et l'ancien compte principal reste principal --- même si l'erreur survient après l'écriture, que Kesh défait avec le reste~: corrigez, puis recommencez --- ou créez le compte sans solde. Un nom de banque de plus de 255 caractères est refusé.
 
-\paragraph{Un compte existant.} Sur la ligne d'un compte ouvert, lié, et dont le compte lié n'a encore \textbf{aucun mouvement}, \emph{Saisir le solde d'ouverture} ouvre le même champ dans un dialogue qui nomme le compte, et passe la même écriture. C'est le geste d'un compte lié après coup (\emph{Modifier}, \emph{Lier})~: le lien seul ne passe aucune écriture. L'action n'est plus proposée une fois le compte lié mouvementé --- en particulier après une première saisie. Outre les refus ci-dessus, Kesh refuse un compte lié qui n'est plus en service ou plus imputable, ou qui est le compte débiteurs ou créanciers désigné dans les réglages de facturation. La saisie est inscrite au journal d'audit du compte bancaire (\emph{Solde d'ouverture d'un compte bancaire saisi}).
+\paragraph{Un compte existant.} Sur la ligne d'un compte ouvert, lié, et dont le compte lié n'a encore \textbf{aucun mouvement}, \emph{Saisir le solde d'ouverture} ouvre le même champ dans un dialogue qui nomme le compte, et passe la même écriture. C'est le geste d'un compte lié après coup (\emph{Modifier}, \emph{Lier})~: le lien seul ne passe aucune écriture. L'action n'est plus proposée une fois le compte lié mouvementé --- en particulier après une première saisie. Ici, un \textbf{montant nul} (\texttt{0}, \texttt{0,00}) est refusé à l'écran~: l'aperçu dit que le montant doit être non nul, et le bouton \emph{Passer l'écriture} reste désactivé --- la création d'un compte, elle, accepte le zéro et ne passe simplement aucune écriture. À la création, le message du refus d'un montant (ambigu, illisible, négatif) disparaît dès que vous corrigez le montant ou le sens~; un refus de carte ou de QR-IBAN reste affiché. Dans ce dialogue, tout message --- y compris le refus du serveur --- se retire à la première frappe dans le montant ou au changement du sens~: il reste affiché tant que vous ne touchez à rien. Outre les refus ci-dessus, Kesh refuse un compte lié qui n'est plus en service ou plus imputable, ou qui est le compte débiteurs ou créanciers désigné dans les réglages de facturation. La saisie est inscrite au journal d'audit du compte bancaire (\emph{Solde d'ouverture d'un compte bancaire saisi}).
 
 \begin{keshnote}
 \textbf{Une écriture d'ouverture passée ne se modifie pas depuis cette page.} On la corrige dans le journal, comme toute écriture~: en la modifiant tant que l'exercice est ouvert, ou en la contre-passant (\S\ref{sec:soldes-depart}). Le solde d'ouverture ne se saisit pas à l'assistant de démarrage~: aucun exercice n'y existe encore.
@@ -3431,15 +3563,17 @@ La suppression \textbf{ne peut pas être annulée}.
 Le format CSV n'étant pas standardisé, chaque banque propose son propre format de colonnes, séparateurs et encodage. Kesh permet de créer des \emph{profils banque} réutilisables, depuis \emph{Administration} → \emph{Profils bancaires} → \emph{Nouveau profil}. Le formulaire demande :
 
 \begin{itemize}
-    \item le \textbf{nom} du profil (ex. « UBS CHF Compte courant ») ;
-    \item le \textbf{motif de nom de fichier} (expression régulière, facultative) : un fichier dont le nom y répond est reconnu d'office par ce profil ;
-    \item le \textbf{format de date} (ex. \texttt{\%d.\%m.\%Y} ou \texttt{\%Y-\%m-\%d}) ;
+    \item le \textbf{nom} du profil (ex. « UBS CHF Compte courant »), de 100 caractères au plus ;
+    \item le \textbf{motif de nom de fichier} (expression régulière, facultative, 200 octets au plus : un caractère accentué en compte deux) : un fichier dont le nom y répond est reconnu d'office par ce profil ;
+    \item le \textbf{format de date} (ex. \texttt{\%d.\%m.\%Y} ou \texttt{\%Y-\%m-\%d}), de 50 octets au plus ;
     \item les \textbf{séparateurs} de champs (point-virgule, virgule, tabulation) et de décimales (point ou virgule) ;
     \item l'\textbf{encodage} : UTF-8, ISO-8859-1, ou détection automatique ;
     \item les \textbf{lignes à ignorer avant les données}, de 0 à 20, \textbf{ligne de titres comprise}. Seules les lignes \emph{non vides} comptent : une ligne vide (aucun caractère) est sautée par le lecteur et n'entre pas dans le compte, alors qu'une ligne faite d'espaces ou de points-virgules compte ;
     \item le \textbf{mapping des colonnes}, numérotées depuis 0 : date, montant (ou débit et crédit), référence, détails, et la \textbf{colonne devise}, facultative ;
     \item le mode \textbf{« Colonnes débit/crédit séparées »} et, dans ce mode seulement, le \textbf{sens des débits} : « Débits écrits sans signe (500.00) » — Kesh les rend négatifs — ou « Débits écrits avec un signe moins (−500.00) » — Kesh les garde tels quels.
 \end{itemize}
+
+Un nom, un motif ou un format de date plus long que sa borne, même collé, est \textbf{refusé, jamais coupé}~: le profil n'est pas enregistré et votre saisie reste à l'écran. Le refus \textbf{dit sa cause} («~Profil bancaire invalide~: \ldots~»), avec le champ en cause et sa borne. Cette cause est écrite en français technique, quelle que soit la langue de l'interface, et cite le nom du champ dans l'API plutôt que son libellé à l'écran (issue \#710).
 
 \begin{keshwarning}
 \textbf{Le sens des montants est un réglage, jamais une déduction.} En mode débit/crédit séparés, une dépense doit sortir négative et un encaissement positif. Kesh ne devine pas comment votre banque écrit sa colonne Débit : c'est le réglage « sens des débits » qui le lui dit.
@@ -3685,7 +3819,7 @@ Les lignes d'un paiement par carte «~à examiner~» s'affichent sous lui, chacu
 
 \paragraph{Les écarts.} \emph{L'autre moitié de cette conversion manque}~: importez le relevé de l'autre devise (ou elle est déjà rapprochée)~; \emph{Frais sans sa ligne d'origine} sur le même solde~: importez le relevé complet de la période~; \emph{le relevé ne commence pas où finissait le précédent}~: la phrase de l'avertissement de l'import, à la date du relevé, avec les deux soldes --- une période manque peut-être~: importez-la.
 
-\paragraph{Écrite une seule fois.} Une transaction Wise n'est \textbf{écrite qu'une fois}, par la même règle que les transactions PayPal et Stripe (\S\ref{sec:comptes-paypal})~: elle est \emph{déjà comptabilisée} quand une écriture non contre-passée porte son mouvement sur le compte de son solde, est rapprochée d'une transaction d'un autre compte, de sens contraire, \textbf{et nomme la transaction}~: son libellé porte son identifiant Wise (\texttt{TRANSFER-\dots}, \texttt{CARD-\dots}, celui qu'écrit l'acceptation). Elle passe alors \emph{à examiner} sous \emph{Déjà comptabilisée}, au lieu de toute proposition qui l'écrirait, et son acceptation est refusée sans rien écrire~; une ligne d'un paiement par carte groupé déjà comptabilisée retire le paiement des propositions, et ses autres lignes passent \emph{à examiner} sous \emph{Une ligne du paiement est déjà comptabilisée}~: rattachez cette ligne à son écriture, puis traitez les autres à la main. Typiquement, un virement de Wise vers votre banque, rattaché des deux côtés, puis annulé côté Wise~: l'annulation ne retire que son lien, et Kesh propose de le \emph{rattacher} de nouveau à son écriture, jamais une règle qui l'écrirait une seconde fois. Deux virements du même montant ne se confondent pas~: seul celui que l'écriture nomme est déjà comptabilisé, et Kesh ne propose jamais de rattacher un virement à l'écriture qui en nomme un autre, ni à une autre écriture que celle déjà passée qui le porte. Une écriture passée à la main, dont le libellé ne porte l'identifiant d'\textbf{aucun} virement --- aucun identifiant Wise, ou seulement celui d'une carte ---, rapprochée de la banque, son côté Wise libre, vaut par prudence pour tout virement de ce montant du solde~; si l'un d'eux n'a en réalité jamais été écrit, passez son écriture à la main. Si vous passez vous-même l'écriture d'une ligne Wise, mettez au libellé son identifiant Wise~: Kesh reconnaît alors cette seule ligne. Une écriture que vous avez passée à la main et pas encore rattachée n'est pas vue~: rattachez-la avant d'accepter la revue.
+\paragraph{Écrite une seule fois.} Une transaction Wise n'est \textbf{écrite qu'une fois}, par la même règle que les transactions PayPal et Stripe (\S\ref{sec:comptes-paypal})~: elle est \emph{déjà comptabilisée} quand une écriture non contre-passée porte son mouvement sur le compte de son solde, est rapprochée d'une transaction d'un autre compte, de sens contraire, \textbf{et nomme la transaction}~: son libellé porte son identifiant Wise (\texttt{TRANSFER-\dots}, \texttt{CARD-\dots}, celui qu'écrit l'acceptation). Elle passe alors \emph{à examiner} sous \emph{Déjà comptabilisée}, au lieu de toute proposition qui l'écrirait, et son acceptation est refusée sans rien écrire~; une ligne d'un paiement par carte groupé déjà comptabilisée retire le paiement des propositions, et ses autres lignes passent \emph{à examiner} sous \emph{Une ligne du paiement est déjà comptabilisée}~: rattachez cette ligne à son écriture, puis traitez les autres à la main. Typiquement, un virement de Wise vers votre banque, rattaché des deux côtés, puis annulé côté Wise~: l'annulation ne retire que son lien, et Kesh propose de le \emph{rattacher} de nouveau à son écriture, jamais une règle qui l'écrirait une seconde fois. Deux virements du même montant ne se confondent pas~: seul celui que l'écriture nomme est déjà comptabilisé, et Kesh ne propose jamais de rattacher un virement à l'écriture qui en nomme un autre, ni à une autre écriture que celle déjà passée qui le porte. \textbf{Un virement entre deux de vos comptes Wise} figure dans les deux relevés~: acceptez-le d'un côté (sa règle, contrepartie~: le compte du solde de l'autre compte Wise), puis, dans la revue de l'autre compte, Kesh propose de \emph{rattacher} l'autre côté à l'écriture du côté déjà accepté, jamais une règle qui l'écrirait une seconde fois --- que Wise donne aux deux côtés le même identifiant ou deux identifiants différents~: l'identifiant qu'écrit l'acceptation est celui de l'autre côté, non d'un autre virement, tant qu'aucune ligne d'un compte lié au même compte du grand livre ne le porte. Au-delà des cinq jours, la ligne passe \emph{à examiner} sous \emph{Déjà comptabilisée}~: rattachez-la depuis la réconciliation (\emph{Rattacher à une écriture existante}). Sous deux identifiants différents, l'écriture ne dit pas laquelle de deux réceptions du même montant, dans les cinq jours, est l'autre côté~: Kesh propose de rattacher chacune~; ne rattachez que la bonne, l'autre se traite pour elle-même. Une réception venue d'ailleurs, du même montant dans les cinq jours, peut aussi vous être proposée~: en cas de doute, vérifiez la contrepartie de la ligne avant d'accepter. Une écriture passée à la main, dont le libellé ne porte l'identifiant d'\textbf{aucun} virement --- aucun identifiant Wise, ou seulement celui d'une carte ---, rapprochée de la banque, son côté Wise libre, vaut par prudence pour tout virement de ce montant du solde~; si l'un d'eux n'a en réalité jamais été écrit, passez son écriture à la main. Si vous passez vous-même l'écriture d'une ligne Wise, mettez au libellé son identifiant Wise~: Kesh reconnaît alors cette seule ligne. Une écriture que vous avez passée à la main et pas encore rattachée n'est pas vue~: rattachez-la avant d'accepter la revue.
 
 \paragraph{Annuler un paiement par carte groupé.} Ses lignes sont rapprochées sur la \textbf{même} écriture~: annuler le rapprochement de l'une d'elles, depuis la réconciliation, contre-passe l'écriture et remet \textbf{toutes} les lignes du paiement en attente~; la proposition reparaît à la revue. L'écran d'annulation ne le dit pas encore.
 
@@ -3968,10 +4102,10 @@ Ces cas ne sont pas signalés sur leur ligne.
 
 \subsubsection{Accepter ou rejeter les propositions}
 
-\emph{Mensuel} → \emph{Réconciliation}, puis choisir le compte bancaire. La page liste les transactions \textbf{en attente} de ce compte --- les 100 plus récentes d'abord ---, une par ligne, avec leur date, leur montant, leur contrepartie, et \textbf{une} candidate~:
+\emph{Mensuel} → \emph{Réconciliation}, puis choisir le compte bancaire. La page liste les transactions \textbf{en attente} de ce compte --- les 100 plus récentes d'abord ---, une par ligne, avec leur date, leur montant, leur contrepartie, et \textbf{une} candidate, sous la colonne \emph{Proposition}~:
 
 \begin{itemize}
-    \item la candidate affichée est la \textbf{première} que propose Kesh~: pour un crédit, la facture client la mieux notée s'il y en a une --- à score égal, celle qu'impute la règle de la loi (\S\ref{sec:imputation-score-egal}) ---, avec son numéro et le \textbf{montant qui reste à payer}, au centime --- si la facture est déjà réglée en partie, ce montant est suivi du total d'origine, par exemple «~600, reste dû sur 1000~»~;
+    \item la candidate affichée est la \textbf{première} que propose Kesh~: pour un crédit, la facture client la mieux notée s'il y en a une --- à score égal, celle qu'impute la règle de la loi (\S\ref{sec:imputation-score-egal}) ---, avec son numéro et le \textbf{montant qui reste à payer}, au centime --- si la facture est déjà réglée en partie, ce montant est suivi du total d'origine, par exemple «~600.00, reste dû sur 1'000.00~»~;
     \item pour un débit, la facture fournisseur la mieux notée, avec le badge \emph{Facture fournisseur}, le nom du fournisseur, ses deux numéros (\emph{FF-2026-001 (ABC-123)}, un seul s'il n'y en a qu'un~; à défaut, «~\#~» suivi de son identifiant) et son total~;
     \item une ligne de débit dont le montant est celui d'une facture fournisseur d'un \textbf{lot de paiement en cours sur ce compte} ne propose rien et dit pourquoi, en nommant la facture et le lot (\S\ref{sec:matching-fournisseur})~; \emph{Accepter} ne la traite pas~;
     \item une \textbf{règle} n'est affichée, avec le badge \emph{Règle} et la mention «~libellé → compte~», que s'il n'y a \textbf{aucune} facture candidate, ni facture désignée que le paiement dépasse de quelques centimes --- même une facture de score faible passe devant elle~: une facture candidate est rapprochée du paiement par sa référence, le nom de son client ou son montant exact, et accepter une règle à sa place porterait ce paiement en produit, la facture restant due (\S\ref{sec:faq-aucun-match}). La page le rappelle au-dessus de la liste~;
@@ -4008,7 +4142,7 @@ Pour passer en comptabilité une transaction qu'aucune facture ne règle --- int
 
 \begin{enumerate}
     \item Cliquer sur \emph{Écriture manuelle} sur la ligne de la transaction.
-    \item Choisir le \textbf{compte de contrepartie}~: le sélecteur propose \textbf{tout compte actif et imputable} de la société, de toute classe, \textbf{sauf celui de la banque} --- le compte du grand livre relié au compte bancaire (voir plus bas). Ouverte sans rien taper, la liste ne montre que les \textbf{premiers} comptes du plan (vingt au plus, dans l'ordre des numéros)~: tapez le numéro ou une partie du nom pour atteindre les autres. Compléter au besoin la description, la date de valeur et le compte analytique.
+    \item Choisir le \textbf{compte de contrepartie}~: le sélecteur propose \textbf{tout compte actif et imputable} de la société, de toute classe, \textbf{sauf celui de la banque} --- le compte du grand livre relié au compte bancaire (voir plus bas). Ouverte sans rien taper, la liste ne montre que les \textbf{premiers} comptes du plan (vingt au plus, dans l'ordre des numéros)~: tapez le numéro ou une partie du nom pour atteindre les autres. Compléter au besoin la description (200 caractères au plus~: plus longue, même collée, elle est \textbf{refusée, jamais coupée}, le message dit le maximum et votre saisie reste à l'écran), la date de valeur et le compte analytique.
     \item Cliquer sur \emph{Passer l'écriture}.
 \end{enumerate}
 
@@ -4079,7 +4213,7 @@ Kesh passe \textbf{une} écriture --- la banque d'un côté, le compte débiteur
 \end{itemize}
 Dès qu'un écart existe, un sélecteur \emph{Compte de l'écart} apparaît sous lui~: l'écart se comptabilise sur le compte que \textbf{vous} choisissez. Le sélecteur propose tout compte actif et imputable tenu en CHF, sauf celui de la banque de la transaction~; les comptes tenus dans une autre devise n'y figurent pas. Le compte débiteurs ou créanciers d'une facture du règlement y figure, mais Kesh le refuse à l'enregistrement, et le dit sous le sélecteur. Le champ est \textbf{prérempli}, quand c'est possible, par le compte de frais bancaires désigné (moins-payé, débit supérieur) ou par le compte de différences d'arrondi désigné (trop-perçu, débit inférieur) --- seulement si ce compte est utilisable~; sinon il reste vide. Un compte que vous choisissez reste choisi même si l'écart change de sens~; un champ que vous videz reste vide jusqu'à ce que vous choisissiez un compte. Sans compte, \emph{Enregistrer} reste grisé. L'écart est borné par le \textbf{plafond} de la société, réglé par un administrateur (5.00 par défaut)~: au-delà, la fenêtre affiche «~Écart trop grand~» et n'enregistre pas --- retirez ou ajoutez une facture, ou réglez la transaction autrement.
 
-\textbf{L'arrondi.} Un reste dû peut porter une fraction de centime (une facture à 10.0050, par exemple). La part sous le centime de la différence --- au plus un demi-centime --- part seule au \textbf{compte de différences d'arrondi}, comme pour le règlement d'une seule facture~: la fenêtre l'indique («~Arrondi de \ldots{} passé au compte d'arrondi~»), avec ou sans écart, et ne demande aucun compte pour elle. Si aucun compte d'arrondi n'est désigné, elle le dit avant l'envoi et n'enregistre pas. Le plafond ne porte jamais sur l'arrondi.
+\textbf{L'arrondi.} Un reste dû peut porter une fraction de centime (une facture à 10.0050, par exemple). La part sous le centime de la différence --- au plus un demi-centime --- part seule au \textbf{compte de différences d'arrondi}, comme pour le règlement d'une seule facture~: la fenêtre l'indique («~Arrondi de \ldots{} passé au compte d'arrondi~»), avec ou sans écart, et ne demande aucun compte pour elle. Si aucun compte d'arrondi n'est désigné, elle le dit avant l'envoi et n'enregistre pas~; la phrase devient alors «~Arrondi de \ldots{}~: il sera passé au compte d'arrondi dès que celui-ci sera désigné~», pour ne pas annoncer un passage que le réglage manquant empêche. Le plafond ne porte jamais sur l'arrondi.
 
 \textbf{Une ligne signalée «~déjà comptabilisée~»} demande d'abord confirmation, comme \emph{Écriture manuelle} et \emph{Éclater} (\S\ref{sec:deja-comptabilisee}).
 
@@ -4098,8 +4232,8 @@ Dès qu'un écart existe, un sélecteur \emph{Compte de l'écart} apparaît sous
 Cas d'usage : un prélèvement de carte de crédit de CHF 480 couvre des frais de déplacement, des fournitures et un abonnement, à imputer sur trois comptes de charges.
 
 \begin{enumerate}
-    \item Cliquer sur \emph{Éclater} sur la ligne de la transaction.
-    \item Saisir les lignes~: pour chacune, un \textbf{compte} --- choisi dans le même sélecteur que l'écriture manuelle (tout compte actif et imputable, sauf celui de la banque~; l'avis débiteurs ou créanciers s'affiche sous la ligne concernée) ---, un montant, une description et, au besoin, un compte analytique. Deux lignes au moins, cinquante au plus~; la somme doit égaler le montant de la transaction. Un montant s'écrit en chiffres, avec un point ou une virgule décimale, l'apostrophe des milliers (\texttt{1'200.50}) et deux décimales au plus --- la saisie en admet jusqu'à quatre, les zéros au-delà de deux étant admis (\texttt{60.0000} vaut \texttt{60.00}) ---, sans signe ni espace, pas même en tête ou en fin de saisie~; un montant ambigu (\texttt{1.234}, qui peut se lire mille deux cent trente-quatre), illisible ou plus fin que le centime est signalé.
+    \item Cliquer sur \emph{Éclater} sur la ligne de la transaction. Les fenêtres de rapprochement (liste des propositions, éclatement, rattachement à une écriture) montrent les montants à \textbf{deux décimales}, avec l'\textbf{apostrophe des milliers} (\texttt{-1’450.00}, \texttt{612.30}) ; un montant plus fin que le centime garde ses décimales.
+    \item Saisir les lignes~: pour chacune, un \textbf{compte} --- choisi dans le même sélecteur que l'écriture manuelle (tout compte actif et imputable, sauf celui de la banque~; l'avis débiteurs ou créanciers s'affiche sous la ligne concernée) ---, un montant, une description (200 caractères au plus, \textbf{refusée, jamais coupée} si elle est plus longue, même collée) et, au besoin, un compte analytique. Deux lignes au moins, cinquante au plus~; la somme doit égaler le montant de la transaction. Un montant s'écrit en chiffres, avec un point ou une virgule décimale, l'apostrophe des milliers (\texttt{1'200.50}) et deux décimales au plus --- la saisie en admet jusqu'à quatre, les zéros au-delà de deux étant admis (\texttt{60.0000} vaut \texttt{60.00}) ---, sans signe ni espace, pas même en tête ou en fin de saisie~; un montant ambigu (\texttt{1.234}, qui peut se lire mille deux cent trente-quatre), illisible ou plus fin que le centime est signalé.
     \item Cliquer sur \emph{Éclater}. Le bouton reste grisé tant qu'une ligne est incomplète ou que la somme n'égale pas le montant~; le message sous les lignes dit alors ce qui manque~: le compte ou le montant de quelle ligne, ou, quand toutes les lignes sont lues, la somme que les montants doivent atteindre et l'écart actuel. L'indicateur au-dessus constate l'état («~Balance non équilibrée --- attendu \ldots, écart \ldots~», l'écart étant «~non calculable~» tant qu'une ligne n'a pas de montant lu), puis dit «~Balance équilibrée~» et le montant quand la somme est juste.
 \end{enumerate}
 
@@ -4121,9 +4255,10 @@ Exemple : le loyer est prélevé chaque mois par la régie. Une règle «~Loyer~
 
 \begin{enumerate}
     \item \emph{Administration} → \emph{Règles d'affectation} → \emph{Nouvelle règle}.
-    \item Saisir le \textbf{libellé} de la règle (ex. «~Loyer~»).
-    \item Choisir le \textbf{type} de correspondance --- \emph{Contrepartie contient}, \emph{Contrepartie exacte}, \emph{Référence contient} ou \emph{IBAN exact} --- et saisir la \textbf{valeur} cherchée. Une règle porte \textbf{une seule} condition, que restreignent au besoin trois \textbf{filtres facultatifs} --- \emph{Type chez le prestataire (exact)}, \emph{E-mail exact} et \emph{Sens} (\S\ref{sec:comptes-paypal}, \S\ref{sec:comptes-wise})~: la règle ne s'applique qu'à une transaction qui satisfait la condition \textbf{et} chaque filtre posé~; deux règles actives de même condition et même valeur sont refusées, même avec des filtres différents. Le type ne se choisit qu'à la création~: il ne se modifie plus ensuite. Une règle \emph{Contrepartie exacte} écrite sur un nom qu'une version antérieure à la~0.17.4 avait lu tronqué (un nom à «~\&~», par exemple «~Fils~» pour «~Dupont \& Fils~») ne reconnaît plus le nom désormais lu en entier~: corrigez sa valeur.
+    \item Saisir le \textbf{libellé} de la règle (ex. «~Loyer~»), de 120 caractères au plus.
+    \item Choisir le \textbf{type} de correspondance --- \emph{Contrepartie contient}, \emph{Contrepartie exacte}, \emph{Référence contient} ou \emph{IBAN exact} --- et saisir la \textbf{valeur} cherchée (255 caractères au plus). Une règle porte \textbf{une seule} condition, que restreignent au besoin trois \textbf{filtres facultatifs} --- \emph{Type chez le prestataire (exact)}, \emph{E-mail exact} et \emph{Sens} (\S\ref{sec:comptes-paypal}, \S\ref{sec:comptes-wise})~: la règle ne s'applique qu'à une transaction qui satisfait la condition \textbf{et} chaque filtre posé~; deux règles actives de même condition et même valeur sont refusées, même avec des filtres différents. Le type ne se choisit qu'à la création~: il ne se modifie plus ensuite. Une règle \emph{Contrepartie exacte} écrite sur un nom qu'une version antérieure à la~0.17.4 avait lu tronqué (un nom à «~\&~», par exemple «~Fils~» pour «~Dupont \& Fils~») ne reconnaît plus le nom désormais lu en entier~: corrigez sa valeur.
     \item Choisir le \textbf{compte de contrepartie}~: un compte de charge ou de produit, actif et imputable.
+    \item Les champs de la règle ont une borne~: libellé 120 caractères, valeur 255, \emph{Type chez le prestataire} 64, \emph{E-mail exact} 254. Une saisie plus longue, même collée, est \textbf{refusée, jamais coupée}~: le message dit le maximum et votre saisie reste à l'écran.
     \item Fixer la \textbf{priorité}, de 1 à 1000~: le \textbf{plus petit} nombre l'emporte.
     \item Au besoin, choisir un \textbf{compte analytique par défaut}.
     \item Cliquer sur \emph{Créer}.
@@ -4131,7 +4266,7 @@ Exemple : le loyer est prélevé chaque mois par la régie. Une règle «~Loyer~
 
 \subsubsection{Application des règles}
 
-Au rapprochement d'un compte bancaire, une règle ne s'applique qu'aux transactions en CHF (la page PayPal l'applique aussi aux transactions en devise de ses comptes, \S\ref{sec:comptes-paypal}), et seulement quand \textbf{aucune facture} n'est candidate pour la transaction --- ni désignée, par la référence du paiement ou le nom de son client, alors que le paiement la dépasse de quelques centimes (\S\ref{sec:algorithme-matching}). Pour un débit, une facture fournisseur validée et non payée d'un total égal au débit à 5 centimes près, désignée par la référence du paiement ou le nom de son fournisseur, masque aussi la règle, de même qu'une facture du montant exact dans un lot de paiement en cours sur ce compte (\S\ref{sec:matching-fournisseur}). Une dépense \textbf{déjà réglée} par un autre chemin ne la masque \textbf{pas}~: n'acceptez pas la règle, rattachez la transaction à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Depuis la version~0.14.0, l'\textbf{acceptation} d'une règle est refusée quand une facture fournisseur candidate, une facture fournisseur d'un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes la défend~: rechargez la page et traitez la facture --- acceptez la facture fournisseur proposée, ou, pour un crédit, enregistrez le règlement depuis la fiche de la facture client puis rattachez-y la transaction (\S\ref{sec:rattacher-reglement}). \emph{Écriture manuelle} ne convient que si la transaction ne règle \textbf{aucune} facture saisie et n'est comptabilisée par \textbf{aucune} écriture~: sinon la charge ou le produit serait compté deux fois --- rattachez-la plutôt à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Les règles actives sont essayées par \textbf{priorité croissante}, puis de la plus ancienne à la plus récente~; \textbf{seule la première} qui correspond est proposée. La colonne \emph{Appliquée} compte les acceptations.
+Au rapprochement d'un compte bancaire, une règle ne s'applique qu'aux transactions en CHF (la page PayPal l'applique aussi aux transactions en devise de ses comptes, \S\ref{sec:comptes-paypal}), et seulement quand \textbf{aucune facture} n'est candidate pour la transaction --- ni désignée, par la référence du paiement ou le nom de son client, alors que le paiement la dépasse de quelques centimes (\S\ref{sec:algorithme-matching}). Pour un débit, une facture fournisseur validée et non payée d'un total égal au débit à 5 centimes près, désignée par la référence du paiement ou le nom de son fournisseur, masque aussi la règle, de même qu'une facture du montant exact dans un lot de paiement en cours sur ce compte (\S\ref{sec:matching-fournisseur}). Une dépense \textbf{déjà réglée} par un autre chemin ne la masque \textbf{pas}~: n'acceptez pas la règle, rattachez la transaction à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Depuis la version~0.14.0, l'\textbf{acceptation} d'une règle est refusée quand une facture fournisseur candidate, une facture fournisseur d'un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes la défend~: rechargez la page et traitez la facture --- acceptez la facture fournisseur proposée, ou, pour un crédit, enregistrez le règlement depuis la fiche de la facture client puis rattachez-y la transaction (\S\ref{sec:rattacher-reglement}). \emph{Écriture manuelle} ne convient que si la transaction ne règle \textbf{aucune} facture saisie et n'est comptabilisée par \textbf{aucune} écriture~: sinon la charge ou le produit serait compté deux fois --- rattachez-la plutôt à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Les règles actives sont essayées par \textbf{priorité croissante}, puis de la plus ancienne à la plus récente~; \textbf{seule la première} qui correspond est proposée. La colonne \emph{Appliquée} compte les acceptations. Dans la réconciliation, le compte de contrepartie d'une proposition par règle ouvre le \textbf{grand livre} de ce compte sur l'exercice de la transaction --- celui de sa date de valeur, à défaut de sa date de comptabilisation, la date que prendra l'écriture~; le \emph{Retour} du navigateur ramène à la réconciliation. Dans la liste des règles, le compte de contrepartie de chaque règle ouvre de même son grand livre, sur l'exercice en cours.
 
 \subsubsection{Désactiver, archiver, réactiver}
 
@@ -4193,6 +4328,9 @@ l'annulation.
 (\S\ref{sec:reglement-groupe}) s'annule \textbf{en entier} --- jamais une facture seule. La
 confirmation liste ses factures, qui redeviendront toutes à régler (ou, pour des factures
 fournisseur, validées, à payer), et nomme l'écart et son compte, contre-passés avec l'écriture.
+Le compte de l'écart ouvre le \textbf{grand livre} de ce compte sur l'exercice de l'écriture du
+règlement (datée de la date de valeur), cette écriture surlignée~; le \emph{Retour} du navigateur ramène à la page,
+le dialogue fermé.
 Quand l'annulation est refusée à cause d'\textbf{une} de ses factures --- créditée, soldée, ou
 lettrage figé ---, Kesh nomme cette facture («~Une des factures de ce rapprochement, \ldots~»).
 
@@ -4295,13 +4433,16 @@ Un groupe a l'une de trois origines, que sa vue nomme~:
 \emph{Mensuel} → \emph{Postes ouverts}. Choisissez un \textbf{compte} --- seuls les comptes
 lettrables sont proposés, archivés compris, signalés comme tels --- et une \textbf{date},
 aujourd'hui par défaut. L'adresse de la page garde le compte, la date et le groupe ouvert~: un
-signet, ou un rechargement, retrouve la même vue.
+signet, ou un rechargement, retrouve la même vue. Une \textbf{icône de livre}, à côté du compte
+choisi, ouvre son grand livre sur l'exercice qui contient la date.
 
 L'écran rappelle sa frontière en tête~: \emph{«~Cet écran solde entre elles les lignes des
 comptes de tiers et de passage. Le rapprochement des relevés bancaires se fait dans Mensuel →
 Réconciliation~; les comptes bancaires n'apparaissent pas ici.~»}
 
-Chaque ligne ouverte dit sa date, son écriture (exercice et numéro), son journal, son libellé,
+Chaque ligne ouverte dit sa date, son écriture (exercice et numéro, en lien~: la fiche de l'écriture
+s'ouvre en lecture, la ligne du poste \textbf{surlignée}~; de même dans un groupe de lettrage et dans
+les rapprochements proposés~; le \emph{Retour} du navigateur ramène à l'écran, au même compte et à la même date, mais sur la première page de la liste et sans les lignes cochées), son journal, son libellé,
 sa \textbf{pièce} --- facture, avoir, facture fournisseur (par son numéro interne, à défaut celui du fournisseur), règlement, transaction bancaire, en
 lien vers sa fiche quand elle en a une ---, son débit ou son crédit, et son \textbf{motif}, sur
 deux lignes~:
@@ -4376,7 +4517,9 @@ contre-passation, reviennent ouvertes \textbf{sans pièce} --- le règlement n'e
 Un groupe s'ouvre par son \textbf{code}, de partout où il s'affiche~: le message qui suit un
 lettrage, le motif «~lettrée après cette date~» de la liste, la colonne \textbf{Lettrage} de la
 fiche d'une écriture et du Grand livre (\S\ref{sec:grand-livre}), et le motif d'une écriture
-que son lettrage empêche de modifier. La vue du groupe dit son compte, son origine et ses
+que son lettrage empêche de modifier. La vue du groupe dit son compte --- un lien qui ouvre le
+\textbf{grand livre} du compte sur l'exercice de la dernière écriture du groupe, cette écriture
+surlignée~; le \emph{Retour} du navigateur ramène aux postes ouverts, le groupe ouvert ---, son origine et ses
 lignes, avec leur pièce~; ouvert hors de la liste de son compte (depuis un lien), il offre le bouton \emph{Afficher les
 postes ouverts de ce compte}, qui ramène à la liste.
 
@@ -4493,7 +4636,9 @@ d'actif et de passif à solde non nul, avec les totaux Actifs, Passifs et Capita
 Par défaut, les comptes de chaque section se présentent \textbf{dans la hiérarchie de votre
 plan comptable}, groupes ouverts, chaque groupe avec son sous-total
 (\S\ref{sec:rapports-groupes})~; case \emph{Hiérarchie des groupes} décochée, le bilan est
-la liste à plat, \textbf{triée par numéro de compte}, des versions précédentes.
+la liste à plat, \textbf{triée par numéro de compte}, des versions précédentes. Le solde de sens
+inverse d'un compte qui a un \textbf{compte miroir} paraît sous ce miroir, de l'autre côté
+(\S\ref{sec:rapports-miroirs}).
 
 \begin{keshwarning}[title=\faExclamationTriangle\ Le bilan n'est pas encore structuré selon l'art.~959a CO]
 Les groupes affichés sont ceux de \textbf{votre} plan comptable~: Kesh ne contrôle pas qu'ils
@@ -4529,7 +4674,8 @@ Filtres : date de référence (par défaut fin d'exercice en cours), exercice à
 \emph{Mensuel} → \emph{Rapports} → \emph{Compte de résultat}. Liste les comptes de produits
 et les comptes de charges à solde non nul, et le résultat de la période~; comme au bilan, par
 défaut dans la hiérarchie de votre plan (\S\ref{sec:rapports-groupes}), ou à plat, case
-\emph{Hiérarchie des groupes} décochée.
+\emph{Hiérarchie des groupes} décochée. Le solde de sens inverse d'un compte qui a un
+\textbf{compte miroir} paraît sous ce miroir, de l'autre côté (\S\ref{sec:rapports-miroirs}).
 
 \begin{keshwarning}[title=\faExclamationTriangle\ Le compte de résultat n'est pas encore structuré selon l'art.~959b CO]
 Kesh ne propose \textbf{pas} les présentations \emph{par nature} et \emph{par fonction}, et ne
@@ -4604,6 +4750,79 @@ que le rapport redemandé n'est pas affiché, elle reste celle du rapport à l'�
 Les boutons d'export PDF et CSV reprennent la présentation affichée
 (\S\ref{sec:rapports-exports}).
 
+\subsection{Comptes miroirs dans les rapports}\label{sec:rapports-miroirs}
+
+Un compte qui a un \textbf{compte miroir} (\S\ref{sec:compte-miroir}) et dont le solde est \textbf{de sens inverse}
+--- une banque à découvert, une dette sociale débitrice, des gains de change que les pertes dépassent --- ne paraît
+pas au bilan ni au compte de résultat avec un montant négatif : son solde, changé de signe, paraît \textbf{sous son
+miroir}, de l'autre côté du même rapport. Un compte dont le solde est dans son sens normal reste à sa place. Sous le
+nom du miroir, une mention en petit dit de quel compte vient le montant : «~Solde de 2270 AVS/AI/APG~», ou
+«~Soldes de~…~» quand plusieurs comptes partagent ce miroir ; le numéro de chaque compte nommé ouvre son grand livre
+sur la période du rapport (le miroir, lui, ne porte aucune écriture) --- par niveaux (hiérarchie montrée, la vue de la
+première visite) comme à plat, sur la ligne du miroir quand son groupe est ouvert ; un groupe fermé ne la reprend
+pas.
+
+\keshscreenshot{mi-bilan.png}{Bilan avec deux comptes miroirs : 1040.1 et 2100.1 présentent les soldes de 2270 et de 1020, avec la mention « Solde de … ».}
+
+\begin{itemize}
+    \item \textbf{Rien n'est compensé et aucune écriture n'est passée.} Le montant présenté sous le miroir est le
+        solde du compte d'origine, entier ; il n'est déduit d'aucun autre compte. C'est la présentation usuelle d'un
+        solde de sens inverse --- un découvert bancaire parmi les dettes, une créance
+        parmi les actifs. Les avertissements sur la structure du bilan et du compte de résultat, ci-dessus, restent
+        valables : le miroir ne règle que le signe d'un solde.
+    \item \textbf{Les exports PDF et CSV} du bilan et du compte de résultat montrent la même présentation, le miroir
+        comme un compte ordinaire, sans la mention ; le serveur MCP de même ; l'API ajoute à la ligne du miroir la liste
+        des comptes d'origine. Un miroir dont aucun compte n'a de solde de sens inverse ne paraît pas.
+    \item \textbf{La ligne d'un compte miroir est en CHF seulement}, quelle que soit la devise de ses comptes
+        d'origine (\S\ref{sec:rapports-devise}). Quand la seule source en devise d'un rapport passe sur un miroir,
+        l'en-tête «~Devise / CHF~» et la colonne de devise \textbf{disparaissent} du rapport, à l'écran comme en PDF.
+        Le solde en devise du compte d'origine se lit à la balance et au grand livre.
+    \item \textbf{La balance des comptes et le grand livre} restent sur les soldes réels : le compte d'origine y
+        garde son solde, de sens inverse, et le miroir, qui ne porte aucune écriture, y reste à zéro.
+    \item \textbf{L'accueil} lit lui aussi les soldes réels (\S\ref{sec:graphiques-accueil}).
+    \item \textbf{Un miroir rangé sous un groupe de l'autre côté} --- un passif sous un groupe d'actifs, par
+        exemple --- donne à ce groupe des comptes dans deux sections : le groupe et ses groupes parents ne sont
+        alors pas montrés, leurs comptes remontant d'un rang, et les totaux restent justes. D'où le conseil de créer
+        le miroir sans compte parent (\S\ref{sec:compte-miroir}).
+\end{itemize}
+
+\keshscreenshot{mi-resultat.png}{Compte de résultat : 6900.1 présente en charges le solde de 6950.1, qui n'apparaît plus parmi les produits.}
+
+\paragraph{Un exemple chiffré.} Une société tient le plan \textbf{PME} livré. Elle a créé, sans compte parent, les
+comptes de présentation 1040.1 «~Créances AVS/AI/APG~» (actif), 2100.1 «~Découvert bancaire~» (passif) et 6900.1
+«~Pertes de change~» (charge), tous trois non postables, et le compte de produit 6950.1 «~Gains de change~» ; elle a
+désigné 2100.1 comme miroir de 1020 Banque, 1040.1 comme miroir de 2270 AVS/AI/APG et 6900.1 comme miroir de 6950.1.
+Ses écritures, chacune contre 2800 Capital social : 1000 Caisse au débit de 500.00, 1010 Poste au débit de
+12'000.00, 1020 Banque au crédit de 800.00, 2000 Créanciers au crédit de 3'000.00, 2270 AVS/AI/APG au débit de
+1'200.00, 3200 Prestations de services au crédit de 2'000.00, 6900 Charges financières au débit de 50.00 et 6950.1
+au débit de 250.00 ; 2800 a donc un solde créditeur de 8'200.00.
+
+% exemple-presentation:debut
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.35\linewidth}}
+\toprule
+ & \textbf{Sans miroir} & \textbf{Avec les miroirs} \\
+\midrule
+Actif & 1000 : 500.00 ; 1010 : 12'000.00 ; 1020 : $-$800.00 & 1000 : 500.00 ; 1010 : 12'000.00 ; 1040.1 : 1'200.00 (solde de 2270) \\
+Total de l'actif & 11'700.00 & 13'700.00 \\
+Passif (hors fonds propres) & 2000 : 3'000.00 ; 2270 : $-$1'200.00 & 2000 : 3'000.00 ; 2100.1 : 800.00 (solde de 1020) \\
+Total du passif & 1'800.00 & 3'800.00 \\
+Fonds propres & 2800 : 8'200.00 ; résultat 1'700.00 ; total 9'900.00 & identiques \\
+Produits & 3200 : 2'000.00 ; 6950.1 : $-$250.00 ; total 1'750.00 & 3200 : 2'000.00 ; total 2'000.00 \\
+Charges & 6900 : 50.00 ; total 50.00 & 6900 : 50.00 ; 6900.1 : 250.00 (solde de 6950.1) ; total 300.00 \\
+Résultat de l'exercice & 1'700.00 & 1'700.00 \\
+\bottomrule
+\end{tabular}
+\end{center}
+% exemple-presentation:fin
+
+Les deux côtés du bilan augmentent de 2'000.00, les produits et les charges de 250.00 chacun ; l'équation du bilan
+(13'700.00 = 3'800.00 + 9'900.00) et le résultat ne changent pas. La balance des comptes montre toujours 1020 à
+$-$800.00, 2270 à $-$1'200.00 et 6950.1 à $-$250.00.
+
+\keshscreenshot{mi-balance.png}{Balance des comptes : 1020, 2270 et 6950.1 gardent leurs soldes réels, de sens inverse.}
+
 \subsection{Balance des comptes}
 
 \emph{Mensuel} → \emph{Rapports} → \emph{Balance}. Pour chaque compte, sur la période choisie : le \textbf{solde
@@ -4617,7 +4836,10 @@ d'ouverture}, les \textbf{mouvements} débit et crédit, et le \textbf{solde de 
         bilan à la fin de la période ; celle d'un compte de résultat, son montant \textbf{depuis le début de l'exercice} —
         égal au compte de résultat quand la période commence au premier jour de l'exercice, puisque le compte de
         résultat ne porte que les mouvements de la période choisie. Ouverture et clôture sont, dans tous les cas,
-        celles du grand livre (\S\ref{sec:grand-livre}) sur la même période.
+        celles du grand livre (\S\ref{sec:grand-livre}) sur la même période. Avec un \textbf{compte miroir}, la
+        concordance ne se lit plus ligne à ligne : la balance garde le solde réel du compte, de sens inverse, que le
+        bilan ou le compte de résultat présente sous le miroir (\S\ref{sec:rapports-miroirs}) ; les totaux de chaque
+        côté du bilan augmentent du même montant, et le résultat reste le même.
     \item \textbf{La ligne « Résultat reporté (calculé) ».} Kesh ne passe aucune écriture de clôture : le résultat des
         exercices antérieurs n'est porté par aucun compte. Une ligne calculée le montre, sous les comptes — la même
         valeur qu'au bilan, « Perte reportée » à l'écran si elle est négative. Contrairement au bilan, la balance la
@@ -4720,6 +4942,26 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           comptes sont affichés. Le retour arrière du navigateur ramène au rapport d'où vous veniez,
           avec son exercice et sa période, sans le recharger. Un lien se reconnaît à son
           soulignement léger, sans compter sur la couleur.
+    \item \textbf{Une écriture surlignée.} Sur le grand livre \textbf{d'un compte}, l'adresse peut
+          désigner une écriture~: ses lignes y sont \textbf{surlignées} --- un fond soutenu qui
+          s'estompe vers un fond pâle, et une bordure à gauche qui reste --- et la première est
+          amenée au centre de l'écran. Si l'écriture n'a pas de ligne sur ce compte dans la période,
+          un avis le dit. Un nouveau choix (compte, période, exercice, comptes sans mouvement) ou un
+          clic sur un onglet retire le surlignage~; le retour arrière vers une telle adresse le
+          rétablit.
+    \item \textbf{La pièce ouvre l'écriture.} Le numéro de pièce d'une ligne est un lien vers la
+          fiche de l'écriture, en lecture, cette ligne surlignée et, sur une longue écriture,
+          amenée au centre de l'écran. Sur le grand livre d'un compte,
+          le \emph{Retour} du navigateur ramène aux lignes de cette écriture sur ce compte,
+          surlignées, la première au centre de l'écran, le curseur sur sa pièce~; un second
+          \emph{Retour}, à la page d'avant le grand livre. (Le bouton \emph{Retour} en tête de la
+          fiche de l'écriture, lui, mène à la liste des écritures.)
+    \item \textbf{Lignes chargées.} Le grand livre s'ouvre sur \textbf{500 lignes par compte} au plus~:
+          ouvert sur une écriture, les lignes qui l'entourent~; sinon, les premières. Il n'y a pas
+          d'autre limite~: au-dessus
+          du tableau, \emph{Charger les 250 précédentes}~; en dessous, \emph{Charger les 250
+          suivantes} (ou le reste, s'il en manque moins)~; et «~Lignes N à M sur T~» dit lesquelles
+          sont affichées. Charger des lignes ne change pas l'adresse.
     \item \textbf{Lettrage.} La colonne \emph{Lettrage} porte le \textbf{code} du groupe d'une
           ligne lettrée, en lien vers ce groupe~; une ligne ouverte l'a vide
           (\S\ref{sec:lettrage}). L'en-tête d'un compte lettrable porte le lien
@@ -4738,16 +4980,16 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
 \end{itemize}
 
 \begin{keshnote}
-L'écran s'arrête à \textbf{500 lignes par compte} et le dit quand il tronque. \textbf{Les
-exports, eux, ne sont jamais tronqués} : c'est le fichier produit qui vaut présentation des
-livres.
+L'écran ne montre que les \textbf{lignes chargées}, et l'\textbf{impression du navigateur} aussi~: la
+page le rappelle à côté du bouton PDF. \textbf{Les exports, eux, contiennent toutes les lignes}~: c'est
+le fichier produit qui vaut présentation des livres.
 \end{keshnote}
 
 \subsection{Les rapports d'une société multi-devises}\label{sec:rapports-devise}
 
 Dans une société passée en multi-devises (\S\ref{sec:multi-devises}), un compte \textbf{en devise}
 (\S\ref{sec:devise-compte}) se lit aux rapports \textbf{dans les deux devises}~: son montant en CHF,
-comme tout compte, et, à côté, le même montant \textbf{dans sa devise} --- de quoi rapprocher un
+comme tout compte (sauf la ligne d'un compte miroir, en CHF seulement, \S\ref{sec:rapports-miroirs}), et, à côté, le même montant \textbf{dans sa devise} --- de quoi rapprocher un
 compte PayPal ou Wise de son relevé, et contrôler la réévaluation de fin d'exercice. Un compte en CHF
 ne change pas, et une société sans compte en devise voit ses rapports \textbf{comme avant}, à l'écran
 comme en PDF, et ses exports CSV avec les mêmes colonnes (seul l'échappement des cellules de texte,
@@ -4778,7 +5020,8 @@ comme en PDF, et ses exports CSV avec les mêmes colonnes (seul l'échappement d
           un compte du grand livre, qui n'a qu'une devise, a ses totaux en devise.
     \item \textbf{Exports.} Le PDF reprend les secondes lignes et les mentions de l'écran~; au grand
           livre, «~À reporter~» et «~Report~» portent aussi le report en devise. Ses colonnes de montant
-          disent alors leur devise~: «~Devise~» et «~CHF~» en tête du bilan et du compte de résultat,
+          disent alors leur devise~: «~Devise~» et «~CHF~» en tête du bilan et du compte de résultat --- repris en tête \textbf{de chaque page}
+          depuis la version~0.23.0 ---,
           «~Débit CHF~», «~Crédit CHF~»\ldots{} à la balance et au grand livre, pour tous les comptes du
           rapport~; sans compte en devise, ces en-têtes ne changent pas. Le CSV ajoute, seulement
           si le rapport contient un compte en devise, des colonnes en devise (\texttt{Devise},
@@ -4816,7 +5059,7 @@ Les factures dont les rappels sont \textbf{suspendus restent comptées} dans la 
 
 \subsection{Journal des écritures}
 
-\emph{Mensuel} → \emph{Rapports} → \emph{Journaux}. Liste chronologique de toutes les écritures de la période sélectionnée. Vue brute, idéale pour audit ou contrôle. Le numéro de compte de chaque ligne ouvre le grand livre de ce compte sur la période du journal (\S\ref{sec:grand-livre}).
+\emph{Mensuel} → \emph{Rapports} → \emph{Journaux}. Liste chronologique de toutes les écritures de la période sélectionnée. Vue brute, idéale pour audit ou contrôle. Le numéro de compte de chaque ligne ouvre le grand livre de ce compte sur la période du journal (\S\ref{sec:grand-livre}), et le numéro d'une écriture («~\#12~») ouvre sa fiche, en lecture.
 
 \paragraph{Les justificatifs d'une écriture.}\label{sec:journal-justificatifs} Une écriture qui a un justificatif porte, à côté de son numéro, une \textbf{icône de document}~; un clic l'ouvre dans la visionneuse, sans passer par l'écriture ni par la pièce. Les justificatifs sont le \textbf{PDF de la facture} (l'écriture de vente), le \textbf{PDF de l'avoir}, et le \textbf{document de la facture fournisseur} (son achat)~; l'écriture d'un \textbf{règlement} montre la ou les factures qu'il règle, client ou fournisseur. Avec un seul justificatif, la visionneuse l'ouvre directement~; avec plusieurs, leur liste paraît en haut, et un clic dans la liste change le document affiché. Une facture dont le PDF n'est pas encore émis n'est pas affichée~: la visionneuse dit «~PDF pas encore émis~» --- l'ouvrir depuis les rapports \textbf{ne la fige pas} (\S\ref{sec:pdf-fige}). La visionneuse se ferme par \emph{Fermer}, par un clic à côté ou par la touche Échap~; Échap reste sans effet quand le curseur est dans le PDF lui-même (cliquez à côté ou sur \emph{Fermer}). Le Grand livre porte la même icône sur ses lignes (\S\ref{sec:grand-livre}).
 
@@ -4886,9 +5129,10 @@ que la concordance annuelle exige (art.~72 al.~1 LTVA), et Kesh ne l'outille pas
 
 \paragraph{Naviguer dans les rapports.} L'onglet, l'exercice, la période, la présentation du bilan, du compte de
 résultat et de la balance (hiérarchie, niveau, sous-totaux, groupes ouverts ou fermés à la main) et, au grand
-livre, le compte et les comptes sans mouvement suivent l'adresse de la page, si bien que le retour arrière et l'avance du navigateur les
+livre, le compte, les comptes sans mouvement et l'écriture surlignée suivent l'adresse de la page, si bien que le retour arrière et l'avance du navigateur les
 retrouvent~: chaque clic sur un onglet est une étape de l'historique (les flèches du clavier, elles, n'en ajoutent
-pas), et un rapport déjà affiché revient sans être rechargé. L'adresse se copie~: ouverte par un utilisateur
+pas), et un rapport déjà affiché revient sans être rechargé --- sauf, au grand livre, si l'écriture désignée n'est pas parmi
+ses lignes chargées et n'y a pas déjà été cherchée~: il est alors redemandé autour d'elle. L'adresse se copie~: ouverte par un utilisateur
 connecté, ou rechargée, elle rouvre le même rapport avec ses réglages, sans autre geste. Elle retient le dernier
 rapport chargé, non des dates tapées et pas encore confirmées~; les rapports par compte analytique n'y portent
 que leur onglet. Arriver par le retour arrière ou par un lien pendant le chargement d'un autre rapport~: si le
@@ -4992,7 +5236,8 @@ compte de charges, et le compte analytique dit à quoi elle se rapporte.
 \subsection{Créer et organiser des comptes analytiques}
 
 Dans \emph{Administration} → \emph{Comptes analytiques}, créez vos comptes analytiques (code
-court + nom). Un compte analytique peut avoir des \textbf{sous-comptes analytiques} (deux
+court + nom). Le code compte 32 caractères au plus, le nom 150~: plus longs, même collés, ils sont
+\textbf{refusés, jamais coupés}, le message dit le maximum et votre saisie reste à l'écran. Un compte analytique peut avoir des \textbf{sous-comptes analytiques} (deux
 niveaux au maximum : compte analytique → sous-compte analytique). Un compte analytique dont des
 écritures dépendent ne se supprime pas mais s'\textbf{archive} (il disparaît des sélecteurs
 mais reste dans l'historique et les rapports).
@@ -5062,13 +5307,19 @@ en vue par \textbf{exercice} ou \textbf{cumulée depuis l'origine} du compte ana
 \begin{itemize}
     \item \textbf{Dépenses par compte analytique} — toutes les charges taguées, groupées par
           sous-compte analytique puis par compte, avec sous-totaux et total. Chaque compte se
-          \textbf{déplie} pour afficher les écritures qui le composent (drill-down).
+          \textbf{déplie} pour afficher les écritures qui le composent (drill-down)~; le numéro
+          («~\#12~») de chacune ouvre sa fiche, en lecture. Une \textbf{icône de livre}, à côté de
+          chaque compte, ouvre son grand livre sur la période du rapport affiché (en vue cumulée,
+          sur l'exercice en cours).
           Idéal pour préparer une déclaration fiscale sans rien oublier.
     \item \textbf{Rendement par compte analytique} — \textbf{coût investi} (charges + actifs immobilisés
           ; la trésorerie banque/caisse en est exclue pour ne pas gonfler le coût),
           \textbf{revenus}, \textbf{résultat net} et \textbf{rendement \%}
           (revenus / coût investi).
 \end{itemize}
+Dans le PDF de ces deux rapports, le titre garde son libellé et le code du compte analytique
+entiers~; seul le \textbf{nom} s'abrège d'un «~\ldots{}~» quand le titre dépasserait la largeur de
+la page (depuis la version~0.23.0).
 
 \begin{keshtip}
 Les montants « Dépenses » sont hors TVA (la TVA récupérable étant portée sur un compte
@@ -5436,8 +5687,8 @@ Vérifiez que la somme des débits égale exactement la somme des crédits (à 1
 \subsection{Mon QR Bill ne s'affiche pas correctement, que faire ?}
 
 \begin{itemize}
-    \item Vérifiez que votre compte bancaire est configuré avec un IBAN suisse valide.
-    \item Si vous utilisez un QR-IBAN, assurez-vous qu'il est marqué comme tel dans \emph{Administration} → \emph{Comptes bancaires}.
+    \item Vérifiez que votre compte bancaire est configuré avec un IBAN suisse valide. Un IBAN étranger est refusé pour la QR-facture, et le message nomme son pays.
+    \item Si vous utilisez un QR-IBAN, assurez-vous qu'il est marqué comme tel dans \emph{Administration} → \emph{Comptes bancaires}~: saisi dans le champ IBAN, il est refusé, et le message dit de le saisir dans le champ QR-IBAN.
     \item Testez le PDF généré avec une application e-banking suisse (PostFinance, Twint Pro, Raiffeisen) : le QR code doit être scanné en moins d'une seconde.
 \end{itemize}
 

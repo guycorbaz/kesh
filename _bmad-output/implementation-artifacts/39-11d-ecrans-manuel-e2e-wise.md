@@ -221,7 +221,7 @@ paiement par carte converti (`docs/api-external.md`, section du rapprochement Wi
   - **L7** : `ProviderReviewPage` ne lit les exercices que si la page a une revue ; test (lecture en échec, import
     visible, `listFiscalYears` non appelé).
   - **L5** noté, non traité : aucune garde des codes Wise contre leur source (patron des 38-11d/40-7d) ; à reprendre avec
-    la 39-11d2.
+    la 39-11d2. *(Annoté le 2026-11-30 : ouverte, E39-14 (#1625).)*
   - `sitesTotal` 3739 → **3740**, relevé par la garde.
   - Gates de la remédiation (journaux `kesh-gate-logs/s39-11d/`) :
     - `cargo fmt --check` et clippy workspace `-D warnings` : rc 0 au commit `a60904e7` (`lint-p1r.log`), et de nouveau au
@@ -252,7 +252,7 @@ paiement par carte converti (`docs/api-external.md`, section du rapprochement Wi
     par les sept cas neufs, AssertionError (`cloture/vitest-l3-mut.log`).
   - **L4** : note de version, `archive` ajouté aux `details` de `WISE_CSV_INVALID` (changement additif de l'API).
   - **L1** (`WISE_DUPLICATE_CURRENCY_FILE` ne nomme pas le zip de chaque fichier) et **L2** (le refus de doublon ne
-    nomme que le premier relevé déjà importé, sans le dire) : non traités, versés à la liste des issues à ouvrir.
+    nomme que le premier relevé déjà importé, sans le dire) : non traités, versés à la liste des issues à ouvrir. *(Annoté le 2026-11-30 : ouvertes, L1 E39-15 (#1626), L2 E39-16 (#1627).)*
   - Trend de la boucle de revue de code : P1 (Opus) 0/0/3/7 → P2 (Sonnet) 0/0/0/4. Close sur la P2, rien au-dessus de
     LOW. Story `done`. Intégration dans `epic/39-wise` (avec `epic/40-stripe` à jour) : gates au commit de fusion.
 - 2026-11-22 — intégrée dans `epic/39-wise` (fusion non squash, puis `epic/40-stripe` à jour). La section « Limites du

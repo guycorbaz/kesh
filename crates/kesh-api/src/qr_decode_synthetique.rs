@@ -35,10 +35,10 @@ use kesh_qrbill::generator::render_qr_image;
 use kesh_qrbill::{Address, AddressType, Currency, QrBillData, Reference, build_payload};
 use rust_decimal::Decimal;
 
-/// QR-IBAN d'exemple de SIX (IID 31999) — exigé par une référence QRR.
-pub(crate) const QR_IBAN_EXEMPLE: &str = "CH4431999123000889012";
-/// Référence QRR d'exemple de SIX (27 chiffres, clé modulo 10 récursive).
-pub(crate) const REFERENCE_QRR_EXEMPLE: &str = "210000000003139471430009017";
+/// QR-IBAN d'exemple de SIX (IID 31999, exigé par une référence QRR) et référence QRR
+/// d'exemple de SIX (27 chiffres, clé modulo 10 récursive). Story 66-1a (DRY) : leur
+/// source est désormais le module de production du spécimen de l'e-mail d'essai.
+pub(crate) use crate::routes::email_test::specimen::{QR_IBAN_EXEMPLE, REFERENCE_QRR_EXEMPLE};
 
 /// Qualité JPEG des fixtures (C-v017-5-5 : jamais sous 60).
 pub(crate) const QUALITE_JPEG: u8 = 65;

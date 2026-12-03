@@ -495,7 +495,8 @@
 				aria-selected={paymentStatus === ps}
 				class="rounded-md border px-3 py-1 text-sm"
 				class:border-primary={paymentStatus === ps}
-				class:bg-primary-light={paymentStatus === ps}
+				class:bg-primary={paymentStatus === ps}
+				class:text-primary-foreground={paymentStatus === ps}
 				class:border-border={paymentStatus !== ps}
 				onclick={() => {
 					paymentStatus = ps;
@@ -517,6 +518,7 @@
 			{i18nMsg('due-dates-contact-label', 'Contact')}
 		</label>
 		<ContactPicker
+			id="dd-contact"
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;

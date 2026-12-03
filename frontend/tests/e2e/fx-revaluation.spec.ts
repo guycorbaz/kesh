@@ -21,13 +21,17 @@
  */
 
 import path from 'node:path';
-import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type TestInfo } from '@playwright/test';
 import {
 	seedTestState,
 	clearAuthStorage,
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+// Story 56-4 (AC-6, DRY) : le décor est extrait dans `helpers/api-fixtures.ts`, partagé avec
+// `account-links-k9.spec.ts` ; `login` vient de `helpers/bank-import-fixtures.ts`.
+import { mountFxRevaluation, writeUsdViaApi } from './helpers/api-fixtures';
+import { login } from './helpers/bank-import-fixtures';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -50,52 +54,6 @@ function capturePath(testInfo: TestInfo, name: string): string {
 	return dossier ? path.join(dossier, `${name}.png`) : testInfo.outputPath(`${name}.png`);
 }
 
-async function login(page: Page): Promise<void> {
-	await page.goto('/login');
-	await page.fill('#username', 'admin');
-	await page.fill('#password', 'admin123');
-	await page.click('button[type="submit"]');
-	await expect(page).toHaveURL('/');
-}
-
-async function createAccount(ctx: APIRequestContext, data: Record<string, unknown>): Promise<number> {
-	const res = await ctx.post('/api/v1/accounts', { data });
-	expect(res.ok(), `compte ${data.number} : ${res.status()} ${await res.text()}`).toBeTruthy();
-	return ((await res.json()) as { id: number }).id;
-}
-
-async function accountId(ctx: APIRequestContext, number: string): Promise<number> {
-	const res = await ctx.get('/api/v1/accounts');
-	const found = ((await res.json()) as { id: number; number: string }[]).find(
-		(a) => a.number === number,
-	);
-	expect(found, `compte ${number}`).toBeTruthy();
-	return found!.id;
-}
-
-async function writeUsd(
-	ctx: APIRequestContext,
-	usd: number,
-	capital: number,
-	date: string,
-	amount: string,
-	chf: string,
-	rate: string,
-): Promise<void> {
-	const res = await ctx.post('/api/v1/journal-entries', {
-		data: {
-			entryDate: date,
-			journal: 'OD',
-			description: `E2E 37-5 — USD ${amount}`,
-			lines: [
-				{ accountId: usd, debit: chf, credit: '0', foreign: { amount, rate, rateSource: 'manual' } },
-				{ accountId: capital, debit: '0', credit: chf },
-			],
-		},
-	});
-	expect(res.ok(), `écriture : ${res.status()} ${await res.text()}`).toBeTruthy();
-}
-
 let fyId = 0;
 let usdId = 0;
 let capitalId = 0;
@@ -106,37 +64,7 @@ test('écran de réévaluation : repli mensuel, récupération du cours du jour,
 	await login(page);
 	const ctx = await authedApiContext(page);
 	try {
-		const transit = await createAccount(ctx, { number: '1092', name: 'Conversion', accountType: 'Asset' });
-		const gain = await createAccount(ctx, { number: '6951', name: 'Gains de change', accountType: 'Revenue' });
-		const loss = await createAccount(ctx, { number: '6941', name: 'Pertes de change', accountType: 'Expense' });
-		const company = await ctx.get('/api/v1/companies/current');
-		const version = ((await company.json()) as { company: { version: number } }).company.version;
-		const activate = await ctx.put('/api/v1/companies/current/currency-settings', {
-			data: {
-				multiCurrencyEnabled: true,
-				fxGainAccountId: gain,
-				fxLossAccountId: loss,
-				fxTransitAccountId: transit,
-				version,
-			},
-		});
-		expect(activate.ok(), `activation : ${activate.status()} ${await activate.text()}`).toBeTruthy();
-		usdId = await createAccount(ctx, {
-			number: '1027',
-			name: 'Banque USD',
-			accountType: 'Asset',
-			currency: 'USD',
-		});
-		capitalId = await accountId(ctx, '2000');
-		const fy = await ctx.post('/api/v1/fiscal-years', {
-			data: { name: 'Exercice 2025 E2E', startDate: '2025-01-01', endDate: '2025-12-31' },
-		});
-		expect(fy.ok(), `exercice : ${fy.status()} ${await fy.text()}`).toBeTruthy();
-		fyId = ((await fy.json()) as { id: number }).id;
-		// Le cours mensuel de décembre 2025 (source factice : USD 0.8800).
-		const month = await ctx.post('/api/v1/exchange-rates/fetch', { data: { year: 2025, month: 12 } });
-		expect(month.ok(), `cours de décembre : ${month.status()} ${await month.text()}`).toBeTruthy();
-		await writeUsd(ctx, usdId, capitalId, '2025-06-15', '1000', '850.00', '0.85');
+		({ fyId, usdId, capitalId } = await mountFxRevaluation(ctx));
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -175,7 +103,7 @@ test('K9 : avis avec l’aperçu, « Réévaluer », contrôle levé, clôture p
 	const ctx = await authedApiContext(page);
 	try {
 		// Écriture tardive : USD 100 à 0.80 (80.00).
-		await writeUsd(ctx, usdId, capitalId, '2025-12-20', '100', '80.00', '0.80');
+		await writeUsdViaApi(ctx, usdId, capitalId, '2025-12-20', '100', '80.00', '0.80');
 	} finally {
 		await disposeContextSafe(ctx);
 	}

@@ -289,7 +289,7 @@ Claude Opus 5.5 (`bmad-dev-story`), worktree `kesh-wt3911b`, branche `story/39-1
 10. **Épic 40** : `BankAccountProvider::served()` est la liste unique des prestataires servis (`PROVIDER_PAYPAL`,
     `PROVIDER_WISE`) ; un prestataire réservé (`stripe`) voit aujourd'hui un `PUT` effacer ses réglages (`provider =
     NULL`) — inatteignable par l'API aujourd'hui (revue P1, L1), à étendre avec la 40-x. Et la désérialisation
-    `json.paypal.or(json.wise)` ne contrôle pas `provider` (L2) : prendre l'objet nommé par `provider`.
+    `json.paypal.or(json.wise)` ne contrôle pas `provider` (L2) : prendre l'objet nommé par `provider`. *(Annoté le 2026-11-30 : ouverte, E39-12 (#1623).)*
 
 Le raccord est porté par la story **`39-14-raccord-epic-38`** (registre `sprint-status.yaml`, `backlog`), à la fusion
 d'`epic/38` dans `epic/39`.
@@ -374,7 +374,7 @@ rapport `kesh-gate-logs/s39-11b/revue-p3-rapport.md` : **0 CRITICAL · 0 HIGH ·
 (rognage de la tête retiré, `wise_imports.rs:198`) : `une_longue_description_ne_rogne_pas_la_conversion` rougit
 (`mut-p3.log`), tête non mutée 10/10 verte. Les trois LOW (séparateur coupé en bout de tête, segment de conversion
 au-delà de 500 caractères, tête vide avec conversion non testée) ne décrivent aucun comportement faux observé : ils vont
-en issue `technical-debt`, non corrigés ici, pour ne pas rouvrir la boucle sur la production.
+en issue `technical-debt`, non corrigés ici, pour ne pas rouvrir la boucle sur la production. *(Annoté le 2026-11-30 : ouverte, E39-04 (#1614).)*
 
 **Tendance de la boucle de revue de code** : P1 (Opus, complète) → P2 (Sonnet, complète, 0 au-dessus de LOW, L1 corrigé
 dans la production) → P3 (Haiku, ciblée sur `385adfaf`) : 0 au-dessus de LOW. Boucle close sur P3. Gates du dernier

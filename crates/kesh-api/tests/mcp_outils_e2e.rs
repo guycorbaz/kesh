@@ -367,54 +367,9 @@ const RAPPORTS: [&str; 5] = [
     "kesh_balance_agee",
 ];
 
-async fn sommes_de_controle(pool: &MySqlPool) -> BTreeMap<String, (i64, Option<i64>)> {
-    let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT CAST(table_name AS CHAR) FROM information_schema.tables \
-         WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'",
-    )
-    .fetch_all(pool)
-    .await
-    .unwrap();
-    // Témoin que la liste ne passe pas à vide : le schéma de test en porte 45
-    // au relevé du 2026-10-27.
-    assert!(tables.len() > 40, "tables lues : {}", tables.len());
-    // `CHECKSUM TABLE` n'est pas stable sur une table à colonne générée
-    // virtuelle (`accounts.singleton_role` : deux mesures sans aucune écriture
-    // différaient, relevé du 2026-10-27, C-32-9-45) : la somme porte sur les
-    // seules colonnes **stockées**, ligne par ligne (CRC32 combinés par XOR,
-    // et le nombre de lignes).
-    //
-    // ⚠️ Angles morts écrits (revue de code P1, B1, A9) : le XOR ne voit pas
-    // l'échange des contenus de deux lignes d'une même table, ni un `|`
-    // déplacé d'une colonne à la voisine ; une écriture qui ferait l'un ou
-    // l'autre, et rien d'autre, passerait. Le témoin positif de
-    // `aucun_outil_n_ecrit` établit qu'un UPDATE ordinaire est vu.
-    let mut v = BTreeMap::new();
-    for t in tables {
-        let colonnes: Vec<String> = sqlx::query_scalar(
-            "SELECT CAST(column_name AS CHAR) FROM information_schema.columns \
-             WHERE table_schema = DATABASE() AND table_name = ? \
-             AND extra NOT LIKE '%GENERATED%' ORDER BY ordinal_position",
-        )
-        .bind(&t)
-        .fetch_all(pool)
-        .await
-        .unwrap();
-        let liste = colonnes
-            .iter()
-            .map(|c| format!("COALESCE(CAST(`{c}` AS CHAR), '<nul>')"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let (n, somme): (i64, Option<i64>) = sqlx::query_as(&format!(
-            "SELECT COUNT(*), CAST(BIT_XOR(CRC32(CONCAT_WS('|', {liste}))) AS SIGNED) FROM `{t}`"
-        ))
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        v.insert(t, (n, somme));
-    }
-    v
-}
+// Story 66-1a (AC9) — extraite vers `tests/common/sommes_de_controle.rs`, réemployée par
+// `email_test_e2e.rs` ; même mesure, même témoin.
+use common::sommes_de_controle::sommes_de_controle;
 
 async fn compte(pool: &MySqlPool, sql: &str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()

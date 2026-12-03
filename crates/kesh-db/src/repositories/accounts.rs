@@ -16,12 +16,13 @@ use crate::entities::Company;
 use crate::entities::account::{
     Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, FxAccounts, FxAccountsOrigin,
     GroupKind, GroupMember, GroupProposal, GroupsOutcome, MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS,
-    NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
+    MirrorChange, MirrorLink, NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
 };
 use crate::entities::audit_log::NewAuditLogEntry;
 use crate::errors::{
-    AccountGroupReason, CurrencyUseSite, DbError, FxAccountField, FxAccountReason, FxDesignation,
-    GroupStepError, map_db_error,
+    AccountGroupReason, AccountIsMirrorReason, CurrencyUseSite, DbError, FxAccountField,
+    FxAccountReason, FxDesignation, GroupStepError, MirrorReason, MirrorSourceAccount,
+    ParentDesignation, map_db_error,
 };
 use crate::repositories::{audit_log, company_invoice_settings};
 
@@ -41,7 +42,7 @@ use crate::repositories::{audit_log, company_invoice_settings};
 macro_rules! columns {
     () => {
         "id, company_id, number, name, account_type, parent_id, active, role, postable, \
-         currency, fx_gain_account_id, fx_loss_account_id, \
+         currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id, \
          version, created_at, updated_at"
     };
 }
@@ -88,6 +89,8 @@ fn account_snapshot_json(account: &Account) -> serde_json::Value {
         "currency": account.currency,
         "fxGainAccountId": account.fx_gain_account_id,
         "fxLossAccountId": account.fx_loss_account_id,
+        // Story 47-1 : sans lui, le diff before/after d'une pose de miroir serait vide.
+        "mirrorAccountId": account.mirror_account_id,
         "version": account.version,
     })
 }
@@ -181,15 +184,25 @@ fn effective_postable(role: Option<AccountRole>, requested: bool, has_children: 
 /// mono-devise) → `ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT` (le parent est un compte
 /// de différence de change : il ne reçoit pas de sous-compte) →
 /// `ACCOUNT_PARENT_BANK_LINKED` (le parent est désigné par un compte bancaire,
-/// Epic 46) → `ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES` →
+/// Epic 46) → `ACCOUNT_PARENT_DESIGNATED` (désigné dans les réglages de
+/// facturation ou comme compte de produit d'un article, #1431) →
+/// `ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES` → `ACCOUNT_PARENT_HAS_ENTRIES` (le
+/// parent porte des écritures, en CHF compris, #1431 — la règle du `PUT`) —
+/// ces quatre-là par [`refuse_unfit_parent_in_tx`] →
 /// `ACCOUNT_IN_FOREIGN_CURRENCY` (rôle posé avec une devise) →
 /// `FX_ACCOUNT_INVALID` des comptes propres (`unexpected` sans devise, puis
-/// gain, puis perte) → refus existants (rôle singleton).
+/// gain, puis perte) → refus existants (rôle singleton). Un **compte miroir**
+/// posé dès la création (Story 47-1) se juge juste après
+/// `MULTI_CURRENCY_DISABLED`, **avant** tout refus du parent :
+/// `MIRROR_ACCOUNT_INVALID` ([`guard_mirror_set_in_tx`]). Un parent qui est
+/// un **compte miroir** est refusé en premier des refus du parent,
+/// `ACCOUNT_IS_MIRROR` `child` ([`refuse_mirror_parent_in_tx`]).
 ///
 /// **Verrous** : `companies` en partage — en `FOR UPDATE`, **premier** verrou,
 /// quand le geste porte des comptes propres —, les réglages de facturation en
-/// partage, puis le parent `FOR UPDATE` (il passera non imputable), puis les
-/// désignations propres et les comptes propres en lecture verrouillante.
+/// partage, la cible du miroir `FOR UPDATE` s'il y en a un, puis le parent
+/// `FOR UPDATE` (il passera non imputable), puis les désignations propres et
+/// les comptes propres en lecture verrouillante.
 pub async fn create(pool: &MySqlPool, user_id: i64, new: NewAccount) -> Result<Account, DbError> {
     // Refus pur, avant de prendre une connexion (comme [`update`]) ;
     // [`create_in_tx`] le refait en tête, sans effet ici.
@@ -226,6 +239,27 @@ pub async fn create_in_tx(
         });
     }
 
+    // Story 47-1 (AC-4, AC-7) : un miroir posé dès la création — la cible seule
+    // se verrouille (le compte n'existe pas encore, rien ne le désigne).
+    //
+    // ⚠️ **Ordre des verrous : la cible du miroir, puis le parent** — le même
+    // qu'`update` (`guard_mirror_update`, puis `guard_parent_change_in_tx`).
+    // Deux gestes concurrents « créer sous P avec miroir T » et « modifier A :
+    // miroir T, parent P » prendraient sinon P et T en ordre inverse
+    // (interblocage ; revue P1 de la 47-2, L6). Garder cet ordre à tout ajout.
+    if let Some(target_id) = new.mirror_account_id {
+        guard_mirror_set_in_tx(
+            tx,
+            new.company_id,
+            None,
+            new.account_type,
+            new.role,
+            new.parent_id,
+            target_id,
+        )
+        .await?;
+    }
+
     // Le parent, verrouillé avant d'être passé non imputable plus bas : un
     // compte de différence de change ne reçoit pas de sous-compte.
     if let Some(parent_id) = new.parent_id {
@@ -238,14 +272,13 @@ pub async fn create_in_tx(
         .await
         .map_err(map_db_error)?;
         if let Some(parent_number) = parent {
+            refuse_mirror_parent_in_tx(tx, new.company_id, parent_id, None).await?;
             let hits = fx_designations_of_in_tx(tx, new.company_id, &state, parent_id).await?;
             refuse_designated(hits, |_| true)?;
-            // Garde de la 46-5 (Epic 46, décision du mainteneur du 2026-11-26),
-            // étendue à la création : un compte désigné par un compte bancaire
-            // ne reçoit pas de sous-compte. La règle des parents mouvementés,
-            // elle, ne change pas ici (création plus large que le `PUT`, #1431).
-            refuse_bank_linked_parent_in_tx(tx, new.company_id, parent_id, &parent_number).await?;
-            refuse_foreign_parent_with_entries_in_tx(tx, parent_id).await?;
+            // Les refus d'un parent qui passe non imputable, communs aux trois
+            // chemins (#1431) : lien bancaire, désignation de facturation,
+            // écritures en devise, puis écritures en toute devise.
+            refuse_unfit_parent_in_tx(tx, new.company_id, parent_id, &parent_number).await?;
         }
     }
 
@@ -303,8 +336,8 @@ pub async fn create_in_tx(
     // `[A-Z]{3}`, `CHF`, et des comptes propres dépareillés ou sur un compte CHF.
     let result = sqlx::query(
         "INSERT INTO accounts (company_id, number, name, account_type, parent_id, role, postable, \
-             currency, fx_gain_account_id, fx_loss_account_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(&new.number)
@@ -316,6 +349,7 @@ pub async fn create_in_tx(
     .bind(&new.currency)
     .bind(new.own_fx_accounts.map(|o| o.gain))
     .bind(new.own_fx_accounts.map(|o| o.loss))
+    .bind(new.mirror_account_id)
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;
@@ -785,6 +819,8 @@ fn is_no_op_change(before: &Account, changes: &AccountUpdate) -> bool {
         // place, n'est pas un changement.
         && changes.currency.resolve(before.currency.as_deref()) == before.currency
         && changes.own_fx_accounts.resolve(before.own_fx_accounts()) == before.own_fx_accounts()
+        // Story 47-1 : reposer le miroir déjà posé n'est pas un changement.
+        && changes.mirror.resolve(before.mirror_account_id) == before.mirror_account_id
         // Correctif `fix-api-parent-compte` : renvoyer le parent en place n'est
         // pas un changement ; sans cette comparaison, un `PUT` qui ne change que
         // le parent serait ignoré en silence.
@@ -915,6 +951,87 @@ async fn guard_currency_update(
     .await
 }
 
+/// Les gardes du compte miroir d'[`update`] (Story 47-1, AC-4, AC-5, AC-7), sur
+/// l'état résultant, sous le `FOR UPDATE` du compte ; rend le miroir résultant.
+///
+/// 1. **Côté cible (AC-5)** — le compte est-il le miroir d'au moins un compte
+///    (lecture verrouillante, source archivée comprise) ? Alors le rendre
+///    imputable, le retyper ou lui poser un rôle est refusé,
+///    [`DbError::AccountIsMirror`] (`postable`, `accountType`, `role`).
+/// 2. **Pose ou changement** (`Set` d'un autre compte que le miroir actuel) :
+///    [`guard_mirror_set_in_tx`] — la cible seule `FOR UPDATE`.
+/// 3. **Miroir gardé** (`Unchanged`, ou `Set` du miroir actuel) : seules les
+///    règles du côté de la source (`accountType`, `equity`) se rejouent, et
+///    seulement si le type ou le rôle change ; le type de la cible se lit sans
+///    verrou — figé par l'AC-5 tant que ce compte la désigne. Une cible
+///    introuvable (état forgé) n'empêche rien. `Clear` lève ces refus.
+///    ⚠️ Un lien **forgé** (import, SQL) vers une cible devenue invalide
+///    (archivée, imputable, chaîne) n'est donc **pas revalidé** par un `PUT`
+///    qui le repose tel quel : il le garde. Sans effet comptable : le lien
+///    n'écrit rien, le lecteur des liens ([`retain_valid_links`]) écarte une
+///    cible absente, du mauvais côté ou en chaîne, et une cible archivée ou
+///    imputable laisse intacts les invariants de la présentation (47-3).
+///    Retirer le lien (`Clear`) ou en poser un autre le juge.
+async fn guard_mirror_update(
+    conn: &mut sqlx::MySqlConnection,
+    before: &Account,
+    changes: &AccountUpdate,
+) -> Result<Option<i64>, DbError> {
+    let company_id = before.company_id;
+    let mirror = changes.mirror.resolve(before.mirror_account_id);
+    let mirror_set =
+        matches!(changes.mirror, MirrorChange::Set(t) if before.mirror_account_id != Some(t));
+
+    let postable_on = !before.postable && changes.postable;
+    let retyped = before.account_type != changes.account_type;
+    let role_posed = changes.role.is_some() && changes.role != before.role;
+    let target_reason = if postable_on {
+        Some(AccountIsMirrorReason::Postable)
+    } else if retyped {
+        Some(AccountIsMirrorReason::AccountType)
+    } else if role_posed {
+        Some(AccountIsMirrorReason::Role)
+    } else {
+        None
+    };
+    if let Some(reason) = target_reason {
+        let sources = mirror_sources_locked_in_tx(conn, company_id, before.id).await?;
+        if !sources.is_empty() {
+            return Err(DbError::AccountIsMirror { reason, sources });
+        }
+    }
+
+    match mirror {
+        Some(target_id) if mirror_set => {
+            guard_mirror_set_in_tx(
+                conn,
+                company_id,
+                Some(before.id),
+                changes.account_type,
+                changes.role,
+                changes.parent.resolve(before.parent_id),
+                target_id,
+            )
+            .await?;
+        }
+        Some(target_id) if retyped || changes.role != before.role => {
+            let target_type: Option<AccountType> = sqlx::query_scalar(
+                "SELECT account_type FROM accounts WHERE id = ? AND company_id = ?",
+            )
+            .bind(target_id)
+            .bind(company_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+            if let Some(target_type) = target_type {
+                check_mirror_source_rules(changes.account_type, changes.role, target_type)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(mirror)
+}
+
 /// Recense ce qu'un changement d'`account_type` infligerait à l'historique d'un
 /// compte : le nombre d'écritures **distinctes** qui le mouvementent, et les noms
 /// des exercices **clos** parmi elles.
@@ -984,17 +1101,23 @@ where
 ///    (la route l'a déjà refusé, même message que la création) ; archivé →
 ///    [`DbError::AccountParentArchived`] (même remarque) ;
 /// 3. un sous-compte du compte, à quelque niveau → `AccountParentCycle` ;
+///    puis un **compte miroir** (désigné par au moins un autre compte, ou par
+///    le compte lui-même s'il garde ce miroir) → [`DbError::AccountIsMirror`]
+///    `child` (revue d'intégration P1 de l'Epic 47, M-1) ;
 /// 4. un compte de différence de change de la société, ou désigné compte
 ///    propre par un **autre** compte → `ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT` ; un
 ///    compte d'actif ou de passif en devise mouvementé →
-///    `ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES` (comme [`create`]) ; tout autre compte
-///    qui porte une ligne d'écriture → [`DbError::AccountParentHasEntries`]
-///    (`ACCOUNT_PARENT_HAS_ENTRIES`, revue P1-2 — **plus strict que
-///    [`create`]**, qui l'accepte) ;
+///    `ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES` ; tout autre compte qui porte une
+///    ligne d'écriture → [`DbError::AccountParentHasEntries`]
+///    (`ACCOUNT_PARENT_HAS_ENTRIES`, revue P1-2) ;
 ///    — et, avant ces deux derniers, un compte du plan désigné par un compte
 ///    bancaire (son compte du plan ou son compte de frais de prestataire) →
 ///    [`DbError::AccountParentBankLinked`] (`ACCOUNT_PARENT_BANK_LINKED`, Epic
-///    46, décision du mainteneur du 2026-11-26) ;
+///    46, décision du mainteneur du 2026-11-26), puis un compte désigné dans
+///    les réglages de facturation ou comme compte de produit d'un article →
+///    [`DbError::AccountParentDesignated`] (`ACCOUNT_PARENT_DESIGNATED`,
+///    #1431). Ces quatre refus sont ceux de [`refuse_unfit_parent_in_tx`],
+///    communs à [`create`] et à [`reactivate`] depuis #1431 ;
 /// 5. l'un des comptes propres **résultants** du compte → `FX_ACCOUNT_INVALID`
 ///    `notPostable` (il deviendrait non imputable — revue de code P2 de la
 ///    37-1, 37-1-CR-P2-8, appliquée à la création).
@@ -1015,6 +1138,7 @@ async fn guard_parent_change_in_tx(
     moved: Option<&Account>,
     new_parent_id: i64,
     own_fx: Option<OwnFxAccounts>,
+    mirror: Option<i64>,
 ) -> Result<(), DbError> {
     let parent: Option<(String, bool, Option<i64>)> = sqlx::query_as(
         "SELECT number, active, parent_id FROM accounts WHERE id = ? AND company_id = ? FOR UPDATE",
@@ -1061,6 +1185,13 @@ async fn guard_parent_change_in_tx(
         }
     }
 
+    refuse_mirror_parent_in_tx(
+        tx,
+        company_id,
+        new_parent_id,
+        moved.map(|account| (account.id, mirror)),
+    )
+    .await?;
     // Revue P1-4 : la désignation propre **du compte lui-même** se juge sur
     // l'état après le `PUT` (étape 5 ci-dessous, comptes propres résolus) ;
     // seules les désignations des **autres** comptes refusent ici. Sans compte
@@ -1070,19 +1201,7 @@ async fn guard_parent_change_in_tx(
         fx_designations_excluding_in_tx(tx, company_id, state, new_parent_id, exclude_holder)
             .await?;
     refuse_designated(hits, |_| true)?;
-    refuse_bank_linked_parent_in_tx(tx, company_id, new_parent_id, &parent_number).await?;
-    refuse_foreign_parent_with_entries_in_tx(tx, new_parent_id).await?;
-    // Revue P1-2 (décision du responsable de l'epic) : un parent qui porte des
-    // écritures, en quelque devise, passerait non imputable avec son solde, que
-    // plus aucune saisie ne corrigerait — refusé. Après le refus propre à la
-    // devise, qui garde son code. ⚠️ La création ne le refuse pas (écart
-    // tracé) ; la route groupée, si (Story 46-5a).
-    if has_journal_line_locked(tx, new_parent_id).await? {
-        return Err(DbError::AccountParentHasEntries {
-            parent_account_id: new_parent_id,
-            parent_number,
-        });
-    }
+    refuse_unfit_parent_in_tx(tx, company_id, new_parent_id, &parent_number).await?;
 
     if let Some(own) = own_fx {
         for (field, id) in [
@@ -1156,8 +1275,10 @@ async fn guard_parent_change_in_tx(
 /// → `ACCOUNT_CURRENCY_IN_USE` (devise posée sur un compte qui garde son rôle,
 /// ou désigné par un site de configuration) → `ACCOUNT_IN_FOREIGN_CURRENCY`
 /// (rôle posé sur un compte qui sera en devise) → `FX_ACCOUNT_INVALID` des
-/// comptes propres → refus existants (rôle singleton, compte bancaire lié,
-/// écritures).
+/// comptes propres → compte miroir (`ACCOUNT_IS_MIRROR`, puis
+/// `MIRROR_ACCOUNT_INVALID`, [`guard_mirror_update`], Story 47-1) → parent
+/// ([`guard_parent_change_in_tx`]) → refus existants (rôle singleton, compte
+/// bancaire lié, écritures).
 ///
 /// **Verrous** : `company_id` (immuable) lu **sur le pool**, avant `begin()` —
 /// jamais `LOCK IN SHARE MODE` sur la ligne du compte, qui se promouvrait en
@@ -1165,8 +1286,9 @@ async fn guard_parent_change_in_tx(
 /// verrou, quand le geste porte des comptes propres), les réglages de
 /// facturation en partage, le compte `FOR UPDATE` (son `company_id` relu est
 /// comparé à la lecture hors transaction : écart → `NotFound`), puis, sous ce
-/// verrou, les désignations, la ligne d'écriture et les liens en lecture
-/// verrouillante.
+/// verrou, la cible du miroir `FOR UPDATE` (avant le parent), les comptes qui
+/// désignent celui-ci comme cible en lecture verrouillante, les désignations,
+/// la ligne d'écriture et les liens en lecture verrouillante.
 pub async fn update(
     pool: &MySqlPool,
     id: i64,
@@ -1277,6 +1399,9 @@ pub async fn update_in_tx(
     let own_fx = changes.own_fx_accounts.resolve(before.own_fx_accounts());
     guard_currency_update(tx, &state, &before, &changes, currency.as_deref(), own_fx).await?;
 
+    // Story 47-1 (AC-4, AC-5, AC-7) : le compte miroir, après les gardes de
+    // devise et avant le rôle singleton.
+    let mirror = guard_mirror_update(tx, &before, &changes).await?;
     // Correctif `fix-api-parent-compte` : le parent résolu ici, sous le
     // `FOR UPDATE` du compte ; un parent qui change passe les contrôles de la
     // création, plus le refus d'un cycle.
@@ -1284,8 +1409,16 @@ pub async fn update_in_tx(
     if parent_id != before.parent_id
         && let Some(new_parent_id) = parent_id
     {
-        guard_parent_change_in_tx(tx, &state, company_id, Some(&before), new_parent_id, own_fx)
-            .await?;
+        guard_parent_change_in_tx(
+            tx,
+            &state,
+            company_id,
+            Some(&before),
+            new_parent_id,
+            own_fx,
+            mirror,
+        )
+        .await?;
     }
 
     // Story 14-3a : si le payload attribue un rôle singleton déjà porté par un
@@ -1344,7 +1477,8 @@ pub async fn update_in_tx(
 
     let rows = sqlx::query(
         "UPDATE accounts SET name = ?, account_type = ?, role = ?, postable = ?, \
-         currency = ?, fx_gain_account_id = ?, fx_loss_account_id = ?, parent_id = ?, \
+         currency = ?, fx_gain_account_id = ?, fx_loss_account_id = ?, mirror_account_id = ?, \
+         parent_id = ?, \
          version = version + 1 WHERE id = ? AND version = ? AND active = TRUE",
     )
     .bind(&changes.name)
@@ -1354,6 +1488,7 @@ pub async fn update_in_tx(
     .bind(&currency)
     .bind(own_fx.map(|o| o.gain))
     .bind(own_fx.map(|o| o.loss))
+    .bind(mirror)
     .bind(parent_id)
     .bind(id)
     .bind(version)
@@ -1568,8 +1703,9 @@ pub fn check_groups_shape(groups: &[GroupProposal]) -> Result<(), DbError> {
 ///    création passe d'abord le contrôle du parent du **changement de parent**
 ///    ([`guard_parent_change_in_tx`], sans compte déplacé : parent de la
 ///    société, actif, ni compte de différence de change, **ni mouvementé** —
-///    `ACCOUNT_PARENT_HAS_ENTRIES`, plus strict que [`create`], écart A-1 de
-///    `fix-api-parent-compte`), puis [`create_in_tx`] (type des membres, devise
+///    `ACCOUNT_PARENT_HAS_ENTRIES` —, ni désigné par un compte bancaire ou par
+///    la facturation : les refus de [`refuse_unfit_parent_in_tx`], que
+///    [`create_in_tx`] refait ensuite, sans effet), puis [`create_in_tx`] (type des membres, devise
 ///    principale, aucun rôle, non imputable) ; puis chaque membre, par `id`
 ///    croissant, passe par [`update_in_tx`], ligne verrouillée inchangée hors
 ///    du parent (`ParentChange::Under`, `confirm_retype = false`) — un compte
@@ -1760,9 +1896,11 @@ pub async fn apply_groups(
                 parent_id,
             } => {
                 if let Some(parent_id) = *parent_id {
-                    guard_parent_change_in_tx(&mut tx, &state, company_id, None, parent_id, None)
-                        .await
-                        .map_err(|e| GroupStepError::at(i, None, e))?;
+                    guard_parent_change_in_tx(
+                        &mut tx, &state, company_id, None, parent_id, None, None,
+                    )
+                    .await
+                    .map_err(|e| GroupStepError::at(i, None, e))?;
                 }
                 let group = create_in_tx(
                     &mut tx,
@@ -1777,6 +1915,7 @@ pub async fn apply_groups(
                         postable: false,
                         currency: None,
                         own_fx_accounts: None,
+                        mirror_account_id: None,
                     },
                 )
                 .await
@@ -1804,6 +1943,7 @@ pub async fn apply_groups(
                 currency: CurrencyChange::Unchanged,
                 own_fx_accounts: OwnFxAccountsChange::Unchanged,
                 parent: ParentChange::Under(group_id),
+                mirror: MirrorChange::Unchanged,
             };
             let after = update_in_tx(
                 &mut tx, company_id, m.id, m.version, user_id, changes, false,
@@ -1867,7 +2007,8 @@ pub async fn archive(
 /// qui nomme les réglages et ne consomme pas la version. Confirmé, le réglage reste
 /// tel quel, et l'audit nomme ce qui le désignait.
 ///
-/// **Ordre des refus (C-e334-29)** : sous-comptes actifs, désignation, version. La
+/// **Ordre des refus (C-e334-29)** : sous-comptes actifs, comptes de différence de
+/// change, compte miroir, désignation, version (détail plus bas). La
 /// désignation se lit sur l'état courant, juste avant l'`UPDATE` qui contrôle la
 /// version : un écran périmé non confirmé reçoit donc d'abord le refus de désignation,
 /// puis, s'il confirme, le conflit de version.
@@ -1887,12 +2028,14 @@ pub async fn archive(
 /// compte propre d'un compte en devise, archivé compris — ne s'archive pas :
 /// `ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT`, **sans recours** (`confirm_designated`
 /// ne le lève pas). Ordre des refus : sous-comptes actifs → gain / perte /
-/// conversion → désignation de facturation → version.
+/// conversion → compte miroir d'au moins un compte (`ACCOUNT_IS_MIRROR`, sans
+/// recours non plus, Story 47-1) → désignation de facturation → version.
 ///
 /// **Verrous** : `company_id` lu sur le pool avant `begin()` (immuable ; voir
 /// [`update`]), puis `companies` en partage, les réglages de facturation en
 /// partage, le compte `FOR UPDATE` (`company_id` relu comparé), puis les
-/// désignations propres en lecture verrouillante par index : deux archivages
+/// désignations propres et les sources du miroir (`LOCK IN SHARE MODE`) en
+/// lecture verrouillante par index : deux archivages
 /// concurrents de comptes différents ne se verrouillent pas mutuellement.
 pub async fn archive_guarded(
     pool: &MySqlPool,
@@ -1937,6 +2080,17 @@ pub async fn archive_guarded(
     // aucune confirmation n'y change rien.
     let hits = fx_designations_of_in_tx(&mut tx, company_id, &state, id).await?;
     refuse_designated(hits, |_| true)?;
+
+    // Story 47-1 (AC-5) — un compte désigné comme miroir, même par une source
+    // archivée, ne s'archive pas ; aucune confirmation n'y change rien.
+    let sources = mirror_sources_locked_in_tx(&mut tx, company_id, id).await?;
+    if !sources.is_empty() {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::AccountIsMirror {
+            reason: AccountIsMirrorReason::Archive,
+            sources,
+        });
+    }
 
     let designated =
         company_invoice_settings::designations_of_account(&mut *tx, company_id, id).await?;
@@ -2064,24 +2218,25 @@ fn role_conflict(role: AccountRole, holder: Account) -> DbError {
 ///   sans bump de version ni audit (cohérent avec le court-circuit KF-004 d'[`update`]).
 /// - **Parent repassé non imputable** (revue d'intégration de la PR de l'Epic
 ///   46, H1) : il retrouve un sous-compte actif, comme à [`create`] ; sans hausse
-///   de `version`. Un parent mouvementé n'est pas refusé (même écart que la
-///   création, #1431).
-/// - **Parent désigné par un compte bancaire** — son compte du plan ou son
-///   compte de frais de prestataire, compte bancaire clos ou archivé compris
-///   (revue d'intégration de la PR de l'Epic 46, H1) →
-///   [`DbError::AccountParentBankLinked`], `reactivated_number` renseigné :
-///   la garde de [`guard_parent_change_in_tx`], que la réactivation ne
-///   traverse pas. Jugé après les désignations de change.
-/// - **Parent de bilan en devise mouvementé** →
-///   [`DbError::AccountForeignParentHasEntries`], après le lien bancaire, comme
-///   à [`create`] : il passerait non imputable avec son solde.
+///   de `version`.
+/// - **Parent qui ne peut pas devenir non imputable** — les refus de
+///   [`refuse_unfit_parent_in_tx`], communs à [`create`] et au changement de
+///   parent, jugés après les désignations de change, dans cet ordre : désigné
+///   par un compte bancaire ([`DbError::AccountParentBankLinked`], revue
+///   d'intégration de la PR de l'Epic 46, H1), désigné par la facturation
+///   ([`DbError::AccountParentDesignated`], #1431), de bilan en devise
+///   mouvementé ([`DbError::AccountForeignParentHasEntries`]), mouvementé en
+///   toute devise ([`DbError::AccountParentHasEntries`], #1431). Les trois
+///   variantes qui le portent reçoivent `reactivated_number` (le message nomme
+///   le sous-compte, qui reste archivé).
 /// - **Parent désigné compte de gains, de pertes ou de conversion** (Story 37-1,
 ///   revue de code P2, 37-1-CR-P2-7) → [`DbError::AccountIsFxDifferenceAccount`] :
 ///   un compte désigné ne reçoit pas de sous-compte (AC-4), et réactiver un
 ///   enfant archivé lui en rendrait un — l'enfant archivé laisse le parent
 ///   repasser imputable, puis être désigné. La société est lue sur le pool
 ///   (`company_id` immuable), puis `companies` en partage **en premier verrou**
-///   (ordre global ; une désignation tient `companies` en exclusif), le parent
+///   (ordre global ; une désignation tient `companies` en exclusif), les
+///   réglages de facturation en partage (#1431, comme [`create`]), le parent
 ///   `FOR UPDATE` (en partage jusqu'à la revue d'intégration de la PR de
 ///   l'Epic 46 : il passe désormais non imputable), et ses désignations par les recherches verrouillantes de
 ///   [`fx_designations_of_in_tx`].
@@ -2107,6 +2262,11 @@ pub async fn reactivate(
     let company_id = company_of_account(pool, id).await?;
     let mut tx = pool.begin().await.map_err(map_db_error)?;
     let state = lock_company_currency_in_tx(&mut tx, company_id, CompanyLock::Share).await?;
+    // #1431 : les réglages de facturation en partage, **avant** le `FOR UPDATE`
+    // du parent — l'ordre de [`create`] et d'[`update`] (une modification des
+    // réglages les tient `FOR UPDATE`, puis lit les comptes) ; leurs
+    // désignations sont lues plus bas par [`refuse_unfit_parent_in_tx`].
+    lock_invoice_settings_share_in_tx(&mut tx, company_id).await?;
 
     let before = match sqlx::query_as::<_, Account>(FIND_BY_ID_SQL)
         .bind(id)
@@ -2166,42 +2326,20 @@ pub async fn reactivate(
             tx.rollback().await.map_err(map_db_error)?;
             return Err(e);
         }
-        // Revue d'intégration de la PR de l'Epic 46 (H1) : la réactivation est
-        // un chemin par lequel un compte redevient parent sans passer par
-        // [`guard_parent_change_in_tx`]. Un groupe dont le seul sous-compte est
-        // archivé peut repasser imputable, puis être lié à un compte bancaire
-        // (compte du plan ou compte de frais) ; réactiver le sous-compte lui
-        // rendrait un enfant actif — non imputable, avec ses écritures
-        // automatiques. Même refus, mêmes `details`, après celui des
-        // désignations de change (ordre du changement de parent).
+        // Revue d'intégration de la PR de l'Epic 46 (H1), puis #1431 : la
+        // réactivation est un chemin par lequel un compte redevient parent sans
+        // passer par [`guard_parent_change_in_tx`] — un groupe dont le seul
+        // sous-compte est archivé peut repasser imputable, puis recevoir des
+        // écritures, être lié à un compte bancaire ou désigné par la
+        // facturation ; réactiver le sous-compte le rendrait non imputable.
+        // Les refus de la création et du changement de parent, mêmes codes et
+        // mêmes `details`, après celui des désignations de change ; le message
+        // nomme le sous-compte, qui reste archivé.
         if let Err(e) =
-            refuse_bank_linked_parent_in_tx(&mut tx, company_id, parent_id, &parent_number).await
+            refuse_unfit_parent_in_tx(&mut tx, company_id, parent_id, &parent_number).await
         {
             tx.rollback().await.map_err(map_db_error)?;
-            return Err(match e {
-                DbError::AccountParentBankLinked {
-                    parent_account_id,
-                    parent_number,
-                    bank_account_id,
-                    bank_name,
-                    ..
-                } => DbError::AccountParentBankLinked {
-                    parent_account_id,
-                    parent_number,
-                    bank_account_id,
-                    bank_name,
-                    reactivated_number: Some(before.number.clone()),
-                },
-                other => other,
-            });
-        }
-        // Revue ciblée des correctifs H1 (M-A) : le parent passe non imputable
-        // plus bas ; un compte de bilan en devise qui porte des écritures y
-        // perdrait la réévaluation, sans recours tant que le sous-compte est
-        // actif — refusé comme à la création (37-5-CR-P3-1).
-        if let Err(e) = refuse_foreign_parent_with_entries_in_tx(&mut tx, parent_id).await {
-            tx.rollback().await.map_err(map_db_error)?;
-            return Err(e);
+            return Err(e.with_reactivated_number(&before.number));
         }
     }
 
@@ -3255,6 +3393,124 @@ async fn refuse_bank_linked_parent_in_tx(
     }
 }
 
+/// Refuse comme parent un compte que la **facturation** emploie (#1431) : désigné
+/// dans les réglages de facturation (créance, produit, TVA, créanciers, arrondi,
+/// escompte, frais bancaires, pertes sur créances — le premier dans l'ordre de
+/// [`company_invoice_settings::DESIGNATED_ACCOUNT_COLUMNS`]), puis compte de
+/// produit par défaut d'un article, **actif ou archivé** (un article archivé se
+/// réactive ; le premier par identifiant) → [`DbError::AccountParentDesignated`].
+/// Devenu parent, le compte passerait non imputable, et la validation d'une
+/// facture ou d'un règlement qui l'emploie serait refusée (`400
+/// ACCOUNT_NOT_POSTABLE`) sans que rien ne l'ait annoncé.
+///
+/// Rangé **sous** un groupe (membre), un tel compte reste imputable : seul le
+/// fait d'en devenir le parent est refusé.
+///
+/// **Verrous** : l'appelant tient les réglages de facturation en partage
+/// (avant le `FOR UPDATE` du parent) ; ils sont relus ici en partage, puis les
+/// articles en lecture verrouillante par l'index
+/// `idx_products_default_revenue_account` — un article qui désigne le parent
+/// pendant le geste attend sa fin, ou est vu.
+async fn refuse_designated_parent_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    parent_id: i64,
+    parent_number: &str,
+) -> Result<(), DbError> {
+    let designation = match company_invoice_settings::designations_of_account_in_share_mode(
+        &mut *conn, company_id, parent_id,
+    )
+    .await?
+    .into_iter()
+    .next()
+    {
+        Some(setting) => Some(ParentDesignation::InvoiceSettings(setting)),
+        None => first_product_designating_in_tx(&mut *conn, company_id, parent_id)
+            .await?
+            .map(|(product_id, product_name)| ParentDesignation::Product {
+                product_id,
+                product_name,
+            }),
+    };
+    match designation {
+        Some(designation) => Err(DbError::AccountParentDesignated {
+            parent_account_id: parent_id,
+            parent_number: parent_number.to_string(),
+            designation,
+            reactivated_number: None,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// Le premier article (par identifiant, actif ou archivé) dont `account_id` est
+/// le compte de produit par défaut — `(id, nom)` —, en lecture verrouillante
+/// par l'index `idx_products_default_revenue_account`. Partagé par la garde des
+/// parents ([`refuse_designated_parent_in_tx`], #1431) et celle de la devise
+/// ([`currency_use_site_in_tx`]).
+async fn first_product_designating_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    account_id: i64,
+) -> Result<Option<(i64, String)>, DbError> {
+    sqlx::query_as::<_, (i64, String)>(
+        "SELECT id, name FROM products WHERE default_revenue_account_id = ? \
+         AND company_id = ? ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
+    )
+    .bind(account_id)
+    .bind(company_id)
+    .fetch_optional(conn)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Les refus d'un compte qui **deviendrait parent** — et donc non imputable —,
+/// communs aux trois chemins qui le rendent tel : la création d'un sous-compte
+/// ([`create_in_tx`]), le changement de parent ([`guard_parent_change_in_tx`],
+/// pour `PUT /accounts/{id}` et `POST /accounts/groups`) et la réactivation
+/// d'un sous-compte archivé ([`reactivate`]) — #1431, qui a aligné les deux
+/// derniers sur le premier. Dans cet ordre :
+///
+/// 1. désigné par un compte bancaire → [`DbError::AccountParentBankLinked`]
+///    ([`refuse_bank_linked_parent_in_tx`]) ;
+/// 2. désigné par la facturation → [`DbError::AccountParentDesignated`]
+///    ([`refuse_designated_parent_in_tx`]) ;
+/// 3. de bilan en devise et mouvementé →
+///    [`DbError::AccountForeignParentHasEntries`] (garde son code propre) ;
+/// 4. mouvementé, en toute devise → [`DbError::AccountParentHasEntries`] : il
+///    passerait non imputable avec un solde qu'aucune saisie ne corrigerait.
+///
+/// Les refus valent **même si le parent est déjà un compte de groupe** (non
+/// imputable, avec d'autres sous-comptes actifs) : c'est la règle que le
+/// changement de parent et la route groupée (groupe rattaché) appliquaient déjà
+/// depuis la v0.19.1 et la v0.20.0, et elle est gardée sur les trois chemins
+/// (choix C-1431-5) — un groupe qui porte des écritures ou une désignation est
+/// une anomalie à corriger (déplacer ses écritures, désigner un autre compte),
+/// non un état à étendre.
+///
+/// Les désignations de change, qui excluent au changement de parent celles du
+/// compte déplacé, restent jugées avant, par chaque appelant. Le parent est
+/// déjà verrouillé `FOR UPDATE` par l'appelant, et les réglages de facturation
+/// tenus en partage ; toutes les lectures sont verrouillantes.
+async fn refuse_unfit_parent_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    parent_id: i64,
+    parent_number: &str,
+) -> Result<(), DbError> {
+    refuse_bank_linked_parent_in_tx(&mut *conn, company_id, parent_id, parent_number).await?;
+    refuse_designated_parent_in_tx(&mut *conn, company_id, parent_id, parent_number).await?;
+    refuse_foreign_parent_with_entries_in_tx(&mut *conn, parent_id).await?;
+    if has_journal_line_locked(&mut *conn, parent_id).await? {
+        return Err(DbError::AccountParentHasEntries {
+            parent_account_id: parent_id,
+            parent_number: parent_number.to_string(),
+            reactivated_number: None,
+        });
+    }
+    Ok(())
+}
+
 /// Refuse un sous-compte sous un compte **candidat à la réévaluation**
 /// ([`super::fx_revaluation::CANDIDATE_PREDICATE`] : de bilan, en devise) qui
 /// porte au moins une ligne d'écriture — `AccountForeignParentHasEntries`
@@ -3361,16 +3617,9 @@ async fn currency_use_site_in_tx(
     if let Some(id) = bank {
         return Ok(Some(CurrencyUseSite::BankAccount(id)));
     }
-    let product: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM products WHERE default_revenue_account_id = ? AND company_id = ? \
-         ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
-    )
-    .bind(account_id)
-    .bind(company_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(map_db_error)?;
-    if let Some(id) = product {
+    if let Some((id, _)) =
+        first_product_designating_in_tx(&mut *conn, company_id, account_id).await?
+    {
         return Ok(Some(CurrencyUseSite::Product(id)));
     }
     let rule: Option<i64> = sqlx::query_scalar(
@@ -3443,6 +3692,700 @@ async fn check_own_fx_accounts_in_tx(
         });
     }
     check_fx_accounts_in_tx(conn, company_id, &checks, FxAccountLock::Share).await
+}
+
+// ---------------------------------------------------------------------------
+// Story 47-1 — le compte miroir (R1 à R4)
+// ---------------------------------------------------------------------------
+
+/// Les rôles de fonds propres (D8) : un compte qui en porte un ne désigne pas
+/// de compte miroir.
+const EQUITY_ROLES: [AccountRole; 4] = [
+    AccountRole::EquityCapital,
+    AccountRole::EquityOther,
+    AccountRole::RetainedEarnings,
+    AccountRole::CurrentYearResult,
+];
+
+/// `true` si les deux types sont **de part et d'autre du même rapport** : actif
+/// ↔ passif (bilan), produit ↔ charge (compte de résultat). Deux comptes du même
+/// type — un compte et lui-même compris — ne le sont jamais.
+pub fn is_opposite_side(a: AccountType, b: AccountType) -> bool {
+    use AccountType::{Asset, Expense, Liability, Revenue};
+    matches!(
+        (a, b),
+        (Asset, Liability) | (Liability, Asset) | (Revenue, Expense) | (Expense, Revenue)
+    )
+}
+
+/// La cible d'un miroir telle que la lit le dépôt, sous verrou (Story 47-1,
+/// AC-4, AC-7). Construite à la main par les tests de [`check_mirror`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MirrorTarget {
+    /// Identifiant.
+    pub id: i64,
+    /// Numéro (nommé par la raison `chain`).
+    pub number: String,
+    /// Actif ou archivé.
+    pub active: bool,
+    /// Type.
+    pub account_type: AccountType,
+    /// Imputable.
+    pub postable: bool,
+    /// Rôle.
+    pub role: Option<AccountRole>,
+    /// Son propre miroir, s'il en a un.
+    pub mirror_account_id: Option<i64>,
+    /// Au moins une ligne d'écriture.
+    pub has_journal_lines: bool,
+    /// Au moins un sous-compte (archivé compris) : un compte de groupe.
+    pub has_children: bool,
+}
+
+/// Le compte source **tel qu'il sera après le geste** (Story 47-1, AC-4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MirrorSource<'a> {
+    /// Identifiant ; `None` à la création.
+    pub id: Option<i64>,
+    /// Type résultant.
+    pub account_type: AccountType,
+    /// Rôle résultant.
+    pub role: Option<AccountRole>,
+    /// Numéro d'un compte qui désigne déjà la source comme son miroir, s'il y
+    /// en a un (raison `chain`).
+    pub designated_by: Option<&'a str>,
+}
+
+fn mirror_invalid(reason: MirrorReason, linked_account_number: Option<String>) -> DbError {
+    DbError::MirrorAccountInvalid {
+        reason,
+        linked_account_number,
+    }
+}
+
+/// Les deux règles du côté de la source (Story 47-1, AC-4), dans leur ordre :
+/// `accountType` puis `equity`. Seules à se rejouer quand un compte **garde**
+/// son miroir et change de type ou de rôle.
+fn check_mirror_source_rules(
+    source_type: AccountType,
+    source_role: Option<AccountRole>,
+    target_type: AccountType,
+) -> Result<(), DbError> {
+    if !is_opposite_side(source_type, target_type) {
+        return Err(mirror_invalid(MirrorReason::AccountType, None));
+    }
+    if source_role.is_some_and(|r| EQUITY_ROLES.contains(&r)) {
+        return Err(mirror_invalid(MirrorReason::Equity, None));
+    }
+    Ok(())
+}
+
+/// Règles de validité d'un compte miroir (Story 47-1, AC-4, R2, R3), jugées
+/// sur l'état résultant — **fonction pure** : le dépôt lit `target` sous verrou
+/// et passe `source`. Ordre des refus, celui de [`MirrorReason::ALL`] : `self`
+/// → `unknown` (cible absente ou d'une autre société, `target = None`) →
+/// `archived` → `accountType` → `equity` → `notPresentationAccount` (cible
+/// imputable, à rôle, ou porteuse d'écritures) → `hasChildren` (la cible a des
+/// sous-comptes : un compte de groupe) → `chain` (la cible a un miroir,
+/// ou la source est déjà le miroir d'un autre compte). Plusieurs sources
+/// peuvent viser le même miroir (R3) ; une cible en devise est admise (R8).
+pub fn check_mirror(
+    source: &MirrorSource<'_>,
+    target_id: i64,
+    target: Option<&MirrorTarget>,
+) -> Result<(), DbError> {
+    if source.id == Some(target_id) {
+        return Err(mirror_invalid(MirrorReason::SelfLink, None));
+    }
+    let Some(target) = target else {
+        return Err(mirror_invalid(MirrorReason::Unknown, None));
+    };
+    if !target.active {
+        return Err(mirror_invalid(MirrorReason::Archived, None));
+    }
+    check_mirror_source_rules(source.account_type, source.role, target.account_type)?;
+    if target.postable || target.role.is_some() || target.has_journal_lines {
+        return Err(mirror_invalid(MirrorReason::NotPresentationAccount, None));
+    }
+    if target.has_children {
+        return Err(mirror_invalid(MirrorReason::HasChildren, None));
+    }
+    if target.mirror_account_id.is_some() {
+        return Err(mirror_invalid(
+            MirrorReason::Chain,
+            Some(target.number.clone()),
+        ));
+    }
+    if let Some(number) = source.designated_by {
+        return Err(mirror_invalid(
+            MirrorReason::Chain,
+            Some(number.to_string()),
+        ));
+    }
+    Ok(())
+}
+
+/// La cible d'un miroir, prise **`FOR UPDATE`** (Story 47-1, AC-7), bornée à la
+/// société ; puis ses lignes d'écriture et ses sous-comptes en lecture
+/// verrouillante (jamais une lecture d'instantané : une écriture ou un
+/// sous-compte commité pendant l'attente du verrou serait manqué). Un
+/// sous-compte créé ou rattaché sous la cible prend lui aussi la cible
+/// `FOR UPDATE` d'abord ([`refuse_mirror_parent_in_tx`]) : les deux gestes se
+/// sérialisent. `None` : introuvable ou d'une autre société.
+///
+/// `other_than` : un compte à ne pas compter parmi les sous-comptes (la source
+/// du geste, jugée par l'appelant sur son parent résultant).
+async fn lock_mirror_target_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    target_id: i64,
+    other_than: Option<i64>,
+) -> Result<Option<MirrorTarget>, DbError> {
+    type Row = (
+        i64,
+        String,
+        bool,
+        AccountType,
+        bool,
+        Option<AccountRole>,
+        Option<i64>,
+    );
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT id, number, active, account_type, postable, role, mirror_account_id \
+         FROM accounts WHERE id = ? AND company_id = ? FOR UPDATE",
+    )
+    .bind(target_id)
+    .bind(company_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let Some((id, number, active, account_type, postable, role, mirror_account_id)) = row else {
+        return Ok(None);
+    };
+    let has_journal_lines = has_journal_line_locked(conn, id).await?;
+    let child: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM accounts WHERE parent_id = ? AND id <> ? LIMIT 1 LOCK IN SHARE MODE",
+    )
+    .bind(id)
+    .bind(other_than.unwrap_or(0))
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    Ok(Some(MirrorTarget {
+        id,
+        number,
+        active,
+        account_type,
+        postable,
+        role,
+        mirror_account_id,
+        has_journal_lines,
+        has_children: child.is_some(),
+    }))
+}
+
+/// Refus d'un sous-compte sous un **compte miroir** (revue d'intégration P1 de
+/// l'Epic 47, M-1) : si au moins un compte de la société désigne `parent_id`
+/// comme son miroir (source archivée comprise, lecture verrouillante), la
+/// création sous lui ou le changement de parent vers lui est refusé,
+/// [`DbError::AccountIsMirror`] `child`. Symétrique de la raison
+/// `hasChildren` de [`check_mirror`] : un compte miroir n'est jamais un compte
+/// de groupe. L'appelant a pris le parent `FOR UPDATE`.
+///
+/// `moved` : au changement de parent, le compte déplacé et son miroir
+/// **résultant** — il ne compte pas parmi les sources s'il cesse de désigner le
+/// parent dans le même geste (s'il se met à le désigner, `hasChildren` de
+/// [`guard_mirror_set_in_tx`] l'a déjà refusé).
+async fn refuse_mirror_parent_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    parent_id: i64,
+    moved: Option<(i64, Option<i64>)>,
+) -> Result<(), DbError> {
+    let mut sources = mirror_sources_locked_in_tx(conn, company_id, parent_id).await?;
+    if let Some((id, mirror)) = moved
+        && mirror != Some(parent_id)
+    {
+        sources.retain(|s| s.id != id);
+    }
+    if sources.is_empty() {
+        Ok(())
+    } else {
+        Err(DbError::AccountIsMirror {
+            reason: AccountIsMirrorReason::Child,
+            sources,
+        })
+    }
+}
+
+/// Les comptes de la société qui désignent `account_id` comme leur miroir,
+/// **archivés compris**, triés par numéro — en **lecture verrouillante** par
+/// l'index `idx_accounts_mirror` (Story 47-1, AC-5, AC-7) : la dernière version
+/// commitée, et des verrous d'intervalle qui font attendre une pose concurrente.
+async fn mirror_sources_locked_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    account_id: i64,
+) -> Result<Vec<MirrorSourceAccount>, DbError> {
+    let rows: Vec<(i64, String, String, bool)> = sqlx::query_as(
+        "SELECT id, number, name, active FROM accounts \
+         WHERE company_id = ? AND mirror_account_id = ? ORDER BY number, id LOCK IN SHARE MODE",
+    )
+    .bind(company_id)
+    .bind(account_id)
+    .fetch_all(conn)
+    .await
+    .map_err(map_db_error)?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, number, name, active)| MirrorSourceAccount {
+            id,
+            number,
+            name,
+            active,
+        })
+        .collect())
+}
+
+/// Pose d'un miroir `target_id` sur la source (Story 47-1, AC-4, AC-7) :
+/// `self` jugé sans lecture, puis la cible `FOR UPDATE` et ses lignes, puis
+/// « qui désigne la source » (en lecture verrouillante), puis [`check_mirror`].
+/// À la création, la source n'existe pas : rien ne la désigne.
+///
+/// `source_parent` : le parent **résultant** de la source. Les sous-comptes de
+/// la cible (`hasChildren`) se jugent sur l'état après le geste : la source
+/// elle-même n'en est pas un si elle quitte la cible, et en devient un si son
+/// parent résultant est la cible.
+async fn guard_mirror_set_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    source_id: Option<i64>,
+    source_type: AccountType,
+    source_role: Option<AccountRole>,
+    source_parent: Option<i64>,
+    target_id: i64,
+) -> Result<(), DbError> {
+    let mut source = MirrorSource {
+        id: source_id,
+        account_type: source_type,
+        role: source_role,
+        designated_by: None,
+    };
+    if source_id == Some(target_id) {
+        return check_mirror(&source, target_id, None);
+    }
+    let mut target = lock_mirror_target_in_tx(conn, company_id, target_id, source_id).await?;
+    if let Some(t) = target.as_mut() {
+        t.has_children |= source_parent == Some(target_id);
+    }
+    let designators = match source_id {
+        Some(id) => mirror_sources_locked_in_tx(conn, company_id, id).await?,
+        None => Vec::new(),
+    };
+    source.designated_by = designators.first().map(|s| s.number.as_str());
+    check_mirror(&source, target_id, target.as_ref())
+}
+
+/// Une ligne brute du lecteur des liens (Story 47-1, AC-8) : la source, et sa
+/// cible **dans la même société** (colonnes `NULL` si elle est absente ou d'une
+/// autre société). Construite à la main par les tests de [`retain_valid_links`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MirrorLinkRow {
+    /// Le compte source.
+    pub source_id: i64,
+    /// Son numéro (journal des liens écartés).
+    pub source_number: String,
+    /// Son type.
+    pub source_account_type: AccountType,
+    /// Le miroir désigné, tel que lu.
+    pub mirror_account_id: i64,
+    /// La cible, si elle existe dans la société.
+    pub target: Option<MirrorLinkTargetRow>,
+}
+
+/// La cible d'un [`MirrorLinkRow`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MirrorLinkTargetRow {
+    /// Numéro.
+    pub number: String,
+    /// Nom.
+    pub name: String,
+    /// Type.
+    pub account_type: AccountType,
+    /// Actif ou archivé.
+    pub active: bool,
+    /// Son propre miroir, tel que lu.
+    pub mirror_account_id: Option<i64>,
+}
+
+/// Écarte, des liens **tels que lus**, la liste close de ce qui fausserait la
+/// présentation (Story 47-1, AC-8) — fonction **pure**, un `tracing::warn!` par
+/// lien écarté nommant les comptes et le cas : (a) cible absente ou d'une
+/// autre société ; (b) types qui ne sont pas de l'autre côté du même rapport
+/// (le lien vers soi-même y tombe : même type) ; (c) chaîne — la cible a
+/// elle-même un miroir. Ne sont **pas** écartés : une source de rôle de fonds
+/// propres, une cible à rôle, imputable ou porteuse d'écritures, un compte
+/// archivé (sans effet sur les invariants de la présentation, 47-3).
+pub fn retain_valid_links(rows: Vec<MirrorLinkRow>) -> Vec<MirrorLink> {
+    let mut links = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(target) = row.target else {
+            tracing::warn!(
+                source_id = row.source_id,
+                source_number = %row.source_number,
+                mirror_account_id = row.mirror_account_id,
+                "lien de miroir écarté : cible absente ou d'une autre société"
+            );
+            continue;
+        };
+        if !is_opposite_side(row.source_account_type, target.account_type) {
+            tracing::warn!(
+                source_id = row.source_id,
+                source_number = %row.source_number,
+                mirror_account_id = row.mirror_account_id,
+                mirror_number = %target.number,
+                "lien de miroir écarté : la cible n'est pas de l'autre côté du même rapport"
+            );
+            continue;
+        }
+        if target.mirror_account_id.is_some() {
+            tracing::warn!(
+                source_id = row.source_id,
+                source_number = %row.source_number,
+                mirror_account_id = row.mirror_account_id,
+                mirror_number = %target.number,
+                "lien de miroir écarté : chaîne, la cible a elle-même un miroir"
+            );
+            continue;
+        }
+        links.push(MirrorLink {
+            source_id: row.source_id,
+            mirror_id: row.mirror_account_id,
+            mirror_number: target.number,
+            mirror_name: target.name,
+            mirror_account_type: target.account_type,
+            mirror_active: target.active,
+        });
+    }
+    links
+}
+
+/// Les liens de miroir **valides** de la société, en **une requête** (Story
+/// 47-1, AC-8), pour les rapports : un lien hors règle (import d'une sauvegarde,
+/// SQL) est lu comme absent ([`retain_valid_links`]). Lecture ordinaire. Triés
+/// par numéro de la source.
+pub async fn mirror_links<'e, E>(executor: E, company_id: i64) -> Result<Vec<MirrorLink>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    type Row = (
+        i64,
+        String,
+        AccountType,
+        i64,
+        Option<String>,
+        Option<String>,
+        Option<AccountType>,
+        Option<bool>,
+        Option<i64>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT s.id, s.number, s.account_type, s.mirror_account_id, \
+                t.number, t.name, t.account_type, t.active, t.mirror_account_id \
+           FROM accounts s \
+           LEFT JOIN accounts t ON t.id = s.mirror_account_id AND t.company_id = s.company_id \
+          WHERE s.company_id = ? AND s.mirror_account_id IS NOT NULL \
+          ORDER BY s.number, s.id",
+    )
+    .bind(company_id)
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)?;
+    let rows = rows
+        .into_iter()
+        .map(
+            |(
+                source_id,
+                source_number,
+                source_account_type,
+                mirror_account_id,
+                number,
+                name,
+                account_type,
+                active,
+                target_mirror,
+            )| MirrorLinkRow {
+                source_id,
+                source_number,
+                source_account_type,
+                mirror_account_id,
+                target: match (number, name, account_type, active) {
+                    (Some(number), Some(name), Some(account_type), Some(active)) => {
+                        Some(MirrorLinkTargetRow {
+                            number,
+                            name,
+                            account_type,
+                            active,
+                            mirror_account_id: target_mirror,
+                        })
+                    }
+                    _ => None,
+                },
+            },
+        )
+        .collect();
+    Ok(retain_valid_links(rows))
+}
+
+/// Story 47-1 — les fonctions pures du compte miroir, sans base.
+#[cfg(test)]
+mod mirror_tests {
+    use super::*;
+    use AccountType::{Asset, Expense, Liability, Revenue};
+
+    const TYPES: [AccountType; 4] = [Asset, Liability, Revenue, Expense];
+
+    fn cible(account_type: AccountType) -> MirrorTarget {
+        MirrorTarget {
+            id: 20,
+            number: "1179".into(),
+            active: true,
+            account_type,
+            postable: false,
+            role: None,
+            mirror_account_id: None,
+            has_journal_lines: false,
+            has_children: false,
+        }
+    }
+
+    fn source(account_type: AccountType) -> MirrorSource<'static> {
+        MirrorSource {
+            id: Some(10),
+            account_type,
+            role: None,
+            designated_by: None,
+        }
+    }
+
+    fn raison(r: Result<(), DbError>) -> Option<(MirrorReason, Option<String>)> {
+        match r {
+            Ok(()) => None,
+            Err(DbError::MirrorAccountInvalid {
+                reason,
+                linked_account_number,
+            }) => Some((reason, linked_account_number)),
+            Err(other) => panic!("MirrorAccountInvalid attendu, reçu {other:?}"),
+        }
+    }
+
+    #[test]
+    fn les_cotes_opposes_sont_actif_passif_et_produit_charge() {
+        for a in TYPES {
+            for b in TYPES {
+                let attendu = matches!(
+                    (a, b),
+                    (Asset, Liability)
+                        | (Liability, Asset)
+                        | (Revenue, Expense)
+                        | (Expense, Revenue)
+                );
+                assert_eq!(is_opposite_side(a, b), attendu, "{a:?} / {b:?}");
+            }
+        }
+    }
+
+    /// Table de vérité : quatre types × rôle de la source × imputabilité, rôle
+    /// et écritures de la cible × chaîne. La première règle violée, dans
+    /// l'ordre de [`MirrorReason::ALL`], donne la raison.
+    #[test]
+    fn check_mirror_table_de_verite() {
+        let roles_source = [
+            None,
+            Some(AccountRole::EquityOther),
+            Some(AccountRole::Payable),
+        ];
+        for st in TYPES {
+            for tt in TYPES {
+                for role in roles_source {
+                    for postable in [false, true] {
+                        for t_role in [None, Some(AccountRole::VatRecoverable)] {
+                            for lignes in [false, true] {
+                                for chaine in [None, Some(30)] {
+                                    for designee in [None, Some("2000")] {
+                                        for enfants in [false, true] {
+                                            let mut t = cible(tt);
+                                            t.postable = postable;
+                                            t.role = t_role;
+                                            t.has_journal_lines = lignes;
+                                            t.mirror_account_id = chaine;
+                                            t.has_children = enfants;
+                                            let mut s = source(st);
+                                            s.role = role;
+                                            s.designated_by = designee;
+                                            let attendu = if !is_opposite_side(st, tt) {
+                                                Some((MirrorReason::AccountType, None))
+                                            } else if role == Some(AccountRole::EquityOther) {
+                                                Some((MirrorReason::Equity, None))
+                                            } else if postable || t_role.is_some() || lignes {
+                                                Some((MirrorReason::NotPresentationAccount, None))
+                                            } else if enfants {
+                                                Some((MirrorReason::HasChildren, None))
+                                            } else if chaine.is_some() {
+                                                Some((MirrorReason::Chain, Some("1179".into())))
+                                            } else if designee.is_some() {
+                                                Some((MirrorReason::Chain, Some("2000".into())))
+                                            } else {
+                                                None
+                                            };
+                                            assert_eq!(
+                                                raison(check_mirror(&s, t.id, Some(&t))),
+                                                attendu,
+                                                "{st:?}→{tt:?} rôle {role:?} postable {postable} \
+                                             rôle cible {t_role:?} lignes {lignes} chaîne {chaine:?} \
+                                             désignée {designee:?} enfants {enfants}"
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn check_mirror_self_puis_unknown_puis_archived_priment() {
+        let mut t = cible(Liability);
+        t.active = false;
+        t.postable = true;
+        // self prime sur tout, sans lire la cible.
+        assert_eq!(
+            raison(check_mirror(&source(Liability), 10, Some(&t))),
+            Some((MirrorReason::SelfLink, None))
+        );
+        assert_eq!(
+            raison(check_mirror(&source(Liability), 20, None)),
+            Some((MirrorReason::Unknown, None))
+        );
+        // archived prime sur accountType et notPresentationAccount.
+        assert_eq!(
+            raison(check_mirror(&source(Liability), 20, Some(&t))),
+            Some((MirrorReason::Archived, None))
+        );
+        // À la création (pas d'id), pas de `self`.
+        let creation = MirrorSource {
+            id: None,
+            ..source(Liability)
+        };
+        assert_eq!(
+            raison(check_mirror(&creation, 20, Some(&cible(Asset)))),
+            None
+        );
+    }
+
+    #[test]
+    fn les_quatre_roles_de_fonds_propres_et_eux_seuls_refusent_en_equity() {
+        for role in AccountRole::ALL {
+            let mut s = source(Liability);
+            s.role = Some(role);
+            let r = raison(check_mirror(&s, 20, Some(&cible(Asset))));
+            if EQUITY_ROLES.contains(&role) {
+                assert_eq!(r, Some((MirrorReason::Equity, None)), "{role:?}");
+            } else {
+                assert_eq!(r, None, "{role:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn la_liste_close_des_raisons_est_dans_l_ordre_de_jugement() {
+        let codes: Vec<&str> = MirrorReason::ALL.iter().map(|r| r.as_str()).collect();
+        assert_eq!(
+            codes,
+            [
+                "self",
+                "unknown",
+                "archived",
+                "accountType",
+                "equity",
+                "notPresentationAccount",
+                "hasChildren",
+                "chain"
+            ]
+        );
+        let gestes: Vec<&str> = AccountIsMirrorReason::ALL
+            .iter()
+            .map(|r| r.as_str())
+            .collect();
+        assert_eq!(
+            gestes,
+            ["archive", "postable", "accountType", "role", "child"]
+        );
+    }
+
+    #[test]
+    fn mirror_change_se_resout_sur_trois_etats() {
+        assert_eq!(MirrorChange::Unchanged.resolve(Some(4)), Some(4));
+        assert_eq!(MirrorChange::Unchanged.resolve(None), None);
+        assert_eq!(MirrorChange::Clear.resolve(Some(4)), None);
+        assert_eq!(MirrorChange::Set(7).resolve(Some(4)), Some(7));
+        assert_eq!(MirrorChange::default(), MirrorChange::Unchanged);
+    }
+
+    fn ligne(
+        source_id: i64,
+        source_type: AccountType,
+        mirror: i64,
+        target: Option<(AccountType, Option<i64>)>,
+    ) -> MirrorLinkRow {
+        MirrorLinkRow {
+            source_id,
+            source_number: format!("{source_id}"),
+            source_account_type: source_type,
+            mirror_account_id: mirror,
+            target: target.map(|(account_type, mirror_account_id)| MirrorLinkTargetRow {
+                number: format!("{mirror}"),
+                name: format!("Compte {mirror}"),
+                account_type,
+                active: true,
+                mirror_account_id,
+            }),
+        }
+    }
+
+    #[test]
+    fn retain_valid_links_ecarte_les_trois_cas_et_garde_le_reste() {
+        let rows = vec![
+            ligne(1, Liability, 11, Some((Asset, None))), // valide
+            ligne(2, Liability, 12, None),                // (a) absente / autre société
+            ligne(3, Liability, 13, Some((Liability, None))), // (b) même type
+            ligne(4, Asset, 4, Some((Asset, None))),      // (b) soi-même
+            ligne(5, Revenue, 15, Some((Asset, None))),   // (b) autre rapport
+            ligne(6, Expense, 16, Some((Revenue, Some(99)))), // (c) chaîne
+            ligne(7, Revenue, 17, Some((Expense, None))), // valide
+        ];
+        let liens = retain_valid_links(rows);
+        let paires: Vec<(i64, i64)> = liens.iter().map(|l| (l.source_id, l.mirror_id)).collect();
+        assert_eq!(paires, [(1, 11), (7, 17)]);
+        assert_eq!(liens[0].mirror_number, "11");
+        assert_eq!(liens[0].mirror_account_type, Asset);
+        assert!(liens[0].mirror_active);
+        assert!(retain_valid_links(Vec::new()).is_empty());
+    }
+
+    /// AC-8 — ne sont pas écartés : une cible archivée (et, par construction du
+    /// type `MirrorLinkRow`, ni rôle ni imputabilité ne sont lus).
+    #[test]
+    fn retain_valid_links_garde_une_cible_archivee() {
+        let mut row = ligne(1, Asset, 11, Some((Liability, None)));
+        row.target.as_mut().unwrap().active = false;
+        let liens = retain_valid_links(vec![row]);
+        assert_eq!(liens.len(), 1);
+        assert!(!liens[0].mirror_active);
+    }
 }
 
 #[cfg(test)]
@@ -3639,6 +4582,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -3889,6 +4833,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -3950,6 +4895,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -3994,6 +4940,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             true,
@@ -4028,6 +4975,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4066,6 +5014,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4107,6 +5056,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4156,6 +5106,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             true,
@@ -4227,6 +5178,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4268,6 +5220,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4304,6 +5257,7 @@ mod tests {
             postable: true,
             currency: Default::default(),
             own_fx_accounts: Default::default(),
+            mirror_account_id: None,
         };
         let account = create(&pool, admin_user_id, new).await.unwrap();
         assert_eq!(account.number, "T100");
@@ -4340,6 +5294,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4358,6 +5313,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4399,6 +5355,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4417,6 +5374,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4440,6 +5398,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4471,6 +5430,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4506,6 +5466,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4525,6 +5486,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4556,6 +5518,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4611,6 +5574,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4628,6 +5592,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4698,6 +5663,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4806,6 +5772,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4825,6 +5792,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4868,6 +5836,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror_account_id: None,
             },
         )
         .await
@@ -4886,6 +5855,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -4989,6 +5959,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -5046,6 +6017,7 @@ mod tests {
                 postable: a.postable,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -5067,6 +6039,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -5108,6 +6081,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -5238,6 +6212,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -5442,6 +6417,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,
@@ -5526,6 +6502,7 @@ mod tests {
                 postable: true,
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
+                mirror: crate::entities::MirrorChange::Unchanged,
                 parent: Default::default(),
             },
             false,

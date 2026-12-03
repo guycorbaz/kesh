@@ -140,7 +140,7 @@ export function supplierInvoiceUnvalidateMessage(
 			if (d.fiscalYearName) {
 				return i18nMsg(
 					'supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named',
-					'L’exercice postérieur « { $name } » est clôturé : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.',
+					'L’exercice postérieur « { $name } » est clôturé (le plus proche) : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.',
 					{ name: d.fiscalYearName },
 				);
 			}

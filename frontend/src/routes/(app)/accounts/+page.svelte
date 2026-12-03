@@ -26,6 +26,12 @@
 		type RetypeImpact,
 	} from '$lib/features/accounts/accounts.types';
 	import AccountCurrencyFields from '$lib/features/accounts/AccountCurrencyFields.svelte';
+	import AccountMirrorField from '$lib/features/accounts/AccountMirrorField.svelte';
+	import {
+		mirrorFieldErrorOf,
+		mirrorFieldForCreate,
+		mirrorFieldForUpdate,
+	} from '$lib/features/accounts/mirror';
 	import { parentCandidates, parentFieldForUpdate } from '$lib/features/accounts/account-options';
 	import {
 		currencyFieldsForCreate,
@@ -37,6 +43,8 @@
 		type FxAccountField,
 	} from '$lib/features/accounts/fx-accounts';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 
 	const ACCOUNT_TYPES: AccountType[] = ['Asset', 'Liability', 'Revenue', 'Expense'];
@@ -96,6 +104,9 @@
 	let createParentId = $state('');
 	let createRole = $state<string>(NO_ROLE);
 	let createPostable = $state(true);
+	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
+	let createMirrorId = $state('');
+	let createMirrorError = $state('');
 	let createSubmitting = $state(false);
 	let createError = $state('');
 
@@ -108,6 +119,9 @@
 	let editPostable = $state(true);
 	// Correctif `fix-api-parent-compte` — `''` = « Aucun » (racine).
 	let editParentId = $state('');
+	// Story 47-2 — compte miroir : `''` = « Aucun » ; refus du serveur sous le champ.
+	let editMirrorId = $state('');
+	let editMirrorError = $state('');
 	let editSubmitting = $state(false);
 	let editError = $state('');
 
@@ -119,6 +133,10 @@
 	// `null` tant que le serveur n'a rien signalé.
 	let archiveDesignated = $state<string[] | null>(null);
 	let archiveDesignatedMessage = $state('');
+	// Story 47-2 (AC-3) — refus `ACCOUNT_IS_MIRROR` de l'archivage, affiché dans le
+	// dialogue (le message du serveur nomme les sources et le remède) : rien à
+	// confirmer, seul *Annuler* reste. Vide tant que le serveur n'a rien refusé.
+	let archiveMirrorMessage = $state('');
 
 	// Réactivation (Story 14-3a, #269) — action directe idempotente.
 	//
@@ -203,9 +221,10 @@
 		}));
 	});
 
-	// Options de parent : à la création, les comptes actifs ; à la modification
-	// (correctif `fix-api-parent-compte`), sans le compte, ses sous-comptes ni
-	// les comptes qui portent des écritures (voir `parentCandidates`).
+	// Options de parent : les comptes actifs, sans ceux qui portent des écritures
+	// (#1431 à la création) ; à la modification (correctif
+	// `fix-api-parent-compte`), ni le compte ni ses sous-comptes non plus (voir
+	// `parentCandidates`).
 	function toParentOptions(candidates: AccountResponse[]) {
 		return candidates.map((a) => ({ value: String(a.id), label: `${a.number} — ${a.name}` }));
 	}
@@ -215,18 +234,29 @@
 	);
 
 	// --- API ---
+	/**
+	 * Story 56-4 (AC-2) — le numéro de la dernière lecture lancée : une réponse d'une lecture plus ancienne
+	 * est ignorée. Au *Retour* et au rechargement, le montage lit la liste sans les archivés, puis `restore`
+	 * du `snapshot` coche la case, ce qui relance la lecture : deux lectures concurrentes, la seconde seule vaut.
+	 */
+	let loadSeq = 0;
+
 	async function loadAccounts() {
+		const seq = ++loadSeq;
 		loading = true;
 		try {
-			accounts = await fetchAccounts(showArchived);
+			const result = await fetchAccounts(showArchived);
+			if (seq !== loadSeq) return; // une lecture plus récente est partie : celle-ci est périmée
+			accounts = result;
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			if (isApiError(err)) {
 				toast.error(err.message);
 			} else {
 				toast.error(i18nMsg('error-unexpected', 'Erreur inattendue.'));
 			}
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -238,6 +268,8 @@
 		createParentId = '';
 		createRole = NO_ROLE;
 		createPostable = true;
+		createMirrorId = '';
+		createMirrorError = '';
 		createError = '';
 		createCurrency = initialCurrencyForm(null);
 		createFxErrors = {};
@@ -258,6 +290,7 @@
 		}
 		createSubmitting = true;
 		createError = '';
+		createMirrorError = '';
 		createFxErrors = {};
 		try {
 			await createAccount({
@@ -269,6 +302,8 @@
 				postable: createPostable,
 				// Story 37-1 : rien en mono-devise ni pour un compte CHF.
 				...currencyFieldsForCreate(createCurrency, multiCurrency),
+				// Story 47-2 : seulement si un miroir est choisi.
+				...mirrorFieldForCreate(createMirrorId),
 			});
 			toast.success(
 				i18nMsg('accounts-created', 'Compte { $number } créé', { number: createNumber.trim() })
@@ -277,8 +312,11 @@
 			await loadAccounts();
 		} catch (err) {
 			const fxErrors = fxFieldErrorOf(err);
+			const mirrorError = mirrorFieldErrorOf(err);
 			if (fxErrors) {
 				createFxErrors = fxErrors;
+			} else if (mirrorError) {
+				createMirrorError = mirrorError;
 			} else if (isApiError(err)) {
 				if (err.code === 'RESOURCE_CONFLICT') {
 					createError = i18nMsg('accounts-error-number-exists', 'Ce numéro de compte existe déjà.');
@@ -303,6 +341,8 @@
 		editRole = account.role ?? NO_ROLE;
 		editPostable = account.postable;
 		editParentId = account.parentId !== null ? String(account.parentId) : '';
+		editMirrorId = account.mirrorAccountId != null ? String(account.mirrorAccountId) : '';
+		editMirrorError = '';
 		editError = '';
 		editCurrency = initialCurrencyForm(account);
 		editFxErrors = {};
@@ -345,6 +385,9 @@
 			...parentFieldForUpdate(editAccount, editParentId),
 			// Story 37-1 : seulement ce qui change (absent = inchangé), rien en mono-devise.
 			...currencyFieldsForUpdate(editAccount, editCurrency, multiCurrency),
+			// Story 47-2 : seulement s'il change (absent = inchangé) ; jamais pour un
+			// compte miroir, dont le dialogue ne montre pas le `<select>`.
+			...mirrorFieldForUpdate(editAccount, editMirrorId),
 		});
 	}
 
@@ -366,6 +409,7 @@
 		}
 		editSubmitting = true;
 		editError = '';
+		editMirrorError = '';
 		editFxErrors = {};
 		try {
 			await putAccount(false);
@@ -373,8 +417,11 @@
 			await loadAccounts();
 		} catch (err) {
 			const fxErrors = fxFieldErrorOf(err);
+			const mirrorError = mirrorFieldErrorOf(err);
 			if (fxErrors) {
 				editFxErrors = fxErrors;
+			} else if (mirrorError) {
+				editMirrorError = mirrorError;
 			} else if (isApiError(err)) {
 				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 					editError = i18nMsg('accounts-error-stale', 'Les données ont été modifiées. Rechargez la page.');
@@ -410,8 +457,15 @@
 		} catch (err) {
 			retypeWarnOpen = false;
 			const fxErrors = fxFieldErrorOf(err);
+			// Story 47-2 (AC-3) : cas de concurrence seulement — `guard_mirror_update`
+			// juge le retypage d'un compte mouvementé avant `retype_impact`, donc un
+			// refus du miroir tombe dès le premier envoi (`submitEdit`) ; ici, c'est
+			// un lien posé par un tiers entre les deux envois.
+			const mirrorError = mirrorFieldErrorOf(err);
 			if (fxErrors) {
 				editFxErrors = fxErrors;
+			} else if (mirrorError) {
+				editMirrorError = mirrorError;
 			} else {
 				editError = isApiError(err)
 					? err.message
@@ -426,6 +480,7 @@
 	function openArchive(account: AccountResponse) {
 		archiveTarget = account;
 		archiveDesignated = null;
+		archiveMirrorMessage = '';
 		archiveOpen = true;
 	}
 
@@ -477,6 +532,11 @@
 					// illisible : la même question sans liste, le Comptable n'étant jamais enfermé.
 					archiveDesignated = readDesignatedSettings(err.details) ?? [];
 					archiveDesignatedMessage = err.message;
+				} else if (err.code === 'ACCOUNT_IS_MIRROR') {
+					// Story 47-2 (AC-3) : un refus, non une question — dans le dialogue,
+					// sans toast ; le message du serveur nomme les sources et le remède.
+					archiveDesignated = null;
+					archiveMirrorMessage = err.message;
 				} else if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 					toast.error(i18nMsg('accounts-error-stale', 'Les données ont été modifiées. Rechargez la page.'));
 				} else {
@@ -544,12 +604,38 @@
 	}
 
 	// Initial load
+	// Story 56-4 (AC-2) — l'effet dépend aussi de `showArchived`, lu par `loadAccounts()` avant son premier
+	// `await` : c'est voulu, et c'est ce qui recharge la liste quand `restore` du `snapshot` rend la case,
+	// comme quand on la coche (la case n'a pas d'`onchange` : il lançait une seconde lecture, revue P1).
 	$effect(() => {
-		if (authState.isAuthenticated) {
-			loadAccounts();
-			void loadCompany();
-		}
+		if (authState.isAuthenticated) loadAccounts();
 	});
+	// Revue P2 (R2-2) : la société ne dépend pas de la case ; son propre effet ne la relit pas à chaque coche.
+	$effect(() => {
+		if (authState.isAuthenticated) void loadCompany();
+	});
+
+	/**
+	 * Story 56-4 (AC-2, D5) — *Retour* (et le rechargement, SvelteKit rétablissant le `snapshot` au démarrage)
+	 * rend la case « Afficher les archivés », qui n'est pas dans l'adresse. Le rechargement suit l'effet
+	 * ci-dessus ; une case inchangée ne relance rien.
+	 */
+	export const snapshot = {
+		capture: (): { showArchived: boolean } => ({ showArchived }),
+		restore: (v: { showArchived?: unknown } | null | undefined): void => {
+			if (!v) return;
+			showArchived = v.showArchived === true;
+		},
+	};
+
+	/**
+	 * Story 56-4 (AC-1, D3) — le lien d'un compte couvre son numéro et son nom ; le conteneur flexible garde
+	 * l'écart entre les deux et la troncature du nom. ⚠️ Chaîne entière : Tailwind ne lit que les classes
+	 * écrites telles quelles ; `LINK_CLASS` est importée, non recopiée.
+	 */
+	const ACCOUNT_LINK_CLASS = `flex items-center gap-3 min-w-0 ${LINK_CLASS}`;
+	/** Le grand livre de l'exercice en cours, sinon du plus récent (C-56-4-1). */
+	const LEDGER_TODAY = { today: true } as const;
 </script>
 
 <svelte:head>
@@ -560,7 +646,7 @@
 	<h1 class="text-2xl font-semibold text-text">{i18nMsg('accounts-title', 'Plan comptable')}</h1>
 	<div class="flex items-center gap-3">
 		<label class="flex items-center gap-2 text-sm text-text-muted">
-			<input type="checkbox" data-testid="account-show-archived-toggle" bind:checked={showArchived} onchange={() => loadAccounts()} class="h-4 w-4 rounded border-border" />
+			<input type="checkbox" data-testid="account-show-archived-toggle" bind:checked={showArchived} class="h-4 w-4 rounded border-border" />
 			{i18nMsg('accounts-show-archived', 'Afficher les archivés')}
 		</label>
 		{#if canModify()}
@@ -591,8 +677,12 @@
 				data-testid="account-row-{account.number}"
 			>
 				<div class="flex items-center gap-3 min-w-0">
-					<span class="font-mono text-sm text-text-muted whitespace-nowrap" data-testid="account-row-{account.number}-number">{account.number}</span>
-					<span class="text-sm text-text truncate" data-testid="account-row-{account.number}-name">{account.name}</span>
+					<!-- Story 56-4 (AC-1) — numéro et nom ouvrent le grand livre du compte, archivé ou non imputable
+					     compris ; avant la résolution de l'exercice, le même contenu sans lien. L'espace entre les deux
+					     `<span>` sépare numéro et nom dans le repli en ligne et dans le nom accessible ; entre les éléments
+					     flexibles du lien, elle n'est pas rendue (revue P1, R1-5). -->
+					{#snippet accountLabel()}<span class="font-mono text-sm text-text-muted whitespace-nowrap" data-testid="account-row-{account.number}-number">{account.number}</span> <span class="text-sm text-text truncate" data-testid="account-row-{account.number}-name">{account.name}</span>{/snippet}
+					<AccountLink accountId={account.id} at={LEDGER_TODAY} linkClass={ACCOUNT_LINK_CLASS} children={accountLabel} />
 					<span class="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary whitespace-nowrap" data-testid="account-row-{account.number}-type-badge">
 						{typeLabel(account.accountType)}
 					</span>
@@ -666,7 +756,7 @@
 
 <!-- Dialog : Créer un compte -->
 <Dialog.Root bind:open={createOpen}>
-	<Dialog.Content>
+	<Dialog.Content class="max-h-[90vh] overflow-y-auto">
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('accounts-add', 'Nouveau compte')}</Dialog.Title>
 			<Dialog.Description>{i18nMsg('accounts-create-description', 'Ajoutez un compte au plan comptable.')}</Dialog.Description>
@@ -744,6 +834,14 @@
 					fieldErrors={createFxErrors}
 				/>
 			{/if}
+			<AccountMirrorField
+				bind:value={createMirrorId}
+				{accounts}
+				account={null}
+				accountType={createType}
+				idPrefix="account-create"
+				error={createMirrorError}
+			/>
 			{#if createError}
 				<p class="text-sm text-red-600" role="alert">{createError}</p>
 			{/if}
@@ -761,7 +859,7 @@
 
 <!-- Dialog : Modifier un compte -->
 <Dialog.Root bind:open={editOpen}>
-	<Dialog.Content>
+	<Dialog.Content class="max-h-[90vh] overflow-y-auto">
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('accounts-edit-title', 'Modifier le compte { $number }', { number: editAccount?.number ?? '' })}</Dialog.Title>
 			<Dialog.Description>{i18nMsg('accounts-edit-description', "Le numéro n'est pas modifiable après création.")}</Dialog.Description>
@@ -841,6 +939,14 @@
 					accountId={editAccount?.id}
 				/>
 			{/if}
+			<AccountMirrorField
+				bind:value={editMirrorId}
+				{accounts}
+				account={editAccount}
+				accountType={editType}
+				idPrefix="account-edit"
+				error={editMirrorError}
+			/>
 			{#if editError}
 				<p class="text-sm text-red-600" role="alert">{editError}</p>
 			{/if}
@@ -944,11 +1050,18 @@
 				{/if}
 			</div>
 		{/if}
+		{#if archiveMirrorMessage}
+			<p class="mt-2 text-sm text-destructive" role="alert" data-testid="account-archive-mirror">
+				{archiveMirrorMessage}
+			</p>
+		{/if}
 		<Dialog.Footer class="mt-4">
 			<Dialog.Close>
 				<Button variant="outline" type="button" autofocus data-testid="account-archive-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
 			</Dialog.Close>
-			{#if archiveDesignated}
+			{#if archiveMirrorMessage}
+				<!-- Story 47-2 (AC-3) : rien à confirmer, ni « Archiver quand même » ni « Archiver ». -->
+			{:else if archiveDesignated}
 				<Button variant="destructive" disabled={archiveSubmitting} onclick={() => submitArchive(true)} data-testid="account-archive-dialog-anyway">
 					{archiveSubmitting ? i18nMsg('accounts-archiving', 'Archivage…') : i18nMsg('accounts-archive-anyway', 'Archiver quand même')}
 				</Button>

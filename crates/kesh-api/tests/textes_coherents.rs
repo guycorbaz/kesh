@@ -28,12 +28,15 @@
 //! | G23 | #723 | le serveur MCP : le manuel liste exactement les plages admises par défaut et les cinq portées (dans l'ordre), nomme `100.64.0.0/10` hors des défauts ; l'écran le nomme, ainsi que Traefik et Docker, dans les quatre langues |
 //! | G24 | #816 | la table des libellés de `reason` de l'écran de saisie d'un relevé (`manual-statement-reason-label.ts`) a exactement les clés de `ManualStatementReason::ALL`, dans les deux sens |
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
+//! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
+//! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use sha2::{Digest, Sha256};
 
 #[path = "common/manuel.rs"]
 mod manuel;
@@ -772,10 +775,17 @@ fn les_replis_rust_suivent_le_catalogue() {
     const CARACTERE: &[(&str, &str)] = &[("{ $car }", "{car}"), ("{ $point }", "{point}")];
     const LONGUEUR: &[(&str, &str)] = &[("{ $max }", "{max}"), ("{ $got }", "{got}")];
     const PAYS: &[(&str, &str)] = &[("{ $code }", "{code}")];
+    // Story 71-3 (#1102) — le code pays d'un IBAN étranger, nommé `pays`.
+    const PAYS_IBAN: &[(&str, &str)] = &[("{ $pays }", "{pays}")];
     // Story 35-2b (#955, revue P1 B1) — le nombre de lignes du refus « trop de lignes ».
     const LIGNES: &[(&str, &str)] = &[("{ $count }", "{n}")];
+    // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil d'import bancaire.
+    const RAISON: &[(&str, &str)] = &[("{ $reason }", "{reason}")];
     // Story 49-4a (#1364) — les lignes demandées et offertes du refus à la validation.
     const BESOIN_PLACE: &[(&str, &str)] = &[("{ $besoin }", "{besoin}"), ("{ $place }", "{place}")];
+    // Story 47-5 — les comptes sources d'un compte miroir, et ceux qui sont archivés.
+    const SOURCES: &[(&str, &str)] = &[("{ $sources }", "{sources}")];
+    const ARCHIVEES: &[(&str, &str)] = &[("{ $archived }", "{archived}")];
     type Cles = &'static [(&'static str, usize, &'static [(&'static str, &'static str)])];
     const TABLE: [(&str, Cles); 9] = [
         // Story 31-5 (#469, C-31-5-15) — les six refus du journal d'audit.
@@ -823,6 +833,21 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("error-default-invoice-accounts-unavailable", 1, &[]),
                 ("error-fiscal-year-create-later-closed", 1, NOM),
                 ("error-later-fiscal-year-closed", 1, NOM),
+                // Story 58-4 (#1049, #908) — l'apostrophe typographique du solde
+                // d'ouverture, et les dates du verrou au format suisse.
+                (
+                    "error-opening-complement-retained-earnings-line",
+                    1,
+                    &[("{ $account }", "{account}")],
+                ),
+                (
+                    "journal-entries-period-locked",
+                    1,
+                    &[
+                        ("{ $lockedThrough }", "{verrou}"),
+                        ("{ $attempted }", "{tentee}"),
+                    ],
+                ),
                 // Story 37-1 (D-CR7-2) — un seul site,
                 // `later_fiscal_year_mono_currency_response`.
                 ("error-fiscal-year-create-later-mono-currency", 1, NOM),
@@ -855,6 +880,8 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $line }", "{line}")],
                 ),
+                // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil.
+                ("bank-import-csv-errors-profile-invalid", 1, RAISON),
                 // Story 27-2 (#624) — le refus de devise, chemin CSV compris.
                 ("bank-import-errors-unsupported-currency", 1, &[]),
                 ("bank-import-csv-errors-mixed-currencies", 1, DEVISES),
@@ -978,6 +1005,34 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("error-source-document-gone", 1, &[]),
                 ("error-data-length-or-range", 1, &[]),
                 ("error-invalid-input-generic", 2, &[]),
+                // Story 47-1 (AC-9), reprises par la 47-5 (revue P1 de la 47-1, L9) —
+                // les refus du compte miroir : huit raisons, cinq gestes, et la
+                // phrase de réactivation au singulier et au pluriel (47-5).
+                ("error-mirror-account-self", 1, &[]),
+                ("error-mirror-account-unknown", 1, &[]),
+                ("error-mirror-account-archived", 1, &[]),
+                ("error-mirror-account-account-type", 1, &[]),
+                ("error-mirror-account-equity", 1, &[]),
+                ("error-mirror-account-not-presentation", 1, &[]),
+                // Revue d'intégration P1 de l'Epic 47 (M-1) : un compte de groupe
+                // n'est pas miroir, un miroir ne reçoit pas de sous-compte.
+                ("error-mirror-account-has-children", 1, &[]),
+                (
+                    "error-mirror-account-chain",
+                    1,
+                    &[("{ $number }", "{number}")],
+                ),
+                ("error-account-is-mirror-archive", 1, SOURCES),
+                ("error-account-is-mirror-postable", 1, SOURCES),
+                ("error-account-is-mirror-account-type", 1, SOURCES),
+                ("error-account-is-mirror-role", 1, SOURCES),
+                ("error-account-is-mirror-child", 1, SOURCES),
+                ("error-account-is-mirror-reactivate-first", 1, ARCHIVEES),
+                (
+                    "error-account-is-mirror-reactivate-first-many",
+                    1,
+                    ARCHIVEES,
+                ),
             ],
         ),
         (
@@ -1076,6 +1131,8 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("invoice-pdf-error-too-long-other", 1, LONGUEUR),
                 ("invoice-pdf-error-iban-invalid", 1, &[]),
                 ("invoice-pdf-error-qr-iban-invalid", 1, &[]),
+                ("invoice-pdf-error-iban-foreign", 1, PAYS_IBAN),
+                ("invoice-pdf-error-iban-is-qr-iban", 1, &[]),
                 ("invoice-pdf-error-internal", 1, &[]),
                 ("invoice-pdf-error-amount-invalid", 1, &[]),
                 ("invoice-pdf-error-currency-invalid", 1, &[]),
@@ -2371,14 +2428,21 @@ fn la_sauvegarde_automatique_dit_vrai() {
 /// marqueurs avec eux). Erreur si un marqueur manque : sans elle, un bloc supprimé ferait
 /// passer G23 (a) et (b) à vide.
 fn bloc_marque<'a>(source: &'a str, nom: &str) -> Result<&'a str, String> {
-    let debut = format!("% {nom}:debut");
-    let fin = format!("% {nom}:fin");
-    let i = source
-        .find(&debut)
-        .ok_or(format!("bloc absent : {debut}"))?
-        + debut.len();
+    bloc_entre(source, &format!("% {nom}:debut"), &format!("% {nom}:fin"))
+}
+
+/// **Fonction pure de G27** — sœur de [`bloc_marque`] pour un source **Rust** brut : le
+/// texte entre `// <nom>:debut` et `// <nom>:fin`, mêmes erreurs (absent, non fermé).
+fn bloc_marque_rs<'a>(source: &'a str, nom: &str) -> Result<&'a str, String> {
+    bloc_entre(source, &format!("// {nom}:debut"), &format!("// {nom}:fin"))
+}
+
+/// Corps commun de [`bloc_marque`] et de [`bloc_marque_rs`] : le texte entre deux
+/// marqueurs, erreur nommant le marqueur manquant.
+fn bloc_entre<'a>(source: &'a str, debut: &str, fin: &str) -> Result<&'a str, String> {
+    let i = source.find(debut).ok_or(format!("bloc absent : {debut}"))? + debut.len();
     let j = source[i..]
-        .find(&fin)
+        .find(fin)
         .ok_or(format!("bloc non fermé : {fin}"))?;
     Ok(&source[i..i + j])
 }
@@ -3245,8 +3309,8 @@ fn motif_chemin_de_station() -> String {
     ["/ho", "me/b"].concat()
 }
 
-/// Fichiers versionnés (`git ls-files`) dont le contenu porte `motif`.
-fn fichiers_versionnes_portant(motif: &str) -> (usize, Vec<String>) {
+/// Chemins des fichiers versionnés (`git ls-files -z`), relatifs à la racine.
+fn chemins_versionnes() -> Vec<String> {
     let sortie = std::process::Command::new("git")
         .args(["ls-files", "-z"])
         .current_dir(racine())
@@ -3254,10 +3318,19 @@ fn fichiers_versionnes_portant(motif: &str) -> (usize, Vec<String>) {
         .expect("git ls-files doit tourner pour cette garde");
     assert!(sortie.status.success(), "git ls-files a échoué");
     let liste = String::from_utf8(sortie.stdout).expect("chemins UTF-8");
+    liste
+        .split('\0')
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Fichiers versionnés (`git ls-files`) dont le contenu porte `motif`.
+fn fichiers_versionnes_portant(motif: &str) -> (usize, Vec<String>) {
     let motif = motif.as_bytes();
     let mut vus = 0;
     let mut fautifs = Vec::new();
-    for chemin in liste.split('\0').filter(|c| !c.is_empty()) {
+    for chemin in &chemins_versionnes() {
         let Ok(octets) = std::fs::read(racine().join(chemin)) else {
             continue; // fichier supprimé du worktree, non encore commité
         };
@@ -3285,5 +3358,503 @@ fn aucun_chemin_de_station_dans_les_fichiers_versionnes() {
         "{} fichier(s) versionné(s) citent un chemin de station ({motif}…) :\n  - {}",
         fautifs.len(),
         fautifs.join("\n  - ")
+    );
+}
+
+// G26 — aucun nom de logiciel ou d'entreprise tiers dans un fichier public
+// (Story 66-3, #1802).
+//
+// Un texte public qui cite un logiciel ou une entreprise tiers, pour le comparer
+// ou le juger, expose le projet à un conflit. La garde ne porte **aucun nom** :
+// elle porte des empreintes SHA-256 de mots normalisés, et compare à elles celles
+// des mots de chaque fichier versionné (contenu et chemin). Les noms eux-mêmes ne
+// vivent que dans la fiche de la story, archive exclue de la garde.
+//
+// Ce que la garde lit : chaque ligne est découpée en mots aux caractères non
+// alphanumériques (donc `_`, `-`, `/`, `.`, espace, y compris l'espace insécable)
+// et à la transition minuscule vers majuscule (`UnNom` donne deux mots). Un mot est
+// normalisé : marques combinantes retirées (un texte NFD est vu), minuscules,
+// accents des lettres françaises retirés. Sont hachés chaque mot et chaque
+// concaténation de deux ou trois mots consécutifs de la ligne.
+//
+// ⚠️ Angles morts assumés (chacun épinglé par une sonde) :
+// - un nom coupé par un saut de ligne, ou réparti sur plus de trois mots ;
+// - un nom précédé d'une lettre sans transition (`xnom`), suivi d'une lettre
+//   (`nomien`) ou d'un chiffre collé (`nom2`) ;
+// - un nom écrit en capitales avant une majuscule suivie de minuscules
+//   (`NOMLike` : la seule coupure est minuscule vers majuscule) ;
+// - une lettre accentuée hors des quinze de la table (`á`, `ì`, `ñ`, `œ`) : sans
+//   effet sur les noms de la liste, qui n'en portent pas ;
+// - un fichier non UTF-8 (PDF, images, archives) : compté et sauté (la lecture à perte donne un faux
+//   positif sur un zip : essayée, écartée) ;
+// - l'historique Git, qui n'est pas relu.
+// Une empreinte ne cache pas un nom public : un dictionnaire la retrouve. La
+// garde « ne nomme personne » au sens de la lecture, non de la cryptographie.
+
+/// Empreintes SHA-256 (hexadécimal minuscule) des noms normalisés interdits, triées.
+/// Dix-neuf entrées : les noms présents dans le dépôt à l'ouverture de la story et
+/// quelques noms du marché, par prévoyance.
+const EMPREINTES_DE_TIERS: [&str; 19] = [
+    "05ca55d1fc6c1a1b432c3ff52b3f6ec9718eb7ee8a981530d16e273ad9ddd72d",
+    "175144ba7727300741c47f7c881c12c1da553776a583e10c620cd4d24dc2d1ed",
+    "1dd8cb03d5dc9395eb21d9988e104a1de25673a0fc52b9e65f43fecc29e01dfa",
+    "282a6dc5066d47250160de1829201fd824b546dac7fda533fae70be624763a54",
+    "320287689c1473ab6918501e7f4e65714f81b7016b8e0a3f553cbd0d9c085d17",
+    "38179d55c27ead7a57153e2abf2c3ff21a7bd868fb9a1cf3899fcd4a9e839aca",
+    "3aabed2fdda7ceef39fbc0a23b8a586d536973e32c27f462646a1daab496832c",
+    "3ab9a8ca443ef1e9d5e8318c2d6684a5d96d517736cd85fe029b01d4e971689f",
+    "404e91050d105f97f8785b94706814e4a6ead40fea25c0ecf9efefa6bea999f5",
+    "58b4537b616e657203a685e86b79ab85c981615d4c0ad243608f457cbbe0de34",
+    "696a25f5f1abf67d5376a8433c337b115736e5ad32806c36f3cef781fd482b19",
+    "80da22bf26232eb13d5845b48307195e000292e7c2385cabda437e4e971bf1a5",
+    "b493d48364afe44d11c0165cf470a4164d1e2609911ef998be868d46ade3de4e",
+    "bb6ca6bdf0f59f7041d6c50e21b211dc1c96e231f3d3ff22d1d1af55efacc7b6",
+    "ca2910ad7aadf0d67f1fca8ed74972aa1230c3e9b11fdc352dfaca0dc3f094d4",
+    "cb2317426a5c336d2b0a044101bb5f53bcc1b5ca1630f486fb707b9b1f549cbe",
+    "e234bc774281ee393090d629035eb2e92bc499af466d87c94c5fa940028c1174",
+    "e421649c5da3921780bba9dfda119b39ea3b4d20f9186aa62f4dc5ed0d79f544",
+    "fafdccbd1b97bd9045ac0be25388b3101e86c2005a13e84a4188db691aff12e9",
+];
+
+/// Préfixes de chemins exclus de la garde : archives de travail et cadre BMAD, dont
+/// les fiches de story qui portent la liste des noms. `_bmad-output/planning-artifacts/`
+/// n'est PAS exclu : le PRD et les spécifications sont des documents publics.
+const EXCLUSIONS_G26: [&str; 3] = [
+    "_bmad-output/implementation-artifacts/",
+    "_bmad/",
+    ".claude/",
+];
+
+/// Longueurs (en octets, après normalisation) des noms de la liste : seules les
+/// concaténations de cette taille sont hachées, ce qui divise le coût du parcours
+/// (profil `dev`, `sha2` non optimisé). ⚠️ À relever si un nom plus long entre dans
+/// la liste : un nom hors bornes ne serait jamais vu.
+const LONGUEUR_MIN_D_UN_NOM: usize = 4;
+const LONGUEUR_MAX_D_UN_NOM: usize = 16;
+
+/// Marques combinantes (U+0300 à U+036F) : un texte NFD les place après la lettre.
+fn est_marque_combinante(c: char) -> bool {
+    ('\u{300}'..='\u{36f}').contains(&c)
+}
+
+/// Retire l'accent des lettres latines accentuées de l'usage français.
+fn sans_accent(c: char) -> char {
+    match c {
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'à' | 'â' | 'ä' => 'a',
+        'ô' | 'ö' => 'o',
+        'û' | 'ü' | 'ù' => 'u',
+        'î' | 'ï' => 'i',
+        'ç' => 'c',
+        autre => autre,
+    }
+}
+
+/// Normalise un mot : marques combinantes retirées, minuscules, accents retirés.
+fn normaliser_mot_g26(mot: &str) -> String {
+    mot.chars()
+        .filter(|c| !est_marque_combinante(*c))
+        .flat_map(char::to_lowercase)
+        .map(sans_accent)
+        .collect()
+}
+
+/// Mots d'une ligne, normalisés : coupure aux caractères non alphanumériques et à
+/// la transition minuscule vers majuscule, lue sur le texte d'origine.
+fn mots_g26(ligne: &str) -> Vec<String> {
+    fn pousser(mots: &mut Vec<String>, courant: &mut String) {
+        if !courant.is_empty() {
+            let mot = normaliser_mot_g26(courant);
+            if !mot.is_empty() {
+                mots.push(mot);
+            }
+            courant.clear();
+        }
+    }
+    let mut mots = Vec::new();
+    let mut courant = String::new();
+    let mut precedent: Option<char> = None;
+    for c in ligne.chars() {
+        if !(c.is_alphanumeric() || est_marque_combinante(c)) {
+            pousser(&mut mots, &mut courant);
+            precedent = None;
+            continue;
+        }
+        if c.is_uppercase() && precedent.is_some_and(char::is_lowercase) {
+            pousser(&mut mots, &mut courant);
+        }
+        courant.push(c);
+        precedent = Some(c);
+    }
+    pousser(&mut mots, &mut courant);
+    mots
+}
+
+/// Empreinte SHA-256 d'un texte, en hexadécimal minuscule.
+fn empreinte_sha256(texte: &str) -> String {
+    use std::fmt::Write;
+    Sha256::digest(texte.as_bytes())
+        .iter()
+        .fold(String::with_capacity(64), |mut s, o| {
+            let _ = write!(s, "{o:02x}");
+            s
+        })
+}
+
+/// Détecteur de noms de tiers par empreinte : il ne porte que des condensés, jamais
+/// les noms.
+///
+/// Il retient les candidats déjà hachés sans résultat : un texte répète
+/// l'essentiel de ses mots, et le hachage de chaque occurrence, en profil `dev`,
+/// portait le parcours du dépôt à plus de vingt secondes.
+struct Detecteur {
+    empreintes: Vec<[u8; 32]>,
+    sans_nom: std::collections::HashSet<String>,
+}
+
+impl Detecteur {
+    fn new(empreintes: &[&str]) -> Self {
+        Self {
+            empreintes: decoder_empreintes(empreintes),
+            sans_nom: std::collections::HashSet::new(),
+        }
+    }
+
+    /// Vrai si le candidat (déjà normalisé, de longueur admise) a une empreinte de la liste.
+    fn candidat_nomme_un_tiers(&mut self, candidat: &str) -> bool {
+        if self.sans_nom.contains(candidat) {
+            return false;
+        }
+        // Comparaison sur les octets du condensé, sans encodage hexadécimal.
+        let condense = Sha256::digest(candidat.as_bytes());
+        if self.empreintes.iter().any(|e| condense.as_slice() == e) {
+            return true;
+        }
+        self.sans_nom.insert(candidat.to_string());
+        false
+    }
+
+    /// Vrai si un mot, ou la concaténation de deux ou trois mots consécutifs, de
+    /// `ligne` a une empreinte de la liste.
+    fn ligne_nomme_un_tiers(&mut self, ligne: &str) -> bool {
+        let mots = mots_g26(ligne);
+        let mut tampon = String::new();
+        for debut in 0..mots.len() {
+            tampon.clear();
+            for mot in &mots[debut..mots.len().min(debut + 3)] {
+                tampon.push_str(mot);
+                if tampon.len() > LONGUEUR_MAX_D_UN_NOM {
+                    break;
+                }
+                if tampon.len() >= LONGUEUR_MIN_D_UN_NOM && self.candidat_nomme_un_tiers(&tampon) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Numéros (à partir de 1) des lignes de `texte` qui portent un nom de la liste,
+    /// précédés de `0` si le `chemin` en porte un.
+    fn noms_dans(&mut self, chemin: &str, texte: &str) -> Vec<usize> {
+        let mut hits = Vec::new();
+        if self.ligne_nomme_un_tiers(chemin) {
+            hits.push(0);
+        }
+        for (i, ligne) in texte.lines().enumerate() {
+            if self.ligne_nomme_un_tiers(ligne) {
+                hits.push(i + 1);
+            }
+        }
+        hits
+    }
+}
+
+/// Décode des empreintes hexadécimales (64 caractères) en octets.
+fn decoder_empreintes(empreintes: &[&str]) -> Vec<[u8; 32]> {
+    empreintes
+        .iter()
+        .map(|e| {
+            let mut octets = [0u8; 32];
+            for (i, o) in octets.iter_mut().enumerate() {
+                *o = u8::from_str_radix(&e[2 * i..2 * i + 2], 16)
+                    .unwrap_or_else(|_| panic!("empreinte non hexadécimale : {e}"));
+            }
+            octets
+        })
+        .collect()
+}
+
+/// Numéros (à partir de 1) des lignes de `texte` qui portent un nom de la liste,
+/// précédés de `0` si le `chemin` en porte un. Fonction pure : la liste est un
+/// paramètre, pour que les sondes plantent un mot neutre.
+fn noms_de_tiers_dans(chemin: &str, texte: &str, empreintes: &[&str]) -> Vec<usize> {
+    Detecteur::new(empreintes).noms_dans(chemin, texte)
+}
+
+/// Vrai si le chemin est exclu de la garde (préfixe de `EXCLUSIONS_G26`).
+fn est_exclu_g26(chemin: &str) -> bool {
+    EXCLUSIONS_G26.iter().any(|e| chemin.starts_with(e))
+}
+
+/// Contrôle des fichiers `(chemin, texte)` : renvoie le nombre de fichiers exclus
+/// (vus puis sautés) et les hits `chemin:ligne` (ligne `0` : le chemin).
+fn controler_g26(fichiers: &[(&str, &str)], empreintes: &[&str]) -> (usize, Vec<String>) {
+    let mut detecteur = Detecteur::new(empreintes);
+    let mut exclus = 0;
+    let mut hits = Vec::new();
+    for (chemin, texte) in fichiers {
+        if est_exclu_g26(chemin) {
+            exclus += 1;
+            continue;
+        }
+        for ligne in detecteur.noms_dans(chemin, texte) {
+            hits.push(format!("{chemin}:{ligne}"));
+        }
+    }
+    (exclus, hits)
+}
+
+/// Empreintes calculées à la main, hors du code testé (`printf <mot> | sha256sum`),
+/// de trois mots neutres.
+const EMPREINTE_ZORGLUB: &str = "12188d7bd910657c39d6afd91a200e83b0cc093285825d8000cb2586590ebbdc";
+const EMPREINTE_PEROU: &str = "087d07d92126baf820800b88d264343a0cc8f8e6889b4a57c5a4e32be53f80b1";
+const EMPREINTE_ZORGLUBAPI: &str =
+    "d2778fc61a05b318744aa90387d87f6da2488c638758670e0aaaece02fe4e6d7";
+
+/// Sonde indépendante : un mot neutre planté sous toutes ses formes est vu, ses
+/// faux amis ne le sont pas, les exclusions jouent. Les empreintes sont fixées en
+/// dur : rien ne vient de la fonction testée.
+#[test]
+fn g26_la_sonde_voit_les_formes_et_epargne_les_faux_amis() {
+    let empreintes = [EMPREINTE_ZORGLUB, EMPREINTE_PEROU, EMPREINTE_ZORGLUBAPI];
+    let vus = |texte: &str| !noms_de_tiers_dans("a.txt", texte, &empreintes).is_empty();
+    // Vus : casse, tiret, capitales, forme collée, transition, concaténations de
+    // deux et de trois mots, accents, NFD, fin de ligne, espace insécable.
+    for texte in [
+        "Zorglub",
+        "Anti-Zorglub",
+        "ZORGLUB",
+        "zorglub_api",
+        "ZorglubLike",
+        "ZorgLub",
+        "Zorg Lub",
+        "Zorgl Uba Pi",
+        "Pérou",
+        "PÉROU",
+        "Pe\u{301}rou",
+        "un texte qui finit par Zorglub",
+        "Zorg\u{a0}Lub",
+        "l'API de Zorglub.",
+    ] {
+        assert!(vus(texte), "non vu : {texte:?}");
+    }
+    // La suite de trois mots est vue par sa seule concaténation de trois.
+    assert!(!vus("Zo Rgl Uba Pi"), "quatre mots : angle mort assumé");
+    // Pas vus : mots entiers seulement, et angles morts assumés.
+    for texte in [
+        "zorglubien",
+        "xzorglub",
+        "Zorglub2",
+        "ZORGLUBLike",
+        "Zorg\nLub",
+        "rien à signaler",
+    ] {
+        assert!(!vus(texte), "vu à tort : {texte:?}");
+    }
+    // Un nom dans un chemin : hit de ligne 0 ; le texte neutre n'en ajoute pas.
+    assert_eq!(
+        noms_de_tiers_dans("docs/zorglub-notes.md", "rien", &empreintes),
+        vec![0]
+    );
+    // Numéros de ligne : seule la ligne fautive est rapportée.
+    assert_eq!(
+        noms_de_tiers_dans("a.txt", "un\ndeux Zorglub\ntrois", &empreintes),
+        vec![2]
+    );
+    // Exclusions : ignorées (mais comptées) ; `planning-artifacts/` est lu.
+    let (exclus, hits) = controler_g26(
+        &[
+            ("_bmad-output/implementation-artifacts/fiche.md", "Zorglub"),
+            (".claude/skills/x.md", "Zorglub"),
+            ("_bmad/cadre/x.md", "Zorglub"),
+            ("_bmad-output/planning-artifacts/prd.md", "un\nZorglub"),
+            ("docs/Zorglub.md", "rien"),
+        ],
+        &empreintes,
+    );
+    assert_eq!(exclus, 3);
+    assert_eq!(
+        hits,
+        vec![
+            "_bmad-output/planning-artifacts/prd.md:2".to_string(),
+            "docs/Zorglub.md:0".to_string()
+        ]
+    );
+}
+
+/// Invariants directs de la vraie liste : dix-neuf empreintes hexadécimales de 64
+/// caractères en minuscules, sans doublon, triées.
+#[test]
+fn g26_la_liste_d_empreintes_est_bien_formee() {
+    assert_eq!(EMPREINTES_DE_TIERS.len(), 19);
+    for e in EMPREINTES_DE_TIERS {
+        assert_eq!(e.len(), 64, "longueur : {e}");
+        assert!(
+            e.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+            "hexadécimal minuscule attendu : {e}"
+        );
+    }
+    let mut triee = EMPREINTES_DE_TIERS;
+    triee.sort_unstable();
+    assert_eq!(triee, EMPREINTES_DE_TIERS, "liste non triée");
+    triee
+        .windows(2)
+        .for_each(|w| assert_ne!(w[0], w[1], "doublon"));
+    // Les trois empreintes neutres des sondes sont calculées sans la fonction testée :
+    // la fonction d'empreinte les retrouve (contrôle croisé).
+    assert_eq!(empreinte_sha256("zorglub"), EMPREINTE_ZORGLUB);
+    assert_eq!(empreinte_sha256("perou"), EMPREINTE_PEROU);
+    assert_eq!(empreinte_sha256("zorglubapi"), EMPREINTE_ZORGLUBAPI);
+}
+
+/// Aucun fichier versionné, chemin compris, ne nomme un logiciel ou une entreprise
+/// tiers (hors `EXCLUSIONS_G26`, sautées avant lecture). Un fichier non UTF-8 est compté et sauté.
+#[test]
+fn g26_aucun_nom_de_tiers_dans_les_fichiers_versionnes() {
+    let debut = std::time::Instant::now();
+    let mut vus = 0;
+    let mut exclus = 0;
+    let mut non_utf8 = 0;
+    let mut hits = Vec::new();
+    let mut detecteur = Detecteur::new(&EMPREINTES_DE_TIERS);
+    for chemin in &chemins_versionnes() {
+        // Les fichiers exclus se sautent avant toute lecture.
+        if est_exclu_g26(chemin) {
+            exclus += 1;
+            continue;
+        }
+        let Ok(octets) = std::fs::read(racine().join(chemin)) else {
+            continue; // fichier supprimé du worktree, non encore commité
+        };
+        vus += 1;
+        // Un fichier non UTF-8 se contrôle par son seul chemin : lu à perte, un zip
+        // d'exemples donne un faux positif (octets compressés).
+        let texte = String::from_utf8(octets).unwrap_or_else(|_| {
+            non_utf8 += 1;
+            String::new()
+        });
+        for ligne in detecteur.noms_dans(chemin, &texte) {
+            hits.push(format!("{chemin}:{ligne}"));
+        }
+    }
+    eprintln!(
+        "G26 : {vus} fichiers lus, {exclus} exclus (non lus), {non_utf8} non UTF-8, {:?}",
+        debut.elapsed()
+    );
+    // Sondes contre la garde muette : le parcours a lu le dépôt, et des fichiers
+    // exclus ont bien été vus et sautés.
+    assert!(vus > 1000, "seulement {vus} fichiers lus : parcours vide ?");
+    assert!(exclus > 0, "aucun fichier exclu vu : exclusions mortes ?");
+    assert!(
+        hits.is_empty(),
+        "{} emplacement(s) nomment un logiciel ou une entreprise tiers (fichier:ligne, 0 = le chemin) :\n  - {}",
+        hits.len(),
+        hits.join("\n  - ")
+    );
+}
+
+// ============================================================
+// G27 — l'exemple chiffré des comptes miroirs (Epic 47, NFR-47-4)
+// ============================================================
+
+/// **Fonction pure de G27** — les montants d'un texte, **jetons entiers** de la forme
+/// `-?\d+(?:['’]\d{3})*\.\d{2}`, apostrophes retirées et signe ignoré : `3'800.00` rend
+/// `3800.00`, jamais `800.00` ; `1040.1` n'est pas un montant.
+fn montants_jetons(texte: &str) -> std::collections::BTreeSet<String> {
+    static JETON: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"-?\d+(?:['’]\d{3})*\.\d{2}").unwrap());
+    JETON
+        .find_iter(texte)
+        .map(|m| m.as_str().trim_start_matches('-').replace(['\'', '’'], ""))
+        .collect()
+}
+
+/// **Fonction pure de G27** — les montants de la liste du test (`bloc_rs`) absents du bloc
+/// du manuel (`bloc_tex`), comparés en jetons entiers. Erreur si la liste a moins de
+/// quatorze montants : un bloc vidé passerait à vide.
+fn montants_absents_du_manuel(bloc_rs: &str, bloc_tex: &str) -> Result<Vec<String>, String> {
+    let liste = montants_jetons(bloc_rs);
+    if liste.len() < 14 {
+        return Err(format!(
+            "liste du test lue à {} montant(s), 14 au moins attendus",
+            liste.len()
+        ));
+    }
+    let manuel = montants_jetons(bloc_tex);
+    Ok(liste.into_iter().filter(|m| !manuel.contains(m)).collect())
+}
+
+/// G27 — témoins des fonctions pures, sur textes fabriqués.
+#[test]
+fn g27_les_fonctions_pures() {
+    // Blocs Rust : absent, non fermé, lu entre ses marqueurs.
+    assert!(bloc_marque_rs("rien", "exemple-presentation").is_err());
+    assert!(bloc_marque_rs("// exemple-presentation:debut\nx", "exemple-presentation").is_err());
+    assert_eq!(
+        bloc_marque_rs(
+            "a\n// exemple-presentation:debut\nX\n// exemple-presentation:fin\nb",
+            "exemple-presentation"
+        )
+        .unwrap(),
+        "\nX\n"
+    );
+    // Le préfixe LaTeX n'ouvre pas un bloc Rust, ni l'inverse.
+    assert!(bloc_marque_rs("% e:debut x % e:fin", "e").is_err());
+    assert!(bloc_marque("// e:debut x // e:fin", "e").is_err());
+
+    // Jetons entiers : 800.00 n'est pas lu dans 3'800.00 ; signe et apostrophes retirés.
+    let j = montants_jetons("1040.1 : 3'800.00 ; $-$1’200.00 ; 50.00");
+    assert_eq!(
+        j.into_iter().collect::<Vec<_>>(),
+        ["1200.00", "3800.00", "50.00"]
+    );
+
+    // La comparaison : liste trop courte en erreur ; un montant retiré du manuel rougit.
+    let liste = r#"["13700.00", "11700.00", "3800.00", "1800.00", "9900.00", "8200.00", "1200.00",
+        "800.00", "2000.00", "1750.00", "300.00", "250.00", "50.00", "1700.00"]"#;
+    assert!(montants_absents_du_manuel(r#"["1.00"]"#, "1.00").is_err());
+    let manuel_complet = "13'700.00 11'700.00 3'800.00 1'800.00 9'900.00 8'200.00 1'200.00 \
+        800.00 2'000.00 1'750.00 300.00 250.00 50.00 1'700.00";
+    assert_eq!(
+        montants_absents_du_manuel(liste, manuel_complet).unwrap(),
+        Vec::<String>::new()
+    );
+    // 800.00 retiré : 3'800.00 ne le couvre pas.
+    let sans_800 = manuel_complet.replace(" 800.00", "");
+    assert_eq!(
+        montants_absents_du_manuel(liste, &sans_800).unwrap(),
+        ["800.00"]
+    );
+}
+
+/// **G27** (Epic 47, NFR-47-4 ; Story 47-4, AC-8) — l'exemple chiffré des comptes miroirs
+/// du manuel utilisateur est celui que rejoue le test d'intégration de la 47-3 : chaque
+/// montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, bloc `// exemple-presentation`)
+/// figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel. Les deux
+/// sources sont lues **brutes** (`lire`), jamais normalisées.
+#[test]
+fn l_exemple_des_comptes_miroirs_du_manuel_est_celui_du_test() {
+    let rs = lire("crates/kesh-api/tests/reports_e2e.rs");
+    let tex = lire("docs/manual/fr/user-manual.tex");
+    let bloc_rs = bloc_marque_rs(&rs, "exemple-presentation")
+        .unwrap_or_else(|e| panic!("G27 — reports_e2e.rs : {e}"));
+    let bloc_tex = bloc_marque(&tex, "exemple-presentation")
+        .unwrap_or_else(|e| panic!("G27 — user-manual.tex : {e}"));
+    let absents = montants_absents_du_manuel(bloc_rs, bloc_tex)
+        .unwrap_or_else(|e| panic!("G27 — reports_e2e.rs : {e}"));
+    assert!(
+        absents.is_empty(),
+        "G27 — montant(s) de l'exemple absent(s) du manuel : {absents:?}"
     );
 }

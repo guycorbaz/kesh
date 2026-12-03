@@ -173,7 +173,6 @@
 			type="text"
 			bind:value={label}
 			class="mt-1 w-full rounded border border-border px-2 py-1 text-sm"
-			maxlength="120"
 			data-testid="rule-form-label"
 		/>
 	</div>
@@ -223,7 +222,6 @@
 			type="text"
 			bind:value={matchValue}
 			class="mt-1 w-full rounded border border-border px-2 py-1 text-sm"
-			maxlength="255"
 			data-testid="rule-form-match-value"
 		/>
 	</div>
@@ -248,7 +246,6 @@
 				type="text"
 				bind:value={providerType}
 				class="mt-1 w-full rounded border border-border px-2 py-1 text-sm"
-				maxlength="64"
 				data-testid="rule-form-provider-type"
 			/>
 			<!-- Story 39-11d (AC-1) — le filtre de type est commun aux prestataires : PayPal y écrit son
@@ -271,7 +268,6 @@
 				autocomplete="off"
 				bind:value={counterpartyEmail}
 				class="mt-1 w-full rounded border border-border px-2 py-1 text-sm"
-				maxlength="254"
 				data-testid="rule-form-counterparty-email"
 			/>
 		</div>

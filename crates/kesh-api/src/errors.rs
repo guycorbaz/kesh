@@ -11,7 +11,8 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use kesh_db::errors::{
-    AccountGroupReason, DbError, FxAccountField, FxAccountReason, ModificationGuard,
+    AccountGroupReason, AccountIsMirrorReason, DbError, FxAccountField, FxAccountReason,
+    MirrorReason, MirrorSourceAccount, ModificationGuard, ParentDesignation,
     RejectedRevenueAccount, RevenueAccountRejection, ReversalBlocker, SettlementCancelBlocker,
     UnvalidationBlocker,
 };
@@ -703,6 +704,14 @@ pub enum AppError {
     /// est seulement loggé côté serveur, jamais propagé au client (anti-énum).
     #[error("Échec envoi email SMTP : {0}")]
     SmtpSendFailed(String),
+
+    /// Story 71-1a (#1784) — l'envoi d'un e-mail a dépassé l'échéance de Kesh
+    /// (`ECHEANCE_ENVOI_COMPLET`) : même réponse que [`AppError::SmtpSendFailed`] (HTTP 500,
+    /// `SMTP_SEND_FAILED`, détail journalisé, jamais exposé), mais reconnaissable sans
+    /// recherche de sous-chaîne — l'envoi par lot s'arrête à la première échéance.
+    /// **Angle mort assumé** : l'e-mail peut être parti malgré l'échéance.
+    #[error("Échéance de l'envoi email SMTP : {0}")]
+    SmtpSendTimeout(String),
 
     /// Story 20-3b1 — le transport SMTP n'est pas configuré/prêt
     /// (`AppState.smtp_ready == false`) : l'envoi d'e-mails métier est
@@ -2254,6 +2263,172 @@ fn fx_account_invalid_response(
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
 }
 
+/// Clé i18n et repli du refus `MIRROR_ACCOUNT_INVALID` pour une raison (Story
+/// 47-1, AC-9) — `match` **sans cas par défaut** : une raison ajoutée à la liste
+/// close ne compile pas sans sa clé. `number` : le compte en cause (`chain`).
+pub(crate) fn mirror_account_invalid_message(
+    reason: MirrorReason,
+    number: &str,
+) -> (&'static str, String) {
+    match reason {
+        MirrorReason::SelfLink => (
+            "error-mirror-account-self",
+            "Un compte ne peut pas être son propre compte miroir.".to_string(),
+        ),
+        MirrorReason::Unknown => (
+            "error-mirror-account-unknown",
+            "Le compte miroir est introuvable ou n’appartient pas à cette société.".to_string(),
+        ),
+        MirrorReason::Archived => (
+            "error-mirror-account-archived",
+            "Le compte miroir est archivé.".to_string(),
+        ),
+        MirrorReason::AccountType => (
+            "error-mirror-account-account-type",
+            "Le compte miroir doit être de l’autre côté du même rapport : un passif pour un actif, un actif pour un passif, une charge pour un produit, un produit pour une charge.".to_string(),
+        ),
+        MirrorReason::Equity => (
+            "error-mirror-account-equity",
+            "Un compte de fonds propres (capital, autres fonds propres, bénéfice reporté, résultat de l’exercice) ne désigne pas de compte miroir.".to_string(),
+        ),
+        MirrorReason::NotPresentationAccount => (
+            "error-mirror-account-not-presentation",
+            "Le compte miroir doit être un compte de présentation : non imputable, sans rôle et sans écriture.".to_string(),
+        ),
+        MirrorReason::HasChildren => (
+            "error-mirror-account-has-children",
+            "Le compte miroir ne peut pas être un compte de groupe : il a des sous-comptes.".to_string(),
+        ),
+        MirrorReason::Chain => (
+            "error-mirror-account-chain",
+            format!(
+                "Les comptes miroirs ne s’enchaînent pas : le compte {number} est déjà lié par un miroir."
+            ),
+        ),
+    }
+}
+
+/// Corps `400 MIRROR_ACCOUNT_INVALID` (Story 47-1, AC-4, AC-9) : `details`
+/// `{ reason[, linkedAccountNumber] }`, message traduit qui nomme le compte en
+/// cause.
+fn mirror_account_invalid_response(
+    reason: MirrorReason,
+    linked_account_number: Option<String>,
+) -> Response {
+    let number = linked_account_number.clone().unwrap_or_default();
+    let (key, fallback) = mirror_account_invalid_message(reason, &number);
+    let mut args = FluentArgs::new();
+    args.set("number", number);
+    let message = t_args(key, &fallback, &args);
+    let mut details = serde_json::json!({ "reason": reason.as_str() });
+    if let Some(number) = linked_account_number {
+        details["linkedAccountNumber"] = serde_json::json!(number);
+    }
+    coded_response(
+        StatusCode::BAD_REQUEST,
+        "MIRROR_ACCOUNT_INVALID",
+        message,
+        details,
+    )
+}
+
+/// Clé i18n et repli du refus `ACCOUNT_IS_MIRROR` pour un geste (Story 47-1,
+/// AC-9) — `match` sans cas par défaut. `sources` : les comptes qui désignent
+/// le miroir, « numéro nom », séparés par des virgules.
+pub(crate) fn account_is_mirror_message(
+    reason: AccountIsMirrorReason,
+    sources: &str,
+) -> (&'static str, String) {
+    match reason {
+        AccountIsMirrorReason::Archive => (
+            "error-account-is-mirror-archive",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il ne s’archive qu’une fois le lien retiré."
+            ),
+        ),
+        AccountIsMirrorReason::Postable => (
+            "error-account-is-mirror-postable",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il reste non imputable tant que le lien demeure."
+            ),
+        ),
+        AccountIsMirrorReason::AccountType => (
+            "error-account-is-mirror-account-type",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il ne change pas de type tant que le lien demeure."
+            ),
+        ),
+        AccountIsMirrorReason::Role => (
+            "error-account-is-mirror-role",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il ne reçoit pas de rôle tant que le lien demeure."
+            ),
+        ),
+        AccountIsMirrorReason::Child => (
+            "error-account-is-mirror-child",
+            format!(
+                "Ce compte est le compte miroir de {sources} : il ne reçoit pas de sous-compte tant que le lien demeure."
+            ),
+        ),
+    }
+}
+
+/// Clé i18n et repli de la phrase ajoutée quand une ou plusieurs sources sont
+/// archivées (Story 47-1, AC-5, AC-9) : une clé pour une source, une pour
+/// plusieurs (Story 47-5, accord au pluriel). `archived` : les sources archivées,
+/// « numéro nom », séparées par des virgules ; `count` : leur nombre.
+fn account_is_mirror_reactivate_message(archived: &str, count: usize) -> (&'static str, String) {
+    if count > 1 {
+        (
+            "error-account-is-mirror-reactivate-first-many",
+            format!(
+                "{archived} sont archivés : réactivez-les d’abord, puis retirez leur compte miroir."
+            ),
+        )
+    } else {
+        (
+            "error-account-is-mirror-reactivate-first",
+            format!(
+                "{archived} est archivé : réactivez-le d’abord, puis retirez son compte miroir."
+            ),
+        )
+    }
+}
+
+/// Corps `409 ACCOUNT_IS_MIRROR` (Story 47-1, AC-5, AC-9) : `details`
+/// `{ reason, sources: [{ id, number, name, active }] }`. Le message nomme les
+/// sources et, si l'une est archivée, dit de la réactiver d'abord.
+fn account_is_mirror_response(
+    reason: AccountIsMirrorReason,
+    sources: Vec<MirrorSourceAccount>,
+) -> Response {
+    let nommer = |list: &mut dyn Iterator<Item = &MirrorSourceAccount>| -> String {
+        list.map(|s| format!("{} {}", s.number, s.name))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let all = nommer(&mut sources.iter());
+    let (key, fallback) = account_is_mirror_message(reason, &all);
+    let mut args = FluentArgs::new();
+    args.set("sources", all);
+    let mut message = t_args(key, &fallback, &args);
+    let count = sources.iter().filter(|s| !s.active).count();
+    if count > 0 {
+        let archived = nommer(&mut sources.iter().filter(|s| !s.active));
+        let (key, fallback) = account_is_mirror_reactivate_message(&archived, count);
+        let mut args = FluentArgs::new();
+        args.set("archived", archived);
+        message.push(' ');
+        message.push_str(&t_args(key, &fallback, &args));
+    }
+    coded_response(
+        StatusCode::CONFLICT,
+        "ACCOUNT_IS_MIRROR",
+        message,
+        serde_json::json!({ "reason": reason.as_str(), "sources": sources }),
+    )
+}
+
 /// Clé i18n et repli d'un motif de contre-passation (Story 24-4a), partagés
 /// par le refus de contre-passation et le refus de modification (Story 15-8a,
 /// D2 — mêmes codes, mêmes messages : ils nomment déjà le chemin de la pièce).
@@ -2578,7 +2753,7 @@ fn opening_complement_refusal_response(
             "error-opening-complement-retained-earnings-line",
             // Passe de textes de la 0.17.6 (#1029) : une phrase vraie sur les deux
             // routes qui la rendent (Soldes de départ, solde d'un compte bancaire).
-            format!("Le compte {account} est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d'ouverture, il ne reçoit pas de solde saisi."),
+            format!("Le compte {account} est le compte de bénéfice reporté : Kesh y passe lui-même la contrepartie des soldes d’ouverture, il ne reçoit pas de solde saisi."),
         ),
         R::NotBalanceAccount => (
             StatusCode::BAD_REQUEST,
@@ -2916,7 +3091,7 @@ impl IntoResponse for AppError {
                 fiscal_year_name,
             } => {
                 let fallback = format!(
-                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucun exercice ne peut être créé avant sa date de début tant qu’il l’est. Pour créer celui-ci, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 later_fiscal_year_closed_response(
                     "LATER_FISCAL_YEAR_CLOSED",
@@ -3431,14 +3606,14 @@ impl IntoResponse for AppError {
 
             // Story 17-4b — échec envoi email SMTP (recovery). Détail loggé,
             // jamais exposé. (17-4c : fire-and-forget, n'atteint pas le client.)
-            AppError::SmtpSendFailed(detail) => {
+            AppError::SmtpSendFailed(detail) | AppError::SmtpSendTimeout(detail) => {
                 tracing::error!("smtp send failed: {detail}");
                 build_response(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "SMTP_SEND_FAILED",
                     &t(
                         "error-smtp-send-failed",
-                        "Échec de l'envoi de l'email. Réessayez dans quelques instants.",
+                        "L'envoi de l'email a échoué. Si le serveur d'envoi a tardé à répondre, le message a pu partir : vérifiez avant de renvoyer.",
                     ),
                 )
             }
@@ -4391,14 +4566,22 @@ impl IntoResponse for AppError {
                 (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
             }
 
-            AppError::BankCsvProfileValidation(reason) => build_response(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "BANK_CSV_PROFILE_INVALID",
-                &t(
-                    "bank-import-csv-errors-profile-invalid",
-                    &format!("Profil bancaire invalide : {}", reason),
-                ),
-            ),
+            AppError::BankCsvProfileValidation(reason) => {
+                // Story 71-2b (#1339, revue P1 M1) : le catalogue porte `{ $reason }` — la
+                // cause (champ et borne) arrive à l'écran, qui affiche `message` tel quel. Elle
+                // reste en français dans les quatre langues (#710).
+                let mut args = FluentArgs::new();
+                args.set("reason", reason.clone());
+                build_response(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "BANK_CSV_PROFILE_INVALID",
+                    &t_args(
+                        "bank-import-csv-errors-profile-invalid",
+                        &format!("Profil bancaire invalide : {reason}"),
+                        &args,
+                    ),
+                )
+            }
 
             AppError::BankCsvProfileDuplicate => build_response(
                 StatusCode::CONFLICT,
@@ -5335,26 +5518,103 @@ impl IntoResponse for AppError {
                         &t_args("error-account-parent-cycle", &fallback, &args),
                     )
                 }
+                // #1431 : refusé aussi à la création d'un sous-compte et à la
+                // réactivation, dont le message nomme le sous-compte archivé.
                 DbError::AccountParentHasEntries {
                     parent_account_id,
                     parent_number,
+                    reactivated_number,
                 } => {
                     let mut args = FluentArgs::new();
                     args.set("number", parent_number.clone());
-                    coded_response(
-                        StatusCode::CONFLICT,
-                        "ACCOUNT_PARENT_HAS_ENTRIES",
-                        t_args(
+                    let message = match reactivated_number {
+                        Some(child) => {
+                            args.set("child", child.clone());
+                            t_args(
+                                "error-account-reactivate-parent-has-entries",
+                                &format!(
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} porte des écritures ; un compte de groupe n'est pas imputable, et ce solde ne pourrait plus être corrigé. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        None => t_args(
                             "error-account-parent-has-entries",
                             &format!(
-                                "Le compte {parent_number} porte des écritures : y ranger ce compte le rendrait non imputable avec un solde qu'aucune saisie ne pourrait plus corriger. Choisissez un compte de groupe sans écriture."
+                                "Le compte {parent_number} porte des écritures : un compte de groupe n'est pas imputable, et ce solde ne pourrait plus être corrigé. Choisissez un compte de groupe sans écriture. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
                             ),
                             &args,
                         ),
+                    };
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "ACCOUNT_PARENT_HAS_ENTRIES",
+                        message,
                         serde_json::json!({
                             "parentAccountId": parent_account_id,
                             "parentNumber": parent_number,
                         }),
+                    )
+                }
+                // #1431 : un compte que la facturation emploie (réglages de
+                // facturation, compte de produit d'un article) ne devient pas
+                // parent — il passerait non imputable.
+                DbError::AccountParentDesignated {
+                    parent_account_id,
+                    parent_number,
+                    designation,
+                    reactivated_number,
+                } => {
+                    let mut args = FluentArgs::new();
+                    args.set("number", parent_number.clone());
+                    let message = match (&designation, &reactivated_number) {
+                        (ParentDesignation::InvoiceSettings(_), None) => t_args(
+                            "error-account-parent-designated-settings",
+                            &format!(
+                                "Le compte {parent_number} est désigné dans les paramètres de facturation : il doit rester imputable, ce qu'un compte de groupe n'est pas. Choisissez un autre compte de groupe, ou désignez d'abord un autre compte dans Administration → Facturation. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                            ),
+                            &args,
+                        ),
+                        (ParentDesignation::InvoiceSettings(_), Some(child)) => {
+                            args.set("child", child.clone());
+                            t_args(
+                                "error-account-reactivate-parent-designated-settings",
+                                &format!(
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est désigné dans les paramètres de facturation et doit rester imputable, ce qu'un compte de groupe n'est pas. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        (ParentDesignation::Product { product_name, .. }, None) => {
+                            args.set("product", product_name.clone());
+                            t_args(
+                                "error-account-parent-designated-product",
+                                &format!(
+                                    "Le compte {parent_number} est le compte de produit de l'article « {product_name} » : il doit rester imputable, ce qu'un compte de groupe n'est pas. Choisissez un autre compte de groupe, ou changez d'abord le compte de produit de l'article. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        (ParentDesignation::Product { product_name, .. }, Some(child)) => {
+                            args.set("product", product_name.clone());
+                            args.set("child", child.clone());
+                            t_args(
+                                "error-account-reactivate-parent-designated-product",
+                                &format!(
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est le compte de produit de l'article « {product_name} » et doit rester imputable, ce qu'un compte de groupe n'est pas. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                    };
+                    let mut details = designation.details();
+                    details["parentAccountId"] = serde_json::json!(parent_account_id);
+                    details["parentNumber"] = serde_json::json!(parent_number);
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "ACCOUNT_PARENT_DESIGNATED",
+                        message,
+                        details,
                     )
                 }
                 // Epic 46, décision du mainteneur du 2026-11-26 : un compte
@@ -5692,7 +5952,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé, et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "L’exercice « {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -5916,6 +6176,14 @@ impl IntoResponse for AppError {
                         message,
                         details,
                     )
+                }
+                // Story 47-1 (AC-4, AC-5, AC-9) — le compte miroir.
+                DbError::MirrorAccountInvalid {
+                    reason,
+                    linked_account_number,
+                } => mirror_account_invalid_response(reason, linked_account_number),
+                DbError::AccountIsMirror { reason, sources } => {
+                    account_is_mirror_response(reason, sources)
                 }
                 // Story 37-3a (AC-4, AC-6, AC-7) — refus du contrôle central des
                 // lignes en devise : une table, partagée avec les lots
@@ -6497,13 +6765,16 @@ impl IntoResponse for AppError {
                     locked_through,
                     attempted,
                 } => {
+                    // #908 : le texte dit la date au format suisse `JJ.MM.AAAA` ;
+                    // les `details` ci-dessous restent en ISO (contrat client, #869).
+                    let verrou = kesh_i18n::format_date(&locked_through);
+                    let tentee = kesh_i18n::format_date(&attempted);
                     let fallback = format!(
-                        "Les écritures sont verrouillées jusqu'au {locked_through} ; \
-                         celle-ci est datée du {attempted}."
+                        "Les écritures sont verrouillées jusqu'au {verrou} ; celle-ci est datée du {tentee}."
                     );
                     let mut args = FluentArgs::new();
-                    args.set("lockedThrough", locked_through.to_string());
-                    args.set("attempted", attempted.to_string());
+                    args.set("lockedThrough", verrou);
+                    args.set("attempted", tentee);
                     // #869 (0.17.4) — les bornes du verrou en `details`, pour que
                     // l'écran les dise ; le message ne change pas. Les mêmes noms
                     // que le `failed[]` de l'acceptation par lot
@@ -7624,6 +7895,157 @@ mod tests {
         );
     }
 
+    /// Story 47-1 (AC-9) — chaque raison des deux refus du compte miroir a sa
+    /// clé dans les **quatre** catalogues ; la liste close est parcourue, aucune
+    /// raison sans clé. (L'égalité des replis à la valeur fr-CH : garde G9.)
+    #[test]
+    fn mirror_refusals_have_a_key_per_reason_in_the_four_catalogs() {
+        let catalogue = |locale: &str| -> String {
+            std::fs::read_to_string(format!(
+                "{}/../kesh-i18n/locales/{locale}/messages.ftl",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap_or_else(|e| panic!("catalogue {locale} : {e}"))
+        };
+        let valeur = |texte: &str, cle: &str| -> Option<String> {
+            texte
+                .lines()
+                .find_map(|l| l.strip_prefix(&format!("{cle} = ")))
+                .map(str::to_string)
+        };
+        let mut cles: Vec<(&str, String)> = Vec::new();
+        for reason in MirrorReason::ALL {
+            let (cle, repli) = mirror_account_invalid_message(reason, "{ $number }");
+            cles.push((cle, repli));
+        }
+        for reason in AccountIsMirrorReason::ALL {
+            let (cle, repli) = account_is_mirror_message(reason, "{ $sources }");
+            cles.push((cle, repli));
+        }
+        for count in [1, 2] {
+            let (cle, repli) = account_is_mirror_reactivate_message("{ $archived }", count);
+            cles.push((cle, repli));
+        }
+        assert_eq!(
+            cles.len(),
+            15,
+            "huit raisons, cinq gestes, une phrase au singulier et au pluriel"
+        );
+        let fr = catalogue("fr-CH");
+        for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+            let texte = catalogue(locale);
+            for (cle, _) in &cles {
+                assert!(valeur(&texte, cle).is_some(), "{cle} absente de {locale}");
+            }
+        }
+        // L'égalité de chaque repli à la valeur fr-CH est tenue par la garde commune
+        // G9 (`tests/textes_coherents.rs`), qui porte ces treize clés depuis la 47-5.
+        // Aucun numéro de compte en dur (G4-bis) : variables Fluent.
+        for (cle, _) in &cles {
+            let v = valeur(&fr, cle).unwrap();
+            assert!(!v.chars().any(|c| c.is_ascii_digit()), "{cle} : {v}");
+        }
+    }
+
+    /// Story 47-1 (AC-9) — statuts, codes et détails des deux refus ; le
+    /// message nomme le compte en cause et, pour une source archivée, dit de la
+    /// réactiver d'abord.
+    #[tokio::test]
+    async fn mirror_refusals_map_to_their_status_code_and_details() {
+        let (status, body) = response_body(
+            AppError::Database(DbError::MirrorAccountInvalid {
+                reason: MirrorReason::Chain,
+                linked_account_number: Some("1179".into()),
+            })
+            .into_response(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "MIRROR_ACCOUNT_INVALID");
+        assert_eq!(body["error"]["details"]["reason"], "chain");
+        assert_eq!(body["error"]["details"]["linkedAccountNumber"], "1179");
+        assert!(body["error"]["message"].as_str().unwrap().contains("1179"));
+
+        let (_, body) = response_body(
+            AppError::Database(DbError::MirrorAccountInvalid {
+                reason: MirrorReason::NotPresentationAccount,
+                linked_account_number: None,
+            })
+            .into_response(),
+        )
+        .await;
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({ "reason": "notPresentationAccount" })
+        );
+
+        let (status, body) = response_body(
+            AppError::Database(DbError::AccountIsMirror {
+                reason: AccountIsMirrorReason::Archive,
+                sources: vec![
+                    MirrorSourceAccount {
+                        id: 3,
+                        number: "2260".into(),
+                        name: "Source AVS".into(),
+                        active: false,
+                    },
+                    MirrorSourceAccount {
+                        id: 4,
+                        number: "2270".into(),
+                        name: "Source LPP".into(),
+                        active: true,
+                    },
+                ],
+            })
+            .into_response(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "ACCOUNT_IS_MIRROR");
+        assert_eq!(body["error"]["details"]["reason"], "archive");
+        assert_eq!(
+            body["error"]["details"]["sources"],
+            serde_json::json!([
+                { "id": 3, "number": "2260", "name": "Source AVS", "active": false },
+                { "id": 4, "number": "2270", "name": "Source LPP", "active": true }
+            ])
+        );
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("2260 Source AVS, 2270 Source LPP"),
+            "{message}"
+        );
+        assert!(message.contains("réactivez"), "{message}");
+        assert!(
+            message.ends_with("2260 Source AVS est archivé : réactivez-le d’abord, puis retirez son compte miroir."),
+            "{message}"
+        );
+
+        // Story 47-5 — deux sources archivées : la phrase passe au pluriel.
+        let archivee = |id: i64, number: &str, name: &str| MirrorSourceAccount {
+            id,
+            number: number.into(),
+            name: name.into(),
+            active: false,
+        };
+        let (_, body) = response_body(
+            AppError::Database(DbError::AccountIsMirror {
+                reason: AccountIsMirrorReason::Archive,
+                sources: vec![
+                    archivee(3, "2260", "Source AVS"),
+                    archivee(4, "2270", "Source LPP"),
+                ],
+            })
+            .into_response(),
+        )
+        .await;
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(
+            message.ends_with("2260 Source AVS, 2270 Source LPP sont archivés : réactivez-les d’abord, puis retirez leur compte miroir."),
+            "{message}"
+        );
+    }
+
     /// Story 15-13b (#576, test 15) — l'échec antérieur à la sauvegarde rend
     /// un 500 `ADMIN_PRE_IMPORT_BACKUP_FAILED` dont le repli (aucun catalogue
     /// n'est chargé dans ces tests) ne promet aucune sauvegarde, dit qu'aucune
@@ -8030,6 +8452,29 @@ mod tests {
         let (status, body) = response_body(resp).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["error"]["code"], "NOT_FOUND");
+    }
+
+    /// #908 — `PERIOD_LOCKED` : le message dit les dates au format suisse
+    /// `JJ.MM.AAAA`, les `details` restent en ISO. Dates **fixes** (les E2E
+    /// dérivent la borne de l'horloge). Sans bundle initialisé, `t_args` rend le
+    /// repli : ce test garde la mise en forme du repli, G9 son égalité avec le
+    /// catalogue.
+    #[tokio::test]
+    async fn period_locked_message_uses_swiss_dates_details_stay_iso() {
+        let resp = AppError::Database(DbError::PeriodLocked {
+            locked_through: chrono::NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+            attempted: chrono::NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+        })
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "PERIOD_LOCKED");
+        assert_eq!(
+            body["error"]["message"],
+            "Les écritures sont verrouillées jusqu'au 31.03.2026 ; celle-ci est datée du 15.01.2026."
+        );
+        assert_eq!(body["error"]["details"]["lockedThrough"], "2026-03-31");
+        assert_eq!(body["error"]["details"]["attempted"], "2026-01-15");
     }
 
     #[tokio::test]

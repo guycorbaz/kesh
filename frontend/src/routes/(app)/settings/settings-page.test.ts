@@ -13,7 +13,8 @@ import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		fallback.replace(/\{ \$(\w+) \}/g, (m, k: string) => (args && k in args ? String(args[k]) : m)),
 }));
 const notifySuccessMock = vi.fn();
 vi.mock('$lib/shared/utils/notify', () => ({
@@ -41,7 +42,9 @@ vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchSessionSettings: (...a: unknown[]) => fetchSessionSettingsMock(...a),
 	updateSessionSettings: (...a: unknown[]) => updateSessionSettingsMock(...a),
 	updateCurrencySettings: (...a: unknown[]) => updateCurrencySettingsMock(...a),
+	sendTestEmail: (...a: unknown[]) => sendTestEmailMock(...a),
 }));
+const sendTestEmailMock = vi.fn();
 // Story 37-1 (AC-7) : le bloc multi-devises lit le plan comptable pour ses sélecteurs
 // (une liste vide ici ; ses cas sont dans `CurrencySettingsSection.test.ts`).
 const updateCurrencySettingsMock = vi.fn();
@@ -49,8 +52,19 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: () => Promise.resolve([]),
 }));
 
+// Story 56-4 (AC-9) — la garde des modifications non enregistrées de toute la page : `beforeNavigate`
+// capturé ; l'icône de S1 lit les exercices (aucun ici).
+const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
+vi.mock('$app/navigation', () => ({
+	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
+	afterNavigate: () => {},
+	goto: async () => {},
+}));
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: async () => [] }));
+
 import Page from './+page.svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 import { companyIdentity } from '$lib/app/stores/company-identity.svelte';
 
 // Story v0172-session (0.17.3, CR #891, AC-8) — la section « Session » n'est
@@ -88,6 +102,42 @@ describe('page Paramètres — section Session (Story v0172-session)', () => {
 			await findByTestId('settings-books-lock');
 			expect(queryByTestId('settings-session')).toBeNull();
 			expect(fetchSessionSettingsMock).not.toHaveBeenCalled();
+			authState.clearSession({ broadcast: false });
+		});
+	}
+});
+
+// Story 66-1b (#1771, AC15) — la section « E-mail d'essai » n'est rendue que pour
+// l'Administrateur (la route rend 403 aux autres rôles).
+describe("page Paramètres — section E-mail d'essai (Story 66-1b)", () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+		fetchSessionSettingsMock.mockResolvedValue({
+			sessionIdleMinutes: 60,
+			version: 0,
+			min: 1,
+			max: 1440,
+		});
+	});
+
+	it("Administrateur : la section est rendue (sonde positive)", async () => {
+		authState.login(
+			{ userId: '1', username: 'admin', role: 'Admin', expiresIn: 900 },
+			{ broadcast: false },
+		);
+		fetchCompanyCurrentMock.mockResolvedValue(reponse(null));
+		const { findByTestId } = render(Page);
+		expect(await findByTestId('settings-email-test')).toBeTruthy();
+		authState.clearSession({ broadcast: false });
+	});
+
+	for (const role of ['Comptable', 'Consultation']) {
+		it(`${role} : section absente`, async () => {
+			authState.login({ userId: '2', username: 'u', role, expiresIn: 900 }, { broadcast: false });
+			fetchCompanyCurrentMock.mockResolvedValue(reponse(null));
+			const { findByTestId, queryByTestId } = render(Page);
+			await findByTestId('settings-books-lock');
+			expect(queryByTestId('settings-email-test')).toBeNull();
 			authState.clearSession({ broadcast: false });
 		});
 	}
@@ -209,6 +259,14 @@ describe('page Paramètres — erreurs du verrou de période (Story 28-2, A1/A2)
 	it('A2 — déverrouillage en échec imprévu → le générique', async () => {
 		const erreur = await deverrouiller(new Error('boom'));
 		expect(erreur.textContent).toBe('Erreur inattendue.');
+	});
+
+	it('#1789 — la date du verrou s’affiche au format suisse, jamais en ISO', async () => {
+		fetchCompanyCurrentMock.mockResolvedValue(verrouillee());
+		const { findByTestId } = render(Page);
+		const section = await findByTestId('settings-books-lock');
+		expect(section.textContent).toContain('Livres verrouillés jusqu\'au 31.03.2026 inclus.');
+		expect(section.textContent).not.toContain('2026-03-31');
 	});
 });
 
@@ -584,6 +642,19 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			expect(updateCompanyAddressMock).toHaveBeenCalledTimes(1);
 		});
 
+		// Story 58-5 (#1015) — l'avis « Repris de l'enregistrement entre-temps » se coupe aussi dans son
+		// cadre (`wrap-anywhere`, `CompanyConflictNotice.svelte:43`). Mutation : le retirer de la seule
+		// ligne 43. Garde de classe : la preuve de l'effet est la mesure du navigateur (recette).
+		it('#1015 — l’avis de fusion se coupe dans son cadre (wrap-anywhere)', async () => {
+			const { getByTestId, findByTestId } = await ouvrir(
+				relue({ addressStructured: { ...ADRESSE, street: 'x'.repeat(200) } }),
+			);
+			await saisir(getByTestId, 'settings-company-address-postal-code-input', '1003');
+			await fireEvent.click(getByTestId('settings-company-address-save'));
+			const avis = await findByTestId('settings-company-address-conflict-merged-street');
+			expect(avis.classList.contains('wrap-anywhere')).toBe(true);
+		});
+
 		it('AC-5 ter — fusion : la rue de l’autre est reprise, le NPA saisi reste, le second clic écrit les deux (M6)', async () => {
 			const { getByTestId, findByTestId, queryByTestId } = await ouvrir(
 				relue({ addressStructured: { ...ADRESSE, street: 'Avenue Neuve' } }),
@@ -698,6 +769,20 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			await fireEvent.click(getByTestId('settings-company-email-save'));
 			await vi.waitFor(() => expect(updateCompanyEmailMock).toHaveBeenCalledTimes(2));
 			expect(updateCompanyEmailMock.mock.calls[1][0]).toEqual({ email: 'moi@test.ch', version: 9 });
+		});
+
+		// Story 58-5 (#1015) — l'avis « Enregistré entre-temps » d'une adresse e-mail de 320 caractères
+		// sans espace se coupe dans son cadre (`wrap-anywhere`, `CompanyConflictNotice.svelte:37`) :
+		// sans lui, le `flex-1` qui le porte s'élargit au mot. Mutation : le retirer de la seule
+		// ligne 37. Garde de classe : la preuve de l'effet est la mesure du navigateur (recette).
+		it('#1015 — l’avis « Enregistré entre-temps » d’une valeur de 320 caractères se coupe (wrap-anywhere)', async () => {
+			const longue = `${'x'.repeat(300)}@${'d'.repeat(14)}.ch`;
+			const { getByTestId, findByTestId } = await ouvrir(relue({ email: longue }));
+			await saisir(getByTestId, 'settings-company-email-input', 'moi@test.ch');
+			await fireEvent.click(getByTestId('settings-company-email-save'));
+			const avis = await findByTestId('settings-company-email-conflict-changed-email');
+			expect(avis.textContent).toContain(longue);
+			expect(avis.classList.contains('wrap-anywhere')).toBe(true);
 		});
 
 		it('la valeur vidée ailleurs se dit « (vide) »', async () => {
@@ -1358,8 +1443,8 @@ describe('page Paramètres — nom de la société (Story v0190-nom-societe)', (
 	});
 
 	// Revue P1 (E3, C-v0190c-25) : la longueur se refuse ici, sans appel ; la saisie reste.
-	// Le mock d'`i18nMsg` rend le repli sans l'interpoler : les nombres du message se
-	// vérifient dans l'E2E (`company-name.spec.ts`), où la vraie fonction les pose.
+	// Le mock d'`i18nMsg` interpole le repli (story 71-1c) ; les nombres du message se
+	// vérifient aussi dans l'E2E (`company-name.spec.ts`), où la vraie fonction les pose.
 	it('71 caractères (un nom collé) : refus local, aucun appel, la saisie reste entière', async () => {
 		connecter('Admin');
 		fetchCompanyCurrentMock.mockResolvedValue(societe());
@@ -1733,5 +1818,169 @@ describe('page Paramètres — l’e-mail de la société ne coupe pas un texte 
 		expect((await findByTestId('settings-company-email-error')).textContent?.trim()).toBe(REFUS);
 		expect(updateCompanyEmailMock).toHaveBeenCalledWith({ email: valeur, version: 1 });
 		expect((getByTestId('settings-company-email-input') as HTMLInputElement).value).toBe(valeur);
+	});
+});
+
+describe('page Paramètres — la garde des sept hôtes (Story 56-4, AC-9)', () => {
+	/** Une navigation simulée (l'icône de S1), passée à tous les rappels ; rend son `cancel`. */
+	function naviguer() {
+		const n = {
+			type: 'link',
+			to: { url: new URL('http://localhost/reports?tab=general-ledger&accountId=68') },
+			cancel: vi.fn(),
+		};
+		for (const fn of [...nav.before]) fn(n);
+		return n.cancel;
+	}
+
+	/** Retenue ? Le dialogue retenu est oublié aussitôt, pour la vérification suivante. */
+	function retenue(): boolean {
+		const cancel = naviguer();
+		resetUnsavedChangesForTests();
+		return cancel.mock.calls.length > 0;
+	}
+
+	function societe(): CompanyCurrentResponse {
+		const base = reponse(null);
+		return {
+			...base,
+			company: {
+				...base.company,
+				name: 'Test SA',
+				email: null,
+				phone: null,
+				website: null,
+				addressStructured: { street: 'Rue Test', building: '1', postalCode: '1000', city: 'Lausanne', country: 'CH' },
+				addressCountryKnown: true,
+				booksLockedThrough: '2026-03-31',
+				multiCurrencyEnabled: false,
+				fxGainAccountId: null,
+				fxLossAccountId: null,
+				fxTransitAccountId: null,
+			} as CompanyCurrentResponse['company'],
+		};
+	}
+
+	async function monter() {
+		const r = render(Page);
+		await r.findByTestId('settings-books-lock');
+		await r.findByTestId('settings-session-idle-input');
+		expect(retenue()).toBe(false);
+		return r;
+	}
+
+	async function saisir(el: Element, value: string) {
+		await fireEvent.input(el, { target: { value } });
+	}
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		nav.before.length = 0;
+		resetUnsavedChangesForTests();
+		fetchCompanyCurrentMock.mockResolvedValue(societe());
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440 });
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+	});
+
+	it('hôte 1, le nom : modifié retient, remis ne retient plus (mutation : garde du nom retirée)', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('settings-company-name-edit'));
+		expect(retenue()).toBe(false);
+		const champ = await r.findByTestId('settings-company-name-input');
+		await saisir(champ, 'Autre SA');
+		expect(retenue()).toBe(true);
+		await saisir(champ, 'Test SA');
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 2, le courriel : modifié retient, remis ne retient plus', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('settings-company-email-edit'));
+		const champ = await r.findByTestId('settings-company-email-input');
+		await saisir(champ, 'compta@example.invalid');
+		expect(retenue()).toBe(true);
+		await saisir(champ, '');
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 3, le contact : modifié retient, remis ne retient plus', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('settings-company-contact-edit'));
+		const champ = await r.findByTestId('settings-company-website-input');
+		await saisir(champ, 'https://example.invalid');
+		expect(retenue()).toBe(true);
+		await saisir(champ, '');
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 4, l’adresse : modifiée retient, remise ne retient plus ; Annuler lève la garde', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('settings-company-address-edit'));
+		const champ = await r.findByTestId('settings-company-address-street-input');
+		await saisir(champ, 'Autre rue');
+		expect(retenue()).toBe(true);
+		await saisir(champ, 'Rue Test');
+		expect(retenue()).toBe(false);
+		await saisir(champ, 'Autre rue');
+		await fireEvent.click(r.getByTestId('settings-company-address-cancel'));
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 5, les devises (S1) : la case cochée retient, décochée ne retient plus', async () => {
+		const r = await monter();
+		const box = r.getByTestId('settings-currency-enabled');
+		await fireEvent.click(box);
+		expect(retenue()).toBe(true);
+		await fireEvent.click(box);
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 6, le verrou : une date à verrouiller retient, vidée ne retient plus', async () => {
+		const r = await monter();
+		const date = r.container.querySelector('#books-lock-through') as HTMLInputElement;
+		await saisir(date, '2026-06-30');
+		expect(retenue()).toBe(true);
+		await saisir(date, '');
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 6, le verrou : panneau ouvert, une date de déverrouillage seule retient ; replié, plus (mutation : `unlockThrough` hors de la garde)', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('books-lock-release-toggle'));
+		expect(retenue()).toBe(false);
+		const date = r.container.querySelector('#books-unlock-through') as HTMLInputElement;
+		await saisir(date, '2026-01-31');
+		expect(retenue()).toBe(true);
+		// Replier le panneau ne laisse pas de garde sur un champ caché.
+		await fireEvent.click(r.getByTestId('books-lock-release-toggle'));
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 6, le verrou : un motif de déverrouillage seul retient', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('books-lock-release-toggle'));
+		const motif = r.container.querySelector('#books-unlock-motif') as HTMLInputElement;
+		await saisir(motif, 'Correction');
+		expect(retenue()).toBe(true);
+	});
+
+	it('hôte 6, le verrou : la pose réussie lève la garde de la date', async () => {
+		lockBooksMock.mockResolvedValue({ ...societe().company, booksLockedThrough: '2026-06-30', version: 2 });
+		const r = await monter();
+		const date = r.container.querySelector('#books-lock-through') as HTMLInputElement;
+		await saisir(date, '2026-06-30');
+		await fireEvent.click(r.getByTestId('books-lock-submit'));
+		await vi.waitFor(() => expect(lockBooksMock).toHaveBeenCalled());
+		await vi.waitFor(() => expect(date.value).toBe(''));
+		expect(retenue()).toBe(false);
+	});
+
+	it('hôte 7, la durée de session : modifiée retient, remise ne retient plus', async () => {
+		const r = await monter();
+		const champ = r.getByTestId('settings-session-idle-input');
+		await saisir(champ, '45');
+		expect(retenue()).toBe(true);
+		await saisir(champ, '60');
+		expect(retenue()).toBe(false);
 	});
 });

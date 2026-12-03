@@ -291,3 +291,10 @@ pub mod mcp;
 /// Le montage des tests des outils de lecture : sociétés piégées, témoins,
 /// parcours de l'enveloppe (Story 32-9a).
 pub mod mcp_pieges;
+
+/// Le faux serveur SMTP scripté par connexion (Story 66-1a, AC10, AC11).
+pub mod faux_serveur_smtp;
+
+/// Les sommes de contrôle des tables de base, extraites de `mcp_outils_e2e.rs`
+/// (Story 66-1a, AC9).
+pub mod sommes_de_controle;

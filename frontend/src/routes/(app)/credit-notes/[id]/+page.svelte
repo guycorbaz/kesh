@@ -19,6 +19,8 @@
 	// fx-filtre-comptes : exempté — les comptes n'y servent qu'aux libellés des lignes.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { creditNoteRevenueAccountLabel } from '$lib/features/accounts/account-label';
+	// Story 56-2 (F2, AC-3) — le compte de produit ouvre son grand livre, l'écriture surlignée.
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { readableAmount } from '$lib/features/supplier-invoices/supplier-invoice-form';
 
@@ -178,7 +180,7 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each creditNote.lines as line (line.position)}
+			{#each creditNote.lines as line, index (line.position)}
 				{#if estLigneDeTexte(line.lineType)}
 					<!-- Story 49-1c (D7) — un commentaire repris de la facture : une cellule
 					     sur toutes les colonnes, sauts de ligne gardés, sans montant ni compte. -->
@@ -197,7 +199,15 @@
 					<td class="py-2 pr-2 text-right">{formatCreditNoteTotal(line.unitPrice)}</td>
 					<td class="py-2 pr-2 text-right">{line.vatRate}</td>
 					<td class="py-2 pr-2" data-testid="credit-note-line-revenue-account">
-						{revenueAccountCell(line.revenueAccountId)}
+						<!-- Story 56-2 (F2, AC-3) — un avoir émis ou annulé porte son écriture, surlignée ;
+						     « — » (ligne à `null`) reste du texte. -->
+						<AccountLink
+							accountId={line.revenueAccountId}
+							label={revenueAccountCell(line.revenueAccountId)}
+							entryId={creditNote.status === 'draft' ? null : creditNote.journalEntryId}
+							at={{ date: creditNote.date }}
+							testId="credit-note-line-revenue-account-link-{index}"
+						/>
 					</td>
 					<td class="py-2 pr-2 text-right">{formatCreditNoteTotal(line.lineTotal)}</td>
 				</tr>

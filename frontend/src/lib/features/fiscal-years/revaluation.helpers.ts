@@ -249,6 +249,30 @@ export function differsFromDefault(input: string, rate: RevaluationRate): boolea
 	return rate.defaultRate !== null && v !== '' && !sameRate(v, rate.defaultRate);
 }
 
+/**
+ * Story 56-4 (suite de la revue P2, R2-5) — le champ est-il une saisie de l'utilisateur ? Oui s'il diffère du
+ * cours retenu par la société, ou s'il est vide : un cours effacé est une saisie, que la garde retient et que
+ * la relecture de l'aperçu ne remplit pas de nouveau. Égal au cours retenu, il ne l'est pas.
+ */
+export function rateEdited(input: string, rate: RevaluationRate): boolean {
+	return input.trim() === '' || differsFromDefault(input, rate);
+}
+
+/**
+ * Story 56-4 (suite de la revue P2, R2-5) — une devise d'un compte coché a-t-elle un champ vide ? La passation
+ * attend alors un cours : elle partirait au cours retenu par la société, que le champ ne montre pas.
+ */
+export function missingSelectedRate(
+	preview: RevaluationPreview,
+	inputs: Record<string, string>,
+	selected: ReadonlySet<number>
+): boolean {
+	for (const c of selectedCurrencies(preview.lines, selected)) {
+		if ((inputs[c] ?? '').trim() === '') return true;
+	}
+	return false;
+}
+
 /** Le bouton « Passer les écritures » / « Réévaluer » est-il actif ? */
 export function canPost(preview: RevaluationPreview, selected: ReadonlySet<number>): boolean {
 	if (preview.blockers.length > 0 || selected.size === 0) return false;

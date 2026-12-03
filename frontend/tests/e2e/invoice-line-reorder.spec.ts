@@ -113,7 +113,7 @@ test.describe('Factures — réordonner les lignes (49-2)', () => {
 		await page.goto('/invoices/new');
 		const envoyer = page.getByTestId('create-invoice-button');
 		await expect(envoyer).toBeVisible();
-		const contact = page.getByRole('combobox', { name: /Rechercher un contact/ });
+		const contact = page.locator('#invoice-contact');
 		await contact.click();
 		await contact.fill(contactName);
 		await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
