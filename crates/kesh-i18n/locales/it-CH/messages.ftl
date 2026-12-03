@@ -661,7 +661,7 @@ invoices-format-error-bad-chars = Il formato contiene caratteri non consentiti
 invoices-format-error-bad-padding = Padding {"{"}SEQ:{ $n }{"}"} non valido — deve essere tra 1 e { $max }
 invoices-format-error-unknown-placeholder = Segnaposto sconosciuto: {"{"}{ $name }{"}"}
 invoices-format-error-no-placeholder = Il formato deve contenere almeno un segnaposto riconosciuto ({"{"}YEAR{"}"}, {"{"}FY{"}"}, {"{"}SEQ{"}"}, {"{"}SEQ:NN{"}"})
-invoices-format-error-rendered-too-long = Il formato genererebbe un numero di { $len } caratteri (max { $max })
+invoices-format-error-rendered-too-long = Il formato genererebbe un numero di { $len } byte (max { $max })
 invoice-new-title = Nuova fattura
 invoice-edit-title = Modifica fattura
 invoice-edit-forbidden = Il suo ruolo non consente di modificare una fattura.
@@ -1543,7 +1543,7 @@ bank-import-csv-errors-no-profile-match = Nessun profilo bancario corrisponde a 
 bank-import-csv-errors-unsupported-encoding = Codifica del file non supportata (UTF-8 o ISO-8859-1 attesa).
 bank-import-csv-errors-encoding-mismatch = La codifica rilevata differisce dal profilo. Conferma tramite confirmEncodingMismatch=true.
 bank-import-csv-errors-partial-failure = Alcune righe del CSV non sono state elaborate.
-bank-import-csv-errors-profile-invalid = Profilo bancario non valido.
+bank-import-csv-errors-profile-invalid = Profilo bancario non valido: { $reason }
 bank-import-csv-errors-profile-duplicate = Un profilo con questo nome banca esiste già.
 bank-import-csv-errors-profile-misconfigured = Profilo bancario configurato male.
 bank-import-csv-errors-empty-file = File CSV vuoto o nessuna riga di dati.
@@ -2716,7 +2716,7 @@ api-keys-toast-copy-failed = Copia non riuscita — seleziona e copia manualment
 api-keys-toast-revoke-success = Chiave revocata.
 
 # Story 17-4b — Recupero della password via email (rendering backend, DC10)
-error-smtp-send-failed = Invio dell'email non riuscito. Riprova tra qualche istante.
+error-smtp-send-failed = Invio dell'email non riuscito. Se il server di invio ha tardato a rispondere, il messaggio potrebbe essere partito: verifica prima di inviare di nuovo.
 
 # Story 20-3b1 — invio fattura via e-mail
 error-smtp-not-configured = L'invio di e-mail non è configurato su questa istanza (variabili KESH_SMTP_*).
@@ -3077,7 +3077,7 @@ settings-invoicing-credit-note-format-label = Formato delle note di credito
 settings-invoicing-credit-note-format-help = Gli stessi segnaposto del formato di numerazione delle fatture; il contatore è obbligatorio. Vale per le note di credito future: quelle già emesse non cambiano.
 settings-invoicing-format-invalid = Formato non valido
 settings-invoicing-format-label = Formato di numerazione
-settings-invoicing-format-preview = Anteprima
+settings-invoicing-format-preview-label = Anteprima:
 settings-invoicing-numbering-title = Numerazione
 settings-invoicing-seq-range = (NN tra 1 e 10)
 settings-invoicing-description-help = Segnaposto: {"{"}YEAR{"}"}, {"{"}INVOICE_NUMBER{"}"}, {"{"}CONTACT_NAME{"}"}.
@@ -4760,3 +4760,21 @@ settings-email-test-outcome-unknown = L'esito della prova è sconosciuto: l'e-ma
 settings-email-test-rate-limited = Una prova è appena stata inviata; attendere una trentina di secondi prima di riprovare.
 settings-email-test-error-generic = La prova non ha potuto essere elaborata: nessun esito è affermato. Riprovare, o consultare il giornale di Kesh.
 tooltip-smtp-not-configured = L'invio di e-mail non è configurato (variabili KESH_SMTP_*) — vedere il manuale dell'amministratore.
+
+# --- Epic 71 — Story 71-4 (#1419, #1048): avvisi del pagamento raggruppato e del saldo di apertura ---
+reconciliation-group-rounding-pending = Arrotondamento di { $amount }: sarà registrato sul conto di arrotondamento non appena questo sarà designato.
+bank-accounts-opening-preview-zero-row = L'importo non deve essere nullo: un saldo di apertura nullo non genera alcuna registrazione.
+# Story 71-3 (#1102) : deux causes que « pas valable » disait mal.
+invoice-pdf-error-iban-foreign = L'IBAN del conto bancario principale è un IBAN estero («{ $pays }»): la QR-fattura ammette solo la Svizzera (CH) e il Liechtenstein (LI). Correggerlo in Amministrazione → Conti bancari.
+invoice-pdf-error-iban-is-qr-iban = L'IBAN del conto bancario principale è un QR-IBAN: inserirlo nel campo QR-IBAN del conto, non nel campo IBAN (Amministrazione → Conti bancari).
+
+# --- Epic 71 — Story 71-2a (#1788, #1108): guscio dell'applicazione tradotto, giunzione del rapporto dei solleciti ---
+layout-user-fallback = Utente
+layout-language-label = Lingua
+layout-mode-label = Modalità: { $mode }
+layout-logout = Esci
+layout-nav-label = Navigazione principale
+layout-role-admin = Amministratore
+layout-role-comptable = Contabile
+layout-role-consultation = Consultazione
+reminders-error-pdf-with-message = { $label }: { $message }

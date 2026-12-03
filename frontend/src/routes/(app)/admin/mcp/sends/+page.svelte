@@ -6,6 +6,11 @@
 -->
 <script lang="ts">
 	import McpSendsList from '$lib/features/mcp-sends/McpSendsList.svelte';
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 </script>
+
+<svelte:head>
+	<title>{i18nMsg('mcp-sends-title', 'Envois du serveur MCP')} — Kesh</title>
+</svelte:head>
 
 <McpSendsList />

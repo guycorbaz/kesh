@@ -196,11 +196,11 @@
 		<div class="grid grid-cols-2 gap-3">
 			<label class="block text-sm">
 				{i18nMsg('projects-field-code', 'Code')}
-				<Input data-testid="project-code" maxlength={32} bind:value={fCode} />
+				<Input data-testid="project-code" bind:value={fCode} />
 			</label>
 			<label class="block text-sm">
 				{i18nMsg('projects-field-name', 'Nom')}
-				<Input data-testid="project-name" maxlength={150} bind:value={fName} />
+				<Input data-testid="project-name" bind:value={fName} />
 			</label>
 			<label class="col-span-2 block text-sm">
 				{i18nMsg('projects-field-description', 'Description (optionnel)')}

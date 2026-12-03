@@ -7,9 +7,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import ExchangeRatesScreen from '$lib/features/exchange-rates/ExchangeRatesScreen.svelte';
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
 	const date = page.url.searchParams.get('date');
 	const initialDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
 </script>
+
+<svelte:head>
+	<title>{i18nMsg('exchange-rates-title', 'Cours de change')} — Kesh</title>
+</svelte:head>
 
 <ExchangeRatesScreen {initialDate} />

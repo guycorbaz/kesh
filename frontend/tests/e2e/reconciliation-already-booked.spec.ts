@@ -149,8 +149,9 @@ test('une transaction déjà comptabilisée est signalée, et Écriture manuelle
 		await expect(confirmation).toBeVisible();
 		const item = confirmation.getByTestId('already-booked-confirm-item');
 		await expect(item).toHaveCount(1);
-		// Le montant tel que le serveur le rend (`normalize` : « -612.3 », « -700 »).
-		await expect(item).toContainText(`${-Number(amount)} CHF`);
+		// Le serveur rend « -612.3 », « -700 » (`normalize`) ; l'écran, deux décimales (#1020). Le
+		// montant de la spec reste sous 1000 : pas de séparateur des milliers.
+		await expect(item).toContainText(`${(-Number(amount)).toFixed(2)} CHF`);
 		await expect(item).toContainText(counterparty);
 		await confirmation.screenshot({
 			path: capturePath(testInfo, 'e344-confirmation-ecriture-manuelle'),

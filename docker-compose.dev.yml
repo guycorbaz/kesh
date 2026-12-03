@@ -9,6 +9,8 @@ services:
       dockerfile: Dockerfile
     container_name: kesh-dev
     restart: unless-stopped
+    # Un init relaie les signaux (défense en profondeur, #1807).
+    init: true
     ports:
       - "127.0.0.1:80:80"
     environment:

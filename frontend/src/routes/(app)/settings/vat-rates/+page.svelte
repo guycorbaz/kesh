@@ -260,6 +260,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{i18nMsg('vat-rates-title', 'Taux de TVA')} — Kesh</title>
+</svelte:head>
+
 <div class="mx-auto max-w-3xl space-y-6 p-4">
 	<header class="flex items-center justify-between">
 		<div>
