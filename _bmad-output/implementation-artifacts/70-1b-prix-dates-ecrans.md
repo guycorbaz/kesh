@@ -1,9 +1,21 @@
 # Story 70-1b : prix datés et type de produit — l'écran du catalogue et la saisie d'une facture
 
-Status: drafted
+Status: split
 
-*(Statut ramené à `drafted` le 2026-12-03 : la validation P1 de cette date a rendu 2 HIGH et 3 MEDIUM, remédiés ; la
-passe P2 (Sonnet) a rendu 2 MEDIUM et 9 LOW, remédiés : une passe P3 complète, sur un autre modèle (Opus), est requise.)*
+> **Découpée le 2026-12-03** (signal de splitting de la validation P3 du 2026-12-03, déclaré au Project Lead ;
+> décision du Project Lead : simplifier et découper — pas de fusion automatique sur la fiche de l'article, verrou
+> d'édition renvoyé à #1821). Cette fiche ne se développe pas ; elle garde son historique de validation. Elle est
+> remplacée par :
+> - **`70-1b-1-fiche-article-prix-dates.md`** — la fiche de l'article : type, section Prix, droits, confirmation,
+>   #881, colonne Type, « 32 tables », relecture à l'ouverture, refus simple d'un 409 (#1371), recalage simple ;
+> - **`70-1b-2-facture-prix-dates.md`** — la facture : sélecteur et étiquette « prix au <date> », avis au changement
+>   de date (DP6).
+>
+> La validation P3 du 2026-12-03 (Opus, 0/0/1/11, rapport `kesh-gate-logs/701/70-1b-validation-P3.md`) n'est pas
+> remédiée ici : ses correctifs qui tiennent encore sont repris par les deux fiches filles.
+
+*(Historique : statut ramené à `drafted` le 2026-12-03 après les validations P1 (2 HIGH, 3 MEDIUM) et P2 (2 MEDIUM,
+9 LOW) de cette date, remédiées.)*
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — **D5**, **D6**, **D8**. Issues : **#1832**,
 au service de **#223**. **Dépend de la 70-1a** (migration, règle du prix à une date, routes) : elle ne se développe
@@ -685,6 +697,12 @@ Décisions du Project Lead du **2026-12-02** sur les questions Q3 à Q7 de la va
   fusion complète (E3, AC-3). L6 : AC-11 complété. L7 : contrôle de forme du manuel (T7, AC-11). L8 : AC-1, AC-7, N24.
   L9 : « sous réserve de l'arbitrage (Q8) » à l'en-tête et à T0. Statut maintenu `drafted` : des MEDIUM ont été
   corrigés, une passe P3 complète (Opus) est requise.
+- 2026-12-03 — validation P3 (Opus) 0/0/1/11 (rapport `kesh-gate-logs/701/70-1b-validation-P3.md`) : le MEDIUM naît de
+  la remédiation de la P2 dans la zone de la concurrence, qui recycle à chaque passe ; **signal de splitting**
+  déclaré au Project Lead. Décision du Project Lead du 2026-12-03 : simplifier (pas de fusion automatique ; refus
+  simple d'un 409 ; verrou renvoyé à #1821 ; relecture à l'ouverture gardée ; recalage simple) et découper. Fiche
+  **`split`** en `70-1b-1-fiche-article-prix-dates.md` et `70-1b-2-facture-prix-dates.md`, chacune `drafted`, en
+  attente d'une validation P1.
 
 ## Validation P1 du 2026-12-03
 
