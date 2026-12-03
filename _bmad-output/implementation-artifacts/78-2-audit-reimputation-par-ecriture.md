@@ -1,6 +1,6 @@
 # Story 78-2-audit-reimputation-par-ecriture : la réimputation analytique d'une facture trace chaque écriture modifiée (#1450)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -84,15 +84,15 @@ Dans `crates/kesh-api/tests/project_reassignment_e2e.rs` (helpers `audits`, `lin
 
 ## Tâches
 
-- [ ] Branche `story/78-2-audit-reimputation-par-ecriture` depuis `epic/78-bugs-simples` ; rouge d'abord (tests 1 à 7, dont 1bis et 5bis).
-- [ ] Helper d'audit du test, qui rend aussi `id` et `entity_type` (tests 1 et 7). `period_exposure_in_tx`, `ClosedPeriodExposure` et le helper `exposure` **ne changent pas** (D3). Constat : le doc-comment de `ClosedPeriodExposure` (`errors.rs` l. ~1352-1355) est juste tel quel, aucun changement.
-- [ ] `project_reassignment.rs` : boucle des traces d'écriture (D2 à D4), `details` de D3 construits **une fois** (`lines` par `lineId` croissant, depuis les `LockedLine` de l'étape (8)) et partagés par toutes les traces ; mettre à jour le commentaire de l'étape (8), le doc-comment de `reassign_invoice` (« La trace… » → les deux traces) et l'en-tête du module.
-- [ ] `audit_labels.rs` + quatre catalogues FTL ; gardes de registre.
-- [ ] Manuel FR et `docs/api-external.md` (AC-10).
-- [ ] Colonne « Modules » de la 78-2 dans `_bmad-output/planning-artifacts/epic-78-bugs-simples.md` (l. 15, qui ne nomme que `project_reassignment.rs`) : ajouter `kesh-api` (`audit_labels.rs`, tests), `kesh-i18n` (quatre catalogues), le manuel FR et `docs/api-external.md`.
-- [ ] Mutations M1 à M11 au Dev Agent Record.
-- [ ] Grep du symptôme avant la passe (§ *Propagation post-patch*) : `grep -rn "journalEntryIds\|project_reassigned" crates frontend/src docs` ; chaque site qui dit « une seule trace » ou « la trace » au singulier se corrige.
-- [ ] Gate ciblé en cours ; **gate complet obligatoire** : le dépôt `kesh-db` est touché (§ *Exception `kesh-db`*), et `gate-ci` à la clôture.
+- [x] Branche `story/78-2-audit-reimputation-par-ecriture` depuis `epic/78-bugs-simples` ; rouge d'abord (tests 1 à 7, dont 1bis et 5bis).
+- [x] Helper d'audit du test, qui rend aussi `id` et `entity_type` (tests 1 et 7). `period_exposure_in_tx`, `ClosedPeriodExposure` et le helper `exposure` **ne changent pas** (D3). Constat : le doc-comment de `ClosedPeriodExposure` (`errors.rs` l. ~1352-1355) est juste tel quel, aucun changement.
+- [x] `project_reassignment.rs` : boucle des traces d'écriture (D2 à D4), `details` de D3 construits **une fois** (`lines` par `lineId` croissant, depuis les `LockedLine` de l'étape (8)) et partagés par toutes les traces ; mettre à jour le commentaire de l'étape (8), le doc-comment de `reassign_invoice` (« La trace… » → les deux traces) et l'en-tête du module.
+- [x] `audit_labels.rs` + quatre catalogues FTL ; gardes de registre.
+- [x] Manuel FR et `docs/api-external.md` (AC-10).
+- [x] Colonne « Modules » de la 78-2 dans `_bmad-output/planning-artifacts/epic-78-bugs-simples.md` (l. 15, qui ne nomme que `project_reassignment.rs`) : ajouter `kesh-api` (`audit_labels.rs`, tests), `kesh-i18n` (quatre catalogues), le manuel FR et `docs/api-external.md`.
+- [x] Mutations M1 à M11 au Dev Agent Record.
+- [x] Grep du symptôme avant la passe (§ *Propagation post-patch*) : `grep -rn "journalEntryIds\|project_reassigned" crates frontend/src docs` ; chaque site qui dit « une seule trace » ou « la trace » au singulier se corrige.
+- [ ] Gate ciblé en cours (fait) ; **gate complet obligatoire** : le dépôt `kesh-db` est touché (§ *Exception `kesh-db`*), et `gate-ci` à la clôture.
 
 ## Manuel et captures
 
@@ -123,9 +123,45 @@ Dans `crates/kesh-api/tests/project_reassignment_e2e.rs` (helpers `audits`, `lin
 
 ### Agent Model Used
 
+Claude Sonnet 5.5 (`bmad-dev-story`, 2026-12-03).
+
 ### Debug Log References
+
+Journaux dans `kesh-gate-logs/e78/` : `78-2-red2.log` (rouge), `78-2-green1.log` (gate ciblé), `78-2-M*.log` (mutations), `78-2/` (captures, `capture.sh`, `captures.cjs`).
 
 ### Completion Notes List
 
+- **Rouge d'abord** (`c1f2220dc`, `78-2-red2.log`) : 43 tests, **10 rouges** (les nouveaux : `each_changed_entry_gets_its_own_trace`, `a_realigned_entry_trace_names_its_previous_project`, `a_trace_names_null_as_the_previous_project`, `a_trace_names_null_and_p_on_one_entry`, `an_already_aligned_entry_gets_no_trace`, `a_failing_entry_trace_fails_the_whole_gesture`, `the_entry_traces_name_the_api_key`, `the_entry_traces_carry_the_closed_period_acknowledgement`, `the_acknowledgement_is_the_gestures_not_the_entrys`, `the_entry_history_shows_the_reassignment`), 33 verts (les existants, dont les gardes de non-régression : « rien à faire », refus et brouillon sans trace d'écriture). Un premier run (`78-2-red.log`) avait échoué en 0,01 s sur toute la suite : la base `kesh_782` n'existait pas ; créée par `kesh` (`CREATE DATABASE`, aucun `GRANT`), puis rejoué.
+- **Correctif** (`project_reassignment.rs`, étape (8)) : une trace `journal_entry.project_reassigned` par écriture de `changed_ids` (croissantes), par `NewAuditLogEntry::par(acteur, …)`, **avant** celle de la facture, dans la transaction ; `details` construits une fois (`invoiceId`, `lines` = seules les lignes qui changent, par `lineId`, tirées des `LockedLine` de l'étape (8), `fromProjectId` `null` compris, `journalEntryIds`, `closedPeriodsAcknowledged` du geste). `period_exposure_in_tx`, `ClosedPeriodExposure` et `kesh-api` (hors registre) ne changent pas. Commentaire de l'étape (8), doc-comment de `reassign_invoice` et en-tête du module mis à jour. Registre `audit_labels.rs` (liste triée) et quatre catalogues FTL (`audit-log-action-journal-entry-project-reassigned`), `docs/api-external.md` (clés des `details`, brouillon, `invoiceId`/`visitedEntryId`, pas de rattrapage), manuel FR (puce « La trace » en phrases de 25 mots au plus, sans « depuis la version X » ; phrases des l. ~893-895 et ~902 coupées ; aucune autre phrase « une trace » au PDF non concernée, grep sur le `.tex` ; PDF non régénéré, règle « PDF à la release »), colonne « Modules » du fichier d'epic.
+- **Gate ciblé** (`78-2-green1.log`, au dernier commit de code `a8d6a9ff3`) : `cargo fmt --check`, `clippy --workspace --all-targets -D warnings` et `nextest` sur `project_reassignment_e2e`, `audit_label_registry`, `audit_acteur_garde`, `textes_coherents`, `audit_route_registry` et le paquet `kesh-i18n` : **167 passés, 0 échec**. **`npm run test:unit` non lancé** : les catalogues modifiés sont ceux du backend (`crates/kesh-i18n`) ; le frontend n'en cite pas la clé (`grep` vide dans `frontend/src`), donc `sitesTotal` ne bouge pas. **Gate complet** (`kesh-db` touché) et `gate-ci` : à la clôture / côté orchestrateur ; **ni gate complet ni E2E n'ont tourné ici**.
+- **Note de commit** : le commit `380fa31e5` (libellés, documentation) précède la boucle de traces de `kesh-db`, qui est dans le commit suivant ; son message ne le dit pas.
+- **Mutations** (chacune par Edit, restaurée par Edit, suivie d'un `touch`, arbre vérifié propre au `git status` après chaque restauration ; la file d'attente des places étant longue, les mutations ont été jouées dans une même place tenue, et celles qui l'ont été ensemble portent l'argument d'indépendance) :
+
+| Mutation | Run | Rouges observés | Verdict |
+|---|---|---|---|
+| M1 boucle vide (`[..0]`) | seule | les 10 tests neufs | rouge, conforme |
+| M2 `ids` au lieu de `changed_ids` | seule | `an_already_aligned_entry_gets_no_trace`, `a_realigned_entry_trace_names_its_previous_project` | rouge ; le second rougit aussi, l'écriture alignée recevant une trace de trop |
+| M3 `::user(acteur.user_id, …)` | seule | `the_entry_traces_name_the_api_key` | rouge |
+| M4 `let _ =` (erreur d'insertion avalée) **+ M5** `entity_type` `"invoice"` | ensemble | `a_failing_entry_trace_fails_the_whole_gesture` ; `each_changed_entry_gets_its_own_trace`, `the_entry_history_shows_the_reassignment` | rouges. *Indépendance* : M4 n'agit que sur une insertion qui échoue (seul le déclencheur du test 4 en provoque une) ; M5 ne change que le type d'entité, que le test 4 ne lit pas (le déclencheur filtre sur l'action). Les rouges se répartissent exactement selon cette partition |
+| M6 trace de la facture retirée (`if false`) **+ M8** `fromProjectId` = compte antérieur de la facture | ensemble | M6 : `a_draft_changes_alone`, `an_acknowledgement_in_an_open_period_is_not_recorded`, `the_trace_names_the_api_key`, `a_closed_fiscal_year_is_for_the_admin_in_session_only`, `each_changed…`, `the_entry_traces_carry…`, `the_acknowledgement_is_the_gestures…` ; M8 : `a_realigned_entry_trace_names_its_previous_project`, `a_trace_names_null_and_p_on_one_entry` | rouges. *Indépendance* : les tests propres à M6 (existants, sur `audits("invoice…")`) ne lisent pas les `details` des écritures que M8 modifie ; les tests propres à M8 (1bis) ne lisent jamais la trace de la facture. `a_trace_names_null_as_the_previous_project` reste vert sous M8 **par construction** (la facture n'avait pas de compte : son compte antérieur vaut `null`), c'est le cas `[null, P]` qui le prouve |
+| M7 `closedPeriodsAcknowledged` omis | seule | `each_changed…`, 1bis ×3, `the_entry_traces_carry…`, `the_acknowledgement_is_the_gestures…` | rouge |
+| M8bis (filtre `!= cible` remplacé par `is_some()` : lignes déjà à la cible incluses **et** lignes `NULL` omises) **+ M10** ordre inversé | ensemble | M8bis : `a_realigned…`, `a_trace_names_null_as_…`, `a_trace_names_null_and_p_…` ; M10 : `each_changed…` | rouges. *Indépendance* : la partie « lignes déjà à la cible incluses » n'est vue que par `a_realigned…` (les cas `NULL` n'ont aucune ligne à la cible), la partie « `NULL` omis » que par les deux cas `NULL` ; M10 n'est vu que par l'assertion d'ordre de `each_changed…`, où toutes les lignes sont `Some` et changent (M8bis n'y change rien) |
+| M9 drapeau par écriture **+ variante** `lines` limité à l'écriture | ensemble | `the_acknowledgement_is_the_gestures_not_the_entrys` (M9) ; `each_changed…` (variante) | rouges. *Indépendance* : `5bis` ne lit pas `lines` ; `each_changed` a un drapeau uniforme (`false`) que M9 ne change pas. (Un premier run de M9 a été tué en cours de compilation par un arrêt de la station ; rejoué entier.) |
+| M11 `invoiceId` omis | seule | 1bis ×3, `each_changed…` | rouge |
+
+- **Capture** (`kesh-gate-logs/e78/78-2/captures/`, thème clair, base jetable `kesh_e2e_782`, préréglage `with-data`, backend de la story, frontend inchangé de `kesh-rel1202` en lecture seule) : `01-fiche-ecriture-modifiee.png` (fiche « Modifiée ») et `02-historique-ecriture.png` (*Historique* : la ligne « Compte analytique de l'écriture changé » au-dessus de « Écriture créée », lue à l'écran).
+- **Grep du symptôme** (`project_reassigned`, `journalEntryIds` sur `crates`, `frontend/src`, `docs`, `website`, `README.md`, `CHANGELOG.md`) : aucun site qui dise « une seule trace » ; seul `docs/api-external.md` (traité) et les commentaires de `audit_route_registry.rs` (historiques, justes) citent le code.
+- **Aucune migration**, aucun changement de contrat. `CHANGELOG.md` non touché (assemblé à l'intégration depuis les *Notes de version*).
+
 ### File List
+
+- `crates/kesh-db/src/repositories/project_reassignment.rs`
+- `crates/kesh-api/src/audit_labels.rs`
+- `crates/kesh-api/tests/project_reassignment_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,en,it}-CH/messages.ftl`
+- `docs/api-external.md`
+- `docs/manual/fr/user-manual.tex`
+- `_bmad-output/planning-artifacts/epic-78-bugs-simples.md`
+- `_bmad-output/implementation-artifacts/78-2-audit-reimputation-par-ecriture.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
 - 2026-12-03 : passe ciblée (Haiku) sur `7c0feeb66`, 0/0/0/3, corrigés par l'orchestrateur (texte de fiche, vérifiés par grep, sans passe de plus) : M11 sans la clause « ne pas trier » (mutant équivalent) ; l. 111 « `invoiceId` à la place de `visitedEntryId` » ; 1bis, l'assertion de taille rend l'hypothèse explicite. **Validation terminée** : P1 Opus 0/0/3/7 → P2 Sonnet 0/0/1/7 → P3 Opus 0/1/2/8 → P4 Sonnet 0/0/0/6 → ciblée Haiku 0/0/0/3. Statut `ready-for-dev`.
