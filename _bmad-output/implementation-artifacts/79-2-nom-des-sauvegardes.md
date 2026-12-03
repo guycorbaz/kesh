@@ -113,3 +113,16 @@ Ces décisions lèvent les réserves de la section « Questions au Project Lead 
 - **Q1, société provisoire** : accord. Le nom prend `installation`, et le manuel d'administration écrit ce comportement.
 - **Q2, plusieurs sociétés** : sans objet. Chaque société a sa propre instance de Kesh, et il n'y aura pas d'installation à plusieurs sociétés. Le manuel ne décrit donc aucune « limite » : il dit que le nom porte la société de l'installation.
 - **Q3, sauvegardes téléchargées** : accord. Les sauvegardes automatiques et celles d'avant un import se téléchargent sous le nom `kesh-installation-<société>-<date>-<HHMM>`, à l'heure de Zurich. Leur nom sur le disque ne change pas.
+
+### Q3 révisée par le Project Lead (2026-12-03, plus tard le même jour)
+
+Cette révision **remplace** la Q3 ci-dessus, qui gardait le nom sur le disque.
+
+- **Uniformité** : le nom de la société entre aussi dans le nom **sur le disque** des sauvegardes automatiques, d'avant import et d'avant mise à jour. Motif : avec plusieurs instances, éviter de confondre les fichiers. La forme proposée est `kesh-auto-<société>-AAAAMMJJTHHMMSSmmmZ.keshbackup` : l'instant reste en UTC à la milliseconde. Le téléchargement garde le nom lisible `kesh-installation-<société>-<date>-<HHMM>`, à l'heure de Zurich.
+- **Les deux formes de nom sont reconnues**, l'ancienne et la nouvelle : liste, téléchargement et purge. Aucun effacement manuel : la règle de conservation purge les anciens fichiers à mesure que les nouveaux arrivent, et les deux formes se comptent ensemble.
+- **Tri et purge par l'instant lu dans le nom**, jamais par l'ordre alphabétique. Le changement de nom de la société ne doit rien déranger. **La sauvegarde la plus récente est en haut de la liste.**
+- **Tests exigés**, domaine des sauvegardes (P1 en cas de défaut) :
+  - la purge ne supprime jamais un fichier plus récent qu'un fichier conservé ;
+  - elle compte ensemble les deux formes de nom ;
+  - un changement de nom de la société ne change ni l'ordre ni la purge ;
+  - le plus récent est en tête de la liste.
