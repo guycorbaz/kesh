@@ -194,6 +194,9 @@ pub const ACTIONS: &[&str] = &[
     "paypal_import.created",
     "product.archived",
     "product.created",
+    // Story 70-1a (#1832) — l'ajout et le retrait d'un prix daté d'un article.
+    "product.price_added",
+    "product.price_removed",
     "product.updated",
     "project.archived",
     "project.created",

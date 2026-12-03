@@ -214,7 +214,9 @@ pub const POST_RESTORE_BACKFILLS: &[PostRestoreBackfill] = &[
     // déjà de la Story 25-2-c (#381) à la Story 15-1a2-ii, pour la même raison.
     // Les tests de la machinerie de rejeu de classe A gardent leur matière par
     // `post_restore_class_a.rs` (`.chain(RETIRED_BACKFILLS.iter())`) et par
-    // `replay_retired` (`admin_full_import_e2e.rs`) : cette entrée est de classe B.
+    // `replay_retired` (`admin_full_import_e2e.rs`). Le registre porte de nouveau
+    // une entrée de classe A depuis la Story 70-1a (`20261202000001`, ci-dessous),
+    // éprouvée par les mêmes tests, qui bouclent sur chaque entrée de classe A.
     PostRestoreBackfill {
         version: 20261106000001,
         label: "20261106000001_supplier_invoice_internal_number.sql",
@@ -228,6 +230,28 @@ pub const POST_RESTORE_BACKFILLS: &[PostRestoreBackfill] = &[
         // deux `UPDATE`.
         trigger: BackfillTrigger::Sentinels(&[("supplier_invoices", "internal_number")]),
         sql: include_str!("post_restore/20261106000001_supplier_invoice_internal_number.sql"),
+    },
+    PostRestoreBackfill {
+        version: 20261202000001,
+        label: "20261202000001_product_prices.sql",
+        // CLASSE A (Story 70-1a, #1832 ; remédiation P2-M7 de sa validation). La
+        // justification tient à la DONNÉE écrite, jamais au texte : l'unique
+        // instruction est un `INSERT` qui n'écrit que pour un article SANS AUCUNE
+        // entrée d'historique, état que l'invariant de F2 interdit sur toute base
+        // cohérente (`products::remove_price` refuse de retirer la dernière
+        // entrée). Elle ne modifie ni ne supprime aucune ligne, donc n'écrase
+        // jamais une valeur de l'utilisateur ; son rejeu après chaque import est
+        // sans effet sur une sauvegarde complète.
+        //
+        // Pourquoi pas la classe B (sentinelle `products.product_type`) : un
+        // manifeste « colonne présente, table absente » — celui du test d'import
+        // 0.17.6, et que rien ne refuse, l'absence de la table étant admise —
+        // rendait `Skipped` et laissait des articles SANS historique.
+        //
+        // Dans la fenêtre d'import parce que la table est inscrite aux absences
+        // admises (`backup::ABSENCES_ADMISES_EPIC_37`).
+        trigger: BackfillTrigger::Unconditional,
+        sql: include_str!("post_restore/20261202000001_product_prices.sql"),
     },
 ];
 

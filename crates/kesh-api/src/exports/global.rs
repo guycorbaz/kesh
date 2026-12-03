@@ -52,6 +52,8 @@ use crate::exports::csv_tables::{
 };
 // Story 37-2 — les cours de change retenus par la société.
 use crate::exports::csv_tables::serialize_exchange_rates_csv;
+// Story 70-1a — l'historique daté des prix des articles.
+use crate::exports::csv_tables::serialize_product_prices_csv;
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::Company;
@@ -156,6 +158,9 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // Story 37-2 : les cours de change retenus par la société (données
     // comptables : le cours qu'elle applique, et sa source).
     "exchange_rates",
+    // Story 70-1a (#1832) : l'historique daté des prix des articles — scopé
+    // par jointure sur `products` (la table n'a pas de `company_id`).
+    "product_prices",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -169,9 +174,10 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 45 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 46 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
-/// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi).
+/// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
+/// Story 70-1a : + `product_prices`, exportée aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -314,6 +320,10 @@ pub async fn build_global_export(
     let products_rows = kesh_db::repositories::products::list_all_by_company(pool, company_id)
         .await
         .map_err(map_db)?;
+    let product_prices_rows =
+        kesh_db::repositories::products::list_all_prices_by_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
     let invoices_rows = invoices::list_all_by_company(pool, company_id)
         .await
         .map_err(map_db)?;
@@ -557,6 +567,11 @@ pub async fn build_global_export(
         "exchange_rates.csv",
         exchange_rates_rows,
         serialize_exchange_rates_csv
+    );
+    push_csv!(
+        "product_prices.csv",
+        product_prices_rows,
+        serialize_product_prices_csv
     );
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à

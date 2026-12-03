@@ -39,6 +39,7 @@ pub mod onboarding;
 pub mod password_reset_token;
 pub mod payment_batch;
 pub mod product;
+pub mod product_price;
 pub mod project;
 pub mod reconciliation_rule;
 pub mod refresh_token;

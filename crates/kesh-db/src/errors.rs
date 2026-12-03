@@ -1432,6 +1432,12 @@ pub enum DbError {
     #[error("Conflit de version — l'entité a été modifiée par un autre utilisateur")]
     OptimisticLockConflict,
 
+    /// Story 70-1a (#1832, F4) — retrait de la **dernière** entrée de
+    /// l'historique des prix d'un article : un article garde toujours un prix.
+    /// Mappé vers 409 `PRODUCT_PRICE_LAST_ENTRY` côté API.
+    #[error("Dernière entrée de l'historique des prix — un article garde toujours un prix")]
+    ProductPriceLastEntry,
+
     /// Contrainte d'unicité violée (code MariaDB 1062).
     #[error("Contrainte d'unicité violée : {0}")]
     UniqueConstraintViolation(String),
@@ -3013,6 +3019,7 @@ impl DbError {
         match self {
             Self::NotFound => "NOT_FOUND",
             Self::OptimisticLockConflict => "OPTIMISTIC_LOCK_CONFLICT",
+            Self::ProductPriceLastEntry => "PRODUCT_PRICE_LAST_ENTRY",
             Self::UniqueConstraintViolation(_) => "UNIQUE_CONSTRAINT_VIOLATION",
             Self::ForeignKeyViolation(_) => "FOREIGN_KEY_VIOLATION",
             Self::CheckConstraintViolation(_) => "CHECK_CONSTRAINT_VIOLATION",

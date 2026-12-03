@@ -78,9 +78,10 @@ const ZERO: &str = "0.0000";
 ///
 /// ⚠️ **`RETIRED_BACKFILLS` entre dans la source depuis la Story 24-2 (#371).**
 /// La création de `invoice_settlements` a refermé la fenêtre d'importabilité
-/// au-delà des deux entrées que portait `POST_RESTORE_BACKFILLS`, qui ne porte plus
-/// de classe A depuis (sa seule entrée, Story 33-1a, est de classe B) — et ces deux
-/// tests, qui en dérivaient, tourneraient à vide. Les
+/// au-delà des deux entrées que portait `POST_RESTORE_BACKFILLS`, qui n'a plus porté
+/// de classe A jusqu'à la Story 70-1a (`20261202000001_product_prices`, la reprise
+/// de l'historique des prix des articles) — et ces deux tests, qui en dérivaient,
+/// auraient tourné à vide. Les
 /// entrées retirées restent des cas d'espèce parfaitement valides pour éprouver
 /// la MACHINERIE : c'est elle qu'on protège ici, pas le fait qu'une entrée soit
 /// aujourd'hui atteignable en production.
@@ -344,6 +345,83 @@ async fn line_accounts(pool: &MySqlPool, invoice_id: i64) -> Vec<Option<i64>> {
     .expect("select invoice_lines.revenue_account_id")
 }
 
+/// Story 70-1a — deux articles **sans aucune entrée d'historique** (l'état d'avant
+/// la migration `20261202000001`), en SQL brut, à `created_at` explicite et ancien.
+/// Rend `(id, DATE(created_at), prix)`.
+async fn insert_products_without_history(
+    pool: &MySqlPool,
+    company_id: i64,
+) -> Vec<(i64, &'static str, &'static str)> {
+    let mut out = Vec::new();
+    for (name, prix, created_at, jour) in [
+        (
+            "Loyer rejeu",
+            "1200.0000",
+            "2026-03-15 23:59:30",
+            "2026-03-15",
+        ),
+        (
+            "Service rejeu",
+            "90.5000",
+            "2026-05-02 10:00:00",
+            "2026-05-02",
+        ),
+    ] {
+        let id = sqlx::query(
+            "INSERT INTO products (company_id, name, unit_price, vat_rate, created_at) \
+             VALUES (?, ?, ?, 8.10, ?)",
+        )
+        .bind(company_id)
+        .bind(name)
+        .bind(prix)
+        .bind(created_at)
+        .execute(pool)
+        .await
+        .expect("insert product sans historique")
+        .last_insert_id() as i64;
+        out.push((id, jour, prix));
+    }
+    out
+}
+
+/// Story 70-1a — un article à jour : deux entrées d'historique, l'une datée du
+/// jour de sa création, l'autre d'un autre jour. Rend son id.
+async fn insert_product_with_history(pool: &MySqlPool, company_id: i64) -> i64 {
+    let id = sqlx::query(
+        "INSERT INTO products (company_id, name, unit_price, vat_rate, created_at) \
+         VALUES (?, 'Abonnement à jour', 130.0000, 8.10, '2026-02-10 09:00:00')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .expect("insert product à jour")
+    .last_insert_id() as i64;
+    for (jour, prix) in [("2026-02-10", "100.0000"), ("2027-01-01", "130.0000")] {
+        sqlx::query(
+            "INSERT INTO product_prices (product_id, valid_from, unit_price) VALUES (?, ?, ?)",
+        )
+        .bind(id)
+        .bind(jour)
+        .bind(prix)
+        .execute(pool)
+        .await
+        .expect("insert product_prices");
+    }
+    id
+}
+
+/// L'historique d'un article : `[(valid_from, unit_price)]`, par date.
+async fn price_entries(pool: &MySqlPool, product_id: i64) -> Vec<(String, String)> {
+    sqlx::query_as(
+        "SELECT DATE_FORMAT(valid_from, '%Y-%m-%d'), CAST(unit_price AS CHAR) \
+         FROM product_prices WHERE product_id = ? ORDER BY valid_from",
+    )
+    .bind(product_id)
+    .fetch_all(pool)
+    .await
+    .expect("select product_prices")
+}
+
 /// Rejoue les entrées de classe A dans une transaction **committée**, et rend les
 /// lignes touchées **par entrée** : `(label, rows_affected)`.
 ///
@@ -415,8 +493,26 @@ async fn class_a_entries_are_not_vacuous_on_a_pre_migration_base(pool: MySqlPool
         marks(&pool, &toutes).await.iter().all(|m| m.0.is_none()),
         "pré-condition : les pièces soldées ne sont pas lettrées"
     );
+    // L'état d'avant la 70-1a : deux articles SANS AUCUNE entrée d'historique,
+    // `created_at` explicite et ancien (l'un près de minuit, #669).
+    let articles = insert_products_without_history(&pool, seeded.company_id).await;
+    for (id, _, _) in &articles {
+        assert!(
+            price_entries(&pool, *id).await.is_empty(),
+            "pré-condition : l'article {id} n'a pas d'historique"
+        );
+    }
 
     let touched = replay_class_a(&pool, &entries).await;
+
+    // Story 70-1a : une entrée par article, à son prix, datée de DATE(created_at).
+    for (id, jour, prix) in &articles {
+        assert_eq!(
+            price_entries(&pool, *id).await,
+            vec![(jour.to_string(), prix.to_string())],
+            "l'article {id} reçoit UNE entrée, à son prix, datée de son created_at"
+        );
+    }
 
     for (label, rows) in &touched {
         assert!(
@@ -527,7 +623,21 @@ async fn class_a_entries_are_no_ops_on_a_nominal_up_to_date_base(pool: MySqlPool
     let toutes: Vec<i64> = groupes.iter().flatten().copied().collect();
     let marques_avant = marks(&pool, &toutes).await;
 
+    // Story 70-1a : un article À JOUR, avec un historique de deux entrées dont
+    // l'une datée d'un autre jour que DATE(created_at). Privé de sa garde
+    // `NOT EXISTS`, le rejeu heurterait `uq_product_prices_product_date` sur
+    // l'entrée du jour de création (CLIENT_FOUND_ROWS : sinon, il compterait
+    // une ligne).
+    let article = insert_product_with_history(&pool, seeded.company_id).await;
+    let historique_avant = price_entries(&pool, article).await;
+    assert_eq!(historique_avant.len(), 2, "montage : deux entrées");
+
     let touched = replay_class_a(&pool, &entries).await;
+    assert_eq!(
+        price_entries(&pool, article).await,
+        historique_avant,
+        "l'historique d'un article à jour reste intact"
+    );
 
     for (label, rows) in &touched {
         assert_eq!(

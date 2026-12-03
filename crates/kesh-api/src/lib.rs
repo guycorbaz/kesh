@@ -757,6 +757,15 @@ pub fn build_router_avec_registre(
             "/api/v1/products/{id}/archive",
             put(routes::products::archive_product),
         )
+        // Story 70-1a (#1832, F4) : ajout et retrait d'un prix daté.
+        .route(
+            "/api/v1/products/{id}/prices",
+            post(routes::products::add_product_price),
+        )
+        .route(
+            "/api/v1/products/{id}/prices/{price_id}",
+            delete(routes::products::remove_product_price),
+        )
         // Story 5.1 : mutations factures brouillon (PUT Comptable+).
         // #219, restreint par #440 : le DELETE d'une facture — **brouillon
         // seulement** désormais — est réservé Admin. L'asymétrie est voulue :
@@ -1310,6 +1319,15 @@ pub fn build_router_avec_registre(
         // Story 4.2 : lecture catalogue produits (tout rôle authentifié)
         .route("/api/v1/products", get(routes::products::list_products))
         .route("/api/v1/products/{id}", get(routes::products::get_product))
+        // Story 70-1a (#1832, F7, F8) : l'historique des prix et les types.
+        .route(
+            "/api/v1/products/{id}/prices",
+            get(routes::products::list_product_prices),
+        )
+        .route(
+            "/api/v1/product-types",
+            get(routes::products::list_product_types),
+        )
         // Story 7.2 (KF-003) : lecture taux TVA configurés pour la company.
         .route("/api/v1/vat-rates", get(routes::vat::list_vat_rates))
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).

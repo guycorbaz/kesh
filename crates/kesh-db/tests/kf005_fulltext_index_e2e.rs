@@ -128,8 +128,11 @@ async fn seed_products(pool: &MySqlPool, user_id: i64, company_id: i64, count: u
                 description: Some(format!("Description article {i} qualité supérieure")),
                 unit_price: dec!(10.00),
                 vat_rate: dec!(8.1),
+                product_type: "other".into(),
                 default_revenue_account_id: None,
             },
+            // Story 70-1a : le jour de la première entrée d'historique, littéral.
+            chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
         )
         .await
         .unwrap();
@@ -458,6 +461,7 @@ async fn t7_3_products_search_does_not_leak_cross_company(pool: MySqlPool) {
             limit: 100,
             ..Default::default()
         },
+        chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
     )
     .await
     .unwrap();

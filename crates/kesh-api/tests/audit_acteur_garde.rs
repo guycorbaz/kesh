@@ -343,10 +343,16 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`confirm_payment_batch` (lib.rs:739)"),
     ("crates/kesh-db/src/repositories/payment_batches.rs", "create_batch", User, 1, AConvertir,
         "`create_payment_batch` (lib.rs:735)"),
+    // Story 70-1a (#1832) : les deux gestes neufs suivent leurs voisins du même dépôt
+    // (`user_id` nu, à convertir avec eux) ; routes sous `comptable_routes`.
+    ("crates/kesh-db/src/repositories/products.rs", "add_price", User, 1, AConvertir,
+        "`add_product_price` (lib.rs, `POST /api/v1/products/{id}/prices`)"),
     ("crates/kesh-db/src/repositories/products.rs", "archive", User, 1, AConvertir,
         "`archive_product` (lib.rs:640)"),
     ("crates/kesh-db/src/repositories/products.rs", "create", User, 1, AConvertir,
         "`create_product` (lib.rs:633)"),
+    ("crates/kesh-db/src/repositories/products.rs", "remove_price", User, 1, AConvertir,
+        "`remove_product_price` (lib.rs, `DELETE /api/v1/products/{id}/prices/{price_id}`)"),
     ("crates/kesh-db/src/repositories/products.rs", "update", User, 1, AConvertir,
         "`update_product` (lib.rs:636)"),
     ("crates/kesh-db/src/repositories/reconciliation_rules.rs", "create_in_tx", User, 1, AConvertir,

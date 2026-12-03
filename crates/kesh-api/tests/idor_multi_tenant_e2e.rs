@@ -449,6 +449,70 @@ async fn idor_products_cross_company_returns_404(pool: MySqlPool) {
         .expect("get should succeed");
 
     assert_eq!(own_access.status(), 200, "User A can access own product");
+
+    // Story 70-1a (#1832, mutation M10) — les routes de prix datés : l'article
+    // d'une autre société est introuvable sur chacune, et rien n'est écrit.
+    let prices_a: Vec<serde_json::Value> = app
+        .client
+        .get(app.url(&format!("/api/v1/products/{product_a_id}/prices")))
+        .header("Authorization", format!("Bearer {token_a}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(prices_a.len(), 1);
+    let price_a_id = prices_a[0]["id"].as_i64().unwrap();
+
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/products/{product_a_id}/prices")))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 404, "B ne lit pas l'historique de A");
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/products/{product_a_id}?priceDate=2027-01-01"
+        )))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 404, "B ne lit pas le prix de A à une date");
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/products/{product_a_id}/prices")))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .json(&json!({ "validFrom": "2027-01-01", "unitPrice": "1.00", "version": 1 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        404,
+        "B n'ajoute pas de prix à l'article de A"
+    );
+    let resp = app
+        .client
+        .delete(app.url(&format!(
+            "/api/v1/products/{product_a_id}/prices/{price_a_id}?version=1"
+        )))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 404, "B ne retire pas le prix de A");
+    let entries: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM product_prices WHERE product_id = ?")
+            .bind(product_a_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(entries, 1, "l'historique de A est intact");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

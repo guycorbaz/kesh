@@ -118,6 +118,12 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "reconciliation_rules", // Story 8-5b — enfant de companies + accounts (RESTRICT).
     "bank_accounts",
     "accounts", // FK self-ref via parent_id
+    // Story 70-1a (#1832) — l'historique daté des prix des articles : enfant de
+    // `products` (RESTRICT), sans enfant propre ; vidé AVANT lui. Vidé à la
+    // remise à zéro (absent de `RESET_PRESERVED_TABLES`) : un prix est une
+    // donnée de la société. Inscrite à `ABSENCES_ADMISES_EPIC_37` : une
+    // sauvegarde antérieure, sans elle, se réimporte (rejeu de classe A).
+    "product_prices",
     "products",
     "contact_persons", // #213 — enfant de contacts + companies (CASCADE) ; avant `contacts`.
     "contacts",
@@ -167,6 +173,10 @@ pub struct AbsenceAdmise {
 /// que chaque table listée est dans [`TABLES_TO_TRUNCATE`], et que chaque entrée
 /// est ajoutée par une migration de l'Epic 37 (≥ `20261114000001`) dont le SQL la
 /// crée. Les stories suivantes de l'epic y inscrivent leurs tables et colonnes.
+///
+/// Story 70-1a (#1832) : la liste admet aussi, hors de l'Epic 37 et sous le
+/// même nom (le renommer est hors périmètre), la table `product_prices`, qu'une
+/// sauvegarde antérieure à sa migration ne porte pas.
 pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     // Story 37-1 — `20261114000001_multi_currency_settings`.
     AbsenceAdmise {
@@ -230,6 +240,18 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Colonne("journal_entry_lines", "rate_source"),
         migration: 20261114000003,
+    },
+    // Story 70-1a (#1832) — `20261202000001_product_prices` : l'historique daté
+    // des prix des articles. Une sauvegarde antérieure n'a pas la table : elle
+    // reste vide au chargement, puis le rejeu de classe A
+    // (`post_restore::POST_RESTORE_BACKFILLS`) donne à chaque article une entrée,
+    // à son prix, datée de son `created_at`. Sans cette inscription, la table
+    // refermerait la fenêtre d'import (`registry_entries_are_within_import_window`).
+    // Pas d'`Absence::Colonne` pour `products.product_type` : `NOT NULL DEFAULT`,
+    // la règle générique tolère déjà son absence.
+    AbsenceAdmise {
+        absence: Absence::Table("product_prices"),
+        migration: 20261202000001,
     },
 ];
 

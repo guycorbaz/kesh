@@ -6031,6 +6031,159 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
     );
 }
 
+/// Story 70-1a — sème deux articles à `created_at` explicite et ancien, avec leur
+/// historique : `Loyer import` (une entrée, du jour de création) et `Service
+/// import` (deux entrées, la seconde future). Rend leurs identifiants.
+async fn articles_avec_historique(pool: &MySqlPool, company_id: i64) -> (i64, i64) {
+    let mut ids = Vec::new();
+    for (name, prix, created_at) in [
+        ("Loyer import", "1200.0000", "2026-03-15 23:59:30"),
+        ("Service import", "95.0000", "2026-05-02 10:00:00"),
+    ] {
+        ids.push(
+            sqlx::query(
+                "INSERT INTO products (company_id, name, unit_price, vat_rate, created_at) \
+                 VALUES (?, ?, ?, 8.10, ?)",
+            )
+            .bind(company_id)
+            .bind(name)
+            .bind(prix)
+            .bind(created_at)
+            .execute(pool)
+            .await
+            .unwrap()
+            .last_insert_id() as i64,
+        );
+    }
+    for (id, jour, prix) in [
+        (ids[0], "2026-03-15", "1200.0000"),
+        (ids[1], "2026-05-02", "90.5000"),
+        (ids[1], "2099-01-01", "95.0000"),
+    ] {
+        sqlx::query(
+            "INSERT INTO product_prices (product_id, valid_from, unit_price) VALUES (?, ?, ?)",
+        )
+        .bind(id)
+        .bind(jour)
+        .bind(prix)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    (ids[0], ids[1])
+}
+
+/// L'historique d'un article et son type, après import : `(type, [(jour, prix)])`.
+async fn historique_importe(pool: &MySqlPool, name: &str) -> (String, Vec<(String, String)>) {
+    let (id, product_type): (i64, String) =
+        sqlx::query_as("SELECT id, product_type FROM products WHERE name = ?")
+            .bind(name)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let entrees = sqlx::query_as(
+        "SELECT DATE_FORMAT(valid_from, '%Y-%m-%d'), CAST(unit_price AS CHAR) \
+         FROM product_prices WHERE product_id = ? ORDER BY valid_from",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (product_type, entrees)
+}
+
+/// Story 70-1a (#1832, AC-5, mutation M7) — **une sauvegarde de la v0.22.0 reste
+/// importable** : sans la table `product_prices` ni la colonne
+/// `products.product_type`, elle s'importe, et chaque article y reçoit le type
+/// `other` et **exactement une** entrée, à son prix, datée de son `created_at`
+/// (rejeu de classe A). Le manifeste « colonne présente, table absente » (celui
+/// du test d'import 0.17.6) s'importe de même. Une sauvegarde complète, avec
+/// un historique de deux entrées, s'importe sans entrée de plus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_product_prices_gives_each_product_one_price(
+    pool: MySqlPool,
+) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Forme 0220").await;
+    let c = biz.ctx.company_id;
+    articles_avec_historique(&pool, c).await;
+    sqlx::query("UPDATE products SET product_type = 'rent' WHERE company_id = ?")
+        .bind(c)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    // (1) La forme 0.22.0 : ni la table, ni la colonne.
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    manifest["keshVersion"] = Value::from("0.22.0");
+    manifest["tables"]
+        .as_object_mut()
+        .unwrap()
+        .remove("product_prices")
+        .expect("product_prices au manifeste");
+    data.remove("product_prices");
+    recrire_table(&mut manifest, &mut data, "products", |o| {
+        o.remove("product_type");
+    });
+    strip_column(&mut manifest, "products", "product_type");
+    let resp = post_import(&app, &biz.ctx.jwt, rezip_tout(&manifest, &data, &fichiers)).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        historique_importe(&pool, "Loyer import").await,
+        (
+            "other".to_string(),
+            vec![("2026-03-15".to_string(), "1200.0000".to_string())]
+        ),
+        "sauvegarde 0.22.0 : type `other`, une entrée au prix, datée du created_at"
+    );
+    assert_eq!(
+        historique_importe(&pool, "Service import").await,
+        (
+            "other".to_string(),
+            vec![("2026-05-02".to_string(), "95.0000".to_string())]
+        ),
+        "sauvegarde 0.22.0 : le prix repris est celui de la colonne (le miroir)"
+    );
+
+    // (2) Colonne présente, table absente (le manifeste du test 0.17.6).
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    manifest["tables"]
+        .as_object_mut()
+        .unwrap()
+        .remove("product_prices")
+        .unwrap();
+    data.remove("product_prices");
+    let resp = post_import(&app, &biz.ctx.jwt, rezip_tout(&manifest, &data, &fichiers)).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let (product_type, entrees) = historique_importe(&pool, "Service import").await;
+    assert_eq!(product_type, "rent", "la colonne présente est restaurée");
+    assert_eq!(
+        entrees,
+        vec![("2026-05-02".to_string(), "95.0000".to_string())],
+        "colonne sans table : chaque article reçoit UNE entrée"
+    );
+
+    // (3) La sauvegarde complète : l'historique de deux entrées revient tel quel.
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        historique_importe(&pool, "Service import").await.1,
+        vec![
+            ("2026-05-02".to_string(), "90.5000".to_string()),
+            ("2099-01-01".to_string(), "95.0000".to_string()),
+        ],
+        "sauvegarde complète : aucune entrée de plus"
+    );
+    let report = backfill_report(&pool).await;
+    let entree = report
+        .iter()
+        .find(|e| e["version"] == 20261202000001_i64)
+        .expect("l'entrée de la 70-1a au rapport");
+    assert_eq!(entree["outcome"], "REPLAYED_UNCONDITIONAL");
+    assert_eq!(entree["rows_affected"], 0);
+}
+
 /// AC-6 — la liste close ne tolère **que** ses entrées : une table **hors
 /// liste** retirée d'une sauvegarde 0.17.6 reste refusée (400, le refus
 /// d'origine tient), et rien n'est importé.

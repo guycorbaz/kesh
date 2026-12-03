@@ -564,6 +564,16 @@ pub async fn seed_contact_and_product(
     .execute(pool)
     .await?;
     let product_id = product_result.last_insert_id() as i64;
+    // Story 70-1a (F2) : un article a toujours au moins une entrée d'historique.
+    // Date LITTÉRALE (jamais la date du jour en SQL, garde `date_du_jour_garde.rs`) ;
+    // sans effet sur le prix, le premier prix valant aussi avant sa date (DP4).
+    sqlx::query(
+        "INSERT INTO product_prices (product_id, valid_from, unit_price) \
+         VALUES (?, '2024-01-01', '100.00')",
+    )
+    .bind(product_id)
+    .execute(pool)
+    .await?;
 
     Ok((contact_id, product_id))
 }

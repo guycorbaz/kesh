@@ -35,6 +35,7 @@ use crate::errors::AppError;
 use kesh_db::entities::audit_log::AuditLogEntry;
 use kesh_db::entities::contact_person::ContactPerson;
 use kesh_db::entities::imported_supplier_invoice::ImportedSupplierInvoice;
+use kesh_db::entities::product_price::ProductPrice;
 use kesh_db::entities::{
     Account, BankAccount, BankImport, BankProfile, BankTransaction, Company,
     CompanyDunningSettings, CompanyInvoiceSettings, Contact, CreditNote, CreditNoteLine,
@@ -551,6 +552,9 @@ pub fn serialize_products_csv<W: Write>(rows: &[Product], writer: W) -> Result<(
         "version",
         "created_at",
         "updated_at",
+        // Story 70-1a (#1832, F7) : en DERNIÈRE colonne, pour ne décaler aucune
+        // colonne existante.
+        "product_type",
     ])
     .map_err(|e| map_csv_err("products", e))?;
     for p in rows {
@@ -559,17 +563,44 @@ pub fn serialize_products_csv<W: Write>(rows: &[Product], writer: W) -> Result<(
             p.company_id.to_string(),
             txt(p.name.clone()),
             fmt_opt_str(&p.description),
-            fmt_decimal_scale(p.unit_price, DEC_19_4),
+            // Story 70-1a (F1) : le MIROIR, dernier prix daté (éventuellement
+            // futur) — le prix à une date se lit dans `product_prices.csv`.
+            fmt_decimal_scale(p.unit_price_mirror, DEC_19_4),
             fmt_decimal_scale(p.vat_rate, DEC_5_2),
             fmt_opt_i64(p.default_revenue_account_id),
             fmt_bool(p.active),
             p.version.to_string(),
             fmt_dt(p.created_at),
             fmt_dt(p.updated_at),
+            txt(p.product_type.clone()),
         ])
         .map_err(|e| map_csv_err("products", e))?;
     }
     csv.flush().map_err(|e| map_flush_err("products", e))
+}
+
+/// Story 70-1a (#1832) — sérialise l'historique daté des prix des articles
+/// (archives comprises), une ligne par entrée.
+pub fn serialize_product_prices_csv<W: Write>(
+    rows: &[ProductPrice],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record(["id", "product_id", "valid_from", "unit_price", "created_at"])
+        .map_err(|e| map_csv_err("product_prices", e))?;
+    for e in rows {
+        csv.write_record([
+            e.id.to_string(),
+            e.product_id.to_string(),
+            fmt_date(e.valid_from),
+            fmt_decimal_scale(e.unit_price, DEC_19_4),
+            fmt_dt(e.created_at),
+        ])
+        .map_err(|e| map_csv_err("product_prices", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("product_prices", e))
 }
 
 /// Sérialise les en-têtes `Invoice` en CSV (drafts + validated + paid).
@@ -2912,6 +2943,10 @@ mod tests {
             (
                 "exchange_rates",
                 entete(|w| serialize_exchange_rates_csv(&[], w)),
+            ),
+            (
+                "product_prices",
+                entete(|w| serialize_product_prices_csv(&[], w)),
             ),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table
