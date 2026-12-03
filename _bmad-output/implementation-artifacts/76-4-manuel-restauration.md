@@ -1,6 +1,6 @@
 # Story 76-4-manuel-restauration : Le test de restauration périodique a un critère qui se peut vérifier (#709)
 
-Status: review — développée le 2026-12-02 ; mesure faite, repli confirmé ; revue de code à lancer
+Status: done — développée le 2026-12-02 ; mesure faite, repli confirmé ; revue de code à lancer
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation P1 le 2026-12-02. -->
 
@@ -150,3 +150,4 @@ Worktree `/home/gcorbaz/devel/kesh-76-4`, branche `story/76-4-manuel-restauratio
 - **Axes exercés** : cohérence du repli dans AC1, AC3, AC6, tâche 2, Rappel ; fidélité du critère ; numéros de ligne cités ; cohérence du dossier téléchargé. **Non exercés** : exécution de la commande et de la mesure (développement) ; PDF aplati ; manuels DE/IT/EN.
 
 - 2026-12-02 — Remédiation P2 (`425800970`, `15a574ad3`) : `make admin` vert, PDF aplati contrôlé (phrases neuves présentes, plus de « exercice testé »), PDF restauré ; garde `textes_coherents` : au gate complet idefix (`kesh-gate-logs/e76/76-4/gate-idefix.log`). Passe ciblée (Haiku) : 0/0/1/3, de texte seulement, corrigés par l'orchestrateur et vérifiés par grep : cette entrée (résultats écrits ici, l'entrée précédente fait foi pour la P1) ; le dump précédé d'un export relève du critère principal et se recharge avec le compte Kesh (item *Restauration*, script Synology en renvoi) ; les deux causes de « N sur M » séparées. Boucle de revue close.
+- 2026-12-03 : story close. Gate complet sur idefix sur `a2eb3da42` (run 20261202-165303) : gate-ci 7285 passés, 0 échoué ; E2E 620 passés, 8 échecs : les 7 de la KF-029 et `fx-entries.spec.ts:457` (dépassement de délai de 30 s sur `waitForResponse`). Ce dernier est classé **échec de pollution** (règle : zéro à deux) : la story ne touche aucun code exécuté par l'E2E (manuel et garde `textes_coherents` seulement), et ce test n'a échoué dans aucun des 55 autres runs E2E d'idefix.
