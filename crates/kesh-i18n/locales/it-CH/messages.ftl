@@ -4497,6 +4497,8 @@ reports-groups-toggle-open = Apri il gruppo { $number } { $name }
 reports-groups-toggle-close = Chiudi il gruppo { $number } { $name }
 reports-groups-subtotal = Totale { $name }
 reports-groups-own-balance = { $name } (saldo proprio)
+reports-groups-subtotal-accounts-only = Totale { $name } (solo conti)
+reports-groups-group-accounts-only = { $name } (solo conti)
 
 ## #1348 (0.20.0) — rifiuti del server la cui chiave mancava al catalogo.
 error-onboarding-reset-forbidden = La reimpostazione dell'onboarding non è consentita su questa istanza.
@@ -4604,6 +4606,7 @@ reports-nav-period-invalid = La data d’inizio deve precedere la data di fine, 
 reports-nav-heading-fy = Esercizio { $years } — dal { $from } al { $to }
 reports-nav-heading-named = { $name } — dal { $from } al { $to }
 reports-nav-heading-part = Dal { $from } al { $to } (parte dell’esercizio { $fiscalYear })
+reports-nav-heading-part-named = Dal { $from } al { $to } (parte di «{ $name }»)
 reports-nav-heading-several = Dal { $from } al { $to } (esercizi { $fiscalYears })
 reports-nav-heading-outside = Dal { $from } al { $to } (fuori esercizio)
 # Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
@@ -4613,11 +4616,14 @@ reports-nav-documents-title = Giustificativi della registrazione n. { $number }
 reports-nav-documents-kind-invoice = Fattura
 reports-nav-documents-kind-credit-note = Nota di credito
 reports-nav-documents-kind-supplier-document = Documento del fornitore
+reports-nav-documents-item = { $kind } { $number }
+reports-nav-documents-item-file = { $kind } { $number } — { $fileName }
 reports-nav-documents-list = Giustificativi della registrazione
 reports-nav-documents-loading = Caricamento dei giustificativi…
 reports-nav-documents-none = Questa registrazione non ha più giustificativi.
 reports-nav-documents-close = Chiudi
 reports-nav-documents-empty = Il documento ricevuto è vuoto.
+reports-nav-documents-error-generic = Non è stato possibile visualizzare il documento.
 reports-nav-documents-not-issued = PDF non ancora emesso: questa fattura non ha ancora un PDF fissato; il prossimo download, o il prossimo invio per e-mail, lo fisserà.
 reports-nav-ledger-column-documents = Giustificativi
 
@@ -4778,3 +4784,25 @@ layout-role-admin = Amministratore
 layout-role-comptable = Contabile
 layout-role-consultation = Consultazione
 reminders-error-pdf-with-message = { $label }: { $message }
+
+# --- Epic 74 — Story 74-2 (#1596): l'incasso di un versamento di un prestatore non è registrato due volte ---
+error-reconciliation-already-posted-by-provider = L’incasso di questo versamento è già contabilizzato: la scrittura del versamento, registrata tramite la revisione del suo prestatore, è riconciliata dal lato del prestatore. Colleghi questa transazione a questa scrittura («Collega a una scrittura esistente») anziché registrarne una seconda.
+reconciliation-labels-already-booked-provider = L’incasso di questo versamento è già contabilizzato: la scrittura del versamento, registrata tramite la revisione del suo prestatore, è riconciliata dal lato del prestatore. Kesh rifiuta di registrarne una seconda: colleghi questa transazione a questa scrittura («Collega a una scrittura esistente»).
+reconciliation-labels-already-booked-provider-other = L’incasso di questo versamento è già contabilizzato: { $count } scritture di versamento, registrate tramite la revisione del loro prestatore, sono riconciliate dal lato del prestatore. Kesh rifiuta di registrarne un’altra: colleghi questa transazione a quella del suo versamento («Collega a una scrittura esistente»).
+reconciliation-failed-already-posted-by-provider = L’incasso di questo versamento è già contabilizzato dalla scrittura del suo versamento, registrata tramite la revisione del suo prestatore: colleghi la transazione a questa scrittura («Collega a una scrittura esistente») anziché registrarne una seconda.
+reconciliation-failed-bank-account-is-provider = Questo conto è il saldo di un prestatore di pagamento (PayPal, Stripe, Wise): le sue transazioni si riconciliano dalla revisione del suo prestatore, non da questa pagina.
+
+# --- Epic 74 — Story 74-4a: il fumetto informativo « i » di un conto ---
+reports-account-info-open = Informazioni sul conto { $number }
+reports-account-info-open-generic = Informazioni sul conto
+reports-account-info-loading = Caricamento…
+reports-account-info-error = Non è stato possibile leggere le informazioni del conto.
+reports-account-info-opening = Saldo d'apertura dell'esercizio { $years }
+reports-account-info-opening-named = Saldo d'apertura di «{ $name }»
+reports-account-info-opening-at = Saldo d'apertura al { $date }
+reports-account-info-balance = Saldo al { $date }
+reports-account-info-movements = Ultimi movimenti
+reports-account-info-no-movement = Nessun movimento nell'esercizio fino al { $date }.
+reports-account-info-no-movement-at = Nessun movimento fino al { $date }.
+reports-account-info-ledger = Apri il libro mastro
+common-link-new-tab = (si apre in una nuova scheda)

@@ -12,9 +12,13 @@
     de la liste sans écriture — un mouvement réel qui n'est pas aux livres y manquerait —, il
     vaut mieux rattacher une ligne déjà aux livres, et un rejet s'annule depuis le détail de
     son import ; *Rejeter quand même*. Il ne nomme pas l'écriture ressemblante (#1052).
-  Le geste reprend tel quel, ou *Annuler* ne fait rien. Aucun refus : le serveur accepte le
-  geste confirmé comme avant. *Rattacher à une écriture existante*, que l'avertissement
-  recommande, ne passe pas par lui (choix C-e342-8).
+  Le geste reprend tel quel, ou *Annuler* ne fait rien ; le serveur accepte le geste confirmé.
+  Story 74-2 (#1596, D6) : la réception d'un versement de prestataire déjà comptabilisée
+  (`isPostedByProvider`) ne passe pas par lui pour un geste d'écriture — le serveur la refuse
+  (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`) : *Écriture manuelle*, *Éclater* et *Régler
+  plusieurs factures…* sont désactivés sur sa ligne, et *Accepter* ne la nomme pas ; *Rejeter*
+  la confirme toujours. *Rattacher à une écriture existante*, que l'avertissement recommande, ne
+  passe pas par lui (choix C-e342-8).
 
   Contrat : `open`, `transactions` (les lignes signalées concernées), `gesture`,
   `selectedCount` (les lignes cochées, toutes, pour *Rejeter*), `onContinue()`, `onCancel()` ;

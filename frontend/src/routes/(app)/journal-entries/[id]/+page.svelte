@@ -45,6 +45,7 @@
 	import LetteringCodeLink from '$lib/features/open-items/LetteringCodeLink.svelte';
 	// Story 56-2 (E3, AC-1) — le compte d'une ligne ouvre son grand livre, l'écriture surlignée.
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	// Story 56-5 (AC-3) — la ligne de `?lineId=` surlignée, comme au Grand livre (56-1).
 	import { HIGHLIGHT_CLASSES, afterFirstPaint } from '$lib/shared/navigation/highlight';
 	import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
@@ -759,6 +760,12 @@
 							entryId={entry.id}
 							at={{ fiscalYearId: entry.fiscalYearId }}
 							testId="journal-entry-line-account-{line.id}"
+						/>{' '}<!-- Story 74-4b (D3) — la bulle « i », date de l'écriture, même onglet (page en lecture). --><AccountInfo
+							accountId={line.accountId}
+							number={accountsById.get(line.accountId)?.number}
+							name={accountsById.get(line.accountId)?.name}
+							date={entry.entryDate}
+							testId="journal-entry-line-account-info-{line.id}"
 						/>
 						<!-- Story 37-3b (AC-3) : montant en devise, cours, provenance. -->
 						{#if line.foreign}

@@ -38,6 +38,7 @@
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
 	import { isDraftLineNonEmpty } from './vat-purchase';
 	import AccountAutocomplete from './AccountAutocomplete.svelte';
+	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import VatPurchaseAssistant from './VatPurchaseAssistant.svelte';
 	import AccountingTooltip from '$lib/shared/components/AccountingTooltip.svelte';
 	// Story 37-3b (AC-2) — lignes en devise.
@@ -1020,13 +1021,31 @@
 				{@const status = lineStatuses[i]}
 				<tr class="border-b border-border/50">
 					<td class="py-2 pr-2">
-						<AccountAutocomplete
-							accounts={accountsForLine(i)}
-							value={line.accountId}
-							loadError={accountsLoadError}
-							excludeForeignCurrency={!multiCurrency}
-							onSelect={(id) => selectAccount(i, id)}
-						/>
+						<!-- Story 74-4b (D2) — la bulle « i » du compte choisi, liens en nouvel onglet : la saisie reste. -->
+						<div class="flex items-start gap-1">
+							<div class="min-w-0 flex-1">
+								<AccountAutocomplete
+									accounts={accountsForLine(i)}
+									value={line.accountId}
+									loadError={accountsLoadError}
+									excludeForeignCurrency={!multiCurrency}
+									onSelect={(id) => selectAccount(i, id)}
+								/>
+							</div>
+							{#if line.accountId !== null}
+								{@const acc = accounts.find((a) => a.id === line.accountId)}
+								<span class="pt-1.5">
+									<AccountInfo
+										accountId={line.accountId}
+										number={acc?.number}
+										name={acc?.name}
+										date={entryDate}
+										newTab
+										testId="journal-entry-line-account-info-{i}"
+									/>
+								</span>
+							{/if}
+						</div>
 						{#if lineAccountUnusable(line.accountId)}
 							<p class="mt-1 text-xs text-destructive" data-testid="line-account-unusable">
 								{i18nMsg(

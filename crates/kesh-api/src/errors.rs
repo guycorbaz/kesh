@@ -5364,6 +5364,28 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 74-2 (#1596) — 409 : la réception d'un versement de
+                // prestataire est déjà comptabilisée ; le remède est le
+                // rattachement à l'écriture nommée.
+                DbError::BankTransactionPostedByProvider {
+                    bank_transaction_id,
+                    journal_entry_id,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER",
+                            "message": t(
+                                "error-reconciliation-already-posted-by-provider",
+                                REPLI_DEJA_PASSE_PAR_PRESTATAIRE,
+                            ),
+                            "details": {
+                                "bankTransactionId": bank_transaction_id,
+                                "journalEntryId": journal_entry_id,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 // Story 34-11a2 (#972, C-e341-41).
                 DbError::SettlementAccountIsCreditCard { bank_account_id } => {
                     let body = serde_json::json!({
@@ -7334,6 +7356,11 @@ fn supplier_invoice_cancel_blocked_text(
         }
     }
 }
+
+/// Story 74-2 (#1596) — repli fr-CH du message du `409
+/// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` (clé
+/// `error-reconciliation-already-posted-by-provider`), égal au catalogue.
+const REPLI_DEJA_PASSE_PAR_PRESTATAIRE: &str = "La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Rattachez cette transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.";
 
 /// Le texte FR (repli) du refus de la **règle 1** à la saisie — clé
 /// `error-supplier-invoice-duplicate` (Story 48-12a, D7) : d'abord « si c'est la

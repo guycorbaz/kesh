@@ -1,3 +1,11 @@
+# last_updated: 2026-12-03 (Epic 74 : ready-for-release — gates de fin d'epic verts)
+# last_updated: 2026-12-03 (Epic 74 : 74-6-solde-dette-epic done — gates de story verts)
+# last_updated: 2026-12-03 (Epic 74 : 74-6-solde-dette-epic review — revue de code P1 sans MEDIUM)
+# last_updated: 2026-12-03 (Epic 74 : 74-6-solde-dette-epic ready-for-dev — fiche créée)
+# last_updated: 2026-12-03 (Epic 74 : 74-3-sous-total-capitaux-propres done — revue de code terminée en P4, gates finaux verts)
+# last_updated: 2026-12-03 (Epic 74 : 74-1-garde-compte-prestataire done — revue de code close, gates finaux verts)
+# last_updated: 2026-12-03 (Epic 74 : 74-2-versement-stripe-ecrit-une-fois done — revue de code close en P5, gates finaux verts)
+# last_updated: 2026-12-03 (Epic 74 : 74-1-garde-compte-prestataire review — développement terminé, gate ciblé vert ; gate complet, frontend et E2E à lancer)
 # last_updated: 2026-11-28 (intégration de la release des corrections P1, v0.20.2 provisoire, sur release/0.20.2 : epic/53-ecritures-justes — Epics 53 et 63 réduits — puis docs/epics-prets-pour-release ; epic-53 et epic-63 done avec la release ; Epic 67 reprend 53-2, 53-6b et la fiche de #401)
 # last_updated: 2026-11-28 (Epic 63 : 63-1-annulations-datees-origine review — gates idefix verts, revue P1 à lancer)
 # last_updated: 2026-11-27 (Epic 63 ouvert : 63-1-annulations-datees-origine ready-for-dev sous réserve de validation, #1752, #1753, #1754 ; dépend de la 53-6a)
@@ -1434,3 +1442,18 @@ development_status:
   66-2-menu-accordeon: done  # 2026-11-28 close (revue P1 Opus 0/0/1/11 → P2 ciblée Haiku 0/0/0/2 ; E2E 579 + 7 KF-029). — #852 (P3), #959 (P4) : un seul groupe déplié ; sort si non close le lundi 2026-11-30 au soir (D6)
   66-3-noms-tiers-hors-depot: done  # 2026-11-30 close (P1 Sonnet 0/0/1/5 → P2 ciblée Haiku 0/0/0/4 ; gate idefix vert). — 2026-11-29 fiche créée, validation à venir ; #1802 (P2) : retirer des fichiers publics les noms de logiciels et d’entreprises tiers, et une garde ; texte et une garde de test ; décision du Project Lead du 2026-11-29 (release de mardi)
   epic-66-retrospective: optional
+  # 2026-12-03 — Epic 74 « Nos défauts : prestataires sous garde, rapports justes » (numéro réservé par le mainteneur à un
+  # contributeur) ; branche epic/74-nos-defauts partie de main à fb291efc2 ; aucune migration attendue ; release visée : la
+  # première release sans migration après la fin de l'epic ; six stories, solde compris (plafond du solde : 8 issues) ;
+  # fichier planning-artifacts/epic-74-nos-defauts.md.
+  epic-74: ready-for-release  # 2026-12-03 kickoff ; 2026-12-03 : six stories done (74-1 à 74-6, 74-4 en 74-4a/74-4b) ; gates de fin d'epic verts au code de 56cfd5ee9 : gate-ci 7360 passés, 0 échec, 24 ignorés ; E2E complet 622 passés, 11 échecs (7 KF-029 ; 4 de date-filtre-frappe, montage sans LANG=fr_CH.UTF-8, KF-064 : 7/7 verts rejoués seuls avec la locale), 20 ignorés
+  74-0-kickoff: done  # 2026-12-03 : fichier d'epic, bloc du registre
+  74-1-garde-compte-prestataire: done  # 2026-12-03 : revue de code P1 0/0/4/9, P2 0/0/1/3, P3 ciblée 0/0/0/2, P4 ciblée 0/0/0/2 — boucle close ; contrat annoncé (guide et notes), tests d'ordre, course mixte testée ; nextest complet 7315/7315, frontend 6570, E2E partiel 82/82. — 2026-12-03 : développement terminé (autonomie), review ; validation P1 0/0/4/5, P2 0/0/2/5, P3 0/0/1/4, P4 0/0/1/4, P5 ciblée 0/0/0/1 ; 12 tests neufs, mutations M1 à M14 toutes tuées (M14 sous deux formes), gate ciblé vert (gate complet, frontend et E2E à l'orchestrateur) ; choix C-741-1 à C-741-14. — #1468 (P2) : six familles de routes de la réconciliation générique refusent un compte de prestataire
+  74-2-versement-stripe-ecrit-une-fois: done  # 2026-12-03 : revue de code P1 0/0/2/4 → P2 0/0/0/1 → P3 ciblée 0 → P4 ciblée 0/0/0/1 → P5 ciblée 0 ; gates finaux verts (nextest 7330 : 7329 + G25 corrigée et rejouée 40/40, Vitest 6624, E2E partiel 84 passés) — #1596 (P3) : refus RECONCILIATION_ALREADY_POSTED_BY_PROVIDER
+  74-3-sous-total-capitaux-propres: done  # 2026-12-03 : revue de code terminée (P1 0/0/1/5 → P2 0/0/0/1 → P3 ciblée 0/0/0/1 → P4 ciblée 0/0/0/1), gates au dernier commit de code f335a854d verts (nextest 7308, Vitest 6577, E2E rapports 39+1 rejoué vert) ; développée (d208b77dd), gates verts (nextest 7308, Vitest 6577, E2E rapports 40/40) ; revue de code en attente du mainteneur ; validation terminée (P1 0/0/2/6 → P2 0/0/0/6), développement ; fiche créée ; #1827 point 3 : libellé du sous-total du groupe 28 au rendu (écran, PDF, CSV, description MCP)
+  74-4-bulle-information-compte: split  # 2026-12-03 : découpée en 74-4a et 74-4b (splitting préventif, huit modules ; C-744-1)
+  74-4a-bulle-compte-donnees-et-rapports: done  # 2026-12-03 : revue de code terminée (P1 0/0/9/25, P2 0/0/1/13, P3 ciblée 0/0/1/3, P4 ciblée 0/0/0/2, P5 ciblée 0/0/0/2) ; gates finaux : nextest 7338, Vitest 6659, E2E partiel 137 ; refs #1852 ; avant : développée, gates verts (nextest 7328, Vitest 6647 après reprise de l'epic, E2E partiel 136 + spec neuve 2/2) ; validation P1 0/0/7/10, P2 0/0/2/11, P3 ciblée 0/0/2/6, P4 ciblée 0/0/0/4 ; revue de code en attente du mainteneur
+  74-4b-bulle-compte-saisies: done  # 2026-12-03 : revue de code terminée avec la 74-4a (refs #1852) ; développée avec la 74-4a (formulaire d'écriture, fiche d'écriture, factures client et fournisseur, liens en nouvel onglet)
+  74-5-lot-rapports-frontend: done  # 2026-12-03 revue de code terminée (P1 0/0/2/7 → P2 0/0/0/2 → P3 0/0/0/4 → P4 0/0/1/3 → P5 0/0/0/2 → P6 0/0/0/2), gates de fin de boucle verts (nextest 7320, Vitest 6608, E2E rapports 63/64, un échec volatil vert seul ×2), recette visuelle faite ; développée ; #1645, #1733, #1735, #1739, #1740, #1745, #1718, #1724, #1725, #1736 (sans risque)
+  74-6-solde-dette-epic: done  # 2026-12-03 : revue de code terminée (P1 0/0/0/3 → P2 ciblée 0/0/0/2) ; gates de story verts (nextest 7341, Vitest 6669, E2E partiel 66/66) ; validation P1 0/0/4/7 → P2 0/0/1/4 → P3 ciblée 0/0/2/1 → P4 ciblée 0/0/0/1 ; six éléments de dette soldés (E4, A13, T1, T2 de la 74-4a ; L-1, L-2 de la 74-5) ; plafond : 8 issues
+  epic-74-retrospective: optional

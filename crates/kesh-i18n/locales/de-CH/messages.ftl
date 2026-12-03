@@ -4496,6 +4496,8 @@ reports-groups-toggle-open = Gruppe { $number } { $name } aufklappen
 reports-groups-toggle-close = Gruppe { $number } { $name } zuklappen
 reports-groups-subtotal = Total { $name }
 reports-groups-own-balance = { $name } (eigener Saldo)
+reports-groups-subtotal-accounts-only = Total { $name } (nur Konten)
+reports-groups-group-accounts-only = { $name } (nur Konten)
 
 ## #1348 (0.20.0) — Ablehnungen des Servers, deren Schlüssel im Katalog fehlte.
 error-onboarding-reset-forbidden = Das Zurücksetzen des Onboardings ist auf dieser Instanz nicht erlaubt.
@@ -4603,6 +4605,7 @@ reports-nav-period-invalid = Das Anfangsdatum muss vor dem Enddatum liegen oder 
 reports-nav-heading-fy = Geschäftsjahr { $years } — vom { $from } bis { $to }
 reports-nav-heading-named = { $name } — vom { $from } bis { $to }
 reports-nav-heading-part = Vom { $from } bis { $to } (Teil des Geschäftsjahres { $fiscalYear })
+reports-nav-heading-part-named = Vom { $from } bis { $to } (Teil von «{ $name }»)
 reports-nav-heading-several = Vom { $from } bis { $to } (Geschäftsjahre { $fiscalYears })
 reports-nav-heading-outside = Vom { $from } bis { $to } (ausserhalb der Geschäftsjahre)
 # Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
@@ -4612,11 +4615,14 @@ reports-nav-documents-title = Belege der Buchung Nr. { $number }
 reports-nav-documents-kind-invoice = Rechnung
 reports-nav-documents-kind-credit-note = Gutschrift
 reports-nav-documents-kind-supplier-document = Lieferantendokument
+reports-nav-documents-item = { $kind } { $number }
+reports-nav-documents-item-file = { $kind } { $number } — { $fileName }
 reports-nav-documents-list = Belege der Buchung
 reports-nav-documents-loading = Belege werden geladen…
 reports-nav-documents-none = Diese Buchung hat keinen Beleg mehr.
 reports-nav-documents-close = Schliessen
 reports-nav-documents-empty = Das erhaltene Dokument ist leer.
+reports-nav-documents-error-generic = Das Dokument konnte nicht angezeigt werden.
 reports-nav-documents-not-issued = PDF noch nicht ausgestellt: Diese Rechnung hat noch kein festgeschriebenes PDF; der nächste Download oder der nächste Versand per E-Mail schreibt es fest.
 reports-nav-ledger-column-documents = Belege
 
@@ -4777,3 +4783,25 @@ layout-role-admin = Administrator
 layout-role-comptable = Buchhalter
 layout-role-consultation = Lesezugriff
 reminders-error-pdf-with-message = { $label }: { $message }
+
+# --- Epic 74 — Story 74-2 (#1596): der Eingang einer Auszahlung eines Zahlungsdienstleisters wird nicht zweimal gebucht ---
+error-reconciliation-already-posted-by-provider = Der Eingang dieser Auszahlung ist bereits verbucht: Die Buchung der Auszahlung, erfasst über die Prüfung ihres Zahlungsdienstleisters, ist auf der Seite des Zahlungsdienstleisters zugeordnet. Ordnen Sie diese Transaktion dieser Buchung zu („Einer bestehenden Buchung zuordnen“), statt eine zweite zu erfassen.
+reconciliation-labels-already-booked-provider = Der Eingang dieser Auszahlung ist bereits verbucht: Die Buchung der Auszahlung, erfasst über die Prüfung ihres Zahlungsdienstleisters, ist auf der Seite des Zahlungsdienstleisters zugeordnet. Kesh lehnt eine zweite Buchung ab: Ordnen Sie diese Transaktion dieser Buchung zu („Einer bestehenden Buchung zuordnen“).
+reconciliation-labels-already-booked-provider-other = Der Eingang dieser Auszahlung ist bereits verbucht: { $count } Auszahlungsbuchungen, erfasst über die Prüfung ihres Zahlungsdienstleisters, sind auf der Seite des Zahlungsdienstleisters zugeordnet. Kesh lehnt eine weitere Buchung ab: Ordnen Sie diese Transaktion der Buchung ihrer Auszahlung zu („Einer bestehenden Buchung zuordnen“).
+reconciliation-failed-already-posted-by-provider = Der Eingang dieser Auszahlung ist bereits durch die Buchung der Auszahlung verbucht, erfasst über die Prüfung ihres Zahlungsdienstleisters: Ordnen Sie die Transaktion dieser Buchung zu („Einer bestehenden Buchung zuordnen“), statt eine zweite zu erfassen.
+reconciliation-failed-bank-account-is-provider = Dieses Konto ist der Saldo eines Zahlungsdienstleisters (PayPal, Stripe, Wise): Seine Transaktionen werden in der Prüfung des Zahlungsdienstleisters abgeglichen, nicht auf dieser Seite.
+
+# --- Epic 74 — Story 74-4a: die Info-Blase « i » eines Kontos ---
+reports-account-info-open = Informationen zum Konto { $number }
+reports-account-info-open-generic = Informationen zum Konto
+reports-account-info-loading = Wird geladen…
+reports-account-info-error = Die Informationen zum Konto konnten nicht gelesen werden.
+reports-account-info-opening = Eröffnungssaldo des Geschäftsjahres { $years }
+reports-account-info-opening-named = Eröffnungssaldo von «{ $name }»
+reports-account-info-opening-at = Eröffnungssaldo am { $date }
+reports-account-info-balance = Saldo am { $date }
+reports-account-info-movements = Letzte Bewegungen
+reports-account-info-no-movement = Keine Bewegung im Geschäftsjahr bis zum { $date }.
+reports-account-info-no-movement-at = Keine Bewegung bis zum { $date }.
+reports-account-info-ledger = Hauptbuch öffnen
+common-link-new-tab = (öffnet sich in einem neuen Tab)

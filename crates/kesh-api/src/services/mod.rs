@@ -287,6 +287,16 @@
 //! ne font que des `SELECT` (établi par lecture, confirmé par
 //! `tests/services_motif.rs`, sur une `Lecture` en lecture seule).
 //!
+//! # Le résumé d'un compte — Story 74-4a, sans trace
+//!
+//! | Service | Route | Exigence API / MCP |
+//! |---|---|---|
+//! | `rapports::resume_compte` | `GET /accounts/{id}/summary` | `Consultation` / jamais servi |
+//!
+//! Même motif que la synthèse de l'accueil : une lecture qui rend directement,
+//! sans trace. `kesh_report::account_summary::generate` et
+//! `fiscal_years::find_by_id_in_company` ne font que des `SELECT`.
+//!
 //! # La lecture seule du MCP — Q11, tranchée le 2026-10-24
 //!
 //! La réponse de Guy à Q11 : la lecture seule est **tenue par l'application**

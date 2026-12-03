@@ -10945,10 +10945,12 @@ async fn monthly_invoices_and_a_batch_of_the_account(pool: MySqlPool) {
 }
 
 /// Story 38-11b, revue P1 (M2) — l'acceptation d'une proposition « facture
-/// fournisseur » sur le solde d'un prestataire (PayPal) : `pay_in_tx_as` la
-/// refuse (AC-3, limite (a)), et le refus sort en `FailedProposal`
-/// **nommé** `BANK_ACCOUNT_IS_PROVIDER` (`details.bankAccountId`), non en
-/// `DATABASE_ERROR` ; la facture reste ouverte, la transaction en attente.
+/// fournisseur » sur le solde d'un prestataire (PayPal) est refusée en
+/// `FailedProposal` **nommé** `BANK_ACCOUNT_IS_PROVIDER`
+/// (`details.bankAccountId`), non en `DATABASE_ERROR` ; la facture reste
+/// ouverte, la transaction en attente. Depuis la Story 74-1 (#1468, D2), c'est
+/// le pré-vol de `post_accept` qui refuse, avant `pay_in_tx_as` (dont le
+/// refus n'est plus qu'un bras défensif du mapper).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn accepting_a_supplier_invoice_on_a_provider_account_is_refused_by_name(pool: MySqlPool) {
     let c = setup_301b(&pool).await;

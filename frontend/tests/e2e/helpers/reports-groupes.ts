@@ -19,7 +19,16 @@ export async function login(page: Page): Promise<void> {
 
 export async function creerCompte(
 	api: APIRequestContext,
-	data: { number: string; name: string; parentId?: number; postable?: boolean },
+	data: {
+		number: string;
+		name: string;
+		parentId?: number;
+		postable?: boolean;
+		/** Défaut `Asset` ; Story 74-3 : `Liability` pour un compte de fonds propres. */
+		accountType?: 'Asset' | 'Liability' | 'Revenue' | 'Expense';
+		/** Story 74-3 — rôle du compte (`EquityOther` pour un compte de fonds propres). */
+		role?: string;
+	},
 ): Promise<number> {
 	const res = await api.post('/api/v1/accounts', { data: { accountType: 'Asset', ...data } });
 	expect(res.ok(), `compte ${data.number} : ${res.status()} ${await res.text()}`).toBeTruthy();

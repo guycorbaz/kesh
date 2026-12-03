@@ -122,7 +122,10 @@ pub struct ReconciliationProposal {
     /// 38-11c1 —, montant nul), que le compte bancaire n'a pas de
     /// compte du grand livre ou qu'il est clos (le dialogue de rattachement y
     /// est refusé, revue P1 B1-3). L'écran en tire un avertissement et une
-    /// confirmation ; le serveur ne refuse rien (AC-4).
+    /// confirmation. Depuis la Story 74-2 (#1596), le serveur refuse d'écrire
+    /// la transaction quand `providerPostedCount > 0` (l'écriture d'un
+    /// versement de prestataire lui est rattachable) ; dans les autres cas, il
+    /// ne refuse rien (AC-4 de la 34-4).
     pub already_booked: Option<AlreadyBooked>,
 }
 
@@ -142,6 +145,12 @@ pub struct AlreadyBooked {
     pub settlement_count: usize,
     pub entry_count: usize,
     pub matched_elsewhere_count: usize,
+    /// Story 74-2 (#1596, D5) — parmi les précédentes, les écritures de
+    /// **versement de prestataire** (rapprochées d'une transaction d'un compte
+    /// PayPal, Wise ou Stripe) ; positif si et seulement si `POST
+    /// …/manual`, `…/split` et `…/accept` refusent la transaction
+    /// (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`). Champ additif.
+    pub provider_posted_count: usize,
 }
 
 /// Story 30-1b (#686, AC-b5) — l'avis d'une ligne qui ne propose rien. Un
@@ -1119,6 +1128,10 @@ pub async fn get_proposals(
     if ba_check.archived {
         return Err(AppError::BankAccountNotFound);
     }
+    // Story 74-1 (#1468, D3) — un compte de prestataire ne se rapproche que par
+    // la revue de son prestataire : `409 BANK_ACCOUNT_IS_PROVIDER`, après
+    // « archivé ». Une liste vide tairait la cause.
+    super::bank_imports::refuse_provider_account(&ba_check)?;
 
     // Pass 1 : load all pending transactions (1 query).
     // H6 Pass 1 — fetch `limit + 1` pour détecter la présence de plus
@@ -1197,6 +1210,7 @@ pub async fn get_proposals(
                         settlement_count: c.settlement_count,
                         entry_count: c.entry_count,
                         matched_elsewhere_count: c.matched_elsewhere_count,
+                        provider_posted_count: c.provider_posted_count,
                     },
                 )
             })
@@ -1865,6 +1879,21 @@ pub async fn post_accept(
             failed: closed_account_failed(&ids, ba_check.id),
         }));
     }
+    // Story 74-1 (#1468, D2) — compte de prestataire : chaque proposition en
+    // `failed[]` `BANK_ACCOUNT_IS_PROVIDER`, `200`, sans lire les transactions
+    // ni prendre de verrou ; après « archivé » et « clos ». Le rejugement sous
+    // verrou suit en fin de lot (`accept_once`).
+    if ba_check.provider_settings.is_provider() {
+        let ids: Vec<i64> = body
+            .proposals
+            .iter()
+            .map(|p| p.bank_transaction_id())
+            .collect();
+        return Ok(Json(AcceptResponse {
+            accepted: Vec::new(),
+            failed: provider_account_failed(&ids, ba_check.id),
+        }));
+    }
 
     // Step 0ter — pré-vol par lot, hors transaction et hors verrou (MP3-3 ;
     // Story 27-4, AC2). Lecture SANS filtre de statut, puis classification de
@@ -1980,6 +2009,13 @@ async fn accept_once(
     batch_size: i64,
     aujourd_hui: NaiveDate,
 ) -> Result<AcceptResponse, AppError> {
+    // Story 74-1 (#1468, D2) — les identifiants du sous-lot éligible, pris
+    // avant que `proposals` soit déplacée dans la fermeture : un refus du
+    // rejugement les rend tous en `failed[]`.
+    let eligible_ids: Vec<i64> = proposals
+        .iter()
+        .map(AcceptProposalInput::bank_transaction_id)
+        .collect();
     let mut tx_outer = pool
         .begin()
         .await
@@ -1991,7 +2027,7 @@ async fn accept_once(
         bank_account_id,
         LOCK_TIMEOUT_SECS,
         async move |tx_inner| {
-            accept_batch(
+            let response = accept_batch(
                 tx_inner,
                 company_id,
                 bank_account_id,
@@ -2001,7 +2037,14 @@ async fn accept_once(
                 batch_size,
                 aujourd_hui,
             )
-            .await
+            .await?;
+            // Story 74-1 (#1468, D1) — rejugement du compte sous verrou
+            // partagé, dernière acquisition de verrou de la transaction, une
+            // fois pour tout le lot : un compte converti en compte de
+            // prestataire pendant le lot (#1476) défait tout ce qu'il a écrit.
+            bank_accounts::recheck_not_provider_locked_in_tx(tx_inner, company_id, bank_account_id)
+                .await?;
+            Ok(response)
         },
     )
     .await;
@@ -2044,12 +2087,25 @@ async fn accept_once(
             drop(tx_outer);
             Err(AppError::Database(DbError::Sqlx(e)))
         }
-        // Story 8-5a-base T2.3 — variant `Db(DbError)` ajouté à
-        // `ReconciliationError`. La closure `accept_batch` n'émet PAS
-        // ce variant en pratique (elle continue d'utiliser
-        // `.map_err(|e| match e { Sqlx → Database, other → Database+Protocol })`
-        // — F2 Pass 7 Sonnet directive). Cette branche est unreachable
-        // en pratique mais requise pour l'exhaustivité du compilateur.
+        // Story 74-1 (#1468, D2) — le rejugement de fin de lot a vu un compte
+        // de prestataire : la transaction est défaite (rien de ce que le lot a
+        // écrit ne reste), et chaque proposition du sous-lot éligible sort en
+        // `failed[]`, `200` (§ *Pattern batch*), réunie par l'appelant aux
+        // refus du pré-vol.
+        Err(ReconciliationError::Db(DbError::BankAccountIsProvider { bank_account_id })) => {
+            drop(tx_outer);
+            Ok(AcceptResponse {
+                accepted: Vec::new(),
+                failed: provider_account_failed(&eligible_ids, bank_account_id),
+            })
+        }
+        // Story 8-5a-base T2.3 — variant `Db(DbError)`. Émis par le
+        // rejugement de fin de lot (Story 74-1) et, depuis la Story 74-2, par
+        // la lecture du lot d'`accept_batch` (transactions relues, table des
+        // versements déjà comptabilisés) : un interblocage (`1213`, en
+        // `DbError::Sqlx`, rejoué par `post_accept` via `is_app_deadlock`) ou
+        // le bras défensif `NotFound` (compte disparu, cas structurel rendu en
+        // erreur globale, non par proposition).
         Err(ReconciliationError::Db(db_err)) => {
             drop(tx_outer);
             Err(AppError::Database(db_err))
@@ -2128,24 +2184,65 @@ async fn accept_batch(
     let mut accepted: Vec<AcceptedProposal> = Vec::new();
     let mut failed: Vec<FailedProposal> = Vec::new();
 
+    // Story 74-2 (#1596, D3) — les réceptions de versements de prestataire
+    // déjà comptabilisées, lues **une fois pour le lot**, sous le verrou du
+    // compte, avant la boucle : transactions relues (sans filtre de statut,
+    // filtrées `pending` ici — une transaction rapprochée entre le pré-vol et
+    // le verrou garde son refus habituel), puis une lecture par page. Une
+    // erreur de lecture ne dépend d'aucune proposition : erreur de lot.
+    let ids: Vec<i64> = proposals
+        .iter()
+        .map(AcceptProposalInput::bank_transaction_id)
+        .collect();
+    let relues = reconciliation_repo::find_by_ids_for_account(
+        &mut **tx_outer,
+        company_id,
+        bank_account_id,
+        &ids,
+    )
+    .await?;
+    let pending: Vec<BankTransaction> = relues
+        .into_values()
+        .filter(|t| t.status == BankTransactionStatus::Pending)
+        .collect();
+    let posted_by_provider =
+        kesh_db::repositories::reconciliation_link::find_posted_by_provider_for_lot(
+            tx_outer,
+            company_id,
+            bank_account_id,
+            &pending,
+        )
+        .await?;
+
     for proposal in proposals {
         let savepoint = format!("sp_{}", proposal.bank_transaction_id());
         sqlx::query(&format!("SAVEPOINT {savepoint}"))
             .execute(&mut **tx_outer)
             .await?;
 
-        match accept_one(
-            tx_outer,
-            company_id,
-            bank_account_id,
-            user_id,
-            actor_api_key_id,
-            proposal,
-            batch_size,
-            aujourd_hui,
-        )
-        .await
-        {
+        // Story 74-2 (#1596, D3) — avant l'aiguillage, pour les six genres :
+        // une réception déjà comptabilisée par l'écriture d'un versement de
+        // prestataire n'est pas écrite une seconde fois.
+        let outcome = match posted_by_provider.get(&proposal.bank_transaction_id()) {
+            Some(&entry_id) => Err(posted_by_provider_refusal(
+                proposal.bank_transaction_id(),
+                entry_id,
+            )),
+            None => {
+                accept_one(
+                    tx_outer,
+                    company_id,
+                    bank_account_id,
+                    user_id,
+                    actor_api_key_id,
+                    proposal,
+                    batch_size,
+                    aujourd_hui,
+                )
+                .await
+            }
+        };
+        match outcome {
             Ok(entry) => {
                 // Même lecture que la branche d'échec : un point de sauvegarde
                 // disparu signale une transaction annulée sous le lot.
@@ -3451,14 +3548,18 @@ fn supplier_payment_error_to_failed_proposal(
             *fiscal_year_id,
             fiscal_year_name,
         ),
-        // Story 38-11b (revue P1, M2) — le solde d'un prestataire (PayPal) ne
-        // paie pas de facture fournisseur : `pay_in_tx_as` le refuse (AC-3,
-        // limite (a)) ; le refus sort nommé, non en `DATABASE_ERROR`.
-        DbError::BankAccountIsProvider { .. } => FailedProposal {
-            bank_transaction_id,
-            error_code: "BANK_ACCOUNT_IS_PROVIDER".to_string(),
-            details: Some(serde_json::json!({ "bankAccountId": bank_account_id })),
-        },
+        // Story 38-11b (revue P1, M2) — le solde d'un prestataire ne paie pas
+        // de facture fournisseur : le refus sort nommé, non en
+        // `DATABASE_ERROR`. Story 74-1 (#1468, D2) : bras **défensif et
+        // redondant** — le pré-vol de `post_accept` refuse le compte d'abord, et
+        // un refus de `pay_in_tx_as` sous verrou ne peut venir que d'un
+        // `provider` commité depuis, que le rejugement de fin de lot
+        // (`accept_once`) voit aussi : il défait le lot et remplace `failed[]`
+        // en entier. Gardé pour qu'un déplacement futur du rejugement ne rende
+        // pas ce refus en `DATABASE_ERROR`.
+        DbError::BankAccountIsProvider { .. } => {
+            provider_account_refusal(bank_transaction_id, bank_account_id)
+        }
         // Défensifs : l'étape 3 tient le compte en exclusif et l'a refusé
         // avant, s'il était clos ou sans compte au grand livre.
         DbError::BankAccountClosed { .. } => FailedProposal {
@@ -5148,6 +5249,9 @@ pub struct ManualMatchResponse {
 ///
 /// **Ordre de validation** (cf. spec §validation-handler-side) :
 /// 1. `bankAccountId` ownership multi-tenant → 404 BANK_ACCOUNT_NOT_FOUND.
+///    1bis. compte clos → 409 BANK_ACCOUNT_CLOSED (Story 28-4a), puis compte de
+///    prestataire → 409 BANK_ACCOUNT_IS_PROVIDER (Story 74-1, #1468 ; rejugé
+///    sous verrou dans [`post_manual_once`]).
 /// 2. `bank_account.journal_account_id` configuré → 412 BANK_ACCOUNT_NOT_CONFIGURED.
 ///    2bis. compte de banque actif → 412 BANK_ACCOUNT_NOT_CONFIGURED.
 ///    2ter. `counterpartyAccountId` = compte de banque → 400 VALIDATION_ERROR
@@ -5215,6 +5319,10 @@ pub async fn post_manual(
             bank_account_id: bank_account.id,
         });
     }
+    // Story 74-1 (#1468, D7) — compte de prestataire : `409
+    // BANK_ACCOUNT_IS_PROVIDER`, après « archivé » et « clos » ; rejugé sous
+    // verrou dans la tentative (`post_manual_once`).
+    super::bank_imports::refuse_provider_account(&bank_account)?;
 
     // Step 2 — bank_account.journal_account_id configuré (foundation 8-5a-zero).
     // → 412 BANK_ACCOUNT_NOT_CONFIGURED si NULL.
@@ -5401,6 +5509,18 @@ async fn post_manual_once(
             let was_previously_rejected = tx.auto_match_rejected_at.is_some();
             let bank_transaction_amount = tx.amount;
 
+            // Story 74-2 (#1596, D3) — la réception d'un versement de
+            // prestataire déjà comptabilisée n'est pas écrite une seconde fois :
+            // `409 RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`, sous le verrou du
+            // compte, après la relecture, avant toute écriture.
+            kesh_db::repositories::reconciliation_link::refuse_if_posted_by_provider(
+                tx_inner,
+                company_id,
+                bank_ledger_account_id,
+                &tx,
+            )
+            .await?;
+
             // Step 6 — find_open_covering_date avec FOR UPDATE row lock
             // intra-tx (advisory lock orthogonal). Si None (NoFiscalYear
             // OR Closed unifiés v0.1, cf. L46), traduire en
@@ -5486,6 +5606,13 @@ async fn post_manual_once(
                 // `OptimisticLockConflict` → 409.
                 return Err(ReconciliationError::Db(DbError::OptimisticLockConflict));
             }
+
+            // Story 74-1 (#1468, D1) — rejugement du compte sous verrou partagé,
+            // dernière acquisition de verrou (après l'`UPDATE`, avant l'audit) :
+            // un compte converti en compte de prestataire depuis le pré-vol
+            // (#1476) rend `409 BANK_ACCOUNT_IS_PROVIDER`, tout est défait.
+            bank_accounts::recheck_not_provider_locked_in_tx(tx_inner, company_id, bank_account_id)
+                .await?;
 
             // Step 9 — audit log `reconciliation.manual_matched` snake_case
             // top-level (Q4a action distincte cohérent F4'' Pass 3).
@@ -5578,6 +5705,9 @@ pub struct SplitResponse {
 /// step 1bis `splits[i].description` ≤ 200 chars (M4''') → 400 Validation ;
 /// step 2 `splits[i].amount > 0` strict (C1''') → 400 Validation ;
 /// step 3 `bankAccountId` ownership multi-tenant → 404 BANK_ACCOUNT_NOT_FOUND ;
+/// step 3bis compte clos → 409 BANK_ACCOUNT_CLOSED (Story 28-4a), puis compte
+///   de prestataire → 409 BANK_ACCOUNT_IS_PROVIDER (Story 74-1, #1468 ; rejugé
+///   sous verrou dans [`post_split_once`]) ;
 /// step 4 `bank_account.journal_account_id` configuré → 412 BANK_ACCOUNT_NOT_CONFIGURED ;
 /// step 4bis compte de banque actif → 412 BANK_ACCOUNT_NOT_CONFIGURED ;
 /// garde « contrepartie = compte de banque » → 400 VALIDATION_ERROR (même refus
@@ -5675,6 +5805,10 @@ pub async fn post_split(
             bank_account_id: bank_account.id,
         });
     }
+    // Story 74-1 (#1468, D7) — compte de prestataire : `409
+    // BANK_ACCOUNT_IS_PROVIDER`, après « archivé » et « clos » ; rejugé sous
+    // verrou dans la tentative (`post_split_once`).
+    super::bank_imports::refuse_provider_account(&bank_account)?;
 
     // Step 4 — bank_account.journal_account_id configuré (foundation 8-5a-zero).
     let bank_ledger_account_id =
@@ -5893,6 +6027,15 @@ async fn post_split_once(
             let was_previously_rejected = tx.auto_match_rejected_at.is_some();
             let bank_transaction_amount = tx.amount;
 
+            // Story 74-2 (#1596, D3) — même garde que l'écriture manuelle.
+            kesh_db::repositories::reconciliation_link::refuse_if_posted_by_provider(
+                tx_inner,
+                company_id,
+                bank_ledger_account_id,
+                &tx,
+            )
+            .await?;
+
             // Step 9 — find_open_covering_date.
             let fiscal_year =
                 fiscal_years::find_open_covering_date(tx_inner, company_id, entry_date)
@@ -5952,6 +6095,12 @@ async fn post_split_once(
             if update_result.rows_affected() != 1 {
                 return Err(ReconciliationError::Db(DbError::OptimisticLockConflict));
             }
+
+            // Story 74-1 (#1468, D1) — rejugement du compte sous verrou partagé,
+            // dernière acquisition de verrou (après l'`UPDATE`, avant l'audit),
+            // comme `post_manual_once`.
+            bank_accounts::recheck_not_provider_locked_in_tx(tx_inner, company_id, bank_account_id)
+                .await?;
 
             // Step 13 — audit log `reconciliation.split_applied` snake_case
             // top-level (cohérent F4'' Pass 3 + Q4a action distincte).
@@ -6590,12 +6739,44 @@ fn link_amount_tolerance() -> Decimal {
     Decimal::new(AMOUNT_TOLERANCE_HUNDREDTHS, 2)
 }
 
+/// Ce que rend [`link_preflight`] : le compte du grand livre lié, sa devise,
+/// et si le compte bancaire est le solde d'un **prestataire** (Story 74-1,
+/// #1468, D6 — le pré-vol rend le fait, l'appelant décide).
+#[derive(Debug, Clone)]
+pub(super) struct LinkPreflight {
+    /// Le compte du grand livre lié au compte bancaire.
+    pub(super) ledger_account_id: i64,
+    /// Sa devise (`"CHF"` pour un compte sans devise).
+    pub(super) currency: String,
+    /// `provider` posé sur le compte bancaire (PayPal, Stripe, Wise).
+    pub(super) is_provider: bool,
+}
+
+impl LinkPreflight {
+    /// `409 BANK_ACCOUNT_IS_PROVIDER` si le compte est un compte de prestataire
+    /// — le refus de `POST …/link` et de `GET …/group-candidates`.
+    pub(super) fn refuse_provider(&self, bank_account_id: i64) -> Result<(), AppError> {
+        if self.is_provider {
+            return Err(AppError::Database(DbError::BankAccountIsProvider {
+                bank_account_id,
+            }));
+        }
+        Ok(())
+    }
+}
+
 /// Le pré-vol commun au `GET` des candidats et au `POST` du rattachement
 /// (C-29-8-27), sur le pool, hors transaction, **dans cet ordre** : compte
 /// bancaire archivé → `AppError::BankAccountNotFound` (la réponse de
 /// `post_manual`, C-29-8-20) ; clos → `409 BANK_ACCOUNT_CLOSED` ; sans compte
 /// du grand livre lié → `412 BANK_ACCOUNT_NOT_CONFIGURED`. Rend le compte du
 /// grand livre lié.
+///
+/// Story 74-1 (#1468, D6) : rend aussi `is_provider`, **sans le juger** — ses
+/// cinq appelants décident : `POST …/link` et `GET …/group-candidates`
+/// refusent (`409`), `GET …/link-candidates` rend une liste vide, `GET
+/// …/entry-candidates` et `POST …/link-entry` l'ignorent (le remède du
+/// manuel : passer l'écriture à la main, puis y rattacher la transaction).
 ///
 /// Les deux routes l'appellent **avant** toute lecture de statut de la
 /// transaction : la liste n'offre jamais ce que le `POST` refuserait, et ne
@@ -6613,7 +6794,7 @@ pub(super) async fn link_preflight(
     pool: &sqlx::MySqlPool,
     company_id: i64,
     bank_account_id: i64,
-) -> Result<(i64, String), AppError> {
+) -> Result<LinkPreflight, AppError> {
     let account = bank_accounts::find_by_id_for_company(pool, company_id, bank_account_id)
         .await?
         .ok_or(AppError::BankAccountNotFound)?;
@@ -6629,7 +6810,11 @@ pub(super) async fn link_preflight(
     let currency =
         kesh_db::repositories::reconciliation_link::bank_ledger_currency(pool, company_id, ledger)
             .await?;
-    Ok((ledger, currency))
+    Ok(LinkPreflight {
+        ledger_account_id: ledger,
+        currency,
+        is_provider: account.provider_settings.is_provider(),
+    })
 }
 
 /// Un règlement rattachable, tel que l'API le rend.
@@ -6663,8 +6848,9 @@ pub struct LinkCandidatesResponse {
 ///
 /// Ordre des refus, **identique à celui du `POST`** : `404 NOT_FOUND`
 /// (inexistante ou d'une autre société) → pré-vol ([`link_preflight`] :
-/// archivé, clos, non lié) → `404 RECONCILIATION_TRANSACTION_NOT_PENDING`
-/// (rapprochée). Une transaction de débit, nulle ou hors CHF rend `200` et une
+/// archivé, clos, non lié) → compte de prestataire (Story 74-1, #1468, D4 :
+/// `200` et une liste vide, là où le `POST` rend `409`) → `404
+/// RECONCILIATION_TRANSACTION_NOT_PENDING` (rapprochée). Une transaction de débit, nulle ou hors CHF rend `200` et une
 /// liste vide. La règle et le tri sont ceux de
 /// [`kesh_db::repositories::reconciliation_link`] ; rien n'est présélectionné.
 pub async fn get_link_candidates(
@@ -6674,8 +6860,19 @@ pub async fn get_link_candidates(
 ) -> Result<Json<LinkCandidatesResponse>, AppError> {
     let company_id = current_user.company_id;
     let bank_account_id = bank_account_of_transaction(&state.pool, company_id, id).await?;
-    let (bank_ledger_account_id, _) =
-        link_preflight(&state.pool, company_id, bank_account_id).await?;
+    let preflight = link_preflight(&state.pool, company_id, bank_account_id).await?;
+    // Story 74-1 (#1468, D4) — compte de prestataire : liste vide, sans lire la
+    // transaction (rang : après le pré-vol, avant « déjà rapprochée »). Aucun
+    // règlement n'y est rattachable (`POST …/link` le refuse) ; la fenêtre de
+    // rattachement de la page du prestataire appelle cette route en
+    // `Promise.all` avec `…/entry-candidates`, qu'un `409` casserait.
+    if preflight.is_provider {
+        return Ok(Json(LinkCandidatesResponse {
+            bank_transaction_id: id,
+            candidates: Vec::new(),
+        }));
+    }
+    let bank_ledger_account_id = preflight.ledger_account_id;
     let t = reconciliation_repo::find_pending_by_id_for_account(
         &state.pool,
         company_id,
@@ -6744,6 +6941,7 @@ pub struct LinkResponse {
 /// Ordre des refus, chacun sans rien écrire (le `403` du rôle et de la clé
 /// `read` vient avant, au middleware) : `400 VALIDATION_ERROR` →
 /// `404 NOT_FOUND` (transaction) → pré-vol ([`link_preflight`]) → `409
+/// BANK_ACCOUNT_IS_PROVIDER` (compte de prestataire, Story 74-1, #1468) → `409
 /// RECONCILIATION_ACCOUNT_LOCKED` (verrou nommé du compte) → sous ce verrou,
 /// dans [`kesh_db::repositories::reconciliation_link::link_in_tx`] : `404
 /// NOT_FOUND` (transaction disparue), `404
@@ -6752,8 +6950,11 @@ pub struct LinkResponse {
 /// du règlement), `404 NOT_FOUND` (règlement absent ou d'une autre société),
 /// `409 BANK_ACCOUNT_CLOSED` (garde dans la transaction), `409
 /// RECONCILIATION_SETTLEMENT_NOT_LINKABLE` (conditions 2 à 4), `409
-/// OPTIMISTIC_LOCK_CONFLICT` (défensif). C'est l'ordre de la table de
-/// `docs/api-external.md`.
+/// OPTIMISTIC_LOCK_CONFLICT` (défensif) → après un rattachement réussi, le
+/// rejugement du compte sous verrou partagé
+/// (`bank_accounts::recheck_not_provider_locked_in_tx`, dans [`link_once`]) :
+/// `409 BANK_ACCOUNT_IS_PROVIDER` si le compte a été converti entre-temps
+/// (#1476), tout défait. C'est l'ordre de la table de `docs/api-external.md`.
 ///
 /// ⚠️ **Rejouée sur interblocage** (opération `reconciliation::link`, comme
 /// `post_manual`) bien qu'elle n'écrive rien au journal : classée
@@ -6775,8 +6976,11 @@ pub async fn post_link_transaction(
     };
     let company_id = current_user.company_id;
     let bank_account_id = bank_account_of_transaction(&state.pool, company_id, id).await?;
-    let (bank_ledger_account_id, _) =
-        link_preflight(&state.pool, company_id, bank_account_id).await?;
+    let preflight = link_preflight(&state.pool, company_id, bank_account_id).await?;
+    // Story 74-1 (#1468, D7) — compte de prestataire : `409
+    // BANK_ACCOUNT_IS_PROVIDER` ; rejugé sous verrou dans `link_once`.
+    preflight.refuse_provider(bank_account_id)?;
+    let bank_ledger_account_id = preflight.ledger_account_id;
     let req = kesh_db::repositories::reconciliation_link::LinkRequest {
         company_id,
         bank_account_id,
@@ -6847,9 +7051,23 @@ async fn link_once(
         req.bank_account_id,
         "post_link",
         async move |tx_inner| {
-            link_in_tx(tx_inner, req)
+            let outcome = link_in_tx(tx_inner, req)
                 .await
-                .map_err(ReconciliationError::Db)
+                .map_err(ReconciliationError::Db)?;
+            // Story 74-1 (#1468, D1) — après un rattachement **réussi**, le
+            // compte rejugé sous verrou partagé (dernière acquisition ; la
+            // trace d'audit, écrite dans `link_in_tx`, la précède — `audit_log`
+            // ne tient aucun verrou sur le compte). Un refus de `link_in_tx`
+            // n'a rien écrit : pas de rejugement.
+            if outcome.is_ok() {
+                bank_accounts::recheck_not_provider_locked_in_tx(
+                    tx_inner,
+                    req.company_id,
+                    req.bank_account_id,
+                )
+                .await?;
+            }
+            Ok(outcome)
         },
     )
     .await?;
@@ -6944,8 +7162,12 @@ pub async fn get_entry_candidates(
 ) -> Result<Json<EntryCandidatesResponse>, AppError> {
     let company_id = current_user.company_id;
     let bank_account_id = bank_account_of_transaction(&state.pool, company_id, id).await?;
-    let (bank_ledger_account_id, bank_ledger_currency) =
-        link_preflight(&state.pool, company_id, bank_account_id).await?;
+    // Story 74-1 (#1468, D6) — `is_provider` ignoré : le remède reste ouvert.
+    let LinkPreflight {
+        ledger_account_id: bank_ledger_account_id,
+        currency: bank_ledger_currency,
+        ..
+    } = link_preflight(&state.pool, company_id, bank_account_id).await?;
     let mut tx = state
         .pool
         .begin()
@@ -7065,8 +7287,12 @@ pub async fn post_link_entry(
     };
     let company_id = current_user.company_id;
     let bank_account_id = bank_account_of_transaction(&state.pool, company_id, id).await?;
-    let (bank_ledger_account_id, bank_ledger_currency) =
-        link_preflight(&state.pool, company_id, bank_account_id).await?;
+    // Story 74-1 (#1468, D6) — `is_provider` ignoré : le remède reste ouvert.
+    let LinkPreflight {
+        ledger_account_id: bank_ledger_account_id,
+        currency: bank_ledger_currency,
+        ..
+    } = link_preflight(&state.pool, company_id, bank_account_id).await?;
     let req = kesh_db::repositories::reconciliation_link::LinkEntryRequest {
         company_id,
         bank_account_id,
@@ -7142,6 +7368,49 @@ pub(super) fn closed_account_failed(
             details: Some(serde_json::json!({ "bankAccountId": bank_account_id })),
         })
         .collect()
+}
+
+/// Story 74-1 (#1468, D2) — le `failed[]` d'un lot d'acceptation visant un
+/// compte de **prestataire** (PayPal, Stripe, Wise) : une [`FailedProposal`]
+/// par transaction, code `BANK_ACCOUNT_IS_PROVIDER`, `details.bankAccountId` —
+/// `200`, jamais d'`AppError` globale (§ *Pattern batch* du `CLAUDE.md`). Sert
+/// le pré-vol de `post_accept`, le rejugement de fin de lot d'`accept_once`
+/// (le compte converti pendant le lot, #1476) et le bras défensif du mapper
+/// d'un refus de `pay_in_tx_as` (par [`provider_account_refusal`]).
+pub(super) fn provider_account_failed(
+    bank_transaction_ids: &[i64],
+    bank_account_id: i64,
+) -> Vec<FailedProposal> {
+    bank_transaction_ids
+        .iter()
+        .map(|&bank_transaction_id| provider_account_refusal(bank_transaction_id, bank_account_id))
+        .collect()
+}
+
+/// Le refus d'**une** proposition sur un compte de prestataire — seul site du
+/// littéral `BANK_ACCOUNT_IS_PROVIDER` dans ce module (AC11), écrit sous la
+/// forme `error_code: "…"` que lit la recette du relevé des codes
+/// (`failed-proposal-label.test.ts`).
+fn provider_account_refusal(bank_transaction_id: i64, bank_account_id: i64) -> FailedProposal {
+    FailedProposal {
+        bank_transaction_id,
+        error_code: "BANK_ACCOUNT_IS_PROVIDER".to_string(),
+        details: Some(serde_json::json!({ "bankAccountId": bank_account_id })),
+    }
+}
+
+/// Story 74-2 (#1596, D3) — le refus d'**une** proposition d'un lot dont la
+/// transaction est la réception d'un versement de prestataire déjà
+/// comptabilisée : `details.journalEntryId`, l'écriture du versement à
+/// laquelle la rattacher. Seul site du littéral dans ce module, écrit sous la
+/// forme `error_code: "…"` que lit la recette du relevé des codes
+/// (`failed-proposal-label.test.ts`).
+fn posted_by_provider_refusal(bank_transaction_id: i64, journal_entry_id: i64) -> FailedProposal {
+    FailedProposal {
+        bank_transaction_id,
+        error_code: "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER".to_string(),
+        details: Some(serde_json::json!({ "journalEntryId": journal_entry_id })),
+    }
 }
 
 /// Pré-vol R8 de l'annulation de rejet : `409 BANK_ACCOUNT_CLOSED` si le compte

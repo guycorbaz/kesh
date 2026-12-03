@@ -36,6 +36,8 @@
 		{i18nMsg('reports-nav-heading-named', '{ $name } — du { $from } au { $to }', { name: enTete.args.name, from: enTete.args.from, to: enTete.args.to })}
 	{:else if enTete.key === 'reports-nav-heading-part'}
 		{i18nMsg('reports-nav-heading-part', 'Du { $from } au { $to } (partie de l’exercice { $fiscalYear })', { from: enTete.args.from, to: enTete.args.to, fiscalYear: enTete.args.fiscalYear })}
+	{:else if enTete.key === 'reports-nav-heading-part-named'}
+		{i18nMsg('reports-nav-heading-part-named', 'Du { $from } au { $to } (partie de « { $name } »)', { from: enTete.args.from, to: enTete.args.to, name: enTete.args.name })}
 	{:else if enTete.key === 'reports-nav-heading-several'}
 		{i18nMsg('reports-nav-heading-several', 'Du { $from } au { $to } (exercices { $fiscalYears })', { from: enTete.args.from, to: enTete.args.to, fiscalYears: enTete.args.fiscalYears })}
 	{:else}

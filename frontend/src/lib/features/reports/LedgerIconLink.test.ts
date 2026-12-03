@@ -15,10 +15,19 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 	authState: { currentUser: { userId: '1', username: 'a', role: 'Admin' } },
 }));
 
+const api = vi.hoisted(() => ({ getAccountSummary: vi.fn() }));
+vi.mock('./reports.api', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('./reports.api')>();
+	return { ...orig, getAccountSummary: api.getAccountSummary };
+});
+
 import LedgerIconLink from './LedgerIconLink.svelte';
 import { resetLinkPeriodCache } from './link-period';
 
 const NOM = 'Voir le détail dans le grand livre';
+/** Les icônes hors du bouton de la bulle « i » (74-4a). */
+const iconesHorsBulle = (c: HTMLElement) => [...c.querySelectorAll('svg')].filter((n) => !n.closest('button')).length;
+
 const pause = async () => {
 	await new Promise((r) => setTimeout(r, 0));
 	await tick();
@@ -58,7 +67,9 @@ describe('LedgerIconLink (56-5, AC-9)', () => {
 		const { container, findByRole } = render(LedgerIconLink, { accountId: 5, at: { fiscalYearId: 3 } });
 		// Mutation : `hideUnresolved` non passé → l'icône inerte en `<span>`, rouge.
 		expect(container.querySelector('a')).toBeNull();
-		expect(container.querySelector('svg')).toBeNull();
+		// 74-4a : la seule icône rendue est celle de la bulle « i », dans son bouton ; l'icône « Grand livre »
+		// n'est pas rendue inerte.
+		expect(iconesHorsBulle(container)).toBe(0);
 		expect(container.textContent?.trim()).toBe('');
 		resolve([{ id: 3, name: 'E', startDate: '2025-07-01', endDate: '2026-06-30' }]);
 		const a = await findByRole('link', { name: NOM });
@@ -71,7 +82,7 @@ describe('LedgerIconLink (56-5, AC-9)', () => {
 		await pause();
 		await pause();
 		expect(container.querySelector('a')).toBeNull();
-		expect(container.querySelector('svg')).toBeNull();
+		expect(iconesHorsBulle(container)).toBe(0);
 	});
 
 	it('sans compte (`null`, `undefined`) : rien, même avec une période', () => {
@@ -82,5 +93,42 @@ describe('LedgerIconLink (56-5, AC-9)', () => {
 			expect(container.querySelector('svg')).toBeNull();
 			unmount();
 		}
+	});
+
+	describe('74-4a (AC-11) — la bulle « i » suit l’icône', () => {
+		const ouvrir = async (testId: string) => {
+			api.getAccountSummary.mockReset();
+			api.getAccountSummary.mockRejectedValue(new Error('hors sujet'));
+			const { getByTestId } = await import('@testing-library/svelte').then((m) => m.screen);
+			const btn = getByTestId(testId);
+			btn.click();
+			await pause();
+			return btn;
+		};
+
+		it('`from`/`to` : la « i » après le lien, date = `to`, survol générique (écart C-744-11)', async () => {
+			const { container } = render(LedgerIconLink, { accountId: 42, from: '2026-01-01', to: '2026-06-30', testId: 'ic' });
+			const btn = await ouvrir('ic-info');
+			expect(container.querySelector('a')?.nextElementSibling).toBe(btn);
+			expect(btn.getAttribute('title')).toBe('Informations sur le compte');
+			// Mutation : date = début de la période → rouge.
+			expect(api.getAccountSummary).toHaveBeenLastCalledWith(42, '2026-06-30');
+		});
+
+		it('`at: { date }` : cette date ; `at: { today }` : le jour (aucune date envoyée)', async () => {
+			fy.list.mockResolvedValue([]);
+			render(LedgerIconLink, { accountId: 7, at: { date: '2026-03-15' }, testId: 'd' });
+			await ouvrir('d-info');
+			expect(api.getAccountSummary).toHaveBeenLastCalledWith(7, '2026-03-15');
+			render(LedgerIconLink, { accountId: 8, at: { today: true }, testId: 't' });
+			await ouvrir('t-info');
+			expect(api.getAccountSummary).toHaveBeenLastCalledWith(8, undefined);
+		});
+
+		it('sans compte : aucune « i »', () => {
+			// Mutation : « i » rendue sans compte → rouge.
+			const { container } = render(LedgerIconLink, { accountId: null, from: '2026-01-01', to: '2026-06-30' });
+			expect(container.querySelector('button')).toBeNull();
+		});
 	});
 });

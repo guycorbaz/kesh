@@ -1300,6 +1300,12 @@ pub fn build_router_avec_registre(
             "/api/v1/accounts/{id}/lettering-proposals",
             get(routes::letterings::get_lettering_proposals),
         )
+        // Story 74-4a — le résumé d'un compte pour la bulle « i » (tout rôle,
+        // lecture, sans trace ; jamais servi au MCP).
+        .route(
+            "/api/v1/accounts/{id}/summary",
+            get(routes::reports::account_summary),
+        )
         // Story 4.1 : lecture carnet d'adresses (tout rôle authentifié)
         .route("/api/v1/contacts", get(routes::contacts::list_contacts))
         .route("/api/v1/contacts/{id}", get(routes::contacts::get_contact))

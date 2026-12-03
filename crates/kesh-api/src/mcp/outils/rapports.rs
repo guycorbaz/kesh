@@ -701,7 +701,10 @@ impl McpTool for KeshBilan {
          (code ISO 4217) et son solde dans cette devise (soldeDevise), null sur un compte en \
          CHF ; les totaux restent en CHF. Non paginé : au-delà d'environ 60 comptes à solde \
          non nul, la réponse est refusée. Le solde de sens inverse d'un compte à miroir paraît \
-         sous son compte miroir ; kesh_balance donne les soldes réels. ",
+         sous son compte miroir ; kesh_balance donne les soldes réels. totalFondsPropres est \
+         le total des seuls comptes de fonds propres, comme les sous-totaux des groupes de \
+         fonds propres (groupes.fondsPropres) ; le total des fonds propres du bilan est \
+         totalFondsPropres + report + resultat. ",
             description_groupes!("actifs, passifs, fondsPropres")
         )
     }

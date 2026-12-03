@@ -10,6 +10,7 @@
 	import Big from 'big.js';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import GroupedReportRows, { TRIAL_BALANCE_COLUMNS } from './GroupedReportRows.svelte';
 	import {
 		formatCurrencyFigure,
@@ -126,7 +127,7 @@
 				{#each dto.rows as r (r.accountId)}
 					<tr class:opacity-60={!r.active} data-testid="tb-row">
 						<td class="px-2 py-1 font-mono">
-							<AccountLink accountId={r.accountId} number={r.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />
+							<AccountLink accountId={r.accountId} number={r.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={r.accountId} number={r.accountNumber} name={r.accountName} date={dto.period.endDate} testId="account-info-{r.accountNumber}" />
 						</td>
 						<td class="px-2 py-1">
 							{r.accountName}

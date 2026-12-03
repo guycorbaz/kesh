@@ -2200,7 +2200,8 @@ async fn s34_4_ac1_null_hors_chf_montant_nul_ou_sans_grand_livre(pool: MySqlPool
     assert_eq!(ctx.deja_comptabilisee(bank, nul).await, Value::Null);
     assert_eq!(
         ctx.deja_comptabilisee(bank, chf).await,
-        json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0 })
+        json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0,
+                "providerPostedCount": 0 })
     );
 
     let sans_grand_livre = bank_accounts::create(
@@ -2266,7 +2267,8 @@ async fn s34_4_ac2_compte_relie_ailleurs_ne_fait_pas_rejeter(pool: MySqlPool) {
             .unwrap();
         assert_eq!(
             ctx.deja_comptabilisee(a, credit_a).await,
-            json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0 }),
+            json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0,
+                "providerPostedCount": 0 }),
             "C relié à {relien:?}"
         );
     }
@@ -3001,7 +3003,8 @@ async fn s34_11b_ac2_banque_puis_carte(pool: MySqlPool) {
     assert_eq!(b["candidates"][0]["unlinkOnly"], true, "{b}");
     assert_eq!(
         ctx.deja_comptabilisee(carte, credit).await,
-        json!({ "settlementCount": 0, "entryCount": 1, "matchedElsewhereCount": 1 })
+        json!({ "settlementCount": 0, "entryCount": 1, "matchedElsewhereCount": 1,
+                "providerPostedCount": 0 })
     );
 
     let (s, b) = ctx.rattacher(credit, e).await;
@@ -3826,9 +3829,21 @@ async fn s38_11c1_conversion_a_une_ecriture(pool: MySqlPool) {
         (n.settlement_count, n.entry_count, n.matched_elsewhere_count),
         (0, 1, 1)
     );
-    let champ = ctx.deja_comptabilisee(d.b, t2).await;
-    assert_eq!(champ["entryCount"], 1, "{champ}");
-    assert_eq!(champ["matchedElsewhereCount"], 1, "{champ}");
+    // Story 74-1 (#1468, D3) — B est un compte PayPal : `GET
+    // /reconciliation/proposals` le refuse désormais (`409
+    // BANK_ACCOUNT_IS_PROVIDER`), le champ `alreadyBooked` ne s'y lit plus ;
+    // le décompte de la page reste prouvé ci-dessus, par la fonction du dépôt.
+    let (s, corps) = ctx
+        .get(&format!(
+            "/api/v1/reconciliation/proposals?bankAccountId={}",
+            d.b
+        ))
+        .await;
+    assert_eq!(s, 409, "{corps}");
+    assert_eq!(
+        corps["error"]["code"], "BANK_ACCOUNT_IS_PROVIDER",
+        "{corps}"
+    );
     let (s, corps) = ctx.candidates(t2).await;
     assert_eq!(s, 200);
     assert_eq!(corps["candidates"][0]["unlinkOnly"], true, "{corps}");

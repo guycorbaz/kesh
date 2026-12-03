@@ -30,6 +30,16 @@
  * propre au groupe de `ROUNDING_ACCOUNT_NOT_CONFIGURED` et les libellés qui nomment le **compte
  * de l'écart** ; sans lui, les libellés restent ceux de l'unitaire.
  *
+ * Story 74-2 (#1596, D7) — **50 codes** (48 + 2) : un littéral **neuf** de `reconciliation.rs`,
+ * `RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` (la réception d'un versement de prestataire déjà
+ * comptabilisée, refusée avant tout refus propre à chaque genre), et un littéral **ancien** qui
+ * n'avait pas de libellé, `BANK_ACCOUNT_IS_PROVIDER` (posé dans `failed[]` depuis la 38-11b, par
+ * `provider_account_refusal` depuis la 74-1 ; il montrait jusqu'ici le code brut). Le relevé
+ * `grep -ohE 'error_code: "[A-Z_]+"'` de `reconciliation.rs` passe de 36 à 37 littéraux, tous
+ * libellés ; s'y ajoutent trois codes sans littéral dans ce fichier (`ACCOUNT_NOT_POSTABLE`,
+ * `INACTIVE_OR_INVALID_ACCOUNTS`, `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`), deux du règlement
+ * groupé et les huit de `fx_failed_proposal` : 37 + 3 + 2 + 8 = 50.
+ *
  * Story 30-1b (#686) — cinq littéraux neufs, qui portent le compte de 29 à 34 :
  * `RECONCILIATION_TRANSACTION_NOT_DEBIT` (un crédit ou un montant nul proposé contre une facture
  * fournisseur), `SUPPLIER_INVOICE_NOT_FOUND` (même libellé que la facture client),
@@ -292,6 +302,15 @@ export function failedProposalLabel(
 				'reconciliation-failed-bank-account-closed',
 				'Le compte bancaire est clos : il est en lecture seule. Pour y enregistrer une opération, rouvrez d’abord le compte (Administration → Comptes bancaires).'
 			);
+		// Story 74-2 (#1596, D7) — un lot sur un compte de prestataire (74-1) : seule une course
+		// l'atteint depuis cette page (compte converti pendant l'examen). La clé serveur
+		// `error-bank-account-is-provider` parle d'imports et de règlements de facture : non
+		// réutilisée (choix C37).
+		case 'BANK_ACCOUNT_IS_PROVIDER':
+			return i18nMsg(
+				'reconciliation-failed-bank-account-is-provider',
+				'Ce compte est le solde d’un prestataire de paiement (PayPal, Stripe, Wise) : ses transactions se rapprochent depuis la revue de son prestataire, non depuis cette page.'
+			);
 		case 'BANK_ACCOUNT_NOT_CONFIGURED':
 			return i18nMsg(
 				'reconciliation-failed-bank-account-not-configured',
@@ -369,6 +388,13 @@ export function failedProposalLabel(
 			return i18nMsg(
 				'reconciliation-errors-already-reconciled',
 				'Cette transaction est déjà réconciliée.'
+			);
+		// Story 74-2 (#1596, D7) — la réception d'un versement de prestataire déjà comptabilisée ;
+		// `details.journalEntryId` (l'écriture du versement) n'est pas lu : le remède est le même.
+		case 'RECONCILIATION_ALREADY_POSTED_BY_PROVIDER':
+			return i18nMsg(
+				'reconciliation-failed-already-posted-by-provider',
+				'La réception de ce versement est déjà comptabilisée par l’écriture de son versement, passée par la revue de son prestataire : rattachez la transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.'
 			);
 		case 'RECONCILIATION_ALREADY_REJECTED':
 			return i18nMsg(

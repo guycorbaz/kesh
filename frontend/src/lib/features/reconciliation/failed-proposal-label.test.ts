@@ -22,6 +22,12 @@
 // (relevé sur la branche de la 43-2, commit `70f74f964`) : 39 codes. Depuis la fusion de l'Epic 37
 // (43-2 `d20095425`) : **48** — les huit codes de `fx_failed_proposal` (Story 37-3b) et
 // `ACCOUNT_IN_FOREIGN_CURRENCY`, que le groupe pose pour le compte de l'écart.
+// Story 74-2 (#1596, D7) : **50** — `BANK_ACCOUNT_IS_PROVIDER` (posé dans `failed[]` depuis la
+// 38-11b, par `provider_account_refusal` depuis la 74-1, sans libellé jusqu'ici) et
+// `RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` (la réception d'un versement de prestataire déjà
+// comptabilisée), deux littéraux de `reconciliation.rs` ; le relevé
+// `grep -ohE 'error_code: "[A-Z_]+"' crates/kesh-api/src/routes/reconciliation.rs | sort -u`
+// y rend 37 littéraux (36 avant cette story).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -109,6 +115,10 @@ const EXPECTED_KEYS: Record<string, string> = {
 	FX_ACCOUNT_IN_CHF: 'error-fx-screen-account-in-chf',
 	FX_CURRENCY_MISMATCH: 'error-fx-screen-currency-mismatch',
 	FX_RATE_NOT_AFC: 'error-fx-screen-rate-not-afc-manual',
+	// Story 74-2 (#1596, D7) — le compte de prestataire (74-1) et la réception d'un versement
+	// déjà comptabilisée.
+	BANK_ACCOUNT_IS_PROVIDER: 'reconciliation-failed-bank-account-is-provider',
+	RECONCILIATION_ALREADY_POSTED_BY_PROVIDER: 'reconciliation-failed-already-posted-by-provider',
 };
 
 describe('failedProposalLabel', () => {
@@ -116,8 +126,25 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 48 codes relevés (37 + trois du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b)', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(48);
+	it('couvre les 50 codes relevés (37 littéraux de `reconciliation.rs`, dont les deux libellés par la Story 74-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b)', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(50);
+	});
+
+	// Story 74-2 (#1596, D7) — les deux libellés neufs, repli égal mot pour mot à la valeur fr-CH.
+	it('RECONCILIATION_ALREADY_POSTED_BY_PROVIDER → dit de rattacher la transaction, repli = fr-CH', () => {
+		const label = failedProposalLabel('RECONCILIATION_ALREADY_POSTED_BY_PROVIDER', {
+			journalEntryId: 42,
+		});
+		expect(calls).toEqual(['reconciliation-failed-already-posted-by-provider']);
+		expect(label).toBe(valeurFr('reconciliation-failed-already-posted-by-provider'));
+		expect(label).toContain('« Rattacher à une écriture existante »');
+	});
+
+	it('BANK_ACCOUNT_IS_PROVIDER → le compte est le solde d’un prestataire, repli = fr-CH', () => {
+		const label = failedProposalLabel('BANK_ACCOUNT_IS_PROVIDER', { bankAccountId: 7 });
+		expect(calls).toEqual(['reconciliation-failed-bank-account-is-provider']);
+		expect(label).toBe(valeurFr('reconciliation-failed-bank-account-is-provider'));
+		expect(label).toContain('prestataire');
 	});
 
 	// Story 28-4b (#642, AC13) — le refus d'un compte clos (compte clos dans un autre

@@ -107,6 +107,14 @@ describe('reports-url — écriture canonique', () => {
 		}
 	});
 
+	it('Story 74-5 (#1745) — ledgerHref : une date vide est omise, et l’écriture avec elle (relevé du code)', () => {
+		expect(ledgerHref(17, '', '2026-12-31')).toBe('/reports?tab=general-ledger&accountId=17&to=2026-12-31');
+		expect(ledgerHref(17, '2026-01-01', '')).toBe('/reports?tab=general-ledger&accountId=17&from=2026-01-01');
+		expect(ledgerHref(17, '', '')).toBe('/reports?tab=general-ledger&accountId=17');
+		// `entryId` n'est écrit que sur une période complète (`buildReportSearch`, Story 56-1 AC-1).
+		expect(ledgerHref(17, '', '2026-12-31', 42)).toBe('/reports?tab=general-ledger&accountId=17&to=2026-12-31');
+	});
+
 	it('les neuf onglets', () => {
 		expect(REPORT_TABS).toHaveLength(9);
 	});

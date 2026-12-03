@@ -9,8 +9,8 @@
  * 2. Aucune de ces clés ne porte de sélecteur Fluent (`->`), dans aucune locale : le client
  *    reçoit les messages pré-résolus, un sélecteur y arriverait figé sur sa variante par défaut
  *    (choix C-e342-21).
- * 3. Les treize clés de `CLES` (dix de la 34-4 et de la 34-11b, trois de la 35-4) existent dans
- *    les quatre locales, et chaque `-other` porte `{ $count }`.
+ * 3. Les quinze clés de `CLES` (dix de la 34-4 et de la 34-11b, trois de la 35-4, deux de la
+ *    74-2) existent dans les quatre locales, et chaque `-other` porte `{ $count }`.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -43,6 +43,9 @@ const CLES = [
 	'reconciliation-labels-already-booked-confirm-intro-reject-one',
 	'reconciliation-labels-already-booked-confirm-intro-reject-other',
 	'reconciliation-labels-already-booked-confirm-reject',
+	// Story 74-2 (#1596, D6) : la réception d'un versement de prestataire déjà comptabilisée.
+	'reconciliation-labels-already-booked-provider',
+	'reconciliation-labels-already-booked-provider-other',
 ] as const;
 
 describe('Déjà comptabilisée — catalogues (Story 34-4)', () => {
@@ -53,7 +56,7 @@ describe('Déjà comptabilisée — catalogues (Story 34-4)', () => {
 		for (const cle of CLES) expect(releve.has(cle), cle).toBe(true);
 	});
 
-	it.each(LOCALES)('%s : les treize clés existent, sans sélecteur Fluent', (locale) => {
+	it.each(LOCALES)('%s : les quinze clés existent, sans sélecteur Fluent', (locale) => {
 		const catalogue = catalogueDe(RACINE_FTL, locale);
 		const duPrefixe = [...catalogue.keys()].filter((c) => c.startsWith(PREFIXE)).sort();
 		expect(duPrefixe).toEqual([...CLES].sort());
@@ -76,5 +79,11 @@ describe('Déjà comptabilisée — catalogues (Story 34-4)', () => {
 		expect(
 			catalogue.get('reconciliation-labels-already-booked-confirm-intro-reject-one'),
 		).not.toContain('{ $count }');
+		expect(catalogue.get('reconciliation-labels-already-booked-provider-other')).toContain(
+			'{ $count }',
+		);
+		expect(catalogue.get('reconciliation-labels-already-booked-provider')).not.toContain(
+			'{ $count }',
+		);
 	});
 });
