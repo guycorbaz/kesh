@@ -1,6 +1,6 @@
 # Story 70-1c : droits sur les prix d'un article — le serveur
 
-Status: drafted — réserves DP19 et DP20 levées le 2026-12-03 (section « Décisions du Project Lead ») ; **Q4, Q5 et Q6 restent en attente du Project Lead**
+Status: ready-for-dev (validation terminée le 2026-12-03) — réserves DP19 et DP20 levées le 2026-12-03 (section « Décisions du Project Lead ») ; **Q4, Q5 et Q6 restent en attente du Project Lead**
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — décision **DP18** du Project Lead
 (2026-12-03). Issue : **#1832** (historique daté des prix), au service de **#223**.
