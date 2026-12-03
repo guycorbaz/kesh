@@ -4,8 +4,8 @@ Status: drafted
 
 *(Née le 2026-12-03 du découpage de la 70-1b, `70-1b-prix-dates-ecrans.md`, qui garde son historique de validation.
 Validations P1 et P2 faites ; réécrite le 2026-12-03 selon DP17, qui remplace l'avis automatique de DP6 par un bouton.
-Validations P3 (0/1/3/5) et P4 (0/0/4/8) faites, remédiées ; lecture du bouton bloquante, DP17-bis ; en attente
-d'une passe de contrôle.)*
+Validations P3 (0/1/3/5), P4 (0/0/4/8) et P5 (0/0/2/9) faites, remédiées ; lecture du bouton bloquante, DP17-bis,
+par un `<fieldset disabled>` ; en attente d'une passe de contrôle.)*
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — **D5**. Issues : **#1832**, au service de
 **#223**. **Dépend de la 70-1a** (règle du prix à une date, routes), close et fusionnée dans
@@ -39,7 +39,10 @@ nom de fonction font foi).*
   par défaut ; champ `invoice-date`, `bind:value={date}`, l. 966), `onProductSelect` (l. 526) recopie nom, prix
   (`unitPriceFieldValue`, l. 531), taux, compte dans une **ligne neuve** ; `removeLine` refusé pendant `submitting`,
   `conflictOpen` ou `reloading` (l. 551-552) ; la charge d'un prix part par `unitPricePayload` (l. 598, 607) ;
-  `verrouille = submitting || conflictOpen || reloading` désactive ↑, ↓ et la poubelle (l. 1063) ; les boutons
+  `verrouille = submitting || conflictOpen || reloading` désactive ↑, ↓ et la poubelle (l. 1063) ; `onSubmit` ne
+  garde que `submitting` ; `validateClient` déclare déjà un `const lecturePrix` local (l. 696 : le nom est donc
+  **pris**, d'où `lectureCatalogue` pour l'état de cette fiche) ; `ContactPicker.svelte` n'a pas de prop `disabled`
+  (`AccountAutocomplete.svelte` en a une) ; les boutons
   « Ligne libre », « Depuis catalogue » et « Commentaire » sont sous le tableau des lignes (l. 1270-1290) ;
   `reloadFromServer` (l. 871-890) écrit `date = fresh.date` et remplace `lines` par `ligneDepuisReponse`.
 - **Lignes** `features/invoices/invoice-lines.ts` : `LigneFormulaire` (l. 31-43) sans champ d'article, avec `_uiKey`
@@ -92,15 +95,19 @@ nom de fonction font foi).*
     Il est **inactif** (`disabled`, visible) quand : une lecture est en cours ; `submitting`, `conflictOpen` ou
     `reloading` ; la date affichée n'est pas stockable (`estDateStockable`) ; aucune ligne n'est éligible.
   - **Au clic** : le gestionnaire revérifie ces conditions (il ne fait rien si l'une manque), puis :
-    1. lit **la date affichée à cet instant** (`date`), la mémorise (`dateDuClic`) et **bloque le formulaire**
-       (`lecturePrix = true`, voir *Lecture bloquante* ci-dessous). Il n'y a ni jeton de clic, ni empreinte des
-       lignes, ni comparaison de date à la réponse : rien ne peut changer pendant la lecture (DP17-bis) ;
+    1. **efface le message du clic précédent**, lit **la date affichée à cet instant** (`date`), la mémorise
+       (`dateDuClic`) et **bloque le formulaire** (`lectureCatalogue = true`, voir *Lecture bloquante* ci-dessous).
+       Il n'y a ni jeton de clic, ni empreinte des lignes, ni comparaison de date à la réponse : rien ne peut
+       changer pendant la lecture (DP17-bis) ;
     2. appelle `GET /api/v1/products/{id}?priceDate=<dateDuClic>` (`getProduct(id, dateDuClic)`) **une fois par
        article distinct** des lignes éligibles, toutes les lectures ensemble ;
-    3. à la réponse (succès ou échec), `lecturePrix` repasse à faux (`finally`), le formulaire se réactive, puis
-       l'étape 4 ou 5 s'applique ;
+    3. à la réponse (succès ou échec), `lectureCatalogue` repasse à faux (`finally`), le formulaire se réactive, puis
+       `await tick()` et le **focus revient sur le bouton** (le bouton cliqué était inactif : sans cela le focus
+       tombe sur `body` et l'utilisateur au clavier perd sa place), puis l'étape 4 ou 5 s'applique ;
     4. **tout ou rien** : si une seule lecture échoue, aucune ligne ne change et le message d'échec s'affiche ;
-    5. sinon, pour chaque ligne éligible dont le prix rendu **diffère** (en `Big`) de `_pickedPrice`, retrouvée par
+    5. sinon, **toutes les nouvelles valeurs se calculent d'abord**, dans le `try` (une exception de `Big` ou de
+       `unitPriceFieldValue` va au message d'échec et ne laisse aucune ligne à moitié changée), **puis** s'écrivent :
+       pour chaque ligne éligible dont le prix rendu **diffère** (en `Big`) de `_pickedPrice`, retrouvée par
        son `_uiKey` : `unitPrice = unitPriceFieldValue(<prix rendu>)` et `_pickedPrice =
        unitPricePayload(unitPrice)`. Rien d'autre ne change (ni description, ni quantité, ni taux, ni compte). Le
        message dit le nombre de lignes **dont le prix a changé** : « N lignes mises à jour au <date> » (`<date>` =
@@ -112,18 +119,31 @@ nom de fonction font foi).*
       code choisit la clé selon le nombre (1 ou autre).
     - **Défense en profondeur, sans mutation** : les revérifications du gestionnaire (conditions de l'état inactif)
       ne sont pas atteignables par l'interface, le bouton étant alors inactif ; de même la condition `lineType`.
-    - **Un échec de lecture** ne change aucune ligne et affiche le message d'échec ; le formulaire se réactive dans
-      tous les cas.
-  - **Lecture bloquante (DP17-bis).** Pendant la lecture, le formulaire entier est inactif : « Enregistrer », le
-    champ date, les lignes (ajout, retrait, déplacement, tous les champs, dont le prix) et le sélecteur d'article ;
-    le bouton est inactif aussi. Un indicateur « lecture des prix… » (texte neuf, `invoice-…`) s'affiche près du
-    bouton. La lecture dure quelques centaines de millisecondes. Ni l'enregistrement, ni la modale de conflit, ni le
-    rechargement, ni un changement de date ou de ligne ne peuvent donc survenir pendant elle ; aucune réponse n'est
-    jamais à écarter.
+    - **Un échec de lecture** ne change aucune ligne et affiche le message d'échec **dans la zone `role="status"`,
+      jamais dans un toast** (« Annuler » reste actif pendant la lecture : un échec arrivant après la navigation
+      s'écrit dans un composant démonté, sans effet, et ne doit pas faire surgir un toast sur une autre page) ; le
+      formulaire se réactive dans tous les cas.
+  - **Lecture bloquante (DP17-bis), par un `<fieldset disabled={lectureCatalogue}>`.** Un seul `<fieldset>` enveloppe
+    **tout le contenu du `<form>`** : Contact, Échéance, Conditions de paiement, Projet, date, lignes (tous les
+    champs, dont le prix), boutons d'ajout, bouton « Prix du catalogue à cette date » et « Enregistrer ». C'est le
+    seul moyen de couvrir `ContactPicker` sans toucher un module de plus (il n'a pas de prop `disabled`). **« Annuler »
+    reste actif** (une navigation, non une modification) : il est **hors du `fieldset`**, ou le test l'exclut. Le
+    sélecteur d'article ne peut pas s'ouvrir (son bouton « Depuis catalogue » est dans le `fieldset`). **Les gardes de
+    fonction s'étendent aussi** : `verrouille` (↑, ↓, poubelle) et les gardes de `removeLine` et `moveLine` gagnent
+    `|| lectureCatalogue`, et `onSubmit` commence par `if (lectureCatalogue) return;` (l'envoi implicite par Entrée dans
+    un champ ne dépend plus du seul bouton désactivé, comportement du navigateur). Le bouton a **en plus** sa propre
+    expression `disabled` (états inactifs ci-dessus). Un indicateur « lecture des prix… » (texte neuf, `invoice-…`)
+    s'affiche près du bouton. La lecture dure quelques centaines de millisecondes, bornées par le délai du client API
+    (`REQUEST_TIMEOUT_MS`, `api-client.ts`) : voir *Charge des lectures*. Ni l'enregistrement, ni la modale de
+    conflit, ni le rechargement, ni un changement de date ou de ligne ne peuvent donc survenir pendant elle ;
+    **aucune réponse n'est jamais à écarter**. Il n'y a pas de raccourci à garder : Ctrl+S envoie `kesh:save`, que
+    seul `JournalEntryForm` écoute.
   - **Message** : une zone `role="status"` près du bouton, présente avant tout clic (vide), comme la zone d'annonce de
     la 49-2. Un nouveau clic remplace le message ; `reloadFromServer` l'efface, sans condition.
-  - **Identifiants de test** : `data-testid="invoice-catalog-prices-button"` (bouton) et
-    `data-testid="invoice-catalog-prices-status"` (zone `role="status"`) ; sous la modale de conflit, la bibliothèque
+  - **Identifiants de test** : `data-testid="invoice-catalog-prices-button"` (bouton),
+    `data-testid="invoice-catalog-prices-status"` (zone `role="status"`),
+    `data-testid="invoice-catalog-prices-reading"` (indicateur) et `data-testid="invoice-product-price-date"`
+    (étiquette « prix au <date> » du sélecteur) ; sous la modale de conflit, la bibliothèque
     de dialogue masque le reste de la page, et une requête par rôle n'y trouve pas le bouton.
   - Une facture validée n'est pas éditable (le formulaire ne sert qu'aux brouillons, `invoices/[id]/edit/+page.svelte`
     l. 63) et l'avoir n'a pas de sélecteur d'articles : le bouton ne les concerne pas.
@@ -196,25 +216,38 @@ nom de fonction font foi).*
      message « Aucune ligne à mettre à jour » ;
    - (i) **tout ou rien** : une ligne A et une ligne B ; la date est **changée avant le clic** (sans écart de prix,
      N20 ne serait pas tuée) ; la lecture de B échoue → aucune des deux ne change, message d'échec ;
-   - (j) **pendant la lecture** (montage par défaut, promesse différée, formulaire bloqué, DP17-bis) : le bouton est inactif (attribut
-     `disabled` asserté) et l'indicateur « lecture des prix… » est présent ; (j') **chaque contrôle est inactif** :
-     « Enregistrer », le champ date, le champ prix d'une ligne, et les gestes de ligne (« Ligne libre »,
-     « Depuis catalogue », « Commentaire », ↑, ↓, poubelle) portent `disabled` ; le sélecteur d'article ne s'ouvre
-     pas ; (j'') **la réponse résolue**, tous ces contrôles sont de nouveau actifs, l'indicateur disparaît, et les
-     lignes sont à `1100.00` ; **même chose quand la lecture échoue** (promesse rejetée) : contrôles réactivés, lignes
-     inchangées, message d'échec ;
+   - (j) **pendant la lecture** (montage par défaut, promesse différée, formulaire bloqué, DP17-bis) : le bouton est
+     `toBeDisabled()` (sous un `fieldset`, l'attribut n'est pas porté par chaque contrôle : `toBeDisabled()` lit aussi
+     le `fieldset`) et l'indicateur « lecture des prix… » est présent ; **le message d'un clic précédent**
+     (« 2 lignes mises à jour… », obtenu avant) **a disparu** dès le clic suivant, pendant la lecture ;
+     (j') **assertion générique** : **tous** les `input`, `select`, `textarea` et `button` du `<form>`, **sauf
+     « Annuler »** (qui reste actif), sont `toBeDisabled()` ; l'ensemble est lu **au rendu**, non énuméré (il attrape
+     un contrôle oublié, Contact, Échéance, Conditions et Projet compris) ; le test vérifie aussi que cet ensemble
+     n'est pas vide et contient « Enregistrer », la date, le prix d'une ligne et les gestes de ligne ; le sélecteur
+     d'article ne s'ouvre pas ; **gardes de fonction, par appel direct** : pendant la lecture, l'attribut `disabled`
+     du `fieldset` et du bouton visé est retiré à la main (`removeAttribute`), puis (1) un clic sur la poubelle
+     d'une ligne ne la retire pas (`removeLine`), (2) un clic sur ↓ ne la déplace pas (`moveLine`), (3) un
+     évènement `submit` sur le `<form>` n'appelle pas `getInvoiceSettings` ni `createInvoice`/`updateInvoice`
+     (`onSubmit`, Entrée dans un champ) ; (j'') **la réponse résolue**, tous ces contrôles sont de nouveau actifs,
+     l'indicateur disparaît, le **focus est sur le bouton** (`document.activeElement`) et les lignes sont à
+     `1100.00` ; **même chose quand la lecture échoue** (promesse rejetée) : contrôles réactivés, focus sur le
+     bouton, lignes inchangées, message d'échec **dans la zone `role="status"`, aucun toast** (`notifyError` non
+     appelé) ;
    - (k) dans un brouillon ouvert, une ligne A ajoutée depuis le catalogue, date changée, clic (message affiché) ;
      puis enregistrement : bouton inactif pendant `submitting` ; réponse 409 → bouton inactif pendant la modale de
      conflit ; « Recharger » avec une relecture différée → bouton inactif pendant le rechargement ; après la relecture,
      la zone de message est **vide** (harnais du `describe` de la 49-2) ; **« Annuler » pendant le rechargement**
      (`reloading` seul, la modale fermée, comme le test « AC5 (L10) » de la 49-2) → bouton **toujours inactif** (N26) ;
-   - (m) **charge envoyée** : `ligneAEnvoyer` d'une ligne portant `_productId` et `_pickedPrice` rend un objet
-     strictement égal à celui d'une ligne sans ces champs (égalité stricte) : ils ne partent jamais au serveur ;
+     le `fieldset` ne couvre pas ces trois états, d'où N24 à N26 ;
    - (l) **renvoyé à la revue du code d'intégration** (la 75-2 n'est pas dans la base de départ, T0) : si la 75-2 y
      est, le bouton est inactif quand l'issue de l'enregistrement est inconnue (`unknownOutcome`), comme les autres
      gestes de saisie qu'elle gèle. **Si la 75-2 est entrée dans `main` avant le développement** (revérifier au
      départ), (l) devient un test ordinaire de cette story : la garde `onProductSelect` de la 75-2 touche la même
-     fonction que E2 (ajout de `_productId` et `_pickedPrice`), les deux ajouts se reprennent ensemble.
+     fonction que E2 (ajout de `_productId` et `_pickedPrice`), les deux ajouts se reprennent ensemble ; son
+     `<fieldset disabled={unknownOutcome}>` et celui de cette fiche se **fondent en un seul** (`disabled={unknownOutcome
+     || lectureCatalogue}`) ;
+   - (m) **charge envoyée** : `ligneAEnvoyer` d'une ligne portant `_productId` et `_pickedPrice` rend un objet
+     strictement égal à celui d'une ligne sans ces champs (égalité stricte) : ils ne partent jamais au serveur ;
 4. **Une facture émise ne change jamais**, vu de l'écran, E2E. **Dates relatives au jour** J = `todayInZurich()`
    (`tests/e2e/helpers/api-fixtures.ts`), décalées par `ajouterJoursIso` (`tests/e2e/helpers/dates.ts`), jamais
    `new Date()` : D = J+20 (date des factures), V = J+10 (date du prix ajouté après coup). V ≠ J, puisque le premier
@@ -255,7 +288,11 @@ nom de fonction font foi).*
 6. **Textes** : chaque texte neuf a sa clé dans les **quatre** catalogues : étiquette du sélecteur, libellé du bouton,
    messages « 1 ligne mise à jour au <date> » (`-one`) et « N lignes mises à jour au <date> » (`-other`) : **deux
    clés plates, sans sélecteur Fluent** (le dictionnaire servi arrive sans arguments, E2), « Aucune ligne à mettre à
-   jour », échec, et « lecture des prix… » ; clés `invoice-…` par `i18nMsg`. `npm run lint-i18n-ownership` vert ; `sitesGabarit`,
+   jour », échec, et « lecture des prix… » ; par `i18nMsg`. **Clés nommées** (sept, dans chacun des quatre
+   catalogues) : `invoice-product-price-date` (étiquette du sélecteur) et, pour le bouton,
+   `invoice-catalog-prices-button` (libellé), `invoice-catalog-prices-updated-one`,
+   `invoice-catalog-prices-updated-other`, `invoice-catalog-prices-none`, `invoice-catalog-prices-failed`,
+   `invoice-catalog-prices-reading` ; les `data-testid` d'E2 reprennent les mêmes noms. `npm run lint-i18n-ownership` vert ; `sitesGabarit`,
    `sitesNonResolus` et `sitesTotal` (4114 à `e23c3e9ad`) **recomptés depuis la source** après les ajouts, puis à la
    fusion de la branche de release. Dates affichées par `formatSwissDate` (`local-date-guard.test.ts`).
 7. **Test rouge d'abord** : AC-2 (a) et AC-3 (b) rouges au premier commit, hash et sortie au Dev Agent Record.
@@ -289,7 +326,10 @@ nom de fonction font foi).*
      « retapées », restent à 1100.00) ;
    - N19 le message compte les lignes éligibles au lieu des lignes changées → AC-3 (h) (« 2 lignes mises à jour ») ;
    - N20 les lectures réussies sont appliquées malgré un échec (`Promise.allSettled` appliqué ligne à ligne) → AC-3 (i) ;
-   - N23 « lecture en cours » retirée de l'état inactif du bouton → AC-3 (j) (bouton actif pendant la lecture) ;
+   - N23 le `fieldset` perd `disabled={lectureCatalogue}` → AC-3 (j') (assertion générique : un contrôle au moins
+     reste actif). **Une seule mutation pour le `fieldset`** : retirer `lectureCatalogue` de l'expression `disabled`
+     d'un contrôle pris isolément (le bouton, « Enregistrer », la date, le prix, un geste, le sélecteur) ne change
+     rien tant que le `fieldset` le couvre : ces mutations seraient équivalentes et ne sont pas écrites ;
    - N24 `submitting` retiré de l'état inactif → AC-3 (k) ; N25 `conflictOpen` retiré → AC-3 (k) ; N26 `reloading`
      retiré → AC-3 (k) (« Annuler » pendant le rechargement : `reloading` seul) ;
    - N27 `reloadFromServer` n'efface pas le message → AC-3 (k) (le message d'un clic préalable reste après
@@ -297,17 +337,23 @@ nom de fonction font foi).*
    - N30 une seule clé de message (pluriel par sélecteur, ou clé unique) → AC-3 (b') (dictionnaire servi sans
      arguments : « 1 lignes ») **et** AC-5 (dictionnaire réel : « 1 ligne mise à jour ») ;
    - N31 `ligneAEnvoyer` reprend la ligne par spread (`_productId` et `_pickedPrice` partent au serveur) → AC-3 (m) ;
-   - **Formulaire inactif pendant la lecture (DP17-bis)**, un contrôle laissé actif par mutation, chacune → AC-3 (j') :
-     N33 « Enregistrer » ; N34 le champ date ; N35 le champ prix d'une ligne ; N36 un geste de ligne (ajout, retrait,
-     déplacement : une mutation par geste) ; N37 le sélecteur d'article ;
-   - N38 `lecturePrix` non remis à faux après la réponse → AC-3 (j'') ; N39 non remis à faux après un échec de
-     lecture (`finally` remplacé par le seul chemin de succès) → AC-3 (j'').
+   - **Gardes de fonction (DP17-bis)**, chacune → AC-3 (j') (appel direct, le `fieldset` ne les couvre pas alors) :
+     N40 `lectureCatalogue` retiré de la garde de `removeLine` ; N41 retiré de la garde de `moveLine` ; N42 la
+     garde `if (lectureCatalogue) return;` de `onSubmit` retirée ;
+   - N38 `lectureCatalogue` non remis à faux après la réponse → AC-3 (j'') ; N39 non remis à faux après un échec de
+     lecture (`finally` remplacé par le seul chemin de succès) → AC-3 (j'') ;
+   - N43 le message du clic précédent n'est pas effacé à l'étape 1 → AC-3 (j) ; N44 le focus ne revient pas sur le
+     bouton → AC-3 (j'') ; N45 l'échec de lecture passe par un toast (`notifyError`) au lieu de la zone
+     `role="status"` → AC-3 (j'').
    - *Numéros retirés, non réutilisés* : N21, N22, N28, N29 et N32 portaient sur la comparaison de date, l'empreinte
-     et les états de rejet, que DP17-bis supprime.
+     et les états de rejet, que DP17-bis supprime ; **N33 à N37** (un contrôle laissé actif, un par contrôle),
+     équivalentes sous le `fieldset`, remplacées par N23.
    *Défense en profondeur, sans mutation* : la condition `lineType` (lignes libres et de commentaire), structurelle
    (`_productId` n'est posé que par `onProductSelect`, `deplacerLigne` conserve les objets, aucune affectation de
    `lineType` n'existe dans le formulaire ; AC-3 (e) la garde comme témoin) ; **les revérifications du gestionnaire**
-   au clic, inatteignables par l'interface puisque le bouton est alors inactif (N8, N14, N23 à N26).
+   au clic, inatteignables par l'interface puisque le bouton est alors inactif (N8, N14, N24 à N26). *Défense en
+profondeur, sans mutation aussi* : la garde de `onProductSelect` sous lecture (le dialogue du sélecteur est hors du
+`<form>` et ne s'ouvre que par un bouton que le `fieldset` désactive : aucune cible distincte).
 9. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`, jointes au Dev Agent
    Record et au prompt de la revue de code) : sélecteur d'articles montrant « prix au <date> » ; ligne de facture
    reprise au prix de la date ; bouton actif et bouton inactif (date incomplète, brouillon rouvert) ; message après
@@ -335,8 +381,10 @@ nom de fonction font foi).*
       lecture, un enregistrement, un conflit ou un rechargement ;
     - l'article repris peut être archivé depuis : le bouton relit son prix quand même (règle testée en AC-5) ;
     - **tout ou rien** : si la lecture échoue pour un article, aucune ligne ne change, et un message le dit ;
-    - pendant la lecture des prix, la facture ne se modifie pas : le formulaire entier est inactif, puis se réactive
-      à la réponse, réussie ou non ;
+    - pendant la lecture des prix, la facture ne se modifie pas : le formulaire entier est inactif (contact,
+      échéance, conditions, projet, date, lignes, enregistrement), sauf « Annuler », puis se réactive à la réponse,
+      réussie ou non ;
+    - une ligne dont le prix est retapé puis remis à la valeur d'origine redevient concernée ;
     - les lignes déjà enregistrées d'un brouillon rouvert, ou rechargées après un conflit, ne sont pas concernées :
       elles se corrigent à la main, ou en reprenant l'article au catalogue ; une ligne prise au catalogue après la
       réouverture l'est ;
@@ -386,16 +434,19 @@ nom de fonction font foi).*
 - [ ] T4 — bouton « Prix du catalogue à cette date » (AC-3).
 - [ ] T5 — textes et catalogues (AC-6).
 - [ ] T6 — E2E (AC-4, AC-5) ; mutations (AC-8).
-- [ ] T7 — recette visuelle (AC-9) ; manuel (AC-10) ; notes de version. **Contrôle de forme avant la revue**, sur le
-      `.tex` neuf ou retouché **et** sur le PDF aplati :
+- [ ] T7 — recette visuelle (AC-9) ; manuel (AC-10) ; notes de version. **Contrôle de forme avant la revue** :
+      les **motifs interdits** sur le `.tex` neuf ou retouché **et** sur le PDF aplati ; la **longueur des
+      phrases sur le `.tex`** de la section (une phrase par ligne, ou coupe sur `[.!?]`), car sur le PDF aplati
+      le titre se colle à la première phrase (aucun `[.!?]` après lui), la table des matières contient aussi le
+      titre, et l'extraction par `sed -n` entre deux titres est fragile :
       - `grep -nE '#[0-9]{3,}|\b[Vv]ersion|DP[0-9]|[Dd]écision|\bv?[0-9]+\.[0-9]+(\.[0-9]+)?\b|\bD[0-9]+\b|\b[Ee]pic\b|\b[Ss]tory\b'`
         vide sur le texte neuf ou retouché (`\b` écarte « conversion » ; le motif des nombres pointés attrape
         « v0.24.0 » et « 0.24 », mais aussi un montant d'exemple « 1100.00 » : les résultats se lisent un à un) ;
       - phrases de plus de 25 mots, coupées **sur `[.!?]` seulement** (un `:` ou un `;` ne finit pas une phrase),
-        sortie vide exigée :
-        `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' ' | sed 's/\([.!?]\) /\1\n/g' | awk 'NF>25'`, appliqué au
-        **texte de la seule section *Création d'une facture***, extrait du PDF entre son titre et le titre de la
-        section suivante (`sed -n '/Création d.une facture/,/<titre suivant>/p'` après l'aplatissement).
+        sortie vide exigée, appliquée au **texte `.tex` de la seule section *Création d'une facture*** (extrait
+        du fichier de son chapitre entre `\subsection{Création d'une facture}` et la sous-section suivante, ou
+        la phrase par ligne de la 77-1a), les commandes LaTeX ôtées à la lecture ; le PDF aplati ne sert qu'au
+        contrôle des motifs interdits, et à y repérer le texte périmé de l'AC-10.
 - [ ] T8 — gates (AC-11).
 
 ## Dev Notes
@@ -410,7 +461,9 @@ distinctes des siennes (port, bases `kesh_<clé>`) : par exemple **port 3702**, 
 ### Charge des lectures
 
 Le bouton lance jusqu'à 200 lectures simultanées (`MAX_LINES`, 200 articles distincts) ; l'API n'a pas de limiteur
-de débit, aucun défaut à ce jour.
+de débit, aucun défaut à ce jour. Le formulaire restant **bloqué** pendant la lecture (DP17-bis), il l'est jusqu'à
+la dernière réponse ou, au plus, jusqu'au délai du client API (`REQUEST_TIMEOUT_MS`, `api-client.ts`) ; « Annuler »
+reste le recours de l'utilisateur.
 
 ### Hors périmètre
 
@@ -451,7 +504,7 @@ de débit, aucun défaut à ce jour.
   compte pas » (règle de la fiche, écrite au manuel, AC-10).
 
 - **Q10 — décisions de produit que la fiche a tranchées seule, à confirmer (ouverte, sans bloquer le travail).**
-  Cinq choix, **sous réserve** de l'avis du Project Lead. **Recommandation de l'orchestrateur : les garder**, tous
+  Dix choix, **sous réserve** de l'avis du Project Lead. **Recommandation de l'orchestrateur : les garder**, tous
   conformes à « rien ne change sans geste » :
   1. « 1'000 » retapé sur « 1000.00 » **ne compte pas comme retapé** (comparaison en `Big`) ;
   2. le message compte les lignes **dont le prix a changé**, non les lignes éligibles ;
@@ -459,7 +512,14 @@ de débit, aucun défaut à ce jour.
      jour ;
   4. **la lecture est bloquante** (DP17-bis) : pendant elle, le formulaire entier est inactif et le bouton aussi ;
   5. **le bouton relit le prix d'un article archivé depuis la prise au catalogue**, comme le fait le serveur (il ne
-     filtre pas sur `active`) ; l'alternative serait d'écarter cet article ou de le signaler à l'écran.
+     filtre pas sur `active`) ; l'alternative serait d'écarter cet article ou de le signaler à l'écran ;
+  6. **le bouton est toujours visible**, inactif quand rien n'est éligible, au lieu d'apparaître au besoin ;
+  7. **seul le prix est relu** : ni le taux de TVA ni le compte de l'article ne suivent (E2, AC-10) ;
+  8. **« Annuler » reste actif** pendant la lecture (une navigation, non une modification) ;
+  9. **le blocage couvre tout le formulaire**, Contact, Échéance, Conditions de paiement et Projet compris
+     (`<fieldset disabled>`), non les seules lignes et la date ;
+  10. **une ligne retapée puis remise à la valeur d'origine redevient éligible** (conséquence de la comparaison en
+      `Big`) ; écrit au manuel.
 
 ## Décisions du Project Lead
 
@@ -486,7 +546,7 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   - Le bouton est inactif pendant la lecture, l'enregistrement, un conflit ou un rechargement, et quand aucune ligne
     n'est éligible.
   - Si la date ou les lignes changent pendant la lecture, la réponse est écartée (jeton de clic) et un message invite
-    à recommencer.
+    à recommencer. *(Texte d'origine, **remplacé par DP17-bis ci-dessous** : plus aucune réponse n'est écartée.)*
   - Après la mise à jour, `_pickedPrice` prend le nouveau prix.
   - Les lignes d'un brouillon rouvert ne portent pas de lien d'article (DP11) : elles ne sont pas éligibles, et le
     manuel le dit.
@@ -580,6 +640,17 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   dans sa forme d'origine, la précision va en DP17-bis) ; L7 (captures du singulier et de l'indicateur) ; L8 (ligne A
   unique en (b'), notes de version scindées). Reclassement : E2 gagne la *Lecture bloquante*. Pas de recyclage
   déclaré : la sévérité baisse.
+- 2026-12-03 — validation P5 (Sonnet) 0/0/2/9, remédiée ; MEDIUM nés de DP17-bis (mécanisme non fixé), pas de
+  recyclage. Rapport : `kesh-gate-logs/701/70-1b-2-validation-P5.md`. Tendance 7, 11, 9, 12, 11 (tous niveaux ; plus
+  de HIGH depuis la P3). M1 : le blocage est **un `<fieldset disabled={lectureCatalogue}>`** autour de tout le contenu
+  du formulaire (couvre `ContactPicker` sans toucher un module de plus), « Annuler » actif, gardes de `verrouille`,
+  `removeLine`, `moveLine` étendues, AC-3 (j') en assertion générique (`toBeDisabled()`). M2 : N23 devient la seule
+  mutation du `fieldset`, N33 à N37 retirées (équivalentes), N40 à N42 par garde de fonction (appel direct), N37
+  déclarée défense en profondeur. L1 : garde `onSubmit` ; L2 : état nommé `lectureCatalogue` (`lecturePrix` pris par
+  `validateClient`) ; L3 : échec dans la zone `role="status"`, jamais un toast, délai du client en Dev Notes ; L4 :
+  focus rendu au bouton (N44) ; L5 : calcul avant écriture, message précédent effacé à l'étape 1 (N43) ; L6 : contrôle
+  de longueur sur le `.tex` ; L7 : Q10 portée à dix choix ; L8 : ordre (l) avant (m), renvoi à DP17-bis ; L9 : sept clés
+  et quatre `data-testid` nommés (le rapport en comptait six : le sélecteur a la sienne).
 
 ## Dev Agent Record
 
