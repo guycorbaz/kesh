@@ -61,6 +61,19 @@ export async function listImported(
 }
 
 /**
+ * Lit UN document par identifiant (Story 73-1b, #1404) — même forme qu'un élément de
+ * la liste. `404 IMPORTED_INVOICE_NOT_FOUND` pour un identifiant inconnu **ou d'une
+ * autre société** (indistinguables, voulu). Toute erreur se propage : l'appelant juge.
+ * `call` : la relecture d'une complétion passe `{ retry: false }`.
+ */
+export async function getImported(
+	id: number,
+	call?: CallOptions,
+): Promise<ImportedSupplierInvoice> {
+	return apiClient.get(`/api/v1/imported-supplier-invoices/${id}`, call);
+}
+
+/**
  * Crée la facture d'un document à traiter (atomique DC6). Story 30-2b (AC13) : le corps
  * est celui de `POST /supplier-invoices` ; avec QR, sans coordonnées de paiement.
  */

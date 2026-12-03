@@ -377,13 +377,16 @@ describe('page des comptes bancaires — échec imprévu d’une écriture (Stor
 		expect(erreur.textContent).not.toContain('Failed to fetch');
 	});
 
-	it('B4 — archivage rejeté hors ApiError → le générique en toast', async () => {
+	// Story 73-1a (#984, D2) : le refus de l'archivage s'affiche dans le dialogue (`archive-error`),
+	// non plus en toast — le toast disparaît, et le clic suivant doit se faire sur ce qui est lu.
+	it('B4 — archivage rejeté hors ApiError → le générique dans le dialogue', async () => {
 		archiveBankAccountMock.mockRejectedValue(new Error('boom'));
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('archive-button-5'));
 		await fireEvent.click(await r.findByTestId('archive-confirm-button'));
 		await waitFor(() => expect(archiveBankAccountMock).toHaveBeenCalledWith(5, 2));
-		await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Erreur inattendue.'));
+		expect((await r.findByTestId('archive-error')).textContent).toBe('Erreur inattendue.');
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 });
 

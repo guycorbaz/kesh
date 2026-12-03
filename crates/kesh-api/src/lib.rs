@@ -820,6 +820,11 @@ pub fn build_router_avec_registre(
             "/api/v1/imported-supplier-invoices",
             get(routes::imported_supplier_invoices::list_imported),
         )
+        // Story 73-1b (#1404) : un document par identifiant (lecture, Comptable+).
+        .route(
+            "/api/v1/imported-supplier-invoices/{id}",
+            get(routes::imported_supplier_invoices::get_imported),
+        )
         .route(
             "/api/v1/imported-supplier-invoices/{id}/complete",
             post(routes::imported_supplier_invoices::complete_import),

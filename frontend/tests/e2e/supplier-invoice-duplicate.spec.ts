@@ -526,7 +526,10 @@ test('recette visuelle : E2, E3, E1 inactif (scan, panneau), notification de C2,
 		});
 		await page.goto(`/supplier-invoices/new?document=${docId}`);
 		await expect(page.getByTestId('supplier-invoice-form')).toBeVisible();
-		await page.route('**/api/v1/imported-supplier-invoices?status=*', async (route) => {
+		// Story 73-1b : la page relit le seul document (`GET …/imported-supplier-invoices/{id}`), non
+		// plus la liste `?status=`.
+		await page.route(`**/api/v1/imported-supplier-invoices/${docId}`, async (route) => {
+			if (route.request().method() !== 'GET') return route.fallback();
 			await route.fulfill({
 				status: 500,
 				contentType: 'application/json',
@@ -537,7 +540,7 @@ test('recette visuelle : E2, E3, E1 inactif (scan, panneau), notification de C2,
 		await page.getByTestId('supplier-invoice-submit').click();
 		await expect(page.getByTestId('supplier-invoice-unknown-outcome')).toBeVisible({ timeout: 40_000 });
 		await capture(page, testInfo, 'e4812b-E6-completion');
-		await page.unroute('**/api/v1/imported-supplier-invoices?status=*');
+		await page.unroute(`**/api/v1/imported-supplier-invoices/${docId}`);
 
 		// F6 — repassage d'une annulée refusé par un doublon sans `details` : message du serveur.
 		const a = await (

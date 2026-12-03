@@ -20,7 +20,12 @@ import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import { isApiError } from '$lib/shared/utils/api-error';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { normalizeIban, qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
+import {
+	normalizeIban,
+	qrIbanHasValidQrIid,
+	stripPaymentBlanks,
+	trimPaymentBlanks,
+} from '$lib/shared/utils/iban';
 import type {
 	CreateSupplierInvoiceLineRequest,
 	CreateSupplierInvoiceRequest,
@@ -659,11 +664,158 @@ export function citedInvoiceLabel(internalNumber: string | null, id: number): st
 }
 
 /**
- * Ce que la page de complétion rend au formulaire après un refus qu'elle a relu
- * (D2bis) : le document est complété (`completed`, avec la facture), encore à traiter
- * (`pending`), retiré (`gone`), ou l'issue reste inconnue (`unknown`).
+ * Un champ de la saisie d'un brouillon, tel que l'encart « modifiée depuis son
+ * ouverture » le nomme (Story 73-1c, #986, D8) : un **nom de champ**, jamais une
+ * valeur. `lines` vaut dès que les lignes diffèrent en quoi que ce soit.
+ */
+export type SupplierInvoiceField =
+	| 'supplier'
+	| 'number'
+	| 'date'
+	| 'due'
+	| 'project'
+	| 'iban'
+	| 'reference'
+	| 'expectedAmount'
+	| 'lines';
+
+/**
+ * Ce que la page rend au formulaire après un refus qu'elle a relu :
+ * - page de complétion (D2bis, Story 48-12b) : le document est complété (`completed`,
+ *   avec la facture), encore à traiter (`pending`), retiré (`gone`), ou l'issue reste
+ *   inconnue (`unknown`) ;
+ * - page d'édition d'un brouillon (Story 73-1c, #986, D3) : la facture relue porte déjà la
+ *   saisie envoyée (`already-saved`, formulaire figé), n'est plus un brouillon
+ *   (`not-draft`, formulaire figé), ou a été modifiée depuis l'ouverture (`changed`,
+ *   avec la liste `differing` des champs qui diffèrent, noms seuls ; saisie modifiable).
  */
 export interface RefusalNotice {
-	kind: 'completed' | 'pending' | 'gone' | 'unknown';
+	kind:
+		| 'completed'
+		| 'pending'
+		| 'gone'
+		| 'unknown'
+		| 'already-saved'
+		| 'not-draft'
+		| 'changed';
 	invoiceId?: number;
+	differing?: SupplierInvoiceField[];
+}
+
+// ---------------------------------------------------------------------------
+// Story 73-1c (#986, D3, D8) — la saisie envoyée contre la facture relue
+// ---------------------------------------------------------------------------
+
+/** Ce que la comparaison lit d'une facture relue : les champs que le corps du `PUT` fixe. */
+export type StoredSupplierInvoiceInput = Pick<
+	SupplierInvoiceResponse,
+	| 'contactId'
+	| 'supplierInvoiceNumber'
+	| 'invoiceDate'
+	| 'dueDate'
+	| 'creditorIban'
+	| 'creditorQrIban'
+	| 'paymentReference'
+	| 'expectedPaymentAmount'
+	| 'projectId'
+	| 'lines'
+>;
+
+/** Un texte rangé comme le serveur : rogné, chaîne vide ⇔ `null`. */
+function trimmedOrNull(raw: string | null | undefined): string | null {
+	const t = (raw ?? '').trim();
+	return t === '' ? null : t;
+}
+
+/**
+ * Deux décimaux égaux **en valeur** (`100.0000` ≡ `100`), absents ensemble ou présents
+ * ensemble. `decimals` arrondit les deux côtés comme le rangement (`DECIMAL(19,4)`). Une
+ * valeur illisible n'est jamais « égale » : le doute se range du côté « différent ».
+ */
+function sameDecimal(
+	a: string | null | undefined,
+	b: string | null | undefined,
+	decimals?: number,
+): boolean {
+	const x = trimmedOrNull(a);
+	const y = trimmedOrNull(b);
+	if (x === null || y === null) return x === y;
+	try {
+		const bx = new Big(x);
+		const by = new Big(y);
+		return decimals === undefined ? bx.eq(by) : bx.round(decimals, 1).eq(by.round(decimals, 1));
+	} catch {
+		return false;
+	}
+}
+
+/** Les lignes enregistrées (triées par `position`) contre celles de la saisie, dans l'ordre. */
+function linesDiffer(
+	stored: SupplierInvoiceLineResponse[],
+	sent: CreateSupplierInvoiceLineRequest[],
+): boolean {
+	const s = [...stored].sort((p, q) => p.position - q.position);
+	if (s.length !== sent.length) return true;
+	return s.some((line, i) => {
+		const e = sent[i];
+		return (
+			line.description.trim() !== e.description.trim() ||
+			!sameDecimal(line.quantity, e.quantity) ||
+			!sameDecimal(line.unitPrice, e.unitPrice) ||
+			!sameDecimal(line.vatRate, e.vatRate) ||
+			line.expenseAccountId !== e.expenseAccountId
+		);
+	});
+}
+
+/**
+ * Story 73-1c (#986, D3, D8) — **les champs qui diffèrent** entre la facture relue et la
+ * saisie que la page vient d'envoyer, dans l'ordre de `SupplierInvoiceField` ; liste
+ * vide : la facture porte déjà la saisie. **Source unique** de
+ * {@link sameSupplierInvoiceInput} : deux calculs séparés pourraient se contredire.
+ *
+ * La comparaison se fait **sous la forme que le serveur range** (montants et taux en
+ * décimal, textes rognés, chaîne vide ⇔ `null`, IBAN sans espaces ; référence sans aucun blanc si un QR-IBAN est envoyé (QRR), rognée aux seules extrémités sinon, comme `validate_payment_details` ; lignes
+ * dans l'ordre) et ne porte que sur les champs que le corps du `PUT` fixe. Jamais sur ce
+ * que le serveur dérive (`totalAmount`, `lineTotal`, `internalNumber`, `status`,
+ * `version`…). `qrLocked` (au sens du formulaire : le document porte un IBAN) : le corps
+ * n'envoie alors **aucune** coordonnée de paiement — elles viennent du document —, qui
+ * ne se comparent donc pas.
+ */
+export function supplierInvoiceDifferences(
+	stored: StoredSupplierInvoiceInput,
+	sent: CreateSupplierInvoiceRequest,
+	opts: { qrLocked: boolean },
+): SupplierInvoiceField[] {
+	const out: SupplierInvoiceField[] = [];
+	if (stored.contactId !== sent.contactId) out.push('supplier');
+	if (trimmedOrNull(stored.supplierInvoiceNumber) !== trimmedOrNull(sent.supplierInvoiceNumber))
+		out.push('number');
+	if (stored.invoiceDate !== sent.invoiceDate) out.push('date');
+	if (trimmedOrNull(stored.dueDate) !== trimmedOrNull(sent.dueDate)) out.push('due');
+	if ((stored.projectId ?? null) !== (sent.projectId ?? null)) out.push('project');
+	if (!opts.qrLocked) {
+		// L'écran n'a qu'un champ IBAN : QR-IBAN ou IBAN, selon la forme saisie.
+		const iban = (s: { creditorQrIban?: string | null; creditorIban?: string | null }) =>
+			normalizeIban(s.creditorQrIban ?? s.creditorIban ?? '');
+		if (iban(stored) !== iban(sent)) out.push('iban');
+		// Comme le serveur : QR-IBAN envoyé → référence QRR, tous les blancs retirés ;
+		// sinon référence libre, rognée aux extrémités seulement.
+		const qrr = qrIbanHasValidQrIid(sent.creditorQrIban ?? sent.creditorIban ?? '');
+		const ref = qrr ? stripPaymentBlanks : trimPaymentBlanks;
+		if (ref(stored.paymentReference) !== ref(sent.paymentReference)) out.push('reference');
+		if (!sameDecimal(stored.expectedPaymentAmount, sent.expectedPaymentAmount, 4))
+			out.push('expectedAmount');
+	}
+	if (linesDiffer(stored.lines, sent.lines)) out.push('lines');
+	return out;
+}
+
+/** La facture relue porte-t-elle déjà la saisie envoyée ? (la liste des écarts est vide) */
+export function sameSupplierInvoiceInput(
+	stored: StoredSupplierInvoiceInput,
+	sent: CreateSupplierInvoiceRequest,
+	opts: { qrLocked: boolean },
+): boolean {
+	return supplierInvoiceDifferences(stored, sent, opts).length === 0;
 }

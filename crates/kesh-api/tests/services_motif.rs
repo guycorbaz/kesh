@@ -2373,6 +2373,8 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/fiscal_years.rs", "list_fiscal_years"),
     // Story 32-9b (AC-b1) : la liste des pièces importées.
     ("routes/imported_supplier_invoices.rs", "list_imported"),
+    // Story 73-1b (#1404) : un document par identifiant.
+    ("routes/imported_supplier_invoices.rs", "get_imported"),
 ];
 
 /// Une ligne de [`SITES_NON_RESOLUS`] : (fichier, `pub async fn`, `async fn`
@@ -2401,8 +2403,8 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // `detach_source_document_once`) reçoivent le pool en paramètre.
     (
         "routes/imported_supplier_invoices.rs",
-        9,
-        12,
+        10,
+        13,
         &[
             "attach_source_document",
             "complete_import",
