@@ -1,6 +1,6 @@
 # Story 78-4-ecran-rapports : sept défauts de l'écran des rapports, un seul fichier (#1711, #1715, #1716, #1717, #1719, #1721, #1723 ; #1726 en attente du Project Lead)
 
-Status: drafted
+Status: drafted — validation suspendue au 2026-12-03 (recyclage ; découpage proposé au Project Lead)
 
 ## Story
 
@@ -156,3 +156,4 @@ Chacune est **restaurée, le fichier touché** (`touch`), puis le diff relu (`gi
 ### Completion Notes List
 
 ### File List
+- 2026-12-03 : validation P2 (Sonnet) 0/0/2/9, **non remédiée** (rapport hors dépôt, kesh-gate-logs/nuit-2026-12-03/78-4-validation-P2.md). **Signal de recyclage** : les deux MEDIUM naissent de la remédiation de la P1 (ordre de calcul de l'invite ; tests verts sur main non déclarés). Huit défauts d'un même fichier qui partagent les mêmes drapeaux (`refreshing`, `activeBusy`, période, historique) : chaque correction déplace les autres. **Proposition au Project Lead** : découper selon la règle « une issue de comportement par story » — 78-4a #1711+#1721 (période du grand livre), 78-4b #1715+#1719+#1723 (redemandes et drapeaux), 78-4c #1716 (historique), 78-4d #1717 (erreurs d'export) — ou garder la story avec dérogation. #1726 : fermeture avec preuve recommandée. Boucle suspendue d'ici sa réponse.
