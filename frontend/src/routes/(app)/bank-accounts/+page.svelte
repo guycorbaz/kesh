@@ -102,6 +102,8 @@
 
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
+	/** Comptes du plan, archivés compris : sert aux seuls libellés (jamais au sélecteur de compte). */
+	let labelAccounts = $state<AccountResponse[]>([]);
 	// Story 15-6c (#474, AC7) : le compte débiteurs et le compte créanciers
 	// DÉSIGNÉS dans les réglages — pas les comptes de rôle. Ensemble vide si les
 	// réglages n'ont pas pu être lus : pas de filtre, le refus serveur reste le
@@ -368,10 +370,11 @@
 		// lues avant la liste de l'écran ; la même lecture quand l'écran montre déjà tout.
 		const pool = includeArchived && includeClosed ? null : listBankAccounts(true, true);
 		const shown = listBankAccounts(includeArchived, includeClosed);
-		const [baResult, poolResult, accResult, settingsResult] = await Promise.allSettled([
+		const [baResult, poolResult, accResult, labelAccResult, settingsResult] = await Promise.allSettled([
 			shown,
 			pool ?? shown,
 			fetchAccounts(false),
+			fetchAccounts(true),
 			getInvoiceSettings(),
 		]);
 		if (seq !== reloadSeq) return false; // une lecture plus récente est partie : celle-ci est périmée, la liste n'est pas jugée relue
@@ -393,6 +396,11 @@
 			accounts = accResult.value;
 		} else if (!silent) {
 			accounts = [];
+		}
+		if (labelAccResult.status === 'fulfilled') {
+			labelAccounts = labelAccResult.value;
+		} else if (!silent) {
+			labelAccounts = [];
 		}
 		// Échec des réglages : aucune erreur affichée pour ce seul appel.
 		if (settingsResult.status === 'fulfilled') {
@@ -499,8 +507,14 @@
 		if (journalAccountId === null) {
 			return i18nMsg('bank-accounts-labels-not-configured', 'Non configuré');
 		}
-		const acc = accounts.find((a) => a.id === journalAccountId);
+		const acc = labelAccounts.find((a) => a.id === journalAccountId) ?? accounts.find((a) => a.id === journalAccountId);
 		if (!acc) return missingAccountLabel();
+		if (!acc.active) {
+			return i18nMsg('bank-accounts-labels-account-archived', '{ $number } — { $name } (archivé)', {
+				number: acc.number,
+				name: acc.name,
+			});
+		}
 		return `${acc.number} — ${acc.name}`;
 	}
 

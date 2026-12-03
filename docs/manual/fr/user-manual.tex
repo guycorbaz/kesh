@@ -461,7 +461,7 @@ Le plan comptable est la colonne vertébrale de votre comptabilité. Kesh fourni
 
 \keshscreenshot{plan-comptable.png}{Plan comptable PME affiché par classes hiérarchiques.}  % TODO capture: page plan comptable
 
-Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{grand livre}, sur l'exercice en cours --- ou, si aucun exercice ne contient la date du jour, sur le plus récent ---, y compris pour un compte archivé ou non imputable, dont le grand livre peut être vide. Le \emph{Retour} du navigateur ramène au plan comptable, la case \emph{Afficher les archivés} telle que vous l'aviez mise, et à la même hauteur~; un rechargement de la page garde aussi la case.
+Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{grand livre}, sur l'exercice en cours --- ou, si aucun exercice ne contient la date du jour, sur le plus récent ---, y compris pour un compte archivé ou non imputable, dont le grand livre peut être vide. Le \emph{Retour} du navigateur ramène au plan comptable, la case \emph{Afficher les archivés} telle que vous l'aviez mise, et à la même hauteur~; un rechargement de la page garde aussi la case. Un compte s'affiche sous son vrai parent, même si son numéro ne suit pas celui du groupe.
 
 \begin{itemize}
     \item Classe 1 : Actifs (1000 Caisse, 1020 Banque, 1100 Débiteurs, 1171 Impôt préalable, etc.).
@@ -1768,7 +1768,7 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
 
 \begin{keshetapes}
     \item Ouvrez \emph{Factures}, puis cliquez sur \emph{Nouvelle facture}.
-    \item Tapez le début du nom du client, puis choisissez-le dans la liste (clic ou \emph{Entrée}).
+    \item Dans le champ \emph{Contact}, tapez le début du nom du client, puis choisissez-le dans la liste (clic ou \emph{Entrée}).
     \item Vérifiez les dates et les \emph{Conditions de paiement}.
     \item Au besoin, choisissez le \emph{Compte analytique (optionnel)}.
     \item Ajoutez les lignes, puis cliquez sur \emph{Enregistrer}.
@@ -2195,7 +2195,7 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
     \item Le PDF exige un compte bancaire principal et les adresses complètes de la société et du client. % R166
     \item Un IBAN étranger, bien formé, est refusé avec le nom du pays~: la QR-facture admet la Suisse et le Liechtenstein seulement. Corrigez-le dans \emph{Administration} → \emph{Comptes bancaires}. % report main
     \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % report main
-    \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse faux reste «~pas valable~». % report main
+    \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse ou liechtensteinois faux reste «~pas valable~», sauf dans la plage des QR-IBAN~: le message est alors celui du QR-IBAN. % report main
     \item Le message nomme le champ vide (« Adresse du client incomplète~: la localité est vide. »), ou la partie et le code d'un pays hors ISO («~Le pays de l'entreprise («~SU~») n'est pas un code ISO valide.~»). % R167 % R168
 \end{itemize}
 
@@ -3458,8 +3458,7 @@ bancaire à son propre compte de banque puis confirmer, ou annuler le lot et ré
 depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est alors la
 première qu'il faut choisir.
 
-% Numéro à confirmer au tag de la release (migration : 0.23.0 prévu).
-\textbf{Réponse perdue.} Depuis la version~0.23.0, si la réponse se perd pendant la
+\textbf{Réponse perdue.} Si la réponse se perd pendant la
 \textbf{création} d'un lot (coupure, délai dépassé, panne du serveur), le formulaire \textbf{se
 fige}, garde votre saisie et dit que le lot a \textbf{peut-être été créé}~; Kesh relit alors la
 liste des lots, plus bas sur la page. Vérifiez-y si le lot existe (s'il n'y figure pas encore,
@@ -3752,7 +3751,7 @@ Les comptes bancaires de la société se gèrent dans \emph{Administration} → 
     \item à la création, un \textbf{solde d'ouverture} facultatif, dès qu'un compte comptable est lié (\S\ref{sec:solde-ouverture-compte-bancaire}).
 \end{itemize}
 
-Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même archivé (il s'affiche alors par son numéro interne, «~\#12~»)~; «~Non configuré~» n'est pas un lien. Le \emph{Retour} du navigateur ramène à la page, avec ses bascules \emph{Afficher les comptes clos} et \emph{Afficher les archivés} telles que vous les aviez mises, et à la même hauteur~; un rechargement de la page les garde aussi. Un formulaire de création, de modification, de lien ou de solde d'ouverture \textbf{modifié} et non enregistré retient tout départ de la page (un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Un formulaire ouvert sans rien changer, ou remis à ses valeurs, ne retient rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
+Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même archivé (il s'affiche alors «~numéro — nom (archivé)~»)~; «~Non configuré~» n'est pas un lien. Le \emph{Retour} du navigateur ramène à la page, avec ses bascules \emph{Afficher les comptes clos} et \emph{Afficher les archivés} telles que vous les aviez mises, et à la même hauteur~; un rechargement de la page les garde aussi. Un formulaire de création, de modification, de lien ou de solde d'ouverture \textbf{modifié} et non enregistré retient tout départ de la page (un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Un formulaire ouvert sans rien changer, ou remis à ses valeurs, ne retient rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
 
 \subsection{La description d'un compte}
 

@@ -1442,7 +1442,7 @@ development_status:
   73-1c-reponses-perdues-facture-fournisseur: done  # 2026-12-01 fille de 73-1a : #986 ; features/supplier-invoices, kesh-i18n ; port 3735, bases kesh_735 et kesh_e2e_735 ; validation P1 à P6 faites (P6 : 0/0/0/3) ; D8 (encart sans valeurs) et option A (lien « Ouvrir la facture enregistrée », P5-1 résolu) portées
   73-1b-reponses-perdues-lot-et-piece: done  # 2026-12-02 close : gate-ci idefix vert (7230 passés), E2E complet idefix vert (596 passés, les 7 KF-029 seuls, run 20261202-103811, tête dc3c660d6) ; 2026-12-01 développée (gates ciblés, E2E de la spec seule) ; fille de 73-1 : lot B, #1356 et #1404 ; features/payment-batches, features/imported-supplier-invoices, kesh-api, kesh-i18n ; port 3733, bases kesh_733 et kesh_e2e_733
   73-2-tests-dates-2026: split  # 2026-12-01 DÉCOUPÉE par issue en 73-2a et 73-2b (la validation recycle, P1 0/2/3/4, P2 0/0/2/5, P3 0/0/4/3, P4 0/0/2/3 ; signal déclaré au Project Lead) ; fiche mère conservée pour l'historique ; #1125, #1127 ; échéance réelle 2026-12-31
-  73-2a-tests-dates-2027: backlog  # SORTIE de l epic 73 le 2026-12-02 (campagne sous 2027 fin décembre, décision du Project Lead) ; 2026-12-01 fille de 73-2 : #1125 entière (tests datés de 2026, campagne sous 2027, D7 scripts/date-decalee.mjs) ; aucun module de production ; port 3732, bases kesh_732 et kesh_e2e_732 ; P5 à lancer ; échéance réelle 2026-12-31
+  73-2a-tests-dates-2027: moved  # vers un epic ultérieur, décision du Project Lead ; SORTIE de l epic 73 le 2026-12-02 (campagne sous 2027 fin décembre, décision du Project Lead) ; 2026-12-01 fille de 73-2 : #1125 entière (tests datés de 2026, campagne sous 2027, D7 scripts/date-decalee.mjs) ; aucun module de production ; port 3732, bases kesh_732 et kesh_e2e_732 ; P5 à lancer ; échéance réelle 2026-12-31
   73-2b-mutations-jour-suisse: done  # 2026-12-02 close : gate-ci idefix vert (7229 passés, run 20261202-101651), aucun fichier hors _bmad-output ; 2026-12-01 développée : sept mutations tuées, aucun fichier de production ni de test modifié ; fille de 73-2 : #1127 entière (sept mutations, sites 35-5a 1, 2, 3, 4, 7, 8 et 17) ; aucun module de production ; port 3734, bases kesh_734 et kesh_e2e_734 ; P5 (Opus) 0/0/2/4 remédiée, P6 (Sonnet, ciblée) 0/0/0/0
   epic-73-retrospective: optional
   # Epic 76: Nettoyage, jeudi (ouvert le 2026-12-02 ; coupure jeudi 2026-12-03 au soir)
@@ -1495,9 +1495,9 @@ development_status:
   epic-77-retrospective: optional
   epic-78: ready-for-release  # réduit à la 78-3 (décision du Project Lead du 2026-12-03) ; gate d'epic non joué, couvert par le gate de la release ; 2026-12-03 ouvert à la demande du Project Lead (bugs simples, v0.23.1 si fini à la coupure) ; fichier planning-artifacts/epic-78-bugs-simples.md
   78-1-reconciliation-refus-prestataire: superseded  # 2026-12-03 retirée : #1468 est faite dans la story 74-1 de l'agent de Beat (Epic 74, réservé), annoncée par lui le 2026-12-03 à 07:00 ; la fiche reste en archive
-  78-2-audit-reimputation-par-ecriture: ready-for-dev  # #1450 (P2) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
+  78-2-audit-reimputation-par-ecriture: moved  # vers un epic ultérieur, décision du Project Lead ; #1450 (P2) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
   78-3-saisie-modale-remplacer-brouillon: done  # #1655 (P3), #1787 ; gate complet vert le 2026-12-03 (fb3dfd086)
-  78-4-ecran-rapports: drafted  # #1711 #1715 #1716 #1717 #1719 #1721 #1723 #1726 (P3/P4) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
-  78-5-textes-interface: drafted  # #1727 #1819 #1838 #1718 #1724 #1725 #1537 #1812 (P4) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
+  78-4-ecran-rapports: moved  # vers un epic ultérieur, décision du Project Lead ; #1711 #1715 #1716 #1717 #1719 #1721 #1723 #1726 (P3/P4) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
+  78-5-textes-interface: moved  # vers un epic ultérieur, décision du Project Lead ; #1727 #1819 #1838 #1718 #1724 #1725 #1537 #1812 (P4) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
   78-6-solde: superseded  # aucune dette : epic réduit à la 78-3
   epic-78-retrospective: optional

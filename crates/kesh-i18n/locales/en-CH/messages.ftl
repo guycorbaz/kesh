@@ -1835,6 +1835,7 @@ bank-accounts-labels-iban = IBAN
 bank-accounts-labels-journal-account-id = Linked ledger account
 bank-accounts-labels-not-configured = Not configured
 bank-accounts-labels-account-missing = (account not found)
+bank-accounts-labels-account-archived = { $number } — { $name } (archived)
 bank-accounts-labels-empty = No bank accounts configured.
 bank-accounts-labels-empty-hidden = No open bank account. Any closed or archived accounts are hidden: show them with the buttons above.
 bank-accounts-labels-empty-hidden-archived = No bank account to show. Any archived accounts are hidden: show them with “Show archived”.
