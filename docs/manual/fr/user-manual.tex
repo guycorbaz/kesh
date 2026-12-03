@@ -6352,33 +6352,21 @@ Le journal d'audit garde toujours la trace de l'action originale ET de l'action 
 
 \subsection{Ce qui a changé, version par version}\label{sec:evolutions-par-version}
 
-%% Cette annexe se complète à chaque release, et à chaque chapitre réécrit qui retire une mention de version
-%% de son corps (guide de rédaction, point 13). Une entrée par version concernée, de la plus récente à la plus ancienne, quinze versions au plus ;
-%% chaque phrase se vérifie au CHANGELOG.md.
+%% Cette annexe se complète à chaque chapitre réécrit qui retire une mention de version de son corps (guide de
+%% rédaction, point 13), et perd à chaque release la version sortie de la fenêtre des quinze dernières versions.
+%% Une entrée par version concernée, de la plus récente à la plus ancienne ; chaque phrase se vérifie au CHANGELOG.md.
 
 Ce manuel décrit la dernière version de Kesh. Si votre installation est plus ancienne, cette annexe dit ce qui a changé et à partir de quelle version.
 Les chapitres ne citent aucune version : ils disent la règle d'aujourd'hui.
-L'annexe se limite aux quinze dernières versions. Elle se complète au fil de la réécriture des chapitres : seules y figurent, pour l'instant, les versions qu'un chapitre réécrit a cessé de citer. Le détail complet est dans les notes de version publiées sur GitHub.
+L'annexe porte au plus les quinze dernières versions, et seulement celles qu'un chapitre réécrit a cessé de citer. Pour le reste, lisez les notes de version publiées sur GitHub.
 
 \paragraph{Version 0.19.1.}
 Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
 Cela vaut pour le prix d'un article, les frais d'un niveau de rappel, le montant minimal d'une facture et les bornes du filtre des écritures.
-Avant cette version, un montant tapé ainsi était lu comme un franc vingt-cinq, sans avertissement.
+Avant cette version, un prix d'article ou un montant minimal tapé ainsi était lu comme un franc vingt-cinq, sans avertissement.
 Relisez donc vos articles et votre montant minimal. Relisez aussi les factures qui ont repris un tel prix.
 Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
 
-\paragraph{Version 0.15.0.}
-La sauvegarde d'installation, le fichier \texttt{.keshbackup}, emporte désormais les documents.
-Elle contient les documents fournisseur importés et les PDF figés des factures émises.
-Une sauvegarde plus ancienne ne les contient pas.
-Restaurée sur une autre machine, elle laisse ces pièces manquantes.
-Un PDF figé qui manque ne se régénère jamais seul.
-
-\paragraph{Version 0.13.0.}
-Le lettrage arrive : Kesh marque comme soldées entre elles les lignes d'un même compte dont la somme est nulle.
-La mise à jour a lettré les pièces déjà soldées, sans entrée au journal d'audit.
-Les pièces dont toutes les lignes sont en période close sont restées ouvertes, et ne se lettrent pas à la main.
-Un avoir émis avant cette version sur un autre compte que la créance de sa facture n'est pas lettré.
 
 \subsection{Raccourcis clavier}
 
