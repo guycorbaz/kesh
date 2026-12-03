@@ -1,6 +1,6 @@
 # Story 76-6-refus-description : Le refus d'une description de compte bancaire nomme le caractère fautif (#763)
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validations P1 (Sonnet 5.5) et P2 (Opus 5.5) faites le 2026-12-02 ; passe P3 ciblée faite le 2026-12-02 (Sonnet 5.5) : 1 LOW corrigé, `ready-for-dev`. -->
 
@@ -148,3 +148,4 @@ Développement par Sonnet 5.5, le 2026-12-02. Branche `story/76-6-refus-descript
 - 2026-12-02 : développement terminé hors recette visuelle et E2E Playwright ; statut `review`.
 
 - 2026-12-03 : revue de code P1 (Opus 5.5) : 0/0/2/5, remédiée en un lot. M-1 : le manuel (`:248`, `:3225`) et `docs/api-external.md` listent les cinq catégories refusées (contrôle, invisible, mise en page, usage privé, non attribué). M-2 : captures reprises en recette visuelle (voir `kesh-gate-logs/e76/76-6/captures/`) ; gate complet et E2E à la clôture. L-1 : cas `\u{3000}a\u{200B}` et `\u{00A0}a\u{200B}` (position 3), qui tue la mutation « octets au lieu de caractères ». L-2 : test `U+E0100` figé dans le message et « au moins quatre chiffres » dans `api-external.md`. L-3 : nom d'entreprise tiers retiré du manuel, de la fiche et de deux commentaires (`bank_accounts.rs`, `kesh-core/src/text.rs`). L-4 : phrases du manuel reformulées (IBAN, exemple « Épargne »), 25 mots au plus. L-5 : point final retiré du message, des deux E2E. Passe P2 (Sonnet) à lancer.
+- 2026-12-03 : story close. Gate complet joué sur la station (à la place d'idefix, accord du Project Lead) sur `8dd567a33` : gate-ci 7287 passés, 0 échoué ; frontend vert (vitest 6485) ; E2E 622 passés, 7 échecs, tous de la KF-029.
