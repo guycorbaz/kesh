@@ -10,13 +10,18 @@ parties (b) du chapitre réécrit). Décision du Project Lead du 2026-12-02 (D11
 aucun code de production, aucun changement d'API** : un script de test, une garde de test, des images et le manuel.
 Aucune commande lancée pour écrire la fiche, hors lectures.*
 
+*Décisions du Project Lead du 2026-12-03 (inscrites ici, à reporter au fichier d'epic par l'orchestrateur) :
+**(D22) les captures se recadrent sur ce que décrit chaque section** (formulaire, bouton, message), non sur des écrans
+entiers ; un écran entier n'entre que sur décision du Project Lead ; **(D23) aucune mention « depuis la version X »**
+dans le corps du manuel. Dépendance : la 77-1b ne s'appuie pas sur la commande `ci` de la 77-1c (AC3).*
+
 ## Story
 
 En tant qu'utilisateur qui suit une procédure du manuel, je veux voir l'écran ou le bouton dont parle l'étape, afin de
 le reconnaître du premier coup.
 
-En tant que mainteneur, je veux que ces captures se régénèrent seules à chaque release, afin qu'aucune ne montre un écran
-qui a changé.
+En tant que mainteneur, je veux que ces captures se régénèrent par un geste de release (D21) et qu'une capture périmée
+se détecte, afin qu'aucune ne montre un écran qui a changé.
 
 ## Contexte relevé (à `34e48cb25`)
 
@@ -45,6 +50,12 @@ qui a changé.
   la suite E2E ne le lance pas, et le script ne compte pas dans le décompte des échecs attendus. Un lanceur
   `scripts/captures-manuel.sh` le lance contre une installation jetable montée selon `docs/testing.md`, sous
   `scripts/mem-guard.sh`, et écrit dans `docs/manual/fr/screenshots/`.
+  - **Base dédiée** (validation P4, B9) : `_test/reset` vide la base. Le lanceur travaille sur une base
+    `kesh_captures_<clé>`, jamais sur la base de dev partagée ni sur celle d'un autre agent (`CLAUDE.md`) ; il **refuse**
+    de partir si la base de l'installation n'est pas de ce nom, ou si `KESH_TEST_MODE` n'est pas `true`.
+  - **La sonde d'horloge** (B13) vit dans `tests/e2e/`, hors du `testDir` de la configuration des captures : le lanceur la
+    joue par `npx playwright test --config playwright.config.ts tests/e2e/horloge-sonde.spec.ts` (fichier de
+    configuration nommé), puis lance les captures par `playwright.captures.config.ts`.
 - **C2 — Une base déterministe.** Le script part d'une installation vierge : onboarding, `seed-demo`, puis les données
   du chapitre créées **par l'API** (contacts, articles, factures, un règlement, un rappel), avec des valeurs fictives
   fixes et des dates explicites. L'horloge du navigateur est figée (`page.clock`). **Le jour du serveur** se fige par la
@@ -72,7 +83,7 @@ qui a changé.
     `docs/testing.md` (ligne 134) ne l'a rencontré que sous des instants **futurs** (2027), où l'expiration ne mord pas.
     **L'étape 0 tranche, preuve à l'appui**, entre : (i) un instant **postérieur** au jour réel de toute génération
     prévue (`2029-06-15`, déjà nommé à `docs/testing.md` ; les dates visibles des captures sont alors fictives, ce que le
-    guide dit), ou (ii) un instant fixe passé, avec un `KESH_JWT_EXPIRY_MINUTES` de l'installation jetable plus long que
+    guide dit ; **le choix de l'année visible relève du Project Lead**, voir « Questions au Project Lead », B10), ou (ii) un instant fixe passé, avec un `KESH_JWT_EXPIRY_MINUTES` de l'installation jetable plus long que
     toute la génération, pour qu'aucun renouvellement n'ait lieu, et le lanceur borné par `timeout` à cette durée.
     **Preuve exigée avant toute capture** : la sonde du jour, puis une **sonde de session** qui **force le
     renouvellement** — connexion, retrait du seul cookie d'accès (`context.clearCookies({ name: 'kesh_access_token' })`,
@@ -105,26 +116,33 @@ qui a changé.
     prend avant tout envoi.
   - **L'heure qui avance** : toute heure affichée (« Envoyée le … à 10 h 03 ») varie d'une exécution à l'autre ; elle se
     masque comme les dates de MariaDB, et l'agent la liste.
-- **C3 — Thème clair, cadre fixe.** Fenêtre de 1280 × 800, thème clair (Kesh n'a pas de thème sombre). Chaque capture
-  se **recadre sur l'élément utile** (`locator.screenshot()` sur le formulaire, la modale, le bouton ou l'avis), sauf
-  quand la tâche montre un écran entier. **Le facteur d'échelle se choisit par capture** pour tenir la borne de D20 :
-  un écran entier se prend à l'échelle 1 (1280 pixels) ; une capture partielle peut prendre l'échelle 2 si l'élément
-  fait 800 pixels de large au plus (largeur finale ≤ 1600). À l'échelle 2, un écran entier ferait 2560 pixels et G28 le
-  refuserait. Le manifeste (C4) porte l'échelle de chaque capture.
+- **C3 — Thème clair, cadre fixe, capture recadrée** (D22). Fenêtre de 1280 × 800, thème clair (Kesh n'a pas de thème
+  sombre). **Chaque capture se recadre sur l'élément que décrit la section** (le formulaire, la modale, le bouton, l'avis,
+  le message) par `locator.screenshot()` : **le recadrage est obligatoire**. Une capture de l'écran entier
+  (`page.screenshot()`) n'entre pas ; elle n'entre que sur **décision du Project Lead**, inscrite au Change Log de la
+  story de chapitre (validation P4, B1). **Le facteur d'échelle se choisit par capture** pour tenir la borne de D20 : une
+  capture peut prendre l'échelle 2 si l'élément fait 800 pixels de large au plus (largeur finale ≤ 1600) ; sinon
+  l'échelle 1. Le manifeste (C4) porte l'échelle de chaque capture.
   - **Forme technique** (validation P2) : le facteur d'échelle de Playwright (`deviceScaleFactor`) se règle **par
     contexte**, non par capture. Le script ouvre un contexte par échelle du manifeste (1 et 2), ou prend l'échelle 1 dans
-    un contexte à 2 par `screenshot({ scale: 'css' })` ; il connecte chaque contexte à part (cookie de session). « Écran
-    entier » veut dire **la fenêtre** de 1280 × 800 (`page.screenshot()` sans `fullPage`), non la page défilée ; un
-    écran plus haut se prend par l'élément. Le script **mesure la largeur finale avant d'écrire** (`boundingBox().width ×
-    échelle ≤ 1600`) et s'arrête en nommant la capture, au lieu de laisser G28 rougir plus tard.
+    un contexte à 2 par `screenshot({ scale: 'css' })` ; il connecte chaque contexte à part (cookie de session). Le script
+    **mesure la largeur finale avant d'écrire** (`boundingBox().width × échelle ≤ 1600`) et s'arrête en nommant la
+    capture, au lieu de laisser G28 rougir plus tard.
   - **Le poids** : à l'échelle 2, un PNG sans perte peut dépasser la borne de C5 (200 000 octets). Aucune quantification
     n'entre sans décision du Project Lead : la capture qui dépasse passe à l'échelle 1 (manifeste) ou se recadre plus
     serré, et le lanceur dit laquelle.
 - **C4 — Un manifeste.** Les captures se déclarent dans **un fichier de données**, `docs/manual/captures.json` (nom du
-  fichier, langue, route, élément recadré, échelle, étiquette de la section du manuel), **lu à la fois** par le script
+  fichier, langue, route, **élément recadré (obligatoire, D22)**, échelle, étiquette de la section du manuel), **lu à la fois** par le script
   de capture (import JSON en TypeScript) et par G28 (`serde_json`, déjà dépendance de `kesh-api`). Une table écrite en
   TypeScript obligerait la garde Rust à analyser du TypeScript : une seule source, un seul format. Le nom du fichier
   égale celui de l'appel `\keshscreenshot`. Une capture neuve s'ajoute au manifeste et au manuel dans le même commit.
+  - **Les sélecteurs** (validation P4, B7) : l'élément se désigne par **rôle** (`getByRole`) ou par un **`data-testid`
+    déjà présent** dans `frontend/src` ; jamais par un texte français (il casserait la génération des autres langues, D11).
+    Un élément qui n'offre aucune prise ne se corrige pas ici (aucun code de production, aucun `data-testid` ajouté) : il
+    s'ouvre en CR (`enhancement`), et la capture reste en attente avec sa raison.
+  - **Le tampon de génération** (B2) : le lanceur écrit dans `docs/manual/captures.stamp.json` la **version de Kesh** (celle
+    du binaire qui a servi) et le **commit** de la génération. G28 refuse un tampon dont la version est antérieure à
+    `\keshVersion` (`kesh-style.sty`).
 - **C5 — Le poids borné.** Chaque PNG : largeur de 1600 pixels au plus, poids de 200 Ko au plus (décision du Project
   Lead du 2026-12-02, D20). **« Ko » vaut 1 000 octets** (validation P2) : la garde G28 compare à **200 000 octets**,
   et le lanceur aussi ; le PNG existant le plus lourd pèse 174 299 octets. Le script compresse sans perte avec ce que la station porte déjà ; rien ne s'installe sans le Project Lead.
@@ -135,13 +153,17 @@ qui a changé.
     `-define png:exclude-chunks=date,time`, sans quoi AC1 (images identiques à l'octet) ne tient pas.
   - **Les 23 PNG existants** tiennent déjà dans les bornes (le plus large : 1600 pixels ; le plus lourd : 170 Ko,
     `md-comptes-propres.png`) et sont tous appelés par le manuel : G28 ne rougit pas sur eux à sa pose.
-- **C6 — La macro devient commune et accepte une largeur.** `\keshscreenshot[largeur]{fichier}{légende}` passe dans
+- **C6 — La macro devient commune et accepte une largeur.** `\keshscreenshot[largeur]{fichier}{légende}` (**forme non flottante**, B6 : `center` et `\captionof{figure}`, ou `[H]` ;
+  l'actuel `figure[htbp]` pourrait renvoyer à la page suivante une capture recadrée qui doit suivre son étape, et échoue
+  dans un encadré `tcolorbox` : « Not in outer par mode ») passe dans
   `docs/manual/shared/kesh-style.sty` (le manuel d'administration pourra s'en servir) ; largeur par défaut 0,85 du texte,
   plus petite pour une capture partielle. Le chemin reste relatif au manuel (`screenshots/` de sa langue) : les autres
   locales se généreront plus tard par le même script (D11), dans `docs/manual/<langue>/screenshots/`. La macro ne
   repose plus sur le `\graphicspath` du préambule du manuel utilisateur (que le manuel d'administration n'a pas) :
   elle nomme `screenshots/#1` et `screenshots/_placeholder` elle-même, chemins relatifs au dossier de compilation
-  (`cd fr/` de la règle `%.pdf` du `Makefile`).
+  (`cd fr/` de la règle `%.pdf` du `Makefile`). **Le `Makefile`** (B8) : la règle `%.pdf` ne dépend pas de
+  `screenshots/*.png` ; une ligne de dépendance de `fr/user-manual.pdf` sur les PNG fait qu'un PNG régénéré reconstruit le
+  PDF.
 - **C7 — La garde G28** dans `crates/kesh-api/tests/textes_coherents.rs` (fichier de test seul), adossée comme les autres
   à une assertion positive (fichier lu, au moins N appels trouvés) :
   1. chaque appel `\keshscreenshot` des manuels français a son fichier dans `screenshots/`, **sauf** une liste fermée
@@ -149,7 +171,8 @@ qui a changé.
      décroître, et un fichier présent qui y figure encore est une erreur ;
   2. chaque PNG de `screenshots/` (hors `_placeholder.png`) est appelé par un manuel ;
   3. chaque PNG est soit au manifeste du script (C4), soit dans une liste fermée « faites à la main, à régénérer » (les
-     23 actuelles), qui ne fait que décroître ;
+     23 actuelles), qui ne fait que décroître ; **chaque story de chapitre régénère celles de son chapitre, recadrées (D22),
+     et les retire de la liste** (B12 : `dashboard.png`, par exemple, est un écran entier) ;
   4. chaque PNG respecte les bornes de C5 (largeur lue dans l'en-tête PNG, poids du fichier : 200 000 octets au plus) ;
   5. **le manifeste est cohérent** (validation P2 : sans cette branche, une entrée sans fichier, un doublon ou une
      échelle fausse ne rougissaient nulle part) : le JSON se lit et porte au moins N entrées (assertion positive) ;
@@ -158,7 +181,8 @@ qui a changé.
      dans la liste « faites à la main »** (une capture générée en sort) ; chaque **étiquette de section** nommée existe
      comme `\label{…}` dans un manuel de `manuels_fr()` ; chaque nom du manifeste est appelé par un manuel ; chaque
      **langue** vaut `fr` tant que la garde ne lit que `docs/manual/fr/` (validation P3 : une entrée `de` ne serait
-     contrôlée nulle part).
+     contrôlée nulle part) ; **chaque entrée porte un champ `element` non vide** (D22, B1) ; **le tampon de génération**
+     (C4) existe et sa version n'est pas antérieure à `\keshVersion` (B2).
 
   Elle se déclare dans la table des gardes en tête du fichier (le numéro G28 est libre : `grep -rn G28 crates/` ne rend
   rien à `34e48cb25`). Chaque branche de refus a sa sonde sur des données fabriquées, et chacune a été vue rouge.
@@ -166,7 +190,8 @@ qui a changé.
   **Lecture précise** (validation P1) :
   - un appel se reconnaît sur le source brut, **hors commentaire** (`%` non échappé avant lui sur la ligne), avec ou
     sans largeur facultative (`\keshscreenshot[0.6]{f.png}{…}`, C6) ; la définition de la macro dans `kesh-style.sty`
-    n'est pas un appel ; les fichiers lus sont ceux de `manuels_fr()` (le glossaire inclus n'appelle aucune capture) ;
+    n'est pas un appel ; les fichiers lus sont ceux de `manuels_fr()` (le glossaire reste dans l'annexe du manuel utilisateur : aucun fragment
+    inclus, B11) ;
   - `_placeholder.png` n'est ni un appel ni une capture ;
   - « la liste ne fait que décroître » ne se prouve pas sans l'historique : chaque liste fermée est **épinglée par son
     effectif** (`assert_eq!(EN_ATTENTE.len(), N)`, `assert_eq!(FAITES_A_LA_MAIN.len(), 23)`), si bien qu'une entrée
@@ -180,7 +205,9 @@ qui a changé.
 
 - **AC1** — `scripts/captures-manuel.sh` monte ou vérifie l'installation jetable, lance le script de capture et écrit
   les PNG du manifeste ; deux exécutions successives donnent des images **identiques à l'octet**, ou les différences sont
-  expliquées (anticrénelage) et bornées ; la preuve va au Dev Agent Record. Le lanceur joue d'abord la sonde
+  expliquées (anticrénelage) et bornées ; la preuve va au Dev Agent Record. **Détecteur d'écart** (B2) : après régénération, `git status --porcelain
+  docs/manual/fr/screenshots` est vide quand rien n'a changé à l'écran ; un PNG qui diffère signale un écran modifié. Le
+  lanceur écrit le tampon de génération (C4). Le lanceur joue d'abord la sonde
   d'horloge avec `KESH_SONDE_JOUR_ATTENDU` (C2) et s'arrête sans écrire d'image si elle rougit ; la preuve de ce rouge
   (instant volontairement faux) va au Dev Agent Record. Il suit l'ordre des étapes de C2 (sonde du jour, `reset`,
   onboarding, **sonde de session**, `seed-demo`, données). La sonde de session force le renouvellement (cookie d'accès
@@ -188,31 +215,38 @@ qui a changé.
   au Dev Agent Record — ou, si l'étape 0 retient l'option (ii), la durée mesurée de la génération contre
   `KESH_JWT_EXPIRY_MINUTES`.
 - **AC2** — Les captures du chapitre pilote existent et sont générées : au moins `facture-nouvelle.png`,
-  `facture-envoi-email.png`, `facture-echeancier.png`, `rappels-liste.png`, et une capture par tâche de la partie (b)
-  des sections réécrites par la 77-1a, **de préférence partielle** (D11). `facture-qrbill.png` (un PDF) se rend depuis
+  `facture-envoi-email.png`, `facture-echeancier.png`, `rappels-liste.png`, et les captures de la **liste fermée** inscrite à l'étape 0 (une proposition est dans « Questions au Project Lead », B5),
+  **toutes recadrées** (D22). `facture-qrbill.png` (un PDF) se rend depuis
   le PDF que Kesh produit pour la facture de démonstration, ou reste en attente avec sa raison (choix à l'étape 0).
 - **AC3** — Chaque capture est placée dans la partie (b) de sa section, avec une légende qui suit le guide de rédaction
   (`docs/manual/guide-de-redaction.md`, livré par la 77-1a) ; aucune capture n'est en partie (a) ou (c), ce que la
-  commande `structure` du script de la 77-1a contrôle, et `langage-clair.py ci` reste vert (la légende est mesurée).
+  commande `structure` du script de la 77-1a contrôle, et la légende est mesurée par le script de la 77-1a : `python3 -I scripts/langage-clair.py structure` puis `mesure`
+  avec `--label sec:facturation` restent verts (B4 : la commande `ci` n'existe qu'à la 77-1c, la 77-1b n'en dépend pas).
 - **AC4** — La macro est dans `kesh-style.sty` avec sa largeur facultative ; `make user`, `make admin` et
   `make brochure` compilent ; les appels existants (48 à `34e48cb25`, recomptés sur le manuel réécrit par la 77-1a)
-  rendent comme avant, hors ceux que la story remplace.
+  rendent comme avant, hors ceux que la story remplace. **Un appel à l'intérieur d'un `keshetapes`** est compilé, et le PDF
+  aplati relu : la capture suit son étape (B6).
 - **AC5** — G28 (C7) est verte, et chacune de ses branches a été vue rouge (capture retirée, PNG orphelin, PNG hors
   manifeste et hors liste, PNG trop large ou trop lourd, et les sept refus du manifeste de C7 : manifeste illisible ou
   sous son effectif, entrée sans fichier, doublon, échelle hors de {1, 2}, nom à la fois au manifeste et dans la liste
-  « à la main », étiquette inexistante, nom du manifeste qu'aucun manuel n'appelle, langue autre que `fr`), consigné.
+  « à la main », étiquette inexistante, nom du manifeste qu'aucun manuel n'appelle, langue autre que `fr`) **et les deux refus neufs : entrée sans `element` (D22), tampon périmé (B2)**, consigné.
 - **AC6** — Aucune donnée réelle : sociétés, personnes, IBAN et montants fictifs ; IBAN et QR-IBAN de test.
 - **AC7** — Le poids du PDF du manuel utilisateur avant et après est relevé ; s'il croît de plus de 1 Mo, l'agent le
   dit et propose une borne plus basse.
-- **AC8** — Le guide de rédaction reçoit la procédure : comment ajouter une capture (manifeste, appel, régénération).
-- **AC9** — `docs/manual/README.md` dit comment régénérer les captures. La régénération entre dans la liste des gestes de
+- **AC8** — Le guide de rédaction reçoit la procédure : comment ajouter une capture (manifeste, appel, régénération), et son
+  §7 est mis à jour : **capture recadrée, écran entier seulement sur décision du Project Lead** (D22).
+- **AC9** — `docs/manual/README.md` dit comment régénérer les captures, **pas à pas** (B3) : sur la branche
+  `release/AAAA-MM-JJ`, après l'intégration des epics, lancer `scripts/captures-manuel.sh`, contrôler `git status
+  --porcelain docs/manual/fr/screenshots` et le tampon (B2), **commiter les PNG dans la branche de release**, puis
+  `make fr` pour le PDF. La régénération entre dans la liste des gestes de
   chaque release (D21), mais `CLAUDE.md` ne se modifie pas ici : l'orchestrateur l'y écrit (D18).
 - **AC10** — Recette (hors du dépôt, `kesh-gate-logs/e77/77-1b/`) : les pages du chapitre avec leurs captures, et la
   sortie du lanceur.
 
 ## Tâches
 
-- [ ] **Étape 0** : relire la fiche au code ; vérifier le montage jetable (`docs/testing.md`) ; jouer la recette de l'horloge
+- [ ] **Étape 0** : **inscrire la liste fermée des captures** (fichier, étiquette, élément) une fois arbitrée par le Project
+  Lead (B5, B10) ; relire la fiche au code ; vérifier le montage jetable (`docs/testing.md`) ; jouer la recette de l'horloge
   décalée sur l'installation jetable (C2) ; choisir le rendu de `facture-qrbill.png`.
 - [ ] T1 — La garde G28 et ses sondes, rouges d'abord (AC5). Commit.
 - [ ] T2 — La macro commune (AC4). Commit.
@@ -389,6 +423,62 @@ celle de session le montreront à l'étape 0.
 **Statut** : la passe rend 1 MEDIUM ; la fiche reste `drafted`. Une passe P4 (Sonnet), en contexte frais, est à lancer
 sur ce commit, après celle de la 77-1a.
 
+## Questions au Project Lead
+
+Trois points que la validation P4 ne tranche pas ; chacun avec la recommandation de l'orchestrateur.
+
+- **B10 — L'année visible des captures.** L'option (i) de C2 fixe l'instant au 2029-06-15 : des dates de 2029 paraissent
+  au manuel. *Recommandation* : une année plausible et neutre, l'année courante plus un, fixée une fois pour toutes, pour
+  que les captures ne changent pas à chaque release.
+- **B5 — La liste fermée des captures du pilote** (fichier, étiquette de section, élément). *Recommandation* : une capture
+  par étape de tâche qui montre un contrôle à l'écran, aucune pour les parties « Rien à faire ». **Proposition**, écrite
+  d'après les parties (b) du chapitre à `34e48cb25` (37 parties (b), 12 `keshetapes`, 4 « Rien à faire » ; à recompter sur
+  le chapitre réécrit par la 77-1a) :
+
+  | Fichier | Étiquette de section | Élément recadré |
+  |---|---|---|
+  | `facture-nouvelle.png` | section de la création d'une facture | formulaire de la facture (rôle `form`) |
+  | `facture-envoi-email.png` | section de l'envoi par e-mail | fenêtre d'envoi (rôle `dialog`) |
+  | `facture-echeancier.png` | section de l'échéancier | tableau de l'échéancier (rôle `table`) |
+  | `rappels-liste.png` | section des rappels | liste des rappels (rôle `table`) |
+  | `facture-qrbill.png` | section de la QR-facture | volet de paiement rendu depuis le PDF, ou reste en attente (étape 0) |
+
+  Les étiquettes exactes se relèvent sur le chapitre réécrit ; les captures des autres tâches suivent la
+  recommandation (une par étape qui montre un contrôle) et s'ajoutent au tableau à l'étape 0, une fois arbitrées.
+
+## Validation P4
+
+*Passe P4 du 2026-12-03 (`bmad-create-story validate`, adversariale, complète), **Opus 5.5**, contexte frais, sur la fiche
+à `e408285dc` ; base du code : `34e48cb25`. Rapport : `kesh-gate-logs/e77/77-1b-1c-validation.md`. Lectures en lecture
+seule ; aucune capture, aucune compilation, aucun gate.*
+
+**Décompte : 2 HIGH (B1, B2), 5 MEDIUM (B3 à B7), 6 LOW (B8 à B13) — 13 findings.** B1 à B4, B6 à B9, B11 à B13
+corrigés dans la fiche ; **B5 et B10 renvoyés au Project Lead** (« Questions au Project Lead »).
+
+| # | Sév. | Constat | Traitement |
+|---|---|---|---|
+| B1 | HIGH | Le recadrage n'était pas imposé (C3 admettait l'écran entier ; AC2 « de préférence partielle ») ; décision du 2026-12-03 non inscrite. | D22, C3, C4 (`element` obligatoire), C7 (branche), AC2, AC5, AC8 |
+| B2 | HIGH | Rien ne détecte une capture périmée ; « seules » contredit D21. | Tampon de génération (C4), G28 (C7), détecteur `git status` (AC1), story |
+| B3 | MEDIUM | Régénération à la release non décrite. | AC9 (pas à pas) |
+| B4 | MEDIUM | AC3 exigeait `ci`, qui n'existe qu'à la 77-1c. | AC3 : `structure` et `mesure` |
+| B5 | MEDIUM | AC2 non vérifiable : effectif des captures non dit. | Question au Project Lead (proposition) |
+| B6 | MEDIUM | La macro reste un flottant. | C6 (non flottante), AC4 |
+| B7 | MEDIUM | Aucune stratégie de sélecteurs. | C4 (rôle, `data-testid` existant, CR sinon) |
+| B8 | LOW | `Makefile` sans dépendance aux PNG. | C6 |
+| B9 | LOW | `_test/reset` sans base dédiée. | C1 (`kesh_captures_<clé>`, refus) |
+| B10 | LOW | Année visible laissée à l'agent. | Question au Project Lead |
+| B11 | LOW | « glossaire inclus » : aucun fragment. | C7 |
+| B12 | LOW | 23 PNG à la main non recadrés. | C7 |
+| B13 | LOW | Sonde hors du `testDir` des captures. | C1 |
+
+**Modèle** : cette P4 a tourné sur Opus comme la P3, contrairement à la règle d'alternance ; la P5 ira à Sonnet.
+
+**Axes non exercés** (déclarés par la passe) : aucune compilation LaTeX ni lecture du PDF aplati (tenue de la macro non
+flottante, `Overfull`) ; aucune capture prise ni recette d'horloge jouée ; les 25 `% TODO capture` hors du pilote non
+examinés un par un.
+
+**Statut** : la passe rend 2 HIGH ; la fiche reste `drafted`. Une passe P5 (Sonnet, contexte frais) est à lancer.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -410,3 +500,10 @@ sur ce commit, après celle de la 77-1a.
 - 2026-12-02 — validation P3 (Opus 5.5, contexte frais) : 0 HIGH, 1 MEDIUM, 2 LOW, corrigés dans la fiche (C2, C7, AC1,
   AC5). Tendance : 8, 5, 3 ; MEDIUM : 5, 3, 1. Signal de recyclage présent mais en recul (Z1 né de la correction Y1), à
   déclarer au Project Lead. Aucun reclassement. Statut maintenu `drafted` : P4 sur Sonnet à lancer.
+- 2026-12-03 — décisions du Project Lead du 2026-12-03 inscrites : D22 (captures recadrées sur ce que décrit la section,
+  écran entier sur décision seulement) et D23 (aucune mention « depuis la version X » dans le corps du manuel).
+- 2026-12-03 — validation P4 (Opus 5.5, contexte frais) : 2 HIGH, 6 LOW, 5 MEDIUM (13 findings), corrigés dans la fiche
+  (C1, C3, C4, C6, C7, AC1 à AC5, AC8, AC9, tâches) sauf B5 et B10, posés au Project Lead (« Questions au Project Lead »,
+  avec recommandation). Tendance : 8, 5, 3, 13 ; MEDIUM : 5, 3, 1, 5 ; la hausse vient de la décision du 2026-12-03, non
+  des corrections précédentes. **P4 jouée sur Opus comme la P3, contrairement à la règle d'alternance ; la P5 ira à
+  Sonnet.** Statut maintenu `drafted`.
