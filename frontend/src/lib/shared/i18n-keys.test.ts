@@ -1383,7 +1383,12 @@ const ATTENDU = {
 	// Story 75-2 (#1354, 2026-12-02 ; relevé par la garde, « expected 4093 to be 4090 ») — l'avis d'issue inconnue
 	// de la création d'une facture client, trois sites `i18nMsg` de `InvoiceForm.svelte` (`invoice-form-unknown-outcome`,
 	// `-link`, `invoice-form-resume-entry`) : +3 = **4093**.
-	sitesTotal: 4126,
+	// Fusion de la story 75-3 (#1357) dans epic/75-corrections-jeudi (2026-12-03) : les deux côtés gardés ;
+	// 4126 (epic, 75-4 et 75-2) + 6 (story 75-3, 4090 → 4096) = **4132**, à confirmer par la garde.
+	// Story 75-3 (#1357, 2026-12-02) : la fiche d'une facture dit l'issue inconnue d'un avoir : 4 avis + « Relire »
+	// (clé existante, nouveau site) = +5 ; 4090 → **4095**, relevé par la garde.
+	// Remédiation de la revue (M-1) : « Relecture en cours… » = +1 ; 4095 → **4096**.
+	sitesTotal: 4132,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
