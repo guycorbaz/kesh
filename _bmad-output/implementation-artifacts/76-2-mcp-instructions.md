@@ -1,6 +1,6 @@
 # Story 76-2-mcp-instructions : Le texte `instructions` du serveur MCP ne dit plus « en lecture seule » (#803)
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation à venir. -->
 
@@ -147,3 +147,4 @@ Développeur : Sonnet 5.5, 2026-12-03. Branche reprise sur `origin/main` (v0.23.
 - 2026-12-03 : revue de code P1 (Opus) 0/0/0/4. L1 (ligne de 103 caractères dans le littéral de `mcp_transport_e2e.rs`) et L3 (manuel : « un outil de lecture rend ») corrigés par l'orchestrateur ; L2 (« en outre » rattache `proposer_prompt` aux outils qui lisent) laissé en l'état : le texte suit l'AC1 mot pour mot, validé en trois passes, et rien n'y est faux sur ce qui s'écrit ; L4 (conflit de `sprint-status.yaml` avec l'epic) se résout à la fusion en gardant les deux côtés.
 - 2026-12-03 : passe ciblée (Haiku) sur 53ca60397, 0/0/1/0 : « outil de lecture » ambigu (`kesh_lire_envoi` en est un et ne rend pas cette formule) → « outil de données », le terme de la consigne `INSTRUCTIONS` ; corrigé par l'orchestrateur. Littéral du test vérifié identique (769 caractères) et `initialize_ping_prompts` rejoué vert.
 - 2026-12-03 : passe ciblée (Sonnet) sur a3cbb0446, 0/0/0/2 : « outil de données » n'apparaît nulle part ailleurs dans le manuel, qui dit « outil de lecture » (l. 3813 pose l'exception de `kesh_lire_envoi`). Phrase réécrite par l'orchestrateur : « un outil de lecture, hors `kesh_lire_envoi`, rend… » (texte seul, vérifié par grep, sans passe de plus selon la règle des LOW de texte). **Boucle de revue close** : P1 Opus 0/0/0/4 → ciblée Haiku 0/0/1/0 → ciblée Sonnet 0/0/0/2.
+- 2026-12-03 : story close. Gate complet sur idefix vert sur `3ee1b5c7d` (run 20261203-031124 : gate-ci 7322 passés, 0 échoué ; E2E 622 passés, 7 échecs, tous de la KF-029).
