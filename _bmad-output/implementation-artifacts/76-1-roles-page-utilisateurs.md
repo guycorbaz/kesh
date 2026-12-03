@@ -1,6 +1,6 @@
 # Story 76-1-roles-page-utilisateurs : La page Utilisateurs affiche le rôle dans la langue de l'interface (#1818)
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation à venir. -->
 
@@ -159,3 +159,4 @@ Passe 3, **ciblée** (une lentille : libellés de rôle calculés au rendu, jama
 - **P3-L1 (LOW, remédié)** : la fiche gardait le module, mais non la page : une constante du `<script>` de la page (`const options = ROLE_OPTIONS.map(… roleLabel …)`) rejouerait M6. Phrase ajoutée à D1-bis.
 
 **Axes exercés** : constantes à l'import (D1-bis, AC3, tests, mutations) ; test 1 contre M6 ; coque et branche absente ; repli jsdom ; cohérence d'AC3, du test 1 et de M2 avec la remédiation. **Non exercés** : exécution des tests ; ouverture réelle de bits-ui en jsdom ; code, catalogues et manuel (relus à la P2, non touchés par le commit de remédiation).
+- 2026-12-03 : story close. Gate complet sur idefix vert sur `fbd8a80c3` (run 20261203-012923 : gate-ci 7321 passés, 0 échoué ; E2E 622 passés, 7 échecs, tous de la KF-029).
