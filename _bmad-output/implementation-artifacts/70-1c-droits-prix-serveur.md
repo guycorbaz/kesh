@@ -1,6 +1,6 @@
 # Story 70-1c : droits sur les prix d'un article — le serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-03) — réserves DP19 et DP20 levées le 2026-12-03 (section « Décisions du Project Lead ») ; **Q4, Q5 et Q6 restent en attente du Project Lead**
+Status: ready-for-dev (validation terminée le 2026-12-03) — réserves DP19 à DP23 levées le 2026-12-03 (section « Décisions du Project Lead ») ; plus aucune question en attente
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — décision **DP18** du Project Lead
 (2026-12-03). Issue : **#1832** (historique daté des prix), au service de **#223**.
@@ -34,7 +34,7 @@ refus d'**état** de l'article, que l'Administrateur subit aussi, donne 409. Les
 
 ## Décisions du Project Lead (2026-12-03)
 
-Les réserves de la rédaction sont levées : les questions Q1 à Q3 de la validation P1 sont tranchées.
+Les réserves de la rédaction sont levées : les questions Q1 à Q6 de la validation sont tranchées (Q1 à Q3 le 2026-12-03, Q4 à Q6 le soir du 2026-12-03).
 
 - **DP19 (ex-Q1) — une clé d'API agit comme un comptable, jamais comme un administrateur**, même créée par un
   administrateur (F2). C'est la règle du code ailleurs (`require_not_pat`, D6 de la 22-4a ; `reassign_project_handler`),
@@ -47,23 +47,13 @@ Les réserves de la rédaction sont levées : les questions Q1 à Q3 de la valid
   change pas) ; le lendemain, le verrou joue. Ce défaut connu est tracé : issue **#1855** (P4).
 - **Q3 (borne de l'epic)** — tranchée par le découpage de l'Epic 70 du 2026-12-03 : « prix datés » (70-1a, 1c, 1b-1,
   1b-2, 70-5) reste l'Epic 70 ; les factures récurrentes passent à l'Epic 80 (voir le fichier d'epic).
-
-## Questions au Project Lead
-
-- **Q4 — le classement du changement du `PUT` pour un client de la 0.23.x.** Un geste qui réussissait (remplacer le
-  prix du jour par `PUT /products/{id}`, pour un comptable ou une clé) devient 403. DP18 à DP20 tranchent les droits,
-  non ce classement (§ *Versions de l'API*). **Recommandation de l'orchestrateur** : « correction d'un comportement
-  contraire au contrat », annoncée ⚠️ en tête des notes de version, release `b`, **sans `/api/v2`** (la route des
-  prix de la 70-1a n'est pas publiée, le `PUT` est le seul geste de la 0.23.x touché, la production n'a qu'un
-  utilisateur humain). La fiche est rédigée selon cette recommandation, **sous réserve** de la réponse.
-- **Q5 — l'atomicité du `PUT` (F4).** Un `PUT` refusé pour le prix du jour n'enregistre rien, ni le nom ni les autres
-  champs. L'alternative : écrire les autres champs et refuser seulement le prix. Le choix change ce que voit un
-  comptable qui renomme et change le prix en un seul geste ; il n'est pas dans DP18 à DP20. **Recommandation de
-  l'orchestrateur** : **garder l'atomicité** (un refus n'écrit rien, comportement simple à énoncer et à tester), **sous
-  réserve** de la réponse.
-- **Q6 — le couplage de release 70-1c / 70-1b-1** (T0 a). La 70-1c ne sort pas sans la 70-1b-1 : sans l'écran, un
-  comptable verrait un 403 non géré. Cela engage le calendrier, donc l'ordre des releases du Project Lead.
-  **Recommandation de l'orchestrateur** : **garder le couplage** (même release), **sous réserve** de la réponse.
+- **DP21 (ex-Q4) — le changement du `PUT` est une simple correction**, annoncée ⚠️ en tête des notes de version, release
+  `b` (la migration de la 70-1a), **sans `/api/v2`** (§ *Versions de l'API* : correction d'un comportement contraire au
+  contrat que DP18 pose). La route des prix de la 70-1a n'est pas publiée ; le `PUT` est le seul geste de la 0.23.x touché.
+- **DP22 (ex-Q5) — le `PUT` est atomique** (F4) : un refus du `PUT` pour le prix du jour **n'enregistre rien**, ni le
+  nom ni les autres champs ni la `version`.
+- **DP23 (ex-Q6) — la 70-1c part dans la même release que la 70-1b-1** : sans l'écran, un comptable verrait un 403 non
+  géré (T0 a).
 
 ## Modules touchés
 
@@ -153,8 +143,7 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
     créé un jour antérieur et qui porte déjà une entrée du jour, reçoit 403 `PRODUCT_PRICE_TODAY_LOCKED`. Ce n'est **pas un
     simple ajout de code d'erreur** : le geste « remplacer le prix du jour » réussissait ; il est désormais refusé. Le
     changement est annoncé **⚠️ en tête des notes de version** (la release est `b` de toute façon, par la migration de la
-    70-1a), écrit au manuel (AC-8) et couvert par la matrice (AC-2). **Classement (Q4, sous réserve du Project
-    Lead)** : correction d'un comportement contraire au contrat que DP18 pose, annoncée ⚠️ en tête, `b`, sans nouvelle
+    70-1a), écrit au manuel (AC-8) et couvert par la matrice (AC-2). **Classement (DP21, décision du Project Lead)** : correction d'un comportement contraire au contrat que DP18 pose, annoncée ⚠️ en tête, `b`, sans nouvelle
     version de l'API (§ *Versions de l'API*). Le contrat publié de la 0.23.0 laissait pourtant ce geste libre : le
     classement est une décision, non un constat.
 - **F5 — l'ordre des contrôles, écrit et testé** (le premier qui échoue répond), pour **chaque** geste :
@@ -495,3 +484,4 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   paragraphe du manuel) ; L5 (F3 : critère du code et ordre de F5) ; L6 (epic l. 58-62, exception de DP20) ; L7 (Q5
   atomicité du `PUT`, Q6 couplage de release, recommandations : les garder, sous réserve) ; L8 (motif à F5).
 - 2026-12-03 — Passe ciblée P5 (Haiku) sur `33c529bb7` : 0/0/0/3 (L5 partiel : critère du 403 borné aux états que F5 juge avant le droit ; décompte « trois gestes » / « les quatre » incohérent ; #1855 étiquetée `enhancement`, choix assumé : limite d'une règle décidée, aucun montant faux). Les trois LOW, texte seul, corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus. **Boucle de validation terminée** : P1 Opus 0/2/7/10 → P2 Sonnet 0/1/4/9 → P3 Opus 0/1/1/9 → P4 Sonnet 0/0/0/8 → P5 ciblée Haiku 0/0/0/3. Restent ouvertes au Project Lead : Q4, Q5, Q6 (réserves, sans effet sur la validation).
+- 2026-12-03 (soir) — décisions du Project Lead : Q4 à Q6 tranchées, écrites en DP21 (simple correction annoncée ⚠️, sans `/api/v2`), DP22 (le `PUT` refusé n'enregistre rien) et DP23 (70-1c et 70-1b-1 dans la même release) ; section « Questions au Project Lead » retirée, réserves levées, plus aucune question en attente ; statut `ready-for-dev`. Aucune règle de la fiche ne change : les recommandations sont devenues des décisions.
