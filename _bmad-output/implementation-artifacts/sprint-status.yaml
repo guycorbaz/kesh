@@ -1440,7 +1440,7 @@ development_status:
   70-1a-prix-dates-serveur: done  # 2026-12-02 développée (voie 2), gate-ci et E2E à l'orchestrateur ; fiche validée (P1 à P4, P4 sans finding au-dessus de LOW) ; #1832 : la migration (product_prices, product_type), règle du prix à une date, dépôt, import, routes
   70-1b-prix-dates-ecrans: split  # 2026-12-03 découpée (signal de splitting de la validation P3, décision du Project Lead : pas de fusion sur 409, verrou renvoyé à #1821) en 70-1b-1 et 70-1b-2 ; #1832
   70-1b-1-fiche-article-prix-dates: drafted  # 2026-12-03 née du découpage de la 70-1b ; fiche de l'article (type, prix datés, droits, #881, #1371 par refus simple, 32 tables) ; validation P1 à venir ; #1832
-  70-1b-2-facture-prix-dates: drafted  # 2026-12-03 née du découpage de la 70-1b ; sélecteur « prix au <date> » et avis au changement de date (DP6) ; indépendante de la 70-1b-1 ; validation P1 à venir ; #1832
+  70-1b-2-facture-prix-dates: drafted  # 2026-12-03 née du découpage de la 70-1b ; sélecteur « prix au <date> » et bouton « Prix du catalogue à cette date » (DP17, remplace l'avis de DP6, 2026-12-03) ; indépendante de la 70-1b-1 ; P1 et P2 faites, recyclage déclaré, fiche réécrite ; validation P3 à venir ; #1832
   70-2-contrats-recurrents: backlog  # #223
   70-3-lot-de-la-periode: backlog  # #223
   70-4-rapprochement-ordres-permanents: backlog
