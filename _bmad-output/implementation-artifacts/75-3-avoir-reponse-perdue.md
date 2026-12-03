@@ -1,6 +1,6 @@
 # Story 75-3 : Avoir — une réponse perdue ne se rejoue pas à l'aveugle (#1357)
 
-Status: review
+Status: done
 
 <!-- Fiche rédigée le 2026-12-02 (Sonnet 5.5, `bmad-create-story`), worktree `/home/gcorbaz/devel/kesh-75-3`, branche `story/75-3-avoir-reponse-perdue`, partie de `epic/75-corrections-jeudi` à **`36ecc85b5`** (elle-même partie de `main` à `34e48cb25`). **Tout le code cité est lu à `36ecc85b5`.** Epic : `planning-artifacts/epic-75-corrections-jeudi.md`. Clé `sprint-status.yaml` : `75-3-avoir-reponse-perdue`. Coupure : jeudi 2026-12-03 au soir, release du vendredi 2026-12-04. **Aucune migration.** -->
 
@@ -216,6 +216,7 @@ Développement (Sonnet 5.5), 2026-12-02. Journaux : `kesh-gate-logs/e75/75-3/` (
 
   `mut/M11-avorte.log` : premier lancement sans mutation (Edit refusé), arrêté par PID, sans valeur de preuve.
 - **Gates de la remédiation** : frontend ciblé vert (`rem-front.log`, commit `1ecba2711` : Vitest 3 fichiers, 31 tests ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS) ; `cargo test -p kesh-i18n` 43 passés (`rem-i18n.log`). Rust : aucun fichier `.rs` touché par la story (seuls les catalogues `.ftl`) : clippy et nextest non lancés. Gate complet, `gate-ci` et E2E complet : à l'orchestrateur. E2E ciblé rejoué sur `kesh_e2e_753` au commit `e01eb1926` (le code n’a pas changé depuis `1ecba2711`, seule la fiche) : `credit-note-unknown-outcome.spec.ts`, 2 tests passés (`e2e-rem.log`). E2E complet : à l'orchestrateur.
+- **Gate complet sur le serveur d'exécution (2026-12-03), tête `820eafccb`** : gate-ci 7285 passés, 0 échoué ; frontend vert ; E2E 623 passés et 7 échecs, exactement les 7 de la KF-029. Journal : `kesh-gate-logs/idefix/20261203-011009-story_75-3-avoir-reponse-perdue-tout/`. Revue de code close ; statut `done`.
 
 ## Change Log
 
