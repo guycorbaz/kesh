@@ -232,6 +232,13 @@ describe('entrées Fluent à variables', () => {
 		expect(attendues.filter((c) => !vues.has(c))).toEqual([]);
 	});
 
+	// Story 71-2b (#1179, D7) — le refus client de l'écriture manuelle passe `{ max }` : la clé
+	// entre dans le relevé des entrées à variables, et son repli y reste égal au fr-CH.
+	it('l’entrée à variable de la story 71-2b (#1179) est bien relevée', () => {
+		const vues = new Set(sitesAVariables().map((s) => s.cle));
+		expect(vues.has('reconciliation-manual-error-description-too-long')).toBe(true);
+	});
+
 	// Maillon 1+2+3 réunis : le rendu réel, celui que l'utilisateur lit.
 	it('aucun placeholder ne survit au rendu, dans les quatre locales', () => {
 		const rendre = (raw: string, args: Record<string, string | number>) =>
@@ -250,6 +257,8 @@ describe('entrées Fluent à variables', () => {
 			['reconciliation-split-error-amount-unreadable', { line: 3 }],
 			['reconciliation-split-error-amount-ambiguous', { line: 3 }],
 			['reconciliation-split-error-amount-cents', { line: 3 }],
+			// Story 71-2b (#1179, D7) — « description trop longue » de l'écriture manuelle.
+			['reconciliation-manual-error-description-too-long', { max: 200 }],
 		];
 		const survivants: string[] = [];
 		for (const locale of LOCALES) {

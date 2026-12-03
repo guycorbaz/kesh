@@ -518,6 +518,7 @@
 			{i18nMsg('due-dates-contact-label', 'Contact')}
 		</label>
 		<ContactPicker
+			id="dd-contact"
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;

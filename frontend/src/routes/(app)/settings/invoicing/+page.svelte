@@ -36,6 +36,13 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import LedgerIconLink from '$lib/features/reports/LedgerIconLink.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
+	import { todayInZurich } from '$lib/shared/utils/local-date';
+
+	/**
+	 * L'année de l'aperçu de numérotation : celle du jour de Zurich (#1196). L'aperçu reste un
+	 * exemple ; les numéros attribués portent l'année de début de l'exercice.
+	 */
+	const previewYear = $derived(Number(todayInZurich().slice(0, 4)));
 
 	const JOURNAL_CODES: JournalCode[] = ['Achats', 'Ventes', 'Banque', 'Caisse', 'OD'];
 
@@ -214,7 +221,7 @@
 	);
 	let formatNoSeqHint = $derived(!formatBlocked && formatValidation.code === 'NO_SEQ');
 	let formatPreview = $derived(
-		formatBlocked ? '' : previewInvoiceNumber(format, 2026, '2026', 1),
+		formatBlocked ? '' : previewInvoiceNumber(format, previewYear, String(previewYear), 1),
 	);
 	let creditNoteFormatValidation = $derived(validateFormatTemplate(creditNoteFormat));
 	let creditNoteFormatBlocked = $derived(
@@ -228,14 +235,14 @@
 		!creditNoteFormatBlocked && creditNoteFormatValidation.code === 'NO_SEQ',
 	);
 	let creditNoteFormatPreview = $derived(
-		creditNoteFormatBlocked ? '' : previewInvoiceNumber(creditNoteFormat, 2026, '2026', 1),
+		creditNoteFormatBlocked ? '' : previewInvoiceNumber(creditNoteFormat, previewYear, String(previewYear), 1),
 	);
 	// Story 33-1b (#926) — le numéro interne a une forme fixe (`validate_numbering_template`).
 	let supplierFormatValidation = $derived(
 		validateFormatTemplate(supplierFormat, { numbering: true }),
 	);
 	let supplierFormatPreview = $derived(
-		supplierFormatValidation.ok ? previewInvoiceNumber(supplierFormat, 2026, '', 1) : '',
+		supplierFormatValidation.ok ? previewInvoiceNumber(supplierFormat, previewYear, '', 1) : '',
 	);
 	let descriptionValidation = $derived(validateDescriptionTemplate(descriptionTemplate));
 
@@ -483,7 +490,7 @@
 				</p>
 				{#if !formatBlocked}
 					<p class="mt-1 text-sm" data-testid="settings-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{formatPreview}</span>
 					</p>
 					{#if formatNoSeqHint}
@@ -516,7 +523,7 @@
 				</p>
 				{#if !creditNoteFormatBlocked}
 					<p class="mt-1 text-sm" data-testid="settings-credit-note-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{creditNoteFormatPreview}</span>
 					</p>
 					{#if creditNoteFormatNoSeqHint}
@@ -552,7 +559,7 @@
 				</p>
 				{#if supplierFormatValidation.ok}
 					<p class="mt-1 text-sm" data-testid="settings-supplier-format-preview">
-						{i18nMsg('settings-invoicing-format-preview', 'Aperçu')} :
+						{i18nMsg('settings-invoicing-format-preview-label', 'Aperçu :')}
 						<span class="font-mono">{supplierFormatPreview}</span>
 					</p>
 				{:else}

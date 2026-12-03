@@ -21,13 +21,14 @@ vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } })
 const listMock = vi.fn();
 const createMock = vi.fn();
 const updateMock = vi.fn();
+const updateGraceMock = vi.fn();
 vi.mock('$lib/features/dunning', () => ({
 	listDunningLevels: () => listMock(),
 	createDunningLevel: (...a: unknown[]) => createMock(...a),
 	updateDunningLevel: (...a: unknown[]) => updateMock(...a),
 	deleteDunningLevel: vi.fn(),
 	getDunningSettings: vi.fn(async () => ({ gracePeriodDays: 5, seededAt: null, version: 1 })),
-	updateDunningSettings: vi.fn(),
+	updateDunningSettings: (...a: unknown[]) => updateGraceMock(...a),
 }));
 
 import Page from './+page.svelte';
@@ -250,5 +251,77 @@ describe('niveaux de rappel — frais ambigus (Story 48-10, #1175)', () => {
 		await enregistrer();
 		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
 		expect(createMock.mock.calls[0][0]).toMatchObject({ feeAmount: '10.01' });
+	});
+});
+
+// #1761 — un champ vidé est lié à `null` (Svelte 5, `type="number"`), et `Number(null)` valait 0 :
+// le délai ou la grâce s'enregistrait à 0 sans que personne l'ait voulu.
+describe('champs vidés — délai et grâce (#1761)', () => {
+	const delai = () => document.querySelector<HTMLInputElement>('[data-testid="dunning-form-delay"]')!;
+	const grace = () => document.querySelector<HTMLInputElement>('[data-testid="dunning-grace-input"]')!;
+	const saisir = (champ: HTMLInputElement, valeur: string) =>
+		fireEvent.input(champ, { target: { value: valeur } });
+	const enregistrerGrace = async () => {
+		await fireEvent.click(document.querySelector('[data-testid="dunning-grace-save"]')!);
+		await new Promise((r) => setTimeout(r, 0));
+	};
+
+	it('« Délai » vidé : message du bloc commun, aucun appel', async () => {
+		await ouvrir('create');
+		await saisir(delai(), '');
+		await enregistrer();
+		expect(blocCommun()?.textContent).toContain('Le délai doit être un entier positif.');
+		expect(createMock).not.toHaveBeenCalled();
+		expect(updateMock).not.toHaveBeenCalled();
+	});
+
+	it('« Délai » vidé en modification : aucun appel', async () => {
+		await ouvrir('edit');
+		await saisir(delai(), '');
+		await enregistrer();
+		expect(blocCommun()?.textContent).toContain('Le délai doit être un entier positif.');
+		expect(updateMock).not.toHaveBeenCalled();
+	});
+
+	it('« Délai » : 0 saisi est accepté ; valide, vide, puis valide s’enregistre sans TypeError', async () => {
+		await ouvrir('create');
+		await saisir(delai(), '0');
+		await enregistrer();
+		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+		expect(createMock.mock.calls[0][0]).toMatchObject({ delayDays: 0 });
+
+		await ouvrir('create');
+		await saisir(delai(), '7');
+		await saisir(delai(), '');
+		await saisir(delai(), '12');
+		await enregistrer();
+		await waitFor(() => expect(createMock).toHaveBeenCalledTimes(2));
+		expect(createMock.mock.calls[1][0]).toMatchObject({ delayDays: 12 });
+	});
+
+	it('« Grâce » vidée : message propre, aucun appel', async () => {
+		render(Page);
+		await waitFor(() => expect(grace()).toBeTruthy());
+		await saisir(grace(), '');
+		await enregistrerGrace();
+		expect(document.body.textContent).toContain('La période de grâce doit être un entier positif.');
+		expect(updateGraceMock).not.toHaveBeenCalled();
+	});
+
+	it('« Grâce » : 0 saisi est accepté, puis vide refusée, puis valide acceptée', async () => {
+		updateGraceMock.mockResolvedValue({ gracePeriodDays: 3, seededAt: null, version: 2 });
+		render(Page);
+		await waitFor(() => expect(grace()).toBeTruthy());
+		await saisir(grace(), '0');
+		await enregistrerGrace();
+		expect(updateGraceMock).toHaveBeenCalledTimes(1);
+		expect(updateGraceMock.mock.calls[0][0]).toMatchObject({ gracePeriodDays: 0 });
+		await saisir(grace(), '');
+		await enregistrerGrace();
+		expect(updateGraceMock).toHaveBeenCalledTimes(1);
+		await saisir(grace(), '3');
+		await enregistrerGrace();
+		expect(updateGraceMock).toHaveBeenCalledTimes(2);
+		expect(updateGraceMock.mock.calls[1][0]).toMatchObject({ gracePeriodDays: 3 });
 	});
 });
