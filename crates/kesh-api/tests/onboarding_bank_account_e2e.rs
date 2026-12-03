@@ -540,7 +540,7 @@ async fn bank_step_validates_like_the_creation(pool: MySqlPool) {
             json!({ "description": "Ligne\nsuivante au milieu" }),
             "VALIDATION_ERROR",
             Some(
-                "La description ne peut pas contenir de saut de ligne ni de caractère de contrôle ou de mise en page",
+                "La description contient un caractère interdit à la position 6 (U+000A) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué",
             ),
         ),
         (

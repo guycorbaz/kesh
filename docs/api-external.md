@@ -200,7 +200,7 @@ const created = await fetch(`${BASE}/contacts`, {
 
 ### 6.4 Agent IA / serveur MCP
 
-> ℹ️ **Depuis la 0.16.0, Kesh a son propre serveur MCP** (*Model Context Protocol*), sur `/mcp`, avec ses propres clés `kesh_mcp_…` : désactivé par défaut, portées fines, données montrées à un Administrateur avant de partir sous une clé à validation requise, chaque appel journalisé. C'est la voie à préférer pour brancher un agent IA ; elle est décrite au manuel d'administration, § *Le serveur MCP*. Une clé d'API (`kesh_pat_…`) y est refusée (`401`), comme une clé `kesh_mcp_…` l'est ici (§ 2).
+> ℹ️ **Depuis la 0.16.0, Kesh a son propre serveur MCP** (*Model Context Protocol*), sur `/mcp`, avec ses propres clés `kesh_mcp_…` : désactivé par défaut, portées fines, données montrées à un Administrateur avant de partir sous une clé à validation requise, chaque appel journalisé. C'est la voie à préférer pour brancher un agent IA ; elle est décrite au manuel d'administration, § *Le serveur MCP*. Une clé d'API (`kesh_pat_…`) y est refusée (`401`), comme une clé `kesh_mcp_…` l'est ici (§ 2). Le `401` de `/mcp` rend une erreur JSON-RPC `-32001` (« Non authentifié. ») sous `application/json`, avec `"id": null` : Kesh n'a pas lu la requête, donc ne connaît pas son `id`.
 
 L'API de Kesh reste consommable par **tout client HTTP**, donc aussi par un serveur MCP générique capable d'appeler des API REST avec un en-tête d'authentification. Cette voie reste possible, mais elle passe **sans** la validation avant envoi ni le journal des appels du serveur MCP : l'agent lit tout ce que la clé d'API ouvre, sans que personne ne voie ce qui part.
 
@@ -257,7 +257,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 
 ⁶ Depuis la v0.13.0 — voir « Les postes ouverts d'un compte » ci-dessous.
 
-⁷ *Depuis la v0.13.1* : les comptes bancaires portent un champ `description` (optionnel, 60 caractères au plus, `null` si absent) ; `PUT /bank-accounts/{id}` le remplace comme les autres champs — **l'omettre l'efface** ; `PATCH` (lien au grand livre) ne le touche pas.
+⁷ *Depuis la v0.13.1* : les comptes bancaires portent un champ `description` (optionnel, 60 caractères au plus, `null` si absent) ; `PUT /bank-accounts/{id}` le remplace comme les autres champs — **l'omettre l'efface** ; la description ne peut contenir ni saut de ligne, ni tabulation, ni caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué : sinon `400 VALIDATION_ERROR` dont le message donne la position (1-based, en points de code, dans le texte reçu) et le point de code `U+XXXX` (au moins quatre chiffres hexadécimaux) du premier caractère fautif ; les blancs de bord retirés par le rognage ne sont pas jugés ; `PATCH` (lien au grand livre) ne le touche pas.
 
 ⁸ *Depuis la v0.13.2* : la **suppression** d'un import dont aucune transaction n'est rapprochée existe à l'interface web et n'est **pas** ouverte aux clés (§4). Un import supprimé disparaît des lectures, avec ses transactions ; et une fois **tous** les imports d'un compte bancaire supprimés — s'il ne lui reste aucune transaction —, ce compte peut s'archiver par `DELETE /bank-accounts/{id}`, sous ses autres conditions (`412 BANK_ACCOUNT_HAS_TRANSACTIONS` tant qu'une transaction subsiste). *Depuis la v0.13.3*, un compte qui a servi se retire plutôt de l'usage par sa **clôture** (note ⁹), sans rien supprimer ; la voie de l'archivage reste.
 

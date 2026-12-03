@@ -1584,6 +1584,17 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/admin-manual.tex",
         "admise par une autre société servie --- reçoit le 401",
     ),
+    // Story 76-4 (#709, § « Test de restauration périodique ») : le NOM DE
+    // TABLE `companies`, dans la commande du repli et dans la phrase qui la
+    // précède ; il ne promet aucune seconde société.
+    (
+        "docs/manual/fr/admin-manual.tex",
+        "la sauvegarde des tables (accounts, companies)",
+    ),
+    (
+        "docs/manual/fr/admin-manual.tex",
+        "then \"companies\" else . end",
+    ),
 ];
 
 /// Nombre **exact** d'occurrences de [`MULTI_SOCIETE`] dans la documentation
@@ -1594,10 +1605,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// de P7-H3 et le 401 d'une origine admise par une autre société, § « Le serveur
 /// MCP » ; + 1 le 2026-11-07, Story 33-5 : le chemin de la route de l'adresse ;
 /// puis + 1 le 2026-11-16, Story 37-1 : le chemin de la route du réglage multi-devises,
-/// au manuel utilisateur).
+/// au manuel utilisateur ; + 2 le 2026-12-02, Story 76-4 : le nom de table
+/// `companies` de la commande du repli du test de restauration, au manuel
+/// d'administration).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 23;
+const MULTI_SOCIETE_TOTAL: usize = 25;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de

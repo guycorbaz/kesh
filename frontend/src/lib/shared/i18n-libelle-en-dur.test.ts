@@ -536,7 +536,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **+1** (Story 73-1c, #986, 2026-12-01) : `changedFieldLabel` (`SupplierInvoiceForm.svelte` : chaque branche délègue
 // à `i18nMsg`, aucun littéral). Fusion dans epic/73 (2026-12-02) : 179 + 1, valeur recomptée par la garde.
 // **181** (fusion de l'Epic 73 dans release/2026-12-04, 2026-12-03) : 178 (main, v0.23.0) + 3 (Epic 73 : 177 → 180) ; `conforme` **160** (157 + 3), `ecartee` **21**, à confirmer par la garde.
-const CANDIDATES_ATTENDUES = 181;
+// **179** (story 76-1, #1818, 2026-12-03) : 178 + 1 (la fonction exportée `userRoleLabel` de `shared/utils/role-label.ts`, dont le nom
+// finit en `Label` ; `ROLE_OPTIONS` n'est pas retenue : la garde ne prend que les suffixes `Label`, `Text` ou `Display`) ; `conforme` **158**, `ecartee` **21**, relevés par la garde.
+// **182** (fusion de l'Epic 76 dans release/2026-12-04, 2026-12-03) : 181 + 1 (Epic 76 : 178 → 179, `userRoleLabel`) ; `conforme` **161**, `ecartee` **21**, à confirmer par la garde.
+const CANDIDATES_ATTENDUES = 182;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1053,7 +1056,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 160 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 161 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
