@@ -1493,3 +1493,11 @@ development_status:
   77-30-aide-memoire: backlog  # dernière story (D9)
   77-31-solde-dette-epic: backlog
   epic-77-retrospective: optional
+  epic-78: ready-for-release  # réduit à la 78-3 (décision du Project Lead du 2026-12-03) ; gate d'epic non joué, couvert par le gate de la release ; 2026-12-03 ouvert à la demande du Project Lead (bugs simples, v0.23.1 si fini à la coupure) ; fichier planning-artifacts/epic-78-bugs-simples.md
+  78-1-reconciliation-refus-prestataire: superseded  # 2026-12-03 retirée : #1468 est faite dans la story 74-1 de l'agent de Beat (Epic 74, réservé), annoncée par lui le 2026-12-03 à 07:00 ; la fiche reste en archive
+  78-2-audit-reimputation-par-ecriture: ready-for-dev  # #1450 (P2) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
+  78-3-saisie-modale-remplacer-brouillon: done  # #1655 (P3), #1787 ; gate complet vert le 2026-12-03 (fb3dfd086)
+  78-4-ecran-rapports: drafted  # #1711 #1715 #1716 #1717 #1719 #1721 #1723 #1726 (P3/P4) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
+  78-5-textes-interface: drafted  # #1727 #1819 #1838 #1718 #1724 #1725 #1537 #1812 (P4) ; sortie de l'Epic 78 le 2026-12-03 (réduction pour la release ; gate à jouer)
+  78-6-solde: superseded  # aucune dette : epic réduit à la 78-3
+  epic-78-retrospective: optional
