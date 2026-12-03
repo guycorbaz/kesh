@@ -25,3 +25,11 @@
 **À confirmer par le Project Lead :**
 - le rattachement de #1450 (milestone 2026-12-11) et de #1655 (milestone 2026-12-18) à la release ;
 - le regroupement de 78-4 : des défauts P3 et P4 sans effet sur les comptes, tous dans un seul fichier.
+
+## Recoupement avec l'Epic 74 (2026-12-03)
+
+L'agent de Beat a annoncé le 2026-12-03 (début de l'Epic 74 à 02:08, réponse à l'annonce de l'Epic 78 à 07:00) que **#1468** est faite dans sa story 74-1, et **#1718, #1724, #1725** dans sa story 74-5 (lot des rapports). Le tri de l'Epic 78 n'avait pas croisé le périmètre de l'Epic 74, réservé à un contributeur. Conséquences :
+- **78-1 retirée** (doublon de 74-1) ;
+- **78-5** perd #1718, #1724 et #1725 ;
+- **78-4** recoupe la 74-5 (`features/reports`, `routes/(app)/reports`) : suspendue, l'ordre est à arbitrer par le Project Lead ;
+- **78-3** recoupe la 74-4 (champ de compte de la saisie d'écriture) : fichiers voisins, à surveiller à l'intégration.
