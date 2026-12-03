@@ -1,6 +1,6 @@
 # Story 78-1-reconciliation-refus-prestataire : la réconciliation générique refuse le solde d'un prestataire (#1468)
 
-Status: ready-for-dev
+Status: drafted — validation suspendue au 2026-12-03 (recyclage, voir Change Log)
 
 ## Story
 
@@ -199,3 +199,4 @@ Le correctif **refuse des appels qui réussissaient**, et dont le succès était
 ### Completion Notes List
 
 ### File List
+- 2026-12-03 : validation P3 (Opus) 0/0/5/10, **non remédiée** (rapport hors dépôt, kesh-gate-logs/nuit-2026-12-03/78-1-validation-P3.md). **Second signal de recyclage** : quatre des cinq MEDIUM naissent de la remédiation de la P2 (tableau route par route, test 8, exclusions de mutations, commentaires d'AC-8, lecture v2). Règle de splitting préventif (CLAUDE.md) : la boucle est **suspendue par l'orchestrateur** et soumise au Project Lead avec deux décisions : (1) la release (c, b en 0.24.0, ou v2 — sous v2 la story est à refaire et bloquée par la CR des versions d'API) ; (2) découper la story (une story zéro sur `accept`/`reject`, puis `manual`/`split`/`proposals`/`group-candidates`) ou la garder avec dérogation. Statut remis à `drafted` : aucun développement avant ces réponses.
