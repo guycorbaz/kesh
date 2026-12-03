@@ -170,6 +170,12 @@ test("captures de la recette visuelle (KESH_CAPTURE_DIR)", async ({ browser, pag
   await expect(page.getByTestId("credit-note-unknown-outcome")).toContainText("pour l’instant");
   await expect(page.getByTestId("credit-note-unknown-reread")).toBeVisible();
   await shot("3-7-pour-linstant-relire");
+
+  // (3b) le dialogue rouvert pendant que l'avis « pour l'instant » reste affiché.
+  await page.getByTestId("invoice-credit-note-button").click();
+  await expect(page.getByTestId("invoice-credit-note-confirm")).toBeVisible();
+  await expect(page.getByTestId("credit-note-unknown-outcome")).toContainText("pour l’instant");
+  await shot("3b-dialogue-rouvert-avis-affiche");
   await page.unroute(creditNoteUrl);
 
   // (4) relecture en échec : bloqué, « Relire » seul, « Créer un avoir » inactif.

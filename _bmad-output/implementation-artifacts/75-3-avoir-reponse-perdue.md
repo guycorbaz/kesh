@@ -205,6 +205,7 @@ Développement (Sonnet 5.5), 2026-12-02. Journaux : `kesh-gate-logs/e75/75-3/` (
 - **Manuel** : `keshnote` « Réponse perdue à la création d'un avoir » (`user-manual.tex`, § avoirs), trois avis, « Voir les avoirs », « Relire », blocage, 409, double clic.
 - **Grep du symptôme** : `createCreditNote(` un seul site hors tests (`+page.svelte`).
 - **E2E et captures** : voir ci-dessous.
+- **Capture ajoutée (revue P2, L-3, 2026-12-03)** : `3b-dialogue-rouvert-avis-affiche.png` (`kesh-gate-logs/e75/75-3/captures/`), dialogue « Créer un avoir » rouvert pendant que l'avis « encore validée » reste affiché ; prise par le second test de `credit-note-unknown-outcome.spec.ts`, rejoué sur `kesh_e2e_753` : 2 tests passés (`e2e-rem.log`). La liste de la recette visuelle compte ainsi huit images.
 - **Remédiation de la revue P1 (2026-12-03, Sonnet 5.5)** : mutations jouées par Edit, restaurées par Edit, `git diff` vide, fichier touché, test ciblé `invoice-credit-note-unknown-outcome-page.test.ts` (16 tests).
 
   | # | Mutation | Résultat | Journal |
