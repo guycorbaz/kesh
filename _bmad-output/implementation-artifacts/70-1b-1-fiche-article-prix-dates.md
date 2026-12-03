@@ -3,7 +3,7 @@
 Status: drafted
 
 *(Née le 2026-12-03 du découpage de la 70-1b, `70-1b-prix-dates-ecrans.md`, qui garde son historique de validation.
-En attente d'une validation P1 complète.)*
+Validation P1 remédiée le 2026-12-03 ; en attente de la passe suivante.)*
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — **D5**, **D6**, **D8**. Issues : **#1832**,
 au service de **#223** ; **#881** et **#1371** retenues (DP10). **Dépend de la 70-1a** (migration, règle du prix à une
@@ -72,7 +72,8 @@ nom de fonction font foi).*
   `product-type-<code>`. Un code inconnu (écrit par une version plus récente) s'affiche par une option propre,
   « Autre (type non reconnu) », pour ne pas se confondre avec le vrai « Autre ». Tant que l'utilisateur ne touche pas
   le sélecteur, `productType` est **omis** du `PUT` (absent = inchangé, 70-1a AC-10 ; renvoyer le code serait refusé,
-  400 `PRODUCT_TYPE_UNKNOWN`).
+  400 `PRODUCT_TYPE_UNKNOWN`). L'option « Autre (type non reconnu) » **n'est jamais envoyée**, même si l'on touche le
+  sélecteur puis qu'on y revient : elle est toujours omise du corps.
 - **E2 — le champ prix reste en modification (DP5).** Pré-rempli du prix en vigueur aujourd'hui, avec l'aide « vaut
   à partir d'aujourd'hui ; pour une autre date, utilisez la section Prix ». Un prix déjà annoncé à une date future
   est rappelé sous le champ : « nouveau prix le <date> », le **plus proche** des prix futurs (DP12) ; sans prix futur,
@@ -87,6 +88,9 @@ nom de fonction font foi).*
   - Tableau des prix datés (date de validité, montant). Le prix **en vigueur aujourd'hui** est marqué, aujourd'hui
     étant la `priceDate` rendue par le serveur ; si toutes les entrées sont futures, la marque est sur la plus
     ancienne (DP4).
+  - **Règle du prix à une date** (70-1a, DP4), dont dérivent toutes les règles de l'écran : le prix à la date *d* est
+    celui de l'entrée la plus récente dont `validFrom ≤ d` ; s'il n'en existe aucune, celui de la plus ancienne entrée.
+    Le prix du jour est le prix à la `priceDate`.
   - **Ajouter un prix** : date et montant. La date proposée est la **`priceDate` de la dernière relecture** de
     l'article (le jour de Zurich), jamais `todayLocal()` ; ce choix par défaut est celui de la fiche. « Ajouter » est
     **inactif** tant que `validFrom` n'est pas stockable (`estDateStockable` : vide, incomplète comme `0202`, hors
@@ -109,8 +113,8 @@ nom de fonction font foi).*
   - Il relit l'article (`getProduct(id)`, sans `priceDate` : le jour de Zurich) **et** son historique
     (`listProductPrices`) avant d'ouvrir. Le prix du champ, la `version` tenue et la `priceDate` de la marque « en
     vigueur » viennent de cette lecture ; l'élément de `products` est remplacé par l'article relu.
-  - **Garde de séquence** : chaque ouverture porte un jeton ; une réponse dont le jeton n'est plus le dernier est
-    ignorée. L'article et son historique viennent de la **même** ouverture : deux clics rapides sur « Modifier » de
+  - **Garde de séquence** : chaque ouverture porte le jeton de dialogue (voir plus bas) ; une réponse dont le jeton
+    n'est plus le dernier est ignorée. L'article et son historique viennent de la **même** ouverture : deux clics rapides sur « Modifier » de
     deux lignes n'ouvrent que la seconde, jamais un mélange.
   - `getProduct` en échec : le dialogue ne s'ouvre pas, un message le dit ; rien n'est rempli depuis une donnée
     possiblement périmée. Article relu **archivé** (`active = false`) : le dialogue s'ouvre dans l'état « archivé »
@@ -118,56 +122,82 @@ nom de fonction font foi).*
   - **`base`** : le prix de l'article **relu**, sous la forme `unitPriceFieldValue`, sert de référence au jugement
     « touché ». Il vient de l'article relu, non du formulaire : le repli de TVA d'`openEdit` (`vatOptions[0]`) ne s'y
     recopie pas. Ce repli, qui change le taux sans signe à l'enregistrement, est antérieur à la story et hors de son
-    périmètre : **issue P3 à proposer** au Project Lead (non ouverte par la fiche).
+    périmètre : il est tracé par l'issue **#1854** (P2), et la story **garde le comportement existant**.
+  - **Jeton de dialogue** (M2) : un seul compteur, avancé à chaque ouverture **et** à chaque fermeture du dialogue
+    (« Annuler », Échap, enregistrement réussi). Toute opération asynchrone du dialogue — ouverture, recalage (E7),
+    `PUT`, ajout, retrait, relectures qui les suivent — capte le jeton à son départ ; **à sa résolution, un jeton
+    changé la fait abandonner sans toucher à l'état du dialogue** (ni article tenu, ni champs, ni message, ni
+    fermeture). Une écriture déjà partie ne s'annule pas côté serveur : si elle réussit alors que le jeton a changé, la
+    seule suite permise est de remplacer, **par son `id`**, l'élément de `products` et de recharger la liste.
   - **Touché** : le prix est touché quand `normalizePriceInput(champ)`, comparé en `Big`, diffère de `base`.
     `1'250.00` ou `1250,00` retapés pour un `base` de `1250.00` ne sont pas touchés ; un texte illisible ou ambigu
     l'est. Ce n'est pas un drapeau de geste : un prix retapé puis remis n'est pas touché.
-- **E6 — un 409 `OPTIMISTIC_LOCK_CONFLICT` est refusé simplement (DP15, #1371).** Aucune fusion automatique. Sur un
+- **E6 — un 409 `OPTIMISTIC_LOCK_CONFLICT` abandonne la saisie (DP15, DP16, #1371).** Aucune fusion automatique, et
+  **aucune saisie gardée** : ni le prix touché, ni un champ non touché de l'ancien formulaire ne survit au 409. Sur un
   tel 409 d'un **enregistrement**, d'un **ajout** ou d'un **retrait** de prix :
   - l'action est refusée, le dialogue **reste ouvert** ;
-  - l'article et son historique sont relus (`getProduct`, `listProductPrices`), avec la garde de séquence d'E5 ;
-  - la saisie est **gardée** dans les champs : ceux du formulaire de l'article et ceux de la section (date et
-    montant) ;
-  - un message dit « L'article a été modifié entre-temps ; vérifiez et recommencez », dans une région vive
-    `role="status"` présente dès l'ouverture et vide jusque-là ;
-  - la `version` tenue devient celle de la relecture ; `base` prend le prix relu ; la section Prix et sa marque
-    suivent la relecture ; l'élément de `products` est remplacé ;
-  - **jamais** de message de succès, **jamais** de fermeture.
-  Si la relecture échoue (réseau, ou 404), le dialogue reste ouvert avec la saisie et le message « réessayez » ; la
-  `version` n'avance pas, et l'essai suivant repart en 409 puis relit. Le dialogue « Conflit de version » reste pour
-  l'archivage, hors de #1371. Le champ prix gardé peut différer du prix relu : il compte alors comme touché, et
-  l'enregistrement suivant l'écrit à partir d'aujourd'hui ; c'est pourquoi le message demande de vérifier.
-- **E7 — recalage à l'enregistrement.** Un dialogue ouvert à cheval sur minuit enverrait l'ancien prix après qu'un
-  prix annoncé est entré en vigueur ; l'entrée du jour du `PUT` (70-1a F5) l'écraserait sans signe.
-  - À « Enregistrer », **si le prix n'est pas touché**, l'écran relit l'article (`getProduct`) avant le `PUT`.
-  - Si le prix du jour relu diffère de `base`, **l'enregistrement s'arrête** : le champ prix et `base` prennent le
-    prix relu, la section Prix et sa marque sont rechargées, et un message dit « Le prix du jour a changé pendant
-    votre saisie (<prix formaté>) ; vérifiez et enregistrez de nouveau ». La `version` tenue **ne change pas** : si un
-    collègue a aussi changé le nom ou la TVA, l'enregistrement suivant part en 409 (E6), au lieu de rétablir en
-    silence les anciennes valeurs.
-  - Si le prix relu est égal à `base`, le `PUT` part avec la `version` tenue.
-  - Si la relecture **échoue**, l'enregistrement est **refusé** avec « Impossible de vérifier le prix du jour ;
+  - l'article et son historique sont relus (`getProduct`, `listProductPrices`), sous le jeton de dialogue d'E5 ;
+  - la relecture **remplace tout** : **tout le formulaire de l'article, prix compris** (nom, description, prix, TVA,
+    compte, sélecteur de type revenu au type relu, donc de nouveau « non touché »), et **la saisie de la section
+    Prix** (la date revient à la `priceDate` relue, le montant se vide). La `version` relue devient la `version`
+    tenue ; `base` prend le prix relu, dont le champ prix reprend la forme `unitPriceFieldValue` ; la section Prix, sa
+    marque et l'élément de `products` suivent la relecture. Aucun champ ne garde l'ancienne saisie ;
+  - un message dit « L'article a été modifié entre-temps ; vos modifications n'ont pas été enregistrées.
+    Vérifiez-le, puis ressaisissez-les. », dans une région vive `role="status"` présente dès l'ouverture et vide
+    jusque-là ;
+  - **jamais** de message de succès, **jamais** de fermeture ;
+  - toute **confirmation de retrait ouverte se ferme** : l'entrée visée a pu disparaître ;
+  - un article relu **archivé** (`active = false`) passe à l'état « archivé » (E9).
+  Si la relecture échoue (réseau, ou 404), le dialogue reste ouvert, **rien n'est remplacé**, un message « Impossible
+  de relire l'article ; réessayez » paraît et la `version` tenue reste **inchangée** : l'essai suivant repart en 409,
+  puis relit. Le dialogue « Conflit de version » reste pour l'archivage, hors de #1371.
+- **E7 — recalage avant tout enregistrement (sous réserve, Q10).** Un dialogue ouvert à cheval sur minuit enverrait
+  son prix après qu'un prix annoncé est entré en vigueur ; l'entrée du jour du `PUT` (70-1a F5) l'écraserait sans
+  signe, **qu'il soit touché ou non** : un prix touché écrit à la date du jour, et remplace l'entrée annoncée pour ce
+  jour. La `priceDate` **tenue** est celle de la dernière lecture (ouverture, recalage, relecture d'un 409, article
+  rendu par un ajout ou un retrait).
+  - À « Enregistrer », **avant tout `PUT`, prix touché ou non**, l'écran relit l'article (`getProduct`, sans
+    `priceDate`), sous le jeton de dialogue et sous `formSubmitting` (« Enregistrer » inactif pendant le recalage).
+  - Si la `priceDate` relue diffère de la `priceDate` tenue (le jour a changé), **ou** si le prix du jour relu diffère
+    de `base`, **l'enregistrement s'arrête** : `base` et la `priceDate` tenue prennent les valeurs relues, la section
+    Prix et sa marque sont rechargées, et un message dit « Le jour ou le prix du jour a changé pendant votre saisie
+    (prix du jour : <prix formaté>) ; vérifiez et enregistrez de nouveau ». Un prix **non touché** prend le prix relu
+    dans le champ ; un prix **touché** garde sa saisie (geste explicite, à partir d'aujourd'hui, DP5), et le message
+    la désigne comme à revoir. L'utilisateur réenregistre.
+  - La `version` tenue **ne change pas** : si un collègue a aussi changé le nom ou la TVA, l'enregistrement suivant
+    part en 409 (E6), qui abandonne la saisie et relit tout, au lieu de rétablir en silence les anciennes valeurs.
+  - Si le jour et le prix du jour relus sont ceux d'avant, le `PUT` part avec la `version` tenue.
+  - Si la relecture **échoue**, l'enregistrement est refusé avec « Impossible de vérifier le prix du jour ;
     réessayez » : aucun écrasement possible faute de lecture.
   - Article relu archivé : état « archivé » (E9).
-  - Si le prix est touché, la saisie part telle quelle, sans relecture : c'est un geste de l'utilisateur, à partir
-    d'aujourd'hui (DP5).
+  - « Annuler » (ou Échap) **pendant le recalage** change le jeton : le `PUT` ne part pas.
+  - **Angle mort assumé** : l'intervalle entre la réponse de `getProduct` et l'arrivée du `PUT` (quelques
+    millisecondes) n'est pas couvert ; un passage de minuit exactement dans cet intervalle écrit le prix à la
+    nouvelle date. Seul un paramètre de date côté serveur le fermerait ; hors périmètre de la 70-1b.
 - **E8 — après un ajout ou un retrait réussi**, l'écran remplace l'article tenu par le dialogue **et l'élément de
   `products`** par l'article rendu (nouvelle `version`, prix du jour) et recharge la section. Sans quoi le `PUT`
-  suivant partirait en 409, et un « Archiver » après « Annuler » aussi. Si le prix n'est pas touché, le champ prend
-  le `unitPrice` rendu : sinon l'enregistrement écrirait l'ancien prix à la date du jour et remplacerait celui qu'on
-  vient d'ajouter (70-1a F5). S'il est touché, la saisie est gardée et, **si le prix du jour rendu diffère de
-  l'ancien `base`**, un avis dit « Votre prix sera enregistré à partir d'aujourd'hui ; le catalogue donne <prix
-  formaté par `formatPrice`> ». Un prix annoncé à une date future ne change pas le prix du jour et n'appelle aucun
-  avis. Dans tous les cas `base` prend le prix rendu.
+  suivant partirait en 409, et un « Archiver » après « Annuler » aussi. La `priceDate` tenue prend celle de l'article
+  rendu. Si le prix n'est pas touché, le champ prend le `unitPrice` rendu : sinon l'enregistrement écrirait l'ancien
+  prix à la date du jour et remplacerait celui qu'on vient d'ajouter (70-1a F5). S'il est touché, la saisie est
+  gardée et, **si le prix du jour rendu diffère de l'ancien `base`**, un avis dit « Votre prix sera enregistré à
+  partir d'aujourd'hui ; le catalogue donne <prix formaté par `formatPrice`> ». Le prix du jour rendu suit la règle
+  du prix à une date (E4) : un prix annoncé à une date **future** ne le change pas, sauf quand **toutes** les entrées
+  sont futures et que la nouvelle date précède toutes les autres ; un retrait le change quand l'entrée retirée est
+  celle en vigueur (le prix devient celui de la précédente, ou, faute de précédente, de la plus ancienne restante).
+  L'avis compare `base` au prix rendu, quelle qu'en soit la cause. Dans tous les cas `base` prend le prix rendu. Sous
+  le jeton de dialogue (E5) : une réponse arrivée après fermeture ou changement d'article ne remplace **jamais**
+  l'article tenu par le dialogue.
 - **E9 — un article archivé entre-temps.** Le `PUT`, l'ajout et le retrait rendent 409 `ILLEGAL_STATE_TRANSITION`
   (garde d'archivage avant la `version`), non `OPTIMISTIC_LOCK_CONFLICT`. L'écran le traite à part : dialogue ouvert,
   message « Cet article a été archivé ; il ne se modifie plus », saisie visible, « Enregistrer », « Ajouter un prix »
-  et « Retirer » neutralisés, liste rechargée (`loadProducts`). Même état à l'ouverture (E5) et au recalage (E7). Un
+  et « Retirer » neutralisés, liste rechargée (`loadProducts`). Même état à l'ouverture (E5), au recalage (E7) et à la relecture d'un 409 (E6). Un
   article archivé n'offre pas « Modifier » : son historique n'est pas visible à l'écran (dit au manuel).
 - **E10 — refus et échecs, par `err.code`.**
   - `PRODUCT_PRICE_DATE_TAKEN` et `PRODUCT_PRICE_LAST_ENTRY` : message du serveur sous le champ (ou sous la ligne),
     saisie de la section gardée, aucune relecture.
-  - Refus 400 sur le prix (borne, décimales) : sous le champ du montant, saisie gardée.
+  - Refus 400 `VALIDATION_ERROR` (`AppError::Validation`) sur le prix (borne, décimales) : sous le champ du montant,
+    saisie gardée. C'est le **seul 400 joignable depuis l'ajout** ; `PRODUCT_TYPE_UNKNOWN` ne l'est pas, l'option
+    « Autre (type non reconnu) » n'étant jamais envoyée (E1).
   - `OPTIMISTIC_LOCK_CONFLICT` : E6. `ILLEGAL_STATE_TRANSITION` : E9.
   - **Toute autre erreur** de l'ajout ou du retrait (`UNKNOWN_ERROR`, dont le 422 rendu en texte ; 404 d'un article
     ou d'une entrée introuvable ; réseau) : message dans la section, saisie gardée, historique relu
@@ -195,17 +225,18 @@ nom de fonction font foi).*
    }]`), `addProductPrice`, `removeProductPrice`, `listProductTypes` ; `CreateProductRequest` et
    `UpdateProductRequest` gagnent `productType?`, **facultatif** contre la convention du fichier, justifié en
    doc-comment (absent = inchangé ; le code inconnu doit pouvoir être omis). Tests Vitest de la chaîne de requête
-   (`priceDate` présent, absent). Le mock de `products.api` de `products-page.test.ts` est étendu (`getProduct`,
+   (`priceDate` présent, absent) : **la 70-1b-1 en est seule propriétaire**, la 70-1b-2 ne les réécrit pas. Le mock de `products.api` de `products-page.test.ts` est étendu (`getProduct`,
    `listProductTypes`, `listProductPrices`, `addProductPrice`, `removeProductPrice`). Partage avec la 70-1b-2 : T0.
 2. **Type (E1)**, Vitest : liste lue du serveur ; code inconnu affiché « Autre (type non reconnu) » et **absent du
-   corps du `PUT`** tant que le sélecteur n'est pas touché ; sélecteur touché → le code choisi part.
+   corps du `PUT`** tant que le sélecteur n'est pas touché ; sélecteur touché → le code choisi part ; sélecteur touché
+   puis remis sur « Autre (type non reconnu) » → le code inconnu **n'est toujours pas** envoyé.
 3. **Champ prix et #881 (E2, E3)**, Vitest :
    - prix modifié → `updateProduct` reçoit le nouveau `unitPrice` ; inchangé → la même valeur ; aide « vaut à partir
      d'aujourd'hui » présente ;
    - un article à deux prix futurs affiche « nouveau prix le <date> » du **plus proche** ; sans prix futur, aucun
      rappel ;
    - `openEdit` d'un article à `0.1250` → champ `0.125` ; `1000.1230` → `1000.123` ; `100.0000` → `100.00` ;
-     `33.3330` → `33.3330`, et l'enregistrement sans retouche part sans refus du champ.
+     `33.3330` → `33.3330` (et non `33.333`, ambigu), et l'enregistrement sans retouche part sans refus du champ.
 4. **Section Prix (E4)**, Vitest :
    - marque du prix en vigueur à la `priceDate` du serveur ; toutes futures → marque sur la plus ancienne ;
    - « Ajouter un prix » propose la `priceDate` relue (mock rendant une date distincte du jour de l'horloge simulée,
@@ -225,38 +256,59 @@ nom de fonction font foi).*
    - **réponses inversées** : « Modifier » sur l'article 1 puis sur l'article 2, les réponses du premier résolues
      **après** celles du second (promesses différées) → le dialogue montre l'article 2 et son historique, jamais
      ceux de l'article 1 ;
-   - `getProduct` en échec → dialogue fermé, message ; `getProduct` rend `active = false` → état « archivé » ;
+   - `getProduct` en échec → dialogue **non ouvert**, message ; `getProduct` rend `active = false` → état
+     « archivé » ;
    - « touché » : `1'250.00` ou `1250,00` retapés pour un `base` de `1250.00` → non touché ; retapé puis remis → non
      touché.
-6. **Refus simple d'un 409 (E6)**, Vitest :
-   - **enregistrement** : `updateProduct` rejette `OPTIMISTIC_LOCK_CONFLICT` → dialogue ouvert, `getProduct` et
-     `listProductPrices` rappelés, champs du formulaire gardés tels que saisis, message « modifié entre-temps »
-     présent, aucun message de succès ; l'enregistrement suivant envoie la `version` relue ; le dialogue « Conflit de
-     version » ne s'ouvre pas ;
+6. **Un 409 abandonne la saisie (E6, DP16)**, Vitest. Mock : le serveur relu rend un article dont nom, description,
+   TVA, compte et prix (B) diffèrent de ceux de l'ouverture.
+   - **enregistrement**, trois cas, chacun avec `updateProduct` rejetant `OPTIMISTIC_LOCK_CONFLICT` :
+     - **prix non touché** ; **TVA non touchée** ; **saisie touchée** (nom retapé, prix retapé) ;
+     - dans les trois : dialogue ouvert, `getProduct` et `listProductPrices` rappelés, **tous les champs du formulaire
+       prennent la valeur relue, prix compris** (aucun champ ne garde l'ancienne saisie), le message « vos
+       modifications n'ont pas été enregistrées » est présent, aucun message de succès ; l'enregistrement suivant
+       envoie **les champs relus** et la `version` relue — **rien de l'ancienne saisie ne part** — après le
+       recalage d'E7 ; le dialogue « Conflit de version » ne s'ouvre pas ;
    - **ajout** : `addProductPrice` rejette `OPTIMISTIC_LOCK_CONFLICT` → le dialogue **ne se ferme jamais**, **aucun
-     message de succès** n'est émis (ni toast ni texte de réussite), la date et le montant saisis restent dans les
-     champs, l'historique est relu, le message est présent, et le `addProductPrice` suivant envoie la `version`
-     relue ; **même cas** lorsque l'article relu porte exactement les valeurs du formulaire (la situation qui, dans
-     une fusion, se lirait « déjà enregistré ») : rien ne change, toujours ni fermeture ni succès ;
-   - **retrait** : `removeProductPrice` rejette `OPTIMISTIC_LOCK_CONFLICT` → même traitement, l'entrée n'est pas
-     retirée de la liste sans relecture ;
-   - relecture en échec après le 409 → dialogue ouvert, saisie gardée, message « réessayez ».
-7. **Recalage à l'enregistrement (E7)**, Vitest :
+     message de succès** n'est émis (ni toast ni texte de réussite), la date et le montant de la section sont
+     **remplacés** (date = `priceDate` relue, montant vide), l'historique est relu, le message est présent, et le
+     `addProductPrice` suivant envoie la `version` relue ; **même cas** lorsque l'article relu porte exactement les
+     valeurs du formulaire : rien d'autre ne change, toujours ni fermeture ni succès ;
+   - **retrait** : `removeProductPrice` rejette `OPTIMISTIC_LOCK_CONFLICT` → même traitement ; l'entrée n'est pas
+     retirée de la liste sans relecture ; **la confirmation de retrait ouverte se ferme** ;
+   - **article relu archivé** après un 409 → état « archivé » (E9) ;
+   - **relecture en échec** après le 409 → dialogue ouvert, **rien n'est remplacé**, message « réessayez », **aucun
+     succès**, et la `version` tenue est **inchangée** : l'enregistrement suivant envoie l'ancienne `version`.
+7. **Recalage avant tout enregistrement (E7, sous réserve de Q10)**, Vitest :
    - dialogue ouvert avec A, `getProduct` rend B à l'enregistrement, prix non touché → **aucun `updateProduct`** ;
-     le champ porte B, le message « le prix du jour a changé » paraît avec B formaté, la section Prix est rechargée et
-     la marque suit la `priceDate` relue ; « Enregistrer » de nouveau → `updateProduct` reçoit B ;
+     le champ porte B, le message « le jour ou le prix du jour a changé » paraît avec B formaté, la section Prix est
+     rechargée et la marque suit la `priceDate` relue ; « Enregistrer » de nouveau → `updateProduct` reçoit B ;
    - même cas, `getProduct` rend aussi `version` + 1 → le second enregistrement envoie la **`version` tenue par le
      dialogue**, non celle de la relecture ;
-   - `getProduct` en échec à l'enregistrement, prix non touché → **aucun `updateProduct`**, message « réessayez » ;
-   - prix **touché** → aucune relecture, la saisie part telle quelle.
+   - **prix touché** (C), `getProduct` rend une `priceDate` **postérieure** à celle tenue (minuit passé) → **aucun
+     `updateProduct`**, la saisie C reste, le message paraît, la `priceDate` tenue et la marque sont celles
+     relues ; « Enregistrer » de nouveau → `updateProduct` reçoit C ;
+   - **prix touché**, jour et prix du jour inchangés → relecture faite, puis `updateProduct` reçoit C ;
+   - `getProduct` en échec à l'enregistrement, prix touché ou non → **aucun `updateProduct`**, message « réessayez »,
+     **dialogue ouvert et aucun succès annoncé** ;
+   - article relu archivé au recalage → état « archivé », **aucun `updateProduct`** ;
+   - **jeton** (promesses différées) : « Annuler » pendant la relecture du recalage → **aucun `updateProduct`** ;
+     double clic sur « Enregistrer » pendant le recalage → **une seule** relecture et un seul `updateProduct`
+     (`formSubmitting`).
 8. **Après un ajout ou un retrait (E8)**, Vitest : le `PUT` suivant envoie la nouvelle `version` (après un ajout comme
    après un retrait) ; un prix du jour ajouté puis le formulaire enregistré sans toucher au prix renvoie le prix
    ajouté ; prix touché puis ajout d'un prix du jour → saisie gardée et avis, montant formaté par `formatPrice` ; prix
-   touché puis ajout d'un prix futur → aucun avis ; ajout, « Annuler », puis « Archiver » de la même ligne → aucun
-   409, tableau au prix du jour.
+   touché puis ajout d'un prix futur → aucun avis ; **toutes les entrées futures**, prix touché, ajout d'une date
+   antérieure à toutes → avis (le prix du jour rendu change), et ajout d'une date postérieure → aucun avis ; retrait
+   de l'entrée en vigueur avec une précédente → le prix du jour devient celui de la précédente ; retrait de la plus
+   ancienne entrée en vigueur (suivie d'entrées futures seulement) → le prix du jour devient celui de la plus
+   ancienne restante ; ajout, « Annuler », puis « Archiver » de la même ligne → aucun 409, tableau au prix du jour ;
+   **jeton** (promesses différées) : un ajout lancé sur l'article 1, dialogue fermé, article 2 ouvert, la réponse de
+   l'ajout arrive après → le dialogue garde l'article 2 (champs et `version`), et l'enregistrement suivant envoie
+   les champs et la `version` de l'article 2 sur `PUT /products/2`.
 9. **Refus et échecs (E9, E10)**, Vitest, un test par code : `PRODUCT_PRICE_LAST_ENTRY` (défensif) et
-   `PRODUCT_PRICE_DATE_TAKEN` → message du serveur, saisie gardée, **aucun `getProduct`** ; refus 400 du prix → sous
-   le champ du montant ; `ILLEGAL_STATE_TRANSITION` sur `updateProduct`, `addProductPrice` ou `removeProductPrice` →
+   `PRODUCT_PRICE_DATE_TAKEN` → message du serveur, saisie gardée, **aucun `getProduct`** ; refus 400
+   `VALIDATION_ERROR` du prix → sous le champ du montant, dialogue ouvert, saisie gardée ; `ILLEGAL_STATE_TRANSITION` sur `updateProduct`, `addProductPrice` ou `removeProductPrice` →
    dialogue ouvert, message, trois boutons neutralisés, `listProducts` rappelé ; `UNKNOWN_ERROR` et 404 de l'ajout ou
    du retrait → message dans la section, saisie gardée, `listProductPrices` rappelé, ni fermeture ni succès ;
    `listProductPrices` rejeté à l'ouverture → message dans la section, ni « Ajouter un prix » ni « Retirer » ;
@@ -271,12 +323,13 @@ nom de fonction font foi).*
     suivant ; la section montre les deux entrées, le prix du jour marqué, le rappel « nouveau prix le » ; retirer
     l'entrée de janvier par la confirmation. Dates relatives au jour par `todayInZurich()`
     (`tests/e2e/helpers/api-fixtures.ts`) et `ajouterJoursIso` (`tests/e2e/helpers/dates.ts`), jamais `new Date()` ;
-    l'exercice de l'année suivante créé si besoin.
+    aucun exercice à créer : un prix daté ne dépend d'aucun exercice.
 12. **Page d'export : « 32 tables »** : le texte cite **32 tables** et énumère les prix des articles
     (`product_prices`) dans les **quatre** catalogues ; le **repli** de `routes/(app)/export/+page.svelte` (l. 76)
     est **identique au texte fr-CH** ; `vocabulaire-analytique.test.ts` reste vert. **Garde** : un test de
-    `crates/kesh-api/tests/` compare le nombre écrit dans les quatre catalogues à `TABLES_EXPORTEES.len()`, avec une
-    **sonde positive** (un nombre faussé dans un catalogue fait rougir le test). Texte seul.
+    `crates/kesh-api/tests/` compare le nombre écrit dans les quatre catalogues **et dans le repli** de
+    `routes/(app)/export/+page.svelte` (lu comme fichier) à `TABLES_EXPORTEES.len()`, avec une **sonde positive** (un
+    nombre faussé dans un catalogue, ou dans le repli, fait rougir le test). Texte seul.
 13. **Textes** : chaque texte neuf a sa clé dans les **quatre** catalogues (`crates/kesh-i18n/locales/*/messages.ftl`) ;
     `npm run lint-i18n-ownership` vert : dans `lib/features/products/*`, des clés `products-…`, ou les libellés
     `product-type-<code>` de la 70-1a résolus dans la page (`routes/`). `i18n-keys.test.ts` : le préfixe
@@ -303,22 +356,45 @@ nom de fonction font foi).*
     - N14 le 409 du `PUT` referme le dialogue → AC-6 (enregistrement) rouge ;
     - N15 le 409 d'un ajout ferme le dialogue sur un message de succès → AC-6 (ajout) rouge ;
     - N16 la `version` relue n'est pas adoptée après le 409 → AC-6 (`version` relue) rouge ;
+    - N16b **un champ de l'ancienne saisie survit au 409** (le prix, ou un champ non touché, gardé au lieu du relu) →
+      AC-6 (trois cas de l'enregistrement) rouge ;
+    - N16c **le 409 adopte la `version` sans relire les champs** → AC-6 (champs relus) rouge ;
+    - N16d le 409 d'un retrait retire l'entrée de la liste sans relecture, ou laisse la confirmation ouverte → AC-6
+      (retrait) rouge ;
+    - N16e la relecture en échec après le 409 fait avancer la `version` ou remplace des champs → AC-6 (« réessayez »)
+      rouge ;
     - N17 le recalage retiré (le `PUT` part avec A) → AC-7 rouge ;
     - N18 le recalage adopte la `version` de sa relecture → AC-7 (`version` tenue) rouge ;
     - N19 la relecture d'enregistrement en échec laisse partir le `PUT` → AC-7 (« réessayez ») rouge ;
+    - N19b le recalage ignore la `priceDate` (prix touché, jour changé : le `PUT` part) → AC-7 (prix touché, jour
+      postérieur) rouge ;
+    - N19c le recalage ne tourne pas sous `formSubmitting` (double clic : deux relectures) → AC-7 (double clic) rouge ;
+    - N19d « Annuler » pendant le recalage ne change pas le jeton (le `PUT` part) → AC-7 (« Annuler ») rouge ;
+    - N19e l'article relu archivé au recalage est ignoré → AC-7 (archivé) rouge ;
     - N20 l'article tenu n'est pas remplacé après un ajout → AC-8 (`version`) rouge ; N20b de même après un retrait ;
       N20c l'élément de `products` n'est pas remplacé → AC-8 (« Annuler » puis « Archiver ») rouge ;
+      N20d le champ non touché ne prend pas le `unitPrice` rendu après un ajout (chemin 70-1a F5) → AC-8 rouge ;
+      N20e le jeton retiré des écritures (la réponse d'un ajout de l'article 1 remplace l'article tenu du dialogue de
+      l'article 2) → AC-8 (jeton) rouge ;
     - N21 `PRODUCT_PRICE_DATE_TAKEN` traité comme un conflit (relecture) → AC-9 (aucun `getProduct`) rouge ;
     - N22 `ILLEGAL_STATE_TRANSITION` traité comme une erreur quelconque → AC-9 rouge ;
     - N23 à la création, « Loyer » écrase un taux déjà choisi (`vatTouched` ignoré) → AC-10 rouge ;
-    - N24 la proposition du loyer joue aussi en modification → AC-10 rouge.
+    - N24 la proposition du loyer joue aussi en modification → AC-10 rouge ;
+    - N25 `vatTouched` n'est pas remis à `false` à `openCreate` → AC-10 (deux créations de suite) rouge ;
+    - N26 `33.3330` rendu sous la forme courte `33.333` (la garde d'ambiguïté d'E3 retirée) → AC-3 (`33.3330`) rouge ;
+    - N27 `getProduct` en échec à l'ouverture, le dialogue s'ouvre quand même depuis `products` → AC-5 rouge ;
+    - N28 l'article relu archivé à l'ouverture est ignoré (dialogue normal) → AC-5 (archivé) rouge ;
+    - N29 l'option « Autre (type non reconnu) », revenue après un geste, envoie le code inconnu → AC-2 rouge ;
+    - N30 un 400 `VALIDATION_ERROR` de l'ajout ferme le dialogue ou vide la saisie → AC-9 rouge ;
+    - N31 la relecture d'un 409 rend un article archivé et le dialogue reste normal → AC-6 (archivé) rouge.
 16. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`, jointes au Dev Agent
     Record et au prompt de la revue de code) : catalogue avec colonne Type ; fiche avec historique et prix en vigueur
     marqué ; article dont tous les prix sont futurs ; prix futur rappelé sous le champ ; champ prix et son aide ;
     dialogue d'ajout ; « Ajouter » inactif sur une date `0202` et sur un montant `1.250` ; « Retirer » désactivé sur
     la dernière entrée et son motif ; refus de la date déjà portée ; confirmation du retrait ; fiche vue en
     `Consultation` ; proposition de TVA du loyer à la création ; prix `0.1250` rouvert en `0.125` ; message du 409
-    (« modifié entre-temps »), dialogue ouvert et saisie gardée ; message « le prix du jour a changé » du recalage ;
+    (« modifié entre-temps »), dialogue ouvert, formulaire et section Prix remplacés par l'article relu ; message
+    « le jour ou le prix du jour a changé » du recalage ;
     message « réessayez » d'une relecture en échec ; section Prix en échec de lecture ; message d'échec de
     `getProduct` à l'ouverture ; avis « votre prix sera enregistré à partir d'aujourd'hui » ; article archivé pendant
     sa modification ; option « Autre (type non reconnu) ».
@@ -335,26 +411,38 @@ nom de fonction font foi).*
     - le type et sa liste ; un type inconnu se lit « Autre (type non reconnu) » ; la colonne Type ; la colonne Prix est
       le prix d'aujourd'hui ;
     - le prix en vigueur à une date : l'entrée la plus récente au plus tard à cette date ; avant le premier prix, le
-      premier prix ; le premier prix d'un article neuf vaut dès sa création, et avant ;
+      premier prix ; le premier prix d'un article neuf vaut dès sa création, et avant ; le prix du jour est le prix en
+      vigueur aujourd'hui ;
     - le prix modifié dans la fiche vaut à partir d'aujourd'hui ; un prix futur ou passé passe par la section Prix ;
       un prix changé deux fois le même jour par la fiche remplace l'entrée du jour ; un prix futur déjà annoncé survit
       à l'enregistrement de la fiche ;
     - la marque « en vigueur », placée sur la plus ancienne entrée quand toutes sont futures ; le prochain prix
       annoncé rappelé sur la fiche seulement, non dans la liste ;
-    - l'ajout d'un prix : la date proposée est celle du jour ; une date déjà portée est refusée ; années 1000 à 9999 ;
-      montant au plus égal à 1 000 000 000 ; lecture du montant (virgule et apostrophe admises, `1.250` refusé comme
-      ambigu, quatre décimales au plus) ; ajouter un prix daté d'aujourd'hui change le prix du jour ;
-    - le retrait : confirmation demandée ; la dernière entrée ne se retire pas ; retirer l'entrée en vigueur fait
-      revenir le prix du jour à la précédente ; corriger une entrée, c'est la retirer puis en ajouter une ;
+    - l'ajout d'un prix : la date proposée est celle du jour **relue par la fiche** (un dialogue resté ouvert au
+      passage de minuit peut encore proposer la veille) ; une date déjà portée est refusée ; années 1000 à 9999 ;
+      montant au plus égal à 1 000 000 000, **jamais négatif** (refusé) ; lecture du montant (virgule et apostrophe
+      admises, `1.250` refusé comme ambigu, quatre décimales au plus) ;
+    - quand un ajout change le prix du jour : une date postérieure à l'entrée en vigueur et au plus égale à aujourd'hui
+      le change ; une date future ne le change pas ; si toutes les entrées sont futures, une date antérieure à toutes
+      le change ;
+    - le retrait : confirmation demandée ; la dernière entrée ne se retire pas ; retirer l'entrée en vigueur donne le
+      prix de la précédente, ou, faute de précédente, celui de la plus ancienne entrée restante ; corriger une entrée,
+      c'est la retirer puis en ajouter une ;
     - les droits : ni « Ajouter un prix » ni « Retirer » pour un utilisateur en lecture seule ;
+    - quand la lecture des prix échoue, la fiche l'écrit et n'offre ni « Ajouter un prix » ni « Retirer » ; quand la
+      lecture des types échoue, le sélecteur ne propose que le type courant ; dans les deux cas l'enregistrement
+      reste possible ;
     - « Modifier » relit l'article : la fiche montre le prix du jour, même si la liste date de la veille ;
-    - un article modifié entre-temps par quelqu'un d'autre : l'enregistrement, l'ajout ou le retrait est refusé, la
-      saisie reste dans les champs, l'article est relu ; vérifier, puis recommencer ; un prix refusé ainsi n'est pas
-      ajouté ;
-    - le prix du jour changé pendant la saisie, prix non retouché : l'enregistrement s'arrête et le champ prend le
-      nouveau prix ; enregistrer de nouveau ; si la vérification échoue, réessayer ;
-    - un prix retapé dans la fiche gagne à partir d'aujourd'hui, même si le prix du jour a changé ; après l'ajout d'un
-      prix, un avis le rappelle ;
+    - un article modifié entre-temps par quelqu'un d'autre : l'enregistrement, l'ajout ou le retrait est refusé, et
+      **la saisie est abandonnée** : le formulaire entier, prix compris, et la saisie de la section Prix sont
+      remplacés par l'article relu ; rien de ce qui avait été tapé n'est enregistré ; vérifier l'article, puis
+      ressaisir ; un prix refusé ainsi n'est pas ajouté ; la confirmation de retrait ouverte se ferme ; si la relecture
+      échoue, la saisie reste, le message le dit, et l'on réessaie ;
+    - le jour ou le prix du jour changé pendant la saisie, prix touché ou non : l'enregistrement s'arrête ; un prix non
+      retouché prend le nouveau prix, un prix retapé reste à revoir ; enregistrer de nouveau ; si la vérification
+      échoue, l'enregistrement est refusé et l'on réessaie ;
+    - un prix retapé dans la fiche gagne à partir d'aujourd'hui ; après l'ajout d'un prix qui change le prix du jour,
+      un avis le rappelle ;
     - un article archivé pendant sa modification ne s'enregistre plus, le message le dit ; un article archivé n'offre
       pas « Modifier », et son historique n'est pas visible ;
     - la proposition de TVA du loyer : à la création seulement, seulement si aucun taux n'a été choisi dans le
@@ -376,7 +464,8 @@ nom de fonction font foi).*
       est (v0.23.0 et 70-1a), non `main` après l'Epic 73 ni la story 75-2. **Partage avec la 70-1b-2** : les deux
       étendent `products.types.ts` et `products.api.ts` (`ProductResponse.priceDate`, `getProduct(id, priceDate?)`) ;
       la première fusionnée dans l'epic écrit ces ajouts, la seconde les reprend après avoir repris l'epic (DRY), sans
-      les réécrire. Les deux touchent aussi les quatre catalogues et `i18n-keys.test.ts` (`sitesTotal`, chacune dans
+      les réécrire. **Les tests du client API (chaîne de requête de `priceDate`) appartiennent à la seule 70-1b-1**
+      (AC-1) ; la 70-1b-2 ne les écrit pas. Les deux touchent aussi les quatre catalogues et `i18n-keys.test.ts` (`sitesTotal`, chacune dans
       son bloc, recompté après la fusion) et le même chapitre du manuel. **Epic 77 (Q8, sous réserve de
       l'arbitrage)** : la story se développe après l'entrée de la 77-1a et de la 77-0 ; captures et manuel suivent
       AC-16 et AC-17. Recouvrements relevés :
@@ -397,8 +486,9 @@ nom de fonction font foi).*
 - [ ] T6 — textes et catalogues (AC-13) ; « 32 tables » et sa garde (AC-12).
 - [ ] T7 — E2E (AC-11) ; mutations (AC-15).
 - [ ] T8 — recette visuelle (AC-16) ; manuel (AC-17) ; notes de version. **Contrôle de forme avant la revue** : sur
-      le `.tex` neuf et sur le PDF aplati, aucune phrase de plus de 25 mots, et `grep -nE '#[0-9]{3,}|[Vv]ersion|DP[0-9]'`
-      vide sur le texte neuf ou retouché.
+      le `.tex` neuf et sur le PDF aplati, aucune phrase de plus de 25 mots (le texte aplati est coupé aux fins de phrase,
+      puis chaque phrase comptée par `wc -w` ; la commande exacte s'écrit au Dev Agent Record), et
+      `grep -nEi '#[0-9]{3,}|\bversions?\b|\bDP?[0-9]+\b|décision|story|epic'` vide sur le texte neuf ou retouché.
 - [ ] T9 — gates (AC-18).
 
 ## Dev Notes
@@ -410,12 +500,21 @@ la 70-1b-2 se développe en même temps, elle prend d'autres ressources : port 3
 Montage Playwright : `docs/testing.md` § *Prérequis Playwright local* (`KESH_COOKIE_SECURE=false`,
 `KESH_TEST_MODE=true` des deux côtés, `LANG=fr_CH.UTF-8` installée).
 
+### Angles morts assumés
+
+- **Fenêtre du recalage (E7, Q10)** : quelques millisecondes entre la réponse de `getProduct` et l'arrivée du `PUT`.
+  Un passage de minuit exactement là écrit le prix à la nouvelle date. Seul un paramètre de date côté serveur la
+  fermerait ; la fiche ne l'affirme pas fermée.
+- **Écriture déjà partie, dialogue fermé (E5, jeton)** : l'écriture n'est pas annulée côté serveur ; seule sa suite
+  dans le dialogue l'est.
+
 ### Hors périmètre
 
 - **Le verrou d'édition** d'un article : renvoyé à plus tard, issue **#1821** (milestone « Plus tard »).
 - **La fusion automatique** des saisies après un 409 (le patron `companyEditConflict` de la société et des comptes
   bancaires) : écartée par DP15.
-- **Le repli de TVA** d'`openEdit` (`vatOptions[0]` pour un taux inactif) : antérieur, issue P3 à proposer (E5).
+- **Le repli de TVA** d'`openEdit` (`vatOptions[0]` pour un taux inactif) : antérieur à la story, tracé par l'issue
+  **#1854** (P2, ouverte le 2026-12-03) ; la story **garde le comportement existant** (E5).
 - La facture : le sélecteur d'articles et l'avis au changement de date (70-1b-2).
 - Le contrat récurrent et la date de période (70-2, 70-3) ; le prix propre au contrat (D7) ; un compte de produits
   proposé selon le type (DP8) ; les manuels DE, IT, EN (DP9).
@@ -445,6 +544,15 @@ Montage Playwright : `docs/testing.md` § *Prérequis Playwright local* (`KESH_C
   Alternative : développer sur la forme actuelle du manuel et laisser l'Epic 77 reprendre ses sections (coût : un
   second passage de réécriture ; captures à la main interdites par D11).
 
+- **Q10 — recalage avant tout enregistrement, prix touché ou non (ouverte, E7).** DP15 ne relit l'article, avant le
+  `PUT`, que pour un prix non touché. **Recommandation de l'orchestrateur** (la fiche est écrite ainsi, **sous réserve
+  de l'arbitrage**) : relire **avant tout `PUT`** ; si la `priceDate` relue diffère de celle tenue, ou si le prix du
+  jour a changé, arrêter, mettre à jour le prix (non touché) ou le garder à revoir (touché) et la section, annoncer
+  par un message ; l'utilisateur réenregistre. *Motif* : un prix touché, enregistré après minuit, écrirait au jour
+  suivant et remplacerait l'entrée annoncée pour ce jour. Alternative : relire seulement pour un prix non touché
+  (DP15 tel quel), en acceptant cet écrasement. Fenêtre résiduelle de quelques millisecondes : angle mort assumé
+  (E7). Q9 n'a pas d'objet : la décision (b) du 2026-12-03 règle le sort de la saisie après un 409 (DP16).
+
 ## Décisions du Project Lead
 
 Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère conservée) :
@@ -462,13 +570,21 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 - **DP14 (2026-12-02)** — La proposition d'un taux de 0 % pour « Loyer » ne se fait qu'à la création d'un article.
 - **DP15 (2026-12-03, numérotée par la fiche à la suite)** — **Simplifier et découper.** Pas de fusion automatique
   sur la fiche de l'article. Sur un 409 `OPTIMISTIC_LOCK_CONFLICT` d'un enregistrement, d'un ajout ou d'un retrait de
-  prix : l'action est refusée et le dialogue reste ouvert ; l'article et son historique sont relus ; la saisie est
-  gardée dans les champs ; un message dit « l'article a été modifié entre-temps ; vérifiez et recommencez » ; la
+  prix : l'action est refusée et le dialogue reste ouvert ; l'article et son historique sont relus ; *(la saisie
+  gardée et le message d'origine sont remplacés par DP16)* ; la
   `version` tenue devient celle de la relecture ; jamais de message de succès, jamais de fermeture. Le verrou
   d'édition est renvoyé à plus tard (**#1821**). La relecture à l'ouverture de « Modifier » est gardée. Le recalage à
   l'enregistrement devient simple : si la relecture montre que le prix du jour a changé, l'enregistrement s'arrête,
   les champs sont mis à jour et un message le dit ; l'utilisateur réenregistre ; si la relecture échoue,
   l'enregistrement est refusé avec « réessayez ».
+- **DP16 (2026-12-03, option b, numérotée par la fiche)** — **La saisie est abandonnée après un 409.** Sur un 409
+  `OPTIMISTIC_LOCK_CONFLICT` d'un enregistrement, d'un ajout ou d'un retrait : tout le formulaire, prix compris, et la
+  saisie de la section Prix sont remplacés par l'article et l'historique relus, la `version` relue devenant celle du
+  dialogue ; le dialogue reste ouvert, aucun succès n'est annoncé ; le message dit « L'article a été modifié
+  entre-temps ; vos modifications n'ont pas été enregistrées. Vérifiez-le, puis ressaisissez-les. » ; si la relecture
+  échoue, le dialogue reste ouvert avec un message « réessayez » et la `version` inchangée ; toute confirmation de
+  retrait ouverte se ferme. Cette décision règle H1 et H2 de la validation P1 (prix non touché devenu « touché » ;
+  valeurs du collègue rétablies en silence).
 
 ## Notes de version
 
@@ -480,11 +596,11 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
 - Le catalogue montre le type de chaque article ; la colonne Prix est le prix d'aujourd'hui.
 - Choisir le type « Loyer » à la création d'un article propose la TVA à 0 %.
 - « Modifier » relit l'article : un prix annoncé entré en vigueur depuis le chargement de la liste n'est plus écrasé.
-  Si le prix du jour change pendant la saisie, l'enregistrement s'arrête et le dit.
-- La page d'export annonce 32 tables, les prix des articles comprises.
+  Si le jour ou le prix du jour change pendant la saisie, l'enregistrement s'arrête et le dit.
+- La page d'export annonce 32 tables, les prix des articles compris.
 - Corrigé : le prix d'un article se rouvre sous sa forme la plus courte (`0.1250` → `0.125`), sauf s'il se lirait
-  ambigu (#881) ; un article modifié entre-temps par quelqu'un d'autre ne ferme plus le formulaire et ne perd plus la
-  saisie : l'enregistrement est refusé, l'article relu, et l'on recommence (#1371).
+  ambigu (#881) ; un article modifié entre-temps par quelqu'un d'autre ne ferme plus le formulaire : l'enregistrement
+  est refusé, l'article relu remplace la saisie, et l'on vérifie puis ressaisit (#1371).
 
 ## Change Log
 
@@ -503,6 +619,21 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   Les étiquettes de findings repartent à zéro. AC, tests et mutations renumérotés depuis 1. **Borne de l'epic** : le
   découpage porte l'Epic 70 à sept stories, une de plus que la borne de six ; à arbitrer par le Project Lead.
   Statut `drafted`, en attente d'une validation P1 complète.
+- 2026-12-03 — validation P1 (Opus) 0/2/5/10, remédiée ; décision (b) du Project Lead (DP16). Rapport :
+  `kesh-gate-logs/701/70-1b-1-validation-P1.md`. **H1 et H2** réglés par DP16 : un 409 abandonne toute la saisie
+  (formulaire, prix compris, et section Prix), remplacée par l'article relu ; E6, la justification d'E7, AC-6 (trois
+  cas : prix non touché, TVA non touchée, saisie touchée) et AC-17 réécrits ; tout ce qui gardait la saisie retiré ;
+  mutations N16b et N16c (« un champ de l'ancienne saisie survit au 409 », « le 409 adopte la `version` sans relire
+  les champs »). Q9 sans objet. **M1** : recalage avant tout `PUT`, prix touché ou non, sur la `priceDate` tenue ou le
+  prix du jour (E7, AC-7, N19b), **sous réserve (Q10)** ; fenêtre résiduelle écrite en angle mort. **M2** : jeton de
+  dialogue pour toute écriture et sa suite, « Annuler » pendant le recalage, recalage sous `formSubmitting` (E5, E7,
+  AC-7, AC-8, N19c à N19e, N20e). **M3** : règles du prix du jour réécrites depuis la règle du prix à une date (E4,
+  E8, AC-8, AC-17). **M4** : une mutation par garde citée (N16d, N16e, N20d, N25 à N31). **M5** : repli de TVA tracé
+  par #1854 (P2), comportement existant gardé (E5, Hors périmètre). **L1 à L10** appliqués : option « type non
+  reconnu » jamais envoyée (E1, AC-2, N29) ; relecture archivée et confirmation fermée (E6, E9) ; assertions de
+  l'AC-7 ; quatre règles ajoutées à l'AC-17 ; contrôle de forme de T8 ; repli de l'export dans la garde de l'AC-12 ;
+  exercice retiré de l'AC-11 ; « compris » ; tests du client API propres à la 70-1b-1 (AC-1) ; `VALIDATION_ERROR`
+  nommé (E10). Étiquettes de findings : H1-H2, M1-M5, L1-L10 de ce rapport. Passe suivante requise.
 
 ## Dev Agent Record
 
