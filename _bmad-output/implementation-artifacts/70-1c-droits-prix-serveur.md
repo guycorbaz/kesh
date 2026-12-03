@@ -128,7 +128,8 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   `update` se fait donc **dans la transaction, protégé par la `version`**, non « sous le verrou ».
 - **F3 — `POST …/prices`, `validFrom` antérieure au jour de Zurich, par qui n'a pas `may_rewrite` : 403, code dédié
   `PRODUCT_PRICE_PAST_FORBIDDEN`** (nouvelle variante `DbError::ProductPricePastForbidden`). *Critère du 403 (M6)* : un
-  geste permis à l'Administrateur et refusé au rôle donne 403 : le choix du code (403, non 409) ne dépend pas de l'état
+  geste permis à l'Administrateur et refusé au rôle donne 403, hors des états que F5 juge avant le droit (étapes 3 à 5 :
+  introuvable, archivé, `version` périmée) ; le choix du code (403, non 409) ne dépend pas de l'état
   de l'article, l'ordre des contrôles étant celui de F5 ; le code existant
   rend 403 pour tout refus de rôle (`FORBIDDEN`, `API_KEY_*_FORBIDDEN`) et 409 pour un refus d'**état** que
   l'Administrateur subit aussi (`PRODUCT_PRICE_DATE_TAKEN`, `…LAST_ENTRY`, `ILLEGAL_STATE_TRANSITION`). Le code dédié
@@ -329,7 +330,8 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
      25 mots au plus, aucune mention de version**) : « Un comptable ajoute un prix à partir d'aujourd'hui, ou à une date
      future. Il ne peut pas ajouter un prix à une date passée. Il ne peut pas remplacer le prix déjà fixé pour aujourd'hui,
      sauf le jour où l'article a été créé. Il ne peut pas retirer un prix de l'historique. Ces trois gestes sont réservés à l'administrateur. Un
-     administrateur corrige ainsi une erreur de saisie. » (la phrase « trois gestes » se recompte avec l'exception) ;
+     administrateur corrige ainsi une erreur de saisie. » (les trois gestes : date passée, remplacement du prix du
+     jour hors jour de création, retrait) ;
      **un refus du `PUT` n'enregistre rien, nom compris** (atomicité, F4) ; le refus du comptable et sa cause ; que la facture déjà émise
      ne change jamais ; que la **clé d'API** d'un administrateur se comporte comme un comptable ; que « aujourd'hui » est
      le **jour civil en Suisse** ; **le cas de l'article créé aujourd'hui** (son prix du jour reste remplaçable par un
@@ -446,7 +448,7 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
 - Les **prix d'un article** ne se réécrivent plus que par un administrateur. Un comptable **ajoute** un prix à partir
   d'aujourd'hui ou à une date future ; il ne peut ni ajouter un prix à une date passée, ni remplacer le prix déjà fixé
   pour aujourd'hui (sauf le jour de la création de l'article), ni retirer un prix de l'historique. Un administrateur
-  fait les quatre.
+  peut tout cela.
 - API : `POST /products/{id}/prices` refuse une date passée à un non-administrateur (`403
   PRODUCT_PRICE_PAST_FORBIDDEN`) ; `PUT /products/{id}` refuse le remplacement du prix du jour à un non-administrateur
   (`403 PRODUCT_PRICE_TODAY_LOCKED`) ; `DELETE /products/{id}/prices/{priceId}` est réservé à l'administrateur. Une
@@ -492,3 +494,4 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   fixture SQL, « horloge à J-1 » retiré) ; L3 (dates *J* de l'AC-3) ; L4 (#1855 citée à DP20 et au T0, limite au
   paragraphe du manuel) ; L5 (F3 : critère du code et ordre de F5) ; L6 (epic l. 58-62, exception de DP20) ; L7 (Q5
   atomicité du `PUT`, Q6 couplage de release, recommandations : les garder, sous réserve) ; L8 (motif à F5).
+- 2026-12-03 — Passe ciblée P5 (Haiku) sur `33c529bb7` : 0/0/0/3 (L5 partiel : critère du 403 borné aux états que F5 juge avant le droit ; décompte « trois gestes » / « les quatre » incohérent ; #1855 étiquetée `enhancement`, choix assumé : limite d'une règle décidée, aucun montant faux). Les trois LOW, texte seul, corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus. **Boucle de validation terminée** : P1 Opus 0/2/7/10 → P2 Sonnet 0/1/4/9 → P3 Opus 0/1/1/9 → P4 Sonnet 0/0/0/8 → P5 ciblée Haiku 0/0/0/3. Restent ouvertes au Project Lead : Q4, Q5, Q6 (réserves, sans effet sur la validation).
