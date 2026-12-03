@@ -78,8 +78,10 @@ const VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 
 /// `instructions` d'`initialize`, **recopiées** (K1, DECISION_KESH, Story 32-8b
 /// AC-B13).
-const INSTRUCTIONS_ATTENDUES: &str = "Serveur MCP de Kesh, en lecture seule : les outils lisent \
-     les livres dans les portées de la clé, sans jamais les modifier. Sous une clé soumise à \
+const INSTRUCTIONS_ATTENDUES: &str = "Serveur MCP de Kesh : les outils lisent les livres dans les \
+     portées de la clé, sans jamais les modifier. Sous une clé qui porte prompts:write, l'outil \
+     proposer_prompt dépose en outre une version de prompt « à valider », qui n'est servie \
+     qu'après approbation par un administrateur. Sous une clé soumise à \
      validation, un outil de données ne rend pas les données : il rend « envoi n° X en \
      attente ». L'utilisateur les voit dans Kesh et choisit de les envoyer telles quelles, de \
      les modifier ou de les refuser. Quand il vous l'a dit, appelez kesh_lire_envoi avec ce \

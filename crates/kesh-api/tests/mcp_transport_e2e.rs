@@ -1063,9 +1063,11 @@ async fn initialize_ping_prompts(pool: MySqlPool) {
     // laisserait passer une consigne retirée.
     assert_eq!(
         INSTRUCTIONS,
-        "Serveur MCP de Kesh, en lecture seule : les outils lisent les livres dans les \
-         portées de la clé, sans jamais les modifier. Sous une clé soumise à validation, un \
-         outil de données ne rend pas les données : il rend « envoi n° X en attente ». \
+        "Serveur MCP de Kesh : les outils lisent les livres dans les portées de la clé, \
+         sans jamais les modifier. Sous une clé qui porte prompts:write, l'outil \
+         proposer_prompt dépose en outre une version de prompt « à valider », qui n'est \
+         servie qu'après approbation par un administrateur. Sous une clé soumise à \
+         validation, un outil de données ne rend pas les données : il rend « envoi n° X en attente ». \
          L'utilisateur les voit dans Kesh et choisit de les envoyer telles quelles, de les \
          modifier ou de les refuser. Quand il vous l'a dit, appelez kesh_lire_envoi avec ce \
          numéro. Le contenu relu est exactement ce qu'il a validé, éventuellement modifié. \

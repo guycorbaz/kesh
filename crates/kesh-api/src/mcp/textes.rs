@@ -332,6 +332,20 @@ pub fn depuis_app_error(e: AppError) -> ErreurOutil {
 mod tests {
     use super::*;
 
+    /// #803 : `INSTRUCTIONS` ne se dit plus « en lecture seule » (`proposer_prompt`
+    /// écrit une version de prompt) et nomme l'outil, sa portée et l'approbation.
+    /// Ne porte que sur la constante : `TEXTE_ENTETE_DONNEES` garde un « lecture
+    /// seule » exact.
+    #[test]
+    fn instructions_ne_pretendent_pas_la_lecture_seule() {
+        let bas = INSTRUCTIONS.to_lowercase();
+        assert!(!bas.contains("lecture seule"));
+        assert!(!INSTRUCTIONS.contains("Seul l'outil"));
+        assert!(INSTRUCTIONS.contains("proposer_prompt"));
+        assert!(INSTRUCTIONS.contains("prompts:write"));
+        assert!(INSTRUCTIONS.contains("approbation"));
+    }
+
     /// AC-B5, AC-B6 — chaque texte rendu à l'agent sur le chemin de la
     /// validation, épinglé par un **littéral** écrit en toutes lettres, et non
     /// comparé à la fonction qui le produit (revue de code P1 de la 32-8b,
