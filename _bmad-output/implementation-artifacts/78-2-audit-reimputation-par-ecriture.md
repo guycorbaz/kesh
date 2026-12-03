@@ -1,6 +1,6 @@
 # Story 78-2-audit-reimputation-par-ecriture : la réimputation analytique d'une facture trace chaque écriture modifiée (#1450)
 
-Status: drafted
+Status: ready-for-dev
 
 ## Story
 
@@ -56,7 +56,7 @@ Le défaut existe encore. Dans `crates/kesh-db/src/repositories/project_reassign
 Dans `crates/kesh-api/tests/project_reassignment_e2e.rs` (helpers `audits`, `linked_entries`, `entry_versions`, `setup`, `paid_invoice`), chacun **vu rouge sur `origin/main`**, **sauf les gardes de non-régression** : le test 3 et les assertions « aucune trace d'écriture » ajoutées aux refus (AC-8) et au brouillon passent sur `main` par construction (`main` n'écrit aucune trace d'écriture) ; elles sont déclarées **vertes sur `main`, sans mutation**, et protègent la story contre une régression. **Helper nouveau** : `audits` rend `(entity_id, actor_type, actor_api_key_id, details)`, sans l'`id` d'audit ni l'`entity_type`, et filtre par action ; les tests 1 et 7 (ordre de D4, `entity_type = journal_entry`) demandent un helper ou une requête qui rend aussi `id` et `entity_type`, à écrire d'abord.
 
 1. `each_changed_entry_gets_its_own_trace` (AC-1, AC-2, AC-3 côté base) ; **assertion de forme** (D3) : `details` égaux dans toutes les traces d'écriture du geste, avec `invoiceId`, `lines`, `journalEntryIds` (égal à celui de la trace de la facture) et `closedPeriodsAcknowledged` ; **assertion d'ordre** (D4) : les `id` d'audit des traces d'écriture sont croissants avec l'identifiant d'écriture, et tous inférieurs à l'`id` de la trace de la facture.
-1bis. `a_realigned_entry_trace_names_its_previous_project` (AC-1) : sur le cas de `a_diverging_line_is_realigned` (facture à Q, une ligne à P, geste vers Q), `lines` de la trace de l'écriture réalignée n'a qu'**un** élément, `{ entryId, lineId, fromProjectId: P, toProjectId: Q }` : ni l'autre ligne (déjà à Q), ni `fromProjectId = Q` (seules les lignes qui changent comptent, D3). **Deux cas `NULL`, montés avec les fixtures réelles** : (a) `[null]` : `ctx.validated(None, d)` (facture validée sans compte), puis un geste vers Q : `lines` porte `fromProjectId: null` pour chaque ligne ; (b) `[null, P]` : une facture à P, puis `UPDATE journal_entry_lines SET project_id = NULL WHERE entry_id = ? ORDER BY id LIMIT 1` avec `entry_id` = l'écriture de vente de la facture validée (`linked_entries(...)[0]`), à deux lignes, **le test assertant la taille de `lines`** pour ne pas dépendre de cette hypothèse (le patron de `a_diverging_line_is_realigned`), puis un geste vers Q : la première ligne a `fromProjectId: null`, la seconde `P`. Si l'une des deux est déjà à Q, elle n'apparaît pas dans `lines`.
+1bis. `a_realigned_entry_trace_names_its_previous_project` (AC-1) : sur le cas de `a_diverging_line_is_realigned` (facture à Q, une ligne à P, geste vers Q), `lines` de la trace de l'écriture réalignée n'a qu'**un** élément, `{ entryId, lineId, fromProjectId: P, toProjectId: Q }` : ni l'autre ligne (déjà à Q), ni `fromProjectId = Q` (seules les lignes qui changent comptent, D3). **Deux cas `NULL`, montés avec les fixtures réelles** : (a) `[null]` : `ctx.validated(None, d)` (facture validée sans compte), puis un geste vers Q : `lines` porte `fromProjectId: null` pour chaque ligne ; (b) `[null, P]` : une facture à P, puis `UPDATE journal_entry_lines SET project_id = NULL WHERE entry_id = ? ORDER BY id LIMIT 1` avec `entry_id` = l'écriture de vente de la facture validée (`linked_entries(...)[0]`), à deux lignes, **le test assertant la taille de `lines`**, ce qui rend cette hypothèse explicite (le patron de `a_diverging_line_is_realigned`), puis un geste vers Q : la première ligne a `fromProjectId: null`, la seconde `P`. Si l'une des deux est déjà à Q, elle n'apparaît pas dans `lines`.
 2. `an_already_aligned_entry_gets_no_trace` (AC-5) : facture avec une écriture déjà à Q, une à P.
 3. `nothing_to_do_writes_no_entry_trace` (AC-4, **garde de non-régression**, verte sur `main`), à greffer sur le test « rien à faire » existant (l. ~1468 : `audits(...).await.len()`).
 4. `a_failing_entry_trace_fails_the_whole_gesture` (AC-6) : déclencheur ciblé `NEW.action = 'journal_entry.project_reassigned'` pour **prouver** que c'est la trace d'écriture, non celle de la facture, qui fait échouer.
@@ -79,7 +79,7 @@ Dans `crates/kesh-api/tests/project_reassignment_e2e.rs` (helpers `audits`, `lin
 - **M8** — remplacer `fromProjectId` par le compte de la facture (`invoice.project_id`) → le test 1bis rougit. **M8bis** — ne pas filtrer les lignes déjà à la cible (deux éléments dans `lines`), ou traiter `NULL` comme absent (ligne omise) → le test 1bis (cas réalignée, cas `NULL`) rougit.
 - **M9** — rendre le drapeau **par écriture** (vrai seulement pour une écriture exposée) au lieu de celui du geste → le test 5bis rougit (les deux écritures en période ouverte porteraient `false`). Variante « `lines` limité aux lignes de l'écriture de la trace » (détails non identiques) → l'assertion de forme du test 1 rougit.
 - **M10** — poser les traces d'écriture dans l'ordre inverse, ou après celle de la facture → l'assertion d'ordre du test 1 rougit.
-- **M11** — omettre `invoiceId`, mettre l'identifiant d'une écriture à sa place, ou ne pas trier `lines` par `lineId` → l'assertion de forme du test 1 rougit. Cette assertion compare les `details` **complets** à une valeur attendue ; elle ne se contente pas d'une égalité entre traces.
+- **M11** — omettre `invoiceId`, ou mettre l'identifiant d'une écriture à sa place (ne pas trier `lines` serait un mutant équivalent : la requête de verrou les rend déjà `ORDER BY id`) → l'assertion de forme du test 1 rougit. Cette assertion compare les `details` **complets** à une valeur attendue ; elle ne se contente pas d'une égalité entre traces.
 - Après chaque mutation : restaurer, puis **toucher le fichier** (cargo garde le binaire muté).
 
 ## Tâches
@@ -108,7 +108,7 @@ Dans `crates/kesh-api/tests/project_reassignment_e2e.rs` (helpers `audits`, `lin
 
 - **D1 « en plus de »** la trace de la facture : approuvé le 2026-12-03.
 - **D7 « pas de rattrapage »** des réimputations passées : approuvé le 2026-12-03.
-- **Schéma des `details`** (D3) : aligné sur la 48-2a, qui reste la référence ; `invoiceId` en plus (décision du 2026-12-03).
+- **Schéma des `details`** (D3) : aligné sur la 48-2a, qui reste la référence ; `invoiceId` à la place de `visitedEntryId` (décision du 2026-12-03).
 - **Reste à confirmer** : le rattachement de #1450 à la release (milestone 2026-12-11 aujourd'hui).
 
 ## Change Log
@@ -128,3 +128,4 @@ Dans `crates/kesh-api/tests/project_reassignment_e2e.rs` (helpers `audits`, `lin
 ### Completion Notes List
 
 ### File List
+- 2026-12-03 : passe ciblée (Haiku) sur `7c0feeb66`, 0/0/0/3, corrigés par l'orchestrateur (texte de fiche, vérifiés par grep, sans passe de plus) : M11 sans la clause « ne pas trier » (mutant équivalent) ; l. 111 « `invoiceId` à la place de `visitedEntryId` » ; 1bis, l'assertion de taille rend l'hypothèse explicite. **Validation terminée** : P1 Opus 0/0/3/7 → P2 Sonnet 0/0/1/7 → P3 Opus 0/1/2/8 → P4 Sonnet 0/0/0/6 → ciblée Haiku 0/0/0/3. Statut `ready-for-dev`.
