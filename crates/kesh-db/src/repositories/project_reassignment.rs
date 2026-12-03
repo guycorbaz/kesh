@@ -40,7 +40,8 @@
 //!    ([`fiscal_years::find_later_closed_in_tx`]) ;
 //! 7. l'exposition → `403` (pas un Administrateur en session) ou `409` (sans
 //!    accusé) ;
-//! 8. les `UPDATE`, l'audit, le `COMMIT`.
+//! 8. les `UPDATE`, l'audit (une trace par écriture modifiée, **puis** celle de
+//!    la facture), le `COMMIT`.
 //!
 //! **Aucun `UPDATE` ne précède l'étape 8** : un refus n'écrit rien. Les cycles
 //! connus (facture ↔ `companies` avec la validation, le règlement, le solde,
@@ -416,9 +417,12 @@ pub async fn reassign_lines_in_tx(
 /// - `may_acknowledge` dit si l'auteur est un Administrateur **en session**
 ///   (pas une clé d'API) ; `acknowledge`, s'il a accusé l'avertissement de
 ///   période close. Cf. [`refuse_if_exposed`].
-/// - La trace `invoice.project_reassigned` est écrite **avant le `COMMIT`**, par
-///   l'`acteur` (la clé d'API quand il y en a une) : un échec de la trace fait
-///   échouer le geste entier.
+/// - Les traces sont écrites **avant le `COMMIT`**, par l'`acteur` (la clé
+///   d'API quand il y en a une) : `journal_entry.project_reassigned` pour
+///   **chaque écriture réellement modifiée** (Story 78-2, #1450 ; aucune pour
+///   une écriture déjà alignée ni pour un brouillon), puis
+///   `invoice.project_reassigned`. Un échec d'une seule fait échouer le geste
+///   entier.
 #[allow(clippy::too_many_arguments)]
 pub async fn reassign_invoice(
     pool: &MySqlPool,
@@ -529,6 +533,44 @@ pub async fn reassign_invoice(
         return Err(DbError::Invariant(
             "changement de compte analytique : la facture n'a pas pu être mise à jour".into(),
         ));
+    }
+    // Story 78-2 (#1450) — une trace par écriture réellement modifiée
+    // (`changed_ids`, croissants), **avant** celle de la facture. Les `details`
+    // sont construits une fois et identiques dans toutes les traces : les
+    // lignes qui changent réellement (compte antérieur, `null` compris), de
+    // toutes les écritures changées, par `id` de ligne croissant ; les
+    // écritures du geste ; le drapeau du geste, non de l'écriture.
+    let mut changing_lines: Vec<&LockedLine> = lines
+        .iter()
+        .filter(|l| changed_ids.contains(&l.entry_id) && l.project_id != project_id)
+        .collect();
+    changing_lines.sort_by_key(|l| l.id);
+    let entry_details = serde_json::json!({
+        "invoiceId": invoice_id,
+        "lines": changing_lines
+            .iter()
+            .map(|l| serde_json::json!({
+                "entryId": l.entry_id,
+                "lineId": l.id,
+                "fromProjectId": l.project_id,
+                "toProjectId": project_id,
+            }))
+            .collect::<Vec<_>>(),
+        "journalEntryIds": changed_ids,
+        "closedPeriodsAcknowledged": exposure.entry_count > 0,
+    });
+    for entry_id in &changed_ids {
+        audit_log::insert_in_tx(
+            &mut tx,
+            NewAuditLogEntry::par(
+                acteur,
+                "journal_entry.project_reassigned",
+                "journal_entry",
+                *entry_id,
+                Some(entry_details.clone()),
+            ),
+        )
+        .await?;
     }
     audit_log::insert_in_tx(
         &mut tx,

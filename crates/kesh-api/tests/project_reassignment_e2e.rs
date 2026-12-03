@@ -970,7 +970,11 @@ async fn a_closed_fiscal_year_is_for_the_admin_in_session_only(pool: MySqlPool) 
     assert_eq!(snapshot(&pool, ctx.seeded.company_id).await, before);
     assert_eq!(ctx.version(id).await, version, "un refus n'écrit rien");
     assert!(audits(&pool, "invoice.project_reassigned").await.is_empty());
-    assert!(audits(&pool, "journal_entry.project_reassigned").await.is_empty());
+    assert!(
+        audits(&pool, "journal_entry.project_reassigned")
+            .await
+            .is_empty()
+    );
     let _ = cle;
 
     let (status, body) = ctx
@@ -1559,7 +1563,11 @@ async fn a_draft_changes_alone(pool: MySqlPool) {
     assert_eq!(body["invoice"]["version"].as_i64().unwrap(), version + 1);
     assert_eq!(audits(&pool, "invoice.project_reassigned").await.len(), 1);
     // 78-2 : un brouillon n'a pas d'écriture, donc aucune trace d'écriture.
-    assert!(audits(&pool, "journal_entry.project_reassigned").await.is_empty());
+    assert!(
+        audits(&pool, "journal_entry.project_reassigned")
+            .await
+            .is_empty()
+    );
 }
 
 /// AC11 — l'accusé envoyé en période ouverte : `200`,
@@ -1718,7 +1726,11 @@ async fn a_grouped_settlement_is_refused(pool: MySqlPool) {
     );
     assert_eq!((ctx.version(a).await, ctx.version(b).await), (va, vb));
     assert!(audits(&pool, "invoice.project_reassigned").await.is_empty());
-    assert!(audits(&pool, "journal_entry.project_reassigned").await.is_empty());
+    assert!(
+        audits(&pool, "journal_entry.project_reassigned")
+            .await
+            .is_empty()
+    );
 }
 
 /// 43-6 AC1 (revue P1, E1) — la facture `a` réglée en partie depuis sa fiche
@@ -1802,7 +1814,11 @@ async fn the_grouped_refusal_comes_before_target_and_closed_period(pool: MySqlPo
     assert_grouped_refusal(status, &body, a, group);
     assert_eq!(snapshot(&pool, ctx.seeded.company_id).await, before);
     assert!(audits(&pool, "invoice.project_reassigned").await.is_empty());
-    assert!(audits(&pool, "journal_entry.project_reassigned").await.is_empty());
+    assert!(
+        audits(&pool, "journal_entry.project_reassigned")
+            .await
+            .is_empty()
+    );
 }
 
 /// 43-6 AC4 — rien à changer (factures et toutes les lignes du groupe, banque
@@ -1881,8 +1897,12 @@ struct AuditRow {
     details: Value,
 }
 
+/// Ligne brute de `audit_log` : `id`, `entity_type`, `entity_id`, `actor_type`,
+/// `actor_api_key_id`, `details_json`.
+type AuditSqlRow = (i64, String, i64, String, Option<i64>, Option<Value>);
+
 async fn audit_rows(pool: &MySqlPool, action: &str) -> Vec<AuditRow> {
-    let rows: Vec<(i64, String, i64, String, Option<i64>, Option<Value>)> = sqlx::query_as(
+    let rows: Vec<AuditSqlRow> = sqlx::query_as(
         "SELECT id, entity_type, entity_id, actor_type, actor_api_key_id, details_json \
          FROM audit_log WHERE action = ? ORDER BY id",
     )
@@ -1891,14 +1911,16 @@ async fn audit_rows(pool: &MySqlPool, action: &str) -> Vec<AuditRow> {
     .await
     .unwrap();
     rows.into_iter()
-        .map(|(id, entity_type, entity_id, actor_type, key, d)| AuditRow {
-            id,
-            entity_type,
-            entity_id,
-            actor_type,
-            actor_api_key_id: key,
-            details: d.unwrap_or(Value::Null),
-        })
+        .map(
+            |(id, entity_type, entity_id, actor_type, key, d)| AuditRow {
+                id,
+                entity_type,
+                entity_id,
+                actor_type,
+                actor_api_key_id: key,
+                details: d.unwrap_or(Value::Null),
+            },
+        )
         .collect()
 }
 
@@ -1954,7 +1976,10 @@ async fn each_changed_entry_gets_its_own_trace(pool: MySqlPool) {
     let entries = linked_entries(&pool, id).await;
     assert_eq!(entries.len(), 4, "montage : vente, deux règlements, solde");
     let lines = lines_that_change(&pool, &entries, Some(ctx.q)).await;
-    assert!(lines.len() >= 4, "montage : au moins une ligne par écriture");
+    assert!(
+        lines.len() >= 4,
+        "montage : au moins une ligne par écriture"
+    );
 
     let (status, body) = ctx.reassign_now(id, Some(ctx.q)).await;
     assert_eq!(status, 200, "{body}");
