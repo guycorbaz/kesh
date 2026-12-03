@@ -1,6 +1,6 @@
 # Story 76-2-mcp-instructions : Le texte `instructions` du serveur MCP ne dit plus « en lecture seule » (#803)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation à venir. -->
 
@@ -118,3 +118,29 @@ Passe 3, **ciblée** (une lentille : la phrase du manuel au paragraphe « Ce qu'
 - **P3-L2 (LOW, remédié)** : la phrase du manuel disait que l'agent relit l'envoi par `kesh_lire_envoi` sans la condition du texte (« quand il vous l'a dit ») ; ajoutée.
 
 **Axes exercés** : accord du manuel, de l'AC1 et du test ; faux positif du test (`textes.rs:149`, `:164`) ; `admin-manual.tex:3783` et `:3787`. **Non exercés** : exécution des tests et des mutations ; appel `initialize` réel ; PDF aplati (relu à la P2, commit de remédiation sans effet sur lui) ; code et littéraux de test (non touchés par le commit de remédiation).
+
+- 2026-12-03 : développement (Sonnet 5.5), voir § Dev Agent Record ; statut `review`.
+
+## Dev Agent Record
+
+Développeur : Sonnet 5.5, 2026-12-03. Branche reprise sur `origin/main` (v0.23.0), sans conflit.
+
+**Commits** : tests rouges (littéraux `mcp_contrat`, `mcp_transport_e2e`, test d'unité `instructions_ne_pretendent_pas_la_lecture_seule`) ; correctif `INSTRUCTIONS` (texte de l'AC1 tel que proposé) ; manuel.
+
+**Rouge d'abord** (journal `kesh-gate-logs/76-2-rouge.log`, avant le correctif) : `k01_initialize_version_servie` et `initialize_ping_prompts` en échec, 57 verts sur 59. Le test d'unité n'était pas dans ce lot ; il rougit aux mutations M1 et M2.
+
+**Mutations** (Edit, restauration par Edit, `touch` ensuite ; filtre `test(instructions_ne_pretendent) | binary(mcp_contrat) | binary(mcp_transport_e2e)`) :
+- **M1** (`proposer_prompt` remplacé par « un outil ») : rouge, 3 échecs (test d'unité, K1, `initialize_ping_prompts`) ; journal `76-2-m1.log`.
+- **M2** (« , en lecture seule : » remis) : rouge, mêmes 3 échecs ; `76-2-m2.log`.
+- **M3** (consigne de relecture retirée) : rouge, `initialize_ping_prompts` et K1 (2 échecs) ; `76-2-m3.log`. Le test d'unité reste vert, comme prévu : il ne porte pas sur cette consigne.
+- Après restauration, `git status` propre.
+
+**Manuel** : une phrase d'introduction suivie de quatre phrases courtes (25 mots au plus) ajoutées au paragraphe « Ce qu'est MCP » de `admin-manual.tex` ; aucune mention « depuis la version X ». `admin-manual.tex:3783` et `:3813` inchangés (déjà exacts). PDF aplati : « en lecture seule : les outils » n'y figure pas ; le PDF n'est pas régénéré (release).
+
+**Gate ciblé** (HEAD `4722e33cf` plus ce commit de fiche, code inchangé) : `cargo fmt --all -- --check` vert ; `clippy --workspace --all-targets -D warnings` vert (`76-2-clippy.log`) ; nextest `mcp_contrat`, `mcp_transport_e2e`, `textes_coherents`, `mcp_gardes_lexicales` et le test d'unité : 124 passés, 0 échec (`76-2-final.log`). **Gate complet et gate-ci : non lancés** (à la charge de l'orchestrateur). Deux compilations tuées par mem-guard (plafond 10G) avant d'être relancées avec `CARGO_BUILD_JOBS=1`.
+
+**Preuve de parcours** : pas d'instance lancée sur le port 3762 ; `initialize_ping_prompts` (E2E Rust, vert) rend et compare la réponse `initialize` réelle au littéral en toutes lettres.
+
+**Notes de version** (AC5) : voir la fiche.
+
+**Axes exercés** : AC1 à AC3 (trois sites identiques), AC4 (manuel), AC6 (autres « lecture seule » non touchés ; `textes_coherents` vert). **Non exercés** : gate complet, E2E Playwright (aucun contrôle visible), régénération du PDF.
