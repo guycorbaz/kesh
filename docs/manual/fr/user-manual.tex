@@ -5297,12 +5297,12 @@ inactif tant que rien n'a changé.
           \emph{Confirmer}. Un Comptable, ou une clé d'API, reçoit un refus qui le dit, et rien
           n'est écrit.
     \item \textbf{La trace}~: le changement est inscrit au journal d'audit, sur la
-          facture (\emph{Compte analytique de la facture changé}) et sur chaque écriture
-          modifiée (\emph{Compte analytique de l'écriture changé}). La trace de la
+          facture et sur chaque écriture modifiée. Les libellés sont \emph{Compte analytique
+          de la facture changé} et \emph{Compte analytique de l'écriture changé}. La trace de la
           facture garde l'ancien et le nouveau compte, les écritures touchées, et si une période
-          close a été confirmée. L'\emph{Historique} d'une écriture montre ce changement. Une clé
-          d'API y est nommée. Si l'\emph{Historique} d'une écriture modifiée ne montre pas ce
-          changement, la trace de la facture indique les écritures touchées.
+          close a été confirmée. L'\emph{Historique} d'une écriture montre ce changement. Chaque
+          trace nomme la clé d'API qui a agi, s'il y en a une. Un changement antérieur à ces traces
+          par écriture n'y figure pas : la trace de la facture reste sa référence.
 \end{itemize}
 
 \subsection{Les deux rapports par compte analytique}
