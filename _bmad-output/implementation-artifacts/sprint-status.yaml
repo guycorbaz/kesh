@@ -1435,15 +1435,22 @@ development_status:
   66-3-noms-tiers-hors-depot: done  # 2026-11-30 close (P1 Sonnet 0/0/1/5 → P2 ciblée Haiku 0/0/0/4 ; gate idefix vert). — 2026-11-29 fiche créée, validation à venir ; #1802 (P2) : retirer des fichiers publics les noms de logiciels et d’entreprises tiers, et une garde ; texte et une garde de test ; décision du Project Lead du 2026-11-29 (release de mardi)
   epic-66-retrospective: optional
   # Epic 70: Factures récurrentes (ouvert le 2026-11-29 ; release visée 2026-12-18 ; kickoff le 2026-12-02, branche reprise sur main à 34e48cb25)
-  epic-70: in-progress  # 2026-12-02 kickoff : section de lancement au fichier d'epic ; six stories (à la borne) ; deux migrations annoncées (70-1a, 70-2) ; #223, #1832
+  epic-70: in-progress  # 2026-12-02 kickoff ; 2026-12-03 redéfini « prix datés » (#1832), v0.24.0, cinq stories (70-1a, 70-1c, 70-1b-1, 70-1b-2, 70-5), une migration (70-1a) ; les factures récurrentes (#223) passent à l'Epic 80 (décision du Project Lead du 2026-12-03)
   70-1-produits-types-et-prix-dates: split  # 2026-12-02 découpée en 70-1a et 70-1b (règle de splitting : six modules)
   70-1a-prix-dates-serveur: done  # 2026-12-02 développée (voie 2), gate-ci et E2E à l'orchestrateur ; fiche validée (P1 à P4, P4 sans finding au-dessus de LOW) ; #1832 : la migration (product_prices, product_type), règle du prix à une date, dépôt, import, routes
   70-1c-droits-prix-serveur: drafted  # 2026-12-03 née de DP18 (droits sur les prix d un article, côté serveur) ; précède la 70-1b-1 ; kesh-api, kesh-db, kesh-i18n, aucune migration ; validation P1 à venir ; #1832
   70-1b-prix-dates-ecrans: split  # 2026-12-03 découpée (signal de splitting de la validation P3, décision du Project Lead : pas de fusion sur 409, verrou renvoyé à #1821) en 70-1b-1 et 70-1b-2 ; #1832
-  70-1b-1-fiche-article-prix-dates: drafted  # 2026-12-03 née du découpage de la 70-1b ; fiche de l'article (type, prix datés, droits, #881, #1371 par refus simple, 32 tables) ; validation P1 à venir ; #1832
-  70-1b-2-facture-prix-dates: drafted  # 2026-12-03 née du découpage de la 70-1b ; sélecteur « prix au <date> » et bouton « Prix du catalogue à cette date » (DP17, remplace l'avis de DP6, 2026-12-03) ; indépendante de la 70-1b-1 ; P1 et P2 faites, recyclage déclaré, fiche réécrite ; validation P3 à venir ; #1832
-  70-2-contrats-recurrents: backlog  # #223
-  70-3-lot-de-la-periode: backlog  # #223
-  70-4-rapprochement-ordres-permanents: backlog
+  70-1b-1-fiche-article-prix-dates: drafted  # 2026-12-03 : à réécrire sur main après la v0.23.1 (deux dialogues, décision du Project Lead) ; 2026-12-03 née du découpage de la 70-1b ; fiche de l'article (type, prix datés, droits, #881, #1371 par refus simple, 32 tables) ; validation P1 à venir ; #1832
+  70-1b-2-facture-prix-dates: drafted  # 2026-12-03 : validation suspendue après P6, à réaligner sur main après la v0.23.1 ; 2026-12-03 née du découpage de la 70-1b ; sélecteur « prix au <date> » et bouton « Prix du catalogue à cette date » (DP17, remplace l'avis de DP6, 2026-12-03) ; indépendante de la 70-1b-1 ; P1 et P2 faites, recyclage déclaré, fiche réécrite ; validation P3 à venir ; #1832
+  70-2-contrats-recurrents: moved  # vers l'Epic 80 (80-1), décision du Project Lead du 2026-12-03
+  70-3-lot-de-la-periode: moved  # vers l'Epic 80 (80-2), décision du Project Lead du 2026-12-03
+  70-4-rapprochement-ordres-permanents: moved  # vers l'Epic 80 (80-3), décision du Project Lead du 2026-12-03
   70-5-solde: backlog
   epic-70-retrospective: optional
+  # 2026-12-03 — Epic 80 « Factures récurrentes » (#223), issu du découpage de l'Epic 70 ; dépend de l'Epic 70 ; la seconde migration (tables du contrat) ; après la v0.24.0 (provisoire) ; fichier epic-80-factures-recurrentes.md
+  epic-80: backlog
+  80-1-contrats-recurrents: backlog  # #223
+  80-2-lot-de-la-periode: backlog  # #223
+  80-3-rapprochement-ordres-permanents: backlog  # #223
+  80-4-solde: backlog
+  epic-80-retrospective: optional

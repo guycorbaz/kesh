@@ -1,6 +1,18 @@
 # Story 70-1b-1 : la fiche d'un article — type, prix datés, droits
 
-Status: drafted
+Status: drafted (à réécrire)
+
+## Décision du Project Lead du 2026-12-03 : à réécrire après la v0.23.1
+
+- **Deux dialogues séparés.**
+  - « **Modifier l'article** » porte le nom, la description, le type, la TVA et le compte, et affiche **en lecture
+    seule** le prix en vigueur, **sans champ prix**.
+  - « **Prix** » porte l'historique, l'ajout, et le retrait pour l'administrateur.
+- **La relecture avant chaque enregistrement (DP17 de cette fiche, E7) devient sans objet**, puisque l'article ne porte
+  plus de prix.
+- **La fiche sera réécrite sur `main` après la v0.23.1**, une fois la 75-2 et le chapitre réécrit de la 77-1a fusionnés,
+  puis **revalidée depuis P1**. Le texte ci-dessous est l'état d'avant cette décision et ne se développe pas tel quel.
+
 
 *(Née le 2026-12-03 du découpage de la 70-1b, `70-1b-prix-dates-ecrans.md`, qui garde son historique de validation.
 Validations P1 et P2 remédiées le 2026-12-03 ; en attente de la passe suivante.)*

@@ -1,6 +1,11 @@
 # Story 70-1b-2 : la facture prend le prix à sa date — sélecteur d'articles et bouton « Prix du catalogue à cette date »
 
-Status: drafted
+Status: drafted (à réaligner)
+
+> **Validation suspendue après P6 (0/0/5/8) le 2026-12-03 : base périmée (fieldset de la 75-2, titres du chapitre
+> réécrit de la 77-1a) ; réécriture sur `main` après la v0.23.1, puis nouvelle boucle.** Rapport P6 :
+> `/home/gcorbaz/devel/kesh-gate-logs/701/70-1b-2-validation-P6.md`.
+
 
 *(Née le 2026-12-03 du découpage de la 70-1b, `70-1b-prix-dates-ecrans.md`, qui garde son historique de validation.
 Validations P1 et P2 faites ; réécrite le 2026-12-03 selon DP17, qui remplace l'avis automatique de DP6 par un bouton.
