@@ -3163,8 +3163,9 @@ const EXEC_SYNOLOGY_ATTENDUS: usize = 0;
 ///
 /// **Formes non lues** (angle mort écrit) : `docker-compose` (v1),
 /// `docker compose -p <projet> …` (le `-p` n'est pas reconnu comme option de
-/// la commande), une option à valeur (`stop -t 30 kesh-api` : `30` serait lu
-/// comme service ; de même une option longue à valeur séparée par une espace, `logs --tail
+/// la commande), une option à valeur **placée avant le service** (`stop -t 30
+/// kesh-api` : `30` serait lu comme service ; le manuel écrit `stop kesh-api -t 120`,
+/// l'option après le service, forme lue : le `-t 120` suivant est ignoré ; de même une option longue à valeur séparée par une espace, `logs --tail
 /// 50 kesh-api` — faux positif **bruyant** : G14 rougirait, elle ne se tairait pas ; les
 /// formes `--tail=100` et `--since=1h`, qu'emploient deux lignes du manuel, sont lues depuis
 /// la revue de code P2 de la 26-3), `down` (le manuel l'écrit sans nom de service, deux

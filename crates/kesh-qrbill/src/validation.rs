@@ -50,17 +50,23 @@ pub fn validate_iban(raw: &str) -> Result<String, QrBillError> {
             "caractères non alphanumériques".into(),
         ));
     }
+    // Le pays se contrôle AVANT la longueur : un IBAN étranger bien formé (`DE…`,
+    // 22 caractères ; `FR…`, 27) rend « pays non admis », non « longueur »
+    // (#1102). Seulement si les deux premiers caractères sont des lettres : sinon
+    // (`12…`), ce n'est pas un pays, la forme est invalide.
+    let country = &iban[..iban.len().min(2)];
+    if country.len() == 2
+        && country.chars().all(|c| c.is_ascii_alphabetic())
+        && country != "CH"
+        && country != "LI"
+    {
+        return Err(QrBillError::IbanPaysNonAdmis(country.to_string()));
+    }
     if iban.len() != IBAN_LEN {
         return Err(QrBillError::InvalidIban(format!(
             "longueur {} (attendu {})",
             iban.len(),
             IBAN_LEN
-        )));
-    }
-    let country = &iban[..2];
-    if country != "CH" && country != "LI" {
-        return Err(QrBillError::InvalidIban(format!(
-            "pays {country} non supporté (CH/LI uniquement)"
         )));
     }
     if !mod97_valid(&iban) {
@@ -73,6 +79,11 @@ pub fn validate_iban(raw: &str) -> Result<String, QrBillError> {
 pub fn validate_qr_iban(raw: &str) -> Result<String, QrBillError> {
     let iban = validate_iban(raw).map_err(|e| match e {
         QrBillError::InvalidIban(msg) => QrBillError::InvalidQrIban(msg),
+        // Un QR-IBAN étranger n'existe pas : la phrase du pays désigne le champ
+        // IBAN, non celui-ci (atteignable par une donnée ancienne ou posée en SQL).
+        QrBillError::IbanPaysNonAdmis(pays) => {
+            QrBillError::InvalidQrIban(format!("pays {pays} non supporté (CH/LI uniquement)"))
+        }
         other => other,
     })?;
     let iid: u32 = iban[4..9]
@@ -438,9 +449,7 @@ pub fn validate(data: &QrBillData) -> Result<(), QrBillError> {
             ));
         }
         (Reference::None, true) => {
-            return Err(QrBillError::InvalidIban(
-                "QR-IBAN fourni sans référence QRR — combinaison interdite SIX §3.3".into(),
-            ));
+            return Err(QrBillError::QrIbanSansReference);
         }
     }
 
@@ -500,8 +509,42 @@ mod tests {
     #[test]
     fn iban_wrong_country_rejected() {
         let fr = "FR1420041010050500013M02606";
+        // 27 caractères : le pays se contrôle avant la longueur (#1102).
         assert!(matches!(
             validate_iban(fr),
+            Err(QrBillError::IbanPaysNonAdmis(p)) if p == "FR"
+        ));
+    }
+
+    #[test]
+    fn iban_etranger_de_22_caracteres_valable_rend_le_pays() {
+        // IBAN allemand d'exemple, mod-97 juste : 22 caractères, jamais « longueur ».
+        assert!(matches!(
+            validate_iban("DE89 3704 0044 0532 0130 00"),
+            Err(QrBillError::IbanPaysNonAdmis(p)) if p == "DE"
+        ));
+        // `validate_qr_iban` range la phrase du pays sous le champ QR-IBAN.
+        assert!(matches!(
+            validate_qr_iban("DE89370400440532013000"),
+            Err(QrBillError::InvalidQrIban(_))
+        ));
+    }
+
+    #[test]
+    fn iban_suisse_de_mauvaise_longueur_garde_invalid_iban() {
+        for mauvais in ["CH930076201162385295", "LI2108800000000000000000"] {
+            assert!(
+                matches!(validate_iban(mauvais), Err(QrBillError::InvalidIban(_))),
+                "{mauvais}"
+            );
+        }
+    }
+
+    #[test]
+    fn iban_aux_deux_premiers_caracteres_non_alphabetiques_garde_invalid_iban() {
+        // 21 caractères, mais « 12 » n'est pas un pays (X2).
+        assert!(matches!(
+            validate_iban("123456789012345678901"),
             Err(QrBillError::InvalidIban(_))
         ));
     }
@@ -577,7 +620,10 @@ mod tests {
         // Auditor (review pass 1 G2 C) : QR-IBAN sans QRR = combinaison
         // interdite par SIX §3.3.
         let data = sample_data_with_iban(QR_IBAN_OK, Reference::None);
-        assert!(matches!(validate(&data), Err(QrBillError::InvalidIban(_))));
+        assert!(matches!(
+            validate(&data),
+            Err(QrBillError::QrIbanSansReference)
+        ));
     }
 
     #[test]

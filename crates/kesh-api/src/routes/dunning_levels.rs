@@ -64,11 +64,20 @@ pub struct DeleteDunningLevelBody {
     pub version: i32,
 }
 
+/// Plafond technique (5 ans) d'un délai de niveau et de la période de grâce (#949) : il évite
+/// qu'une valeur absurde sorte de la plage des dates ; ce n'est pas un délai légal de prescription.
+pub(crate) const DELAY_MAX_DAYS: i32 = 1825;
+
 fn validate_delay(delay_days: i32) -> Result<(), AppError> {
     if delay_days < 0 {
         return Err(AppError::Validation(
             "Le délai en jours ne peut être négatif.".into(),
         ));
+    }
+    if delay_days > DELAY_MAX_DAYS {
+        return Err(AppError::Validation(format!(
+            "Le délai en jours ne peut dépasser {DELAY_MAX_DAYS}."
+        )));
     }
     Ok(())
 }

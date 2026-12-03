@@ -25,6 +25,7 @@
  * rattacher à l'écriture du virement.
  */
 import { formatSwissDate } from '$lib/features/reports/reports.api';
+import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import type { ReconciliationProposal, TransactionSummary } from './reconciliation.types';
 
@@ -116,7 +117,7 @@ export function isAlreadyBooked(p: ReconciliationProposal): boolean {
  * contrepartie vide ou absente n'est pas nommée.
  */
 export function describeTransaction(t: TransactionSummary): string {
-	return [formatSwissDate(t.bookingDate), `${t.amount} ${t.currency}`, t.counterpartyName]
+	return [formatSwissDate(t.bookingDate), `${formatAmountString(t.amount)} ${t.currency}`, t.counterpartyName]
 		.filter((v) => v !== null && v !== undefined && v !== '')
 		.join(' · ');
 }

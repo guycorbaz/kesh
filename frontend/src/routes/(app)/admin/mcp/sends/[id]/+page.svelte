@@ -8,8 +8,18 @@
 	import { page } from '$app/state';
 	import McpSendDetail from '$lib/features/mcp-sends/McpSendDetail.svelte';
 
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+
 	const id = $derived(Number(page.params.id));
 </script>
+
+<svelte:head>
+	<title>
+		{Number.isInteger(id)
+			? i18nMsg('mcp-sends-detail-title', 'Envoi n° { $id }', { id })
+			: i18nMsg('mcp-sends-title', 'Envois du serveur MCP')} — Kesh
+	</title>
+</svelte:head>
 
 {#key id}
 	<McpSendDetail {id} />
