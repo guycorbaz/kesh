@@ -1437,7 +1437,7 @@ development_status:
 
   # Epic 76: Nettoyage, jeudi (ouvert le 2026-12-02 ; coupure jeudi 2026-12-03 au soir)
   epic-76: backlog
-  76-1-roles-page-utilisateurs: ready-for-dev  #2026-12-02 fiche créée ; #1818 (P4) ; validation P1 (Sonnet 5.5) 0/0/2/3 remédiée ; P2 (Opus 5.5) 0/0/1/3 remédiée (libellés de ROLE_OPTIONS figés à l'import) ; P3 (Sonnet 5.5, ciblée) 0/0/0/1 remédiée, boucle close : reprend les clés layout-role-* de la 71-2a (décision du Project Lead du 2026-12-02 : Epic 71 dans la 0.23.0), aide dans shared/utils ; développement après la fusion de la 0.23.0 dans main
+  76-1-roles-page-utilisateurs: review  #2026-12-03 développée (gate ciblé vert) ; fiche 2026-12-02 fiche créée ; #1818 (P4) ; validation P1 (Sonnet 5.5) 0/0/2/3 remédiée ; P2 (Opus 5.5) 0/0/1/3 remédiée (libellés de ROLE_OPTIONS figés à l'import) ; P3 (Sonnet 5.5, ciblée) 0/0/0/1 remédiée, boucle close : reprend les clés layout-role-* de la 71-2a (décision du Project Lead du 2026-12-02 : Epic 71 dans la 0.23.0), aide dans shared/utils ; développement après la fusion de la 0.23.0 dans main
   76-2-mcp-instructions: backlog  # #803
   76-3-mcp-401-id: backlog  # #805
   76-4-manuel-restauration: backlog  # #709

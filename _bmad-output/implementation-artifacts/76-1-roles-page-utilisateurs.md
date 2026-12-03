@@ -1,6 +1,6 @@
 # Story 76-1-roles-page-utilisateurs : La page Utilisateurs affiche le rôle dans la langue de l'interface (#1818)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation à venir. -->
 
@@ -80,7 +80,33 @@ Worktree `/home/gcorbaz/devel/kesh-76-1`, branche `story/76-1-roles-page-utilisa
 - 2026-12-02 : fiche créée, statut `drafted`.
 - 2026-12-02 : validation P1, voir § Validation P1 ; statut laissé `drafted` : la passe a rendu deux MEDIUM, la *Review Iteration Rule* appelle une passe P2 (Opus, contexte frais) avant `ready-for-dev`. Développement, ensuite, après la fusion de la 0.23.0 dans `main`.
 - 2026-12-02 : validation P3 (ciblée, Sonnet 5.5, sur le commit `28b8bb685`), voir § Validation P3 ; 0/0/0/1, remédié ; statut `ready-for-dev`.
+- 2026-12-03 : développement, statut `review` ; voir § Dev Agent Record.
 - 2026-12-02 : validation P2, voir § Validation P2 ; statut laissé `drafted` : un MEDIUM (libellés figés à l'import) remédié dans la fiche, la *Review Iteration Rule* appelle une passe P3 (Sonnet, contexte frais). Tendance : P1 0/0/2/3 (Sonnet 5.5) → P2 0/0/1/3 (Opus 5.5).
+
+## Dev Agent Record
+
+Développement du 2026-12-03 (Sonnet 5.5), après reprise de `origin/main` (0.23.0) : contrôle d'entrée D1 passé, `git grep -c "layout-role-"` rend 3 dans chacun des quatre catalogues.
+
+**Fichiers** : `frontend/src/lib/shared/utils/role-label.ts` (neuf : `ROLE_OPTIONS` en valeurs brutes, `roleLabel` en `switch` de trois appels littéraux), `routes/(app)/users/+page.svelte` (colonne, deux déclencheurs, entrées avec `label` traduit ; plus de `ROLES`), `routes/(app)/+layout.svelte` (appelle `roleLabel`, garde sa branche « utilisateur absent »), tests `role-label.test.ts` et `users-roles-page.test.ts`, `i18n-libelle-en-dur.test.ts` (compteurs), `docs/manual/fr/admin-manual.tex` (§ Création des utilisateurs et rôles : langue du rôle et tableau des quatre langues ; PDF non commité). Aucun catalogue, aucune migration, aucun changement d'API.
+
+**Déviation déclarée** : `ROLE_OPTIONS` (dans `shared/utils`, parcouru par `i18n-libelle-en-dur.test.ts`) ajoute une candidate conforme : `CANDIDATES_ATTENDUES` 178 → 179, `conforme` 157 → 158, commentaire daté. `sitesTotal` de `i18n-keys.test.ts` inchangé (−3 coque, +3 aide), comme prévu.
+
+**Tests rouges** : commit `test(76-1) : rouge` avant le correctif. Le rouge n'a pas été observé en exécution avant le correctif (un premier lancement a été interrompu, le module `node_modules` du worktree manquant) ; il l'est par les mutations ci-dessous, qui rendent chaque test rouge sur le code corrigé. Le test 3 (listes de choix) **tourne en jsdom** : bits-ui ouvre la liste (clic puis `ArrowDown`), pas de repli vers la recette visuelle. Le POST simulé porte `role: 'Comptable'`.
+
+**Mutations** (Edit puis restauration par Edit, `touch` du fichier ; gates : `role-label.test.ts`, `users/`, `layout-i18n.test.ts`) :
+- M1 (cellule `{user.role}`) : `la colonne Rôle montre les libellés` rouge.
+- M4 (déclencheur de création `{createRole}`) : `le déclencheur de la création` rouge.
+- M5 (coque : `Consultation` en dur) : `layout-i18n.test.ts` « le rôle Consultation passe par layout-role-consultation » rouge.
+- M2 (`ROLE_OPTIONS` avec une valeur modifiée) : `ROLE_OPTIONS ne porte que les trois valeurs brutes` rouge.
+- M3 (`roleLabel('Admin')` rend le repli en dur) : `chaque rôle passe par sa clé` rouge.
+- M6 (libellé de `Comptable` constant à l'import) : `le libellé suit un catalogue chargé après l'import` et `chaque rôle passe par sa clé` rouges.
+Tous restaurés ; vert confirmé ensuite.
+
+**Gate ciblé** : `npm run check` 0, `npm run lint-i18n-ownership` 0 (aucune entrée neuve), `npm run test:unit` : 372/373 fichiers verts au premier passage, le seul rouge (`i18n-libelle-en-dur`, compteurs ci-dessus) corrigé et rejoué vert avec `i18n-keys` (52 tests). Pas de Rust touché : fmt et clippy non lancés. `npm run build` vert. Gate complet et E2E complet : au serveur, non lancés ici.
+
+**Recette visuelle** (thème clair, base jetable `kesh_761`, binaire d'une autre branche à frontend servi du worktree, `KESH_LANG` par langue ; script `kesh-gate-logs/e76/76-1/capture.sh`) dans `kesh-gate-logs/e76/76-1/captures/` : `liste-fr.png`, `liste-de.png` (Administrator / Buchhalter / Lesezugriff), `creation-en.png` (liste ouverte : Administrator / Accountant / Read-only, déclencheur Accountant), `modification-it.png` (Amministratore / Contabile / Consultazione). Relevé visuel : le reste de la page demeure en français, hors périmètre (fiche).
+
+**Notes de version** : « La page Utilisateurs affiche le rôle dans la langue de l'interface (#1818). »
 
 ## Validation P1
 
