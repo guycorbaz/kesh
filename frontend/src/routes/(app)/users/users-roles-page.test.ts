@@ -139,7 +139,7 @@ describe('utilisateurs — le rôle dans la langue de l’interface (#1818)', ()
 			if (!o) throw new Error('entrée Admin absente');
 			return o as HTMLElement;
 		});
-		await fireEvent.click(admin);
+		await fireEvent.pointerUp(admin, { button: 0, pointerType: 'mouse' });
 		await fireEvent.input(document.querySelector('#create-username')!, { target: { value: 'nouveau' } });
 		await fireEvent.input(document.querySelector('#create-password')!, { target: { value: 'un-mot-de-passe-long-1' } });
 		await fireEvent.input(document.querySelector('#create-confirm')!, { target: { value: 'un-mot-de-passe-long-1' } });
@@ -167,7 +167,7 @@ describe('utilisateurs — le rôle dans la langue de l’interface (#1818)', ()
 			if (!o) throw new Error('entrée Comptable absente');
 			return o as HTMLElement;
 		});
-		await fireEvent.click(compta);
+		await fireEvent.pointerUp(compta, { button: 0, pointerType: 'mouse' });
 		await fireEvent.submit(document.querySelector('#edit-role')!.closest('form')!);
 		await waitFor(() => expect(putMock).toHaveBeenCalled());
 		expect(putMock.mock.calls[0][0]).toBe('/api/v1/users/3');

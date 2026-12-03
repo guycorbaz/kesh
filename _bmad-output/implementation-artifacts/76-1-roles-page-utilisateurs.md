@@ -18,7 +18,7 @@ afin de **ne pas lire « Admin », « Comptable », « Consultation » en franç
 ## Constats relus au code (worktree à `60cf50514`, 2026-12-02)
 
 - **Pas déjà corrigée.** `frontend/src/routes/(app)/users/+page.svelte` : colonne de la liste `:329` (`<Table.Cell>{user.role}</Table.Cell>`) ; liste de choix de la création `:402-411` (déclencheur `{createRole}` en `:404`, entrées `:408` `label={role}`) ; liste de choix de la modification `:438-447` (déclencheur et entrées `:444`). Aucun `i18nMsg` n'est importé dans la page ; `ROLES: Role[] = ['Admin', 'Comptable', 'Consultation']` en `:16` (relu à la P2 ; `:15` est `PAGE_SIZE`). Les entrées portent aussi `label={role}` (`:408`, `:444`), que bits-ui emploie pour la recherche au clavier.
-- **La page entière est en français en dur** (« Vous », « Actif », « Rôle », titres de dialogues) : le périmètre de cette story est **le seul rôle**, comme l'issue ; le reste de la page n'est pas traduit ici (ouvrir une issue séparée, à la décision du Project Lead).
+- **La page entière est en français en dur** (« Vous », « Actif », « Rôle », titres de dialogues) : le périmètre de cette story est **le seul rôle**, comme l'issue ; le reste de la page n'est pas traduit ici (l'issue #1777 existe déjà, à la décision du Project Lead).
 - **Les clés `layout-role-*` de l'issue ne sont pas dans `main`.** `git grep layout-role` sur `main` (`34e48cb25`) : zéro ligne. Elles existent sur `epic/71-corrections-0204` (story 71-2a : `layout-role-admin`, `layout-role-comptable`, `layout-role-consultation`, dans les quatre `messages.ftl`), **branche d'un autre epic, pas encore dans `main`** ; « une branche d'epic n'est pas une base » (CLAUDE.md § Cadence). **Relu à la validation P1 (2026-12-02)** : `origin/main` est encore à `34e48cb25`, l'Epic 71 entre dans la 0.23.0 (décision du Project Lead du 2026-12-02) : le développement attend cette fusion (D1). La coque lit le rôle par une chaîne `if` de trois appels littéraux (`+layout.svelte:339-343` de la branche d'epic), fallback `layout-user-fallback` quand le rôle est absent (relu à la P2 : `:345-349` sur `origin/release/2026-12-02`, `afbbd778e`, qui portera la 0.23.0 ; les numéros se relisent sur `main` au développement).
 - Aucun test E2E ne s'appuie sur le texte du rôle (`frontend/tests/e2e/users.spec.ts` : aucune occurrence de `Comptable` ni de `Consultation`).
 - `lint-i18n-ownership` ne contrôle que `src/lib/features/` : une clé de domaine `users-` s'emploie librement depuis `features/users/`.
@@ -47,7 +47,7 @@ afin de **ne pas lire « Admin », « Comptable », « Consultation » en franç
 ## Mutations (au Dev Agent Record, chacune rouge puis restaurée, `touch` du fichier après restauration)
 
 - **M1** : la cellule redevient `{user.role}` → le test 2 rougit.
-- **M2** : `ROLE_OPTIONS` met le **libellé** en `value` → le test 1 rougit (la valeur envoyée ne serait plus la valeur brute).
+- **M2** : `ROLE_OPTIONS` met le **libellé** en `value` → le test 1 rougit (la valeur envoyée ne serait plus la valeur brute). Couverte aussi, côté page, par **M7** (revue P1) : `value={role}` devient `value={userRoleLabel(role)}` dans les deux listes → les tests « valeur brute » de création et de modification rougissent.
 - **M3** : `roleLabel` rend toujours le français (fallback sans clé) → le test 1 rougit sur le mock.
 - **M4** : le déclencheur de la liste de création redevient `{createRole}` brut → le test 3 rougit. **M5** : la coque reprend un libellé en dur pour `Consultation` → `layout-i18n.test.ts` rougit. **M6** (P2) : les libellés se calculent une fois, à l'import du module (constante) → le test 1 (catalogue chargé après l'import) rougit.
 
@@ -79,9 +79,10 @@ Worktree `/home/gcorbaz/devel/kesh-76-1`, branche `story/76-1-roles-page-utilisa
 
 - 2026-12-02 : fiche créée, statut `drafted`.
 - 2026-12-02 : validation P1, voir § Validation P1 ; statut laissé `drafted` : la passe a rendu deux MEDIUM, la *Review Iteration Rule* appelle une passe P2 (Opus, contexte frais) avant `ready-for-dev`. Développement, ensuite, après la fusion de la 0.23.0 dans `main`.
+- 2026-12-02 : validation P2, voir § Validation P2 ; statut laissé `drafted` : un MEDIUM (libellés figés à l'import) remédié dans la fiche, la *Review Iteration Rule* appelle une passe P3 (Sonnet, contexte frais). Tendance : P1 0/0/2/3 (Sonnet 5.5) → P2 0/0/1/3 (Opus 5.5).
 - 2026-12-02 : validation P3 (ciblée, Sonnet 5.5, sur le commit `28b8bb685`), voir § Validation P3 ; 0/0/0/1, remédié ; statut `ready-for-dev`.
 - 2026-12-03 : développement, statut `review` ; voir § Dev Agent Record.
-- 2026-12-02 : validation P2, voir § Validation P2 ; statut laissé `drafted` : un MEDIUM (libellés figés à l'import) remédié dans la fiche, la *Review Iteration Rule* appelle une passe P3 (Sonnet, contexte frais). Tendance : P1 0/0/2/3 (Sonnet 5.5) → P2 0/0/1/3 (Opus 5.5).
+- 2026-12-03 : revue de code P1, 0/0/1/6, remédiée en un lot : M-1 (tests de la valeur brute envoyée à la création et à la modification, mutation M7 rouge puis restaurée) ; L-1 (commentaire de la garde et Dev Agent Record : la candidate est la fonction exportée) ; L-2 (M2 couverte par M7) ; L-3 (`roleLabel` exportée renommée `userRoleLabel`) ; L-4 (Change Log remis dans l'ordre, issue #1777 citée) ; L-5 (manuel : la colonne française donne le nom enregistré) ; L-6 (provenance du binaire et nature de la base). Gate ciblé : voir § Dev Agent Record.
 
 ## Dev Agent Record
 
@@ -100,7 +101,14 @@ Développement du 2026-12-03 (Sonnet 5.5), après reprise de `origin/main` (0.23
 - M2 (`ROLE_OPTIONS` avec une valeur modifiée) : `ROLE_OPTIONS ne porte que les trois valeurs brutes` rouge.
 - M3 (`roleLabel('Admin')` rend le repli en dur) : `chaque rôle passe par sa clé` rouge.
 - M6 (libellé de `Comptable` constant à l'import) : `le libellé suit un catalogue chargé après l'import` et `chaque rôle passe par sa clé` rouges.
+- M7 (revue P1 : `value={role}` remplacé par `value={userRoleLabel(role)}` dans les deux listes de la page) : `choisir une entrée à la création…` et `choisir une entrée à la modification…` rouges (journal local `/tmp/v761m.log`, 2 échecs sur 13) ; restaurée par Edit, `touch` ensuite, 13/13 verts.
 Tous restaurés ; vert confirmé ensuite.
+
+**Revue P1 (0/0/1/6), lot de remédiation** : M-1 : deux tests de la valeur envoyée (création : entrée Admin choisie, `postMock` reçoit `{ role: 'Admin' }` ; modification : `apiClient.put` simulé, entrée Comptable choisie, la valeur envoyée est `Comptable`) ; l'entrée se choisit par un `pointerUp`, que bits-ui écoute. L-1 : la candidate de plus de la garde `i18n-libelle-en-dur.test.ts` (179 / 158) est la **fonction exportée** `userRoleLabel` (suffixe `Label`), non `ROLE_OPTIONS` ; l'entrée « Déviation déclarée » ci-dessus se lit avec cette correction. L-3 : l'aide exportée `roleLabel` devient `userRoleLabel` (page Utilisateurs, coque, tests) ; les fonctions locales `roleLabel` de `accounts/+page.svelte` et de `settings/opening-balances/+page.svelte` ne changent pas.
+
+**Gate ciblé de la remédiation** (journaux `/tmp/c761.log`, `/tmp/l761.log`, `/tmp/u761.log`, tête avant le commit de la remédiation, `touch` de la page après M7) : `npm run check` 0 erreur (30 avertissements préexistants), `npm run lint-i18n-ownership` PASS, `npm run test:unit` 373 fichiers / 6581 tests verts, dont la garde `i18n-libelle-en-dur` à 179 / 158 après le renommage. `npm run build`, gate complet et E2E : non relancés ici.
+
+**Provenance du binaire des captures** : `/tmp/kesh-api-761` (233 Mo, daté du 2026-12-03 01:14) n'a laissé aucune trace de sa branche ni de son commit (ni script de compilation, ni journal) ; la provenance n'est pas retrouvée. La base `kesh_761` est une **base jetable vide**, non une base de démonstration.
 
 **Gate ciblé** : `npm run check` 0, `npm run lint-i18n-ownership` 0 (aucune entrée neuve), `npm run test:unit` : 372/373 fichiers verts au premier passage, le seul rouge (`i18n-libelle-en-dur`, compteurs ci-dessus) corrigé et rejoué vert avec `i18n-keys` (52 tests). Pas de Rust touché : fmt et clippy non lancés. `npm run build` vert. Gate complet et E2E complet : au serveur, non lancés ici.
 
