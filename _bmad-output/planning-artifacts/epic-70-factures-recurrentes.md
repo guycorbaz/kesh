@@ -51,12 +51,22 @@ puis, le même jour, issues retenues — #881 et #1371, non #1340 —, limite de
 et confirmation du retrait d'un prix, proposition du loyer à la création seule : DP4 à DP14) sont inscrites dans
 leurs fiches.
 
+## Décisions du Project Lead (2026-12-03)
+
+- **DP18 — droits sur les prix d'un article** : l'historique des prix ne fait que s'allonger pour un comptable.
+  Un comptable ajoute un prix daté d'aujourd'hui ou d'une date future, à une date encore libre. **Seul l'administrateur**
+  ajoute un prix daté d'une date passée, remplace le prix déjà fixé pour aujourd'hui et retire une entrée de
+  l'historique. Côté serveur : story **70-1c-droits-prix-serveur** (précède la 70-1b-1, dont l'écran suit DP18). Aucune
+  migration ; deux codes d'erreur neufs, ajout au contrat. Voir la fiche pour la clé d'API (traitée comme un comptable)
+  et l'ordre des contrôles.
+
 ## Stories proposées (borne de six)
 
 | Story | Objet |
 |---|---|
 | 70-1-produits-types-et-prix-dates | **découpée le 2026-12-02** (règle de splitting : six modules) en 70-1a et 70-1b ci-dessous |
 | 70-1a-prix-dates-serveur | types de produit (D6) et historique daté des prix (D5) : **la migration**, la règle du prix en vigueur (`kesh-core`), le dépôt, l'import d'une sauvegarde, les routes ; première story (décision du Project Lead) |
+| 70-1c-droits-prix-serveur | DP18 : droits du comptable et de l'administrateur sur les prix d'un article, côté serveur (`kesh-api`, `kesh-db`, `kesh-i18n`) ; **s'ajoute au décompte** ; précède la 70-1b-1 |
 | 70-1b-prix-dates-ecrans | l'écran du catalogue (type, prix datés), le prix repris à la date de la facture, le manuel, la recette visuelle, l'E2E |
 | 70-2-contrats-recurrents | contrat : client, lignes, périodicité (mois, trimestre, semestre, année), début et fin, prorata, réglage d'envoi ; liste, suspension, résiliation |
 | 70-3-lot-de-la-periode | préparation du lot de brouillons, validation en lot, PDF papier, envoi par e-mail en option par contrat (D9) |
