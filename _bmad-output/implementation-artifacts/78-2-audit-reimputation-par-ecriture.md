@@ -1,6 +1,6 @@
 # Story 78-2-audit-reimputation-par-ecriture : la réimputation analytique d'une facture trace chaque écriture modifiée (#1450)
 
-Status: drafted
+Status: drafted — validation suspendue au 2026-12-03 (H-1 : arbitrage du Project Lead)
 
 ## Story
 
@@ -119,3 +119,4 @@ Dans `crates/kesh-api/tests/project_reassignment_e2e.rs` (helpers `audits`, `lin
 ### Completion Notes List
 
 ### File List
+- 2026-12-03 : validation P3 (Opus) 0/1/2/8, **non remédiée** (rapport hors dépôt, kesh-gate-logs/nuit-2026-12-03/78-2-validation-P3.md). **HIGH H-1 (défaut d'origine)** : la fiche 48-2a (Epic 51, branche story/48-2-reimputation-ecriture-manuelle) et la 36-16c réservent déjà le code `journal_entry.project_reassigned` avec d'autres `details` (`lines: [{ entryId, lineId, fromProjectId, toProjectId }]`, drapeau du geste). Deux epics, un même contrat : arbitrage du Project Lead (CLAUDE.md). Options : (a) aligner la 78-2 sur la forme de la 48-2a, `invoiceId` en plus (recommandation de l'orchestrateur : un seul schéma) ; (b) un code distinct ; (c) réécrire la 48-2a. Boucle suspendue, statut `drafted` jusqu'à la réponse.
