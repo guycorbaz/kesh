@@ -141,4 +141,76 @@ test.describe('Assistant TVA achat', () => {
 		await expect(page.locator('table input[inputmode="decimal"]').nth(0)).toHaveValue('1234.50');
 		await expect(page.getByText(/✓ Équilibré/)).toBeVisible();
 	});
+
+	// Story 78-3 (#1655, #1787) — « Remplacer le brouillon ? » est un vrai dialogue : le
+	// focus y entre sur « Annuler », Tab n'en sort pas, Entrée sur « Annuler » ferme sans
+	// rien envoyer, et le focus revient sur « Insérer les lignes ». Le jsdom ne rejoue pas
+	// fidèlement le piège de focus : c'est ce test qui le prouve. Les boutons se désignent
+	// par leur rang (« Annuler » premier, « Remplacer » dernier), non par leur libellé.
+	test('la confirmation de remplacement garde le focus et le rend à « Insérer les lignes » (78-3)', async ({
+		page
+	}) => {
+		await goToCreateForm(page);
+
+		const panel = page.getByTestId('vat-purchase-assistant');
+		await panel.getByRole('button', { name: /Assistant TVA achat/ }).click();
+
+		// Saisie non vide : un libellé de brouillon.
+		await page.fill('#entry-description', 'Brouillon E2E 78-3');
+
+		const accountInputs = panel.locator('input[aria-autocomplete="list"]');
+		await accountInputs.nth(0).fill('4000');
+		await panel.getByRole('option').first().click();
+		await panel.locator('input[inputmode="decimal"]').first().fill('1000');
+		await panel.locator('[data-slot="select-trigger"]').click();
+		await page.getByRole('option', { name: /8\.10/ }).click();
+		await accountInputs.nth(1).fill('1100');
+		await panel.getByRole('option').first().click();
+
+		const insert = panel.getByTestId('vat-purchase-insert');
+		const dialog = page.getByRole('dialog');
+		const annuler = dialog.getByRole('button').first();
+		const remplacer = dialog.getByRole('button').last();
+		const focusDansDialogue = () =>
+			page.evaluate(
+				() => document.activeElement?.closest('[data-slot="dialog-content"]') !== null
+			);
+
+		// 1. Ouverture : focus initial sur « Annuler » ; Tab ×6 ne sort pas de la modale.
+		await insert.click();
+		await expect(dialog).toBeVisible();
+		await expect(annuler).toBeFocused();
+		for (let i = 0; i < 6; i++) {
+			await page.keyboard.press('Tab');
+			expect(await focusDansDialogue()).toBe(true);
+		}
+		// Maj+Tab non plus.
+		await page.keyboard.press('Shift+Tab');
+		expect(await focusDansDialogue()).toBe(true);
+
+		// 2. Entrée sur « Annuler » ferme ; rien n'est envoyé, le brouillon est gardé,
+		//    le focus revient sur « Insérer les lignes ».
+		await annuler.focus();
+		await page.keyboard.press('Enter');
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByText(/Saisie d'écriture/)).toBeVisible();
+		await expect(page.locator('#entry-description')).toHaveValue('Brouillon E2E 78-3');
+		await expect(insert).toBeFocused();
+
+		// 3. Seconde ouverture : Échap vaut « Annuler » ; le focus revient de même.
+		await insert.click();
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(dialog).toHaveCount(0);
+		await expect(page.locator('#entry-description')).toHaveValue('Brouillon E2E 78-3');
+		await expect(insert).toBeFocused();
+
+		// 4. Troisième ouverture : « Remplacer » applique l'assistant et ferme.
+		await insert.click();
+		await expect(dialog).toBeVisible();
+		await remplacer.click();
+		await expect(dialog).toHaveCount(0);
+		await expect(page.locator('table input[inputmode="decimal"]').nth(0)).toHaveValue('1000.00');
+		await expect(page.getByText(/✓ Équilibré/)).toBeVisible();
+	});
 });

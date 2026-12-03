@@ -147,6 +147,9 @@ describe('JournalEntryForm — la modale de remplacement de l’assistant TVA et
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect((document.getElementById('entry-description') as HTMLInputElement).value).toBe('Vente 1');
 		expect((screen.getAllByPlaceholderText('0.00')[0] as HTMLInputElement).value).toBe('100.00');
+		// Le composant relie `open` en interne et se ferme seul : seul `Valider`, de
+		// nouveau actif, prouve que `pendingAssistant` est revenu à `null` (mutation M4).
+		expect((screen.getByRole('button', { name: 'Valider' }) as HTMLButtonElement).disabled).toBe(false);
 	});
 
 	it('Annuler ferme sans toucher le brouillon', async () => {
