@@ -2461,6 +2461,15 @@ formulaire le rappelle et n'envoie rien. Saisissez la ligne au montant facturé 
 fournisseur, qui est toujours au centime. Une facture enregistrée avant la version~0.17.0 avec
 un total sous le centime n'est pas modifiée~: voir \S\ref{sec:facture-fournisseur-sous-centime}.
 
+\paragraph{Le taux de TVA d'une ligne.} Un taux de TVA s'écrit avec \textbf{deux décimales au plus}
+(\texttt{8.1} ou \texttt{8.10})~:
+un taux à plus de deux décimales (\texttt{8.125}) est \textbf{refusé}, au lieu d'être arrondi en
+silence, et le message nomme la ligne («~Ligne~1 : le taux de TVA doit avoir au plus 2
+décimales~»). L'écran, y compris celui de la complétion d'un document importé, propose les taux du
+catalogue~: ce refus ne se rencontre que par l'\textbf{API} (clé d'API comprise), jamais à l'écran.
+Un taux négatif ou supérieur à 100 est aussi refusé («~taux de TVA hors bornes (0-100)~»). Les factures déjà enregistrées ne changent pas, et l'import automatique d'un document n'est jamais
+refusé pour un taux~: le taux ne se saisit qu'à la complétion.
+
 Le fournisseur n'existe pas encore~? \textbf{« Nouveau fournisseur »} ouvre un panneau
 sur la page même~: type (entreprise par défaut), nom, adresse. Kesh signale les contacts
 au nom proche déjà enregistrés --- il ne bloque rien, deux fournisseurs peuvent porter des

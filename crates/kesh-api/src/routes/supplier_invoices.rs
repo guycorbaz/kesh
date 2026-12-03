@@ -33,7 +33,9 @@ use crate::errors::AppError;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
-use crate::routes::limits::{MAX_DECIMAL_SCALE, line_scale_error, scale_within};
+use crate::routes::limits::{
+    MAX_DECIMAL_SCALE, MAX_VAT_RATE_SCALE, line_scale_error, line_scale_error_max, scale_within,
+};
 use crate::services::acces::ContexteAcces;
 use crate::services::factures_fournisseur::{self, DemandeListeFacturesFournisseur};
 
@@ -524,7 +526,9 @@ impl CreateSupplierInvoiceRequest {
     /// paiement : la quantité et le prix de chaque ligne portent au plus
     /// [`MAX_DECIMAL_SCALE`] décimales **après `normalize()`** (`400
     /// VALIDATION_ERROR` qui nomme la ligne et le champ), ligne par ligne, la
-    /// quantité avant le prix. Un défaut de saisie de ligne se dit avant un
+    /// quantité avant le prix, puis (Story 76-5, #826) le taux de TVA, au plus
+    /// [`MAX_VAT_RATE_SCALE`] décimales après `normalize()` — refusé, jamais
+    /// arrondi ni tronqué. Un défaut de saisie de ligne se dit avant un
     /// défaut de coordonnées. ⚠️ Écart voulu avec la facture client, qui juge
     /// l'échelle **sans** normaliser (`routes/invoices.rs`) : `2.50000` y est
     /// refusé, accepté ici — la valeur est la même, et MariaDB la stocke sans
@@ -544,6 +548,15 @@ impl CreateSupplierInvoiceRequest {
             }
             if !scale_within(&line.unit_price.normalize(), MAX_DECIMAL_SCALE) {
                 return Err(line_scale_error(index, "le prix unitaire"));
+            }
+            // Story 76-5 (#826) : le taux porte au plus deux décimales (échelle de
+            // la colonne `DECIMAL(5,2)`), refusé et non arrondi — après le prix.
+            if !scale_within(&line.vat_rate.normalize(), MAX_VAT_RATE_SCALE) {
+                return Err(line_scale_error_max(
+                    index,
+                    "le taux de TVA",
+                    MAX_VAT_RATE_SCALE,
+                ));
             }
         }
         // Story v017-4a (#853, AC-14) — l'échéance ne précède pas la date de la
