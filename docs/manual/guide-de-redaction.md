@@ -85,6 +85,10 @@ Chaque section (`\subsection`) traite **un seul concept**. Elle a trois parties,
 | (b) La mise en œuvre | `\keshmiseenoeuvre` (« Comment faire ») | les étapes numérotées (`keshetapes`), une action par étape |
 | (c) Les règles et limites | `\keshregles` (« Règles et limites ») | refus, bornes, messages, droits, en liste ou en tableau |
 
+**L'introduction d'une section** (avant la partie (a), ou la partie (a) elle-même quand elle ouvre la
+section) vise **trois phrases**. Une ou deux de plus sont admises quand la section le demande : **cinq au
+plus** (décision du Project Lead du 2026-12-03).
+
 Les trois parties s'écrivent toujours : `structure` les contrôle. Une partie sans contenu tient en une
 phrase (point 15). Le modèle complet est dans `docs/manual/shared/gabarit-section.tex`.
 
@@ -211,9 +215,12 @@ Le corps d'un chapitre réécrit ne cite **ni numéro d'issue** (« #710 ») **n
 version 0.17.5 »). L'historique vit au `CHANGELOG.md` et dans les notes de version.
 
 - Une limite connue citée par son issue reste une règle : elle s'écrit en partie (c), sans le numéro.
-- Une version qui **conditionne une règle** pour des données anciennes s'écrit par ce que
-  l'utilisateur voit (« une facture dont la fiche ne porte pas *Document figé le* »). Si la version
-  est le seul repère, elle reste dans la règle.
+- **Une mention de version ne va jamais dans le corps du chapitre : elle va dans l'annexe** « Ce qui a
+  changé, version par version » (`sec:evolutions-par-version`). Le chapitre dit la règle d'aujourd'hui,
+  et renvoie à l'annexe par `\ref` s'il le faut.
+- Une règle qui **concerne des données anciennes** s'écrit par ce que l'utilisateur voit (« une facture
+  dont la fiche ne porte pas *Document figé le* », « une sauvegarde ancienne, sans les documents »).
+- Réécrire un chapitre qui portait une mention de version ajoute l'entrée à l'annexe.
 
 *Avant* : « Depuis la version 0.17.7, le téléchargement refusé nomme le champ et le caractère à
 corriger. »

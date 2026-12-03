@@ -2002,7 +2002,7 @@ Dans \emph{Administration} → \emph{Facturation}, section \emph{Montant minimum
     \item Les avoirs ne sont pas soumis au seuil. % R088
     \item Un seuil vide, le défaut, n'impose aucun minimum. % R087
     \item Le seuil, positif, se lit comme le montant d'une écriture, deux décimales au plus. % R089
-    \item Kesh refuse \texttt{1.250}, ambigu~: écrivez \texttt{1'250} ou \texttt{1.25}. Le message s'affiche sous le champ, \emph{Enregistrer} reste inactif. Avant la version 0.19.1, \texttt{1.250} valait un franc vingt-cinq, sans avertissement~: relisez un tel seuil. % R090
+    \item Kesh refuse \texttt{1.250}, ambigu~: écrivez \texttt{1'250} ou \texttt{1.25}. Le message s'affiche sous le champ, \emph{Enregistrer} reste inactif. % R090
 \end{itemize}
 
 %%── 11 ──
@@ -2296,7 +2296,7 @@ Rien à faire~: la fiche affiche ensuite \emph{Document figé le}. Un fichier di
     \item Seul le PDF de la facture se fige~: un rappel se produit à chaque envoi. % R217
     \item Afficher une facture depuis les rapports (\S\ref{sec:journal-justificatifs}) ne la fige pas. Non figée, elle y est signalée \emph{PDF pas encore émis}, état lu à l'ouverture de la visionneuse. % R218 % R219
     \item Fichier figé disparu~: Kesh refuse téléchargement et affichage, et nomme le fichier (\texttt{<empreinte>.pdf}). % R220
-    \item Il disparaît après une restauration sans le répertoire des documents~: un dump de la base, ou une sauvegarde d'avant la version 0.15.0. % R221
+    \item Il disparaît après une restauration sans le répertoire des documents~: un dump de la base, ou une sauvegarde ancienne qui ne contient pas les documents. % R221
     \item Kesh ne le régénère jamais seul~: ce serait fabriquer une pièce non émise. % R222
     \item Seul un \emph{Administrateur} voit \emph{Refiger le document}, après un refus de téléchargement depuis la fiche. % R223
     \item Le document refigé prend les données et la langue du jour~: ce n'est pas l'original. Le journal d'audit garde les deux empreintes. % R224 % R225
@@ -2575,10 +2575,10 @@ Rien à faire~: chaque règlement, solde, avoir ou annulation lettre ou délettr
     \item La fiche, l'échéancier et les rappels disent aussi que la facture est soldée. % R322
     \item Annuler un règlement, un solde ou un rapprochement délettre la facture~: sa créance et ses autres règlements se rouvrent. Le règlement annulé se lettre avec sa contre-passation. % R324 % R325
     \item Kesh ne lettre que si les lignes de la facture au compte débiteurs se soldent au grand livre. % R326
-    \item Ne sont donc pas lettrés un avoir d'avant la version 0.13 passé sur un autre compte, ni une facture à la fois créditée et réglée. % R327
+    \item Ne sont donc pas lettrés un avoir antérieur au lettrage et passé sur un autre compte, ni une facture créditée et réglée. % R327
     \item Un compte débiteurs devenu non lettrable ne lettre plus les nouveaux règlements, qui s'enregistrent tout de même. Un lettrage antérieur subsiste~; l'annulation d'un règlement le défait. % R328 % R329
     \item Une annulation qui défairait un lettrage figé est refusée (\S\ref{sec:annuler-reglement}). % R330
-    \item Les pièces soldées avant la version 0.13 ont été lettrées par la mise à jour, sans entrée au journal d'audit. Celles toutes en période close sont restées ouvertes et ne se lettrent pas à la main. % R331 % R332
+    \item Les pièces soldées avant l'arrivée du lettrage ont été lettrées lors de la mise à jour qui l'a apporté, sans entrée au journal d'audit. Celles toutes en période close sont restées ouvertes et ne se lettrent pas à la main. % R331 % R332
     \item Une facture \emph{Payée} sans règlement à la liste n'a rien à annuler. % R333
 \end{itemize}
 
@@ -6349,6 +6349,35 @@ Le journal d'audit garde toujours la trace de l'action originale ET de l'action 
     \keshterme{TVA}{Taxe sur la valeur ajoutée (Loi LTVA, RS 641.20).}{}
     \keshterme{Valider}{Rendre une facture définitive. Kesh lui attribue son numéro et passe son écriture comptable.}{finaliser}
 \end{description}
+
+\subsection{Ce qui a changé, version par version}\label{sec:evolutions-par-version}
+
+%% Cette annexe se complète à chaque release, et à chaque chapitre réécrit qui retire une mention de version
+%% de son corps (guide de rédaction, point 13). Une entrée par version, de la plus récente à la plus ancienne ;
+%% chaque phrase se vérifie au CHANGELOG.md.
+
+Ce manuel décrit la dernière version de Kesh. Si votre installation est plus ancienne, cette annexe dit ce qui a changé et à partir de quelle version.
+Les chapitres ne citent aucune version : ils disent la règle d'aujourd'hui.
+
+\paragraph{Version 0.19.1.}
+Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
+Cela vaut pour le prix d'un article, les frais d'un niveau de rappel, le montant minimal d'une facture et les bornes du filtre des écritures.
+Avant cette version, \texttt{1.250} filtrait à un franc vingt-cinq sans avertissement, et \texttt{1'250} vidait la liste sans le dire.
+Relisez un seuil saisi sous une version plus ancienne.
+Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
+
+\paragraph{Version 0.15.0.}
+La sauvegarde d'installation, le fichier \texttt{.keshbackup}, emporte désormais les documents.
+Elle contient les documents fournisseur importés et les PDF figés des factures émises.
+Une sauvegarde plus ancienne ne les contient pas.
+Restaurée sur une autre machine, elle laisse ces pièces manquantes.
+Un PDF figé qui manque ne se régénère jamais seul.
+
+\paragraph{Version 0.13.0.}
+Le lettrage arrive : Kesh marque comme soldées entre elles les lignes d'un même compte dont la somme est nulle.
+La mise à jour a lettré les pièces déjà soldées, sans entrée au journal d'audit.
+Les pièces dont toutes les lignes sont en période close sont restées ouvertes, et ne se lettrent pas à la main.
+Un avoir émis avant cette version sur un autre compte que la créance de sa facture n'est pas lettré.
 
 \subsection{Raccourcis clavier}
 

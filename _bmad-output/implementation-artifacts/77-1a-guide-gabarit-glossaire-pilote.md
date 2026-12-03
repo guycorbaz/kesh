@@ -1264,3 +1264,10 @@ sous-sections, 0 erreur, 422 marqueurs distincts ; `diff` des marqueurs avec l'i
   PDF du dépôt restaurés. Garde `textes_coherents` : lancée en arrière-plan, journal
   `kesh-gate-logs/e77/77-1a/gate-textes-coherents-cible.log`, résultat non connu à l'écriture. Statut maintenu
   `review` ; une issue P4 pour un message propre à la facture (R410) est proposée à Guy, non ouverte.
+- 2026-12-03, décision du Project Lead : le chapitre pilote ne porte plus aucune mention de version. Les quatre
+  mentions restantes (0.19.1, 0.15.0, deux fois 0.13) sont réécrites en règle d'aujourd'hui, marqueurs R090,
+  R221, R327 et R331 intacts. Une annexe nouvelle, `sec:evolutions-par-version`, dit ce qui a changé version
+  par version (0.19.1, 0.15.0, 0.13.0, vérifiées au CHANGELOG). Guide de rédaction : point 13 (la version va à
+  l'annexe) et point 5 (introduction de section : trois phrases visées, cinq au plus). Mesure `sec:facturation` :
+  plus longue 25 mots, 0 au-dessus, 0 paragraphe de plus de 5 phrases ; `structure` 0 erreur ; `glossaire` 0 terme ;
+  aucune mention `version 0.x` dans le chapitre ; `make user` vert ; PDF du dépôt restauré.
