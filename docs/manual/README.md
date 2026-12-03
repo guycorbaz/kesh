@@ -8,6 +8,8 @@ Documentation officielle Kesh au format LaTeX → PDF, organisée en trois manue
 | **Manuel utilisateur** | `fr/user-manual.tex` | Utilisateurs finaux (PME, fiduciaires, comptables) | Toutes les fonctionnalités Kesh : auth, plan comptable, écritures, factures QR Bill, import bancaire, rapports, exports |
 | **Brochure marketing** | `fr/marketing-brochure.tex` | Prospects, partenaires, presse | Présentation commerciale courte, différenciateurs, cas d'usage, call-to-action |
 
+**Rédaction** : tout texte neuf ou réécrit suit le [guide de rédaction](guide-de-redaction.md) (langage clair, ISO 24495-1, sections en trois parties, glossaire comptable).
+
 ## Structure du répertoire
 
 ```
