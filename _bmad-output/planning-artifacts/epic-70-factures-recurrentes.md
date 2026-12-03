@@ -57,8 +57,8 @@ leurs fiches.
   Un comptable ajoute un prix daté d'aujourd'hui ou d'une date future, à une date encore libre. **Seul l'administrateur**
   ajoute un prix daté d'une date passée, remplace le prix déjà fixé pour aujourd'hui et retire une entrée de
   l'historique. Côté serveur : story **70-1c-droits-prix-serveur** (précède la 70-1b-1, dont l'écran suit DP18). Aucune
-  migration ; deux codes d'erreur neufs, ajout au contrat. Voir la fiche pour la clé d'API (traitée comme un comptable)
-  et l'ordre des contrôles.
+  migration ; deux codes d'erreur neufs. **Proposition de l'orchestrateur, en attente du Project Lead** (fiche, section
+  « Questions au Project Lead ») : une clé d'API se comporterait comme un comptable, même créée par un administrateur.
 
 ## Stories proposées (borne de six)
 
