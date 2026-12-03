@@ -4,7 +4,7 @@ Status: drafted
 
 *(Née le 2026-12-03 du découpage de la 70-1b, `70-1b-prix-dates-ecrans.md`, qui garde son historique de validation.
 Validations P1 et P2 faites ; réécrite le 2026-12-03 selon DP17, qui remplace l'avis automatique de DP6 par un bouton.
-En attente de la validation P3, complète.)*
+Validation P3 faite (0/1/3/5), remédiée ; en attente d'une passe de contrôle.)*
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — **D5**. Issues : **#1832**, au service de
 **#223**. **Dépend de la 70-1a** (règle du prix à une date, routes), close et fusionnée dans
@@ -69,8 +69,8 @@ nom de fonction font foi).*
   sélecteur affiche le prix **à cette date** et l'étiquette « prix au <date> » (date par `formatSwissDate`, texte par
   `i18nMsg`, clé `invoice-…`). La date n'est envoyée que si elle est **stockable** au sens d'`estDateStockable`,
   jamais par une expression réécrite à la main ; vide ou incomplète, le paramètre est **omis**, le serveur prend le
-  jour de Zurich, et l'étiquette reprend la `priceDate` **de la réponse** (jamais `todayLocal()`) ; sans `priceDate`
-  dans la réponse, pas d'étiquette. Avant le premier prix d'un article, le serveur rend le premier prix (DP4) :
+  jour de Zurich. **Source unique de l'étiquette** : elle lit **toujours** la `priceDate` **de la réponse** ; absente,
+  pas d'étiquette ; jamais la date de la facture ni `todayLocal()`. Avant le premier prix d'un article, le serveur rend le premier prix (DP4) :
   l'écran recopie ce qu'il reçoit.
 - **E2 — changer la date ne déclenche rien ; un bouton relit les prix au clic (DP17, qui remplace DP6).**
   - **Changer la date** (champ `invoice-date`) : aucune lecture, aucun message, aucune minuterie. Les lignes gardent
@@ -91,23 +91,37 @@ nom de fonction font foi).*
     Il est **inactif** (`disabled`, visible) quand : une lecture est en cours ; `submitting`, `conflictOpen` ou
     `reloading` ; la date affichée n'est pas stockable (`estDateStockable`) ; aucune ligne n'est éligible.
   - **Au clic** : le gestionnaire revérifie ces conditions (il ne fait rien si l'une manque), puis :
-    1. lit **la date affichée à cet instant** (`date`), la mémorise (`dateDuClic`), avance le **jeton de clic** et
-       relève l'**empreinte des lignes** : pour chaque ligne, dans l'ordre, `_uiKey`, `_productId`, `unitPrice` et
-       `_pickedPrice` (la description n'y entre pas) ;
+    1. lit **la date affichée à cet instant** (`date`), la mémorise (`dateDuClic`) et relève l'**empreinte des
+       lignes** : pour chaque ligne, dans l'ordre, `_uiKey`, `_productId`, `unitPrice` et `_pickedPrice` (la
+       description n'y entre pas). Il n'y a **pas de jeton de clic** : l'empreinte et l'état inactif suffisent ;
     2. appelle `GET /api/v1/products/{id}?priceDate=<dateDuClic>` (`getProduct(id, dateDuClic)`) **une fois par
        article distinct** des lignes éligibles, toutes les lectures ensemble ;
-    3. à la réponse : si le jeton n'est plus le dernier, si `date` diffère de `dateDuClic` ou si l'empreinte des
-       lignes a changé, **la réponse est écartée** : aucune ligne ne change, et le message « recommencer » s'affiche ;
+    3. à la réponse : si `date` diffère de `dateDuClic`, si l'empreinte des lignes a changé, **ou si `submitting`,
+       `conflictOpen` ou `reloading` est vrai**, **la réponse est écartée** : aucune ligne ne change, et le message
+       « recommencer » s'affiche (une ligne ne change jamais sous une modale de conflit, ni pendant un rechargement, ni
+       pendant un enregistrement : la charge envoyée et l'écran ne divergent pas, principe de la 49-2 pour
+       `removeLine`) ;
     4. **tout ou rien** : si une seule lecture échoue, aucune ligne ne change et le message d'échec s'affiche ;
     5. sinon, pour chaque ligne éligible dont le prix rendu **diffère** (en `Big`) de `_pickedPrice`, retrouvée par
        son `_uiKey` : `unitPrice = unitPriceFieldValue(<prix rendu>)` et `_pickedPrice =
        unitPricePayload(unitPrice)`. Rien d'autre ne change (ni description, ni quantité, ni taux, ni compte). Le
        message dit le nombre de lignes **dont le prix a changé** : « N lignes mises à jour au <date> » (`<date>` =
-       `formatSwissDate(dateDuClic)`, pluriel par Fluent), ou « Aucune ligne à mettre à jour » si ce nombre est nul.
+       `formatSwissDate(dateDuClic)`), ou « Aucune ligne à mettre à jour » si ce nombre est nul.
+    - **Pluriel : deux clés plates, pas de sélecteur Fluent.** `i18nMsg` lit un dictionnaire que le serveur
+      pré-résout **sans arguments** : un `select` y est figé sur sa branche `*[other]` (piège établi par
+      `i18n.svelte.test.ts`, « un sélecteur Fluent arrive AMPUTÉ »). Deux clés : `invoice-…-updated-one` (« 1 ligne
+      mise à jour au { $date } ») et `invoice-…-updated-other` (« { $count } lignes mises à jour au { $date } ») ; le
+      code choisit la clé selon le nombre (1 ou autre).
+    - **Défense en profondeur, sans mutation** : les revérifications du gestionnaire (conditions de l'état inactif)
+      ne sont pas atteignables par l'interface, le bouton étant alors inactif ; de même la condition `lineType`.
   - **Message** : une zone `role="status"` près du bouton, présente avant tout clic (vide), comme la zone d'annonce de
-    la 49-2. Un nouveau clic remplace le message ; `reloadFromServer` l'efface (les lignes dont il parlait sont
-    remplacées). Le bouton ne bloque jamais l'enregistrement : un enregistrement lancé pendant la lecture part avec
-    les prix affichés, et si un conflit recharge les lignes, la réponse est écartée par l'empreinte.
+    la 49-2. Un nouveau clic remplace le message ; `reloadFromServer` l'efface **au moment où il remplace les lignes**
+    (non à son début : une réponse arrivée pendant `reloading` est de toute façon écartée, et celle d'après ne pose
+    que « recommencer »). Le bouton ne bloque jamais l'enregistrement : un enregistrement lancé pendant la lecture
+    part avec les prix affichés, et la réponse qui arrive ensuite est écartée.
+  - **Identifiants de test** : `data-testid="invoice-catalog-prices-button"` (bouton) et
+    `data-testid="invoice-catalog-prices-status"` (zone `role="status"`) ; sous la modale de conflit, la bibliothèque
+    de dialogue masque le reste de la page, et une requête par rôle n'y trouve pas le bouton.
   - Une facture validée n'est pas éditable (le formulaire ne sert qu'aux brouillons, `invoices/[id]/edit/+page.svelte`
     l. 63) et l'avoir n'a pas de sélecteur d'articles : le bouton ne les concerne pas.
 
@@ -136,19 +150,27 @@ nom de fonction font foi).*
    - (b) datée du 2026-12-20 → `1000.00` ; datée du 2026-10-15, avant le premier prix → `1000.00` (témoin de DP4,
      règle du serveur ; l'écran recopie le prix rendu) ;
    - (c) date incomplète (année `0202`) ou vide → paramètre `priceDate` **absent** de l'appel, aucun toast d'erreur ;
-   - (d) étiquette « prix au <date> » : date valide → cette date, formatée par `formatSwissDate` (« 15.01.2027 ») ;
-     date vide ou incomplète → la `priceDate` de la réponse (« 06.11.2026 », jamais « 05.11.2026 ») ;
-   - (e) avec un mock existant (article sans `priceDate`) : aucun « prix au undefined », pas d'étiquette ;
+   - (d) étiquette « prix au <date> » : elle lit **toujours** la `priceDate` de la réponse, formatée par
+     `formatSwissDate` : date de facture valide 2027-01-15 → « 15.01.2027 » (le mock rend la date demandée) ; date
+     vide ou incomplète → « 06.11.2026 » (jour du serveur simulé), jamais « 05.11.2026 » ;
+   - (e) avec un mock existant (article sans `priceDate`), **même pour une date valide** : aucun « prix au undefined »,
+     pas d'étiquette, jamais la date de la facture en repli ;
    - le composant garde ses textes en dur existants (« Sélectionner un produit », « Fermer ») : AC-6 ne vise que les
      textes **neufs** de `ProductPicker.svelte`.
 3. **Le bouton (E2)**, Vitest. Sauf mention, deux lignes prises au catalogue le 2026-12-20 (A, puis A de nouveau) à
    `1000.00`, puis la date changée au 2027-01-15. Les réponses de `getProduct` sont des promesses différées quand le
    test le demande.
    - (a) **changer la date ne déclenche rien** : après le changement (événements `input` et `change`) et le rendu,
-     `getProductMock` n'a pas été appelé, les deux lignes restent à `1000.00`, la zone de message est vide ;
+     `getProductMock` n'a pas été appelé, **`listProductsMock` n'a pas été rappelé depuis son dernier état** (nombre
+     d'appels relevé avant le changement), les deux lignes restent à `1000.00`, la zone de message est vide ;
+     (a') **identifiants** : le bouton et la zone se retrouvent par `invoice-catalog-prices-button` et
+     `invoice-catalog-prices-status` ;
    - (b) **clic** : `getProductMock` est appelé **une seule fois** (un article distinct), avec `(501, '2027-01-15')` ;
      les deux lignes passent à `1100.00` (forme du champ, depuis « 1100.0000 ») ; description, quantité, taux et compte
-     inchangés ; message « 2 lignes mises à jour au 15.01.2027 ». Puis date remise au 2026-12-20 et nouveau clic, sans
+     inchangés ; message « 2 lignes mises à jour au 15.01.2027 », **avec un dictionnaire servi comme le serveur** : le test mocke
+     `loadI18nMessages` (via `apiClient.get`) avec un dictionnaire dont les deux clés `-one` et `-other` sont
+     pré-résolues **sans arguments**, et vérifie la forme plurielle ; (b') même dispositif, une ligne changée → « 1
+     ligne mise à jour au 15.01.2027 » (et non « 1 lignes ») : le test est rouge si le code n'a qu'une clé. Puis date remise au 2026-12-20 et nouveau clic, sans
      retoucher les prix : les deux lignes reviennent à `1000.00` (preuve que `_pickedPrice` a suivi) ;
    - (c) une ligne A retapée à `1050` avant le clic n'est **pas** touchée, l'autre l'est ; message « 1 ligne mise à
      jour au 15.01.2027 » ;
@@ -160,20 +182,30 @@ nom de fonction font foi).*
    - (f) un brouillon ouvert (`invoice` fourni, lignes enregistrées) : bouton **inactif**, aucun `getProduct`, à
      l'ouverture, après un changement de date, et après `reloadFromServer` ; (f') dans ce brouillon, une ligne
      **ajoutée** depuis le catalogue → bouton actif ; date changée, clic → `getProduct` n'est appelé que pour
-     l'article de cette ligne, seule elle change, les lignes enregistrées gardent leur prix ;
+     l'article de cette ligne, seule elle change, les lignes enregistrées gardent leur prix ; (f'') même règle après
+     un « Recharger » (`reloadFromServer` ne pose aucun lien) ;
    - (g) date vide ou incomplète (`0202`) → bouton inactif, aucun appel ;
    - (h) **aucun écart** : clic à une date où le catalogue donne les prix affichés (2026-12-20) → lignes inchangées,
      message « Aucune ligne à mettre à jour » ;
-   - (i) **tout ou rien** : une ligne A et une ligne B ; la lecture de B échoue → aucune des deux ne change, message
-     d'échec ;
-   - (j) **pendant la lecture** (promesses différées) : le bouton est inactif ; la date est changée au 2027-02-01
-     avant la réponse → réponse écartée, lignes à `1000.00`, message « recommencer » ;
+   - (i) **tout ou rien** : une ligne A et une ligne B ; la date est **changée avant le clic** (sans écart de prix,
+     N20 ne serait pas tuée) ; la lecture de B échoue → aucune des deux ne change, message d'échec ;
+   - (j) **pendant la lecture** (promesses différées) : le bouton est inactif (attribut `disabled` asserté) ; la date
+     est changée au 2027-02-01 avant la réponse → réponse écartée, lignes à `1000.00`, message « recommencer » ;
    - (j') même déroulé, mais une ligne est **supprimée** pendant la lecture (la date ne change pas) → réponse écartée,
      ligne restante à `1000.00`, message « recommencer » ;
+   - (j'') même déroulé, mais la ligne A est **retapée à `1050`** pendant la lecture (la date ne change pas) → réponse
+     écartée, ligne à `1050`, message « recommencer » ;
    - (k) dans un brouillon ouvert, une ligne A ajoutée depuis le catalogue, date changée, clic (message affiché) ;
      puis enregistrement : bouton inactif pendant `submitting` ; réponse 409 → bouton inactif pendant la modale de
      conflit ; « Recharger » avec une relecture différée → bouton inactif pendant le rechargement ; après la relecture,
      la zone de message est **vide** (harnais du `describe` de la 49-2) ;
+   - (k') **réponse tardive pendant un enregistrement, un conflit ou un rechargement** : lecture différée, puis
+     enregistrement, 409 et « Recharger » ; la réponse arrive d'abord **avant**, puis (second déroulé) **après** le
+     remplacement des lignes. Aucune ligne ne change à l'arrivée ; le message n'est jamais « N lignes mises à jour »
+     (au plus « recommencer ») ; (k'') un enregistrement lancé pendant la lecture part avec les prix **affichés** (la
+     charge de `createInvoice`/`updateInvoice` est asserté) ;
+   - (m) **charge envoyée** : `ligneAEnvoyer` d'une ligne portant `_productId` et `_pickedPrice` rend un objet
+     strictement égal à celui d'une ligne sans ces champs (égalité stricte) : ils ne partent jamais au serveur ;
    - (l) **renvoyé à la revue du code d'intégration** (la 75-2 n'est pas dans la base de départ, T0) : si la 75-2 y
      est, le bouton est inactif quand l'issue de l'enregistrement est inconnue (`unknownOutcome`), comme les autres
      gestes de saisie qu'elle gèle. **Si la 75-2 est entrée dans `main` avant le développement** (revérifier au
@@ -191,7 +223,9 @@ nom de fonction font foi).*
    - **Non-vacuité** : avant de rouvrir les factures, le test asserte que `GET /products/{id}?priceDate=D` rend
      1200.00.
    - La facture validée et le brouillon rouverts montrent 1000.00.
-   - **Observateur réseau** : `page.on('request')` relève toute requête dont l'URL contient `/api/v1/products/`. Dans
+   - **Observateur réseau** : `page.on('request')` relève toute requête dont l'URL contient `/api/v1/products` (sans
+     barre finale : la liste, `…/products?search=…`, en fait partie), **posé après le chargement du brouillon**
+     (réseau au repos, sans quoi les requêtes de chargement parasitent l'assertion). Dans
      le brouillon rouvert, la date passe à D+1 ; après une attente d'au moins une seconde puis le réseau au repos
      (`waitForLoadState('networkidle')`), aucune requête relevée, le bouton « Prix du catalogue à cette date » est
      inactif, la ligne reste à 1000.00.
@@ -209,8 +243,9 @@ nom de fonction font foi).*
      sur « Prix du catalogue à cette date » : 1100.00 et le message « 1 ligne mise à jour au <D_tard> ».
    Helpers d'API de l'AC-4, partagés.
 6. **Textes** : chaque texte neuf a sa clé dans les **quatre** catalogues : étiquette du sélecteur, libellé du bouton,
-   messages « N lignes mises à jour au <date> » (pluriel Fluent), « Aucune ligne à mettre à jour », échec, et
-   « recommencer » ; clés `invoice-…` par `i18nMsg`. `npm run lint-i18n-ownership` vert ; `sitesGabarit`,
+   messages « 1 ligne mise à jour au <date> » (`-one`) et « N lignes mises à jour au <date> » (`-other`) : **deux
+   clés plates, sans sélecteur Fluent** (le dictionnaire servi arrive sans arguments, E2), « Aucune ligne à mettre à
+   jour », échec, et « recommencer » ; clés `invoice-…` par `i18nMsg`. `npm run lint-i18n-ownership` vert ; `sitesGabarit`,
    `sitesNonResolus` et `sitesTotal` (4114 à `e23c3e9ad`) **recomptés depuis la source** après les ajouts, puis à la
    fusion de la branche de release. Dates affichées par `formatSwissDate` (`local-date-guard.test.ts`).
 7. **Test rouge d'abord** : AC-2 (a) et AC-3 (b) rouges au premier commit, hash et sortie au Dev Agent Record.
@@ -220,8 +255,8 @@ nom de fonction font foi).*
    - N2 le sélecteur reçoit `todayLocal()` au lieu de la date de la facture → AC-2 (a) (jour simulé 2026-11-05 :
      ligne à 1000.00 et appel avec `2026-11-05`) ;
    - N3 la garde `estDateStockable` retirée du sélecteur → AC-2 (c) (`priceDate: '0202-…'` présent dans l'appel) ;
-   - N4 l'étiquette lue de `todayLocal()` au lieu de la réponse, date vide → AC-2 (d) (« 05.11.2026 ») ;
-   - N5 l'étiquette affichée sans garde sur l'absence de `priceDate` → AC-2 (e) ;
+   - N4 l'étiquette lue de `todayLocal()` au lieu de la `priceDate` de la réponse → AC-2 (d) (date vide : « 05.11.2026 ») ;
+   - N5 l'étiquette lue de la date de la facture en repli quand la réponse n'a pas de `priceDate` → AC-2 (e) ;
    - N6 un gestionnaire `onchange` (ou un `$effect`) sur `date` qui déclenche la relecture du bouton → AC-3 (a) ;
    - N7 le clic lit la date de la facture au choix de l'article au lieu de la date affichée → AC-3 (b) (appel avec
      `2026-12-20`) ;
@@ -250,11 +285,19 @@ nom de fonction font foi).*
    - N24 `submitting` retiré de l'état inactif → AC-3 (k) ; N25 `conflictOpen` retiré → AC-3 (k) ; N26 `reloading`
      retiré → AC-3 (k) ;
    - N27 `reloadFromServer` n'efface pas le message → AC-3 (k) (le message d'un clic préalable reste après
-     « Recharger »).
-   *Pas de mutation pour la condition `lineType` (lignes libres et de commentaire)* : elles n'ont jamais de
-   `_productId`, la propriété est structurelle ; AC-3 (e) la garde comme témoin. De même, **le jeton de clic** est une
-   seconde défense : le bouton est inactif pendant la lecture (N23), si bien qu'un second clic en vol n'est pas
-   atteignable par l'interface ; il n'a pas de mutation propre.
+     « Recharger ») ;
+   - N28 l'empreinte des lignes sans `unitPrice` (ou sans `_pickedPrice`) → AC-3 (j'') (le prix retapé pendant la
+     lecture est écrasé) ;
+   - N29 la réponse appliquée malgré `submitting`, `conflictOpen` ou `reloading` → AC-3 (k') ;
+   - N30 une seule clé de message (pluriel par sélecteur, ou clé unique) → AC-3 (b') (dictionnaire servi sans
+     arguments : « 1 lignes ») ;
+   - N31 `ligneAEnvoyer` reprend la ligne par spread (`_productId` et `_pickedPrice` partent au serveur) → AC-3 (m) ;
+   - N32 `reloadFromServer` efface le message **avant** le remplacement des lignes (à son début) → AC-3 (k'), second
+     déroulé (la réponse arrivée entre l'effacement et le remplacement laisse un message).
+   *Défense en profondeur, sans mutation* : la condition `lineType` (lignes libres et de commentaire), structurelle
+   (`_productId` n'est posé que par `onProductSelect`, `deplacerLigne` conserve les objets, aucune affectation de
+   `lineType` n'existe dans le formulaire ; AC-3 (e) la garde comme témoin) ; **les revérifications du gestionnaire**
+   au clic, inatteignables par l'interface puisque le bouton est alors inactif (N8, N14, N23 à N26).
 9. **Recette visuelle** (thème clair, base de démonstration, captures dans `kesh-gate-logs/`, jointes au Dev Agent
    Record et au prompt de la revue de code) : sélecteur d'articles montrant « prix au <date> » ; ligne de facture
    reprise au prix de la date ; bouton actif et bouton inactif (date incomplète, brouillon rouvert) ; message après
@@ -280,9 +323,13 @@ nom de fonction font foi).*
     - le bouton est inactif quand la date est vide ou incomplète, quand aucune ligne n'est concernée, et pendant une
       lecture, un enregistrement, un conflit ou un rechargement ;
     - **tout ou rien** : si la lecture échoue pour un article, aucune ligne ne change, et un message le dit ;
-    - si la date ou les lignes changent pendant la lecture, rien ne change ; il faut cliquer de nouveau ;
-    - les lignes déjà enregistrées d'un brouillon rouvert ne sont pas concernées : elles se corrigent à la main, ou en
-      reprenant l'article au catalogue ; une ligne prise au catalogue après la réouverture l'est ;
+    - si la date ou les lignes changent pendant la lecture, ou si un enregistrement, un conflit ou un rechargement
+      survient, rien ne change ; il faut cliquer de nouveau ;
+    - un enregistrement lancé pendant la lecture part avec les prix affichés ;
+    - l'article repris peut être archivé depuis : le bouton relit son prix quand même ;
+    - les lignes déjà enregistrées d'un brouillon rouvert, ou rechargées après un conflit, ne sont pas concernées :
+      elles se corrigent à la main, ou en reprenant l'article au catalogue ; une ligne prise au catalogue après la
+      réouverture l'est ;
     - une facture émise, comme un brouillon, garde ses prix.
     **Forme de la 77-1a** (chapitre réécrit) : les règles s'écrivent dans la forme du chapitre réécrit, avec ses
     marqueurs `% Rnnn` ; si une garde de l'Epic 77 l'impose, elles s'inscrivent à l'inventaire des règles
@@ -347,6 +394,11 @@ distinctes des siennes (port, bases `kesh_<clé>`) : par exemple **port 3702**, 
 **`kesh_e2e_702`**. Montage Playwright : `docs/testing.md` § *Prérequis Playwright local*
 (`KESH_COOKIE_SECURE=false`, `KESH_TEST_MODE=true` des deux côtés, `LANG=fr_CH.UTF-8` installée).
 
+### Charge des lectures
+
+Le bouton lance jusqu'à 200 lectures simultanées (`MAX_LINES`, 200 articles distincts) ; l'API n'a pas de limiteur
+de débit, aucun défaut à ce jour.
+
 ### Hors périmètre
 
 - La fiche de l'article (type, section Prix, droits, concurrence) : 70-1b-1.
@@ -385,6 +437,15 @@ distinctes des siennes (port, bases `kesh_<clé>`) : par exemple **port 3702**, 
   reste deux règles, désormais écrites : « une ligne au prix retapé n'est pas touchée » (DP17) et « la description ne
   compte pas » (règle de la fiche, écrite au manuel, AC-10).
 
+- **Q10 — décisions de produit que la fiche a tranchées seule, à confirmer (ouverte, sans bloquer le travail).**
+  Quatre choix, **sous réserve** de l'avis du Project Lead. **Recommandation de l'orchestrateur : les garder**, tous
+  quatre conformes à « rien ne change sans geste » :
+  1. « 1'000 » retapé sur « 1000.00 » **ne compte pas comme retapé** (comparaison en `Big`) ;
+  2. le message compte les lignes **dont le prix a changé**, non les lignes éligibles ;
+  3. la **description reste hors de l'empreinte** : une description tapée pendant la lecture n'écarte pas la réponse ;
+  4. **un enregistrement lancé pendant la lecture part avec les prix affichés**, et la réponse qui arrive ensuite est
+     écartée.
+
 ## Décisions du Project Lead
 
 Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère conservée) :
@@ -409,8 +470,8 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   - Tout ou rien : si une lecture échoue, aucune ligne ne change, et un message d'échec s'affiche.
   - Le bouton est inactif pendant la lecture, l'enregistrement, un conflit ou un rechargement, et quand aucune ligne
     n'est éligible.
-  - Si la date ou les lignes changent pendant la lecture, la réponse est écartée (jeton de clic) et un message invite
-    à recommencer.
+  - Si la date ou les lignes changent pendant la lecture, la réponse est écartée (empreinte des lignes ; la P3 a
+    retiré le « jeton de clic », code mort) et un message invite à recommencer.
   - Après la mise à jour, `_pickedPrice` prend le nouveau prix.
   - Les lignes d'un brouillon rouvert ne portent pas de lien d'article (DP11) : elles ne sont pas éligibles, et le
     manuel le dit.
@@ -468,6 +529,18 @@ Inscrites telles quelles depuis la fiche mère (numérotation de la fiche mère 
   - **AC, tests et mutations renumérotés depuis 1** : AC-3 (a) à (l), mutations N1 à N27, chacune nommant le test qui
     la tue.
   Statut `drafted`, en attente de la validation P3, complète.
+- 2026-12-03 — validation P3 (Sonnet) 0/1/3/5, remédiée ; défauts d'origine neuve, pas de recyclage. Rapport :
+  `kesh-gate-logs/701/70-1b-2-validation-P3.md`. Tendance 7, 11, 9 (P1 à P3, tous niveaux ; HIGH 1 en P3).
+  - H1 : pluriel par deux clés plates `-one` et `-other` (le dictionnaire servi arrive sans arguments), AC-3 (b) et
+    (b') sur un dictionnaire servi comme le serveur, N30 ;
+  - M1 : réponse écartée aussi pendant `submitting`, `conflictOpen`, `reloading` ; `reloadFromServer` efface le
+    message au remplacement des lignes ; AC-3 (k'), (k''), N29, N32 ; règle au manuel ;
+  - M2 : AC-3 (j'') et N28 ; M3 : observateur sur `/api/v1/products` après le chargement, `listProductsMock`
+    asserté en AC-3 (a) ;
+  - L1 : source unique de l'étiquette (AC-2 (d), (e), N4, N5) ; L2 : jeton de clic retiré, revérifications déclarées
+    défense en profondeur sans mutation ; L3 : `data-testid` (AC-3 (a')) ; L4 : AC-3 (m), N31 ; L5 : (i), (j),
+    (f''), charge des lectures en Dev Notes, article archivé au manuel ;
+  - les quatre décisions de produit tranchées par la fiche sont réunies en **Q10** (garder, sous réserve).
 
 ## Dev Agent Record
 
