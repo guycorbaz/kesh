@@ -671,3 +671,7 @@ comme précisions d'affichage, non comme défauts d'origine commune : pas de sig
 ### Completion Notes List
 
 ### File List
+
+## Ajout du 2026-12-03 (revue d'intégration de l'Epic 70)
+
+- **La page d'export dit encore « 31 tables »** alors que l'export global en compte 32 depuis la 70-1a (`product_prices`). Sites : `crates/kesh-i18n/locales/fr-CH/messages.ftl:2743` et la même clé dans `en-CH`, `de-CH`, `it-CH` (l. 2649), plus le repli de `frontend/src/routes/(app)/export/+page.svelte:76`. L'énumération des tables doit citer les prix des articles. Aucune garde ne couvre ce compte : en ajouter une (le texte suit `TABLES_EXPORTEES`) ou le dire au Dev Agent Record. Texte seul, sans effet sur les livres.
