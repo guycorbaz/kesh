@@ -205,6 +205,16 @@ Développement (Sonnet 5.5), 2026-12-02. Journaux : `kesh-gate-logs/e75/75-3/` (
 - **Manuel** : `keshnote` « Réponse perdue à la création d'un avoir » (`user-manual.tex`, § avoirs), trois avis, « Voir les avoirs », « Relire », blocage, 409, double clic.
 - **Grep du symptôme** : `createCreditNote(` un seul site hors tests (`+page.svelte`).
 - **E2E et captures** : voir ci-dessous.
+- **Remédiation de la revue P1 (2026-12-03, Sonnet 5.5)** : mutations jouées par Edit, restaurées par Edit, `git diff` vide, fichier touché, test ciblé `invoice-credit-note-unknown-outcome-page.test.ts` (16 tests).
+
+  | # | Mutation | Résultat | Journal |
+  |---|---|---|---|
+  | M11 | `{#if creditNoteRereading}` de l'avis remplacé par `{#if false}` | **tuée** : « M-1 — pendant la relecture, texte neutre… » (1 rouge, 15 verts) | `mut/M11.log` |
+  | M12 | `disabled={creditNoteOutcome === 'blocked'}` devenu `!== 'known'` | **tuée** : « AC3 — relue `validated`… » (1 rouge, 15 verts), qui porte le contrôle L-2 | `mut/M12.log` |
+  | M13 | `creditNoteOutcome = 'known'` ajouté à l'ouverture du dialogue | **tuée** : « L-5 — rouvrir le dialogue garde l'avis… » (1 rouge, 15 verts) | `mut/M13.log` |
+
+  `mut/M11-avorte.log` : premier lancement sans mutation (Edit refusé), arrêté par PID, sans valeur de preuve.
+- **Gates de la remédiation** : frontend ciblé vert (`rem-front.log`, commit `1ecba2711` : Vitest 3 fichiers, 31 tests ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS) ; `cargo test -p kesh-i18n` 43 passés (`rem-i18n.log`). Rust : aucun fichier `.rs` touché par la story (seuls les catalogues `.ftl`) : clippy et nextest non lancés. Gate complet, `gate-ci` et E2E complet : à l'orchestrateur. E2E ciblé rejoué : `e2e-rem.log` (résultat ci-dessous).
 
 ## Change Log
 
