@@ -1,0 +1,27 @@
+# Epic 78 — bugs simples
+
+**Ouvert le 2026-12-03** par l'orchestrateur, à la demande du Project Lead : « si tu avances plus vite que prévu, ajoute un epic avec quelques bugs simples pour la release ; il faut vraiment dépiler tous ces bugs ».
+
+## Lancement
+
+- **Release visée :** la v0.23.1, si l'epic est terminé avant la coupure du jeudi 2026-12-03 au soir. Sinon, la release suivante. L'epic ne retarde jamais la v0.23.1.
+- **Base :** `origin/main` (v0.23.0, `fb291efc2`). Branche `epic/78-bugs-simples`.
+- **Ni migration ni rupture du contrat de l'API.** C'est une release `c`.
+- **Triage :** fait en lecture seule, journal hors du dépôt (`kesh-gate-logs/nuit-2026-12-03/epic-78-triage.md`). Chaque issue retenue a été vérifiée présente au code de la v0.23.0.
+
+| Story | Issue(s) | Prio | Modules |
+|---|---|---|---|
+| 78-1-reconciliation-refus-prestataire | #1468 | P2 | `kesh-api` (`routes/reconciliation.rs`) |
+| 78-2-audit-reimputation-par-ecriture | #1450 | P2 | `kesh-db` (`project_reassignment.rs`) |
+| 78-3-saisie-modale-remplacer-brouillon | #1655 | P3 | frontend, `features/journal-entries` |
+| 78-4-ecran-rapports | #1711, #1715, #1716, #1717, #1719, #1721, #1723, #1726 | P3/P4 | frontend, `reports/+page.svelte` |
+| 78-5-textes-interface | #1727, #1819, #1838, #1718, #1724, #1725, #1537, #1812 | P4 | frontend, textes |
+| 78-6-solde | LOW des stories 78-1 à 78-5 | — | selon les revues |
+
+**Ordre :** 78-1, 78-2 et 78-3 forment le noyau. Si le temps manque, on coupe 78-5, puis 78-4.
+
+**Recoupements avec la release.** L'epic évite les modules des Epics 73, 75 et 76 et ceux de la PR de Beat (#1437 à #1440, `features/accounts`). Seuls les catalogues i18n peuvent recouper : chaque epic garde son bloc, et un conflit se résout en gardant les deux côtés.
+
+**À confirmer par le Project Lead :**
+- le rattachement de #1450 (milestone 2026-12-11) et de #1655 (milestone 2026-12-18) à la release ;
+- le regroupement de 78-4 : des défauts P3 et P4 sans effet sur les comptes, tous dans un seul fichier.
