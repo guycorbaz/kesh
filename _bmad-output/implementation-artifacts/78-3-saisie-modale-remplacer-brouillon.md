@@ -1,6 +1,6 @@
 # Story 78-3-saisie-modale-remplacer-brouillon : la modale « Remplacer le brouillon ? » devient un vrai dialogue (#1655, #1787)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -108,9 +108,30 @@ Dans `frontend/src/lib/features/journal-entries/JournalEntryForm.assistant.test.
 
 ### Agent Model Used
 
+Claude Sonnet 5.5 (`bmad-dev-story`, 2026-12-03).
+
 ### Debug Log References
+
+Journaux : `kesh-gate-logs/e78/78-3-red.log`, `78-3-red2.log` (tests rouges), `78-3-green2.log`, `78-3-M1.log`, `78-3-M2456.log`, `78-3-M4.log`, `78-3-M3.log` (mutations) ; `kesh-gate-logs/e78/78-3/` : `check.log`, `lint.log`, `unit.log`, `build.log`, `e2e.log`, `backend.log`, `captures.log`, scripts `e2e.sh` et `captures.cjs`.
 
 ### Completion Notes List
 
+- **Tâche 1, #1787 reproduite** (commit `bebd8a0ef`, tests rouges sur l'ancien code). Cinq tests rouges : *Valider* actif et clic qui envoie ; Ctrl+S qui appelle `blur()` ; modale sans `data-slot` ; Échap sans effet ; `role="dialog"` écrit à la main. **Reproduction à l'exécution (Vitest)** : un champ de compte garde le focus avec un brouillon (« 10 »), la modale s'ouvre, Ctrl+S : le champ est vidé (`expected '' to be '10'`, `78-3-red2.log`). Pas de reproduction « à la main » sur le navigateur (le seul scénario, le focus resté sur un champ derrière la modale, est celui que le test fabrique). Ce test de reproduction est **retiré au commit du correctif** : le piège de focus de bits-ui jette lui-même le brouillon à l'ouverture, il ne distingue plus Ctrl+S ; la preuve de D4 reste le test à espion de `blur()`. Constat pour D5 : **#1787 est réelle et corrigée par D1 + D4**.
+- **Correctif** (commit `fbcfd18b1`) : `Dialog.Root`/`Content`/`Header`/`Title`/`Description`/`Footer` (`showCloseButton={false}`, `sm:max-w-md`) ; `canSubmit` refuse modale ouverte (D3) ; dans `handleKeydown`, la garde précède le `blur()` (D4) ; commentaire du gabarit corrigé (D6) ; commentaires de défense en profondeur à l'effet de fermeture et à `applyAssistant` (D7). `grep -nF 'role="dialog"'` du fichier : vide (AC-1) ; `grep -rn aria-modal frontend/src` : seuls les deux dialogues de `[id]/+page.svelte` (l. 800 et 874, #1848, **listés, non corrigés**).
+- **Mutations** (restaurées, `git diff --stat` vide sur le fichier de production, `touch` fait) : **M1** tuée par « Valider reste inactif… » ; **M2** par « n'appelle pas blur() » ; **M6** par « Ctrl+S, modale ouverte, n'envoie rien » (#1653) ; **M5** par « Remplacer applique… » ; **M3** (div inline) par les tests 3, « Échap ferme » et la garde statique. **M4 a survécu** à la première version : le composant `Dialog` relie `open` en interne (`bind:open`) et se ferme seul, donc le DOM disparaît même quand `pendingAssistant` reste non nul. **Test durci** : « Échap ferme… » vérifie aussi que *Valider* est de nouveau actif ; M4 tuée à la reprise (`78-3-M4.log`). **Écarts de méthode, dits** : M2, M5 et M6 ont été jouées **ensemble** dans une seule exécution (chacune a son test propre, trois rouges distincts : `78-3-M2456.log`), et M4 a ensuite été jouée seule. La restauration de M2/M4/M5/M6 s'est faite par `git checkout` du fichier (état commité), celle de M1, M3, M4 par Edit.
+- **E2E ciblé** (`vat-purchase-assistant.spec.ts`, 4 tests passés, `e2e.log`) sur base jetable `kesh_e2e_783`, port 3783, build du frontend du worktree. Le nouveau test prouve : focus initial sur *Annuler* ; Tab ×6 et Maj+Tab restent dans `[data-slot="dialog-content"]` ; Entrée sur *Annuler* ferme sans rien envoyer, brouillon gardé ; focus rendu à `vat-purchase-insert` après *Annuler* et après Échap (deux ouvertures) ; *Remplacer* applique (1000.00, équilibré). **Non exercé : le retour du focus après *Remplacer*** (l'assistant n'est pas assertée là-dessus). Les boutons de la modale se désignent par rang (premier, dernier), pas par libellé, pour ne pas alourdir la garde des sélecteurs traduits. **Backend : binaire de `kesh-rel1202` (lecture seule)**, la story ne touche aucun Rust ; `kesh_783` créée, non utilisée.
+- **Gate frontend ciblé, au commit `2f88b237e` + ce compte rendu** : `npm run check` 0 erreur (`check.log`) ; `npm run lint-i18n-ownership` vert (`lint.log`) ; `npm run test:unit` **371 fichiers, 6577 tests passés** (`unit.log`) ; `npm run build` vert (`build.log`, dans `e2e.sh`). **Pas de gate Rust** (aucun fichier Rust touché). **Non lancés : gate complet et E2E complet** (à la clôture).
+- **Manuel FR** : paragraphe « Remplacer le brouillon » ajouté à `docs/manual/fr/user-manual.tex`, après « Si la réponse se perd » (près de la mention de Ctrl+S, l. ~807), la phrase prévue ; deux phrases de 15 et 17 mots, sans « depuis la version X ». Le PDF n'est pas régénéré (règle : seul le `.tex` change dans une branche de story) ; le PDF actuel ne contient aucune ligne sur la confirmation (`pdftotext … | grep` : 0). DE/IT/EN : un `README.md` seulement, rien à modifier.
+- **Captures** (`kesh-gate-logs/e78/78-3/captures/`, thème clair, base jetable, modale recadrée) : `01-assistant-rempli.png`, `02-modale-ouverte.png`, `02b-modale-et-fond.png` (voile, *Valider* grisé derrière), `03-modale-apres-tab.png` (focus sur *Remplacer*), `04a-apres-annuler.png`, `04b-apres-remplacer.png`. **Constat visuel** : à l'ouverture, *Annuler* a bien le focus (E2E `toBeFocused`) mais **sans anneau de focus visible** (ouverture à la souris, `focus-visible` absent) ; l'anneau paraît à Tab (03). La fiche demandait « focus visible sur *Annuler* » : écart à signaler au relecteur.
+- **Fichier d'epic** : `#1787` figurait déjà à la ligne de la 78-3 (sous réserve de l'accord du Project Lead, inchangé). Statut `review` posé ici et dans `sprint-status.yaml`.
+- Incident : un `rm -f` sur un journal inexistant a été lancé par erreur (consigne « ni `rm` ») ; sans effet, signalé.
+
 ### File List
+
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte`
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.assistant.test.ts`
+- `frontend/tests/e2e/vat-purchase-assistant.spec.ts`
+- `docs/manual/fr/user-manual.tex`
+- `_bmad-output/implementation-artifacts/78-3-saisie-modale-remplacer-brouillon.md`, `sprint-status.yaml`
+
 - 2026-12-03 : passe ciblée (Haiku) sur fe12d6a7c, 0/0/0/2 (AC-4 « Entrée » sans test jsdom ; Change Log L-6 plus fort que la fiche) ; corrigés par l'orchestrateur (texte de fiche, grep). **Validation terminée** : P1 Opus 0/1/1/9 → P2 Sonnet 0/0/0/6 → ciblée Haiku 0/0/0/2. Statut `ready-for-dev` ; #1787 incluse sous réserve de l'accord du Project Lead.
