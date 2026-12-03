@@ -7,7 +7,7 @@ Règles et décisions en vigueur pour travailler sur Kesh. Ce fichier ne porte n
 **Kesh** est un logiciel de comptabilité suisse pour particuliers et petites entreprises, développé avec le cadre BMAD. Backend Rust (Axum), frontend SvelteKit, MariaDB ; application web seulement ; configuration par variables d'environnement ; déploiement par docker-compose. PRD : `_bmad-output/planning-artifacts/prd.md` (QR-facture 2.2, pain.001.001.03, CAMT.053.001.04, FR/DE/IT/EN).
 
 - **Dernière release : [v0.23.0](https://github.com/guycorbaz/kesh/releases/tag/v0.23.0)** (2026-12-02, date à confirmer au tag), **une migration, non breaking** (`20261119000001_account_mirror`) ; `kesh_version_min_required` = 0.17.6.
-- **Kesh est en production** : Guy tient ses livres réels sur le NAS depuis le 2026-10-31. Version en fonction : **0.22.0**, depuis le 2026-11-30. Ces deux lignes se mettent à jour à chaque release et à chaque mise à jour du NAS.
+- **Kesh est en production** : Guy tient ses livres réels sur le NAS depuis le 2026-10-31. Version en fonction : **0.23.0**, depuis le 2026-12-02. Ces deux lignes se mettent à jour à chaque release et à chaque mise à jour du NAS.
 - **Jalon ouvert** : « Première clôture d'exercice tenue dans Kesh » (J9 de la fiche de projet). Le jour où il est atteint, cette section se réécrit.
 - **Les décomptes** (migrations, tests, stories, issues) ne s'écrivent pas ici : ils vont à la PR de release, au journal `kesh-gate-logs/rel<version>/` et à la rétrospective. Ils se recomptent depuis la source :
   - migrations : `ls crates/kesh-db/migrations/*.sql | wc -l` ;
@@ -20,6 +20,7 @@ Règles et décisions en vigueur pour travailler sur Kesh. Ce fichier ne porte n
 - **Toute release qui porte une migration exige la sauvegarde d'avant la mise à jour** — base, `.keshbackup` et dossier des documents —, écrite en tête de ses notes et au manuel d'administration. La sauvegarde que Kesh écrit seul dans `backup/pre-upgrade/` (#847) n'en dispense pas.
 - **Rien de jetable sur la base du NAS** : recettes, écritures de démonstration et clés d'essai se jouent sur une installation jetable. Une montée de version se répète d'abord sur une base peuplée par la version d'où l'on part (`scripts/recette-montee.sh`).
 - **`~/kesh/` est en lecture seule** : ce sont les pièces de production de Guy.
+- **Versions prises en charge** (décision de Guy du 2026-12-03) : seule la **dernière version** reçoit des corrections, sans rétroportage. La **montée directe** vers la dernière version est garantie depuis toute version publiée dans les **six derniers mois** ; au-delà, la montée se fait en deux temps, par une version intermédiaire que le manuel d'administration nomme. Une release qui relève `kesh_version_min_required` vérifie qu'elle tient cette fenêtre. Le manuel d'administration dit cette règle.
 
 ## Communication
 
@@ -335,6 +336,8 @@ Les anciennes rétrospectives classent la dette en **A** (vraie dette), **B** (l
 - Les documents pour l'utilisateur et l'intégrateur (manuels, guide de l'API, CHANGELOG, notes de version, site) ne nomment que des numéros de release, jamais un epic ; `README.md` et `CLAUDE.md` peuvent nommer les epics, chacun avec le lien de sa release (décision de Guy du 2026-11-18).
 - **À chaque commit** : la « Feuille de route » de `README.md` reflète l'état du projet (statut des epics, marqueurs *(à venir)*, renumérotations, changements de périmètre), mise à jour dans le commit qui la change.
 - **Toute mise à jour de documentation voyage dans le commit ou la PR du code qui la motive.** Pas de commit de documentation cosmétique quand rien n'a changé.
+- **Le corps des manuels décrit la dernière version**, sans mention « depuis la version X ». L'historique va dans l'annexe « Ce qui a changé, version par version » de chaque manuel, bornée aux **15 dernières versions** : à chaque release, l'entrée la plus ancienne sort, et l'annexe renvoie aux notes de version de GitHub pour les plus anciennes (décisions de Guy du 2026-12-03).
+- **La réécriture des manuels en langage clair (Epic 77) se livre chapitre par chapitre**, à chaque release, sans attendre la fin. Un chapitre n'entre que revue close et gate vert. Un contenu faux ou douteux d'un chapitre ancien porte un encadré visible « À revoir » ; une rédaction ancienne ne porte pas d'encadré, mais une note en tête de chaque manuel liste les chapitres déjà réécrits. Un terme fixé au glossaire se corrige aussi dans les chapitres anciens, dans la même release (décisions de Guy du 2026-12-03 ; détail au fichier de l'Epic 77).
 - **À tout push de PR**, vérifier la cohérence des docs que la branche touche ; **à toute release et toute clôture d'epic**, audit complet de :
   1. `README.md` — feuille de route et « Fonctionnalités » ;
   2. `website/index.html`, `website/roadmap.html` — rien de promis qui ne soit dans `main`, rien de livré qui manque ; `website/issues.html` aligné sur les labels GitHub ;
