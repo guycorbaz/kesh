@@ -1,6 +1,6 @@
 # Story 77-1a : Guide de rédaction, gabarit de section, glossaire et chapitre pilote de la facturation (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-02 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-1`, branche
 `story/77-1-guide-et-pilote-facturation` partie de `epic/77-documentation-langage-clair` à `98cbc2308` (base `main` :
@@ -1136,6 +1136,18 @@ au-dessus de 25, 0 paragraphe de plus de cinq phrases ; `glossaire` 49 entrées,
 sous-sections, 0 erreur, 422 marqueurs distincts ; `diff` des marqueurs avec l'inventaire vide
 (`kesh-gate-logs/e77/77-1a/marqueurs-diff-p4.txt`).
 
+### Clôture (2026-12-03)
+
+- **gate-ci vert sur idefix** à la tête `257aeb8ae` : 7285 passés, 0 échoué ; journal
+  `kesh-gate-logs/idefix/20261202-194438-story_77-1-guide-et-pilote-facturation-tout/` (`gate-ci.log`).
+- **Frontend et E2E arrêtés avec l'accord du Project Lead du 2026-12-03.** Raison : la story ne touche aucun code de
+  l'application (manuel, guide, `kesh-style.sty`, `scripts/langage-clair.py`, fiches). L'E2E complet tournera au gate
+  de la release.
+- `python3 scripts/langage-clair.py --help` s'exécute (code 0) ; `mesure` sur le chapitre (lignes 1722-2817) : plus
+  longue phrase 25 mots, 0 au-dessus, 0 paragraphe de plus de cinq phrases. L'outil n'a pas de test propre.
+- Livraison partielle de l'Epic 77 : chapitre pilote seul, release du 2026-12-04 (décision du Project Lead du
+  2026-12-03) ; 77-1b et 77-1c restent `drafted`.
+
 ### File List
 
 - `docs/manual/guide-de-redaction.md` (neuf)
@@ -1272,3 +1284,4 @@ sous-sections, 0 erreur, 422 marqueurs distincts ; `diff` des marqueurs avec l'i
   plus longue 25 mots, 0 au-dessus, 0 paragraphe de plus de 5 phrases ; `structure` 0 erreur ; `glossaire` 0 terme ;
   aucune mention `version 0.x` dans le chapitre ; `make user` vert ; PDF du dépôt restauré.
 - 2026-12-03 : annexe par version : passes ciblées Sonnet (0/0/1/2), Haiku (0/1/1/0) et Sonnet (0/0/2/1) sur ses ajouts successifs, toutes corrigées par l'orchestrateur (texte seul, vérifié par grep et décompte) : la fenêtre de quinze versions est dite sans promettre une couverture complète ; les entrées 0.15.0 et 0.13.0, hors de cette fenêtre, sont retirées (leurs règles restent dans le chapitre, sans version) ; l'entrée 0.19.1 reprend la portée exacte du CHANGELOG (prix d'article, montant minimal). Signal de recyclage sur l'annexe (trois passes, défauts nés de la correction précédente), déclaré au Project Lead.
+- 2026-12-03 : clôture, statut `done` ; gate-ci vert (7285 passés), frontend et E2E non lancés (accord du Project Lead, aucun code de l'application).
