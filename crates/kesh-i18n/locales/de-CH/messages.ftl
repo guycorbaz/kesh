@@ -4786,3 +4786,8 @@ layout-role-admin = Administrator
 layout-role-comptable = Buchhalter
 layout-role-consultation = Lesezugriff
 reminders-error-pdf-with-message = { $label }: { $message }
+
+# Epic 75 — Story 75-2 (#1354) : eine verlorene Antwort auf « Rechnung erstellen » (Kundenrechnung)
+invoice-form-unknown-outcome = Die Erstellung ist möglicherweise gelungen. Prüfen Sie in der Liste, ob die Rechnung existiert, bevor Sie sie erneut erfassen.
+invoice-form-unknown-outcome-link = Rechnungen dieses Kunden anzeigen
+invoice-form-resume-entry = Geprüft, sie existiert nicht — Eingabe fortsetzen

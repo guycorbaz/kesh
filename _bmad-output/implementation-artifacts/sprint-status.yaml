@@ -1,3 +1,4 @@
+# last_updated: 2026-12-02 (Epic 75 : 75-2-facture-reponse-perdue review, revue de code P1 remédiée, #1354)
 # last_updated: 2026-11-28 (intégration de la release des corrections P1, v0.20.2 provisoire, sur release/0.20.2 : epic/53-ecritures-justes — Epics 53 et 63 réduits — puis docs/epics-prets-pour-release ; epic-53 et epic-63 done avec la release ; Epic 67 reprend 53-2, 53-6b et la fiche de #401)
 # last_updated: 2026-11-28 (Epic 63 : 63-1-annulations-datees-origine review — gates idefix verts, revue P1 à lancer)
 # last_updated: 2026-11-27 (Epic 63 ouvert : 63-1-annulations-datees-origine ready-for-dev sous réserve de validation, #1752, #1753, #1754 ; dépend de la 53-6a)
@@ -1436,9 +1437,9 @@ development_status:
   epic-66-retrospective: optional
 
   # Epic 75: Corrections, jeudi (ouvert le 2026-12-02 ; coupure jeudi 2026-12-03 au soir)
-  epic-75: backlog
+  epic-75: in-progress
   75-1-pain001-arrondi: backlog  # #1441, #822
-  75-2-facture-reponse-perdue: backlog  # #1354
+  75-2-facture-reponse-perdue: done  # 2026-12-03 close, gate idefix vert ; 2026-12-02 revue de code P1 : 0C/0H/2M/9L remédiés ; développement terminé (Sonnet 5.5), gate complet à l'orchestrateur ; 2026-12-02 ; validation P4 (Sonnet 5.5, ciblée) : 0C/0H/0M/4L remédiés fiche rédigée (Sonnet 5.5) ; #1354 (P2) ; components/invoices (InvoiceForm), kesh-i18n ; port 3752, bases kesh_752 et kesh_e2e_752 ; validation P1 (Opus 5.5) : 0C/0H/6M/6L remédiés ; P2 (Sonnet 5.5) : 0C/0H/2M/3L remédiés, passe 3 complète (Opus) à lancer ; issues #1828, #1829
   75-3-avoir-reponse-perdue: backlog  # #1357
   75-4-releve-manuel-reponse-perdue: done  # 2026-12-02 close : gate complet idefix vert sur 9696799a0 (gate-ci 7285, front, E2E 623 + les 7 KF-029 ; le parcours « trois lignes » passe sur machine calme : ses rouges venaient de la surcharge de la station) ; commit suivant 8234588d9 = manuel seul ; 2026-12-02 développement terminé (Sonnet 5.5, #1366) : tests rouges puis correctif, mutations M1 à M11 toutes tuées, Vitest complet 6517 verts, E2E de la story seule verte, sept captures ; gate-ci, test-fast et E2E complet à l'orchestrateur. 2026-12-02 validation P3 ciblée (Haiku) 0C/0H/0M/3L remédiés dans la fiche (texte seul) ; passe complète Opus annoncée en P2 non tenue, réserve au Change Log. 2026-12-02 fiche rédigée (#1366, P2) : issue encore présente mais atténuée côté serveur (BANK_IMPORT_DUPLICATE_FILE) ; motif 73-1b réemployé (isSettlementOutcomeUnknown, SupplierInvoiceNotice) ; deux modules (features/bank-import, kesh-i18n) ; port 3754, bases kesh_754 et kesh_e2e_754 ; validation P1 (Opus) 0C/0H/2M/9L remédiés dans la fiche (D7 : relevé identique nommé après reprise ; relecture « pas encore ») ; validation P2 (Sonnet) 0C/0H/1M/3L remédiés (D7 bornée par resumedKey, existingImportId du refus acheminé) ; passe 3 complète (Opus) à lancer
   75-5-tracage-cle-api: backlog  # #431 — SORTIE de l'epic le 2026-12-02 (trop lourde pour la coupure), fiche sur story/75-5-tracage-cle-api

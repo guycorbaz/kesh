@@ -4792,3 +4792,8 @@ layout-role-admin = Administrator
 layout-role-comptable = Accountant
 layout-role-consultation = Read-only
 reminders-error-pdf-with-message = { $label }: { $message }
+
+# Epic 75 — Story 75-2 (#1354): a lost response to "Create invoice" (customer invoice)
+invoice-form-unknown-outcome = The creation may have succeeded. Check in the list whether the invoice exists before entering it again.
+invoice-form-unknown-outcome-link = See this customer's invoices
+invoice-form-resume-entry = I checked, it does not exist — resume the entry

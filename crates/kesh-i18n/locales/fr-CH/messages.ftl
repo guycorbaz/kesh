@@ -4867,3 +4867,8 @@ layout-role-admin = Admin
 layout-role-comptable = Comptable
 layout-role-consultation = Consultation
 reminders-error-pdf-with-message = { $label } : { $message }
+
+# Epic 75 — Story 75-2 (#1354) : une réponse perdue à « Créer la facture » (facture client)
+invoice-form-unknown-outcome = La création a peut-être abouti. Vérifiez dans la liste si la facture existe avant de la saisir de nouveau.
+invoice-form-unknown-outcome-link = Voir les factures de ce client
+invoice-form-resume-entry = J’ai vérifié, elle n’existe pas — reprendre la saisie
