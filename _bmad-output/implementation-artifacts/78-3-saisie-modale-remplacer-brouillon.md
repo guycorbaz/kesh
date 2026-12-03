@@ -1,6 +1,6 @@
 # Story 78-3-saisie-modale-remplacer-brouillon : la modale « Remplacer le brouillon ? » devient un vrai dialogue (#1655, #1787)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -129,6 +129,8 @@ Journaux : `kesh-gate-logs/e78/78-3-red.log`, `78-3-red2.log` (tests rouges), `7
 - **Captures** (`kesh-gate-logs/e78/78-3/captures/`, thème clair, base jetable, modale recadrée) : `01-assistant-rempli.png`, `02-modale-ouverte.png`, `02b-modale-et-fond.png` (voile, *Valider* grisé derrière), `03-modale-apres-tab.png` (focus sur *Remplacer*), `04a-apres-annuler.png`, `04b-apres-remplacer.png`, `05-modale-ouverte-clavier.png`. **Refaites après la revue P1 (M-1)** : 01 et 02b montrent un brouillon valide et équilibré (540.50 de part et d'autre, *Valider* actif en 01, grisé derrière le voile en 02b). **Constat visuel** : à l'ouverture à la souris, *Annuler* a le focus (E2E `toBeFocused`) sans anneau (`focus-visible` absent, comme tous les dialogues du projet) ; ouverte au clavier (Entrée sur « Insérer les lignes », capture 05), l'anneau paraît sur *Annuler* ; il paraît aussi à Tab (03). Aucun défaut du composant partagé. La demande de la fiche est « focus sur *Annuler* ».
 - **Fichier d'epic** : `#1787` figurait déjà à la ligne de la 78-3 (sous réserve de l'accord du Project Lead, inchangé). Statut `review` posé ici et dans `sprint-status.yaml`.
 - Incident : un `rm -f` sur un journal inexistant a été lancé par erreur (consigne « ni `rm` ») ; sans effet, signalé.
+
+- **Gate complet de clôture (2026-12-03, serveur d'exécution, commit `fb3dfd086`)** : gate-ci 7321 passés, 0 échoué ; frontend vert ; E2E 623 passés et 7 échecs, exactement les 7 KF-029 (mode-expert 26/41, onboarding-path-b 65/92, onboarding 57/77/150). Journal : `kesh-gate-logs/idefix/20261203-032230-story_78-3-saisie-modale-remplacer-brouillon-tout/`.
 
 ### File List
 
