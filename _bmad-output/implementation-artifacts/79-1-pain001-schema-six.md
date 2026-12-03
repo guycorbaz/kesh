@@ -62,3 +62,9 @@ afin qu'une banque qui valide strictement le XSD ne le refuse pas.
 ## Hors périmètre
 
 `CdtrAgt` (facultatif, omis) ; types de paiement 2 et 2.2 ; champ BIC sur le compte (migration).
+
+## Décisions du Project Lead (2026-12-03)
+
+- **D1, format** : accord pour remplacer `NOTPROVIDED` par le numéro de clearing lu dans l'IBAN, mais les fichiers actuels passent chez la banque. Le nouveau fichier doit être contrôlé à la validation de la banque, ou envoyé sans signature, avant tout usage réel. Les notes de version et le manuel le disent.
+- **D2, compte débiteur hors CH et LI** : pas de champ BIC pour l'instant. Refus nommé (409, quatre locales), écrit au manuel.
+- **D3, `xmllint`** : installé sur le serveur d'exécution le 2026-12-03 (paquet `libxml2-utils`, accord du Project Lead). Le test XSD échoue, il ne se saute pas, si l'outil manque. La CI installe le paquet dans la story.
