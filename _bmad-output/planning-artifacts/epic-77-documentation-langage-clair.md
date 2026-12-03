@@ -280,6 +280,23 @@ comme pour tout epic ; une story de l'Epic 77 qui change une garde de test (`cra
 capture passe le gate complet de la story avant sa clôture. Les PDF ne se commitent jamais dans `epic/…` ni dans
 `story/…` : ils se régénèrent à la release.
 
+## Livraison au fil des releases (décisions du Project Lead du 2026-12-03)
+
+Chaque release porte les chapitres réécrits qui sont prêts, même si le manuel n'est pas fini. Quatre règles :
+
+1. **L'unité est le chapitre.** Un chapitre entre dans une release quand sa boucle de revue est close et son gate
+   vert. Un chapitre à moitié réécrit n'entre jamais.
+2. **Deux sortes de marques, selon le problème :**
+   - un **contenu faux ou douteux** (une règle qui ne correspond plus au code) reçoit un encadré visible
+     « À revoir », à l'endroit en cause, pour que le lecteur le voie ;
+   - une **rédaction ancienne** (style, phrases longues, captures manquantes) ne reçoit pas d'encadré par paragraphe.
+     Une note unique en tête de chaque manuel liste les chapitres déjà réécrits ; elle se met à jour à chaque release.
+     Le détail reste en commentaires LaTeX (invisibles au PDF) et dans les fiches.
+3. **Le glossaire vaut dès qu'un terme y entre.** Quand un chapitre réécrit fixe ou change un terme, les chapitres
+   anciens qui l'emploient reçoivent la même correction ponctuelle, dans la même release, sans être réécrits.
+4. **Les mentions « depuis la version X » des chapitres anciens** disparaissent avec leur réécriture, pas en un lot à
+   part.
+
 ## Contrôle commun à toutes les stories
 
 - Le **guide de rédaction** (`docs/manual/guide-de-redaction.md`, dès la 77-1a) est cité dans chaque prompt de
