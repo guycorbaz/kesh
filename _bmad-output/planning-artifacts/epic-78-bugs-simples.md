@@ -13,7 +13,7 @@
 |---|---|---|---|
 | 78-1-reconciliation-refus-prestataire | #1468 | P2 | `kesh-api` (`routes/reconciliation.rs`) |
 | 78-2-audit-reimputation-par-ecriture | #1450 | P2 | `kesh-db` (`project_reassignment.rs`) |
-| 78-3-saisie-modale-remplacer-brouillon | #1655 | P3 | frontend, `features/journal-entries` |
+| 78-3-saisie-modale-remplacer-brouillon | #1655, #1787 (sous réserve de l'accord du Project Lead) | P3 | frontend, `features/journal-entries` |
 | 78-4-ecran-rapports | #1711, #1715, #1716, #1717, #1719, #1721, #1723, #1726 | P3/P4 | frontend, `reports/+page.svelte` |
 | 78-5-textes-interface | #1727, #1819, #1838, #1718, #1724, #1725, #1537, #1812 | P4 | frontend, textes |
 | 78-6-solde | LOW des stories 78-1 à 78-5 | — | selon les revues |

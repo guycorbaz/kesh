@@ -1,11 +1,11 @@
 # Story 78-3-saisie-modale-remplacer-brouillon : la modale « Remplacer le brouillon ? » devient un vrai dialogue (#1655, #1787)
 
-Status: ready-for-dev
+Status: drafted
 
 ## Story
 
 En tant que **comptable qui saisit une écriture avec l'assistant TVA achat**,
-je veux que **la confirmation « Remplacer le brouillon ? » rende le reste de l'écran inerte et garde le clavier dans la modale**,
+je veux que **la confirmation « Remplacer le brouillon ? » rende le reste de l'écran inactif pour le clavier et la souris, et garde le clavier dans la modale**,
 afin de ne jamais envoyer, ni perdre sans le vouloir, la saisie d'avant l'assistant pendant que la modale est ouverte.
 
 - Issues : [#1655](https://github.com/guycorbaz/kesh/issues/1655) (**P3**, saisie d'écritures : usage réel) et [#1787](https://github.com/guycorbaz/kesh/issues/1787) (Ctrl+S dans la même modale : **second défaut du même composant**, voir D5). **Epic 78**, release visée v0.23.1 (milestone 2026-12-18 de #1655 : rattachement à confirmer par le Project Lead).
@@ -19,28 +19,28 @@ Les deux défauts existent encore. `frontend/src/lib/features/journal-entries/Jo
 - **La modale est un `<div role="dialog" aria-modal="true">` écrit à la main** (l. 1485-1508, `{#if pendingAssistant}`), rendu **hors du `<fieldset>`** (fermé l. 1402). `aria-modal` n'y change rien en pratique : aucun piège de focus, aucun `inert`, aucun `autofocus`. Tab sort de la modale vers les champs et vers *Valider* (l. 1475), Entrée y est actif.
 - **`canSubmit`** (l. 636-646) ne regarde pas `pendingAssistant` (l. 573) : `handleSubmit` (l. 676) envoie donc, modale ouverte, l'écriture d'avant l'assistant. L'effet de la l. 603-605 ne ferme la modale qu'à J2b (envoi parti) : le corps est parti, la modale se ferme après. Le commentaire du gabarit (l. 925-928) dit encore « UN `<fieldset disabled>` enveloppe tous les contrôles qui écrivent la saisie (… assistant TVA …) », ce que la confirmation, hors du fieldset, contredit.
 - **#1787 : `handleKeydown`** (l. 895-907) fait `preventDefault()`, puis `blur()` de l'élément actif (l. 902), **puis** `if (pendingAssistant !== null) return;` (l. 904). Si le focus est resté sur un champ de compte derrière la modale (possible, puisque rien ne le retient), le `blur()` d'`AccountAutocomplete` **jette le brouillon du champ** (35-7). *Non constaté à l'exécution* par l'issue : la story le reproduit d'abord (tâche 1).
-- **Le motif des autres dialogues du frontend** : 35 fichiers emploient `$lib/components/ui/dialog` (bits-ui : portail, piège de focus, Échap, rendu du reste inerte), par ex. `features/invoices/WriteOffDialog.svelte` (l. 118-127 : `<Dialog.Root {open} {onOpenChange}>` puis `<Dialog.Content …>`, `Dialog.Header`, `Dialog.Title`, `Dialog.Footer`), `SettleInvoiceDialog.svelte`, `SendEmailDialog.svelte`, `reconciliation/LinkSettlementModal.svelte`. Seuls **trois** endroits écrivent encore un `role="dialog"` à la main : cette modale, et deux dialogues de `routes/(app)/journal-entries/[id]/+page.svelte` (l. 799 contre-passation, l. 873 suppression), **hors périmètre** (voir « Points à confirmer »).
+- **Le motif des autres dialogues du frontend** : 35 fichiers emploient `$lib/components/ui/dialog` (bits-ui 2.16.5 : portail, piège de focus, Échap, voile, `pointer-events: none` sur `body` ; **ni `inert` ni `aria-hidden`** sur le reste de l'écran, un lecteur d'écran atteint donc encore l'arrière-plan), par ex. `features/invoices/WriteOffDialog.svelte` (l. 118-127 : `<Dialog.Root {open} {onOpenChange}>` puis `<Dialog.Content …>`, `Dialog.Header`, `Dialog.Title`, `Dialog.Footer`), `SettleInvoiceDialog.svelte`, `SendEmailDialog.svelte`, `reconciliation/LinkSettlementModal.svelte`. Seuls **trois** endroits écrivent encore un `role="dialog"` à la main : cette modale, et deux dialogues de `routes/(app)/journal-entries/[id]/+page.svelte` (l. 799 contre-passation, l. 873 suppression), **hors périmètre** (voir « Points à confirmer »).
 - **Tests existants** : `JournalEntryForm.assistant.test.ts` (53-1a) ouvre la modale par un stub d'assistant (`stub-vat-apply`) et vérifie `getByRole('dialog')`, Ctrl+S qui n'envoie rien, la fermeture à J5. E2E : `frontend/tests/e2e/vat-purchase-assistant.spec.ts` (trois tests, aucun n'ouvre la modale de remplacement).
 
 ## Décisions
 
-- **D1 — Employer le composant de dialogue du projet.** Remplacer le `<div>` par `<Dialog.Root open={pendingAssistant !== null} onOpenChange={(v) => { if (!v) pendingAssistant = null; }}>` + `<Dialog.Content>` (`$lib/components/ui/dialog`), comme `WriteOffDialog`. Le piège de focus et le reste inerte viennent du composant, pas d'un second mécanisme maison. Titre par `Dialog.Title`, description par `Dialog.Description` (les `id` `vat-replace-title` / `-desc` disparaissent avec leurs `aria-*` manuels), pied par `Dialog.Footer`.
+- **D1 — Employer le composant de dialogue du projet.** Remplacer le `<div>` par `<Dialog.Root open={pendingAssistant !== null} onOpenChange={(v) => { if (!v) pendingAssistant = null; }}>` + `<Dialog.Content>` (`$lib/components/ui/dialog`), comme `WriteOffDialog`. Le piège de focus (Tab et Maj+Tab bouclent, tout `focusin` extérieur ramène le focus dans le dialogue) et le blocage de la souris viennent du composant, pas d'un second mécanisme maison. **Focus initial : sur *Annuler*, premier élément tabulable** (décision) : Entrée n'y remplace donc jamais le brouillon ; à la fermeture, le composant rend le focus au bouton « Insérer les lignes » (`vat-purchase-insert`), qui reste affiché. Titre par `Dialog.Title`, description par `Dialog.Description` (les `id` `vat-replace-title` / `-desc` disparaissent avec leurs `aria-*` manuels), pied par `Dialog.Footer`.
 - **D2 — Échap et clic extérieur valent « Annuler »** (`pendingAssistant = null`, le brouillon est gardé) ; c'est sans danger. **`showCloseButton={false}`** : la modale a déjà *Annuler*, et la croix du composant porte un « Close » anglais en dur (#1727, story 78-5) qu'on n'introduit pas ici.
-- **D3 — Défense en profondeur dans la logique.** `canSubmit` gagne `if (pendingAssistant !== null) return false;` : même si un jour un chemin contourne l'inertie, aucun envoi ne part, et *Valider* se grise derrière la modale. Cela remplace la garde ponctuelle de `handleKeydown`.
+- **D3 — Défense en profondeur dans la logique.** `canSubmit` gagne `if (pendingAssistant !== null) return false;` : même si un jour un chemin contourne l'inertie, aucun envoi ne part, et *Valider* se grise derrière la modale. La garde ponctuelle de `handleKeydown` **reste** (D4 la remonte avant le `blur()`) : `canSubmit` ne la remplace pas.
 - **D4 — Ctrl+S : la garde précède le `blur()`.** Dans `handleKeydown`, le `return` sur `pendingAssistant !== null` passe **avant** `blur()` (c'est le remède que propose #1787) ; `preventDefault()` reste en tête, pour que le navigateur n'enregistre pas la page (acquis de #1653, test existant).
 - **D5 — #1787 dans la même story.** Elle vise le **même composant, la même modale, le même fichier** ; la correction de D1 retire la cause (le focus ne peut plus rester derrière la modale) et D4 la ferme en dessous. **Proposition au Project Lead** : la garder dans cette story (le code est vraiment partagé) plutôt que d'ouvrir une seconde fiche. Si l'arbitrage est « une issue, une story », #1787 sort et se ferme avec la preuve de D1 + D4 dans une story de solde.
 - **D6 — Le commentaire du gabarit (l. 925-928) est corrigé** : le fieldset enveloppe les contrôles qui écrivent la saisie ; la confirmation de remplacement est un dialogue à part, inerte par le composant. Retirer « assistant TVA » de la liste si l'assistant reste dans le fieldset, le dire exactement.
-- **D7 — Rien d'autre ne change** : le texte de la modale, ses clés, le comportement « Remplacer » (`confirmAssistantReplace`), l'effet de fermeture à J2a/J2b/J3/J5/J6 (l. 603-605) et la garde de `applyAssistant` (l. 577-581) restent tels quels. Pas de refonte des deux dialogues de `[id]/+page.svelte`.
+- **D7 — Défense en profondeur conservée, non exercée par un test.** Le texte de la modale, ses clés et le comportement « Remplacer » (`confirmAssistantReplace`) ne changent pas. **L'effet de fermeture à J2a/J2b/J3/J5/J6 (l. 603-605) et la garde de `applyAssistant` (l. 577-581) restent**, comme défense en profondeur : avec D3, l'état « envoi parti pendant que la modale est ouverte » devient **inatteignable** (*Valider* grisé, Ctrl+S gardé, assistant dans le fieldset figé), donc **aucun test ne les exerce plus**. On les garde sans test, et le code le dit : **un commentaire à chaque site** (« défense en profondeur : inatteignable tant que `canSubmit` refuse l'envoi modale ouverte ; non testé, voir 78-3 D7 »). Pas de refonte des deux dialogues de `[id]/+page.svelte` (#1848).
 
 ## Critères d'acceptation
 
 1. **AC-1** — La confirmation est rendue par `Dialog.Root`/`Dialog.Content` ; plus de `role="dialog"` écrit à la main dans `JournalEntryForm.svelte` (`grep -nF 'role="dialog"' JournalEntryForm.svelte` vide).
-2. **AC-2 (focus)** — modale ouverte, Tab et Maj+Tab **bouclent dans la modale** (*Annuler*, *Remplacer*) ; aucun champ, ni *Valider*, ni *Annuler* du formulaire ne reçoit le focus. À l'ouverture, le focus entre dans la modale.
-3. **AC-3 (inerte)** — modale ouverte, le reste de l'écran est inerte pour le clavier et la souris : Entrée n'actionne rien derrière ; *Valider* est désactivé (D3).
+2. **AC-2 (focus)** — modale ouverte, Tab et Maj+Tab **bouclent dans la modale** (*Annuler*, *Remplacer*) ; aucun champ, ni *Valider*, ni *Annuler* du formulaire ne reçoit le focus. À l'ouverture, le focus entre dans la modale, **sur *Annuler*** (D1).
+3. **AC-3 (inactif)** — modale ouverte, le reste de l'écran est inactif pour le clavier et la souris : Entrée n'actionne rien derrière ; *Valider* est désactivé (D3). (Le composant ne pose ni `inert` ni `aria-hidden` : cet AC ne promet rien pour un lecteur d'écran.)
 4. **AC-4 (aucun envoi)** — modale ouverte, ni clic sur *Valider* (même forcé), ni Entrée, ni Ctrl+S n'appelle `createJournalEntry` ; la modale reste ouverte.
-5. **AC-5 (#1787)** — le focus ne peut plus rester sur un champ de compte derrière la modale ; et, même avec un focus forcé sur un tel champ, Ctrl+S ne fait **pas** de `blur()` : le brouillon de compte tapé est conservé.
-6. **AC-6 (issues de la modale)** — *Remplacer* applique l'assistant et ferme ; *Annuler*, Échap et clic extérieur ferment **sans** toucher le brouillon ; le focus revient sur un élément du formulaire (celui du bouton de l'assistant) à la fermeture.
-7. **AC-7 (non-régression 53-1a)** — les tests de `JournalEntryForm.assistant.test.ts` passent : Ctrl+S sans envoi et `fireEvent.keyDown` rendu `false` (#1653), fermeture de la modale et saisie non réécrite à J5.
+5. **AC-5 (#1787)** — Ctrl+S, modale ouverte, **n'appelle pas `blur()`** (D4) : le test espionne `blur()` et vérifie qu'il n'est pas appelé. Que le focus ne puisse plus rester sur un champ derrière la modale est prouvé par **l'E2E** (piège de focus), non sous jsdom.
+6. **AC-6 (issues de la modale)** — *Remplacer* applique l'assistant et ferme ; *Annuler*, Échap et clic extérieur ferment **sans** toucher le brouillon ; à la fermeture, le focus revient sur « Insérer les lignes » (`vat-purchase-insert`) : prouvé par l'**E2E** (`document.activeElement`), jsdom ne le rejoue pas.
+7. **AC-7 (non-régression 53-1a, réécrit)** — les tests de `JournalEntryForm.assistant.test.ts` passent, **sauf un, remplacé**. Le test « envoi parti, modale ouverte… (J5) » n'atteignait J5 qu'en cliquant *Valider* modale ouverte : D3 supprime ce scénario (`handleSubmit` sort aussitôt sur `!canSubmit`), il est **remplacé**, et son assertion « saisie non réécrite » passe au test 1 (aucun envoi, saisie intacte). Restent : Ctrl+S sans envoi et `fireEvent.keyDown` rendu `false` (#1653). L'effet de fermeture et la garde de `applyAssistant` restent au code sans test (D7).
 8. **AC-8 (commentaire)** — le commentaire du gabarit (D6) dit vrai.
 9. **AC-9 (manuel)** — voir plus bas.
 
@@ -49,55 +49,59 @@ Les deux défauts existent encore. `frontend/src/lib/features/journal-entries/Jo
 Dans `frontend/src/lib/features/journal-entries/JournalEntryForm.assistant.test.ts` (fixture `saisieAvecModale`), chacun **vu rouge sur `origin/main`** :
 
 1. `valider reste inactif et n'envoie rien, modale ouverte` (AC-3, AC-4) : `Valider` désactivé ; clic forcé et Entrée : `createMock` jamais appelé. Rouge sur l'ancien code (le bouton y est actif).
-2. `Ctrl+S, focus sur un champ de compte derrière la modale : le brouillon du champ est conservé` (AC-5) : taper un numéro partiel dans un champ de compte, forcer le focus dessus, ouvrir la modale, `keyDown` Ctrl+S ; la valeur du champ est intacte. **Doit rougir sur l'ancien ordre** (`blur()` avant `return`), c'est la demande de #1787.
+2. `Ctrl+S, modale ouverte, n'appelle pas blur()` (AC-5) : modale ouverte, **espionner `blur()`** (`HTMLElement.prototype.blur`, ou l'élément actif) puis envoyer Ctrl+S ; `blur` n'est pas appelé. Pas de focus forcé : le piège de focus de bits-ui le ramènerait dans le dialogue et le `blur` d'`AccountAutocomplete` (`handleBlur`, `commitDraft`) résoudrait le brouillon indépendamment de Ctrl+S, ce qui fausserait le test ; et `fireEvent.focus` ne règle pas `document.activeElement` (il faudrait `input.focus()`). **Doit rougir sur l'ancien ordre** (`blur()` avant `return`). **La reproduction de #1787 sur l'ancien code reste la tâche 1** (Vitest rouge, puis à la main).
+   Le test 1 reprend aussi l'assertion du test remplacé de la 53-1a : **saisie non réécrite**, modale toujours ouverte (AC-7).
 3. `la modale est un dialogue du composant du projet` (AC-1, AC-2) : `getByRole('dialog')` porte `data-slot="dialog-content"` ; le focus est dans la modale à l'ouverture.
 4. `Échap ferme sans toucher le brouillon` ; `Annuler ferme` ; `Remplacer applique` (AC-6).
-5. Test statique (ou assertion de source) : aucun `role="dialog"` écrit à la main dans le fichier (AC-1), du même genre que les gardes lexicales du dépôt, avec sonde positive sur un fichier qui en contient (`[id]/+page.svelte` aujourd'hui).
+5. Test statique (ou assertion de source) : aucun `role="dialog"` écrit à la main dans le fichier (AC-1), du même genre que les gardes lexicales du dépôt, avec **sonde positive sur une chaîne synthétique** contenant `role="dialog"` (non sur `[id]/+page.svelte`, qui deviendra vide quand #1848 sera corrigée).
 
-**E2E ciblé** (`frontend/tests/e2e/vat-purchase-assistant.spec.ts`, un test de plus) : saisie non vide, assistant appliqué, modale ouverte ; **Tab ×6** : le focus reste dans la modale (`page.evaluate(() => document.activeElement.closest('[data-slot="dialog-content"]'))`) ; Entrée sur *Annuler* ferme ; le formulaire n'est pas envoyé. Le jsdom ne rejoue pas fidèlement le piège de focus : c'est ce test qui le prouve. La suite E2E complète passe à la clôture (`e35-dev-commun.md`).
+**E2E ciblé** (`frontend/tests/e2e/vat-purchase-assistant.spec.ts`, un test de plus) : saisie non vide, assistant appliqué, modale ouverte ; **le focus initial est sur *Annuler*** ; **Tab ×6** : le focus reste dans la modale (`page.evaluate(() => document.activeElement.closest('[data-slot="dialog-content"]'))`) ; Entrée sur *Annuler* ferme ; le formulaire n'est pas envoyé ; **après *Annuler* et après Échap, `document.activeElement` est `vat-purchase-insert`** (retour du focus, AC-6). Le jsdom ne rejoue pas fidèlement le piège de focus : c'est ce test qui le prouve. La suite E2E complète passe à la clôture (`e35-dev-commun.md`).
 
 ## Mutations à jouer
 
 - **M1** — retirer `pendingAssistant !== null` de `canSubmit` → le test 1 rougit.
-- **M2** — remettre le `blur()` avant le `return` dans `handleKeydown` → le test 2 rougit.
+- **M2** — remettre le `blur()` avant le `return` dans `handleKeydown` → le test 2 (espion de `blur()`) rougit.
 - **M3** — retirer `Dialog.Root` pour un `<div>` rendu inline (ou `open` toujours vrai) → les tests 3, 4 et l'E2E rougissent.
 - **M4** — `onOpenChange` ne remet plus `pendingAssistant` à `null` → « Échap ferme » rougit.
 - **M5** — `confirmAssistantReplace` n'applique plus → « Remplacer applique » rougit.
 - **M6** — retirer le `preventDefault()` de Ctrl+S → le test existant (#1653, `poursuivi === false`) rougit.
+- **Non mutées, par D7** : l'effet de fermeture et la garde de `applyAssistant` sont inatteignables et non testés ; aucune mutation ne les concerne (la mutation M1 ne peut plus être « vue » à travers le test remplacé de la 53-1a : c'est le test 1 qui la tue).
 - Après chaque mutation : restaurer, relire le diff (`git diff --stat` vide hors fichier).
 
 ## Tâches
 
 - [ ] Branche `story/78-3-saisie-modale-remplacer-brouillon` depuis `epic/78-bugs-simples` ; **reproduire #1787** (tâche 1 : Vitest rouge, puis, si possible, à la main sur base jetable) et consigner le constat au Dev Agent Record : reproduit ou non, ce qui oriente le résumé de D5.
-- [ ] Tests 1 à 5 en rouge, puis D1 à D4, D6.
+- [ ] Tests 1 à 5 en rouge (le test de la 53-1a « envoi parti, modale ouverte… J5 » est remplacé, AC-7), puis D1 à D4, D6 ; commentaires de défense en profondeur à l'effet (l. 603-605) et à la garde de `applyAssistant` (D7).
 - [ ] Mutations M1 à M6.
 - [ ] E2E ciblé ; **captures** ; manuel.
 - [ ] Gate frontend complet (`npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build`) ; E2E complet à la clôture. Pas de gate Rust : **dit au compte rendu**.
-- [ ] Greper le symptôme (§ *Propagation post-patch*) : `grep -rn 'aria-modal' frontend/src` ; les deux dialogues de `[id]/+page.svelte` sont **listés, non corrigés** (voir plus bas).
+- [ ] Greper le symptôme (§ *Propagation post-patch*) : `grep -rn 'aria-modal' frontend/src` ; les deux dialogues de `[id]/+page.svelte` sont **listés, non corrigés** (#1848, voir plus bas).
+- [ ] Fichier d'epic `_bmad-output/planning-artifacts/epic-78-bugs-simples.md` : ajouter #1787 à la ligne de la 78-3, **sous réserve de l'accord du Project Lead** (D5).
 
 ## Manuel, captures
 
-- **Manuel FR** (`docs/manual/fr/user-manual.tex`) : la règle visible est nouvelle (la confirmation de remplacement bloque tout le reste). Chercher d'abord la section de l'*Assistant TVA achat* (`grep -n "Assistant TVA" user-manual.tex`, l. 1572 en est un passage) et le PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) : aucune ligne ne décrit aujourd'hui la confirmation (`grep -n "Remplacer le brouillon"` : vide). **Ajouter**, en phrases de 25 mots au plus et sans « depuis la version X » : « Si la saisie n'est pas vide, l'assistant demande de remplacer le brouillon. Tant que cette confirmation est ouverte, le reste de l'écran est inactif, et Ctrl+S n'envoie rien. » Les autres langues sont tenues par la release.
+- **Manuel FR** (`docs/manual/fr/user-manual.tex`) : la règle visible est nouvelle (la confirmation de remplacement bloque tout le reste). Le manuel n'a pas de section propre à l'assistant TVA : placer la phrase **près de la mention de Ctrl+S (l. ~807)**, ou au paragraphe de la l. ~1572 (`grep -n "Assistant TVA" user-manual.tex`), en le nommant au Dev Agent Record ; contrôler aussi le PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) : aucune ligne ne décrit aujourd'hui la confirmation (`grep -n "Remplacer le brouillon"` : vide). **Ajouter**, en phrases de 25 mots au plus et sans « depuis la version X » : « Si la saisie n'est pas vide, l'assistant demande de remplacer le brouillon. Tant que cette confirmation est ouverte, le reste de l'écran est inactif, et Ctrl+S n'envoie rien. » Les autres langues sont tenues par la release.
 - **Captures** (§ *Recette visuelle* : un contrôle visible change), sur base de démonstration, thème clair, hors dépôt (`kesh-gate-logs/`), jointes au Dev Agent Record et au prompt de la revue :
-  1. la saisie avec brouillon, l'assistant TVA rempli, juste avant *Appliquer* ;
-  2. **la modale ouverte** : voile, titre, texte, *Annuler* / *Remplacer*, focus visible sur le premier bouton, *Valider* grisé derrière ;
+  1. la saisie avec brouillon, l'assistant TVA rempli, juste avant *Insérer les lignes* ;
+  2. **la modale ouverte** : voile, titre, texte, *Annuler* / *Remplacer*, focus visible sur *Annuler*, *Valider* grisé derrière ;
   3. la modale après un Tab (focus sur l'autre bouton), pour montrer qu'il ne sort pas ;
   4. l'écran après *Remplacer*, puis après *Annuler* (brouillon gardé).
   Le dialogue doit s'y lire comme les autres (même gabarit que `WriteOffDialog`) : largeur `sm:max-w-md` si le texte l'exige (l'ancienne modale était `max-w-md`).
 
 ## Notes de version
 
-- Saisie d'écriture : la confirmation « Remplacer le brouillon ? » de l'assistant TVA achat est désormais un vrai dialogue : le reste de l'écran est inerte, Tab reste dans la modale, et ni Entrée ni Ctrl+S n'envoient la saisie pendant qu'elle est ouverte. Un champ de compte en cours de saisie n'est plus perdu par Ctrl+S dans ce cas.
+- Saisie d'écriture : la confirmation « Remplacer le brouillon ? » de l'assistant TVA achat est désormais un vrai dialogue : le reste de l'écran est inactif, Tab reste dans la modale, et ni Entrée ni Ctrl+S n'envoient la saisie pendant qu'elle est ouverte. Un champ de compte en cours de saisie n'est plus perdu par Ctrl+S dans ce cas.
 
 ## Points à confirmer par le Project Lead
 
 - **#1787 dans cette story** (D5) : proposée comme second défaut du même composant ; sinon elle suit sa propre fiche.
-- **Deux dialogues écrits à la main restent** dans `routes/(app)/journal-entries/[id]/+page.svelte` (l. 799 contre-passation, l. 873 suppression) avec le même défaut d'inertie. **Hors périmètre de cette story** (autre fichier, autre écran) ; **à tracer en issue** (une issue par problème), après recherche d'un doublon (`gh issue list --state all`), par l'orchestrateur : l'agent qui rédige cette fiche n'écrit rien sur GitHub.
-- Le rattachement de #1655 (milestone 2026-12-18) et de #1787 à la release.
+- **Deux dialogues écrits à la main restent** dans `routes/(app)/journal-entries/[id]/+page.svelte` (l. 799 contre-passation, l. 873 suppression) avec le même défaut (pas de piège de focus). **Hors périmètre de cette story** (autre fichier, autre écran) ; **déjà tracés par [#1848](https://github.com/guycorbaz/kesh/issues/1848)** (ouverte : « Page d'une écriture : les dialogues de contre-passation et de suppression ne piègent pas le focus ») : aucune issue à ouvrir.
+- Le rattachement de #1655 (milestone 2026-12-18) et de #1787 à la release ; **#1787 est ajoutée au fichier d'epic `epic-78-bugs-simples.md` sous réserve de cet accord**.
 
 ## Change Log
 
 - 2026-12-03 : fiche créée (`bmad-create-story`), défauts revérifiés au code de `origin/main` (v0.23.0). Validation à lancer (§ *Review Iteration Rule*).
+- 2026-12-03 : validation P1 (Opus) 0/1/1/9, remédiée. Statut remis à `drafted`. Corrections : H-1 AC-7 et D7 réécrits (test de la 53-1a remplacé avec son motif, assertion au test 1, effet et garde de `applyAssistant` gardés en défense en profondeur avec commentaires, mutations adaptées) ; M-1 AC-5 et test 2 reformulés (espion de `blur()` sous Ctrl+S, modale ouverte, sans focus forcé ; piège de focus prouvé par l'E2E) ; L-1 D3 : la garde de `handleKeydown` reste ; L-2 « inerte » corrigé (ni `inert` ni `aria-hidden`) ; L-3 #1848 citée ; L-4 sonde positive synthétique ; L-5 retour du focus ajouté à l'E2E ; L-6 libellé « Insérer les lignes » ; L-7 focus initial sur *Annuler* décidé et vérifié à l'E2E ; L-8 #1787 ajoutée au fichier d'epic sous réserve ; L-9 emplacement du manuel nommé, statut.
 
 ## Dev Agent Record
 
