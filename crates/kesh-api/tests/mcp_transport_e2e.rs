@@ -1067,7 +1067,8 @@ async fn initialize_ping_prompts(pool: MySqlPool) {
          sans jamais les modifier. Sous une clé qui porte prompts:write, l'outil \
          proposer_prompt dépose en outre une version de prompt « à valider », qui n'est \
          servie qu'après approbation par un administrateur. Sous une clé soumise à \
-         validation, un outil de données ne rend pas les données : il rend « envoi n° X en attente ». \
+         validation, un outil de données ne rend pas les données : il rend \
+         « envoi n° X en attente ». \
          L'utilisateur les voit dans Kesh et choisit de les envoyer telles quelles, de les \
          modifier ou de les refuser. Quand il vous l'a dit, appelez kesh_lire_envoi avec ce \
          numéro. Le contenu relu est exactement ce qu'il a validé, éventuellement modifié. \

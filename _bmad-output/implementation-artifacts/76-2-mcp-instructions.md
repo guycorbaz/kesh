@@ -144,3 +144,4 @@ Développeur : Sonnet 5.5, 2026-12-03. Branche reprise sur `origin/main` (v0.23.
 **Notes de version** (AC5) : voir la fiche.
 
 **Axes exercés** : AC1 à AC3 (trois sites identiques), AC4 (manuel), AC6 (autres « lecture seule » non touchés ; `textes_coherents` vert). **Non exercés** : gate complet, E2E Playwright (aucun contrôle visible), régénération du PDF.
+- 2026-12-03 : revue de code P1 (Opus) 0/0/0/4. L1 (ligne de 103 caractères dans le littéral de `mcp_transport_e2e.rs`) et L3 (manuel : « un outil de lecture rend ») corrigés par l'orchestrateur ; L2 (« en outre » rattache `proposer_prompt` aux outils qui lisent) laissé en l'état : le texte suit l'AC1 mot pour mot, validé en trois passes, et rien n'y est faux sur ce qui s'écrit ; L4 (conflit de `sprint-status.yaml` avec l'epic) se résout à la fusion en gardant les deux côtés.
