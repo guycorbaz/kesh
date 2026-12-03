@@ -1302,7 +1302,7 @@ development_status:
   # 2026-11-28 — Epic 67 : « Écritures justes, suite » (réduction des Epics 53 et 63, décision du Project Lead) ; release à fixer ; fichier à écrire au kickoff
   epic-67: backlog  # 53-2 (TVA de l'avoir, migration probable), 53-6b (détection des contre-passations dans un autre exercice), fiche de #401 (frais de rappel), 76-5 (#826, taux de TVA fournisseur, venue de l'Epic 76 le 2026-12-03) ; les stories gardent leur clé ; dette P3 de l'Epic 53 non prise par sa story de solde (dérogation du Project Lead du 2026-11-28) : #1580, #1590, #1591
   epic-67-retrospective: optional
-  76-5-taux-tva-fournisseur: review  # 2026-12-03 venue de l'Epic 76 sur décision du Project Lead (release b, 0.24.0, avec #401) ; elle garde sa clé ; revue de code close (P1 Opus 0/0/2/5, ciblée Haiku 0/0/0/1), gate complet sur idefix en cours ; branche story/76-5-taux-tva-fournisseur — #826
+  76-5-taux-tva-fournisseur: done  # 2026-12-03 close et fusionnée dans l'epic (gate idefix vert sur d486352eb) ; venue de l'Epic 76 sur décision du Project Lead (release b, 0.24.0, avec #401) ; elle garde sa clé ; revue de code close (P1 Opus 0/0/2/5, ciblée Haiku 0/0/0/1), gate complet sur idefix en cours ; branche story/76-5-taux-tva-fournisseur — #826
 
   # 2026-11-18 — Epic 49 « Types de lignes de la facture client » (#1242, P2, demande de Guy, échéance fin novembre), release 0.20.0 ;
   # fichier epic-49-types-de-lignes-facture.md ; porte la SEULE migration de la 0.20.0 (49-1). Menée en parallèle de l'Epic 48,
@@ -1442,6 +1442,6 @@ development_status:
   76-2-mcp-instructions: backlog  # #803
   76-3-mcp-401-id: backlog  # #805
   76-4-manuel-restauration: backlog  # #709
-  76-5-taux-tva-fournisseur: done  # 2026-12-02 développée (Sonnet 5.5), en revue ; fiche validée (P3) ; #826 (P3) : refus explicite d un taux de TVA à plus de deux décimales, sans migration
+  76-5-taux-tva-fournisseur: superseded  # 2026-12-03 sortie vers l'Epic 67 (voir le bloc de l'Epic 67) — #826
   76-6-refus-description: backlog  # #763
   epic-76-retrospective: optional
