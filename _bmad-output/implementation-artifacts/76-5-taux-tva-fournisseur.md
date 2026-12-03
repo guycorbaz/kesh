@@ -1,6 +1,6 @@
 # Story 76-5-taux-tva-fournisseur : Une ligne de facture fournisseur à plus de deux décimales de TVA est refusée, non arrondie en silence (#826)
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-02 (Sonnet 5.5). Validation P1 faite le 2026-12-02 (Sonnet 5.5) : 2 MEDIUM remédiés, passe P2 à faire (Opus). Validation P2 faite le 2026-12-02 (Opus 5.5) : 2 MEDIUM remédiés, passe P3 à faire (Sonnet). Validation P3 ciblée faite le 2026-12-02 (Sonnet 5.5) : 1 LOW corrigé, `ready-for-dev`. -->
 
@@ -207,3 +207,4 @@ Développement par Sonnet 5.5, le 2026-12-02, worktree `kesh-76-5`, branche `sto
 
 - 2026-12-02 : développement (Sonnet 5.5), statut `review`.
 - 2026-12-02 : revue de code P1 : 0/0/2/5, remédiée en un lot (texte seul, aucun code). M-1 : manuel, « Depuis la version 0.23.0 » retiré. M-2 : guide, marqueurs en v0.24.0, « jusqu'à la v0.23.x ». L-1 : décision du Project Lead inscrite. L-2 : `PUT` nommé dans l'introduction du guide. L-3 : borne 0-100 (`409`) au guide et au manuel (code 409 : #396). L-4 : arrondi de mantisse tracé en #1846. L-5 : le `422` d'un nombre JSON n'est testé que sur `POST`.
+- 2026-12-03 : story close. Gate complet sur idefix vert sur `d486352eb` (run 20261202-204640 : gate-ci 7290 passés, 0 échoué ; E2E 622 passés, 7 échecs, tous de la KF-029). Sortie vers l'Epic 67 (release b, 0.24.0, avec #401) sur décision du Project Lead du 2026-12-03.
