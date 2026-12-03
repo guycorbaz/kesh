@@ -139,6 +139,8 @@ describe('utilisateurs — le rôle dans la langue de l’interface (#1818)', ()
 			if (!o) throw new Error('entrée Admin absente');
 			return o as HTMLElement;
 		});
+		// bits-ui (Select) choisit une entrée sur `pointerup`, non sur `click` : ce test dépend de ce
+		// détail interne de la bibliothèque, à revoir si une mise à jour de bits-ui le fait échouer.
 		await fireEvent.pointerUp(admin, { button: 0, pointerType: 'mouse' });
 		await fireEvent.input(document.querySelector('#create-username')!, { target: { value: 'nouveau' } });
 		await fireEvent.input(document.querySelector('#create-password')!, { target: { value: 'un-mot-de-passe-long-1' } });
