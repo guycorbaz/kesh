@@ -33,3 +33,13 @@ L'agent de Beat a annoncé le 2026-12-03 (début de l'Epic 74 à 02:08, réponse
 - **78-5** perd #1718, #1724 et #1725 ;
 - **78-4** recoupe la 74-5 (`features/reports`, `routes/(app)/reports`) : suspendue, l'ordre est à arbitrer par le Project Lead ;
 - **78-3** recoupe la 74-4 (champ de compte de la saisie d'écriture) : fichiers voisins, à surveiller à l'intégration.
+
+## Réduction du 2026-12-03
+
+Décision du Project Lead du 2026-12-03 : l'Epic 78 se réduit à la **78-3** (#1655, #1787) pour la release de ce soir.
+
+- **78-3** : close (revue de code close ; gate complet vert sur `fb3dfd086` : gate-ci 7321 passés, E2E 623 passés et les 7 échecs KF-029 seuls).
+- **78-2, 78-4, 78-5** : sorties vers un epic ultérieur, avec leurs issues (#1450 ; #1711 #1715 #1716 #1717 #1719 #1721 #1723 #1726 ; #1727 #1819 #1838 #1537 #1812). Leur gate reste à jouer.
+- **78-1** : déjà retirée (doublon de la 74-1).
+- **78-6, la solde** : sans objet (`superseded`), aucune dette : l'epic est réduit à la 78-3.
+- **Gate d'epic non joué** : le gate de la release couvre l'ensemble. L'epic prend l'état `ready-for-release`.
