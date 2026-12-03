@@ -137,3 +137,4 @@ Journaux : `kesh-gate-logs/e78/78-3-red.log`, `78-3-red2.log` (tests rouges), `7
 - `frontend/tests/e2e/vat-purchase-assistant.spec.ts`
 - `docs/manual/fr/user-manual.tex`
 - `_bmad-output/implementation-artifacts/78-3-saisie-modale-remplacer-brouillon.md`, `sprint-status.yaml`
+- 2026-12-03 : revue de code P2 (Sonnet) 0/0/0/3, corrigés par l'orchestrateur (texte et commentaire, sans passe de plus) : L-A la bande non voilée au bas de la capture 02b est un artefact de capture pleine page (voile fixé à la hauteur de la fenêtre), non un défaut de l'application ; L-B angles morts de la sonde statique écrits en commentaire ; L-C l'E2E de 03:19 précède de peu le commit `32a916bd8` qui retouche le spec : couvert par l'E2E complet du gate de clôture. **Boucle de revue close** : P1 Opus 0/0/2/10 → P2 Sonnet 0/0/0/3.

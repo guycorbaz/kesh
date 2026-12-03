@@ -173,6 +173,8 @@ describe('JournalEntryForm — la modale de remplacement de l’assistant TVA et
 });
 
 // Story 78-3 (AC-1) : aucun `role="dialog"` écrit à la main dans le formulaire.
+// Angles morts assumés : un rôle calculé (`role={cond ? 'dialog' : …}`), `role="alertdialog"`
+// et un `aria-modal` seul ne sont pas vus ; aucun n'existe dans `JournalEntryForm.svelte`.
 const aDialogueAMain = (src: string) => /role\s*=\s*\{?\s*["']dialog/.test(src);
 
 describe('JournalEntryForm — aucun dialogue écrit à la main (78-3, AC-1)', () => {
