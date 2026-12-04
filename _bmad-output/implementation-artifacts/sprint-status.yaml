@@ -1439,5 +1439,5 @@ development_status:
   79-1-pain001-schema-six: drafted  # 2026-12-03 fiche créée (Sonnet 5.5) : #1843 (P2), DbtrAgt en ClrSysMmbId tiré de l'IBAN, test XSD ; décisions D1 (débiteur non suisse) et D2 (xmllint obligatoire) au Project Lead ; validation à venir
   79-2-nom-des-sauvegardes: split  # 2026-12-03 soir : découpée en 79-2a et 79-2b (Q3 révisée du Project Lead, domaine P1), livrées dans la même release ; la fiche mère ne se développe plus
   79-2a-nom-au-telechargement: ready-for-dev  # 2026-12-04 validation terminée (P1→P6 ciblée), Q1-Q4 tranchées ; #1847, #1857
-  79-2b-nom-sur-le-disque-tri-purge: drafted  # 2026-12-04 : forme unique, renommage au démarrage, 17 tests, validation P2 à venir ; P1 Opus 0/2/4/12 de la réécriture remédiée ; prochaine passe : Sonnet ; dépend de la 79-2a
+  79-2b-nom-sur-le-disque-tri-purge: drafted  # 2026-12-04 : forme unique, renommage au démarrage, 20 tests ; P2 Sonnet 0/1/3/5 remédiée ; filtre de jeton limité à la purge, renommeur inactif sans société (Project Lead) ; prochaine passe : Opus ; dépend de la 79-2a
   epic-79-retrospective: optional
