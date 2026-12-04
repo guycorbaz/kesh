@@ -6,8 +6,9 @@ Status: drafted
 décisions du Project Lead du 2026-12-04 (section « Décisions du Project Lead »). Epic 77, grand epic par dérogation
 (`_bmad-output/planning-artifacts/epic-77-documentation-langage-clair.md`). Clé : **77-32**, le prochain numéro libre.
 **Le README en est sorti le 2026-12-04 à 23 h 30 (décision du Project Lead) : il forme la story 77-33, qui passe en
-premier. Cette story dépend de la 77-33** : elle reprend son jeu d'images (`website/img/vitrine/`), sa garde G30 et
-l'extension de G19. Branche `story/77-32-vitrine`, partie de `origin/main` à `895fa7357` ; elle reprendra la branche
+premier. Cette story dépend de la 77-33** : elle reprend son jeu d'images (`website/img/vitrine/`) et sa garde G30. Elle pose
+elle-même le lien du README vers la brochure refaite et l'extension de G19 à `releases/download/` (D6 de la 77-33,
+remédiation P1 au commit `73c820d5d`). Branche `story/77-32-vitrine`, partie de `origin/main` à `895fa7357` ; elle reprendra la branche
 de la 77-33 (ou `main`, une fois la 77-33 fusionnée) avant son développement. **Aucune migration, aucun code de
 production, aucun changement d'API, aucun E2E.** Aucune compilation ni aucun gate lancé pour écrire la fiche.*
 
@@ -140,8 +141,8 @@ de la 77-33.
 ## Décisions de la fiche (à confirmer par la validation)
 
 - **D1 — Périmètre.** `website/index.html`, `website/roadmap.html`, `website/README.md`,
-  `docs/manual/fr/marketing-brochure.tex`, `website/img/vitrine/plan-comptable.png` (si retenu), `README.md` (le seul
-  lien de la brochure, D6), `CLAUDE.md` (point 2), `scripts/prepare-release.sh` (rappel), `docs/manual/README.md`
+  `docs/manual/fr/marketing-brochure.tex`, `website/img/vitrine/plan-comptable.png` (si retenu), `README.md` (**pour le seul
+  lien vers la brochure refaite, D6** : aucune autre ligne du README ne change ici), `CLAUDE.md` (point 2), `scripts/prepare-release.sh` (rappel), `docs/manual/README.md`
   (l. 108), `crates/kesh-api/tests/textes_coherents.rs`. **Ni** `about.html`, **ni** `issues.html`, **ni** les manuels.
   Les PDF ne se commitent pas : la brochure se régénère à la release.
 - **D2 — Ton.** Le guide de rédaction (`docs/manual/guide-de-redaction.md`) sert de référence : 25 mots par phrase au
@@ -168,14 +169,28 @@ de la 77-33.
   `\includegraphics{../../../website/img/vitrine/…}`, **sans** le repli `_placeholder` du manuel : une image manquante
   fait échouer `make brochure`. Les fragments de G18 (l. 207, 317, 318) restent mot pour mot, ou G18 change avec eux.
   Les promesses relevées (l. 95, 626-628) sortent (PL9), comme toute affirmation sans preuve (D12).
-- **D6 — Rebascule du lien du README.** Le lien de la 77-33 désigne `releases/download/v<X.Y.Z>/kesh-brochure-<X.Y.Z>.pdf`
-  et G19 le tient égal à `\keshVersion` : la rebascule vers la brochure réécrite se fait **au bump de la release qui
-  porte cette story**, sans geste propre. Cette story vérifie seulement, à la release, que le lien ouvre la nouvelle
-  brochure, et ajoute le même lien à la page d'accueil du site (attribut `href`, vu par G19 étendue).
+- **D6 — Le lien vers la brochure refaite** (report du D6 de la 77-33, remédiation P1 au commit `73c820d5d`). La 77-33
+  a retiré du README tout lien vers la brochure : celle de la v0.24.0 porte des promesses fausses et la liste des
+  releases. **Cette story pose le lien, une fois la brochure refaite** :
+  - le README (section « Documentation ») et la page d'accueil du site (attribut `href`) lient
+    `https://github.com/guycorbaz/kesh/releases/download/vX.Y.Z/kesh-brochure-X.Y.Z.pdf`, où `X.Y.Z` vaut
+    `\keshVersion` ; c'est la seule ligne que cette story change au README ;
+  - **G19 s'étend à cette forme** (D7), en Markdown et en attribut `href` : la version du tag et celle du nom de fichier
+    égalent `\keshVersion`. Au bump de chaque release, la garde rougit tant que le lien n'a pas suivi : le lien se
+    rebascule ainsi d'après la version, sans geste de plus ;
+  - **geste d'après release** : les PDF sont joints à la release **à la main** (`.github/workflows/release.yml`
+    n'attache rien, #746). Après la publication, `curl -sIL <lien de la brochure>` doit rendre 200 ; un 404 dit que le
+    PDF n'est pas joint. Ce geste s'écrit à `CLAUDE.md` (point 4-ter, D8) et au rappel de `scripts/prepare-release.sh`.
+  Entre le tag et l'envoi du PDF, le lien pointe un fichier absent : angle mort assumé, couvert par ce geste.
+  Alternatives écartées : le PDF du dépôt par `raw.githubusercontent.com` (téléchargé sans version dans le nom) ;
+  `releases/latest` (aucune garde).
 - **D7 — Gardes** (PL7) :
   - **G18** : fragments de la brochure gardés ; s'ils changent, `MULTI_SOCIETE_ASSUME` et `MULTI_SOCIETE_TOTAL` changent
     dans le même commit, avec la preuve rouge puis verte.
-  - **G19** : rien de neuf, sinon un positif « au moins une URL `releases/download/` lue dans `website/index.html` ».
+  - **G19** : **étendue** à `github.com/guycorbaz/kesh/releases/download/v<A>/kesh-brochure-<B>.pdf`, en Markdown et en
+    attribut `href` : `A` et `B` égalent `\keshVersion`. Positifs : au moins une telle URL lue au README et une dans
+    `website/index.html`. Mutations : une version du tag, puis du nom de fichier, différente de `\keshVersion` rougit
+    (AC 7) ; un lien `href` seul (sans Markdown) est vu.
   - **G25** : l'exception `documentation projet` (brochure) sort ; aucun « projet » neuf au sens de l'axe analytique.
   - **G2, G4, G4-ter, G5, G26** : inchangées ; la revue lit les légendes.
   - **G30** (posée par la 77-33) s'étend : (a) et (b) lisent aussi `website/*.html` et la brochure ; (e) `index.html` ne
@@ -186,7 +201,10 @@ de la 77-33.
   ne montre que les fonctionnalités nouvelles prévues aux milestones, sans détail ni correction de bug ; une
   fonctionnalité livrée en sort à la release qui la livre. `website/index.html` présente Kesh, sans annonce de release,
   et n'affirme rien que le code de `main` ne confirme ; `website/issues.html` aligné sur les labels GitHub. » Le rappel
-  de `scripts/prepare-release.sh` ajoute « retirer de `website/roadmap.html` les fonctionnalités que vX livre ». `docs/manual/README.md`
+  de `scripts/prepare-release.sh` ajoute « retirer de `website/roadmap.html` les fonctionnalités que vX livre » et
+  « après publication, joindre les PDF à la main (#746) puis `curl -sIL` du lien de la brochure : 200 attendu ». Le
+  point 4-ter de `CLAUDE.md` reçoit la même phrase : « le lien du README et du site vers la brochure
+  (`releases/download/vX.Y.Z/kesh-brochure-X.Y.Z.pdf`) répond 200 après l'envoi des PDF ; G19 tient sa version ». `docs/manual/README.md`
   l. 108 : « Brochure marketing : fonctionnalités principales, captures, installation » ; `website/README.md` l. 18 :
   « What comes next (soon, next, later) ».
 - **D9 — Feuille de route du site** (PL10, Q4 tranchée). Trois colonnes, une par milestone : « Bientôt » (milestone
@@ -225,7 +243,8 @@ de la 77-33.
 6. **Gardes** : G2, G4, G4-ter, G5, G18, G19, G25, G26 vertes ; G30 étendue (D7), son entrée au tableau mise à jour.
 7. **Mutations**, chacune rouge puis verte, fichier restauré et *touché* : image citée par le site ou la brochure absente
    (G30 a) ; `v0.24.0 released` remis dans `index.html` (e) ; « Done » ou « Epic 68 » remis dans `roadmap.html` (f) ;
-   section « Feuille de route » remise dans la brochure (g) ; image retirée de la brochure (`make brochure` rouge).
+   section « Feuille de route » remise dans la brochure (g) ; lien de brochure du README, puis du site, à une version
+   (de tag ou de nom de fichier) différente de `\keshVersion` (G19) ; image retirée de la brochure (`make brochure` rouge).
    Journal dans `kesh-gate-logs/e77/77-32/`.
 8. **Exactitude** : chaque fonctionnalité citée se rattache à un chapitre du manuel, cité au Dev Agent Record ; rien
    n'est promis qui ne soit dans `main` ; les promesses sans preuve ont disparu (PL9, AC 11).
@@ -239,6 +258,10 @@ de la 77-33.
     absente du tableau.
 12. **Version de l'image** (PL11) : la page d'accueil et la brochure conseillent de fixer `gcorbaz/kesh:X.Y.Z` plutôt
     que `latest`, en une phrase avec sa raison ; le `docker-compose.yml` n'a pas changé.
+13. **Lien de la brochure** (D6) : le README et la page d'accueil lient la brochure refaite sous la forme
+    `releases/download/vX.Y.Z/kesh-brochure-X.Y.Z.pdf` ; G19 étendue la tient ; le geste `curl -sIL` à 200 d'après
+    release est écrit à `CLAUDE.md` (point 4-ter) et au rappel de `prepare-release.sh`, avec le rappel que les PDF se
+    joignent à la main (#746).
 
 ## Tasks / Subtasks
 
@@ -302,6 +325,8 @@ installation par Docker. La feuille de route du site ne montre plus que ce qui v
 - 2026-12-04, 23 h 30 : le README sort de cette story vers la 77-33, qui passe en premier (décision du Project Lead) ;
   le jeu d'images, G30 et l'extension de G19 partent avec lui ; cette story en dépend. Validation à lancer après celle
   de la 77-33.
+- 2026-12-04 : report du D6 de la 77-33 (remédiation P1, `73c820d5d`) : le lien du README vers la brochure refaite,
+  l'extension de G19 à `releases/download/` et le `curl -sIL` d'après release passent ici (D1, D6, D7, D8, AC 7, AC 13).
 - 2026-12-04 au soir : décisions PL9 à PL11 du Project Lead reportées — promesses sans preuve retirées et relevé
   exhaustif (D12, AC 11) ; feuille de route alignée sur les milestones, fonctionnalités nouvelles seulement (D8, D9,
   AC 2 ; Q4 tranchée) ; version de l'image à fixer, compose inchangé (D4, AC 12 ; manuel à la 77-17). Q5 tranchée.
