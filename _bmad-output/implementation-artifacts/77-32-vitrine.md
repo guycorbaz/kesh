@@ -118,6 +118,25 @@ de la 77-33.
   simple (`docker compose` avec l'image publiée `gcorbaz/kesh`), quelques étapes, renvoi au manuel d'administration ;
   l'installation directe en second plan, avec un renvoi au manuel. Les écarts du manuel se relèvent sans le réécrire.
 
+## Décisions du Project Lead du 2026-12-04 au soir
+
+- **PL9 — Les promesses sans preuve sortent.** « Enlève les promesses qui n'existent pas : c'est dangereux. » Le
+  « partenaire Kesh certifié », l'« annuaire en ligne », la « fiduciaire gérant plusieurs dossiers » sortent, ainsi que
+  **toute autre affirmation de la brochure ou du site que le code de `main` ne confirme pas**. Un relevé exhaustif,
+  phrase par phrase, de ce que la brochure et le site promettent, chaque promesse avec sa preuve au code ou au manuel ;
+  ce qui n'a pas de preuve sort (D12, AC 11).
+- **PL10 — La feuille de route du site s'aligne sur les milestones** (v0.25.0, v0.26.0, « Plus tard »), sans entrer
+  dans le détail, et **ne mentionne que les nouvelles fonctionnalités**, jamais les bugs à corriger. Intitulés :
+  « Bientôt », « Ensuite », « Plus tard » — les milestones, sans leur numéro ni leur date. La règle du `CLAUDE.md`
+  s'écrit : « `website/roadmap.html` ne montre que les fonctionnalités nouvelles prévues aux milestones, sans détail ni
+  correction de bug ; une fonctionnalité livrée en sort à la release qui la livre. » Elle remplace le texte de PL6.
+- **PL11 — Le `docker-compose.yml` qui tire `latest` reste tel quel.** La documentation qui parle d'installation dit
+  simplement **qu'il est préférable de fixer la version de l'image** (`gcorbaz/kesh:X.Y.Z`) plutôt que `latest`, avec une
+  phrase sur la raison (un compose daté avec une image plus récente que lui, et une mise à jour qui arrive sans qu'on
+  l'ait choisie, migration comprise). Ici : la page d'accueil du site et la brochure (D4). Le README : reporté à la 77-33
+  par l'orchestrateur. Le manuel d'administration : **point du chapitre « Installation », story 77-17** (écart E2), non
+  réécrit ici.
+
 ## Décisions de la fiche (à confirmer par la validation)
 
 - **D1 — Périmètre.** `website/index.html`, `website/roadmap.html`, `website/README.md`,
@@ -139,7 +158,8 @@ de la 77-33.
   manière la plus simple ; télécharger `docker-compose.yml` et `.env.example` au tag de la dernière version (URL
   `raw.githubusercontent.com/guycorbaz/kesh/v<version>/…`, tenues par G19) ; remplir le secret et les deux mots de
   passe ; `docker compose up -d` ; créer l'administrateur à `/setup` ; renvoi au manuel d'administration ; une phrase en
-  second plan sur l'installation sans Docker, formulée comme la 77-33 l'aura tranché. Le parcours du développeur quitte
+  second plan sur l'installation sans Docker, formulée comme la 77-33 l'aura tranché ; **une phrase conseille de fixer la version de l'image**
+  (`gcorbaz/kesh:X.Y.Z`) plutôt que `latest`, avec sa raison (PL11). Le parcours du développeur quitte
   la page d'accueil et la brochure.
 - **D5 — Brochure.** La section « Feuille de route » (l. 368-500) disparaît, avec ses renvois (l. 499, 600). La brochure
   reçoit : une page « Kesh en un coup d'œil » avec `accueil-graphiques.png` en pleine largeur ; la liste des
@@ -147,7 +167,7 @@ de la 77-33.
   « Installer Kesh » (D4) à la place de « Commencer avec Kesh » ou en tête de celle-ci. Images incluses par
   `\includegraphics{../../../website/img/vitrine/…}`, **sans** le repli `_placeholder` du manuel : une image manquante
   fait échouer `make brochure`. Les fragments de G18 (l. 207, 317, 318) restent mot pour mot, ou G18 change avec eux.
-  Les promesses relevées (l. 95, 626-628) se retirent ou se reformulent selon Q5.
+  Les promesses relevées (l. 95, 626-628) sortent (PL9), comme toute affirmation sans preuve (D12).
 - **D6 — Rebascule du lien du README.** Le lien de la 77-33 désigne `releases/download/v<X.Y.Z>/kesh-brochure-<X.Y.Z>.pdf`
   et G19 le tient égal à `\keshVersion` : la rebascule vers la brochure réécrite se fait **au bump de la release qui
   porte cette story**, sans geste propre. Cette story vérifie seulement, à la release, que le lien ouvre la nouvelle
@@ -162,19 +182,28 @@ de la 77-33.
     porte plus de bandeau de release (aucun `v\d+\.\d+\.\d+ released`) ; (f) `roadmap.html` ne porte ni « Done », ni
     numéro d'epic ou de story, ni date ; (g) la brochure n'a plus de section « Feuille de route ». Si la 77-0 est
     fusionnée, G30 entre dans la liste fermée de G29 (f), puisqu'elle nomme la brochure.
-- **D8 — `CLAUDE.md` et sites voisins** (PL6), sans annotation : point 2 de l'audit des docs : « `website/roadmap.html`
-  ne montre que ce qui vient ; un élément livré en sort à la release qui le livre. `website/index.html` présente Kesh,
-  sans annonce de release ; `website/issues.html` aligné sur les labels GitHub. » Le rappel de
-  `scripts/prepare-release.sh` ajoute « retirer de `website/roadmap.html` ce que vX livre ». `docs/manual/README.md`
+- **D8 — `CLAUDE.md` et sites voisins** (PL6, PL10), sans annotation : point 2 de l'audit des docs : « `website/roadmap.html`
+  ne montre que les fonctionnalités nouvelles prévues aux milestones, sans détail ni correction de bug ; une
+  fonctionnalité livrée en sort à la release qui la livre. `website/index.html` présente Kesh, sans annonce de release,
+  et n'affirme rien que le code de `main` ne confirme ; `website/issues.html` aligné sur les labels GitHub. » Le rappel
+  de `scripts/prepare-release.sh` ajoute « retirer de `website/roadmap.html` les fonctionnalités que vX livre ». `docs/manual/README.md`
   l. 108 : « Brochure marketing : fonctionnalités principales, captures, installation » ; `website/README.md` l. 18 :
   « What comes next (soon, next, later) ».
-- **D9 — Feuille de route du site.** Trois colonnes « Soon », « Next », « Later », une ligne par élément, une phrase
-  chacune, sans numéro, sans date, sans statut. **La liste est celle du Project Lead** (Q4) ; proposition à valider,
-  tirée des fichiers d'epic ouverts : *Soon* — menu et paramètres réorganisés, budgets, factures récurrentes, comptes
-  clients ; *Next* — pièces justificatives, réimputation, totaux du décompte de TVA, manuels en langage clair ; *Later*
-  — première clôture d'exercice tenue dans Kesh, registre des immobilisations, traductions des manuels. Les epics
-  réservés à un contributeur n'y entrent qu'avec l'accord du Project Lead.
+- **D9 — Feuille de route du site** (PL10, Q4 tranchée). Trois colonnes, une par milestone : « Bientôt » (milestone
+  v0.25.0), « Ensuite » (v0.26.0), « Plus tard » (milestone « Plus tard »), sans numéro ni date ; le site étant en
+  anglais, elles s'affichent « Soon », « Next », « Later ». **Source** : les issues de ces trois milestones portant
+  `enhancement` (nouvelle fonctionnalité), lues en lecture seule à l'étape 0 (`gh issue list --milestone … --label
+  enhancement --state open --json title`) ; ni `bug`, ni `known-failure`, ni dette, ni documentation. Une ligne par
+  fonctionnalité, une phrase, sans numéro d'issue ni d'epic, sans statut. Des issues voisines se regroupent en une
+  fonctionnalité. La liste tirée se joint au prompt de la revue, avec le milestone de chaque ligne.
 - **D10 — Aucune donnée réelle** (PL5) : comme D9 de la 77-33, étendu à `plan-comptable.png`.
+- **D12 — Relevé des promesses** (PL9). À l'étape 0, chaque phrase de `website/index.html` et de la brochure qui affirme
+  ce que Kesh fait, garantit ou offre (fonction, norme, conformité, service, partenaire, délai, chiffre) entre dans un
+  tableau `kesh-gate-logs/e77/77-32/promesses.md` : la phrase, son fichier et sa ligne, sa preuve (fichier et ligne du
+  code de `main`, ou section du manuel qui la décrit et qui est elle-même vraie), et son sort (gardée, reformulée,
+  retirée). Une phrase sans preuve sort. Le relevé se refait sur le texte final. Exemples déjà relevés : « partenaire
+  Kesh certifié », « annuaire en ligne », « fiduciaire gérant plusieurs dossiers clients » (retirés) ; « pixel-perfect »,
+  « conforme au Code des obligations », « en moins de 5 minutes », « multi-tenant » (à prouver, sinon retirés).
 - **D11 — Gate.** En boucle : `cargo nextest run -E 'binary(textes_coherents)'` et `make -C docs/manual brochure` (par
   `scripts/mem-guard.sh`). La règle de l'epic demande le gate complet à toute story qui change une garde : même réponse
   qu'à la Q4 de la 77-33.
@@ -183,8 +212,9 @@ de la 77-33.
 
 1. **Site, accueil** : aucun texte de release ; accroche, captures du jeu de la 77-33, fonctionnalités (D2), « Install
    Kesh » (D4), lien vers la brochure (D6) ; plus de « multi-tenant ».
-2. **Site, feuille de route** : seulement ce qui vient, en « Soon », « Next », « Later », sans date, sans numéro d'epic
-   ni de story, sans « Done » ; liste validée par le Project Lead (Q4).
+2. **Site, feuille de route** : seulement les fonctionnalités nouvelles des milestones v0.25.0, v0.26.0 et « Plus
+   tard », en « Bientôt », « Ensuite », « Plus tard » (« Soon », « Next », « Later »), sans date, sans numéro de
+   milestone, d'epic, d'issue ou de story, sans « Done », sans correction de bug (D9).
 3. **Brochure** : plus de section « Feuille de route » ni de liste de releases ; une page avec la capture de l'accueil
    et ses graphiques ; les fonctionnalités principales ; le plan comptable si lisible ; « Installer Kesh » (D4) ;
    `make -C docs/manual brochure` vert ; le PDF produit (hors dépôt) relu, pages et poids notés au Dev Agent Record.
@@ -198,11 +228,17 @@ de la 77-33.
    section « Feuille de route » remise dans la brochure (g) ; image retirée de la brochure (`make brochure` rouge).
    Journal dans `kesh-gate-logs/e77/77-32/`.
 8. **Exactitude** : chaque fonctionnalité citée se rattache à un chapitre du manuel, cité au Dev Agent Record ; rien
-   n'est promis qui ne soit dans `main` ; les promesses de Q5 sont traitées.
+   n'est promis qui ne soit dans `main` ; les promesses sans preuve ont disparu (PL9, AC 11).
 9. **Installation** : la page d'accueil et la brochure disent la même chose que le README de la 77-33 et que le manuel
    d'administration.
 10. **Gate** : `binary(textes_coherents)` vert, `make -C docs/manual brochure` vert, et le gate que Q4 de la 77-33
     retient. Aucun PDF commité.
+11. **Promesses** (PL9, D12) : le tableau des promesses couvre chaque phrase affirmative de `website/index.html` et de
+    la brochure finales ; chacune porte une preuve au code de `main` ou au manuel, ou elle a disparu du texte. La revue
+    tire au hasard au moins dix lignes du tableau et en relit la preuve ; elle cherche aussi une phrase affirmative
+    absente du tableau.
+12. **Version de l'image** (PL11) : la page d'accueil et la brochure conseillent de fixer `gcorbaz/kesh:X.Y.Z` plutôt
+    que `latest`, en une phrase avec sa raison ; le `docker-compose.yml` n'a pas changé.
 
 ## Tasks / Subtasks
 
@@ -248,11 +284,9 @@ de la 77-33.
 ## Questions pour le Project Lead
 
 - **Q1 — Entrée dans `main`** : PR directe vers `main`, après la 77-33, sans attendre la fin de l'Epic 77 ?
-- **Q4 — La liste de la feuille de route** (D9) : quels éléments, dans quel ordre, et les epics des contributeurs (TVA,
-  prestataires de paiement) y figurent-ils ?
-- **Q5 — Promesses de la brochure** : « partenaire Kesh certifié », « annuaire en ligne », « fiduciaire gérant
-  plusieurs dossiers clients » : retirer les deux premières, reformuler la troisième (« une installation par
-  dossier ») ?
+- **Q4 — tranchée le 2026-12-04 au soir** (PL10) : la feuille de route suit les milestones, fonctionnalités nouvelles
+  seulement (D9).
+- **Q5 — tranchée le 2026-12-04 au soir** (PL9) : les promesses sans preuve sortent (D12).
 
 (Les questions Q2 et Q3 — installation sans Docker, forme du lien de la brochure — et le gate sont posés à la 77-33 ;
 cette story suit ses réponses.)
@@ -268,6 +302,9 @@ installation par Docker. La feuille de route du site ne montre plus que ce qui v
 - 2026-12-04, 23 h 30 : le README sort de cette story vers la 77-33, qui passe en premier (décision du Project Lead) ;
   le jeu d'images, G30 et l'extension de G19 partent avec lui ; cette story en dépend. Validation à lancer après celle
   de la 77-33.
+- 2026-12-04 au soir : décisions PL9 à PL11 du Project Lead reportées — promesses sans preuve retirées et relevé
+  exhaustif (D12, AC 11) ; feuille de route alignée sur les milestones, fonctionnalités nouvelles seulement (D8, D9,
+  AC 2 ; Q4 tranchée) ; version de l'image à fixer, compose inchangé (D4, AC 12 ; manuel à la 77-17). Q5 tranchée.
 
 ## Dev Agent Record
 
