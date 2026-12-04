@@ -1,6 +1,6 @@
 # Story 77-33 : README — une vitrine lisible, en images (#1507)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-04 (Opus 5.5), selon `bmad-create-story`, au gabarit des fiches de l'Epic 77, sur les
 décisions du Project Lead du 2026-12-04 (section « Décisions du Project Lead »). **Découpée de la 77-32 (vitrine) le
@@ -276,13 +276,13 @@ périmètre, sans effet ici).
   `kesh-gate-logs/`, jamais un chemin de la station.
 
   **Enrichissement de l'année pour l'accueil (M7 de la P1)** : l'image de l'audit ne donne pas envie (barre négative,
-  mois vides, un poste dominant, une ligne d'arrondi). On prépare, **dans l'instance jetable**, des factures et des
-  charges sur **plusieurs mois** et plusieurs postes de charges, sans autre donnée que des comptes, des montants et des
+  mois vides, un poste dominant, une ligne d'arrondi). On prépare, **dans l'instance jetable**, des écritures de revenus et de
+  charges (`POST /api/v1/journal-entries`, aucune facture ni aucun contact) sur **plusieurs mois** et plusieurs postes de charges, sans autre donnée que des comptes, des montants et des
   dates. **Sur la période montrée, aucun avoir** (les deux avoirs de `peupler.sh` l. 88-91 ne sont pas posés) **et
   aucun arrondi** (`roundTo5Centimes=true`, `peupler.sh` l. 31, produit la ligne « 6940 Différences d'arrondi » : il
   n'est pas posé non plus), donc aucun revenu négatif. La recette (commandes, dates) va au Dev Agent Record.
 
-  **Recadrage** : chaque image est recadrée sur la carte ou le tableau voulu, sans menu, bandeau, en-tête ni pied de
+  **Recadrage** : chaque image est recadrée sur le cadre défini ci-dessous, sans menu, bandeau, en-tête ni pied de
   page. Mesures (poids, largeur) au Dev Agent Record. **Cadre de chaque capture (L3)** :
   - `plan-comptable.png` : la page entière fait 1440 × 3776 px (86 comptes), trop haute et trop lourde ; le cadre va de
     la ligne « 1 Actifs » jusqu'aux environs du compte 2300 (environ une demi-hauteur), `-colors 256` si le poids
@@ -442,7 +442,7 @@ périmètre, sans effet ici).
    entrée au tableau en tête de `textes_coherents.rs`.
 9. Mutations, chacune rouge puis verte, fichier restauré et *touché* : image citée absente (G30 a) ; image non citée
    (b) ; image de 204 801 octets ou de 1601 px (c) ; image citée par `<img src="…">` et absente du dossier (G30 a, forme
-   `<img>`) ; README ne citant que deux images (positif ≥ 3) ; fichier non PNG dans le dossier (signature) ; `## Feuille de route` remis (d) ; `## Ce que fait Kesh` retiré (positif de G2, G5, G7) ; version de l'URL
+   `<img>`) ; README ne citant que deux images, la troisième retirée aussi du dossier (positif ≥ 3) ; fichier non PNG placé dans le dossier **et cité** (signature) ; dossier absent (panique) ; en-tête `IHDR` altéré dans une image citée (signature) ; `## Feuille de route` remis (d) ; `## Ce que fait Kesh` retiré (positif de G2, G5, G7) ; version de l'URL
    `raw.githubusercontent.com` du README différente de `\keshVersion` (G19) ; `#123` nu au README (G7) ; README réduit
    à 100 lignes (G25) ; **liens de manuel retirés du README (G29 rouge, M1) : conditionnelle à l'ordre d'entrée avec la
    77-0** (G29 n'existe pas dans `main` ; la mutation se joue après le rebase ou à la résolution du rebase de la 77-0,
@@ -536,6 +536,7 @@ Réponses **provisoires de l'orchestrateur** (PL10), à confirmer par Guy au mat
   (routes d'onboarding et modèle `docker run`) appliqués. Le décompte est celui du rapport
   `kesh-gate-logs/e77/77-33/validation-P3.md`, non recompté ici.
 - 2026-12-05 : validation P4 (Sonnet) 0/0/0/6, LOW corrigés en un lot ; passe ciblée à suivre.
+- 2026-12-05 : passe ciblée P5 (Haiku, diff de `7ec009378`) 0/0/0/4, LOW de texte corrigés par l'orchestrateur et vérifiés par grep (cadre « défini ci-dessous », écritures au lieu de factures, mutations de G30 isolées et complétées : dossier absent, `IHDR`). **Validation terminée**, statut `ready-for-dev`. Tendance : P1 Opus 0/1/7/12, P2 Sonnet 0/1/6/7, P3 Opus 0/0/5/7, P4 Sonnet 0/0/0/6, P5 ciblée Haiku 0/0/0/4. Deux recyclages (données réelles), résolus par la variante simple PL14 approuvée par le Project Lead.
 
 ## Dev Agent Record
 
