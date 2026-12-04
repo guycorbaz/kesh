@@ -206,6 +206,16 @@ Pour prouver qu'une classe de défauts est fermée, inventorier **l'ensemble clo
 - Après un patch de remédiation et avant la passe suivante, **greper le symptôme corrigé sur tout le dépôt** (code, fiches, doc-comments, tests, i18n des quatre locales, fallbacks Svelte, manuels) et traiter tous les sites dans le même patch.
 - **Greper la valeur, pas la formulation** : pour un nombre, une version ou un identifiant, le jeton (`\b25\b`, `\b0\.8\.0\b`). Un grep vide sur un symptôme qu'on vient de corriger éveille le soupçon.
 
+### Les cas rares s'écrivent, ils ne se codent pas
+
+Décision de Guy du 2026-12-04 :
+- Un finding qui porte sur un cas rare **qui ne fausse ni les comptes ni les données** ne se code pas. Il s'écrit au manuel, en une phrase, ou se déclare comme angle mort assumé dans la fiche. Exemples : collisions dans une même minute, heure en double au changement d'heure, renommage d'une société.
+- Ce qui protège les données se code toujours : la purge, le démarrage, les écrasements.
+- Si un cas rare devient réellement gênant à l'usage, on le traite à ce moment-là, par une issue.
+- **Au premier recyclage d'une fiche**, c'est-à-dire un défaut né du correctif précédent, on propose au Project Lead la variante la plus simple : un refus plutôt qu'une fusion, un geste explicite plutôt qu'un automatisme, deux dialogues séparés plutôt qu'un formulaire mixte. On ne l'enchaîne pas sur d'autres passes.
+
+*Motif : la validation adversariale trouve chaque cas limite ; coder chacun alourdit le code et empêche les boucles de converger.*
+
 ### Recompter
 
 - Tout **décompte** écrit dans un Change Log, un Dev Agent Record ou un rapport de passe se **recompte depuis la source**, avec son **périmètre** (de quelle borne à quelle borne). Un total est cohérent avec sa ventilation.
