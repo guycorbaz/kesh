@@ -25,7 +25,7 @@
 
 import Big from 'big.js';
 import { isValidAmount, parseAmount, type AmountFormatOptions } from '$lib/features/journal-entries/balance';
-import type { ManualStatementBody, ManualStatementLineBody } from './bank-import.types';
+import type { BankImportResponse, ManualStatementBody, ManualStatementLineBody } from './bank-import.types';
 
 /** Nombre maximal de lignes d'un relevé saisi (C-v016-2-3). */
 export const MANUAL_MAX_LINES = 500;
@@ -360,8 +360,13 @@ export type ManualErrorView =
 	| { kind: 'rows'; rows: number[]; message: string }
 	/** `400 VALIDATION_ERROR` sans `field` : corps rejeté (trop volumineux ou illisible). */
 	| { kind: 'rejected' }
-	/** Relevé identique : clé propre de l'écran, non le message « fichier » du serveur. */
-	| { kind: 'duplicate-file' }
+	/**
+	 * Relevé identique : clé propre de l'écran, non le message « fichier » du serveur.
+	 * `existingImportId` : l'import existant (`details.existingImportId` du refus), `null` si
+	 * le serveur ne l'a pas donné (Story 75-4, D7 : la ligne « après une réponse perdue »
+	 * s'affiche alors sans lien).
+	 */
+	| { kind: 'duplicate-file'; existingImportId: number | null }
 	/** Tout autre refus du serveur : son message, traduit par le serveur. */
 	| { kind: 'message'; message: string }
 	/** Une erreur qui n'est pas une réponse du serveur. */
@@ -380,6 +385,29 @@ function isApiErrorLike(e: unknown): e is ApiErrorLike {
 		e !== null &&
 		typeof (e as ApiErrorLike).code === 'string' &&
 		typeof (e as ApiErrorLike).status === 'number'
+	);
+}
+
+/**
+ * Story 75-4 (#1366) — après une réponse perdue à l'enregistrement, les relevés du compte
+ * (relus par `listBankImports`) que **le corps envoyé** peut avoir créés : même compte, même
+ * début **et** même fin de période, et, si le corps porte un numéro de relevé, le même
+ * numéro (`body.statementNumber` est déjà normalisé par `buildManualStatementBody` : `trim`,
+ * `null` si vide ; aucune normalisation recopiée ici).
+ *
+ * Une **proposition** : l'écran l'affiche, il n'en tire aucune écriture ni aucune case
+ * cochée. L'ordre reçu (du plus récent au plus ancien) est conservé.
+ */
+export function matchingStatements(
+	items: readonly BankImportResponse[],
+	body: ManualStatementBody,
+): BankImportResponse[] {
+	return items.filter(
+		(i) =>
+			i.bankAccountId === body.bankAccountId &&
+			i.periodFrom === body.periodFrom &&
+			i.periodTo === body.periodTo &&
+			(body.statementNumber === null || i.statementId === body.statementNumber),
 	);
 }
 
@@ -403,7 +431,10 @@ export function describeManualError(err: unknown, rowMap: readonly number[]): Ma
 			return { kind: 'rows', rows: rows ?? [], message: err.message };
 		}
 		case 'BANK_IMPORT_DUPLICATE_FILE':
-			return { kind: 'duplicate-file' };
+			return {
+				kind: 'duplicate-file',
+				existingImportId: typeof d.existingImportId === 'number' ? d.existingImportId : null,
+			};
 		case 'VALIDATION_ERROR':
 			return d.field === undefined ? { kind: 'rejected' } : { kind: 'message', message: err.message };
 		default:

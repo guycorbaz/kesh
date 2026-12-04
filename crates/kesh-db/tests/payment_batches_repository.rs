@@ -414,6 +414,179 @@ async fn generate_pain001_xml_is_well_formed(pool: MySqlPool) {
 }
 
 // ===========================================================================
+// Story 75-1 (#1441, #822) — montants du fichier et total du lot au centime
+// ===========================================================================
+
+/// Un lot de deux factures d'avant la 0.17.0, à `100.0050` et `200.0050` : créées au
+/// centime (la saisie refuse un total sous le centime), puis leur total forgé en base
+/// avant `create_batch`, qui lit `supplier_invoices.total_amount`. Rend l'id du lot et
+/// son total enregistré.
+async fn lot_a_demi_centimes(pool: &MySqlPool, ctx: &Ctx) -> (i64, Decimal) {
+    let inv1 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("F1"), dec!(100.00)).await;
+    let inv2 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("F2"), dec!(200.00)).await;
+    for (id, total) in [(inv1, dec!(100.0050)), (inv2, dec!(200.0050))] {
+        sqlx::query("UPDATE supplier_invoices SET total_amount = ? WHERE id = ?")
+            .bind(total)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    let batch = payment_batches::create_batch(
+        pool,
+        new_batch(ctx, vec![inv1, inv2]),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .unwrap()
+    .batch
+    .expect("lot créé")
+    .batch;
+    (batch.id, batch.total_amount)
+}
+
+/// AC 9 et 11 (#1441, #822, D6) — chaque montant du fichier est arrondi loin de zéro,
+/// le `CtrlSum` est leur somme (`300.02`, non l'arrondi `300.01` de la somme brute
+/// `300.0100`), et le total d'un lot neuf est ce même `CtrlSum`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn generate_pain001_xml_arrondit_les_montants_a_quatre_decimales(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (batch_id, total) = lot_a_demi_centimes(&pool, &ctx).await;
+
+    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
+        .await
+        .unwrap();
+    assert!(
+        xml.contains("<InstdAmt Ccy=\"CHF\">100.01</InstdAmt>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<InstdAmt Ccy=\"CHF\">200.01</InstdAmt>"),
+        "{xml}"
+    );
+    assert_eq!(
+        xml.matches("<CtrlSum>300.02</CtrlSum>").count(),
+        2,
+        "CtrlSum au GrpHdr et au PmtInf : {xml}"
+    );
+    assert_eq!(
+        total,
+        dec!(300.02),
+        "total du lot neuf = CtrlSum du fichier"
+    );
+}
+
+/// AC 11 (D4, D6) — un lot créé avant la mise à jour garde son total enregistré (la
+/// somme brute) ; seul le fichier régénéré suit la règle.
+#[sqlx::test(migrations = "./test-schema")]
+async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (batch_id, _) = lot_a_demi_centimes(&pool, &ctx).await;
+    sqlx::query("UPDATE payment_batches SET total_amount = 300.0100 WHERE id = ?")
+        .bind(batch_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
+        .await
+        .unwrap();
+    assert_eq!(xml.matches("<CtrlSum>300.02</CtrlSum>").count(), 2, "{xml}");
+    let lot = payment_batches::get(&pool, ctx.seeded.company_id, batch_id)
+        .await
+        .unwrap()
+        .expect("lot");
+    assert_eq!(lot.batch.total_amount, dec!(300.0100), "total non réécrit");
+    assert_eq!(lot.batch.total_amount.to_string(), "300.0100");
+}
+
+/// Les lignes du lot gardent le montant **brut** de la facture (que le fichier arrondit) :
+/// `payment_batch_items.amount` n'est pas le montant du fichier. Rougit si l'INSERT des
+/// lignes écrit `instructed_amount(acc.amount)`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn les_lignes_du_lot_gardent_le_montant_brut(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (batch_id, _) = lot_a_demi_centimes(&pool, &ctx).await;
+    let lot = payment_batches::get(&pool, ctx.seeded.company_id, batch_id)
+        .await
+        .unwrap()
+        .expect("lot");
+    let mut montants: Vec<String> = lot.items.iter().map(|i| i.amount.to_string()).collect();
+    montants.sort();
+    assert_eq!(montants, vec!["100.0050", "200.0050"]);
+}
+
+/// D1, AC 1 (#1441) — **parité avec l'écran**. `kesh-payment`, sans dépendance
+/// interne, réécrit la règle d'arrondi ; ce test la compare à celle de l'écran
+/// (`kesh-core`) : la valeur (`==`), le texte et le signe d'un zéro (`to_string()`,
+/// `is_sign_negative()`, que `==` ne distingue pas), puis le **texte** que le fichier
+/// écrit, relu dans le XML, contre `format_two_decimals`. Si la règle de l'écran
+/// change, ce test rougit.
+#[test]
+fn le_montant_du_fichier_est_celui_de_l_ecran() {
+    use kesh_core::types::{format_two_decimals, round_for_display};
+    use kesh_payment::pain001::{
+        CreditorAccount, Pain001Batch, Pain001Tx, PaymentReference, generate_pain001,
+        instructed_amount,
+    };
+
+    let montants = [
+        dec!(10.005),
+        dec!(10.015),
+        dec!(10.025),
+        dec!(0.005),
+        dec!(1081.00),
+        dec!(500.5),
+        dec!(9.994),
+        dec!(9.995),
+        dec!(100.0050),
+        dec!(200.0050),
+        dec!(0.004),
+        dec!(-0.004),
+        dec!(-0.0049),
+        dec!(-10.005),
+        dec!(-10.015),
+        dec!(-10.025),
+        dec!(-9.995),
+        dec!(0),
+    ];
+    for x in montants {
+        let fichier = instructed_amount(x);
+        let ecran = round_for_display(x);
+        assert_eq!(fichier, ecran, "valeur de {x}");
+        assert_eq!(fichier.to_string(), ecran.to_string(), "texte de {x}");
+        assert_eq!(
+            fichier.is_sign_negative(),
+            ecran.is_sign_negative(),
+            "signe de {x}"
+        );
+
+        let xml = generate_pain001(&Pain001Batch {
+            msg_id: "MSG-PARITE".into(),
+            payment_info_id: "PMT-PARITE".into(),
+            creation_dt: d(2026, 7, 1).and_hms_opt(9, 0, 0).unwrap(),
+            initiating_party: "Demo PME SA".into(),
+            debtor_name: "Demo PME SA".into(),
+            debtor_iban: "CH9300762011623852957".into(),
+            requested_execution_date: d(2026, 7, 5),
+            transactions: vec![Pain001Tx {
+                end_to_end_id: "PAY-PARITE".into(),
+                amount: x,
+                creditor_name: "Fournisseur".into(),
+                creditor_account: CreditorAccount::Iban(IBAN_A.into()),
+                reference: PaymentReference::Unstructured(String::new()),
+            }],
+        })
+        .unwrap();
+        // Balayage de texte : ce qui suit `<InstdAmt Ccy="CHF">`, jusqu'à `<`.
+        let ouverture = "<InstdAmt Ccy=\"CHF\">";
+        let debut = xml.find(ouverture).expect("InstdAmt") + ouverture.len();
+        let texte = &xml[debut..debut + xml[debut..].find('<').unwrap()];
+        assert_eq!(texte, format_two_decimals(x), "InstdAmt écrit pour {x}");
+    }
+}
+
+// ===========================================================================
 // Story 25-3-a-2 (#414) — annuler le règlement d'une facture payée par lot
 // ===========================================================================
 

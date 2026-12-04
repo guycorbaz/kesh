@@ -12,9 +12,12 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
+// Story 73-1b (#1356) : `vi.fn` pour compter la relecture de la liste et l'envoi.
+const createPaymentBatchMock = vi.fn();
+const listPaymentBatchesMock = vi.fn();
 vi.mock('$lib/features/payment-batches/payment-batches.api', () => ({
-	createPaymentBatch: vi.fn(),
-	listPaymentBatches: () => Promise.resolve({ items: [], total: 0 }),
+	createPaymentBatch: (b: unknown) => createPaymentBatchMock(b),
+	listPaymentBatches: (q: unknown) => listPaymentBatchesMock(q),
 }));
 const listSupplierInvoicesMock = vi.fn();
 vi.mock('$lib/features/supplier-invoices/supplier-invoices.api', () => ({
@@ -34,6 +37,7 @@ describe('page des lots de virements — date d’exécution locale (#889)', () 
 	pinClock();
 	beforeEach(() => {
 		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
 		listBankAccountsMock.mockResolvedValue([]);
 		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
 	});
@@ -77,6 +81,7 @@ function compte(id: number, description: string | null): BankAccountSummary {
 describe('page des lots de virements — compte source (Story 26-2b, D4)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
 		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel'), compte(2, null)]);
 		listSupplierInvoicesMock.mockResolvedValue({ items: [], total: 0 });
 	});
@@ -173,6 +178,7 @@ describe('page des lots de virements — factures proposées (Story v017-4b, AC-
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
 		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel')]);
 	});
 
@@ -235,6 +241,7 @@ describe('page des lots de virements — toutes les factures validées (#888)', 
 
 	beforeEach(() => {
 		vi.clearAllMocks();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
 		listSupplierInvoicesMock.mockReset();
 		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel')]);
 	});
@@ -270,5 +277,119 @@ describe('page des lots de virements — toutes les factures validées (#888)', 
 		const form = await findByTestId('payment-batch-form');
 		expect(form.textContent).toContain('Aucune facture fournisseur validée à payer.');
 		expect(listSupplierInvoicesMock).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Story 73-1b (#1356, AC6, AC7, AC7bis) — l'envoi d'un lot ne part qu'une fois, et une
+// réponse perdue fige l'écran : liste relue, avis, aucun renvoi avant « J'ai vérifié… ».
+describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', () => {
+	function facture(id: number) {
+		return {
+			id,
+			contactId: 1,
+			contactName: `Fournisseur ${id}`,
+			supplierInvoiceNumber: `FF-${id}`,
+			status: 'open' as const,
+			invoiceDate: '2026-05-10',
+			dueDate: null,
+			totalAmount: '100.00',
+		};
+	}
+	const RESULT = { batch: { id: 9 }, failed: [] };
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		createPaymentBatchMock.mockReset();
+		listPaymentBatchesMock.mockReset();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
+		listSupplierInvoicesMock.mockReset();
+		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(1), facture(2)], total: 2 });
+		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel')]);
+	});
+
+	/** Ouvre le formulaire, choisit le compte, la date et la facture 1. */
+	async function remplir() {
+		const utils = render(Page);
+		await fireEvent.click(await utils.findByTestId('payment-batch-new'));
+		const form = await utils.findByTestId('payment-batch-form');
+		const [box] = await utils.findAllByTestId('payment-batch-invoice-checkbox');
+		const select = form.querySelector('select') as HTMLSelectElement;
+		const date = form.querySelector('input[type="date"]') as HTMLInputElement;
+		await fireEvent.change(select, { target: { value: '1' } });
+		await fireEvent.input(date, { target: { value: '2026-06-30' } });
+		await fireEvent.click(box);
+		return { ...utils, form, box: box as HTMLInputElement, select, date };
+	}
+	const soumettre = (form: HTMLElement) =>
+		form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+	const perdue = { code: 'NETWORK_ERROR', status: 0, message: 'réseau' };
+
+	it('AC6 — deux soumissions dans le même tour : une seule requête', async () => {
+		createPaymentBatchMock.mockReturnValue(new Promise(() => {}));
+		const { form } = await remplir();
+		soumettre(form);
+		soumettre(form);
+		expect(createPaymentBatchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('AC7 — issue inconnue : figé, liste relue, avis, aucun renvoi ; la reprise garde la saisie', async () => {
+		createPaymentBatchMock.mockRejectedValueOnce(perdue);
+		const { form, box, select, date, findByTestId, queryByTestId } = await remplir();
+		const lecturesAvant = listPaymentBatchesMock.mock.calls.length;
+		soumettre(form);
+		const avis = await findByTestId('payment-batch-unknown-outcome');
+		expect(avis.textContent).toContain('Le lot a peut-être été créé');
+		await vi.waitFor(() =>
+			expect(listPaymentBatchesMock.mock.calls.length).toBe(lecturesAvant + 1),
+		);
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
+		// L'avis et la reprise sont HORS du fieldset (un fieldset désactivé rendrait la reprise inerte).
+		expect(form.querySelector('fieldset')?.contains(avis)).toBe(false);
+		// Aucun renvoi tant que la reprise n'est pas cliquée.
+		soumettre(form);
+		expect(createPaymentBatchMock).toHaveBeenCalledTimes(1);
+
+		const reprise = await findByTestId('payment-batch-resume-entry');
+		expect((reprise as HTMLButtonElement).disabled).toBe(false);
+		await fireEvent.click(reprise);
+		expect(queryByTestId('payment-batch-unknown-outcome')).toBeNull();
+		expect(createPaymentBatchMock).toHaveBeenCalledTimes(1);
+		expect(box.checked).toBe(true);
+		expect(select.value).toBe('1');
+		expect(date.value).toBe('2026-06-30');
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+	});
+
+	it('refus 4xx lisible : erreur ordinaire, formulaire modifiable', async () => {
+		createPaymentBatchMock.mockRejectedValueOnce({ code: 'VALIDATION', status: 400, message: 'refusé' });
+		const { form, findByTestId, queryByTestId } = await remplir();
+		soumettre(form);
+		expect((await findByTestId('payment-batch-form-error')).textContent).toContain('refusé');
+		expect(queryByTestId('payment-batch-unknown-outcome')).toBeNull();
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+		expect((await findByTestId('payment-batch-submit') as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	it('AC7bis — lot créé, relecture en échec : pas figé, résultat affiché', async () => {
+		createPaymentBatchMock.mockResolvedValueOnce(RESULT);
+		const { form, findByTestId, queryByTestId } = await remplir();
+		listPaymentBatchesMock.mockRejectedValueOnce({ code: 'INTERNAL', status: 500, message: 'panne' });
+		soumettre(form);
+		await findByTestId('payment-batch-result');
+		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(1));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(queryByTestId('payment-batch-unknown-outcome')).toBeNull();
+		expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(false);
+	});
+
+	it('figé, relecture en échec : avis gardé, aucun rejet non géré', async () => {
+		createPaymentBatchMock.mockRejectedValueOnce(perdue);
+		const { form, findByTestId } = await remplir();
+		listPaymentBatchesMock.mockRejectedValueOnce({ code: 'NETWORK_ERROR', status: 0, message: 'réseau' });
+		soumettre(form);
+		await findByTestId('payment-batch-unknown-outcome');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(await findByTestId('payment-batch-unknown-outcome')).toBeTruthy();
+		expect(await findByTestId('payment-batch-resume-entry')).toBeTruthy();
 	});
 });

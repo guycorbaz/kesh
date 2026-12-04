@@ -196,6 +196,97 @@ test('un Comptable saisit un relevé de trois lignes, le rapproche et le retrouv
 	await expect(row.getByTestId('audit-log-row-action')).toHaveText(label);
 });
 
+/** Second IBAN synthétique valide, pour la story 75-4 (aucun relevé des autres tests). */
+const IBAN_C = 'CH3808888123456789012';
+/** Troisième, pour la recette visuelle de la story 75-4. */
+const IBAN_D = 'CH1300762999055504401';
+const URL_CREATION = '**/api/v1/bank-imports/manual';
+/** La liste des relevés d'un compte (`GET /api/v1/bank-imports?…`), lue par la relecture. */
+const URL_LISTE = /\/api\/v1\/bank-imports\?/;
+
+/** Les relevés du compte, tels que la liste de `/bank-import` les lit (plus récent d'abord). */
+async function relevesDuCompte(page: Page, bankAccountId: number): Promise<{ id: number }[]> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.get(`/api/v1/bank-imports?bankAccountId=${bankAccountId}&limit=20`);
+		expect(res.ok()).toBeTruthy();
+		return ((await res.json()) as { items: { id: number }[] }).items;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/**
+ * Story 75-4 (#1366) — la réponse à l'enregistrement se perd : la requête part au serveur
+ * (`route.fetch()` : le relevé est écrit), la réponse est coupée (`route.abort()`). Un seul
+ * parcours en E2E ; le détail des états est en Vitest (`ManualStatementForm.test.ts`).
+ */
+test('75-4 — réponse perdue à l’enregistrement : avis, relevé trouvé à la relecture, reprise, relevé identique signalé', async ({
+	page,
+}) => {
+	const comptable = await createUser(page, 'Comptable');
+	await login(page, comptable, USER_PASSWORD);
+	const today = todayInZurich();
+	const bankAccountId = await wiredBankAccountViaApi(page, IBAN_C);
+	await page.goto('/bank-import/manual');
+	await remplir(page, {
+		bankAccountId,
+		from: dayBefore(today),
+		to: today,
+		opening: '1000',
+		closing: '1867.90',
+		lignes: troisLignes(today),
+	});
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+
+	// La réponse se perd, le relevé est écrit.
+	let envois = 0;
+	await page.route(URL_CREATION, async (route) => {
+		if (route.request().method() !== 'POST') return route.continue();
+		envois++;
+		await route.fetch();
+		await route.abort('connectionreset');
+	});
+	await page.getByTestId('bank-import-manual-save').click();
+
+	// L'avis, sans erreur ordinaire ; le formulaire figé ; la relecture trouve le relevé créé.
+	await expect(page.getByTestId('bank-import-manual-unknown-outcome')).toBeVisible();
+	await expect(page.getByTestId('bank-import-manual-error')).toHaveCount(0);
+	await expect(page.getByTestId('bank-import-manual-save')).toBeDisabled();
+	await expect(page.getByTestId('bank-import-manual-verify')).toBeDisabled();
+	const releves = await relevesDuCompte(page, bankAccountId);
+	expect(releves).toHaveLength(1);
+	const importId = releves[0].id;
+	await expect(page.getByTestId('bank-import-manual-found-link')).toHaveAttribute(
+		'href',
+		`/bank-import/${importId}`,
+	);
+	expect(envois).toBe(1);
+
+	// La reprise : valeurs gardées, aperçu retiré, « Enregistrer » inactif jusqu'à la vérification.
+	await page.unroute(URL_CREATION);
+	await page.getByTestId('bank-import-manual-resume').click();
+	await expect(page.getByTestId('bank-import-manual-unknown-outcome')).toHaveCount(0);
+	await expect(page.getByTestId('bank-import-manual-period-from')).toHaveValue(dayBefore(today));
+	await expect(page.getByTestId('bank-import-manual-save')).toBeDisabled();
+	await expect(page.getByTestId('bank-import-manual-block-reason')).toHaveAttribute('data-reason', 'preview');
+
+	// La nouvelle vérification signale le relevé identique, et la ligne D7 nomme le sien.
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-warning-duplicate-file')).toBeVisible();
+	await expect(page.getByTestId('bank-import-manual-resumed-duplicate')).toBeVisible();
+	await expect(page.getByTestId('bank-import-manual-resumed-duplicate-link')).toHaveAttribute(
+		'href',
+		`/bank-import/${importId}`,
+	);
+	await expect(page.getByTestId('bank-import-manual-confirm-duplicate-file')).not.toBeChecked();
+	await expect(page.getByTestId('bank-import-manual-save')).toBeDisabled();
+
+	// Rien n'a été écrit une seconde fois.
+	expect(await relevesDuCompte(page, bankAccountId)).toHaveLength(1);
+});
+
 test('un utilisateur Consultation ne voit pas le lien, et /bank-import/manual le renvoie', async ({ page }) => {
 	const lecteur = await createUser(page, 'Consultation');
 	await login(page, lecteur, USER_PASSWORD);
@@ -410,4 +501,144 @@ test('recette visuelle de la saisie d’un relevé (AC-25)', async ({ page }, te
 	await page.goto('/bank-import');
 	await expect(page.getByTestId('bank-import-list')).toBeVisible();
 	await capture(page, testInfo, '20-consultation-sans-lien');
+});
+
+// ---------------------------------------------------------------------------
+// Recette visuelle de la story 75-4 (#1366, AC9) — seulement si KESH_E2E_CAPTURES_DIR est posé
+// ---------------------------------------------------------------------------
+
+/** Coupe la réponse de la création : le relevé est écrit (`ecrire`) ou non, le client n'en sait rien. */
+async function perdreLaReponse(page: Page, ecrire: boolean): Promise<void> {
+	await page.route(URL_CREATION, async (route) => {
+		if (route.request().method() !== 'POST') return route.continue();
+		if (ecrire) await route.fetch();
+		await route.abort('connectionreset');
+	});
+}
+
+/** Ouvre la saisie et remplit un relevé d'un jour, une ligne de crédit (`montant`), jusqu'à l'aperçu réussi. */
+async function releveDUnJour(
+	page: Page,
+	compte: number,
+	jour: string,
+	opening: number,
+	montant: number,
+): Promise<void> {
+	await page.goto('/bank-import/manual');
+	await remplir(page, {
+		bankAccountId: compte,
+		from: jour,
+		to: jour,
+		opening: opening.toFixed(2),
+		closing: (opening + montant).toFixed(2),
+		lignes: [{ date: jour, details: `Recette ${jour}`, credit: montant.toFixed(2) }],
+	});
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+}
+
+test('recette visuelle de la réponse perdue (75-4, AC9)', async ({ page }, testInfo) => {
+	test.skip(!process.env.KESH_E2E_CAPTURES_DIR, 'captures seulement (KESH_E2E_CAPTURES_DIR)');
+	test.setTimeout(240_000);
+	await page.setViewportSize({ width: 1400, height: 1000 });
+	const comptable = await createUser(page, 'Comptable');
+	await login(page, comptable, USER_PASSWORD);
+	const today = todayInZurich();
+	const jour = (k: number) => ajouterJoursIso(today, -k);
+	const compte = await wiredBankAccountViaApi(page, IBAN_D);
+	const notice = page.getByTestId('bank-import-manual-unknown-outcome');
+
+	// (2) et (4) — aucun relevé trouvé (rien n'a été écrit), puis la reprise.
+	await releveDUnJour(page, compte, jour(8), 0, 10);
+	await perdreLaReponse(page, false);
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(notice).toContainText('peut-être été enregistré');
+	await expect(page.getByTestId('bank-import-manual-not-found')).toContainText('apparaît encore');
+	await capture(page, testInfo, '75-4-02-aucun-releve-trouve');
+	await page.getByTestId('bank-import-manual-resume').click();
+	await expect(notice).toHaveCount(0);
+	await expect(page.getByTestId('bank-import-manual-block-reason')).toHaveAttribute('data-reason', 'preview');
+	await capture(page, testInfo, '75-4-04-apres-la-reprise');
+	await page.unroute(URL_CREATION);
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page).toHaveURL(/\/bank-import$/);
+
+	// (3) — la relecture échoue.
+	await releveDUnJour(page, compte, jour(7), 10, 10);
+	await perdreLaReponse(page, false);
+	await page.route(URL_LISTE, (route) =>
+		route.request().method() === 'GET' ? route.abort('connectionreset') : route.continue(),
+	);
+	await page.getByTestId('bank-import-manual-save').click();
+	// Le client rejoue une lecture coupée (délais de 0,3 + 1 + 3 + 10 s, `api-client.ts`) avant de rendre l'échec.
+	await expect(page.getByTestId('bank-import-manual-reread-failed')).toContainText('n’a pas pu être relue', {
+		timeout: 30_000,
+	});
+	await capture(page, testInfo, '75-4-03-relecture-en-echec');
+	await page.unroute(URL_LISTE);
+	await page.unroute(URL_CREATION);
+
+	// (1) et (5) — le relevé est écrit : la relecture le trouve ; reprise, nouvelle vérification.
+	await releveDUnJour(page, compte, jour(6), 10, 10);
+	await perdreLaReponse(page, true);
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page.getByTestId('bank-import-manual-found-link')).toHaveCount(1);
+	await expect(page.getByTestId('bank-import-manual-found')).toContainText('porte déjà la même période');
+	await capture(page, testInfo, '75-4-01-avis-releve-trouve');
+	await page.unroute(URL_CREATION);
+	await page.getByTestId('bank-import-manual-resume').click();
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-resumed-duplicate-link')).toBeVisible();
+	await capture(page, testInfo, '75-4-05-releve-identique-et-ligne');
+
+	// (6) — le refus 422 de doublon à l'enregistrement, après une reprise : la vérification est
+	// servie sans avertissement (`route`), l'enregistrement est refusé par le vrai serveur.
+	await page.goto('/bank-import/manual');
+	await remplir(page, {
+		bankAccountId: compte,
+		from: jour(6),
+		to: jour(6),
+		opening: '10.00',
+		closing: '20.00',
+		lignes: [{ date: jour(6), details: `Recette ${jour(6)}`, credit: '10.00' }],
+	});
+	await page.route('**/api/v1/bank-imports/manual/preview', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				totalCredits: '10.00',
+				totalDebits: '0.00',
+				computedClosingBalance: '20.00',
+				transactionCount: 1,
+				warnings: { duplicateFile: null, duplicateLines: [], openingBalanceGap: null, overlappingStatements: [] },
+			}),
+		}),
+	);
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await perdreLaReponse(page, false);
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(notice).toBeVisible();
+	await page.unroute(URL_CREATION);
+	await page.getByTestId('bank-import-manual-resume').click();
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page.getByTestId('bank-import-manual-error')).toBeVisible();
+	await expect(page.getByTestId('bank-import-manual-resumed-duplicate')).toBeVisible();
+	await capture(page, testInfo, '75-4-06-refus-doublon-apres-reprise');
+	await page.unroute('**/api/v1/bank-imports/manual/preview');
+
+	// (7) — deux relevés couvrent la période : un écrit normalement, un second dont la réponse se perd.
+	await releveDUnJour(page, compte, jour(5), 20, 10);
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page).toHaveURL(/\/bank-import$/);
+	await releveDUnJour(page, compte, jour(5), 20, 5);
+	await perdreLaReponse(page, true);
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page.getByTestId('bank-import-manual-found-link')).toHaveCount(2);
+	await capture(page, testInfo, '75-4-07-deux-releves-trouves');
 });

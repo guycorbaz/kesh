@@ -72,9 +72,18 @@ const ATTENDU: Record<string, { n: number; motif: string }> = {
 	'routes/(app)/bank-accounts/+page.svelte': {
 		// Story 34-11a2 : 3 → 5, les payloads d'une carte (création, `PUT`) en
 		// plus de ceux d'un compte bancaire. Story 38-11d : 5 → 7, les payloads
-		// d'un compte PayPal (création, `PUT`).
-		n: 7,
+		// d'un compte PayPal (création, `PUT`). Story 73-1a : 7 → 10, le conflit de
+		// version de la modification (`formSource`, `adoptStoredField` : lecture
+		// et reprise du champ du formulaire ; jamais un affichage) ; `openEditFull`
+		// passe par `adoptStoredField` (revue P1, L-6 : 11 → 10).
+		n: 10,
 		motif: 'E1 — préremplissage et payloads du formulaire (saisie, pas affichage)',
+	},
+	// Story 73-1a (#984) : la source de la règle du conflit de version porte le champ du formulaire.
+	'lib/features/bank-accounts/bank-account-conflict.ts': {
+		n: 6,
+		motif:
+			'E1 — valeurs du formulaire de modification comparées au compte relu (saisie, pas affichage : l’écran ne montre le nom de la banque que par `bankAccountName`)',
 	},
 	'routes/onboarding/+page.svelte': {
 		n: 5,

@@ -16,6 +16,7 @@ import {
 	isBlankLine,
 	lineFaults,
 	manualSnapshotKey,
+	matchingStatements,
 	saveBlockReason,
 	screenRowOf,
 	screenRowsOf,
@@ -392,7 +393,27 @@ describe('describeManualError — les autres refus (AC-22)', () => {
 				{ status: 422, code: 'BANK_IMPORT_DUPLICATE_FILE', message: 'Ce fichier a déjà été importé.' },
 				[0],
 			),
-		).toEqual({ kind: 'duplicate-file' });
+		).toEqual({ kind: 'duplicate-file', existingImportId: null });
+	});
+
+	it('75-4 (D7) — le relevé identique porte l’identifiant de l’import existant, `null` sinon', () => {
+		expect(
+			describeManualError(
+				{
+					status: 422,
+					code: 'BANK_IMPORT_DUPLICATE_FILE',
+					message: 'x',
+					details: { existingImportId: 42, existingFilename: 'f' },
+				},
+				[0],
+			),
+		).toEqual({ kind: 'duplicate-file', existingImportId: 42 });
+		expect(
+			describeManualError(
+				{ status: 422, code: 'BANK_IMPORT_DUPLICATE_FILE', message: 'x', details: { existingImportId: '42' } },
+				[0],
+			),
+		).toEqual({ kind: 'duplicate-file', existingImportId: null });
 	});
 
 	it('les autres refus du serveur gardent leur message traduit', () => {
@@ -413,5 +434,72 @@ describe('describeManualError — les autres refus (AC-22)', () => {
 				[0, 1],
 			),
 		).toEqual({ kind: 'message', message });
+	});
+});
+
+// Story 75-4 (#1366, T9) — la relecture propose, elle ne tranche pas : les relevés du
+// compte qui couvrent la même période (et portent le même numéro si le corps en a un).
+describe('matchingStatements (75-4, T9)', () => {
+	const stmt = (o: Record<string, unknown> = {}) =>
+		({
+			id: 1,
+			bankAccountId: 3,
+			filename: 'f',
+			fileHash: 'h',
+			sourceFormat: 'manual',
+			statementId: null,
+			periodFrom: '2026-09-01',
+			periodTo: '2026-09-30',
+			openingBalance: null,
+			closingBalance: null,
+			transactionCount: 2,
+			importedAt: '2026-10-01T10:00:00',
+			...o,
+		}) as never;
+	const body = (o: Record<string, unknown> = {}) =>
+		({
+			bankAccountId: 3,
+			periodFrom: '2026-09-01',
+			periodTo: '2026-09-30',
+			statementNumber: null,
+			openingBalance: '1000.00',
+			closingBalance: '920.00',
+			lines: [],
+			confirmDuplicateFile: false,
+			confirmDuplicateLines: false,
+			confirmOpeningBalanceGap: false,
+			...o,
+		}) as never;
+
+	it('même période : proposé ; autre début ou autre fin : écarté', () => {
+		const items = [
+			stmt({ id: 1 }),
+			stmt({ id: 2, periodFrom: '2026-08-01' }),
+			stmt({ id: 3, periodTo: '2026-10-31' }),
+		];
+		expect(matchingStatements(items, body()).map((i) => i.id)).toEqual([1]);
+	});
+
+	it('numéro du corps `null` : le numéro du relevé est ignoré', () => {
+		const items = [stmt({ id: 1, statementId: 'A/1' }), stmt({ id: 2, statementId: null })];
+		expect(matchingStatements(items, body()).map((i) => i.id)).toEqual([1, 2]);
+	});
+
+	it('numéro du corps présent : égalité stricte', () => {
+		const items = [
+			stmt({ id: 1, statementId: 'A/1' }),
+			stmt({ id: 2, statementId: 'A/2' }),
+			stmt({ id: 3, statementId: null }),
+		];
+		expect(matchingStatements(items, body({ statementNumber: 'A/1' })).map((i) => i.id)).toEqual([1]);
+	});
+
+	it('plusieurs relevés de la période : tous, dans l’ordre reçu ; liste vide : rien', () => {
+		expect(matchingStatements([stmt({ id: 5 }), stmt({ id: 4 })], body()).map((i) => i.id)).toEqual([5, 4]);
+		expect(matchingStatements([], body())).toEqual([]);
+	});
+
+	it('ne retient que les relevés du compte du corps', () => {
+		expect(matchingStatements([stmt({ id: 1, bankAccountId: 9 })], body())).toEqual([]);
 	});
 });

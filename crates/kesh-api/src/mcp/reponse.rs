@@ -92,7 +92,7 @@ pub(crate) enum ReponseMcp {
     TypeNonAdmis,
     /// 400, `MCP-Protocol-Version` non servie.
     VersionNonServie,
-    /// 401, [`textes::TEXTE_NON_AUTHENTIFIE`].
+    /// 401, [`textes::TEXTE_NON_AUTHENTIFIE`] (erreur JSON-RPC à `"id": null`).
     NonAuthentifie,
     /// 500, [`textes::CORPS_ERREUR_INTERNE`].
     ErreurInterne,

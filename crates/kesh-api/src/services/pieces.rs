@@ -168,6 +168,29 @@ pub async fn lister_tout(
     Ok(imported_supplier_invoices::list_by_status(lecture.pool(), company.id, &statut).await?)
 }
 
+/// UNE pièce de la société du contexte, par identifiant, **entière** (empreinte,
+/// chemin, données du QR) — **pour l'API seulement** (`get_imported`, Story 73-1b,
+/// #1404) : jamais nommée dans `src/mcp/` (la garde `mcp_sans_fichier` l'interdit),
+/// l'outil MCP restant sur [`PiecePublique`].
+///
+/// L'ordre de [`lister_tout`] : l'exigence, la société (`Internal` si elle manque),
+/// puis la lecture scopée `find_by_id_scoped` (un `SELECT`, sans trace : règle R5) ;
+/// `None` — inconnue **ou d'une autre société**, indistinguables — rend
+/// [`AppError::ImportedInvoiceNotFound`].
+pub async fn lire_entiere(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    id: i64,
+) -> Result<ImportedSupplierInvoice, AppError> {
+    acces.exiger(EXIGENCE_LISTER)?;
+    let company =
+        crate::helpers::company_for_ids(lecture.pool(), acces.company_id(), acces.user_id())
+            .await?;
+    imported_supplier_invoices::find_by_id_scoped(lecture.pool(), company.id, id)
+        .await?
+        .ok_or(AppError::ImportedInvoiceNotFound)
+}
+
 /// La page de pièces de statut `demande.statut` de la société du contexte,
 /// **sans fichier ni donnée du QR** ([`PiecePublique`]) — pour l'outil MCP.
 ///

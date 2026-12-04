@@ -1573,10 +1573,11 @@ pub enum DbError {
     AccountCurrencyLocked,
 
     /// Un sous-compte demandé sous un compte de **bilan en devise** qui porte
-    /// au moins une ligne d'écriture (Story 37-5, 37-5-CR-P3-1) : le parent
-    /// deviendrait non imputable en gardant son solde, que la réévaluation ne
-    /// peut plus atteindre et que la clôture refuserait sans recours (un compte
-    /// qui a des sous-comptes actifs ne redevient pas imputable). Mappé vers
+    /// au moins une ligne d'écriture (Story 37-5, 37-5-CR-P3-1) : un compte de
+    /// groupe n'est pas imputable (le parent le devient, ou l'est déjà), et son
+    /// solde échappe alors à la réévaluation, et la clôture le refuserait sans
+    /// recours (un compte qui a des sous-comptes actifs ne redevient pas
+    /// imputable). Mappé vers
     /// HTTP **409** `ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES`,
     /// `details: { parentAccountId, parentNumber, currency }`.
     #[error("Le compte parent {parent_number} est en {currency} et porte des écritures")]
@@ -2098,8 +2099,9 @@ pub enum DbError {
     },
 
     /// Changement de parent refusé : le parent demandé porte au moins une ligne
-    /// d'écriture — rangé dessous, il passerait non imputable avec un solde
-    /// qu'aucune saisie ne corrigerait plus (correctif `fix-api-parent-compte`,
+    /// d'écriture — un compte de groupe n'est pas imputable (le parent le
+    /// devient, ou l'est déjà), et ce solde ne se corrigerait plus par une
+    /// saisie (correctif `fix-api-parent-compte`,
     /// revue P1-2 ; motif de [`DbError::AccountForeignParentHasEntries`],
     /// étendu à toute devise au `PUT`). HTTP 409 `ACCOUNT_PARENT_HAS_ENTRIES`.
     ///

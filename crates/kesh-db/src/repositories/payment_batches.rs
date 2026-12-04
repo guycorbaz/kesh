@@ -234,7 +234,13 @@ pub async fn create_batch(
         }
 
         // (2) INSERT lot (msg_id/payment_info_id calculés depuis l'id, ≤35).
-        let total: Decimal = accepted.iter().map(|a| a.amount).sum();
+        // Story 75-1 (#822, D6) : le total du lot est la somme des montants **du
+        // fichier**, chacun arrondi par la fonction même du fichier — il égale son
+        // `CtrlSum`. Les lignes gardent le montant brut, que le fichier arrondit.
+        let total: Decimal = accepted
+            .iter()
+            .map(|a| kesh_payment::pain001::instructed_amount(a.amount))
+            .sum();
         let batch_id: i64 = sqlx::query(
             "INSERT INTO payment_batches \
              (company_id, bank_account_id, status, requested_execution_date, total_amount, \

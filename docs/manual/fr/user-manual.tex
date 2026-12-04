@@ -245,7 +245,7 @@ Si vous souhaitez \textbf{tenir votre comptabilité réelle}, choisissez le mode
     \item \textbf{Langue comptable} : langue des comptes et des rapports, indépendante de la langue de l'interface (utile si vous travaillez en français mais produisez des rapports en allemand, par exemple).
     \item \textbf{Coordonnées légales} : raison sociale (ou nom pour un indépendant), adresse (le pays en code ISO à deux lettres \textbf{connu} --- «~CH~», «~FR~», «~DE~»… ---, CH par défaut~; depuis la version~0.17.4, un code inconnu comme «~SU~» pour «~Suisse~» ou «~XX~» est refusé, avec un message qui le nomme~; l'adresse se corrige ensuite dans les paramètres, cf. \S\ref{sec:coordonnees-emetteur}), et IDE (CHE-XXX.XXX.XXX), facultatif quel que soit le type d'organisation --- une entité inscrite au registre du commerce a intérêt à le renseigner. Si Kesh refuse une saisie --- par exemple un pays écrit en toutes lettres au lieu de son code ---, l'assistant affiche le motif que le serveur donne, \textbf{qui peut être rédigé en français quelle que soit la langue de l'interface} (\#710)~; corrigez le champ et continuez. Depuis la version~0.19.1, l'assistant applique au nom et à l'adresse \textbf{les mêmes contrôles} que la QR-facture et que leur correction dans les paramètres~: un nom (ou «~prénom nom~») de plus de 70 caractères, ou qui porte un caractère que la QR-facture n'admet pas, et une adresse qui porte un tel caractère sont refusés à cette étape, avec leur motif, au lieu de faire refuser plus tard votre première QR-facture. De même, un prénom ou un nom fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…), souvent collés d'un traitement de texte, est refusé~; quand le prénom et le nom sont tous deux remplis, le message nomme le champ et invite à l'effacer, puis à le saisir de nouveau~; sinon, l'assistant demande le nom (ou le prénom et le nom).
     \item \textbf{Premier exercice} (en tête de la dernière page, au-dessus du compte bancaire) : la \textbf{date de début} et la \textbf{date de fin} de votre premier exercice, en forme suisse (JJ.MM.AAAA). Le début proposé est le 1\textsuperscript{er} janvier de l'année en cours (selon la date de votre poste)~; la fin proposée est la \textbf{veille du même jour un an plus tard} --- 31.12 pour un début au 1\textsuperscript{er} janvier, 31.03.2027 pour un début au 01.04.2026 ---, recalculée quand vous changez le début, tant que vous ne l'avez pas retouchée vous-même. Les deux dates se modifient librement~: un exercice décalé, court (six mois) ou long (dix-huit mois) est admis, \textbf{sans borne de durée}~; la page rappelle la période retenue sous les champs («~Du 01.04.2026 au 31.03.2027~»). Seules une fin qui ne suit pas le début, ou une date vide ou invalide, sont refusées, et les boutons \emph{Enregistrer} et \emph{Configurer plus tard} restent alors désactivés, avec le motif. L'exercice se nomme «~Exercice 2026~» quand il tient dans une année, «~Exercice 2026/2027~» sinon. \textbf{Les dates d'un exercice ne se modifient plus une fois créé} (seul son nom se change ensuite)~: vérifiez-les avant de terminer --- le premier jour de l'exercice date aussi votre écriture d'ouverture (\S\ref{sec:soldes-depart}). Les deux boutons de la page, \emph{Enregistrer} comme \emph{Configurer plus tard}, créent l'exercice à ces dates.
-    \item \textbf{Compte bancaire} : nom de la banque, IBAN et QR-IBAN éventuel, puis, facultatifs, la \textbf{description} du compte (60 caractères au plus) et le \textbf{compte comptable lié} --- celui que la réconciliation passe en écriture. La liste ne propose que les comptes actifs et imputables de type actif ou passif, sans le compte débiteurs ni le compte créanciers~; le compte \textbf{1020} y est \textbf{présélectionné s'il existe} --- une simple proposition de l'écran, que vous changez ou retirez (\emph{Non configuré}). La description et le compte lié \textbf{se modifient ensuite} dans \emph{Administration} → \emph{Comptes bancaires}, comme la page le rappelle. Cette étape peut aussi être passée et complétée plus tard (cf. \S\ref{sec:comptes-bancaires}). Un compte bancaire créé sans compte lié ne se réconcilie pas tant qu'on ne l'a pas lié.
+    \item \textbf{Compte bancaire} : nom de la banque, IBAN et QR-IBAN éventuel, puis, facultatifs, la \textbf{description} du compte, de 60 caractères au plus. Certains caractères y sont refusés (cf. \S\ref{sec:comptes-bancaires}). Le refus indique le code Unicode du caractère fautif et sa position, comptée dans l'assistant à partir du premier caractère non blanc du champ. Le second champ facultatif est le \textbf{compte comptable lié}, celui que la réconciliation passe en écriture. La liste ne propose que les comptes actifs et imputables de type actif ou passif, sans le compte débiteurs ni le compte créanciers~; le compte \textbf{1020} y est \textbf{présélectionné s'il existe} --- une simple proposition de l'écran, que vous changez ou retirez (\emph{Non configuré}). La description et le compte lié \textbf{se modifient ensuite} dans \emph{Administration} → \emph{Comptes bancaires}, comme la page le rappelle. Cette étape peut aussi être passée et complétée plus tard (cf. \S\ref{sec:comptes-bancaires}). Un compte bancaire créé sans compte lié ne se réconcilie pas tant qu'on ne l'a pas lié.
 \end{enumerate}
 
 Dès que vous avez choisi la langue comptable, Kesh met en place le plan comptable de votre type d'organisation, libellé dans cette langue. À la finalisation, il crée votre premier exercice aux dates choisies sur la dernière page (l'année civile en cours si vous gardez les dates proposées~; un client de l'API qui finalise sans donner de dates obtient l'année civile en cours), et désigne les comptes par défaut de facturation que votre plan comptable fournit (compte débiteurs, compte de produit par défaut, compte créanciers, comptes d'arrondi, d'escompte, de frais bancaires et de pertes)~: depuis la version~0.18.0, il le fait \textbf{même si vous avez ouvert avant} le journal, les comptes bancaires, une facture ou les réglages de facturation, et \textbf{sans remplacer un compte que vous y avez déjà choisi}~; si vous avez déjà modifié et enregistré ces réglages (un \emph{Enregistrer} sans rien changer ne compte pas), seuls le compte débiteurs et le compte de produit par défaut, s'ils sont vides, sont complétés. S'il ne peut pas terminer, le message nomme le réglage en défaut, sa cause et le geste qui la lève (par exemple désigner le compte dans \emph{Administration} → \emph{Facturation}). Un compte facultatif inutilisable --- un compte créanciers lié à un compte bancaire, un compte devenu non imputable parce que vous y avez créé un sous-compte, un compte tenu en devise --- n'est pas désigné~: le réglage reste vide, à désigner dans \emph{Administration} → \emph{Facturation}. Si vous avez activé le multi-devises avant la fin de l'assistant, la finalisation suit les règles de l'écran \emph{Facturation} (\S\ref{sec:multi-devises-comptes})~: un compte tenu en devise n'est désigné à aucun réglage, et un compte de gains ou de pertes de change ne devient pas compte de produit par défaut --- s'il porte ce rôle, le message le dit, en nommant, pour un compte propre, le compte en devise qui le désigne~; aux autres réglages (frais bancaires, arrondi…) il est désigné, comme le compte de conversion. L'exercice est créé \emph{mono-devise} (tout en francs suisses), et la finalisation ne règle aucun des trois comptes de change de la société (gains de change, pertes de change, conversion)~: ceux-là, comme le reste de la comptabilité multi-devises, se règlent ensuite, dans les paramètres (\S\ref{sec:multi-devises}).
@@ -461,7 +461,7 @@ Le plan comptable est la colonne vertébrale de votre comptabilité. Kesh fourni
 
 \keshscreenshot{plan-comptable.png}{Plan comptable PME affiché par classes hiérarchiques.}  % TODO capture: page plan comptable
 
-Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{grand livre}, sur l'exercice en cours --- ou, si aucun exercice ne contient la date du jour, sur le plus récent ---, y compris pour un compte archivé ou non imputable, dont le grand livre peut être vide. Le \emph{Retour} du navigateur ramène au plan comptable, la case \emph{Afficher les archivés} telle que vous l'aviez mise, et à la même hauteur~; un rechargement de la page garde aussi la case.
+Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{grand livre}, sur l'exercice en cours --- ou, si aucun exercice ne contient la date du jour, sur le plus récent ---, y compris pour un compte archivé ou non imputable, dont le grand livre peut être vide. Le \emph{Retour} du navigateur ramène au plan comptable, la case \emph{Afficher les archivés} telle que vous l'aviez mise, et à la même hauteur~; un rechargement de la page garde aussi la case. Un compte s'affiche sous son vrai parent, même si son numéro ne suit pas celui du groupe.
 
 \begin{itemize}
     \item Classe 1 : Actifs (1000 Caisse, 1020 Banque, 1100 Débiteurs, 1171 Impôt préalable, etc.).
@@ -811,6 +811,8 @@ envoyé. Si vous reprenez la saisie \textbf{sans avoir vérifié}, puis confirme
 doublon », Kesh peut écrire l'écriture deux fois~: la confirmation reste votre décision, et le journal
 d'audit en garde la trace. À la \emph{modification} d'une écriture, une réponse perdue se dit de même
 (la modification a peut-être été enregistrée~: rechargez l'écriture avant de la modifier encore).
+
+\textbf{Remplacer le brouillon.} Si la saisie n'est pas vide, l'assistant TVA achat demande de remplacer le brouillon. Tant que cette confirmation est ouverte, le reste de l'écran est inactif, et Ctrl+S n'envoie rien. \emph{Remplacer} remplace les lignes, passe le journal à « Achats » et garde un libellé déjà saisi. \emph{Annuler}, la touche Échap ou un clic à côté de la fenêtre laissent le brouillon intact.
 
 \subsection{Exemple de saisie}
 
@@ -1387,7 +1389,7 @@ Chaque exercice est \emph{mono-devise} ou \emph{multi-devises}~; son mode se pos
 
 \subsection{La devise d'un compte}\label{sec:devise-compte}
 
-En multi-devises, \emph{Administration} → \emph{Plan comptable} affiche la devise d'un compte en devise à côté de son numéro (rien pour un compte en CHF), et le formulaire de création et de modification d'un compte un champ \emph{Devise}~: \emph{CHF (devise principale)} ou un code de devise à trois lettres (\texttt{EUR}, \texttt{USD}, \texttt{GBP}\ldots), parmi les monnaies \textbf{en cours} --- une monnaie retirée, comme le lev bulgare (\texttt{BGN}), n'est pas proposée et l'API la refuse (\texttt{400 CURRENCY\_\allowbreak UNKNOWN}). Choisir CHF revient à ne pas donner de devise. Un compte de regroupement peut porter une devise, à titre informatif~; ses sous-comptes n'en héritent pas. Un compte d'\textbf{actif ou de passif en devise qui porte déjà des écritures} ne reçoit pas de sous-compte (\texttt{409 ACCOUNT\_\allowbreak FOREIGN\_\allowbreak PARENT\_\allowbreak HAS\_\allowbreak ENTRIES})~: il deviendrait non imputable en gardant son solde, que la réévaluation de fin d'exercice ne pourrait plus corriger, et la clôture serait bloquée. Créez plutôt un compte voisin, ou le sous-compte avant la première écriture. En mono-devise, le champ n'existe pas, et une devise envoyée par l'API est refusée (\texttt{409 MULTI\_\allowbreak CURRENCY\_\allowbreak DISABLED}).
+En multi-devises, \emph{Administration} → \emph{Plan comptable} affiche la devise d'un compte en devise à côté de son numéro (rien pour un compte en CHF), et le formulaire de création et de modification d'un compte un champ \emph{Devise}~: \emph{CHF (devise principale)} ou un code de devise à trois lettres (\texttt{EUR}, \texttt{USD}, \texttt{GBP}\ldots), parmi les monnaies \textbf{en cours} --- une monnaie retirée, comme le lev bulgare (\texttt{BGN}), n'est pas proposée et l'API la refuse (\texttt{400 CURRENCY\_\allowbreak UNKNOWN}). Choisir CHF revient à ne pas donner de devise. Un compte de regroupement peut porter une devise, à titre informatif~; ses sous-comptes n'en héritent pas. Un compte d'\textbf{actif ou de passif en devise qui porte déjà des écritures} ne reçoit pas de sous-compte (\texttt{409 ACCOUNT\_\allowbreak FOREIGN\_\allowbreak PARENT\_\allowbreak HAS\_\allowbreak ENTRIES})~: un compte de groupe n'est pas imputable, si bien que la réévaluation de fin d'exercice ne pourrait plus corriger son solde et que la clôture serait bloquée. Créez plutôt un compte voisin, ou le sous-compte avant la première écriture. En mono-devise, le champ n'existe pas, et une devise envoyée par l'API est refusée (\texttt{409 MULTI\_\allowbreak CURRENCY\_\allowbreak DISABLED}).
 
 \keshscreenshot{md-plan-colonne-devise.png}{Plan comptable en multi-devises : la devise des comptes en devise s'affiche à côté de leur numéro.}
 
@@ -1766,7 +1768,7 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
 
 \begin{keshetapes}
     \item Ouvrez \emph{Factures}, puis cliquez sur \emph{Nouvelle facture}.
-    \item Tapez le début du nom du client, puis choisissez-le dans la liste (clic ou \emph{Entrée}).
+    \item Dans le champ \emph{Contact}, tapez le début du nom du client, puis choisissez-le dans la liste (clic ou \emph{Entrée}).
     \item Vérifiez les dates et les \emph{Conditions de paiement}.
     \item Au besoin, choisissez le \emph{Compte analytique (optionnel)}.
     \item Ajoutez les lignes, puis cliquez sur \emph{Enregistrer}.
@@ -1791,6 +1793,23 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item \emph{Conditions de paiement}~: 255 caractères au plus. Vide, le champ reprend celles du client choisi. % R417
     \item Le PDF les imprime sous les lignes, après «~Conditions de paiement~». Un champ vide n'imprime rien. % R418
     \item \emph{Compte analytique (optionnel)}, pour toute la facture, n'apparaît que si la société en a. Archivé, il n'est plus proposé~; une facture qui le porte affiche \emph{Compte analytique archivé}. % R419 % R420
+    \item Si la réponse se perd à la création (coupure, délai dépassé, panne), la facture a peut-être été créée. % report epic 75
+    \item La saisie se fige sans rien vider~: \emph{Créer la facture} disparaît et \emph{Entrée} ne fait plus rien. % report epic 75
+    \item Un avis dit que la création a peut-être abouti. % report epic 75
+    \item Son lien ouvre, dans un nouvel onglet, les factures du client envoyé, la plus récemment créée en tête (un brouillon n'a pas encore de numéro). % report epic 75
+    \item La saisie reste à l'écran pour la comparaison. % report epic 75
+    \item Ce que vous tapez pendant l'envoi reste affiché, mais n'est pas parti~; le lien suit toujours le client envoyé. % report epic 75
+    \item Un bandeau d'échec ou de réessai automatique peut s'afficher à côté de l'avis~: l'avis fait foi. % report epic 75
+    \item Si la facture existe, \emph{Annuler} quitte le formulaire sans rien envoyer. % report epic 75
+    \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % report epic 75
+    \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % report epic 75
+    \item Ce doublon est un brouillon~: il n'écrit rien aux comptes avant sa validation, et reçoit alors son propre numéro. % report epic 75
+    \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % report epic 75
+    \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % report epic 75
+    \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % report epic 75
+    \item À la modification d'un brouillon, une réponse perdue s'annonce encore comme un échec. % report epic 75
+    \item Un nouvel enregistrement ouvre alors l'avis de conflit de version~: rechargez la facture pour voir ce qui est enregistré. % report epic 75
+    \item La facture fournisseur porte la même forme d'avis (\S\ref{sec:regler-facture-fournisseur}). % report epic 75
 \end{itemize}
 
 %%── 3 ──
@@ -2086,7 +2105,7 @@ Dans \emph{Paramètres}, section \emph{Organisation}, cliquez sur \emph{Modifier
 \end{itemize}
 
 %%── 13 ──
-\subsection{Une modification de la société faite entre-temps}
+\subsection{Une modification de la société faite entre-temps}\label{sec:conflit-societe}
 
 \keshconcept
 
@@ -2193,7 +2212,7 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
     \item Le PDF exige un compte bancaire principal et les adresses complètes de la société et du client. % R166
     \item Un IBAN étranger, bien formé, est refusé avec le nom du pays~: la QR-facture admet la Suisse et le Liechtenstein seulement. Corrigez-le dans \emph{Administration} → \emph{Comptes bancaires}. % report main
     \item Un QR-IBAN saisi dans le champ IBAN est refusé~: Kesh ne produit la référence QRR que pour le champ QR-IBAN. % report main
-    \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse faux reste «~pas valable~». % report main
+    \item Kesh contrôle le pays avant la forme~: un IBAN étranger mal formé reçoit aussi «~IBAN étranger~». Un IBAN suisse ou liechtensteinois faux reste «~pas valable~». Dans la plage des QR-IBAN, le message demande de saisir ce numéro dans le champ QR-IBAN. % report main
     \item Le message nomme le champ vide (« Adresse du client incomplète~: la localité est vide. »), ou la partie et le code d'un pays hors ISO («~Le pays de l'entreprise («~SU~») n'est pas un code ISO valide.~»). % R167 % R168
 \end{itemize}
 
@@ -2723,6 +2742,16 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item Kesh refuse un avoir dès qu'un règlement existe, même partiel~: annulez-le d'abord (\S\ref{sec:annuler-reglement}). % R381
     \item Un reste que le client ne paiera pas se solde en perte (\S\ref{sec:solder-reste}). % R382
     \item La date de l'avoir tombe dans un exercice ouvert. % R391
+    \item Si la réponse se perd à «~Créer un avoir~», l'avoir a peut-être été écrit. Kesh ferme le dialogue et relit la facture. % report epic 75
+    \item Facture annulée~: l'avoir a été créé. \emph{Voir les avoirs} mène à la liste, où il figure. % report epic 75
+    \item Facture encore validée~: «~aucun avoir n'est enregistré \emph{pour l'instant}~». Le serveur peut encore écrire après un délai dépassé. % report epic 75
+    \item Cliquez alors sur \emph{Relire}, le bouton de l'avis, avant de recommencer. % report epic 75
+    \item Facture ni validée ni annulée (dévalidée dans un autre onglet)~: «~La facture n'est plus validée : aucun avoir n'a été créé.~» % report epic 75
+    \item Pendant la relecture, l'avis dit «~Relecture en cours…~» et \emph{Créer un avoir} est inactif. % report epic 75
+    \item Tant que la relecture échoue, \emph{Créer un avoir} reste inactif et \emph{Relire} est le seul geste offert. % report epic 75
+    \item L'avis «~encore validée~» reste affiché si vous rouvrez le dialogue. Il ne s'efface qu'à l'envoi d'une nouvelle demande. % report epic 75
+    \item Un nouvel essai refusé parce que la facture n'est plus validée déclenche la même relecture, non un refus général. % report epic 75
+    \item Un double clic n'envoie la demande qu'une fois. % report epic 75
 \end{itemize}
 
 \begin{keshnote}
@@ -3010,9 +3039,40 @@ fiche ne propose ni \emph{Payer} ni \emph{Annuler la facture}~; elle propose~:
 \begin{description}
     \item[Modifier] (comptable ou administrateur) ouvre la page d'édition, le formulaire de la
           saisie pré-rempli~; \emph{Enregistrer} remplace la facture --- fournisseur, numéro du fournisseur,
-          dates, coordonnées, compte analytique, lignes ---, toujours sans rien passer au journal. Si la
-          facture a été modifiée entre-temps dans une autre session, l'enregistrement est refusé
-          et vous invite à recharger la page. Depuis la version~0.20.0, une modification qui change
+          dates, coordonnées, compte analytique, lignes ---, toujours sans rien passer au journal.
+          \textbf{Si la facture a été modifiée entre-temps}, ou si la réponse d'un enregistrement
+          précédent s'est perdue, l'enregistrement est refusé, et Kesh \textbf{relit la facture}
+          pour vous dire où vous en êtes~; votre saisie n'est jamais remplacée ni vidée, et rien
+          n'est renvoyé de lui-même. Trois avis sont possibles.
+          \begin{itemize}
+              \item «~La facture porte déjà ces valeurs~: votre modification est
+                    enregistrée.~» Ce qui est enregistré égale votre saisie. Le formulaire se
+                    \textbf{fige} et rien n'est renvoyé~; un lien ouvre la fiche, dans un nouvel
+                    onglet.
+              \item «~Cette facture n’est plus un brouillon : elle ne se modifie plus ici. Ouvrez-la pour voir son état.~» Elle a été validée ou annulée
+                    entre-temps, et ne se modifie plus ici. Le formulaire se \textbf{fige} aussi,
+                    avec un lien vers la fiche.
+              \item «~Cette facture a été modifiée depuis son ouverture ; ouvrez la facture enregistrée pour comparer. Enregistrer remplacera ce qui est enregistré par votre saisie.~» L'avis ne dit pas
+                    par qui~: il peut s'agir d'un autre utilisateur, ou de votre propre premier
+                    envoi, dont la réponse s'était perdue. Il \textbf{nomme les champs qui
+                    diffèrent} entre ce qui est enregistré et votre saisie --- fournisseur, numéro
+                    du fournisseur, date, échéance, compte analytique, IBAN, référence, montant
+                    attendu, et \emph{Lignes} dès qu'une ligne diffère en quoi que ce soit ---
+                    \textbf{sans en donner la valeur}. Votre saisie reste à l'écran, modifiable.
+                    Le lien \emph{Ouvrir la facture enregistrée} ouvre la fiche dans un nouvel
+                    onglet, pour comparer les deux versions. Le clic suivant sur \emph{Enregistrer}
+                    \textbf{remplace sciemment} ce qui est enregistré par votre saisie~; vous pouvez
+                    aussi abandonner votre saisie et recharger la page --- elle est alors perdue.
+                    La comparaison ignore l'IBAN, la référence et le montant attendu quand le
+                    QR de la pièce importée les verrouille~; elle compare la référence comme
+                    Kesh l'enregistre (une référence QRR sans aucun blanc, une référence libre
+                    sans ses blancs de début et de fin seulement).
+          \end{itemize}
+          Si la relecture échoue elle-même (réseau, facture supprimée), le message d'avant
+          s'affiche~: «~rechargez la page, puis refaites votre correction~» pour un conflit de
+          version, ou le message du serveur~; la saisie reste modifiable. Un refus de
+          \textbf{doublon} ou une erreur de saisie ne relit rien~: ils s'affichent comme avant.
+          Depuis la version~0.20.0, une modification qui change
           le \textbf{fournisseur}, le \textbf{numéro du fournisseur}, la \textbf{date} ou le
           \textbf{montant total} rejoue le refus des doublons (\S\ref{sec:doublons-fournisseur}),
           la facture elle-même mise à part~; une modification qui ne touche aucun des quatre passe,
@@ -3218,8 +3278,12 @@ la facture existe~: si oui, quittez la page~; sinon, \emph{J'ai vérifié, elle 
 reprendre la saisie} rend la saisie modifiable \textbf{sans rien envoyer}, et l'enregistrement
 reste votre geste --- si la facture existait, Kesh le refuse comme doublon. Sur la page de
 \emph{modification}, l'avis dit que la modification a peut-être été enregistrée et le lien ouvre
-la fiche~: si elle l'a été, rechargez la page avant de modifier encore~; sinon, \emph{J'ai
-vérifié, elle n'a pas été enregistrée --- reprendre la saisie}.
+la fiche~: si elle l'a été, rechargez cette page avant de modifier encore~; sinon, \emph{J'ai
+vérifié, elle n'a pas été enregistrée --- reprendre la saisie}. Si vous reprenez la saisie alors
+que la modification était bel et bien enregistrée, l'enregistrement suivant est refusé, et Kesh
+relit la facture et vous le dit (\S\ref{sec:brouillon-fournisseur}~: «~La facture porte déjà ces
+valeurs~», ou l'avis qui nomme les champs modifiés depuis son ouverture) --- sans rien renvoyer
+de lui-même ni perdre votre saisie.
 
 \textbf{Lettrage.} Une facture fournisseur \textbf{payée} est \textbf{lettrée} d'office~: sa
 ligne d'achat au compte créanciers et celle du paiement sur ce compte forment un groupe de
@@ -3280,7 +3344,12 @@ est toujours au centime. La réconciliation ne la propose jamais pour un débit
 (\S\ref{sec:matching-fournisseur}). Tant qu'elle est validée et non payée, elle peut en outre retenir la
 proposition d'une règle d'affectation pour un débit égal à son total à 5~centimes près, lorsque
 la référence du paiement ou le nom du fournisseur la désigne (\S\ref{sec:regles-affectation}).
-Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas.
+Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas. \textbf{Sauf
+dans un lot pain.001}~: le fichier porte son montant arrondi au centime
+(\S\ref{sec:paiements-fournisseurs}), et c'est ce montant que la banque débite, alors que le
+règlement écrit au compte de la banque le montant exact. L'écart, d'au plus un demi-centime par
+facture, s'additionne ou se compense sur le lot selon son sens, et reste au compte de la banque jusqu'à la correction de la
+facture, ci-dessous~; il ne disparaît que si la facture corrigée égale le montant débité.
 
 \textbf{La corriger au centime}, selon son état (depuis la version~0.17.0, le repassage en
 brouillon remplace l'annulation suivie d'une nouvelle saisie, \S\ref{sec:repasser-brouillon})~:
@@ -3421,9 +3490,30 @@ bancaire à son propre compte de banque puis confirmer, ou annuler le lot et ré
 depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est alors la
 première qu'il faut choisir.
 
+\textbf{Réponse perdue.} Si la réponse se perd pendant la
+\textbf{création} d'un lot (coupure, délai dépassé, panne du serveur), le formulaire \textbf{se
+fige}, garde votre saisie et dit que le lot a \textbf{peut-être été créé}~; Kesh relit alors la
+liste des lots, plus bas sur la page. Vérifiez-y si le lot existe (s'il n'y figure pas encore,
+rechargez la page~: la relecture peut précéder de peu l'enregistrement du lot)~: si oui, ne le recréez pas~;
+sinon, \emph{J'ai vérifié, il n'existe pas --- reprendre la saisie} rend la saisie modifiable
+\textbf{sans rien envoyer}, et la création reste votre geste. Un second lot sur les mêmes
+factures ne se crée jamais~: une facture déjà dans un lot créé apparaît parmi les refus
+(«~Factures non incluses~: \dots{} Déjà dans un lot créé~»), et le fichier ne la porte pas.
+
+\textbf{Les montants du fichier.} Chaque montant que le fichier porte est arrondi \textbf{au
+centime, le demi-centime loin de zéro}, comme l'écran des lots~: 10.005 s'écrit 10.01. Le total
+de contrôle du fichier est la \textbf{somme des montants écrits}, et le \textbf{total du lot} que
+l'écran affiche est cette même somme. Un lot créé avant cette règle garde le total
+enregistré à sa création~: s'il porte une facture à plus de deux décimales, l'écran peut le
+montrer à l'écart de celui du fichier, régénéré à chaque téléchargement, d'au plus un
+demi-centime par facture, dans un sens ou dans l'autre. Le règlement du lot, lui, écrit au compte
+de la banque le montant exact de chaque facture, non le montant arrondi du fichier
+(\S\ref{sec:facture-fournisseur-sous-centime}).
+
 Une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales
-entre dans un lot~; le fichier en porte le montant arrondi au centime, et la banque peut refuser
-un lot qui en contient (\S\ref{sec:facture-fournisseur-sous-centime}).
+entre dans un lot~; le fichier en porte le montant arrondi au centime, selon la même règle, alors
+que le règlement, à la confirmation, s'écrit au montant exact
+(\S\ref{sec:facture-fournisseur-sous-centime}).
 
 \begin{keshwarning}[title=\faExclamationTriangle\ Annuler le règlement d'une facture payée par lot]
 Le règlement d'une facture payée par un lot \textbf{confirmé} peut être annulé --- le cas
@@ -3697,14 +3787,14 @@ Les comptes bancaires de la société se gèrent dans \emph{Administration} → 
 
 \begin{itemize}
     \item la \textbf{banque} ;
-    \item une \textbf{description optionnelle}, de 60 caractères au plus --- « Personnel », « Épargne » --- pour distinguer deux comptes de la même banque ;
+    \item une \textbf{description optionnelle}, de 60 caractères au plus --- « Personnel », « Épargne » --- pour distinguer deux comptes de la même banque. Certains caractères y sont refusés. Ce sont le saut de ligne, la tabulation et les caractères de contrôle, invisibles, de mise en page, d'usage privé ou non attribués. Un caractère collé d'un traitement de texte en est un exemple courant. Le refus est rédigé en français, quelle que soit la langue de l'interface. Il indique la \textbf{position} du premier caractère fautif et son \textbf{code Unicode}. Pour «~Épargne~» suivi d'un espace et du caractère d'usage privé U+F8FF, il annonce la position 9 et le code U+F8FF. La position se compte en \emph{caractères}, comme la limite de 60. Un signe écrit en plusieurs caractères en compte plus que l'œil n'en voit. Un emoji suivi de son sélecteur de variante est refusé~; une lettre suivie de son accent collé séparément est admise. Les blancs de début et de fin sont retirés sans être jugés. Sur cet écran, les blancs de début comptent pourtant dans la position. Un compte dont la description enregistrée porte un tel caractère reste refusé à la modification. Le formulaire renvoie en effet cette description avec l'IBAN. Retirez le caractère de la description pour modifier le compte, IBAN compris~;
     \item l'\textbf{IBAN}, et un \textbf{QR-IBAN} éventuel ;
     \item le \textbf{compte comptable lié} (typiquement 1020 Banque) ;
     \item la case \textbf{compte principal} : c'est ce compte que porte la QR-facture~;
     \item à la création, un \textbf{solde d'ouverture} facultatif, dès qu'un compte comptable est lié (\S\ref{sec:solde-ouverture-compte-bancaire}).
 \end{itemize}
 
-Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même archivé (il s'affiche alors par son numéro interne, «~\#12~»)~; «~Non configuré~» n'est pas un lien. Le \emph{Retour} du navigateur ramène à la page, avec ses bascules \emph{Afficher les comptes clos} et \emph{Afficher les archivés} telles que vous les aviez mises, et à la même hauteur~; un rechargement de la page les garde aussi. Un formulaire de création, de modification, de lien ou de solde d'ouverture \textbf{modifié} et non enregistré retient tout départ de la page (un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Un formulaire ouvert sans rien changer, ou remis à ses valeurs, ne retient rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
+Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même s'il est archivé. Un compte archivé s'affiche «~numéro — nom (archivé)~»~; «~Non configuré~» n'est pas un lien. Le \emph{Retour} du navigateur ramène à la page, avec ses bascules \emph{Afficher les comptes clos} et \emph{Afficher les archivés} telles que vous les aviez mises, et à la même hauteur~; un rechargement de la page les garde aussi. Un formulaire de création, de modification, de lien ou de solde d'ouverture \textbf{modifié} et non enregistré retient tout départ de la page (un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Un formulaire ouvert sans rien changer, ou remis à ses valeurs, ne retient rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
 
 \subsection{La description d'un compte}
 
@@ -3843,7 +3933,8 @@ Sur cette page, \emph{Afficher les comptes clos} fait réapparaître le compte, 
 mention «~Clos le JJ.MM.AAAA~». Si le compte d'une action ouverte sur cette page (modification,
 clôture, réouverture, archivage) quitte la liste --- clos ou archivé entre-temps dans un autre onglet,
 ou masqué par l'un des deux boutons d'affichage ---, l'action se referme \textbf{au prochain
-rechargement de la liste} (un bouton d'affichage, ou un conflit de version à l'enregistrement) et la
+rechargement de la liste} (un bouton d'affichage, un conflit de version à l'enregistrement, ou le
+refus «~compte introuvable~» d'un archivage déjà fait~; \S\ref{sec:conflit-compte-bancaire}) et la
 page le dit~; d'ici là, le dialogue reste ouvert et son enregistrement est refusé. Un formulaire de
 création, lui, reste ouvert avec sa saisie.
 
@@ -3884,6 +3975,14 @@ geste pour un compte qui a servi. Un compte clos ne s'archive pas~: rouvrez-le d
 la société reste alors sans compte principal, donc sans IBAN pour la QR-facture, et
 \emph{Paramètres} affiche «~Aucun compte bancaire configuré~» --- cette page-ci, tant que des
 comptes clos ou archivés sont masqués, dit lesquels et renvoie au bouton qui les affiche. Pour en sortir, rouvrez un compte clos et désignez-le compte principal.
+
+\subsection{Si le compte a changé entre-temps}\label{sec:conflit-compte-bancaire}
+
+La règle écrite pour la société (\S\ref{sec:conflit-societe}) vaut aussi pour la \textbf{modification d'un compte bancaire} (\#984). Si quelqu'un a modifié le compte depuis que vous l'avez ouvert --- un autre administrateur, ou vous-même dans un autre onglet ---, votre enregistrement est refusé et Kesh \textbf{relit le compte avant de vous laisser recommencer}~: il ne renvoie rien tout seul. Sous chaque champ que vous aviez modifié et qu'un autre a changé, il montre la valeur \emph{enregistrée entre-temps} ; les champs que vous n'aviez pas touchés prennent la valeur enregistrée, signalée par «~Repris de l'enregistrement entre-temps~» ; un avis, qui parle du \emph{compte}, dit qu'enregistrer de nouveau remplacera les valeurs nommées. Le compte comptable lié s'y lit par son numéro et son nom, «~compte principal~» par «~oui~» ou «~non~», jamais par un identifiant~: un compte que l'écran ne retrouve pas s'y lit «~(compte introuvable)~». Si le compte porte déjà vos valeurs (la réponse à votre premier clic s'est perdue), l'écran se ferme sur «~déjà enregistrées~», sans rien renvoyer. Si le conflit ne nomme aucun champ, l'avis dit seulement que le compte a été relu, et vous pouvez enregistrer de nouveau. Si la relecture est impossible, l'avis demande de recharger la page et votre saisie reste à l'écran. Une valeur reprise ou en conflit que le formulaire n'affiche pas (le QR-IBAN d'un compte de prestataire, que Kesh range toujours vide) est comptée par l'avis, sans ligne sous un champ.
+
+Si le compte, relu, n'est plus affiché --- archivé ou clos entre-temps, même quand les comptes clos ou archivés sont affichés ---, l'action se referme sur «~Le compte visé n'est plus affiché~». Il en va de même du refus «~compte introuvable~» d'une \textbf{modification} (le compte a été archivé ou clos ailleurs) : Kesh relit la liste et referme le formulaire sur cet avis~; si la liste relue montre le compte encore ouvert, le formulaire reste ouvert avec le message du serveur.
+
+À l'\textbf{archivage}, un conflit de version relit la liste et laisse le message dans le dialogue~: le clic suivant part avec la version relue. Un compte \textbf{déjà archivé} (la réponse à votre premier clic s'est perdue, ou un autre l'a archivé) referme l'action sur «~n'est plus affiché~», jamais sur «~introuvable~». Les autres refus --- à l'archivage, un compte clos entre-temps~; à la modification, un compte déjà mouvementé du prestataire ou un doublon de devise --- gardent le message du serveur, sans relecture. Les gestes \emph{Lier} et \emph{Délier} ne relisent pas encore sur un conflit de version~: rechargez la page.
 
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Import bancaire}\label{sec:import-bancaire}
@@ -4173,6 +4272,52 @@ cette voie que pour un compte sans relevé électronique~: un fichier, quand il 
     nom «~Saisie manuelle~» (et son numéro s'il en a un)~; son détail dit «~Saisie manuelle~»
     comme format.
 \end{enumerate}
+
+\paragraph{Si la réponse se perd.} Il arrive que Kesh n'obtienne pas de réponse à
+\emph{Enregistrer} (connexion coupée, délai dépassé, erreur du serveur)~: le relevé
+\textbf{a peut-être été enregistré}. Dans ce cas~:
+\begin{itemize}
+    \item l'écran \textbf{se fige} (champs, \emph{Vérifier} et \emph{Enregistrer} inactifs) et
+          le dit par un avis --- «~Le relevé a peut-être été enregistré~» --- \textbf{sans
+          message d'erreur ordinaire}~;
+    \item Kesh \textbf{relit les relevés du compte} et signale ceux qui ont la même période (mêmes
+          dates de début et de fin, et le même numéro si vous en avez saisi un), chacun avec son lien
+          (\emph{relevé \#n}). C'est une \textbf{information}~: Kesh ne choisit ni n'écarte rien
+          à votre place. Si l'un d'eux est le vôtre, \textbf{il n'y a rien à refaire}~:
+          quittez la page~;
+    \item s'il n'en trouve aucun, il le dit «~\textbf{pas encore}~»~: l'enregistrement peut être
+          encore en cours côté serveur, et la liste relue est un instantané qui peut le
+          précéder. Rouvrez la liste dans un moment avant de reprendre. Si la liste n'a pas pu
+          être relue, l'avis le dit aussi~;
+    \item la relecture ne lit que les \textbf{20 relevés les plus récents} du compte~; pendant
+          qu'elle rejoue ses requêtes, l'avis de base s'affiche \textbf{seul}, sans résultat,
+          le temps de ses reprises (environ 14~secondes de pauses, plus jusqu'à 30~secondes
+          d'attente par tentative si le serveur ne répond pas)~;
+    \item le lien \emph{Ouvrir la liste des relevés} ouvre la liste dans un \textbf{nouvel
+          onglet}~: la saisie reste à l'écran pour la comparaison. Le bouton \emph{J'ai vérifié,
+          il n'existe pas --- reprendre la saisie} rouvre le formulaire, \textbf{valeurs
+          conservées}, mais retire la vérification et ses cases~;
+    \item après la reprise, \emph{Enregistrer} est de nouveau inactif~: \textbf{vérifiez le
+          relevé}. Si le relevé avait bien été enregistré, la vérification signale le
+          \emph{Relevé identique}, avec sa case~; Kesh ajoute alors qu'il s'agit très
+          probablement de celui que vous venez d'enregistrer, avec un lien pour l'ouvrir (sans
+          lien si Kesh ne reçoit pas son identifiant). Cette ligne ne vaut que tant que vous ne
+          modifiez pas le relevé repris~: modifié, ce n'est plus celui de la réponse perdue et
+          Kesh ne l'affirme plus. La même ligne accompagne le refus d'un relevé identique à
+          l'enregistrement. Ne cochez la case que pour enregistrer réellement deux fois le même
+          relevé~;
+    \item \textbf{si vous aviez voulu un doublon} (case «~Enregistrer quand même ce relevé~»
+          cochée avant l'envoi perdu), Kesh \textbf{n'ajoute pas} la ligne «~celui que vous
+          venez d'enregistrer~» : le relevé identique que Kesh désigne est le premier de même
+          empreinte, qui peut être l'original et non le doublon voulu. Vérifiez vous-même
+          dans la liste des relevés si le second a été enregistré~;
+    \item \textbf{recharger la page} efface l'avis, la relecture et cette ligne~: la saisie
+          refaite retombe sur l'avertissement «~Relevé identique~» à confirmer, sans la ligne
+          «~celui que vous venez d'enregistrer~». Ouvrez d'abord la liste des relevés~;
+    \item pendant que l'écran est figé, les cases de confirmation sont inactives elles aussi~;
+    \item un refus lisible (relevé identique, ligne en double, valeur refusée, compte clos ou
+          verrouillé) ne fige rien~: il se lit et se corrige comme avant.
+\end{itemize}
 
 \paragraph{Le contrôle d'équilibre est exact.} \emph{Enregistrer} reste inactif tant que le solde
 calculé ne donne pas \textbf{au centime près} le solde d'arrivée~: aucune tolérance, aucune
