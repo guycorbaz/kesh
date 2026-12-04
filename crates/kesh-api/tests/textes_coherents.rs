@@ -2911,14 +2911,14 @@ const G25_EXCEPTIONS: [ExceptionG25; 14] = [
         extrait: "Structure du projet",
         lignes: 2,
         ligne_entiere: false,
-        motif: "le dépôt (:19, :106)",
+        motif: "le dépôt (:30, :211)",
     },
     ExceptionG25 {
         fichier: "README.md",
         extrait: "structure-du-projet",
         lignes: 1,
         ligne_entiere: false,
-        motif: "ancre de la table des matières (:19)",
+        motif: "ancre de la table des matières (:30)",
     },
 ];
 
