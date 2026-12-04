@@ -13,9 +13,8 @@ part de `main` au tag v0.24.0, et sa PR va directement vers `main`** (Q1, décis
 compilation ni aucun gate lancé pour écrire la fiche. La validation P1 (Opus) a rejoué la coupe et la preuve : le
 principe tient, quatre lecteurs étaient oubliés, remédiés ci-dessous. La validation P2 (Sonnet) en a trouvé un
 cinquième (`la_forme_libre_nnnn_nom_est_juste_partout`, G4-ter) : la classe « lecteur oublié » a recyclé, et le Project
-Lead a accordé le 2026-12-04 la variante simple, une liste fermée des lecteurs (D1 de cette passe, § D7 bis ;
-Change Log). La validation P3 (Opus) l'a vue recycler une seconde fois ; le Project Lead a accordé le 2026-12-04 une
-variante plus simple encore (S1 à S3, Change Log). **Principe du Project Lead (2026-12-04) : aucune taille n'est imposée
+Lead a accordé le 2026-12-04 la variante simple, une liste fermée des lecteurs (§ D7 bis ; Change Log). La validation P3 (Opus)
+l'a vue recycler une seconde fois ; le Project Lead a accordé le 2026-12-04 une variante plus simple encore (Change Log). **Principe du Project Lead (2026-12-04) : aucune taille n'est imposée
 aux manuels** ; les contrôles anti-vide de la fiche ne bornent que le vide, jamais la taille (D17).*
 
 ## Dérogation règle de l'epic (décision du Project Lead du 2026-12-04)
@@ -102,7 +101,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   ces endroits dans une note de passe de chacune** (une ligne, pour leur prochaine validation) et ne réécrit rien d'autre :
   77-1c, lignes 38-39, 81, 96-101 et 216 (glossaire « aucun `.tex` neuf », données TOML qui nomment `user-manual.tex`) ;
   77-1b, lignes 28 et 165 (la macro `\keshscreenshot` reste dans le préambule du maître ; la dépendance du `Makefile`
-  reste compatible avec D9). **Le numéro de garde G28 est celui de la 77-1b** : la 77-0 prend **G29** (M1 ; relevé :
+  reste compatible avec D9). **Le numéro de garde G28 est celui de la 77-1b** : la 77-0 prend **G29** (relevé :
   `grep -n "G29" crates/kesh-api/tests/textes_coherents.rs` et les fiches 77-x ne rendent rien).
 
 ## Décisions de la fiche (à confirmer par la validation)
@@ -117,7 +116,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   `docs/manual/fr/chapitres/utilisateur/<nom>.tex` et `docs/manual/fr/chapitres/administration/<nom>.tex`. Les 40 noms
   sont ceux que la validation P1 a obtenus en rejouant la coupe (`split.py`, titre sans accent, minuscules, tout
   non-alphanumérique devenu un tiret, tirets de bout retirés) ; **ils s'inscrivent dans une liste fermée, dans l'ordre
-  du maître**, et non comme un calcul sur le titre. **Source unique (proposition de la remédiation P2, L6)** : le fichier
+  du maître**, et non comme un calcul sur le titre. **Source unique** : le fichier
   de données `docs/manual/chapitres.txt`, une ligne `<manuel>/<nom>` par chapitre (`utilisateur/premiers-pas`,
   `administration/securite`…), les lignes vides et celles qui commencent par `#` ignorées ; **lu par
   `scripts/manuel-decoupe.py` (coupe, assemblage, recoupe) et par la garde G29 de `textes_coherents.rs`** (une lecture
@@ -158,7 +157,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   `assembler <maître.tex>` (texte assemblé **sur la sortie standard**, octet pour octet ; code 2 si un fichier est
   absent) ; `recouper <manuel> <monolithe.tex> [--racine <dossier>]` (D15 ; **récrit le maître en entier**, préambule,
   lignes `\input`, queue, et les chapitres ; refuse, code 2, toute ligne `^(<<<<<<<|=======|>>>>>>>)`, tout
-  `\section` sans nom dans la liste, **et tout monolithe dont le nombre de `\section` diffère de celui de `main`**, avec un
+  `\section` sans nom dans la liste, **et tout monolithe dont le nombre de `\section` diffère du nombre de lignes de la liste pour ce manuel**, avec un
   message : l'attribution des chapitres aux noms est positionnelle, et un ajout ou un retrait de chapitre pendant un report
   se fait à la main, cas rare écrit à D15). **Règle de l'assembleur** : le contenu d'un fichier remplace la ligne `\input`
   (saut de ligne compris) ; on ne retire un `\n` final **que s'il est présent** (jamais `[:-1]` sans condition, qui
@@ -171,7 +170,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   preuve contre n'importe quel commit de référence (le tag v0.24.0 pour cette story ; une référence **postérieure** à la
   coupe fonctionne aussi). Il s'écrit **en shell** (`set -uo pipefail`, comme `scripts/synology/recette.sh`), emploie les
   outils déjà requis par les manuels (`xelatex`, `pdftotext`) et `python3 -I` pour l'assemblage. Il exige `xelatex` et
-  `pdftotext` et **échoue bruyamment** s'ils manquent (jamais « vert » à vide). **Extraction asymétrique** (validation P2, M3) :
+  `pdftotext` et **échoue bruyamment** s'ils manquent (jamais « vert » à vide). **Extraction asymétrique** :
   le côté **référence** par `git archive <réf> docs/manual | tar -x`, le côté **candidat** par l'**arbre de travail**
   (`git ls-files -co --exclude-standard docs/manual | tar -c -T - | tar -x`, ou copie directe) : un `git archive HEAD`
   côté candidat rendrait invisibles les modifications non commitées (la mutation 1) et les chapitres nouveaux non
@@ -189,16 +188,22 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
      ligne du `.log` final de la version découpée ne correspond à `Rerun to get|Rerun LaTeX|Please rerun|Label\(s\) may
      have changed` (le motif du `Makefile`), à `There were undefined references` ni à `multiply defined`. **Pas de
      « Rerun » seul** : un `.log` propre en porte cinq (bannière et messages d'information de `rerunfilecheck`).
+  **Exception datée (2026-12-04) : les fins de fichier.** `utilisateur/facturation.tex` et `administration/installation.tex`
+  ne finissent pas par une ligne vide : TeX peut y voir une espace de fin de ligne de plus après l'`\input`. **Si la
+  preuve PDF bouge pour cette seule cause**, on ajoute une ligne vide en fin de ces deux fichiers ; le texte assemblé
+  change alors d'autant, ce que le contrôle 1 de cette même preuve constate et que l'on écrit au Dev Agent Record comme
+  une exception (la coupe n'est plus octet pour octet sur ces deux fichiers, et le texte rendu reste identique).
   Codes de sortie : 0 identique, 1 écart (le diff est affiché), 2 emploi ou outil manquant. **Où il tourne** : à la
   main, par le développeur et la revue (journal dans `kesh-gate-logs/e77/77-0/`), et par `manuel-identite.test.sh` ;
   ni `ci.yml` (qui appelle les tests un par un) ni `gate-ci.sh` ne lancent ce test, la CI ne compilant pas de
   LaTeX : **c'est dit, pas supposé** ; la garde permanente est G29 (D6).
-- **D6 — Une garde permanente dans `textes_coherents.rs`** (**G29**, numéro libre, M1), indépendante de la référence :
+- **D6 — Une garde permanente dans `textes_coherents.rs`** (**G29**, numéro libre), indépendante de la référence :
   pour chaque manuel, (a) toutes les lignes `^\input\{chapitres/<manuel>/…\}$` (**regex ancrée** : un `%\input` en
   commentaire compte comme absent) du maître désignent un fichier existant ; (b) chaque fichier de
   `chapitres/<manuel>/` est cité par **un et un seul** `\input` ; (c) chaque fichier de chapitre contient **un seul**
-  `\section`, et son nom figure dans la **liste fermée de D2** (le nom ne se déduit pas du titre) ; (d) le maître ne
-  contient plus **aucun** `\section` ni `\subsection` ; (e) témoins sur textes fabriqués pour (a) à (d), (d bis) et (f) à (i),
+  `\section` (le nom du fichier est contrôlé par (g), non par (c)) ; (d) le maître ne
+  contient plus **aucun** `\section` ni `\subsection`, **motif ancré en début de ligne** (`^\\section\{`,
+  `^\\subsection\{` ; mesuré : toutes les occurrences des maîtres y sont) ; (e) témoins sur textes fabriqués pour (a) à (d), (d bis) et (f) à (i),
   comme les autres gardes du fichier ; (f) **liste fermée des lecteurs** (D7 bis) ; (g) **la liste et les fichiers
   concordent** (D2) : un fichier de chapitre absent de `docs/manual/chapitres.txt`, ou une ligne de la liste dont le
   fichier est absent, fait rougir, avec le message qui dit quoi mettre à jour ; **(g) refuse aussi une ligne en double
@@ -211,7 +216,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   `\input` du maître, seules des lignes `\input`, vides ou de commentaire** (du texte glissé entre deux `\input`
   échapperait à (d), qui ne voit que `\section` et `\subsection`). **Les minimums anti-vide** (nombre de
   chapitres lus, texte assemblé non vide) **se dérivent de la liste** (D17) : jamais un nombre en dur. **Ce sont tous des
-  positifs de lecture** (S3) : nombre de `\section{` lus égal au nombre de lignes de la liste pour le manuel, et chaque
+  positifs de lecture** : nombre de `\section{` lus égal au nombre de lignes de la liste pour le manuel, et chaque
   fichier lu non vide ; **aucun compte de contenu**. Un test sans
   chapitre lu (nombre nul) **échoue** : jamais de vert à vide. **Angle mort assumé** : un
   `\input` imbriqué dans un chapitre n'est pas suivi (cas rare, écrit au test).
@@ -219,17 +224,17 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   remplace chaque ligne `\input{chapitres/…}` d'un maître par le contenu du fichier. **Elle vit dans
   `crates/kesh-api/tests/common/manuel.rs`** (déjà inclus par `#[path]` dans `textes_coherents`, `configuration_transmise`
   et `audit_route_registry` ; **`mcp_matrice_manuel` l'inclut à son tour par `#[path]`**), non recopiée. **`vat_rates.rs`
-  est dans un autre crate (`kesh-db`) et ne peut pas inclure ce helper** (M5) : il **ne passe pas par l'assemblage** (voir
+  est dans un autre crate (`kesh-db`) et ne peut pas inclure ce helper** : il **ne passe pas par l'assemblage** (voir
   ci-dessous). Les lecteurs se câblent : `lire()` de `textes_coherents` (pour tout chemin `docs/manual/fr/*-manual.tex` :
   **les cent sites existants, leurs clés de fichier et leurs listes ne changent pas** ; `manuels_fr()` compte encore trois
   maîtres `.tex`) ; **G4-ter** (`la_forme_libre_nnnn_nom_est_juste_partout`) lit ses `.tex` par `lire()`, non plus par
   `racine().join` ; **le `lire()` propre de `configuration_transmise`** : **un second nom, `lire_assemble`**, que seuls les
   trois sites `MANUEL_ADMIN` (lignes 3177, 3245 et 3502) emploient ; `lire` reste brut. Son corpus (ligne 1200, `corpus_texte`)
-  lit le **maître brut plus les chapitres** (marche récursive, triée) : **chaque texte est lu une fois** (L5) ;
+  lit le **maître brut plus les chapitres** (marche récursive, triée) : **chaque texte est lu une fois** ;
   **`audit_route_registry.rs:1344`** ; `mcp_matrice_manuel.rs` ; **`vat_rates.rs`** (lit **directement les chapitres** :
   parcours récursif de `chapitres/**`, repère cherché dans n'importe quel fichier, sans assemblage ; non-vacuité
   dérivée de la liste, D17) ; **`scripts/synology/recette.sh`** (sa fonction `listing` lit le manuel d'administration
-  assemblé, par `manuel-decoupe.py assembler`). **Positif et mutation de chaque lecteur** (M2, à écrire au test) :
+  assemblé, par `manuel-decoupe.py assembler`). **Positif et mutation de chaque lecteur** (à écrire au test) :
   `lire()` de `textes_coherents` : positif durci de `manuels_fr()` (ci-dessous), mutation « `lire()` ne remplace rien » ;
   G4-ter : **positif de lecture** (le `controles >= 6` restreint aux `.tex` est retiré : mesuré, il vaut 0 pour
   `admin-manual.tex`, donc impossible, et c'est un compte de contenu, contraire à D17) : le texte lu pour
@@ -239,38 +244,51 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   liste + 3 ; `audit_route_registry` : le compte du registre se trouve dans le texte assemblé ; `mcp_matrice_manuel` :
   la matrice se trouve ; `vat_rates.rs` : nombre de fichiers lus ≥ longueur de la liste, chacun lu et non vide, et
   parcours **récursif** (la mutation le rend non récursif, ou lit le maître seul : le nombre lu tombe aux seuls
-  maîtres, sous la longueur de la liste). **`manuels_fr()` est durci de façon permanente** (M1) : pour les deux manuels, le texte assemblé
+  maîtres, sous la longueur de la liste). **`manuels_fr()` est durci de façon permanente** : pour les deux manuels, le texte assemblé
   contient `\begin{document}`, **un jeton propre au dernier chapitre** (par exemple `\label{sec:glossaire-comptable}` pour
   l'utilisateur, un jeton propre à `administration/annexes` pour l'administration, choisis à l'étape 0), et un nombre
   de `\section{` **égal au nombre de lignes de la liste** pour ce manuel (dérivé, non écrit en dur) ; **chaque fichier
-  de la liste est lu et non vide**. **Source unique (M4) : les lecteurs de `docs/manual/chapitres.txt` sont
+  de la liste est lu et non vide**. **Source unique : les lecteurs de `docs/manual/chapitres.txt` sont
   `scripts/manuel-decoupe.py`, G29, `manuels_fr()`, `vat_rates.rs` (autre crate : il lit la liste par un chemin relatif,
   lecture de lignes) et le corpus de `configuration_transmise` ; ils dérivent leurs minimums de la liste, sans la recopier.** Les positifs « lu à
   vide » propres à d'autres tests (« Comptes analytiques », « Kesh fournit trois plans comptables ») **restent**.
-- **D7 bis — Liste fermée des lecteurs (G29 (f), décisions du Project Lead du 2026-12-04, S1 : variante A).** La garde
+- **D7 bis — Liste fermée des lecteurs (G29 (f), décision du Project Lead du 2026-12-04 : la variante la plus simple).** La garde
   G29 cherche **tout chemin vers `docs/manual` ou `manual/fr`, sous toutes ses formes** : les jetons `user-manual`,
-  `admin-manual`, `docs/manual`, `manual/fr` (qui couvrent un `read_dir("docs/manual/fr")`, un `glob` Python et un chemin
-  construit par `format!` ou `concat!`). **Le balayage porte sur tout `git ls-files`, hors `docs/`, `_bmad-output/` et les
-  fichiers `.tex` eux-mêmes** (donc aussi `.github/`, `frontend/`, `website/` et les `Makefile`). **Les lignes de
-  commentaire sont ignorées** (`//`, `///`, `#`) : le doc-comment de `exports_global_e2e.rs:2371` ne fait pas rougir. Un
+  `admin-manual`, `docs/manual`, `manual/fr`, **et `\.tex\b`** (qui couvrent un `read_dir("docs/manual/fr")`, un `glob` Python, un chemin
+  construit par `format!` ou `concat!`, et un glob ou un `find` sur `*.tex` ; mesuré : hors `docs/`, aucun fichier
+  versionné ne porte `\.tex\b` sans porter déjà un autre jeton). **Le balayage porte sur tout `git ls-files`, hors `docs/`, `_bmad-output/` et les
+  fichiers `.tex` eux-mêmes** (donc aussi `.github/`, `frontend/`, `website/` et les `Makefile`). **Une ligne de
+  commentaire** est une ligne dont le premier caractère non blanc ouvre `//` (ce qui couvre `///`) ou `#` : elle est
+  ignorée, et le doc-comment de `exports_global_e2e.rs:2371` ne fait pas rougir ; **les lignes `#` d'un fichier Markdown
+  sont donc ignorées aussi**. **Un fichier qui n'est pas de l'UTF-8** (PDF, PNG) **est ignoré** (lecture en octets, rien
+  à chercher). Un
   fichier qui matche et qui n'est pas dans la liste fermée fait rougir la garde, avec un message qui dit quoi faire :
   **passer par `lire()` ou `texte_manuel_assemble`, ou s'ajouter à la liste en justifiant** (une phrase de justification
   par entrée, écrite à côté). Contenu initial : `textes_coherents.rs`, `configuration_transmise.rs`,
   `audit_route_registry.rs`, `mcp_matrice_manuel.rs`, `common/manuel.rs`, `vat_rates.rs`, `scripts/synology/recette.sh`,
-  `scripts/langage-clair.py`, `scripts/manuel-decoupe.py`, `scripts/manuel-identite.sh`, `docs/manual/Makefile` s'il est
-  balayé, et leurs tests de script ; l'étape 0 la complète par le relevé. Le fichier de la garde lui-même est exclu du
-  balayage, dit au test.
+  `scripts/langage-clair.py`, `scripts/manuel-decoupe.py`, `scripts/manuel-identite.sh` et leurs tests de script, **et
+  quatre entrées que le balayage rend aussi (relevé de la validation P4), chacune avec sa justification** :
+  `.gitignore` (ses lignes qui écartent les artefacts de compilation des manuels : il ne lit rien), `README.md` (liens
+  vers les PDF, aucune lecture), `CLAUDE.md` (cite les chemins des manuels dans ses règles ; aucune story ne le
+  modifie, D11) et `scripts/tests/ci-seuls-artefacts.test.sh` (chemin fictif `docs/manual/fr/x.tex`, sans lecture).
+  `textes_coherents.rs` est **exclu du balayage** (c'est le fichier de la garde) et ne figure donc pas à la liste ;
+  `docs/manual/Makefile` est sous `docs/`, hors balayage, et ne figure pas non plus. L'étape 0 complète la liste par le
+  relevé.
+  **Second angle mort assumé** : un chemin **assemblé sans aucun des jetons** (par exemple
+  `racine().join("docs").join("manual")` ou `["docs", "manual"].join("/")`) n'est vu par aucun jeton ; le filet est le
+  même (les positifs de lecture).
   **Angle mort assumé (règle des cas rares, décision du 2026-12-04).** Une lecture brute **ajoutée à l'intérieur d'un
   fichier déjà autorisé** n'est pas vue par (f) : l'unité de contrôle est le fichier. Le filet est l'ensemble des
-  positifs de lecture dérivés de la liste (D7, S3), qui rougissent quand un lecteur lit à vide. (f) rattrape un fichier
+  positifs de lecture dérivés de la liste (D7), qui rougissent quand un lecteur lit à vide. (f) rattrape un fichier
   neuf qui nomme un chemin de manuel ; il **ne ferme pas** la classe « lecteur oublié », et la fiche ne l'affirme pas.
 - **D8 — `scripts/langage-clair.py`** : la 77-0 n'y change que ce qui casse. L'interface `--label` et `--lignes`
   reste ; **la commande reçoit le fichier de chapitre** (`docs/manual/fr/chapitres/utilisateur/facturation.tex`), et
   `--lignes A-B` compte dans ce fichier. Si le script lit un maître et un `--label` qui ne s'y trouve plus, il
   **échoue avec un message qui nomme le dossier des chapitres** (code 2), au lieu de ne rien mesurer. **Le glossaire**
   (`sec:glossaire-comptable`) se lit dans `chapitres/utilisateur/annexes.tex`, non dans le fichier mesuré : une option
-  `--glossaire` dont la valeur par défaut se déduit du dossier du fichier mesuré (`chapitres/utilisateur/annexes.tex` à
-  côté), **avec un test** (rouge d'abord : aujourd'hui, `glossaire` sur `facturation.tex --label sec:facturation` sort 1
+  `--glossaire` dont la valeur par défaut est **toujours `<dossier parent du dossier du fichier mesuré>/utilisateur/annexes.tex`**
+  (le glossaire est dans l'annexe du manuel utilisateur, jamais dans celle de l'administration, qui n'a pas
+  `sec:glossaire-comptable`), **avec un test** (rouge d'abord : aujourd'hui, `glossaire` sur `facturation.tex --label sec:facturation` sort 1
   avec « étiquette introuvable : sec:glossaire-comptable »). Les trois exemples de la docstring et du guide (§10) passent
   aux fichiers de chapitre. **« Avant »** : `--label sec:facturation` rejoué **sur le tag v0.24.0** (et non
   `--lignes 1722-2351`, dont la moyenne 11,2 et la médiane 11 diffèrent de 10,9 et 10 mesurées par étiquette). « Après » :
@@ -289,7 +307,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   fichier de chapitre finit par le saut de ligne de sa dernière ligne, tel qu'à la coupe (`utilisateur/facturation.tex` et `administration/installation.tex` ne finissent pas par une ligne vide) : un éditeur qui retire ou ajoute une ligne finale change le texte assemblé (pas le PDF) et fait
   rougir D5 (1)** ; le guide de rédaction porte la même règle « nouveau chapitre » ; `docs/manual/shared/gabarit-section.tex` : une ligne de commentaire disant que la
   section, dans un manuel, est le contenu d'un fichier de chapitre. Aucune autre phrase du guide ne change.
-  **Sites de documentation relevés** (L4) : `docs/guide-developpeur.md` lignes 124 et 222 et
+  **Sites de documentation relevés** : `docs/guide-developpeur.md` lignes 124 et 222 et
   `docs/agents-orchestration.md` ligne 229 se corrigent (le manuel est un dossier de chapitres) ;
   `docs/user-guide/fr/getting-started.md` ligne 3, descriptif, est un angle mort assumé si l'étape 0 confirme qu'il ne
   dit rien de faux.
@@ -315,7 +333,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   `epic/67-ecritures-justes-suite` et `story/76-5-taux-tva-fournisseur` (dans la v0.24.0) et `epic/78-bugs-simples` (déjà
   publiée). L'étape 0 relève à nouveau, branche par branche. Après la coupe, chacune entre en conflit
   sur le maître. **Cas rare écrit ici** : un report qui ajoute ou retire un chapitre se fait à la main (`recouper` refuse,
-  code 2, un nombre de `\section` différent de celui de `main`) ; on édite le maître, la liste et le fichier, puis G29 (g),
+  code 2, un nombre de `\section` différent du nombre de lignes de la liste) ; on édite le maître, la liste et le fichier, puis G29 (g),
   (i) et D5 (1) le contrôlent. **Procédure de report, par la branche qui reporte** (geste Git compris) :
   (0) `git merge origin/main` ; sur les deux maîtres en conflit, **`git checkout origin/main -- docs/manual/fr/user-manual.tex
   docs/manual/fr/admin-manual.tex`** (le maître de `main`, court), les chapitres de `main` étant déjà là ;
@@ -323,8 +341,9 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   `git merge-file -p <monolithe de main> <monolithe au merge-base> <monolithe de la branche>` (ces deux derniers sont des
   fichiers d'avant la coupe, extraits par `git show`) ; **le code de sortie de `merge-file` est le nombre de conflits :
   non nul, on résout à la main le fichier produit avant de continuer** ; (3) `manuel-decoupe.py recouper` récrit le
-  maître **et** redistribue le résultat dans les chapitres (liste de D2 ; un `\section` nouveau exige une ligne
-  ajoutée à `docs/manual/chapitres.txt`) ; **il refuse toute ligne de marqueur de conflit** (sans quoi l'étape (4) serait
+  maître **et** redistribue le résultat dans les chapitres (liste de D2) ; **il refuse, code 2, un monolithe dont le
+  nombre de `\section` diffère du nombre de lignes de la liste pour ce manuel** : un chapitre nouveau est le cas rare
+  écrit plus haut, fait à la main ; **il refuse toute ligne de marqueur de conflit** (sans quoi l'étape (4) serait
   verte, la comparaison se faisant avec un résultat qui contient les marqueurs) ; (4) `scripts/manuel-identite.sh`
   n'est pas applicable à la tête obtenue (la référence a changé) : on contrôle à la place le texte assemblé (D5,
   contrôle 1) contre le résultat de (2), puis `git add`. Le garde-fou contre un texte remis dans le maître est G29 (d),
@@ -361,7 +380,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
    restauration*, la mutation ne doit pas laisser un binaire périmé : ici, un PDF recompilé).
 4. **Mutation 2 (`\input` retiré)** : retirer une ligne `\input` du maître fait rougir le contrôle 1 du script
    **et** la garde G29 (b) ; **mutation 3 (chapitre renommé)** : un fichier dont le nom n'est plus dans la liste fermée
-   de D2 fait rougir G29 (c) ; **mutation 4** : un `\section` remis dans un maître fait rougir G29 (d) ; **mutation 5
+   de D2 fait rougir G29 (g) ; **mutation 4** : un `\section` remis dans un maître fait rougir G29 (d) ; **mutation 5
    (lecture à vide)** : **pour chaque lecteur de D7**, la mutation nommée à D7 (lecture du seul maître, ou parcours
    non récursif) fait rougir **son** positif de lecture (nombre de `\section{` lus égal au nombre de lignes de la liste,
    fichiers lus non vides) ; pour G4-ter, la lecture du maître seul fait rougir ce positif ; en particulier `vat_rates.rs` remis à un parcours non récursif, ou
@@ -406,14 +425,14 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
     `binary(audit_route_registry)` et les tests de lib de `kesh-db`. Pas d'E2E ni de frontend (le frontend ne lit pas les
     manuels, le `Dockerfile` ne copie pas `docs/`, la CI ne compile pas de LaTeX) : la règle E2E de CLAUDE.md vise tout push
     qui touche du code exécutable ; **exemption accordée par le Project Lead le 2026-12-04 (Q2)**. **Le gate complet
-    se rejoue sur une base `main`** (la branche part de `main` au tag v0.24.0, L5). **Le story file n'affirme que ce qui a tourné.**
+    se rejoue sur une base `main`** (la branche part de `main` au tag v0.24.0). **Le story file n'affirme que ce qui a tourné.**
 11. Aucun PDF n'est commité (`git diff --stat origin/main | grep -c pdf` vaut 0).
 12. **La procédure de D15 est prouvée** : rejouée dans un clone jetable sur `origin/story/70-1c-droits-prix-serveur`
     (ou la branche vivante la plus touchée à l'étape 0), le texte assemblé après (3) est **égal** au résultat de la
     fusion à trois voies (2) ; un conflit simulé (marqueurs) fait **refuser** `recouper` ; le résultat compile hors
     dépôt. Le journal est dans `kesh-gate-logs/e77/77-0/`.
-13. **Source unique et tenue des listes** (D2, M4) : `docs/manual/chapitres.txt` est lu par `manuel-decoupe.py`, G29,
-    `manuels_fr()`, `vat_rates.rs` et le corpus de `configuration_transmise`, **et par rien d'autre** ; ces cinq lecteurs
+13. **Source unique et tenue des listes** (D2) : `docs/manual/chapitres.txt` est lu par `manuel-decoupe.py`, G29,
+    `manuels_fr()`, `vat_rates.rs` et le corpus de `configuration_transmise`, **et par aucun autre lecteur connu** (le contrôle est la liste de G29 (f), qui ne voit que les jetons de chemin) ; ces cinq lecteurs
     dérivent leurs minimums de la liste, sans la recopier, et figurent à la liste de G29 (f) pour ce fichier ; la règle « nouveau chapitre : liste de G29 » figure à la fiche, au guide de rédaction et au
     README du manuel. **Aucune taille n'est imposée** (D17) : aucun nombre en dur ne borne un manuel.
 
@@ -432,7 +451,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
 - [ ] **Tâche 1 — Le script de preuve d'abord, rouge** (AC : 2, 3)
   - [ ] Écrire `scripts/manuel-identite.sh` (D5) et un test `scripts/tests/manuel-identite.test.sh` sur un dépôt
         fabriqué minuscule (un maître, deux chapitres) : vert quand identique, **rouge** quand un mot change, quand un
-        `\input` manque, **quand un mot change dans l'arbre de travail sans être commité (code 1, cas de M3)**, quand
+        `\input` manque, **quand un mot change dans l'arbre de travail sans être commité (code 1, D5)**, quand
         `xelatex` est absent (code 2).
   - [ ] Le lancer sur le dépôt non coupé sort 0 : ce n'est **pas** un témoin de non-vacuité (vrai par construction) ;
         **la non-vacuité vient de la mutation 1** (AC 3).
@@ -554,6 +573,15 @@ Aucune (D13).
   D15), D15, D16 et AC 11 mis à jour. Q2 : pas d'E2E, gate complet sur base `main` (L5). M4 : AC 13 énumère les cinq
   lecteurs de `chapitres.txt`. L1 (fins de fichier), L3 (G29 (d bis), mutation 10), L4 (doublons et `\r` refusés par
   G29 (g)). Une passe P4 (Sonnet) reste due.
+- 2026-12-04 : validation P4 (Sonnet) 0/0/0/8, LOW corrigés en un lot ; passe ciblée à suivre. L1 D15 (3) aligné sur le
+  refus de `recouper` (nombre de `\section` ≠ lignes de la liste) ; L2 liste fermée de G29 (f) complétée de quatre
+  entrées justifiées (`.gitignore`, `README.md`, `CLAUDE.md`, `scripts/tests/ci-seuls-artefacts.test.sh`), deux
+  contradictions retirées (`Makefile`, `textes_coherents.rs`), forme d'une ligne de commentaire et fichiers non UTF-8
+  écrits ; L3 jeton `\.tex\b` à (f) et second angle mort (chemin assemblé sans jeton) ; L4 `--glossaire` toujours
+  `<dossier parent>/utilisateur/annexes.tex` ; L5 (c) ne garde que le `\section` unique, le nom va à (g), mutation 3 sur
+  (g) ; L6 motif de (d) ancré en début de ligne ; L7 AC 13 « aucun autre lecteur connu » ; L8 étiquettes de passes
+  retirées du corps. Point du rapport : exception datée de D5 pour les fins de fichier de `facturation.tex` et
+  `installation.tex` (ligne vide ajoutée si la preuve PDF bouge).
 
 ## Dev Agent Record
 
