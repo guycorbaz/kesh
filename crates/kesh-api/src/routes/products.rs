@@ -466,7 +466,8 @@ pub async fn add_product_price(
 
 /// Story 70-1a (F4) — retire un prix daté de l'article ; 200 avec l'article
 /// relu au jour. Story 70-1c (F1, DP18) : route d'**administration** (`admin_routes`),
-/// fermée à un Comptable (403 `FORBIDDEN`) et à toute clé (`API_KEY_ADMIN_FORBIDDEN`) ;
+/// fermée à un Comptable (403 `FORBIDDEN`) et à toute clé (`API_KEY_ADMIN_FORBIDDEN`,
+/// une clé `read` recevant avant `API_KEY_READ_ONLY`) ;
 /// le droit se juge donc avant ce handler, qui ne relit pas le rôle.
 pub async fn remove_product_price(
     State(state): State<AppState>,

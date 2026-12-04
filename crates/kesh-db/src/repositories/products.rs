@@ -596,8 +596,10 @@ fn is_no_op_change(before: &Product, price_today: Decimal, changes: &ProductUpda
 /// Story 70-1a (F5, DP5) : si `changes.unit_price` diffère du prix en vigueur
 /// `today`, une entrée **datée de `today`** est écrite (ou remplace celle du
 /// jour, **seulement avec `may_rewrite`** sauf le jour de la création de
-/// l'article : Story 70-1c, DP18, DP20) ; le miroir est ensuite recalculé depuis l'historique — le corps n'est
-/// jamais recopié dans `products.unit_price`. `product_type` à `None` laisse le
+/// l'article : Story 70-1c, DP18, DP20) ; sans ce droit, le remplacement est
+/// refusé par `DbError::ProductPriceTodayLocked`, rien n'étant écrit (nom
+/// compris, DP22). Le miroir est ensuite recalculé depuis l'historique — le
+/// corps n'est jamais recopié dans `products.unit_price`. `product_type` à `None` laisse le
 /// type inchangé.
 #[allow(clippy::too_many_arguments)]
 pub async fn update(
@@ -2735,7 +2737,6 @@ mod tests {
         let c = get_company_id(&pool).await;
         let admin = get_admin_user_id(&pool).await;
         cleanup_products_like(&pool, c, "TestPrix JourVerrou%").await;
-        cleanup_products_like(&pool, c, "TestPrix JourVerrou%").await;
         let p = article_ancien(&pool, c, "JourVerrou").await;
         let avant = etat(&pool, c, p.id).await;
 
@@ -2850,7 +2851,6 @@ mod tests {
         let admin = get_admin_user_id(&pool).await;
 
         // M7 : même prix, nom changé, entrée du jour présente, article ancien.
-        cleanup_products_like(&pool, c, "TestPrix MemePrix%").await;
         cleanup_products_like(&pool, c, "TestPrix MemePrix%").await;
         let p = article_ancien(&pool, c, "MemePrix").await;
         let ok = update(

@@ -436,6 +436,7 @@ async fn jouer(ctx: &Ctx, token: &str, id: i64, version: i32, g: &Gesture) -> re
 /// `fixture`, le geste, puis le statut et le code attendus ; un refus n'écrit
 /// rien (snapshot identique), un geste permis fait monter la `version`.
 async fn ligne(ctx: &Ctx, etiquette: &str, fixture: Fixture, g: Gesture, attendus: [Expect; 5]) {
+    let mut ecarts: Vec<String> = Vec::new();
     for (who, (statut, code)) in WHO.iter().zip(attendus) {
         let nom = format!("{etiquette} {who:?}");
         let (id, version) = article(ctx, &nom, fixture).await;
@@ -448,25 +449,27 @@ async fn ligne(ctx: &Ctx, etiquette: &str, fixture: Fixture, g: Gesture, attendu
         };
         let resp = jouer(ctx, ctx.token(*who), id, version, &g).await;
         let (st, c) = code_de(resp).await;
-        assert_eq!(
-            (st, c.as_str()),
-            (statut, code),
-            "{etiquette} : {who:?} (attendu {statut} {code})"
-        );
+        if (st, c.as_str()) != (statut, code) {
+            ecarts.push(format!(
+                "{etiquette} : {who:?} (attendu {statut} {code}, reçu {st} {c})"
+            ));
+        }
         let apres = snap(&ctx.pool, id).await;
         if statut >= 400 {
-            assert_eq!(
-                apres, avant,
-                "{etiquette} : {who:?} — un refus n'écrit rien"
-            );
-        } else {
-            assert_eq!(
-                apres.version,
-                avant.version + 1,
-                "{etiquette} : {who:?} — la version monte"
-            );
+            if apres != avant {
+                ecarts.push(format!("{etiquette} : {who:?} — un refus n'écrit rien"));
+            }
+        } else if apres.version != avant.version + 1 {
+            ecarts.push(format!("{etiquette} : {who:?} — la version monte"));
         }
     }
+    // Tous les écarts de la ligne sont rapportés d'un coup (un seul acteur en
+    // échec ne masque pas les autres).
+    assert!(
+        ecarts.is_empty(),
+        "écarts de la matrice :\n{}",
+        ecarts.join("\n")
+    );
 }
 
 const F: (u16, &str) = (403, "FORBIDDEN");
@@ -802,13 +805,13 @@ async fn zurich_post(ctx: &Ctx, passe: &str, jour: &str, veille: &str) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn zurich_put_hiver_article_ancien(pool: MySqlPool) {
     let ctx = spawn(pool, Utc.with_ymd_and_hms(2026, 1, 15, 23, 30, 0).unwrap()).await;
-    zurich_put(&ctx, "2026-01-14 12:00:00", VERROU).await;
+    zurich_put(&ctx, "2026-01-14 12:00:00", "2026-01-16", VERROU).await;
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn zurich_put_ete_article_ancien(pool: MySqlPool) {
     let ctx = spawn(pool, Utc.with_ymd_and_hms(2026, 6, 15, 22, 30, 0).unwrap()).await;
-    zurich_put(&ctx, "2026-06-14 12:00:00", VERROU).await;
+    zurich_put(&ctx, "2026-06-14 12:00:00", "2026-06-16", VERROU).await;
 }
 
 /// Frontière de `created_at` (M15) — les quatre cas de l'AC-3. Les cas à 200
@@ -817,30 +820,30 @@ async fn zurich_put_ete_article_ancien(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn zurich_created_at_hiver_aujourdhui(pool: MySqlPool) {
     let ctx = spawn(pool, Utc.with_ymd_and_hms(2026, 1, 15, 23, 30, 0).unwrap()).await;
-    zurich_put(&ctx, "2026-01-15 23:15:00", OK200).await;
+    zurich_put(&ctx, "2026-01-15 23:15:00", "2026-01-16", OK200).await;
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn zurich_created_at_hiver_hier(pool: MySqlPool) {
     let ctx = spawn(pool, Utc.with_ymd_and_hms(2026, 1, 15, 23, 30, 0).unwrap()).await;
-    zurich_put(&ctx, "2026-01-15 22:45:00", VERROU).await;
+    zurich_put(&ctx, "2026-01-15 22:45:00", "2026-01-16", VERROU).await;
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn zurich_created_at_ete_aujourdhui(pool: MySqlPool) {
     let ctx = spawn(pool, Utc.with_ymd_and_hms(2026, 6, 15, 22, 30, 0).unwrap()).await;
-    zurich_put(&ctx, "2026-06-15 22:15:00", OK200).await;
+    zurich_put(&ctx, "2026-06-15 22:15:00", "2026-06-16", OK200).await;
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn zurich_created_at_ete_hier(pool: MySqlPool) {
     let ctx = spawn(pool, Utc.with_ymd_and_hms(2026, 6, 15, 22, 30, 0).unwrap()).await;
-    zurich_put(&ctx, "2026-06-15 21:45:00", VERROU).await;
+    zurich_put(&ctx, "2026-06-15 21:45:00", "2026-06-16", VERROU).await;
 }
 
 /// Un Comptable change le prix d'un article dont `created_at` (UTC) est donné ;
 /// l'entrée de création est au jour de Zurich (une entrée du jour existe).
-async fn zurich_put(ctx: &Ctx, created_at: &str, attendu: Expect) {
+async fn zurich_put(ctx: &Ctx, created_at: &str, jour_zurich: &str, attendu: Expect) {
     let (id, v) = article(ctx, "zurich-put", Fixture::Ancien).await;
     sqlx::query("UPDATE products SET created_at = ? WHERE id = ?")
         .bind(created_at)
@@ -850,8 +853,8 @@ async fn zurich_put(ctx: &Ctx, created_at: &str, attendu: Expect) {
         .unwrap();
     let avant = snap(&ctx.pool, id).await;
     assert!(
-        avant.prices.iter().any(|(d, _)| d.as_str() >= "2026-01-16"),
-        "montage : une entrée du jour de Zurich existe : {:?}",
+        avant.prices.iter().any(|(d, _)| d.as_str() == jour_zurich),
+        "montage : une entrée du jour de Zurich ({jour_zurich}) existe : {:?}",
         avant.prices
     );
     let r = jouer(
