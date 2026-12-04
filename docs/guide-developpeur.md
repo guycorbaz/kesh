@@ -364,18 +364,20 @@ ordonne les publications, et deux tags ne peuvent pas se croiser.
 
 ## 17. Les versions de l'API
 
-Règle décidée par le Project Lead le 2026-11-21 (`CLAUDE.md` § *Versions de l'API*). Sa mise en œuvre est l'objet d'une
-demande de changement (CR) à part : aujourd'hui, ce guide décrit la règle à venir, non le comportement du code.
+Règle décidée par le Project Lead le 2026-11-21, et pour la 0.x par Guy le 2026-12-04 (`CLAUDE.md` § *Versions de
+l'API*). Sa mise en œuvre est l'objet d'une demande de changement (CR) à part : aujourd'hui, ce guide décrit la règle à
+venir, non le comportement du code.
 
-- **Seul le majeur figure dans l'URL** : `/api/v1/`, `/api/v2/`. La version fine se lit dans `/health`, la description
-  OpenAPI et `docs/api-external.md`.
+- **Seul le majeur figure dans l'URL**, et il reste `/api/v1/` jusqu'à la 1.0 : pas de nouvelle version de l'API avant
+  la 1.x.y. La version fine se lit dans `/health`, la description OpenAPI et `docs/api-external.md`.
 - **Un ajout** (route, champ facultatif, code d'erreur neuf) ne change rien pour le client : `c` monte.
-- **Une rupture** (renommage, suppression, type changé, champ devenu obligatoire) : nouvelle version de l'API, et `b`
-  monte.
+- **Une rupture** (renommage, suppression, type changé, champ devenu obligatoire) reste sous `/api/v1/` avant la 1.0 :
+  annoncée ⚠️ en tête des notes de version, et `b` monte. À partir de la 1.0, elle ouvre une nouvelle version de l'API,
+  et `b` monte.
 - **La correction d'un comportement contraire au contrat documenté** : annoncée ⚠️ en tête des notes de version, `b`
   monte, sans nouvelle version de l'API.
-- **Deux versions sont servies**, l'actuelle et la précédente. Le retrait de la précédente est annoncé d'avance par les
-  en-têtes `Deprecation` et `Sunset`.
-- **Une route inchangée** garde le même handler sous les deux préfixes, testé une seule fois. **Une route modifiée** vit
-  en `v2` ; la `v1` devient un adaptateur, testé sur son seul contrat.
-- **Une garde statique** vérifie que chaque route `v1` est présente, adaptée ou déclarée retirée.
+- **À partir de la 1.0, deux versions sont servies**, l'actuelle et la précédente. Le retrait de la précédente est
+  annoncé d'avance par les en-têtes `Deprecation` et `Sunset`. Une route inchangée garde le même handler sous les deux
+  préfixes, testé une seule fois ; une route modifiée vit dans la nouvelle version, et l'ancienne devient un
+  adaptateur, testé sur son seul contrat. Une garde statique vérifie que chaque route de la version précédente est
+  présente, adaptée ou déclarée retirée.
