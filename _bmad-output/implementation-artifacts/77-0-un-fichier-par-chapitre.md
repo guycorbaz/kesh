@@ -1,6 +1,6 @@
 # Story 77-0 : Un fichier `.tex` par chapitre, pour le manuel utilisateur puis le manuel d'administration (#1507)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-04 (Sonnet 5.5), selon `bmad-create-story`, sur décision du Project Lead du 2026-12-03 :
 découper le manuel utilisateur, puis le manuel d'administration, en un fichier `.tex` par chapitre, **juste après la
@@ -201,7 +201,8 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   pour chaque manuel, (a) toutes les lignes `^\input\{chapitres/<manuel>/…\}$` (**regex ancrée** : un `%\input` en
   commentaire compte comme absent) du maître désignent un fichier existant ; (b) chaque fichier de
   `chapitres/<manuel>/` est cité par **un et un seul** `\input` ; (c) chaque fichier de chapitre contient **un seul**
-  `\section` (le nom du fichier est contrôlé par (g), non par (c)) ; (d) le maître ne
+  `\section`, compté avec le même motif que (d) (`^\s*\\section\{`, hors commentaires) (le nom du fichier est
+  contrôlé par (g), non par (c)) ; (d) le maître ne
   contient plus **aucun** `\section` ni `\subsection`, **motif ancré en début de ligne, espaces de tête admis**
   (`^\s*\\section\{`, `^\s*\\subsection\{` : un `\section` indenté est vu ; les lignes de commentaire restent
   ignorées) ; (e) témoins sur textes fabriqués pour (a) à (d), (d bis) et (f) à (i),
@@ -466,6 +467,7 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
         témoins sur textes fabriqués (un `\input` ; deux ; un `\input` d'un fichier absent qui **panique**).
   - [ ] Garde G29 (D6) et son entrée dans le tableau des gardes en tête du fichier ; elle est rouge tant que les
         chapitres n'existent pas, ou vide si l'on exclut le cas sans chapitre (décision au développement, dite).
+        Ses témoins de (e) comprennent un `\section` **indenté**, vu par (c) dans un chapitre et par (d) dans un maître.
 - [ ] **Tâche 3 — Coupe du manuel utilisateur** (AC : 1, 2)
   - [ ] Coupe par le script versionné (D4) et la liste `docs/manual/chapitres.txt` (D2) ; 25 fichiers ; un commit.
   - [ ] `scripts/manuel-identite.sh v0.24.0` : verdict au Dev Agent Record ; gardes vertes.
@@ -592,6 +594,11 @@ Aucune (D13).
   M2 le motif de (d) ancré en colonne 0 laissait passer un `\section` indenté → `^\s*\\section\{`, mutation 12 ;
   L7 l'AC 13 annonçait un contrôle de `chapitres.txt` qui n'existe pas → écrit « non contrôlé, angle mort assumé ».
   Passe ciblée P6 (Sonnet) à suivre sur ce seul commit.
+- 2026-12-04 : passe ciblée P6 (Sonnet, diff de `39740deb0`) 0/0/0/2, LOW de texte corrigés et vérifiés par grep
+  (motif de (c) aligné sur (d) ; témoin d'un `\section` indenté) : **validation terminée**, statut `ready-for-dev`.
+  Tendance par passe : P1 0/3/5/11 (Opus), P2 0/1/5/7 (Sonnet), P3 0/0/5/5 (Opus), P4 0/0/0/8 (Sonnet), P5 ciblée
+  0/0/2/1 (Haiku), P6 ciblée 0/0/0/2 (Sonnet). Deux recyclages (lecteur oublié) déclarés au Project Lead ; convergence
+  par ses simplifications (liste fermée, refus de `recouper`, positifs dérivés de la liste, aucune taille imposée).
 
 ## Dev Agent Record
 
