@@ -252,7 +252,7 @@ Pour tout endpoint qui traite N propositions et rend `{ accepted, failed }` :
 
 ## Priorités des défauts
 
-Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui ordonne le travail. La conformité légale relève du comptable ou de l'utilisateur, non du logiciel seul : elle est P2, sauf si le défaut produit une erreur dans les livres (décision du Project Lead du 2026-11-21). **Tout P1 passe en priorité dans la release suivante**, quitte à une release dédiée. **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle** : tous les P1 ouverts qu'il peut tenir, puis au moins une issue de chacune des autres priorités — les défauts de comportement en stories de correction, une issue chacune, les issues sans risque à l'epic de nettoyage (§ *Cadence*).
+Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui ordonne le travail. La conformité légale relève du comptable ou de l'utilisateur, non du logiciel seul : elle est P2, sauf si le défaut produit une erreur dans les livres (décision du Project Lead du 2026-11-21). **Kesh se juge comme exposé à Internet** : une faille de sécurité ne se déclasse pas parce qu'une installation est locale, et toute faille atteignable par une requête ou un fichier venant d'un utilisateur ou de l'extérieur est P1 ; celle dont le code vulnérable n'est pas atteint, preuve au code, reste au barème ordinaire (décision de Guy du 2026-12-04). **Tout P1 passe en priorité dans la release suivante**, quitte à une release dédiée. **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle** : tous les P1 ouverts qu'il peut tenir, puis au moins une issue de chacune des autres priorités — les défauts de comportement en stories de correction, une issue chacune, les issues sans risque à l'epic de nettoyage (§ *Cadence*).
 
 | Label | Niveau | Critère |
 |---|---|---|
@@ -481,5 +481,6 @@ Décision de Guy du 2026-12-02 : les releases ne partent plus à jour fixe, mais
 ### CI
 
 - `ci.yml` tourne aussi sur les PR vers `epic/**`.
+- **Le job `audit` rougit sur toute faille connue d'une dépendance** (`cargo deny check advisories`, `scripts/ci-npm-audit.sh`), sauf exception « non atteint : … » écrite avec son issue dans `deny.toml` ou `frontend/npm-audit-exceptions.txt` (décision de Guy du 2026-12-04 ; `docs/ci.md`).
 - **Le cache Rust ne s'écrit que depuis `main`** (`save-if`, `shared-key`) ; les PR le lisent. Le cache Docker (`type=gha`) n'est pas restreint.
 - **Pas d'allègement de la CI sur les PR vers `epic/**` pour l'instant** (décision du Project Lead du 2026-11-21) ; à revoir si les files d'attente de la CI gênent.
