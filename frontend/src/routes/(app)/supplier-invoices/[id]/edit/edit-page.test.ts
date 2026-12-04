@@ -238,26 +238,6 @@ describe('page d’édition d’un brouillon', () => {
 		expect((getByTestId('supplier-invoice-date') as HTMLInputElement).value).toBe('2026-05-10');
 	});
 
-	it('un conflit de version laisse la saisie et invite à recharger', async () => {
-		getMock.mockResolvedValue(draft());
-		updateMock.mockRejectedValue({
-			code: 'OPTIMISTIC_LOCK_CONFLICT',
-			status: 409,
-			message: 'Conflit de version',
-		});
-		const { findByTestId, getByTestId } = render(Page);
-		await findByTestId('supplier-invoice-form');
-		await fireEvent.input(getByTestId('supplier-invoice-line-unit-price'), {
-			target: { value: '80.00' },
-		});
-		await fireEvent.click(getByTestId('supplier-invoice-submit'));
-		await waitFor(() =>
-			expect(getByTestId('supplier-invoice-form-error').textContent).toMatch(/rechargez la page/),
-		);
-		expect((getByTestId('supplier-invoice-line-unit-price') as HTMLInputElement).value).toBe('80.00');
-		expect(gotoMock).not.toHaveBeenCalled();
-	});
-
 	// Revue P1 (B-7) : un projet archivé n'est offert que s'il est celui du brouillon.
 	it('les projets archivés ne sont offerts que s’ils sont celui du brouillon', async () => {
 		const p = (id: number, code: string, archived: boolean) => ({
@@ -369,5 +349,355 @@ describe('page d’édition — doublon et issue inconnue (Story 48-12b)', () =>
 		await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
 		expect(updateMock.mock.calls[1][1]).toEqual({ ...updateMock.mock.calls[0][1], confirmNotDuplicate: true });
 		expect(updateMock.mock.calls[1][1].version).toBe(5);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Story 73-1c (#986, D3, D8, AC4, AC4b, AC5) — après un refus de version, la page relit
+// la facture, juge (plus un brouillon / déjà enregistrée / modifiée) et le dit, sans
+// jamais remplacer la saisie ni nommer une valeur.
+//
+// ⚠️ Chaque test nomme la mutation (M5 à M24 de la fiche, numérotation locale) qu'il tue.
+// ---------------------------------------------------------------------------
+
+const CONFLICT = { code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'Conflit de version' };
+const ILLEGAL = { code: 'ILLEGAL_STATE_TRANSITION', status: 409, message: 'Transition d’état interdite' };
+
+/** Les libellés des `<li>` de l'encart « modifiée depuis son ouverture ». */
+function changedItems(v: { getByTestId: (id: string) => HTMLElement }): string[] {
+	return [...v.getByTestId('supplier-invoice-edit-changed').querySelectorAll('li')].map(
+		(li) => li.textContent?.trim() ?? '',
+	);
+}
+
+async function openForm() {
+	const v = render(Page);
+	await v.findByTestId('supplier-invoice-form');
+	return v;
+}
+
+describe('page d’édition — relecture après un refus de version (#986)', () => {
+	it('409 puis saisie égale à l’enregistré : avis « déjà enregistrée », lien, formulaire figé, un seul PUT (M15, M5)', async () => {
+		getMock.mockResolvedValueOnce(draft()).mockResolvedValueOnce(draft({ version: 6 }));
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		const notice = await v.findByTestId('supplier-invoice-edit-already-saved');
+		expect(v.getByTestId('supplier-invoice-edit-already-saved-text').textContent).toBe(
+			'La facture porte déjà ces valeurs : votre modification est enregistrée.',
+		);
+		const link = v.getByTestId('supplier-invoice-edit-already-saved-link');
+		expect(notice.contains(link)).toBe(true);
+		expect(link.getAttribute('href')).toBe('/supplier-invoices/9');
+		expect(link.getAttribute('target')).toBe('_blank');
+		expect(link.getAttribute('rel')).toContain('noopener');
+		// Formulaire figé : saisie et bouton désactivés, aucun renvoi, aucun « rechargez ».
+		expect(v.getByTestId('supplier-invoice-line-unit-price').matches(':disabled')).toBe(true);
+		expect(v.getByTestId('supplier-invoice-submit').hasAttribute('disabled')).toBe(true);
+		expect(v.queryByTestId('supplier-invoice-form-error')).toBeNull();
+		expect(v.queryByTestId('supplier-invoice-edit-changed')).toBeNull();
+		expect(updateMock).toHaveBeenCalledTimes(1);
+		expect(getMock).toHaveBeenCalledTimes(2);
+		expect(gotoMock).not.toHaveBeenCalled();
+	});
+
+	it('409 puis valeurs différentes : avis « modifiée depuis son ouverture », champs nommés, saisie intacte', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockResolvedValueOnce(draft({ version: 8, supplierInvoiceNumber: 'AUTRE' }));
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.input(v.getByTestId('supplier-invoice-line-unit-price'), {
+			target: { value: '80.00' },
+		});
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-changed');
+		const text = v.getByTestId('supplier-invoice-edit-changed-text').textContent ?? '';
+		expect(text).toContain('modifiée depuis son ouverture');
+		expect(text).toContain('remplacera');
+		// Aucun auteur (F-11).
+		expect(text).not.toMatch(/quelqu.un|autre utilisateur|collègue/i);
+		expect(changedItems(v)).toEqual(['N° du fournisseur', 'Lignes']);
+		// La saisie n'est jamais remplacée.
+		expect((v.getByTestId('supplier-invoice-line-unit-price') as HTMLInputElement).value).toBe('80.00');
+		expect((v.getByTestId('supplier-invoice-number') as HTMLInputElement).value).toBe('FF-9');
+		// Saisie modifiable (E7), jamais « rechargez » ni E6.
+		expect(v.getByTestId('supplier-invoice-line-unit-price').matches(':disabled')).toBe(false);
+		expect(v.queryByTestId('supplier-invoice-form-error')).toBeNull();
+		expect(v.queryByTestId('supplier-invoice-unknown-outcome')).toBeNull();
+		expect(gotoMock).not.toHaveBeenCalled();
+	});
+
+	it('409 puis le PUT suivant porte la version relue ; second 409 puis relecture égale au second envoi : « déjà enregistrée » (M7, M18)', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockResolvedValueOnce(draft({ version: 8 })) // 1re relecture : ≠ saisie (80.00)
+			.mockResolvedValueOnce(
+				draft({
+					version: 9,
+					lines: [{ ...draft().lines[0], unitPrice: '70.0000', lineTotal: '70.00' }],
+				}),
+			); // 2e relecture : = second envoi (70.00)
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.input(v.getByTestId('supplier-invoice-line-unit-price'), {
+			target: { value: '80.00' },
+		});
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-changed');
+		expect(updateMock.mock.calls[0][1].version).toBe(5);
+		// Le clic suivant remplace sciemment, avec la version fraîche ; l'encart s'efface.
+		await fireEvent.input(v.getByTestId('supplier-invoice-line-unit-price'), {
+			target: { value: '70.00' },
+		});
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-already-saved');
+		expect(updateMock).toHaveBeenCalledTimes(2);
+		expect(updateMock.mock.calls[1][1].version).toBe(8);
+		expect(updateMock.mock.calls[1][1].lines[0].unitPrice).toBe('70.00');
+		expect(v.queryByTestId('supplier-invoice-edit-changed')).toBeNull();
+	});
+
+	it('ILLEGAL_STATE_TRANSITION puis relecture « validée » aux mêmes valeurs : « n’est plus un brouillon », jamais « déjà enregistrée » (M14, M16)', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockResolvedValueOnce(draft({ status: 'open', purchaseJournalEntryId: 41, version: 6 }));
+		updateMock.mockRejectedValue(ILLEGAL);
+		const v = await openForm();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-not-draft');
+		expect(v.queryByTestId('supplier-invoice-edit-already-saved')).toBeNull();
+		expect(v.getByTestId('supplier-invoice-edit-not-draft-text').textContent).toContain(
+			'n’est plus un brouillon',
+		);
+		const link = v.getByTestId('supplier-invoice-edit-not-draft-link');
+		expect(link.getAttribute('href')).toBe('/supplier-invoices/9');
+		expect(link.getAttribute('target')).toBe('_blank');
+		// Figé : aucun renvoi d'un PUT condamné.
+		expect(v.getByTestId('supplier-invoice-submit').hasAttribute('disabled')).toBe(true);
+		expect(v.getByTestId('supplier-invoice-line-unit-price').matches(':disabled')).toBe(true);
+		expect(updateMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('OPTIMISTIC_LOCK_CONFLICT puis relecture « validée » : « n’est plus un brouillon » aussi', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockResolvedValueOnce(draft({ status: 'cancelled', version: 7 }));
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.input(v.getByTestId('supplier-invoice-line-unit-price'), {
+			target: { value: '80.00' },
+		});
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-not-draft');
+		expect(v.queryByTestId('supplier-invoice-edit-changed')).toBeNull();
+	});
+
+	it('5xx : aucune relecture (getMock une seule fois, au montage), avis E6 (M13)', async () => {
+		getMock.mockResolvedValue(draft());
+		updateMock.mockRejectedValue({ code: 'INTERNAL_ERROR', status: 500, message: 'Erreur interne' });
+		const v = await openForm();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-unknown-outcome');
+		expect(getMock).toHaveBeenCalledTimes(1);
+		expect(v.queryByTestId('supplier-invoice-edit-changed')).toBeNull();
+		expect(v.queryByTestId('supplier-invoice-edit-already-saved')).toBeNull();
+	});
+
+	it.each([
+		['un 409 de doublon', { code: 'SUPPLIER_INVOICE_DUPLICATE', status: 409, message: 'x', details: { supplierInvoiceId: 3, internalNumber: 'FF-2026-003', status: 'open', confirmable: false } }, 'supplier-invoice-duplicate'],
+		['un 422', { code: 'VALIDATION_ERROR', status: 422, message: 'Saisie invalide' }, 'supplier-invoice-form-error'],
+	])('%s : aucune relecture, E4 / E7 comme avant (M13)', async (_n, err, testid) => {
+		getMock.mockResolvedValue(draft());
+		updateMock.mockRejectedValue(err);
+		const v = await openForm();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId(testid);
+		expect(getMock).toHaveBeenCalledTimes(1);
+		expect(v.queryByTestId('supplier-invoice-edit-changed')).toBeNull();
+		expect(v.queryByTestId('supplier-invoice-edit-already-saved')).toBeNull();
+	});
+
+	it('OPTIMISTIC_LOCK_CONFLICT, relecture en échec : repli « rechargez la page » en E7, saisie conservée, jamais E6 (AC5, M10)', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockRejectedValueOnce({ code: 'NETWORK_ERROR', status: 0, message: 'Réseau indisponible' });
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.input(v.getByTestId('supplier-invoice-line-unit-price'), {
+			target: { value: '80.00' },
+		});
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-form-error').textContent).toMatch(/rechargez la page/),
+		);
+		expect(v.queryByTestId('supplier-invoice-unknown-outcome')).toBeNull();
+		expect(v.queryByTestId('supplier-invoice-edit-changed')).toBeNull();
+		expect((v.getByTestId('supplier-invoice-line-unit-price') as HTMLInputElement).value).toBe('80.00');
+		expect(v.getByTestId('supplier-invoice-line-unit-price').matches(':disabled')).toBe(false);
+		expect(gotoMock).not.toHaveBeenCalled();
+	});
+
+	it('facture supprimée entre-temps (relecture en 404) : même repli, E7 (AC5)', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockRejectedValueOnce({ code: 'NOT_FOUND', status: 404, message: 'Introuvable' });
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-form-error').textContent).toMatch(/rechargez la page/),
+		);
+		expect(v.queryByTestId('supplier-invoice-unknown-outcome')).toBeNull();
+	});
+
+	it('ILLEGAL_STATE_TRANSITION, relecture en échec : le message du serveur, E7, jamais E6 (AC5, P4-7)', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockRejectedValueOnce({ code: 'NETWORK_ERROR', status: 0, message: 'Réseau indisponible' });
+		updateMock.mockRejectedValue(ILLEGAL);
+		const v = await openForm();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-form-error').textContent).toBe('Transition d’état interdite'),
+		);
+		expect(v.queryByTestId('supplier-invoice-unknown-outcome')).toBeNull();
+		expect(v.getByTestId('supplier-invoice-line-unit-price').matches(':disabled')).toBe(false);
+	});
+
+	// (a) P4-1 — lignes seules : l'encart n'est jamais une liste vide (M21).
+	it('lignes seules : en-tête identique, un prix qui diffère → l’encart porte la seule entrée « Lignes » (M21)', async () => {
+		getMock.mockResolvedValueOnce(draft()).mockResolvedValueOnce(draft({ version: 8 }));
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.input(v.getByTestId('supplier-invoice-line-unit-price'), {
+			target: { value: '99.00' },
+		});
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-changed');
+		expect(changedItems(v)).toEqual(['Lignes']);
+	});
+
+	// (b) P4-2, P4-3 — une facture née d'un QR (M22, M11).
+	it('facture née d’un QR : le PUT n’envoie aucune coordonnée, la relecture les porte → « déjà enregistrée », jamais « modifiée » (M22)', async () => {
+		const born = {
+			creditorIban: null,
+			creditorQrIban: QR.creditorIban,
+			paymentReference: QR.referenceValue,
+			expectedPaymentAmount: '100.0000',
+			sourceDocument: doc({ linkOrigin: 'completion' }),
+		};
+		getMock.mockResolvedValueOnce(draft(born)).mockResolvedValueOnce(draft({ ...born, version: 6 }));
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-already-saved');
+		for (const k of ['creditorIban', 'creditorQrIban', 'paymentReference', 'expectedPaymentAmount']) {
+			expect(k in updateMock.mock.calls[0][1], k).toBe(false);
+		}
+		expect(v.queryByTestId('supplier-invoice-edit-changed')).toBeNull();
+	});
+
+	it('un `qr` sans IBAN : les coordonnées saisies sont envoyées, donc comparées (P4-3)', async () => {
+		const born = {
+			creditorIban: 'CH9300762011623852957',
+			sourceDocument: doc({ linkOrigin: 'completion', qr: { ...QR, creditorIban: null } }),
+		};
+		getMock
+			.mockResolvedValueOnce(draft(born))
+			.mockResolvedValueOnce(draft({ ...born, version: 6, creditorIban: 'CH5604835012345678009' }));
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-changed');
+		expect('creditorIban' in updateMock.mock.calls[0][1]).toBe(true);
+		expect(changedItems(v)).toEqual(['IBAN / QR-IBAN']);
+	});
+
+	// (c) D8, P5-2 — les champs nommés, exactement, sans valeur (M20).
+	it('les champs nommés, exactement : Fournisseur, Échéance, Compte analytique, sans « (optionnel) » ni valeur (M20)', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockResolvedValueOnce(draft({ version: 8, contactId: 2, dueDate: null, projectId: 4 }));
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		await fireEvent.input(v.getByTestId('supplier-invoice-due'), { target: { value: '2026-06-10' } });
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-changed');
+		expect(changedItems(v)).toEqual(['Fournisseur', 'Échéance', 'Compte analytique']);
+		const html = v.getByTestId('supplier-invoice-edit-changed').textContent ?? '';
+		expect(html).not.toMatch(/optionnel|facultatif/i);
+		// Aucune valeur : ni identifiant, ni date, ni nom.
+		for (const li of v.getByTestId('supplier-invoice-edit-changed').querySelectorAll('li')) {
+			expect(li.textContent).not.toMatch(/\d/);
+		}
+		expect(html).not.toContain('2026');
+	});
+
+	// (f) P5-1, option A — le lien vers la facture enregistrée (M24).
+	it('le lien « Ouvrir la facture enregistrée » : /supplier-invoices/<id>, nouvel onglet, hors de la liste, ordre texte-lien-liste ; il disparaît au prochain envoi (M24)', async () => {
+		getMock.mockResolvedValueOnce(draft({ id: 47 })).mockResolvedValueOnce(draft({ version: 8, contactId: 2 }));
+		updateMock.mockRejectedValueOnce(CONFLICT);
+		updateMock.mockResolvedValueOnce(draft({ version: 9 }));
+		const v = await openForm();
+		await fireEvent.input(v.getByTestId('supplier-invoice-line-unit-price'), {
+			target: { value: '80.00' },
+		});
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		const notice = await v.findByTestId('supplier-invoice-edit-changed');
+		const link = v.getByTestId('supplier-invoice-edit-changed-link');
+		expect(link.textContent).toBe('Ouvrir la facture enregistrée');
+		expect(link.getAttribute('href')).toBe('/supplier-invoices/47');
+		expect(link.getAttribute('target')).toBe('_blank');
+		expect(link.getAttribute('rel')).toContain('noopener');
+		expect(link.closest('li')).toBeNull();
+		expect(changedItems(v)).toHaveLength(2);
+		// Ordre de lecture : texte, lien, liste.
+		const text = v.getByTestId('supplier-invoice-edit-changed-text');
+		const ul = notice.querySelector('ul') as HTMLElement;
+		expect(text.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(link.compareDocumentPosition(ul) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect((v.getByTestId('supplier-invoice-line-unit-price') as HTMLInputElement).value).toBe('80.00');
+		// Le prochain envoi efface l'encart et son lien.
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+		expect(v.queryByTestId('supplier-invoice-edit-changed')).toBeNull();
+		expect(v.queryByTestId('supplier-invoice-edit-changed-link')).toBeNull();
+	});
+
+	// (e) F-13, M6 — la relecture portant un document joint ne change rien en pleine saisie.
+	it('relecture portant un document joint : le verrou du QR et l’absence de scan ne bougent pas (M6)', async () => {
+		const born = {
+			creditorIban: null,
+			creditorQrIban: QR.creditorIban,
+			paymentReference: QR.referenceValue,
+			sourceDocument: doc({ linkOrigin: 'completion' }),
+		};
+		getMock
+			.mockResolvedValueOnce(draft(born))
+			.mockResolvedValueOnce(
+				draft({ ...born, version: 8, contactId: 2, sourceDocument: doc({ linkOrigin: 'attachment' }) }),
+			);
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		expect(v.queryByTestId('supplier-invoice-qr-locked')).not.toBeNull();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-changed');
+		expect(v.queryByTestId('supplier-invoice-qr-locked')).not.toBeNull();
+		expect((v.getByTestId('supplier-invoice-iban') as HTMLInputElement).readOnly).toBe(true);
+		expect(v.queryByTestId('supplier-invoice-scan-btn')).toBeNull();
+	});
+
+	it('relecture portant un document sur un brouillon sans document : le scan reste offert (M6)', async () => {
+		getMock
+			.mockResolvedValueOnce(draft())
+			.mockResolvedValueOnce(draft({ version: 8, contactId: 2, sourceDocument: doc({ linkOrigin: 'attachment' }) }));
+		updateMock.mockRejectedValue(CONFLICT);
+		const v = await openForm();
+		expect(v.queryByTestId('supplier-invoice-scan-btn')).not.toBeNull();
+		await fireEvent.click(v.getByTestId('supplier-invoice-submit'));
+		await v.findByTestId('supplier-invoice-edit-changed');
+		expect(v.queryByTestId('supplier-invoice-scan-btn')).not.toBeNull();
+		expect(v.queryByTestId('supplier-invoice-edit-document')).toBeNull();
 	});
 });

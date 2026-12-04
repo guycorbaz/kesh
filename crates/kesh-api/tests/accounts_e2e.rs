@@ -1262,6 +1262,48 @@ async fn put_range_un_compte_mouvemente_sous_un_groupe(pool: MySqlPool) {
     assert_eq!(body["parentId"], Value::Null);
 }
 
+/// #1437 : un parent mouvementé **déjà compte de groupe** (non imputable, un
+/// sous-compte actif — l'état que laissaient les versions antérieures à #1431,
+/// posé ici en SQL) ne reçoit pas d'autre compte par `PUT`, et le message est
+/// vrai dans ce cas : il ne dit pas que le parent « deviendrait » non imputable.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_parent_mouvemente_deja_non_imputable_message_exact(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (company_id, admin_id, token) = setup(&pool).await;
+    let jour = common::jour::aujourd_hui_test();
+    let fy = mk_fiscal_year(&pool, company_id, admin_id, jour).await;
+    let banque = mk_account(&pool, company_id, admin_id, "1020", None).await;
+    let caisse = mk_account(&pool, company_id, admin_id, "1000", None).await;
+    mk_entry(&pool, company_id, fy, admin_id, banque, caisse, jour).await;
+    let premier = mk_account(&pool, company_id, admin_id, "1001", None).await;
+    sqlx::query("UPDATE accounts SET parent_id = ? WHERE id = ?")
+        .bind(caisse)
+        .bind(premier)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ?")
+        .bind(caisse)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let autre = mk_account(&pool, company_id, admin_id, "1030", None).await;
+
+    let (status, body) =
+        put_parent(&app, &token, &pool, autre, json!({ "parentId": caisse })).await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["error"]["code"], "ACCOUNT_PARENT_HAS_ENTRIES");
+    assert_eq!(
+        body["error"]["message"],
+        "Le compte 1000 porte des écritures : un compte de groupe n'est pas imputable, \
+         et ce solde ne pourrait plus être corrigé. Choisissez un compte de groupe sans \
+         écriture. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable ».",
+        "{body}"
+    );
+    let a = accounts::find_by_id(&pool, autre).await.unwrap().unwrap();
+    assert_eq!(a.parent_id, None, "rien n'est écrit");
+}
+
 /// #1433 (a) — le conflit de version précède la garde de parent : une version
 /// périmée ET un parent que la garde refuserait (un compte qui porte des écritures)
 /// rendent `OPTIMISTIC_LOCK_CONFLICT`, non `ACCOUNT_PARENT_HAS_ENTRIES` (deux 409 :

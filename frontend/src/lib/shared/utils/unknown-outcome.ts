@@ -66,6 +66,11 @@ export function isUnknownOutcome(err: unknown): boolean {
  * à la complétion d'un document, elle mène à une relecture du document, qui dit si la
  * facture a été créée. Reste non couvert : le conflit de version qu'un renvoi rend après
  * une modification déjà écrite (`OPTIMISTIC_LOCK_CONFLICT`, #986, release ultérieure).
+ *
+ * Story 75-3 (#1357) — la **création d'un avoir** (fiche d'une facture client) l'emploie
+ * aussi : une issue inconnue ferme le dialogue, relit la facture et dit si l'avoir a été
+ * créé (facture annulée), sans conclure à l'absence tant qu'elle est encore validée. Le
+ * refus 409 `ILLEGAL_STATE_TRANSITION` relit de même ; il se reconnaît à son `code`.
  */
 export function isSettlementOutcomeUnknown(err: unknown): boolean {
 	if (!isApiError(err)) return true;

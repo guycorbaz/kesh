@@ -7,7 +7,7 @@ Règles et décisions en vigueur pour travailler sur Kesh. Ce fichier ne porte n
 **Kesh** est un logiciel de comptabilité suisse pour particuliers et petites entreprises, développé avec le cadre BMAD. Backend Rust (Axum), frontend SvelteKit, MariaDB ; application web seulement ; configuration par variables d'environnement ; déploiement par docker-compose. PRD : `_bmad-output/planning-artifacts/prd.md` (QR-facture 2.2, pain.001.001.03, CAMT.053.001.04, FR/DE/IT/EN).
 
 - **Dernière release : [v0.23.0](https://github.com/guycorbaz/kesh/releases/tag/v0.23.0)** (2026-12-02, date à confirmer au tag), **une migration, non breaking** (`20261119000001_account_mirror`) ; `kesh_version_min_required` = 0.17.6.
-- **Kesh est en production** : Guy tient ses livres réels sur le NAS depuis le 2026-10-31. Version en fonction : **0.22.0**, depuis le 2026-11-30. Ces deux lignes se mettent à jour à chaque release et à chaque mise à jour du NAS.
+- **Kesh est en production** : Guy tient ses livres réels sur le NAS depuis le 2026-10-31. Version en fonction : **0.23.0**, depuis le 2026-12-02. Ces deux lignes se mettent à jour à chaque release et à chaque mise à jour du NAS.
 - **Jalon ouvert** : « Première clôture d'exercice tenue dans Kesh » (J9 de la fiche de projet). Le jour où il est atteint, cette section se réécrit.
 - **Les décomptes** (migrations, tests, stories, issues) ne s'écrivent pas ici : ils vont à la PR de release, au journal `kesh-gate-logs/rel<version>/` et à la rétrospective. Ils se recomptent depuis la source :
   - migrations : `ls crates/kesh-db/migrations/*.sql | wc -l` ;
@@ -20,6 +20,7 @@ Règles et décisions en vigueur pour travailler sur Kesh. Ce fichier ne porte n
 - **Toute release qui porte une migration exige la sauvegarde d'avant la mise à jour** — base, `.keshbackup` et dossier des documents —, écrite en tête de ses notes et au manuel d'administration. La sauvegarde que Kesh écrit seul dans `backup/pre-upgrade/` (#847) n'en dispense pas.
 - **Rien de jetable sur la base du NAS** : recettes, écritures de démonstration et clés d'essai se jouent sur une installation jetable. Une montée de version se répète d'abord sur une base peuplée par la version d'où l'on part (`scripts/recette-montee.sh`).
 - **`~/kesh/` est en lecture seule** : ce sont les pièces de production de Guy.
+- **Versions prises en charge** (décision de Guy du 2026-12-03) : seule la **dernière version** reçoit des corrections, sans rétroportage. La **montée directe** vers la dernière version est garantie depuis toute version publiée dans les **six derniers mois** ; au-delà, la montée se fait en deux temps, par une version intermédiaire que le manuel d'administration nomme. Une release qui relève `kesh_version_min_required` vérifie qu'elle tient cette fenêtre. Le manuel d'administration dit cette règle.
 
 ## Communication
 
@@ -205,6 +206,16 @@ Pour prouver qu'une classe de défauts est fermée, inventorier **l'ensemble clo
 - Après un patch de remédiation et avant la passe suivante, **greper le symptôme corrigé sur tout le dépôt** (code, fiches, doc-comments, tests, i18n des quatre locales, fallbacks Svelte, manuels) et traiter tous les sites dans le même patch.
 - **Greper la valeur, pas la formulation** : pour un nombre, une version ou un identifiant, le jeton (`\b25\b`, `\b0\.8\.0\b`). Un grep vide sur un symptôme qu'on vient de corriger éveille le soupçon.
 
+### Les cas rares s'écrivent, ils ne se codent pas
+
+Décision de Guy du 2026-12-04 :
+- Un finding qui porte sur un cas rare **qui ne fausse ni les comptes ni les données** ne se code pas. Il s'écrit au manuel, en une phrase, ou se déclare comme angle mort assumé dans la fiche. Exemples : collisions dans une même minute, heure en double au changement d'heure, renommage d'une société.
+- Ce qui protège les données se code toujours : la purge, le démarrage, les écrasements.
+- Si un cas rare devient réellement gênant à l'usage, on le traite à ce moment-là, par une issue.
+- **Au premier recyclage d'une fiche**, c'est-à-dire un défaut né du correctif précédent, on propose au Project Lead la variante la plus simple : un refus plutôt qu'une fusion, un geste explicite plutôt qu'un automatisme, deux dialogues séparés plutôt qu'un formulaire mixte. On ne l'enchaîne pas sur d'autres passes.
+
+*Motif : la validation adversariale trouve chaque cas limite ; coder chacun alourdit le code et empêche les boucles de converger.*
+
 ### Recompter
 
 - Tout **décompte** écrit dans un Change Log, un Dev Agent Record ou un rapport de passe se **recompte depuis la source**, avec son **périmètre** (de quelle borne à quelle borne). Un total est cohérent avec sa ventilation.
@@ -335,6 +346,8 @@ Les anciennes rétrospectives classent la dette en **A** (vraie dette), **B** (l
 - Les documents pour l'utilisateur et l'intégrateur (manuels, guide de l'API, CHANGELOG, notes de version, site) ne nomment que des numéros de release, jamais un epic ; `README.md` et `CLAUDE.md` peuvent nommer les epics, chacun avec le lien de sa release (décision de Guy du 2026-11-18).
 - **À chaque commit** : la « Feuille de route » de `README.md` reflète l'état du projet (statut des epics, marqueurs *(à venir)*, renumérotations, changements de périmètre), mise à jour dans le commit qui la change.
 - **Toute mise à jour de documentation voyage dans le commit ou la PR du code qui la motive.** Pas de commit de documentation cosmétique quand rien n'a changé.
+- **Le corps des manuels décrit la dernière version**, sans mention « depuis la version X ». L'historique va dans l'annexe « Ce qui a changé, version par version » de chaque manuel, bornée aux **15 dernières versions** : à chaque release, l'entrée la plus ancienne sort, et l'annexe renvoie aux notes de version de GitHub pour les plus anciennes (décisions de Guy du 2026-12-03).
+- **La réécriture des manuels en langage clair (Epic 77) se livre chapitre par chapitre**, à chaque release, sans attendre la fin. Un chapitre n'entre que revue close et gate vert. Un contenu faux ou douteux d'un chapitre ancien porte un encadré visible « À revoir » ; une rédaction ancienne ne porte pas d'encadré, mais une note en tête de chaque manuel liste les chapitres déjà réécrits. Un terme fixé au glossaire se corrige aussi dans les chapitres anciens, dans la même release (décisions de Guy du 2026-12-03 ; détail au fichier de l'Epic 77).
 - **À tout push de PR**, vérifier la cohérence des docs que la branche touche ; **à toute release et toute clôture d'epic**, audit complet de :
   1. `README.md` — feuille de route et « Fonctionnalités » ;
   2. `website/index.html`, `website/roadmap.html` — rien de promis qui ne soit dans `main`, rien de livré qui manque ; `website/issues.html` aligné sur les labels GitHub ;
@@ -344,18 +357,19 @@ Les anciennes rétrospectives classent la dette en **A** (vraie dette), **B** (l
   5. `CHANGELOG.md` — entrée de la release, au format Keep a Changelog, assemblée depuis les *Notes de version* des fiches ;
   6. **`scripts/prepare-release.sh`, à lancer** : bump Cargo, datation du CHANGELOG, rappels sans autre filet ; il refuse la release quand une exemption datée de `EXEMPT_MIGRATIONS` est démentie par un tag publié. Poser un tag à la main contourne ce contrôle ;
   7. `scripts/recette-montee.sh` — montée et retour depuis la dernière image publiée (`docs/testing.md`) ;
-  8. **le projet GitHub « Kesh »** : tous les éléments du milestone de la release sont en Done.
+  8. **le milestone de la release** porte exactement les issues que la release traite ; celles qui restent ouvertes passent au milestone suivant ou à « Plus tard ».
 
 ## Travailler à plusieurs développeurs
 
 Kesh a plusieurs développeurs depuis le 2026-11-15 : le Project Lead, l'orchestrateur qui travaille sur son mandat, et des contributeurs à qui des epics sont réservés (37 à 40, 46, 47, 55, 56, 74) ; les epics internes ouverts sont le 41 (pièces justificatives), le 45 (note interne), le 51 (réimputation), le 54 (totaux du décompte de TVA), les 59 à 61 (corrections), le 62 (titres de section et désignations longues), le 67 (suite des Epics 53 et 63 : TVA de l'avoir, contre-passations d'un autre exercice, frais de rappel), le 68 (budgets), le 70 (factures récurrentes), le 71 (corrections), le 72 (comptes clients, ouvert le 2026-12-01) et le 73 (corrections, suite) ; les stories 48-3 à 48-9 forment une liste d'attente, hors epic ; le prochain epic interne neuf est le 75. Décisions du Project Lead des 2026-11-15, 2026-11-16, 2026-11-18, 2026-11-21 et 2026-11-27 ; `docs/guide-developpeur.md` les explique à un contributeur, mais **elles font foi ici**.
 
-### Planification — GitHub Projects
+### Planification — milestones
 
-- Le projet GitHub « Kesh » porte la planification au niveau des **issues** : **release = milestone** (une issue n'appartient qu'à une release), **epic = champ du projet**, **qui = l'assigné**.
-- **Les stories BMAD restent dans `sprint-status.yaml`** ; le projet ne les recopie pas.
-- **Les milestones se nomment par le numéro de la release** (`vX.Y.Z`), sauf « Plus tard » ; la date prévue est l'échéance du milestone (décision de Guy du 2026-11-24). Les numéros des releases à venir sont provisoires : quand une release qui les précède change la donne (une migration de plus ou de moins, un ordre de sortie inversé), on renomme les milestones suivants. N'entrent au projet que les issues qu'un epic ou une release retient.
-- Réserver un epic, c'est renseigner le champ *Epic* avec responsable et objet. **Rattacher une issue à une release est une décision du Project Lead** ; les contributeurs proposent.
+- **Le kanban (projet GitHub « Kesh ») est fermé** depuis le 2026-12-03 (décision de Guy) : il recopiait à la main `sprint-status.yaml` et les milestones, et ne restait jamais à jour. Il n'est plus tenu ; la fermeture est réversible.
+- **Release = milestone** : une issue n'appartient qu'à une release. **L'état des stories vit dans `sprint-status.yaml`**, celui des epics aussi (`ready-for-release` compris). Les epics réservés à un contributeur s'écrivent au paragraphe ci-dessus.
+- **Les milestones se nomment par le numéro de la release** (`vX.Y.Z`), sauf « Plus tard » ; la date prévue est l'échéance du milestone (décision de Guy du 2026-11-24). Les numéros des releases à venir sont provisoires : quand une release qui les précède change la donne (une migration de plus ou de moins, un ordre de sortie inversé), on renomme les milestones suivants.
+- **Les milestones se tiennent scrupuleusement à jour** (décision de Guy du 2026-12-03) : au kickoff d'un epic, ses issues prennent leur milestone ; une story qui sort d'un epic ou d'une release emporte ses issues au milestone suivant ; à la clôture d'une story, son issue porte celui de sa release ; à chaque release, le milestone porte exactement ce qui part, et ce qui reste ouvert passe au suivant.
+- **Rattacher une issue à une release est une décision du Project Lead** ; les contributeurs proposent.
 - On parle d'epics et de numéros de release ; un numéro à venir reste provisoire jusqu'au tag.
 
 ### Numérotation des versions
@@ -386,7 +400,7 @@ Règle décidée par le Project Lead le 2026-11-21 ; sa mise en œuvre fait l'ob
 
 ### Ordre des releases
 
-- **Des epics en parallèle, un réservoir d'epics prêts** (décision de Guy du 2026-11-28). Plusieurs epics avancent ensemble, pourvu que leurs kickoffs ne déclarent pas les mêmes modules sans arbitrage du Project Lead. Un epic **terminé** prend l'état `ready-for-release` : à sa ligne `epic-N` de `sprint-status.yaml`, et sur le kanban par ses issues, en *Ready for Release*. Toute release embarque les epics prêts. C'est ainsi qu'entre le travail d'un contributeur, sans le caler sur notre calendrier. *Motif : ne pas faire attendre ce qui est fini.*
+- **Des epics en parallèle, un réservoir d'epics prêts** (décision de Guy du 2026-11-28). Plusieurs epics avancent ensemble, pourvu que leurs kickoffs ne déclarent pas les mêmes modules sans arbitrage du Project Lead. Un epic **terminé** prend l'état `ready-for-release` à sa ligne `epic-N` de `sprint-status.yaml`. Toute release embarque les epics prêts. C'est ainsi qu'entre le travail d'un contributeur, sans le caler sur notre calendrier. *Motif : ne pas faire attendre ce qui est fini.*
   - **Un epic est terminé** quand toutes ses stories sont closes, story de solde comprise, et que le gate complet et l'E2E complet sont verts sur la tête de sa branche, poussée. Sa rétrospective peut attendre la release.
   - **Un epic prêt attend tel quel** : il ne reprend pas `main` après chaque release. C'est la **branche de release** qui le fusionne à l'intégration, résout, puis rejoue une seule fois les gates et l'E2E complet pour l'ensemble. La revue du code d'intégration y cherche les interactions sans conflit de texte.
   - **Une release se justifie** par au moins deux epics prêts ou par un P1 corrigé (§ *Cadence*), et non par chaque epic dès qu'il est fini : on regroupe ce qui est prêt, pour ménager l'accord de fusion, le tag et la mise à jour du NAS.
@@ -403,7 +417,7 @@ Décision de Guy du 2026-12-02 : les releases ne partent plus à jour fixe, mais
 - **Toutes les releases partent de `main`**, qui ne porte que du fini. Une branche `hotfix/X.Y.Z` partie du tag ne sert que si `main` porte ce qu'on ne veut pas livrer. Des exceptions restent possibles, sur décision du Project Lead.
 - **Le déroulé d'une release** : coupure (n'entrent que les epics prêts) ; intégration sur `release/AAAA-MM-JJ` (fusions des epics, gates, recette de montée, revue du code d'intégration, documentation, PR, CI) ; accord de fusion du Project Lead, puis tag et image ; mise à jour du NAS par le Project Lead.
 - **Le Project Lead n'installe pas chaque release sur le NAS.** Une release `c` peut être sautée, la suivante la contient. Une release `b` (migration) exige la sauvegarde complète d'avant la mise à jour (§ *Ce qu'impose la production*).
-- **Les migrations se regroupent quand c'est possible**, sans qu'aucune n'attende plus de quelques jours. Une migration s'annonce d'avance au projet GitHub et se dit en tête des notes.
+- **Les migrations se regroupent quand c'est possible**, sans qu'aucune n'attende plus de quelques jours. Une migration s'annonce d'avance au milestone de sa release et se dit en tête des notes.
 - **Chaque release est annoncée aux contributeurs** par le message de synchronisation (§ *Fusions et fichiers communs*), pour qu'ils reprennent `main`.
 - **Chaque story se fusionne dans la branche de son epic dès sa clôture**, puis on pousse (§ *Commits, branches et push*). Les branches `story/…` poussées se suppriment sur GitHub après la fusion de la release.
 - **Une branche d'epic n'est pas une base** : un contributeur part de `main`. Bâtir sur une branche d'epic non publiée demande l'accord du Project Lead.

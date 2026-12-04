@@ -7,8 +7,8 @@
     depuis sa fiche.
   - `/supplier-invoices/new?document=<id>` : l'aperçu du document fixe à gauche, le
     formulaire à droite, empilés sous 1024 px ; **le document reste visible pendant
-    toute la saisie** (pas de modal). Le document se lit dans la liste des documents à
-    traiter (aucune lecture unitaire n'existe) : un document inconnu, d'une autre
+    toute la saisie** (pas de modal). Le document se lit par son identifiant
+    (`getImported`, Story 73-1b, #1404) : un document inconnu, d'une autre
     société ou qui n'est plus à traiter donne **le même** message — ne pas distinguer
     « inconnu » d'« autre société » est voulu.
 
@@ -37,8 +37,8 @@
 	import {
 		completeImport,
 		fetchImportedSourceDocument,
+		getImported,
 		getSupplierCandidates,
-		listImported,
 	} from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 	import {
 		hasQr,
@@ -62,10 +62,18 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
 
-	/** `?document=<id>` : `null` sans paramètre ; un paramètre illisible vaut « inconnu ». */
+	/**
+	 * `?document=<id>` : `null` sans paramètre ; un paramètre illisible vaut « inconnu » (`-1`),
+	 * y compris un entier au-delà de `Number.MAX_SAFE_INTEGER` (que `Number()` arrondirait et
+	 * que le serveur refuserait en 400, `Path<i64>`) : il rend `documentGone`, non `loadError`.
+	 */
 	const documentParam = page.url.searchParams.get('document');
 	const documentId: number | null =
-		documentParam === null ? null : /^\d+$/.test(documentParam) ? Number(documentParam) : -1;
+		documentParam === null
+			? null
+			: /^\d+$/.test(documentParam) && Number(documentParam) <= Number.MAX_SAFE_INTEGER
+				? Number(documentParam)
+				: -1;
 
 	let loading = $state(true);
 	let loadError = $state('');
@@ -110,12 +118,24 @@
 			return;
 		}
 		try {
-			const [contactsRes, accountsRes, ratesRes, projectsRes, toComplete] = await Promise.all([
+			// Le document se lit par identifiant (#1404). Un 404 s'y enveloppe en « disparu » :
+			// laissé rejeter, il emporterait tout le `Promise.all` et donnerait `loadError`.
+			// Paramètre illisible (-1) : disparu, sans requête.
+			const lectureDocument: Promise<ImportedSupplierInvoice | 'gone' | null> =
+				documentId === null
+					? Promise.resolve(null)
+					: documentId === -1
+						? Promise.resolve('gone' as const)
+						: getImported(documentId).catch((e: unknown) => {
+								if (estIntrouvable(e)) return 'gone' as const;
+								throw e;
+							});
+			const [contactsRes, accountsRes, ratesRes, projectsRes, lu] = await Promise.all([
 				listContacts({ isSupplier: true, limit: 200 }),
 				fetchAccounts(),
 				listVatRates(),
 				listProjects(), // actifs uniquement (includeArchived=false)
-				documentId === null ? Promise.resolve(null) : listImported('to_complete'),
+				lectureDocument,
 			]);
 			suppliers = contactsRes.items;
 			expenseAccounts = accountsRes.filter(
@@ -123,8 +143,9 @@
 			); // 14-3b : compte de charge posté à la validation de facture fournisseur
 			vatRates = ratesRes;
 			projects = projectsRes;
-			if (toComplete !== null) {
-				const found = toComplete.find((r) => r.id === documentId) ?? null;
+			if (lu !== null) {
+				// Le statut se vérifie : la liste `to_complete` le filtrait, la lecture unitaire non.
+				const found = lu === 'gone' || lu.status !== 'to_complete' ? null : lu;
 				if (found === null) {
 					documentGone = true;
 				} else {
@@ -157,23 +178,36 @@
 	/** Story 48-12b (D2bis, E9) — la pièce est déjà enregistrée : le formulaire se fige. */
 	let locked = $state(false);
 
+	/** Le seul refus que la lecture d'un document traduit en « plus à traiter » (404). */
+	function estIntrouvable(err: unknown): boolean {
+		return isApiError(err) && err.status === 404 && err.code === 'IMPORTED_INVOICE_NOT_FOUND';
+	}
+
 	/**
 	 * Story 48-12b (#985, D2, D2bis) — après un refus de la **complétion**, relit le
 	 * document, mais **seulement** pour `IMPORT_NOT_PENDING_COMPLETION` et une issue
-	 * inconnue ; pour tout autre refus (doublon compris), rend `null` sans rien lire. Ordre
-	 * (V2-9) : `to_complete` d'abord — un document n'y revient pas (hors détachement) —,
-	 * puis `completed`, sans rejeu. Une lecture en échec lève : le formulaire passe en E6.
+	 * inconnue ; pour tout autre refus (doublon compris), rend `null` sans rien lire.
+	 *
+	 * Story 73-1b (#1404) : **une** lecture du seul document (`getImported`, sans rejeu), non
+	 * plus les listes `to_complete` puis `completed` (dont le coût croissait avec
+	 * l'historique). `to_complete` → `pending` ; `completed` avec facture → `completed` ;
+	 * `completed` sans facture → `unknown` ; `discarded` ou 404 → `gone`. Toute autre
+	 * lecture en échec lève : le formulaire passe en E6.
 	 */
 	async function relireApresRefus(err: unknown): Promise<RefusalNotice | null> {
 		const current = doc;
 		if (current === null) return null;
 		const notPending = isApiError(err) && err.code === 'IMPORT_NOT_PENDING_COMPLETION';
 		if (!notPending && !isSettlementOutcomeUnknown(err)) return null;
-		const toComplete = await listImported('to_complete', { retry: false });
-		if (toComplete.some((d) => d.id === current.id)) return { kind: 'pending' };
-		const completed = await listImported('completed', { retry: false });
-		const found = completed.find((d) => d.id === current.id);
-		if (found === undefined) return { kind: 'gone' };
+		let found: ImportedSupplierInvoice;
+		try {
+			found = await getImported(current.id, { retry: false });
+		} catch (e) {
+			if (estIntrouvable(e)) return { kind: 'gone' };
+			throw e;
+		}
+		if (found.status === 'to_complete') return { kind: 'pending' };
+		if (found.status === 'discarded') return { kind: 'gone' };
 		// Revue P1 (E3) : tout ce qui n'est pas un nombre (`null`, champ absent) est
 		// « complété sans facture » → E6 ; `locked` n'est posé qu'avec une facture citable,
 		// sans quoi il figerait la saisie en E9 sans avis ni reprise.

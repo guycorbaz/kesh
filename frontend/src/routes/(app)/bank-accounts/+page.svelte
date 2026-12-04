@@ -37,6 +37,22 @@
 	import BankAccountJournalLinkForm from '$lib/features/bank-accounts/BankAccountJournalLinkForm.svelte';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
+	// Story 73-1a (#984) — la règle du conflit de version de la 34-6, importée telle quelle ;
+	// l'avis de bloc s'écrit ici (le composant ne s'emploie qu'en mode `field`).
+	import {
+		companyEditConflict,
+		conflictNotice,
+		type CompanyConflictNoticeState,
+	} from '$lib/features/settings/company-conflict';
+	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
+	import {
+		BANK_ACCOUNT_CONFLICT_FIELDS,
+		BANK_ACCOUNT_CONFLICT_NORMALIZERS,
+		bankAccountConflictValues,
+		bankAccountEditSourceOf,
+		type BankAccountConflictField,
+		type BankAccountEditSource,
+	} from '$lib/features/bank-accounts/bank-account-conflict';
 	import {
 		listBankAccounts,
 		createBankAccount,
@@ -59,12 +75,12 @@
 	} from '$lib/features/bank-accounts/credit-card';
 	import {
 		PROVIDER_ACCOUNT_MAX_CHARS,
+		PROVIDER_NAMES,
 		feeAccountCandidates,
 		isProvider,
 		payoutAccountCandidates,
 		providerAccountLabels,
 		providerPayload,
-		providerSettingsOf,
 		providerSummaryLine,
 		type ConfigurableProvider,
 	} from '$lib/features/bank-accounts/provider';
@@ -86,6 +102,8 @@
 
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
+	/** Comptes du plan, archivés compris : sert aux seuls libellés (jamais au sélecteur de compte). */
+	let labelAccounts = $state<AccountResponse[]>([]);
 	// Story 15-6c (#474, AC7) : le compte débiteurs et le compte créanciers
 	// DÉSIGNÉS dans les réglages — pas les comptes de rôle. Ensemble vide si les
 	// réglages n'ont pas pu être lus : pas de filtre, le refus serveur reste le
@@ -127,6 +145,20 @@
 	let formJournalAccountId = $state<number | null>(null);
 	let formVersion = $state(0);
 	let formError = $state<string | null>(null);
+	/**
+	 * Story 73-1a (#984, D1) — la copie des valeurs enregistrées prise à l'ouverture de la
+	 * modification, **renouvelée après chaque relecture réussie** : un second 409 se juge contre
+	 * elle (`bankAccountConflictValues`, forme canonique de chaîne).
+	 */
+	let formBase = $state<Record<BankAccountConflictField, string> | null>(null);
+	/**
+	 * Story 73-1a (#984, D1) — ce que montre le formulaire de modification après un 409 :
+	 * `notice` nomme les champs en conflit ou repris (`null` : le conflit n'en nomme aucun) ;
+	 * `reloadFailed` dit que la relecture n'a pas abouti (la version et la copie n'ont pas changé).
+	 */
+	let editConflict = $state<{ notice: CompanyConflictNoticeState | null; reloadFailed: boolean } | null>(
+		null,
+	);
 	// Story 34-2 (#533) — solde d'ouverture : formulaire de création et dialogue
 	// de ligne (« Saisir le solde d'ouverture »). Le sens est présélectionné par
 	// le type du compte lié (C-e341-7), l'utilisateur le change librement.
@@ -310,45 +342,78 @@
 	 */
 	let reloadSeq = 0;
 
-	async function reload() {
+	/**
+	 * Story 73-1a (#984, D1 et D2 ; revues P5-1 et P6-2) — le compte visé est-il, dans la liste
+	 * relue, absent, archivé ou clos ? Un seul prédicat pour la modification et l'archivage :
+	 * aucun geste d'écriture ne peut alors aboutir, l'action se referme sur l'avis « n'est plus
+	 * affiché ».
+	 */
+	function isGoneOrStale(id: number): boolean {
+		const b = bankAccounts.find((x) => x.id === id);
+		return b === undefined || b.archived || b.closedOn !== null;
+	}
+
+	/**
+	 * Relit la liste des comptes et ses lectures voisines. Rend vrai si **la liste des comptes** a
+	 * été relue (le booléen ne dépend que d'elle).
+	 *
+	 * Story 73-1a (#984, F-10) — avec `{ silent: true }`, un échec ne pose pas `loadError` (qui
+	 * remplacerait tout l'écran, formulaire et saisie compris) et chaque lecture qui échoue garde
+	 * sa valeur précédente : la liste des comptes, les comptes du plan (`accounts`), les
+	 * destinations de versement (`payoutPool`) et les comptes de créance désignés
+	 * (`claimAccountIds`). Seul le jugement d'un conflit de version de la modification le demande.
+	 */
+	async function reload(opts: { silent?: boolean } = {}): Promise<boolean> {
+		const silent = opts.silent === true;
 		const seq = ++reloadSeq;
 		// Revue P3 de 40-7d (P3-1) — les destinations de versement, archivées et closes comprises,
 		// lues avant la liste de l'écran ; la même lecture quand l'écran montre déjà tout.
 		const pool = includeArchived && includeClosed ? null : listBankAccounts(true, true);
 		const shown = listBankAccounts(includeArchived, includeClosed);
-		const [baResult, poolResult, accResult, settingsResult] = await Promise.allSettled([
+		const [baResult, poolResult, accResult, labelAccResult, settingsResult] = await Promise.allSettled([
 			shown,
 			pool ?? shown,
 			fetchAccounts(false),
+			fetchAccounts(true),
 			getInvoiceSettings(),
 		]);
-		if (seq !== reloadSeq) return; // une lecture plus récente est partie : celle-ci est périmée
+		if (seq !== reloadSeq) return false; // une lecture plus récente est partie : celle-ci est périmée, la liste n'est pas jugée relue
 		// L'indicateur de chargement retombe à l'application de la dernière lecture (revue P5, V5-2).
 		loading = false;
-		payoutPool = poolResult.status === 'fulfilled' ? poolResult.value : null;
+		if (poolResult.status === 'fulfilled') payoutPool = poolResult.value;
+		else if (!silent) payoutPool = null;
+		let listed = false;
 		if (baResult.status === 'fulfilled') {
 			bankAccounts = baResult.value;
 			loadError = null;
 			staleNotice = false;
 			closeOrphanMode();
-		} else {
+			listed = true;
+		} else if (!silent) {
 			loadError = errorMessageOf(baResult.reason);
 		}
 		if (accResult.status === 'fulfilled') {
 			accounts = accResult.value;
-		} else {
+		} else if (!silent) {
 			accounts = [];
 		}
+		if (labelAccResult.status === 'fulfilled') {
+			labelAccounts = labelAccResult.value;
+		} else if (!silent) {
+			labelAccounts = [];
+		}
 		// Échec des réglages : aucune erreur affichée pour ce seul appel.
-		claimAccountIds =
-			settingsResult.status === 'fulfilled'
-				? new Set(
-						[
-							settingsResult.value.defaultReceivableAccountId,
-							settingsResult.value.defaultPayableAccountId,
-						].filter((id): id is number => id !== null && id !== undefined),
-					)
-				: new Set();
+		if (settingsResult.status === 'fulfilled') {
+			claimAccountIds = new Set(
+				[
+					settingsResult.value.defaultReceivableAccountId,
+					settingsResult.value.defaultPayableAccountId,
+				].filter((id): id is number => id !== null && id !== undefined),
+			);
+		} else if (!silent) {
+			claimAccountIds = new Set();
+		}
+		return listed;
 	}
 
 	onMount(async () => {
@@ -442,9 +507,20 @@
 		if (journalAccountId === null) {
 			return i18nMsg('bank-accounts-labels-not-configured', 'Non configuré');
 		}
-		const acc = accounts.find((a) => a.id === journalAccountId);
-		if (!acc) return `#${journalAccountId}`;
+		const acc = labelAccounts.find((a) => a.id === journalAccountId) ?? accounts.find((a) => a.id === journalAccountId);
+		if (!acc) return missingAccountLabel();
+		if (!acc.active) {
+			return i18nMsg('bank-accounts-labels-account-archived', '{ $number } — { $name } (archivé)', {
+				number: acc.number,
+				name: acc.name,
+			});
+		}
 		return `${acc.number} — ${acc.name}`;
+	}
+
+	/** Story 73-1a (#984, L-5) — un compte absent des listes lues se nomme, il ne s'affiche jamais par son identifiant. */
+	function missingAccountLabel(): string {
+		return i18nMsg('bank-accounts-labels-account-missing', '(compte introuvable)');
 	}
 
 	/** Story 38-11d — le compte du plan lié porte-t-il une devise ? (pas de solde d'ouverture par cet écran) */
@@ -472,6 +548,8 @@
 		formJournalAccountId = null;
 		formVersion = 0;
 		formError = null;
+		formBase = null;
+		editConflict = null;
 		formKind = 'bank';
 		formCardLast4 = '';
 		formOpeningAmount = '';
@@ -709,25 +787,106 @@
 	}
 
 	function openEditFull(ba: BankAccountSummary) {
-		formBankName = ba.bankName;
-		formDescription = ba.description ?? '';
+		const src = bankAccountEditSourceOf(ba);
 		// Story 34-11a2 (#972, points hérités E5/B7) — une carte s'édite sans
 		// IBAN : le payload d'une carte n'en porte pas (`submitUpdateFull`).
-		formIban = ba.iban ?? '';
-		formQrIban = ba.qrIban ?? '';
-		formIsPrimary = ba.isPrimary;
-		formJournalAccountId = ba.journalAccountId;
+		// Story 73-1a (#984, L-6) — les onze champs se posent par `adoptStoredField`, seul site d'affectation.
+		for (const field of BANK_ACCOUNT_CONFLICT_FIELDS) adoptStoredField(field, src);
 		formVersion = ba.version;
 		formError = null;
 		formKind = ba.accountKind;
-		formCardLast4 = ba.cardLast4 ?? '';
-		formProvider = ba.provider === 'paypal' || ba.provider === 'wise' || ba.provider === 'stripe' ? ba.provider : null;
 		formWasProvider = formProvider;
-		const settings = formProvider ? providerSettingsOf(ba, formProvider) : null;
-		formProviderAccount = settings?.account ?? '';
-		formFeeAccountId = settings?.feeAccountId ?? null;
-		formPayoutBankAccountId = ba.stripe?.payoutBankAccountId ?? null;
+		// Story 73-1a (#984, D1) — la copie de départ du jugement d'un conflit de version.
+		formBase = bankAccountConflictValues(src);
+		editConflict = null;
 		mode = { kind: 'edit-full', id: ba.id };
+	}
+
+	/** Story 73-1a (#984, D1) — les champs du formulaire de modification, tels que la saisie les porte. */
+	function formSource(): BankAccountEditSource {
+		return {
+			bankName: formBankName,
+			description: formDescription,
+			iban: formIban,
+			qrIban: formQrIban,
+			journalAccountId: formJournalAccountId,
+			isPrimary: formIsPrimary,
+			cardLast4: formCardLast4,
+			provider: formProvider,
+			providerAccount: formProviderAccount,
+			feeAccountId: formFeeAccountId,
+			payoutBankAccountId: formPayoutBankAccountId,
+		};
+	}
+
+	/** Story 73-1a (#984, D1) — reprend dans le formulaire la valeur relue d'un champ non touché. */
+	function adoptStoredField(field: BankAccountConflictField, src: BankAccountEditSource) {
+		switch (field) {
+			case 'bankName':
+				formBankName = src.bankName;
+				break;
+			case 'description':
+				formDescription = src.description ?? '';
+				break;
+			case 'cardLast4':
+				formCardLast4 = src.cardLast4 ?? '';
+				break;
+			case 'provider':
+				formProvider = src.provider;
+				break;
+			case 'providerAccount':
+				formProviderAccount = src.providerAccount ?? '';
+				break;
+			case 'feeAccountId':
+				formFeeAccountId = src.feeAccountId;
+				break;
+			case 'payoutBankAccountId':
+				formPayoutBankAccountId = src.payoutBankAccountId;
+				break;
+			case 'iban':
+				formIban = src.iban ?? '';
+				break;
+			case 'qrIban':
+				formQrIban = src.qrIban ?? '';
+				break;
+			case 'journalAccountId':
+				formJournalAccountId = src.journalAccountId;
+				break;
+			case 'isPrimary':
+				formIsPrimary = src.isPrimary;
+				break;
+			default: {
+				// Garde d'exhaustivité : un champ ajouté à `BANK_ACCOUNT_CONFLICT_FIELDS` sans son `case` ne compile plus.
+				const unhandled: never = field;
+				return unhandled;
+			}
+		}
+	}
+
+	/**
+	 * Story 73-1a (#984, F-5) — ce que l'écran montre d'une valeur relue : le libellé du compte
+	 * pour un identifiant, « oui »/« non » pour « principal », jamais l'identifiant ni `true`.
+	 */
+	function conflictDisplayValues(src: BankAccountEditSource): Record<BankAccountConflictField, string> {
+		const values = bankAccountConflictValues(src);
+		const payout = src.payoutBankAccountId;
+		const payoutLabel =
+			payout === null
+				? accountLabel(null)
+				: (() => {
+						const b = payoutSource.find((x) => x.id === payout);
+						return b ? bankAccountName(b) : missingAccountLabel();
+					})();
+		return {
+			...values,
+			provider: src.provider === null ? '' : PROVIDER_NAMES[src.provider],
+			feeAccountId: accountLabel(src.feeAccountId),
+			payoutBankAccountId: payoutLabel,
+			journalAccountId: accountLabel(src.journalAccountId),
+			isPrimary: src.isPrimary
+				? i18nMsg('bank-accounts-conflict-yes', 'oui')
+				: i18nMsg('bank-accounts-conflict-no', 'non'),
+		};
 	}
 
 	function openEditJournal(id: number) {
@@ -735,6 +894,7 @@
 	}
 
 	function openArchiveConfirm(id: number) {
+		closeError = null;
 		mode = { kind: 'archive-confirm', id };
 	}
 
@@ -908,6 +1068,9 @@
 		if (!isCard && !validateQrIbanField()) return;
 		if (!validateCardFields()) return;
 		if (!validateProviderFields()) return;
+		// Story 73-1a (D1) — l'avis d'un conflit précédent se vide au départ de l'envoi : un refus
+		// d'une autre nature ne garde pas un avis périmé, un second conflit le refait.
+		editConflict = null;
 		submitting = true;
 		try {
 			// Story 34-11a2 (points hérités E5/B7) — le `PUT` d'une carte n'envoie
@@ -957,14 +1120,73 @@
 			await reload();
 			closeForm();
 		} catch (err) {
-			formError = errorMessageOf(err);
+			// Story 73-1a (#984) — le déclencheur est le code, jamais le statut : les autres `409`
+			// (`BANK_ACCOUNT_CLOSED`, `PROVIDER_ACCOUNT_IN_USE`, `PROVIDER_CURRENCY_DUPLICATE`)
+			// gardent le message du serveur, sans relecture.
+			if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+				await resolveEditConflict(id);
+			} else {
+				formError = errorMessageOf(err);
+				await refreshAfterVersionConflict(err, true);
+			}
 		} finally {
 			submitting = false;
 		}
 	}
 
+	/**
+	 * Story 73-1a (#984, D1) — après un `409 OPTIMISTIC_LOCK_CONFLICT` à la modification : relit le
+	 * compte (`reload({ silent: true })`, la saisie reste à l'écran même si la relecture échoue),
+	 * puis juge champ par champ avec la règle de la 34-6 (`companyEditConflict`) et **ne renvoie
+	 * rien** : le clic suivant part avec la version fraîche, une fois les valeurs montrées.
+	 */
+	async function resolveEditConflict(id: number) {
+		const reloaded = await reload({ silent: true });
+		// Le compte a disparu de la liste relue : `closeOrphanMode` a refermé le formulaire.
+		if (mode.kind !== 'edit-full' || mode.id !== id) return;
+		if (!reloaded || formBase === null) {
+			editConflict = { notice: null, reloadFailed: true };
+			return;
+		}
+		if (isGoneOrStale(id)) {
+			// Présent mais archivé ou clos : l'enregistrement serait refusé à chaque clic.
+			closeForm();
+			staleNotice = true;
+			return;
+		}
+		const fresh = bankAccounts.find((b) => b.id === id);
+		if (!fresh) return;
+		const storedSource = bankAccountEditSourceOf(fresh);
+		const stored = bankAccountConflictValues(storedSource);
+		const conflict = companyEditConflict(
+			formBase,
+			stored,
+			bankAccountConflictValues(formSource()),
+			BANK_ACCOUNT_CONFLICT_FIELDS,
+			BANK_ACCOUNT_CONFLICT_NORMALIZERS,
+		);
+		if (conflict.kind === 'already-saved') {
+			closeForm();
+			toast.success(
+				i18nMsg('bank-accounts-conflict-already-saved', 'Ces valeurs étaient déjà enregistrées.'),
+			);
+			return;
+		}
+		// La copie et la version prennent les valeurs relues ensemble : un second 409 se juge
+		// contre elles, et les champs repris ne passent pas pour « touchés ».
+		formBase = stored;
+		formVersion = fresh.version;
+		formWasProvider = storedSource.provider;
+		for (const field of conflict.merged) adoptStoredField(field, storedSource);
+		editConflict = {
+			notice: conflictNotice(conflict, conflictDisplayValues(storedSource)),
+			reloadFailed: false,
+		};
+	}
+
 	async function confirmArchive(id: number) {
 		submitting = true;
+		closeError = null;
 		try {
 			const ba = bankAccounts.find((b) => b.id === id);
 			if (!ba) return;
@@ -975,7 +1197,10 @@
 			closeForm();
 			await reload();
 		} catch (err) {
-			toast.error(errorMessageOf(err));
+			// Story 73-1a (#984, D2) — le message reste dans le dialogue (`archive-error`), non en
+			// toast ; la liste est relue sur un conflit de version ou un compte « introuvable ».
+			closeError = errorMessageOf(err);
+			await refreshAfterVersionConflict(err, true);
 		} finally {
 			submitting = false;
 		}
@@ -1036,9 +1261,29 @@
 	 * version relue au lieu de rejouer la périmée. Si le compte n'est plus dans la liste
 	 * relue (clos ailleurs, clos masqués ici), `closeOrphanMode` referme le dialogue avec
 	 * un message (passe ciblée P2, M1). Les autres refus ne rechargent rien.
+	 *
+	 * Story 73-1a (#984, D2) — **deux codes** déclenchent la relecture, jamais un statut :
+	 * `OPTIMISTIC_LOCK_CONFLICT` et `BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND` (le `404` d'un compte
+	 * déjà archivé : réponse perdue, ou geste d'un autre). Avec `closeIfStale` (archivage et
+	 * modification), un compte relu présent mais archivé ou clos referme aussi l'action sur
+	 * l'avis « n'est plus affiché » (`isGoneOrStale`, prédicat partagé avec D1) ; un compte relu
+	 * ouvert laisse le dialogue ou le formulaire ouvert avec le message du serveur. La clôture et
+	 * la réouverture ne le demandent pas : le compte qu'elles visent est légitimement clos ou
+	 * archivé. Un autre `409` (`BANK_ACCOUNT_CLOSED`) ou un autre `404` (`ACCOUNT_NOT_FOUND`)
+	 * ne relit rien.
 	 */
-	async function refreshAfterVersionConflict(err: unknown): Promise<void> {
-		if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') await reload();
+	async function refreshAfterVersionConflict(err: unknown, closeIfStale = false): Promise<void> {
+		if (
+			!isApiError(err) ||
+			(err.code !== 'OPTIMISTIC_LOCK_CONFLICT' && err.code !== 'BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND')
+		) {
+			return;
+		}
+		await reload();
+		if (closeIfStale && 'id' in mode && isGoneOrStale(mode.id)) {
+			closeForm();
+			staleNotice = true;
+		}
 	}
 
 	/**
@@ -1151,6 +1396,12 @@
 	</p>
 {/snippet}
 
+{#snippet conflictLine(field: BankAccountConflictField)}
+	<!-- Story 73-1a (#984, D1) — la ligne « Enregistré entre-temps » ou « Repris de l'enregistrement
+	     entre-temps » sous un champ du formulaire de modification ; rien hors d'un conflit. -->
+	<CompanyConflictNotice notice={editConflict?.notice ?? null} testid="edit-conflict" {field} />
+{/snippet}
+
 {#snippet providerCheckbox(prefix: string, provider: ConfigurableProvider, primaryLocked: boolean)}
 	<!-- Story 40-7d (AC-1) — la case d'un prestataire (« Compte PayPal », « Compte Wise »,
 	     « Compte Stripe ») ; cocher l'une décoche les autres. -->
@@ -1183,6 +1434,7 @@
 			{@render providerCheckbox(prefix, 'wise', primaryLocked)}
 			{@render providerCheckbox(prefix, 'stripe', primaryLocked)}
 		</div>
+		{@render conflictLine('provider')}
 		{#if primaryLocked}
 			<p class="mt-1 text-xs text-text-muted" data-testid="{prefix}-is-paypal-locked">
 				{i18nMsg(
@@ -1230,6 +1482,7 @@
 				placeholder={formProvider === 'stripe' ? 'Stripe boutique' : formProvider === 'wise' ? 'Wise Pro' : 'PayPal www'}
 				data-testid="{prefix}-{formProvider}-account"
 			/>
+			{@render conflictLine('providerAccount')}
 			<datalist id="{prefix}-{formProvider}-labels" data-testid="{prefix}-{formProvider}-labels">
 				{#each providerLabels as label (label)}
 					<option value={label}></option>
@@ -1267,6 +1520,7 @@
 					<option value={acc.id}>{acc.number} — {acc.name}</option>
 				{/each}
 			</select>
+			{@render conflictLine('feeAccountId')}
 			<p class="mt-1 text-xs text-text-muted">
 				{i18nMsg(
 					'bank-accounts-help-fee-account',
@@ -1303,6 +1557,7 @@
 						>
 					{/each}
 				</select>
+				{@render conflictLine('payoutBankAccountId')}
 				<p class="mt-1 text-xs text-text-muted">
 					{i18nMsg(
 						'bank-accounts-help-payout-account',
@@ -1573,7 +1828,7 @@
 							</td>
 							<td class="py-2 pr-4 {dimClass(ba)}" data-testid="journal-account-cell-{ba.id}">
 								<!-- Story 56-3 (AC-3, B1) — le compte lié ouvre son grand livre, exercice en cours ;
-								     `#id` (compte archivé) aussi (D3) ; « Non configuré » reste du texte. La cellule
+								     un compte absent de la liste (archivé) aussi (D3), sous le libellé « (compte introuvable) » de la 73-1a ; « Non configuré » reste du texte. La cellule
 								     porte l'atténuation : le lien garde sa classe par défaut. -->
 								{#if ba.journalAccountId !== null}
 									<AccountLink
@@ -1696,16 +1951,19 @@
 											<div>
 												<label for="edit-bank-name" class="block text-sm font-medium text-text mb-1">{isCard ? i18nMsg('bank-accounts-labels-card-issuer', 'Émetteur de la carte') : i18nMsg('bank-accounts-labels-bank-name', 'Banque')}</label>
 												<Input id="edit-bank-name" bind:value={formBankName} required data-testid="edit-bank-name" />
+												{@render conflictLine('bankName')}
 											</div>
 											<div>
 												<label for="edit-description" class="block text-sm font-medium text-text mb-1">{i18nMsg('bank-accounts-labels-description', 'Description (optionnelle)')}</label>
 												<Input id="edit-description" bind:value={formDescription} maxlength={BANK_ACCOUNT_DESCRIPTION_MAX} data-testid="edit-description" />
+												{@render conflictLine('description')}
 												<p class="mt-1 text-xs text-text-muted" data-testid="edit-description-help">{i18nMsg('bank-accounts-help-description', 'Par exemple « Personnel » ou « Épargne » : pour distinguer deux comptes de la même banque. 60 caractères au plus.')}</p>
 											</div>
 											{#if isCard}
 												<div>
 													<label for="edit-card-last4" class="block text-sm font-medium text-text mb-1">{i18nMsg('bank-accounts-labels-card-last4', 'Quatre derniers chiffres (facultatif)')}</label>
 													<Input id="edit-card-last4" bind:value={formCardLast4} inputmode="numeric" autocomplete="off" data-testid="edit-card-last4" />
+													{@render conflictLine('cardLast4')}
 													<p class="mt-1 text-xs text-text-muted" data-testid="edit-card-last4-help">{i18nMsg('bank-accounts-help-card-last4', 'Kesh ne garde jamais le numéro complet de la carte : seulement ses quatre derniers chiffres, pour la reconnaître.')}</p>
 												</div>
 											{:else}
@@ -1713,11 +1971,13 @@
 												<div>
 													<label for="edit-iban" class="block text-sm font-medium text-text mb-1">{isProviderForm ? i18nMsg('bank-accounts-labels-iban-optional', 'IBAN (facultatif)') : i18nMsg('bank-accounts-labels-iban', 'IBAN')}</label>
 													<Input id="edit-iban" bind:value={formIban} required={!isProviderForm} data-testid="edit-iban" />
+													{@render conflictLine('iban')}
 												</div>
 												{#if !isProviderForm}
 												<div>
 													<label for="edit-qr-iban" class="block text-sm font-medium text-text mb-1">{i18nMsg('bank-accounts-labels-qr-iban', 'QR-IBAN (optionnel)')}</label>
 													<Input id="edit-qr-iban" bind:value={formQrIban} data-testid="edit-qr-iban" />
+													{@render conflictLine('qrIban')}
 													<p class="mt-1 text-xs text-text-muted" data-testid="edit-qr-iban-help">{i18nMsg('bank-accounts-help-qr-iban', 'À remplir uniquement si votre banque vous a fourni un QR-IBAN dédié aux QR-factures (numéro spécial avec un identifiant 30000–31999). Sinon, laissez ce champ vide : votre IBAN normal suffit pour générer des QR-factures.')}</p>
 												</div>
 												{/if}
@@ -1735,6 +1995,7 @@
 														<option value={acc.id}>{acc.number} — {acc.name}</option>
 													{/each}
 												</select>
+												{@render conflictLine('journalAccountId')}
 											</div>
 											{#if !isCard && !isProviderForm}
 												<div class="col-span-2 flex items-center gap-2">
@@ -1745,9 +2006,34 @@
 														data-testid="edit-is-primary"
 													/>
 													<label for="edit-is-primary" class="block text-sm font-medium text-text mb-1">{i18nMsg('bank-accounts-labels-is-primary', 'Compte principal')}</label>
+													{@render conflictLine('isPrimary')}
 												</div>
 											{/if}
 										</div>
+										<!-- Story 73-1a (#984, D1) — l'avis de bloc d'un conflit de version : il parle du
+										     compte, jamais de la société (le composant partagé n'est pas employé en mode bloc).
+										     La région vive existe dès l'ouverture, vide ; seul son contenu apparaît. -->
+										<div role="status" aria-live="polite">
+											{#if editConflict && !editConflict.reloadFailed}
+												<div class="mt-3 space-y-1 text-xs text-warning" data-testid="edit-conflict-notice">
+													{#if editConflict.notice === null}
+														<p>{i18nMsg('bank-accounts-conflict-reloaded', 'Conflit de version : le compte a été relu, enregistrez de nouveau.')}</p>
+													{:else}
+														{#if editConflict.notice.changed.length > 0}
+															<p>{i18nMsg('bank-accounts-conflict-will-replace', 'Conflit de version : le compte a été modifié entre-temps. Enregistrer de nouveau remplacera les valeurs enregistrées indiquées sous les champs.')}</p>
+														{/if}
+														{#if editConflict.notice.merged.length > 0}
+															<p>{i18nMsg('bank-accounts-conflict-merged', 'Conflit de version : les champs que vous n’aviez pas modifiés ont repris la valeur enregistrée entre-temps. Vérifiez, puis enregistrez de nouveau.')}</p>
+														{/if}
+													{/if}
+												</div>
+											{/if}
+										</div>
+										{#if editConflict?.reloadFailed}
+											<p class="mt-3 text-sm text-red-600" role="alert" data-testid="edit-conflict-reload-failed">
+												{i18nMsg('bank-accounts-conflict-reload-failed', 'Conflit de version et relecture impossible — rechargez la page.')}
+											</p>
+										{/if}
 										{#if formError}
 											<p class="mt-3 text-sm text-red-600" role="alert" data-testid="edit-form-error">{formError}</p>
 										{/if}
@@ -1774,6 +2060,10 @@
 												'Confirmer l\'archivage de ce compte bancaire ? Cette action est irréversible v0.1.',
 											)}
 										</p>
+										{#if closeError}
+											<!-- Story 73-1a (#984, D2) — le refus de l'archivage s'affiche là où l'on a agi. -->
+											<p class="mt-3 text-sm text-red-600" role="alert" data-testid="archive-error">{closeError}</p>
+										{/if}
 										<div class="mt-3 flex gap-2">
 											<Button
 												onclick={() => confirmArchive(ba.id)}

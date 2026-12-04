@@ -13,7 +13,7 @@
 use chrono::{NaiveDate, NaiveDateTime};
 use quick_xml::Writer;
 use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 use std::io::Cursor;
 use thiserror::Error;
 
@@ -120,9 +120,24 @@ fn close(w: &mut W, name: &str) -> Result<(), PaymentError> {
         .map_err(xml_err)
 }
 
-/// Formate un montant en 2 décimales, point décimal, sans séparateur de milliers.
+/// Le montant qu'un ordre de paiement porte : arrondi au centime, le demi-centime
+/// **loin de zéro** (`10.005` → `10.01`, `10.025` → `10.03`), un résultat nul rendu
+/// sans signe (`-0.004` → `0`). C'est la règle de l'écran de Kesh
+/// (`kesh_core::types::round_for_display`), réécrite ici parce que `kesh-payment` n'a
+/// aucune dépendance interne ; un test de `kesh-db` prouve la parité des deux.
+///
+/// À ne pas confondre avec `Decimal::round_dp(2)`, qui arrondit **au pair**
+/// (`10.005` → `10.00`, #1441).
+pub fn instructed_amount(amount: Decimal) -> Decimal {
+    let r = amount.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    if r.is_zero() { Decimal::ZERO } else { r }
+}
+
+/// Écrit un montant **déjà arrondi** par [`instructed_amount`] : deux décimales, point
+/// décimal, sans séparateur de milliers. La précision ne fait que compléter par des
+/// zéros (`500.5` → `500.50`) ; sur une valeur brute, elle couperait les chiffres.
 fn amt(d: Decimal) -> String {
-    format!("{:.2}", d.round_dp(2))
+    format!("{:.2}", d)
 }
 
 /// Génère le XML `pain.001.001.09` d'un lot. Le résultat commence par la
@@ -143,9 +158,16 @@ pub fn generate_pain001(batch: &Pain001Batch) -> Result<String, PaymentError> {
         }
     }
 
-    // NbOfTxs + CtrlSum (Σ des InstdAmt, mêmes valeurs au niveau GrpHdr et PmtInf, DC5).
-    let nb_of_txs = batch.transactions.len();
-    let ctrl_sum: Decimal = batch.transactions.iter().map(|t| t.amount).sum();
+    // Chaque montant est arrondi une seule fois (#1441) ; c'est cette valeur que
+    // `write_tx` écrit et que `CtrlSum` somme (#822) : `Σ InstdAmt = CtrlSum` tient par
+    // construction. NbOfTxs + CtrlSum : mêmes valeurs au GrpHdr et au PmtInf (DC5).
+    let instructed: Vec<Decimal> = batch
+        .transactions
+        .iter()
+        .map(|t| instructed_amount(t.amount))
+        .collect();
+    let nb_of_txs = instructed.len();
+    let ctrl_sum: Decimal = instructed.iter().sum();
     let nb = nb_of_txs.to_string();
     let cs = amt(ctrl_sum);
 
@@ -209,8 +231,8 @@ pub fn generate_pain001(batch: &Pain001Batch) -> Result<String, PaymentError> {
     close(&mut w, "DbtrAgt")?;
     leaf(&mut w, "ChrgBr", "SLEV")?;
 
-    for tx in &batch.transactions {
-        write_tx(&mut w, tx)?;
+    for (tx, amount) in batch.transactions.iter().zip(&instructed) {
+        write_tx(&mut w, tx, *amount)?;
     }
 
     close(&mut w, "PmtInf")?;
@@ -223,7 +245,9 @@ pub fn generate_pain001(batch: &Pain001Batch) -> Result<String, PaymentError> {
 }
 
 /// Écrit un `CdtTrfTxInf` (ordre XSD : PmtId, Amt, Cdtr, CdtrAcct, RmtInf).
-fn write_tx(w: &mut W, tx: &Pain001Tx) -> Result<(), PaymentError> {
+/// `amount` est le montant de `tx` **déjà arrondi** par [`instructed_amount`], celui
+/// que `CtrlSum` somme.
+fn write_tx(w: &mut W, tx: &Pain001Tx, amount: Decimal) -> Result<(), PaymentError> {
     open(w, "CdtTrfTxInf")?;
     // PmtId/EndToEndId
     open(w, "PmtId")?;
@@ -234,7 +258,7 @@ fn write_tx(w: &mut W, tx: &Pain001Tx) -> Result<(), PaymentError> {
     let mut instd = BytesStart::new("InstdAmt");
     instd.push_attribute(("Ccy", CCY));
     w.write_event(Event::Start(instd)).map_err(xml_err)?;
-    w.write_event(Event::Text(BytesText::new(&amt(tx.amount))))
+    w.write_event(Event::Text(BytesText::new(&amt(amount))))
         .map_err(xml_err)?;
     w.write_event(Event::End(BytesEnd::new("InstdAmt")))
         .map_err(xml_err)?;
@@ -388,6 +412,148 @@ mod tests {
         tx.reference = PaymentReference::Unstructured("  ".into());
         let xml = generate_pain001(&sample_batch(vec![tx])).unwrap();
         assert!(!xml.contains("<RmtInf>"));
+    }
+
+    // --- Story 75-1 (#1441, #822) : arrondi au centime et `CtrlSum` ---
+
+    /// Les textes de chaque élément `<balise …>texte</balise>` du XML, dans l'ordre.
+    /// Balayage de texte, **indépendant** de `generate_pain001` : il relit ce que le
+    /// fichier écrit, sans passer par le calcul qui l'a produit.
+    fn textes(xml: &str, balise: &str) -> Vec<String> {
+        let fermeture = format!("</{balise}>");
+        let ouverture = format!("<{balise}");
+        let mut morceaux: Vec<&str> = xml.split(fermeture.as_str()).collect();
+        morceaux.pop(); // après la dernière fermeture : aucun élément
+        morceaux
+            .into_iter()
+            .map(|m| {
+                let reste = &m[m.rfind(ouverture.as_str()).expect("ouverture")..];
+                reste[reste.find('>').expect("fin de l'ouverture") + 1..].to_string()
+            })
+            .collect()
+    }
+
+    /// Une transaction IBAN au montant donné, de numéro `n`.
+    fn tx_montant(n: usize, amount: Decimal) -> Pain001Tx {
+        let mut tx = tx_iban();
+        tx.end_to_end_id = format!("PAY-75-1-{n}");
+        tx.amount = amount;
+        tx
+    }
+
+    /// Le XML d'un lot de transactions aux montants donnés.
+    fn lot(montants: &[Decimal]) -> String {
+        let txs = montants
+            .iter()
+            .enumerate()
+            .map(|(n, a)| tx_montant(n, *a))
+            .collect();
+        generate_pain001(&sample_batch(txs)).unwrap()
+    }
+
+    /// #1441 — chaque montant est arrondi au centime, le demi-centime **loin de zéro**
+    /// (la règle de l'écran), jamais au pair ; jamais « -0.00 ». Un lot d'un montant :
+    /// le `CtrlSum` porte la même valeur que l'`InstdAmt`.
+    #[test]
+    fn un_montant_au_demi_centime_est_arrondi_loin_de_zero() {
+        let cas = [
+            (dec!(10.005), "10.01"),
+            (dec!(10.015), "10.02"),
+            (dec!(10.025), "10.03"),
+            (dec!(0.005), "0.01"),
+            (dec!(1081.00), "1081.00"),
+            (dec!(500.5), "500.50"),
+            (dec!(9.994), "9.99"),
+            (dec!(9.995), "10.00"),
+            (dec!(0.004), "0.00"),
+            (dec!(-0.004), "0.00"),
+            (dec!(100.0050), "100.01"),
+        ];
+        for (montant, attendu) in cas {
+            let xml = lot(&[montant]);
+            assert_eq!(
+                textes(&xml, "InstdAmt"),
+                vec![attendu.to_string()],
+                "InstdAmt de {montant}"
+            );
+            assert_eq!(
+                textes(&xml, "CtrlSum"),
+                vec![attendu.to_string(), attendu.to_string()],
+                "CtrlSum d'un lot d'un montant {montant}"
+            );
+        }
+    }
+
+    /// #822 — le `CtrlSum` est la somme des montants **écrits**, non l'arrondi de la
+    /// somme des montants bruts : trois `0.0050` font trois `0.01` et `0.03`, au
+    /// `GrpHdr` et au `PmtInf`.
+    #[test]
+    fn le_ctrlsum_somme_les_montants_emis() {
+        let xml = lot(&[dec!(0.0050), dec!(0.0050), dec!(0.0050)]);
+        assert_eq!(
+            textes(&xml, "CtrlSum"),
+            vec!["0.03".to_string(), "0.03".to_string()],
+            "CtrlSum du GrpHdr et du PmtInf"
+        );
+        assert_eq!(textes(&xml, "InstdAmt"), vec!["0.01".to_string(); 3]);
+    }
+
+    /// #822, AC 4 — relu dans le XML : `Σ InstdAmt = CtrlSum` (deux occurrences) et
+    /// `NbOfTxs` = nombre d'`InstdAmt`, sur un lot qui mêle un montant entier, un
+    /// demi-centime pair, un demi-centime impair et des demi-centimes à quatre décimales.
+    #[test]
+    fn somme_des_instdamt_relue_dans_le_xml_egale_ctrlsum() {
+        let xml = lot(&[
+            dec!(1081.00),
+            dec!(10.005),
+            dec!(10.015),
+            dec!(0.0050),
+            dec!(200.0050),
+        ]);
+        let instd: Vec<Decimal> = textes(&xml, "InstdAmt")
+            .iter()
+            .map(|t| t.parse().unwrap())
+            .collect();
+        let somme: Decimal = instd.iter().sum();
+        let ctrl: Vec<Decimal> = textes(&xml, "CtrlSum")
+            .iter()
+            .map(|t| t.parse().unwrap())
+            .collect();
+        assert_eq!(ctrl.len(), 2, "CtrlSum au GrpHdr et au PmtInf");
+        for c in &ctrl {
+            assert_eq!(*c, somme, "CtrlSum contre Σ InstdAmt relue");
+        }
+        assert_eq!(
+            textes(&xml, "NbOfTxs"),
+            vec![instd.len().to_string(), instd.len().to_string()]
+        );
+        assert_eq!(textes(&xml, "CtrlSum")[0], "1301.05");
+    }
+
+    /// `instructed_amount` rend un zéro **sans signe** (`-0.004` → `0`), que `==` seul
+    /// ne distinguerait pas de `-0`.
+    #[test]
+    fn instructed_amount_rend_un_zero_sans_signe() {
+        for x in [dec!(-0.004), dec!(0.004), dec!(-0.0049)] {
+            let r = instructed_amount(x);
+            assert!(!r.is_sign_negative(), "{x}");
+            assert_eq!(r.to_string(), "0", "{x}");
+        }
+        assert_eq!(instructed_amount(dec!(-10.005)).to_string(), "-10.01");
+    }
+
+    /// Le plafond d'un lot : 500 lignes à `0.0050` font 500 `InstdAmt` `0.01` et un
+    /// `CtrlSum` de `5.00`.
+    #[test]
+    fn un_lot_de_500_lignes_au_demi_centime() {
+        let xml = lot(&[dec!(0.0050); 500]);
+        let instd = textes(&xml, "InstdAmt");
+        assert_eq!(instd.len(), 500);
+        assert!(instd.iter().all(|t| t == "0.01"));
+        assert_eq!(
+            textes(&xml, "CtrlSum"),
+            vec!["5.00".to_string(), "5.00".to_string()]
+        );
     }
 }
 

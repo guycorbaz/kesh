@@ -2088,13 +2088,13 @@ async fn post_bank_account_validation_de_la_description(pool: MySqlPool) {
         );
     }
 
-    for saisie in [
-        "a\nb",
-        "Épar\ngne",
-        "a\u{2028}b",
-        "a\u{202E}b",
-        "a\tb",
-        "a\u{200B}b",
+    for (saisie, position, code) in [
+        ("a\nb", 2, "U+000A"),
+        ("Épar\ngne", 5, "U+000A"),
+        ("a\u{2028}b", 2, "U+2028"),
+        ("a\u{202E}b", 2, "U+202E"),
+        ("a\tb", 2, "U+0009"),
+        ("a\u{200B}b", 2, "U+200B"),
     ] {
         let (status, body) = post_bank(
             &app,
@@ -2105,9 +2105,72 @@ async fn post_bank_account_validation_de_la_description(pool: MySqlPool) {
         assert_eq!(status, 400, "{saisie:?} doit être refusé");
         assert_eq!(
             body["error"]["message"],
-            "La description ne peut pas contenir de saut de ligne ni de caractère de contrôle ou de mise en page"
+            format!(
+                "La description contient un caractère interdit à la position {position} ({code}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué"
+            )
         );
     }
+}
+
+/// Story 76-6 (#763, AC5) — un compte dont la description **enregistrée** porte
+/// U+F8FF (posée par SQL) reste refusé à `PUT` quand le corps la renvoie (comme
+/// le formulaire préremplie), avec le message nommé ; la retirer rend la
+/// modification possible. Le blocage n'est pas levé : il se retrouve.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_bank_account_description_enregistree_avec_usage_prive_est_nommee(pool: MySqlPool) {
+    complete_onboarding(&pool).await;
+    let ctx = setup_full(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    sqlx::query("UPDATE bank_accounts SET description = ? WHERE id = ?")
+        .bind("Épargne \u{F8FF}")
+        .bind(ctx.bank_account_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let liste = list_banks(&app, &ctx).await;
+    let compte = liste
+        .iter()
+        .find(|c| c["id"] == ctx.bank_account_id)
+        .expect("compte listé");
+    let description = compte["description"].as_str().unwrap().to_string();
+    let version = compte["version"].as_i64().unwrap();
+    assert!(description.contains('\u{F8FF}'));
+
+    let (status, body) = put_bank(
+        &app,
+        &ctx,
+        ctx.bank_account_id,
+        json!({
+            "bankName": "Updated Bank",
+            "description": description,
+            "iban": "CH3908704016075473007",
+            "isPrimary": true,
+            "version": version,
+        }),
+    )
+    .await;
+    assert_eq!(status, 400, "body: {body}");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("position 9") && message.contains("U+F8FF"),
+        "{message}"
+    );
+
+    let (status, body) = put_bank(
+        &app,
+        &ctx,
+        ctx.bank_account_id,
+        json!({
+            "bankName": "Updated Bank",
+            "description": "Épargne",
+            "iban": "CH3908704016075473007",
+            "isPrimary": true,
+            "version": version,
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "body: {body}");
 }
 
 /// AC3 — ordre des refus de forme épinglé : banque → description → IBAN →

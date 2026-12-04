@@ -78,8 +78,10 @@ const VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 
 /// `instructions` d'`initialize`, **recopiées** (K1, DECISION_KESH, Story 32-8b
 /// AC-B13).
-const INSTRUCTIONS_ATTENDUES: &str = "Serveur MCP de Kesh, en lecture seule : les outils lisent \
-     les livres dans les portées de la clé, sans jamais les modifier. Sous une clé soumise à \
+const INSTRUCTIONS_ATTENDUES: &str = "Serveur MCP de Kesh : les outils lisent les livres dans les \
+     portées de la clé, sans jamais les modifier. Sous une clé qui porte prompts:write, l'outil \
+     proposer_prompt dépose en outre une version de prompt « à valider », qui n'est servie \
+     qu'après approbation par un administrateur. Sous une clé soumise à \
      validation, un outil de données ne rend pas les données : il rend « envoi n° X en \
      attente ». L'utilisateur les voit dans Kesh et choisit de les envoyer telles quelles, de \
      les modifier ou de les refuser. Quand il vous l'a dit, appelez kesh_lire_envoi avec ce \
@@ -264,14 +266,16 @@ fn sans_session(r: &Rendu) {
 enum IdAttendu {
     /// La réponse à une **requête** dont l'`id` a été lu : présent et égal.
     Lu(i64),
-    /// Une erreur de transport sans `id` : la marque dépend du **fondement**,
-    /// cas par cas (revue de code P2, R1 ; C-32-11-41).
+    /// Une erreur de transport sans `id` — sauf `RefusAvantLeCorps`, qui exige
+    /// un `id` présent et nul (le nom de la variante est historique) : la marque dépend du **fondement**, cas par cas (revue
+    /// de code P2, R1).
     SansId(Fondement),
 }
 
 use IdAttendu::{Lu, SansId};
 
-/// Le fondement d'une erreur de transport rendue sans `id`.
+/// Le fondement d'une erreur de transport rendue sans `id` lu (absent, ou
+/// présent et nul pour `RefusAvantLeCorps`).
 #[derive(Clone, Copy)]
 enum Fondement {
     /// K15 — TRANSPORTS, *Security Warning* : « If the `Origin` header is
@@ -288,13 +292,18 @@ enum Fondement {
     /// code (e.g., 400 Bad Request). The HTTP response body **MAY** comprise a
     /// JSON-RPC *error response* that has no `id`. »
     EntreeNonAcceptee,
-    /// K16 — **aucune phrase** n'autorise l'`id` absent sur un 401 : la requête
-    /// est bien formée, son `id` lisible ; Kesh refuse **avant de lire le corps**
-    /// (`transport.rs`, étape 7, avant l'étape 10 ; C-32-6-27). BASIC, *Error
-    /// Responses*, dit l'inverse : « Error responses **MUST** include the same ID
-    /// as the request they correspond to (except in error cases where the ID
-    /// could not be read due a malformed request). » — tension écrite, issue
-    /// demandée (C-32-11-41) ; l'assertion est une **décision de Kesh**.
+    /// K16 — **aucune phrase** n'exige un 401 à `id` nul : la requête est bien
+    /// formée, mais Kesh refuse **avant de lire le corps** (`transport.rs`,
+    /// étape 7, avant l'étape 10 ; C-32-6-27), donc sans pouvoir déterminer
+    /// l'`id`. JSON-RPC § 5, membre `id` : « If there was an error in detecting
+    /// the id in the Request object (e.g. Parse error/Invalid Request), it MUST
+    /// be Null. » prévoit `null` dans ce cas ; BASIC, *Error Responses*, dit :
+    /// « Error responses **MUST** include the same ID as the request they
+    /// correspond to (except in error cases where the ID could not be read due
+    /// a malformed request). » — la requête n'est pas mal formée, elle n'est pas
+    /// lue : tension résiduelle, et le schéma `2025-11-25` n'admet pas `null`
+    /// (C-32-6-42). L'assertion est une **décision de Kesh** (Project Lead,
+    /// 2026-12-02), jamais une clause.
     RefusAvantLeCorps,
 }
 
@@ -335,11 +344,12 @@ fn enveloppe_conforme(r: &Rendu, id_attendu: IdAttendu) -> Value {
         // not be read due a malformed request). »
         Lu(id) => assert_eq!(o.get("id"), Some(&json!(id)), "CLAUSE : même id"),
         SansId(Fondement::RefusAvantLeCorps) => {
-            // DECISION_KESH (C-32-6-27, C-32-11-41) : aucune phrase ne fonde
-            // l'absence d'`id` sur un 401 — voir `Fondement::RefusAvantLeCorps`.
-            assert!(
-                !o.contains_key("id"),
-                "DECISION_KESH : 401 sans id, refusé avant la lecture du corps (C-32-6-27) : {v}"
+            // DECISION_KESH (D1 révisée, 2026-12-02 ; C-32-6-27) : `id` présent
+            // et nul, non absent — voir `Fondement::RefusAvantLeCorps`.
+            assert_eq!(
+                o.get("id"),
+                Some(&Value::Null),
+                "DECISION_KESH : 401 à id null, refusé avant la lecture du corps (C-32-6-27) : {v}"
             );
         }
         SansId(_) => {
@@ -923,8 +933,7 @@ async fn k15_origine_etrangere(pool: MySqlPool) {
 /// MCP (AUTHORIZATION, *Protocol Requirements* : « Authorization is
 /// **OPTIONAL** for MCP implementations. ») : rien de cette page ne s'applique
 /// en MUST à un serveur qui ne la met pas en œuvre. Le corps est une erreur
-/// JSON-RPC **sans `id`** pour une requête bien formée : tension avec BASIC,
-/// *Error Responses* (`Fondement::RefusAvantLeCorps`, C-32-11-41) — toutes les
+/// JSON-RPC à `"id": null` (`Fondement::RefusAvantLeCorps`) — toutes les
 /// assertions de K16 sont `DECISION_KESH`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn k16_sans_authorization(pool: MySqlPool) {
@@ -934,9 +943,21 @@ async fn k16_sans_authorization(pool: MySqlPool) {
     assert_eq!(r.en_tete("www-authenticate"), None, "DECISION_KESH");
     let v = enveloppe_conforme(&r, SansId(Fondement::RefusAvantLeCorps));
     assert_eq!(
+        v.get("id"),
+        Some(&Value::Null),
+        "DECISION_KESH : id présent et nul"
+    );
+    assert_eq!(
         v["error"],
         json!({ "code": -32001, "message": "Non authentifié." }),
         "DECISION_KESH : corps du refus"
+    );
+    // L'attendu s'écrit en toutes lettres : il ne sort pas du serveur.
+    assert_eq!(
+        r.corps.as_slice(),
+        r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Non authentifié."}}"#
+            .as_bytes(),
+        "DECISION_KESH : corps fixe"
     );
 }
 

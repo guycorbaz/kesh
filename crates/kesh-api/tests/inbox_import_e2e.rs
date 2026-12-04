@@ -3796,3 +3796,99 @@ async fn import_abandoned_by_client_releases_run_lock(pool: MySqlPool) {
         inbox_files(&app)
     );
 }
+
+// ============================================================
+// Story 73-1b (#1404) — lecture d'un document par identifiant
+// ============================================================
+
+async fn get_imported_by_id(app: &TestApp, jwt: Option<&str>, id: i64) -> (u16, Value) {
+    let req = app
+        .client
+        .get(app.url(&format!("/api/v1/imported-supplier-invoices/{id}")));
+    let req = match jwt {
+        Some(j) => req.bearer_auth(j),
+        None => req,
+    };
+    let resp = req.send().await.unwrap();
+    let status = resp.status().as_u16();
+    (status, resp.json().await.unwrap_or(Value::Null))
+}
+
+/// AC9 — `GET /imported-supplier-invoices/{id}` rend le document de la société sous la
+/// forme d'un élément de la liste ; l'inconnu et l'autre société rendent le même 404,
+/// **code vérifié dans le corps** (la route absente rend déjà un 404) ; Consultation
+/// 403 ; sans session 401.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn get_imported_by_id_returns_the_document_or_404(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let id = seed_staging(
+        &pool,
+        ctx.seeded.company_id,
+        "CHF",
+        false,
+        "NON",
+        None,
+        Some(dec!(100.00)),
+        "Fournisseur SA",
+        "docs/get.png",
+    )
+    .await;
+    sqlx::query("UPDATE imported_supplier_invoices SET status = 'completed' WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // 200 : le document `completed`, même forme qu'un élément de la liste.
+    let (s, body) = get_imported_by_id(&app, Some(&ctx.jwt), id).await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["id"], json!(id));
+    assert_eq!(body["status"], "completed");
+    assert!(body.get("supplierInvoiceId").is_some(), "{body}");
+    let resp = app
+        .client
+        .get(app.url("/api/v1/imported-supplier-invoices?status=completed"))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    let liste: Value = resp.json().await.unwrap();
+    let element = liste
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["id"] == json!(id))
+        .unwrap_or_else(|| panic!("absent de la liste : {liste}"));
+    assert_eq!(&body, element, "même forme que la liste");
+
+    // 404 IMPORTED_INVOICE_NOT_FOUND : identifiant inconnu.
+    let (s, body) = get_imported_by_id(&app, Some(&ctx.jwt), id + 9999).await;
+    assert_eq!(s, 404, "{body}");
+    assert_eq!(
+        body["error"]["code"], "IMPORTED_INVOICE_NOT_FOUND",
+        "{body}"
+    );
+
+    // 404 IMPORTED_INVOICE_NOT_FOUND : le document d'une autre société (anti-IDOR).
+    let autre = other_company_jwt(&pool).await;
+    let (s, body) = get_imported_by_id(&app, Some(&autre), id).await;
+    assert_eq!(s, 404, "{body}");
+    assert_eq!(
+        body["error"]["code"], "IMPORTED_INVOICE_NOT_FOUND",
+        "{body}"
+    );
+
+    // 403 : Consultation.
+    let consultation = forge_jwt_role(
+        ctx.seeded.admin_user_id,
+        ctx.seeded.company_id,
+        "Consultation",
+    );
+    let (s, _) = get_imported_by_id(&app, Some(&consultation), id).await;
+    assert_eq!(s, 403);
+
+    // 401 : sans session.
+    let (s, _) = get_imported_by_id(&app, None, id).await;
+    assert_eq!(s, 401);
+}
