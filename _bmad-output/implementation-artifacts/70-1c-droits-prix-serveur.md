@@ -1,6 +1,6 @@
 # Story 70-1c : droits sur les prix d'un article — le serveur
 
-Status: review (développement terminé le 2026-12-04, gates E2E et complets à l'intégration) — validation terminée le 2026-12-03, réserves DP19 à DP23 levées le 2026-12-03 (section « Décisions du Project Lead »)
+Status: done (clôturée le 2026-12-04, gate complet vert sur idefix) — validation terminée le 2026-12-03, réserves DP19 à DP23 levées le 2026-12-03 (section « Décisions du Project Lead »)
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — décision **DP18** du Project Lead
 (2026-12-03). Issue : **#1832** (historique daté des prix), au service de **#223**.
@@ -517,6 +517,11 @@ M9 est jouée en **deux mutations** (un site chacune), pour prouver que chaque s
 - `cargo nextest run -p kesh-api -p kesh-db -p kesh-i18n` ciblé (`fin-tests.log`) : **276 tests, 276 verts**, 503 ignorés par le filtre. Binaires : `products_price_rights_e2e`, `admin_pat_denied_e2e`, `idor_multi_tenant_e2e`, `audit_acteur_garde`, `textes_coherents`, `account_currency_repository`, `audit_route_registry`, `date_du_jour_garde`, `products_dated_prices_e2e`, `api_keys_e2e`, `rbac_e2e`, tests `products::` de la lib `kesh-db`, lib `kesh-i18n` (dont `parity_between_locales`).
 - **Non lancés** : `scripts/test-fast.sh`, `scripts/gate-ci.sh`, E2E Playwright complet, frontend (non touché).
 
+### Gate complet sur idefix (tête `ad2d4bf39`)
+- Run `20261204-142918-story_70-1c-droits-prix-serveur-tout`, journaux dans `kesh-gate-logs/idefix/20261204-142918-story_70-1c-droits-prix-serveur-tout/` (`tete.txt` = `ad2d4bf39`, tête de la branche).
+- `gate-ci` : **7389 passés, 0 échoué**. Frontend : code 0.
+- E2E Playwright complet : **622 passés, 7 échecs, exactement les 7 attendus de la KF-029** (`mode-expert` 26/41, `onboarding-path-b` 65/92, `onboarding` 57/77/150).
+
 ## Change Log
 
 - 2026-12-03 — fiche rédigée (`drafted`) depuis DP18 du Project Lead ; contrat lu au code à `597175828`. Validation P1
@@ -560,3 +565,4 @@ M9 est jouée en **deux mutations** (un site chacune), pour prouver que chaque s
 - 2026-12-04 — développement (Opus 5.5) : T1 à T5 faits, statut `review`. Rouge puis vert, 16 mutations rouges, documentation FR et API écrites ; gates complets et E2E non lancés (idefix, après la release). Voir le Dev Agent Record.
 - 2026-12-04 — revue P1 (Opus) 0/0/0/9 ; LOW corrigés en un lot, passe ciblée à suivre (rapport `kesh-gate-logs/s701c-rev/revue-P1.md`) : L1 (`ligne()` collecte les écarts, M11 rejouée, Dev Agent Record corrigé) ; L2 (jour de Zurich attendu passé à `zurich_put`) ; L3 (appels de nettoyage en double) ; L4 à L8 (documentation : retrait d'un prix daté, formulations de version, `createdAt` en UTC, « session web ou jeton de connexion ») ; L9 (doc-comments).
 - 2026-12-04 — passe ciblée sur `1c9adacc1` : MEDIUM-1 (retrait d'un prix daté sorti de la liste « interface web » de `api-external.md` §4, cité comme route réservée à l'Administrateur connecté ; reprise notée aux recouvrements de la 70-1b-1) ; LOW-1 (« dès que le prix change et qu'une entrée datée d'aujourd'hui existe ») ; LOW-2 (« Certains gestes », sans nombre) ; LOW-3 (M11 rejouée seule, journal complet `kesh-gate-logs/s701c-l/m11-complet.log`, source restaurée).
+- 2026-12-04 — story close : gate complet vert sur idefix (gate-ci 7389/0, front 0, E2E 622 passés, 7 échecs attendus KF-029), statut `done`, fusion dans `epic/70`. Issue #1832.
