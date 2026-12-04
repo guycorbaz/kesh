@@ -394,7 +394,7 @@ const DEFAULT_EN: &[&str] = &[
     "Already paid",
     "Amount due",
     "Reminder fees",
-    // ⚠️ Story 67-1a (D10) : depuis la v0.23.0, la QR d'un rappel COMPREND les frais
+    // ⚠️ Story 67-1a (D10) : depuis la v0.24.0, la QR d'un rappel COMPREND les frais
     // non encaissés, et les quatre catalogues de `kesh-i18n` le disent. Ce repli
     // anglais, que la production ne lit pas (elle passe toujours le catalogue),
     // garde l'ancienne phrase : le scénario S5 de `tests/rendu_avant_apres.rs` est

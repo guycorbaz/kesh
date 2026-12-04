@@ -239,7 +239,7 @@ cd /opt/kesh
 Télécharger le fichier de référence depuis le dépôt officiel, \textbf{au tag de la version que décrit ce manuel} (\texttt{v\keshVersion}) --- non à la branche \texttt{main}, qui peut être en avance sur l'image publiée ; pour une autre version, remplacez le tag dans l'adresse :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1/docker-compose.yml \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0/docker-compose.yml \
     -o docker-compose.yml
 \end{lstlisting}
 
@@ -250,7 +250,7 @@ Ce fichier désigne l'image publiée \texttt{gcorbaz/kesh:latest} : \keshcommand
 Copier le fichier d'exemple et l'adapter :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1/.env.example \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0/.env.example \
     -o .env
 \end{lstlisting}
 
@@ -586,7 +586,7 @@ Télécharger le \keshpath{docker-compose.yml} canonique depuis le dépôt Kesh,
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 
@@ -2069,7 +2069,7 @@ Les exports ne doivent pas rester dans le dossier de téléchargements : Synolog
 \Needspace{15\baselineskip}
     \item \textbf{Compose et \keshpath{.env.example} au tag de la version relevée, et variables qu'il lit.} Remplacez \texttt{0.15.0} par la version relevée. Les exemples de cette sous-section portent \texttt{0.15.0}, la version de ce manuel ; une production qui satisfait le prérequis porte \textbf{0.15.0 ou plus} : à une version suivante, l'exemple recopié tel quel donnerait une copie qui n'est pas celle de la production. Le contrôle~9 arrête une \textbf{image} d'une autre version ; le tag de \keshcommand{DEPOT}, lui, n'est contrôlé par rien : remplacez les deux.
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
 curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
 grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \
@@ -2388,7 +2388,7 @@ Les deux scripts sont des fichiers du dépôt Kesh, \keshpath{scripts/synology/k
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0
 curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
 curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
 chmod 700 kesh-dump.sh kesh-restore.sh
@@ -2886,9 +2886,11 @@ Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans
 \subsubsection{Passer à la 0.24.0}\label{sec:maj-0-24-0}
 \sloppy
 
-\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.24.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la 0.23.1. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.24.0 se pose sur la 0.23.1 sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour}).
+\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.24.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la 0.23.1. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.24.0 se pose sur la 0.23.1 (\S\ref{sec:maj-0-23-1}) sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour}) ; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre.
 
-\paragraph{La migration des frais de rappel.} \texttt{20261130000001\_dunning\allowbreak\_fee\allowbreak\_collection} ajoute deux colonnes~: le compte de produit des frais de rappel aux réglages des rappels (facultatif, vide sur chaque installation existante) et la part de frais de chaque règlement de facture (\texttt{0.00} sur chaque règlement existant). \textbf{Aucune valeur existante n'est réécrite}, et la migration ne relève pas \texttt{kesh\_version\_min\_required}. Après la mise à jour, désignez le \textbf{compte de produit des frais de rappel} (\S\ref{sec:dunning-settings-admin})~: sans lui, un paiement qui comprend des frais de rappel est refusé. Le retour à la 0.23.1 passe par la sauvegarde d'avant la mise à jour, l'image 0.23.1 ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente}).
+\paragraph{La migration des frais de rappel.} La 0.24.0 porte \textbf{une migration} (100 au total), de structure seule~: \texttt{20261130000001\_dunning\allowbreak\_fee\allowbreak\_collection} ajoute deux colonnes~: le compte de produit des frais de rappel aux réglages des rappels (facultatif, vide sur chaque installation existante) et la part de frais de chaque règlement de facture (\texttt{0.00} sur chaque règlement existant). \textbf{Aucune valeur existante n'est réécrite}, et la migration ne relève pas \texttt{kesh\_version\_min\_required}. Après la mise à jour, désignez le \textbf{compte de produit des frais de rappel} (\S\ref{sec:dunning-settings-admin})~: sans lui, un paiement qui comprend des frais de rappel est refusé. Le retour à la 0.23.1 passe par la sauvegarde d'avant la mise à jour, l'image 0.23.1 ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente})~; elle refuse aussi une sauvegarde prise après la mise à jour, dont elle ne connaît pas les colonnes neuves. \textbf{Tout ce qui a été saisi depuis la mise à jour est alors perdu.}
+
+\paragraph{Pour les intégrations.} La 0.24.0 corrige plusieurs comportements contraires au contrat documenté, sous \texttt{/api/v1}~: un appel accepté jusqu'ici peut être refusé. \textbf{(1)} La réconciliation générique refuse un compte bancaire de prestataire (PayPal, Wise, Stripe)~: \texttt{409 BANK\_ACCOUNT\_IS\_PROVIDER}, ou ce code dans \texttt{failed[]} de \texttt{POST /api/v1/reconciliation/accept}. \textbf{(2)} La réception d'un versement de prestataire déjà comptabilisée n'est plus écrite une seconde fois~: \texttt{409 RECONCILIATION\_ALREADY\_POSTED\_BY\_PROVIDER}, ou ce code dans \texttt{failed[]}~; le remède est le rattachement. \textbf{(3)} Une ligne de facture fournisseur dont le taux de TVA porte plus de deux décimales est refusée (\texttt{400 VALIDATION\_ERROR}) au lieu d'être arrondie. \textbf{(4)} Un rappel manuel daté d'avant le dernier rappel de son niveau est refusé (\texttt{422 REMINDER\_SENT\_BEFORE\_LAST}). \textbf{(5)} La QR d'un rappel porte le reste dû plus les frais de rappel non encaissés, et un paiement de ce montant exact est proposé au rapprochement. Les ajouts ne changent rien pour un client existant~: \texttt{GET /api/v1/accounts/\{id\}/summary}, \texttt{alreadyBooked.providerPostedCount}, les champs des frais de rappel (\texttt{feeAmount}, \texttt{unpaidReminderFees}, \texttt{feeIncomeAccountId}\ldots). Le détail est dans \texttt{docs/api-external.md}.
 
 \fussy
 
