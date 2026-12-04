@@ -610,6 +610,18 @@ Aucune (D13).
   documentation, mutations 1 à 12 ; preuve D5 IDENTIQUE à v0.24.0 sur les deux manuels ; procédure D15 prouvée sur
   `story/70-1c-droits-prix-serveur` ; gate ciblé 93/93 et 1/1 vert. Remédiation pendant les mutations : positifs de G29
   agrégés aux erreurs (M7a, M7b, M11). Gate complet sur idefix et revue de code à venir. Statut `review`.
+- 2026-12-04 : revue P1 (Sonnet) 0/1/2/3, remédiée en un lot (`c1446c772`) : H1 la section « Un fichier par chapitre »
+  du README du manuel manquait (l'insertion initiale avait échoué sans être vue) — écrite, avec « Liste des chapitres »,
+  « Outils », les angles morts et « Reporter une branche » (variante `--onto`) ; chaque renvoi vérifié (README l. 19,
+  `agents-orchestration.md`, guide de rédaction, docstring de `manuel-decoupe.py`, fiche) ; M1 voie choisie : G29 (d bis)
+  exige un `\clearpage` après le dernier `\input` et refuse tout texte avant lui (témoins ajoutés) ; l'absorption par
+  `couper` d'une fin sans `\clearpage` est un angle mort assumé (D6, README) ; M2 `manuel-decoupe.py` ne reconnaît plus
+  une ligne `\input` en CRLF, comme le Rust (témoin CRLF au test) ; L1 huit écarts ; L2 `OSError` → refus code 2 ; L3
+  règle d'ajout d'un chapitre en clair au guide. Contrôles après remédiation : `manuel-decoupe.test.sh` rouge sur l'ancien
+  script (3 échecs), vert ; `binary(textes_coherents)` 42/42 ; clippy `-D warnings` et fmt verts ;
+  `manuel-identite.sh v0.24.0` : `VERDICT : IDENTIQUE à v0.24.0 (2 manuel(s) : texte assemblé, PDF, références)`.
+  Grep des symptômes (renvois, `\r?`, libellé « liste de G29 », « entre le premier et le dernier ») : vide hors de la
+  fiche. Passe suivante (ciblée ou complète, modèle différent) à lancer par l'orchestrateur.
 
 ## Dev Agent Record
 
@@ -746,7 +758,7 @@ marqueur simulé fait **refuser** `recouper` (code 2, rien d'écrit) ; le résul
 **AC 13 — source unique.** `docs/manual/chapitres.txt` est lu par `manuel-decoupe.py` (`lire_liste`), G29 et
 `manuels_fr()` (par `manuel::liste_chapitres`), `vat_rates.rs` (lecture de lignes) et le corpus de
 `configuration_transmise` (`manuel::liste_chapitres`) ; aucun ne recopie la liste, tous dérivent leurs minimums de sa
-longueur. La règle « nouveau chapitre : liste de G29 » est à la fiche (D2), au guide de rédaction (§ 5) et au README
+longueur. La règle « nouveau chapitre : liste de G29 » est à la fiche (D2), au guide de rédaction (§ 5, en clair : fichier, ligne `\input`, ligne de la liste, sinon G29 échoue) et au README (« Liste des chapitres »)
 du manuel. Aucun nombre en dur ne borne un manuel (D17).
 
 **Tâche 7 — aucune règle visible ne change ; la preuve est AC 2.** `grep -c '^%.*% R[0-9]'` : 0 avant et 0 après sur les
