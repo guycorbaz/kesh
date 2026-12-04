@@ -249,7 +249,7 @@ périmètre, sans effet ici).
   |---|---|---|
   | `accueil-graphiques.png` | les cartes « Revenus et dépenses par mois » et « Principaux postes de charges » (comptes et montants) | **prise** sur l'instance jetable enrichie (M7), route `/` |
   | `bilan.png` | le bilan (actifs, passifs, capitaux propres ; comptes et montants), route `/reports` | **prise** sur la même instance |
-  | `plan-comptable.png` | le plan comptable : les comptes du plan PME de `kesh-seed` | **prise** sur la même instance (route de l'écran du plan comptable à relever à l'étape 0, `/accounts` à vérifier) |
+  | `plan-comptable.png` | le plan comptable : les comptes du plan PME de `kesh-seed` | **prise** sur la même instance (route `/accounts`) |
 
   **La facture avec sa QR-facture et la réconciliation bancaire ne sont plus des captures du README** (PL14). Elles
   vont à la brochure (77-32), avec un jeu de démonstration entièrement fictif préparé à part. La QR-facture reste citée
@@ -283,10 +283,24 @@ périmètre, sans effet ici).
   n'est pas posé non plus), donc aucun revenu négatif. La recette (commandes, dates) va au Dev Agent Record.
 
   **Recadrage** : chaque image est recadrée sur la carte ou le tableau voulu, sans menu, bandeau, en-tête ni pied de
-  page. Mesures (poids, largeur) au Dev Agent Record.
+  page. Mesures (poids, largeur) au Dev Agent Record. **Cadre de chaque capture (L3)** :
+  - `plan-comptable.png` : la page entière fait 1440 × 3776 px (86 comptes), trop haute et trop lourde ; le cadre va de
+    la ligne « 1 Actifs » jusqu'aux environs du compte 2300 (environ une demi-hauteur), `-colors 256` si le poids
+    l'exige ;
+  - `accueil-graphiques.png` : les deux cartes « Revenus et dépenses » et « Principaux postes » sont côte à côte, donc
+    un `magick -crop` de la bande horizontale qui les porte, non un `locator` d'une seule carte ;
+  - `bilan.png` : onglet Bilan (l'onglet par défaut de `/reports`), recadré sur les tableaux ; jamais l'onglet « Balance
+    âgée », qui montre un nom de contact.
 
-  La recette de prise (commandes, date) va au Dev Agent Record, pour la régénération suivante (D21 de l'epic). La 77-1b
-  posera plus tard l'outil officiel de capture : cette story ne l'anticipe pas.
+  **Recette d'enrichissement et de lancement (L4)** :
+  - `peupler.sh` n'est pas rejoué : l'instance part de `kesh-seed` seul (qui ne crée ni facture, ni écriture, ni
+    arrondi) ;
+  - les dates posées tombent dans l'exercice de l'année courante (`kesh-seed` crée « Exercice <année du jour> ») ;
+  - les charges et les revenus passent par `POST /api/v1/journal-entries` : la voie la plus simple, sans contact, donc
+    sans nom ;
+  - l'administrateur se crée d'abord, par `KESH_ADMIN_USERNAME` et `KESH_ADMIN_PASSWORD` (modèle :
+    `scripts/recette-montee.sh`) puis un `login` pour obtenir le jeton : les routes `/api/v1/onboarding/*` sont derrière
+    l'authentification.
 
   La recette de prise (commandes, fichier ou ligne importé, date) va au Dev Agent Record, pour la régénération suivante
   (D21 de l'epic). La 77-1b posera plus tard l'outil officiel de capture : cette story ne l'anticipe pas.
@@ -428,7 +442,7 @@ périmètre, sans effet ici).
    entrée au tableau en tête de `textes_coherents.rs`.
 9. Mutations, chacune rouge puis verte, fichier restauré et *touché* : image citée absente (G30 a) ; image non citée
    (b) ; image de 204 801 octets ou de 1601 px (c) ; image citée par `<img src="…">` et absente du dossier (G30 a, forme
-   `<img>`) ; `## Feuille de route` remis (d) ; `## Ce que fait Kesh` retiré (positif de G2, G5, G7) ; version de l'URL
+   `<img>`) ; README ne citant que deux images (positif ≥ 3) ; fichier non PNG dans le dossier (signature) ; `## Feuille de route` remis (d) ; `## Ce que fait Kesh` retiré (positif de G2, G5, G7) ; version de l'URL
    `raw.githubusercontent.com` du README différente de `\keshVersion` (G19) ; `#123` nu au README (G7) ; README réduit
    à 100 lignes (G25) ; **liens de manuel retirés du README (G29 rouge, M1) : conditionnelle à l'ordre d'entrée avec la
    77-0** (G29 n'existe pas dans `main` ; la mutation se joue après le rebase ou à la résolution du rebase de la 77-0,
@@ -438,7 +452,7 @@ périmètre, sans effet ici).
 ## Tasks / Subtasks
 
 - [ ] **Tâche 0 — Relevé** (AC 6, 8) : refaire les `grep` du contexte sur la base du moment ; relire les réponses à
-      Q1 à Q4 ; écrire la recette de lancement (L7) ; relever la route de l'écran du plan comptable ; vérifier que les
+      Q1 à Q4 ; écrire la recette de lancement (L7) ; vérifier que les
       deux lignes de `docs/manual/README.md` ne se chevauchent pas avec la branche de la 77-0 ; l'ordre d'entrée avec
       la 77-0 (D7, G29).
 - [ ] **Tâche 1 — Gardes d'abord, rouges** (AC 8, 9) : G30 (positif, deux formes de citation, seuil en octets) et ses
@@ -465,7 +479,7 @@ périmètre, sans effet ici).
 
 - Modules de production touchés : **aucun**. Fichiers : `README.md`, `website/img/vitrine/*.png`,
   `crates/kesh-api/tests/textes_coherents.rs`, `CLAUDE.md`, `scripts/prepare-release.sh` (texte),
-  `docs/manual/README.md`.
+  `docs/manual/README.md`, `docs/guide-developpeur.md`.
 - **Passes de validation et de revue** : le prompt **nomme le manuel** (`CLAUDE.md` § *Le prompt d'une passe doit
   NOMMER le manuel*) : le manuel d'administration, PDF compris (`pdftotext admin-manual.pdf - | tr '\n' ' ' | tr -s ' '`),
   contre D5 ; les manuels contre chaque phrase du README (AC 7). Il cite le guide de rédaction. Axes obligatoires :
@@ -521,6 +535,7 @@ Réponses **provisoires de l'orchestrateur** (PL10), à confirmer par Guy au mat
   L5 (seuil de G30 en octets, signature PNG et `IHDR`), L6 (aucun avoir ni arrondi sur la période de l'accueil) et L7
   (routes d'onboarding et modèle `docker run`) appliqués. Le décompte est celui du rapport
   `kesh-gate-logs/e77/77-33/validation-P3.md`, non recompté ici.
+- 2026-12-05 : validation P4 (Sonnet) 0/0/0/6, LOW corrigés en un lot ; passe ciblée à suivre.
 
 ## Dev Agent Record
 
