@@ -64,7 +64,9 @@ async function invoicesOf(page: Page, contactId: number): Promise<number> {
 async function fillInvoice(page: Page, contactName: string): Promise<void> {
 	await page.goto('/invoices/new');
 	await expect(page.getByTestId('create-invoice-button')).toBeVisible();
-	const contact = page.getByRole('combobox', { name: /Rechercher un contact/ });
+	// Le champ porte le libellé « Contact » depuis la 71-4 (#1232) : on le vise par son
+	// identifiant, comme `invoices.spec.ts` (interaction relevée au gate de la release).
+	const contact = page.locator('#invoice-contact');
 	await contact.click();
 	await contact.fill(contactName);
 	await page.getByRole('option', { name: new RegExp(contactName) }).first().click();
