@@ -1,6 +1,6 @@
 # Epic 89 — Corrections : le double virement (P1) et quatre P2
 
-*Créé le 2026-12-04 au soir, sur le plan de la v0.25.0 approuvé par le Project Lead le 2026-12-04 (20:28) et son audit de l'interface (T1 : « les doubles virements doivent être impossibles »).* Branche `epic/89-corrections-p1-p2`, partie de `origin/main` à `895fa7357` (v0.24.0 et les règles du 2026-12-04). Release visée : **v0.25.0** (milestone 14, échéance 2026-12-11), numéro **provisoire** jusqu'au tag. L'epic n'entre dans `main` que terminé. Pas de CHANGELOG écrit dans les stories ; aucun PDF commité.
+*Créé le 2026-12-04 au soir ; mis à jour le même soir (variante (b) de la 89-1, migration), sur le plan de la v0.25.0 approuvé par le Project Lead le 2026-12-04 (20:28) et son audit de l'interface (T1 : « les doubles virements doivent être impossibles »).* Branche `epic/89-corrections-p1-p2`, partie de `origin/main` à `895fa7357` (v0.24.0 et les règles du 2026-12-04). Release visée : **v0.25.0** (milestone 14, échéance 2026-12-11), numéro **provisoire** jusqu'au tag. L'epic n'entre dans `main` que terminé. Pas de CHANGELOG écrit dans les stories ; aucun PDF commité.
 
 ## Stories
 
@@ -8,7 +8,7 @@ Règle « une issue de comportement par story » (§ *Cadence*). Le plan en pré
 
 | Story | Issue | Priorité | Modules (production) |
 |---|---|---|---|
-| 89-1-lot-transmis-annulation | #1873 | **P1** | `kesh-db` (lots), `kesh-api`, `features/payment-batches`, `kesh-i18n` |
+| 89-1-lot-transmis-annulation | #1873 | **P1** | `kesh-db` (lots, **migration additive**), `kesh-api`, `features/payment-batches`, `kesh-i18n`, manuel |
 | 89-2-lot-reglement-arrondi | #1844 | P2 | `kesh-db` (lots), `kesh-core` ou `kesh-payment` (arrondi), `kesh-i18n` |
 | 89-3-versement-prestataire-ecrit-deux-fois | #1850 | P2 | `kesh-reconciliation` (revue de prestataire), `kesh-db`, `kesh-api`, `kesh-i18n` |
 | 89-4-facture-modification-reponse-perdue | #1828 | P2 | `components/invoices` (`InvoiceForm`), `kesh-i18n` |
@@ -28,7 +28,7 @@ La 89-1 part la première (P1). La 89-2 touche le même dépôt (`payment_batche
   - 89-3 : `crates/kesh-api/src/routes/provider_accept.rs`, `crates/kesh-reconciliation/src/provider_review.rs` et `{paypal,wise,stripe}.rs`, `crates/kesh-db/src/repositories/provider_review.rs`, catalogues i18n, `docs/api-external.md`, manuel (chapitre *Réconciliation bancaire*).
   - 89-4 : `frontend/src/lib/components/invoices/InvoiceForm.svelte`, `frontend/src/routes/(app)/invoices/[id]/edit/` (à confirmer), catalogues i18n ; motif réemployé de la 73-1c (`features/supplier-invoices`) et de la 75-2.
   - 89-5 : `frontend/src/routes/(app)/bank-accounts/+page.svelte` (`reload`, `resolveEditConflict`), test Vitest, catalogues i18n si l'avis change ; manuel (chapitre *Comptes bancaires*, règle de l'avis de relecture, à vérifier).
-- **Migration** : **éventuelle, à la 89-1 seulement**. La variante simple recommandée par l'audit (T1, approuvée) — demander à l'annulation si le fichier a été transmis, et refuser l'annulation dans ce cas — se fait **sans** migration ; tracer le téléchargement du fichier (ce que l'issue décrit comme attendu) demanderait une colonne. À trancher par le Project Lead à la fiche 89-1, en proposant d'abord la variante simple (règle « les cas rares s'écrivent, la variante la plus simple d'abord »). Si migration il y a, elle est additive et non breaking ; elle se regroupe avec celle de l'Epic 70 dans la v0.25.0 (release `b` de toute façon).
+- **Migration** : **oui, à la 89-1** (décision du Project Lead du 2026-12-04, variante (b), voir § *Décisions prises*). Une migration **additive** et non breaking (par exemple une colonne de date du premier téléchargement du fichier pain.001 d'un lot, nulle par défaut) ; elle ne relève pas `kesh_version_min_required`. **La v0.25.0 porte donc une migration** : release `b`, ce qu'elle est déjà par l'Epic 70 ; les deux migrations se regroupent dans la même release et leur ordre se contrôle sur une base peuplée par la 0.24.0. Obligations du CLAUDE.md § *Migration breaking policy*, à inscrire aux tâches de la fiche 89-1 : **P5** (ligne au tableau de `docs/migrations-idempotence-audit.md`, totaux recomptés), **P6** (`grep -rn "migrations.len()\|apply_migrations_up_to" crates/` et inspection de chaque site), **P7** (si la migration écrit des données : tri au registre `POST_RESTORE_BACKFILLS` ou à `EXEMPT_MIGRATIONS` avec justification ; une colonne nulle par défaut sans rétro-remplissage n'écrit rien, à confirmer), **P8** (aucune migration appliquée ne se modifie) ; schéma de test `crates/kesh-db/test-schema/` et `test_schema_guard.rs` ; export et import `.keshbackup` (la colonne neuve doit voyager, ou son absence se justifie) ; **recette de montée avec crochet** (`scripts/recette-montee.sh`, depuis la 0.24.0, base peuplée dont un lot généré) ; **sauvegarde complète d'avant la mise à jour** (base, `.keshbackup`, dossier des documents) en tête des notes de version et au manuel d'administration.
 - **Contrat de l'API** : la 89-1 et la 89-3 peuvent ajouter un refus (code d'erreur neuf : ajout, `c`) ; aucune rupture attendue. Si la 89-1 refuse une annulation autrefois acceptée, c'est la correction d'un comportement dangereux : ⚠️ en tête des notes de version.
 - **Release visée** : v0.25.0. La 89-1 étant un P1, elle peut justifier à elle seule une release dédiée si l'epic ne finit pas (§ *Cadence*) : sortir alors les P2 non clos vers un epic ultérieur.
 - **Dépendances** : la 89-2 après la 89-1 (même fichier). L'epic ne dépend d'aucun epic absent de `main`. Ne bloque aucun autre epic.
@@ -41,8 +41,12 @@ La 89-1 part la première (P1). La 89-2 touche le même dépôt (`payment_batche
 - **Issues peu coûteuses des modules touchés** (§ *Cadence*) : aucune retenue au kickoff — les P3 et P4 sans risque de ces modules vont à l'Epic 91 (nettoyage), pour qu'aucune issue ne soit traitée deux fois.
 - **Story de solde** : 89-6, plafond à fixer par le Project Lead.
 
+## Décisions prises
+
+- **2026-12-04, Guy (Project Lead), 89-1 (#1873, P1) : variante (b).** Kesh **trace le téléchargement** du fichier pain.001 d'un lot, par une **migration additive**, puis **bloque ou contraint l'annulation** d'un lot dont le fichier a été téléchargé. La variante simple sans migration, d'abord recommandée par l'audit, n'est pas retenue. Conséquences : la v0.25.0 porte une migration (release `b`, § *Lancement*, ligne *Migration*) ; la fiche 89-1 gagne les tâches P5, P6, P7, recette de montée avec crochet et sauvegarde d'avant la mise à jour ; le manuel (chapitre *Factures fournisseurs et paiements*) dit la règle (qui peut annuler, quand, ce que « téléchargé » veut dire) ; le refus neuf est un ajout au contrat (`c`), annoncé ⚠️ en tête des notes de version puisqu'il refuse ce qui était accepté.
+
 ## Décisions à prendre (Project Lead)
 
-- **D1 (89-1)** : variante simple sans migration (question à l'annulation, refus si le fichier est transmis) ou traçage du téléchargement (migration additive) ; et ce que Kesh dit d'un lot dont le fichier a été téléchargé mais pas transmis.
+- **D1 (89-1)** : *tranchée le 2026-12-04, voir § Décisions prises.* Reste à la fiche : bloquer l'annulation d'un lot dont le fichier a été téléchargé, ou la contraindre (confirmation qui nomme le risque, journal) ; ce que Kesh dit d'un lot téléchargé mais non transmis ; le sort des lots générés avant la migration (téléchargement inconnu : traiter comme téléchargé ou non).
 - **D2 (89-2)** : écrire au compte de banque le montant débité, l'écart allant au compte d'arrondi, ou refuser au lot une facture dont le TTC a plus de deux décimales (l'issue propose les deux).
 - **D3 (89-3)** : soumise d'abord à l'agent du contributeur (domaine des prestataires) ; refus ou proposition de rattachement.
