@@ -595,7 +595,8 @@ fn is_no_op_change(before: &Product, price_today: Decimal, changes: &ProductUpda
 ///
 /// Story 70-1a (F5, DP5) : si `changes.unit_price` diffère du prix en vigueur
 /// `today`, une entrée **datée de `today`** est écrite (ou remplace celle du
-/// jour) ; le miroir est ensuite recalculé depuis l'historique — le corps n'est
+/// jour, **seulement avec `may_rewrite`** sauf le jour de la création de
+/// l'article : Story 70-1c, DP18, DP20) ; le miroir est ensuite recalculé depuis l'historique — le corps n'est
 /// jamais recopié dans `products.unit_price`. `product_type` à `None` laisse le
 /// type inchangé.
 #[allow(clippy::too_many_arguments)]
@@ -607,7 +608,7 @@ pub async fn update(
     user_id: i64,
     changes: ProductUpdate,
     today: NaiveDate,
-    _may_rewrite: bool,
+    may_rewrite: bool,
 ) -> Result<PricedProduct, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -674,6 +675,24 @@ pub async fn update(
     {
         tx.rollback().await.map_err(map_db_error)?;
         return Err(refusal);
+    }
+
+    // Story 70-1c (DP18, F4, F6, DP20, DP22) — le prix déjà fixé pour aujourd'hui
+    // ne se remplace que par qui a `may_rewrite`. Jugé ICI : après l'archivage, la
+    // `version` et le compte de produit (F5), avant tout `UPDATE` — un refus
+    // n'écrit donc rien, nom compris (la transaction n'est jamais validée).
+    // Protégé par la `version` (`AND version = ?` de l'`UPDATE`), non par un verrou.
+    // Le prix ne change pas : jamais refusé (le no-op et les autres champs passent).
+    // Une entrée **future** n'est pas une entrée du jour (`==`, non `>=`).
+    // Article créé aujourd'hui (jour de Zurich de `created_at`, UTC en base) : le
+    // comptable remplace encore le prix du jour (DP20, défaut connu #1855).
+    if !may_rewrite
+        && changes.unit_price != price_before
+        && history_before.iter().any(|e| e.valid_from == today)
+        && kesh_core::horloge::jour_suisse(before.created_at.and_utc()) != today
+    {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::ProductPriceTodayLocked);
     }
 
     // `unit_price` n'est PAS écrit ici : le miroir se recalcule depuis
@@ -879,8 +898,9 @@ async fn bump_version_in_tx(
     Ok(())
 }
 
-/// Ajoute un prix daté à un article (F4) : date et montant, dates passées comme
-/// futures. Verrou optimiste sur l'article (sa `version` monte d'un cran),
+/// Ajoute un prix daté à un article (F4) : date et montant. Une date **passée**
+/// n'est permise qu'avec `may_rewrite` (Story 70-1c, DP18 : un administrateur
+/// connecté, jamais une clé) ; aujourd'hui et le futur le sont à tous. Verrou optimiste sur l'article (sa `version` monte d'un cran),
 /// article actif exigé, miroir recalculé, audit `product.price_added`.
 ///
 /// Une date déjà portée est refusée par la contrainte
@@ -897,10 +917,20 @@ pub async fn add_price(
     valid_from: NaiveDate,
     unit_price: Decimal,
     today: NaiveDate,
-    _may_rewrite: bool,
+    may_rewrite: bool,
 ) -> Result<PricedProduct, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
     lock_product_for_price_in_tx(&mut tx, company_id, product_id, version).await?;
+
+    // Story 70-1c (DP18, F3, F5 étape 6) — une date **passée** (avant le jour de
+    // Zurich `today`) est réservée à qui a `may_rewrite`. Jugée sous le verrou,
+    // après l'article (404), l'archivage et la `version`, et AVANT la contrainte
+    // d'unicité : un refus ne laisse ni ligne ni `version` bumpée. Aujourd'hui
+    // exactement n'est pas rétroactif.
+    if !may_rewrite && valid_from < today {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::ProductPricePastForbidden);
+    }
 
     sqlx::query("INSERT INTO product_prices (product_id, valid_from, unit_price) VALUES (?, ?, ?)")
         .bind(product_id)
@@ -2704,6 +2734,8 @@ mod tests {
         let pool = test_pool().await;
         let c = get_company_id(&pool).await;
         let admin = get_admin_user_id(&pool).await;
+        cleanup_products_like(&pool, c, "TestPrix JourVerrou%").await;
+        cleanup_products_like(&pool, c, "TestPrix JourVerrou%").await;
         let p = article_ancien(&pool, c, "JourVerrou").await;
         let avant = etat(&pool, c, p.id).await;
 
@@ -2818,6 +2850,8 @@ mod tests {
         let admin = get_admin_user_id(&pool).await;
 
         // M7 : même prix, nom changé, entrée du jour présente, article ancien.
+        cleanup_products_like(&pool, c, "TestPrix MemePrix%").await;
+        cleanup_products_like(&pool, c, "TestPrix MemePrix%").await;
         let p = article_ancien(&pool, c, "MemePrix").await;
         let ok = update(
             &pool,

@@ -325,7 +325,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 57 (66-1a ; 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 58 (70-1c ; 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -593,6 +593,13 @@ pub fn build_router_avec_registre(
             "/api/v1/admin/email-test",
             post(routes::email_test::send_test_email),
         )
+        // Story 70-1c (#1832, DP18, F1) : retirer un prix daté de l'historique d'un
+        // article est réservé à l'Administrateur connecté, clé d'API exclue. Le chemin
+        // `/prices/{price_id}` est propre au `DELETE` : aucune fusion avec le `POST`.
+        .route(
+            "/api/v1/products/{id}/prices/{price_id}",
+            delete(routes::products::remove_product_price),
+        )
         // ⚠️⚠️ TOUTE ROUTE S'AJOUTE AU-DESSUS DE CETTE LIGNE. ⚠️⚠️
         //
         // `route_layer` n'enveloppe que les routes DÉJÀ enregistrées au moment
@@ -757,14 +764,12 @@ pub fn build_router_avec_registre(
             "/api/v1/products/{id}/archive",
             put(routes::products::archive_product),
         )
-        // Story 70-1a (#1832, F4) : ajout et retrait d'un prix daté.
+        // Story 70-1a (#1832, F4) : ajout d'un prix daté. Story 70-1c (DP18) : une date
+        // passée est refusée à qui n'est pas un administrateur connecté ; le retrait,
+        // lui, est une route d'administration (`admin_routes`, ci-dessus).
         .route(
             "/api/v1/products/{id}/prices",
             post(routes::products::add_product_price),
-        )
-        .route(
-            "/api/v1/products/{id}/prices/{price_id}",
-            delete(routes::products::remove_product_price),
         )
         // Story 5.1 : mutations factures brouillon (PUT Comptable+).
         // #219, restreint par #440 : le DELETE d'une facture — **brouillon

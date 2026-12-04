@@ -439,6 +439,8 @@ fn may_rewrite_prices(current_user: &CurrentUser) -> bool {
 }
 
 /// Story 70-1a (F4) — ajoute un prix daté ; 201 avec l'article relu au jour.
+/// Story 70-1c (DP18) : une date passée (avant le jour de Zurich) est refusée à qui
+/// n'a pas [`may_rewrite_prices`] (403 `PRODUCT_PRICE_PAST_FORBIDDEN`).
 pub async fn add_product_price(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -463,7 +465,9 @@ pub async fn add_product_price(
 }
 
 /// Story 70-1a (F4) — retire un prix daté de l'article ; 200 avec l'article
-/// relu au jour.
+/// relu au jour. Story 70-1c (F1, DP18) : route d'**administration** (`admin_routes`),
+/// fermée à un Comptable (403 `FORBIDDEN`) et à toute clé (`API_KEY_ADMIN_FORBIDDEN`) ;
+/// le droit se juge donc avant ce handler, qui ne relit pas le rôle.
 pub async fn remove_product_price(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -615,6 +619,10 @@ pub async fn create_product(
     Ok((StatusCode::CREATED, Json(ProductResponse::from(product))))
 }
 
+/// Story 70-1c (DP18, F4, DP22) : le remplacement du prix déjà fixé pour aujourd'hui
+/// est refusé à qui n'a pas [`may_rewrite_prices`] (403 `PRODUCT_PRICE_TODAY_LOCKED`),
+/// sauf le jour de la création de l'article ; le refus n'enregistre rien. Le droit se
+/// juge au dépôt, dans la transaction.
 pub async fn update_product(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,

@@ -713,7 +713,8 @@ async fn audit_des_gestes_permis(pool: MySqlPool) {
         assert_eq!(r.status(), 201, "{who:?}");
         let (n, actor): (i64, String) = sqlx::query_as(
             "SELECT COUNT(*), MIN(actor_type) FROM audit_log \
-             WHERE entity_type = 'product' AND entity_id = ? AND action = 'product.price_added'",
+             WHERE entity_type = 'product' AND entity_id = ? AND action = 'product.price_added' \
+             AND JSON_UNQUOTE(JSON_EXTRACT(details_json, '$.validFrom')) = '2026-10-01'",
         )
         .bind(id)
         .fetch_one(&ctx.pool)
