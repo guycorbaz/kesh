@@ -93,7 +93,19 @@ compiler() {
 
 comparer() {  # <nom> <fichier a> <fichier b> : diff affiché si écart
     if [ ! -e "$2" ] && [ ! -e "$3" ]; then ok "$1 (absent des deux côtés)"; return; fi
-    if cmp -s "$2" "$3"; then ok "$1"; else ecart "$1"; diff "$2" "$3" | head -40; fi
+    if cmp -s "$2" "$3"; then ok "$1"; return; fi
+    ecart "$1"
+    # Diff borné en lignes et en largeur ; le texte aplati tenant sur une seule ligne, on
+    # montre aussi les deux côtés autour du premier octet qui diffère.
+    diff "$2" "$3" | head -40 | cut -c1-300
+    local o
+    o=$(cmp "$2" "$3" 2>/dev/null | grep -oE 'byte [0-9]+' | grep -oE '[0-9]+')
+    if [ -n "$o" ]; then
+        local d=$((o > 120 ? o - 120 : 1))
+        echo "    premier écart à l'octet $o :"
+        echo "    référence : …$(tail -c +"$d" "$2" | head -c 240 | tr '\n' ' ')…"
+        echo "    candidat  : …$(tail -c +"$d" "$3" | head -c 240 | tr '\n' ' ')…"
+    fi
 }
 
 COMPARES=0
