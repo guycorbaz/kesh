@@ -1,6 +1,6 @@
 # Story 70-1c : droits sur les prix d'un article — le serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-03) — réserves DP19 à DP23 levées le 2026-12-03 (section « Décisions du Project Lead ») ; plus aucune question en attente
+Status: review (développement terminé le 2026-12-04, gates E2E et complets à l'intégration) — validation terminée le 2026-12-03, réserves DP19 à DP23 levées le 2026-12-03 (section « Décisions du Project Lead »)
 
 Epic : `_bmad-output/planning-artifacts/epic-70-factures-recurrentes.md` — décision **DP18** du Project Lead
 (2026-12-03). Issue : **#1832** (historique daté des prix), au service de **#223**.
@@ -370,7 +370,7 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
 
 ## Tâches / sous-tâches
 
-- [ ] **T0 — reprise** : `git fetch` ; **relire DP19 et DP20 (réponses du Project Lead du 2026-12-03)** ; relire l'état de
+- [x] **T0 — reprise** : `git fetch` ; **relire DP19 et DP20 (réponses du Project Lead du 2026-12-03)** ; relire l'état de
       `products.rs` (handlers et dépôt), **`idor_multi_tenant_e2e.rs`, `admin_pat_denied_e2e.rs`,
       `audit_acteur_garde.rs`** (gestes de l'AC-7), `audit_route_registry`, la garde des codes d'erreur, le chapitre des
       rôles du manuel d'administration, `products*.spec.ts` (AC-7, AC-8, AC-10) ; relire l'inventaire des sites
@@ -387,13 +387,13 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
       reconfirmer au T0** si `backup.rs` a changé ; (c) la ligne `70-1c` de `sprint-status.yaml` (l. 1441) : P1, P2 et P3 faites
       et remédiées (mise à jour faite à la remédiation P3) ; (d) les numéros de ligne cités
       se relisent (`lib.rs`, `products.rs`, `api-external.md`, `.tex`).
-- [ ] T1 — tests rouges (AC-2 à AC-5) ; commit et push de la branche.
-- [ ] T2 — `kesh-db` : variantes d'erreur, `may_rewrite` dans `add_price` et `update` (AC-5, AC-6).
-- [ ] T3 — `kesh-api` : `DELETE` en `admin_routes`, handlers, correspondance des erreurs, messages dans les quatre
+- [x] T1 — tests rouges (AC-2 à AC-5) ; commit et push de la branche.
+- [x] T2 — `kesh-db` : variantes d'erreur, `may_rewrite` dans `add_price` et `update` (AC-5, AC-6).
+- [x] T3 — `kesh-api` : `DELETE` en `admin_routes`, handlers, correspondance des erreurs, messages dans les quatre
       locales (AC-1, AC-6, AC-7).
-- [ ] T4 — mutations (AC-9).
-- [ ] T5 — documentation (AC-8), notes de version.
-- [ ] T6 — gates et E2E (AC-10).
+- [x] T4 — mutations (AC-9).
+- [x] T5 — documentation (AC-8), notes de version.
+- [ ] T6 — gates et E2E (AC-10) : **gate ciblé fait** (voir le Dev Agent Record) ; `test-fast`, `gate-ci` et E2E complet **non lancés** (sur idefix, après la release, consigne de l'orchestrateur).
 
 ## Dev Notes
 
@@ -445,6 +445,76 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   d'erreur neufs ; **aucune route ni aucun champ ne change**, mais le refus du `PUT` change un comportement jusqu'à la 0.23.x
   (voir ⚠️).
 
+## Dev Agent Record
+
+Développement du 2026-12-04, modèle Opus 5.5, worktree `kesh-70-1c`, base `kesh_701c` (voie 1), journaux dans
+`kesh-gate-logs/s701c/`. Ressources bornées : `station-place nice -n 19 scripts/mem-guard.sh`, `CARGO_BUILD_JOBS=2`, un seul
+build lourd à la fois. **Ni `test-fast`, ni `gate-ci`, ni E2E Playwright** (consigne de l'orchestrateur : ils viennent sur
+idefix après la release) ; ce que la fiche exige là est **non lancé**.
+
+### T0 (reprise)
+- `git fetch` : `origin/epic/70-factures-recurrentes` à `ad84bc4a2`. Migrations : `ls crates/kesh-db/migrations/*.sql | wc -l` = **100**, inchangé (aucune migration ajoutée).
+- `backup.rs` conserve `created_at` (colonnes du manifeste telles qu'exportées) : DP20 ne s'ouvre pas à tous les articles le jour d'un import (constat de la fiche reconduit ; non rejoué).
+- Playwright : `grep -n "prices\|validFrom" frontend/tests/e2e/products*.spec.ts` rend **vide** : aucun scénario ne crée de prix rétroactif.
+- Recouvrements, `git diff --name-only origin/epic/70-…...origin/epic/<n>` sur les fichiers de la 70-1c : 71 (`errors.rs`, `lib.rs`, `textes_coherents.rs`, quatre `.ftl`, `api-external.md`, deux `.tex`), 73 (`lib.rs`, quatre `.ftl`, `api-external.md`, `user-manual.tex`), 75 (quatre `.ftl`, `api-external.md`, `user-manual.tex`), 76 (`textes_coherents.rs`, `api-external.md`, deux `.tex`) : **recouvrements de texte seulement**, aucun ne touche `products.rs` (routes ou dépôt) ; 72 et 79 : aucun fichier commun. `origin/epic/74-*` n'existe pas encore (rien à confirmer).
+- Défaut connu de DP20 : **#1855** (P4) ; défaut connu #431 (audit `actor_type = user` pour une clé), inchangé.
+
+### T1 : tests rouges (vus rouges)
+- Montage : `crates/kesh-api/tests/products_price_rights_e2e.rs` (**28 tests**), serveur de test paramétré par l'horloge (`common::horloge::avec_horloge`), cinq acteurs (Consultation, Comptable, Admin JWT, clé d'un Comptable, clé d'un Admin) et une clé `read` ; `created_at` posé par SQL. Le montage n'est pas extrait en `common` : les deux fichiers voisins (`products_dated_prices_e2e.rs`, `api_keys_e2e.rs`) ont des `TestApp` différents ; décision du développeur, à reprendre si une troisième suite s'en sert (DRY).
+- Dépôt : 8 tests ajoutés au module de `products.rs`, 1 à `account_currency_repository.rs` (paire du compte refusé avant le verrou du jour).
+- Échafaudage nécessaire pour que le rouge soit **de comportement** et non de compilation (commit `f6cde1bc3`) : paramètre `may_rewrite` accepté et ignoré, deux variantes de `DbError`, correspondance 403, `DELETE` encore en `comptable_routes`.
+- Rouge 1, `red-1-artefact-config.log` : **35 échecs sur 175**, dont 22 de l'e2e à cause d'un défaut de mon montage (`rate_limit_max_attempts` à 1000, borne 100 : « artefact », corrigé) ; les 4 tests de dépôt rouges (`add_price_refuse_une_date_passee_sans_droit`, `add_price_sans_droit_jour_et_futur_permis_passe_porte_refuse`, `update_refuse_le_remplacement_du_jour_sans_droit`, `update_article_cree_aujourdhui_remplacable_frontiere_de_zurich`) et les trois gardes (`admin_pat_denied_e2e` : `every_admin_couple_denies_a_read_write_pat`, `block_declares_exactly_the_listed_couples` ; `idor_multi_tenant_e2e::idor_products_cross_company_returns_404`) sont des rouges valides.
+- Rouge 2, `red-2-e2e.log` (montage corrigé) : **13 échecs sur 28** (`28 tests run: 15 passed, 13 failed`). Les 15 verts d'alors sont les cases que le code actuel tient déjà (cases « permises », ordre des 404, 409) : ils gardent les mutations M2, M6, M7, M13, M14. Un test d'e2e (`matrice_put_sans_changer_le_prix`) était faux (même nom, no-op) : corrigé avant le vert (le nom change : « (modifié) »).
+- Commit `f6cde1bc3`, poussé.
+
+### T2, T3, T5 : le correctif
+- `kesh-db` (`repositories/products.rs`) : `add_price(…, may_rewrite)` refuse `valid_from < today` sous le verrou, après `lock_product_for_price_in_tx` (F5 : 404, archivé, `version` avant le droit), avant l'`INSERT` ; `update(…, may_rewrite)` (`#[allow(clippy::too_many_arguments)]`) refuse le remplacement du prix du jour **après** le bloc `revenue_refusal` et **avant** l'`UPDATE products` : `!may_rewrite && unit_price != price_before && history_before.any(valid_from == today) && jour_suisse(created_at.and_utc()) != today`. Un refus fait `rollback` : rien n'est écrit, nom compris (DP22). Les **20** appels existants (3 + 11 + 6) reçoivent `true` ; relevé par script, recompté : 17 dans `products.rs`, 3 dans `account_currency_repository.rs`.
+- `kesh-db/src/errors.rs` : `ProductPricePastForbidden` et `ProductPriceTodayLocked` (codes `PRODUCT_PRICE_PAST_FORBIDDEN`, `PRODUCT_PRICE_TODAY_LOCKED`).
+- `kesh-api` : `may_rewrite_prices` = `role == Admin && api_key_id.is_none()` (calculé dans le handler, F2/DP19) ; `DELETE …/prices/{price_id}` passe en `admin_routes`, au-dessus des `route_layer` (F1) ; `errors.rs` : 403 pour les deux variantes, repli Rust égal au fr-CH, repli de `error-product-price-date-taken` réécrit.
+- i18n : `error-product-price-past-forbidden`, `error-product-price-today-locked` (nouveaux) et `error-product-price-date-taken` (réécrit) dans les **quatre locales** ; grep des anciens textes (`retirez ce prix`, `rimuovete ce prix`…, `remove that price`, `entfernen Sie diesen Preis`) **vide** après le patch ; G9 (`les_replis_rust_suivent_le_catalogue`) : trois clés ajoutées à l'entrée `errors.rs`.
+- Gardes (AC-7) : `idor_multi_tenant_e2e.rs` : Bob (Comptable) reçoit 403, un **Admin de la société B** (`bobadmin`) garde l'attente 404 ; `admin_pat_denied_e2e.rs` : couple `("DELETE", "/api/v1/products/1/prices/1")`, décompte 57 → 58 (doc l. 46 et 808, commentaire de `lib.rs`), `(reached_layer, stopped_by_scope)` = `(15, 42)` → `(15, 43)` ; `audit_acteur_garde.rs` : `remove_price` en `AdminSansCle`, deux entrées de `REFERENCES`, les quatre autres écritures restent `AConvertir` (#431). `audit_route_registry` : vert sans retouche (la ligne `delete products::remove_product_price` ne change pas).
+- Documentation (AC-8) : `docs/api-external.md` (tableau de DP18, ordre des contrôles F5, clé = comptable, §4, tableaux des ressources et des codes, compatibilité ⚠️), `docs/manual/fr/admin-manual.tex` (liste des routes fermées aux clés, paragraphe des prix datés, tableau des rôles), `docs/manual/fr/user-manual.tex` (`\paragraph{Qui peut modifier les prix.}`, phrases ≤ 25 mots, sans numéro de version). Aucun PDF touché.
+- Grep de la valeur au T5 (`remplace celle du jour`, `se retirent`, `additif`, `libres`, `ou passé`, `retirez ce prix`, `remove that price`) sur `docs/`, `crates/`, `website/` : seules occurrences restantes justifiées (`admin-manual.tex` l. 3691 « se retirent par `DELETE` » : la phrase suivante le réserve à l'Administrateur ; le reste est sans rapport avec les prix).
+- Commit `a5461a6cb`, poussé. Vert : **189 tests sur 189** (`green-2.log`, périmètre : `products_price_rights_e2e`, `admin_pat_denied_e2e`, `idor_multi_tenant_e2e`, `audit_acteur_garde`, `textes_coherents`, `account_currency_repository`, `audit_route_registry`, tests de `products::` du dépôt). Un premier vert (`green-1.log`) avait 2 échecs de **test** (compte d'audit comptant la ligne de la fixture ; reliquat de nom d'une exécution rouge sur la base persistante `kesh_701c`), corrigés dans les tests.
+
+### T4 : mutations (AC-9)
+Chaque mutation est appliquée au source, le test visé lancé (`kesh-gate-logs/s701c/mutations/M*.log`, script `mutate.py`), puis le source est restauré et touché (`git status` propre contrôlé après les 16 cas). **Toutes rougissent.**
+
+| # | Mutation | Test rouge | Journal |
+|---|---|---|---|
+| M1 | contrôle de date passée retiré de `add_price` | `matrice_post_prix_passe` ; `add_price_refuse_une_date_passee_sans_droit` (2/2) | `M1.log` |
+| M2 | `<` devenu `<=` | `matrice_post_date_du_jour_libre` ; `add_price_sans_droit_jour_et_futur_permis_passe_porte_refuse` (2/2) | `M2.log` |
+| M3 | `may_rewrite` = `role >= Comptable` | `matrice_post_prix_passe`, `matrice_put_entree_du_jour_article_ancien` (2/2) | `M3.log` |
+| M4 | sans `api_key_id.is_none()` | les deux mêmes (2/2) | `M4.log` |
+| M5 | `DELETE` remis en `comptable_routes` | `matrice_delete_une_entree`, `admin_pat_denied_e2e` (2 tests) : 3 rouges | `M5.log` |
+| M6a | date contrôlée avant 404, archivage et `version` (`add_price`) | `ordre_archive_…`, `ordre_autre_societe_…`, `ordre_version_…` (e2e) + paire de dépôt : 4/4 | `M6a.log` |
+| M6b | verrou du jour avant les gardes (`update`) | paire de dépôt `update_ordre_archive_et_version_…` et `article_compte_refuse_avant_le_verrou_du_jour` : 2/2 | `M6b.log` |
+| M7 | verrou hors du `if` du prix | `matrice_put_sans_changer_le_prix` ; `update_sans_changement_de_prix_…` (2/2) | `M7.log` |
+| M8 | verrou jugé sur le rôle de la route (toujours refusé) | `matrice_put_entree_du_jour_article_ancien` ; `update_refuse_…` (2/2) | `M8.log` |
+| M9a | jour UTC au `POST` | `zurich_post_hiver`, `zurich_post_ete` (2/2) | `M9a.log` |
+| M9b | jour UTC au `PUT` | `zurich_put_hiver_article_ancien`, `zurich_put_ete_article_ancien` (2/2) | `M9b.log` |
+| M10 | le refus écrit le nom et commite | `matrice_put_entree_du_jour_article_ancien` ; `update_refuse_…` (2/2) | `M10.log` |
+| M11 | `DELETE` en comptable + contrôle `role == Admin` sans la clé | `matrice_delete_une_entree` (1/1, case clé d'Admin) | `M11.log` |
+| M12 | verrou retiré de `update` | `matrice_put_entree_du_jour_article_ancien` ; `update_refuse_…` (2/2) | `M12.log` |
+| M13 | `==` devenu `>=` | `matrice_put_prix_futur_seul` ; `update_sans_changement_…` (2/2) | `M13.log` |
+| M14 | exception « créé aujourd'hui » retirée | `matrice_put_article_cree_aujourdhui`, `zurich_created_at_{hiver,ete}_aujourdhui`, `update_article_cree_…` (4/4) | `M14.log` |
+| M15 | `created_at.date()` au lieu de `jour_suisse(…)` | les deux cas à 200 de la frontière (hiver, été) et `update_article_cree_…` (3/3) | `M15.log` |
+
+M9 est jouée en **deux mutations** (un site chacune), pour prouver que chaque site est tué seul ; M6 en deux (`add_price`, `update`). M1 a tourné sur un premier lot (build de tous les binaires, interrompu à M2 par ma main, source restauré) ; M2 à M15 sur des cibles limitées (`--test products_price_rights_e2e`, `--lib`).
+
+### Écarts par rapport à la fiche
+- **M6** : jouée en deux mutations, `M6a` (`add_price`, paires de l'AC-4) et `M6b` (`update`, paires de dépôt de l'AC-5) ; la fiche n'en comptait qu'une.
+- **Compte invalide** (AC-4) : testé avec un identifiant de compte inexistant (`987654321`), qui rend `PRODUCT_REVENUE_ACCOUNT_INVALID` par le handler ; la paire de **dépôt** (compte refusé en transaction avant le verrou du jour) est dans `account_currency_repository.rs` (compte en devise).
+- **`actor_type`** : l'audit d'un geste permis par une clé est contrôlé à `user` (défaut #431), sur `POST` ; non contrôlé pour `DELETE` (inaccessible à une clé).
+- La suite `products_price_rights_e2e` n'extrait pas son montage dans `common` (voir T1).
+- Gates : `scripts/test-fast.sh`, `scripts/gate-ci.sh` et l'E2E Playwright complet : **non lancés** (consigne ; idefix après la release). Frontend non touché.
+
+### Gates de fin de développement (commit `a5461a6cb`, source propre)
+- `cargo fmt --all -- --check` : exit 0 (`fin-fmt.log`).
+- `cargo clippy --workspace --all-targets -- -D warnings` (`CARGO_BUILD_JOBS=2`) : exit 0, `Finished dev profile … in 2m 19s` (`fin-clippy.log`).
+- `cargo nextest run -p kesh-api -p kesh-db -p kesh-i18n` ciblé (`fin-tests.log`) : **276 tests, 276 verts**, 503 ignorés par le filtre. Binaires : `products_price_rights_e2e`, `admin_pat_denied_e2e`, `idor_multi_tenant_e2e`, `audit_acteur_garde`, `textes_coherents`, `account_currency_repository`, `audit_route_registry`, `date_du_jour_garde`, `products_dated_prices_e2e`, `api_keys_e2e`, `rbac_e2e`, tests `products::` de la lib `kesh-db`, lib `kesh-i18n` (dont `parity_between_locales`).
+- **Non lancés** : `scripts/test-fast.sh`, `scripts/gate-ci.sh`, E2E Playwright complet, frontend (non touché).
+
 ## Change Log
 
 - 2026-12-03 — fiche rédigée (`drafted`) depuis DP18 du Project Lead ; contrat lu au code à `597175828`. Validation P1
@@ -485,3 +555,4 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   atomicité du `PUT`, Q6 couplage de release, recommandations : les garder, sous réserve) ; L8 (motif à F5).
 - 2026-12-03 — Passe ciblée P5 (Haiku) sur `33c529bb7` : 0/0/0/3 (L5 partiel : critère du 403 borné aux états que F5 juge avant le droit ; décompte « trois gestes » / « les quatre » incohérent ; #1855 étiquetée `enhancement`, choix assumé : limite d'une règle décidée, aucun montant faux). Les trois LOW, texte seul, corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus. **Boucle de validation terminée** : P1 Opus 0/2/7/10 → P2 Sonnet 0/1/4/9 → P3 Opus 0/1/1/9 → P4 Sonnet 0/0/0/8 → P5 ciblée Haiku 0/0/0/3. Restent ouvertes au Project Lead : Q4, Q5, Q6 (réserves, sans effet sur la validation).
 - 2026-12-03 (soir) — décisions du Project Lead : Q4 à Q6 tranchées, écrites en DP21 (simple correction annoncée ⚠️, sans `/api/v2`), DP22 (le `PUT` refusé n'enregistre rien) et DP23 (70-1c et 70-1b-1 dans la même release) ; section « Questions au Project Lead » retirée, réserves levées, plus aucune question en attente ; statut `ready-for-dev`. Aucune règle de la fiche ne change : les recommandations sont devenues des décisions.
+- 2026-12-04 — développement (Opus 5.5) : T1 à T5 faits, statut `review`. Rouge puis vert, 16 mutations rouges, documentation FR et API écrites ; gates complets et E2E non lancés (idefix, après la release). Voir le Dev Agent Record.
