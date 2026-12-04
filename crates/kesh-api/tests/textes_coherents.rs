@@ -3953,7 +3953,9 @@ fn l_exemple_des_comptes_miroirs_du_manuel_est_celui_du_test() {
 // vue, ni un chemin assemblé sans aucun des jetons (`["docs", "manual"].join("/")`) ; le
 // filet est l'ensemble des positifs de lecture dérivés de la liste (`manuels_fr()`, G4-ter,
 // les lecteurs de `configuration_transmise`, `audit_route_registry`, `mcp_matrice_manuel`
-// et `vat_rates.rs`), qui rougissent quand un lecteur lit à vide.
+// et `vat_rates.rs`), qui rougissent quand un lecteur lit à vide. Un `.tex` égaré dans
+// `chapitres/` hors des deux dossiers de manuel, ou dans un sous-dossier de l'un d'eux, n'est
+// vu par aucune clause (règle des cas rares : il n'entre dans aucun PDF ; écrit au README).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -4052,6 +4054,13 @@ fn g29_controler_maitre(
 ) -> Vec<String> {
     let mut erreurs = Vec::new();
     let prefixe = format!("chapitres/{manuel}/");
+    // Fins de ligne Unix seulement, comme la liste : un `\r` ferait diverger la découpe en
+    // lignes (`lines()` le retire, l'assembleur ne reconnaît pas un `\input` en CRLF).
+    if maitre.contains('\r') {
+        erreurs.push(format!(
+            "(d bis) maître {manuel} : retour chariot (\\r) — le maître s'écrit en fins de ligne Unix"
+        ));
+    }
     let lignes: Vec<&str> = maitre.lines().collect();
     let mut cites: Vec<String> = Vec::new();
     let (mut premiere, mut derniere) = (None, None);
@@ -4415,6 +4424,8 @@ fn g29_temoins_sur_textes_fabriques() {
         "(d bis)",
     );
     rouge(&bon.replace("\\clearpage\n", ""), &fich, "(d bis)");
+    // (d bis) un maître en fins de ligne CRLF.
+    rouge(&bon.replace('\n', "\r\n"), &fich, "(d bis)");
     // (h) marqueur de conflit au maître.
     rouge(&bon.replace("% note", "<<<<<<< HEAD"), &fich, "(h)");
     // (i) ordre différent de la liste.

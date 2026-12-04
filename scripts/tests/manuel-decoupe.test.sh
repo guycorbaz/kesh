@@ -87,6 +87,19 @@ echo "== assembler un chapitre absent"
 rm "$D/docs/manual/fr/chapitres/administration/trois.tex"
 dp assembler "$M" >/dev/null 2>&1; c=$?
 [ "$c" = 2 ] && ok "chapitre absent : code 2" || fail "chapitre absent : code $c"
+mkdir "$D/docs/manual/fr/chapitres/administration/trois.tex"
+dp assembler "$M" >/dev/null 2>"$WORK/err"; c=$?
+[ "$c" = 2 ] && grep -q 'illisible' "$WORK/err" && ok "chapitre illisible (un dossier) : code 2" || fail "chapitre illisible : code $c"
+rmdir "$D/docs/manual/fr/chapitres/administration/trois.tex"
+dp assembler "$WORK/maitre-absent.tex" >/dev/null 2>"$WORK/err"; c=$?
+[ "$c" = 2 ] && grep -q 'lecture impossible' "$WORK/err" && ok "maître absent : code 2" || fail "maître absent : code $c"
+
+echo "== découpe sur \\n seul (comme le Rust) : un \\r isolé ne coupe pas la ligne"
+# bytes.splitlines couperait après le \r et prendrait la suite pour une ligne \input.
+printf 'x\r\\input{chapitres/administration/un}\nfin\n' > "$D/docs/manual/fr/maitre-cr.tex"
+dp assembler "$D/docs/manual/fr/maitre-cr.tex" | cmp -s - "$D/docs/manual/fr/maitre-cr.tex" \
+    && ok "ligne qui porte un \\r isolé laissée telle quelle (non prise pour un \\input)" || fail "ligne à \\r coupée"
+rm "$D/docs/manual/fr/maitre-cr.tex"
 
 echo
 if [ "$ECHECS" -eq 0 ]; then echo "manuel-decoupe.test.sh : VERT"; exit 0; fi

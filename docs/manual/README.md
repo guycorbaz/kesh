@@ -134,7 +134,9 @@ main (voir plus bas).
 dans un chapitre n'est pas suivi ; `couper` prend pour début de la fin du document le **dernier**
 `\clearpage` seul sur sa ligne : un monolithe dont la fin n'en porte pas couperait au dernier
 `\clearpage` du dernier chapitre, ce que la preuve d'identité ne voit pas (le texte est seulement
-déplacé) — la relecture du diff du maître le voit.
+déplacé) — la relecture du diff du maître le voit ; un `.tex` égaré dans `fr/chapitres/` hors des
+dossiers `utilisateur/` et `administration/`, ou dans un sous-dossier de l'un d'eux, n'est vu par
+aucun contrôle (il n'entre dans aucun PDF).
 
 ### Reporter une branche
 
@@ -145,21 +147,23 @@ manuel touché (`user-manual.tex` avec `utilisateur`, `admin-manual.tex` avec `a
 0. `git merge origin/main` ; sur les maîtres en conflit, reprendre ceux de `main`, déjà courts (leurs
    chapitres sont déjà là) :
    `git checkout origin/main -- docs/manual/fr/user-manual.tex docs/manual/fr/admin-manual.tex`.
+   Un dossier de travail propre au report, hors du dépôt : `T=$(mktemp -d)`.
 1. Le monolithe de `main` :
-   `python3 -I scripts/manuel-decoupe.py assembler docs/manual/fr/user-manual.tex > /tmp/main.tex`.
+   `python3 -I scripts/manuel-decoupe.py assembler docs/manual/fr/user-manual.tex > $T/main.tex`.
 2. Les monolithes d'avant la coupe, par `git show` — celui du point de départ et celui de la branche :
-   `git show $(git merge-base origin/main <branche>):docs/manual/fr/user-manual.tex > /tmp/base.tex` et
-   `git show <branche>:docs/manual/fr/user-manual.tex > /tmp/branche.tex` ; puis la fusion à trois voies :
-   `git merge-file -p /tmp/main.tex /tmp/base.tex /tmp/branche.tex > /tmp/fusion.tex`. Son code de sortie
-   est le nombre de conflits : non nul, on résout `/tmp/fusion.tex` à la main avant de continuer.
-3. `python3 -I scripts/manuel-decoupe.py recouper utilisateur /tmp/fusion.tex` récrit le maître et
+   `git show $(git merge-base origin/main <branche>):docs/manual/fr/user-manual.tex > $T/base.tex` et
+   `git show <branche>:docs/manual/fr/user-manual.tex > $T/branche.tex` ; puis la fusion à trois voies :
+   `git merge-file -p $T/main.tex $T/base.tex $T/branche.tex > $T/fusion.tex`. Son code de sortie
+   est le nombre de conflits : non nul, on résout `$T/fusion.tex` à la main avant de continuer.
+3. `python3 -I scripts/manuel-decoupe.py recouper utilisateur $T/fusion.tex` récrit le maître et
    redistribue le texte dans les chapitres. Il refuse (code 2) un marqueur de conflit restant, et un
    nombre de `\section` différent du nombre de lignes de `chapitres.txt` pour ce manuel : **un chapitre
    ajouté ou retiré par la branche se reporte à la main** (maître, liste et fichier).
-4. Contrôle : `python3 -I scripts/manuel-decoupe.py assembler docs/manual/fr/user-manual.tex | cmp - /tmp/fusion.tex`
+4. Contrôle : `python3 -I scripts/manuel-decoupe.py assembler docs/manual/fr/user-manual.tex | cmp - $T/fusion.tex`
    (le contrôle 1 de la preuve d'identité, contre la fusion : `manuel-identite.sh` ne s'applique pas,
-   la référence ayant changé), puis la garde G29
-   (`cargo nextest run -p kesh-api --test textes_coherents -E 'test(g29)'`), et `git add`.
+   la référence ayant changé), puis `git add docs/manual/fr`. La garde G29
+   (`cargo nextest run -p kesh-api --test textes_coherents -E 'test(g29)'`) ne se lance qu'une fois
+   **tous** les conflits de la fusion résolus, ceux du code compris : avant, le crate ne compile pas.
 
 Variante d'un contributeur à commit unique : `git rebase --onto origin/main <ancien commit> <branche>`
 produit le même conflit sur le maître ; on suit les étapes 0 à 4 sur le commit rejoué.

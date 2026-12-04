@@ -247,7 +247,8 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   G4-ter : **positif de lecture** (le `controles >= 6` restreint aux `.tex` est retiré : mesuré, il vaut 0 pour
   `admin-manual.tex`, donc impossible, et c'est un compte de contenu, contraire à D17) : le texte lu pour
   `admin-manual.tex` contient autant de `\section{` que la liste compte de lignes `administration/…` ; mutation « lecture
-  du maître seul » ; `lire_assemble` de `configuration_transmise` : `sections_synology` trouve ses sections,
+  du maître seul » ; **le `controles >= 6` existant, qui compte les formes du code (Svelte, Rust) et non du manuel, est
+  gardé** (développement, écart 3 du Dev Agent Record : l'AC 5 veut la logique inchangée hors le site de lecture) ; `lire_assemble` de `configuration_transmise` : `sections_synology` trouve ses sections,
   mutation idem ; son corpus : un texte présent seulement dans un chapitre, et nombre de textes lus ≥ longueur de la
   liste + 3 ; `audit_route_registry` : le compte du registre se trouve dans le texte assemblé ; `mcp_matrice_manuel` :
   la matrice se trouve ; `vat_rates.rs` : nombre de fichiers lus ≥ longueur de la liste, chacun lu et non vide, et
@@ -622,6 +623,15 @@ Aucune (D13).
   `manuel-identite.sh v0.24.0` : `VERDICT : IDENTIQUE à v0.24.0 (2 manuel(s) : texte assemblé, PDF, références)`.
   Grep des symptômes (renvois, `\r?`, libellé « liste de G29 », « entre le premier et le dernier ») : vide hors de la
   fiche. Passe suivante (ciblée ou complète, modèle différent) à lancer par l'orchestrateur.
+- 2026-12-04 : revue P2 (Opus) 0/0/0/7, LOW corrigés en un lot ; passe ciblée à suivre. L1 G29 (d bis) refuse un `\r` dans
+  un maître (témoin CRLF) et `manuel-decoupe.py` découpe sur `\n` seul (`lignes_unix`, comme `split_inclusive` côté Rust ;
+  témoin d'un `\r` isolé) ; L2 `assembler` lit le maître par `lire_octets` et refuse en code 2 tout chapitre absent ou
+  illisible (`OSError`, témoins) ; L3 exemples `--lignes A-B` génériques (docstring et guide) ; L4 D7 dit que
+  `controles >= 6` est gardé ; L5 `.tex` égaré hors des deux dossiers de `chapitres/` : angle mort assumé (README,
+  commentaire de G29), sans code ; L6 regex statique dans `compter_sections`, docstrings de `racine_par_defaut`,
+  `ecrire` et `cmd_*` ; L7 procédure du README par `T=$(mktemp -d)`, `git add docs/manual/fr`, G29 après résolution de
+  tous les conflits. `manuel-decoupe.test.sh` : rouge sur le script d'avant le lot (3 échecs : chapitre illisible,
+  maître absent, `\r` isolé), vert.
 
 ## Dev Agent Record
 

@@ -64,6 +64,7 @@ class Refus(Exception):
 
 
 def racine_par_defaut() -> str:
+    """La racine du dépôt qui porte ce script (`scripts/..`), défaut de `--racine`."""
     return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 
@@ -92,12 +93,22 @@ def lire_liste(racine: str, manuel: str) -> list[str]:
     return noms
 
 
+def lignes_unix(texte: bytes) -> list[bytes]:
+    """Les lignes de `texte`, saut de ligne compris, découpées sur `\\n` seul — comme
+    `split_inclusive('\\n')` côté Rust (`splitlines` couperait aussi sur `\\r`, `\\x0b`, `\\x0c`…)."""
+    morceaux = texte.split(b"\n")
+    lignes = [m + b"\n" for m in morceaux[:-1]]
+    if morceaux[-1]:
+        lignes.append(morceaux[-1])
+    return lignes
+
+
 def assembler_octets(texte: bytes, dossier: str) -> bytes:
     """Remplace chaque ligne `\\input{chapitres/…}` par le contenu du fichier (`.tex` ajouté
     si le nom n'a pas d'extension), saut de ligne de la ligne `\\input` compris. Lève
-    FileNotFoundError si un fichier manque."""
+    OSError si un fichier manque ou est illisible."""
     sortie = []
-    for ligne in texte.splitlines(keepends=True):
+    for ligne in lignes_unix(texte):
         m = INPUT.match(ligne)
         if not m:
             sortie.append(ligne)
@@ -112,7 +123,7 @@ def assembler_octets(texte: bytes, dossier: str) -> bytes:
 
 def decouper(monolithe: bytes, manuel: str, noms: list[str]) -> tuple[bytes, list[tuple[str, bytes]]]:
     """(maître court, [(nom, contenu)]) pour un monolithe ; lève Refus."""
-    lignes = monolithe.splitlines(keepends=True)
+    lignes = lignes_unix(monolithe)
     for n, l in enumerate(lignes, start=1):
         if CONFLIT.match(l):
             raise Refus(f"ligne {n} : marqueur de conflit ; résoudre la fusion avant de recouper")
@@ -140,6 +151,9 @@ def decouper(monolithe: bytes, manuel: str, noms: list[str]) -> tuple[bytes, lis
 
 
 def ecrire(racine: str, manuel: str, monolithe: bytes) -> int:
+    """Coupe `monolithe` selon la liste du manuel, vérifie que l'assemblage du résultat le
+    redonne octet pour octet (sinon code 1, rien d'écrit), puis écrit les chapitres et le
+    maître court sous `racine`. Lève Refus (code 2) sur un monolithe refusé."""
     noms = lire_liste(racine, manuel)
     maitre, chapitres = decouper(monolithe, manuel, noms)
     fr = os.path.join(racine, "docs", "manual", "fr")
@@ -147,7 +161,7 @@ def ecrire(racine: str, manuel: str, monolithe: bytes) -> int:
     # Auto-contrôle avant toute écriture : l'assemblage redonne le monolithe.
     contenus = dict(chapitres)
     rendu = []
-    for ligne in maitre.splitlines(keepends=True):
+    for ligne in lignes_unix(maitre):
         m = INPUT.match(ligne)
         rendu.append(contenus[m.group(1).decode("utf-8").rsplit("/", 1)[1]] if m else ligne)
     if b"".join(rendu) != monolithe:
@@ -173,21 +187,25 @@ def lire_octets(chemin: str) -> bytes:
 
 
 def cmd_couper(args: argparse.Namespace) -> int:
+    """`couper <manuel>` : coupe le maître monolithique du dépôt."""
     chemin = os.path.join(args.racine, "docs", "manual", "fr", MANUELS[args.manuel])
     return ecrire(args.racine, args.manuel, lire_octets(chemin))
 
 
 def cmd_recouper(args: argparse.Namespace) -> int:
+    """`recouper <manuel> <monolithe>` : récrit le maître et les chapitres depuis un
+    monolithe fusionné (report d'une branche)."""
     return ecrire(args.racine, args.manuel, lire_octets(args.monolithe))
 
 
 def cmd_assembler(args: argparse.Namespace) -> int:
-    with open(args.maitre, "rb") as f:
-        texte = f.read()
+    """`assembler <maître>` : le texte du manuel entier sur la sortie standard ; un maître ou
+    un chapitre absent ou illisible est un refus (code 2)."""
+    texte = lire_octets(args.maitre)
     try:
         rendu = assembler_octets(texte, os.path.dirname(os.path.abspath(args.maitre)))
-    except FileNotFoundError as e:
-        raise Refus(f"fichier de chapitre absent : {e.filename}")
+    except OSError as e:
+        raise Refus(f"fichier de chapitre absent ou illisible : {e.filename} ({e.strerror})")
     sys.stdout.buffer.write(rendu)
     return 0
 

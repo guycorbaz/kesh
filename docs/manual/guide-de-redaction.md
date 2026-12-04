@@ -189,7 +189,7 @@ python3 -I scripts/langage-clair.py structure docs/manual/fr/chapitres/utilisate
 - `structure` : parties manquantes, `\subsubsection` ou `\paragraph` restants, capture hors de la
   partie (b), et le nombre de marqueurs de règle `% R###`.
 
-Un chapitre sans étiquette se mesure par ses lignes, comptées dans son fichier : `--lignes 1-630`. Le script de base ne bloque
+Un chapitre sans étiquette se mesure par ses lignes, comptées dans son fichier : `--lignes A-B` (de la ligne A à la ligne B, incluses). Le script de base ne bloque
 rien en CI ; un faux positif (liste, abréviation) se relit à la main.
 
 ## 11. Le guide dans les prompts

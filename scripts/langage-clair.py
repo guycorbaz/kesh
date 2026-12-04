@@ -10,7 +10,7 @@ Lancement (bibliothèque standard seule), sur le **fichier de chapitre** (story 
 chapitre vit dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex`) :
 
     python3 -I scripts/langage-clair.py mesure    docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
-    python3 -I scripts/langage-clair.py mesure    docs/manual/fr/chapitres/utilisateur/facturation.tex --lignes 1-630
+    python3 -I scripts/langage-clair.py mesure    docs/manual/fr/chapitres/utilisateur/facturation.tex --lignes A-B
     python3 -I scripts/langage-clair.py glossaire docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
     python3 -I scripts/langage-clair.py structure docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
 

@@ -155,8 +155,9 @@ pub fn chapitres_de(manuel: &str) -> Vec<String> {
 /// Nombre de lignes `\section{` d'un texte (motif ancré en début de ligne, espaces de
 /// tête admis : `^\s*\\section\{`) ; une ligne de commentaire ne compte pas.
 pub fn compter_sections(texte: &str) -> usize {
-    let re = Regex::new(r"^\s*\\section\{").unwrap();
-    texte.lines().filter(|l| re.is_match(l)).count()
+    static RE: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"^\s*\\section\{").unwrap());
+    texte.lines().filter(|l| RE.is_match(l)).count()
 }
 
 /// Normalisation `N` (fiche 15-14b, AC 3 — même ordre que la commande `perl`
