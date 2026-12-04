@@ -119,8 +119,30 @@ pub struct ResumeBody {
 #[serde(rename_all = "camelCase")]
 pub struct ManualReminderBody {
     pub level_number: i16,
+    /// Instant UTC sans suffixe de fuseau ; la D29 le compare au jour de Zurich.
     pub sent_at: NaiveDateTime,
     pub note: Option<String>,
+    /// Story 67-1a (H-P2-1) — frais de ce rappel, de 0 aux frais du niveau, au
+    /// centime ; absent → les frais du niveau.
+    #[serde(default)]
+    pub fee_amount: Option<Decimal>,
+}
+
+/// Les frais retenus pour un rappel **unitaire** (Story 67-1a, H-P2-1) — une seule
+/// règle pour l'aperçu, l'envoi par e-mail et le rappel manuel : absents → les frais
+/// du niveau ; présents → `0 ≤ f ≤ frais du niveau`, au centime, sinon
+/// [`AppError::ReminderFeeAmountInvalid`] (400 `REMINDER_FEE_AMOUNT_INVALID`).
+pub(crate) fn reminder_fee(
+    requested: Option<Decimal>,
+    level_fee: Decimal,
+) -> Result<Decimal, AppError> {
+    let Some(f) = requested else {
+        return Ok(level_fee);
+    };
+    if f < Decimal::ZERO || f > level_fee || f.round_dp(2) != f {
+        return Err(AppError::ReminderFeeAmountInvalid { level_fee });
+    }
+    Ok(f)
 }
 
 fn validate_version(version: i32) -> Result<(), AppError> {
@@ -280,6 +302,8 @@ pub async fn record_manual_reminder(
     )
     .await?
     .ok_or(AppError::DunningLevelNotFound)?;
+    // Story 67-1a (H-P2-1) : les frais saisis, contrôlés AVANT toute écriture.
+    let fee_amount = reminder_fee(body.fee_amount, level.fee_amount)?;
 
     let subject = format!("Rappel manuel — niveau {}", body.level_number);
     let reminder_body = body.note.clone().unwrap_or_default();
@@ -302,13 +326,37 @@ pub async fn record_manual_reminder(
         return Err(AppError::InvoiceAlreadyPaid);
     }
 
-    let created = invoice_reminders::insert_in_tx(
+    // Story 67-1a — le dernier rappel non annulé du niveau, lu sous le verrou de la
+    // facture (tout écrivain de rappels le tient d'abord) : il sert la garde de la
+    // date (D29) et la règle de version (M-P3-1).
+    let last = invoice_reminders::last_active_of_level_in_tx(
+        &mut tx,
+        current_user.company_id,
+        id,
+        body.level_number,
+    )
+    .await?;
+    // D29 — un rappel ne se date pas d'avant le dernier de son niveau, au JOUR DE
+    // ZURICH (celui que l'historique affiche) : `sent_at` est un instant UTC naïf.
+    // Même jour, quelle que soit l'heure : accepté. Rien n'est encore écrit : le
+    // refus abandonne la transaction.
+    if let Some(l) = &last
+        && kesh_core::horloge::jour_suisse(body.sent_at.and_utc())
+            < kesh_core::horloge::jour_suisse(l.sent_at.and_utc())
+    {
+        return Err(AppError::ReminderSentBeforeLast {
+            level_number: body.level_number,
+            last_sent_at: l.sent_at,
+        });
+    }
+
+    let created = invoice_reminders::insert_after_invoice_lock_in_tx(
         &mut tx,
         &NewInvoiceReminder {
             company_id: current_user.company_id,
             invoice_id: id,
             level_number: body.level_number,
-            fee_amount: level.fee_amount,
+            fee_amount,
             sent_at: body.sent_at,
             channel: ReminderChannel::Manual,
             sent_to: None,
@@ -317,6 +365,7 @@ pub async fn record_manual_reminder(
             note: body.note,
             actor_user_id: Some(current_user.user_id),
         },
+        last.as_ref(),
     )
     .await?;
 
@@ -331,6 +380,10 @@ pub async fn record_manual_reminder(
                 "reminderId": created.id,
                 "levelNumber": created.level_number,
                 "channel": "manual",
+                // Story 67-1a (piste de contrôle) : les frais retenus et ceux du
+                // niveau, pour qu'un frais réduit à la main se retrouve.
+                "feeAmount": created.fee_amount,
+                "levelFee": level.fee_amount,
             })),
         ),
     )
@@ -355,14 +408,15 @@ pub async fn cancel_reminder(
         .await
         .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
 
+    // Story 67-1a (D12, M5) : verrou facture puis rappels, refus
+    // `REMINDER_FEE_COLLECTED` tant que des frais sont encaissés sur la facture.
+    let newly_cancelled =
+        invoice_reminders::cancel_guarded_in_tx(&mut tx, current_user.company_id, id, reminder_id)
+            .await?;
     let reminder =
         invoice_reminders::find_by_id_for_company(&mut tx, current_user.company_id, reminder_id)
             .await?
-            .filter(|r| r.invoice_id == id)
             .ok_or(DbError::NotFound)?;
-
-    let newly_cancelled =
-        invoice_reminders::cancel_in_tx(&mut tx, current_user.company_id, reminder_id).await?;
 
     if newly_cancelled {
         audit_log::insert_in_tx(

@@ -2403,9 +2403,9 @@ Un modèle fixe, par langue, l'objet et le corps des e-mails de facture et de ra
     \texttt{\{companyName\}} & le nom de votre société \\
     \texttt{\{reminderLevel\}} & le niveau du rappel (rappel seul) % R249
     \\
-    \texttt{\{reminderFee\}} & les frais du seul niveau envoyé (rappel seul) % R250
+    \texttt{\{reminderFee\}} & les frais du seul rappel envoyé (rappel seul) % R250
     \\
-    \texttt{\{totalDue\}} & le reste dû plus les frais de rappel cumulés (rappel seul) % R251
+    \texttt{\{totalDue\}} & le reste dû plus les frais de rappel non encaissés, ceux de ce rappel compris~; c'est le montant de sa QR (rappel seul, \S\ref{sec:frais-de-rappel}) % R251
     \\
     \texttt{\{daysOverdue\}} & les jours de retard (rappel seul) % R252
     \\
@@ -2478,6 +2478,8 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} enregistrent un règlement. % R265
     \item Le montant se lit comme celui d'une écriture (\texttt{1'250}), deux décimales au plus, zéros de fin non comptés (\texttt{10.0100} passe). % R266 % R267
     \item Un règlement partiel laisse la facture validée, avec son reste dû~; à zéro, elle est payée. % R271
+    \item Le dialogue affiche les frais de rappel non encaissés à côté du reste dû. Le montant peut aller jusqu'au reste dû plus ces frais. La part au-delà du reste dû va au compte de produit des frais de rappel~: le dialogue dit cette part et ce compte (\S\ref{sec:frais-de-rappel}). % R423
+    \item Sans compte de produit des frais désigné, le dialogue avertit dès que le montant dépasse le reste dû. L'\emph{Administrateur} y trouve un lien vers les réglages des rappels~; un autre rôle, la phrase qui le renvoie à lui. \emph{Enregistrer} reste actif~: le refus du serveur s'affiche dans le dialogue, saisie conservée. % R424
     \item Une facture au total de plus de deux décimales se règle au reste dû arrondi au centime, que le dialogue propose. % R272
     \item Payer 10.01 une facture de 10.0050 la solde~: l'écart, un demi-centime au plus, va au compte de différences d'arrondi. % R273
     \item Un règlement passé avant l'archivage d'un compte bancaire s'annule toujours~; celui d'un compte clos, après sa réouverture (\S\ref{sec:clore-compte-bancaire}). % R276
@@ -2489,7 +2491,8 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
 \begin{keshrefus}
     \texttt{10.000}, \texttt{1.250} & ambigus & écrivez \texttt{10.00}, \texttt{10'000}, \texttt{1'250} ou \texttt{1.25} \\ % R268
     un exposant (\texttt{1e3}), plus de quatre décimales écrites & illisibles & écrivez le montant en chiffres \\ % R269
-    un montant nul ou négatif, ou au-delà du reste dû & nul ou négatif, il ne règle rien~; au-delà, ce serait un trop-perçu & saisissez un montant positif, au plus le reste dû \\ % R270
+    un montant nul ou négatif, ou au-delà du reste dû plus les frais de rappel non encaissés & nul ou négatif, il ne règle rien~; au-delà, ce serait un trop-perçu & saisissez un montant positif, au plus le reste dû plus ces frais \\ % R270
+    une part de frais de rappel sans compte de produit des frais utilisable (non désigné, inactif, non imputable, hors des produits, en devise) & la part de frais n'a pas de compte & un administrateur désigne un compte utilisable dans \emph{Paramètres} → \emph{Rappels débiteurs} \\ % R425
     l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte~; un acompte passe toujours \\ % R274
     un compte bancaire archivé ou clos, que le dialogue ne propose pas & on n'encaisse plus sur un tel compte & choisissez un compte actif \\ % R275
     pour contrepartie le compte débiteurs, ou un compte bancaire qui lui est lié & l'écriture serait nulle & changez de contrepartie, ou reliez le compte bancaire à son compte de banque \\ % R278 % R280
@@ -2638,6 +2641,10 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Le compte-rendu du lot donne réussites et échecs, chacun avec son motif, le même qu'en envoi seul. % R339 % R340
     \item Le rappel PDF se produit à chaque envoi, sur les données du moment~: Kesh peut le refuser alors que la fiche montre le PDF figé. % R341
     \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3~; sa date n'est pas future. % R342
+    \item Kesh refuse un rappel manuel daté d'avant le dernier rappel non annulé du même niveau, et donne la date de ce rappel. Le même jour passe~; le jour est celui de Zurich, que montre l'historique. Pour un rappel papier plus ancien, l'\emph{Administrateur} annule d'abord le dernier rappel du niveau (\S\ref{sec:historique-rappels})~; un \emph{Comptable} le lui demande. % R426
+    \item L'envoi par e-mail et le rappel manuel ont un champ \emph{Frais de ce rappel}, prérempli avec les frais du niveau. Il va de 0 à ces frais, au centime, et y revient à chaque changement de niveau et à chaque ouverture. Un lot garde les frais du niveau. % R427
+    \item Modifier les frais, comme changer de niveau, régénère l'objet et le texte, sauf si vous les avez retouchés~: ils restent tels quels. Un changement de niveau les régénère toujours. La QR-facture suit toujours les frais. % R428
+    \item Si vous changez les frais après avoir retouché l'objet ou le texte, la fenêtre avertit que «~les montants écrits dans votre texte ne correspondent plus aux frais~» et retient \emph{Envoyer le rappel}. \emph{Régénérer le texte} reprend l'aperçu, retouches perdues~; \emph{J'ai corrigé les montants du texte} garde votre texte et débloque l'envoi. Un nouveau changement des frais rétablit l'avertissement. % R429
     \item Un contact sans e-mail reste visible, badge \emph{sans e-mail}~: rappel manuel seulement. % R343
     \item Un double clic n'envoie pas deux fois le même rappel. % R344
     \item Au dernier niveau, la facture reste affichée, badge \emph{Dernier niveau atteint}~: elle ne disparaît jamais en silence. % R345
@@ -2653,7 +2660,7 @@ Envoyez la mise en demeure en recommandé, preuve en cas de poursuite, puis enre
 
 \keshconcept
 
-Un rappel réclame le reste dû, après les règlements partiels, plus les frais de rappel s'il y en a. Le PDF joint est un rappel, non la facture réémise. Sa QR-facture porte le reste dû, avec la référence de la facture.
+Un rappel réclame le reste dû, après les règlements partiels, plus les frais de rappel s'il y en a. Le PDF joint est un rappel, non la facture réémise. Sa QR-facture porte le reste dû plus les frais de rappel non encaissés, avec la référence de la facture. Ce que deviennent ces frais dans les livres~: \S\ref{sec:frais-de-rappel}.
 
 \keshmiseenoeuvre
 Si un règlement est arrivé entre-temps, fermez l'aperçu et rouvrez-le~: il reprend le nouveau reste dû. Envoyez ensuite.
@@ -2666,15 +2673,10 @@ Si un règlement est arrivé entre-temps, fermez l'aperçu et rouvrez-le~: il re
     \item Kesh refuse l'envoi si un règlement est enregistré entre l'aperçu et l'envoi~: courrier et QR-facture annonceraient des montants différents. % R349
     \item Le rappel PDF porte son titre et le numéro de la facture. Après un règlement, il montre \emph{Déjà réglé} et \emph{Reste à payer} sous le total. % R350 % R351
     \item Il ne part qu'avec un rappel par e-mail. % R356
-    \item Les frais ne sont jamais dans la QR-facture~: une ligne à part le dit. % R352
-    \item Le rapprochement bancaire propose la facture contre un paiement du seul reste dû. % R353
+    \item La QR-facture porte le reste dû plus les frais de rappel non encaissés, cumulés d'un niveau à l'autre, ceux de ce rappel compris. Le texte, son total et la QR disent les mêmes frais~; la ligne des frais du PDF les dit compris dans le bulletin de versement. % R352
+    \item Le rapprochement bancaire propose la facture contre un paiement du reste dû. Il la propose aussi contre le reste dû plus les frais non encaissés, au centime~: le montant du dernier rappel. Un montant entre les deux se règle depuis la fiche de la facture (\S\ref{sec:reglement-client}). % R353
     \item Le paiement doit arriver au plus 30 jours après le dernier rappel, l'échéance ou la date de facture, la plus tardive. Un rappel annulé ne compte pas (\S\ref{sec:algorithme-matching}). % R354 % R355
 \end{itemize}
-
-\begin{keshwarning}
-Kesh ne comptabilise pas les frais de rappel. Un client qui les paie dépasse le reste dû~: le rapprochement ne propose pas son versement, et le règlement est refusé comme trop-perçu. % R358
-Sa transaction, au-delà de 5~centimes d'écart, ne se rattache pas au règlement (\S\ref{sec:rattacher-reglement}). Elle reste en attente et empêche la clôture du compte bancaire. Seul le montant de la QR-facture s'enregistre. % R359
-\end{keshwarning}
 
 \begin{keshnote}
 Hors de Kesh ou pour un contact sans e-mail, le seul PDF imprimable est celui de la facture. Sa QR-facture porte le montant total~: ne la joignez pas telle quelle à une facture réglée en partie. % R360
@@ -2699,21 +2701,62 @@ Sur la fiche, cliquez sur \emph{Suspendre les rappels}, saisissez au besoin un m
 \end{itemize}
 
 %%── 33 ──
-\subsection{L'historique des rappels}
+\subsection{L'historique des rappels}\label{sec:historique-rappels}
 
 \keshconcept
 
 La fiche de la facture affiche, sous ses règlements, l'historique de ses rappels~: la preuve du recouvrement.
 
 \keshmiseenoeuvre
-Rien à faire~: ouvrez la fiche.
+Ouvrez la fiche. Pour annuler un rappel, l'\emph{Administrateur} clique sur \emph{Annuler ce rappel} sur sa ligne, puis confirme~; \emph{Retour} referme sans rien faire.
 
 \keshregles
 
 \begin{itemize}
     \item Chaque rappel montre sa date, son niveau, son canal (e-mail ou manuel), ses frais et son destinataire. % R365
     \item Un rappel annulé par un administrateur apparaît barré et ne compte plus~: le niveau redescend. % R366 % R367
+    \item Seul l'\emph{Administrateur} annule un rappel non annulé. La confirmation nomme son niveau et sa date. % R430
+    \item L'annulation ne passe aucune écriture comptable~; le journal d'audit la trace. % R431
+    \item Le rappel précédent du même niveau, s'il en est, refait foi avec ses frais~: les frais non encaissés peuvent baisser, ou remonter. Un rappel annulé ne compte plus pour les 30 jours du rapprochement. % R432
 \end{itemize}
+
+\begin{keshrefus}
+    l'annulation, tant qu'une part quelconque des frais de rappel de la facture est encaissée, même pour un rappel sans frais & les frais encaissés ne correspondraient plus aux rappels & annulez d'abord le règlement qui les a encaissés, puis le rappel \\ % R433
+\end{keshrefus}
+
+\begin{keshnote}
+La liste des règlements n'affiche pas la part de frais~: son montant est celui réglé sans les frais. Le règlement qui porte des frais est celui qui a soldé la facture. Cherchez le dernier, sa date pouvant précéder celle du rappel, ou la transaction rapprochée~: \emph{Voir l'écriture} montre la ligne au compte de produit des frais. % R434
+\end{keshnote}
+
+%%── 33a ──
+\subsection{Les frais de rappel dans les livres}\label{sec:frais-de-rappel}
+
+\keshconcept
+
+Kesh comptabilise les frais de rappel quand le client les paie, jamais à l'envoi~: envoyer un rappel n'écrit rien au grand livre. Un paiement s'impute d'abord à la facture. Ce qui dépasse le reste dû, jusqu'aux frais non encaissés, va au compte de produit des frais de rappel, sur la même écriture.
+
+\keshmiseenoeuvre
+L'\emph{Administrateur} désigne le compte de produit des frais de rappel dans \emph{Paramètres} → \emph{Rappels débiteurs}. La fiche de la facture montre ensuite ce qui reste à encaisser.
+
+\keshregles
+
+\begin{itemize}
+    \item Un client qui ne paie que la facture la solde~; ses frais ne sont alors jamais comptabilisés (prudence, art.~960 CO). % R435
+    \item Kesh n'impute pas un paiement d'abord aux frais, ce que l'art.~85 al.~1 CO permettrait au créancier. % R436
+    \item Pour chaque niveau comptent les frais du dernier rappel non annulé~; on les additionne, puis on retranche ce qui est encaissé. Les frais se règlent par niveau (réglages des rappels) et par rappel (\emph{Frais de ce rappel}). % R437
+    \item Un rappel réémis remplace le précédent du même niveau~: à frais plus bas, il les abaisse~; sans réduction, il les rétablit. % R438
+    \item La QR d'un rappel remplacé à frais plus hauts n'est plus un paiement exact. Réglez-la depuis la fiche~; le surplus au-delà des frais non encaissés est refusé. % R439
+    \item Les frais sont hors du champ de la TVA (art.~18 al.~2 let.~i LTVA). Leur ligne de produit n'a ni taux ni code TVA. Leur déclaration éventuelle (ch.~910 du décompte de l'AFC) revient au comptable. % R440
+    \item Un paiement qui ne dépasse pas le reste dû n'exige aucun compte de produit des frais. % R441
+    \item Sous le reste dû, la fiche affiche \emph{Frais de rappel non encaissés}~: le montant, puis le détail par niveau. Chaque niveau porte la date de son dernier rappel, par exemple «~niveau~1~: 10.00 (01.10.2026)~». Une part déjà encaissée y figure à part («~déjà encaissé~: 10.00~»). Suit \emph{Total réclamé au client}~: le reste dû plus ces frais. % R442
+    \item Ce total n'est pas le montant d'un rappel à venir~: un niveau plus haut ajoutera ses frais, une réémission du même niveau remplacera les précédents. Ces lignes n'écrivent rien et disparaissent quand aucun frais ne reste. % R443
+    \item Sur une facture payée ou soldée, la ligne devient \emph{Frais de rappel réclamés, non payés}, sans total. Ces frais ne s'encaissent plus dans Kesh. La facture n'accepte plus de règlement et le rapprochement ne la propose plus. Un paiement de ces seuls frais se traite comme tout paiement non rattaché. % R444
+\end{itemize}
+
+\begin{keshrefus}
+    un paiement au-delà du reste dû plus les frais non encaissés & ce serait un trop-perçu & saisissez au plus ce montant \\ % R445
+    un paiement qui porte des frais, sans compte de produit des frais utilisable (non désigné, inactif, non imputable, hors des produits, en devise) & la part de frais n'a pas de compte & un administrateur désigne un compte utilisable dans \emph{Paramètres} → \emph{Rappels débiteurs} \\ % R446
+\end{keshrefus}
 
 %%── 34 ──
 \subsection{L'avoir}\label{sec:avoirs}
@@ -2955,6 +2998,15 @@ proposer. Une ligne refusée est signalée sous elle, avec son montant~; à l'en
 formulaire le rappelle et n'envoie rien. Saisissez la ligne au montant facturé par le
 fournisseur, qui est toujours au centime. Une facture enregistrée avant la version~0.17.0 avec
 un total sous le centime n'est pas modifiée~: voir \S\ref{sec:facture-fournisseur-sous-centime}.
+
+\paragraph{Le taux de TVA d'une ligne.} Un taux de TVA s'écrit avec \textbf{deux décimales au plus}
+(\texttt{8.1} ou \texttt{8.10})~:
+un taux à plus de deux décimales (\texttt{8.125}) est \textbf{refusé}, au lieu d'être arrondi en
+silence, et le message nomme la ligne («~Ligne~1 : le taux de TVA doit avoir au plus 2
+décimales~»). L'écran, y compris celui de la complétion d'un document importé, propose les taux du
+catalogue~: ce refus ne se rencontre que par l'\textbf{API} (clé d'API comprise), jamais à l'écran.
+Un taux négatif ou supérieur à 100 est aussi refusé («~taux de TVA hors bornes (0-100)~»). Les factures déjà enregistrées ne changent pas, et l'import automatique d'un document n'est jamais
+refusé pour un taux~: le taux ne se saisit qu'à la complétion.
 
 Le fournisseur n'existe pas encore~? \textbf{« Nouveau fournisseur »} ouvre un panneau
 sur la page même~: type (entreprise par défaut), nom, adresse. Kesh signale les contacts
@@ -4646,7 +4698,7 @@ La réconciliation consiste à passer en comptabilité les transactions bancaire
 
 \subsubsection{Algorithme de matching}\label{sec:algorithme-matching}
 
-À l'ouverture de la page de réconciliation, Kesh cherche, pour chaque transaction bancaire en attente \textbf{créditrice}, en CHF, les factures \textbf{client} qui pourraient lui correspondre --- et pour chaque transaction \textbf{débitrice}, les factures \textbf{fournisseur} (paragraphe «~Un débit~» ci-dessous). Un crédit ne règle jamais une facture fournisseur, un débit jamais une facture client. Une facture est \textbf{candidate} si elle est validée et pas encore payée, si le paiement --- la \textbf{date de valeur} de la transaction, à défaut sa date de comptabilisation --- tombe \textbf{au plus 30 jours après la plus tardive de ces dates}~: la date de la facture, son échéance, son dernier rappel (le jour de son envoi à Zurich, depuis la version~0.18.0~; un rappel annulé ne compte pas)~; et \textbf{au plus un jour avant la date de la facture}~; et si \textbf{ce qui reste à payer} --- son \textbf{reste dû} : le montant total, moins l'avoir éventuel, moins les règlements déjà enregistrés --- \textbf{n'est pas inférieur au montant} de la transaction et ne le dépasse pas de plus de 5 centimes. Un paiement qui dépasserait le reste dû serait un trop-perçu, refusé~; un paiement un peu inférieur est accepté comme règlement partiel, la facture restant ouverte pour la différence, que l'on solde depuis sa fiche (\S\ref{sec:reglement-client}). Seul l'écart d'arrondi au centime d'un reste à plus de deux décimales --- un demi-centime au plus --- est admis au-dessous~: il passe sur le compte de différences d'arrondi. Un virement qui \textbf{solde} une facture déjà réglée en partie est donc reconnu : la proposition porte sur le reste, pas sur le montant d'origine. Un paiement reçu \textbf{avant l'échéance} est proposé lui aussi, même plus de 30 jours après la facture (des conditions à 60 jours, par exemple), et un paiement reçu dans les 30 jours qui suivent l'échéance, ou le dernier rappel, l'est également. Un paiement reçu \textbf{plus de 30 jours après l'échéance} (ou après la date de la facture, si elle n'a pas d'échéance) et \textbf{sans rappel depuis 30 jours} n'est en revanche \textbf{pas proposé}~: enregistrez alors le règlement depuis la fiche de la facture (\S\ref{sec:reglement-client}), \textbf{puis rattachez la transaction à ce règlement} (\emph{Rattacher à une écriture existante}, \S\ref{sec:rattacher-reglement})~: elle passe rapprochée, sans écriture. De même, un client qui a payé \textbf{quelques centimes de trop} n'est pas proposé --- ni une règle d'affectation à la place de sa facture, quand la référence du paiement ou le nom du client la désigne~: la ligne reste «~Aucune correspondance~». Enregistrez le règlement du reste dû depuis la fiche de la facture, puis \textbf{rattachez la transaction à ce règlement} (\S\ref{sec:rattacher-reglement})~: elle passe rapprochée, sans écriture, et l'écart de quelques centimes, affiché avant la confirmation, reste au compte de la banque --- traitez l'écart (remboursement au client, ou écriture manuelle).
+À l'ouverture de la page de réconciliation, Kesh cherche, pour chaque transaction bancaire en attente \textbf{créditrice}, en CHF, les factures \textbf{client} qui pourraient lui correspondre --- et pour chaque transaction \textbf{débitrice}, les factures \textbf{fournisseur} (paragraphe «~Un débit~» ci-dessous). Un crédit ne règle jamais une facture fournisseur, un débit jamais une facture client. Une facture est \textbf{candidate} si elle est validée et pas encore payée, si le paiement --- la \textbf{date de valeur} de la transaction, à défaut sa date de comptabilisation --- tombe \textbf{au plus 30 jours après la plus tardive de ces dates}~: la date de la facture, son échéance, son dernier rappel (le jour de son envoi à Zurich, depuis la version~0.18.0~; un rappel annulé ne compte pas)~; et \textbf{au plus un jour avant la date de la facture}~; et si \textbf{ce qui reste à payer} --- son \textbf{reste dû} : le montant total, moins l'avoir éventuel, moins les règlements déjà enregistrés --- \textbf{n'est pas inférieur au montant} de la transaction et ne le dépasse pas de plus de 5 centimes. Depuis la version~0.23.0, une facture est aussi candidate quand la transaction égale \textbf{exactement} son reste dû plus ses \textbf{frais de rappel non encaissés} (au centime, sans la tolérance de 5 centimes ni celle du demi-centime au-dessous)~: le montant du dernier rappel~; un montant entre les deux n'est pas proposé et se règle depuis la fiche de la facture (\S\ref{sec:frais-de-rappel}). Un paiement qui dépasserait le reste dû, hors ce cas, serait un trop-perçu, refusé~; un paiement un peu inférieur est accepté comme règlement partiel, la facture restant ouverte pour la différence, que l'on solde depuis sa fiche (\S\ref{sec:reglement-client}). Seul l'écart d'arrondi au centime d'un reste à plus de deux décimales --- un demi-centime au plus --- est admis au-dessous~: il passe sur le compte de différences d'arrondi. Un virement qui \textbf{solde} une facture déjà réglée en partie est donc reconnu : la proposition porte sur le reste, pas sur le montant d'origine. Un paiement reçu \textbf{avant l'échéance} est proposé lui aussi, même plus de 30 jours après la facture (des conditions à 60 jours, par exemple), et un paiement reçu dans les 30 jours qui suivent l'échéance, ou le dernier rappel, l'est également. Un paiement reçu \textbf{plus de 30 jours après l'échéance} (ou après la date de la facture, si elle n'a pas d'échéance) et \textbf{sans rappel depuis 30 jours} n'est en revanche \textbf{pas proposé}~: enregistrez alors le règlement depuis la fiche de la facture (\S\ref{sec:reglement-client}), \textbf{puis rattachez la transaction à ce règlement} (\emph{Rattacher à une écriture existante}, \S\ref{sec:rattacher-reglement})~: elle passe rapprochée, sans écriture. De même, un client qui a payé \textbf{quelques centimes de trop} n'est pas proposé --- ni une règle d'affectation à la place de sa facture, quand la référence du paiement ou le nom du client la désigne~: la ligne reste «~Aucune correspondance~». Enregistrez le règlement du reste dû depuis la fiche de la facture, puis \textbf{rattachez la transaction à ce règlement} (\S\ref{sec:rattacher-reglement})~: elle passe rapprochée, sans écriture, et l'écart de quelques centimes, affiché avant la confirmation, reste au compte de la banque --- traitez l'écart (remboursement au client, ou écriture manuelle).
 
 \paragraph{Une facture datée de plus d'un jour après le paiement n'est pas proposée.}\label{sec:facture-posterieure} Un paiement ne peut pas précéder la facture qu'il règle de \textbf{plus d'un jour}. Depuis la version~0.13.3, la proposition applique la même règle que l'acceptation, sur la même date --- la \textbf{date de valeur} de la transaction, à défaut sa date de comptabilisation~: une facture datée de \textbf{plus d'un jour après} le paiement n'est donc plus proposée, et une facture proposée n'est plus refusée parce qu'elle serait postérieure au paiement. Ce refus ne se voit plus que si la facture a été \textbf{redatée} entre l'affichage des propositions et leur acceptation~: la ligne apparaît alors dans les \emph{Échecs partiels} avec le motif «~Le paiement est daté de plus d'un jour avant la facture~». De même, si un \textbf{rappel est annulé} entre l'affichage des propositions et leur acceptation, la date qui fait courir les 30 jours peut reculer, et la facture être refusée pour un paiement trop tardif~: la ligne apparaît dans les \emph{Échecs partiels}, avec le motif générique de la facture non éligible. Le règlement saisi depuis la fiche de la facture, ou depuis la page des échéances, refuse lui aussi un règlement daté avant la facture~: l'écran n'accepte aucune date antérieure à la date de la facture, et son calendrier n'en propose aucune. Il n'a en revanche aucune limite de 30 jours~: c'est par lui qu'on enregistre un paiement que la réconciliation ne propose pas (reçu plus de 30 jours après l'échéance et le dernier rappel) --- en rattachant ensuite la transaction à ce règlement (\S\ref{sec:rattacher-reglement}). Vérifiez la date de la facture~: si le paiement est réellement antérieur --- un acompte, par exemple ---, il ne règle pas cette facture.
 
@@ -4657,7 +4709,7 @@ La réconciliation consiste à passer en comptabilité les transactions bancaire
 Chaque candidate reçoit un score, somme de trois critères :
 
 \begin{itemize}
-    \item \textbf{Montant} (50\,\%) : le montant de la transaction égale exactement le reste dû \textbf{arrondi au centime}. Il n'y a pas de score intermédiaire : un écart d'un centime donne zéro sur ce critère.
+    \item \textbf{Montant} (50\,\%) : le montant de la transaction égale exactement le reste dû \textbf{arrondi au centime} --- ou, depuis la version~0.23.0, exactement le reste dû plus les frais de rappel non encaissés. Il n'y a pas de score intermédiaire : un écart d'un centime donne zéro sur ce critère.
     \item \textbf{Référence} (40\,\%) : la référence de la transaction contient le numéro de la facture, ou l'inverse (score plein) ; ou les deux commencent par les mêmes quatre caractères au moins (demi-score).
     \item \textbf{Contact} (10\,\%) : le nom de la contrepartie contient celui du client de la facture, ou l'inverse.
 \end{itemize}
@@ -4707,7 +4759,8 @@ depuis la version~0.17.6, à l'écriture du virement déjà rapprochée de l'aut
 ci-dessous) --- rejetée, la transaction empêche toujours la clôture du compte bancaire~: un lot de
 \textbf{plusieurs} factures que la banque débite en une seule ligne (issue \#1236)~; un paiement passé
 sur un \textbf{ancien} compte du grand livre de la banque, ou sur un \textbf{autre} compte
-bancaire relié à un autre compte du grand livre (issue \#827)~; un paiement qui inclut des frais de rappel (issue \#401).
+bancaire relié à un autre compte du grand livre (issue \#827)~; un paiement des seuls frais de rappel
+d'une facture déjà payée ou soldée, qui ne s'encaissent plus dans Kesh (\S\ref{sec:frais-de-rappel}).
 Ces cas ne sont pas signalés sur leur ligne.
 \end{keshwarning}
 
@@ -4728,7 +4781,7 @@ S'il reste des transactions en attente plus anciennes, un avis le dit sous la li
 Cochez les transactions à traiter, puis cliquez sur l'un des deux boutons placés au-dessus de la liste~:
 
 \begin{itemize}
-    \item \emph{Accepter (N)} --- N est le nombre de lignes cochées --- accepte, pour chaque ligne, \textbf{la candidate affichée}. Pour une facture, l'écriture de règlement est créée (Débit banque / Crédit débiteurs). Si la transaction solde une facture dont le reste porte plus de deux décimales, l'écart d'arrondi passe en troisième ligne, comme pour un règlement manuel (\S\ref{sec:reglement-client}) ; sans compte de différences d'arrondi, la ligne apparaît dans les \emph{Échecs partiels} avec le message «~aucun compte de différences d'arrondi utilisable n'est désigné~» --- désignez-en un dans \emph{Administration} → \emph{Facturation}. La proposition échoue aussi, avec son libellé, si le compte bancaire est lié au \textbf{compte débiteurs} de la facture (reliez-le à son propre compte de banque) ou si le compte de différences d'arrondi désigné \textbf{est} le compte débiteurs (un administrateur doit en désigner un autre dans \emph{Administration} → \emph{Facturation})~: l'écriture serait nulle. Pour une \textbf{facture fournisseur}, Kesh passe le paiement de la fiche, par virement depuis le compte de l'import~: l'écriture Débit créanciers / Crédit banque du total, datée de la \textbf{date de paiement} de la transaction (sa date de valeur, à défaut sa date de comptabilisation), dans l'exercice ouvert qui la couvre~; la facture passe \emph{payée} à cette date et est lettrée avec son achat (\S\ref{sec:regler-facture-fournisseur}). La proposition échoue, avec son libellé, si le compte bancaire est lié au \textbf{compte créanciers} de la facture, si une \textbf{autre} facture du même montant est entre-temps entrée dans un lot de paiement en cours sur ce compte, ou si la facture a été payée ou mise dans un lot entre-temps. Pour une règle, l'écriture est passée entre la banque et le compte de contrepartie de la règle~; depuis la version~0.14.0, l'acceptation d'une règle est \textbf{refusée} quand une facture la défend --- une facture fournisseur candidate, une facture fournisseur du même montant dans un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes et que la référence ou le nom du client désigne~: la page avait été chargée avant la saisie de la facture, par exemple. Rechargez la page~; pour imputer délibérément la transaction malgré cette facture, utilisez \emph{Écriture manuelle} --- jamais, toutefois, pour le débit d'une dépense déjà réglée (encadré ci-dessus).
+    \item \emph{Accepter (N)} --- N est le nombre de lignes cochées --- accepte, pour chaque ligne, \textbf{la candidate affichée}. Pour une facture, l'écriture de règlement est créée (Débit banque / Crédit débiteurs)~; depuis la version~0.23.0, quand le paiement est celui du reste dû plus les frais de rappel non encaissés, l'écriture porte en plus une ligne de crédit au \textbf{compte de produit des frais de rappel} (\S\ref{sec:frais-de-rappel}), et la proposition échoue, avec son libellé, si aucun compte de ce genre n'est désigné, ou si le montant n'est ni le reste dû ni le reste dû plus les frais (règlement depuis la fiche de la facture). Si la transaction solde une facture dont le reste porte plus de deux décimales, l'écart d'arrondi passe en troisième ligne, comme pour un règlement manuel (\S\ref{sec:reglement-client}) ; sans compte de différences d'arrondi, la ligne apparaît dans les \emph{Échecs partiels} avec le message «~aucun compte de différences d'arrondi utilisable n'est désigné~» --- désignez-en un dans \emph{Administration} → \emph{Facturation}. La proposition échoue aussi, avec son libellé, si le compte bancaire est lié au \textbf{compte débiteurs} de la facture (reliez-le à son propre compte de banque) ou si le compte de différences d'arrondi désigné \textbf{est} le compte débiteurs (un administrateur doit en désigner un autre dans \emph{Administration} → \emph{Facturation})~: l'écriture serait nulle. Pour une \textbf{facture fournisseur}, Kesh passe le paiement de la fiche, par virement depuis le compte de l'import~: l'écriture Débit créanciers / Crédit banque du total, datée de la \textbf{date de paiement} de la transaction (sa date de valeur, à défaut sa date de comptabilisation), dans l'exercice ouvert qui la couvre~; la facture passe \emph{payée} à cette date et est lettrée avec son achat (\S\ref{sec:regler-facture-fournisseur}). La proposition échoue, avec son libellé, si le compte bancaire est lié au \textbf{compte créanciers} de la facture, si une \textbf{autre} facture du même montant est entre-temps entrée dans un lot de paiement en cours sur ce compte, ou si la facture a été payée ou mise dans un lot entre-temps. Pour une règle, l'écriture est passée entre la banque et le compte de contrepartie de la règle~; depuis la version~0.14.0, l'acceptation d'une règle est \textbf{refusée} quand une facture la défend --- une facture fournisseur candidate, une facture fournisseur du même montant dans un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes et que la référence ou le nom du client désigne~: la page avait été chargée avant la saisie de la facture, par exemple. Rechargez la page~; pour imputer délibérément la transaction malgré cette facture, utilisez \emph{Écriture manuelle} --- jamais, toutefois, pour le débit d'une dépense déjà réglée (encadré ci-dessus).
     \item \emph{Rejeter} écarte \textbf{la transaction} de la réconciliation --- qu'elle ait une proposition ou non --- \textbf{sans la passer en comptabilité}~: elle est marquée comme revue et \textbf{quitte la liste} de la réconciliation. Depuis la version~0.17.7, si la sélection contient une transaction signalée «~déjà comptabilisée~», \emph{Rejeter} demande d'abord confirmation (\emph{Rejeter quand même}, paragraphe «~Une transaction qui semble déjà comptabilisée~» ci-dessous)~; sinon, le rejet part aussitôt. La transaction reste dans le \textbf{détail de son import} (\emph{Quotidien} → \emph{Importer des relevés}, liste \emph{Imports précédents}, puis le nom du fichier, ou «~Saisie manuelle~»), avec le statut «~pending~» et la mention «~Rejetée le~\dots~»~; elle compte comme non rapprochée et empêche la clôture de son compte bancaire (\S\ref{sec:clore-compte-bancaire}). Le bouton \emph{Annuler le rejet} de sa ligne la rend de nouveau \textbf{proposable}~: elle revient dans la liste de la réconciliation --- parmi les plus anciennes s'il le faut, que le bouton \emph{Afficher aussi les plus anciennes} fait paraître jusqu'à la 500\textsuperscript{e} transaction en attente (voir plus haut) ; au-delà, elle ne reparaît qu'à mesure que les premières sont traitées ---, où elle peut de nouveau être acceptée, passée par une écriture manuelle, éclatée ou rattachée à un règlement déjà enregistré ou à une écriture existante (\S\ref{sec:rattacher-reglement})~; le geste ne passe aucune écriture et s'inscrit au journal d'audit (\emph{Rejet de réconciliation annulé}). Le Comptable et l'Administrateur voient le bouton~; le rôle Consultation voit la mention seule. La page \emph{Réconciliation} le rappelle sous la liste.
 \end{itemize}
 
@@ -4795,7 +4848,7 @@ L'avis ne suit que le \textbf{rôle} du compte, jamais son numéro~: un compte d
 
 \textbf{Ce qui ne se rattache pas}~:
 \begin{itemize}
-    \item un paiement de client qui dépasse son règlement de \textbf{plus de 5 centimes} --- c'est le cas du client qui paie le reste dû \emph{et} les frais de rappel (\S\ref{sec:relances-user}, issue \#401)~; une écriture, elle, ne se rattache qu'au montant exact~;
+    \item un paiement de client qui dépasse son règlement de \textbf{plus de 5 centimes}~; une écriture, elle, ne se rattache qu'au montant exact. Un client qui paie le reste dû \emph{et} les frais de rappel n'est plus dans ce cas depuis la version~0.23.0~: son paiement est proposé, ou s'enregistre depuis la fiche de la facture, frais compris (\S\ref{sec:frais-de-rappel})~;
     \item un règlement ou une écriture passés sur \textbf{un autre compte bancaire} relié à un autre compte du grand livre (le dialogue de règlement propose le compte principal)~: annulez le règlement, puis enregistrez-le de nouveau sur le bon compte (issue \#827)~;
     \item un paiement qui règle \textbf{plusieurs factures} dont les règlements sont déjà enregistrés séparément (issue \#1272), ou un lot de paiement de \textbf{plusieurs} factures débité en une ligne (issue \#1236)~: une transaction se rattache à une seule écriture, et aucune n'égale la somme. Des factures \textbf{ouvertes, hors de tout lot de paiement}, se règlent en revanche ensemble par la transaction elle-même (\S\ref{sec:reglement-groupe})~;
     \item une \textbf{troisième} transaction à une écriture déjà rapprochée de ses deux côtés, ou une seconde du même compte bancaire, du même sens, ou d'un compte bancaire qui partage le même compte du grand livre~; une seconde transaction à une écriture de \textbf{règlement} déjà rapprochée~;
@@ -4823,6 +4876,8 @@ Kesh passe \textbf{une} écriture --- la banque d'un côté, le compte débiteur
     \item pour des factures \textbf{fournisseur}, «~Débit supérieur aux factures~» ou «~Débit inférieur aux factures~».
 \end{itemize}
 Dès qu'un écart existe, un sélecteur \emph{Compte de l'écart} apparaît sous lui~: l'écart se comptabilise sur le compte que \textbf{vous} choisissez. Le sélecteur propose tout compte actif et imputable tenu en CHF, sauf celui de la banque de la transaction~; les comptes tenus dans une autre devise n'y figurent pas. Le compte débiteurs ou créanciers d'une facture du règlement y figure, mais Kesh le refuse à l'enregistrement, et le dit sous le sélecteur. Le champ est \textbf{prérempli}, quand c'est possible, par le compte de frais bancaires désigné (moins-payé, débit supérieur) ou par le compte de différences d'arrondi désigné (trop-perçu, débit inférieur) --- seulement si ce compte est utilisable~; sinon il reste vide. Un compte que vous choisissez reste choisi même si l'écart change de sens~; un champ que vous videz reste vide jusqu'à ce que vous choisissiez un compte. Sans compte, \emph{Enregistrer} reste grisé. L'écart est borné par le \textbf{plafond} de la société, réglé par un administrateur (5.00 par défaut)~: au-delà, la fenêtre affiche «~Écart trop grand~» et n'enregistre pas --- retirez ou ajoutez une facture, ou réglez la transaction autrement.
+
+\textbf{Les frais de rappel.} Depuis la version~0.23.0, pour des factures \textbf{clients}, ce qui dépasse la somme des restes dus va \textbf{d'abord aux frais de rappel non encaissés} des factures, dans l'ordre de leur identifiant croissant, chacune à concurrence de ses frais~; ces frais vont au compte de produit des frais de rappel (\S\ref{sec:frais-de-rappel}), sur la même écriture. \textbf{Seul le reste est l'écart} («~Trop-perçu~», borné par le plafond, avec son compte). La fenêtre dit la part de frais de chaque facture, le total et le compte qui la reçoit~; si aucun compte de produit des frais n'est désigné, elle \textbf{avertit avant l'enregistrement}, avec un lien vers les réglages des rappels pour l'Administrateur ou la phrase qui renvoie à lui pour un autre rôle~; \emph{Enregistrer} reste actif, et le refus du serveur s'affiche sous la ligne. Un groupe payé au plus la somme des restes dus ne touche pas aux frais~; un groupe fournisseur n'en a jamais. \textbf{La règle du centime}~: l'excédent est calculé sur la somme des restes dus \textbf{bruts} (à quatre décimales), arrondie une seule fois au centime, alors que le règlement d'une seule facture part de son reste dû arrondi~; les deux chemins peuvent donc différer d'un centime. Deux factures au reste brut de 10.004 (QR 10.00 chacune) avec 20.00 de frais, payées 40.00, encaissent 19.99 de frais~: le reste sous le centime va au compte d'arrondi, et 0.01 de frais reste non encaissé sur une facture soldée. Deux factures à 10.006 (QR 10.01) avec 20.00 de frais, payées 40.02, encaissent 20.00 de frais, et 0.01 va au compte de l'écart. L'écriture reste équilibrée dans les deux cas. Annuler un tel règlement groupé défait aussi l'encaissement des frais~: la confirmation dit la part de frais de chaque facture.
 
 \textbf{L'arrondi.} Un reste dû peut porter une fraction de centime (une facture à 10.0050, par exemple). La part sous le centime de la différence --- au plus un demi-centime --- part seule au \textbf{compte de différences d'arrondi}, comme pour le règlement d'une seule facture~: la fenêtre l'indique («~Arrondi de \ldots{} passé au compte d'arrondi~»), avec ou sans écart, et ne demande aucun compte pour elle. Si aucun compte d'arrondi n'est désigné, elle le dit avant l'envoi et n'enregistre pas~; la phrase devient alors «~Arrondi de \ldots{}~: il sera passé au compte d'arrondi dès que celui-ci sera désigné~», pour ne pas annoncer un passage que le réglage manquant empêche. Le plafond ne porte jamais sur l'arrondi.
 
@@ -6329,10 +6384,10 @@ cette section~: une ligne déjà saisie n'y est presque jamais reconnue.
 Oui, si :
 
 \begin{itemize}
-    \item Aucune facture validée et non payée n'a un \textbf{reste dû} égal au montant de la transaction --- à l'arrondi au centime près, un demi-centime au plus au-dessous ---, ou supérieur de 5 centimes au plus (\S\ref{sec:algorithme-matching})~: un client qui a payé trop, même de quelques centimes, n'est pas proposé~; une règle d'affectation ne l'est pas non plus à la place de sa facture, si la référence du paiement ou le nom du client la désigne.
+    \item Aucune facture validée et non payée n'a un \textbf{reste dû} égal au montant de la transaction --- à l'arrondi au centime près, un demi-centime au plus au-dessous ---, ou supérieur de 5 centimes au plus (\S\ref{sec:algorithme-matching}), ni un reste dû plus ses frais de rappel non encaissés égal \textbf{exactement} à ce montant (\S\ref{sec:frais-de-rappel})~: un client qui a payé trop, même de quelques centimes, n'est pas proposé, ni un client qui a payé une partie seulement des frais de rappel~; une règle d'affectation ne l'est pas non plus à la place de sa facture, si la référence du paiement ou le nom du client la désigne.
     \item La transaction tombe \textbf{plus de 30 jours après l'échéance} de la facture (ou après sa date, si elle n'a pas d'échéance) \textbf{et plus de 30 jours après son dernier rappel}~: une facture payée tard et sans rappel récent n'est pas proposée (\S\ref{sec:algorithme-matching}). À l'inverse, une facture datée de plus d'un jour \textbf{après} le paiement n'est pas proposée (\S\ref{sec:facture-posterieure}).
     \item La transaction n'est pas en CHF~: seules les transactions en CHF reçoivent une facture candidate. Un \textbf{débit} ne reçoit jamais une facture client, seulement une facture \textbf{fournisseur validée} et non payée --- jamais un brouillon --- dont le total est exactement son montant, datée au plus 7 jours après lui et échue au plus un an avant (\S\ref{sec:matching-fournisseur})~--- une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales n'est jamais proposée (\S\ref{sec:facture-fournisseur-sous-centime})~; un débit dont le montant est celui d'une facture d'un lot de paiement en cours sur ce compte ne propose rien, et le dit.
-    \item Le score de la facture est nul~: la référence de la transaction ne contient pas le \textbf{numéro de la facture}, le nom de la contrepartie ne correspond pas au nom du client, et le montant n'est pas exactement le reste dû au centime.
+    \item Le score de la facture est nul~: la référence de la transaction ne contient pas le \textbf{numéro de la facture}, le nom de la contrepartie ne correspond pas au nom du client, et le montant n'est pas exactement le reste dû au centime, ni le reste dû plus les frais de rappel non encaissés.
     \item Aucune règle d'affectation ne correspond --- ou la règle qui correspondrait est écartée parce que son compte de contrepartie a été archivé ou est devenu non imputable. Une règle n'est d'ailleurs affichée que s'il n'y a \textbf{aucune} facture candidate.
 \end{itemize}
 

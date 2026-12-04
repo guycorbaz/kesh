@@ -12,12 +12,27 @@
   `features/reminders/`, contrainte lint #30).
 -->
 <script lang="ts">
+	import { Button } from '$lib/components/ui/button';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatInvoiceTotal } from '$lib/features/invoices/invoice-helpers';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import type { ReminderResponse } from './reminders.types';
 
-	let { reminders }: { reminders: ReminderResponse[] } = $props();
+	type Props = {
+		reminders: ReminderResponse[];
+		/**
+		 * Story 67-1b (#401, D30) — l'utilisateur peut-il annuler un rappel
+		 * (Administrateur seul ; le serveur rend 403 de toute façon) ?
+		 */
+		canCancel?: boolean;
+		/** Story 67-1b (D30) — demande l'annulation d'un rappel non annulé (le parent confirme). */
+		onCancel?: (reminder: ReminderResponse) => void;
+	};
+
+	let { reminders, canCancel = false, onCancel }: Props = $props();
+
+	/** Story 67-1b (D30) — la colonne du bouton n'existe que pour qui peut annuler. */
+	let columns = $derived(canCancel ? 6 : 5);
 
 	/** Libellé du canal (`"email"` | `"manual"`) via clés i18n. */
 	function channelLabel(channel: string): string {
@@ -45,6 +60,9 @@
 					<th class="py-2 pr-2">{i18nMsg('reminders-history-col-channel', 'Canal')}</th>
 					<th class="py-2 pr-2">{i18nMsg('reminders-history-col-recipient', 'Destinataire')}</th>
 					<th class="py-2 pr-2 text-right">{i18nMsg('reminders-history-col-fee', 'Frais')}</th>
+					{#if canCancel}
+						<th class="py-2"><span class="sr-only">{i18nMsg('reminders-history-col-actions', 'Actions')}</span></th>
+					{/if}
 				</tr>
 			</thead>
 			<tbody>
@@ -65,11 +83,25 @@
 						<td class="py-2 pr-2 text-right font-mono">
 							{formatInvoiceTotal(r.feeAmount)}
 						</td>
+						{#if canCancel}
+							<td class="py-2 text-right">
+								{#if !cancelled}
+									<Button
+										variant="outline"
+										size="sm"
+										data-testid="reminder-history-cancel"
+										onclick={() => onCancel?.(r)}
+									>
+										{i18nMsg('reminders-cancel-button', 'Annuler ce rappel')}
+									</Button>
+								{/if}
+							</td>
+						{/if}
 					</tr>
 					{#if cancelled}
 						<tr class="border-b border-border">
 							<td
-								colspan="5"
+								colspan={columns}
 								class="pb-2 text-xs text-text-muted"
 								data-testid="reminder-history-cancelled-at"
 							>

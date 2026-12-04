@@ -23,6 +23,17 @@
 		readCentimesEntry,
 	} from '$lib/features/journal-entries/amount-entry-centimes';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
+	import Big from 'big.js';
+	// fx-filtre-comptes : exempté — le sélecteur du compte des frais n'offre que
+	// `eligibleFeeIncomeAccounts` (`features/dunning`), qui écarte les comptes en devise
+	// par `withoutForeignCurrency` ; les comptes lus ici servent aussi au libellé `#id`.
+	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
+	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+	import {
+		eligibleFeeIncomeAccounts,
+		feeAccountLabel,
+		feeAccountMissing,
+	} from '$lib/features/dunning/fee-income-account';
 
 	// IDs DOM stables et HTTP-LAN-safe ($props.id() — pas de crypto.randomUUID,
 	// indisponible hors secure-context sur déploiement NAS HTTP, cf. #145).
@@ -72,6 +83,33 @@
 	let graceSaving = $state(false);
 	let graceError = $state('');
 
+	// Story 67-1b (#401, D2, AC 2) — le compte de produit des frais de rappel encaissés.
+	/** Le compte enregistré (`null` = aucun). */
+	let feeAccountId = $state<number | null>(null);
+	/** Le choix du sélecteur (`''` = aucun). */
+	let feeAccountChoice = $state('');
+	let feeSaving = $state(false);
+	let feeAccountError = $state('');
+	/** Les comptes de la société ; `null` = non lus (aucun jugement « hors liste »). */
+	let accounts = $state<AccountResponse[] | null>(null);
+	let eligibleAccounts = $derived(accounts === null ? null : eligibleFeeIncomeAccounts(accounts));
+
+	/**
+	 * Story 67-1b (D32) — l'avertissement de l'écran, sans rien bloquer : un niveau
+	 * ENREGISTRÉ porte des frais, et aucun compte n'est désigné — ou le compte désigné
+	 * n'est plus admissible (le serveur le tient pour non désigné). Recalculé sur les
+	 * niveaux persistés et le compte enregistré, jamais sur le formulaire en cours.
+	 */
+	let feeAccountWarning = $derived(
+		levels.some((l) => {
+			try {
+				return new Big(l.feeAmount).gt(0);
+			} catch {
+				return false;
+			}
+		}) && feeAccountMissing(feeAccountId, eligibleAccounts),
+	);
+
 	// Exemple des délais cumulés (D7) — calculé sur les niveaux PERSISTÉS (jamais le
 	// formulaire en cours) : niveau N part à `échéance + grâce + Σ(délais 1..N)`.
 	let example = $derived.by(() => {
@@ -98,6 +136,8 @@
 			gracePeriodDays = settings.gracePeriodDays;
 			graceVersion = settings.version;
 			graceInput = String(settings.gracePeriodDays);
+			feeAccountId = settings.feeIncomeAccountId ?? null;
+			feeAccountChoice = feeAccountId === null ? '' : String(feeAccountId);
 		} catch (e) {
 			loadError = isApiError(e)
 				? e.message
@@ -106,7 +146,47 @@
 			loading = false;
 		}
 	}
-	onMount(load);
+	onMount(() => {
+		void load();
+		// Story 67-1b — les comptes du sélecteur (échec toléré : sélecteur vide, le
+		// compte enregistré reste nommé `#id`, l'avertissement juge le seul `null`).
+		void fetchAccounts(false)
+			.then((a) => (accounts = a))
+			.catch(() => (accounts = null));
+	});
+
+	/**
+	 * Story 67-1b (AC 2) — enregistre le compte de produit des frais. Seul geste qui
+	 * envoie `feeIncomeAccountId` (`null` = désignation effacée) ; il reprend la période
+	 * de grâce ENREGISTRÉE et la version, comme `saveGrace`.
+	 */
+	async function saveFeeAccount() {
+		feeAccountError = '';
+		const chosen = feeAccountChoice === '' ? null : Number(feeAccountChoice);
+		feeSaving = true;
+		try {
+			const updated = await updateDunningSettings({
+				gracePeriodDays,
+				feeIncomeAccountId: chosen,
+				version: graceVersion,
+			});
+			gracePeriodDays = updated.gracePeriodDays;
+			graceVersion = updated.version;
+			feeAccountId = updated.feeIncomeAccountId ?? null;
+			feeAccountChoice = feeAccountId === null ? '' : String(feeAccountId);
+			toast.success(i18nMsg('dunning-fee-account-saved', 'Compte des frais de rappel enregistré.'));
+		} catch (e) {
+			if (isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+				toast.error(i18nMsg('dunning-settings-conflict', 'Les réglages ont changé entre-temps, rechargés.'));
+				await load();
+			} else {
+				// `400 DUNNING_FEE_ACCOUNT_INVALID` : le message du serveur.
+				feeAccountError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', 'Échec de l’enregistrement.');
+			}
+		} finally {
+			feeSaving = false;
+		}
+	}
 
 	function openCreate() {
 		fDelay = '10';
@@ -249,6 +329,59 @@
 			{#if graceError}<p class="mt-2 text-sm text-error" role="alert">{graceError}</p>{/if}
 		</section>
 
+		<!-- Story 67-1b (#401, D2, D32) : le compte de produit des frais de rappel encaissés. -->
+		<section class="rounded-lg border border-border bg-white p-6 shadow-sm" data-testid="dunning-fee-account">
+			<h2 class="text-lg font-semibold">
+				{i18nMsg('dunning-fee-account-heading', 'Compte de produit des frais de rappel')}
+			</h2>
+			<p class="mt-1 text-sm text-text-muted">
+				{i18nMsg(
+					'dunning-fee-account-help',
+					'Les frais de rappel ne sont comptabilisés qu’à l’encaissement : la part d’un paiement qui dépasse le reste dû, jusqu’aux frais non encaissés, est portée à ce compte de produit (actif, imputable, en CHF).',
+				)}
+			</p>
+			{#if feeAccountWarning}
+				<div
+					class="mt-3 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+					role="status"
+					data-testid="dunning-fee-account-warning"
+				>
+					{i18nMsg(
+						'dunning-fee-account-warning',
+						'Des niveaux portent des frais, mais aucun compte de produit des frais de rappel utilisable n’est désigné : tout paiement qui comprend des frais sera refusé tant qu’un compte n’est pas désigné.',
+					)}
+				</div>
+			{/if}
+			<div class="mt-3 flex items-end gap-3">
+				<div>
+					<label class="text-sm font-medium" for="{uid}-fee-account">
+						{i18nMsg('dunning-fee-account-label', 'Compte')}
+					</label>
+					<select
+						id="{uid}-fee-account"
+						class="block h-9 rounded-md border border-border bg-background px-2 text-sm"
+						bind:value={feeAccountChoice}
+						data-testid="dunning-fee-account-select"
+					>
+						<option value="">{i18nMsg('dunning-fee-account-none', '— Aucun compte désigné')}</option>
+						{#if feeAccountId !== null && !(eligibleAccounts ?? []).some((a) => a.id === feeAccountId)}
+							<!-- Le compte enregistré, devenu inadmissible : nommé, pour qu'on le voie. -->
+							<option value={String(feeAccountId)}>{feeAccountLabel(accounts ?? [], feeAccountId)}</option>
+						{/if}
+						{#each eligibleAccounts ?? [] as a (a.id)}
+							<option value={String(a.id)}>{a.number} — {a.name}</option>
+						{/each}
+					</select>
+				</div>
+				<Button onclick={saveFeeAccount} disabled={feeSaving} data-testid="dunning-fee-account-save">
+					{i18nMsg('dunning-grace-save', 'Enregistrer')}
+				</Button>
+			</div>
+			{#if feeAccountError}
+				<p class="mt-2 text-sm text-error" role="alert" data-testid="dunning-fee-account-error">{feeAccountError}</p>
+			{/if}
+		</section>
+
 		<!-- Niveaux de rappel -->
 		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
 			<div class="flex items-center justify-between">
@@ -300,7 +433,7 @@
 
 			<!-- Avertissement CGV (D13) -->
 			<p class="mt-4 rounded border border-warning/30 bg-warning/5 p-3 text-xs text-text-muted" data-testid="dunning-cgv-hint">
-				{i18nMsg('dunning-cgv-hint', 'Les frais de rappel ne sont exigibles qu’avec une base contractuelle (CGV). Ils ne sont pas inclus dans le QR du rappel joint.')}
+				{i18nMsg('dunning-cgv-hint', 'Les frais de rappel ne sont exigibles qu’avec une base contractuelle (CGV). Ils sont compris dans le QR du rappel joint.')}
 			</p>
 		</section>
 

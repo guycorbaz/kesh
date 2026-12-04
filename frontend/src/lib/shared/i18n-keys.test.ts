@@ -1404,7 +1404,19 @@ const ATTENDU = {
 	// Remédiation de la revue (M-1) : « Relecture en cours… » = +1 ; 4095 → **4096**.
 	// Fusion de l'Epic 75 dans release/2026-12-04 (2026-12-04) : les deux côtés gardés ; 4141 (release : main v0.23.0 + Epic 73 + correctif M1)
 	// + 18 (Epic 75 : 75-4 +9, 75-2 +3, 75-3 +6 ; 4132 − 4114) = **4159**, à confirmer par la garde.
-	sitesTotal: 4159,
+	// Story 67-1b (#401) : **4071 → 4116** (+45, « expected 4116 to be 4071 »,
+	// `kesh-gate-logs/e67/67-1b/vitest-1.log`) — quarante-cinq appels `i18nMsg` à clé littérale
+	// ajoutés par la story (frais de rappel : dialogue de règlement, fiche de la facture,
+	// annulation d'un rappel, champ « frais » des deux dialogues de rappel, réglages des rappels,
+	// règlement groupé et son annulation, libellés des refus) ; compté aussi sur le diff
+	// (`grep -o "i18nMsg("` des lignes ajoutées hors tests : 45, aucune retirée).
+	// D36 (2026-12-02) : **4116 → 4119** (+3 : avertissement du texte retouché et ses deux boutons,
+	// `ReminderSendDialog.svelte`), relevé par la garde (« expected 4119 to be 4116 »).
+	// Fusion de la 67-1b dans epic/67-ecritures-justes-suite (2026-12-04) : les deux côtés gardés ; 4114 (main 0.23.0,
+	// Epics 47, 56 et 71) + 48 (Story 67-1b et D36 : 4071 → 4119) = **4162**.
+	// Fusion de l'Epic 67 dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4159 (main, v0.23.1)
+	// + 48 (Epic 67 : 4114 → 4162, la 67-1b et sa D36 ; la 76-5 n'en ajoute pas) = **4207**, à confirmer par la garde.
+	sitesTotal: 4207,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

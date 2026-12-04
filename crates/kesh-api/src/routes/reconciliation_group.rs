@@ -99,17 +99,24 @@ pub struct SettledInvoice {
     pub supplier_invoice_id: Option<i64>,
     /// Le montant soldé, brut, à quatre décimales.
     pub amount: String,
+    /// Story 67-1a — la part portée au produit des frais de rappel de cette
+    /// facture, au centime (`"0.00"` sans frais et côté fournisseur).
+    pub fee_amount: String,
 }
 
 /// Les champs d'un élément d'`accepted[]` propres à un groupe (M1), aplatis
 /// dans [`AcceptedProposal`].
 ///
-/// Invariant : `difference = roundingDifference + gap` (D8 bis).
+/// Invariant : `difference = roundingDifference + gap` (D8 bis), avec
+/// `difference = |montant| − Σ apports bruts − fees` (Story 67-1a).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupAcceptedFields {
-    /// `d = |montant| − Σ apports bruts`, signé, à quatre décimales.
+    /// `d = |montant| − Σ apports bruts − fees`, signé, à quatre décimales.
     pub difference: String,
+    /// Story 67-1a — le total des frais de rappel encaissés par le groupe, au
+    /// centime (`"0.00"` sans frais).
+    pub fees: String,
     /// `r = d − e`, la fraction sous le centime passée au compte d'arrondi,
     /// signée, à quatre décimales.
     pub rounding_difference: String,
@@ -139,6 +146,7 @@ fn accepted_group(bank_transaction_id: i64, done: GroupedSettlement) -> Accepted
         },
         group: Some(GroupAcceptedFields {
             difference: fixed(d.difference, 4),
+            fees: fixed(done.fees, 2),
             rounding_difference: fixed(d.rounding_difference, 4),
             gap: fixed(d.gap, 2),
             difference_account_id: done.difference_account_id,
@@ -154,6 +162,7 @@ fn accepted_group(bank_transaction_id: i64, done: GroupedSettlement) -> Accepted
                         invoice_id,
                         supplier_invoice_id,
                         amount: fixed(r.amount, 4),
+                        fee_amount: fixed(r.fee_amount, 2),
                     }
                 })
                 .collect(),
@@ -476,6 +485,10 @@ pub(super) fn group_refusal_to_failed_proposal(
             details: Some(serde_json::json!({ "accountId": account_id, "currency": currency })),
         },
         GroupRefusal::RoundingAccountNotConfigured => fail("ROUNDING_ACCOUNT_NOT_CONFIGURED", None),
+        GroupRefusal::DunningFeeAccountNotConfigured { fees } => fail(
+            "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+            Some(serde_json::json!({ "fees": fixed(fees, 2) })),
+        ),
         GroupRefusal::PeriodLocked {
             locked_through,
             attempted,
@@ -510,6 +523,9 @@ pub struct GroupedInvoiceResponse {
     pub id: i64,
     pub number: Option<String>,
     pub amount: String,
+    /// Story 67-1a — la part encaissée au produit des frais de rappel, au
+    /// centime (`"0.00"` sans frais et côté fournisseur).
+    pub fee_amount: String,
 }
 
 /// Une pièce nommée (`cancelBlockedInvoice`, `cancelledInvoices[]`).
@@ -591,10 +607,18 @@ pub(super) async fn group_view_fields(
         });
     }
     let amounts: Vec<Decimal> = view.grouped_invoices.iter().map(|i| i.amount).collect();
-    let gap =
-        grouped_settlements::group_difference(view.bank_transaction.amount, &amounts, Decimal::MAX)
-            .map(|d| fixed(d.gap, 2))
-            .ok();
+    // Story 67-1a : l'écart se décompose sur le montant NET des frais de rappel
+    // encaissés par le groupe (la même règle qu'à l'écriture et que
+    // `difference_account_of`) ; sinon il contiendrait les frais.
+    let fees: Decimal = view.grouped_invoices.iter().map(|i| i.fee_amount).sum();
+    let net = if view.bank_transaction.amount < Decimal::ZERO {
+        view.bank_transaction.amount + fees
+    } else {
+        view.bank_transaction.amount - fees
+    };
+    let gap = grouped_settlements::group_difference(net, &amounts, Decimal::MAX)
+        .map(|d| fixed(d.gap, 2))
+        .ok();
     let difference_account = match view.grouped_difference_account_id {
         Some(id) => kesh_db::repositories::accounts::find_by_id_in_company(pool, id, company_id)
             .await?
@@ -614,6 +638,7 @@ pub(super) async fn group_view_fields(
                 id: i.id,
                 number: i.number.clone(),
                 amount: fixed(i.amount, 4),
+                fee_amount: fixed(i.fee_amount, 2),
             })
             .collect(),
         gap,
@@ -675,6 +700,10 @@ pub enum GroupCandidateResponse {
         amount_due: String,
         /// Le reste dû brut, à quatre décimales (calcul de l'écart).
         amount_due_raw: String,
+        /// Story 67-1a — les frais de rappel non encaissés, au centime (`"0.00"`
+        /// sans rappel) : la part d'un excédent du groupe qui irait au produit des
+        /// frais de cette facture.
+        unpaid_reminder_fees: String,
     },
     #[serde(rename_all = "camelCase")]
     SupplierInvoice {
@@ -706,6 +735,7 @@ impl GroupCandidateResponse {
                 total_ttc: fixed(amount_due_to_centime(c.total_ttc), 2),
                 amount_due,
                 amount_due_raw,
+                unpaid_reminder_fees: fixed(c.unpaid_reminder_fees, 2),
             },
             CandidateFamily::Supplier => Self::SupplierInvoice {
                 id: c.id,
@@ -999,7 +1029,7 @@ mod tests {
 
     /// Le nombre de variantes de [`GroupRefusal`], tenu par [`rang`] : un bras
     /// neuf prend le rang `RANGS`, puis `RANGS` grandit d'un.
-    const RANGS: usize = 26;
+    const RANGS: usize = 27;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
@@ -1036,6 +1066,7 @@ mod tests {
             GroupRefusal::LaterFiscalYearClosed { .. } => 23,
             GroupRefusal::FiscalYearInvalid { .. } => 24,
             GroupRefusal::DifferenceAccountInForeignCurrency { .. } => 25,
+            GroupRefusal::DunningFeeAccountNotConfigured { .. } => 26,
         }
     }
 
@@ -1265,6 +1296,11 @@ mod tests {
                 GroupRefusal::RoundingAccountNotConfigured,
                 "ROUNDING_ACCOUNT_NOT_CONFIGURED",
                 None,
+            ),
+            (
+                GroupRefusal::DunningFeeAccountNotConfigured { fees: dec!(20) },
+                "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+                Some(json!({ "fees": "20.00" })),
             ),
             (
                 GroupRefusal::PeriodLocked {

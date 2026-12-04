@@ -3057,12 +3057,16 @@ async fn unreconciling_a_group_leaves_the_characterised_state(pool: MySqlPool) {
                     ligne_lettree(r3, reversal, 7, "200.0000", "0.0000"),
                 ],
             })),
+            // Story 67-1a : `feeAmount` (la part de frais de rappel contre-passée),
+            // seul changement d'attendu de ces trois entrées.
             acte("invoice.settlement_cancelled", "invoice", a, json!({
-                "settlementId": s1, "settledAmount": "100.0000", "settlementJournalEntryId": entry,
+                "settlementId": s1, "settledAmount": "100.0000", "feeAmount": "0.00",
+                "settlementJournalEntryId": entry,
                 "reversalJournalEntryId": reversal, "amountDueAfter": "100.0000", "grouped": true,
             })),
             acte("invoice.settlement_cancelled", "invoice", b, json!({
-                "settlementId": s2, "settledAmount": "200.0000", "settlementJournalEntryId": entry,
+                "settlementId": s2, "settledAmount": "200.0000", "feeAmount": "0.00",
+                "settlementJournalEntryId": entry,
                 "reversalJournalEntryId": reversal, "amountDueAfter": "200.0000", "grouped": true,
             })),
             acte("reconciliation.cancelled", "bank_transaction", bt, json!({
@@ -3070,8 +3074,8 @@ async fn unreconciling_a_group_leaves_the_characterised_state(pool: MySqlPool) {
                 "reversalJournalEntryId": reversal, "unlinkOnly": false, "invoiceId": null,
                 "settlementId": null, "supplierInvoiceId": null,
                 "invoices": [
-                    { "invoice_id": a, "settlement_id": s1, "number": "K-1" },
-                    { "invoice_id": b, "settlement_id": s2, "number": "K-2" },
+                    { "invoice_id": a, "settlement_id": s1, "number": "K-1", "feeAmount": "0.00" },
+                    { "invoice_id": b, "settlement_id": s2, "number": "K-2", "feeAmount": "0.00" },
                 ],
                 "amount": "299.60", "wasPreviouslyRejected": true,
             })),
@@ -3083,4 +3087,587 @@ async fn unreconciling_a_group_leaves_the_characterised_state(pool: MySqlPool) {
         intact,
         "le second groupe n'est pas touché"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 67-1a (#401, AC 7) — les frais de rappel au règlement groupé (D27)
+// ---------------------------------------------------------------------------
+
+use kesh_db::entities::{NewInvoiceReminder, ReminderChannel};
+use kesh_db::repositories::invoice_reminders;
+use kesh_db::test_fixtures::designate_dunning_fee_account;
+
+/// Pose un rappel `(niveau, frais)` sur la facture ; rend son id.
+async fn rappel(pool: &MySqlPool, m: &Montage, invoice_id: i64, level: i16, fee: Decimal) -> i64 {
+    let mut tx = pool.begin().await.unwrap();
+    let r = invoice_reminders::insert_in_tx(
+        &mut tx,
+        &NewInvoiceReminder {
+            company_id: m.s.company_id,
+            invoice_id,
+            level_number: level,
+            fee_amount: fee,
+            sent_at: jour(6, 5).and_hms_opt(9, 0, 0).unwrap(),
+            channel: ReminderChannel::Manual,
+            sent_to: None,
+            subject: "Rappel".into(),
+            body: "Rappel".into(),
+            note: None,
+            actor_user_id: Some(m.s.admin_user_id),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    r.id
+}
+
+/// Les lignes `(compte, débit, crédit)` d'une écriture, dans l'ordre.
+async fn lignes(pool: &MySqlPool, entry_id: i64) -> Vec<(i64, Decimal, Decimal)> {
+    sqlx::query_as(
+        "SELECT account_id, debit, credit FROM journal_entry_lines \
+         WHERE entry_id = ? ORDER BY line_order",
+    )
+    .bind(entry_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn part_de_frais(pool: &MySqlPool, invoice_id: i64) -> Decimal {
+    sqlx::query_scalar(
+        "SELECT COALESCE(SUM(fee_amount), 0) FROM invoice_settlements WHERE invoice_id = ?",
+    )
+    .bind(invoice_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// AC 7 (a, b, c, e) — `R1 + R2 + F` : les deux soldées, une ligne de produit `F`
+/// après les créances, `fee_amount` sur la facture qui porte les frais, aucune ligne
+/// d'écart ; `+ e` : l'écart au compte choisi ; `+ f < F` : `f` au produit ; au plus
+/// `R1 + R2` : aucun frais. Mutation (m5) : le groupe ignore les frais → (a) rouge.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_group_excess_goes_first_to_unpaid_reminder_fees(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let gap_account = m.s.accounts["4000"];
+    // (paiement, frais attendus, écart attendu)
+    let cas = [
+        (dec!(170.00), dec!(20.00), dec!(0)),
+        (dec!(173.00), dec!(20.00), dec!(3.00)),
+        (dec!(160.00), dec!(10.00), dec!(0)),
+        (dec!(150.00), dec!(0), dec!(0)),
+    ];
+    for (k, (paye, frais, ecart)) in cas.into_iter().enumerate() {
+        let a = facture(
+            &pool,
+            &m,
+            &format!("FR-{k}-A"),
+            dec!(100.00),
+            jour(6, 1),
+            None,
+        )
+        .await;
+        let b = facture(
+            &pool,
+            &m,
+            &format!("FR-{k}-B"),
+            dec!(50.00),
+            jour(6, 1),
+            None,
+        )
+        .await;
+        rappel(&pool, &m, a, 2, dec!(20.00)).await;
+        let bt = transaction(&pool, &m, paye, jour(6, 15)).await;
+        let done = regler(&pool, &m, bt, &[a, b], Some(gap_account))
+            .await
+            .unwrap_or_else(|r| panic!("{paye} : {r:?}"));
+        assert_eq!(done.fees, frais, "{paye} : frais du groupe");
+        assert_eq!(
+            done.decomposition.gap, ecart,
+            "{paye} : écart net des frais"
+        );
+        assert_eq!(
+            part_de_frais(&pool, a).await,
+            frais,
+            "{paye} : fee_amount de A"
+        );
+        assert_eq!(part_de_frais(&pool, b).await, Decimal::ZERO);
+        let mut attendu = vec![
+            (m.bank_ledger, paye, Decimal::ZERO),
+            (m.s.accounts["1100"], Decimal::ZERO, dec!(100.00)),
+            (m.s.accounts["1100"], Decimal::ZERO, dec!(50.00)),
+        ];
+        if frais > Decimal::ZERO {
+            attendu.push((fee_account, Decimal::ZERO, frais));
+        }
+        if ecart > Decimal::ZERO {
+            attendu.push((gap_account, Decimal::ZERO, ecart));
+        }
+        assert_eq!(
+            lignes(&pool, done.journal_entry_id).await,
+            attendu,
+            "{paye}"
+        );
+        assert_eq!(reste(&pool, a).await, Decimal::ZERO);
+        assert_eq!(reste(&pool, b).await, Decimal::ZERO);
+        // AC 16 : l'audit du groupe porte les frais à part, l'écart net.
+        let trace: Value = sqlx::query_scalar(
+            "SELECT details_json FROM audit_log WHERE action = 'reconciliation.accepted' \
+             AND entity_id = ?",
+        )
+        .bind(bt)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let num = |v: &Value| v.as_str().unwrap().parse::<Decimal>().unwrap();
+        assert_eq!(num(&trace["fees"]), frais, "{paye} : {trace}");
+        assert_eq!(num(&trace["gap"]), ecart, "{paye} : {trace}");
+        assert_eq!(num(&trace["invoices"][0]["fee_amount"]), frais, "{trace}");
+    }
+}
+
+/// AC 7 (d) et m9 — deux factures à frais, excédent inférieur à leur somme : la
+/// répartition suit l'ordre des membres (identifiant croissant), chacune à
+/// concurrence de ses frais. Mutation (m9) : ordre inverse → rouge.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_group_fees_are_allocated_in_member_order(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let a = facture(&pool, &m, "FO-A", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FO-B", dec!(50.00), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    rappel(&pool, &m, b, 2, dec!(30.00)).await;
+    let bt = transaction(&pool, &m, dec!(180.00), jour(6, 15)).await;
+    // Reçus dans l'ordre inverse : le traitement va par identifiant croissant.
+    let done = regler(&pool, &m, bt, &[b, a], None).await.expect("réglé");
+    assert_eq!(done.fees, dec!(30.00));
+    assert_eq!(part_de_frais(&pool, a).await, dec!(20.00), "A d'abord");
+    assert_eq!(
+        part_de_frais(&pool, b).await,
+        dec!(10.00),
+        "puis B, le reste"
+    );
+    assert_eq!(
+        grouped_settlements::allocate_group_fees(dec!(30.00), &[dec!(20.00), dec!(30.00)]),
+        vec![dec!(20.00), dec!(10.00)]
+    );
+}
+
+/// AC 7 (f) — une part de frais sans compte de produit désigné : refus du groupe,
+/// code constant, rien d'écrit. Un groupe payé au plus `Σ R` passe sans compte.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_group_fees_without_an_account_are_refused(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "FN-A", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FN-B", dec!(50.00), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let bt = transaction(&pool, &m, dec!(170.00), jour(6, 15)).await;
+    let avant = empreinte(&pool).await;
+    let out = regler(&pool, &m, bt, &[a, b], None).await;
+    assert_eq!(
+        out.unwrap_err(),
+        GroupRefusal::DunningFeeAccountNotConfigured { fees: dec!(20.00) }
+    );
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+    let bt2 = transaction(&pool, &m, dec!(150.00), jour(6, 15)).await;
+    regler(&pool, &m, bt2, &[a, b], None)
+        .await
+        .expect("sans frais, sans compte");
+}
+
+/// AC 7 (g, j) et m10 — relecture d'un groupe à frais avec arrondi et écart : la
+/// vue rend `gap = e` et le bon compte d'écart, la ligne de frais étant reconnue
+/// par sa place ; même après un changement (puis un retrait) du compte de produit
+/// désigné ; même quand le compte d'écart choisi est le compte d'arrondi ou le
+/// compte des frais. Mutation (m10) : relecture sur le montant brut → rouge.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_a_fee_group_is_read_back_net_of_its_fees(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let rounding = designate_rounding_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    for (k, choisi) in [m.s.accounts["4000"], rounding, fee_account]
+        .into_iter()
+        .enumerate()
+    {
+        let a = facture(
+            &pool,
+            &m,
+            &format!("FV-{k}-A"),
+            dec!(10.0050),
+            jour(6, 1),
+            None,
+        )
+        .await;
+        let b = facture(
+            &pool,
+            &m,
+            &format!("FV-{k}-B"),
+            dec!(50.00),
+            jour(6, 1),
+            None,
+        )
+        .await;
+        rappel(&pool, &m, a, 2, dec!(20.00)).await;
+        // d₀ = 83.01 − 60.0050 = 23.005 → e₀ = 23.01 ; frais 20 ; net : d = 3.005,
+        // e = 3.01, r = −0.005.
+        let bt = transaction(&pool, &m, dec!(83.01), jour(6, 15)).await;
+        let done = regler(&pool, &m, bt, &[a, b], Some(choisi))
+            .await
+            .unwrap_or_else(|r| panic!("{k} : {r:?}"));
+        assert_eq!(done.fees, dec!(20.00));
+        assert_eq!(done.decomposition.gap, dec!(3.01));
+        assert_eq!(done.decomposition.rounding_difference, dec!(-0.005));
+        let lu = lignes(&pool, done.journal_entry_id).await;
+        let debit: Decimal = lu.iter().map(|l| l.1).sum();
+        let credit: Decimal = lu.iter().map(|l| l.2).sum();
+        assert_eq!(debit, credit, "{k} : équilibrée");
+        assert_eq!(
+            lu.len(),
+            6,
+            "{k} : banque, 2 créances, frais, arrondi, écart"
+        );
+        let vue = reconciliation_cancel::get_view(&pool, m.s.company_id, bt)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(vue.grouped_difference_account_id, Some(choisi), "{k}");
+        let frais_vus: Decimal = vue.grouped_invoices.iter().map(|i| i.fee_amount).sum();
+        assert_eq!(frais_vus, dec!(20.00), "{k}");
+    }
+    // (j) Le compte de produit désigné change, puis disparaît : la relecture tient.
+    let autre = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, '3491', 'Autres frais', 'Revenue')",
+    )
+    .bind(m.s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let bts: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM bank_transactions WHERE company_id = ? AND matched_entry_id IS NOT NULL \
+         ORDER BY id",
+    )
+    .bind(m.s.company_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for designe in [Some(autre), None] {
+        sqlx::query(
+            "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+        )
+        .bind(designe)
+        .bind(m.s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        for (bt, choisi) in bts
+            .iter()
+            .zip([m.s.accounts["4000"], rounding, fee_account])
+        {
+            let vue = reconciliation_cancel::get_view(&pool, m.s.company_id, *bt)
+                .await
+                .expect("aucun Invariant")
+                .unwrap();
+            assert_eq!(vue.grouped_difference_account_id, Some(choisi));
+        }
+    }
+    // (g) Sans écart : `R1 + R2 + F` exact, la ligne de frais est la dernière ; la
+    // relecture nette ne cherche aucune ligne d'écart (sur le brut, elle prendrait
+    // les frais pour un écart de 20 et ne trouverait pas sa ligne : `Invariant`).
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(fee_account)
+    .bind(m.s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let a = facture(&pool, &m, "FV-X-A", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FV-X-B", dec!(50.00), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let bt = transaction(&pool, &m, dec!(170.00), jour(6, 15)).await;
+    regler(&pool, &m, bt, &[a, b], None).await.expect("réglé");
+    let vue = reconciliation_cancel::get_view(&pool, m.s.company_id, bt)
+        .await
+        .expect("aucun Invariant")
+        .unwrap();
+    assert_eq!(vue.grouped_difference_account_id, None, "aucun écart");
+}
+
+/// AC 7 (i) et m11 — plafond de 5.00 : `R1 + R2 + 20` accepté (le plafond ne voit
+/// que l'écart résiduel), `R1 + R2 + 20 + 6` refusé avec `gap = 6`. Mutation
+/// (m11) : plafond appliqué avant la répartition → le premier cas rouge.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_the_ceiling_only_sees_the_residual_gap(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let a = facture(&pool, &m, "FP-A", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FP-B", dec!(50.00), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let trop = transaction(&pool, &m, dec!(176.00), jour(6, 15)).await;
+    match regler(&pool, &m, trop, &[a, b], Some(m.s.accounts["4000"])).await {
+        Err(GroupRefusal::DifferenceTooLarge { gap, .. }) => assert_eq!(gap, dec!(6.00)),
+        other => panic!("attendu DifferenceTooLarge, reçu {other:?}"),
+    }
+    let juste = transaction(&pool, &m, dec!(170.00), jour(6, 15)).await;
+    let done = regler(&pool, &m, juste, &[a, b], None)
+        .await
+        .expect("l'excédent n'est que des frais");
+    assert_eq!(done.fees, dec!(20.00));
+}
+
+/// Revue P1 (LOW 1), **limite documentée** — l'excédent du groupe se calcule sur la
+/// **somme des restes bruts** (quatre décimales), arrondie une fois au centime, non
+/// sur la somme des restes arrondis un à un. Deux factures à `10.0040` (chacune
+/// réclamée `10.00` par sa QR), 20.00 de frais sur l'une, payées 40.00 : `d = 40 −
+/// 20.008 = 19.992`, donc **19.99** de frais encaissés et non 20.00. La différence
+/// d'un centime reste dans les livres (le reste brut `0.002` au compte d'arrondi,
+/// l'écriture équilibrée) ; elle laisse **0.01** de frais « non encaissés » sur une
+/// facture soldée, qui ne s'encaissera jamais (reste dû nul). Ni perte de somme ni
+/// écriture déséquilibrée : le centime se déplace de l'arrondi au produit des frais.
+/// Ce test fige le comportement ; le changer serait une décision de règle de groupe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_group_fees_follow_the_sum_of_raw_dues_not_of_rounded_dues(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let arrondi = designate_rounding_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let a = facture(&pool, &m, "FQ-A", dec!(10.0040), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FQ-B", dec!(10.0040), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let bt = transaction(&pool, &m, dec!(40.00), jour(6, 15)).await;
+    let done = regler(&pool, &m, bt, &[a, b], None)
+        .await
+        .expect("la différence est un arrondi : aucun compte d'écart");
+    assert_eq!(done.fees, dec!(19.99), "19.99, non 20.00");
+    assert_eq!(part_de_frais(&pool, a).await, dec!(19.99));
+    let ecriture = lignes(&pool, done.journal_entry_id).await;
+    let debit: Decimal = ecriture.iter().map(|l| l.1).sum();
+    let credit: Decimal = ecriture.iter().map(|l| l.2).sum();
+    assert_eq!(debit, dec!(40.00));
+    assert_eq!(debit, credit, "l'écriture est équilibrée : {ecriture:?}");
+    assert!(
+        ecriture
+            .iter()
+            .any(|l| l.0 == fee_account && l.2 == dec!(19.99)),
+        "{ecriture:?}"
+    );
+    // Le reste sous le centime (0.002) va au compte d'arrondi.
+    assert!(
+        ecriture.iter().any(|l| l.0 == arrondi),
+        "ligne d'arrondi : {ecriture:?}"
+    );
+    assert_eq!(reste(&pool, a).await, Decimal::ZERO);
+    assert_eq!(reste(&pool, b).await, Decimal::ZERO);
+    // Le centime de frais restant ne s'encaissera jamais : la facture est soldée.
+    let restant = invoice_reminders::unpaid_fees(&pool, m.s.company_id, a)
+        .await
+        .unwrap();
+    assert_eq!(restant, dec!(0.01));
+}
+
+/// Revue P2 (LOW 3), **cas inverse** de la limite précédente — mêmes causes (la
+/// somme des restes bruts), sens opposé. Deux factures à `10.0060` (chacune réclamée
+/// `10.01` par sa QR), 20.00 de frais sur l'une, payées `40.02` (la somme des QR
+/// et des frais) : `e₀ = centime(40.02 − 20.012) = 20.01`, les frais encaissés
+/// sont plafonnés à 20.00, et **0.01** reste à porter au compte d'écart choisi par
+/// l'utilisateur, bien qu'il ait payé exactement ce que disaient les QR. Ce test
+/// fige le comportement ; le changer serait une décision de règle de groupe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_group_fees_inverse_case_leaves_a_cent_for_the_chosen_account(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    designate_rounding_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let a = facture(&pool, &m, "FR-A", dec!(10.0060), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FR-B", dec!(10.0060), jour(6, 1), None).await;
+    rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let choisi = m.s.accounts["4000"];
+    let bt = transaction(&pool, &m, dec!(40.02), jour(6, 15)).await;
+    let done = regler(&pool, &m, bt, &[a, b], Some(choisi))
+        .await
+        .expect("le centime d'écart se porte au compte choisi");
+    assert_eq!(done.fees, dec!(20.00), "frais plafonnés à 20.00");
+    assert_eq!(part_de_frais(&pool, a).await, dec!(20.00));
+    let ecriture = lignes(&pool, done.journal_entry_id).await;
+    let debit: Decimal = ecriture.iter().map(|l| l.1).sum();
+    let credit: Decimal = ecriture.iter().map(|l| l.2).sum();
+    assert_eq!(debit, credit, "l'écriture est équilibrée : {ecriture:?}");
+    assert!(
+        ecriture
+            .iter()
+            .any(|l| l.0 == choisi && l.1 + l.2 == dec!(0.01)),
+        "0.01 au compte choisi : {ecriture:?}"
+    );
+}
+
+/// AC 7 (h) — l'annulation du groupe contre-passe tout, retire `fee_amount`, et le
+/// rappel redevient annulable (D12).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_cancelling_a_fee_group_releases_the_reminder(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let fee_account = designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    let a = facture(&pool, &m, "FA-A", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "FA-B", dec!(50.00), jour(6, 1), None).await;
+    let r = rappel(&pool, &m, a, 2, dec!(20.00)).await;
+    let bt = transaction(&pool, &m, dec!(170.00), jour(6, 15)).await;
+    regler(&pool, &m, bt, &[a, b], None).await.expect("réglé");
+    // D12 : frais encaissés, le rappel ne s'annule pas.
+    let mut tx = pool.begin().await.unwrap();
+    let err = invoice_reminders::cancel_guarded_in_tx(&mut tx, m.s.company_id, a, r)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, DbError::ReminderFeeCollected { .. }),
+        "{err:?}"
+    );
+    tx.rollback().await.unwrap();
+
+    let mut tx = pool.begin().await.unwrap();
+    reconciliation_cancel::cancel_in_tx(&mut tx, m.s.company_id, bt, acteur(&m), None)
+        .await
+        .expect("dé-rapprochement");
+    tx.commit().await.unwrap();
+    assert_eq!(part_de_frais(&pool, a).await, Decimal::ZERO);
+    let solde_frais: Decimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(credit) - SUM(debit), 0) FROM journal_entry_lines WHERE account_id = ?",
+    )
+    .bind(fee_account)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(solde_frais, Decimal::ZERO, "frais contre-passés");
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        invoice_reminders::cancel_guarded_in_tx(&mut tx, m.s.company_id, a, r)
+            .await
+            .expect("annulable")
+    );
+    tx.commit().await.unwrap();
+}
+
+/// AC 7 (k) et AC 2 (h), m13 — concurrence : le groupe lit son instantané, puis,
+/// sur une autre connexion, (1) un rappel à frais est annulé, ou (2) le niveau est
+/// réémis à frais réduits (D28) ; le groupe est refusé par le contrôle de version
+/// (`RaceDuringUpdate`), rien d'écrit. Mutation (m13) : `UPDATE` de version retiré
+/// à l'enregistrement d'un rappel → le cas (2) rouge (le groupe encaisserait 20 de
+/// frais quand le dernier rappel n'en réclame plus que 10).
+#[sqlx::test(migrations = "./test-schema")]
+async fn s671_a_concurrent_fee_change_refuses_the_group(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    designate_dunning_fee_account(&pool, m.s.company_id)
+        .await
+        .unwrap();
+    for cas in ["annulation", "réémission réduite"] {
+        let a = facture(
+            &pool,
+            &m,
+            &format!("FK-{cas}-A"),
+            dec!(100.00),
+            jour(6, 1),
+            None,
+        )
+        .await;
+        let b = facture(
+            &pool,
+            &m,
+            &format!("FK-{cas}-B"),
+            dec!(50.00),
+            jour(6, 1),
+            None,
+        )
+        .await;
+        let r = rappel(&pool, &m, a, 2, dec!(20.00)).await;
+        let bt = transaction(&pool, &m, dec!(170.00), jour(6, 15)).await;
+        // (1) L'instantané du groupe.
+        let mut tx = pool.begin().await.unwrap();
+        let vu = kesh_db::repositories::invoice_settlements::amount_due(&mut *tx, a)
+            .await
+            .unwrap();
+        assert_eq!(vu, dec!(100.00));
+        // (2) Le geste concurrent, validé.
+        let mut autre = pool.begin().await.unwrap();
+        if cas == "annulation" {
+            invoice_reminders::cancel_guarded_in_tx(&mut autre, m.s.company_id, a, r)
+                .await
+                .unwrap();
+        } else {
+            invoices::find_scoped_for_update_in_tx(&mut autre, m.s.company_id, a)
+                .await
+                .unwrap()
+                .unwrap();
+            let last =
+                invoice_reminders::last_active_of_level_in_tx(&mut autre, m.s.company_id, a, 2)
+                    .await
+                    .unwrap();
+            invoice_reminders::insert_after_invoice_lock_in_tx(
+                &mut autre,
+                &NewInvoiceReminder {
+                    company_id: m.s.company_id,
+                    invoice_id: a,
+                    level_number: 2,
+                    fee_amount: dec!(10.00),
+                    sent_at: jour(6, 6).and_hms_opt(9, 0, 0).unwrap(),
+                    channel: ReminderChannel::Manual,
+                    sent_to: None,
+                    subject: "Rappel".into(),
+                    body: "Rappel".into(),
+                    note: None,
+                    actor_user_id: Some(m.s.admin_user_id),
+                },
+                last.as_ref(),
+            )
+            .await
+            .unwrap();
+        }
+        autre.commit().await.unwrap();
+        // (3) Le groupe, sur son instantané : refusé.
+        let out = grouped_settlements::settle_invoices_in_tx(
+            &mut tx,
+            m.s.company_id,
+            m.bank_account_id,
+            bt,
+            &[a, b],
+            None,
+            1,
+            acteur(&m),
+            jour(11, 17),
+        )
+        .await
+        .expect("aucune erreur de base");
+        assert!(
+            matches!(
+                &out,
+                Err(GroupRefusal::InvoiceNotEligible {
+                    reason: IneligibleReason::RaceDuringUpdate,
+                    ..
+                })
+            ),
+            "{cas} : {out:?}"
+        );
+        tx.commit().await.unwrap();
+        assert_eq!(part_de_frais(&pool, a).await, Decimal::ZERO, "{cas}");
+    }
 }

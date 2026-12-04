@@ -148,15 +148,18 @@ afterEach(() => {
 
 describe("fiche facture — annuler un règlement", () => {
   it("confirme, annule LE règlement nommé, puis relit facture et liste (mutation : pas de relecture)", async () => {
+    const annulee = invoice({
+      paidAt: null,
+      amountSettled: "0.00",
+      amountDue: "100.00",
+      version: 4,
+    });
     cancelSettlementMock.mockResolvedValue({
-      invoice: invoice({
-        paidAt: null,
-        amountSettled: "0.00",
-        amountDue: "100.00",
-        version: 4,
-      }),
+      invoice: annulee,
       reversalJournalEntryId: 12,
     });
+    // Story 67-1b (D35) : après le geste, la fiche relit le détail, qui rend l'état d'après.
+    getInvoiceMock.mockResolvedValueOnce(invoice()).mockResolvedValue(annulee);
     const { findByTestId, getByTestId, queryByTestId } = render(Page);
 
     await fireEvent.click(await findByTestId("invoice-settlement-cancel"));
@@ -462,6 +465,9 @@ describe("fiche facture — règlement à une version périmée", () => {
         invoice: aRegler({ version: 5, amountSettled: "100.00", amountDue: "0.00" }),
         fullySettled: true,
       });
+    // Story 67-1b (D35) : la relecture qui suit chaque geste échoue ici — la fiche garde
+    // alors la réponse du geste, version comprise, sans annoncer d'échec.
+    getInvoiceMock.mockResolvedValueOnce(aRegler()).mockRejectedValue(new Error("réseau"));
     const r = render(Page);
     await ouvrirEtRegler(r);
     await waitFor(() => expect(r.queryByTestId("settle-confirm")).toBeNull());
@@ -469,8 +475,8 @@ describe("fiche facture — règlement à une version périmée", () => {
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(2));
     expect((settleMock.mock.calls[0][1] as { version: number }).version).toBe(3);
     expect((settleMock.mock.calls[1][1] as { version: number }).version).toBe(4);
-    // Aucune relecture de la facture : la réponse suffit.
-    expect(getInvoiceMock).toHaveBeenCalledTimes(1);
+    // Une relecture après chaque geste réussi (D35), en échec : la réponse a suffi.
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(3));
   });
 
   it("409 : dialogue fermé, facture et règlements relus, avis « non enregistré » (M4)", async () => {
@@ -624,6 +630,8 @@ describe("fiche facture — changer le compte analytique, puis régler", () => {
       journalEntryIds: [9],
     });
     settleMock.mockResolvedValue({ invoice: aRegler({ projectId: 12, version: 5 }), fullySettled: false });
+    // Story 67-1b (D35) : la relecture qui suit le geste échoue — la réponse reste.
+    getInvoiceMock.mockResolvedValueOnce(aRegler()).mockRejectedValue(new Error("réseau"));
     const r = render(Page);
 
     await fireEvent.click(await r.findByTestId("invoice-reassign-project-button"));
@@ -643,6 +651,7 @@ describe("fiche facture — changer le compte analytique, puis régler", () => {
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1));
     expect((settleMock.mock.calls[0][1] as { version: number }).version).toBe(4);
-    expect(getInvoiceMock).toHaveBeenCalledTimes(1);
+    // Chargement, puis une relecture (en échec) après chacun des deux gestes (D35).
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(3));
   });
 });

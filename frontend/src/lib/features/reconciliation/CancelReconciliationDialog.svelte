@@ -36,7 +36,7 @@
 		reconciliationCancelMessage,
 	} from './reconciliation-cancel';
 	import type { GroupedPieceRef } from './reconciliation.types';
-	import { displayDue, parseUnits } from './group-settlement';
+	import { displayDue, formatUnits, parseUnits } from './group-settlement';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { gapSenseLabel } from './gap-label';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
@@ -137,6 +137,14 @@
 	const groupedInvoices = $derived(
 		view?.kind === 'grouped_settlement' ? (view.groupedInvoices ?? []) : [],
 	);
+
+	/** Story 67-1b (#401, AC 7) — la part de frais d'une facture du groupe ; absente : zéro. */
+	function feeUnits(raw: string | undefined): bigint {
+		return parseUnits(raw ?? null) ?? 0n;
+	}
+
+	/** Story 67-1b — le total des frais de rappel encaissés par le groupe. */
+	const groupFees = $derived(groupedInvoices.reduce((s, g) => s + feeUnits(g.feeAmount), 0n));
 
 	/**
 	 * Story 43-3 — l'écart du groupe et son compte, tels que le serveur les rend (`gap`,
@@ -302,11 +310,29 @@
 				<!-- Story 43-3 (#823, AC5) — les N factures que l'annulation rouvrira, montant brut. -->
 				<ul class="list-disc pl-6 text-sm" data-testid="reconciliation-cancel-group-invoices">
 					{#each groupedInvoices as g (`${g.kind}-${g.id}`)}
+						{@const fee = feeUnits(g.feeAmount)}
 						<li data-testid="reconciliation-cancel-group-invoice" data-invoice-id={g.id}>
 							{pieceLabel(g)} — {displayDue(g.amount)}
+							{#if fee > 0n}
+								<!-- Story 67-1b (#401, AC 7) : la part de frais de rappel encaissée. -->
+								<span data-testid="reconciliation-cancel-group-invoice-fee">
+									{i18nMsg('reconciliation-cancel-group-invoice-fee', '(dont frais de rappel : { $fee })', {
+										fee: formatUnits(fee),
+									})}
+								</span>
+							{/if}
 						</li>
 					{/each}
 				</ul>
+				{#if groupFees > 0n}
+					<p class="text-sm" data-testid="reconciliation-cancel-group-fees">
+						{i18nMsg(
+							'reconciliation-cancel-confirm-group-fees',
+							'L’encaissement des frais de rappel par ce règlement ({ $fees }) est défait avec l’écriture : ces frais redeviennent non encaissés.',
+							{ fees: formatUnits(groupFees) },
+						)}
+					</p>
+				{/if}
 			{/if}
 			{#if groupGapText}
 				<!-- Story 56-3 (AC-1, R7) — le compte de l'écart ouvre le grand livre de l'exercice de

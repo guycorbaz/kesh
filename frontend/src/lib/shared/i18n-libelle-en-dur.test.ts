@@ -539,7 +539,16 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **179** (story 76-1, #1818, 2026-12-03) : 178 + 1 (la fonction exportée `userRoleLabel` de `shared/utils/role-label.ts`, dont le nom
 // finit en `Label` ; `ROLE_OPTIONS` n'est pas retenue : la garde ne prend que les suffixes `Label`, `Text` ou `Display`) ; `conforme` **158**, `ecartee` **21**, relevés par la garde.
 // **182** (fusion de l'Epic 76 dans release/2026-12-04, 2026-12-03) : 181 + 1 (Epic 76 : 178 → 179, `userRoleLabel`) ; `conforme` **161**, `ecartee` **21**, à confirmer par la garde.
-const CANDIDATES_ATTENDUES = 182;
+// **177 → 179** (Story 67-1b, #401) : deux déclarations neuves, classées conformes par la garde ; `conforme`
+// **155 → 157**, `ecartee` **22**, relevés par la garde (« expected 179 to be 177 »,
+// `kesh-gate-logs/e67/67-1b/vitest-1.log`).
+// **180** (D36, 2026-12-02) : 179 + 1 (déclaration neuve de `ReminderSendDialog.svelte`, classée conforme) ;
+// `conforme` **158**, `ecartee` **22**, relevés par la garde (« expected 180 to be 179 »).
+// **181** (fusion de la 67-1b dans epic/67-ecritures-justes-suite, 2026-12-04) : 178 (main 0.23.0) + 3 (Story 67-1b et D36,
+// 177 → 180) ; `conforme` **160** (157 + 3), `ecartee` **21**.
+// **185** (fusion de l'Epic 67 dans release/2026-12-05, 2026-12-04) : 182 (main, v0.23.1) + 3 (Epic 67 : 178 → 181) ;
+// `conforme` **164** (161 + 3), `ecartee` **21**, à confirmer par la garde.
+const CANDIDATES_ATTENDUES = 185;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1056,7 +1065,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 161 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 164 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

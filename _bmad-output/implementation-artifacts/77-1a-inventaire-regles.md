@@ -52,15 +52,16 @@ omettait (règle du Project Lead du 2026-12-01).
 | 22 | Les modèles d'e-mail | R244-R253 |
 | 23 | La langue et la civilité du contact | R254-R257 |
 | 24 | L'échéancier | R258-R264 |
-| 25 | Enregistrer un règlement (`sec:reglement-client`) | R265-R283, R421 |
+| 25 | Enregistrer un règlement (`sec:reglement-client`) | R265-R283, R421, R423-R425 |
 | 26 | Un règlement refusé ou incertain | R284-R290 |
 | 27 | Solder le reste | R291-R304, R422 |
 | 28 | Annuler un règlement ou un solde | R305-R320 |
 | 29 | Le lettrage d'une facture soldée | R321-R333 |
-| 30 | Rappeler les débiteurs (`sec:relances-user`) | R334-R346 |
-| 31 | Ce que réclame un rappel | R347-R360 |
+| 30 | Rappeler les débiteurs (`sec:relances-user`) | R334-R346, R426-R429 |
+| 31 | Ce que réclame un rappel | R347-R357, R360 (R358-R359 retirées à la fusion de l'Epic 67) |
 | 32 | Suspendre les rappels d'une facture | R361-R364 |
-| 33 | L'historique des rappels | R365-R367 |
+| 33 | L'historique des rappels (`sec:historique-rappels`) | R365-R367, R430-R434 |
+| 33a | Les frais de rappel dans les livres (`sec:frais-de-rappel`) | R435-R446 |
 | 34 | L'avoir (`sec:avoirs`) | R368-R382, R391 |
 | 35 | Un avoir refusé pour un compte archivé (`sec:avoir-compte-archive`, revue P1, M11) | R383-R390 |
 | 36 | Supprimer un brouillon | R392-R397 |
@@ -624,3 +625,25 @@ nomme son motif. » devient la dernière puce de la § 37, rattachée au tableau
   R265-R283 ; 2067-2098 → R291-R304, R310-R311 ; 2100-2140 → R305-R320 ; 2142-2172 → R321-R333 ; 2175-2187 →
   R334-R346 ; 2189-2201 → R347-R360 ; 2203-2209 → R361-R367 ; 2211-2266 → R368-R391 ; 2268-2283 → R392-R397 ;
   2285-2349 → R398-R415).
+
+## Report de la 67-1b (#401) dans le chapitre réécrit — fusion de l'Epic 67 dans release/2026-12-05 (2026-12-04)
+
+La 67-1b (frais de rappel, l'écran) avait écrit ses règles dans l'ancienne rédaction du chapitre ; la v0.23.1 a
+publié la réécriture. À la fusion, ses règles sont reportées dans la nouvelle forme (concept, mise en œuvre, règles),
+sans « depuis la version », et contrôlées par `scripts/langage-clair.py` (`structure`, `mesure`, `glossaire` :
+aucun écart). Source : le diff de l'epic sur `user-manual.tex` (`kesh-gate-logs/rel1205/e67-user-manual.diff`).
+
+| Règle | Énoncé court | Section |
+|---|---|---|
+| R250 | `{reminderFee}` : frais du seul **rappel** envoyé (était « niveau ») | 22 |
+| R251 | `{totalDue}` : reste dû + frais **non encaissés**, montant de la QR | 22 |
+| R352 | la QR du rappel porte le reste dû + frais non encaissés (était « jamais dans la QR ») | 31 |
+| R353 | le rapprochement propose aussi le reste dû + frais, au centime | 31 |
+| R358, R359 | **retirées** : « Kesh ne comptabilise pas les frais de rappel », devenu faux | 31 |
+| R270 | refus au-delà du reste dû **plus les frais non encaissés** | 25 |
+| R423-R425 | règlement : frais affichés et encaissés, avis sans compte, refus sans compte utilisable | 25 |
+| R426-R429 | rappels : date d'un rappel manuel (D29), champ « Frais de ce rappel », texte retouché (D36) | 30 |
+| R430-R434 | annuler un rappel (D30) : Administrateur, sans écriture, rappel précédent refait foi, refus si frais encaissés, note | 33 |
+| R435-R446 | frais dans les livres (D27, D28, D31, D34) : à l'encaissement, cumul, réémission, TVA, fiche | 33a |
+
+Marqueurs distincts du chapitre après report : **443** (421 + 24 − 2).

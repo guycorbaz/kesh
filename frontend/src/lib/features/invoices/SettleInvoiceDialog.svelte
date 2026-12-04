@@ -26,10 +26,12 @@
 	import { bankAccountOptionLabel } from '$lib/features/bank-accounts/format';
 	import { withoutCreditCards } from '$lib/features/bank-accounts/credit-card';
 	import { withoutProviders } from '$lib/features/bank-accounts/provider';
-	import { dueToCentime } from './invoice-helpers';
+	import { dueToCentime, formatExactAmount } from './invoice-helpers';
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { todayLocal } from '$lib/shared/utils/local-date';
+	import { feeAccountLabel } from '$lib/features/dunning/fee-income-account';
+	import FeeAccountMissingNotice from '$lib/features/dunning/FeeAccountMissingNotice.svelte';
 	import {
 		accountIdsWithRole,
 		bankAccountsNotLinkedTo,
@@ -51,6 +53,20 @@
 		invoiceDate: string;
 		/** Résiduel, qui pré-remplit le montant. `null` = non calculé. */
 		amountDue: string | null;
+		/**
+		 * Story 67-1b (#401, AC 1) — les frais de rappel non encaissés, tels que le
+		 * détail de la facture les rend (`unpaidReminderFees`) ; absent ou `null` vaut
+		 * `0.00`. Ils élargissent la borne du montant : `reste dû au centime + frais`.
+		 */
+		unpaidReminderFees?: string | null;
+		/**
+		 * Story 67-1b (D32) — le compte de produit des frais désigné aux réglages des
+		 * rappels : `null` = aucun ; `undefined` = réglages non lus (aucun avis, le
+		 * serveur tranche).
+		 */
+		feeIncomeAccountId?: number | null;
+		/** Story 67-1b (D32) — l'avertissement offre le lien des réglages à l'Administrateur. */
+		isAdmin?: boolean;
 		accounts: AccountResponse[];
 		bankAccounts: BankAccountSummary[];
 		submitting?: boolean;
@@ -63,12 +79,29 @@
 		onOpenChange,
 		invoiceDate,
 		amountDue,
+		unpaidReminderFees = null,
+		feeIncomeAccountId = undefined,
+		isAdmin = false,
 		accounts,
 		bankAccounts,
 		submitting = false,
 		errorMsg = '',
 		onConfirm,
 	}: Props = $props();
+
+	/**
+	 * Story 67-1b (AC 1) — les frais non encaissés, au centime, lus sur la valeur du
+	 * serveur (jamais recalculés) ; absents, `null` ou illisibles : zéro.
+	 */
+	let unpaidFees = $derived.by(() => {
+		if (unpaidReminderFees === null || unpaidReminderFees === undefined) return new Big(0);
+		try {
+			const f = new Big(unpaidReminderFees);
+			return f.gt(0) ? f : new Big(0);
+		} catch {
+			return new Big(0);
+		}
+	});
 
 	/** Nombre de décimales significatives d'un montant saisi ; `Infinity` si illisible. */
 	function centimesDigits(raw: string): number {
@@ -207,8 +240,10 @@
 		// comparer au brut (10.0050) refusait le 10.01 proposé. Avec deux
 		// décimales au plus, « saisie > reste arrondi » est exactement la règle à
 		// double borne du serveur (`classify_payment`). Story 36-18a (V2-2) : sur la
-		// valeur lue (`new Big("1'250")` lèverait).
-		if (amountDue !== null && r.value.gt(dueToCentime(amountDue))) {
+		// valeur lue (`new Big("1'250")` lèverait). Story 67-1b (AC 1, D9) : la borne
+		// gagne les frais de rappel non encaissés ; l'excédent au-delà du reste dû va
+		// au produit des frais.
+		if (amountDue !== null && r.value.gt(dueToCentime(amountDue).plus(unpaidFees))) {
 			return i18nMsg(
 				'invoice-error-amount-over-due',
 				'Le montant dépasse ce qui reste dû sur cette facture',
@@ -222,6 +257,21 @@
 		}
 		return '';
 	});
+
+	/**
+	 * Story 67-1b (AC 1) — la part du montant saisi portée au produit des frais de
+	 * rappel : `montant − reste dû au centime`, seulement quand le montant lu dépasse
+	 * le reste dû (et reste dans la borne). `null` sinon : rien n'est dit des frais.
+	 */
+	let feePart = $derived.by(() => {
+		if (amountDue === null || reading.kind !== 'clear') return null;
+		const due = dueToCentime(amountDue);
+		if (!reading.value.gt(due) || reading.value.gt(due.plus(unpaidFees))) return null;
+		return reading.value.minus(due);
+	});
+
+	/** Story 67-1b (D32) — l'avis du compte non désigné, avant le clic. */
+	let showFeeAccountWarning = $derived(feePart !== null && feeIncomeAccountId === null);
 
 	/** Story 36-18a (V1-6) — le bandeau dit-il le refus du montant ? */
 	let amountErrorShown = $derived(
@@ -256,6 +306,20 @@
 				'Le règlement produit son écriture comptable, quel que soit le mode.',
 			)}
 		</p>
+		{#if unpaidFees.gt(0)}
+			<!-- Story 67-1b (AC 8 b) : les frais non encaissés, à côté du reste dû. -->
+			<p class="text-sm" data-testid="settle-unpaid-fees">
+				{i18nMsg(
+					'invoices-settle-unpaid-fees',
+					'Reste dû : { $amountDue } ; frais de rappel non encaissés : { $fees }. Un montant au-delà du reste dû, jusqu’à ces frais, va au produit des frais de rappel.',
+					{
+						amountDue:
+							amountDue !== null ? formatExactAmount(dueToCentime(amountDue).toFixed(2)) : '—',
+						fees: formatExactAmount(unpaidFees.toFixed(2)),
+					},
+				)}
+			</p>
+		{/if}
 
 		<div class="mt-2">
 			<label class="mb-1 block text-xs text-text-muted" for="settle-type">
@@ -344,6 +408,29 @@
 				<Input id="settle-date" type="date" bind:value={settledOn} min={invoiceDate} />
 			</div>
 		</div>
+
+		{#if feePart !== null}
+			<!-- Story 67-1b (AC 1) : la part portée au produit des frais et le compte qui la reçoit. -->
+			<p class="text-sm" data-testid="settle-fee-part">
+				{#if typeof feeIncomeAccountId === 'number'}
+					{i18nMsg(
+						'invoices-settle-fee-part-account',
+						'Dont { $fee } de frais de rappel, portés au compte { $account }.',
+						{
+							fee: formatExactAmount(feePart.toFixed(2)),
+							account: feeAccountLabel(accounts, feeIncomeAccountId),
+						},
+					)}
+				{:else}
+					{i18nMsg('invoices-settle-fee-part', 'Dont { $fee } de frais de rappel.', {
+						fee: formatExactAmount(feePart.toFixed(2)),
+					})}
+				{/if}
+			</p>
+			{#if showFeeAccountWarning}
+				<FeeAccountMissingNotice {isAdmin} testid="settle-fee-account-missing" />
+			{/if}
+		{/if}
 
 		{#if clientError}
 			<div

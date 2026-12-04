@@ -17,3 +17,8 @@ export {
 	getDunningSettings,
 	updateDunningSettings,
 } from './dunning.api';
+export {
+	eligibleFeeIncomeAccounts,
+	feeAccountLabel,
+	feeAccountMissing,
+} from './fee-income-account';

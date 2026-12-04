@@ -3094,6 +3094,117 @@ async fn full_import_without_minimum_amount_column_leaves_no_threshold(pool: MyS
     );
 }
 
+/// Montage brut : un exercice, une écriture, une facture validée et un règlement de
+/// 40.00 en compte interne (`fee_amount` à sa valeur par défaut). Partagé par les
+/// tests d'import d'une sauvegarde antérieure à une colonne de `invoice_settlements`.
+async fn seed_raw_settlement(pool: &MySqlPool, company_id: i64) {
+    let fy = sqlx::query(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date) \
+         VALUES (?, 'Exercice 2026', '2026-01-01', '2026-12-31')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .expect("exercice")
+    .last_insert_id() as i64;
+    let entry = sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, journal, description) \
+         VALUES (?, ?, 1, '2026-06-15', 'OD', 'Règlement de montage')",
+    )
+    .bind(company_id)
+    .bind(fy)
+    .execute(pool)
+    .await
+    .expect("écriture")
+    .last_insert_id() as i64;
+    let account = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, '1000', 'Caisse', 'Asset')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .expect("compte")
+    .last_insert_id() as i64;
+    let contact = sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client) \
+         VALUES (?, 'Personne', 'Client solde', TRUE)",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .expect("contact")
+    .last_insert_id() as i64;
+    let invoice = sqlx::query(
+        "INSERT INTO invoices (company_id, contact_id, status, date, total_amount, journal_entry_id) \
+         VALUES (?, ?, 'validated', '2026-06-01', 100.00, ?)",
+    )
+    .bind(company_id)
+    .bind(contact)
+    .bind(entry)
+    .execute(pool)
+    .await
+    .expect("facture")
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO invoice_settlements (company_id, invoice_id, journal_entry_id, amount, \
+         settled_on, settlement_type, settlement_account_id) \
+         VALUES (?, ?, ?, 40.00, '2026-06-15', 'internal_account', ?)",
+    )
+    .bind(company_id)
+    .bind(invoice)
+    .bind(entry)
+    .bind(account)
+    .execute(pool)
+    .await
+    .expect("règlement");
+}
+
+/// Story 67-1a (AC 12) — une sauvegarde 0.22.0, sans les deux colonnes des frais
+/// de rappel (`company_dunning_settings.fee_income_account_id`,
+/// `invoice_settlements.fee_amount`), s'importe : le compte de produit reste non
+/// désigné, la part de frais des règlements vaut 0 (valeur par défaut — revue P1,
+/// LOW 4 : la sauvegarde porte un règlement, la valeur est lue).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sauvegarde_0_22_0_sans_colonnes_frais(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "frais_absents").await;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(ctx.company_id)
+        .execute(&pool)
+        .await
+        .expect("réglages de rappel");
+    seed_raw_settlement(&pool, ctx.company_id).await;
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, data) = unzip(&backup);
+    strip_column(
+        &mut manifest,
+        "company_dunning_settings",
+        "fee_income_account_id",
+    );
+    strip_column(&mut manifest, "invoice_settlements", "fee_amount");
+    import_ok(&app, &ctx.jwt, &manifest, &data).await;
+    let designes: Vec<Option<i64>> =
+        sqlx::query_scalar("SELECT fee_income_account_id FROM company_dunning_settings")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(
+        !designes.is_empty() && designes.iter().all(Option::is_none),
+        "{designes:?}"
+    );
+    let parts: Vec<rust_decimal::Decimal> =
+        sqlx::query_scalar("SELECT fee_amount FROM invoice_settlements")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        parts,
+        vec![rust_decimal::Decimal::ZERO],
+        "le règlement restauré porte 0 de frais"
+    );
+}
+
 /// **Story 25-4-d2a (#384) — un backup antérieur au solde du reste reste
 /// importable, et ses règlements arrivent sans nature ni ventilation.**
 ///
@@ -3106,68 +3217,7 @@ async fn full_import_without_minimum_amount_column_leaves_no_threshold(pool: MyS
 async fn full_import_without_write_off_columns_keeps_the_settlements(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
     let ctx = seed_admin(&pool, "solde_absent").await;
-    // Montage brut : un exercice, une écriture, une facture validée et un
-    // règlement en compte interne.
-    let fy = sqlx::query(
-        "INSERT INTO fiscal_years (company_id, name, start_date, end_date) \
-         VALUES (?, 'Exercice 2026', '2026-01-01', '2026-12-31')",
-    )
-    .bind(ctx.company_id)
-    .execute(&pool)
-    .await
-    .expect("exercice")
-    .last_insert_id() as i64;
-    let entry = sqlx::query(
-        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, journal, description) \
-         VALUES (?, ?, 1, '2026-06-15', 'OD', 'Règlement de montage')",
-    )
-    .bind(ctx.company_id)
-    .bind(fy)
-    .execute(&pool)
-    .await
-    .expect("écriture")
-    .last_insert_id() as i64;
-    let account = sqlx::query(
-        "INSERT INTO accounts (company_id, number, name, account_type) \
-         VALUES (?, '1000', 'Caisse', 'Asset')",
-    )
-    .bind(ctx.company_id)
-    .execute(&pool)
-    .await
-    .expect("compte")
-    .last_insert_id() as i64;
-    let contact = sqlx::query(
-        "INSERT INTO contacts (company_id, contact_type, name, is_client) \
-         VALUES (?, 'Personne', 'Client solde', TRUE)",
-    )
-    .bind(ctx.company_id)
-    .execute(&pool)
-    .await
-    .expect("contact")
-    .last_insert_id() as i64;
-    let invoice = sqlx::query(
-        "INSERT INTO invoices (company_id, contact_id, status, date, total_amount, journal_entry_id) \
-         VALUES (?, ?, 'validated', '2026-06-01', 100.00, ?)",
-    )
-    .bind(ctx.company_id)
-    .bind(contact)
-    .bind(entry)
-    .execute(&pool)
-    .await
-    .expect("facture")
-    .last_insert_id() as i64;
-    sqlx::query(
-        "INSERT INTO invoice_settlements (company_id, invoice_id, journal_entry_id, amount, \
-         settled_on, settlement_type, settlement_account_id) \
-         VALUES (?, ?, ?, 40.00, '2026-06-15', 'internal_account', ?)",
-    )
-    .bind(ctx.company_id)
-    .bind(invoice)
-    .bind(entry)
-    .bind(account)
-    .execute(&pool)
-    .await
-    .expect("règlement");
+    seed_raw_settlement(&pool, ctx.company_id).await;
 
     let backup = export_backup(&app, &ctx.jwt).await;
     let (mut manifest, data) = unzip(&backup);

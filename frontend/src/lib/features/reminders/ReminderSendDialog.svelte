@@ -17,8 +17,11 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import Big from 'big.js';
+	import { untrack } from 'svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import type { ReminderPreviewResponse } from './reminders.types';
+	import { readReminderFee, reminderFeeMessage } from './reminder-fee';
 
 	type Props = {
 		open: boolean;
@@ -34,7 +37,17 @@
 		submitting?: boolean;
 		errorMsg?: string;
 		onLevelChange: (level: number) => void;
-		onConfirm: (levelNumber: number, subject: string, body: string) => void;
+		/**
+		 * Story 67-1b (#401, AC 4) — des frais valides, différents de ceux de l'aperçu :
+		 * le parent relit l'aperçu à ce `feeAmount` (la plus récente relecture fait foi).
+		 */
+		onFeeChange?: (level: number, feeAmount: string) => void;
+		onConfirm: (
+			levelNumber: number,
+			subject: string,
+			body: string,
+			feeAmount: string | undefined,
+		) => void;
 	};
 
 	let {
@@ -47,6 +60,7 @@
 		submitting = false,
 		errorMsg = '',
 		onLevelChange,
+		onFeeChange,
 		onConfirm,
 	}: Props = $props();
 
@@ -55,15 +69,90 @@
 
 	let subject = $state('');
 	let body = $state('');
+	/** Story 67-1b (AC 4) — la saisie du champ « Frais de ce rappel ». */
+	let fee = $state('');
+	/** Le niveau pour lequel `fee` a été prérempli ; `null` = à préremplir. */
+	let feeLevel = $state<number | null>(null);
 
-	// Re-hydrate depuis l'aperçu à chaque (ré)ouverture ET à chaque changement de
-	// niveau (l'aperçu change) — pas de brouillon conservé.
+	/** Les textes du dernier aperçu reçu : ce qui n'en diffère pas n'a pas été retouché. */
+	let hydratedSubject = '';
+	let hydratedBody = '';
+	/** Les frais du dernier aperçu reçu : un aperçu à d'autres frais les change. */
+	let hydratedFee: string | null = null;
+	/**
+	 * D36 (#401) — le texte retouché dit-il encore les frais du QR ? `ok` : rien à dire ;
+	 * `stale` : les frais ont changé après une retouche, *Envoyer* est retenu ; `confirmed` :
+	 * l'utilisateur a corrigé les montants. Un nouveau changement des frais réarme `stale`.
+	 */
+	let textState = $state<'ok' | 'stale' | 'confirmed'>('ok');
+
+	// Re-hydrate depuis l'aperçu à chaque (ré)ouverture, à chaque changement de niveau, et
+	// à chaque relecture pour le texte que l'utilisateur n'a pas retouché. Une relecture
+	// des frais (même niveau) ne remplace jamais l'objet ou le corps qu'il a modifiés :
+	// seuls les frais et les montants de l'aperçu changent, et la fenêtre le signale (D36).
+	// Le champ « frais » revient aux frais du niveau à l'ouverture et au changement de niveau.
 	$effect(() => {
-		if (open && preview) {
-			subject = preview.subject;
-			body = preview.body;
+		if (!open) {
+			feeLevel = null;
+			return;
+		}
+		if (preview) {
+			const newLevel = untrack(() => feeLevel) !== preview.level;
+			const subjectTouched = untrack(() => subject) !== hydratedSubject;
+			const bodyTouched = untrack(() => body) !== hydratedBody;
+			if (newLevel) {
+				textState = 'ok';
+			} else if (
+				(subjectTouched || bodyTouched) &&
+				(preview.feeAmount ?? null) !== hydratedFee
+			) {
+				textState = 'stale';
+			}
+			if (newLevel || !subjectTouched) subject = preview.subject;
+			if (newLevel || !bodyTouched) body = preview.body;
+			hydratedSubject = preview.subject;
+			hydratedBody = preview.body;
+			hydratedFee = preview.feeAmount ?? null;
+			if (newLevel) {
+				fee = preview.levelFee ?? preview.feeAmount ?? '';
+				feeLevel = preview.level;
+			}
 		}
 	});
+
+	/** Story 67-1b — le champ n'existe que si le serveur dit les frais du niveau. */
+	let levelFee = $derived(preview?.levelFee ?? null);
+	let feeReading = $derived(levelFee === null ? null : readReminderFee(fee, levelFee));
+	let feeError = $derived(
+		levelFee === null || feeReading === null ? '' : reminderFeeMessage(feeReading, levelFee),
+	);
+	/**
+	 * L'aperçu affiché est-il celui du champ ? Tant qu'il ne l'est pas, *Envoyer* est
+	 * retenu : les `expected*` envoyés seraient ceux d'un autre `feeAmount` (409).
+	 */
+	let previewMatchesFee = $derived.by(() => {
+		if (feeReading === null) return true;
+		if (feeReading.kind !== 'ok') return false;
+		try {
+			return new Big(preview?.feeAmount ?? 'x').eq(feeReading.value);
+		} catch {
+			return false;
+		}
+	});
+
+	/**
+	 * Toute saisie valide relit l'aperçu, même égale à celui qu'on affiche : une relecture
+	 * précédente peut encore être en vol, et seule une nouvelle requête la rend périmée
+	 * (la page ne garde que la plus récente). Une saisie hors bornes n'appelle pas le
+	 * serveur. Lue sur la valeur de l'événement (l'ordre entre `bind:value` et `oninput`
+	 * n'est pas garanti).
+	 */
+	function handleFeeInput(e: Event) {
+		if (!preview || levelFee === null) return;
+		const r = readReminderFee((e.target as HTMLInputElement).value, levelFee);
+		if (r.kind !== 'ok') return;
+		onFeeChange?.(preview.level, r.payload);
+	}
 
 	const levelOptions = $derived(Array.from({ length: Math.max(1, maxLevel) }, (_, i) => i + 1));
 
@@ -82,9 +171,24 @@
 		onLevelChange(lvl);
 	}
 
+	/** Story 67-1b — tout ce qui retient *Envoyer* du côté des frais. */
+	let feeBlocks = $derived(!!feeError || !previewMatchesFee || textState === 'stale');
+
+	/** D36 — reprend l'objet et le corps de l'aperçu courant ; les retouches sont perdues. */
+	function regenerateText() {
+		if (!preview) return;
+		subject = preview.subject;
+		body = preview.body;
+		hydratedSubject = preview.subject;
+		hydratedBody = preview.body;
+		textState = 'ok';
+	}
+
 	function handleConfirm() {
-		if (submitting || previewLoading || recipientMissing || clientError) return;
-		onConfirm(preview?.level ?? maxLevel, subject.trim(), body.trim());
+		if (submitting || previewLoading || recipientMissing || clientError || feeBlocks) return;
+		// Story 67-1b : `feeAmount` toujours explicite quand le champ existe.
+		const feeAmount = feeReading?.kind === 'ok' ? feeReading.payload : undefined;
+		onConfirm(preview?.level ?? maxLevel, subject.trim(), body.trim(), feeAmount);
 	}
 </script>
 
@@ -113,6 +217,37 @@
 					{/each}
 				</select>
 			</div>
+			{#if levelFee !== null}
+				<!-- Story 67-1b (#401, AC 4) : les frais de ce rappel, de 0 aux frais du niveau. -->
+				<div>
+					<label class="mb-1 block text-xs text-text-muted" for="{uid}-fee">
+						{i18nMsg('reminders-fee-label', 'Frais de ce rappel (CHF)')}
+					</label>
+					<Input
+						id="{uid}-fee"
+						type="text"
+						inputmode="decimal"
+						class={feeError ? 'w-32 border-destructive' : 'w-32'}
+						bind:value={fee}
+						oninput={handleFeeInput}
+						disabled={submitting}
+						aria-invalid={!!feeError}
+						data-testid="reminder-send-fee"
+					/>
+					<p class="mt-1 text-xs text-text-muted" data-testid="reminder-send-fee-help">
+						{i18nMsg(
+							'reminders-fee-help',
+							'De 0 aux frais du niveau ({ $max }). Modifier les frais met à jour la QR-facture et les montants de l’aperçu ; un objet ou un texte que vous avez retouchés sont conservés, et vous devez alors régénérer le texte ou confirmer que ses montants sont corrects avant d’envoyer.',
+							{ max: levelFee },
+						)}
+					</p>
+					{#if feeError}
+						<p class="mt-1 text-xs text-error" role="alert" data-testid="reminder-send-fee-error">
+							{feeError}
+						</p>
+					{/if}
+				</div>
+			{/if}
 			<div>
 				<div class="mb-1 text-xs text-text-muted">
 					{i18nMsg('reminders-send-to-label', 'Destinataire')}
@@ -151,6 +286,39 @@
 				></textarea>
 			</div>
 		</div>
+		{#if textState === 'stale'}
+			<!-- D36 (#401) : le QR suit les frais, le texte retouché peut ne plus les dire. -->
+			<div
+				class="rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+				role="alert"
+				data-testid="reminder-send-text-stale"
+			>
+				<p>
+					{i18nMsg(
+						'reminders-text-stale',
+						'Les montants écrits dans votre texte ne correspondent plus aux frais.',
+					)}
+				</p>
+				<div class="mt-2 flex flex-wrap gap-2">
+					<Button
+						variant="outline"
+						onclick={regenerateText}
+						disabled={submitting || previewLoading}
+						data-testid="reminder-send-text-regenerate"
+					>
+						{i18nMsg('reminders-text-regenerate', 'Régénérer le texte')}
+					</Button>
+					<Button
+						variant="outline"
+						onclick={() => (textState = 'confirmed')}
+						disabled={submitting}
+						data-testid="reminder-send-text-confirm"
+					>
+						{i18nMsg('reminders-text-confirmed', 'J’ai corrigé les montants du texte')}
+					</Button>
+				</div>
+			</div>
+		{/if}
 		{#if clientError}
 			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
 				{clientError}
@@ -166,7 +334,7 @@
 			</Button>
 			<Button
 				onclick={handleConfirm}
-				disabled={submitting || previewLoading || recipientMissing || !!clientError}
+				disabled={submitting || previewLoading || recipientMissing || !!clientError || feeBlocks}
 				data-testid="reminder-send-confirm"
 			>
 				{submitting
