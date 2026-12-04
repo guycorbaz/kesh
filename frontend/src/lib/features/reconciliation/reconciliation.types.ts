@@ -72,12 +72,20 @@ export interface ProposalNotice {
  *   la Story 34-11b, l'écriture d'un virement déjà rapprochée de l'autre côté ;
  * - `matchedElsewhereCount` : **parmi** ces candidates (`≤ entryCount`), celles déjà rapprochées —
  *   forcément d'une transaction de sens contraire d'un autre compte bancaire : l'écriture d'un
- *   virement dont la transaction est le second côté probable (Story 34-11b, AC-10).
+ *   virement dont la transaction est le second côté probable (Story 34-11b, AC-10) ;
+ * - `providerPostedCount` (Story 74-2, #1596, D5) : **parmi** ces dernières
+ *   (`≤ matchedElsewhereCount`), celles rapprochées d'une transaction d'un compte de
+ *   **prestataire** (PayPal, Stripe, Wise) — l'écriture d'un versement passée par la revue de son
+ *   prestataire. `> 0` si et seulement si le serveur **refuse** les gestes qui passeraient une
+ *   écriture sur la transaction (écriture manuelle, éclatement, acceptation de tout genre,
+ *   règlement groupé : `RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`) ; le rattachement reste ouvert.
+ *   Les trois autres nombres ne font demander qu'une confirmation : rien n'y est refusé.
  */
 export interface AlreadyBooked {
 	settlementCount: number;
 	entryCount: number;
 	matchedElsewhereCount: number;
+	providerPostedCount: number;
 }
 
 export interface ReconciliationProposal {

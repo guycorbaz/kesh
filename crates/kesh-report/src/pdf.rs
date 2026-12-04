@@ -217,6 +217,11 @@ pub struct SectionLabels {
     /// « (solde propre) » — suffixe de la ligne du solde propre d'un groupe
     /// qui porte des écritures.
     pub grouped_own_suffix: String,
+    /// « (comptes seuls) » — suffixe d'une ligne qui porte le montant d'un
+    /// groupe dans la section Capitaux propres du bilan (Story 74-3, #1827) :
+    /// ce montant ne somme que les comptes, les lignes calculées s'ajoutant
+    /// après lui jusqu'au total des capitaux propres.
+    pub grouped_accounts_only_suffix: String,
 }
 
 impl SectionLabels {
@@ -285,6 +290,7 @@ impl SectionLabels {
             grouped_manual_detail: "détail ajusté à la main".into(),
             grouped_subtotal_prefix: "Total".into(),
             grouped_own_suffix: "(solde propre)".into(),
+            grouped_accounts_only_suffix: crate::groupes::SUFFIXE_COMPTES_SEULS.into(),
         }
     }
 
@@ -918,7 +924,8 @@ pub fn render_balance_sheet_pdf(
 /// [`render_balance_sheet_pdf`], à l'identique (AC-2). En-tête, totaux, lignes
 /// calculées et équation sont ceux du rendu à plat ; seuls les montants sont
 /// arrondis au centime avant d'être écrits ([`format_swiss_amount`],
-/// AC-6).
+/// AC-6). Dans la section Capitaux propres, une ligne qui porte le montant
+/// d'un groupe se lit « … (comptes seuls) » (Story 74-3).
 pub fn render_grouped_balance_sheet_pdf(
     report: &AvecGroupes<BalanceSheet, SectionsBilan>,
     ctx: &PdfContext,
@@ -968,7 +975,7 @@ fn rendre_bilan_pdf(
             .assets
             .iter()
             .for_each(|ab| draw_account_row(&mut builder, ab)),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.assets, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.assets, g, false),
     }
     draw_totals_footer(
         &mut builder,
@@ -983,7 +990,7 @@ fn rendre_bilan_pdf(
             .liabilities
             .iter()
             .for_each(|ab| draw_account_row(&mut builder, ab)),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.liabilities, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.liabilities, g, false),
     }
     draw_totals_footer(
         &mut builder,
@@ -1000,7 +1007,7 @@ fn rendre_bilan_pdf(
     builder.write_line(&ctx.section_labels.equity, FONT_SIZE_PT, true, 0.0);
     match groupes {
         None => draw_equity_by_role(&mut builder, ctx, &bs.equity),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.equity, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.equity, g, true),
     }
     // « Résultat reporté (calculé) » omise à zéro (`shows_retained_earnings_line`,
     // correctif fix-bilan-resultat-reporte) ; « Résultat de l'exercice » toujours.
@@ -1147,7 +1154,7 @@ fn rendre_resultat_pdf(
             .revenues
             .iter()
             .for_each(|ab| draw_account_row(&mut builder, ab)),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.revenues, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.revenues, g, false),
     }
     draw_totals_footer(
         &mut builder,
@@ -1162,7 +1169,7 @@ fn rendre_resultat_pdf(
             .expenses
             .iter()
             .for_each(|ab| draw_account_row(&mut builder, ab)),
-        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.expenses, g),
+        Some((g, s)) => draw_grouped_rows(&mut builder, ctx, &s.expenses, g, false),
     }
     draw_totals_footer(
         &mut builder,
@@ -1330,7 +1337,9 @@ fn any_foreign_grouped<'a>(lignes: impl IntoIterator<Item = &'a LigneRapport>) -
 struct LibelleGroupe {
     /// Numéro du compte (absent d'une ligne de sous-total).
     numero: Option<String>,
-    /// Le libellé : le nom, « Total <nom> » ou « <nom> (solde propre) ».
+    /// Le libellé : le nom, « Total <nom> » ou « <nom> (solde propre) » ;
+    /// dans la section Capitaux propres du bilan, le montant d'un groupe
+    /// suffixé « (comptes seuls) » (Story 74-3).
     texte: String,
     /// Gras : un groupe et son sous-total.
     gras: bool,
@@ -1355,6 +1364,12 @@ impl LibelleGroupe {
     ///   ([`truncate_keeping_suffix`]) ;
     /// - `Compte` comme un compte du rendu à plat.
     ///
+    /// `comptes_seuls` (Story 74-3, la seule section Capitaux propres du
+    /// bilan) : une ligne qui porte le montant d'un groupe
+    /// ([`LigneGroupeeAffichee::porte_montant_de_groupe`]) prend le suffixe
+    /// « (comptes seuls) », gardé entier à la troncature comme « (solde
+    /// propre) ».
+    ///
     /// Le texte est tronqué à la limite du `gabarit` ([`Gabarit::limite`]) ;
     /// une ligne sans numéro — un sous-total, ou un numéro vide — prend le
     /// départ et la longueur des lignes sans numéro du gabarit.
@@ -1363,6 +1378,7 @@ impl LibelleGroupe {
         position: PositionSousTotal,
         gabarit: Gabarit,
         labels: &SectionLabels,
+        comptes_seuls: bool,
     ) -> Self {
         let (numero, nom, depth) = (l.numero(), l.nom(), l.profondeur());
         let (numero, texte, suffixe, gras) = match l.genre() {
@@ -1380,6 +1396,11 @@ impl LibelleGroupe {
                 false,
             ),
             GenreLigne::Compte => (Some(numero), nom.to_string(), None, false),
+        };
+        let suffixe = if comptes_seuls && l.porte_montant_de_groupe(position) {
+            Some(labels.grouped_accounts_only_suffix.as_str())
+        } else {
+            suffixe
         };
         let numero = numero.filter(|n| !n.is_empty());
         let avec_numero = numero.is_some();
@@ -1434,11 +1455,16 @@ fn lignes_liees(l: &impl LigneGroupeeAffichee) -> f32 {
 /// Les lignes groupées d'une section du bilan ou du compte de résultat, dans
 /// l'ordre reçu (Story 46-3, AC-3) : libellé ([`LibelleGroupe`]), puis, si la
 /// ligne porte son montant, le solde en devise et le solde arrondis au centime.
+///
+/// `comptes_seuls` n'est vrai qu'à la section Capitaux propres du bilan
+/// (Story 74-3) : une ligne qui porte le montant d'un groupe y prend le suffixe
+/// « (comptes seuls) » ([`LibelleGroupe::de`]).
 fn draw_grouped_rows(
     builder: &mut PdfBuilder,
     ctx: &PdfContext,
     lignes: &[LigneRapport],
     g: &Grouping,
+    comptes_seuls: bool,
 ) {
     for ligne in lignes {
         let fx = ligne.devise();
@@ -1447,6 +1473,7 @@ fn draw_grouped_rows(
             g.subtotal_position,
             Gabarit::bilan(fx.is_some()),
             &ctx.section_labels,
+            comptes_seuls,
         );
         libelle.dessiner(builder, lignes_liees(ligne));
         if libelle.montant {
@@ -1732,7 +1759,7 @@ fn draw_tb_grouped_rows(
     g: &Grouping,
 ) {
     for ligne in lignes {
-        let libelle = LibelleGroupe::de(ligne, g.subtotal_position, Gabarit::BALANCE, l);
+        let libelle = LibelleGroupe::de(ligne, g.subtotal_position, Gabarit::BALANCE, l, false);
         let fx = ligne.devise().filter(|_| libelle.montant);
         // La seconde ligne en devise reste sur la page de sa ligne.
         let liees = if fx.is_some() {
@@ -3395,6 +3422,7 @@ mod tests {
                     PositionSousTotal::Titre,
                     gabarit,
                     &labels,
+                    false,
                 );
                 assert_eq!(propre.texte.chars().count(), limite, "{}", propre.texte);
                 if limite > "(solde propre)".len() + 1 {
@@ -3413,6 +3441,7 @@ mod tests {
                     PositionSousTotal::Titre,
                     gabarit,
                     &labels,
+                    false,
                 );
                 assert_eq!(compte.texte, truncate_with_ellipsis(nom, limite));
             }
@@ -4561,6 +4590,203 @@ mod tests {
                 "Total Actifs circulants 16.01",
                 "14 Immobilisations 300.00",
             ]
+        );
+    }
+
+    /// Les lignes de texte du PDF groupé du bilan à fonds propres groupés
+    /// (Story 74-3).
+    fn lignes_fonds_propres(
+        avec_dette: bool,
+        nom_28: &str,
+        o: &crate::groupes::OptionsGroupes,
+    ) -> Vec<String> {
+        let env = crate::essai_groupes::bilan_fonds_propres(avec_dette, nom_28, o);
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        crate::texte_pdf::lignes(&render_grouped_balance_sheet_pdf(&env, &ctx).unwrap())
+    }
+
+    /// Story 74-3 (#1827), AC-1, AC-5 — sous-totaux en pied : le sous-total du
+    /// groupe des fonds propres se lit « Total <nom> (comptes seuls) », le
+    /// titre ouvert reste nu ; les lignes calculées puis le vrai total suivent.
+    /// Les sous-totaux des Actifs et des Passifs restent « Total <nom> » (AC-4).
+    #[test]
+    fn bilan_groupe_fonds_propres_en_pied_comptes_seuls() {
+        let l = lignes_fonds_propres(
+            true,
+            "Capitaux propres",
+            &options(NiveauDetail::Tous, PositionSousTotal::Pied, &[], &[]),
+        );
+        assert_eq!(
+            entre(&l, "Capitaux propres", "Total capitaux propres"),
+            vec![
+                "28 Capitaux propres",
+                "2800 Capital social 100.00",
+                "2970 Report 10.00",
+                "Total Capitaux propres (comptes seuls) 110.00",
+                "Résultat reporté (calculé) 5.00",
+                "Résultat de l'exercice -3.00",
+            ]
+        );
+        assert!(
+            l.contains(&"Total capitaux propres 112.00".to_string()),
+            "{l:?}"
+        );
+        assert_eq!(
+            entre(&l, "Passifs", "Total passifs"),
+            vec!["20 Dettes", "2000 Fournisseurs 40.00", "Total Dettes 40.00"]
+        );
+        assert_eq!(
+            l.iter().filter(|x| x.contains("(comptes seuls)")).count(),
+            1,
+            "{l:?}"
+        );
+    }
+
+    /// Story 74-3, AC-2, AC-5 — sur le titre, ou groupe fermé : le titre du
+    /// groupe des fonds propres, qui porte le montant, se lit « <nom> (comptes
+    /// seuls) ».
+    #[test]
+    fn bilan_groupe_fonds_propres_sur_le_titre_et_ferme() {
+        for o in [
+            options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]),
+            options(NiveauDetail::Tous, PositionSousTotal::Pied, &[], &[28]),
+            options(NiveauDetail::Niveau(1), PositionSousTotal::Pied, &[], &[]),
+        ] {
+            let l = lignes_fonds_propres(true, "Capitaux propres", &o);
+            let section = entre(&l, "Capitaux propres", "Total capitaux propres");
+            assert_eq!(
+                section[0], "28 Capitaux propres (comptes seuls) 110.00",
+                "{o:?} : {section:?}"
+            );
+            assert!(
+                !l.iter()
+                    .any(|x| x.starts_with("Total Dettes (comptes seuls)")
+                        || x.starts_with("20 Dettes (comptes seuls)")),
+                "{l:?}"
+            );
+        }
+    }
+
+    /// Story 74-3, AC-3 — sans dette, `2 Passifs` n'est pas dissous et devient
+    /// la racine des fonds propres : son pied et celui de `28` (profondeur 2)
+    /// portent tous deux « (comptes seuls) ».
+    #[test]
+    fn bilan_groupe_fonds_propres_sans_dette_a_toute_profondeur() {
+        let l = lignes_fonds_propres(
+            false,
+            "Capitaux propres",
+            &options(NiveauDetail::Tous, PositionSousTotal::Pied, &[], &[]),
+        );
+        assert_eq!(
+            entre(&l, "Capitaux propres", "Total capitaux propres"),
+            vec![
+                "2 Passifs",
+                "28 Capitaux propres",
+                "2800 Capital social 100.00",
+                "2970 Report 10.00",
+                "Total Capitaux propres (comptes seuls) 110.00",
+                "Total Passifs (comptes seuls) 110.00",
+                "Résultat reporté (calculé) 5.00",
+                "Résultat de l'exercice -3.00",
+            ]
+        );
+    }
+
+    /// Story 74-3, AC-5 — un nom de groupe démesuré s'abrège avant
+    /// « (comptes seuls) », qui reste entier, sur une ligne en CHF comme sur une
+    /// ligne en devise (limite plus courte) ; un titre de groupe de même.
+    #[test]
+    fn libelle_comptes_seuls_garde_son_suffixe_a_la_troncature() {
+        let labels = SectionLabels::fr_ch_defaults();
+        let nom = "Capitaux propres et réserves libres de la société anonyme";
+        let ligne = |kind, open, devise: bool| LigneRapport {
+            kind,
+            depth: 1,
+            account_id: 28,
+            account_number: "28".into(),
+            account_name: nom.into(),
+            balance: dec!(1),
+            currency: devise.then(|| "USD".into()),
+            balance_currency: devise.then_some(dec!(1)),
+            open,
+            active: None,
+            role: None,
+            mirror_of: Vec::new(),
+        };
+        for devise in [false, true] {
+            let gabarit = Gabarit::bilan(devise);
+            let pied = LibelleGroupe::de(
+                &ligne(GenreLigne::SousTotal, None, devise),
+                PositionSousTotal::Pied,
+                gabarit,
+                &labels,
+                true,
+            );
+            assert_eq!(
+                pied.texte,
+                truncate_keeping_suffix(
+                    &format!("Total {nom}"),
+                    "(comptes seuls)",
+                    gabarit.limite(1, false)
+                )
+            );
+            assert!(pied.texte.ends_with("… (comptes seuls)"), "{}", pied.texte);
+            let titre = LibelleGroupe::de(
+                &ligne(GenreLigne::Groupe, Some(true), devise),
+                PositionSousTotal::Titre,
+                gabarit,
+                &labels,
+                true,
+            );
+            assert_eq!(
+                titre.texte,
+                truncate_keeping_suffix(nom, "(comptes seuls)", gabarit.limite(1, true))
+            );
+            assert!(
+                titre.texte.ends_with("… (comptes seuls)"),
+                "{}",
+                titre.texte
+            );
+            // Sans le drapeau (toute autre section) : aucun suffixe.
+            let nu = LibelleGroupe::de(
+                &ligne(GenreLigne::SousTotal, None, devise),
+                PositionSousTotal::Pied,
+                gabarit,
+                &labels,
+                false,
+            );
+            assert!(!nu.texte.contains("comptes seuls"), "{}", nu.texte);
+        }
+        // En devise, au premier niveau, « Total Capitaux propres (comptes
+        // seuls) » (38 caractères) s'abrège lui aussi, suffixe entier.
+        let court = LigneRapport {
+            account_name: "Capitaux propres".into(),
+            ..ligne(GenreLigne::SousTotal, None, true)
+        };
+        let t = LibelleGroupe::de(
+            &court,
+            PositionSousTotal::Pied,
+            Gabarit::bilan(true),
+            &labels,
+            true,
+        )
+        .texte;
+        assert_eq!(
+            t,
+            truncate_keeping_suffix(
+                "Total Capitaux propres",
+                "(comptes seuls)",
+                Gabarit::bilan(true).limite(1, false)
+            )
+        );
+        assert!(
+            t.ends_with("… (comptes seuls)"),
+            "abrégé, suffixe entier : {t}"
+        );
+        assert_eq!(
+            t.chars().count(),
+            Gabarit::bilan(true).limite(1, false),
+            "{t}"
         );
     }
 

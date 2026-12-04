@@ -113,6 +113,9 @@ export type EnTete =
 	| { key: 'reports-nav-heading-fy'; args: { years: string; from: string; to: string } }
 	| { key: 'reports-nav-heading-named'; args: { name: string; from: string; to: string } }
 	| { key: 'reports-nav-heading-part'; args: { fiscalYear: string; from: string; to: string } }
+	// Story 74-5 (#1718) — la partie d'un exercice au nom saisi : les guillemets sont ceux de la langue,
+	// portés par le message de chaque locale, non par le code.
+	| { key: 'reports-nav-heading-part-named'; args: { name: string; from: string; to: string } }
 	| { key: 'reports-nav-heading-several'; args: { fiscalYears: string; from: string; to: string } }
 	| { key: 'reports-nav-heading-outside'; args: { from: string; to: string } };
 
@@ -148,8 +151,7 @@ export function enTetePeriode(
 			? { key: 'reports-nav-heading-fy', args: { years: texte, from, to } }
 			: { key: 'reports-nav-heading-named', args: { name: texte, from, to } };
 	}
-	return {
-		key: 'reports-nav-heading-part',
-		args: { fiscalYear: parDefaut ? texte : `« ${texte} »`, from, to },
-	};
+	return parDefaut
+		? { key: 'reports-nav-heading-part', args: { fiscalYear: texte, from, to } }
+		: { key: 'reports-nav-heading-part-named', args: { name: texte, from, to } };
 }

@@ -57,4 +57,17 @@ describe('EntryLink (56-5, AC-1)', () => {
 		expect(onclick).toHaveBeenCalledTimes(1);
 		expect(onclick.mock.calls[0][0]).toBeInstanceOf(MouseEvent);
 	});
+
+	it('74-4a (AC-10) : `newTab` — `target="_blank"`, `rel="noopener"`, mention lue ; sans, aucun des deux', () => {
+		const { getAllByRole } = render(EntryLink, { entryId: 42, label: 'Loyer', newTab: true });
+		const a = getAllByRole('link')[0];
+		// Mutation : `newTab` ignoré → rouge.
+		expect(a.getAttribute('target')).toBe('_blank');
+		expect(a.getAttribute('rel')).toBe('noopener');
+		expect(a.querySelector('.sr-only')?.textContent).toContain("(s'ouvre dans un nouvel onglet)");
+		const b = render(EntryLink, { entryId: 43, label: 'Vente' }).getAllByRole('link').at(-1)!;
+		expect(b.hasAttribute('target')).toBe(false);
+		expect(b.hasAttribute('rel')).toBe(false);
+		expect(b.textContent).toBe('Vente');
+	});
 });

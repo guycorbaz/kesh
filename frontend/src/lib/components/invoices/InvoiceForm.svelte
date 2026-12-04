@@ -51,6 +51,7 @@
 	import { getVatRates } from '$lib/features/vat-rates';
 	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
+	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { isAccountUnusable } from '$lib/features/accounts/account-validity';
@@ -317,6 +318,14 @@
 
 	// Story 2.6: Invoice settings validation
 	let invoiceSettings = $state<InvoiceSettingsResponse | null>(null);
+
+	/**
+	 * Story 74-4b (D4) — le compte de produit effectif d'une ligne : le sien, sinon le compte par défaut des
+	 * réglages quand ils sont connus ; `null` sinon (la bulle « i » ne paraît pas).
+	 */
+	function effectiveRevenueAccountId(lineAccountId: number | null | undefined): number | null {
+		return lineAccountId ?? invoiceSettings?.defaultRevenueAccountId ?? null;
+	}
 	let loadingSettings = $state(true);
 	let settingsError = $state<string>('');
 	let settingsSeq = 0;
@@ -1262,21 +1271,42 @@
 								`account-validity.ts` déclare pire que l'absence de
 								fonctionnalité. (Passe 2 de revue, convergence 2 lentilles.)
 							-->
-							<AccountAutocomplete
-								{accounts}
-								value={line.revenueAccountId ?? null}
-								loadError={accountsLoadError}
-								allowClear
-								markInvalid={invoiceSettings !== null}
-								requiredAccountType="Revenue"
-								postableExemptAccountId={invoiceSettings?.defaultRevenueAccountId ?? null}
-								placeholder={defaultAccountPlaceholder}
-								ariaLabel={`${i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')} — ${i18nMsg('invoice-line-aria-line', 'ligne { $n }', { n: i + 1 })}`}
-								onSelect={(id) => {
-									// Story 75-2 (D2) : gelé (issue inconnue), le choix d'un compte n'écrit rien.
-									if (!unknownOutcome) line.revenueAccountId = id;
-								}}
-							/>
+							<!-- Story 74-4b (D4) — la bulle « i » du compte effectif (choisi, sinon le défaut des
+							     réglages), à droite du champ (même enveloppe que le formulaire d'écriture), liens en
+							     nouvel onglet : la saisie reste. -->
+							<div class="flex items-start gap-1">
+								<div class="min-w-0 flex-1">
+									<AccountAutocomplete
+										{accounts}
+										value={line.revenueAccountId ?? null}
+										loadError={accountsLoadError}
+										allowClear
+										markInvalid={invoiceSettings !== null}
+										requiredAccountType="Revenue"
+										postableExemptAccountId={invoiceSettings?.defaultRevenueAccountId ?? null}
+										placeholder={defaultAccountPlaceholder}
+										ariaLabel={`${i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')} — ${i18nMsg('invoice-line-aria-line', 'ligne { $n }', { n: i + 1 })}`}
+										onSelect={(id) => {
+											// Story 75-2 (D2) : gelé (issue inconnue), le choix d'un compte n'écrit rien.
+											if (!unknownOutcome) line.revenueAccountId = id;
+										}}
+									/>
+								</div>
+								{#if effectiveRevenueAccountId(line.revenueAccountId) !== null}
+									{@const effectiveAccountId = effectiveRevenueAccountId(line.revenueAccountId)}
+									{@const acc = accounts.find((a) => a.id === effectiveAccountId)}
+									<span class="pt-1.5">
+										<AccountInfo
+											accountId={effectiveAccountId}
+											number={acc?.number}
+											name={acc?.name}
+											{date}
+											newTab
+											testId="invoice-line-account-info-{i}"
+										/>
+									</span>
+								{/if}
+							</div>
 						</td>
 						<td class="py-2 pr-2 text-right font-mono">
 							{formatInvoiceTotal(lineTotal(line))}

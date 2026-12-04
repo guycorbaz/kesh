@@ -4625,6 +4625,8 @@ reports-groups-toggle-open = Ouvrir le groupe { $number } { $name }
 reports-groups-toggle-close = Fermer le groupe { $number } { $name }
 reports-groups-subtotal = Total { $name }
 reports-groups-own-balance = { $name } (solde propre)
+reports-groups-subtotal-accounts-only = Total { $name } (comptes seuls)
+reports-groups-group-accounts-only = { $name } (comptes seuls)
 
 ## #1348 (0.20.0) — refus du serveur dont la clé manquait au catalogue : l'utilisateur et
 ## les clients de l'API lisaient la clé brute. Texte fr-CH = repli de `errors.rs`
@@ -4734,6 +4736,7 @@ reports-nav-period-invalid = La date de début doit précéder la date de fin, o
 reports-nav-heading-fy = Exercice { $years } — du { $from } au { $to }
 reports-nav-heading-named = { $name } — du { $from } au { $to }
 reports-nav-heading-part = Du { $from } au { $to } (partie de l’exercice { $fiscalYear })
+reports-nav-heading-part-named = Du { $from } au { $to } (partie de « { $name } »)
 reports-nav-heading-several = Du { $from } au { $to } (exercices { $fiscalYears })
 reports-nav-heading-outside = Du { $from } au { $to } (hors exercice)
 # Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
@@ -4743,11 +4746,14 @@ reports-nav-documents-title = Justificatifs de l'écriture n° { $number }
 reports-nav-documents-kind-invoice = Facture
 reports-nav-documents-kind-credit-note = Avoir
 reports-nav-documents-kind-supplier-document = Document fournisseur
+reports-nav-documents-item = { $kind } { $number }
+reports-nav-documents-item-file = { $kind } { $number } — { $fileName }
 reports-nav-documents-list = Justificatifs de l'écriture
 reports-nav-documents-loading = Chargement des justificatifs…
 reports-nav-documents-none = Cette écriture n'a plus de justificatif.
 reports-nav-documents-close = Fermer
 reports-nav-documents-empty = Le document reçu est vide.
+reports-nav-documents-error-generic = Le document n’a pas pu être affiché.
 reports-nav-documents-not-issued = PDF pas encore émis : cette facture n'a pas encore de PDF figé ; son prochain téléchargement, ou son prochain envoi par e-mail, le figera.
 reports-nav-ledger-column-documents = Justificatifs
 
@@ -4957,3 +4963,24 @@ reconciliation-group-fee-invoice = { $number } : { $fee }
 reconciliation-group-fees-changed = Frais de rappel réellement encaissés : { $fees }.
 reconciliation-cancel-group-invoice-fee = (dont frais de rappel : { $fee })
 reconciliation-cancel-confirm-group-fees = L’encaissement des frais de rappel par ce règlement ({ $fees }) est défait avec l’écriture : ces frais redeviennent non encaissés.
+# --- Epic 74 — Story 74-2 (#1596) : la réception d'un versement de prestataire n'est pas écrite deux fois ---
+error-reconciliation-already-posted-by-provider = La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Rattachez cette transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.
+reconciliation-labels-already-booked-provider = La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Kesh refuse d’en passer une seconde : rattachez cette transaction à cette écriture (« Rattacher à une écriture existante »).
+reconciliation-labels-already-booked-provider-other = La réception de ce versement est déjà comptabilisée : { $count } écritures de versement, passées par la revue de leur prestataire, sont rapprochées de leur côté prestataire. Kesh refuse d’en passer une autre : rattachez cette transaction à celle de son versement (« Rattacher à une écriture existante »).
+reconciliation-failed-already-posted-by-provider = La réception de ce versement est déjà comptabilisée par l’écriture de son versement, passée par la revue de son prestataire : rattachez la transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.
+reconciliation-failed-bank-account-is-provider = Ce compte est le solde d’un prestataire de paiement (PayPal, Stripe, Wise) : ses transactions se rapprochent depuis la revue de son prestataire, non depuis cette page.
+
+# --- Epic 74 — Story 74-4a : la bulle d'information « i » d'un compte ---
+reports-account-info-open = Informations sur le compte { $number }
+reports-account-info-open-generic = Informations sur le compte
+reports-account-info-loading = Chargement…
+reports-account-info-error = Les informations du compte n'ont pas pu être lues.
+reports-account-info-opening = Solde d'ouverture de l'exercice { $years }
+reports-account-info-opening-named = Solde d'ouverture de « { $name } »
+reports-account-info-opening-at = Solde d'ouverture au { $date }
+reports-account-info-balance = Solde au { $date }
+reports-account-info-movements = Derniers mouvements
+reports-account-info-no-movement = Aucun mouvement sur l'exercice jusqu'au { $date }.
+reports-account-info-no-movement-at = Aucun mouvement jusqu'au { $date }.
+reports-account-info-ledger = Ouvrir le grand livre
+common-link-new-tab = (s'ouvre dans un nouvel onglet)

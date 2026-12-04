@@ -74,6 +74,12 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 	listFiscalYears: () => listFiscalYearsMock()
 }));
 vi.mock('$lib/features/settings/settings.api', () => ({ fetchCompanyCurrent: vi.fn() }));
+// Story 74-4b (AC-2) — la lecture de la bulle « i », simulée.
+const summaryMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
+	return { ...orig, getAccountSummary: summaryMock };
+});
 vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: vi.fn() }));
 // Story 30-2c (AC21) — l'aperçu du document de la facture fournisseur.
 const fetchSupplierDocMock = vi.fn<(id: number) => Promise<Blob>>();
@@ -996,5 +1002,51 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		pageState.url = new URL('http://localhost/journal-entries/7?lineId=2');
 		await waitFor(() => expect(screen.getByTestId('edit-entry')).toBeTruthy());
 		expect(screen.getAllByTestId('entry-line-highlighted')).toHaveLength(1);
+	});
+});
+
+describe('fiche d’écriture — bulle « i » (74-4b, AC-2)', () => {
+	it('chaque ligne a sa « i », date = date de l’écriture, liens dans le même onglet', async () => {
+		// Revue P1 (A4, B9) — une lecture réussie, avec un mouvement : la bulle a des liens dont on lit `target`.
+		summaryMock.mockResolvedValue({
+			accountId: 10,
+			number: '1020',
+			name: 'Banque',
+			accountType: 'Asset',
+			active: true,
+			date: '2026-03-04',
+			fiscalYear: null,
+			from: '2026-03-04',
+			balanceSide: 'debit',
+			opening: '0',
+			balance: '5.00',
+			movementCount: 1,
+			lastMovements: [
+				{
+					lineId: 8,
+					entryId: 7,
+					entryDate: '2026-03-04',
+					entryNumber: 1,
+					fiscalYearName: '2026',
+					description: 'Achat',
+					debit: '5.00',
+					credit: '0.00',
+					amount: '5.00',
+				},
+			],
+		});
+		await renderEntry(entry());
+		const btn = screen.getByTestId('journal-entry-line-account-info-1');
+		expect(screen.getByTestId('journal-entry-line-account-info-2')).toBeTruthy();
+		await fireEvent.click(btn);
+		await new Promise((r) => setTimeout(r, 0));
+		// Mutation : date = fin de l'exercice → rouge.
+		expect(summaryMock).toHaveBeenLastCalledWith(10, '2026-03-04');
+		// Page en lecture : liens dans le même onglet. Mutation : `newTab` posé sur le site → rouge.
+		for (const id of ['movement-8', 'ledger']) {
+			const a = await screen.findByTestId(`journal-entry-line-account-info-1-${id}`);
+			expect(a.getAttribute('target')).toBeNull();
+			expect(a.getAttribute('rel')).toBeNull();
+		}
 	});
 });

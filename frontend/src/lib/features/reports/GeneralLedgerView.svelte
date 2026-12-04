@@ -24,6 +24,7 @@
 		LedgerSection,
 	} from './reports.types';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import EntryDocuments, { entryDocumentsButton } from './EntryDocuments.svelte';
 	import { entryDocumentsTitle } from './entry-documents';
 	import ReportPeriodHeading from './ReportPeriodHeading.svelte';
@@ -455,6 +456,13 @@
 						linked={titleLinked}
 					/></span
 				>
+				<AccountInfo
+					accountId={s.accountId}
+					number={s.accountNumber}
+					name={s.accountName}
+					date={dto.period.to}
+					testId="account-info-{s.accountNumber}"
+				/>
 				<span class="font-semibold">{s.accountName}</span>
 				{#if s.currency}
 					<span

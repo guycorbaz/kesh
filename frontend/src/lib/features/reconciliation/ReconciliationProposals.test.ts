@@ -1649,10 +1649,13 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 	const texteParmiDes = (n: number) =>
 		`S’y ajoutent ${n} écritures de virement, déjà rapprochées de transactions d’autres de vos comptes bancaires : si cette transaction est l’autre côté de l’un de ces virements, c’est à son écriture qu’il faut la rattacher.`;
 
-	/** Une ligne avec candidate, et ses trois nombres (`null` : pas de champ). */
+	/**
+	 * Une ligne avec candidate, et ses nombres (`null` : pas de champ). Story 74-2 (#1596) : un
+	 * quatrième nombre, `providerPostedCount`, zéro s'il est omis.
+	 */
 	function signalee(
 		id: number,
-		compte: [number, number, number] | null,
+		compte: [number, number, number] | [number, number, number, number] | null,
 		counterpartyName = 'ACME GMBH',
 	): GetProposalsResponse['proposals'][number] {
 		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
@@ -1660,7 +1663,12 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 			...p,
 			transaction: { ...p.transaction, counterpartyName },
 			alreadyBooked: compte
-				? { settlementCount: compte[0], entryCount: compte[1], matchedElsewhereCount: compte[2] }
+				? {
+						settlementCount: compte[0],
+						entryCount: compte[1],
+						matchedElsewhereCount: compte[2],
+						providerPostedCount: compte[3] ?? 0,
+					}
 				: null,
 		};
 	}
@@ -2035,6 +2043,161 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 	);
 });
 
+// Story 74-2 (#1596, D6, AC10) — la réception d'un versement de prestataire déjà comptabilisée
+// (`providerPostedCount > 0`) : le serveur refuse les gestes d'écriture ; l'écran le dit d'avance.
+// Forme « versement » de l'avertissement, *Écriture manuelle*, *Éclater* et *Régler plusieurs
+// factures…* désactivés (`title` et `aria-describedby` vers l'avertissement), *Accepter* sans
+// confirmation pour une ligne seulement « versement » (le serveur la rend dans `failed[]`),
+// *Rejeter* avec sa confirmation.
+describe('ReconciliationProposals — versement de prestataire déjà comptabilisé (Story 74-2, #1596)', () => {
+	const VERSEMENT_UNE =
+		'La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Kesh refuse d’en passer une seconde : rattachez cette transaction à cette écriture (« Rattacher à une écriture existante »).';
+	const versementDes = (n: number) =>
+		`La réception de ce versement est déjà comptabilisée : ${n} écritures de versement, passées par la revue de leur prestataire, sont rapprochées de leur côté prestataire. Kesh refuse d’en passer une autre : rattachez cette transaction à celle de son versement (« Rattacher à une écriture existante »).`;
+	const NON_RAPPROCHEE_UNE =
+		'Cette transaction semble déjà comptabilisée : une écriture non rapprochée du compte de la banque lui correspond. Rattachez-la (« Rattacher à une écriture existante ») plutôt que de passer une écriture : elle serait comptée deux fois.';
+
+	/** Une ligne avec candidate et ses quatre nombres (`null` : pas de champ). */
+	function ligne(
+		id: number,
+		compte: [number, number, number, number] | null,
+	): GetProposalsResponse['proposals'][number] {
+		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
+		return {
+			...p,
+			alreadyBooked: compte
+				? {
+						settlementCount: compte[0],
+						entryCount: compte[1],
+						matchedElsewhereCount: compte[2],
+						providerPostedCount: compte[3],
+					}
+				: null,
+		};
+	}
+
+	async function monter(proposals: GetProposalsResponse['proposals']) {
+		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false } satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+
+	/** L'élément de la transaction `id` portant `testId`. */
+	function de(view: Awaited<ReturnType<typeof monter>>, testId: string, id: number): HTMLElement {
+		const el = view
+			.queryAllByTestId(testId)
+			.find((e) => e.getAttribute('data-tx-id') === String(id));
+		if (!el) throw new Error(`${testId} absent pour ${id}`);
+		return el;
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
+		mockApi.rejectProposals.mockResolvedValue({ rejected: [], failed: [] } satisfies RejectResponse);
+	});
+
+	afterEach(() => cleanup());
+
+	it('l’avertissement prend la forme « versement », au singulier, au pluriel, et après la phrase (a)', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, [0, 2, 2, 2]), ligne(3, [0, 2, 1, 1])]);
+		expect(de(view, 'already-booked-warning', 1).textContent?.trim()).toBe(VERSEMENT_UNE);
+		expect(de(view, 'already-booked-warning', 2).textContent?.trim()).toBe(versementDes(2));
+		expect(de(view, 'already-booked-warning', 3).textContent?.trim()).toBe(
+			`${NON_RAPPROCHEE_UNE} ${VERSEMENT_UNE}`,
+		);
+	});
+
+	it.each(['manual-match-button', 'split-button', 'group-settlement-button'])(
+		'%s est désactivé sur la ligne « versement », avec la phrase en title et l’avertissement en aria-describedby',
+		async (bouton) => {
+			const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, [0, 1, 1, 0])]);
+			const b = de(view, bouton, 1) as HTMLButtonElement;
+			expect(b.disabled).toBe(true);
+			expect(b.getAttribute('title')).toBe(VERSEMENT_UNE);
+			const decrit = b.getAttribute('aria-describedby');
+			expect(decrit).not.toBeNull();
+			expect(document.getElementById(decrit!)).toBe(de(view, 'already-booked-warning', 1));
+			await fireEvent.click(b);
+			expect(view.queryByTestId('already-booked-confirm')).toBeNull();
+			expect(view.queryByTestId('stub-modal-success')).toBeNull();
+			// Sonde : la ligne d'un virement ordinaire (providerPostedCount = 0) garde son bouton.
+			const autre = de(view, bouton, 2) as HTMLButtonElement;
+			expect(autre.disabled).toBe(false);
+			expect(autre.getAttribute('title')).toBeNull();
+			expect(autre.getAttribute('aria-describedby')).toBeNull();
+		},
+	);
+
+	it('Rattacher à une écriture existante reste actif sur la ligne « versement » et ouvre sa modale', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1])]);
+		const b = de(view, 'link-settlement-button', 1) as HTMLButtonElement;
+		expect(b.disabled).toBe(false);
+		await fireEvent.click(b);
+		expect((await view.findByTestId('stub-modal-success')).getAttribute('data-modal')).toBe('link');
+		expect(view.queryByTestId('already-booked-confirm')).toBeNull();
+	});
+
+	it('Accepter, une ligne seulement « versement » cochée ⇒ aucune confirmation, le lot part (le serveur la refusera)', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, null)]);
+		const cases = view.getAllByTestId('tx-checkbox');
+		await fireEvent.click(cases[0]);
+		await fireEvent.click(cases[1]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect(view.queryByTestId('already-booked-confirm')).toBeNull();
+		const [, items] = mockApi.acceptProposals.mock.calls[0];
+		expect(items.map((i) => i.bankTransactionId).sort()).toEqual([1, 2]);
+	});
+
+	it('Accepter, une ligne « versement » et une ligne signalée ordinaire ⇒ la confirmation ne nomme que la seconde', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, [0, 1, 0, 0])]);
+		const cases = view.getAllByTestId('tx-checkbox');
+		await fireEvent.click(cases[0]);
+		await fireEvent.click(cases[1]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await view.findByTestId('already-booked-confirm');
+		expect(
+			view.getAllByTestId('already-booked-confirm-item').map((i) => i.getAttribute('data-tx-id')),
+		).toEqual(['2']);
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+	});
+
+	it('sonde — Rejeter, la même ligne « versement » cochée ⇒ la confirmation du rejet reste', async () => {
+		const view = await monter([ligne(1, [0, 1, 1, 1])]);
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-reject-btn'));
+		await view.findByTestId('already-booked-confirm');
+		expect(
+			view.getAllByTestId('already-booked-confirm-item').map((i) => i.getAttribute('data-tx-id')),
+		).toEqual(['1']);
+		expect(view.getByTestId('already-booked-confirm-continue').textContent?.trim()).toBe(
+			'Rejeter quand même',
+		);
+		expect(mockApi.rejectProposals).not.toHaveBeenCalled();
+	});
+
+	it('le refus du lot s’affiche par son libellé, non par son code', async () => {
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [],
+			failed: [
+				{
+					bankTransactionId: 1,
+					errorCode: 'RECONCILIATION_ALREADY_POSTED_BY_PROVIDER',
+					details: { journalEntryId: 9 },
+				},
+			],
+		} satisfies AcceptResponse);
+		const view = await monter([ligne(1, [0, 1, 1, 1])]);
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		const item = await view.findByTestId('reconciliation-failed-item');
+		expect(item.textContent).toContain('« Rattacher à une écriture existante »');
+		expect(item.textContent).not.toContain('Refus non reconnu');
+	});
+});
+
 // Story 48-14 (#1262, D3, AC7, T5) — un règlement groupé abouti alors que sa fenêtre a été
 // fermée pendant l'envoi (`onSettledInBackground`) : sans modale ouverte, la liste est relue
 // aussitôt, avec le bilan ; une modale ouverte — l'une des cinq : règlement groupé, écriture
@@ -2047,7 +2210,9 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
 		return {
 			...p,
-			alreadyBooked: alreadyBooked ? { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0 } : null,
+			alreadyBooked: alreadyBooked
+				? { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0 }
+				: null,
 		};
 	}
 

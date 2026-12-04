@@ -9,6 +9,7 @@ import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 import { isPositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { reportHref } from './reports-url';
 import type {
+	AccountSummaryDto,
 	AgedReceivablesDto,
 	BalanceSheetDto,
 	IncomeStatementDto,
@@ -466,6 +467,15 @@ export function slugify(input: string, fallback: string): string {
  * @param grouping — Story 46-2 : paramètres de groupement du bilan, du compte de
  *   résultat ou de la balance (46-6b) affiché (voir `getReportExportUrl`).
  */
+/**
+ * Story 74-4a — le résumé d'un compte pour la bulle « i » : une requête par ouverture de la bulle, jamais au
+ * montage. `date` absente : la date du jour à Zurich, côté serveur.
+ */
+export async function getAccountSummary(accountId: number, date?: string): Promise<AccountSummaryDto> {
+	const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+	return apiClient.get<AccountSummaryDto>(`/api/v1/accounts/${accountId}/summary${qs}`);
+}
+
 // --- Story 21-7 : Balance âgée débiteurs ---
 
 /**
@@ -582,9 +592,11 @@ export function ledgerHref(
 	entryId?: number | null,
 ): string {
 	// Story 55-1a (AC-6, D6) — écrite sur la fonction d'écriture de l'URL des Rapports : sortie
-	// inchangée à l'octet près (`tab`, `accountId`, `from`, `to`), que l'accueil et la réévaluation
-	// emploient et que `homepage-charts.spec.ts` vérifie dans cet ordre. Story 56-1 (AC-3) : une écriture
-	// (entier positif sûr) s'ajoute en fin, `&entryId=<n>` ; sinon, rien ne change.
+	// inchangée à l'octet près (`tab`, `accountId`, `from`, `to`) **quand les deux dates sont
+	// renseignées** — le cas de l'accueil et de la réévaluation, que `homepage-charts.spec.ts` vérifie dans
+	// cet ordre. Une date vide est désormais **omise** (`buildReportSearch`), là où l'ancienne écriture
+	// rendait `from=` ou `to=` vides (Story 74-5, #1745). Story 56-1 (AC-3) : une écriture (entier positif
+	// sûr) s'ajoute en fin, `&entryId=<n>`, seulement sur une période complète ; sinon, rien ne change.
 	return reportHref({
 		tab: 'general-ledger',
 		accountId,

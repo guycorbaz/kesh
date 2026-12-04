@@ -1416,7 +1416,36 @@ const ATTENDU = {
 	// Epics 47, 56 et 71) + 48 (Story 67-1b et D36 : 4071 → 4119) = **4162**.
 	// Fusion de l'Epic 67 dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4159 (main, v0.23.1)
 	// + 48 (Epic 67 : 4114 → 4162, la 67-1b et sa D36 ; la 76-5 n'en ajoute pas) = **4207**, à confirmer par la garde.
-	sitesTotal: 4207,
+	// Story 74-3 (#1827) : **4114 → 4116** (+2 : les libellés « (comptes seuls) » du pied et du titre d'un groupe
+	// des capitaux propres, `GroupedReportRows`), relevé par la garde (« expected 4116 to be 4114 ») ;
+	// `sitesNonResolus` inchangé.
+	// Story 74-5 (#1718, #1724, #1725) : **4114 → 4118** sur sa branche (+4, un site chacun :
+	// `reports-nav-heading-part-named` de `ReportPeriodHeading`, `reports-nav-documents-item` et `-item-file`
+	// d'`entryDocumentItemLabel`, `reports-nav-documents-error-generic` d'`entryDocumentErrorMessage`), relevé par la
+	// garde (« expected 4118 to be 4114 ») ; `sitesNonResolus` inchangé. Reprise de l'epic (74-3 fusionnée) dans la
+	// branche de la 74-5 : les deux côtés gardés, 4114 + 2 + 4 = **4120**, relevé par la garde.
+	// Story 74-2 (#1596) : **4116 → 4120** (+4, un site chacun : les deux formes « versement » de
+	// l'avertissement, `reconciliation-labels-already-booked-provider` et `-provider-other`
+	// (`already-booked.ts`), et les libellés de `failed[]` `reconciliation-failed-already-posted-by-provider`
+	// et `reconciliation-failed-bank-account-is-provider` (`failed-proposal-label.ts`)), relevé par la garde
+	// (« expected 4120 to be 4116 ») ; `sitesNonResolus` inchangé. Périmètre : de la base de la branche
+	// (4116) à sa tête.
+	// Reprise de l'epic (74-5 fusionnée) dans la branche de la 74-2 : les deux côtés gardés, 4120 + 4 =
+	// **4124**, relevé par la garde.
+	// Story 74-4a : **4120 → 4135** (+15 : treize sites `reports-account-info-*` d'`AccountInfo` — dont trois de
+	// `-open-generic` : nom accessible, survol, titre de la bulle — et deux `common-link-new-tab`, `AccountLink` et
+	// `EntryLink`), relevé par la garde (« expected 4135 to be 4120 ») ; `sitesNonResolus` inchangé.
+	// Reprise de l'epic (74-2 fusionnée) dans la branche de la 74-4 : les deux côtés gardés, 4124 + 15 = **4139**,
+	// confirmé par la garde (Vitest complet vert après la reprise).
+	// Reprise de l'epic (74-2, 74-4a et 74-4b fusionnées) dans la branche de la 74-5, après sa revue de code (qui
+	// n'ajoute aucun site : fichiers de test seulement) : le côté de l'epic gardé, **4139**, relevé par la garde.
+	// Reprise de l'epic (74-1, 74-2, 74-5 après leur revue) dans la branche de la 74-4, après sa revue : les deux côtés
+	// gardés, **4139**, relevé par la garde.
+	// Story 74-6 (D2) : le libellé du solde d'ouverture de la bulle passe de deux branches à trois (années, nom saisi,
+	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
+	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
+	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
+	sitesTotal: 4233,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

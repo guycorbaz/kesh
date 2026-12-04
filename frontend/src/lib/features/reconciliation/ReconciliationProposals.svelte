@@ -45,7 +45,17 @@
   (`alreadyBooked`, `already-booked.ts`) porte un avertissement sous elle ; *Accepter (N)*,
   *Écriture manuelle* et *Éclater* demandent alors confirmation
   (`AlreadyBookedConfirmDialog`) ; *Rattacher à une écriture existante*, non.
-  Rien n'est refusé : *Continuer quand même* reprend le geste tel quel.
+  *Continuer quand même* reprend le geste tel quel, que le serveur accepte — sauf dans le cas de
+  la Story 74-2 ci-dessous.
+
+  Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà comptabilisée
+  (`isPostedByProvider`, `providerPostedCount > 0`) : le serveur refuse tout geste qui passerait
+  une seconde écriture (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`). L'avertissement prend la
+  forme « versement » ; *Écriture manuelle*, *Éclater* et *Régler plusieurs factures…* sont
+  désactivés sur la ligne (`title` = la phrase « versement », `aria-describedby` vers
+  l'avertissement) ; *Accepter* ne demande plus de confirmation pour elle (le serveur la rend dans
+  `failed[]`, avec son libellé) ; *Rejeter* garde sa confirmation ; *Rattacher à une écriture
+  existante* reste le geste.
 
   Story 35-4 (#1023, #1024) — *Rejeter* demande aussi confirmation quand la sélection contient
   une ligne signalée : un rejet retire la ligne sans écriture, et un encaissement réel quitterait
@@ -86,7 +96,13 @@
 	import LinkSettlementModal from './LinkSettlementModal.svelte';
 	import GroupSettlementModal from './GroupSettlementModal.svelte';
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
-	import { alreadyBookedWarning, describeTransaction, isAlreadyBooked } from './already-booked';
+	import {
+		alreadyBookedWarning,
+		describeTransaction,
+		isAlreadyBooked,
+		isPostedByProvider,
+		postedByProviderNotice,
+	} from './already-booked';
 	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — passe les comptes aux modales de rapprochement,
@@ -465,14 +481,26 @@
 		}
 	}
 
-	/** Les lignes cochées qui sont signalées « déjà comptabilisées ». */
-	function selectedFlagged(): ReconciliationProposal[] {
-		return proposals.filter((p) => selected.has(p.bankTransactionId) && isAlreadyBooked(p));
+	/**
+	 * Les lignes cochées qui sont signalées « déjà comptabilisées ». Story 74-2 (#1596, D6) :
+	 * pour *Accepter* (`forAccept`), sans les lignes [`isPostedByProvider`] — le serveur les refuse
+	 * et les rend dans `failed[]`, il n'y a rien à confirmer ; pour *Rejeter*, toutes.
+	 */
+	function selectedFlagged(forAccept: boolean): ReconciliationProposal[] {
+		return proposals.filter(
+			(p) =>
+				selected.has(p.bankTransactionId) &&
+				isAlreadyBooked(p) &&
+				!(forAccept && isPostedByProvider(p)),
+		);
 	}
 
-	/** *Accepter (N)* : confirmation si la sélection contient une ligne signalée ; lot entier. */
+	/**
+	 * *Accepter (N)* : confirmation si la sélection contient une ligne signalée (hors réception d'un
+	 * versement de prestataire, Story 74-2) ; lot entier.
+	 */
 	function requestAccept(): void {
-		guard({ kind: 'accept' }, selectedFlagged());
+		guard({ kind: 'accept' }, selectedFlagged(true));
 	}
 
 	/**
@@ -480,19 +508,37 @@
 	 * signalée ; sinon le rejet part aussitôt. Confirmé, le lot entier part.
 	 */
 	function requestReject(): void {
-		guard({ kind: 'reject' }, selectedFlagged());
+		guard({ kind: 'reject' }, selectedFlagged(false));
 	}
 
+	/**
+	 * *Écriture manuelle*, *Éclater*, *Régler plusieurs factures…* : confirmation sur une ligne
+	 * signalée. Story 74-2 (#1596, D6) : sur une ligne [`isPostedByProvider`], le bouton est
+	 * désactivé ; la demande ne fait rien non plus (le serveur refuserait le geste) — un événement
+	 * délégué peut atteindre le gestionnaire d'un bouton désactivé.
+	 */
 	function requestManualMatch(p: ReconciliationProposal): void {
+		if (isPostedByProvider(p)) return;
 		guard({ kind: 'manual', proposal: p }, isAlreadyBooked(p) ? [p] : []);
 	}
 
 	function requestSplit(p: ReconciliationProposal): void {
+		if (isPostedByProvider(p)) return;
 		guard({ kind: 'split', proposal: p }, isAlreadyBooked(p) ? [p] : []);
+	}
+
+	/**
+	 * Story 74-2 (#1596, D6) — l'identifiant de l'avertissement d'une ligne, que désignent les
+	 * boutons désactivés (`aria-describedby`) : un bouton désactivé ne prend pas le focus, son
+	 * `title` ne sert qu'à la souris ; la phrase reste lisible dans l'avertissement.
+	 */
+	function warningId(p: ReconciliationProposal): string {
+		return `already-booked-warning-${p.bankTransactionId}`;
 	}
 
 	/** Story 43-3 (#823, D1) — *Régler plusieurs factures…* : confirmation sur une ligne signalée. */
 	function requestGroup(p: ReconciliationProposal): void {
+		if (isPostedByProvider(p)) return;
 		guard({ kind: 'group', proposal: p }, [p].filter(isAlreadyBooked));
 	}
 
@@ -713,6 +759,9 @@
 			<tbody>
 				{#each proposals as p (p.bankTransactionId)}
 					{@const warning = alreadyBookedWarning(p)}
+					<!-- Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà
+					     comptabilisée : les gestes d'écriture sont désactivés (le serveur les refuserait). -->
+					{@const postedNotice = postedByProviderNotice(p)}
 					<tr data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
 						<td class="pr-4">
 							<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
@@ -845,7 +894,9 @@
 							<button
 								type="button"
 								class="text-xs text-primary underline disabled:opacity-50"
-								disabled={busy}
+								disabled={busy || postedNotice !== null}
+								title={postedNotice ?? undefined}
+								aria-describedby={postedNotice !== null ? warningId(p) : undefined}
 								onclick={() => requestManualMatch(p)}
 								data-testid="manual-match-button"
 								data-tx-id={p.bankTransactionId}
@@ -857,7 +908,9 @@
 							<button
 								type="button"
 								class="ml-2 text-xs text-primary underline disabled:opacity-50"
-								disabled={busy}
+								disabled={busy || postedNotice !== null}
+								title={postedNotice ?? undefined}
+								aria-describedby={postedNotice !== null ? warningId(p) : undefined}
 								onclick={() => requestSplit(p)}
 								data-testid="split-button"
 								data-tx-id={p.bankTransactionId}
@@ -885,7 +938,9 @@
 								<button
 									type="button"
 									class="ml-2 text-xs text-primary underline disabled:opacity-50"
-									disabled={busy}
+									disabled={busy || postedNotice !== null}
+									title={postedNotice ?? undefined}
+									aria-describedby={postedNotice !== null ? warningId(p) : undefined}
 									onclick={() => requestGroup(p)}
 									data-testid="group-settlement-button"
 									data-tx-id={p.bankTransactionId}
@@ -902,6 +957,7 @@
 							<td></td>
 							<td colspan="6" class="pb-2">
 								<p
+									id={warningId(p)}
 									class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900"
 									data-testid="already-booked-warning"
 									data-tx-id={p.bankTransactionId}

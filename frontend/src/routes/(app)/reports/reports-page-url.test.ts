@@ -605,7 +605,12 @@ describe('exercice et rapports par compte analytique (R-8, R-10, AC-9)', () => {
 		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
 		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
 		await fireEvent.click(r.getByTestId('project-report-generate'));
-		await waitFor(() => expect(r.queryByTestId('report-content')).not.toBeNull());
+		// Story 74-5 (#1740) — attendre la VUE du rapport (`report-content` est rendu même vide), puis les
+		// exports ACTIFS avant le retrait : sans cela, « désactivés » ensuite ne prouve rien. Mutation : le
+		// `disabled` des exports forcé → l'assertion « avant » rougit.
+		await r.findByTestId('project-expenses-view');
+		expect((r.getByTestId('project-report-export-pdf') as HTMLButtonElement).disabled).toBe(false);
+		expect((r.getByTestId('project-report-export-csv') as HTMLButtonElement).disabled).toBe(false);
 		await fireEvent.input(du(r), { target: { value: '2025-06-01' } });
 		await fireEvent.focusOut(du(r), { relatedTarget: null });
 		await tick();
@@ -617,6 +622,62 @@ describe('exercice et rapports par compte analytique (R-8, R-10, AC-9)', () => {
 		expect((r.getByTestId('project-report-export-csv') as HTMLButtonElement).disabled).toBe(true);
 	});
 
+	/** Story 74-5 (#1740) — le rapport des dépenses du compte analytique 5, généré sur l'onglet. */
+	async function rapportAnalytique(mode: 'fiscal_year' | 'cumulative' = 'fiscal_year') {
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		m.getProjectExpenses.mockImplementation(async () => ({
+			reportType: 'project-expenses',
+			project: { id: 5, code: 'P5', name: 'Projet' },
+			mode,
+			periodLabel: '2026',
+			sections: [],
+			grandTotal: '0',
+		}));
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+		return r;
+	}
+	const exportsActifs = (r: R) =>
+		['project-report-export-pdf', 'project-report-export-csv'].map((id) => !(r.getByTestId(id) as HTMLButtonElement).disabled);
+
+	it('Story 74-5 (#1740) — « Hors exercice » en mode Exercice : rapport retiré, message, aucune requête, exports désactivés', async () => {
+		const r = await rapportAnalytique();
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await r.findByTestId('project-expenses-view');
+		expect(exportsActifs(r)).toEqual([true, true]);
+		// Mutation : `menu.kind !== 'fy'` remplacé par `menu.kind === 'multiple'` dans `hiddenByMenu` → rouge.
+		await fireEvent.input(du(r), { target: { value: '2024-01-01' } });
+		await fireEvent.input(au(r), { target: { value: '2024-06-30' } });
+		await fireEvent.focusOut(au(r), { relatedTarget: null });
+		await tick();
+		expect(r.queryByTestId('project-expenses-view')).toBeNull();
+		expect(r.getByTestId('report-needs-one-fy')).toBeTruthy();
+		expect(appels(m.getProjectExpenses)).toBe(1);
+		expect(exportsActifs(r)).toEqual([false, false]);
+	});
+
+	it('Story 74-5 (#1740) — mode Cumulé, dates des champs dans deux exercices : rien n’est retiré, exports actifs', async () => {
+		const r = await rapportAnalytique('cumulative');
+		// les dates dans deux exercices, saisies en mode Exercice (menu « Plusieurs »)…
+		await fireEvent.input(du(r), { target: { value: '2025-06-01' } });
+		await fireEvent.focusOut(du(r), { relatedTarget: null });
+		await tick();
+		expect(r.getByTestId('report-needs-one-fy')).toBeTruthy();
+		// …puis le mode Cumulé, qui masque menu et dates, et Générer.
+		await fireEvent.change(r.getByTestId('project-report-mode'), { target: { value: 'cumulative' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		// Mutation : la condition `projectMode === 'fiscal_year'` retirée de `hiddenByMenu` → rouge.
+		await r.findByTestId('project-expenses-view');
+		expect(r.queryByTestId('report-needs-one-fy')).toBeNull();
+		expect(exportsActifs(r)).toEqual([true, true]);
+		expect((m.getProjectExpenses.mock.calls.at(-1) as unknown[])[0]).toMatchObject({ mode: 'cumulative' });
+	});
+
+	// Story 74-5 (#1733) — ce test ne tue PAS « `fiscalYearChanged` périme toujours » (`applyUrl` pose la période
+	// AVANT de lancer sa demande : rien n'est en vol à ce moment) ; il tue « P17 rétabli » — un vidage par un
+	// `$effect` sur l'exercice, donc APRÈS la demande de l'adresse —, la régression que l'AC-9 visait (relevé
+	// le 2026-12-03 : rouge sous cette mutation).
 	it('AC-9 — une adresse d’un autre exercice : la demande qu’elle lance n’est pas périmée par le changement d’exercice', async () => {
 		const r = await monter('/reports');
 		naviguer('/reports?tab=balance-sheet&fy=1&from=2025-01-01&to=2025-12-31');
@@ -671,6 +732,140 @@ describe('X1 de la 46-2 rejoué avec une adresse qui suit goto (AC-6)', () => {
 // Story 55-1b (D4) — la présentation des rapports groupés dans l'URL : lue à l'arrivée et à chaque
 // navigation (l'URL prime sur la mémoire), écrite par la seule réponse affichée (écho compris).
 // =====================================================================================
+
+// =====================================================================================================
+// Story 74-5 (#1733) — les critères de la 55-1a restés sans test : AC-8 (a), le « 0 `goto` » au Retour
+// (AC-7), le lien du menu et le rapport analytique vidé par une adresse (AC-9). Chaque test nomme sa mutation.
+// =====================================================================================================
+describe('Story 74-5 (#1733) — navigation par l’adresse, critères de la 55-1a', () => {
+	/** Un compte de résultat dont la ligne de produit porte `nom` : deux réponses se distinguent à l'écran. */
+	const resultatNomme = (nom: string) => (q: ReportQuery): IncomeStatementDto => ({
+		...resultat(q),
+		revenues: [{ accountId: 30, accountNumber: '3000', accountName: nom, accountType: 'Revenue', active: true, balance: '10', role: null }],
+		totalRevenues: '10',
+		netResult: '10',
+	}) as IncomeStatementDto;
+
+	it('AC-8 (a), lu après D16 — CR en vol, clic Balance, clic CR : la seconde réponse s’affiche, la première, arrivée après, ne la remplace pas', async () => {
+		// L'AC-8 (a) de la 55-1a (« sa réponse s'affiche », sans seconde requête) est caduc depuis D16 : le clic
+		// sur la Balance la CHARGE, ce qui périme la demande du Compte de résultat (la dernière demande
+		// l'emporte, AC-21), et le retour au Compte de résultat le redemande. Relevé le 2026-12-03.
+		// Mutation : la garde `mySeq === genSeq` de la branche du Compte de résultat retirée → rouge.
+		const r = await monter('/reports');
+		const finirPremier = suspendre(m.getIncomeStatement, resultatNomme('Ventes de la première demande'));
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await tick();
+		expect(appels(m.getIncomeStatement)).toBe(1); // en vol
+		m.getTrialBalance.mockImplementationOnce(async (q: ReportQuery) => ({
+			period: { fiscalYearId: q.fiscalYearId, startDate: q.periodStart!, endDate: q.periodEnd! },
+			rows: [],
+			totalDebit: '0',
+			totalCredit: '0',
+			balanced: true,
+			retainedEarnings: '0',
+			openingBalanced: true,
+		}));
+		await fireEvent.click(onglet(r, 'Balance'));
+		await tick();
+		expect(appels(m.getTrialBalance)).toBe(1); // D16 : le clic charge l'onglet
+		m.getIncomeStatement.mockImplementationOnce(async (q: ReportQuery) => resultatNomme('Ventes de la seconde demande')(q));
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await pause();
+		expect(appels(m.getIncomeStatement)).toBe(2);
+		expect(onglet(r, 'Compte de résultat').getAttribute('aria-selected')).toBe('true');
+		expect(r.getByText('Ventes de la seconde demande')).toBeTruthy();
+		finirPremier(); // la première réponse, périmée, arrive après
+		await pause();
+		expect(r.getByText('Ventes de la seconde demande')).toBeTruthy();
+		expect(r.queryByText('Ventes de la première demande')).toBeNull();
+	});
+
+	it('AC-7 — Retour et Suivant vers des rapports affichés : 0 requête, 0 `goto`', async () => {
+		// Mutation : la garde d'égalité de `writeUrl` (`page.url.search === search`) retirée → rouge.
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await pause();
+		const bilans = appels(m.getBalanceSheet);
+		const resultats = appels(m.getIncomeStatement);
+		m.goto.mockClear();
+		retour();
+		await tick();
+		await pause();
+		expect(onglet(r, 'Bilan').getAttribute('aria-selected')).toBe('true');
+		suivant();
+		await tick();
+		await pause();
+		expect(onglet(r, 'Compte de résultat').getAttribute('aria-selected')).toBe('true');
+		expect(m.goto).not.toHaveBeenCalled();
+		expect(appels(m.getBalanceSheet)).toBe(bilans);
+		expect(appels(m.getIncomeStatement)).toBe(resultats);
+	});
+
+	it('AC-7 — Suivant vers une adresse dont la demande est EN VOL : 0 requête de plus, 0 `goto`, puis sa réponse', async () => {
+		const r = await monter('/reports');
+		const finir = suspendre(m.getIncomeStatement, resultatNomme('Ventes en vol'));
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await tick();
+		retour(); // le Bilan, repris de la mémoire ; le Compte de résultat reste en vol
+		await tick();
+		await pause();
+		m.goto.mockClear();
+		suivant(); // l'adresse du Compte de résultat, dont la demande est en vol
+		await tick();
+		await pause();
+		expect(appels(m.getIncomeStatement)).toBe(1);
+		expect(m.goto).not.toHaveBeenCalled();
+		finir();
+		await pause();
+		expect(r.getByText('Ventes en vol')).toBeTruthy();
+		expect(m.goto).not.toHaveBeenCalled();
+	});
+
+	it('AC-9 — le lien du menu Rapports cliqué depuis la page : le Bilan, sans requête, adresse normalisée', async () => {
+		// Mutation : l'onglet par défaut d'une adresse sans `tab` qui n'est plus le Bilan → rouge.
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Compte de résultat'));
+		await pause();
+		const bilans = appels(m.getBalanceSheet);
+		naviguer('/reports'); // le <a href="/reports"> du menu latéral
+		await tick();
+		await pause();
+		expect(onglet(r, 'Bilan').getAttribute('aria-selected')).toBe('true');
+		expect(r.getByText('Caisse')).toBeTruthy();
+		expect(appels(m.getBalanceSheet)).toBe(bilans);
+		expect(rechercheCourante()).toBe(URL_BILAN_26_P);
+	});
+
+	it('AC-9 — une adresse d’un autre exercice vide le rapport par compte analytique ; son compte et son mode restent', async () => {
+		// Mutation : `fiscalYearChanged` qui ne vide plus `projectExpenses` → rouge.
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		m.getProjectExpenses.mockImplementation(async () => ({
+			reportType: 'project-expenses',
+			project: { id: 5, code: 'P5', name: 'Projet' },
+			mode: 'fiscal_year',
+			periodLabel: '2026',
+			sections: [],
+			grandTotal: '0',
+		}));
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await r.findByTestId('project-expenses-view');
+		// l'adresse d'un bilan 2025 (lien collé, Retour…) : l'exercice change par l'adresse
+		naviguer('/reports?tab=balance-sheet&fy=1&from=2025-01-01&to=2025-12-31');
+		await tick();
+		await pause();
+		expect(r.getByTestId('report-period-heading').textContent).toContain('Exercice 2025');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await pause();
+		expect(r.queryByTestId('project-expenses-view')).toBeNull();
+		expect((r.getByTestId('project-report-export-csv') as HTMLButtonElement).disabled).toBe(true);
+		expect((r.getByTestId('project-report-project') as HTMLSelectElement).value).toBe('5');
+		expect((r.getByTestId('project-report-mode') as HTMLSelectElement).value).toBe('fiscal_year');
+		expect(appels(m.getProjectExpenses)).toBe(1);
+	});
+});
 
 describe('la présentation dans l’URL (Story 55-1b)', () => {
 	const CLE_MEMOIRE = 'kesh-report-grouping:7:balance-sheet';
@@ -727,10 +922,20 @@ describe('la présentation dans l’URL (Story 55-1b)', () => {
 
 	it('AC-3 — adresse complète sans présentation : la vue des contrôles (mémoire), 1 requête, 1 goto', async () => {
 		localStorage.setItem(CLE_MEMOIRE, JSON.stringify({ shown: true, detailLevel: 2, subtotalPosition: 'header', open: [], closed: [] }));
+		// Story 74-5 (#1735) — les `goto` comptés PAR MOMENT : la réponse est suspendue. Relevé du 2026-12-03 :
+		// le `goto` part à la NORMALISATION de l'adresse (avant la réponse, `applyUrl` → `writeUrl(urlForTab)`,
+		// la présentation des contrôles étant celle de la demande), aucun à la réponse (la clé affichée égale
+		// alors l'adresse). L'AC-3 de la 55-1b écrivait « 1 `goto` à la réponse » : écart de rédaction, le
+		// comportement (adresse canonique dès l'arrivée, sans second `goto`) est celui que ce test fixe.
+		const finir = bilanSuspendu();
 		await monter(`/reports?${URL_BILAN_26}`);
 		expect(appels(m.getBalanceSheet)).toBe(1);
 		expect(dernierBilan()).toMatchObject({ detailLevel: 2 });
-		expect(m.goto).toHaveBeenCalledTimes(1);
+		expect(m.goto).toHaveBeenCalledTimes(1); // normalisation, avant la réponse
+		expect(rechercheCourante()).toBe(avec(L2));
+		finir();
+		await pause();
+		expect(m.goto).toHaveBeenCalledTimes(1); // aucun à la réponse
 		expect(rechercheCourante()).toBe(avec(L2));
 	});
 
@@ -1031,21 +1236,45 @@ describe('la présentation dans l’URL (Story 55-1b)', () => {
 		expect(rechercheCourante()).toBe('tab=balance-sheet&fy=2&from=2026-01-01&to=2026-06-30' + L3);
 	});
 
+	// Story 74-5 (#1735) — chaque variante isole la garde de `writeUrlAtResponse` : la navigation ne lance
+	// AUCUNE requête, la redemande du Bilan n'est donc pas périmée et sa réponse est ACCEPTÉE ; seule la garde
+	// empêche de réécrire l'adresse. Mutation : la garde retirée (`writeUrl(shown, true)` sans les deux `return`)
+	// → les deux variantes rougissent. Avant, la variante « un autre onglet » chargeait le Compte de résultat,
+	// qui périmait la redemande : elle passait par la péremption, non par la garde.
 	it.each([
-		['un autre onglet', 'tab=income-statement&fy=2&from=2026-01-01&to=2026-12-31'],
+		['un autre onglet (en mémoire)', 'tab=income-statement&fy=2&from=2026-01-01&to=2026-12-31' + PRES],
 		['des dates dans deux exercices', 'tab=balance-sheet&from=2025-06-01&to=2026-06-30'],
-	])('R-1 — navigation vers %s pendant une redemande : la réponse ne réécrit pas l’adresse', async (_nom, cible) => {
+	])('R-1 — navigation vers %s pendant une redemande : la réponse, acceptée, ne réécrit pas l’adresse', async (_nom, cible) => {
 		const r = await monter(`/reports?${avec(L2)}`);
+		if (cible.startsWith('tab=income-statement')) {
+			// le Compte de résultat affiché une fois (même présentation), puis retour au Bilan : il est en mémoire.
+			await fireEvent.click(onglet(r, 'Compte de résultat'));
+			await pause();
+			await fireEvent.click(onglet(r, 'Bilan'));
+			await pause();
+		}
+		const resultatsAvant = appels(m.getIncomeStatement);
 		const finir = bilanSuspendu();
 		await changerNiveau(r, '3');
+		const bilansAvant = appels(m.getBalanceSheet);
 		naviguer(`/reports?${cible}`);
 		await tick();
 		await pause();
+		// la navigation n'a rien demandé : la redemande du Bilan n'est pas périmée
+		expect(appels(m.getIncomeStatement)).toBe(resultatsAvant);
+		expect(appels(m.getBalanceSheet)).toBe(bilansAvant);
 		const ici = rechercheCourante();
 		expect(reportPartDe(ici)).toBe(reportPartDe(cible));
 		finir();
 		await pause();
 		expect(rechercheCourante()).toBe(ici);
+		if (cible.startsWith('tab=income-statement')) {
+			// la réponse a été ACCEPTÉE : le Bilan au niveau 3 revient sans requête
+			await fireEvent.click(onglet(r, 'Bilan'));
+			await pause();
+			expect(appels(m.getBalanceSheet)).toBe(bilansAvant);
+			expect(niveau(r).value).toBe('3');
+		}
 	});
 
 	it('T0 — un contrôle changé pendant le rechargement d’une autre période : la période en vol est gardée', async () => {

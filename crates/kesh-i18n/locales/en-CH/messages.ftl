@@ -4552,6 +4552,8 @@ reports-groups-toggle-open = Expand group { $number } { $name }
 reports-groups-toggle-close = Collapse group { $number } { $name }
 reports-groups-subtotal = Total { $name }
 reports-groups-own-balance = { $name } (own balance)
+reports-groups-subtotal-accounts-only = Total { $name } (accounts only)
+reports-groups-group-accounts-only = { $name } (accounts only)
 
 ## #1348 (0.20.0) — server refusals whose key was missing from the catalogue.
 error-onboarding-reset-forbidden = Resetting the onboarding is not allowed on this instance.
@@ -4659,6 +4661,7 @@ reports-nav-period-invalid = The start date must be on or before the end date.
 reports-nav-heading-fy = Fiscal year { $years } — from { $from } to { $to }
 reports-nav-heading-named = { $name } — from { $from } to { $to }
 reports-nav-heading-part = From { $from } to { $to } (part of fiscal year { $fiscalYear })
+reports-nav-heading-part-named = From { $from } to { $to } (part of “{ $name }”)
 reports-nav-heading-several = From { $from } to { $to } (fiscal years { $fiscalYears })
 reports-nav-heading-outside = From { $from } to { $to } (outside fiscal years)
 # Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
@@ -4668,11 +4671,14 @@ reports-nav-documents-title = Supporting documents of entry no. { $number }
 reports-nav-documents-kind-invoice = Invoice
 reports-nav-documents-kind-credit-note = Credit note
 reports-nav-documents-kind-supplier-document = Supplier document
+reports-nav-documents-item = { $kind } { $number }
+reports-nav-documents-item-file = { $kind } { $number } — { $fileName }
 reports-nav-documents-list = Supporting documents of the entry
 reports-nav-documents-loading = Loading supporting documents…
 reports-nav-documents-none = This entry no longer has a supporting document.
 reports-nav-documents-close = Close
 reports-nav-documents-empty = The document received is empty.
+reports-nav-documents-error-generic = The document could not be displayed.
 reports-nav-documents-not-issued = PDF not yet issued: this invoice has no frozen PDF yet; its next download, or its next sending by e-mail, will freeze it.
 reports-nav-ledger-column-documents = Documents
 
@@ -4882,3 +4888,24 @@ reconciliation-group-fee-invoice = { $number }: { $fee }
 reconciliation-group-fees-changed = Reminder fees actually collected: { $fees }.
 reconciliation-cancel-group-invoice-fee = (including reminder fees: { $fee })
 reconciliation-cancel-confirm-group-fees = The collection of reminder fees by this settlement ({ $fees }) is undone with the entry: these fees become uncollected again.
+# --- Epic 74 — Story 74-2 (#1596): the receipt of a provider payout is not booked twice ---
+error-reconciliation-already-posted-by-provider = The receipt of this payout is already booked: the payout's entry, posted through its provider's review, is reconciled on its provider side. Link this transaction to that entry ("Link to an existing entry") instead of posting a second one.
+reconciliation-labels-already-booked-provider = The receipt of this payout is already booked: the payout's entry, posted through its provider's review, is reconciled on its provider side. Kesh refuses to post a second one: link this transaction to that entry ("Link to an existing entry").
+reconciliation-labels-already-booked-provider-other = The receipt of this payout is already booked: { $count } payout entries, posted through their provider's review, are reconciled on their provider side. Kesh refuses to post another one: link this transaction to the entry of its payout ("Link to an existing entry").
+reconciliation-failed-already-posted-by-provider = The receipt of this payout is already booked by the entry of its payout, posted through its provider's review: link the transaction to that entry ("Link to an existing entry") instead of posting a second one.
+reconciliation-failed-bank-account-is-provider = This account is a payment provider's balance (PayPal, Stripe, Wise): its transactions are reconciled from its provider's review, not from this page.
+
+# --- Epic 74 — Story 74-4a: the account information bubble « i » ---
+reports-account-info-open = Information about account { $number }
+reports-account-info-open-generic = Account information
+reports-account-info-loading = Loading…
+reports-account-info-error = The account information could not be read.
+reports-account-info-opening = Opening balance of fiscal year { $years }
+reports-account-info-opening-named = Opening balance of “{ $name }”
+reports-account-info-opening-at = Opening balance on { $date }
+reports-account-info-balance = Balance on { $date }
+reports-account-info-movements = Latest movements
+reports-account-info-no-movement = No movement in the fiscal year up to { $date }.
+reports-account-info-no-movement-at = No movement up to { $date }.
+reports-account-info-ledger = Open the general ledger
+common-link-new-tab = (opens in a new tab)

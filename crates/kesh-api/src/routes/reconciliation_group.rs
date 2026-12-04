@@ -858,11 +858,13 @@ fn family_of(t: &BankTransaction) -> Option<(CandidateFamily, NaiveDate)> {
 /// factures qu'une transaction peut régler ensemble (Comptable+, lecture,
 /// clés d'API en lecture admises ; Story 43-2, AC5).
 ///
-/// Ordre des refus, celui de `get_link_candidates` : `404 NOT_FOUND`
-/// (transaction inexistante ou d'une autre société) → pré-vol
+/// Ordre des refus, celui de `get_link_candidates` à un point près : `404
+/// NOT_FOUND` (transaction inexistante ou d'une autre société) → pré-vol
 /// (`link_preflight` : compte archivé, `409 BANK_ACCOUNT_CLOSED`, `412
-/// BANK_ACCOUNT_NOT_CONFIGURED`) → `404 RECONCILIATION_TRANSACTION_NOT_PENDING`
-/// (rapprochée). Une transaction **rejetée** est servie, comme par la route
+/// BANK_ACCOUNT_NOT_CONFIGURED`) → compte de prestataire, `409
+/// BANK_ACCOUNT_IS_PROVIDER` (Story 74-1, #1468, D5 — là où
+/// `get_link_candidates` rend une liste vide) → `404
+/// RECONCILIATION_TRANSACTION_NOT_PENDING` (rapprochée). Une transaction **rejetée** est servie, comme par la route
 /// sœur. Un montant nul ou une devise autre que CHF rend `200`,
 /// `direction: null` et une liste vide.
 ///
@@ -881,7 +883,12 @@ pub async fn get_group_candidates(
     let limit = effective_limit(params.limit);
     let company_id = current_user.company_id;
     let bank_account_id = bank_account_of_transaction(&state.pool, company_id, id).await?;
-    link_preflight(&state.pool, company_id, bank_account_id).await?;
+    // Story 74-1 (#1468, D5) — compte de prestataire : `409
+    // BANK_ACCOUNT_IS_PROVIDER`, avant la lecture de la transaction (donc avant
+    // « déjà rapprochée »).
+    link_preflight(&state.pool, company_id, bank_account_id)
+        .await?
+        .refuse_provider(bank_account_id)?;
     let t = kesh_db::repositories::reconciliation::find_pending_by_id_for_account(
         &state.pool,
         company_id,

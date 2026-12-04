@@ -2067,13 +2067,34 @@ pub enum DbError {
     /// `supplier_invoices::pay_in_tx_as` sur la ligne du compte lue sous verrou,
     /// par la création d'un lot pain.001 (`payment_batches::create_batch`,
     /// revue P1, M2) et par les routes des imports bancaires génériques (CAMT,
-    /// CSV, saisie manuelle). Mappé vers HTTP **409** `BANK_ACCOUNT_IS_PROVIDER`
-    /// (en `FailedProposal` du même code à l'acceptation d'une proposition
-    /// « facture fournisseur » de la réconciliation).
+    /// CSV, saisie manuelle). Story 74-1 (#1468) : aussi par les routes de la
+    /// réconciliation générique (`GET …/proposals`, `POST …/manual`, `POST
+    /// …/split`, `POST …/transactions/{id}/link`, `GET …/group-candidates`), à
+    /// leur pré-vol, et par
+    /// `bank_accounts::recheck_not_provider_locked_in_tx`, leur rejugement sous
+    /// verrou. Mappé vers HTTP **409** `BANK_ACCOUNT_IS_PROVIDER` (en
+    /// `FailedProposal` du même code pour chaque proposition de `POST
+    /// /reconciliation/accept`).
     #[error("Le compte bancaire {bank_account_id} est le solde d'un prestataire de paiement")]
     BankAccountIsProvider {
         /// Le compte bancaire en cause.
         bank_account_id: i64,
+    },
+
+    /// Story 74-2 (#1596) — la transaction bancaire est la réception d'un
+    /// versement de prestataire (Stripe, PayPal, Wise) dont l'écriture est déjà
+    /// passée et rapprochée du côté prestataire : la réconciliation générique
+    /// refuse d'en passer une seconde (`409
+    /// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` ; le remède est le
+    /// rattachement à cette écriture).
+    #[error(
+        "La transaction bancaire {bank_transaction_id} est déjà comptabilisée par l'écriture {journal_entry_id} d'un versement de prestataire"
+    )]
+    BankTransactionPostedByProvider {
+        /// La transaction refusée.
+        bank_transaction_id: i64,
+        /// L'écriture du versement, la plus proche par date.
+        journal_entry_id: i64,
     },
 
     /// Un rôle de compte **singleton** est déjà porté par un autre compte actif
@@ -3094,6 +3115,9 @@ impl DbError {
             Self::AccountLinkedToBankAccount { .. } => "ACCOUNT_LINKED_TO_BANK_ACCOUNT",
             Self::SettlementAccountIsCreditCard { .. } => "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
             Self::BankAccountIsProvider { .. } => "BANK_ACCOUNT_IS_PROVIDER",
+            Self::BankTransactionPostedByProvider { .. } => {
+                "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER"
+            }
             Self::AccountRoleAlreadyAssigned { .. } => "ACCOUNT_ROLE_ALREADY_ASSIGNED",
             Self::AccountParentArchived { .. } => "ACCOUNT_PARENT_ARCHIVED",
             Self::AccountParentCycle { .. } => "ACCOUNT_PARENT_CYCLE",
