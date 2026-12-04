@@ -1,3 +1,4 @@
+# last_updated: 2026-12-04 (Epic 92 : glisse en v0.26.0, décision du Project Lead ; ordre face à l'epic TVA-3 à arbitrer avec le contributeur)
 # last_updated: 2026-12-04 (Epic 92 ouvert, kickoff court : epic-92-rapports-multi-exercices.md ; #404 et #1510 ; v0.25.0 si la semaine le permet, peut glisser en v0.26.0)
 # last_updated: 2026-12-04 (Epic 74 du contributeur, PR #1861, fusionné dans release/2026-12-05 par un commit de fusion ; gate à la release)
 # last_updated: 2026-12-04 (Epic 67 : 67-1a et 67-1b done, epic-67 ready-for-release, périmètre réduit ; fusionné dans release/2026-12-05 ; gate à la release, voie rapide, décision du Project Lead du 2026-12-04)
@@ -1547,10 +1548,10 @@ development_status:
   epic-74-retrospective: optional
 
   # 2026-12-04 — Epic 92 « Rapports à cheval sur deux exercices et comparaison avec l'exercice précédent » ; branche
-  # epic/92-rapports-multi-exercices partie de origin/main à 895fa7357 ; release visée v0.25.0, peut glisser en v0.26.0 ;
+  # epic/92-rapports-multi-exercices partie de origin/main à 895fa7357 ; release visée v0.26.0 (glissé hors de la v0.25.0 par décision du Project Lead du 2026-12-04) ;
   # aucune migration attendue ; recoupe l'epic TVA-3 du contributeur (period.rs, pdf.rs, reports.rs) : arbitrage du
   # Project Lead avant la première fiche ; fichier planning-artifacts/epic-92-rapports-multi-exercices.md.
-  epic-92: backlog  # 2026-12-04 kickoff court ; après les Epics 89, 90 et 91
+  epic-92: backlog  # 2026-12-04 kickoff court ; v0.26.0 (décision du Project Lead du 2026-12-04) ; ordre face à l'epic TVA-3 du contributeur (period.rs, pdf.rs, reports.rs) à arbitrer avec lui
   92-1-periode-hors-exercice: backlog  # #404
   92-2-comparaison-compte-de-resultat: backlog  # #1510 (cœur commun, rapport pilote)
   92-3-comparaison-bilan: backlog  # #1510
