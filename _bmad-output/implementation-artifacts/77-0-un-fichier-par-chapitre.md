@@ -202,8 +202,9 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   commentaire compte comme absent) du maître désignent un fichier existant ; (b) chaque fichier de
   `chapitres/<manuel>/` est cité par **un et un seul** `\input` ; (c) chaque fichier de chapitre contient **un seul**
   `\section` (le nom du fichier est contrôlé par (g), non par (c)) ; (d) le maître ne
-  contient plus **aucun** `\section` ni `\subsection`, **motif ancré en début de ligne** (`^\\section\{`,
-  `^\\subsection\{` ; mesuré : toutes les occurrences des maîtres y sont) ; (e) témoins sur textes fabriqués pour (a) à (d), (d bis) et (f) à (i),
+  contient plus **aucun** `\section` ni `\subsection`, **motif ancré en début de ligne, espaces de tête admis**
+  (`^\s*\\section\{`, `^\s*\\subsection\{` : un `\section` indenté est vu ; les lignes de commentaire restent
+  ignorées) ; (e) témoins sur textes fabriqués pour (a) à (d), (d bis) et (f) à (i),
   comme les autres gardes du fichier ; (f) **liste fermée des lecteurs** (D7 bis) ; (g) **la liste et les fichiers
   concordent** (D2) : un fichier de chapitre absent de `docs/manual/chapitres.txt`, ou une ligne de la liste dont le
   fichier est absent, fait rougir, avec le message qui dit quoi mettre à jour ; **(g) refuse aussi une ligne en double
@@ -391,7 +392,9 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
    **mutation 7** : un fichier de chapitre ajouté sans ligne dans `docs/manual/chapitres.txt`, puis une ligne
    ajoutée sans fichier, une ligne en double, une ligne en CRLF, font rougir G29 (g), avec le message de D2 ; **mutation 8** : un marqueur `<<<<<<<` dans un
    chapitre fait rougir G29 (h) ; **mutation 9** : une ligne de la liste déplacée (ordre différent des `\input` du
-   maître) fait rougir G29 (i) ; **mutation 10** : du texte glissé entre deux `\input` du maître fait rougir G29 (d bis).
+   maître) fait rougir G29 (i) ; **mutation 10** : du texte glissé entre deux `\input` du maître fait rougir G29 (d bis) ;
+   **mutation 11** : un second `\section` ajouté dans un fichier de chapitre fait rougir G29 (c) ; **mutation 12** : un
+   `\section` **indenté** remis dans un maître fait rougir G29 (d).
    Chaque mutation est restaurée et le gate repasse au vert.
 5. Les gardes de `textes_coherents.rs` qui lisent les manuels (G2, G4-bis, **G4-ter (son site de lecture passe par
    `lire()`, et son positif devient un positif de lecture, D7)**, G12, G18, G18-bis, G19, G20,
@@ -432,7 +435,8 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
     fusion à trois voies (2) ; un conflit simulé (marqueurs) fait **refuser** `recouper` ; le résultat compile hors
     dépôt. Le journal est dans `kesh-gate-logs/e77/77-0/`.
 13. **Source unique et tenue des listes** (D2) : `docs/manual/chapitres.txt` est lu par `manuel-decoupe.py`, G29,
-    `manuels_fr()`, `vat_rates.rs` et le corpus de `configuration_transmise`, **et par aucun autre lecteur connu** (le contrôle est la liste de G29 (f), qui ne voit que les jetons de chemin) ; ces cinq lecteurs
+    `manuels_fr()`, `vat_rates.rs` et le corpus de `configuration_transmise`, **et par aucun autre lecteur connu** (non contrôlé : G29 (f) ne cherche que les jetons de chemin des manuels, pas
+    `chapitres.txt` ; angle mort assumé, un lecteur de plus de la liste ne fausse rien) ; ces cinq lecteurs
     dérivent leurs minimums de la liste, sans la recopier, et figurent à la liste de G29 (f) pour ce fichier ; la règle « nouveau chapitre : liste de G29 » figure à la fiche, au guide de rédaction et au
     README du manuel. **Aucune taille n'est imposée** (D17) : aucun nombre en dur ne borne un manuel.
 
@@ -471,9 +475,10 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   - [ ] Rédiger la procédure de D15 dans `docs/manual/README.md` ; préparer le message de D16.
   - [ ] `Makefile` (D9), `scripts/langage-clair.py` (D8), README du manuel, guide de rédaction, gabarit (D10).
 - [ ] **Tâche 6 — Mutations** (AC : 3, 4, 12)
-  - [ ] Les dix mutations (la cinquième : lecture à vide de **chaque** lecteur ; 6 : fichier neuf hors liste ; 7 : liste et
+  - [ ] Les douze mutations (la cinquième : lecture à vide de **chaque** lecteur ; 6 : fichier neuf hors liste ; 7 : liste et
         fichiers discordants, doublon, CRLF ; 8 : marqueur de conflit ; 9 : ligne de la liste déplacée, G29 (i) ; 10 :
-        texte entre deux `\input`, G29 (d bis)), chacune restaurée ; *toucher le fichier* après chaque restauration.
+        texte entre deux `\input`, G29 (d bis) ; 11 : second `\section` dans un chapitre, G29 (c) ; 12 : `\section`
+        indenté dans un maître, G29 (d)), chacune restaurée ; *toucher le fichier* après chaque restauration.
   - [ ] Rejouer D15 dans un clone jetable (AC 12).
 - [ ] **Tâche 7 — Manuel : aucune règle visible ne change** (D12)
   - [ ] Écrire au Dev Agent Record : « aucune règle visible ne change ; la preuve est AC 2 ». Pas de ligne `% R###`
@@ -582,6 +587,11 @@ Aucune (D13).
   (g) ; L6 motif de (d) ancré en début de ligne ; L7 AC 13 « aucun autre lecteur connu » ; L8 étiquettes de passes
   retirées du corps. Point du rapport : exception datée de D5 pour les fins de fichier de `facturation.tex` et
   `installation.tex` (ligne vide ajoutée si la preuve PDF bouge).
+- 2026-12-04 : passe ciblée P5 (Haiku, diff de `b9cb8e921`) 0/0/2/1 ; remédiée par l'orchestrateur (prémisses lues
+  au texte de la fiche) : M1 la clause (c) n'avait plus de mutation depuis le déplacement du nom vers (g) → mutation 11 ;
+  M2 le motif de (d) ancré en colonne 0 laissait passer un `\section` indenté → `^\s*\\section\{`, mutation 12 ;
+  L7 l'AC 13 annonçait un contrôle de `chapitres.txt` qui n'existe pas → écrit « non contrôlé, angle mort assumé ».
+  Passe ciblée P6 (Sonnet) à suivre sur ce seul commit.
 
 ## Dev Agent Record
 
