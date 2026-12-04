@@ -76,7 +76,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 
 Kesh accueille plusieurs utilisateurs, avec trois rôles : Administrateur, Comptable et Consultation.
 Son interface existe en français, en allemand, en italien et en anglais ; chaque installation en emploie une.
-Les traductions allemande, italienne et anglaise n'ont pas encore été relues par des locuteurs natifs, et quelques messages du serveur restent en français.
+Les traductions allemande, italienne et anglaise n'ont pas été relues par des locuteurs natifs, et certains refus du serveur restent en français.
 Les manuels sont en français.
 
 ## En images
@@ -115,7 +115,7 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
 5. Ouvrez `http://localhost` dans votre navigateur. L'écran `/setup` crée l'administrateur.
 
-Depuis un autre ordinateur en HTTP simple, la connexion échoue tant que le cookie de session exige HTTPS : lisez d'abord la partie HTTPS du manuel d'administration.
+Depuis un autre ordinateur en HTTP simple, la connexion échoue tant que le cookie de session exige HTTPS : posez `KESH_COOKIE_SECURE=false` dans `.env` (section « Déploiement LAN HTTP-only » du manuel d'administration), ou placez Kesh derrière un mandataire inverse HTTPS.
 
 Le [manuel d'administration](docs/manual/fr/admin-manual.pdf) donne le détail : HTTPS derrière un mandataire inverse, NAS, sauvegardes, mises à jour.
 

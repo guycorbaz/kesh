@@ -3952,10 +3952,10 @@ fn la_vitrine_du_readme() {
         }
     }
     let feuille =
-        Regex::new(r"(?im)^#+\s*(feuille de route|roadmap)|\(#(feuille-de-route|roadmap)\)")
+        Regex::new(r"(?im)^#+\s*(feuille de route|roadmap)\b|\(#(feuille-de-route|roadmap)\)")
             .unwrap();
     if feuille.is_match(&readme) {
-        erreurs.push("(d) le README a encore une « Feuille de route »".into());
+        erreurs.push("(d) le README a encore une « Feuille de route » (ou « Roadmap »)".into());
     }
     assert!(
         erreurs.is_empty(),
