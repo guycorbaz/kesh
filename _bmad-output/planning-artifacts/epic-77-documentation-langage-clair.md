@@ -281,6 +281,15 @@ comme pour tout epic ; une story de l'Epic 77 qui change une garde de test (`cra
 capture passe le gate complet de la story avant sa clôture. Les PDF ne se commitent jamais dans `epic/…` ni dans
 `story/…` : ils se régénèrent à la release.
 
+### Dérogation datée du 2026-12-04 : la 77-0 entre seule dans `main`
+
+Décision du Project Lead du 2026-12-04 (Q1 de la fiche 77-0). La 77-0 (un fichier `.tex` par chapitre) est une seconde
+dérogation : elle entre **seule** dans `main`, avant les autres epics, alors que l'Epic 77 reste un grand epic dans sa
+branche. `story/77-0` part de `main` au tag v0.24.0 et sa PR va directement vers `main` ; les autres epics qui touchent
+les manuels reprennent ensuite `main` et reportent leurs changements par la procédure de la fiche (D15). La branche
+`epic/77` reprend `main` après la fusion, avec les fiches 77-1b et 77-1c. Si autre chose touche les manuels dans `main`
+avant cette fusion, on relance la coupe sur le nouveau `main` et l'on rejoue la preuve d'identité.
+
 ## Livraison au fil des releases (décisions du Project Lead du 2026-12-03)
 
 Chaque release porte les chapitres réécrits qui sont prêts, même si le manuel n'est pas fini. Quatre règles :

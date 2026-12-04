@@ -4,17 +4,29 @@ Status: drafted
 
 *Fiche rédigée le 2026-12-04 (Sonnet 5.5), selon `bmad-create-story`, sur décision du Project Lead du 2026-12-03 :
 découper le manuel utilisateur, puis le manuel d'administration, en un fichier `.tex` par chapitre, **juste après la
-release v0.23.1 et avant que d'autres stories touchent le manuel**. Epic 77, grand epic par dérogation
-(`_bmad-output/planning-artifacts/epic-77-documentation-langage-clair.md`). Base : `epic/77-documentation-langage-clair`
-reprise sur `main` à `35f683ce2` (v0.23.1) ; aucun fichier de `docs/`, `crates/` ou `scripts/` ne diffère de `main`.
-Branche de développement : `story/77-0-un-fichier-par-chapitre`, partie de l'epic.
+v0.24.0 et avant que d'autres stories touchent le manuel**. Epic 77, grand epic par dérogation
+(`_bmad-output/planning-artifacts/epic-77-documentation-langage-clair.md`). **Base : `story/77-0-un-fichier-par-chapitre`
+part de `main` au tag v0.24.0, et sa PR va directement vers `main`** (Q1, décision du Project Lead du 2026-12-04 ; section
+« Dérogation » ci-dessous). La branche `epic/77-documentation-langage-clair` reprend ensuite `main`, et les fiches 77-1b et
+77-1c avec elle.
 **Aucune migration, aucun code de production (un test de `kesh-db` change), aucun changement d'API. Aucun mot du manuel ne change.** Aucune
 compilation ni aucun gate lancé pour écrire la fiche. La validation P1 (Opus) a rejoué la coupe et la preuve : le
 principe tient, quatre lecteurs étaient oubliés, remédiés ci-dessous. La validation P2 (Sonnet) en a trouvé un
 cinquième (`la_forme_libre_nnnn_nom_est_juste_partout`, G4-ter) : la classe « lecteur oublié » a recyclé, et le Project
 Lead a accordé le 2026-12-04 la variante simple, une liste fermée des lecteurs (D1 de cette passe, § D7 bis ;
-Change Log). **Principe du Project Lead (2026-12-04) : aucune taille n'est imposée aux manuels** ; les contrôles
-anti-vide de la fiche ne bornent que le vide, jamais la taille (D17).*
+Change Log). La validation P3 (Opus) l'a vue recycler une seconde fois ; le Project Lead a accordé le 2026-12-04 une
+variante plus simple encore (S1 à S3, Change Log). **Principe du Project Lead (2026-12-04) : aucune taille n'est imposée
+aux manuels** ; les contrôles anti-vide de la fiche ne bornent que le vide, jamais la taille (D17).*
+
+## Dérogation règle de l'epic (décision du Project Lead du 2026-12-04)
+
+L'Epic 77 est un grand epic par dérogation : il reste dans sa branche jusqu'à sa fin, et ses chapitres entrent dans les
+releases au fil de l'eau. **La 77-0 est une seconde dérogation : elle entre seule dans `main`, avant les autres epics, alors
+que l'Epic 77 reste un grand epic dans sa branche.** Raison : la documentation passe en premier, pour que chaque autre
+epic reporte ses changements de manuel sur des chapitres déjà coupés (D15). `story/77-0` part de `main` au tag v0.24.0 ;
+sa PR va vers `main`. Les autres epics qui touchent les manuels reprennent ensuite `main`. **Si autre chose touche les
+manuels dans `main` avant la fusion de la 77-0**, on relance `couper` sur le nouveau `main` et l'on rejoue D5 contre cette
+nouvelle base, au lieu de fusionner. Le fichier d'epic porte la même section.
 
 ## Story
 
@@ -23,6 +35,10 @@ de l'epic 77 (une par chapitre ou deux) modifient des fichiers distincts : des d
 et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
 
 ## Contexte relevé (lu au dépôt, à relire à l'étape 0)
+
+**Les mesures ci-dessous datent de `35f683ce2` (v0.23.1) ; la base de la story est le tag v0.24.0 (Q1), et l'étape 0
+les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 lignes en tout) sans ajouter ni retirer de
+`\section` ni de lecteur : les 40 noms de D2 restent valables.
 
 - `docs/manual/fr/user-manual.tex` : 6603 lignes, **25 `\section`** (chapitres), préambule et page de garde jusqu'à la
   ligne 46 (`\tableofcontents`, `\clearpage`), `\clearpage` et `\end{document}` aux lignes 6599-6603.
@@ -51,9 +67,9 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
     `manuel::sections_synology` ; ligne 1200, il liste les `.tex` de `docs/manual/fr` par `read_dir` **non récursif** ;
   - **`crates/kesh-api/tests/textes_coherents.rs`, lignes 622 à 648 (`la_forme_libre_nnnn_nom_est_juste_partout`,
     G4-ter)** : lit `docs/manual/fr/admin-manual.tex` par `racine().join(r)` puis `std::fs::read_to_string`, **sans
-    passer par `lire()` ni par `fichiers_sous`** ; après la coupe, il lirait un maître sans texte et son positif
-    `controles >= 6` serait rempli par le code Svelte et Rust : vert à vide (cinquième lecteur, relevé de la
-    validation P2). Il lit désormais ses `.tex` par `lire()` ;
+    passer par `lire()` ni par `fichiers_sous`** ; après la coupe, il lirait un maître sans texte, et son positif
+    actuel serait rempli par le code Svelte et Rust : vert à vide (cinquième lecteur, relevé de la
+    validation P2). Il lit désormais ses `.tex` par `lire()`, et son positif devient un positif de lecture (D7) ;
   - `crates/kesh-api/tests/audit_route_registry.rs`, ligne 1344 (`le_manuel_dit_le_compte_du_registre`) : lit le maître
     d'administration, **rougira** sans l'assemblage ;
   - `crates/kesh-api/tests/mcp_matrice_manuel.rs` (ligne 123) : lit `admin-manual.tex` pour la matrice du serveur MCP ;
@@ -80,8 +96,8 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   L'étape 0 refait ce `grep` **et** un second, plus large (`grep -rn "\.tex"` hors `target/`, `node_modules/` et
   `_bmad-output/`), **et un troisième sur les formes de lecture** (`racine().join(`, `read_to_string(`, `read_dir`,
   `include_str!` appliqués à un chemin de manuel) : tout site qui contourne `lire()` s'y voit. Un lecteur oublié se voit
-  à la première lecture à vide ; **la garde G29 (f) de D7 bis ferme ensuite la classe** : un site de code qui nomme un
-  maître sans être déclaré fait rougir la garde.
+  à la première lecture à vide ; **la garde G29 (f) de D7 bis rattrape ensuite un fichier neuf qui nomme un chemin de
+  manuel**, sans fermer la classe : l'angle mort est écrit à D7 bis.
 - **Les fiches 77-1b et 77-1c** (statut `drafted`) deviennent fausses par endroits ; **la présente passe a relevé
   ces endroits dans une note de passe de chacune** (une ligne, pour leur prochaine validation) et ne réécrit rien d'autre :
   77-1c, lignes 38-39, 81, 96-101 et 216 (glossaire « aucun `.tex` neuf », données TOML qui nomment `user-manual.tex`) ;
@@ -130,7 +146,8 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
 - **D3 — Le fichier maître** (`user-manual.tex`, `admin-manual.tex`) garde le préambule, la page de garde, la table des
   matières, **toute la queue à partir du dernier `\clearpage`** (`\clearpage`, `\keshversionnote`, `\end{document}`),
   et **une ligne `\input{chapitres/<manuel>/<nom>}` par chapitre**, dans
-  l'ordre actuel, chacune précédée de rien d'autre ; **le dernier chapitre finit à la ligne qui précède ce dernier
+  l'ordre actuel, sans autre ligne entre la première et la dernière que des lignes vides ou de commentaire (G29 (d bis)) ;
+  **le dernier chapitre finit à la ligne qui précède ce dernier
   `\clearpage`**. Le chemin est relatif à `fr/`, répertoire où xelatex tourne.
 - **D4 — Coupe mécanique, par un script versionné** : `scripts/manuel-decoupe.py` (Python, `python3 -I`), **commité**
   (les branches qui modifient encore les monolithes se reportent mécaniquement, D15). Trois modes :
@@ -140,8 +157,10 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   écrit les chapitres et le maître court ; code 0, ou 2 si un `\section` n'a pas de nom dans la liste ou inversement) ;
   `assembler <maître.tex>` (texte assemblé **sur la sortie standard**, octet pour octet ; code 2 si un fichier est
   absent) ; `recouper <manuel> <monolithe.tex> [--racine <dossier>]` (D15 ; **récrit le maître en entier**, préambule,
-  lignes `\input`, queue, et les chapitres ; refuse, code 2, toute ligne `^(<<<<<<<|=======|>>>>>>>)` et tout
-  `\section` sans nom dans la liste). **Règle de l'assembleur** : le contenu d'un fichier remplace la ligne `\input`
+  lignes `\input`, queue, et les chapitres ; refuse, code 2, toute ligne `^(<<<<<<<|=======|>>>>>>>)`, tout
+  `\section` sans nom dans la liste, **et tout monolithe dont le nombre de `\section` diffère de celui de `main`**, avec un
+  message : l'attribution des chapitres aux noms est positionnelle, et un ajout ou un retrait de chapitre pendant un report
+  se fait à la main, cas rare écrit à D15). **Règle de l'assembleur** : le contenu d'un fichier remplace la ligne `\input`
   (saut de ligne compris) ; on ne retire un `\n` final **que s'il est présent** (jamais `[:-1]` sans condition, qui
   mangerait un octet à un fichier sans saut de ligne final). Chaque fichier se
   termine par exactement le saut de ligne de sa dernière ligne ; aucun octet n'est ajouté ni retiré, aucun espace de fin
@@ -149,7 +168,7 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   preuve) : c'est dit ; la garde permanente est G29. La coupe se fait **à deux commits** : le premier (manuel utilisateur), le second
   (manuel d'administration), chacun avec sa preuve, pour que la revue lise le diff de l'un avant l'autre.
 - **D5 — La preuve d'identité est un script versionné**, `scripts/manuel-identite.sh <réf-git>`, qui rejoue la
-  preuve contre n'importe quel commit de référence (`35f683ce2` pour cette story ; une référence **postérieure** à la
+  preuve contre n'importe quel commit de référence (le tag v0.24.0 pour cette story ; une référence **postérieure** à la
   coupe fonctionne aussi). Il s'écrit **en shell** (`set -uo pipefail`, comme `scripts/synology/recette.sh`), emploie les
   outils déjà requis par les manuels (`xelatex`, `pdftotext`) et `python3 -I` pour l'assemblage. Il exige `xelatex` et
   `pdftotext` et **échoue bruyamment** s'ils manquent (jamais « vert » à vide). **Extraction asymétrique** (validation P2, M3) :
@@ -179,14 +198,21 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   commentaire compte comme absent) du maître désignent un fichier existant ; (b) chaque fichier de
   `chapitres/<manuel>/` est cité par **un et un seul** `\input` ; (c) chaque fichier de chapitre contient **un seul**
   `\section`, et son nom figure dans la **liste fermée de D2** (le nom ne se déduit pas du titre) ; (d) le maître ne
-  contient plus **aucun** `\section` ni `\subsection` ; (e) témoins sur textes fabriqués pour (a) à (d) et (f) à (h),
+  contient plus **aucun** `\section` ni `\subsection` ; (e) témoins sur textes fabriqués pour (a) à (d), (d bis) et (f) à (i),
   comme les autres gardes du fichier ; (f) **liste fermée des lecteurs** (D7 bis) ; (g) **la liste et les fichiers
   concordent** (D2) : un fichier de chapitre absent de `docs/manual/chapitres.txt`, ou une ligne de la liste dont le
-  fichier est absent, fait rougir, avec le message qui dit quoi mettre à jour ; (h) **aucun marqueur de conflit**
+  fichier est absent, fait rougir, avec le message qui dit quoi mettre à jour ; **(g) refuse aussi une ligne en double
+  et tout `\r` dans la liste** ; (h) **aucun marqueur de conflit**
   (`^(<<<<<<<|=======|>>>>>>>)`) dans un chapitre ni dans un maître (un marqueur se compilerait comme du texte, sans
-  que rien ne le voie). **(a) à (d) et (h) lisent le maître et les chapitres bruts** (lecture directe, non `lire()`,
-  qui assemble) ; **(d) ignore les lignes de commentaire** (`^\s*%`). **Les minimums anti-vide** (nombre de
-  chapitres lus, texte assemblé non vide) **se dérivent de la liste** (D17) : jamais un nombre en dur. Un test sans
+  que rien ne le voie) ; **(i) l'ordre des `\input` du maître est égal à l'ordre des lignes de la liste pour ce manuel**
+  (sans quoi l'attribution positionnelle de `recouper` glisserait d'un nom, sans que rien rougisse). **(a) à (d), (d bis),
+  (h) et (i) lisent le maître et les chapitres bruts** (lecture directe, non `lire()`,
+  qui assemble) ; **(d) ignore les lignes de commentaire** (`^\s*%`) ; **(d bis) : entre le premier et le dernier
+  `\input` du maître, seules des lignes `\input`, vides ou de commentaire** (du texte glissé entre deux `\input`
+  échapperait à (d), qui ne voit que `\section` et `\subsection`). **Les minimums anti-vide** (nombre de
+  chapitres lus, texte assemblé non vide) **se dérivent de la liste** (D17) : jamais un nombre en dur. **Ce sont tous des
+  positifs de lecture** (S3) : nombre de `\section{` lus égal au nombre de lignes de la liste pour le manuel, et chaque
+  fichier lu non vide ; **aucun compte de contenu**. Un test sans
   chapitre lu (nombre nul) **échoue** : jamais de vert à vide. **Angle mort assumé** : un
   `\input` imbriqué dans un chapitre n'est pas suivi (cas rare, écrit au test).
 - **D7 — Les lecteurs lisent le manuel assemblé.** Une fonction unique, `texte_manuel_assemble(maître: &str) -> String`,
@@ -205,7 +231,9 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   dérivée de la liste, D17) ; **`scripts/synology/recette.sh`** (sa fonction `listing` lit le manuel d'administration
   assemblé, par `manuel-decoupe.py assembler`). **Positif et mutation de chaque lecteur** (M2, à écrire au test) :
   `lire()` de `textes_coherents` : positif durci de `manuels_fr()` (ci-dessous), mutation « `lire()` ne remplace rien » ;
-  G4-ter : `controles >= 6` **restreint aux `.tex`** (les contrôles du manuel se comptent à part), mutation « lecture
+  G4-ter : **positif de lecture** (le `controles >= 6` restreint aux `.tex` est retiré : mesuré, il vaut 0 pour
+  `admin-manual.tex`, donc impossible, et c'est un compte de contenu, contraire à D17) : le texte lu pour
+  `admin-manual.tex` contient autant de `\section{` que la liste compte de lignes `administration/…` ; mutation « lecture
   du maître seul » ; `lire_assemble` de `configuration_transmise` : `sections_synology` trouve ses sections,
   mutation idem ; son corpus : un texte présent seulement dans un chapitre, et nombre de textes lus ≥ longueur de la
   liste + 3 ; `audit_route_registry` : le compte du registre se trouve dans le texte assemblé ; `mcp_matrice_manuel` :
@@ -214,18 +242,28 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   maîtres, sous la longueur de la liste). **`manuels_fr()` est durci de façon permanente** (M1) : pour les deux manuels, le texte assemblé
   contient `\begin{document}`, **un jeton propre au dernier chapitre** (par exemple `\label{sec:glossaire-comptable}` pour
   l'utilisateur, un jeton propre à `administration/annexes` pour l'administration, choisis à l'étape 0), et un nombre
-  de `\section{` **égal au nombre de lignes de la liste** pour ce manuel (dérivé, non écrit en dur). Les positifs « lu à
+  de `\section{` **égal au nombre de lignes de la liste** pour ce manuel (dérivé, non écrit en dur) ; **chaque fichier
+  de la liste est lu et non vide**. **Source unique (M4) : les lecteurs de `docs/manual/chapitres.txt` sont
+  `scripts/manuel-decoupe.py`, G29, `manuels_fr()`, `vat_rates.rs` (autre crate : il lit la liste par un chemin relatif,
+  lecture de lignes) et le corpus de `configuration_transmise` ; ils dérivent leurs minimums de la liste, sans la recopier.** Les positifs « lu à
   vide » propres à d'autres tests (« Comptes analytiques », « Kesh fournit trois plans comptables ») **restent**.
-- **D7 bis — Liste fermée des lecteurs (G29 (f), décision du Project Lead du 2026-12-04).** La garde G29 porte une
-  **liste fermée des fichiers de code** (`crates/**/*.rs`, `scripts/**`) autorisés à nommer `user-manual.tex` ou
-  `admin-manual.tex`, vérifiée par `fichiers_sous`. Tout autre site qui les nomme fait rougir la garde, avec un message
-  qui dit quoi faire : **passer par `lire()` ou `texte_manuel_assemble`, ou s'ajouter à la liste en justifiant**
-  (une phrase de justification par entrée, écrite à côté). Contenu initial : `textes_coherents.rs`,
-  `configuration_transmise.rs`, `audit_route_registry.rs`, `mcp_matrice_manuel.rs`, `common/manuel.rs`,
-  `vat_rates.rs`, `scripts/synology/recette.sh`, `scripts/langage-clair.py`, `scripts/manuel-decoupe.py`,
-  `scripts/manuel-identite.sh` et leurs tests de script ; l'étape 0 la complète par le relevé. *Motif : la classe
-  « lecteur oublié » a recyclé (quatre sites en P1, un en P2) ; une liste fermée la ferme au lieu d'en chercher
-  chaque forme.* Le fichier de la garde lui-même et les fiches (`_bmad-output/`) sont exclus du balayage, dit au test.
+- **D7 bis — Liste fermée des lecteurs (G29 (f), décisions du Project Lead du 2026-12-04, S1 : variante A).** La garde
+  G29 cherche **tout chemin vers `docs/manual` ou `manual/fr`, sous toutes ses formes** : les jetons `user-manual`,
+  `admin-manual`, `docs/manual`, `manual/fr` (qui couvrent un `read_dir("docs/manual/fr")`, un `glob` Python et un chemin
+  construit par `format!` ou `concat!`). **Le balayage porte sur tout `git ls-files`, hors `docs/`, `_bmad-output/` et les
+  fichiers `.tex` eux-mêmes** (donc aussi `.github/`, `frontend/`, `website/` et les `Makefile`). **Les lignes de
+  commentaire sont ignorées** (`//`, `///`, `#`) : le doc-comment de `exports_global_e2e.rs:2371` ne fait pas rougir. Un
+  fichier qui matche et qui n'est pas dans la liste fermée fait rougir la garde, avec un message qui dit quoi faire :
+  **passer par `lire()` ou `texte_manuel_assemble`, ou s'ajouter à la liste en justifiant** (une phrase de justification
+  par entrée, écrite à côté). Contenu initial : `textes_coherents.rs`, `configuration_transmise.rs`,
+  `audit_route_registry.rs`, `mcp_matrice_manuel.rs`, `common/manuel.rs`, `vat_rates.rs`, `scripts/synology/recette.sh`,
+  `scripts/langage-clair.py`, `scripts/manuel-decoupe.py`, `scripts/manuel-identite.sh`, `docs/manual/Makefile` s'il est
+  balayé, et leurs tests de script ; l'étape 0 la complète par le relevé. Le fichier de la garde lui-même est exclu du
+  balayage, dit au test.
+  **Angle mort assumé (règle des cas rares, décision du 2026-12-04).** Une lecture brute **ajoutée à l'intérieur d'un
+  fichier déjà autorisé** n'est pas vue par (f) : l'unité de contrôle est le fichier. Le filet est l'ensemble des
+  positifs de lecture dérivés de la liste (D7, S3), qui rougissent quand un lecteur lit à vide. (f) rattrape un fichier
+  neuf qui nomme un chemin de manuel ; il **ne ferme pas** la classe « lecteur oublié », et la fiche ne l'affirme pas.
 - **D8 — `scripts/langage-clair.py`** : la 77-0 n'y change que ce qui casse. L'interface `--label` et `--lignes`
   reste ; **la commande reçoit le fichier de chapitre** (`docs/manual/fr/chapitres/utilisateur/facturation.tex`), et
   `--lignes A-B` compte dans ce fichier. Si le script lit un maître et un `--label` qui ne s'y trouve plus, il
@@ -234,7 +272,7 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   `--glossaire` dont la valeur par défaut se déduit du dossier du fichier mesuré (`chapitres/utilisateur/annexes.tex` à
   côté), **avec un test** (rouge d'abord : aujourd'hui, `glossaire` sur `facturation.tex --label sec:facturation` sort 1
   avec « étiquette introuvable : sec:glossaire-comptable »). Les trois exemples de la docstring et du guide (§10) passent
-  aux fichiers de chapitre. **« Avant »** : `--label sec:facturation` rejoué **sur `35f683ce2`** (et non
+  aux fichiers de chapitre. **« Avant »** : `--label sec:facturation` rejoué **sur le tag v0.24.0** (et non
   `--lignes 1722-2351`, dont la moyenne 11,2 et la médiane 11 diffèrent de 10,9 et 10 mesurées par étiquette). « Après » :
   la même commande sur le chapitre coupé ; **mêmes chiffres, numéros de ligne exclus** (la ligne 1751 devient 29) ;
   relevé de preuve au Dev Agent Record.
@@ -248,7 +286,7 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   §10 (« un chapitre vit dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex` ; la mesure lui prend ce fichier »), et les
   trois exemples du §10 ; **`docs/manual/README.md` annonce aussi `scripts/manuel-decoupe.py`, la procédure de D15,
   la source unique `docs/manual/chapitres.txt` et la règle « nouveau chapitre : liste de G29 » (D2), et dit que chaque
-  fichier de chapitre finit par une ligne vide : un éditeur qui la retire change le texte assemblé (pas le PDF) et fait
+  fichier de chapitre finit par le saut de ligne de sa dernière ligne, tel qu'à la coupe (`utilisateur/facturation.tex` et `administration/installation.tex` ne finissent pas par une ligne vide) : un éditeur qui retire ou ajoute une ligne finale change le texte assemblé (pas le PDF) et fait
   rougir D5 (1)** ; le guide de rédaction porte la même règle « nouveau chapitre » ; `docs/manual/shared/gabarit-section.tex` : une ligne de commentaire disant que la
   section, dans un manuel, est le contenu d'un fichier de chapitre. Aucune autre phrase du guide ne change.
   **Sites de documentation relevés** (L4) : `docs/guide-developpeur.md` lignes 124 et 222 et
@@ -265,16 +303,20 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
 - **D13 — Notes de version : aucune.** Changement interne de la documentation, sans effet pour l'utilisateur ni
   l'administrateur ; pas d'entrée de CHANGELOG (assemblé depuis les *Notes de version* des fiches : celle-ci n'en
   porte pas).
-- **D14 — Ordre dans l'epic.** La 77-0 passe **avant** toute autre story de l'epic qui touche le manuel (77-1b,
-  77-1c, 77-2 et suivantes). Elle est la seule story de l'epic qui déplace du texte ; les suivantes le réécrivent sur place.
-- **D15 — Les branches qui modifient encore les monolithes.** Relevé de la validation P2, par `git log
+- **D14 — Ordre dans l'epic et dans `main`.** La 77-0 passe **avant** toute autre story de l'epic qui touche le manuel
+  (77-1b, 77-1c, 77-2 et suivantes), **et entre dans `main` avant les autres epics** (Q1 tranchée, section « Dérogation »).
+  Elle est la seule story de l'epic qui déplace du texte ; les suivantes le réécrivent sur place.
+- **D15 — Les branches qui modifient encore les monolithes.** Relevé de la validation P3, par `git log
   origin/main..origin/<b> -- docs/manual/fr/user-manual.tex docs/manual/fr/admin-manual.tex` (le squash le rend
-  **indicatif**, à réconcilier à l'étape 0 par `git diff $(git merge-base origin/main b) b -- docs/manual/fr/*-manual.tex`) :
-  `story/70-1c-droits-prix-serveur` 8 commits, `epic/70-factures-recurrentes` 6, `story/70-1-produits-types-et-prix-dates` 4,
-  `epic/67-ecritures-justes-suite` 4, `epic/78-bugs-simples` 2, `story/76-5-taux-tva-fournisseur` 2 ; `epic/79-corrections-1211`,
-  `epic/72`, `epic/68`, `epic/77` : 0 pour l'instant. **Les epics 74 (aucune branche dans `origin` à ce jour) et 79 sont
-  nommés par D16 sans être relevés ici** : l'étape 0 les relève à nouveau. Après la coupe, chacune entre en conflit
-  sur le maître. **Procédure de report, par la branche qui reporte** (geste Git compris) :
+  **indicatif**, à réconcilier à l'étape 0 par `git diff $(git merge-base origin/main b) b -- docs/manual/fr/*-manual.tex`).
+  **À reporter** : `epic/70-factures-recurrentes` (avec `story/70-1-produits-types-et-prix-dates` et
+  `story/70-1c-droits-prix-serveur`), `epic/79-corrections-1211`, l'epic 74 (Beat ; aucune branche dans `origin` à ce
+  jour), `epic/72`, `epic/68`, la voie de Beat, et `epic/77` elle-même (les fiches 77-1b et 77-1c). **Sortent de la liste** :
+  `epic/67-ecritures-justes-suite` et `story/76-5-taux-tva-fournisseur` (dans la v0.24.0) et `epic/78-bugs-simples` (déjà
+  publiée). L'étape 0 relève à nouveau, branche par branche. Après la coupe, chacune entre en conflit
+  sur le maître. **Cas rare écrit ici** : un report qui ajoute ou retire un chapitre se fait à la main (`recouper` refuse,
+  code 2, un nombre de `\section` différent de celui de `main`) ; on édite le maître, la liste et le fichier, puis G29 (g),
+  (i) et D5 (1) le contrôlent. **Procédure de report, par la branche qui reporte** (geste Git compris) :
   (0) `git merge origin/main` ; sur les deux maîtres en conflit, **`git checkout origin/main -- docs/manual/fr/user-manual.tex
   docs/manual/fr/admin-manual.tex`** (le maître de `main`, court), les chapitres de `main` étant déjà là ;
   (1) `manuel-decoupe.py assembler` sur le `main` coupé donne le monolithe de `main` ; (2) fusion à trois voies
@@ -293,8 +335,9 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
 - **D16 — Annonce.** À l'entrée de la 77-0 dans `main`, message de synchronisation « [Kesh synchro] Epic 77 : fusion »
   (forme fixe de CLAUDE.md : fichiers et modules = `docs/manual/fr/*-manual.tex` coupés en 40 chapitres,
   `scripts/manuel-decoupe.py`, `manuel-identite.sh`, G29, les lecteurs de D7 ; migrations : aucune ; dépendances :
-  chaque epic qui touche le manuel, 67, 70, 74, 79 et la voie de Beat, reporte par D15). **L'orchestrateur envoie ce
-  message ; il n'annonce pas l'ordre d'entrée tant que Q1 n'est pas tranchée.**
+  chaque epic qui touche le manuel, 70, 72, 68, 74, 79 et la voie de Beat, reprend `main` puis reporte par D15 ; le 67
+  est dans la v0.24.0). **L'orchestrateur envoie ce message et annonce l'ordre d'entrée : la 77-0 entre dans `main` en
+  premier (Q1, tranchée le 2026-12-04).**
 
 - **D17 — Aucune taille imposée aux manuels (Project Lead, 2026-12-04).** Le Project Lead préfère un document plus gros,
   clair et complet. **Aucun seuil ne borne la taille par le haut, aucun contrôle ne rougit parce qu'un manuel grandit.**
@@ -309,7 +352,7 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
 1. Le manuel utilisateur compte, **au jour de la coupe**, **25 fichiers** dans `docs/manual/fr/chapitres/utilisateur/` et le manuel
    d'administration **15** dans `…/administration/`, nommés selon D2 ; `user-manual.tex` et `admin-manual.tex` ne
    contiennent plus ni `\section` ni `\subsection`, et une ligne `\input` par chapitre, dans l'ordre d'origine.
-2. `scripts/manuel-identite.sh 35f683ce2` sort **0** pour les deux manuels : source assemblée identique octet pour
+2. `scripts/manuel-identite.sh v0.24.0` sort **0** pour les deux manuels : source assemblée identique octet pour
    octet ; `pdftotext -layout` aplati **et brut** sans écart ; même nombre de pages ; `.toc` et `\newlabel` identiques ;
    aucun motif du contrôle 3 de D5 au `.log` final. Le journal est dans
    `kesh-gate-logs/e77/77-0/`, hors du dépôt, et sa ligne de verdict est citée au Dev Agent Record.
@@ -320,14 +363,19 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
    **et** la garde G29 (b) ; **mutation 3 (chapitre renommé)** : un fichier dont le nom n'est plus dans la liste fermée
    de D2 fait rougir G29 (c) ; **mutation 4** : un `\section` remis dans un maître fait rougir G29 (d) ; **mutation 5
    (lecture à vide)** : **pour chaque lecteur de D7**, la mutation nommée à D7 (lecture du seul maître, ou parcours
-   non récursif) fait rougir **son** positif ; en particulier `vat_rates.rs` remis à un parcours non récursif, ou
+   non récursif) fait rougir **son** positif de lecture (nombre de `\section{` lus égal au nombre de lignes de la liste,
+   fichiers lus non vides) ; pour G4-ter, la lecture du maître seul fait rougir ce positif ; en particulier `vat_rates.rs` remis à un parcours non récursif, ou
    à la lecture du seul maître, fait rougir son contrôle « fichiers lus ≥ longueur de la liste ». **Mutation 6** :
-   un site de code qui nomme `user-manual.tex` sans être dans la liste de G29 (f) fait rougir (f) avec son message ;
+   un **fichier neuf** qui nomme un chemin de manuel (`user-manual`, `docs/manual`, `manual/fr`…) sans être dans la liste
+   de G29 (f) fait rougir (f) avec son message (la lecture brute ajoutée dans un fichier déjà autorisé n'est pas vue :
+   angle mort assumé, D7 bis) ;
    **mutation 7** : un fichier de chapitre ajouté sans ligne dans `docs/manual/chapitres.txt`, puis une ligne
-   ajoutée sans fichier, font rougir G29 (g), avec le message de D2 ; **mutation 8** : un marqueur `<<<<<<<` dans un
-   chapitre fait rougir G29 (h). Chaque mutation est restaurée et le gate repasse au vert.
+   ajoutée sans fichier, une ligne en double, une ligne en CRLF, font rougir G29 (g), avec le message de D2 ; **mutation 8** : un marqueur `<<<<<<<` dans un
+   chapitre fait rougir G29 (h) ; **mutation 9** : une ligne de la liste déplacée (ordre différent des `\input` du
+   maître) fait rougir G29 (i) ; **mutation 10** : du texte glissé entre deux `\input` du maître fait rougir G29 (d bis).
+   Chaque mutation est restaurée et le gate repasse au vert.
 5. Les gardes de `textes_coherents.rs` qui lisent les manuels (G2, G4-bis, **G4-ter (son site de lecture passe par
-   `lire()`, D7)**, G12, G18, G18-bis, G19, G20,
+   `lire()`, et son positif devient un positif de lecture, D7)**, G12, G18, G18-bis, G19, G20,
    G22, G23, G25, G26, G27 et celles que l'étape 0 relève au-delà de cette liste) sont **vertes**, leur logique
    inchangée **sauf le site de lecture de G4-ter** ; `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry`
    (`le_manuel_dit_le_compte_du_registre`) et le test de `vat_rates.rs` (fichiers lus ≥ longueur de la liste) aussi ;
@@ -340,7 +388,7 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
    celle de l'assemblage Python (`manuel-decoupe.py assembler`), pour les deux manuels. **Aucun de ces contrôles ne
    borne la taille** (D17).
 6. `scripts/langage-clair.py mesure|glossaire|structure` sur `chapitres/utilisateur/facturation.tex --label
-   sec:facturation` rend **les mêmes chiffres, numéros de ligne exclus**, que `--label sec:facturation` rejoué sur `35f683ce2` (D8) ;
+   sec:facturation` rend **les mêmes chiffres, numéros de ligne exclus**, que `--label sec:facturation` rejoué sur le tag v0.24.0 (D8) ;
    `glossaire` lit `chapitres/utilisateur/annexes.tex` et son test existe ; sur un maître sans chapitre, il sort en 2 avec le message de D8.
 7. `make -n user` et `make -n admin` annoncent la reconstruction après un `touch` d'un chapitre (D9) ; `make fr`
    produit les trois PDF, **non commités** : il écrase les PDF versionnés, qu'un
@@ -357,24 +405,28 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
     gate ciblé `binary(textes_coherents)`, `binary(configuration_transmise)`, `binary(mcp_matrice_manuel)`,
     `binary(audit_route_registry)` et les tests de lib de `kesh-db`. Pas d'E2E ni de frontend (le frontend ne lit pas les
     manuels, le `Dockerfile` ne copie pas `docs/`, la CI ne compile pas de LaTeX) : la règle E2E de CLAUDE.md vise tout push
-    qui touche du code exécutable, **l'accord du Project Lead reste à obtenir (Q2)**. **Le story file n'affirme que ce qui a tourné.**
-11. Aucun PDF n'est commité (`git diff --stat origin/epic/… | grep -c pdf` vaut 0).
+    qui touche du code exécutable ; **exemption accordée par le Project Lead le 2026-12-04 (Q2)**. **Le gate complet
+    se rejoue sur une base `main`** (la branche part de `main` au tag v0.24.0, L5). **Le story file n'affirme que ce qui a tourné.**
+11. Aucun PDF n'est commité (`git diff --stat origin/main | grep -c pdf` vaut 0).
 12. **La procédure de D15 est prouvée** : rejouée dans un clone jetable sur `origin/story/70-1c-droits-prix-serveur`
     (ou la branche vivante la plus touchée à l'étape 0), le texte assemblé après (3) est **égal** au résultat de la
     fusion à trois voies (2) ; un conflit simulé (marqueurs) fait **refuser** `recouper` ; le résultat compile hors
     dépôt. Le journal est dans `kesh-gate-logs/e77/77-0/`.
-13. **Source unique et tenue des listes** (D2) : `docs/manual/chapitres.txt` est lu par `manuel-decoupe.py` et par G29,
-    et par rien d'autre ; la règle « nouveau chapitre : liste de G29 » figure à la fiche, au guide de rédaction et au
+13. **Source unique et tenue des listes** (D2, M4) : `docs/manual/chapitres.txt` est lu par `manuel-decoupe.py`, G29,
+    `manuels_fr()`, `vat_rates.rs` et le corpus de `configuration_transmise`, **et par rien d'autre** ; ces cinq lecteurs
+    dérivent leurs minimums de la liste, sans la recopier, et figurent à la liste de G29 (f) pour ce fichier ; la règle « nouveau chapitre : liste de G29 » figure à la fiche, au guide de rédaction et au
     README du manuel. **Aucune taille n'est imposée** (D17) : aucun nombre en dur ne borne un manuel.
 
 ## Tasks / Subtasks
 
 - [ ] **Tâche 0 — Relevé** (AC : 9)
   - [ ] Refaire les deux `grep` de « Contexte relevé » ; ajouter tout lecteur trouvé à la liste de D7 ;
-        **relever les branches vivantes qui touchent les monolithes** (D15).
+        **relever les branches vivantes qui touchent les monolithes** (D15) ; **refaire les mesures du « Contexte relevé »
+        sur le tag v0.24.0 et relancer `couper` sur le `main` du moment si autre chose a touché les manuels** (section
+        « Dérogation »).
   - [ ] `scripts/synology/recette.sh` : correction obligatoire (D7), non un choix.
   - [ ] Helper de D7 : `crates/kesh-api/tests/common/manuel.rs` (relevé fait, à confirmer).
-  - [ ] Mesurer la **référence** : compiler `35f683ce2` (les deux manuels, extraits par `git archive`, `screenshots/` compris)
+  - [ ] Mesurer la **référence** : compiler le tag v0.24.0 (les deux manuels, extraits par `git archive`, `screenshots/` compris)
         et conserver `pdftotext` aplati et brut, `.toc`, `\newlabel`, nombre de pages, ainsi que `langage-clair.py
         --label sec:facturation`, dans `kesh-gate-logs/e77/77-0/avant/`.
 - [ ] **Tâche 1 — Le script de preuve d'abord, rouge** (AC : 2, 3)
@@ -393,15 +445,16 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
         chapitres n'existent pas, ou vide si l'on exclut le cas sans chapitre (décision au développement, dite).
 - [ ] **Tâche 3 — Coupe du manuel utilisateur** (AC : 1, 2)
   - [ ] Coupe par le script versionné (D4) et la liste `docs/manual/chapitres.txt` (D2) ; 25 fichiers ; un commit.
-  - [ ] `scripts/manuel-identite.sh 35f683ce2` : verdict au Dev Agent Record ; gardes vertes.
+  - [ ] `scripts/manuel-identite.sh v0.24.0` : verdict au Dev Agent Record ; gardes vertes.
 - [ ] **Tâche 4 — Coupe du manuel d'administration** (AC : 1, 2)
   - [ ] Idem, 15 fichiers ; un commit ; `scripts/synology/recette.sh` rejoué (D7).
 - [ ] **Tâche 5 — Outillage et documentation** (AC : 6, 7, 8)
   - [ ] Rédiger la procédure de D15 dans `docs/manual/README.md` ; préparer le message de D16.
   - [ ] `Makefile` (D9), `scripts/langage-clair.py` (D8), README du manuel, guide de rédaction, gabarit (D10).
 - [ ] **Tâche 6 — Mutations** (AC : 3, 4, 12)
-  - [ ] Les huit mutations (la cinquième : lecture à vide de **chaque** lecteur ; 6 : lecteur hors liste ; 7 : liste et
-        fichiers discordants ; 8 : marqueur de conflit), chacune restaurée ; *toucher le fichier* après chaque restauration.
+  - [ ] Les dix mutations (la cinquième : lecture à vide de **chaque** lecteur ; 6 : fichier neuf hors liste ; 7 : liste et
+        fichiers discordants, doublon, CRLF ; 8 : marqueur de conflit ; 9 : ligne de la liste déplacée, G29 (i) ; 10 :
+        texte entre deux `\input`, G29 (d bis)), chacune restaurée ; *toucher le fichier* après chaque restauration.
   - [ ] Rejouer D15 dans un clone jetable (AC 12).
 - [ ] **Tâche 7 — Manuel : aucune règle visible ne change** (D12)
   - [ ] Écrire au Dev Agent Record : « aucune règle visible ne change ; la preuve est AC 2 ». Pas de ligne `% R###`
@@ -409,7 +462,7 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   - [ ] **Tâche « manuel » type des fiches futures** (D2) : « nouveau chapitre : liste de G29
         (`docs/manual/chapitres.txt`) » ; la règle est écrite au README et au guide de rédaction (D10).
 - [ ] **Tâche 8 — Gate** (AC : 10, 11)
-  - [ ] Gate ciblé entre deux passes (AC 10 : quatre binaires `kesh-api` et lib `kesh-db`) ; `scripts/gate-ci.sh` au dernier commit de code, après remise à zéro de la base
+  - [ ] Gate ciblé entre deux passes (AC 10 : quatre binaires `kesh-api` et lib `kesh-db`) ; `scripts/gate-ci.sh` **sur la base `main` (v0.24.0)**, au dernier commit de code, après remise à zéro de la base
         (CLAUDE.md § *Base de gate*) ; tout lourd par `station-place nice -n 19 scripts/mem-guard.sh …`.
 
 ## Dev Notes
@@ -418,9 +471,10 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
   les blocs `% exemple-presentation` de G27 (ils vivent dans un chapitre : l'assemblage les retrouve) ; les
   marqueurs `% R###`, `% report epic 75`, `% report main` (commentaires de report, lus par des gardes) ; les
   fins de ligne et l'espace final de chaque ligne (la preuve est octet par octet).
-- **`\input` et la fin de fichier** : la dernière ligne d'un fichier de chapitre garde son saut de ligne. Si un chapitre
-  se terminait sans saut de ligne dans l'original (cas du dernier avant `\clearpage`), la coupe le reproduit, et la
-  preuve octet par octet le dira.
+- **`\input` et la fin de fichier** : chaque fichier de chapitre finit par le saut de ligne de sa dernière ligne, tel qu'à
+  la coupe. Tous ne finissent pas par une ligne vide (`utilisateur/facturation.tex` finit par `s\n`,
+  `administration/installation.tex` par `y\n`). La coupe reproduit l'original, et la preuve octet par octet le dira. Un
+  éditeur qui retire ou ajoute une ligne finale change le texte assemblé.
 - **Les `\ref` et `\label` inter-chapitres** résolvent comme avant : LaTeX lit un texte unique ; D5 (3) le prouve
   par `.aux` et `.log`.
 - **Les deux compilations de la preuve** coûtent plusieurs passes `xelatex` chacune ; elles passent par
@@ -453,19 +507,18 @@ et des fusions sans conflit entre le travail de l'epic et les reports de `main`.
 - [Source : `docs/manual/guide-de-redaction.md` §§ 5 et 10]
 - [Source : décision du Project Lead du 2026-12-03 (story 77-0), rapportée par l'orchestrateur]
 
-## Questions pour le Project Lead
+## Décisions du Project Lead sur les questions de la fiche (2026-12-04)
 
-**Q1 — Ordre d'entrée dans `main`.** Les branches `epic/70` (dont `story/70-1c-droits-prix-serveur`), `story/70-1` et peut-être
-`epic/67`, `epic/78`, `story/76-5` modifient encore les monolithes. **Recommandation de l'orchestrateur : la 77-0 entre la
-première dans la branche de la prochaine release ; chaque autre epic (70, 67, 74, 79) y reporte ensuite ses changements
-de manuel par la procédure de D15.** La fiche est écrite **sous réserve** de cette décision, qui revient au Project Lead ;
-l'orchestrateur ne l'annonce pas avant qu'elle soit prise (D16). D1 (`\input`) et D2 (emplacement et noms) restent des
-choix de la fiche. **La base de la branche `story/77-0`** (écrite « partie de l'epic ») **dépend de Q1** : une entrée
-en premier dans la branche de release demande une base `main` ou un cherry-pick, non la branche de l'epic 77.
+**Q1 — Ordre d'entrée dans `main` : tranchée le 2026-12-04.** La documentation passe en premier. `story/77-0` part de
+`main` **au tag v0.24.0**, et sa PR va **directement vers `main`**, avant les autres epics, qui reprennent ensuite `main`
+et reportent leurs changements de manuel par D15. Les 40 noms de D2 restent valables : la v0.24.0 n'ajoute aucun
+`\section`. Si autre chose touche les manuels dans `main` avant la fusion, on relance `couper` sur le nouveau `main` et
+l'on rejoue D5. Dérogation écrite en tête de fiche et au fichier d'epic ; D14, D15, D16 et AC 11 en tirent les conséquences.
+D1 (`\input`) et D2 (emplacement et noms) restent des choix de la fiche.
 
-**Q2 — Pas d'E2E ni de frontend pour cette story** (AC 10). La règle E2E de CLAUDE.md vise tout push qui touche du code
-exécutable ; la story ne change que la documentation, des scripts et des tests Rust, et le frontend ne lit pas les
-manuels. **Recommandation : accorder l'exemption** (gate complet et `gate-ci.sh` seulement). Décision du Project Lead.
+**Q2 — Pas d'E2E ni de frontend pour cette story : exemption accordée le 2026-12-04.** Gate complet Rust seulement
+(`gate-ci.sh`), **sur base `main`** (AC 10). La story ne change que la documentation, des scripts et des tests Rust, et
+le frontend ne lit pas les manuels.
 
 ## Notes de version
 
@@ -490,6 +543,17 @@ Aucune (D13).
   unique `docs/manual/chapitres.txt`, ligne vide finale au README). Décisions du Project Lead du 2026-12-04 : D1 liste
   fermée des lecteurs ; D2 tenue de la liste à l'ajout d'un chapitre (G29 (g), tâche « manuel » type) ; D3 aucune
   taille imposée (D17 : minimums dérivés de la liste, jamais en dur). Une passe P3 (Opus) reste à lancer.
+- 2026-12-04 : validation P3 (Opus) 0/0/5/5, remédiée ; deuxième recyclage (lecteur oublié) déclaré ; simplifications S1 à
+  S3 accordées par le Project Lead le 2026-12-04 ; Q1 et Q2 tranchées. S1 (M2) : G29 (f) cherche `user-manual`,
+  `admin-manual`, `docs/manual`, `manual/fr` dans tout `git ls-files` hors `docs/`, `_bmad-output/` et `.tex`, lignes de
+  commentaire ignorées (L2) ; lecture brute ajoutée dans un fichier autorisé : angle mort assumé ; l'affirmation « ferme
+  la classe » est retirée. S2 (M5) : `recouper` refuse un nombre de `\section` différent de celui de `main` ; G29 (i)
+  (ordre des `\input` = ordre de la liste) et mutation 9. S3 (M3) : tous les positifs anti-vide sont des positifs de
+  lecture dérivés de la liste, `controles >= 6` de G4-ter retiré (D7, AC 4, AC 5). Q1 (M1) : base `main` au tag v0.24.0,
+  PR directe vers `main`, section « Dérogation », `35f683ce2` remplacé par le tag partout (D5, D8, AC 2, AC 6, tâche 0,
+  D15), D15, D16 et AC 11 mis à jour. Q2 : pas d'E2E, gate complet sur base `main` (L5). M4 : AC 13 énumère les cinq
+  lecteurs de `chapitres.txt`. L1 (fins de fichier), L3 (G29 (d bis), mutation 10), L4 (doublons et `\r` refusés par
+  G29 (g)). Une passe P4 (Sonnet) reste due.
 
 ## Dev Agent Record
 
