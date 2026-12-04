@@ -201,6 +201,7 @@ peuvent se scinder à la fiche, par la règle de splitting. Les clés ci-dessous
 
 | Story | Contenu | Chapitres |
 |---|---|---|
+| **77-0-un-fichier-par-chapitre** | un fichier `.tex` par chapitre, manuels utilisateur (25) puis d'administration (15), par `\input` ; preuve d'identité du PDF par script, gardes adaptées ; **avant toute autre story qui touche le manuel** (décision du Project Lead du 2026-12-03) | — |
 | **77-1a-guide-gabarit-glossaire-pilote** | guide de rédaction, gabarit en trois parties, glossaire (dans l'annexe existante), **chapitre pilote Facturation réécrit** ; le script de mesure n'y est qu'un outil | U11 |
 | **77-1b-captures-generees** | outil de capture, garde des captures, captures du chapitre pilote ; dépend de la 77-1a | U11 (captures) |
 | **77-1c-outillage-langage-clair** | script de mesure complet et testé, liste fermée en CI (D16), contrôle automatique des versions et des issues (D17), règles de mesure fines ; part de la 77-1a fusionnée | — |
@@ -241,7 +242,7 @@ ci-dessous).*
 | 77-30 | Les deux fiches aide-mémoire (D9) | — |
 | 77-31 | Story de solde de l'epic | — |
 
-**Estimation : 33 stories** (77-1a, 77-1b et 77-1c, 28 stories de chapitres, les aide-mémoire, la solde), **35 environ** si
+**Estimation : 34 stories** (77-0, 77-1a, 77-1b et 77-1c, 28 stories de chapitres, les aide-mémoire, la solde), **35 environ** si
 les trois chapitres les plus longs (U12, A7, A8) se scindent. Le guide de l'API ne suit pas la règle « un ou deux
 chapitres » à la lettre : ses parties §1 à §6 sont courtes, et §7 compte à lui seul environ 1370 lignes ;
 il se découpe par taille (D12). Les annexes des deux manuels tiennent dans la seule 77-25 (D14). Les traductions DE, IT
