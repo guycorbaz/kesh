@@ -431,6 +431,13 @@ pub async fn list_product_prices(
     ))
 }
 
+/// Story 70-1c (DP18, F2, DP19) — le droit de **réécrire** l'historique des
+/// prix : un administrateur connecté, jamais une clé d'API (même créée par un
+/// administrateur). Précédent : `reassign_project_handler`.
+fn may_rewrite_prices(current_user: &CurrentUser) -> bool {
+    current_user.role == kesh_db::entities::Role::Admin && current_user.api_key_id.is_none()
+}
+
 /// Story 70-1a (F4) — ajoute un prix daté ; 201 avec l'article relu au jour.
 pub async fn add_product_price(
     State(state): State<AppState>,
@@ -449,6 +456,7 @@ pub async fn add_product_price(
         req.valid_from,
         req.unit_price,
         state.horloge.aujourd_hui(),
+        may_rewrite_prices(&current_user),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(ProductResponse::from(product))))
@@ -711,6 +719,7 @@ pub async fn update_product(
         current_user.user_id,
         changes,
         state.horloge.aujourd_hui(),
+        may_rewrite_prices(&current_user),
     )
     .await?;
     Ok(Json(ProductResponse::from(product)))

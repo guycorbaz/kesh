@@ -825,6 +825,11 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("reconciliation-cancel-blocked-lettering-closed", 1, &[]),
                 ("supplier-invoices-cancel-blocked-lettering-closed", 1, &[]),
                 ("error-lettering-is-document", 1, &[]),
+                // Story 70-1c (#1832, DP18) — les deux refus de droit sur l'historique des
+                // prix, et le 409 de date prise, réécrit pour valoir aux deux rôles.
+                ("error-product-price-past-forbidden", 1, &[]),
+                ("error-product-price-today-locked", 1, &[]),
+                ("error-product-price-date-taken", 1, &[]),
                 // Story 43-6 (#823, #1167) — le refus de la réimputation d'une
                 // facture réglée en groupe ; l'écran affiche ce message tel quel.
                 ("error-project-reassignment-grouped-settlement", 1, &[]),

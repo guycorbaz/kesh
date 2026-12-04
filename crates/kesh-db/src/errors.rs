@@ -1438,6 +1438,20 @@ pub enum DbError {
     #[error("Dernière entrée de l'historique des prix — un article garde toujours un prix")]
     ProductPriceLastEntry,
 
+    /// Story 70-1c (#1832, DP18, F3) — une date **passée** (avant le jour de
+    /// Zurich) ne s'ajoute à l'historique des prix que par un administrateur
+    /// connecté. Mappé vers **403** `PRODUCT_PRICE_PAST_FORBIDDEN` côté API : un
+    /// geste permis à l'Administrateur et refusé au rôle (critère M6).
+    #[error("Date passée — seul un administrateur ajoute un prix à une date passée")]
+    ProductPricePastForbidden,
+
+    /// Story 70-1c (#1832, DP18, F4) — le prix déjà fixé pour aujourd'hui ne
+    /// se remplace que par un administrateur connecté (sauf le jour de la
+    /// création de l'article, DP20). Mappé vers **403**
+    /// `PRODUCT_PRICE_TODAY_LOCKED` côté API.
+    #[error("Prix du jour déjà fixé — seul un administrateur le remplace")]
+    ProductPriceTodayLocked,
+
     /// Contrainte d'unicité violée (code MariaDB 1062).
     #[error("Contrainte d'unicité violée : {0}")]
     UniqueConstraintViolation(String),
@@ -3020,6 +3034,8 @@ impl DbError {
             Self::NotFound => "NOT_FOUND",
             Self::OptimisticLockConflict => "OPTIMISTIC_LOCK_CONFLICT",
             Self::ProductPriceLastEntry => "PRODUCT_PRICE_LAST_ENTRY",
+            Self::ProductPricePastForbidden => "PRODUCT_PRICE_PAST_FORBIDDEN",
+            Self::ProductPriceTodayLocked => "PRODUCT_PRICE_TODAY_LOCKED",
             Self::UniqueConstraintViolation(_) => "UNIQUE_CONSTRAINT_VIOLATION",
             Self::ForeignKeyViolation(_) => "FOREIGN_KEY_VIOLATION",
             Self::CheckConstraintViolation(_) => "CHECK_CONSTRAINT_VIOLATION",

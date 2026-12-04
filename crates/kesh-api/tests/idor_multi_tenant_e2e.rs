@@ -496,6 +496,9 @@ async fn idor_products_cross_company_returns_404(pool: MySqlPool) {
         404,
         "B n'ajoute pas de prix à l'article de A"
     );
+    // Story 70-1c (F1, DP18) : le retrait d'un prix est réservé à l'Administrateur.
+    // Bob (Comptable) reçoit 403 avant toute lecture ; la couverture anti-IDOR du
+    // `DELETE` se joue donc avec un **Administrateur de la société B**, qui reçoit 404.
     let resp = app
         .client
         .delete(app.url(&format!(
@@ -505,7 +508,24 @@ async fn idor_products_cross_company_returns_404(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
-    assert_eq!(resp.status(), 404, "B ne retire pas le prix de A");
+    assert_eq!(resp.status(), 403, "bob (Comptable) ne retire aucun prix");
+    create_company_user_with_role(&pool, company_b_id, "bobadmin", "password123", Role::Admin)
+        .await;
+    let token_b_admin = login(&app, "bobadmin", "password123").await;
+    let resp = app
+        .client
+        .delete(app.url(&format!(
+            "/api/v1/products/{product_a_id}/prices/{price_a_id}?version=1"
+        )))
+        .header("Authorization", format!("Bearer {token_b_admin}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        404,
+        "B (Administrateur) ne retire pas le prix de A"
+    );
     let entries: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM product_prices WHERE product_id = ?")
             .bind(product_a_id)

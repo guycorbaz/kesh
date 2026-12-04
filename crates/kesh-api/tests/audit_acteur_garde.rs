@@ -351,8 +351,10 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`archive_product` (lib.rs:640)"),
     ("crates/kesh-db/src/repositories/products.rs", "create", User, 1, AConvertir,
         "`create_product` (lib.rs:633)"),
-    ("crates/kesh-db/src/repositories/products.rs", "remove_price", User, 1, AConvertir,
-        "`remove_product_price` (lib.rs, `DELETE /api/v1/products/{id}/prices/{price_id}`)"),
+    // Story 70-1c (#1832, F1) : le retrait d'un prix rejoint `admin_routes`
+    // (`require_not_pat`) ; les quatre autres écritures du dépôt restent à convertir (#431).
+    ("crates/kesh-db/src/repositories/products.rs", "remove_price", User, 1, AdminSansCle,
+        "`remove_product_price` (`admin_routes`, `DELETE /api/v1/products/{id}/prices/{price_id}`, `require_not_pat`)"),
     ("crates/kesh-db/src/repositories/products.rs", "update", User, 1, AConvertir,
         "`update_product` (lib.rs:636)"),
     ("crates/kesh-db/src/repositories/reconciliation_rules.rs", "create_in_tx", User, 1, AConvertir,
@@ -473,6 +475,9 @@ const REFERENCES: &[(&str, &str, &[Reference])] = &[
     ("invoices::delete", "crates/kesh-db/src/repositories/invoices.rs",
         &[("crates/kesh-api/src/routes/invoices.rs", "delete_invoice", 1)]),
     ("routes::invoices::delete_invoice", "crates/kesh-api/src/routes/invoices.rs", &[(LIB, ROUTEUR, 1)]),
+    ("products::remove_price", "crates/kesh-db/src/repositories/products.rs",
+        &[("crates/kesh-api/src/routes/products.rs", "remove_product_price", 1)]),
+    ("routes::products::remove_product_price", "crates/kesh-api/src/routes/products.rs", &[(LIB, ROUTEUR, 1)]),
     ("supplier_invoices::delete_draft_in_tx", "crates/kesh-db/src/repositories/supplier_invoices.rs",
         &[("crates/kesh-db/src/repositories/supplier_invoices.rs", "delete_draft", 1)]),
     ("supplier_invoices::delete_draft", "crates/kesh-db/src/repositories/supplier_invoices.rs",

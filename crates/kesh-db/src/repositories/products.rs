@@ -598,6 +598,7 @@ fn is_no_op_change(before: &Product, price_today: Decimal, changes: &ProductUpda
 /// jour) ; le miroir est ensuite recalculé depuis l'historique — le corps n'est
 /// jamais recopié dans `products.unit_price`. `product_type` à `None` laisse le
 /// type inchangé.
+#[allow(clippy::too_many_arguments)]
 pub async fn update(
     pool: &MySqlPool,
     company_id: i64,
@@ -606,6 +607,7 @@ pub async fn update(
     user_id: i64,
     changes: ProductUpdate,
     today: NaiveDate,
+    _may_rewrite: bool,
 ) -> Result<PricedProduct, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -895,6 +897,7 @@ pub async fn add_price(
     valid_from: NaiveDate,
     unit_price: Decimal,
     today: NaiveDate,
+    _may_rewrite: bool,
 ) -> Result<PricedProduct, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
     lock_product_for_price_in_tx(&mut tx, company_id, product_id, version).await?;
@@ -1250,6 +1253,7 @@ mod tests {
                 default_revenue_account_id: None,
             },
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -1272,6 +1276,7 @@ mod tests {
                 default_revenue_account_id: None,
             },
             today(),
+            true,
         )
         .await
         .unwrap_err();
@@ -1311,6 +1316,7 @@ mod tests {
                 default_revenue_account_id: None,
             },
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -1383,6 +1389,7 @@ mod tests {
                 default_revenue_account_id: None,
             },
             today(),
+            true,
         )
         .await
         .unwrap_err();
@@ -1895,6 +1902,7 @@ mod tests {
             admin_user_id,
             changes,
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -1957,6 +1965,7 @@ mod tests {
             admin_user_id,
             changes,
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -2020,6 +2029,7 @@ mod tests {
             admin_user_id,
             product_to_update(&created),
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -2072,6 +2082,7 @@ mod tests {
             admin_user_id,
             product_to_update(&product),
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -2120,6 +2131,7 @@ mod tests {
             admin_user_id,
             changes,
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -2184,6 +2196,7 @@ mod tests {
             d(2027, 4, 1),
             dec!(130),
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -2242,6 +2255,7 @@ mod tests {
             d(2027, 1, 1),
             dec!(120),
             today(),
+            true,
         )
         .await
         .unwrap();
@@ -2268,9 +2282,19 @@ mod tests {
         let admin = get_admin_user_id(&pool).await;
         let p = prix_article(&pool, c, "DatePortee").await;
 
-        let err = add_price(&pool, admin, c, p.id, p.version, today(), dec!(1), today())
-            .await
-            .unwrap_err();
+        let err = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            today(),
+            dec!(1),
+            today(),
+            true,
+        )
+        .await
+        .unwrap_err();
         match err {
             DbError::UniqueConstraintViolation(m) => {
                 assert!(m.contains("uq_product_prices_product_date"), "{m}")
@@ -2298,13 +2322,14 @@ mod tests {
             d(2027, 4, 1),
             dec!(120),
             today(),
+            true,
         )
         .await
         .unwrap();
 
         let mut changes = product_to_update(&p);
         changes.name = "TestPrix MiroirFutur bis".into();
-        let after = update(&pool, c, p.id, p.version, admin, changes, today())
+        let after = update(&pool, c, p.id, p.version, admin, changes, today(), true)
             .await
             .unwrap();
         assert_eq!(after.version, p.version + 1);
@@ -2341,13 +2366,14 @@ mod tests {
             d(2027, 4, 1),
             dec!(120),
             today(),
+            true,
         )
         .await
         .unwrap();
 
         let mut changes = product_to_update(&p);
         changes.unit_price = dec!(110);
-        let after = update(&pool, c, p.id, p.version, admin, changes, today())
+        let after = update(&pool, c, p.id, p.version, admin, changes, today(), true)
             .await
             .unwrap();
         assert_eq!(after.unit_price, dec!(110));
@@ -2394,9 +2420,19 @@ mod tests {
             new.unit_price = prix;
             let p = create(&pool, admin, new, jour).await.unwrap();
             if let Some(f) = futur {
-                add_price(&pool, admin, c, p.id, p.version, d(2027, 1, 1), f, today())
-                    .await
-                    .unwrap();
+                add_price(
+                    &pool,
+                    admin,
+                    c,
+                    p.id,
+                    p.version,
+                    d(2027, 1, 1),
+                    f,
+                    today(),
+                    true,
+                )
+                .await
+                .unwrap();
             }
             ids.push(p.id);
         }
@@ -2431,5 +2467,488 @@ mod tests {
         );
 
         cleanup_products_like(&pool, c, "TestTri %").await;
+    }
+    // ======================================================================
+    // Story 70-1c (#1832, DP18 à DP22) — les droits sur l'historique des prix,
+    // jugés dans la transaction (`may_rewrite`).
+    // ======================================================================
+
+    /// Pose `created_at` (UTC) par SQL : la base le pose à l'heure réelle, et
+    /// le jour des tests (2026-06-15) est fixé (AC-2, montage de `created_at`).
+    async fn poser_created_at(pool: &MySqlPool, id: i64, instant_utc: &str) {
+        sqlx::query("UPDATE products SET created_at = ? WHERE id = ?")
+            .bind(instant_utc)
+            .bind(id)
+            .execute(pool)
+            .await
+            .expect("created_at posé par SQL");
+    }
+
+    /// Un article `TestPrix <suffixe>` créé **un jour antérieur** (la veille du
+    /// jour des tests) : le verrou du jour mord.
+    async fn article_ancien(pool: &MySqlPool, c: i64, suffixe: &str) -> PricedProduct {
+        let p = prix_article(pool, c, suffixe).await;
+        poser_created_at(pool, p.id, "2026-06-14 12:00:00").await;
+        p
+    }
+
+    fn maj_prix(nom: &str, prix: Decimal) -> ProductUpdate {
+        ProductUpdate {
+            name: nom.into(),
+            description: None,
+            unit_price: prix,
+            vat_rate: dec!(8.10),
+            product_type: None,
+            default_revenue_account_id: None,
+        }
+    }
+
+    /// L'état observable d'un article : version, nom, historique, nombre de
+    /// lignes d'audit — pour prouver qu'un refus n'écrit rien (DP22).
+    async fn etat(
+        pool: &MySqlPool,
+        c: i64,
+        id: i64,
+    ) -> (i32, String, Vec<(NaiveDate, Decimal)>, usize) {
+        let p = find_by_id(pool, c, id).await.unwrap().unwrap();
+        let h = list_prices(pool, c, id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.valid_from, e.unit_price))
+            .collect();
+        let audit = audit_log::find_by_entity(pool, "product", id, 50)
+            .await
+            .unwrap()
+            .len();
+        (p.version, p.name, h, audit)
+    }
+
+    /// AC-5, F3 (mutations M1, M3) : une date passée est refusée sous le
+    /// verrou à qui n'a pas `may_rewrite` ; ni ligne, ni `version`, ni audit.
+    #[tokio::test]
+    async fn add_price_refuse_une_date_passee_sans_droit() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "PasseRefus").await;
+        let avant = etat(&pool, c, p.id).await;
+
+        let err = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2026, 6, 14),
+            dec!(90),
+            today(),
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::ProductPricePastForbidden), "{err:?}");
+        assert_eq!(err.error_code(), "PRODUCT_PRICE_PAST_FORBIDDEN");
+        assert_eq!(etat(&pool, c, p.id).await, avant, "rien n'est écrit");
+
+        // Avec le droit : le rétroactif passe.
+        let ok = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2026, 6, 14),
+            dec!(90),
+            today(),
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(ok.version, p.version + 1);
+
+        cleanup_products_like(&pool, c, "TestPrix PasseRefus").await;
+    }
+
+    /// AC-5, F3 (mutation M2) : aujourd'hui exactement et le futur ne sont pas
+    /// rétroactifs ; la date passée déjà portée est refusée par le droit
+    /// **avant** la contrainte (F5, étape 6 avant 7).
+    #[tokio::test]
+    async fn add_price_sans_droit_jour_et_futur_permis_passe_porte_refuse() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "JourFutur").await;
+        // L'entrée de création passe à la veille : la date du jour est libre.
+        sqlx::query("UPDATE product_prices SET valid_from = ? WHERE product_id = ?")
+            .bind(d(2026, 6, 14))
+            .bind(p.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let p = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            today(),
+            dec!(110),
+            today(),
+            false,
+        )
+        .await
+        .expect("la date du jour n'est pas rétroactive (M2)");
+        let p = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2026, 6, 16),
+            dec!(120),
+            today(),
+            false,
+        )
+        .await
+        .expect("une date future est permise");
+
+        // 2026-06-14 est déjà portée : le droit passe avant la contrainte.
+        let err = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2026, 6, 14),
+            dec!(1),
+            today(),
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::ProductPricePastForbidden), "{err:?}");
+        // L'administrateur reçoit, lui, la contrainte.
+        let err = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2026, 6, 14),
+            dec!(1),
+            today(),
+            true,
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(&err, DbError::UniqueConstraintViolation(m) if m.contains("uq_product_prices_product_date")),
+            "{err:?}"
+        );
+
+        cleanup_products_like(&pool, c, "TestPrix JourFutur").await;
+    }
+
+    /// AC-5, F5 (mutation M6) : le contrôle de date passe **après** l'archivage
+    /// et la `version`.
+    #[tokio::test]
+    async fn add_price_ordre_archive_et_version_avant_la_date() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "OrdreAjout").await;
+
+        let err = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version + 7,
+            d(2026, 6, 1),
+            dec!(1),
+            today(),
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::OptimisticLockConflict), "{err:?}");
+
+        let archive_p = archive(&pool, c, p.id, p.version, admin, today())
+            .await
+            .unwrap();
+        let err = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            archive_p.version,
+            d(2026, 6, 1),
+            dec!(1),
+            today(),
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
+
+        cleanup_products_like(&pool, c, "TestPrix OrdreAjout").await;
+    }
+
+    /// AC-5, F4 (mutations M8, M12) : le remplacement du prix du jour est refusé
+    /// à qui n'a pas `may_rewrite`, sur un article ancien ; l'article reste
+    /// intact — **nom compris** (DP22, M10) ; `may_rewrite` l'autorise.
+    #[tokio::test]
+    async fn update_refuse_le_remplacement_du_jour_sans_droit() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = article_ancien(&pool, c, "JourVerrou").await;
+        let avant = etat(&pool, c, p.id).await;
+
+        let err = update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            admin,
+            maj_prix("TestPrix JourVerrou renommé", dec!(150)),
+            today(),
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::ProductPriceTodayLocked), "{err:?}");
+        assert_eq!(err.error_code(), "PRODUCT_PRICE_TODAY_LOCKED");
+        assert_eq!(
+            etat(&pool, c, p.id).await,
+            avant,
+            "ni nom, ni prix, ni version, ni audit"
+        );
+
+        let ok = update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            admin,
+            maj_prix("TestPrix JourVerrou renommé", dec!(150)),
+            today(),
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(ok.unit_price, dec!(150));
+        assert_eq!(ok.version, p.version + 1);
+
+        cleanup_products_like(&pool, c, "TestPrix JourVerrou%").await;
+    }
+
+    /// AC-5, DP20 (mutations M14, M15) : un article créé le jour même (jour de
+    /// Zurich de `created_at`) garde son prix du jour remplaçable ; la
+    /// frontière se juge sur le jour de Zurich, non sur le jour UTC.
+    #[tokio::test]
+    async fn update_article_cree_aujourdhui_remplacable_frontiere_de_zurich() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+
+        // Créé à 12:00 UTC le jour J (jour de Zurich = J) : remplaçable.
+        let p = prix_article(&pool, c, "CreeAujourdhui").await;
+        poser_created_at(&pool, p.id, "2026-06-15 12:00:00").await;
+        let ok = update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            admin,
+            maj_prix("TestPrix CreeAujourdhui", dec!(140)),
+            today(),
+            false,
+        )
+        .await
+        .expect("article créé aujourd'hui : le comptable remplace (M14)");
+        assert_eq!(ok.unit_price, dec!(140));
+
+        // Frontière (été, UTC+2) : created_at = J-1 22:15 UTC = J 00:15 à
+        // Zurich → créé aujourd'hui, bien que le jour UTC soit J-1 (M15).
+        let p = prix_article(&pool, c, "CreeFrontiere").await;
+        poser_created_at(&pool, p.id, "2026-06-14 22:15:00").await;
+        update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            admin,
+            maj_prix("TestPrix CreeFrontiere", dec!(141)),
+            today(),
+            false,
+        )
+        .await
+        .expect("le jour de Zurich de created_at est aujourd'hui (M15)");
+
+        // J-1 21:45 UTC = J-1 23:45 à Zurich → créé hier : verrou.
+        let p = prix_article(&pool, c, "CreeHier").await;
+        poser_created_at(&pool, p.id, "2026-06-14 21:45:00").await;
+        let err = update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            admin,
+            maj_prix("TestPrix CreeHier", dec!(142)),
+            today(),
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::ProductPriceTodayLocked), "{err:?}");
+
+        cleanup_products_like(&pool, c, "TestPrix Cree%").await;
+    }
+
+    /// AC-5, F4 (mutations M7, M13) : un `PUT` qui ne change pas le prix n'est
+    /// jamais refusé pour ce motif ; une entrée **future** n'est pas une entrée
+    /// du jour (le prix du jour s'écrit).
+    #[tokio::test]
+    async fn update_sans_changement_de_prix_et_prix_futur_non_verrouilles() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+
+        // M7 : même prix, nom changé, entrée du jour présente, article ancien.
+        let p = article_ancien(&pool, c, "MemePrix").await;
+        let ok = update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            admin,
+            maj_prix("TestPrix MemePrix bis", dec!(100)),
+            today(),
+            false,
+        )
+        .await
+        .expect("même prix : jamais refusé pour le verrou du jour (M7)");
+        assert_eq!(ok.product.name, "TestPrix MemePrix bis");
+
+        // M13 : prix futur, aucune entrée du jour (fixture SQL).
+        let p = article_ancien(&pool, c, "FuturSeul").await;
+        let p = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2026, 9, 1),
+            dec!(120),
+            today(),
+            true,
+        )
+        .await
+        .unwrap();
+        sqlx::query(
+            "UPDATE product_prices SET valid_from = ? WHERE product_id = ? AND valid_from = ?",
+        )
+        .bind(d(2026, 6, 14))
+        .bind(p.id)
+        .bind(today())
+        .execute(&pool)
+        .await
+        .unwrap();
+        let ok = update(
+            &pool,
+            c,
+            p.id,
+            p.version,
+            admin,
+            maj_prix("TestPrix FuturSeul", dec!(105)),
+            today(),
+            false,
+        )
+        .await
+        .expect("aucune entrée du jour : le prix du jour s'écrit (M13)");
+        assert_eq!(ok.unit_price, dec!(105));
+        let h = list_prices(&pool, c, p.id).await.unwrap();
+        assert!(
+            h.iter().any(|e| e.valid_from == today()),
+            "entrée du jour écrite"
+        );
+
+        cleanup_products_like(&pool, c, "TestPrix MemePrix%").await;
+        cleanup_products_like(&pool, c, "TestPrix FuturSeul").await;
+    }
+
+    /// AC-5, F5 (mutation M6) : paires de dépôt de `update(may_rewrite = false)`,
+    /// entrée du jour présente — archivé et `version` périmée passent avant le
+    /// verrou du jour.
+    #[tokio::test]
+    async fn update_ordre_archive_et_version_avant_le_verrou_du_jour() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+
+        let p = article_ancien(&pool, c, "OrdreMaj").await;
+        let err = update(
+            &pool,
+            c,
+            p.id,
+            p.version + 3,
+            admin,
+            maj_prix("TestPrix OrdreMaj", dec!(150)),
+            today(),
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::OptimisticLockConflict), "{err:?}");
+
+        let a = archive(&pool, c, p.id, p.version, admin, today())
+            .await
+            .unwrap();
+        let err = update(
+            &pool,
+            c,
+            p.id,
+            a.version,
+            admin,
+            maj_prix("TestPrix OrdreMaj", dec!(150)),
+            today(),
+            false,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
+
+        cleanup_products_like(&pool, c, "TestPrix OrdreMaj").await;
+    }
+
+    /// AC-5, F4 : `remove_price` ne reçoit pas `may_rewrite` (le droit est celui
+    /// de la route) ; son comportement ne change pas.
+    #[tokio::test]
+    async fn remove_price_inchange_par_la_70_1c() {
+        let pool = test_pool().await;
+        let c = get_company_id(&pool).await;
+        let admin = get_admin_user_id(&pool).await;
+        let p = prix_article(&pool, c, "RetraitInchange").await;
+        let p = add_price(
+            &pool,
+            admin,
+            c,
+            p.id,
+            p.version,
+            d(2027, 1, 1),
+            dec!(120),
+            today(),
+            true,
+        )
+        .await
+        .unwrap();
+        let h = list_prices(&pool, c, p.id).await.unwrap();
+        remove_price(&pool, admin, c, p.id, p.version, h[1].id, today())
+            .await
+            .unwrap();
+        cleanup_products_like(&pool, c, "TestPrix RetraitInchange").await;
     }
 }
