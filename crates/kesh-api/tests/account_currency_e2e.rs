@@ -686,3 +686,39 @@ async fn un_compte_en_devise_n_est_designable_nulle_part(pool: MySqlPool) {
     let (st, e) = modifier(&pool, &ctx, banque_usd, json!({ "role": "Receivable" })).await;
     assert_eq!((st, code(&e)), (400, "ACCOUNT_IN_FOREIGN_CURRENCY"), "{e}");
 }
+
+/// Story 67-1a, revue P1 (M-2), AC 12 — le compte de produit des frais de rappel ne
+/// passe pas en devise **par l'API** : 409 `ACCOUNT_CURRENCY_IN_USE`, qui le nomme
+/// (`dunningFeeIncome`), compte inchangé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn devise_refusee_sur_le_compte_des_frais_de_rappel(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    multi(&pool, &ctx).await;
+    let frais = compte(&pool, ctx.s.company_id, "3490", "Revenue", None).await;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(ctx.s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(frais)
+    .bind(ctx.s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, e) = modifier(&pool, &ctx, frais, json!({ "currency": "EUR" })).await;
+    assert_eq!((st, code(&e)), (409, "ACCOUNT_CURRENCY_IN_USE"), "{e}");
+    assert_eq!(
+        e["error"]["details"],
+        json!({ "site": "invoiceSettings", "setting": "dunningFeeIncome" })
+    );
+    let devise: Option<String> = sqlx::query_scalar("SELECT currency FROM accounts WHERE id = ?")
+        .bind(frais)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(devise, None, "le compte reste en francs");
+}

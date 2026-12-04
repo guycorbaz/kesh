@@ -37,6 +37,7 @@ error-settlement-counterparty-is-payable-in-batch = Das Bankkonto dieses Stapels
 error-settlement-rounding-account-is-receivable = Das Konto { $account }, in den Einstellungen als Konto für Rundungsdifferenzen festgelegt, ist das Debitorenkonto dieser Rechnung: Eine Administratorin oder ein Administrator muss unter Administration → Fakturierung ein anderes Konto festlegen.
 error-settlement-write-off-account-is-receivable = Das Konto { $account }, in den Einstellungen als Konto dieser Ausbuchungsart festgelegt, ist das Debitorenkonto dieser Rechnung: Eine Administratorin oder ein Administrator muss unter Administration → Fakturierung ein anderes Konto festlegen.
 error-settlement-vat-payable-account-is-receivable = Das Konto { $account }, in den Einstellungen als Konto für geschuldete MWST festgelegt, ist das Debitorenkonto dieser Rechnung: Eine Administratorin oder ein Administrator muss unter Administration → Fakturierung ein anderes Konto festlegen.
+error-settlement-dunning-fee-account-is-receivable = Das Konto { $account }, in den Mahneinstellungen als Ertragskonto der Gebühren festgelegt, ist das Debitorenkonto dieser Rechnung: Ein Administrator muss in den Mahneinstellungen ein anderes Konto festlegen.
 error-bank-account-ledger-is-receivable = Das Konto { $account } ist das unter Administration → Fakturierung festgelegte Debitorenkonto: Ein Bankkonto muss mit seinem eigenen Bankkonto in der Buchhaltung verknüpft werden.
 error-bank-account-ledger-is-payable = Das Konto { $account } ist das unter Administration → Fakturierung festgelegte Kreditorenkonto: Ein Bankkonto muss mit seinem eigenen Bankkonto in der Buchhaltung verknüpft werden.
 error-claim-account-linked-to-bank-account-receivable = Das Konto { $account } ist mit dem Bankkonto { $bank } verknüpft: Es kann nicht als Debitorenkonto dienen.
@@ -396,6 +397,14 @@ error-write-off-account-not-configured-discount = Es ist kein verwendbares Skont
 error-write-off-account-not-configured-bank-fees = Es ist kein verwendbares Konto für Bankgebühren festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
 error-write-off-account-not-configured-bad-debt = Es ist kein verwendbares Konto für Verluste aus Forderungen festgelegt: Wählen Sie eines unter Administration → Fakturierung, Abschnitt Restbetrag ausbuchen.
 error-write-off-account-not-configured-rounding = Es ist kein verwendbares Konto für Rundungsdifferenzen festgelegt: Wählen Sie eines unter Administration → Fakturierung.
+# Story 67-1a (#401) — frais de rappel encaissés.
+error-dunning-fee-account-not-configured = Diese Zahlung übersteigt den offenen Betrag und enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Wählen Sie eines unter Einstellungen → Mahnungen.
+error-dunning-fee-account-invalid = Dieses Konto kann die Mahngebühren nicht aufnehmen: Es muss ein aktives, buchbares Ertragskonto in Schweizer Franken sein und sich vom Forderungskonto unterscheiden.
+error-reminder-fee-collected = Die Mahngebühren dieser Rechnung sind eingezogen: Stornieren Sie zuerst den Zahlungseingang, dann die Mahnung.
+error-reminder-fee-amount-invalid = Die Mahngebühren müssen zwischen 0 und { $max } (den Gebühren der Stufe) liegen, auf den Rappen genau.
+error-reminder-sent-before-last = Eine Mahnung der Stufe { $level } ist bereits am { $date } erfasst: Eine Mahnung dieser Stufe kann nicht früher datiert werden.
+# Story 67-1a (D17) — message libre de la QR d'un rappel, suivi du numéro de la facture.
+reminder-qr-message-prefix = Mahnung { $level } zur Rechnung
 error-invoice-below-minimum = Der Gesamtbetrag dieser Rechnung, CHF { $total }, liegt unter dem unter Administration → Fakturierung festgelegten Mindestbetrag von CHF { $minimum }.
 
 # Ertragskonto pro Rechnungsposition (Story 16-1a, #152)
@@ -763,7 +772,7 @@ invoice-pdf-reminder-title = Mahnung
 invoice-pdf-settled = Bereits bezahlt
 invoice-pdf-amount-due = Noch zu bezahlen
 invoice-pdf-reminder-fees = Mahngebühren
-invoice-pdf-reminder-fees-note = Die Mahngebühren sind im Einzahlungsschein nicht enthalten.
+invoice-pdf-reminder-fees-note = Die Mahngebühren sind im Einzahlungsschein enthalten.
 invoice-pdf-recipient = Empfänger
 invoice-pdf-description = Beschreibung
 invoice-pdf-quantity = Menge
@@ -985,6 +994,10 @@ echeancier-export-error-too-large = Zu viele Ergebnisse (> { $limit }). Bitte di
 # Story 31-5 (#504) — préfixe de la communication de la QR-facture (« <préfixe> <numéro> »),
 # dans la langue du document. Sans variable : aucune marque d'isolation Fluent n'entre dans la QR.
 invoice-qr-message-prefix = Rechnung
+# Story 67-1a (D17) — message libre de la QR d'un rappel : « <rappel> <niveau> <de la facture> <numéro> ».
+# Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
+invoice-qr-message-reminder = Mahnung
+invoice-qr-message-reminder-of = zu Rechnung
 invoice-pdf-error-contact-missing = Der mit der Rechnung verknüpfte Kontakt wurde nicht gefunden.
 invoice-pdf-error-no-primary-bank = Für dieses Unternehmen ist kein Hauptbankkonto konfiguriert.
 invoice-pdf-error-client-address-required = Die Kundenadresse ist zur PDF-Erstellung erforderlich.
@@ -2895,7 +2908,7 @@ dunning-edit = Bearbeiten
 dunning-delete = Löschen
 dunning-example-heading = Voraussichtlicher Zeitplan
 dunning-example-line = { $level }. Mahnung { $days } Tage nach Fälligkeit vorgeschlagen
-dunning-cgv-hint = Mahngebühren sind nur mit einer vertraglichen Grundlage (AGB) geschuldet. Sie sind nicht im QR der beigefügten Mahnung enthalten.
+dunning-cgv-hint = Mahngebühren sind nur mit einer vertraglichen Grundlage (AGB) geschuldet. Sie sind im QR der beigefügten Mahnung enthalten.
 dunning-delay-label = Frist (Tage)
 dunning-delay-help = Tage seit dem vorherigen Schritt (Fälligkeit + Karenz für die 1.).
 dunning-fee-label = Gebühr (CHF)
@@ -4533,6 +4546,8 @@ reports-groups-toggle-open = Gruppe { $number } { $name } aufklappen
 reports-groups-toggle-close = Gruppe { $number } { $name } zuklappen
 reports-groups-subtotal = Total { $name }
 reports-groups-own-balance = { $name } (eigener Saldo)
+reports-groups-subtotal-accounts-only = Total { $name } (nur Konten)
+reports-groups-group-accounts-only = { $name } (nur Konten)
 
 ## #1348 (0.20.0) — Ablehnungen des Servers, deren Schlüssel im Katalog fehlte.
 error-onboarding-reset-forbidden = Das Zurücksetzen des Onboardings ist auf dieser Instanz nicht erlaubt.
@@ -4640,6 +4655,7 @@ reports-nav-period-invalid = Das Anfangsdatum muss vor dem Enddatum liegen oder 
 reports-nav-heading-fy = Geschäftsjahr { $years } — vom { $from } bis { $to }
 reports-nav-heading-named = { $name } — vom { $from } bis { $to }
 reports-nav-heading-part = Vom { $from } bis { $to } (Teil des Geschäftsjahres { $fiscalYear })
+reports-nav-heading-part-named = Vom { $from } bis { $to } (Teil von «{ $name }»)
 reports-nav-heading-several = Vom { $from } bis { $to } (Geschäftsjahre { $fiscalYears })
 reports-nav-heading-outside = Vom { $from } bis { $to } (ausserhalb der Geschäftsjahre)
 # Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
@@ -4649,11 +4665,14 @@ reports-nav-documents-title = Belege der Buchung Nr. { $number }
 reports-nav-documents-kind-invoice = Rechnung
 reports-nav-documents-kind-credit-note = Gutschrift
 reports-nav-documents-kind-supplier-document = Lieferantendokument
+reports-nav-documents-item = { $kind } { $number }
+reports-nav-documents-item-file = { $kind } { $number } — { $fileName }
 reports-nav-documents-list = Belege der Buchung
 reports-nav-documents-loading = Belege werden geladen…
 reports-nav-documents-none = Diese Buchung hat keinen Beleg mehr.
 reports-nav-documents-close = Schliessen
 reports-nav-documents-empty = Das erhaltene Dokument ist leer.
+reports-nav-documents-error-generic = Das Dokument konnte nicht angezeigt werden.
 reports-nav-documents-not-issued = PDF noch nicht ausgestellt: Diese Rechnung hat noch kein festgeschriebenes PDF; der nächste Download oder der nächste Versand per E-Mail schreibt es fest.
 reports-nav-ledger-column-documents = Belege
 
@@ -4819,3 +4838,68 @@ reminders-error-pdf-with-message = { $label }: { $message }
 invoice-form-unknown-outcome = Die Erstellung ist möglicherweise gelungen. Prüfen Sie in der Liste, ob die Rechnung existiert, bevor Sie sie erneut erfassen.
 invoice-form-unknown-outcome-link = Rechnungen dieses Kunden anzeigen
 invoice-form-resume-entry = Geprüft, sie existiert nicht — Eingabe fortsetzen
+
+# Story 67-1b (#401) — vereinnahmte Mahngebühren, die Oberfläche.
+dunning-fee-account-missing-warning = Diese Zahlung enthält Mahngebühren, aber es ist kein Ertragskonto für Mahngebühren festgelegt: Der Gebührenanteil wird abgelehnt.
+dunning-fee-account-missing-link = Konto in den Mahnungseinstellungen festlegen
+dunning-fee-account-missing-ask-admin = Bitten Sie eine Administratorin oder einen Administrator, das Konto unter Einstellungen → Mahnungen festzulegen.
+dunning-fee-account-heading = Ertragskonto für Mahngebühren
+dunning-fee-account-help = Mahngebühren werden erst bei der Vereinnahmung verbucht: Der Teil einer Zahlung, der den offenen Betrag übersteigt, wird bis zur Höhe der nicht vereinnahmten Gebühren auf dieses Ertragskonto gebucht (aktiv, bebuchbar, in CHF).
+dunning-fee-account-warning = Mahnstufen enthalten Gebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Jede Zahlung mit Gebühren wird abgelehnt, solange kein Konto festgelegt ist.
+dunning-fee-account-label = Konto
+dunning-fee-account-none = — Kein Konto festgelegt
+dunning-fee-account-saved = Konto für Mahngebühren gespeichert.
+invoices-settle-unpaid-fees = Offener Betrag: { $amountDue }; nicht vereinnahmte Mahngebühren: { $fees }. Ein Betrag über dem offenen Betrag geht bis zu diesen Gebühren auf den Ertrag aus Mahngebühren.
+invoices-settle-fee-part-account = Davon { $fee } Mahngebühren, gebucht auf das Konto { $account }.
+invoices-settle-fee-part = Davon { $fee } Mahngebühren.
+invoice-reminder-fee-level = Stufe { $level }: { $fee } ({ $date })
+invoice-reminder-fees-claimed-unpaid = Geforderte, nicht bezahlte Mahngebühren
+invoice-reminder-fees-unpaid = Nicht vereinnahmte Mahngebühren
+invoice-reminder-fees-detail-collected = gefordert: { $levels }; bereits vereinnahmt: { $collected }
+invoice-total-claimed = Vom Kunden geforderter Gesamtbetrag
+reminders-cancel-done = Mahnung storniert.
+reminders-cancel-title = Diese Mahnung stornieren?
+reminders-cancel-body = Die Mahnung der Stufe { $level } vom { $date } stornieren?
+reminders-cancel-effect = Es wird keine Buchung erzeugt; die Stornierung wird im Prüfprotokoll festgehalten. Die vorherige Mahnung derselben Stufe, falls vorhanden, ist wieder massgebend, mit ihren Gebühren.
+reminders-cancel-back = Zurück
+reminders-cancel-button = Diese Mahnung stornieren
+reminders-history-col-actions = Aktionen
+reminders-fee-required = Geben Sie die Gebühren dieser Mahnung an (0 für keine).
+reminders-fee-over = Die Gebühren dieser Mahnung reichen von 0 bis zu den Gebühren der Stufe, { $max }.
+reminders-fee-label = Gebühren dieser Mahnung (CHF)
+reminders-fee-help = Von 0 bis zu den Gebühren der Stufe ({ $max }). Eine Änderung der Gebühren aktualisiert den QR-Einzahlungsschein und die Beträge der Vorschau; von Ihnen geänderter Betreff und Text bleiben erhalten, und Sie müssen dann den Text neu erzeugen oder bestätigen, dass seine Beträge stimmen, bevor Sie senden.
+reminders-text-stale = Die in Ihrem Text geschriebenen Beträge stimmen nicht mehr mit den Gebühren überein.
+reminders-text-regenerate = Text neu erzeugen
+reminders-text-confirmed = Ich habe die Beträge im Text korrigiert
+reminders-manual-fee-help = Von 0 bis zu den Gebühren der Stufe ({ $max }).
+reconciliation-failed-fee-amount-not-exact = Der Betrag ist weder der offene Betrag der Rechnung noch der offene Betrag zuzüglich ihrer nicht vereinnahmten Mahngebühren: Erfassen Sie die Zahlung in der Rechnungsansicht.
+reconciliation-failed-dunning-fee-account-not-configured-fees = Diese Zahlung enthält { $fees } Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Eine Administratorin oder ein Administrator muss eines unter Einstellungen → Mahnungen festlegen.
+reconciliation-failed-dunning-fee-account-not-configured = Diese Zahlung enthält Mahngebühren, aber es ist kein verwendbares Ertragskonto für Mahngebühren festgelegt: Eine Administratorin oder ein Administrator muss eines unter Einstellungen → Mahnungen festlegen.
+reconciliation-failed-dunning-fee-account-is-claim-account = Das festgelegte Ertragskonto für Mahngebühren ist das Debitorenkonto der Rechnung: Eine Administratorin oder ein Administrator muss unter Einstellungen → Mahnungen ein anderes festlegen.
+reconciliation-group-fees-account = Vereinnahmte Mahngebühren: { $fees }, gebucht auf das Konto { $account }.
+reconciliation-group-fees = Vereinnahmte Mahngebühren: { $fees }.
+reconciliation-group-fee-invoice = { $number }: { $fee }
+reconciliation-group-fees-changed = Tatsächlich vereinnahmte Mahngebühren: { $fees }.
+reconciliation-cancel-group-invoice-fee = (davon Mahngebühren: { $fee })
+reconciliation-cancel-confirm-group-fees = Die Vereinnahmung der Mahngebühren durch diese Zahlung ({ $fees }) wird mit der Buchung rückgängig gemacht: Diese Gebühren sind wieder nicht vereinnahmt.
+# --- Epic 74 — Story 74-2 (#1596): der Eingang einer Auszahlung eines Zahlungsdienstleisters wird nicht zweimal gebucht ---
+error-reconciliation-already-posted-by-provider = Der Eingang dieser Auszahlung ist bereits verbucht: Die Buchung der Auszahlung, erfasst über die Prüfung ihres Zahlungsdienstleisters, ist auf der Seite des Zahlungsdienstleisters zugeordnet. Ordnen Sie diese Transaktion dieser Buchung zu („Einer bestehenden Buchung zuordnen“), statt eine zweite zu erfassen.
+reconciliation-labels-already-booked-provider = Der Eingang dieser Auszahlung ist bereits verbucht: Die Buchung der Auszahlung, erfasst über die Prüfung ihres Zahlungsdienstleisters, ist auf der Seite des Zahlungsdienstleisters zugeordnet. Kesh lehnt eine zweite Buchung ab: Ordnen Sie diese Transaktion dieser Buchung zu („Einer bestehenden Buchung zuordnen“).
+reconciliation-labels-already-booked-provider-other = Der Eingang dieser Auszahlung ist bereits verbucht: { $count } Auszahlungsbuchungen, erfasst über die Prüfung ihres Zahlungsdienstleisters, sind auf der Seite des Zahlungsdienstleisters zugeordnet. Kesh lehnt eine weitere Buchung ab: Ordnen Sie diese Transaktion der Buchung ihrer Auszahlung zu („Einer bestehenden Buchung zuordnen“).
+reconciliation-failed-already-posted-by-provider = Der Eingang dieser Auszahlung ist bereits durch die Buchung der Auszahlung verbucht, erfasst über die Prüfung ihres Zahlungsdienstleisters: Ordnen Sie die Transaktion dieser Buchung zu („Einer bestehenden Buchung zuordnen“), statt eine zweite zu erfassen.
+reconciliation-failed-bank-account-is-provider = Dieses Konto ist der Saldo eines Zahlungsdienstleisters (PayPal, Stripe, Wise): Seine Transaktionen werden in der Prüfung des Zahlungsdienstleisters abgeglichen, nicht auf dieser Seite.
+
+# --- Epic 74 — Story 74-4a: die Info-Blase « i » eines Kontos ---
+reports-account-info-open = Informationen zum Konto { $number }
+reports-account-info-open-generic = Informationen zum Konto
+reports-account-info-loading = Wird geladen…
+reports-account-info-error = Die Informationen zum Konto konnten nicht gelesen werden.
+reports-account-info-opening = Eröffnungssaldo des Geschäftsjahres { $years }
+reports-account-info-opening-named = Eröffnungssaldo von «{ $name }»
+reports-account-info-opening-at = Eröffnungssaldo am { $date }
+reports-account-info-balance = Saldo am { $date }
+reports-account-info-movements = Letzte Bewegungen
+reports-account-info-no-movement = Keine Bewegung im Geschäftsjahr bis zum { $date }.
+reports-account-info-no-movement-at = Keine Bewegung bis zum { $date }.
+reports-account-info-ledger = Hauptbuch öffnen
+common-link-new-tab = (öffnet sich in einem neuen Tab)

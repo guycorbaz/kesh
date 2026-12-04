@@ -37,6 +37,7 @@ error-settlement-counterparty-is-payable-in-batch = This batch's bank account is
 error-settlement-rounding-account-is-receivable = Account { $account }, designated in the settings as the rounding differences account, is this invoice's receivables account: an administrator must designate another account in Administration → Invoicing.
 error-settlement-write-off-account-is-receivable = Account { $account }, designated in the settings as the account for this write-off nature, is this invoice's receivables account: an administrator must designate another account in Administration → Invoicing.
 error-settlement-vat-payable-account-is-receivable = Account { $account }, designated in the settings as the VAT payable account, is this invoice's receivables account: an administrator must designate another account in Administration → Invoicing.
+error-settlement-dunning-fee-account-is-receivable = Account { $account }, designated in the reminder settings as the fee income account, is this invoice's receivable account: an administrator must designate another account in the reminder settings.
 error-bank-account-ledger-is-receivable = Account { $account } is the receivables account designated in Administration → Invoicing: a bank account must be linked to its own bank ledger account.
 error-bank-account-ledger-is-payable = Account { $account } is the payables account designated in Administration → Invoicing: a bank account must be linked to its own bank ledger account.
 error-claim-account-linked-to-bank-account-receivable = Account { $account } is linked to bank account { $bank }: it cannot serve as the receivables account.
@@ -396,6 +397,14 @@ error-write-off-account-not-configured-discount = No usable discount account is 
 error-write-off-account-not-configured-bank-fees = No usable bank fees account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
 error-write-off-account-not-configured-bad-debt = No usable bad debt losses account is designated: choose one in Administration → Invoicing, section Writing off the remainder.
 error-write-off-account-not-configured-rounding = No usable rounding differences account is designated: choose one in Administration → Invoicing.
+# Story 67-1a (#401) — frais de rappel encaissés.
+error-dunning-fee-account-not-configured = This payment exceeds the amount due and carries reminder fees, but no usable income account for reminder fees is designated: choose one in Settings → Debtor reminders.
+error-dunning-fee-account-invalid = This account cannot receive reminder fees: it must be an active, postable income account in Swiss francs, different from the receivable account.
+error-reminder-fee-collected = The reminder fees of this invoice have been collected: cancel the payment first, then the reminder.
+error-reminder-fee-amount-invalid = The reminder fees must be between 0 and { $max } (the fees of the level), to the centime.
+error-reminder-sent-before-last = A reminder of level { $level } is already recorded on { $date }: a reminder of this level cannot be dated earlier.
+# Story 67-1a (D17) — message libre de la QR d'un rappel, suivi du numéro de la facture.
+reminder-qr-message-prefix = Reminder { $level } for invoice
 error-invoice-below-minimum = The total of this invoice, CHF { $total }, is below the minimum amount set in Administration → Invoicing, CHF { $minimum }.
 
 # Per-line revenue account (Story 16-1a, #152)
@@ -763,7 +772,7 @@ invoice-pdf-reminder-title = Reminder
 invoice-pdf-settled = Already paid
 invoice-pdf-amount-due = Amount due
 invoice-pdf-reminder-fees = Reminder fees
-invoice-pdf-reminder-fees-note = Reminder fees are not included in the payment slip.
+invoice-pdf-reminder-fees-note = Reminder fees are included in the payment slip.
 invoice-pdf-recipient = Recipient
 invoice-pdf-description = Description
 invoice-pdf-quantity = Qty
@@ -985,6 +994,10 @@ echeancier-export-error-too-large = Too many results (> { $limit }). Please refi
 # Story 31-5 (#504) — préfixe de la communication de la QR-facture (« <préfixe> <numéro> »),
 # dans la langue du document. Sans variable : aucune marque d'isolation Fluent n'entre dans la QR.
 invoice-qr-message-prefix = Invoice
+# Story 67-1a (D17) — message libre de la QR d'un rappel : « <rappel> <niveau> <de la facture> <numéro> ».
+# Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
+invoice-qr-message-reminder = Reminder
+invoice-qr-message-reminder-of = for invoice
 invoice-pdf-error-contact-missing = The contact linked to this invoice was not found.
 invoice-pdf-error-no-primary-bank = No primary bank account is configured for this company.
 invoice-pdf-error-client-address-required = The client address is required to generate the PDF.
@@ -2900,7 +2913,7 @@ dunning-edit = Edit
 dunning-delete = Delete
 dunning-example-heading = Projected schedule
 dunning-example-line = Reminder { $level } proposed { $days } days after the due date
-dunning-cgv-hint = Reminder fees are only due with a contractual basis (T&Cs). They are not included in the QR of the attached reminder.
+dunning-cgv-hint = Reminder fees are only due with a contractual basis (T&Cs). They are included in the QR of the attached reminder.
 dunning-delay-label = Delay (days)
 dunning-delay-help = Days since the previous step (due date + grace for the 1st).
 dunning-fee-label = Fee (CHF)
@@ -4539,6 +4552,8 @@ reports-groups-toggle-open = Expand group { $number } { $name }
 reports-groups-toggle-close = Collapse group { $number } { $name }
 reports-groups-subtotal = Total { $name }
 reports-groups-own-balance = { $name } (own balance)
+reports-groups-subtotal-accounts-only = Total { $name } (accounts only)
+reports-groups-group-accounts-only = { $name } (accounts only)
 
 ## #1348 (0.20.0) — server refusals whose key was missing from the catalogue.
 error-onboarding-reset-forbidden = Resetting the onboarding is not allowed on this instance.
@@ -4646,6 +4661,7 @@ reports-nav-period-invalid = The start date must be on or before the end date.
 reports-nav-heading-fy = Fiscal year { $years } — from { $from } to { $to }
 reports-nav-heading-named = { $name } — from { $from } to { $to }
 reports-nav-heading-part = From { $from } to { $to } (part of fiscal year { $fiscalYear })
+reports-nav-heading-part-named = From { $from } to { $to } (part of “{ $name }”)
 reports-nav-heading-several = From { $from } to { $to } (fiscal years { $fiscalYears })
 reports-nav-heading-outside = From { $from } to { $to } (outside fiscal years)
 # Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
@@ -4655,11 +4671,14 @@ reports-nav-documents-title = Supporting documents of entry no. { $number }
 reports-nav-documents-kind-invoice = Invoice
 reports-nav-documents-kind-credit-note = Credit note
 reports-nav-documents-kind-supplier-document = Supplier document
+reports-nav-documents-item = { $kind } { $number }
+reports-nav-documents-item-file = { $kind } { $number } — { $fileName }
 reports-nav-documents-list = Supporting documents of the entry
 reports-nav-documents-loading = Loading supporting documents…
 reports-nav-documents-none = This entry no longer has a supporting document.
 reports-nav-documents-close = Close
 reports-nav-documents-empty = The document received is empty.
+reports-nav-documents-error-generic = The document could not be displayed.
 reports-nav-documents-not-issued = PDF not yet issued: this invoice has no frozen PDF yet; its next download, or its next sending by e-mail, will freeze it.
 reports-nav-ledger-column-documents = Documents
 
@@ -4825,3 +4844,68 @@ reminders-error-pdf-with-message = { $label }: { $message }
 invoice-form-unknown-outcome = The creation may have succeeded. Check in the list whether the invoice exists before entering it again.
 invoice-form-unknown-outcome-link = See this customer's invoices
 invoice-form-resume-entry = I checked, it does not exist — resume the entry
+
+# Story 67-1b (#401) — collected reminder fees, the screen.
+dunning-fee-account-missing-warning = This payment includes reminder fees, but no income account for reminder fees is designated: the fee part will be refused.
+dunning-fee-account-missing-link = Designate the account in the reminder settings
+dunning-fee-account-missing-ask-admin = Ask an Administrator to designate the account in Settings → Debtor reminders.
+dunning-fee-account-heading = Income account for reminder fees
+dunning-fee-account-help = Reminder fees are booked only when collected: the part of a payment that exceeds the amount due, up to the uncollected fees, is posted to this income account (active, postable, in CHF).
+dunning-fee-account-warning = Some levels carry fees, but no usable income account for reminder fees is designated: any payment that includes fees will be refused until an account is designated.
+dunning-fee-account-label = Account
+dunning-fee-account-none = — No account designated
+dunning-fee-account-saved = Reminder fee account saved.
+invoices-settle-unpaid-fees = Amount due: { $amountDue }; uncollected reminder fees: { $fees }. An amount beyond the amount due, up to these fees, goes to reminder fee income.
+invoices-settle-fee-part-account = Including { $fee } of reminder fees, posted to account { $account }.
+invoices-settle-fee-part = Including { $fee } of reminder fees.
+invoice-reminder-fee-level = level { $level }: { $fee } ({ $date })
+invoice-reminder-fees-claimed-unpaid = Reminder fees claimed, not paid
+invoice-reminder-fees-unpaid = Uncollected reminder fees
+invoice-reminder-fees-detail-collected = claimed: { $levels }; already collected: { $collected }
+invoice-total-claimed = Total claimed from the customer
+reminders-cancel-done = Reminder cancelled.
+reminders-cancel-title = Cancel this reminder?
+reminders-cancel-body = Cancel the level { $level } reminder of { $date }?
+reminders-cancel-effect = No accounting entry is posted; the cancellation is recorded in the audit log. The previous reminder of the same level, if any, applies again, with its fees.
+reminders-cancel-back = Back
+reminders-cancel-button = Cancel this reminder
+reminders-history-col-actions = Actions
+reminders-fee-required = Enter the fees of this reminder (0 for none).
+reminders-fee-over = The fees of this reminder range from 0 to the level fees, { $max }.
+reminders-fee-label = Fees of this reminder (CHF)
+reminders-fee-help = From 0 to the level fees ({ $max }). Changing the fees updates the QR-bill and the amounts of the preview; a subject and text you have edited are kept, and you must then regenerate the text or confirm that its amounts are correct before sending.
+reminders-text-stale = The amounts written in your text no longer match the fees.
+reminders-text-regenerate = Regenerate the text
+reminders-text-confirmed = I have corrected the amounts in the text
+reminders-manual-fee-help = From 0 to the level fees ({ $max }).
+reconciliation-failed-fee-amount-not-exact = The amount is neither the invoice's amount due nor the amount due plus its uncollected reminder fees: record the settlement from the invoice page.
+reconciliation-failed-dunning-fee-account-not-configured-fees = This payment includes { $fees } of reminder fees, but no usable income account for reminder fees is designated: an administrator must designate one in Settings → Debtor reminders.
+reconciliation-failed-dunning-fee-account-not-configured = This payment includes reminder fees, but no usable income account for reminder fees is designated: an administrator must designate one in Settings → Debtor reminders.
+reconciliation-failed-dunning-fee-account-is-claim-account = The designated income account for reminder fees is the invoice's receivables account: an administrator must designate another one in Settings → Debtor reminders.
+reconciliation-group-fees-account = Reminder fees collected: { $fees }, posted to account { $account }.
+reconciliation-group-fees = Reminder fees collected: { $fees }.
+reconciliation-group-fee-invoice = { $number }: { $fee }
+reconciliation-group-fees-changed = Reminder fees actually collected: { $fees }.
+reconciliation-cancel-group-invoice-fee = (including reminder fees: { $fee })
+reconciliation-cancel-confirm-group-fees = The collection of reminder fees by this settlement ({ $fees }) is undone with the entry: these fees become uncollected again.
+# --- Epic 74 — Story 74-2 (#1596): the receipt of a provider payout is not booked twice ---
+error-reconciliation-already-posted-by-provider = The receipt of this payout is already booked: the payout's entry, posted through its provider's review, is reconciled on its provider side. Link this transaction to that entry ("Link to an existing entry") instead of posting a second one.
+reconciliation-labels-already-booked-provider = The receipt of this payout is already booked: the payout's entry, posted through its provider's review, is reconciled on its provider side. Kesh refuses to post a second one: link this transaction to that entry ("Link to an existing entry").
+reconciliation-labels-already-booked-provider-other = The receipt of this payout is already booked: { $count } payout entries, posted through their provider's review, are reconciled on their provider side. Kesh refuses to post another one: link this transaction to the entry of its payout ("Link to an existing entry").
+reconciliation-failed-already-posted-by-provider = The receipt of this payout is already booked by the entry of its payout, posted through its provider's review: link the transaction to that entry ("Link to an existing entry") instead of posting a second one.
+reconciliation-failed-bank-account-is-provider = This account is a payment provider's balance (PayPal, Stripe, Wise): its transactions are reconciled from its provider's review, not from this page.
+
+# --- Epic 74 — Story 74-4a: the account information bubble « i » ---
+reports-account-info-open = Information about account { $number }
+reports-account-info-open-generic = Account information
+reports-account-info-loading = Loading…
+reports-account-info-error = The account information could not be read.
+reports-account-info-opening = Opening balance of fiscal year { $years }
+reports-account-info-opening-named = Opening balance of “{ $name }”
+reports-account-info-opening-at = Opening balance on { $date }
+reports-account-info-balance = Balance on { $date }
+reports-account-info-movements = Latest movements
+reports-account-info-no-movement = No movement in the fiscal year up to { $date }.
+reports-account-info-no-movement-at = No movement up to { $date }.
+reports-account-info-ledger = Open the general ledger
+common-link-new-tab = (opens in a new tab)

@@ -1422,18 +1422,23 @@ fn montant_suisse(brut: &str) -> String {
 }
 
 /// La ligne de texte qu'une ligne de `groupedRows` doit donner au PDF, selon
-/// la règle de rendu de la 46-1 (AC-3), et son libellé seul.
-fn ligne_attendue(l: &Value, pied: bool) -> (String, String) {
+/// la règle de rendu de la 46-1 (AC-3), et son libellé seul. `comptes_seuls`
+/// (Story 74-3, section Capitaux propres du bilan) : une ligne qui porte le
+/// montant d'un groupe prend « (comptes seuls) ».
+fn ligne_attendue(l: &Value, pied: bool, comptes_seuls: bool) -> (String, String) {
     let kind = l["kind"].as_str().unwrap();
     let nom = l["accountName"].as_str().unwrap();
     let numero = l["accountNumber"].as_str().unwrap();
+    let montant = !(kind == "group" && l["open"] == true && pied);
+    let qualifie = comptes_seuls && montant && matches!(kind, "group" | "subtotal");
     let (numero, libelle) = match kind {
+        "group" if qualifie => (Some(numero), format!("{nom} (comptes seuls)")),
+        "subtotal" if qualifie => (None, format!("Total {nom} (comptes seuls)")),
         "group" | "account" => (Some(numero), nom.to_string()),
         "own" => (Some(numero), format!("{nom} (solde propre)")),
         "subtotal" => (None, format!("Total {nom}")),
         autre => panic!("kind inconnu : {autre}"),
     };
-    let montant = !(kind == "group" && l["open"] == true && pied);
     let mut morceaux: Vec<String> = numero.map(String::from).into_iter().collect();
     morceaux.push(libelle.clone());
     if montant {
@@ -1499,6 +1504,8 @@ async fn export_pdf_groupe_fidele_au_json(pool: MySqlPool) {
             ],
         ),
     ];
+    // Story 74-3 : le jeu exerce la règle « (comptes seuls) » (non muet).
+    let mut comptes_seuls_vus = 0;
     for (route, suite, sections) in &cas {
         for fy in [jeu.fy_2025, jeu.fy_2026] {
             let json: Value = app
@@ -1529,7 +1536,7 @@ async fn export_pdf_groupe_fidele_au_json(pool: MySqlPool) {
                 let groupees = json["groupedRows"][cle].as_array().unwrap();
                 let mut attendu: Vec<String> = Vec::new();
                 for l in groupees {
-                    let (ligne, libelle) = ligne_attendue(l, true);
+                    let (ligne, libelle) = ligne_attendue(l, true, *cle == "equity");
                     let depth = l["depth"].as_u64().unwrap() as u32;
                     let limite = kesh_report::pdf::limite_nom_groupe(
                         depth,
@@ -1542,6 +1549,10 @@ async fn export_pdf_groupe_fidele_au_json(pool: MySqlPool) {
                     attendu.push(ligne);
                 }
                 nb_lignes += groupees.len();
+                comptes_seuls_vus += attendu
+                    .iter()
+                    .filter(|l| l.contains("(comptes seuls)"))
+                    .count();
                 if *cle == "equity" {
                     let report = json["retainedEarnings"].as_str().unwrap();
                     if montant_suisse(report) != "0.00" {
@@ -1587,6 +1598,10 @@ async fn export_pdf_groupe_fidele_au_json(pool: MySqlPool) {
             assert_eq!(lignes_groupees, nb_lignes, "{route} {fy} csv");
         }
     }
+    assert!(
+        comptes_seuls_vus > 0,
+        "le jeu ne porte aucun sous-total des fonds propres (Story 74-3)"
+    );
 }
 
 /// AC-1, AC-8 — les refus des paramètres de groupes de la 46-1, sur les

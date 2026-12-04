@@ -20,6 +20,9 @@ use crate::routes::dunning_levels::DELAY_MAX_DAYS;
 #[serde(rename_all = "camelCase")]
 pub struct DunningSettingsResponse {
     pub grace_period_days: i32,
+    /// Le compte de produit des frais de rappel encaissés (Story 67-1a, D2) ;
+    /// `null` = non désigné.
+    pub fee_income_account_id: Option<i64>,
     pub seeded_at: Option<chrono::NaiveDateTime>,
     pub version: i32,
 }
@@ -28,6 +31,7 @@ impl From<CompanyDunningSettings> for DunningSettingsResponse {
     fn from(s: CompanyDunningSettings) -> Self {
         Self {
             grace_period_days: s.grace_period_days,
+            fee_income_account_id: s.fee_income_account_id,
             seeded_at: s.seeded_at,
             version: s.version,
         }
@@ -38,6 +42,11 @@ impl From<CompanyDunningSettings> for DunningSettingsResponse {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateDunningSettingsRequest {
     pub grace_period_days: i32,
+    /// Compte de produit des frais de rappel (Story 67-1a). **Absent : inchangé** ;
+    /// **`null` : désignation effacée** ; sinon contrôlé (actif, imputable, de
+    /// produit, en CHF, différent de la créance) → 400 `DUNNING_FEE_ACCOUNT_INVALID`.
+    #[serde(default, deserialize_with = "crate::helpers::double_option")]
+    pub fee_income_account_id: Option<Option<i64>>,
     pub version: i32,
 }
 
@@ -85,6 +94,7 @@ pub async fn update_dunning_settings(
         current_user.user_id,
         CompanyDunningSettingsUpdate {
             grace_period_days: req.grace_period_days,
+            fee_income_account_id: req.fee_income_account_id,
         },
     )
     .await?;

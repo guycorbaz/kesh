@@ -12,7 +12,9 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { untrack } from 'svelte';
 	import { reminderSentAtDateTime } from './reminder-sent-at';
+	import { readReminderFee, reminderFeeMessage } from './reminder-fee';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 
 	type Props = {
@@ -24,9 +26,20 @@
 		maxLevel: number;
 		/** Niveau proposé par défaut. */
 		defaultLevel: number;
+		/**
+		 * Story 67-1b (#401, AC 4) — les frais de chaque niveau configuré
+		 * (`listDunningLevels()`, gardée entière) ; `null` = liste illisible. Un niveau
+		 * absent de la liste n'a pas de champ « frais » : `feeAmount` n'est pas envoyé.
+		 */
+		levelFees?: Record<number, string> | null;
 		submitting?: boolean;
 		errorMsg?: string;
-		onConfirm: (levelNumber: number, sentAt: string, note: string | null) => void;
+		onConfirm: (
+			levelNumber: number,
+			sentAt: string,
+			note: string | null,
+			feeAmount: string | undefined,
+		) => void;
 	};
 
 	let {
@@ -35,6 +48,7 @@
 		invoiceLabel,
 		maxLevel,
 		defaultLevel,
+		levelFees = null,
 		submitting = false,
 		errorMsg = '',
 		onConfirm,
@@ -50,15 +64,54 @@
 	let level = $state(defaultLevel);
 	let sentAt = $state(todayIso());
 	let note = $state('');
+	/** Story 67-1b (AC 4) — la saisie du champ « Frais de ce rappel ». */
+	let fee = $state('');
+
+	/** Les frais du niveau `n`, lus sans suivre la liste ; `null` = inconnus. */
+	function levelFeeOf(n: number): string | null {
+		return untrack(() => levelFees?.[n] ?? null);
+	}
 
 	// Reset à chaque ouverture — pas de brouillon conservé entre deux rappels.
+	// Story 67-1b (AC 4) : les frais aussi, aux frais du niveau proposé — même à la
+	// réouverture au même niveau. La liste des niveaux est lue SANS être suivie : une
+	// page qui la réassigne dialogue ouvert ne doit pas effacer la saisie (AC 5).
 	$effect(() => {
 		if (open) {
 			level = defaultLevel;
 			sentAt = todayIso();
 			note = '';
+			fee = levelFeeOf(defaultLevel) ?? '';
 		}
 	});
+
+	// Story 67-1b (L-5) — la liste des niveaux arrive dialogue ouvert (`null`, puis la
+	// liste) : le champ, resté vide faute de frais connus, se remplit à ce passage seul.
+	// Le suivi porte sur un booléen : une liste réassignée ne relance rien (AC 5).
+	let feesKnown = $derived(levelFees != null);
+	$effect(() => {
+		if (open && feesKnown && untrack(() => fee) === '') fee = untrack(() => levelFeeOf(level) ?? '');
+	});
+
+	// Story 67-1b (AC 4) — un changement de niveau remet les frais à ceux du nouveau
+	// niveau : une valeur retouchée pour un niveau ne part jamais pour un autre.
+	let previousLevel = untrack(() => level);
+	$effect(() => {
+		const l = level;
+		if (l !== previousLevel) {
+			previousLevel = l;
+			fee = levelFeeOf(l) ?? '';
+		}
+	});
+
+	/** Les frais du niveau choisi ; `null` (liste illisible, niveau absent) : pas de champ. */
+	let currentLevelFee = $derived(levelFees?.[level] ?? null);
+	let feeReading = $derived(currentLevelFee === null ? null : readReminderFee(fee, currentLevelFee));
+	let feeError = $derived(
+		currentLevelFee === null || feeReading === null
+			? ''
+			: reminderFeeMessage(feeReading, currentLevelFee),
+	);
 
 	const levelOptions = $derived(
 		Array.from({ length: Math.max(1, maxLevel) }, (_, i) => i + 1),
@@ -82,11 +135,14 @@
 	});
 
 	function handleConfirm() {
-		if (submitting || clientError) return;
+		if (submitting || clientError || feeError) return;
 		// #259/#249 : dérive le NaiveDateTime `sent_at` de la date choisie —
 		// instant courant pour aujourd'hui (jamais futur → plus de 422 avant midi
 		// UTC), midi pour une date passée (anti-décalage d'affichage).
-		onConfirm(level, reminderSentAtDateTime(sentAt), note.trim() || null);
+		// Story 67-1b : `feeAmount` explicite dès que le champ existe, même égal aux
+		// frais du niveau ; absent seulement quand ces frais sont inconnus.
+		const feeAmount = feeReading?.kind === 'ok' ? feeReading.payload : undefined;
+		onConfirm(level, reminderSentAtDateTime(sentAt), note.trim() || null, feeAmount);
 	}
 </script>
 
@@ -119,6 +175,34 @@
 				{/each}
 			</select>
 		</div>
+
+		{#if currentLevelFee !== null}
+			<!-- Story 67-1b (#401, AC 4) : les frais de ce rappel, de 0 aux frais du niveau. -->
+			<div class="mt-3">
+				<label class="mb-1 block text-xs text-text-muted" for="{uid}-fee">
+					{i18nMsg('reminders-fee-label', 'Frais de ce rappel (CHF)')}
+				</label>
+				<Input
+					id="{uid}-fee"
+					type="text"
+					inputmode="decimal"
+					class={feeError ? 'w-32 border-destructive' : 'w-32'}
+					bind:value={fee}
+					aria-invalid={!!feeError}
+					data-testid="manual-reminder-fee"
+				/>
+				<p class="mt-1 text-xs text-text-muted">
+					{i18nMsg('reminders-manual-fee-help', 'De 0 aux frais du niveau ({ $max }).', {
+						max: currentLevelFee,
+					})}
+				</p>
+				{#if feeError}
+					<p class="mt-1 text-xs text-error" role="alert" data-testid="manual-reminder-fee-error">
+						{feeError}
+					</p>
+				{/if}
+			</div>
+		{/if}
 
 		<div class="mt-3">
 			<label class="mb-1 block text-xs text-text-muted" for="{uid}-date">
@@ -155,7 +239,7 @@
 			</Button>
 			<Button
 				onclick={handleConfirm}
-				disabled={submitting || !!clientError}
+				disabled={submitting || !!clientError || !!feeError}
 				data-testid="manual-reminder-confirm"
 			>
 				{submitting

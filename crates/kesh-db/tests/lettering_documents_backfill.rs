@@ -228,6 +228,31 @@ async fn colonnes_du_reglement_groupe(pool: &MySqlPool, poser: bool) {
             .await
             .expect("colonnes du règlement groupé");
     }
+    colonnes_des_frais_de_rappel(pool, poser).await;
+}
+
+/// Même geste pour les colonnes de la migration `20261130000001` (Story 67-1a) que
+/// lisent les gestes vivants (règlement client : la part de frais ; réglages de
+/// rappel : le compte de produit des frais). ⚠️ Le retrait est obligatoire avant la
+/// montée, pour la même raison.
+async fn colonnes_des_frais_de_rappel(pool: &MySqlPool, poser: bool) {
+    let instructions: [&str; 2] = if poser {
+        [
+            "ALTER TABLE invoice_settlements ADD COLUMN fee_amount DECIMAL(19,2) NOT NULL DEFAULT 0",
+            "ALTER TABLE company_dunning_settings ADD COLUMN fee_income_account_id BIGINT NULL",
+        ]
+    } else {
+        [
+            "ALTER TABLE invoice_settlements DROP COLUMN fee_amount",
+            "ALTER TABLE company_dunning_settings DROP COLUMN fee_income_account_id",
+        ]
+    };
+    for sql in instructions {
+        sqlx::query(sql)
+            .execute(pool)
+            .await
+            .expect("colonnes des frais de rappel");
+    }
 }
 
 /// Même geste pour les colonnes de la migration `20261106000001` (Story 33-1a) que

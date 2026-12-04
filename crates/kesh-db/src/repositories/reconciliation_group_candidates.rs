@@ -88,6 +88,10 @@ pub struct GroupCandidate {
     /// Le reste dû **brut** (quatre décimales) ; pour une facture fournisseur,
     /// son TTC (le règlement fournisseur est binaire).
     pub amount_due: Decimal,
+    /// Story 67-1a — les frais de rappel non encaissés (deux décimales), lus par
+    /// la jointure commune (`invoice_reminders::UNPAID_FEES_JOIN_SQL`) ; 0 sans
+    /// rappel et pour une facture fournisseur.
+    pub unpaid_reminder_fees: Decimal,
 }
 
 impl PayableDocument for GroupCandidate {
@@ -203,14 +207,16 @@ where
                 "SELECT i.id, i.invoice_number, CAST(NULL AS CHAR) AS internal_number, \
                  CAST(NULL AS CHAR) AS supplier_invoice_number, \
                  CAST(NULL AS CHAR) AS payment_reference, c.name AS contact_name, \
-                 i.date AS date, i.due_date, {ttc} AS total_ttc, {due} AS amount_due \
+                 i.date AS date, i.due_date, {ttc} AS total_ttc, {due} AS amount_due, \
+                 COALESCE(uf.unpaid_fees, 0) AS unpaid_reminder_fees \
                  FROM invoices i \
                  JOIN contacts c ON c.id = i.contact_id AND c.company_id = i.company_id \
-                 {joins} \
+                 {joins} {fees} \
                  WHERE i.company_id = ",
                 ttc = INVOICE_TTC_DERIVED_SQL,
                 due = INVOICE_AMOUNT_DUE_DERIVED_SQL,
                 joins = amount_due_derived_joins(),
+                fees = crate::repositories::invoice_reminders::UNPAID_FEES_JOIN_SQL,
             ));
             qb.push_bind(query.company_id);
             qb.push(
@@ -227,7 +233,8 @@ where
                 "SELECT si.id, CAST(NULL AS CHAR) AS invoice_number, si.internal_number, \
                  si.supplier_invoice_number, si.payment_reference, c.name AS contact_name, \
                  si.invoice_date AS date, si.due_date, si.total_amount AS total_ttc, \
-                 si.total_amount AS amount_due \
+                 si.total_amount AS amount_due, \
+                 CAST(0 AS DECIMAL(19,2)) AS unpaid_reminder_fees \
                  FROM supplier_invoices si \
                  JOIN contacts c ON c.id = si.contact_id AND c.company_id = si.company_id \
                  WHERE si.company_id = ",

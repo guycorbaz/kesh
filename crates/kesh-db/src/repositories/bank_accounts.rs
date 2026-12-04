@@ -978,7 +978,11 @@ const ENSURE_OPEN_UNARCHIVED_SQL: &str =
 /// de rejet (la transaction rejetée est `pending`, la clôture refuse un compte
 /// qui en porte — I1 ; troisième inventaire de
 /// `bank_account_closed_inventory.rs`) ; les acceptations de propositions, le
-/// rejet, le rapprochement manuel et ventilé (même raison, I1). Sans fenêtre
+/// rejet, le rapprochement manuel et ventilé (même raison, I1). ⚠️ Cet
+/// invariant est celui de la **clôture** : il ne vaut pas pour un compte de
+/// prestataire, qu'un `PUT` peut poser sur un compte mouvementé (#1476) — d'où
+/// le rejugement sous verrou de ces routes,
+/// [`recheck_not_provider_locked_in_tx`] (Story 74-1, #1468). Sans fenêtre
 /// **par verrou** : le règlement et le paiement fournisseur par virement, qui
 /// lisent le compte sous `FOR UPDATE`. Les états qu'a pu laisser la fenêtre
 /// jusqu'à la v0.13.3 (une transaction `pending` ou un lot `generated` sur un
@@ -1270,6 +1274,95 @@ pub async fn recheck_open_unarchived_locked_in_tx(
         None | Some((_, true)) => Err(DbError::NotFound),
         Some((Some(_), false)) => Err(DbError::BankAccountClosed { bank_account_id }),
         Some((None, false)) => Ok(()),
+    }
+}
+
+/// SQL de [`recheck_not_provider_locked_in_tx`] — même verrou que
+/// [`RECHECK_OPEN_LOCKED_SQL`] (lecture verrouillante **partagée** par égalité
+/// sur la clé primaire), ne lit que `provider`. ⛔ `LOCK IN SHARE MODE`, jamais
+/// `FOR SHARE` ni `FOR UPDATE` : T-a45 étendu
+/// (`les_reverifications_verrouillent_en_partage`) le contrôle, T29a-1
+/// (`les_reverifications_lisent_la_cle_primaire`) contrôle l'accès `const`.
+/// Publique et cachée pour que les tests de `tests/` la lisent (`EXPLAIN`).
+#[doc(hidden)]
+pub const RECHECK_NOT_PROVIDER_LOCKED_SQL: &str =
+    "SELECT provider FROM bank_accounts WHERE id = ? AND company_id = ? LOCK IN SHARE MODE";
+
+/// **Rejuge**, sous verrou partagé, qu'un compte bancaire n'est pas le solde
+/// d'un **prestataire** (PayPal, Stripe, Wise) — Story 74-1 (#1468, D1). Rend
+/// [`DbError::BankAccountIsProvider`] si `provider` est posé,
+/// [`DbError::NotFound`] si le compte n'existe pas dans la société (bras
+/// défensif : le pré-vol de la route vient de lire la ligne, et la transaction
+/// bancaire écrite la référence), `Ok(())` sinon.
+///
+/// # Pourquoi un rejugement
+///
+/// Les routes d'écriture de la réconciliation générique (acceptation d'un lot,
+/// rapprochement manuel, éclatement, rattachement à un règlement) refusent un
+/// compte de prestataire dès leur pré-vol, sur le pool. Le pré-vol ne suffit
+/// pas : un `PUT /bank-accounts/{id}` qui pose `provider` sur un compte
+/// ordinaire (#1476) peut se commettre entre lui et le commit de l'écriture.
+/// La lecture **verrouillante** lit le dernier état commité, et son partagé
+/// entre en conflit avec l'exclusif que le `PUT` tient sur la ligne
+/// (`update_for_company`, `FOR UPDATE`) : ou bien le `PUT` est commité et le
+/// rejugement le voit — l'appelant refuse, tout est défait ; ou bien le
+/// rejugement passe d'abord et le `PUT` attend le commit du rapprochement.
+/// **Aucun rapprochement générique n'est commité après qu'un compte est devenu
+/// compte de prestataire.** Ce qu'il ne garantit pas (angle mort de #1476) :
+/// un compte rapproché **avant** sa conversion garde ses rapprochements.
+///
+/// # Position — la règle de [`recheck_open_locked_in_tx`]
+///
+/// La **dernière acquisition de verrou** de la transaction : après la dernière
+/// écriture, avant l'audit quand il suit (manuel, éclatement), après tout le
+/// lot (acceptation), après `link_in_tx` réussi (rattachement — sa trace
+/// d'audit, écrite dedans, la précède : `audit_log` n'a pas de clé étrangère
+/// vers le compte). ⛔ Jamais avant une écriture qui prend un autre verrou : le
+/// compte serait tenu avant `companies`, dans l'ordre inverse des routes de
+/// gestion du compte. Pour une proposition « facture fournisseur » ou un
+/// règlement groupé, la ligne est déjà tenue (en exclusif par
+/// `supplier_invoices::pay_in_tx_as`, en partagé par
+/// [`recheck_open_locked_in_tx`]) : la redemande passe sans attente. Règle de
+/// position, verrou, argument de poids, angle mort `innodb_snapshot_isolation`
+/// (#669 : sous MariaDB ≥ 11.6, `1020` après tout commit sur la ligne depuis
+/// la vue) : voir la documentation de [`recheck_open_locked_in_tx`].
+///
+/// # Interblocages (raisonnés, non mesurés)
+///
+/// - Avec les routes de gestion (`companies` puis le compte) : la demande,
+///   prise en dernier, après `companies` et l'exercice (clés étrangères de
+///   l'écriture), est dans leur ordre — pas de cycle.
+/// - Compte → exercice contre exercice → compte, avec un détenteur de
+///   l'exclusif du compte qui demande ensuite l'exercice (`settle_invoice`,
+///   `pay_in_tx`) : le cycle des annulations (T29b-3,
+///   `rejeu_interblocage_e2e.rs`) ; les deux côtés sont rejoués.
+/// - Un **second** `PUT` sur un compte déjà converti compte ses transactions
+///   (`count_transactions_locked`, partagé sur `bank_transactions`) en tenant
+///   l'exclusif du compte, alors que le rattachement tient la ligne de sa
+///   transaction avant de demander le partagé du compte : cycle transaction →
+///   compte contre compte → transaction, qu'InnoDB tranche. Le rattachement ne
+///   tient pas `companies` (il n'écrit rien au journal) ; le manuel,
+///   l'éclatement et un lot qui écrit la tiennent (clé étrangère de
+///   l'écriture), et le second `PUT` attend alors sur elle, sans cycle. Les
+///   deux côtés sont rejoués (`retry_app_on_deadlock`) ; le pré-vol de la
+///   route est hors de la tentative rejouée, si bien que le rattachement rejoué
+///   est refusé par ce rejugement : sans dommage. Le même cycle s'ouvrira contre le
+///   premier `PUT` si la correction de #1476 le fait compter.
+pub async fn recheck_not_provider_locked_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    bank_account_id: i64,
+) -> Result<(), DbError> {
+    let row: Option<(Option<String>,)> = sqlx::query_as(RECHECK_NOT_PROVIDER_LOCKED_SQL)
+        .bind(bank_account_id)
+        .bind(company_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    match row {
+        None => Err(DbError::NotFound),
+        Some((Some(_),)) => Err(DbError::BankAccountIsProvider { bank_account_id }),
+        Some((None,)) => Ok(()),
     }
 }
 
@@ -2457,10 +2550,15 @@ mod tests {
     /// clôture en file, fermerait un cycle avec elle) ni `FOR SHARE` (refusé
     /// par MariaDB 10.11). Celle des annulations ne lit pas `archived`, celle
     /// de l'import et du lot le lit. Tue M29-3, M29-19 et M29-22 dans leur
-    /// forme SQL.
+    /// forme SQL. Story 74-1 (#1468, AC9) : le rejugement du compte de
+    /// prestataire, même verrou partagé (tue M12).
     #[test]
     fn les_reverifications_verrouillent_en_partage() {
-        for sql in [RECHECK_OPEN_LOCKED_SQL, RECHECK_OPEN_UNARCHIVED_LOCKED_SQL] {
+        for sql in [
+            RECHECK_OPEN_LOCKED_SQL,
+            RECHECK_OPEN_UNARCHIVED_LOCKED_SQL,
+            RECHECK_NOT_PROVIDER_LOCKED_SQL,
+        ] {
             let haut = sql.to_uppercase();
             assert!(
                 haut.contains("LOCK IN SHARE MODE"),

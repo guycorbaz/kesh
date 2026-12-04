@@ -1940,6 +1940,29 @@ pub enum DbError {
     #[error("Aucun compte utilisable n'est désigné pour la nature de solde {nature}")]
     WriteOffAccountNotConfigured { nature: &'static str },
 
+    /// Un paiement qui dépasse le reste dû porte des frais de rappel à écrire en
+    /// produit (Story 67-1a, #401, D2), mais aucun compte de produit utilisable
+    /// n'est désigné dans les réglages de rappel : réglage vide, ou compte
+    /// devenu archivé, non imputable, retypé ou en devise. HTTP **400**
+    /// `DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`. Seul le règlement **avec excédent**
+    /// le rencontre ; un règlement ordinaire n'en a pas besoin.
+    #[error("Aucun compte de produit des frais de rappel utilisable n'est désigné")]
+    DunningFeeAccountNotConfigured,
+
+    /// Le compte proposé comme compte de produit des frais de rappel (écriture
+    /// des réglages de rappel) n'est pas utilisable : inconnu ou d'une autre
+    /// société, archivé, non imputable, autre qu'un compte de produit, en
+    /// devise, ou la créance désignée. HTTP **400** `DUNNING_FEE_ACCOUNT_INVALID`.
+    #[error("Le compte {account_id} ne peut pas recevoir les frais de rappel")]
+    DunningFeeAccountInvalid { account_id: i64 },
+
+    /// Les frais d'un rappel de la facture ont été encaissés (Story 67-1a, D12) :
+    /// `Σ invoice_settlements.fee_amount > 0` sur les règlements non annulés. Le
+    /// rappel ne s'annule pas ; pour revenir en arrière, on annule d'abord
+    /// l'encaissement, puis le rappel. HTTP **409** `REMINDER_FEE_COLLECTED`.
+    #[error("Les frais de rappel de la facture {invoice_id} sont encaissés")]
+    ReminderFeeCollected { invoice_id: i64 },
+
     /// Le total TTC arrondi d'une facture est inférieur au montant minimum fixé
     /// dans les paramètres de facturation (Story 25-4-e, #495) : elle ne s'émet
     /// pas. Les deux montants voyagent avec l'erreur pour que le message les nomme.
@@ -2044,13 +2067,34 @@ pub enum DbError {
     /// `supplier_invoices::pay_in_tx_as` sur la ligne du compte lue sous verrou,
     /// par la création d'un lot pain.001 (`payment_batches::create_batch`,
     /// revue P1, M2) et par les routes des imports bancaires génériques (CAMT,
-    /// CSV, saisie manuelle). Mappé vers HTTP **409** `BANK_ACCOUNT_IS_PROVIDER`
-    /// (en `FailedProposal` du même code à l'acceptation d'une proposition
-    /// « facture fournisseur » de la réconciliation).
+    /// CSV, saisie manuelle). Story 74-1 (#1468) : aussi par les routes de la
+    /// réconciliation générique (`GET …/proposals`, `POST …/manual`, `POST
+    /// …/split`, `POST …/transactions/{id}/link`, `GET …/group-candidates`), à
+    /// leur pré-vol, et par
+    /// `bank_accounts::recheck_not_provider_locked_in_tx`, leur rejugement sous
+    /// verrou. Mappé vers HTTP **409** `BANK_ACCOUNT_IS_PROVIDER` (en
+    /// `FailedProposal` du même code pour chaque proposition de `POST
+    /// /reconciliation/accept`).
     #[error("Le compte bancaire {bank_account_id} est le solde d'un prestataire de paiement")]
     BankAccountIsProvider {
         /// Le compte bancaire en cause.
         bank_account_id: i64,
+    },
+
+    /// Story 74-2 (#1596) — la transaction bancaire est la réception d'un
+    /// versement de prestataire (Stripe, PayPal, Wise) dont l'écriture est déjà
+    /// passée et rapprochée du côté prestataire : la réconciliation générique
+    /// refuse d'en passer une seconde (`409
+    /// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` ; le remède est le
+    /// rattachement à cette écriture).
+    #[error(
+        "La transaction bancaire {bank_transaction_id} est déjà comptabilisée par l'écriture {journal_entry_id} d'un versement de prestataire"
+    )]
+    BankTransactionPostedByProvider {
+        /// La transaction refusée.
+        bank_transaction_id: i64,
+        /// L'écriture du versement, la plus proche par date.
+        journal_entry_id: i64,
     },
 
     /// Un rôle de compte **singleton** est déjà porté par un autre compte actif
@@ -2919,6 +2963,9 @@ pub enum SettlementAccountRole {
     WriteOffNature,
     /// Le compte de TVA due des réglages (solde du reste).
     VatPayable,
+    /// Le compte de produit des frais de rappel des réglages de rappel (Story
+    /// 67-1a). Remède : en désigner un autre dans les réglages de rappel.
+    DunningFeeIncome,
 }
 
 impl SettlementAccountRole {
@@ -2929,6 +2976,7 @@ impl SettlementAccountRole {
             Self::Rounding => "rounding",
             Self::WriteOffNature => "write_off_nature",
             Self::VatPayable => "vat_payable",
+            Self::DunningFeeIncome => "dunning_fee_income",
         }
     }
 }
@@ -3056,6 +3104,9 @@ impl DbError {
             Self::NumberFormatUnrenderable { .. } => "NUMBER_FORMAT_UNRENDERABLE",
             Self::RoundingAccountNotConfigured { .. } => "ROUNDING_ACCOUNT_NOT_CONFIGURED",
             Self::WriteOffAccountNotConfigured { .. } => "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
+            Self::DunningFeeAccountNotConfigured => "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+            Self::DunningFeeAccountInvalid { .. } => "DUNNING_FEE_ACCOUNT_INVALID",
+            Self::ReminderFeeCollected { .. } => "REMINDER_FEE_COLLECTED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
             Self::DateOutsideFiscalYear => "DATE_OUTSIDE_FISCAL_YEAR",
@@ -3064,6 +3115,9 @@ impl DbError {
             Self::AccountLinkedToBankAccount { .. } => "ACCOUNT_LINKED_TO_BANK_ACCOUNT",
             Self::SettlementAccountIsCreditCard { .. } => "SETTLEMENT_ACCOUNT_IS_CREDIT_CARD",
             Self::BankAccountIsProvider { .. } => "BANK_ACCOUNT_IS_PROVIDER",
+            Self::BankTransactionPostedByProvider { .. } => {
+                "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER"
+            }
             Self::AccountRoleAlreadyAssigned { .. } => "ACCOUNT_ROLE_ALREADY_ASSIGNED",
             Self::AccountParentArchived { .. } => "ACCOUNT_PARENT_ARCHIVED",
             Self::AccountParentCycle { .. } => "ACCOUNT_PARENT_CYCLE",

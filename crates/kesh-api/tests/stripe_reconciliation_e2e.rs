@@ -2196,3 +2196,98 @@ async fn versement_vers_une_banque_puis_reception_l_ecart_disparait(pool: MySqlP
     let revue = ctx.revue().await;
     assert!(!sans_reception(&revue), "{revue}");
 }
+
+// ============================================================
+// Story 74-2 (#1596) — la réception d'un versement n'est pas écrite deux fois
+// par la réconciliation générique
+// ============================================================
+
+/// L'écriture manuelle de la réconciliation générique sur `reception` (compte
+/// de la banque), contrepartie le compte de produit.
+async fn ecriture_manuelle_generique(ctx: &Ctx, reception: i64) -> (u16, Value) {
+    ctx.post(
+        "/api/v1/reconciliation/manual",
+        json!({
+            "bankAccountId": ctx.ba_banque,
+            "bankTransactionId": reception,
+            "counterpartyAccountId": ctx.produit,
+            "description": "Encaissement",
+        }),
+    )
+    .await
+}
+
+/// Le refus de la Story 74-2, `details` compris.
+fn assert_deja_passe(s: u16, b: &Value, reception: i64, ecriture: i64) {
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(
+        b["error"]["code"], "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER",
+        "{b}"
+    );
+    assert_eq!(
+        b["error"]["details"],
+        json!({ "bankTransactionId": reception, "journalEntryId": ecriture }),
+        "{b}"
+    );
+}
+
+/// AC8 — le scénario de #1596, de bout en bout : versement accepté par la
+/// revue, réception rattachée à son écriture, puis **annulée côté banque** (le
+/// lien seul est retiré, l'écriture reste rapprochée du versement) ;
+/// l'écriture manuelle de la réconciliation générique sur la réception est
+/// refusée `409`, rien d'écrit ; le rattachement passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s74_2_reception_annulee_cote_banque_pas_ecrite_deux_fois(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0001").await;
+    let (s, b) = ctx
+        .accepter(vec![proposition(&ctx.revue().await, po)])
+        .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let reception = ctx
+        .reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    let (s, b) = ctx.rattacher(reception, ecriture).await;
+    assert_eq!(s, 200, "{b}");
+    // Annuler côté banque : le lien seul.
+    let (s, b) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{reception}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.etat(reception).await, ("pending".into(), None));
+    assert_eq!(ctx.etat(po).await, ("reconciled".into(), Some(ecriture)));
+    let avant = ctx.ecritures().await;
+    let (s, b) = ecriture_manuelle_generique(&ctx, reception).await;
+    assert_deja_passe(s, &b, reception, ecriture);
+    assert_eq!(ctx.ecritures().await, avant, "aucune seconde écriture");
+    let (s, b) = ctx.rattacher(reception, ecriture).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        ctx.etat(reception).await,
+        ("reconciled".into(), Some(ecriture))
+    );
+}
+
+/// AC8 — la réception importée **après** l'acceptation du versement, jamais
+/// rattachée : même refus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s74_2_reception_jamais_rattachee_pas_ecrite_deux_fois(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po = ctx.tx("po_TEST0001").await;
+    let (s, b) = ctx
+        .accepter(vec![proposition(&ctx.revue().await, po)])
+        .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let reception = ctx
+        .reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    let avant = ctx.ecritures().await;
+    let (s, b) = ecriture_manuelle_generique(&ctx, reception).await;
+    assert_deja_passe(s, &b, reception, ecriture);
+    assert_eq!(ctx.ecritures().await, avant, "aucune seconde écriture");
+}

@@ -10,6 +10,16 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		fallback.replace(/\{ \$(\w+) \}/g, (_: string, k: string) => String(args?.[k] ?? '')),
 }));
 
+// Story 74-4a (AC-11) — un utilisateur connecté : la bulle « i » se rend ; sa lecture est simulée.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { userId: '1', username: 'a', role: 'Consultation' } },
+}));
+const api = vi.hoisted(() => ({ getAccountSummary: vi.fn() }));
+vi.mock('./reports.api', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('./reports.api')>();
+	return { ...orig, getAccountSummary: api.getAccountSummary };
+});
+
 import JournalReportView from './JournalReportView.svelte';
 import type { JournalEntryLineRow, JournalReportDto } from './reports.types';
 
@@ -147,5 +157,20 @@ describe('JournalReportView — le numéro ouvre l’écriture (56-5, BE1)', () 
 		expect(a.compareDocumentPosition(icone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(a.textContent).toBe('#7');
 		expect(icone.getAttribute('aria-label') ?? icone.textContent).toBeTruthy();
+	});
+});
+
+describe('JournalReportView — bulle « i » (74-4a, AC-11)', () => {
+	it('le compte porte sa « i » : survol = nom de la ligne, date = fin de la période', async () => {
+		api.getAccountSummary.mockReset();
+		api.getAccountSummary.mockRejectedValue(new Error('hors sujet'));
+		const { getByTestId } = render(JournalReportView, { dto: makeDto(CHF) });
+		const btn = getByTestId('account-info-1000');
+		expect(btn.getAttribute('title')).toBe('Caisse');
+		expect(btn.getAttribute('aria-label')).toBe('Informations sur le compte 1000');
+		btn.click();
+		await new Promise((r) => setTimeout(r, 0));
+		// Mutation : date = début de la période → rouge.
+		expect(api.getAccountSummary).toHaveBeenLastCalledWith(1, '2026-12-31');
 	});
 });
