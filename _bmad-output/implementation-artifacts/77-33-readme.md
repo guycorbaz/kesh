@@ -9,7 +9,8 @@ la page d'accueil du site, sa feuille de route et la brochure, et dépend de cet
 numéro libre (77-32 est la vitrine) ; l'ordre de passage ne suit pas le numéro. **Branche `story/77-33-readme`, partie
 de `origin/main` à `895fa7357`** (la PR #1902 de la 77-0 n'était pas fusionnée). **Aucune migration, aucun code de
 production, aucun changement d'API, aucun E2E.** Changent : `README.md`, un jeu d'images, des gardes de texte,
-`CLAUDE.md`, le rappel de `scripts/prepare-release.sh`, deux renvois de `docs/guide-developpeur.md`. Aucune compilation ni aucun gate lancé pour écrire la fiche.*
+`CLAUDE.md`, le rappel de `scripts/prepare-release.sh`, deux renvois de `docs/guide-developpeur.md`, deux lignes de
+`docs/manual/README.md`. Aucune compilation ni aucun gate lancé pour écrire la fiche.*
 
 ## Motif
 
@@ -63,10 +64,12 @@ Ils sont joints **à la main** : `release.yml` n'attache aucun fichier (#746). L
 Index : `ux-audit/index.md`. 368 captures de la v0.24.0, instance jetable (image `gcorbaz/kesh:0.24.0`, base `kesh_ux`),
 démo `kesh-seed` complétée par `ux-audit/outil/peupler.sh` (contacts « Atelier Dubois SA », « Boulangerie Rochat
 Sàrl », « Claire Martin », « Studio Bianchi » ; IBAN d'exemple `CH9300762011623852957`, `CH4431999123000889012`).
-**Deux valeurs de ces sources ne sont pas inventées** (H1) : `peupler.sh` l. 48 crée le fournisseur « Swisscom
-Services SA », à l'adresse d'une entreprise réelle, avec deux factures (SC-5520, SC-5521) ; `kesh-seed`
-(`crates/kesh-seed/src/lib.rs` l. 254) pose l'IDE `CHE109322551`, imprimé dans le bloc émetteur du PDF d'une facture
-(donc sur `facture-qr.png`), dont le titulaire n'est pas vérifié. D4 et D9 les traitent.
+**Les valeurs de ces sources ne sont pas toutes inventées, et on ne peut pas le prouver** (H1) : `peupler.sh` l. 48
+crée le fournisseur « Swisscom Services SA », à l'adresse d'une entreprise réelle, avec deux factures (SC-5520,
+SC-5521), et pose d'autres noms plausibles d'entreprises (l. 42-49) ; `kesh-seed` (`crates/kesh-seed/src/lib.rs`
+l. 254, 262-263) pose l'IDE `CHE109322551`, imprimé dans le bloc émetteur du PDF d'une facture (donc sur
+`facture-qr.png`), un téléphone et un site (`example.ch` n'est pas un domaine réservé). **Aucune route de l'API ne
+modifie l'IDE d'une société existante.** PL13 et D4 les traitent par une liste fermée de noms manifestement fictifs.
 Thème clair, fr-CH, 1440 px, page entière, **avec** le menu latéral, le bandeau « Instance de démonstration — données
 fictives » et le pied de page « Kesh v0.24.0 ».
 
@@ -85,15 +88,19 @@ toutes les captures : il sort du cadre** (D4).
 
 `docs/manual/fr/admin-manual.tex`, non réécrit ici (son chapitre *Installation* relève de la 77-17) :
 
-- **Conforme** : § « Méthode recommandée : Docker Compose » (l. 223-322) — l'image `gcorbaz/kesh`, `docker-compose.yml`
+- **Conforme** : § « Méthode recommandée : Docker Compose » (cité par son titre et l'étiquette de son chapitre dans
+  `docs/manual/chapitres.txt`, non par numéro de ligne : après la 77-0, `admin-manual.tex` n'est plus qu'un maître et
+  les numéros de ligne de ce paragraphe disparaissent) — l'image `gcorbaz/kesh`, `docker-compose.yml`
   et `.env.example` téléchargés au tag `v\keshVersion`, le secret et les deux mots de passe MariaDB à remplir,
   `docker compose up -d`, contrôle par `/health`. Synology, Caddy et Traefik sont des variantes du même chemin.
 - **Écart E1 — aucune installation sans Docker n'est décrite.** « Logiciels requis » (l. 135-143) pose Docker et
-  Compose comme requis. Le seul « hors Docker » est le `cargo run` du développeur (l. 213, 771-772, 1699). Un renvoi
+  Compose comme requis. Le seul « hors Docker » est le `cargo run` du développeur. Un renvoi
   « installation directe : voir le manuel » renverrait à rien. Pourtant l'installation depuis les sources est possible :
   le binaire sert `frontend/build` par `static_dir` (`lib.rs` l. 290-303, `Dockerfile` l. 49-50). Q2 (b), issue (c).
 - **Constat E2 — l'image n'est pas épinglée** : le compose du tag `v0.24.0` désigne `gcorbaz/kesh:latest` (l. 245).
-  **Décision de Guy (PL9) : il reste ainsi** ; le README conseille de fixer la version (D5).
+  **Décision de Guy (PL9) : il reste ainsi** ; le README conseille de fixer la version (D5). Le manuel ne dit nulle
+  part de le faire : il dit « remplacez le tag dans l'adresse », ce qui change le fichier téléchargé, non l'image
+  (M2 de la P2) ; une issue l'écrit au manuel d'administration.
 - **Écart E3** : « Système d'exploitation » (l. 122-133) dit macOS « officiellement supporté », puis réserve la
   production à Linux. **Fait l'objet d'une issue** (PL10).
 
@@ -125,7 +132,7 @@ périmètre, sans effet ici).
 | `CLAUDE.md` l. 355, point 1 : « `README.md` — feuille de route et « Fonctionnalités » » | reformulé (D8) |
 | `CLAUDE.md` l. 358-359, point 4-bis | inchangé ici : le lien de la brochure vient avec la 77-32 (PL11) |
 | `scripts/prepare-release.sh` l. 18-20 et l. 350 | rappel remplacé (D8) |
-| `docs/manual/README.md` l. 116 et 121 | corrigés (D8) ; l. 116 dit que les PDF sont joints **à la main** (`release.yml` n'attache aucun fichier, #746) |
+| `docs/manual/README.md` l. 116 et 121 (211 et 215 dans la branche de la 77-0 : les hunks ne se chevauchent pas, à vérifier à la tâche 0) | corrigés (D8) ; l. 116 dit que les PDF sont joints **à la main** (`release.yml` n'attache aucun fichier, #746) |
 | `textes_coherents.rs` l. 688, commentaire de G5 | mis à jour avec le positif |
 | `CLAUDE.md` l. 356 (point 2, site), `docs/manual/README.md` l. 108 (brochure), `website/README.md` l. 18 | **à la 77-32** |
 | `docs/guide-developpeur.md` l. 139 (« une feuille de route par release ») | parle du kanban fermé, non du README : hors périmètre |
@@ -171,6 +178,11 @@ périmètre, sans effet ici).
   qui la refait sans ces promesses ; **l'extension de G19 à `releases/download/` passe avec lui** (D6, D7).
 - **PL12 — Aucune donnée réelle dans les images (H1).** « Source fictive » veut dire une valeur **inventée**, non une
   valeur qui vient d'un script (D9).
+- **PL13 — Décision de l'orchestrateur du 2026-12-04, à confirmer par Guy au matin : on n'emploie que des noms
+  manifestement fictifs.** *Motif* : le HIGH de la P2 naît du procédé « données réelles » de la P1 (prouver qu'un nom
+  réaliste est inventé est impossible hors ligne) ; au premier recyclage, on prend la variante la plus simple
+  (`CLAUDE.md` § *Les cas rares s'écrivent…*). Elle découle de la décision de Guy « uniquement des données de
+  démonstration » (PL5). La liste fermée est en D4, le relevé en D9.
 
 ## Décisions de la fiche (à confirmer par la validation)
 
@@ -187,15 +199,18 @@ périmètre, sans effet ici).
      (factures fournisseurs, fichier de paiement pain.001) ; *Suivre la banque* (import CAMT.053 et CSV, rapprochement
      proposé, jamais imposé, lettrage et postes ouverts) ; *Tenir les comptes* (partie double, plan comptable suisse,
      TVA, comptes analytiques, rapports, multi-devises, clôture d'exercice et report à nouveau, documents à traiter :
-     chaque fonction n'entre que si le code de `main` la prouve) ; *Garder la main* (auto-hébergé, export complet,
-     sauvegarde, API à clés en lecture, ou en lecture et écriture, et serveur MCP qui lit les livres, sans rien écrire
+     chaque fonction n'entre que si le code de `main` la prouve) ; *Garder la main* (auto-hébergé, export
+     d'installation (`.keshbackup`), sauvegarde, API à clés en lecture, ou en lecture et écriture, et serveur MCP qui lit les livres, sans rien écrire
      dans les livres). **Langues** : « interface en quatre langues, une langue par installation » ; les manuels sont en
      français ; **le sélecteur de langue n'est pas promis** (#710 est ouverte). Ni numéro d'issue, ni version, ni
      refus : les règles restent au manuel. **Aucune promesse** (PL8) : une phrase sans preuve (AC 7) sort ;
   4. **« En images »** : `facture-qr.png`, `rapprochement.png`, `bilan.png`, légendées ;
   5. **« Installer Kesh »** (D5) ;
   6. **« Documentation »** : manuel utilisateur, manuel d'administration, guide de l'API, liés dans le dépôt, comme
-     aujourd'hui. **Pas de lien vers la brochure** (D6, PL11) ;
+     aujourd'hui. **Pas de lien vers la brochure** (D6, PL11). **Le README garde au moins un chemin de manuel dans le
+     dépôt** (les liens `docs/manual/fr/*.pdf`) : G29 de la 77-0 en dépend (D7, M1). Le lien du guide
+     `docs/user-guide/fr/getting-started.md` est **retiré** : il porte des affirmations de conformité que PL8 ne
+     couvre pas ; une issue le concerne (L3, hors de cette story) ;
   7. plus bas, raccourcies : Pile technique, Développement (qui reçoit l'ancien démarrage rapide du développeur, avec
      `cargo run -p kesh-api`, `docker-compose.dev.yml` et `npm run dev`), Tests, Structure du projet (**sans**
      `charts/`, qui n'existe pas, et **avec** `scripts/` et `website/` ; on raccourcit en ne citant que ce qui existe,
@@ -203,12 +218,17 @@ périmètre, sans effet ici).
      plusieurs sociétés), Architecture, Contribuer, Licence. **Ces parties techniques ne portent plus aucun numéro de
      story, d'epic ou de version de Kesh** : « Story 33-1b », « Story 10-1 D3 », « Story 6.2 », « Story 6.1 »,
      « story 1.5 », « Story 7.4 », « Régression v0.1 » s'effacent (D8 de l'epic, D3).
+  « QR Bill » devient « QR-facture » **partout** au README (l. 134 et 146 de l'actuel comprises : le guide § 4 et le
+  glossaire déconseillent « QR Bill »).
   La table des matières suit. **Le README garde plus de 100 lignes** (G25 « lu à vide ») : ne pas vider les parties
   techniques pour raccourcir. **La partie Architecture garde la phrase `FK vers \`companies.id\`` mot pour mot**, ou
   G18 change avec elle (D7).
 - **D3 — Ton.** Le guide de rédaction (`docs/manual/guide-de-redaction.md`) sert de référence : 25 mots par phrase au
   plus, voix active, un terme par notion (glossaire de l'annexe du manuel utilisateur), aucun nom de tiers (§ 14,
-  G26), ni numéro d'issue ni version dans le texte (§ 13). Le README parle à « vous ». Ni superlatif invérifiable ni
+  G26) **dans « Ce que fait Kesh » et dans les légendes seulement** : Docker, Docker Compose, `gcorbaz/kesh`, MariaDB,
+  Rust et SvelteKit restent nommés dans « Installer Kesh » et les parties techniques. Le comptage des 25 mots n'a
+  aucun contrôle automatique (`scripts/langage-clair.py` ne lit que du `.tex`) : il se fait à la main, et son relevé
+  va au Dev Agent Record. Ni numéro d'issue ni version dans le texte (§ 13). Le README parle à « vous ». Ni superlatif invérifiable ni
   promesse : chaque phrase du README a sa preuve, au code de `main` ou au manuel (PL8, AC 7) ; la conformité légale relève du comptable
   (`CLAUDE.md` § *Priorités des défauts*) : écrire « QR-facture selon la norme SIX 2.2 », non « conforme au droit ».
 - **D4 — Les images.** Un seul jeu, dans **`website/img/vitrine/`** : GitHub Pages ne publie que `website/`
@@ -220,10 +240,18 @@ périmètre, sans effet ici).
 
   | Fichier | Contenu | Source |
   |---|---|---|
-  | `accueil-graphiques.png` | les cartes « Revenus et dépenses par mois » et « Principaux postes de charges » | **reprise** sur une année de démonstration plus fournie (M7, ci-dessous), puis recadrage |
-  | `facture-qr.png` | le PDF d'une facture de la démo : en-tête **du PDF** (bloc émetteur) et section de paiement QR | **à prendre** : PDF téléchargé depuis une facture validée de la démo, `pdftoppm -r 150`, recadré |
-  | `rapprochement.png` | l'écran *Réconciliation* avec au moins une proposition et son score | **à refaire** (recette ci-dessous) |
-  | `bilan.png` | le bilan (actifs, passifs, capitaux propres) | recadrage de `mensuel__reports__charge__1440.png` |
+  | `accueil-graphiques.png` | les cartes « Revenus et dépenses par mois » et « Principaux postes de charges » | **prise** sur l'instance finale (M7, M4), route `/` |
+  | `facture-qr.png` | le PDF d'une facture de la démo : en-tête **du PDF** (bloc émetteur) et section de paiement QR | **à prendre** : PDF téléchargé par `/api/v1/invoices/{id}/pdf` depuis une facture validée de la démo, `pdftoppm -r 150` (environ 1240 px de large, sous 1600), recadré |
+  | `rapprochement.png` | l'écran *Réconciliation* (route `/reconciliation`) avec au moins une proposition et son score, **sur le compte nommé** par la recette | **à prendre** (recette ci-dessous) |
+  | `bilan.png` | le bilan (actifs, passifs, capitaux propres), route `/reports` | **à prendre** sur l'instance finale, comme les trois autres (M4) : pas de reprise de l'ancienne capture |
+
+  **Les quatre images sont prises sur la même instance finale** (M4), après l'enrichissement de M7 : les chiffres de
+  l'accueil et du bilan concordent.
+
+  **Chaîne de capture (M3)** : `locator.screenshot()` Playwright d'une carte (accueil, rapprochement, bilan), ou
+  `magick -crop` sur une page entière ; `pdftoppm -r 150` pour le PDF. Le script de prise est écrit dans
+  `kesh-gate-logs/e77/77-33/` (`ux-audit/outil/lib.js` code en dur le chemin de la station et ne sait que des pages
+  entières : on ne le réutilise pas tel quel) ; il ne cite aucun chemin de la station.
 
   **Conditions de prise** : instance jetable (voir « Lancement » ci-dessous), image de la dernière version publiée, démo
   `kesh-seed` complétée par une **copie** de `peupler.sh` (H1), thème clair, fr-CH ; jamais une installation réelle, ni
@@ -237,16 +265,28 @@ périmètre, sans effet ici).
   puis la copie de `peupler.sh`. Chemins relatifs à `kesh-gate-logs/`, jamais un chemin de la station.
 
   **Données réelles (H1, PL12)** :
-  - **Fournisseur de `peupler.sh`.** Aucune image ne montre « Swisscom Services SA ». Pour les reprises, le fournisseur
-    est **renommé** dans une **copie** de `peupler.sh` tenue hors du dépôt (`kesh-gate-logs/`), par exemple « Télécom
-    Démo SA », avec une adresse **inventée**. Le script versionné de l'audit n'est pas modifié.
-  - **IDE de la démo `CHE-109.322.551`.** Deux options, au choix de la validation, selon ce que montre le cadre :
-    (1) **masquer** l'IDE au cadrage, si le recadrage de `facture-qr.png` le permet sans perdre le bloc émetteur ;
-    (2) **le remplacer** dans l'instance jetable par un IDE manifestement fictif, du type `CHE-000.000.000`, si la
-    validation l'accepte (la clé de contrôle d'un IDE de ce type est sans titulaire). **Critère de choix** : on prend
-    (1) tant que le cadre reste lisible, (2) sinon ; dans les deux cas, aucun IDE qui puisse désigner une entreprise
-    réelle n'apparaît sur une image. Le choix et la valeur employée vont au Dev Agent Record.
-  - Le relevé de D9 couvre aussi le téléphone, l'e-mail, le site et tout nom d'entreprise ou de logiciel tiers.
+  Procédé simplifié par PL13 : **on n'emploie que des noms manifestement fictifs**, et l'on ne cherche plus à prouver
+  qu'un nom réaliste est inventé.
+  - **Copie de `peupler.sh` hors du dépôt**, dans `kesh-gate-logs/e77/77-33/` (le script versionné de l'audit n'est pas
+    modifié). Elle pose une **liste fermée** :
+    - clients « Client Démo 1 » à « Client Démo 5 » ;
+    - fournisseurs « Fournisseur Démo A » à « Fournisseur Démo C » (plus aucun « Swisscom Services SA ») ;
+    - adresses « Rue de la Démo N, 1000 Lausanne » ;
+    - e-mails en `.invalid` ;
+    - aucune enseigne plausible.
+  - **Elle n'importe pas `releve-A.xml`** et ne pose aucune ligne de relevé autre que celles de la recette (la ligne
+    `Paiement Studio Bianchi` et la ligne de frais de la l. 113 de l'original sortent).
+  - **La société** (IDE, téléphone, site de `kesh-seed`) se neutralise par une commande SQL directe, **sur la base
+    jetable seulement** (aucune route de l'API ne modifie l'IDE d'une société existante) ; elle est consignée au Dev
+    Agent Record :
+    ```
+    docker exec <conteneur jetable> mariadb -u<utilisateur> -p<mot de passe jetable> <base jetable> \
+      -e "UPDATE companies SET ide_number='CHE-000.000.000', phone='+41 00 000 00 00', website='https://demo.invalid'"
+    ```
+    La valeur de `ide_number` suit le format attendu par la base (à contrôler à l'étape 0) ; la commande ne se joue
+    jamais ailleurs que sur l'instance jetable. Le masquage au cadrage n'est plus employé.
+  - La liste fermée et la société de `kesh-seed` (« Démo SA », « Rue de la Démo ») sont **les seules données visibles
+    admises** (D9).
 
   **Recette du rapprochement (M1)** : les relevés de `scripts/fixtures/recette/` ne conviennent pas (`releve-A.xml` et
   `releve-B.xml` portent « Dupont & Fils », qui n'est pas un contact de la démo, et des montants — 100, 1000, 1300, 200,
@@ -254,8 +294,12 @@ périmètre, sans effet ici).
   (`crates/kesh-reconciliation/src/matching.rs` l. 183). On importe donc une **ligne par `POST /api/v1/bank-imports/manual`**,
   comme `peupler.sh` l. 113 : montant égal au reste dû d'une facture **ouverte** de la démo (I6, par calcul à 972.90,
   ou I3 à 648.60 ; à vérifier à l'étape 0 sur l'instance), contrepartie portant le nom du contact, référence QR
-  facultative. La ligne de 2'594.40 de la capture actuelle ne trouve rien parce que I5 a reçu un avoir. La capture
-  montre au moins une proposition avec son score. La commande exacte va au Dev Agent Record.
+  facultative. La ligne de 2'594.40 de la capture actuelle ne trouve rien parce que I5 a reçu un avoir. **Les restes
+  dus se calculent sur l'instance finale**, après l'enrichissement de M7 (ils dépendent d'avoirs et d'arrondis ; les
+  972.90 et 648.60 du rapport P1 ne sont pas repris tels quels). **Le compte bancaire affiché est nommé** au Dev Agent
+  Record, et l'écran ne montre que les lignes voulues : aucune autre ligne de relevé n'est posée sur ce compte (la
+  copie de `peupler.sh` n'importe ni `releve-A.xml`, ni les lignes de l'original). La capture montre au moins une
+  proposition avec son score. La commande exacte va au Dev Agent Record.
 
   **Reprise de l'accueil sur une année plus fournie (M7)** : l'image actuelle ne donne pas envie (barre négative, mois
   vides, un poste dominant, une ligne d'arrondi). On prépare, **dans l'instance jetable**, des factures et des charges
@@ -269,11 +313,12 @@ périmètre, sans effet ici).
   2. Les étapes du manuel d'administration, en bref : télécharger `docker-compose.yml` et `.env.example` au tag de la
      dernière version (URL `raw.githubusercontent.com/guycorbaz/kesh/v<version>/…`, tenues par G19) ; remplir le
      secret et les deux mots de passe ; `docker compose up -d` ; ouvrir Kesh et créer l'administrateur à `/setup`.
-  3. **Une phrase qui conseille de fixer la version de l'image** (PL9) : « Fixez la version de l'image
-     (`gcorbaz/kesh:X.Y.Z`) plutôt que `latest` : vous choisissez le moment des mises à jour et vous faites votre
-     sauvegarde avant. » Le `docker-compose.yml` du dépôt reste sur `latest` ; le README n'affirme pas qu'il est
-     épinglé. La phrase est vraie du code (le compose désigne bien `latest`, l. 245) et du manuel (sauvegarde avant
-     toute mise à jour) ;
+  3. **Une phrase qui dit le geste de fixer la version de l'image** (PL9, M2) : « Dans `docker-compose.yml`,
+     remplacez `latest` par le numéro de version de la release : vous choisissez le moment des mises à jour et vous
+     faites votre sauvegarde avant. » Le `docker-compose.yml` du dépôt reste sur `latest` (`image:
+     gcorbaz/kesh:latest`, en dur) ; le README n'affirme pas qu'il est épinglé. La phrase est vraie du code et, pour la
+     sauvegarde avant mise à jour, du manuel ; **le manuel ne dit pas de fixer le tag** : une issue (M2) l'écrit au
+     manuel d'administration (règle « toute règle visible s'écrit au manuel ») ;
   4. Un renvoi au manuel d'administration pour le détail (reverse proxy, Synology, sauvegardes, mise à jour).
   5. Une phrase, en second plan, sur l'installation sans Docker, **formulation (b) de Q2** : « L'installation directe
      est possible depuis les sources, mais elle n'est pas encore documentée. » Pas de renvoi au manuel pour ce point ;
@@ -308,10 +353,20 @@ périmètre, sans effet ici).
     projet` sortent ; `Structure du projet` reprend son nombre réel de lignes ; l'**exception d'ancre**
     `structure-du-projet` reste valide tant que la table des matières garde cette ancre ; README > 100 lignes.
   - **G26** : noms d'images et légendes sans nom de tiers.
+  - **G29 (de la 77-0, M1)** : son (f) est une liste fermée **dans les deux sens** ; `README.md` y figure avec la
+    justification « liens vers les PDF des manuels » et G29 rougit s'il ne nomme plus aucun chemin de manuel
+    (`docs/manual`, `user-manual`, `admin-manual`, `manual/fr`, `.tex`). **Le README garde donc au moins un chemin de
+    manuel dans le dépôt** (les liens `docs/manual/fr/*.pdf`, D6). **Deux ordres d'entrée** avec la 77-0 :
+    *77-33 d'abord* : le README garde ses liens, la 77-0 se rebase, résout le tableau d'en-tête (G29 et G30 en lignes
+    voisines) et G29 reste vert ; *77-0 d'abord* : la 77-33 se rebase sur les 656 lignes changées de
+    `textes_coherents.rs`, même résolution, et **G29 tourne après le rebase**. Dire à la 77-32 que son lien de brochure
+    en `releases/download/` n'ôte pas ce chemin de manuel. `scripts/prepare-release.sh` (hors liste fermée) ne reçoit
+    aucun chemin de manuel dans son texte neuf ; `CLAUDE.md` est déjà listé. Mutation : **liens de manuel retirés du
+    README, G29 rouge** (AC 9).
   - **G30 (neuve, « la vitrine »)** : (a) chaque image citée par le README existe dans `website/img/vitrine/` ; (b)
     chaque image du dossier est citée au moins une fois (par le README ; la 77-32 élargit la lecture au site et à la
     brochure) ; (c) chaque image pèse 200 Ko au plus et mesure 1600 pixels de large au plus (largeur lue dans l'en-tête
-    PNG, sans dépendance neuve) ; (d) le README n'a plus de section « Feuille de route ». G28 est réservé à la 77-1b,
+    PNG lus **en octets**, sans rien supposer sur UTF-8 ni dépendance neuve) ; (d) le README n'a plus de section « Feuille de route ». G28 est réservé à la 77-1b,
     G29 à la 77-0 ; si la 77-0 entre d'abord, vérifier que G30 n'entre pas dans le champ de G29 (f) (elle ne nomme pas
     de chemin de manuel).
 - **D8 — `CLAUDE.md` et sites voisins** (PL6), réécrits sans annotation :
@@ -328,13 +383,13 @@ périmètre, sans effet ici).
   `docs/guide-developpeur.md` : l. 42 et l. 68 renvoient à la section « Développement » du README (qui contient
   `cargo run -p kesh-api`, `docker-compose.dev.yml` et `npm run dev`), non plus au « Démarrage rapide ».
 - **D9 — Aucune donnée réelle, aucune promesse sans preuve** (PL5, PL8, PL12).
-  - **Les images.** La revue ouvre chaque image à pleine taille et liste chaque nom, IBAN, montant, adresse, **IDE,
-    téléphone, e-mail, site** et tout **nom d'entreprise ou de logiciel tiers** visibles, avec leur source (`kesh-seed`,
-    copie de `peupler.sh`, ligne importée à la main). **« Source fictive » veut dire une valeur inventée**, non une
-    valeur qui vient d'un script : « Swisscom Services SA » vient de `peupler.sh` et reste exclu (D4). Un IBAN est
-    admis s'il est un exemple publié par SIX. Une valeur dont on ne prouve pas qu'elle est inventée arrête la story.
-    G26 ne voit pas l'intérieur d'un PNG (« compté et sauté ») : la revue humaine est le seul filet, d'où cette
-    liste.
+  - **Les images.** **Toute donnée visible appartient à la liste fermée de D4** (PL13) ou à `kesh-seed` (« Démo SA »,
+    « Rue de la Démo »). Le relevé ouvre chaque image à pleine taille et **compare chaque nom, adresse, e-mail,
+    téléphone, site, IDE et montant visibles à cette liste**, avec sa source ; un IBAN est admis s'il est un exemple
+    publié par SIX. **Le contenu décodé du QR de `facture-qr.png`** (décodeur de Kesh,
+    `crates/kesh-api/src/qr_decode.rs`, ou `zbarimg`) est comparé de même : créancier, client, IBAN, référence (M5).
+    Toute valeur hors liste arrête la story. G26 ne voit pas l'intérieur d'un PNG (« compté et sauté ») : la revue
+    humaine est le seul filet, d'où cette liste.
   - **Le texte.** Le relevé de l'AC 10 liste **chaque phrase** du README avec sa preuve (fichier et ligne du code de
     `main`, ou chapitre du manuel). Une phrase sans preuve sort.
 - **D10 — Gate.** En boucle : `cargo nextest run -E 'binary(textes_coherents)'` (par `scripts/mem-guard.sh`). La règle de
@@ -349,16 +404,22 @@ périmètre, sans effet ici).
    numéro de story, d'epic ou de version de Kesh ; plus de « Feuille de route », ni dans le texte ni dans la table des
    matières ; plus de 100 lignes.
 2. « Installer Kesh » suit D5 : Docker d'abord, étapes conformes au manuel d'administration (§ « Méthode recommandée :
-   Docker Compose »), la phrase qui conseille de fixer la version de l'image et en donne la raison (PL9), renvoi au
-   manuel, installation depuis les sources « possible, pas encore documentée ». Les constats E1 et E3 sont au Dev Agent
-   Record et en issue (E1 : écrire l'installation au manuel ; E3 : macOS) ; E2 est retiré (PL9).
+   Docker Compose »), la phrase qui dit le geste de fixer la version de l'image (remplacer `latest` dans
+   `docker-compose.yml`) et en donne la raison (PL9, M2), renvoi au manuel, installation depuis les sources « possible,
+   pas encore documentée ». Les constats E1, E3 et M2 sont au Dev Agent Record et en issue (E1 : écrire l'installation
+   au manuel ; E3 : macOS ; M2 : écrire au manuel d'administration le geste de fixer la version de l'image) ; E2 est
+   retiré (PL9). Une issue de plus concerne `docs/user-guide/fr/getting-started.md` (L3 : affirmations de conformité
+   non prouvées), que le README ne lie plus.
 3. Le README ne contient aucun lien vers la brochure ni vers `releases/download/` (D6, PL11) ; la ligne à ajouter à la
    fiche 77-32 est écrite à D6.
 4. Quatre images dans `website/img/vitrine/`, chacune ≤ 200 Ko et ≤ 1600 px de large, sans menu, bandeau, **en-tête de
    l'application** ni pied de page (l'en-tête du PDF d'une facture reste visible) ; recette de prise, de lancement de
-   l'instance, du rapprochement (M1) et de l'accueil plus fourni (M7) au Dev Agent Record, sans chemin de la station.
-5. La liste de D9 (images) est au Dev Agent Record ; **toute valeur est inventée** ; aucune image ne montre « Swisscom »
-   ni l'IDE `CHE-109.322.551` (D4, H1) ; l'option retenue pour l'IDE est écrite.
+   l'instance, du rapprochement (M1) et de l'accueil plus fourni (M7) au Dev Agent Record, sans chemin de la station ;
+   **les quatre images sont prises sur la même instance finale** (M4).
+5. Le relevé de D9 (images) est au Dev Agent Record : **toute donnée visible appartient à la liste fermée de D4** ou à
+   `kesh-seed`, **contenu décodé du QR compris** (M5) ; aucune image ne montre « Swisscom » ni l'IDE
+   `CHE-109.322.551` ; la commande SQL de neutralisation de la société est consignée, avec la mention qu'elle ne vaut
+   que sur la base jetable (D4, PL13).
 6. `CLAUDE.md`, `scripts/prepare-release.sh`, `docs/manual/README.md` et `docs/guide-developpeur.md` suivent D8, sans
    annotation ; `grep -niE 'feuille de route' CLAUDE.md` ne rend plus rien qui vise le README ; `grep -n 'Démarrage
    rapide' docs/guide-developpeur.md` ne rend plus de renvoi au README.
@@ -369,21 +430,24 @@ périmètre, sans effet ici).
 9. Mutations, chacune rouge puis verte, fichier restauré et *touché* : image citée absente (G30 a) ; image non citée
    (b) ; image de 201 Ko ou de 1601 px (c) ; `## Feuille de route` remis (d) ; `## Ce que fait Kesh` retiré (positif de
    G2, G5, G7) ; version de l'URL `raw.githubusercontent.com` du README différente de `\keshVersion` (G19) ; `#123` nu
-   au README (G7) ; README réduit à 100 lignes (G25). Journal dans `kesh-gate-logs/e77/77-33/`.
+   au README (G7) ; README réduit à 100 lignes (G25) ; **liens de manuel retirés du README (G29 rouge, M1)**. Journal dans `kesh-gate-logs/e77/77-33/`.
 10. Gate : `binary(textes_coherents)` vert, et le gate complet Rust (PL10, à confirmer par Guy).
 
 ## Tasks / Subtasks
 
 - [ ] **Tâche 0 — Relevé** (AC 6, 8) : refaire les `grep` du contexte sur la base du moment ; relire les réponses à
-      Q1 à Q4 ; vérifier au calcul les restes dus de I3 et I6 ; écrire la recette de lancement (M2).
+      Q1 à Q4 ; contrôler le format de `companies.ide_number` ; écrire la recette de lancement (M2) ; vérifier que les
+      deux lignes de `docs/manual/README.md` ne se chevauchent pas avec la branche de la 77-0 ; l'ordre d'entrée avec
+      la 77-0 (D7, G29). Les restes dus de I3 et I6 se calculent à la tâche 2, sur l'instance finale.
 - [ ] **Tâche 1 — Gardes d'abord, rouges** (AC 8, 9) : G30 et ses témoins ; positifs de G2, G5, G7 ; exceptions de G25.
-- [ ] **Tâche 2 — Images** (AC 4, 5) : instance jetable, copie de `peupler.sh` (fournisseur renommé, IDE), année plus
-      fournie, recadrages, `facture-qr.png` et `rapprochement.png`, compression, mesures, relevé des données.
+- [ ] **Tâche 2 — Images** (AC 4, 5) : instance jetable, copie de `peupler.sh` (liste fermée, sans `releve-A.xml`),
+      `UPDATE companies` sur la base jetable, année plus fournie, les quatre images sur la même instance finale
+      (script dans `kesh-gate-logs/e77/77-33/`), compression, mesures, relevé des données (QR décodé compris).
 - [ ] **Tâche 3 — README** (AC 1, 2, 3, 7) : et le relevé phrase par phrase, avec ses preuves.
 - [ ] **Tâche 4 — `CLAUDE.md` et sites voisins** (AC 6), dont `docs/guide-developpeur.md`.
 - [ ] **Tâche 5 — Mutations et gate** (AC 9, 10).
 - [ ] **Tâche « manuel »** : les règles visibles que le README énonce (refus, bornes, droits) figurent au manuel ; le
-      relevé de l'AC 7 le vérifie.
+      relevé de l'AC 7 le vérifie. Le geste de fixer la version de l'image n'y figure pas encore : issue M2.
 
 ## Dev Notes
 
@@ -440,6 +504,11 @@ Réponses **provisoires de l'orchestrateur** (PL10), à confirmer par Guy au mat
   conseil de fixer la version, choix provisoires Q1 à Q4, aucune donnée réelle dans les images. Le décompte de la
   passe est celui du rapport `kesh-gate-logs/e77/77-33/validation-P1.md`, non recompté ici. Les axes non exercés par
   la passe (PDF du manuel d'administration, guide de rédaction, manuel utilisateur) restent à exercer en P2.
+- 2026-12-04 : validation P2 (Sonnet) 0/1/6/7, remédiée ; premier recyclage (procédé données réelles), variante simple :
+  liste fermée de noms fictifs (PL13, décision de l'orchestrateur à confirmer par Guy). M1 (G29, deux ordres d'entrée
+  avec la 77-0), M2 (geste de fixer la version, issue au manuel d'administration), M3 à M6 et L1 à L7 appliqués ;
+  L3 : le guide `getting-started` sort du README, issue à ouvrir. Le décompte est celui du rapport
+  `kesh-gate-logs/e77/77-33/validation-P2.md`, non recompté ici.
 
 ## Dev Agent Record
 
