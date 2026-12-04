@@ -1,0 +1,101 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Dépannage}
+
+\subsection{Kesh ne démarre pas}
+
+\paragraph{Symptômes} Le conteneur \texttt{kesh-api} sort immédiatement après \texttt{docker compose up}, ou \texttt{docker compose ps} montre \texttt{kesh-api} en \texttt{Restarting}.
+
+\paragraph{Diagnostic}
+
+\begin{lstlisting}[language=bash]
+docker compose logs kesh-api | tail -50
+\end{lstlisting}
+
+Causes courantes :
+
+\begin{itemize}
+    \item \begin{sloppypar}\textbf{Compose refuse de démarrer} (\keshpath{docker-compose.yml}, depuis la 0.13.0) : \texttt{required variable MARIADB\_PASSWORD is missing a value} (ou \texttt{MARIADB\_ROOT\_PASSWORD}), affiché \textbf{au terminal} de la commande --- aucun conteneur ne démarre, les journaux n'en disent rien. Compose ne nomme qu'une variable à la fois, pas toujours la même : posez les deux dans \keshpath{.env} --- sur une installation existante, les valeurs avec lesquelles la base a été créée (\S\ref{sec:maj-0-13}).\end{sloppypar}
+    \item \textbf{Erreur 1045} (« Access denied for user … ») dans les journaux de \texttt{kesh-api}, suivie d'un \textbf{indice} : MariaDB refuse le mot de passe de \texttt{DATABASE\_URL}. Avec \keshpath{docker-compose.yml}, presque toujours un \texttt{MARIADB\_PASSWORD} changé dans \keshpath{.env} alors que la base garde celui de sa création : revenir à l'ancienne valeur, puis suivre le \S\ref{sec:mariadb-mdp}.
+    \item \textbf{DATABASE\_URL invalide} : vérifier le format \texttt{mysql://user:pass@host:port/db}.
+    \item \textbf{DB pas encore prête} : ajouter un \texttt{depends\_on} avec \texttt{condition: service\_healthy} dans \keshpath{docker-compose.yml}.
+    \item \textbf{KESH\_JWT\_SECRET trop court} : doit faire au moins 32 octets (ex. \texttt{openssl rand -hex 32} = 64 caractères hexadécimaux).
+    \item \textbf{Migrations DB échouées} : voir log détaillé. Solution : restaurer depuis sauvegarde et investiguer.
+\end{itemize}
+
+\subsection{Réparation de l'installation en échec au démarrage}
+
+\paragraph{Symptômes} Kesh démarre, mais les écrans de la société restent en erreur ; le journal du serveur (\keshcommand{docker compose logs kesh-api}) porte « réparation de l'installation au démarrage » suivi de l'erreur.
+
+\paragraph{Conduite}\mbox{}\\
+\begin{sloppypar}
+Kesh démarre quand même, sur l'installation \textbf{inchangée} : la connexion et l'export d'une sauvegarde fonctionnent. Exportez une sauvegarde, puis redémarrez le service une fois (\keshcommand{docker compose restart kesh-api}) : chaque démarrage rejoue la réparation. \keshcommand{docker compose up -d} ne suffit pas ici --- sur un conteneur dont ni l'image ni la configuration n'ont changé, il ne redémarre rien. Si le message revient, ouvrez un ticket en le joignant. Une société provisoire laissée en place porte un avertissement distinct (« société provisoire … conservée »), sans effet sur le reste de la réparation. Pour revenir à la version précédente, voir \S\ref{sec:reparation-installation} et la section \emph{Revenir à la version précédente} (\S\ref{sec:revenir-version-precedente}).
+\end{sloppypar}
+
+\subsection{Erreurs 401 en cascade côté frontend}
+
+\paragraph{Symptômes} Plusieurs appels API consécutifs échouent en \texttt{401 Unauthorized} alors que l'utilisateur est censé être authentifié.
+
+\paragraph{Cause} La cause ordinaire~: la \textbf{session a été fermée par inactivité} (\S\ref{sec:duree-inactivite}) --- la page de connexion le dit ; un onglet resté en arrière-plan peut n'afficher la connexion qu'au retour ; juste après une mise à jour vers la 0.17.4~: la reconnexion unique (\S\ref{sec:maj-0-17-4}). Sinon~: jeton de renouvellement expiré ou invalidé (cf. KF \#54 « E2E test helpers cascade 401 », fermée en v0.1).
+
+\paragraph{Solution} L'utilisateur doit se reconnecter. Si le problème persiste pour tous les utilisateurs, vérifier l'horloge système (drift NTP).
+
+\subsection{Performance lente sur de gros datasets}
+
+\paragraph{Symptômes} Génération de rapports ou exports ZIP > 30 secondes sur une société de plus de 50'000 écritures.
+
+\paragraph{Diagnostic}
+
+\begin{lstlisting}[language=bash]
+docker compose exec -T mariadb sh -c 'mariadb -u root \
+    -p"$MARIADB_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM kesh.journal_entries
+    GROUP BY company_id;"'
+\end{lstlisting}
+
+\paragraph{Solutions}
+
+\begin{itemize}
+    \item Augmenter \texttt{innodb\_buffer\_pool\_size} (cf. config MariaDB).
+    \item Vérifier que les index FULLTEXT sont en place.
+    \item Surveiller \texttt{slow.log} et optimiser les requêtes lentes éventuelles.
+    \item Considérer une migration vers MariaDB 11.5+ qui inclut des optimisations supplémentaires.
+\end{itemize}
+
+\subsection{Reset du mot de passe administrateur (break-glass)}
+\label{sec:admin-reset}
+
+Si l'administrateur a perdu son mot de passe et qu'il n'y a pas d'autre
+administrateur, utilisez le mécanisme \textbf{break-glass} par variables
+d'environnement (il n'existe pas d'outil en ligne de commande dédié). Dans le
+fichier \keshpath{.env}, renseignez \texttt{KESH\_ADMIN\_USERNAME} avec le nom de
+l'admin existant et \texttt{KESH\_ADMIN\_PASSWORD} avec le nouveau mot de passe
+(min. 12 caractères), puis redémarrez :
+
+\begin{lstlisting}[language=bash]
+docker compose up -d kesh-api   # relit .env au démarrage
+\end{lstlisting}
+
+\begin{sloppypar}
+Au démarrage, si un admin portant ce nom d'utilisateur existe déjà, son mot de
+passe est réinitialisé sur la nouvelle valeur. Retirez ensuite
+\texttt{KESH\_ADMIN\_PASSWORD} du \keshpath{.env}, puis
+\keshcommand{docker compose up -d kesh-api}. Si le recovery par email est
+activé (\texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true}), l'utilisateur peut aussi
+passer par le lien « Mot de passe oublié ».
+\end{sloppypar}
+
+\subsection{Données corrompues détectées}
+
+Si une vérification d'intégrité (SHA-256 d'un export ZIP ne correspond plus, audit\_log incohérent, etc.) révèle une corruption :
+
+\begin{enumerate}
+    \item \textbf{Arrêter immédiatement} l'instance : \keshcommand{docker compose stop kesh-api}.
+    \item Conserver une copie de l'état actuel : \keshcommand{tar czf kesh-corrupted-\$(date +\%F).tar.gz /opt/kesh}.
+    \item Restaurer depuis la dernière sauvegarde saine (vérifier le SHA-256 de la sauvegarde elle-même avant restauration). Sur Synology, si le dump de sécurité de \keshpath{kesh-restore.sh} échoue parce que la base est illisible, voir \S\ref{sec:backup-dsm-recovery}, \emph{Base présente mais illisible}.
+    \item Analyser la cause racine : intrusion sécurité ? corruption disque ? bug applicatif ?
+    \item Documenter l'incident pour l'audit OLICo.
+\end{enumerate}
+
+\begin{keshdanger}
+Une corruption de données comptables peut avoir des implications légales sévères. Ne pas tenter de « réparer » manuellement les données corrompues — restaurer depuis sauvegarde et investiguer hors production.
+\end{keshdanger}
+

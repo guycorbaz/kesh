@@ -1,0 +1,47 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Présentation de Kesh}
+
+\subsection{Objectif du logiciel}
+
+Kesh est un \textbf{logiciel de comptabilité et de gestion} destiné aux indépendants, petites et moyennes entreprises (PME) et associations en Suisse. Il fournit un système complet conforme aux exigences du Code des obligations suisse, incluant :
+
+\begin{itemize}
+    \item \textbf{Comptabilité en partie double} avec les plans comptables suisses PME, indépendant et association.
+    \item \textbf{Facturation QR Bill 2.2} conforme au standard SIX Interbank Clearing (norme suisse 2020+).
+    \item \textbf{Import bancaire} CAMT.053 (ISO 20022) et CSV multi-encodage avec profils banque réutilisables, et \textbf{saisie à la main} d'un relevé quand la banque n'en fournit aucun fichier (manuel utilisateur, § \emph{Saisir un relevé à la main}).
+    \item \textbf{Réconciliation automatique et manuelle} des transactions bancaires avec règles d'affectation.
+    \item \textbf{Rapports comptables} : bilan, compte de résultat, balance, journal.
+    \item \textbf{Exports} légaux : PDF par rapport, ZIP global de souveraineté avec SHA-256 d'intégrité.
+    \item \textbf{Multi-utilisateurs} avec contrôle d'accès basé sur les rôles (RBAC).
+    \item \textbf{Multi-tenant} : isolation stricte des données par société (\emph{company\_id}).
+    \item \textbf{Multilingue} : interface utilisateur en français, allemand, italien et anglais.
+\end{itemize}
+
+\subsection{Public cible du produit}
+
+Kesh est conçu pour :
+
+\begin{itemize}
+    \item Les \textbf{entreprises individuelles} et les \textbf{sociétés de personnes} avec un chiffre d'affaires supérieur à CHF 500'000 (régime « comptabilité complète » selon CO Art. 957 al. 1).
+    \item Les \textbf{entreprises individuelles} et \textbf{sociétés de personnes} avec un chiffre d'affaires inférieur à CHF 500'000, qui peuvent légalement se limiter au régime « recettes-dépenses + patrimoine » (CO Art. 957 al. 2). \keshAttention\ \emph{Kesh ne propose pas ce régime simplifié : il tient une comptabilité en partie double, ce qui est admis mais plus exigeant que ce que la loi leur impose.}
+    \item Les \textbf{personnes morales} (SA, Sàrl, coopératives, associations, fondations).
+    \item Les \textbf{fiduciaires} gérant plusieurs dossiers clients. \keshAttention\ \emph{Un dossier = une instance : l'interface ne crée pas de seconde société et ne permet pas d'en changer.}
+\end{itemize}
+
+Kesh n'est pas conçu pour les grands groupes soumis à l'audit ordinaire (Art. 727 CO, seuils 20/40/250 selon Art. 727 al. 1 ch. 2 CO) ni aux entités cotées en bourse soumises à IFRS / Swiss GAAP RPC obligatoires.
+
+\subsection{Architecture technique haute}
+
+\begin{itemize}
+    \item \textbf{Backend} : Rust 1.97+ (édition 2024) avec le framework HTTP Axum et le client SQL SQLx.
+    \item \textbf{Frontend} : SvelteKit 2 avec Svelte 5 et TypeScript, bundler Vite, CSS via Tailwind 4.
+    \item \textbf{Base de données} : MariaDB 10.11+ (10.7 au minimum~: le tri des numéros internes emploie \texttt{NATURAL\_SORT\_KEY}, propre à MariaDB, si bien que MySQL n'est pas pris en charge). Kesh ne contrôle pas cette version au démarrage : sur une version plus ancienne, seule la liste des factures fournisseur triée par numéro interne échoue. Si DSM propose le paquet MariaDB~10, vérifier le numéro exact avant d'installer.
+    \item \textbf{Déploiement} : Docker Compose, image officielle \keshpath{gcorbaz/kesh:latest} sur Docker Hub.
+    \item \textbf{Authentification} : JWT (HS256) avec refresh tokens et rotation, jeton d'accès court (15 min) renouvelé à la première requête après son échéance ; la fin de session est fixée par la durée d'inactivité réglée dans l'interface (\S\ref{sec:duree-inactivite}).
+    \item \textbf{Multi-tenant} : claim \texttt{company\_id} dans le JWT et scoping strict sur toutes les requêtes API et toutes les requêtes SQL (depuis la v0.1).
+\end{itemize}
+
+\subsection{Licence}
+
+Kesh est distribué sous \href{https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12}{licence EUPL 1.2} (European Union Public Licence). Cette licence est compatible GPL et permet l'usage commercial, la modification et la redistribution sous réserve de conserver la licence et les mentions d'attribution.
+

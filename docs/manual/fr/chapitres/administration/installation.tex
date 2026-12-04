@@ -1,0 +1,499 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Installation}
+
+\subsection{Méthode recommandée : Docker Compose}
+
+Kesh est livré sous forme d'image Docker. Le déploiement standard utilise Docker Compose.
+
+\subsubsection{Étape 1 — Préparer l'environnement}
+
+Créer un répertoire dédié pour l'instance Kesh :
+
+\begin{lstlisting}[language=bash]
+sudo mkdir -p /opt/kesh
+sudo chown $USER:$USER /opt/kesh
+cd /opt/kesh
+\end{lstlisting}
+
+\subsubsection{Étape 2 — Récupérer le \texttt{docker-compose.yml}}
+
+Télécharger le fichier de référence depuis le dépôt officiel, \textbf{au tag de la version que décrit ce manuel} (\texttt{v\keshVersion}) --- non à la branche \texttt{main}, qui peut être en avance sur l'image publiée ; pour une autre version, remplacez le tag dans l'adresse :
+
+\begin{lstlisting}[language=bash]
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0/docker-compose.yml \
+    -o docker-compose.yml
+\end{lstlisting}
+
+Ce fichier désigne l'image publiée \texttt{gcorbaz/kesh:latest} : \keshcommand{docker compose up -d} la télécharge, aucune construction depuis les sources n'est nécessaire.
+
+\subsubsection{Étape 3 — Créer le fichier \texttt{.env}}
+
+Copier le fichier d'exemple et l'adapter :
+
+\begin{lstlisting}[language=bash]
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0/.env.example \
+    -o .env
+\end{lstlisting}
+
+Éditer \keshpath{.env} et renseigner au minimum les variables suivantes (cf. section \ref{sec:env-vars} pour la liste complète).
+
+\textbf{\texttt{KESH\_JWT\_SECRET} est obligatoire et se génère} : générez le secret (\keshcommand{openssl rand -hex 32}) et collez-le à la place du placeholder ; vérifiez : \keshcommand{grep KESH\_JWT\_SECRET .env} ne doit montrer ni \texttt{GENERATE\_ME}, ni \texttt{change-me}, ni valeur entre chevrons \texttt{<…>}. Sans secret, Kesh refuse de démarrer, y compris avec \keshpath{docker-compose.yml}, dont le défaut \texttt{change-me…} est refusé à dessein ; le placeholder \texttt{<GENERATE\_ME: …>} laissé tel quel est refusé depuis la 0.13.0. Les variables \texttt{KESH\_ADMIN\_*} restent optionnelles (onboarding \keshpath{/setup}). Avec \keshpath{docker-compose.yml}, \texttt{DATABASE\_URL} est \textbf{composée} des \texttt{MARIADB\_*} par le compose : la ligne \texttt{DATABASE\_URL} de \keshpath{.env} y est ignorée (elle sert \keshpath{docker-compose.prod.yml}).
+
+Remplacez chaque valeur entre chevrons \texttt{<…>} : recopiée telle quelle, elle fait refuser le démarrage (depuis la 0.13.0) pour \texttt{KESH\_JWT\_SECRET} et \texttt{KESH\_ADMIN\_PASSWORD}.
+
+\textbf{Les deux mots de passe MariaDB sont obligatoires avec \keshpath{docker-compose.yml}} (depuis la 0.13.0) : sur une \textbf{installation neuve}, générez chacun par \keshcommand{openssl rand -hex 32} --- en hexadécimal, car une sortie base64 peut contenir \texttt{/}, qui casse une \texttt{DATABASE\_URL} --- puis \textbf{décommentez} les deux lignes et écrivez-y la valeur. Décommentée sans valeur, une ligne fait aussi refuser Compose : une valeur vide n'est pas un mot de passe. Sans eux, \textbf{Compose refuse de démarrer}, au terminal, en nommant la variable manquante --- une seule à la fois, pas toujours la même : posez les deux avant de relancer. Une valeur entre chevrons recopiée, en revanche, est acceptée par Compose et par MariaDB : Kesh \textbf{avertit au démarrage} quand c'est le mot de passe applicatif (\texttt{MARIADB\_PASSWORD}, qu'il lit dans \texttt{DATABASE\_URL}) ; \textbf{rien ne signale un mot de passe root resté au gabarit} --- Kesh ne le voit pas. Relisez ces deux lignes.
+
+\textbf{MariaDB ne lit ces deux valeurs qu'à la création de la base} (premier démarrage, volume vide) : les changer ensuite dans \keshpath{.env} ne change pas le mot de passe enregistré, et Kesh échoue alors à se connecter (erreur 1045). Une base \textbf{déjà créée} avec la chaîne gabarit littérale --- \texttt{<mot de passe fort>} ou \texttt{<mot de passe utilisateur applicatif>} (manuels antérieurs à la 0.13.0), \texttt{<sortie de openssl rand -hex 32>} ou \texttt{<autre sortie de openssl rand -hex 32>} (manuels 0.13.0 à 0.13.2), recopiées d'une version antérieure de ce manuel --- garde ce mot de passe : ne le remplacez pas dans \keshpath{.env}. De même, une base créée avant la 0.13.0 sans mot de passe posé garde les anciens défauts \texttt{kesh\_dev\_root} et \texttt{kesh\_dev} : écrivez-les dans \keshpath{.env}, jamais une valeur neuve (\S\ref{sec:maj-0-13}). Dans les deux cas, changez-le par la procédure du \S\ref{sec:mariadb-mdp} (\texttt{ALTER USER} d'abord, \keshpath{.env} ensuite).
+
+\begin{lstlisting}[language=bash]
+# Secret JWT — générer avec : openssl rand -hex 32 (minimum 32 octets)
+KESH_JWT_SECRET=<secret aleatoire, min. 32 octets, sans change-me ni GENERATE_ME>
+
+# Optionnel — sans elles, l'administrateur se crée à l'écran /setup
+# KESH_ADMIN_USERNAME=admin
+# KESH_ADMIN_PASSWORD=<mot de passe fort, min. 12 caracteres>
+
+# Mots de passe MariaDB : OBLIGATOIRES avec docker-compose.yml, lus à
+# la création de la base seulement. Installation NEUVE : générer chacun
+# par openssl rand -hex 32, décommenter la ligne et y écrire la valeur.
+# Installation EXISTANTE : la valeur avec laquelle la base a été créée.
+#MARIADB_ROOT_PASSWORD=
+MARIADB_DATABASE=kesh
+MARIADB_USER=kesh
+#MARIADB_PASSWORD=
+
+# URL de connexion DB : pour docker-compose.prod.yml seulement
+# (docker-compose.yml la compose lui-même). Mot de passe hexadécimal.
+DATABASE_URL=mysql://kesh:<MARIADB_PASSWORD>@mariadb:3306/kesh
+\end{lstlisting}
+
+\begin{keshnote}
+\texttt{KESH\_PUBLIC\_BASE\_URL} (base des liens de réinitialisation par email)
+n'est requise que si vous activez le recovery par email
+(\texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true}, cf. \S\ref{sec:env-vars}).
+\end{keshnote}
+
+\begin{keshdanger}
+\textbf{Ne jamais committer le fichier \keshpath{.env} dans un dépôt Git}. Il contient les secrets de production. Ajoutez-le à \keshpath{.gitignore}.
+\end{keshdanger}
+
+\subsubsection{Étape 4 — Démarrer les services}
+
+\begin{lstlisting}[language=bash]
+docker compose up -d
+\end{lstlisting}
+
+Vérifier que les services sont démarrés :
+
+\begin{lstlisting}[language=bash]
+docker compose ps
+docker compose logs -f kesh-api
+\end{lstlisting}
+
+Au premier démarrage, Kesh exécute automatiquement les migrations de schéma DB. Cela peut prendre 10--30 secondes selon la machine.
+
+\subsubsection{Étape 5 — Vérifier l'installation}
+
+Tester l'accès à l'API :
+
+\begin{lstlisting}[language=bash]
+curl http://localhost/health
+# Attendu : {"status":"ok","db":true,"version":"<version>","forgotPasswordEnabled":false}
+\end{lstlisting}
+
+\subsection{Configuration du reverse proxy HTTPS}\label{sec:reverse-proxy}
+
+En production, Kesh \textbf{doit} être accessible via HTTPS uniquement. Voici un exemple minimal avec Nginx :
+
+\begin{lstlisting}[language=bash]
+# /etc/nginx/sites-available/kesh
+server {
+    listen 443 ssl http2;
+    server_name compta.exemple.ch;
+
+    ssl_certificate     /etc/letsencrypt/live/compta.exemple.ch/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/compta.exemple.ch/privkey.pem;
+
+    # Strong cipher suite
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+
+    # Headers de securite
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    location / {
+        proxy_pass http://localhost;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+
+        # Pour les uploads de pieces comptables et imports CAMT.053
+        client_max_body_size 50M;
+
+        # Timeouts adaptes pour les operations longues (exports ZIP)
+        proxy_read_timeout 300s;
+    }
+
+    # Export et import d'installation (.keshbackup) : une sauvegarde emporte
+    # les pieces, elle peut peser plusieurs Gio et durer plusieurs minutes.
+    # Taille egale a KESH_ADMIN_IMPORT_MAX_MB (a relever avec lui).
+    location /api/v1/admin/ {
+        proxy_pass http://localhost;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+
+        client_max_body_size 2048M;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+
+server {
+    listen 80;
+    server_name compta.exemple.ch;
+    return 301 https://$host$request_uri;
+}
+\end{lstlisting}
+
+\paragraph{Export et import d'installation derrière le proxy.} Depuis la version 0.15.0, une sauvegarde \keshcommand{.keshbackup} emporte les pièces du dossier des documents (\S\ref{sec:backup-ui-keshbackup}) : elle peut peser plusieurs Gio et son export comme son import peuvent durer plusieurs minutes. Les valeurs du bloc général (\texttt{client\_max\_body\_size 50M}, \texttt{proxy\_read\_timeout 300s}) refuseraient l'envoi (\texttt{413}) ou couperaient l'opération. Le bloc \texttt{location /api/v1/admin/} ci-dessus les relève pour les seules routes d'administration ; sa taille est égale au plafond d'import de Kesh, \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB} (défaut 2048 Mio), et se relève avec lui. \keshAttention\ Un \texttt{location} n'hérite pas des directives \texttt{proxy\_*} d'un autre : il répète le \texttt{proxy\_pass} et les quatre \texttt{proxy\_set\_header}, sans quoi Nginx ne relaie pas ou perd les en-têtes \texttt{X-Forwarded-*}.
+
+Activer la configuration :
+
+\begin{lstlisting}[language=bash]
+sudo ln -s /etc/nginx/sites-available/kesh /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+\end{lstlisting}
+
+\subsection{Alternative : déploiement via Caddy}
+
+Caddy gère automatiquement les certificats Let's Encrypt et représente une alternative plus simple :
+
+\begin{lstlisting}[language=bash]
+# /etc/caddy/Caddyfile
+compta.exemple.ch {
+    reverse_proxy localhost {
+        header_up X-Forwarded-Proto https
+    }
+    encode gzip
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+    }
+}
+\end{lstlisting}
+
+Avec Caddy comme avec tout proxy, vérifiez pour la version utilisée les limites de \textbf{taille de requête} et de \textbf{durée} qui s'appliquent à l'export et à l'import d'une sauvegarde d'installation (plusieurs Gio, plusieurs minutes, \S\ref{sec:backup-ui-keshbackup}) : la taille admise doit atteindre \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB}.
+
+\subsection{Alternative : déploiement via Traefik (avec firewall applicatif)}\label{sec:traefik}
+
+Traefik est particulièrement adapté quand Kesh est exposé sur Internet : il intègre nativement des middlewares de \emph{firewall applicatif} (rate limiting, IP whitelist, headers de sécurité) et supporte des plugins communautaires plus avancés (CrowdSec pour la détection d'intrusion, ModSecurity-CRS pour des règles WAF type OWASP). La configuration ci-dessous suppose Traefik 3.x déployé en sidecar dans le même Docker Compose que Kesh.
+
+\subsubsection{Compose Traefik en sidecar}
+
+Ajouter le service Traefik à votre \keshpath{docker-compose.yml} (ou utiliser un \keshpath{docker-compose.override.yml} dédié) :
+
+\begin{lstlisting}[language=bash]
+services:
+  traefik:
+    image: traefik:v3.2
+    container_name: kesh-traefik
+    restart: unless-stopped
+    command:
+      # Entrypoints HTTP/HTTPS (HTTP redirige vers HTTPS).
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entryPoint.to=websecure
+      - --entrypoints.web.http.redirections.entryPoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      # Certificats Let's Encrypt automatiques (challenge HTTP-01).
+      - --certificatesresolvers.le.acme.email=admin@exemple.ch
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      # Provider Docker — lit les labels sur les autres services.
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      # Logs format JSON pour ingestion ultérieure (Loki, ELK, etc.).
+      - --accesslog=true
+      - --accesslog.format=json
+      - --log.level=INFO
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik-letsencrypt:/letsencrypt
+    networks:
+      - kesh-internal
+
+  kesh-api:
+    # ... votre config kesh-api existante ...
+    # NE PAS publier le port 80 sur l'hôte (Traefik y accède via réseau Docker).
+    expose:
+      - "80"
+    networks:
+      - kesh-internal
+    labels:
+      - traefik.enable=true
+      # Router HTTPS + cert Let's Encrypt.
+      - traefik.http.routers.kesh.rule=Host(`compta.exemple.ch`)
+      - traefik.http.routers.kesh.entrypoints=websecure
+      - traefik.http.routers.kesh.tls.certresolver=le
+      - traefik.http.services.kesh.loadbalancer.server.port=80
+      # Chaîne de middlewares firewall applicatif (cf. ci-dessous).
+      - traefik.http.routers.kesh.middlewares=kesh-ratelimit@docker,kesh-headers@docker
+
+volumes:
+  traefik-letsencrypt:
+
+networks:
+  kesh-internal:
+    driver: bridge
+\end{lstlisting}
+
+\subsubsection{Middlewares firewall applicatif}
+
+Définir les middlewares via labels sur le service \keshcommand{kesh-api} (ou dans un \keshpath{dynamic.yml} dédié) :
+
+\begin{lstlisting}[language=bash]
+    labels:
+      # ... labels routeur ci-dessus ...
+
+      # 1. Rate limiting global — défense contre brute-force et scraping.
+      #    Limite moyenne 50 req/s par IP, burst 100. Défense en
+      #    profondeur du rate-limit applicatif Kesh (KESH_RATE_LIMIT_*).
+      - traefik.http.middlewares.kesh-ratelimit.ratelimit.average=50
+      - traefik.http.middlewares.kesh-ratelimit.ratelimit.burst=100
+      - traefik.http.middlewares.kesh-ratelimit.ratelimit.sourcecriterion.ipstrategy.depth=1
+
+      # 2. Headers de sécurité (durcissement OWASP).
+      - traefik.http.middlewares.kesh-headers.headers.stsSeconds=31536000
+      - traefik.http.middlewares.kesh-headers.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.kesh-headers.headers.stsPreload=true
+      - traefik.http.middlewares.kesh-headers.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.kesh-headers.headers.framedeny=true
+      - traefik.http.middlewares.kesh-headers.headers.referrerPolicy=strict-origin-when-cross-origin
+      - traefik.http.middlewares.kesh-headers.headers.permissionsPolicy=geolocation=(),microphone=(),camera=()
+
+      # 3. (OPTIONNEL) IP whitelist pour endpoints sensibles — exemple
+      #    pour bloquer /api/v1/_test/* (qui n'existe qu'en KESH_TEST_MODE
+      #    mais on défense en profondeur). À adapter à vos IPs admin.
+      # - traefik.http.middlewares.kesh-admin-only.ipallowlist.sourcerange=192.168.1.0/24,2001:db8::/32
+\end{lstlisting}
+
+\subsubsection{Plugins WAF avancés (optionnel, recommandé Internet-exposed)}
+
+Pour un firewall applicatif complet face à Internet, deux plugins Traefik communautaires sont éprouvés :
+
+\paragraph{CrowdSec — détection d'intrusion collaborative}
+
+CrowdSec analyse les logs Traefik en temps réel, détecte les scans/scrapes/brute-force, et partage les IPs malveillantes avec une CTI communautaire (équivalent crowd-sourced de \emph{Fail2Ban} + base de réputation IP globale).
+
+\begin{lstlisting}[language=bash]
+# Activer le plugin dans la commande Traefik (ajouter dans le `command:` ci-dessus) :
+- --experimental.plugins.crowdsec-bouncer.modulename=github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
+- --experimental.plugins.crowdsec-bouncer.version=v1.3.5
+
+# Puis sur kesh-api, ajouter le middleware :
+labels:
+  - traefik.http.middlewares.kesh-crowdsec.plugin.crowdsec-bouncer.enabled=true
+  - traefik.http.middlewares.kesh-crowdsec.plugin.crowdsec-bouncer.crowdsecLapiKey=<API_KEY>
+  # Puis chainer dans la liste des middlewares du routeur :
+  - traefik.http.routers.kesh.middlewares=kesh-crowdsec@docker,kesh-ratelimit@docker,kesh-headers@docker
+\end{lstlisting}
+
+Installation locale CrowdSec : voir \href{https://docs.crowdsec.net/}{crowdsec.net}. Inscription gratuite à la CTI communautaire pour partager les détections.
+
+\paragraph{ModSecurity / OWASP Core Rule Set (CRS) — règles WAF traditionnelles}
+
+Pour les organisations soumises à audit conformité (RGPD, LPD Suisse, exigences clients), un WAF basé sur OWASP CRS détecte les patterns d'attaque classiques (SQL injection, XSS, path traversal, etc.). Plusieurs intégrations sont disponibles :
+
+\begin{itemize}
+    \item \textbf{Coraza} (plugin Traefik officiel WASM) — \href{https://github.com/jcchavezs/coraza-http-wasm}{github.com/jcchavezs/coraza-http-wasm}. Engine WAF Go natif, performance élevée, règles CRS supportées.
+    \item \textbf{ModSecurity v3 + Nginx} en frontal de Traefik — option plus complexe mais plus complète si déjà utilisé en interne.
+\end{itemize}
+
+\subsubsection{Considérations sécurité spécifiques}
+
+\begin{itemize}
+    \item \textbf{Sock Docker exposé} (\keshpath{/var/run/docker.sock}) : Traefik y accède en lecture seule (\keshcommand{:ro}). En haute exigence sécurité, préférer le \keshcommand{docker-proxy} (image \keshcommand{tecnativa/docker-socket-proxy}) qui filtre les endpoints Docker API accessibles à Traefik.
+    \item \textbf{Renouvellement Let's Encrypt} : Traefik gère automatiquement le renouvellement 30 jours avant expiration. Surveiller via \keshcommand{docker logs kesh-traefik | grep acme}.
+    \item \textbf{Backup de \keshpath{acme.json}} : ce fichier contient la clé privée TLS — l'inclure dans votre stratégie de backup (volume \keshcommand{traefik-letsencrypt} ci-dessus).
+    \item \textbf{Dashboard Traefik désactivé par défaut} dans cette config (pas de label \keshcommand{api}, pas d'option \keshcommand{--api}). Si vous l'activez en debug, protégez-le impérativement avec une auth + IP whitelist.
+    \item \textbf{Export et import d'installation} : une sauvegarde \keshcommand{.keshbackup} emporte les pièces et peut peser plusieurs Gio (\S\ref{sec:backup-ui-keshbackup}). Vérifiez, pour la version de Traefik utilisée, les délais de lecture et d'écriture des points d'entrée et toute limite de taille de requête (middleware \emph{buffering}) : ils doivent laisser passer un envoi de \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB} et une opération de plusieurs minutes.
+\end{itemize}
+
+\subsection{Alternative : déploiement sur Synology DSM}\label{sec:synology}
+\sloppy % chemins et commandes en police fixe : étirer les espaces plutôt que déborder
+
+Synology DSM (DiskStation Manager) 7.2+ inclut le paquet \emph{Container Manager} (anciennement \emph{Docker}) qui permet de déployer Kesh sans utiliser le CLI Docker. Cette section couvre le scénario standard d'un déploiement Kesh sur un NAS Synology personnel ou de PME (DS220+, DS920+, DS1522+, DS1821+, ou modèles supérieurs avec ≥ 2 GiB RAM).
+
+\subsubsection{Prérequis Synology DSM}
+
+\begin{itemize}
+    \item \textbf{DSM} ≥ 7.2 (Container Manager n'est pas disponible sur DSM 6.x).
+    \item \textbf{Modèle NAS} compatible Docker — vérifier sur la liste officielle Synology : modèles avec processeur Intel/AMD x86\_64 (DS220+, DS720+, DS920+, DS1522+, DS1821+, etc.). Les modèles ARM (DS120j, DS220j, DS418, etc.) ne supportent pas Container Manager.
+    \item \textbf{RAM} : minimum 2 GiB (4 GiB recommandés pour un usage confortable).
+    \item \textbf{Stockage} : au moins 10 GiB libres sur le volume \keshpath{/volume1} (5 GiB pour l'image Kesh + 1 GiB pour MariaDB initial + 4 GiB marge pour les imports bancaires, exports PDF/ZIP, et croissance données).
+    \item \textbf{Paquet Container Manager} installé via Package Center (gratuit, fourni par Synology). Pour DSM 7.2+, c'est l'unique paquet officiel — il remplace l'ancien paquet \emph{Docker}.
+\end{itemize}
+
+\subsubsection{Étape 1 — Préparer la structure de répertoires}
+
+Via SSH (recommandé) ou File Station (alternative GUI), créer la structure suivante sous \keshpath{/volume1/docker/kesh/} :
+
+\begin{lstlisting}[language=bash]
+# Connexion SSH au NAS (activer SSH dans Panneau de configuration > Terminal et SNMP)
+ssh admin@<IP-NAS>
+
+# Création des dossiers
+sudo mkdir -p /volume1/docker/kesh
+cd /volume1/docker/kesh
+
+# Permissions : utilisateur DSM courant + group docker (uid/gid varient selon DSM)
+# Container Manager rendra les volumes accessibles automatiquement
+sudo chown -R $(id -u):$(id -g) /volume1/docker/kesh
+\end{lstlisting}
+
+\subsubsection{Étape 2 — Récupérer docker-compose.yml et .env}
+
+Télécharger le \keshpath{docker-compose.yml} canonique depuis le dépôt Kesh, au tag de la version que décrit ce manuel (\texttt{v\keshVersion}, non \texttt{main}), et créer le fichier \keshpath{.env} à partir du template (voir section \ref{sec:env-vars} pour la liste complète) :
+
+\begin{lstlisting}[language=bash]
+cd /volume1/docker/kesh
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0
+curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
+curl -fsSL "$DEPOT/.env.example" -o .env
+
+# Secrets obligatoires : KESH_JWT_SECRET, DATABASE_URL (et les mots de
+# passe de votre MariaDB) -- ils DOIVENT remplacer les placeholders de .env
+openssl rand -hex 32   # → KESH_JWT_SECRET
+openssl rand -hex 32 # → mot de passe MariaDB (repris dans DATABASE_URL)
+# hexadécimal : un « / » de base64 casserait DATABASE_URL
+# Optionnel : sans KESH_ADMIN_PASSWORD, l'administrateur se crée à l'écran
+# /setup ; si vous décommentez la ligne, remplacez son placeholder
+openssl rand -base64 24 # → KESH_ADMIN_PASSWORD
+
+# Éditer .env avec vi/nano pour remplacer les <GENERATE_ME: ...> et <EDIT: ...>
+sudo nano .env
+\end{lstlisting}
+
+\keshpath{docker-compose.prod.yml} rattache \keshcommand{kesh-api} à un réseau Docker \textbf{externe}, \keshcommand{frontend}, qu'il ne crée pas : créez-le une fois, avant le premier démarrage :
+
+\begin{lstlisting}[language=bash]
+sudo docker network create frontend
+\end{lstlisting}
+
+Les conteneurs de sauvegarde (\S\ref{sec:backup-dsm}) s'y rattachent pour joindre l'adresse de la base --- le paquet MariaDB~10 de DSM, hors Docker, joint par l'adresse IP LAN du NAS. Si \keshcommand{kesh-api} vit sur un autre réseau (compose adapté, reverse proxy), ils se rattachent à celui-là : réglage \texttt{SAUVEGARDE\_RESEAU} (\S\ref{sec:backup-dsm}).
+
+\begin{keshwarning}
+\textbf{Sécurité} : ne jamais laisser les valeurs par défaut \keshcommand{changeme} ou \keshcommand{change-me-32-bytes-...}, le placeholder \keshcommand{<GENERATE\_ME: ...>} du gabarit, ni aucune valeur entre chevrons \texttt{<…>} dans \keshpath{.env} pour \texttt{KESH\_JWT\_SECRET} et \texttt{KESH\_ADMIN\_PASSWORD}. Kesh fait fail-fast au boot si ces placeholders restent — c'est intentionnel pour protéger les utilisateurs débutants qui oublient cette étape.
+\end{keshwarning}
+
+\subsubsection{Étape 3 — Importer le projet dans Container Manager}
+
+\paragraph{Méthode GUI (recommandée pour débutants)}
+
+\begin{enumerate}
+    \item Ouvrir \textbf{Container Manager} depuis le menu DSM.
+    \item Aller dans l'onglet \textbf{Projet} (panneau gauche).
+    \item Cliquer \textbf{Créer}.
+    \item Renseigner :
+        \begin{itemize}
+            \item \textbf{Nom du projet} : \keshcommand{kesh}
+            \item \textbf{Chemin} : naviguer vers \keshpath{/volume1/docker/kesh}
+            \item \textbf{Source} : \emph{Utiliser docker-compose.yml existant}
+        \end{itemize}
+    \item Container Manager affiche un preview du compose. Vérifier que le service \keshcommand{kesh-api} apparaît (et \keshcommand{traefik} si vous l'avez ajouté). La base n'est pas dans ce compose : c'est la vôtre.
+    \item Cliquer \textbf{Suivant} → \textbf{Démarrer le projet maintenant} → \textbf{Terminé}.
+\end{enumerate}
+
+\begin{keshnote}
+Pour appliquer ensuite une modification de \keshpath{.env} ou du compose, passez par SSH : \keshcommand{sudo docker compose up -d} dans \keshpath{/volume1/docker/kesh} (méthode CLI ci-dessous). L'action de l'interface de Container Manager qui recréerait le conteneur et relirait \keshpath{.env} n'est pas documentée ici.
+\end{keshnote}
+
+\paragraph{Méthode CLI (équivalente, scriptable)}
+
+\begin{lstlisting}[language=bash]
+cd /volume1/docker/kesh
+
+# Container Manager DSM expose `docker compose` (plugin v2)
+sudo docker compose pull
+sudo docker compose up -d
+
+# Vérifier l'état
+sudo docker compose ps
+sudo docker compose logs -f kesh-api  # Ctrl+C pour quitter
+\end{lstlisting}
+
+\subsubsection{Étape 4 — Configurer le reverse proxy DSM (Application Portal)}
+
+DSM intègre nativement un reverse proxy HTTPS via le \emph{Portail des applications}. Cette option est plus simple que Nginx/Caddy/Traefik pour les petites installations qui n'exposent pas Kesh à Internet (LAN-only).
+
+\begin{enumerate}
+    \item Ouvrir \textbf{Panneau de configuration} → \textbf{Portail de connexion} → onglet \textbf{Avancé} → bouton \textbf{Proxy inversé}.
+    \item Cliquer \textbf{Créer}.
+    \item Renseigner :
+        \begin{itemize}
+            \item \textbf{Nom de la description} : \keshcommand{Kesh comptabilité}
+            \item \textbf{Source} : Protocole \keshcommand{HTTPS}, Hostname \keshcommand{kesh.local} (ou votre domaine), Port \keshcommand{443}
+            \item \textbf{Destination} : Protocole \keshcommand{HTTP}, Hostname \keshcommand{localhost}, Port \keshcommand{80}
+        \end{itemize}
+    \item Onglet \textbf{En-têtes personnalisés} → ajouter :
+        \begin{itemize}
+            \item \keshcommand{X-Forwarded-Proto} : \keshcommand{https}
+            \item \keshcommand{X-Real-IP} : \keshcommand{\$remote\_addr}
+        \end{itemize}
+        Le serveur MCP (\keshpath{/mcp}) n'emploie pas \texttt{X-Real-IP} : ce que son filtre d'adresse voit derrière le proxy de DSM se vérifie au journal (\S\ref{sec:mcp-journal-filtre}).
+    \item Onglet \textbf{Avancé} → cocher \keshcommand{HTTP/2} et \keshcommand{HSTS} (Strict-Transport-Security).
+    \item Cliquer \textbf{Enregistrer}.
+\end{enumerate}
+
+Une sauvegarde d'installation \keshcommand{.keshbackup} emporte les pièces et peut peser plusieurs Gio (\S\ref{sec:backup-ui-keshbackup}) : vérifiez, pour la version de DSM utilisée, la taille de requête et le délai que le proxy inversé admet, qui doivent laisser passer un envoi de \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB} et une opération de plusieurs minutes.
+
+\paragraph{Certificat HTTPS via DSM Let's Encrypt}
+
+DSM intègre un client ACME pour Let's Encrypt :
+
+\begin{enumerate}
+    \item \textbf{Panneau de configuration} → \textbf{Portail de connexion} → onglet \textbf{Certificat}.
+    \item Cliquer \textbf{Ajouter} → \textbf{Obtenir un certificat de Let's Encrypt}.
+    \item Renseigner le domaine (\keshcommand{kesh.exemple.ch}), l'email, et un \emph{Subject Alternative Name} optionnel.
+    \item DSM valide le challenge HTTP-01 ou DNS-01 selon configuration, et installe le certificat automatiquement.
+    \item Lier le certificat au hostname dans \textbf{Paramètres} → sélectionner le service \keshcommand{kesh.exemple.ch} et choisir le nouveau certificat.
+\end{enumerate}
+
+\begin{keshnote}
+Pour les déploiements exposés sur Internet avec besoin de firewall applicatif (rate limiting, WAF), préférer \textbf{Traefik en sidecar} (section \ref{sec:traefik}) au Portail DSM. Le Portail couvre les besoins LAN-only ou les déploiements simples derrière un VPN/WireGuard.
+\end{keshnote}
+
+\subsubsection{Étape 5 — Vérification post-installation}
+
+Tester l'instance via le hostname configuré :
+
+\begin{lstlisting}[language=bash]
+# Healthcheck (doit retourner JSON avec db:true)
+curl -k https://kesh.local/health
+
+# Réponse attendue :
+# {"status":"ok","db":true,"version":"<version dynamique>","forgotPasswordEnabled":false}
+\end{lstlisting}
+
+Ouvrir un navigateur sur \keshcommand{https://kesh.local} : sur une base vide sans \texttt{KESH\_ADMIN\_*}, l'écran \keshpath{/setup} crée le compte administrateur ; sinon, se connecter avec le compte admin renseigné dans \keshpath{.env}. Le wizard d'onboarding démarre automatiquement (création de la société, choix du plan comptable, configuration des exercices).
+
+\subsubsection{Limitations Container Manager DSM}
+
+\begin{itemize}
+    \item \textbf{Auto-restart} : Container Manager redémarre automatiquement les containers au reboot DSM (équivalent \keshcommand{restart: unless-stopped} dans compose). Pas de configuration supplémentaire requise.
+    \item \textbf{Logs} : accessibles via Container Manager GUI (onglet \emph{Container} → sélectionner \keshcommand{kesh-api} → \emph{Détails} → \emph{Journaux}) ou via SSH \keshcommand{docker compose logs -f}.
+    \item \textbf{Mises à jour Kesh} : nécessitent un \keshcommand{docker compose pull \&\& docker compose up -d} via SSH (Container Manager GUI ne propose pas de rebuild automatique sur push d'image). Voir section \ref{sec:mise-a-jour} pour la procédure complète.
+    \item \textbf{Backup et restore} : voir section dédiée \ref{sec:backup-dsm} pour les méthodes natives DSM (Hyper Backup, Snapshot Replication).
+\end{itemize}
+
+\fussy
