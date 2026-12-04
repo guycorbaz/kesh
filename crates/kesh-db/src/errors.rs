@@ -1939,6 +1939,29 @@ pub enum DbError {
     #[error("Aucun compte utilisable n'est désigné pour la nature de solde {nature}")]
     WriteOffAccountNotConfigured { nature: &'static str },
 
+    /// Un paiement qui dépasse le reste dû porte des frais de rappel à écrire en
+    /// produit (Story 67-1a, #401, D2), mais aucun compte de produit utilisable
+    /// n'est désigné dans les réglages de rappel : réglage vide, ou compte
+    /// devenu archivé, non imputable, retypé ou en devise. HTTP **400**
+    /// `DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`. Seul le règlement **avec excédent**
+    /// le rencontre ; un règlement ordinaire n'en a pas besoin.
+    #[error("Aucun compte de produit des frais de rappel utilisable n'est désigné")]
+    DunningFeeAccountNotConfigured,
+
+    /// Le compte proposé comme compte de produit des frais de rappel (écriture
+    /// des réglages de rappel) n'est pas utilisable : inconnu ou d'une autre
+    /// société, archivé, non imputable, autre qu'un compte de produit, en
+    /// devise, ou la créance désignée. HTTP **400** `DUNNING_FEE_ACCOUNT_INVALID`.
+    #[error("Le compte {account_id} ne peut pas recevoir les frais de rappel")]
+    DunningFeeAccountInvalid { account_id: i64 },
+
+    /// Les frais d'un rappel de la facture ont été encaissés (Story 67-1a, D12) :
+    /// `Σ invoice_settlements.fee_amount > 0` sur les règlements non annulés. Le
+    /// rappel ne s'annule pas ; pour revenir en arrière, on annule d'abord
+    /// l'encaissement, puis le rappel. HTTP **409** `REMINDER_FEE_COLLECTED`.
+    #[error("Les frais de rappel de la facture {invoice_id} sont encaissés")]
+    ReminderFeeCollected { invoice_id: i64 },
+
     /// Le total TTC arrondi d'une facture est inférieur au montant minimum fixé
     /// dans les paramètres de facturation (Story 25-4-e, #495) : elle ne s'émet
     /// pas. Les deux montants voyagent avec l'erreur pour que le message les nomme.
@@ -2917,6 +2940,9 @@ pub enum SettlementAccountRole {
     WriteOffNature,
     /// Le compte de TVA due des réglages (solde du reste).
     VatPayable,
+    /// Le compte de produit des frais de rappel des réglages de rappel (Story
+    /// 67-1a). Remède : en désigner un autre dans les réglages de rappel.
+    DunningFeeIncome,
 }
 
 impl SettlementAccountRole {
@@ -2927,6 +2953,7 @@ impl SettlementAccountRole {
             Self::Rounding => "rounding",
             Self::WriteOffNature => "write_off_nature",
             Self::VatPayable => "vat_payable",
+            Self::DunningFeeIncome => "dunning_fee_income",
         }
     }
 }
@@ -3054,6 +3081,9 @@ impl DbError {
             Self::NumberFormatUnrenderable { .. } => "NUMBER_FORMAT_UNRENDERABLE",
             Self::RoundingAccountNotConfigured { .. } => "ROUNDING_ACCOUNT_NOT_CONFIGURED",
             Self::WriteOffAccountNotConfigured { .. } => "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
+            Self::DunningFeeAccountNotConfigured => "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+            Self::DunningFeeAccountInvalid { .. } => "DUNNING_FEE_ACCOUNT_INVALID",
+            Self::ReminderFeeCollected { .. } => "REMINDER_FEE_COLLECTED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
             Self::DateOutsideFiscalYear => "DATE_OUTSIDE_FISCAL_YEAR",

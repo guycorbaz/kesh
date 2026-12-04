@@ -109,6 +109,10 @@ const EXPECTED_KEYS: Record<string, string> = {
 	FX_ACCOUNT_IN_CHF: 'error-fx-screen-account-in-chf',
 	FX_CURRENCY_MISMATCH: 'error-fx-screen-currency-mismatch',
 	FX_RATE_NOT_AFC: 'error-fx-screen-rate-not-afc-manual',
+	// Story 67-1b (#401) — les deux littéraux neufs de la 67-1a dans `reconciliation.rs`
+	// (relevé : 36 → 38), le second aussi posé par le groupe.
+	RECONCILIATION_FEE_AMOUNT_NOT_EXACT: 'reconciliation-failed-fee-amount-not-exact',
+	DUNNING_FEE_ACCOUNT_NOT_CONFIGURED: 'reconciliation-failed-dunning-fee-account-not-configured',
 };
 
 describe('failedProposalLabel', () => {
@@ -116,8 +120,36 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 48 codes relevés (37 + trois du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b)', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(48);
+	it('couvre les 50 codes relevés (37 + trois du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + deux de la 67-1a)', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(50);
+	});
+
+	// Story 67-1b (#401, AC 3) — les frais de rappel.
+	it('DUNNING_FEE_ACCOUNT_NOT_CONFIGURED au groupe : cite `details.fees` et renvoie aux réglages des rappels', () => {
+		const label = failedProposalLabel('DUNNING_FEE_ACCOUNT_NOT_CONFIGURED', { fees: '20.00' });
+		expect(calls).toEqual(['reconciliation-failed-dunning-fee-account-not-configured-fees']);
+		expect(label).toContain('20.00');
+		expect(label).toContain('Rappels débiteurs');
+	});
+
+	it('RECONCILIATION_FEE_AMOUNT_NOT_EXACT renvoie au règlement depuis la fiche de la facture', () => {
+		const label = failedProposalLabel('RECONCILIATION_FEE_AMOUNT_NOT_EXACT', {
+			amountDue: '100.00',
+			dunningFees: '20.00',
+			transactionAmount: '110.00',
+		});
+		expect(label).toContain('fiche de la facture');
+	});
+
+	it('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT, rôle `dunning_fee_income` : renvoi aux réglages des rappels ; rôle inconnu : repli', () => {
+		const label = failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', {
+			role: 'dunning_fee_income',
+		});
+		expect(calls).toEqual(['reconciliation-failed-dunning-fee-account-is-claim-account']);
+		expect(label).toContain('Rappels débiteurs');
+		calls.length = 0;
+		failedProposalLabel('SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT', { role: 'inconnu' });
+		expect(calls).toEqual(['reconciliation-failed-counterparty-is-claim-account']);
 	});
 
 	// Story 28-4b (#642, AC13) — le refus d'un compte clos (compte clos dans un autre

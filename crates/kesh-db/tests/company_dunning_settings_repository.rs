@@ -78,6 +78,7 @@ async fn update_no_op_and_version_and_conflict(pool: MySqlPool) {
         admin,
         CompanyDunningSettingsUpdate {
             grace_period_days: s.grace_period_days,
+            fee_income_account_id: None,
         },
     )
     .await
@@ -92,6 +93,7 @@ async fn update_no_op_and_version_and_conflict(pool: MySqlPool) {
         admin,
         CompanyDunningSettingsUpdate {
             grace_period_days: s.grace_period_days + 3,
+            fee_income_account_id: None,
         },
     )
     .await
@@ -107,6 +109,7 @@ async fn update_no_op_and_version_and_conflict(pool: MySqlPool) {
         admin,
         CompanyDunningSettingsUpdate {
             grace_period_days: 99,
+            fee_income_account_id: None,
         },
     )
     .await;
@@ -210,6 +213,7 @@ async fn seed_preserves_grace_customized_before_seeding(pool: MySqlPool) {
         admin,
         CompanyDunningSettingsUpdate {
             grace_period_days: 15,
+            fee_income_account_id: None,
         },
     )
     .await

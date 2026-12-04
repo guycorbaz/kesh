@@ -11,7 +11,8 @@ use crate::errors::{DbError, map_db_error};
 use crate::repositories::{audit_log, bank_accounts};
 use sqlx::{MySql, MySqlPool, Transaction};
 
-const COLUMNS: &str = "company_id, grace_period_days, seeded_at, version, created_at, updated_at";
+const COLUMNS: &str = "company_id, grace_period_days, fee_income_account_id, seeded_at, version, \
+     created_at, updated_at";
 
 // La grâce par défaut (5 jours) est le DEFAULT DB de `company_dunning_settings.grace_period_days`
 // (migration 20260714000001) — le seed ne la réécrit jamais (H1 code-review).
@@ -20,6 +21,7 @@ fn settings_snapshot_json(s: &CompanyDunningSettings) -> serde_json::Value {
     serde_json::json!({
         "companyId": s.company_id,
         "gracePeriodDays": s.grace_period_days,
+        "feeIncomeAccountId": s.fee_income_account_id,
         "seededAt": s.seeded_at,
         "version": s.version,
     })
@@ -30,6 +32,9 @@ fn is_no_op_change(
     changes: &CompanyDunningSettingsUpdate,
 ) -> bool {
     before.grace_period_days == changes.grace_period_days
+        && changes
+            .fee_income_account_id
+            .is_none_or(|wanted| wanted == before.fee_income_account_id)
 }
 
 /// Get-or-create au niveau pool. MIRROR : garder synchronisé avec la variante `_in_tx`.
@@ -98,11 +103,35 @@ pub async fn update(
         return Ok(before);
     }
 
+    // Story 67-1a (D2) : `None` = inchangé. Un compte désigné est contrôlé sous
+    // verrou ; effacer la désignation (`Some(None)`) ne l'est pas.
+    let fee_income_account_id = changes
+        .fee_income_account_id
+        .unwrap_or(before.fee_income_account_id);
+    if let Some(account_id) = fee_income_account_id
+        && Some(account_id) != before.fee_income_account_id
+    {
+        let usable = usable_fee_income_account(&mut tx, company_id, account_id).await?;
+        let claim = sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT default_receivable_account_id FROM company_invoice_settings WHERE company_id = ?",
+        )
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?
+        .flatten();
+        if usable.is_none() || claim == Some(account_id) {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::DunningFeeAccountInvalid { account_id });
+        }
+    }
+
     let rows = sqlx::query(
-        "UPDATE company_dunning_settings SET grace_period_days = ?, version = version + 1 \
-         WHERE company_id = ? AND version = ?",
+        "UPDATE company_dunning_settings SET grace_period_days = ?, fee_income_account_id = ?, \
+         version = version + 1 WHERE company_id = ? AND version = ?",
     )
     .bind(changes.grace_period_days)
+    .bind(fee_income_account_id)
     .bind(company_id)
     .bind(expected_version)
     .execute(&mut *tx)
@@ -144,6 +173,62 @@ pub async fn update(
 
     tx.commit().await.map_err(map_db_error)?;
     Ok(after)
+}
+
+/// Le compte de produit d'un compte donné, s'il est **utilisable** pour les frais de
+/// rappel : de la société, actif, imputable, de type produit, en CHF — verrouillé
+/// `FOR UPDATE`. `None` sinon. Cœur commun de l'écriture des réglages et de
+/// [`fee_income_account_for_write`].
+async fn usable_fee_income_account(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    account_id: i64,
+) -> Result<Option<i64>, DbError> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM accounts WHERE id = ? AND company_id = ? AND active = TRUE \
+         AND postable = TRUE AND account_type = ? AND currency IS NULL FOR UPDATE",
+    )
+    .bind(account_id)
+    .bind(company_id)
+    .bind(crate::entities::AccountType::Revenue)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Le compte de produit des frais de rappel, **relu au moment d'écrire** un règlement
+/// qui porte des frais (Story 67-1a, D2, M4) : désigné dans les réglages de rappel,
+/// et encore utilisable (actif, imputable, produit, CHF), verrouillé `FOR UPDATE`.
+///
+/// Absent ou inutilisable → [`DbError::DunningFeeAccountNotConfigured`]. ⛔ Jamais de
+/// repli sur un compte déduit. Que ce compte ne soit pas la créance se vérifie par
+/// l'appelant (`refuse_if_claim_account`, rôle `DunningFeeIncome`).
+///
+/// **Ordres de verrous** (revue P1, LOW 6, assumés) : le règlement groupé et
+/// `accept_one_invoice` prennent ce compte `FOR UPDATE` **avant** l'`UPDATE
+/// invoices`, alors que `settle_invoice` prend la facture d'abord — le même motif
+/// existe déjà avec le compte d'arrondi. Et le changement de devise d'un compte
+/// prend `company_dunning_settings` en partage après le compte, alors que `update`
+/// prend les réglages puis le compte. Dans les deux cas MariaDB détecte
+/// l'interblocage : l'une des deux transactions est rejouée ou refusée, jamais
+/// bloquée ni écrite à moitié.
+pub async fn fee_income_account_for_write(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+) -> Result<i64, DbError> {
+    let designated: Option<Option<i64>> = sqlx::query_scalar(
+        "SELECT fee_income_account_id FROM company_dunning_settings WHERE company_id = ?",
+    )
+    .bind(company_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let Some(account_id) = designated.flatten() else {
+        return Err(DbError::DunningFeeAccountNotConfigured);
+    };
+    usable_fee_income_account(conn, company_id, account_id)
+        .await?
+        .ok_or(DbError::DunningFeeAccountNotConfigured)
 }
 
 /// Niveaux par défaut seedés au premier accès : (délai depuis étape précédente, frais CHF).

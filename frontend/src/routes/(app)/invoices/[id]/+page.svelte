@@ -57,10 +57,16 @@
 	import ReminderHistory from '$lib/features/reminders/ReminderHistory.svelte';
 	import DunningPauseDialog from '$lib/features/reminders/DunningPauseDialog.svelte';
 	import {
+		cancelReminder,
 		listReminderHistory,
 		pauseDunning,
 		resumeDunning,
 	} from '$lib/features/reminders/reminders.api';
+	import { getDunningSettings } from '$lib/features/dunning/dunning.api';
+	import {
+		unpaidReminderFeesView,
+		type ReminderFeeLevel,
+	} from '$lib/features/invoices/unpaid-reminder-fees';
 	import type { ReminderResponse } from '$lib/features/reminders/reminders.types';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { featureFlags } from '$lib/shared/utils/feature-flags.svelte';
@@ -165,8 +171,111 @@
 	async function loadReminderHistory() {
 		try {
 			reminders = await listReminderHistory(id);
+			remindersInSync = true;
 		} catch {
 			// Historique secondaire — dégradation silencieuse.
+			remindersInSync = false;
+		}
+	}
+
+	/**
+	 * Story 67-1b (#401, D35) — l'historique est-il à jour **avec la facture
+	 * affichée** ? Le détail par niveau des frais de rappel (D31) additionne
+	 * l'historique et le compare à `unpaidReminderFees` de la facture : relus à des
+	 * moments différents, ils se contrediraient (un « déjà encaissé » faux). Faux, le
+	 * détail n'est pas montré — le montant et le total seuls.
+	 */
+	let remindersInSync = $state(false);
+
+	/**
+	 * Story 67-1b (#401, D35) — **la** relecture de la fiche : le détail de la facture
+	 * (seul porteur de `unpaidReminderFees`, que les réponses des gestes n'ont pas) et
+	 * l'historique des rappels, **ensemble**. Appelée après tout geste réussi sur la
+	 * fiche et après toute relecture sur refus ou conflit. Angle mort assumé :
+	 * `confirmValidate` relit la facture par `getInvoice` direct (validation d'un
+	 * brouillon, ou conflit de validation), sans l'historique ; sans effet, l'historique
+	 * d'un brouillon étant vide (somme des frais < X : ni détail ni « déjà encaissé »).
+	 *
+	 * Échec toléré : la facture affichée (la réponse du geste) reste, l'historique
+	 * aussi, et le détail par niveau est retiré tant que les deux ne sont pas relus
+	 * ensemble ; aucun échec n'est annoncé. Lève l'erreur de la lecture de la facture,
+	 * pour les appelants qui en dépendent (`rereadAfterSettle`).
+	 */
+	async function rereadInvoiceAndReminders(): Promise<InvoiceResponse> {
+		const [relue, historique] = await Promise.allSettled([
+			getInvoice(id),
+			listReminderHistory(id),
+		]);
+		if (relue.status === 'fulfilled') invoice = relue.value;
+		if (historique.status === 'fulfilled') reminders = historique.value;
+		remindersInSync = relue.status === 'fulfilled' && historique.status === 'fulfilled';
+		if (relue.status === 'rejected') throw relue.reason;
+		return relue.value;
+	}
+
+	/** Story 67-1b (D35) — la même relecture, dont l'échec est toléré sans bruit. */
+	async function rereadAfterGesture() {
+		try {
+			await rereadInvoiceAndReminders();
+		} catch {
+			// La réponse du geste reste affichée ; le geste a réussi, rien à annoncer.
+		}
+	}
+
+	/**
+	 * Story 67-1b (D31, D34) — les frais de rappel non encaissés de la fiche, avec
+	 * leur détail par niveau quand l'historique est à jour avec la facture.
+	 */
+	let reminderFees = $derived(
+		invoice ? unpaidReminderFeesView(invoice, remindersInSync ? reminders : null) : null,
+	);
+
+	/** Story 67-1b (D31) — le détail par niveau, en texte. */
+	function reminderFeeLevelsText(levels: ReminderFeeLevel[]): string {
+		return levels
+			.map((l) =>
+				i18nMsg('invoice-reminder-fee-level', 'niveau { $level } : { $fee } ({ $date })', {
+					level: l.levelNumber,
+					fee: formatExactAmount(l.feeAmount.toFixed(2)),
+					date: formatSwissDate(l.sentAt),
+				}),
+			)
+			.join(', ');
+	}
+
+	/**
+	 * Story 67-1b (D32) — le compte de produit des frais aux réglages des rappels :
+	 * `undefined` tant qu'il n'est pas lu (ou en échec : aucun avis, le serveur tranche).
+	 */
+	let feeIncomeAccountId = $state<number | null | undefined>(undefined);
+
+	// Story 67-1b (D30) — annuler un rappel (Administrateur).
+	let reminderCancelTarget = $state<ReminderResponse | null>(null);
+	let reminderCancelSubmitting = $state(false);
+	let reminderCancelError = $state('');
+
+	/**
+	 * Annule le rappel confirmé. Le refus du serveur (`REMINDER_FEE_COLLECTED`, 403,
+	 * 404) s'affiche DANS la confirmation, ouverte ; un 404 relit l'historique. Le
+	 * succès relit la facture et l'historique (D28 : `unpaidReminderFees` et la
+	 * version peuvent changer).
+	 */
+	async function confirmCancelReminder() {
+		if (!invoice || !reminderCancelTarget || reminderCancelSubmitting) return;
+		reminderCancelSubmitting = true;
+		reminderCancelError = '';
+		try {
+			await cancelReminder(invoice.id, reminderCancelTarget.id);
+			reminderCancelTarget = null;
+			notifySuccess(i18nMsg('reminders-cancel-done', 'Rappel annulé.'));
+			await rereadAfterGesture();
+		} catch (err) {
+			reminderCancelError = isApiError(err)
+				? err.message
+				: i18nMsg('common-error', 'Erreur inattendue');
+			if (isApiError(err) && err.code === 'NOT_FOUND') await rereadAfterGesture();
+		} finally {
+			reminderCancelSubmitting = false;
 		}
 	}
 
@@ -206,8 +315,9 @@
 	async function afterReconciliationCancelled() {
 		reconciliationTxId = null;
 		notifySuccess(i18nMsg('reconciliation-cancel-done', 'Rapprochement annulé.'));
+		// Story 67-1b (D35) : la facture et l'historique des rappels, ensemble.
 		try {
-			invoice = await getInvoice(id);
+			await rereadInvoiceAndReminders();
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		}
@@ -238,6 +348,9 @@
 		try {
 			const res = await cancelInvoiceSettlement(invoice.id, cancelTarget.id);
 			invoice = res.invoice;
+			// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire la
+			// facture et l'historique ; en échec, la réponse du geste reste.
+			await rereadAfterGesture();
 			notifySuccess(
 				wasWriteOff
 					? i18nMsg(
@@ -260,11 +373,8 @@
 			// facture aussi (Story 34-5, revue P1, E1-4) : une annulation écrite malgré une
 			// réponse perdue a incrémenté la version, et le règlement suivant partirait
 			// avec l'ancienne (409). Un échec de cette relecture laisse la fiche telle quelle.
-			try {
-				invoice = await getInvoice(id);
-			} catch {
-				// La fiche garde la facture affichée ; un 409 ultérieur la relira.
-			}
+			// Story 67-1b (D35) : la facture et l'historique des rappels, ensemble.
+			await rereadAfterGesture();
 			await loadSettlements();
 		} finally {
 			cancelSubmitting = false;
@@ -288,6 +398,12 @@
 		if (invoice) await loadReminderHistory();
 		// Story 25-3-a-1 : les règlements (échec toléré).
 		if (invoice) await loadSettlements();
+		// Story 67-1b (D32) : le compte de produit des frais (échec toléré : aucun avis).
+		if (invoice) {
+			void getDunningSettings()
+				.then((s) => (feeIncomeAccountId = s.feeIncomeAccountId ?? null))
+				.catch(() => (feeIncomeAccountId = undefined));
+		}
 		// Story 19-4 : référentiel projets (archivés inclus — un tag historique
 		// doit rester lisible). Échec toléré : libellé fallback `#id`.
 		try {
@@ -378,6 +494,8 @@
 		);
 		invoice = res.invoice;
 		notifySuccess(i18nMsg('projects-reassign-done', 'Compte analytique changé.'));
+		// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire.
+		await rereadAfterGesture();
 	}
 
 	const projectLabel = $derived.by(() => {
@@ -558,8 +676,11 @@
 		settleOutcome = blocking;
 		settleRereading = true;
 		try {
-			const [relue, reglements] = await Promise.all([getInvoice(id), listInvoiceSettlements(id)]);
-			invoice = relue;
+			// Story 67-1b (D35) : la facture avec l'historique des rappels.
+			const [, reglements] = await Promise.all([
+				rereadInvoiceAndReminders(),
+				listInvoiceSettlements(id),
+			]);
 			settlements = reglements;
 			settlementsLoaded = true;
 			settleOutcome = arrival;
@@ -599,7 +720,8 @@
 	/** Relit la facture et la liste des règlements (échecs tolérés). */
 	async function reloadInvoiceAndSettlements() {
 		try {
-			invoice = await getInvoice(id);
+			// Story 67-1b (D35) : la facture avec l'historique des rappels.
+			await rereadInvoiceAndReminders();
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		}
@@ -622,6 +744,8 @@
 				version: invoice.version,
 			});
 			invoice = res.invoice;
+			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
+			await rereadAfterGesture();
 			await loadSettlements();
 			notifySuccess(i18nMsg('invoices-write-off-success', 'Reste soldé — facture payée'));
 			writeOffOpen = false;
@@ -705,6 +829,8 @@
 			// réussi, que `invoice = res.invoice` reprend à chaque réponse.
 			const res = await settleInvoice(invoice.id, { ...payload, version: invoice.version });
 			invoice = res.invoice;
+			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
+			await rereadAfterGesture();
 			await loadSettlements();
 			notifySuccess(
 				res.fullySettled
@@ -769,12 +895,9 @@
 		// 409 (verrou optimiste) ou 422 (reprise d'une non-suspendue, race UI) :
 		// l'état local est périmé → refetch (filet du piège n°1).
 		if (err.code === 'OPTIMISTIC_LOCK_CONFLICT' || err.code === 'INVOICE_NOT_PAUSED') {
-			try {
-				invoice = await getInvoice(invoice.id);
-			} catch {
-				// laisser l'erreur affichée
-			}
-			await loadReminderHistory();
+			// Story 67-1b (D35) : la facture et l'historique, ensemble (L-P8-1 : un
+			// échec de la facture n'avance plus l'historique seul).
+			await rereadAfterGesture();
 			return true;
 		}
 		// Erreur métier non-conflictuelle (VALIDATION_ERROR, transitoire réseau) :
@@ -798,7 +921,9 @@
 			};
 			pauseOpen = false;
 			notifySuccess(i18nMsg('reminders-pause-success', 'Rappels suspendus'));
-			await loadReminderHistory();
+			// Story 67-1b (D35, M-P8-1) : la facture gardée par étalement a ses frais
+			// d'avant le geste — relire la facture AVEC l'historique.
+			await rereadAfterGesture();
 		} catch (err) {
 			// Review P1 ECH2 : ne fermer QUE si l'état a changé/navigué. Sur une
 			// erreur transitoire, garder la modale ouverte (le motif tapé est
@@ -829,7 +954,8 @@
 				dunningPausedNote: res.dunningPausedNote,
 			};
 			notifySuccess(i18nMsg('reminders-resume-success', 'Rappels repris'));
-			await loadReminderHistory();
+			// Story 67-1b (D35, M-P8-1) : la facture AVEC l'historique.
+			await rereadAfterGesture();
 		} catch (err) {
 			await handleToggleError(err);
 		} finally {
@@ -879,12 +1005,10 @@
 			invoice = await sendInvoiceEmail(invoice.id, { subject, body });
 			// Story 25-4-d2b : la réponse de l'envoi ne calcule pas le reste dû
 			// (`amountDue: null`) — relire la facture, sans quoi le bouton « Solder
-			// le reste » et le récapitulatif resteraient sans reste connu.
-			try {
-				invoice = await getInvoice(invoice.id);
-			} catch {
-				// Échec toléré : la facture renvoyée par l'envoi reste affichée.
-			}
+			// le reste » et le récapitulatif resteraient sans reste connu. Story 67-1b
+			// (D35) : avec l'historique des rappels. Échec toléré : la facture renvoyée
+			// par l'envoi reste affichée.
+			await rereadAfterGesture();
 			notifySuccess(i18nMsg('invoice-send-email-success', 'Facture envoyée par e-mail'));
 			sendEmailOpen = false;
 		} catch (err) {
@@ -970,7 +1094,8 @@
 			// cette relecture ne doit pas faire croire que le refigeage a échoué
 			// (revue P3) — la fiche garde alors son état précédent.
 			try {
-				invoice = await getInvoice(invoice.id);
+				// Story 67-1b (D35) : la facture avec l'historique des rappels.
+				await rereadInvoiceAndReminders();
 			} catch {
 				notifyError(
 					i18nMsg('invoice-pdf-refreeze-reload-failed', 'Document refigé, mais la fiche n’a pas pu être relue : rechargez la page.'),
@@ -1550,6 +1675,52 @@
 						</td>
 					</tr>
 				{/if}
+				<!--
+				  Story 67-1b (#401, D31, D34) — les frais de rappel non encaissés : le montant du
+				  serveur, cumulé d'un niveau à l'autre, détaillé par niveau quand l'historique est
+				  relu avec la facture ; puis le total réclamé au client (reste dû + frais). Sur
+				  une facture qui ne doit plus rien : « réclamés, non payés », sans total.
+				-->
+				{#if reminderFees}
+					<tr class="border-t" data-testid="invoice-reminder-fees-row">
+						<td colspan="5" class="py-1 text-right">
+							<span data-testid="invoice-reminder-fees-label">
+								{reminderFees.invoiceSettled
+									? i18nMsg('invoice-reminder-fees-claimed-unpaid', 'Frais de rappel réclamés, non payés')
+									: i18nMsg('invoice-reminder-fees-unpaid', 'Frais de rappel non encaissés')}
+							</span>
+							{#if reminderFees.levels}
+								<span class="block text-xs text-text-muted" data-testid="invoice-reminder-fees-detail">
+									{#if reminderFees.collected}
+										{i18nMsg(
+											'invoice-reminder-fees-detail-collected',
+											'réclamés : { $levels } ; déjà encaissé : { $collected }',
+											{
+												levels: reminderFeeLevelsText(reminderFees.levels),
+												collected: formatExactAmount(reminderFees.collected.toFixed(2)),
+											},
+										)}
+									{:else}
+										({reminderFeeLevelsText(reminderFees.levels)})
+									{/if}
+								</span>
+							{/if}
+						</td>
+						<td class="py-1 text-right font-mono" data-testid="invoice-reminder-fees">
+							{formatExactAmount(reminderFees.amount.toFixed(2))}
+						</td>
+					</tr>
+					{#if reminderFees.totalClaimed}
+						<tr>
+							<td colspan="5" class="py-1 text-right font-semibold">
+								{i18nMsg('invoice-total-claimed', 'Total réclamé au client')}
+							</td>
+							<td class="py-1 text-right font-mono font-semibold" data-testid="invoice-total-claimed">
+								{formatExactAmount(reminderFees.totalClaimed.toFixed(2))}
+							</td>
+						</tr>
+					{/if}
+				{/if}
 			</tfoot>
 		</table>
 
@@ -1578,9 +1749,86 @@
 
 		{#if invoice.status === 'validated'}
 			<!-- Story 21-6c : historique des rappels (rappels uniquement sur factures validées). -->
-			<ReminderHistory {reminders} />
+			<ReminderHistory
+				{reminders}
+				canCancel={isAdmin}
+				onCancel={(r) => {
+					reminderCancelError = '';
+					reminderCancelTarget = r;
+				}}
+			/>
 		{/if}
 	</div>
+
+	<!-- Story 67-1b (#401, D30) — annuler un rappel (Administrateur) : la confirmation
+	     nomme le niveau et la date, dit qu'aucune écriture n'est passée et que le rappel
+	     précédent du même niveau refait foi ; un refus du serveur reste affiché ici. -->
+	<Dialog.Root
+		open={reminderCancelTarget !== null}
+		onOpenChange={(o) => {
+			if (!o && !reminderCancelSubmitting) {
+				reminderCancelTarget = null;
+				reminderCancelError = '';
+			}
+		}}
+	>
+		<Dialog.Content>
+			<Dialog.Header>
+				<Dialog.Title>
+					{i18nMsg('reminders-cancel-title', 'Annuler ce rappel ?')}
+				</Dialog.Title>
+			</Dialog.Header>
+			{#if reminderCancelTarget}
+				<div class="space-y-3 text-sm" data-testid="reminder-cancel-dialog">
+					<p data-testid="reminder-cancel-what">
+						{i18nMsg(
+							'reminders-cancel-body',
+							'Annuler le rappel de niveau { $level } du { $date } ?',
+							{
+								level: reminderCancelTarget.levelNumber,
+								date: formatSwissDate(reminderCancelTarget.sentAt),
+							},
+						)}
+					</p>
+					<p>
+						{i18nMsg(
+							'reminders-cancel-effect',
+							'Aucune écriture comptable n’est passée ; l’annulation est tracée au journal d’audit. Le rappel précédent du même niveau, s’il en est, fait de nouveau foi, avec ses frais.',
+						)}
+					</p>
+				</div>
+			{/if}
+			{#if reminderCancelError}
+				<div
+					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+					data-testid="reminder-cancel-error"
+				>
+					{reminderCancelError}
+				</div>
+			{/if}
+			<Dialog.Footer>
+				<Button
+					variant="outline"
+					disabled={reminderCancelSubmitting}
+					data-testid="reminder-cancel-back"
+					onclick={() => {
+						reminderCancelTarget = null;
+						reminderCancelError = '';
+					}}
+				>
+					{i18nMsg('reminders-cancel-back', 'Retour')}
+				</Button>
+				<Button
+					variant="destructive"
+					onclick={confirmCancelReminder}
+					disabled={reminderCancelSubmitting}
+					data-testid="reminder-cancel-confirm"
+				>
+					{i18nMsg('reminders-cancel-button', 'Annuler ce rappel')}
+				</Button>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
 
 	<!-- Story 25-6-b (#387, arbitrage 7) — refiger : la confirmation dit ce que
 	     le geste fait (un NOUVEAU document, tracé), et conseille de restaurer
@@ -1799,6 +2047,9 @@
 		}}
 		invoiceDate={invoice.date}
 		amountDue={invoice.amountDue}
+		unpaidReminderFees={invoice.unpaidReminderFees ?? null}
+		{feeIncomeAccountId}
+		{isAdmin}
 		accounts={settleAccounts}
 		bankAccounts={settleBankAccounts}
 		submitting={markSubmitting}

@@ -1582,8 +1582,11 @@ contact, sinon celle de l'instance).
           est refus\'ee \`a l'enregistrement avec un message explicite.
     \item \textbf{Variables propres aux rappels} :
           \texttt{\{reminderLevel\}} (niveau), \texttt{\{reminderFee\}}
-          (frais du seul niveau envoy\'e), \texttt{\{totalDue\}} (\textbf{reste
-          d\^u} de la facture \textbf{plus} les frais de rappel cumul\'es),
+          (frais du seul rappel envoy\'e), \texttt{\{totalDue\}} (\textbf{reste
+          d\^u} de la facture \textbf{plus} les frais de rappel cumul\'es
+          \textbf{non encaiss\'es} d'un niveau \`a l'autre, ceux de ce rappel
+          compris, qui remplacent ceux du rappel pr\'ec\'edent de son niveau~:
+          c'est le montant de sa QR),
           \texttt{\{daysOverdue\}} (jours de retard) et \texttt{\{feeNotice\}}
           (phrase disant les frais compris dans \texttt{\{totalDue\}},
           pr\'ec\'ed\'ee d'une espace, \textbf{vide} sans frais) ;
@@ -1614,6 +1617,12 @@ Chaque \textbf{niveau} définit un \textbf{délai} (en jours après l'échéance
     \item \textbf{Modèles par niveau} : la page \emph{Modèles d'e-mail} gère plusieurs types (envoi de facture, rappel) ; pour les rappels, un sélecteur de niveau permet de personnaliser objet et corps. La résolution se fait en cascade : modèle du niveau N → modèle générique → défaut fourni.
 \end{itemize}
 
+\subsubsection{Compte de produit des frais de rappel}
+
+Depuis la version~0.23.0, les frais de rappel sont comptabilisés \textbf{à l'encaissement seulement}~: la part d'un paiement qui dépasse le reste dû d'une facture, jusqu'aux frais non encaissés, est portée à un \textbf{compte de produit des frais de rappel}, que l'administrateur désigne une fois dans \emph{Administration → Paramètres → Rappels débiteurs → Gérer}, section \emph{Compte de produit des frais de rappel}. Le sélecteur ne propose que les comptes que Kesh accepte~: \textbf{de produit, actifs, imputables, en CHF}, différents du compte de créance~; un autre compte est refusé avec un message. Le champ vide efface la désignation. Enregistrer la période de grâce ne touche pas au compte désigné. Un compte désigné ne s'archive pas sans confirmation et ne passe pas en devise. Le manuel utilisateur décrit l'encaissement (\emph{Les frais de rappel dans les livres}).
+
+Sans compte désigné --- ou avec un compte devenu inutilisable (inactif, non imputable, hors des produits, en devise) ---, un paiement qui porte des frais est \textbf{refusé}. L'écran des réglages le signale~: tant qu'un niveau \textbf{enregistré} porte des frais et qu'aucun compte utilisable n'est désigné, un \textbf{avertissement} dit que les paiements qui comprennent des frais seront refusés. Il ne bloque rien, et disparaît dès qu'un compte est désigné, ou que tous les niveaux sont à 0.00. Les niveaux fournis d'origine portent des frais~: l'avertissement apparaît donc sur toute installation jusqu'à la désignation du compte.
+
 \subsubsection{Période de grâce}
 
 La \textbf{période de grâce} (en jours) diffère le premier rappel après l'échéance, pour absorber les délais postaux et bancaires. Un \textbf{échéancier prévisionnel} affiché en direct montre à quelle date chaque niveau serait proposé (« 1er rappel proposé 15 j après l'échéance, 2e à 25 j… »). Comme le délai, elle va jusqu'à 1825 jours (5 ans), plafond technique et non délai légal de prescription~; un champ vidé est refusé. Une valeur déjà enregistrée au-delà de 1825 jours doit être ramenée sous la borne pour que les réglages s'enregistrent.
@@ -1623,7 +1632,7 @@ Les \textbf{frais de rappel} exigent une \textbf{base contractuelle} : ils ne so
 \end{keshwarning}
 
 \begin{keshnote}
-Les frais de rappel sont \textbf{affichés mais non comptabilisés} (produit accessoire, issue \#401) et \textbf{ne figurent pas sur la QR-facture} du rappel : depuis la version \textbf{0.12.1}, celle-ci demande le \textbf{reste dû} de la facture (son total TTC diminué des règlements partiels), jamais augmenté des frais. Les frais apparaissent dans le courrier de rappel, sur une ligne à part du rappel PDF et dans l'historique, à titre de créance accessoire.
+Depuis la version~0.23.0, les frais de rappel sont \textbf{comptabilisés à l'encaissement} (rien à l'envoi) et la \textbf{QR-facture du rappel les comprend}~: elle demande le \textbf{reste dû} de la facture (son total TTC diminué des règlements partiels) \textbf{plus} les frais non encaissés, cumulés d'un niveau à l'autre. Ils apparaissent aussi dans le courrier de rappel, sur la ligne des frais du rappel PDF (qui les dit compris dans le bulletin) et dans l'historique. Leur montant reste configurable par niveau, ci-dessus, et par rappel unitaire (champ «~Frais de ce rappel~»). Un client qui ne paie que la facture la solde, et ses frais ne sont jamais comptabilisés.
 \end{keshnote}
 
 \subsection{J'ai oublié mon mot de passe administrateur (recovery break-glass)}
@@ -2825,6 +2834,15 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 \end{itemize}
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
+
+\subsubsection{Passer à la 0.24.0}\label{sec:maj-0-24-0}
+\sloppy
+
+\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.24.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la 0.23.1. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.24.0 se pose sur la 0.23.1 sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour}).
+
+\paragraph{La migration des frais de rappel.} \texttt{20261130000001\_dunning\allowbreak\_fee\allowbreak\_collection} ajoute deux colonnes~: le compte de produit des frais de rappel aux réglages des rappels (facultatif, vide sur chaque installation existante) et la part de frais de chaque règlement de facture (\texttt{0.00} sur chaque règlement existant). \textbf{Aucune valeur existante n'est réécrite}, et la migration ne relève pas \texttt{kesh\_version\_min\_required}. Après la mise à jour, désignez le \textbf{compte de produit des frais de rappel} (\S\ref{sec:dunning-settings-admin})~: sans lui, un paiement qui comprend des frais de rappel est refusé. Le retour à la 0.23.1 passe par la sauvegarde d'avant la mise à jour, l'image 0.23.1 ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente}).
+
+\fussy
 
 \subsubsection{Passer à la 0.23.0}\label{sec:maj-0-23-0}
 % Section des comptes miroirs (une migration). Constaté à la recette de montée

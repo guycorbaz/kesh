@@ -173,6 +173,11 @@ export interface AcceptedProposal {
 	differenceAccountId?: number | null;
 	/** Les factures réglées, montant brut. */
 	settledInvoices?: GroupSettledInvoice[];
+	/**
+	 * Story 67-1b (#401) — le total des frais de rappel encaissés par le groupe, au centime
+	 * (`"0.00"` sans frais et pour un groupe fournisseur). `difference` en est net.
+	 */
+	fees?: string;
 }
 
 /** Story 43-3 — une facture réglée par un groupe (`accepted[].settledInvoices`). */
@@ -181,6 +186,8 @@ export interface GroupSettledInvoice {
 	supplierInvoiceId?: number;
 	/** Le montant soldé, brut, à quatre décimales. */
 	amount: string;
+	/** Story 67-1b (#401) — la part de frais de rappel encaissée, au centime. */
+	feeAmount?: string;
 }
 
 /**
@@ -199,6 +206,11 @@ export type GroupCandidate =
 			totalTtc: string;
 			amountDue: string;
 			amountDueRaw: string;
+			/**
+			 * Story 67-1b (#401) — les frais de rappel non encaissés, au centime (`"0.00"` sans
+			 * rappel) : la part d'un excédent du groupe qui irait au produit des frais.
+			 */
+			unpaidReminderFees?: string;
 	  }
 	| {
 			kind: 'supplier_invoice';
@@ -352,6 +364,11 @@ export interface GroupedPieceRef {
 /** Story 43-3 — une facture d'un règlement groupé dans la vue, avec son montant brut. */
 export interface GroupedInvoiceRef extends GroupedPieceRef {
 	amount: string;
+	/**
+	 * Story 67-1b (#401) — la part de frais de rappel encaissée par le groupe pour cette
+	 * facture, au centime (`"0.00"` sans frais) ; absente des versions antérieures.
+	 */
+	feeAmount?: string;
 }
 
 /** `POST /api/v1/reconciliation/transactions/{id}/cancel`. */

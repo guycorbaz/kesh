@@ -26,6 +26,10 @@ vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: vi.fn(),
 }));
 
+// Story 67-1b (#401, D32) — le compte de produit des frais de rappel ; désigné par défaut.
+const dunning = vi.hoisted(() => ({ getDunningSettings: vi.fn() }));
+vi.mock('$lib/features/dunning/dunning.api', () => dunning);
+
 vi.mock('svelte-sonner', () => ({
 	toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }));
@@ -216,6 +220,94 @@ function accepte(): AcceptResponse {
 beforeEach(() => {
 	vi.clearAllMocks();
 	mockSettings.mockResolvedValue(settings());
+	dunning.getDunningSettings.mockResolvedValue({
+		gracePeriodDays: 5,
+		feeIncomeAccountId: 3800,
+		seededAt: null,
+		version: 1,
+	});
+});
+
+// Story 67-1b (#401, AC 7, D32) — l'excédent va d'abord aux frais de rappel non encaissés.
+describe('GroupSettlementModal — frais de rappel (67-1b)', () => {
+	const PRODUIT = account(3800, '3800', 'Frais de rappel', { accountType: 'Revenue' });
+	const avecFrais = (id: number, raw: string, fees: string): GroupCandidate => ({
+		...(inv(id, raw) as Extract<GroupCandidate, { kind: 'invoice' }>),
+		unpaidReminderFees: fees,
+	});
+
+	async function groupe(amount: string) {
+		serve([avecFrais(12, '500.0000', '10.00'), avecFrais(15, '300.0000', '20.00')]);
+		const m = monter(proposal(amount), [...ACCOUNTS, PRODUIT]);
+		await ajouter(m.r, 12);
+		await ajouter(m.r, 15);
+		return m;
+	}
+
+	it('(a) payé Σ R + frais : frais dits par facture et au total, avec le compte ; écart nul, aucun compte exigé', async () => {
+		const { r } = await groupe('830.00');
+		expect(texte(r, 'group-gap')).not.toContain('30.00');
+		await waitFor(() => expect(texte(r, 'group-fees')).toContain('30.00'));
+		expect(texte(r, 'group-fees')).toContain('3800 Frais de rappel');
+		expect(r.getAllByTestId('group-fee-invoice').map((x) => x.textContent?.trim())).toEqual([
+			'F-12 : 10.00',
+			'F-15 : 20.00',
+		]);
+		expect(r.queryByTestId('group-account-section')).toBeNull();
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+	});
+
+	it('compte non désigné : l’avertissement, *Enregistrer* actif ; absent sans frais', async () => {
+		dunning.getDunningSettings.mockResolvedValue({
+			gracePeriodDays: 5,
+			feeIncomeAccountId: null,
+			seededAt: null,
+			version: 1,
+		});
+		const { r } = await groupe('830.00');
+		expect(await r.findByTestId('group-fee-account-missing')).toBeTruthy();
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		r.unmount();
+		const s = await groupe('800.00');
+		expect(s.r.queryByTestId('group-fees')).toBeNull();
+		expect(s.r.queryByTestId('group-fee-account-missing')).toBeNull();
+	});
+
+	it('refus DUNNING_FEE_ACCOUNT_NOT_CONFIGURED : son libellé, qui cite les frais', async () => {
+		const { r } = await groupe('830.00');
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [],
+			failed: [
+				{
+					bankTransactionId: TX,
+					errorCode: 'DUNNING_FEE_ACCOUNT_NOT_CONFIGURED',
+					details: { fees: '30.00' },
+				},
+			],
+		});
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(texte(r, 'group-refusals')).toContain('30.00'));
+		expect(texte(r, 'group-refusals')).toContain('Rappels débiteurs');
+	});
+
+	it('réponse dont `fees` diffère du calcul : l’incohérence est signalée', async () => {
+		const { r } = await groupe('830.00');
+		const a = accepte();
+		a.accepted[0] = {
+			...a.accepted[0],
+			difference: '0.0000',
+			roundingDifference: '0.0000',
+			gap: '0.00',
+			differenceAccountId: null,
+			fees: '20.00',
+		};
+		mockApi.acceptProposals.mockResolvedValue(a);
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockToast.warning).toHaveBeenCalled());
+		expect(String(mockToast.warning.mock.calls[0][0])).toContain('Frais de rappel réellement encaissés : 20.00');
+	});
 });
 
 afterEach(() => {

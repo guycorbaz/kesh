@@ -1373,7 +1373,17 @@ const ATTENDU = {
 	// la base de la branche (4074) à sa tête.
 	// Fusion de l'Epic 71 dans release/2026-12-02 (2026-12-02) : les deux côtés gardés ; 4090 (main, Epics 47 et 56)
 	// + 24 (Epic 71 : 4071 → 4095) = **4114**.
-	sitesTotal: 4114,
+	// Story 67-1b (#401) : **4071 → 4116** (+45, « expected 4116 to be 4071 »,
+	// `kesh-gate-logs/e67/67-1b/vitest-1.log`) — quarante-cinq appels `i18nMsg` à clé littérale
+	// ajoutés par la story (frais de rappel : dialogue de règlement, fiche de la facture,
+	// annulation d'un rappel, champ « frais » des deux dialogues de rappel, réglages des rappels,
+	// règlement groupé et son annulation, libellés des refus) ; compté aussi sur le diff
+	// (`grep -o "i18nMsg("` des lignes ajoutées hors tests : 45, aucune retirée).
+	// D36 (2026-12-02) : **4116 → 4119** (+3 : avertissement du texte retouché et ses deux boutons,
+	// `ReminderSendDialog.svelte`), relevé par la garde (« expected 4119 to be 4116 »).
+	// Fusion de la 67-1b dans epic/67-ecritures-justes-suite (2026-12-04) : les deux côtés gardés ; 4114 (main 0.23.0,
+	// Epics 47, 56 et 71) + 48 (Story 67-1b et D36 : 4071 → 4119) = **4162**.
+	sitesTotal: 4162,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

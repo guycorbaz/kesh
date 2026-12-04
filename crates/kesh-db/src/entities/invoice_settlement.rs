@@ -28,6 +28,11 @@ pub struct InvoiceSettlement {
     /// Montant réglé, **toujours strictement positif** (`chk_…_amount_positive`).
     /// Un remboursement se passe en contre-passation, pas en montant signé.
     pub amount: Decimal,
+    /// La part de **frais de rappel** que ce règlement a encaissée, au centime
+    /// (Story 67-1a, M5) ; 0 pour tout règlement sans frais. **N'entre pas dans
+    /// `amount`** : le reste dû ne la lit pas, elle est passée en produit. Se défait
+    /// avec le règlement (annulation = contre-passation entière).
+    pub fee_amount: Decimal,
     /// Date de valeur du règlement — celle de l'écriture, pas celle de la saisie.
     pub settled_on: NaiveDate,
     /// `bank_transfer` ou `internal_account` — vocabulaire repris **mot pour
@@ -63,6 +68,9 @@ pub struct NewInvoiceSettlement {
     /// 43-1a) ; `None` pour un règlement unitaire.
     pub journal_entry_line_id: Option<i64>,
     pub amount: Decimal,
+    /// La part de frais de rappel encaissée (Story 67-1a) ; `Decimal::ZERO` hors
+    /// règlement avec frais.
+    pub fee_amount: Decimal,
     pub settled_on: NaiveDate,
     /// Le MODE, et sa contrepartie. Story 24-3 (#372).
     ///

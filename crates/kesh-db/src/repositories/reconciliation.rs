@@ -77,8 +77,10 @@ use crate::entities::contact::Contact;
 use crate::entities::invoice::Invoice;
 use crate::entities::supplier_invoice::SupplierInvoice;
 use crate::errors::{DbError, map_db_error};
+use crate::repositories::invoice_reminders::UNPAID_FEES_JOIN_SQL;
 use crate::repositories::invoice_settlements::{
-    INVOICE_AMOUNT_DUE_DERIVED_SQL, amount_due_derived_joins, least_due_without_overpayment,
+    HALF_CENTIME, INVOICE_AMOUNT_DUE_DERIVED_SQL, amount_due_derived_joins,
+    least_due_without_overpayment,
 };
 
 // Colonnes Invoice pour SELECT — la liste unique de `repositories::invoices`
@@ -109,6 +111,11 @@ pub struct UnpaidInvoiceCandidate {
     pub invoice: Invoice,
     pub amount_due: Decimal,
     pub total_ttc: Decimal,
+    /// Les frais de rappel **non encaissés** (Story 67-1a, D27, D28 : `F − Σ
+    /// fee_amount`, `F` au dernier rappel non annulé de chaque niveau), lus par
+    /// jointure (`invoice_reminders::UNPAID_FEES_JOIN_SQL`), `0` sans rappel. Le
+    /// montant que la proposition accepte en plus du reste dû.
+    pub dunning_fees: Decimal,
 }
 
 /// Colonnes BankTransaction pour SELECT (cohérent bank_transactions::COLUMNS).
@@ -680,8 +687,12 @@ where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     let (e, debut_de_e) = liaisons_de_l_ancre(window.earliest_anchor_date);
+    // Story 67-1a (D6, H2) : en plus du reste dû, le montant **exact** `reste dû +
+    // frais` — à l'arrondi au centime près, la tolérance sous le reste dû ne
+    // s'appliquant pas à `R + F`. Un montant entre les deux n'est jamais proposé.
     sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
-        "amount_due BETWEEN ? AND ? + ?",
+        "(amount_due BETWEEN ? AND ? + ?) \
+         OR (dunning_fees > 0 AND amount_due + dunning_fees >= ? AND amount_due + dunning_fees < ?)",
     ))
     .bind(company_id)
     .bind(window.latest_invoice_date)
@@ -690,6 +701,8 @@ where
     .bind(least_due_without_overpayment(tx_amount))
     .bind(tx_amount)
     .bind(underpayment_tolerance)
+    .bind(least_due_without_overpayment(tx_amount))
+    .bind(tx_amount + HALF_CENTIME)
     .fetch_all(executor)
     .await
     .map_err(map_db_error)
@@ -729,8 +742,17 @@ where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     let (e, debut_de_e) = liaisons_de_l_ancre(window.earliest_anchor_date);
+    // Story 67-1a (H1) : la garde s'étend aux factures où `reste dû < paiement ≤
+    // reste dû + frais` sans être exactement `reste dû + frais` — le filtre est
+    // **dans la requête**, avant le `LIMIT 50` : des factures sans rappel n'occupent
+    // aucune place de la bande élargie. Les deux intervalles (candidates / lues ici)
+    // restent disjoints : la bande « exacte » de `R + F` est exclue de la première
+    // alternative, et la seconde exige `R + F` au moins un demi-centime au-dessus.
     sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
-        "amount_due >= ? - ? AND amount_due < ?",
+        "(amount_due >= ? - ? AND amount_due < ? \
+           AND NOT (dunning_fees > 0 AND amount_due + dunning_fees >= ? \
+                    AND amount_due + dunning_fees < ?)) \
+         OR (dunning_fees > 0 AND amount_due < ? AND amount_due + dunning_fees >= ?)",
     ))
     .bind(company_id)
     .bind(window.latest_invoice_date)
@@ -739,6 +761,10 @@ where
     .bind(tx_amount)
     .bind(overpayment_tolerance)
     .bind(least_due_without_overpayment(tx_amount))
+    .bind(least_due_without_overpayment(tx_amount))
+    .bind(tx_amount + HALF_CENTIME)
+    .bind(least_due_without_overpayment(tx_amount))
+    .bind(tx_amount + HALF_CENTIME)
     .fetch_all(executor)
     .await
     .map_err(map_db_error)
@@ -752,6 +778,8 @@ where
 /// [`INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL`], Story 36-10) ; ceux de `having`
 /// suivent.
 fn unpaid_invoices_in_window_sql(having: &str) -> String {
+    // Story 67-1a : `having` peut citer `dunning_fees` (alias du SELECT), comme
+    // `amount_due`.
     // Alias `i` requis par les tables dérivées du reste dû (`… ON … = i.id`).
     // Elles n'exposent que `invoice_id` et leur agrégat : les colonnes de
     // `INVOICE_COLUMNS` restent sans ambiguïté. Filtre en HAVING pour
@@ -760,8 +788,9 @@ fn unpaid_invoices_in_window_sql(having: &str) -> String {
     // dans le WHERE : elle ne cite que `i` et la table dérivée `rmd`, aucun
     // alias de SELECT.
     format!(
-        "SELECT {INVOICE_COLUMNS}, {due} AS amount_due, {ttc} AS total_ttc \
-         FROM invoices i {joins} {INVOICE_PAYMENT_ANCHOR_JOIN_SQL} \
+        "SELECT {INVOICE_COLUMNS}, {due} AS amount_due, {ttc} AS total_ttc, \
+                COALESCE(uf.unpaid_fees, 0) AS dunning_fees \
+         FROM invoices i {joins} {UNPAID_FEES_JOIN_SQL} {INVOICE_PAYMENT_ANCHOR_JOIN_SQL} \
          WHERE i.company_id = ? \
            AND i.status = 'validated' \
            AND i.paid_at IS NULL \

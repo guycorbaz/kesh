@@ -147,6 +147,99 @@ describe('décomposition de l’écart — le tableau de decision-difference.md 
 	});
 });
 
+// Story 67-1b (#401, AC 7) — l'excédent d'un groupe client va d'abord aux frais de rappel non
+// encaissés, dans l'ordre des identifiants ; seul le reste est l'écart. Cas écrits à la main
+// (règle du serveur, `docs/api-external.md`, « Les frais de rappel du groupe »).
+describe('décomposition — frais de rappel du groupe (67-1b)', () => {
+	const ctx = (dec: ReturnType<typeof decompose>, max = '5.00') =>
+		submitBlocks({
+			count: 2,
+			decomposition: dec,
+			maxDifference: max,
+			roundingDesignated: true,
+			differenceAccountId: null,
+		});
+
+	it('(a) payé exactement Σ R + frais : écart 0, frais posés, aucun compte (mutation : frais ignorés)', () => {
+		const dec = decompose('830.00', ['500.0000', '300.0000'], [
+			{ invoiceId: 12, unpaidReminderFees: '10.00' },
+			{ invoiceId: 15, unpaidReminderFees: '20.00' },
+		]);
+		expect(dec && formatUnits(dec.fees)).toBe('30.00');
+		expect(dec?.gap).toBe(0n);
+		expect(dec?.rounding).toBe(0n);
+		expect(ctx(dec)).toEqual([]);
+	});
+
+	it('(b) payé Σ R + frais + 0.40 : les frais, puis l’écart 0.40 seul au plafond', () => {
+		const dec = decompose('830.40', ['500.0000', '300.0000'], [
+			{ invoiceId: 12, unpaidReminderFees: '10.00' },
+			{ invoiceId: 15, unpaidReminderFees: '20.00' },
+		]);
+		expect(dec && formatUnits(dec.fees)).toBe('30.00');
+		expect(dec && formatUnits(dec.gap)).toBe('0.40');
+		expect(ctx(dec)).toEqual(['account-required']);
+	});
+
+	it('(c) payé Σ R + 20 pour 3.00 de frais : frais 3.00, écart 17.00 refusé au plafond 5.00', () => {
+		const dec = decompose('820.00', ['500.0000', '300.0000'], [
+			{ invoiceId: 12, unpaidReminderFees: '3.00' },
+			{ invoiceId: 15, unpaidReminderFees: '0.00' },
+		]);
+		expect(dec && formatUnits(dec.fees)).toBe('3.00');
+		expect(dec && formatUnits(dec.gap)).toBe('17.00');
+		expect(ctx(dec)).toEqual(['gap-too-large']);
+	});
+
+	it('(d) frais répartis sur deux factures dans l’ordre des identifiants, chacune à concurrence de ses frais', () => {
+		// Excédent 25.00 pour 20.00 + 20.00 de frais : la 12 d'abord (20.00), puis la 15 (5.00),
+		// même listées dans l'autre ordre.
+		const dec = decompose('825.00', ['300.0000', '500.0000'], [
+			{ invoiceId: 15, unpaidReminderFees: '20.00' },
+			{ invoiceId: 12, unpaidReminderFees: '20.00' },
+		]);
+		expect(dec?.feesByInvoice.get(12)).toBe(200_000n);
+		expect(dec?.feesByInvoice.get(15)).toBe(50_000n);
+		expect(dec?.gap).toBe(0n);
+	});
+
+	it('(e) restes à quatre décimales : l’excédent arrondi une fois, le reste sous le centime à l’arrondi', () => {
+		// 2 × 10.004, 20.00 de frais, payés 40.00 : excédent 19.992 → 19.99 de frais ; d = 0.002.
+		const dec = decompose('40.00', ['10.0040', '10.0040'], [
+			{ invoiceId: 1, unpaidReminderFees: '20.00' },
+			{ invoiceId: 2, unpaidReminderFees: '0.00' },
+		]);
+		expect(dec && formatUnits(dec.fees)).toBe('19.99');
+		expect(dec?.gap).toBe(0n);
+		expect(dec && formatSignedUnits(dec.rounding)).toBe('+0.0020');
+		// Cas inverse : 2 × 10.006 payés 40.02 → frais 20.00, écart 0.01, arrondi −0.0020.
+		const inv = decompose('40.02', ['10.0060', '10.0060'], [
+			{ invoiceId: 1, unpaidReminderFees: '20.00' },
+			{ invoiceId: 2, unpaidReminderFees: '0.00' },
+		]);
+		expect(inv && formatUnits(inv.fees)).toBe('20.00');
+		expect(inv && formatUnits(inv.gap)).toBe('0.01');
+		expect(inv && formatSignedUnits(inv.rounding)).toBe('-0.0020');
+	});
+
+	it('(f) un seul `unpaidReminderFees` illisible : rien ne se décompose', () => {
+		expect(
+			decompose('830.00', ['500.0000', '300.0000'], [
+				{ invoiceId: 12, unpaidReminderFees: '10.00' },
+				{ invoiceId: 15, unpaidReminderFees: 'dix' },
+			]),
+		).toBeNull();
+	});
+
+	it('payé au plus Σ R : aucun frais, l’écart comme avant', () => {
+		const dec = decompose('799.60', ['500.0000', '300.0000'], [
+			{ invoiceId: 12, unpaidReminderFees: '10.00' },
+		]);
+		expect(dec?.fees).toBe(0n);
+		expect(dec && formatUnits(dec.gap)).toBe('-0.40');
+	});
+});
+
 describe('Enregistrer — ce qui le retient (D3)', () => {
 	function input(over: Partial<SubmitInput>): SubmitInput {
 		return {
