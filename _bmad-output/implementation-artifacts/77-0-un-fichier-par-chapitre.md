@@ -1,6 +1,6 @@
 # Story 77-0 : Un fichier `.tex` par chapitre, pour le manuel utilisateur puis le manuel d'administration (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-04 (Sonnet 5.5), selon `bmad-create-story`, sur décision du Project Lead du 2026-12-03 :
 découper le manuel utilisateur, puis le manuel d'administration, en un fichier `.tex` par chapitre, **juste après la
@@ -638,6 +638,7 @@ Aucune (D13).
   équivalents, aucune divergence de comportement) **accepté en l'état** : sa correction toucherait du code de test et
   rouvrirait une passe pour un gain de forme. Tendance : revue P1 (Sonnet) 0/1/2/3, P2 (Opus) 0/0/0/7, P3 ciblée (Haiku)
   0/0/0/2. Gate complet sur idefix au dernier commit de code (`6fe2101ac`) à suivre.
+- 2026-12-04 : **story close.** Gate complet sur idefix (run `20261204-204349`, tête `019dad95e`, qui contient le dernier commit de code `6fe2101ac`) : `gate-ci` 7428 passés, 0 échoué. Pas d'E2E (décision du Project Lead, Q2). Un premier gate sur `785ae776e` (avant la revue) était vert aussi : 7428 / 0. PR directe vers `main` (Q1).
 
 ## Dev Agent Record
 
