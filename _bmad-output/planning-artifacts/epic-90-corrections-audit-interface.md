@@ -33,14 +33,14 @@ Ordre proposé : 90-3 d'abord (seul cas **bloquant** de l'audit : le Comptable n
 - **Release visée** : v0.25.0. Si la semaine ne suffit pas, la 90-5 sort la première (elle attend l'Epic 70), puis la 90-2.
 - **Dépendances** :
   - **la 90-5 dépend de l'entrée de l'Epic 70 dans `main`** : la 70-1b récrit `products/+page.svelte` (`openEdit`, prix datés, #881, #1371). Sa fiche se valide après cette entrée ou sur la branche de release qui porte l'Epic 70 (règle du 2026-12-04).
-  - **la 90-3 précède la 91-1** (Paramètres en onglets, Epic 91), qui déplace `settings/dunning` dans l'onglet Rappels : la 91-1 part de la 90-3 fusionnée, ou le second arrivé résout. La décision A3 de l'audit (lecture des réglages Rappels pour le Comptable et la Consultation) est portée par la 91-1, non par la 90-3.
+  - **la 90-3 précède la 91-1a** (Paramètres en onglets, Epic 91), qui déplace `settings/dunning` dans l'onglet Rappels : la 91-1a part de la 90-3 fusionnée, ou le second arrivé résout. La décision A3 de l'audit (lecture des réglages Rappels pour le Comptable et la Consultation) est portée par la 91-1b, non par la 90-3.
 - **Recoupements de fichiers** (contrôle du 2026-12-04) :
   - **Contributeur, Epics 81 à 88 (TVA)** : la 90-5 touche le choix du taux de TVA d'un article ; sa conception TVA fait de la ligne un **code** TVA et nomme comme fichiers communs le formulaire de facture et `vat_rates.rs` (que la 90-5 ne touche pas). **À soumettre à son agent avant la fiche** (règle du 2026-12-04). La 90-1 ne touche pas `invoices.rs` côté serveur, sauf si le TTC manque à la liste : alors recoupement avec son fichier commun `crates/kesh-db/src/repositories/invoices.rs`, à déclarer. Rien d'autre, hors catalogues i18n et manuels.
   - **Epic 70** : 90-5 (ci-dessus). La 90-1 et la 90-4 touchent les pages `invoices` et `invoices/[id]`, que l'Epic 70 ne touche pas à ce jour (il touche `InvoiceForm.svelte` et `ProductPicker.svelte`).
   - **Epic 79** : aucun fichier commun.
   - **Epic 77** : la 77-0 (dans `main` ce soir) découpe les manuels en chapitres ; toutes les stories qui écrivent au manuel partent de `main` après elle, sinon procédure « Reporter une branche » (`docs/manual/README.md`). Le chapitre *Facturation* est déjà réécrit (77-1a) : la 90-1 et la 90-4 y écrivent selon le guide de rédaction et le glossaire.
   - **Epic 89** : la 89-4 touche aussi la facture client (`InvoiceForm.svelte`), pas les pages de la 90-1 ni de la 90-4.
-  - **Epic 91** : 90-3 et 91-1 (page `settings/dunning`), ci-dessus.
+  - **Epic 91** : 90-3 et 91-1a (page `settings/dunning`), ci-dessus.
 - **Issues peu coûteuses des modules touchés** : aucune retenue ici ; elles vont à l'Epic 91.
 - **Story de solde** : 90-6, plafond à fixer par le Project Lead.
 
