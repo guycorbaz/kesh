@@ -1,6 +1,6 @@
 # Story 77-0 : Un fichier `.tex` par chapitre, pour le manuel utilisateur puis le manuel d'administration (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-04 (Sonnet 5.5), selon `bmad-create-story`, sur décision du Project Lead du 2026-12-03 :
 découper le manuel utilisateur, puis le manuel d'administration, en un fichier `.tex` par chapitre, **juste après la
@@ -443,52 +443,52 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
 
 ## Tasks / Subtasks
 
-- [ ] **Tâche 0 — Relevé** (AC : 9)
-  - [ ] Refaire les deux `grep` de « Contexte relevé » ; ajouter tout lecteur trouvé à la liste de D7 ;
+- [x] **Tâche 0 — Relevé** (AC : 9)
+  - [x] Refaire les deux `grep` de « Contexte relevé » ; ajouter tout lecteur trouvé à la liste de D7 ;
         **relever les branches vivantes qui touchent les monolithes** (D15) ; **refaire les mesures du « Contexte relevé »
         sur le tag v0.24.0 et relancer `couper` sur le `main` du moment si autre chose a touché les manuels** (section
         « Dérogation »).
-  - [ ] `scripts/synology/recette.sh` : correction obligatoire (D7), non un choix.
-  - [ ] Helper de D7 : `crates/kesh-api/tests/common/manuel.rs` (relevé fait, à confirmer).
-  - [ ] Mesurer la **référence** : compiler le tag v0.24.0 (les deux manuels, extraits par `git archive`, `screenshots/` compris)
+  - [x] `scripts/synology/recette.sh` : correction obligatoire (D7), non un choix.
+  - [x] Helper de D7 : `crates/kesh-api/tests/common/manuel.rs` (relevé fait, à confirmer).
+  - [x] Mesurer la **référence** : compiler le tag v0.24.0 (les deux manuels, extraits par `git archive`, `screenshots/` compris)
         et conserver `pdftotext` aplati et brut, `.toc`, `\newlabel`, nombre de pages, ainsi que `langage-clair.py
         --label sec:facturation`, dans `kesh-gate-logs/e77/77-0/avant/`.
-- [ ] **Tâche 1 — Le script de preuve d'abord, rouge** (AC : 2, 3)
-  - [ ] Écrire `scripts/manuel-identite.sh` (D5) et un test `scripts/tests/manuel-identite.test.sh` sur un dépôt
+- [x] **Tâche 1 — Le script de preuve d'abord, rouge** (AC : 2, 3)
+  - [x] Écrire `scripts/manuel-identite.sh` (D5) et un test `scripts/tests/manuel-identite.test.sh` sur un dépôt
         fabriqué minuscule (un maître, deux chapitres) : vert quand identique, **rouge** quand un mot change, quand un
         `\input` manque, **quand un mot change dans l'arbre de travail sans être commité (code 1, D5)**, quand
         `xelatex` est absent (code 2).
-  - [ ] Le lancer sur le dépôt non coupé sort 0 : ce n'est **pas** un témoin de non-vacuité (vrai par construction) ;
+  - [x] Le lancer sur le dépôt non coupé sort 0 : ce n'est **pas** un témoin de non-vacuité (vrai par construction) ;
         **la non-vacuité vient de la mutation 1** (AC 3).
-  - [ ] Écrire `scripts/manuel-decoupe.py` (D4) et son test (coupe puis assemblage = identité, sur le dépôt fabriqué).
-- [ ] **Tâche 2 — Gardes et lecteurs, rouges avant la coupe** (AC : 4, 5)
-  - [ ] `texte_manuel_assemble` (dans `common/manuel.rs`) et son câblage dans les lecteurs de D7 (`lire()` des deux
+  - [x] Écrire `scripts/manuel-decoupe.py` (D4) et son test (coupe puis assemblage = identité, sur le dépôt fabriqué).
+- [x] **Tâche 2 — Gardes et lecteurs, rouges avant la coupe** (AC : 4, 5)
+  - [x] `texte_manuel_assemble` (dans `common/manuel.rs`) et son câblage dans les lecteurs de D7 (`lire()` des deux
         binaires, G4-ter, `audit_route_registry`, `mcp_matrice_manuel`, `vat_rates.rs`), `recette.sh` et `langage-clair.py` ;
         témoins sur textes fabriqués (un `\input` ; deux ; un `\input` d'un fichier absent qui **panique**).
-  - [ ] Garde G29 (D6) et son entrée dans le tableau des gardes en tête du fichier ; elle est rouge tant que les
+  - [x] Garde G29 (D6) et son entrée dans le tableau des gardes en tête du fichier ; elle est rouge tant que les
         chapitres n'existent pas, ou vide si l'on exclut le cas sans chapitre (décision au développement, dite).
         Ses témoins de (e) comprennent un `\section` **indenté**, vu par (c) dans un chapitre et par (d) dans un maître.
-- [ ] **Tâche 3 — Coupe du manuel utilisateur** (AC : 1, 2)
-  - [ ] Coupe par le script versionné (D4) et la liste `docs/manual/chapitres.txt` (D2) ; 25 fichiers ; un commit.
-  - [ ] `scripts/manuel-identite.sh v0.24.0` : verdict au Dev Agent Record ; gardes vertes.
-- [ ] **Tâche 4 — Coupe du manuel d'administration** (AC : 1, 2)
-  - [ ] Idem, 15 fichiers ; un commit ; `scripts/synology/recette.sh` rejoué (D7).
-- [ ] **Tâche 5 — Outillage et documentation** (AC : 6, 7, 8)
-  - [ ] Rédiger la procédure de D15 dans `docs/manual/README.md` ; préparer le message de D16.
-  - [ ] `Makefile` (D9), `scripts/langage-clair.py` (D8), README du manuel, guide de rédaction, gabarit (D10).
-- [ ] **Tâche 6 — Mutations** (AC : 3, 4, 12)
-  - [ ] Les douze mutations (la cinquième : lecture à vide de **chaque** lecteur ; 6 : fichier neuf hors liste ; 7 : liste et
+- [x] **Tâche 3 — Coupe du manuel utilisateur** (AC : 1, 2)
+  - [x] Coupe par le script versionné (D4) et la liste `docs/manual/chapitres.txt` (D2) ; 25 fichiers ; un commit.
+  - [x] `scripts/manuel-identite.sh v0.24.0` : verdict au Dev Agent Record ; gardes vertes.
+- [x] **Tâche 4 — Coupe du manuel d'administration** (AC : 1, 2)
+  - [x] Idem, 15 fichiers ; un commit ; `scripts/synology/recette.sh` rejoué (D7).
+- [x] **Tâche 5 — Outillage et documentation** (AC : 6, 7, 8)
+  - [x] Rédiger la procédure de D15 dans `docs/manual/README.md` ; préparer le message de D16.
+  - [x] `Makefile` (D9), `scripts/langage-clair.py` (D8), README du manuel, guide de rédaction, gabarit (D10).
+- [x] **Tâche 6 — Mutations** (AC : 3, 4, 12)
+  - [x] Les douze mutations (la cinquième : lecture à vide de **chaque** lecteur ; 6 : fichier neuf hors liste ; 7 : liste et
         fichiers discordants, doublon, CRLF ; 8 : marqueur de conflit ; 9 : ligne de la liste déplacée, G29 (i) ; 10 :
         texte entre deux `\input`, G29 (d bis) ; 11 : second `\section` dans un chapitre, G29 (c) ; 12 : `\section`
         indenté dans un maître, G29 (d)), chacune restaurée ; *toucher le fichier* après chaque restauration.
-  - [ ] Rejouer D15 dans un clone jetable (AC 12).
-- [ ] **Tâche 7 — Manuel : aucune règle visible ne change** (D12)
-  - [ ] Écrire au Dev Agent Record : « aucune règle visible ne change ; la preuve est AC 2 ». Pas de ligne `% R###`
+  - [x] Rejouer D15 dans un clone jetable (AC 12).
+- [x] **Tâche 7 — Manuel : aucune règle visible ne change** (D12)
+  - [x] Écrire au Dev Agent Record : « aucune règle visible ne change ; la preuve est AC 2 ». Pas de ligne `% R###`
         à ajouter ni à retirer : `grep -c '^%.*% R[0-9]'` identique avant et après sur les deux manuels.
-  - [ ] **Tâche « manuel » type des fiches futures** (D2) : « nouveau chapitre : liste de G29
+  - [x] **Tâche « manuel » type des fiches futures** (D2) : « nouveau chapitre : liste de G29
         (`docs/manual/chapitres.txt`) » ; la règle est écrite au README et au guide de rédaction (D10).
-- [ ] **Tâche 8 — Gate** (AC : 10, 11)
-  - [ ] Gate ciblé entre deux passes (AC 10 : quatre binaires `kesh-api` et lib `kesh-db`) ; `scripts/gate-ci.sh` **sur la base `main` (v0.24.0)**, au dernier commit de code, après remise à zéro de la base
+- [x] **Tâche 8 — Gate** (AC : 10, 11)
+  - [x] Gate ciblé entre deux passes (AC 10 : quatre binaires `kesh-api` et lib `kesh-db`) ; `scripts/gate-ci.sh` **sur la base `main` (v0.24.0)**, au dernier commit de code, après remise à zéro de la base
         (CLAUDE.md § *Base de gate*) ; tout lourd par `station-place nice -n 19 scripts/mem-guard.sh …`.
 
 ## Dev Notes
@@ -599,13 +599,199 @@ Aucune (D13).
   Tendance par passe : P1 0/3/5/11 (Opus), P2 0/1/5/7 (Sonnet), P3 0/0/5/5 (Opus), P4 0/0/0/8 (Sonnet), P5 ciblée
   0/0/2/1 (Haiku), P6 ciblée 0/0/0/2 (Sonnet). Deux recyclages (lecteur oublié) déclarés au Project Lead ; convergence
   par ses simplifications (liste fermée, refus de `recouper`, positifs dérivés de la liste, aucune taille imposée).
+- 2026-12-04 : développement (Opus 5.5, `bmad-dev-story`) : outillage (`manuel-decoupe.py`, `manuel-identite.sh`, leurs
+  tests), lecteurs assemblés et G29 rouges avant la coupe, coupe en deux commits (25 + 15 chapitres), Makefile et
+  documentation, mutations 1 à 12 ; preuve D5 IDENTIQUE à v0.24.0 sur les deux manuels ; procédure D15 prouvée sur
+  `story/70-1c-droits-prix-serveur` ; gate ciblé 93/93 et 1/1 vert. Remédiation pendant les mutations : positifs de G29
+  agrégés aux erreurs (M7a, M7b, M11). Gate complet sur idefix et revue de code à venir. Statut `review`.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.5 (`bmad-dev-story`), 2026-12-04, worktree `kesh-77-0`, branche `story/77-0-un-fichier-par-chapitre` partie du tag v0.24.0 (`0f2eb04b5` = `origin/main`).
+
 ### Debug Log References
+
+Journaux hors du dépôt, `kesh-gate-logs/e77/77-0/` : `avant/` (monolithes de v0.24.0 et mesure `langage-clair` « avant »),
+`identite-utilisateur.log`, `identite-complete.log` (preuve D5), `preuve-complete/` (arbres compilés gardés),
+`cible-rouge-avant-coupe.log`, `cible-apres-coupe.log`, `mutations-fichiers.{sh,log}`, `mutations-identite.{sh,log}`,
+`mutations-lecteurs.{sh,log}`, `d15/rejouer.{sh,log}` et `d15/compile-resultat.log` (AC 12), `makefile-d9.log`,
+`apres-langage-clair-facturation.txt`, `langage-clair-test-rouge-v0.24.0.log`, `ac5-controle.txt`,
+`recette-synology.log`, `clippy.log`, `fmt.log`.
 
 ### Completion Notes List
 
+**Étape 0 — relevé sur v0.24.0.** Les mesures du « Contexte relevé » sont refaites sur le tag : 25 et 15 `\section`, aucune
+`\chapter`/`\part`/`\appendix`, chaque `\section` immédiatement précédé de sa bannière `%%───`, aucun `\section` indenté
+dans les monolithes ; `user-manual.tex` 6709 lignes (708485 octets), `admin-manual.tex` 4658 lignes (634668 octets).
+Les 40 noms de D2 concordent un à un avec les titres (contrôle par la règle de `split.py`, journal de session). Trois
+`grep` (noms littéraux ; jetons de G29 (f) dont `\.tex\b` ; formes de lecture `read_to_string`/`read_dir`/`include_str!`/
+`join("docs")`) : **aucun lecteur au-delà de la liste de D7** ; `exports_global_e2e.rs:2371` est un doc-comment. Branches
+vivantes qui modifient les monolithes (diff depuis leur merge-base, branches actives depuis le 2026-12-01) :
+`epic/70-factures-recurrentes`, `story/70-1c-droits-prix-serveur`, `story/70-1-produits-types-et-prix-dates` ; les
+autres (67, 71, 73, 75, 76, 78, releases) sont entrées dans v0.23.x ou v0.24.0 ; `epic/72` et `epic/79` ne touchent pas
+les monolithes depuis leur base ; aucune branche de l'epic 74 dans `origin`. `main` n'a pas bougé depuis v0.24.0 : la
+coupe n'a pas à être rejouée. Jetons du dernier chapitre (D7) : `\label{sec:glossaire-comptable}` (utilisateur),
+`\subsection{Support et communauté}` (administration).
+
+**AC 1 — coupe.** `scripts/manuel-decoupe.py couper utilisateur` puis `administration`, deux commits (`4cdd5aec5`,
+`be073ccc2`) : 25 fichiers dans `chapitres/utilisateur/`, 15 dans `chapitres/administration/`, nommés par
+`docs/manual/chapitres.txt` ; les maîtres (77 et 50 lignes) ne portent plus ni `\section` ni `\subsection`, une ligne
+`\input` par chapitre dans l'ordre d'origine. Assemblage = v0.24.0 octet pour octet. Seuls `utilisateur/facturation.tex`
+(`s\n`) et `administration/installation.tex` (`y\n`) finissent sans ligne vide.
+
+**AC 2 — preuve d'identité.** `scripts/manuel-identite.sh v0.24.0`, deux manuels, sortie **0**. Ligne de verdict
+(`identite-complete.log`) :
+
+> `VERDICT : IDENTIQUE à v0.24.0 (2 manuel(s) : texte assemblé, PDF, références)`
+
+Détail : texte assemblé identique (708485 et 634668 octets) ; `pdftotext -layout` aplati et brut sans écart ; 240 et
+210 pages ; `.toc` et `.out` identiques ; 111 et 93 paires `\newlabel` identiques ; `.log` final sans motif ; 3 passes
+stables de chaque côté. **L'exception datée des fins de fichier n'a pas servi** : le PDF ne bouge pas pour
+`facturation.tex` ni `installation.tex`, aucune ligne vide n'a été ajoutée, la coupe reste octet pour octet.
+
+**AC 3 — mutation 1** (`mutations-identite.log`) : `\section{Facturation}` → `\section{Facturations}` dans
+`chapitres/utilisateur/facturation.tex`, non commité : code **1**, écarts au contrôle 1 (texte assemblé, 708486 octets,
+diff affiché) et au contrôle 2 (aplati et brut) ; restauré par `git checkout` puis `touch` : code **0**, `IDENTIQUE`.
+
+**AC 4 — mutations 2 à 12** (chacune restaurée par `git checkout -- f && touch f`, ou suppression du fichier neuf ;
+arbre contrôlé propre après chacune ; G29 verte avant et après) :
+- M2 `\input{…/premiers-pas}` retiré : `manuel-identite.sh` code **1** (7 écarts : texte assemblé 694621 octets, PDF
+  aplati et brut, 234 pages, `.toc`, `.out`, `\newlabel`) ; G29 : `(b) chapitres/utilisateur/premiers-pas.tex cité par 0
+  ligne(s) \input du maître, une attendue`.
+- M3 `onboarding.tex` renommé `accueil.tex` (et son `\input`) : `(g) …/accueil.tex n'est pas dans la liste : ajouter la
+  ligne `utilisateur/accueil` à docs/manual/chapitres.txt`.
+- M4 `\section{Remis}` au maître : `(d) maître utilisateur, ligne 73 : un \section ou \subsection au maître…`.
+- M5 lecture à vide, un lecteur à la fois (`mutations-lecteurs.log`, recompilation à chaque fois) :
+  5a `lire()` de `textes_coherents` ne remplace rien → 13 rouges sur 42 (dont `la_forme_libre…`, les gardes qui passent
+  par `manuels_fr()`) ; 5b G4-ter lit le maître seul → `G4-ter — admin-manual.tex lu sans ses chapitres` ;
+  5c `lire_assemble` lit le maître seul → 3 rouges (`les_services_cites_existent`, `les_volumes_cites_existent`,
+  `synology_sauvegarde_la_base_par_le_dump` : `\label{sec:synology} absent du manuel`) ; 5d corpus non récursif →
+  `fantomes` : `corpus : 3 .tex lus, 40 chapitres listés + 3 maîtres attendus — test muet` ; 5e `audit_route_registry` lit
+  le maître seul → `le_manuel_dit_le_compte_du_registre` rouge ; 5f `mcp_matrice_manuel` lit le maître seul →
+  `matrice_du_manuel` rouge ; 5g `vat_rates.rs` non récursif et 5h lecture du seul maître → `chapitre listé non lu ou
+  vide : …/chapitres/utilisateur/bienvenue-dans-kesh.tex`. Témoin après restauration : 93/93 et 1/1 verts.
+- M6 fichier neuf `scripts/lecteur-neuf.sh` (`cat docs/manual/fr/user-manual.tex`) : `(f) scripts/lecteur-neuf.sh,
+  ligne(s) [2] : nomme un chemin de manuel hors de la liste fermée — lire par `lire()` ou `texte_manuel_assemble`, ou
+  s'ajouter à G29_LECTEURS_AUTORISES…`.
+- M7 a) chapitre sans ligne : `(g) …/neuf.tex n'est pas dans la liste : ajouter la ligne `utilisateur/neuf`…` ; b) ligne
+  sans fichier : `(g) la ligne `utilisateur/fantome`… n'a pas de fichier : retirer la ligne, ou créer le fichier…` ;
+  c) doublon : `ligne en double « utilisateur/facturation » : la retirer` ; d) CRLF : `retour chariot (\r)`.
+- M8 `<<<<<<< HEAD` dans `facturation.tex` : `(h) …/facturation.tex, ligne 2 : marqueur de conflit`.
+- M9 deux lignes de la liste permutées : `(i) maître utilisateur : l'ordre des \input (…) n'est pas celui de…`.
+- M10 « Une phrase égarée. » entre deux `\input` : `(d bis) maître utilisateur, ligne 59 : du texte entre deux \input`.
+- M11 second `\section` dans `facturation.tex` : `(c) …/facturation.tex : 2 \section — un fichier de chapitre en porte
+  un et un seul`.
+- M12 `   \section{Indenté}` au maître : `(d) maître utilisateur, ligne 73 : …`.
+La première passe des mutations a montré que M7a, M7b et M11 rougissaient par un `assert_eq!` du positif de lecture
+avant que le message de (g) ou (c) ne s'affiche : les positifs sont désormais agrégés aux erreurs (`091e8332d`), et la
+campagne a été rejouée en entier.
+
+**AC 5 — gardes vertes.** Gate ciblé après la coupe (`cible-apres-coupe.log`) : `binary(textes_coherents)`,
+`binary(configuration_transmise)`, `binary(audit_route_registry)`, `binary(mcp_matrice_manuel)` : **93 tests, 93
+verts** ; `kesh-db --lib -E test(le_manuel_cite_les_taux_poses_par_kesh)` : **1/1 vert**. Rejoué en témoin final de la
+mutation 5 (93/93, 1/1), après le commit `091e8332d`. Avant la coupe (`cible-rouge-avant-coupe.log`) : 86 verts, 7 rouges
+attendus (`fantomes`, `aucun_dossier_surveille`, `aucun_renvoi_au_menu_reglages`, `g29_les_manuels_coupes_sont_coherents`,
+`le_manuel_et_l_ecran_d_import_disent_vrai`, `plans_comptables_reels`, `une_installation_une_societe` : chapitres absents) ;
+les témoins de G29 étaient déjà verts. Logique des gardes inchangée hors le site de lecture de G4-ter. **Contrôle de
+développement, non permanent** (`ac5-controle.txt`, test temporaire supprimé, jamais commité) : `texte_manuel_assemble`
+(Rust) rend 708485 et 634668 octets, égaux à `git show v0.24.0:… | wc -c`, et ses empreintes SHA-256 égalent celles de
+`manuel-decoupe.py assembler` (`73841342…cbb90`, `c5695292…28c5b2`). Aucun contrôle ne borne la taille (D17).
+`scripts/synology/recette.sh` lit le manuel assemblé ; **rejouée en entier** (`recette-synology.log`, conteneurs de recette `kesh-recette-synology*` seuls, détruits à la fin) : **RECETTE VERTE**, 111 contrôles OK, code 0 — sa fonction `listing` a retrouvé dans le texte assemblé les blocs `[client]`, `CREATE USER 'kesh'@'%'` et `TO 'kesh_backup'`.
+
+**AC 6 — `langage-clair.py`.** Sur `chapitres/utilisateur/facturation.tex --label sec:facturation` : mêmes chiffres que
+sur v0.24.0, numéros de ligne exclus (diff vide après effacement des numéros) — 866 phrases, moyenne 11,3, médiane 11,
+plus longue 25 mots (ligne 1773 → 29), 0 au-dessus du seuil, 0 paragraphe de plus de cinq phrases ; glossaire 49
+entrées, 0 terme à éviter ; structure 38 sous-sections, 0 erreur, 443 marqueurs de règle. Le glossaire se lit dans
+`chapitres/utilisateur/annexes.tex` (`--glossaire`, défaut `<dossier parent>/utilisateur/annexes.tex`). Sur un maître :
+code **2**, message qui nomme `docs/manual/fr/chapitres/<manuel>/`. Test `scripts/tests/langage-clair.test.sh` : **rouge
+sur la version de v0.24.0** (5 échecs, dont `étiquette introuvable : sec:glossaire-comptable`), vert sur la nouvelle.
+NB : « Avant » mesuré par étiquette sur le tag v0.24.0 donne 11,3 de moyenne (la fiche citait 10,9, mesure de v0.23.1).
+
+**AC 7 — `Makefile`.** `make -n user`/`admin` : « Rien à faire » après un `touch` des seuls PDF ; la reconstruction est
+annoncée après un `touch` de `chapitres/utilisateur/facturation.tex` et de `chapitres/administration/securite.tex`
+(`makefile-d9.log`). `make user admin` a été lancé dans le clone jetable de l'AC 12 (hors dépôt) : 3 passes stables ;
+aucun `make` dans le dépôt, donc aucun PDF à restaurer.
+
+**AC 8.** `grep -rn "user-manual.tex --\|user-manual.tex --label" docs scripts` : vide.
+
+**AC 9 — propagation.** Grep du symptôme (`user-manual.tex`, `admin-manual.tex`, `docs/manual/fr/*.tex`, `read_dir` de
+`docs/manual/fr`) sur tout le dépôt hors `_bmad-output/` : chaque site restant est une clé de fichier ou un message des
+gardes, un lecteur câblé (D7), le comptage voulu des trois maîtres par `manuels_fr()`, de la documentation corrigée, ou
+un témoin fabriqué. Sites de documentation : `docs/guide-developpeur.md` (deux lignes), `docs/agents-orchestration.md`,
+`docs/manual/README.md` (dont l'étape « Traductions »), et les README `de/`, `it/`, `en/` corrigés ;
+**`docs/user-guide/fr/getting-started.md:3` est un angle mort assumé** : il désigne le manuel d'administration par son
+maître, ce qui reste vrai.
+
+**AC 10 — gate.** Tournés ici : gates ciblés ci-dessus, `cargo fmt --all -- --check` et `cargo clippy -p kesh-api -p
+kesh-db --all-targets -- -D warnings` : **verts** tous deux (`clippy.log`, `fmt.log`, après le dernier commit de code). **Non tourné ici : le gate complet** (`scripts/gate-ci.sh`
+sur base `main` remise à zéro), confié à l'orchestrateur sur idefix (consigne de l'orchestrateur). Pas d'E2E (Q2).
+
+**AC 11.** `git diff --stat origin/main | grep -c pdf` : **0**.
+
+**AC 12 — procédure D15 prouvée** (`d15/rejouer.log`) dans un clone jetable : `story/70-1c-droits-prix-serveur` reportée
+sur la tête de cette branche (« main coupé »). (0) `git merge` : conflits sur les deux maîtres (et six fichiers hors
+manuel, sans objet ici), maîtres repris de main ; (2) `git merge-file` : 0 conflit pour chaque manuel (19 et 10 lignes de
+la branche reportées) ; (3) `recouper` : code 0 ; (4) texte assemblé **égal** à la fusion, pour les deux manuels ; un
+marqueur simulé fait **refuser** `recouper` (code 2, rien d'écrit) ; le résultat compile hors dépôt (`make user admin`,
+3 passes stables chacun).
+
+**AC 13 — source unique.** `docs/manual/chapitres.txt` est lu par `manuel-decoupe.py` (`lire_liste`), G29 et
+`manuels_fr()` (par `manuel::liste_chapitres`), `vat_rates.rs` (lecture de lignes) et le corpus de
+`configuration_transmise` (`manuel::liste_chapitres`) ; aucun ne recopie la liste, tous dérivent leurs minimums de sa
+longueur. La règle « nouveau chapitre : liste de G29 » est à la fiche (D2), au guide de rédaction (§ 5) et au README
+du manuel. Aucun nombre en dur ne borne un manuel (D17).
+
+**Tâche 7 — aucune règle visible ne change ; la preuve est AC 2.** `grep -c '^%.*% R[0-9]'` : 0 avant et 0 après sur les
+deux manuels (assemblés) ; `grep -c '% R[0-9]\{3\}'` : 371/371 (utilisateur), 0/0 (administration).
+
+**Tâche 2 — choix dits.** G29 est rouge tant que les chapitres n'existent pas (le dossier manquant panique) : on ne
+l'exclut pas. `texte_manuel_assemble` prend le **chemin** du maître (`&Path`) plutôt qu'un `&str` (il lui faut le
+dossier pour résoudre les `\input`) ; `assembler(texte, dossier)` porte l'algorithme et sert aux témoins.
+
+**Message de synchronisation préparé (D16)**, à envoyer par l'orchestrateur à l'entrée dans `main` :
+« [Kesh synchro] Epic 77 : fusion » — fichiers et modules : `docs/manual/fr/user-manual.tex` et `admin-manual.tex` coupés
+en 40 chapitres (`docs/manual/fr/chapitres/{utilisateur,administration}/`), liste `docs/manual/chapitres.txt`,
+`scripts/manuel-decoupe.py`, `scripts/manuel-identite.sh`, garde G29 (`textes_coherents.rs`), lecteurs assemblés
+(`tests/common/manuel.rs`, `configuration_transmise`, `audit_route_registry`, `mcp_matrice_manuel`, `vat_rates.rs`,
+`recette.sh`, `langage-clair.py`) ; migrations : aucune ; release visée : la prochaine ; dépendances : chaque epic qui
+touche un manuel (70, 72, 68, 74, 79, voie de Beat) reprend `main` puis reporte par la procédure de
+`docs/manual/README.md` (§ « Reporter une branche ») ; ordre : la 77-0 entre dans `main` en premier.
+
+**Écarts à la fiche, et leur raison.**
+1. README `de/`, `it/`, `en/` corrigés (une ligne `cp -r ../fr/chapitres chapitres` chacun) malgré D11 : leur consigne
+   copiait le seul maître, devenu sans texte ; correction mécanique d'un site du symptôme (AC 9).
+2. Guide de rédaction : outre les trois commandes du § 10, l'exemple `--lignes 1722-2350` devient `--lignes 1-630`
+   (numéros du maître, faux après la coupe) ; même chose dans la docstring de `langage-clair.py`.
+3. G4-ter : le positif de lecture (nombre de `\section{` du manuel d'administration = lignes `administration/` de la
+   liste) est **ajouté** ; le `controles >= 6` existant, qui porte sur le code (Svelte, Rust) et non sur le manuel, est
+   **gardé** : l'AC 5 veut la logique inchangée hors le site de lecture.
+4. `texte_manuel_assemble(&Path)` au lieu de `(&str)` (tâche 2 ci-dessus).
+5. `scripts/manuel-identite.sh` : variables `XELATEX`/`PDFTOTEXT` (pour le cas « xelatex absent » du test),
+   `MANUEL_IDENTITE_GARDER` et `MANUEL_IDENTITE_MANUELS` ; diff borné en largeur et premier écart montré (`559d3f2ba`).
+6. G29 (f) balaie `git ls-files -co --exclude-standard` (et non les seuls fichiers suivis), pour voir un fichier neuf
+   avant son commit (mutation 6) ; elle rougit aussi sur une entrée de la liste fermée qui ne nomme plus aucun chemin.
+   `scripts/tests/langage-clair.test.sh` et `scripts/tests/manuel-decoupe.test.sh`, tests neufs, y figurent.
+7. `sprint-status.yaml` : la ligne `77-0-un-fichier-par-chapitre` n'existait pas sur la base v0.24.0 ; ajoutée au statut
+   `review`.
+
+**Ce qui reste** : le gate complet (`scripts/gate-ci.sh` sur base `main` remise à zéro, AC 10) sur idefix, puis la revue
+de code (`bmad-code-review`, prompt qui nomme le manuel et rejoue D5).
+
 ### File List
+
+- `docs/manual/chapitres.txt` (neuf)
+- `docs/manual/fr/user-manual.tex`, `docs/manual/fr/admin-manual.tex` (maîtres courts)
+- `docs/manual/fr/chapitres/utilisateur/*.tex` (25, neufs), `docs/manual/fr/chapitres/administration/*.tex` (15, neufs)
+- `scripts/manuel-decoupe.py`, `scripts/manuel-identite.sh` (neufs)
+- `scripts/tests/manuel-decoupe.test.sh`, `scripts/tests/manuel-identite.test.sh`, `scripts/tests/langage-clair.test.sh` (neufs)
+- `scripts/langage-clair.py`, `scripts/synology/recette.sh`
+- `crates/kesh-api/tests/common/manuel.rs`, `crates/kesh-api/tests/textes_coherents.rs`,
+  `crates/kesh-api/tests/configuration_transmise.rs`, `crates/kesh-api/tests/audit_route_registry.rs`,
+  `crates/kesh-api/tests/mcp_matrice_manuel.rs`
+- `crates/kesh-db/src/repositories/vat_rates.rs` (test seulement)
+- `docs/manual/Makefile`, `docs/manual/README.md`, `docs/manual/guide-de-redaction.md`,
+  `docs/manual/shared/gabarit-section.tex`, `docs/manual/de/README.md`, `docs/manual/it/README.md`,
+  `docs/manual/en/README.md`, `docs/guide-developpeur.md`, `docs/agents-orchestration.md`
+- `_bmad-output/implementation-artifacts/77-0-un-fichier-par-chapitre.md`, `_bmad-output/implementation-artifacts/sprint-status.yaml`
