@@ -256,7 +256,7 @@ Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui or
 
 | Label | Niveau | Critère |
 |---|---|---|
-| `P1` | critique | ce qui fausse la comptabilité (écriture, solde, compte ou total faux, fausse écriture), perte ou corruption de données, sécurité |
+| `P1` | critique | ce qui fausse la comptabilité (écriture, solde, compte ou total faux, fausse écriture), perte ou corruption de données, sécurité, **paiement en double ou sortie d'argent indue** (décision de Guy du 2026-12-04 : « les doubles virements doivent être impossibles ») |
 | `P2` | haute | comportement faux sans effet sur les comptes — erreur 500, opération enregistrée mais annoncée en échec, piste de contrôle incomplète, conformité légale sans erreur dans les livres |
 | `P3` | moyenne | manuel qui décrit autre chose que le code, test défaillant, dette de code |
 | `P4` | basse | orthographe, traduction, cosmétique |
