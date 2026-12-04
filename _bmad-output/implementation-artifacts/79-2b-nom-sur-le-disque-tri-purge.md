@@ -130,3 +130,16 @@ Le nom téléchargé et le nom de l'export manuel (79-2a). Une purge automatique
 ## Change Log
 
 - 2026-12-03 : fiche issue du découpage de la 79-2 (décision du Project Lead du 2026-12-03 au soir), à partir du complément P3 « Q3 révisée » (sites à changer, risques R1 à R8, onze tests) et de la fiche mère. Trois points acceptés par le Project Lead : reconnaissance de l'ancienne forme permanente pour l'avant import et l'avant mise à jour, six mois pour l'automatique ; un dossier de sauvegardes par instance, au manuel ; découpage en 79-2a et 79-2b, livrées ensemble. Passe P1 suivante complète, par un modèle autre que celui de la rédaction (Sonnet).
+
+## Décision du Project Lead du 2026-12-04 : renommage unique au démarrage
+
+Cette décision **remplace** la reconnaissance des deux formes de nom (R1, R2, R7) et règle M1, M3 et M5 de la validation P1 (`/home/gcorbaz/devel/kesh-gate-logs/792/79-2b-validation-P1.md`).
+
+- Au démarrage, Kesh **renomme une fois** chaque sauvegarde de l'ancienne forme dans `auto/`, `pre-import/` et `pre-upgrade/` vers la nouvelle forme, avec la société de l'instance. Le renommage se fait par `rename`, qui est atomique ; un échec est journalisé et laisse le fichier tel quel. Le démarrage ne peut jamais échouer pour cette raison.
+- Ensuite, Kesh **ne reconnaît qu'une seule forme, avec la société de cette instance**. Un fichier qui porte un autre jeton est ignoré et jamais purgé : la promesse du manuel tient.
+- Si le nom de la société change, le démarrage suivant renomme les sauvegardes par le même mécanisme.
+- La liste affiche la **date inscrite dans le nom**, et non plus la date de modification du fichier. Le tri place la plus récente en haut.
+- L'issue #1859 (retrait de la transition) devient sans objet. Elle sera fermée par l'orchestrateur, avec la preuve.
+- La recette de montée dépose d'anciennes sauvegardes, puis vérifie leur renommage, leur liste et leur purge.
+
+La fiche est à **réécrire** selon cette décision, puis à revalider depuis P1.
