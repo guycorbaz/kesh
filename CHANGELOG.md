@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.24.0] — Non publié
+## [0.24.0] — 2026-12-05
 
 **⚠️ Une migration : sauvegarde complète obligatoire avant la mise à jour** — la base, un export `.keshbackup` et le dossier des documents. La sauvegarde que Kesh écrit seul dans `backup/pre-upgrade/` n'en dispense pas. La migration `20261130000001_dunning_fee_collection` ajoute deux colonnes (le compte de produit des frais de rappel aux réglages des rappels, vide ; la part de frais de chaque règlement, `0.00`) ; aucune valeur existante n'est réécrite, et `kesh_version_min_required` reste à `0.17.6`. Comme toute migration, elle empêche la 0.23.1 de démarrer sur la base migrée : le retour se fait par la sauvegarde d'avant la mise à jour, et tout ce qui a été saisi depuis est perdu. **Après la mise à jour, désignez le compte de produit des frais de rappel** (*Paramètres → Rappels débiteurs*) : sans lui, un paiement qui comprend des frais de rappel est refusé.
 
