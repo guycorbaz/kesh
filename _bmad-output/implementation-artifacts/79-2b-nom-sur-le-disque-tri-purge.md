@@ -1,13 +1,13 @@
 # Story 79-2b-nom-sur-le-disque-tri-purge : Le nom sur le disque porte la société ; un renommage unique au démarrage ; le tri et la purge se font par l'instant du nom (#1847)
 
-Status: drafted (réécrite le 2026-12-04, validation depuis P1)
+Status: drafted (validation depuis P1)
 
 ## Story
 
 En tant qu'**administrateur** qui tient plusieurs instances de Kesh,
 je veux que les sauvegardes automatiques, d'avant import et d'avant mise à jour **portent le nom de leur société sur le disque**, sous **une seule forme**,
 et que **la liste et la purge se règlent sur la date lue dans le nom**,
-afin de ne jamais confondre deux instances, et qu'un changement de nom de société ne dérange ni l'ordre ni la purge.
+afin de ne jamais confondre deux instances, et que la purge ne supprime jamais une sauvegarde plus récente qu'une sauvegarde conservée.
 
 - Issue : [#1847](https://github.com/guycorbaz/kesh/issues/1847) (P3, `enhancement`). **Epic 79**, release qui suit la v0.23.1 (numéro provisoire).
 - **Fille de la 79-2** (statut `split`), avec la **79-2a** (nom au téléchargement). **Les deux filles sortent dans la même release** (décision du Project Lead du 2026-12-03). **Dépend de la 79-2a**, qui pose `jeton_de_societe` et `instant_du_nom_sauvegarde` ; la 79-2b s'écrit après elle, sur sa branche. Deux points de la 79-2a s'alignent sur cette fiche (§ *La société de l'installation*).
@@ -23,12 +23,16 @@ afin de ne jamais confondre deux instances, et qu'un changement de nom de socié
 - Un dossier de sauvegardes par instance : le manuel le demande ; la purge compte ensemble toutes les sauvegardes du dossier.
 
 **2026-12-04 : renommage unique au démarrage** (remplace la reconnaissance des deux formes, ses règles R1, R2, R7 et la transition de six mois)
-- Au démarrage, Kesh **renomme une fois** chaque sauvegarde de l'ancienne forme dans `auto/`, `pre-import/` et `pre-upgrade/` vers la nouvelle, avec la société de l'instance. `rename` est atomique ; un échec est journalisé et laisse le fichier tel quel. **Le démarrage ne peut jamais échouer pour cette raison.**
+- Au démarrage, Kesh **renomme une fois** chaque sauvegarde de **l'ancienne forme, sans société**, dans `auto/`, `pre-import/` et `pre-upgrade/` vers la nouvelle, avec la société de l'instance. `rename` est atomique ; un échec est journalisé et laisse le fichier tel quel. **Le démarrage ne peut jamais échouer pour cette raison.**
 - Ensuite, Kesh **ne reconnaît qu'une seule forme, avec la société de cette instance**. Un fichier qui porte un autre jeton est ignoré et jamais purgé : la promesse du manuel tient.
-- Si le nom de la société change, le démarrage suivant renomme les sauvegardes par le même mécanisme.
 - La liste affiche la **date inscrite dans le nom**, non la date de modification ; la plus récente est en haut.
 - L'issue #1859 (retrait de la transition) devient sans objet : elle sera fermée par l'orchestrateur, avec la preuve.
 - La recette de montée dépose d'anciennes sauvegardes, puis vérifie leur renommage, leur liste et leur purge.
+
+**2026-12-04 : changement de nom de la société (Q1)**, application de la règle « les cas rares s'écrivent, ils ne se codent pas »
+- Le démarrage ne renomme **que l'ancienne forme, sans société**. **Aucun renommage quand le nom de la société change** : les sauvegardes qui portent l'ancien nom sont ignorées et ne sont jamais purgées.
+- Un fichier qui porte un autre jeton n'est jamais touché ; la promesse « jamais un fichier déposé à la main » tient sans exception.
+- Le manuel le dit en une phrase : « Après un changement de nom de la société, les anciennes sauvegardes gardent leur nom ; Kesh ne les purge plus : effacez-les à la main. »
 
 ## La forme unique
 
@@ -56,28 +60,26 @@ afin de ne jamais confondre deux instances, et qu'un changement de nom de socié
 
 **Quoi.** `renommer_les_sauvegardes(dossier_de_sauvegarde: &Path, jeton: &str) -> Renommage` (`auto_backup.rs`, appelée de `main.rs` avec `config.admin_backup_dir`), pour chacun des trois dossiers (`auto/`, `pre-import/`, `pre-upgrade/`) :
 1. liste les fichiers **réguliers** (`fichiers_reguliers`, lien jamais suivi) ;
-2. pour chaque nom de **l'ancienne forme**, ou de la nouvelle forme portant **un autre jeton** que le courant, calcule le nom cible : le préfixe de type, le jeton courant, puis le reste du nom **inchangé** (instant, pid, compteur, versions) ;
+2. pour chaque nom de **l'ancienne forme, sans société**, calcule le nom cible : le préfixe de type, le jeton courant, puis le reste du nom **inchangé** (instant, pid, compteur, versions) ;
 3. renomme par `std::fs::rename`, **dans le même dossier** (même système de fichiers : atomique) ;
-4. ne touche à rien d'autre : un nom qui ne suit aucune forme, un `.partial`, un répertoire, un nom qui porte déjà le jeton courant.
+4. ne touche à rien d'autre : un nom qui ne suit aucune forme, un `.partial`, un répertoire, **un nom de la nouvelle forme, quel que soit son jeton**.
 
-**Collision.** Si le fichier cible existe déjà, le renommeur **n'écrase jamais** : `rename` n'est pas appelé (contrôle `symlink_metadata` du cible, puis `rename` ; la fenêtre de concurrence est nulle au démarrage, rien ne tourne encore) ; le fichier source reste tel quel, `tracing::warn!`, et il est **ignoré** ensuite (jeton autre ou ancienne forme : ni listé, ni purgé).
+**Collision.** Si le fichier cible existe déjà, le renommeur **n'écrase jamais** : `rename` n'est pas appelé (contrôle `symlink_metadata` du cible, puis `rename` ; la fenêtre de concurrence est nulle au démarrage, rien ne tourne encore) ; le fichier source reste tel quel, `tracing::warn!`, et il est **ignoré** ensuite (ancienne forme : ni listé, ni purgé).
 
 **Échec.** Une erreur de `rename` (droits, disque en lecture seule) donne un `tracing::warn!` (nom, cause) et le fichier **reste tel quel** ; le renommeur continue avec les suivants et **rend un compte** `{ renommes, collisions, echecs }`, journalisé en `info` quand il n'est pas nul. Un dossier absent ou illisible compte pour zéro, journalisé. Aucune erreur ne remonte à `main` : **jamais un refus de démarrer**. La lecture de la société en erreur : le renommeur n'est pas appelé, `warn!`, démarrage normal.
 
 **Les noms gardés en base.** Un nom renommé qui est `last_success_file` ou `last_complete_file` de `_kesh_backup_schedule` se renomme **aussi en base**, sinon la protection par nom de la rétention (égalité exacte) se perd et la liste « Sauvegarder maintenant » cite un fichier absent. Une fonction du dépôt `kesh-db` (`backup_schedule::renommer_les_fichiers`) applique, **seulement pour les noms effectivement renommés** et en **une requête** `UPDATE _kesh_backup_schedule SET last_success_file = <nouveau> WHERE last_success_file = <ancien>` (idem `last_complete_file`), sans toucher `version`. Un renommage de fichier en échec ou en collision **laisse le nom en base** (il désigne encore le fichier). Une erreur de la base est journalisée, sans refus (le fichier est déjà renommé : la protection se perd pour ce cycle, l'ordre des instants garde les plus récentes ; angle mort assumé, écrit au Dev Agent Record).
 
-**Changement de nom de la société.** Au démarrage suivant, le jeton courant diffère de celui des fichiers : le même mécanisme les renomme. **Pendant l'exécution**, un changement de nom donne des fichiers neufs sous le nouveau jeton et laisse les anciens **ignorés** (ni listés, ni comptés, ni purgés) jusqu'au redémarrage : limite assumée, écrite au manuel.
+**Changement de nom de la société : angle mort assumé, écrit au manuel, non codé** (décision du 2026-12-04). Le renommeur ne touche pas aux fichiers d'un autre jeton, au démarrage comme en cours d'exécution : les sauvegardes de l'ancien nom sont **ignorées** (ni listées, ni comptées, ni purgées) ; l'administrateur les efface à la main. Aucun code ne lit, ne compare ni ne suit l'ancien nom.
 
 **Idempotence.** Un second démarrage ne trouve rien à renommer : compte nul, aucune écriture.
 
-**Point à trancher par le Project Lead (Q1).** Le renommeur renomme aussi un fichier d'**un autre jeton** : il ne peut pas distinguer l'ancien nom de la société d'une copie déposée à la main (`kesh-auto-copie-<instant>Z`) ni d'un fichier d'une autre instance qui partagerait le dossier. Après renommage, ce fichier devient une sauvegarde de cette instance et peut être purgé. Recommandation de l'orchestrateur : renommer, journaliser chaque renommage en `info`, et écrire l'avertissement au manuel (un dossier par instance, aucun fichier à la main portant la forme du nom). Si le Project Lead préfère ne renommer que l'ancienne forme, le changement de nom de société ne se rattrape plus automatiquement : les fichiers de l'ancien jeton restent ignorés. La fiche est écrite selon la recommandation.
-
 ## Règles de la purge, du tri et de la liste (domaine P1)
 
-- **R1 — tri et liste par l'instant du nom.** `appliquer_la_retention` et `lister_les_sauvegardes` ne trient jamais par ordre alphabétique ni par date de modification. **Ordre : l'instant lu dans le nom ; à instant égal, le nom, croissant pour la rétention et décroissant pour la liste.** La plus récente est en tête de la liste, pour l'automatique comme pour l'avant import.
-- **R2 — une seule forme, le jeton courant.** La rétention et la liste ne comptent que les noms de la forme unique **avec le jeton courant**. Un fichier d'un autre jeton, ou de l'ancienne forme restée telle quelle après un échec ou une collision, est ignoré, jamais purgé ; le disque peut le garder, c'est le coût d'un renommage en échec, journalisé.
+- **R1 — tri et liste par l'instant du nom.** `appliquer_la_retention` et `lister_les_sauvegardes` ne trient jamais par ordre alphabétique ni par date de modification. **Ordre : l'instant lu dans le nom.** La plus récente est en tête de la liste, pour l'automatique comme pour l'avant import. **Angle mort assumé** : deux noms de même instant à la milliseconde (cas qui ne fausse ni les comptes ni les données) ont un ordre non spécifié entre eux, sans test ; la purge ne supprime jamais un fichier d'instant strictement plus récent qu'un fichier conservé.
+- **R2 — une seule forme, le jeton courant.** La rétention et la liste ne comptent que les noms de la forme unique **avec le jeton courant**. Un fichier d'un autre jeton (changement de nom de société, copie ou autre instance), ou de l'ancienne forme restée telle quelle après un échec ou une collision de renommage, est ignoré, jamais purgé ; le disque peut le garder, c'est le coût d'un renommage en échec, journalisé, ou d'un changement de nom, écrit au manuel.
 - **R3 — un dossier par instance.** La purge compte toutes les sauvegardes de la forme unique du dossier ; deux instances sur un même `auto/` se purgeraient l'une l'autre si elles portaient le même jeton. Le manuel le dit (AC-7).
-- **R4 — un nom à date impossible** (`20251399T256199999Z`) satisfait la forme mais n'est **ni compté ni supprimé** (« en garder plus, jamais moins », C-31-1-88) ; la liste le met **en dernier** ; le téléchargement le sert sous son nom du disque, réponse 200 (79-2a). La liste n'a pas de `takenAt` pour lui.
+- **R4 — un nom à date impossible** (`20251399T256199999Z`) satisfait la forme mais n'est **ni compté ni supprimé** (« en garder plus, jamais moins », C-31-1-88) ; la liste le met **en dernier**, sans `takenAt`. Son téléchargement relève de la 79-2a.
 - **R5 — la protection par nom** (`last_complete_file`, `last_success_file`, le fichier qui vient d'être écrit) reste l'**égalité exacte du nom** ; **aucun nom n'est normalisé**. Le surplus se calcule sur tous les fichiers reconnus à date valide (`n − garder`) ; un fichier protégé est **sauté sans remplacement** : on en garde un de plus, jamais un plus récent n'est supprimé à sa place. Le test existant `partial_protege_la_derniere_complete` (« 2 conservées + la complète protégée » : `len == 3`) en est la garde de non-régression.
 - **R6 — la lecture de la société ne fait jamais échouer une sauvegarde ni le démarrage** : `jeton_de_l_installation` rend `installation` sur toute erreur (§ *La société de l'installation*). Angle mort assumé : le cas « erreur SQL à la lecture de la société, sauvegarde par ailleurs réussie » ne se provoque pas (`build_keshbackup` lit aussi `companies`) ; le repli se prouve par une table `companies` vide, un nom provisoire et un pool fermé.
 - **R7 — l'horloge qui recule** fait purger les sauvegardes les plus neuves (leur instant est plus ancien que d'autres) et garder celles datées du futur : comportement déjà actuel, angle mort assumé, écrit à côté du Dev Agent Record.
@@ -101,13 +103,13 @@ afin de ne jamais confondre deux instances, et qu'un changement de nom de socié
 ## Critères d'acceptation
 
 - **AC-1** — **Cinq écrivains de noms, une seule fonction de jeton** : `jeton_de_societe` de la 79-2a, appelée sur la société de `nom_de_la_societe_de_l_installation`. Les trois écrivains sur disque (`run_once`, `write_pre_import_backup`, `nom_de_fichier`) posent la **forme unique** ; l'export et le téléchargement (79-2a) portent le même jeton. Chaque écrivain tire son nom d'**un seul instant**.
-- **AC-2** — **Le renommage au démarrage** s'exécute à l'endroit décrit (après le pool, avant la sauvegarde d'avant mise à jour, les migrations et la boucle de fond) sur `auto/`, `pre-import/` et `pre-upgrade/` ; renomme l'ancienne forme et les formes d'un autre jeton ; **n'écrase jamais** (collision : journal, fichier laissé) ; sur échec : journal, fichier laissé, démarrage normal ; ignore les `.partial` ; renomme en base `last_success_file` et `last_complete_file` quand ils désignent un fichier renommé ; est idempotent ; renomme au démarrage suivant après un changement de nom de société.
+- **AC-2** — **Le renommage au démarrage** s'exécute à l'endroit décrit (après le pool, avant la sauvegarde d'avant mise à jour, les migrations et la boucle de fond) sur `auto/`, `pre-import/` et `pre-upgrade/` ; renomme **la seule ancienne forme** ; ne touche jamais un fichier d'un autre jeton ; **n'écrase jamais** (collision : journal, fichier laissé) ; sur échec : journal, fichier laissé, démarrage normal ; ignore les `.partial` ; renomme en base `last_success_file` et `last_complete_file` quand ils désignent un fichier renommé ; est idempotent.
 - **AC-3** — **Une seule forme reconnue**, avec le jeton courant : `nom_reconnu` refuse l'ancienne forme, un autre jeton, un jeton vide, un tiret initial ou final, des capitales, un `.partial` et des chiffres pleine chasse. `plus_grande_sauvegarde` voit la forme unique des trois types.
 - **AC-4** — `appliquer_la_retention` trie par l'instant du nom (R1), ne compte que le jeton courant (R2), respecte R4 et R5 ; elle ne supprime jamais un fichier plus récent qu'un fichier conservé (hors fichiers protégés).
 - **AC-5** — `lister_les_sauvegardes` rend **la plus récente en tête** par l'instant du nom, pour l'automatique et l'avant import ; un nom à date impossible vient en dernier (R4).
 - **AC-6** — **`takenAt`** : `ServerBackupItem` gagne un champ **facultatif** `taken_at: Option<DateTime<Utc>>` (JSON `takenAt`, RFC 3339 UTC), tiré de `instant_du_nom_sauvegarde`, absent d'un nom à date impossible. **Ajout non cassant** : aucun champ retiré, `modifiedAt` reste. Le frontend (`AutoBackupSection.svelte`, `backup-schedule.api.ts`, type TypeScript) **affiche `takenAt`**, avec repli sur `modifiedAt` quand il manque ; le tri suit l'ordre du serveur. `docs/api-external.md` : relire (la page ne documente pas `/admin/backups` ; sinon, rien).
 - **AC-7** — **Manuel d'administration FR** (`docs/manual/fr/admin-manual.tex`), phrases de **25 mots au plus** (à recompter sur le fichier), sans « depuis la version X » ; chaque règle visible s'y écrit (CLAUDE.md, décision du 2026-12-01) :
-  - **l. 2678 (rétention)** : la forme exacte `kesh-auto-<société>-AAAAMMJJTHHMMSSmmmZ` ; **une seule forme est reconnue** ; au démarrage, Kesh **renomme une fois** les anciens noms, et ceux d'une autre société, vers la société actuelle ; un fichier qui ne peut pas être renommé reste tel quel, est ignoré et n'est jamais purgé ; un changement de nom de société prend effet au redémarrage ; le tri et la purge se règlent sur **la date lue dans le nom** ; un fichier dont la date du nom est impossible n'est ni compté ni supprimé ; la promesse « jamais un fichier déposé à la main » **se réécrit** : un nom qui ne suit pas la forme est épargné, un nom qui la suit est une sauvegarde de Kesh et se purge ;
+  - **l. 2678 (rétention)** : la forme exacte `kesh-auto-<société>-AAAAMMJJTHHMMSSmmmZ` ; **une seule forme est reconnue** ; au démarrage, Kesh **renomme une fois** les anciens noms, sans société, vers la société actuelle ; un fichier qui ne peut pas être renommé reste tel quel, est ignoré et n'est jamais purgé ; **après un changement de nom de la société, les anciennes sauvegardes gardent leur nom ; Kesh ne les purge plus : effacez-les à la main** ; le tri et la purge se règlent sur **la date lue dans le nom** ; un fichier dont la date du nom est impossible n'est ni compté ni supprimé ; la promesse « jamais un fichier déposé à la main » **se réécrit** : un nom qui ne suit pas la forme est épargné, un nom qui la suit est une sauvegarde de Kesh et se purge ;
   - **un dossier de sauvegardes par instance** : ne jamais partager `backup/` entre deux instances (R3) ;
   - **liste (l. 2692)** : la sauvegarde la plus récente est en haut ; **la date affichée est celle inscrite dans le nom**, non celle du fichier ;
   - **le mot `installation`** remplace le nom de la société dans le fichier quand la société est illisible, encore « (en cours de configuration) », ou ne laisse **ni lettre de a à z ni chiffre** (79-2a) ;
@@ -119,7 +121,7 @@ afin de ne jamais confondre deux instances, et qu'un changement de nom de socié
 
 Les tests dont le comportement existe déjà sur `origin/main` sont des **gardes de non-régression, vertes d'emblée** : ils sont marqués (G).
 
-1. **Renommage, succès** (`auto_backup.rs`, dossier temporaire) : dans les trois dossiers, des fichiers de l'ancienne forme et d'un autre jeton ; après `renommer_les_sauvegardes`, tous portent le jeton courant, le reste du nom est inchangé, compte `{ renommes: n, 0, 0 }`.
+1. **Renommage, succès** (`auto_backup.rs`, dossier temporaire) : dans les trois dossiers, des fichiers de l'ancienne forme, et un fichier d'un autre jeton ; après `renommer_les_sauvegardes`, ceux de l'ancienne forme portent le jeton courant, le reste du nom est inchangé, compte `{ renommes: n, 0, 0 }` ; **le fichier d'un autre jeton est intact** (nom et contenu).
 2. **Renommage, échec** : un `rename` impossible (dossier en lecture seule, ou fichier source retiré après la liste, via une fonction injectée) : journal, fichier laissé tel quel, autres fichiers renommés, aucune erreur rendue.
 3. **Renommage, collision** : le nom cible existe déjà : jamais écrasé (contenu du cible intact), source intacte, compte `collisions = 1`.
 4. **Idempotence** : deuxième appel, compte nul, dossier identique.
@@ -127,12 +129,12 @@ Les tests dont le comportement existe déjà sur `origin/main` sont des **gardes
 6. **Colonnes en base** (`#[sqlx::test(migrations = "../kesh-db/test-schema")]`, dépôt `kesh-db`) : `last_success_file` et `last_complete_file` renommés à l'ancienne forme → nouvelle forme ; un nom non renommé (échec ou collision) reste ; `version` inchangée.
 7. **Purge par instant, jeu mêlé** (`appliquer_la_retention`) : jetons courants dont `2024-immo` et chiffres seuls, instants entrelacés, `garder = 4` ; chaque instant supprimé est inférieur à chaque instant conservé ; un fichier d'un autre jeton et un fichier de l'ancienne forme sont ignorés et jamais supprimés.
 8. **Protection** : un `last_complete_file` le plus ancien de tous est gardé, **sans remplacement** (on en garde un de plus) ; le surplus se prend parmi les suivants dans l'ordre des instants ; `partial_protege_la_derniere_complete` rejoué (G).
-9. **Liste** (`GET /admin/backups`) : fichiers dont le mtime est l'inverse de l'instant du nom (`File::set_modified`) : ordre = instant du nom décroissant, pour `auto` et `pre-import` ; chaque élément porte `takenAt` ; un nom à date impossible vient en dernier, **sans `takenAt`**, listé, jamais compté ni supprimé, téléchargé sous son nom du disque, réponse 200. Vitest : `takenAt` affiché, repli sur `modifiedAt` quand il manque.
+9. **Liste** (`GET /admin/backups`) : fichiers dont le mtime est l'inverse de l'instant du nom (`File::set_modified`) : ordre = instant du nom décroissant, pour `auto` et `pre-import` ; chaque élément porte `takenAt` ; un nom à date impossible vient en dernier, **sans `takenAt`**, listé, jamais compté ni supprimé. Vitest : `takenAt` affiché, repli sur `modifiedAt` quand il manque.
 10. **Société de l'installation et repli** (R6) : `nom_de_la_societe_de_l_installation` sur une base à deux sociétés rend la première ; table `companies` vide → `installation` ; nom provisoire → `installation` ; **pool fermé** → `Err`, et `jeton_de_l_installation` rend `installation` ; `run_once` et l'écrivain d'avant import écrivent leur sauvegarde avec ce repli ; `sauvegarder_avant_migration` sur un plan *à appliquer* (`#[sqlx::test]`) écrit un nom avec jeton sur le schéma de départ, repli compris, **sans `Refus`**.
 11. **Un seul jeton pour tous les écrivains** : pour une même société, l'export, le téléchargement, `run_once`, l'avant import et l'avant mise à jour portent le même jeton.
 12. **Reconnaissance** (`nom_reconnu`, trois types) : acceptés : jeton de 20 caractères, avec chiffres et tirets, fait de chiffres, `a--b`, versions avec tirets (`0.17.0-rc1`) ; refusés : ancienne forme, jeton vide, tiret initial ou final, capitales, `.partial`, chiffres pleine chasse, jeton de plus de 20 caractères.
 13. **Aller-retour entre l'écriture et la lecture** (M8) : sur le corpus de noms de société de la 79-2a (accents, `ß`, écriture non latine, signe initial, plus de 20 caractères, nom provisoire, `None`) et pour chacun des trois écrivains : l'expression accepte le nom écrit et `instant_du_nom_sauvegarde(nom) == Some(now)` (pour l'automatique et l'avant import), équivalent de `nom_a_la_milliseconde_et_conforme` pour la forme unique.
-14. **Changement de nom de société**, en E2E : `run_once`, renommage de la société, `run_once` : les anciens restent ignorés ; **redémarrage simulé** (`renommer_les_sauvegardes` avec le nouveau jeton) : tous portent le nouveau jeton, la rétention compte l'ensemble.
+14. **Changement de nom de société**, en E2E : `run_once`, renommage de la société, `run_once` ; **redémarrage simulé** (`renommer_les_sauvegardes` avec le nouveau jeton) : les sauvegardes de l'ancien nom restent **intactes et ignorées** (ni listées, ni comptées, ni supprimées par la rétention), celles du nouveau jeton sont comptées seules.
 15. **Téléchargement** (79-2a étendu) : automatique et d'avant import, forme unique → `kesh-installation-<société>-<date>-<HHMM>-<type>`, heure de Zurich tirée du nom ; l'audit garde le nom du disque.
 16. **Seuil d'espace** : `plus_grande_sauvegarde` voit la forme unique des trois types (G sur le seuil existant, rejoué avec les nouveaux noms).
 
@@ -146,6 +148,7 @@ Les tests dont le comportement existe déjà sur `origin/main` sont des **gardes
 - MUT-6 : ne pas renommer `last_complete_file` en base, ou toucher `version` : le test 6 rouge.
 - MUT-7 : renommer deux fois (compte non nul au second appel, ou nom doublé de jeton) : le test 4 rouge.
 - MUT-8 : compter ou supprimer un nom à date impossible : le test 9 rouge.
+- MUT-19 : le renommeur renomme un fichier d'un autre jeton : le test 1 rouge.
 - MUT-9 : normaliser le nom protégé, ou remplacer un fichier protégé par un plus récent : le test 8 rouge.
 - MUT-10 : accepter un jeton vide, un tiret initial, ou l'ancienne forme, dans `nom_reconnu` : le test 12 rouge.
 - MUT-11 : lire l'instant d'une forme avec société comme celui de l'ancienne (décalage de lecture) : les tests 7, 13 et 15 rouges.
@@ -161,7 +164,7 @@ Les tests dont le comportement existe déjà sur `origin/main` sont des **gardes
 
 - **Manuel** : AC-7. **`docs/api-external.md`** : à relire (AC-6).
 - **Captures** : la liste *Sauvegardes sur le serveur* (nouveaux noms, `takenAt` affiché, la plus récente en haut), sur une base de démonstration, thème clair, dans `kesh-gate-logs/`, jointes au Dev Agent Record et au prompt de la revue de code.
-- **Notes de version** : « Au démarrage, Kesh renomme une fois les anciennes sauvegardes automatiques, d'avant import et d'avant mise à jour : elles portent désormais le nom de la société. La liste affiche la date inscrite dans le nom ; la purge se règle sur cette date. Gardez **un dossier de sauvegardes par instance**. Un fichier qui ne peut pas être renommé reste tel quel et n'est jamais purgé. »
+- **Notes de version** : « Au démarrage, Kesh renomme une fois les anciennes sauvegardes automatiques, d'avant import et d'avant mise à jour : elles portent désormais le nom de la société. La liste affiche la date inscrite dans le nom ; la purge se règle sur cette date. Gardez **un dossier de sauvegardes par instance**. Un fichier qui ne peut pas être renommé reste tel quel et n'est jamais purgé. Après un changement de nom de la société, les anciennes sauvegardes gardent leur nom ; Kesh ne les purge plus : effacez-les à la main. »
 
 ## Fichiers touchés
 
@@ -171,25 +174,8 @@ Les tests dont le comportement existe déjà sur `origin/main` sont des **gardes
 
 Le nom téléchargé et le nom de l'export manuel (79-2a), hormis l'alignement sur la société de l'installation. Une purge automatique des sauvegardes d'avant import et d'avant mise à jour (aucune n'existe). Le retrait de l'ancienne forme : sans objet (le renommeur reste, #1859 à fermer).
 
-## Questions au Project Lead
-
-- **Q1** : renommer aussi les fichiers d'un autre jeton (recommandé, § *Le renommage au démarrage*) ou seulement l'ancienne forme.
-
 ## Change Log
 
 - 2026-12-03 : fiche issue du découpage de la 79-2 (décision du Project Lead du 2026-12-03 au soir), à partir du complément P3 « Q3 révisée » et de la fiche mère.
 - 2026-12-04 : P1 (Opus) 0/0/8/9 ; refonte selon la décision du Project Lead du 2026-12-04 (renommage unique au démarrage, forme unique, `takenAt`). Retirés comme sans objet : M1 (délai de six mois), M3 (R4 : un nom de la forme et d'un autre jeton n'est plus purgé tel quel, la promesse du manuel tient), M5 (le tri alphabétique ne compte plus plusieurs jetons), R7 (reconnaissance permanente des deux formes), la transition. Gardés : M2 (société de l'installation par requête brute partagée), M4 (surplus sans remplacement, R5), M6 (repli testé, test 10), M7 (recette, AC-8), M8 (test 13), L2 à L9. Ajoutés par la refonte : le renommeur et ses tests 1 à 6, `takenAt` (frontend entre dans les modules), Q1. Passe P1 suivante complète, par un modèle autre qu'Opus.
-
-## Décision du Project Lead du 2026-12-04 : renommage unique au démarrage
-
-La décision est reprise en tête de fiche (§ *Décisions du Project Lead*) et appliquée dans toute la fiche.
-
-## Décision du Project Lead du 2026-12-04 : changement de nom de la société (Q1)
-
-Cette décision applique la règle « les cas rares s'écrivent, ils ne se codent pas ».
-- Le démarrage ne renomme **que l'ancienne forme, sans société**.
-- Il n'y a **aucun renommage quand le nom de la société change**. Les sauvegardes qui portent l'ancien nom de la société sont ignorées et ne sont jamais purgées.
-- Le manuel d'administration le dit en une phrase : « Après un changement de nom de la société, les anciennes sauvegardes gardent leur nom ; Kesh ne les purge plus : effacez-les à la main. »
-- Un fichier qui porte un autre jeton n'est jamais touché. La promesse « jamais un fichier déposé à la main » tient sans exception.
-
-Retirer de la fiche tout renommage d'un autre jeton, avec ses tests et ses mutations. La Q1 est tranchée.
+- 2026-12-04 : Q1 tranchée ; règle des cas rares appliquée. Retirés : le renommage d'un fichier d'un autre jeton (démarrage et changement de nom de société), la Q1 ouverte et sa recommandation, le tri à instant égal par le nom (devenu angle mort déclaré), le téléchargement d'un nom à date impossible (test 9, relève de la 79-2a), le « redémarrage renomme tout » du test 14 (devenu : l'ancien nom reste intact et ignoré). Ajoutés : la phrase du manuel sur le changement de nom (AC-7, notes de version), le test d'intégrité d'un autre jeton (test 1) et MUT-19. Gardés : purge sans suppression d'une plus récente, démarrage jamais bloqué, absence d'écrasement, renommage des colonnes `last_*_file`. Tests 1 à 16 inchangés en numérotation (aucun retiré, deux réécrits) ; mutations MUT-1 à MUT-18 inchangées, MUT-19 ajoutée. Passe P1 suivante complète, par un modèle autre qu'Opus.
