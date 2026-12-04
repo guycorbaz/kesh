@@ -115,9 +115,9 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
 5. Ouvrez `http://localhost` dans votre navigateur. L'écran `/setup` crée l'administrateur.
 
-Depuis un autre ordinateur en HTTP simple, la connexion échoue tant que le cookie de session exige HTTPS : posez `KESH_COOKIE_SECURE=false` dans `.env` (section « Déploiement LAN HTTP-only » du manuel d'administration), ou placez Kesh derrière un mandataire inverse HTTPS.
+Depuis un autre ordinateur en HTTP simple, la connexion échoue tant que le cookie de session exige HTTPS : posez `KESH_COOKIE_SECURE=false` dans `.env` (section « Déploiement LAN HTTP-only » du manuel d'administration), ou placez Kesh derrière un reverse proxy HTTPS.
 
-Le [manuel d'administration](docs/manual/fr/admin-manual.pdf) donne le détail : HTTPS derrière un mandataire inverse, NAS, sauvegardes, mises à jour.
+Le [manuel d'administration](docs/manual/fr/admin-manual.pdf) donne le détail : HTTPS derrière un reverse proxy, NAS, sauvegardes, mises à jour.
 
 L'installation directe est possible depuis les sources, mais elle n'est pas encore documentée.
 
