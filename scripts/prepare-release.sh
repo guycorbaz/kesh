@@ -346,7 +346,7 @@ else
 fi
 echo
 echo "Étapes restantes (manuelles) :"
-echo "  1. Vérifier le README (« Ce que fait Kesh » et les captures) pour v$NEW_VERSION"
+echo "  1. Vérifier le README (« Ce que fait Kesh », les captures et les deux URL d'installation au tag v$NEW_VERSION)"
 echo "  2. git add -A && git commit -m \"chore(release): prepare v$NEW_VERSION — bump + CHANGELOG date\""
 echo "  3. git push (PR + merge sur main)"
 echo "  4. git tag v$NEW_VERSION + git push --tags → déclenche release.yml"

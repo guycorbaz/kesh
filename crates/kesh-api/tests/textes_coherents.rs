@@ -3951,7 +3951,9 @@ fn la_vitrine_du_readme() {
             Err(e) => erreurs.push(format!("(c) {nom} : {e}")),
         }
     }
-    let feuille = Regex::new(r"(?im)^#+\s*feuille de route|\(#feuille-de-route\)").unwrap();
+    let feuille =
+        Regex::new(r"(?im)^#+\s*(feuille de route|roadmap)|\(#(feuille-de-route|roadmap)\)")
+            .unwrap();
     if feuille.is_match(&readme) {
         erreurs.push("(d) le README a encore une « Feuille de route »".into());
     }

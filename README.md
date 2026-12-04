@@ -76,6 +76,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 
 Kesh accueille plusieurs utilisateurs, avec trois rôles : Administrateur, Comptable et Consultation.
 Son interface existe en français, en allemand, en italien et en anglais ; chaque installation en emploie une.
+Les traductions allemande, italienne et anglaise n'ont pas encore été relues par des locuteurs natifs, et quelques messages du serveur restent en français.
 Les manuels sont en français.
 
 ## En images
@@ -102,18 +103,19 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
    curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0/.env.example -o .env
    ```
 
-2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET` et les deux mots de passe MariaDB.
+2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET`, puis décommentez et remplissez les deux mots de passe MariaDB.
    Générez chacun par `openssl rand -hex 32`.
-3. Démarrez Kesh :
+3. Dans `docker-compose.yml`, remplacez `latest` par le numéro de version de la release, sans le `v` du tag (`gcorbaz/kesh:X.Y.Z`).
+   Vous choisissez ainsi le moment des mises à jour, et vous faites votre sauvegarde avant.
+4. Démarrez Kesh :
 
    ```bash
    docker compose up -d
    ```
 
-4. Ouvrez Kesh dans votre navigateur. L'écran `/setup` crée l'administrateur.
+5. Ouvrez `http://localhost` dans votre navigateur. L'écran `/setup` crée l'administrateur.
 
-Dans `docker-compose.yml`, remplacez `latest` par le numéro de version de la release, sans le `v` du tag (`gcorbaz/kesh:X.Y.Z`).
-Vous choisissez ainsi le moment des mises à jour, et vous faites votre sauvegarde avant.
+Depuis un autre ordinateur en HTTP simple, la connexion échoue tant que le cookie de session exige HTTPS : lisez d'abord la partie HTTPS du manuel d'administration.
 
 Le [manuel d'administration](docs/manual/fr/admin-manual.pdf) donne le détail : HTTPS derrière un mandataire inverse, NAS, sauvegardes, mises à jour.
 
