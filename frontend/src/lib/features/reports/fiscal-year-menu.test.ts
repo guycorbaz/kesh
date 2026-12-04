@@ -115,12 +115,16 @@ describe('enTetePeriode (AC-17)', () => {
 			args: { name: 'Compta TVA', from: '01.07.2026', to: '30.06.2027' },
 		});
 	});
-	it('partie d’un exercice : années, ou nom saisi entre guillemets', () => {
+	it('partie d’un exercice : années, ou nom saisi par sa propre clé (Story 74-5, #1718 : guillemets de la langue)', () => {
 		expect(enTetePeriode('2026-01-01', '2026-03-31', FYS, liste)).toEqual({
 			key: 'reports-nav-heading-part',
 			args: { fiscalYear: '2025/2026', from: '01.01.2026', to: '31.03.2026' },
 		});
-		expect(enTetePeriode('2026-08-01', '2026-08-31', FYS, liste).args).toMatchObject({ fiscalYear: '« Compta TVA »' });
+		// Mutation : la branche « nom saisi » rendue avec `reports-nav-heading-part` → rouge.
+		expect(enTetePeriode('2026-08-01', '2026-08-31', FYS, liste)).toEqual({
+			key: 'reports-nav-heading-part-named',
+			args: { name: 'Compta TVA', from: '01.08.2026', to: '31.08.2026' },
+		});
 	});
 	it('plusieurs exercices : la liste par Intl.ListFormat (trois exercices)', () => {
 		expect(enTetePeriode('2025-01-01', '2026-12-31', FYS, liste)).toEqual({

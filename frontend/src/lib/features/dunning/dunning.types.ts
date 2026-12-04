@@ -35,14 +35,27 @@ export interface UpdateDunningLevelPayload {
 export interface DunningSettingsResponse {
 	/** Jours de grâce après l'échéance avant le 1er rappel. */
 	gracePeriodDays: number;
+	/**
+	 * Story 67-1b (#401, D2) — le compte de produit des frais de rappel encaissés ;
+	 * `null` = aucun compte désigné (un paiement qui porte des frais est alors refusé,
+	 * `DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`).
+	 */
+	feeIncomeAccountId: number | null;
 	/** Horodatage du seed initial (null = jamais seedé). */
 	seededAt: string | null;
 	/** Verrou optimiste. */
 	version: number;
 }
 
-/** Payload de modification des réglages (période de grâce). */
+/**
+ * Payload de modification des réglages (période de grâce, compte des frais).
+ *
+ * ⚠️ Story 67-1b (AC 2) : `feeIncomeAccountId` est **absent = inchangé**, `null` =
+ * désignation effacée (double option du serveur). Ne l'envoyer que quand
+ * l'utilisateur enregistre le compte : enregistrer la grâce ne doit jamais l'effacer.
+ */
 export interface UpdateDunningSettingsRequest {
 	gracePeriodDays: number;
+	feeIncomeAccountId?: number | null;
 	version: number;
 }

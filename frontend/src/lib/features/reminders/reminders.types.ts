@@ -54,6 +54,14 @@ export interface ReminderPreviewResponse {
 	 */
 	amountDue: string;
 	fees: string;
+	/**
+	 * Story 67-1b (#401) — les frais du niveau (borne du champ « frais » d'un rappel
+	 * unitaire) et les frais retenus pour cet aperçu (`feeAmount` demandé, sinon ceux
+	 * du niveau). `fees` vaut alors les frais non encaissés **après** l'envoi : ceux
+	 * que porte la QR.
+	 */
+	levelFee?: string;
+	feeAmount?: string;
 }
 
 // --- Envoi unitaire (POST /api/v1/invoices/{id}/reminders/send) ---
@@ -66,6 +74,11 @@ export interface SendReminderRequest {
 	/** Montants de l'aperçu (Story 25-4-b2) — cf. `ReminderPreviewResponse`. */
 	expectedAmountDue?: string;
 	expectedFees?: string;
+	/**
+	 * Story 67-1b (#401) — les frais de ce rappel, de 0 aux frais du niveau ; absent :
+	 * les frais du niveau. Les `expected*` sont ceux de l'aperçu rendu à CE `feeAmount`.
+	 */
+	feeAmount?: string;
 }
 
 /** Un rappel enregistré (réponse d'envoi unitaire / manuel, 201). */
@@ -155,4 +168,9 @@ export interface ManualReminderRequest {
 	levelNumber: number;
 	sentAt: string;
 	note: string | null;
+	/**
+	 * Story 67-1b (#401) — les frais de ce rappel, de 0 aux frais du niveau ; absent :
+	 * les frais du niveau (le dialogue ne l'omet que s'il ne connaît pas ces frais).
+	 */
+	feeAmount?: string;
 }

@@ -239,7 +239,7 @@ cd /opt/kesh
 Télécharger le fichier de référence depuis le dépôt officiel, \textbf{au tag de la version que décrit ce manuel} (\texttt{v\keshVersion}) --- non à la branche \texttt{main}, qui peut être en avance sur l'image publiée ; pour une autre version, remplacez le tag dans l'adresse :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1/docker-compose.yml \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0/docker-compose.yml \
     -o docker-compose.yml
 \end{lstlisting}
 
@@ -250,7 +250,7 @@ Ce fichier désigne l'image publiée \texttt{gcorbaz/kesh:latest} : \keshcommand
 Copier le fichier d'exemple et l'adapter :
 
 \begin{lstlisting}[language=bash]
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1/.env.example \
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0/.env.example \
     -o .env
 \end{lstlisting}
 
@@ -586,7 +586,7 @@ Télécharger le \keshpath{docker-compose.yml} canonique depuis le dépôt Kesh,
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 
@@ -1582,8 +1582,11 @@ contact, sinon celle de l'instance).
           est refus\'ee \`a l'enregistrement avec un message explicite.
     \item \textbf{Variables propres aux rappels} :
           \texttt{\{reminderLevel\}} (niveau), \texttt{\{reminderFee\}}
-          (frais du seul niveau envoy\'e), \texttt{\{totalDue\}} (\textbf{reste
-          d\^u} de la facture \textbf{plus} les frais de rappel cumul\'es),
+          (frais du seul rappel envoy\'e), \texttt{\{totalDue\}} (\textbf{reste
+          d\^u} de la facture \textbf{plus} les frais de rappel cumul\'es
+          \textbf{non encaiss\'es} d'un niveau \`a l'autre, ceux de ce rappel
+          compris, qui remplacent ceux du rappel pr\'ec\'edent de son niveau~:
+          c'est le montant de sa QR),
           \texttt{\{daysOverdue\}} (jours de retard) et \texttt{\{feeNotice\}}
           (phrase disant les frais compris dans \texttt{\{totalDue\}},
           pr\'ec\'ed\'ee d'une espace, \textbf{vide} sans frais) ;
@@ -1614,6 +1617,12 @@ Chaque \textbf{niveau} définit un \textbf{délai} (en jours après l'échéance
     \item \textbf{Modèles par niveau} : la page \emph{Modèles d'e-mail} gère plusieurs types (envoi de facture, rappel) ; pour les rappels, un sélecteur de niveau permet de personnaliser objet et corps. La résolution se fait en cascade : modèle du niveau N → modèle générique → défaut fourni.
 \end{itemize}
 
+\subsubsection{Compte de produit des frais de rappel}
+
+Depuis la version~0.23.0, les frais de rappel sont comptabilisés \textbf{à l'encaissement seulement}~: la part d'un paiement qui dépasse le reste dû d'une facture, jusqu'aux frais non encaissés, est portée à un \textbf{compte de produit des frais de rappel}, que l'administrateur désigne une fois dans \emph{Administration → Paramètres → Rappels débiteurs → Gérer}, section \emph{Compte de produit des frais de rappel}. Le sélecteur ne propose que les comptes que Kesh accepte~: \textbf{de produit, actifs, imputables, en CHF}, différents du compte de créance~; un autre compte est refusé avec un message. Le champ vide efface la désignation. Enregistrer la période de grâce ne touche pas au compte désigné. Un compte désigné ne s'archive pas sans confirmation et ne passe pas en devise. Le manuel utilisateur décrit l'encaissement (\emph{Les frais de rappel dans les livres}).
+
+Sans compte désigné --- ou avec un compte devenu inutilisable (inactif, non imputable, hors des produits, en devise) ---, un paiement qui porte des frais est \textbf{refusé}. L'écran des réglages le signale~: tant qu'un niveau \textbf{enregistré} porte des frais et qu'aucun compte utilisable n'est désigné, un \textbf{avertissement} dit que les paiements qui comprennent des frais seront refusés. Il ne bloque rien, et disparaît dès qu'un compte est désigné, ou que tous les niveaux sont à 0.00. Les niveaux fournis d'origine portent des frais~: l'avertissement apparaît donc sur toute installation jusqu'à la désignation du compte.
+
 \subsubsection{Période de grâce}
 
 La \textbf{période de grâce} (en jours) diffère le premier rappel après l'échéance, pour absorber les délais postaux et bancaires. Un \textbf{échéancier prévisionnel} affiché en direct montre à quelle date chaque niveau serait proposé (« 1er rappel proposé 15 j après l'échéance, 2e à 25 j… »). Comme le délai, elle va jusqu'à 1825 jours (5 ans), plafond technique et non délai légal de prescription~; un champ vidé est refusé. Une valeur déjà enregistrée au-delà de 1825 jours doit être ramenée sous la borne pour que les réglages s'enregistrent.
@@ -1623,7 +1632,7 @@ Les \textbf{frais de rappel} exigent une \textbf{base contractuelle} : ils ne so
 \end{keshwarning}
 
 \begin{keshnote}
-Les frais de rappel sont \textbf{affichés mais non comptabilisés} (produit accessoire, issue \#401) et \textbf{ne figurent pas sur la QR-facture} du rappel : depuis la version \textbf{0.12.1}, celle-ci demande le \textbf{reste dû} de la facture (son total TTC diminué des règlements partiels), jamais augmenté des frais. Les frais apparaissent dans le courrier de rappel, sur une ligne à part du rappel PDF et dans l'historique, à titre de créance accessoire.
+Depuis la version~0.23.0, les frais de rappel sont \textbf{comptabilisés à l'encaissement} (rien à l'envoi) et la \textbf{QR-facture du rappel les comprend}~: elle demande le \textbf{reste dû} de la facture (son total TTC diminué des règlements partiels) \textbf{plus} les frais non encaissés, cumulés d'un niveau à l'autre. Ils apparaissent aussi dans le courrier de rappel, sur la ligne des frais du rappel PDF (qui les dit compris dans le bulletin) et dans l'historique. Leur montant reste configurable par niveau, ci-dessus, et par rappel unitaire (champ «~Frais de ce rappel~»). Un client qui ne paie que la facture la solde, et ses frais ne sont jamais comptabilisés.
 \end{keshnote}
 
 \subsection{J'ai oublié mon mot de passe administrateur (recovery break-glass)}
@@ -2060,7 +2069,7 @@ Les exports ne doivent pas rester dans le dossier de téléchargements : Synolog
 \Needspace{15\baselineskip}
     \item \textbf{Compose et \keshpath{.env.example} au tag de la version relevée, et variables qu'il lit.} Remplacez \texttt{0.15.0} par la version relevée. Les exemples de cette sous-section portent \texttt{0.15.0}, la version de ce manuel ; une production qui satisfait le prérequis porte \textbf{0.15.0 ou plus} : à une version suivante, l'exemple recopié tel quel donnerait une copie qui n'est pas celle de la production. Le contrôle~9 arrête une \textbf{image} d'une autre version ; le tag de \keshcommand{DEPOT}, lui, n'est contrôlé par rien : remplacez les deux.
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
 curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
 grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \
@@ -2379,7 +2388,7 @@ Les deux scripts sont des fichiers du dépôt Kesh, \keshpath{scripts/synology/k
 
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.23.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.0
 curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
 curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
 chmod 700 kesh-dump.sh kesh-restore.sh
@@ -2873,6 +2882,17 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 \end{itemize}
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
+
+\subsubsection{Passer à la 0.24.0}\label{sec:maj-0-24-0}
+\sloppy
+
+\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.24.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la 0.23.1. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.24.0 se pose sur la 0.23.1 (\S\ref{sec:maj-0-23-1}) sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour}) ; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre.
+
+\paragraph{La migration des frais de rappel.} La 0.24.0 porte \textbf{une migration} (100 au total), de structure seule~: \texttt{20261130000001\_dunning\allowbreak\_fee\allowbreak\_collection} ajoute deux colonnes~: le compte de produit des frais de rappel aux réglages des rappels (facultatif, vide sur chaque installation existante) et la part de frais de chaque règlement de facture (\texttt{0.00} sur chaque règlement existant). \textbf{Aucune valeur existante n'est réécrite}, et la migration ne relève pas \texttt{kesh\_version\_min\_required}. Après la mise à jour, désignez le \textbf{compte de produit des frais de rappel} (\S\ref{sec:dunning-settings-admin})~: sans lui, un paiement qui comprend des frais de rappel est refusé. Le retour à la 0.23.1 passe par la sauvegarde d'avant la mise à jour, l'image 0.23.1 ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente})~; elle refuse aussi une sauvegarde prise après la mise à jour, dont elle ne connaît pas les colonnes neuves. \textbf{Tout ce qui a été saisi depuis la mise à jour est alors perdu.}
+
+\paragraph{Pour les intégrations.} La 0.24.0 corrige plusieurs comportements contraires au contrat documenté, sous \texttt{/api/v1}~: un appel accepté jusqu'ici peut être refusé. \textbf{(1)} La réconciliation générique refuse un compte bancaire de prestataire (PayPal, Wise, Stripe)~: \texttt{409 BANK\_ACCOUNT\_IS\_PROVIDER}, ou ce code dans \texttt{failed[]} de \texttt{POST /api/v1/reconciliation/accept}. \textbf{(2)} La réception d'un versement de prestataire déjà comptabilisée n'est plus écrite une seconde fois~: \texttt{409 RECONCILIATION\_ALREADY\_POSTED\_BY\_PROVIDER}, ou ce code dans \texttt{failed[]}~; le remède est le rattachement. \textbf{(3)} Une ligne de facture fournisseur dont le taux de TVA porte plus de deux décimales est refusée (\texttt{400 VALIDATION\_ERROR}) au lieu d'être arrondie. \textbf{(4)} Un rappel manuel daté d'avant le dernier rappel de son niveau est refusé (\texttt{422 REMINDER\_SENT\_BEFORE\_LAST}). \textbf{(5)} La QR d'un rappel porte le reste dû plus les frais de rappel non encaissés, et un paiement de ce montant exact est proposé au rapprochement. Les ajouts ne changent rien pour un client existant~: \texttt{GET /api/v1/accounts/\{id\}/summary}, \texttt{alreadyBooked.providerPostedCount}, les champs des frais de rappel (\texttt{feeAmount}, \texttt{unpaidReminderFees}, \texttt{feeIncomeAccountId}\ldots). Le détail est dans \texttt{docs/api-external.md}.
+
+\fussy
 
 \subsubsection{Passer à la 0.23.1}\label{sec:maj-0-23-1}
 \sloppy
@@ -3993,7 +4013,7 @@ Depuis la 0.16.0, le serveur MCP de Kesh (\keshpath{/mcp}) sert à un agent des 
 \texttt{kesh\_ecriture} & \texttt{books:read} & une écriture, et la facture fournisseur dont elle est l'achat ou le règlement \\
 \texttt{kesh\_grand\_livre} & \texttt{books:read} & le grand livre d'un compte sur une période ; pour un compte en devise, les montants, soldes et cours dans sa devise (\texttt{null} pour un compte en CHF) \\
 \texttt{kesh\_balance} & \texttt{books:read} & la balance d'un exercice, par tranches, avec ses totaux (en CHF) ; colonnes en devise d'un compte en devise ; par groupes de comptes sur demande, comme le bilan (la tranche porte alors sur les lignes groupées ; un groupe qui mêle comptes débiteurs et créditeurs à montant non nul est dissous) \\
-\texttt{kesh\_bilan} & \texttt{books:read} & le bilan d'un exercice ; devise et solde en devise d'un compte en devise ; par groupes de comptes sur demande, comme à l'écran (niveau de détail, groupes ouverts ou fermés, place des sous-totaux : refusé au-delà d'environ 60 lignes groupées, choisir alors un niveau plus bas) ; le solde de sens inverse d'un compte à miroir paraît sous son compte miroir (soldes réels : \texttt{kesh\_balance}) \\
+\texttt{kesh\_bilan} & \texttt{books:read} & le bilan d'un exercice ; devise et solde en devise d'un compte en devise ; par groupes de comptes sur demande, comme à l'écran (niveau de détail, groupes ouverts ou fermés, place des sous-totaux : refusé au-delà d'environ 60 lignes groupées, choisir alors un niveau plus bas) ; le solde de sens inverse d'un compte à miroir paraît sous son compte miroir (soldes réels : \texttt{kesh\_balance}) ; \texttt{totalFondsPropres} est le total des seuls comptes de fonds propres, comme les sous-totaux de leurs groupes : le total des fonds propres y ajoute \texttt{report} et \texttt{resultat} \\
 \texttt{kesh\_compte\_de\_resultat} & \texttt{books:read} & le compte de résultat d'un exercice ; devise et solde en devise d'un compte en devise ; par groupes de comptes sur demande, comme le bilan ; le solde de sens inverse d'un compte à miroir paraît sous son compte miroir (soldes réels : \texttt{kesh\_balance}) \\
 \texttt{kesh\_postes\_ouverts} & \texttt{books:read} & les postes ouverts d'un compte lettrable, en CHF même sur un compte en devise \\
 \texttt{kesh\_factures} & \texttt{invoices:read} & les factures clientes, filtrées et paginées \\

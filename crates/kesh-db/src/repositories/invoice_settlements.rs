@@ -15,7 +15,7 @@ use sqlx::MySqlPool;
 
 /// Colonnes de la table, dans l'ordre attendu par `FromRow`. Centralisées :
 /// une colonne ajoutée sans passer par ici casse la compilation, pas le runtime.
-const COLUMNS: &str = "id, company_id, invoice_id, journal_entry_id, amount, settled_on, \
+const COLUMNS: &str = "id, company_id, invoice_id, journal_entry_id, amount, fee_amount, settled_on, \
      settlement_type, settlement_bank_account_id, settlement_account_id, \
      write_off_nature, write_off_vat, journal_entry_line_id, created_at";
 
@@ -154,6 +154,13 @@ pub enum PaymentAgainstDue {
     /// `paid − raw_due` passe en troisième ligne, sur le compte de différences
     /// d'arrondi.
     SettlesWithRounding { raw_due: Decimal },
+    /// Règlement **avec frais de rappel** (Story 67-1a, règle 3) : le paiement
+    /// dépasse le reste dû, l'excédent sur le reste **arrondi** (`fee`, au plus les
+    /// frais non annulés) va au produit. Le règlement s'enregistre au **brut**
+    /// (`settled`) — le reste dû tombe à zéro exactement — et l'éventuel écart
+    /// d'arrondi `arrondi − brut` passe sur le compte de différences d'arrondi :
+    /// l'écriture porte alors quatre lignes (règle 4).
+    SettlesWithFees { settled: Decimal, fee: Decimal },
     /// Trop-perçu : refusé, jamais écrit.
     Overpayment,
 }
@@ -162,8 +169,17 @@ pub enum PaymentAgainstDue {
 ///
 /// 1. `paid == arrondi` et `arrondi != brut` → [`PaymentAgainstDue::SettlesWithRounding`],
 ///    y compris quand l'arrondi est **inférieur** au brut (10.00 sur 10.004) ;
-/// 2. `paid > brut` → [`PaymentAgainstDue::Overpayment`] ;
+/// 2. `paid > brut` : **avec frais** (`fees` > 0, reste arrondi > 0) et
+///    `arrondi < paid ≤ arrondi + fees` → [`PaymentAgainstDue::SettlesWithFees`]
+///    (Story 67-1a, règle 3 : excédent = `paid − arrondi`, au produit) ; sinon
+///    [`PaymentAgainstDue::Overpayment`] ;
 /// 3. sinon → [`PaymentAgainstDue::Ordinary`].
+///
+/// `fees` : les frais de rappel **non annulés cumulés, tous niveaux** (un niveau
+/// ré-émis compte une fois, `invoice_reminders::sum_fees_deduped`). `0` quand la
+/// facture n'a aucun rappel : le comportement d'avant la story. Un paiement
+/// `paid ≤ brut` reste un paiement ordinaire même quand des frais sont dus : il
+/// s'impute d'abord sur la facture (D9).
 ///
 /// ⛔ **Les deux bornes.** Comparer à l'arrondi seul laissait un paiement
 /// **strictement entre** le brut et l'arrondi (10.008 sur 10.0050) passer en
@@ -176,12 +192,26 @@ pub enum PaymentAgainstDue {
 /// Réciproque : [`least_due_without_overpayment`] — la proposition de la
 /// réconciliation ne charge que les factures que cette fonction ne classe pas
 /// en trop-perçu (#665).
-pub fn classify_payment(paid: Decimal, raw_due: Decimal) -> PaymentAgainstDue {
+pub fn classify_payment(paid: Decimal, raw_due: Decimal, fees: Decimal) -> PaymentAgainstDue {
     let rounded = amount_due_to_centime(raw_due);
     if paid == rounded && rounded != raw_due {
         PaymentAgainstDue::SettlesWithRounding { raw_due }
     } else if paid > raw_due {
-        PaymentAgainstDue::Overpayment
+        // Règle 3 : l'excédent sur le reste ARRONDI, borné par les frais. Un reste
+        // arrondi nul (facture soldée, reste sous le demi-centime) n'a rien à
+        // régler : pas de règlement de frais seuls (`amount > 0`, CHECK).
+        if fees > Decimal::ZERO
+            && rounded > Decimal::ZERO
+            && paid > rounded
+            && paid - rounded <= fees
+        {
+            PaymentAgainstDue::SettlesWithFees {
+                settled: raw_due,
+                fee: paid - rounded,
+            }
+        } else {
+            PaymentAgainstDue::Overpayment
+        }
     } else {
         PaymentAgainstDue::Ordinary
     }
@@ -191,7 +221,7 @@ pub fn classify_payment(paid: Decimal, raw_due: Decimal) -> PaymentAgainstDue {
 /// quatre décimales et son arrondi au centime qui ne fait pas un trop-perçu.
 /// `Decimal::from_parts` parce qu'elle est `const` (`Decimal::new` ne l'est
 /// pas, et `dec!` n'est disponible qu'en test).
-const HALF_CENTIME: Decimal = Decimal::from_parts(5, 0, 0, false, 3);
+pub const HALF_CENTIME: Decimal = Decimal::from_parts(5, 0, 0, false, 3);
 
 /// Le plus petit reste dû **brut** contre lequel un paiement `paid` n'est
 /// **pas** un trop-perçu : `paid − 0.005` (Story 29-6, #665).
@@ -222,6 +252,14 @@ pub fn least_due_without_overpayment(paid: Decimal) -> Decimal {
     paid - HALF_CENTIME
 }
 
+/// La part de **frais de rappel** d'un règlement : le compte de produit qui la
+/// reçoit et son montant, strictement positif (Story 67-1a, D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FeeLine {
+    pub account_id: i64,
+    pub amount: Decimal,
+}
+
 /// Les lignes de l'écriture d'un règlement (AC 3) : débit de la contrepartie du
 /// montant **payé**, crédit de la créance du montant **réglé**, et — s'ils
 /// diffèrent — l'écart sur `rounding_account_id` : au **crédit** si le paiement
@@ -234,12 +272,17 @@ pub fn least_due_without_overpayment(paid: Decimal) -> Decimal {
 /// Si le compte d'arrondi est aussi la contrepartie (compte interne choisi au
 /// règlement), l'écriture porte deux lignes sur le même compte : équilibrée,
 /// comptablement exacte, laissée telle quelle (revue P1 de la 25-4-c3-b).
+///
+/// Story 67-1a : un règlement **avec frais** ajoute au crédit la part de frais sur
+/// son compte de produit (`fee`), entre la créance et l'écart d'arrondi ; l'écart
+/// est alors `payé − réglé − frais`. Sans frais, l'écriture est celle d'avant.
 pub fn settlement_journal_lines(
     counterparty_account_id: i64,
     receivable_account_id: i64,
     paid: Decimal,
     settled: Decimal,
     rounding_account_id: Option<i64>,
+    fee: Option<FeeLine>,
 ) -> Result<Vec<NewJournalEntryLine>, DbError> {
     let mut lines = vec![
         NewJournalEntryLine {
@@ -258,7 +301,24 @@ pub fn settlement_journal_lines(
             foreign: None,
         },
     ];
-    let gap = paid - settled;
+    let mut fee_amount = Decimal::ZERO;
+    if let Some(fee) = fee {
+        if fee.amount <= Decimal::ZERO {
+            return Err(DbError::Invariant(format!(
+                "règlement : la part de frais ({}) n'est pas positive",
+                fee.amount
+            )));
+        }
+        fee_amount = fee.amount;
+        lines.push(NewJournalEntryLine {
+            account_id: fee.account_id,
+            debit: Decimal::ZERO,
+            credit: fee.amount,
+            project_id: None,
+            foreign: None,
+        });
+    }
+    let gap = paid - settled - fee_amount;
     if !gap.is_zero() {
         let account_id = rounding_account_id.ok_or_else(|| {
             DbError::Invariant("écart d'arrondi sans compte de différences d'arrondi".into())
@@ -460,15 +520,16 @@ pub async fn create_in_tx(
     };
     let id: u64 = sqlx::query(
         "INSERT INTO invoice_settlements \
-         (company_id, invoice_id, journal_entry_id, amount, settled_on, \
+         (company_id, invoice_id, journal_entry_id, amount, fee_amount, settled_on, \
           settlement_type, settlement_bank_account_id, settlement_account_id, \
           write_off_nature, write_off_vat, journal_entry_line_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(new.invoice_id)
     .bind(new.journal_entry_id)
     .bind(new.amount)
+    .bind(new.fee_amount)
     .bind(new.settled_on)
     .bind(new.kind.type_str())
     .bind(bank_account_id)
@@ -565,6 +626,28 @@ where
     sqlx::query_scalar::<_, Decimal>(&format!(
         "SELECT {INVOICE_SETTLED_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
     ))
+    .bind(invoice_id)
+    .fetch_one(executor)
+    .await
+    .map_err(map_db_error)
+}
+
+/// La part de **frais de rappel encaissée** d'une facture : `Σ fee_amount` de ses
+/// règlements (Story 67-1a, D12). Un règlement annulé disparaît (la ligne est retirée
+/// avec son écriture) : la somme n'a pas à les écarter. Scopé société.
+pub async fn collected_fees<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_id: i64,
+) -> Result<Decimal, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    sqlx::query_scalar::<_, Decimal>(
+        "SELECT COALESCE(SUM(fee_amount), 0) FROM invoice_settlements \
+         WHERE company_id = ? AND invoice_id = ?",
+    )
+    .bind(company_id)
     .bind(invoice_id)
     .fetch_one(executor)
     .await
@@ -708,6 +791,9 @@ pub enum GapAccountRole {
     WriteOffNature,
     /// `default_vat_payable_account_id` (solde du reste).
     VatPayable,
+    /// `company_dunning_settings.fee_income_account_id` : le compte de produit
+    /// des frais de rappel encaissés (Story 67-1a, D2, M4).
+    DunningFeeIncome,
 }
 
 /// Le **sujet** d'une comparaison au compte soldé (Story 15-6b, AC1 ; finding
@@ -740,6 +826,9 @@ impl ClaimSubject {
                 SettlementAccountRole::WriteOffNature
             }
             Self::Designated(GapAccountRole::VatPayable) => SettlementAccountRole::VatPayable,
+            Self::Designated(GapAccountRole::DunningFeeIncome) => {
+                SettlementAccountRole::DunningFeeIncome
+            }
         }
     }
 }
@@ -886,28 +975,52 @@ mod tests {
         use PaymentAgainstDue::*;
         // Solde avec écart, arrondi au-dessus puis au-dessous du brut.
         assert_eq!(
-            classify_payment(dec!(10.01), dec!(10.0050)),
+            classify_payment(dec!(10.01), dec!(10.0050), Decimal::ZERO),
             SettlesWithRounding {
                 raw_due: dec!(10.0050)
             }
         );
         assert_eq!(
-            classify_payment(dec!(10.00), dec!(10.004)),
+            classify_payment(dec!(10.00), dec!(10.004), Decimal::ZERO),
             SettlesWithRounding {
                 raw_due: dec!(10.004)
             }
         );
         // ⛔ Entre le brut et l'arrondi : trop-perçu, jamais un partiel.
-        assert_eq!(classify_payment(dec!(10.008), dec!(10.0050)), Overpayment);
-        assert_eq!(classify_payment(dec!(10.02), dec!(10.0050)), Overpayment);
+        assert_eq!(
+            classify_payment(dec!(10.008), dec!(10.0050), Decimal::ZERO),
+            Overpayment
+        );
+        assert_eq!(
+            classify_payment(dec!(10.02), dec!(10.0050), Decimal::ZERO),
+            Overpayment
+        );
         // Ordinaire : partiel, solde exact, reste déjà au centime.
-        assert_eq!(classify_payment(dec!(5.00), dec!(10.0050)), Ordinary);
-        assert_eq!(classify_payment(dec!(10.00), dec!(10.0000)), Ordinary);
-        assert_eq!(classify_payment(dec!(10.01), dec!(10.00)), Overpayment);
+        assert_eq!(
+            classify_payment(dec!(5.00), dec!(10.0050), Decimal::ZERO),
+            Ordinary
+        );
+        assert_eq!(
+            classify_payment(dec!(10.00), dec!(10.0000), Decimal::ZERO),
+            Ordinary
+        );
+        assert_eq!(
+            classify_payment(dec!(10.01), dec!(10.00), Decimal::ZERO),
+            Overpayment
+        );
         // Reste nul, négatif ou sous le demi-centime (#490) : tout est trop-perçu.
-        assert_eq!(classify_payment(dec!(0.01), dec!(0)), Overpayment);
-        assert_eq!(classify_payment(dec!(0.01), dec!(-0.004)), Overpayment);
-        assert_eq!(classify_payment(dec!(0.01), dec!(0.004)), Overpayment);
+        assert_eq!(
+            classify_payment(dec!(0.01), dec!(0), Decimal::ZERO),
+            Overpayment
+        );
+        assert_eq!(
+            classify_payment(dec!(0.01), dec!(-0.004), Decimal::ZERO),
+            Overpayment
+        );
+        assert_eq!(
+            classify_payment(dec!(0.01), dec!(0.004), Decimal::ZERO),
+            Overpayment
+        );
     }
 
     /// Story 29-6 (#665), AC4 — les deux lecteurs du trop-perçu disent la même
@@ -934,8 +1047,8 @@ mod tests {
             let last = paid + dec!(0.0700);
             while raw_due <= last {
                 let admitted = raw_due >= least_due_without_overpayment(paid);
-                let not_overpayment =
-                    classify_payment(paid, raw_due) != PaymentAgainstDue::Overpayment;
+                let not_overpayment = classify_payment(paid, raw_due, Decimal::ZERO)
+                    != PaymentAgainstDue::Overpayment;
                 assert_eq!(
                     admitted, not_overpayment,
                     "paid = {paid}, R = {raw_due} : la borne de la proposition et classify_payment divergent"
@@ -949,18 +1062,18 @@ mod tests {
         // Écrites en dur, indépendantes de la production.
         assert_eq!(least_due_without_overpayment(dec!(100.00)), dec!(99.995));
         assert_ne!(
-            classify_payment(dec!(100.00), dec!(99.9950)),
+            classify_payment(dec!(100.00), dec!(99.9950), Decimal::ZERO),
             PaymentAgainstDue::Overpayment
         );
         assert_eq!(
-            classify_payment(dec!(100.00), dec!(99.9949)),
+            classify_payment(dec!(100.00), dec!(99.9949), Decimal::ZERO),
             PaymentAgainstDue::Overpayment
         );
     }
 
     #[test]
     fn lignes_ecart_au_credit_ou_au_debit() {
-        let l = settlement_journal_lines(1, 2, dec!(10.01), dec!(10.0050), Some(3)).unwrap();
+        let l = settlement_journal_lines(1, 2, dec!(10.01), dec!(10.0050), Some(3), None).unwrap();
         assert_eq!(l.len(), 3);
         assert_eq!((l[0].account_id, l[0].debit), (1, dec!(10.01)));
         assert_eq!((l[1].account_id, l[1].credit), (2, dec!(10.0050)));
@@ -969,7 +1082,7 @@ mod tests {
             (3, dec!(0), dec!(0.0050))
         );
 
-        let l = settlement_journal_lines(1, 2, dec!(10.00), dec!(10.004), Some(3)).unwrap();
+        let l = settlement_journal_lines(1, 2, dec!(10.00), dec!(10.004), Some(3), None).unwrap();
         assert_eq!(
             (l[2].account_id, l[2].debit, l[2].credit),
             (3, dec!(0.004), dec!(0))
@@ -978,7 +1091,7 @@ mod tests {
         let credit: Decimal = l.iter().map(|x| x.credit).sum();
         assert_eq!(debit, credit, "écriture équilibrée");
 
-        let l = settlement_journal_lines(1, 2, dec!(5), dec!(5), None).unwrap();
+        let l = settlement_journal_lines(1, 2, dec!(5), dec!(5), None, None).unwrap();
         assert_eq!(
             l.len(),
             2,
@@ -986,9 +1099,195 @@ mod tests {
         );
 
         assert!(matches!(
-            settlement_journal_lines(1, 2, dec!(10.01), dec!(10.0050), None),
+            settlement_journal_lines(1, 2, dec!(10.01), dec!(10.0050), None, None),
             Err(DbError::Invariant(_))
         ));
+    }
+
+    // -----------------------------------------------------------------
+    // Story 67-1a (#401) — frais de rappel encaissés
+    // -----------------------------------------------------------------
+
+    /// Règle 3 : `R < P ≤ A + F` → règlement avec frais, au brut, l'excédent sur
+    /// l'arrondi au produit ; au-delà de `A + F`, trop-perçu.
+    #[test]
+    fn classification_avec_frais() {
+        use PaymentAgainstDue::*;
+        // R = 100, F = 20 : P = 120 solde et encaisse tous les frais.
+        assert_eq!(
+            classify_payment(dec!(120.00), dec!(100.00), dec!(20.00)),
+            SettlesWithFees {
+                settled: dec!(100.00),
+                fee: dec!(20.00)
+            }
+        );
+        // Frais partiels acceptés (D4) : P = 110, frais encaissés 10.
+        assert_eq!(
+            classify_payment(dec!(110.00), dec!(100.00), dec!(20.00)),
+            SettlesWithFees {
+                settled: dec!(100.00),
+                fee: dec!(10.00)
+            }
+        );
+        // P ≤ R : paiement ordinaire, même avec des frais dus (D9).
+        assert_eq!(
+            classify_payment(dec!(100.00), dec!(100.00), dec!(20.00)),
+            Ordinary
+        );
+        assert_eq!(
+            classify_payment(dec!(20.00), dec!(100.00), dec!(20.00)),
+            Ordinary
+        );
+        // Au-delà de R + F : trop-perçu.
+        assert_eq!(
+            classify_payment(dec!(120.01), dec!(100.00), dec!(20.00)),
+            Overpayment
+        );
+        // Sans frais, un excédent reste un trop-perçu.
+        assert_eq!(
+            classify_payment(dec!(110.00), dec!(100.00), Decimal::ZERO),
+            Overpayment
+        );
+        // F > R (AC 10 iii) : R = 5, F = 20, P = 20 → 5 à la créance, 15 au produit.
+        assert_eq!(
+            classify_payment(dec!(20.00), dec!(5.00), dec!(20.00)),
+            SettlesWithFees {
+                settled: dec!(5.00),
+                fee: dec!(15.00)
+            }
+        );
+        // F < R, P = F : paiement partiel de la facture, non un règlement de frais.
+        assert_eq!(
+            classify_payment(dec!(20.00), dec!(100.00), dec!(20.00)),
+            Ordinary
+        );
+    }
+
+    /// Règle 4 (M2) — arrondi et frais ensemble : `R = 10.0050`, `F = 20`,
+    /// `P = 30.01` → règlement au brut, frais `20.00`, écart d'arrondi `0.0050`.
+    #[test]
+    fn arrondi_et_frais_ensemble_quatre_lignes() {
+        let c = classify_payment(dec!(30.01), dec!(10.0050), dec!(20.00));
+        assert_eq!(
+            c,
+            PaymentAgainstDue::SettlesWithFees {
+                settled: dec!(10.0050),
+                fee: dec!(20.00)
+            }
+        );
+        let l = settlement_journal_lines(
+            1,
+            2,
+            dec!(30.01),
+            dec!(10.0050),
+            Some(3),
+            Some(FeeLine {
+                account_id: 4,
+                amount: dec!(20.00),
+            }),
+        )
+        .unwrap();
+        assert_eq!(l.len(), 4, "banque, créance, produit, arrondi");
+        assert_eq!((l[0].account_id, l[0].debit), (1, dec!(30.01)));
+        assert_eq!((l[1].account_id, l[1].credit), (2, dec!(10.0050)));
+        assert_eq!((l[2].account_id, l[2].credit), (4, dec!(20.00)));
+        assert_eq!(
+            (l[3].account_id, l[3].debit, l[3].credit),
+            (3, dec!(0), dec!(0.0050))
+        );
+        for line in &l {
+            assert!(
+                !(line.debit.is_zero() && line.credit.is_zero()),
+                "aucune ligne à zéro"
+            );
+        }
+        let debit: Decimal = l.iter().map(|x| x.debit).sum();
+        let credit: Decimal = l.iter().map(|x| x.credit).sum();
+        assert_eq!(debit, credit, "écriture équilibrée");
+        // Sans écart d'arrondi : trois lignes seulement.
+        let l = settlement_journal_lines(
+            1,
+            2,
+            dec!(120.00),
+            dec!(100.00),
+            None,
+            Some(FeeLine {
+                account_id: 4,
+                amount: dec!(20.00),
+            }),
+        )
+        .unwrap();
+        assert_eq!(l.len(), 3);
+        // Un écart sans compte d'arrondi reste une erreur de l'appelant.
+        assert!(matches!(
+            settlement_journal_lines(
+                1,
+                2,
+                dec!(30.01),
+                dec!(10.0050),
+                None,
+                Some(FeeLine {
+                    account_id: 4,
+                    amount: dec!(20.00)
+                })
+            ),
+            Err(DbError::Invariant(_))
+        ));
+    }
+
+    /// Grille au dix-millième : pour tout `(P, R, F)`, la classification avec frais
+    /// est cohérente — `SettlesWithFees` écrit une écriture équilibrée dont la
+    /// créance est ramenée à zéro, les frais ne dépassent jamais `F`, et sans
+    /// `SettlesWithFees` la classification est celle d'avant (sans frais).
+    #[test]
+    fn classification_avec_frais_grille() {
+        let paids = [dec!(0.01), dec!(10.01), dec!(30.01), dec!(120.00)];
+        let fees = [dec!(0), dec!(0.50), dec!(20.00)];
+        let step = dec!(0.0001);
+        let mut checked = 0usize;
+        for paid in paids {
+            for fee in fees {
+                let mut raw_due = paid - dec!(25.0000);
+                let last = paid + dec!(0.0700);
+                while raw_due <= last {
+                    let c = classify_payment(paid, raw_due, fee);
+                    match c {
+                        PaymentAgainstDue::SettlesWithFees { settled, fee: part } => {
+                            assert!(
+                                part > Decimal::ZERO && part <= fee,
+                                "P={paid} R={raw_due} F={fee}"
+                            );
+                            assert_eq!(settled, raw_due, "réglé au brut");
+                            let a = amount_due_to_centime(raw_due);
+                            assert_eq!(part, paid - a, "frais = P − arrondi(R)");
+                            let l = settlement_journal_lines(
+                                1,
+                                2,
+                                paid,
+                                settled,
+                                Some(3),
+                                Some(FeeLine {
+                                    account_id: 4,
+                                    amount: part,
+                                }),
+                            )
+                            .unwrap();
+                            let d: Decimal = l.iter().map(|x| x.debit).sum();
+                            let cr: Decimal = l.iter().map(|x| x.credit).sum();
+                            assert_eq!(d, cr);
+                        }
+                        other => assert_eq!(
+                            other,
+                            classify_payment(paid, raw_due, Decimal::ZERO),
+                            "hors règlement avec frais, la classification est celle sans frais"
+                        ),
+                    }
+                    raw_due += step;
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 100_000, "grille parcourue : {checked}");
     }
 
     /// Story 25-4-d2c — la lecture relit exactement ce que l'écriture produit.

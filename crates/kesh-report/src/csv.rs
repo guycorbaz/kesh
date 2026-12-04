@@ -24,7 +24,7 @@ use crate::errors::ReportError;
 use crate::general_ledger::{FiscalYearBreak, GeneralLedger};
 use crate::groupes::{
     AvecGroupes, GenreLigne, Grouping, LigneBalanceGroupee, LigneGroupeeAffichee, LigneRapport,
-    PositionSousTotal, SectionsBilan, SectionsResultat,
+    PositionSousTotal, SUFFIXE_COMPTES_SEULS, SectionsBilan, SectionsResultat,
 };
 use crate::income_statement::IncomeStatement;
 use crate::journal_report::JournalReport;
@@ -155,8 +155,10 @@ pub fn render_balance_sheet_csv<W: Write>(bs: &BalanceSheet, writer: W) -> Resul
 /// avec `groupedRows` (46-1), deux colonnes après `Section` — `Niveau` (la
 /// profondeur) et `TypeLigne` (`groupe`, `compte`, `propre`, `soustotal`) —
 /// et une ligne par ligne groupée ; montants arrondis au centime
-/// ([`kesh_core::types::format_two_decimals`], AC-6). Sans `groupedRows`, c'est
-/// [`render_balance_sheet_csv`], à l'octet (AC-2).
+/// ([`kesh_core::types::format_two_decimals`], AC-6). Dans la section
+/// `CapitauxPropres`, la cellule `NomCompte` d'une ligne qui porte le montant
+/// d'un groupe se lit « `<nom> (comptes seuls)` » (Story 74-3). Sans
+/// `groupedRows`, c'est [`render_balance_sheet_csv`], à l'octet (AC-2).
 pub fn render_grouped_balance_sheet_csv<W: Write>(
     report: &AvecGroupes<BalanceSheet, SectionsBilan>,
     writer: W,
@@ -292,15 +294,24 @@ fn cellules_groupees<L: LigneGroupeeAffichee>(
 /// Les lignes groupées d'une section du bilan ou du compte de résultat
 /// ([`cellules_groupees`]) : niveau, type, numéro, nom, solde, puis la devise
 /// et le solde en devise.
+///
+/// `comptes_seuls` (Story 74-3, la seule section `CapitauxPropres` du bilan) :
+/// la cellule `NomCompte` d'une ligne qui porte le montant d'un groupe
+/// ([`LigneGroupeeAffichee::porte_montant_de_groupe`]) se lit « <nom> (comptes
+/// seuls) » ([`SUFFIXE_COMPTES_SEULS`]).
 fn write_grouped_rows<W: Write>(
     wtr: &mut csv::Writer<W>,
     d: &Disposition,
     section: &str,
     lignes: &[LigneRapport],
     position: PositionSousTotal,
+    comptes_seuls: bool,
 ) -> Result<(), ReportError> {
     for l in lignes {
-        let c = cellules_groupees(l, position, d.fx);
+        let mut c = cellules_groupees(l, position, d.fx);
+        if comptes_seuls && l.porte_montant_de_groupe(position) {
+            c.texte[1] = txt(&format!("{} {SUFFIXE_COMPTES_SEULS}", l.nom()));
+        }
         let [niveau, type_l] = &c.groupe;
         let [numero, nom] = &c.texte;
         d.ecrire(
@@ -329,6 +340,7 @@ fn write_section_body<W: Write>(
     section: &str,
     comptes: &[AccountBalance],
     groupes: Option<(&[LigneRapport], PositionSousTotal)>,
+    comptes_seuls: bool,
 ) -> Result<(), ReportError> {
     match groupes {
         None => {
@@ -337,7 +349,9 @@ fn write_section_body<W: Write>(
             }
             Ok(())
         }
-        Some((lignes, position)) => write_grouped_rows(wtr, d, section, lignes, position),
+        Some((lignes, position)) => {
+            write_grouped_rows(wtr, d, section, lignes, position, comptes_seuls)
+        }
     }
 }
 
@@ -390,7 +404,14 @@ fn rendre_bilan_csv<W: Write>(
     // n'a été émise. Idem section Passifs. Une section groupée est vide si et
     // seulement si sa section à plat l'est.
     if !bs.assets.is_empty() {
-        write_section_body(&mut wtr, &d, "Actifs", &bs.assets, section(|s| &s.assets))?;
+        write_section_body(
+            &mut wtr,
+            &d,
+            "Actifs",
+            &bs.assets,
+            section(|s| &s.assets),
+            false,
+        )?;
         d.total(&mut wtr, "Total actifs", "", bs.total_assets)?;
     }
 
@@ -401,6 +422,7 @@ fn rendre_bilan_csv<W: Write>(
             "Passifs",
             &bs.liabilities,
             section(|s| &s.liabilities),
+            false,
         )?;
         d.total(&mut wtr, "Total passifs", "", bs.total_liabilities)?;
     }
@@ -421,6 +443,7 @@ fn rendre_bilan_csv<W: Write>(
         "CapitauxPropres",
         &bs.equity,
         section(|s| &s.equity),
+        true,
     )?;
     if bs.shows_retained_earnings_line() {
         // Arrondie comme la règle qui la montre (revue P1, LOW-1).
@@ -524,6 +547,7 @@ fn rendre_resultat_csv<W: Write>(
             "Produits",
             &is_.revenues,
             section(|s| &s.revenues),
+            false,
         )?;
         d.total(&mut wtr, "Total produits", "", is_.total_revenues)?;
     }
@@ -535,6 +559,7 @@ fn rendre_resultat_csv<W: Write>(
             "Charges",
             &is_.expenses,
             section(|s| &s.expenses),
+            false,
         )?;
         d.total(&mut wtr, "Total charges", "", is_.total_expenses)?;
     }
@@ -2684,7 +2709,8 @@ mod tests {
             "Actifs;2;compte;1000;Caisse;10.00",
             "Passifs;1;groupe;20;Dettes;4.00",
             "Passifs;2;compte;2000;Fournisseurs;4.00",
-            "CapitauxPropres;1;groupe;28;Fonds propres;6.00",
+            // Story 74-3 : le montant d'un groupe des fonds propres se qualifie.
+            "CapitauxPropres;1;groupe;28;Fonds propres (comptes seuls);6.00",
             "CapitauxPropres;2;compte;2800;Capital;6.00",
         ] {
             assert!(l.contains(&attendu), "{attendu:?} absent de {l:?}");
@@ -2693,6 +2719,77 @@ mod tests {
         for (section, n) in [("Actifs;", 2), ("Passifs;", 2), ("CapitauxPropres;", 3)] {
             let vues = l.iter().filter(|x| x.starts_with(section)).count();
             assert_eq!(vues, n, "{section} dans {l:?}");
+        }
+    }
+
+    /// Story 74-3 (#1827), AC-6 — CSV groupé du bilan : dans la section
+    /// `CapitauxPropres`, la cellule `NomCompte` d'une ligne qui porte le
+    /// montant d'un groupe se lit « <nom> (comptes seuls) » — sous-total en
+    /// pied, titre sur le titre ou groupe fermé, à toute profondeur (sans
+    /// dette, `2 Passifs` est la racine des fonds propres) ; le titre ouvert en
+    /// pied, les comptes et les autres sections restent nus ; colonnes et
+    /// montants inchangés.
+    #[test]
+    fn bilan_csv_groupe_fonds_propres_comptes_seuls() {
+        use crate::essai_groupes::bilan_fonds_propres;
+        let csv = |dette, o: &crate::groupes::OptionsGroupes| {
+            let mut buf = Vec::new();
+            render_grouped_balance_sheet_csv(
+                &bilan_fonds_propres(dette, "Capitaux propres", o),
+                &mut buf,
+            )
+            .unwrap();
+            String::from_utf8(buf[3..].to_vec()).unwrap()
+        };
+        let lignes = |s: &str| -> Vec<String> {
+            s.split("\r\n")
+                .filter(|l| l.starts_with("CapitauxPropres;") || l.starts_with("Passifs;"))
+                .map(String::from)
+                .collect()
+        };
+        let pied = options(NiveauDetail::Tous, PositionSousTotal::Pied, &[], &[]);
+        assert_eq!(
+            lignes(&csv(true, &pied)),
+            [
+                "Passifs;1;groupe;20;Dettes;",
+                "Passifs;2;compte;2000;Fournisseurs;40.00",
+                "Passifs;1;soustotal;20;Dettes;40.00",
+                "CapitauxPropres;1;groupe;28;Capitaux propres;",
+                "CapitauxPropres;2;compte;2800;Capital social;100.00",
+                "CapitauxPropres;2;compte;2970;Report;10.00",
+                "CapitauxPropres;1;soustotal;28;Capitaux propres (comptes seuls);110.00",
+                "CapitauxPropres;;;;Résultat reporté (calculé);5.00",
+                "CapitauxPropres;;;;Résultat de l'exercice;-3.00",
+            ]
+        );
+        for o in [
+            options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]),
+            options(NiveauDetail::Tous, PositionSousTotal::Pied, &[], &[28]),
+        ] {
+            let l = lignes(&csv(true, &o));
+            assert!(
+                l.contains(
+                    &"CapitauxPropres;1;groupe;28;Capitaux propres (comptes seuls);110.00"
+                        .to_string()
+                ),
+                "{o:?} : {l:?}"
+            );
+            assert!(
+                !l.iter()
+                    .any(|x| x.starts_with("Passifs;") && x.contains("comptes seuls")),
+                "{l:?}"
+            );
+        }
+        let sans_dette = lignes(&csv(false, &pied));
+        for attendu in [
+            "CapitauxPropres;1;groupe;2;Passifs;",
+            "CapitauxPropres;2;soustotal;28;Capitaux propres (comptes seuls);110.00",
+            "CapitauxPropres;1;soustotal;2;Passifs (comptes seuls);110.00",
+        ] {
+            assert!(
+                sans_dette.contains(&attendu.to_string()),
+                "{attendu} : {sans_dette:?}"
+            );
         }
     }
 

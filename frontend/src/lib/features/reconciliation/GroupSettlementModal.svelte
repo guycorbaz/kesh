@@ -37,6 +37,9 @@
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { getInvoiceSettings } from '$lib/features/invoices/invoices.api';
+	import { getDunningSettings } from '$lib/features/dunning/dunning.api';
+	import FeeAccountMissingNotice from '$lib/features/dunning/FeeAccountMissingNotice.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import { acceptProposals, getGroupCandidates } from './reconciliation.api';
 	import type {
 		AcceptProposalInput,
@@ -184,9 +187,26 @@
 	});
 
 	const offered = $derived(counterpartyAccounts(accounts, bankLedgerAccountId));
+	// Story 67-1b (#401, AC 7) : les frais de rappel non encaissés des factures client — un
+	// groupe fournisseur n'en a jamais.
 	const decomposition = $derived(
-		proposal ? decompose(proposal.transaction.amount, imputed.map((c) => c.amountDueRaw)) : null,
+		proposal
+			? decompose(
+					proposal.transaction.amount,
+					imputed.map((c) => c.amountDueRaw),
+					imputed.map((c) => ({
+						invoiceId: c.id,
+						unpaidReminderFees: c.kind === 'invoice' ? (c.unpaidReminderFees ?? null) : null,
+					})),
+				)
+			: null,
 	);
+	/**
+	 * Story 67-1b (D32) — le compte de produit des frais aux réglages des rappels ; `undefined`
+	 * tant qu'il n'est pas lu (ou illisible : aucun avis, le refus du serveur reste le filet).
+	 */
+	let feeIncomeAccountId = $state<number | null | undefined>(undefined);
+	const isAdmin = $derived(authState.currentUser?.role === 'Admin');
 	const sense = $derived(decomposition ? gapSense(family, decomposition.gap) : null);
 	const prefill = $derived(prefillAccount(sense, designated, accounts, bankLedgerAccountId));
 	const differenceAccountId = $derived(
@@ -205,6 +225,10 @@
 	);
 	/** Au moins deux factures : avant, l'écran n'annonce aucun écart (revue P1, A M-1, E-M1). */
 	const enoughInvoices = $derived(imputed.length >= 2);
+	/** Story 67-1b (AC 7) — les frais encaissés par le groupe, s'il y en a. */
+	const groupFees = $derived(
+		decomposition && enoughInvoices && decomposition.fees > 0n ? decomposition : null,
+	);
 	const tooLarge = $derived(blocks.includes('gap-too-large'));
 	/** Le total imputé, au brut s'il porte une fraction de centime (D3). */
 	const totalText = $derived(decomposition ? formatTotal(decomposition.total) : '');
@@ -307,6 +331,7 @@
 			notReread = [];
 			errorMsg = '';
 			void loadDesignated(myOpen);
+			void loadFeeAccount(myOpen);
 			search(true);
 		});
 	});
@@ -325,6 +350,17 @@
 			};
 		} catch {
 			if (myOpen === openToken) designated = null;
+		}
+	}
+
+	/** Story 67-1b (D32) — le compte de produit des frais ; illisible : `undefined`. */
+	async function loadFeeAccount(myOpen: number): Promise<void> {
+		try {
+			const s = await getDunningSettings();
+			if (myOpen !== openToken) return;
+			feeIncomeAccountId = s.feeIncomeAccountId ?? null;
+		} catch {
+			if (myOpen === openToken) feeIncomeAccountId = undefined;
 		}
 	}
 
@@ -613,7 +649,11 @@
 		const gap = parseUnits(a.gap);
 		const rounding = parseUnits(a.roundingDifference);
 		if (gap === null || rounding === null) return;
-		if (gap === decomposition.gap && rounding === decomposition.rounding) return;
+		// Story 67-1b (AC 7) : les frais encaissés aussi (absents d'un serveur antérieur : zéro).
+		const fees = parseUnits(a.fees ?? '0') ?? 0n;
+		if (gap === decomposition.gap && rounding === decomposition.rounding && fees === decomposition.fees) {
+			return;
+		}
 		toast.warning(
 			i18nMsg(
 				'reconciliation-group-amounts-changed',
@@ -623,7 +663,15 @@
 					account: accountLabel(a.differenceAccountId),
 					rounding: formatSignedUnits(rounding),
 				},
-			),
+			) +
+				(fees !== decomposition.fees
+					? ' ' +
+						i18nMsg(
+							'reconciliation-group-fees-changed',
+							'Frais de rappel réellement encaissés : { $fees }.',
+							{ fees: formatUnits(fees) },
+						)
+					: ''),
 		);
 	}
 
@@ -916,6 +964,43 @@
 					</dd>
 					<dt>{i18nMsg('reconciliation-group-total-imputed', 'Total imputé')}</dt>
 					<dd class="text-right" data-testid="group-total-imputed">{totalText}</dd>
+				</dl>
+
+				{#if groupFees}
+					<!-- Story 67-1b (#401, AC 7) : l'excédent va d'abord aux frais de rappel non
+					     encaissés, par facture (identifiant croissant) ; seul le reste est l'écart. -->
+					<div class="mt-2" data-testid="group-fees">
+						<p>
+							{#if typeof feeIncomeAccountId === 'number'}
+								{i18nMsg(
+									'reconciliation-group-fees-account',
+									'Frais de rappel encaissés : { $fees }, portés au compte { $account }.',
+									{ fees: formatUnits(groupFees.fees), account: accountLabel(feeIncomeAccountId) },
+								)}
+							{:else}
+								{i18nMsg('reconciliation-group-fees', 'Frais de rappel encaissés : { $fees }.', {
+									fees: formatUnits(groupFees.fees),
+								})}
+							{/if}
+						</p>
+						<ul class="mt-1 list-disc pl-6 text-text-muted">
+							{#each imputed.filter((c) => groupFees.feesByInvoice.has(c.id)) as c (c.id)}
+								<li data-testid="group-fee-invoice">
+									{i18nMsg('reconciliation-group-fee-invoice', '{ $number } : { $fee }', {
+										number: candidateNumber(c),
+										fee: formatUnits(groupFees.feesByInvoice.get(c.id) ?? 0n),
+									})}
+								</li>
+							{/each}
+						</ul>
+						{#if feeIncomeAccountId === null}
+							<FeeAccountMissingNotice {isAdmin} testid="group-fee-account-missing" />
+						{/if}
+					</div>
+				{/if}
+
+				<!-- L-6 : l'écart vient après les frais, pour que l'addition se lise (relevé − imputé − frais). -->
+				<dl class="mt-2 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1" aria-live="polite">
 					<dt>{i18nMsg('reconciliation-group-gap-label', 'Écart')}</dt>
 					<dd
 						class="text-right font-semibold {tooLarge && enoughInvoices ? 'text-destructive' : ''}"

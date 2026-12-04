@@ -35,10 +35,18 @@ const PDF_ERROR_KEYS: Record<string, string> = {
  */
 const SERVER_RESOLVED_CODES = new Set(['INVOICE_TOO_MANY_LINES_FOR_PDF', 'INVOICE_PDF_GONE']);
 
-/** Le texte à afficher pour un échec de téléchargement de PDF. */
-export function pdfErrorMessage(err: unknown): string {
+/**
+ * Le texte à afficher pour un échec de téléchargement de PDF.
+ *
+ * `generic` (Story 74-5, #1725) : le texte de repli, **déjà résolu** par l'appelant (un appel littéral, que
+ * les gardes i18n relèvent), pour une erreur sans message propre — code inconnu, ou erreur qui n'est pas
+ * de l'API. Sans lui, « Erreur lors du téléchargement du PDF » (les fiches facture et avoir, qui
+ * téléchargent) ; la visionneuse des justificatifs, qui affiche, passe le sien. Les codes nommés gardent
+ * leur message.
+ */
+export function pdfErrorMessage(err: unknown, generic?: string): string {
 	if (!isApiError(err)) {
-		return i18nMsg('invoice-pdf-error-generic', 'Erreur lors du téléchargement du PDF');
+		return generic ?? i18nMsg('invoice-pdf-error-generic', 'Erreur lors du téléchargement du PDF');
 	}
 	if (SERVER_RESOLVED_CODES.has(err.code)) return err.message;
 	// Story 35-2a (#955, D1) — le refus « pas prête » est résolu par le serveur,
@@ -46,6 +54,7 @@ export function pdfErrorMessage(err: unknown): string {
 	// corriger, ce que la phrase fixe taisait. Un message vide ou blanc (que
 	// `parseErrorResponse` ne remplace pas) retombe sur la clé fixe.
 	if (err.code === 'INVOICE_NOT_PDF_READY' && err.message.trim() !== '') return err.message;
-	const key = PDF_ERROR_KEYS[err.code] ?? 'invoice-pdf-error-generic';
-	return i18nMsg(key, err.message);
+	const key = PDF_ERROR_KEYS[err.code];
+	if (key === undefined && generic !== undefined) return generic;
+	return i18nMsg(key ?? 'invoice-pdf-error-generic', err.message);
 }

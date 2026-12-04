@@ -22,6 +22,7 @@
 //! ([`render_grouped_trial_balance_pdf`](pdf::render_grouped_trial_balance_pdf),
 //! [`render_grouped_trial_balance_csv`](csv::render_grouped_trial_balance_csv)).
 
+pub mod account_summary;
 pub mod aged_receivables;
 pub mod balance_sheet;
 pub mod csv;
@@ -43,6 +44,7 @@ pub mod texte_pdf;
 pub mod trial_balance;
 pub mod vat_report;
 
+pub use account_summary::{AccountSummary, generate as generate_account_summary};
 pub use aged_receivables::{
     AgedBucket, AgedReceivables, AgedReceivablesRow, generate as generate_aged_receivables,
 };

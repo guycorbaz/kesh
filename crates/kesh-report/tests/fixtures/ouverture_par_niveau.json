@@ -83,6 +83,16 @@
   },
   {
    "niveau": 20,
+   "profondeur": 1,
+   "ouvert": true
+  },
+  {
+   "niveau": 20,
+   "profondeur": 4,
+   "ouvert": true
+  },
+  {
+   "niveau": 20,
    "profondeur": 19,
    "ouvert": true
   },

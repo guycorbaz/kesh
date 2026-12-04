@@ -9,6 +9,7 @@
 		isReportEmpty,
 	} from './reports.api';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import EntryDocuments, { entryDocumentsButton } from './EntryDocuments.svelte';
 	import { entryDocumentsTitle } from './entry-documents';
@@ -97,7 +98,7 @@
 											<tr>
 												<!-- Story 55-2 (AC-3) — le numéro ouvre le grand livre du compte, période du journal. -->
 												<td class="font-mono"
-													><AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} /></td
+													><AccountLink accountId={l.accountId} number={l.accountNumber} from={dto.period.startDate} to={dto.period.endDate} />{' '}<AccountInfo accountId={l.accountId} number={l.accountNumber} name={l.accountName} date={dto.period.endDate} testId="account-info-{l.accountNumber}" /></td
 												>
 												<td>{l.accountName}</td>
 												<td class="text-right font-mono">{fmt(l.debit)}</td>

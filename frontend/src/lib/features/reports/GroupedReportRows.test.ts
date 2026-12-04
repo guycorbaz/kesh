@@ -10,7 +10,21 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{ \$(\w+) \}/g, (_m, k) => String(args[k])) : fallback,
 }));
 
-import GroupedReportRows, { indentOf, showsAmount } from './GroupedReportRows.svelte';
+// Story 74-4a (AC-11) — un utilisateur connecté : la bulle « i » se rend ; sa lecture est simulée.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { userId: '1', username: 'a', role: 'Consultation' } },
+}));
+const api = vi.hoisted(() => ({ getAccountSummary: vi.fn() }));
+vi.mock('./reports.api', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('./reports.api')>();
+	return { ...orig, getAccountSummary: api.getAccountSummary };
+});
+
+import GroupedReportRows, {
+	indentOf,
+	showsAmount,
+	showsGroupAmount,
+} from './GroupedReportRows.svelte';
 import type { GroupedRow } from './reports.types';
 
 const period = { startDate: '2026-01-01', endDate: '2026-12-31' };
@@ -38,14 +52,19 @@ function lignes(position: 'header' | 'footer', open = true): GroupedRow[] {
 	return rows;
 }
 
-function rendre(rows: GroupedRow[], position: 'header' | 'footer', onToggle = vi.fn()) {
+function rendre(
+	rows: GroupedRow[],
+	position: 'header' | 'footer',
+	onToggle = vi.fn(),
+	accountsOnly?: boolean,
+) {
 	const table = document.createElement('table');
 	const tbody = document.createElement('tbody');
 	table.appendChild(tbody);
 	document.body.appendChild(table);
 	const r = render(GroupedReportRows, {
 		target: tbody,
-		props: { rows, subtotalPosition: position, columns, period, onToggle },
+		props: { rows, subtotalPosition: position, columns, period, onToggle, accountsOnly },
 	});
 	return { ...r, onToggle };
 }
@@ -156,6 +175,79 @@ describe('GroupedReportRows — règle de rendu (46-1)', () => {
 	});
 });
 
+/** Le texte exact de la cellule du libellé d'une ligne (sans le montant). */
+const libelle = (tr: Element | null) =>
+	tr?.querySelectorAll('td')[1]?.textContent?.replace(/\s+/g, ' ').trim();
+
+describe('GroupedReportRows — Story 74-3, « (comptes seuls) » des capitaux propres', () => {
+	it('showsGroupAmount : pied, titre qui porte le montant ; jamais un compte, un solde propre ni un titre ouvert en pied', () => {
+		const [g, own, compte] = lignes('header');
+		expect(showsGroupAmount(g, 'header')).toBe(true);
+		expect(showsGroupAmount(g, 'footer')).toBe(false);
+		expect(showsGroupAmount({ ...g, open: false }, 'footer')).toBe(true);
+		expect(showsGroupAmount({ ...g, kind: 'subtotal', open: undefined }, 'footer')).toBe(true);
+		expect(showsGroupAmount(own, 'header')).toBe(false);
+		expect(showsGroupAmount(compte, 'footer')).toBe(false);
+	});
+
+	it('pied : « Total <nom> (comptes seuls) », titre ouvert nu', () => {
+		const { container } = rendre(lignes('footer'), 'footer', vi.fn(), true);
+		expect(libelle(container.querySelector('[data-testid="grouped-subtotal-10"]'))).toBe(
+			'Total Actifs circulants (comptes seuls)',
+		);
+		expect(libelle(container.querySelector('[data-testid="grouped-group-10"]'))).toBe(
+			'Actifs circulants',
+		);
+		expect(montant(container.querySelector('[data-testid="grouped-subtotal-10"]'))).toBe('1’500.01');
+	});
+
+	it('titre qui porte le montant (sur le titre, ou fermé) : « <nom> (comptes seuls) »', () => {
+		for (const [rows, position] of [
+			[lignes('header'), 'header'],
+			[lignes('footer', false), 'footer'],
+		] as const) {
+			const { container, unmount } = rendre(rows, position, vi.fn(), true);
+			const titre = container.querySelector('[data-testid="grouped-group-10"]');
+			expect(libelle(titre)).toBe('Actifs circulants (comptes seuls)');
+			unmount();
+		}
+	});
+
+	it('comptes et solde propre jamais qualifiés', () => {
+		const { container } = rendre(lignes('footer'), 'footer', vi.fn(), true);
+		const autres = [
+			...container.querySelectorAll('[data-testid^="grouped-account-"], [data-testid^="grouped-own-"]'),
+		];
+		expect(autres.length).toBe(3);
+		for (const tr of autres) expect(tr.textContent).not.toContain('comptes seuls');
+	});
+
+	it('sans accountsOnly (toute autre section) : aucun suffixe', () => {
+		for (const position of ['header', 'footer'] as const) {
+			const { container, unmount } = rendre(lignes(position), position);
+			expect(container.textContent).not.toContain('comptes seuls');
+			unmount();
+		}
+	});
+
+	it('à toute profondeur : un pied de profondeur 2 est qualifié aussi', () => {
+		const rows: GroupedRow[] = [
+			{ kind: 'group', depth: 1, accountId: 2, accountNumber: '2', accountName: 'Passifs', balance: '110', open: true },
+			{ kind: 'group', depth: 2, accountId: 28, accountNumber: '28', accountName: 'Capitaux propres', balance: '110', open: true },
+			{ kind: 'account', depth: 3, accountId: 2800, accountNumber: '2800', accountName: 'Capital social', balance: '110', active: true },
+			{ kind: 'subtotal', depth: 2, accountId: 28, accountNumber: '28', accountName: 'Capitaux propres', balance: '110' },
+			{ kind: 'subtotal', depth: 1, accountId: 2, accountNumber: '2', accountName: 'Passifs', balance: '110' },
+		];
+		const { container } = rendre(rows, 'footer', vi.fn(), true);
+		expect(libelle(container.querySelector('[data-testid="grouped-subtotal-28"]'))).toBe(
+			'Total Capitaux propres (comptes seuls)',
+		);
+		expect(libelle(container.querySelector('[data-testid="grouped-subtotal-2"]'))).toBe(
+			'Total Passifs (comptes seuls)',
+		);
+	});
+});
+
 // Story 55-2 (AC-1, AC-16) — filet de non-régression du lien inchangé (passé par `AccountLink`).
 describe('GroupedReportRows — Story 55-2, lien de compte', () => {
 	it('lignes `account` et `own` : lien exact, titre, classe LINK_CLASS ; ligne `group` en texte', async () => {
@@ -192,5 +284,20 @@ describe('GroupedReportRows — compte miroir (Story 47-3, § Recâblage, point 
 	it('sans `mirrorOf`, aucune mention (la ligne est rendue comme avant)', () => {
 		const { container } = rendre(lignes('footer'), 'footer');
 		expect(container.querySelectorAll('[data-testid^="mirror-of-"]')).toHaveLength(0);
+	});
+});
+
+describe('GroupedReportRows — bulle « i » (74-4a, AC-11)', () => {
+	it('le compte porte sa « i » : survol = nom de la ligne, date = period.endDate', async () => {
+		api.getAccountSummary.mockReset();
+		api.getAccountSummary.mockRejectedValue(new Error('hors sujet'));
+		const { getByTestId } = rendre(lignes('header'), 'header');
+		const btn = getByTestId('account-info-1000');
+		expect(btn.getAttribute('title')).toBe('Caisse');
+		expect(btn.getAttribute('aria-label')).toBe('Informations sur le compte 1000');
+		btn.click();
+		await new Promise((r) => setTimeout(r, 0));
+		// Mutation : date = début de la période → rouge.
+		expect(api.getAccountSummary).toHaveBeenLastCalledWith(1000, '2026-12-31');
 	});
 });

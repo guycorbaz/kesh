@@ -850,10 +850,12 @@ async fn un_groupe_client_se_regle_et_se_trace_une_fois(pool: MySqlPool) {
     assert_eq!(
         ok["settledInvoices"],
         json!([
-            { "invoiceId": a, "amount": "500.0000" },
-            { "invoiceId": b, "amount": "300.0000" }
+            // Story 67-1a : `feeAmount`, la part de frais de rappel (aucune ici).
+            { "invoiceId": a, "amount": "500.0000", "feeAmount": "0.00" },
+            { "invoiceId": b, "amount": "300.0000", "feeAmount": "0.00" }
         ])
     );
+    assert_eq!(ok["fees"], "0.00");
     let accepted: Vec<Value> = sqlx::query_scalar(
         "SELECT details_json FROM audit_log WHERE action = 'reconciliation.accepted' \
          AND entity_id = ?",
@@ -1454,8 +1456,8 @@ async fn la_vue_et_l_annulation_d_un_groupe(pool: MySqlPool) {
     assert_eq!(
         v["groupedInvoices"],
         json!([
-            { "kind": "invoice", "id": a, "number": "V-1", "amount": "500.0000" },
-            { "kind": "invoice", "id": b, "number": "V-2", "amount": "300.0000" }
+            { "kind": "invoice", "id": a, "number": "V-1", "amount": "500.0000", "feeAmount": "0.00" },
+            { "kind": "invoice", "id": b, "number": "V-2", "amount": "300.0000", "feeAmount": "0.00" }
         ])
     );
     assert_eq!(v["gap"], "-0.40");
@@ -1801,8 +1803,8 @@ async fn un_groupe_fournisseur_se_regle(pool: MySqlPool) {
     assert_eq!(
         ok["settledInvoices"],
         json!([
-            { "supplierInvoiceId": a, "amount": "120.0000" },
-            { "supplierInvoiceId": b, "amount": "80.0000" }
+            { "supplierInvoiceId": a, "amount": "120.0000", "feeAmount": "0.00" },
+            { "supplierInvoiceId": b, "amount": "80.0000", "feeAmount": "0.00" }
         ])
     );
     // P3-6 — ce qui est écrit : les factures payées, l'écriture, la transaction
@@ -2029,8 +2031,8 @@ async fn la_vue_et_l_annulation_d_un_groupe_fournisseur(pool: MySqlPool) {
     assert_eq!(
         v["groupedInvoices"],
         json!([
-            { "kind": "supplier_invoice", "id": a, "number": "FF-1", "amount": "120.0000" },
-            { "kind": "supplier_invoice", "id": b, "number": "FF-2", "amount": "80.0000" }
+            { "kind": "supplier_invoice", "id": a, "number": "FF-1", "amount": "120.0000", "feeAmount": "0.00" },
+            { "kind": "supplier_invoice", "id": b, "number": "FF-2", "amount": "80.0000", "feeAmount": "0.00" }
         ])
     );
     assert_eq!(v["gap"], "-0.40");
@@ -2364,4 +2366,89 @@ async fn le_genre_de_l_annulation_hors_groupe(pool: MySqlPool) {
     assert_eq!(body["kind"], "entry");
     assert_eq!(body["invoiceId"], Value::Null);
     assert_eq!(body["cancelledInvoices"], json!([]));
+}
+
+/// Story 67-1a, revue P1 (M-2), AC 4 (ix bis) — le **groupe** contenant une facture
+/// à frais déjà soldée par `R + F` est refusé par membre (`invoice_already_paid`),
+/// sans rien écrire : les frais ne s'encaissent pas deux fois, `Σ fee_amount` reste
+/// `F`.
+///
+/// Limite de la preuve (revue P2, LOW 1) : une facture soldée a un reste dû nul, donc
+/// la garde de secours `nothing_due` refuse aussi le groupe ; retirer la seule garde
+/// `invoice_already_paid` fait rougir le **motif** (`nothing_due` au lieu de
+/// `invoice_already_paid`), non un double encaissement. Le « pas deux fois » tient par
+/// ces deux gardes ensemble ; ce test fige l'étiquette du refus et l'absence d'écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s671_un_groupe_ne_reencaisse_pas_une_facture_a_frais_soldee(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let fee_account = compte(
+        &pool,
+        ctx.company_id(),
+        "3490",
+        "Frais de rappel",
+        "Revenue",
+    )
+    .await;
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(ctx.company_id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(fee_account)
+    .bind(ctx.company_id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let a = ctx.facture("F-1", "500.00", "2026-06-01").await;
+    let b = ctx.facture("F-2", "300.00", "2026-06-02").await;
+    sqlx::query(
+        "INSERT INTO invoice_reminders \
+         (company_id, invoice_id, level_number, fee_amount, sent_at, channel, subject, body) \
+         VALUES (?, ?, 2, 20.00, '2026-06-10 09:00:00', 'manual', 'Rappel', 'Rappel')",
+    )
+    .bind(ctx.company_id())
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // `a` se règle de `R + F` = 520.00 depuis la fiche : soldée, 20.00 de frais encaissés.
+    let (s, r) = ctx
+        .post(
+            &format!("/api/v1/invoices/{a}/settlements"),
+            json!({
+                "settlementType": "bank_transfer",
+                "bankAccountId": ctx.bank,
+                "amount": "520.00",
+                "settledOn": "2026-06-15",
+                "version": common::invoice_version(&pool, a).await,
+            }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let somme_des_frais = async || -> Decimal {
+        sqlx::query_scalar("SELECT SUM(fee_amount) FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(a)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(somme_des_frais().await, dec("20.00"));
+
+    // Un virement de 820.00 (= 500 + 300 + 20) désigne le groupe `a`, `b`.
+    let tx = ctx.transaction("820.00", "2026-06-20").await;
+    let avant = ctx.empreinte().await;
+    let (ok, ko) = ctx.grouper(tx, &[a, b], None).await;
+    assert!(ok.is_null(), "{ok}");
+    assert_eq!(
+        ko["errorCode"], "RECONCILIATION_INVOICE_NOT_ELIGIBLE",
+        "{ko}"
+    );
+    assert_eq!(ko["details"]["reason"], "invoice_already_paid", "{ko}");
+    assert_eq!(ko["details"]["invoiceId"], a, "{ko}");
+    assert_eq!(ctx.empreinte().await, avant, "rien n'est écrit");
+    assert_eq!(somme_des_frais().await, dec("20.00"));
 }

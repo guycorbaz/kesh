@@ -2979,3 +2979,575 @@ async fn lot_sain_inchange_avec_un_vrai_smtp(pool: MySqlPool) {
         assert_eq!(reminder_count(&pool, *id).await, 1);
     }
 }
+
+// --- Story 67-1a (#401) : frais de rappel ------------------------------------
+
+async fn journal_count(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn version_of(pool: &MySqlPool, invoice_id: i64) -> i32 {
+    sqlx::query_scalar("SELECT version FROM invoices WHERE id = ?")
+        .bind(invoice_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn unpaid_of(pool: &MySqlPool, company_id: i64, invoice_id: i64) -> rust_decimal::Decimal {
+    kesh_db::repositories::invoice_reminders::unpaid_fees(pool, company_id, invoice_id)
+        .await
+        .unwrap()
+}
+
+/// Les frais (`fee_amount`) du dernier rappel enregistré de la facture.
+async fn last_fee(pool: &MySqlPool, invoice_id: i64) -> rust_decimal::Decimal {
+    sqlx::query_scalar(
+        "SELECT fee_amount FROM invoice_reminders WHERE invoice_id = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(invoice_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Les détails du dernier audit `invoice.reminder_sent` de la facture.
+async fn last_reminder_audit(pool: &MySqlPool, invoice_id: i64) -> serde_json::Value {
+    sqlx::query_scalar(
+        "SELECT details_json FROM audit_log \
+         WHERE action = 'invoice.reminder_sent' AND entity_id = ? \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(invoice_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn post_manual(
+    app: &TestApp,
+    token: &str,
+    invoice_id: i64,
+    body: serde_json::Value,
+) -> (u16, serde_json::Value) {
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/reminders/manual")))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status().as_u16();
+    (status, resp.json().await.unwrap_or(serde_json::Value::Null))
+}
+
+async fn post_send(
+    app: &TestApp,
+    token: &str,
+    invoice_id: i64,
+    body: serde_json::Value,
+) -> (u16, serde_json::Value) {
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/reminders/send")))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status().as_u16();
+    (status, resp.json().await.unwrap_or(serde_json::Value::Null))
+}
+
+async fn get_preview(
+    app: &TestApp,
+    token: &str,
+    invoice_id: i64,
+    query: &str,
+) -> (u16, serde_json::Value) {
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/invoices/{invoice_id}/reminder-preview?{query}"
+        )))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status().as_u16();
+    (status, resp.json().await.unwrap_or(serde_json::Value::Null))
+}
+
+fn today_sent_at() -> String {
+    chrono::Utc::now()
+        .naive_utc()
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string()
+}
+
+/// AC 1, 2 (a–g), 15 (b), 16 — aucun chemin d'envoi n'écrit au journal (sans
+/// compte de produit désigné, rappel papier daté d'un exercice absent compris) ;
+/// le champ `feeAmount` des rappels unitaires (aperçu, envoi, manuel) : absent →
+/// frais du niveau, présent → l'instantané, hors bornes → 400 sans rien envoyer
+/// ni enregistrer ; le lot garde les frais du niveau ; les audits portent
+/// `feeAmount` et `levelFee`. Mutation (m3) : champ ignoré → rouge.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s671_reminders_write_nothing_and_snapshot_their_fees(pool: MySqlPool) {
+    let mock = MockMailer::new();
+    let (admin_id, company_id, invoice_id) = seed_sendable(&pool).await;
+    seed_dunning(&pool, company_id).await;
+    sqlx::query(
+        "UPDATE dunning_levels SET fee_amount = 10.00 WHERE company_id = ? AND level_number = 1",
+    )
+    .bind(company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let contact_id: i64 = sqlx::query_scalar("SELECT contact_id FROM invoices WHERE id = ?")
+        .bind(invoice_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let batch_invoice = seed_validated_invoice(&pool, company_id, contact_id, admin_id).await;
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let ecritures = journal_count(&pool).await;
+
+    // Aperçu : frais saisis, bornes servies par le serveur.
+    let (s, p) = get_preview(&app, &token, invoice_id, "level=2&feeAmount=5.00").await;
+    assert_eq!(s, 200, "{p}");
+    assert_eq!(p["levelFee"], "20.00", "{p}");
+    assert_eq!(p["feeAmount"], "5.00", "{p}");
+    assert_eq!(p["fees"], "5.00", "{p}");
+    assert!(p["body"].as_str().unwrap().contains("5.00"), "{p}");
+    for bad in ["25.00", "5.001", "-1"] {
+        let (s, p) = get_preview(
+            &app,
+            &token,
+            invoice_id,
+            &format!("level=2&feeAmount={bad}"),
+        )
+        .await;
+        assert_eq!(s, 400, "{bad} : {p}");
+        assert_eq!(p["error"]["code"], "REMINDER_FEE_AMOUNT_INVALID", "{bad}");
+        assert_eq!(p["error"]["details"]["levelFee"], "20.00");
+    }
+    let (s, _) = get_preview(&app, &token, invoice_id, "level=2&feeAmount=abc").await;
+    assert_eq!(s, 400, "non décimal : refus générique du désérialiseur");
+
+    // Envoi : hors bornes → rien n'est envoyé ni enregistré.
+    for bad in [json!("25.00"), json!("-1"), json!("5.001")] {
+        let (s, p) = post_send(
+            &app,
+            &token,
+            invoice_id,
+            json!({ "levelNumber": 2, "subject": "R", "body": "B", "feeAmount": bad }),
+        )
+        .await;
+        assert_eq!(s, 400, "{bad} : {p}");
+        assert_eq!(p["error"]["code"], "REMINDER_FEE_AMOUNT_INVALID");
+    }
+    assert_eq!(mock.sent_emails().len(), 0);
+    assert_eq!(reminder_count(&pool, invoice_id).await, 0);
+
+    // Le niveau 1 d'abord (l'envoi unitaire n'admet pas de saut de niveau), par un
+    // rappel papier : frais du niveau, 10.
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 1, "sentAt": "2015-03-01T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["feeAmount"], "10.00");
+
+    // (b) 0 < f ≤ frais du niveau, aperçu et envoi d'accord : les frais non
+    // encaissés après l'envoi valent 10 (niveau 1) + 5.
+    let (s, p) = get_preview(&app, &token, invoice_id, "level=2&feeAmount=5.00").await;
+    assert_eq!(s, 200, "{p}");
+    assert_eq!(p["fees"], "15.00", "{p}");
+    let (s, r) = post_send(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 2, "subject": "R", "body": "B", "feeAmount": "5.00",
+                "expectedFees": "15.00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["feeAmount"], "5.00");
+    let audit = last_reminder_audit(&pool, invoice_id).await;
+    assert_eq!(audit["feeAmount"], "5.00", "{audit}");
+    assert_eq!(audit["levelFee"], "20.00", "{audit}");
+    // (c) f = 0.
+    let (s, r) = post_send(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 2, "subject": "R", "body": "B", "feeAmount": "0" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(last_fee(&pool, invoice_id).await, dec!(0));
+    // (a) absent → frais du niveau ; rappel papier daté hors de tout exercice.
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 3, "sentAt": "2015-03-02T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["feeAmount"], "40.00");
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 3, "sentAt": today_sent_at(), "feeAmount": "7.50" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(r["feeAmount"], "7.50");
+    let audit = last_reminder_audit(&pool, invoice_id).await;
+    assert_eq!(audit["feeAmount"], "7.50", "{audit}");
+    assert_eq!(audit["levelFee"], "40.00", "{audit}");
+    let avant = reminder_count(&pool, invoice_id).await;
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 3, "sentAt": today_sent_at(), "feeAmount": "40.01" }),
+    )
+    .await;
+    assert_eq!(s, 400, "{r}");
+    assert_eq!(r["error"]["code"], "REMINDER_FEE_AMOUNT_INVALID");
+    assert_eq!(reminder_count(&pool, invoice_id).await, avant);
+
+    // (e) Le lot : frais du niveau, aucun champ.
+    let resp = app
+        .client
+        .post(app.url("/api/v1/dunning/reminders/send-batch"))
+        .bearer_auth(&token)
+        .json(&json!({ "invoiceIds": [batch_invoice] }))
+        .send()
+        .await
+        .unwrap();
+    let lot: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(lot["accepted"].as_array().unwrap().len(), 1, "{lot}");
+    assert_eq!(last_fee(&pool, batch_invoice).await, dec!(10.00));
+    let audit = last_reminder_audit(&pool, batch_invoice).await;
+    assert_eq!(audit["feeAmount"], "10.00", "{audit}");
+    assert_eq!(audit["levelFee"], "10.00", "{audit}");
+
+    // (g) AC 1 : aucun chemin n'a écrit au journal (aucun compte de produit
+    // désigné, aucun exercice en 2015).
+    assert_eq!(journal_count(&pool).await, ecritures);
+}
+
+/// AC 2 (h), 10, 15 (a) — D28 : niveau 2 émis à 20 puis réémis à 10 → `F = 10`,
+/// l'aperçu (texte et total) dit 10 et la QR `A + 10`, la version monte ; une
+/// réémission unitaire aux frais du niveau rétablit 20 sans monter la version ; le
+/// lot après une réémission réduite envoie le niveau suivant et laisse le niveau 2
+/// à 10. Mutation (m13) : `UPDATE` de version retiré → rouge.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
+    let mock = MockMailer::new();
+    let (_admin_id, company_id, invoice_id) = seed_sendable(&pool).await;
+    seed_dunning(&pool, company_id).await;
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    // Le niveau 1 (frais 0) d'abord : l'envoi unitaire n'admet pas de saut.
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 1, "sentAt": "2026-01-05T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    let (s, r) = post_send(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 2, "subject": "R", "body": "B" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(unpaid_of(&pool, company_id, invoice_id).await, dec!(20.00));
+    let v1 = version_of(&pool, invoice_id).await;
+
+    // L'aperçu de la réémission à 10 : texte, frais et total disent 10.
+    let (s, p) = get_preview(&app, &token, invoice_id, "level=2&feeAmount=10.00").await;
+    assert_eq!(s, 200, "{p}");
+    assert_eq!(p["fees"], "10.00", "{p}");
+    assert_eq!(p["amountDue"], "108.10", "{p}");
+    assert!(
+        p["body"].as_str().unwrap().contains("118.10"),
+        "total : {p}"
+    );
+    let (s, r) = post_send(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 2, "subject": "R", "body": "B", "feeAmount": "10.00",
+                "expectedAmountDue": "108.10", "expectedFees": "10.00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(unpaid_of(&pool, company_id, invoice_id).await, dec!(10.00));
+    assert_eq!(
+        version_of(&pool, invoice_id).await,
+        v1 + 1,
+        "la baisse monte la version"
+    );
+    // Le détail de la facture expose la même valeur.
+    let inv: serde_json::Value = app
+        .client
+        .get(app.url(&format!("/api/v1/invoices/{invoice_id}")))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(inv["unpaidReminderFees"], "10.00", "{inv}");
+
+    // Réémission unitaire aux frais du niveau (manuel, sans le champ) : 20, version
+    // inchangée.
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 2, "sentAt": today_sent_at() }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_eq!(unpaid_of(&pool, company_id, invoice_id).await, dec!(20.00));
+    assert_eq!(
+        version_of(&pool, invoice_id).await,
+        v1 + 1,
+        "une hausse ne monte pas"
+    );
+
+    // De nouveau 10, puis le lot : il envoie le niveau 3 et laisse le niveau 2 à 10.
+    let (s, _) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 2, "sentAt": today_sent_at(), "feeAmount": "10.00" }),
+    )
+    .await;
+    assert_eq!(s, 201);
+    let lot: serde_json::Value = app
+        .client
+        .post(app.url("/api/v1/dunning/reminders/send-batch"))
+        .bearer_auth(&token)
+        .json(&json!({ "invoiceIds": [invoice_id] }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(lot["accepted"][0]["levelNumber"], 3, "{lot}");
+    assert_eq!(unpaid_of(&pool, company_id, invoice_id).await, dec!(50.00));
+}
+
+/// Pose un rappel par le dépôt, `sent_at` fixé (la route e-mail pose l'instant
+/// courant, qu'un test ne fixe pas).
+async fn reminder_at(
+    pool: &MySqlPool,
+    company_id: i64,
+    invoice_id: i64,
+    level: i16,
+    sent_at: &str,
+    cancelled: bool,
+) {
+    sqlx::query(
+        "INSERT INTO invoice_reminders \
+         (company_id, invoice_id, level_number, fee_amount, sent_at, channel, subject, body, \
+          cancelled_at) \
+         VALUES (?, ?, ?, 0, ?, 'email', 'R', 'B', IF(?, UTC_TIMESTAMP(6), NULL))",
+    )
+    .bind(company_id)
+    .bind(invoice_id)
+    .bind(level)
+    .bind(sent_at)
+    .bind(cancelled)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// AC 17 (D29) — un rappel manuel ne se date pas d'avant le dernier rappel non
+/// annulé de son niveau, au jour de Zurich ; dates d'un hiver révolu (janvier
+/// 2026, `+01:00`). Mutations : (m14) garde retirée ou sur tous les niveaux →
+/// « le 9 » ou « niveau 2 le 9 » rouge ; (m14b) comparaison à l'instant → « même
+/// jour, heures inverses » rouge ; (m14c) annulés lus → « le 10 annulé » rouge ;
+/// (m14d) jour UTC → « minuit » rouge.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s671_a_manual_reminder_is_never_dated_before_the_last_of_its_level(pool: MySqlPool) {
+    let mock = MockMailer::new();
+    let (admin_id, company_id, invoice_id) = seed_sendable(&pool).await;
+    seed_dunning(&pool, company_id).await;
+    let contact_id: i64 = sqlx::query_scalar("SELECT contact_id FROM invoices WHERE id = ?")
+        .bind(invoice_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let audits = |inv: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'invoice' AND entity_id = ?",
+            )
+            .bind(inv)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+
+    // Le niveau 1 enregistré le 10 à 15 h UTC (e-mail, posé par le dépôt).
+    reminder_at(
+        &pool,
+        company_id,
+        invoice_id,
+        1,
+        "2026-01-10 15:00:00",
+        false,
+    )
+    .await;
+    let (n0, v0, a0) = (
+        reminder_count(&pool, invoice_id).await,
+        version_of(&pool, invoice_id).await,
+        audits(invoice_id).await,
+    );
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 1, "sentAt": "2026-01-09T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 422, "{r}");
+    assert_eq!(r["error"]["code"], "REMINDER_SENT_BEFORE_LAST");
+    assert_eq!(r["error"]["details"]["levelNumber"], 1);
+    assert_eq!(r["error"]["details"]["lastSentAt"], "2026-01-10T15:00:00");
+    assert!(
+        r["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("10.01.2026"),
+        "{r}"
+    );
+    assert_eq!(
+        reminder_count(&pool, invoice_id).await,
+        n0,
+        "rien d'enregistré"
+    );
+    assert_eq!(version_of(&pool, invoice_id).await, v0);
+    assert_eq!(audits(invoice_id).await, a0);
+    // Même jour, heures inverses (midi, la forme d'une date passée), puis le 11.
+    for jour in ["2026-01-10T12:00:00", "2026-01-11T12:00:00"] {
+        let (s, r) = post_manual(
+            &app,
+            &token,
+            invoice_id,
+            json!({ "levelNumber": 1, "sentAt": jour }),
+        )
+        .await;
+        assert_eq!(s, 201, "{jour} : {r}");
+    }
+    // Autre niveau : aucune borne.
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 2, "sentAt": "2026-01-09T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "niveau 2 : {r}");
+
+    // Le rappel du 10 annulé : n'entre pas en compte.
+    let annule = seed_validated_invoice(&pool, company_id, contact_id, admin_id).await;
+    reminder_at(&pool, company_id, annule, 1, "2026-01-10 15:00:00", true).await;
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        annule,
+        json!({ "levelNumber": 1, "sentAt": "2026-01-09T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "annulé : {r}");
+
+    // Minuit : le dernier stocké le 9 à 23 h 30 UTC est le 10 à Zurich.
+    let minuit = seed_validated_invoice(&pool, company_id, contact_id, admin_id).await;
+    reminder_at(&pool, company_id, minuit, 1, "2026-01-09 23:30:00", false).await;
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        minuit,
+        json!({ "levelNumber": 1, "sentAt": "2026-01-09T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 422, "minuit : {r}");
+    assert!(
+        r["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("10.01.2026"),
+        "le jour de Zurich : {r}"
+    );
+
+    // Un e-mail du niveau 1 après un rappel manuel du jour : la garde n'est pas
+    // appelée aux chemins e-mail.
+    let courriel = seed_validated_invoice(&pool, company_id, contact_id, admin_id).await;
+    let (s, _) = post_manual(
+        &app,
+        &token,
+        courriel,
+        json!({ "levelNumber": 1, "sentAt": today_sent_at() }),
+    )
+    .await;
+    assert_eq!(s, 201);
+    let (s, r) = post_send(
+        &app,
+        &token,
+        courriel,
+        json!({ "levelNumber": 1, "subject": "R", "body": "B" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+
+    // Le message, dans les quatre locales.
+    let bundle = kesh_i18n::I18nBundle::load(
+        &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kesh-i18n/locales"),
+    )
+    .unwrap();
+    for locale in [
+        kesh_i18n::Locale::FrCh,
+        kesh_i18n::Locale::DeCh,
+        kesh_i18n::Locale::ItCh,
+        kesh_i18n::Locale::EnCh,
+    ] {
+        let mut args = kesh_i18n::FluentArgs::new();
+        args.set("level", 1);
+        args.set("date", "10.01.2026");
+        let m = bundle.format(&locale, "error-reminder-sent-before-last", Some(&args));
+        assert!(m.contains("10.01.2026"), "{locale:?} : {m}");
+        let mut args = kesh_i18n::FluentArgs::new();
+        args.set("max", "20.00");
+        let m = bundle.format(&locale, "error-reminder-fee-amount-invalid", Some(&args));
+        assert!(m.contains("20.00"), "{locale:?} : {m}");
+    }
+}

@@ -9,9 +9,19 @@
  * Une seule condition pour les deux : une ligne
  * est signalée si et seulement si elle porte un avertissement.
  *
- * Rien n'est refusé, rattaché ni rejeté d'office (règle « un appariement automatique propose,
- * il ne crée jamais ») : l'avertissement renvoie au bouton *Rattacher à une écriture existante*
- * de la ligne — pour le second côté d'un virement aussi (Story 34-11b).
+ * Rien n'est rattaché ni rejeté d'office (règle « un appariement automatique propose, il ne crée
+ * jamais ») : l'avertissement renvoie au bouton *Rattacher à une écriture existante* de la ligne —
+ * pour le second côté d'un virement aussi (Story 34-11b). Une ligne signalée n'est refusée par le
+ * serveur que dans un cas, celui de la Story 74-2 ci-dessous ; partout ailleurs, la confirmation
+ * suffit.
+ *
+ * **Story 74-2 (#1596, D6)** : la réception d'un versement de prestataire déjà comptabilisée —
+ * `providerPostedCount > 0`, l'écriture du versement (Stripe, PayPal, Wise) passée par la revue de
+ * son prestataire et rapprochée de son côté prestataire. Le serveur **refuse** alors tout geste qui
+ * passerait une seconde écriture (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`) ; l'écran le dit
+ * d'avance : forme « versement » de l'avertissement ([`postedByProviderNotice`]), gestes
+ * d'écriture désactivés, et la ligne ne figure plus dans la confirmation d'*Accepter*. Un seul
+ * critère pour ces usages : [`isPostedByProvider`].
  *
  * ⛔ **Pas de sélecteur Fluent** (`{ $count -> … }`) dans ces messages : le client reçoit les
  * messages pré-résolus, sans arguments (`crates/kesh-i18n/src/loader.rs`, `all_messages`), et
@@ -30,10 +40,64 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import type { ReconciliationProposal, TransactionSummary } from './reconciliation.types';
 
 /**
+ * Story 74-2 (#1596, D6) — la transaction est-elle la réception d'un versement de prestataire
+ * déjà comptabilisée (`providerPostedCount > 0`) ? Le serveur refuse alors les gestes qui
+ * passeraient une écriture : l'écran les désactive, et *Accepter* ne demande pas de confirmation
+ * pour elle (le serveur la rend dans `failed[]`).
+ */
+export function isPostedByProvider(p: ReconciliationProposal): boolean {
+	return p.alreadyBooked !== null && p.alreadyBooked.providerPostedCount > 0;
+}
+
+/**
+ * Story 74-2 (#1596, D6) — la phrase « versement » seule, ou `null` si la ligne n'est pas
+ * [`isPostedByProvider`] : la fin de l'avertissement, et le `title` des boutons désactivés. Au
+ * pluriel quand `providerPostedCount ≥ 2` (clé `-provider-other`, sans sélecteur Fluent).
+ */
+export function postedByProviderNotice(p: ReconciliationProposal): string | null {
+	if (!isPostedByProvider(p)) return null;
+	const count = p.alreadyBooked!.providerPostedCount;
+	if (count > 1) {
+		return i18nMsg(
+			'reconciliation-labels-already-booked-provider-other',
+			'La réception de ce versement est déjà comptabilisée : { $count } écritures de versement, passées par la revue de leur prestataire, sont rapprochées de leur côté prestataire. Kesh refuse d’en passer une autre : rattachez cette transaction à celle de son versement (« Rattacher à une écriture existante »).',
+			{ count },
+		);
+	}
+	return i18nMsg(
+		'reconciliation-labels-already-booked-provider',
+		'La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Kesh refuse d’en passer une seconde : rattachez cette transaction à cette écriture (« Rattacher à une écriture existante »).',
+	);
+}
+
+/** La phrase (a) pour `n` écritures non rapprochées, ou `null` si `n ≤ 0`. */
+function unmatchedSentence(n: number): string | null {
+	if (n === 1) {
+		return i18nMsg(
+			'reconciliation-labels-already-booked-one',
+			'Cette transaction semble déjà comptabilisée : une écriture non rapprochée du compte de la banque lui correspond. Rattachez-la (« Rattacher à une écriture existante ») plutôt que de passer une écriture : elle serait comptée deux fois.',
+		);
+	}
+	if (n > 1) {
+		return i18nMsg(
+			'reconciliation-labels-already-booked-other',
+			'Cette transaction semble déjà comptabilisée : { $count } écritures non rapprochées du compte de la banque lui correspondent. Rattachez-la (« Rattacher à une écriture existante ») plutôt que de passer une écriture : elle serait comptée deux fois.',
+			{ count: n },
+		);
+	}
+	return null;
+}
+
+/**
  * Le texte de l'avertissement d'une ligne, ou `null` si elle n'en porte pas.
  *
- * Avec `k = settlementCount + entryCount` et `m = matchedElsewhereCount` (Story 34-11b,
- * AC-10 ; `m ≤ k` par construction du serveur) :
+ * Avec `k = settlementCount + entryCount`, `m = matchedElsewhereCount` (Story 34-11b,
+ * AC-10 ; `m ≤ k` par construction du serveur) et `v = providerPostedCount` (Story 74-2 ;
+ * `v ≤ m`) :
+ * - (v) `v > 0` : la phrase (a) des `k − m` non rapprochées s'il en reste, puis la forme
+ *   « versement » ([`postedByProviderNotice`]), **à la place** de (b′) et (c′) — les écritures de
+ *   virement entre comptes ordinaires (`m − v`) n'y sont pas nommées à part, le remède étant le
+ *   même rattachement ;
  * - (a) `k > 0`, `m = 0` : la phrase « déjà comptabilisée », au singulier si `k = 1` ;
  * - (b′) `m > 0`, `k − m ≤ 0` : « l'autre côté d'un virement », avec la consigne de
  *   rattacher la transaction à l'écriture du virement (`≤` et non `=` : un `k < m` que le
@@ -51,6 +115,12 @@ export function alreadyBookedWarning(p: ReconciliationProposal): string | null {
 	if (!counts) return null;
 	const k = counts.settlementCount + counts.entryCount;
 	const m = counts.matchedElsewhereCount;
+	// Story 74-2 (#1596, D6) : (v), la forme « versement », à la place de (b′) et (c′).
+	if (isPostedByProvider(p)) {
+		const unmatched = unmatchedSentence(k - m);
+		const provider = postedByProviderNotice(p)!;
+		return unmatched !== null ? `${unmatched} ${provider}` : provider;
+	}
 	// Revue P2 (E2-3) : (b′) au pluriel quand plusieurs écritures de virement sont proposées.
 	if (m > 1 && k - m <= 0) {
 		return i18nMsg(
@@ -67,23 +137,8 @@ export function alreadyBookedWarning(p: ReconciliationProposal): string | null {
 	}
 	const parts: string[] = [];
 	// Les écritures non rapprochées seules : celles de virement se disent à part (c′).
-	const n = k - m;
-	if (n === 1) {
-		parts.push(
-			i18nMsg(
-				'reconciliation-labels-already-booked-one',
-				'Cette transaction semble déjà comptabilisée : une écriture non rapprochée du compte de la banque lui correspond. Rattachez-la (« Rattacher à une écriture existante ») plutôt que de passer une écriture : elle serait comptée deux fois.',
-			),
-		);
-	} else if (n > 1) {
-		parts.push(
-			i18nMsg(
-				'reconciliation-labels-already-booked-other',
-				'Cette transaction semble déjà comptabilisée : { $count } écritures non rapprochées du compte de la banque lui correspondent. Rattachez-la (« Rattacher à une écriture existante ») plutôt que de passer une écriture : elle serait comptée deux fois.',
-				{ count: n },
-			),
-		);
-	}
+	const unmatched = unmatchedSentence(k - m);
+	if (unmatched !== null) parts.push(unmatched);
 	if (m === 1) {
 		parts.push(
 			i18nMsg(
@@ -105,7 +160,9 @@ export function alreadyBookedWarning(p: ReconciliationProposal): string | null {
 
 /**
  * La ligne est-elle signalée ? — exactement quand elle porte un avertissement
- * ([`alreadyBookedWarning`]) : c'est elle qui fait demander confirmation (AC-6).
+ * ([`alreadyBookedWarning`]) : c'est elle qui fait demander confirmation (AC-6) — sauf, depuis la
+ * Story 74-2, pour les gestes que le serveur refuserait sur une ligne [`isPostedByProvider`] :
+ * ceux-là sont désactivés, ou (*Accepter*) partent sans confirmer cette ligne.
  */
 export function isAlreadyBooked(p: ReconciliationProposal): boolean {
 	return alreadyBookedWarning(p) !== null;

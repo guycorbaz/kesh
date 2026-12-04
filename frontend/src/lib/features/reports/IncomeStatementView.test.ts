@@ -11,6 +11,16 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_m, k) => String(args[k] ?? '')) : fallback,
 }));
 
+// Story 74-4a (AC-11) — un utilisateur connecté : la bulle « i » se rend ; sa lecture est simulée.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { userId: '1', username: 'a', role: 'Consultation' } },
+}));
+const api = vi.hoisted(() => ({ getAccountSummary: vi.fn() }));
+vi.mock('./reports.api', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('./reports.api')>();
+	return { ...orig, getAccountSummary: api.getAccountSummary };
+});
+
 import IncomeStatementView from './IncomeStatementView.svelte';
 import type { AccountBalance, IncomeStatementDto } from './reports.types';
 
@@ -150,5 +160,20 @@ describe('IncomeStatementView — Story 47-4, mention « Solde de … » sous un
 	it('sans miroir : aucune mention', () => {
 		const { container } = render(IncomeStatementView, { dto: makeDto() });
 		expect(container.querySelector('[data-testid^="mirror-of-"]')).toBeNull();
+	});
+});
+
+describe('IncomeStatementView — bulle « i » (74-4a, AC-11)', () => {
+	it('le compte porte sa « i » : survol = nom de la ligne, date = fin de la période', async () => {
+		api.getAccountSummary.mockReset();
+		api.getAccountSummary.mockRejectedValue(new Error('hors sujet'));
+		const { getByTestId } = render(IncomeStatementView, { dto: makeDto() });
+		const btn = getByTestId('account-info-3000');
+		expect(btn.getAttribute('title')).toBe('Ventes');
+		expect(btn.getAttribute('aria-label')).toBe('Informations sur le compte 3000');
+		btn.click();
+		await new Promise((r) => setTimeout(r, 0));
+		// Mutation : date = début de la période → rouge.
+		expect(api.getAccountSummary).toHaveBeenLastCalledWith(1, '2026-12-31');
 	});
 });

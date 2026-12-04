@@ -280,6 +280,13 @@ impl LigneAgregeable for AccountBalance {
     }
 }
 
+/// « (comptes seuls) » — suffixe, au PDF et au CSV (en français, comme leurs
+/// autres libellés), d'une ligne qui porte le montant d'un groupe dans la
+/// section Capitaux propres du bilan (Story 74-3, #1827 ;
+/// [`LigneGroupeeAffichee::porte_montant_de_groupe`]). L'écran le traduit par
+/// ses propres clés.
+pub const SUFFIXE_COMPTES_SEULS: &str = "(comptes seuls)";
+
 /// Genre d'une ligne groupée.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum GenreLigne {
@@ -894,6 +901,19 @@ pub trait LigneGroupeeAffichee {
         !(self.genre() == GenreLigne::Groupe
             && self.ouvert() == Some(true)
             && position == PositionSousTotal::Pied)
+    }
+
+    /// La ligne écrit le montant **d'un groupe** : une ligne `subtotal`, ou le
+    /// titre d'un groupe qui porte son montant ([`Self::porte_montant`]).
+    ///
+    /// Story 74-3 (#1827) : dans la section Capitaux propres du bilan, ces
+    /// lignes — et elles seules — se qualifient « (comptes seuls) », car le
+    /// résultat reporté calculé et le résultat de l'exercice s'ajoutent après
+    /// elles jusqu'au total des capitaux propres. Le choix de la section reste à
+    /// l'appelant.
+    fn porte_montant_de_groupe(&self, position: PositionSousTotal) -> bool {
+        matches!(self.genre(), GenreLigne::Groupe | GenreLigne::SousTotal)
+            && self.porte_montant(position)
     }
 }
 
@@ -1559,6 +1579,47 @@ mod tests {
             .find(|g| g.genre == GenreLigne::SousTotal)
             .unwrap();
         assert_eq!((st.compte_id, st.ouvert), (ident("1"), None));
+    }
+
+    /// Story 74-3 — `porte_montant_de_groupe` : une ligne `subtotal`, ou un
+    /// titre de groupe qui porte son montant (sur le titre, ou groupe fermé) ;
+    /// jamais un compte ni un solde propre, ni le titre d'un groupe ouvert en
+    /// pied.
+    #[test]
+    fn porte_montant_de_groupe_suit_la_regle_de_rendu() {
+        let ligne = |kind, open| LigneRapport {
+            kind,
+            depth: 1,
+            account_id: 1,
+            account_number: "28".into(),
+            account_name: "Capitaux propres".into(),
+            balance: dec!(1),
+            currency: None,
+            balance_currency: None,
+            open,
+            active: None,
+            role: None,
+            mirror_of: Vec::new(),
+        };
+        use GenreLigne::*;
+        use PositionSousTotal::*;
+        for (kind, open, position, attendu) in [
+            (SousTotal, None, Pied, true),
+            (Groupe, Some(true), Titre, true),
+            (Groupe, Some(false), Titre, true),
+            (Groupe, Some(false), Pied, true),
+            (Groupe, Some(true), Pied, false),
+            (Compte, None, Titre, false),
+            (Compte, None, Pied, false),
+            (Propre, None, Titre, false),
+            (Propre, None, Pied, false),
+        ] {
+            assert_eq!(
+                ligne(kind, open).porte_montant_de_groupe(position),
+                attendu,
+                "{kind:?} {open:?} {position:?}"
+            );
+        }
     }
 
     // ---- Solde propre (D5) ---------------------------------------------

@@ -41,6 +41,14 @@
 		 * ne s'affiche pas inerte. Faux par défaut : le repli d'aujourd'hui.
 		 */
 		hideUnresolved?: boolean;
+		/**
+		 * Story 74-4a (D9) — vrai : le lien s'ouvre dans un nouvel onglet (`target="_blank"`, `rel="noopener"`),
+		 * mention lue par les lecteurs d'écran ; la bulle « i » d'une saisie s'en sert pour ne jamais faire
+		 * perdre ce qui est tapé. Faux par défaut : rendu inchangé.
+		 */
+		newTab?: boolean;
+		/** Story 74-4a — appelé au clic (la bulle se ferme) ; le lien reste un vrai lien. */
+		onclick?: (event: MouseEvent) => void;
 	};
 	type Props = Common &
 		(
@@ -58,6 +66,8 @@
 		linked = true,
 		testId,
 		hideUnresolved = false,
+		newTab = false,
+		onclick,
 		from,
 		to,
 		at,
@@ -102,7 +112,12 @@
 		href={ledgerHref(accountId, period.from, period.to, entryId)}
 		{title}
 		data-testid={testId}
-		>{#if children}{@render children()}{:else}{text}{/if}</a
+		target={newTab ? '_blank' : undefined}
+		rel={newTab ? 'noopener' : undefined}
+		{onclick}
+		>{#if children}{@render children()}{:else}{text}{/if}{#if newTab}<span class="sr-only"
+				>{' '}{i18nMsg('common-link-new-tab', "(s'ouvre dans un nouvel onglet)")}</span
+			>{/if}</a
 	>
 {:else if hideUnresolved}
 	<!-- Story 56-5 (AC-9) — rien : pas d'icône inerte. -->

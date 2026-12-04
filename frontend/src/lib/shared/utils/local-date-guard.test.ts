@@ -26,7 +26,8 @@
  * dix caractères, sur tout récepteur. **Un seul relevé par ligne**, quel que soit le nombre
  * de motifs qu'elle porte. Le jour d'une spec vient de `todayInZurich()` ; l'arithmétique
  * sur un jour, d'`ajouterJoursIso` (`tests/e2e/helpers/dates.ts`). `ALLOWLIST_SPECS` est
- * close de trois entrées (la troisième, la sonde d'horloge de la Story 36-7a, #1125), dont
+ * close de quatre entrées (la troisième, la sonde d'horloge de la Story 36-7a, #1125 ; la quatrième,
+ * l'instant UTC de `reminder-fees.spec.ts`, Story 67-1b), dont
  * le fragment est le texte exact de la ligne relevée.
  * **Angle mort assumé** : un jour tiré de `Date.now()` sans construction de date
  * (`Intl.DateTimeFormat('sv-SE').format(Date.now())`) n'est pas relevé — aucun
@@ -310,6 +311,12 @@ const ALLOWLIST_SPECS: Entree[] = [
 		fragment: "new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' }),",
 		motif:
 			'le jour du navigateur (page.evaluate), comparé à ceux du runner et du serveur — sonde d’horloge de l’E2E décalé (#1125, Story 36-7a, D6)',
+	},
+	{
+		fichier: 'reminder-fees.spec.ts',
+		fragment: 'const nowUtc = new Date().toISOString().slice(0, 19);',
+		motif:
+			'un instant UTC (le serveur compare `sentAt` à l’heure UTC, `REMINDER_DATE_IN_FUTURE`), non un jour (Story 67-1b, #401)',
 	},
 ];
 

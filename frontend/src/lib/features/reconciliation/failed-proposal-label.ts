@@ -30,6 +30,27 @@
  * propre au groupe de `ROUNDING_ACCOUNT_NOT_CONFIGURED` et les libellés qui nomment le **compte
  * de l'écart** ; sans lui, les libellés restent ceux de l'unitaire.
  *
+ * Story 67-1b (#401, AC 3) — **50 codes** : deux littéraux neufs de `reconciliation.rs`, posés
+ * par la 67-1a (relevé de la commande ci-dessus : 36 → 38), `RECONCILIATION_FEE_AMOUNT_NOT_EXACT`
+ * (un montant entre le reste dû et le reste dû plus les frais non encaissés) et
+ * `DUNNING_FEE_ACCOUNT_NOT_CONFIGURED` (aussi posé par le groupe, avec `details.fees`, que le
+ * libellé cite) ; et le rôle neuf `dunning_fee_income` de
+ * `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`. `REMINDER_FEE_COLLECTED` (409 de l'annulation d'un
+ * rappel) et `DUNNING_FEE_ACCOUNT_INVALID` (400 des réglages) ne sont pas des refus de `failed[]`.
+ * Story 74-2 (#1596, D7) — **50 codes** (48 + 2) : un littéral **neuf** de `reconciliation.rs`,
+ * `RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` (la réception d'un versement de prestataire déjà
+ * comptabilisée, refusée avant tout refus propre à chaque genre), et un littéral **ancien** qui
+ * n'avait pas de libellé, `BANK_ACCOUNT_IS_PROVIDER` (posé dans `failed[]` depuis la 38-11b, par
+ * `provider_account_refusal` depuis la 74-1 ; il montrait jusqu'ici le code brut). Le relevé
+ * `grep -ohE 'error_code: "[A-Z_]+"'` de `reconciliation.rs` passe de 36 à 37 littéraux, tous
+ * libellés ; s'y ajoutent trois codes sans littéral dans ce fichier (`ACCOUNT_NOT_POSTABLE`,
+ * `INACTIVE_OR_INVALID_ACCOUNTS`, `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT`), deux du règlement
+ * groupé et les huit de `fx_failed_proposal` : 37 + 3 + 2 + 8 = 50.
+ * Fusion de l'Epic 74 dans release/2026-12-05 (2026-12-04), les deux côtés gardés — **52 codes** :
+ * 36 littéraux de `reconciliation.rs` à la 0.23.0, + 2 de la 67-1a, + 1 de la 74-2 = **39** (relevé
+ * de la commande ci-dessus, tous libellés, `BANK_ACCOUNT_IS_PROVIDER` compris), + les trois codes sans
+ * littéral, + deux du règlement groupé, + les huit de `fx_failed_proposal` : 39 + 3 + 2 + 8 = 52.
+ *
  * Story 30-1b (#686) — cinq littéraux neufs, qui portent le compte de 29 à 34 :
  * `RECONCILIATION_TRANSACTION_NOT_DEBIT` (un crédit ou un montant nul proposé contre une facture
  * fournisseur), `SUPPLIER_INVOICE_NOT_FOUND` (même libellé que la facture client),
@@ -292,6 +313,15 @@ export function failedProposalLabel(
 				'reconciliation-failed-bank-account-closed',
 				'Le compte bancaire est clos : il est en lecture seule. Pour y enregistrer une opération, rouvrez d’abord le compte (Administration → Comptes bancaires).'
 			);
+		// Story 74-2 (#1596, D7) — un lot sur un compte de prestataire (74-1) : seule une course
+		// l'atteint depuis cette page (compte converti pendant l'examen). La clé serveur
+		// `error-bank-account-is-provider` parle d'imports et de règlements de facture : non
+		// réutilisée (choix C37).
+		case 'BANK_ACCOUNT_IS_PROVIDER':
+			return i18nMsg(
+				'reconciliation-failed-bank-account-is-provider',
+				'Ce compte est le solde d’un prestataire de paiement (PayPal, Stripe, Wise) : ses transactions se rapprochent depuis la revue de son prestataire, non depuis cette page.'
+			);
 		case 'BANK_ACCOUNT_NOT_CONFIGURED':
 			return i18nMsg(
 				'reconciliation-failed-bank-account-not-configured',
@@ -369,6 +399,13 @@ export function failedProposalLabel(
 			return i18nMsg(
 				'reconciliation-errors-already-reconciled',
 				'Cette transaction est déjà réconciliée.'
+			);
+		// Story 74-2 (#1596, D7) — la réception d'un versement de prestataire déjà comptabilisée ;
+		// `details.journalEntryId` (l'écriture du versement) n'est pas lu : le remède est le même.
+		case 'RECONCILIATION_ALREADY_POSTED_BY_PROVIDER':
+			return i18nMsg(
+				'reconciliation-failed-already-posted-by-provider',
+				'La réception de ce versement est déjà comptabilisée par l’écriture de son versement, passée par la revue de son prestataire : rattachez la transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.'
 			);
 		case 'RECONCILIATION_ALREADY_REJECTED':
 			return i18nMsg(
@@ -507,6 +544,28 @@ export function failedProposalLabel(
 				'error-rounding-account-not-configured',
 				"Ce paiement solde la facture au centime, mais aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation."
 			);
+		// Story 67-1b (#401, AC 3) — les deux codes de la 67-1a (frais de rappel encaissés).
+		case 'RECONCILIATION_FEE_AMOUNT_NOT_EXACT':
+			return i18nMsg(
+				'reconciliation-failed-fee-amount-not-exact',
+				'Le montant n’est ni le reste dû de la facture, ni le reste dû plus ses frais de rappel non encaissés : enregistrez le règlement depuis la fiche de la facture.'
+			);
+		case 'DUNNING_FEE_ACCOUNT_NOT_CONFIGURED': {
+			// Au groupe, `details.fees` (la part qui irait au produit) ; à l'unitaire, `details`
+			// porte `amountDue`, `dunningFees` et `transactionAmount`, que le libellé ne lit pas.
+			const fees = detailString(details, 'fees');
+			if (fees !== null) {
+				return i18nMsg(
+					'reconciliation-failed-dunning-fee-account-not-configured-fees',
+					'Ce paiement comprend { $fees } de frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.',
+					{ fees }
+				);
+			}
+			return i18nMsg(
+				'reconciliation-failed-dunning-fee-account-not-configured',
+				'Ce paiement comprend des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.'
+			);
+		}
 		case 'SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT':
 			// Story 15-6b (#474) : l'écriture serait `D 1100 / C 1100`. Deux remèdes selon le
 			// compte en cause — le seul `rounding` renvoie aux réglages ; tout autre rôle est le
@@ -515,6 +574,14 @@ export function failedProposalLabel(
 				return i18nMsg(
 					'reconciliation-failed-rounding-account-is-claim-account',
 					'Le compte d’arrondi désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Administration → Facturation.'
+				);
+			}
+			// Story 67-1b (#401, AC 3) — le compte de produit des frais de rappel désigné est
+			// le compte de créance de la facture : remède aux réglages des rappels.
+			if (failureRole(details) === 'dunning_fee_income') {
+				return i18nMsg(
+					'reconciliation-failed-dunning-fee-account-is-claim-account',
+					'Le compte de produit des frais de rappel désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Paramètres → Rappels débiteurs.'
 				);
 			}
 			// Story 30-1b (P1 R6) — pour une facture fournisseur, la dette est au compte

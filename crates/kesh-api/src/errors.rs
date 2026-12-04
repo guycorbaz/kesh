@@ -743,6 +743,19 @@ pub enum AppError {
     /// Story 21-5a — date d'envoi d'un rappel manuel dans le futur. 422.
     #[error("Date de rappel dans le futur")]
     ReminderDateInFuture,
+    /// Story 67-1a (D29) — un rappel manuel daté (jour de Zurich) d'avant le dernier
+    /// rappel non annulé de son niveau. 422 `REMINDER_SENT_BEFORE_LAST`, `details` :
+    /// `{ levelNumber, lastSentAt }` (instant UTC sans fuseau, tel que stocké).
+    #[error("Rappel daté d'avant le dernier rappel de son niveau")]
+    ReminderSentBeforeLast {
+        level_number: i16,
+        last_sent_at: chrono::NaiveDateTime,
+    },
+    /// Story 67-1a (H-P2-1) — les frais saisis d'un rappel unitaire sont hors de
+    /// `[0 ; frais du niveau]` ou au-delà du centime. 400
+    /// `REMINDER_FEE_AMOUNT_INVALID`, `details` : `{ levelFee }`.
+    #[error("Frais du rappel invalides")]
+    ReminderFeeAmountInvalid { level_fee: rust_decimal::Decimal },
     /// Story 21-5a — reprise d'une facture non suspendue. 422.
     #[error("Facture non suspendue")]
     InvoiceNotPaused,
@@ -3168,6 +3181,64 @@ impl IntoResponse for AppError {
                     "La date d'un rappel ne peut pas être dans le futur.",
                 ),
             ),
+            // Story 67-1a (D29) — le message nomme le JOUR DE ZURICH du rappel
+            // existant, celui que l'historique affiche ; `lastSentAt` reste
+            // l'instant stocké.
+            AppError::ReminderSentBeforeLast {
+                level_number,
+                last_sent_at,
+            } => {
+                let day = kesh_i18n::format_date(&kesh_core::horloge::jour_suisse(
+                    last_sent_at.and_utc(),
+                ));
+                let mut args = FluentArgs::new();
+                args.set("level", level_number);
+                args.set("date", day.clone());
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "REMINDER_SENT_BEFORE_LAST",
+                        "message": t_args(
+                            "error-reminder-sent-before-last",
+                            &format!(
+                                "Un rappel de niveau {level_number} est déjà enregistré au {day} : \
+                                 un rappel de ce niveau ne peut pas être daté d'avant."
+                            ),
+                            &args,
+                        ),
+                        "details": {
+                            "levelNumber": level_number,
+                            "lastSentAt": last_sent_at,
+                        }
+                    }
+                });
+                (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
+            }
+            AppError::ReminderFeeAmountInvalid { level_fee } => {
+                // Les frais d'un niveau sont tenus au centime (`DECIMAL(7,2)`) :
+                // `rescale(2)` ne fait que fixer l'échelle, sans arrondi qui compte.
+                let fee = {
+                    let mut f = level_fee;
+                    f.rescale(2);
+                    f.to_string()
+                };
+                let mut args = FluentArgs::new();
+                args.set("max", fee.clone());
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "REMINDER_FEE_AMOUNT_INVALID",
+                        "message": t_args(
+                            "error-reminder-fee-amount-invalid",
+                            &format!(
+                                "Les frais du rappel doivent être compris entre 0 et {fee} \
+                                 (les frais du niveau), au centime."
+                            ),
+                            &args,
+                        ),
+                        "details": { "levelFee": fee }
+                    }
+                });
+                (StatusCode::BAD_REQUEST, Json(body)).into_response()
+            }
             AppError::InvoiceNotPaused => build_response(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "INVOICE_NOT_PAUSED",
@@ -5364,6 +5435,28 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 74-2 (#1596) — 409 : la réception d'un versement de
+                // prestataire est déjà comptabilisée ; le remède est le
+                // rattachement à l'écriture nommée.
+                DbError::BankTransactionPostedByProvider {
+                    bank_transaction_id,
+                    journal_entry_id,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER",
+                            "message": t(
+                                "error-reconciliation-already-posted-by-provider",
+                                REPLI_DEJA_PASSE_PAR_PRESTATAIRE,
+                            ),
+                            "details": {
+                                "bankTransactionId": bank_transaction_id,
+                                "journalEntryId": journal_entry_id,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 // Story 34-11a2 (#972, C-e341-41).
                 DbError::SettlementAccountIsCreditCard { bank_account_id } => {
                     let body = serde_json::json!({
@@ -6989,6 +7082,34 @@ impl IntoResponse for AppError {
                         &t(key, fallback),
                     )
                 }
+                // Story 67-1a (#401) — frais de rappel encaissés : le compte de
+                // produit n'est pas désigné (règlement avec excédent), le compte
+                // proposé est inutilisable (réglages), ou les frais sont déjà
+                // encaissés (annulation d'un rappel).
+                DbError::DunningFeeAccountNotConfigured => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
+                    &t(
+                        "error-dunning-fee-account-not-configured",
+                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Paramètres → Rappels débiteurs.",
+                    ),
+                ),
+                DbError::DunningFeeAccountInvalid { .. } => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_INVALID",
+                    &t(
+                        "error-dunning-fee-account-invalid",
+                        "Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.",
+                    ),
+                ),
+                DbError::ReminderFeeCollected { .. } => build_response(
+                    StatusCode::CONFLICT,
+                    "REMINDER_FEE_COLLECTED",
+                    &t(
+                        "error-reminder-fee-collected",
+                        "Les frais de rappel de cette facture sont encaissés : annulez d'abord l'encaissement, puis le rappel.",
+                    ),
+                ),
                 // Story 16-1a (#152) — comptes de produit de ligne de facture.
                 // Le générique `INACTIVE_OR_INVALID_ACCOUNTS` ci-dessus ne nomme
                 // aucune ligne ; sur une facture pouvant en porter 200, ce
@@ -7335,6 +7456,11 @@ fn supplier_invoice_cancel_blocked_text(
     }
 }
 
+/// Story 74-2 (#1596) — repli fr-CH du message du `409
+/// RECONCILIATION_ALREADY_POSTED_BY_PROVIDER` (clé
+/// `error-reconciliation-already-posted-by-provider`), égal au catalogue.
+const REPLI_DEJA_PASSE_PAR_PRESTATAIRE: &str = "La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Rattachez cette transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.";
+
 /// Le texte FR (repli) du refus de la **règle 1** à la saisie — clé
 /// `error-supplier-invoice-duplicate` (Story 48-12a, D7) : d'abord « si c'est la
 /// même facture », puis le contournement « 15-b ». Le même texte s'affiche à
@@ -7562,6 +7688,12 @@ fn settlement_counterparty_message(
             "error-settlement-vat-payable-account-is-receivable",
             format!(
                 "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
+            ),
+        ),
+        (SettlementAccountRole::DunningFeeIncome, _) => (
+            "error-settlement-dunning-fee-account-is-receivable",
+            format!(
+                "Le compte {account}, désigné dans les réglages de rappel comme compte de produit des frais, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans les réglages de rappel."
             ),
         ),
     };

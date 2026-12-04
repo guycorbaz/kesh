@@ -172,6 +172,17 @@ const INVENTAIRE: &[Colonne] = &[
                directe d'un compte en devise n'est exercée nommément que sur le champ \
                des gains (même contrôle check_fx_account).",
     },
+    // --- Réglages de rappel (67-1a) --------------------------------------
+    Colonne {
+        colonne: "company_dunning_settings.fee_income_account_id",
+        preuve: Preuve::Tests(&[
+            "kesh-db/tests/dunning_fee_collection.rs::le_compte_des_frais_en_devise_est_refuse",
+        ]),
+        note: "Story 67-1a (D2) : la désignation refuse un compte en devise \
+               (DUNNING_FEE_ACCOUNT_INVALID), et l'écriture d'un règlement avec frais \
+               relit le compte et le refuse s'il est passé en devise hors de l'API \
+               (DUNNING_FEE_ACCOUNT_NOT_CONFIGURED).",
+    },
     // --- Réglages de facturation (37-1) ----------------------------------
     Colonne {
         colonne: "company_invoice_settings.default_bad_debt_account_id",

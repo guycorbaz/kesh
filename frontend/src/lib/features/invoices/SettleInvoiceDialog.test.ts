@@ -438,3 +438,138 @@ describe('SettleInvoiceDialog — date par défaut locale (#889)', () => {
 		);
 	});
 });
+
+// Story 67-1b (#401, AC 1, D9, D32) — les frais de rappel non encaissés élargissent la borne ;
+// la part au-delà du reste dû est dite, avec son compte, et l'absence de compte avertie.
+describe('SettleInvoiceDialog — frais de rappel non encaissés (67-1b)', () => {
+	const PRODUIT = {
+		id: 77,
+		companyId: 1,
+		number: '3800',
+		name: 'Frais de rappel',
+		accountType: 'Revenue',
+		parentId: null,
+		active: true,
+		role: null,
+		postable: true,
+		letterable: false,
+	} as unknown as AccountResponse;
+	const AVIS_PART = 'la part de frais sera refusée';
+
+	function ouvrirFrais(
+		amountDue: string,
+		unpaidReminderFees: string | null | undefined,
+		feeIncomeAccountId: number | null | undefined,
+		opts: { isAdmin?: boolean; errorMsg?: string } = {},
+	) {
+		const onConfirm = vi.fn();
+		const r = render(SettleInvoiceDialog, {
+			open: true,
+			onOpenChange: vi.fn(),
+			invoiceDate: '2026-01-01',
+			amountDue,
+			unpaidReminderFees,
+			feeIncomeAccountId,
+			isAdmin: opts.isAdmin ?? false,
+			errorMsg: opts.errorMsg ?? '',
+			accounts: [PRODUIT],
+			bankAccounts: [banque],
+			onConfirm,
+		});
+		const input = () => document.getElementById('settle-amount') as HTMLInputElement;
+		return { ...r, onConfirm, input };
+	}
+
+	it('borne exacte : reste dû + frais passe, un centime de plus est refusé (mutation : borne au reste dû seul)', async () => {
+		const { input, queryByText, findByText, getByTestId, onConfirm } = ouvrirFrais(
+			'100.00',
+			'30.00',
+			77,
+		);
+		await saisir(input(), '130.00');
+		expect(queryByText(OVER)).toBeNull();
+		await fireEvent.click(getByTestId('settle-confirm'));
+		expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ amount: '130.00' }));
+		await saisir(input(), '130.01');
+		expect(await findByText(OVER)).toBeTruthy();
+	});
+
+	it('le montant proposé reste le reste dû, jamais reste dû + frais (D9)', async () => {
+		const { input } = ouvrirFrais('100.00', '30.00', 77);
+		await waitFor(() => expect(input().value).toBe('100.00'));
+	});
+
+	it('`unpaidReminderFees` absent : la borne reste le reste dû, aucune ligne de frais', async () => {
+		const { input, findByText, queryByTestId } = ouvrirFrais('100.00', undefined, 77);
+		expect(queryByTestId('settle-unpaid-fees')).toBeNull();
+		await saisir(input(), '100.01');
+		expect(await findByText(OVER)).toBeTruthy();
+	});
+
+	it('la ligne des frais non encaissés n’apparaît qu’avec des frais (AC 8 b)', async () => {
+		const avec = ouvrirFrais('100.00', '30.00', 77);
+		expect(avec.getByTestId('settle-unpaid-fees').textContent).toContain('30.00');
+		cleanup();
+		const sans = ouvrirFrais('100.00', '0.00', 77);
+		expect(sans.queryByTestId('settle-unpaid-fees')).toBeNull();
+	});
+
+	it('compte désigné : la part portée au produit et le compte qui la reçoit', async () => {
+		const { input, findByTestId, queryByTestId } = ouvrirFrais('100.00', '30.00', 77);
+		await saisir(input(), '112.50');
+		const part = await findByTestId('settle-fee-part');
+		expect(part.textContent).toContain('12.50');
+		expect(part.textContent).toContain('3800 Frais de rappel');
+		expect(queryByTestId('settle-fee-account-missing')).toBeNull();
+	});
+
+	it('montant égal au reste dû : rien n’est dit des frais', async () => {
+		const { input, queryByTestId } = ouvrirFrais('100.00', '30.00', null);
+		await saisir(input(), '100.00');
+		expect(queryByTestId('settle-fee-part')).toBeNull();
+		expect(queryByTestId('settle-fee-account-missing')).toBeNull();
+	});
+
+	it('compte non désigné, Administrateur : avis avec le lien, Enregistrer actif (mutation : avis conditionné à montant ≤ reste dû)', async () => {
+		const { input, findByTestId, getByTestId, queryByTestId } = ouvrirFrais(
+			'100.00',
+			'30.00',
+			null,
+			{ isAdmin: true },
+		);
+		await saisir(input(), '110.00');
+		const avis = await findByTestId('settle-fee-account-missing');
+		expect(avis.textContent).toContain(AVIS_PART);
+		const lien = getByTestId('settle-fee-account-missing-link') as HTMLAnchorElement;
+		expect(lien.getAttribute('href')).toBe('/settings/dunning');
+		expect(queryByTestId('settle-fee-account-missing-ask-admin')).toBeNull();
+		expect((getByTestId('settle-confirm') as HTMLButtonElement).disabled).toBe(false);
+		// L'avis disparaît quand le montant redescend au reste dû.
+		await saisir(input(), '100.00');
+		await waitFor(() => expect(queryByTestId('settle-fee-account-missing')).toBeNull());
+	});
+
+	it('compte non désigné, Comptable : la phrase, sans lien', async () => {
+		const { input, findByTestId, queryByTestId } = ouvrirFrais('100.00', '30.00', null);
+		await saisir(input(), '110.00');
+		expect((await findByTestId('settle-fee-account-missing-ask-admin')).textContent).toContain(
+			'Paramètres → Rappels débiteurs',
+		);
+		expect(queryByTestId('settle-fee-account-missing-link')).toBeNull();
+	});
+
+	it('le refus du serveur s’affiche dans le dialogue, ouvert', async () => {
+		const refus =
+			'Aucun compte de produit des frais de rappel n’est désigné : choisissez-en un dans Paramètres → Rappels débiteurs.';
+		const { findByText, getByTestId } = ouvrirFrais('100.00', '30.00', null, { errorMsg: refus });
+		expect(await findByText(refus)).toBeTruthy();
+		expect(getByTestId('settle-confirm')).toBeTruthy();
+	});
+
+	it('réglages non lus : aucun avis, la part seule (le serveur tranche)', async () => {
+		const { input, findByTestId, queryByTestId } = ouvrirFrais('100.00', '30.00', undefined);
+		await saisir(input(), '110.00');
+		expect((await findByTestId('settle-fee-part')).textContent).toContain('10.00');
+		expect(queryByTestId('settle-fee-account-missing')).toBeNull();
+	});
+});

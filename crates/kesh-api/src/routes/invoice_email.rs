@@ -321,8 +321,14 @@ pub async fn preview_invoice_email(
 /// Paramètre de niveau requis pour la preview/envoi de rappel (Story 21-5b).
 /// `#[serde(default)]` volontairement ABSENT (M1) : absence → 400.
 #[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReminderLevelQuery {
     pub level: i16,
+    /// Story 67-1a (H-P2-1) — frais de ce rappel (`feeAmount`), de 0 aux frais du
+    /// niveau ; absent → les frais du niveau. Le texte et les montants rendus les
+    /// portent.
+    #[serde(default)]
+    pub fee_amount: Option<rust_decimal::Decimal>,
 }
 
 /// Réponse de preview d'un rappel (Story 21-5b) — calquée `EmailPreviewResponse` + `level`.
@@ -339,7 +345,13 @@ pub struct ReminderPreviewResponse {
     /// changé entre-temps (un règlement est arrivé), l'envoi est refusé — sans quoi
     /// le courrier annoncerait l'ancien reste et la QR le nouveau.
     pub amount_due: rust_decimal::Decimal,
+    /// Story 67-1a : les frais **non encaissés** après l'envoi (ceux que la QR
+    /// porte, D10), ce rappel compris.
     pub fees: rust_decimal::Decimal,
+    /// Story 67-1a (H-P2-1) : les frais du niveau, borne haute de `feeAmount`.
+    pub level_fee: rust_decimal::Decimal,
+    /// Story 67-1a (H-P2-1) : les frais de ce rappel (`{reminderFee}`).
+    pub fee_amount: rust_decimal::Decimal,
 }
 
 /// Corps de l'envoi unitaire d'un rappel (Story 21-5b). **PAS de champ `to`**
@@ -359,6 +371,10 @@ pub struct SendReminderRequest {
     pub expected_amount_due: Option<rust_decimal::Decimal>,
     #[serde(default)]
     pub expected_fees: Option<rust_decimal::Decimal>,
+    /// Story 67-1a (H-P2-1) — frais de ce rappel, de 0 aux frais du niveau, au
+    /// centime ; absent → les frais du niveau. Même valeur qu'à l'aperçu.
+    #[serde(default)]
+    pub fee_amount: Option<rust_decimal::Decimal>,
 }
 
 /// Prochain niveau de rappel à envoyer = plus petit `level_number > current_level`
@@ -449,6 +465,8 @@ pub async fn preview_reminder_email(
     let level = dunning_levels::find_by_level_number(&state.pool, company.id, q.level)
         .await?
         .ok_or(AppError::DunningLevelNotFound)?;
+    // Story 67-1a (H-P2-1) : même contrôle qu'à l'envoi et au rappel manuel.
+    let fee = crate::routes::dunning_reminders::reminder_fee(q.fee_amount, level.fee_amount)?;
 
     let (invoice, lines) = invoices::find_by_id_with_lines(&state.pool, company.id, id)
         .await?
@@ -464,7 +482,7 @@ pub async fn preview_reminder_email(
         &contact,
         language,
         q.level,
-        &level.fee_amount,
+        &fee,
         state.horloge.aujourd_hui(),
     )
     .await?;
@@ -477,6 +495,8 @@ pub async fn preview_reminder_email(
         body,
         amount_due: amounts.amount_due,
         fees: amounts.fees,
+        level_fee: level.fee_amount,
+        fee_amount: fee,
     }))
 }
 
@@ -522,6 +542,8 @@ pub async fn send_reminder(
     let level = dunning_levels::find_by_level_number(&state.pool, company.id, req.level_number)
         .await?
         .ok_or(AppError::DunningLevelNotFound)?;
+    // Story 67-1a (H-P2-1) : les frais de ce rappel, contrôlés avant tout envoi.
+    let fee = crate::routes::dunning_reminders::reminder_fee(req.fee_amount, level.fee_amount)?;
     let levels = dunning_levels::list_all_by_company(&state.pool, company.id).await?;
 
     // (a) VERROU BREF pré-SMTP : re-check éligibilité + niveau, puis relâche.
@@ -574,16 +596,12 @@ pub async fn send_reminder(
     let language = resolve_language(&contact, &company);
     let locale = kesh_i18n::Locale::from(language.as_str());
     // Story 25-4-b2 (#416) : le texte vient de l'aperçu (déjà édité), mais le PDF
-    // est un RAPPEL dont la QR porte le reste dû — calculé ICI, avant le SMTP, ce
+    // est un RAPPEL dont la QR porte le reste dû plus les frais non encaissés
+    // (Story 67-1a, D10), ceux de CE rappel compris — calculé ICI, avant le SMTP, ce
     // qui refuse aussi un reste nul (`ReminderNothingDue`) avant tout envoi.
-    let amounts = invoice_pdf_service::reminder_amounts(
-        &state.pool,
-        company.id,
-        id,
-        req.level_number,
-        level.fee_amount,
-    )
-    .await?;
+    let amounts =
+        invoice_pdf_service::reminder_amounts(&state.pool, company.id, id, req.level_number, fee)
+            .await?;
     check_amounts_unchanged(&amounts, req.expected_amount_due, req.expected_fees)?;
     let rendered = invoice_pdf_service::render_document(
         &state.pool,
@@ -619,6 +637,7 @@ pub async fn send_reminder(
         company.id,
         id,
         req.level_number,
+        &fee,
         &level.fee_amount,
         &to,
         &subject,
@@ -658,7 +677,20 @@ pub async fn send_reminder(
     }
 }
 
-/// Enregistre un rappel `channel='email'` + audit `invoice.reminder_sent` dans une tx.
+/// Enregistre un rappel `channel='email'` + audit `invoice.reminder_sent` dans une tx
+/// (unitaire et lot, après le SMTP).
+///
+/// Story 67-1a (M-P3-1) : **verrou de la facture en première instruction** (ordre
+/// facture puis rappels, celui du règlement et de l'annulation d'un rappel), lecture
+/// du dernier rappel non annulé du niveau, insertion, et `invoices.version + 1` si ce
+/// rappel abaisse les frais du niveau (D28). Facture disparue : `None` → `NotFound`,
+/// que l'appelant classe en « envoyé mais facture disparue ».
+///
+/// La garde de la date (D29) n'est **pas** appelée ici : elle ne peut pas refuser
+/// (un rappel manuel n'est jamais daté du futur, et l'instant de l'e-mail est lu
+/// APRÈS le verrou, donc après tout rappel enregistré sous ce verrou ;
+/// `jour_suisse` est croissante), et un refus après le SMTP laisserait un e-mail
+/// parti sans trace.
 #[allow(clippy::too_many_arguments)]
 async fn record_reminder_email(
     state: &AppState,
@@ -667,6 +699,7 @@ async fn record_reminder_email(
     invoice_id: i64,
     level_number: i16,
     fee_amount: &rust_decimal::Decimal,
+    level_fee: &rust_decimal::Decimal,
     to: &str,
     subject: &str,
     body: &str,
@@ -680,14 +713,26 @@ async fn record_reminder_email(
         .begin()
         .await
         .map_err(|e| AppError::Internal(format!("tx: {e}")))?;
-    let created = invoice_reminders::insert_in_tx(
+    invoices::find_scoped_for_update_in_tx(&mut tx, company_id, invoice_id)
+        .await?
+        .ok_or(AppError::Database(DbError::NotFound))?;
+    let last = invoice_reminders::last_active_of_level_in_tx(
+        &mut tx,
+        company_id,
+        invoice_id,
+        level_number,
+    )
+    .await?;
+    // L'instant de l'envoi, lu APRÈS le verrou (invariant de la D29 ci-dessus).
+    let sent_at = chrono::Utc::now().naive_utc();
+    let created = invoice_reminders::insert_after_invoice_lock_in_tx(
         &mut tx,
         &NewInvoiceReminder {
             company_id,
             invoice_id,
             level_number,
             fee_amount: *fee_amount,
-            sent_at: chrono::Utc::now().naive_utc(),
+            sent_at,
             channel: ReminderChannel::Email,
             sent_to: Some(to.to_string()),
             subject: subject.to_string(),
@@ -695,6 +740,7 @@ async fn record_reminder_email(
             note: None,
             actor_user_id: Some(current_user.user_id),
         },
+        last.as_ref(),
     )
     .await?;
     kesh_db::repositories::audit_log::insert_in_tx(
@@ -708,6 +754,9 @@ async fn record_reminder_email(
                 "reminderId": created.id,
                 "levelNumber": created.level_number,
                 "channel": "email",
+                // Story 67-1a (piste de contrôle) : frais retenus et frais du niveau.
+                "feeAmount": created.fee_amount,
+                "levelFee": level_fee,
             })),
         ),
     )
@@ -1446,6 +1495,7 @@ async fn send_one_batch_reminder(
         invoice_id,
         next_level,
         &level_fee,
+        &level_fee,
         &to,
         &subject,
         &body,
@@ -1822,6 +1872,7 @@ mod tests {
             amount_settled: Decimal::new(4000, 2),
             amount_due: Decimal::new(6810, 2),
             fees: Decimal::new(2000, 2),
+            level_number: 2,
         };
         let v = |s: &str| Some(s.parse::<Decimal>().unwrap());
         assert!(check_amounts_unchanged(&amounts, v("68.1000"), v("20")).is_ok());

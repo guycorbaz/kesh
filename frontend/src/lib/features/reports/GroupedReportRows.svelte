@@ -64,6 +64,21 @@
 		if (row.kind !== 'group') return true;
 		return subtotalPosition === 'header' || row.open === false;
 	}
+
+	/**
+	 * Story 74-3 (#1827) — la ligne écrit le montant **d'un groupe** : une ligne
+	 * `subtotal`, ou le titre d'un groupe qui porte son montant (`showsAmount`).
+	 * Sœur de `porte_montant_de_groupe` (`kesh-report`, PDF et CSV) : dans la
+	 * section Capitaux propres du bilan, ces lignes se qualifient « (comptes
+	 * seuls) », le résultat reporté calculé et le résultat de l'exercice
+	 * s'ajoutant après elles jusqu'au total des capitaux propres.
+	 */
+	export function showsGroupAmount(
+		row: GroupedRowBase,
+		subtotalPosition: 'header' | 'footer',
+	): boolean {
+		return (row.kind === 'group' || row.kind === 'subtotal') && showsAmount(row, subtotalPosition);
+	}
 </script>
 
 <script lang="ts" generics="R extends GroupedRowBase">
@@ -78,6 +93,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import AccountCurrencyBalance from './AccountCurrencyBalance.svelte';
 	import AccountLink from './AccountLink.svelte';
+	import AccountInfo from './AccountInfo.svelte';
 	import MirrorOfNote from './MirrorOfNote.svelte';
 	import { formatCurrencyFigure } from './reports.api';
 	import type { SubtotalPosition } from './reports.types';
@@ -99,6 +115,11 @@
 		currencyRow?: Snippet<[R]>;
 		/** Story 46-6b — badge « archivé » sur un compte inactif (la balance). */
 		archivedBadge?: boolean;
+		/**
+		 * Story 74-3 — la section Capitaux propres du bilan : une ligne qui porte le
+		 * montant d'un groupe (`showsGroupAmount`) se lit « … (comptes seuls) ».
+		 */
+		accountsOnly?: boolean;
 	}
 	let {
 		rows,
@@ -108,6 +129,7 @@
 		onToggle,
 		currencyRow,
 		archivedBadge = false,
+		accountsOnly = false,
 	}: Props = $props();
 
 	/** Libellé de l'accordéon : ce que fait le clic, groupe nommé. */
@@ -127,6 +149,7 @@
 <!-- Clé : genre + identifiant — la ligne `subtotal` reprend l'identifiant de son groupe. -->
 {#each rows as row (`${row.kind}-${row.accountId}`)}
 	{@const shown = showsAmount(row, subtotalPosition)}
+	{@const qualified = accountsOnly && showsGroupAmount(row, subtotalPosition)}
 	<tr
 		class:font-semibold={row.kind === 'group' || row.kind === 'subtotal'}
 		class:border-t={row.kind === 'subtotal'}
@@ -148,12 +171,20 @@
 			{:else if row.kind === 'subtotal'}
 				<span class="inline-block w-6" aria-hidden="true"></span>
 			{:else}
-				<span class="mr-1 inline-block w-5" aria-hidden="true"></span><AccountLink accountId={row.accountId} number={row.accountNumber} from={period.startDate} to={period.endDate} />
+				<span class="mr-1 inline-block w-5" aria-hidden="true"></span><AccountLink accountId={row.accountId} number={row.accountNumber} from={period.startDate} to={period.endDate} />{' '}<AccountInfo accountId={row.accountId} number={row.accountNumber} name={row.accountName} date={period.endDate} testId="account-info-{row.accountNumber}" />
 			{/if}
 		</td>
 		<!-- Le libellé suit le même retrait que le numéro : un pied de groupe se lit au rang de son groupe. -->
 		<td class="py-1 pr-2" style:padding-left={indentOf(row.depth)}>
-			{#if row.kind === 'subtotal'}
+			{#if row.kind === 'subtotal' && qualified}
+				{i18nMsg('reports-groups-subtotal-accounts-only', 'Total { $name } (comptes seuls)', {
+					name: row.accountName,
+				})}
+			{:else if row.kind === 'group' && qualified}
+				{i18nMsg('reports-groups-group-accounts-only', '{ $name } (comptes seuls)', {
+					name: row.accountName,
+				})}
+			{:else if row.kind === 'subtotal'}
 				{i18nMsg('reports-groups-subtotal', 'Total { $name }', { name: row.accountName })}
 			{:else if row.kind === 'own'}
 				{i18nMsg('reports-groups-own-balance', '{ $name } (solde propre)', {
