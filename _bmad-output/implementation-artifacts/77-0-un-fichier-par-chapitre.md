@@ -632,6 +632,12 @@ Aucune (D13).
   `ecrire` et `cmd_*` ; L7 procédure du README par `T=$(mktemp -d)`, `git add docs/manual/fr`, G29 après résolution de
   tous les conflits. `manuel-decoupe.test.sh` : rouge sur le script d'avant le lot (3 échecs : chapitre illisible,
   maître absent, `\r` isolé), vert.
+- 2026-12-04 : passe ciblée P3 (Haiku, commit `6fe2101ac`) 0/0/0/2 : **boucle de revue close**. LOW-1 (texte : écart 2 du
+  Dev Agent Record qui citait encore `1-630`) corrigé par l'orchestrateur, vérifié par `grep -rnF '1-630'` (plus aucun site
+  dans la fiche). LOW-2 (deux copies de la regex `\section` : `G29_SECTION` et `manuel::compter_sections`, comptages
+  équivalents, aucune divergence de comportement) **accepté en l'état** : sa correction toucherait du code de test et
+  rouvrirait une passe pour un gain de forme. Tendance : revue P1 (Sonnet) 0/1/2/3, P2 (Opus) 0/0/0/7, P3 ciblée (Haiku)
+  0/0/0/2. Gate complet sur idefix au dernier commit de code (`6fe2101ac`) à suivre.
 
 ## Dev Agent Record
 
@@ -790,8 +796,8 @@ touche un manuel (70, 72, 68, 74, 79, voie de Beat) reprend `main` puis reporte 
 **Écarts à la fiche, et leur raison (huit).**
 1. README `de/`, `it/`, `en/` corrigés (une ligne `cp -r ../fr/chapitres chapitres` chacun) malgré D11 : leur consigne
    copiait le seul maître, devenu sans texte ; correction mécanique d'un site du symptôme (AC 9).
-2. Guide de rédaction : outre les trois commandes du § 10, l'exemple `--lignes 1722-2350` devient `--lignes 1-630`
-   (numéros du maître, faux après la coupe) ; même chose dans la docstring de `langage-clair.py`.
+2. Guide de rédaction : outre les trois commandes du § 10, l'exemple `--lignes 1722-2350` devient l'exemple générique `--lignes A-B`
+   (numéros du maître, faux après la coupe ; d'abord `1-630`, rendu générique à la remédiation de la revue P2) ; même chose dans la docstring de `langage-clair.py`.
 3. G4-ter : le positif de lecture (nombre de `\section{` du manuel d'administration = lignes `administration/` de la
    liste) est **ajouté** ; le `controles >= 6` existant, qui porte sur le code (Svelte, Rust) et non sur le manuel, est
    **gardé** : l'AC 5 veut la logique inchangée hors le site de lecture.
