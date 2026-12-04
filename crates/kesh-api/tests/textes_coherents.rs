@@ -30,7 +30,7 @@
 //! | G25 | #1161 | l'axe analytique s'appelle « compte analytique » : ni « projet » ni sa traduction dans la valeur des quatre catalogues, les manuels français, `api-external.md`, le README et les littéraux de `routes/projects.rs` et `kesh-report/src/pdf.rs` (hors liste fermée d'exceptions au sens courant) |
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
-//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier et le dernier `\input` ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -4090,13 +4090,29 @@ fn g29_controler_maitre(
     }
     match (premiere, derniere) {
         (Some(p), Some(d)) => {
-            for (i, ligne) in lignes.iter().enumerate().take(d + 1).skip(p) {
+            // La queue du maître commence au premier `\clearpage` seul sur sa ligne après le
+            // dernier `\input` : de la première ligne `\input` jusqu'à lui, rien que des
+            // `\input`, des lignes vides ou de commentaire (revue P1, M1 : du texte placé
+            // après le dernier `\input` n'était pas vu).
+            let queue = lignes
+                .iter()
+                .enumerate()
+                .skip(d + 1)
+                .find(|(_, l)| l.trim_end() == "\\clearpage")
+                .map(|(i, _)| i);
+            if queue.is_none() {
+                erreurs.push(format!(
+                    "(d bis) maître {manuel} : aucun \\clearpage après le dernier \\input — la fin du document doit commencer par \\clearpage"
+                ));
+            }
+            let fin = queue.unwrap_or(lignes.len());
+            for (i, ligne) in lignes.iter().enumerate().take(fin).skip(p) {
                 if !(ligne.trim().is_empty()
                     || g29_commentaire_tex(ligne)
                     || manuel::ligne_input(ligne).is_some())
                 {
                     erreurs.push(format!(
-                        "(d bis) maître {manuel}, ligne {} : du texte entre deux \\input — il appartient à un chapitre",
+                        "(d bis) maître {manuel}, ligne {} : du texte entre les \\input ou avant le \\clearpage de fin — il appartient à un chapitre",
                         i + 1
                     ));
                 }
@@ -4388,6 +4404,17 @@ fn g29_temoins_sur_textes_fabriques() {
         &fich,
         "(d bis)",
     );
+    // (d bis) du texte après le dernier `\input`, avant le `\clearpage` de fin ; et une fin
+    // sans `\clearpage`.
+    rouge(
+        &bon.replace(
+            "deux}\n\\clearpage",
+            "deux}\nUne phrase égarée.\n\\clearpage",
+        ),
+        &fich,
+        "(d bis)",
+    );
+    rouge(&bon.replace("\\clearpage\n", ""), &fich, "(d bis)");
     // (h) marqueur de conflit au maître.
     rouge(&bon.replace("% note", "<<<<<<< HEAD"), &fich, "(h)");
     // (i) ordre différent de la liste.

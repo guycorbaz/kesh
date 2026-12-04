@@ -52,7 +52,9 @@ MANUELS = {
     "administration": "admin-manual.tex",
 }
 SECTION = re.compile(rb"^\s*\\section\{")
-INPUT = re.compile(rb"^\\input\{(chapitres/[^}]*)\}\r?\n?$")
+# Même règle que `ligne_input` (crates/kesh-api/tests/common/manuel.rs) : ligne entière, fin de
+# ligne Unix ; une ligne `\input` en CRLF n'est pas reconnue (elle reste telle quelle).
+INPUT = re.compile(rb"^\\input\{(chapitres/[^}]*)\}\n?$")
 CONFLIT = re.compile(rb"^(<<<<<<<|=======|>>>>>>>)")
 BANNIERE = "%%─".encode("utf-8")
 
@@ -161,15 +163,22 @@ def ecrire(racine: str, manuel: str, monolithe: bytes) -> int:
     return 0
 
 
+def lire_octets(chemin: str) -> bytes:
+    """Le contenu d'un fichier ; un fichier absent ou illisible est un refus (code 2)."""
+    try:
+        with open(chemin, "rb") as f:
+            return f.read()
+    except OSError as e:
+        raise Refus(f"lecture impossible : {chemin} ({e.strerror})")
+
+
 def cmd_couper(args: argparse.Namespace) -> int:
     chemin = os.path.join(args.racine, "docs", "manual", "fr", MANUELS[args.manuel])
-    with open(chemin, "rb") as f:
-        return ecrire(args.racine, args.manuel, f.read())
+    return ecrire(args.racine, args.manuel, lire_octets(chemin))
 
 
 def cmd_recouper(args: argparse.Namespace) -> int:
-    with open(args.monolithe, "rb") as f:
-        return ecrire(args.racine, args.manuel, f.read())
+    return ecrire(args.racine, args.manuel, lire_octets(args.monolithe))
 
 
 def cmd_assembler(args: argparse.Namespace) -> int:

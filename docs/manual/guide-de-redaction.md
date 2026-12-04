@@ -92,8 +92,10 @@ plus** (décision du Project Lead du 2026-12-03).
 Les trois parties s'écrivent toujours : `structure` les contrôle. Une partie sans contenu tient en une
 phrase (point 15). Le modèle complet est dans `docs/manual/shared/gabarit-section.tex`.
 Un chapitre vit dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex` ; la mesure lui prend ce fichier.
-Nouveau chapitre : liste de G29 — sa ligne `<manuel>/<nom>` s'ajoute à `docs/manual/chapitres.txt`, avec
-son fichier et sa ligne `\input` au maître, dans la même story (`docs/manual/README.md`).
+Pour ajouter un chapitre, on crée son fichier, on ajoute sa ligne `\input` au fichier maître et sa ligne
+`<manuel>/<nom>` à la liste des chapitres, `docs/manual/chapitres.txt`, dans la même story. Sinon le
+contrôle automatique des chapitres (la garde G29) échoue. Détail : `docs/manual/README.md`, « Liste des
+chapitres ».
 
 Un chapitre réécrit en trois parties s'ouvre par `\keshdebuttroisparties`, juste après son `\section`, et
 se ferme par `\keshfintroisparties`, juste avant le `\section` suivant. Entre les deux, une sous-section

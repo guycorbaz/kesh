@@ -221,7 +221,13 @@ les refait sur lui.** La v0.24.0 modifie les deux monolithes (environ +95/−23 
   positifs de lecture** : nombre de `\section{` lus égal au nombre de lignes de la liste pour le manuel, et chaque
   fichier lu non vide ; **aucun compte de contenu**. Un test sans
   chapitre lu (nombre nul) **échoue** : jamais de vert à vide. **Angle mort assumé** : un
-  `\input` imbriqué dans un chapitre n'est pas suivi (cas rare, écrit au test).
+  `\input` imbriqué dans un chapitre n'est pas suivi (cas rare, écrit au test). **(d bis) étendu (revue P1, M1)** : la
+  queue du maître commence par un `\clearpage` seul sur sa ligne après le dernier `\input`, et rien d'autre que des
+  `\input`, des lignes vides ou de commentaire ne précède ce `\clearpage` ; un maître sans lui rougit. **Angle mort
+  assumé (règle des cas rares, revue P1, M1)** : `couper` prend pour début de la queue le **dernier** `\clearpage` seul
+  sur sa ligne ; un monolithe dont la fin n'en porterait pas couperait au dernier `\clearpage` du dernier chapitre, ce
+  que ni la preuve D5 (le texte est seulement déplacé) ni G29 ne voient ; la relecture du diff du maître le voit. Écrit
+  au README du manuel.
 - **D7 — Les lecteurs lisent le manuel assemblé.** Une fonction unique, `texte_manuel_assemble(maître: &str) -> String`,
   remplace chaque ligne `\input{chapitres/…}` d'un maître par le contenu du fichier. **Elle vit dans
   `crates/kesh-api/tests/common/manuel.rs`** (déjà inclus par `#[path]` dans `textes_coherents`, `configuration_transmise`
@@ -759,7 +765,7 @@ en 40 chapitres (`docs/manual/fr/chapitres/{utilisateur,administration}/`), list
 touche un manuel (70, 72, 68, 74, 79, voie de Beat) reprend `main` puis reporte par la procédure de
 `docs/manual/README.md` (§ « Reporter une branche ») ; ordre : la 77-0 entre dans `main` en premier.
 
-**Écarts à la fiche, et leur raison.**
+**Écarts à la fiche, et leur raison (huit).**
 1. README `de/`, `it/`, `en/` corrigés (une ligne `cp -r ../fr/chapitres chapitres` chacun) malgré D11 : leur consigne
    copiait le seul maître, devenu sans texte ; correction mécanique d'un site du symptôme (AC 9).
 2. Guide de rédaction : outre les trois commandes du § 10, l'exemple `--lignes 1722-2350` devient `--lignes 1-630`
@@ -775,6 +781,8 @@ touche un manuel (70, 72, 68, 74, 79, voie de Beat) reprend `main` puis reporte 
    `scripts/tests/langage-clair.test.sh` et `scripts/tests/manuel-decoupe.test.sh`, tests neufs, y figurent.
 7. `sprint-status.yaml` : la ligne `77-0-un-fichier-par-chapitre` n'existait pas sur la base v0.24.0 ; ajoutée au statut
    `review`.
+8. Mesure « avant » de l'AC 6 : la fiche citait une moyenne de 10,9 (mesure de v0.23.1) ; par étiquette sur le tag
+   v0.24.0, elle vaut 11,3 (voir AC 6). Les chiffres « avant » et « après » sont ceux de v0.24.0.
 
 **Ce qui reste** : le gate complet (`scripts/gate-ci.sh` sur base `main` remise à zéro, AC 10) sur idefix, puis la revue
 de code (`bmad-code-review`, prompt qui nomme le manuel et rejoue D5).

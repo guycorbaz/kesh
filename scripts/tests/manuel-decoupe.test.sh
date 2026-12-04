@@ -69,6 +69,20 @@ dp recouper administration "$WORK/monolithe.tex" --racine "$D" >/dev/null 2>&1; 
 [ "$c" = 2 ] && ok "liste en CRLF refusée" || fail "liste CRLF : code $c"
 cp "$WORK/liste.sauve" "$D/docs/manual/chapitres.txt"
 
+echo "== une ligne \\input en CRLF n'est pas reconnue (même règle que l'assembleur Rust)"
+sed 's#^\\input{chapitres/administration/deux}$#\\input{chapitres/administration/deux}\r#' "$M" > "$WORK/maitre-crlf.tex"
+cp "$WORK/maitre-crlf.tex" "$D/docs/manual/fr/maitre-crlf.tex"
+dp assembler "$D/docs/manual/fr/maitre-crlf.tex" > "$WORK/crlf-assemble.tex"
+grep -q $'^\\\\input{chapitres/administration/deux}\r$' "$WORK/crlf-assemble.tex" && ! grep -q '^texte deux$' "$WORK/crlf-assemble.tex" \
+    && ok "ligne \\input en CRLF laissée telle quelle, non remplacée" || fail "ligne \\input en CRLF remplacée"
+rm "$D/docs/manual/fr/maitre-crlf.tex"
+
+echo "== monolithe absent : refus, code 2"
+dp recouper administration "$WORK/absent.tex" --racine "$D" >/dev/null 2>"$WORK/err"; c=$?
+[ "$c" = 2 ] && grep -q 'lecture impossible' "$WORK/err" && ok "recouper sur un fichier absent : code 2" || fail "fichier absent : code $c"
+dp couper administration --racine "$WORK/nulle-part" >/dev/null 2>&1; c=$?
+[ "$c" = 2 ] && ok "couper sans maître : code 2" || fail "couper sans maître : code $c"
+
 echo "== assembler un chapitre absent"
 rm "$D/docs/manual/fr/chapitres/administration/trois.tex"
 dp assembler "$M" >/dev/null 2>&1; c=$?

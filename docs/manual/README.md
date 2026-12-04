@@ -78,6 +78,92 @@ make distclean
 Les PDF sont générés dans le même répertoire que les sources `.tex`. Par exemple :
 - `fr/admin-manual.tex` → `fr/admin-manual.pdf`
 
+Chaque PDF dépend aussi des fichiers de ses chapitres : un chapitre modifié fait reconstruire son manuel.
+
+## Un fichier par chapitre
+
+Le manuel utilisateur et le manuel d'administration sont coupés en **un fichier `.tex` par chapitre** :
+un chapitre est un `\section`, précédé de sa bannière `%%───`, et vit dans
+`fr/chapitres/utilisateur/<nom>.tex` ou `fr/chapitres/administration/<nom>.tex`. Le **fichier maître**
+(`fr/user-manual.tex`, `fr/admin-manual.tex`) garde le préambule, la page de garde, la table des
+matières et la fin du document, et porte **une ligne `\input{chapitres/<manuel>/<nom>}` par chapitre** :
+l'ordre de ces lignes est l'ordre des chapitres dans le PDF. Entre la première ligne `\input` et le
+`\clearpage` qui ouvre la fin du document, le maître ne porte que des lignes `\input`, vides ou de
+commentaire : ni texte, ni `\section`, ni `\subsection`. La brochure n'est pas coupée.
+
+- **Lire un manuel.** Un test ou un script lit le **texte assemblé**, jamais le maître seul, qui ne porte
+  plus de texte : `texte_manuel_assemble` (`crates/kesh-api/tests/common/manuel.rs`), `lire()` de
+  `textes_coherents.rs`, ou `python3 -I scripts/manuel-decoupe.py assembler fr/user-manual.tex`.
+- **Mesurer un chapitre.** `scripts/langage-clair.py` reçoit le fichier du chapitre ; il refuse un
+  maître (code 2).
+- **Fin de fichier.** Chaque chapitre finit par le saut de ligne de sa dernière ligne, tel qu'à la coupe.
+  La plupart finissent par une ligne vide ; `utilisateur/facturation.tex` et
+  `administration/installation.tex` non. Un éditeur qui retire ou ajoute une ligne finale change le
+  texte assemblé (pas le PDF), et la preuve d'identité le signale (contrôle 1).
+
+### Liste des chapitres
+
+`chapitres.txt` (ce dossier) est la **liste fermée** des chapitres et sa **source unique** : une ligne
+`<manuel>/<nom>` par chapitre, dans l'ordre des `\input` du maître ; lignes vides et lignes `#` ignorées.
+La lisent `scripts/manuel-decoupe.py`, la garde G29 et `manuels_fr()`
+(`crates/kesh-api/tests/textes_coherents.rs`), le test des taux de TVA de
+`crates/kesh-db/src/repositories/vat_rates.rs` et le corpus de
+`crates/kesh-api/tests/configuration_transmise.rs` ; aucun ne la recopie.
+
+**Ajouter un chapitre.** La story qui ajoute un chapitre ajoute, dans le même commit, trois choses : le
+fichier `fr/chapitres/<manuel>/<nom>.tex`, sa ligne `\input` au maître, et sa ligne `<manuel>/<nom>` à
+`chapitres.txt`. Sinon G29 rougit : sur un fichier absent de la liste, une ligne sans fichier, une
+ligne en double, une fin de ligne CRLF, ou un ordre de la liste différent de celui du maître ; son
+message dit quoi ajouter ou retirer. Le nom ne suit pas le titre : un titre réécrit garde son fichier,
+ce qui laisse Git suivre l'historique. Un chapitre ajouté ou retiré **pendant un report** se fait à la
+main (voir plus bas).
+
+### Outils
+
+- `scripts/manuel-decoupe.py` : `couper` (la coupe initiale d'un maître monolithique), `assembler` (le
+  texte du manuel entier sur la sortie standard, octet pour octet) et `recouper` (report d'une branche,
+  ci-dessous). `couper` et `recouper` refusent (code 2) un marqueur de conflit et un nombre de
+  `\section` différent du nombre de lignes de la liste pour ce manuel.
+- `scripts/manuel-identite.sh <réf-git>` : la preuve que l'arbre de travail rend le même manuel qu'une
+  référence — texte assemblé octet pour octet, PDF (`pdftotext -layout` brut et aplati, nombre de
+  pages), `.toc`, `.out`, `\newlabel`, et `.log` final sans demande de reprise ni référence indéfinie.
+  Code 0 identique, 1 écart, 2 emploi ou outil manquant. Il compile hors du dépôt et ne tourne pas en CI
+  (la CI ne compile pas de LaTeX) ; la garde permanente est G29.
+
+**Angles morts assumés** (cas rares, sans effet sur les comptes ni les données) : un `\input` imbriqué
+dans un chapitre n'est pas suivi ; `couper` prend pour début de la fin du document le **dernier**
+`\clearpage` seul sur sa ligne : un monolithe dont la fin n'en porte pas couperait au dernier
+`\clearpage` du dernier chapitre, ce que la preuve d'identité ne voit pas (le texte est seulement
+déplacé) — la relecture du diff du maître le voit.
+
+### Reporter une branche
+
+Une branche partie d'avant la coupe modifie `fr/user-manual.tex` ou `fr/admin-manual.tex` d'un seul
+tenant ; à la reprise de `main`, le maître entre en conflit. Dans la branche qui reporte, pour chaque
+manuel touché (`user-manual.tex` avec `utilisateur`, `admin-manual.tex` avec `administration`) :
+
+0. `git merge origin/main` ; sur les maîtres en conflit, reprendre ceux de `main`, déjà courts (leurs
+   chapitres sont déjà là) :
+   `git checkout origin/main -- docs/manual/fr/user-manual.tex docs/manual/fr/admin-manual.tex`.
+1. Le monolithe de `main` :
+   `python3 -I scripts/manuel-decoupe.py assembler docs/manual/fr/user-manual.tex > /tmp/main.tex`.
+2. Les monolithes d'avant la coupe, par `git show` — celui du point de départ et celui de la branche :
+   `git show $(git merge-base origin/main <branche>):docs/manual/fr/user-manual.tex > /tmp/base.tex` et
+   `git show <branche>:docs/manual/fr/user-manual.tex > /tmp/branche.tex` ; puis la fusion à trois voies :
+   `git merge-file -p /tmp/main.tex /tmp/base.tex /tmp/branche.tex > /tmp/fusion.tex`. Son code de sortie
+   est le nombre de conflits : non nul, on résout `/tmp/fusion.tex` à la main avant de continuer.
+3. `python3 -I scripts/manuel-decoupe.py recouper utilisateur /tmp/fusion.tex` récrit le maître et
+   redistribue le texte dans les chapitres. Il refuse (code 2) un marqueur de conflit restant, et un
+   nombre de `\section` différent du nombre de lignes de `chapitres.txt` pour ce manuel : **un chapitre
+   ajouté ou retiré par la branche se reporte à la main** (maître, liste et fichier).
+4. Contrôle : `python3 -I scripts/manuel-decoupe.py assembler docs/manual/fr/user-manual.tex | cmp - /tmp/fusion.tex`
+   (le contrôle 1 de la preuve d'identité, contre la fusion : `manuel-identite.sh` ne s'applique pas,
+   la référence ayant changé), puis la garde G29
+   (`cargo nextest run -p kesh-api --test textes_coherents -E 'test(g29)'`), et `git add`.
+
+Variante d'un contributeur à commit unique : `git rebase --onto origin/main <ancien commit> <branche>`
+produit le même conflit sur le maître ; on suit les étapes 0 à 4 sur le commit rejoué.
+
 ## Style et look
 
 Les manuels utilisent un **style moderne**, pas le défaut LaTeX (Computer Modern) :
