@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.23.1] — Non publié
+## [0.23.1] — 2026-12-04
 
 **Aucune migration : remplacer l'image suffit ; la sauvegarde reste recommandée** (la base, un `.keshbackup` et le dossier des documents). Le retour à la 0.23.0 se fait en remettant l'image précédente.
 
@@ -32,7 +32,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
   - **Comptes bancaires** ([#984](https://github.com/guycorbaz/kesh/issues/984)) : un conflit de version à la modification ou à l'archivage relit le compte et montre ce qui a changé, au lieu de refuser sans fin ; un second clic d'archivage après une réponse perdue n'annonce plus « introuvable ».
 - **Saisie d'écriture : « Remplacer le brouillon ? » est un vrai dialogue** ([#1655](https://github.com/guycorbaz/kesh/issues/1655), [#1787](https://github.com/guycorbaz/kesh/issues/1787)) — la confirmation de l'assistant TVA d'achat rend le reste de l'écran inactif, Tab reste dans la boîte, et ni Entrée ni Ctrl+S n'envoient la saisie tant qu'elle est ouverte. Un champ de compte en cours de saisie n'est plus perdu par Ctrl+S dans ce cas.
 - **Plan comptable : l'arbre suit la hiérarchie** ([#1439](https://github.com/guycorbaz/kesh/issues/1439)) — un compte rangé sous un groupe dont le numéro ne l'encadre pas (1100 sous un groupe 29) s'affiche sous ce groupe, et non sous le compte précédent. Les frères gardent l'ordre reçu de l'API.
-- **Comptes bancaires : un compte archivé lié s'affiche « numéro — nom (archivé) »** ([#1758](https://github.com/guycorbaz/kesh/issues/1758)).
+- **Comptes bancaires : un compte archivé lié s'affiche « numéro — nom (archivé) »** (revue d'intégration de la release).
 - **Refus d'un sous-compte sous un parent en devise mouvementé** ([#1437](https://github.com/guycorbaz/kesh/issues/1437)) — le message de `ACCOUNT_FOREIGN_PARENT_HAS_ENTRIES` dit que le parent ne reçoit pas de sous-compte parce qu'un compte de groupe n'est pas imputable et que la réévaluation de fin d'exercice ne pourrait plus corriger ce solde ; il ne prétend plus que le parent « deviendrait non imputable » quand il est déjà un compte de groupe. Seul le texte `message` change : ni le code, ni le statut HTTP, ni `details`.
 - **Utilisateurs : le rôle s'affiche dans la langue de l'interface** ([#1818](https://github.com/guycorbaz/kesh/issues/1818)).
 - **Comptes bancaires : refus d'une description à caractère invisible** ([#763](https://github.com/guycorbaz/kesh/issues/763)) — le refus d'une description qui contient un caractère invisible ou de contrôle indique la position et le point de code Unicode de ce caractère.
