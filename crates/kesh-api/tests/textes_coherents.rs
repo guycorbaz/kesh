@@ -4290,9 +4290,14 @@ fn g29_les_manuels_coupes_sont_coherents() {
             lus += usize::from(!texte.trim().is_empty());
             sections += manuel::compter_sections(&texte);
         }
-        // Positifs de lecture : dérivés de la liste, jamais un nombre écrit ici.
-        assert_eq!(lus, noms.len(), "G29 — {m} : chapitres lus non vides");
-        assert_eq!(sections, noms.len(), "G29 — {m} : \\section lus");
+        // Positifs de lecture : dérivés de la liste, jamais un nombre écrit ici. Agrégés aux
+        // erreurs (et non `assert`) pour que le message de la clause fautive s'affiche aussi.
+        if lus != noms.len() || sections != noms.len() || lus == 0 {
+            erreurs.push(format!(
+                "positif de lecture — {m} : {lus} chapitres lus non vides et {sections} \\section lus, {} attendus (liste)",
+                noms.len()
+            ));
+        }
     }
     let autorises: Vec<&str> = G29_LECTEURS_AUTORISES.iter().map(|(c, _)| *c).collect();
     let depot = g29_fichiers_du_depot();
