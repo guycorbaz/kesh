@@ -5335,6 +5335,27 @@ impl IntoResponse for AppError {
                         "Ce prix est le seul de l'article : un article garde toujours un prix.",
                     ),
                 ),
+                // Story 70-1c (#1832, DP18, F3) : **403**, car l'Administrateur a ce
+                // geste et le rôle de l'appelant ne l'a pas (critère M6). Le message dit
+                // le geste permis.
+                DbError::ProductPricePastForbidden => build_response(
+                    StatusCode::FORBIDDEN,
+                    "PRODUCT_PRICE_PAST_FORBIDDEN",
+                    &t(
+                        "error-product-price-past-forbidden",
+                        "Seul un administrateur connecté (pas une clé d'API) ajoute un prix daté d'une date passée. Vous pouvez ajouter un prix à partir d'aujourd'hui.",
+                    ),
+                ),
+                // Story 70-1c (#1832, DP18, F4) : le prix du jour déjà fixé ne se
+                // remplace que par un administrateur connecté.
+                DbError::ProductPriceTodayLocked => build_response(
+                    StatusCode::FORBIDDEN,
+                    "PRODUCT_PRICE_TODAY_LOCKED",
+                    &t(
+                        "error-product-price-today-locked",
+                        "Un prix est déjà fixé pour aujourd'hui. Seul un administrateur connecté (pas une clé d'API) le remplace ; vous pouvez ajouter un prix à une date future.",
+                    ),
+                ),
                 // Story 33-8 (#486) : le même patron que `AccountHasEntries` ci-dessous,
                 // le refus nomme les réglages.
                 DbError::AccountDesignatedInSettings { settings } => {
@@ -5473,7 +5494,7 @@ impl IntoResponse for AppError {
                             "PRODUCT_PRICE_DATE_TAKEN",
                             &t(
                                 "error-product-price-date-taken",
-                                "Cet article a déjà un prix à cette date. Pour le corriger, retirez ce prix, puis ajoutez-en un autre.",
+                                "Cet article a déjà un prix à cette date. Choisissez une autre date ; seul un administrateur connecté corrige un prix déjà saisi.",
                             ),
                         );
                     }

@@ -1239,6 +1239,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         s.admin_user_id,
         maj(Some(fx.perte), "A"),
         jour,
+        true,
     )
     .await
     .unwrap_err();
@@ -1251,6 +1252,7 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         s.admin_user_id,
         maj(Some(usd), "A"),
         jour,
+        true,
     )
     .await
     .unwrap_err();
@@ -1273,9 +1275,67 @@ async fn articles_gardes_inverses(pool: MySqlPool) {
         s.admin_user_id,
         maj(Some(usd), "Renommé"),
         jour,
+        true,
     )
     .await
     .unwrap();
+}
+
+/// Story 70-1c (F5, AC-5, mutation M6) : le compte de produit refusé en
+/// transaction passe **avant** le verrou du jour — un non-administrateur qui
+/// change le prix du jour ET choisit un compte en devise reçoit l'erreur de
+/// compte, non `PRODUCT_PRICE_TODAY_LOCKED`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn article_compte_refuse_avant_le_verrou_du_jour(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = s.company_id;
+    let usd = compte(&pool, c, "3990", "Revenue", Some("USD"), None).await;
+    let jour = chrono::NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+    let p = products::create(
+        &pool,
+        s.admin_user_id,
+        NewProduct {
+            company_id: c,
+            name: "Article verrou".into(),
+            description: None,
+            unit_price: Decimal::new(10, 0),
+            vat_rate: Decimal::new(81, 1),
+            product_type: "other".into(),
+            default_revenue_account_id: Some(s.accounts["3000"]),
+        },
+        jour,
+    )
+    .await
+    .unwrap();
+    // Créé la veille : le verrou du jour mordrait (une entrée du jour existe).
+    sqlx::query("UPDATE products SET created_at = '2026-06-14 12:00:00' WHERE id = ?")
+        .bind(p.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let err = products::update(
+        &pool,
+        c,
+        p.id,
+        p.version,
+        s.admin_user_id,
+        ProductUpdate {
+            name: "Article verrou".into(),
+            description: None,
+            unit_price: Decimal::new(20, 0),
+            vat_rate: Decimal::new(81, 1),
+            product_type: None,
+            default_revenue_account_id: Some(usd),
+        },
+        jour,
+        false,
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(err, DbError::AccountInForeignCurrency { .. }),
+        "l'erreur de compte d'abord : {err:?}"
+    );
 }
 
 /// Décision du responsable de l'epic (2026-11-21, 38-11c2) : une règle de rapprochement peut
