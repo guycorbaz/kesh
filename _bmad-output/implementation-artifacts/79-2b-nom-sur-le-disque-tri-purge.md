@@ -183,3 +183,13 @@ Le nom téléchargé et le nom de l'export manuel (79-2a), hormis l'alignement s
 ## Décision du Project Lead du 2026-12-04 : renommage unique au démarrage
 
 La décision est reprise en tête de fiche (§ *Décisions du Project Lead*) et appliquée dans toute la fiche.
+
+## Décision du Project Lead du 2026-12-04 : changement de nom de la société (Q1)
+
+Cette décision applique la règle « les cas rares s'écrivent, ils ne se codent pas ».
+- Le démarrage ne renomme **que l'ancienne forme, sans société**.
+- Il n'y a **aucun renommage quand le nom de la société change**. Les sauvegardes qui portent l'ancien nom de la société sont ignorées et ne sont jamais purgées.
+- Le manuel d'administration le dit en une phrase : « Après un changement de nom de la société, les anciennes sauvegardes gardent leur nom ; Kesh ne les purge plus : effacez-les à la main. »
+- Un fichier qui porte un autre jeton n'est jamais touché. La promesse « jamais un fichier déposé à la main » tient sans exception.
+
+Retirer de la fiche tout renommage d'un autre jeton, avec ses tests et ses mutations. La Q1 est tranchée.
