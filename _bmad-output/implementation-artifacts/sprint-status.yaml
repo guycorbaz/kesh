@@ -1,3 +1,4 @@
+# last_updated: 2026-12-04 (Epic 91 : 91-1 découpée en 91-1a et 91-1b, la 91-6 disparaît, pas de story de solde ; décision du Project Lead)
 # last_updated: 2026-12-04 (Epic 91 ouvert, kickoff : epic-91-nettoyage-menu-parametres.md ; 91-1 tranche 1 du menu (#1252) et 48 issues sans risque ; signal de splitting de la 91-1 déclaré ; v0.25.0 provisoire)
 # last_updated: 2026-12-04 (Epic 74 du contributeur, PR #1861, fusionné dans release/2026-12-05 par un commit de fusion ; gate à la release)
 # last_updated: 2026-12-04 (Epic 67 : 67-1a et 67-1b done, epic-67 ready-for-release, périmètre réduit ; fusionné dans release/2026-12-05 ; gate à la release, voie rapide, décision du Project Lead du 2026-12-04)
@@ -1549,11 +1550,11 @@ development_status:
   # 2026-12-04 — Epic 91 « Nettoyage de la semaine, et Menu et Paramètres (tranche 1) » ; branche
   # epic/91-nettoyage-menu-parametres partie de origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; aucune
   # migration ; fichier planning-artifacts/epic-91-nettoyage-menu-parametres.md.
-  epic-91: in-progress  # 2026-12-04 kickoff ; six stories au plus, 91-6 réservée
-  91-1-menu-parametres-tranche-1: backlog  # #1252, #1248, #1883 à #1887 ; plus de cinq modules : découpage 91-1a/91-1b proposé au Project Lead ; après la 90-3
+  epic-91: in-progress  # 2026-12-04 kickoff ; six stories : 91-1a, 91-1b, 91-2 à 91-5, sans story de solde (décision du Project Lead du 2026-12-04)
+  91-1a-menu-parametres-onglets: backlog  # #1252, #1248 ; composant d'onglets et Paramètres en sept onglets ; après la 90-3 ; découpage décidé par le Project Lead le 2026-12-04
+  91-1b-menu-administration-droits: backlog  # #1883 à #1887 ; groupe Administration et droits de lecture par rôle ; après la 91-1a ; prend la place de l'ancienne 91-6
   91-2-champ-de-compte-et-listes-de-choix: backlog  # #1005, #1081, #1085, #1166, #1168, #1170, #1185, #1186, #1238, #1335
-  91-3-ecrans-parametres-et-administration: backlog  # #740, #801, #804, #991, #997, #1001, #1011, #1014, #1129, #1144 ; après la 91-1
+  91-3-ecrans-parametres-et-administration: backlog  # #740, #801, #804, #991, #997, #1001, #1011, #1014, #1129, #1144 ; après la 91-1a et la 91-1b ; sortirait vers la v0.26.0 si une story de solde s'impose (proposition, à confirmer)
   91-4-tests-et-gardes-du-serveur: backlog  # #758, #761, #806, #867, #914, #1043, #1059, #1111, #1130, #1133 à #1138
   91-5-textes-des-refus-et-documentation: backlog  # #1042, #1065, #1068, #1069, #1075, #1092, #1104, #1106, #1110, #1113, #1128, #1145, #1201
-  91-6-reservee: backlog  # 91-1b si la 91-1 se découpe, sinon story de solde
   epic-91-retrospective: optional
