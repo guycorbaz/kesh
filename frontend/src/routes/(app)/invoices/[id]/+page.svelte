@@ -112,10 +112,37 @@
 	// **là** qu'il se heurte au refus.
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
 
+	// Story 75-3 (#1357) — sans réponse, l'avoir a pu être écrit : l'écran relit la facture
+	// (annulée = avoir créé) et dit ce qu'il a vu, sans rien conclure de plus. Même motif que
+	// le règlement (`settleOutcome`), en plus court : la facture seule se relit.
+	// `verify` : relue, à vérifier ; `blocked` : pas encore relue, le geste reste fermé.
+	let creditNoteOutcome = $state<'known' | 'verify' | 'blocked'>('known');
+	let creditNoteRereading = $state(false);
+
+	/**
+	 * Relit la facture ; seule une relecture réussie rouvre le geste. Tant qu'elle n'a pas
+	 * réussi, l'écran reste `blocked` : « Relire » est le seul geste offert.
+	 */
+	async function rereadAfterCreditNote() {
+		creditNoteOutcome = 'blocked';
+		creditNoteRereading = true;
+		try {
+			invoice = await getInvoice(id);
+			creditNoteOutcome = 'verify';
+		} catch {
+			// `creditNoteOutcome` reste `blocked`.
+		} finally {
+			creditNoteRereading = false;
+		}
+	}
+
 	async function confirmCreateCreditNote() {
+		// Garde synchrone, lue avant tout `await` : `disabled` n'est posé qu'au rendu suivant.
+		if (creditNoteSubmitting) return;
 		if (!invoice) return;
 		creditNoteSubmitting = true;
 		creditNoteError = '';
+		creditNoteOutcome = 'known';
 		try {
 			// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
 			const cn = await createCreditNote({ invoiceId: invoice.id, date: todayLocal() });
@@ -123,7 +150,17 @@
 			notifySuccess(i18nMsg('credit-notes-created', 'Avoir créé'));
 			await goto(`/credit-notes/${cn.id}`);
 		} catch (err) {
-			if (isApiError(err)) creditNoteError = err.message;
+			// Issue inconnue, ou refus d'état (facture plus validée, avoir déjà présent) : la
+			// facture a changé ou a pu changer. Le dialogue se ferme, la page relit. Le refus se
+			// reconnaît à son `code`, non à son `status` : `CREDIT_NOTE_INVOICE_SETTLED` (409)
+			// reste l'erreur ordinaire du dialogue.
+			if (
+				isSettlementOutcomeUnknown(err) ||
+				(isApiError(err) && err.code === 'ILLEGAL_STATE_TRANSITION')
+			) {
+				creditNoteOpen = false;
+				void rereadAfterCreditNote();
+			} else if (isApiError(err)) creditNoteError = err.message;
 			else creditNoteError = i18nMsg('credit-notes-create-error', "Échec de la création de l'avoir");
 		} finally {
 			creditNoteSubmitting = false;
@@ -1199,7 +1236,12 @@
 				<Button
 					variant="outline"
 					data-testid="invoice-credit-note-button"
-					onclick={() => (creditNoteOpen = true)}
+					disabled={creditNoteOutcome === 'blocked'}
+					onclick={() => {
+						// L'avis (« encore validée ») reste affiché à l'ouverture : il ne s'efface
+						// qu'à l'envoi effectif (`confirmCreateCreditNote`).
+						creditNoteOpen = true;
+					}}
 				>
 					{i18nMsg('credit-notes-create-button', 'Créer un avoir')}
 				</Button>
@@ -1253,13 +1295,58 @@
 			<!-- Story 25-6-b (#387) : une facture annulée par un avoir garde son PDF
 			     émis, s'il a été figé ; jamais rendue, elle n'en a pas. -->
 			{@render pdfButtons()}
-			<Button variant="outline" onclick={() => goto('/credit-notes')}>
+			<Button
+				variant="outline"
+				onclick={() => goto('/credit-notes')}
+				data-testid="invoice-view-credit-notes"
+			>
 				{i18nMsg('credit-notes-view-list', 'Voir les avoirs')}
 			</Button>
 			{@render reassignButton()}
 		</div>
 	{/if}
 </div>
+
+{#if creditNoteOutcome === 'verify' || creditNoteOutcome === 'blocked'}
+	<!-- Story 75-3 (#1357) : le texte suit le SEUL statut relu. `validated` ne conclut pas à
+	     l'absence d'avoir : après un délai dépassé, le serveur peut encore l'écrire. -->
+	<div
+		class="mb-6 space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+		role="alert"
+		data-testid="credit-note-unknown-outcome"
+	>
+		<p>
+			{#if creditNoteRereading}
+				{i18nMsg('credit-notes-unknown-rereading', 'Relecture en cours…')}
+			{:else if creditNoteOutcome === 'blocked'}
+				{i18nMsg(
+					'credit-notes-unknown-reread-failed',
+					'L’issue de la création de l’avoir n’est pas connue, et la facture n’a pas pu être relue. « Créer un avoir » reste indisponible tant qu’elle n’a pas été relue.',
+				)}
+			{:else if invoice?.status === 'cancelled'}
+				{i18nMsg(
+					'credit-notes-unknown-outcome-created',
+					'La facture est annulée : l’avoir a été créé. Vérifiez-le dans la liste des avoirs.',
+				)}
+			{:else if invoice?.status === 'validated'}
+				{i18nMsg(
+					'credit-notes-unknown-outcome-none',
+					'La facture est encore validée : aucun avoir n’est enregistré pour l’instant. Après un délai dépassé, Kesh peut encore l’écrire : relisez la facture avant de recommencer.',
+				)}
+			{:else}
+				{i18nMsg(
+					'credit-notes-unknown-outcome-not-validated',
+					'La facture n’est plus validée : aucun avoir n’a été créé.',
+				)}
+			{/if}
+		</p>
+		{#if (creditNoteOutcome === 'blocked' || invoice?.status === 'validated') && !creditNoteRereading}
+			<Button variant="outline" onclick={rereadAfterCreditNote} data-testid="credit-note-unknown-reread">
+				{i18nMsg('invoice-settle-unknown-reread', 'Relire')}
+			</Button>
+		{/if}
+	</div>
+{/if}
 
 {#if settleOutcome === 'verify' || settleOutcome === 'blocked'}
 	<div

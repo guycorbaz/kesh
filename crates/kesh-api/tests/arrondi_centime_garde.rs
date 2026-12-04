@@ -23,7 +23,7 @@
 //! - une précision construite à l'exécution hors d'un littéral (aucun site) ;
 //! - un découpage maison au point décimal (aucun site sur un montant) ;
 //! - le frontend (big.js arrondit) ;
-//! - l'arrondi au pair `round_dp(` : un autre mode, non une troncature (#1441, #1442, #1443) ;
+//! - l'arrondi au pair `round_dp(` : un autre mode, non une troncature (#1442, #1443) ;
 //! - les **stratégies d'arrondi que la famille 2 ne nomme pas** — `MidpointTowardZero` et
 //!   `RoundHalfDown` (le demi vers zéro : `10.0050` → `10.00`, le symptôme même de #1245),
 //!   `ToNegativeInfinity`, `.floor()`, `.to_i64()` après une multiplication par 100 : aucun site
@@ -166,7 +166,8 @@ const PRECISIONS_ADMISES: &[(&str, usize)] = &[
     ("kesh-core/src/exchange_rates/parse/tests.rs", 2),
     // `format_money` arrondit `MidpointAwayFromZero` juste avant d'écrire.
     ("kesh-i18n/src/formatting.rs", 1),
-    // `amt` : `round_dp(2)` avant d'écrire (arrondi au pair, #1441, hors de cette story).
+    // `amt` : `{:.2}` sur une valeur déjà arrondie par `instructed_amount`,
+    // `MidpointAwayFromZero` (story 75-1) ; la précision complète.
     ("kesh-payment/src/pain001/mod.rs", 1),
     // `format_amount_payload` arrondit `MidpointAwayFromZero` juste avant d'écrire (factures
     // émises, non touché).

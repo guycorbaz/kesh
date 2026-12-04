@@ -24,7 +24,19 @@
     comprises ; après un succès, le formulaire reste figé jusqu'à la navigation. Un
     refus qui demande une confirmation (relevé identique, doublons, écart de solde
     de départ apparus côté Kesh depuis l'aperçu) retire l'aperçu et dit que la
-    situation du compte a changé : il faut vérifier de nouveau pour voir la case.
+    situation du compte a changé : il faut vérifier de nouveau pour voir la case ;
+  - issue inconnue (Story 75-4, #1366) : si la réponse à « Enregistrer » se perd
+    (`isSettlementOutcomeUnknown` : délai, coupure, tout 5xx), l'écran se fige
+    (`outcomeUnknown`, la garde de `save` le lit avant tout `await`), affiche l'avis
+    « le relevé a peut-être été enregistré » **sans** message d'erreur ordinaire, et relit
+    la liste du compte une fois (`rereadStatements`, jeton : une relecture tardive ne
+    compte pas) pour **proposer** les relevés de la même période — jamais pour trancher.
+    « J'ai vérifié, … reprendre la saisie » (`resumeEntry`) garde les valeurs, retire
+    l'aperçu et ses cases : « Enregistrer » exige une nouvelle vérification, qui signale
+    le relevé identique si le premier a été écrit. D7 : tant que le relevé courant est
+    celui qu'on a repris (`resumedKey === currentKey`), l'avertissement « relevé identique »
+    et le refus 422 disent qu'il s'agit très probablement de celui-là. Un refus lisible
+    (4xx) reste l'erreur ordinaire, formulaire modifiable.
   Les refus du serveur désignent la cellule (ligne de l'écran, par la table des
   rangs de l'instantané) ou le champ d'entête ; un `400 VALIDATION_ERROR` sans
   `field` s'affiche par un message générique.
@@ -40,8 +52,12 @@
 		bankAccountOptionLabel,
 		type BankAccountOptionSource,
 	} from '$lib/features/bank-accounts/format';
-	import { previewManualStatement, createManualStatement } from './bank-import.api';
+	import { previewManualStatement, createManualStatement, listBankImports } from './bank-import.api';
 	import type { BankImportResponse, ManualStatementPreviewResponse } from './bank-import.types';
+	// Story 75-4 (#1366) : l'avis d'issue inconnue et son détecteur sont ceux de la facture
+	// fournisseur (48-12b), réemployés tels quels — renvoi d'un module à l'autre déclaré.
+	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import {
 		buildManualStatementBody,
 		canVerify,
@@ -51,6 +67,7 @@
 		isBlankLine,
 		lineFaults,
 		manualSnapshotKey,
+		matchingStatements,
 		saveBlockReason,
 		screenRowsOf,
 		MANUAL_BALANCE_FORMAT,
@@ -96,6 +113,29 @@
 	let submitting = $state(false);
 	/** Le refus affiché ; `serverChanged` : un refus de création qui demande une nouvelle vérification. */
 	let error = $state<{ view: ManualErrorView; key: string; serverChanged?: boolean } | null>(null);
+	/** Story 75-4 : la réponse à l'enregistrement s'est perdue — le relevé a peut-être été écrit. */
+	let outcomeUnknown = $state(false);
+	/**
+	 * Ce que la relecture de la liste a trouvé (`null` : pas encore revenue) : les relevés de la
+	 * période, aucun, ou une relecture en échec. Une **information**, jamais une décision.
+	 */
+	let rereadResult = $state<
+		{ kind: 'found'; items: BankImportResponse[] } | { kind: 'empty' } | { kind: 'failed' } | null
+	>(null);
+	/** Jeton de relecture : incrémenté à chaque relecture lancée et à chaque reprise (P2-4). */
+	let rereadToken = 0;
+	/**
+	 * D7 : la clé d'instantané du relevé repris après une issue inconnue (`null` : pas de reprise).
+	 * La ligne « très probablement celui que vous venez d'enregistrer » ne vaut que tant que le
+	 * relevé courant est celui-là.
+	 */
+	let resumedKey = $state<string | null>(null);
+	/**
+	 * Le corps dont la réponse s'est perdue portait `confirmDuplicateFile` : l'utilisateur voulait
+	 * un doublon. Le serveur désigne alors le premier relevé de même empreinte, peut-être
+	 * l'original — D7 ne dit pas « celui que vous venez d'enregistrer » (revue P1, M-1).
+	 */
+	let lostBodyConfirmedDuplicate = false;
 
 	const built = $derived(
 		buildManualStatementBody(form, { confirmDuplicateFile, confirmDuplicateLines, confirmOpeningBalanceGap }),
@@ -112,7 +152,9 @@
 	const blockReason = $derived(saveBlockReason(form, { previewSucceeded: previewFresh, confirmationsMissing }));
 	const totals = $derived(computeManualTotals(form));
 	const faults = $derived(form.lines.map((l) => (isBlankLine(l) ? [] : lineFaults(l, form))));
-	const frozen = $derived(previewing || submitting);
+	const frozen = $derived(previewing || submitting || outcomeUnknown);
+	/** D7 : le relevé courant est celui qu'on a repris après la réponse perdue. */
+	const resumedNow = $derived(resumedKey !== null && resumedKey === currentKey);
 	/** Lignes de l'écran que le serveur désigne (0-based). */
 	const serverRows = $derived.by(() => {
 		const v = error?.view;
@@ -176,7 +218,7 @@
 	]);
 
 	async function save(): Promise<void> {
-		if (submitting || previewing || blockReason !== null) return;
+		if (submitting || previewing || outcomeUnknown || blockReason !== null) return;
 		submitting = true;
 		error = null;
 		const sent = built;
@@ -185,6 +227,15 @@
 		try {
 			imported = await createManualStatement(sent.body);
 		} catch (err) {
+			// Story 75-4 (#1366) : la réponse ne dit pas si le relevé est écrit — l'écran se fige,
+			// relit la liste du compte et le dit ; aucun message d'erreur ordinaire.
+			if (isSettlementOutcomeUnknown(err)) {
+				outcomeUnknown = true;
+				lostBodyConfirmedDuplicate = sent.body.confirmDuplicateFile;
+				submitting = false;
+				void rereadStatements(sent.body);
+				return;
+			}
 			const code = (err as { code?: unknown })?.code;
 			const needsNewPreview = typeof code === 'string' && NEEDS_NEW_PREVIEW.has(code);
 			// Revue de code P2, P1 : le relevé saisi n'a pas changé, c'est la situation du compte
@@ -201,6 +252,41 @@
 		// jusqu'à la navigation (aucun second envoi), et une exception du rappel n'est pas
 		// lue comme un refus du serveur.
 		onSaved?.(imported);
+	}
+
+	/**
+	 * Relit **une fois** la liste du compte et en tire les relevés de la période envoyée
+	 * (`matchingStatements`). Un instantané, qui peut précéder l'écriture : l'écran ne conclut
+	 * jamais « il n'existe pas ». Une relecture revenue après la reprise, ou après une relecture
+	 * plus récente, est ignorée (jeton).
+	 */
+	async function rereadStatements(body: ReturnType<typeof buildManualStatementBody>['body']): Promise<void> {
+		const token = ++rereadToken;
+		rereadResult = null;
+		try {
+			const response = await listBankImports(body.bankAccountId, 20);
+			if (token !== rereadToken) return;
+			const items = matchingStatements(response.items, body);
+			rereadResult = items.length > 0 ? { kind: 'found', items } : { kind: 'empty' };
+		} catch {
+			if (token !== rereadToken) return;
+			rereadResult = { kind: 'failed' };
+		}
+	}
+
+	/**
+	 * « J'ai vérifié, il n'existe pas — reprendre la saisie » : les valeurs restent, l'aperçu et
+	 * ses cases tombent (nouvelle vérification obligatoire : elle signale le relevé identique si
+	 * le premier a bien été écrit), et D7 retient quel relevé a été repris.
+	 */
+	function resumeEntry(): void {
+		rereadToken++;
+		rereadResult = null;
+		outcomeUnknown = false;
+		resumedKey = lostBodyConfirmedDuplicate ? null : currentKey;
+		preview = null;
+		previewStale = false;
+		resetConfirmations();
 	}
 
 	/** Le libellé d'un champ du corps : celui du formulaire ou de l'en-tête de colonne. */
@@ -555,6 +641,97 @@
 		{/if}
 	</dl>
 
+	<!-- Story 75-4 (D7) : le relevé identique, nommé pour ce qu'il est probablement après une reprise. -->
+	{#snippet resumedDuplicate(existingImportId: number | null)}
+		<p class="mt-2 text-sm" data-testid="bank-import-manual-resumed-duplicate">
+			{i18nMsg(
+				'bank-import-manual-resumed-duplicate',
+				'Après la réponse perdue, ce relevé identique est très probablement celui que vous venez d’enregistrer : ouvrez-le. S’il correspond, il n’y a rien à refaire ; ne cochez la case que pour enregistrer réellement deux fois le même relevé.',
+			)}
+			{#if existingImportId !== null}
+				<a
+					class="text-primary underline"
+					href="/bank-import/{existingImportId}"
+					target="_blank"
+					rel="noopener"
+					data-testid="bank-import-manual-resumed-duplicate-link"
+				>
+					{i18nMsg('bank-import-manual-resumed-duplicate-link', 'Ouvrir le relevé #{ $id }', {
+						id: existingImportId,
+					})}
+				</a>
+			{/if}
+		</p>
+	{/snippet}
+
+	{#if outcomeUnknown}
+		<div class="mt-4">
+			<SupplierInvoiceNotice
+				testid="bank-import-manual-unknown-outcome"
+				text={i18nMsg(
+					'bank-import-manual-unknown-outcome',
+					'Le relevé a peut-être été enregistré. Vérifiez dans la liste des relevés avant de recommencer.',
+				)}
+				link={{
+					href: '/bank-import',
+					label: i18nMsg('bank-import-manual-unknown-outcome-link', 'Ouvrir la liste des relevés'),
+					testid: 'bank-import-manual-unknown-outcome-link',
+				}}
+			>
+				{#if rereadResult?.kind === 'found'}
+					<div class="basis-full" data-testid="bank-import-manual-found">
+						<p>
+							{i18nMsg(
+								'bank-import-manual-found',
+								'Au moins un relevé de ce compte porte déjà la même période (mêmes dates de début et de fin) : ouvrez-le avant de reprendre.',
+							)}
+						</p>
+						<ul class="list-disc pl-5">
+							{#each rereadResult.items as item (item.id)}
+								<li>
+									<a
+										class="text-primary underline"
+										href="/bank-import/{item.id}"
+										target="_blank"
+										rel="noopener"
+										data-testid="bank-import-manual-found-link"
+									>
+										{i18nMsg('bank-import-manual-found-link', 'relevé #{ $id }', { id: item.id })}
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{:else if rereadResult?.kind === 'empty'}
+					<p class="basis-full" data-testid="bank-import-manual-not-found">
+						{i18nMsg(
+							'bank-import-manual-not-found',
+							'Aucun relevé de cette période n’apparaît encore dans la liste : l’enregistrement peut être encore en cours. Ouvrez la liste dans un moment avant de reprendre.',
+						)}
+					</p>
+				{:else if rereadResult?.kind === 'failed'}
+					<p class="basis-full" data-testid="bank-import-manual-reread-failed">
+						{i18nMsg(
+							'bank-import-manual-reread-failed',
+							'La liste n’a pas pu être relue : ouvrez-la avant de reprendre.',
+						)}
+					</p>
+				{/if}
+				<button
+					type="button"
+					class="rounded border px-3 py-1 text-sm"
+					data-testid="bank-import-manual-resume"
+					onclick={() => resumeEntry()}
+				>
+					{i18nMsg(
+						'bank-import-manual-resume',
+						'J’ai vérifié, il n’existe pas — reprendre la saisie',
+					)}
+				</button>
+			</SupplierInvoiceNotice>
+		</div>
+	{/if}
+
 	{#if error}
 		<div
 			class="mt-4 rounded border border-destructive bg-destructive/10 p-3 text-sm text-destructive"
@@ -563,6 +740,9 @@
 		>
 			{errorText(error.view)}
 		</div>
+		{#if error.view.kind === 'duplicate-file' && resumedNow}
+			{@render resumedDuplicate(error.view.existingImportId)}
+		{/if}
 	{/if}
 
 	{#if previewStale && preview === null && !previewing}
@@ -597,8 +777,11 @@
 							{ id: warnings.duplicateFile.existingImportId },
 						)}
 					</p>
+					{#if resumedNow}
+						{@render resumedDuplicate(warnings.duplicateFile.existingImportId)}
+					{/if}
 					<label class="mt-2 flex items-center gap-2">
-						<input type="checkbox" data-testid="bank-import-manual-confirm-duplicate-file" bind:checked={confirmDuplicateFile} />
+						<input type="checkbox" disabled={frozen} data-testid="bank-import-manual-confirm-duplicate-file" bind:checked={confirmDuplicateFile} />
 						{i18nMsg('bank-import-manual-confirm-duplicate-file', 'Enregistrer quand même ce relevé')}
 					</label>
 				</div>
@@ -620,7 +803,7 @@
 						{/if}
 					</p>
 					<label class="mt-2 flex items-center gap-2">
-						<input type="checkbox" data-testid="bank-import-manual-confirm-duplicate-lines" bind:checked={confirmDuplicateLines} />
+						<input type="checkbox" disabled={frozen} data-testid="bank-import-manual-confirm-duplicate-lines" bind:checked={confirmDuplicateLines} />
 						{i18nMsg('bank-import-manual-confirm-duplicate-lines', 'Enregistrer aussi ces lignes')}
 					</label>
 				</div>
@@ -639,7 +822,7 @@
 						)}
 					</p>
 					<label class="mt-2 flex items-center gap-2">
-						<input type="checkbox" data-testid="bank-import-manual-confirm-opening-gap" bind:checked={confirmOpeningBalanceGap} />
+						<input type="checkbox" disabled={frozen} data-testid="bank-import-manual-confirm-opening-gap" bind:checked={confirmOpeningBalanceGap} />
 						{i18nMsg('bank-import-manual-confirm-opening-gap', 'Enregistrer avec ce solde de départ')}
 					</label>
 				</div>

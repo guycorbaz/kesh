@@ -1793,6 +1793,23 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item \emph{Conditions de paiement}~: 255 caractères au plus. Vide, le champ reprend celles du client choisi. % R417
     \item Le PDF les imprime sous les lignes, après «~Conditions de paiement~». Un champ vide n'imprime rien. % R418
     \item \emph{Compte analytique (optionnel)}, pour toute la facture, n'apparaît que si la société en a. Archivé, il n'est plus proposé~; une facture qui le porte affiche \emph{Compte analytique archivé}. % R419 % R420
+    \item Si la réponse se perd à la création (coupure, délai dépassé, panne), la facture a peut-être été créée. % report epic 75
+    \item La saisie se fige sans rien vider~: \emph{Créer la facture} disparaît et \emph{Entrée} ne fait plus rien. % report epic 75
+    \item Un avis dit que la création a peut-être abouti. % report epic 75
+    \item Son lien ouvre, dans un nouvel onglet, les factures du client envoyé, la plus récente en tête. % report epic 75
+    \item Un brouillon n'a pas encore de numéro. La saisie reste à l'écran pour la comparaison. % report epic 75
+    \item Ce que vous tapez pendant l'envoi reste affiché, mais n'est pas parti~; le lien suit toujours le client envoyé. % report epic 75
+    \item Un bandeau d'échec ou de réessai automatique peut s'afficher à côté de l'avis~: l'avis fait foi. % report epic 75
+    \item Si la facture existe, \emph{Annuler} quitte le formulaire sans rien envoyer. % report epic 75
+    \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % report epic 75
+    \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % report epic 75
+    \item Ce doublon est un brouillon~: il n'écrit rien aux comptes avant sa validation, et reçoit alors son propre numéro. % report epic 75
+    \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % report epic 75
+    \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % report epic 75
+    \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % report epic 75
+    \item À la modification d'un brouillon, une réponse perdue s'annonce encore comme un échec. % report epic 75
+    \item Un nouvel enregistrement ouvre alors l'avis de conflit de version~: rechargez la facture pour voir ce qui est enregistré. % report epic 75
+    \item La facture fournisseur porte la même forme d'avis (\S\ref{sec:regler-facture-fournisseur}). % report epic 75
 \end{itemize}
 
 %%── 3 ──
@@ -2725,6 +2742,16 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item Kesh refuse un avoir dès qu'un règlement existe, même partiel~: annulez-le d'abord (\S\ref{sec:annuler-reglement}). % R381
     \item Un reste que le client ne paiera pas se solde en perte (\S\ref{sec:solder-reste}). % R382
     \item La date de l'avoir tombe dans un exercice ouvert. % R391
+    \item Si la réponse se perd à «~Créer un avoir~», l'avoir a peut-être été écrit. Kesh ferme le dialogue et relit la facture. % report epic 75
+    \item Facture annulée~: l'avoir a été créé. \emph{Voir les avoirs} mène à la liste, où il figure. % report epic 75
+    \item Facture encore validée~: «~aucun avoir n'est enregistré \emph{pour l'instant}~». Le serveur peut encore écrire après un délai dépassé. % report epic 75
+    \item Cliquez alors sur \emph{Relire}, le bouton de l'avis, avant de recommencer. % report epic 75
+    \item Facture ni validée ni annulée (dévalidée dans un autre onglet)~: «~La facture n'est plus validée : aucun avoir n'a été créé.~» % report epic 75
+    \item Pendant la relecture, l'avis dit «~Relecture en cours…~» et \emph{Créer un avoir} est inactif. % report epic 75
+    \item Tant que la relecture échoue, \emph{Créer un avoir} reste inactif et \emph{Relire} est le seul geste offert. % report epic 75
+    \item L'avis «~encore validée~» reste affiché si vous rouvrez le dialogue. Il ne s'efface qu'à l'envoi d'une nouvelle demande. % report epic 75
+    \item Un nouvel essai refusé parce que la facture n'est plus validée déclenche la même relecture, non un refus général. % report epic 75
+    \item Un double clic n'envoie la demande qu'une fois. % report epic 75
 \end{itemize}
 
 \begin{keshnote}
@@ -3317,7 +3344,12 @@ est toujours au centime. La réconciliation ne la propose jamais pour un débit
 (\S\ref{sec:matching-fournisseur}). Tant qu'elle est validée et non payée, elle peut en outre retenir la
 proposition d'une règle d'affectation pour un débit égal à son total à 5~centimes près, lorsque
 la référence du paiement ou le nom du fournisseur la désigne (\S\ref{sec:regles-affectation}).
-Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas.
+Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas. \textbf{Sauf
+dans un lot pain.001}~: le fichier porte son montant arrondi au centime
+(\S\ref{sec:paiements-fournisseurs}), et c'est ce montant que la banque débite, alors que le
+règlement écrit au compte de la banque le montant exact. L'écart, d'au plus un demi-centime par
+facture, s'additionne ou se compense sur le lot selon son sens, et reste au compte de la banque jusqu'à la correction de la
+facture, ci-dessous~; il ne disparaît que si la facture corrigée égale le montant débité.
 
 \textbf{La corriger au centime}, selon son état (depuis la version~0.17.0, le repassage en
 brouillon remplace l'annulation suivie d'une nouvelle saisie, \S\ref{sec:repasser-brouillon})~:
@@ -3468,9 +3500,20 @@ sinon, \emph{J'ai vérifié, il n'existe pas --- reprendre la saisie} rend la sa
 factures ne se crée jamais~: une facture déjà dans un lot créé apparaît parmi les refus
 («~Factures non incluses~: \dots{} Déjà dans un lot créé~»), et le fichier ne la porte pas.
 
+\textbf{Les montants du fichier.} Chaque montant que le fichier porte est arrondi \textbf{au
+centime, le demi-centime loin de zéro}, comme l'écran des lots~: 10.005 s'écrit 10.01. Le total
+de contrôle du fichier est la \textbf{somme des montants écrits}, et le \textbf{total du lot} que
+l'écran affiche est cette même somme. Un lot créé avant cette règle garde le total
+enregistré à sa création~: s'il porte une facture à plus de deux décimales, l'écran peut le
+montrer à l'écart de celui du fichier, régénéré à chaque téléchargement, d'au plus un
+demi-centime par facture, dans un sens ou dans l'autre. Le règlement du lot, lui, écrit au compte
+de la banque le montant exact de chaque facture, non le montant arrondi du fichier
+(\S\ref{sec:facture-fournisseur-sous-centime}).
+
 Une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales
-entre dans un lot~; le fichier en porte le montant arrondi au centime, et la banque peut refuser
-un lot qui en contient (\S\ref{sec:facture-fournisseur-sous-centime}).
+entre dans un lot~; le fichier en porte le montant arrondi au centime, selon la même règle, alors
+que le règlement, à la confirmation, s'écrit au montant exact
+(\S\ref{sec:facture-fournisseur-sous-centime}).
 
 \begin{keshwarning}[title=\faExclamationTriangle\ Annuler le règlement d'une facture payée par lot]
 Le règlement d'une facture payée par un lot \textbf{confirmé} peut être annulé --- le cas
@@ -4229,6 +4272,52 @@ cette voie que pour un compte sans relevé électronique~: un fichier, quand il 
     nom «~Saisie manuelle~» (et son numéro s'il en a un)~; son détail dit «~Saisie manuelle~»
     comme format.
 \end{enumerate}
+
+\paragraph{Si la réponse se perd.} Il arrive que Kesh n'obtienne pas de réponse à
+\emph{Enregistrer} (connexion coupée, délai dépassé, erreur du serveur)~: le relevé
+\textbf{a peut-être été enregistré}. Dans ce cas~:
+\begin{itemize}
+    \item l'écran \textbf{se fige} (champs, \emph{Vérifier} et \emph{Enregistrer} inactifs) et
+          le dit par un avis --- «~Le relevé a peut-être été enregistré~» --- \textbf{sans
+          message d'erreur ordinaire}~;
+    \item Kesh \textbf{relit les relevés du compte} et signale ceux qui ont la même période (mêmes
+          dates de début et de fin, et le même numéro si vous en avez saisi un), chacun avec son lien
+          (\emph{relevé \#n}). C'est une \textbf{information}~: Kesh ne choisit ni n'écarte rien
+          à votre place. Si l'un d'eux est le vôtre, \textbf{il n'y a rien à refaire}~:
+          quittez la page~;
+    \item s'il n'en trouve aucun, il le dit «~\textbf{pas encore}~»~: l'enregistrement peut être
+          encore en cours côté serveur, et la liste relue est un instantané qui peut le
+          précéder. Rouvrez la liste dans un moment avant de reprendre. Si la liste n'a pas pu
+          être relue, l'avis le dit aussi~;
+    \item la relecture ne lit que les \textbf{20 relevés les plus récents} du compte~; pendant
+          qu'elle rejoue ses requêtes, l'avis de base s'affiche \textbf{seul}, sans résultat,
+          le temps de ses reprises (environ 14~secondes de pauses, plus jusqu'à 30~secondes
+          d'attente par tentative si le serveur ne répond pas)~;
+    \item le lien \emph{Ouvrir la liste des relevés} ouvre la liste dans un \textbf{nouvel
+          onglet}~: la saisie reste à l'écran pour la comparaison. Le bouton \emph{J'ai vérifié,
+          il n'existe pas --- reprendre la saisie} rouvre le formulaire, \textbf{valeurs
+          conservées}, mais retire la vérification et ses cases~;
+    \item après la reprise, \emph{Enregistrer} est de nouveau inactif~: \textbf{vérifiez le
+          relevé}. Si le relevé avait bien été enregistré, la vérification signale le
+          \emph{Relevé identique}, avec sa case~; Kesh ajoute alors qu'il s'agit très
+          probablement de celui que vous venez d'enregistrer, avec un lien pour l'ouvrir (sans
+          lien si Kesh ne reçoit pas son identifiant). Cette ligne ne vaut que tant que vous ne
+          modifiez pas le relevé repris~: modifié, ce n'est plus celui de la réponse perdue et
+          Kesh ne l'affirme plus. La même ligne accompagne le refus d'un relevé identique à
+          l'enregistrement. Ne cochez la case que pour enregistrer réellement deux fois le même
+          relevé~;
+    \item \textbf{si vous aviez voulu un doublon} (case «~Enregistrer quand même ce relevé~»
+          cochée avant l'envoi perdu), Kesh \textbf{n'ajoute pas} la ligne «~celui que vous
+          venez d'enregistrer~» : le relevé identique que Kesh désigne est le premier de même
+          empreinte, qui peut être l'original et non le doublon voulu. Vérifiez vous-même
+          dans la liste des relevés si le second a été enregistré~;
+    \item \textbf{recharger la page} efface l'avis, la relecture et cette ligne~: la saisie
+          refaite retombe sur l'avertissement «~Relevé identique~» à confirmer, sans la ligne
+          «~celui que vous venez d'enregistrer~». Ouvrez d'abord la liste des relevés~;
+    \item pendant que l'écran est figé, les cases de confirmation sont inactives elles aussi~;
+    \item un refus lisible (relevé identique, ligne en double, valeur refusée, compte clos ou
+          verrouillé) ne fige rien~: il se lit et se corrige comme avant.
+\end{itemize}
 
 \paragraph{Le contrôle d'équilibre est exact.} \emph{Enregistrer} reste inactif tant que le solde
 calculé ne donne pas \textbf{au centime près} le solde d'arrivée~: aucune tolérance, aucune
