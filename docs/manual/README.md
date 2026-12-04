@@ -4,8 +4,8 @@ Documentation officielle Kesh au format LaTeX → PDF, organisée en trois manue
 
 | Manuel | Fichier source FR | Public cible | Description |
 |--------|-------------------|--------------|-------------|
-| **Manuel administrateur** | `fr/admin-manual.tex` | Administrateurs système / DevOps PME | Installation, configuration, déploiement, sauvegarde, mise à jour, conformité OLICo |
-| **Manuel utilisateur** | `fr/user-manual.tex` | Utilisateurs finaux (PME, fiduciaires, comptables) | Toutes les fonctionnalités Kesh : auth, plan comptable, écritures, factures QR Bill, import bancaire, rapports, exports |
+| **Manuel administrateur** | `fr/admin-manual.tex` (maître) et `fr/chapitres/administration/` | Administrateurs système / DevOps PME | Installation, configuration, déploiement, sauvegarde, mise à jour, conformité OLICo |
+| **Manuel utilisateur** | `fr/user-manual.tex` (maître) et `fr/chapitres/utilisateur/` | Utilisateurs finaux (PME, fiduciaires, comptables) | Toutes les fonctionnalités Kesh : auth, plan comptable, écritures, factures QR Bill, import bancaire, rapports, exports |
 | **Brochure marketing** | `fr/marketing-brochure.tex` | Prospects, partenaires, presse | Présentation commerciale courte, différenciateurs, cas d'usage, call-to-action |
 
 **Rédaction** : tout texte neuf ou réécrit suit le [guide de rédaction](guide-de-redaction.md) (langage clair, ISO 24495-1, sections en trois parties, glossaire comptable).
@@ -16,12 +16,16 @@ Documentation officielle Kesh au format LaTeX → PDF, organisée en trois manue
 docs/manual/
 ├── README.md                    # Ce fichier
 ├── Makefile                     # Build via xelatex
+├── chapitres.txt                # Liste fermée des chapitres (source unique, voir plus bas)
 ├── shared/                      # Assets partagés
 │   ├── kesh-style.sty           # Style LaTeX commun (couleurs, polices, boîtes)
 │   └── kesh-logo.svg            # Logo Kesh (copie depuis website/img/logo.svg)
 ├── fr/                          # Sources canoniques (français)
-│   ├── admin-manual.tex
-│   ├── user-manual.tex
+│   ├── admin-manual.tex         # Maître : préambule, page de garde, une ligne \input par chapitre
+│   ├── user-manual.tex          # Maître du manuel utilisateur
+│   ├── chapitres/
+│   │   ├── administration/      # Un fichier par chapitre du manuel d'administration
+│   │   └── utilisateur/         # Un fichier par chapitre du manuel utilisateur
 │   └── marketing-brochure.tex
 ├── de/                          # Traductions allemandes (à compléter — voir README.md)
 ├── it/                          # Traductions italiennes (à compléter)
@@ -151,9 +155,10 @@ Les traductions allemande, italienne et anglaise sont **à compléter** dans des
 
 Pour ajouter une traduction d'un manuel :
 
-1. Copier le `.tex` depuis `fr/` vers le dossier langue cible :
+1. Copier le maître et ses chapitres depuis `fr/` vers le dossier langue cible :
    ```bash
    cp fr/admin-manual.tex de/admin-manual.tex
+   mkdir -p de/chapitres && cp -r fr/chapitres/administration de/chapitres/
    ```
 2. Adapter le préambule du fichier copié pour charger le bon babel :
    ```latex

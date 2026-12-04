@@ -91,6 +91,9 @@ plus** (décision du Project Lead du 2026-12-03).
 
 Les trois parties s'écrivent toujours : `structure` les contrôle. Une partie sans contenu tient en une
 phrase (point 15). Le modèle complet est dans `docs/manual/shared/gabarit-section.tex`.
+Un chapitre vit dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex` ; la mesure lui prend ce fichier.
+Nouveau chapitre : liste de G29 — sa ligne `<manuel>/<nom>` s'ajoute à `docs/manual/chapitres.txt`, avec
+son fichier et sa ligne `\input` au maître, dans la même story (`docs/manual/README.md`).
 
 Un chapitre réécrit en trois parties s'ouvre par `\keshdebuttroisparties`, juste après son `\section`, et
 se ferme par `\keshfintroisparties`, juste avant le `\section` suivant. Entre les deux, une sous-section
@@ -170,12 +173,13 @@ Une citation longue compte pour un mot : la revue la relit.
 
 ## 10. Mesurer et contrôler
 
-Le script `scripts/langage-clair.py` (Python 3, bibliothèque standard seule) mesure un chapitre :
+Le script `scripts/langage-clair.py` (Python 3, bibliothèque standard seule) mesure un chapitre. Un
+chapitre vit dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex` ; la mesure lui prend ce fichier :
 
 ```sh
-python3 -I scripts/langage-clair.py mesure    docs/manual/fr/user-manual.tex --label sec:facturation --detail
-python3 -I scripts/langage-clair.py glossaire docs/manual/fr/user-manual.tex --label sec:facturation
-python3 -I scripts/langage-clair.py structure docs/manual/fr/user-manual.tex --label sec:facturation
+python3 -I scripts/langage-clair.py mesure    docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation --detail
+python3 -I scripts/langage-clair.py glossaire docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
+python3 -I scripts/langage-clair.py structure docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
 ```
 
 - `mesure` : phrases au-dessus du seuil, paragraphes de plus de cinq phrases ;
@@ -183,7 +187,7 @@ python3 -I scripts/langage-clair.py structure docs/manual/fr/user-manual.tex --l
 - `structure` : parties manquantes, `\subsubsection` ou `\paragraph` restants, capture hors de la
   partie (b), et le nombre de marqueurs de règle `% R###`.
 
-Un chapitre sans étiquette se mesure par ses lignes : `--lignes 1722-2350`. Le script de base ne bloque
+Un chapitre sans étiquette se mesure par ses lignes, comptées dans son fichier : `--lignes 1-630`. Le script de base ne bloque
 rien en CI ; un faux positif (liste, abréviation) se relit à la main.
 
 ## 11. Le guide dans les prompts
