@@ -1,3 +1,4 @@
+# last_updated: 2026-12-04 (Epic 90 ouvert, kickoff : epic-90-corrections-audit-interface.md ; #1874, #1875, #1876, #1877 (audit) et #1854 ; v0.25.0 provisoire)
 # last_updated: 2026-12-04 (Epic 74 du contributeur, PR #1861, fusionné dans release/2026-12-05 par un commit de fusion ; gate à la release)
 # last_updated: 2026-12-04 (Epic 67 : 67-1a et 67-1b done, epic-67 ready-for-release, périmètre réduit ; fusionné dans release/2026-12-05 ; gate à la release, voie rapide, décision du Project Lead du 2026-12-04)
 # last_updated: 2026-12-04 (Epic 75 : 75-1 done, epic-75 ready-for-release, gate d'epic non joué, décision du Project Lead du 2026-12-03 ; couvert par le gate de la release)
@@ -1544,3 +1545,15 @@ development_status:
   74-5-lot-rapports-frontend: done  # 2026-12-03 revue de code terminée (P1 0/0/2/7 → P2 0/0/0/2 → P3 0/0/0/4 → P4 0/0/1/3 → P5 0/0/0/2 → P6 0/0/0/2), gates de fin de boucle verts (nextest 7320, Vitest 6608, E2E rapports 63/64, un échec volatil vert seul ×2), recette visuelle faite ; développée ; #1645, #1733, #1735, #1739, #1740, #1745, #1718, #1724, #1725, #1736 (sans risque)
   74-6-solde-dette-epic: done  # 2026-12-03 : revue de code terminée (P1 0/0/0/3 → P2 ciblée 0/0/0/2) ; gates de story verts (nextest 7341, Vitest 6669, E2E partiel 66/66) ; validation P1 0/0/4/7 → P2 0/0/1/4 → P3 ciblée 0/0/2/1 → P4 ciblée 0/0/0/1 ; six éléments de dette soldés (E4, A13, T1, T2 de la 74-4a ; L-1, L-2 de la 74-5) ; plafond : 8 issues
   epic-74-retrospective: optional
+
+  # 2026-12-04 — Epic 90 « Corrections nées de l'audit de l'interface » ; branche epic/90-corrections-audit-interface partie de
+  # origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; aucune migration ; fichier
+  # planning-artifacts/epic-90-corrections-audit-interface.md.
+  epic-90: in-progress  # 2026-12-04 kickoff ; six stories, solde compris
+  90-1-liste-factures-total-ttc: backlog  # #1874 (P2)
+  90-2-accueil-ecart-releve-manuel: backlog  # #1875 (P2) ; D1 à trancher
+  90-3-rappels-frais-sans-compte: backlog  # #1876 (P2) ; première (seul cas bloquant de l'audit) ; avant la 91-1
+  90-4-validation-facture-immuable: backlog  # #1877 (P2)
+  90-5-article-taux-tva-inactif: backlog  # #1854 (P2) ; sortie de l'Epic 89 ; après l'entrée de l'Epic 70 dans main ; à soumettre à l'agent du contributeur
+  90-6-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
+  epic-90-retrospective: optional
