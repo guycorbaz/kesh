@@ -415,6 +415,8 @@ les gestes permis le sont déjà) ; `kesh_version_min_required` ne bouge pas.
   `createdAt` est un `NaiveDateTime` UTC **sans suffixe `Z`** dans `ProductResponse` : l'écran le convertit en jour
   de Zurich, non en jour du navigateur (DP20) ; les scénarios Playwright des deux fiches jouent un **comptable**.
   **La 70-1c ne sort pas sans la 70-1b-1** (même release).
+- **70-1b-1, à reprendre** : quand l'écran du retrait existe, remettre ce geste dans la liste de `api-external.md` §4
+  (« ces opérations se font dans l'interface web »), d'où la 70-1c l'a retiré (le retrait n'a pas d'écran avant elle).
 - **70-1b-2** : lit les prix, n'en écrit aucun : aucun effet.
 - **Epics 71 et 73** : ils touchent `errors.rs`, `lib.rs` et `api-external.md` (recouvrements de **texte**
   seulement, à résoudre par le second arrivé, en gardant les deux côtés) ; **à reconfirmer** au T0.
@@ -494,7 +496,7 @@ Chaque mutation est appliquée au source, le test visé lancé (`kesh-gate-logs/
 | M9a | jour UTC au `POST` | `zurich_post_hiver`, `zurich_post_ete` (2/2) | `M9a.log` |
 | M9b | jour UTC au `PUT` | `zurich_put_hiver_article_ancien`, `zurich_put_ete_article_ancien` (2/2) | `M9b.log` |
 | M10 | le refus écrit le nom et commite | `matrice_put_entree_du_jour_article_ancien` ; `update_refuse_…` (2/2) | `M10.log` |
-| M11 | `DELETE` en comptable + contrôle `role == Admin` sans la clé | `matrice_delete_une_entree` (1/1, rouge sur **deux** cases après la revue P1 : clé d'un Comptable, 403 `FORBIDDEN` au lieu de `API_KEY_ADMIN_FORBIDDEN` ; clé d'Admin, 200 au lieu de 403 et écriture faite ; rejouée sous `ligne()` qui collecte tous les écarts, `kesh-gate-logs/s701c-l/m11.txt`) | `M11.log` (première passe : seule la case clé de Comptable était montrée) |
+| M11 | `DELETE` en comptable + contrôle `role == Admin` sans la clé | `matrice_delete_une_entree` (1/1, rouge sur **deux** cases après la revue P1 : clé d'un Comptable, 403 `FORBIDDEN` au lieu de `API_KEY_ADMIN_FORBIDDEN` ; clé d'Admin, 200 au lieu de 403 et écriture faite ; rejouée sous `ligne()` qui collecte tous les écarts, `kesh-gate-logs/s701c-l/m11.txt` ; journal complet des deux cases rouges : `kesh-gate-logs/s701c-l/m11-complet.log`) | `M11.log` (première passe : seule la case clé de Comptable était montrée) |
 | M12 | verrou retiré de `update` | `matrice_put_entree_du_jour_article_ancien` ; `update_refuse_…` (2/2) | `M12.log` |
 | M13 | `==` devenu `>=` | `matrice_put_prix_futur_seul` ; `update_sans_changement_…` (2/2) | `M13.log` |
 | M14 | exception « créé aujourd'hui » retirée | `matrice_put_article_cree_aujourdhui`, `zurich_created_at_{hiver,ete}_aujourdhui`, `update_article_cree_…` (4/4) | `M14.log` |
@@ -557,3 +559,4 @@ M9 est jouée en **deux mutations** (un site chacune), pour prouver que chaque s
 - 2026-12-03 (soir) — décisions du Project Lead : Q4 à Q6 tranchées, écrites en DP21 (simple correction annoncée ⚠️, sans `/api/v2`), DP22 (le `PUT` refusé n'enregistre rien) et DP23 (70-1c et 70-1b-1 dans la même release) ; section « Questions au Project Lead » retirée, réserves levées, plus aucune question en attente ; statut `ready-for-dev`. Aucune règle de la fiche ne change : les recommandations sont devenues des décisions.
 - 2026-12-04 — développement (Opus 5.5) : T1 à T5 faits, statut `review`. Rouge puis vert, 16 mutations rouges, documentation FR et API écrites ; gates complets et E2E non lancés (idefix, après la release). Voir le Dev Agent Record.
 - 2026-12-04 — revue P1 (Opus) 0/0/0/9 ; LOW corrigés en un lot, passe ciblée à suivre (rapport `kesh-gate-logs/s701c-rev/revue-P1.md`) : L1 (`ligne()` collecte les écarts, M11 rejouée, Dev Agent Record corrigé) ; L2 (jour de Zurich attendu passé à `zurich_put`) ; L3 (appels de nettoyage en double) ; L4 à L8 (documentation : retrait d'un prix daté, formulations de version, `createdAt` en UTC, « session web ou jeton de connexion ») ; L9 (doc-comments).
+- 2026-12-04 — passe ciblée sur `1c9adacc1` : MEDIUM-1 (retrait d'un prix daté sorti de la liste « interface web » de `api-external.md` §4, cité comme route réservée à l'Administrateur connecté ; reprise notée aux recouvrements de la 70-1b-1) ; LOW-1 (« dès que le prix change et qu'une entrée datée d'aujourd'hui existe ») ; LOW-2 (« Certains gestes », sans nombre) ; LOW-3 (M11 rejouée seule, journal complet `kesh-gate-logs/s701c-l/m11-complet.log`, source restaurée).
