@@ -56,9 +56,12 @@ L'ancienne 80-2 (« préparation du lot du mois ») touchait six modules (`kesh-
 `kesh-i18n`, le frontend, `kesh-qrbill` pour le PDF du lot) : **découpée au kickoff** en 80-2a (serveur) et 80-2b
 (écran et PDF), règle de splitting préventif. Signal déclaré au Project Lead avec ce kickoff. La 80-1a touche
 **cinq** modules : à la limite. Si sa validation recycle, l'écran sort en **80-1b** (le serveur reste en 80-1a).
+Depuis la validation P1 de la 80-1a, la **coupe est gratuite** : ses tâches T1 à T5 forment un état serveur complet
+(gate complet et push à la fin de T5), et l'écran, le chapitre « Baux et loyers » et la recette visuelle peuvent
+sortir en 80-1b sans rien défaire. **La décision de couper revient à Guy.**
 
-**Ordre** : 80-1a, puis 80-2a, puis 80-2b, puis 80-3. La 80-2a dépend de la table des baux (80-1a) ; la 80-2b de la
-route du lot (80-2a).
+**Ordre** : 80-1a, puis 80-2a, puis 80-2b, puis 80-3. La 80-2a dépend de la table des baux (80-1a) : elle peut
+partir de la tête de T5 de la 80-1a, sans attendre l'écran ; la 80-2b de la route du lot (80-2a).
 
 **Taille** : quatre stories, sous la borne de l'epic (une semaine). Les P3 et P4 peu coûteuses des modules touchés
 (§ Issues) s'y ajoutent sans dépasser cette borne.
@@ -68,9 +71,12 @@ route du lot (80-2a).
 - **80-1a** : chapitre neuf « Baux et loyers » du manuel de l'utilisateur (FR) : chaque règle et chaque refus de la
   fiche de bail, les droits ; les phrases « hors sujet » de l'analyse des loyers (garantie hors des livres,
   adaptation du loyer non calculée, rappel de niveau 3 qui n'est pas la mise en demeure de l'art. 257d CO, colocation,
-  résiliation dans Kesh qui ne vaut pas résiliation du bail) ; correction de la phrase « le niveau 3 … est la mise en
-  demeure » du chapitre de la facturation et du glossaire ; manuel d'administration : sauvegarde d'avant la mise à
-  jour (migration) et fichiers neufs de l'export.
+  résiliation dans Kesh qui ne vaut pas résiliation du bail, modèle d'e-mail du niveau 3 qui emploie le mot « mise en
+  demeure » sans en avoir l'effet) ; correction de la phrase « le niveau 3 … est la mise en demeure » du chapitre de
+  la facturation et des entrées « Mise en demeure » et « Rappel » du glossaire ; manuel d'administration : sauvegarde
+  d'avant la mise à jour (migration), paragraphe « Compatibilité » des sauvegardes (les deux directions), fichiers
+  neufs de l'export. Le **texte du modèle d'e-mail** du niveau 3 n'est pas dans l'epic : issue à ouvrir par
+  l'orchestrateur, décision de Guy.
 - **80-2a / 80-2b** : le lot (préparer, relancer, période déjà facturée, période annulée par un avoir qui reste
   facturée — B6 —, exercice 2027 à créer avant le lot de janvier, brouillons qui ne suivent pas les changements de la
   fiche), le **paiement reçu d'avance** par le compte « loyers reçus d'avance » (B5), la période dans la QR-facture.
@@ -116,7 +122,7 @@ prorata d'entrée et de sortie (Q-E2), décompte des charges (#877), calcul des 
 
 | Story | Modules | Fichiers principaux |
 |---|---|---|
-| 80-1a | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | `kesh-core/src/leases/` (neuf) ; `kesh-db/migrations/<horodatage>_leases.sql`, `entities/lease.rs`, `repositories/leases.rs` (neufs), `backup.rs`, `test-schema/` (régénéré), `tests/migrations_upgrade_path.rs` ; `kesh-api/src/routes/leases.rs` (neuf), `lib.rs`, `errors.rs`, `audit_labels.rs`, `exports/global.rs`, `exports/csv_tables.rs`, `routes/invoices.rs` (extraction de la garde du contact) ; `kesh-i18n/locales/*/messages.ftl` ; `frontend/src/lib/features/leases/` et `frontend/src/routes/(app)/leases/` (neufs), `routes/(app)/+layout.svelte` (menu) ; `docs/manual/fr/chapitres/utilisateur/baux-et-loyers.tex` (neuf), `facturation.tex`, `annexes.tex`, `exports-de-souverainete.tex`, `user-manual.tex`, manuel d'administration ; `docs/api-external.md`, `docs/migrations-idempotence-audit.md` |
+| 80-1a | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | `kesh-core/src/leases/` (neuf) ; `kesh-db/migrations/<horodatage>_leases.sql`, `entities/lease.rs`, `repositories/leases.rs` (neufs), `backup.rs`, `errors.rs` et `repositories/invoices.rs` (fonction pure partagée `revenue_account_rejection`), `test-schema/` (régénéré), `tests/migrations_upgrade_path.rs` ; `kesh-api/src/routes/leases.rs` (neuf), `lib.rs`, `errors.rs`, `audit_labels.rs`, `exports/global.rs`, `exports/csv_tables.rs`, `routes/invoices.rs` (extraction de la garde du contact), tests `onboarding_audit_e2e.rs`, `admin_full_export_e2e.rs`, `audit_route_registry.rs` ; `kesh-i18n/locales/*/messages.ftl` (dont le texte de l'export, « 33 tables ») ; `frontend/src/lib/features/leases/` et `frontend/src/routes/(app)/leases/` (neufs), `routes/(app)/+layout.svelte` (menu), `routes/(app)/export/+page.svelte` (repli) ; `docs/manual/fr/chapitres/utilisateur/baux-et-loyers.tex` (neuf), `facturation.tex`, `annexes.tex`, `exports-de-souverainete.tex`, `user-manual.tex`, `administration/sauvegarde-et-restauration.tex`, `administration/mise-a-jour-de-kesh.tex` ; `docs/api-external.md`, `docs/migrations-idempotence-audit.md` |
 | 80-2a | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | `kesh-db/migrations/<horodatage>_invoice_lease_period.sql`, `repositories/invoices.rs`, `repositories/leases.rs`, `backup.rs` ; `kesh-api/src/routes/leases.rs` (lot), `routes/invoice_pdf_service.rs` (message de la QR) ; catalogues |
 | 80-2b | `frontend/…/leases`, `kesh-api`, `kesh-i18n`, peut-être `kesh-qrbill` | écran du lot, route du PDF du lot ; manuel |
 
@@ -165,6 +171,7 @@ le classement « exclue » d'un taux de 0 % (Q-E4).
 - **Q-E2 — Prorata d'entrée et de sortie.** Un bail commencé le 15 ou fini le 15 : *recommandation* : pas de prorata
   dans cette version ; le brouillon du premier ou du dernier mois se corrige à la main avant validation (une phrase
   au manuel). C'est un cas rare pour un ou deux baux, qui ne fausse pas les comptes puisque la facture se relit.
+  La phrase du manuel s'écrit au chapitre des baux (80-1a) : à trancher avant sa tâche T7.
 - **Q-E3 — Envoi du lot par e-mail.** *Recommandation* : hors de cette version (papier et PDF du lot seulement) ;
   chaque facture validée s'envoie déjà une à une depuis sa fiche.
 - **Q-E4 — TVA « exclue » à 0 %.** La fiche porte un **taux** (comme un article), proposé à 0 % et libellé « exclue
