@@ -281,6 +281,17 @@ l. 377 quand `$setting` est un compte TVA).
 Les choix d'organisation lui reviennent. Chacun porte une recommandation ; la fiche est écrite **avec les
 recommandations**, et se reprend si une réponse diffère.
 
+**Tranchées par Guy le 2026-12-05** : Q1 à Q7 approuvées selon la recommandation, avec deux précisions.
+- **Q1** : l'ordre des onglets pourra être réorganisé plus tard (« on réorganisera si jamais ») ; il ne se fige
+  nulle part ailleurs qu'en un seul tableau de définition des onglets.
+- **Q2** : chaque onglet garde son adresse, **mais on ne doit pas avoir l'impression de changer de page**. Exigences
+  qui en découlent (à porter aux AC et à la recette) : navigation côté client de SvelteKit, jamais un rechargement
+  complet ; en-tête de page (titre, description), barre d'onglets et menu latéral **restent en place** sans
+  clignotement, rendus par un `+layout.svelte` commun à `/settings/**` ; seul le contenu sous la barre change ; la
+  position de défilement de la barre ne saute pas ; le focus va au contenu de l'onglet ouvert ; aucun écran de
+  chargement plein. Un test E2E vérifie que l'en-tête et la barre sont le **même** nœud du DOM avant et après le
+  changement d'onglet (pas de remontage).
+
 - **Q1 — Noms et ordre des onglets.** Recommandation : ceux du plan approuvé, dans cet ordre — **Organisation,
   Comptabilité, TVA, Facturation, Rappels, E-mails, Utilisateurs** —, aux adresses `/settings/organization`,
   `/settings/accounting`, `/settings/vat`, `/settings/invoicing`, `/settings/dunning`, `/settings/email-templates`,
@@ -533,6 +544,8 @@ onglets (Comptable, Consultation), 375 px, *Exercices* avec le verrou, dialogue 
 ### File List
 
 ## Change Log
+
+- 2026-12-05 — **Réponses de Guy** : Q1 à Q7 approuvées ; Q1 « on réorganisera si jamais » (ordre dans un seul tableau) ; Q2 « on ne doit pas avoir l'impression de changer de page » (layout commun, navigation côté client, en-tête et barre non remontés, test E2E). À reporter aux AC à la validation.
 
 - 2026-12-05 — Fiche rédigée (Opus 5.5, `bmad-create-story`), statut `drafted`. Constats qui changent le périmètre
   annoncé : (1) **aucun composant d'onglets n'existe** — le commentaire de #1248 qui le dit livré par la 50-5 est faux
