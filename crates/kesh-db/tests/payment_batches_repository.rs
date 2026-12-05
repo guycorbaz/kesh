@@ -735,6 +735,17 @@ async fn last_confirmed_batch_is_historical_and_most_recent(pool: MySqlPool) {
     )
     .await
     .unwrap();
+    // Story 89-1 (M-3, M-4) : la facture reste retenue par le premier lot confirmé ;
+    // elle n'entre dans un second qu'après sa libération par un administrateur.
+    payment_batches::release_items(
+        &pool,
+        c,
+        first,
+        payment_batches::ReleaseWhich::One(inv),
+        Acteur::utilisateur(u),
+    )
+    .await
+    .expect("libération");
     let second = confirmed_batch(&pool, &ctx, inv, d(2026, 7, 9)).await;
     let last = payment_batches::last_confirmed_batch_for_invoice(&pool, c, inv)
         .await

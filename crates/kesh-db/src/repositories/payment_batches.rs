@@ -1276,12 +1276,18 @@ pub async fn download_pain001(
             });
         }
 
-        let garde: Option<String> =
+        // ⚠️ `utf8mb4_bin` : le pilote rend la colonne comme un BLOB ; elle se lit en
+        // octets, puis se décode (le fichier a été écrit en UTF-8 par ce même geste).
+        let garde: Option<Vec<u8>> =
             sqlx::query_scalar("SELECT pain001_xml FROM payment_batches WHERE id = ?")
                 .bind(batch_id)
                 .fetch_one(&mut *tx)
                 .await
                 .map_err(map_db_error)?;
+        let garde = garde
+            .map(String::from_utf8)
+            .transpose()
+            .map_err(|e| DbError::Invariant(format!("fichier pain.001 gardé illisible : {e}")))?;
         let (xml, first) = match garde {
             Some(xml) => (xml, false),
             None => {

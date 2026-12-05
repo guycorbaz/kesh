@@ -538,7 +538,8 @@ async fn etat_lot(
     Option<String>,
 ) {
     sqlx::query_as(
-        "SELECT status, pain001_first_downloaded_at, pain001_download_tracked, pain001_xml, \
+        "SELECT status, pain001_first_downloaded_at, pain001_download_tracked, \
+         CAST(pain001_xml AS CHAR CHARACTER SET utf8mb4), \
          cancel_declaration FROM payment_batches WHERE id = ?",
     )
     .bind(batch)
@@ -1110,8 +1111,8 @@ async fn un_lot_jamais_telecharge_s_annule_comme_avant(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_course_annulation_telechargement_ne_remet_jamais_un_fichier_annule(pool: MySqlPool) {
     let m = montage(&pool).await;
-    for _ in 0..5 {
-        let f = open_invoice(&pool, &m.seeded, m.supplier, "FF-C").await;
+    for i in 0..5 {
+        let f = open_invoice(&pool, &m.seeded, m.supplier, &format!("FF-C{i}")).await;
         let a = lot(&m, &[f]).await;
         let (t, c) = tokio::join!(telecharger(&m, &m.compta, a), annuler(&m, &m.compta, a));
         let telecharge = t.status() == 200;
@@ -1141,7 +1142,9 @@ async fn compte_clos_les_gestes_d_administrateur_restent_permis(pool: MySqlPool)
     let b = lot(&m, &[m.f2]).await;
     assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
     assert_eq!(telecharger(&m, &m.compta, b).await.status(), 200);
-    sqlx::query("UPDATE bank_accounts SET closed_on = '2026-07-15' WHERE id = ?")
+    // Clôture SQL (motif de `bank_accounts_closed_e2e.rs`) ; un compte principal ne se
+    // clôt pas : il cesse d'abord de l'être.
+    sqlx::query("UPDATE bank_accounts SET is_primary = 0, closed_on = '2026-07-15' WHERE id = ?")
         .bind(m.bank_id)
         .execute(&pool)
         .await

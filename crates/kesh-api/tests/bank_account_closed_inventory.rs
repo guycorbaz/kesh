@@ -672,7 +672,12 @@ fn every_bank_account_writer_is_classified() {
     // Story 39-11c : 44 → 45 — l'`UPDATE bank_transactions` de l'étape (5 bis)
     // de `reconciliation_cancel::cancel_in_tx` (les autres lignes d'un paiement
     // Wise groupé), gardé par `ensure_open_in_tx` sur chacun de leurs comptes.
-    assert_eq!(sites.len(), 45, "sites vus :\n{}", detail.join("\n"));
+    // Story 89-1 : 45 → 49 — l'`UPDATE payment_batches` de `cancel_batch` passe à
+    // `cancel_generated_in_tx` (même compte), et quatre écrivains neufs :
+    // `release_items` et `release_one_in_tx` (`UPDATE payment_batch_items`),
+    // `download_pain001` et `mark_restored_generated_batches_unknown`
+    // (`UPDATE payment_batches`).
+    assert_eq!(sites.len(), 49, "sites vus :\n{}", detail.join("\n"));
 }
 
 /// Second inventaire (AC8, C-28-4-22) — chaque appelant du créateur de
