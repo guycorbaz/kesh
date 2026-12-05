@@ -1,3 +1,4 @@
+# last_updated: 2026-12-05 (90-3-rappels-frais-sans-compte review : développement terminé, gate ciblé vert, gate complet et E2E sur idefix)
 # last_updated: 2026-12-05 (90-3-rappels-frais-sans-compte ready-for-dev : Q1 = A, Q2 = A, décisions de Guy)
 # last_updated: 2026-12-05 (77-33-readme review : développement terminé, gate ciblé vert, gate complet Rust à l'orchestrateur)
 # last_updated: 2026-12-04 (Epic 90 : renvois à la 91-1 corrigés en 91-1a et 91-1b, découpage décidé par le Project Lead)
@@ -1558,7 +1559,7 @@ development_status:
   epic-90: in-progress  # 2026-12-04 kickoff ; six stories, solde compris
   90-1-liste-factures-total-ttc: backlog  # #1874 (P2)
   90-2-accueil-ecart-releve-manuel: backlog  # #1875 (P2) ; D1 à trancher
-  90-3-rappels-frais-sans-compte: ready-for-dev  # #1876 (P2) ; validation terminée (P1, P2 remédiées ; P3 0/0/0/7 corrigés) ; Q1 = A et Q2 = A (Guy, 2026-12-05) ; première (seul cas bloquant de l'audit) ; avant la 91-1a ; fiche rédigée le 2026-12-05 (Opus 5.5) : refus des frais sans compte (niveaux, effacement du compte), sans migration ; Q1 (niveaux d'origine sans frais) et Q2 (avis page des rappels) à Guy
+  90-3-rappels-frais-sans-compte: review  # #1876 (P2) ; développée le 2026-12-05 (Opus 5.5), commits d6e5f3d15 (rouge) et fe228f374 (correctif) ; gate ciblé et frontend verts ; gate complet et E2E : run idefix 20261205-132158 ; validation terminée (P1, P2 remédiées ; P3 0/0/0/7 corrigés) ; Q1 = A et Q2 = A (Guy, 2026-12-05) ; première (seul cas bloquant de l'audit) ; avant la 91-1a ; fiche rédigée le 2026-12-05 (Opus 5.5) : refus des frais sans compte (niveaux, effacement du compte), sans migration ; Q1 (niveaux d'origine sans frais) et Q2 (avis page des rappels) à Guy
   90-4-validation-facture-immuable: backlog  # #1877 (P2)
   90-5-article-taux-tva-inactif: backlog  # #1854 (P2) ; sortie de l'Epic 89 ; après l'entrée de l'Epic 70 dans main ; à soumettre à l'agent du contributeur
   90-6-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
