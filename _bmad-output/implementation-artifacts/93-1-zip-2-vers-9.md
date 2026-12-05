@@ -567,8 +567,9 @@ octets, `unzip -t` sans erreur), puis image `gcorbaz/kesh:0.24.0` (`/health` : `
   Cause : l'ancien modèle de disque plein des branches de contributeur, antérieures à la v0.19.1 ; (i) la lit, (ii) ne
   la prouve pas. En production (`--release`), le `debug_assert!` n'est pas compilé.
 - Proposition pour #1488 (à poster par l'orchestrateur, puis fermer) : « Revue faite par la story 93-1 (zip 9.9).
-  Les quatre gates rouges tournaient sur des bases antérieures à la v0.19.1 (`fe84ff9ce`) : prouvé par leur base pour
-  38-11d (`10277d0e`) et 47-3 (`50a8c906`), seulement daté (2026-11-20, avant `fe84ff9ce`) pour 39-11a et 40-7a : leur `admin_auto_backup_e2e.rs` portait l'ancien modèle de disque
+  Les quatre gates rouges tournaient sur des bases qui ne contiennent pas la v0.19.1 (`fe84ff9ce`) : pour 38-11d
+  (`10277d0e`) et 47-3 (`50a8c906`, daté d'avant elle), par l'API GitHub (`compare`, résultat « diverged » ; commits de
+  contributeur absents du dépôt local) ; seulement daté (2026-11-20, avant `fe84ff9ce`) pour 39-11a et 40-7a : leur `admin_auto_backup_e2e.rs` portait l'ancien modèle de disque
   plein au cumul, celui de la KF-063 (#1261), que la story 48-14 a remplacé. Avec l'écrivain actuel, 20 passages sous
   `cargo test` (un processus par binaire) sont verts, ce qui n'exclut pas une intermittence. La panique ne se reproduit qu'avec l'ancien modèle
   (`kf063_reproduction_deterministe`), à `zip-9.9.0/src/write.rs:959` comme à `zip-2.6.1/src/write.rs:1078`. En
@@ -671,3 +672,4 @@ portent le même numéro.
 Tendance par passe (CRITICAL/HIGH/MEDIUM/LOW) : P1 Sonnet 0/1/2/6 → P2 Opus 0/0/1/3 → P3 ciblée Haiku (commit `6b533c79c`) 0/0/0/4. Le MEDIUM de P2 naissait de P1 (premier recyclage) : variante simple retenue par l'orchestrateur (exigence sur `ac10` retirée). Les quatre LOW de P3, purement textuels (D5, forme « mêmes octets », D11 et la phrase du manuel, perte de témoin de `ac10`), sont corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus (règle des LOW textuels). Rapports : `kesh-gate-logs/e93/93-1-validation-P1.md`, `-P2.md`, lentille `93-1-lentille-P3.md`.
 
 - Passe ciblée de revue (Haiku, `576a75dd8`) 0/0/2/2, corrigée par l'orchestrateur (texte seul) : refus Wise `422 WISE_ZIP_INVALID` et non 400 ; plus d'affirmation de non-atteinte des avis sans preuve au code (la note dit seulement que zip 9.9 n'est plus visé) ; « comme avant » attesté ; base des gates 39-11a et 40-7a seulement datée. Passe ciblée suivante (Sonnet).
+- Passe ciblée suivante (Sonnet, `87812fe5f`) 0/0/0/2, LOW de texte corrigés par l'orchestrateur sans passe de plus (« ne contiennent pas » au lieu d'« antérieures », source GitHub citée). **Revue close.**
