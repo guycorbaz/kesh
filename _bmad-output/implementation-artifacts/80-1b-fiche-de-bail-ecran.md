@@ -1,8 +1,8 @@
 # Story 80-1b : la fiche de bail (écran et chapitre)
 
-Status: backlog
+Status: ready-for-dev
 
-*Passe à `ready-for-dev` seulement après sa validation (Review Iteration Rule).*
+*Validée (Review Iteration Rule) ; `ready-for-dev`. Q-1 et Q-2 restent ouvertes à Guy : la fiche suit leurs recommandations tant qu'elles ne sont pas tranchées, et une réponse contraire se reporte avant le développement.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste
 ouverte après l'epic). Commits : `refs #223`. Née le 2026-12-05 de la **coupe de la 80-1a**, accordée par Guy après
@@ -39,7 +39,7 @@ employés **tels quels**, sans modification.
    `lease-helpers.ts` et ses tests) ; pages `frontend/src/routes/(app)/leases/+page.svelte` (liste),
    `leases/new/+page.svelte` et `leases/[id]/+page.svelte` (fiche) ; **un seul formulaire**,
    `frontend/src/lib/features/leases/LeaseForm.svelte`, que les pages `new` et `[id]` emploient (règle DRY ; clés
-   `leases-`) ; entrée **« Baux »** au menu, titre d'onglet (`titres-d-onglet.test.ts`).
+   `leases-`) ; entrée **« Baux »** au menu (`'leases'` entre à `FAMILLES_RESOLUES['nav-']` de `i18n-keys.test.ts`, comme les précédents de menu), titre d'onglet (`titres-d-onglet.test.ts`). La section de l'écran et l'entrée du glossaire portent le même libellé, « Garantie de loyer », que le chapitre reprend.
    - **Place au menu** (question à Guy, § *Questions à Guy*, Q-1) : **aujourd'hui**, le menu
      (`routes/(app)/+layout.svelte`, l. 107 à `3c4742202`, à relever) range le catalogue dans le groupe *Quotidien* ;
      dans la **maquette cible** (`gestion/2026-12-05-maquette-menu.html`, réponse A1 approuvée dans son principe),
@@ -52,7 +52,8 @@ employés **tels quels**, sans modification.
    - **Liste** : locataire, objet, entrée, fin, état (F12), loyer en vigueur ; **tri** : locataire, puis objet (tel
      que la 80-1a le fournit) ; **pas de champ de recherche** et **pas de pagination à l'écran** dans cette version
      (la liste de la 80-1a est bornée à 100 fiches ; au-delà, l'écran n'affiche que ces 100 et le dit par un avis
-     sous le tableau ; l'angle mort est écrit au manuel) ; case « Afficher les baux archivés » ; le loyer en vigueur d'un bail à venir vaut `null`
+     sous le tableau, fondé sur `total` si la réponse le porte, sinon sur `items.length == 100`, relevé à T0 dans
+     `docs/api-external.md` ; l'angle mort est écrit au manuel) ; case « Afficher les baux archivés » ; le loyer en vigueur d'un bail à venir vaut `null`
      (F12) et s'affiche « — » ;
      bouton « Nouveau bail » (masqué pour Consultation) ; état vide qui explique ce qu'est une fiche de bail.
    - **Fiche**, en sections : *Locataire et objet* (sélecteur de contact actif : le `ContactPicker` **tel quel**, qui liste les contacts
@@ -66,7 +67,7 @@ employés **tels quels**, sans modification.
      *Comptabilisation* (compte du loyer, par `AccountAutocomplete` avec **`requiredAccountType="Revenue"`**, patron de
      `products/+page.svelte` l. 780 : sans lui, le composant proposerait aussi des charges ; TVA — propositions de F6 et
      F7 à la création seulement, F7 par la liste, archivées comprises) ; *Résiliation et adaptation* (préavis, termes, taux de référence, IPC, dernière
-     adaptation, avec la mention « information seulement : Kesh ne calcule pas l'adaptation ») ; *Garantie* (case ;
+     adaptation, avec la mention « information seulement : Kesh ne calcule pas l'adaptation ») ; *Garantie de loyer* (case ;
      les trois champs n'apparaissent que cochée ; mention « aucune écriture ») ; *Remarque*. Aide du premier
      historique : pour un bail ancien, la date d'entrée réelle avec le loyer actuel (F3). Aucun champ d'acompte de
      charges : une aide courte dit que les acomptes de charges se facturent à part, par des factures séparées (F3).
@@ -77,15 +78,15 @@ employés **tels quels**, sans modification.
      la clé dynamique du patron de l'article (`i18nMsg(opt.labelKey, …)`), dont le site entre à l'inventaire des
      **sites non résolus** de `i18n-keys.test.ts` (`ATTENDU.sitesNonResolus`, en plus de `sitesTotal`) : le test exige
      qu'un site neuf soit « RÉSOLU ou ÉCRIT comme angle mort, jamais simplement recompté » ; à T0, lire ce test
-     (l. 1881-1897, `MOTIFS_DYNAMIQUES`) et **écrire ce site comme angle mort assumé** (clés `product-vat-*`, patron de
+     (test « l'inventaire des sites non résolus est borné », l. 1892 ; `MOTIFS_DYNAMIQUES`, défini l. 1489) et **écrire ce site comme angle mort assumé** (clés `product-vat-*`, patron de
      l'article). Les libellés d'état de la liste passent par une **table de clés littérales** : un gabarit
-     `leases-state-${…}` ferait rougir ce test.
+     `leases-state-${…}` ferait rougir le test des préfixes dynamiques (l. 1876).
    - **Taux et compte inactifs (H1, défaut qui fausserait les comptes)**. `GET /vat-rates` ne rend que les taux
      actifs et la désactivation d'un taux est douce ; le patron de l'écran des articles (`products/+page.svelte`,
      l. 317-319) remplace en silence un taux enregistré devenu inactif par la première option. **L'écran des baux ne
      recopie pas ce patron** :
      - en **modification**, le sélecteur de TVA montre le taux enregistré **même inactif** (option ajoutée, marquée
-       « inactif ») et ne le remplace jamais ; le serveur accepte un taux inchangé (F14) ;
+       « inactif » ; son libellé vient de `GET /vat-rates?history=true`, à défaut de la valeur seule : à écrire à T2) et ne le remplace jamais ; le serveur accepte un taux inchangé (F14) ;
      - à la **création**, si le taux 0,00 n'est pas actif, **rien ne retombe sur 8,10** : le champ reste vide et
        l'enregistrement exige un choix explicite ;
      - le **compte** suit la même règle : comptes chargés **avec les archivés** (`fetchAccounts(true)`, patron de
@@ -244,7 +245,7 @@ employés **tels quels**, sans modification.
        brouillon du premier ou du dernier mois se corrige avant validation. (Dev Notes : la phrase se retire avec la
        80-2c.)
    - **Gardes du texte** : G18 ; G25 (jamais le mot « projet » : « compte analytique ») ; G26 (aucun nom
-     d'entreprise ni de logiciel tiers) ; la garde G4-bis « NNNN Nom » (aucun numéro de compte absent des plans livrés,
+     d'entreprise ni de logiciel tiers) ; les gardes G4-bis (aucun numéro de compte absent des plans livrés) et G4-ter (forme « NNNN Nom »),
      par exemple 3400 ou 2030 : « Produits des loyers » s'écrit sans numéro). La **note en tête du manuel** qui liste
      les chapitres réécrits (Epic 77) se met à jour si elle existe.
    - **Contrôle** : chaque règle de F1 à F18, des AC-7 et AC-9 de la 80-1a **et d'AC-1 (règles d'écran)** se retrouve au chapitre (liste de
@@ -298,7 +299,9 @@ employés **tels quels**, sans modification.
 - [ ] **T0** — reprise : tête de la 80-1a (T5 vert, poussée) ; branche propre de la story ; numéros de ligne
   relevés (`+layout.svelte`, `facturation.tex`) ; l'écran se branche sur les codes, `details` et **noms JSON** réellement livrés par
   la 80-1a (`docs/api-external.md`) ; relever si `GET /leases/{id}` porte `contact.name` (la 80-1a ne le garantit pas) :
-  à défaut, l'écran lit le contact, archivé compris, pour le nom du locataire en lecture seule.
+  à défaut, l'écran lit le contact, archivé compris, pour le nom du locataire en lecture seule ; relever la forme de la réponse
+  de la liste (`total` ou non) ; rejouer la place au menu contre le menu en place (l'epic « Menu, tranche 2 » réécrit
+  `+layout.svelte`).
 - [ ] **T1** — tests rouges de l'écran (AC-4), commit. - [ ] **T2** — écran, menu, i18n de l'écran (AC-1, AC-2), commit.
 - [ ] **T3** — chapitre « Baux et loyers » et renvoi de `facturation.tex` (AC-3), liste de contrôle au Change Log ; **citations légales vérifiées sur fedlex à la rédaction** (art. 257d, 257e, 266l,
   266n, 269b, 269d CO ; art. 21 LTVA) ; citation du modèle d'e-mail du niveau 3 grepée contre
@@ -369,6 +372,17 @@ employés **tels quels**, sans modification.
 - 2026-12-05 — Validation P3 (Opus) 0/0/2/15, remédiée ; M1 corrigé à la source (noms JSON fixés dans la 80-1a).
   M2 : phrase sur la garantie réécrite (art. 257e CO, à vérifier sur fedlex à T3) ; L1 à L15 appliqués (L15 dans la
   80-1a).
+
+- 2026-12-05 — **Validation P4 (Sonnet) 0/0/0/7 ; LOW de texte corrigés (Opus 5.5)** ; rapport :
+  `kesh-gate-logs/e80/80-1b/validation-P4.md`. **L1** G4-bis et G4-ter distinguées (AC-3) ; **L2** section et glossaire
+  portent « Garantie de loyer » (AC-1, AC-3) ; **L3** `'leases'` à `FAMILLES_RESOLUES['nav-']` (AC-1) ; **L4** emplacement
+  des deux tests corrigé (AC-1) ; **L5** avis de liste fondé sur `total`, à défaut `items.length == 100`, relevé à T0 ;
+  **L6** test d'API des noms JSON ajouté à la liste des tests de la 80-1a (son Change Log le note ; elle reste
+  `ready-for-dev`) ; **L7** la place au menu se rejoue à T0 contre le menu en place, la boucle se clôt. Détail : le
+  libellé d'un taux inactif vient de `GET /vat-rates?history=true`, à défaut de la valeur seule (T2).
+- 2026-12-05 — **Validation terminée** : P1 Opus 0/1/8/13, P2 Sonnet 0/0/3/9 (recyclage, `clientsFirst` retiré), P3 Opus
+  0/0/2/15 (M1 corrigé à la source dans la 80-1a), P4 Sonnet 0/0/0/7 ; LOW de texte de la P4 corrigés et vérifiés par
+  grep, sans passe de plus : validation terminée. Statut `ready-for-dev`.
 
 ## Dev Agent Record
 

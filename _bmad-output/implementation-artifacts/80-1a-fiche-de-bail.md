@@ -788,6 +788,9 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
     - **F14** : une fiche dont le contact, puis le compte du loyer, est archivé après la création : le `PUT` qui n'y
       touche pas réussit ; le `PUT` qui remplace ce compte par un compte archivé est refusé ;
     - la liste porte `rentAccountId`, `createdAt`, et le loyer en vigueur d'un bail terminé ;
+    - **les noms JSON** (AC-9, validation P4 de la 80-1b, L6) : un test d'API fige les noms du corps, des réponses et de
+      `details.field` pour chacun des dix codes de `kesh-core` (`endDate`, `depositHeld`, les noms de
+      `LEASE_FIELD_INVALID`, etc.) ;
     - la facture : ses messages de contact figés avant l'extraction de la garde (AC-9) ;
     - **F18** : un test par garde (regroupement du compte du loyer d'une fiche active, puis d'une fiche archivée ; mise
       en devise ; réactivation d'un enfant dont le parent est désigné ; compte de loyer refusé comme compte de gains,
@@ -1114,3 +1117,6 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
 ### Completion Notes List
 
 ### File List
+
+- 2026-12-05 — **Test d'API des noms JSON ajouté à la liste des tests (AC-17), venu de la validation P4 de la 80-1b (L6)** :
+  AC-9 promettait ce test sans que la liste le planifie. La fiche reste `ready-for-dev`.
