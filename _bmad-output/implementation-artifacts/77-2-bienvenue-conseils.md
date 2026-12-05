@@ -1,6 +1,6 @@
 # Story 77-2 : chapitres « Bienvenue » et « Conseils d'utilisation au quotidien » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-05 (Sonnet 5.5), selon `bmad-create-story`, sur la branche `story/77-2-bienvenue-conseils`
 partie de `epic/77-documentation-langage-clair` à `980820ae2` (v0.24.1 reprise). **Aucune migration, aucun code de
@@ -372,3 +372,7 @@ Tendance (CRITICAL/HIGH/MEDIUM/LOW) : P1 Opus 0/1/7/9 → P2 Sonnet 0/0/3/6 (M1/
 ### Revue de code — P1 (Sonnet, 2026-12-05)
 
 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, corrigés en un lot par l'orchestrateur : R005 en deux puces (rôles séparés, le guide l'emporte ; la puce de réouverture n'est qu'un renvoi, sans marqueur) ; *Préparer la clôture* et *Clôturer* décrits comme icônes, *Clôturer* grisée tant qu'un exercice plus ancien est ouvert ; R007 : « espaces et majuscules » réservé à la facture fournisseur ; décompte « QR Bill » corrigé (une occurrence). Passe ciblée sur ce lot à suivre.
+
+### Clôture (2026-12-05)
+
+Gate complet sur idefix, run `20261205-073129-story_77-2-bienvenue-conseils-gate-ci`, tête `9cd0fcd81` : gate-ci **7430 passés, 0 échec**. Pas d'E2E (décision de Guy pour les stories de documentation de l'Epic 77). Revue close : P1 Sonnet 0/0/0/4 corrigés, passe ciblée Haiku 0/0/0/1 sans correctif. Issues ouvertes pour les écarts hors périmètre : #1914 à #1921.
