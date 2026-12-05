@@ -21,7 +21,10 @@ use std::path::{Path, PathBuf};
 /// `(fichier relatif à crates/, fonction englobante)`.
 const SITES_DE_NIVEAU_LOT: &[(&str, &str)] = &[
     ("kesh-db/src/repositories/bank_accounts.rs", "close_in_tx"),
-    ("kesh-db/src/repositories/payment_batches.rs", "confirm_batch"),
+    (
+        "kesh-db/src/repositories/payment_batches.rs",
+        "confirm_batch",
+    ),
     (
         "kesh-db/src/repositories/payment_batches.rs",
         "cancel_generated_in_tx",
@@ -81,7 +84,14 @@ fn normaliser(ligne: &str) -> String {
 fn declaration_englobante(lignes: &[&str], n: usize) -> String {
     for l in lignes[..=n].iter().rev() {
         let t = l.trim_start();
-        for prefixe in ["pub async fn ", "async fn ", "pub fn ", "fn ", "pub const ", "const "] {
+        for prefixe in [
+            "pub async fn ",
+            "async fn ",
+            "pub fn ",
+            "fn ",
+            "pub const ",
+            "const ",
+        ] {
             if let Some(reste) = t.strip_prefix(prefixe) {
                 let nom: String = reste
                     .chars()
@@ -104,7 +114,11 @@ fn occurrences() -> Vec<(String, usize, String, &'static str)> {
             sources(&src, &mut fichiers);
         }
     }
-    assert!(fichiers.len() > 100, "balayage trop court ({})", fichiers.len());
+    assert!(
+        fichiers.len() > 100,
+        "balayage trop court ({})",
+        fichiers.len()
+    );
     fichiers.sort();
     let mut out = Vec::new();
     for f in fichiers {

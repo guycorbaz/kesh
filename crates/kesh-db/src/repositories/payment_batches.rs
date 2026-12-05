@@ -1642,9 +1642,18 @@ mod tests {
             created_at: t,
             updated_at: t,
         };
-        assert_eq!(file_state(&lot(Some(t), true)), Pain001FileState::Downloaded);
-        assert_eq!(file_state(&lot(Some(t), false)), Pain001FileState::Downloaded);
-        assert_eq!(file_state(&lot(None, true)), Pain001FileState::NotDownloaded);
+        assert_eq!(
+            file_state(&lot(Some(t), true)),
+            Pain001FileState::Downloaded
+        );
+        assert_eq!(
+            file_state(&lot(Some(t), false)),
+            Pain001FileState::Downloaded
+        );
+        assert_eq!(
+            file_state(&lot(None, true)),
+            Pain001FileState::NotDownloaded
+        );
         assert_eq!(file_state(&lot(None, false)), Pain001FileState::Unknown);
     }
 }

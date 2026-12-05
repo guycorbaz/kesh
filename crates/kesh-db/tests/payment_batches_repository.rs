@@ -1875,13 +1875,27 @@ async fn generate_pain001_refuses_an_account_without_iban(pool: MySqlPool) {
             .id;
     forge_card(&pool, &ctx).await;
 
-    let err = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .expect_err("pas de pain.001 sans IBAN débiteur");
+    let err = payment_batches::download_pain001(
+        &pool,
+        ctx.seeded.company_id,
+        batch_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("pas de pain.001 sans IBAN débiteur");
     assert!(
         matches!(err, DbError::PaymentBatchAccountHasNoIban { bank_account_id } if bank_account_id == ctx.bank_id),
         "{err:?}"
     );
+    // Story 89-1 : le refus n'a rien marqué ni gardé (transaction annulée).
+    let (date, xml): (Option<chrono::NaiveDateTime>, Option<String>) = sqlx::query_as(
+        "SELECT pain001_first_downloaded_at, pain001_xml FROM payment_batches WHERE id = ?",
+    )
+    .bind(batch_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((date, xml), (None, None));
 }
 
 /// Revue P1 (B1, E3) — le refus « sans IBAN » vient **après** « archivé » et
