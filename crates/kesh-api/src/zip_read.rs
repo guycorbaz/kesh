@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn les_chemins_dangereux_refusent_l_archive() {
         for nom in [
-            "../x.csv", "/x.csv", "a\\x.csv", "C:x.csv", "C:/x.csv", "../a.pdf",
+            "../x.csv", "/x.csv", "//x.csv", "a\\x.csv", "C:x.csv", "C:/x.csv", "../a.pdf",
         ] {
             let zip = deflated(&[("bon.csv", b"x"), (nom, b"y")]);
             assert_eq!(
