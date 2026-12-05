@@ -9,6 +9,8 @@
 //! ligne que l'analyse ne lit pas rougissent.
 
 mod common;
+#[path = "common/manuel.rs"]
+mod manuel;
 
 use std::collections::BTreeSet;
 
@@ -118,10 +120,10 @@ async fn matrice_du_manuel(pool: MySqlPool) {
         "témoin : {} couples générés",
         generee.len()
     );
-    let tex = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    // Le manuel d'administration est coupé en chapitres (story 77-0) : il se lit assemblé.
+    let tex = manuel::texte_manuel_assemble(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/manual/fr/admin-manual.tex"),
-    )
-    .unwrap();
+    );
     assert_eq!(matrice_du_texte(&tex).unwrap(), generee);
 }

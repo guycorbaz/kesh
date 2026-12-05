@@ -1,0 +1,35 @@
+# Contrôle des dépendances Rust — job « Audit des dépendances » de `.github/workflows/ci.yml`
+# (docs/ci.md § « Audit des dépendances »). Seule la section `advisories` sert :
+# la CI lance `cargo deny check advisories`, rien d'autre.
+#
+# Toute faille publiée par RustSec fait échouer le job, quelle que soit sa sévérité :
+# la plupart des avis RustSec n'ont pas de note CVSS, et un seuil « high » laisserait
+# passer sans bruit tout avis non noté.
+#
+# Une exception par avis, et seulement pour un code vulnérable NON ATTEINT, preuve au code
+# (CLAUDE.md § « Priorités des défauts ») : une faille atteignable ne s'excepte pas, elle
+# se corrige. Chaque `reason` dit pourquoi l'avis n'est pas atteint et nomme l'issue qui
+# suit la montée. Quand la montée retire l'avis, cargo-deny signale l'exception devenue
+# sans objet (`advisory-not-detected`) : on la retire alors d'ici.
+
+[advisories]
+# Hors du sujet de ce contrôle : un crate « non maintenu » ou « retiré » n'est pas une faille.
+unmaintained = "none"
+yanked = "warn"
+ignore = [
+    # zip 2.6.1 — #790 (montée vers zip ≥ 9)
+    { id = "RUSTSEC-2026-0367", reason = "non atteint : Kesh n'appelle jamais extract() (zip_read.rs lit les entrées par by_index/by_index_raw) — #790" },
+    { id = "RUSTSEC-2026-0368", reason = "non atteint : Kesh n'appelle jamais ZipArchive::extract — #790" },
+    { id = "RUSTSEC-2026-0369", reason = "non atteint : ni ZipArchive::extract ni ZipStreamReader dans Kesh — #790" },
+    { id = "RUSTSEC-2026-0429", reason = "non atteint : Kesh n'appelle jamais ZipArchive::extract — #790" },
+    { id = "RUSTSEC-2026-0545", reason = "non atteint : zip compilé sans la fonction aes-crypto (features = [\"deflate\"]), et zip_read.rs refuse toute entrée chiffrée — #790" },
+    { id = "RUSTSEC-2026-0548", reason = "non atteint : Kesh n'emploie pas ZipStreamReader (lecture par ZipArchive et répertoire central) — #790" },
+    # lopdf 0.31.0, par printpdf 0.7 — #791
+    { id = "RUSTSEC-2026-0187", reason = "non atteint : lopdf ne sert qu'à écrire les PDF de Kesh (printpdf) ; Kesh n'analyse jamais un PDF reçu avec lopdf — #791" },
+    # rsa 0.9.10, par sqlx-mysql — #1385 (montée de sqlx)
+    { id = "RUSTSEC-2023-0071", reason = "non atteint : sqlx-mysql ne fait que chiffrer le mot de passe avec la clé publique du serveur ; Kesh ne détient ni n'emploie aucune clé privée RSA (Marvin vise le déchiffrement) — #1385" },
+    # cookie 0.18.2, par axum-extra — issue à ouvrir (montée vers cookie ≥ 0.18.3)
+    { id = "RUSTSEC-2026-0594", reason = "non atteint : cookie compilé sans la fonction private (axum-extra sans cookie-private), Kesh n'emploie aucun cookie chiffré — issue à ouvrir" },
+    # url 2.5.8 — issue à ouvrir (montée vers url ≥ 2.5.9)
+    { id = "RUSTSEC-2026-0592", reason = "non atteint : seul util::origine_canonique appelle Url::origin, après avoir refusé tout schéma autre que http(s) (un blob: n'y arrive pas) ; reqwest, lettre et sqlx ne l'appellent pas — issue à ouvrir" },
+]

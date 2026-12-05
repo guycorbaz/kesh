@@ -1,0 +1,12 @@
+# Configuration de l'analyse CodeQL (décision du Project Lead du 2026-12-04).
+#
+# Les dossiers de tests d'intégration sont exclus : leurs secrets factices et
+# leurs messages d'assertion produisaient des faux positifs à chaque analyse
+# (alertes 449 à 458, rejetées le 2026-12-04), qui noyaient les vraies.
+# Les `#[cfg(test)] mod tests` des fichiers de production restent analysés :
+# ils ne se filtrent pas par chemin, et une alerte qui s'y trouve se rejette
+# à la main, raison « used in tests ».
+name: Kesh CodeQL
+paths-ignore:
+  - 'crates/*/tests/**'
+  - 'frontend/tests/**'
