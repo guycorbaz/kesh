@@ -22,8 +22,9 @@ vi.mock('$lib/shared/utils/notify', () => ({
 }));
 
 import JournalEntryForm from './JournalEntryForm.svelte';
+import type { ProjectResponse } from '$lib/features/projects/projects.types';
 
-function monter(projects: unknown[]) {
+function monter(projects: ProjectResponse[]) {
 	render(JournalEntryForm, {
 		props: {
 			accounts: [],
@@ -36,7 +37,7 @@ function monter(projects: unknown[]) {
 	});
 }
 
-const PROJET = {
+const PROJET: ProjectResponse = {
 	id: 1,
 	parentId: null,
 	code: 'P',
@@ -50,7 +51,7 @@ const PROJET = {
 };
 
 describe('JournalEntryForm — en-têtes (Story 94-1, #1552)', () => {
-	it.each([
+	it.each<[string, ProjectResponse[]]>([
 		['sans colonne analytique', []],
 		['avec colonne analytique', [PROJET]]
 	])('%s : les en-têtes Compte, Débit et Crédit portent pr-2', (_n, projects) => {

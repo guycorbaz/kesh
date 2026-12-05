@@ -74,7 +74,7 @@ describe('AppBrand (Story 1582)', () => {
 
 		it('sans nom : le bloc réservé existe, vide, sans data-testid ni title', () => {
 			const { getByRole, queryByTestId } = render(AppBrand, { name: null });
-			const lien = getByRole('link', { name: 'Kesh', exact: true });
+			const lien = getByRole('link', { name: /^Kesh$/ });
 			const blocs = Array.from(lien.children);
 			expect(blocs.map((b) => b.tagName)).toEqual(['DIV', 'DIV']);
 			expect(blocs[1].textContent?.trim()).toBe('');
