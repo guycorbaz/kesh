@@ -186,6 +186,8 @@ async fn create_level_rbac(pool: MySqlPool) {
     let cid = create_company(&pool, "RBAC Co").await;
     let admin = create_user(&pool, "admin1", Role::Admin, cid).await;
     let comptable = create_user(&pool, "compt1", Role::Comptable, cid).await;
+    // Story 90-3 : des frais exigent un compte de produit des frais utilisable.
+    designate_fee_account(&pool, cid).await;
 
     let payload = json!({ "delayDays": 7, "feeAmount": "15.00" });
 
@@ -318,6 +320,8 @@ async fn update_level_cross_tenant_404(pool: MySqlPool) {
     let cid_b = create_company(&pool, "Co B").await;
     let admin_a = create_user(&pool, "admin_a", Role::Admin, cid_a).await;
     let admin_b = create_user(&pool, "admin_b", Role::Admin, cid_b).await;
+    // Story 90-3 : des frais exigent un compte de produit des frais utilisable.
+    designate_fee_account(&pool, cid_a).await;
 
     // A crée un niveau.
     let created: Value = app

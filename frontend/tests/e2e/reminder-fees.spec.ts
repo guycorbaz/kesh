@@ -31,7 +31,10 @@ import {
 	createContactWithAddressViaApi,
 	createManualCreditStatementViaApi,
 	ensurePrimaryBankAccountViaApi,
+	feeAccountAndSeededFees,
+	feeIncomeAccount,
 	overdueDate,
+	setFeeAccount,
 	todayInZurich,
 	wiredBankAccountViaApi,
 } from './helpers/api-fixtures';
@@ -72,26 +75,21 @@ function swiss(iso: string): string {
 	return `${d}.${m}.${y}`;
 }
 
-/** Un compte de produit imputable, en CHF, à un numéro unique : le compte des frais de rappel. */
-async function feeIncomeAccount(ctx: APIRequestContext): Promise<number> {
-	const number = `R${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
-	const res = await ctx.post('/api/v1/accounts', {
-		data: { number, name: 'Frais de rappel encaissés', accountType: 'Revenue' },
-	});
-	expect(res.ok(), `compte des frais : ${res.status()} ${await res.text()}`).toBeTruthy();
-	return ((await res.json()) as { id: number }).id;
-}
-
-/** Désigne (ou efface, `null`) le compte de produit des frais aux réglages des rappels. */
-async function setFeeAccount(ctx: APIRequestContext, id: number | null): Promise<void> {
-	const s = (await (await ctx.get('/api/v1/company/dunning-settings')).json()) as {
-		gracePeriodDays: number;
+/**
+ * Archive un compte désigné aux réglages (confirmation `ACCOUNT_DESIGNATED_IN_SETTINGS`) : il reste
+ * désigné, mais n'est plus utilisable (Story 90-3, test D32).
+ */
+async function archiveDesignatedAccount(ctx: APIRequestContext, id: number): Promise<void> {
+	const accounts = (await (await ctx.get('/api/v1/accounts?includeArchived=false')).json()) as {
+		id: number;
 		version: number;
-	};
-	const res = await ctx.put('/api/v1/company/dunning-settings', {
-		data: { gracePeriodDays: s.gracePeriodDays, feeIncomeAccountId: id, version: s.version },
+	}[];
+	const account = accounts.find((a) => a.id === id);
+	expect(account, `compte ${id} actif`).toBeTruthy();
+	const res = await ctx.put(`/api/v1/accounts/${id}/archive`, {
+		data: { version: account!.version, confirmDesignated: true },
 	});
-	expect(res.ok(), `réglages des rappels : ${res.status()} ${await res.text()}`).toBeTruthy();
+	expect(res.ok(), `archivage du compte des frais : ${res.status()} ${await res.text()}`).toBeTruthy();
 }
 
 /** Une facture client validée de 100.00 sans TVA, échue. */
@@ -184,7 +182,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		let txId = 0;
 		let importId = 0;
 		try {
-			await setFeeAccount(ctx, await feeIncomeAccount(ctx));
+			await feeAccountAndSeededFees(ctx);
 			const unique = uniq('Groupe frais');
 			const a = await createContactWithAddressViaApi(page, `${unique} A`);
 			const b = await createContactWithAddressViaApi(page, `${unique} B`);
@@ -231,6 +229,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
 		const ctx = await authedApiContext(page);
+		await feeAccountAndSeededFees(ctx);
 		const levels = await setDelays(ctx, 0);
 		try {
 			const name = uniq('Frais réduits SA');
@@ -270,6 +269,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
 		const ctx = await authedApiContext(page);
+		await feeAccountAndSeededFees(ctx);
 		const levels = await setDelays(ctx, 0);
 		try {
 			const name = uniq('Texte retouché SA');
@@ -307,6 +307,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 	test('rappel manuel antidaté refusé (D29), annulation par l’Administrateur (D30), puis accepté', async ({ page }, testInfo) => {
 		await login(page);
 		const ctx = await authedApiContext(page);
+		await feeAccountAndSeededFees(ctx);
 		const levels = await setDelays(ctx, 0);
 		try {
 			const name = uniq('Antidaté SA');
@@ -364,7 +365,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		await login(page);
 		const ctx = await authedApiContext(page);
 		try {
-			await setFeeAccount(ctx, await feeIncomeAccount(ctx));
+			await feeAccountAndSeededFees(ctx);
 			const contact = await createContactWithAddressViaApi(page, uniq('Fiche frais SA'));
 			const id = await invoice100(ctx, contact);
 			await manualReminder(ctx, id, 2, ajouterJoursIso(todayInZurich(), -1));
@@ -414,14 +415,18 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		await login(page);
 		const ctx = await authedApiContext(page);
 		try {
-			await setFeeAccount(ctx, null);
+			// Story 90-3 (#1876) : le compte ne s'efface plus tant qu'un niveau porte des frais. L'état
+			// « sans compte utilisable » se monte par le compte désigné, puis archivé après l'envoi.
+			const feeAccount = await feeAccountAndSeededFees(ctx);
+			const contact = await createContactWithAddressViaApi(page, uniq('Sans compte SA'));
+			const id = await invoice100(ctx, contact);
+			await manualReminder(ctx, id, 2, ajouterJoursIso(todayInZurich(), -1));
+			await archiveDesignatedAccount(ctx, feeAccount);
+
 			await page.goto('/settings/dunning');
 			await expect(page.getByTestId('dunning-fee-account-warning')).toBeVisible();
 			await page.screenshot({ path: capturePath(testInfo, '67-1b-reglages-compte-non-designe'), fullPage: true });
 
-			const contact = await createContactWithAddressViaApi(page, uniq('Sans compte SA'));
-			const id = await invoice100(ctx, contact);
-			await manualReminder(ctx, id, 2, ajouterJoursIso(todayInZurich(), -1));
 			const cash = await cashAccountId(ctx);
 			await page.goto(`/invoices/${id}`);
 			await page.getByTestId('settle-open').click();

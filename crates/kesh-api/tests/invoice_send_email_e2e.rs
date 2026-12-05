@@ -1242,13 +1242,23 @@ async fn test_sent_emails_endpoint_400_without_capture(pool: MySqlPool) {
 
 // --- Story 21-5b : envoi de rappels par e-mail -------------------------------
 
-/// Seed la config dunning (3 niveaux 0/20/40, grâce 5) via le seed lazy repo.
+/// Seed la config dunning (3 niveaux, grâce 5) via le seed lazy repo, puis pose les frais
+/// 0/20/40 d'avant la Story 90-3 (#1876), dont les niveaux d'origine sont sans frais :
+/// donnée posée directement, comme un administrateur les aurait fixées.
 async fn seed_dunning(pool: &MySqlPool, company_id: i64) {
     let mut tx = pool.begin().await.unwrap();
     company_dunning_settings::ensure_seeded_in_tx(&mut tx, company_id)
         .await
         .unwrap();
     tx.commit().await.unwrap();
+    sqlx::query(
+        "UPDATE dunning_levels SET fee_amount = CASE level_number WHEN 2 THEN 20 WHEN 3 THEN 40 \
+         ELSE fee_amount END WHERE company_id = ?",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 async fn reminder_count(pool: &MySqlPool, invoice_id: i64) -> i64 {
