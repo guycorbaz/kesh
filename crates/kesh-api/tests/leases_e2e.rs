@@ -816,12 +816,38 @@ async fn put_ne_recontrole_que_ce_qui_change(pool: MySqlPool) {
     assert_eq!(e["error"]["details"]["reason"], "FX_DIFFERENCE_ACCOUNT");
     assert_eq!(e["error"]["details"]["designation"], "gain");
 
-    // Un taux devenu inactif, inchangé : pas recontrôlé ; changé vers un inconnu : refusé.
+    // Un taux changé vers un inconnu : refusé.
     let mut c = corps_put(&ctx, &apres);
     c["endDate"] = json!("2026-03-31");
     c["vatRate"] = json!("7.70");
     let (st, e) = modifier(&ctx, id, c).await;
     assert_eq!((st, code(&e)), (400, "LEASE_VAT_RATE_INVALID"), "{e}");
+}
+
+/// Décision de Guy du 2026-12-06 — le taux de TVA se contrôle à chaque `PUT`,
+/// même **inchangé** : un taux désactivé depuis la création est refusé
+/// (`LEASE_VAT_RATE_INVALID`), et la fiche ne s'enregistre qu'avec un taux
+/// actif.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn taux_desactive_refuse_meme_inchange(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    sqlx::query("UPDATE vat_rates SET active = FALSE WHERE company_id = ? AND rate = 0")
+        .bind(ctx.s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = corps_put(&ctx, &b);
+    c["remark"] = json!("autre remarque");
+    let (st, e) = modifier(&ctx, id, c).await;
+    assert_eq!((st, code(&e)), (400, "LEASE_VAT_RATE_INVALID"), "{e}");
+    assert_eq!(e["error"]["details"], json!({ "field": "vatRate" }));
+    let mut c = corps_put(&ctx, &b);
+    c["remark"] = json!("autre remarque");
+    c["vatRate"] = json!("8.10");
+    let (st, ok) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{ok}");
 }
 
 /// F14 — le compte du loyer **inchangé**, devenu compte de change depuis, ne

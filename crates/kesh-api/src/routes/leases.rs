@@ -480,8 +480,8 @@ pub async fn create_lease(
 /// `LEASE_ARCHIVED` ; `version` périmée → 409 (même pour un corps identique) ;
 /// règles de `kesh-core` ; locataire s'il change (`contactId` absent : il
 /// reste — décision de Guy du 2026-12-05, le locataire se modifie) ; taux de
-/// TVA s'il change ; le compte du loyer, s'il change, dans la transaction du
-/// dépôt (F14).
+/// TVA **toujours**, contre les taux actifs (décision de Guy du 2026-12-06) ;
+/// le compte du loyer, s'il change, dans la transaction du dépôt (F14).
 pub async fn update_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -508,9 +508,9 @@ pub async fn update_lease(
     if contact_id != before.lease.contact_id {
         check_tenant(&state, company.id, contact_id).await?;
     }
-    if fields.vat_rate != before.lease.vat_rate {
-        check_vat_rate(&state, company.id, &fields.vat_rate).await?;
-    }
+    // Décision de Guy du 2026-12-06 : le taux se contrôle à chaque `PUT`, même
+    // inchangé — un taux désactivé n'est plus accepté.
+    check_vat_rate(&state, company.id, &fields.vat_rate).await?;
     let updated = leases::update(
         &state.pool,
         company.id,

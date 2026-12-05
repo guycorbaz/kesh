@@ -300,8 +300,7 @@ async fn criteres_du_compte_lus_sous_verrou(pool: MySqlPool) {
         .unwrap();
 
     let pool2 = pool.clone();
-    let (company_id, contact, acteur, f) =
-        (m.company_id, m.contact, m.acteur, m.contact, champs(&m));
+    let (company_id, contact, acteur, f) = (m.company_id, m.contact, m.acteur, champs(&m));
     let tache = tokio::spawn(async move {
         leases::create(
             &pool2,
