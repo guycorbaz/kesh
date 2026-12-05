@@ -1,4 +1,4 @@
-# last_updated: 2026-12-05 (77-33-readme review : développement terminé, gate ciblé vert, gate complet Rust à l'orchestrateur)
+# last_updated: 2026-12-05 (Epic 94 ouvert, kickoff : epic-94-nettoyage-issues-simples.md ; 71 issues, sept stories et une de solde ; 77-33-readme review : développement terminé, gate ciblé vert, gate complet Rust à l'orchestrateur)
 # last_updated: 2026-12-04 (Epic 74 du contributeur, PR #1861, fusionné dans release/2026-12-05 par un commit de fusion ; gate à la release)
 # last_updated: 2026-12-04 (Epic 67 : 67-1a et 67-1b done, epic-67 ready-for-release, périmètre réduit ; fusionné dans release/2026-12-05 ; gate à la release, voie rapide, décision du Project Lead du 2026-12-04)
 # last_updated: 2026-12-04 (Epic 75 : 75-1 done, epic-75 ready-for-release, gate d'epic non joué, décision du Project Lead du 2026-12-03 ; couvert par le gate de la release)
@@ -1548,3 +1548,16 @@ development_status:
   74-5-lot-rapports-frontend: done  # 2026-12-03 revue de code terminée (P1 0/0/2/7 → P2 0/0/0/2 → P3 0/0/0/4 → P4 0/0/1/3 → P5 0/0/0/2 → P6 0/0/0/2), gates de fin de boucle verts (nextest 7320, Vitest 6608, E2E rapports 63/64, un échec volatil vert seul ×2), recette visuelle faite ; développée ; #1645, #1733, #1735, #1739, #1740, #1745, #1718, #1724, #1725, #1736 (sans risque)
   74-6-solde-dette-epic: done  # 2026-12-03 : revue de code terminée (P1 0/0/0/3 → P2 ciblée 0/0/0/2) ; gates de story verts (nextest 7341, Vitest 6669, E2E partiel 66/66) ; validation P1 0/0/4/7 → P2 0/0/1/4 → P3 ciblée 0/0/2/1 → P4 ciblée 0/0/0/1 ; six éléments de dette soldés (E4, A13, T1, T2 de la 74-4a ; L-1, L-2 de la 74-5) ; plafond : 8 issues
   epic-74-retrospective: optional
+
+  # Epic 94: Nettoyage d'issues simples (ouvert le 2026-12-05 à la demande de Guy ; v0.25.0 si terminé à la coupure, sinon la suivante ; sans
+  # migration ; 71 issues sans risque, P3 et P4 ; fichier planning-artifacts/epic-94-nettoyage-issues-simples.md).
+  epic-94: backlog  # 2026-12-05 kickoff ; sept stories et une de solde (borne de huit, décision du 2026-12-05) ; 71 issues ; branche epic/94-nettoyage-issues-simples
+  94-1-textes-et-presentation: backlog  # #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1864, #1914 ; la 94-1 relit #1553 après la 90-4
+  94-2-ecran-rapports: backlog  # #1711, #1714 à #1717, #1719 à #1723, #1732, #1734 ; recoupe l'Epic 92 (page reports) : à arbitrer
+  94-3-frontend-dette-composants: backlog  # #438, #1031, #1202, #1518, #1527, #1531, #1554, #1742, #1829
+  94-4-tests-frontend-e2e: backlog  # #1071, #1089, #1094, #1148, #1244, #1265, #1496, #1588, #1589
+  94-5-crates-dette-et-gardes: backlog  # #571, #727, #829, #1099, #1100, #1105, #1524, #1533, #1760
+  94-6-crates-tests-manquants: backlog  # #1402, #1403, #1586, #1652, #1705, #1708, #1737
+  94-7-outillage-ci-scripts: backlog  # #960, #961, #1055, #1112, #1146, #1471, #1500, #1547, #1556, #1599, #1601, #1602, #1710
+  94-8-solde-dette-epic: backlog  # story de solde, plafond proposé : 4 issues, à fixer par le Project Lead
+  epic-94-retrospective: optional
