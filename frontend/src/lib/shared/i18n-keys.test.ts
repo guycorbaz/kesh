@@ -1445,7 +1445,10 @@ const ATTENDU = {
 	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
 	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
-	sitesTotal: 4233,
+	// Story 89-1 (#1873, #1913) : la fiche et la liste des lots, le dialogue à case et la consigne de
+	// la fiche d'une facture fournisseur — **4265**, relevé par la garde (« expected 4265 to be
+	// 4233 », `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné.
+	sitesTotal: 4265,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

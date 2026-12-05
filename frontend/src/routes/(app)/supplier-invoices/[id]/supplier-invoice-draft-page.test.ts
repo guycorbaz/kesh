@@ -406,7 +406,7 @@ describe('fiche — les gestes du cycle', () => {
 		await fireEvent.click(v.getByTestId('supplier-invoice-unvalidate-confirm'));
 		await waitFor(() =>
 			expect(v.getByTestId('supplier-invoice-unvalidate-error').textContent?.trim()).toBe(
-				'Cette facture figure dans le lot de paiement n° 4, en cours : annulez d\'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon.',
+				'Cette facture figure dans le lot de paiement n° 4, en cours : annulez d\'abord ce lot s\'il n\'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon.',
 			),
 		);
 	});
@@ -706,13 +706,19 @@ describe('fiche fournisseur — la date du jour et les instants à l’heure sui
 		expect(warning.textContent).toContain('confirmé le 05.11.2026');
 	});
 
-	it('« confirmé le » du lot, à l’annulation du règlement : `05.11.2026` (j)', async () => {
+	// Story 89-1 (#1913, M-10) : le site (j) — la date de confirmation dans le `confirm(message)`
+	// de l'annulation du règlement — n'existe plus. La consigne de lot ne nomme que le lot qui
+	// retient la facture (`heldByConfirmedBatchId`), sans date ; hors de ce champ, plus de
+	// consigne. Le test prouve qu'aucune date ISO ne revient dans la confirmation.
+	it('à l’annulation du règlement, la confirmation ne porte plus la date du lot (j, Story 89-1)', async () => {
 		role.value = 'Comptable';
 		getMock.mockResolvedValue({ ...ofStatus('paid'), lastConfirmedBatch: LOT });
 		const v = render(Page);
 		const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
 		await fireEvent.click(await v.findByTestId('supplier-invoice-settlement-cancel'));
-		expect(String(confirmSpy.mock.calls[0][0])).toContain('confirmé le 05.11.2026');
+		const texte = String(confirmSpy.mock.calls[0][0]);
+		expect(texte).not.toContain('lot de paiement');
+		expect(texte).not.toMatch(/\d{4}-\d{2}-\d{2}/);
 		confirmSpy.mockRestore();
 	});
 

@@ -298,8 +298,13 @@ const PREFIXES = [
  *
  * Story 73-1b (#1356) : +2 (`payment-batches-unknown-outcome` et `payment-batches-resume-entry`,
  * page des lots) ; fusion dans epic/73 (2026-12-02) : 493 + 2 = **495**, à confirmer par la garde.
+ *
+ * Story 89-1 (#1873, #1913) : **495 → 521**, relevé par la garde (`expected 521 to be 495`,
+ * `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné — les clés neuves de la fiche
+ * et de la liste des lots (état du fichier, marques, avertissement, libération, annulation par un
+ * administrateur, motifs, refus affichés) et `supplier-invoices-settlement-cancel-batch-attestation`.
  */
-const CLES_RELEVEES = 495;
+const CLES_RELEVEES = 521;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
