@@ -31,6 +31,7 @@
 //! | G26 | #1802 | aucun nom de logiciel ou d'entreprise tiers dans un fichier public (contenu et chemin), contrôlé par des empreintes qui ne nomment personne |
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
+//! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -232,6 +233,8 @@ fn aucun_renvoi_au_menu_reglages() {
     assert!(!env.contains("Réglages"), ".env.example : « Réglages »");
     assert!(env.contains("(Paramètres)"), ".env.example : positif");
 
+    // Positif de lecture commun à G2, G5 et G7 (Story 77-33) : le titre de la vitrine,
+    // qui ne dépend d'aucune puce (la puce « dans les Paramètres » est partie).
     let readme = lire("README.md");
     assert!(!readme.contains("Réglages"), "README.md : « Réglages »");
     assert!(
@@ -239,10 +242,14 @@ fn aucun_renvoi_au_menu_reglages() {
         "README.md : dans les réglages"
     );
     assert!(
-        readme.contains("dans les Paramètres"),
-        "README.md : positif"
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
     );
 }
+
+/// Positif de lecture du README commun à G2, G5 et G7 (Story 77-33, D7) : le titre de sa
+/// partie « Ce que fait Kesh ».
+const README_POSITIF: &str = "## Ce que fait Kesh";
 
 /// **G4** (#488, #291) — Kesh livre trois plans (PME, indépendant, association),
 /// choisis par le type d'organisation ; aucun plan « Sterchi » ni « KMU », aucun
@@ -750,16 +757,16 @@ fn aucun_dossier_surveille() {
     assert!(env.contains("KESH_INBOX_DIR"), ".env.example : positif");
 
     let readme = lire("README.md");
-    // Sans exemption : la ligne de feuille de route v0.4.0 disait elle aussi
-    // « dossier surveillé », et c'était faux dès la v0.4.0, dont l'import passait
-    // déjà par `POST /api/v1/inbox-import` (revue de code P1, B-2, C-15-14-44).
+    // Sans exemption : l'import passe par `POST /api/v1/inbox-import`, lancé depuis
+    // l'écran (revue de code P1, B-2, C-15-14-44). Le positif est le titre commun de la
+    // vitrine (Story 77-33) : la puce « import lancé depuis l'écran » est partie.
     assert!(
         !readme.contains("dossier surveillé"),
         "README.md : dossier surveillé"
     );
     assert!(
-        readme.contains("import lancé depuis l'écran"),
-        "README.md : positif"
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
     );
 }
 
@@ -794,20 +801,21 @@ fn la_faille_kf036_n_est_pas_annoncee_ouverte() {
 }
 
 /// **G7** (#432) — toute référence `#N` du README est un lien vers l'issue `N`.
+///
+/// Depuis la Story 77-33, le README ne cite plus d'issue : le positif de lecture est le
+/// titre commun de la vitrine ([`README_POSITIF`]), non plus « au moins un lien ».
 #[test]
 fn references_d_issues_du_readme_sont_des_liens() {
     let readme = lire("README.md");
+    assert!(
+        readme.contains(README_POSITIF),
+        "README.md : positif « {README_POSITIF} » absent (lecture à vide ?)"
+    );
     let lien =
         Regex::new(r"\[#(\d+)\]\(https://github\.com/guycorbaz/kesh/issues/(\d+)\)").unwrap();
-    let mut liens = 0;
     for c in lien.captures_iter(&readme) {
         assert_eq!(&c[1], &c[2], "lien vers une autre issue : {}", &c[0]);
-        liens += 1;
     }
-    assert!(
-        liens > 0,
-        "README.md : aucun lien d'issue (lecture à vide ?)"
-    );
     let reste = lien.replace_all(&readme, "");
     let nue = Regex::new(r"#\d+").unwrap();
     let nues: Vec<_> = nue.find_iter(&reste).map(|m| m.as_str()).collect();
@@ -2878,7 +2886,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 16] = [
+const G25_EXCEPTIONS: [ExceptionG25; 14] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -2968,28 +2976,14 @@ const G25_EXCEPTIONS: [ExceptionG25; 16] = [
         extrait: "Structure du projet",
         lignes: 2,
         ligne_entiere: false,
-        motif: "le dépôt (:19, :106)",
+        motif: "le dépôt (:30, :211)",
     },
     ExceptionG25 {
         fichier: "README.md",
         extrait: "structure-du-projet",
         lignes: 1,
         ligne_entiere: false,
-        motif: "ancre de la table des matières (:19)",
-    },
-    ExceptionG25 {
-        fichier: "README.md",
-        extrait: "Le projet suit",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "le dépôt (:201)",
-    },
-    ExceptionG25 {
-        fichier: "README.md",
-        extrait: "E19 Comptabilité analytique par projet",
-        lignes: 1,
-        ligne_entiere: true,
-        motif: "ligne historique de la v0.4.0 au tableau des versions (:218)",
+        motif: "ancre de la table des matières (:30)",
     },
 ];
 
@@ -3937,6 +3931,126 @@ fn l_exemple_des_comptes_miroirs_du_manuel_est_celui_du_test() {
     );
 }
 
+/// Dossier des images de la vitrine (Story 77-33, D4) : publié par GitHub Pages avec
+/// `website/`, cité par le README en chemin relatif.
+const VITRINE: &str = "website/img/vitrine";
+/// Poids maximal d'une image de la vitrine : 200 Ko, soit 200 × 1024 octets (D20 de l'epic).
+const VITRINE_POIDS_MAX: u64 = 204_800;
+/// Largeur maximale d'une image de la vitrine, en pixels.
+const VITRINE_LARGEUR_MAX: u32 = 1600;
+
+/// La largeur d'un PNG, lue **en octets** : signature de 8 octets, puis le premier bloc,
+/// qui doit être `IHDR` de longueur 13, dont les 4 premiers octets de données sont la
+/// largeur en gros-boutiste. Aucune dépendance, aucune supposition sur UTF-8.
+fn largeur_png(octets: &[u8]) -> Result<u32, String> {
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    if octets.len() < 24 || octets[..8] != SIGNATURE {
+        return Err("signature PNG absente".into());
+    }
+    if octets[8..12] != [0, 0, 0, 13] || &octets[12..16] != b"IHDR" {
+        return Err("premier bloc autre que IHDR".into());
+    }
+    Ok(u32::from_be_bytes([
+        octets[16], octets[17], octets[18], octets[19],
+    ]))
+}
+
+/// Les noms des images de la vitrine que cite un texte, sous ses deux formes :
+/// `![…](website/img/vitrine/x.png)` et `src="website/img/vitrine/x.png"`. Triés, sans
+/// doublon.
+fn images_de_la_vitrine_citees(texte: &str) -> Vec<String> {
+    let re = Regex::new(r#"(?:\]\(|src=")website/img/vitrine/([^)"\s]+)"#).unwrap();
+    let mut noms: Vec<String> = re.captures_iter(texte).map(|c| c[1].to_string()).collect();
+    noms.sort();
+    noms.dedup();
+    noms
+}
+
+/// **G30** (#1507, Story 77-33) — la vitrine du README tient : (a) chaque image citée
+/// existe dans `website/img/vitrine/` ; (b) chaque image du dossier est citée ; (c)
+/// chacune est un PNG (signature, `IHDR`) de [`VITRINE_POIDS_MAX`] octets et
+/// [`VITRINE_LARGEUR_MAX`] pixels de large au plus ; (d) le README n'a plus de
+/// « Feuille de route ». Positif de lecture : le dossier existe (sinon panique, jamais un
+/// `read_dir().ok()`), il n'est pas vide, et le README cite au moins trois images.
+#[test]
+fn la_vitrine_du_readme() {
+    let readme = lire("README.md");
+    let dossier = racine().join(VITRINE);
+    let mut presentes: Vec<String> = std::fs::read_dir(&dossier)
+        .unwrap_or_else(|e| panic!("G30 — {} illisible : {e}", dossier.display()))
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    presentes.sort();
+    assert!(!presentes.is_empty(), "G30 — {VITRINE} est vide");
+    let citees = images_de_la_vitrine_citees(&readme);
+    assert!(
+        citees.len() >= 3,
+        "G30 — le README cite {} image(s) de la vitrine, 3 attendues au moins : {citees:?}",
+        citees.len()
+    );
+
+    let mut erreurs = Vec::new();
+    for nom in &citees {
+        if !presentes.contains(nom) {
+            erreurs.push(format!("(a) image citée absente de {VITRINE} : {nom}"));
+        }
+    }
+    for nom in &presentes {
+        if !citees.contains(nom) {
+            erreurs.push(format!("(b) image de {VITRINE} citée nulle part : {nom}"));
+        }
+        let chemin = dossier.join(nom);
+        let octets = std::fs::read(&chemin)
+            .unwrap_or_else(|e| panic!("lecture de {}: {e}", chemin.display()));
+        if octets.len() as u64 > VITRINE_POIDS_MAX {
+            erreurs.push(format!(
+                "(c) {nom} : {} octets, {VITRINE_POIDS_MAX} au plus",
+                octets.len()
+            ));
+        }
+        match largeur_png(&octets) {
+            Ok(l) if l > VITRINE_LARGEUR_MAX => erreurs.push(format!(
+                "(c) {nom} : {l} px de large, {VITRINE_LARGEUR_MAX} au plus"
+            )),
+            Ok(_) => {}
+            Err(e) => erreurs.push(format!("(c) {nom} : {e}")),
+        }
+    }
+    let feuille =
+        Regex::new(r"(?im)^#+\s*(feuille de route|roadmap)\b|\(#(feuille-de-route|roadmap)\)")
+            .unwrap();
+    if feuille.is_match(&readme) {
+        erreurs.push("(d) le README a encore une « Feuille de route » (ou « Roadmap »)".into());
+    }
+    assert!(
+        erreurs.is_empty(),
+        "G30 — {} écart(s) :\n  - {}",
+        erreurs.len(),
+        erreurs.join("\n  - ")
+    );
+}
+
+/// Témoins de G30 : la largeur se lit sur un en-tête PNG minimal ; une signature ou un
+/// premier bloc faux est refusé ; les deux formes de citation sont extraites.
+#[test]
+fn la_vitrine_temoins() {
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+    png.extend_from_slice(b"IHDR");
+    png.extend_from_slice(&1601u32.to_be_bytes());
+    png.extend_from_slice(&[0; 9]);
+    assert_eq!(largeur_png(&png), Ok(1601));
+    let mut faux = png.clone();
+    faux[1] = b'X';
+    assert!(largeur_png(&faux).is_err(), "signature fausse acceptée");
+    let mut sans_ihdr = png.clone();
+    sans_ihdr[12] = b'X';
+    assert!(largeur_png(&sans_ihdr).is_err(), "IHDR faux accepté");
+    assert!(largeur_png(b"GIF89a").is_err(), "fichier court accepté");
+    let texte = "![a](website/img/vitrine/a.png) <img src=\"website/img/vitrine/b.png\" width=\"600\"> \
+        ![a bis](website/img/vitrine/a.png) ![autre](docs/x.png)";
+    assert_eq!(images_de_la_vitrine_citees(texte), ["a.png", "b.png"]);
+}
+
 // ---------------------------------------------------------------------------
 // G29 — les manuels coupés en chapitres (story 77-0, #1507)
 // ---------------------------------------------------------------------------
@@ -4030,7 +4144,7 @@ const G29_LECTEURS_AUTORISES: &[(&str, &str)] = &[
     ),
     (
         "CLAUDE.md",
-        "cite les chemins des manuels dans ses règles ; aucune story ne le modifie",
+        "cite en texte les chemins des manuels dans ses règles, sans rien lire ; une story qui le modifie (77-33) n'y ajoute aucune lecture",
     ),
     (
         "scripts/tests/ci-seuls-artefacts.test.sh",

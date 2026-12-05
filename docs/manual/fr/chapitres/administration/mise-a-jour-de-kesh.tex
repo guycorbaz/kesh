@@ -74,6 +74,15 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.24.1}\label{sec:maj-0-24-1}
+\sloppy
+
+La 0.24.1 se pose sur la 0.24.0 (\S\ref{sec:maj-0-24-0}) : elle ne porte \textbf{aucune migration}, et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour}) ; pour revenir à la 0.24.0, on remet l'image précédente, et ce qui a été saisi entre-temps reste. Depuis une version antérieure à la 0.24.0, appliquez d'abord la section suivante, qui porte une migration et exige la sauvegarde complète.
+
+\paragraph{Un correctif de sécurité.} La bibliothèque qui envoie les e-mails de Kesh portait six avis de sécurité, que cet envoi atteignait (\#1903). La 0.24.1 la remplace par une version qui les corrige, sans rien changer à ce que fait Kesh. \textbf{Si votre Kesh envoie des e-mails} (factures, rappels), mettez à jour dès que possible.
+
+\fussy
+
 \subsubsection{Passer à la 0.24.0}\label{sec:maj-0-24-0}
 \sloppy
 

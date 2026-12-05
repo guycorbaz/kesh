@@ -39,7 +39,7 @@ découlent, sans exception :
 1. **`CLAUDE.md`** (racine) — les règles du dépôt : tests, revues, migrations, priorités des défauts, commits. Il est
    long ; lisez au moins *Test Locally First*, *Review Iteration Rule*, *Priorités des défauts*, *Issue Tracking Rule*,
    *Migration breaking policy* et *Commits, branches et push*.
-2. **`README.md`** — l'aperçu, la structure du dépôt, le démarrage rapide.
+2. **`README.md`** — l'aperçu, la structure du dépôt, le lancement depuis les sources (§ *Développement*).
 3. **`docs/testing.md`** — les patterns de tests, la base de dev jetable, la recette E2E et **la liste des échecs E2E
    attendus** (§ *Les échecs attendus*).
 4. **`docs/ci.md`** — ce que la CI exécute, et ce qu'elle n'exécute pas.
@@ -65,7 +65,7 @@ docker compose -f docker-compose.dev.yml up -d mariadb
   lancement). Détail et remise à zéro : `docs/testing.md` § *Base de dev jetable*.
 - **Migrations et données de dev** : `sqlx migrate run --source crates/kesh-db/migrations`, puis
   `docker exec -i kesh-mariadb-dev mariadb -uroot -pkesh_dev_root kesh < scripts/seed-dev-db.sql`.
-- **Lancer l'application** : `README.md` § *Démarrage rapide* (backend `cargo run -p kesh-api`, frontend
+- **Lancer l'application** : `README.md` § *Développement* (backend `cargo run -p kesh-api`, frontend
   `cd frontend && npm install && npm run dev`). Au premier accès, l'écran `/setup` crée l'administrateur.
 - **Avant chaque gate complet, remettez la base à zéro**, même après un run vert : un test peut laisser des lignes qui
   font rougir le suivant (`CLAUDE.md` § *Base de gate*).
@@ -119,7 +119,8 @@ effet si systemd utilisateur est absent) ; `scripts/test-fast.sh` le fait seul.
   de fermeture** (`closes`, `fixes`, `resolves`) dans un message de commit : il ne s'écrit que dans le corps de la **PR**,
   que le dépôt fusionne en squash.
 - **PR** : gabarit `.github/PULL_REQUEST_TEMPLATE.md` ; la CI exécute quatre jobs (backend, frontend, image Docker, smoke
-  E2E), tous requis pour la fusion. Une PR qui ne touche que `_bmad-output/` les saute.
+  E2E), tous requis pour la fusion. Une PR qui ne touche que `_bmad-output/` les saute. Le job `audit` (avis de
+  sécurité des dépendances, `docs/ci.md`) tourne en plus, sur toute PR.
 - **Documentation dans la même PR que le code** : un comportement visible qui change met à jour le manuel concerné
   (le fichier du chapitre, `docs/manual/fr/chapitres/<manuel>/<nom>.tex`, PDF régénéré à la release), les **quatre locales** (`crates/kesh-i18n/locales/*/messages.ftl`),
   et la note de version au CHANGELOG à la release.

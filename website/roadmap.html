@@ -496,6 +496,13 @@
 					</div>
 					<p class="text-sm text-slate-400"><strong class="text-slate-200">Dunning fees</strong> are booked when the customer pays them: the reminder&rsquo;s QR bill carries the amount due plus the unpaid fees, a payment is applied to the invoice first, and the part above the amount due goes to the dunning fee income account, in the same entry; such a payment is proposed by the reconciliation. Each reminder has its own fee, an administrator can cancel a reminder, and the invoice shows the fees still to collect. A supplier invoice line whose <strong class="text-slate-200">VAT rate</strong> has more than two decimals is refused instead of being rounded silently. The reconciliation <strong class="text-slate-200">refuses a PayPal, Stripe or Wise account</strong> and no longer writes a payout&rsquo;s receipt twice; an <strong class="text-slate-200">&ldquo;i&rdquo; next to an account</strong> shows its opening balance, its balance at the date and its last five movements; the equity subtotal reads &ldquo;(accounts only)&rdquo; (contribution by Beat). Some API calls accepted until now are refused. One database migration, so a complete backup before upgrading is required.</p>
 				</div>
+				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
+					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
+						<h3 class="font-semibold">Security fix for the e-mail library, dependency audit in CI (no migration) <span class="text-slate-500 font-mono text-xs">v0.24.1</span></h3>
+						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
+					</div>
+					<p class="text-sm text-slate-400">The library that sends Kesh&rsquo;s e-mails is updated to fix six security advisories that sending an e-mail could reach: <strong class="text-slate-200">update soon if your Kesh sends e-mails</strong>. Every pull request now runs a dependency security audit, and Kesh is judged as if exposed to the Internet. The README is redone as a short, illustrated page, and the manuals are split into one source file per chapter. No migration: replacing the image is enough, and going back to v0.24.0 is possible.</p>
+				</div>
 			</div>
 		</div>
 	</section>
