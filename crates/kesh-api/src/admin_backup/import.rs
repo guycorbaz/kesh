@@ -1268,62 +1268,28 @@ mod tests {
     const FIXTURE_0_24_0: &[u8] =
         include_bytes!("../../tests/fixtures/keshbackup-0.24.0-format2.keshbackup");
 
-    /// L'inventaire des tables de la 0.24.0, **littéral** (recopié de
-    /// `TABLES_TO_TRUNCATE` au tag `v0.24.0`, `crates/kesh-db/src/backup.rs`) :
-    /// il ne sort pas du manifeste de la fixture, sans quoi l'assertion serait
-    /// vraie par construction (précédent : `inventaire_de_depart`,
-    /// `pre_upgrade_backup/tests.rs`). Il reste juste quand l'inventaire de
-    /// Kesh change.
-    const INVENTAIRE_0_24_0: &[&str] = &[
-        "credit_note_lines",
-        "supplier_invoice_lines",
-        "payment_batch_items",
-        "invoice_lines",
-        "invoice_reminders",
-        "invoice_settlements",
-        "imported_supplier_invoices",
-        "supplier_invoices",
-        "journal_entry_lines",
-        "projects",
-        "credit_notes",
-        "payment_batches",
-        "invoices",
-        "invoice_number_sequences",
-        "credit_note_number_sequences",
-        "journal_entry_number_sequences",
-        "journal_entries",
-        "audit_log",
-        "api_keys",
-        "mcp_sends",
-        "mcp_prompt_versions",
-        "mcp_prompts",
-        "mcp_keys",
-        "company_invoice_settings",
-        "mcp_server_settings",
-        "exchange_rates",
-        "bank_transactions",
-        "bank_imports",
-        "bank_profiles",
-        "reconciliation_rules",
-        "bank_accounts",
-        "company_dunning_settings",
-        "accounts",
-        "products",
-        "contact_persons",
-        "contacts",
-        "fiscal_years",
-        "vat_rates",
-        "email_templates",
-        "dunning_levels",
-        "refresh_tokens",
-        "password_reset_tokens",
-        "onboarding_state",
-        "users",
-        "companies",
-    ];
+    /// L'inventaire des tables de la 0.24.0, **littéral et figé** : une table
+    /// par ligne dans `tests/fixtures/keshbackup-0.24.0-inventaire.txt`,
+    /// recopiée de `TABLES_TO_TRUNCATE` au tag `v0.24.0`
+    /// (`crates/kesh-db/src/backup.rs`). Il ne sort pas du manifeste de la
+    /// fixture, sans quoi l'assertion serait vraie par construction (précédent :
+    /// `inventaire_de_depart`, `pre_upgrade_backup/tests.rs`), et reste juste
+    /// quand l'inventaire de Kesh change. Hors de `src/` : la garde
+    /// `mcp_gardes_lexicales::envois_lus_par_leurs_lieux` réserve le nom d'une
+    /// des tables à `exports/global.rs`.
+    const INVENTAIRE_0_24_0_TXT: &str =
+        include_str!("../../tests/fixtures/keshbackup-0.24.0-inventaire.txt");
+
+    fn inventaire_0_24_0() -> Vec<&'static str> {
+        INVENTAIRE_0_24_0_TXT
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect()
+    }
 
     fn parse_0_24_0(bytes: Vec<u8>) -> Result<ParsedBackup<Cursor<Vec<u8>>>, AppError> {
-        parse_and_verify_avec_inventaire(Cursor::new(bytes), &larges(), INVENTAIRE_0_24_0)
+        parse_and_verify_avec_inventaire(Cursor::new(bytes), &larges(), &inventaire_0_24_0())
     }
 
     /// Les octets **compressés** d'une entrée, repérés par son en-tête local
@@ -1355,7 +1321,8 @@ mod tests {
         let mut parsed = parse_0_24_0(FIXTURE_0_24_0.to_vec()).expect("sauvegarde 0.24.0");
         assert_eq!(parsed.manifest.format_version, 2);
         assert_eq!(parsed.manifest.kesh_version, "0.24.0");
-        assert_eq!(parsed.tables.len(), INVENTAIRE_0_24_0.len());
+        assert_eq!(inventaire_0_24_0().len(), 45);
+        assert_eq!(parsed.tables.len(), 45);
         // Le NDJSON analysé : quelques tables, et le total.
         assert_eq!(parsed.tables["companies"].rows.len(), 1);
         assert_eq!(parsed.tables["users"].rows.len(), 2);
