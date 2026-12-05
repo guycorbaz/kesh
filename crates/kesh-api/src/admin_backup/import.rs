@@ -1253,4 +1253,141 @@ mod tests {
             1
         );
     }
+
+    // -----------------------------------------------------------------------
+    // Story 93-1 (#790), D6 (a) — la sauvegarde écrite par la 0.24.0 (zip 2.6.1)
+    // se lit sous zip 9.
+    // -----------------------------------------------------------------------
+
+    /// Sauvegarde de format 2 écrite par l'image publiée `gcorbaz/kesh:0.24.0`
+    /// sur l'installation jetable de `scripts/recette-montee.sh` (données
+    /// synthétiques du peuplement, quatre PDF figés). **Jamais régénérée** :
+    /// elle représente le parc, tous les tags de v0.17.6 à v0.24.0 portant
+    /// zip 2.6.1. SHA-256 du fichier :
+    /// `146aa65dc4acd6929ebd452eef70b340268fd25579753393bee073d821c2a652`.
+    const FIXTURE_0_24_0: &[u8] =
+        include_bytes!("../../tests/fixtures/keshbackup-0.24.0-format2.keshbackup");
+
+    /// L'inventaire des tables de la 0.24.0, **littéral** (recopié de
+    /// `TABLES_TO_TRUNCATE` au tag `v0.24.0`, `crates/kesh-db/src/backup.rs`) :
+    /// il ne sort pas du manifeste de la fixture, sans quoi l'assertion serait
+    /// vraie par construction (précédent : `inventaire_de_depart`,
+    /// `pre_upgrade_backup/tests.rs`). Il reste juste quand l'inventaire de
+    /// Kesh change.
+    const INVENTAIRE_0_24_0: &[&str] = &[
+        "credit_note_lines",
+        "supplier_invoice_lines",
+        "payment_batch_items",
+        "invoice_lines",
+        "invoice_reminders",
+        "invoice_settlements",
+        "imported_supplier_invoices",
+        "supplier_invoices",
+        "journal_entry_lines",
+        "projects",
+        "credit_notes",
+        "payment_batches",
+        "invoices",
+        "invoice_number_sequences",
+        "credit_note_number_sequences",
+        "journal_entry_number_sequences",
+        "journal_entries",
+        "audit_log",
+        "api_keys",
+        "mcp_sends",
+        "mcp_prompt_versions",
+        "mcp_prompts",
+        "mcp_keys",
+        "company_invoice_settings",
+        "mcp_server_settings",
+        "exchange_rates",
+        "bank_transactions",
+        "bank_imports",
+        "bank_profiles",
+        "reconciliation_rules",
+        "bank_accounts",
+        "company_dunning_settings",
+        "accounts",
+        "products",
+        "contact_persons",
+        "contacts",
+        "fiscal_years",
+        "vat_rates",
+        "email_templates",
+        "dunning_levels",
+        "refresh_tokens",
+        "password_reset_tokens",
+        "onboarding_state",
+        "users",
+        "companies",
+    ];
+
+    fn parse_0_24_0(bytes: Vec<u8>) -> Result<ParsedBackup<Cursor<Vec<u8>>>, AppError> {
+        parse_and_verify_avec_inventaire(Cursor::new(bytes), &larges(), INVENTAIRE_0_24_0)
+    }
+
+    /// Les octets **compressés** d'une entrée, repérés par son en-tête local
+    /// (signature, nom, longueur du champ annexe) : `(début, longueur)`.
+    fn donnees_de(archive: &[u8], nom: &str) -> (usize, usize) {
+        let nom = nom.as_bytes();
+        let sig = archive
+            .windows(30 + nom.len())
+            .position(|w| w.starts_with(b"PK\x03\x04") && &w[30..] == nom)
+            .unwrap_or_else(|| panic!("en-tête local de {}", String::from_utf8_lossy(nom)));
+        let u16_at = |o: usize| usize::from(u16::from_le_bytes([archive[o], archive[o + 1]]));
+        let u32_at = |o: usize| u32::from_le_bytes(archive[o..o + 4].try_into().unwrap()) as usize;
+        let taille = u32_at(sig + 18);
+        let debut = sig + 30 + u16_at(sig + 26) + u16_at(sig + 28);
+        (debut, taille)
+    }
+
+    /// Un octet altéré au milieu des données compressées de `nom`.
+    fn altere(nom: &str) -> Vec<u8> {
+        let mut bytes = FIXTURE_0_24_0.to_vec();
+        let (debut, taille) = donnees_de(&bytes, nom);
+        assert!(taille > 2, "{nom} : {taille} octets");
+        bytes[debut + taille / 2] ^= 0x5A;
+        bytes
+    }
+
+    #[test]
+    fn la_sauvegarde_de_la_0_24_0_se_lit_sous_zip_9() {
+        let mut parsed = parse_0_24_0(FIXTURE_0_24_0.to_vec()).expect("sauvegarde 0.24.0");
+        assert_eq!(parsed.manifest.format_version, 2);
+        assert_eq!(parsed.manifest.kesh_version, "0.24.0");
+        assert_eq!(parsed.tables.len(), INVENTAIRE_0_24_0.len());
+        // Le NDJSON analysé : quelques tables, et le total.
+        assert_eq!(parsed.tables["companies"].rows.len(), 1);
+        assert_eq!(parsed.tables["users"].rows.len(), 2);
+        assert_eq!(parsed.tables["invoices"].rows.len(), 8);
+        assert_eq!(parsed.tables["journal_entry_lines"].rows.len(), 44);
+        assert_eq!(parsed.tables["audit_log"].rows.len(), 65);
+        assert_eq!(parsed.total_rows, 191);
+        // Les quatre pièces, lues et vérifiées (CRC, SHA-256), puis écrites.
+        assert_eq!(parsed.manifest.files.len(), 4);
+        let mut archive = parsed.archive.take().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let n = ecrire_les_pieces(&mut archive, &parsed.manifest.files, dir.path())
+            .expect("pièces écrites");
+        assert_eq!(n, 4);
+        assert_eq!(
+            compter_les_pieces_manquantes(&parsed.referenced_files(), dir.path()),
+            0
+        );
+    }
+
+    /// Les mutations de la preuve (AC 5 (b)) : sans elles, le test ci-dessus
+    /// pourrait passer à vide. Une pièce (*Stored* : CRC et SHA-256) et une
+    /// table NDJSON (*Deflated* : le chemin d'inflation de zip 9). Les deux
+    /// sont refusées à la lecture (`Invalid checksum`), relevé du 2026-12-05.
+    #[test]
+    fn la_sauvegarde_de_la_0_24_0_alteree_est_refusee() {
+        for nom in [
+            "files/3f1eb0d28a06ba78ba0d23cf7df975b5c97ce2e56630fb75d7c8da1e621e60d7.pdf",
+            "data/audit_log.ndjson",
+        ] {
+            let m = message(parse_0_24_0(altere(nom)).expect_err(nom));
+            assert!(m.contains(nom), "{m}");
+        }
+    }
 }
