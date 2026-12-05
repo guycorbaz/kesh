@@ -2,6 +2,11 @@
 
 *Créé le 2026-12-04 au soir ; mis à jour le même soir (variante (b) de la 89-1, migration), sur le plan de la v0.25.0 approuvé par le Project Lead le 2026-12-04 (20:28) et son audit de l'interface (T1 : « les doubles virements doivent être impossibles »).* Branche `epic/89-corrections-p1-p2`, partie de `origin/main` à `895fa7357` (v0.24.0 et les règles du 2026-12-04). Release visée : **v0.25.0** (milestone 14, échéance 2026-12-11), numéro **provisoire** jusqu'au tag. L'epic n'entre dans `main` que terminé. Pas de CHANGELOG écrit dans les stories ; aucun PDF commité.
 
+
+## Réduction (2026-12-05, au soir)
+
+Pour que l'Epic 89 entre dans `main` une seule fois, en entier, avec la v0.25.0 (règle de CLAUDE.md, § *Cadence* : une échéance qu'un epic ne tient pas le réduit), il se réduit à la **89-1** (P1, #1873), à la **89-7** (P1, #1854 — taux de TVA inactif d'un article remplacé sans avis ; reclassée P1 et confiée à une story dédiée par Guy le 2026-12-05) et à la solde **89-6**. Les stories non commencées **89-2** (#1844), **89-3** (#1850), **89-4** (#1828) et **89-5** (#1856), toutes P2, **sortent vers l'Epic 96** (v0.26.0). La 89-7 se fait sur le code de `main` ; si elle n'est pas prête avec la 89-1, elle part dans une release dédiée juste après, sans retarder la 89-1.
+
 ## Stories
 
 Règle « une issue de comportement par story » (§ *Cadence*). Le plan en prévoyait six (#1873 et cinq P2) **plus** la story de solde, soit sept : la borne de six, story de solde comprise (§ *Numérotation des versions*), ne tient pas. **#1854 (taux de TVA d'un article remplacé sans avis) passe à l'Epic 90**, pour deux raisons : sa ligne (`frontend/src/routes/(app)/products/+page.svelte`, `openEdit`) est récrite par la 70-1b de l'Epic 70, pas encore dans `main` (une fiche dont le code change dans un epic absent de `main` se valide après son entrée, règle du 2026-12-04) ; et elle touche le choix du taux, domaine des epics TVA réservés au contributeur (81 à 88).

@@ -1554,11 +1554,20 @@ development_status:
   # 2026-12-04 — Epic 89 « Corrections : le double virement (P1) et quatre P2 » ; branche epic/89-corrections-p1-p2 partie de
   # origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; UNE MIGRATION additive à la 89-1 (variante (b), décision du Project Lead du 2026-12-04) ;
   # fichier planning-artifacts/epic-89-corrections-p1-p2.md.
-  epic-89: in-progress  # 2026-12-04 kickoff ; six stories, solde compris ; #1854 sortie vers l'Epic 90 (borne de six)
+  epic-89: in-progress  # 2026-12-04 kickoff ; réduit le 2026-12-05 à la 89-1 (P1 #1873), la 89-7 (P1 #1854) et la solde, pour partir en entier dans la v0.25.0 ; 89-2 à 89-5 sortent vers l'Epic 96 (v0.26.0)
   89-1-lot-transmis-annulation: backlog  # #1873 (P1) ; première ; variante (b) : trace le téléchargement du pain.001 (migration additive) puis bloque ou contraint l'annulation ; P5, P6, P7, recette de montée, sauvegarde d'avant mise à jour
-  89-2-lot-reglement-arrondi: backlog  # #1844 (P2) ; après la 89-1 (payment_batches.rs)
-  89-3-versement-prestataire-ecrit-deux-fois: backlog  # #1850 (P2) ; provider_accept.rs, à soumettre à l'agent du contributeur
-  89-4-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; InvoiceForm.svelte, validation après l'entrée de l'Epic 70 dans main
-  89-5-comptes-bancaires-relecture-perimee: backlog  # #1856 (P2)
+  89-2-lot-reglement-arrondi: moved  # vers l'Epic 96 (96-1), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1844 (P2) ; après la 89-1 (payment_batches.rs)
+  89-3-versement-prestataire-ecrit-deux-fois: moved  # vers l'Epic 96 (96-2), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1850 (P2) ; provider_accept.rs, à soumettre à l'agent du contributeur
+  89-4-facture-modification-reponse-perdue: moved  # vers l'Epic 96 (96-3), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1828 (P2) ; InvoiceForm.svelte, validation après l'entrée de l'Epic 70 dans main
+  89-5-comptes-bancaires-relecture-perimee: moved  # vers l'Epic 96 (96-4), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1856 (P2)
+  89-7-article-taux-tva-inactif: backlog  # #1854 (P1 depuis le 2026-12-05, décision de Guy) ; story de correction dédiée, sur le code de main ; reprend l'ex-95-3 ; v0.25.0 si prête avec la 89-1, sinon release dédiée
   89-6-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
   epic-89-retrospective: optional
+  # Epic 96 — suite des corrections P2 (stories sorties de l'Epic 89 le 2026-12-05) ; v0.26.0
+  epic-96: backlog  # créé le 2026-12-05 par la réduction de l'Epic 89 ; fichier et branche à ouvrir au kickoff
+  96-1-lot-reglement-arrondi: backlog  # #1844 (P2) ; ex-89-2
+  96-2-versement-prestataire-ecrit-deux-fois: backlog  # #1850 (P2) ; ex-89-3 ; à soumettre à l'agent du contributeur
+  96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
+  96-4-comptes-bancaires-relecture-perimee: backlog  # #1856 (P2) ; ex-89-5
+  96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
+  epic-96-retrospective: optional
