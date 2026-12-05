@@ -158,18 +158,28 @@ pub enum InvoiceSortBy {
     #[default]
     Date,
     DueDate,
+    /// Le HT comptable (`i.total_amount`) — gardé pour les clients de l'API et
+    /// l'outil MCP ; les écrans trient sur [`Self::TotalTtc`].
     TotalAmount,
+    /// Le total TVA comprise, arrondi figé compris (Story 90-1, #1874) : le
+    /// montant que montrent la liste des factures et l'Échéancier.
+    /// **Prérequis** : les tables dérivées d'`amount_due_derived_joins()` (`lt`)
+    /// dans la requête — c'est le cas de [`list_by_company_paginated`].
+    TotalTtc,
     ContactName,
     CreatedAt,
 }
 
 impl InvoiceSortBy {
-    /// Colonne SQL qualifiée (compatible JOIN).
+    /// Colonne SQL qualifiée (compatible JOIN), ou expression pour `TotalTtc`.
+    /// Jamais NULL pour `TotalTtc` (`COALESCE` + `rounding_amount NOT NULL`) :
+    /// le `IS NULL` d'en-tête du tri reste valide, et sans effet.
     pub fn as_sql_column(&self) -> &'static str {
         match self {
             Self::Date => "i.date",
             Self::DueDate => "i.due_date",
             Self::TotalAmount => "i.total_amount",
+            Self::TotalTtc => INVOICE_TTC_DERIVED_SQL,
             Self::ContactName => "c.name",
             Self::CreatedAt => "i.created_at",
         }

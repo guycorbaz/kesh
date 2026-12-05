@@ -33,6 +33,12 @@ Rien à faire~: chaque geste change l'état.
     \item Le compte est un lien vers son grand livre, sur l'exercice de la date de facture, lignes de l'écriture surlignées. Un brouillon l'ouvre sans surlignage. % R007 % R008
     \item Un tiret, ou le compte d'un brouillon daté hors de tout exercice, reste du texte sans lien. % R009 % R416
     \item Réglée en partie, la facture reste validée et s'affiche \emph{Partiellement payée}, avec son reste dû. À zéro, elle est payée. % R010
+    \item Partout où Kesh liste des factures ou des avoirs, le total est TVA comprise. % R449
+    \item Chaque ligne de la liste des factures montre, sous \emph{Total TTC}, le total TVA comprise, arrondi compris, comme la fiche. Jamais le hors taxe. % R447
+    \item Ce total est celui de la facture émise~: il ne déduit ni avoir ni règlement et reste affiché sur une facture annulée. Ce qui reste à payer se lit au reste dû de l'échéancier (\S\ref{sec:echeancier}). % R447
+    \item Sans TVA, le total TVA comprise égale le hors taxe, à l'arrondi à 5~centimes près. % R447
+    \item Cliquer l'en-tête \emph{Total TTC} trie la liste sur ce total. % R448
+    \item Le pied du formulaire d'une facture montre le total hors taxe, \emph{Total HT}. Le total TVA comprise se lit sur la fiche, avec le récapitulatif de la TVA. % R450
 \end{itemize}
 
 %%── 2 ──
@@ -276,6 +282,7 @@ Selon l'usage suisse, la validation arrondit le total à 5~centimes~: 123.44 dev
     \item La fiche et le PDF portent une ligne \emph{Arrondi} entre la TVA et le total, avec l'écart signé (+0.01, -0.02). % R077
     \item La QR-facture porte le montant arrondi. % R078
     \item Un brouillon montre \emph{Arrondi (estimé)} et un total estimé. La validation fige l'arrondi, que le réglage ne change plus. % R079 % R080
+    \item Dans la liste des factures, le total d'un brouillon ne compte pas encore l'arrondi que la fiche estime~: 2,5~centimes d'écart au plus. La validation fige l'arrondi, sans effet sur les comptes. % R452
     \item Un avoir reprend l'arrondi de la facture et l'annule. % R081
     \item Sans compte de différences d'arrondi, une facture au total pas déjà rond ne se valide pas. % R082
 \end{itemize}
@@ -710,7 +717,7 @@ Dans la fiche du contact, choisissez la \emph{Langue de correspondance} (hérit�
 \end{itemize}
 
 %%── 24 ──
-\subsection{L'échéancier}
+\subsection{L'échéancier}\label{sec:echeancier}
 
 \keshconcept
 
@@ -726,6 +733,8 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
 \begin{itemize}
     \item Une facture est en retard dès le lendemain de son échéance, au jour de Zurich, même la nuit (\S\ref{sec:date-du-jour}). % R258
     \item Chaque ligne montre le total TVA comprise et le reste dû. % R259
+    \item Cliquer l'en-tête \emph{Total TTC} trie l'échéancier sur le total TVA comprise. % R451
+    \item L'export CSV garde l'ordre des échéances, quel que soit le tri affiché. Sa colonne \emph{Total} est le total TVA comprise. % R451
     \item L'export CSV porte la même colonne \emph{Reste dû}. % R263
     \item Les totaux du haut additionnent les restes dus. % R261
     \item Une facture réglée en partie porte le statut \emph{Partiellement payée}. % R260
@@ -1060,6 +1069,9 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item Sur la fiche, le compte de chaque ligne mène à son grand livre, lignes de la contre-passation surlignées. % R377
     \item Le décompte TVA de la période exclut la TVA de la facture annulée. % R378
     \item L'avoir est total, et unique par facture. % R379 % R380
+    \item La liste des avoirs montre, sous \emph{Total TTC}, le total TVA comprise de chaque avoir, arrondi repris de la facture compris. Sans TVA, il égale le hors taxe, à l'arrondi à 5~centimes près. La liste ne se trie pas. % R453
+    \item Le pied du détail d'un avoir montre son \emph{Total HT}, puis son \emph{Total TTC}~: celui que la liste et le PDF reprennent. % R454
+    \item Le détail d'un avoir n'a ni récapitulatif de la TVA ni ligne d'arrondi~: l'écart entre ses deux totaux ne s'y détaille pas. % R454
     \item Kesh refuse un avoir dès qu'un règlement existe, même partiel~: annulez-le d'abord (\S\ref{sec:annuler-reglement}). % R381
     \item Un reste que le client ne paiera pas se solde en perte (\S\ref{sec:solder-reste}). % R382
     \item La date de l'avoir tombe dans un exercice ouvert. % R391

@@ -595,9 +595,12 @@ describe("échéancier — libellé Contact relié au champ (Story 71-4, #1232)"
 });
 
 // Story 90-1 (#1874, AC 6) — l'en-tête « Total TTC » trie sur le TTC (`TotalTtc`), et
-// l'export CSV, qui reçoit le même `sortBy`, suit ce tri.
+// l'export CSV reçoit le même `sortBy`. (Le serveur ordonne pourtant le CSV par
+// échéance, `list_for_export` : écart constaté au développement, écrit au manuel.)
 describe("échéancier — le tri de la colonne Total TTC (90-1, #1874)", () => {
   const urlParDefaut = page.url;
+  /** L'adresse simulée de la page (`page` est le double de `$app/state`). */
+  const adresse = (u: string) => new URL(u) as typeof page.url;
   afterEach(() => {
     page.url = urlParDefaut;
     vi.unstubAllGlobals();
@@ -630,7 +633,7 @@ describe("échéancier — le tri de la colonne Total TTC (90-1, #1874)", () => 
   });
 
   it("un favori `?sortBy=TotalAmount` retombe sur le tri par défaut (`DueDate`)", async () => {
-    page.url = new URL("http://localhost/invoices/due-dates?sortBy=TotalAmount");
+    page.url = adresse("http://localhost/invoices/due-dates?sortBy=TotalAmount");
     const { findByTestId } = render(Page);
     await findByTestId("due-dates-amount-due");
     expect(listDueDatesMock).toHaveBeenLastCalledWith(
@@ -639,7 +642,7 @@ describe("échéancier — le tri de la colonne Total TTC (90-1, #1874)", () => 
   });
 
   it("un favori `?sortBy=TotalTtc` est conservé", async () => {
-    page.url = new URL("http://localhost/invoices/due-dates?sortBy=TotalTtc&sortDirection=Desc");
+    page.url = adresse("http://localhost/invoices/due-dates?sortBy=TotalTtc&sortDirection=Desc");
     const { findByTestId } = render(Page);
     await findByTestId("due-dates-amount-due");
     expect(listDueDatesMock).toHaveBeenLastCalledWith(

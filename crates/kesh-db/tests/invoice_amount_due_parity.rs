@@ -440,7 +440,11 @@ async fn credit_note_list_ttc_matches_rust_form_and_ledger(pool: MySqlPool) {
     assert_eq!(listed(cn.id), ledger_credit, "liste ≠ crédit de la créance");
     assert_eq!(listed(cn.id), dec!(1207.70));
     assert_ne!(listed(cn.id), cn.total_amount, "le TTC n'est pas le HT");
-    assert_eq!(listed(bare_id), dec!(0.02), "avoir sans ligne : son arrondi");
+    assert_eq!(
+        listed(bare_id),
+        dec!(0.02),
+        "avoir sans ligne : son arrondi"
+    );
 }
 
 // ─── Story 25-4-b1 (#416) — l'échéancier porte le reste dû ────────────────────

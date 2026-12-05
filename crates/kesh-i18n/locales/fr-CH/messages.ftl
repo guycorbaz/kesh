@@ -678,6 +678,8 @@ invoice-form-due-date = Échéance
 invoice-form-payment-terms = Conditions de paiement
 invoice-form-status = Statut
 invoice-form-number = N° de facture
+# Story 90-1 (#1874) : le pied du formulaire montre le hors taxe, et le nomme.
+invoice-form-total-ht = Total HT
 invoice-line-description = Description
 invoice-line-quantity = Quantité
 invoice-line-unit-price = Prix unitaire
@@ -690,7 +692,8 @@ invoice-col-date = Date
 invoice-col-contact = Contact
 invoice-col-number = N°
 invoice-col-status = Statut
-invoice-col-total = Total
+# Story 90-1 (#1874) : la liste montre le total TVA comprise (valeurs de `invoice-detail-total-ttc`).
+invoice-col-total-ttc = Total TTC
 invoice-col-actions = Actions
 invoice-status-draft = Brouillon
 invoice-status-validated = Validée
@@ -896,7 +899,7 @@ due-dates-due-before-label = Échéance avant
 due-dates-column-date = Date
 due-dates-column-due-date = Échéance
 due-dates-column-contact = Client
-due-dates-column-total = Total
+due-dates-column-total = Total TTC
 due-dates-column-amount-due = Reste dû
 due-dates-column-payment-status = Statut
 due-dates-column-paid-at = Payée le
@@ -3588,6 +3591,8 @@ credit-notes-col-number = N° d’avoir
 credit-notes-col-qty = Qté
 credit-notes-col-status = Statut
 credit-notes-col-total = Total HT
+# Story 90-1 (#1874) : la liste des avoirs et le pied du détail (valeurs de `invoice-detail-total-ttc`).
+credit-notes-col-total-ttc = Total TTC
 credit-notes-col-unit-price = Prix unitaire
 credit-notes-col-vat = TVA %
 credit-notes-confirm-body = Un avoir total sera créé et comptabilisé immédiatement : il contre-passe l’écriture de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?

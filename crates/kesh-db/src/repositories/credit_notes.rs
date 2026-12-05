@@ -20,10 +20,25 @@ use rust_decimal::Decimal;
 use sqlx::MySqlPool;
 
 use crate::entities::{
-    CreditNote, CreditNoteLine, InvoiceLine, JournalEntryWithLines, NewAuditLogEntry, NewCreditNote,
+    CreditNote, CreditNoteLine, CreditNoteListItem, InvoiceLine, JournalEntryWithLines,
+    NewAuditLogEntry, NewCreditNote,
 };
 use crate::errors::{DbError, NumberedDocument, map_db_error};
 use crate::repositories::audit_log;
+use crate::repositories::invoice_settlements::{credit_note_ttc_derived_sql, credit_note_ttc_sql};
+use crate::repositories::invoices::line_ttc_sql;
+
+/// La liste des avoirs, TTC compris (Story 90-1, #1874) : même table dérivée
+/// `cl_ttc` que l'avoir émis du reste dû (`INVOICE_CREDITED_DERIVED_JOIN_SQL`).
+const LIST_CREDIT_NOTES_SQL: &str = concat!(
+    "SELECT cn.id, cn.company_id, cn.contact_id, cn.invoice_id, cn.credit_note_number, \
+     cn.status, cn.date, cn.total_amount, cn.rounding_amount, cn.journal_entry_id, \
+     cn.version, cn.created_at, cn.updated_at, ",
+    credit_note_ttc_sql!(),
+    " AS total_ttc FROM credit_notes cn ",
+    credit_note_ttc_derived_sql!(),
+    " WHERE cn.company_id = ? ORDER BY cn.date DESC, cn.id DESC LIMIT ? OFFSET ?"
+);
 
 /// SELECT scopé multi-tenant (anti-IDOR — toujours `AND company_id = ?`).
 const FIND_CREDIT_NOTE_SCOPED_SQL: &str = "SELECT id, company_id, contact_id, invoice_id, \
@@ -143,30 +158,30 @@ pub async fn get(
     Ok(Some((cn, lines)))
 }
 
-/// Liste paginée des avoirs d'une company (les plus récents d'abord).
+/// Liste paginée des avoirs d'une company (les plus récents d'abord), chacun
+/// avec son TTC (lignes TTC + arrondi recopié, Story 90-1), égal à la forme
+/// Rust `invoice_total_ttc_rounded` du détail et du PDF — parité tenue par
+/// `tests/invoice_amount_due_parity.rs`. Aucun filtre de statut : un avoir
+/// annulé garderait son TTC affiché, comme une facture annulée.
 pub async fn list(
     pool: &MySqlPool,
     company_id: i64,
     limit: i64,
     offset: i64,
-) -> Result<(Vec<CreditNote>, i64), DbError> {
+) -> Result<(Vec<CreditNoteListItem>, i64), DbError> {
     let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM credit_notes WHERE company_id = ?")
         .bind(company_id)
         .fetch_one(pool)
         .await
         .map_err(map_db_error)?;
 
-    let items = sqlx::query_as::<_, CreditNote>(
-        "SELECT id, company_id, contact_id, invoice_id, credit_note_number, status, date, \
-         total_amount, rounding_amount, journal_entry_id, version, created_at, updated_at \
-         FROM credit_notes WHERE company_id = ? ORDER BY date DESC, id DESC LIMIT ? OFFSET ?",
-    )
-    .bind(company_id)
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(pool)
-    .await
-    .map_err(map_db_error)?;
+    let items = sqlx::query_as::<_, CreditNoteListItem>(LIST_CREDIT_NOTES_SQL)
+        .bind(company_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
 
     Ok((items, total))
 }

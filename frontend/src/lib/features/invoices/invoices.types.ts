@@ -9,7 +9,18 @@
 
 import type { InvoiceSettlementCancelCode } from './settlement-cancel';
 
-export type InvoiceSortBy = 'Date' | 'DueDate' | 'TotalAmount' | 'ContactName' | 'CreatedAt';
+/**
+ * Valeurs de tri acceptées par l'API. `TotalTtc` (Story 90-1, #1874) trie sur le
+ * total TVA comprise, arrondi compris — ce que montrent la liste et l'Échéancier ;
+ * `TotalAmount` (le HT) reste accepté par l'API, mais aucune page ne l'emploie plus.
+ */
+export type InvoiceSortBy =
+	| 'Date'
+	| 'DueDate'
+	| 'TotalAmount'
+	| 'TotalTtc'
+	| 'ContactName'
+	| 'CreatedAt';
 export type SortDirection = 'Asc' | 'Desc';
 export type InvoiceStatus = 'draft' | 'validated' | 'cancelled';
 

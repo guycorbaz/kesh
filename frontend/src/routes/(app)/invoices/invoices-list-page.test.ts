@@ -159,6 +159,8 @@ describe('liste des factures — Réinitialiser vide le champ client (v0190-corr
 // comme la fiche et l'Échéancier, et son tri suit ce montant (`sortBy=TotalTtc`).
 describe('liste des factures — la colonne Total TTC (90-1, #1874)', () => {
 	const urlParDefaut = page.url;
+	/** L'adresse simulée de la page (`page` est le double de `$app/state`). */
+	const adresse = (u: string) => new URL(u) as typeof page.url;
 	afterEach(() => {
 		page.url = urlParDefaut;
 	});
@@ -191,7 +193,7 @@ describe('liste des factures — la colonne Total TTC (90-1, #1874)', () => {
 	});
 
 	it('un favori `?sortBy=TotalAmount` retombe sur le tri par défaut (Date)', async () => {
-		page.url = new URL('http://localhost/invoices?sortBy=TotalAmount');
+		page.url = adresse('http://localhost/invoices?sortBy=TotalAmount');
 		const { findByTestId } = render(Page);
 		await findByTestId('invoice-row-date');
 		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
@@ -200,7 +202,7 @@ describe('liste des factures — la colonne Total TTC (90-1, #1874)', () => {
 	});
 
 	it('un favori `?sortBy=TotalTtc` est conservé', async () => {
-		page.url = new URL('http://localhost/invoices?sortBy=TotalTtc&sortDirection=Asc');
+		page.url = adresse('http://localhost/invoices?sortBy=TotalTtc&sortDirection=Asc');
 		const { findByTestId } = render(Page);
 		await findByTestId('invoice-row-date');
 		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
