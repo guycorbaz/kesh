@@ -1,6 +1,6 @@
 # Story 93-1-zip-2-vers-9 : la bibliothèque zip passe de la 2.6.1 à la 9.9 (#790)
 
-Status: review
+Status: done
 
 ## Story
 
@@ -673,3 +673,7 @@ Tendance par passe (CRITICAL/HIGH/MEDIUM/LOW) : P1 Sonnet 0/1/2/6 → P2 Opus 0/
 
 - Passe ciblée de revue (Haiku, `576a75dd8`) 0/0/2/2, corrigée par l'orchestrateur (texte seul) : refus Wise `422 WISE_ZIP_INVALID` et non 400 ; plus d'affirmation de non-atteinte des avis sans preuve au code (la note dit seulement que zip 9.9 n'est plus visé) ; « comme avant » attesté ; base des gates 39-11a et 40-7a seulement datée. Passe ciblée suivante (Sonnet).
 - Passe ciblée suivante (Sonnet, `87812fe5f`) 0/0/0/2, LOW de texte corrigés par l'orchestrateur sans passe de plus (« ne contiennent pas » au lieu d'« antérieures », source GitHub citée). **Revue close.**
+
+### Clôture (2026-12-05)
+
+Gate complet sur idefix, run `20261205-082127-story_93-1-zip-9-tout`, tête `cc58bf367` (dernier code `6d2ecf0d5`) : gate-ci **7435 passés, 0 échec** ; front vert ; E2E **640 passés, 7 échecs = exactement les sept de la KF-029**. Les commits suivants (`576a75dd8`, `87812fe5f`, `d9e66afe7`) ne touchent que la fiche et `docs/api-external.md` ; `binary(textes_coherents)` vert (44/44) sur `576a75dd8`. Revue de code close (P1 Sonnet 0/0/1/6 → ciblée Haiku 0/0/2/2 → ciblée Sonnet 0/0/0/2, LOW de texte corrigés).
