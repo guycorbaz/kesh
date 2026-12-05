@@ -1,6 +1,6 @@
 # Story 93-1-zip-2-vers-9 : la bibliothèque zip passe de la 2.6.1 à la 9.9 (#790)
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -339,37 +339,37 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
 
 ## Tasks / Subtasks
 
-- [ ] **T0 — Préalables** (AC 9, 10)
-  - [ ] T0.1 Relire #790, #1488, le fichier d'epic et cette fiche. **Ordre** : la reprise de `main` (v0.24.1) par
+- [x] **T0 — Préalables** (AC 9, 10)
+  - [x] T0.1 Relire #790, #1488, le fichier d'epic et cette fiche. **Ordre** : la reprise de `main` (v0.24.1) par
         l'epic est **faite** (`53d3730a2`) et la story l'a reprise ; seulement ensuite `cargo update -p zip` (T1.1),
         l'AC 1 se mesurerait sinon contre une base sans les 34 lignes de `lettre`. Le noter.
-  - [ ] T0.2 Ouvrir `kesh-gate-logs/e93/93-1/` pour les journaux. La copie d'essai `kesh-gate-logs/e93/zip9-essai/`
+  - [x] T0.2 Ouvrir `kesh-gate-logs/e93/93-1/` pour les journaux. La copie d'essai `kesh-gate-logs/e93/zip9-essai/`
         peut servir de référence ; elle **n'est pas** la base du travail.
-- [ ] **T1 — Montée et compilation** (AC 1, 2)
-  - [ ] T1.1 `Cargo.toml` (D1), `cargo update -p zip`, relevé du diff du verrou et de `cargo tree -e features -i zip`
+- [x] **T1 — Montée et compilation** (AC 1, 2)
+  - [x] T1.1 `Cargo.toml` (D1), `cargo update -p zip`, relevé du diff du verrou et de `cargo tree -e features -i zip`
         et `-i flate2`. Commit.
-  - [ ] T1.2 Les huit sites (D3) et les commentaires (D12) ; fmt, build, clippy. Commit.
-- [ ] **T2 — Wise** (AC 4)
-  - [ ] T2.0 D13 : `|| name.starts_with('/')` à la garde de `zip_read.rs:167`, `"//x.csv"` au test des chemins
+  - [x] T1.2 Les huit sites (D3) et les commentaires (D12) ; fmt, build, clippy. Commit.
+- [x] **T2 — Wise** (AC 4)
+  - [x] T2.0 D13 : `|| name.starts_with('/')` à la garde de `zip_read.rs:167`, `"//x.csv"` au test des chemins
         dangereux ; doc-comment de `zip_read.rs:135-138` mis à jour (D12, D13) ; l'écart de zip 9 au Dev Agent
         Record.
-  - [ ] T2.1 Tests neufs (a) noms en double (archive forgée, D10) et (b) nom non ASCII (deux variantes, drapeau posé
+  - [x] T2.1 Tests neufs (a) noms en double (archive forgée, D10) et (b) nom non ASCII (deux variantes, drapeau posé
         et effacé) dans `zip_read.rs` ; relevé de l'en-tête menteur.
-  - [ ] T2.2 `cargo nextest run -E 'binary(kesh_api) | binary(wise_import_e2e)'` ; commit.
-- [ ] **T3 — Sauvegarde courante** (AC 3, 7)
-  - [ ] T3.1 Les binaires `admin_backup_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`,
+  - [x] T2.2 `cargo nextest run -E 'binary(kesh_api) | binary(wise_import_e2e)'` ; commit.
+- [x] **T3 — Sauvegarde courante** (AC 3, 7)
+  - [x] T3.1 Les binaires `admin_backup_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`,
         `admin_auto_backup_e2e`, `exports_global_e2e` et les tests de `pre_upgrade_backup`.
-  - [ ] T3.2 Le grep de l'AC 7, classé au Dev Agent Record. Commit.
-- [ ] **T4 — Sauvegarde de la 0.24.0** (AC 5)
-  - [ ] T4.1 `cargo build -p kesh-api` et `npm --prefix frontend run build`, puis la recette de l'AC 5 (a) sous
+  - [x] T3.2 Le grep de l'AC 7, classé au Dev Agent Record. Commit.
+- [x] **T4 — Sauvegarde de la 0.24.0** (AC 5)
+  - [x] T4.1 `cargo build -p kesh-api` et `npm --prefix frontend run build`, puis la recette de l'AC 5 (a) sous
         `scripts/mem-guard.sh` et le verrou de gate. Journal sous `kesh-gate-logs/e93/93-1/`.
-  - [ ] T4.2 Prendre le `.keshbackup` de la phase 1 dans le dossier `/tmp/…` de la recette. Contrôle du contenu
+  - [x] T4.2 Prendre le `.keshbackup` de la phase 1 dans le dossier `/tmp/…` de la recette. Contrôle du contenu
         synthétique et de la taille (D5), empreinte, copie en fixture. Commit.
-  - [ ] T4.3 Tests D6 (a), avec sa mutation, et (b). Commit.
-  - [ ] T4.4 Retour arrière, à la main (AC 5 (c)). Arrêt et retrait des conteneurs jetables ensuite.
-- [ ] **T5 — KF-064** (AC 6) : les relevés (i), (ii), (iii) ; le verdict ; la proposition pour #1488.
-- [ ] **T6 — `deny.toml`** (AC 9) : préalable levé ; après T1.1, retirer les six exceptions. Commit.
-- [ ] **T7 — Documentation** (AC 8) : `docs/api-external.md:1249` (« seule la dernière est lue », mêmes octets ;
+  - [x] T4.3 Tests D6 (a), avec sa mutation, et (b). Commit.
+  - [x] T4.4 Retour arrière, à la main (AC 5 (c)). Arrêt et retrait des conteneurs jetables ensuite.
+- [x] **T5 — KF-064** (AC 6) : les relevés (i), (ii), (iii) ; le verdict ; la proposition pour #1488.
+- [x] **T6 — `deny.toml`** (AC 9) : préalable levé ; après T1.1, retirer les six exceptions. Commit.
+- [x] **T7 — Documentation** (AC 8) : `docs/api-external.md:1249` (« seule la dernière est lue », mêmes octets ;
       en-tête menteur), relecture de `:1250` et de la phrase du manuel (D13), les Notes de version. Commit.
 - [ ] **T8 — Gates** (AC 10) : base remise à zéro, gate complet, E2E complet ; résultats au Dev Agent Record ;
       commit ; push de `story/93-1-zip-9`.
@@ -443,7 +443,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
 
 ## Notes de version
 
-*(à remplir au développement ; brouillon)* — **Sécurité.** La bibliothèque qui lit et écrit les archives (sauvegardes
+**Sécurité.** La bibliothèque qui lit et écrit les archives (sauvegardes
 `.keshbackup`, export de souveraineté, zip des relevés Wise) passe à sa version 9.9. Les avis de sécurité de
 l'ancienne version ne touchaient pas Kesh, qui n'en employait pas les fonctions visées. Les sauvegardes écrites par
 les versions précédentes s'importent comme avant. Un nom de fichier accentué dans un zip de Wise se lit désormais
@@ -453,11 +453,164 @@ juste, même quand l'outil de compression n'a pas posé le drapeau UTF-8.
 
 ### Agent Model Used
 
+Claude Opus 5.5 (`bmad-dev-story`, 2026-12-05), worktree `kesh-93-1`, branche `story/93-1-zip-9`.
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/e93/93-1/` (hors dépôt) : `t1-cargo-update.txt`, `t1-cargo-tree.txt`,
+`t1-build-clippy.txt`, `t2-0-rouge.txt`, `t2-0-vert.txt`, `t2-1.txt`, `t2-1-mutation-a.txt`, `sonde-zip/resultat.txt`,
+`t2-2.txt`, `t3-1.txt`, `t3-2-grep-ac7.txt`, `t4-1-recette.txt`, `t4-tags-zip.txt`, `t4-3-a.txt`, `t4-3-b.txt`,
+`t4-3-mutations.txt`, `t4-3-causes-1.txt`, `t4-4-retour.txt` (script `retour/retour.sh`), `t6-deny.txt`,
+`kf064-i-relevé.md`, `kf064-ii.txt`, `kf064-iii.txt`, `t8-clippy-final.txt`.
 
 ### Completion Notes List
 
+**T0.** La base porte la v0.24.1 (`git merge-base --is-ancestor fd5834709 HEAD` vrai) avant `cargo update -p zip`.
+`deny.toml` présent.
+
+**AC 1 — Montée.** `zip = { version = "9.9", default-features = false, features = ["deflate"] }`. Verrou : `zip 2.6.1 →
+9.9.0`, plus `constant_time_eq 0.6.2`, `nix 0.32.0`, `typed-path 0.13.0`, `zeroize_derive 1.5.0`, moins
+`derive_arbitrary 1.5.0` : exactement la liste de l'essai (`git diff Cargo.lock`, 52 + / 20 −). Pas de 9.x plus récente
+que 9.9.0 au moment du développement. `cargo tree -e features -i zip` : `deflate`, `_deflate-any`, `deflate-flate2`,
+`deflate-flate2-zlib-rs`, `deflate-zopfli`, `flate2` ; ni `aes-crypto`, ni `time`, ni autre méthode.
+`cargo tree -e features -i flate2` : `flate2 1.1.10` reçoit `zlib-rs` de zip et `rust_backend` (miniz_oxide) de
+`lopdf`/`printpdf` ; les deux fonctions coexistent dans le crate unifié. Le niveau Deflate par défaut reste 6
+(`zip-9.9.0/src/write.rs:2365-2382` : `flate2::Compression::default()`).
+
+**AC 2 — Compilation.** Les huit sites adaptés selon D3 (`b3bf18650`). Production : `zip_read.rs` (`name()` en erreur →
+`UNREADABLE`, puis `into_owned()`), `admin_backup/import.rs` (`file_names()` collecté en `Result`, erreur →
+`invalide("nom d'entrée illisible : …")`, soit `400 INVALID_BACKUP_STRUCTURE`). `grep` des `unwrap()`/`expect(`/
+`unreachable!` ajoutés dans `src/` : un seul, `exports/global.rs` dans le module `#[cfg(test)]`. Commentaires de D12 à
+jour (`global.rs` l. 98, 649, 657 ; `exports_global_e2e.rs:1298`). `cargo fmt --check`, `cargo build --workspace
+--all-targets` et `cargo clippy --workspace --all-targets -- -D warnings` verts (T1.2, `CARGO_BUILD_JOBS=2`, sous
+`mem-guard`) ; clippy rejoué à la fin (`t8-clippy-final.txt`).
+
+**AC 3 — Sauvegarde courante.** `admin_backup_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`,
+`admin_auto_backup_e2e`, `exports_global_e2e` : **165 passés, 3 ignorés** (le générateur de la fixture 0.14.0, le
+diagnostic KF-063, le test de performance de l'export global) ; `pre_upgrade_backup::tests` sont dans `binary(kesh_api)`
+(AC 4 ci-dessous, vert). Aucune assertion changée hors les six sites de compilation (`expect("nom")` +
+`into_owned()`/`as_ref()`).
+
+**AC 4 — Wise.** D13 en deux temps : test rouge d'abord (`448c50453`) — sous zip 9 sans la garde, l'archive
+`bon.csv` + `/x.csv` est acceptée, `/x.csv` rangé dans `ignored` (`unwrap_err() on an Ok value: ExtractedCsv { csvs:
+[bon.csv], ignored: ["/x.csv"] }`, `t2-0-rouge.txt`) ; puis la garde `|| name.starts_with('/')` (`ff718a787`), le test
+vert sans qu'aucune assertion existante change (`"//x.csv"` ajouté). Écart de zip 9 établi : `enclosed_name()` rend
+`Some` pour un nom absolu, comme la validation l'avait mesuré. Doc-comment de `extract_csv_entries` mis à jour.
+Tests neufs (`16a924a36`) :
+- (a) `deux_entrees_de_meme_nom_seule_la_derniere_est_lue` : archive forgée (`b.csv` → `a.csv`, deux occurrences,
+  locale et centrale), `len() == 1`, `has_duplicate_names()`, contenu retenu `second`, `ignored` vide. **Mutation tuée**
+  (forge vers `c.csv`, donc pas de doublon) : `left: 2` (`t2-1-mutation-a.txt`).
+- (b) `un_nom_non_ascii_est_retenu_avec_ou_sans_drapeau_utf8` : drapeau `0x0800` posé par l'écrivain, puis effacé ;
+  `relevé_é.csv` retenu sous son nom exact dans les deux cas. **Preuve qu'il discrimine** : la même archive sans drapeau,
+  lue par zip 2.6.1 dans un crate jetable (`sonde-zip/`), donne `relev├⌐_├⌐.csv` ; zip 9.9.0 donne `Ok("relevé_é.csv")`.
+- **En-tête menteur** (changement 6) : sous zip 9, la lecture bornée échoue (`File is larger than its declared
+  uncompressed size`, 0 octet rendu), donc `UNREADABLE` ; sous zip 2.6.1 elle rendait `max + 1` octets, donc
+  `TOO_LARGE` (`sonde-zip/resultat.txt`). Le test existant admet les deux.
+Gate ciblé `binary(kesh_api) | binary(wise_import_e2e)` : **908 passés, 6 ignorés** (`t2-2.txt`).
+
+**AC 5 (a) — Recette de montée.** `scripts/recette-montee.sh --image gcorbaz/kesh:0.24.0 --binaire target/debug/kesh-api
+--static frontend/build --migrations-attendues 0 --import --port-api 3291 --port-base 3492` (sous `flock` station et
+gate, `mem-guard`) : **vert**, code 0 ; phases 1, 2, 4, 5, 6 jouées, phase 3 sautée (aucune migration), import joué,
+5 paires de rendus « même dessin ». Dossier `/tmp/kesh-recette.iawIBY` (journal `t4-1-recette.txt`). Le binaire est
+celui de dev (la production est `--release`, `Dockerfile:13`) : le format d'archive ne dépend pas du profil.
+
+**AC 5 (b) — Fixture et tests D6.** `crates/kesh-api/tests/fixtures/keshbackup-0.24.0-format2.keshbackup`, écrite par
+l'image publiée 0.24.0 en phase 1 de la recette : **65 457 octets**, SHA-256
+`146aa65dc4acd6929ebd452eef70b340268fd25579753393bee073d821c2a652`, format 2, 45 tables, 4 pièces (`files/`), 191
+lignes. Contenu contrôlé avant le commit (`unzip -l`, manifeste, `users`, `api_keys`, `mcp_sends`,
+`mcp_prompt_versions`, `mcp_prompts`, `mcp_keys`, `mcp_server_settings`, `refresh_tokens`, `companies`,
+`bank_accounts`, `contacts`) : société « CI Test Company », contacts « Synthetique », IBAN d'exemple déjà présents
+dans `scripts/recette-montee.sh`, deux utilisateurs aux mots de passe factices de la recette, jetons de session
+expirés, tables de clés vides. L'inventaire littéral `INVENTAIRE_0_24_0` est recopié de `TABLES_TO_TRUNCATE` au tag
+`v0.24.0` (identique au manifeste, et inchangé depuis).
+- (a) `la_sauvegarde_de_la_0_24_0_se_lit_sous_zip_9` (`import.rs`) : format 2, version 0.24.0, 45 tables, comptes de
+  lignes littéraux (total 191), quatre pièces lues, vérifiées puis écrites. `la_sauvegarde_de_la_0_24_0_alteree_est_refusee`
+  porte les deux altérations en test. **Mutations tuées** sur le test (a) lui-même (entrée remplacée par la copie
+  altérée, `t4-3-mutations.txt`) : table `data/audit_log.ndjson` (*Deflated*) → `lecture data/audit_log.ndjson :
+  Invalid checksum` ; pièce `files/3f1e….pdf` (*Stored*) → `Invalid checksum`.
+- (b) `la_sauvegarde_de_la_0_24_0_s_importe` (`admin_full_import_e2e.rs`) : `200`, `filesRestored = 4`,
+  `filesMissing = 0`, société, 8 factures, 44 lignes d'écriture, quatre PDF sous leur empreinte et leur taille.
+- Tous les tags de v0.17.6 à v0.24.0 (treize) portent zip 2.6.1 (`t4-tags-zip.txt`) : la fixture représente le parc.
+- `ac10_la_sauvegarde_de_la_0_14_0_est_refusee` intact. Perte de témoin assumée : il ne distingue pas un refus de
+  structure d'un conteneur illisible (même code, `import.rs:191`).
+
+**AC 5 (c) — Retour arrière, à la main** (`retour/retour.sh`, installations jetables, `t4-4-retour.txt`) : binaire de la
+story sur une base jetable, import de la fixture 0.24.0 (`200`, 4 pièces), export `.keshbackup` par zip 9 (65 707
+octets, `unzip -t` sans erreur), puis image `gcorbaz/kesh:0.24.0` (`/health` : `0.24.0`) sur une base **neuve** :
+`POST /api/v1/admin/full-import` de cet export → **`200`**, `filesRestored: 4`, `filesMissing: 0`,
+`sourceVersion: "0.24.1"`. Conteneurs arrêtés, aucun résidu. (Le mot de passe de l'administrateur restauré est
+`admin123`, celui que la recette essaie en second.)
+
+**AC 6 — KF-064** (`kf064-*.txt`).
+- (i) Les gates rouges cités par #1488 tournaient tous **sans** l'écrivain de D6 : 38-11d au commit `10277d0e`
+  (2026-11-20) et 47-3 à `50a8c906` (2026-11-21 01:34Z) portent l'ancien `Ecrivain::PleinApres` (« `StorageFull` dès que
+  plus de n octets ont été écrits », le modèle au cumul de la KF-063), lu dans `admin_auto_backup_e2e.rs` à ces
+  commits par l'API GitHub ; `compare fe84ff9ce...` les dit « diverged » (ni l'un ni l'autre ne contient la v0.19.1).
+  39-11a et 40-7a sont des gates du 2026-11-20, antérieurs à `fe84ff9ce` (2026-11-21). L'hypothèse de la fiche est
+  établie.
+- (ii) 20 passages de `cargo test -p kesh-api --test admin_auto_backup_e2e -- --test-threads=1 disque_sature` sous
+  zip 9 : **20 sur 20 verts**, aucune panique (`disque_sature_pendant_l_ecriture` et `disque_sature_a_la_fermeture`).
+- (iii) `kf063_reproduction_deterministe --ignored --nocapture` sous zip 9 : avec l'ancien écrivain, la panique se
+  reproduit à **`zip-9.9.0/src/write.rs:959`** (`assertion failed: file_end >= self.stats.start`) pour les quatre
+  limites, `Failed` ; avec l'écrivain de D6, `DiskFull` aux deux limites. Commentaires `admin_auto_backup_e2e.rs:63` et
+  `:906` complétés (`aa8b882e1`).
+- **Verdict : résolue.** Cause : l'ancien modèle de disque plein des branches de contributeur, antérieures à la
+  v0.19.1 ; preuve : (i), puis (ii). En production (`--release`), le `debug_assert!` n'est pas compilé.
+- Proposition pour #1488 (à poster par l'orchestrateur, puis fermer) : « Revue faite par la story 93-1 (zip 9.9).
+  Les quatre gates rouges (38-11d `10277d0e`, 47-3 `50a8c906`, 39-11a et 40-7a du 2026-11-20) tournaient sur des
+  bases antérieures à la v0.19.1 (`fe84ff9ce`) : leur `admin_auto_backup_e2e.rs` portait l'ancien modèle de disque
+  plein au cumul, celui de la KF-063 (#1261), que la story 48-14 a remplacé. Avec l'écrivain actuel, 20 passages sous
+  `cargo test` (un processus par binaire) sont verts. La panique ne se reproduit qu'avec l'ancien modèle
+  (`kf063_reproduction_deterministe`), à `zip-9.9.0/src/write.rs:959` comme à `zip-2.6.1/src/write.rs:1078`. En
+  production, l'image est compilée en `--release`, où ce `debug_assert!` n'existe pas : un disque réellement saturé
+  rend un refus, non une panique. Fermeture proposée. »
+- Remarque : sous zip 9, le `Drop` d'un `ZipWriter` dont la finalisation échoue écrit
+  `ZipWriter::drop: failed to finalize archive: Io(Kind(StorageFull))` sur stderr (vu dans (ii)) ; sans effet sur le
+  résultat, il apparaîtrait au journal du conteneur sur un disque plein.
+
+**AC 7 — Octets des archives.** Le grep rend 7 sites, tous « porte sur un contenu décompressé » ou hors zip :
+`util.rs:210` et `exports/mod.rs:9` (SHA-256 par CSV, décompressé) ; `exports_global_e2e.rs:1018` (compare le SHA du
+manifeste au CSV relu) ; `admin_full_import_e2e.rs:5558` (empreinte d'un jeton lu dans le NDJSON) ;
+`invoice_frozen_pdf_e2e.rs:1142`, `:1150` (octets d'un PDF figé) ; `configuration_transmise.rs:3477` (`sha256sum -c`
+d'un dump gzip, hors zip). Aucun ne porte sur les octets d'une archive. Export de souveraineté : test unitaire de
+`build_zip` vert (dans `binary(kesh_api)`), `unzip -t` d'un export réel du binaire de la story sans erreur et
+manifeste lu par `jq` (`t4-4-retour.txt`). `export-global.spec.ts` : **non joué en local**, il tourne dans l'E2E
+complet d'idefix (AC 10).
+
+**AC 8 — Documentation.** `docs/api-external.md:1249` : « deux entrées de même nom et mêmes octets : seule la dernière
+est lue », et l'en-tête menteur refusable `UNREADABLE` (`3ee952586`). `:1250` relue : le nom absolu refuse l'archive,
+vrai après D13. Manuel : aucun changement ; `pdftotext` des deux manuels : « Kesh n'en lit qu'une, sans le signaler »
+et « chemin absolu … est refusé » restent vrais (le zip démesuré reste refusé, sous un autre code pour l'en-tête
+menteur, ce que le manuel ne détaille pas). Grep du symptôme `seconde est ignorée` : aucun site restant hors PDF.
+
+**AC 9 — `deny.toml`.** Les six exceptions zip et leur commentaire retirés (`98dbb5100`). `cargo-deny 0.19.8 --locked
+check advisories` : `advisories ok`, aucun `advisory-not-detected`, aucune erreur sur zip ni ses dépendances
+(`t6-deny.txt`). La CI emploie la 0.22.0 : à lire au job `audit` de la PR. Un `warning[yanked]` sur
+`pin-project-lite 0.2.17` existait avant la story (version inchangée dans le verrou), niveau `warn`.
+
+**AC 10 — Gates.** Local, gates ciblés seulement (consigne de l'orchestrateur : pas de gate complet local) : voir
+ci-dessus ; base jetable `kesh_93_1`, jamais le conteneur redémarré. Gate complet et E2E complet : lancés sur idefix
+(voir *Gate distant* ci-dessous).
+
+**Angles morts assumés (D11).** Table NDJSON de 4 Gio ou plus sans `large_file` (refusée d'avance par
+`TABLES_MAX_BYTES`) ; erreur de `name()`, inaccessible tant que le repli CP437 existe ; noms codés différemment (CP437
+sans drapeau et UTF-8 avec drapeau, même nom décodé) : deux entrées sous zip 9.
+
+**Écart de procédure, déclaré.** En T4.3, une restauration de mutation par `git checkout` a effacé les tests D6 (a)
+encore non commités ; ils ont été réécrits à l'identique, commités, puis les mutations rejouées (`2ca025994`).
+
+**Signalé, hors périmètre.** `docs/testing.md` attribue aussi « KF-064 » à #1278 (locale `fr_CH`) : deux défauts
+portent le même numéro.
+
 ### File List
+
+- `Cargo.lock`, `crates/kesh-api/Cargo.toml`, `deny.toml`
+- `crates/kesh-api/src/zip_read.rs`, `crates/kesh-api/src/admin_backup/import.rs`, `crates/kesh-api/src/exports/global.rs`
+- `crates/kesh-api/tests/admin_full_export_e2e.rs`, `crates/kesh-api/tests/admin_full_import_e2e.rs`,
+  `crates/kesh-api/tests/exports_global_e2e.rs`, `crates/kesh-api/tests/admin_auto_backup_e2e.rs`
+- `crates/kesh-api/tests/fixtures/keshbackup-0.24.0-format2.keshbackup` (neuf)
+- `docs/api-external.md`
+- `_bmad-output/implementation-artifacts/93-1-zip-2-vers-9.md`
 
 ## Change Log
 
@@ -470,6 +623,11 @@ juste, même quand l'outil de compression n'a pas posé le drapeau UTF-8.
 - 2026-12-05 — P2 (Opus) 0/0/1/3, MEDIUM né de P1 : variante simple (exigence retirée). Le message de `ac10` ne
   se vérifie plus (AC 5 (b)) ; LOW-1 à LOW-3 : doc-comment de `zip_read.rs`, « mêmes octets » et angle mort des
   noms codés différemment (D11), références mises à jour. Passe 3 à faire.
+- 2026-12-05 — `bmad-dev-story` (Opus 5.5) : T0 à T7 faits, statut `review`. zip 9.9.0 ; huit sites (D3) ; D13 en test
+  rouge puis vert ; deux tests neufs de `zip_read` (mutation tuée, sonde zip 2.6.1) ; fixture 0.24.0 et tests D6 (a)
+  (deux mutations tuées) et (b) ; recette de montée verte ; retour arrière à la main vert ; KF-064 résolue (cause :
+  bases antérieures à la v0.19.1) ; six exceptions de `deny.toml` retirées ; `api-external.md` corrigé. Gates locaux
+  ciblés seulement ; gate complet et E2E complet sur idefix (T8).
 
 ### Validation — synthèse (2026-12-05)
 
