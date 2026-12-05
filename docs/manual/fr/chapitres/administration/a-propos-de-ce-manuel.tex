@@ -1,0 +1,41 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{À propos de ce manuel}
+
+Ce manuel s'adresse aux administrateurs système, responsables DevOps et fiduciaires souhaitant déployer et exploiter Kesh dans un environnement de production. Il couvre l'ensemble du cycle de vie opérationnel d'une instance Kesh : installation, configuration, sauvegarde, mise à jour, sécurité, conformité légale suisse et dépannage.
+
+\subsection{Public cible}
+
+Ce document est rédigé pour :
+
+\begin{itemize}
+    \item Les administrateurs système (Linux ou macOS) responsables de l'hébergement d'une instance Kesh pour une ou plusieurs PME.
+    \item Les fiduciaires souhaitant proposer Kesh comme solution comptable à leurs clients en mode self-hosting.
+    \item Les développeurs internes d'une PME prenant en charge l'auto-hébergement de leur instance.
+    \item Les responsables sécurité ou conformité devant valider la posture Kesh face aux exigences du Code des obligations suisse (CO Art. 957a, 958f) et de l'Ordonnance OLICo (RS 221.431).
+\end{itemize}
+
+\subsection{Pré-requis de lecture}
+
+Le lecteur est supposé familier avec :
+
+\begin{itemize}
+    \item Les concepts de base de Docker et Docker Compose (images, volumes, networks).
+    \item L'administration d'un système Linux (CLI, systemd, gestion de paquets, permissions de fichiers).
+    \item Les principes d'une base de données relationnelle (MariaDB/MySQL).
+    \item Les concepts de reverse proxy HTTPS (Nginx, Traefik ou équivalent).
+    \item Les notions de base de cryptographie appliquée (TLS, certificats, secrets).
+\end{itemize}
+
+\subsection{Conventions typographiques}
+
+\begin{itemize}
+    \item \keshcommand{commande shell} : commande à exécuter dans un terminal.
+    \item \keshpath{/chemin/fichier} : chemin vers un fichier ou répertoire sur le système.
+    \item \keshkey{Ctrl+S} : combinaison de touches clavier.
+    \item Les boîtes colorées : \emph{Note} (information), \emph{Astuce}, \emph{Attention} (avertissement), \emph{Danger} (risque critique).
+\end{itemize}
+
+\begin{keshnote}
+Ce manuel décrit Kesh version \keshVersion. Pour la dernière version, consultez \keshWebsite. Voir la section finale « \emph{À propos de cette version} » pour les modalités de mise à jour.
+\end{keshnote}
+

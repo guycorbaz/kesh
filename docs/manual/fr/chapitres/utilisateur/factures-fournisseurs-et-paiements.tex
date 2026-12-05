@@ -1,0 +1,939 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Factures fournisseurs et paiements}\label{sec:factures-fournisseurs}
+\label{sec:fournisseurs}
+
+Le pendant « achats » de la facturation : enregistrer les factures reçues de vos
+fournisseurs, les régler, et — pour les virements — produire un fichier de
+paiement à charger dans votre e-banking. Ces écrans sont dans le menu
+\emph{Quotidien}.
+
+\subsection{Saisir une facture fournisseur}
+\label{sec:saisie-facture-fournisseur}
+
+\emph{Quotidien} → \emph{Factures fournisseurs} → \textbf{« Enregistrer une facture »}
+ouvre la page de saisie (réservée aux rôles qui peuvent créer~; les autres n'y voient
+rien à saisir). Renseigner le fournisseur (un contact marqué « fournisseur »), le \textbf{numéro du
+fournisseur} (facultatif~: celui qu'il a écrit sur sa facture ; Kesh attribue le sien à la validation,
+\S\ref{sec:numero-interne-fournisseur}), la date,
+l'échéance éventuelle, les coordonnées de paiement (IBAN ou QR-IBAN du créancier,
+référence, montant attendu --- toutes facultatives), le compte analytique éventuel et les
+lignes (description, montant, compte de charge, taux de TVA applicable --- l'impôt
+préalable est comptabilisé automatiquement). Le bouton \emph{Scanner une QR-facture}
+pré-remplit IBAN, référence et montant depuis une image de la QR-facture.
+
+\textbf{Depuis la version~0.17.0, l'enregistrement crée un brouillon.} Le bouton
+\emph{Enregistrer le brouillon} enregistre la facture \textbf{sans rien passer au journal} et
+ouvre sa fiche~: la facture s'y relit, s'y corrige au besoin, puis s'y \textbf{valide} ---
+c'est la validation qui passe l'écriture d'achat (charge et TVA préalable au débit, dette
+fournisseur au crédit). Saisissez, puis validez~: voir \S\ref{sec:brouillon-fournisseur}. Pour
+créer la facture d'un document reçu dans le dossier d'import, voir
+\S\ref{sec:import-factures}~: la même saisie s'y fait à côté du document. Depuis la
+version~0.20.0, l'enregistrement refuse une facture déjà saisie (\S\ref{sec:doublons-fournisseur}).
+
+\paragraph{Les doublons.}\label{sec:doublons-fournisseur} Depuis la version~0.20.0, Kesh
+\textbf{refuse d'enregistrer deux fois la même facture fournisseur}. Il compare la facture aux
+factures du \textbf{même fournisseur} qui ne sont pas annulées~:
+\begin{itemize}
+    \item \textbf{même numéro du fournisseur dans la même année} --- l'année civile de la date de
+          facture~; les espaces et les majuscules ne comptent pas, «~FA 2026-1~» et
+          «~fa2026-1~» sont le même numéro~: l'enregistrement est \textbf{refusé}, sans
+          exception. Si c'est la même facture, ne l'enregistrez pas une seconde fois. Deux
+          factures «~15~» de deux années différentes sont acceptées --- un fournisseur qui
+          repart à un chaque année est respecté ---, et la limite d'un exercice comptable n'y
+          change rien. Si le fournisseur a recommencé sa numérotation \textbf{en cours d'année}
+          (cas rare), ajoutez un caractère au numéro, par exemple «~15-b~»~;
+    \item \textbf{même date et même montant}, quand l'une au moins des deux factures n'a pas de
+          numéro~: l'enregistrement est refusé \textbf{par défaut}, comme doublon probable~;
+          si ce n'est pas la même facture, une \textbf{confirmation explicite} l'enregistre, et
+          le journal d'audit la garde. Deux factures qui portent chacune un numéro
+          \textbf{différent} ne sont jamais un doublon, même de même date et de même montant.
+\end{itemize}
+Les factures \textbf{annulées} ne comptent pas~: une facture annulée par erreur se ressaisit. Le
+numéro du fournisseur reste facultatif, et les factures déjà enregistrées ne changent pas~: la
+règle vaut pour une nouvelle saisie, la création de la facture d'un document
+(\S\ref{sec:import-factures}), une modification qui change le fournisseur, le numéro, la date
+ou le montant (\S\ref{sec:brouillon-fournisseur}), et le repassage en brouillon d'une facture
+annulée (\S\ref{sec:repasser-brouillon}). Une intégration par clé d'API reçoit les mêmes refus.
+
+\paragraph{À l'écran, un doublon refusé.} Depuis la version~0.20.0, le refus s'affiche sous le
+formulaire, \textbf{sans perdre la saisie}, avec un lien vers la facture déjà enregistrée --- son
+numéro interne, ou «~brouillon n°~\ldots~» ---, qui s'ouvre \textbf{dans un nouvel onglet} pour
+la comparer. Pour le \textbf{même numéro}, la saisie reste modifiable et aucun bouton ne lève le
+refus~: si c'est la même facture, quittez la page~; sinon, changez le numéro («~15-b~») et
+enregistrez~; l'avis s'efface à l'envoi suivant. Pour un \textbf{doublon probable} (même date et
+même montant, sans numéro à comparer), le formulaire se fige et propose deux boutons~:
+\emph{Ce n'est pas un doublon, enregistrer} envoie la même saisie, confirmée --- le journal
+d'audit garde la confirmation ---, et \emph{Modifier la saisie} rend le formulaire modifiable,
+l'envoi suivant étant de nouveau contrôlé.
+
+\paragraph{Les dates.} La date de la facture est proposée au jour même. À côté d'un document,
+elle est de plus \textbf{marquée «~à vérifier~»}~: un avis sous le champ demande de la vérifier sur
+le document (la date du jour n'est presque jamais celle d'une facture reçue), jusqu'à ce que vous la \textbf{modifiiez} ou
+la \textbf{confirmiez} (bouton \emph{C'est la bonne date})~; l'avis ne bloque pas
+l'enregistrement (depuis la version~0.17.2, elle est proposée et signalée~; la 0.17.0 et la 0.17.1
+la laissaient vide). À la création, l'\textbf{échéance suit la date}~: la date plus le délai de
+paiement du fournisseur choisi, s'il en a un, sinon la date elle-même~; elle se recalcule quand la
+date ou le fournisseur change, tant que vous ne l'avez pas saisie --- une échéance saisie à la main
+ne bouge plus. L'échéance ne peut pas précéder la date de la facture~: une échéance antérieure est
+signalée sous son champ, avec les deux dates, et la facture n'est pas enregistrée. Une échéance
+égale à la date, ou absente, est acceptée.
+
+\paragraph{Les montants.} Quantité, prix et montant attendu s'écrivent avec un point ou une
+\textbf{virgule} décimale («~12,50~»), et Kesh les enregistre au point. Depuis la version~0.18.0,
+le \textbf{prix unitaire} et le \textbf{montant attendu} se lisent comme le montant d'une écriture
+(cf. \emph{Saisie d'une écriture en partie double})~: quatre décimales au plus, apostrophe des
+milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez
+\texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~;
+le message s'affiche sous le champ, et la facture n'est pas enregistrée --- pour un prix, le
+message nomme la ligne. Le message du bandeau en tête du formulaire se retire de lui-même dès
+que la ligne est corrigée, sans nouvel envoi~; un refus du serveur, lui, reste affiché
+jusqu'à l'envoi suivant. Un prix ou un montant attendu enregistré qui se lirait ambigu une fois
+écrit au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}), forme qui
+n'est pas refusée. La quantité n'est pas concernée. Une quantité laissée vide vaut~1, au total
+affiché comme à l'enregistrement~; un prix est obligatoire. Le \textbf{total} TTC qui s'affiche sous les lignes, pendant la saisie, porte ses
+décimales exactes~: une ligne à 99.9999 s'y lit 99.9999, non 100.00.
+
+\paragraph{Une ligne se saisit au centime.} Depuis la version~0.17.0, la quantité et le prix
+d'une ligne portent \textbf{quatre décimales au plus}, et leur produit --- le montant de la
+ligne --- doit tomber \textbf{au centime}~: «~2 × 0.125~» (0.25) est accepté, «~3 × 33.3333~»
+(99.9999) est refusé. Le montant de chaque ligne est écrit tel quel au journal, et le total de
+la facture l'est au compte de la banque quand vous la payez~: un montant sous le centime ne
+correspondrait à aucune transaction d'un relevé, et la réconciliation ne pourrait jamais le
+proposer. Une ligne refusée est signalée sous elle, avec son montant~; à l'enregistrement, le
+formulaire le rappelle et n'envoie rien. Saisissez la ligne au montant facturé par le
+fournisseur, qui est toujours au centime. Une facture enregistrée avant la version~0.17.0 avec
+un total sous le centime n'est pas modifiée~: voir \S\ref{sec:facture-fournisseur-sous-centime}.
+
+\paragraph{Le taux de TVA d'une ligne.} Un taux de TVA s'écrit avec \textbf{deux décimales au plus}
+(\texttt{8.1} ou \texttt{8.10})~:
+un taux à plus de deux décimales (\texttt{8.125}) est \textbf{refusé}, au lieu d'être arrondi en
+silence, et le message nomme la ligne («~Ligne~1 : le taux de TVA doit avoir au plus 2
+décimales~»). L'écran, y compris celui de la complétion d'un document importé, propose les taux du
+catalogue~: ce refus ne se rencontre que par l'\textbf{API} (clé d'API comprise), jamais à l'écran.
+Un taux négatif ou supérieur à 100 est aussi refusé («~taux de TVA hors bornes (0-100)~»). Les factures déjà enregistrées ne changent pas, et l'import automatique d'un document n'est jamais
+refusé pour un taux~: le taux ne se saisit qu'à la complétion.
+
+Le fournisseur n'existe pas encore~? \textbf{« Nouveau fournisseur »} ouvre un panneau
+sur la page même~: type (entreprise par défaut), nom, adresse. Kesh signale les contacts
+au nom proche déjà enregistrés --- il ne bloque rien, deux fournisseurs peuvent porter des
+noms voisins. \emph{Créer le fournisseur} --- ou la touche Entrée dans l'un des champs du
+panneau --- l'enregistre et le sélectionne, sans jamais enregistrer la facture~; la saisie
+de la facture, lignes comprises, est conservée. Une erreur (numéro IDE déjà pris, par exemple)
+s'affiche dans le panneau sans rien perdre~; \emph{Annuler} ne crée rien.
+
+\paragraph{Les coordonnées de paiement sont contrôlées.} Depuis la version 0.14.0, Kesh
+vérifie à l'enregistrement --- ici comme pour un document à traiter sans QR-code~:
+\begin{itemize}
+    \item l'\textbf{IBAN}~: format, code pays connu de Kesh, longueur propre à ce pays,
+          chiffres de contrôle. Un IBAN étranger valide est accepté. Les espaces, y compris
+          insécables, sont retirés~; un champ vide vaut « pas d'IBAN »~;
+    \item un \textbf{QR-IBAN} (IBAN suisse ou liechtensteinois réservé aux QR-factures)
+          est reconnu à la saisie et exige une \textbf{référence QRR} valide (27 chiffres,
+          que vous pouvez saisir par groupes de cinq)~; à l'inverse, un IBAN ordinaire ne
+          peut pas être enregistré comme QR-IBAN~;
+    \item avec un IBAN ordinaire ou sans IBAN, la \textbf{référence} est un texte libre de
+          64 caractères au plus --- une ancienne référence BVR de 27 chiffres y est
+          acceptée.
+\end{itemize}
+Une valeur refusée est signalée \textbf{sous le champ}, avec la raison, sans que la
+saisie soit perdue.
+
+\begin{keshnote}
+Un IBAN d'un pays que la table intégrée de Kesh ne connaît pas (certains pays d'Afrique de
+l'Ouest ou Madagascar, par exemple) est refusé, même s'il est valide. Et un IBAN étranger
+accepté ici reste refusé à la création d'un lot de paiement pain.001, qui n'accepte que des
+IBAN suisses ou liechtensteinois (\S\ref{sec:paiements-fournisseurs})~: une telle facture se règle par un
+règlement direct depuis sa fiche. Le \textbf{montant attendu} saisi à la main, lui, n'est
+pas contrôlé~: ni son signe, ni son nombre de décimales, ni son accord avec le total des
+lignes --- relisez-le avant d'enregistrer.
+\end{keshnote}
+
+La dette fournisseur est portée au \textbf{compte créanciers} désigné dans
+\emph{Administration} → \emph{Facturation} (section \emph{Comptes par défaut}), et
+l'impôt préalable au compte de \textbf{TVA récupérable} de la même page. Si le
+compte créanciers --- ou, pour une facture qui porte de la TVA, le compte de TVA
+récupérable --- n'est pas imputable, la \textbf{validation} est refusée avec un message qui
+nomme le compte et renvoie à ces paramètres, où un administrateur doit le
+remplacer~; rien n'est passé au journal, et la facture reste en brouillon. (Jusqu'à la
+version~0.17.0, c'est l'enregistrement même qui était refusé.) \emph{Depuis la 0.17.7}, la
+validation contrôle aussi leur \textbf{type}~: le compte créanciers doit être un passif, la
+TVA récupérable un actif. Un compte changé de type depuis sa désignation fait refuser la
+validation, avec un message qui le nomme, dit le réglage et les deux types~; corrigez
+comme pour une facture client (désigner un compte du bon type, ou rendre au compte son
+type d'origine), puis relancez la validation.
+
+\subsection{Le numéro interne}\label{sec:numero-interne-fournisseur}
+
+Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{validée} un \textbf{numéro interne} unique dans la société, \texttt{FF-2026-001} au format par défaut, pour classer et retrouver les \textbf{factures papier}. Le numéro du fournisseur reste, facultatif~: il sert aux recherches et, depuis la version~0.20.0, au refus des doublons (\S\ref{sec:doublons-fournisseur}), mais deux fournisseurs peuvent avoir la même numérotation, et certains n'en ont pas. La liste montre les deux, en deux colonnes~; la colonne \emph{N° interne} se trie, et le champ de recherche trouve le numéro interne, le numéro du fournisseur et le nom du fournisseur. Les nouvelles écritures portent les deux au libellé~: \emph{Facture fournisseur FF-2026-001 (ABC-123) - Dupont SA}, \emph{Règlement fournisseur FF-2026-001 (ABC-123) - Dupont SA}~; les écritures d'avant la mise à jour gardent le leur.
+
+\textbf{Quand il naît.} À la validation, jamais avant~: un brouillon jamais validé n'en a pas, et sa fiche dit «~Attribué à la validation~». Une facture repassée en brouillon \textbf{garde} le sien, et le reprend à sa revalidation. Les factures déjà saisies et validées l'ont reçu à la mise à jour vers la version~0.17.5, par ordre de date.
+
+\textbf{Le classement papier.}
+\begin{itemize}
+    \item Écrivez le numéro sur le papier \textbf{après} la validation, jamais avant.
+    \item Pour les \textbf{factures déjà saisies}, numérotées à la mise à jour, le relevé de la liste triée par numéro interne sert à annoter le papier d'un coup.
+    \item Repassée en brouillon et revalidée, une facture garde le numéro~: rien à réécrire.
+    \item Un brouillon numéroté qu'on supprime perd son numéro~: Kesh ne le reprend pas. Annotez le papier «~annulée~» et laissez le trou.
+    \item \textbf{Trois cas seulement font revenir un numéro}~: la restauration d'une sauvegarde plus ancienne, le retour à la version~0.17.4 suivi d'une nouvelle mise à jour, et la réinitialisation des données. Le manuel d'administration dit quoi faire (§~\emph{Importer} et §~\emph{Passer à la 0.17.5}).
+    \item Une facture dont la date passe dans un autre exercice garde son numéro, même si l'année du numéro n'est plus celle de l'exercice.
+    \item Si le format change, les anciens numéros restent~: il vaut pour les numéros à venir.
+\end{itemize}
+
+\textbf{Le format} se règle dans \emph{Administration} → \emph{Facturation}, section \emph{Numérotation}, champ \emph{Format des factures fournisseur}~: un préfixe libre, \texttt{\{YEAR\}}, un séparateur sans chiffre, puis \texttt{\{SEQ\}} ou \texttt{\{SEQ:NN\}}, rien après --- le défaut est \texttt{FF-\{YEAR\}-\{SEQ:03\}}. Le nom de l'exercice n'y entre pas.
+
+\textbf{Les exercices particuliers.} \texttt{\{YEAR\}} est l'année de \textbf{début} de l'exercice~: un exercice 2025/2026 commencé le 1\textsuperscript{er} juillet 2025 numérote \texttt{FF-2025-001}. La séquence repart à 1 à chaque année~; deux exercices commençant la même année se suivent au lieu de repartir à 1, et un numéro supprimé dans l'un n'est pas repris par l'autre.
+
+\subsection{Le brouillon~: modifier, valider, supprimer}\label{sec:brouillon-fournisseur}
+
+Une facture fournisseur suit le cycle \textbf{brouillon} → \textbf{validée} → \textbf{payée}
+(depuis la version~0.17.0). La liste dit son état par un badge, la fiche à côté de son
+numéro interne (\S\ref{sec:numero-interne-fournisseur}~; un brouillon jamais validé n'en a pas, sa fiche se titre alors par le numéro du fournisseur, à défaut par son identifiant)~: \emph{Brouillon},
+\emph{Validée} --- validée et à payer ---, \emph{Payée}, \emph{Annulée}.
+
+\textbf{Un brouillon} n'a rien passé au journal~: il n'entre dans aucun rapport ni solde, la
+réconciliation ne le propose jamais pour un débit, et aucun lot de paiement ne le prend. Sa
+fiche ne propose ni \emph{Payer} ni \emph{Annuler la facture}~; elle propose~:
+\begin{description}
+    \item[Modifier] (comptable ou administrateur) ouvre la page d'édition, le formulaire de la
+          saisie pré-rempli~; \emph{Enregistrer} remplace la facture --- fournisseur, numéro du fournisseur,
+          dates, coordonnées, compte analytique, lignes ---, toujours sans rien passer au journal.
+          \textbf{Si la facture a été modifiée entre-temps}, ou si la réponse d'un enregistrement
+          précédent s'est perdue, l'enregistrement est refusé, et Kesh \textbf{relit la facture}
+          pour vous dire où vous en êtes~; votre saisie n'est jamais remplacée ni vidée, et rien
+          n'est renvoyé de lui-même. Trois avis sont possibles.
+          \begin{itemize}
+              \item «~La facture porte déjà ces valeurs~: votre modification est
+                    enregistrée.~» Ce qui est enregistré égale votre saisie. Le formulaire se
+                    \textbf{fige} et rien n'est renvoyé~; un lien ouvre la fiche, dans un nouvel
+                    onglet.
+              \item «~Cette facture n’est plus un brouillon : elle ne se modifie plus ici. Ouvrez-la pour voir son état.~» Elle a été validée ou annulée
+                    entre-temps, et ne se modifie plus ici. Le formulaire se \textbf{fige} aussi,
+                    avec un lien vers la fiche.
+              \item «~Cette facture a été modifiée depuis son ouverture ; ouvrez la facture enregistrée pour comparer. Enregistrer remplacera ce qui est enregistré par votre saisie.~» L'avis ne dit pas
+                    par qui~: il peut s'agir d'un autre utilisateur, ou de votre propre premier
+                    envoi, dont la réponse s'était perdue. Il \textbf{nomme les champs qui
+                    diffèrent} entre ce qui est enregistré et votre saisie --- fournisseur, numéro
+                    du fournisseur, date, échéance, compte analytique, IBAN, référence, montant
+                    attendu, et \emph{Lignes} dès qu'une ligne diffère en quoi que ce soit ---
+                    \textbf{sans en donner la valeur}. Votre saisie reste à l'écran, modifiable.
+                    Le lien \emph{Ouvrir la facture enregistrée} ouvre la fiche dans un nouvel
+                    onglet, pour comparer les deux versions. Le clic suivant sur \emph{Enregistrer}
+                    \textbf{remplace sciemment} ce qui est enregistré par votre saisie~; vous pouvez
+                    aussi abandonner votre saisie et recharger la page --- elle est alors perdue.
+                    La comparaison ignore l'IBAN, la référence et le montant attendu quand le
+                    QR de la pièce importée les verrouille~; elle compare la référence comme
+                    Kesh l'enregistre (une référence QRR sans aucun blanc, une référence libre
+                    sans ses blancs de début et de fin seulement).
+          \end{itemize}
+          Si la relecture échoue elle-même (réseau, facture supprimée), le message d'avant
+          s'affiche~: «~rechargez la page, puis refaites votre correction~» pour un conflit de
+          version, ou le message du serveur~; la saisie reste modifiable. Un refus de
+          \textbf{doublon} ou une erreur de saisie ne relit rien~: ils s'affichent comme avant.
+          Depuis la version~0.20.0, une modification qui change
+          le \textbf{fournisseur}, le \textbf{numéro du fournisseur}, la \textbf{date} ou le
+          \textbf{montant total} rejoue le refus des doublons (\S\ref{sec:doublons-fournisseur}),
+          la facture elle-même mise à part~; une modification qui ne touche aucun des quatre passe,
+          même si la facture était déjà, avant cette version, le double d'une autre. Changer la
+          date d'un tel doublon, même dans la même année, est refusé sans sortie~: supprimez le
+          brouillon en trop (administrateur), annulez la facture en double, ou donnez à l'une un
+          autre numéro («~15-b~»). Un compte analytique \textbf{archivé} déjà imputé au brouillon
+          reste affiché, marqué «~(archivé)~» --- même sous un compte analytique parent archivé lui
+          aussi (depuis la version~0.17.4)~; la validation le refuse toujours (ci-dessous)~:
+          choisissez-en un autre avant de valider.
+    \item[Valider] (comptable ou administrateur), après confirmation, passe l'écriture d'achat,
+          datée de la date de la facture~; la facture devient \emph{Validée}, et sa fiche mène à
+          l'écriture (\emph{Voir l'écriture d'achat}). La validation vérifie ce qu'exige une
+          écriture~: un exercice ouvert qui couvre la date de la facture, une date hors de la
+          période verrouillée, des comptes actifs et imputables, un compte analytique non archivé, les
+          comptes créanciers et de TVA récupérable des paramètres. Un refus s'affiche sous le
+          bouton~; la facture reste un brouillon, rien n'est écrit.
+    \item[Supprimer le brouillon] (administrateur seulement), après confirmation, le supprime~;
+          s'il avait un document, celui-ci revient dans les documents à traiter
+          (\S\ref{sec:import-factures}). Un brouillon qui a figuré dans un \textbf{lot de
+          paiement} --- validé, placé dans un lot, puis repassé en brouillon, que le lot ait été
+          annulé ou confirmé puis son règlement annulé, et qu'il ait été annulé ou non avant
+          d'être repassé en brouillon --- \textbf{ne se supprime pas}~: l'historique de
+          l'ordre transmis à la banque se garde. Corrigez-le et validez-le~; s'il n'est pas dû,
+          validez-le puis annulez-le (\S\ref{sec:annuler-facture-fournisseur}). C'est aussi le
+          geste qui retire un doublon enregistré.
+\end{description}
+\textbf{À l'écran, la modification} (depuis la version~0.20.0) montre les mêmes avis qu'à la
+saisie (\S\ref{sec:doublons-fournisseur})~: même numéro refusé, la saisie restant modifiable~;
+doublon probable, avec \emph{Ce n'est pas un doublon, enregistrer} et \emph{Modifier la saisie}.
+Le contrôle de clôture \emph{Factures fournisseur en brouillon} (\S\ref{sec:preparer-cloture})
+signale les brouillons datés dans l'exercice.
+
+\paragraph{Le document d'un brouillon.} À l'édition d'une facture \textbf{née} d'un document à
+QR-facture (créée depuis \emph{Documents à traiter}), l'IBAN, la référence et le montant du QR
+restent \textbf{en lecture seule}, et le total des lignes reste comparé au montant du QR, comme à
+la création. Un document \textbf{joint après coup}, ou lié avant la version~0.17.0, n'impose
+rien~: les coordonnées de la facture se modifient comme une saisie --- y compris celles d'une
+facture née d'un QR avant la version~0.17.0, que Kesh ne sait pas distinguer d'un document joint.
+Un brouillon \textbf{sans} document garde le bouton \emph{Scanner une QR-facture}~; un brouillon
+qui a un document ne l'a pas.
+
+\subsubsection{Repasser une facture en brouillon}\label{sec:repasser-brouillon}
+
+Une facture \textbf{validée} et pas encore payée dont la saisie est fausse --- un compte, une
+date, un total --- \textbf{repasse en brouillon}~: sur sa fiche, \emph{Repasser en brouillon}
+(comptable ou administrateur), après confirmation, \textbf{supprime son écriture d'achat}, et la
+facture redevient un brouillon modifiable~: corrigez-la, puis validez-la de nouveau. C'est le
+geste à choisir pour une faute de saisie, plutôt que l'annulation suivie d'une nouvelle saisie,
+qui laisserait aux livres la facture annulée et sa contre-passation. L'écriture supprimée laisse
+un \textbf{trou} dans la numérotation des écritures, que le journal d'audit explique (voir
+«~Numérotation~», au chapitre des écritures)~; le geste y est inscrit sous son propre nom. La facture
+garde, elle, son \textbf{numéro interne}, qu'elle reprend à sa revalidation
+(\S\ref{sec:numero-interne-fournisseur})~: seul le numéro de l'écriture change.
+
+\textbf{Une facture annulée} repasse aussi en brouillon, depuis la version~0.17.2 --- celle qui
+n'aurait jamais dû être saisie~: doublon, facture d'essai, saisie faite avant que le cycle
+brouillon, validée, payée n'existe. Le même bouton, après une confirmation qui dit ce qui va
+disparaître, \textbf{supprime l'écriture d'achat et sa contre-passation}~: la numérotation des
+écritures garde \textbf{deux trous}, que le journal d'audit explique --- il garde le contenu
+complet des deux écritures, la facture telle qu'elle était, et l'annulation d'origine. Le
+brouillon obtenu se corrige et se valide de nouveau, ou, par un administrateur, se supprime
+(\S\ref{sec:brouillon-fournisseur}). \textbf{Depuis la version~0.20.0}, si une facture
+\textbf{équivalente non annulée} existe --- même fournisseur et même numéro dans la même année,
+ou même date et même montant quand l'une des deux n'a pas de numéro
+(\S\ref{sec:doublons-fournisseur}) ---, le repassage est \textbf{refusé par défaut}~: la facture
+resterait en double de l'autre. Il passe par une \textbf{confirmation explicite}, que le journal
+d'audit garde. Ne le faites que pour \textbf{retirer} ou \textbf{corriger} ensuite le brouillon
+obtenu~: le retirer, c'est le supprimer --- par un administrateur, une intégration par clé d'API
+ne le peut pas ---, ou, s'il a figuré dans un lot de paiement, le valider puis l'annuler, ce qui
+le remet à zéro aux livres~; le corriger, c'est changer son numéro, sa date ou son montant, et
+la règle des doublons s'y rejoue. Le valider sans rien changer doublerait la dette~: la
+validation ne compare pas. Annuler reste le geste par défaut pour une facture qui
+n'était pas due~: l'achat et sa contre-passation restent aux livres, la correction se voit.
+Repasser une annulée en brouillon est un second geste, délibéré.
+
+\textbf{À l'écran, le repassage refusé} (depuis la version~0.20.0)~: si une facture équivalente
+est active (\S\ref{sec:doublons-fournisseur}), la fiche de l'annulée affiche le refus et la
+facture active, à ouvrir dans un nouvel onglet~; la facture reste annulée. Le bouton
+\emph{Repasser en brouillon malgré tout} confirme le repassage, que le journal d'audit garde.
+
+\emph{Lecture de Kesh, non avis juridique~:} le Code des obligations demande une comptabilité
+vérifiable (art.~957a CO) et des supports dont l'intégrité se garde (art.~958f CO, OLICo
+art.~9). Une écriture contre-passée ne se supprime pas seule~: ce serait laisser une erreur sans
+sa correction, ou une correction sans objet. Ici l'achat et sa contre-passation disparaissent
+\textbf{ensemble}, et le journal d'audit trace tout~: le grand livre redevient ce qu'il était
+avant la saisie fautive. Votre fiduciaire tranche ce qui vaut pour vos livres.
+
+\begin{keshwarning}
+\textbf{Une facture annulée avant la version~0.21.0~: la paire achat et contre-passation n'est
+nette à zéro qu'au cumul.} L'achat est daté de la facture, la contre-passation de ces annulations
+était datée du jour de l'annulation~: les supprimer change, en sens inverse, les totaux de \textbf{deux
+périodes} --- charge, impôt préalable, \textbf{TVA du trimestre} comprise. Si l'une de ces
+périodes a déjà été déclarée, faites d'abord \textbf{verrouiller} la période
+(\S\ref{sec:verrou-periode})~: le verrou, posé, refuse le geste. Depuis la version~0.21.0, la
+contre-passation est datée de l'achat (\S\ref{sec:annuler-facture-fournisseur})~: la paire est
+nette à zéro dans la période même de l'achat, et sa suppression n'y change rien.
+\end{keshwarning}
+
+\textbf{Une facture payée} affiche aussi le bouton, mais ne repasse pas en brouillon~: le clic
+part sans confirmation, et le refus dit quoi faire d'abord --- annuler son règlement (bouton
+\emph{Annuler le règlement} de la fiche, \S\ref{sec:regler-facture-fournisseur}), ou, si elle a
+été payée par la réconciliation ou rattachée à une transaction du relevé, \textbf{annuler le
+rapprochement} depuis le détail de l'import bancaire (\S\ref{sec:annuler-rapprochement})~; elle
+redevient validée, et se repasse alors en brouillon. \textbf{Une facture annulée alors qu'elle
+était payée} ne repasse en brouillon qu'une fois son paiement \textbf{contre-passé}~: tant que ce
+paiement --- détaché, resté au grand livre --- n'est pas contre-passé, le refus le nomme (numéro
+et date de l'écriture)~; s'il n'a pas eu lieu, contre-passez-le depuis sa fiche, ou, s'il est
+rapproché, annulez le rapprochement, qui le contre-passe. Le paiement et sa contre-passation
+restent au grand livre~: le geste n'y touche jamais.
+
+Le repassage en brouillon est refusé, et la fiche dit pourquoi et quoi faire d'abord, quand~:
+\begin{itemize}
+    \item la facture a été \textbf{payée} entre-temps, depuis une autre session~: la fiche se
+          relit, la montre payée et garde le motif~;
+    \item elle figure dans un \textbf{lot de paiement en cours}~: le refus nomme le lot~;
+          annulez-le d'abord, dans \emph{Paiements fournisseurs}
+          (\S\ref{sec:paiements-fournisseurs})~;
+    \item son écriture d'achat --- ou, annulée, sa contre-passation --- est \textbf{rapprochée}
+          d'une transaction bancaire~: le refus donne la date de la transaction~; annulez
+          d'abord le rapprochement (\S\ref{sec:annuler-rapprochement})~;
+    \item l'exercice de l'achat --- ou de la contre-passation --- est \textbf{clôturé}, ou suivi
+          d'un exercice clôturé (le refus nomme alors celui-ci)~: un administrateur doit rouvrir
+          les exercices clôturés, en commençant par le plus récent
+          (\S\ref{sec:reouverture-exercice})~;
+    \item (annulée, depuis la version~0.20.0) une facture \textbf{équivalente non annulée}
+          existe (\S\ref{sec:doublons-fournisseur})~: le refus nomme la facture active~; si
+          vous voulez bien la repasser en brouillon pour la retirer ou la corriger, confirmez-le
+          (le journal d'audit garde la confirmation). Ce refus vient après celui de l'exercice
+          clôturé de l'achat ou de la contre-passation, et avant celui d'un exercice \emph{suivant}
+          clôturé, puis celui du verrou de période~;
+    \item la date de l'achat ou de la contre-passation est sous le \textbf{verrou de période}~:
+          le refus nomme la date du verrou (depuis la version~0.17.4)~; un administrateur fait
+          reculer le verrou avant elle (\S\ref{sec:verrou-periode})~;
+    \item une ligne de l'écriture d'achat est \textbf{lettrée} autrement qu'avec sa
+          contre-passation~: délettrez-la d'abord (\S\ref{sec:lettrage}). Les paires que
+          l'annulation avait lettrées entre l'achat et sa contre-passation se défont d'elles-mêmes.
+\end{itemize}
+Les messages des refus d'exercice, de période et de lettrage parlent de «~l'écriture
+d'achat~»~; pour une annulée, c'est parfois la contre-passation qui bloque --- le geste à faire
+est le même. Une facture validée qui figure dans un \textbf{lot confirmé} repasse en brouillon~:
+sa fiche, au-dessus du bouton, nomme ce lot et sa date de confirmation, pour tous les rôles~;
+pour qui peut écrire, la fiche et la confirmation ajoutent que si la banque a exécuté l'ordre,
+la facture a peut-être déjà été payée~: vérifiez le relevé avant de changer son montant. Kesh
+ne dit pas que ce lot l'a payée~: il dit seulement qu'elle y figure. Une facture annulée qui a
+figuré dans un lot repasse en brouillon, mais ce brouillon \textbf{ne se supprime pas}~:
+l'historique de l'ordre transmis à la banque se garde.
+
+Le refus de doublon du repassage s'affiche, lui, dans un encadré à part, avec la facture
+active et, pour la lever, \emph{Repasser en brouillon malgré tout}~; joindre ou détacher le
+document de la facture, ou toute relecture de la fiche, efface cet avis~; ouvrir l'aperçu du
+document ou le télécharger le laisse affiché.
+
+\subsection{Régler une facture fournisseur}\label{sec:regler-facture-fournisseur}
+
+Une facture fournisseur \textbf{validée} se règle de deux façons~: depuis sa \textbf{fiche}, ci-dessous,
+ou en laissant la \textbf{réconciliation bancaire} la régler~: saisissez, puis validez la facture, puis,
+dans \emph{Réconciliation}, acceptez-la pour le débit du relevé qui la paie
+(\S\ref{sec:matching-fournisseur}) --- c'est le processus le plus sûr quand on saisit les factures
+après coup, puisqu'il relie d'un même geste le paiement et la transaction du relevé. Payée
+depuis la fiche, la facture se \textbf{rattache} ensuite à la transaction du relevé qui la
+débite, au montant exact~: \emph{Rattacher à une écriture existante} sur la ligne du débit
+(\S\ref{sec:rattacher-reglement}) --- la transaction passe rapprochée, sans seconde écriture.
+
+\textbf{Date du paiement.} La fiche affiche la facture «~réglée~» à la \textbf{date du paiement}
+--- la date saisie à la fiche, la date de paiement d'un lot confirmé, ou la date de paiement de
+la transaction acceptée par la réconciliation ---, celle de l'écriture de règlement. Jusqu'à la
+version~0.13.4, elle affichait le moment de l'enregistrement~; les factures déjà payées gardent
+cette valeur.
+
+Sur la fiche d'une facture validée, le \textbf{règlement} est « binaire » — deux
+cas selon le moyen de paiement :
+
+\begin{itemize}
+    \item \textbf{Virement bancaire} : vous choisissez le \emph{compte bancaire
+    source}. Kesh solde la dette fournisseur par le crédit de ce compte bancaire. Un compte
+    \textbf{archivé} n'est plus proposé, et l'API refuse d'y enregistrer un paiement~; un paiement
+    passé sur ce compte avant son archivage s'annule toujours. Un compte \textbf{clos} n'est pas
+    proposé non plus, et ni ses paiements ni les factures qu'il a payées ne s'annulent avant sa
+    réouverture (\S\ref{sec:clore-compte-bancaire}).
+    \item \textbf{Compte interne} (caisse, carte, compte de passage) : vous
+    choisissez un \emph{compte de contrepartie}.
+\end{itemize}
+
+La contrepartie \textbf{ne peut pas être le compte créanciers de la facture}~: l'écriture serait
+nulle, et la facture passerait «~payée~» sans paiement. Kesh le refuse dans tous les cas~--- de
+même qu'un compte bancaire lié au compte créanciers~--- et ne le propose pas dans les listes,
+\textbf{à condition} qu'il porte, au plan comptable, le \textbf{rôle} de compte de dettes
+fournisseurs~: un compte qui l'a perdu reste proposé, et c'est l'enregistrement qui est refusé.
+Choisissez un autre compte, ou reliez le compte bancaire à son propre compte de banque.
+
+\textbf{Si la réponse se perd.} Une coupure réseau ou une panne du serveur peut survenir une fois
+le geste écrit --- payer, annuler le règlement, annuler la facture, la valider, la repasser en
+brouillon, joindre ou détacher son document. La fiche relit alors la facture et dit, dans un
+encadré, que l'issue n'est pas connue~: vérifiez ce que montre la fiche relue avant de réessayer.
+Si la relecture elle-même échoue, l'encadré le dit~: rechargez la page avant de réessayer. Un second
+envoi ne s'écrit pas deux fois~: la facture --- ou son document --- a changé entre-temps, Kesh le
+refuse, et la fiche relit la facture pour montrer ce qui est écrit. \textbf{Pendant la saisie},
+depuis la version~0.20.0~: si la réponse se perd pendant l'\textbf{enregistrement} d'une facture,
+le formulaire \textbf{se fige}, garde votre saisie et dit que l'enregistrement a \textbf{peut-être
+abouti}~; un lien ouvre, dans un nouvel onglet, la liste des factures du fournisseur. Vérifiez si
+la facture existe~: si oui, quittez la page~; sinon, \emph{J'ai vérifié, elle n'existe pas ---
+reprendre la saisie} rend la saisie modifiable \textbf{sans rien envoyer}, et l'enregistrement
+reste votre geste --- si la facture existait, Kesh le refuse comme doublon. Sur la page de
+\emph{modification}, l'avis dit que la modification a peut-être été enregistrée et le lien ouvre
+la fiche~: si elle l'a été, rechargez cette page avant de modifier encore~; sinon, \emph{J'ai
+vérifié, elle n'a pas été enregistrée --- reprendre la saisie}. Si vous reprenez la saisie alors
+que la modification était bel et bien enregistrée, l'enregistrement suivant est refusé, et Kesh
+relit la facture et vous le dit (\S\ref{sec:brouillon-fournisseur}~: «~La facture porte déjà ces
+valeurs~», ou l'avis qui nomme les champs modifiés depuis son ouverture) --- sans rien renvoyer
+de lui-même ni perdre votre saisie.
+
+\textbf{Lettrage.} Une facture fournisseur \textbf{payée} est \textbf{lettrée} d'office~: sa
+ligne d'achat au compte créanciers et celle du paiement sur ce compte forment un groupe de
+lettrage («~pièce~»)~: la colonne «~Lettrage~» du grand livre porte son code sur ces deux lignes,
+et la dette quitte les postes ouverts du compte créanciers (\S\ref{sec:lettrage}) --- ce que dit
+aussi sa fiche. L'annulation du
+règlement (ci-dessous) la \textbf{délettre}~: la dette redevient ouverte, et le paiement est
+lettré avec sa contre-passation. Un compte créanciers \textbf{non lettrable} (relié à un compte
+bancaire) ne forme aucun groupe --- le paiement n'en est pas moins enregistré. Une annulation qui
+défairait un lettrage figé par une période close est refusée (motif ci-dessous). Les factures
+déjà payées avant la mise à jour vers la version 0.13 sont lettrées par la mise à jour
+(\S\ref{sec:reglement-client}, note).
+
+\textbf{Annuler le règlement.} Un règlement enregistré par erreur ne se supprime pas~: sur la
+fiche d'une facture payée, \emph{Annuler le règlement} (comptable ou administrateur) passe une
+écriture inverse \textbf{datée du paiement, dans son exercice} (depuis la version~0.21.0~; elle
+était datée du jour) et ramène la facture à \emph{validée}, à payer --- c'est
+le geste à choisir quand c'est le \textbf{paiement} qui est faux et que vous voulez le refaire.
+Les soldes de la période du paiement changent (le compte de contrepartie et le compte
+créanciers), la TVA non~: un paiement n'en porte pas. Si cette période est verrouillée,
+l'annulation est refusée~: un administrateur doit d'abord faire reculer le verrou
+(\S\ref{sec:verrou-periode}).
+L'écriture d'origine et sa contre-passation restent toutes deux au grand livre, et le journal
+d'audit nomme le geste. Un lien mène de la fiche à l'écriture de règlement. Si c'est la
+\textbf{facture} elle-même qui est à écarter, payée ou non, voyez «~Annuler une facture
+fournisseur~» ci-dessous~: il n'est pas nécessaire d'annuler d'abord son règlement. Si c'est
+sa \textbf{saisie} qui est fausse, annulez le règlement, puis repassez la facture en brouillon
+pour la corriger (\S\ref{sec:repasser-brouillon}).
+
+Quand l'annulation n'est pas possible, le bouton est remplacé par la raison~: l'exercice du
+règlement est \textbf{clôturé} (un administrateur doit d'abord rouvrir les exercices clôturés
+jusqu'à celui-ci, en commençant par le plus récent), le \textbf{lettrage} du paiement avec sa
+facture est figé par une période close (un administrateur fait reculer le verrou avant la date
+la plus récente du lettrage et/ou rouvre les exercices clôturés, selon la cause ---
+\S\ref{sec:verrou-periode}), un compte du
+règlement a été \textbf{archivé} (réactivez-le), le paiement est dans une \textbf{période
+verrouillée} (sa date est au plus tard la borne du verrou, indiquée~: un administrateur fait
+reculer le verrou avant sa date), ou le paiement est \textbf{rapproché} d'une transaction bancaire --- la
+réconciliation l'a réglée (\S\ref{sec:matching-fournisseur})~: annulez d'abord le rapprochement,
+depuis le détail de l'import bancaire (\S\ref{sec:annuler-rapprochement}), qui retire aussi le
+paiement. Un paiement ne porte pas de TVA~: l'annuler ne change aucun décompte de TVA déjà
+déclaré, seulement les soldes de la période (le compte de contrepartie et le compte
+créanciers).
+
+\subsubsection{Une facture fournisseur au total sous le centime}\label{sec:facture-fournisseur-sous-centime}
+
+Depuis la version~0.17.0, chaque ligne d'une facture fournisseur se saisit \textbf{au centime}
+(\S\ref{sec:saisie-facture-fournisseur}). Une facture enregistrée \textbf{avant} a pu garder un
+total à plus de deux décimales --- une quantité ou un prix fractionnaire, «~1 × 100.004~» par
+exemple. Kesh \textbf{ne la modifie pas}~: elle reste lisible, payable et annulable. Sa fiche
+l'affiche aux décimales exactes (100.0040, non 100.00) et porte un avertissement qui renvoie
+ici, sauf si elle est annulée~; la liste des factures l'affiche aussi aux décimales exactes
+(depuis la version~0.17.0~: elle l'arrondissait à deux décimales).
+
+\textbf{Pourquoi la traiter.} Son règlement écrit au compte de la banque le total tel quel~:
+un paiement bancaire de ce montant ne pourra être rapproché d'aucune transaction de relevé, qui
+est toujours au centime. La réconciliation ne la propose jamais pour un débit
+(\S\ref{sec:matching-fournisseur}). Tant qu'elle est validée et non payée, elle peut en outre retenir la
+proposition d'une règle d'affectation pour un débit égal à son total à 5~centimes près, lorsque
+la référence du paiement ou le nom du fournisseur la désigne (\S\ref{sec:regles-affectation}).
+Ses livres sont justes~; c'est le rapprochement de son paiement qui ne se fera pas. \textbf{Sauf
+dans un lot pain.001}~: le fichier porte son montant arrondi au centime
+(\S\ref{sec:paiements-fournisseurs}), et c'est ce montant que la banque débite, alors que le
+règlement écrit au compte de la banque le montant exact. L'écart, d'au plus un demi-centime par
+facture, s'additionne ou se compense sur le lot selon son sens, et reste au compte de la banque jusqu'à la correction de la
+facture, ci-dessous~; il ne disparaît que si la facture corrigée égale le montant débité.
+
+\textbf{La corriger au centime}, selon son état (depuis la version~0.17.0, le repassage en
+brouillon remplace l'annulation suivie d'une nouvelle saisie, \S\ref{sec:repasser-brouillon})~:
+\begin{itemize}
+    \item \textbf{validée}~: repassez-la en brouillon, corrigez la ligne au montant facturé par le
+          fournisseur, au centime, puis revalidez-la. Tant que ses lignes ne sont pas au centime,
+          la revalidation est refusée~;
+    \item \textbf{payée}~: annulez d'abord le \textbf{règlement}
+          (\S\ref{sec:regler-facture-fournisseur}), puis repassez la facture en brouillon,
+          corrigez-la et revalidez-la. Si l'achat est dans un exercice clôturé et le règlement
+          dans un exercice ouvert, n'annulez pas le règlement tant que la facture ne peut pas
+          repasser en brouillon~;
+    \item \textbf{dans un exercice clôturé}~: le repassage en brouillon suppose la réouverture de l'exercice
+          par un administrateur (\S\ref{sec:reouverture-exercice}). Si vous ne la voulez pas, la
+          facture reste telle quelle~: un paiement bancaire de ce montant ne pourra être rapproché
+          d'aucune transaction de relevé~;
+    \item \textbf{dans un lot pain.001}~: un lot en cours dont le fichier n'a pas été transmis
+          --- ou que la banque a refusé --- s'annule avant le repassage en brouillon (\S\ref{sec:paiements-fournisseurs})~;
+          un lot \textbf{exécuté} par la banque se confirme, puis la facture suit la voie
+          «~payée~». Si la banque a passé le lot en un seul débit, la transaction du relevé ne se
+          rattache à aucune facture seule~;
+    \item \textbf{réglée par un compte interne} (caisse, carte)~: aucun débit n'est au relevé, rien
+          n'est à rapprocher~; la corriger n'est utile que pour un grand livre au centime.
+\end{itemize}
+
+\textbf{Après la correction}, la facture se règle par la réconciliation du débit déjà au
+relevé (\S\ref{sec:matching-fournisseur}), ou depuis sa fiche puis en rattachant la transaction du
+relevé à l'écriture de ce règlement (\S\ref{sec:rattacher-reglement}). Son document, s'il en a un,
+lui reste joint.
+
+\subsection{Annuler une facture fournisseur}
+\label{sec:annuler-facture-fournisseur}
+
+Une facture fournisseur saisie par erreur --- doublon, mauvais fournisseur, facture qui n'était
+pas due --- s'annule depuis sa fiche (depuis la version~0.20.0, Kesh refuse la plupart des
+doublons dès la saisie, \S\ref{sec:doublons-fournisseur}~; un doublon enregistré avant, ou
+confirmé, s'annule toujours ainsi), \textbf{qu'elle soit validée ou déjà payée}~: bouton
+\emph{Annuler la facture} (comptable ou administrateur). Kesh passe une écriture inverse de
+l'achat, \textbf{datée comme lui, dans son exercice}, liée à l'écriture d'origine~: la charge et
+l'impôt préalable reviennent à zéro \textbf{dans la période de l'achat}, et la facture passe à
+\emph{annulée}. Le journal d'audit nomme le geste. \keshAttention\ Depuis la version~0.21.0, cette
+écriture inverse n'est plus datée du jour~: une annulation faite après la fin de l'exercice de
+l'achat ne fausse plus le résultat ni la TVA de deux exercices. Les totaux de la période de l'achat
+changent, TVA comprise~; si elle a déjà été déclarée, faites-la d'abord verrouiller~: l'annulation
+sera alors refusée, ce qui protège la déclaration. Une facture d'un trimestre déjà verrouillé ne
+s'annule donc qu'après que l'administrateur a fait reculer le verrou avant la date de l'achat
+(\S\ref{sec:verrou-periode}). \textbf{Le trimestre déjà déclaré change alors} : sa charge et son
+impôt préalable ne sont plus ceux du décompte déposé, et Kesh ne garde pas ce décompte. L'écart se
+corrige auprès de l'AFC, par une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la
+fiduciaire~; l'administrateur repose ensuite le verrou.
+
+\textbf{Annuler ou repasser en brouillon~?} Annulez une facture qui \textbf{n'était pas due}~:
+l'achat et sa contre-passation restent aux livres, la correction se voit. Une \textbf{faute de
+saisie} --- un compte, une date, un total --- se corrige plutôt en repassant la facture en
+brouillon (\S\ref{sec:repasser-brouillon})~: rien ne reste aux livres de la saisie fautive, hors
+le trou de numérotation des écritures, le numéro interne étant, lui, conservé. Un \textbf{brouillon} ne s'annule pas --- rien n'est au journal~: il se
+supprime (administrateur) ou se corrige.
+
+\textbf{Les factures annulées dans la liste.} Depuis la version~0.17.0, la liste des factures
+fournisseurs \textbf{masque} les factures annulées~; la case \emph{Afficher les factures annulées}
+les fait revenir. Masquer n'est pas supprimer~: l'écriture d'achat d'une facture annulée et sa
+contre-passation \textbf{restent au journal} et au grand livre, nettes à zéro --- c'est ce que la
+loi demande d'une correction (art.~958f CO). Annuler laisse donc l'achat et sa contre-passation
+aux livres~; depuis la version~0.17.2, une facture annulée \textbf{saisie par erreur} --- qui
+n'aurait jamais dû l'être --- \textbf{repasse en brouillon}, puis se corrige ou se supprime,
+sous les gardes dites (\S\ref{sec:repasser-brouillon})~; depuis la version~0.20.0, si une
+facture équivalente est active, le repassage demande une confirmation, gardée au journal
+d'audit.
+
+\textbf{Une liste paginée et filtrée.} Depuis la version~0.17.2, la liste montre
+\textbf{50 factures par page}, avec leur nombre et les boutons \emph{Précédent} et \emph{Suivant}~:
+chaque facture y est atteignable, si ancienne soit-elle. Elle se \textbf{filtre par statut depuis
+l'adresse}~: \texttt{/supplier-invoices?status=draft} ne montre que les brouillons (de tous les
+exercices), un bandeau le dit et son lien \emph{Afficher toutes les factures} revient à la liste
+complète, factures annulées comprises (la case \emph{Afficher les factures annulées} cochée)~;
+une liste filtrée sans facture le dit («~Aucune facture «~Brouillon~».~»)~; la page et le filtre suivent l'adresse, si bien que le retour arrière du navigateur les
+retrouve.
+
+\textbf{Si la facture était payée}, son règlement \textbf{reste au grand livre}~: l'argent est
+bien sorti. Il est \textbf{détaché} de la facture et devient un \emph{paiement sans facture}~---
+au compte fournisseurs (2000), il laisse un solde débiteur, une somme que le fournisseur vous
+doit ou qui attend d'être rattachée à la bonne facture. Ces paiements se retrouvent parmi les
+\textbf{postes ouverts} du compte fournisseurs, s'il est lettrable (\emph{Mensuel} →
+\emph{Postes ouverts}, \S\ref{sec:lettrage}), à son grand livre, et dans le journal d'audit, qui garde le lien vers
+la facture annulée. La fiche de ce paiement n'offre ni «~Modifier~» ni «~Supprimer~»~: elle affiche le motif, et la contre-passation reste disponible. Si le paiement lui-même était une erreur, le plus simple est d'\textbf{annuler le
+règlement d'abord}, puis la facture~: le lien avec la facture reste lisible au grand livre.
+
+\textbf{Lettrage.} L'annulation d'une facture payée la \textbf{délettre}, et lettre l'achat avec
+sa contre-passation. Le paiement détaché reste \textbf{ouvert} au compte créanciers~: il se
+lettre à la main avec la ligne qui le solde, à l'écran \emph{Postes ouverts}
+(\S\ref{sec:lettrage}), ou, contre-passé depuis sa fiche d'écriture, il est lettré
+avec sa contre-passation.
+
+Quand l'annulation n'est pas possible, le bouton est remplacé par la raison~: l'exercice de
+l'\textbf{achat} est clôturé (un administrateur doit d'abord rouvrir les exercices clôturés
+jusqu'à celui-ci, en commençant par le plus récent), le \textbf{lettrage} de la facture avec
+son paiement est figé par une période close (un administrateur fait reculer le verrou avant la
+date la plus récente du lettrage et/ou rouvre les exercices clôturés, selon la cause ---
+\S\ref{sec:verrou-periode}), un compte de l'achat
+a été \textbf{archivé} (réactivez-le), l'achat est dans une \textbf{période verrouillée} (sa
+date est au plus tard la borne du verrou, indiquée~: un administrateur fait reculer le verrou
+avant sa date), ou la facture figure dans un \textbf{lot de paiement en cours} (annulez d'abord le
+lot). Une facture annulée ne se \emph{désannule} pas~; si l'annulation était une erreur,
+repassez-la en brouillon (\S\ref{sec:repasser-brouillon}), puis validez-la de nouveau. Depuis
+la version~0.20.0, si une facture équivalente a été saisie entre-temps (le même numéro du
+fournisseur dans la même année, ou la même date et le même montant), le repassage demande une
+confirmation~: la valider de nouveau, sans rien changer, doublerait la dette~; retirez plutôt
+l'une des deux.
+
+\subsection{Paiements par fichier pain.001}
+\label{sec:paiements-fournisseurs}
+
+Pour régler un lot de factures par virement, Kesh génère un fichier de paiement
+ISO 20022 \texttt{pain.001.001.09} (Swiss Payment Standards / SIX), à téléverser
+dans l'e-banking. Le flux est en \textbf{deux temps} :
+
+\begin{enumerate}
+    \item \emph{Quotidien} → \emph{Paiements fournisseurs} : créer un lot en
+    sélectionnant les factures à payer. La sélection les nomme par leurs deux numéros
+    (\emph{FF-2026-001 (ABC-123)}), le détail d'un lot par le numéro interne. Seules les
+    factures \textbf{validées} sont proposées, jamais un brouillon, et \textbf{toutes} le
+    sont, quel que soit leur nombre (depuis la version~0.17.4~; avant, les 200 premières
+    seulement). Puis télécharger le fichier
+    \texttt{pain.001} généré et le déposer dans votre e-banking. Un lot ne dépasse pas
+    500 factures~: au-delà, la création est refusée («~un lot de paiement ne peut pas dépasser
+    500 factures~») --- faites-en plusieurs.
+    \item Une fois le paiement exécuté par la banque, \textbf{confirmer} le lot
+    dans Kesh : les écritures de règlement sont alors passées, et chaque facture
+    payée est \textbf{lettrée} avec son achat, comme un paiement depuis sa fiche
+    (un lot peut aussi être \textbf{annulé} tant qu'il n'est pas confirmé).
+\end{enumerate}
+
+Une facture dont le compte créanciers est le compte lié au compte bancaire du lot
+\textbf{n'entre pas dans le lot}~: elle apparaît parmi les refus, avec son motif, et le fichier
+ne la porte pas. Si le compte bancaire a été relié à ce compte \emph{après} la création du lot,
+la \textbf{confirmation est refusée}, sans rien écrire~; deux issues~: relier de nouveau le compte
+bancaire à son propre compte de banque puis confirmer, ou annuler le lot et régler la facture
+depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est alors la
+première qu'il faut choisir.
+
+\textbf{Réponse perdue.} Si la réponse se perd pendant la
+\textbf{création} d'un lot (coupure, délai dépassé, panne du serveur), le formulaire \textbf{se
+fige}, garde votre saisie et dit que le lot a \textbf{peut-être été créé}~; Kesh relit alors la
+liste des lots, plus bas sur la page. Vérifiez-y si le lot existe (s'il n'y figure pas encore,
+rechargez la page~: la relecture peut précéder de peu l'enregistrement du lot)~: si oui, ne le recréez pas~;
+sinon, \emph{J'ai vérifié, il n'existe pas --- reprendre la saisie} rend la saisie modifiable
+\textbf{sans rien envoyer}, et la création reste votre geste. Un second lot sur les mêmes
+factures ne se crée jamais~: une facture déjà dans un lot créé apparaît parmi les refus
+(«~Factures non incluses~: \dots{} Déjà dans un lot créé~»), et le fichier ne la porte pas.
+
+\textbf{Les montants du fichier.} Chaque montant que le fichier porte est arrondi \textbf{au
+centime, le demi-centime loin de zéro}, comme l'écran des lots~: 10.005 s'écrit 10.01. Le total
+de contrôle du fichier est la \textbf{somme des montants écrits}, et le \textbf{total du lot} que
+l'écran affiche est cette même somme. Un lot créé avant cette règle garde le total
+enregistré à sa création~: s'il porte une facture à plus de deux décimales, l'écran peut le
+montrer à l'écart de celui du fichier, régénéré à chaque téléchargement, d'au plus un
+demi-centime par facture, dans un sens ou dans l'autre. Le règlement du lot, lui, écrit au compte
+de la banque le montant exact de chaque facture, non le montant arrondi du fichier
+(\S\ref{sec:facture-fournisseur-sous-centime}).
+
+Une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales
+entre dans un lot~; le fichier en porte le montant arrondi au centime, selon la même règle, alors
+que le règlement, à la confirmation, s'écrit au montant exact
+(\S\ref{sec:facture-fournisseur-sous-centime}).
+
+\begin{keshwarning}[title=\faExclamationTriangle\ Annuler le règlement d'une facture payée par lot]
+Le règlement d'une facture payée par un lot \textbf{confirmé} peut être annulé --- le cas
+d'usage est le \textbf{rejet} du virement par la banque. Le lot, lui, n'est pas modifié~: il
+reste la trace de l'ordre transmis. La facture redevient \emph{validée}, à payer, et peut repartir dans un
+nouveau lot. Si le compte bancaire du lot a été \textbf{clos} depuis, l'annulation est refusée
+tant qu'il n'est pas rouvert (\S\ref{sec:clore-compte-bancaire}).
+
+\textbf{Si la banque a réellement exécuté l'ordre}, la facture est déjà payée~: un nouveau lot
+la paierait \textbf{deux fois}. Kesh vous le rappelle au moment d'annuler, en nommant le dernier
+lot confirmé qui la contient. Dans ce cas, corrigez par un nouveau règlement direct depuis la
+fiche, jamais par un nouveau lot.
+\end{keshwarning}
+
+\subsection{Documents à traiter}
+\label{sec:import-factures}
+
+Les factures fournisseurs se déposent, en PDF ou en image (PNG, JPEG), dans le dossier
+d'import (voir le manuel administrateur pour sa configuration). \textbf{Tout document y
+entre}, qu'il porte un \textbf{QR-facture} (Swiss QR Code) ou non~: une facture ancienne,
+un reçu, un document scanné sans QR (ou dont la QR-facture n'a pas pu être lue) trouvent
+leur place dans la même liste.
+L'import ne se déclenche pas tout seul~: vous le lancez depuis l'écran décrit ci-dessous.
+
+\emph{Quotidien} → \emph{Documents à traiter}, puis \textbf{« Importer le dossier »}.
+Kesh lit chaque fichier, cherche un QR côté serveur, archive le document et le place dans
+la liste \textbf{« Documents à traiter »}. Le fichier \textbf{quitte le dossier dès
+l'import}~: il est conservé par Kesh, non plus dans le dossier.
+
+\paragraph{Le rapport d'import.} Depuis la version~0.17.6, le rapport commence par un
+résumé (« 2 document(s) importé(s), 1 déjà importé(s). ») puis donne \textbf{une ligne
+par fichier}, dans l'ordre des noms, avec ce qui lui est arrivé~:
+\begin{itemize}
+    \item \textbf{importé}~;
+    \item \textbf{importé sans les données du QR}, avec la mention \emph{aucune QR-facture
+          exploitable} ou \emph{QR illisible} et son motif~;
+    \item \textbf{déjà importé}~: un document au contenu identique est déjà dans Kesh, et
+          le fichier n'est pas importé une seconde fois. La ligne dit où se trouve le
+          document existant~: \emph{en attente dans Documents à traiter} (un lien mène à
+          sa ligne, plus bas sur la page, tant qu'elle y figure~; si vous retirez le
+          document de la liste, la ligne dit \emph{retiré de la liste}, et s'il l'a quittée
+          autrement, \emph{n'est plus dans la liste ci-dessous}, sans lien --- n'actualisez
+          pas la page pour le retrouver, elle effacerait le rapport sans le faire
+          réapparaître~; seule une liste qui n'a pas pu être rechargée invite à
+          actualiser, après avoir noté le rapport), \emph{transformé en facture} (un lien ouvre la
+          facture), \emph{retiré de la liste} ou \emph{déjà traité} (sans lien)~;
+    \item \textbf{refusé}, avec son motif (voir \emph{Ce qui reste refusé}, ci-dessous)~;
+    \item \textbf{non traité}~: le fichier était \emph{en cours d'écriture} --- il reste
+          dans le dossier, relancez l'import une fois la copie terminée --- ou il a
+          \emph{disparu pendant l'import}.
+\end{itemize}
+Un fichier déjà importé ou refusé est \textbf{déplacé dans le sous-dossier
+\texttt{failed/}} du dossier d'import, sous un nom suffixé de huit caractères
+(\texttt{facture\_1a2b3c4d.pdf} pour \texttt{facture.pdf}), pour que deux fichiers
+homonymes ne s'écrasent pas~; sa ligne donne ce nom. Kesh ne vide jamais ce
+sous-dossier~: \textbf{supprimez-y les fichiers à la main} une fois la raison lue. Quand
+la limite de fichiers par import est atteinte, le rapport le dit~: relancez l'import pour
+traiter le reste.
+
+Dès qu'un fichier n'est pas importé (déjà importé, refusé ou non traité), ou que la
+limite est atteinte, une \textbf{notification d'avertissement} le signale, et le cadre du
+rapport est bordé d'orange~; sinon, si des documents ont été importés, une notification
+confirme leur nombre (un import qui ne trouve aucun fichier n'en affiche pas). \textbf{Le rapport n'est pas
+conservé}~: il disparaît en quittant la page, notez ce qui doit l'être avant.
+
+Chaque ligne de la liste porte le nom du fichier, sa date d'import et un badge~:
+\begin{itemize}
+    \item \textbf{QR-facture}, avec le créancier, le montant et la référence lus dans le QR~;
+    \item \textbf{Aucune QR-facture exploitable}~: Kesh n'a lu aucune QR-facture exploitable
+          sur le document --- il ne porte aucun QR, ou un autre QR qu'une QR-facture, ou son
+          QR n'a pas pu être lu (un scan de mauvaise qualité peut échapper à la lecture), ou
+          il n'a pas pu être exploité (illisible, montant hors des limites admises, valeur
+          trop longue). Le document est alors accepté \textbf{sans les données du QR}~: en créant la
+          facture, vous saisissez vous-même l'IBAN et la référence, et son montant est
+          celui des lignes que vous saisissez.
+          Depuis la version 0.17.1, Kesh lit aussi les QR-factures dont les lignes sont
+          séparées par un retour chariot suivi d'un saut de ligne (CR+LF), une forme que la
+          norme admet et que certains émetteurs emploient~; une telle QR-facture entrait
+          jusque-là avec cette mention. Un document entré avant la 0.17.1 avec « Aucune
+          QR-facture exploitable » alors que sa section de paiement porte un QR se fait
+          relire par le geste décrit plus bas (\emph{Faire relire le QR d'un document}).
+\end{itemize}
+
+Quatre gestes par document~:
+\begin{description}
+    \item[Aperçu] affiche le document sous sa ligne --- l'image, ou le PDF dans la
+          visionneuse du navigateur. Un document dont le fichier n'a pas été restauré
+          (sauvegarde, voir plus bas) l'est dit.
+    \item[Télécharger] enregistre le fichier sous son nom d'origine --- utile pour une
+          image, qui ne s'enregistre pas depuis l'aperçu.
+    \item[Créer une facture] ouvre la page de saisie \textbf{à côté du document}~: l'aperçu
+          à gauche, le formulaire à droite (l'un sous l'autre sur un écran étroit). Le
+          document reste sous vos yeux pendant toute la saisie. Voir ci-dessous.
+    \item[Retirer de la liste] pour un document qui n'est pas une facture, ou un doublon.
+          Kesh demande confirmation~; le fichier reste conservé, et le déposer de nouveau
+          le fait revenir dans la liste~; s'il n'avait aucune QR-facture exploitable, Kesh
+          le relit alors. Pour le redéposer, \emph{Téléchargez}-le d'abord~: une fois retiré,
+          il ne se télécharge plus depuis la liste. Un fichier redéposé \emph{sans} l'avoir
+          retiré est refusé comme doublon, sans être relu.
+\end{description}
+Le document d'une facture créée reste consultable depuis la fiche de la facture et depuis
+ses écritures (voir \emph{Le document d'une facture}, plus bas).
+
+\paragraph{Faire relire le QR d'un document.} Depuis la version 0.17.0, quand aucune page
+d'un PDF ne livre de QR-facture à un premier rendu à 72~dpi, Kesh rend ses pages une seconde
+fois, à environ 170~dpi pour une page A4. Sur des scans de test, ce second rendu lit des
+QR-factures que le premier manquait~; une pièce réelle peut encore y échapper. Un document entré plus tôt avec « Aucune QR-facture exploitable »
+n'est \textbf{pas} relu de lui-même. Pour le faire relire~: \emph{Télécharger}, puis
+\emph{Retirer de la liste}, déposer le fichier téléchargé dans le dossier d'import, et
+\emph{Importer le dossier}~: le document revient dans la liste, avec les données du QR s'il
+est lu, sans doublon. Le même geste vaut après que l'administrateur a relevé la borne de
+pages ou installé la bibliothèque PDF. Un document dont la QR-facture a été lue n'est jamais
+relu, ni un document \textbf{tant qu'il est joint à une facture}. Si le QR reste illisible
+--- un scan à basse résolution ou très flou peut y échapper ---, l'IBAN, la référence et le
+montant se saisissent à la main.
+
+\paragraph{Un import long.} Les documents scannés sans QR-facture lisible demandent plus de
+temps~: Kesh rend leurs pages deux fois. Déposez-les \textbf{par petits lots}. L'écran attend
+la réponse de l'import jusqu'à cinq minutes, \textbf{mais un proxy inversé peut couper plus
+tôt} (sur un NAS Synology, le délai du portail de DSM n'est pas documenté). L'écran affiche
+alors, selon le cas~:
+\begin{itemize}
+    \item « Le serveur ne répond pas. Réessayez ultérieurement. » quand l'écran abandonne
+          lui-même, au bout de cinq minutes~;
+    \item « Erreur serveur (504) » quand un proxy coupe et répond par une page d'erreur~;
+    \item « Impossible de contacter le serveur. Vérifiez votre connexion. » quand la
+          connexion est fermée sans réponse.
+\end{itemize}
+L'import s'arrête alors au fichier en cours. Dans chacun de ces cas, attendez un moment,
+rechargez la page --- en cas d'erreur, la liste n'est pas rechargée --- puis relancez
+\emph{Importer le dossier}~: les documents déjà traités sont dans la liste, les autres sont
+restés dans le dossier et sont repris. Le fichier en cours au moment de la coupure peut
+revenir en échec comme doublon~: il est déjà dans la liste.
+
+\paragraph{Créer la facture d'un document.} Le formulaire est celui de la saisie
+(\S\ref{sec:saisie-facture-fournisseur}) --- il enregistre un \textbf{brouillon}, à valider
+ensuite depuis sa fiche (\S\ref{sec:brouillon-fournisseur}) ---, et la \textbf{date de la
+facture} est proposée au jour même, \textbf{marquée «~à vérifier~»} jusqu'à ce que vous la
+modifiiez ou la confirmiez~: corrigez-la selon la date imprimée sur le document. L'échéance suit
+la date, plus le délai de paiement du fournisseur, tant que vous ne l'avez pas saisie. Deux différences encore~:
+\begin{itemize}
+    \item \textbf{Document avec QR-facture}~: l'IBAN (ou le QR-IBAN), la référence et le
+          montant du QR sont affichés \textbf{en lecture seule} --- ils viennent du
+          document et ne se modifient pas, à la création comme à l'édition du brouillon
+          (\S\ref{sec:brouillon-fournisseur}). Kesh compare en direct le total TTC des lignes
+          au montant du QR, signale un écart, et refuse l'enregistrement tant que le total
+          ne \textbf{correspond pas exactement}. Le scan d'image n'est pas proposé.
+    \item \textbf{Document sans QR}~: tout se saisit, IBAN, référence et montant attendu
+          compris, et se contrôle comme une saisie ordinaire~; la facture est en CHF.
+\end{itemize}
+Pour un document avec QR, Kesh \textbf{propose} jusqu'à trois fournisseurs~: d'abord ceux
+dont une facture passée porte le même IBAN (« même IBAN »), puis ceux dont le nom est
+proche de celui du créancier (« nom proche » --- formes juridiques comme SA, Sàrl, GmbH et
+accents ignorés, « Müller » rapproché de « Mueller »). \textbf{Aucun n'est choisi d'office}~:
+cliquez \emph{Retenir} sur le bon, choisissez-en un autre dans la liste, ou créez-le par
+\emph{Nouveau fournisseur} (le nom et, pour une adresse structurée du QR, l'adresse sont
+pré-remplis). Sans QR, rien n'est proposé. Depuis la version~0.20.0, si la réponse se perd
+pendant l'enregistrement, Kesh relit le document~: s'il a été enregistré, l'écran le dit ---
+«~Cette pièce a déjà été enregistrée comme facture. Ouvrez-la pour vérifier qu'elle correspond à
+votre saisie.~» ---, avec un lien vers la facture, qui s'ouvre dans un nouvel onglet, et le
+formulaire reste figé~; s'il est encore à traiter, «~Aucune facture n'est enregistrée pour
+l'instant~: vous pouvez réessayer.~»~; s'il a été retiré de la liste entre-temps, l'écran le dit
+(«~Ce document a déjà été traité ou retiré de la liste.~»)~; si la relecture échoue, ou si le
+document est enregistré sans qu'une facture soit citée, l'avis de la saisie (vérifier, puis
+reprendre la saisie).
+
+\begin{keshwarning}
+\textbf{Une proposition n'est qu'une proposition.} Son absence ne prouve pas que le
+fournisseur n'existe pas (« Muller », sans tréma ni \emph{e}, n'est pas rapproché de
+« Müller »~; les mots de moins de trois lettres ne sont pas cherchés~; la recherche ne lit
+qu'une vingtaine de contacts)~; et sa présence ne prouve pas que c'est le bon --- deux
+sociétés d'un même groupe aux noms presque identiques sont toutes deux proposées.
+Vérifiez avant de retenir.
+\end{keshwarning}
+
+À l'enregistrement, le document quitte la liste et l'écran ouvre la fiche du brouillon
+créé (« Brouillon enregistré. »). Un refus --- une ligne qui n'est pas au centime
+(\S\ref{sec:saisie-facture-fournisseur}), total différent du QR, coordonnée de paiement
+invalide (sous le champ concerné), échéance antérieure à la date, doublon
+(\S\ref{sec:doublons-fournisseur}) --- s'affiche sans perdre la saisie, et le document reste
+dans la liste. Un document qu'une autre personne a enregistré pendant votre saisie mène à
+«~Cette pièce a déjà été enregistrée comme facture~», avec le lien vers elle, depuis la
+version~0.20.0. Ce qu'exige l'écriture d'achat --- compte créanciers ou TVA récupérable imputable,
+exercice ouvert (\S\ref{sec:saisie-facture-fournisseur}) --- se vérifie à la
+\textbf{validation}, depuis la version~0.17.0. Un lien vers un document qui n'est plus à traiter affiche « Ce document n'est plus à
+traiter. » et renvoie à la liste.
+
+\paragraph{Ce qui reste refusé.} Un fichier qui n'est ni un PDF ni une image PNG ou JPEG
+(ou dont le contenu ne correspond pas à l'extension), une image illisible, un fichier trop
+volumineux, un lien symbolique, un fichier déjà importé ou illisible~: il est déplacé dans
+le sous-dossier \texttt{failed/} du dossier d'import, sous un nom suffixé de huit
+caractères, et sa ligne du rapport en donne la raison et ce nom (\emph{Le rapport
+d'import}, ci-dessus). Le sous-dossier se vide à la main.
+Une image que Kesh ne sait pas décoder est refusée comme \emph{type non pris en charge},
+même si votre navigateur l'affiche~: c'est le cas d'une image de plus de 10\,000 pixels
+de côté, et de certaines variantes peu courantes du format JPEG. Convertissez-la (PNG,
+ou JPEG ordinaire), ou déposez-la en PDF.
+
+\paragraph{Le document d'une facture.} La fiche d'une facture fournisseur dit si elle a un
+document~:
+\begin{itemize}
+    \item \textbf{avec un document}, elle porte son nom et trois boutons~: \emph{Voir le
+          document} (l'aperçu, sous les boutons), \emph{Télécharger}, et \emph{Détacher le
+          document}~;
+    \item \textbf{sans document} --- une facture saisie sans pièce, ou dont la pièce est
+          arrivée plus tard ---, elle propose \emph{Joindre un document}.
+\end{itemize}
+Le document se lit par \textbf{tout utilisateur}, le rôle \emph{Consultation} compris~:
+celui qui lit les livres voit la pièce. Joindre et détacher sont réservés aux rôles qui
+écrivent.
+
+\emph{Joindre un document} ouvre la liste des documents à traiter~: nom, date d'import,
+badge, et, pour un document avec QR, le \textbf{montant du QR à côté du total de la
+facture}. \emph{Aperçu} affiche le document choisi~; \emph{Joindre} demande confirmation,
+puis le document quitte la liste et la fiche le montre. Kesh \textbf{ne compare pas} les
+montants et ne modifie rien de la facture~: c'est à vous de voir que la pièce est la
+bonne --- et un document joint après coup n'impose rien à la facture, même repassée en
+brouillon puis modifiée (\S\ref{sec:brouillon-fournisseur}). Tout statut de facture est accepté --- brouillon,
+validée, payée ou annulée. Une facture n'a
+qu'un document~; si la liste est vide, déposez la pièce dans le dossier d'import puis
+importez-la.
+
+\emph{Détacher le document} (après confirmation) le remet dans « Documents à traiter »,
+avec les données de son QR~; la facture, ses lignes et ses écritures ne changent pas, et
+aucun fichier n'est supprimé. C'est le geste qui corrige une pièce jointe par erreur~:
+détachez-la, puis joignez la bonne.
+
+\begin{keshwarning}
+\textbf{Un document détaché redevient un document à traiter, avec QR compris}~: on peut en
+\emph{créer une facture} de nouveau, et la première facture n'est ni annulée ni modifiée.
+Depuis la version~0.20.0, une facture identique à la première --- même fournisseur et même
+numéro dans la même année, ou même date et même montant sans numéro --- est refusée comme
+doublon (\S\ref{sec:doublons-fournisseur})~; une saisie modifiée, ou confirmée, passe. Si c'est la facture elle-même qui est fausse~: un brouillon se
+\textbf{supprime} (administrateur) --- son document redevient «~à traiter~» ---~; une facture
+validée --- ou annulée, saisie par erreur, avec une confirmation si une facture équivalente est
+active --- se repasse en brouillon puis se supprime, ou se corrige
+(\S\ref{sec:repasser-brouillon})~; une facture qui n'était pas due s'annule. Puis traitez le
+document.
+\end{keshwarning}
+
+Le détail d'une \textbf{écriture} d'achat ou de règlement d'une facture fournisseur qui a un
+document montre « Facture fournisseur \emph{numéro interne} », lien vers la fiche, et \emph{Voir le
+document}. Un règlement annulé n'est plus rattaché à la facture, pas plus que celui d'une
+facture payée puis annulée~: son écriture ne montre plus le document. L'écriture d'achat
+d'une facture annulée, elle, le montre toujours.
+
+\begin{keshnote}
+Seules les factures en \textbf{CHF} sont acceptées à la création de la facture d'un
+document avec QR dans cette version~: un QR en euros se retire de la liste, ou bien vous
+créez la facture sans document (en CHF) puis vous lui joignez le document. Tout document
+déposé est conservé et compte dans la préparation de clôture (\S\ref{sec:preparer-cloture})
+tant qu'aucune facture n'en est créée et qu'il n'est pas retiré de la liste.
+\end{keshnote}
+
+\begin{keshwarning}
+\textbf{Depuis la version 0.15.0, la sauvegarde \texttt{.keshbackup} emporte les
+documents}~: leur fichier voyage avec la sauvegarde et revient à la restauration
+(\href{https://github.com/guycorbaz/kesh/issues/503}{\#503}). Une sauvegarde faite
+\textbf{avant} la 0.15.0 n'en contient que la trace, pas le fichier : restaurée par une
+0.15.x sur une autre machine, un document dont le fichier manque répond « Le document n'a
+pas été restauré » ; la 0.16.0, elle, ne l'importe plus (le manuel administrateur dit
+pourquoi). Avec une telle sauvegarde, ou une sauvegarde de la base par un dump, le
+dossier des documents (\texttt{KESH\_DOCUMENTS\_DIR}) se sauvegarde à part, comme le décrit
+le manuel administrateur.
+\end{keshwarning}
+

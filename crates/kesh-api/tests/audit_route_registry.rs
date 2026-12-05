@@ -1343,7 +1343,8 @@ fn le_manuel_dit_le_compte_du_registre() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../docs/manual/fr/admin-manual.tex"
     );
-    let source = std::fs::read_to_string(chemin).expect("manuel d'administration");
+    // Le manuel est coupé en chapitres (story 77-0) : il se lit assemblé.
+    let source = manuel::texte_manuel_assemble(std::path::Path::new(chemin));
     let texte = manuel::normaliser(&source);
 
     let phrase = regex::Regex::new(r"(\d+) des (\d+) routes à verbe mutant").unwrap();

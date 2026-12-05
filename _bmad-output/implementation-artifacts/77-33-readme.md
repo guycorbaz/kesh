@@ -93,7 +93,7 @@ toutes les captures : il sort du cadre** (D4).
   les numéros de ligne de ce paragraphe disparaissent) — l'image `gcorbaz/kesh`, `docker-compose.yml`
   et `.env.example` téléchargés au tag `v\keshVersion`, le secret et les deux mots de passe MariaDB à remplir,
   `docker compose up -d`, contrôle par `/health`. Synology, Caddy et Traefik sont des variantes du même chemin.
-- **Écart E1 — aucune installation sans Docker n'est décrite.** « Logiciels requis » (l. 135-143) pose Docker et
+- **Écart E1 — aucune installation sans Docker n'est décrite.** « Logiciels requis » (`chapitres/administration/prerequis-systeme.tex` l. 17-25) pose Docker et
   Compose comme requis. Le seul « hors Docker » est le `cargo run` du développeur. Un renvoi
   « installation directe : voir le manuel » renverrait à rien. Pourtant l'installation depuis les sources est possible :
   le binaire sert `frontend/build` par `static_dir` (`lib.rs` l. 290-303, `Dockerfile` l. 49-50). Q2 (b), issue (c).
@@ -101,7 +101,7 @@ toutes les captures : il sort du cadre** (D4).
   **Décision de Guy (PL9) : il reste ainsi** ; le README conseille de fixer la version (D5). Le manuel ne dit nulle
   part de le faire : il dit « remplacez le tag dans l'adresse », ce qui change le fichier téléchargé, non l'image
   (M2 de la P2) ; une issue l'écrit au manuel d'administration.
-- **Écart E3** : « Système d'exploitation » (l. 122-133) dit macOS « officiellement supporté », puis réserve la
+- **Écart E3** : « Système d'exploitation » (`chapitres/administration/prerequis-systeme.tex` l. 4-15) dit macOS « officiellement supporté », puis réserve la
   production à Linux. **Fait l'objet d'une issue** (PL10).
 
 ### Gardes qui lisent le README (`crates/kesh-api/tests/textes_coherents.rs`)
@@ -462,7 +462,7 @@ périmètre, sans effet ici).
       recadrage, compression, mesures, revue visuelle (D9).
 - [x] **Tâche 3 — README** (AC 1, 2, 3, 7) : et le relevé phrase par phrase, avec ses preuves.
 - [x] **Tâche 4 — `CLAUDE.md` et sites voisins** (AC 6), dont `docs/guide-developpeur.md`.
-- [x] **Tâche 5 — Mutations et gate** (AC 9, 10). Gate complet Rust à l'orchestrateur, sur le serveur d'exécution ; mutation G29 reportée à l'ordre d'entrée avec la 77-0.
+- [x] **Tâche 5 — Mutations et gate** (AC 9, 10). Gate complet Rust à l'orchestrateur, sur le serveur d'exécution ; mutation G29 jouée à la reprise de `main` après la 77-0 (Change Log).
 - [x] **Tâche « manuel »** : les règles visibles que le README énonce (refus, bornes, droits) figurent au manuel ; le
       relevé de l'AC 7 le vérifie. Le geste de fixer la version de l'image n'y figure pas encore : issue M2.
 
@@ -493,7 +493,7 @@ périmètre, sans effet ici).
 - [Source : `crates/kesh-api/tests/textes_coherents.rs` — G2 (l. 159), G4 (l. 194), G4-ter (l. 606), G5 (l. 663),
   G7 (l. 731), G18 (l. 1427-1690), G19 (l. 1836), G25 (l. 2749-3290), G26 (l. 3377)]
 - [Source : `docs/manual/guide-de-redaction.md` §§ 2, 13, 14, 15]
-- [Source : `docs/manual/fr/admin-manual.tex` § Prérequis système (l. 120-145), § Installation (l. 221-322)]
+- [Source : `docs/manual/fr/admin-manual.tex` § Prérequis système (`chapitres/administration/prerequis-systeme.tex` l. 2-27), § Installation (`chapitres/administration/installation.tex` l. 2-103) — chapitres de `docs/manual/chapitres.txt` depuis la 77-0]
 - [Source : `kesh-gate-logs/ux-audit/index.md`, `ux-audit/outil/`]
 - [Source : fiche 77-32 (vitrine), branche `story/77-32-vitrine`]
 
@@ -539,6 +539,15 @@ Réponses **provisoires de l'orchestrateur** (PL10), à confirmer par Guy au mat
 - 2026-12-05 : passe ciblée P5 (Haiku, diff de `7ec009378`) 0/0/0/4, LOW de texte corrigés par l'orchestrateur et vérifiés par grep (cadre « défini ci-dessous », écritures au lieu de factures, mutations de G30 isolées et complétées : dossier absent, `IHDR`). **Validation terminée**, statut `ready-for-dev`. Tendance : P1 Opus 0/1/7/12, P2 Sonnet 0/1/6/7, P3 Opus 0/0/5/7, P4 Sonnet 0/0/0/6, P5 ciblée Haiku 0/0/0/4. Deux recyclages (données réelles), résolus par la variante simple PL14 approuvée par le Project Lead.
 - 2026-12-05 : développement (Opus 5.5, `bmad-dev-story`) : trois captures, README réécrit, G30 et gardes adaptées, `CLAUDE.md` et sites voisins (D8), seize mutations rouges puis vertes ; gate ciblé `binary(textes_coherents)` vert (42), `fmt` et `clippy -p kesh-api` verts ; gate complet Rust à l'orchestrateur. Statut `review`.
 - 2026-12-05 : revue de code — P1 (Sonnet) 0/0/2/5, remédiée par l'orchestrateur (langues nuancées, adresse et piège HTTP, version de l'image avant le démarrage, MariaDB à décommenter, URL d'installation aux rappels, G30 voit « Roadmap ») ; P2 ciblée (Haiku) 0/0/2/2, remédiée (« non relues » comme le manuel, réglage `KESH_COOKIE_SECURE` et bonne section, `\b` dans G30) ; P3 ciblée (Sonnet) 0/0/0/1, LOW de texte corrigé et vérifié par grep (« reverse proxy », terme du manuel). **Boucle de revue close.** README approuvé par le Project Lead sur aperçu.
+- 2026-12-05 : reprise de `main` après la 77-0 (`a3edf190c`, merge sans rebase), conflits résolus en gardant les deux
+  intentions : tableau d'en-tête de `textes_coherents.rs` (G29 puis G30) et corps (bloc G30 puis bloc G29) ;
+  `docs/manual/README.md`, `docs/guide-developpeur.md` et `sprint-status.yaml` fusionnés sans conflit. Décision L2 :
+  justification de `CLAUDE.md` dans `G29_LECTEURS_AUTORISES` réécrite (la 77-33 le modifie). Numéros de ligne de
+  `admin-manual.tex` et `user-manual.tex` cités par la fiche reportés sur les fichiers de chapitre
+  (`docs/manual/chapitres.txt`). Gate ciblé `binary(textes_coherents)` vert (44/44), `fmt` vert ; gate complet au push
+  à l'orchestrateur. Mutation G29 jouée (AC 9) : les trois lignes de lien de manuel retirées du README rougissent
+  G29 (f) (« README.md : dans la liste fermée des lecteurs, mais … ne nommant plus aucun chemin de manuel ») ; un simple
+  changement du préfixe `docs/manual/fr/` ne suffit pas, le jeton `user-manual` restant. README restauré et touché, G29 vert.
 
 ## Dev Agent Record
 
@@ -574,7 +583,7 @@ Journaux sous `kesh-gate-logs/e77/77-33/` (hors dépôt) : `gate-rouge-avant-rea
 | AC | Preuve |
 |---|---|
 | 1 | `README.md` (267 lignes) : ouverture l. 12-15, capture de l'accueil l. 17-19, « Ce que fait Kesh » l. 35-79 (six groupes de trois ou quatre puces d'une ligne, plus long : 18 mots ; aucun `#N`, aucune version de Kesh), « En images » l. 81-91, « Installer Kesh » l. 93-120, « Documentation » l. 122-127 (deux manuels, guide de l'API, guide du développeur ; ni brochure ni `getting-started.md`), parties techniques l. 129-267 sans numéro de story, d'epic ni de version de Kesh (`grep -nE 'Story|story [0-9]|Epic|v0\.[0-9]' README.md` ne rend que les URL `raw…/v0.24.0/…` de l. 101-102). Plus de « Feuille de route » (G30 d, mutation M09). « QR Bill » : `grep -c 'QR Bill' README.md` = 0. |
-| 2 | « Installer Kesh » suit D5 et le § « Méthode recommandée : Docker Compose » (`admin-manual.tex` l. 223-322) : téléchargement au tag (l. 239-256 du manuel), `KESH_JWT_SECRET` et les deux mots de passe MariaDB par `openssl rand -hex 32` (l. 260-266), `docker compose up -d` (l. 300), `/setup` (`frontend/src/routes/setup` ; admin l. 271, « sans elles, l'administrateur se crée à l'écran /setup »). Phrase de l'image épinglée l. 115-116 ; renvoi au manuel l. 118 ; installation depuis les sources l. 120. Constats E1, E3, M2 et L3 : **issues à ouvrir par l'orchestrateur** (ci-dessous). |
+| 2 | « Installer Kesh » suit D5 et le § « Méthode recommandée : Docker Compose » (`chapitres/administration/installation.tex` l. 4-103) : téléchargement au tag (l. 20-37 du chapitre), `KESH_JWT_SECRET` et les deux mots de passe MariaDB par `openssl rand -hex 32` (l. 41-47), `docker compose up -d` (l. 81), `/setup` (`frontend/src/routes/setup` ; `chapitres/administration/installation.tex` l. 52, « sans elles, l'administrateur se crée à l'écran /setup »). Phrase de l'image épinglée l. 115-116 ; renvoi au manuel l. 118 ; installation depuis les sources l. 120. Constats E1, E3, M2 et L3 : **issues à ouvrir par l'orchestrateur** (ci-dessous). |
 | 3 | `grep -nE 'brochure|releases/download' README.md` : vide. La ligne pour la 77-32 et la dépendance de PL14 sont à D6 (inchangé). |
 | 4 | Trois PNG dans `website/img/vitrine/` (mesures ci-dessous), recadrés sans menu, bandeau, en-tête ni pied de page, pris sur la même instance ; recette ci-dessous. |
 | 5 | Revue visuelle à pleine taille ci-dessous. |
@@ -648,7 +657,7 @@ Mots comptés à la main, aidé d'un script (code compté pour un mot) : plus lo
 | 41 | échéances et rappels | `"/api/v1/invoices/{id}/reminders"` lib.rs l. 1349, `"/api/v1/dunning/reminders"` ; route `/invoices/due-dates` |
 | 42 | avoir qui passe son écriture | `"/api/v1/credit-notes"` lib.rs l. 773 ; user § Facturation (avoir, contre-passation) |
 | 46 | factures reçues, compte de charge et TVA | `"/api/v1/supplier-invoices"` lib.rs l. 778 (lignes `expenseAccountId`, `vatRate`) ; user § Factures fournisseurs et paiements |
-| 47 | documents PDF ou image, QR-facture lue quand il y en a une | `"/api/v1/inbox-import"` lib.rs l. 816 ; `crates/kesh-api/src/qr_decode.rs` ; user `sec:import-factures` (l. 3605-3618) |
+| 47 | documents PDF ou image, QR-facture lue quand il y en a une | `"/api/v1/inbox-import"` lib.rs l. 816 ; `crates/kesh-api/src/qr_decode.rs` ; user `sec:import-factures` (`chapitres/utilisateur/factures-fournisseurs-et-paiements.tex` l. 688-701) |
 | 48 | fichier pain.001 importé dans l'e-banking | `"/api/v1/payment-batches/{id}/pain001"` lib.rs l. 1402 ; `crates/kesh-payment` (`pain.001.001.09`) ; user `sec:factures-fournisseurs` |
 | 52 | relevés CAMT.053 ou CSV | `crates/kesh-import` ; lib.rs l. 1001 ; user `sec:import-bancaire` ; G20 |
 | 53 | rapprochements proposés, acceptés ou refusés un à un | `"/api/v1/reconciliation/proposals"` lib.rs l. 1107, `/accept`, `/reject` ; user `sec:reconciliation` |
@@ -660,23 +669,23 @@ Mots comptés à la main, aidé d'un script (code compté pour un mot) : plus lo
 | 65 | tableau de bord : revenus, dépenses, principaux postes | capture ; `homepage-summary` ; user § Tableau de bord |
 | 66 | bilan, résultat, balance, journaux, grand livre en PDF ou CSV | `crates/kesh-api/src/routes/reports.rs` `validate_format` l. 273-281 (pdf, csv), appelé par `export_balance_sheet` l. 509, `export_income_statement` l. 648, `export_trial_balance` l. 904, `export_journal_report` l. 962, `export_general_ledger` l. 419 |
 | 67 | balance âgée par ancienneté | `crates/kesh-report/src/aged_receivables.rs` l. 1-7 (non échu, 1-30, 31-60, 61-90, 90+ jours) ; export CSV seul (`validate_aged_export_format`), d'où la phrase sans « PDF » |
-| 68 | clôture = verrou ; soldes reportés seuls | `"/api/v1/fiscal-years/{id}/close"` lib.rs l. 969 ; user l. 1277 (« La clôture est un simple verrou… report à-nouveau automatique ») |
+| 68 | clôture = verrou ; soldes reportés seuls | `"/api/v1/fiscal-years/{id}/close"` lib.rs l. 969 ; user `chapitres/utilisateur/exercices-comptables.tex` l. 67 (« La clôture est un simple verrou… report à-nouveau automatique ») |
 | 72 | installé avec Docker sur votre serveur, livres enregistrés | `docker-compose.yml` (image `gcorbaz/kesh`, MariaDB) ; admin § Méthode recommandée |
-| 73 | `.keshbackup` ; une sauvegarde chaque jour par défaut | `"/api/v1/admin/full-export"` lib.rs l. 400 ; `"/api/v1/admin/backup-schedule"` lib.rs l. 415 ; admin l. 1835 (« chaque jour, par défaut ») |
+| 73 | `.keshbackup` ; une sauvegarde chaque jour par défaut | `"/api/v1/admin/full-export"` lib.rs l. 400 ; `"/api/v1/admin/backup-schedule"` lib.rs l. 415 ; admin `chapitres/administration/sauvegarde-et-restauration.tex` l. 18 (« chaque jour, par défaut ») |
 | 74 | API, clés lecture seule ou lecture et écriture | `crates/kesh-db/src/entities/api_key.rs` l. 21-42 (`read`, `read-write`) ; `"/api/v1/settings/api-keys"` ; `docs/api-external.md` |
-| 75 | serveur MCP : un agent lit, sans rien écrire | admin `sec:mcp` l. 3864 (« en lecture seule des livres — aucun outil n'écrit dans les livres ») |
+| 75 | serveur MCP : un agent lit, sans rien écrire | admin `sec:mcp` (`chapitres/administration/le-serveur-mcp.tex` l. 4) (« en lecture seule des livres — aucun outil n'écrit dans les livres ») |
 | 77 | trois rôles | `crates/kesh-db/src/entities/user.rs` l. 20-26 (Admin, Comptable, Consultation) ; libellé « Administrateur » du catalogue |
 | 78 | quatre langues, une par installation | `crates/kesh-i18n/locales/{fr,de,it,en}-CH` ; `crates/kesh-api/src/config.rs` l. 883 (`KESH_LANG`) ; le sélecteur de langue n'est pas promis (#710) |
 | 79 | manuels en français | `docs/manual/fr/` seuls rédigés ; `docs/manual/de|it/README.md` (« à compléter ») |
 | 85, 89 | légendes du bilan et du plan comptable | captures ; `/reports` onglet « Bilan » ; plan PME (`crates/kesh-seed/src/lib.rs` l. 255, `OrgType::Pme`) |
 | 91 | installation de démonstration, données inventées | recette ci-dessus (démo `kesh-seed`, écritures inventées) |
-| 95 | Docker, `docker compose`, image `gcorbaz/kesh` | `docker-compose.yml` l. 46 ; admin l. 225 (« Kesh est livré sous forme d'image Docker ») |
-| 97-102 | téléchargement au tag | admin l. 239-256 ; URL tenues par G19 |
-| 105-106 | secret et deux mots de passe, `openssl rand -hex 32` | admin l. 260-266 ; `.env.example` |
-| 107-111 | `docker compose up -d` | admin l. 298-301 |
-| 113 | `/setup` crée l'administrateur | `frontend/src/routes/setup` ; admin l. 271 (« sans elles, l'administrateur se crée à l'écran /setup ») |
-| 115-116 | fixer `gcorbaz/kesh:X.Y.Z`, sans `v` ; choisir le moment, sauvegarde avant | `docker-compose.yml` l. 46 (`latest`) ; admin l. 2820 (« image `gcorbaz/kesh:X.Y.Z` … poussées ») ; admin `sec:sauvegarde-avant-maj` ; le manuel ne dit pas de fixer le tag : issue M2 |
-| 118 | le manuel donne le détail (HTTPS, NAS, sauvegardes, mises à jour) | admin `sec:reverse-proxy`, Synology (l. 2325), § Sauvegarde et restauration, `sec:mise-a-jour` |
+| 95 | Docker, `docker compose`, image `gcorbaz/kesh` | `docker-compose.yml` l. 46 ; admin `chapitres/administration/installation.tex` l. 6 (« Kesh est livré sous forme d'image Docker ») |
+| 97-102 | téléchargement au tag | admin `chapitres/administration/installation.tex` l. 20-37 ; URL tenues par G19 |
+| 105-106 | secret et deux mots de passe, `openssl rand -hex 32` | admin `chapitres/administration/installation.tex` l. 41-47 ; `.env.example` |
+| 107-111 | `docker compose up -d` | admin `chapitres/administration/installation.tex` l. 79-82 |
+| 113 | `/setup` crée l'administrateur | `frontend/src/routes/setup` ; admin `chapitres/administration/installation.tex` l. 52 (« sans elles, l'administrateur se crée à l'écran /setup ») |
+| 115-116 | fixer `gcorbaz/kesh:X.Y.Z`, sans `v` ; choisir le moment, sauvegarde avant | `docker-compose.yml` l. 46 (`latest`) ; admin `chapitres/administration/mise-a-jour-de-kesh.tex` l. 11 (« image `gcorbaz/kesh:X.Y.Z` … poussées ») ; admin `sec:sauvegarde-avant-maj` ; le manuel ne dit pas de fixer le tag : issue M2 |
+| 118 | le manuel donne le détail (HTTPS, NAS, sauvegardes, mises à jour) | admin `sec:reverse-proxy`, Synology (`chapitres/administration/sauvegarde-et-restauration.tex` l. 508), § Sauvegarde et restauration, `sec:mise-a-jour` |
 | 120 | installation directe possible depuis les sources, non documentée | `crates/kesh-api/src/lib.rs` l. 290-303 (`static_dir`), `Dockerfile` l. 49-50 ; écart E1 (issue) |
 | 124-127 | liens de documentation | fichiers présents : `docs/manual/fr/user-manual.pdf`, `admin-manual.pdf`, `docs/api-external.md`, `docs/guide-developpeur.md` |
 | 131-135 | pile technique | `rust-toolchain.toml`, `Cargo.toml` (édition 2024), `frontend/package.json` ; MariaDB 10.7 minimum pour `NATURAL_SORT_KEY` (ancien README, story 33-1b) |
@@ -688,7 +697,7 @@ Mots comptés à la main, aidé d'un script (code compté pour un mot) : plus lo
 | 259-267 | contribuer, licence | `docs/guide-developpeur.md` ; `LICENSE` |
 
 **Tâche « manuel »** : le README n'énonce aucun refus ni aucune borne. Les deux règles qu'il pose sont au manuel :
-la sauvegarde avant mise à jour (admin `sec:sauvegarde-avant-maj`), les rôles (admin l. 1791-1796, tableau des rôles). Le geste de fixer la version de l'image n'y figure pas encore : issue M2.
+la sauvegarde avant mise à jour (admin `sec:sauvegarde-avant-maj`), les rôles (admin `chapitres/administration/premier-demarrage.tex` l. 516-521, tableau des rôles). Le geste de fixer la version de l'image n'y figure pas encore : issue M2.
 
 #### Mutations (AC 9) — `kesh-gate-logs/e77/77-33/mutations/journal.md`
 
