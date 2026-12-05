@@ -119,7 +119,8 @@ effet si systemd utilisateur est absent) ; `scripts/test-fast.sh` le fait seul.
   de fermeture** (`closes`, `fixes`, `resolves`) dans un message de commit : il ne s'écrit que dans le corps de la **PR**,
   que le dépôt fusionne en squash.
 - **PR** : gabarit `.github/PULL_REQUEST_TEMPLATE.md` ; la CI exécute quatre jobs (backend, frontend, image Docker, smoke
-  E2E), tous requis pour la fusion. Une PR qui ne touche que `_bmad-output/` les saute.
+  E2E), tous requis pour la fusion. Une PR qui ne touche que `_bmad-output/` les saute. Le job `audit` (avis de
+  sécurité des dépendances, `docs/ci.md`) tourne en plus, sur toute PR.
 - **Documentation dans la même PR que le code** : un comportement visible qui change met à jour le manuel concerné
   (le fichier du chapitre, `docs/manual/fr/chapitres/<manuel>/<nom>.tex`, PDF régénéré à la release), les **quatre locales** (`crates/kesh-i18n/locales/*/messages.ftl`),
   et la note de version au CHANGELOG à la release.
