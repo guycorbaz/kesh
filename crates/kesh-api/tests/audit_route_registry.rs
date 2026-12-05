@@ -820,6 +820,9 @@ const TEST_ENDPOINT_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     // Story 37-2 (AC-3) — pilotage de la source factice des cours : n'écrit
     // ni au journal comptable ni au journal d'audit.
     ("post", "/exchange-rates/source", Exempt("chemin de test, jamais monté en production"), SansEcritureAuJournal),
+    // Story 90-3 (#1876) — forge l'état d'avant la 90-3 (frais sans compte) : n'écrit ni au
+    // journal comptable ni au journal d'audit.
+    ("post", "/fee-account/clear", Exempt("chemin de test, jamais monté en production"), SansEcritureAuJournal),
 ];
 
 /// Extrait les routes mutantes d'un source par leur identité, **avec le nombre
@@ -1319,9 +1322,9 @@ fn the_registry_partition_is_what_the_story_declares() {
         // 40-7b et 38-11c2, unies par la 40-7c : 164 → 165 ; 40-7c : 166 ; 39-11b,
         // unie à l'intégration des Epics 39 et 40 : 167 ; 39-11c, de même : 168 ;
         // 40-8b, unie par la propagation d'epic/40-stripe : 169 ; 46-5a (Epic 46) : 170 ;
-        // 66-1a (Epic 66) : 171.
+        // 66-1a (Epic 66) : 171 ; 90-3 (route de test) : 172.
         LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len(),
-        171,
+        172,
         "le registre est plus large que l'inventaire, et c'est voulu"
     );
 }
@@ -1737,8 +1740,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     );
     assert_eq!(exemptees, 3, "full_import, /seed, /reset");
     assert_eq!(
-        sans_ecriture, 135,
-        "133 routes de lib.rs (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
+        sans_ecriture, 136,
+        "90-3 : + 1 — la route de test qui retire le compte des frais ; 133 routes de lib.rs (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
          `Rejouee`) — 119 avant (33-5 : + 1 — l'adresse de la société ; v0172-session : + 2 — le réglage de la durée d'inactivité \
          et le battement d'activité ; v017-4a : + 4 — la saisie fournisseur et la complétion \
          d'import reclassées, le `PUT` et le `DELETE` d'un brouillon) — 112 avant \
@@ -1785,7 +1788,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     // 168 → 169 (le téléchargement par l'API Stripe).
     // Story 46-5a (Epic 46) : 169 → 170 (la création de groupes du plan).
     // Story 66-1a (Epic 66) : 170 → 171 (l'e-mail d'essai).
-    assert_eq!(tout.len(), 171);
+    // Story 90-3 (#1876) : 171 → 172 (la route de test qui retire le compte des frais).
+    assert_eq!(tout.len(), 172);
 }
 
 /// Visiteur `syn` d'un fichier de routes : relève chaque appel à la primitive

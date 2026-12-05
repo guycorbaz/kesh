@@ -284,6 +284,20 @@ pub async fn designate_dunning_fee_account(
     Ok(id)
 }
 
+/// Retire la désignation du compte de produit des frais de rappel, **sans passer par
+/// l'API** : l'état « niveau avec frais, sans compte » que la Story 90-3 (#1876) refuse
+/// désormais d'enregistrer, mais que des données d'avant la 90-3 peuvent encore porter.
+/// Les tests de l'avertissement au règlement le forgent ici. Touche toutes les lignes de
+/// réglages (base de test) ; rend le nombre de lignes modifiées.
+pub async fn clear_dunning_fee_account(pool: &MySqlPool) -> Result<u64, FixtureError> {
+    let res = sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = NULL, version = version + 1",
+    )
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected())
+}
+
 /// Désactive l'arrondi à 5 centimes pour `company_id` — pour les tests qui
 /// portent sur une facture émise SANS arrondi (Story 25-4-c4-a).
 pub async fn disable_rounding_to_5_centimes(

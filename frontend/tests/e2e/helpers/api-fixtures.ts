@@ -863,6 +863,17 @@ export async function setFeeAccount(ctx: APIRequestContext, id: number | null): 
 }
 
 /**
+ * Story 90-3 (#1876) — forge, **directement en base** (route de test `KESH_TEST_MODE`), l'état
+ * d'avant la 90-3 : des frais de rappel sans compte de produit désigné. L'API le refuse
+ * désormais (`PUT` des niveaux comme des réglages) ; des données d'avant la 90-3 peuvent
+ * pourtant le porter encore.
+ */
+export async function clearFeeAccountInDb(ctx: APIRequestContext): Promise<void> {
+	const res = await ctx.post('/api/v1/_test/fee-account/clear');
+	expect(res.status(), `retrait du compte des frais : ${await res.text()}`).toBe(204);
+}
+
+/**
  * Story 90-3 (#1876) — les niveaux d'origine n'ont plus de frais, et des frais ne s'enregistrent
  * pas sans compte de produit des frais utilisable. Désigne un compte neuf, puis pose les frais
  * d'avant la story (niveau 2 : 20.00, niveau 3 : 40.00) ; rend l'identifiant du compte.
