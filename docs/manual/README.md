@@ -208,11 +208,11 @@ Le fichier `shared/kesh-style.sty` centralise toute la configuration. Modifier c
    ```
 
 4. **Versionner les PDF au tag de la release** :
-   - Les PDF générés (`fr/*.pdf`, `de/*.pdf`, etc.) sont commités dans le dépôt et se lisent au tag `vX.Y.Z` ; ils ne sont pas joints à la release GitHub (`.github/workflows/release.yml` n'attache aucun fichier, #746).
+   - Les PDF générés (`fr/*.pdf`, `de/*.pdf`, etc.) sont commités dans le dépôt et se lisent au tag `vX.Y.Z`. Ils sont aussi joints à la release GitHub, **à la main**, nommés avec la version (`kesh-manuel-utilisateur-X.Y.Z.pdf`, `kesh-manuel-administrateur-X.Y.Z.pdf`, `kesh-brochure-X.Y.Z.pdf`) : `.github/workflows/release.yml` n'attache aucun fichier (#746).
 
 5. **Vérifier la cohérence** entre :
    - Le contenu des manuels.
-   - Le `README.md` du repo (feuille de route).
+   - Le `README.md` du repo (fonctionnalités, installation).
    - Le `CHANGELOG.md` (si présent).
    - Le sprint-status.yaml (sources de vérité projet).
 
