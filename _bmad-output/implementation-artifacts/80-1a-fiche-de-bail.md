@@ -1079,8 +1079,10 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   - **Ancienne boucle** : P1 0/2/8/12 (Sonnet), P2 0/0/3/12 (Opus), P3 0/0/3/6 (Sonnet), P4 0/1/4/5 (Opus).
   - **Boucle neuve**, ouverte sur la décision de Guy : P1 0/1/2/9 (Sonnet), P2 0/0/1/10 (Opus), P3 0/0/2/9 (Sonnet),
     P4 0/0/0/5 (Opus). Aucun MEDIUM à la P4.
-  - **Recyclages déclarés à Guy** et **variantes simples appliquées** (refus plutôt que fusion, code d'erreur sans
-    citation de message, 400 générique aligné sur l'extracteur) : voir les entrées des passes ci-dessus.
+  - **Recyclages déclarés à Guy** et **variantes simples appliquées** : ancienne boucle, P3 (premier recyclage, né de
+    F18) → Guy décide « Tout coder » ; P4 (second recyclage) → garde du compte d'article réutilisée telle quelle, avec
+    son ordre de verrous. Boucle neuve, P2 (M1 né de P1) → code d'erreur du refus d'import sans citation de message ;
+    P3 (M1 né de P2) → deux clés de change choisies en Rust, comme l'article, sans sélecteur Fluent.
   - **Lot final** (Opus 5.5) : L1 corps des requêtes de baux en 400 `VALIDATION_ERROR` par `impl_validation_extractor!`,
     et non le 422 natif de l'article (AC-9, AC-11) ; L2 refus propre du bail à `comptabilite-multi-devises.tex` l. 78,
     doublon « l. 74 » retiré (AC-15) ; L3 message à marche conditionnelle, une seule clé, `active` dans `details`
