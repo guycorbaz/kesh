@@ -319,7 +319,8 @@ développement.
      position dans la liste : `rent_at` est indifférent à l'ordre, alors que `rentIndex` suit la position), deux lignes à la même date (`RentDateDuplicate`), une ligne datée **après la fin**
      (`RentAfterEnd`) ;
    - loyer ≤ 0, acompte < 0, montant > 1 000 000 000 ou à plus de deux décimales (`AmountInvalid`, avec la ligne) ;
-   - préavis hors de 0 à 24 ; taux de référence hors de 0 à 20 ou à plus de deux décimales ;
+   - préavis hors de 0 à 24 ; taux de référence hors de 0 à 20 ou à plus de deux décimales ; ces refus, comme ceux de
+     longueur (champs texte), passent tous par la variante `FieldInvalid { field }` → `LEASE_FIELD_INVALID` ;
    - garantie décochée avec montant, banque ou date (`DepositInconsistent`) ; montant de garantie < 0, > 1 000 000 000 ou à
      plus de deux décimales (`LEASE_FIELD_INVALID`, `field: "depositAmount"`) ;
    - acompte non nul sans compte d'acompte (`ChargesAccountMissing`) ; compte d'acompte égal au compte du loyer
@@ -418,6 +419,11 @@ développement.
        `LEASE_FIRST_RENT_NOT_AT_START`) : `{ field: "rentAmount" | "chargesAmount" | "validFrom", rentIndex,
        validFrom }`, `rentIndex` étant la position de la ligne **dans la liste envoyée** (deux lignes à la même date ne
        se distinguent pas par leur date) ; `LEASE_RENTS_EMPTY` et `LEASE_RENTS_TOO_MANY` : `{ field: "rents" }`.
+   - **Ordre des contrôles d'un `PUT`** : fiche archivée (409 `LEASE_ARCHIVED`), puis `version` périmée (409 du verrou
+     optimiste), puis règles de `kesh-core` (400), puis contact (`contactId`, F15), TVA et comptes (F14). Une `version`
+     périmée rend 409 **même quand le corps est identique** : sur l'article, `routes/products.rs` (garde
+     `before.version != req.version`) et `repositories/products.rs` (contrôle de version avant `is_no_op_change`)
+     jugent la version avant le court-circuit « inchangé » ; la fiche de bail fait de même.
    - `PUT` : `contactId` présent et différent du locataire → 400 `LEASE_TENANT_IMMUTABLE` (F1) ; fiche archivée →
      409 `LEASE_ARCHIVED` ; `version` périmée → 409 du verrou optimiste existant. `archive` d'une fiche archivée → 409
      `LEASE_ARCHIVED` ; `reactivate` d'une fiche active → 409 `LEASE_NOT_ARCHIVED` (F11).
@@ -432,11 +438,14 @@ développement.
     `the_replay_partition_is_what_the_story_declares`, l. 1719-1788) se recomptent depuis le registre. Valeurs à
     `3c4742202` → attendues avec les quatre routes : `LIB_ROUTES` 167 → **171** ; `traced` 159 → **163** ;
     `sans_ecriture` 135 → **139** ; `tout.len()` 171 → **175** ; `rejouees` (33) et `exemptees` (3) **inchangés**.
-    Elles se recomptent de nouveau après la fusion des autres epics.
+    Elles se recomptent de nouveau après la fusion des autres epics. **Le manuel dit ce compte** :
+    `administration/securite.tex` l. 106 (« 159 des 167 routes … 159 + 4 + 4 = 167 ») passe à « 163 des 171 » et
+    « 163 + 4 + 4 = 171 » ; le test `le_manuel_dit_le_compte_du_registre` (`crates/kesh-api/tests/audit_route_registry.rs`,
+    vers l. 1331) l'exige égal au registre.
 11. **`docs/api-external.md`** : les six routes, les champs, les codes d'erreur et leurs `details`, ce qui se
     contrôle au `PUT` (F14), la clé en lecture seule ; ajout sans rupture (release `b` du fait de la migration
     seulement). C'est la description des règles tant que l'écran et son chapitre n'existent pas (coupe éventuelle en
-    80-1b).
+    80-1b). Le texte neuf de ce fichier passe la garde **G25** (jamais le mot « projet » : « compte analytique »).
 
 ### Écran
 
@@ -555,8 +564,12 @@ développement.
       tables : comparaison des empreintes, pas l'import) et l. 891 (« depuis la 0.16.0 », historique vrai),
       `mise-a-jour-de-kesh.tex` l. 389, 403, 417, 435 (« mêmes tables » d'une release à la suivante, vrai de chacune).
       Le recomptage des numéros de ligne se refait au T5, le fichier ayant pu bouger ;
+    - `securite.tex` l. 106 : « 159 des 167 » → **« 163 des 171 »** et « 159 + 4 + 4 = 167 » → **« 163 + 4 + 4 = 171 »**
+      (les quatre routes d'écriture des baux, AC-10) ; test `le_manuel_dit_le_compte_du_registre`
+      (`crates/kesh-api/tests/audit_route_registry.rs`, vers l. 1331), qui l'exige égal au registre ;
     - `mise-a-jour-de-kesh.tex` : section neuve **« Passer à la 0.26.0 »** (release visée par l'epic, numéro
-      provisoire jusqu'au tag ; elle se pose **après la section de la dernière version publiée** et le dit : une
+      provisoire jusqu'au tag ; elle se pose **au-dessus de « Passer à la 0.24.1 »** (l. 77), la 0.24.1 étant la
+      dernière version publiée, et le dit : une
       0.25.x existera si l'Epic 70 ou le 89 part avant ; **greper `0\.26\.0` au tag** dans les manuels, le README et
       `website/`), sur le modèle de « Passer à la 0.24.0 » (l. 86-95) : sauvegarde complète d'avant la mise à jour (base, `.keshbackup`,
       dossier des documents) ; « une migration » avec le total recompté au moment de la rédaction (101 si la 80-1a
@@ -633,11 +646,13 @@ développement.
   `grep -rln '"exchange_rates"' crates` et `grep -rln '"products"' crates` (la première ne montre pas qu'il faut
   ajouter les baux à `EMPTY_BEFORE_RESET`), plus les sites connus d'AC-4, d'AC-6 et d'AC-10 (`EMPTY_BEFORE_RESET`,
   `data_count`, « 45 tables », « 31 tables » des quatre catalogues et du repli Svelte, les deux totaux du registre
-  d'audit, `audit_acteur_garde`, `dates_recues_garde`, `arrondi_centime_garde`).
-- [ ] **T1** — tests rouges du serveur (AC-16, part serveur), commit.
+  d'audit, `audit_acteur_garde`, `dates_recues_garde`, `arrondi_centime_garde`) ; **grep de `\b159\b` et de `\b167\b`
+  sur les `.tex` de `docs/manual/` et sur le PDF aplati** (`securite.tex` l. 106 en porte deux : AC-10, AC-15).
+- [ ] **T1** — tests rouges du serveur (AC-16, part serveur), commit ; ils se posent sur des signatures provisoires
+  (`todo!()`) ou en `#[ignore]` levé à T4/T5.
 - [ ] **T2** — `kesh-core` : module `leases` (AC-7).
 - [ ] **T3** — migration, P5, P6, squash, sauvegarde, import, absences admises, remise à zéro (AC-1 à AC-5), commit ;
-  **gate complet** (exception `kesh-db`).
+  gate ciblé sur les binaires `kesh-db` touchés (le gate complet reste obligatoire à T5).
 - [ ] **T4** — entités, dépôt (AC-8), fonction pure `revenue_account_rejection` et son appel par `invoices.rs`,
   gardes de désignation d'un compte (F18 : `ParentDesignation::Lease`, site « baux » de `currency_use_site_in_tx`),
   commit.
@@ -751,6 +766,8 @@ développement.
     sélecteur proposant d'abord les clients (F1, AC-14).
   Pas de signal de recyclage (les trois MEDIUM sont des oublis d'origine). Passe 3 à lancer (modèle différent :
   Sonnet).
+- 2026-12-05 — Validation P3 (Sonnet) 0/0/3/6 : M1, L1-L4 et G25 remédiés ; M2, M3, L5 et L6 (nés de F18, premier
+  recyclage) en attente de la décision de Guy.
 
 ## Dev Agent Record
 
