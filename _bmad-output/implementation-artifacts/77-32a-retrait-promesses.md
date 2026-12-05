@@ -1,6 +1,6 @@
 # Story 77-32a : retrait des promesses fausses du site et de la brochure
 
-Statut : drafted (2026-12-05), validation P1 remédiée · Issue : #1507 · Epic 77 (découpe de la 77-32, décision de Guy du 2026-12-05)
+Statut : drafted (2026-12-05), validations P1 et P2 remédiées · Issue : #1507 · Epic 77 (découpe de la 77-32, décision de Guy du 2026-12-05)
 
 ## Contexte et décisions
 
@@ -19,9 +19,9 @@ Statut : drafted (2026-12-05), validation P1 remédiée · Issue : #1507 · Epic
 ## Périmètre
 
 - **Retirer** ; ou remplacer une phrase par sa version vraie la plus courte quand le retrait la casse. Aucune réécriture de style, aucune image, aucune phrase neuve qui promette.
-- Fichiers : `website/index.html`, `website/about.html`, `website/README.md` (sa seule ligne `about.html`), `docs/manual/fr/marketing-brochure.tex`, et `crates/kesh-api/tests/textes_coherents.rs` (G18, voir critère 5) ; la fiche et `sprint-status.yaml`.
-- Hors périmètre : le README (refait en 0.24.1) ; `roadmap.html` et `issues.html` (77-32b) ; les PDF ; les manuels ; DE/IT/EN ; la bannière de l'accueil (`index.html` l.70, 77-32). Le site reste en anglais, la brochure en français. Pas de nom de tiers (G26).
-- Autres gardes, relues : G19 lit `website/` mais le site ne contient aucune URL `raw.githubusercontent.com` ; G26 lit tout le dépôt sauf `_bmad-output/implementation-artifacts/` : un retrait ne peut pas la faire rougir ; G30 lit le README et `website/img/vitrine/`, non touchés ; G4-bis et G4-ter lisent la brochure (`manuels_fr()` exige `\begin{document}`), un retrait ne les met pas en défaut ; G29 ne concerne pas la brochure.
+- Fichiers : `website/index.html`, `website/about.html`, `website/README.md` (sa seule ligne `about.html`), `docs/manual/fr/marketing-brochure.tex`, et `crates/kesh-api/tests/textes_coherents.rs` (G18 et G25, voir critères 4 et 4-bis) ; la fiche et `sprint-status.yaml`.
+- Hors périmètre : le README (refait en 0.24.1) ; `roadmap.html` et `issues.html` (77-32b) ; les PDF ; les manuels ; DE/IT/EN ; la bannière de l'accueil (`index.html` l.70, 77-32). Le site reste en anglais, la brochure en français. On nomme les partenaires d'intégration (PayPal, Stripe, Wise), jamais une compatibilité avec une entreprise concurrente ou une banque sans preuve (décision de Guy du 2026-12-05).
+- Autres gardes, relues : G19 lit `website/` mais le site ne contient aucune URL `raw.githubusercontent.com` ; G26 lit tout le dépôt sauf `_bmad-output/implementation-artifacts/` : un retrait ne peut pas la faire rougir ; G30 lit le README et `website/img/vitrine/`, non touchés ; G4-bis et G4-ter lisent la brochure (`manuels_fr()` exige `\begin{document}`), un retrait ne les met pas en défaut ; G29 ne concerne pas la brochure ; **G25 rougit** : son exception `documentation projet` de la brochure (`G25_EXCEPTIONS`, `ExceptionG25`, motif « documentation du projet Kesh (:498) ») ne vise que la `keshnote` finale de la section « Feuille de route » (l.499), supprimée ; une exception qui n'excuse plus aucune occurrence est périmée et fait échouer la garde (critère 4-bis).
 
 ## Inventaire (relevé du 2026-12-05 sur `origin/main` fd5834709, numéros de ligne corrigés en validation P1)
 
@@ -38,23 +38,27 @@ Chaque phrase est retirée sauf mention « garder ». « Aucune preuve » = rien
 | I5 | « **Compliance**, security… for… **accounting professionals** » (l.97) | promesse de conformité, public non établi | retirer « Compliance, » et « accounting professionals » |
 | I6 | « **one-click** invoice emailing » (l.114) | même classe que B20 | retirer « one-click » |
 
+**Décision de Guy du 2026-12-05 (M2 de la validation P2, écarté)** : la formulation « les données restent sur votre serveur » est celle que Guy a choisie. On **garde** donc « Your data stays on your infrastructure » (`index.html` l.146), « Souverain (vos données restent chez vous) » (brochure l.105) et la `keshtip` « Notre conviction » (brochure l.117) ; aucun grep négatif ne les vise.
+
 Garder, preuve faite : « Rust 1.97 » (`rust-toolchain.toml` : 1.97.1) ; quatre langues (les quatre `messages.ftl` portent 4515 clés chacun) ; envoi de facture par e-mail (`routes/invoice_email.rs`, destinataire verrouillé l.76) ; auto-hébergé, EUPL 1.2 ; SPA SvelteKit (`adapter-static`).
 
 ### `website/about.html` et `website/README.md`
 
 | # | Phrase | Preuve | Action |
 |---|---|---|---|
-| A1 | `<meta description>` « …**BMAD methodology**… » (l.7) | sans objet (V3) | retirer le mot |
+| A1 | `<meta description>` « …**BMAD methodology**, and **Swiss compliance focus** » (l.7) | sans objet (V3) ; promesse de conformité | « Kesh project — mission and architecture. » |
 | A2 | « ISO 20022 banking flows **mandated since 2018** » (l.52) | fait externe, rien au dépôt | retirer le segment |
-| A3 | « Single-binary deployment via Docker Compose. **Your accounting data never leaves your servers unless you choose to back it up off-site.** » (l.56) | le déploiement compose MariaDB et l'application ; les factures partent par SMTP, Kesh appelle PayPal, Stripe et le serveur des cours | « Deployment via Docker Compose. » ; retirer la seconde phrase |
-| A4 | « Free, **forever** » (l.57) | promesse d'avenir | « Free » |
+| A3 | « Single-binary deployment via Docker Compose. **Your accounting data never leaves your servers unless you choose to back it up off-site.** » (l.56) | le déploiement compose MariaDB et l'application ; les factures partent par SMTP, Kesh appelle PayPal, Stripe et le serveur des cours | « Deployment via Docker Compose. Your data stays on your server. » : la seconde phrase **se remplace** par cette formulation, choisie par Guy (2026-12-05) ; elle n'est pas retirée |
+| A4 | « Free, **forever** » (l.57) ; « **No tiers, no feature paywall.** » (l.57) | promesses d'avenir | « Free » ; retirer la seconde phrase |
 | A5 | Bloc « **Multi-tenant by design**… Every database query filters by that claim » (l.94-97) | aucune garde d'exhaustivité | retirer le bloc entier |
-| A6 | « **Pixel-perfect** generation per the SIX… » (l.108) | idem I2 | retirer « Pixel-perfect » |
+| A6 | « **Pixel-perfect** generation per the SIX Swiss Payment Standards Implementation Guidelines. » (l.108) | idem I2 : aucune validation officielle | « Swiss QR-Bill 2.2 PDF generation. » (même formule que I2) |
 | A7 | « CAMT.053… **required for automated reconciliation since 2018** » (l.112) | fait externe ; Kesh propose, ne réconcilie pas seul | « ISO 20022 bank statement import » |
 | A8 | Section **« Built with BMAD »** entière (l.134-177), commentaire `<!-- BMAD -->` compris | sans objet (V3) | supprimer la section |
-| A9 | « …**and VAT-return reconciliation** » (l.120) | le manuel utilisateur dit : « rapprochez-les vous-même du solde du compte de TVA due […] Kesh ne l'outille pas » | retirer le segment |
+| A9 | « …with automatic output-VAT posting, input-VAT entry **and VAT-return reconciliation** » (l.120) | le manuel utilisateur dit : « rapprochez-les vous-même du solde du compte de TVA due […] Kesh ne l'outille pas » | « …with automatic output-VAT posting and input-VAT entry. » (le « and » se déplace) |
 | A10 | « …the workflows and **compliance features** they actually need » (l.43) | promesse de conformité | retirer « and compliance features » |
-| A11 | `website/README.md` l.17 : « …Swiss compliance, **BMAD methodology** » | V3 (publié par Pages) | retirer « BMAD methodology » |
+| A11 | `website/README.md` l.17 : « …Swiss compliance, **BMAD methodology** » | V3 (publié par Pages) ; promesse de conformité | « Mission, architecture, Swiss standards » |
+| A12 | `about.html` l.104 : titre `<h2>Swiss compliance</h2>` de la section QR Bill, CAMT, pain.001, TVA | promesse de conformité (même classe que H1 de la brochure) | « Swiss standards » |
+| A13 | `about.html` l.116 : « Outgoing payment files **in the format expected by Swiss banks** » (pain.001) | l'issue #1843 (pain.001 : le fichier produit ne valide pas contre le schéma SIX) est **ouverte** (relevé en lecture seule, `gh issue list --search "pain.001 XSD" --state all`) | retirer « in the format expected by Swiss banks » |
 
 ### `docs/manual/fr/marketing-brochure.tex`
 
@@ -63,14 +67,14 @@ Numéros de ligne à `main` fd5834709.
 | # | Phrase (ligne) | Preuve | Action |
 |---|---|---|---|
 | H1 | « conformité » : couverture l.65 (« simplicité, conformité et liberté ») et l.74 (« \textbf{Conformité} Code des obligations CH ») ; titre de boîte l.134 | aucune preuve ; la conformité légale relève du comptable (CLAUDE.md) | l.65 : « en quête de simplicité et de liberté » ; supprimer la ligne 74 ; la boîte l.130-140 part en entier (B3 à B6) |
-| M6 | « combine la rigueur exigée par le droit comptable helvétique » (l.112) | aucune preuve | retirer la proposition |
+| M6 | « combine la rigueur exigée par le droit comptable helvétique » (l.112) | aucune preuve | « Conçu spécifiquement pour le tissu PME suisse, ce logiciel offre une expérience utilisateur moderne et fluide. » |
 | M7 | « (compatible $\geq$ 10.7) » (l.345) | `docs/ci.md` l.387-395 : compatibilité non testée | retirer la parenthèse |
 | B1 | « fiduciaire gérant plusieurs dossiers clients » (l.97) | aucune bascule de société à l'écran | retirer le segment |
 | B2 | « Conforme au Code des obligations suisse » (l.101) | aucune preuve | retirer la puce |
 | B3-B6 | Boîte **« Conformité réglementaire suisse »** (l.130-140) : Art. 957a, 958f, OLICo ; « aucune entrée n'y est modifiable » (`audit_log.rs` porte des `DELETE`) ; « SHA-256 sur **tous** les exports » ; « 605 lignes documentées » | aucune preuve, ou faux | supprimer la boîte **en entier** (le journal d'audit n'y est pas gardé : une phrase à part serait une réécriture) |
-| B7 | « Compatible avec **toutes** les applications e-banking… PostFinance, Raiffeisen, UBS… » (l.151) | aucune preuve ; noms de tiers (G26) | retirer toute la seconde phrase (la ligne 151 dit déjà « QR Bill 2.2 ») |
+| B7 | « Génération automatique de PDF de factures **conformes au standard suisse** QR Bill 2.2 (norme SIX 2020+). Compatible avec **toutes** les applications e-banking… PostFinance, Raiffeisen, UBS… » (l.151) | aucune preuve de conformité ni de compatibilité ; ces banques ne sont pas des partenaires d'intégration (décision du 2026-12-05) | « Génération automatique de PDF de factures QR Bill 2.2. » |
 | B8 | « factures QR Bill compatibles avec **tous les** e-banking » (l.237) | idem | « factures QR Bill » |
-| B9 | « Réconciliation **automatique** avec scoring » (l.167) ; « Règles d'affectation **automatique** » | Kesh **propose**, l'utilisateur valide | « Rapprochements proposés, que vous validez » ; « Règles d'affectation » |
+| B9 | « Réconciliation **automatique** avec scoring » (l.167) ; « Règles d'affectation **automatique** » | Kesh **propose**, l'utilisateur valide | « Rapprochements proposés (montant restant dû, référence, contact, fenêtre de 30 jours), que vous validez ; saisie manuelle pour les cas complexes. » (le « et manuelle » et la parenthèse se recomposent) ; « Règles d'affectation » |
 | B11 | Titre « Multilingue à **100 %** » (l.176) et « **entièrement** traduite » (l.179) | l'écran de la feuille de route avoue des écrans servis en français seulement ; preuve faible (`roadmap.html` l.283, au passé) : le retrait est sans risque | « Multilingue », sans « 100 % » ni « entièrement » |
 | B12 | « …ou les **fiduciaires** multilingues » (l.179) | idem B1 | retirer le segment |
 | B13 | « rapports… disponibles dans **chacune des 4 langues** » (l.181) | CSV : « i18n exports déférée » | retirer la phrase |
@@ -79,19 +83,20 @@ Numéros de ligne à `main` fd5834709.
 | B16-B17 | Boîte **« Fiduciaires : une instance par dossier »** (l.200-210) | modèle de données oui, interface non ; promesse « une piste » | supprimer la boîte **en entier** |
 | B18 | « solution comptable **complète** » (l.233) | la brochure dit que salaires et comptes annuels légaux manquent | « solution comptable » |
 | B19 | « Facturation client **en lot** » (l.261) | aucune route de lot pour les factures client | « Facturation client avec QR Bill et suivi des échéances » |
-| B20 | « réconciliation **en un clic** » (l.262) | aucune preuve | « réconciliation assistée » |
+| B20 | « réconciliation **en un clic** » (l.262) | aucune preuve | « Import bancaire et rapprochements proposés » |
 | B21 | « gère **parfaitement** les structures à but non-lucratif » (l.290) | aucune preuve | « gère les… » |
 | B22 | « Suivi des **cotisations membres** et dons » (l.294) | aucun code | retirer la puce |
 | B23 | « Comptes annuels lisibles pour l'assemblée générale » (l.295) | aucune preuve | retirer la puce |
 | B24 | « Conservation 10 ans **conforme OLICo**… Art. 83b CC » (l.296) | aucune preuve | retirer la puce |
 | B25-B28 | Boîte persona **« Fiduciaire »** (l.303-323) : « multi-tenant », « isolation stricte… secret professionnel », « journal d'audit centralisé pour la responsabilité fiduciaire », « pas de coût par dossier » | idem B1 ; aucune preuve | supprimer la boîte **en entier** |
-| B29-B32 | Sous-section **« Pourquoi ces choix ? »** (l.358-364) : « 10 à 100 fois plus rapide », « 50 à 150 Ko gzippé », « race conditions silencieuses », « excellente performance » | aucune mesure | supprimer la sous-section **en entier**, en gardant une ligne : « MySQL n'est pas pris en charge. » |
+| B29-B32 | Sous-section **« Pourquoi ces choix ? »** (l.358-364) : « 10 à 100 fois plus rapide », « 50 à 150 Ko gzippé », « race conditions silencieuses », « excellente performance » | aucune mesure | supprimer la sous-section **en entier**, en gardant une ligne : « MySQL n'est pas pris en charge. » ; l'introduction (l.331) devient « Une stack technique moderne » et la phrase de la l.335 perd « choisies pour leur performance, leur sécurité et leur pérennité » (L3 de la validation P2) |
 | B36 | « ~**5 à 20 CHF**/mois », « ~**5 à 15 CHF**/mois » (l.542, 544) | chiffres invérifiables | retirer les montants |
 | B37 | « prestation d'installation… par un fiduciaire / **ESN partenaire** » (l.545) | aucun partenaire | retirer la puce |
 | B38 | « financé par contributions volontaires, **prestations partenaires**… » (l.554) | aucune preuve | retirer le paragraphe |
 | B39 | « un **partenaire Kesh certifié** via notre **annuaire en ligne** » (l.628) ; « moins de **5 minutes** » (l.602) ; « moins d'**une heure** » (l.626) | aucun programme, aucun annuaire ; durées invérifiables | retirer les trois |
+| B40 | « …la documentation technique, **la feuille de route détaillée**, les issues ouvertes… » (l.600) | la feuille de route de la brochure disparaît (cohérent avec V1 et la 77-32c) | retirer `la feuille de route détaillée, ` |
 | L6 | Titre « Import bancaire **automatisé** » (l.162) | l'import se lance à la main | « Import bancaire » |
-| FR | Section **« Feuille de route »** entière (du bandeau `%% Roadmap visible`, l.368, à la ligne qui précède le bandeau `%% Tarification et licence`, l.372-500) : liste de releases, « Réconciliation automatique avec scoring », « authentification multi-tenant » (l.383), TVA « à venir » (B33), « Dans une version ultérieure » (B34), « Vision (v0.4+) » (B35), « Notre feuille de route est publique sur GitHub » | promesses et liste de releases | **supprimer la section entière** (décision V1 : le retrait est le plus simple ; la 77-32c la remplace) |
+| FR | Section **« Feuille de route »** entière (du bandeau `%% Roadmap visible` **l.368** à la ligne qui précède le bandeau `%% Tarification et licence` **l.500**, soit **l.368-500**, la `keshnote` finale de l.498-500 comprise ; aucun bandeau orphelin ne reste) : liste de releases, « Réconciliation automatique avec scoring », « authentification multi-tenant » (l.383), TVA « à venir » (B33), « Dans une version ultérieure » (B34), « Vision (v0.4+) » (B35), « Notre feuille de route est publique sur GitHub » | promesses et liste de releases | **supprimer la section entière** (décision V1 : le retrait est le plus simple ; la 77-32c la remplace) |
 
 Garder, preuve faite : `rust-toolchain.toml` 1.97.1 ; quatre catalogues ; envoi par e-mail ; frontend SPA ; fichier de paiement `pain.001.001.09` (`kesh-payment/src/lib.rs:3`) ; jetons de rafraîchissement qui tournent (`auth.rs:527`) ; image `gcorbaz/kesh` sur Docker Hub ; route `/setup` ; `docker-compose.dev.yml` (`kesh` et `mariadb`) ; variables d'environnement de la ligne 602 (`docker-compose.yml`) ; lien Discussions (l.652).
 
@@ -101,9 +106,9 @@ Garder, preuve faite : `rust-toolchain.toml` 1.97.1 ; quatre catalogues ; envoi 
 
 1. Chaque ligne de l'inventaire est retirée ou remplacée comme indiqué ; aucune phrase neuve n'ajoute de promesse. `git diff --stat` ne touche que `website/index.html`, `website/about.html`, `website/README.md`, `docs/manual/fr/marketing-brochure.tex`, `crates/kesh-api/tests/textes_coherents.rs`, la fiche et `sprint-status.yaml`.
 2. **Greps négatifs, tous vides**, sur `website/index.html`, `website/about.html` et `docs/manual/fr/marketing-brochure.tex` seulement (jamais `roadmap.html`, `issues.html` : 77-32b), `-niE`, lignes de commentaire `%` exclues :
-   - `conforme au code des obligations|conformit|compliance,|compliance features|compliant|957a|958f|OLICo|83b|droit comptable` ;
+   - `conforme au code des obligations|conformit|complian|conformes au|per the SIX|957a|958f|OLICo|83b|droit comptable` ;
    - `100 ?\\?%|chacune des 4 langues|entièrement traduite` ;
-   - `en lot|cotisation|un clic|one-click` ;
+   - `en lot|cotisation|un clic|one-click|format expected|no tiers|feature paywall|leur pérennité` ;
    - `multi-tenant|multi-soci|company-level isolation|plusieurs dossiers|fiduciaire gérant|dossiers clients|une instance par dossier` ;
    - `toutes les applications|tous les e-banking|PostFinance|Raiffeisen|\bUBS\b|Twint|Migros|Credit Suisse` ;
    - `partenaire Kesh certifi|annuaire|ESN` ;
@@ -112,9 +117,10 @@ Garder, preuve faite : `rust-toolchain.toml` 1.97.1 ; quatre catalogues ; envoi 
    - `605 lignes|10--100|50--150|5--20 CHF|5--15 CHF|5 minutes|moins d'une heure|excellente performance|compatible \$\\geq\$ 10\.7` ;
    - `à venir|ultérieure|Vision \(v0\.4|Feuille de route|consentement explicite|automatisé` ;
    - `ou votre fiduciaire|parfaitement|comptable complète|automatique avec scoring|affectation automatique|fiduciaires multilingues`.
-   Le grep sur `website/README.md` : `BMAD`. Chaque grep a été simulé sur les fichiers **actuels** à la rédaction (nombres de lignes trouvées au Change Log) : il trouve bien ce qu'il doit faire disparaître.
+   Le grep sur `website/README.md` : `BMAD|compliance`. Chaque grep a été simulé sur les fichiers **actuels** à la rédaction (nombres de lignes trouvées au Change Log) : il trouve bien ce qu'il doit faire disparaître.
 3. Positifs (un grep négatif vide sur un fichier mal lu ne prouve rien) : chaque fichier contient encore son titre (`Pourquoi Kesh`, `Pour qui est Kesh`, `Tarification et licence` ; `Role-based access control` ; `Swiss QR-Bill`) et la brochure compile en syntaxe (`\begin`/`\end` équilibrés par type d'environnement, contrôle par `grep -c`, sans compilation).
 4. **G18** : les six occurrences du motif `MULTI_SOCIETE` de la brochure (trois l.207, une l.317, deux l.318) disparaissent avec B16, B25 à B28 ; leurs **quatre fragments assumés** (`MULTI_SOCIETE_ASSUME`, brochure : « ne propose pas encore de créer… », « Un sélecteur permettant de basculer… », « Le modèle de données est multi-société », « (La bascule entre sociétés… ») sortent de la liste, faute de quoi la garde rougit (un fragment introuvable). `MULTI_SOCIETE_TOTAL` passe de 25 à 19, **à recompter depuis la source** (garde rouge puis verte), avec une ligne datée au commentaire du total ; la garde n'est pas affaiblie. G18 ne lit pas `website/`.
+   - **4-bis. G25** : l'entrée `ExceptionG25 { fichier: "docs/manual/fr/marketing-brochure.tex", extrait: "documentation projet", … }` de `G25_EXCEPTIONS` (motif « documentation du projet Kesh (:498) ») est **retirée**, et le type du tableau passe de `[ExceptionG25; 14]` à `[ExceptionG25; 13]` ; le décompte se recompte depuis la source (garde rouge puis verte). La garde n'est pas affaiblie : l'exception ne visait que la phrase supprimée.
 5. **Manuel** : le site et la brochure ne promettent plus ce que le manuel utilisateur dit absent (aucune bascule de société, pas de salaires, pas de comptes annuels normés, TVA non outillée) ; chaque règle du manuel qu'une phrase gardée pourrait contredire se vérifie par grep sur le PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), sans la corriger ici.
 6. Pas de PDF commité (`git status` : aucun `.pdf` modifié) ; `\keshVersion` et les macros de version inchangés.
 7. **Gate** : `cargo fmt --all -- --check`, puis le **gate complet Rust** (`scripts/gate-ci.sh`, ou `scripts/test-fast.sh`) avant le push, parce que `textes_coherents.rs` est du code exécutable et que CLAUDE.md impose le gate complet avant tout push. **Pas d'E2E** : décision de Guy pour les stories de documentation de l'Epic 77, appliquée ici (le site, la brochure et une garde de texte ne touchent aucun parcours de l'application). Aucune compilation de la brochure.
@@ -122,8 +128,8 @@ Garder, preuve faite : `rust-toolchain.toml` 1.97.1 ; quatre catalogues ; envoi 
 ## Tâches
 
 1. Vérifier que chaque phrase de l'inventaire a toujours son numéro de ligne à la tête de `main` ; figer le recompte de G18 (critère 4).
-2. `index.html`, `about.html` et `website/README.md` : I1-I6, A1-A11 ; un commit.
-3. Brochure : H1, M6, M7, B1-B39, L6, section « Feuille de route » ; recompte de G18 et retrait de ses quatre fragments ; un commit.
+2. `index.html`, `about.html` et `website/README.md` : I1-I6, A1-A13 ; un commit.
+3. Brochure : H1, M6, M7, B1-B40, L6, section « Feuille de route » ; recompte de G18 et retrait de ses quatre fragments ; **retrait de l'exception G25 de la brochure** et passage du tableau à `[ExceptionG25; 13]` ; un commit.
 4. Greps négatifs et positifs des critères 2 et 3, versés au Dev Agent Record avec les nombres de lignes ; gate complet Rust.
 5. **Manuel** : aucune règle neuve à écrire (retrait seulement) ; consigner au Dev Agent Record le résultat du critère 5.
 6. Revue : une passe complète (modèle différent du rédacteur), prompt qui nomme le manuel et exige les axes exercés et non exercés ; lentille : « reste-t-il une promesse sans preuve dans les fichiers du périmètre ? ».
@@ -137,3 +143,4 @@ Site et brochure : retrait des affirmations que Kesh ne tient pas (conformité l
 
 - 2026-12-05 : fiche rédigée (Opus 5.5).
 - 2026-12-05 : Validation P1 (Opus) 1/10/10, remédiée : H1 (conformité de la couverture, boîte supprimée), M1 à M10, L1 à L10 appliqués ; retrait par blocs entiers et suppression de la section « Feuille de route » de la brochure (choix de l'orchestrateur) ; points « à prouver » tranchés (étape 0 et ancien critère 4 supprimés) ; gate complet Rust sans E2E ; découpage 77-32a/b/c écrit et lignes de `sprint-status.yaml` ajoutées ; dérogation « part de `main` » déclarée. Greps négatifs simulés sur les fichiers actuels : nombre de lignes trouvées par grep, dans l'ordre du critère 2 : 11, 3, 4, 10, 2, 2, 4, 9, 9, 12, 6 ; `BMAD` dans `website/README.md` : 1 ; tous non nuls, aucun grep ne revient vide à vide.
+- 2026-12-05 : Validation P2 (Sonnet) 0/1/4/6, remédiée ; M2 écarté par décision de Guy. H1 : exception G25 de la brochure retirée, tableau `[ExceptionG25; 13]` (périmètre, critère 4-bis, tâche 3). M1 : « Swiss standards » (A1, A11, A12), grep `complian`. M3 : l.151 et A6, greps `conformes au|per the SIX`. M4 : B40 (l.600), section bornée l.368-500. L1 : partenaires d'intégration nommés (PayPal, Stripe, Wise), concurrents jamais ; motif de B7/B8 corrigé. L2 : remplacements écrits en toutes lettres (A9, M6, B9, B20). L3 : l.331 et l.335. L4 : « No tiers, no feature paywall » retiré (A4). L5 : issue #1843 ouverte, donc A13. L6 : noté. M2 écarté : « les données restent sur votre serveur » est la formulation choisie par Guy (2026-12-05) ; `index.html`, brochure l.105 et `keshtip` l.117 gardées, A3 remplacée par « Your data stays on your server. ». Greps négatifs re-simulés sur les fichiers actuels, nombre de lignes dans l'ordre du critère 2 : 16, 3, 7, 10, 2, 2, 4, 9, 9, 12, 6 ; `BMAD|compliance` dans `website/README.md` : 1 ; tous non nuls.
