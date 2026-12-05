@@ -2085,12 +2085,11 @@ fn coded_response(
 pub enum LeaseError {
     /// Une règle de `kesh-core` (dix codes).
     Rule(kesh_core::leases::LeaseRuleError),
-    /// Locataire introuvable ou d'une autre société (`POST`).
+    /// Locataire introuvable ou d'une autre société (`POST`, ou `PUT` qui le
+    /// change).
     TenantInvalid,
-    /// Locataire archivé (`POST`).
+    /// Locataire archivé (`POST`, ou `PUT` qui le change).
     TenantArchived,
-    /// `contactId` différent du locataire au `PUT` (F1).
-    TenantImmutable,
     /// Taux de TVA qui n'est pas un taux actif de la société.
     VatRateInvalid,
     /// Un refus du dépôt (fiche archivée ou active, ligne en double, compte du
@@ -2218,15 +2217,6 @@ fn lease_error_response(error: &LeaseError) -> Response {
             t(
                 "error-lease-tenant-archived",
                 "Le locataire est un contact archivé : réactivez-le ou choisissez-en un autre.",
-            ),
-            field("contactId"),
-        ),
-        LeaseError::TenantImmutable => (
-            StatusCode::BAD_REQUEST,
-            "LEASE_TENANT_IMMUTABLE",
-            t(
-                "error-lease-tenant-immutable",
-                "Le locataire d’une fiche de bail ne change pas : pour un nouveau locataire, créez une nouvelle fiche.",
             ),
             field("contactId"),
         ),

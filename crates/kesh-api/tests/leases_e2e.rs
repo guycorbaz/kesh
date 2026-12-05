@@ -850,8 +850,8 @@ async fn compte_inchange_devenu_compte_de_change_n_est_pas_recontrole(pool: MySq
 // PUT, archivage, réactivation
 // ============================================================
 
-/// AC-9 — locataire immuable, version périmée (même corps identique), fiche
-/// archivée, archivage d'une archivée, réactivation d'une active, no-op.
+/// AC-9 — version périmée (même corps identique), fiche archivée, archivage
+/// d'une archivée, réactivation d'une active, no-op, `contactId` absent.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn put_archive_reactive_et_leurs_refus(pool: MySqlPool) {
     let ctx = monter(&pool).await;
@@ -863,14 +863,7 @@ async fn put_archive_reactive_et_leurs_refus(pool: MySqlPool) {
     assert_eq!(st, 200, "{same}");
     assert_eq!(same["version"], 1, "aucun changement : version inchangée");
 
-    // contactId absent : accepté ; présent et différent : refusé.
-    let autre = contact(&pool, ctx.s.company_id, "Autre locataire").await;
-    let mut c = corps_put(&ctx, &b);
-    c["contactId"] = json!(autre);
-    c["remark"] = json!("x");
-    let (st, e) = modifier(&ctx, id, c).await;
-    assert_eq!((st, code(&e)), (400, "LEASE_TENANT_IMMUTABLE"), "{e}");
-    assert_eq!(e["error"]["details"], json!({ "field": "contactId" }));
+    // contactId absent : le locataire reste.
     let mut c = corps_put(&ctx, &b);
     c.as_object_mut().unwrap().remove("contactId");
     c["remark"] = json!("modifiée");
@@ -1353,4 +1346,74 @@ async fn facture_garde_ses_messages_de_contact(pool: MySqlPool) {
         assert_eq!((st, code(&e)), (400, "VALIDATION_ERROR"), "{e}");
         assert_eq!(e["error"]["message"], message, "{e}");
     }
+}
+
+// ============================================================
+// Locataire modifiable (décision de Guy du 2026-12-05)
+// ============================================================
+
+/// Le locataire se change par le `PUT` (un couple se sépare, l'un reprend le
+/// bail) ; il n'est contrôlé que s'il change : introuvable ou d'une autre
+/// société → `LEASE_TENANT_INVALID`, archivé → `LEASE_TENANT_ARCHIVED`. L'audit
+/// porte l'ancien et le nouveau locataire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn locataire_se_change_au_put_et_n_est_controle_que_s_il_change(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    let archive = contact(&pool, ctx.s.company_id, "Ancien").await;
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(archive)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let autre = autre_societe(&pool).await;
+    let etranger = contact(&pool, autre.company_id, "Hors société").await;
+    for (cible, attendu) in [
+        (i64::MAX, "LEASE_TENANT_INVALID"),
+        (etranger, "LEASE_TENANT_INVALID"),
+        (archive, "LEASE_TENANT_ARCHIVED"),
+    ] {
+        let mut c = corps_put(&ctx, &b);
+        c["contactId"] = json!(cible);
+        let (st, e) = modifier(&ctx, id, c).await;
+        assert_eq!((st, code(&e)), (400, attendu), "{e}");
+        assert_eq!(e["error"]["details"], json!({ "field": "contactId" }));
+    }
+
+    let repreneuse = contact(&pool, ctx.s.company_id, "Marie Exemple").await;
+    let mut c = corps_put(&ctx, &b);
+    c["contactId"] = json!(repreneuse);
+    let (st, apres) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{apres}");
+    assert_eq!(
+        apres["contact"],
+        json!({ "id": repreneuse, "name": "Marie Exemple" })
+    );
+    assert_eq!(apres["version"], 2);
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE entity_type = 'lease' AND entity_id = ? \
+         AND action = 'lease.updated'",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["before"]["contactId"], ctx.contact);
+    assert_eq!(details["before"]["contactName"], "Jean Exemple");
+    assert_eq!(details["after"]["contactId"], repreneuse);
+    assert_eq!(details["after"]["contactName"], "Marie Exemple");
+
+    // Le nouveau locataire archivé depuis, inchangé : la fiche se modifie encore.
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(repreneuse)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut c = corps_put(&ctx, &apres);
+    c["contactId"] = json!(repreneuse);
+    c["remark"] = json!("après la séparation");
+    let (st, v3) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v3}");
+    assert_eq!(v3["version"], 3);
 }

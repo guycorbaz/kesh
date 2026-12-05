@@ -299,7 +299,6 @@ error-lease-amount-invalid = Ein Mietzins muss grösser als null und höchstens 
 error-lease-deposit-inconsistent = Ohne Sicherheit bleiben Betrag, Bank und Datum der Sicherheit leer.
 error-lease-tenant-invalid = Der Mieter wurde nicht gefunden.
 error-lease-tenant-archived = Der Mieter ist ein archivierter Kontakt: Reaktivieren Sie ihn oder wählen Sie einen anderen.
-error-lease-tenant-immutable = Der Mieter eines Mietvertragsblatts ändert sich nicht: Erstellen Sie für einen neuen Mieter ein neues Blatt.
 error-lease-vat-rate-invalid = Dieser MWST-Satz ist kein aktiver Satz der Firma.
 error-lease-archived = Dieses Mietvertragsblatt ist archiviert: Es wird weder geändert noch erneut archiviert.
 error-lease-not-archived = Dieses Mietvertragsblatt ist aktiv: Nur ein archiviertes Blatt wird reaktiviert.

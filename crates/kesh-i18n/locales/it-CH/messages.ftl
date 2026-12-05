@@ -299,7 +299,6 @@ error-lease-amount-invalid = Una pigione deve essere maggiore di zero e al massi
 error-lease-deposit-inconsistent = Senza garanzia, importo, banca e data della garanzia restano vuoti.
 error-lease-tenant-invalid = Il conduttore è introvabile.
 error-lease-tenant-archived = Il conduttore è un contatto archiviato: riattivatelo o sceglietene un altro.
-error-lease-tenant-immutable = Il conduttore di una scheda di locazione non cambia: per un nuovo conduttore, create una nuova scheda.
 error-lease-vat-rate-invalid = Questa aliquota IVA non è un’aliquota attiva della società.
 error-lease-archived = Questa scheda di locazione è archiviata: non si modifica e non si archivia di nuovo.
 error-lease-not-archived = Questa scheda di locazione è attiva: solo una scheda archiviata si riattiva.

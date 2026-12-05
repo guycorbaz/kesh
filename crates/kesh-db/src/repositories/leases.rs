@@ -64,6 +64,7 @@ fn snapshot_json(l: &LeaseWithRents) -> serde_json::Value {
         "id": f.id,
         "companyId": f.company_id,
         "contactId": f.contact_id,
+        "contactName": l.contact_name,
         "objectLabel": f.object_label,
         "objectAddress": f.object_address,
         "startDate": f.start_date,
@@ -423,7 +424,7 @@ pub async fn list_by_company(
 
 /// `true` si `fields` ne change rien à `before` ; les lignes se comparent
 /// **triées par date** (deux corps aux lignes permutées sont identiques).
-fn is_no_op_change(before: &LeaseWithRents, fields: &LeaseFields) -> bool {
+fn is_no_op_change(before: &LeaseWithRents, contact_id: i64, fields: &LeaseFields) -> bool {
     let b = &before.lease;
     let mut wanted: Vec<_> = fields
         .rents
@@ -436,7 +437,8 @@ fn is_no_op_change(before: &LeaseWithRents, fields: &LeaseFields) -> bool {
         .iter()
         .map(|r| (r.valid_from, r.rent_amount))
         .collect();
-    b.object_label == fields.object_label
+    b.contact_id == contact_id
+        && b.object_label == fields.object_label
         && b.object_address == fields.object_address
         && b.start_date == fields.start_date
         && b.fixed_term == fields.fixed_term
@@ -466,12 +468,17 @@ fn is_no_op_change(before: &LeaseWithRents, fields: &LeaseFields) -> bool {
 /// introuvable → `NotFound`, archivée → [`LeaseRefusal::Archived`], `version`
 /// périmée → `OptimisticLockConflict` (même pour un corps identique), puis le
 /// no-op ; le refus du compte ne s'applique que s'il **change** (F14).
+///
+/// `contact_id` est le locataire voulu (décision de Guy du 2026-12-05 : il se
+/// modifie) ; la route l'a contrôlé s'il change. L'audit `{before, after}`
+/// porte l'ancien et le nouveau locataire.
 pub async fn update(
     pool: &MySqlPool,
     company_id: i64,
     id: i64,
     version: i32,
     acteur: Acteur,
+    contact_id: i64,
     fields: LeaseFields,
 ) -> Result<LeaseWithRents, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
@@ -495,7 +502,7 @@ pub async fn update(
         Some(l) => l,
     };
 
-    if is_no_op_change(&before, &fields) {
+    if is_no_op_change(&before, contact_id, &fields) {
         tx.rollback().await.map_err(map_db_error)?;
         return Ok(before);
     }
@@ -509,13 +516,14 @@ pub async fn update(
 
     let f = &fields;
     let rows = sqlx::query(
-        "UPDATE leases SET object_label = ?, object_address = ?, start_date = ?, fixed_term = ?, \
+        "UPDATE leases SET contact_id = ?, object_label = ?, object_address = ?, start_date = ?, fixed_term = ?, \
          end_date = ?, due_terms = ?, notice_months = ?, termination_terms = ?, \
          reference_rate = ?, cpi_at_signature = ?, last_adjustment_date = ?, deposit_held = ?, \
          deposit_amount = ?, deposit_bank = ?, deposit_date = ?, remark = ?, \
          rent_account_id = ?, vat_rate = ?, version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND active = TRUE",
     )
+    .bind(contact_id)
     .bind(&f.object_label)
     .bind(&f.object_address)
     .bind(f.start_date)

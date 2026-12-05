@@ -358,6 +358,16 @@ fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
     })
 }
 
+/// Le locataire existe, est de la société et n'est pas archivé : contrôlé à la
+/// création, et au `PUT` seulement s'il change (F14).
+async fn check_tenant(state: &AppState, company_id: i64, contact_id: i64) -> Result<(), AppError> {
+    match contact_of_company(&state.pool, contact_id, company_id).await? {
+        Ok(_) => Ok(()),
+        Err(ContactRefusal::Unknown) => Err(AppError::Lease(LeaseError::TenantInvalid)),
+        Err(ContactRefusal::Archived) => Err(AppError::Lease(LeaseError::TenantArchived)),
+    }
+}
+
 /// Le taux de TVA doit être un taux actif de la société.
 async fn check_vat_rate(state: &AppState, company_id: i64, rate: &Decimal) -> Result<(), AppError> {
     if vat::validate_vat_rate(&state.pool, company_id, rate).await? {
@@ -447,11 +457,7 @@ pub async fn create_lease(
         return Err(AppError::Validation("contactId est obligatoire".into()));
     };
     let fields = fields_of(req)?;
-    match contact_of_company(&state.pool, contact_id, company.id).await? {
-        Ok(_) => {}
-        Err(ContactRefusal::Unknown) => return Err(AppError::Lease(LeaseError::TenantInvalid)),
-        Err(ContactRefusal::Archived) => return Err(AppError::Lease(LeaseError::TenantArchived)),
-    }
+    check_tenant(&state, company.id, contact_id).await?;
     check_vat_rate(&state, company.id, &fields.vat_rate).await?;
     let created = leases::create(
         &state.pool,
@@ -472,8 +478,10 @@ pub async fn create_lease(
 /// `PUT /api/v1/leases/{id}` — remplace la fiche et son historique. Ordre des
 /// contrôles (AC-9) : fiche lue hors transaction ; archivée → 409
 /// `LEASE_ARCHIVED` ; `version` périmée → 409 (même pour un corps identique) ;
-/// règles de `kesh-core` ; locataire immuable ; taux de TVA s'il change ; le
-/// compte du loyer, s'il change, dans la transaction du dépôt (F14).
+/// règles de `kesh-core` ; locataire s'il change (`contactId` absent : il
+/// reste — décision de Guy du 2026-12-05, le locataire se modifie) ; taux de
+/// TVA s'il change ; le compte du loyer, s'il change, dans la transaction du
+/// dépôt (F14).
 pub async fn update_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -495,12 +503,10 @@ pub async fn update_lease(
     if before.lease.version != version {
         return Err(DbError::OptimisticLockConflict.into());
     }
-    let contact_id = req.contact_id;
+    let contact_id = req.contact_id.unwrap_or(before.lease.contact_id);
     let fields = fields_of(req)?;
-    if let Some(contact_id) = contact_id
-        && contact_id != before.lease.contact_id
-    {
-        return Err(AppError::Lease(LeaseError::TenantImmutable));
+    if contact_id != before.lease.contact_id {
+        check_tenant(&state, company.id, contact_id).await?;
     }
     if fields.vat_rate != before.lease.vat_rate {
         check_vat_rate(&state, company.id, &fields.vat_rate).await?;
@@ -511,6 +517,7 @@ pub async fn update_lease(
         id,
         version,
         Acteur::from(&current_user),
+        contact_id,
         fields,
     )
     .await?;

@@ -138,7 +138,7 @@ async fn update_remplace_l_historique(pool: MySqlPool) {
         valid_from: d(2024, 4, 1),
         rent_amount: dec!(1490.00),
     }];
-    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, f)
+    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, m.contact, f)
         .await
         .unwrap();
     assert_eq!(apres.lease.version, 2);
@@ -160,7 +160,7 @@ async fn update_sans_changement_est_un_no_op(pool: MySqlPool) {
     let l = creer(&pool, &m).await;
     let mut f = champs(&m);
     f.rents.reverse();
-    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, f)
+    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, m.contact, f)
         .await
         .unwrap();
     assert_eq!(apres.lease.version, 1);
@@ -192,7 +192,7 @@ async fn archivage_reactivation_et_leurs_refus(pool: MySqlPool) {
         .await
         .unwrap_err();
     assert!(matches!(e, DbError::Lease(LeaseRefusal::Archived)), "{e:?}");
-    let e = leases::update(&pool, m.company_id, id, 2, m.acteur, champs(&m))
+    let e = leases::update(&pool, m.company_id, id, 2, m.acteur, m.contact, champs(&m))
         .await
         .unwrap_err();
     assert!(matches!(e, DbError::Lease(LeaseRefusal::Archived)), "{e:?}");
@@ -200,7 +200,7 @@ async fn archivage_reactivation_et_leurs_refus(pool: MySqlPool) {
         .await
         .unwrap();
     assert!(r.lease.active);
-    let e = leases::update(&pool, m.company_id, id, 1, m.acteur, champs(&m))
+    let e = leases::update(&pool, m.company_id, id, 1, m.acteur, m.contact, champs(&m))
         .await
         .unwrap_err();
     assert!(matches!(e, DbError::OptimisticLockConflict), "{e:?}");
@@ -225,7 +225,7 @@ async fn fiche_scopee_par_societe(pool: MySqlPool) {
             .unwrap()
             .is_none()
     );
-    let e = leases::update(&pool, autre, l.lease.id, 1, m.acteur, champs(&m))
+    let e = leases::update(&pool, autre, l.lease.id, 1, m.acteur, m.contact, champs(&m))
         .await
         .unwrap_err();
     assert!(
@@ -300,7 +300,8 @@ async fn criteres_du_compte_lus_sous_verrou(pool: MySqlPool) {
         .unwrap();
 
     let pool2 = pool.clone();
-    let (company_id, contact, acteur, f) = (m.company_id, m.contact, m.acteur, champs(&m));
+    let (company_id, contact, acteur, f) =
+        (m.company_id, m.contact, m.acteur, m.contact, champs(&m));
     let tache = tokio::spawn(async move {
         leases::create(
             &pool2,

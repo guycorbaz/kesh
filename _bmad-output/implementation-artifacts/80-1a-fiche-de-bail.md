@@ -146,8 +146,9 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
 
 - **F1 — Une fiche = un locataire + un objet loué.** Un locataire qui loue un appartement et une place de parc a deux
   fiches, ou une seule si le bail est unique (l'objet se décrit alors « Appartement 3 pièces et place de parc n° 4 »).
-  Le **locataire ne change pas** après la création : un nouveau locataire, c'est une nouvelle fiche (la 80-2a garde
-  l'unicité des périodes par fiche ; changer le locataire d'une fiche déjà facturée fausserait l'historique). **Le locataire n'a pas à être marqué client** (`is_client` n'est pas exigé,
+  **Le locataire se change sur la fiche** (décision de Guy du 2026-12-05, Q-3 : un couple loue, se sépare, et l'un
+  des deux reprend le bail) ; les factures déjà émises restent au nom de l'ancien, le lot du mois de la 80-2a facture
+  le locataire en place au moment du lot ; un couple peut être un seul contact du carnet d'adresses. **Le locataire n'a pas à être marqué client** (`is_client` n'est pas exigé,
   ni au serveur ni à l'écran), comme pour une facture ; le sélecteur liste les contacts actifs par nom.
 - **F2 — Les dates.** Entrée obligatoire ; durée **indéterminée** (par défaut) ou **fixe** ; date de fin facultative
   pour une durée indéterminée (on la pose à la résiliation), obligatoire pour une durée fixe ; fin ≥ entrée.
@@ -208,8 +209,8 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   non une personne ; une clé **en lecture seule** reçoit 403 `API_KEY_READ_ONLY` sur toute écriture (garde existante).
 - **F14 — Ce qui se contrôle à la création, et ce qui se contrôle à la modification** (patron « inchangé » de
   l'article, D4).
-  - Le **contact** (introuvable, d'une autre société, archivé) ne se contrôle **qu'au `POST`**. Au `PUT`, seule
-    l'immuabilité du locataire s'applique (F1). Archiver plus tard le contact d'une fiche n'est pas bloqué
+  - Le **contact** (introuvable, d'une autre société, archivé) se contrôle au `POST`, et au `PUT` **seulement s'il
+    change** (F1, décision de Guy du 2026-12-05) : un contact inchangé, même archivé depuis, passe. Archiver plus tard le contact d'une fiche n'est pas bloqué
     (« signaler, jamais bloquer ») ; la 80-2a rendra ce bail en échec dans son compte rendu.
   - Le **compte du loyer** et le **taux de TVA** se contrôlent au `POST`, et au `PUT` **seulement s'ils changent**
     (valeur reçue différente de la valeur en base, champ par champ). Une fiche dont le compte a été archivé depuis se
@@ -218,9 +219,11 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
     d'historique. Le `PUT` réussit.
 - **F15 — Cas précisés** :
   - **tous les paramètres de la fiche sont modifiables par le `PUT`** (décision de Guy du 2026-12-05) : dates, loyers,
-    compte, TVA, échéance, garantie, préavis, termes, remarque, etc. ; **seul le locataire est immuable** (F1, question
-    Q-3 à Guy au fichier de la 80-1b, recommandation « immuable ») ;
-  - au `PUT`, `contactId` est **facultatif** ; présent et différent du locataire → `LEASE_TENANT_IMMUTABLE` ;
+    compte, TVA, échéance, garantie, préavis, termes, remarque, etc., **et le locataire** (F1, Q-3 tranchée par Guy le
+    2026-12-05 : locataire modifiable) ;
+  - au `PUT`, `contactId` est **facultatif** : absent, le locataire reste ; présent et différent, il change, contrôlé
+    comme à la création (`LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED`) ; l'audit `{before, after}` porte l'ancien
+    et le nouveau locataire (`contactId`, `contactName`) ;
   - les montants voyagent en **chaînes JSON** (convention Kesh), dans les deux sens.
 - **F16 — Doublon par double clic** : deux `POST` identiques créeraient deux fiches, et avec la 80-2a deux factures
   au même locataire pour le même mois. Prévention **à l'écran (80-1b)** : le bouton d'enregistrement est
@@ -566,8 +569,8 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
        variable absente ou sur une chaîne qui n'égale pas une clé de variante tombe sur la variante par défaut, et la
        garde G9, table fermée de replis d'une seule chaîne, ne compare pas un message à sélecteur. Le texte dit
        « compte de gains ou de pertes de change » ; `designation` (`gain` | `loss`) reste dans `details`, sans entrer
-       au message. **Nombre de clés** (validation B2-P2, L4 ; B2-P3, M1) : **23** par locale, soit **16 clés
-       simples** (les 16 codes `LEASE_*` autres que `LEASE_ACCOUNT_INVALID`) et **7 clés de raison** (six raisons, la
+       au message. **Nombre de clés** (validation B2-P2, L4 ; B2-P3, M1) : **22** par locale, soit **15 clés
+       simples** (les 15 codes `LEASE_*` autres que `LEASE_ACCOUNT_INVALID`) et **7 clés de raison** (six raisons, la
        septième clé étant la variante « propre » du compte de change) ; il n'existe **pas** de clé
        `error-lease-account-invalid` nue. Toutes entrent dans la table de G9. `FOREIGN_CURRENCY` ne porte **pas**
        `currency` dans `details` (`{ field, reason }` seulement). Les tests existants de
@@ -577,8 +580,8 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
        **`LEASE_VAT_RATE_INVALID`**, `details: { field: "vatRate" }`. Aucune traduction d'un `AppError::Validation`.
    - **Une seule variante d'erreur** `AppError::Lease(…)` porte tous les codes `LEASE_*` (un bras dans `errors.rs`, une
      clé par code dans les quatre catalogues, un repli égal au catalogue, garde G9), plutôt qu'une variante par code
-     (dix-sept : les dix de `kesh-core` ci-dessous, et `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED`,
-     `LEASE_ACCOUNT_INVALID`, `LEASE_VAT_RATE_INVALID`, `LEASE_TENANT_IMMUTABLE`, `LEASE_ARCHIVED`,
+     (seize : les dix de `kesh-core` ci-dessous, et `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED`,
+     `LEASE_ACCOUNT_INVALID`, `LEASE_VAT_RATE_INVALID`, `LEASE_ARCHIVED`,
      `LEASE_NOT_ARCHIVED`).
    - **Noms JSON du corps (fixés ici, validation P3 de la 80-1b, M1)** : `#[serde(rename_all = "camelCase")]`
      (convention de `routes/products.rs`), donc : `contactId`, `objectLabel`, `objectAddress`, `startDate`,
@@ -604,7 +607,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
      périmée rend 409 **même quand le corps est identique** : sur l'article, `routes/products.rs` (garde
      `before.version != req.version`) et `repositories/products.rs` (contrôle de version avant `is_no_op_change`)
      jugent la version avant le court-circuit « inchangé » ; la fiche de bail fait de même.
-   - `PUT` : `contactId` présent et différent du locataire → 400 `LEASE_TENANT_IMMUTABLE` (F1) ; fiche archivée →
+   - `PUT` : `contactId` présent et différent du locataire → le locataire change, contrôlé comme au `POST` (F1) ; fiche archivée →
      409 `LEASE_ARCHIVED` ; `version` périmée → 409 du verrou optimiste existant. `archive` d'une fiche archivée → 409
      `LEASE_ARCHIVED` ; `reactivate` d'une fiche active → 409 `LEASE_NOT_ARCHIVED` (F11).
    - Fiche d'une autre société → **404** sur toutes les routes (anti-IDOR, jamais 403).
@@ -669,7 +672,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
 
 12. **L'écran est la 80-1b** (`80-1b-fiche-de-bail-ecran.md`, AC-1) : liste, fiche, entrée de menu « Factures récurrentes », titre d'onglet,
     refus placés près de leur champ, recette visuelle et E2E `leases.spec.ts`. Rien de la 80-1a n'en dépend.
-13. **i18n de la 80-1a** : les clés des **codes d'erreur** (**23 clés `LEASE_*` par locale (AC-9), plus les deux clés de F18 et les énumérations de
+13. **i18n de la 80-1a** : les clés des **codes d'erreur** (**22 clés `LEASE_*` par locale (AC-9), plus les deux clés de F18 et les énumérations de
     `error-account-currency-in-use` et `error-fx-account-revenue-account`**) et de
     l'**audit** dans les quatre catalogues (`kesh-i18n/locales/*/messages.ftl`), un repli par clé égal au catalogue
     (G9, toutes les clés en table) ; le texte de l'export
@@ -785,7 +788,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
       société, et les tests d'audit d'AC-8 (clé d'API comprise) ;
     - un test d'API par refus de l'AC-9, avec ses `details` : `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED`,
       `LEASE_ACCOUNT_INVALID` × **six raisons** (dont `FOREIGN_CURRENCY` et `FX_DIFFERENCE_ACCOUNT`) sur le champ
-      `rentAccountId`, `LEASE_VAT_RATE_INVALID`, `LEASE_TENANT_IMMUTABLE`, `LEASE_ARCHIVED`, `LEASE_NOT_ARCHIVED`, un
+      `rentAccountId`, `LEASE_VAT_RATE_INVALID`, le changement de locataire au `PUT` (contrôlé s'il change), `LEASE_ARCHIVED`, `LEASE_NOT_ARCHIVED`, un
       refus par ligne avec son `rentIndex`, 404 d'une autre société, 403 pour Consultation, 403 `API_KEY_READ_ONLY`
       pour une clé en lecture seule ;
     - **F14** : une fiche dont le contact, puis le compte du loyer, est archivé après la création : le `PUT` qui n'y
@@ -1115,6 +1118,15 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   de la 80-1b s'intitule « Factures récurrentes » (section « Baux et loyers ») et l'entrée de menu aussi ; F15 écrit que
   tous les paramètres sont modifiables par le `PUT`, le locataire seul restant immuable (Q-3 à Guy, au fichier de la
   80-1b). Aucun changement de code ni de contrat d'API. La fiche reste `ready-for-dev`.
+
+- 2026-12-05 — **Décision de Guy du 2026-12-05 : locataire modifiable (Q-3)** (Opus 5.5, en développement). Le
+  `contactId` se modifie par le `PUT` ; il n'est contrôlé que s'il change (`LEASE_TENANT_INVALID`,
+  `LEASE_TENANT_ARCHIVED`), comme le compte et la TVA (F14) ; l'audit porte l'ancien et le nouveau locataire ; les
+  factures déjà émises restent au nom de l'ancien. Le code `LEASE_TENANT_IMMUTABLE` est retiré (code, clés des quatre
+  catalogues, repli, table G9, test) : **16 codes `LEASE_*`, 22 clés par locale (15 simples, 7 de raison)**, recomptés
+  depuis la source. F1, F14, F15, AC-9, AC-13 et AC-16 réécrits. Retrait dans un commit séparé de celui qui posait
+  l'immuabilité. Le manuel d'administration (« Passer à la 0.26.0 ») dit la règle ; la fiche 80-1b est mise à jour à
+  part par l'orchestrateur.
 
 ## Dev Agent Record
 

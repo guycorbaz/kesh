@@ -299,7 +299,6 @@ error-lease-amount-invalid = A rent must be greater than zero and at most 1,000,
 error-lease-deposit-inconsistent = Without a deposit, the deposit amount, bank and date stay empty.
 error-lease-tenant-invalid = The tenant cannot be found.
 error-lease-tenant-archived = The tenant is an archived contact: reactivate it or choose another one.
-error-lease-tenant-immutable = The tenant of a lease record does not change: for a new tenant, create a new record.
 error-lease-vat-rate-invalid = This VAT rate is not an active rate of the company.
 error-lease-archived = This lease record is archived: it cannot be modified or archived again.
 error-lease-not-archived = This lease record is active: only an archived record can be reactivated.

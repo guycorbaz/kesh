@@ -299,7 +299,6 @@ error-lease-amount-invalid = Un loyer doit être supérieur à zéro et d’au p
 error-lease-deposit-inconsistent = Sans garantie, le montant, la banque et la date de la garantie restent vides.
 error-lease-tenant-invalid = Le locataire est introuvable.
 error-lease-tenant-archived = Le locataire est un contact archivé : réactivez-le ou choisissez-en un autre.
-error-lease-tenant-immutable = Le locataire d’une fiche de bail ne change pas : pour un nouveau locataire, créez une nouvelle fiche.
 error-lease-vat-rate-invalid = Ce taux de TVA n’est pas un taux actif de la société.
 error-lease-archived = Cette fiche de bail est archivée : elle ne se modifie pas et ne s’archive pas de nouveau.
 error-lease-not-archived = Cette fiche de bail est active : seule une fiche archivée se réactive.
