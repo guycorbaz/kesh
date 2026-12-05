@@ -4908,7 +4908,7 @@ common-link-new-tab = (öffnet sich in einem neuen Tab)
 # statuts des transactions d'un relevé, champ de fichier de la restauration.
 common-close = Schliessen
 common-notifications = Benachrichtigungen
-bank-import-detail-status-pending = Abzugleichen
+bank-import-detail-status-pending = Offen
 bank-import-detail-status-reconciled = Abgeglichen
 admin-restore-choose-file = Datei auswählen
 admin-restore-no-file = Keine Datei ausgewählt

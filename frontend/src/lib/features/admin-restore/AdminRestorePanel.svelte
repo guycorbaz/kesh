@@ -145,7 +145,9 @@
 		const file = input.files?.[0] ?? null;
 		errorMsg = null;
 		// Rejet précoce d'une extension inattendue (review P1) : `accept` filtre le
-		// picker mais pas le drag-drop ; évite d'uploader un mauvais fichier (le
+		// picker mais pas un fichier posé d'une autre façon (le champ natif étant
+		// masqué, le glisser-déposer n'est plus possible : angle mort assumé,
+		// #1896) ; évite d'uploader un mauvais fichier (le
 		// backend rejette aussi en 400, mais autant échouer tôt côté client).
 		if (file && !file.name.toLowerCase().endsWith('.keshbackup')) {
 			selectedFile = null;
@@ -353,7 +355,9 @@
 				size="sm"
 				disabled={importing || imported !== null || unknownOutcome}
 				onclick={() => fileInput?.click()}
-				aria-describedby="admin-restore-file-label admin-restore-file-name"
+				aria-describedby={errorMsg
+					? 'admin-restore-file-label admin-restore-file-name admin-restore-error'
+					: 'admin-restore-file-label admin-restore-file-name'}
 				data-testid="admin-restore-choose-button"
 			>
 				{i18nMsg('admin-restore-choose-file', 'Choisir un fichier')}
