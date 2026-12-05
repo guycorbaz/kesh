@@ -198,3 +198,7 @@ Retrait seulement ; vérifié sur le PDF aplati du manuel utilisateur : le forma
 
 - 2026-12-05 — **Revue de code P1 (Opus) 0/0/1/5**, corrigée par l'orchestrateur en un lot : M1 « the four official languages » retiré (A15, le romanche n'est pas servi) ; L1 « MariaDB 10.11+ » → « MariaDB 10.11 » (site et brochure ; seule version testée en CI) ; L2 « the current Swiss Payment Standards version » retiré (#1843 ouverte) ; L3 « ou » rétabli (brochure l.95) ; L4 gardé tel quel (encadré Association) ; L5 à faire à la clôture (verdict du gate idefix). Passe ciblée à suivre.
 - 2026-12-05 — **Passe ciblée (Haiku) 0/0/0/1** : « MariaDB 10.11 » (site, brochure) gardé court — seule version livrée et testée ; le README et le manuel d'administration donnent le plancher 10.7, sans contradiction. Grep de propagation des deux retraits (site, manuels, README) : vide. **Revue close.**
+
+### Clôture (2026-12-05)
+
+Gate complet sur idefix, run `20261205-124813-story_77-32a-retrait-promesses-gate-ci`, tête `e4bb658f7` : gate-ci **7430 passés, 0 échec**. Les commits suivants (`0c383c53a` : texte du site et de la brochure ; fiche) ne touchent aucun code ; `binary(textes_coherents)` vert (44/44) sur `0c383c53a` (passe ciblée). Pas d'E2E (décision de Guy pour la documentation). Revue close : P1 Opus 0/0/1/5 corrigés, passe ciblée Haiku 0/0/0/1. Brochure compilée sans erreur (8 pages).
