@@ -208,7 +208,13 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
     let format_2 = manifest.format_version >= 2;
 
     // (2) Inventaire des noms, avant toute autre lecture.
-    let noms: Vec<String> = zip.file_names().map(str::to_string).collect();
+    // zip 9 : chaque nom est un `ZipResult` ; un nom illisible est une
+    // structure fautive (400 INVALID_BACKUP_STRUCTURE), comme un nom inattendu.
+    let noms: Vec<String> = zip
+        .file_names()
+        .map(|n| n.map(|n| n.into_owned()))
+        .collect::<Result<_, _>>()
+        .map_err(|e| invalide(format!("nom d'entrée illisible : {e}")))?;
     if format_2 {
         verifier_listes_de_pieces(&manifest, limits)?;
         let mut attendus: HashSet<String> = HashSet::new();

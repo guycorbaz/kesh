@@ -442,7 +442,7 @@ fn assert_zip_response(body: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut files = Vec::with_capacity(archive.len());
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).expect("read entry");
-        let name = entry.name().to_string();
+        let name = entry.name().expect("nom").into_owned();
         let mut bytes = Vec::with_capacity(entry.size() as usize);
         entry.read_to_end(&mut bytes).expect("read entry bytes");
         files.push((name, bytes));
@@ -1295,7 +1295,7 @@ async fn export_global_zip_filename_pattern(pool: MySqlPool) {
 }
 
 // ============================================================
-// AC #29(l) — ZIP byte signature isolé (diagnostic régression API zip 2.x)
+// AC #29(l) — ZIP byte signature isolé (diagnostic régression API zip)
 // ============================================================
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

@@ -95,7 +95,7 @@ pub struct GlobalExportMeta {
 
 /// Construit un ZIP en mémoire à partir de `(name, bytes)`.
 ///
-/// Compression Deflate level 6 (default `SimpleFileOptions` zip 2.x). Permis
+/// Compression Deflate level 6 (default `SimpleFileOptions` zip 9). Permis
 /// `0o644` (lecture/écriture owner, lecture seule pour les autres). Si une
 /// entrée échoue (`start_file` ou `write_all`), l'erreur est traduite vers
 /// [`AppError::GlobalExportFailed`] avec le nom de l'entrée fautive — utile
@@ -625,7 +625,10 @@ mod tests {
         let cursor = std::io::Cursor::new(bytes);
         let mut archive = zip::ZipArchive::new(cursor).unwrap();
         assert_eq!(archive.len(), 2);
-        let names: Vec<String> = archive.file_names().map(|s| s.to_string()).collect();
+        let names: Vec<String> = archive
+            .file_names()
+            .map(|s| s.expect("nom").into_owned())
+            .collect();
         assert!(names.contains(&"hello.csv".to_string()));
         assert!(names.contains(&"world.csv".to_string()));
         // Contenu round-trip
@@ -643,7 +646,7 @@ mod tests {
     fn build_zip_empty_input_still_valid() {
         let bytes = build_zip(&[]).expect("empty zip ok");
         // Une archive ZIP vide commence aussi par end-of-central-directory ;
-        // zip 2.x produit un ZIP minimal mais valide.
+        // zip 9 produit un ZIP minimal mais valide.
         let cursor = std::io::Cursor::new(bytes);
         let archive = zip::ZipArchive::new(cursor).unwrap();
         assert_eq!(archive.len(), 0);
@@ -651,7 +654,7 @@ mod tests {
 
     // ----- AC #30(j) — build_zip failure path -----
     //
-    // Provoquer une vraie erreur dans `zip 2.x` est non trivial (l'API ne
+    // Provoquer une vraie erreur dans `zip` (9.x) est non trivial (l'API ne
     // valide pas spécialement les noms en in-memory `Cursor`). Le pattern
     // d'erreur est néanmoins testé indirectement par AC #29(o) E2E si on peut
     // construire un cas, et par `errors::tests::global_export_failed_*` pour

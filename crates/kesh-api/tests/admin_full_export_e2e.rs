@@ -248,7 +248,10 @@ async fn full_export_structure_manifest_and_integrity(pool: MySqlPool) {
     let bytes = resp.bytes().await.unwrap().to_vec();
 
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-    let names: Vec<String> = archive.file_names().map(|s| s.to_string()).collect();
+    let names: Vec<String> = archive
+        .file_names()
+        .map(|s| s.expect("nom").into_owned())
+        .collect();
 
     // manifest.json au root + dossier files/ + 32 data/<table>.ndjson
     // (23 + 3 tables avoirs Story 12.1 : credit_notes, credit_note_lines,
@@ -714,7 +717,7 @@ fn ouvrir(
     let mut manifest = Value::Null;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
-        let nom = entry.name().to_string();
+        let nom = entry.name().expect("nom").into_owned();
         if nom == "manifest.json" {
             let mut s = String::new();
             entry.read_to_string(&mut s).unwrap();

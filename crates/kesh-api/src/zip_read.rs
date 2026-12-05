@@ -163,7 +163,13 @@ pub fn extract_csv_entries(
         let entry = archive
             .by_index_raw(i)
             .map_err(|_| ZipRefusal::new(Unreadable, None))?;
-        let name = entry.name().to_string();
+        // zip 9 : `name()` rend un `ZipResult` (repli CP437, erreur
+        // pratiquement jamais rendue). Un nom illisible n'est pas dangereux :
+        // l'archive est refusée comme illisible.
+        let name = entry
+            .name()
+            .map_err(|_| ZipRefusal::new(Unreadable, None))?
+            .into_owned();
         if entry.enclosed_name().is_none() || name.contains('\\') || name.contains(':') {
             return Err(ZipRefusal::new(UnsafePath, Some(&name)));
         }
