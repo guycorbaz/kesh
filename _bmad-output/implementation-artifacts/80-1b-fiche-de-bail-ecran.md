@@ -59,12 +59,13 @@ employés **tels quels**, sans modification.
      actifs par nom, comme pour la facture ; le locataire n'a pas à être marqué client, F1 ; libellé de l'objet
      **obligatoire** ; adresse) ;
      *Durée* (entrée, durée indéterminée ou fixe, fin) ; *Loyer* (tableau daté : ajouter,
-     retirer une ligne ; la première ligne prend la date d'entrée et la suit tant qu'elle n'est pas modifiée — **sous
+     retirer une ligne, **sauf la plus ancienne, qui n'a pas de bouton *Retirer*** ; la première ligne prend la date d'entrée et la suit tant qu'elle n'est pas modifiée — **sous
      réserve de la question Q-2 à Guy**, § *Questions à Guy*) ;
      *Échéance* (champ texte facultatif, « information seulement », exemple en filigrane « payable d'avance le 1er du
      mois » ; aide : « Kesh date les factures du lot du 1er du mois, quoi que dise ce champ », F10) ;
-     *Comptabilisation* (compte du loyer et TVA — propositions de F6 et F7 à la création seulement, F7 par la liste,
-     archivées comprises) ; *Résiliation et adaptation* (préavis, termes, taux de référence, IPC, dernière
+     *Comptabilisation* (compte du loyer, par `AccountAutocomplete` avec **`requiredAccountType="Revenue"`**, patron de
+     `products/+page.svelte` l. 780 : sans lui, le composant proposerait aussi des charges ; TVA — propositions de F6 et
+     F7 à la création seulement, F7 par la liste, archivées comprises) ; *Résiliation et adaptation* (préavis, termes, taux de référence, IPC, dernière
      adaptation, avec la mention « information seulement : Kesh ne calcule pas l'adaptation ») ; *Garantie* (case ;
      les trois champs n'apparaissent que cochée ; mention « aucune écriture ») ; *Remarque*. Aide du premier
      historique : pour un bail ancien, la date d'entrée réelle avec le loyer actuel (F3). Aucun champ d'acompte de
@@ -74,7 +75,11 @@ employés **tels quels**, sans modification.
      2026-12-05) ; **elle ne s'affiche que si le taux choisi est 0,00** (à côté de 8,1 %, elle tromperait). Les
      options se construisent par **`distinctVatRates`** (réutilisé, jamais recopié) ; le libellé du taux passe par
      la clé dynamique du patron de l'article (`i18nMsg(opt.labelKey, …)`), dont le site entre à l'inventaire des
-     **sites non résolus** de `i18n-keys.test.ts` (`nonResolus`, en plus de `sitesTotal`).
+     **sites non résolus** de `i18n-keys.test.ts` (`ATTENDU.sitesNonResolus`, en plus de `sitesTotal`) : le test exige
+     qu'un site neuf soit « RÉSOLU ou ÉCRIT comme angle mort, jamais simplement recompté » ; à T0, lire ce test
+     (l. 1881-1897, `MOTIFS_DYNAMIQUES`) et **écrire ce site comme angle mort assumé** (clés `product-vat-*`, patron de
+     l'article). Les libellés d'état de la liste passent par une **table de clés littérales** : un gabarit
+     `leases-state-${…}` ferait rougir ce test.
    - **Taux et compte inactifs (H1, défaut qui fausserait les comptes)**. `GET /vat-rates` ne rend que les taux
      actifs et la désactivation d'un taux est douce ; le patron de l'écran des articles (`products/+page.svelte`,
      l. 317-319) remplace en silence un taux enregistré devenu inactif par la première option. **L'écran des baux ne
@@ -101,20 +106,21 @@ employés **tels quels**, sans modification.
      pour F7 (compte proposé, archivées comprises) et F16 ; à la création, **le compte proposé par F7 n'est pas
      proposé s'il est connu inactif** (le serveur le refuserait ; un refus survenu malgré tout s'affiche près du
      compte).
-   - **Refus du serveur → place à l'écran (M4)**, table close, codée dans `lease-helpers.ts` et testée ; un `details`
+   - **Refus du serveur → place à l'écran (M4)**, table close, codée dans `lease-helpers.ts` et testée ; **les noms de champs sont ceux de la liste des noms JSON de la
+     80-1a (AC-9), relevée à T0 dans `docs/api-external.md`**, jamais ceux de cette table seule ; un `details`
      inattendu ou un `field` inconnu retombe sur le message général :
 
      | Refus | Ce que fournit la 80-1a | Place à l'écran |
      |---|---|---|
-     | `LEASE_END_BEFORE_START`, `LEASE_FIXED_TERM_WITHOUT_END` | `details.field` | près de « Fin » |
-     | `LEASE_DEPOSIT_INCONSISTENT` | `details.field` | près de la case de garantie |
-     | `LEASE_ACCOUNT_INVALID` (six raisons, sept clés de message) et ses voisins de F5 | `details` (raison) | près du compte du loyer |
-     | refus de ligne d'historique (dont `LEASE_FIRST_RENT_NOT_AT_START`) | `details.rentIndex` | près de la ligne désignée |
+     | `LEASE_END_BEFORE_START`, `LEASE_FIXED_TERM_WITHOUT_END` | `details.field` : `endDate` | près de « Fin » |
+     | `LEASE_DEPOSIT_INCONSISTENT` | `details.field` : `depositHeld` | près de la case de garantie |
+     | `LEASE_ACCOUNT_INVALID` (six raisons, sept clés de message) | `details.field` : `rentAccountId`, et la raison | près du compte du loyer |
+     | `LEASE_AMOUNT_INVALID`, `LEASE_RENT_DATE_DUPLICATE`, `LEASE_RENT_AFTER_END`, `LEASE_FIRST_RENT_NOT_AT_START` | `details.field` : `rentAmount` ou `validFrom`, et `details.rentIndex` | près de la ligne désignée |
      | `LEASE_RENTS_EMPTY`, `LEASE_RENTS_TOO_MANY` | `field: "rents"` | près du tableau |
-     | `LEASE_FIELD_INVALID` | `details.field` : `objectLabel`, `address`, `dueTerms`, `terminationTerms`, `noticeMonths`, `referenceRate`, `ipc`, `depositAmount`, `depositBank`, `remark` | près du champ du même nom |
+     | `LEASE_FIELD_INVALID` | `details.field` : `objectLabel`, `objectAddress`, `dueTerms`, `terminationTerms`, `noticeMonths`, `referenceRate`, `cpiAtSignature`, `depositAmount`, `depositBank`, `remark` (noms JSON fixés par la 80-1a, AC-9) | près du champ dont le nom JSON égale `details.field` |
      | `LEASE_VAT_RATE_INVALID` | `details.field` : `vatRate` | près de la TVA |
      | `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED` | aucun `details` | près du locataire |
-     | `LEASE_ARCHIVED` (409 sur `PUT`), `LEASE_NOT_ARCHIVED` (409 sur réactivation) | aucun champ | bandeau, puis rechargement de la fiche |
+     | `LEASE_ARCHIVED` (409 sur `PUT` et sur archivage), `LEASE_NOT_ARCHIVED` (409 sur réactivation) | aucun champ | bandeau, puis rechargement de la fiche |
      | `LEASE_TENANT_IMMUTABLE` | aucun champ | message général (ne devrait pas survenir) |
      | `OPTIMISTIC_LOCK_CONFLICT` (409 du verrou) | aucun champ | bandeau qui propose de recharger (traité comme à l'article) |
      | `VALIDATION_ERROR` générique (montant illisible, etc.) | rien | message général |
@@ -127,10 +133,11 @@ employés **tels quels**, sans modification.
    - **Accessibilité (M7)** : `<label for>` et `id` pour `ContactPicker` et `AccountAutocomplete` (sans la propriété
      `id`, le label ne se lie à rien : précédent de la Story 16-2b) ; `describedBy` pour les aides (TVA « exclue »,
      échéance « information seulement », compte vide de F7, acomptes de charges) ; `aria-invalid` et
-     `aria-describedby` vers le message de refus près des champs de la fiche ; **angle mort assumé** : `ContactPicker`
-     et `AccountAutocomplete` n'offrent pas ces deux attributs sans modification (ni `describedBy` ni état invalide
-     pour le premier, `aria-invalid` seulement par `markInvalid` pour le second, que H1 interdit de rendre bloquant) ;
-     on ne les modifie pas : le message de refus, placé près du champ, est annoncé (`role="alert"`) ; nom accessible par ligne de l'historique
+     `aria-describedby` vers le message de refus près des champs de la fiche ; `AccountAutocomplete` a déjà
+     `describedBy` (rendu en `aria-describedby`) : on lui passe l'id du message de refus, joint à celui de l'aide de
+     F7 ; **angle mort assumé, réduit** : `AccountAutocomplete` n'offre pas `aria-invalid` sans `markInvalid` (que H1
+     interdit de rendre bloquant), et `ContactPicker` n'offre ni `describedBy` ni état invalide ; on ne les modifie
+     pas : le message de refus, placé près du champ, est annoncé (`role="alert"`) ; nom accessible par ligne de l'historique
      (« Loyer, ligne 2 ») et bouton « Retirer » avec `aria-label` ; focus du dialogue d'archivage ; avertissement de
      doublon annoncé (`role="status"`).
    - **Composants et utilitaires existants réutilisés** (aucun composant dupliqué) : `ContactPicker` et
@@ -141,7 +148,9 @@ employés **tels quels**, sans modification.
      égalité l'`id` le plus grand, archivées comprises ; (b) détection de doublon de F16 : même contact, objet
      comparé sans les blancs de tête et de fin et sans la casse, fiches actives seulement ; (c) première ligne qui
      suit l'entrée (M15) ; (d) la table refus → place ci-dessus, **qui énumère les dix-sept codes `LEASE_*`** : chacun a sa place, un code ou un
-   `field` absent de la table retombe sur le message général ; (e) la règle d'H1 (taux et compte inactifs).
+   `field` absent de la table retombe sur le message général ; **le test est écrit contre la liste des noms JSON de la
+   80-1a relevée à T0 dans `docs/api-external.md`, jamais contre la table de l'écran seule** (sinon ses deux côtés
+   sortent de la même source et il est vrai par construction) ; (e) la règle d'H1 (taux et compte inactifs).
 2. *(Ancienne AC-13, part de l'écran.)* **i18n** : toutes les chaînes de l'écran dans les quatre catalogues
    (`kesh-i18n/locales/*/messages.ftl`), un repli par clé ; les clés utilisées sous `features/leases/` portent le
    préfixe **`leases-`** (`lint-i18n-ownership.js`) ; les codes d'erreur (23 clés `LEASE_*` par locale (AC-9), dont sept pour les raisons de `LEASE_ACCOUNT_INVALID`, plus les deux clés de F18 et les énumérations de `error-account-currency-in-use` et `error-fx-account-revenue-account`) et l'audit ont déjà
@@ -165,7 +174,10 @@ employés **tels quels**, sans modification.
      menu est celui du menu en place au tag ;
    - le chapitre ajouté à la liste des chapitres mesurés (D16), **si cette liste existe à T0** (la 77-1c la pose) ;
      sinon, le noter au Change Log ;
-   - gardes de `textes_coherents.rs` : G2, G4-ter, G12, G18, G19, G20, G22, G23, G25, G26, G27.
+   - **glossaire** : « Bail », « Fiche de bail », « Loyer », « Locataire » et « Garantie de loyer » sont des notions
+     neuves : une entrée `\keshterme` chacune au glossaire (`annexes.tex`) et à `docs/i18n-glossaire.md`, ou une raison
+     écrite, au Change Log, de ne pas en ajouter (guide §4) ;
+   - gardes de `textes_coherents.rs` : G2, G4-bis, G4-ter, G12, G18, G18-bis, G19, G20, G22, G23, G25, G26, G27.
    Renvoi de `facturation.tex` vers ce chapitre pour un loyer : la phrase (l. 895 à `3c4742202`, qui dit encore « est
    la mise en demeure » tant que la T5 de la 80-1a ne l'a pas corrigée) se **relève à T0, après la 80-1a**, et le
    renvoi s'écrit « pour un loyer, voir le chapitre Baux et loyers ». Il dit **chaque règle visible** de la fiche :
@@ -201,6 +213,8 @@ employés **tels quels**, sans modification.
    - **les informations de F8 et F9** et leurs bornes : préavis de 0 à 24 mois, taux de référence de 0 à 20 % à deux
      décimales au plus, garantie décochée avec un montant, une banque ou une date refusée, montant de la garantie de 0
      à 1 000 000 000 ;
+   - **trois règles d'écran de plus** : aucun compte n'est proposé si celui de la fiche la plus récente est inactif ;
+     le loyer d'un bail à venir s'affiche « — » ; le montant de la garantie a deux décimales au plus ;
    - **les bornes** : loyer > 0, d'au plus 1 000 000 000 à deux décimales, 120 lignes d'historique au plus,
      longueurs (objet 255, adresse 500, échéance 255, termes 255, IPC 64, banque 255, remarque 2000). *Pas de phrase
      sur une fiche « d'une autre société »* : c'est une règle d'API, déjà au guide de l'API (80-1a, AC-11), et la
@@ -209,17 +223,18 @@ employés **tels quels**, sans modification.
      datée **un 15** ne s'applique qu'au mois suivant, le lot prenant la valeur au 1er du mois ; un **loyer nul** est
      refusé : pour un mois offert, on corrige le brouillon ;
    - **les phrases « hors sujet » de l'analyse des loyers** :
-     - *garantie* : pour un logement, elle est déposée sur un compte au nom du locataire (art. 257e CO) et n'entre
-       pas dans les livres du bailleur ; Kesh la note sans écriture ; versée au bailleur (bail commercial), elle va
-       sur un compte de passif, jamais en produit ;
+     - *garantie* : pour un logement ou un local commercial, une garantie en espèces se dépose sur un compte au nom
+       du locataire (art. 257e CO) et n'entre pas dans les livres du bailleur ; Kesh la note sans écriture ; une
+       garantie que le bailleur détient lui-même (par exemple pour une place de parc louée seule) va sur un compte de
+       passif, jamais en produit ;
      - *adaptation du loyer* (IPC, art. 269b CO ; taux de référence) : Kesh ne la calcule pas et ne produit pas la
        formule officielle (art. 269d CO) ; on ajoute à l'historique une ligne datée du jour d'effet ;
      - *rappels* : le rappel de niveau 3 de Kesh **n'est pas** la mise en demeure de l'art. 257d CO (délai de
        30 jours au moins, menace de résiliation, envoi séparé à chacun des époux, art. 266n CO) ; **le modèle
        d'e-mail par défaut du niveau 3 (« Nous vous mettons en demeure… », cité mot pour mot, guide §8) n'a pas
        l'effet de l'avis de l'art. 257d CO** ; des frais de rappel ne se réclament au locataire que si le bail les prévoit, et Kesh en
-       pose par défaut aux niveaux 2 et 3 (20 et 40 CHF), à ajuster dans les réglages des rappels si le bail ne les
-       prévoit pas ;
+       pose par défaut aux niveaux 2 et 3 (20 et 40 CHF), à ajuster par un administrateur sous *Paramètres* → *Rappels débiteurs* (libellés exacts du catalogue fr-CH, comme
+       `facturation.tex` l. 895) si le bail ne les prévoit pas ;
      - *résiliation* : poser une date de fin dans Kesh ne résilie pas le bail (formule officielle, art. 266l CO) ;
      - *colocation* : une fiche a un seul locataire, celui de la QR-facture ; pour des colocataires solidaires, un
        contact « A et B » ; Kesh ne répartit pas le loyer ;
@@ -229,7 +244,7 @@ employés **tels quels**, sans modification.
        brouillon du premier ou du dernier mois se corrige avant validation. (Dev Notes : la phrase se retire avec la
        80-2c.)
    - **Gardes du texte** : G18 ; G25 (jamais le mot « projet » : « compte analytique ») ; G26 (aucun nom
-     d'entreprise ni de logiciel tiers) ; la garde « NNNN Nom » (aucun numéro de compte absent des plans livrés,
+     d'entreprise ni de logiciel tiers) ; la garde G4-bis « NNNN Nom » (aucun numéro de compte absent des plans livrés,
      par exemple 3400 ou 2030 : « Produits des loyers » s'écrit sans numéro). La **note en tête du manuel** qui liste
      les chapitres réécrits (Epic 77) se met à jour si elle existe.
    - **Contrôle** : chaque règle de F1 à F18, des AC-7 et AC-9 de la 80-1a **et d'AC-1 (règles d'écran)** se retrouve au chapitre (liste de
@@ -247,7 +262,10 @@ employés **tels quels**, sans modification.
    à 0 % ; **modification d'une fiche dont le contact a été archivé** ; modification d'une fiche dont le taux de TVA
    a été désactivé (H1 : le taux enregistré reste affiché et envoyé) ; **le test crée son propre taux**
    (`POST /vat-rates`, rôle Administrateur), s'en sert pour le bail, puis le désactive : il ne touche à aucun taux
-   semé, pour ne pas faire rougir les autres specs qui partagent la société. Les tests de `lease-helpers.ts` sont ceux de
+   semé, pour ne pas faire rougir les autres specs qui partagent la société. **La valeur du taux est unique** (par
+   exemple 5,55, absente de tout taux semé, actif ou non : `validate_vat_rate` juge par valeur et `distinctVatRates`
+   fusionne les doublons, le test ne prouverait sinon rien) et `validFrom` ou la valeur sont **propres à chaque
+   exécution** (contrainte `uq_vat_rates_company_rate_valid_from`, `20260428000001_vat_rates.sql` l. 26). Les tests de `lease-helpers.ts` sont ceux de
    l'AC-1 (a à e).
 5. **Mutations** (copie, mutation, `touch`, test, restauration, `touch`) ; un test nommé au Change Log doit rougir
    à chacune :
@@ -262,22 +280,29 @@ employés **tels quels**, sans modification.
    un à venir, un terminé ; liste avec les archivés ; fiche neuve avec les propositions (TVA 0 % et son aide, compte
    vide et aide ; puis compte repris d'une fiche existante) ; échéance notée ; garantie décochée puis cochée ;
    historique à deux lignes ; refus « fin avant l'entrée », « compte de gains de change » (qu'`AccountAutocomplete`
-   propose : tout compte de produit actif, imputable et en CHF, dont celui que `fx-accounts.ts` désigne, l. 74),
+   propose : tout compte de produit actif, imputable et en CHF, dont le compte de gains de change désigné dans les
+   paramètres de change, s'il est un compte de produit),
    « contact archivé », « compte non imputable », « taux de TVA refusé » ; le 409 du verrou avec son invite à recharger ; l'avertissement de
    doublon (F16) ; confirmation d'archivage ; fiche archivée avec « Réactiver » ; fiche vue par Consultation ; liste
    vue par Consultation ; fiche dont le taux de TVA a été désactivé (H1). **Les états « contact archivé », « compte
    non imputable » et « taux de TVA refusé » ne se produisent pas depuis l'écran seul** (`AccountAutocomplete` ne
    propose que des comptes actifs, imputables, de produit et en CHF, et les sélecteurs ne listent que des actifs ;
    le compte de gains de change, lui, se choisit directement) : on les obtient par un **second onglet** qui archive le contact, ou
-   désactive le compte ou le taux, entre le chargement et l'enregistrement. Rien sur la base du NAS.
+   désactive le compte ou le taux, entre le chargement et l'enregistrement. Conditions : « taux de TVA refusé » ne se
+   produit qu'à la création, ou avec un taux changé (F14 accepte un taux inchangé) ; « compte non imputable » par un
+   second onglet n'est possible que sur un compte qu'aucun bail ne désigne (F18 refuse d'en faire un compte de
+   regroupement). Rien sur la base du NAS.
 
 ## Tâches
 
 - [ ] **T0** — reprise : tête de la 80-1a (T5 vert, poussée) ; branche propre de la story ; numéros de ligne
-  relevés (`+layout.svelte`, `facturation.tex`) ; l'écran se branche sur les codes et `details` réellement livrés par
-  la 80-1a (`docs/api-external.md`).
+  relevés (`+layout.svelte`, `facturation.tex`) ; l'écran se branche sur les codes, `details` et **noms JSON** réellement livrés par
+  la 80-1a (`docs/api-external.md`) ; relever si `GET /leases/{id}` porte `contact.name` (la 80-1a ne le garantit pas) :
+  à défaut, l'écran lit le contact, archivé compris, pour le nom du locataire en lecture seule.
 - [ ] **T1** — tests rouges de l'écran (AC-4), commit. - [ ] **T2** — écran, menu, i18n de l'écran (AC-1, AC-2), commit.
-- [ ] **T3** — chapitre « Baux et loyers » et renvoi de `facturation.tex` (AC-3), liste de contrôle au Change Log ;
+- [ ] **T3** — chapitre « Baux et loyers » et renvoi de `facturation.tex` (AC-3), liste de contrôle au Change Log ; **citations légales vérifiées sur fedlex à la rédaction** (art. 257d, 257e, 266l,
+  266n, 269b, 269d CO ; art. 21 LTVA) ; citation du modèle d'e-mail du niveau 3 grepée contre
+  `email_template_defaults.rs` (l'issue en attente de la 80-1a doit le changer) ; glossaire ;
   `make fr` dans `docs/manual/` pour vérifier la compilation, PDF non commités ; commit.
 - [ ] **T4** — mutations M15 et H1 (AC-5), recette visuelle (AC-6).
 - [ ] **T5** — gates complets (CLAUDE.md § Test Locally First : Rust, frontend, E2E complet sous
@@ -340,6 +365,10 @@ employés **tels quels**, sans modification.
     propre taux (AC-4) ; **L5** D16 sous condition (AC-3) ; **L6** prorata au présent (AC-3) ; **L7** lecture de la
     liste écrite (AC-1) ; **L8** « — » et tri de l'historique par date (AC-1) ; **L9** renvoi de `facturation.tex`
     nommé, à relever à T0 (AC-3).
+
+- 2026-12-05 — Validation P3 (Opus) 0/0/2/15, remédiée ; M1 corrigé à la source (noms JSON fixés dans la 80-1a).
+  M2 : phrase sur la garantie réécrite (art. 257e CO, à vérifier sur fedlex à T3) ; L1 à L15 appliqués (L15 dans la
+  80-1a).
 
 ## Dev Agent Record
 

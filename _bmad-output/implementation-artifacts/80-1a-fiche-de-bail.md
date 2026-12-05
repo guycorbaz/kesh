@@ -148,8 +148,7 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   fiches, ou une seule si le bail est unique (l'objet se décrit alors « Appartement 3 pièces et place de parc n° 4 »).
   Le **locataire ne change pas** après la création : un nouveau locataire, c'est une nouvelle fiche (la 80-2a garde
   l'unicité des périodes par fiche ; changer le locataire d'une fiche déjà facturée fausserait l'historique). **Le locataire n'a pas à être marqué client** (`is_client` n'est pas exigé,
-  ni au serveur ni à l'écran), comme pour une facture ; le sélecteur liste les contacts actifs par nom ; le locataire
-  n'a pas à être marqué client.
+  ni au serveur ni à l'écran), comme pour une facture ; le sélecteur liste les contacts actifs par nom.
 - **F2 — Les dates.** Entrée obligatoire ; durée **indéterminée** (par défaut) ou **fixe** ; date de fin facultative
   pour une durée indéterminée (on la pose à la résiliation), obligatoire pour une durée fixe ; fin ≥ entrée.
 - **F3 — L'historique daté du loyer** : chaque ligne dit « dès le <date> : loyer X ». Il ne porte que le loyer :
@@ -578,6 +577,12 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
      (dix-sept : les dix de `kesh-core` ci-dessous, et `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED`,
      `LEASE_ACCOUNT_INVALID`, `LEASE_VAT_RATE_INVALID`, `LEASE_TENANT_IMMUTABLE`, `LEASE_ARCHIVED`,
      `LEASE_NOT_ARCHIVED`).
+   - **Noms JSON du corps (fixés ici, validation P3 de la 80-1b, M1)** : `#[serde(rename_all = "camelCase")]`
+     (convention de `routes/products.rs`), donc : `contactId`, `objectLabel`, `objectAddress`, `startDate`,
+     `fixedTerm`, `endDate`, `dueTerms`, `noticeMonths`, `terminationTerms`, `referenceRate`, `cpiAtSignature`,
+     `lastAdjustmentDate`, `depositHeld`, `depositAmount`, `depositBank`, `depositDate`, `remark`, `rentAccountId`,
+     `vatRate`, `rents` (éléments `validFrom` et `rentAmount`), `version`. Ils valent pour les requêtes, les réponses
+     et `details.field` ; le guide de l'API (`docs/api-external.md`) les reprend tels quels, et un test d'API les fige.
    - Refus de `kesh-core` : 400, un code par règle (`LEASE_END_BEFORE_START`, `LEASE_FIXED_TERM_WITHOUT_END`,
      `LEASE_RENTS_EMPTY`, `LEASE_RENTS_TOO_MANY`, `LEASE_FIRST_RENT_NOT_AT_START`, `LEASE_RENT_DATE_DUPLICATE`,
      `LEASE_RENT_AFTER_END`, `LEASE_AMOUNT_INVALID`, `LEASE_DEPOSIT_INCONSISTENT`, `LEASE_FIELD_INVALID`), message
@@ -1094,6 +1099,11 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   client » (F1 ; AC-14 ne porte que le renvoi au chapitre de la 80-1b, sans cette phrase, rien à y changer). Motif :
   l'ordre « clients d'abord » était un choix de l'orchestrateur, que Guy n'a pas décidé ; retiré au premier
   recyclage (variante simple). La fiche reste `ready-for-dev`.
+
+- 2026-12-05 — **Noms JSON du corps fixés à la source (Opus 5.5), venus de la validation P3 de la 80-1b (M1)** :
+  AC-9 liste désormais les noms camelCase de tous les champs (`objectAddress`, `cpiAtSignature`, etc.) ; F1 : la
+  phrase « le locataire n'a pas à être marqué client » n'y figure plus qu'une fois (L15). La fiche reste
+  `ready-for-dev`.
 
 ## Dev Agent Record
 
