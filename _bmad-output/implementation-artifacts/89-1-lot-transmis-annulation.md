@@ -1,6 +1,6 @@
 # Story 89-1-lot-transmis-annulation : la facture d'un lot téléchargé ne part jamais deux fois
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-05 (Opus 5.5), workflow `bmad-create-story` ; reprise le même jour sur les décisions P1 à P5 de Guy ; **réécrite le même jour sur le modèle par facture que Guy a choisi le 2026-12-05, boucle de validation neuve**. Worktree `/home/gcorbaz/devel/kesh-89-1`, branche `story/89-1-lot-transmis-annulation`, sur `origin/epic/89-corrections-p1-p2` = `72fe943d4` (l'epic a repris `main` = `fd5834709`, v0.24.1). Fichier d'epic : `_bmad-output/planning-artifacts/epic-89-corrections-p1-p2.md`. Release visée : **v0.25.0** (provisoire jusqu'au tag), release `b` (migration) ; à défaut, une release dédiée à cette story (décision P5). Issues : **#1873 (P1)** et **#1913 (P1)**. Décisions du Project Lead : « les doubles virements doivent être impossibles » (2026-12-04) ; P1 à P5, le modèle par facture, le refus du fichier d'un lot partiellement libéré, l'audit de chaque téléchargement et l'intégration de #1913 (2026-12-05).*
 
@@ -307,7 +307,66 @@ Ensemble clos des écritures de `payment_batches.status` (`create_batch` `:247`,
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+*Développement du 2026-12-05 (Opus 5.5, `bmad-dev-story`), worktree `/home/gcorbaz/devel/kesh-89-1`. Ce relevé n'affirme que ce qui a tourné ; journaux sous `kesh-gate-logs/e89/89-1/logs/`.*
+
+### Ce qui a tourné
+
+- **T1, rouge d'abord** (commit `890fe676e`, puis `8a4cf5b0a` pour la migration seule) : `payment_batches_telechargement_e2e`, trois tests, joués sur l'arbre de T2 (code de production inchangé) — **3 rouges pour la bonne raison** (`logs/t1-rouge.log`) : `/cancel` d'un lot téléchargé → `200` au lieu de `409` ; deux téléchargements → fichiers différents (nom du créancier, IBAN, nom de la société régénérés) ; facture d'un lot confirmé au règlement annulé par un Comptable → acceptée dans un nouveau lot.
+- **Gate ciblé local** (base jetable `kesh_89_1`, `cargo nextest`, `logs/cible2.log`) : `payment_batches_telechargement_e2e` (17 tests), `admin_pat_denied_e2e`, `audit_route_registry`, `bank_account_closed_inventory`, `textes_coherents`, `payment_batches_repository`, `payment_batch_predicates_inventory`, `test_schema_guard`, `migrations_upgrade_path`, `lettering_documents_backfill`, `grouped_settlements`, `grouped_settlements_supplier`, `reconciliation_repository`, `reconciliation_group_candidates`, `supplier_invoices_repository` : **364/366 verts**, les deux rouges restants (comptes de `audit_route_registry`, 171 → 173) corrigés ensuite sans rejeu de ce seul binaire en local — **à confirmer par le gate complet**. Premier passage (`logs/cible1.log`, 310/328) : les rouges y étaient le décodage `BLOB` de `pain001_xml` (colonne `utf8mb4_bin`, lue désormais en octets), les compteurs des gardes, le registre des checksums, les colonnes des bases partielles (`tests/common/mod.rs`), un test de dépôt qui recréait un lot sur une facture retenue (libération ajoutée).
+- `cargo fmt --check` vert ; `cargo clippy -p kesh-db -p kesh-api --all-targets -D warnings` vert (`logs/clippy2.log`). Le clippy du **workspace entier** n'a pas tourné en local : il est dans le gate complet.
+- **Frontend** (`logs/front-*.log`) : `npm run check` 0 erreur ; `lint-i18n-ownership` vert ; Vitest complet 8 rouges au premier passage (compteurs `sitesTotal` 4233 → 4265, `CANDIDATES_ATTENDUES` 186 → 189, `CLES_RELEVEES` 495 → 521, relevés par les gardes ; inventaire des boutons rouges 15 → 17 ; repli de la notice à apostrophe typographique ; deux tests de la fiche fournisseur réécrits pour M-10), puis les dix fichiers en cause rejoués : verts. Le Vitest complet n'a pas été rejoué en local après ces corrections : il est dans le gate complet. `npm run build` vert (dans la recette visuelle).
+- **E2E local ciblé** : `payment-batches.spec.ts` entier (5 tests, dont les 3 neufs du describe « Story 89-1 ») **vert**, backend lancé depuis le worktree (port 3891, base `kesh_e2e_89_1`), `logs/e2e-89-1.log`. **La suite E2E complète n'a pas tourné en local** : elle est dans le run idefix (`tout` = gate-ci + front + e2e).
+- **Gate complet** : run idefix `20261205-160706-story_89-1-lot-transmis-annulation-tout`, lancé sur `26468a50b` (avant les derniers commits de compteurs) — voir le rapport de l'agent pour son issue ; un second run sur la tête de branche est à demander.
+
+### Mutations (T12)
+
+Appliquée, rouge constaté, restaurée par `git checkout --` puis `touch` (`kesh-gate-logs/e89/89-1/mutations.sh`, `mutations.log`, `mutations-vitest.sh`, `mutations-vitest.log`) :
+
+| # | Mutation | Résultat | Test qui rougit |
+|---|---|---|---|
+| M1 | contrôle d'état du fichier retiré de `cancel_batch` | tuée | `un_lot_telecharge_ne_s_annule_plus_par_le_geste_ordinaire` |
+| M3 | `tracked = FALSE` à la création | tuée | `un_lot_jamais_telecharge_s_annule_comme_avant` |
+| M4 | fichier régénéré au lieu du fichier gardé | tuée | `deux_telechargements_rendent_les_memes_octets` |
+| M6 | refus du lot annulé retiré au téléchargement | tuée | `un_lot_jamais_telecharge_s_annule_comme_avant` |
+| M8 | `file_state` sans `tracked` | tuée | `les_lots_inconnus_sont_traites_comme_telecharges` |
+| M10 | garde « retient » retirée | tuée | `une_facture_d_un_lot_confirme_au_reglement_annule_reste_retenue` |
+| M11 | `released_at IS NULL` retiré d'`OPEN_BATCH_LINE_SQL` | tuée | `la_liberation_sort_la_facture_du_lot` |
+| M12 | `confirm_batch` règle une ligne libérée | tuée | `la_liberation_sort_la_facture_du_lot` |
+| M13 | libération d'un lot `debit_on_statement` permise | tuée | `les_refus_de_la_liberation` |
+| M15 | `updated_at = updated_at` retiré de D4 | tuée | `la_regle_de_restauration_rend_inconnu_un_lot_jamais_telecharge` |
+| M17 | (Vitest) bouton actif sans case | tuée | `payment-batch-detail-telechargement.test.ts`, `supplier-settlement-page.test.ts` |
+| M18 | (Vitest) pas d'avertissement au second téléchargement | tuée | `payment-batch-detail-telechargement.test.ts` |
+| M19 | (Vitest) pas de relecture sur `409` | tuée | `payment-batch-detail-telechargement.test.ts` |
+| M20 | littéral réécrit à un site (`in_generated_batch`) | tuée | `payment_batch_predicates_inventory` |
+| M21 | refus `PAYMENT_BATCH_FILE_PARTLY_RELEASED` retiré | tuée | `le_fichier_d_un_lot_partiellement_libere_ne_se_telecharge_plus` |
+| M22 | `cancel-declared` annule un lot jamais téléchargé | tuée | `l_annulation_par_un_administrateur` |
+| M23 | audit du seul premier téléchargement | tuée | `chaque_telechargement_est_audite_et_head_compte` |
+| M24 | (Vitest) lecture de `lastConfirmedBatch` au lieu de `heldByConfirmedBatchId` | tuée | `supplier-settlement-page.test.ts` |
+| M25 | `pain001_xml` dans `BATCH_COLS` | tuée | `batch_cols_never_carry_the_kept_file` (unitaire de `kesh-db`) |
+
+**Non jouées** (écarts) : **M2** (`COALESCE` de la date : couvert par l'assertion du lot forgé de `chaque_telechargement_est_audite_et_head_compte`, mutation non appliquée) ; **M5** (échec forcé de la marque) ; **M7** (D4 retiré de l'import) — ⚠️ **le test de D4 appelle la fonction du dépôt, pas l'import d'un `.keshbackup`** : la mutation M7 survivrait ; un test d'import (AC 12, « exporté avant le téléchargement puis importé ») reste à écrire ; **M9** (route hors d'`admin_routes` : tenue par la garde de source d'`admin_pat_denied_e2e`, non jouée) ; **M14** (`FOR UPDATE` retiré : le test de course existe, non déterministe, non joué en mutation) ; **M16** (aucun contrôle de compte clos n'a été ajouté : rien à muter).
+
+### Écarts à la fiche
+
+- **Prédicats** : quatre sites de niveau lot, non trois — la règle de restauration D4 (`mark_restored_generated_batches_unknown`) écrit aussi `status = 'generated'` ; la garde de source la nomme.
+- **`generate_pain001_xml` public supprimé** : la génération ne vit plus que dans la transaction du téléchargement (`generate_pain001_xml_in`, privée) ; les tests de dépôt passent par `download_pain001`.
+- **Lecture du fichier gardé en octets** : `utf8mb4_bin` fait rendre la colonne comme un `BLOB` par le pilote ; décodée en UTF-8 (sinon `500`). À regarder au gate complet : l'export `.keshbackup` générique de cette colonne.
+- **`first`** de l'audit vaut vrai pour l'appel **qui fige le fichier** (un lot forgé avec une date et sans fichier : `first: true`, date gardée).
+- **AC 8, L11b et L11c** (dé-rapprochement unitaire et groupé) : **pas de test propre** ; fermés par la même donnée (ligne non libérée, `HOLDING_BATCH_LINE_SQL`) que L11 et L11d, qui sont testés. **L11e** non testé non plus.
+- **AC 11** : la course annulation/téléchargement est testée (cinq tirages, invariant « l'un ou l'autre ») ; la course libération/confirmation à deux transactions ne l'est pas.
+- **AC 12** : D4 est testé au niveau du dépôt ; l'import d'un `.keshbackup` sans les colonnes, et l'égalité des CSV avant/après restauration, ne sont pas testés ici.
+- **T8, recette de montée** : **non jouée** (binaire, image 0.24.1 et file de la station) ; son crochet est écrit, `kesh-gate-logs/e89/89-1/verifs-89-1.sh` (colonnes et contrainte, lots existants inconnus, annulation ordinaire d'un lot forgé « d'avant la migration » refusée). À jouer à l'intégration, avec l'Epic 70.
+- **T11, recette visuelle** : 15 captures prises par l'E2E sur une base de **test** (`with-company`, données synthétiques), non sur une base de démonstration ; manquent « lot inconnu » (il se forge en SQL) et le dialogue d'annulation ordinaire (`confirm` natif). Captures dans `kesh-gate-logs/e89/89-1/captures/` (01 à 15).
+- **Manuel** : `mise-a-jour-de-kesh.tex` non touché — la règle générale (§ numérotation, « b monte : sauvegarde complète ») couvre la migration ; la section propre à la version s'écrit à la release. Les manuels DE, IT, EN gardent leur texte (traductions différées). PDF non régénérés, non commités.
+- **Grep du symptôme (T9)** : `redeviennent réglables` ne sort plus qu'au repli et au catalogue de `payment-batches-cancel-confirm`, réécrit pour le seul lot jamais téléchargé ; `ne se crée jamais`, `tant qu'il n'est pas confirmé`, `repartir dans un nouveau lot` : aucune occurrence ; `retéléchargé` : `mise-a-jour-de-kesh.tex` l. 102, section historique de la 0.23.1, laissée.
+
+### Fichiers
+
+Migration `crates/kesh-db/migrations/20261205000001_payment_batch_pain001_download.sql`, `migrations.sha384`, `test-schema/0001_schema_squash.sql` (régénéré par le script), `docs/migrations-idempotence-audit.md` (101, `tracked-by-sqlx` 87) ; `crates/kesh-db/src/{entities/payment_batch.rs, errors.rs, repositories/{payment_batches,supplier_invoices,reconciliation,reconciliation_group_candidates,bank_accounts}.rs}` ; `crates/kesh-api/src/{lib.rs, errors.rs, audit_labels.rs, exports/csv_tables.rs, routes/{payment_batches,supplier_invoices,admin}.rs}` ; quatre catalogues ; frontend `lib/shared/components/AttestationDialog.svelte`, `features/payment-batches/*`, `features/supplier-invoices/*`, `features/reconciliation/*`, pages des lots et de la facture fournisseur ; `docs/api-external.md` ; manuel FR (`factures-fournisseurs-et-paiements`, `reconciliation-bancaire`, `comptes-bancaires`, `tracabilite-journal-d-audit`, `securite`, `premier-demarrage`, `sauvegarde-et-restauration`) ; tests : `payment_batches_telechargement_e2e.rs` (17), `payment_batch_predicates_inventory.rs`, gardes et compteurs mis à jour.
+
+### Classement des lots forgés et des nettoyages (T7, T10)
+
+Les sites `INSERT INTO payment_batches` des tests (`bank_accounts_closed_e2e`, `exports_global_e2e`, `reconciliation_group_e2e`, `grouped_settlements_supplier`, `supplier_invoices_repository`, `reconciliation_group_candidates`, `bank_accounts_repository`, `reconciliation_repository`) n'ont pas été modifiés : ceux des binaires joués en local sont verts ; les autres sont jugés par le gate complet. Les nettoyages E2E `reconciliation-supplier.spec.ts:364` et `reconciliation-group.spec.ts:490` annulent un lot jamais téléchargé : inchangés.
 
 ### Précisions de la passe ciblée B3-P4 (Haiku, `f24265e8e`, 0/0/0/6, texte seul)
 
