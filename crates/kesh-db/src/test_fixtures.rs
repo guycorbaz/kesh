@@ -287,8 +287,10 @@ pub async fn designate_dunning_fee_account(
 /// Retire la désignation du compte de produit des frais de rappel, **sans passer par
 /// l'API** : l'état « niveau avec frais, sans compte » que la Story 90-3 (#1876) refuse
 /// désormais d'enregistrer, mais que des données d'avant la 90-3 peuvent encore porter.
-/// Les tests de l'avertissement au règlement le forgent ici. Touche toutes les lignes de
-/// réglages (base de test) ; rend le nombre de lignes modifiées.
+/// Les tests de l'avertissement au règlement le forgent ici. Touche **toutes** les lignes
+/// de réglages, donc toutes les sociétés de la base de test (pas de `WHERE company_id`) :
+/// sûr seulement sous un appelant sériel (E2E à un worker) ; rend le nombre de lignes
+/// modifiées. Appelée par la seule route `_test`, montée sous `KESH_TEST_MODE`.
 pub async fn clear_dunning_fee_account(pool: &MySqlPool) -> Result<u64, FixtureError> {
     let res = sqlx::query(
         "UPDATE company_dunning_settings SET fee_income_account_id = NULL, version = version + 1",

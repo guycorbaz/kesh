@@ -867,6 +867,10 @@ export async function setFeeAccount(ctx: APIRequestContext, id: number | null): 
  * d'avant la 90-3 : des frais de rappel sans compte de produit désigné. L'API le refuse
  * désormais (`PUT` des niveaux comme des réglages) ; des données d'avant la 90-3 peuvent
  * pourtant le porter encore.
+ *
+ * ⚠️ Vide la désignation de **toutes** les sociétés de la base de test : sûr seulement parce
+ * que la suite tourne sur un seul worker (`workers: 1`, `playwright.config.ts`) et que la
+ * spec appelante est en mode `serial`. Ne pas l'appeler depuis une suite parallèle.
  */
 export async function clearFeeAccountInDb(ctx: APIRequestContext): Promise<void> {
 	const res = await ctx.post('/api/v1/_test/fee-account/clear');
