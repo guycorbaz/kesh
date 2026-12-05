@@ -1,0 +1,18 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Isolation des données par société}
+
+Kesh repose sur une architecture \textbf{multi-tenant} : le modèle de données
+isole chaque société, et une installation en porte une. L'isolation
+est appliquée au niveau de \textbf{chaque requête API} (portée par le
+\texttt{company\_id}), garantissant qu'aucune donnée ne fuit d'une société à
+l'autre.
+
+\begin{keshnote}
+Dans la version actuelle, \textbf{chaque utilisateur appartient à une seule
+société} (son \texttt{company\_id} est porté par le jeton de connexion). Il n'y a
+pas de sélecteur permettant de basculer entre plusieurs dossiers depuis un même
+compte : un cabinet fiduciaire gère aujourd'hui chaque dossier client via une
+instance dédiée --- un compte de la même installation appartient à la même société. Un sélecteur multi-dossiers est envisagé pour une version
+ultérieure.
+\end{keshnote}
+

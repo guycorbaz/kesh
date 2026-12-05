@@ -1,0 +1,125 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Exports de souveraineté}\label{sec:exports}
+
+\subsection{Concept}
+
+L'\emph{export ZIP de souveraineté} est l'export de vos données comptables dans un format
+ouvert (CSV), accompagné d'un manifeste portant l'empreinte SHA-256 de chaque fichier.
+
+\begin{keshwarning}[title={\faExclamationTriangle\ Ce que cet export couvre, et ce qu'il ne couvre pas}]
+Il porte \textbf{toute votre comptabilité}~: ventes, achats, avoirs, règlements, banque,
+grand livre, comptes analytiques et journal d'audit --- la liste exacte suit. Ce qu'il ne
+contient pas est dit plus bas, avec la raison~: des réglages techniques et des secrets, et,
+point à retenir, les \textbf{fichiers} des pièces justificatives, dont seul le chemin figure.
+
+\medskip
+\noindent \textbf{Avant de compter sur cet export pour changer de logiciel}, vérifiez ce qu'il
+contient réellement : la liste exacte figure sur l'écran d'export, et le manifeste
+\texttt{metadata.json} énumère les fichiers produits. Pour une sauvegarde \emph{complète} de
+l'installation, utilisez plutôt l'export \texttt{.keshbackup} de l'administration --- mais
+c'est un format propriétaire, qui ne se relit que dans Kesh.
+
+\medskip
+\noindent \textbf{Sur la conservation à dix ans.} Le format ouvert et l'empreinte SHA-256 sont
+une \textbf{bonne pratique d'archivage}, et ils facilitent la conservation exigée par
+l'art.~958f CO. Ils ne constituent pas à eux seuls la garantie d'intégrité que l'Olico
+(art.~9 al.~1 let.~b) demande pour un support modifiable : l'empreinte est calculée et
+conservée par vous, sans horodatage ni tiers indépendant. Si vos livres doivent résister à une
+contestation, complétez cet export par un dispositif d'archivage tiers.
+\end{keshwarning}
+
+\subsection{Contenu du ZIP}
+
+L'archive contient \textbf{un fichier CSV par table}, plus un manifeste. Les trente et une tables
+couvrent l'ensemble de votre comptabilité~:
+
+\begin{itemize}
+    \item \textbf{Écritures et plan comptable}~: \texttt{accounts.csv}, \texttt{journal\_entries.csv},
+          \texttt{journal\_entry\_lines.csv}, \texttt{fiscal\_years.csv}.
+    \item \textbf{Ventes}~: \texttt{invoices.csv} et \texttt{invoice\_lines.csv},
+          \texttt{credit\_notes.csv} et \texttt{credit\_note\_lines.csv} (les avoirs),
+          \texttt{invoice\_settlements.csv} (les règlements), \texttt{invoice\_reminders.csv}.
+    \item \textbf{Achats}~: \texttt{supplier\_invoices.csv} et \texttt{supplier\_invoice\_lines.csv},
+          \texttt{imported\_supplier\_invoices.csv} (les pièces reçues),
+          \texttt{payment\_batches.csv} et \texttt{payment\_batch\_items.csv} (les ordres de virement).
+    \item \textbf{Tiers et analytique}~: \texttt{contacts.csv}, \texttt{contact\_persons.csv},
+          \texttt{products.csv}, \texttt{projects.csv}.
+    \item \textbf{Banque}~: \texttt{bank\_accounts.csv}, \texttt{bank\_imports.csv},
+          \texttt{bank\_transactions.csv}, \texttt{reconciliation\_rules.csv}, \texttt{bank\_profiles.csv}.
+    \item \textbf{Paramètres et traçabilité}~: \texttt{company.csv}, \texttt{vat\_rates.csv},
+          \texttt{exchange\_rates.csv} (les cours de change retenus par la société),
+          \texttt{company\_invoice\_settings.csv}, \texttt{dunning\_levels.csv},
+          \texttt{company\_dunning\_settings.csv}, et \texttt{audit\_log.csv} --- le journal d'audit.
+    \item \texttt{metadata.json}~: le manifeste (version de Kesh, date, auteur, et le hash
+          SHA-256 de chaque fichier).
+\end{itemize}
+
+Chaque nombre s'y écrit à l'échelle où Kesh le garde, sans arrondi~: quatre décimales pour les
+montants, prix, quantités et totaux (\texttt{150.2500}), deux pour les taux de TVA, les frais de
+rappel et les montants et soldes des relevés, dix pour les cours de change~; point décimal, sans
+séparateur des milliers.
+
+\begin{keshnote}
+\textbf{Ce que l'export ne contient pas, et pourquoi.} Les \textbf{compteurs de numérotation}
+(les numéros attribués figurent déjà sur les pièces), les \textbf{clés d'API, les clés du
+serveur MCP et les jetons de session} (ce sont des secrets~: les exporter dans un fichier destiné
+à être transmis serait une fuite), les \textbf{réglages du serveur MCP} (sans valeur comptable),
+les \textbf{envois du serveur MCP} (des copies transitoires de données des livres, demandées par un
+agent, sans valeur comptable), les \textbf{prompts du serveur MCP} et leur historique (des
+instructions données à un agent, sans valeur comptable), le \textbf{registre des utilisateurs} (sans perte~: chaque entrée du journal d'audit
+porte le nom de son auteur \emph{au moment de l'écriture}), les \textbf{gabarits d'e-mail} et
+l'\textbf{état d'installation} (configuration, non comptabilité).
+
+\keshAttention\ Les \textbf{pièces justificatives} --- les fichiers eux-mêmes --- ne sont \textbf{pas encore}
+incluses. Le chemin de chaque pièce figure dans \texttt{imported\_supplier\_invoices.csv}, mais
+le document doit être sauvegardé séparément. Il en va de même des \textbf{PDF des factures
+émises} (\S\ref{sec:pdf-fige}) : \texttt{invoices.csv} porte leur empreinte, la date et la langue
+du gel (colonnes \texttt{pdf\_sha256}, \texttt{pdf\_frozen\_at}, \texttt{pdf\_language}),
+pas le document lui-même, qui se conserve avec le répertoire des documents de l'installation.
+\end{keshnote}
+
+\subsection{Génération}
+
+\keshscreenshot{export-souverainete.png}{Génération d'un export de souveraineté (archive ZIP pour la conservation OLICo).}  % TODO capture: ecran export souverainete
+
+\emph{Administration} → \emph{Export global}, puis \textbf{« Lancer l'export »}. L'export porte
+\textbf{toute} votre comptabilité~: il n'y a ni exercice à choisir ni format à sélectionner. Le
+ZIP est téléchargeable immédiatement (quelques secondes à une minute selon le volume).
+
+L'export lit ses tables l'une après l'autre (issue \#465) : une saisie faite pendant qu'il se
+prépare peut n'y figurer qu'en partie --- par exemple une ligne sans la pièce à laquelle elle
+appartient. Lancez-le quand personne ne saisit. La sauvegarde complète d'installation, elle, est lue dans un seul instantané (manuel
+d'administration).
+
+\subsection{Vérification d'intégrité}
+
+Le \texttt{metadata.json} contient un hash SHA-256 par fichier. Pour vérifier l'intégrité après
+archivage~:
+
+\begin{lstlisting}[language=bash]
+unzip kesh-export-2026-05-20.zip -d kesh-export/
+cd kesh-export/
+
+for f in *.csv; do
+    actual=$(sha256sum "$f" | cut -d' ' -f1)
+    expected=$(jq -r ".tables[\"$f\"].sha256" metadata.json)
+    if [ "$actual" = "$expected" ]; then
+        echo "OK      $f"
+    else
+        echo "CORROMPU $f"
+    fi
+done
+\end{lstlisting}
+
+\subsection{Conservation OLICo 10 ans}
+
+Pour la conservation légale 10 ans (CO Art. 958f al. 1) :
+
+\begin{enumerate}
+    \item Générer l'export ZIP à la clôture de chaque exercice.
+    \item Calculer le SHA-256 du ZIP complet : \keshcommand{sha256sum kesh-export-2026.zip > kesh-export-2026.zip.sha256}.
+    \item Stocker le ZIP + le fichier hash sur un support adapté (cloud avec immutabilité, NAS avec snapshot, DVD-R, etc.).
+    \item Re-vérifier le hash périodiquement (recommandation : annuel) pour détecter toute corruption.
+    \item Conserver le manuel utilisateur correspondant à la version Kesh utilisée (procédure documentée OLICo Art. 9 al. 1.b ch. 4).
+\end{enumerate}
+

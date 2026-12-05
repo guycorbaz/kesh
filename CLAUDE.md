@@ -252,7 +252,7 @@ Pour tout endpoint qui traite N propositions et rend `{ accepted, failed }` :
 
 ## Priorités des défauts
 
-Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui ordonne le travail. La conformité légale relève du comptable ou de l'utilisateur, non du logiciel seul : elle est P2, sauf si le défaut produit une erreur dans les livres (décision du Project Lead du 2026-11-21). **Tout P1 passe en priorité dans la release suivante**, quitte à une release dédiée. **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle** : tous les P1 ouverts qu'il peut tenir, puis au moins une issue de chacune des autres priorités — les défauts de comportement en stories de correction, une issue chacune, les issues sans risque à l'epic de nettoyage (§ *Cadence*).
+Chaque défaut ouvert porte sa priorité dès sa création, et c'est elle qui ordonne le travail. La conformité légale relève du comptable ou de l'utilisateur, non du logiciel seul : elle est P2, sauf si le défaut produit une erreur dans les livres (décision du Project Lead du 2026-11-21). **Kesh se juge comme exposé à Internet** : une faille de sécurité ne se déclasse pas parce qu'une installation est locale, et toute faille atteignable par une requête ou un fichier venant d'un utilisateur ou de l'extérieur est P1 ; celle dont le code vulnérable n'est pas atteint, preuve au code, reste au barème ordinaire (décision de Guy du 2026-12-04). **Tout P1 passe en priorité dans la release suivante**, quitte à une release dédiée. **Chaque semaine, quelle que soit la cadence des releases, le travail descend l'échelle** : tous les P1 ouverts qu'il peut tenir, puis au moins une issue de chacune des autres priorités — les défauts de comportement en stories de correction, une issue chacune, les issues sans risque à l'epic de nettoyage (§ *Cadence*).
 
 | Label | Niveau | Critère |
 |---|---|---|
@@ -346,13 +346,12 @@ Les anciennes rétrospectives classent la dette en **A** (vraie dette), **B** (l
 
 ### Documentation à synchroniser
 
-- Les documents pour l'utilisateur et l'intégrateur (manuels, guide de l'API, CHANGELOG, notes de version, site) ne nomment que des numéros de release, jamais un epic ; `README.md` et `CLAUDE.md` peuvent nommer les epics, chacun avec le lien de sa release (décision de Guy du 2026-11-18).
-- **À chaque commit** : la « Feuille de route » de `README.md` reflète l'état du projet (statut des epics, marqueurs *(à venir)*, renumérotations, changements de périmètre), mise à jour dans le commit qui la change.
+- Les documents pour l'utilisateur et l'intégrateur (manuels, guide de l'API, CHANGELOG, notes de version, README, site) ne nomment que des numéros de release, jamais un epic ; `CLAUDE.md` peut nommer les epics, chacun avec le lien de sa release (décisions de Guy des 2026-11-18 et 2026-12-04).
 - **Toute mise à jour de documentation voyage dans le commit ou la PR du code qui la motive.** Pas de commit de documentation cosmétique quand rien n'a changé.
 - **Le corps des manuels décrit la dernière version**, sans mention « depuis la version X ». L'historique va dans l'annexe « Ce qui a changé, version par version » de chaque manuel, bornée aux **15 dernières versions** : à chaque release, l'entrée la plus ancienne sort, et l'annexe renvoie aux notes de version de GitHub pour les plus anciennes (décisions de Guy du 2026-12-03).
 - **La réécriture des manuels en langage clair (Epic 77) se livre chapitre par chapitre**, à chaque release, sans attendre la fin. Un chapitre n'entre que revue close et gate vert. Un contenu faux ou douteux d'un chapitre ancien porte un encadré visible « À revoir » ; une rédaction ancienne ne porte pas d'encadré, mais une note en tête de chaque manuel liste les chapitres déjà réécrits. Un terme fixé au glossaire se corrige aussi dans les chapitres anciens, dans la même release (décisions de Guy du 2026-12-03 ; détail au fichier de l'Epic 77).
 - **À tout push de PR**, vérifier la cohérence des docs que la branche touche ; **à toute release et toute clôture d'epic**, audit complet de :
-  1. `README.md` — feuille de route et « Fonctionnalités » ;
+  1. `README.md` — « Ce que fait Kesh », les deux URL d'installation (tag de la release) et les captures de `website/img/vitrine/` (données de démonstration inventées seulement, reprises quand un écran montré change) ;
   2. `website/index.html`, `website/roadmap.html` — rien de promis qui ne soit dans `main`, rien de livré qui manque ; `website/issues.html` aligné sur les labels GitHub ;
   3. manuels LaTeX (`docs/manual/fr/` : `admin-manual`, `user-manual`, `marketing-brochure` ; DE/IT/EN) — mis à jour si la story touche installation, configuration, sécurité ou usage ;
   4. **(4-bis) macros de version, à toute release, sans condition** : `\keshVersion{X.Y.Z}` (= version Cargo et `/health`), `\keshReleaseDate{AAAA-MM-JJ}`, `\keshTargetRelease{vX.Y}` dans `docs/manual/shared/kesh-style.sty`, puis les PDF régénérés (`make fr` dans `docs/manual/`). Un tag dont la version diffère de `\keshVersion` est un défaut de release. Les URL `raw.githubusercontent.com/guycorbaz/kesh/<réf>/…` des manuels, du README et de `website/` portent le même tag `vX.Y.Z`, jamais `main` (garde G19 de `crates/kesh-api/tests/textes_coherents.rs`) ;
@@ -481,5 +480,6 @@ Décision de Guy du 2026-12-02 : les releases ne partent plus à jour fixe, mais
 ### CI
 
 - `ci.yml` tourne aussi sur les PR vers `epic/**`.
+- **Le job `audit` rougit sur toute faille connue d'une dépendance** (`cargo deny check advisories`, `scripts/ci-npm-audit.sh`), sauf exception « non atteint : … » écrite avec son issue dans `deny.toml` ou `frontend/npm-audit-exceptions.txt` (décision de Guy du 2026-12-04 ; `docs/ci.md`).
 - **Le cache Rust ne s'écrit que depuis `main`** (`save-if`, `shared-key`) ; les PR le lisent. Le cache Docker (`type=gha`) n'est pas restreint.
 - **Pas d'allègement de la CI sur les PR vers `epic/**` pour l'instant** (décision du Project Lead du 2026-11-21) ; à revoir si les files d'attente de la CI gênent.

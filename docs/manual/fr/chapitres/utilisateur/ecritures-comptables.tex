@@ -1,0 +1,420 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Écritures comptables}
+
+\subsection{Saisie d'une écriture en partie double}
+
+\emph{Mensuel} → \emph{Écritures} → \emph{Nouvelle écriture}. Renseigner :
+
+\keshscreenshot{ecriture-saisie.png}{Formulaire de saisie d'une écriture en partie double avec ses lignes débit/crédit.}  % TODO capture: form nouvelle ecriture
+
+\begin{itemize}
+    \item \textbf{Date} : date de la transaction (entre la date de début et la date de fin de l'exercice).
+    \item \textbf{Libellé} : description de l'écriture (par exemple « Vente facture F-2026-042 »).
+    \item \textbf{Référence externe} : numéro de facture, référence bancaire, etc. (optionnel).
+    \item \textbf{Lignes débit / crédit} : minimum 2 lignes, somme débits = somme crédits.
+\end{itemize}
+
+Pour chaque ligne :
+
+\begin{itemize}
+    \item \textbf{Compte} : sélection dans le plan comptable.
+    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. L'assistant TVA achat applique la même règle à son montant HT, avec les mêmes messages, et signale en outre un montant HT qui s'arrondit à 0.00 au centime.
+    \item \textbf{Description ligne} : précision supplémentaire (optionnel).
+\end{itemize}
+
+\textbf{Une écriture identique.} Kesh refuse d'enregistrer une écriture \textbf{identique à une
+écriture de la même date}, quel que soit le jour où celle-ci a été saisie~: même date, même journal, même libellé (casse comprise)
+et mêmes lignes --- mêmes comptes, mêmes montants au débit et au crédit, même compte analytique, même montant
+en devise, quel que soit l'ordre des lignes. Un message le dit, cite l'écriture existante (son
+numéro et sa date, avec un lien qui s'ouvre dans un nouvel onglet) et la saisie reste à l'écran,
+figée~; deux boutons s'offrent~: \emph{Modifier la saisie}, qui la rend modifiable, et \emph{Ce
+n'est pas un doublon, enregistrer}, qui l'enregistre telle quelle~; la confirmation s'inscrit au
+journal d'audit. Deux écritures identiques le même jour sont parfois légitimes (deux ventes du même
+montant)~: distinguez-les par le libellé, ou confirmez. Les écritures contre-passées et les
+contre-passations ne sont pas comparées. \emph{Modifier} une écriture existante ne contrôle pas les
+doublons.
+
+\textbf{Si la réponse se perd.} Une coupure réseau ou un délai dépassé peut survenir une fois
+l'écriture enregistrée. La saisie se fige alors et un avis dit que l'enregistrement a peut-être
+abouti~: \emph{Valider} disparaît et Ctrl+S ne fait plus rien. Ouvrez le lien de l'avis (le journal, filtré sur
+la date de la saisie, dans un nouvel onglet) et vérifiez si l'écriture existe. Si elle n'existe pas,
+\emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie}~: la saisie est intacte et rien n'est
+envoyé. Si vous reprenez la saisie \textbf{sans avoir vérifié}, puis confirmez « Ce n'est pas un
+doublon », Kesh peut écrire l'écriture deux fois~: la confirmation reste votre décision, et le journal
+d'audit en garde la trace. À la \emph{modification} d'une écriture, une réponse perdue se dit de même
+(la modification a peut-être été enregistrée~: rechargez l'écriture avant de la modifier encore).
+
+\textbf{Remplacer le brouillon.} Si la saisie n'est pas vide, l'assistant TVA achat demande de remplacer le brouillon. Tant que cette confirmation est ouverte, le reste de l'écran est inactif, et Ctrl+S n'envoie rien. \emph{Remplacer} remplace les lignes, passe le journal à « Achats » et garde un libellé déjà saisi. \emph{Annuler}, la touche Échap ou un clic à côté de la fenêtre laissent le brouillon intact.
+
+\subsection{Exemple de saisie}
+
+Vente d'une marchandise à crédit pour CHF 1'000 + TVA 8.1\% :
+
+\begin{itemize}
+    \item Débit 1100 (Débiteurs) : CHF 1'081.00
+    \item Crédit 3000 (Ventes de marchandises) : CHF 1'000.00
+    \item Crédit 2200 (TVA due) : CHF 81.00
+\end{itemize}
+
+Total débit = Total crédit = CHF 1'081.00. L'écriture peut être validée.
+
+\subsection{Cycle de vie d'une écriture}
+
+Une écriture enregistrée est \textbf{immédiatement comptabilisée}. Kesh ne connaît pas
+d'état « brouillon » : il n'y a rien à valider, et une écriture apparaît dans les rapports
+dès son enregistrement. Elle reste \textbf{modifiable} --- et \textbf{supprimable} ---
+tant que son exercice est ouvert, dans le cadre décrit ci-dessous --- sauf si l'une de ses
+lignes est \textbf{lettrée}~: délettrez-la d'abord (\S\ref{sec:lettrage}).
+
+Sur la fiche d'une écriture, le compte de chaque ligne est un \textbf{lien}~: il ouvre le grand livre de ce
+compte sur l'exercice de l'écriture, les lignes de cette écriture \textbf{surlignées}~; le \emph{Retour} du navigateur vous
+ramène à la fiche, à la même hauteur.
+
+\subsection{Modifier ou supprimer une écriture}\label{sec:modifier-ecriture}
+
+Une erreur de saisie --- débit et crédit inversés, un mauvais compte, une date ou un libellé
+faux --- se corrige \textbf{là où elle est}. Sur la fiche d'une écriture (depuis la liste des
+écritures, cliquez sur la ligne), le bouton \textbf{Modifier} ouvre le formulaire de saisie,
+pré-rempli~: corrigez, puis \emph{Valider}. La fiche se recharge avec l'écriture corrigée.
+
+Le bouton n'est offert que si \textbf{toutes} ces conditions tiennent~:
+
+\begin{itemize}
+    \item l'\textbf{exercice} de l'écriture est \textbf{ouvert}~;
+    \item \textbf{aucun exercice postérieur n'est clôturé}~: le bilan étant cumulatif depuis
+          l'origine, un exercice suivant clôturé reprend cette écriture dans ses soldes ---
+          la modifier réécrirait son bilan. Depuis la v0.13.0, la même garde vaut pour
+          \textbf{toute} écriture de cet exercice~: rien ne s'y saisit, ne s'y règle, ne s'y
+          dévalide ni ne s'y supprime tant qu'un exercice postérieur est clôturé
+          (\S\ref{sec:exercices-desordre})~;
+    \item sa date est \textbf{après} la période verrouillée (\S\ref{sec:verrou-periode})~---
+          et la nouvelle date aussi~;
+    \item \textbf{aucune pièce} ne la possède~: l'écriture d'une facture, d'un avoir, d'une
+          facture fournisseur, d'un règlement ou d'un solde, d'un rapprochement bancaire se
+          corrige par le chemin de sa pièce~;
+    \item elle n'est \textbf{ni contre-passée, ni elle-même une contre-passation}~;
+    \item \textbf{aucune de ses lignes n'est lettrée} --- sinon, délettrez-la d'abord~: le
+          motif de la fiche porte le code du groupe, en lien vers le groupe, où se fait le
+          délettrage (\S\ref{sec:lettrage}), puis modifiez~; quand c'est le seul motif, le
+          délettrage aboutit, sauf geste concurrent sur les mêmes lignes.
+\end{itemize}
+
+En pratique, ce sont les écritures \textbf{saisies à la main}, l'\textbf{écriture
+d'ouverture} et les \textbf{compléments de soldes de départ}
+(\S\ref{sec:soldes-depart}). Sinon, la fiche affiche le motif à la place du bouton, et la
+correction passe par une contre-passation (ci-dessous) --- ou, pour une pièce, par le chemin
+de la pièce~; ou, pour une écriture lettrée, par le délettrage.
+
+Ce qui ne change pas en modifiant~:
+
+\begin{itemize}
+    \item le \textbf{numéro} de l'écriture~; la \textbf{date} peut changer, mais reste dans
+          l'exercice de l'écriture (l'ordre des numéros peut alors cesser de suivre celui
+          des dates)~;
+    \item les \textbf{contrôles de la saisie}~: équilibre, comptes actifs et imputables ---
+          sur \textbf{toutes} les lignes, même celles que vous ne touchez pas. Une ligne
+          dont le compte a été archivé, ou est devenu non imputable, est signalée dans le
+          formulaire~: remplacez le compte.
+\end{itemize}
+
+\textbf{Supprimer.} Dans le \textbf{même cadre}, la fiche offre aussi \textbf{Supprimer}, à
+côté de \emph{Modifier}~: une écriture saisie par erreur --- un doublon, une écriture qui
+n'aurait pas dû exister --- disparaît sans écriture inverse. Une confirmation vous rappelle
+deux choses avant d'agir~: le \textbf{numéro} de l'écriture \textbf{ne sera pas réattribué}
+(la numérotation garde un trou, voir «~Numérotation~»), et la suppression est \textbf{inscrite au
+journal d'audit} avec le contenu complet de l'écriture, lignes comprises, et son auteur. Quand
+l'écriture ne se modifie pas, elle ne se supprime pas non plus~: la fiche n'offre alors ni
+\emph{Modifier} ni \emph{Supprimer}, et affiche le motif.
+
+\textbf{La correction reste apparente.} Chaque modification est inscrite au journal
+d'audit (\S\ref{sec:tracabilite}), avec l'écriture \textbf{avant et après}, lignes
+comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'art.~958f CO
+et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
+correction soit apparente}. Une fois l'exercice clôturé, ou la période verrouillée,
+l'écriture est figée et ne se corrige plus que par contre-passation. La fiche d'une écriture
+modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
+journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
+(rôles Administrateur et Comptable).
+
+\begin{keshwarning}
+\textbf{Modifier une écriture change les rapports déjà tirés} sur sa période --- c'est le
+sens même de la modification, les rapports se calculant à la volée. Pour figer un trimestre
+déclaré (TVA), \textbf{verrouillez la période}~: c'est le geste qui fige
+(\S\ref{sec:verrou-periode}).
+\end{keshwarning}
+
+\begin{keshnote}
+Si quelqu'un a modifié l'écriture entre le moment où vous avez ouvert le formulaire et
+celui où vous enregistrez, Kesh vous le dit et recharge la fiche~: reprenez votre
+correction sur l'état présent. Il en va de même pour une suppression refusée en cours de
+route~: le message dit pourquoi, et la fiche se recharge.
+\end{keshnote}
+
+\begin{keshtip}[title=\faLightbulb\ Pourquoi il n'y a pas de «~brouillon~»]
+Kesh ne connaît pas d'état intermédiaire~: ce que vous validez part directement aux livres
+--- et reste corrigeable tant que l'exercice est ouvert (une écriture lettrée se délettre
+d'abord). La contrepartie est qu'il faut se
+relire avant de clôturer --- et que l'écran de saisie vous y aide en refusant toute
+écriture déséquilibrée.
+\end{keshtip}
+
+\subsection{Arrêter les livres à une date : le verrou de période}
+\label{sec:verrou-periode}
+
+La clôture d'exercice est annuelle. Or on remet ses comptes bien plus souvent que cela~: un
+décompte de TVA trimestriel est déposé, un exercice est remis au fiduciaire, un mois est arrêté.
+Rien n'empêchait alors de \textbf{saisir après coup} une écriture datée d'une période déjà
+déclarée --- et comme les rapports se recalculent à la volée, le chiffre changeait \textbf{sans
+que rien ne le signale}.
+
+Le \textbf{verrou de période} ferme cela. Dans \emph{Paramètres} $\rightarrow$ \emph{Verrou de
+période}, indiquez une date~: «~les écritures jusqu'au 31 mars 2026 inclus sont verrouillées~». Aucune écriture ne pourra plus y être datée, \textbf{par aucun chemin} ---
+ni la saisie manuelle, ni la validation d'une facture antérieure, ni un rapprochement bancaire.
+Et aucune écriture déjà passée dans la période ne pourra plus en \textbf{disparaître} ni
+être \textbf{modifiée}~: \textbf{verrouiller est le geste qui fige} un trimestre déclaré. La
+\textbf{dévalidation} d'une facture, qui emporte son écriture, est refusée si cette écriture est
+datée d'une période verrouillée.
+Le \textbf{lettrage} des lignes de la période se fige avec elles~: un groupe dont toutes les
+lignes sont dans la période verrouillée (ou dans des exercices clôturés) ne se lettre ni ne se
+délettre. L'annulation d'un règlement, d'un solde, d'un rapprochement, d'un paiement ou d'une
+facture fournisseur dont le lettrage s'est figé avec la période est donc \textbf{refusée}~: un
+administrateur fait reculer le verrou avant la date la plus récente du lettrage --- en général
+celle du dernier règlement --- pour la permettre, et rouvre aussi les exercices clôturés si
+l'exercice de cette date l'est \textbf{ou s'il est suivi d'un exercice clôturé} --- jusqu'à
+celui-ci, en commençant par le plus récent. L'\textbf{annulation d'un rapprochement} est en
+outre refusée, lettrage ou non, quand l'écriture du rapprochement est elle-même dans la période
+verrouillée~: elle se contre-passe à sa propre date (\S\ref{sec:annuler-rapprochement}).
+
+\begin{keshtip}[title={\faLightbulb\ Deux gestes, deux exigences différentes}]
+\textbf{Verrouiller} est un geste d'hygiène~: un comptable comme un administrateur peut le
+faire, aussi souvent qu'il le souhaite, sans justification. \textbf{Déverrouiller} défait une
+garantie~: c'est réservé à un \emph{administrateur}, un \textbf{motif est obligatoire}, et
+l'opération est inscrite au journal d'audit --- exactement comme la réouverture d'un exercice
+clôturé.
+\end{keshtip}
+
+\begin{keshwarning}[title={\faExclamationTriangle\ Ce que le verrou n'empêche pas, et c'est voulu}]
+\textbf{Une écriture d'une période verrouillée reste corrigeable par contre-passation.} La
+contre-passation est datée du \textbf{jour}, donc après le verrou~: elle passe. \emph{Sauf la
+contre-passation au début de l'exercice suivant}, réservée aux transitoires~: elle est datée du
+premier jour de cet exercice, et refusée si ce jour est dans la période verrouillée
+(\S\ref{sec:transitoires}). Le verrou arrête
+ce qui \textbf{entre dans le passé}, jamais ce qui \textbf{corrige depuis le présent}. C'est
+cette distinction qui empêche le verrou de rendre vos livres incorrigibles --- et c'est pourquoi
+Kesh refuse de poser une borne à la date du jour ou dans le futur. La date du jour est celle de
+Zurich (\S\ref{sec:date-du-jour})~: à minuit et demi, «~jusqu'à hier~» est accepté, et l'écran
+propose cette veille --- la veille du jour de Zurich, quel que soit le fuseau de votre poste.
+\textbf{Une exception}~: l'annulation d'un règlement (ou d'un paiement) dont le
+\textbf{lettrage} s'est figé avec la période est refusée --- elle défairait un lettrage de la
+période verrouillée~; le verrou doit reculer pour la permettre (ci-dessus).
+\textbf{Une seconde}, depuis la version~0.21.0~: l'\textbf{annulation d'un rapprochement}, et les
+annulations faites depuis la fiche d'une pièce --- \textbf{règlement} ou \textbf{solde} d'une
+facture, \textbf{paiement} ou \textbf{facture fournisseur} --- contre-passent l'écriture \textbf{à
+sa propre date}, non au jour, pour ne jamais fausser deux exercices
+(\S\ref{sec:annuler-rapprochement}, \S\ref{sec:reglement-client},
+\S\ref{sec:regler-facture-fournisseur}, \S\ref{sec:annuler-facture-fournisseur})~; une telle écriture dans la période
+verrouillée ne s'annule donc pas sans faire reculer le verrou --- la fiche le dit avant le clic.
+C'est notamment le cas d'une facture fournisseur d'un trimestre TVA déjà verrouillé~: une fois le
+verrou reculé et l'annulation passée, les totaux de ce trimestre changent (charge, impôt
+préalable), et Kesh ne garde pas le décompte déjà déposé. L'écart se corrige auprès de l'AFC, par
+une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la fiduciaire. La
+contre-passation depuis la fiche d'une écriture \textbf{non possédée} et non rapprochée reste
+datée du jour et passe~; celle d'une écriture rapprochée est refusée par la contre-passation
+directe, qui renvoie à l'annulation du rapprochement.
+\end{keshwarning}
+
+Le verrou et la clôture d'exercice sont \textbf{indépendants}~: clôturer ne touche pas la borne,
+et la borne n'empêche ni la clôture ni la réouverture. Le premier est un état d'exercice, le
+second une borne mobile à l'intérieur d'un exercice ouvert.
+
+\subsection{Corriger une écriture : la contre-passation}\label{sec:contre-passation}
+
+Sur la fiche d'une écriture, le bouton \textbf{Contre-passer} crée l'\textbf{écriture
+inverse} --- mêmes comptes, débit et crédit échangés --- à la date du jour, dans l'exercice
+ouvert (pour une transitoire de fin d'exercice, le bouton voisin la date du premier jour de
+l'exercice suivant, \S\ref{sec:transitoires}). \textbf{L'écriture d'origine n'est pas modifiée} --- ni ses montants, ni ses comptes,
+ni sa date, ni son libellé~: les deux restent visibles au grand livre, et chacune renvoie à
+l'autre depuis sa fiche. Seule marque posée sur l'origine~: ses lignes sur un compte
+lettrable encore ouvertes sont \textbf{lettrées} avec leur miroir dans l'écriture inverse
+(groupe «~contre-passation~») --- la ligne et sa correction se soldent l'une l'autre~; une
+ligne déjà lettrée garde son groupe, et son miroir reste ouvert. C'est ce que l'art.~958f CO et l'Olico
+exigent --- non pas qu'on ne se trompe jamais, mais que \textbf{la correction soit
+apparente}.
+
+\begin{keshnote}[title={La date du jour est celle de Zurich, même la nuit}]\label{sec:date-du-jour}
+Ce que Kesh date \textbf{du jour} --- la contre-passation d'une écriture depuis sa fiche (les
+annulations d'un rapprochement, d'un règlement, d'un solde, d'un paiement ou d'une facture
+fournisseur, elles, se datent de l'écriture depuis la version~0.21.0,
+\S\ref{sec:annuler-rapprochement}, \S\ref{sec:reglement-client}), le solde d'ouverture d'un compte bancaire et
+la régularisation des soldes de départ, l'année du premier exercice que l'assistant crée quand
+on ne lui donne pas de dates (son écran, lui, propose l'année de votre poste, \S\ref{sec:premier-exercice}) --- et la borne du verrou de période, que Kesh refuse au jour même, prennent \textbf{la
+date de Zurich}, même entre minuit et une heure du matin (deux heures en été)~: une correction
+faite le 1\textsuperscript{er} janvier à minuit et demi est datée du 1\textsuperscript{er}
+janvier, dans le nouvel exercice. Il en va de même de tout ce que Kesh juge \textbf{au jour}~:
+l'exercice que montre l'accueil, une facture échue (fiche, liste, échéancier et son export), les
+jours de retard d'un rappel et les factures à rappeler, les postes ouverts et la balance âgée
+arrêtés à aujourd'hui, la fin d'un rapport de compte analytique cumulé sans date de fin, la date de clôture
+d'un compte bancaire quand elle n'est pas donnée (par l'API), l'exercice de la société de
+démonstration, les réponses du serveur MCP, et la date du nom des fichiers exportés
+(sauvegarde, export comptable complet, journal d'audit, échéancier). L'écran propose la veille
+de ce même jour comme borne du verrou, quel que soit le fuseau de votre poste~; pour une date que
+vous saisissez (une date de facture), il propose la date \textbf{de votre poste} --- pour un
+poste réglé sur la Suisse, ce sont les mêmes. Les \textbf{heures} enregistrées (journal d'audit,
+envoi d'un rappel) restent en UTC dans la base. Kesh affiche tous les instants à l'heure de Zurich, quel
+que soit le fuseau de votre poste~; pour le journal d'audit, les sauvegardes, les envois et les prompts du
+serveur MCP et la date d'un rejet de rapprochement, c'est le cas \emph{depuis la version 0.20.0~; avant,
+l'heure du poste}. Il y a deux exceptions. Les dates que vous saisissez (l'expiration d'une clé du
+serveur MCP, à l'heure du poste, ou d'une clé d'API) restent telles que saisies. Et, à l'écran
+\emph{Serveur MCP}, la création, le dernier usage et la révocation d'une clé ainsi que la modification
+des réglages restent, pour l'instant, à l'heure du poste. Le \textbf{jour} d'un envoi de rappel est celui de Zurich, pour
+le délai du rappel suivant comme pour la fenêtre de 30~jours de la réconciliation, et les filtres
+du journal d'audit choisissent des jours de Zurich (\emph{depuis la version 0.18.0~; avant, le
+jour UTC}). Le paiement d'une facture n'est pas une heure mais une
+\textbf{date}, celle du règlement~: l'export de l'échéancier la reprend telle quelle.
+\emph{Depuis la version 0.17.7~; avant, c'était le jour UTC du serveur, qui ne change
+qu'à une ou deux heures du matin à Zurich.}
+\end{keshnote}
+
+Le lien figure aussi dans l'export comptable complet (colonne
+\texttt{reverses\_entry\_id} du fichier \texttt{journal\_entries.csv}), afin qu'une
+fiduciaire ou un organe de révision le retrouve sans ouvrir le logiciel.
+
+Une écriture n'est pas toujours contre-passable, et l'écran vous dit alors pourquoi plutôt
+que de vous laisser essayer~: une écriture qui appartient à une \textbf{pièce} se corrige
+par le chemin de cette pièce (une facture client par un \textbf{avoir}, une facture
+fournisseur par son \textbf{annulation}, même payée (\S\ref{sec:annuler-facture-fournisseur}), un \textbf{règlement} --- client ou fournisseur --- par
+l'annulation du règlement depuis la fiche de la facture), une écriture déjà contre-passée ne l'est pas deux
+fois, et une écriture dont un \textbf{compte a été archivé} attend que vous réactiviez ce
+compte --- son numéro vous est indiqué.
+
+\begin{keshnote}
+La contre-passation est \textbf{le} chemin de correction d'une écriture désormais
+figée~: écriture d'un exercice clôturé ou suivi d'un exercice clôturé, d'une période
+verrouillée, ou d'une pièce. Tant que l'exercice est ouvert, une écriture saisie à la main
+--- délettrée d'abord si l'une de ses lignes est lettrée ---
+se corrige plus simplement par \textbf{modification}, ou disparaît par \textbf{suppression}
+(ci-dessus) --- dans le même cadre. Une écriture disparaît donc par deux voies, toutes deux
+tracées~: sa \textbf{suppression} depuis sa fiche, inscrite au journal d'audit avec son contenu
+complet~; et la \textbf{dévalidation} d'une facture, qui la repasse en brouillon avec l'écriture
+que sa validation avait créée (voir «~Dévalider une facture~», \S\ref{sec:suppression-facture}) --- une décision de
+facturation, inscrite au journal d'audit sous son propre nom. Depuis la version~0.17.0, une
+\textbf{facture fournisseur} repasse de même en brouillon~: son écriture d'achat disparaît, sous
+les refus qui lui sont propres, et le journal d'audit nomme le geste~; depuis la version~0.17.2,
+une facture fournisseur \textbf{annulée} aussi, avec son écriture d'achat \textbf{et} sa
+contre-passation (\S\ref{sec:repasser-brouillon}).
+\emph{Exception~: l'annulation
+d'un règlement (ou d'un paiement) dont le lettrage s'est figé avec la période est refusée~; le
+verrou doit reculer pour la permettre (\S\ref{sec:verrou-periode}).} \emph{La restauration d'une
+sauvegarde, qui remet les livres dans l'état de l'archive, fait exception à cette règle.}
+
+L'historique complet des corrections apportées à vos écritures se \textbf{consulte à
+l'écran}~: \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}), avec
+ses filtres et son export CSV, dans votre langue --- et par l'interface de programmation. Un
+verrou \textbf{plus fin} que l'exercice existe aussi~: le verrou de période arrête les livres
+à la date de votre choix --- le trimestre TVA déclaré, par exemple
+(\S\ref{sec:verrou-periode}).
+\end{keshnote}
+
+\subsubsection{Les transitoires de fin d'exercice}\label{sec:transitoires}
+
+Une \textbf{transitoire} rattache à l'exercice qui se termine ce qui lui appartient mais se
+paie, ou s'encaisse, dans le suivant~: une \textbf{charge payée d'avance} (le loyer de janvier
+réglé en décembre) ou un \textbf{produit à recevoir} s'inscrivent à l'actif, au compte 1300
+« Actifs transitoires »~; une \textbf{facture à recevoir} (une charge de décembre facturée en
+janvier) ou un produit encaissé d'avance, au passif, au compte 2300 « Passifs transitoires »
+--- les deux comptes des plans livrés. Au début de l'exercice suivant, la régularisation
+s'annule~: c'est ce que fait la contre-passation, datée du premier jour de cet exercice.
+
+\textbf{La marche.}
+\begin{enumerate}
+    \item Saisissez l'écriture de régularisation au \textbf{dernier jour} de l'exercice qui se
+          termine --- par exemple, au débit de 1300 et au crédit du compte de charge.
+    \item Sur sa fiche, cliquez \textbf{Contre-passer au début de l'exercice suivant}. La
+          confirmation nomme l'écriture, la date et l'exercice («~La contre-passation de
+          l'écriture n°~42 «~Loyer de janvier payé d'avance~» sera datée du 01.01.2027, dans
+          l'exercice «~Exercice 2027~».~»)~: relisez-la avant de confirmer.
+    \item Kesh crée l'écriture inverse, datée du premier jour de l'exercice qui suit celui de
+          l'écriture --- même s'il ne commence pas le lendemain ---, liée à l'origine et
+          lettrée avec elle comme toute contre-passation (\S\ref{sec:contre-passation}). Au
+          bilan de l'exercice qui se termine, la transitoire figure~; au bilan du suivant,
+          dès son premier jour, elle est soldée.
+\end{enumerate}
+
+\textbf{Ce que Kesh exige.} L'exercice suivant doit être \textbf{créé et ouvert}~: sinon le
+bouton n'est pas offert, et la fiche dit pourquoi à sa place («~créez d'abord l'exercice
+suivant~», ou «~l'exercice suivant est clôturé~»). Ce motif s'affiche sous \textbf{toute}
+écriture contre-passable tant que l'exercice suivant n'existe pas --- c'est-à-dire, sur
+l'exercice en cours, presque toute l'année~: ce n'est pas un avertissement, seulement
+l'explication du bouton absent. Son premier jour ne doit pas être dans la
+\textbf{période verrouillée} (\S\ref{sec:verrou-periode}), et aucun exercice clôturé ne doit le
+suivre~: ces deux refus viennent à l'enregistrement, avec un message qui dit quoi faire.
+\textbf{Le bouton, lui, reste offert}~: pour l'afficher, la fiche ne lit ni la date du verrou
+de période ni les exercices qui suivent le premier exercice suivant, si bien que ces deux refus
+se répètent, à chaque clic, tant que le verrou n'est pas reculé ou que l'exercice clôturé qui
+vient après n'est pas rouvert. Les
+autres conditions sont celles de la contre-passation~: une écriture de pièce, déjà contre-passée
+ou dont un compte est archivé ne se contre-passe pas plus ainsi.
+
+\textbf{Ce qui se fige.} Une fois contre-passées, l'écriture et sa contre-passation \textbf{ne
+se modifient ni ne se suppriment plus}. Une erreur de montant ou de compte se corrige alors par
+une \textbf{écriture complémentaire}, passée à la main.
+
+\begin{keshwarning}[title={\faExclamationTriangle\ Kesh ne repère pas une transitoire oubliée}]
+Rien ne distingue, dans Kesh, une écriture de régularisation d'une autre écriture. Une
+transitoire que vous avez oublié de contre-passer n'est signalée nulle part --- ni à la
+clôture, ni par les contrôles préalables (\S\ref{sec:preparer-cloture}). Contre-passez-les au
+moment où vous les saisissez~: c'est possible dès que l'exercice suivant est créé et ouvert.
+\end{keshwarning}
+
+\subsection{Numérotation}
+
+Chaque écriture reçoit un numéro séquentiel par société et par exercice, tiré d'un
+\textbf{compteur qui ne redescend jamais}.
+
+\textbf{Un numéro attribué ne sera jamais réattribué à une autre écriture.} C'est la
+garantie qui compte devant un contrôle. Si la dernière écriture d'un exercice disparaît --- par
+sa suppression ou par la dévalidation de sa facture ---, la suivante prendra le numéro d'après --- pas celui qui vient d'être libéré.
+Jusqu'à cette version, ce numéro était repris~: une écriture au contenu tout différent
+portait alors un numéro déjà employé, \textbf{sans aucun message et sans trace visible}.
+
+\textbf{Cette numérotation peut en revanche comporter des trous}, et c'est assumé. Trois chemins
+en creusent~: la \textbf{suppression} d'une écriture depuis sa fiche (ci-dessus), la
+\textbf{dévalidation} d'une facture, qui emporte son écriture (voir «~Dévalider une
+facture~», \S\ref{sec:suppression-facture}), et, depuis la version~0.17.0, le \textbf{repassage en brouillon d'une facture
+fournisseur}, qui emporte son écriture d'achat --- et, pour une facture annulée (depuis la
+version~0.17.2), aussi sa contre-passation~: \textbf{deux trous} (\S\ref{sec:repasser-brouillon}). \emph{Un trou se voit et s'explique} --- le journal d'audit nomme ce qui a été
+supprimé, quand et par qui. C'est la réattribution, elle, qui ne se voyait pas~; le combler
+exigerait de renuméroter des écritures existantes, ce qu'une comptabilité ne fait pas.
+
+\subsection{Recherche d'écritures}
+
+\emph{Mensuel} → \emph{Écritures}. Filtres disponibles :
+
+\begin{itemize}
+    \item Période (date début / date fin).
+    \item Compte (un ou plusieurs).
+    \item Montant (>=, <=). Depuis la version~0.19.1, une borne se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq. Une borne ambiguë ou illisible \textbf{n'est pas appliquée}~: le message sous le champ le dit, la liste s'affiche sans elle et le champ garde votre saisie~; un lien enregistré qui porte une telle borne s'ouvre de même. Avant, \texttt{1.250} filtrait à un franc vingt-cinq sans avertissement, et \texttt{1'250} vidait la liste sans le dire.
+    \item Libellé (recherche full-text).
+    \item Référence externe.
+    \item Statut (brouillon / validée / annulée).
+\end{itemize}
+
+\textbf{Le numéro ouvre l'écriture.} Dans la liste, le numéro de chaque écriture est un lien vers sa
+fiche, comme la flèche en fin de ligne~; la fiche s'ouvre en lecture, avec son bouton \emph{Modifier} pour
+qui peut écrire. Quand un compte est choisi dans le filtre \emph{Compte}, une \textbf{icône de livre}
+le suit~: elle ouvre le grand livre de ce compte, sur la période des deux dates du filtre si elles sont
+posées toutes deux et dans l'ordre. Sinon --- une seule date posée, aucune, ou \textbf{deux dates
+inversées}, la fin avant le début --- elle l'ouvre sur l'exercice en cours, celui qui contient la date
+du jour, ou à défaut le plus récent~; sans aucun exercice, ou si les exercices ne peuvent être lus, l'icône n'est pas affichée. Le
+\emph{Retour} du navigateur ramène à la liste filtrée.
+
+\textbf{Taper une date dans un filtre.} Depuis la version~0.17.5, ici comme dans la liste des
+factures, l'échéancier et le journal d'audit, un filtre de date ne s'applique qu'une fois la date
+complète, année comprise~: pendant la frappe, la liste garde son
+dernier résultat, sans message. Si vous quittez le champ sur une date incomplète, il revient à la
+date du filtre.
+
+\begin{keshtip}
+La recherche full-text utilise l'index MariaDB FULLTEXT. Pour rechercher un mot incomplet, ajoutez \texttt{*} : \texttt{Marc*} matche \texttt{Marcel}, \texttt{Marcus}, \texttt{Marchand}.
+\end{keshtip}
+

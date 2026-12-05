@@ -383,14 +383,58 @@ mod tests {
     /// P1, B-5 — la première version ne reconnaissait que `X.Y\%`).
     ///
     /// Test pur (`#[test]`, sans base) : il lit les `.tex` depuis le dépôt.
+    ///
+    /// Les manuels sont coupés en chapitres (story 77-0, #1507) : le test parcourt
+    /// **récursivement** `docs/manual/fr` (maîtres et `chapitres/**`) et cherche ses repères
+    /// dans n'importe quel chapitre du manuel utilisateur, sans assemblage (ce crate n'a pas
+    /// le helper de `kesh-api`). Positif de lecture dérivé de la liste fermée
+    /// `docs/manual/chapitres.txt` : au moins autant de fichiers lus que de chapitres
+    /// listés, et chaque chapitre listé lu et non vide — jamais un nombre en dur.
     #[test]
     fn le_manuel_cite_les_taux_poses_par_kesh() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual/fr");
-        let manuel = std::fs::read_to_string(dir.join("user-manual.tex"))
-            .expect("lecture de docs/manual/fr/user-manual.tex");
+        let racine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let dir = racine.join("docs/manual/fr");
+        let liste: Vec<String> = std::fs::read_to_string(racine.join("docs/manual/chapitres.txt"))
+            .expect("lecture de docs/manual/chapitres.txt")
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(str::to_string)
+            .collect();
+        assert!(!liste.is_empty(), "docs/manual/chapitres.txt : liste vide");
+        let mut tex: Vec<std::path::PathBuf> = Vec::new();
+        let mut pile = vec![dir.clone()];
+        while let Some(d) = pile.pop() {
+            for entree in std::fs::read_dir(&d).expect("lecture de docs/manual/fr") {
+                let chemin = entree.unwrap().path();
+                if chemin.is_dir() {
+                    pile.push(chemin);
+                } else if chemin.extension().and_then(|e| e.to_str()) == Some("tex") {
+                    tex.push(chemin);
+                }
+            }
+        }
+        let textes: Vec<(std::path::PathBuf, String)> = tex
+            .into_iter()
+            .map(|c| {
+                let t = std::fs::read_to_string(&c).unwrap();
+                (c, t)
+            })
+            .collect();
+        for l in &liste {
+            let f = dir.join("chapitres").join(format!("{l}.tex"));
+            assert!(
+                textes.iter().any(|(c, t)| *c == f && !t.trim().is_empty()),
+                "chapitre listé non lu ou vide : {}",
+                f.display()
+            );
+        }
+        let utilisateur = dir.join("chapitres/utilisateur");
         for repere in ["\\textbf{Taux TVA}", "\\textbf{TVA due} : la TVA facturée"] {
-            let ligne = manuel
-                .lines()
+            let ligne = textes
+                .iter()
+                .filter(|(c, _)| c.starts_with(&utilisateur))
+                .flat_map(|(_, t)| t.lines())
                 .find(|l| l.contains(repere))
                 .unwrap_or_else(|| panic!("ligne « {repere} » absente du manuel utilisateur"));
             for (categorie, _, taux) in DEFAULT_SWISS_RATES {
@@ -404,18 +448,16 @@ mod tests {
         // 2.5 / 2,5 / 2.50, suivi d'un `%` ou `\%`, espace (insécable `~` comprise)
         // admise ; `\b` de tête : `12.5\%` n'est pas visé.
         let perimes = regex::Regex::new(r"\b(2[.,]50?|3[.,]70?|7[.,]70?)[ ~]?\\?%").unwrap();
-        let mut lus = 0;
-        for entree in std::fs::read_dir(&dir).expect("lecture de docs/manual/fr") {
-            let chemin = entree.unwrap().path();
-            if chemin.extension().and_then(|e| e.to_str()) != Some("tex") {
-                continue;
-            }
-            let texte = std::fs::read_to_string(&chemin).unwrap();
-            if let Some(m) = perimes.find(&texte) {
+        for (chemin, texte) in &textes {
+            if let Some(m) = perimes.find(texte) {
                 panic!("{} cite un taux périmé : {}", chemin.display(), m.as_str());
             }
-            lus += 1;
         }
-        assert!(lus >= 3, "manuels lus : {lus}");
+        assert!(
+            textes.len() >= liste.len(),
+            "fichiers lus : {}, chapitres listés : {}",
+            textes.len(),
+            liste.len()
+        );
     }
 }

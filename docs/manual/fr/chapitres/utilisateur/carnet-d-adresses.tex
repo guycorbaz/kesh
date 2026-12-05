@@ -1,0 +1,110 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Carnet d'adresses}
+
+\subsection{Contacts}
+
+\emph{Contacts} ou \emph{Carnet d'adresses}. La page affiche tous vos contacts (clients, fournisseurs, autres).
+
+\subsubsection{Création d'un contact}
+
+\keshscreenshot{contact-nouveau.png}{Création d'un contact client (société) avec IDE et conditions de paiement.}  % TODO capture: form nouveau contact (donnees factices : Boutique Pierre Exemple Sarl)
+
+\emph{Nouveau contact}. Renseigner :
+
+\begin{itemize}
+    \item \textbf{Type} : \textbf{Entreprise} (raison sociale) ou \textbf{Personne} (prénom + nom séparés).
+    \item \textbf{Nom} : raison sociale pour une entreprise ; \textbf{prénom et nom} pour une personne. Le prénom et le nom comptent 70 caractères au plus chacun~: plus longs, ils sont \textbf{refusés, jamais coupés}, et le message nomme le champ. Depuis la version~0.19.1, un prénom, un nom ou une raison sociale fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…), souvent collés d'un traitement de texte --- le champ paraît vide ---, est refusé~; le message nomme le champ et vous invite à l'effacer, puis à le saisir de nouveau.
+    \item \textbf{IDE} (si société suisse soumise à inscription au RC).
+    \item \textbf{Numéro de client} (optionnel) : la référence sous laquelle \emph{vous} identifiez ce client. Elle est \textbf{libre} --- Kesh ne la génère pas et ne l'impose pas ---, doit être unique dans votre société, et figure sur le PDF de facture (voir \ref{sec:numero-client}).
+    \item \textbf{Adresse structurée} : rue, numéro, NPA, localité, pays en \emph{champs séparés}. Ce format « structuré » (type S) est celui exigé par les banques suisses sur les QR-factures — le NPA et la localité sont requis pour générer une facture. Le NPA reste libre (adresses étrangères possibles). Le pays est un code ISO à deux lettres \textbf{connu} («~CH~», «~FR~», «~DE~»…)~: depuis la version~0.17.4, un code inconnu («~SU~» pour «~Suisse~», «~XX~») est refusé à l'enregistrement, avec un message qui le nomme. Un contact enregistré avant la~0.17.4 avec un tel code se lit toujours et \textbf{se modifie} sans toucher au pays~; l'écran signale alors le code inconnu sous le champ \emph{Pays} --- la QR-facture de ce contact ne pourra pas être produite tant qu'il n'est pas corrigé. Un pays changé doit être valide. La rue compte 70 caractères au plus, le numéro et le NPA 16, la localité 35~: un champ trop long, même collé, est \textbf{refusé, jamais coupé}, le message nomme le champ et le nombre de caractères saisis, et votre saisie reste à l'écran. Depuis la version~0.19.1, un pays saisi seul, sans NPA ni localité, est refusé (sauf «~CH~», le pays proposé par défaut, qui veut dire~: pas d'adresse)~; pour retirer l'adresse d'un contact étranger, videz aussi le pays.
+    \item \textbf{Email}, \textbf{Téléphone} (optionnels). L'email compte 320 caractères au plus, le téléphone 50~: plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran.
+    \item \textbf{Conditions de paiement} : par exemple « 30 jours net ».
+\end{itemize}
+
+Tant que le bouton d'enregistrement reste grisé, la ligne au-dessus de lui, ou le champ en cause, dit pourquoi~: nom manquant, adresse partielle, pays seul, numéro IDE mal formé. Une raison sociale de plus de 255 caractères et un délai de paiement hors bornes ne s'affichent que sous leur champ.
+
+\begin{keshnote}
+\textbf{Pendant que vous tapez, Kesh vous signale les contacts qui pourraient déjà
+exister.} Deux avertissements distincts, qui n'ont pas la même force :
+
+\begin{itemize}
+    \item \textbf{Un nom proche} --- Kesh liste les contacts déjà enregistrés qui
+    pourraient correspondre, avec de quoi les reconnaître : localité, numéro de
+    client, à défaut l'email. C'est une \emph{suggestion} : deux clients peuvent
+    légitimement porter des noms très proches --- deux sociétés d'un même groupe,
+    deux homonymes, un père et son fils.
+    \item \textbf{Un numéro IDE déjà pris} --- l'avertissement est franc, car un
+    IDE est un identifiant attribué par l'État : deux entités ne le partagent
+    jamais. Si le contact qui le porte est \textbf{archivé}, Kesh le dit : un IDE
+    reste réservé même après archivage, et l'enregistrement sera refusé.
+\end{itemize}
+
+\textbf{Ces avertissements n'empêchent jamais d'enregistrer.} Vous restez juge :
+si vous savez qu'il s'agit bien d'un autre contact, enregistrez. Kesh vous
+informe, il ne décide pas à votre place.
+
+\textbf{Ce que cet avertissement ne garantit pas.} Kesh examine les vingt
+premiers contacts que la recherche remonte, et vous en montre les cinq plus
+proches. Lorsqu'un très grand nombre de contacts partagent un mot du nom que
+vous saisissez --- une vingtaine de sociétés en \emph{Sàrl}, par exemple ---
+le doublon que vous cherchiez à éviter peut se trouver \emph{au-delà} de ces
+vingt, et l'avertissement ne le mentionnera pas. \textbf{L'absence
+d'avertissement ne prouve donc pas l'absence de doublon.} Dans ce cas, la
+recherche du carnet, elle, les trouve tous.
+\end{keshnote}
+
+\begin{keshnote}
+Pour un contact de type \textbf{Entreprise}, vous pouvez ajouter une ou plusieurs
+\textbf{personnes de contact} (interlocuteurs : prénom, nom, fonction, email,
+téléphone) depuis sa fiche. Ces personnes sont \emph{purement informatives} —
+elles n'apparaissent jamais sur les factures ni les paiements. Le bouton
+\emph{Supprimer} d'une personne demande confirmation~: la personne quitte la fiche,
+et aucun écran ne permet de la rétablir. Un ajout refusé --- par exemple un prénom
+fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…) ---
+affiche le motif du serveur sous le titre «~Personnes de contact~», au-dessus de la liste.
+\end{keshnote}
+
+\subsubsection{Recherche de contacts}
+
+La barre de recherche utilise l'index FULLTEXT MariaDB sur le \textbf{nom}, complété par une recherche sur l'\textbf{email}, le \textbf{numéro de client} et le \textbf{numéro IDE} --- y compris sur un fragment. Le wildcard \texttt{*} est supporté en suffixe du nom.
+
+C'est ce qui permet de remonter d'une facture papier au contact : saisissez le numéro de client imprimé sur le document.
+
+\begin{keshwarning}
+\textbf{Le numéro IDE se cherche sans ses séparateurs.} Kesh le conserve sous sa
+forme compacte, \texttt{CHE109322551} : c'est donc celle-là qu'il faut saisir
+dans la recherche. La forme imprimée sur les documents officiels,
+\texttt{CHE-109.322.551}, ne remonte \emph{rien}.
+\end{keshwarning}
+
+\subsection{Catalogue produits}
+
+\emph{Produits}. Les produits sont les biens ou services que vous vendez régulièrement et que vous voulez réutiliser dans vos factures.
+
+\subsubsection{Création d'un produit}
+
+\keshscreenshot{produit-nouveau.png}{Création d'un produit/service du catalogue avec prix unitaire HT et compte produit par défaut.}  % TODO capture: form nouveau produit
+
+\emph{Nouveau produit}. Renseigner :
+
+\begin{itemize}
+    \item \textbf{Code interne} : identifiant unique (ex. PROD-001).
+    \item \textbf{Désignation} : libellé qui apparaîtra sur les factures.
+    \item \textbf{Prix unitaire HT}. Depuis la version~0.19.1, il se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ, l'article n'est pas enregistré et votre saisie reste. Un prix de 1 à 999~francs, sans apostrophe, à trois décimales s'écrit avec la quatrième~: \texttt{12.1250}, non \texttt{12.125}~; \texttt{0.125} et \texttt{1'234.125} ne sont pas concernés. Avant, \texttt{1.250} était lu un franc vingt-cinq sans avertissement~: relisez les prix saisis ainsi.
+    \item \textbf{Taux TVA} : 0\%, 2.6\%, 3.8\%, 8.1\% --- les taux suisses en vigueur depuis le 1\textsuperscript{er} janvier 2024, que Kesh pose à la création de la société (\emph{Paramètres} → \emph{Taux de TVA}).
+    \item \textbf{Unité} : pièce, heure, mètre, kilo, etc.
+    \item \textbf{Compte de produit} (facultatif) : le compte du plan comptable sur lequel le chiffre d'affaires de cet article sera crédité — par exemple 3200 \emph{Prestations de services} pour du conseil, ou un sous-compte 3200.1 \emph{Maintenance}, à créer d'abord dans le plan, pour un abonnement. Quand vous montez une facture depuis le catalogue, la ligne créée reprend ce compte automatiquement ; vous pouvez encore le changer sur la ligne. \textbf{Laissé vide}, l'article n'impose rien : la ligne suit alors le compte de produit par défaut de la société.
+\end{itemize}
+
+\subsection{Conditions de paiement}
+
+\emph{Conditions de paiement}. Définir les conditions standard utilisées dans vos factures :
+
+\begin{itemize}
+    \item « Comptant » (0 jour).
+    \item « 30 jours net ».
+    \item « 60 jours net ».
+    \item « 10 jours 2\% escompte sinon 30 jours net ».
+    \item Personnalisées selon vos besoins.
+\end{itemize}
+
