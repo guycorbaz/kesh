@@ -244,3 +244,6 @@ La **94-6** reste à 7 issues : aucune issue de la réserve ne relève de ses mo
 ## Story de solde
 
 94-9 : la dette des stories de l'epic, plafonnée à 4 issues (proposition), fixée par le Project Lead au kickoff.
+
+Dette déjà connue, à reprendre à la 94-9 :
+- **Garde `sr-only` (venue de la 94-1, D2, #1727)** : étendre `i18n-libelle-en-dur.test.ts` à `<span class="sr-only">…</span>`, pour qu'un libellé caché aux yeux mais lu par les lecteurs d'écran ne reste pas en dur. Non faite à la 94-1 : elle ne tenait pas en une ligne de test. Pas d'issue ouverte ; la dette vit ici.
