@@ -252,8 +252,8 @@ fiche ne propose ni \emph{Payer} ni \emph{Annuler la facture}~; elle propose~:
           (\S\ref{sec:import-factures}). Un brouillon qui a figuré dans un \textbf{lot de
           paiement} --- validé, placé dans un lot, puis repassé en brouillon, que le lot ait été
           annulé ou confirmé puis son règlement annulé, et qu'il ait été annulé ou non avant
-          d'être repassé en brouillon --- \textbf{ne se supprime pas}~: l'historique de
-          l'ordre transmis à la banque se garde. Corrigez-le et validez-le~; s'il n'est pas dû,
+          d'être repassé en brouillon --- \textbf{ne se supprime pas}~: l'historique du
+          lot de paiement se garde. Corrigez-le et validez-le~; s'il n'est pas dû,
           validez-le puis annulez-le (\S\ref{sec:annuler-facture-fournisseur}). C'est aussi le
           geste qui retire un doublon enregistré.
 \end{description}
@@ -380,7 +380,7 @@ validée de nouveau, elle reste \textbf{retenue} par ce lot~: elle n'entre dans 
 qu'après sa libération par un administrateur (\S\ref{sec:lot-telecharge}), qui ne se fait pas
 tant qu'elle est en brouillon. Une facture annulée qui a
 figuré dans un lot repasse en brouillon, mais ce brouillon \textbf{ne se supprime pas}~:
-l'historique de l'ordre transmis à la banque se garde.
+l'historique du lot de paiement se garde.
 
 Le refus de doublon du repassage s'affiche, lui, dans un encadré à part, avec la facture
 active et, pour la lever, \emph{Repasser en brouillon malgré tout}~; joindre ou détacher le

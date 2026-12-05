@@ -1450,7 +1450,10 @@ const ATTENDU = {
 	// 4233 », `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné. Revue de code P1
 	// (MEDIUM-4) : la variante définitive du refus `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH` —
 	// **4266**, relevé par la garde (« expected 4266 to be 4265 », `logs/r1-front-unit.log`).
-	sitesTotal: 4266,
+	// Revue de code P2 (MEDIUM-1) : la mise en garde et la case de la libération selon l'état du
+	// fichier — **4269**, relevé par la garde (« expected 4269 to be 4266 », vitest ciblé du
+	// 2026-12-05).
+	sitesTotal: 4269,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

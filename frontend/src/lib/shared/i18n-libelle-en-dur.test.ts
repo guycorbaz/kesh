@@ -556,7 +556,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // et `settlementCancelBatchWarning` (fiche d'une facture fournisseur), chacune un appel `i18nMsg`
 // littéral ; `conforme` **168**, `ecartee` **21**, relevés par la garde (« expected 189 to be 186 »,
 // `kesh-gate-logs/e89/89-1/logs/front-unit.log`).
-const CANDIDATES_ATTENDUES = 189;
+// **191** (Story 89-1, revue de code P2, MEDIUM-1) : + 2 — `releaseWarningText` et
+// `releaseAttestationLabel` (fiche d'un lot) ; `conforme` **169**, `ecartee` **22**, relevés par
+// la garde (« expected 191 to be 189 », vitest ciblé du 2026-12-05).
+const CANDIDATES_ATTENDUES = 191;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1073,7 +1076,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 21, conforme: 168 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 169 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

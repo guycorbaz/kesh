@@ -3439,7 +3439,7 @@ pub struct SupplierSettlementCancellation {
 /// être dans un lot `generated` (`create_batch` exige `open`, `pay` et `cancel`
 /// refusent une facture en lot `generated`, et `confirm_batch` règle et confirme
 /// dans la même transaction). Le lot confirmé qui l'a éventuellement réglée
-/// **n'est pas modifié** (arbitrage : il reste l'historique de l'ordre transmis).
+/// **n'est pas modifié** (arbitrage : il reste l'historique du lot confirmé).
 ///
 /// `acteur` est l'auteur du geste, clé d'API comprise (Story 36-4, #1131) : le
 /// délettrage de la pièce, la contre-passation (son lettrage compris) et

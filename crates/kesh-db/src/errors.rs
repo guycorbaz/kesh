@@ -2387,8 +2387,8 @@ pub enum DbError {
 
     /// Un brouillon de facture fournisseur garde l'**historique d'un lot de
     /// paiement** (Story v017-4a, AC-9, limite L8) : validé, placé dans un lot
-    /// (annulé, ou confirmé puis règlement annulé), puis dévalidé. L'ordre
-    /// transmis à la banque se garde (`payment_batch_items` en `RESTRICT`) : le
+    /// (annulé, ou confirmé puis règlement annulé), puis dévalidé. L'historique
+    /// du lot se garde (`payment_batch_items` en `RESTRICT`) : le
     /// brouillon ne se supprime pas. → **409**, `details.paymentBatchId`.
     #[error("Brouillon présent dans le lot de paiement {payment_batch_id}")]
     SupplierInvoiceHasPaymentBatchHistory { payment_batch_id: i64 },

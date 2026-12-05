@@ -6,7 +6,7 @@
 export type PaymentBatchStatus = 'generated' | 'confirmed' | 'cancelled';
 
 /**
- * Story 89-1 (#1873, M-8) — l'état du fichier d'un lot : remis au moins une fois,
+ * Story 89-1 (#1873, M-8) — l'état du fichier d'un lot : téléchargé au moins une fois,
  * jamais téléchargé (lot tracé), ou inconnu (lot d'avant la mise à jour ou restauré,
  * traité comme téléchargé).
  */

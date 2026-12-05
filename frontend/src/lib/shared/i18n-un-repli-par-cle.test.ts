@@ -305,8 +305,11 @@ const PREFIXES = [
  * administrateur, motifs, refus affichés) et `supplier-invoices-settlement-cancel-batch-attestation`.
  * Revue de code P1 (MEDIUM-4) : **521 → 522**, relevé par la garde (`expected 522 to be 521`,
  * `logs/r1-front-unit.log`) — `payment-batches-failed-held-by-payment-batch-final`.
+ * Revue de code P2 (MEDIUM-1) : **522 → 525**, relevé par la garde (`expected 525 to be 522`,
+ * vitest ciblé du 2026-12-05) — `payment-batches-release-warning-unknown`,
+ * `payment-batches-release-warning-not-downloaded`, `payment-batches-release-attestation-not-downloaded`.
  */
-const CLES_RELEVEES = 522;
+const CLES_RELEVEES = 525;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

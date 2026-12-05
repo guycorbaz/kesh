@@ -621,7 +621,7 @@ async fn confirmed_batch(pool: &MySqlPool, ctx: &Ctx, id: i64, on: NaiveDate) ->
 }
 
 /// ⛔ **Une facture payée par un lot CONFIRMÉ s'annule, et le lot n'est pas
-/// modifié** (arbitrage : il reste l'historique de l'ordre transmis). Le champ
+/// modifié** (arbitrage : il reste l'historique du lot confirmé). Le champ
 /// historique `last_confirmed_batch_for_invoice` le nomme.
 #[sqlx::test(migrations = "./test-schema")]
 async fn cancelling_a_batch_paid_settlement_leaves_the_batch_alone(pool: MySqlPool) {
@@ -2150,7 +2150,12 @@ async fn cancel_then_download_never_hands_out_the_file(pool: MySqlPool) {
     });
     // Revue de code P2, LOW-3 : la sonde vise le verrou du lot lui-même, comme les deux
     // autres tests de course — une requête brève sur `payment_batches` ne la satisfait pas.
-    attendre_blocage(&pool, &["FROM payment_batches", "FOR UPDATE"], &telechargement).await;
+    attendre_blocage(
+        &pool,
+        &["FROM payment_batches", "FOR UPDATE"],
+        &telechargement,
+    )
+    .await;
     annulation.commit().await.unwrap();
 
     let r = telechargement.await.unwrap().map(|xml| xml.len());
