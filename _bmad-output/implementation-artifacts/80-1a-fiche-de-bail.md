@@ -210,8 +210,11 @@ Project Lead).
   option (a) : ce qui protège les données se code). Le plan comptable refuse, sur un compte désigné par un bail
   (compte du loyer ou de l'acompte, fiche **archivée comprise**) : de le **rendre compte de regroupement**
   (`ParentDesignation::Lease { lease_id, object_label }`, refus sur le patron `ParentDesignation::Product`, #1431) ; de
-  le **mettre en devise étrangère** (site « baux » de `currency_use_site_in_tx`, patron `CurrencyUseSite::Product`).
-  Sans cela, un bailleur qui crée « Produits des loyers » puis des sous-comptes par immeuble ferait tomber tous ses
+  le **mettre en devise étrangère** (site « baux » de `currency_use_site_in_tx`, patron `CurrencyUseSite::Product`) ;
+  de le **désigner compte de gains ou de pertes de change** (troisième garde : `check_fx_accounts_in_tx` lit aussi
+  les baux, `FxAccountReason::RevenueAccount`, CO 959b — un loyer est un produit, non un écart de change).
+  **Décision de Guy du 2026-12-05 : « Tout coder »** — les trois gardes et toute leur propagation (codes, `details`,
+  messages des quatre catalogues, guide de l'API, manuel). Sans cela, un bailleur qui crée « Produits des loyers » puis des sous-comptes par immeuble ferait tomber tous ses
   baux au lot de la 80-2a, ce que F5 veut éviter. Les modules restent ceux de la fiche (`kesh-db`, `kesh-api`).
 
 ## Questions au Project Lead (avec recommandation)
@@ -357,13 +360,28 @@ développement.
      `crates/kesh-db/src/errors.rs` : variante `ParentDesignation::Lease { lease_id, object_label }`, cherchée par
      `refuse_designated_parent_in_tx` à côté de `first_product_designating_in_tx` (premier bail par identifiant,
      archivé compris, sur `rent_account_id` ou `charges_account_id`) ; site « baux » dans `currency_use_site_in_tx`
-     (variante `CurrencyUseSite::Lease(i64)`, `details` `{ site: "lease", leaseId }`). `crates/kesh-api/src/errors.rs`
-     traduit le refus de regroupement (deux messages sur le patron des deux de l'article : création du regroupement et
-     réactivation d'un enfant) et le refus de devise ; clés dans les **quatre** catalogues, repli égal au
-     catalogue (garde G9). Chapitre du plan comptable (`plan-comptable.tex`) : une phrase (« un compte désigné par une
-     fiche de bail ne devient ni compte de regroupement ni compte en devise étrangère »). **Un test par garde** :
-     regroupement refusé (compte du loyer, compte de l'acompte, fiche archivée), devise refusée, réactivation d'un
-     enfant dont le parent est désigné ; mutation M17.
+     (variante `CurrencyUseSite::Lease(i64)`, `details` `{ site: "lease", leaseId }`) ; **troisième garde** :
+     `check_fx_accounts_in_tx` (vers l. 2866) ajoute aux `revenue_ids` les comptes lus dans `leases`
+     (`rent_account_id` et `charges_account_id`, `LOCK IN SHARE MODE`, après les articles), de sorte que
+     `fx_account_rejection` refuse un compte de loyer ou d'acompte comme compte de gains ou de pertes de change
+     (`FxAccountReason::RevenueAccount`). `crates/kesh-api/src/errors.rs` traduit :
+     - `ACCOUNT_PARENT_DESIGNATED` avec `details.designation = "lease"` (et `leaseId`, `objectLabel`), en deux
+       messages sur le patron de ceux de l'article, **`error-account-parent-designated-lease`** (création du
+       regroupement) et **`error-account-reactivate-parent-designated-lease`** (réactivation d'un enfant), noms alignés
+       sur `error-account-parent-designated-product` et `error-account-reactivate-parent-designated-product` ;
+     - `ACCOUNT_CURRENCY_IN_USE` avec `details.site = "lease"` (message `error-account-currency-in-use`, dont
+       l'énumération reçoit « bail » : fr-CH l. 1316 de `messages.ftl`, et les trois autres locales) ;
+     - le refus de change `RevenueAccount` n'a pas de code neuf, mais son message `error-fx-account-revenue-account`
+       (fr-CH l. 1296) dit « compte de produit par défaut des factures ou d'un article » : l'énumération reçoit
+       « d'un bail », dans les quatre locales, et son repli reste égal au catalogue (G9) ; grep de la valeur
+       `compte de produit par défaut des factures ou d` sur le dépôt entier.
+
+     Clés dans les **quatre** catalogues, replis de `errors.rs` (vers l. 6198 pour `error-account-currency-in-use`)
+     égaux au catalogue (garde G9). **Propagation** (AC-11, AC-14) : guide `docs/api-external.md` (cinq sites, AC-11),
+     manuels `plan-comptable.tex` et `comptabilite-multi-devises.tex` (AC-14). **Un test par garde** : regroupement
+     refusé (compte du loyer, compte de l'acompte, fiche archivée), devise refusée, réactivation d'un enfant dont le
+     parent est désigné, **compte de loyer refusé comme compte de gains puis de pertes de change** ; mutations M17
+     et M18.
    - **Tests d'audit** : les quatre actions ; le snapshot porte la fiche **et** ses lignes ; aucune entrée pour un
      `PUT` sans changement ; une **clé d'API** crée, modifie, archive et réactive : chaque entrée porte
      `actor_type='api_key'` et la clé.
@@ -445,7 +463,12 @@ développement.
 11. **`docs/api-external.md`** : les six routes, les champs, les codes d'erreur et leurs `details`, ce qui se
     contrôle au `PUT` (F14), la clé en lecture seule ; ajout sans rupture (release `b` du fait de la migration
     seulement). C'est la description des règles tant que l'écran et son chapitre n'existent pas (coupe éventuelle en
-    80-1b). Le texte neuf de ce fichier passe la garde **G25** (jamais le mot « projet » : « compte analytique »).
+    80-1b). **F18, les cinq sites de la décision** : l. 1435, 1575, 1628 et 1783 (les listes des désignations qui retiennent un parent :
+    « ou comme compte de produit par défaut d'un article » reçoit « ou par un bail », `designation` vaut aussi
+    `lease`, avec `leaseId` et `objectLabel`) et l. 1829 (`ACCOUNT_CURRENCY_IN_USE`, `details.site` reçoit `lease`,
+    avec `leaseId`) ; **et un sixième site, trouvé par le grep du symptôme** : l. 1437, `FX_ACCOUNT_INVALID`,
+    `details.reason` `revenueAccount` (« ou de produit par défaut des réglages de facturation ou d'un article »
+    reçoit « ou d'un bail »). Grep de contrôle : `d'un article` sur `docs/api-external.md`. Le texte neuf de ce fichier passe la garde **G25** (jamais le mot « projet » : « compte analytique »).
 
 ### Écran
 
@@ -487,7 +510,14 @@ développement.
     `crates/kesh-api/tests/textes_coherents.rs`). Il dit **chaque règle visible** de cette fiche :
     - ce qu'est une fiche de bail, et qu'un nouveau locataire demande une nouvelle fiche (F1) ; que le locataire n'a
       pas à être marqué client et que la liste de choix propose d'abord les clients (F1) ;
-    - qu'un compte désigné par un bail ne devient ni compte de regroupement ni compte en devise étrangère (F18) ;
+    - qu'un compte désigné par un bail ne devient ni compte de regroupement, ni compte en devise étrangère, ni
+      compte de gains ou de pertes de change (F18) ;
+    - **F18 aux chapitres existants, au lieu de « une phrase au plan comptable »** : `plan-comptable.tex` (l. 68-69,
+      149-151 et 236-240 : « compte de produit d'un article » reçoit « ou d'un bail ») et
+      `comptabilite-multi-devises.tex` (l. 29, 43, 74 et 78 de la liste de la v0.24.1 : gains et pertes de change,
+      compte désigné protégé, liste des emplois d'un compte qui refuse une devise, comptes en devise qui ne peuvent
+      pas être désignés) ; **grep du symptôme** `compte de produit d'un article` et `d'un \\textbf{article}` sur
+      `docs/manual/` **et sur le PDF aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), tous sites traités ;
     - les dates et leurs refus (F2) ; l'historique du loyer et de l'acompte, la règle du montant en vigueur, la
       première ligne à la date d'entrée, une date par ligne, aucune ligne après la fin (F3) ; qu'une facture émise ne
       change pas quand on modifie l'historique (F4) ;
@@ -596,7 +626,8 @@ développement.
       - la liste porte `rentAccountId`, `chargesAccountId`, `createdAt`, et le loyer en vigueur d'un bail terminé ;
       - la facture : ses messages de contact figés avant l'extraction de la garde (AC-9) ;
       - **F18** : un test par garde (regroupement d'un compte de loyer, d'un compte d'acompte, d'une fiche archivée ;
-        mise en devise ; réactivation d'un enfant dont le parent est désigné) ;
+        mise en devise ; réactivation d'un enfant dont le parent est désigné ; compte de loyer refusé comme compte de
+        gains, puis de pertes de change, `RevenueAccount`) ; les `details` `designation: "lease"` et `site: "lease"` ;
       - l'import (AC-4), l'export et l'isolation des sociétés (AC-6), la remise à zéro (`EMPTY_BEFORE_RESET`).
     - **Écran (T6)** : les tests de `lease-helpers.ts`, et l'E2E Playwright `frontend/tests/e2e/leases.spec.ts` :
       créer une fiche avec deux lignes d'historique et une garantie, la relire, modifier l'acompte par une ligne
@@ -622,6 +653,8 @@ développement.
     - M16 l'export de `lease_rents` fait sa jointure sur `leases` sans filtre société ;
     - M17 la recherche des baux est retirée de `refuse_designated_parent_in_tx` (le regroupement d'un compte de bail
       doit rougir), puis du site « baux » de `currency_use_site_in_tx` (la mise en devise doit rougir) : un test chacun.
+    - M18 la lecture des `leases` est retirée de `check_fx_accounts_in_tx` (un compte de loyer doit cesser d'être
+      refusé comme compte de gains ou de pertes de change : le test de la troisième garde doit rougir).
     M15 appartient à l'écran : elle suit T6 si l'écran sort en 80-1b.
 
 ### Recette visuelle
@@ -654,16 +687,16 @@ développement.
 - [ ] **T3** — migration, P5, P6, squash, sauvegarde, import, absences admises, remise à zéro (AC-1 à AC-5), commit ;
   gate ciblé sur les binaires `kesh-db` touchés (le gate complet reste obligatoire à T5).
 - [ ] **T4** — entités, dépôt (AC-8), fonction pure `revenue_account_rejection` et son appel par `invoices.rs`,
-  gardes de désignation d'un compte (F18 : `ParentDesignation::Lease`, site « baux » de `currency_use_site_in_tx`),
+  gardes de désignation d'un compte (F18 : `ParentDesignation::Lease`, site « baux » de `currency_use_site_in_tx`, lecture des baux par `check_fx_accounts_in_tx`),
   commit.
 - [ ] **T5** — routes, `AppError::Lease`, clés d'erreur et d'audit des quatre catalogues, audit, extraction de la
   garde du contact, export et ses textes, `api-external.md`, **manuel d'administration et corrections voisines**
-  (AC-6, AC-9 à AC-11, AC-15), mutations du serveur (M1 à M14, M16, M17), commit. **Gate complet, puis push : la tête de
+  (AC-6, AC-9 à AC-11, AC-15), mutations du serveur (M1 à M14, M16 à M18), commit. **Gate complet, puis push : la tête de
   T5 est un état serveur complet, point de coupe possible vers une 80-1b.**
 - [ ] **T6** — tests rouges de l'écran (AC-16, part écran), commit ; écran, menu, i18n de l'écran (AC-12, AC-13),
   commit.
 - [ ] **T7** — chapitre « Baux et loyers » (AC-14) et renvoi de `facturation.tex` vers lui : **chaque règle de F1 à
-  F17 et de l'AC-7 et de l'AC-9 se retrouve au chapitre** (liste de contrôle au Change Log, règle → phrase) ; `make
+  F18 et de l'AC-7 et de l'AC-9 se retrouve au chapitre** (liste de contrôle au Change Log, règle → phrase) ; `make
   fr` dans `docs/manual/` pour vérifier la compilation, PDF non commités.
 - [ ] **T8** — mutation M15 (AC-17), recette visuelle (AC-18).
 - [ ] **T9** — gates complets (CLAUDE.md § Test Locally First : Rust, frontend, E2E complet sous `LANG=fr_CH.UTF-8`),
