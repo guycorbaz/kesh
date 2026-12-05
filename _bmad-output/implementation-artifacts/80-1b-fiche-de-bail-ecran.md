@@ -28,7 +28,9 @@ afin de saisir mes baux une fois, puis de laisser le lot du mois (80-2a) prépar
 ## Modules touchés (règle de splitting préventif)
 
 **Deux** : `frontend/…/leases` (domaine neuf : liste, fiche, menu) et `kesh-i18n` (clés `leases-…` de l'écran, quatre
-locales). Le manuel n'est pas un module.
+locales). Le manuel n'est pas un module. Le geste de M5 (propriété facultative `clientsFirst` de
+`lib/components/invoices/ContactPicker.svelte`) touche un composant partagé du frontend, sans ouvrir un module de plus
+(il reste dans le frontend) ; le fichier est ajouté à la ligne 80-1b du fichier d'epic.
 
 ## Critères d'acceptation
 
@@ -36,13 +38,29 @@ locales). Le manuel n'est pas un module.
 
 1. *(Ancienne AC-12 de la 80-1a.)* Domaine `frontend/src/lib/features/leases/` (`leases.api.ts`, `leases.types.ts`,
    `lease-helpers.ts` et ses tests) ; pages `frontend/src/routes/(app)/leases/+page.svelte` (liste),
-   `leases/new/+page.svelte` et `leases/[id]/+page.svelte` (fiche) ; entrée **« Baux »** au menu, à côté du catalogue
-   (`routes/(app)/+layout.svelte`, l. 107 à `3c4742202`, à relever), titre d'onglet (`titres-d-onglet.test.ts`).
-   - **Liste** : locataire, objet, entrée, fin, état (F12), loyer en vigueur ; case « Afficher les baux archivés » ;
+   `leases/new/+page.svelte` et `leases/[id]/+page.svelte` (fiche) ; **un seul formulaire**,
+   `frontend/src/lib/features/leases/LeaseForm.svelte`, que les pages `new` et `[id]` emploient (règle DRY ; clés
+   `leases-`) ; entrée **« Baux »** au menu, titre d'onglet (`titres-d-onglet.test.ts`).
+   - **Place au menu** (question à Guy, § *Questions à Guy*, Q-1) : **aujourd'hui**, le menu
+     (`routes/(app)/+layout.svelte`, l. 107 à `3c4742202`, à relever) range le catalogue dans le groupe *Quotidien* ;
+     dans la **maquette cible** (`gestion/2026-12-05-maquette-menu.html`, réponse A1 approuvée dans son principe),
+     le catalogue passe dans « Contacts et articles », et la place « Factures récurrentes — à venir » est dans
+     « Ventes ». Recommandation : « Ventes », à la place de « Factures récurrentes — à venir » (sept entrées au
+     plus). Tant que Guy n'a pas répondu, la fiche ne tranche pas. **Recoupement déclaré** : l'epic « Menu, tranche 2 »
+     (release B, vers le 18 décembre) réécrit `+layout.svelte` et précède l'Epic 80 ; la 80-1b **reprend `main`
+     avant de toucher le menu** (déclaré aussi au fichier d'epic, § *Recoupements*). Le chemin de menu du chapitre
+     est celui **du menu en place au tag**.
+   - **Liste** : locataire, objet, entrée, fin, état (F12), loyer en vigueur ; **tri** : locataire, puis objet (tel
+     que la 80-1a le fournit) ; **pas de champ de recherche** et **pas de pagination à l'écran** dans cette version
+     (la liste de la 80-1a est bornée à 100 fiches ; au-delà, l'écran n'affiche que ces 100 et le dit par un avis
+     sous le tableau ; l'angle mort est écrit au manuel) ; case « Afficher les baux archivés » ;
      bouton « Nouveau bail » (masqué pour Consultation) ; état vide qui explique ce qu'est une fiche de bail.
    - **Fiche**, en sections : *Locataire et objet* (sélecteur de contact actif, qui propose d'abord les clients,
-     F1 ; libellé, adresse) ; *Durée* (entrée, durée indéterminée ou fixe, fin) ; *Loyer* (tableau daté : ajouter,
-     retirer une ligne ; la première ligne prend la date d'entrée et la suit tant qu'elle n'est pas modifiée) ;
+     F1, par la propriété facultative **`clientsFirst`** du `ContactPicker` existant, qui trie de façon stable les 50
+     résultats, le défaut restant sans changement pour la facture ; libellé de l'objet **obligatoire** ; adresse) ;
+     *Durée* (entrée, durée indéterminée ou fixe, fin) ; *Loyer* (tableau daté : ajouter,
+     retirer une ligne ; la première ligne prend la date d'entrée et la suit tant qu'elle n'est pas modifiée — **sous
+     réserve de la question Q-2 à Guy**, § *Questions à Guy*) ;
      *Échéance* (champ texte facultatif, « information seulement », exemple en filigrane « payable d'avance le 1er du
      mois » ; aide : « Kesh date les factures du lot du 1er du mois, quoi que dise ce champ », F10) ;
      *Comptabilisation* (compte du loyer et TVA — propositions de F6 et F7 à la création seulement, F7 par la liste,
@@ -53,16 +71,66 @@ locales). Le manuel n'est pas un module.
      charges : une aide courte dit que les acomptes de charges se facturent à part, par des factures séparées (F3).
    - **TVA** : le sélecteur affiche les libellés existants des taux (« 0,00 % — Exonéré », clé `product-vat-exempt`) ;
      l'aide « exclue, art. 21 LTVA » est **à côté du sélecteur**, sans renommer le taux (Q-E4, confirmée par Guy le
-     2026-12-05).
+     2026-12-05) ; **elle ne s'affiche que si le taux choisi est 0,00** (à côté de 8,1 %, elle tromperait). Les
+     options se construisent par **`distinctVatRates`** (réutilisé, jamais recopié) ; le libellé du taux passe par
+     la clé dynamique du patron de l'article (`i18nMsg(opt.labelKey, …)`), dont le site entre à l'inventaire des
+     **sites non résolus** de `i18n-keys.test.ts` (`nonResolus`, en plus de `sitesTotal`).
+   - **Taux et compte inactifs (H1, défaut qui fausserait les comptes)**. `GET /vat-rates` ne rend que les taux
+     actifs et la désactivation d'un taux est douce ; le patron de l'écran des articles (`products/+page.svelte`,
+     l. 317-319) remplace en silence un taux enregistré devenu inactif par la première option. **L'écran des baux ne
+     recopie pas ce patron** :
+     - en **modification**, le sélecteur de TVA montre le taux enregistré **même inactif** (option ajoutée, marquée
+       « inactif ») et ne le remplace jamais ; le serveur accepte un taux inchangé (F14) ;
+     - à la **création**, si le taux 0,00 n'est pas actif, **rien ne retombe sur 8,10** : le champ reste vide et
+       l'enregistrement exige un choix explicite ;
+     - le **compte** suit la même règle : comptes chargés **avec les archivés** (`fetchAccounts(true)`, patron de
+       l'article, l. 134-139), sans `markInvalid` bloquant, puisque F14 accepte un compte inchangé ;
+     - preuve : un test de `lease-helpers` (choix du taux affiché, sans remplacement) et une **mutation** (le taux
+       inactif est remplacé par la première option : le test rougit), nommés au Change Log.
+   - **Modification et fiche archivée (M3)**. En modification : le **locataire s'affiche en lecture seule**, sans
+     sélecteur (F1, F15) ; `contactId` est envoyé à l'identique ou non envoyé, jamais modifié (un locataire archivé
+     depuis ne se perd donc pas : cas E2E « modifier une fiche dont le contact a été archivé »). Une **fiche
+     archivée ne se modifie pas** (F11) : elle s'affiche en lecture seule, avec le seul bouton « Réactiver ».
+     **Décocher la garantie vide les trois champs** de la garantie ; ils ne sont pas envoyés, pour ne pas provoquer
+     `LEASE_DEPOSIT_INCONSISTENT` sur des champs invisibles. Les lignes de l'historique s'envoient **dans l'ordre
+     affiché** (`rentIndex` suit la position dans la liste envoyée, 80-1a AC-9).
    - Boutons « Archiver » (avec confirmation : « Le lot du mois ignorera ce bail. ») et « Réactiver ».
    - Bouton d'enregistrement **verrouillé pendant l'envoi** ; **avertissement non bloquant** de doublon (F16).
-   - Chaque refus du serveur s'affiche **près de son champ** (code et `details` → champ ou ligne, AC-9 de la 80-1a,
-     dont les six raisons de `LEASE_ACCOUNT_INVALID`, portées par sept clés de message) ; le refus d'une date de fin
-     (`LEASE_END_BEFORE_START`, `LEASE_FIXED_TERM_WITHOUT_END`) se place près de « Fin », celui de la garantie
-     incohérente (`LEASE_DEPOSIT_INCONSISTENT`) près de la case de garantie (`details.field`, 80-1a AC-9) ; le 409 du verrou propose de recharger.
-   - Consultation : fiche en lecture seule, sans boutons d'écriture.
-   - Composants existants réutilisés (sélecteur de contact, sélecteur de compte avec sa bulle d'information, champs
-     de montant et de date au format suisse) ; aucun composant dupliqué.
+   - **Refus du serveur → place à l'écran (M4)**, table close, codée dans `lease-helpers.ts` et testée ; un `details`
+     inattendu ou un `field` inconnu retombe sur le message général :
+
+     | Refus | Ce que fournit la 80-1a | Place à l'écran |
+     |---|---|---|
+     | `LEASE_END_BEFORE_START`, `LEASE_FIXED_TERM_WITHOUT_END` | `details.field` | près de « Fin » |
+     | `LEASE_DEPOSIT_INCONSISTENT` | `details.field` | près de la case de garantie |
+     | `LEASE_ACCOUNT_INVALID` (six raisons, sept clés de message) et ses voisins de F5 | `details` (raison) | près du compte du loyer |
+     | refus de ligne d'historique (dont `LEASE_FIRST_RENT_NOT_AT_START`) | `details.rentIndex` | près de la ligne désignée |
+     | `LEASE_RENTS_EMPTY`, `LEASE_RENTS_TOO_MANY` | `field: "rents"` | près du tableau |
+     | `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED` | aucun `details` | près du locataire |
+     | `LEASE_ARCHIVED` (409 sur `PUT`), `LEASE_NOT_ARCHIVED` (409 sur réactivation) | aucun champ | bandeau, puis rechargement de la fiche |
+     | `LEASE_TENANT_IMMUTABLE` | aucun champ | message général (ne devrait pas survenir) |
+     | `OPTIMISTIC_LOCK_CONFLICT` (409 du verrou) | aucun champ | bandeau qui propose de recharger (traité comme à l'article) |
+     | `VALIDATION_ERROR` générique (montant illisible, etc.) | rien | message général |
+     | `field` inconnu | — | message général (repli) |
+   - **Contrôle avant l'envoi (L7)** : l'écran **ne contrôle pas** « fin avant l'entrée » avant l'envoi ; le refus est
+     celui du serveur, et l'E2E vérifie ce message-là. Le verrou du bouton se teste en retardant la réponse
+     (`page.route`).
+   - **Consultation** : fiche en lecture seule, sans boutons d'écriture ; ouvrant `/leases/new` par son URL, il est
+     **renvoyé à la liste** (L11).
+   - **Accessibilité (M7)** : `<label for>` et `id` pour `ContactPicker` et `AccountAutocomplete` (sans la propriété
+     `id`, le label ne se lie à rien : précédent de la Story 16-2b) ; `describedBy` pour les aides (TVA « exclue »,
+     échéance « information seulement », compte vide de F7, acomptes de charges) ; `aria-invalid` et
+     `aria-describedby` vers le message de refus près du champ ; nom accessible par ligne de l'historique
+     (« Loyer, ligne 2 ») et bouton « Retirer » avec `aria-label` ; focus du dialogue d'archivage ; avertissement de
+     doublon annoncé (`role="status"`).
+   - **Composants et utilitaires existants réutilisés** (aucun composant dupliqué) : `ContactPicker` (avec
+     `clientsFirst`), `AccountAutocomplete`, la bulle d'information `lib/features/reports/AccountInfo.svelte`
+     (déjà employée par `InvoiceForm`), et, pour les montants et dates au format suisse, les **utilitaires** de
+     `lib/shared/utils/` : `number-input.ts`, `amount-ambiguity.ts`, `swiss-date.ts` (ce ne sont pas des composants).
+   - **`lease-helpers.ts` et ses tests (M6)** : (a) choix du compte proposé de F7 : `createdAt` le plus récent, à
+     égalité l'`id` le plus grand, archivées comprises ; (b) détection de doublon de F16 : même contact, objet
+     comparé sans les blancs de tête et de fin et sans la casse, fiches actives seulement ; (c) première ligne qui
+     suit l'entrée (M15) ; (d) la table refus → place ci-dessus ; (e) la règle d'H1 (taux et compte inactifs).
 2. *(Ancienne AC-13, part de l'écran.)* **i18n** : toutes les chaînes de l'écran dans les quatre catalogues
    (`kesh-i18n/locales/*/messages.ftl`), un repli par clé ; les clés utilisées sous `features/leases/` portent le
    préfixe **`leases-`** (`lint-i18n-ownership.js`) ; les codes d'erreur (23 clés `LEASE_*` par locale (AC-9), dont sept pour les raisons de `LEASE_ACCOUNT_INVALID`, plus les deux clés de F18 et les énumérations de `error-account-currency-in-use` et `error-fx-account-revenue-account`) et l'audit ont déjà
@@ -73,9 +141,20 @@ locales). Le manuel n'est pas un module.
 
 3. *(Ancienne AC-14 de la 80-1a, part du chapitre neuf ; F18 aux chapitres existants est restée à la 80-1a, AC-15.)*
    **Chapitre neuf** `docs/manual/fr/chapitres/utilisateur/baux-et-loyers.tex`, inclus par `user-manual.tex` après la
-   facturation, rédigé selon le guide de l'Epic 77 (langage clair, termes du glossaire). **Sa ligne s'ajoute à
-   `docs/manual/chapitres.txt`, et il ne porte qu'un seul `\section`** (garde G29 de
-   `crates/kesh-api/tests/textes_coherents.rs`). Renvoi de `facturation.tex` (l. 895, phrase déjà corrigée par la
+   facturation, rédigé selon `docs/manual/guide-de-redaction.md` et le fichier de l'Epic 77 (§ *Contrôle commun*).
+   **Sa ligne `utilisateur/baux-et-loyers` s'ajoute à `docs/manual/chapitres.txt` juste après
+   `utilisateur/facturation`** (la garde G29 (i) exige l'ordre des `\input`), **et il ne porte qu'un seul
+   `\section`** (garde G29). Exigences du langage clair, toutes à cocher :
+   - sections en trois parties (`\keshconcept`, `\keshmiseenoeuvre`, `\keshregles`) encadrées par
+     `\keshdebuttroisparties` et `\keshfintroisparties` (guide §5) ; étiquette `\label{sec:baux-et-loyers}` ; marqueurs
+     `% R###` ;
+   - les trois mesures `python3 -I scripts/langage-clair.py mesure|glossaire|structure … --label sec:baux-et-loyers`,
+     lancées **avant le commit** ;
+   - les éléments d'écran nommés par leur **libellé exact du catalogue fr-CH**, en italique (guide §8) ; le chemin de
+     menu est celui du menu en place au tag ;
+   - le chapitre ajouté à la liste des chapitres mesurés (D16) ;
+   - gardes de `textes_coherents.rs` : G2, G4-ter, G12, G18, G19, G20, G22, G23, G25, G26, G27.
+   Renvoi de `facturation.tex` (l. 895, phrase déjà corrigée par la
    80-1a) vers ce chapitre pour un loyer. Il dit **chaque règle visible** de la fiche :
    - ce qu'est une fiche de bail, et qu'un nouveau locataire demande une nouvelle fiche (F1) ; que le locataire n'a
      pas à être marqué client et que la liste de choix propose d'abord les clients (F1) ;
@@ -85,7 +164,9 @@ locales). Le manuel n'est pas un module.
      réactiver la fiche, changer son compte, l'archiver de nouveau (F18) ;
    - les dates et leurs refus (F2) ; l'historique daté du loyer, la règle du montant en vigueur, la première ligne à
      la date d'entrée, une date par ligne, aucune ligne après la fin (F3) ; qu'une facture émise ne change pas quand on
-     modifie l'historique (F4) ;
+     modifie l'historique (F4) ; **une fiche archivée ne se modifie pas** (F11) ; **le libellé de l'objet est
+     obligatoire** ; **l'angle mort de F16** : au-delà de 100 fiches, l'avertissement de doublon peut ne pas voir un
+     doublon (sans effet sur les comptes) ; l'écran n'affiche pas plus de 100 fiches et n'a pas de recherche ;
    - **les acomptes de charges ne figurent pas sur la fiche** : ils se facturent à part, par des factures séparées
      (F3 ; décision de Guy du 2026-12-05) ;
    - le compte du loyer : ses six refus (introuvable, archivé, pas un compte de produit, non imputable, en devise
@@ -102,8 +183,9 @@ locales). Le manuel n'est pas un module.
      décimales au plus, garantie décochée avec un montant, une banque ou une date refusée, montant de la garantie de 0
      à 1 000 000 000 ;
    - **les bornes** : loyer > 0, d'au plus 1 000 000 000 à deux décimales, 120 lignes d'historique au plus,
-     longueurs (objet 255, adresse 500, échéance 255, termes 255, IPC 64, banque 255, remarque 2000) ; une fiche d'une
-     autre société est introuvable ;
+     longueurs (objet 255, adresse 500, échéance 255, termes 255, IPC 64, banque 255, remarque 2000). *Pas de phrase
+     sur une fiche « d'une autre société »* : c'est une règle d'API, déjà au guide de l'API (80-1a, AC-11), et la
+     garde G18 la rejetterait (motif `MULTI_SOCIETE`) ;
    - **cas d'usage** : un **bail ancien** se saisit avec sa date d'entrée réelle et le loyer actuel (F3) ; une ligne
      datée **un 15** ne s'applique qu'au mois suivant, le lot prenant la valeur au 1er du mois ; un **loyer nul** est
      refusé : pour un mois offert, on corrige le brouillon ;
@@ -115,8 +197,8 @@ locales). Le manuel n'est pas un module.
        formule officielle (art. 269d CO) ; on ajoute à l'historique une ligne datée du jour d'effet ;
      - *rappels* : le rappel de niveau 3 de Kesh **n'est pas** la mise en demeure de l'art. 257d CO (délai de
        30 jours au moins, menace de résiliation, envoi séparé à chacun des époux, art. 266n CO) ; **le modèle
-       d'e-mail par défaut du niveau 3 emploie le mot « mise en demeure », mais n'a pas l'effet de l'avis de
-       l'art. 257d CO** ; des frais de rappel ne se réclament au locataire que si le bail les prévoit, et Kesh en
+       d'e-mail par défaut du niveau 3 (« Nous vous mettons en demeure… », cité mot pour mot, guide §8) n'a pas
+       l'effet de l'avis de l'art. 257d CO** ; des frais de rappel ne se réclament au locataire que si le bail les prévoit, et Kesh en
        pose par défaut aux niveaux 2 et 3 (20 et 40 CHF), à ajuster dans les réglages des rappels si le bail ne les
        prévoit pas ;
      - *résiliation* : poser une date de fin dans Kesh ne résilie pas le bail (formule officielle, art. 266l CO) ;
@@ -139,33 +221,44 @@ locales). Le manuel n'est pas un module.
 4. **Tests rouges** écrits et commités avant le code (un commit « test rouge ») : les tests de `lease-helpers.ts`, et
    l'E2E Playwright `frontend/tests/e2e/leases.spec.ts` : créer une fiche avec deux lignes d'historique, une échéance
    et une garantie, la relire, modifier le loyer par une ligne neuve, archiver, afficher les archivés, réactiver ; un
-   refus « fin avant l'entrée » affiché près du champ ; le bouton d'enregistrement verrouillé pendant l'envoi ;
-   Consultation en lecture seule.
-5. **Mutation M15** (numéro de la 80-1a, gardé) : l'écran n'envoie plus la date d'entrée comme date de la première
-   ligne après un changement d'entrée ; un test nommé au Change Log doit rougir (copie, mutation, `touch`, test,
-   restauration, `touch`).
+   refus « fin avant l'entrée » (message du serveur, L7) affiché près du champ ; le bouton d'enregistrement verrouillé
+   pendant l'envoi (réponse retardée par `page.route`) ; Consultation en lecture seule ; **création d'une seconde
+   fiche** qui reprend le compte de la première (F7), déclenche l'avertissement de doublon (F16) et propose la TVA
+   à 0 % ; **modification d'une fiche dont le contact a été archivé** ; modification d'une fiche dont le taux de TVA
+   a été désactivé (H1 : le taux enregistré reste affiché et envoyé). Les tests de `lease-helpers.ts` sont ceux de
+   l'AC-1 (a à e).
+5. **Mutations** (copie, mutation, `touch`, test, restauration, `touch`) ; un test nommé au Change Log doit rougir
+   à chacune :
+   - **M15** (numéro de la 80-1a, gardé) : l'écran n'envoie plus la date d'entrée comme date de la première ligne
+     après un changement d'entrée (sous réserve de la réponse de Guy à Q-2) ;
+   - **H1** : le taux de TVA enregistré mais inactif est remplacé par la première option.
 
 ### Recette visuelle
 
 6. *(Ancienne AC-18 de la 80-1a.)* Captures sur une base de démonstration (thème clair), jointes au Dev Agent Record
-   et au prompt de la revue de code, rangées dans `kesh-gate-logs/80-1b/` : liste vide ; liste avec un bail en cours,
+   et au prompt de la revue de code, rangées dans `kesh-gate-logs/e80/80-1b/` (comme la 80-1a, `e80/80-1a/`) : liste vide ; liste avec un bail en cours,
    un à venir, un terminé ; liste avec les archivés ; fiche neuve avec les propositions (TVA 0 % et son aide, compte
    vide et aide ; puis compte repris d'une fiche existante) ; échéance notée ; garantie décochée puis cochée ;
    historique à deux lignes ; refus « fin avant l'entrée », « contact archivé », « compte non imputable », « compte de
    gains de change », « taux de TVA refusé » ; le 409 du verrou avec son invite à recharger ; l'avertissement de
    doublon (F16) ; confirmation d'archivage ; fiche archivée avec « Réactiver » ; fiche vue par Consultation ; liste
-   vue par Consultation. Rien sur la base du NAS.
+   vue par Consultation ; fiche dont le taux de TVA a été désactivé (H1). **Les états « contact archivé », « compte
+   non imputable », « compte de gains de change » et « taux de TVA refusé » ne se produisent pas depuis l'écran
+   seul** (`AccountAutocomplete` ne propose que des comptes actifs, imputables, de produit et en CHF, et les
+   sélecteurs ne listent que des actifs) : on les obtient par un **second onglet** qui archive le contact, ou
+   désactive le compte ou le taux, entre le chargement et l'enregistrement. Rien sur la base du NAS.
 
 ## Tâches
 
 - [ ] **T0** — reprise : tête de la 80-1a (T5 vert, poussée) ; branche propre de la story ; numéros de ligne
   relevés (`+layout.svelte`, `facturation.tex`) ; l'écran se branche sur les codes et `details` réellement livrés par
   la 80-1a (`docs/api-external.md`).
-- [ ] **T1** — tests rouges de l'écran (AC-4), commit.
+- [ ] **T1** — tests rouges de l'écran (AC-4), commit. (Après T0 : `ContactPicker` et sa propriété `clientsFirst`,
+  avec test, défaut inchangé pour la facture.)
 - [ ] **T2** — écran, menu, i18n de l'écran (AC-1, AC-2), commit.
 - [ ] **T3** — chapitre « Baux et loyers » et renvoi de `facturation.tex` (AC-3), liste de contrôle au Change Log ;
   `make fr` dans `docs/manual/` pour vérifier la compilation, PDF non commités ; commit.
-- [ ] **T4** — mutation M15 (AC-5), recette visuelle (AC-6).
+- [ ] **T4** — mutations M15 et H1 (AC-5), recette visuelle (AC-6).
 - [ ] **T5** — gates complets (CLAUDE.md § Test Locally First : Rust, frontend, E2E complet sous
   `LANG=fr_CH.UTF-8`), base remise à zéro avant ; Dev Agent Record ; push.
 
@@ -174,6 +267,31 @@ locales). Le manuel n'est pas un module.
 - **Aucun code serveur** : un manque de l'API découvert ici se traite dans la 80-1a si elle n'est pas close, sinon par
   une issue, jamais en passant.
 - **Rien sur la base du NAS ; `~/kesh/` en lecture seule.** Bases de test : `kesh_<clé>` (docs/testing.md).
+- **Défaut voisin de H1 : l'écran des articles** change en silence le taux d'un article dont le taux a été désactivé
+  (`products/+page.svelte`, l. 317-319). Il est tracé par l'issue **#1854**, déjà ouverte ; sa priorité relève de
+  l'orchestrateur. La 80-1b ne le corrige pas (module des articles) et ne recopie pas son patron.
+- **Taille estimée : une journée et demie de travail d'agent**, sans découpage (deux modules, pas de recyclage) :
+  trois pages et un formulaire de huit sections, 60 à 90 clés × 4 locales, l'E2E, les mutations, une vingtaine de
+  captures, un chapitre complet de F1 à F18 mesuré au langage clair. Couper le chapitre irait contre la règle
+  « toute règle visible s'écrit au manuel ».
+- **Phrases qui décrivent le lot de la 80-2a (L9)** : la confirmation d'archivage (« Le lot du mois ignorera ce
+  bail. »), l'aide de l'échéance (« Kesh date les factures du lot du 1er du mois »), la ligne datée un 15 et
+  l'échéance du 1er décrivent un lot que la **80-2a** livrera. Si la 80-2a sort de l'epic, ces phrases deviennent
+  des promesses fausses : elles se retirent alors dans la même fiche de sortie.
+- **Menu et 80-1b** : reprendre `main` avant de toucher `+layout.svelte` (recoupement avec « Menu, tranche 2 »).
+
+## Questions à Guy
+
+- **Q-1 — Place de « Baux » au menu.** Aujourd'hui le catalogue est dans le groupe *Quotidien* ; dans la maquette
+  approuvée du menu, il passe dans « Contacts et articles », alors que la place « Factures récurrentes — à venir »
+  est dans « Ventes », et le lot du mois (80-2b) relève de « Ventes ». **Recommandation : « Ventes », à la place de
+  « Factures récurrentes — à venir »** (sept entrées au plus). L'autre choix est « Contacts et articles ». Tant que
+  Guy n'a pas répondu, la fiche garde les deux options ouvertes.
+- **Q-2 — Date de la première ligne de l'historique (variante simple recommandée).** La formule actuelle (« la
+  première ligne prend la date d'entrée et la suit tant qu'elle n'est pas modifiée ») est ambiguë en modification et
+  ne sert qu'à éviter `LEASE_FIRST_RENT_NOT_AT_START`. **Variante recommandée : la ligne la plus ancienne vaut
+  toujours la date d'entrée et ne se saisit pas** ; la mutation M15 se garde. Sans réponse, la fiche garde la
+  formule actuelle.
 
 ## Notes de version
 
@@ -186,6 +304,8 @@ locales). Le manuel n'est pas un module.
 - 2026-12-05 — fiche créée (Opus 5.5) à la coupe de la 80-1a accordée par Guy, avec les décisions de Guy du même
   jour (acomptes de charges hors de la fiche, échéance notée, prorata en 80-2c, Q-E3 et Q-E4 confirmées) ; statut
   `backlog` ; validation à lancer (première passe complète, jamais ciblée).
+- 2026-12-05 — Validation P1 (Opus) 0/1/8/13, remédiée ; M1 et L10 à Guy (Q-1 et Q-2, § *Questions à Guy*). H1,
+  M2 à M8, L1 à L9 et L11 à L13 appliqués ; défaut voisin de H1 sur l'écran des articles : #1854.
 
 ## Dev Agent Record
 
