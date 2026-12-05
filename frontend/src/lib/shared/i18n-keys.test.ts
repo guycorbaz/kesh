@@ -1445,7 +1445,9 @@ const ATTENDU = {
 	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
 	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
-	sitesTotal: 4233,
+	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
+	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
+	sitesTotal: 4235,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

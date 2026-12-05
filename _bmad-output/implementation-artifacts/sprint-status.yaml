@@ -1555,12 +1555,12 @@ development_status:
   # origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; aucune migration ; fichier
   # planning-artifacts/epic-90-corrections-audit-interface.md.
   epic-90: in-progress  # 2026-12-04 kickoff ; réduit le 2026-12-05 (décision de Guy) à 90-1, 90-3 et la solde ; 90-2, 90-4, 90-5 sortent vers l'Epic 95
-  90-1-liste-factures-total-ttc: backlog  # #1874 (P2)
+  90-1-liste-factures-total-ttc: done  # 2026-12-05 gate idefix vert (20261205-154148) ; #1874 (P2) ; boucle neuve (contenu neuf décidé par Guy, 2026-12-05 : TTC dans toutes les listes, dont les avoirs) ; Q1-Q3 = A ; cinq modules ; validation terminée (B2-P3) ; sans migration
   90-2-accueil-ecart-releve-manuel: moved  # vers l'Epic 95 (95-1), v0.26.0, décision de Guy du 2026-12-05
   90-3-rappels-frais-sans-compte: backlog  # #1876 (P2) ; première (seul cas bloquant de l'audit) ; avant la 91-1a
   90-4-validation-facture-immuable: moved  # vers l'Epic 95 (95-2), v0.26.0, décision de Guy du 2026-12-05
   90-5-article-taux-tva-inactif: moved  # vers l'Epic 95 (95-3), v0.26.0, décision de Guy du 2026-12-05
-  90-6-solde-dette-epic: backlog  # plafond proposé : aucune issue nouvelle (bilan de dette seul), à confirmer
+  90-6-solde-dette-epic: backlog  # plafond : aucune issue nouvelle (bilan de dette seul), décision de Guy du 2026-12-05
   epic-90-retrospective: optional
   # Epic 95 — suite des corrections de l'audit de l'interface (stories sorties de l'Epic 90 le 2026-12-05) ; v0.26.0
   epic-95: backlog  # créé le 2026-12-05 par la réduction de l'Epic 90 ; fichier et branche à ouvrir au kickoff

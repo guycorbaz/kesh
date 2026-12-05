@@ -63,7 +63,9 @@
 	let deleteError = $state('');
 
 	const VALID_STATUS: InvoiceStatus[] = ['draft', 'validated', 'cancelled'];
-	const VALID_SORT_BY: InvoiceSortBy[] = ['Date', 'TotalAmount', 'ContactName', 'CreatedAt'];
+	// Story 90-1 (#1874) : la colonne montre le TTC et trie sur lui ; un favori
+	// `?sortBy=TotalAmount` (l'ancien tri sur le HT) retombe sur le tri par défaut.
+	const VALID_SORT_BY: InvoiceSortBy[] = ['Date', 'TotalTtc', 'ContactName', 'CreatedAt'];
 	const VALID_SORT_DIR: SortDirection[] = ['Asc', 'Desc'];
 	const VALID_PAUSED: PausedFilter[] = ['all', 'paused', 'not-paused'];
 
@@ -409,8 +411,8 @@
 				</th>
 				<th class="py-2 pr-2">{i18nMsg('invoice-col-number', 'N°')}</th>
 				<th class="py-2 pr-2">{i18nMsg('invoice-col-status', 'Statut')}</th>
-				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalAmount')}>
-					{i18nMsg('invoice-col-total', 'Total')}
+				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalTtc')}>
+					{i18nMsg('invoice-col-total-ttc', 'Total TTC')}
 				</th>
 				<th class="py-2 pr-2 text-right">{i18nMsg('invoice-col-actions', 'Actions')}</th>
 			</tr>
@@ -430,8 +432,9 @@
 							{/if}
 						</span>
 					</td>
-					<td class="py-2 pr-2 text-right font-mono">
-						{formatInvoiceTotal(inv.totalAmount)}
+					<!-- Story 90-1 (#1874) : le total TVA comprise, arrondi compris, comme la fiche. -->
+					<td class="py-2 pr-2 text-right font-mono" data-testid="invoice-row-total">
+						{formatInvoiceTotal(inv.totalTtc)}
 					</td>
 					<td class="flex justify-end gap-1 py-2 pr-2">
 						<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-view-aria', 'Voir la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}`)}>

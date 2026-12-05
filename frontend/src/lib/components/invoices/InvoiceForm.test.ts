@@ -158,6 +158,19 @@ beforeEach(() => {
 	listProductsMock.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
 });
 
+// Story 90-1 (#1874, AC 8) — le pied du formulaire montre le hors taxe : il le nomme
+// « Total HT », jamais « Total » seul (les listes disent « Total TTC »).
+describe('InvoiceForm — le pied se lit « Total HT » (90-1, #1874)', () => {
+	it('le pied porte « Total HT » en correspondance exacte (mutation : « Total » remis)', async () => {
+		const { getByText, container } = render(InvoiceForm, { invoice: invoiceWith([null]) });
+		await settle();
+		const pied = getByText('Total HT', { exact: true });
+		expect(pied.closest('tfoot')).not.toBeNull();
+		const tfoot = container.querySelector('tfoot') as HTMLElement;
+		expect(tfoot.textContent).not.toMatch(/(^|\s)Total(?! HT)/);
+	});
+});
+
 describe('InvoiceForm — chargement des comptes (Story 16-1b, AC5 / D11)', () => {
 	it('charge la liste AVEC les comptes archivés — le piège n°1 de la story', async () => {
 		render(InvoiceForm, { invoice: invoiceWith([null]) });
