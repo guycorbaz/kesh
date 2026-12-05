@@ -1,6 +1,6 @@
 # Story 80-1a : la fiche de bail (serveur)
 
-Status: drafted
+Status: ready-for-dev
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md` — décisions de Guy du 2026-12-05 **B1** (contenu de
 la fiche), **B2** (le loyer n'est pas un article), **B3** (réécrite le 2026-12-05 au soir : une seule facture, celle
@@ -423,9 +423,11 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
      la ligne de la fiche, et son refus ne s'applique que si la valeur **change**, jugé après le contrôle de
      l'archivage, de la version et le no-op. Traductions : `ForeignCurrency` → `LEASE_ACCOUNT_INVALID`, `reason:
      "FOREIGN_CURRENCY"` ; `FxDifference(hit)` → `LEASE_ACCOUNT_INVALID`, `reason: "FX_DIFFERENCE_ACCOUNT"`, avec
-     `designation` (`gain` | `loss` — `designation_refusal_in_tx` écarte déjà le compte de conversion, `transit` —, et
-     `holderAccountId` pour un compte propre, et **`holderNumber`**, comme le refus de l'article : validation B2-P1,
-     L7) dans `details` ; champ `rentAccountId`.
+     `designation` (`gain` | `loss` — `designation_refusal_in_tx` écarte déjà le compte de conversion, `transit` —)
+     dans `details` ; champ `rentAccountId`. **Choix de la clé de message** : `match` sur `hit.holder`
+     (`DesignationRefusal::FxDifference(hit)`, `accounts.rs` l. 3063-3069) ; `Some((id, number))` donne la clé
+     `…-own` avec l'argument `number`, et `holderAccountId` et `holderNumber` dans `details` ; `None` donne la clé de
+     la société ; c'est le patron de `errors.rs` l. 6234-6262 (validation B2-P1, L7).
      **Ajout par rapport à l'article** (validation B2-P1, L6) : l'article ne relit ni `active`, ni `account_type`, ni
      `postable` sous verrou (sa route les juge sans verrou, `validate_revenue_account`, `routes/products.rs`
      l. 339-376). « Telle quelle » vaut pour l'ordre des verrous et la règle de désignation, **non pour cette
@@ -515,11 +517,13 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
    - `GET /api/v1/leases/{id}` : la fiche entière, `rents` triées par date croissante, **`state` et `currentRent`**
      comme l'élément de liste (validation B2-P3, L7 : l'écran de la 80-1b affiche l'état sur la fiche).
    - **Montant illisible** (validation B2-P3, L6) : les montants voyagent en chaînes (F15) et se lisent en
-     `rust_decimal::Decimal` dans le corps de la requête. L'article (`routes/products.rs`, `unit_price: Decimal`)
-     n'a **aucune** traduction d'un prix illisible : la désérialisation échoue dans l'extracteur
-     (`extractors.rs`) et rend le 400 générique « corps JSON malformé ou champ requis manquant ». **La fiche s'aligne
-     sur l'article** pour tout ce que la désérialisation rejette (« abc » dans `rentAmount`, `depositAmount` ou
-     `referenceRate` : 400 générique, sans `details`) ; `LEASE_AMOUNT_INVALID` (avec la ligne) et
+     `rust_decimal::Decimal` dans le corps de la requête. Les corps des requêtes de baux passent par
+     `impl_validation_extractor!` (`crates/kesh-api/src/extractors.rs`) : **tout rejet du corps rend 400
+     `VALIDATION_ERROR`, jamais le 422 natif d'Axum**. L'article, lui, prend `Json<…>` d'Axum
+     (`routes/products.rs` l. 383 et 412) et rend donc le 422 natif (preuve : `bank_profiles_e2e.rs` l. 693-726) ;
+     il n'a **aucune** traduction d'un prix illisible. Pour tout ce que la désérialisation rejette (« abc » dans
+     `rentAmount`, `depositAmount` ou `referenceRate` : 400 `VALIDATION_ERROR` générique, sans `details`),
+     la fiche de bail rend ce 400 ; `LEASE_AMOUNT_INVALID` (avec la ligne) et
      `LEASE_FIELD_INVALID` (`depositAmount`, `referenceRate`) ne portent que les montants **lisibles** hors bornes ou à
      plus de deux décimales. Test : un « abc » dans `rentAmount` rend 400 sans créer de fiche. **`LeaseDraft` porte
      `rents`** (la liste de `RentEntry`), que `validate` juge.
@@ -633,6 +637,8 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
       désignation de compte de produit par défaut ») : ils disent aussi qu'il **ne devient pas compte du loyer d'un
       bail**, refus rendu par la route des baux en **`LEASE_ACCOUNT_INVALID`** / `FX_DIFFERENCE_ACCOUNT`, et non en
       `ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT` ;
+    - **statut du corps illisible** : les requêtes de baux rendent 400 `VALIDATION_ERROR` (`impl_validation_extractor!`,
+      AC-9), là où la route de l'article rend le 422 natif d'Axum ; le guide le dit au passage des baux ;
     - **l. 1432** (« un compte en devise ne sert pas là où Kesh comptabilise en CHF … compte de produit d'un article →
       `400 ACCOUNT_IN_FOREIGN_CURRENCY` ») : il nomme le bail **avec son code propre** — « compte du loyer d'un bail →
       `400 LEASE_ACCOUNT_INVALID` / `FOREIGN_CURRENCY` » —, et **ne reçoit pas** « ou d'un bail →
@@ -655,7 +661,8 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
 
 12. **L'écran est la 80-1b** (`80-1b-fiche-de-bail-ecran.md`, AC-1) : liste, fiche, menu « Baux », titre d'onglet,
     refus placés près de leur champ, recette visuelle et E2E `leases.spec.ts`. Rien de la 80-1a n'en dépend.
-13. **i18n de la 80-1a** : les clés des **codes d'erreur** (`LEASE_*` : **23** clés par locale, AC-9 ; F18) et de
+13. **i18n de la 80-1a** : les clés des **codes d'erreur** (**23 clés `LEASE_*` par locale (AC-9), plus les deux clés de F18 et les énumérations de
+    `error-account-currency-in-use` et `error-fx-account-revenue-account`**) et de
     l'**audit** dans les quatre catalogues (`kesh-i18n/locales/*/messages.ftl`), un repli par clé égal au catalogue
     (G9, toutes les clés en table) ; le texte de l'export
     (« 33 tables », AC-6). `sitesTotal` de `i18n-keys.test.ts` recompté si ces clés y entrent ; `npm run
@@ -683,8 +690,9 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
         … ou d'un article » reçoit « ou le compte du loyer d'un bail ») ; l. 43 (compte désigné protégé : il ne peut
         pas non plus **devenir compte du loyer d'un bail** — refus `LEASE_ACCOUNT_INVALID`, raison
         `FX_DIFFERENCE_ACCOUNT`, que rend la fiche de bail, et non `ACCOUNT_IS_FX_DIFFERENCE_ACCOUNT` : la phrase
-        nomme les deux refus, chacun à son geste ; en LaTeX, avec les `\allowbreak` du fichier) ; l. 74 et 78 de la liste de la v0.24.1 (emplois d'un compte
-        qui refuse une devise ; comptes en devise qui ne peuvent pas être désignés : le compte du loyer d'un bail) ;
+        nomme les deux refus, chacun à son geste ; en LaTeX, avec les `\allowbreak` du fichier) ; l. 78 de la liste de la v0.24.1 (comptes en devise qui ne peuvent pas être désignés : le
+        compte du loyer d'un bail s'y nomme **avec son propre refus**, `400 LEASE_ACCOUNT_INVALID`, raison
+        `FOREIGN_CURRENCY`, et reste **hors** de la parenthèse `ACCOUNT_IN_FOREIGN_CURRENCY`) ;
       - **grep du symptôme** `compte de produit d'un article`, `d'un article` et `d'un \\textbf{article}` sur les
         `.tex` de `docs/manual/`, **et** `compte de produit d'un article` sur le PDF aplati, apostrophe typographique
         ramenée à la droite (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' ' | sed "s/’/'/g"` ; la forme
@@ -778,7 +786,7 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
     - la facture : ses messages de contact figés avant l'extraction de la garde (AC-9) ;
     - **F18** : un test par garde (regroupement du compte du loyer d'une fiche active, puis d'une fiche archivée ; mise
       en devise ; réactivation d'un enfant dont le parent est désigné ; compte de loyer refusé comme compte de gains,
-      puis de pertes de change, `RevenueAccount`) ; les `details` `designation: "lease"` (avec `tenantName` et `active`, la marche du message suivant l'état) et
+      puis de pertes de change, `RevenueAccount`) ; les `details` `designation: "lease"` (avec `tenantName` et `active`) : le message dit la marche sous condition (une seule clé) ; `active` est dans `details` ; et
       `site: "lease"` ;
     - **la garde symétrique** (AC-8, validation P4, H1) : un compte de gains de change de la société, puis un compte
       de pertes de change propre à un compte en devise, refusés comme compte du loyer (`LEASE_ACCOUNT_INVALID` /
@@ -1067,6 +1075,18 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
     `LEASE_FIELD_INVALID` ne portent que les montants lisibles hors bornes ; `LeaseDraft` porte `rents` ; **L7**
     `state` et `currentRent` au détail ; **L8** angle mort de F16 déclaré ; **L9** grep des totaux du registre sur
     `audit_route_registry.rs` ; **L10** `account-options.ts` l. 143 et les deux tests de `backup.rs` à la liste.
+- 2026-12-05 — **Validation de la 80-1a terminée (entrée finale unique)** ; statut `ready-for-dev`.
+  - **Ancienne boucle** : P1 0/2/8/12 (Sonnet), P2 0/0/3/12 (Opus), P3 0/0/3/6 (Sonnet), P4 0/1/4/5 (Opus).
+  - **Boucle neuve**, ouverte sur la décision de Guy : P1 0/1/2/9 (Sonnet), P2 0/0/1/10 (Opus), P3 0/0/2/9 (Sonnet),
+    P4 0/0/0/5 (Opus). Aucun MEDIUM à la P4.
+  - **Recyclages déclarés à Guy** et **variantes simples appliquées** (refus plutôt que fusion, code d'erreur sans
+    citation de message, 400 générique aligné sur l'extracteur) : voir les entrées des passes ci-dessus.
+  - **Lot final** (Opus 5.5) : L1 corps des requêtes de baux en 400 `VALIDATION_ERROR` par `impl_validation_extractor!`,
+    et non le 422 natif de l'article (AC-9, AC-11) ; L2 refus propre du bail à `comptabilite-multi-devises.tex` l. 78,
+    doublon « l. 74 » retiré (AC-15) ; L3 message à marche conditionnelle, une seule clé, `active` dans `details`
+    (AC-16) ; L4 choix de la clé par `match` sur `hit.holder` (AC-9) ; L5 décompte des clés i18n recomposé (AC-13,
+    80-1b : dépendance et AC-2).
+  - LOW de texte de la P4 corrigés et vérifiés par grep, sans passe de plus : validation terminée.
 
 ## Dev Agent Record
 

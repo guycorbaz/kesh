@@ -12,7 +12,7 @@ le second recyclage de sa validation (P3, P4). Elle reprend l'écran (ancienne T
 ## Dépend de
 
 - **80-1a** (`80-1a-fiche-de-bail.md`, la fiche de bail, serveur) : routes `/api/v1/leases`, codes `LEASE_*` et
-  leurs `details`, clés d'erreur (23 par locale) et d'audit des quatre catalogues, protection du compte du loyer (F18). **Les
+  leurs `details`, clés d'erreur (23 clés `LEASE_*` par locale (AC-9), plus les deux clés de F18 et les énumérations de `error-account-currency-in-use` et `error-fx-account-revenue-account`) et d'audit des quatre catalogues, protection du compte du loyer (F18). **Les
   décisions F1 à F18 de la 80-1a font foi ici** ; cette fiche ne les répète pas, elle les cite. La 80-1b part de la
   tête de la 80-1a (T5 : gate complet vert, poussée).
 - Pour l'instant, la fiche vit dans le même worktree et sur la même branche que la 80-1a
@@ -65,7 +65,7 @@ locales). Le manuel n'est pas un module.
      de montant et de date au format suisse) ; aucun composant dupliqué.
 2. *(Ancienne AC-13, part de l'écran.)* **i18n** : toutes les chaînes de l'écran dans les quatre catalogues
    (`kesh-i18n/locales/*/messages.ftl`), un repli par clé ; les clés utilisées sous `features/leases/` portent le
-   préfixe **`leases-`** (`lint-i18n-ownership.js`) ; les codes d'erreur (23 clés par locale, dont sept pour les raisons de `LEASE_ACCOUNT_INVALID`) et l'audit ont déjà
+   préfixe **`leases-`** (`lint-i18n-ownership.js`) ; les codes d'erreur (23 clés `LEASE_*` par locale (AC-9), dont sept pour les raisons de `LEASE_ACCOUNT_INVALID`, plus les deux clés de F18 et les énumérations de `error-account-currency-in-use` et `error-fx-account-revenue-account`) et l'audit ont déjà
    leurs clés (80-1a, AC-9 et AC-13) ;
    `sitesTotal` de `i18n-keys.test.ts` recompté ; `npm run lint-i18n-ownership` vert.
 
