@@ -9,7 +9,7 @@ Pour que l'Epic 89 entre dans `main` une seule fois, en entier, avec la v0.25.0 
 
 ## Stories
 
-Règle « une issue de comportement par story » (§ *Cadence*). Le plan en prévoyait six (#1873 et cinq P2) **plus** la story de solde, soit sept : la borne de six, story de solde comprise (§ *Numérotation des versions*), ne tient pas. **#1854 (taux de TVA d'un article remplacé sans avis) passe à l'Epic 90**, pour deux raisons : sa ligne (`frontend/src/routes/(app)/products/+page.svelte`, `openEdit`) est récrite par la 70-1b de l'Epic 70, pas encore dans `main` (une fiche dont le code change dans un epic absent de `main` se valide après son entrée, règle du 2026-12-04) ; et elle touche le choix du taux, domaine des epics TVA réservés au contributeur (81 à 88).
+Règle « une issue de comportement par story » (§ *Cadence*). Le plan en prévoyait six (#1873 et cinq P2) **plus** la story de solde, soit sept : la borne de six, story de solde comprise (§ *Numérotation des versions*), ne tient pas. **#1854 (taux de TVA d'un article remplacé sans avis) passe à l'Epic 90**, pour deux raisons : sa ligne (`frontend/src/routes/(app)/products/+page.svelte`, `openEdit`) est récrite par la 70-1b de l'Epic 70, pas encore dans `main` (une fiche dont le code change dans un epic absent de `main` se valide après son entrée, règle du 2026-12-04) ; et elle touche le choix du taux, domaine des epics TVA réservés au contributeur (81 à 88). *Revenue le 2026-12-05 dans l'Epic 89, en story dédiée **89-7**, sur le code de `main` (§ Réduction) ; le recoupement avec la 70-1b-1 se résout par le second arrivé (fiche 89-7, § Recoupements).*
 
 | Story | Issue | Priorité | Modules (production) |
 |---|---|---|---|
@@ -18,6 +18,7 @@ Règle « une issue de comportement par story » (§ *Cadence*). Le plan en pré
 | 89-3-versement-prestataire-ecrit-deux-fois | #1850 | P2 | `kesh-reconciliation` (revue de prestataire), `kesh-db`, `kesh-api`, `kesh-i18n` |
 | 89-4-facture-modification-reponse-perdue | #1828 | P2 | `components/invoices` (`InvoiceForm`), `kesh-i18n` |
 | 89-5-comptes-bancaires-relecture-perimee | #1856 | P2 | `features/bank-accounts` (page `bank-accounts`), `kesh-i18n` |
+| 89-7-article-taux-tva-inactif | #1854 | **P1** | `kesh-api` (`routes/products.rs`, `update_product`), écran des articles (`routes/(app)/products/+page.svelte`), `kesh-i18n`, manuel |
 | 89-6-solde-dette-epic | — | — | dette des stories de l'epic ; plafond à fixer par le Project Lead (proposé : 4 issues) |
 
 La 89-1 part la première (P1). La 89-2 touche le même dépôt (`payment_batches.rs`) : elle se développe **après** la fusion de la 89-1 dans la branche d'epic. Les 89-3, 89-4 et 89-5 sont indépendantes.
