@@ -1880,8 +1880,8 @@ fn le_panneau_de_sauvegarde_reste_scanne_par_g18_ter() {
 /// société (décision du Project Lead du 2026-12-03).
 #[test]
 fn la_sauvegarde_complete_ne_parle_plus_de_plusieurs_societes() {
-    let motif = Regex::new(r"(?i)toutes les sociétés|alle Firmen|tutte le società|all companies")
-        .unwrap();
+    let motif =
+        Regex::new(r"(?i)toutes les sociétés|alle Firmen|tutte le società|all companies").unwrap();
     for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
         let chemin = format!("crates/kesh-i18n/locales/{locale}/messages.ftl");
         let texte = lire(&chemin);
