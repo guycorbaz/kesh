@@ -6,8 +6,8 @@ Règles et décisions en vigueur pour travailler sur Kesh. Ce fichier ne porte n
 
 **Kesh** est un logiciel de comptabilité suisse pour particuliers et petites entreprises, développé avec le cadre BMAD. Backend Rust (Axum), frontend SvelteKit, MariaDB ; application web seulement ; configuration par variables d'environnement ; déploiement par docker-compose. PRD : `_bmad-output/planning-artifacts/prd.md` (QR-facture 2.2, pain.001.001.03, CAMT.053.001.04, FR/DE/IT/EN).
 
-- **Dernière release : [v0.24.0](https://github.com/guycorbaz/kesh/releases/tag/v0.24.0)** (2026-12-04), **une migration, non breaking** (`20261130000001_dunning_fee_collection`) ; `kesh_version_min_required` = 0.17.6.
-- **Kesh est en production** : Guy tient ses livres réels sur le NAS depuis le 2026-10-31. Version en fonction : **0.24.0**, depuis le 2026-12-04. Ces deux lignes se mettent à jour à chaque release et à chaque mise à jour du NAS.
+- **Dernière release : [v0.24.1](https://github.com/guycorbaz/kesh/releases/tag/v0.24.1)** (2026-12-05), **sans migration** (correctif de sécurité de l'envoi des e-mails, audit des dépendances obligatoire en CI) ; `kesh_version_min_required` = 0.17.6.
+- **Kesh est en production** : Guy tient ses livres réels sur le NAS depuis le 2026-10-31. Version en fonction : **0.24.1**, depuis le 2026-12-05. Ces deux lignes se mettent à jour à chaque release et à chaque mise à jour du NAS.
 - **Jalon ouvert** : « Première clôture d'exercice tenue dans Kesh » (J9 de la fiche de projet). Le jour où il est atteint, cette section se réécrit.
 - **Les décomptes** (migrations, tests, stories, issues) ne s'écrivent pas ici : ils vont à la PR de release, au journal `kesh-gate-logs/rel<version>/` et à la rétrospective. Ils se recomptent depuis la source :
   - migrations : `ls crates/kesh-db/migrations/*.sql | wc -l` ;
