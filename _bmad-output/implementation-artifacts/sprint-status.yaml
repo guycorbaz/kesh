@@ -1496,7 +1496,7 @@ development_status:
   77-14-isolation-tracabilite: backlog
   77-15-agent-ia-faq: backlog
   77-16-admin-a-propos-presentation: backlog
-  77-17-admin-prerequis-installation: backlog
+  77-17-admin-prerequis-installation: drafted  # 2026-12-05 fiche rédigée (Opus 5.5) : prérequis système et installation (A3, A4), 17 sections ; #1908 et #1910 traitées, #1907 laissée ; relevé de 48 règles avec preuves ; 5 questions au Project Lead ; branche story/77-17-admin-installation ; validation à lancer
   77-18-admin-configuration: backlog
   77-19-admin-premier-demarrage: backlog
   77-20-admin-sauvegarde-restauration: backlog
