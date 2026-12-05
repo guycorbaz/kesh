@@ -159,27 +159,52 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 		expect(ordinaryCancelAllowed({ status: 'generated', pain001FileState: 'unknown' })).toBe(false);
 	});
 
-	it('canReleaseItem : confirmé toujours, debit_on_statement jamais, ligne libérée jamais', () => {
-		const lot = (
-			status: 'generated' | 'confirmed' | 'cancelled',
-			pain001FileState: 'downloaded' | 'not_downloaded' | 'unknown',
-			cancelDeclaration: 'payments_rejected' | 'debit_on_statement' | null = null,
-		) => ({ status, pain001FileState, cancelDeclaration });
-		expect(canReleaseItem(lot('confirmed', 'not_downloaded'), ligne(null))).toBe(true);
-		expect(canReleaseItem(lot('generated', 'not_downloaded'), ligne(null))).toBe(false);
-		expect(canReleaseItem(lot('generated', 'downloaded'), ligne(null))).toBe(true);
-		expect(canReleaseItem(lot('cancelled', 'unknown'), ligne(null))).toBe(true);
-		expect(canReleaseItem(lot('cancelled', 'downloaded', 'debit_on_statement'), ligne(null))).toBe(
-			false,
-		);
-		expect(canReleaseItem(lot('generated', 'downloaded'), ligne('2026-06-01T00:00:00'))).toBe(
-			false,
-		);
+	// Revue de code P1, LOW-1 — le serveur calcule `releasable` par la règle de la
+	// libération ; l'écran le suit, sans règle propre (une facture payée d'un lot confirmé
+	// n'offre plus « Libérer »).
+	it('canReleaseItem : suit `releasable` du serveur', () => {
+		expect(canReleaseItem({ releasable: true })).toBe(true);
+		expect(canReleaseItem({ releasable: false })).toBe(false);
 	});
 
+	// Revue de code P1, MEDIUM-4 — le libellé nomme le lot et n'affirme rien du fichier ;
+	// `releasable: false` dit la retenue définitive.
 	it('failedItemLabel : le refus d’une facture retenue', () => {
-		expect(failedItemLabel('SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH')).toBe(
-			'Retenue par un autre lot de paiement, dont le fichier a été remis à la banque',
+		expect(
+			failedItemLabel('SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH', {
+				paymentBatchId: 6,
+				releasable: true,
+			}),
+		).toBe("Retenue par le lot de paiement n° 6 : un administrateur doit d'abord la libérer");
+		expect(
+			failedItemLabel('SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH', {
+				paymentBatchId: 7,
+				releasable: false,
+			}),
+		).toBe(
+			'Retenue par le lot de paiement n° 7 définitivement : réglez-la par la réconciliation',
 		);
+		// Les replis égalent le catalogue fr-CH ; aucune locale ne garde l'ancien libellé,
+		// qui affirmait le fichier « remis à la banque », faux pour un lot confirmé jamais
+		// téléchargé.
+		const valeur = (loc: string, cle: string) =>
+			readFileSync(join('../crates/kesh-i18n/locales', loc, 'messages.ftl'), 'utf-8')
+				.split('\n')
+				.find((l) => l.startsWith(`${cle} = `))
+				?.split(' = ')[1];
+		expect(valeur('fr-CH', 'payment-batches-failed-held-by-payment-batch')).toBe(
+			"Retenue par le lot de paiement n° { $batch } : un administrateur doit d'abord la libérer",
+		);
+		expect(valeur('fr-CH', 'payment-batches-failed-held-by-payment-batch-final')).toBe(
+			'Retenue par le lot de paiement n° { $batch } définitivement : réglez-la par la réconciliation',
+		);
+		for (const loc of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
+			for (const cle of [
+				'payment-batches-failed-held-by-payment-batch',
+				'payment-batches-failed-held-by-payment-batch-final',
+			]) {
+				expect(valeur(loc, cle), `${loc} ${cle}`).toContain('{ $batch }');
+			}
+		}
 	});
 });

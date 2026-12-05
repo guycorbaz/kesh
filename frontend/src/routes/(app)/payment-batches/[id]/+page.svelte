@@ -335,7 +335,7 @@
 									date: formatSwissDateTime(item.releasedAt),
 								})}
 							</span>
-						{:else if isAdmin && canReleaseItem(batch, item)}
+						{:else if isAdmin && canReleaseItem(item)}
 							<button
 								class="rounded border px-2 py-1 text-xs text-destructive"
 								data-testid="payment-batch-item-release"
@@ -424,7 +424,7 @@
 		paragraphs={[
 			i18nMsg(
 				'payment-batches-release-warning',
-				'Le fichier remis à la banque contient toujours cette facture. Si son paiement est encore programmé dans votre e-banking, il partira. Date d’exécution demandée : { $date }.',
+				'Le fichier de ce lot contient toujours cette facture. S’il a été transmis à votre banque et que son paiement est encore programmé dans votre e-banking, il partira. Date d’exécution demandée : { $date }.',
 				{ date: formatSwissDate(batch.requestedExecutionDate) },
 			),
 		]}

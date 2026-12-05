@@ -47,6 +47,7 @@ function ligne(over: Partial<PaymentBatchItemResponse> = {}): PaymentBatchItemRe
 		endToEndId: 'PAY-7-11',
 		amount: '100.00',
 		releasedAt: null,
+		releasable: false,
 		...over,
 	};
 }
@@ -70,9 +71,11 @@ function lot(over: Partial<PaymentBatchResponse> = {}): PaymentBatchResponse {
 	};
 }
 
+/** Un lot téléchargé : sa ligne se libère (`releasable`, calculé par le serveur). */
 const TELECHARGE = {
 	pain001FileState: 'downloaded' as const,
 	pain001DownloadedAt: '2026-06-21T09:30:00',
+	items: [ligne({ releasable: true })],
 };
 
 function connecter(role: 'Admin' | 'Comptable' | 'Consultation') {
@@ -198,6 +201,25 @@ describe('fiche d’un lot — libération et annulation (M-4, M-5)', () => {
 		expect(r.queryByTestId('payment-batch-item-release')).toBeNull();
 		expect(r.queryByTestId('payment-batch-cancel')).toBeNull();
 		expect(r.queryByTestId('payment-batch-cancel-declared')).toBeNull();
+	});
+
+	// Revue de code P1, LOW-1 — une facture payée d'un lot confirmé (`releasable: false`)
+	// n'offre pas « Libérer » ; la facture rouverte (`releasable: true`) l'offre.
+	it('lot confirmé : « Libérer » sur la seule ligne que le serveur dit libérable', async () => {
+		connecter('Admin');
+		getMock.mockResolvedValue(
+			lot({
+				...TELECHARGE,
+				status: 'confirmed',
+				confirmedAt: '2026-07-02T08:00:00',
+				items: [
+					ligne({ supplierInvoiceId: 11, releasable: false }),
+					ligne({ supplierInvoiceId: 12, position: 1, endToEndId: 'PAY-7-12', releasable: true }),
+				],
+			}),
+		);
+		const r = render(Page);
+		expect(await r.findAllByTestId('payment-batch-item-release')).toHaveLength(1);
 	});
 
 	it('lot jamais téléchargé : le geste ordinaire, pas de dialogue des motifs', async () => {

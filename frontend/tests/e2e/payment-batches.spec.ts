@@ -416,6 +416,8 @@ test.describe("Lots de paiement — fichier téléchargé, libération, annulati
     await page.screenshot({ path: capturePath(testInfo, "04-liberation-vide") });
     await page.getByTestId("payment-batch-release-dialog-checkbox").check();
     await expect(confirmer).toBeEnabled();
+    // La transition d'opacité du bouton finie : la capture montre l'état « prêt ».
+    await expect(confirmer).toHaveCSS("opacity", "1");
     await page.screenshot({ path: capturePath(testInfo, "05-liberation-prete") });
     await confirmer.click();
     await expect(page.getByTestId("payment-batch-item-released")).toHaveCount(1);
@@ -449,6 +451,7 @@ test.describe("Lots de paiement — fichier téléchargé, libération, annulati
     await page.screenshot({ path: capturePath(testInfo, "08-annulation-motif-sans-case") });
     await page.getByTestId("payment-batch-cancel-declared-dialog-checkbox").check();
     await expect(annuler).toBeEnabled();
+    await expect(annuler).toHaveCSS("opacity", "1");
     await page.screenshot({ path: capturePath(testInfo, "09-annulation-prete") });
     await annuler.click();
     await expect(page.getByTestId("payment-batch-status")).toHaveAttribute("data-status", "cancelled");
@@ -505,6 +508,7 @@ test.describe("Lots de paiement — fichier téléchargé, libération, annulati
     await page.screenshot({ path: capturePath(testInfo, "13-annulation-reglement-vide") });
     await page.getByTestId("supplier-invoice-held-settlement-cancel-checkbox").check();
     await expect(confirmer).toBeEnabled();
+    await expect(confirmer).toHaveCSS("opacity", "1");
     await page.screenshot({ path: capturePath(testInfo, "14-annulation-reglement-case-cochee") });
     await confirmer.click();
     await expect
@@ -537,7 +541,7 @@ test.describe("Lots de paiement — fichier téléchargé, libération, annulati
       .check();
     await page.getByTestId("payment-batch-submit").click();
     await expect(page.getByTestId("payment-batch-result")).toContainText(
-      "Retenue par un autre lot de paiement",
+      `Retenue par le lot de paiement n° ${lotConfirme} : un administrateur doit d'abord la libérer`,
     );
     await page.screenshot({ path: capturePath(testInfo, "15-refus-au-formulaire"), fullPage: true });
   });

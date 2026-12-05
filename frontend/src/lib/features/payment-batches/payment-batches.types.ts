@@ -25,6 +25,12 @@ export interface PaymentBatchItemResponse {
 	amount: string;
 	/** Story 89-1 (M-4) — libération de la ligne par un administrateur. */
 	releasedAt: string | null;
+	/**
+	 * Story 89-1 (revue de code P1, LOW-1) — la ligne se libérerait maintenant, selon la
+	 * règle même de la libération (calculée par le serveur) ; l'écran n'offre « Libérer »
+	 * qu'à elle.
+	 */
+	releasable: boolean;
 }
 
 /** Story 89-1 (M-8) — l'état du fichier, commun à la fiche et à la liste. */

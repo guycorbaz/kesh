@@ -294,7 +294,7 @@
 					<li>
 						{supplierInvoiceShortLabel(
 							openInvoices.find((i) => i.id === f.supplierInvoiceId) ?? { id: f.supplierInvoiceId },
-						)} — {failedItemLabel(f.errorCode)}
+						)} — {failedItemLabel(f.errorCode, f.details)}
 					</li>
 				{/each}
 			</ul>

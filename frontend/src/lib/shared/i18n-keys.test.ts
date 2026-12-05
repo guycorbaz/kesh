@@ -1447,8 +1447,10 @@ const ATTENDU = {
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
 	// Story 89-1 (#1873, #1913) : la fiche et la liste des lots, le dialogue à case et la consigne de
 	// la fiche d'une facture fournisseur — **4265**, relevé par la garde (« expected 4265 to be
-	// 4233 », `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné.
-	sitesTotal: 4265,
+	// 4233 », `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné. Revue de code P1
+	// (MEDIUM-4) : la variante définitive du refus `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH` —
+	// **4266**, relevé par la garde (« expected 4266 to be 4265 », `logs/r1-front-unit.log`).
+	sitesTotal: 4266,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

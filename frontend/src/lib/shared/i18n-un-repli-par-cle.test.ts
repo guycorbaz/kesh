@@ -303,8 +303,10 @@ const PREFIXES = [
  * `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné — les clés neuves de la fiche
  * et de la liste des lots (état du fichier, marques, avertissement, libération, annulation par un
  * administrateur, motifs, refus affichés) et `supplier-invoices-settlement-cancel-batch-attestation`.
+ * Revue de code P1 (MEDIUM-4) : **521 → 522**, relevé par la garde (`expected 522 to be 521`,
+ * `logs/r1-front-unit.log`) — `payment-batches-failed-held-by-payment-batch-final`.
  */
-const CLES_RELEVEES = 521;
+const CLES_RELEVEES = 522;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

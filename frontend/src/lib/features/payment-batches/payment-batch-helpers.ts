@@ -45,21 +45,15 @@ export function ordinaryCancelAllowed(
 }
 
 /**
- * Story 89-1 (M-4) — le bouton « Libérer » d'une ligne s'affiche-t-il (pour un
- * administrateur) ? Le serveur reste juge (`PAYMENT_BATCH_ITEM_NOT_RELEASABLE`) ; l'écran
- * écarte les cas sûrs : ligne déjà libérée, lot créé jamais téléchargé (l'annulation
- * ordinaire suffit), lot annulé par le motif `debit_on_statement` (factures retenues
- * définitivement), lot annulé dont le fichier n'a jamais été remis (factures libres).
+ * Story 89-1 (M-4, revue de code P1 LOW-1) — le bouton « Libérer » d'une ligne s'affiche-t-il
+ * (pour un administrateur) ? Seulement si le serveur la dit libérable (`releasable`, calculé
+ * par la règle même de la libération : ligne non libérée, qui retient sa facture, lot créé
+ * téléchargé ou confirmé, sans le motif `debit_on_statement`, facture à payer). Une facture
+ * payée par un lot confirmé n'offre donc pas le bouton. Le serveur reste juge
+ * (`PAYMENT_BATCH_ITEM_NOT_RELEASABLE`).
  */
-export function canReleaseItem(
-	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState' | 'cancelDeclaration'>,
-	item: Pick<PaymentBatchItemResponse, 'releasedAt'>,
-): boolean {
-	if (item.releasedAt !== null) return false;
-	if (batch.status === 'confirmed') return true;
-	if (batch.pain001FileState === 'not_downloaded') return false;
-	if (batch.status === 'cancelled') return batch.cancelDeclaration !== 'debit_on_statement';
-	return true;
+export function canReleaseItem(item: Pick<PaymentBatchItemResponse, 'releasable'>): boolean {
+	return item.releasable;
 }
 
 /** Formate un montant (string décimal) au format suisse. `''` si vide/invalide. */
@@ -141,7 +135,7 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * dynamique demande un motif déclaré, et une carte peut grandir sans qu'aucune garde ne
  * rougisse — c'est exactement ce qui a été mesuré en passe 4 de la story 23-3.
  */
-export function failedItemLabel(code: string): string {
+export function failedItemLabel(code: string, details?: unknown): string {
 	switch (code) {
 		case 'SUPPLIER_INVOICE_NOT_FOUND':
 			return i18nMsg('payment-batches-failed-supplier-invoice-not-found', 'Facture introuvable');
@@ -170,13 +164,26 @@ export function failedItemLabel(code: string): string {
 				'payment-batches-failed-purchase-entry-malformed',
 				"Écriture d'achat sans ligne de crédit : facture à vérifier"
 			);
-		// Story 89-1 (#1873, #1913, M-3) — la facture est retenue par un lot téléchargé,
-		// confirmé ou annulé alors que son fichier avait été remis.
-		case 'SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH':
-			return i18nMsg(
-				'payment-batches-failed-held-by-payment-batch',
-				'Retenue par un autre lot de paiement, dont le fichier a été remis à la banque'
-			);
+		// Story 89-1 (#1873, #1913, M-3 ; revue de code P1 MEDIUM-4) — la facture est retenue
+		// par un lot téléchargé, à l'état inconnu, confirmé (téléchargé ou non) ou annulé
+		// alors que son fichier avait été remis. Le libellé nomme le lot
+		// (`details.paymentBatchId`) et n'affirme rien du fichier ; `releasable: false`
+		// (lot annulé par le motif `debit_on_statement`) dit que la retenue est définitive.
+		case 'SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH': {
+			const d = (details ?? {}) as { paymentBatchId?: number; releasable?: boolean };
+			const lot = d.paymentBatchId ?? '';
+			return d.releasable === false
+				? i18nMsg(
+						'payment-batches-failed-held-by-payment-batch-final',
+						'Retenue par le lot de paiement n° { $batch } définitivement : réglez-la par la réconciliation',
+						{ batch: lot },
+					)
+				: i18nMsg(
+						'payment-batches-failed-held-by-payment-batch',
+						"Retenue par le lot de paiement n° { $batch } : un administrateur doit d'abord la libérer",
+						{ batch: lot },
+					);
+		}
 		default:
 			return code;
 	}
