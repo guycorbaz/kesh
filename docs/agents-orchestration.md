@@ -226,7 +226,8 @@ Règles, tirées de l'intégration de la 0.17.6 :
   deux stories peuvent prendre le même ; l'intégration renumérote et suit **tous** les renvois
   (`git grep` de la valeur), y compris dans les branches à venir.
 - **PDF des manuels** : en conflit, garder l'un des deux sans valeur et les **régénérer à l'étape
-  finale** ; seuls les `.tex` se fusionnent.
+  finale** ; seuls les `.tex` se fusionnent (maîtres et fichiers de chapitre de
+  `docs/manual/fr/chapitres/` ; un report depuis un monolithe suit `docs/manual/README.md`).
 - Chaque résolution non triviale s'écrit au journal de l'intégration (`kesh-gate-logs/<clé>/fusions.md`).
 
 ## 6. Lentilles de revue

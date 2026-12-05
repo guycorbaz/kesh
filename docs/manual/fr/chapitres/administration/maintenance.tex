@@ -1,0 +1,60 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Maintenance}
+
+\subsection{Rotation des logs}
+
+Configurer logrotate pour éviter que les logs Docker ne saturent le disque :
+
+\begin{lstlisting}[language=bash]
+# /etc/docker/daemon.json
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "5"
+  }
+}
+\end{lstlisting}
+
+Puis redémarrer Docker : \keshcommand{sudo systemctl restart docker}.
+
+\subsection{Maintenance MariaDB}
+
+Tâches périodiques recommandées :
+
+\begin{tabularx}{\linewidth}{>{\bfseries}lXl}
+    \toprule
+    \keshtableheader{Tâche} & \keshtableheader{Description} & \keshtableheader{Fréquence} \\
+    \midrule
+    OPTIMIZE TABLE & Défragmentation des tables InnoDB. & Trimestrielle \\
+    ANALYZE TABLE & Mise à jour des statistiques d'optimiseur. & Mensuelle \\
+    Vérification cohérence & \texttt{mariadb-check --all-databases}. & Mensuelle \\
+    Purge binlog & Suppression des binary logs expirés (auto via \texttt{expire\_logs\_days}). & Quotidienne (auto) \\
+    \bottomrule
+\end{tabularx}
+
+\subsection{Vérification périodique de l'intégrité (OLICo Art. 10)}
+
+Conformément à OLICo Art. 10 al. 1, vérifier l'intégrité des supports d'information régulièrement :
+
+\begin{lstlisting}[language=bash]
+#!/bin/bash
+# /usr/local/bin/kesh-integrity-check.sh
+# Verification mensuelle de l'integrite des sauvegardes
+
+BACKUP_DIR="/var/backups/kesh"
+LOG_FILE="/var/log/kesh-integrity.log"
+
+echo "=== Verification integrite $(date +%F) ===" >> "${LOG_FILE}"
+
+cd "${BACKUP_DIR}"
+for backup in kesh_*.sql.gz; do
+    if sha256sum -c "${backup}.sha256" >> "${LOG_FILE}" 2>&1; then
+        echo "+ ${backup} OK" >> "${LOG_FILE}"
+    else
+        echo "x ${backup} INTEGRITE COMPROMISE — ALERTE" >> "${LOG_FILE}"
+        # Envoyer une alerte (mail, Slack, PagerDuty, etc.)
+    fi
+done
+\end{lstlisting}
+

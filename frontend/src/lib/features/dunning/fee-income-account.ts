@@ -1,0 +1,55 @@
+/**
+ * Story 67-1b (#401, D2, D32) — le compte de produit des frais de rappel encaissés.
+ *
+ * Un seul endroit dit quels comptes le serveur accepte (`PUT
+ * /api/v1/company/dunning-settings`, refus `DUNNING_FEE_ACCOUNT_INVALID`) et comment
+ * l'écran nomme le compte désigné : les réglages des rappels, le dialogue de
+ * règlement et la fenêtre du règlement groupé s'en servent.
+ */
+
+import {
+	withoutForeignCurrency,
+	type AccountResponse,
+} from '$lib/features/accounts/accounts.types';
+
+/**
+ * Les comptes qu'on peut désigner : **actifs, imputables, de produit, en CHF**
+ * (`currency` absente), et jamais un compte de créance (rôle `Receivable` ; le
+ * serveur refuse aussi le compte de créance des réglages de facturation, qui n'est
+ * pas un compte de produit). La liste que le serveur accepte, non « imputables en
+ * CHF » seulement.
+ */
+export function eligibleFeeIncomeAccounts(accounts: AccountResponse[]): AccountResponse[] {
+	return withoutForeignCurrency(accounts).filter(
+		(a) => a.active && a.postable && a.accountType === 'Revenue' && a.role !== 'Receivable',
+	);
+}
+
+/**
+ * Le libellé « numéro nom » d'un compte, repli `#id` quand il n'est pas dans la
+ * liste (même patron que `accountLabel` du règlement groupé).
+ */
+export function feeAccountLabel(accounts: AccountResponse[], id: number): string {
+	const a = accounts.find((x) => x.id === id);
+	return a ? `${a.number} ${a.name}` : `#${id}`;
+}
+
+/**
+ * L'écran tient-il le compte pour **non désigné** ? Vrai quand aucun compte n'est
+ * désigné (`null`), ou quand le compte désigné n'est plus admissible (devenu
+ * inactif, non imputable… : le serveur le tient alors pour non désigné et refuse
+ * l'encaissement). `undefined` (réglages non lus) : on ne sait pas, faux — le
+ * serveur tranche.
+ *
+ * `eligible` vaut `null` quand la liste des comptes n'est pas connue : seul le cas
+ * `null` est alors jugé.
+ */
+export function feeAccountMissing(
+	feeIncomeAccountId: number | null | undefined,
+	eligible: AccountResponse[] | null,
+): boolean {
+	if (feeIncomeAccountId === undefined) return false;
+	if (feeIncomeAccountId === null) return true;
+	if (eligible === null) return false;
+	return !eligible.some((a) => a.id === feeIncomeAccountId);
+}

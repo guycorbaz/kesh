@@ -1,0 +1,113 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{FAQ et dépannage utilisateur}
+
+\subsection{Mes écritures ne se balancent pas, que faire ?}
+
+Vérifiez que la somme des débits égale exactement la somme des crédits (à 1 centime près). Kesh refuse d'enregistrer une écriture déséquilibrée. Si vous avez un écart d'arrondi sur de la TVA, utilisez le compte d'écart d'arrondi (6940 « Différences d'arrondi » dans les trois plans livrés).
+
+\subsection{Mon QR Bill ne s'affiche pas correctement, que faire ?}
+
+\begin{itemize}
+    \item Vérifiez que votre compte bancaire est configuré avec un IBAN suisse valide. Un IBAN étranger est refusé pour la QR-facture, et le message nomme son pays.
+    \item Si vous utilisez un QR-IBAN, assurez-vous qu'il est marqué comme tel dans \emph{Administration} → \emph{Comptes bancaires}~: saisi dans le champ IBAN, il est refusé, et le message dit de le saisir dans le champ QR-IBAN.
+    \item Testez le PDF généré avec une application e-banking suisse (PostFinance, Twint Pro, Raiffeisen) : le QR code doit être scanné en moins d'une seconde.
+\end{itemize}
+
+\subsection{Mon import CAMT.053 reporte 0 transactions, que faire ?}
+
+\begin{itemize}
+    \item Vérifiez que le fichier est bien au format CAMT.053 (extension \texttt{.xml} et balises ISO 20022 dedans).
+    \item Vérifiez que le compte bancaire cible est correctement sélectionné.
+    \item Vérifiez la date des transactions : si elles sont toutes antérieures à la date de début de votre exercice, elles sont ignorées.
+    \item Consultez les logs d'import (lien \emph{Voir détails} sur l'import) pour identifier d'éventuelles erreurs de parsing.
+\end{itemize}
+
+\subsection{Kesh refuse mon relevé CAMT.053 : il ne peut pas vérifier les lignes déjà importées, que faire ?}
+
+Kesh ne sait pas relire ce fichier comme le faisaient ses versions antérieures, et ne peut donc pas écarter les lignes qu'elles auraient déjà importées (\S\ref{sec:doublons-kesh}). Rien n'a été enregistré. Demandez à votre banque un nouvel export de ce relevé~; à défaut, vérifiez dans la liste des transactions du compte quelles lignes y figurent déjà, et saisissez les autres avec un relevé saisi à la main.
+
+\subsection{Ma banque ne propose ni CAMT.053 ni CSV, que faire ?}
+
+Pour ce compte, saisissez le relevé à la main~: \emph{Quotidien} → \emph{Importer des relevés},
+puis \emph{Saisir un relevé à la main} (\S\ref{sec:releve-manuel}). Le relevé saisi se rapproche
+comme un relevé importé, et son solde de clôture se confronte aux livres. Si la banque propose
+un jour un fichier, lisez d'abord le paragraphe \emph{Si la banque passe un jour au CAMT} de
+cette section~: une ligne déjà saisie n'y est presque jamais reconnue.
+
+\subsection{Une transaction bancaire ne propose aucun match automatique, est-ce normal ?}\label{sec:faq-aucun-match}
+
+Oui, si :
+
+\begin{itemize}
+    \item Aucune facture validée et non payée n'a un \textbf{reste dû} égal au montant de la transaction --- à l'arrondi au centime près, un demi-centime au plus au-dessous ---, ou supérieur de 5 centimes au plus (\S\ref{sec:algorithme-matching}), ni un reste dû plus ses frais de rappel non encaissés égal \textbf{exactement} à ce montant (\S\ref{sec:frais-de-rappel})~: un client qui a payé trop, même de quelques centimes, n'est pas proposé, ni un client qui a payé une partie seulement des frais de rappel~; une règle d'affectation ne l'est pas non plus à la place de sa facture, si la référence du paiement ou le nom du client la désigne.
+    \item La transaction tombe \textbf{plus de 30 jours après l'échéance} de la facture (ou après sa date, si elle n'a pas d'échéance) \textbf{et plus de 30 jours après son dernier rappel}~: une facture payée tard et sans rappel récent n'est pas proposée (\S\ref{sec:algorithme-matching}). À l'inverse, une facture datée de plus d'un jour \textbf{après} le paiement n'est pas proposée (\S\ref{sec:facture-posterieure}).
+    \item La transaction n'est pas en CHF~: seules les transactions en CHF reçoivent une facture candidate. Un \textbf{débit} ne reçoit jamais une facture client, seulement une facture \textbf{fournisseur validée} et non payée --- jamais un brouillon --- dont le total est exactement son montant, datée au plus 7 jours après lui et échue au plus un an avant (\S\ref{sec:matching-fournisseur})~--- une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales n'est jamais proposée (\S\ref{sec:facture-fournisseur-sous-centime})~; un débit dont le montant est celui d'une facture d'un lot de paiement en cours sur ce compte ne propose rien, et le dit.
+    \item Le score de la facture est nul~: la référence de la transaction ne contient pas le \textbf{numéro de la facture}, le nom de la contrepartie ne correspond pas au nom du client, et le montant n'est pas exactement le reste dû au centime, ni le reste dû plus les frais de rappel non encaissés.
+    \item Aucune règle d'affectation ne correspond --- ou la règle qui correspondrait est écartée parce que son compte de contrepartie a été archivé ou est devenu non imputable. Une règle n'est d'ailleurs affichée que s'il n'y a \textbf{aucune} facture candidate.
+\end{itemize}
+
+Que faire ensuite dépend de la transaction~:
+
+\begin{itemize}
+    \item Pour un \textbf{paiement de client}, enregistrez le règlement \textbf{depuis la fiche de la facture} (\emph{Enregistrer un règlement}, \S\ref{sec:reglement-client}). N'utilisez ni \emph{Écriture manuelle} ni \emph{Éclater}~: la facture resterait due. Ne créez pas non plus de règle d'affectation pour un paiement de client~: elle porterait le paiement en produit --- le produit serait compté deux fois, et la facture resterait due, sans que rien le signale. Puis rattachez la transaction à ce règlement (\emph{Rattacher à une écriture existante} sur sa ligne, \S\ref{sec:rattacher-reglement})~: elle passe rapprochée, sans écriture.
+    \item Pour le \textbf{paiement d'un fournisseur}, \textbf{saisissez} la facture fournisseur et \textbf{validez-la} depuis sa fiche (\S\ref{sec:factures-fournisseurs}), sans y enregistrer de paiement~: le paiement est cette transaction. Revenez ici~: la facture est proposée pour le débit, et \emph{Accepter} la règle. Si la dépense est \textbf{déjà réglée} par un autre chemin --- payée depuis la fiche, par un lot confirmé, par une écriture saisie au journal, ou facture payée puis annulée ---, n'acceptez aucune proposition pour ce débit~: rattachez-le à l'écriture déjà passée (\emph{Rattacher à une écriture existante}, \S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~», \S\ref{sec:matching-fournisseur}).
+    \item Pour une \textbf{charge} diverse --- ou des intérêts reçus, un virement vers un autre de vos comptes, un apport privé ---, utilisez \emph{Écriture manuelle} ou \emph{Éclater}~; pour une charge récurrente (loyer, abonnement, frais bancaires), créez une règle d'affectation.
+\end{itemize}
+
+\subsection{Comment changer la langue d'une facture ?}
+
+La langue de la facture suit la langue de communication du client (champ \emph{Langue} du contact). Pour une facture ponctuelle dans une autre langue, vous pouvez forcer la langue dans le formulaire de création de facture.
+
+La communication du QR-code («~Facture F-…~», «~Rechnung F-…~») suit elle aussi la langue de la facture. Une facture dont le PDF a été \textbf{figé avant la version 0.15.0} (téléchargée ou envoyée par e-mail) garde la sienne, en français, tant que ce PDF n'est pas refigé ; une facture validée avant cette version mais jamais téléchargée ni envoyée prend la communication de sa langue à son premier PDF. Les \textbf{rappels}, produits à chaque envoi, portent toujours celle de la langue du client : le rappel d'une facture figée en français peut donc porter «~Rechnung F-…~». Le rapprochement bancaire n'en est pas touché : il lit le numéro de la facture, non le mot qui le précède.
+
+\subsection{Comment exporter mes données pour migration ?}
+
+Utilisez l'\emph{Export ZIP de souveraineté} (cf. section dédiée), en tenant compte de ce qu'il ne contient pas encore. Le format CSV ouvert se relit dans un tableur et s'importe dans la plupart des logiciels comptables.
+
+\subsection{Comment puis-je revenir en arrière sur une action ?}
+
+Selon l'action :
+
+\begin{itemize}
+    \item Écriture saisie à la main, d'un exercice ouvert~: le bouton «~Modifier~» de sa
+          fiche --- chaque modification est tracée, avant et après~; une écriture dont une
+          ligne est lettrée se délettre d'abord, depuis le lien du code que porte son motif
+          (\S\ref{sec:lettrage}). Sinon, le bouton
+          «~Contre-passer~»~: Kesh crée l'écriture inverse, garde l'origine, et lie les deux
+          --- la correction reste visible. Une écriture saisie par erreur se
+          \textbf{supprime} depuis la même fiche, dans le même cadre que la modification~:
+          son numéro n'est pas réattribué, et la suppression est tracée avec son contenu.
+          On atteint la fiche depuis la liste des écritures, en cliquant sur la ligne.
+    \item Écriture appartenant à une pièce (facture, avoir, facture fournisseur,
+          règlement, rapprochement) : elle n'est pas contre-passable directement --- passez
+          par le chemin de la pièce, que l'écran vous indique.
+    \item Écriture d'un exercice \textbf{clôturé}~: elle reste contre-passable, et la
+          contre-passation tombe dans l'exercice \textbf{courant} --- c'est la pratique
+          comptable, et il n'y a donc aucune raison de rouvrir l'exercice pour corriger une
+          écriture. \textbf{Une exception}~: un \textbf{règlement} --- de facture client
+          (\S\ref{sec:reglement-client}) comme de facture fournisseur ---, un
+          \textbf{rapprochement bancaire} (\S\ref{sec:annuler-rapprochement}) et une
+          \textbf{facture fournisseur} dont l'achat est dans un exercice clôturé
+          (\S\ref{sec:annuler-facture-fournisseur}) ne s'annulent pas~: un administrateur doit
+          d'abord rouvrir les exercices clôturés jusqu'à celui de la pièce, en commençant par
+          le plus récent. De même, un règlement, un solde, un rapprochement, un paiement ou une
+          facture fournisseur dont le \textbf{lettrage} est figé par une période close ne
+          s'annule pas tant qu'un administrateur n'a pas fait reculer le verrou et/ou rouvert
+          les exercices clôturés (\S\ref{sec:verrou-periode}).
+    \item Facture validée : passage en avoir + génération d'une nouvelle facture.
+    \item Facture fournisseur~: un brouillon se corrige, ou se supprime (administrateur)~; une
+          facture validée dont la saisie est fausse se repasse en brouillon, se corrige et se
+          revalide (\S\ref{sec:repasser-brouillon})~; une facture annulée par erreur se repasse
+          en brouillon, ses écritures d'achat et de contre-passation supprimées --- avec une
+          confirmation, depuis la version~0.20.0, si une facture équivalente est active
+          (\S\ref{sec:doublons-fournisseur})~; une facture qui n'était pas due s'annule depuis
+          sa fiche, validée ou payée (\S\ref{sec:annuler-facture-fournisseur})~; payée, son règlement reste au grand
+          livre, détaché --- un paiement sans facture. La fiche de ce paiement n'offre ni «~Modifier~» ni «~Supprimer~»~: elle affiche le motif, et la contre-passation reste disponible.
+    \item Rapprochement bancaire~: il s'annule depuis le détail de l'import bancaire, ou depuis
+          la fiche de la facture \textbf{client} qu'il a réglée (\S\ref{sec:annuler-rapprochement})~; son
+          écriture est contre-passée, et un règlement de facture qu'il avait créé est retiré ---
+          le paiement d'une facture fournisseur aussi, qui redevient validée, à payer.
+\end{itemize}
+
+Le journal d'audit garde toujours la trace de l'action originale ET de l'action de retour.
+

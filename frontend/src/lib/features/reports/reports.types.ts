@@ -582,3 +582,49 @@ export interface EntryDocument {
 	fileName?: string;
 	pdfStatus?: string;
 }
+
+/**
+ * Story 74-4a — le résumé d'un compte à une date (`GET /api/v1/accounts/{id}/summary`), lu par la bulle
+ * d'information « i » (`AccountInfo.svelte`). Montants en chaînes décimales, signés du côté naturel du compte.
+ */
+export interface AccountSummaryFiscalYear {
+	id: number;
+	name: string;
+	startDate: string;
+	endDate: string;
+}
+
+/** Un mouvement du compte (une ligne d'écriture) ; `amount` est signé comme le solde. */
+export interface AccountSummaryMovement {
+	lineId: number;
+	entryId: number;
+	entryDate: string;
+	entryNumber: number;
+	fiscalYearName: string;
+	description: string;
+	debit: string;
+	credit: string;
+	amount: string;
+}
+
+export interface AccountSummaryDto {
+	accountId: number;
+	number: string;
+	name: string;
+	accountType: string;
+	active: boolean;
+	date: string;
+	/** L'exercice en cours à la date ; `null` si aucun n'a commencé. */
+	fiscalYear: AccountSummaryFiscalYear | null;
+	/** Premier jour de la période : celui de l'exercice, ou la date. */
+	from: string;
+	balanceSide: 'debit' | 'credit';
+	opening: string;
+	balance: string;
+	movementCount: number;
+	/** Les cinq derniers mouvements, du plus récent au plus ancien. */
+	lastMovements: AccountSummaryMovement[];
+	currency?: string;
+	openingCurrency?: string;
+	balanceCurrency?: string;
+}

@@ -22,9 +22,10 @@
 	onMount(async () => {
 		try {
 			const company = await apiClient.get<CompanyCurrentResponse>('/api/v1/companies/current');
-			// Story 38-11d (AC-1) — un compte de prestataire (PayPal) se rapproche par sa
-			// page : ici, un compte PayPal en CHF recevrait des propositions génériques que
-			// le serveur ne refuse pas toutes (angle mort de 38-11b, AC-3 b).
+			// Story 38-11d (AC-1) — un compte de prestataire (PayPal, Wise, Stripe) se
+			// rapproche par sa page. Depuis la Story 74-1 (#1468), le serveur refuse aussi
+			// la réconciliation générique d'un tel compte : ce filtre n'est plus la seule
+			// barrière, il évite à l'écran d'offrir un compte que le serveur refuserait.
 			bankAccounts = withoutProviders(company.bankAccounts ?? []);
 			if (bankAccounts.length > 0) selectedId = bankAccounts[0].id;
 		} catch {

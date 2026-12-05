@@ -103,6 +103,64 @@ pub fn bilan_essai() -> BalanceSheet {
     ])
 }
 
+/// Story 74-3 — un bilan dont la section Capitaux propres est groupée sous
+/// `28 Capitaux propres` (`2800 Capital social`, `2970 Report`), lui-même
+/// sous `2 Passifs`, avec un résultat reporté calculé et un résultat de
+/// l'exercice hors groupe. `avec_dette` : `2000 Fournisseurs` (sous `20`, sous
+/// `2`) a un solde non nul, si bien que `2` est **dissous** et `28` est la
+/// racine de la section ; sans dette, `2` reste la racine des fonds propres et
+/// `28` passe en profondeur 2. `nom_28` permet un nom de groupe démesuré.
+pub fn bilan_fonds_propres(
+    avec_dette: bool,
+    nom_28: &str,
+    o: &OptionsGroupes,
+) -> AvecGroupes<BalanceSheet, SectionsBilan> {
+    use kesh_db::entities::AccountRole;
+    let role = |a: AccountBalance, r| AccountBalance { role: Some(r), ..a };
+    let dette = if avec_dette { dec!(40) } else { Decimal::ZERO };
+    let equity = vec![
+        role(
+            ab(2800, "Capital social", dec!(100), AccountType::Liability),
+            AccountRole::EquityCapital,
+        ),
+        role(
+            ab(2970, "Report", dec!(10), AccountType::Liability),
+            AccountRole::RetainedEarnings,
+        ),
+    ];
+    let liabilities = if avec_dette {
+        vec![ab(2000, "Fournisseurs", dette, AccountType::Liability)]
+    } else {
+        vec![]
+    };
+    let total_equity = dec!(110);
+    let retained = dec!(5);
+    let result = dec!(-3);
+    let total_assets = dette + total_equity + retained + result;
+    let bs = BalanceSheet {
+        assets: vec![ab(1000, "Caisse", total_assets, AccountType::Asset)],
+        liabilities,
+        equity,
+        total_assets,
+        total_liabilities: dette,
+        total_equity,
+        retained_earnings: retained,
+        equity_result: result,
+        equation_holds: true,
+        ..bilan(vec![])
+    };
+    let arbre = ArbreComptes::depuis_noeuds(vec![
+        noeud(1000, "Caisse", None),
+        noeud(2, "Passifs", None),
+        noeud(20, "Dettes", Some(2)),
+        noeud(2000, "Fournisseurs", Some(20)),
+        noeud(28, nom_28, Some(2)),
+        noeud(2800, "Capital social", Some(28)),
+        noeud(2970, "Report", Some(28)),
+    ]);
+    AvecGroupes::bilan(bs, &arbre, o)
+}
+
 /// Des options de groupes.
 pub fn options(
     niveau: NiveauDetail,

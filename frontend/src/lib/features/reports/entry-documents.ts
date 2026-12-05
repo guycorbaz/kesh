@@ -104,23 +104,38 @@ export function entryDocumentKindLabel(kind: EntryDocumentKind): string {
 
 /**
  * Le libellé d'un élément de la liste : genre et numéro (l'identifiant à défaut), suivi du nom du fichier
- * d'un document fournisseur.
+ * d'un document fournisseur. Story 74-5 (#1724) — assemblé par un message à variables de chaque locale
+ * (`kind`, `number`, `fileName`), non par concaténation : l'ordre et la ponctuation se règlent par langue.
  */
 export function entryDocumentItemLabel(doc: EntryDocument): string {
-	const ref = doc.number !== null && doc.number.trim() !== '' ? doc.number : `#${doc.id}`;
-	const base = `${entryDocumentKindLabel(doc.kind)} ${ref}`;
-	return doc.kind === 'supplierDocument' && doc.fileName ? `${base} — ${doc.fileName}` : base;
+	const kind = entryDocumentKindLabel(doc.kind);
+	const number = doc.number !== null && doc.number.trim() !== '' ? doc.number : `#${doc.id}`;
+	if (doc.kind === 'supplierDocument' && doc.fileName) {
+		return i18nMsg('reports-nav-documents-item-file', '{ $kind } { $number } — { $fileName }', {
+			kind,
+			number,
+			fileName: doc.fileName,
+		});
+	}
+	return i18nMsg('reports-nav-documents-item', '{ $kind } { $number }', { kind, number });
 }
 
 /**
  * Le texte d'erreur d'une lecture (propriété `errorMessage` de `DocumentPreview`, AC-4) : document vide →
  * `reports-nav-documents-empty` ; facture ou avoir refusés par l'API → `pdfErrorMessage` (le `410
- * INVOICE_PDF_GONE` nomme le fichier à restaurer) ; sinon `undefined`, le texte de `DocumentPreview`.
+ * INVOICE_PDF_GONE` nomme le fichier à restaurer), dont le repli d'un code sans message propre est, ici,
+ * « Le document n’a pas pu être affiché. » (Story 74-5, #1725 : la visionneuse affiche, elle ne télécharge
+ * pas) ; sinon `undefined`, le texte de `DocumentPreview`.
  */
 export function entryDocumentErrorMessage(kind: EntryDocumentKind, err: unknown): string | undefined {
 	if (isEmptyDocumentError(err)) {
 		return i18nMsg('reports-nav-documents-empty', 'Le document reçu est vide.');
 	}
-	if ((kind === 'invoice' || kind === 'creditNote') && isApiError(err)) return pdfErrorMessage(err);
+	if ((kind === 'invoice' || kind === 'creditNote') && isApiError(err)) {
+		return pdfErrorMessage(
+			err,
+			i18nMsg('reports-nav-documents-error-generic', 'Le document n’a pas pu être affiché.'),
+		);
+	}
 	return undefined;
 }

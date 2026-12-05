@@ -1594,3 +1594,96 @@ async fn transaction_inexistante_rend_404(pool: MySqlPool) {
     let (s, b) = ctx.rattacher(i64::MAX, 1).await;
     assert_refus(s, &b, 404, "NOT_FOUND");
 }
+
+/// Story 67-1a, revue P1 (M-2), AC 8 et AC 4 (ix bis) — rattachement à un règlement
+/// **à frais de rappel** : le candidat porte le montant **payé** (`R + F`, la ligne de
+/// banque), le rattachement n'écrit ni écriture ni règlement et ne touche pas à la
+/// part de frais ; une seconde transaction du même montant ne peut plus se rattacher
+/// à ce règlement (aucun second encaissement), `Σ fee_amount` restant `F`.
+///
+/// Portée (revue P2, LOW 2) : le code du rattachement est inchangé par la story ; le
+/// test garde ce comportement face aux frais (liste des candidates, montant payé).
+/// Un rattachement n'écrit ni règlement ni frais : il n'y a pas d'encaissement à
+/// empêcher, et le refus propre du rattachement n'est pas muté ici.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s671_le_rattachement_a_un_reglement_a_frais_ne_l_encaisse_pas_deux_fois(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let bank = ctx.compte(IBAN_A).await;
+    let facture = ctx.facture("2026-06-01").await;
+    // Compte de produit des frais (3490) désigné, un rappel de 20.00.
+    let fee_account: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts (company_id, number, name, account_type, active, postable) \
+         VALUES (?, '3490', 'Frais de rappel', 'Revenue', 1, 1) RETURNING id",
+    )
+    .bind(ctx.company_id())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
+        .bind(ctx.company_id())
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE company_dunning_settings SET fee_income_account_id = ? WHERE company_id = ?",
+    )
+    .bind(fee_account)
+    .bind(ctx.company_id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO invoice_reminders \
+         (company_id, invoice_id, level_number, fee_amount, sent_at, channel, subject, body) \
+         VALUES (?, ?, 2, 20.00, '2026-06-10 09:00:00', 'manual', 'Rappel', 'Rappel')",
+    )
+    .bind(ctx.company_id())
+    .bind(facture)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Règlement manuel `R + F` = 108.10 + 20.00, depuis la fiche.
+    let (sid, entry) = ctx.regler(facture, bank, "128.10", "2026-06-20").await;
+    let somme_des_frais = async || -> Decimal {
+        sqlx::query_scalar("SELECT SUM(fee_amount) FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(facture)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(somme_des_frais().await, dec("20.00"));
+    let tx1 = ctx.transaction(bank, "128.10", "2026-06-18").await;
+    let tx2 = ctx.transaction(bank, "128.10", "2026-06-19").await;
+
+    // Le candidat porte le montant payé, non le reste dû.
+    let (s, b) = ctx.candidats(tx1).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["candidates"][0]["settlementId"], sid, "{b}");
+    assert_eq!(b["candidates"][0]["amount"], "128.10", "{b}");
+    assert_eq!(b["candidates"][0]["gap"], "0.00", "{b}");
+
+    let ecritures = ctx.ecritures().await;
+    let reglements = ctx.reglements().await;
+    let (s, b) = ctx.rattacher(tx1, sid).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.etat(tx1).await, ("reconciled".to_string(), Some(entry)));
+    assert_eq!(ctx.ecritures().await, ecritures, "aucune écriture");
+    assert_eq!(ctx.reglements().await, reglements, "aucun règlement");
+    assert_eq!(somme_des_frais().await, dec("20.00"));
+    let details = common::audit_details(&pool, "bank_transaction", tx1, "reconciliation.linked")
+        .await
+        .expect("trace reconciliation.linked");
+    assert_eq!(details["amount"], "128.10");
+    assert_eq!(details["settlement_amount"], "128.10");
+
+    // Aucun second encaissement : le règlement est pris, la seconde transaction
+    // n'est plus rattachable à lui.
+    assert_eq!(ctx.ids_candidats(tx2).await, Vec::<i64>::new());
+    let (s, b) = ctx.rattacher(tx2, sid).await;
+    assert_non_rattachable(s, &b);
+    assert_eq!(ctx.etat(tx2).await, ("pending".to_string(), None));
+    assert_eq!(ctx.ecritures().await, ecritures);
+    assert_eq!(ctx.reglements().await, reglements);
+    assert_eq!(somme_des_frais().await, dec("20.00"));
+}

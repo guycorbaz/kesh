@@ -2723,6 +2723,8 @@ mod compte_clos {
         for sql in [
             bank_accounts::RECHECK_OPEN_LOCKED_SQL,
             bank_accounts::RECHECK_OPEN_UNARCHIVED_LOCKED_SQL,
+            // Story 74-1 (#1468, AC9) — le rejugement du compte de prestataire.
+            bank_accounts::RECHECK_NOT_PROVIDER_LOCKED_SQL,
         ] {
             let lie =
                 sql.replacen('?', &compte.to_string(), 1)
@@ -2738,6 +2740,40 @@ mod compte_clos {
             assert_eq!(cle.as_deref(), Some("PRIMARY"), "{sql}");
             assert_eq!(acces.as_deref(), Some("const"), "{sql}");
         }
+    }
+
+    /// Story 74-1 (#1468, AC9) — le rejugement du compte de prestataire :
+    /// `BankAccountIsProvider` sur un compte dont `provider` est posé, `Ok` sur
+    /// un compte ordinaire, `NotFound` sur le compte d'une autre société (bras
+    /// défensif).
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn le_rejugement_refuse_un_compte_de_prestataire(pool: MySqlPool) {
+        let company_id = create_test_company(&pool).await;
+        let ordinaire = compte_secondaire(&pool, company_id, "CH4431999123000889012").await;
+        let paypal = compte_secondaire(&pool, company_id, "CH9300762011623852957").await;
+        sqlx::query(
+            "UPDATE bank_accounts SET provider = 'paypal', provider_account = 'PayPal www' \
+             WHERE id = ?",
+        )
+        .bind(paypal)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let autre_societe = create_test_company(&pool).await;
+
+        let mut tx = pool.begin().await.unwrap();
+        let r = bank_accounts::recheck_not_provider_locked_in_tx(&mut tx, company_id, paypal).await;
+        assert!(
+            matches!(r, Err(DbError::BankAccountIsProvider { bank_account_id }) if bank_account_id == paypal),
+            "{r:?}"
+        );
+        let r =
+            bank_accounts::recheck_not_provider_locked_in_tx(&mut tx, company_id, ordinaire).await;
+        assert!(r.is_ok(), "{r:?}");
+        let r = bank_accounts::recheck_not_provider_locked_in_tx(&mut tx, autre_societe, ordinaire)
+            .await;
+        assert!(matches!(r, Err(DbError::NotFound)), "{r:?}");
+        tx.rollback().await.unwrap();
     }
 
     /// La sonde de file de T29a-6 et T29a-7 : une lecture partagée `NOWAIT` de

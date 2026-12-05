@@ -1,0 +1,161 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Premiers pas}
+
+\subsection{Création de votre compte}
+
+\keshscreenshot{setup-admin.png}{Écran de création du compte administrateur, au tout premier démarrage d'une installation vierge.}  % TODO capture: ecran /setup/admin (donnees factices : admin / Pierre Exemple)
+
+L'accès à Kesh nécessite un compte utilisateur. Deux scénarios sont possibles :
+
+\subsubsection{Création par un administrateur (cas courant)}
+
+L'administrateur de l'installation crée votre compte : il choisit votre \textbf{nom d'utilisateur} et un \textbf{mot de passe initial} (12 caractères au moins par défaut), qu'il vous transmet. Pour le changer, passez par la procédure \emph{Mot de passe oublié} (ci-dessous) --- si l'administrateur a activé la récupération par email et renseigné votre adresse --- ou demandez-le à l'administrateur : aucun écran de changement de mot de passe en session n'existe encore (cf. section \emph{Gestion de votre compte}).
+
+\subsubsection{Onboarding initial (premier utilisateur d'une instance)}
+
+Si vous êtes le tout premier utilisateur d'une instance Kesh fraîchement installée, vous serez accueilli par un écran d'onboarding initial vous demandant de créer le compte administrateur. Voir le \emph{Manuel administrateur} pour les détails.
+
+\subsection{Connexion}
+
+Pour vous connecter :
+
+\begin{enumerate}
+    \item Ouvrir l'URL de votre instance Kesh dans un navigateur (par exemple \keshpath{https://compta.exemple.ch}).
+    \item Saisir votre identifiant (nom d'utilisateur) et votre mot de passe.
+    \item Cliquer sur \emph{Se connecter}.
+\end{enumerate}
+
+La session se ferme après une \textbf{durée d'inactivité réglée par l'administrateur} (60 minutes par défaut ; \emph{Administration → Paramètres}, section \emph{Session}). \textbf{Toute activité dans Kesh la remet à zéro}~: frappe au clavier (y compris pour faire défiler), mouvement, clic ou molette de la souris, toucher, retour sur l'onglet de Kesh ; faire glisser la barre de défilement ne compte qu'à son début ; une activité dans un onglet vaut pour tous les onglets de Kesh du même navigateur. Comptent aussi la dictée, le collage et le glisser-déposer d'un fichier. À l'échéance, Kesh affiche la page de connexion avec « Session fermée après N minutes d'inactivité » ; \textbf{ce qui n'était pas enregistré est perdu}, dans tous les onglets. \textbf{Environ une minute avant} (trente secondes si la durée réglée est d'une minute), Kesh affiche un avertissement avec un compte à rebours et le bouton \textbf{Rester connecté}, qui garde la session ouverte. Toute autre activité dans Kesh hors du document affiché la garde aussi.
+
+\textbf{Ne comptent pas}~: la lecture d'un PDF dans l'aperçu --- Kesh ne voit pas ce qui se passe dans le cadre du document ; seuls l'entrée et la sortie du pointeur, et le clic qui y entre, comptent. \textbf{Pendant une longue lecture dans l'aperçu, c'est le bouton Rester connecté de l'avertissement qui garde la session ouverte.} Ne comptent pas non plus le travail dans un autre programme ou un autre onglet, ni les mises à jour que Kesh fait seul. Le message s'affiche en français sur la page de connexion, quelle que soit la langue choisie. Recharger la page ou ouvrir un onglet ne déconnecte pas tant que la session vit. Rare~: deux onglets qui renouvellent leur accès à la même seconde peuvent ramener l'un d'eux à la connexion.
+
+\subsection{Récupération de mot de passe}
+
+Si vous avez oublié votre mot de passe :
+
+\begin{enumerate}
+    \item Sur l'écran de connexion, cliquez sur \emph{Mot de passe oublié ?} (le lien n'apparaît que si votre administrateur a activé la récupération par email).
+    \item Saisissez votre nom d'utilisateur \textbf{ou} votre adresse email, puis validez. Un message de confirmation générique s'affiche dans tous les cas — par sécurité, Kesh ne révèle jamais si un compte existe ou non.
+    \item Ouvrez l'email reçu et cliquez sur le lien de réinitialisation. Le lien est valable \textbf{30 minutes} et ne fonctionne qu'\textbf{une seule fois}.
+    \item Choisissez votre nouveau mot de passe (12 caractères minimum) et confirmez-le.
+    \item Reconnectez-vous avec le nouveau mot de passe. Par sécurité, toutes vos sessions ouvertes (autres onglets, autres appareils) ne peuvent plus être renouvelées~: chacune prend fin à sa prochaine activité, au plus tard à l'échéance de son jeton d'accès (15 minutes par défaut).
+\end{enumerate}
+
+
+\keshscreenshot{md-reglage-multi-devises.png}{Administration → Paramètres, section Comptabilité : la case « Comptabilité multi-devises » et ses trois sélecteurs (gains, pertes, conversion).}
+\begin{keshwarning}
+Si vous ne recevez pas l'email dans les 5 minutes, vérifiez votre dossier spam/indésirables. Si l'email n'arrive pas du tout : soit aucune adresse email n'est renseignée sur votre compte, soit l'envoi d'emails n'est pas configuré sur l'instance — dans les deux cas, contactez votre administrateur, qui peut réinitialiser votre mot de passe manuellement.
+\end{keshwarning}
+
+\begin{keshtip}
+Un lien expiré ou déjà utilisé affiche « lien invalide ou expiré » : cliquez sur \emph{Refaire une demande} pour recevoir un nouveau lien. Après 5 demandes en 15 minutes, patientez 30 minutes avant de réessayer. Pour changer votre mot de passe \textbf{sans} l'avoir oublié, refaites cette procédure (si la récupération par email est active), ou demandez à votre administrateur de le réinitialiser : aucun écran de changement en session n'existe encore.
+\end{keshtip}
+
+\subsection{Déconnexion}
+
+Ouvrez le \emph{menu utilisateur} (coin supérieur droit, il affiche votre rôle, dans la langue de l'interface) → \emph{Se déconnecter}. Le jeton de renouvellement \textbf{de cette session} est révoqué ; vos sessions sur d'autres appareils restent ouvertes.
+
+\begin{keshtip}
+Si vous utilisez Kesh sur un ordinateur partagé, déconnectez-vous toujours après usage. Le mode \emph{HttpOnly Secure} des cookies de session protège contre certaines attaques, mais ne remplace pas une déconnexion explicite.
+\end{keshtip}
+
+\subsection{Vue d'ensemble de l'interface}
+
+L'interface Kesh est organisée comme suit :
+
+\begin{itemize}
+    \item \textbf{Barre latérale gauche} : navigation principale, organisée en trois
+    groupes dépliables — \emph{Quotidien}, \emph{Mensuel} et \emph{Administration}.
+    Un seul groupe est déplié à la fois : ouvrir un groupe referme celui qui était
+    ouvert, et un clic sur le groupe ouvert les replie tous. Le groupe de la page où
+    vous êtes s'ouvre de lui-même, et se referme quand vous passez à une page d'un
+    autre groupe. Au premier lancement, seul \emph{Quotidien} est déplié. La
+    recherche dans la page (Ctrl+F) ne déplie pas un groupe replié. Sur une page qui
+    n'est pas une entrée du menu (la fiche d'une facture, la création d'une facture),
+    le menu montre le groupe que vous avez ouvert ou fermé à la main en dernier,
+    \emph{Quotidien} par défaut ; ce choix est mémorisé par le navigateur, mais
+    il cède la place au groupe de la page sur une page du menu.
+    \item \textbf{Zone centrale} : contenu de la section active.
+    \item \textbf{Barre supérieure} : le logo, sous lequel s'affiche le nom de la
+    comptabilité ouverte (tel qu'il est enregistré dans
+    \emph{Administration $\rightarrow$ Paramètres} ; le nom complet apparaît au
+    survol quand il est coupé), un champ de recherche (à venir) et le
+    \emph{menu utilisateur} (affiche votre rôle, dans la langue de l'interface ; déconnexion ; pour
+    l'Administrateur seul, bascule du mode Guidé/Expert de l'installation). Le titre de l'onglet du navigateur porte le même nom
+    (« Kesh --- \emph{nom} --- \emph{page} »), ce qui permet de distinguer deux
+    comptabilités ouvertes dans deux onglets. Corrigé dans \emph{Administration
+    $\rightarrow$ Paramètres}, le nom change aussitôt dans cet onglet, et dans les
+    autres à leur prochain chargement.
+\end{itemize}
+
+\paragraph{Les liens de compte et le bouton \emph{Retour}.} Sur une écriture, une facture ou un avoir, le
+compte d'une ligne ouvre le \textbf{grand livre} de ce compte, les lignes de la pièce surlignées (hors
+brouillon, qui n'a pas encore d'écriture). Le bouton
+\emph{Retour} du navigateur vous ramène à la page d'où vous êtes parti, avec les \textbf{filtres tenus dans son
+adresse} (liste des écritures, des factures, Rapports\ldots) et à la \textbf{même hauteur} de défilement~;
+\emph{Suivant} fait de même dans l'autre sens. Ce que \emph{Retour} ne rend pas~: un dialogue ouvert au moment
+du clic, ni un filtre qui n'est pas dans l'adresse, sauf les bascules des comptes bancaires
+(\S\ref{sec:comptes-bancaires}). La hauteur est bornée si la page a changé de longueur entre-temps, et une page qui se
+vide le temps de recharger ses données peut ne pas la retrouver. Un geste de votre part (molette, touche,
+clic) pendant le rechargement l'emporte~: la page reste où vous l'avez mise. Au grand livre, la ligne
+surlignée prime sur la hauteur mémorisée. Après un \textbf{rechargement} de la page, la hauteur est perdue.
+
+\paragraph{La bulle d'information d'un compte.} Dans les Rapports, une petite icône \textbf{«~i~»} suit le numéro
+de chaque compte (balance, compte de résultat, bilan, journaux, titre d'un compte du grand livre)~; elle suit aussi
+l'icône «~Grand livre~» des champs de compte (liste des écritures, postes ouverts, réglages de facturation et des
+devises, dépenses par compte analytique), et le compte d'une ligne dans le formulaire d'écriture, la fiche d'une
+écriture, le formulaire de facture et celui de facture fournisseur. Survolée, elle donne le \textbf{nom} du compte
+(à côté de l'icône «~Grand livre~» d'un champ, qui ne le connaît pas, un libellé général~: le nom se lit dans la
+bulle)~; un clic, ou \emph{Entrée} quand elle a le focus, ouvre sans quitter la page une bulle qui montre le nom du
+compte, son \textbf{solde d'ouverture} de l'exercice, son \textbf{solde à la date} du contexte --- fin de la période
+du rapport ou du filtre, date de la saisie ou de l'écriture, sinon le jour même ---, ses \textbf{cinq derniers
+mouvements} --- date, libellé, montant, chacun ouvrant son écriture --- et le lien \emph{Ouvrir le grand livre}.
+L'exercice est celui en cours à cette date~; les montants sont comptés du côté naturel du compte, comme au grand livre.
+Le solde de la bulle court depuis le début de l'exercice~: dans un rapport qui n'en couvre qu'une partie, celui d'un
+compte de produits ou de charges peut donc différer du chiffre de la ligne.
+La bulle montre les écritures du compte lui-même~: sur la ligne d'un compte miroir, qui n'en porte aucune, elle
+indique un solde nul. La bulle se ferme par \emph{Échap}, par un second clic sur la «~i~», ou par un clic à côté (le
+champ cliqué garde alors la main)~; au clavier, \emph{Tab} après son dernier lien la ferme et passe au champ qui suit
+la «~i~», \emph{Maj+Tab} avant son premier lien la ferme et revient à la «~i~». Dans une saisie, la «~i~» prend une
+place dans l'ordre de \emph{Tab}, juste après le champ du compte. Depuis une saisie, ses liens s'ouvrent dans un
+\textbf{nouvel onglet}~: ce que vous avez tapé reste. Ouvrir la bulle n'écrit rien au journal d'audit, contrairement
+au grand livre. Pendant le premier exercice tenu dans Kesh, l'écriture des soldes de départ, datée de son premier
+jour, compte comme un mouvement et le solde d'ouverture affiché est nul, comme au grand livre.
+
+\subsection{Choix de la langue}
+
+Kesh gère le français, l'allemand, l'italien et l'anglais pour les messages du
+système. L'interface s'affiche dans la \textbf{langue de l'installation}, que
+fixe l'administrateur (variable \texttt{KESH\_LANG}, français par défaut ; voir
+le manuel d'administration). Le tout premier écran de l'assistant d'onboarding,
+avant le choix du mode, ne règle pas cette langue : il règle celle des
+\textbf{documents}, c'est-à-dire des factures, de leur PDF et de leur e-mail
+d'envoi, de leurs rappels et des conditions de paiement, employée quand un
+contact n'a pas sa propre langue (la \emph{langue de l'instance} des chapitres
+sur les factures et les contacts). Le PDF d'un avoir et le courrier de
+réinitialisation du mot de passe suivent, eux, la langue de l'installation
+(\#859).
+
+\begin{keshnote}
+Un sélecteur permettant de changer la langue de l'interface depuis un menu est
+prévu pour une version ultérieure : dans la version actuelle, elle ne se change
+pas depuis l'application.
+\end{keshnote}
+
+\begin{keshwarning}
+\textbf{Les traductions allemande, italienne et anglaise n'ont pas été relues
+par des locuteurs natifs.} Depuis la version 0.11.0, les quatre catalogues
+portent rigoureusement les mêmes libellés, et des contrôles automatiques
+empêchent qu'un écran retombe silencieusement sur le français --- certains refus
+du serveur restent toutefois rédigés en français (\#710). Un glossaire fixe
+la terminologie comptable suisse (MWST, \emph{Geschäftsjahr}, \emph{aliquota})
+et des contrôles systématiques ont écarté les confusions de sens --- mais
+\textbf{rien ne garantit le naturel de la langue}. Si vous relevez une
+formulation maladroite ou fautive, signalez-la sur \keshWebsite.
+
+\emph{Avant la version 0.11.0}, une partie des écrans affichait du
+\textbf{français} aux installations réglées dans une autre langue --- non pas un
+message d'erreur, mais du français correct, sans qu'aucun avertissement ne le
+signale.
+\end{keshwarning}
+

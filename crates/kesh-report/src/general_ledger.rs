@@ -293,22 +293,22 @@ impl LedgerLine {
 
 /// Ligne brute, telle que la lit SQL.
 #[derive(Debug, sqlx::FromRow)]
-struct RawLine {
-    line_id: i64,
-    entry_id: i64,
-    entry_date: NaiveDate,
-    fiscal_year_id: i64,
-    fiscal_year_name: String,
-    entry_number: i64,
-    journal: String,
-    description: String,
-    debit: Decimal,
-    credit: Decimal,
-    lettering_key: Option<i64>,
+pub(crate) struct RawLine {
+    pub(crate) line_id: i64,
+    pub(crate) entry_id: i64,
+    pub(crate) entry_date: NaiveDate,
+    pub(crate) fiscal_year_id: i64,
+    pub(crate) fiscal_year_name: String,
+    pub(crate) entry_number: i64,
+    pub(crate) journal: String,
+    pub(crate) description: String,
+    pub(crate) debit: Decimal,
+    pub(crate) credit: Decimal,
+    pub(crate) lettering_key: Option<i64>,
     /// `NULL` pour une ligne en devise principale.
-    amount_currency: Option<Decimal>,
-    exchange_rate: Option<Decimal>,
-    rate_source: Option<String>,
+    pub(crate) amount_currency: Option<Decimal>,
+    pub(crate) exchange_rate: Option<Decimal>,
+    pub(crate) rate_source: Option<String>,
 }
 
 impl RawLine {
@@ -328,22 +328,22 @@ impl RawLine {
 }
 
 #[derive(Debug, sqlx::FromRow)]
-struct RawAccount {
-    account_id: i64,
-    number: String,
-    name: String,
-    account_type: AccountType,
-    active: bool,
+pub(crate) struct RawAccount {
+    pub(crate) account_id: i64,
+    pub(crate) number: String,
+    pub(crate) name: String,
+    pub(crate) account_type: AccountType,
+    pub(crate) active: bool,
     /// Devise du compte — elle gouverne l'affichage en devise de la section.
-    currency: Option<String>,
+    pub(crate) currency: Option<String>,
 }
 
 /// Un exercice, réduit à ce dont le grand livre a besoin : son identifiant — la
 /// clé sur laquelle [`Cumul`] pose ses ruptures — et son premier jour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Exercice {
-    id: i64,
-    start: NaiveDate,
+pub(crate) struct Exercice {
+    pub(crate) id: i64,
+    pub(crate) start: NaiveDate,
 }
 
 /// L'exercice qui contient `date`, s'il en existe un.
@@ -381,7 +381,7 @@ async fn fiscal_year_containing(
 /// qui reste en cours. Aucune écriture ne se date hors d'un exercice, si bien que
 /// ce choix ne change rien aux lignes ; il évite seulement de prendre pour
 /// « aucun exercice » une période qui déborde du dernier.
-async fn fiscal_year_current_at(
+pub(crate) async fn fiscal_year_current_at(
     pool: &MySqlPool,
     company_id: i64,
     date: NaiveDate,
@@ -412,7 +412,7 @@ async fn fiscal_year_current_at(
 /// ([`opening_from`]) appliquée à la paire en devise (Story 37-4, AC-1) ; elle
 /// vaut 0 pour un compte sans ligne en devise, et l'appelant ne la lit que pour
 /// une section en devise.
-async fn opening_balance(
+pub(crate) async fn opening_balance(
     pool: &MySqlPool,
     company_id: i64,
     account_id: i64,
@@ -466,7 +466,7 @@ async fn opening_balance(
 
 /// Comptes à rendre : ceux qui ont un mouvement sur la période **ou** un solde
 /// d'ouverture non nul. Un compte explicitement demandé est toujours rendu.
-async fn select_accounts(
+pub(crate) async fn select_accounts(
     pool: &MySqlPool,
     company_id: i64,
     account_ids: Option<&[i64]>,
@@ -500,9 +500,17 @@ async fn select_accounts(
     Ok(rows)
 }
 
+/// Les colonnes d'une ligne rendue ([`RawLine`]) : communes à [`fetch_lines`]
+/// et à [`fetch_last_lines`].
+const COLONNES_DES_LIGNES: &str =
+    "SELECT jel.id AS line_id, je.id AS entry_id, je.entry_date, je.fiscal_year_id,
+               fy.name AS fiscal_year_name,
+               je.entry_number, je.journal, je.description, jel.debit, jel.credit,
+               jel.lettering_key, jel.amount_currency, jel.exchange_rate, jel.rate_source";
+
 /// Les lignes d'un compte sur la période : `FROM` et `WHERE` communs à
-/// [`fetch_lines`] et à [`focus_rank`], liés dans l'ordre `account_id`,
-/// `company_id`, `from`, `to`.
+/// [`fetch_lines`], à [`fetch_last_lines`] et à [`focus_rank`], liés dans
+/// l'ordre `account_id`, `company_id`, `from`, `to`.
 const LIGNES_DU_COMPTE: &str = "FROM journal_entry_lines jel
         INNER JOIN journal_entries je ON je.id = jel.entry_id
         INNER JOIN fiscal_years fy ON fy.id = je.fiscal_year_id
@@ -511,10 +519,19 @@ const LIGNES_DU_COMPTE: &str = "FROM journal_entry_lines jel
 
 /// L'ordre des lignes d'un compte — **une seule définition** (Story 56-1,
 /// AC-S2) : [`fetch_lines`] l'emploie pour rendre les lignes, [`focus_rank`]
-/// pour compter le rang d'une écriture. Un rang compté dans un autre ordre que
-/// celui des lignes rendues décalerait la fenêtre.
+/// pour compter le rang d'une écriture, et [`fetch_last_lines`] le prend à
+/// rebours ([`ordre_inverse_des_lignes`]). Un rang compté dans un autre ordre
+/// que celui des lignes rendues décalerait la fenêtre.
 const ORDRE_DES_LIGNES: &str = "je.entry_date ASC, je.fiscal_year_id ASC, je.entry_number ASC,
                  jel.line_order ASC, jel.id ASC";
+
+/// [`ORDRE_DES_LIGNES`] à rebours : chaque `ASC` devient `DESC` (Story 74-6,
+/// D1). Dérivé, non recopié : une seule définition de l'ordre. Les cinq clés
+/// sont `NOT NULL` et la dernière (`jel.id`) est unique : l'ordre est total, et
+/// son inverse rend exactement les mêmes lignes, renversées.
+fn ordre_inverse_des_lignes() -> String {
+    ORDRE_DES_LIGNES.replace(" ASC", " DESC")
+}
 
 /// Lignes rendues **avant** l'écriture visée par
 /// [`LedgerOptions::focus_entry_id`] (Story 56-1, D11) : la moitié d'une page
@@ -553,7 +570,7 @@ async fn focus_rank(
 /// ⚠️ `fiscal_year_id` est trié **avant** `entry_number` : ce dernier repart à 1
 /// à chaque exercice. `jel.id` en dernier ressort rend l'ordre **totalement
 /// déterministe** — deux appels rendent la même chose, et c'est testé.
-async fn fetch_lines(
+pub(crate) async fn fetch_lines(
     pool: &MySqlPool,
     company_id: i64,
     account_id: i64,
@@ -563,10 +580,7 @@ async fn fetch_lines(
     limit: Option<i64>,
 ) -> Result<Vec<RawLine>, ReportError> {
     let sql = format!(
-        "SELECT jel.id AS line_id, je.id AS entry_id, je.entry_date, je.fiscal_year_id,
-               fy.name AS fiscal_year_name,
-               je.entry_number, je.journal, je.description, jel.debit, jel.credit,
-               jel.lettering_key, jel.amount_currency, jel.exchange_rate, jel.rate_source
+        "{COLONNES_DES_LIGNES}
         {LIGNES_DU_COMPTE}
         ORDER BY {ORDRE_DES_LIGNES}
         LIMIT ? OFFSET ?"
@@ -585,23 +599,56 @@ async fn fetch_lines(
         .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
 }
 
+/// Les `n` **dernières** lignes d'un compte sur la période, dans l'ordre des
+/// lignes, **du plus récent au plus ancien** (Story 74-6, D1).
+///
+/// Une requête, `ORDER BY` inverse et `LIMIT n` sans `OFFSET` : le tri est
+/// borné à `n` lignes au lieu de porter sur toute la période, et la liste ne
+/// dépend d'aucun décompte lu par une autre requête. Mêmes lignes que les `n`
+/// dernières de [`fetch_lines`], renversées.
+pub(crate) async fn fetch_last_lines(
+    pool: &MySqlPool,
+    company_id: i64,
+    account_id: i64,
+    period: &LedgerPeriod,
+    n: i64,
+) -> Result<Vec<RawLine>, ReportError> {
+    let sql = format!(
+        "{COLONNES_DES_LIGNES}
+        {LIGNES_DU_COMPTE}
+        ORDER BY {ordre}
+        LIMIT ?",
+        ordre = ordre_inverse_des_lignes()
+    );
+
+    sqlx::query_as::<_, RawLine>(&sql)
+        .bind(account_id)
+        .bind(company_id)
+        .bind(period.from)
+        .bind(period.to)
+        .bind(n)
+        .fetch_all(pool)
+        .await
+        .map_err(|e| ReportError::Db(kesh_db::errors::map_db_error(e)))
+}
+
 /// Totaux d'un compte sur **toute la période**.
-struct Totaux {
-    debit: Decimal,
-    credit: Decimal,
+pub(crate) struct Totaux {
+    pub(crate) debit: Decimal,
+    pub(crate) credit: Decimal,
     /// Nombre de lignes de la période, avant pagination.
-    count: i64,
+    pub(crate) count: i64,
     /// Débit et crédit des seules lignes de l'exercice en cours à la fin de la
     /// période — la clôture d'un compte de résultat quand la période a franchi
     /// une fin d'exercice (#778).
-    debit_exercice_final: Decimal,
-    credit_exercice_final: Decimal,
+    pub(crate) debit_exercice_final: Decimal,
+    pub(crate) credit_exercice_final: Decimal,
     /// Les mêmes quatre sommes en devise (règle de l'AC-1 de la 37-4) ; nulles
     /// pour un compte sans ligne en devise.
-    debit_fx: Decimal,
-    credit_fx: Decimal,
-    debit_fx_exercice_final: Decimal,
-    credit_fx_exercice_final: Decimal,
+    pub(crate) debit_fx: Decimal,
+    pub(crate) credit_fx: Decimal,
+    pub(crate) debit_fx_exercice_final: Decimal,
+    pub(crate) credit_fx_exercice_final: Decimal,
 }
 
 /// Totaux et compte de lignes sur **toute la période**.
@@ -613,7 +660,7 @@ struct Totaux {
 /// La somme de l'exercice final se lit sur `fiscal_year_id`, **la clé même** sur
 /// laquelle [`Cumul`] remet le solde à zéro : la clôture d'un compte de résultat
 /// et le dernier solde progressif ne peuvent donc pas diverger sur la borne.
-async fn fetch_totals(
+pub(crate) async fn fetch_totals(
     pool: &MySqlPool,
     company_id: i64,
     account_id: i64,
@@ -1090,6 +1137,40 @@ pub async fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Les clés d'un `ORDER BY` : `(colonne, sens)`, dans l'ordre.
+    fn cles(ordre: &str) -> Vec<(String, String)> {
+        ordre
+            .split(',')
+            .map(|c| {
+                let mut mots = c.split_whitespace();
+                let col = mots.next().unwrap().to_string();
+                let sens = mots.next().unwrap().to_string();
+                assert!(mots.next().is_none(), "clé illisible : {c}");
+                (col, sens)
+            })
+            .collect()
+    }
+
+    /// Story 74-6, AC-3 — l'ordre inverse est l'inverse : mêmes clés, dans le
+    /// même ordre, chacune passée de `ASC` à `DESC`. Mutation jouée : le
+    /// remplacement limité à la première clé (`replacen(…, 1)`) → rouge. Lu au
+    /// code, non joué : une clé `DESC` ajoutée à `ORDRE_DES_LIGNES` rougirait les
+    /// deux premières assertions.
+    #[test]
+    fn ordre_inverse_est_l_inverse() {
+        let croissant = cles(ORDRE_DES_LIGNES);
+        assert_eq!(croissant.len(), 5, "{croissant:?}");
+        assert!(croissant.iter().all(|(_, s)| s == "ASC"), "{croissant:?}");
+        let inverse = cles(&ordre_inverse_des_lignes());
+        assert_eq!(
+            inverse,
+            croissant
+                .iter()
+                .map(|(c, _)| (c.clone(), "DESC".to_string()))
+                .collect::<Vec<_>>()
+        );
+    }
 
     #[test]
     fn periode_inversee_est_refusee() {

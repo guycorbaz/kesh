@@ -123,6 +123,14 @@ export interface InvoiceResponse {
 	 */
 	amountSettled: string | null;
 	amountDue: string | null;
+	/**
+	 * Story 67-1b (#401) — les frais de rappel non encaissés (deux décimales,
+	 * `"0.00"` sans rappel), rendus par le **détail** de la facture seulement
+	 * (`GET /api/v1/invoices/{id}`) : absents des réponses des gestes. Cumul, par
+	 * niveau, des frais du dernier rappel non annulé, moins ce qui est encaissé.
+	 * Jamais recalculés côté client ; absents ou `null` valent zéro.
+	 */
+	unpaidReminderFees?: string | null;
 	version: number;
 	createdAt: string;
 	updatedAt: string;

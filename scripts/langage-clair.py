@@ -6,12 +6,17 @@ après sa réécriture. Il ne rend aucun verdict en CI : la version complète et
 avec sa liste fermée de chapitres, est celle de la story 77-1c. Les règles qu'il
 applique sont décrites dans `docs/manual/guide-de-redaction.md`.
 
-Lancement (bibliothèque standard seule) :
+Lancement (bibliothèque standard seule), sur le **fichier de chapitre** (story 77-0 : un
+chapitre vit dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex`) :
 
-    python3 -I scripts/langage-clair.py mesure    docs/manual/fr/user-manual.tex --label sec:facturation
-    python3 -I scripts/langage-clair.py mesure    docs/manual/fr/user-manual.tex --lignes 1722-2351
-    python3 -I scripts/langage-clair.py glossaire docs/manual/fr/user-manual.tex --label sec:facturation
-    python3 -I scripts/langage-clair.py structure docs/manual/fr/user-manual.tex --label sec:facturation
+    python3 -I scripts/langage-clair.py mesure    docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
+    python3 -I scripts/langage-clair.py mesure    docs/manual/fr/chapitres/utilisateur/facturation.tex --lignes A-B
+    python3 -I scripts/langage-clair.py glossaire docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
+    python3 -I scripts/langage-clair.py structure docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
+
+`--lignes A-B` compte dans le fichier de chapitre. Un fichier maître (`user-manual.tex`,
+`admin-manual.tex`) ne porte plus de texte : le script le refuse (code 2) en nommant le
+dossier des chapitres.
 
 Commandes :
 
@@ -19,7 +24,9 @@ Commandes :
   (25 mots en description, 20 dans une étape `keshetapes`), paragraphes de plus de
   cinq phrases. `--detail` liste chaque dépassement avec sa ligne.
 - `glossaire` : les termes à éviter du glossaire (`\\keshterme{terme}{définition}{à éviter}`,
-  annexe `sec:glossaire-comptable`) trouvés dans le chapitre.
+  annexe `sec:glossaire-comptable`) trouvés dans le chapitre. Le glossaire se lit dans
+  l'annexe du manuel utilisateur, `--glossaire`, par défaut
+  `<dossier parent du dossier du fichier mesuré>/utilisateur/annexes.tex`.
 - `structure` : chaque `\\subsection` porte `\\keshconcept`, `\\keshmiseenoeuvre` et
   `\\keshregles`, dans cet ordre, une fois chacun ; ni `\\subsubsection` ni `\\paragraph` ;
   aucune `\\keshscreenshot` hors de la partie « mise en œuvre ». Compte aussi les
@@ -37,6 +44,7 @@ Code de sortie : 0 si aucun écart, 1 sinon, 2 sur une erreur d'emploi.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import statistics
 import sys
@@ -105,8 +113,19 @@ def bornes_label(lignes: list[str], label: str) -> tuple[int, int]:
     return debut, fin
 
 
+def refuser_maitre(chemin: str, lignes: list[str]) -> None:
+    """Un fichier maître coupé en chapitres ne porte pas de texte : code 2, avec le dossier
+    des chapitres, au lieu de ne rien mesurer."""
+    if any(re.match(r"\\input\{chapitres/", l) for l in lignes):
+        dossier = os.path.join(os.path.dirname(chemin) or ".", "chapitres")
+        print(f"{chemin} est un fichier maître : le texte vit dans les fichiers de chapitre "
+              f"de {dossier}/<manuel>/ ; mesurer le fichier du chapitre", file=sys.stderr)
+        raise SystemExit(2)
+
+
 def extraire(args: argparse.Namespace) -> tuple[list[str], int]:
     lignes = lire_lignes(args.fichier)
+    refuser_maitre(args.fichier, lignes)
     if args.lignes:
         a, b = (int(x) for x in args.lignes.split("-"))
         return lignes[a - 1:b], a
@@ -330,8 +349,20 @@ def entrees_glossaire(lignes: list[str]) -> list[tuple[str, list[str]]]:
     return res
 
 
+def chemin_glossaire(args: argparse.Namespace) -> str:
+    """`--glossaire`, ou l'annexe du manuel utilisateur voisine du chapitre mesuré :
+    `<dossier parent du dossier du fichier>/utilisateur/annexes.tex` (le glossaire n'est
+    jamais dans l'annexe de l'administration)."""
+    if args.glossaire:
+        return args.glossaire
+    parent = os.path.dirname(os.path.dirname(os.path.abspath(args.fichier)))
+    return os.path.join(parent, "utilisateur", "annexes.tex")
+
+
 def cmd_glossaire(args: argparse.Namespace) -> int:
-    toutes = lire_lignes(args.fichier)
+    lignes_fichier = lire_lignes(args.fichier)
+    refuser_maitre(args.fichier, lignes_fichier)
+    toutes = lire_lignes(chemin_glossaire(args))
     entrees = entrees_glossaire(toutes)
     lignes, premiere = extraire(args)
     trouves = 0
@@ -393,6 +424,8 @@ def main() -> int:
     g.add_argument("--label", default="sec:facturation", help="étiquette du chapitre")
     g.add_argument("--lignes", help="bornes A-B (incluses), pour un chapitre sans étiquette")
     p.add_argument("--detail", action="store_true", help="liste chaque dépassement")
+    p.add_argument("--glossaire", help="fichier qui porte sec:glossaire-comptable (défaut : "
+                   "<dossier parent>/utilisateur/annexes.tex)")
     args = p.parse_args()
     return {"mesure": cmd_mesure, "glossaire": cmd_glossaire, "structure": cmd_structure}[args.commande](args)
 

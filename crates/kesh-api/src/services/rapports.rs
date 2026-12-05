@@ -32,12 +32,13 @@ use kesh_report::groupes::{
 use kesh_report::presentation::{present_balance_sheet, present_income_statement};
 use kesh_report::project_report::{ProjectPeriodMode, resolve_scope};
 use kesh_report::{
-    AgedReceivables, BalanceSheet, GeneralLedger, HomepageSummary, IncomeStatement, JournalReport,
-    LedgerOptions, LedgerPeriod, MAX_LEDGER_LIMIT, ProjectExpensesReport, ProjectReportScope,
-    ProjectReturnReport, ReportPeriod, TrialBalance, VatReport, generate_aged_receivables,
-    generate_balance_sheet, generate_general_ledger, generate_homepage_summary,
-    generate_income_statement, generate_journal_report, generate_project_expenses,
-    generate_project_return, generate_trial_balance, generate_vat_report,
+    AccountSummary, AgedReceivables, BalanceSheet, GeneralLedger, HomepageSummary, IncomeStatement,
+    JournalReport, LedgerOptions, LedgerPeriod, MAX_LEDGER_LIMIT, ProjectExpensesReport,
+    ProjectReportScope, ProjectReturnReport, ReportPeriod, TrialBalance, VatReport,
+    generate_account_summary, generate_aged_receivables, generate_balance_sheet,
+    generate_general_ledger, generate_homepage_summary, generate_income_statement,
+    generate_journal_report, generate_project_expenses, generate_project_return,
+    generate_trial_balance, generate_vat_report,
 };
 
 use crate::errors::AppError;
@@ -1127,6 +1128,36 @@ pub async fn synthese_accueil(
     acces.exiger(EXIGENCE_SYNTHESE_ACCUEIL)?;
     let today = lecture.aujourd_hui();
     Ok(generate_homepage_summary(lecture.pool(), acces.company_id(), today).await?)
+}
+
+/// Exigence de [`resume_compte`] : tous rôles (les droits des rapports) ;
+/// jamais servie au MCP (Story 74-4a, D6 : ouvrir un outil est une décision à
+/// part, comme pour la synthèse de l'accueil).
+pub const EXIGENCE_RESUME_COMPTE: Exigence = Exigence {
+    role_api: Role::Consultation,
+    portee_mcp: None,
+};
+
+/// Le résumé d'un compte à une date, pour la bulle d'information « i » (Story
+/// 74-4a) : nom, solde d'ouverture de l'exercice en cours à la date, solde à la
+/// date, cinq derniers mouvements ([`kesh_report::account_summary`]).
+///
+/// Une lecture **sans trace**, qui rend directement (règle R5), sur le
+/// précédent de [`synthese_accueil`] : une bulle s'ouvre d'un clic, une trace
+/// par bulle noierait le journal ; le grand livre qu'elle ouvre trace, lui. Sans
+/// `date`, la date du jour à Zurich (horloge de la `Lecture`). Compte inconnu ou
+/// d'une autre société : `404`.
+pub async fn resume_compte(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    account_id: i64,
+    date: Option<NaiveDate>,
+) -> Result<AccountSummary, AppError> {
+    acces.exiger(EXIGENCE_RESUME_COMPTE)?;
+    let date = date.unwrap_or_else(|| lecture.aujourd_hui());
+    generate_account_summary(lecture.pool(), acces.company_id(), account_id, date)
+        .await?
+        .ok_or(AppError::Database(kesh_db::errors::DbError::NotFound))
 }
 
 // ===========================================================================

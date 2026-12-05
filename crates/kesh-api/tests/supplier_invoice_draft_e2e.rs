@@ -2086,3 +2086,160 @@ async fn unvalidate_by_a_session_stays_attributed_to_the_user(pool: MySqlPool) {
         toutes_par(&traces, "user", None, createur, numero);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Story 76-5 (#826) — un taux de TVA à plus de deux décimales est refusé
+// ---------------------------------------------------------------------------
+
+const REFUS_TAUX: &str = "Ligne 1 : le taux de TVA doit avoir au plus 2 décimales";
+
+async fn nb_factures(pool: &MySqlPool, company_id: i64) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM supplier_invoices WHERE company_id = ?")
+        .bind(company_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Le corps de [`corps`] avec un taux de TVA donné (chaîne).
+fn corps_taux(c: &Ctx, numero: &str, taux: &str) -> Value {
+    let mut b = corps(c, numero, "10.00");
+    b["lines"][0]["vatRate"] = json!(taux);
+    b
+}
+
+fn assert_refus_taux(s: u16, e: &Value) {
+    assert_eq!((s, code(e)), (400, "VALIDATION_ERROR"), "{e}");
+    assert_eq!(e["error"]["message"], REFUS_TAUX, "{e}");
+}
+
+/// AC1, AC2, AC3 — `POST` : `8.125` refusé, rien d'écrit ; `8.1`, `8.10`,
+/// `8.100` (zéros de fin) et `0` passent ; le taux fautif ne passe qu'après le
+/// prix fautif.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_post(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let avant = nb_factures(&pool, c.seeded.company_id).await;
+    let (s, e) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_taux(&c, "FF-T1", "8.125"),
+    )
+    .await;
+    assert_refus_taux(s, &e);
+    assert_eq!(nb_factures(&pool, c.seeded.company_id).await, avant);
+
+    for (i, taux) in ["8.1", "8.10", "8.100", "0"].into_iter().enumerate() {
+        let (s, b) = post(
+            &c,
+            "/api/v1/supplier-invoices",
+            corps_taux(&c, &format!("FF-T2-{i}"), taux),
+        )
+        .await;
+        assert_eq!(s, 201, "{taux} : {b}");
+    }
+    let (s, b) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_taux(&c, "FF-T3", "8.100"),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let stocke: Decimal = sqlx::query_scalar(
+        "SELECT vat_rate FROM supplier_invoice_lines WHERE supplier_invoice_id = ?",
+    )
+    .bind(b["id"].as_i64().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stocke, dec!(8.10));
+
+    // AC3 : le prix fautif et le taux fautif -> le refus du prix.
+    let mut double = corps_taux(&c, "FF-T4", "8.125");
+    double["lines"][0]["unitPrice"] = json!("1.23456");
+    let (s, e) = post(&c, "/api/v1/supplier-invoices", double).await;
+    assert_eq!((s, code(&e)), (400, "VALIDATION_ERROR"), "{e}");
+    assert_eq!(
+        e["error"]["message"], "Ligne 1 : le prix unitaire doit avoir au plus 4 décimales",
+        "{e}"
+    );
+}
+
+/// AC2 — `PUT` d'un brouillon : refusé, brouillon intact ; non-régression
+/// (AC5) : `8.13`, puis `8.1300`, passent et restent stockés à `8.13`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_put(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let (s, b) = post(
+        &c,
+        "/api/v1/supplier-invoices",
+        corps_taux(&c, "FF-T5", "8.13"),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let id = b["id"].as_i64().unwrap();
+    let chemin = format!("/api/v1/supplier-invoices/{id}");
+    let (s, lu) = envoyer(&c, reqwest::Method::GET, &chemin, &c.admin, None).await;
+    assert_eq!(s, 200, "{lu}");
+    assert_eq!(montant(&lu["lines"][0]["vatRate"]), dec!(8.13));
+
+    let mut version = lu["version"].clone();
+    for taux in ["8.13", "8.1300"] {
+        let mut nouveau = corps_taux(&c, "FF-T5", taux);
+        nouveau["version"] = version.clone();
+        let (s, p) = envoyer(&c, reqwest::Method::PUT, &chemin, &c.admin, Some(nouveau)).await;
+        assert_eq!(s, 200, "{taux} : {p}");
+        assert_eq!(montant(&p["lines"][0]["vatRate"]), dec!(8.13), "{taux}");
+        version = p["version"].clone();
+    }
+
+    let mut faux = corps_taux(&c, "FF-T5", "8.125");
+    faux["version"] = version.clone();
+    let (s, e) = envoyer(&c, reqwest::Method::PUT, &chemin, &c.admin, Some(faux)).await;
+    assert_refus_taux(s, &e);
+    let (_, relu) = envoyer(&c, reqwest::Method::GET, &chemin, &c.admin, None).await;
+    assert_eq!(relu["version"], version, "rien d'écrit : {relu}");
+    assert_eq!(montant(&relu["lines"][0]["vatRate"]), dec!(8.13));
+}
+
+/// AC2 — la complétion d'un document importé, puis le `PUT` du brouillon qui
+/// en est né (même conversion commune).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_vat_rate_with_more_than_two_decimals_is_refused_on_completion(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let doc = document(&pool, c.seeded.company_id, "taux1", None).await;
+    let avant = nb_factures(&pool, c.seeded.company_id).await;
+    let chemin_doc = format!("/api/v1/imported-supplier-invoices/{doc}/complete");
+    let (s, e) = post(&c, &chemin_doc, corps_taux(&c, "FF-T6", "8.125")).await;
+    assert_refus_taux(s, &e);
+    assert_eq!(nb_factures(&pool, c.seeded.company_id).await, avant);
+
+    let (s, b) = post(&c, &chemin_doc, corps_taux(&c, "FF-T6", "8.1")).await;
+    assert_eq!(s, 200, "{b}");
+    let chemin = format!("/api/v1/supplier-invoices/{}", b["id"]);
+    let mut faux = corps_taux(&c, "FF-T6", "8.125");
+    faux["version"] = b["version"].clone();
+    let (s, e) = envoyer(&c, reqwest::Method::PUT, &chemin, &c.admin, Some(faux)).await;
+    assert_refus_taux(s, &e);
+}
+
+/// Un `vatRate` en **nombre** JSON n'atteint pas le contrôle : l'extracteur le
+/// refuse en `422` (`serde-str`), rien n'est écrit. Fige le comportement actuel.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_json_number_vat_rate_is_refused_by_the_extractor(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let avant = nb_factures(&pool, c.seeded.company_id).await;
+    let mut b = corps(&c, "FF-T7", "10.00");
+    b["lines"][0]["vatRate"] = json!(8.125);
+    let resp = c
+        .app
+        .client
+        .post(c.app.url("/api/v1/supplier-invoices"))
+        .bearer_auth(&c.admin)
+        .json(&b)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status().as_u16(), 422);
+    assert_eq!(nb_factures(&pool, c.seeded.company_id).await, avant);
+}

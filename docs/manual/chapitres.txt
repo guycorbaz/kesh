@@ -1,0 +1,56 @@
+# Liste fermée des chapitres des manuels français (story 77-0, #1507).
+#
+# Une ligne `<manuel>/<nom>` par chapitre, dans l'ordre des lignes `\input` du fichier
+# maître ; `<manuel>` vaut `utilisateur` (docs/manual/fr/user-manual.tex) ou
+# `administration` (docs/manual/fr/admin-manual.tex), et le chapitre vit dans
+# `docs/manual/fr/chapitres/<manuel>/<nom>.tex`. Lignes vides et lignes `#` ignorées.
+#
+# Source unique : lue par scripts/manuel-decoupe.py, la garde G29 et `manuels_fr()`
+# (crates/kesh-api/tests/textes_coherents.rs), le test G1 de
+# crates/kesh-db/src/repositories/vat_rates.rs et le corpus de
+# crates/kesh-api/tests/configuration_transmise.rs.
+#
+# Nouveau chapitre : ajouter sa ligne ici, son fichier et sa ligne `\input` dans la même
+# story. Le nom ne suit pas le titre : un titre réécrit garde son fichier.
+
+utilisateur/bienvenue-dans-kesh
+utilisateur/premiers-pas
+utilisateur/onboarding
+utilisateur/tableau-de-bord
+utilisateur/gestion-de-votre-compte
+utilisateur/plan-comptable
+utilisateur/ecritures-comptables
+utilisateur/exercices-comptables
+utilisateur/comptabilite-multi-devises
+utilisateur/carnet-d-adresses
+utilisateur/facturation
+utilisateur/factures-fournisseurs-et-paiements
+utilisateur/comptes-bancaires
+utilisateur/import-bancaire
+utilisateur/reconciliation-bancaire
+utilisateur/lettrage-et-postes-ouverts
+utilisateur/rapports-comptables
+utilisateur/comptabilite-analytique
+utilisateur/exports-de-souverainete
+utilisateur/isolation-des-donnees-par-societe
+utilisateur/tracabilite-journal-d-audit
+utilisateur/l-agent-ia-et-le-serveur-mcp
+utilisateur/faq-et-depannage-utilisateur
+utilisateur/conseils-d-utilisation-au-quotidien
+utilisateur/annexes
+
+administration/a-propos-de-ce-manuel
+administration/presentation-de-kesh
+administration/prerequis-systeme
+administration/installation
+administration/configuration
+administration/premier-demarrage
+administration/sauvegarde-et-restauration
+administration/mise-a-jour-de-kesh
+administration/securite
+administration/le-serveur-mcp
+administration/monitoring-et-logs
+administration/conformite-legale-suisse
+administration/depannage
+administration/maintenance
+administration/annexes

@@ -1,7 +1,8 @@
 // Story 46-2 — état, transitions et mémoire de la vue groupée (AC-2, AC-3, AC-5, AC-10).
 
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	closeAll,
@@ -222,7 +223,13 @@ describe("règle d'ouverture par le niveau, table partagée avec le Rust (46-7, 
 	// `openByLevel` n'est pas exporté, on l'éprouve par `toggleGroup` (listes vides au départ).
 	const table = JSON.parse(
 		readFileSync(
-			resolve(process.cwd(), '../crates/kesh-report/tests/fixtures/ouverture_par_niveau.json'),
+			// Story 74-5 (#1645) — résolu depuis ce fichier, non depuis le répertoire courant : juste aussi lancé
+			// depuis la racine du dépôt (forme de `company-conflict.test.ts`, le `URL` de jsdom n'étant pas reçu
+			// par `readFileSync`).
+			resolve(
+				dirname(fileURLToPath(import.meta.url)),
+				'../../../../../crates/kesh-report/tests/fixtures/ouverture_par_niveau.json',
+			),
 			'utf8',
 		),
 	) as { cas: { niveau: number | 'all'; profondeur: number; ouvert: boolean }[] };

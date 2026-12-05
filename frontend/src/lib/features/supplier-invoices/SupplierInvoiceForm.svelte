@@ -43,6 +43,7 @@
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { notifySuccess, notifyError, notifyWarning } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
@@ -1184,16 +1185,30 @@
 						<option value={r.rate}>{r.rate}%</option>
 					{/each}
 				</select>
-				<select
-					class="col-span-2 rounded border px-2 py-1 text-sm"
-					data-testid="supplier-invoice-line-account"
-					bind:value={line.expenseAccountId}
-				>
-					<option value={0}>{i18nMsg('supplier-invoices-line-account', 'Compte')}</option>
-					{#each withoutForeignCurrency(expenseAccounts) as a (a.id)}
-						<option value={a.id}>{a.number} {a.name}</option>
-					{/each}
-				</select>
+				<!-- Story 74-4b (D4 bis) — la bulle « i » du compte de charge choisi, liens en nouvel onglet. -->
+				<div class="col-span-2 flex items-center gap-1">
+					<select
+						class="min-w-0 flex-1 rounded border px-2 py-1 text-sm"
+						data-testid="supplier-invoice-line-account"
+						bind:value={line.expenseAccountId}
+					>
+						<option value={0}>{i18nMsg('supplier-invoices-line-account', 'Compte')}</option>
+						{#each withoutForeignCurrency(expenseAccounts) as a (a.id)}
+							<option value={a.id}>{a.number} {a.name}</option>
+						{/each}
+					</select>
+					{#if line.expenseAccountId}
+						{@const acc = expenseAccounts.find((a) => a.id === line.expenseAccountId)}
+						<AccountInfo
+							accountId={line.expenseAccountId}
+							number={acc?.number}
+							name={acc?.name}
+							date={fInvoiceDate}
+							newTab
+							testId="supplier-invoice-line-account-info-{idx}"
+						/>
+					{/if}
+				</div>
 				<button
 					type="button"
 					class="col-span-1 text-destructive"

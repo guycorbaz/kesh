@@ -195,10 +195,13 @@ pub struct ReminderAmounts {
     /// Reste dû **arrondi au centime** (`MidpointAwayFromZero`), strictement
     /// positif — le montant de la QR.
     pub amount_due: Decimal,
-    /// Frais cumulés : ceux des niveaux déjà émis (dédupliqués, hors niveau
-    /// courant) plus ceux du niveau envoyé. ⛔ Jamais dans la QR : ils ne sont pas
-    /// comptabilisés (#401), un virement qui les inclurait serait refusé.
+    /// Les frais **non encaissés** après l'envoi (Story 67-1a, D10, D28) : ceux du
+    /// dernier rappel non annulé de chaque autre niveau, plus ceux de ce rappel (qui
+    /// devient le dernier de son niveau), moins la part déjà encaissée. La QR porte
+    /// `amount_due + fees` : un virement de ce montant est proposé et encaissé.
     pub fees: Decimal,
+    /// Le niveau du rappel (message libre de la QR, D17).
+    pub level_number: i16,
 }
 
 /// Arrondit un reste dû brut au centime et refuse ce qui ne se réclame pas
@@ -239,11 +242,15 @@ pub async fn reminder_amounts(
         .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
     let raw_due = invoice_settlements::amount_due(&mut *tx, invoice_id).await?;
     let amount_settled = invoice_settlements::amount_settled(&mut *tx, invoice_id).await?;
-    let other_fees = invoice_reminders::sum_fees_deduped_excluding(
+    // Story 67-1a (D10, D28) : la fonction commune des frais non encaissés, telle
+    // qu'elle sera après l'enregistrement de ce rappel — la QR émise vaut alors
+    // `A + unpaid_fees` lu ensuite, réémission à frais réduits comprise.
+    let fees = invoice_reminders::unpaid_fees_if_sent(
         &mut *tx,
         company_id,
         invoice_id,
         level_number,
+        level_fee,
     )
     .await?;
     // Lecture seule : rien à valider, la transaction ne sert qu'à l'instantané.
@@ -254,7 +261,8 @@ pub async fn reminder_amounts(
     Ok(ReminderAmounts {
         amount_settled,
         amount_due,
-        fees: other_fees + level_fee,
+        fees,
+        level_number,
     })
 }
 
@@ -317,7 +325,10 @@ pub async fn render_document(
     // Story 31-5 (#504) — le préfixe de la communication de la QR, dans la
     // langue du document (`locale`, celle du reste du PDF). Clé sans variable :
     // aucune marque d'isolation Fluent n'entre dans la QR.
-    let qr_message_prefix = i18n.format(&locale, "invoice-qr-message-prefix", None);
+    // Story 67-1a (D17) : un rappel porte « Rappel N de la facture », suivi du
+    // numéro ; les marques d'isolation de Fluent autour de N sont retirées (elles
+    // entreraient dans la QR).
+    let qr_message_prefix = qr_message_prefix_for(i18n, &locale, &document);
     let (qr_data, pdf_data) = build_qrbill_inputs(
         &invoice,
         &lines,
@@ -342,6 +353,43 @@ pub async fn render_document(
         filename_base,
         invoice_version: invoice.version,
     })
+}
+
+/// Le préfixe du message libre de la QR, dans la langue du document : « Facture »
+/// pour la facture (Story 31-5, #504), « Rappel N de la facture » pour un rappel
+/// (Story 67-1a, D17). Les marques d'isolation que Fluent pose autour de N sont
+/// retirées : elles entreraient dans la QR.
+fn qr_message_prefix_for(
+    i18n: &kesh_i18n::I18nBundle,
+    locale: &Locale,
+    document: &PdfDocument,
+) -> String {
+    match document {
+        PdfDocument::Invoice => i18n.format(locale, "invoice-qr-message-prefix", None),
+        PdfDocument::Reminder(a) => {
+            let mut args = kesh_i18n::FluentArgs::new();
+            args.set("level", a.level_number);
+            i18n.format(locale, "reminder-qr-message-prefix", Some(&args))
+                .replace(['\u{2068}', '\u{2069}'], "")
+        }
+    }
+}
+
+/// Longueur maximale du message libre d'une QR-facture (SIX 2.2, `USTRD_MAX`).
+const QR_MESSAGE_MAX_CHARS: usize = 140;
+
+/// Le message libre de la QR : « `<préfixe> <numéro>` », borné à 140 caractères
+/// **sans jamais couper le numéro** (Story 67-1a, D17) : c'est le préfixe qui se
+/// raccourcit — le rapprochement lit le numéro par contenance. Un numéro qui
+/// dépasserait seul la borne est gardé en entier jusqu'à elle.
+fn qr_unstructured_message(prefix: &str, number: &str) -> String {
+    let number_len = number.chars().count();
+    if number_len >= QR_MESSAGE_MAX_CHARS {
+        return number.chars().take(QR_MESSAGE_MAX_CHARS).collect();
+    }
+    let room = QR_MESSAGE_MAX_CHARS - number_len - 1;
+    let head: String = prefix.chars().take(room).collect();
+    format!("{} {number}", head.trim_end())
 }
 
 /// Convertit les entités DB en `QrBillData` + `InvoicePdfData`.
@@ -424,26 +472,25 @@ fn build_qrbill_inputs(
         invoice.rounding_amount,
     );
 
-    // Story 25-4-b2 (#416, AC 7) : la QR d'un rappel porte le RESTE DÛ — la même
-    // valeur, déjà arrondie, que le texte et le bloc imprimé. ⛔ La référence et
-    // le message ci-dessous ne dépendent PAS du document : c'est ce que lit le
-    // rapprochement. Le message dépend en revanche de la LANGUE (Story 31-5,
-    // #504) : `qr_message_prefix` est résolu dans la langue du document, si bien
-    // qu'une facture et son rappel rendus dans la même langue portent le même
-    // message ; le rapprochement lit la contenance du numéro, non le préfixe.
-    // Story 32-1a (#716, B1) — « rendus dans la même langue » n'est pas toujours
-    // le cas : une facture dont le PDF a été FIGÉ (avant la 0.15.0, ou dans une
-    // langue que le contact a quittée depuis) garde le préfixe de ce PDF, tandis
-    // que son rappel, produit à chaque envoi, porte celui de la langue courante
-    // du client. Les deux QR diffèrent alors par le préfixe ; le rapprochement
-    // n'en est pas touché, puisqu'il lit la contenance du numéro.
+    // Story 25-4-b2 (#416, AC 7) : la QR d'un rappel porte les montants du texte et
+    // du bloc imprimé. ⛔ La référence ci-dessous ne dépend PAS du document : c'est
+    // ce que lit le rapprochement. Le message dépend du document (Story 67-1a, D17 :
+    // « Rappel N de la facture X ») et de la LANGUE (Story 31-5, #504) ; le
+    // rapprochement lit la contenance du numéro, non le préfixe — limite assumée
+    // (L-P1-2) : avec des numéros courts, « Rappel 1 de la facture 12 » contient
+    // aussi « 1 » ; le montant exact et le `LIMIT` bornent le dégât (une
+    // proposition, jamais une création).
+    // Story 67-1a (D10) : la QR d'un rappel porte le reste dû PLUS les frais non
+    // encaissés — le paiement exact `R + frais` est proposé et encaissé (l'excédent
+    // au produit des frais). Même référence que la facture ; le message, lui, dit
+    // « Rappel N de la facture X » (D17).
     let (qr_amount, reminder) = match document {
         PdfDocument::Invoice => (total_ttc, None),
         PdfDocument::Reminder(a) => {
             // Défense : `reminder_amounts` ne produit jamais un reste ≤ 0.
             let due = reminder_amount_due(a.amount_due)?;
             (
-                due,
+                due + a.fees,
                 Some(ReminderPdf {
                     amount_settled: a.amount_settled,
                     amount_due: due,
@@ -460,11 +507,10 @@ fn build_qrbill_inputs(
         amount: Some(qr_amount),
         currency: Currency::Chf,
         reference,
-        unstructured_message: invoice.invoice_number.as_ref().map(|n| {
-            let msg = format!("{qr_message_prefix} {n}");
-            // SIX 2.2: unstructured_message max 140 chars (USTRD_MAX).
-            msg.chars().take(140).collect::<String>()
-        }),
+        unstructured_message: invoice
+            .invoice_number
+            .as_ref()
+            .map(|n| qr_unstructured_message(qr_message_prefix, n)),
         billing_information: None,
     };
 
@@ -1411,6 +1457,7 @@ mod tests {
                 amount_settled: dec!(0),
                 amount_due: dec!(100.00),
                 fees: dec!(0),
+                level_number: 1,
             }),
         ] {
             let (_qr, data) = build_qrbill_inputs(
@@ -1639,19 +1686,35 @@ mod tests {
         );
     }
 
-    /// AC 7 — ⛔ la QR du rappel d'une facture réglée en partie porte le RESTE
-    /// DÛ ; la référence (QRR ou aucune) et le message sont ceux de la facture,
-    /// à l'identique — c'est ce que lit le rapprochement. Les frais n'y sont pas.
+    /// AC 7 (25-4-b2), Story 67-1a (AC 10, 11 ; D10, D17) — la QR du rappel d'une
+    /// facture réglée en partie porte le RESTE DÛ PLUS LES FRAIS NON ENCAISSÉS ;
+    /// la référence (QRR ou aucune) est celle de la facture, à l'identique — c'est
+    /// ce que lit le rapprochement ; le message, lui, dit « Rappel N de la facture
+    /// X », non plus « Facture X ». Note (L-P1-2) : le rapprochement lit le numéro
+    /// par contenance ; « Rappel 1 de la facture 12 » contient aussi « 1 », limite
+    /// assumée (le montant exact et le `LIMIT` bornent le dégât).
     #[test]
     fn reminder_qr_carries_the_amount_due_and_keeps_the_reference() {
         let amounts = ReminderAmounts {
             amount_settled: dec!(900.00),
             amount_due: dec!(181.00),
             fees: dec!(20.00),
+            level_number: 2,
         };
         for bank in [primary_bank(), qr_bank()] {
             let (facture_qr, facture_pdf) = inputs(&bank, PdfDocument::Invoice);
-            let (rappel_qr, rappel_pdf) = inputs(&bank, PdfDocument::Reminder(amounts));
+            let (rappel_qr, rappel_pdf) = build_qrbill_inputs(
+                &invoice(),
+                &lines_1081(),
+                &contact_with_structured_address(),
+                &company_with_contact_details(),
+                &bank,
+                "CH",
+                "CH",
+                PdfDocument::Reminder(amounts),
+                "Rappel 2 de la facture",
+            )
+            .expect("montage exploitable");
 
             assert_eq!(
                 facture_qr.amount,
@@ -1660,16 +1723,21 @@ mod tests {
             );
             assert_eq!(
                 rappel_qr.amount,
-                Some(dec!(181.00)),
-                "le rappel au reste, sans frais"
+                Some(dec!(201.00)),
+                "le rappel au reste plus les frais non encaissés"
             );
             assert_eq!(
                 rappel_qr.reference, facture_qr.reference,
                 "référence identique"
             );
             assert_eq!(
+                rappel_qr.unstructured_message.as_deref(),
+                Some("Rappel 2 de la facture F-2026-0001"),
+                "message du rappel"
+            );
+            assert_ne!(
                 rappel_qr.unstructured_message, facture_qr.unstructured_message,
-                "message identique"
+                "message différent de celui de la facture"
             );
             assert!(
                 facture_pdf.reminder.is_none(),
@@ -1710,6 +1778,7 @@ mod tests {
             amount_settled: dec!(1081.00),
             amount_due: dec!(0.00),
             fees: dec!(0),
+            level_number: 1,
         };
         assert!(matches!(
             build_qrbill_inputs(
@@ -2170,6 +2239,56 @@ mod tests {
     /// elle manque partout, et se replie sur le français si elle manque à une seule
     /// langue : les deux cas laisseraient une QR lisible mais fausse. Aucun repli
     /// Rust n'existe (C-32-1-3) : c'est ce test qui tient la clé.
+    #[test]
+    fn s671_reminder_qr_message_names_the_level_in_all_four_locales() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kesh-i18n/locales");
+        let bundle = kesh_i18n::I18nBundle::load(&dir).unwrap();
+        let rappel = PdfDocument::Reminder(ReminderAmounts {
+            amount_settled: dec!(0),
+            amount_due: dec!(100.00),
+            fees: dec!(20.00),
+            level_number: 3,
+        });
+        let attendus = [
+            (Locale::FrCh, "Rappel 3 de la facture"),
+            (Locale::DeCh, "Mahnung 3 zur Rechnung"),
+            (Locale::ItCh, "Sollecito 3 della fattura"),
+            (Locale::EnCh, "Reminder 3 for invoice"),
+        ];
+        for (locale, attendu) in attendus {
+            let prefixe = qr_message_prefix_for(&bundle, &locale, &rappel);
+            assert_eq!(prefixe, attendu, "{locale:?}");
+            assert!(
+                !prefixe.contains(['\u{2068}', '\u{2069}']),
+                "aucune marque d'isolation dans la QR"
+            );
+        }
+        assert_eq!(
+            qr_message_prefix_for(&bundle, &Locale::FrCh, &PdfDocument::Invoice),
+            "Facture"
+        );
+    }
+
+    /// Story 67-1a (D17) — 140 caractères au plus, sans jamais couper le numéro :
+    /// c'est le préfixe qui se raccourcit.
+    #[test]
+    fn s671_the_qr_message_never_cuts_the_number() {
+        let numero = "N".repeat(130);
+        let msg = qr_unstructured_message("Rappel 3 de la facture", &numero);
+        // « Rappel 3 » (la coupe tombe sur l'espace, retiré) + espace + numéro.
+        assert_eq!(msg, format!("Rappel 3 {numero}"));
+        assert!(msg.chars().count() <= 140);
+        assert_eq!(
+            qr_unstructured_message("Rappel 3 de la facture", "F-1"),
+            "Rappel 3 de la facture F-1"
+        );
+        let enorme = "9".repeat(150);
+        assert_eq!(
+            qr_unstructured_message("Rappel", &enorme).chars().count(),
+            140
+        );
+    }
+
     #[test]
     fn qr_message_prefix_is_translated_in_all_four_locales() {
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kesh-i18n/locales");

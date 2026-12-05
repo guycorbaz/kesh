@@ -117,6 +117,9 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "bank_profiles",     // Story 8-2 — enfant de companies (CASCADE).
     "reconciliation_rules", // Story 8-5b — enfant de companies + accounts (RESTRICT).
     "bank_accounts",
+    // Story 21-3 (#231) — singleton enfant de companies (RESTRICT) ; Story 67-1a —
+    // `fee_income_account_id` référence `accounts` (RESTRICT) : avant `accounts`.
+    "company_dunning_settings",
     "accounts", // FK self-ref via parent_id
     "products",
     "contact_persons", // #213 — enfant de contacts + companies (CASCADE) ; avant `contacts`.
@@ -125,7 +128,6 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.
     "email_templates", // Story 20-1 (#224) — enfant de companies (CASCADE), aucune table ne référence email_templates.
     "dunning_levels", // Story 21-3 (#231) — enfant de companies (RESTRICT) ; aucune FK ne le référence (invoice_reminders 21-5a snapshote level_number/fee_amount sans FK — hard-delete + renumérotation sûrs).
-    "company_dunning_settings", // Story 21-3 (#231) — singleton enfant de companies (RESTRICT).
     "refresh_tokens",
     "password_reset_tokens", // Story 17-4a (#122) — enfant de users (CASCADE), tokens recovery éphémères.
     "onboarding_state",

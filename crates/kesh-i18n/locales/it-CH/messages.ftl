@@ -37,6 +37,7 @@ error-settlement-counterparty-is-payable-in-batch = Il conto bancario di questo 
 error-settlement-rounding-account-is-receivable = Il conto { $account }, designato nelle impostazioni come conto delle differenze di arrotondamento, è il conto debitori di questa fattura: un amministratore deve designare un altro conto in Amministrazione → Fatturazione.
 error-settlement-write-off-account-is-receivable = Il conto { $account }, designato nelle impostazioni come conto di questa natura di saldo, è il conto debitori di questa fattura: un amministratore deve designare un altro conto in Amministrazione → Fatturazione.
 error-settlement-vat-payable-account-is-receivable = Il conto { $account }, designato nelle impostazioni come conto dell'IVA dovuta, è il conto debitori di questa fattura: un amministratore deve designare un altro conto in Amministrazione → Fatturazione.
+error-settlement-dunning-fee-account-is-receivable = Il conto { $account }, designato nelle impostazioni di sollecito come conto di ricavo delle spese, è il conto debitori di questa fattura: un amministratore deve designare un altro conto nelle impostazioni di sollecito.
 error-bank-account-ledger-is-receivable = Il conto { $account } è il conto debitori designato in Amministrazione → Fatturazione: un conto bancario deve essere collegato al proprio conto di banca.
 error-bank-account-ledger-is-payable = Il conto { $account } è il conto creditori designato in Amministrazione → Fatturazione: un conto bancario deve essere collegato al proprio conto di banca.
 error-claim-account-linked-to-bank-account-receivable = Il conto { $account } è collegato al conto bancario { $bank }: non può servire da conto debitori.
@@ -396,6 +397,14 @@ error-write-off-account-not-configured-discount = Nessun conto sconti utilizzabi
 error-write-off-account-not-configured-bank-fees = Nessun conto spese bancarie utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
 error-write-off-account-not-configured-bad-debt = Nessun conto perdite su crediti utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione, sezione Saldo del residuo.
 error-write-off-account-not-configured-rounding = Nessun conto differenze di arrotondamento utilizzabile è designato: sceglietene uno in Amministrazione → Fatturazione.
+# Story 67-1a (#401) — frais de rappel encaissés.
+error-dunning-fee-account-not-configured = Questo pagamento supera l'importo dovuto e comporta spese di sollecito, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: sceglietene uno in Impostazioni → Solleciti debitori.
+error-dunning-fee-account-invalid = Questo conto non può ricevere le spese di sollecito: deve essere un conto di ricavo attivo, contabilizzabile, in franchi svizzeri, diverso dal conto crediti.
+error-reminder-fee-collected = Le spese di sollecito di questa fattura sono incassate: annullate prima l'incasso, poi il sollecito.
+error-reminder-fee-amount-invalid = Le spese del sollecito devono essere comprese tra 0 e { $max } (le spese del livello), al centesimo.
+error-reminder-sent-before-last = Un sollecito di livello { $level } è già registrato al { $date }: un sollecito di questo livello non può essere datato prima.
+# Story 67-1a (D17) — message libre de la QR d'un rappel, suivi du numéro de la facture.
+reminder-qr-message-prefix = Sollecito { $level } della fattura
 error-invoice-below-minimum = Il totale di questa fattura, CHF { $total }, è inferiore all'importo minimo fissato in Amministrazione → Fatturazione, CHF { $minimum }.
 
 # Conto di ricavo per riga di fattura (Story 16-1a, #152)
@@ -763,7 +772,7 @@ invoice-pdf-reminder-title = Sollecito
 invoice-pdf-settled = Già pagato
 invoice-pdf-amount-due = Rimanenza da pagare
 invoice-pdf-reminder-fees = Spese di sollecito
-invoice-pdf-reminder-fees-note = Le spese di sollecito non sono comprese nella polizza di versamento.
+invoice-pdf-reminder-fees-note = Le spese di sollecito sono comprese nella polizza di versamento.
 invoice-pdf-recipient = Destinatario
 invoice-pdf-description = Descrizione
 invoice-pdf-quantity = Qtà
@@ -985,6 +994,10 @@ echeancier-export-error-too-large = Troppi risultati (> { $limit }). Affinare i 
 # Story 31-5 (#504) — préfixe de la communication de la QR-facture (« <préfixe> <numéro> »),
 # dans la langue du document. Sans variable : aucune marque d'isolation Fluent n'entre dans la QR.
 invoice-qr-message-prefix = Fattura
+# Story 67-1a (D17) — message libre de la QR d'un rappel : « <rappel> <niveau> <de la facture> <numéro> ».
+# Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
+invoice-qr-message-reminder = Sollecito
+invoice-qr-message-reminder-of = della fattura
 invoice-pdf-error-contact-missing = Il contatto collegato alla fattura non è stato trovato.
 invoice-pdf-error-no-primary-bank = Nessun conto bancario principale configurato per questa azienda.
 invoice-pdf-error-client-address-required = L'indirizzo del cliente è obbligatorio per generare il PDF.
@@ -2893,7 +2906,7 @@ dunning-edit = Modifica
 dunning-delete = Elimina
 dunning-example-heading = Scadenzario previsionale
 dunning-example-line = { $level }° sollecito proposto { $days } g dopo la scadenza
-dunning-cgv-hint = Le spese di sollecito sono esigibili solo con una base contrattuale (CGC). Non sono incluse nel QR del sollecito allegato.
+dunning-cgv-hint = Le spese di sollecito sono esigibili solo con una base contrattuale (CGC). Sono incluse nel QR del sollecito allegato.
 dunning-delay-label = Scadenza (giorni)
 dunning-delay-help = Giorni dalla fase precedente (scadenza + tolleranza per il 1°).
 dunning-fee-label = Spese (CHF)
@@ -4534,6 +4547,8 @@ reports-groups-toggle-open = Apri il gruppo { $number } { $name }
 reports-groups-toggle-close = Chiudi il gruppo { $number } { $name }
 reports-groups-subtotal = Totale { $name }
 reports-groups-own-balance = { $name } (saldo proprio)
+reports-groups-subtotal-accounts-only = Totale { $name } (solo conti)
+reports-groups-group-accounts-only = { $name } (solo conti)
 
 ## #1348 (0.20.0) — rifiuti del server la cui chiave mancava al catalogo.
 error-onboarding-reset-forbidden = La reimpostazione dell'onboarding non è consentita su questa istanza.
@@ -4641,6 +4656,7 @@ reports-nav-period-invalid = La data d’inizio deve precedere la data di fine, 
 reports-nav-heading-fy = Esercizio { $years } — dal { $from } al { $to }
 reports-nav-heading-named = { $name } — dal { $from } al { $to }
 reports-nav-heading-part = Dal { $from } al { $to } (parte dell’esercizio { $fiscalYear })
+reports-nav-heading-part-named = Dal { $from } al { $to } (parte di «{ $name }»)
 reports-nav-heading-several = Dal { $from } al { $to } (esercizi { $fiscalYears })
 reports-nav-heading-outside = Dal { $from } al { $to } (fuori esercizio)
 # Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
@@ -4650,11 +4666,14 @@ reports-nav-documents-title = Giustificativi della registrazione n. { $number }
 reports-nav-documents-kind-invoice = Fattura
 reports-nav-documents-kind-credit-note = Nota di credito
 reports-nav-documents-kind-supplier-document = Documento del fornitore
+reports-nav-documents-item = { $kind } { $number }
+reports-nav-documents-item-file = { $kind } { $number } — { $fileName }
 reports-nav-documents-list = Giustificativi della registrazione
 reports-nav-documents-loading = Caricamento dei giustificativi…
 reports-nav-documents-none = Questa registrazione non ha più giustificativi.
 reports-nav-documents-close = Chiudi
 reports-nav-documents-empty = Il documento ricevuto è vuoto.
+reports-nav-documents-error-generic = Non è stato possibile visualizzare il documento.
 reports-nav-documents-not-issued = PDF non ancora emesso: questa fattura non ha ancora un PDF fissato; il prossimo download, o il prossimo invio per e-mail, lo fisserà.
 reports-nav-ledger-column-documents = Giustificativi
 
@@ -4820,3 +4839,68 @@ reminders-error-pdf-with-message = { $label }: { $message }
 invoice-form-unknown-outcome = La creazione potrebbe essere riuscita. Verifica nell'elenco se la fattura esiste prima di inserirla di nuovo.
 invoice-form-unknown-outcome-link = Vedere le fatture di questo cliente
 invoice-form-resume-entry = Ho verificato, non esiste — riprendere l'inserimento
+
+# Story 67-1b (#401) — spese di sollecito incassate, l'interfaccia.
+dunning-fee-account-missing-warning = Questo pagamento comprende spese di sollecito, ma nessun conto di ricavo per le spese di sollecito è designato: la parte di spese sarà rifiutata.
+dunning-fee-account-missing-link = Designare il conto nelle impostazioni dei solleciti
+dunning-fee-account-missing-ask-admin = Chiedete a un amministratore di designare il conto in Impostazioni → Solleciti debitori.
+dunning-fee-account-heading = Conto di ricavo delle spese di sollecito
+dunning-fee-account-help = Le spese di sollecito sono contabilizzate solo all'incasso: la parte di un pagamento che supera il saldo dovuto, fino alle spese non incassate, è registrata su questo conto di ricavo (attivo, contabilizzabile, in CHF).
+dunning-fee-account-warning = Alcuni livelli comportano spese, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: ogni pagamento che comprende spese sarà rifiutato finché non è designato un conto.
+dunning-fee-account-label = Conto
+dunning-fee-account-none = — Nessun conto designato
+dunning-fee-account-saved = Conto delle spese di sollecito registrato.
+invoices-settle-unpaid-fees = Saldo dovuto: { $amountDue }; spese di sollecito non incassate: { $fees }. Un importo oltre il saldo dovuto, fino a queste spese, va al ricavo delle spese di sollecito.
+invoices-settle-fee-part-account = Di cui { $fee } di spese di sollecito, registrate sul conto { $account }.
+invoices-settle-fee-part = Di cui { $fee } di spese di sollecito.
+invoice-reminder-fee-level = livello { $level }: { $fee } ({ $date })
+invoice-reminder-fees-claimed-unpaid = Spese di sollecito richieste, non pagate
+invoice-reminder-fees-unpaid = Spese di sollecito non incassate
+invoice-reminder-fees-detail-collected = richieste: { $levels }; già incassate: { $collected }
+invoice-total-claimed = Totale richiesto al cliente
+reminders-cancel-done = Sollecito annullato.
+reminders-cancel-title = Annullare questo sollecito?
+reminders-cancel-body = Annullare il sollecito di livello { $level } del { $date }?
+reminders-cancel-effect = Nessuna registrazione contabile è effettuata; l'annullamento è tracciato nel giornale di audit. Il sollecito precedente dello stesso livello, se esiste, fa di nuovo fede, con le sue spese.
+reminders-cancel-back = Indietro
+reminders-cancel-button = Annullare questo sollecito
+reminders-history-col-actions = Azioni
+reminders-fee-required = Indicate le spese di questo sollecito (0 per nessuna).
+reminders-fee-over = Le spese di questo sollecito vanno da 0 alle spese del livello, { $max }.
+reminders-fee-label = Spese di questo sollecito (CHF)
+reminders-fee-help = Da 0 alle spese del livello ({ $max }). Modificare le spese aggiorna la polizza QR e gli importi dell'anteprima; l'oggetto e il testo che avete modificato restano invariati, e dovete allora rigenerare il testo o confermare che i suoi importi sono corretti prima di inviare.
+reminders-text-stale = Gli importi scritti nel vostro testo non corrispondono più alle spese.
+reminders-text-regenerate = Rigenera il testo
+reminders-text-confirmed = Ho corretto gli importi del testo
+reminders-manual-fee-help = Da 0 alle spese del livello ({ $max }).
+reconciliation-failed-fee-amount-not-exact = L'importo non è né il saldo dovuto della fattura, né il saldo dovuto più le sue spese di sollecito non incassate: registrate il pagamento dalla scheda della fattura.
+reconciliation-failed-dunning-fee-account-not-configured-fees = Questo pagamento comprende { $fees } di spese di sollecito, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: un amministratore deve designarne uno in Impostazioni → Solleciti debitori.
+reconciliation-failed-dunning-fee-account-not-configured = Questo pagamento comprende spese di sollecito, ma nessun conto di ricavo utilizzabile per le spese di sollecito è designato: un amministratore deve designarne uno in Impostazioni → Solleciti debitori.
+reconciliation-failed-dunning-fee-account-is-claim-account = Il conto di ricavo delle spese di sollecito designato è il conto debitori della fattura: un amministratore deve designarne un altro in Impostazioni → Solleciti debitori.
+reconciliation-group-fees-account = Spese di sollecito incassate: { $fees }, registrate sul conto { $account }.
+reconciliation-group-fees = Spese di sollecito incassate: { $fees }.
+reconciliation-group-fee-invoice = { $number }: { $fee }
+reconciliation-group-fees-changed = Spese di sollecito effettivamente incassate: { $fees }.
+reconciliation-cancel-group-invoice-fee = (di cui spese di sollecito: { $fee })
+reconciliation-cancel-confirm-group-fees = L'incasso delle spese di sollecito con questo pagamento ({ $fees }) è annullato con la registrazione: queste spese tornano non incassate.
+# --- Epic 74 — Story 74-2 (#1596): l'incasso di un versamento di un prestatore non è registrato due volte ---
+error-reconciliation-already-posted-by-provider = L’incasso di questo versamento è già contabilizzato: la scrittura del versamento, registrata tramite la revisione del suo prestatore, è riconciliata dal lato del prestatore. Colleghi questa transazione a questa scrittura («Collega a una scrittura esistente») anziché registrarne una seconda.
+reconciliation-labels-already-booked-provider = L’incasso di questo versamento è già contabilizzato: la scrittura del versamento, registrata tramite la revisione del suo prestatore, è riconciliata dal lato del prestatore. Kesh rifiuta di registrarne una seconda: colleghi questa transazione a questa scrittura («Collega a una scrittura esistente»).
+reconciliation-labels-already-booked-provider-other = L’incasso di questo versamento è già contabilizzato: { $count } scritture di versamento, registrate tramite la revisione del loro prestatore, sono riconciliate dal lato del prestatore. Kesh rifiuta di registrarne un’altra: colleghi questa transazione a quella del suo versamento («Collega a una scrittura esistente»).
+reconciliation-failed-already-posted-by-provider = L’incasso di questo versamento è già contabilizzato dalla scrittura del suo versamento, registrata tramite la revisione del suo prestatore: colleghi la transazione a questa scrittura («Collega a una scrittura esistente») anziché registrarne una seconda.
+reconciliation-failed-bank-account-is-provider = Questo conto è il saldo di un prestatore di pagamento (PayPal, Stripe, Wise): le sue transazioni si riconciliano dalla revisione del suo prestatore, non da questa pagina.
+
+# --- Epic 74 — Story 74-4a: il fumetto informativo « i » di un conto ---
+reports-account-info-open = Informazioni sul conto { $number }
+reports-account-info-open-generic = Informazioni sul conto
+reports-account-info-loading = Caricamento…
+reports-account-info-error = Non è stato possibile leggere le informazioni del conto.
+reports-account-info-opening = Saldo d'apertura dell'esercizio { $years }
+reports-account-info-opening-named = Saldo d'apertura di «{ $name }»
+reports-account-info-opening-at = Saldo d'apertura al { $date }
+reports-account-info-balance = Saldo al { $date }
+reports-account-info-movements = Ultimi movimenti
+reports-account-info-no-movement = Nessun movimento nell'esercizio fino al { $date }.
+reports-account-info-no-movement-at = Nessun movimento fino al { $date }.
+reports-account-info-ledger = Apri il libro mastro
+common-link-new-tab = (si apre in una nuova scheda)

@@ -37,6 +37,7 @@ error-settlement-counterparty-is-payable-in-batch = Le compte bancaire de ce lot
 error-settlement-rounding-account-is-receivable = Le compte { $account }, désigné dans les réglages comme compte de différences d'arrondi, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation.
 error-settlement-write-off-account-is-receivable = Le compte { $account }, désigné dans les réglages comme compte de cette nature de solde, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation.
 error-settlement-vat-payable-account-is-receivable = Le compte { $account }, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation.
+error-settlement-dunning-fee-account-is-receivable = Le compte { $account }, désigné dans les réglages de rappel comme compte de produit des frais, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans les réglages de rappel.
 error-bank-account-ledger-is-receivable = Le compte { $account } est le compte débiteurs désigné dans Administration → Facturation : un compte bancaire doit être lié à son propre compte de banque.
 error-bank-account-ledger-is-payable = Le compte { $account } est le compte créanciers désigné dans Administration → Facturation : un compte bancaire doit être lié à son propre compte de banque.
 error-claim-account-linked-to-bank-account-receivable = Le compte { $account } est lié au compte bancaire { $bank } : il ne peut pas servir de compte débiteurs.
@@ -396,6 +397,14 @@ error-write-off-account-not-configured-discount = Aucun compte d'escompte utilis
 error-write-off-account-not-configured-bank-fees = Aucun compte de frais bancaires utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
 error-write-off-account-not-configured-bad-debt = Aucun compte de pertes sur créances utilisable n'est désigné : choisissez-en un dans Administration → Facturation, section Solde du reste.
 error-write-off-account-not-configured-rounding = Aucun compte de différences d'arrondi utilisable n'est désigné : choisissez-en un dans Administration → Facturation.
+# Story 67-1a (#401) — frais de rappel encaissés.
+error-dunning-fee-account-not-configured = Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Paramètres → Rappels débiteurs.
+error-dunning-fee-account-invalid = Ce compte ne peut pas recevoir les frais de rappel : il doit être un compte de produit actif, imputable, en francs suisses, et différent du compte de créance.
+error-reminder-fee-collected = Les frais de rappel de cette facture sont encaissés : annulez d'abord l'encaissement, puis le rappel.
+error-reminder-fee-amount-invalid = Les frais du rappel doivent être compris entre 0 et { $max } (les frais du niveau), au centime.
+error-reminder-sent-before-last = Un rappel de niveau { $level } est déjà enregistré au { $date } : un rappel de ce niveau ne peut pas être daté d'avant.
+# Story 67-1a (D17) — message libre de la QR d'un rappel, suivi du numéro de la facture.
+reminder-qr-message-prefix = Rappel { $level } de la facture
 error-invoice-below-minimum = Le total de cette facture, CHF { $total }, est inférieur au montant minimum fixé dans Administration → Facturation, CHF { $minimum }.
 
 # Compte de produit par ligne de facture (Story 16-1a, #152)
@@ -820,7 +829,7 @@ invoice-pdf-reminder-title = Rappel
 invoice-pdf-settled = Déjà réglé
 invoice-pdf-amount-due = Reste à payer
 invoice-pdf-reminder-fees = Frais de rappel
-invoice-pdf-reminder-fees-note = Les frais de rappel ne sont pas compris dans le bulletin de versement.
+invoice-pdf-reminder-fees-note = Les frais de rappel sont compris dans le bulletin de versement.
 invoice-pdf-recipient = Destinataire
 invoice-pdf-description = Description
 invoice-pdf-quantity = Qté
@@ -1051,6 +1060,10 @@ echeancier-export-error-too-large = Trop de résultats (> { $limit }). Veuillez 
 # Story 31-5 (#504) — préfixe de la communication de la QR-facture (« <préfixe> <numéro> »),
 # dans la langue du document. Sans variable : aucune marque d'isolation Fluent n'entre dans la QR.
 invoice-qr-message-prefix = Facture
+# Story 67-1a (D17) — message libre de la QR d'un rappel : « <rappel> <niveau> <de la facture> <numéro> ».
+# Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
+invoice-qr-message-reminder = Rappel
+invoice-qr-message-reminder-of = de la facture
 invoice-pdf-error-contact-missing = Le contact lié à la facture est introuvable.
 invoice-pdf-error-no-primary-bank = Aucun compte bancaire principal n'est configuré pour cette entreprise.
 invoice-pdf-error-client-address-required = L'adresse du client est obligatoire pour la génération du PDF.
@@ -3034,7 +3047,7 @@ dunning-edit = Modifier
 dunning-delete = Supprimer
 dunning-example-heading = Échéancier prévisionnel
 dunning-example-line = { $level }. rappel proposé { $days } j après l'échéance
-dunning-cgv-hint = Les frais de rappel ne sont exigibles qu'avec une base contractuelle (CGV). Ils ne sont pas inclus dans le QR du rappel joint.
+dunning-cgv-hint = Les frais de rappel ne sont exigibles qu'avec une base contractuelle (CGV). Ils sont compris dans le QR du rappel joint.
 dunning-delay-label = Délai (jours)
 dunning-delay-help = Jours depuis l'étape précédente (échéance + grâce pour le 1er).
 dunning-fee-label = Frais (CHF)
@@ -4612,6 +4625,8 @@ reports-groups-toggle-open = Ouvrir le groupe { $number } { $name }
 reports-groups-toggle-close = Fermer le groupe { $number } { $name }
 reports-groups-subtotal = Total { $name }
 reports-groups-own-balance = { $name } (solde propre)
+reports-groups-subtotal-accounts-only = Total { $name } (comptes seuls)
+reports-groups-group-accounts-only = { $name } (comptes seuls)
 
 ## #1348 (0.20.0) — refus du serveur dont la clé manquait au catalogue : l'utilisateur et
 ## les clients de l'API lisaient la clé brute. Texte fr-CH = repli de `errors.rs`
@@ -4721,6 +4736,7 @@ reports-nav-period-invalid = La date de début doit précéder la date de fin, o
 reports-nav-heading-fy = Exercice { $years } — du { $from } au { $to }
 reports-nav-heading-named = { $name } — du { $from } au { $to }
 reports-nav-heading-part = Du { $from } au { $to } (partie de l’exercice { $fiscalYear })
+reports-nav-heading-part-named = Du { $from } au { $to } (partie de « { $name } »)
 reports-nav-heading-several = Du { $from } au { $to } (exercices { $fiscalYears })
 reports-nav-heading-outside = Du { $from } au { $to } (hors exercice)
 # Story 55-2 (AC-6) — la ligne des comptes de TVA au grand livre, après le décompte.
@@ -4730,11 +4746,14 @@ reports-nav-documents-title = Justificatifs de l'écriture n° { $number }
 reports-nav-documents-kind-invoice = Facture
 reports-nav-documents-kind-credit-note = Avoir
 reports-nav-documents-kind-supplier-document = Document fournisseur
+reports-nav-documents-item = { $kind } { $number }
+reports-nav-documents-item-file = { $kind } { $number } — { $fileName }
 reports-nav-documents-list = Justificatifs de l'écriture
 reports-nav-documents-loading = Chargement des justificatifs…
 reports-nav-documents-none = Cette écriture n'a plus de justificatif.
 reports-nav-documents-close = Fermer
 reports-nav-documents-empty = Le document reçu est vide.
+reports-nav-documents-error-generic = Le document n’a pas pu être affiché.
 reports-nav-documents-not-issued = PDF pas encore émis : cette facture n'a pas encore de PDF figé ; son prochain téléchargement, ou son prochain envoi par e-mail, le figera.
 reports-nav-ledger-column-documents = Justificatifs
 
@@ -4900,3 +4919,68 @@ reminders-error-pdf-with-message = { $label } : { $message }
 invoice-form-unknown-outcome = La création a peut-être abouti. Vérifiez dans la liste si la facture existe avant de la saisir de nouveau.
 invoice-form-unknown-outcome-link = Voir les factures de ce client
 invoice-form-resume-entry = J’ai vérifié, elle n’existe pas — reprendre la saisie
+
+# Story 67-1b (#401) — frais de rappel encaissés, l'écran.
+dunning-fee-account-missing-warning = Ce paiement comprend des frais de rappel, mais aucun compte de produit des frais de rappel n’est désigné : la part de frais sera refusée.
+dunning-fee-account-missing-link = Désigner le compte dans les réglages des rappels
+dunning-fee-account-missing-ask-admin = Demandez à un Administrateur de désigner le compte dans Paramètres → Rappels débiteurs.
+dunning-fee-account-heading = Compte de produit des frais de rappel
+dunning-fee-account-help = Les frais de rappel ne sont comptabilisés qu’à l’encaissement : la part d’un paiement qui dépasse le reste dû, jusqu’aux frais non encaissés, est portée à ce compte de produit (actif, imputable, en CHF).
+dunning-fee-account-warning = Des niveaux portent des frais, mais aucun compte de produit des frais de rappel utilisable n’est désigné : tout paiement qui comprend des frais sera refusé tant qu’un compte n’est pas désigné.
+dunning-fee-account-label = Compte
+dunning-fee-account-none = — Aucun compte désigné
+dunning-fee-account-saved = Compte des frais de rappel enregistré.
+invoices-settle-unpaid-fees = Reste dû : { $amountDue } ; frais de rappel non encaissés : { $fees }. Un montant au-delà du reste dû, jusqu’à ces frais, va au produit des frais de rappel.
+invoices-settle-fee-part-account = Dont { $fee } de frais de rappel, portés au compte { $account }.
+invoices-settle-fee-part = Dont { $fee } de frais de rappel.
+invoice-reminder-fee-level = niveau { $level } : { $fee } ({ $date })
+invoice-reminder-fees-claimed-unpaid = Frais de rappel réclamés, non payés
+invoice-reminder-fees-unpaid = Frais de rappel non encaissés
+invoice-reminder-fees-detail-collected = réclamés : { $levels } ; déjà encaissé : { $collected }
+invoice-total-claimed = Total réclamé au client
+reminders-cancel-done = Rappel annulé.
+reminders-cancel-title = Annuler ce rappel ?
+reminders-cancel-body = Annuler le rappel de niveau { $level } du { $date } ?
+reminders-cancel-effect = Aucune écriture comptable n’est passée ; l’annulation est tracée au journal d’audit. Le rappel précédent du même niveau, s’il en est, fait de nouveau foi, avec ses frais.
+reminders-cancel-back = Retour
+reminders-cancel-button = Annuler ce rappel
+reminders-history-col-actions = Actions
+reminders-fee-required = Indiquez les frais de ce rappel (0 pour aucun).
+reminders-fee-over = Les frais de ce rappel vont de 0 aux frais du niveau, { $max }.
+reminders-fee-label = Frais de ce rappel (CHF)
+reminders-fee-help = De 0 aux frais du niveau ({ $max }). Modifier les frais met à jour la QR-facture et les montants de l’aperçu ; un objet ou un texte que vous avez retouchés sont conservés, et vous devez alors régénérer le texte ou confirmer que ses montants sont corrects avant d’envoyer.
+reminders-text-stale = Les montants écrits dans votre texte ne correspondent plus aux frais.
+reminders-text-regenerate = Régénérer le texte
+reminders-text-confirmed = J’ai corrigé les montants du texte
+reminders-manual-fee-help = De 0 aux frais du niveau ({ $max }).
+reconciliation-failed-fee-amount-not-exact = Le montant n’est ni le reste dû de la facture, ni le reste dû plus ses frais de rappel non encaissés : enregistrez le règlement depuis la fiche de la facture.
+reconciliation-failed-dunning-fee-account-not-configured-fees = Ce paiement comprend { $fees } de frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.
+reconciliation-failed-dunning-fee-account-not-configured = Ce paiement comprend des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n’est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.
+reconciliation-failed-dunning-fee-account-is-claim-account = Le compte de produit des frais de rappel désigné est le compte débiteurs de la facture : un administrateur doit en désigner un autre dans Paramètres → Rappels débiteurs.
+reconciliation-group-fees-account = Frais de rappel encaissés : { $fees }, portés au compte { $account }.
+reconciliation-group-fees = Frais de rappel encaissés : { $fees }.
+reconciliation-group-fee-invoice = { $number } : { $fee }
+reconciliation-group-fees-changed = Frais de rappel réellement encaissés : { $fees }.
+reconciliation-cancel-group-invoice-fee = (dont frais de rappel : { $fee })
+reconciliation-cancel-confirm-group-fees = L’encaissement des frais de rappel par ce règlement ({ $fees }) est défait avec l’écriture : ces frais redeviennent non encaissés.
+# --- Epic 74 — Story 74-2 (#1596) : la réception d'un versement de prestataire n'est pas écrite deux fois ---
+error-reconciliation-already-posted-by-provider = La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Rattachez cette transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.
+reconciliation-labels-already-booked-provider = La réception de ce versement est déjà comptabilisée : l’écriture du versement, passée par la revue de son prestataire, est rapprochée de son côté prestataire. Kesh refuse d’en passer une seconde : rattachez cette transaction à cette écriture (« Rattacher à une écriture existante »).
+reconciliation-labels-already-booked-provider-other = La réception de ce versement est déjà comptabilisée : { $count } écritures de versement, passées par la revue de leur prestataire, sont rapprochées de leur côté prestataire. Kesh refuse d’en passer une autre : rattachez cette transaction à celle de son versement (« Rattacher à une écriture existante »).
+reconciliation-failed-already-posted-by-provider = La réception de ce versement est déjà comptabilisée par l’écriture de son versement, passée par la revue de son prestataire : rattachez la transaction à cette écriture (« Rattacher à une écriture existante ») au lieu d’en passer une seconde.
+reconciliation-failed-bank-account-is-provider = Ce compte est le solde d’un prestataire de paiement (PayPal, Stripe, Wise) : ses transactions se rapprochent depuis la revue de son prestataire, non depuis cette page.
+
+# --- Epic 74 — Story 74-4a : la bulle d'information « i » d'un compte ---
+reports-account-info-open = Informations sur le compte { $number }
+reports-account-info-open-generic = Informations sur le compte
+reports-account-info-loading = Chargement…
+reports-account-info-error = Les informations du compte n'ont pas pu être lues.
+reports-account-info-opening = Solde d'ouverture de l'exercice { $years }
+reports-account-info-opening-named = Solde d'ouverture de « { $name } »
+reports-account-info-opening-at = Solde d'ouverture au { $date }
+reports-account-info-balance = Solde au { $date }
+reports-account-info-movements = Derniers mouvements
+reports-account-info-no-movement = Aucun mouvement sur l'exercice jusqu'au { $date }.
+reports-account-info-no-movement-at = Aucun mouvement jusqu'au { $date }.
+reports-account-info-ledger = Ouvrir le grand livre
+common-link-new-tab = (s'ouvre dans un nouvel onglet)
