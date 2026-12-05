@@ -2,6 +2,12 @@
 
 *Créé le 2026-12-04 au soir, sur le plan de la v0.25.0 approuvé par le Project Lead le 2026-12-04 et son audit de l'interface (approuvé le même soir, I1 : une issue par défaut).* Branche `epic/90-corrections-audit-interface`, partie de `origin/main` à `895fa7357`. Release visée : **v0.25.0** (milestone 14, échéance 2026-12-11), numéro **provisoire**. L'epic n'entre dans `main` que terminé. Pas de CHANGELOG écrit dans les stories ; aucun PDF commité.
 
+## Réduction (décision de Guy du 2026-12-05)
+
+L'Epic 90 ne tient pas la v0.25.0 en entier. Il se réduit à ce qui est clos ou presque : **90-1** (#1874) et **90-3** (#1876), plus la story de solde **90-6**. Les stories non commencées **90-2** (#1875), **90-4** (#1877) et **90-5** (#1854) **sortent vers l'Epic 95** (v0.26.0), avec leurs fiches à écrire et leurs décisions D1 à D3. Motif, de Guy : « je ne veux pas d'epic qui s'étale sur plusieurs releases, afin d'éviter des confusions ». L'Epic 90 entre dans `main` une seule fois, avec la v0.25.0.
+
+Story de solde 90-6 : plafond proposé, **aucune issue nouvelle** (les LOW des 90-1 et 90-3 ont été corrigés dans leurs stories ; leurs restes hors périmètre sont tracés en #1928 et #1929, rangés ailleurs) : elle se réduit au bilan de dette de l'epic et à la vérification que rien ne reste ouvert ; à confirmer par le Project Lead.
+
 ## Stories
 
 Une issue de comportement par story (§ *Cadence*). Les quatre P2 de l'audit ne tiennent pas dans l'Epic 89 (six stories, solde compris, déjà pleines) ; l'Epic 90 les reçoit, avec **#1854**, sortie de l'Epic 89 (voir son fichier, § *Stories*). Cinq stories et la solde : à la borne de six.
