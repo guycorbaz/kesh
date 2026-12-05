@@ -1560,7 +1560,7 @@ development_status:
   90-3-rappels-frais-sans-compte: backlog  # #1876 (P2) ; première (seul cas bloquant de l'audit) ; avant la 91-1a
   90-4-validation-facture-immuable: moved  # vers l'Epic 95 (95-2), v0.26.0, décision de Guy du 2026-12-05
   90-5-article-taux-tva-inactif: moved  # vers l'Epic 95 (95-3), v0.26.0, décision de Guy du 2026-12-05
-  90-6-solde-dette-epic: backlog  # plafond : aucune issue nouvelle (bilan de dette seul), décision de Guy du 2026-12-05
+  90-6-solde-dette-epic: backlog  # plafond proposé : aucune issue nouvelle (bilan de dette seul), à confirmer par Guy
   epic-90-retrospective: optional
   # Epic 95 — suite des corrections de l'audit de l'interface (stories sorties de l'Epic 90 le 2026-12-05) ; v0.26.0
   epic-95: backlog  # créé le 2026-12-05 par la réduction de l'Epic 90 ; fichier et branche à ouvrir au kickoff
