@@ -563,6 +563,19 @@ async fn update_fee_level_without_account_refused(pool: MySqlPool) {
     );
 }
 
+/// Garde : un niveau à frais modifié avec un compte utilisable passe (200).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn update_fee_level_with_account_accepted(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "Modif Avec Compte").await;
+    designate_fee_account(&pool, cid).await;
+    let id = insert_level(&pool, cid, 1, "20.00").await;
+    assert_eq!(
+        put_level(&app, &token, id, 15, "25.00", 0).await.status(),
+        200
+    );
+}
+
 /// Ordre des contrôles (gardes) : un 400 ne masque ni un 409 ni un 404.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn update_fee_level_checks_order(pool: MySqlPool) {
@@ -594,6 +607,7 @@ async fn clearing_fee_account_with_fee_level_refused(pool: MySqlPool) {
     let settings = get_settings(&app, &token).await;
     let version = settings["version"].as_i64().unwrap();
     insert_level(&pool, cid, 9, "20.00").await;
+    let audit_before = audit_count(&pool, "company_dunning_settings.updated").await;
 
     let res = put_settings(
         &app,
@@ -606,6 +620,11 @@ async fn clearing_fee_account_with_fee_level_refused(pool: MySqlPool) {
     let after = get_settings(&app, &token).await;
     assert_eq!(after["feeIncomeAccountId"], json!(account));
     assert_eq!(after["version"], json!(version));
+    assert_eq!(
+        audit_count(&pool, "company_dunning_settings.updated").await,
+        audit_before,
+        "un refus n'écrit aucun audit"
+    );
 }
 
 /// Règle (j) (rouge) : le compte désigné mais archivé compte comme désigné pour
@@ -620,6 +639,7 @@ async fn clearing_archived_fee_account_with_fee_level_refused(pool: MySqlPool) {
         .unwrap();
     insert_level(&pool, cid, 9, "20.00").await;
     archive_account(&pool, account).await;
+    let audit_before = audit_count(&pool, "company_dunning_settings.updated").await;
 
     let res = put_settings(
         &app,
@@ -631,6 +651,11 @@ async fn clearing_archived_fee_account_with_fee_level_refused(pool: MySqlPool) {
     assert_eq!(
         get_settings(&app, &token).await["feeIncomeAccountId"],
         json!(account)
+    );
+    assert_eq!(
+        audit_count(&pool, "company_dunning_settings.updated").await,
+        audit_before,
+        "un refus n'écrit aucun audit"
     );
 }
 
