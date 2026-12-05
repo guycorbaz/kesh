@@ -4,7 +4,7 @@
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>About — Kesh</title>
-	<meta name="description" content="Kesh project — mission, architecture, BMAD methodology, and Swiss compliance focus." />
+	<meta name="description" content="Kesh project — mission and architecture." />
 	<meta name="theme-color" content="#0f172a" />
 	<link rel="icon" type="image/svg+xml" href="img/logo.svg" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -40,7 +40,7 @@
 		<div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
 			<p class="text-emerald-400 text-sm font-mono mb-3">// About the project</p>
 			<h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight mb-6">An open accounting platform, built for Switzerland.</h1>
-			<p class="text-lg text-slate-300 leading-relaxed">Kesh is being designed and developed in the open as a free alternative to proprietary Swiss accounting software. It targets independents, SMEs, and associations who want to keep their financial data on their own infrastructure — without sacrificing the workflows and compliance features they actually need.</p>
+			<p class="text-lg text-slate-300 leading-relaxed">Kesh is being designed and developed in the open as a free alternative to proprietary Swiss accounting software. It targets independents, SMEs, and associations who want to keep their financial data on their own infrastructure — without sacrificing the workflows they actually need.</p>
 		</div>
 	</section>
 
@@ -49,12 +49,12 @@
 		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
 			<h2 class="text-3xl font-bold tracking-tight mb-8">Mission</h2>
 			<div class="space-y-5 text-slate-300 leading-relaxed">
-				<p>Most accounting software for the Swiss market is closed-source, expensive, and cloud-only. Even the open-source options are rarely focused on Swiss specificities: the QR-Bill payment slip, the ISO 20022 banking flows mandated since 2018, the four official languages, and the locale conventions that small accountants and fiduciaries rely on every day.</p>
+				<p>Most accounting software for the Swiss market is closed-source, expensive, and cloud-only. Even the open-source options are rarely focused on Swiss specificities: the QR-Bill payment slip, the ISO 20022 banking flows, and the locale conventions that small accountants and fiduciaries rely on every day.</p>
 				<p>Kesh exists to fill this gap. It is built around three commitments:</p>
 				<ul class="space-y-3 list-disc list-inside marker:text-emerald-400">
 					<li><strong class="text-white">Swiss-first.</strong> QR Bill 2.2, CAMT.053, pain.001, multilingual UI, and a chart of accounts adapted to Swiss practice.</li>
-					<li><strong class="text-white">Self-hosted.</strong> Single-binary deployment via Docker Compose. Your accounting data never leaves your servers unless you choose to back it up off-site.</li>
-					<li><strong class="text-white">Free, forever.</strong> Released under the European Union Public Licence (EUPL 1.2). No tiers, no feature paywall.</li>
+					<li><strong class="text-white">Self-hosted.</strong> Deployment via Docker Compose. Your data stays on your server.</li>
+					<li><strong class="text-white">Free.</strong> Released under the European Union Public Licence (EUPL 1.2).</li>
 				</ul>
 			</div>
 		</div>
@@ -90,34 +90,29 @@
 					</ul>
 				</div>
 			</div>
-
-			<div class="mt-8 p-6 rounded-xl bg-slate-900 border border-slate-800">
-				<h3 class="text-lg font-semibold mb-2">Multi-tenant by design</h3>
-				<p class="text-sm text-slate-400 leading-relaxed">Every JWT carries a <code class="text-emerald-400">company_id</code> claim. Every database query filters by that claim — defence in depth against IDOR. Companies are isolated at the row level, not just at the application layer.</p>
-			</div>
 		</div>
 	</section>
 
-	<!-- Compliance -->
+	<!-- Swiss standards -->
 	<section class="border-b border-slate-800">
 		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-			<h2 class="text-3xl font-bold tracking-tight mb-8">Swiss compliance</h2>
+			<h2 class="text-3xl font-bold tracking-tight mb-8">Swiss standards</h2>
 			<div class="grid sm:grid-cols-2 gap-4">
 				<div class="p-5 rounded-lg border border-slate-800 bg-slate-900/50">
 					<h3 class="font-semibold mb-1">QR Bill 2.2</h3>
-					<p class="text-sm text-slate-400">Pixel-perfect generation per the SIX Swiss Payment Standards Implementation Guidelines.</p>
+					<p class="text-sm text-slate-400">Swiss QR-Bill 2.2 PDF generation.</p>
 				</div>
 				<div class="p-5 rounded-lg border border-slate-800 bg-slate-900/50">
 					<h3 class="font-semibold mb-1">CAMT.053.001.04</h3>
-					<p class="text-sm text-slate-400">ISO 20022 bank statement import — required for automated reconciliation since 2018.</p>
+					<p class="text-sm text-slate-400">ISO 20022 bank statement import.</p>
 				</div>
 				<div class="p-5 rounded-lg border border-slate-800 bg-slate-900/50">
 					<h3 class="font-semibold mb-1">pain.001.001.09</h3>
-					<p class="text-sm text-slate-400">Outgoing payment files in the format expected by Swiss banks — shipped in v0.4 (generated as <code>pain.001.001.09</code>, the current Swiss Payment Standards version).</p>
+					<p class="text-sm text-slate-400">Outgoing payment files — shipped in v0.4 (generated as <code>pain.001.001.09</code>).</p>
 				</div>
 				<div class="p-5 rounded-lg border border-slate-800 bg-slate-900/50">
 					<h3 class="font-semibold mb-1">Swiss VAT</h3>
-					<p class="text-sm text-slate-400">Per-period VAT computation and reporting — shipped in v0.3, with automatic output-VAT posting, input-VAT entry and VAT-return reconciliation.</p>
+					<p class="text-sm text-slate-400">Per-period VAT computation and reporting — shipped in v0.3, with automatic output-VAT posting and input-VAT entry.</p>
 				</div>
 				<div class="p-5 rounded-lg border border-slate-800 bg-slate-900/50">
 					<h3 class="font-semibold mb-1">Locale conventions</h3>
@@ -126,51 +121,6 @@
 				<div class="p-5 rounded-lg border border-slate-800 bg-slate-900/50">
 					<h3 class="font-semibold mb-1">Four languages</h3>
 					<p class="text-sm text-slate-400">French, German, Italian, English — the four working languages of Swiss business.</p>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- BMAD -->
-	<section class="border-b border-slate-800 bg-slate-900/30">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-			<h2 class="text-3xl font-bold tracking-tight mb-4">Built with BMAD</h2>
-			<p class="text-slate-300 leading-relaxed mb-6">Kesh is developed using the <strong class="text-white">BMAD (Breakthrough Method of Agile AI-driven Development)</strong> methodology — a structured, story-driven workflow that emphasises explicit specifications, multi-pass adversarial review, and immutable change logs. Every story flows through the same gates:</p>
-			<div class="space-y-3">
-				<div class="flex gap-4 p-4 rounded-lg border border-slate-800 bg-slate-900/50">
-					<span class="font-mono text-emerald-400 shrink-0">1.</span>
-					<div>
-						<h3 class="font-semibold">Spec creation</h3>
-						<p class="text-sm text-slate-400">Acceptance criteria, technical design, test plan — written before any code.</p>
-					</div>
-				</div>
-				<div class="flex gap-4 p-4 rounded-lg border border-slate-800 bg-slate-900/50">
-					<span class="font-mono text-emerald-400 shrink-0">2.</span>
-					<div>
-						<h3 class="font-semibold">Spec validation (multi-pass)</h3>
-						<p class="text-sm text-slate-400">Adversarial review across multiple LLMs (Opus → Sonnet → Haiku rotation) until zero <code>MEDIUM+</code> findings remain.</p>
-					</div>
-				</div>
-				<div class="flex gap-4 p-4 rounded-lg border border-slate-800 bg-slate-900/50">
-					<span class="font-mono text-emerald-400 shrink-0">3.</span>
-					<div>
-						<h3 class="font-semibold">Implementation</h3>
-						<p class="text-sm text-slate-400">Test-driven development, full CI green locally before push.</p>
-					</div>
-				</div>
-				<div class="flex gap-4 p-4 rounded-lg border border-slate-800 bg-slate-900/50">
-					<span class="font-mono text-emerald-400 shrink-0">4.</span>
-					<div>
-						<h3 class="font-semibold">Code review (multi-pass)</h3>
-						<p class="text-sm text-slate-400">Same adversarial loop on the implementation. Same convergence criterion.</p>
-					</div>
-				</div>
-				<div class="flex gap-4 p-4 rounded-lg border border-slate-800 bg-slate-900/50">
-					<span class="font-mono text-emerald-400 shrink-0">5.</span>
-					<div>
-						<h3 class="font-semibold">Retrospective</h3>
-						<p class="text-sm text-slate-400">At the end of each block of work — capture the lessons that change how the next one is built.</p>
-					</div>
 				</div>
 			</div>
 		</div>

@@ -14,7 +14,7 @@ Static HTML site published to GitHub Pages from `website/` on every push to `mai
 | File | Path | Purpose |
 |------|------|---------|
 | `index.html` | `/` | Homepage — hero, features, tech stack, CTA |
-| `about.html` | `/about.html` | Mission, architecture, Swiss compliance, BMAD methodology |
+| `about.html` | `/about.html` | Mission, architecture, Swiss standards |
 | `roadmap.html` | `/roadmap.html` | Visual epic timeline (v0.1 + v0.2) |
 | `issues.html` | `/issues.html` | Issue templates and label-based deep links |
 | `404.html` | served on unknown path | GitHub Pages renders this automatically on 404 |
