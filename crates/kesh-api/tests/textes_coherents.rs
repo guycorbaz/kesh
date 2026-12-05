@@ -3421,13 +3421,21 @@ fn aucun_chemin_de_station_dans_les_fichiers_versionnes() {
 // ce `.d.ts` (le hook en repère les plus courantes) ; l'historique Git.
 
 /// Composants de chemin qui désignent une sortie générée.
-const DOSSIERS_GENERES: [&str; 5] = [
+const DOSSIERS_GENERES: [&str; 4] = [
     ".svelte-kit",
     "node_modules",
-    "target",
     "test-results",
     "playwright-report",
 ];
+
+/// Vrai pour une cible cargo réelle : `target/` à la racine ou `crates/<x>/target/`.
+/// Un dossier `target` ailleurs (route SvelteKit, par exemple) est légitime.
+fn est_cible_cargo(composants: &[&str]) -> bool {
+    matches!(
+        composants,
+        ["target", _, ..] | ["crates", _, "target", _, ..]
+    )
+}
 
 /// Motif du module d'environnement privé de SvelteKit, assemblé à l'exécution
 /// pour que ce fichier ne le porte pas lui-même.
@@ -3444,6 +3452,7 @@ fn chemins_generes(chemins: &[String]) -> Vec<String> {
             composants[..composants.len() - 1]
                 .iter()
                 .any(|d| DOSSIERS_GENERES.contains(d))
+                || est_cible_cargo(&composants)
         })
         .cloned()
         .collect()
@@ -3454,19 +3463,25 @@ fn declare_env_prive(texte: &str, motif: &str) -> bool {
     texte.contains(motif)
 }
 
-/// `.d.ts` versionnés dont le contenu déclare le module d'environnement privé.
-fn d_ts_vidant_l_environnement(chemins: &[String]) -> Vec<String> {
+/// `.d.ts` dont le contenu déclare le module d'environnement privé. Les chemins
+/// se résolvent depuis `base` ; une lecture échouée fait échouer le test.
+fn d_ts_vidant_l_environnement_depuis(base: &std::path::Path, chemins: &[String]) -> Vec<String> {
     let motif = motif_env_prive();
     chemins
         .iter()
         .filter(|c| c.ends_with(".d.ts"))
         .filter(|c| {
-            std::fs::read_to_string(racine().join(c))
-                .map(|t| declare_env_prive(&t, &motif))
-                .unwrap_or(false)
+            let texte = std::fs::read_to_string(base.join(c))
+                .unwrap_or_else(|e| panic!("lecture de {c} impossible : {e}"));
+            declare_env_prive(&texte, &motif)
         })
         .cloned()
         .collect()
+}
+
+/// `.d.ts` versionnés dont le contenu déclare le module d'environnement privé.
+fn d_ts_vidant_l_environnement(chemins: &[String]) -> Vec<String> {
+    d_ts_vidant_l_environnement_depuis(&racine(), chemins)
 }
 
 #[test]
@@ -3500,7 +3515,8 @@ fn la_garde_des_fichiers_generes_rougit_sur_un_chemin_forge() {
     let forges: Vec<String> = [
         "frontend/src/.svelte-kit/ambient.d.ts",
         ".svelte-kit/x",
-        "crates/foo/target/debug/x",
+        "target/debug/x",
+        "crates/kesh-api/target/x",
         "frontend/node_modules/a/b.js",
         "test-results/r.json",
         "frontend/playwright-report/index.html",
@@ -3518,12 +3534,9 @@ fn la_garde_des_fichiers_generes_rougit_sur_un_chemin_forge() {
     .iter()
     .map(|c| c.to_string())
     .collect();
-    // `target` comme dossier de route est un composant de chemin légitime : la
-    // liste close le refuse tout de même, et le dépôt n'en porte aucun (garde ci-dessus).
-    assert_eq!(
-        chemins_generes(&sains),
-        vec!["frontend/src/routes/(app)/target/+page.svelte".to_string()]
-    );
+    // `target` comme dossier de route est légitime : seules les cibles cargo
+    // (racine, `crates/<x>/target/`) sont refusées.
+    assert!(chemins_generes(&sains).is_empty());
     // Le contenu d'un `.d.ts` forgé est reconnu, un `.d.ts` ordinaire non.
     let motif = motif_env_prive();
     let forge = format!("declare module '{motif}' {{ export const A: string; }}");
@@ -3531,6 +3544,18 @@ fn la_garde_des_fichiers_generes_rougit_sur_un_chemin_forge() {
     assert!(!declare_env_prive("export type X = string;", &motif));
     // Le motif d'environnement est bien assemblé.
     assert_eq!(motif_env_prive().len(), 19, "motif mal assemblé");
+    // La fonction de détection elle-même, sur des fichiers forgés.
+    let dossier = std::env::temp_dir().join(format!("kesh-garde-generes-{}", std::process::id()));
+    std::fs::create_dir_all(&dossier).expect("création du dossier temporaire");
+    std::fs::write(dossier.join("vide.d.ts"), &forge).expect("écriture du .d.ts forgé");
+    std::fs::write(dossier.join("sain.d.ts"), "export type X = string;")
+        .expect("écriture du .d.ts sain");
+    let detectes = d_ts_vidant_l_environnement_depuis(
+        &dossier,
+        &["vide.d.ts".to_string(), "sain.d.ts".to_string()],
+    );
+    let _ = std::fs::remove_dir_all(&dossier);
+    assert_eq!(detectes, vec!["vide.d.ts".to_string()]);
 }
 
 // G26 — aucun nom de logiciel ou d'entreprise tiers dans un fichier public

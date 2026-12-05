@@ -130,7 +130,7 @@ docs/manual/.mcp.json
 # Dépendances npm installées depuis un dossier errant.
 **/node_modules/
 # Sortie cargo d'un crate construit depuis son propre dossier.
-**/target/
+/crates/*/target/
 # Rapports Playwright et vitest écrits relativement au cwd.
 **/test-results/
 **/playwright-report/
