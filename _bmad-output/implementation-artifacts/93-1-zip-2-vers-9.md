@@ -521,8 +521,9 @@ lignes. Contenu contrôlé avant le commit (`unzip -l`, manifeste, `users`, `api
 `mcp_prompt_versions`, `mcp_prompts`, `mcp_keys`, `mcp_server_settings`, `refresh_tokens`, `companies`,
 `bank_accounts`, `contacts`) : société « CI Test Company », contacts « Synthetique », IBAN d'exemple déjà présents
 dans `scripts/recette-montee.sh`, deux utilisateurs aux mots de passe factices de la recette, jetons de session
-expirés, tables de clés vides. L'inventaire littéral `INVENTAIRE_0_24_0` est recopié de `TABLES_TO_TRUNCATE` au tag
-`v0.24.0` (identique au manifeste, et inchangé depuis).
+expirés, tables de clés vides. L'inventaire littéral, `tests/fixtures/keshbackup-0.24.0-inventaire.txt` (45 lignes,
+lu par `include_str!`), est recopié de `TABLES_TO_TRUNCATE` au tag `v0.24.0` (identique au manifeste, et inchangé
+depuis) ; il vit hors de `src/` depuis `6d2ecf0d5` (voir AC 10).
 - (a) `la_sauvegarde_de_la_0_24_0_se_lit_sous_zip_9` (`import.rs`) : format 2, version 0.24.0, 45 tables, comptes de
   lignes littéraux (total 191), quatre pièces lues, vérifiées puis écrites. `la_sauvegarde_de_la_0_24_0_alteree_est_refusee`
   porte les deux altérations en test. **Mutations tuées** sur le test (a) lui-même (entrée remplacée par la copie
@@ -589,13 +590,19 @@ check advisories` : `advisories ok`, aucun `advisory-not-detected`, aucune erreu
 `pin-project-lite 0.2.17` existait avant la story (version inchangée dans le verrou), niveau `warn`.
 
 **AC 10 — Gates.** Local, gates ciblés seulement (consigne de l'orchestrateur : pas de gate complet local) : voir
-ci-dessus ; base jetable `kesh_93_1`, jamais le conteneur redémarré. Gate complet et E2E complet : **lancés sur
-idefix, résultat non connu au passage en `review`** — commande
-`kesh-gate-logs/serveur/gate-distant.sh story/93-1-zip-9 tout`, run `20261205-071714-story_93-1-zip-9-tout`, sur la tête
-`9b3504b64` (dernier commit qui touche du code : `aa8b882e1`, commentaires de test ; dernier code de production :
-`ff718a787`), journaux rapatriés dans `kesh-gate-logs/idefix/20261205-071714-story_93-1-zip-9-tout/`. À juger par
-l'orchestrateur, fichier par fichier pour l'E2E, dont nommément `backup-restore-new-install.spec.ts`,
-`backup-schedule.spec.ts`, `export-global.spec.ts` et `wise-import.spec.ts`.
+ci-dessus ; base jetable `kesh_93_1`, jamais le conteneur redémarré.
+- **Premier run idefix** `20261205-071714-story_93-1-zip-9-tout` (tête `9b3504b64`) : **gate-ci rouge**, 2609 passés,
+  1 échec (relevé transmis par l'orchestrateur) : `mcp_gardes_lexicales::envois_lus_par_leurs_lieux`
+  (`tests/mcp_gardes_lexicales.rs:2105`, « le nom de la table hors de l'entrée de TABLES_HORS_EXPORT »). Cause :
+  l'inventaire littéral de D6 (a), écrit dans `src/admin_backup/import.rs` (`2ca025994`), portait le nom
+  `mcp_sends`, que la garde réserve à `exports/global.rs`. Front et E2E de ce run laissés à leur terme.
+- **Correctif** `6d2ecf0d5` (proposé par l'orchestrateur, option 1) : l'inventaire passe dans
+  `tests/fixtures/keshbackup-0.24.0-inventaire.txt`, une table par ligne, lu par `include_str!` ; toujours littéral et
+  figé, la garde inchangée. Le test vérifie en plus ses 45 lignes. Gate ciblé `binary(mcp_gardes_lexicales) |
+  (binary(kesh_api) & test(0_24_0))` : **26 passés** (`t9-garde.txt`) ; mutation de la table rejouée sur D6 (a) :
+  rouge, `Invalid checksum` (`t9-mutation.txt`) ; `fmt --check` et `clippy --workspace --all-targets -D warnings` verts
+  (`t9-clippy.txt`).
+- **Second run idefix** : voir la ligne suivante.
 
 **Angles morts assumés (D11).** Table NDJSON de 4 Gio ou plus sans `large_file` (refusée d'avance par
 `TABLES_MAX_BYTES`) ; erreur de `name()`, inaccessible tant que le repli CP437 existe ; noms codés différemment (CP437
@@ -614,6 +621,7 @@ portent le même numéro.
 - `crates/kesh-api/tests/admin_full_export_e2e.rs`, `crates/kesh-api/tests/admin_full_import_e2e.rs`,
   `crates/kesh-api/tests/exports_global_e2e.rs`, `crates/kesh-api/tests/admin_auto_backup_e2e.rs`
 - `crates/kesh-api/tests/fixtures/keshbackup-0.24.0-format2.keshbackup` (neuf)
+- `crates/kesh-api/tests/fixtures/keshbackup-0.24.0-inventaire.txt` (neuf)
 - `docs/api-external.md`
 - `_bmad-output/implementation-artifacts/93-1-zip-2-vers-9.md`
 
@@ -633,6 +641,10 @@ portent le même numéro.
   (deux mutations tuées) et (b) ; recette de montée verte ; retour arrière à la main vert ; KF-064 résolue (cause :
   bases antérieures à la v0.19.1) ; six exceptions de `deny.toml` retirées ; `api-external.md` corrigé. Gates locaux
   ciblés seulement ; gate complet et E2E complet sur idefix (T8).
+- 2026-12-05 — Gate-ci du run idefix `20261205-071714` rouge sur `mcp_gardes_lexicales::envois_lus_par_leurs_lieux`
+  (le nom `mcp_sends` dans l'inventaire littéral de D6 (a), sous `src/`). Correctif `6d2ecf0d5` : inventaire sorti vers
+  `tests/fixtures/keshbackup-0.24.0-inventaire.txt`, garde inchangée ; gate ciblé vert, mutation rejouée rouge.
+  Gate distant relancé.
 
 ### Validation — synthèse (2026-12-05)
 
