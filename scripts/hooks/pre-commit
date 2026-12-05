@@ -63,7 +63,11 @@ done < <(git diff --cached -z --name-only --diff-filter=ACMR)
 # `diff.external` ou un pilote `textconv` de l'utilisateur rendraient sinon le contrôle muet.
 # Angles morts assumés (la CI les rattrape) : un chemin que git cite entre
 # guillemets (nom avec `"`, tabulation, barre oblique inverse ou saut de ligne),
-# un fichier binaire ou marqué `binary`, un échec de `git diff` (contenu vide).
+# un fichier que git traite en binaire, y compris par un réglage de l'utilisateur
+# (attribut `-diff` ou `binary`, `diff.<pilote>.binary`, `core.bigFileThreshold`),
+# un échec de `git diff` (contenu vide). La garde de CI
+# `aucun_chemin_de_station_dans_les_fichiers_versionnes` lit les octets bruts de
+# chaque fichier versionné, binaires compris : c'est elle qui fait foi.
 contenu=$(git -c core.quotepath=off diff --cached -M -U0 --no-color --no-ext-diff --no-textconv \
   --src-prefix=a/ --dst-prefix=b/ | awk \
   -v station="$station" -v envnoms="$env_noms" -v envdecl="$env_decl" '
