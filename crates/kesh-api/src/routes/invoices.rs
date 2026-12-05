@@ -28,11 +28,8 @@ use kesh_core::listing::SortDirection;
 use kesh_db::entities::LineType;
 use kesh_db::entities::invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
 use kesh_db::errors::DbError;
-use kesh_db::repositories::{
-    contacts,
-    invoices::{
-        self, DueDatesSummary, InvoiceListItem, InvoiceSortBy, PausedFilter, PaymentStatusFilter,
-    },
+use kesh_db::repositories::invoices::{
+    self, DueDatesSummary, InvoiceListItem, InvoiceSortBy, PausedFilter, PaymentStatusFilter,
 };
 use kesh_i18n::formatting::{format_date, format_money};
 use kesh_i18n::{FluentArgs, Locale};
@@ -681,19 +678,20 @@ fn validate_payment_terms(pt: Option<String>) -> Result<Option<String>, AppError
 /// Vérifie le scoping du contact et **retourne l'entité** (Story 21-1) —
 /// le contact y est déjà chargé, `create_invoice` lit ses conditions de
 /// paiement (#245) sans second fetch.
+///
+/// Story 80-1a : enveloppe de la garde partagée
+/// [`crate::contact_guard::contact_of_company`], qui rend un refus neutre ; la
+/// facture le traduit en ses messages et son `VALIDATION_ERROR`, inchangés.
 async fn ensure_contact_belongs_to_company(
     state: &AppState,
     contact_id: i64,
     company_id: i64,
 ) -> Result<kesh_db::entities::contact::Contact, AppError> {
-    let contact = contacts::find_by_id(&state.pool, contact_id).await?;
-    match contact {
-        None => Err(AppError::Validation("Contact introuvable".into())),
-        Some(c) if c.company_id != company_id => {
-            Err(AppError::Validation("Contact introuvable".into()))
-        }
-        Some(c) if !c.active => Err(AppError::Validation("Contact archivé".into())),
-        Some(c) => Ok(c),
+    use crate::contact_guard::{ContactRefusal, contact_of_company};
+    match contact_of_company(&state.pool, contact_id, company_id).await? {
+        Ok(c) => Ok(c),
+        Err(ContactRefusal::Unknown) => Err(AppError::Validation("Contact introuvable".into())),
+        Err(ContactRefusal::Archived) => Err(AppError::Validation("Contact archivé".into())),
     }
 }
 

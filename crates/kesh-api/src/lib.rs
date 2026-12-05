@@ -18,6 +18,7 @@ pub mod audit_labels;
 pub mod auth;
 pub mod auto_backup;
 pub mod config;
+pub mod contact_guard;
 pub mod dates_recues;
 pub mod document_storage;
 pub mod errors;
@@ -757,6 +758,17 @@ pub fn build_router_avec_registre(
             "/api/v1/products/{id}/archive",
             put(routes::products::archive_product),
         )
+        // Story 80-1a (#223) : écritures de la fiche de bail (Comptable+).
+        .route("/api/v1/leases", post(routes::leases::create_lease))
+        .route("/api/v1/leases/{id}", put(routes::leases::update_lease))
+        .route(
+            "/api/v1/leases/{id}/archive",
+            put(routes::leases::archive_lease),
+        )
+        .route(
+            "/api/v1/leases/{id}/reactivate",
+            put(routes::leases::reactivate_lease),
+        )
         // Story 5.1 : mutations factures brouillon (PUT Comptable+).
         // #219, restreint par #440 : le DELETE d'une facture — **brouillon
         // seulement** désormais — est réservé Admin. L'asymétrie est voulue :
@@ -1321,6 +1333,9 @@ pub fn build_router_avec_registre(
         // Story 4.2 : lecture catalogue produits (tout rôle authentifié)
         .route("/api/v1/products", get(routes::products::list_products))
         .route("/api/v1/products/{id}", get(routes::products::get_product))
+        // Story 80-1a (#223) : lecture des fiches de bail (tout rôle authentifié).
+        .route("/api/v1/leases", get(routes::leases::list_leases))
+        .route("/api/v1/leases/{id}", get(routes::leases::get_lease))
         // Story 7.2 (KF-003) : lecture taux TVA configurés pour la company.
         .route("/api/v1/vat-rates", get(routes::vat::list_vat_rates))
         // Story 21-3 : lecture des niveaux de rappel + réglages (tout rôle auth).

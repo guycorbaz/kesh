@@ -7344,3 +7344,157 @@ async fn full_import_of_a_0_19_1_backup_without_any_new_column(pool: MySqlPool) 
     .unwrap();
     assert_eq!(comptes, 2, "les comptes du miroir sont importés, sans lien");
 }
+
+// ---------------------------------------------------------------------------
+// Story 80-1a (AC-4) — les baux à l'import : sauvegarde sans baux, aller-retour
+// ---------------------------------------------------------------------------
+
+/// Pose par SQL direct deux fiches de bail de la société et trois lignes
+/// d'historique ; la première porte tous les champs facultatifs.
+async fn poser_baux(pool: &MySqlPool, biz: &Business) {
+    let c = biz.ctx.company_id;
+    let compte: i64 = sqlx::query(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, '3477', 'Produits des loyers', 'Revenue')",
+    )
+    .bind(c)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let pleine: i64 = sqlx::query(
+        "INSERT INTO leases (company_id, contact_id, object_label, object_address, start_date, \
+         fixed_term, end_date, due_terms, notice_months, termination_terms, reference_rate, \
+         cpi_at_signature, last_adjustment_date, deposit_held, deposit_amount, deposit_bank, \
+         deposit_date, remark, rent_account_id, vat_rate, active) \
+         VALUES (?, ?, 'Appartement 3 pièces', 'Rue du Lac 4', '2024-04-01', TRUE, '2027-03-31', \
+         'payable d''avance', 3, 'fin de mois', 1.75, '107.1', '2025-04-01', TRUE, 4500.00, \
+         'Banque cantonale', '2024-03-15', 'Clés remises', ?, 0.00, TRUE)",
+    )
+    .bind(c)
+    .bind(biz.contact_id)
+    .bind(compte)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let place: i64 = sqlx::query(
+        "INSERT INTO leases (company_id, contact_id, object_label, start_date, rent_account_id, \
+         vat_rate, active) VALUES (?, ?, 'Place de parc', '2025-01-01', ?, 8.10, FALSE)",
+    )
+    .bind(c)
+    .bind(biz.contact_id)
+    .bind(compte)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    for (bail, date, montant) in [
+        (pleine, "2024-04-01", "1500.00"),
+        (pleine, "2025-04-01", "1550.00"),
+        (place, "2025-01-01", "120.00"),
+    ] {
+        sqlx::query("INSERT INTO lease_rents (lease_id, valid_from, rent_amount) VALUES (?, ?, ?)")
+            .bind(bail)
+            .bind(date)
+            .bind(montant)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}
+
+/// Les baux et leurs lignes, chaque ligne rendue en JSON (tous les champs).
+async fn baux_en_base(pool: &MySqlPool) -> (Vec<String>, Vec<String>) {
+    let baux: Vec<String> = sqlx::query_scalar(
+        "SELECT CAST(JSON_OBJECT('id', id, 'company_id', company_id, 'contact_id', contact_id, \
+         'object_label', object_label, 'object_address', object_address, 'start_date', start_date, \
+         'fixed_term', fixed_term, 'end_date', end_date, 'due_terms', due_terms, \
+         'notice_months', notice_months, 'termination_terms', termination_terms, \
+         'reference_rate', reference_rate, 'cpi_at_signature', cpi_at_signature, \
+         'last_adjustment_date', last_adjustment_date, 'deposit_held', deposit_held, \
+         'deposit_amount', deposit_amount, 'deposit_bank', deposit_bank, \
+         'deposit_date', deposit_date, 'remark', remark, 'rent_account_id', rent_account_id, \
+         'vat_rate', vat_rate, 'active', active, 'version', version) AS CHAR) \
+         FROM leases ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let lignes: Vec<String> = sqlx::query_scalar(
+        "SELECT CAST(JSON_OBJECT('id', id, 'lease_id', lease_id, 'valid_from', valid_from, \
+         'rent_amount', rent_amount) AS CHAR) FROM lease_rents ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (baux, lignes)
+}
+
+/// AC-4 — une sauvegarde **sans** les deux tables des baux (forme de la
+/// v0.24.1 : tables retirées du manifeste et des NDJSON) s'importe ; les baux
+/// restent vides, même si la base en portait avant l'import (mutation M12 :
+/// `leases` retirée des absences admises fait refuser l'import).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_leases_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans baux").await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    manifest["keshVersion"] = Value::from("0.24.1");
+    for table in ["leases", "lease_rents"] {
+        assert!(
+            manifest["tables"]
+                .as_object_mut()
+                .unwrap()
+                .remove(table)
+                .is_some(),
+            "la sauvegarde courante porte {table}"
+        );
+        data.remove(table);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    poser_baux(&pool, &biz).await;
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        baux_en_base(&pool).await,
+        (Vec::new(), Vec::new()),
+        "les baux sont vides après l'import d'une sauvegarde sans baux"
+    );
+}
+
+/// AC-4 — une sauvegarde **avec** deux fiches (dont une archivée, l'autre
+/// portant garantie, dates et taux) et trois lignes d'historique s'importe à
+/// l'identique : export, base modifiée, import, valeurs comparées champ par
+/// champ.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_leases_and_rents(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Avec baux").await;
+    poser_baux(&pool, &biz).await;
+    let avant = baux_en_base(&pool).await;
+    assert_eq!(
+        (avant.0.len(), avant.1.len()),
+        (2, 3),
+        "montage : {avant:?}"
+    );
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query("DELETE FROM lease_rents")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE leases SET remark = 'changée', version = version + 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        baux_en_base(&pool).await,
+        avant,
+        "aller-retour à l'identique"
+    );
+}

@@ -329,6 +329,12 @@ pub enum AppError {
     #[error("Compte de produit invalide sur la fiche produit")]
     ProductRevenueAccountInvalid(RevenueAccountRejection),
 
+    /// Story 80-1a — **la** variante de tous les refus de la fiche de bail
+    /// (codes `LEASE_*`), qu'ils viennent de `kesh-core`, de la route ou du
+    /// dépôt ([`LeaseError`]).
+    #[error("Fiche de bail refusée : {0:?}")]
+    Lease(LeaseError),
+
     // --- Story 1.6 ---
     /// Rate limiting déclenché : trop de tentatives de login depuis cette IP.
     /// `retry_after` = secondes avant déblocage, transmis dans le header `Retry-After`.
@@ -2073,6 +2079,256 @@ fn coded_response(
     (status, Json(body)).into_response()
 }
 
+/// Les refus de la fiche de bail (Story 80-1a, AC-9) — tous portés par
+/// [`AppError::Lease`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaseError {
+    /// Une règle de `kesh-core` (dix codes).
+    Rule(kesh_core::leases::LeaseRuleError),
+    /// Locataire introuvable ou d'une autre société (`POST`).
+    TenantInvalid,
+    /// Locataire archivé (`POST`).
+    TenantArchived,
+    /// `contactId` différent du locataire au `PUT` (F1).
+    TenantImmutable,
+    /// Taux de TVA qui n'est pas un taux actif de la société.
+    VatRateInvalid,
+    /// Un refus du dépôt (fiche archivée ou active, ligne en double, compte du
+    /// loyer refusé).
+    Refused(kesh_db::errors::LeaseRefusal),
+}
+
+/// `{ field, rentIndex, validFrom }` d'un refus de ligne d'historique.
+fn lease_rent_details(
+    field: &str,
+    rent_index: usize,
+    valid_from: chrono::NaiveDate,
+) -> serde_json::Value {
+    serde_json::json!({ "field": field, "rentIndex": rent_index, "validFrom": valid_from })
+}
+
+/// La réponse d'un refus de la fiche de bail : 409 pour une fiche archivée ou
+/// active, 400 sinon ; une clé de message par code (et, pour le compte du
+/// loyer, par raison) ; `details.field` nomme le champ JSON, pour que l'écran
+/// place le refus près de lui.
+fn lease_error_response(error: &LeaseError) -> Response {
+    use kesh_core::leases::LeaseRuleError as R;
+    use kesh_db::errors::{LeaseAccountReason as A, LeaseRefusal as F};
+    let field = |f: &str| serde_json::json!({ "field": f });
+    let (status, code, message, details) = match error {
+        LeaseError::Rule(rule) => {
+            let (message, details) = match rule {
+                R::FieldInvalid { field: f } => (
+                    t(
+                        "error-lease-field-invalid",
+                        "Un champ de la fiche de bail sort de ses bornes : longueur, préavis (0 à 24 mois), taux de référence (0 à 20, deux décimales) ou montant de la garantie (0 à 1 000 000 000, deux décimales).",
+                    ),
+                    field(f),
+                ),
+                R::EndBeforeStart => (
+                    t(
+                        "error-lease-end-before-start",
+                        "La date de fin du bail précède sa date d’entrée.",
+                    ),
+                    field("endDate"),
+                ),
+                R::FixedTermWithoutEnd => (
+                    t(
+                        "error-lease-fixed-term-without-end",
+                        "Un bail de durée fixe doit avoir une date de fin.",
+                    ),
+                    field("endDate"),
+                ),
+                R::RentsEmpty => (
+                    t(
+                        "error-lease-rents-empty",
+                        "L’historique du loyer doit compter au moins une ligne, datée de l’entrée.",
+                    ),
+                    field("rents"),
+                ),
+                R::RentsTooMany => (
+                    t(
+                        "error-lease-rents-too-many",
+                        "L’historique du loyer compte plus de 120 lignes.",
+                    ),
+                    field("rents"),
+                ),
+                R::FirstRentNotAtStart {
+                    rent_index,
+                    valid_from,
+                } => (
+                    t(
+                        "error-lease-first-rent-not-at-start",
+                        "La ligne la plus ancienne de l’historique du loyer doit être datée de l’entrée, et aucune ligne ne peut la précéder.",
+                    ),
+                    lease_rent_details("validFrom", *rent_index, *valid_from),
+                ),
+                R::RentDateDuplicate {
+                    rent_index,
+                    valid_from,
+                } => (
+                    t(
+                        "error-lease-rent-date-duplicate",
+                        "Deux lignes de l’historique du loyer portent la même date.",
+                    ),
+                    lease_rent_details("validFrom", *rent_index, *valid_from),
+                ),
+                R::RentAfterEnd {
+                    rent_index,
+                    valid_from,
+                } => (
+                    t(
+                        "error-lease-rent-after-end",
+                        "Une ligne de l’historique du loyer est datée après la fin du bail.",
+                    ),
+                    lease_rent_details("validFrom", *rent_index, *valid_from),
+                ),
+                R::AmountInvalid {
+                    rent_index,
+                    valid_from,
+                } => (
+                    t(
+                        "error-lease-amount-invalid",
+                        "Un loyer doit être supérieur à zéro et d’au plus 1 000 000 000, avec deux décimales au plus.",
+                    ),
+                    lease_rent_details("rentAmount", *rent_index, *valid_from),
+                ),
+                R::DepositInconsistent => (
+                    t(
+                        "error-lease-deposit-inconsistent",
+                        "Sans garantie, le montant, la banque et la date de la garantie restent vides.",
+                    ),
+                    field("depositHeld"),
+                ),
+            };
+            (StatusCode::BAD_REQUEST, rule.code(), message, details)
+        }
+        LeaseError::TenantInvalid => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_TENANT_INVALID",
+            t(
+                "error-lease-tenant-invalid",
+                "Le locataire est introuvable.",
+            ),
+            field("contactId"),
+        ),
+        LeaseError::TenantArchived => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_TENANT_ARCHIVED",
+            t(
+                "error-lease-tenant-archived",
+                "Le locataire est un contact archivé : réactivez-le ou choisissez-en un autre.",
+            ),
+            field("contactId"),
+        ),
+        LeaseError::TenantImmutable => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_TENANT_IMMUTABLE",
+            t(
+                "error-lease-tenant-immutable",
+                "Le locataire d’une fiche de bail ne change pas : pour un nouveau locataire, créez une nouvelle fiche.",
+            ),
+            field("contactId"),
+        ),
+        LeaseError::VatRateInvalid => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_VAT_RATE_INVALID",
+            t(
+                "error-lease-vat-rate-invalid",
+                "Ce taux de TVA n’est pas un taux actif de la société.",
+            ),
+            field("vatRate"),
+        ),
+        LeaseError::Refused(F::Archived) => (
+            StatusCode::CONFLICT,
+            "LEASE_ARCHIVED",
+            t(
+                "error-lease-archived",
+                "Cette fiche de bail est archivée : elle ne se modifie pas et ne s’archive pas de nouveau.",
+            ),
+            serde_json::json!({}),
+        ),
+        LeaseError::Refused(F::NotArchived) => (
+            StatusCode::CONFLICT,
+            "LEASE_NOT_ARCHIVED",
+            t(
+                "error-lease-not-archived",
+                "Cette fiche de bail est active : seule une fiche archivée se réactive.",
+            ),
+            serde_json::json!({}),
+        ),
+        LeaseError::Refused(F::RentDateDuplicate) => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_RENT_DATE_DUPLICATE",
+            t(
+                "error-lease-rent-date-duplicate",
+                "Deux lignes de l’historique du loyer portent la même date.",
+            ),
+            field("validFrom"),
+        ),
+        LeaseError::Refused(F::AccountInvalid(reason)) => {
+            let mut details = serde_json::json!({
+                "field": "rentAccountId",
+                "reason": reason.code(),
+            });
+            let message = match reason {
+                A::Rejection(RevenueAccountRejection::UnknownOrCrossCompany) => t(
+                    "error-lease-account-invalid-unknown-or-cross-company",
+                    "Le compte du loyer est introuvable.",
+                ),
+                A::Rejection(RevenueAccountRejection::Inactive) => t(
+                    "error-lease-account-invalid-inactive",
+                    "Le compte du loyer est archivé.",
+                ),
+                A::Rejection(RevenueAccountRejection::NotRevenue) => t(
+                    "error-lease-account-invalid-not-revenue",
+                    "Le compte du loyer n’est pas un compte de produit.",
+                ),
+                A::Rejection(RevenueAccountRejection::NotPostable) => t(
+                    "error-lease-account-invalid-not-postable",
+                    "Le compte du loyer n’est pas imputable : c’est un compte de regroupement.",
+                ),
+                A::ForeignCurrency => t(
+                    "error-lease-account-invalid-foreign-currency",
+                    "Le compte du loyer est tenu en devise étrangère : un loyer se comptabilise en CHF.",
+                ),
+                A::FxDifference {
+                    designation,
+                    holder,
+                } => {
+                    details["designation"] = serde_json::json!(designation.as_str());
+                    match holder {
+                        Some((id, number)) => {
+                            details["holderAccountId"] = serde_json::json!(id);
+                            details["holderNumber"] = serde_json::json!(number);
+                            let mut args = FluentArgs::new();
+                            args.set("number", number.clone());
+                            t_args(
+                                "error-lease-account-invalid-fx-difference-account-own",
+                                &format!(
+                                    "Le compte du loyer est un compte de gains ou de pertes de change du compte en devise {number} : un loyer n’est pas un gain de change."
+                                ),
+                                &args,
+                            )
+                        }
+                        None => t(
+                            "error-lease-account-invalid-fx-difference-account",
+                            "Le compte du loyer est un compte de gains ou de pertes de change de la société : un loyer n’est pas un gain de change.",
+                        ),
+                    }
+                }
+            };
+            (
+                StatusCode::BAD_REQUEST,
+                "LEASE_ACCOUNT_INVALID",
+                message,
+                details,
+            )
+        }
+    };
+    coded_response(status, code, message, details)
+}
+
 /// Helper pour construire une `Response` JSON structurée.
 fn build_response(status: StatusCode, code: &'static str, message: &str) -> Response {
     (
@@ -2256,7 +2512,7 @@ fn fx_account_invalid_response(
         FxAccountReason::RevenueAccount => (
             "error-fx-account-revenue-account",
             format!(
-                "{subject} ne peut pas être un compte de chiffre d’affaires (compte de produit par défaut des factures ou d’un article)."
+                "{subject} ne peut pas être un compte de chiffre d’affaires (compte de produit par défaut des factures ou d’un article, ou compte du loyer d’un bail)."
             ),
         ),
     };
@@ -5334,7 +5590,12 @@ impl IntoResponse for AppError {
                 (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response()
             }
 
+            AppError::Lease(error) => lease_error_response(&error),
+
             AppError::Database(db_err) => match db_err {
+                // Story 80-1a — les refus de la fiche de bail décidés dans la
+                // transaction du dépôt : même réponse que `AppError::Lease`.
+                DbError::Lease(refusal) => lease_error_response(&LeaseError::Refused(refusal)),
                 DbError::OpeningComplementRefused {
                     reason,
                     account_id,
@@ -5650,8 +5911,9 @@ impl IntoResponse for AppError {
                     )
                 }
                 // #1431 : un compte que la facturation emploie (réglages de
-                // facturation, compte de produit d'un article) ne devient pas
-                // parent — il passerait non imputable.
+                // facturation, compte de produit d'un article, compte du loyer
+                // d'un bail — Story 80-1a) ne devient pas parent — il passerait
+                // non imputable.
                 DbError::AccountParentDesignated {
                     parent_account_id,
                     parent_number,
@@ -5695,6 +5957,36 @@ impl IntoResponse for AppError {
                                 "error-account-reactivate-parent-designated-product",
                                 &format!(
                                     "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est le compte de produit de l'article « {product_name} » et doit rester imputable, ce qu'un compte de groupe n'est pas. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        // Story 80-1a (F18) — le compte du loyer d'un bail, nommé
+                        // par son objet et son locataire ; la marche dépend de
+                        // l'état de la fiche (une fiche archivée ne se modifie pas).
+                        (ParentDesignation::Lease(lease), None) => {
+                            let (object_label, tenant_name) =
+                                (&lease.object_label, &lease.tenant_name);
+                            args.set("lease", object_label.clone());
+                            args.set("tenant", tenant_name.clone());
+                            t_args(
+                                "error-account-parent-designated-lease",
+                                &format!(
+                                    "Le compte {parent_number} est le compte du loyer du bail « {object_label} » de {tenant_name} : il doit rester imputable, ce qu’un compte de groupe n’est pas. Choisissez un autre compte de groupe, ou changez d’abord le compte du loyer du bail — si sa fiche est archivée : la réactiver, changer son compte, l’archiver de nouveau ; sinon, changer son compte. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
+                                ),
+                                &args,
+                            )
+                        }
+                        (ParentDesignation::Lease(lease), Some(child)) => {
+                            let (object_label, tenant_name) =
+                                (&lease.object_label, &lease.tenant_name);
+                            args.set("lease", object_label.clone());
+                            args.set("tenant", tenant_name.clone());
+                            args.set("child", child.clone());
+                            t_args(
+                                "error-account-reactivate-parent-designated-lease",
+                                &format!(
+                                    "Le compte {child} ne peut pas être réactivé : son compte parent {parent_number} est le compte du loyer du bail « {object_label} » de {tenant_name} et doit rester imputable, ce qu’un compte de groupe n’est pas. Le compte {child} reste archivé. Marche à suivre : manuel utilisateur, § « Réorganiser le plan comptable »."
                                 ),
                                 &args,
                             )
@@ -6196,7 +6488,7 @@ impl IntoResponse for AppError {
                     "ACCOUNT_CURRENCY_IN_USE",
                     t(
                         "error-account-currency-in-use",
-                        "Ce compte est employé en CHF (rôle, paramètres de facturation, compte bancaire, article ou règle de rapprochement) : il ne peut pas recevoir de devise.",
+                        "Ce compte est employé en CHF (rôle, paramètres de facturation, compte bancaire, article, bail ou règle de rapprochement) : il ne peut pas recevoir de devise.",
                     ),
                     site.details(),
                 ),

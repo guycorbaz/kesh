@@ -2708,6 +2708,26 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         v2,
         fictif + 7
     );
+    // Story 80-1a — leases / lease_rents : garantie, taux de référence et taux
+    // de TVA à deux décimales, loyer à deux (`chk_leases_deposit` : garantie
+    // cochée pour porter un montant).
+    let lease_id = ins!(
+        "INSERT INTO leases (company_id, contact_id, object_label, start_date, reference_rate, \
+         deposit_held, deposit_amount, rent_account_id, vat_rate) \
+         VALUES (?, ?, 'Appartement', '2026-04-01', ?, TRUE, ?, ?, ?) RETURNING id",
+        cid,
+        contact_id,
+        v2,
+        v2,
+        fictif + 8,
+        v2
+    );
+    ins!(
+        "INSERT INTO lease_rents (lease_id, valid_from, rent_amount) \
+         VALUES (?, '2026-04-01', ?) RETURNING id",
+        lease_id,
+        v2
+    );
     sqlx::query("SET FOREIGN_KEY_CHECKS = 1")
         .execute(&mut *conn)
         .await
@@ -2739,7 +2759,9 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         ),
         // Story 67-1a : + `invoice_settlements.fee_amount` (DECIMAL(19,2)), recompté
         // depuis `information_schema` (39 = 38 + 1, à 2 : 10 + 1).
-        (39, 25, 11, 3),
+        // Story 80-1a : + `leases.deposit_amount`, `.reference_rate`, `.vat_rate`,
+        // `lease_rents.rent_amount`, toutes à deux décimales (43 = 39 + 4, à 2 : 11 + 4).
+        (43, 25, 15, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -2808,5 +2830,83 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         verifiees += 1;
     }
     // Story 67-1a : une colonne de plus (`invoice_settlements.fee_amount`).
-    assert_eq!(verifiees, 39);
+    // Story 80-1a : quatre de plus (les baux).
+    assert_eq!(verifiees, 43);
+}
+
+/// Story 80-1a (AC-6) — `leases.csv` et `lease_rents.csv` sont dans l'export,
+/// avec leur en-tête, et ne portent que les baux de la société exportée,
+/// l'historique compris (scopé par jointure sur `leases`, mutation M16).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
+    let a = seed_company(&pool, "bail_a", Role::Comptable).await;
+    let b = seed_company(&pool, "bail_b", Role::Comptable).await;
+    async fn bail(pool: &MySqlPool, company_id: i64, objet: &str) -> (i64, Vec<i64>) {
+        let contact: i64 = sqlx::query(
+            "INSERT INTO contacts (company_id, contact_type, name) VALUES (?, 'Personne', 'Locataire')",
+        )
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+        let compte: i64 = sqlx::query(
+            "INSERT INTO accounts (company_id, number, name, account_type) \
+             VALUES (?, '3400', 'Produits des loyers', 'Revenue')",
+        )
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+        let id: i64 = sqlx::query(
+            "INSERT INTO leases (company_id, contact_id, object_label, start_date, rent_account_id, vat_rate) \
+             VALUES (?, ?, ?, '2026-04-01', ?, 0)",
+        )
+        .bind(company_id)
+        .bind(contact)
+        .bind(objet)
+        .bind(compte)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+        let mut lignes = Vec::new();
+        for (date, montant) in [("2026-04-01", "1500.00"), ("2027-04-01", "1550.00")] {
+            lignes.push(
+                sqlx::query(
+                    "INSERT INTO lease_rents (lease_id, valid_from, rent_amount) VALUES (?, ?, ?)",
+                )
+                .bind(id)
+                .bind(date)
+                .bind(montant)
+                .execute(pool)
+                .await
+                .unwrap()
+                .last_insert_id() as i64,
+            );
+        }
+        (id, lignes)
+    }
+    let (bail_a, lignes_a) = bail(&pool, a.company_id, "Appartement A").await;
+    let (bail_b, _) = bail(&pool, b.company_id, "Appartement B").await;
+
+    let entries = telecharger_export(pool.clone(), &a).await;
+    let (h, rows) = lire_csv(&entries, "leases.csv");
+    assert_eq!(h.first().map(String::as_str), Some("id"));
+    assert!(h.iter().any(|c| c == "object_label") && h.iter().any(|c| c == "rent_account_id"));
+    let ids: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
+    assert_eq!(ids, [bail_a.to_string().as_str()], "seul le bail de A");
+    assert!(!ids.contains(&bail_b.to_string().as_str()));
+
+    let (h, rows) = lire_csv(&entries, "lease_rents.csv");
+    assert_eq!(
+        h,
+        ["id", "lease_id", "valid_from", "rent_amount", "created_at"]
+    );
+    let mut ids: Vec<i64> = rows.iter().map(|r| r[0].parse().unwrap()).collect();
+    ids.sort();
+    assert_eq!(ids, lignes_a, "seules les lignes du bail de A");
+    assert!(rows.iter().all(|r| r[1] == bail_a.to_string()));
+    assert!(rows.iter().any(|r| r[3] == "1500.00"));
 }

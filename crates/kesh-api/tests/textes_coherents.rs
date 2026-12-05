@@ -1106,6 +1106,67 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     ARCHIVEES,
                 ),
+                // Story 80-1a (AC-9, AC-13) — les 23 clés des refus de la fiche de
+                // bail (16 simples, 7 de raison du compte du loyer), et les deux
+                // refus du regroupement d'un compte du loyer (F18).
+                ("error-lease-field-invalid", 1, &[]),
+                ("error-lease-end-before-start", 1, &[]),
+                ("error-lease-fixed-term-without-end", 1, &[]),
+                ("error-lease-rents-empty", 1, &[]),
+                ("error-lease-rents-too-many", 1, &[]),
+                ("error-lease-first-rent-not-at-start", 1, &[]),
+                // Deux sites : la règle de `kesh-core` et la contrainte en base.
+                ("error-lease-rent-date-duplicate", 2, &[]),
+                ("error-lease-rent-after-end", 1, &[]),
+                ("error-lease-amount-invalid", 1, &[]),
+                ("error-lease-deposit-inconsistent", 1, &[]),
+                ("error-lease-tenant-invalid", 1, &[]),
+                ("error-lease-tenant-archived", 1, &[]),
+                ("error-lease-tenant-immutable", 1, &[]),
+                ("error-lease-vat-rate-invalid", 1, &[]),
+                ("error-lease-archived", 1, &[]),
+                ("error-lease-not-archived", 1, &[]),
+                (
+                    "error-lease-account-invalid-unknown-or-cross-company",
+                    1,
+                    &[],
+                ),
+                ("error-lease-account-invalid-inactive", 1, &[]),
+                ("error-lease-account-invalid-not-revenue", 1, &[]),
+                ("error-lease-account-invalid-not-postable", 1, &[]),
+                ("error-lease-account-invalid-foreign-currency", 1, &[]),
+                ("error-lease-account-invalid-fx-difference-account", 1, &[]),
+                (
+                    "error-lease-account-invalid-fx-difference-account-own",
+                    1,
+                    &[("{ $number }", "{number}")],
+                ),
+                (
+                    "error-account-parent-designated-lease",
+                    1,
+                    &[
+                        ("{ $number }", "{parent_number}"),
+                        ("{ $lease }", "{object_label}"),
+                        ("{ $tenant }", "{tenant_name}"),
+                    ],
+                ),
+                (
+                    "error-account-reactivate-parent-designated-lease",
+                    1,
+                    &[
+                        ("{ $child }", "{child}"),
+                        ("{ $number }", "{parent_number}"),
+                        ("{ $lease }", "{object_label}"),
+                        ("{ $tenant }", "{tenant_name}"),
+                    ],
+                ),
+                // Les deux énumérations qui reçoivent le bail (F18).
+                ("error-account-currency-in-use", 1, &[]),
+                (
+                    "error-fx-account-revenue-account",
+                    1,
+                    &[("{ $subject }", "{subject}")],
+                ),
             ],
         ),
         (

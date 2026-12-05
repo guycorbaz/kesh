@@ -74,6 +74,17 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.26.0}\label{sec:maj-0-26-0}
+\sloppy
+
+\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.26.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la version précédente. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.26.0 se pose sur la 0.24.1 (\S\ref{sec:maj-0-24-1}), ou sur une 0.25.x si elle est parue entre-temps, sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour}) ; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre.
+
+\paragraph{La migration des baux.} La 0.26.0 porte \textbf{une migration} (101 au total), de structure seule~: \texttt{20261207000001\_leases} crée deux tables, les fiches de bail et l'historique daté de leur loyer. \textbf{Aucune valeur existante n'est réécrite}, et la migration ne relève pas \texttt{kesh\_version\_min\_required}. Une sauvegarde prise avant la mise à jour se réimporte dans la 0.26.0, sans bail (\S\ref{sec:backup-ui-keshbackup}, paragraphe \emph{Compatibilité}). Le retour à la version précédente passe par la sauvegarde d'avant la mise à jour, l'image précédente ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente})~; elle refuse aussi une sauvegarde prise après la mise à jour, dont elle ne connaît pas les tables neuves. \textbf{Tout ce qui a été saisi depuis la mise à jour est alors perdu.}
+
+\paragraph{Pour les intégrations.} Six routes neuves sous \texttt{/api/v1/leases} arrivent, avec leurs codes d'erreur \texttt{LEASE\_*}. La valeur \texttt{lease} s'ajoute aux listes de \texttt{details.designation} du refus \texttt{ACCOUNT\_PARENT\_DESIGNATED} (avec \texttt{leaseId}, \texttt{objectLabel}, \texttt{tenantName}, \texttt{active}) et de \texttt{details.site} du refus \texttt{ACCOUNT\_CURRENCY\_IN\_USE} (avec \texttt{leaseId})~: un client qui traite ces listes comme closes doit accepter la valeur neuve. Le détail est dans \texttt{docs/api-external.md}, § \emph{Fiches de bail}.
+
+\fussy
+
 \subsubsection{Passer à la 0.24.1}\label{sec:maj-0-24-1}
 \sloppy
 
@@ -474,7 +485,7 @@ La 0.16.0 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} 
 
 \paragraph{Ce qui change au démarrage.} Rien de visible : le \textbf{serveur MCP est désactivé} et aucune clé MCP n'existe tant qu'un Administrateur ne les a pas créées (\S\ref{sec:mcp}). Les prompts standards de Kesh sont amorcés en base, sans effet tant que le serveur est désactivé.
 
-\paragraph{Les sauvegardes d'avant.} Une sauvegarde d'installation ne se réimporte que dans une version qui porte les mêmes tables qu'elle (\emph{Exporter (sauvegarde complète)}, paragraphe \emph{Compatibilité}) : un \keshpath{.keshbackup} pris sous la 0.15.0 \textbf{ne s'importe pas dans la 0.16.0}. La mise à jour garde vos données en place ; la sauvegarde d'avant sert au retour à la 0.15.0, non à une restauration dans la 0.16.0. Prenez une nouvelle sauvegarde complète juste après la mise à jour.
+\paragraph{Les sauvegardes d'avant.} Une sauvegarde d'installation ne se réimporte que dans une version qui porte au moins ses tables, et dont les tables neuves sont de celles qu'une sauvegarde antérieure peut ne pas porter (\emph{Exporter (sauvegarde complète)}, paragraphe \emph{Compatibilité}) ; les cinq tables du serveur MCP n'en sont pas : un \keshpath{.keshbackup} pris sous la 0.15.0 \textbf{ne s'importe pas dans la 0.16.0}. La mise à jour garde vos données en place ; la sauvegarde d'avant sert au retour à la 0.15.0, non à une restauration dans la 0.16.0. Prenez une nouvelle sauvegarde complète juste après la mise à jour.
 
 \paragraph{Retour à la 0.15.0.}\label{sec:maj-0-16-0-retour}\mbox{}\\
 \begin{sloppypar}

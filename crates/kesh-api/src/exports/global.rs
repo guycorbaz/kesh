@@ -52,6 +52,7 @@ use crate::exports::csv_tables::{
 };
 // Story 37-2 — les cours de change retenus par la société.
 use crate::exports::csv_tables::serialize_exchange_rates_csv;
+use crate::exports::csv_tables::{serialize_lease_rents_csv, serialize_leases_csv};
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::Company;
@@ -156,6 +157,9 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // Story 37-2 : les cours de change retenus par la société (données
     // comptables : le cours qu'elle applique, et sa source).
     "exchange_rates",
+    // Story 80-1a : les fiches de bail et l'historique daté de leur loyer.
+    "leases",
+    "lease_rents",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -169,9 +173,10 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 45 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 47 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
-/// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi).
+/// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
+/// Story 80-1a : + `leases`, `lease_rents`, exportées aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -410,6 +415,15 @@ pub async fn build_global_export(
             .await
             .map_err(map_db)?
     };
+    // Story 80-1a — fiches de bail (archivées comprises) et historique des
+    // loyers, scopé par jointure sur `leases`.
+    let leases_rows = kesh_db::repositories::leases::list_all_by_company(pool, company_id)
+        .await
+        .map_err(map_db)?;
+    let lease_rents_rows =
+        kesh_db::repositories::leases::list_all_rents_by_company(pool, company_id)
+            .await
+            .map_err(map_db)?;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
     //
@@ -557,6 +571,12 @@ pub async fn build_global_export(
         "exchange_rates.csv",
         exchange_rates_rows,
         serialize_exchange_rates_csv
+    );
+    push_csv!("leases.csv", leases_rows, serialize_leases_csv);
+    push_csv!(
+        "lease_rents.csv",
+        lease_rents_rows,
+        serialize_lease_rents_csv
     );
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à
