@@ -409,6 +409,56 @@ mod tests {
         }
     }
 
+    /// Story 93-1, D10 — deux entrées de même nom et mêmes octets. `ZipWriter`
+    /// refuse le doublon à l'écriture : l'archive se forge en renommant
+    /// `b.csv` en `a.csv` (même longueur) dans tous les en-têtes, local et
+    /// central. Sous zip 9 comme sous zip 2.6.1, une seule entrée est vue, à
+    /// la place de la première, avec le contenu de la **dernière**.
+    #[test]
+    fn deux_entrees_de_meme_nom_seule_la_derniere_est_lue() {
+        let mut zip = deflated(&[("a.csv", b"premier"), ("b.csv", b"second")]);
+        let at: Vec<usize> = zip
+            .windows(5)
+            .enumerate()
+            .filter(|(_, w)| *w == b"b.csv")
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(at.len(), 2, "un nom local et un nom central");
+        for i in at {
+            zip[i..i + 5].copy_from_slice(b"a.csv");
+        }
+        let archive = ZipArchive::new(Cursor::new(&zip[..])).unwrap();
+        assert_eq!(archive.len(), 1);
+        assert!(archive.has_duplicate_names());
+
+        let got = extract(&zip).unwrap();
+        assert_eq!(got.csvs.len(), 1);
+        assert_eq!(got.csvs[0].name, "a.csv");
+        assert_eq!(got.csvs[0].bytes, b"second");
+        assert!(got.ignored.is_empty(), "{:?}", got.ignored);
+    }
+
+    /// Story 93-1, D4 — un nom non ASCII est retenu sous son nom exact, avec
+    /// le drapeau UTF-8 (bit 11) et sans lui : zip 9 essaie l'UTF-8 avant
+    /// CP437, quel que soit le drapeau (zip 2.6.1 décodait en CP437 un nom
+    /// sans drapeau, et le déformait).
+    #[test]
+    fn un_nom_non_ascii_est_retenu_avec_ou_sans_drapeau_utf8() {
+        const NOM: &str = "relevé_é.csv";
+        let avec = deflated(&[(NOM, b"x")]);
+        // L'écrivain pose le drapeau UTF-8, seul (pas de descripteur de données).
+        assert_eq!(&avec[6..8], &0x0800u16.to_le_bytes());
+        let mut sans = avec.clone();
+        patch_u16(&mut sans, 6, 8, 0);
+        assert_eq!(&sans[6..8], &[0, 0]);
+        for zip in [&avec, &sans] {
+            let got = extract(zip).unwrap();
+            assert_eq!(got.csvs.len(), 1);
+            assert_eq!(got.csvs[0].name, NOM);
+            assert_eq!(got.csvs[0].bytes, b"x");
+        }
+    }
+
     #[test]
     fn une_entree_retenue_chiffree_ou_d_une_autre_methode() {
         // Indicateur de chiffrement (bit 0 des drapeaux) posé sur l'entrée.
