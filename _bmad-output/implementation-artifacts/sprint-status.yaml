@@ -1552,7 +1552,7 @@ development_status:
   # Epic 94: Nettoyage d'issues simples (ouvert le 2026-12-05 à la demande de Guy ; v0.25.0 si terminé à la coupure, sinon la suivante ; sans
   # migration ; 71 issues sans risque, P3 et P4 ; fichier planning-artifacts/epic-94-nettoyage-issues-simples.md).
   epic-94: backlog  # 2026-12-05 kickoff ; sept stories et une de solde (borne de huit, décision du 2026-12-05) ; 71 issues ; branche epic/94-nettoyage-issues-simples
-  94-1-textes-et-presentation: backlog  # #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1864, #1914 ; la 94-1 relit #1553 après la 90-4
+  94-1-textes-et-presentation: drafted  # 2026-12-05 fiche rédigée (Sonnet 5.5) ; #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1864, #1914 + #1894, #1896 (réserve) ; aucune déjà corrigée ; #1864 avec arrêt prévu (D7) ; la 94-1 relit #1553 après la 90-4 (90-4 : backlog au 2026-12-05) ; validation à lancer
   94-2-ecran-rapports: backlog  # #1711, #1714 à #1717, #1719 à #1723, #1732, #1734 ; recoupe l'Epic 92 (page reports) : à arbitrer
   94-3-frontend-dette-composants: backlog  # #438, #1031, #1202, #1518, #1527, #1531, #1554, #1742, #1829
   94-4-tests-frontend-e2e: backlog  # #1071, #1089, #1094, #1148, #1244, #1265, #1496, #1588, #1589
