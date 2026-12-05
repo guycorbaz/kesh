@@ -69,6 +69,16 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "credit_notes", // Story 12.1 — enfant de invoices/journal_entries/contacts (RESTRICT) → avant eux.
     "payment_batches", // Story 12.3 — enfant de companies + bank_accounts (RESTRICT) → avant eux.
     "invoices",
+    // Story 80-1a (#223) — l'historique daté du loyer : enfant de `leases`
+    // (RESTRICT), sans enfant propre ; vidé avant sa fiche. Absence admise
+    // (`ABSENCES_ADMISES_EPIC_37`) : une sauvegarde antérieure s'importe sans.
+    "lease_rents",
+    // Story 80-1a (#223) — la fiche de bail : enfant de companies, contacts et
+    // accounts (RESTRICT) → avant eux ; **après `invoices`**, que la 80-2a
+    // reliera à `leases` (`invoices.lease_id`). Vidée à la remise à zéro
+    // (absente de `RESET_PRESERVED_TABLES`). Absence admise, comme
+    // `lease_rents`.
+    "leases",
     "invoice_number_sequences",
     "credit_note_number_sequences", // Story 12.1 — enfant de companies + fiscal_years (RESTRICT).
     // Story 25-2-c (#381) — enfant de companies + fiscal_years (RESTRICT), sans
@@ -156,19 +166,22 @@ pub struct AbsenceAdmise {
 }
 
 /// **Liste close** des absences qu'admet l'import d'une sauvegarde antérieure
-/// à l'Epic 37 (multi-devises ; Story 37-1, AC-6, R1) : une telle sauvegarde est
-/// forcément mono-devise, ses tables et colonnes manquantes prennent leur état
-/// vide ou leur défaut. Toute autre absence de table reste refusée (400), et la
-/// fenêtre d'import ne bouge pas (`post_restore::creates_application_table`
-/// ignore les tables de cette liste).
+/// à la migration qui ajoute la table ou la colonne : d'abord celles de
+/// l'Epic 37 (multi-devises ; Story 37-1, AC-6, R1), une sauvegarde antérieure
+/// étant alors mono-devise ; puis les baux (Story 80-1a), une sauvegarde
+/// antérieure étant alors sans bail. Les tables et colonnes manquantes prennent
+/// leur état vide ou leur défaut. Toute autre absence de table reste refusée
+/// (400), et la fenêtre d'import ne bouge pas
+/// (`post_restore::creates_application_table` ignore les tables de cette
+/// liste). Le nom de la constante reste celui de sa première story.
 ///
 /// Les **colonnes** sont déjà tolérées par la règle générique
 /// (`missing_required_columns` ne refuse qu'une colonne
 /// [`ColumnConstraint::is_required`]) : elles figurent ici pour être **gardées**
 /// — un test vérifie que chacune existe au schéma et n'est pas obligatoire,
 /// que chaque table listée est dans [`TABLES_TO_TRUNCATE`], et que chaque entrée
-/// est ajoutée par une migration de l'Epic 37 (≥ `20261114000001`) dont le SQL la
-/// crée. Les stories suivantes de l'epic y inscrivent leurs tables et colonnes.
+/// est ajoutée par une migration postérieure ou égale à la première de
+/// l'Epic 37 (≥ `20261114000001`) dont le SQL la crée.
 pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     // Story 37-1 — `20261114000001_multi_currency_settings`.
     AbsenceAdmise {
@@ -233,11 +246,22 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Colonne("journal_entry_lines", "rate_source"),
         migration: 20261114000003,
     },
+    // Story 80-1a (#223) — `20261207000001_leases` : la fiche de bail et
+    // l'historique de son loyer. Une sauvegarde antérieure est sans bail : les
+    // deux tables restent vides après l'import.
+    AbsenceAdmise {
+        absence: Absence::Table("leases"),
+        migration: 20261207000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("lease_rents"),
+        migration: 20261207000001,
+    },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
-/// [`ABSENCES_ADMISES_EPIC_37`] est ajoutée par une migration de version
-/// supérieure ou égale.
+/// [`ABSENCES_ADMISES_EPIC_37`] (Epic 37, puis baux de la Story 80-1a) est
+/// ajoutée par une migration de version supérieure ou égale.
 pub const PREMIERE_MIGRATION_EPIC_37: i64 = 20261114000001;
 
 /// Vrai si `table` peut manquer à une sauvegarde importée
@@ -1144,16 +1168,18 @@ mod tests {
     /// chaque colonne existe au schéma et n'est **pas** obligatoire (une
     /// modification future en `NOT NULL` sans défaut rougit ici), chaque table
     /// est dans [`TABLES_TO_TRUNCATE`], et chaque entrée est ajoutée par une
-    /// migration de l'Epic 37 (≥ [`PREMIERE_MIGRATION_EPIC_37`], au `MIGRATOR`)
-    /// dont le SQL crée la table ou ajoute la colonne — la liste ne peut pas
-    /// servir à excuser autre chose.
+    /// migration postérieure ou égale à la première de l'Epic 37
+    /// (≥ [`PREMIERE_MIGRATION_EPIC_37`], au `MIGRATOR` ; Epic 37, puis baux de
+    /// la Story 80-1a) dont le SQL crée la table ou ajoute la colonne — la liste
+    /// ne peut pas servir à excuser autre chose.
     #[sqlx::test(migrations = "./test-schema")]
     async fn absences_admises_epic_37_sont_gardees(pool: MySqlPool) {
         assert!(!ABSENCES_ADMISES_EPIC_37.is_empty());
         for entree in ABSENCES_ADMISES_EPIC_37 {
             assert!(
                 entree.migration >= PREMIERE_MIGRATION_EPIC_37,
-                "{entree:?} : migration antérieure à l'Epic 37"
+                "{entree:?} : migration antérieure à la première de l'Epic 37 \
+                 (seules les absences ajoutées depuis sont admises)"
             );
             let migration = crate::MIGRATOR
                 .migrations
@@ -1204,7 +1230,7 @@ mod tests {
 
     /// [`table_absente_admise`] ne vaut que pour une table de la liste :
     /// `exchange_rates` depuis la Story 37-2 (37-1 n'y inscrivait que des
-    /// colonnes).
+    /// colonnes), `leases` et `lease_rents` depuis la Story 80-1a.
     #[test]
     fn table_absente_admise_ne_vaut_que_pour_la_liste() {
         for t in TABLES_TO_TRUNCATE {
@@ -1214,6 +1240,8 @@ mod tests {
             assert_eq!(table_absente_admise(t), listee, "{t}");
         }
         assert!(table_absente_admise("exchange_rates"));
+        assert!(table_absente_admise("leases"));
+        assert!(table_absente_admise("lease_rents"));
         assert!(!table_absente_admise("companies"));
         assert!(!table_absente_admise("table_inconnue"));
     }
