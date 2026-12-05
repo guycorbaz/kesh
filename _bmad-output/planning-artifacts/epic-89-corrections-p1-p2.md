@@ -18,7 +18,7 @@ Règle « une issue de comportement par story » (§ *Cadence*). Le plan en pré
 | 89-3-versement-prestataire-ecrit-deux-fois | #1850 | P2 | `kesh-reconciliation` (revue de prestataire), `kesh-db`, `kesh-api`, `kesh-i18n` |
 | 89-4-facture-modification-reponse-perdue | #1828 | P2 | `components/invoices` (`InvoiceForm`), `kesh-i18n` |
 | 89-5-comptes-bancaires-relecture-perimee | #1856 | P2 | `features/bank-accounts` (page `bank-accounts`), `kesh-i18n` |
-| 89-7-article-taux-tva-inactif | #1854 | **P1** | `kesh-api` (`routes/products.rs`, `update_product`), écran des articles (`routes/(app)/products/+page.svelte`), `kesh-i18n`, manuel |
+| 89-7-article-taux-tva-inactif | #1854, #1933 | **P1** | écran des articles (`routes/(app)/products/+page.svelte`), écran *Taux de TVA* (`routes/(app)/settings/vat-rates/+page.svelte`, `resetVatRatesCache` après chaque mutation), `kesh-i18n`, manuel ; aucun code serveur (`kesh-api` : un test seulement) ; le filtre « taux désactivé » est l'issue #1934, hors story |
 | 89-6-solde-dette-epic | — | — | dette des stories de l'epic ; plafond à fixer par le Project Lead (proposé : 4 issues) |
 
 La 89-1 part la première (P1). La 89-2 touche le même dépôt (`payment_batches.rs`) : elle se développe **après** la fusion de la 89-1 dans la branche d'epic. Les 89-3, 89-4 et 89-5 sont indépendantes.
