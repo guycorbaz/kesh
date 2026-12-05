@@ -1,6 +1,6 @@
 # Story 77-32a : retrait des promesses fausses du site et de la brochure
 
-Statut : drafted (2026-12-05), validations P1, P2 et P3 remédiées · Issue : #1507 · Epic 77 (découpe de la 77-32, décision de Guy du 2026-12-05)
+Statut : review (2026-12-05), développée ; validations P1, P2 et P3 remédiées · Issue : #1507 · Epic 77 (découpe de la 77-32, décision de Guy du 2026-12-05)
 
 ## Contexte et décisions
 
@@ -151,3 +151,47 @@ Site et brochure : retrait des affirmations que Kesh ne tient pas (conformité l
 - 2026-12-05 : Validation P3 (Opus) 0/0/4/6, remédiée ; M1 (3e retour de la classe grep) réglé par la variante simple : liste fermée fichier:ligne. Le critère 2 rattache chaque ligne trouvée à l'inventaire (A14 ajoutée : `<!-- Compliance -->`) ; M2 : l.74 réécrite en `{\sffamily\large`, `\vspace` l.75 retiré, contrôle des accolades au critère 3 ; M3 : B41 (l.195, « PDF + » et phrase en italique) ; M4 : B42 (l.236 et 260, « forme juridique ») ; L1 à L6 appliqués (bornes l.358-366, l.626, index l.97, l.179, section « Autres gardes » et G30 périmé, notes de version, tâche 6, positifs par fichier, `sprint-status.yaml`). Les greps sont simulés sur les fichiers actuels : la liste fermée du critère 2 fait foi, et la seule ligne hors inventaire était `about.html` l.101.
 
 - 2026-12-05 — **Validation close sur décision du Project Lead** (« ok pour tes propositions ») : après le recyclage de la classe « grep négatif » (P1 M2, P2 M4, P3 M1), la variante simple (liste fermée fichier:ligne) est appliquée et la boucle se clôt sans passe P4 ; la revue de code relira le diff réel. Tendance : P1 Opus 1/10/10 → P2 Sonnet 1/4/6 → P3 Opus 0/4/6.
+
+
+## Dev Agent Record
+
+Développée le 2026-12-05 (Opus 5.5), branche `story/77-32a-retrait-promesses`, trois commits de code (site ; brochure ; gardes), tous poussés, aucun PDF commité (`git checkout -- '*.pdf'` après la compilation de contrôle).
+
+### Ce qui a été fait
+
+- Site : I1 à I6 sur `index.html` ; A1 à A14 sur `about.html` et `website/README.md` (section BMAD et bloc « Multi-tenant by design » supprimés, A3 remplacée mot pour mot par « Deployment via Docker Compose. Your data stays on your server. »). « Your data stays on your infrastructure » (`index.html`) gardée (décision de Guy).
+- Brochure : H1, M6, M7, B1 à B42 (boîtes Conformité, Fiduciaires et persona Fiduciaire supprimées ; sous-section « Pourquoi ces choix ? » remplacée par « MySQL n'est pas pris en charge. » ; section « Feuille de route » supprimée, l.368-501 avec sa ligne vide), L6. `\keshVersion` et macros de version inchangés. Les puces de la rubrique des coûts (B36) ont perdu leurs montants ; B37, B38 et B39 retirés.
+- Gardes : G18 retire les 4 fragments de la brochure, `MULTI_SOCIETE_TOTAL` 25 à 19 (recompté par la garde : « 19 occurrence(s) du motif, 25 attendues ») ; G25 retire l'exception de la brochure, `[ExceptionG25; 13]`.
+
+### Greps négatifs (critère 2, liste fermée), après développement
+
+`-niE`, lignes `%` exclues, sur `index.html`, `about.html` et la brochure. Nombre de lignes trouvées, G-a à G-l : 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0. Le G-h ne retrouvait que les deux lignes B36 (`5--20 CHF`, `5--15 CHF`) : les montants ont été retirés ensuite, `grep -c 'CHF/mois'` = 0 ; G-h rejoué : 0. G-m (`BMAD|compliance` sur `website/README.md`) : 0. Chaque ligne de la liste fermée a donc disparu (a, b, c, d, e, f, g, h, i, j, k, l, m), aucune ligne hors liste n'est apparue.
+
+### Positifs (critère 3)
+
+`Role-based access control` : 1 (`index.html`) ; `Swiss QR-Bill 2.2 PDF generation` : 1 (`index.html`), 1 (`about.html`) ; `Swiss standards` : 1 (`about.html`, comptage en deux emplacements : commentaire et titre, `grep -c` compte les lignes) ; ``| `about.html` |`` : 1 (`website/README.md`) ; brochure : `Pourquoi Kesh` 2 lignes (section et commentaire), `Pour qui est Kesh` 1, `Tarification et licence` 2 (commentaire et section). Brochure, environnements `\begin`/`\end` : égaux par type (center 2/2, document 1/1, itemize 5/5, keshtip 1/1, minipage 6/6, multicols 1/1, tabularx 4/4, tcolorbox 15/15, titlepage 1/1) ; accolades hors lignes `%` et hors `\{` `\}` : 253 `{` et 253 `}`.
+
+### Gardes rouges puis vertes
+
+Texte modifié d'abord (gate ciblé `binary(textes_coherents)`, journal `rouge.log` sous `kesh-gate-logs/e77/77-32a/`) : 44 tests, 2 rouges : `une_installation_une_societe` (« 19 occurrence(s) du motif, 25 attendues ») et `le_vocabulaire_analytique_est_compte_analytique` (G25 : « exception périmée : docs/manual/fr/marketing-brochure.tex « documentation projet »… n'excuse plus aucune occurrence »). Puis garde ajustée : `vert.log`, 44 passés, 0 échec. `cargo fmt --all -- --check` : propre ; `cargo clippy -p kesh-api --all-targets -- -D warnings` : propre (clippy limité à `kesh-api`, seul crate touché ; le clippy complet fait partie du gate idefix).
+
+### Compilation de la brochure
+
+`make brochure` (`docs/manual`) : « fr/marketing-brochure.pdf généré (2 passes, stable) », 8 pages, aucune erreur LaTeX au journal (`^!`, `Undefined control`, `Emergency` : 0). PDF non commité.
+
+### Manuel (critère 5)
+
+Retrait seulement ; vérifié sur le PDF aplati du manuel utilisateur : le format de l'export y est « un format ouvert (CSV), accompagné d'un manifeste portant l'empreinte SHA-256 » ; la brochure dit désormais « (CSV + manifeste SHA-256) », sans contradiction. Aucune bascule de société, salaires, comptes annuels normés ni rapprochement TVA ne sont promis par une phrase gardée.
+
+### Gate complet
+
+`gate-distant.sh story/77-32a-retrait-promesses gate-ci` sur idefix, run `20261205-124813-story_77-32a-retrait-promesses-gate-ci`, tête poussée `e4bb658f7` : voir le rapport de l'orchestrateur ; résultat reporté ci-dessous quand le run est fini.
+
+### Écarts
+
+- Section de la brochure : la fiche dit « bandeau l.368 » ; le texte du bandeau est à la l.369 (bandeau de trois lignes à partir de la l.368) : retrait de l.368 à l.501, sans bandeau orphelin.
+- Revue de code (tâche 6) et question V5 (tâche 7) : non faites ici, à l'orchestrateur.
+
+## Change Log (développement)
+
+- 2026-12-05 : développement (Opus 5.5), statut `review`.
