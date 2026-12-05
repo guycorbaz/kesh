@@ -2,11 +2,11 @@
 
 Status: ready-for-dev
 
-*Validée (Review Iteration Rule) ; `ready-for-dev`. Q-1 et Q-2 restent ouvertes à Guy : la fiche suit leurs recommandations tant qu'elles ne sont pas tranchées, et une réponse contraire se reporte avant le développement.*
+*Validée (Review Iteration Rule) ; `ready-for-dev`. Q-1 et Q-2 sont tranchées par Guy le 2026-12-05 et reportées ; Q-3 (locataire immuable) reste ouverte à Guy : la fiche suit sa recommandation tant qu'elle n'est pas tranchée, et une réponse contraire se reporte avant le développement.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste
 ouverte après l'epic). Commits : `refs #223`. Née le 2026-12-05 de la **coupe de la 80-1a**, accordée par Guy après
-le second recyclage de sa validation (P3, P4). Elle reprend l'écran (ancienne T6), le chapitre « Baux et loyers »
+le second recyclage de sa validation (P3, P4). Elle reprend l'écran (ancienne T6), le chapitre « Factures récurrentes »
 (ancienne T7), la mutation M15 et la recette visuelle (ancienne T8) de la fiche 80-1a.
 
 ## Dépend de
@@ -39,16 +39,24 @@ employés **tels quels**, sans modification.
    `lease-helpers.ts` et ses tests) ; pages `frontend/src/routes/(app)/leases/+page.svelte` (liste),
    `leases/new/+page.svelte` et `leases/[id]/+page.svelte` (fiche) ; **un seul formulaire**,
    `frontend/src/lib/features/leases/LeaseForm.svelte`, que les pages `new` et `[id]` emploient (règle DRY ; clés
-   `leases-`) ; entrée **« Baux »** au menu (`'leases'` entre à `FAMILLES_RESOLUES['nav-']` de `i18n-keys.test.ts`, comme les précédents de menu), titre d'onglet (`titres-d-onglet.test.ts`). La section de l'écran et l'entrée du glossaire portent le même libellé, « Garantie de loyer », que le chapitre reprend.
-   - **Place au menu** (question à Guy, § *Questions à Guy*, Q-1) : **aujourd'hui**, le menu
-     (`routes/(app)/+layout.svelte`, l. 107 à `3c4742202`, à relever) range le catalogue dans le groupe *Quotidien* ;
-     dans la **maquette cible** (`gestion/2026-12-05-maquette-menu.html`, réponse A1 approuvée dans son principe),
-     le catalogue passe dans « Contacts et articles », et la place « Factures récurrentes — à venir » est dans
-     « Ventes ». Recommandation : « Ventes », à la place de « Factures récurrentes — à venir » (sept entrées au
-     plus). Tant que Guy n'a pas répondu, la fiche ne tranche pas. **Recoupement déclaré** : l'epic « Menu, tranche 2 »
-     (release B, vers le 18 décembre) réécrit `+layout.svelte` et précède l'Epic 80 ; la 80-1b **reprend `main`
-     avant de toucher le menu** (déclaré aussi au fichier d'epic, § *Recoupements*). Le chemin de menu du chapitre
-     est celui **du menu en place au tag**.
+   `leases-`) ; entrée **« Factures récurrentes »** au menu (clé `nav-recurring-invoices` aux quatre locales ; `'recurring-invoices'` entre à `FAMILLES_RESOLUES['nav-']` de `i18n-keys.test.ts`, comme les précédents de menu), qui mène à `/leases` ; titre d'onglet « Factures récurrentes » pour `/leases` (`titres-d-onglet.test.ts`) ; titre de page `leases-page-title` (« Factures récurrentes ») et titre de section `leases-section-leases` (« Baux »), aux quatre locales. La section de l'écran et l'entrée du glossaire portent le même libellé, « Garantie de loyer », que le chapitre reprend.
+   - **Place au menu** (Q-1, **tranchée par Guy le 2026-12-05** : une entrée « Factures récurrentes », non « Baux ») :
+     **aujourd'hui**, le menu (`routes/(app)/+layout.svelte`, l. 107 à `3c4742202`, à relever) range le catalogue
+     dans le groupe *Quotidien*, à côté des factures : l'entrée **« Factures récurrentes »** y entre, à côté des
+     factures. Dans la **maquette cible** (`gestion/2026-12-05-maquette-menu.html`, réponse A1 approuvée dans son
+     principe), elle prend, dans le groupe « Ventes », la place de « Factures récurrentes — à venir ». **Recoupement
+     déclaré** : l'epic « Menu, tranche 2 » (release B, vers le 18 décembre) réécrit `+layout.svelte` et précède
+     l'Epic 80 ; la 80-1b **reprend `main` avant de toucher le menu** (déclaré aussi au fichier d'epic,
+     § *Recoupements*). Le chemin de menu du chapitre est celui **du menu en place au tag**.
+   - **Page « Factures récurrentes », un seul onglet** (Q-1) : la page porte le titre « Factures récurrentes » et une
+     section **« Baux »** (la liste des baux, puis le lot du mois de la 80-2a). Les onglets « Abonnements » et
+     « Cotisations » viendront plus tard, avec le composant d'onglets de la 91-1a : **tant qu'il n'y a qu'un seul
+     onglet, aucun composant d'onglets n'est requis** (la 80-1b n'en écrit pas).
+   - **Adresses** (variante la plus simple, choisie par l'orchestrateur) : **`/leases`** pour la liste, `/leases/new`
+     et `/leases/{id}` pour les fiches ; l'entrée de menu « Factures récurrentes » mène à `/leases`. Pas de
+     regroupement sous `/recurring` : il demanderait de déplacer les pages, d'ajouter des redirections et de
+     désaligner les adresses de l'écran, de l'API (`/api/v1/leases`), de l'E2E et de la 80-2a, pour un onglet seul ;
+     il se fera, s'il y a lieu, avec la 91-1a.
    - **Liste** : locataire, objet, entrée, fin, état (F12), loyer en vigueur ; **tri** : locataire, puis objet (tel
      que la 80-1a le fournit) ; **pas de champ de recherche** et **pas de pagination à l'écran** dans cette version
      (la liste de la 80-1a est bornée à 100 fiches ; au-delà, l'écran n'affiche que ces 100 et le dit par un avis
@@ -60,8 +68,7 @@ employés **tels quels**, sans modification.
      actifs par nom, comme pour la facture ; le locataire n'a pas à être marqué client, F1 ; libellé de l'objet
      **obligatoire** ; adresse) ;
      *Durée* (entrée, durée indéterminée ou fixe, fin) ; *Loyer* (tableau daté : ajouter,
-     retirer une ligne, **sauf la plus ancienne, qui n'a pas de bouton *Retirer*** ; la première ligne prend la date d'entrée et la suit tant qu'elle n'est pas modifiée — **sous
-     réserve de la question Q-2 à Guy**, § *Questions à Guy*) ;
+     retirer une ligne, **sauf la plus ancienne, qui n'a pas de bouton *Retirer*** ; **la ligne la plus ancienne prend toujours la date d'entrée ; si l'on corrige la date d'entrée, cette ligne la suit** (Q-2, **tranchée par Guy le 2026-12-05**)) ;
      *Échéance* (champ texte facultatif, « information seulement », exemple en filigrane « payable d'avance le 1er du
      mois » ; aide : « Kesh date les factures du lot du 1er du mois, quoi que dise ce champ », F10) ;
      *Comptabilisation* (compte du loyer, par `AccountAutocomplete` avec **`requiredAccountType="Revenue"`**, patron de
@@ -93,12 +100,16 @@ employés **tels quels**, sans modification.
        l'article, l. 134-139), sans `markInvalid` bloquant, puisque F14 accepte un compte inchangé ;
      - preuve : un test de `lease-helpers` (choix du taux affiché, sans remplacement) et une **mutation** (le taux
        inactif est remplacé par la première option : le test rougit), nommés au Change Log.
-   - **Modification et fiche archivée (M3)**. En modification : le **locataire s'affiche en lecture seule**, sans
+   - **Modification et fiche archivée (M3)**. **Tous les paramètres du bail restent modifiables après l'ajout**
+     (décision de Guy du 2026-12-05) : dates, loyers, compte, TVA, échéance, garantie, préavis, termes, remarque et
+     le reste, par le `PUT` de la 80-1a (corps entier, F4, F14, F15 ; **vérifié : le `PUT` ne refuse que le locataire
+     changé, `LEASE_TENANT_IMMUTABLE`, et la fiche archivée, `LEASE_ARCHIVED`**). **Seul le locataire est immuable**
+     (F1 ; Q-3 reste ouverte à Guy). En modification : le **locataire s'affiche en lecture seule**, sans
      sélecteur (F1, F15) ; `contactId` est envoyé à l'identique ou non envoyé, jamais modifié (un locataire archivé
      depuis ne se perd donc pas : cas E2E « modifier une fiche dont le contact a été archivé »). Une **fiche
      archivée ne se modifie pas** (F11) : elle s'affiche en lecture seule, avec le seul bouton « Réactiver ».
      **Décocher la garantie vide les trois champs** de la garantie ; ils ne sont pas envoyés, pour ne pas provoquer
-     `LEASE_DEPOSIT_INCONSISTENT` sur des champs invisibles. Les lignes de l'historique se **trient par date au chargement** (la plus ancienne vaut l'entrée, Q-2) et
+     `LEASE_DEPOSIT_INCONSISTENT` sur des champs invisibles. Les lignes de l'historique se **trient par date au chargement** (la plus ancienne vaut toujours l'entrée, Q-2) et
      s'envoient **dans l'ordre affiché** (`rentIndex` suit la position dans la liste envoyée, 80-1a AC-9).
    - Boutons « Archiver » (avec confirmation : « Le lot du mois ignorera ce bail. ») et « Réactiver ».
    - Bouton d'enregistrement **verrouillé pendant l'envoi** ; **avertissement non bloquant** de doublon (F16), **à la création seulement** ; en
@@ -161,15 +172,16 @@ employés **tels quels**, sans modification.
 ### Manuel
 
 3. *(Ancienne AC-14 de la 80-1a, part du chapitre neuf ; F18 aux chapitres existants est restée à la 80-1a, AC-15.)*
-   **Chapitre neuf** `docs/manual/fr/chapitres/utilisateur/baux-et-loyers.tex`, inclus par `user-manual.tex` après la
+   **Chapitre neuf « Factures récurrentes »** (Q-1), `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`, inclus par `user-manual.tex` après la
    facturation, rédigé selon `docs/manual/guide-de-redaction.md` et le fichier de l'Epic 77 (§ *Contrôle commun*).
-   **Sa ligne `utilisateur/baux-et-loyers` s'ajoute à `docs/manual/chapitres.txt` juste après
+   **Sa ligne `utilisateur/factures-recurrentes` s'ajoute à `docs/manual/chapitres.txt` juste après
    `utilisateur/facturation`** (la garde G29 (i) exige l'ordre des `\input`), **et il ne porte qu'un seul
-   `\section`** (garde G29). Exigences du langage clair, toutes à cocher :
+   `\section`, « Factures récurrentes »** (garde G29 (c), dont l'expression ne compte que `\section{` : les
+   `\subsection{` ne la touchent pas), **avec une `\subsection` « Baux et loyers »** que les futurs onglets compléteront. Exigences du langage clair, toutes à cocher :
    - sections en trois parties (`\keshconcept`, `\keshmiseenoeuvre`, `\keshregles`) encadrées par
-     `\keshdebuttroisparties` et `\keshfintroisparties` (guide §5) ; étiquette `\label{sec:baux-et-loyers}` ; marqueurs
+     `\keshdebuttroisparties` et `\keshfintroisparties` (guide §5) ; étiquette `\label{sec:factures-recurrentes}` (et `\label{sec:baux-et-loyers}` à la sous-section) ; marqueurs
      `% R###` ;
-   - les trois mesures `python3 -I scripts/langage-clair.py mesure|glossaire|structure … --label sec:baux-et-loyers`,
+   - les trois mesures `python3 -I scripts/langage-clair.py mesure|glossaire|structure … --label sec:factures-recurrentes` (puis, si l'outil mesure une sous-section, `--label sec:baux-et-loyers`),
      lancées **avant le commit** ;
    - les éléments d'écran nommés par leur **libellé exact du catalogue fr-CH**, en italique (guide §8) ; le chemin de
      menu est celui du menu en place au tag ;
@@ -181,7 +193,7 @@ employés **tels quels**, sans modification.
    - gardes de `textes_coherents.rs` : G2, G4-bis, G4-ter, G12, G18, G18-bis, G19, G20, G22, G23, G25, G26, G27.
    Renvoi de `facturation.tex` vers ce chapitre pour un loyer : la phrase (l. 895 à `3c4742202`, qui dit encore « est
    la mise en demeure » tant que la T5 de la 80-1a ne l'a pas corrigée) se **relève à T0, après la 80-1a**, et le
-   renvoi s'écrit « pour un loyer, voir le chapitre Baux et loyers ». Il dit **chaque règle visible** de la fiche :
+   renvoi s'écrit « pour un loyer, voir le chapitre Factures récurrentes, section Baux et loyers ». Il dit **chaque règle visible** de la fiche :
    - ce qu'est une fiche de bail, et qu'un nouveau locataire demande une nouvelle fiche (F1) ; que le locataire n'a
      pas à être marqué client et que la liste de choix présente les contacts actifs par nom (F1) ;
    - en une phrase, avec renvoi au plan comptable : qu'un compte désigné par un bail ne devient ni compte de
@@ -271,7 +283,7 @@ employés **tels quels**, sans modification.
 5. **Mutations** (copie, mutation, `touch`, test, restauration, `touch`) ; un test nommé au Change Log doit rougir
    à chacune :
    - **M15** (numéro de la 80-1a, gardé) : l'écran n'envoie plus la date d'entrée comme date de la première ligne
-     après un changement d'entrée (sous réserve de la réponse de Guy à Q-2) ;
+     après un changement d'entrée (Q-2, tranchée) ;
    - **H1** : le taux de TVA enregistré mais inactif est remplacé par la première option.
 
 ### Recette visuelle
@@ -303,7 +315,7 @@ employés **tels quels**, sans modification.
   de la liste (`total` ou non) ; rejouer la place au menu contre le menu en place (l'epic « Menu, tranche 2 » réécrit
   `+layout.svelte`).
 - [ ] **T1** — tests rouges de l'écran (AC-4), commit. - [ ] **T2** — écran, menu, i18n de l'écran (AC-1, AC-2), commit.
-- [ ] **T3** — chapitre « Baux et loyers » et renvoi de `facturation.tex` (AC-3), liste de contrôle au Change Log ; **citations légales vérifiées sur fedlex à la rédaction** (art. 257d, 257e, 266l,
+- [ ] **T3** — chapitre « Factures récurrentes » (section « Baux et loyers ») et renvoi de `facturation.tex` (AC-3), liste de contrôle au Change Log ; **citations légales vérifiées sur fedlex à la rédaction** (art. 257d, 257e, 266l,
   266n, 269b, 269d CO ; art. 21 LTVA) ; citation du modèle d'e-mail du niveau 3 grepée contre
   `email_template_defaults.rs` (l'issue en attente de la 80-1a doit le changer) ; glossaire ;
   `make fr` dans `docs/manual/` pour vérifier la compilation, PDF non commités ; commit.
@@ -331,20 +343,20 @@ employés **tels quels**, sans modification.
 
 ## Questions à Guy
 
-- **Q-1 — Place de « Baux » au menu.** Aujourd'hui le catalogue est dans le groupe *Quotidien* ; dans la maquette
-  approuvée du menu, il passe dans « Contacts et articles », alors que la place « Factures récurrentes — à venir »
-  est dans « Ventes », et le lot du mois (80-2b) relève de « Ventes ». **Recommandation : « Ventes », à la place de
-  « Factures récurrentes — à venir »** (sept entrées au plus). L'autre choix est « Contacts et articles ». Tant que
-  Guy n'a pas répondu, la fiche garde les deux options ouvertes.
-- **Q-2 — Date de la première ligne de l'historique (variante simple recommandée).** La formule actuelle (« la
-  première ligne prend la date d'entrée et la suit tant qu'elle n'est pas modifiée ») est ambiguë en modification et
-  ne sert qu'à éviter `LEASE_FIRST_RENT_NOT_AT_START`. **Variante recommandée : la ligne la plus ancienne vaut
-  toujours la date d'entrée et ne se saisit pas** ; la mutation M15 se garde. Sans réponse, la fiche garde la
-  formule actuelle.
+- **Q-1 — Place de l'entrée de menu. Tranchée par Guy le 2026-12-05** : une entrée **« Factures récurrentes »**, non
+  « Baux », dans le groupe de facturation (*Quotidien* aujourd'hui, « Ventes » dans le menu cible, à la place de
+  « Factures récurrentes — à venir »). La page s'ouvre sur un seul onglet « Baux » ; « Abonnements » et
+  « Cotisations » viendront avec la 91-1a. Adresses : `/leases` gardée (AC-1).
+- **Q-2 — Date de la première ligne de l'historique. Tranchée par Guy le 2026-12-05** : variante simple. La ligne la
+  plus ancienne prend toujours la date d'entrée et n'a pas de bouton *Retirer* ; si l'on corrige la date d'entrée,
+  cette ligne suit. M15 se garde. Tous les autres paramètres du bail restent modifiables (AC-1).
+- **Q-3 — Le locataire d'un bail est-il modifiable ?** Aujourd'hui immuable (F1 de la 80-1a, `LEASE_TENANT_IMMUTABLE`) :
+  changer le locataire d'une fiche déjà facturée fausserait l'historique des périodes de la 80-2a. **Recommandation :
+  immuable : un autre locataire, un autre bail.** Tant que Guy n'a pas répondu, la fiche suit la recommandation.
 
 ## Notes de version
 
-- **Nouveau : la fiche de bail à l'écran.** Le menu « Baux » tient, pour chaque locataire et chaque objet loué, le
+- **Nouveau : la fiche de bail à l'écran.** Le menu « Factures récurrentes » (section « Baux ») tient, pour chaque locataire et chaque objet loué, le
   loyer avec son historique daté, le compte, la TVA, la durée, l'échéance, le préavis, la garantie (pour information)
   et une remarque. Les acomptes de charges se facturent à part.
 
@@ -383,6 +395,12 @@ employés **tels quels**, sans modification.
 - 2026-12-05 — **Validation terminée** : P1 Opus 0/1/8/13, P2 Sonnet 0/0/3/9 (recyclage, `clientsFirst` retiré), P3 Opus
   0/0/2/15 (M1 corrigé à la source dans la 80-1a), P4 Sonnet 0/0/0/7 ; LOW de texte de la P4 corrigés et vérifiés par
   grep, sans passe de plus : validation terminée. Statut `ready-for-dev`.
+- 2026-12-05 — **Décisions de Guy du 2026-12-05 (Q-1, Q-2) reportées ; passe ciblée à suivre** (Opus 5.5). Q-1 : entrée
+  « Factures récurrentes », page à un seul onglet « Baux », adresses `/leases` gardées (variante simple, AC-1) ; clés
+  `nav-recurring-invoices`, `leases-page-title`, `leases-section-leases` et `FAMILLES_RESOLUES['nav-']` ; chapitre
+  « Factures récurrentes » (une `\section`, une `\subsection` « Baux et loyers », `chapitres.txt`, étiquettes et
+  mesures, AC-3). Q-2 : variante simple ; tous les autres paramètres modifiables (vérifié au `PUT` de la 80-1a) ;
+  Q-3 (locataire immuable) ouverte à Guy. Statut `ready-for-dev`.
 
 ## Dev Agent Record
 

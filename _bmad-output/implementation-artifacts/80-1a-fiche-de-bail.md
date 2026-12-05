@@ -17,7 +17,7 @@ afin que Kesh sache, pour chaque mois, quoi facturer à qui et sur quel compte �
 les factures du mois sans que je les ressaisisse.
 
 Cette story livre le **serveur** : schéma, règles, routes, audit, sauvegarde, export, guide de l'API, manuel
-d'administration et corrections voisines du manuel de l'utilisateur. L'écran et le chapitre « Baux et loyers » sont
+d'administration et corrections voisines du manuel de l'utilisateur. L'écran et le chapitre « Factures récurrentes » sont
 la **80-1b**.
 
 ## Modules touchés (règle de splitting préventif)
@@ -31,7 +31,7 @@ comportement** : ce n'est pas du code de production modifié, les modules resten
 
 **Coupe accordée par Guy le 2026-12-05** (validation P4, M4 : second recyclage). La story s'arrête à la tête de
 **T5** : état serveur complet, gates du backend, du frontend et E2E complet verts (M3), push. L'écran (ancienne T6),
-ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mutation M15 et la recette visuelle
+ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7), la mutation M15 et la recette visuelle
 (ancienne T8) forment la **80-1b**. La 80-2a ne dépend que du serveur : elle part de la 80-1a.
 
 ## Le code actuel (lu sur `main` à `3c4742202`)
@@ -217,6 +217,9 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   - *Exemple réel* : le locataire part ; on pose la date de fin, on archive le contact, puis on corrige une ligne
     d'historique. Le `PUT` réussit.
 - **F15 — Cas précisés** :
+  - **tous les paramètres de la fiche sont modifiables par le `PUT`** (décision de Guy du 2026-12-05) : dates, loyers,
+    compte, TVA, échéance, garantie, préavis, termes, remarque, etc. ; **seul le locataire est immuable** (F1, question
+    Q-3 à Guy au fichier de la 80-1b, recommandation « immuable ») ;
   - au `PUT`, `contactId` est **facultatif** ; présent et différent du locataire → `LEASE_TENANT_IMMUTABLE` ;
   - les montants voyagent en **chaînes JSON** (convention Kesh), dans les deux sens.
 - **F16 — Doublon par double clic** : deux `POST` identiques créeraient deux fiches, et avec la 80-2a deux factures
@@ -664,7 +667,7 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
 
 ### Écran — sorti en 80-1b
 
-12. **L'écran est la 80-1b** (`80-1b-fiche-de-bail-ecran.md`, AC-1) : liste, fiche, menu « Baux », titre d'onglet,
+12. **L'écran est la 80-1b** (`80-1b-fiche-de-bail-ecran.md`, AC-1) : liste, fiche, entrée de menu « Factures récurrentes », titre d'onglet,
     refus placés près de leur champ, recette visuelle et E2E `leases.spec.ts`. Rien de la 80-1a n'en dépend.
 13. **i18n de la 80-1a** : les clés des **codes d'erreur** (**23 clés `LEASE_*` par locale (AC-9), plus les deux clés de F18 et les énumérations de
     `error-account-currency-in-use` et `error-fx-account-revenue-account`**) et de
@@ -675,7 +678,7 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
 
 ### Manuel
 
-14. **Le chapitre neuf « Baux et loyers » est la 80-1b** (AC-3), avec la liste de chaque règle visible de cette fiche.
+14. **Le chapitre neuf « Factures récurrentes » (section « Baux et loyers ») est la 80-1b** (AC-3), avec la liste de chaque règle visible de cette fiche.
     La **part de F18 dans les chapitres existants** reste ici, à AC-15 (validation P4, M2 : les refus partent avec la
     80-1a, et toute règle visible s'écrit au manuel dans la même story).
 15. **Corrections voisines, F18 aux chapitres existants et manuel d'administration** (faites en T5) :
@@ -707,7 +710,7 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
         (`plan-comptable.tex` l. 68-69) échappent au grep `.tex` et se retrouvent au grep du PDF ;
       - `premier-demarrage.tex` l. 516 (tableau des rôles, ligne Consultation : « écritures, factures, contacts,
         produits, rapports ») reçoit « baux » (facultatif, L9 : la liste n'est pas annoncée fermée pour les lectures) ;
-      - le chapitre neuf « Baux et loyers » (80-1b) ne reprendra qu'une phrase de renvoi.
+      - le chapitre neuf « Factures récurrentes » (80-1b, section « Baux et loyers ») ne reprendra qu'une phrase de renvoi.
     - `facturation.tex` l. 895 (« le niveau 3, ferme, est la mise en demeure » → le niveau 3 est le plus ferme ; le
       renvoi au chapitre des baux pour un loyer s'écrit avec ce chapitre, dans la 80-1b) et l. 933 (« Envoyez la mise
       en demeure » → « Envoyez le dernier rappel ») ;
@@ -1107,6 +1110,11 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   AC-9 liste désormais les noms camelCase de tous les champs (`objectAddress`, `cpiAtSignature`, etc.) ; F1 : la
   phrase « le locataire n'a pas à être marqué client » n'y figure plus qu'une fois (L15). La fiche reste
   `ready-for-dev`.
+
+- 2026-12-05 — **Décisions de Guy du 2026-12-05 (Q-1, Q-2) reportées ; passe ciblée à suivre** (Opus 5.5) : le chapitre
+  de la 80-1b s'intitule « Factures récurrentes » (section « Baux et loyers ») et l'entrée de menu aussi ; F15 écrit que
+  tous les paramètres sont modifiables par le `PUT`, le locataire seul restant immuable (Q-3 à Guy, au fichier de la
+  80-1b). Aucun changement de code ni de contrat d'API. La fiche reste `ready-for-dev`.
 
 ## Dev Agent Record
 
