@@ -589,8 +589,13 @@ check advisories` : `advisories ok`, aucun `advisory-not-detected`, aucune erreu
 `pin-project-lite 0.2.17` existait avant la story (version inchangée dans le verrou), niveau `warn`.
 
 **AC 10 — Gates.** Local, gates ciblés seulement (consigne de l'orchestrateur : pas de gate complet local) : voir
-ci-dessus ; base jetable `kesh_93_1`, jamais le conteneur redémarré. Gate complet et E2E complet : lancés sur idefix
-(voir *Gate distant* ci-dessous).
+ci-dessus ; base jetable `kesh_93_1`, jamais le conteneur redémarré. Gate complet et E2E complet : **lancés sur
+idefix, résultat non connu au passage en `review`** — commande
+`kesh-gate-logs/serveur/gate-distant.sh story/93-1-zip-9 tout`, run `20261205-071714-story_93-1-zip-9-tout`, sur la tête
+`9b3504b64` (dernier commit qui touche du code : `aa8b882e1`, commentaires de test ; dernier code de production :
+`ff718a787`), journaux rapatriés dans `kesh-gate-logs/idefix/20261205-071714-story_93-1-zip-9-tout/`. À juger par
+l'orchestrateur, fichier par fichier pour l'E2E, dont nommément `backup-restore-new-install.spec.ts`,
+`backup-schedule.spec.ts`, `export-global.spec.ts` et `wise-import.spec.ts`.
 
 **Angles morts assumés (D11).** Table NDJSON de 4 Gio ou plus sans `large_file` (refusée d'avance par
 `TABLES_MAX_BYTES`) ; erreur de `name()`, inaccessible tant que le repli CP437 existe ; noms codés différemment (CP437
