@@ -198,6 +198,47 @@
 					'Kesh ne sait pas si ce fichier a déjà été téléchargé. S’il a déjà été transmis à votre banque, ne le déposez pas une seconde fois. Télécharger quand même ?',
 				),
 	);
+
+	/**
+	 * Revue de code P2 (MEDIUM-1, variante (b) décidée par Guy le 2026-12-05) — la mise en
+	 * garde de la libération selon l'état du fichier. Kesh sait seulement si le fichier a été
+	 * téléchargé, jamais s'il a été remis à la banque : un lot téléchargé garde un fichier qui
+	 * contient encore la facture ; un lot d'état inconnu a pu en remettre un ; un lot (confirmé)
+	 * jamais téléchargé n'a aucun fichier, donc ni date d'exécution ni ordre qui ait pu partir.
+	 */
+	let releaseWarningText = $derived(
+		batch === null
+			? ''
+			: batch.pain001FileState === 'downloaded'
+				? i18nMsg(
+						'payment-batches-release-warning',
+						'Le fichier de ce lot contient toujours cette facture. S’il a été transmis à votre banque et que son paiement est encore programmé dans votre e-banking, il partira. Date d’exécution demandée : { $date }.',
+						{ date: formatSwissDate(batch.requestedExecutionDate) },
+					)
+				: batch.pain001FileState === 'unknown'
+					? i18nMsg(
+							'payment-batches-release-warning-unknown',
+							'Kesh ne sait pas si un fichier de ce lot a été transmis à votre banque. S’il l’a été et que le paiement de cette facture est encore programmé dans votre e-banking, il partira. Date d’exécution demandée : { $date }.',
+							{ date: formatSwissDate(batch.requestedExecutionDate) },
+						)
+					: i18nMsg(
+							'payment-batches-release-warning-not-downloaded',
+							'Le fichier de ce lot n’a jamais été téléchargé : aucun ordre de paiement de cette facture n’a pu partir de Kesh. La libérer la retire du lot.',
+						),
+	);
+
+	/** La case de la libération : vérification dans l'e-banking, sauf pour un lot sans fichier. */
+	let releaseAttestationLabel = $derived(
+		batch?.pain001FileState === 'not_downloaded'
+			? i18nMsg(
+					'payment-batches-release-attestation-not-downloaded',
+					'Je confirme vouloir libérer cette facture du lot.',
+				)
+			: i18nMsg(
+					'payment-batches-release-attestation',
+					'J’ai vérifié dans mon e-banking que le paiement de cette facture a été rejeté ou supprimé.',
+				),
+	);
 </script>
 
 <svelte:head>
@@ -287,7 +328,7 @@
 		>
 			{i18nMsg(
 				'payment-batches-errors-file-partly-released',
-				'Une ou plusieurs factures de ce lot ont été libérées : son fichier les contient encore et ne se télécharge plus. Ne redéposez pas une copie de ce fichier à votre banque.',
+				'Une ou plusieurs factures de ce lot ont été libérées : le fichier de ce lot ne se télécharge plus. Si vous en gardez une copie, elle contient encore ces factures : ne la déposez pas à votre banque.',
 			)}
 		</p>
 	{:else}
@@ -421,17 +462,8 @@
 		open={releaseTarget !== null}
 		testid="payment-batch-release-dialog"
 		title={i18nMsg('payment-batches-release-title', 'Libérer cette facture du lot ?')}
-		paragraphs={[
-			i18nMsg(
-				'payment-batches-release-warning',
-				'Le fichier de ce lot contient toujours cette facture. S’il a été transmis à votre banque et que son paiement est encore programmé dans votre e-banking, il partira. Date d’exécution demandée : { $date }.',
-				{ date: formatSwissDate(batch.requestedExecutionDate) },
-			),
-		]}
-		checkboxLabel={i18nMsg(
-			'payment-batches-release-attestation',
-			'J’ai vérifié dans mon e-banking que le paiement de cette facture a été rejeté ou supprimé.',
-		)}
+		paragraphs={[releaseWarningText]}
+		checkboxLabel={releaseAttestationLabel}
 		confirmLabel={i18nMsg('payment-batches-release', 'Libérer')}
 		busy={acting}
 		onConfirm={() => void release()}

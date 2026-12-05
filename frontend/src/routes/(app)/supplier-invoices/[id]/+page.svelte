@@ -1461,7 +1461,7 @@
 		]}
 		checkboxLabel={i18nMsg(
 			'supplier-invoices-settlement-cancel-batch-attestation',
-			'J’ai vérifié dans mon e-banking que le virement de cette facture a été rejeté.',
+			'J’ai vérifié dans mon e-banking qu’aucun virement de cette facture n’a été exécuté.',
 		)}
 		confirmLabel={i18nMsg('supplier-invoices-settlement-cancel-button', 'Annuler le règlement')}
 		busy={cancellingSettlement}

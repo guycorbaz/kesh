@@ -193,6 +193,62 @@ describe('fiche d’un lot — libération et annulation (M-4, M-5)', () => {
 		await waitFor(() => expect(releaseMock).toHaveBeenCalledWith(7, 11));
 	});
 
+	// Revue de code P2, MEDIUM-1 (variante (b), décision de Guy du 2026-12-05) : la mise en
+	// garde et la case dépendent de l'état du fichier. Kesh ne sait jamais si le fichier a été
+	// remis à la banque ; il sait seulement s'il a été téléchargé.
+	async function ouvrirLiberation(over: Partial<PaymentBatchResponse>) {
+		connecter('Admin');
+		getMock.mockResolvedValue(lot(over));
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('payment-batch-item-release'));
+		return { r, dialogue: await r.findByTestId('payment-batch-release-dialog') };
+	}
+
+	it('libération, lot téléchargé : le fichier gardé contient la facture, date, case e-banking', async () => {
+		const { dialogue } = await ouvrirLiberation(TELECHARGE);
+		const texte = dialogue.textContent ?? '';
+		expect(texte).toContain('Le fichier de ce lot contient toujours cette facture.');
+		expect(texte).toContain('Date d’exécution demandée : 01.07.2026');
+		expect(texte).toContain('J’ai vérifié dans mon e-banking');
+		expect(texte).not.toContain('Kesh ne sait pas');
+	});
+
+	it('libération, état inconnu : Kesh ne sait pas, date, case e-banking', async () => {
+		const { dialogue } = await ouvrirLiberation({
+			pain001FileState: 'unknown',
+			pain001DownloadedAt: null,
+			items: [ligne({ releasable: true })],
+		});
+		const texte = dialogue.textContent ?? '';
+		expect(texte).toContain('Kesh ne sait pas si un fichier de ce lot a été transmis à votre banque.');
+		expect(texte).toContain('Date d’exécution demandée : 01.07.2026');
+		expect(texte).toContain('J’ai vérifié dans mon e-banking');
+		expect(texte).not.toContain('contient toujours');
+	});
+
+	it('libération, lot confirmé jamais téléchargé : aucun fichier, pas de date, case de confirmation', async () => {
+		const { r, dialogue } = await ouvrirLiberation({
+			status: 'confirmed',
+			confirmedAt: '2026-07-02T08:00:00',
+			pain001FileState: 'not_downloaded',
+			pain001DownloadedAt: null,
+			items: [ligne({ releasable: true })],
+		});
+		releaseMock.mockResolvedValue(lot());
+		const texte = dialogue.textContent ?? '';
+		expect(texte).toContain('Le fichier de ce lot n’a jamais été téléchargé');
+		expect(texte).toContain('La libérer la retire du lot.');
+		expect(texte).not.toContain('Date d’exécution');
+		expect(texte).not.toContain('contient toujours');
+		expect(texte).not.toContain('e-banking');
+		expect(texte).toContain('Je confirme vouloir libérer cette facture du lot.');
+		const confirmer = r.getByTestId('payment-batch-release-dialog-confirm') as HTMLButtonElement;
+		expect(confirmer.disabled, 'la case reste obligatoire').toBe(true);
+		await fireEvent.click(r.getByTestId('payment-batch-release-dialog-checkbox'));
+		await fireEvent.click(confirmer);
+		await waitFor(() => expect(releaseMock).toHaveBeenCalledWith(7, 11));
+	});
+
 	it('le Comptable n’a ni « Libérer » ni l’annulation d’un lot téléchargé : renvoi', async () => {
 		connecter('Comptable');
 		getMock.mockResolvedValue(lot(TELECHARGE));

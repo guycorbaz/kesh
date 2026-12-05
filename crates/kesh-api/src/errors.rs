@@ -5432,7 +5432,7 @@ impl IntoResponse for AppError {
                             "code": "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
                             "message": t(
                                 "payment-batches-errors-file-partly-released",
-                                "Une ou plusieurs factures de ce lot ont été libérées : son fichier les contient encore et ne se télécharge plus. Ne redéposez pas une copie de ce fichier à votre banque.",
+                                "Une ou plusieurs factures de ce lot ont été libérées : le fichier de ce lot ne se télécharge plus. Si vous en gardez une copie, elle contient encore ces factures : ne la déposez pas à votre banque.",
                             ),
                             "details": {
                                 "paymentBatchId": payment_batch_id,

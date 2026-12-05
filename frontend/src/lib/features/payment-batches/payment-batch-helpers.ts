@@ -14,8 +14,8 @@ import type {
 /**
  * Story 89-1 (#1873, M-7) — pourquoi le fichier d'un lot ne se télécharge plus, ou `null`
  * s'il se télécharge : lot annulé (`cancelled`), puis lot dont au moins une ligne est libérée
- * (`partly_released`) — le fichier gardé porte encore la facture libérée. Même ordre que le
- * serveur (`download_pain001`).
+ * (`partly_released`) — le fichier gardé, s'il en existe un (lot téléchargé), porte encore la
+ * facture libérée. Même ordre que le serveur (`download_pain001`).
  */
 export function pain001Blocked(
 	batch: Pick<PaymentBatchResponse, 'status' | 'items'>,
@@ -27,7 +27,7 @@ export function pain001Blocked(
 
 /**
  * Story 89-1 (M-2) — le téléchargement demande-t-il l'avertissement ? Oui dès que le fichier a
- * déjà été remis, ou que son état est inconnu ; jamais au premier téléchargement d'un lot tracé.
+ * déjà été téléchargé, ou que son état est inconnu ; jamais au premier téléchargement d'un lot tracé.
  */
 export function needsDownloadWarning(batch: Pick<PaymentBatchResponse, 'pain001FileState'>): boolean {
 	return batch.pain001FileState !== 'not_downloaded';

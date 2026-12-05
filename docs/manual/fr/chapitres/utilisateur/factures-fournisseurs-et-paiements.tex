@@ -686,10 +686,11 @@ fichier, compte aussi.
     téléchargé.
     \item \textbf{Fichier qui ne se télécharge plus.} Le fichier d'un lot \textbf{annulé} ne se
     télécharge plus. Celui d'un lot dont \textbf{une facture a été libérée} non plus, confirmé
-    ou non~: il contient encore la facture libérée, qui a pu entrer dans un autre lot. Une copie
-    de ce fichier déjà enregistrée ailleurs \textbf{ne se redépose pas} à la banque. Le fichier
-    d'un lot confirmé sans facture libérée reste téléchargeable, comme archive~: ne le redéposez
-    jamais.
+    ou non. Si le lot avait été téléchargé, le fichier gardé contient encore la facture libérée,
+    qui a pu entrer dans un autre lot~: une copie de ce fichier enregistrée ailleurs \textbf{ne se
+    dépose pas} à la banque. Si le lot n'avait jamais été téléchargé, aucun fichier n'existe. Le
+    fichier d'un lot confirmé sans facture libérée reste téléchargeable, comme archive~: ne le
+    déposez jamais.
 \end{itemize}
 
 \textbf{Une facture retenue.} Une facture d'un lot téléchargé, à l'état inconnu, ou
@@ -711,10 +712,21 @@ administrateur.
 \textbf{Libérer une facture.} Sur la fiche du lot, l'administrateur dispose d'un bouton
 \emph{Libérer} sur chaque facture qui peut l'être~: le bouton ne s'affiche pas sur une facture
 déjà libérée, payée, en brouillon ou annulée, ni dans les cas de refus ci-dessous. Le dialogue
-rappelle que le fichier du lot contient toujours cette facture et que, s'il a été transmis à la
-banque et que son paiement est encore programmé dans l'e-banking, il partira~; il donne la \textbf{date d'exécution demandée} du lot (un paiement à date future est
-encore programmé). Une case est obligatoire~: «~J'ai vérifié dans mon e-banking que le paiement
-de cette facture a été rejeté ou supprimé.~» Effet~: la facture sort du lot et peut entrer dans
+dépend de l'état du fichier, car Kesh sait seulement si le fichier a été téléchargé, jamais s'il
+a été transmis à la banque~:
+\begin{itemize}
+    \item \textbf{lot téléchargé}~: le dialogue rappelle que le fichier gardé du lot contient
+    toujours cette facture et que, s'il a été transmis à la banque et que son paiement est encore
+    programmé dans l'e-banking, il partira~; il donne la \textbf{date d'exécution demandée} du lot
+    (un paiement à date future est encore programmé). Une case est obligatoire~: «~J'ai vérifié
+    dans mon e-banking que le paiement de cette facture a été rejeté ou supprimé.~»~;
+    \item \textbf{téléchargement inconnu}~: le dialogue dit que Kesh ne sait pas si un fichier de
+    ce lot a été transmis à la banque, avec la même conséquence, la même date et la même case~;
+    \item \textbf{lot confirmé jamais téléchargé}~: aucun fichier n'existe, et aucun ordre de
+    paiement de cette facture n'a pu partir de Kesh~; le dialogue le dit, sans date d'exécution.
+    La case dit~: «~Je confirme vouloir libérer cette facture du lot.~»
+\end{itemize}
+Effet~: la facture sort du lot et peut entrer dans
 un autre~; la confirmation du lot ne la règle plus~; le fichier ne change pas, mais \textbf{ne se
 télécharge plus}. Libérer la dernière facture d'un lot «~Créé~» annule le lot. La libération est
 inscrite au journal. Elle est refusée, dans cet ordre~:
@@ -820,7 +832,7 @@ que le règlement, à la confirmation, s'écrit au montant exact
 Le règlement d'une facture payée par un lot \textbf{confirmé} peut être annulé, par le Comptable
 comme par l'Administrateur --- le cas d'usage est le \textbf{rejet} du virement par la banque,
 découvert après la confirmation (un rejet connu avant se traite en libérant la facture, puis en
-confirmant le lot). Le lot, lui, n'est pas modifié~: il reste la trace de l'ordre transmis. La
+confirmant le lot). Le lot, lui, n'est pas modifié~: il reste la trace du lot confirmé. La
 facture redevient \emph{validée}, à payer, mais \textbf{reste retenue} par le lot~: elle ne peut
 entrer dans un nouveau lot qu'après sa \textbf{libération par un administrateur}, qui vérifie
 d'abord l'e-banking (\S\ref{sec:lot-telecharge}). Ce sont deux gestes séparés~: l'annulation du
@@ -830,8 +842,8 @@ refusée tant qu'il n'est pas rouvert (\S\ref{sec:clore-compte-bancaire}).
 Avant d'annuler, Kesh affiche une \textbf{mise en garde}~: «~Cette facture est retenue par le lot
 de paiement n°~\dots{}~; elle ne pourra entrer dans un nouveau lot qu'après sa libération par un
 administrateur. Si la banque a exécuté cet ordre, la facture a déjà été payée~: n'annulez pas son
-règlement.~» Une case est obligatoire~: «~J'ai vérifié dans mon e-banking que le virement de cette
-facture a été rejeté.~» Par l'API, l'annulation se fait sans mise en garde~; la facture reste
+règlement.~» Une case est obligatoire~: «~J'ai vérifié dans mon e-banking qu'aucun virement de
+cette facture n'a été exécuté.~» Par l'API, l'annulation se fait sans mise en garde~; la facture reste
 retenue de même. L'annulation d'un rapprochement et l'annulation de la facture la laissent
 retenue elles aussi. \textbf{Ne ressaisissez pas la facture} pour la remettre dans un lot~:
 demandez sa libération à un administrateur.

@@ -1044,6 +1044,17 @@ pub async fn cancel_batch(
 ///
 /// Sous le verrou du lot, puis de la facture (ordre de [`confirm_batch`]).
 ///
+/// ⚠️ **Interblocage possible, rejoué** (revue de code P2, LOW-2) : `unvalidate`
+/// et le paiement d'une facture prennent l'ordre inverse — la facture
+/// (`FOR UPDATE`), puis la ligne du lot en `LOCK IN SHARE MODE` par
+/// `OPEN_BATCH_LINE_SQL`, qui joint `payment_batches`. Le verrou partagé attend
+/// le verrou exclusif du lot tenu ici, qui attend la facture : un cycle, le même
+/// que celui de [`confirm_batch`] (« cycle connu »), et ce, que la libération
+/// réussisse ou soit refusée. InnoDB tue l'une des deux transactions ; les routes
+/// `release`, `cancel-declared`, `unvalidate`, `pay`, `cancel` et
+/// `cancel_settlement` sont enveloppées par `kesh_db::retry::retry_on_deadlock`,
+/// qui rejoue la transaction tuée. Aucune donnée ne s'écrit à moitié.
+///
 /// - [`ReleaseWhich::One`] : refus `PaymentBatchItemNotReleasable`, `reason`
 ///   dans cet ordre, le premier qui s'applique — `already_released`,
 ///   `not_holding` (la ligne ne retient pas sa facture, [`HOLDING_BATCH_LINE_SQL`]),

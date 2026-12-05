@@ -2148,7 +2148,9 @@ async fn cancel_then_download_never_hands_out_the_file(pool: MySqlPool) {
     let telechargement = tokio::spawn(async move {
         payment_batches::download_pain001(&p, c, batch, Acteur::utilisateur(u)).await
     });
-    attendre_blocage(&pool, &["payment_batches"], &telechargement).await;
+    // Revue de code P2, LOW-3 : la sonde vise le verrou du lot lui-même, comme les deux
+    // autres tests de course — une requête brève sur `payment_batches` ne la satisfait pas.
+    attendre_blocage(&pool, &["FROM payment_batches", "FOR UPDATE"], &telechargement).await;
     annulation.commit().await.unwrap();
 
     let r = telechargement.await.unwrap().map(|xml| xml.len());
