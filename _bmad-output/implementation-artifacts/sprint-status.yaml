@@ -1,5 +1,4 @@
-# last_updated: 2026-12-05 (90-3-rappels-frais-sans-compte review : développement terminé, gate ciblé vert, gate complet et E2E sur idefix)
-# last_updated: 2026-12-05 (90-3-rappels-frais-sans-compte ready-for-dev : Q1 = A, Q2 = A, décisions de Guy)
+# last_updated: 2026-12-06 (Epic 90 : 90-1 et 90-3 done et fusionnées, revue indépendante des fusions faite ; R447 en double renuméroté R455 dans b4ec9a9b6)
 # last_updated: 2026-12-05 (77-33-readme review : développement terminé, gate ciblé vert, gate complet Rust à l'orchestrateur)
 # last_updated: 2026-12-04 (Epic 90 : renvois à la 91-1 corrigés en 91-1a et 91-1b, découpage décidé par le Project Lead)
 # last_updated: 2026-12-04 (Epic 90 ouvert, kickoff : epic-90-corrections-audit-interface.md ; #1874, #1875, #1876, #1877 (audit) et #1854 ; v0.25.0 provisoire)
