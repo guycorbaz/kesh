@@ -1,0 +1,157 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Annexes}
+
+\subsection{Glossaire comptable}\label{sec:glossaire-comptable}
+
+%% Une entrée par notion : \keshterme{terme}{définition}{termes à éviter}.
+%% La troisième colonne n'est pas imprimée ; scripts/langage-clair.py la lit
+%% (guide de rédaction, docs/manual/guide-de-redaction.md, § 4).
+\begin{description}
+    \keshterme{Actif}{Ce que possède l'entreprise (liquidités, créances, stocks, immobilisations). Classe 1 du plan comptable.}{}
+    \keshterme{Amortissement}{Constatation comptable de la perte de valeur d'une immobilisation sur sa durée d'utilisation.}{}
+    \keshterme{Avoir}{Document qui annule entièrement une facture émise (l'inverse d'une facture). Kesh n'émet pas d'avoir partiel.}{note de crédit; facture d'avoir}
+    \keshterme{Balance des comptes}{Liste des comptes avec, sur une période, leur solde d'ouverture, leurs mouvements et leur solde de clôture.}{}
+    \keshterme{Bilan}{État du patrimoine d'une entreprise à une date donnée (actifs = passifs + capitaux propres).}{}
+    \keshterme{Brouillon}{Facture enregistrée mais pas encore validée. Elle n'a ni numéro définitif ni écriture comptable, et reste modifiable.}{facture provisoire}
+    \keshterme{Capitaux propres}{Fonds appartenant aux propriétaires (capital, réserves, résultat reporté). Différence entre actifs et dettes.}{}
+    \keshterme{Charge}{Coût supporté par l'entreprise (achats, salaires, loyer). Classes 4 à 6.}{}
+    \keshterme{Compte analytique}{Repère qui rattache une opération à ce que vous suivez à part~: un immeuble, un véhicule, une activité. Il s'ajoute au compte du plan comptable, sans le remplacer. Une facture entière peut porter un compte analytique.}{}
+    \keshterme{Compte de produit}{Compte du plan comptable que crédite une ligne de facture. Il reçoit le chiffre d'affaires de la ligne.}{compte de revenu; compte de vente}
+    \keshterme{Compte de résultat}{État des produits et charges d'une période (bénéfice ou perte).}{}
+    \keshterme{Contre-passation}{Écriture inverse qui annule une écriture sans l'effacer. L'écriture d'origine et sa contre-passation restent toutes deux au grand livre.}{}
+    \keshterme{Créance}{Somme due à l'entreprise par un tiers (typiquement un client). Compte « Débiteurs » (1100).}{}
+    \keshterme{Débit / Crédit}{Sens d'une opération comptable. Par convention, débit = entrée pour l'actif et sortie pour le passif.}{}
+    \keshterme{Débiteur}{Client qui doit encore tout ou partie d'une facture.}{mauvais payeur}
+    \keshterme{Dette}{Somme due à un tiers (fournisseur). Compte « Créanciers » (2000).}{}
+    \keshterme{Dévalider}{Ramener une facture validée à l'état de brouillon. Kesh supprime son écriture comptable et garde son numéro.}{invalider; annuler la validation}
+    \keshterme{Échéance}{Date à laquelle une facture devient exigible.}{date limite de paiement}
+    \keshterme{Échéancier}{Écran qui liste les factures avec leur échéance et leur reste dû.}{liste des échéances}
+    \keshterme{Exercice}{Période sur laquelle s'établissent les comptes annuels.}{}
+    \keshterme{Facture}{Document qui réclame à un client le prix d'une vente ou d'une prestation. Une facture validée crée une créance.}{note d'honoraires}
+    \keshterme{Frais de rappel}{Frais qu'un rappel réclame en plus du reste dû. Kesh ne les comptabilise pas.}{frais de relance}
+    \keshterme{Grand livre}{Ensemble des comptes individuels reprenant toutes les écritures qui les concernent.}{}
+    \keshterme{IDE}{Identifiant Unique des Entreprises (Suisse), format CHE-XXX.XXX.XXX.}{}
+    \keshterme{Journal}{Enregistrement chronologique de toutes les écritures comptables.}{}
+    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision --- voir la section «~Traçabilité~».} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucune entrée ne peut y être modifiée, ni supprimée sur une installation en service.}{}
+    \keshterme{Lettrage}{Marque posée sur des lignes d'un même compte d'actif ou de passif dont la
+          somme est nulle, pour dire qu'elles se soldent entre elles (une écriture et sa
+          contre-passation, un acompte et sa reprise\ldots). Le lettrage manuel, les
+          rapprochements proposés et le délettrage se font à l'écran \emph{Postes ouverts}
+          (\S\ref{sec:lettrage}). La contre-passation lettre d'elle-même une ligne et sa correction~; Kesh lettre de
+          lui-même une facture client soldée avec ses règlements, son solde ou son avoir, et une
+          facture fournisseur payée avec son paiement --- y compris, à la mise à jour vers la
+          version 0.13, celles qui l'étaient déjà, sauf en période close~; un
+          lettrage de pièce figé par une période close ne se défait pas~: l'annulation qui le
+          défairait est refusée (\S\ref{sec:verrou-periode}). Une écriture dont une
+          ligne est lettrée ne se modifie ni ne se supprime~: elle se délettre d'abord.}{}
+    \keshterme{Liquidités}{Avoirs immédiatement disponibles (caisse, comptes bancaires et postaux).}{}
+    \keshterme{Mise en demeure}{Rappel ferme qui somme le débiteur de payer dans un délai. Elle est en général le dernier niveau de rappel, avant une poursuite. Dans Kesh, c'est le niveau 3 par défaut.}{}
+    \keshterme{Numéro de client}{Référence sous laquelle vous identifiez un client, saisie sur sa fiche. Elle s'imprime sur ses factures.}{code client; référence client}
+    \keshterme{Partie double}{Principe selon lequel toute opération s'enregistre sur au moins deux comptes, la somme des débits égalant celle des crédits. Une écriture en partie double respecte ce principe.}{}
+    \keshterme{Passif}{Origine des ressources de l'entreprise (dettes + capitaux propres). Classe 2.}{}
+    \keshterme{PDF figé}{PDF d'une facture conservé tel qu'il a été émis, au premier téléchargement ou au premier envoi. Kesh le rend ensuite à l'identique.}{document gelé; PDF archivé}
+    \keshterme{Plan comptable}{Liste structurée et hiérarchisée des comptes utilisés.}{}
+    \keshterme{Postes ouverts}{Lignes d'un compte lettrable qui ne sont pas lettrées à une date~: leur total égale le solde du compte à cette date (\S\ref{sec:lettrage}).}{}
+    \keshterme{Produit}{Revenu généré par l'activité (ventes, honoraires, cotisations). Classe 3.}{}
+    \keshterme{Provision}{Charge estimée et comptabilisée d'avance pour un risque ou une dépense future probable.}{}
+    \keshterme{QR-facture}{Standard suisse de facture avec code QR.}{QR Bill; QR-bill; bulletin de versement QR}
+    \keshterme{QR-IBAN}{IBAN spécial pour les paiements par QR-facture avec référence structurée.}{}
+    \keshterme{Rappel}{Courrier qui réclame à un débiteur une facture échue. Il porte un niveau, du premier rappel à la mise en demeure.}{relance; sommation}
+    \keshterme{Réconciliation bancaire}{Passage en comptabilité des transactions du relevé bancaire~: Kesh crée l'écriture, en réglant une facture client (crédit) ou fournisseur (débit), ou en imputant un compte de contrepartie~; une transaction déjà comptabilisée --- règlement saisi depuis une fiche, écriture saisie au journal --- se rattache à cette écriture déjà passée, sans écriture nouvelle.}{}
+    \keshterme{Référence structurée}{Référence numérique unique attachée à un paiement (QRR ou ISO 11649). Kesh produit une référence QRR quand le compte principal porte un QR-IBAN, et aucune sinon.}{}
+    \keshterme{Règlement}{Somme reçue d'un client et enregistrée contre une de ses factures. Il réduit le reste dû.}{encaissement}
+    \keshterme{Report à nouveau}{Solde d'un compte de bilan reporté d'un exercice sur le suivant~; Kesh le calcule automatiquement, que l'exercice précédent soit clôturé ou non, sans écriture de report.}{}
+    \keshterme{Reste dû}{Part d'une facture que le client n'a pas encore payée~: le total moins les règlements. Solder le reste le ramène à zéro.}{solde dû; montant restant}
+    \keshterme{Solder le reste}{Éteindre le reste dû d'une facture que le client ne paiera pas, en le passant au compte d'une nature (escompte, frais, perte, arrondi).}{radier}
+    \keshterme{Sous-compte (auxiliaire)}{Compte de détail rattaché à un compte principal (ex. 1100.1 pour un client important).}{}
+    \keshterme{TVA}{Taxe sur la valeur ajoutée (Loi LTVA, RS 641.20).}{}
+    \keshterme{Valider}{Rendre une facture définitive. Kesh lui attribue son numéro et passe son écriture comptable.}{finaliser}
+\end{description}
+
+\subsection{Ce qui a changé, version par version}\label{sec:evolutions-par-version}
+
+%% Cette annexe se complète à chaque chapitre réécrit qui retire une mention de version de son corps (guide de
+%% rédaction, point 13), et perd à chaque release la version sortie de la fenêtre des quinze dernières versions.
+%% Une entrée par version concernée, de la plus récente à la plus ancienne ; chaque phrase se vérifie au CHANGELOG.md.
+
+Ce manuel décrit la dernière version de Kesh. Si votre installation est plus ancienne, cette annexe dit ce qui a changé et à partir de quelle version.
+Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
+L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
+
+\paragraph{Version 0.24.0.}
+Kesh comptabilise les frais de rappel quand le client les paie (\S\ref{sec:frais-de-rappel}).
+Avant cette version, il ne les comptabilisait pas et refusait un paiement qui les comprenait.
+La QR-facture d'un rappel porte le reste dû plus les frais non encaissés~; avant, elle ne portait que le reste dû.
+Chaque rappel a ses propres frais, un administrateur peut annuler un rappel, et un rappel manuel ne se date plus d'avant le dernier de son niveau.
+Après la mise à jour, faites désigner le compte de produit des frais de rappel.
+
+\paragraph{Version 0.19.1.}
+Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
+Cela vaut pour le prix d'un article, les frais d'un niveau de rappel, le montant minimal d'une facture et les bornes du filtre des écritures.
+Avant cette version, un prix d'article ou un montant minimal tapé ainsi était lu comme un franc vingt-cinq, sans avertissement.
+Relisez donc vos articles et votre montant minimal. Relisez aussi les factures qui ont repris un tel prix.
+Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
+
+
+\subsection{Raccourcis clavier}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}lX}
+    \toprule
+    \keshtableheader{Raccourci} & \keshtableheader{Action} \\
+    \midrule
+    \keshkey{Ctrl+S} & Sauvegarder / soumettre le formulaire en cours \\
+    \keshkey{Ctrl+N} & Nouveau (en \emph{mode expert}, après l'onboarding : ouvre le formulaire de création adapté au contexte) \\
+    \bottomrule
+\end{tabularx}
+
+\begin{keshnote}
+La recherche globale (\keshkey{Ctrl+K}), l'export rapide et l'aide contextuelle
+sont prévus pour une version ultérieure. \keshkey{Échap} ferme les boîtes de
+dialogue qui le prennent en charge.
+\end{keshnote}
+
+\subsection{Nouveautés et limites (v0.3.0)}
+
+Nouveautés de la version 0.3.0 :
+
+\begin{itemize}
+    \item TVA suisse comptabilisée : TVA due aux ventes (comptabilisée automatiquement à la validation des factures), impôt préalable sur les achats via l'assistant de saisie, décompte TVA (solde net dû à l'AFC, après les diminutions de contre-prestation des soldes) et contrôle de cohérence entre le décompte et les écritures des factures et des soldes qu'il retient (cf. \emph{Décompte TVA}, dont l'encadré dit ce que ce contrôle ne voit pas). Le décompte officiel AFC / e-décompte ESTV et le taux de la dette fiscale nette restent à venir.
+\end{itemize}
+
+Disponibles depuis la version 0.2.0 :
+
+\begin{itemize}
+    \item Récupération de mot de passe oublié par email en libre-service (cf. \emph{Premiers pas}).
+    \item Export et import complets d'une installation depuis l'interface d'administration (format \keshcommand{.keshbackup} ; cf. manuel administrateur).
+    \item Clés API (jetons d'accès personnels) pour les intégrations tierces (cf. \emph{Gestion de votre compte → Clés API}).
+\end{itemize}
+
+Fonctionnalités non encore disponibles :
+
+\begin{itemize}
+    \item Factures, factures fournisseur et relevés bancaires en devise (la comptabilité multi-devises, ses écritures et ses rapports sont disponibles depuis la version~0.19.0, \S\ref{sec:multi-devises}~; les pièces et les relevés restent en CHF, sauf le relevé PayPal, importé dans la devise de chaque solde, \S\ref{sec:comptes-paypal}). Le lettrage manuel d'un compte en devise raisonne en CHF, et le règlement de plusieurs factures par une transaction est réservé au CHF.
+    \item Décompte TVA au format officiel AFC / e-décompte ESTV (les montants du décompte Kesh sont à reporter manuellement sur le formulaire AFC).
+    \item Avoir \emph{partiel} et avoir sur facture \emph{déjà encaissée}, même en partie (l'avoir total sur une facture sans aucun règlement est, lui, disponible — cf. \S\ref{sec:avoirs}).
+    \item Sélecteur de langue dans l'interface (la langue de l'interface est celle de l'installation, \texttt{KESH\_LANG} ; le sélecteur est prévu pour une version ultérieure).
+    \item Pas de signature électronique qualifiée (QES) sur les exports (verdict (b) de la recherche réglementaire, prévu dans une version ultérieure).
+    \item Format PDF standard, non PDF/A (migration prévue selon ISO 19005).
+\end{itemize}
+
+\subsection{Liens externes utiles}
+
+\begin{itemize}
+    \item \href{https://www.kmu.admin.ch/kmu/fr/home/savoir-pratique/finances/comptabilite-et-revision.html}{Portail PME Confédération — Comptabilité}
+    \item \href{https://www.estv.admin.ch/}{Administration fédérale des contributions (AFC)}
+    \item \href{https://www.expertsuisse.ch/}{EXPERTsuisse}
+    \item \href{https://www.treuhand-suisse.ch/}{TREUHAND|SUISSE}
+    \item \href{https://www.six-group.com/en/products-services/banking-services/standardization/qr-bill.html}{QR Bill SIX (standard officiel)}
+\end{itemize}
+
+\subsection{Contact et support}
+
+\begin{itemize}
+    \item Documentation en ligne : \keshpath{https://github.com/guycorbaz/kesh/tree/main/docs}
+    \item Issues et bugs : \keshpath{https://github.com/guycorbaz/kesh/issues}
+    \item Discussions et questions : \keshpath{https://github.com/guycorbaz/kesh/discussions}
+\end{itemize}
+

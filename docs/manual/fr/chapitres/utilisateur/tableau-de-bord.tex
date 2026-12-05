@@ -1,0 +1,146 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Tableau de bord}
+
+Le tableau de bord est votre page d'accueil après connexion. Il présente trois
+tuiles de synthèse, puis, dessous, les deux graphiques de l'exercice ouvert
+(section~\ref{sec:graphiques-accueil}) :
+
+\keshscreenshot{dashboard.png}{Tableau de bord : les trois tuiles, puis les revenus et dépenses par mois et les principaux postes de charges.}  % TODO capture: dashboard avec donnees demo
+
+\begin{itemize}
+    \item \textbf{Dernières écritures} — les cinq plus récentes (date, numéro, libellé,
+    montant), chacune menant à son détail.
+    \item \textbf{Factures ouvertes} — le nombre de factures validées non soldées et leur
+    \textbf{reste dû} total, dont la part échue. S'y ajoute, pour un comptable ou un
+    administrateur, le nombre de factures à rappeler.
+    \item \textbf{Comptes bancaires} — pour chaque compte, son \textbf{solde comptable} et,
+    si un relevé a été importé ou saisi, le solde de ce relevé et l'écart entre les deux
+    (détails ci-dessous).
+\end{itemize}
+
+Un rôle \emph{Consultation} voit les mêmes chiffres, sans les boutons de saisie. Si une
+tuile ne peut pas se charger, elle le dit — elle n'affiche jamais « Aucune écriture » sur
+une comptabilité qui en contient.
+
+\subsection{Revenus, dépenses et principaux postes}\label{sec:graphiques-accueil}
+
+Les deux graphiques se lisent dans la \textbf{comptabilité} : les produits et les charges
+passés au journal, non les flux bancaires. Un virement reçu mais pas encore comptabilisé
+n'y figure pas, et une facture validée y figure à sa date même si elle n'est pas encaissée.
+
+\paragraph{Quel exercice.} L'exercice \textbf{ouvert à la date du jour} --- celle de Zurich, même
+la nuit (\S\ref{sec:date-du-jour}) ---, même vide. Si aucun
+exercice ne couvre ce jour, ou si celui qui le couvre est clos, l'accueil dit qu'aucun
+exercice n'est ouvert à la date du jour, sans montrer un autre exercice à la place.
+
+\paragraph{Les barres.} Pour chaque mois, les revenus en vert, à gauche, et les dépenses en
+rouge, à droite, sans résultat ni cumul. La position et la légende disent laquelle est
+laquelle, sans la couleur ; au survol, chaque mois donne ses deux montants.
+Le graphique a \textbf{autant de mois que l'exercice}, et non douze :
+treize pour un exercice du 15 mars au 14 mars suivant. Sur un exercice long, tous les mois
+restent dessinés mais leurs étiquettes se clairsèment (au-delà de douze mois, un par
+trimestre ; au-delà de trente-six, chaque janvier) ; le tableau \emph{Détail par mois} les
+porte tous, et les chiffres. Un mois peut être négatif : sa barre part sous l'axe.
+
+\paragraph{Ce qui est écarté, et ce qui ne l'est pas.}
+\begin{itemize}
+    \item Une écriture et sa \textbf{contre-passation du même exercice} disparaissent
+    ensemble, de leurs deux mois. C'est le cas d'une correction, ou d'une facture fournisseur
+    annulée dans l'exercice. Si l'une des deux porte une date hors des bornes de l'exercice,
+    anomalie que signale la préparation de la clôture, elle n'est pas lue, et l'autre reste
+    comptée, comme au compte de résultat.
+    \item Une \textbf{contre-passation qui franchit l'exercice reste comptée, de part et
+    d'autre} : l'écriture d'origine dans le premier exercice, la contre-passation dans le
+    second, en montant négatif. C'est le cas des transitoires, qui sont de vraies charges ; et
+    une correction passée en janvier d'une écriture de décembre se lit de même, en négatif en
+    janvier.
+    \item Un \textbf{avoir} reste compté à son mois, en revenus négatifs : c'est un fait
+    commercial, non une correction.
+    \item Kesh ne passe aucune écriture de clôture : il n'y a rien à écarter à ce titre.
+\end{itemize}
+Le total des barres \textbf{égale le compte de résultat} de l'exercice : c'est ce qui permet
+de les recouper. Une exception : un compte de produits ou de charges qui a un \textbf{compte miroir}
+(\S\ref{sec:rapports-miroirs}) \emph{et} dont le solde est de sens inverse. L'accueil lit
+les soldes réels ; le compte de résultat présente ce solde sous le miroir, si bien que ses
+totaux des produits et des charges dépassent alors ceux des barres du même montant ; le
+\textbf{résultat net} reste le même. Un compte miroir dont le compte d'origine garde un solde de
+sens normal ne change rien. Le grand livre d'un poste ou les écritures d'un mois peuvent en revanche
+montrer des lignes que le graphique n'a pas retenues : les deux écritures d'une paire écartée,
+dont la somme est nulle.
+
+\paragraph{Les postes de charges.} L'anneau montre les cinq comptes de charges au plus
+gros solde, puis \textbf{Autres}, qui réunit les suivants et n'ouvre aucun détail, faute d'un
+compte unique. Les parts sont en couleurs unies --- rouge, vert, bleu, violet, cyan, et gris
+pour \emph{Autres} ---, séparées par un trait blanc à chaque limite, et se suivent \textbf{dans l'ordre du tableau, dans le sens horaire à
+partir de midi} ; le tableau voisin donne le rang, le compte, le montant et la part de
+chacune, et c'est lui qui relie une part à son compte sans la couleur. Au centre de l'anneau,
+le \textbf{total des dépenses} de l'exercice : c'est le même que celui des barres et du compte
+de résultat. Seuls les soldes positifs font des parts : un compte de charges au \textbf{solde
+créditeur} n'y figure pas, une note dit combien de comptes sont dans ce cas, et les
+pourcentages se calculent sans eux. Un compte à solde nul n'y paraît pas, comme au compte de
+résultat. Pour cette raison, la base des parts peut différer du total du centre ; la carte
+dit alors sur quel montant les parts portent. Une part très petite --- moins de 0,7\,\% du
+tour environ --- est élargie au dessin pour rester visible entre ses deux traits, au
+détriment de la plus grande ; le tableau garde son montant et sa part exacts.
+Les pourcentages sont arrondis à une décimale, sans redressement : avec six parts, leur somme
+peut s'écarter de 100 de trois dixièmes au plus.
+
+\paragraph{Vers le détail.} Un clic sur un mois ouvre les écritures de ce mois ; un clic sur
+une part ouvre le grand livre du compte, sur tout l'exercice. \textbf{Au clavier}, le dessin
+n'offre aucun arrêt : ces mêmes liens sont dans les deux tableaux, celui des postes toujours
+visible, celui des mois derrière \emph{Détail par mois}. Un clic sur le dessin ne s'ouvre pas
+dans un autre onglet ; le lien du tableau le permet.
+
+\subsection{Solde comptable, relevé et écart}\label{sec:solde-comptable}
+
+Le chiffre affiché sous chaque compte bancaire est le \textbf{solde comptable} : il vient
+du compte du grand livre lié au compte bancaire (\emph{Administration} → \emph{Comptes
+bancaires}), \textbf{pas de la banque}. Ce compte lié ne peut être ni le \textbf{compte
+débiteurs} ni le \textbf{compte créanciers} désignés dans \emph{Administration} →
+\emph{Facturation}~: chaque encaissement écrirait sinon une écriture nulle. Kesh ne les
+propose pas et refuse ce lien~; reliez le compte bancaire à son propre compte de banque.
+Ce solde ne reflète un encaissement qu'une fois celui-ci comptabilisé, par un rapprochement
+ou un règlement. Le total ne compte qu'une fois un
+compte du grand livre partagé par plusieurs comptes bancaires. Un compte bancaire
+\textbf{clos} ne figure plus sur la tuile, même si son solde comptable n'est pas nul~: ce solde
+se lit sur l'écran \emph{Comptes bancaires} (\emph{Afficher les comptes clos},
+\S\ref{sec:clore-compte-bancaire}) et au plan comptable.
+
+Quand un relevé a été importé ou saisi, la tuile affiche aussi \emph{Relevé du \dots} : le solde de
+clôture du relevé \textbf{dont la période se termine le plus tard} (et non du dernier enregistré), à sa
+date --- il se recalcule quand un relevé est supprimé (\S\ref{sec:supprimer-import}). Les relevés \textbf{CAMT.053}
+et les relevés \textbf{saisis à la main} (\S\ref{sec:releve-manuel}) portent un solde de clôture — un import CSV n'en a pas (\S\ref{sec:import-bancaire}). Si
+le solde comptable à cette date diffère du relevé, la tuile affiche l'\textbf{écart}
+(solde comptable − relevé) : typiquement un mouvement bancaire pas encore rapproché.
+
+L'écart tient compte des \textbf{dates de valeur} : la banque arrête son relevé par date de
+comptabilisation, Kesh date les écritures de rapprochement à la date de valeur --- une
+transaction rattachée à une écriture déjà passée, règlement saisi depuis une fiche ou
+écriture saisie au journal (\S\ref{sec:rattacher-reglement}), garde la date de cette écriture,
+et la correction s'y applique de même. Un
+mouvement comptabilisé par la banque le dernier jour du relevé, mais rapproché à une date
+de valeur postérieure, ne crée donc pas d'écart. Trois limites :
+\begin{itemize}
+    \item seule une écriture \textbf{issue d'un rapprochement ou d'un rattachement} est ainsi corrigée : une
+    écriture saisie à la main pour un mouvement bancaire, à une autre date, et \textbf{non
+    rattachée} à sa transaction apparaît dans l'écart --- rien ne la relie au relevé tant
+    qu'elle n'y est pas rattachée ;
+    \item quand plusieurs comptes bancaires partagent un même compte du grand livre,
+    l'écart n'est pas calculable — la tuile l'indique : le solde de ce compte ne
+    s'attribue à aucun d'eux ;
+    \item avant la version~0.21.0, l'\textbf{annulation d'un rapprochement} datait sa
+    contre-passation du jour de l'annulation~: une annulation faite après la date du relevé
+    peut encore laisser un écart fictif. Depuis, la contre-passation est datée de l'écriture
+    d'origine, et cette cause d'écart ne se produit plus.
+\end{itemize}
+
+Un compte bancaire sans compte du grand livre lié n'a pas de solde comptable ; la tuile
+affiche tout de même son relevé dont la période se termine le plus tard. Si les comptes bancaires ne peuvent pas être
+chargés, la tuile le dit au lieu de disparaître.
+
+\begin{keshnote}
+Les indicateurs plus riches (graphique de chiffre d'affaires, liste des
+transactions à rapprocher, tâches en attente, personnalisation des tuiles) sont
+prévus pour une version ultérieure.
+\end{keshnote}
+

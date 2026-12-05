@@ -1,0 +1,149 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Traçabilité (journal d'audit)}
+\label{sec:tracabilite}
+
+Kesh tient un \textbf{journal d'audit} (\texttt{audit\_log}) des actions
+comptables significatives — création, modification et annulation d'entités,
+imports, réconciliations, exports, gestion des utilisateurs, modification de
+la société et la configuration initiale de l'installation — avec l'auteur,
+l'horodatage et le contexte. Depuis la version~0.17.5, le lettrage d'une facture fournisseur y nomme la pièce par son numéro interne et celui du fournisseur (\texttt{documentNumber}~: \texttt{FF-2026-001 (ABC-123)})~; les entrées passées gardent le seul numéro du fournisseur.
+
+\keshAttention\ \textbf{La connexion, la déconnexion et le renouvellement de session n'y
+figurent pas, par décision}. Le changement de votre propre mot de passe y figure («~Mot de
+passe modifié~»), sans aucun secret ; l'écran de ce changement n'existe pas encore (voir «~Gestion de votre
+compte~»), et seul le passage par l'API sous session l'écrit. Le rejeu d'un jeton de session déjà renouvelé aussi («~Vol de jeton détecté,
+sessions révoquées~», avec le nombre de sessions vivantes révoquées)~: l'auteur affiché est le
+\textbf{titulaire de la session}, non l'auteur du rejeu, que Kesh ne connaît pas~; un rejeu qui
+ne ferme aucune session vivante n'est pas inscrit. Kesh observe un rejeu, non un vol~: un
+renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi.
+Si vous n'en voyez pas la cause, réinitialisez votre mot de passe par la procédure \emph{Mot de passe oublié} --- si l'administrateur a activé la récupération par email et renseigné votre adresse --- ou demandez-le à l'administrateur. L'entrée est écrite au mieux~: si
+elle échoue, vos sessions restent fermées, et seul le journal du serveur en garde la trace.
+L'export d'un rapport se distingue de sa
+consultation, grand livre compris~: «~Rapport exporté~», avec son format au détail.
+
+\begin{keshnote}
+Ce journal d'audit est \textbf{insert-only} : aucune entrée ne peut être modifiée,
+et \textbf{aucune ne peut être supprimée sur une installation en service}. Deux
+précisions, parce qu'une garantie vague ne vaut rien~: l'\textbf{import d'une
+sauvegarde ne le remplace plus} --- les entrées de l'archive s'y ajoutent, les vôtres
+restent ---, et la \textbf{réinitialisation des données de démonstration} reste
+possible, mais elle est réservée à un administrateur \emph{et} refusée dès que
+l'installation est finalisée~; elle efface le journal et y laisse \textbf{sa propre
+entrée}, la \textbf{première} du journal neuf. Il \textbf{contribue} à la traçabilité attendue par
+l'OLICo Art.~9 al.~1.b ch.~4 --- sans que cela vaille attestation de conformité~:
+celle-ci se juge sur l'installation entière et son exploitation, non sur une table.
+Il est \textbf{enregistré en base} à des fins de conformité et d'expertise, et se
+\textbf{consulte à l'écran} (ci-dessous). Un \textbf{centre de notifications} (rappels d'échéance,
+transactions à rapprocher) est prévu mais pas encore disponible.
+\end{keshnote}
+
+\subsection{Consulter le journal d'audit}
+
+\emph{Administration} → \emph{Journal d'audit}. L'écran est réservé aux rôles
+\textbf{Comptable} et \textbf{Administrateur}~; il n'est pas proposé au rôle
+\emph{Consultation}, et le journal n'est pas lisible par une clé API.
+
+\begin{itemize}
+    \item \textbf{Les filtres}~: une période, un type d'entité, un numéro d'entité et une action,
+          choisis dans des listes traduites dans la langue de votre installation. Le
+          \textbf{numéro d'entité exige un type}~: le champ reste inactif tant qu'aucun type n'est
+          choisi, et se vide quand vous changez de type --- un numéro ne désigne une pièce que dans
+          son type. Un numéro nul, négatif ou non entier est ignoré.
+    \item \textbf{Les dates filtrent sur des jours de Zurich}~: une opération faite peu après
+          minuit, heure suisse, appartient au jour où elle a eu lieu. Le tableau affiche l'heure de
+          Zurich, quel que soit le fuseau de votre poste. \emph{Depuis la version 0.20.0~; avant,
+          l'heure du poste.} \emph{Depuis la version 0.18.0~; avant, les dates filtraient sur des
+          jours UTC, et une opération faite entre minuit et une heure du matin (deux en été)
+          paraissait à la veille.} Une date de
+          début postérieure à la date de fin est refusée par l'écran.
+    \item \textbf{Le tableau}~: la date, l'auteur (tel qu'il s'appelait au moment de l'opération,
+          et «~clé API~» si elle a été faite par une clé d'API --- \emph{pour une partie des
+          opérations seulement}~: beaucoup de gestes faits par une clé paraissent encore au seul
+          nom de son créateur (\#431)~; le \textbf{retour en brouillon d'une facture fournisseur}
+          porte la marque depuis la 0.17.7, de même que les \textbf{écritures} saisies, modifiées,
+          supprimées ou contre-passées par les routes du journal et toutes celles qu'un
+          \textbf{rapprochement bancaire} passe (y compris le règlement d'une facture client et
+          le paiement d'une facture fournisseur que le rapprochement enregistre) --- mais celles
+          que Kesh passe pour une facture (validation, dévalidation), un avoir, un règlement
+          saisi sur la facture, le solde de son reste, une facture fournisseur (validation,
+          paiement depuis sa fiche ou par un lot de paiement, annulation de la facture) ou un
+          solde d'ouverture restent au nom du créateur de la clé~; un dé-rapprochement par clé
+          contre-passe au nom de la clé une écriture rapprochée seule, et un simple détachement
+          ne contre-passe rien~; depuis la 0.17.8, l'\textbf{annulation d'un règlement ou d'un
+          solde} --- un règlement ou un solde de facture client, le paiement d'une facture
+          fournisseur, par sa route ou par le dé-rapprochement --- porte la marque,
+          contre-passation et délettrage compris~; une ligne écrite avant la
+          0.17.7 --- avant la 0.17.8 pour l'annulation d'un règlement ou d'un solde --- ne
+          porte pas la marque~; un appel du \textbf{serveur MCP}
+          paraît, lui, \textbf{au nom du créateur de la clé du serveur MCP}, \textbf{sans} cette
+          marque --- c'est l'action «~Outil du serveur MCP appelé~» et le numéro de la clé, au
+          détail, qui le distinguent~; et la \textbf{consultation d'un rapport} par un agent
+          (grand livre, balance, bilan, compte de résultat, balance âgée) paraît comme
+          «~Rapport généré~», au nom du créateur de la clé~: à partir de la 0.17.5, son détail
+          dit qu'elle vient du serveur MCP et de quelle clé --- \texttt{channel} et
+          \texttt{mcp\_key\_id} ---, une ligne plus ancienne ne le disant pas), l'action et le type d'entité
+          \textbf{traduits}, le numéro de la pièce --- «~---~» quand l'opération ne vise pas une pièce
+          précise --- et un bouton qui déplie le \textbf{détail} enregistré.
+    \item \textbf{Une action ancienne}, écrite par une version antérieure et absente de la liste
+          «~Action~», s'affiche sous son \textbf{code technique}~; on la retrouve en filtrant par le
+          type et le numéro d'entité.
+    \item \textbf{L'export CSV} reprend les filtres affichés, avec des heures en UTC et les libellés
+          dans la langue de l'installation~; son \textbf{nom} porte la date du jour de Zurich
+          (\S\ref{sec:date-du-jour}), et ses filtres choisissent, comme à l'écran, des jours de
+          Zurich. Il est \textbf{plafonné à 10~000 lignes}~: au-delà, un
+          message vous demande d'affiner les filtres. \emph{À l'export, une période inversée est
+          refusée par le serveur avec un message qui n'est pas encore traduit.}
+\end{itemize}
+
+\emph{Ni la consultation ni l'export ne s'inscrivent eux-mêmes au journal.}
+
+\paragraph{Les entrées de la configuration initiale.} L'assistant de
+configuration inscrit \textbf{une entrée par étape franchie} (action
+\emph{Étape d'installation franchie}, type \emph{Installation}). Les deux
+premières --- la langue et le mode d'utilisation --- sont \textbf{communes aux deux
+chemins}, production et démonstration~; les suivantes appartiennent à la
+configuration de production. Chaque étape est précédée de ce qu'elle a changé~:
+la société modifiée (langue, type d'organisation, langue comptable,
+coordonnées), le compte bancaire créé ou modifié --- sans jamais l'IBAN en clair
+---, puis, à la finalisation, les réglages de facturation, les taux de TVA et le
+premier exercice. Le \textbf{plan comptable chargé s'inscrit en une seule entrée}
+(\emph{Plan comptable chargé}, type \emph{Compte}), qui liste les comptes
+créés~: filtrer sur le type \emph{Compte} et un numéro d'entité ne retrouve
+\textbf{pas} la création d'un compte du plan livré --- ouvrez le détail de cette
+entrée. Enfin, la société de départ créée par le \textbf{premier démarrage}
+n'est pas inscrite~: seule la configuration qui suit l'est.
+
+Sur le chemin de démonstration, le \textbf{chargement des données de
+démonstration} s'inscrit en \textbf{une seule entrée} (\emph{Données de
+démonstration chargées}, type \emph{Installation}), suivie de l'étape franchie~;
+son détail donne la société, le nombre de comptes créés, l'exercice, le nombre de
+taux de TVA créés et si les réglages de facturation l'ont été. Les données
+elles-mêmes n'ont pas d'entrée chacune. \keshAttention\ \emph{Cette entrée n'est écrite que
+lorsque le chargement aboutit.} Un chargement interrompu peut laisser une partie
+des données de démonstration --- la société renommée, le plan comptable,
+l'exercice --- \textbf{sans entrée au journal}, et un nouveau chargement échoue
+alors jusqu'à une réinitialisation~: c'est une limite connue, suivie par
+l'issue \#538. Il en va de même si la configuration de production franchit
+l'étape pendant le chargement~: celui-ci est refusé, mais ces données restent sur
+l'installation de production.
+
+\paragraph{La réinitialisation.} Réinitialiser une installation (bouton
+\emph{Réinitialiser pour la production} de la bannière de démonstration, qui n'agit
+que si l'administrateur de l'installation l'a autorisée, voir «~Chemin A~») efface le
+journal d'audit avec les données de la société, puis y inscrit \textbf{son propre
+geste} --- une entrée \emph{Installation réinitialisée}, type \emph{Installation},
+la seule du journal neuf. Son détail dit l'étape et le mode d'avant, le
+\textbf{nombre d'entrées effacées} et la \textbf{plage de leurs numéros}, la liste des
+tables vidées, et les utilisateurs, clés d'API ou clés du serveur MCP (manuel
+d'administration, § \emph{Le serveur MCP}) rattachés à la société. Les numéros
+des entrées ne repartent pas de 1~: \textbf{le trou qui précède cette entrée
+s'explique par elle}.
+
+\paragraph{La réparation de l'installation.} Une entrée \emph{Réparation de
+l'installation}, type \emph{Installation}, dit que Kesh a réparé de lui-même une
+installation touchée par un défaut d'une version antérieure (\#528, \#542) ---
+au démarrage, ou à l'import d'une sauvegarde. Personne ne l'a faite~: au
+démarrage, elle est signée par le plus ancien administrateur actif. Son détail
+nomme les utilisateurs rattachés, les clés d'API et les clés du serveur MCP
+révoquées (manuel d'administration, § \emph{Le serveur MCP}), et les sociétés provisoires supprimées.
+

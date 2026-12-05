@@ -1,0 +1,104 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Comptabilité analytique}
+
+Kesh permet de rattacher chaque opération comptable à un \textbf{compte analytique} pour
+l'analyser isolément. Un compte analytique suit ce que vous voulez isoler~: un immeuble, un
+véhicule, une activité, un chantier --- typiquement pour capter \emph{toutes} les dépenses
+d'une rénovation déductible, ou pour suivre le \emph{rendement} d'un investissement. Il
+s'ajoute au compte du plan comptable, il ne le remplace pas~: une charge reste passée sur son
+compte de charges, et le compte analytique dit à quoi elle se rapporte.
+
+\subsection{Créer et organiser des comptes analytiques}
+
+Dans \emph{Administration} → \emph{Comptes analytiques}, créez vos comptes analytiques (code
+court + nom). Le code compte 32 caractères au plus, le nom 150~: plus longs, même collés, ils sont
+\textbf{refusés, jamais coupés}, le message dit le maximum et votre saisie reste à l'écran. Un compte analytique peut avoir des \textbf{sous-comptes analytiques} (deux
+niveaux au maximum : compte analytique → sous-compte analytique). Un compte analytique dont des
+écritures dépendent ne se supprime pas mais s'\textbf{archive} (il disparaît des sélecteurs
+mais reste dans l'historique et les rapports).
+
+\subsection{Affecter un compte analytique aux écritures}
+
+L'affectation est \textbf{optionnelle} et disponible sur \textbf{tous les flux de saisie} :
+\begin{itemize}
+    \item \textbf{Écritures manuelles} — un sélecteur de compte analytique \emph{par ligne}
+          (une écriture de régularisation peut ainsi ventiler ses charges sur plusieurs
+          comptes analytiques).
+    \item \textbf{Factures de vente et fournisseurs} — un compte analytique au niveau du
+          document, propagé à toutes les lignes de l'écriture générée.
+    \item \textbf{Réconciliation bancaire} — compte analytique lors d'une écriture manuelle,
+          compte analytique \emph{par ligne} lors d'une ventilation, et \textbf{compte
+          analytique par défaut} sur une règle d'affectation (chaque transaction réconciliée
+          via la règle est alors taguée automatiquement).
+\end{itemize}
+
+\subsection{Changer le compte analytique après coup}
+\label{sec:reimputation-analytique}
+
+Un brouillon de facture se corrige dans son formulaire. Une facture client \textbf{validée,
+payée ou annulée} garde, elle, le bouton \emph{Changer le compte analytique} sur sa fiche
+(Comptable et Administrateur). Le dialogue propose les comptes analytiques actifs, celui que la
+facture porte s'il est archivé, et «~— Aucun~» pour retirer le compte~; \emph{Enregistrer} reste
+inactif tant que rien n'a changé.
+
+\begin{itemize}
+    \item \textbf{Ce que le geste touche}~: la facture et \textbf{toutes ses écritures}, chacune
+          de toutes ses lignes --- la vente, les règlements (ceux d'un rapprochement bancaire
+          compris) et le solde du reste d'une facture payée~; la vente et l'avoir d'une facture
+          annulée. Les rapports \emph{Dépenses} et \emph{Rendement par compte analytique}
+          suivent aussitôt.
+    \item \textbf{Une facture réglée avec d'autres par un même virement}
+          (\S\ref{sec:reglement-groupe})~: le geste est \textbf{refusé}, et Kesh le dit~; rien
+          n'est écrit. L'écriture de ce règlement porte aussi la banque, l'écart éventuel et les
+          autres factures, qui changeraient avec elle. \emph{Annulez le rapprochement} du
+          règlement groupé~: la facture se réimpute alors comme une autre, et l'écriture du groupe
+          et sa contre-passation gardent leur compte analytique. Quand ce rapprochement ne peut
+          pas s'annuler --- exercice de son écriture clôturé, lettrage figé par une période close,
+          une des factures du groupe créditée ou soldée, et les autres raisons dites en
+          \S\ref{sec:annuler-rapprochement} ---, la facture garde son compte analytique.
+    \item \textbf{Ce qu'il ne touche pas}~: aucun montant, aucun compte du plan, aucune date,
+          aucun numéro, aucun lettrage, aucun rapprochement, aucun règlement ni statut.
+    \item \textbf{Les paires annulées}~: un règlement annulé et sa contre-passation ne sont plus
+          rattachés à la facture~; ils gardent leur compte analytique, et leur effet net sur ce
+          compte est nul.
+    \item \textbf{Exercice clos ou période verrouillée}~: si une écriture qui changerait est
+          dans un exercice clos (ou suivi d'un exercice clos), ou datée au plus tard de la date
+          du verrou des livres, le geste est \textbf{réservé à l'Administrateur connecté à
+          l'interface web}, comme la réouverture d'un exercice et la levée du verrou. Kesh
+          l'avertit~--- exercice clos ou date du verrou, nombre d'écritures, et le fait que les
+          rapports analytiques de cette période changeront~--- et lui demande de
+          \emph{Confirmer}. Un Comptable, ou une clé d'API, reçoit un refus qui le dit, et rien
+          n'est écrit.
+    \item \textbf{La trace}~: chaque changement est inscrit au journal d'audit (\emph{Compte
+          analytique de la facture changé}), avec l'ancien et le nouveau compte, les écritures
+          touchées, et si une période close a été confirmée~; une clé d'API y est nommée.
+\end{itemize}
+
+\subsection{Les deux rapports par compte analytique}
+
+Dans \emph{Rapports}, deux onglets exploitent la dimension analytique (exportables PDF/CSV,
+en vue par \textbf{exercice} ou \textbf{cumulée depuis l'origine} du compte analytique, avec
+\textbf{agrégation des sous-comptes analytiques}) :
+\begin{itemize}
+    \item \textbf{Dépenses par compte analytique} — toutes les charges taguées, groupées par
+          sous-compte analytique puis par compte, avec sous-totaux et total. Chaque compte se
+          \textbf{déplie} pour afficher les écritures qui le composent (drill-down)~; le numéro
+          («~\#12~») de chacune ouvre sa fiche, en lecture. Une \textbf{icône de livre}, à côté de
+          chaque compte, ouvre son grand livre sur la période du rapport affiché (en vue cumulée,
+          sur l'exercice en cours).
+          Idéal pour préparer une déclaration fiscale sans rien oublier.
+    \item \textbf{Rendement par compte analytique} — \textbf{coût investi} (charges + actifs immobilisés
+          ; la trésorerie banque/caisse en est exclue pour ne pas gonfler le coût),
+          \textbf{revenus}, \textbf{résultat net} et \textbf{rendement \%}
+          (revenus / coût investi).
+\end{itemize}
+Dans le PDF de ces deux rapports, le titre garde son libellé et le code du compte analytique
+entiers~; seul le \textbf{nom} s'abrège d'un «~\ldots{}~» quand le titre dépasserait la largeur de
+la page (depuis la version~0.23.0).
+
+\begin{keshtip}
+Les montants « Dépenses » sont hors TVA (la TVA récupérable étant portée sur un compte
+d'actif séparé). Pour un usage privé non assujetti, il n'y a pas de TVA récupérable
+distincte : le montant affiché correspond alors au décaissement réel.
+\end{keshtip}
+

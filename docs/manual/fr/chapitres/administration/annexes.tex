@@ -1,0 +1,78 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Annexes}
+
+\subsection{Liste complète des variables d'environnement}
+
+Voir section \ref{sec:env-vars}.
+
+\subsection{Opérations en ligne de commande}
+
+Kesh ne fournit pas d'outil CLI d'administration dédié : le binaire
+\texttt{kesh-api} est le seul exécutable, et il applique automatiquement les
+migrations DB au démarrage. Les opérations d'administration passent par
+l'\textbf{interface web} (gestion des utilisateurs, sauvegarde/restauration,
+export global) ou par les mécanismes documentés ailleurs dans ce manuel :
+
+\begin{itemize}
+    \item \textbf{Reset admin} : mécanisme break-glass par \texttt{.env}
+    (\S\ref{sec:admin-reset}).
+    \item \textbf{Migrations} : appliquées automatiquement au boot ; vérifiables
+    via les logs de démarrage.
+    \item \textbf{Export / import complet} : écran \emph{Administration →
+    Sauvegarde complète / Restaurer} (format \texttt{.keshbackup}).
+    \item \textbf{Sauvegarde DB brute} : \texttt{mariadb-dump} --- sur le conteneur
+    MariaDB du \keshpath{docker-compose.yml} standard (\S\ref{sec:script-sauvegarde}) ;
+    sur Synology, par une tâche planifiée qui précède Hyper Backup (\S\ref{sec:backup-dsm}),
+    lequel copie ensuite le dump, non la base.
+\end{itemize}
+
+\subsection{Référence des ports}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}lll}
+    \toprule
+    \keshtableheader{Service} & \keshtableheader{Port} & \keshtableheader{Notes} \\
+    \midrule
+    Frontend HTTPS (utilisateur) & 443 & Via reverse proxy \\
+    API Axum (interne) & 80 & Localhost uniquement \\
+    MariaDB & 3306 & Non publié (\keshpath{docker-compose.yml}) \\
+    \bottomrule
+\end{tabularx}
+
+\subsection{Glossaire}
+
+\begin{description}
+    \item[CAMT.053] Standard ISO 20022 d'extrait de compte bancaire suisse.
+    \item[Company] Entité comptable (PME, association) dans Kesh ; isolation multi-tenant par \texttt{company\_id}.
+    \item[Fiscal year] Exercice comptable, généralement annuel (1\textsuperscript{er} janvier -- 31 décembre par défaut).
+    \item[IDOR] Insecure Direct Object Reference, classe d'attaque évitée via le scoping \texttt{company\_id}.
+    \item[Journal d'audit (angl. audit log)] Trace des actions métier (table \texttt{audit\_log}), inaltérable sur une installation en service. \keshAttention\ \emph{La couverture n'est pas totale~: voir les réserves de la section «~Conformité~».}
+    \item[Journal entry] Écriture comptable en partie double.
+    \item[OLICo] Ordonnance sur la tenue et la conservation des livres de comptes (RS 221.431).
+    \item[pain.001] Standard ISO 20022 d'ordre de paiement (Customer Credit Transfer Initiation).
+    \item[QES] Qualified Electronic Signature (LSCSE Art. 2 let. e).
+    \item[QR Bill] Standard suisse 2020+ de facture avec QR code (SIX).
+    \item[RBAC] Role-Based Access Control.
+    \item[Refresh token] Jeton (de renouvellement) qui renouvelle le jeton d'accès JWT ; sa ligne en base porte l'échéance d'inactivité de la session.
+    \item[Tenant] Synonyme de \emph{company} dans un contexte multi-tenant.
+\end{description}
+
+\subsection{Liens externes}
+
+\begin{itemize}
+    \item \href{\keshWebsite}{Dépôt GitHub Kesh}
+    \item \href{https://www.fedlex.admin.ch/eli/cc/27/317_321_377/fr}{Code des obligations RS 220}
+    \item \href{https://www.fedlex.admin.ch/eli/cc/2002/216/fr}{Ordonnance OLICo RS 221.431}
+    \item \href{https://www.fedlex.admin.ch/eli/cc/2016/752/fr}{Loi LSCSE RS 943.03}
+    \item \href{https://www.kmu.admin.ch/kmu/fr/home/savoir-pratique/finances/comptabilite-et-revision.html}{Guide PME comptabilité (SECO)}
+    \item \href{https://www.six-group.com/en/products-services/banking-services/standardization/qr-bill.html}{QR Bill SIX}
+    \item \href{https://www.iso.org/standard/55119.html}{ISO 20022 (CAMT.053, pain.001)}
+\end{itemize}
+
+\subsection{Support et communauté}
+
+\begin{itemize}
+    \item Issues GitHub : \keshpath{https://github.com/guycorbaz/kesh/issues}
+    \item Discussions : \keshpath{https://github.com/guycorbaz/kesh/discussions}
+    \item Documentation technique : \keshpath{https://github.com/guycorbaz/kesh/tree/main/docs}
+\end{itemize}
+

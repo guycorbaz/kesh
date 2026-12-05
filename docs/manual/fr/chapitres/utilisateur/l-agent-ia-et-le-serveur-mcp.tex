@@ -1,0 +1,58 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{L'agent IA et le serveur MCP}\label{sec:agent-mcp}
+
+Depuis la 0.16.0, un \textbf{agent IA} --- un assistant comme Claude Code, auquel on pose des
+questions en langage courant --- peut lire vos livres par le \textbf{serveur MCP} de Kesh.
+\emph{MCP} (\emph{Model Context Protocol}) est la langue commune par laquelle l'agent demande à
+Kesh ce qu'il sait faire, puis lui demande une donnée~: le bilan d'un exercice, les écritures
+d'une période, une facture. Le serveur est \textbf{désactivé par défaut}~; c'est un
+Administrateur qui l'active et qui remet à l'agent une \textbf{clé} dédiée (manuel
+d'administration, § \emph{Le serveur MCP}).
+
+\paragraph{Ce que l'agent peut lire.} Ce que les \textbf{portées} de sa clé lui ouvrent~: les
+livres (\texttt{books:read}), les factures (\texttt{invoices:read}), le carnet d'adresses
+(\texttt{contacts:read}), la liste des pièces importées (\texttt{documents:read}). La liste
+exacte des outils de chaque portée est au manuel d'administration, § \emph{Les outils du
+serveur MCP et leurs portées}. \textbf{L'agent ne modifie pas les livres}~: aucun outil n'y
+écrit. Une clé qui porte \texttt{prompts:write} peut seulement \textbf{proposer} un prompt, qui
+n'est jamais servi avant qu'un Administrateur l'ait approuvé, et qu'il peut aussi refuser.
+
+\paragraph{Ce qu'on vous montre avant l'envoi.} Sous une clé à validation \textbf{requise} (le
+défaut), Kesh ne rend pas tout de suite à l'agent ce qu'il demande~: il lui répond
+«~envoi n°~N en attente~», et un Administrateur voit, à l'écran \emph{Envois du serveur MCP},
+le \textbf{texte exact} qui partira. Il l'envoie tel quel, le modifie avant de l'envoyer, ou le
+refuse~; quand l'agent relit l'envoi, Kesh lui rend ce qui a été validé, et seulement
+cela \emph{(que ce texte atteigne l'agent est à confirmer avec Claude Code sur la 0.17.0~; en
+0.16.0, il ne l'atteignait pas, issue \#811)}. Sous une clé
+\textbf{dispensée}, les données partent \textbf{sans être montrées}~; chaque appel reste
+journalisé.
+
+\paragraph{Invoquer un prompt.} Un \emph{prompt} est une consigne toute faite, tenue dans Kesh,
+que vous choisissez de donner à l'agent --- par exemple \texttt{kesh-assistant}, qui lui
+rappelle de lire en demandant en cas de doute. Dans Claude Code, le menu le montre sous la
+forme \texttt{<serveur>:kesh-assistant} (par exemple \texttt{kesh:kesh-assistant}), où
+\texttt{<serveur>} est le nom donné au serveur dans Claude Code~; le choisir envoie la commande
+\begin{center}
+\texttt{/mcp\_\_<serveur>\_\_kesh-assistant}
+\end{center}
+\noindent\emph{(observé avec Claude Code 2.1.312)}. Kesh ne l'impose jamais à l'agent.
+
+\paragraph{Reconnaître l'activité de l'agent.} Au journal d'audit (\S\ref{sec:tracabilite}),
+chaque appel d'un \textbf{outil} par l'agent paraît comme «~Outil du serveur MCP appelé~»,
+\textbf{au nom de l'Administrateur qui a créé la clé}, avec le numéro de la clé au détail, et
+chaque prompt servi comme «~Prompt du serveur MCP servi~»~; la liste des outils et celle des
+prompts, que l'agent demande aussi, n'y laissent aucune trace~; chaque décision sur
+un envoi, comme «~Envoi du serveur MCP validé~» ou «~refusé~». Une
+consultation de rapport par l'agent paraît comme «~Rapport généré~», et, à partir de la 0.17.5,
+son détail dit le canal et le numéro de la clé (\texttt{channel}, \texttt{mcp\_key\_id})~; pour
+une ligne plus ancienne, seule la ligne «~Outil du serveur MCP appelé~» de même heure permet de
+les rapprocher.
+
+\paragraph{Ce que Kesh garantit, et ce qu'il ne garantit pas.} Sous une clé requise, ce qui
+part est exactement ce qu'un Administrateur a vu et accepté. Kesh ne garantit pas que l'agent
+comprenne juste, ni qu'il ne suive pas une consigne cachée dans un libellé saisi par un tiers~:
+Kesh la lui signale comme une donnée, il ne peut pas l'en empêcher. Ce qui part vers l'agent
+part, le plus souvent, chez le fournisseur de son modèle, hors de Kesh. Une clé d'API donnée au
+même agent lit sans aucune validation. Le détail est au manuel d'administration, § \emph{Comment
+fonctionne le serveur MCP}.
+
