@@ -104,7 +104,7 @@ la v0.24.1, absente de cette base.
    (`read/zipfile.rs:129-131`) et, depuis la 9, refuse un séparateur caché dans un composant (#1066 amont).
 4. **`by_name`** cherche d'abord les octets bruts du nom, puis le nom décodé (`read/zip_archive.rs:709-760`). Les
    noms cherchés par Kesh sont ASCII : rien ne change.
-5. **Les noms en double** (même nom et mêmes octets) : comme dans la 2.6.1 (`IndexMap::insert`, `read.rs:75` de la 2.6.1,
+5. **Les noms en double** (octets de nom identiques, contenus éventuellement différents) : comme dans la 2.6.1 (`IndexMap::insert`, `read.rs:75` de la 2.6.1,
    `read/zip_archive.rs:377` de la 9.9.0), l'entrée garde la **place de la première** et le **contenu de la
    dernière**. `len()` compte les noms uniques. La 9 ajoute `has_duplicate_names()`, que Kesh n'emploie pas (D10).
 6. **Lecture au-delà de la taille déclarée** : la 9 échoue sur une lecture qui dépasse la taille décompressée déclarée
@@ -220,7 +220,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   **La fermeture de #1488**, avec la preuve, se **propose** à l'orchestrateur : l'agent n'écrit rien sur GitHub. Les
   commentaires qui citent `zip-2.6.1/src/write.rs:1078` (`admin_auto_backup_e2e.rs:63`, `:906`) restent un historique
   juste. On y ajoute l'équivalent de zip 9 (`write.rs:959`) seulement si (iii) le confirme.
-- **D10 — Les noms en double.** Le comportement ne change pas pour deux entrées de même nom et mêmes octets
+- **D10 — Les noms en double.** Le comportement ne change pas pour deux entrées dont les octets de nom sont identiques (contenus éventuellement différents)
   (changement 5). On ne code **pas** de refus sur
   `has_duplicate_names()` : ce serait une règle neuve, pour un cas que Wise ne produit pas et que l'empreinte de chaque
   table et de chaque pièce couvre déjà pour une sauvegarde. Un test fige l'entrée retenue sous zip 9 (AC 4). **D10 est
@@ -228,7 +228,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   `has_duplicate_names() == true`, et `by_name` comme `by_index(0)` rendent le contenu de la **seconde** entrée. « La
   seconde est ignorée » est donc faux : c'est le contenu de la dernière qui est lu. On corrige la phrase de
   `docs/api-external.md:1249` (« deux entrées de même nom : la seconde est ignorée, sans avertissement »), par
-  exemple « deux entrées de même nom et mêmes octets : seule la dernière est lue, sans avertissement » : c'est une
+  exemple « deux entrées dont les octets de nom sont identiques (contenus éventuellement différents) : seule la dernière est lue, sans avertissement » : c'est une
   correction de texte dans le périmètre. Le manuel (« Kesh n'en lit qu'une, sans le signaler »,
   `docs/manual/fr/chapitres/utilisateur/import-bancaire.tex:477`) reste juste.
 - **D11 — Les cas rares écrits, non codés** (angles morts assumés, au Dev Agent Record) : la table NDJSON de 4 Gio ou
@@ -238,7 +238,9 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   entrées sous zip 9 (une seule sous zip 2.6.1). Effet : deux CSV de même devise font `WISE_DUPLICATE_CURRENCY_FILE`,
   deux devises différentes s'importent toutes les deux. Wise n'en produit pas et les comptes ne sont pas touchés ;
   le manuel reste en l'état : sa phrase « Kesh n'en lit qu'une, sans le signaler » (`import-bancaire.tex:477`)
-  est inexacte pour ce seul cas, angle mort assumé (§ *Les cas rares s'écrivent*).
+  est inexacte pour ce seul cas, angle mort assumé (§ *Les cas rares s'écrivent*). **Lecture zip64** : les pièces de 4 Gio ou plus
+  (`large_file(true)`, `export.rs:396`) ne sont lues sous zip 9 par aucune fixture ni aucun test ; cas irréaliste pour
+  des PDF, angle mort assumé.
 - **D12 — Les commentaires qui nomment zip 2.** On les met à jour dans le même patch :
   `exports/global.rs:98` (« default `SimpleFileOptions` zip 2.x »), `:646`, `:654`, et
   `tests/exports_global_e2e.rs:1298`. `docs/agents-orchestration.md:129` (`zip-2.4.2`) est un historique : on le
@@ -320,7 +322,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
    `export-global.spec.ts`, plus un `unzip -t` d'un export réel de l'installation jetable, au Dev Agent Record.
 8. **Documentation.** `docs/api-external.md:1249` : une phrase si le changement 6 se confirme (un en-tête qui
    annonce une taille fausse peut être refusé `UNREADABLE`), et la correction de « la seconde est ignorée » en
-   « seule la dernière est lue », pour deux entrées de même nom et mêmes octets (D10, confirmée : l'AC 4 (a) la
+   « seule la dernière est lue », pour deux entrées dont les octets de nom sont identiques (contenus éventuellement différents) (D10, confirmée : l'AC 4 (a) la
    dément). `docs/api-external.md:1250` (nom absolu refusé) est relue contre le code après D13 et reste juste. Il n'y a **aucun changement au manuel** (aucune règle visible ne change ; vérifié par
    `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' ' | grep -o '.\{80\}même nom.\{120\}'` et par la
    même recherche sur `admin-manual`). Les commentaires de D12 sont à jour. La section **Notes de version** de cette
@@ -369,7 +371,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   - [x] T4.4 Retour arrière, à la main (AC 5 (c)). Arrêt et retrait des conteneurs jetables ensuite.
 - [x] **T5 — KF-064** (AC 6) : les relevés (i), (ii), (iii) ; le verdict ; la proposition pour #1488.
 - [x] **T6 — `deny.toml`** (AC 9) : préalable levé ; après T1.1, retirer les six exceptions. Commit.
-- [x] **T7 — Documentation** (AC 8) : `docs/api-external.md:1249` (« seule la dernière est lue », mêmes octets ;
+- [x] **T7 — Documentation** (AC 8) : `docs/api-external.md:1249` (« seule la dernière est lue », octets de nom identiques (contenus éventuellement différents) ;
       en-tête menteur), relecture de `:1250` et de la phrase du manuel (D13), les Notes de version. Commit.
 - [ ] **T8 — Gates** (AC 10) : base remise à zéro, gate complet, E2E complet ; résultats au Dev Agent Record ;
       commit ; push de `story/93-1-zip-9`.
@@ -446,7 +448,8 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
 **Sécurité.** La bibliothèque qui lit et écrit les archives (sauvegardes
 `.keshbackup`, export de souveraineté, zip des relevés Wise) passe à sa version 9.9. Les avis de sécurité de
 l'ancienne version ne touchaient pas Kesh, qui n'en employait pas les fonctions visées. Les sauvegardes écrites par
-les versions précédentes s'importent comme avant. Un nom de fichier accentué dans un zip de Wise se lit désormais
+les versions de 0.17.6 à 0.24.x s'importent comme avant. Un zip de Wise dont l'en-tête annonce une taille trop petite
+est désormais refusé `UNREADABLE` et non plus `TOO_LARGE` (même refus 400, autre code). Un nom de fichier accentué dans un zip de Wise se lit désormais
 juste, même quand l'outil de compression n'a pas posé le drapeau UTF-8.
 
 ## Dev Agent Record
@@ -470,7 +473,10 @@ Journaux sous `kesh-gate-logs/e93/93-1/` (hors dépôt) : `t1-cargo-update.txt`,
 
 **AC 1 — Montée.** `zip = { version = "9.9", default-features = false, features = ["deflate"] }`. Verrou : `zip 2.6.1 →
 9.9.0`, plus `constant_time_eq 0.6.2`, `nix 0.32.0`, `typed-path 0.13.0`, `zeroize_derive 1.5.0`, moins
-`derive_arbitrary 1.5.0` : exactement la liste de l'essai (`git diff Cargo.lock`, 52 + / 20 −). Pas de 9.x plus récente
+`derive_arbitrary 1.5.0` : la liste de l'essai (`git diff Cargo.lock`, 52 + / 20 −), plus deux réaffectations d'arêtes sans changement de version :
+`tempfile 3.27.0` passe de `getrandom 0.3.4` à `getrandom 0.4.3` (dépendance de production de `kesh-api`) et
+`winapi-util` de `windows-sys 0.48.0` à `0.61.2` (cible Windows seulement) ; raison probable : cargo unifie les versions
+dès qu'une nouvelle version entre au verrou. Inoffensif, consigné ici faute d'être dans l'essai. Pas de 9.x plus récente
 que 9.9.0 au moment du développement. `cargo tree -e features -i zip` : `deflate`, `_deflate-any`, `deflate-flate2`,
 `deflate-flate2-zlib-rs`, `deflate-zopfli`, `flate2` ; ni `aes-crypto`, ni `time`, ni autre méthode.
 `cargo tree -e features -i flate2` : `flate2 1.1.10` reçoit `zlib-rs` de zip et `rust_backend` (miniz_oxide) de
@@ -555,16 +561,20 @@ octets, `unzip -t` sans erreur), puis image `gcorbaz/kesh:0.24.0` (`/health` : `
   reproduit à **`zip-9.9.0/src/write.rs:959`** (`assertion failed: file_end >= self.stats.start`) pour les quatre
   limites, `Failed` ; avec l'écrivain de D6, `DiskFull` aux deux limites. Commentaires `admin_auto_backup_e2e.rs:63` et
   `:906` complétés (`aa8b882e1`).
-- **Verdict : résolue.** Cause : l'ancien modèle de disque plein des branches de contributeur, antérieures à la
-  v0.19.1 ; preuve : (i), puis (ii). En production (`--release`), le `debug_assert!` n'est pas compilé.
+- **Verdict : cause établie par lecture de code (bases antérieures à la v0.19.1, ancien écrivain `PleinApres`), non
+  rejouée sur les anciens commits ; 20/20 verts avec l'écrivain actuel ne prouve pas l'absence d'intermittence.**
+  Cause : l'ancien modèle de disque plein des branches de contributeur, antérieures à la v0.19.1 ; (i) la lit, (ii) ne
+  la prouve pas. En production (`--release`), le `debug_assert!` n'est pas compilé.
 - Proposition pour #1488 (à poster par l'orchestrateur, puis fermer) : « Revue faite par la story 93-1 (zip 9.9).
   Les quatre gates rouges (38-11d `10277d0e`, 47-3 `50a8c906`, 39-11a et 40-7a du 2026-11-20) tournaient sur des
   bases antérieures à la v0.19.1 (`fe84ff9ce`) : leur `admin_auto_backup_e2e.rs` portait l'ancien modèle de disque
   plein au cumul, celui de la KF-063 (#1261), que la story 48-14 a remplacé. Avec l'écrivain actuel, 20 passages sous
-  `cargo test` (un processus par binaire) sont verts. La panique ne se reproduit qu'avec l'ancien modèle
+  `cargo test` (un processus par binaire) sont verts, ce qui n'exclut pas une intermittence. La panique ne se reproduit qu'avec l'ancien modèle
   (`kf063_reproduction_deterministe`), à `zip-9.9.0/src/write.rs:959` comme à `zip-2.6.1/src/write.rs:1078`. En
   production, l'image est compilée en `--release`, où ce `debug_assert!` n'existe pas : un disque réellement saturé
-  rend un refus, non une panique. Fermeture proposée. »
+  rend un refus, non une panique. Réserve : cause établie par lecture de code (bases antérieures à la v0.19.1, ancien
+  écrivain `PleinApres`), non rejouée sur les anciens commits ; 20/20 verts avec l'écrivain actuel ne prouve pas
+  l'absence d'intermittence. Fermeture proposée avec cette réserve ; à rouvrir si un gate rougit de nouveau. »
 - Remarque : sous zip 9, le `Drop` d'un `ZipWriter` dont la finalisation échoue écrit
   `ZipWriter::drop: failed to finalize archive: Io(Kind(StorageFull))` sur stderr (vu dans (ii)) ; sans effet sur le
   résultat, il apparaîtrait au journal du conteneur sur un disque plein.
@@ -578,7 +588,7 @@ d'un dump gzip, hors zip). Aucun ne porte sur les octets d'une archive. Export d
 manifeste lu par `jq` (`t4-4-retour.txt`). `export-global.spec.ts` : **non joué en local**, il tourne dans l'E2E
 complet d'idefix (AC 10).
 
-**AC 8 — Documentation.** `docs/api-external.md:1249` : « deux entrées de même nom et mêmes octets : seule la dernière
+**AC 8 — Documentation.** `docs/api-external.md:1249` : « deux entrées dont les octets de nom sont identiques (contenus éventuellement différents) : seule la dernière
 est lue », et l'en-tête menteur refusable `UNREADABLE` (`3ee952586`). `:1250` relue : le nom absolu refuse l'archive,
 vrai après D13. Manuel : aucun changement ; `pdftotext` des deux manuels : « Kesh n'en lit qu'une, sans le signaler »
 et « chemin absolu … est refusé » restent vrais (le zip démesuré reste refusé, sous un autre code pour l'en-tête
@@ -611,7 +621,10 @@ ci-dessus ; base jetable `kesh_93_1`, jamais le conteneur redémarré.
 
 **Angles morts assumés (D11).** Table NDJSON de 4 Gio ou plus sans `large_file` (refusée d'avance par
 `TABLES_MAX_BYTES`) ; erreur de `name()`, inaccessible tant que le repli CP437 existe ; noms codés différemment (CP437
-sans drapeau et UTF-8 avec drapeau, même nom décodé) : deux entrées sous zip 9.
+sans drapeau et UTF-8 avec drapeau, même nom décodé) : deux entrées sous zip 9 ; lecture zip64 des pièces de 4 Gio ou plus (écrites avec
+`large_file(true)`, `export.rs:396`), sans fixture ni test sous zip 9.
+
+**Doc-comment périmé, laissé.** Doc-comment de `ac10` (l. 3972) périmé : message réel `mcp_sends` ; hors lot texte, laissé.
 
 **Écart de procédure, déclaré.** En T4.3, une restauration de mutation par `git checkout` a effacé les tests D6 (a)
 encore non commités ; ils ont été réécrits à l'identique, commités, puis les mutations rejouées (`2ca025994`).
@@ -643,13 +656,14 @@ portent le même numéro.
   noms codés différemment (D11), références mises à jour. Passe 3 à faire.
 - 2026-12-05 — `bmad-dev-story` (Opus 5.5) : T0 à T7 faits, statut `review`. zip 9.9.0 ; huit sites (D3) ; D13 en test
   rouge puis vert ; deux tests neufs de `zip_read` (mutation tuée, sonde zip 2.6.1) ; fixture 0.24.0 et tests D6 (a)
-  (deux mutations tuées) et (b) ; recette de montée verte ; retour arrière à la main vert ; KF-064 résolue (cause :
-  bases antérieures à la v0.19.1) ; six exceptions de `deny.toml` retirées ; `api-external.md` corrigé. Gates locaux
+  (deux mutations tuées) et (b) ; recette de montée verte ; retour arrière à la main vert ; KF-064 : cause établie par
+  lecture de code (bases antérieures à la v0.19.1), non rejouée, fermeture proposée avec réserve ; six exceptions de `deny.toml` retirées ; `api-external.md` corrigé. Gates locaux
   ciblés seulement ; gate complet et E2E complet sur idefix (T8).
 - 2026-12-05 — Gate-ci du run idefix `20261205-071714` rouge sur `mcp_gardes_lexicales::envois_lus_par_leurs_lieux`
   (le nom `mcp_sends` dans l'inventaire littéral de D6 (a), sous `src/`). Correctif `6d2ecf0d5` : inventaire sorti vers
   `tests/fixtures/keshbackup-0.24.0-inventaire.txt`, garde inchangée ; gate ciblé vert, mutation rejouée rouge.
   Gate distant relancé.
+- 2026-12-05 — Revue P1 (Sonnet) 0/0/1/6, remédiée (texte seul).
 
 ### Validation — synthèse (2026-12-05)
 
