@@ -1,6 +1,6 @@
 # Story 93-1-zip-2-vers-9 : la bibliothèque zip passe de la 2.6.1 à la 9.9 (#790)
 
-Status: drafted
+Status: ready-for-dev
 
 ## Story
 
@@ -184,7 +184,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   **format 2, avec au moins une pièce dans `files/`** : le peuplement de la recette fige quatre PDF, ce qui le permet.
   Son contenu doit être **entièrement synthétique** : la story vérifie, avant le commit, que la fixture ne porte que
   des données du peuplement et des mots de passe factices de la recette (`unzip -l`, puis lecture de `manifest.json`
-  et des tables `users`, `api_keys` et celles du serveur MCP). Plafond de taille : **2 Mio**. Au-delà, on retire de la copie les
+  et des tables `users`, `api_keys`, `mcp_sends`, `mcp_prompt_versions`, `mcp_prompts`, `mcp_keys` et `mcp_server_settings`, `crates/kesh-db/src/backup.rs`). Plafond de taille : **2 Mio**. Au-delà, on retire de la copie les
   pièces en trop. Si cela ne suffit pas, on remonte au Project Lead, sans décider seul de générer la fixture par le
   test.
 - **D6 — Deux tests sur cette fixture.**
@@ -228,7 +228,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   `has_duplicate_names() == true`, et `by_name` comme `by_index(0)` rendent le contenu de la **seconde** entrée. « La
   seconde est ignorée » est donc faux : c'est le contenu de la dernière qui est lu. On corrige la phrase de
   `docs/api-external.md:1249` (« deux entrées de même nom : la seconde est ignorée, sans avertissement »), par
-  exemple « deux entrées de même nom (mêmes octets) : seule la dernière est lue, sans avertissement » : c'est une
+  exemple « deux entrées de même nom et mêmes octets : seule la dernière est lue, sans avertissement » : c'est une
   correction de texte dans le périmètre. Le manuel (« Kesh n'en lit qu'une, sans le signaler »,
   `docs/manual/fr/chapitres/utilisateur/import-bancaire.tex:477`) reste juste.
 - **D11 — Les cas rares écrits, non codés** (angles morts assumés, au Dev Agent Record) : la table NDJSON de 4 Gio ou
@@ -237,7 +237,8 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   bruts) : deux entrées de même nom décodé, l'une en CP437 sans drapeau et l'autre en UTF-8 avec drapeau, restent deux
   entrées sous zip 9 (une seule sous zip 2.6.1). Effet : deux CSV de même devise font `WISE_DUPLICATE_CURRENCY_FILE`,
   deux devises différentes s'importent toutes les deux. Wise n'en produit pas et les comptes ne sont pas touchés ;
-  le manuel reste en l'état.
+  le manuel reste en l'état : sa phrase « Kesh n'en lit qu'une, sans le signaler » (`import-bancaire.tex:477`)
+  est inexacte pour ce seul cas, angle mort assumé (§ *Les cas rares s'écrivent*).
 - **D12 — Les commentaires qui nomment zip 2.** On les met à jour dans le même patch :
   `exports/global.rs:98` (« default `SimpleFileOptions` zip 2.x »), `:646`, `:654`, et
   `tests/exports_global_e2e.rs:1298`. `docs/agents-orchestration.md:129` (`zip-2.4.2`) est un historique : on le
@@ -302,7 +303,8 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
      message, car la fixture 0.24.0 (D6 a et b) prouve déjà que zip 9 lit une archive écrite par zip 2.6.1, et une
      archive de zip 2.4.2 vient de la 0.14.0, hors de la fenêtre de montée. Le Dev Agent Record écrit que **tous les
      tags de v0.17.6 à v0.24.0** (fenêtre des six derniers mois) portent zip 2.6.1 (relevé sur le `Cargo.lock` de
-     chaque tag), donc que la fixture 0.24.0 représente le parc.
+     chaque tag), donc que la fixture 0.24.0 représente le parc. `ac10` ne distingue pas un refus de structure d'un
+     conteneur illisible (`import.rs:191`, même code) : perte de témoin assumée, consignée au Dev Agent Record.
    - (c) **Retour arrière** (D7), à la main, sur la même installation jetable : un `.keshbackup` exporté par le
      binaire de la story (zip 9) est importé par `POST /api/v1/admin/full-import` dans une installation **neuve** de
      l'image `gcorbaz/kesh:0.24.0` → `200`. Les commandes et le résultat vont au Dev Agent Record.
@@ -468,3 +470,7 @@ juste, même quand l'outil de compression n'a pas posé le drapeau UTF-8.
 - 2026-12-05 — P2 (Opus) 0/0/1/3, MEDIUM né de P1 : variante simple (exigence retirée). Le message de `ac10` ne
   se vérifie plus (AC 5 (b)) ; LOW-1 à LOW-3 : doc-comment de `zip_read.rs`, « mêmes octets » et angle mort des
   noms codés différemment (D11), références mises à jour. Passe 3 à faire.
+
+### Validation — synthèse (2026-12-05)
+
+Tendance par passe (CRITICAL/HIGH/MEDIUM/LOW) : P1 Sonnet 0/1/2/6 → P2 Opus 0/0/1/3 → P3 ciblée Haiku (commit `6b533c79c`) 0/0/0/4. Le MEDIUM de P2 naissait de P1 (premier recyclage) : variante simple retenue par l'orchestrateur (exigence sur `ac10` retirée). Les quatre LOW de P3, purement textuels (D5, forme « mêmes octets », D11 et la phrase du manuel, perte de témoin de `ac10`), sont corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus (règle des LOW textuels). Rapports : `kesh-gate-logs/e93/93-1-validation-P1.md`, `-P2.md`, lentille `93-1-lentille-P3.md`.
