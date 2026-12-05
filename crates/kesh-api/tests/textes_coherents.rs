@@ -1582,16 +1582,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/user-manual.tex",
         "Un sélecteur multi-dossiers est envisagé pour une version ultérieure",
     ),
-    // Dit l'absence.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "ne propose pas encore de créer ni de basculer entre plusieurs sociétés",
-    ),
-    // Intention de feuille de route, au même titre que la ligne qui précède.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "Un sélecteur permettant de basculer entre dossiers depuis un même compte est prévu pour une version ultérieure",
-    ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
     // Nom de table : la clé étrangère recréée par le remède de moteur (Story
@@ -1620,16 +1610,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     (
         "docs/manual/fr/admin-manual.tex",
         "aucun écran ne rattache un compte à une autre société",
-    ),
-    // Le modèle de données.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "Le modèle de données est multi-société",
-    ),
-    // L'absence, et l'intention de feuille de route.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "(La bascule entre sociétés depuis l'interface reste à venir.)",
     ),
     // Story 32-6c (§ « Diagnostiquer le filtre d'adresse du serveur MCP ») :
     // ce que le journal écrit pour une installation qui porte plus d'une
@@ -1680,10 +1660,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// puis + 1 le 2026-11-16, Story 37-1 : le chemin de la route du réglage multi-devises,
 /// au manuel utilisateur ; + 2 le 2026-12-02, Story 76-4 : le nom de table
 /// `companies` de la commande du repli du test de restauration, au manuel
-/// d'administration).
+/// d'administration ; − 6 le 2026-12-05, Story 77-32a : la brochure ne parle plus
+/// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
+/// soit 25 − 6 = 19).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 25;
+const MULTI_SOCIETE_TOTAL: usize = 19;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -2886,7 +2868,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 14] = [
+const G25_EXCEPTIONS: [ExceptionG25; 13] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -2963,13 +2945,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 14] = [
         lignes: 1,
         ligne_entiere: false,
         motif: "dépôt de Claude Code, `.mcp.json` (:3616)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/marketing-brochure.tex",
-        extrait: "documentation projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "documentation du projet Kesh (:498)",
     },
     ExceptionG25 {
         fichier: "README.md",
