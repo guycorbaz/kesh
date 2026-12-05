@@ -64,9 +64,9 @@ test('taux désactivé : marque dans le Catalogue, champ vide et avis, choix obl
 	await page.getByTestId('settings-vat-rates-manage-link').click();
 	await expect(page).toHaveURL(/\/settings\/vat-rates/);
 	const rateRow = page.getByTestId('vat-rate-row').filter({ hasText: `${RATE} %` });
-	await rateRow.getByRole('button', { name: 'Désactiver' }).click();
+	await rateRow.getByTestId('vat-rate-deactivate').click();
 	await page.getByTestId('vat-deactivate-confirm').click();
-	await expect(rateRow.getByRole('button', { name: 'Désactiver' })).toHaveCount(0);
+	await expect(rateRow.getByTestId('vat-rate-deactivate')).toHaveCount(0);
 
 	// 5. Retour au Catalogue par le menu, sans rechargement.
 	await page.getByTestId('nav-group-quotidien-toggle').click();
@@ -75,7 +75,7 @@ test('taux désactivé : marque dans le Catalogue, champ vide et avis, choix obl
 	await expect(row.getByTestId('product-list-vat-disabled-badge')).toHaveText('Taux désactivé');
 
 	// La fiche s'ouvre avec le champ vide, l'avis, et Enregistrer désactivé.
-	await row.getByRole('button', { name: 'Modifier' }).click();
+	await row.getByTestId('product-list-edit').click();
 	const dialog = page.getByRole('dialog');
 	const select = page.locator('#form-vat-rate');
 	await expect(select).toHaveValue('');
@@ -83,7 +83,7 @@ test('taux désactivé : marque dans le Catalogue, champ vide et avis, choix obl
 		`Le taux de cet article (${RATE}%) a été désactivé : choisissez-en un.`
 	);
 	await expect(select.locator(`option[value="${RATE}"]`)).toHaveCount(0);
-	const enregistrer = dialog.getByRole('button', { name: 'Enregistrer' });
+	const enregistrer = dialog.getByTestId('product-form-submit');
 	await expect(enregistrer).toBeDisabled();
 
 	// Accessibilité du dialogue ouvert, l'avis compris.

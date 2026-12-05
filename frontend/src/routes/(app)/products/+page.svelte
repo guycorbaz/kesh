@@ -313,15 +313,50 @@
 		} catch {
 			formPrice = p.unitPrice;
 		}
-		// Fallback défensif si le backend retourne un taux hors store actuel.
-		formVatRate = vatOptions.some((o) => o.value === p.vatRate)
-			? p.vatRate
-			: (vatOptions[0]?.value ?? '8.10');
+		// Story 89-7 (#1854, P1) : la valeur enregistrée, TOUJOURS — jamais une option de
+		// remplacement. Si ce taux n'est plus actif, le `$effect` ci-dessous vide le champ
+		// une fois les taux chargés, et l'avis demande un choix.
+		formVatRate = p.vatRate;
 		formRevenueAccountId = p.defaultRevenueAccountId;
 		formError = '';
 		// En édition, les champs sont déjà remplis : afficher la validation dès l'ouverture.
 		formTouched = true;
 		formOpen = true;
+	}
+
+	/** Vrai si `rate` n'est porté par aucun taux actif chargé (comparaison de chaînes : les deux
+	 *  colonnes sont des `DECIMAL(5,2)` sérialisés de la même façon). */
+	function notAnActiveRate(rate: string): boolean {
+		return !vatOptions.some((o) => o.value === rate);
+	}
+
+	/**
+	 * Story 89-7 (#1854, P1) — le taux enregistré de l'article en modification n'est plus actif.
+	 * Ne se juge qu'une fois les taux actifs chargés (`'ready'`) : pendant le chargement ou après
+	 * un échec, rien n'est dérivé, et la garde de `submitForm` refuse l'envoi (patron #882).
+	 */
+	let vatRateDisabled = $derived(
+		editing !== null && vatLoadState === 'ready' && notAnActiveRate(editing.vatRate)
+	);
+
+	// Le champ se VIDE (jamais une option de remplacement) tant qu'il porte encore le taux
+	// désactivé. Réactif, sans drapeau d'ouverture : il joue aussi quand les taux arrivent
+	// après l'ouverture, et quand on rouvre le même article après *Annuler*.
+	$effect(() => {
+		if (vatRateDisabled && formVatRate === editing?.vatRate) formVatRate = '';
+	});
+
+	// L'avis disparaît dès qu'un taux actif est choisi (`vatRateDisabled`, lui, reste vrai).
+	let showVatNotice = $derived(vatRateDisabled && formVatRate === '');
+
+	// En modification, les taux chargés, *Enregistrer* exige une valeur parmi les taux actifs.
+	let vatChoiceMissing = $derived(
+		editing !== null && vatLoadState === 'ready' && notAnActiveRate(formVatRate)
+	);
+
+	/** Marque de la liste (AC7) : article ACTIF (un archivé ne se modifie plus) à taux désactivé. */
+	function rowVatRateDisabled(p: ProductResponse): boolean {
+		return p.active && vatLoadState === 'ready' && notAnActiveRate(p.vatRate);
 	}
 
 	// Story 48-10 (#1173, D1) — le refus du prix, affiché SOUS LE CHAMP (D3 de la 36-18a) : un
@@ -413,6 +448,12 @@
 					'product-error-vat-loading',
 					'Chargement des taux TVA en cours, veuillez patienter…'
 				);
+			return;
+		}
+		// Story 89-7 (AC4) — garde défensive (le bouton est déjà désactivé) : en modification,
+		// aucun envoi sans un taux actif choisi. L'avis sous le champ dit déjà quoi faire.
+		if (vatChoiceMissing) {
+			document.getElementById('form-vat-rate')?.focus();
 			return;
 		}
 		formError = formValidation;
@@ -626,7 +667,17 @@
 							<td class="px-3 py-2">{p.name}</td>
 							<td class="px-3 py-2 text-muted-foreground">{p.description ?? ''}</td>
 							<td class="px-3 py-2 text-right font-mono">{formatPrice(p.unitPrice)}</td>
-							<td class="px-3 py-2 text-right font-mono">{formatVatRate(p.vatRate)}</td>
+							<td class="px-3 py-2 text-right font-mono">
+								{formatVatRate(p.vatRate)}
+								{#if rowVatRateDisabled(p)}
+									<span
+										class="ml-2 inline-block rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs text-amber-900"
+										data-testid="product-list-vat-disabled-badge"
+									>
+										{i18nMsg('product-list-vat-disabled-badge', 'Taux désactivé')}
+									</span>
+								{/if}
+							</td>
 							<td class="px-3 py-2 text-right">
 								{#if p.active}
 									<Button
@@ -634,6 +685,7 @@
 										size="sm"
 										onclick={() => openEdit(p)}
 										aria-label={i18nMsg('product-list-edit', 'Modifier')}
+										data-testid="product-list-edit"
 									>
 										<Pencil class="w-4 h-4" />
 									</Button>
@@ -744,15 +796,34 @@
 					id="form-vat-rate"
 					bind:value={formVatRate}
 					disabled={vatOptions.length === 0}
+					aria-describedby={showVatNotice ? 'form-vat-rate-notice' : 'form-vat-rate-help'}
 					class="w-full h-9 rounded-md border border-input bg-background px-3 text-sm"
 				>
+					<!-- Story 89-7 : invite non sélectionnable, seulement quand le champ est vide. -->
+					{#if formVatRate === ''}
+						<option value="" disabled>{i18nMsg('product-form-vat-choose', 'Choisir un taux')}</option>
+					{/if}
 					{#each vatOptions as opt (opt.value)}
 						<option value={opt.value}>{i18nMsg(opt.labelKey, opt.fallback)}</option>
 					{/each}
 				</select>
-				<p class="text-xs text-muted-foreground mt-1">
-					{i18nMsg('product-form-vat-help', 'Taux suisses en vigueur depuis le 01.01.2024')}
-				</p>
+				{#if showVatNotice}
+					<p
+						id="form-vat-rate-notice"
+						class="mt-1 text-xs text-amber-900"
+						data-testid="product-form-vat-disabled-help"
+					>
+						{i18nMsg(
+							'product-form-vat-disabled-help',
+							'Le taux de cet article ({ $rate }%) a été désactivé : choisissez-en un.',
+							{ rate: editing?.vatRate ?? '' }
+						)}
+					</p>
+				{:else}
+					<p id="form-vat-rate-help" class="text-xs text-muted-foreground mt-1">
+						{i18nMsg('product-form-vat-help', 'Taux suisses en vigueur depuis le 01.01.2024')}
+					</p>
+				{/if}
 			</div>
 
 			<div>
@@ -806,7 +877,11 @@
 				<Button type="button" variant="outline" onclick={() => (formOpen = false)}>
 					{i18nMsg('product-form-cancel', 'Annuler')}
 				</Button>
-				<Button type="submit" disabled={formSubmitting || !!formValidation}>
+				<Button
+					type="submit"
+					disabled={formSubmitting || !!formValidation || vatChoiceMissing}
+					data-testid="product-form-submit"
+				>
 					{editing
 						? i18nMsg('product-form-submit-edit', 'Enregistrer')
 						: i18nMsg('product-form-submit-create', 'Créer')}
