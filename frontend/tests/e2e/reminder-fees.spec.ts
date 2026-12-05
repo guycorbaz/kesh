@@ -443,7 +443,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 			await page.goto('/settings/dunning');
 			await expect(page.getByTestId('dunning-fee-account-warning')).toBeVisible();
 			// Modifier le niveau 2 : les frais passent à 25.00, sans compte désigné.
-			await page.getByTestId('dunning-level-row').nth(1).getByRole('button', { name: 'Modifier' }).click();
+			await page.getByTestId('dunning-level-row').nth(1).getByTestId('dunning-level-edit').click();
 			await page.getByTestId('dunning-form-fee').fill('25.00');
 			await page.getByTestId('dunning-form-submit').click();
 			await expect(page.getByTestId('dunning-form-error')).toContainText('compte de produit');

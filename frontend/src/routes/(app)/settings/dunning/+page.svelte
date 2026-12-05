@@ -412,7 +412,7 @@
 								<td class="py-2">{level.delayDays}</td>
 								<td class="py-2">{level.feeAmount}</td>
 								<td class="py-2 text-right">
-									<Button variant="ghost" size="sm" onclick={() => openEdit(level)}>{i18nMsg('dunning-edit', 'Modifier')}</Button>
+									<Button variant="ghost" size="sm" data-testid="dunning-level-edit" onclick={() => openEdit(level)}>{i18nMsg('dunning-edit', 'Modifier')}</Button>
 									<Button variant="ghost" size="sm" onclick={() => (confirmDelete = level)}>{i18nMsg('dunning-delete', 'Supprimer')}</Button>
 								</td>
 							</tr>
