@@ -92,14 +92,14 @@ employés **tels quels**, sans modification.
      actifs et la désactivation d'un taux est douce ; le patron de l'écran des articles (`products/+page.svelte`,
      l. 317-319) remplace en silence un taux enregistré devenu inactif par la première option. **L'écran des baux ne
      recopie pas ce patron** :
-     - en **modification**, le sélecteur de TVA montre le taux enregistré **même inactif** (option ajoutée, marquée
-       « inactif » ; son libellé vient de `GET /vat-rates?history=true`, à défaut de la valeur seule : à écrire à T2) et ne le remplace jamais ; le serveur accepte un taux inchangé (F14) ;
+     - en **modification**, le sélecteur de TVA montre le taux enregistré **même désactivé** (option ajoutée, marquée
+       « (désactivé) » ; son libellé vient de `GET /vat-rates?history=true`, à défaut de la valeur seule : à écrire à T2) et ne le remplace jamais ; le serveur accepte un taux inchangé (F14) ;
      - à la **création**, si le taux 0,00 n'est pas actif, **rien ne retombe sur 8,10** : le champ reste vide et
        l'enregistrement exige un choix explicite ;
      - le **compte** suit la même règle : comptes chargés **avec les archivés** (`fetchAccounts(true)`, patron de
        l'article, l. 134-139), sans `markInvalid` bloquant, puisque F14 accepte un compte inchangé ;
      - preuve : un test de `lease-helpers` (choix du taux affiché, sans remplacement) et une **mutation** (le taux
-       inactif est remplacé par la première option : le test rougit), nommés au Change Log.
+       désactivé est remplacé par la première option : le test rougit), nommés au Change Log.
    - **Modification et fiche archivée (M3)**. **Tous les paramètres du bail restent modifiables après l'ajout**
      (décision de Guy du 2026-12-05) : dates, loyers, compte, TVA, échéance, garantie, préavis, termes, remarque et
      le reste, par le `PUT` de la 80-1a (corps entier, F4, F14, F15 ; **vérifié : le `PUT` ne refuse que le locataire
@@ -217,7 +217,7 @@ employés **tels quels**, sans modification.
      bail terminé (F12) ; qui peut faire quoi, clé d'API en lecture seule comprise (F13) ; ce qui se contrôle à la
      création et à la modification, et le contact archivé (F14) ; l'avertissement de doublon (F16) ; l'adresse
      complète du locataire qu'exige le PDF de la facture (F17) ;
-   - **les règles d'écran d'AC-1** : le taux de TVA désactivé reste affiché, marqué « inactif », et se garde tant
+   - **les règles d'écran d'AC-1** : le taux de TVA désactivé reste affiché, marqué « (désactivé) », et se garde tant
      qu'on ne le change pas ; à la création, sans taux 0,00 actif, aucun taux n'est proposé et le choix est exigé ;
      le compte archivé reste affiché en modification ; le locataire est en lecture seule en modification ; décocher
      la garantie vide les trois champs ; une modification concurrente rend le bandeau qui propose de recharger
@@ -284,7 +284,7 @@ employés **tels quels**, sans modification.
    à chacune :
    - **M15** (numéro de la 80-1a, gardé) : l'écran n'envoie plus la date d'entrée comme date de la première ligne
      après un changement d'entrée (Q-2, tranchée) ;
-   - **H1** : le taux de TVA enregistré mais inactif est remplacé par la première option.
+   - **H1** : le taux de TVA enregistré mais désactivé est remplacé par la première option.
 
 ### Recette visuelle
 
@@ -391,7 +391,7 @@ employés **tels quels**, sans modification.
   des deux tests corrigé (AC-1) ; **L5** avis de liste fondé sur `total`, à défaut `items.length == 100`, relevé à T0 ;
   **L6** test d'API des noms JSON ajouté à la liste des tests de la 80-1a (son Change Log le note ; elle reste
   `ready-for-dev`) ; **L7** la place au menu se rejoue à T0 contre le menu en place, la boucle se clôt. Détail : le
-  libellé d'un taux inactif vient de `GET /vat-rates?history=true`, à défaut de la valeur seule (T2).
+  libellé d'un taux désactivé vient de `GET /vat-rates?history=true`, à défaut de la valeur seule (T2).
 - 2026-12-05 — **Validation terminée** : P1 Opus 0/1/8/13, P2 Sonnet 0/0/3/9 (recyclage, `clientsFirst` retiré), P3 Opus
   0/0/2/15 (M1 corrigé à la source dans la 80-1a), P4 Sonnet 0/0/0/7 ; LOW de texte de la P4 corrigés et vérifiés par
   grep, sans passe de plus : validation terminée. Statut `ready-for-dev`.
@@ -401,6 +401,8 @@ employés **tels quels**, sans modification.
   « Factures récurrentes » (une `\section`, une `\subsection` « Baux et loyers », `chapitres.txt`, étiquettes et
   mesures, AC-3). Q-2 : variante simple ; tous les autres paramètres modifiables (vérifié au `PUT` de la 80-1a) ;
   Q-3 (locataire immuable) ouverte à Guy. Statut `ready-for-dev`.
+- 2026-12-06 — **Terme aligné sur la 89-7 et #882** : l'état d'un taux de TVA désactivé s'écrit « (désactivé) » (option,
+  avis, manuel), non « inactif » ; texte de la fiche seul, aucune règle changée (refs #223).
 
 ## Dev Agent Record
 
