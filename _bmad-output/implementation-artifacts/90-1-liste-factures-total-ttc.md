@@ -120,6 +120,7 @@ Code de production : `features/invoices` (pages `invoices` et `due-dates`, `Invo
 - 2026-12-05 — **B2-P3 (Opus) 0/0/0/8, LOW de texte corrigés sans passe de plus ; validation terminée.** Tendance de la boucle neuve : B2-P1 0/0/2/8 → B2-P2 0/0/2/7 → B2-P3 0/0/0/8.
 - 2026-12-05 — **Développement (`bmad-dev-story`, Opus 5.5)**, statut `review`. Écart à la fiche constaté au code : l'export CSV de l'Échéancier **ne suit pas** le tri affiché (Dev Agent Record, « Écarts », E1) ; manuel et guide de l'API écrits selon le code.
 - 2026-12-05 — **Revue de code P1 (Sonnet) 0/0/0/2**, LOW de texte corrigés en un lot par l'orchestrateur : LOW-1, commentaire de l'export CSV de l'Échéancier aligné sur le code (#1929) ; LOW-2, R448 dit le repli d'un ancien favori `?sortBy=TotalAmount`. Issues ouvertes : #1928 (colonnes « Total » par ligne), #1929 (export CSV et tri). Passe ciblée à suivre.
+- 2026-12-05 — **Passe ciblée (Haiku) 0/0/0/1** sur `a3798575a` : LOW de texte (le commentaire disait le tri non envoyé ; il l'est, et le serveur l'ignore) corrigé et vérifié par grep, sans passe de plus — **revue de code close**.
 
 ## Dev Agent Record
 
