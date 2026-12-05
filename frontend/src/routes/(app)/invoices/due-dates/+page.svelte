@@ -352,10 +352,10 @@
 	async function onExportCsv() {
 		exportingCsv = true;
 		try {
-			// Propage tous les filtres + tri visibles à l'écran — le CSV
-			// exporté doit refléter exactement la liste affichée (review
-			// pass 1 G2 D : auparavant sortBy/sortDirection/dates étaient
-			// ignorés → CSV désaligné).
+			// Propage les filtres visibles à l'écran (review pass 1 G2 D).
+			// Le serveur ordonne toujours l'export par échéance, quel que
+			// soit `sortBy` (#1929) : le tri n'est envoyé que pour les
+			// paramètres communs à la liste.
 			const blob = await exportDueDatesCsv({
 				search: effectiveSearch || undefined,
 				contactId: contactFilter?.id,
