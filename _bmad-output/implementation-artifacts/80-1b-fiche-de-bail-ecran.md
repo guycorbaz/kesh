@@ -90,16 +90,25 @@ employés **tels quels**, sans modification.
      `leases-state-${…}` ferait rougir le test des préfixes dynamiques (l. 1876).
    - **Taux et compte inactifs (H1, défaut qui fausserait les comptes)**. `GET /vat-rates` ne rend que les taux
      actifs et la désactivation d'un taux est douce ; le patron de l'écran des articles (`products/+page.svelte`,
-     l. 317-319) remplace en silence un taux enregistré devenu inactif par la première option. **L'écran des baux ne
+     l. 317-319) remplace en silence un taux enregistré devenu désactivé par la première option. **L'écran des baux ne
      recopie pas ce patron** :
-     - en **modification**, le sélecteur de TVA montre le taux enregistré **même désactivé** (option ajoutée, marquée
-       « (désactivé) » ; son libellé vient de `GET /vat-rates?history=true`, à défaut de la valeur seule : à écrire à T2) et ne le remplace jamais ; le serveur accepte un taux inchangé (F14) ;
+     - **décision de Guy du 2026-12-06 (variante (b) de la 89-7, #1854)** : en **modification**, quand le taux
+       enregistré est désactivé (aucun taux actif de même valeur) **et que les taux actifs sont chargés**
+       (`vatLoadState === 'ready'`), le champ TVA s'ouvre **vide**, sans option « (désactivé) » ajoutée, avec un avis
+       « Le taux de ce bail ({ $rate } %) a été désactivé : choisissez-en un. » ; l'enregistrement **exige un choix**
+       parmi les taux actifs (bouton désactivé, ou refus près du champ) ; pendant le chargement ou après un échec de
+       chargement, **aucun avis** ; le champ n'est jamais rempli par la première option. **Le serveur refuse toujours
+       un taux désactivé, même inchangé** (F14 précisé de la 80-1a) : plus d'historique des taux à charger ;
+     - la **liste des baux** marque d'un **« Taux désactivé »**, avec une bulle d'aide, chaque bail dont le taux est
+       désactivé (calculé à l'écran contre les taux actifs, seulement à `'ready'`) ; le filtre sur ces baux n'est pas
+       dans cette fiche ;
      - à la **création**, si le taux 0,00 n'est pas actif, **rien ne retombe sur 8,10** : le champ reste vide et
        l'enregistrement exige un choix explicite ;
      - le **compte** suit la même règle : comptes chargés **avec les archivés** (`fetchAccounts(true)`, patron de
        l'article, l. 134-139), sans `markInvalid` bloquant, puisque F14 accepte un compte inchangé ;
-     - preuve : un test de `lease-helpers` (choix du taux affiché, sans remplacement) et une **mutation** (le taux
-       désactivé est remplacé par la première option : le test rougit), nommés au Change Log.
+     - preuve : un test de `lease-helpers` (champ vide, sans remplacement), un test de liste (la marque) et trois
+       **mutations** (le taux désactivé est remplacé par la première option ; la marque de la liste retirée ;
+       l'obligation de choisir retirée : le test rougit chaque fois), nommés au Change Log.
    - **Modification et fiche archivée (M3)**. **Tous les paramètres du bail restent modifiables après l'ajout**
      (décision de Guy du 2026-12-05) : dates, loyers, compte, TVA, échéance, garantie, préavis, termes, remarque et
      le reste, par le `PUT` de la 80-1a (corps entier, F4, F14, F15 ; **vérifié : le `PUT` ne refuse que le locataire
@@ -217,8 +226,9 @@ employés **tels quels**, sans modification.
      bail terminé (F12) ; qui peut faire quoi, clé d'API en lecture seule comprise (F13) ; ce qui se contrôle à la
      création et à la modification, et le contact archivé (F14) ; l'avertissement de doublon (F16) ; l'adresse
      complète du locataire qu'exige le PDF de la facture (F17) ;
-   - **les règles d'écran d'AC-1** : le taux de TVA désactivé reste affiché, marqué « (désactivé) », et se garde tant
-     qu'on ne le change pas ; à la création, sans taux 0,00 actif, aucun taux n'est proposé et le choix est exigé ;
+   - **les règles d'écran d'AC-1** : le taux de TVA désactivé n'est pas conservé : le champ s'ouvre vide
+     avec un avis et le choix d'un taux actif est exigé (décision de Guy du 2026-12-06) ; la liste marque les baux à
+     taux désactivé ; à la création, sans taux 0,00 actif, aucun taux n'est proposé et le choix est exigé ;
      le compte archivé reste affiché en modification ; le locataire est en lecture seule en modification ; décocher
      la garantie vide les trois champs ; une modification concurrente rend le bandeau qui propose de recharger
      (`OPTIMISTIC_LOCK_CONFLICT`) ; l'écran n'affiche pas plus de 100 fiches ; l'avertissement de doublon vaut à la
@@ -284,7 +294,8 @@ employés **tels quels**, sans modification.
    à chacune :
    - **M15** (numéro de la 80-1a, gardé) : l'écran n'envoie plus la date d'entrée comme date de la première ligne
      après un changement d'entrée (Q-2, tranchée) ;
-   - **H1** : le taux de TVA enregistré mais désactivé est remplacé par la première option.
+   - **H1** : le taux de TVA enregistré mais désactivé est remplacé par la première option ; **M-liste** : la marque
+    « Taux désactivé » de la liste des baux retirée ; **M-choix** : l'obligation de choisir un taux retirée.
 
 ### Recette visuelle
 
@@ -301,8 +312,8 @@ employés **tels quels**, sans modification.
    non imputable » et « taux de TVA refusé » ne se produisent pas depuis l'écran seul** (`AccountAutocomplete` ne
    propose que des comptes actifs, imputables, de produit et en CHF, et les sélecteurs ne listent que des actifs ;
    le compte de gains de change, lui, se choisit directement) : on les obtient par un **second onglet** qui archive le contact, ou
-   désactive le compte ou le taux, entre le chargement et l'enregistrement. Conditions : « taux de TVA refusé » ne se
-   produit qu'à la création, ou avec un taux changé (F14 accepte un taux inchangé) ; « compte non imputable » par un
+   désactive le compte ou le taux, entre le chargement et l'enregistrement. Conditions : « taux de TVA refusé » peut se
+   produire à la création et à toute modification (le serveur refuse toujours un taux désactivé, F14 précisé le 2026-12-06) ; « compte non imputable » par un
    second onglet n'est possible que sur un compte qu'aucun bail ne désigne (F18 refuse d'en faire un compte de
    regroupement). Rien sur la base du NAS.
 
@@ -403,6 +414,12 @@ employés **tels quels**, sans modification.
   Q-3 (locataire immuable) ouverte à Guy. Statut `ready-for-dev`.
 - 2026-12-06 — **Terme aligné sur la 89-7 et #882** : l'état d'un taux de TVA désactivé s'écrit « (désactivé) » (option,
   avis, manuel), non « inactif » ; texte de la fiche seul, aucune règle changée (refs #223).
+- 2026-12-06 — **Décision de Guy (2026-12-06), variante (b) de la 89-7 (#1854)** : le taux de TVA désactivé d'un bail
+  n'est plus conservé à l'écran ; le champ s'ouvre **vide** avec un avis, le choix d'un taux actif est exigé, la liste
+  des baux porte la marque « Taux désactivé » (bulle d'aide), le filtre en est exclu. Le serveur de la 80-1a refuse
+  toujours un taux désactivé, même inchangé (F14 de la 80-1a précisé, son Change Log). Plus d'historique des taux à
+  charger (T2). Texte de la fiche seul ; les tests et mutations nommés (champ vide, marque, obligation) sont à écrire
+  au développement (refs #223).
 
 ## Dev Agent Record
 

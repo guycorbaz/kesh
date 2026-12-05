@@ -212,9 +212,15 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   - Le **contact** (introuvable, d'une autre société, archivé) se contrôle au `POST`, et au `PUT` **seulement s'il
     change** (F1, décision de Guy du 2026-12-05) : un contact inchangé, même archivé depuis, passe. Archiver plus tard le contact d'une fiche n'est pas bloqué
     (« signaler, jamais bloquer ») ; la 80-2a rendra ce bail en échec dans son compte rendu.
-  - Le **compte du loyer** et le **taux de TVA** se contrôlent au `POST`, et au `PUT` **seulement s'ils changent**
-    (valeur reçue différente de la valeur en base, champ par champ). Une fiche dont le compte a été archivé depuis se
-    modifie donc encore, tant qu'on ne touche pas ce compte.
+  - Le **compte du loyer** se contrôle au `POST`, et au `PUT` **seulement s'il change** (valeur reçue différente de la
+    valeur en base). Une fiche dont le compte a été archivé depuis se modifie donc encore, tant qu'on ne touche pas ce
+    compte.
+  - **Le taux de TVA se contrôle toujours, au `POST` et au `PUT`, même inchangé** (décision de Guy du 2026-12-06,
+    variante (b) de la 89-7, #1854) : un taux désactivé est refusé (`400`, `verify_vat_rates_against_db`) **sans
+    exemption « inchangé »**. L'écran (80-1b) ouvre alors le champ vide, avec un avis, et exige un choix parmi les
+    taux actifs avant d'enregistrer ; la liste des baux marque les baux à taux désactivé. Le patron D4 de l'article ne
+    vaut donc que pour le contact et le compte. La réactivation d'une fiche archivée ne recontrôle pas le taux : la
+    80-2a rend en échec le bail dont le taux est désactivé (le lot passe par la même vérification serveur).
   - *Exemple réel* : le locataire part ; on pose la date de fin, on archive le contact, puis on corrige une ligne
     d'historique. Le `PUT` réussit.
 - **F15 — Cas précisés** :
@@ -792,7 +798,9 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
       refus par ligne avec son `rentIndex`, 404 d'une autre société, 403 pour Consultation, 403 `API_KEY_READ_ONLY`
       pour une clé en lecture seule ;
     - **F14** : une fiche dont le contact, puis le compte du loyer, est archivé après la création : le `PUT` qui n'y
-      touche pas réussit ; le `PUT` qui remplace ce compte par un compte archivé est refusé ;
+      touche pas réussit ; le `PUT` qui remplace ce compte par un compte archivé est refusé ; **le taux de TVA
+      désactivé après la création est refusé au `PUT`, même renvoyé inchangé** (`400`, décision de Guy du 2026-12-06) :
+      un test le fige, et le `PUT` qui choisit un taux actif réussit ;
     - la liste porte `rentAccountId`, `createdAt`, et le loyer en vigueur d'un bail terminé ;
     - **les noms JSON** (AC-9, validation P4 de la 80-1b, L6) : un test d'API fige les noms du corps, des réponses et de
       `details.field` pour chacun des dix codes de `kesh-core` (`endDate`, `depositHeld`, les noms de
@@ -935,6 +943,12 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
 
 ## Change Log
 
+- 2026-12-06 — **Décision de Guy (2026-12-06) sur la TVA, F14 précisé** (Opus 5.5, texte seul) : le serveur refuse
+  **toujours** un taux de TVA désactivé au `PUT`, même inchangé (plus d'exemption « inchangé » pour le taux ; le
+  contact et le compte du loyer gardent la leur). Suite de la variante (b) de la 89-7 (#1854) : l'écran de la 80-1b ouvre
+  le champ vide avec un avis et exige un choix. Conséquence pour le développement : le contrôle du taux au `PUT`
+  est **inconditionnel** (pas de comparaison avec la valeur en base pour le taux), et un test nommé le fige. Sites
+  touchés dans cette fiche : F14, la liste des tests de F14, la phrase M1 du Change Log (annotée).
 - 2026-12-05 — fiche rédigée (Opus 5.5) au kickoff de l'Epic 80 recadré, d'après les décisions de Guy du 2026-12-05 ;
   statut `drafted` ; questions Q1 à Q4 au Project Lead ; validation P1 à lancer.
 - 2026-12-05 — **Validation P1 (Sonnet) 0/2/8/12, remédiée** (Opus 5.5), en un seul lot ; rapport :
@@ -943,7 +957,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   - **H2** : paragraphe « Compatibilité » et section de mise à jour du manuel d'administration (AC-15), notes de
     version ;
   - **M1** : première voie — contact contrôlé au `POST` seulement, comptes et taux au `PUT` s'ils changent (F14),
-    test ;
+    test ; **le taux a depuis changé de règle le 2026-12-06** (contrôlé toujours, F14) ;
   - **M2** : fonction pure partagée `revenue_account_rejection` et contrôle de devise, sans « fonction neuve » ; écart
     « imputable plus strict » déclaré (F5) ;
   - **M3** : garde du contact extraite avec un résultat neutre, messages de la facture figés par un test ;
