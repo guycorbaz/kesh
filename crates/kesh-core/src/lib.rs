@@ -16,6 +16,7 @@ pub mod errors;
 pub mod exchange_rates;
 pub mod horloge;
 pub mod invoice_format;
+pub mod leases;
 pub mod lettering;
 pub mod listing;
 pub mod payment_text;
