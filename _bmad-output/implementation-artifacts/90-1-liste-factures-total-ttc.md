@@ -1,6 +1,6 @@
 # Story 90-1 : Liste des factures — la colonne « Total » affiche le TTC (#1874)
 
-Status: review — développement terminé le 2026-12-05 (Dev Agent Record en fin de fiche) ; gate complet et E2E complet confiés à idefix au push ; validation terminée (B2-P1 0/0/2/8, B2-P2 0/0/2/7, B2-P3 0/0/0/8)
+Status: done — 2026-12-05 : revue close, gate complet vert sur idefix (run 20261205-154148, tête 7eb5bf1fd : gate-ci 7434/0, frontend vert, E2E 642 passés et les 7 échecs de KF-029) ; commits suivants : commentaires, manuel et fiche seulement ; validation terminée (B2-P1 0/0/2/8, B2-P2 0/0/2/7, B2-P3 0/0/0/8)
 
 *Epic 90 (corrections nées de l'audit de l'interface) ; issue [#1874](https://github.com/guycorbaz/kesh/issues/1874), **P2**, milestone v0.25.0. Branche `story/90-1-liste-factures-total-ttc`, partie de `origin/epic/90-corrections-audit-interface` à `d7e4f0942` (l'epic a repris `main` v0.24.1). **Aucune migration.** Référence d'audit E-03.*
 
@@ -121,6 +121,8 @@ Code de production : `features/invoices` (pages `invoices` et `due-dates`, `Invo
 - 2026-12-05 — **Développement (`bmad-dev-story`, Opus 5.5)**, statut `review`. Écart à la fiche constaté au code : l'export CSV de l'Échéancier **ne suit pas** le tri affiché (Dev Agent Record, « Écarts », E1) ; manuel et guide de l'API écrits selon le code.
 - 2026-12-05 — **Revue de code P1 (Sonnet) 0/0/0/2**, LOW de texte corrigés en un lot par l'orchestrateur : LOW-1, commentaire de l'export CSV de l'Échéancier aligné sur le code (#1929) ; LOW-2, R448 dit le repli d'un ancien favori `?sortBy=TotalAmount`. Issues ouvertes : #1928 (colonnes « Total » par ligne), #1929 (export CSV et tri). Passe ciblée à suivre.
 - 2026-12-05 — **Passe ciblée (Haiku) 0/0/0/1** sur `a3798575a` : LOW de texte (le commentaire disait le tri non envoyé ; il l'est, et le serveur l'ignore) corrigé et vérifié par grep, sans passe de plus — **revue de code close**.
+
+- 2026-12-05 — **Clôture** : gate complet idefix `20261205-154148` sur `7eb5bf1fd` vert (gate-ci 7434 passés, 0 échoués ; frontend vert ; E2E 642 passés, 7 échecs = KF-029 exactement : mode-expert :26 :41, onboarding-path-b :65 :92, onboarding :57 :77 :150). Les commits `a3798575a` et `afbae07ba` ne touchent qu'un commentaire, le manuel et la fiche. Statut `done`.
 
 ## Dev Agent Record
 
