@@ -112,6 +112,16 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
         &["user.role_changed", "user.updated"],
     ),
     (
+        "crates/kesh-db/src/repositories/leases.rs",
+        "l'aide `audit_in_tx` de la fiche de bail écrit l'action que lui passe chaque écriture ; l'archivage et la réactivation partagent `set_active` (Story 80-1a)",
+        &[
+            "lease.archived",
+            "lease.created",
+            "lease.reactivated",
+            "lease.updated",
+        ],
+    ),
+    (
         "crates/kesh-db/src/repositories/invoice_settlements_write.rs",
         "l'action nomme l'EFFET RÉEL : un règlement partiel n'est pas `invoice.paid`",
         &["invoice.paid", "invoice.partially_settled"],

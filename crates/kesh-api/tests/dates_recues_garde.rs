@@ -553,8 +553,10 @@ fn l_inventaire_n_est_pas_vide() {
 /// 72 depuis la Story 38-12a (`DownloadRequest` du téléchargement PayPal, `from`
 /// et `to`, bornés par `dates_recues::date`) ; 74 depuis la Story 40-8b (le
 /// `DownloadRequest` du téléchargement Stripe, mêmes champs, mêmes bornes) ; 75
-/// depuis la Story 74-4a (`AccountSummaryQuery::date`, classe B).
-const COMPTE_CHAMPS: usize = 75;
+/// depuis la Story 74-4a (`AccountSummaryQuery::date`, classe B) ; 80 depuis la
+/// Story 80-1a (`LeaseRequest` : `start_date`, `end_date`, `last_adjustment_date`,
+/// `deposit_date` ; `RentRequest::valid_from`, tous bornés par `dates_recues`).
+const COMPTE_CHAMPS: usize = 80;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde
