@@ -1396,10 +1396,21 @@ async fn fiche_lot(m: &Montage, batch: i64) -> Value {
 
 /// LOW-1 — `releasable` par ligne suit la règle de la libération : lot créé jamais
 /// téléchargé, ligne libérée, facture payée → `false` ; lot téléchargé, facture
-/// rouverte d'un lot confirmé → `true`.
+/// rouverte d'un lot confirmé → `true`. Revue de code P2 (LOW-4, M27) : une ligne
+/// non libérée qui ne retient pas sa facture (lot annulé par le geste ordinaire) →
+/// `false` — sans ce cas, ignorer la retenue dans `releasable_invoices` survivait.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn releasable_suit_la_regle_de_la_liberation(pool: MySqlPool) {
     let m = montage(&pool).await;
+    let f3 = open_invoice(&pool, &m.seeded, m.supplier, "FF-3").await;
+    let c = lot(&m, &[f3]).await;
+    let (s, b) = annuler(&m, &m.compta, c).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        liberables(&fiche_lot(&m, c).await),
+        vec![(f3, false)],
+        "lot annulé jamais téléchargé : la ligne ne retient pas (not_holding)"
+    );
     let a = lot(&m, &[m.f1, m.f2]).await;
     assert_eq!(
         liberables(&fiche_lot(&m, a).await),
