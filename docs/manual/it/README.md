@@ -12,6 +12,7 @@ Résumé pour IT :
    ```bash
    cp ../fr/admin-manual.tex admin-manual.tex
    cp ../fr/user-manual.tex user-manual.tex
+   cp -r ../fr/chapitres chapitres
    cp ../fr/marketing-brochure.tex marketing-brochure.tex
    ```
 2. Adapter le préambule pour charger babel italien :

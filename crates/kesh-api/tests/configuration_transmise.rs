@@ -372,6 +372,12 @@ fn lire(relatif: &str) -> String {
         .unwrap_or_else(|e| panic!("lecture de {} impossible : {e}", chemin.display()))
 }
 
+/// Un manuel coupé en chapitres (story 77-0), lu **assemblé** : le maître dont chaque
+/// `\input{chapitres/…}` est remplacé par son fichier. `lire` reste brut.
+fn lire_assemble(relatif: &str) -> String {
+    manuel::texte_manuel_assemble(&racine().join(relatif))
+}
+
 /// L'ensemble lu, **calculé** depuis le code par (L).
 fn lues() -> BTreeSet<&'static str> {
     analyse_depot().noms.iter().map(String::as_str).collect()
@@ -1197,26 +1203,49 @@ fn corpus_texte() -> Vec<(String, String)> {
     for locale in ["de-CH", "en-CH", "fr-CH", "it-CH"] {
         fichiers.push(format!("crates/kesh-i18n/locales/{locale}/messages.ftl"));
     }
-    let mut tex: Vec<String> = std::fs::read_dir(racine().join("docs/manual/fr"))
-        .expect("docs/manual/fr lisible")
-        .filter_map(|e| e.ok())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".tex"))
-        .map(|n| format!("docs/manual/fr/{n}"))
-        .collect();
+    // Maîtres bruts et chapitres (story 77-0) : marche récursive, triée, chaque texte lu une
+    // fois — un manuel coupé n'a plus de texte dans son maître.
+    let mut tex: Vec<String> = Vec::new();
+    let mut pile = vec!["docs/manual/fr".to_string()];
+    while let Some(dossier) = pile.pop() {
+        for e in std::fs::read_dir(racine().join(&dossier))
+            .unwrap_or_else(|e| panic!("{dossier} illisible : {e}"))
+            .filter_map(|e| e.ok())
+        {
+            let nom = format!("{dossier}/{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() {
+                pile.push(nom);
+            } else if nom.ends_with(".tex") {
+                tex.push(nom);
+            }
+        }
+    }
     tex.sort();
+    // Positif de lecture dérivé de la liste fermée (D7, D17) : les trois maîtres et chaque
+    // chapitre de la liste, non vide.
+    let liste = manuel::liste_chapitres();
     assert!(
-        !tex.is_empty(),
-        "aucun .tex dans docs/manual/fr — test muet"
+        tex.len() >= liste.len() + 3,
+        "corpus : {} .tex lus, {} chapitres listés + 3 maîtres attendus — test muet",
+        tex.len(),
+        liste.len()
     );
     fichiers.extend(tex);
-    fichiers
+    let corpus: Vec<(String, String)> = fichiers
         .into_iter()
         .map(|f| {
             let t = lire(&f);
             (f, t)
         })
-        .collect()
+        .collect();
+    for (m, nom) in &liste {
+        let f = format!("{}/{nom}.tex", manuel::dossier_chapitres(m));
+        assert!(
+            corpus.iter().any(|(n, t)| *n == f && !t.trim().is_empty()),
+            "corpus : {f} (chapitre de la liste) absent ou vide"
+        );
+    }
+    corpus
 }
 
 // ---------------------------------------------------------------------------
@@ -3174,7 +3203,7 @@ const EXEC_SYNOLOGY_ATTENDUS: usize = 0;
 /// G16 garde leur réseau et leur service.
 #[test]
 fn les_services_cites_existent() {
-    let source = manuel::desechapper(&lire(MANUEL_ADMIN));
+    let source = manuel::desechapper(&lire_assemble(MANUEL_ADMIN));
     let synology = manuel::sections_synology(&source);
     let (prod, _) = services_et_volumes(&lire("docker-compose.prod.yml"));
     let (standard, _) = services_et_volumes(&lire("docker-compose.yml"));
@@ -3242,7 +3271,7 @@ fn les_services_cites_existent() {
 /// compose standard sur DSM y loge légitimement les siens).
 #[test]
 fn les_volumes_cites_existent() {
-    let source = manuel::desechapper(&lire(MANUEL_ADMIN));
+    let source = manuel::desechapper(&lire_assemble(MANUEL_ADMIN));
     let synology = manuel::sections_synology(&source);
     let (_, volumes) = services_et_volumes(&lire("docker-compose.yml"));
     assert!(!volumes.is_empty(), "docker-compose.yml : aucun volume lu");
@@ -3499,7 +3528,7 @@ fn defaut_script(texte: &str, var: &str) -> Option<String> {
 /// `pdftotext -layout` et `Overfull \hbox` journalisés au Dev Agent Record).
 #[test]
 fn synology_sauvegarde_la_base_par_le_dump() {
-    let brut = lire(MANUEL_ADMIN);
+    let brut = lire_assemble(MANUEL_ADMIN);
     let bornes = manuel::sections_synology(&brut);
     let parts: Vec<&str> = bornes.iter().map(|(d, f)| &brut[*d..*f]).collect();
     // Assertion de montage : les deux sections sont bien celles attendues.

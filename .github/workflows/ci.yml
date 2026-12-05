@@ -46,6 +46,47 @@ jobs:
           TETE: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/ci-seuls-artefacts.sh "$EVENEMENT" "$BASE" "$TETE" >> "$GITHUB_OUTPUT"
 
+  # Décision de Guy du 2026-12-04 — Kesh se juge comme exposé à Internet : toute faille
+  # connue d'une dépendance, Rust ou npm, rougit la PR, sauf exception motivée « non
+  # atteint » (`deny.toml`, `frontend/npm-audit-exceptions.txt`). Job séparé, sans `needs:`
+  # ni base de données, ni compilation : il tourne en parallèle des autres et n'allonge
+  # pas le chemin critique. Il ne dépend pas du filtre `changes` : un avis neuf peut
+  # tomber sur un `Cargo.lock` inchangé. docs/ci.md § « Audit des dépendances ».
+  audit:
+    name: Audit des dépendances
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CARGO_DENY_VERSION: 0.22.0
+      CARGO_DENY_SHA256: 98c56e6a408bfa5c3c60744b6015aaa6aa08f743fdeb88386d06fca035bb1786
+      # `cargo deny` ne lit que `cargo metadata` : la stable du runner suffit, sans
+      # installer la chaîne figée par `rust-toolchain.toml`.
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tests du script d'audit npm
+        run: bash scripts/tests/ci-npm-audit.test.sh
+
+      # Binaire précompilé, version et empreinte figées : ni `cargo install`, ni action tierce.
+      - name: Install cargo-deny
+        run: |
+          set -euo pipefail
+          archive="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/cargo-deny.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${archive}.tar.gz"
+          echo "${CARGO_DENY_SHA256}  $RUNNER_TEMP/cargo-deny.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cargo-deny.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
+
+      - name: Rust — cargo deny check advisories
+        run: cargo-deny --locked check advisories
+
+      # Lancé même si l'audit Rust a rougi : les deux verdicts dans le même journal.
+      - name: npm — audit high et critical
+        if: ${{ !cancelled() }}
+        run: bash scripts/ci-npm-audit.sh frontend
+
   backend:
     name: Backend (Rust)
     needs: changes

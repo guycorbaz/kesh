@@ -15,9 +15,8 @@
 # pas le CHANGELOG et refait le pré-vol (#566). Il refuse, avant toute écriture,
 # une version cible inférieure à l'actuelle ou dont le tag `vX.Y.Z` existe déjà.
 #
-# **N'automatise PAS** la mise à jour du README roadmap (dépend du scope précis
-# de chaque release — l'auteur doit la rédiger manuellement avant ou après).
-# Le script affiche un rappel.
+# **N'automatise PAS** la vérification du README (« Ce que fait Kesh » et les
+# captures) : elle dépend de ce que la release change. Le script affiche un rappel.
 #
 # **N'automatise PAS** le tag git ni le push. L'auteur fait `git tag vX.Y.Z` +
 # `git push --tags` manuellement après inspection du commit produit.
@@ -347,7 +346,7 @@ else
 fi
 echo
 echo "Étapes restantes (manuelles) :"
-echo "  1. Vérifier README.md (Feuille de route) reflète v$NEW_VERSION done"
+echo "  1. Vérifier le README (« Ce que fait Kesh », les captures et les deux URL d'installation au tag v$NEW_VERSION)"
 echo "  2. git add -A && git commit -m \"chore(release): prepare v$NEW_VERSION — bump + CHANGELOG date\""
 echo "  3. git push (PR + merge sur main)"
 echo "  4. git tag v$NEW_VERSION + git push --tags → déclenche release.yml"

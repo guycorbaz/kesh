@@ -1,0 +1,992 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Sauvegarde et restauration}
+
+\subsection{Importance de la sauvegarde}
+
+La sauvegarde régulière de l'instance Kesh est \textbf{critique} pour deux raisons :
+
+\begin{enumerate}
+    \item \textbf{Continuité d'activité} : perte de données = arrêt de la comptabilité PME.
+    \item \textbf{Conformité OLICo Art. 6} (Disponibilité) : « jusqu'à la fin du délai de conservation [10 ans], toute personne autorisée doit pouvoir, en tout temps et dans un délai raisonnable, consulter et vérifier les livres et les pièces comptables ». Une perte de données rend l'instance non-conforme.
+\end{enumerate}
+
+\subsection{Stratégie recommandée}
+
+\begin{itemize}
+    \item \textbf{Quotidienne} : \keshcommand{mariadb-dump} complet, conservé 30 jours, stocké en local + offsite (cloud).
+    \item \textbf{Quotidienne, avec la base} : copie du répertoire des documents (\texttt{KESH\_DOCUMENTS\_DIR}, monté depuis \keshpath{./documents} avec \keshpath{docker-compose.prod.yml} ; avec \keshpath{docker-compose.yml}, depuis le dossier de \texttt{KESH\_DOCUMENTS\_HOST\_DIR} s'il est posé) --- il porte les \textbf{documents fournisseur} importés (depuis la 0.14.0, tout document déposé, avec ou sans QR~: la majeure partie du dossier) et les \textbf{PDF des factures émises}, que le dump ne contient pas (cf. \S\ref{sec:pdf-factures-sauvegarde}). Depuis la 0.15.0, l'export d'installation \keshcommand{.keshbackup} les emporte (\S\ref{sec:backup-ui-keshbackup}) ; la copie du répertoire reste nécessaire à côté d'un dump.
+    \item \textbf{Automatique, par Kesh} (depuis la 0.15.0) : la sauvegarde automatique écrit chaque jour, par défaut, une sauvegarde complète --- base \textbf{et} pièces --- dans \keshpath{./backup/auto}, et en garde les sept dernières (\S\ref{sec:sauvegarde-automatique}). Elle ne remplace pas une copie \textbf{hors du disque} : elle est sur le même disque que Kesh.
+    \item \textbf{Avec le répertoire du compose} : le dossier \keshpath{./backup}, où Kesh écrit la sauvegarde de sécurité prise avant chaque import d'installation et, depuis la 0.15.0, les sauvegardes automatiques (base \textbf{et} pièces), est dans le périmètre du répertoire du compose --- il contient des \textbf{secrets} (\S\ref{sec:backup-ui-keshbackup}).
+    \item \textbf{Hebdomadaire} : snapshot du volume Docker \keshpath{/var/lib/docker/volumes/<projet>\_kesh-mariadb-data} (volume \texttt{kesh-mariadb-data} de \keshpath{docker-compose.yml}, préfixé du nom du projet) (gel cohérent via \keshcommand{docker compose stop} puis snapshot, ou via LVM/ZFS).
+    \item \textbf{Mensuelle} : export ZIP de souveraineté de la société, depuis l'interface utilisateur.
+    \item \textbf{Annuelle} : archivage long terme conforme OLICo Art. 9 (support non-modifiable type CD-R, ou hash signé sur support modifiable WORM).
+\end{itemize}
+
+\subsection{Les PDF des factures émises}\label{sec:pdf-factures-sauvegarde}
+
+Depuis la v0.12.1, le PDF d'une facture est \textbf{figé} au premier téléchargement ou envoi : Kesh l'écrit dans \texttt{KESH\_DOCUMENTS\_DIR} sous le nom \texttt{\{sha256\}.pdf} et n'en garde en base que la référence et l'empreinte. Ce fichier est la \textbf{copie de la pièce émise} --- celle qu'un contrôle demande ---, et il n'est \textbf{pas dans le dump MariaDB}. Depuis la 0.15.0, une sauvegarde \keshcommand{.keshbackup} (format 2) l'emporte et le restaure (\S\ref{sec:backup-ui-keshbackup}, issue \#503) ; une sauvegarde de la 0.14.x ou d'avant (format 1) ne l'emporte pas. D'où trois règles :
+
+\begin{itemize}
+    \item \textbf{Sauvegarder} le répertoire des documents \textbf{en même temps} que la base quand la base se sauvegarde par un dump, et le \textbf{restaurer avec elle}.
+    \item Une base restaurée sans ses documents (dump, ou \keshcommand{.keshbackup} de format 1 importé par une 0.15.x --- la 0.16.0 ne l'importe plus ---, que l'import annonce par son nombre de pièces manquantes) --- ou une pièce qu'une sauvegarde de format 2 \textbf{n'a pas emportée}, parce qu'elle était absente, altérée ou illisible au moment de l'export (\keshcommand{filesNotIncluded}, que l'écran d'export signale) --- répond, pour chaque facture figée, un refus \texttt{410 INVOICE\_PDF\_GONE} dont le message nomme le fichier manquant. \textbf{Le remède est de restaurer ce fichier} depuis la sauvegarde du répertoire : c'est le seul moyen de retrouver l'original. Si les refus arrivent en série après une mise à jour, vérifier d'abord le \textbf{montage} du volume des documents.
+    \item À défaut de sauvegarde, un administrateur peut \textbf{refiger} la facture depuis sa fiche (bouton \emph{Refiger le document}, ou \texttt{POST /api/v1/invoices/\{id\}/pdf/refreeze}) : Kesh produit un \textbf{nouveau} document, avec les données du moment --- \textbf{ce n'est pas l'original} --- et inscrit au journal d'audit l'empreinte de l'ancien et du nouveau (\texttt{invoice.pdf\_refrozen}). Le geste est irréversible et refusé à une clé d'API. Une facture \textbf{annulée} ne peut pas être refigée : seule la restauration du fichier la répare.
+\end{itemize}
+
+\begin{keshwarning}
+\textbf{Un fichier altéré} (empreinte différente de celle enregistrée) n'est \textbf{jamais servi} : le téléchargement répond une erreur serveur et la journalise. Le refigeage le refuse aussi (\texttt{409 INVOICE\_PDF\_INTEGRITY}) : un fichier altéré se \textbf{diagnostique}, il ne se recouvre pas. Restaurer \texttt{\{empreinte\}.pdf} depuis la sauvegarde ; à défaut, \textbf{écarter} le fichier altéré (le déplacer hors du répertoire), ce qui ramène au cas du fichier manquant, puis refiger.
+\end{keshwarning}
+
+\subsection{Script de sauvegarde mariadb-dump}\label{sec:script-sauvegarde}
+
+Voici un script bash de référence à exécuter via cron quotidien. Il lit le mot de passe root \textbf{dans le conteneur} (la commande entière passe à \keshcommand{sh -c} entre apostrophes) : il n'a besoin d'aucune variable posée dans la crontab. \texttt{cron} ne le lance pas depuis le répertoire du compose : \texttt{COMPOSE\_DIR} le lui donne.
+
+\begin{lstlisting}[language=bash]
+#!/bin/bash
+# /usr/local/bin/kesh-backup.sh
+# Sauvegarde quotidienne de la base Kesh
+
+set -euo pipefail
+
+COMPOSE_DIR="/opt/kesh"          # répertoire de docker-compose.yml
+BACKUP_DIR="/var/backups/kesh"
+RETENTION_DAYS=30
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+BACKUP_FILE="${BACKUP_DIR}/kesh_${TIMESTAMP}.sql.gz"
+
+mkdir -p "${BACKUP_DIR}"
+cd "${COMPOSE_DIR}"
+
+# Dump gzip et hash SHA-256 ; mot de passe root lu dans le conteneur
+docker compose exec -T mariadb sh -c \
+    'mariadb-dump --single-transaction --routines --triggers \
+       --events --add-drop-database --databases kesh \
+       -u root -p"$MARIADB_ROOT_PASSWORD"' \
+    | gzip > "${BACKUP_FILE}"
+
+# Hash SHA-256 pour verification ulterieure (OLICo Art. 9 al. 1.b ch. 1)
+sha256sum "${BACKUP_FILE}" > "${BACKUP_FILE}.sha256"
+
+# Conservation 30 jours
+find "${BACKUP_DIR}" -name "kesh_*.sql.gz" -mtime +${RETENTION_DAYS} -delete
+find "${BACKUP_DIR}" -name "kesh_*.sql.gz.sha256" -mtime +${RETENTION_DAYS} -delete
+
+echo "+ Sauvegarde terminee : ${BACKUP_FILE}"
+\end{lstlisting}
+
+Crontab d'exemple (sauvegarde à 2h du matin chaque jour) :
+
+\begin{lstlisting}[language=bash]
+0 2 * * * /usr/local/bin/kesh-backup.sh >> /var/log/kesh-backup.log 2>&1
+\end{lstlisting}
+
+\begin{keshwarning}
+\textbf{Lancez le script une fois à la main} après son installation, après toute mise à jour et après tout changement de mot de passe MariaDB : un échec la nuit ne s'écrit que dans \keshpath{/var/log/kesh-backup.log}, que personne ne lit. C'est en particulier le seul signal d'un mot de passe root changé dans \keshpath{.env} sans \texttt{ALTER USER} (\S\ref{sec:mariadb-mdp}).
+\end{keshwarning}
+
+\subsection{Stockage offsite}
+
+Synchroniser les sauvegardes vers un stockage distant (S3, Backblaze B2, Wasabi, Hetzner Storage Box, OVH C14, etc.) :
+
+\begin{lstlisting}[language=bash]
+# Exemple avec rclone
+rclone sync /var/backups/kesh remote:kesh-backups \
+    --transfers 4 \
+    --checksum \
+    --log-file /var/log/kesh-backup-sync.log
+\end{lstlisting}
+
+\subsection{Restauration depuis sauvegarde}
+
+\begin{lstlisting}[language=bash]
+# 1. Verifier l'integrite de la sauvegarde (SHA-256)
+cd /var/backups/kesh
+sha256sum -c kesh_20260520_020000.sql.gz.sha256
+
+# 2. Arreter Kesh (pas la DB)
+docker compose stop kesh-api
+
+# 3. Restaurer la base (depuis le repertoire du compose, COMPOSE_DIR du
+#    script de sauvegarde ; mot de passe root lu dans le conteneur)
+cd /opt/kesh
+zcat /var/backups/kesh/kesh_20260520_020000.sql.gz \
+    | docker compose exec -T mariadb \
+        sh -c 'mariadb -u root -p"$MARIADB_ROOT_PASSWORD"'
+
+# 4. Restaurer le repertoire des documents (PDF des factures emises,
+#    justificatifs) depuis SA sauvegarde, prise en meme temps que le dump
+rsync -a /var/backups/kesh/documents_20260520/ ./documents/
+
+# 5. Redemarrer Kesh
+docker compose start kesh-api
+
+# 6. Verifier le fonctionnement
+curl http://localhost/health
+\end{lstlisting}
+
+\subsection{Test de restauration périodique (OLICo Art. 10 al. 1)}\label{sec:test-restauration}
+
+L'article 10 al. 1 OLICo exige que « l'intégrité et la lisibilité des supports d'information sont régulièrement contrôlées ». Cela implique de \textbf{tester effectivement la restauration} au moins \textbf{annuellement}, sur un environnement de test isolé :
+
+\begin{enumerate}
+    \item Provisionner une instance Kesh de test (machine virtuelle ou container isolé).
+    \item Restaurer la sauvegarde la plus récente --- un \keshcommand{.keshbackup} se restaure sur l'instance neuve par la procédure \emph{Restaurer sur une nouvelle machine} (\S\ref{sec:restauration-machine-neuve}), qui vérifie aussi les pièces.
+    \item Se connecter à l'instance de test avec les identifiants de la sauvegarde, puis \textbf{aussitôt}, avant toute autre vérification, produire l'export ZIP de souveraineté de l'instance de test (manuel utilisateur, \emph{Exports de souveraineté}) et appliquer le \textbf{critère de réussite} ci-dessous. Cette vérification passe la première : un geste qui écrit dans l'instance de test --- le premier téléchargement du PDF d'une facture, par exemple --- ferait différer \texttt{invoices.csv}.
+    \item Vérifier que l'application démarre et que les écritures de la sauvegarde restent accessibles (une saisie passe), et que le bilan de l'import annonce autant de pièces restaurées que la sauvegarde en emporte, aucune manquante : les pièces ne sont pas dans ce que compare le critère, c'est le bilan de l'import qui les contrôle.
+    \item Documenter le test dans un procès-verbal écrit : date, opérateur, version de Kesh, critère appliqué (« principal » ou « repli », ci-dessous), résultat de la comparaison, bilan des pièces, anomalies éventuelles. Conservation 10 ans avec les sauvegardes.
+\end{enumerate}
+
+\paragraph{Le critère de réussite.} Les deux archives d'export ne peuvent pas avoir la même empreinte SHA-256, par construction : le \texttt{metadata.json} de chacune porte la date de son export, et le journal d'audit de l'instance restaurée porte des lignes que celui de la production n'a pas, à commencer par l'import. Le critère porte donc sur \textbf{chaque table} de l'export, hors le journal d'audit.
+\begin{itemize}
+    \item \textbf{Critère principal} --- la production a exporté sa souveraineté \textbf{juste avant} la sauvegarde. Le nombre de lignes et l'empreinte de \textbf{chaque table} de l'export de l'instance de test sont ceux de l'export de la production ; la seule différence admise est \texttt{audit\_log.csv}. Trois conditions : (a) sur la production, l'export se prend \textbf{avant} la sauvegarde, \textbf{sans aucune écriture} entre les deux (ni saisie, ni clé d'API, ni premier téléchargement du PDF d'une facture), et se \textbf{conserve} avec la sauvegarde ; (b) l'instance de test tourne \textbf{la même version de Kesh} que la production au moment de cet export, relevée par \keshcommand{/health} et inscrite au procès-verbal ; (c) l'export de l'instance de test se prend \textbf{aussitôt reconnecté} (étape~3).
+
+    Prérequis de la commande : \keshcommand{unzip} et \keshcommand{jq}, et un dossier \keshpath{\$COPIE} dont le \textbf{sous-dossier} \keshpath{telechargements/} contient les deux archives, \keshpath{souverainete-production.zip} (l'export de la production) et \keshpath{souverainete-copie.zip} (l'export de l'instance de test) : la commande lit ces deux noms dans ce sous-dossier, et sur un dossier qui ne l'a pas elle rendrait deux fichiers vides. Lancez alors la commande du paragraphe \emph{L'export de souveraineté de la copie} (\S\ref{sec:repetition-cloture}), \textbf{sans la recopier ici} ; sa lecture est celle de ce paragraphe-là, sans ses renvois à la répétition : deux lignes, avec le même \texttt{N} non nul, puis une seule différence, \texttt{audit\_log.csv}. Toute autre table qui diffère est une anomalie, ou la trace d'une écriture intercalée sur la production ou dans l'instance de test (conditions (a) et (c)), à noter au procès-verbal.
+    \item \textbf{Repli} --- la production n'a pas exporté sa souveraineté au moment de la sauvegarde (le cas d'une sauvegarde automatique). Le \textbf{nombre de lignes} de chaque table de l'export de l'instance de test est celui que le fichier \keshcommand{.keshbackup} restauré annonce pour cette table (son \texttt{manifest.json}) ; les seules différences admises sont décrites plus bas (\texttt{audit\_log}, et deux tables possibles). Deux conditions : (a) \textbf{l'instance de test est à la version de la sauvegarde}, lue dans la clé \texttt{keshVersion} de son \texttt{manifest.json} (\keshcommand{unzip -p source.keshbackup manifest.json | jq -r .keshVersion}) et comparée à \keshcommand{/health} : une version plus récente, dont une migration a pu ajouter une table, rendrait « comparées : N sur M » ininterprétable ; (b) la sauvegarde est un \keshcommand{.keshbackup}, seul à porter un \texttt{manifest.json}. Pour un \textbf{dump MariaDB} ou une \textbf{sauvegarde DSM}, qui n'en ont pas, ce repli n'existe pas. Deux cas. \textbf{Un dump précédé d'un export de souveraineté} de la production, pris \textbf{juste avant} le dump lancé à la main : c'est le critère principal, et non ce repli ; pour restaurer ce dump sur l'instance de test, rechargez-le avec le compte Kesh (item \emph{Restauration} de la stratégie de sauvegarde ; sur un Synology, le script de rechargement, \S\ref{sec:backup-dsm-recovery}). \textbf{Un dump ou un instantané pris sans export préalable}, ce qui est le cas courant du cron et des snapshots DSM : aucun critère chiffré n'est possible. Le test annuel se fait alors sur un \keshcommand{.keshbackup}, la sauvegarde automatique de Kesh ; le dump DSM, lui, s'éprouve à part, par sa restauration (\S\ref{sec:backup-dsm-recovery}) et le démarrage de l'application, et le procès-verbal le note. Les noms diffèrent d'un côté à l'autre : l'export nomme des fichiers (\texttt{accounts.csv}, \texttt{company.csv}), la sauvegarde des tables (\texttt{accounts}, \texttt{companies}) ; et la sauvegarde porte quatorze tables que l'export n'a pas (utilisateurs, clés d'API, compteurs), qui ne sont pas comparées. Avec \keshpath{\$COPIE} défini comme ci-dessus, la sauvegarde restaurée \textbf{copiée} en \keshpath{\$COPIE/source.keshbackup} (\keshcommand{cp}), et l'export de l'instance de test en \keshpath{\$COPIE/telechargements/souverainete-copie.zip} (l'archive \keshpath{souverainete-production.zip} n'intervient pas dans le repli) :
+\begin{lstlisting}[language=bash]
+T="$COPIE/telechargements"
+unzip -p "$COPIE/source.keshbackup" manifest.json \
+  | jq -r '.tables | to_entries[] | "\(.key) \(.value.rowCount)"' \
+  | LC_ALL=C sort > "$T/lignes-sauvegarde.txt"
+unzip -p "$T/souverainete-copie.zip" metadata.json \
+  | jq -r '.tables | to_entries[]
+      | "\(.key | sub("\\.csv$"; "") | if . == "company" then "companies" else . end) \(.value.rowCount)"' \
+  | LC_ALL=C sort > "$T/lignes-copie.txt"
+LC_ALL=C join "$T/lignes-sauvegarde.txt" "$T/lignes-copie.txt" > "$T/lignes-jointes.txt"
+echo "comparées : $(wc -l < "$T/lignes-jointes.txt") sur $(wc -l < "$T/lignes-copie.txt")"
+awk '$2 != $3' "$T/lignes-jointes.txt"
+\end{lstlisting}
+    Attendu : \texttt{comparées : N sur N}, deux nombres \textbf{égaux et non nuls} (sous macOS, \keshcommand{wc -l} les aligne par des espaces : la valeur est la même) ; puis, pour la dernière commande, une ligne \texttt{audit\_log} suivie de deux nombres : l'instance de test porte en général quelques lignes de plus (celles de l'import et de la connexion), mais le sens de l'écart ne se présume pas, des lignes du journal dont \texttt{company\_id} est nul n'étant pas toutes exportées. Deux autres tables peuvent apparaître, \textbf{sans anomalie} : \texttt{company\_invoice\_settings} et \texttt{company\_dunning\_settings}, avec l'écart \texttt{0} dans la sauvegarde contre \texttt{1} dans l'export. L'export de souveraineté \textbf{crée} ces deux lignes quand elles manquent (une installation qui n'a jamais ouvert les réglages de facturation ou des relances), alors que la sauvegarde ne les crée pas ; ces deux écarts-là sont admis, à consigner au procès-verbal. Deux nombres inégaux, ou nuls, ont deux causes possibles : soit la comparaison n'a \textbf{pas eu lieu} (archive absente ou mal nommée, fichier vide) ; soit les versions diffèrent, et une table de l'export manque à la sauvegarde (condition (a)). Dans les deux cas, le silence de la dernière commande n'est pas un succès. Toute autre table affichée est une anomalie de la restauration, à noter au procès-verbal. \keshAttention\ Ce contrôle est \textbf{plus faible} que le critère principal : il compare des nombres de lignes, non leur contenu, et ne voit pas une valeur altérée qui laisse le nombre de lignes intact. Le procès-verbal le consigne : « repli ».
+\end{itemize}
+Ni l'un ni l'autre ne contrôle la lisibilité des pièces justificatives : c'est le bilan de l'import (étape~4) qui l'établit, en annonçant les pièces restaurées et les pièces manquantes (\S\ref{sec:restauration-machine-neuve}).
+
+\begin{keshtip}
+Automatisez ce test annuel via un workflow CI/CD : provisioning Docker éphémère, restauration, exécution de tests E2E Playwright basiques, génération du procès-verbal. Cette automatisation pourra être fournie dans une version ultérieure.
+\end{keshtip}
+
+La répétition d'une clôture sur une copie (\S\ref{sec:repetition-cloture}) comprend une telle restauration et y applique le critère principal : elle \textbf{ne remplace pas} le test sur une sauvegarde \textbf{conservée} : elle détruit sa propre sauvegarde et n'éprouve donc pas celles que vous gardez. Elle \textbf{peut en tenir lieu pour l'année où elle a lieu} si son procès-verbal est conservé dix ans, comme celui du test.
+
+\subsection{Répéter une clôture sur une copie}\label{sec:repetition-cloture}
+% Listings en corps réduit dans cette sous-section : leurs lignes se recopient telles quelles,
+% le PDF ne doit pas les couper.
+\begingroup
+\lstset{basicstyle=\ttfamily\footnotesize\color{keshCodeText}}
+
+\paragraph{Ce qu'elle fait.} Avant de clore un exercice pour de bon, cette procédure monte une \textbf{copie isolée} de l'installation, restaurée depuis une sauvegarde complète \keshcommand{.keshbackup}, et y joue les gestes de la clôture --- préparer, contre-passer les transitoires, clôturer, rouvrir --- pour découvrir \textbf{sur la copie}, et non sur les livres, ce qui coince. Puis elle détruit la copie.
+
+\paragraph{Ce qu'elle ne fait pas.} Elle ne modifie \textbf{aucune} donnée comptable de l'installation de production, et ne la \textbf{remplace} pas par la copie. De la production, elle \textbf{lit} la version et \textbf{télécharge} deux exports, et ces deux exports y \textbf{écrivent} : deux lignes au journal d'audit, une par export --- vos connexions, elles, y laissent leurs sessions ---, et, si ses réglages de facturation ou de relance n'ont jamais été enregistrés, l'export de souveraineté en crée les lignes, aux valeurs par défaut. Pour la facturation, c'est ce que fait aussi la première ouverture de sa page dans Kesh ; pour les relances, la première ouverture de leur page pose \textbf{en plus} les trois niveaux de relance par défaut, que l'export ne pose pas. « Clôturer » ou « rouvrir » dans la copie ne change rien à la production --- c'est le but.
+
+\paragraph{Où elle se joue.} Sur une \textbf{machine Linux} qui ne porte pas la production, avec Docker et Docker Compose v2 en version \textbf{2.24 ou plus}, et les outils \keshcommand{curl}, \keshcommand{openssl}, \keshcommand{unzip} et \keshcommand{jq}. La répétition \textbf{ne se joue jamais sur le NAS}, ni sur aucun hôte qui porte la production : le compose nomme ses conteneurs \keshpath{kesh-api} et \keshpath{kesh-mariadb} en dur, et publie le port 80, si bien que deux installations ne coexistent pas sur un même hôte. La copie vit dans un dossier \textbf{local} de \keshpath{/var/tmp}, hors du dossier personnel : jamais dans un dossier synchronisé (Synology Drive Client surveille par défaut \keshpath{\textasciitilde/SynologyDrive}) ni monté depuis le NAS, puisqu'elle contiendra les données et les pièces réelles.
+
+\paragraph{Ce qu'elle suppose.} Une production qui \textbf{exporte en format 2} (Kesh 0.15.0 ou plus) : le fichier \keshcommand{.keshbackup} emporte alors les pièces et en annonce le nombre. Cela se vérifie \textbf{avant de rien créer}, et sans rien télécharger : sur la production, la page \emph{Administration → Sauvegarde complète} dit que le fichier emporte « les pièces justificatives » ; une version antérieure ne le dit pas. Une production antérieure se \textbf{met d'abord à jour} (section \emph{Mise à jour de Kesh}, \S\ref{sec:mise-a-jour}), geste distinct de la répétition. Une sauvegarde de format 1 ne vaut pas répétition : ses pièces ne sont pas dans le fichier et, dans la copie, dont le dossier des documents est neuf, toutes les pièces référencées seraient manquantes.
+
+\begin{keshwarning}[title=\faExclamationTriangle\ La copie porte les données réelles]
+Le fichier \keshcommand{.keshbackup} est un \textbf{secret} (mots de passe hachés, empreintes des jetons de session --- depuis la 0.17.4 ; une sauvegarde antérieure porte encore des jetons en clair : \S\ref{sec:backup-ui-keshbackup}), et la copie restaurée contient toute la comptabilité, les pièces et une sauvegarde de sécurité. Tout ce qui touche la répétition reste dans le dossier de la copie, et la répétition se termine par sa \textbf{destruction} --- y compris si elle s'arrête en chemin.
+\end{keshwarning}
+
+\paragraph{Conventions.} Les commandes se tapent dans un même terminal, dans l'ordre. \keshcommand{COPIE} désigne le dossier de la copie, toujours écrit \textbf{sans barre finale}. Chaque commande Compose qui désigne la copie porte \keshcommand{-p kesh-repetition}, \keshcommand{-{}-project-directory "\$COPIE"} et des \keshcommand{-f} explicites : le nom de projet ne dépend ni du dossier courant ni d'une variable du terminal, le \keshpath{.env} lu est celui de la copie, et le fichier d'override est nommé, donc vu. Ne les abrégez pas par un alias ou une fonction : une session où l'alias manque retomberait sur les valeurs implicites. « \textbf{Arrêt} » veut dire, partout : faire ce que dit, pour l'endroit où l'on s'arrête, la rubrique \emph{En cas d'arrêt} (en fin de sous-section) --- détruire ce qui a été créé, rien s'il n'y a rien ---, puis, pour reprendre, repartir du contrôle~1 avec un \textbf{nouveau dossier} : une nouvelle date, ou, le même jour, un suffixe (\keshpath{kesh-repetition-AAAAMMJJ-2}) --- jamais un \keshcommand{mkdir -p}, jamais un \keshcommand{rm} improvisé.
+
+\paragraph{Les contrôles de la copie.} Les huit premiers précèdent tout démarrage ; chacun écrit ce qu'on doit voir, et tout écart est un arrêt --- sauf une variable du terminal, aux contrôles 1 et~4 : elle se retire et le contrôle se refait, rien n'ayant encore été lu par Compose.
+
+\begin{enumerate}
+\Needspace{23\baselineskip}
+    \item \textbf{Environnement neutre, démon local, Compose 2.24 ou plus.} Les variables du terminal l'emportent sur le \keshpath{.env} : la première commande ne doit \textbf{rien} afficher ; sinon, retirez chaque variable listée (\keshcommand{unset}) et refaites-la. Elle affiche chaque variable \textbf{avec sa valeur}, mots de passe compris : ne recopiez pas sa sortie --- au procès-verbal, notez seulement les noms retirés --- ; il en va de même au contrôle final. \keshcommand{DATABASE\_URL} y figure : sur une machine de développement, elle est souvent exportée par le profil du terminal, et le compose du Synology la lirait. \keshcommand{RUST\_LOG} aussi : le compose la lit, et un niveau \texttt{debug} hérité du terminal ferait écrire des données métier en clair dans le journal de la copie. Ce filtre couvre les variables que lit le compose du tag 0.15.0 ; celles du compose de \textbf{votre} version se contrôlent au contrôle~4, sur le fichier lui-même.
+\begin{lstlisting}[language=bash]
+env | grep -E '^(COMPOSE_|KESH_|MARIADB_|RUST_LOG=|DATABASE_URL=)'
+env | grep -E '^DOCKER_(HOST|CONTEXT|CONFIG|TLS_VERIFY|CERT_PATH)='
+docker context show
+docker context inspect --format '{{.Endpoints.docker.Host}}'
+v=$(docker compose version --short); v=${v#v}
+[ "$(printf '%s\n' 2.24.0 "$v" | sort -V | head -n 1)" = 2.24.0 ] \
+  && echo "Compose $v : 2.24.0 ou plus"
+for o in curl openssl unzip jq; do
+  command -v "$o" > /dev/null || echo "manque : $o"
+done
+\end{lstlisting}
+    Attendu : les deux \keshcommand{env | grep} ne rendent rien ; aucun « manque » ; l'adresse du démon commence par \texttt{unix://} (jamais \texttt{tcp://} ni \texttt{ssh://} : la copie se jouerait sur un autre hôte, le NAS compris), et la dernière ligne s'affiche. En deçà de 2.24, l'override du contrôle~8 n'est pas garanti : arrêt.
+    \item \textbf{Hôte sans production ni reste d'une répétition.}
+\begin{lstlisting}[language=bash]
+docker ps -a --format '{{.Names}}' > /dev/null && echo 'démon joignable'
+docker ps -a --format '{{.Names}}' | grep -xE 'kesh-api|kesh-mariadb'
+docker ps -a -q --filter label=com.docker.compose.project=kesh-repetition
+docker volume ls -q --filter label=com.docker.compose.project=kesh-repetition
+docker network ls -q --filter label=com.docker.compose.project=kesh-repetition
+docker compose ls -a | grep -w kesh-repetition
+\end{lstlisting}
+    Attendu : \texttt{démon joignable} (un démon injoignable « ne rend rien » aussi, avec un code non nul), puis \textbf{rien} pour les cinq autres lignes. Un volume resté d'une répétition non détruite garderait son ancien mot de passe : c'est le cas \emph{Reste d'une répétition antérieure}, plus bas.
+    \item \textbf{Dossier de la copie : neuf, sous \keshpath{/var/tmp}, ni lien ni reste.} Remplacez la date ; pour une seconde répétition le même jour, ajoutez un suffixe (\keshpath{kesh-repetition-AAAAMMJJ-2}) :
+\begin{lstlisting}[language=bash]
+COPIE=/var/tmp/kesh-repetition-AAAAMMJJ
+mkdir -m 0700 "$COPIE"
+test ! -L "$COPIE" && echo 'pas un lien'
+[ "$(realpath -e -- "$COPIE")" = "$COPIE" ] && echo 'chemin réel'
+test -z "$(ls -A -- "$COPIE")" && echo 'vide'
+mkdir -m 0700 "$COPIE/telechargements"
+findmnt -T "$COPIE"
+\end{lstlisting}
+    Attendu : \keshcommand{mkdir} réussit --- \textbf{sans} \keshcommand{-p}, il refuse un dossier existant, et c'est voulu ; puis \texttt{pas un lien}, \texttt{chemin réel}, \texttt{vide} ; \keshcommand{findmnt} montre un système de fichiers local (ni \texttt{cifs}, ni \texttt{nfs}, ni \texttt{fuse}). Ce dernier écarte un \keshpath{/var/tmp} monté depuis le réseau, \textbf{pas} un dossier synchronisé : c'est l'emplacement fixé qui garantit celui-ci. Le mode \texttt{0700} tient la copie à l'écart des autres utilisateurs de la machine.
+\end{enumerate}
+
+\paragraph{Étape~0 : les relevés de la production.} Seulement maintenant, \textbf{sur la production} :
+\begin{itemize}
+    \item relevez la \textbf{version}, champ \texttt{version} de :
+\begin{lstlisting}[language=bash]
+curl -fsS https://<adresse de la production>/health
+\end{lstlisting}
+    \item pour comparer la copie à la production table par table (plus bas, \emph{L'export de souveraineté de la copie}), produisez l'\textbf{export de souveraineté} (manuel utilisateur, \emph{Exports de souveraineté}), enregistré sous le nom \keshpath{souverainete-production.zip} ;
+    \item \textbf{aussitôt après}, produisez le \keshcommand{.keshbackup} : \emph{Administration → Sauvegarde complète}, enregistré sous le nom \keshpath{production.keshbackup}. Le nombre de pièces annoncé se lit dans l'onglet \emph{Réseau} des outils du navigateur, en-tête \texttt{X-Kesh-Backup-Files} de la requête \texttt{full-export} --- l'écran ne l'affiche pas ---, ou dans le fichier lui-même, une fois en place (ci-dessous).
+\end{itemize}
+Les deux exports s'enchaînent, l'un \textbf{puis} l'autre, \textbf{sans aucune écriture} sur la production entre eux : ni saisie, ni import, ni autre utilisateur au travail (prévenez-les), ni intégration qui écrit par une \textbf{clé d'API}, ni téléchargement du PDF d'une facture qui n'a jamais été téléchargé --- le premier téléchargement \textbf{fige} ce PDF, ce qui écrit dans la table des factures. Une écriture intercalée serait dans la sauvegarde, donc dans la copie, mais pas dans l'export de souveraineté de la production : elle apparaîtrait à la comparaison comme une différence d'une \textbf{autre} table qu'\texttt{audit\_log.csv}, que rien ne distingue d'une anomalie de la restauration.
+
+Ces fichiers s'enregistrent \textbf{directement} dans \keshpath{\$COPIE/telechargements/}, sous les noms ci-dessus, si le navigateur demande où enregistrer. S'il les a déposés dans son dossier de téléchargements, déplacez-les aussitôt, \textbf{en nommant la cible} --- le navigateur propose le \textbf{même} nom aux deux exports de souveraineté, celui de la production et celui de la copie, si bien qu'un \keshcommand{mv} vers le seul dossier ferait écraser le premier par le second :
+\begin{lstlisting}[language=bash]
+mv <fichier>.zip "$COPIE/telechargements/souverainete-production.zip"
+mv <fichier>.keshbackup "$COPIE/telechargements/production.keshbackup"
+\end{lstlisting}
+Le nombre de pièces annoncé se lit alors dans le fichier --- avant la restauration, qui le renomme \keshpath{source.keshbackup} :
+\begin{lstlisting}[language=bash]
+unzip -l "$COPIE/telechargements/production.keshbackup" | grep -cE ' files/[^ ]+$'
+\end{lstlisting}
+Les exports ne doivent pas rester dans le dossier de téléchargements : Synology Drive Client peut le surveiller. \keshAttention\ Un Firefox installé en \emph{snap} (le cas d'Ubuntu) n'a pas accès à \keshpath{/var/tmp} par lui-même ; seul son sélecteur de fichiers, qui passe par le portail du bureau, peut y écrire ou y lire --- d'où le repli par \keshcommand{mv}. Le fichier ainsi enregistré est \textbf{détruit avec la copie} : ce n'est pas une sauvegarde à conserver ; qui veut garder cette sauvegarde en garde un autre exemplaire ailleurs que dans \keshpath{\$COPIE}.
+
+\begin{enumerate}
+    \setcounter{enumi}{3}
+\Needspace{15\baselineskip}
+    \item \textbf{Compose et \keshpath{.env.example} au tag de la version relevée, et variables qu'il lit.} Remplacez \texttt{0.15.0} par la version relevée. Les exemples de cette sous-section portent \texttt{0.15.0}, la version de ce manuel ; une production qui satisfait le prérequis porte \textbf{0.15.0 ou plus} : à une version suivante, l'exemple recopié tel quel donnerait une copie qui n'est pas celle de la production. Le contrôle~9 arrête une \textbf{image} d'une autre version ; le tag de \keshcommand{DEPOT}, lui, n'est contrôlé par rien : remplacez les deux.
+\begin{lstlisting}[language=bash]
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1
+curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
+curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
+grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \
+  | tr -d '${' | sort -u \
+  | while read -r n; do printenv "$n" > /dev/null && echo "posée : $n"; done
+\end{lstlisting}
+    Attendu, pour la dernière commande : \textbf{rien} --- et rien non plus pour les deux \keshcommand{curl}. La dernière commande relève, dans le compose téléchargé lui-même, \textbf{chaque} variable qu'il interpole --- commentaires compris, ce qui ne fait qu'ajouter des noms --- et affiche celles que le terminal exporte : chacune l'emporterait sur le \keshpath{.env} de la copie. Une ligne \texttt{posée} : retirez la variable (\keshcommand{unset}) et refaites cette commande --- c'est la seule issue corrective de ce contrôle, comme au contrôle~1 ; tout autre écart y est un arrêt --- y compris un message de \keshcommand{curl}, ou de \keshcommand{grep} qui ne trouve pas le fichier : l'inventaire n'a alors rien lu, et son « rien » ne prouve rien. Le filtre du contrôle~1 est une liste écrite d'avance ; celle-ci est l'ensemble lu dans le fichier, et c'est elle qui fait foi.
+    \textbf{Jamais} le fichier du dossier de la production, ni le \keshpath{docker-compose.prod.yml} du Synology --- que le manuel fait d'ailleurs enregistrer, lui aussi, sous le nom \keshpath{docker-compose.yml} : le nom ne prouve rien, d'où le contrôle~7.
+    \item \textbf{\keshpath{.env} de la copie, rempli dans le fichier, jamais repris de la production.} Mots de passe de la base et secret de session \textbf{neufs} --- pour la copie, dont la base est neuve, c'est la bonne valeur ; l'avertissement du compose (« reprendre la valeur avec laquelle la base a été créée ») vaut pour une mise à jour, pas ici ---, et cookie non sécurisé, la copie étant servie en HTTP sur la machine même :
+\begin{lstlisting}[language=bash]
+sed -i \
+  -e "s|^#MARIADB_ROOT_PASSWORD=$|MARIADB_ROOT_PASSWORD=$(openssl rand -hex 32)|" \
+  -e "s|^#MARIADB_PASSWORD=$|MARIADB_PASSWORD=$(openssl rand -hex 32)|" \
+  -e "s|^KESH_JWT_SECRET=.*|KESH_JWT_SECRET=$(openssl rand -hex 32)|" \
+  -e 's|^KESH_COOKIE_SECURE=true$|KESH_COOKIE_SECURE=false|' \
+  "$COPIE/.env"
+grep -cE '^(MARIADB_ROOT_PASSWORD|MARIADB_PASSWORD|KESH_JWT_SECRET)=' "$COPIE/.env"
+grep -c '^KESH_COOKIE_SECURE=false$' "$COPIE/.env"
+\end{lstlisting}
+    Attendu : \texttt{3}, puis \texttt{1}. Les lignes existantes sont modifiées, aucune n'est ajoutée : une clé écrite deux fois, c'est la \textbf{dernière} qui l'emporte. Rien d'autre ne change : ni \keshcommand{KESH\_ADMIN\_USERNAME} ni \keshcommand{KESH\_ADMIN\_PASSWORD} (l'écran \keshpath{/setup} crée un administrateur provisoire), ni \keshcommand{KESH\_SMTP\_*} --- la copie \textbf{n'envoie aucun courriel}, si bien qu'aucun rappel importé ne part ---, ni \keshcommand{KESH\_HOST}, ni nom de projet ; \keshcommand{DATABASE\_URL}, laissée telle quelle, est sans effet (ce compose la construit lui-même).
+    \item \textbf{Aucune ligne \texttt{HOST\_DIR} active.}
+\begin{lstlisting}[language=bash]
+grep -nE '^[[:space:]]*KESH_[A-Z_]*HOST_DIR[[:space:]]*=' "$COPIE/.env"
+\end{lstlisting}
+    Attendu : rien. Posée, une telle variable rendrait un montage absolu --- un import dans la copie écrirait alors dans le dossier de la production. Les lignes commentées de \keshpath{.env.example} ne comptent pas.
+    \item \textbf{Première lecture de la configuration.} La configuration se lit en JSON, par \keshcommand{jq}, ce qui ne dépend d'aucune espace recopiée ; le filtre masque le mot de passe de la base --- la sortie complète de \keshcommand{config} contient les secrets : ne la copiez nulle part.
+\needspace{12\baselineskip}
+\begin{lstlisting}[language=bash]
+docker compose -p kesh-repetition --project-directory "$COPIE" \
+  -f "$COPIE/docker-compose.yml" config --services
+docker compose -p kesh-repetition --project-directory "$COPIE" \
+  -f "$COPIE/docker-compose.yml" config --format json \
+  | jq -c '.name,
+      (.services["kesh-api"].environment.DATABASE_URL
+        | sub("kesh:[^@]*@"; "kesh:***@")),
+      .services["kesh-api"].environment.KESH_SMTP_HOST,
+      [.services[].volumes[]?.source]'
+\end{lstlisting}
+    Attendu, et c'est le \textbf{contrôle décisif} : \keshcommand{-{}-services} rend exactement \texttt{mariadb} et \texttt{kesh-api} (dans un ordre quelconque) ; le compose du Synology n'en rend qu'un, \texttt{kesh-api} : arrêt. Puis, ligne à ligne : \texttt{"kesh-repetition"} ; une adresse de base en \texttt{@mariadb:3306} --- second filet seulement : le Synology a la même forme ; \texttt{""} (aucun serveur de messagerie) ; et une liste dont chaque chemin est sous \keshpath{\$COPIE}, hormis \texttt{"kesh-mariadb-data"}, le volume nommé de la base.
+\Needspace{24\baselineskip}
+    \item \textbf{Override, puis configuration relue.} Choisissez un port libre, supérieur à 1023 et différent de 80 (ici 18314 ; \keshcommand{ss -ltn} montre les ports pris), et la version relevée. L'override s'écrit en YAML « en ligne », entre accolades, que l'indentation ne concerne pas :
+\begin{lstlisting}[language=bash]
+cat > "$COPIE/docker-compose.override.yml" <<'FIN'
+{"services": {"kesh-api": {"image": "gcorbaz/kesh:0.15.0",
+  "ports": !override ["127.0.0.1:18314:80"], "restart": "no"},
+  "mariadb": {"restart": "no"}}}
+FIN
+docker compose -p kesh-repetition --project-directory "$COPIE" \
+  -f "$COPIE/docker-compose.yml" -f "$COPIE/docker-compose.override.yml" \
+  config --services
+docker compose -p kesh-repetition --project-directory "$COPIE" \
+  -f "$COPIE/docker-compose.yml" -f "$COPIE/docker-compose.override.yml" \
+  config --format json \
+  | jq -c '.name,
+      (.services["kesh-api"].environment.DATABASE_URL
+        | sub("kesh:[^@]*@"; "kesh:***@")),
+      .services["kesh-api"].environment.KESH_SMTP_HOST,
+      [.services[].volumes[]?.source],
+      .services["kesh-api"].image, .services["kesh-api"].ports,
+      .services.mariadb.ports, [.services[].restart]'
+\end{lstlisting}
+    Attendu : tout le contrôle~7 de nouveau, puis l'image épinglée ; \textbf{une seule} publication pour \texttt{kesh-api}, avec \texttt{"host\_ip":"127.0.0.1"} et \texttt{"published":"18314"} --- aucun \texttt{"published":"80"} : la copie n'écoute que sur la machine même ; \texttt{null} pour \texttt{mariadb} (aucune publication) ; et \texttt{["no","no"]} (une copie oubliée ne repart pas au prochain démarrage de Docker). Deux publications, ou une sans \texttt{host\_ip}, veulent dire que l'override n'a pas remplacé la liste : arrêt. Ne posez pas \keshcommand{KESH\_HOST} : le \texttt{0.0.0.0} que le compose lui donne est l'adresse d'écoute \textbf{dans} le conteneur, non une publication.
+    \item \textbf{Seulement alors : l'image, le démarrage, la version.}
+\begin{lstlisting}[language=bash]
+docker compose -p kesh-repetition --project-directory "$COPIE" \
+  -f "$COPIE/docker-compose.yml" -f "$COPIE/docker-compose.override.yml" \
+  pull kesh-api
+docker compose -p kesh-repetition --project-directory "$COPIE" \
+  -f "$COPIE/docker-compose.yml" -f "$COPIE/docker-compose.override.yml" \
+  up -d
+for i in $(seq 1 30); do
+  curl -fsS http://127.0.0.1:18314/health && break; sleep 2
+done
+docker ps -a -q --filter label=com.docker.compose.project=kesh-repetition
+docker volume ls -q --filter label=com.docker.compose.project=kesh-repetition
+docker network ls -q --filter label=com.docker.compose.project=kesh-repetition
+\end{lstlisting}
+    Une version mal écrite échoue au \keshcommand{pull}, avant toute tentative de construction dans \keshpath{\$COPIE}. Kesh met quelques secondes à répondre après \keshcommand{up -d} (une interrogation immédiate échoue) : la boucle attend jusqu'à une minute. Attendu : \keshcommand{/health} rend \texttt{"status":"ok"} et une \texttt{version} \textbf{égale} à celle relevée sur la production (l'import ne l'exige pas, la répétition si : sinon arrêt) ; puis les trois filtres du contrôle~2 rendent \textbf{chacun au moins une ligne} --- deux conteneurs, un volume, un réseau. C'est ce qui donnera un sens au « rien » du contrôle final.
+\end{enumerate}
+
+\paragraph{La restauration.} Posez maintenant, et maintenant seulement, l'exemplaire de la sauvegarde :
+\begin{lstlisting}[language=bash]
+mv "$COPIE/telechargements/production.keshbackup" "$COPIE/source.keshbackup"
+chmod 0600 "$COPIE/source.keshbackup"
+\end{lstlisting}
+Puis suivez les \textbf{étapes 2 à 4} de \emph{Restaurer sur une nouvelle machine} (\S\ref{sec:restauration-machine-neuve}) : \keshpath{/setup}, le lien « Restaurer une sauvegarde », l'import du fichier \keshpath{\$COPIE/source.keshbackup}, la reconnexion avec les identifiants \textbf{de la production}. \textbf{L'étape~1 (le \keshpath{.env}) ne vaut pas ici} : le \keshpath{.env} de la copie est celui des contrôles 4 à 6, rien n'est repris de l'ancien. L'\textbf{étape~5}, les vérifications, vient \textbf{après} l'export de souveraineté de la copie (paragraphe suivant) : le PDF d'une facture qu'elle fait télécharger se \textbf{fige} au premier téléchargement, ce qui écrit dans la table des factures de la copie --- fait avant l'export, il ferait différer \texttt{invoices.csv} à la comparaison. Ce qui est propre à la copie :
+\begin{itemize}
+    \item l'adresse est \keshpath{http://127.0.0.1:18314} ;
+    \item \textbf{critère de réussite} : le bilan annonce \textbf{autant de pièces restaurées que l'export en a annoncé}, et aucune pièce manquante ; puis, à l'étape~5, une écriture récente au journal et la liste des factures sont là. Ce critère vaut aussi pour une installation sans aucune pièce (0 annoncée, 0 restaurée). \textbf{Un écart est un arrêt} --- moins de pièces restaurées qu'annoncées, ou une pièce manquante : notez au procès-verbal le bilan et les pièces que le journal du serveur nomme (étape~5), détruisez la copie (destruction complète, \emph{Détruire la copie}), et cherchez la cause sur la production --- une pièce absente ou altérée de son dossier des documents --- avant toute nouvelle répétition ; les gestes de la clôture ne se jouent pas sur une copie qui a perdu des pièces : une répétition qui « réussirait » ainsi donnerait une fausse assurance sur la sauvegarde ;
+    \item la commande de journal de l'étape~5 s'écrit, pour la copie :
+\begin{lstlisting}[language=bash]
+docker compose -p kesh-repetition --project-directory "$COPIE" \
+  -f "$COPIE/docker-compose.yml" -f "$COPIE/docker-compose.override.yml" \
+  logs kesh-api
+\end{lstlisting}
+    \item un fichier téléchargé depuis la copie (un PDF de facture, l'export de souveraineté) s'enregistre lui aussi dans \keshpath{\$COPIE/telechargements/}.
+\end{itemize}
+
+\paragraph{L'export de souveraineté de la copie (pour la comparaison).} Aussitôt reconnecté --- avant l'étape~5 de la restauration et avant les gestes de la clôture, qui écrivent dans la copie ---, produisez dans la copie l'export de souveraineté, enregistré sous le nom \keshpath{souverainete-copie.zip} --- ou, déposé par le navigateur dans son dossier de téléchargements, déplacé sous ce nom :
+\begin{lstlisting}[language=bash]
+mv <fichier>.zip "$COPIE/telechargements/souverainete-copie.zip"
+\end{lstlisting}
+Les deux archives \textbf{n'ont pas la même empreinte SHA-256, par construction} : leur \texttt{metadata.json} porte la date de l'export, et le journal d'audit de la copie porte des lignes que celui de la production n'a pas, à commencer par l'import. Ce qui se compare, c'est l'empreinte \textbf{de chaque table} (outil \keshcommand{jq}) :
+\needspace{12\baselineskip}
+\begin{lstlisting}[language=bash]
+for z in production copie; do
+  e="$COPIE/telechargements/empreintes-$z.txt"
+  unzip -p "$COPIE/telechargements/souverainete-$z.zip" metadata.json \
+    | jq -r '.tables | to_entries[] | "\(.key) \(.value.rowCount) \(.value.sha256)"' \
+    > "$e"
+  test -s "$e" && echo "$z : $(wc -l < "$e") tables"
+done
+diff "$COPIE/telechargements/empreintes-production.txt" \
+  "$COPIE/telechargements/empreintes-copie.txt"
+\end{lstlisting}
+Attendu, d'abord : \textbf{deux} lignes, \texttt{production : N tables} puis \texttt{copie : N tables}, avec le \textbf{même} \texttt{N}, non nul. Une ligne qui manque veut dire que le fichier d'empreintes est \textbf{vide} : l'archive est absente, porte un autre nom, ou n'est pas un export de souveraineté --- \keshcommand{unzip} ou \keshcommand{jq} l'a dit sur la sortie d'erreur. La comparaison n'a alors \textbf{pas eu lieu} : si les deux fichiers sont vides, \keshcommand{diff} ne dit rien, et ce silence n'est pas un succès. Corrigez le nom de l'archive et refaites la commande. Deux \texttt{N} différents : les deux exports ne portent pas les mêmes tables (pas la même version), anomalie à noter. Puis, pour \keshcommand{diff} : une seule différence, \texttt{audit\_log.csv} (quelques lignes de plus dans la copie) ; toute autre table qui diffère est une anomalie de la restauration --- ou la trace d'une écriture intercalée sur la production entre ses deux exports (étape~0), ou d'une écriture dans la copie avant son export (un PDF de facture téléchargé avant lui : \texttt{invoices.csv} diffère) ---, à noter au procès-verbal. Puis faites l'étape~5 de la restauration. \keshAttention\ Cette comparaison table par table est aussi le critère principal du test de restauration périodique (\S\ref{sec:test-restauration}) : la répétition ne remplace pas ce test sur une sauvegarde conservée (voir le procès-verbal ci-dessous).
+
+\paragraph{Les gestes de la clôture.} Dans la copie, pour l'exercice à clore, \emph{Administration → Exercices comptables} :
+\begin{enumerate}
+    \item \textbf{Préparer la clôture} (manuel utilisateur, \emph{Préparer la clôture}) : les neuf contrôles s'affichent, chacun « Rien à signaler » ou ce qui reste à faire ; \textbf{notez} chaque point signalé --- c'est précisément ce que la répétition sert à découvrir ---, et suivez chaque lien jusqu'à son écran.
+    \item \textbf{Contre-passer les transitoires} (manuel utilisateur, \emph{Les transitoires de fin d'exercice}) : sur la fiche d'une écriture de régularisation (compte 1300 ou 2300), le bouton « Contre-passer au début de l'exercice suivant » ; la confirmation nomme l'écriture, la date du \textbf{premier jour de l'exercice suivant} et cet exercice ; l'écriture inverse est liée à l'origine ; le bilan de l'exercice à clore, à son dernier jour, porte la transitoire, celui de l'exercice suivant, à son premier jour, la montre soldée. Si l'exercice suivant n'existe pas, le bouton est absent et la fiche dit pourquoi : créez-le --- la préparation l'a signalé.
+    \item \textbf{Clôturer} (manuel utilisateur, \emph{Clôture d'un exercice}) : le dialogue affiche « Aucun point à vérifier », ou la liste des points restants, à noter ; l'exercice est clôturé ; une saisie datée dans cet exercice est refusée.
+    \item \textbf{Rouvrir} (manuel utilisateur, \emph{Réouverture d'un exercice clôturé} ; administrateur, motif obligatoire) : l'exercice redevient ouvert, une saisie passe de nouveau. Refermez-le si vous voulez garder l'état « clôturé » pour la suite de la répétition.
+\end{enumerate}
+
+\paragraph{Le procès-verbal.} Notez : la date, l'opérateur, la version ; la \textbf{durée} de la restauration ; les points signalés par la préparation ; les refus rencontrés, attendus ou non ; le nombre de pièces annoncées, restaurées et manquantes ; le critère appliqué (ici, le critère principal) ; le résultat de la comparaison des exports de souveraineté ; les anomalies. Ce procès-verbal ne remplace pas celui du test sur une sauvegarde conservée ; il \textbf{peut en tenir lieu pour l'année où elle a lieu} s'il est conservé dix ans, comme celui du test de restauration annuel (OLICo art.~10 al.~1, \S\ref{sec:test-restauration}), dont il porte les mentions : date, opérateur, version de Kesh, critère appliqué (ici, le critère principal), résultat de la comparaison, bilan des pièces, anomalies.
+
+\paragraph{Détruire la copie.} Dans cet ordre : le \textbf{contrôle~1 refait} (le contexte Docker a pu changer : sur un hôte distant, le \keshcommand{docker run -v} ci-dessous créerait le dossier ailleurs) ; l'arrêt de la copie et la suppression de son volume ; la suppression du dossier. Le \keshcommand{down -v} retire les deux conteneurs, le réseau \keshpath{kesh-repetition\_kesh-network} et le volume de la base, \keshpath{kesh-repetition\_kesh-mariadb-data} :
+\begin{lstlisting}[language=bash]
+docker compose -p kesh-repetition --project-directory "$COPIE" \
+  -f "$COPIE/docker-compose.yml" -f "$COPIE/docker-compose.override.yml" \
+  down -v
+\end{lstlisting}
+\Needspace{18\baselineskip}
+Les dossiers \keshpath{log}, \keshpath{inbox}, \keshpath{documents} et \keshpath{backup} de la copie sont créés par Docker \textbf{au nom de root} : on les retire soit par \keshcommand{sudo}, soit, sans \keshcommand{sudo}, par un conteneur jetable de l'image MariaDB déjà présente. Chaque suppression passe par la \textbf{garde} ci-dessous, à écrire telle quelle ; des trois listings qui suivent, \textbf{un seul} se tape : après le premier démarrage, le premier (sans \keshcommand{sudo}) ou le deuxième (avec \keshcommand{sudo}) ; avant, le troisième. Sans \keshcommand{sudo} :
+\begin{lstlisting}[language=bash]
+if [ -n "$COPIE" ] \
+   && [ "$(dirname -- "$COPIE")" = /var/tmp ] \
+   && case "$(basename -- "$COPIE")" in kesh-repetition-*) true ;; *) false ;; esac \
+   && [ -d "$COPIE" ] && [ ! -L "$COPIE" ] \
+   && [ "$(realpath -e -- "$COPIE")" = "$COPIE" ]; then
+  docker run --rm -v "$COPIE":/copie --entrypoint sh mariadb:10.11 \
+    -c 'rm -rf /copie/log /copie/inbox /copie/documents /copie/backup' \
+    && rm -rf "$COPIE"
+else
+  echo "refus : COPIE n'est pas le dossier de la copie"
+fi
+\end{lstlisting}
+\needspace{10\baselineskip}
+Ou, avec \keshcommand{sudo} :
+\begin{lstlisting}[language=bash]
+if [ -n "$COPIE" ] \
+   && [ "$(dirname -- "$COPIE")" = /var/tmp ] \
+   && case "$(basename -- "$COPIE")" in kesh-repetition-*) true ;; *) false ;; esac \
+   && [ -d "$COPIE" ] && [ ! -L "$COPIE" ] \
+   && [ "$(realpath -e -- "$COPIE")" = "$COPIE" ]; then
+  sudo rm -rf "$COPIE"
+else
+  echo "refus : COPIE n'est pas le dossier de la copie"
+fi
+\end{lstlisting}
+\Needspace{13\baselineskip}
+Avant le premier démarrage (contrôles 3 à 8), aucun dossier de root n'existe : ni \keshcommand{down -v} ni conteneur, la garde suffit avec le seul \keshcommand{rm -rf "\$COPIE"} --- c'est le « \keshcommand{rm -rf "\$COPIE"} gardé seul » de la rubrique \emph{En cas d'arrêt} :
+\begin{lstlisting}[language=bash]
+if [ -n "$COPIE" ] \
+   && [ "$(dirname -- "$COPIE")" = /var/tmp ] \
+   && case "$(basename -- "$COPIE")" in kesh-repetition-*) true ;; *) false ;; esac \
+   && [ -d "$COPIE" ] && [ ! -L "$COPIE" ] \
+   && [ "$(realpath -e -- "$COPIE")" = "$COPIE" ]; then
+  rm -rf "$COPIE"
+else
+  echo "refus : COPIE n'est pas le dossier de la copie"
+fi
+\end{lstlisting}
+La garde refuse une variable vide, un chemin relatif, un lien symbolique, un nom qui ne commence pas par \texttt{kesh-repetition-}, un dossier qui n'est pas directement sous \keshpath{/var/tmp}, une barre finale, et \keshpath{/var/tmp} lui-même. La branche \texttt{*) false} est indispensable : un \keshcommand{case} sans motif correspondant rend le code 0, donc « vrai », et laisserait passer n'importe quel dossier de \keshpath{/var/tmp} --- où le \keshcommand{docker run} tourne en root. Les deux suppressions du chemin sans \keshcommand{sudo} sont chaînées par \keshcommand{\&\&} : si le conteneur échoue, le dossier n'est pas touché. La garde ne ferme pas le terminal (ni \keshcommand{exit}, ni \keshcommand{return}). Les trois listings portent la même garde, mot pour mot ; seul le geste change. Le dossier détruit emporte \keshpath{source.keshbackup}, le \keshpath{.env}, la sauvegarde de sécurité de l'import (\keshpath{backup/kesh-pre-import-…}) et tout le contenu de \keshpath{telechargements/}.
+
+\needspace{24\baselineskip}
+\paragraph{Le contrôle final.} Dans le même terminal, \keshcommand{COPIE} toujours posée. Dans un terminal neuf, reposez-la d'abord au chemin de la copie --- son nom porte la date de la répétition, celle du procès-verbal ; \keshcommand{ls -d /var/tmp/kesh-repetition-*} montre les dossiers qui restent --- et refaites le contrôle~1 :
+\begin{lstlisting}[language=bash]
+env | grep -E '^(COMPOSE_|KESH_|MARIADB_|RUST_LOG=|DATABASE_URL=)'
+env | grep -E '^DOCKER_(HOST|CONTEXT|CONFIG|TLS_VERIFY|CERT_PATH)='
+docker ps -a --format '{{.Names}}' | grep -xE 'kesh-api|kesh-mariadb'
+docker ps -a -q --filter label=com.docker.compose.project=kesh-repetition
+docker volume ls -q --filter label=com.docker.compose.project=kesh-repetition
+docker network ls -q --filter label=com.docker.compose.project=kesh-repetition
+if [ -z "$COPIE" ]; then
+  echo "échec : COPIE n'est pas posée"
+elif [ "$(dirname -- "$COPIE")" != /var/tmp ] \
+     || ! case "$(basename -- "$COPIE")" in
+            kesh-repetition-*) true ;; *) false ;; esac; then
+  echo "échec : COPIE n'est pas le chemin de la copie"
+elif [ -e "$COPIE" ] || [ -L "$COPIE" ]; then
+  echo "échec : $COPIE existe encore"
+else
+  echo 'copie détruite'
+fi
+\end{lstlisting}
+Attendu : rien pour les six premières lignes --- les mêmes filtres rendaient des lignes au contrôle~9 ---, puis \textbf{une} ligne, \texttt{copie détruite}, qui est \textbf{requise} : une sortie entièrement vide n'est pas un succès, une ligne qui commence par \texttt{échec :} non plus. Dans les deux cas, la copie n'est \textbf{pas} réputée détruite : c'est le cas \emph{À la destruction ou au contrôle final}, plus bas. Ce contrôle ne regarde que \keshpath{\$COPIE} : le dossier d'une \textbf{autre} répétition, resté sans objet Docker, n'y paraît pas ; c'est le \keshcommand{ls -d /var/tmp/kesh-repetition-*} écrit plus haut, en tête de ce contrôle, qui le montre. Vérifiez enfin, à la main, qu'aucun fichier de la répétition (\keshcommand{.keshbackup}, ZIP de souveraineté, PDF) ne reste dans le dossier de téléchargements du navigateur. Une copie oubliée \textbf{reste} : \keshpath{/var/tmp} survit au redémarrage (il n'est nettoyé qu'au bout de trente jours sur Ubuntu) et le volume de la base n'est jamais nettoyé.
+
+\paragraph{En cas d'arrêt.}
+\begin{itemize}
+    \item \textbf{Aux contrôles 1 ou 2} : \keshpath{\$COPIE} n'existe pas encore, l'étape~0 n'a pas eu lieu : rien à détruire. Corrigez la cause (hôte, contexte) ou abandonnez.
+    \item \textbf{Au contrôle~3} : si son \keshcommand{mkdir} a réussi, \keshpath{\$COPIE} existe, vide ou ne portant que \keshpath{telechargements/}, vide lui aussi ; supprimez-le par la garde (\keshcommand{rm -rf "\$COPIE"} seul, troisième listing de \emph{Détruire la copie}). Si c'est le premier \keshcommand{mkdir} qui refuse, le dossier n'est pas le vôtre : c'est le cas \emph{Reste d'une répétition antérieure}, ci-dessous. Si c'est la \textbf{comparaison} qui refuse --- \texttt{chemin réel} ne s'affiche pas : le chemin que rend \keshcommand{realpath -e} n'est pas \keshcommand{COPIE} ---, la garde, qui fait la même comparaison, refuse aussi : laissez le dossier vide, et traitez la cause --- d'abord une \textbf{barre finale} dans \keshcommand{COPIE}, contraire aux \emph{Conventions} (\keshcommand{realpath -e} réussit, mais rend le chemin sans elle), puis un \keshpath{/var/tmp} qui serait un lien (il rend alors le chemin de la cible).
+    \item \textbf{Après l'étape~0} : détruisez \keshpath{\$COPIE} --- \keshcommand{rm -rf "\$COPIE"} gardé seul avant le premier démarrage (contrôles 4 à 8 ; troisième listing de \emph{Détruire la copie}), la destruction complète ensuite. Si c'est le \keshcommand{pull} du contrôle~9 qui échoue, avant tout \keshcommand{up -d}, la copie n'a jamais tourné et aucun dossier de root n'existe : le troisième listing suffit, sans l'image \keshcommand{mariadb:10.11} ni \keshcommand{sudo}. Si un dossier de root subsiste malgré tout --- le \keshcommand{rm -rf} gardé seul échoue sur des droits, par exemple après un \keshcommand{up -d} interrompu --- et que \keshcommand{sudo} manque, téléchargez d'abord l'image (\keshcommand{docker pull mariadb:10.11}), puis reprenez le premier listing. Retirez nommément, fichier par fichier, tout exemplaire que le navigateur aurait laissé dans son dossier de téléchargements.
+    \item \textbf{Reste d'une répétition antérieure} (le contrôle~2 voit des objets, ou le \keshcommand{mkdir} du contrôle~3 refuse) : \keshcommand{ls -d /var/tmp/kesh-repetition-*}. Si le dossier de l'ancienne copie existe, affectez-lui \keshcommand{COPIE} (un à la fois), refaites le contrôle~1 et détruisez-le comme ci-dessus. Si son \keshcommand{down -v} échoue (son \keshpath{.env} manque ou est incomplet) ou si le dossier a disparu alors que des objets subsistent, retirez les objets par leurs seuls identifiants, tels que les filtres d'étiquette les rendent --- jamais un nom écrit à la main, jamais un \keshcommand{prune} :
+\begin{lstlisting}[language=bash]
+F=label=com.docker.compose.project=kesh-repetition
+for c in $(docker ps -a -q --filter "$F"); do docker rm -f "$c"; done
+for v in $(docker volume ls -q --filter "$F"); do docker volume rm "$v"; done
+for n in $(docker network ls -q --filter "$F"); do docker network rm "$n"; done
+\end{lstlisting}
+    puis le dossier, s'il existe, par la garde --- le premier ou le deuxième listing de \emph{Détruire la copie}, l'ancienne copie ayant pu démarrer ---, et le contrôle final. S'il a disparu, posez \keshcommand{COPIE} au chemin qu'il avait (son nom porte sa date) avant le contrôle final, faute de quoi celui-ci rend \texttt{échec : COPIE n'est pas posée} ; si cette date est inconnue, le chemin de la répétition que vous alliez commencer convient, \keshcommand{ls -d} n'ayant rendu aucun dossier. Repartez ensuite du contrôle~1.
+    \item \textbf{À la destruction ou au contrôle final} : un \keshcommand{down -v} ou un \keshcommand{docker run} qui échoue, ou un contrôle final dont la sortie n'est pas la seule ligne \texttt{copie détruite} --- une ligne des filtres, une ligne \texttt{échec :}, ou rien du tout. Ne vous arrêtez \textbf{pas} là : ce qui reste --- le volume porte toute la comptabilité restaurée, le dossier la sauvegarde et les pièces --- ne se nettoie jamais seul. Si \keshcommand{COPIE} n'est plus posée (terminal neuf), reposez-la comme le dit \emph{Le contrôle final} et refaites le contrôle~1 avant tout \keshcommand{docker run}. Levez la cause si elle se voit (démon arrêté, image absente), puis listez les objets restants par les trois filtres d'étiquette du contrôle~2, retirez-les par la boucle du cas \emph{Reste d'une répétition antérieure} ci-dessus --- par leurs identifiants, jamais par un nom écrit à la main, jamais par un \keshcommand{prune} ---, retirez le dossier par la garde (premier ou deuxième listing), et refaites le contrôle final. Tant qu'il ne rend pas la seule ligne \texttt{copie détruite}, la copie n'est \textbf{pas} détruite : notez au procès-verbal ce qu'il rend, ne commencez aucune autre répétition sur cette machine, et reprenez ce cas dès la cause levée --- le contrôle~2 d'une répétition suivante le verrait aussi.
+\end{itemize}
+
+\begin{keshnote}[title=Ce que cette procédure n'a pas éprouvé]
+La procédure a été jouée, dans une rédaction antérieure à celle-ci, sur une machine Linux (Docker Engine en root, Compose 2.40), sur une sauvegarde de \textbf{démonstration} portant un exercice suivant, une écriture de régularisation, une facture au PDF figé et un document fournisseur, avec une image construite depuis les sources (elle affichait \texttt{0.14.0} et exportait en format 2) au lieu de l'image publiée, et un navigateur piloté par un outil de test. N'ont \textbf{pas} été éprouvés :
+\begin{itemize}
+    \item les commandes et gestes ajoutés ou changés depuis cette exécution, \textbf{jamais joués dans une répétition réelle} : l'inventaire des variables du contrôle~4 (\keshcommand{grep}, \keshcommand{printenv}) et la boucle de comparaison des empreintes (\keshcommand{test -s}, \keshcommand{wc -l}), essayés seulement sur des fichiers synthétiques ; \keshcommand{RUST\_LOG=} dans le filtre des contrôles 1 et final, les \keshcommand{mv} vers une cible nommée et le nom \keshpath{production.keshbackup}, l'export de souveraineté de la copie placé avant l'étape~5, le troisième listing de destruction (la garde et le seul \keshcommand{rm -rf "\$COPIE"}, avant le premier démarrage), le dernier test du contrôle final et ses trois lignes \texttt{échec :}, essayé seulement sur des dossiers synthétiques, et la marche \emph{À la destruction ou au contrôle final} ;
+    \item le \textbf{Synology} --- DSM, Container Manager, les droits des dossiers partagés, le compose à réseau externe --- et la copie du \keshcommand{.keshbackup} du NAS vers la machine de la répétition : la procédure ne s'exécute jamais sur le NAS, et le seul geste qui le concerne, récupérer le fichier, est celui de la sauvegarde ordinaire (\S\ref{sec:backup-ui-keshbackup}) ;
+    \item la \textbf{taille réelle} d'une installation : les durées et l'espace de la démonstration ne valent rien pour la vôtre --- comptez dans \keshpath{/var/tmp} \textbf{jusqu'à environ trois fois} la taille du fichier --- le fichier posé dans la copie, l'exemplaire que l'import reçoit le temps de son exécution, les pièces écrites ; la sauvegarde de sécurité d'une installation neuve ne porte aucune pièce (\S\ref{sec:backup-ui-keshbackup}, \emph{Espace disque}) ---, et, là où Docker garde ses volumes, la place de la base restaurée ;
+    \item un autre moteur que Docker Engine en root : sous Docker Desktop, en mode \emph{rootless} ou en \emph{snap}, le partage de \keshpath{/var/tmp} avec le démon n'est pas établi ;
+    \item l'\textbf{image publiée} \keshpath{gcorbaz/kesh:<version>} et son \keshcommand{pull} ;
+    \item le navigateur \textbf{Firefox en snap} : son accès à \keshpath{/var/tmp} par le sélecteur de fichiers (envoi de \keshpath{source.keshbackup}, enregistrement dans \keshpath{telechargements/}) ;
+    \item la suppression \textbf{avec \keshcommand{sudo}} (la machine n'en avait pas) ; le chemin sans \keshcommand{sudo} l'a été ;
+    \item le retrait d'objets restés sans dossier, et le \keshcommand{down -v} d'une ancienne copie au \keshpath{.env} incomplet : les filtres d'étiquette ont été vérifiés sur une copie vivante (ils désignaient exactement ses deux conteneurs, son volume et son réseau), le retrait lui-même n'a été joué qu'à blanc ;
+    \item une Compose antérieure à 2.24.
+\end{itemize}
+Les contrôles 1 à 9 ne dépendent pas de l'hôte : ils lisent l'environnement, le démon et la sortie de \keshcommand{docker compose config} ; lors de cette exécution, ils ont été vus refuser ce qu'ils doivent refuser (le compose du Synology au contrôle~7, un nom de projet hérité au contrôle~1, sept formes de \keshcommand{COPIE} fausses à la garde) --- l'inventaire du contrôle~4, ajouté depuis, ne l'a pas été.
+\end{keshnote}
+\endgroup
+
+\subsection{Backup natif sur Synology DSM (Hyper Backup + Snapshot Replication)}\label{sec:backup-dsm}
+\sloppy
+
+Pour les installations sur Synology DSM (cf. section \ref{sec:synology}), DSM intègre nativement deux outils de backup éprouvés : \textbf{Hyper Backup} (backup incrémental versionné, idéal cloud + LAN) et \textbf{Snapshot Replication} (snapshot Btrfs point-in-time, idéal recovery instantané). Ces outils \textbf{complètent} le dump \keshcommand{mariadb-dump}, ils ne le remplacent pas : ils copient le dossier du compose, \keshpath{/volume1/docker/kesh}, et le dump qu'y dépose chaque nuit une \textbf{tâche planifiée} de DSM (ci-dessous) ; ils ne voient pas la base elle-même. Avec \keshpath{docker-compose.prod.yml}, la base est celle que désigne \texttt{DATABASE\_URL} --- le paquet MariaDB~10 de DSM, un conteneur séparé ou une base gérée ---, et elle n'est \textbf{pas} dans ce dossier : elle ne se sauvegarde, et ne se restaure, que par ce dump (ou là où vous l'hébergez).
+
+\begin{keshnote}
+\textbf{Ce qui a été éprouvé, et ce qui ne l'a pas été.} Les scripts de cette section (dump, rechargement, comptes, fichiers d'identifiants) ont été rejoués \textbf{hors DSM}, sur des conteneurs MariaDB~10.11 : sauvegarde, refus du compte de sauvegarde, rechargement, dump raté, empreinte fausse. Hyper Backup n'a \textbf{pas} de pré-script --- constaté sur DSM ---, d'où la tâche planifiée. Les \textbf{chemins de menus} de DSM cités ici (Planificateur de tâches, Hyper Backup, Snapshot Replication, pare-feu) sont à confirmer sur votre version de DSM.
+\end{keshnote}
+
+\subsubsection{Hyper Backup — backup incrémental + offsite intégré}
+
+Hyper Backup est l'outil principal Synology pour les backups versionnés vers stockage local externe (HDD USB, NAS distant), cloud (Synology C2 Backup, S3, Backblaze B2, Wasabi, Google Drive, OneDrive, etc.), ou serveur rsync distant. Il supporte la déduplication, le chiffrement client-side AES-256, et la rotation Smart (équivalent grandfather-father-son).
+
+\paragraph{Configuration Hyper Backup pour Kesh}
+
+\begin{enumerate}
+    \item Installer \textbf{Hyper Backup} via Package Center (gratuit).
+    \item Lancer Hyper Backup → \textbf{+ Tâche de sauvegarde de données} → choisir la destination (ex. \emph{Synology C2 Backup} pour offsite managé, \emph{S3 Storage} pour AWS/Wasabi/Backblaze, \emph{Dossier local} pour HDD USB attaché au NAS).
+    \item Cocher les dossiers à backup :
+        \begin{itemize}
+            \item \textbf{Obligatoire} : \keshpath{/volume1/docker/kesh/} --- le compose, \keshpath{.env}, \keshpath{log/}, \keshpath{inbox/}, \keshpath{documents/}, \keshpath{backup/}, les deux fichiers d'identifiants (\keshpath{kesh-dump.cnf}, \keshpath{kesh-restore.cnf}), les deux scripts et le dossier \keshpath{dump/}, où la tâche planifiée dépose le \textbf{dump de la base} (\keshpath{kesh\_pre\_backup.sql.gz}). La base elle-même n'est pas dans ce dossier : seul ce dump l'y fait entrer. \keshpath{documents/} porte les documents fournisseur importés --- la majeure partie du dossier depuis la 0.14.0 --- et les PDF des factures émises (\S\ref{sec:pdf-factures-sauvegarde}) ; avec \keshpath{docker-compose.yml}, c'est le dossier de \texttt{KESH\_DOCUMENTS\_HOST\_DIR} s'il est posé --- à ajouter alors à la tâche de sauvegarde. \keshpath{backup/} (sauvegarde de sécurité prise avant chaque import d'installation), \keshpath{dump/} et \keshpath{avant-restauration/} (dumps de sécurité de \keshpath{kesh-restore.sh}) contiennent des \textbf{secrets} --- condensés des mots de passe, empreintes des jetons de session (depuis la 0.17.4 ; les dumps \textbf{antérieurs} à la mise à jour portent encore des jetons en clair) --- : d'où leurs droits réservés à root et le chiffrement client-side ci-dessous (\S\ref{sec:backup-ui-keshbackup}). À restaurer avec la base.
+        \end{itemize}
+    \item \emph{Facultatif} : cocher l'application \textbf{Container Manager} dans \emph{Applications} pour sauvegarder la configuration des projets --- \textbf{à vérifier d'abord} sur votre NAS : voir la note sur l'arrêt possible des applications sauvegardées, plus bas. La sauvegarde de Kesh n'en dépend pas : le compose et \keshpath{.env} sont dans le dossier coché ci-dessus.
+    \item Activer le \textbf{chiffrement client-side} (mot de passe différent du KESH\_JWT\_SECRET, stocké séparément offline — la perte de ce mot de passe rend les backups illisibles).
+    \item Configurer la rotation \textbf{Smart Recycle} : recommandé \emph{Conservez toutes les versions des derniers 30 jours + 1 par semaine pour 12 semaines + 1 par mois pour 12 mois}. Convertit OLICo 10 ans en pratique via archivage annuel séparé (cf. \emph{Stockage offsite} ci-dessus).
+    \item Planifier la fréquence : \textbf{quotidienne à 2h du matin}, soit \textbf{après} la tâche planifiée de dump (1h30, ci-dessous). L'ordre compte : Hyper Backup copie le dump présent au moment où il passe.
+    \item Activer les notifications email/push DSM pour alerter d'un échec de backup.
+\end{enumerate}
+
+\paragraph{Cohérence transactionnelle MariaDB}
+
+Hyper Backup ne voit pas la base : il copie des fichiers, et la base n'est pas dans le dossier du compose. Une \textbf{tâche du Planificateur de tâches} de DSM en prend chaque nuit un dump cohérent (\keshcommand{-{}-single-transaction} : une seule transaction de lecture, sans arrêter Kesh), \textbf{avant} la tâche Hyper Backup, et le dépose dans \keshpath{dump/}, où Hyper Backup et les snapshots le copient avec le reste. Le dump s'écrit d'abord dans un fichier \keshpath{.tmp}, renommé seulement après son succès ; un dump raté est supprimé et ne remplace pas celui de la veille. Mais Hyper Backup ignore tout de cette tâche : si elle échoue, il sauvegarde le dump de la veille \textbf{sans le signaler}. D'où la notification de la tâche et le contrôle ci-dessous.
+
+\paragraph{Deux comptes, deux fichiers d'identifiants}
+
+Les identifiants de la base ne sont pas lus dans \keshpath{.env} : ils sont dans deux fichiers d'options MariaDB, un par usage.
+
+\begin{itemize}
+    \item \textbf{Sauvegarde} --- le \textbf{compte de sauvegarde} \texttt{kesh\_backup}, créé pour elle, qui ne peut que lire (\texttt{SELECT} : \keshcommand{-{}-single-transaction} ne verrouille aucune table). Ses identifiants vont dans \keshpath{/volume1/docker/kesh/kesh-dump.cnf}, lu par le seul script de dump. Le compte Kesh conviendrait techniquement ; un fichier lu chaque nuit par une tâche planifiée porte le moindre privilège.
+    \item \textbf{Restauration} --- le \textbf{compte Kesh}, celui de \texttt{DATABASE\_URL}. Le dump recrée la base (\texttt{DROP DATABASE}, \texttt{CREATE DATABASE}, puis tables et lignes) : il faut \texttt{ALL PRIVILEGES} sur la base, que porte le compte Kesh créé par le compose ou par l'\emph{Initialisation manuelle de la base} (\S\ref{sec:init-db-manuelle}). Ses identifiants vont dans \keshpath{/volume1/docker/kesh/kesh-restore.cnf}, lu par le seul script de rechargement (\S\ref{sec:backup-dsm-recovery}, \emph{Recovery depuis Snapshot}). Le compte de sauvegarde, lui, ne peut pas recharger : sa tentative est refusée (\texttt{ERROR 1044}) et la base reste intacte.
+\end{itemize}
+
+Créer le compte de sauvegarde, sur votre MariaDB, avec un compte d'administration du serveur. Remplacez \texttt{kesh} par la base de \texttt{DATABASE\_URL} si elle porte un autre nom (ici, et pour les deux scripts par le réglage \texttt{SAUVEGARDE\_BASE}, ci-dessous), et le texte entre chevrons par un mot de passe neuf --- les chevrons ne se recopient pas :
+
+\begin{lstlisting}[language=SQL]
+CREATE USER 'kesh_backup'@'%' IDENTIFIED BY '<sortie de openssl rand -hex 32>';
+GRANT SELECT ON kesh.* TO 'kesh_backup'@'%';
+\end{lstlisting}
+
+Chaque fichier d'identifiants a la forme suivante --- \texttt{host}, \texttt{port} et \texttt{password} de la base de \texttt{DATABASE\_URL} ; \texttt{user} : \texttt{kesh\_backup} dans \keshpath{kesh-dump.cnf}, le compte Kesh dans \keshpath{kesh-restore.cnf} :
+
+\begin{lstlisting}
+[client]
+host = "192.168.1.10"
+port = 3307
+user = "kesh_backup"
+password = "<mot de passe en clair, décodé>"
+\end{lstlisting}
+
+Puis, en session root (\keshcommand{sudo -i}) :
+
+\begin{lstlisting}[language=bash]
+cd /volume1/docker/kesh
+nano kesh-dump.cnf              # compte de sauvegarde (kesh_backup)
+nano kesh-restore.cnf           # compte Kesh, celui de DATABASE_URL
+chown root:root kesh-dump.cnf kesh-restore.cnf
+chmod 600 kesh-dump.cnf kesh-restore.cnf
+docker pull mariadb:10.11       # une fois : le dump et le rechargement l'emploient
+\end{lstlisting}
+
+\begin{itemize}
+    \item \keshcommand{-{}-defaults-extra-file=…} doit être la \textbf{première} option de \keshcommand{mariadb-dump} comme de \keshcommand{mariadb} : placée après une autre, elle est refusée.
+    \item Le mot de passe s'écrit \textbf{en clair, décodé}, et \textbf{entre guillemets} : celui de \texttt{DATABASE\_URL} est pourcentage-encodé s'il contient \texttt{@ : / \% \# ?} (\texttt{\%40} pour \texttt{@}) --- décodez-le avant de l'écrire. Dans un fichier d'options, \texttt{\#}, \texttt{;} et les espaces sont spéciaux hors guillemets ; \textbf{même entre guillemets}, un \texttt{"} s'écrit \texttt{\textbackslash"} et un \texttt{\textbackslash} s'écrit \texttt{\textbackslash\textbackslash}.
+    \item \texttt{host} et \texttt{port} sont ceux de \texttt{DATABASE\_URL}, vus \textbf{depuis un conteneur} : \texttt{localhost} ou \texttt{127.0.0.1} y désigne le conteneur, non le NAS --- prenez l'IP LAN du NAS (dans \texttt{DATABASE\_URL} aussi, pour la même raison). Si la base est un conteneur du réseau \keshcommand{frontend}, \texttt{host} est son nom.
+    \item Le \textbf{paquet MariaDB~10 de DSM} écoute par défaut sur le port \textbf{3307} (et sur un socket local, que le conteneur ne voit pas) --- fait de la documentation Synology, que la recette de ce manuel, menée sur conteneurs, ne rejoue pas. Sa connexion TCP/IP peut être désactivée (case à cocher dans l'application MariaDB~10), et le pare-feu de DSM (\emph{Panneau de configuration → Sécurité → Pare-feu}) peut refuser le sous-réseau Docker : le conteneur n'atteint alors pas la base, et le dump échoue.
+    \item Sans l'image \keshcommand{mariadb:10.11} et hors ligne, le dump échoue --- voulu : un échec visible vaut mieux qu'une sauvegarde sans base.
+    \item Le schéma de Kesh n'a ni routine, ni déclencheur, ni événement, ni vue (une garde du dépôt le vérifie à chaque migration) : le dump ne prend donc ni \keshcommand{-{}-routines} ni \keshcommand{-{}-events}, et le compte de sauvegarde n'a pas besoin du privilège \texttt{TRIGGER}.
+    \item Les comptes vivent dans la base \texttt{mysql} du serveur, \textbf{pas} dans le dump. Sur un serveur MariaDB neuf (NAS perdu), recréez d'abord le compte Kesh (\S\ref{sec:init-db-manuelle} ; la base elle-même, le rechargement la recrée) et le compte de sauvegarde (ci-dessus), puis rechargez.
+\end{itemize}
+
+\paragraph{Le script de dump et sa tâche planifiée}
+
+Les deux scripts sont des fichiers du dépôt Kesh, \keshpath{scripts/synology/kesh-dump.sh} et \keshpath{scripts/synology/kesh-restore.sh}, rejoués par une recette sur conteneurs (\keshpath{scripts/synology/recette.sh}). Téléchargez-les dans le dossier du compose, en session root, et lisez-les : chacun décrit en tête ce qu'il fait.
+
+\begin{lstlisting}[language=bash]
+cd /volume1/docker/kesh
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1
+curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
+curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
+chmod 700 kesh-dump.sh kesh-restore.sh
+\end{lstlisting}
+
+L'URL désigne l'étiquette d'une version publiée (\keshpath{v0.15.0} ici) : prenez celle de la version que vous installez, la même que l'image de votre compose --- les scripts d'une autre version peuvent attendre d'autres réglages. Ne prenez pas \keshpath{main}, qui peut être en avance sur l'image publiée.
+
+\keshpath{kesh-dump.sh} écrit dans \keshpath{dump/} (forcé en 700) le dump et son empreinte (\keshpath{.sha256}), lisibles de root seul. Il s'arrête à la première erreur ; le dump s'écrit d'abord dans un fichier \keshpath{.tmp}, vérifié (archive intègre, au moins une table, dump complet), puis renommé : un dump raté ou vide ne remplace pas celui de la veille et ne laisse aucun fichier. Un verrou (\keshpath{dump/.verrou}) empêche deux dumps simultanés ; laissé par un arrêt brutal, il se supprime à la main (\keshcommand{rmdir}). Ses réglages, par variables d'environnement, ont pour défauts ceux de ce manuel : \texttt{SAUVEGARDE\_DOSSIER} (\keshpath{/volume1/docker/kesh}), \texttt{SAUVEGARDE\_BASE} (\texttt{kesh}, la base de \texttt{DATABASE\_URL}), \texttt{SAUVEGARDE\_RESEAU} (\keshcommand{frontend}), \texttt{SAUVEGARDE\_IMAGE} (\keshcommand{mariadb:10.11}) ; si votre base porte un autre nom, la commande de la tâche devient :
+
+\begin{lstlisting}[language=bash]
+SAUVEGARDE_BASE=<nom> bash /volume1/docker/kesh/kesh-dump.sh
+\end{lstlisting}
+
+\keshpath{kesh-restore.sh} lit les mêmes réglages, plus \texttt{SAUVEGARDE\_SERVICE} (\keshcommand{kesh-api}), le nom du service de Kesh dans votre compose, qu'il est seul à lire (sa garde, ci-dessous). \texttt{SAUVEGARDE\_RESEAU} désigne un réseau Docker \textbf{existant}, non \texttt{internal}, depuis lequel l'adresse de la base --- le \texttt{host} du fichier d'options --- est routable : sur Synology, la base est le paquet MariaDB~10 de DSM, \textbf{hors Docker}, jointe par l'adresse IP LAN du NAS. Ce qui fait échouer \keshcommand{frontend}, c'est son inexistence sur un NAS qui ne l'a pas créé, non la position de la base. Le plus simple : le réseau de \keshcommand{kesh-api}, qui atteint déjà la base.
+
+\textbf{Compose adapté} (reverse proxy, service renommé). Le réseau et le service suivent le compose \textbf{réellement déployé}, pas celui de ce manuel. Pour connaître les réseaux de votre conteneur Kesh --- \keshcommand{kesh-api} est le \texttt{container\_name} du compose livré ; un compose adapté peut en porter un autre, que \keshcommand{docker ps -a -{}-format '\{\{.Names\}\}'} liste, arrêtés compris :
+
+\begin{lstlisting}[language=bash]
+docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' <conteneur>
+\end{lstlisting}
+
+Un réseau \textbf{déclaré dans le compose} (et non \texttt{external}) porte le préfixe du projet : \texttt{<projet>\_kesh-internal} pour la recette Traefik de ce manuel (\S\ref{sec:traefik}). Exemple d'un Kesh derrière un reverse proxy, sur le réseau \keshcommand{proxy}, dont le service s'appelle \keshcommand{kesh} --- pour la tâche planifiée, puis pour le rechargement :
+
+\begin{lstlisting}[language=bash]
+SAUVEGARDE_RESEAU=proxy bash /volume1/docker/kesh/kesh-dump.sh
+SAUVEGARDE_RESEAU=proxy SAUVEGARDE_SERVICE=kesh SAUVEGARDE_BASE=kesh \
+    bash /volume1/docker/kesh/kesh-restore.sh <dossier dump restauré>
+\end{lstlisting}
+
+
+Puis créez la tâche : \emph{Panneau de configuration → Planificateur de tâches → Créer → Tâche planifiée → Script défini par l'utilisateur} ; onglet \emph{Général} : utilisateur \textbf{root} ; onglet \emph{Programmer} : tous les jours à \textbf{1h30}, avant la tâche Hyper Backup (2h) --- le dump prend quelques secondes à quelques minutes, laissez la marge ; onglet \emph{Paramètres de tâche} : la commande ci-dessous, et cochez l'envoi des détails d'exécution par e-mail \emph{uniquement en cas d'arrêt anormal} : c'est le seul signal d'un dump raté. Lancez-la une première fois à la main (\emph{Exécuter}) et lisez son résultat (\emph{Action → Afficher le résultat}).
+
+\begin{lstlisting}[language=bash]
+bash /volume1/docker/kesh/kesh-dump.sh
+\end{lstlisting}
+
+\textbf{Vérifier que le dump du jour a été pris.} Dans le Planificateur, le dernier résultat de la tâche doit être normal. Dans Hyper Backup, l'\emph{Explorateur de sauvegardes} de la version de la nuit doit montrer \keshpath{dump/kesh\_pre\_backup.sql.gz} daté du jour à 1h30 environ --- un fichier daté de la veille signale un dump raté. Depuis une session root : \keshcommand{ls -l /volume1/docker/kesh/dump}. Lancer Hyper Backup à la fin du script par une commande de DSM n'est pas documenté par Synology : ce manuel ne le prescrit pas.
+
+Ne supprimez pas le dump après la sauvegarde : il doit \textbf{rester} dans \keshpath{dump/}, car c'est lui que capturent les snapshots horaires et Hyper Backup. Le supprimer retirerait la base de presque tous les snapshots : la recovery (\S\ref{sec:backup-dsm-recovery}, \emph{Recovery depuis Snapshot}) n'aurait plus rien à recharger. Pour économiser l'espace, réduisez plutôt la rotation des snapshots.
+
+\begin{keshnote}
+Avec \keshpath{docker-compose.prod.yml}, la base n'est \textbf{pas} sous \keshpath{/volume1/docker/kesh} : sans la tâche de dump, Hyper Backup ne la copie que si son répertoire de données est lui-même dans la tâche --- et une copie du répertoire de données d'une base en marche n'est pas une sauvegarde. Le dump planifié est donc la voie normale, quelle que soit la charge. Hyper Backup ne sauvegarde pas la base au titre du dossier du compose ; si vous cochez aussi le paquet MariaDB~10 de DSM parmi les \emph{Applications} de la tâche (possibilité de DSM, que la recette de ce manuel ne vérifie pas), cette copie s'ajoute au dump sans le remplacer : la voie que décrit ce manuel, et qu'il a éprouvée, est le dump. \textbf{À vérifier sur votre NAS} : la sauvegarde d'une application par Hyper Backup peut arrêter cette application pendant la copie --- le paquet MariaDB~10 s'il est coché, voire les conteneurs si \textbf{Container Manager} l'est. Si c'est le cas, Kesh est indisponible pendant la tâche Hyper Backup (et la tâche de dump, qui la précède, n'en est pas affectée) ; ce manuel ne l'affirme pas, faute de l'avoir constaté.
+\end{keshnote}
+
+\subsubsection{Snapshot Replication — recovery instantané point-in-time}
+
+\emph{Snapshot Replication} fournit des snapshots Btrfs natifs du volume \keshpath{/volume1/} avec recovery quasi-instantané (< 1 minute) et point-in-time precision (jusqu'à 1 snapshot par 5 minutes). Le snapshot du dossier partagé \keshcommand{docker} couvre le dossier du compose --- documents, logs, \keshpath{.env}, \keshpath{backup/}, le dump du jour ---, pas la base de \texttt{DATABASE\_URL}, à moins que ses fichiers de données ne soient eux-mêmes sous ce dossier partagé (MariaDB en conteneur, par exemple \keshpath{/volume1/docker/mariadb}) : le snapshot en contient alors une copie prise à chaud, que rien ne garantit cohérente --- la voie éprouvée reste le dump. Pour les \textbf{fichiers} de ce dossier, il protège contre les erreurs humaines récentes (document supprimé, \keshpath{.env} écrasé) qu'Hyper Backup serait trop coûteux à restaurer (téléchargement cloud + déchiffrement + restore). Pour la \textbf{base}, le point de restauration est celui du \textbf{dernier dump}, à la fréquence de la tâche de dump ; pour le resserrer, programmez la même tâche plus souvent, \textbf{quelques minutes avant} chaque snapshot (par exemple à h50 pour des snapshots à l'heure ronde) : un dump lancé à la minute du snapshot n'y serait pas encore renommé.
+
+\paragraph{Prérequis Snapshot Replication}
+
+\begin{itemize}
+    \item Modèle NAS supportant \textbf{Btrfs} (DS220+, DS720+, DS920+, DS1522+, DS1821+ — vérifier la liste officielle Synology).
+    \item Volume principal formaté en \textbf{Btrfs} (pas EXT4). Si déjà en EXT4, migration nécessaire (sauvegarde complète + recréation du volume + restore — opération longue, planifiée hors période d'activité).
+    \item Paquet \textbf{Snapshot Replication} installé via Package Center.
+\end{itemize}
+
+\paragraph{Configuration Snapshot Replication pour Kesh}
+
+\begin{enumerate}
+    \item Ouvrir \textbf{Snapshot Replication} → onglet \textbf{Snapshots}.
+    \item Sélectionner le dossier partagé \keshcommand{docker} (qui contient \keshpath{/volume1/docker/kesh}).
+    \item \textbf{Paramètres} → onglet \textbf{Snapshot} → activer \emph{Programmer la création de snapshots automatiques}.
+    \item Fréquence recommandée : \textbf{toutes les heures, du lundi au vendredi 6h-22h} (couvre les périodes de saisie active fiduciaire).
+    \item Rotation : conserver \textbf{72 snapshots horaires} (3 jours d'historique) + \textbf{14 snapshots quotidiens} + \textbf{12 snapshots hebdomadaires}.
+    \item Laissez \emph{Visible aux utilisateurs} \textbf{désactivé} : le dossier \keshcommand{docker} contient \keshpath{dump/}, \keshpath{avant-restauration/}, \keshpath{backup/} et les fichiers d'identifiants, c'est-à-dire des secrets ; la restauration passe par l'administrateur.
+\end{enumerate}
+
+\paragraph{Recovery depuis Snapshot}\label{sec:backup-dsm-recovery}
+
+Le snapshot rend le dossier du compose, dump de la base compris ; il ne rend pas la base de \texttt{DATABASE\_URL}. Sans le rechargement du dump (étape 6), Kesh redémarre sur la base actuelle, et aucune écriture n'est restaurée.
+
+\begin{enumerate}
+    \item Snapshot Replication → \textbf{Snapshots} → sélectionner le dossier \keshcommand{docker}.
+    \item Choisir le snapshot avec le timestamp pre-incident.
+    \item \textbf{Actions} → \textbf{Restaurer} → \emph{Restaurer dans un nouveau dossier} (recommandé : l'état actuel, dump compris, reste intact pour comparaison) OU \emph{Écraser le dossier original} (si certain). Ne copiez pas le dump restauré sur celui de \keshpath{dump/} : le script le lit là où il est. Si le dossier restauré contient un \keshpath{dump/.verrou} (snapshot pris pendant un dump), supprimez-le : \keshcommand{rmdir dump/.verrou}.
+    \item En session root (\keshcommand{sudo -i}), dans \keshpath{/volume1/docker/kesh}, arrêter le service de Kesh (\keshcommand{kesh-api} dans le compose livré ; le vôtre si vous l'avez renommé, \texttt{SAUVEGARDE\_SERVICE}) --- le script refuse de travailler tant qu'il tourne :
+\begin{lstlisting}[language=bash]
+cd /volume1/docker/kesh
+docker compose stop kesh-api
+\end{lstlisting}
+    Si \keshcommand{docker compose ps -a} ne montre plus son conteneur (après un \keshcommand{docker compose down}, ou sur un NAS neuf), le script refuse aussi : recréez-le \textbf{sans le démarrer}, par la même commande que son message --- elle lit le compose entier, \keshpath{.env} doit donc être en place :
+\begin{lstlisting}[language=bash]
+docker compose up --no-start kesh-api
+\end{lstlisting}
+    \item La tâche planifiée de dump n'a pas à être suspendue : pendant le rechargement, le script tient le verrou du dump, et un dump lancé à ce moment échoue (signalé par e-mail).
+\Needspace{6\baselineskip}
+    \item Recharger le dump en donnant au script le dossier \keshpath{dump/} restauré (chemin absolu ou relatif) et la base de \texttt{DATABASE\_URL} (\texttt{SAUVEGARDE\_BASE}, \texttt{kesh} par défaut) :
+\begin{lstlisting}[language=bash]
+SAUVEGARDE_BASE=kesh \
+    bash /volume1/docker/kesh/kesh-restore.sh <dossier dump restauré>
+\end{lstlisting}
+    \item Si vous avez restauré dans un nouveau dossier, recopiez aussi \keshpath{documents/} du dossier restauré vers \keshpath{/volume1/docker/kesh} : la base rechargée référence les PDF des factures émises de ce moment-là (\S\ref{sec:pdf-factures-sauvegarde}).
+    \item Redémarrer Kesh, puis vérifier qu'il démarre (\keshcommand{docker compose logs kesh-api}) :
+\begin{lstlisting}[language=bash]
+docker compose start kesh-api
+\end{lstlisting}
+\end{enumerate}
+
+\keshpath{kesh-restore.sh} recharge par le compte Kesh (\keshpath{kesh-restore.cnf}) --- non par \keshpath{kesh-dump.cnf}, dont le compte ne peut que lire. Il ne touche pas à Kesh, et s'arrête à la première erreur, dans cet ordre ; il ne touche à la base qu'à l'étape 6, n'écrit aucun dump avant l'étape 5, et avant cela n'écrit que son verrou :
+
+\begin{enumerate}
+    \item il refuse si un conteneur du service \texttt{SAUVEGARDE\_SERVICE} est actif sur le NAS --- en marche, en boucle de redémarrage, en pause ---, dans n'importe quel projet compose ; il refuse de même pour tout conteneur actif d'image \keshcommand{gcorbaz/kesh}, quel que soit son service (un service renommé sans réglage, un orphelin d'un ancien nom) ; et il refuse s'il ne trouve \textbf{aucun} conteneur du service \texttt{SAUVEGARDE\_SERVICE} --- nom de service faux, ou conteneur supprimé : son message dit lequel régler ou recréer. Ce filet par l'image ne voit pas un conteneur dont l'image n'est plus affichée que par son identifiant (après un \keshcommand{docker compose pull}, un conteneur non recréé perd l'étiquette de son image), ni une image tirée par \keshpath{index.docker.io/} ou par un miroir, ni une image construite localement sous un autre nom : réglez \texttt{SAUVEGARDE\_SERVICE} sur votre service, c'est lui qui fait foi. La garde est lue une fois, avant l'étape 2 : un Kesh démarré pendant le rechargement n'est pas vu ;
+    \item il prend le verrou du dump : pas de dump nocturne, ni d'autre restauration, pendant la sienne ;
+    \item il vérifie l'empreinte et l'intégrité du dump, puis lit dans le dump le nom de la base qu'il recrée, et refuse s'il diffère de \texttt{SAUVEGARDE\_BASE} ;
+    \item il demande au serveur si la base existe et combien de tables elle porte ; si la sonde échoue (serveur injoignable, compte refusé), il s'arrête ;
+    \item si la base porte des tables, il en prend un \textbf{dump de sécurité} dans \keshpath{avant-restauration/<horodatage>/} --- par \keshpath{kesh-dump.sh} lui-même : mêmes contrôles, mêmes fichiers --- et en affiche le chemin. \textbf{Si ce dump échoue} (disque plein, base illisible), il s'arrête \textbf{sans rien recharger} : la base est intacte. Si la base n'existe pas, ou existe sans aucune table (serveur neuf préparé par l'\emph{Initialisation manuelle de la base}, ou rechargement interrompu juste après la création de la base), il n'y a rien à protéger : il le dit et passe au rechargement ;
+    \item il recharge le dump, qui recrée la base ; s'il échoue, il affiche les deux gestes de reprise ci-dessous et la liste des dossiers d'\keshpath{avant-restauration/}, du plus ancien au plus récent.
+\end{enumerate}
+
+\textbf{Reprise après un échec ou une interruption de l'étape 6} (session SSH coupée, erreur du serveur) : Kesh est toujours arrêté et la base peut être à moitié rechargée. Deux gestes distincts :
+\begin{itemize}
+    \item \textbf{terminer la restauration} : relancer le script sur le \textbf{même} dossier ;
+    \item \textbf{revenir à l'état d'avant} : relancer le script sur le \textbf{plus ancien} dossier d'\keshpath{avant-restauration/} pris \textbf{depuis le début de cette restauration}, c'est-à-dire au \textbf{premier} passage. Le script ne le devine pas : il liste les dossiers, et c'est à vous de choisir. Chaque passage suivant en prend un nouveau, de la base à moitié rechargée ; les dossiers plus anciens viennent de restaurations antérieures. Le dossier du passage en cours n'est rappelé qu'à titre d'information. Si le premier passage n'en a pas pris (base absente ou vide), il n'y a pas d'état d'avant à retrouver.
+\end{itemize}
+
+\begin{lstlisting}[language=bash]
+ls -d /volume1/docker/kesh/avant-restauration/*/   # plus ancien en tête
+bash /volume1/docker/kesh/kesh-restore.sh \
+    /volume1/docker/kesh/avant-restauration/<horodatage>
+\end{lstlisting}
+
+\textbf{Base présente mais illisible} (le dump de sécurité échoue sur une erreur de la base : table endommagée, vue invalide) : le script ne la remplace pas sans copie, et n'a pas d'option pour passer outre. La seule issue est délibérée --- conservez d'abord ce qui peut l'être (copie du répertoire de données si la base est la vôtre), puis supprimez la base vous-même, par le compte Kesh, en remplaçant \texttt{<base>} par la valeur de \texttt{SAUVEGARDE\_BASE} et \keshcommand{frontend} par celle de \texttt{SAUVEGARDE\_RESEAU}, et relancez le rechargement, qui la recrée :
+
+\begin{lstlisting}[language=bash]
+docker run --rm --network frontend \
+    -v /volume1/docker/kesh/kesh-restore.cnf:/etc/kesh-restore.cnf:ro \
+    mariadb:10.11 mariadb --defaults-extra-file=/etc/kesh-restore.cnf \
+    -e 'DROP DATABASE <base>'
+\end{lstlisting}
+
+Les dossiers d'\keshpath{avant-restauration/} contiennent des secrets et ne sont pas purgés : supprimez-les vous-même une fois la restauration vérifiée.
+
+\emph{Écraser le dossier original} restaure le dossier partagé \keshcommand{docker} \textbf{entier} : les autres projets Docker du NAS reviennent aussi à l'état du snapshot, et \keshpath{kesh-dump.cnf}, \keshpath{kesh-restore.cnf} à leur contenu d'alors (un mot de passe changé depuis donnerait \texttt{ERROR 1045}). D'où la recommandation de restaurer dans un nouveau dossier. Rechargez un dump pris par la même version de Kesh ou par une plus ancienne : la version suivante applique ses migrations au démarrage, mais un dump d'une version \textbf{plus récente} porte des migrations que le binaire ne connaît pas, et le démarrage est refusé (protection contre le retour arrière, \S\ref{sec:mise-a-jour}).
+
+\subsubsection{Stratégie 3-2-1 sur DSM}
+
+Combiner les outils pour atteindre la règle \textbf{3-2-1} (3 copies des données, sur 2 supports différents, dont 1 offsite) :
+
+\begin{itemize}
+    \item \textbf{Copie 1 (primaire)} : volume Btrfs DSM avec Snapshot Replication actif --- dossier du compose et dump de la base (recovery rapide erreurs récentes).
+    \item \textbf{Copie 2 (locale, support différent)} : Hyper Backup vers HDD USB externe attaché au NAS, rotation Smart Recycle 30 jours + 12 mois.
+    \item \textbf{Copie 3 (offsite)} : Hyper Backup vers cloud (Synology C2 Backup pour le confort, ou S3/Backblaze B2 pour le coût optimal), chiffré client-side.
+    \item \textbf{Archivage long terme (OLICo 10 ans)} : 1 dump annuel par year exporté manuellement sur média WORM (CD-R ou DVD-R inscriptible une fois) ou archivage tape LTO si volume.
+\end{itemize}
+
+Les copies 2 et 3 ont le périmètre de la copie 1. Après restauration du dossier du compose par Hyper Backup, la base se recharge par la même procédure : arrêt de \keshcommand{kesh-api} --- ou, si son conteneur n'existe pas encore, sa création sans démarrage, étape 4 ---, \keshpath{kesh-restore.sh}, redémarrage (\S\ref{sec:backup-dsm-recovery}, \emph{Recovery depuis Snapshot}). Sur un NAS ou un serveur MariaDB neuf, recréez d'abord le compte Kesh et le compte de sauvegarde (ci-dessus) ; le rechargement recrée la base.
+
+\begin{keshwarning}
+\textbf{Test de restauration annuel obligatoire} (cf. \S\ref{sec:test-restauration}, OLICo Art. 10 al. 1) : applicable aux backups DSM aussi. Inclure dans le procès-verbal annuel la mention explicite de la méthode utilisée (Hyper Backup, Snapshot Replication) et le temps de recovery mesuré (RTO). Le critère dépend de ce qui a précédé la sauvegarde : avec un export de souveraineté pris juste avant le dump, c'est le critère principal (\S\ref{sec:test-restauration}) ; pour un dump ou un instantané DSM pris sans export préalable, aucun critère chiffré n'est possible, le test annuel se fait sur un \keshcommand{.keshbackup}, et la sauvegarde DSM s'éprouve à part, par sa restauration (\emph{Recovery depuis Snapshot}) et le démarrage de l'application, ce que le procès-verbal note.
+\end{keshwarning}
+
+\fussy
+\subsection{Export/import d'installation via l'interface Kesh}\label{sec:backup-ui-keshbackup}
+
+Depuis la version v0.2, Kesh permet d'\textbf{exporter et de réimporter l'intégralité d'une installation} directement depuis l'interface web d'administration, sans accès SSH ni ligne de commande. L'export produit un fichier unique \keshcommand{.keshbackup} (conteneur compressé) contenant \textbf{toutes les données d'installation} : la société de l'installation, ses utilisateurs, et les données système --- et, \textbf{depuis la 0.15.0}, les \textbf{pièces} du répertoire des documents que la base référence (documents fournisseur importés, PDF figés des factures émises), voir \emph{Ce que la sauvegarde emporte} ci-dessous (issue \#503). Cette fonction est \textbf{réservée au rôle Administrateur} et \textbf{inaccessible via une clé API (PAT)} — les opérations d'infrastructure ne transitent jamais par une intégration externe. La \textbf{sauvegarde de sécurité pré-import} fait exception à l'absence de SSH : la rapatrier pour la restaurer demande un accès SSH (voir plus bas).
+
+\begin{keshnote}
+À ne pas confondre avec l'\textbf{export global per-société} (menu \textbf{Administration → Export global}, fichier CSV/ZIP) qui n'extrait que les \emph{données comptables} de la société pour transmission à un tiers. L'export/import \keshcommand{.keshbackup} décrit ici porte sur l'\textbf{installation complète} (société, utilisateurs, comptes et données système), pour la migration ou la restauration.
+\end{keshnote}
+
+\subsubsection{Exporter (sauvegarde complète)}
+
+Menu \textbf{Administration → Sauvegarde complète} (\keshpath{/admin/backup}) → bouton \textbf{« Exporter toute l'installation »}. Le navigateur télécharge un fichier \keshcommand{kesh-installation-AAAA-MM-JJ.keshbackup}. L'export ne modifie aucune donnée comptable ni aucun réglage : il ajoute seulement, une fois le fichier produit, une entrée au journal d'audit (\keshcommand{admin.full\_export}) --- entrée que le fichier, pris avant elle, ne contient donc pas.
+
+Kesh lit toutes les tables dans \textbf{un seul instantané} de la base, pris au début de l'export : ce qui est saisi, modifié ou supprimé pendant qu'il se prépare n'y figure pas, et une saisie concurrente ne peut plus y laisser une ligne sans son en-tête --- une transaction sans son import, une ligne de facture sans sa facture. L'export ne bloque aucune saisie. La sauvegarde de sécurité prise avant un import (plus bas) est lue de la même façon. Les \textbf{pièces}, elles, sont lues dans le dossier des documents \textbf{après} l'instantané, et non dedans : comme Kesh nomme chaque pièce par l'empreinte de son contenu et ne la réécrit jamais, la pièce lue est bien celle que la ligne désigne ; une pièce déposée après l'instantané n'a pas sa ligne dans le fichier, et n'y entre pas. Une base qui porte \emph{déjà} de telles lignes, pour avoir restauré une sauvegarde incohérente d'une version antérieure, les garde, et l'export les reproduit.
+
+\begin{keshwarning}
+\textbf{Avant la 0.13.3}, un export pris pendant une saisie pouvait porter de telles lignes, et la restauration les recréait telles quelles. Une sauvegarde de cette époque que l'on compte garder se \textbf{refait}.
+\end{keshwarning}
+
+L'instantané ne vaut que pour les tables \textbf{InnoDB}, le moteur transactionnel de MariaDB ; une table d'un autre moteur y échappe, \textbf{sans que l'export le signale}. Sur l'image MariaDB de \keshpath{docker-compose.yml}, toutes les tables de Kesh sont InnoDB. Une table, \keshcommand{contact\_persons}, est toutefois créée sans moteur explicite et prend le moteur par défaut du serveur (une seconde, \keshcommand{contacts}, l'est aussi, mais les clés étrangères InnoDB qui la visent l'obligent à être InnoDB). Sur une base fournie par ailleurs (\keshpath{docker-compose.prod.yml} --- paquet MariaDB de Synology, serveur ou base gérée), le vérifier une fois, par le client MariaDB, en \textbf{nommant} la base de Kesh (\keshcommand{kesh} par défaut, la valeur de \keshcommand{MARIADB\_DATABASE}) :
+
+\Needspace{6\baselineskip}
+\begin{lstlisting}
+SELECT COUNT(*) FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA = 'kesh';
+SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
+  WHERE TABLE_SCHEMA = 'kesh' AND (ENGINE IS NULL OR ENGINE <> 'InnoDB');
+\end{lstlisting}
+
+La première requête doit rendre \textbf{au moins 40} : sinon la base nommée n'est pas celle de Kesh, et la seconde ne prouverait rien. La seconde ne doit rendre \textbf{aucune ligne}, ou seulement \keshcommand{\_sqlx\_migrations} --- le registre des migrations, qui n'est pas sauvegardé : son moteur est sans effet sur l'instantané. Si \keshcommand{contact\_persons} est listée, après un dump (\keshpath{kesh-dump.sh}) :
+
+\Needspace{4\baselineskip}
+\begin{lstlisting}
+ALTER TABLE contact_persons ENGINE=InnoDB;
+SHOW CREATE TABLE contact_persons;
+\end{lstlisting}
+
+Hors InnoDB, MariaDB n'enregistre pas les clés étrangères d'une table : si la sortie de \keshcommand{SHOW CREATE TABLE} ne porte pas les deux lignes \keshcommand{CONSTRAINT fk\_contact\_persons\_company} et \keshcommand{fk\_contact\_persons\_contact}, les recréer :
+
+\begin{lstlisting}
+ALTER TABLE contact_persons
+  ADD CONSTRAINT fk_contact_persons_company FOREIGN KEY (company_id)
+    REFERENCES companies(id) ON DELETE CASCADE,
+  ADD CONSTRAINT fk_contact_persons_contact FOREIGN KEY (contact_id)
+    REFERENCES contacts(id) ON DELETE CASCADE;
+\end{lstlisting}
+
+Cet ajout est refusé s'il reste dans \keshcommand{contact\_persons} des lignes \textbf{orphelines} --- une personne de contact dont la société ou le contact a été supprimé : hors InnoDB, le \keshcommand{ON DELETE CASCADE} n'a jamais joué. Les supprimer, ou les rattacher, puis relancer l'\keshcommand{ALTER TABLE}.
+
+Et régler \keshcommand{default\_storage\_engine=InnoDB} dans la configuration du serveur, pour les tables à venir.
+
+L'\textbf{export global} (CSV, \textbf{Administration → Export global}) ne bénéficie \textbf{pas encore} de cette garantie : il lit ses tables l'une après l'autre (issue \#465).
+
+\begin{keshwarning}
+Le fichier \keshcommand{.keshbackup} est un \textbf{secret} : il contient les \textbf{condensés (hash) des mots de passe} de tous les utilisateurs, les \textbf{condensés des clés API (PAT)}, depuis la 0.16.0 les \textbf{condensés des clés du serveur MCP} et les \textbf{envois du serveur MCP} --- des données de vos livres qu'un agent a demandées, \textbf{en clair}, en attente ou validées, y compris une version que vous avez \textbf{modifiée} (\S\ref{sec:mcp-envois}) ---, ainsi que les \textbf{empreintes} des jetons de session (depuis la 0.17.4). Une sauvegarde, une base ou un dump \textbf{antérieurs} à la 0.17.4 portent encore les jetons \textbf{en clair}, et le manuel des versions jusqu'à la 0.17.2 annonçait à tort un hachage : traitez-les comme le secret qu'ils sont. Le fichier n'est \textbf{pas chiffré} par défaut. Conservez-le et transmettez-le comme une donnée hautement sensible — chiffrez-le pour tout transit hors de votre infrastructure contrôlée (par ex. \keshcommand{gpg} ou \keshcommand{age}).
+\end{keshwarning}
+
+\paragraph{Ce que la sauvegarde emporte (format 2, depuis la 0.15.0)}
+
+Le fichier porte, à côté des données, les \textbf{pièces} que la base référence : chaque document fournisseur importé (qu'il soit à traiter, rattaché à une facture ou écarté) et chaque PDF figé de facture émise, sous \keshpath{files/<empreinte>.<extension>}, avec son empreinte SHA-256 et sa taille au manifeste. Une pièce n'est emportée que si elle est \textbf{présente et intacte} ; sinon, la sauvegarde \textbf{se fait quand même} et la liste au manifeste (\keshcommand{filesNotIncluded}) avec sa raison --- \keshcommand{missing} (absente du dossier des documents), \keshcommand{altered} (contenu qui n'a plus l'empreinte enregistrée), \keshcommand{unreadable} (illisible : droits, erreur disque) ou \keshcommand{mismatch} (ligne de la base incohérente, nom qui n'a pas la forme attendue) ; le journal du serveur la nomme (\keshcommand{docker compose logs kesh-api}), et l'entrée d'audit \keshcommand{admin.full\_export} compte les pièces emportées (\keshcommand{file\_count}, \keshcommand{files\_bytes}) et non emportées (\keshcommand{files\_not\_included}).
+
+Depuis la 0.16.0, le fichier porte aussi les \textbf{clés du serveur MCP} (leurs condensés, portées et politique de validation) et les \textbf{réglages du serveur MCP}, \textbf{activation comprise} (\S\ref{sec:mcp-activer}) : ils sont restaurés tels qu'ils étaient au moment de la sauvegarde. Une restauration rétablit donc aussi l'\textbf{état des clés} à ce moment-là : une clé \textbf{révoquée depuis} la sauvegarde redevient active (\S\ref{sec:mcp-cles}), et une clé créée depuis disparaît --- après une restauration, revoyez les clés du serveur MCP et révoquez de nouveau celles qui doivent l'être. Il porte enfin les \textbf{envois du serveur MCP} (\S\ref{sec:mcp-envois}), contenu compris --- celui d'un envoi en attente ou validé, y compris une version \textbf{modifiée} avant l'envoi ; le contenu d'un envoi échu n'est effacé qu'au dépôt suivant de la société, si bien qu'une sauvegarde prise entre-temps le porte encore. Une restauration les rétablit \textbf{avec les clés dont ils dépendent} : une clé révoquée depuis la sauvegarde, redevenue active, peut de nouveau relire ses envois validés dont l'échéance --- une date fixée au dépôt --- n'est pas passée. Il porte de même les \textbf{prompts du serveur MCP} et \textbf{tout leur historique} --- les versions à valider et refusées comprises, leurs origines (standard, administrateur, agent) et leurs décisions ---, restaurés tels quels : une restauration ne réinstalle pas les prompts standard. Un prompt standard que vous n'avez pas personnalisé reprend le texte de la version installée \textbf{au démarrage suivant}.
+
+\textbf{Ce qui reste hors du fichier} :
+\begin{itemize}
+    \item les fichiers du dossier des documents que \textbf{la base ne référence pas} (par exemple le PDF orphelin de deux rendus concurrents d'une même facture) ;
+    \item les documents \textbf{en attente} dans le dossier de dépôt (\keshcommand{KESH\_INBOX\_DIR}, \keshpath{./inbox}) --- pas encore importés, ou déplacés dans \keshpath{failed/} : aucune ligne ne les référence ;
+    \item la configuration \keshpath{.env} (secrets, adresses, réglages d'environnement), qui se sauvegarde avec le répertoire du compose ;
+    \item le \textbf{réglage et l'état de la sauvegarde automatique} (activation, intervalle, nombre de sauvegardes conservées, résultat de la dernière), propres à l'installation : une restauration garde ceux de l'installation qui la reçoit.
+\end{itemize}
+
+\textbf{Volume.} Le fichier pèse à peu près la base \textbf{plus} le dossier des documents (les pièces, déjà compressées, y sont stockées telles quelles). Kesh ne l'assemble plus en mémoire : au-delà de \keshcommand{KESH\_ADMIN\_EXPORT\_INMEM\_MB}, il déborde dans un fichier temporaire \textbf{anonyme} du dossier de sauvegarde (\keshcommand{KESH\_ADMIN\_BACKUP\_DIR}, \keshpath{./backup} avec les compose fournis), qui disparaît à la fin du téléchargement, même après un arrêt brutal. Ce dossier doit donc être inscriptible et avoir la place d'une sauvegarde --- l'export le crée s'il manque. Le plafond d'import \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB} passe à \textbf{2048~Mio} par défaut ; une sauvegarde plus grosse ne se réimporterait pas sans relever ce plafond (et la taille admise par le proxy inverse, \S\ref{sec:reverse-proxy}) : l'écran d'export le dit après le téléchargement (« Ce fichier dépasse la taille d'import autorisée (N Mio) ») --- un client HTTP le lit dans l'en-tête \keshcommand{X-Kesh-Backup-Exceeds-Import-Limit} ---, pour qu'on ne le découvre pas le jour de la panne. De même, l'écran annonce les pièces référencées que le fichier \textbf{n'a pas pu emporter} (« Pièces référencées que le fichier n'a pas pu inclure : N ») : chacune sera introuvable après une restauration, et le journal du serveur la nomme. Une archive de plus de 4~Gio n'a pas été mesurée.
+
+\textbf{Compatibilité.} Une sauvegarde ne se réimporte que dans une version de Kesh \textbf{qui porte les mêmes tables} qu'elle : l'import compare, dans les deux sens, la liste des tables de la sauvegarde à la sienne, et refuse la moindre différence avec le message \emph{« Fichier de sauvegarde invalide ou corrompu »} (code \keshcommand{INVALID\_BACKUP\_STRUCTURE}) ; le journal du serveur en donne le motif (« table \ldots{} absente du manifeste »). La 0.16.0 ajoute cinq tables, les clés, les réglages, les envois, les prompts et les versions des prompts du serveur MCP : elle \textbf{refuse} donc les sauvegardes de la 0.15.0 et des versions antérieures, quel que soit leur format. La 0.17.0 n'ajoute aucune table : une sauvegarde de la 0.16.x --- la candidate \texttt{0.16.1-rc1} comprise --- s'importe dans la 0.17.0. Dans l'autre sens, une sauvegarde de la 0.17.0 exige au moins la 0.17.0 (sa migration relève la version minimale, \S\ref{sec:maj-0-17-0}) : une 0.16.x la refuse (ci-dessous). La 0.17.5 n'ajoute aucune table : une sauvegarde de la 0.17.4 s'importe dans la 0.17.5, et y reçoit les numéros internes des factures fournisseur ; l'inverse est refusé, une 0.17.4 ne connaissant pas les colonnes de la 0.17.5 (\S\ref{sec:maj-0-17-5}). La 0.17.6 n'ajoute aucune table : une sauvegarde de la 0.17.5 s'importe dans la 0.17.6, ses comptes y devenant des comptes bancaires ; une sauvegarde de la 0.17.6 exige au moins la 0.17.6 (sa migration relève la version minimale, \S\ref{sec:maj-0-17-6}) : une 0.17.5 la refuse. La 0.19.0 (le multi-devises) ajoute une table, celle des cours de change retenus par la société, mais une sauvegarde écrite \textbf{avant} lui --- celle d'une 0.17.6, par exemple --- \textbf{se réimporte} quand même~: la société restaurée est mono-devise, sans aucun cours retenu~; les valeurs publiées par l'AFC, données de l'installation, ne sont jamais dans une sauvegarde et se récupèrent seules (\S\ref{sec:acces-sortant-cours}). L'inverse est refusé : une 0.18.0 refuse une sauvegarde de la 0.19.0, qui porte cette table, avec le même message (\S\ref{sec:maj-0-19-0}). La 0.20.0 n'ajoute aucune table, mais l'import compare aussi les \textbf{colonnes} de chaque table : une colonne de la sauvegarde inconnue de la version qui l'importe, ou une colonne obligatoire absente de la sauvegarde, fait refuser l'import ; ce refus porte \textbf{son propre code}, \keshcommand{IMPORT\_SCHEMA\_MISMATCH}, et l'écran de restauration le dit « \emph{Schéma du backup incompatible avec cette version de Kesh (table \ldots).} », en nommant la table. Une sauvegarde de la 0.19.1 s'importe dans la 0.20.0, ses lignes de facture et d'avoir devenant des lignes chiffrées ; l'inverse est refusé (\S\ref{sec:maj-0-20-0}). La 0.23.0 n'ajoute aucune table : une sauvegarde de la 0.22.0 s'y importe, ses comptes sans compte miroir ; dans l'autre sens, la 0.22.0 refuse une sauvegarde de la 0.23.0, dont elle ne connaît pas la colonne neuve (\texttt{IMPORT\_SCHEMA\_MISMATCH}, \S\ref{sec:maj-0-23-0}). Une sauvegarde plus ancienne se restaure avec \textbf{la version qui l'a produite}, dont le manuel se trouve dans le dépôt de Kesh, au tag de cette version ; ensuite, on met à jour. La 0.15.0 importait les sauvegardes des deux formats ; une sauvegarde de la 0.15.0 ne s'importe \textbf{pas} dans une 0.14.x : celle-ci la refuse avec le même message devant une sauvegarde pourtant saine --- parce que son dossier \keshpath{files/} n'est pas vide quand elle porte au moins une pièce, ou parce que son numéro de format est 2 quand elle n'en porte aucune.
+
+\begin{keshwarning}
+Après la mise à jour vers la 0.16.0, prenez sans attendre une \textbf{sauvegarde complète} : les sauvegardes précédentes, automatiques comprises, ne s'y importent plus.
+\end{keshwarning}
+
+\subsubsection{Importer (restaurer la même installation)}
+
+Menu \textbf{Administration → Restaurer / Importer} (\keshpath{/admin/restore}) → sélection du fichier \keshcommand{.keshbackup} → bouton \textbf{« Importer et remplacer l'installation »} → \textbf{confirmation forte} dans une fenêtre modale.
+
+\textbf{Cette fonction sert à restaurer \emph{votre} installation} --- la remettre dans un état antérieur, ou la déplacer telle quelle vers un autre serveur. Ce n'est \textbf{pas} un outil pour verser les données d'une \emph{autre} installation dans la vôtre~: c'est techniquement possible, et les conséquences sur le journal d'audit sont décrites plus bas (section \emph{Conformité OLICo}).
+
+\begin{keshwarning}
+\textbf{Opération destructrice et irréversible.} L'import \textbf{remplace l'intégralité des données} de l'installation actuelle par celles du fichier. À la fin, votre session est \textbf{invalidée}, comme celles de tous les utilisateurs, qui ne peuvent plus être renouvelées (détail plus bas) : après avoir lu le bilan de l'import, cliquez « Se reconnecter » et reconnectez-vous avec les \textbf{identifiants tels qu'ils étaient au moment de la sauvegarde} --- tout compte créé, renommé ou dont le mot de passe a changé \emph{depuis} cette sauvegarde revient à son état d'alors, et les comptes créés depuis n'existent plus. Avant toute suppression, Kesh crée \textbf{automatiquement une sauvegarde de l'état courant} côté serveur, en filet de sécurité --- dans le dossier de sauvegarde \keshcommand{KESH\_ADMIN\_BACKUP\_DIR}, défaut \keshpath{/data/backup}, monté sur \keshpath{./backup} par les compose fournis (voir \emph{La sauvegarde de sécurité pré-import} ci-dessous).
+\end{keshwarning}
+
+\paragraph{Les numéros internes et la restauration.} Le numéro interne d'une facture fournisseur (manuel utilisateur, \emph{Le numéro interne}, depuis la 0.17.5) ne revient que dans \textbf{trois cas}, les seuls :
+\begin{itemize}
+    \item \textbf{Une restauration} ramène les compteurs à la date de la sauvegarde : un numéro attribué après elle peut être réattribué à une autre facture. Vérifiez le numéro écrit sur le papier depuis lors.
+    \item \textbf{Une sauvegarde de la 0.17.4} n'a ni numéros ni compteurs : l'import les renumérote par date, comme la mise à jour. Un retour à la 0.17.4 suivi d'une nouvelle mise à jour peut donc décaler les numéros si des factures de date antérieure ont été saisies entre-temps ; le format réglé, que cette sauvegarde ne porte pas, revient au défaut.
+    \item \textbf{Une réinitialisation des données} fait repartir les numéros de 1 ; le classement papier reste à la charge de qui l'ordonne.
+\end{itemize}
+
+L'import \textbf{refuse} le fichier et préserve l'installation si :
+\begin{itemize}
+    \item le fichier est \textbf{corrompu} ou n'est pas un \keshcommand{.keshbackup} valide (contrôle d'intégrité SHA-256) ;
+    \item le \textbf{schéma} de la sauvegarde est incompatible avec la version de Kesh installée ;
+    \item la sauvegarde \textbf{exige une version minimale de Kesh supérieure} à celle de l'installation cible (protection anti-downgrade : ce seuil n'est relevé que par les migrations qui changent le schéma de façon incompatible, ou lorsqu'une version antérieure lirait mal, ou ne lirait plus, les données écrites par la nouvelle) — mettez à jour Kesh avant de réimporter ;
+    \item la \textbf{sauvegarde de sécurité} ne peut pas être prise ni écrite --- dossier de sauvegarde non inscriptible ou disque plein, ou base de données momentanément inaccessible : le message le dit, \textbf{aucune sauvegarde n'est créée et rien n'est supprimé} ; les journaux du serveur (\keshcommand{docker compose logs kesh-api}) indiquent la cause ;
+    \item (format 2) une \textbf{pièce} du fichier n'a pas l'empreinte ou la taille déclarées, n'est référencée par aucune ligne de même empreinte, ou une pièce que la base référence n'est ni dans le fichier ni déclarée manquante : la sauvegarde est altérée ou incomplète ;
+    \item (format 2) la \textbf{structure} du fichier n'est pas celle qu'écrit Kesh : une entrée de l'archive que le manifeste n'annonce pas (fichier ajouté à la main, sous-dossier), une pièce dont la taille déclarée (\keshcommand{byteSize}) dépasse le plafond d'import \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB}, une pièce plus grande que la taille qu'elle déclare, ou une pièce dont le nom n'est pas \keshpath{<empreinte>.<extension>} ;
+    \item un manifeste de \textbf{format 1} déclare des pièces : aucune version de Kesh n'en écrit, le fichier a été modifié ;
+    \item une \textbf{entrée est trop grande} pour être lue : le manifeste au-delà de \textbf{64~Mio}, ou les tables au-delà de \textbf{1~Gio} de données \textbf{au total} (toutes tables cumulées). Ces bornes protègent la mémoire du serveur ; elles sont très au-dessus des volumes réels (la base d'une installation pèse quelques dizaines de Mio), mais une installation qui les dépasserait s'exporterait sans avertissement et ne se réimporterait pas ;
+    \item les pièces \textbf{ne peuvent pas être écrites} dans le dossier des documents (dossier non inscriptible, disque plein) : la sauvegarde de sécurité existe alors, et \textbf{la base n'a pas été remplacée} --- les pièces s'écrivent \emph{avant} les données. Celles déjà écrites restent : nommées par leur contenu, elles sont inoffensives.
+\end{itemize}
+
+Les refus de \textbf{structure} et de \textbf{taille} arrivent avant toute écriture, sous le message \emph{« Fichier de sauvegarde invalide ou corrompu »} (\keshcommand{INVALID\_BACKUP\_STRUCTURE}) ; le journal du serveur en donne le motif exact. Deux \textbf{limites} sont assumées :
+\begin{itemize}
+    \item \textbf{Pièces écrites avant un refus tardif.} Les pièces s'écrivent avant le remplacement des données. Si l'import est ensuite refusé --- collision de numéros de client, sauvegarde sans administrateur, échec de la réparation de l'installation ou de l'enregistrement final ---, la base reste celle d'avant, mais les pièces déjà écrites demeurent dans le dossier des documents sans qu'aucune ligne ne les référence. Elles sont inoffensives (nommées par leur contenu, jamais servies sans ligne) et ne sont pas nettoyées : elles occupent seulement de la place.
+    \item \textbf{Un import à la fois, et il peut être long.} L'import tient le verrou de l'installation pendant la sauvegarde de sécurité et l'écriture des pièces, soit plusieurs minutes pour une installation de plusieurs Gio. Un second import lancé pendant ce temps attend ; au-delà du délai d'attente de verrou de MariaDB (\keshcommand{innodb\_lock\_wait\_timeout}, 50~s par défaut), il échoue avec le message de la sauvegarde de sécurité impossible (« aucune sauvegarde n'a été créée et rien n'a été supprimé… ») --- inexact dans sa cause : rien n'a été touché, il suffit d'attendre la fin du premier import.
+\end{itemize}
+
+\paragraph{Les pièces à l'import}
+
+Avant de remplacer les données, l'import écrit chaque pièce du fichier dans le dossier des documents (\keshcommand{KESH\_DOCUMENTS\_DIR}) ; une pièce déjà présente et intacte est laissée, une pièce présente mais altérée est remplacée. L'import ne supprime \textbf{jamais} un fichier du dossier des documents. Il compte ensuite, dans la base restaurée, les pièces \textbf{restaurées} et les pièces \textbf{manquantes} --- référencées, mais absentes ou altérées dans le dossier des documents : l'entrée d'audit \keshcommand{admin.full\_import} les porte (\keshcommand{files\_restored}, \keshcommand{files\_missing}, avec \keshcommand{source\_format\_version}), et le journal du serveur nomme chaque pièce manquante. Une sauvegarde de \textbf{format 1} (0.14.x et avant) n'emporte aucune pièce, et seule une 0.15.x l'importe encore --- la 0.16.0 la refuse (paragraphe \emph{Compatibilité}) : restaurée par une 0.15.x sur la même installation, elle retrouve les pièces restées dans le dossier des documents (aucune ne manque) ; restaurée sur une autre machine, ses pièces manquent et chacune est introuvable (refus \texttt{410} : « Le document n'a pas été restauré. » pour un document fournisseur, « Le PDF émis de cette facture est introuvable… » pour un PDF figé) jusqu'à ce que le dossier des documents d'origine soit recopié (\S\ref{sec:pdf-factures-sauvegarde}).
+
+L'import va au bout même si le navigateur, ou le proxy inverse, abandonne l'attente : la restauration n'est jamais interrompue au milieu. Le fichier envoyé est d'abord reçu dans un temporaire \textbf{anonyme} du dossier de sauvegarde, qui disparaît à la fin de l'import. \textbf{Espace disque} : aucun seuil n'est contrôlé avant l'import ; au plus fort, l'envoi reçu, la sauvegarde de sécurité (base \textbf{et} pièces de l'installation actuelle) et les pièces écrites coexistent --- \textbf{jusqu'à environ trois fois} la taille du fichier quand le dossier de sauvegarde et celui des documents partagent le volume (le cas des compose fournis), moins sur une machine neuve, dont la sauvegarde de sécurité ne porte aucune pièce.
+
+\paragraph{Ce que dit l'écran à la fin de l'import (depuis la 0.15.0)}
+
+Un import réussi n'est plus suivi d'une déconnexion immédiate : l'écran annonce « \emph{Import réussi : l'installation est celle de la sauvegarde} », le nombre de \textbf{pièces justificatives restaurées} et, s'il en manque, un avertissement « \emph{Pièces référencées introuvables après la restauration : N} » --- elles restent introuvables (refus \texttt{410}) tant que le dossier des documents ne les porte pas. Prenez le temps de lire, puis cliquez \textbf{« Se reconnecter »} : la session est déjà invalidée, et l'écran de connexion attend les identifiants \textbf{de la sauvegarde}. Laissé ouvert, ou quitté, l'écran mène à la connexion --- au bout de la durée d'inactivité réglée (\S\ref{sec:duree-inactivite} ; soixante minutes si l'écran ne la connaît pas encore) dans le premier cas, aussitôt dans le second. Les sessions de tous les utilisateurs ne peuvent plus être renouvelées~: chacune prend fin à sa prochaine activité, au plus tard à l'échéance de son jeton d'accès ; la vôtre, par \emph{Se reconnecter}. La durée d'inactivité réglée n'est pas restaurée~: celle de l'installation reste en vigueur.
+
+L'écran attend la réponse jusqu'à \textbf{une heure} (l'export aussi : il ne reçoit le fichier qu'une fois l'archive assemblée), sans jamais renvoyer la demande. Si la réponse ne revient pas --- délai dépassé, connexion coupée, ou proxy inverse qui abandonne l'attente (\texttt{502}, \texttt{504}) ---, l'écran affiche « \emph{La réponse du serveur n'est pas arrivée : l'import a pu aboutir. Reconnectez-vous pour vérifier l'état de l'installation.} » et propose \textbf{« Se reconnecter »} ; le bouton d'import est alors désactivé. \textbf{Ne relancez pas l'import} avant d'avoir vérifié : le serveur va au bout de la restauration même quand l'écran a cessé d'attendre ; l'entrée \keshcommand{admin.full\_import} du journal d'audit et le journal du serveur disent s'il a abouti. Pour réessayer une fois l'échec établi, rechargez la page. (Le message apparaît aussi quand la requête n'est jamais partie --- serveur injoignable, envoi coupé par le proxy --- : il reste prudent, et la vérification lève le doute.)
+
+\paragraph{La sauvegarde de sécurité pré-import}
+
+Elle est écrite dans le dossier \keshpath{backup/} du répertoire du compose (\keshpath{/volume1/docker/kesh/backup} sur Synology), sous un nom qui commence par \keshcommand{kesh-pre-import-} (suivi de l'horodatage) et finit par \keshcommand{.keshbackup} : elle \textbf{survit} au conteneur, à sa recréation et à la mise à jour de l'image. Le fichier est créé en mode \texttt{0600}, propriétaire \texttt{root} (le conteneur tourne en \texttt{root}) ; sur Synology, les ACL du dossier partagé peuvent s'ajouter à ces droits --- limite non mesurée. C'est un \textbf{secret} (mêmes contenus qu'un export). Il s'en ajoute une à chaque import, de la taille de l'installation --- la base \textbf{plus} les pièces du dossier des documents depuis la 0.15.0 : leur \textbf{purge} est à votre charge, et leur volume se surveille. Un fichier \keshcommand{….keshbackup.partial} est une écriture interrompue, \textbf{pas} une sauvegarde : il peut être supprimé ; depuis la 0.15.0, l'import suivant supprime de lui-même les \keshcommand{kesh-pre-import-….keshbackup.partial} qui n'ont plus été modifiés depuis dix minutes.
+
+\textbf{Restaurer depuis elle.} Depuis la 0.15.0, la voie normale est l'écran : \emph{Administration → Sauvegarde complète}, liste \emph{Sauvegardes sur le serveur}, bouton « Télécharger » sur la ligne \emph{Avant import} (\S\ref{sec:sauvegarde-automatique}) ; importez ensuite le fichier téléchargé, puis \textbf{supprimez} la copie téléchargée --- c'est un secret. \textbf{En secours}, si l'écran n'est pas joignable : l'import se fait par le navigateur, et ni File Station, ni un partage SMB, ni un \keshcommand{scp} sans \keshcommand{sudo} ne lisent un fichier \texttt{root} en \texttt{0600}. Rapatriez-la donc en SSH vers un dossier partagé, depuis le répertoire du compose :
+\begin{lstlisting}[language=bash]
+sudo cp backup/kesh-pre-import-<...>.keshbackup /volume1/<partage>/
+sudo chown <utilisateur> /volume1/<partage>/kesh-pre-import-<...>.keshbackup
+\end{lstlisting}
+puis importez la copie par l'écran (ci-dessus), et \textbf{supprimez-la} ensuite : c'est un secret, et l'original reste dans \keshpath{backup/}.
+
+\paragraph{Exercices clôturés dans le désordre}
+
+Une sauvegarde produite par une version antérieure à la v0.13.0 peut porter un exercice \textbf{ouvert suivi d'un exercice clôturé} --- état que Kesh ne laisse plus se former, les exercices se clôturant désormais dans l'ordre. L'import l'\textbf{accepte} tel quel~: il restaure votre installation, il ne la corrige pas. Après l'import, l'écran \emph{Exercices comptables} affiche un \textbf{bandeau d'avertissement}, et \textbf{rien ne s'enregistre} dans l'exercice ouvert concerné --- ni saisie, ni règlement, ni dévalidation, ni modification, ni suppression~: le bilan étant cumulatif, toute écriture y changerait le bilan de l'exercice clôturé qui le suit. La réparation est celle que le bandeau indique, \textbf{dans cet ordre}~:
+
+\begin{enumerate}
+    \item clôturer l'exercice ouvert \textbf{le plus ancien} si ses comptes sont arrêtés (geste ouvert au Comptable), puis les exercices ouverts suivants, du plus ancien au plus récent~;
+    \item sinon, rouvrir les exercices clôturés postérieurs (administrateur, motif obligatoire), \textbf{en commençant par le plus récent}~: rouvrir d'abord l'exercice clôturé le plus proche est refusé tant qu'un exercice plus récent est clôturé.
+\end{enumerate}
+
+Kesh ne détecte pas cet état au démarrage et ne le répare pas d'office~: la réparation est une décision comptable. Le manuel utilisateur la détaille (section \emph{Exercices dans le désordre}).
+
+\paragraph{Reprises de données rejouées à l'import}
+
+Certaines mises à jour de Kesh ne font pas qu'ajouter des colonnes : elles \textbf{renseignent rétroactivement} des données existantes — par exemple les \textbf{rôles des comptes} du plan comptable (créances clients, TVA due, résultat de l'exercice…), ou le \textbf{compte de produit} des lignes de facture déjà validées.
+
+Une sauvegarde produite \textbf{avant} l'une de ces mises à jour ne contient évidemment pas ces données. Or Kesh sait que la reprise a déjà tourné sur l'installation courante, et ne la relancerait donc pas : sans précaution, importer une telle sauvegarde ferait \textbf{disparaître ces données définitivement et sans aucun message}.
+
+Jusqu'à la 0.15.0, Kesh rejouait donc ces reprises à la fin de chaque import, dans la même opération que la restauration. \textbf{De la 0.16.0 à la 0.17.4, aucune de ces reprises n'a plus été rejouée} : une sauvegarde assez ancienne pour en avoir besoin ne porte pas les tables du serveur MCP, et l'import la refuse (paragraphe \emph{Compatibilité} ci-dessus). C'est vrai aussi de la dernière d'entre elles, le \textbf{lettrage des pièces} (version 0.13) : une sauvegarde d'avant la 0.13 retrouvait à l'import le lettrage de ses factures soldées, de ses factures fournisseurs payées et des achats contre-passés ; elle n'est plus importable, et une sauvegarde qui l'est porte déjà ce lettrage. Les paires de \textbf{contre-passation libres} (écritures manuelles, rapprochements, règlements annulés) n'ont jamais été rejouées : un délettrage à la main y est un choix. \textbf{Depuis la 0.17.5, une reprise est de nouveau rejouée} : la \textbf{numérotation interne des factures fournisseur}, pour une sauvegarde de la 0.17.4, qui n'a pas ces numéros ; une sauvegarde de la 0.17.5 garde les siens, et la reprise y est sautée. Le détail de l'entrée d'audit \keshcommand{admin.full\_import} porte toujours la liste des reprises, avec leur issue et leur nombre de lignes.
+
+Deux opérations tournent en revanche \textbf{à chaque import}, dans la même opération que la restauration (soit tout réussit, soit rien n'est modifié), et restent sans effet sur une sauvegarde saine :
+
+\begin{itemize}
+    \item \textbf{Les numéros de client} : leur forme normalisée, qui sert à reconnaître deux numéros ne différant que par leur graphie, est recalculée ; une sauvegarde où deux clients actifs reviendraient au même numéro, ou dont une forme normalisée serait trop longue, est refusée, avec la liste des cas en cause.
+    \item \textbf{Une sauvegarde d'une installation touchée par \#528} --- elle date d'une 0.12.x, et n'est donc plus importable depuis la 0.16.0 : la réparation tourne toujours, sans effet sur une installation saine --- est réparée de la même façon qu'au démarrage (\S\ref{sec:reparation-installation}) --- sauf la suppression des sociétés provisoires en trop, faite au démarrage suivant ---, \textbf{dans la même opération} que l'import (tout ou rien), sous une entrée \emph{Réparation de l'installation} signée comme l'import. \textbf{Celui qui importe} est déconnecté ; les \textbf{autres sessions ouvertes} (autres navigateurs, autres utilisateurs) gardent l'ancienne société jusqu'à l'expiration de leur jeton d'accès (au plus \texttt{KESH\_JWT\_EXPIRY\_MINUTES} plus une minute) et voient d'ici là des écrans en erreur ou vides : qu'elles se reconnectent. \textbf{Limite} : une sauvegarde \textbf{sans société} (exportée pendant la configuration, après une réinitialisation d'une version antérieure) importée sur une installation déjà configurée laisse ses utilisateurs sans société, et rien ne les rattache ensuite --- importez une autre sauvegarde.
+\end{itemize}
+
+\begin{keshwarning}
+Si vous avez restauré une sauvegarde \textbf{avant} la version qui a introduit ce rejeu, il manque peut-être à votre installation les données qu'une reprise aurait renseignées. \textbf{Réimporter cette même sauvegarde n'est plus possible} depuis la 0.16.0 : elle ne porte pas les mêmes tables. \textbf{Seule reste la correction à la main} de ce qui manque : les \textbf{rôles} depuis le plan comptable, le \textbf{compte de produit} d'une ligne depuis la facture concernée.
+
+Il n'existe pas de commande qui rejouerait les reprises : depuis la 0.16.0, aucun chemin ne les rejoue.
+\end{keshwarning}
+
+\paragraph{Variables d'environnement}
+
+\begin{itemize}
+    \item \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB} — taille maximale d'un fichier \keshcommand{.keshbackup} importé, en Mio (défaut \textbf{2048} depuis la 0.15.0, 512 avant ; bornes [1, 10240]). La relever exige de relever aussi la taille admise par le proxy inverse (\S\ref{sec:reverse-proxy}).
+    \item \keshcommand{KESH\_ADMIN\_EXPORT\_INMEM\_MB} — plafond en mémoire de l'export ; au-delà, l'archive déborde dans un fichier temporaire anonyme du dossier de sauvegarde, puis est téléchargée (défaut \textbf{50}, bornes [1, 2048]).
+    \item \sloppy\keshcommand{KESH\_ADMIN\_BACKUP\_DIR} — dossier de la sauvegarde de sécurité pré-import, des sauvegardes automatiques (sous-dossier \keshpath{auto/}, depuis la 0.15.0, \S\ref{sec:sauvegarde-automatique}), des sauvegardes avant mise à jour (sous-dossier \keshpath{pre-upgrade/}, depuis la 0.17.4, \S\ref{sec:sauvegarde-avant-maj}) et des temporaires de l'export et de l'import (défaut \keshpath{/data/backup}, y compris quand la variable est vide, monté sur \keshpath{./backup} par les compose fournis ; créé en \texttt{0700} s'il n'existe pas). Une autre valeur doit être un chemin \textbf{monté}, sans quoi la sauvegarde retourne dans le conteneur ; hors Docker, un dossier inscriptible.
+\end{itemize}
+
+\subsubsection{La sauvegarde automatique}\label{sec:sauvegarde-automatique}
+
+Depuis la 0.15.0, Kesh écrit \textbf{lui-même}, à intervalle régulier, une sauvegarde d'installation complète --- la base \textbf{et} les pièces, au format 2 décrit ci-dessus --- dans le sous-dossier \keshpath{auto/} du dossier de sauvegarde (\keshpath{./backup/auto} avec les compose fournis, \keshpath{/volume1/docker/kesh/backup/auto} sur Synology). Elle se règle et se surveille dans \textbf{Administration → Sauvegarde complète}, section \emph{Sauvegarde automatique}, réservée à l'administrateur (les clés d'API n'y ont pas accès).
+
+\paragraph{Activée par défaut.} À la mise à jour vers la 0.15.0, la sauvegarde automatique est \textbf{activée}, \textbf{chaque jour}, \textbf{7 sauvegardes conservées}. Kesh la contrôle toutes les 5 minutes, la première fois 5 minutes après son démarrage : la première sauvegarde s'écrit donc peu après la mise à jour. Le réglage ne se fait que par l'écran (aucune variable de \keshpath{.env}) ; il \textbf{appartient à l'installation}, comme le \keshpath{.env} : il ne voyage pas dans le fichier \keshcommand{.keshbackup}, et un import ne le modifie pas.
+
+\paragraph{Fréquence et rétention.} La fréquence se choisit parmi \emph{Toutes les 6 heures}, \emph{Toutes les 12 heures}, \emph{Chaque jour} et \emph{Chaque semaine} ; le \emph{Nombre de sauvegardes conservées} va de 1 à 60. Après chaque sauvegarde \textbf{réussie}, les plus anciennes au-delà de ce nombre sont supprimées --- seulement les fichiers réguliers de \keshpath{auto/} dont le nom est exactement celui d'une sauvegarde automatique (\keshcommand{kesh-auto-AAAAMMJJTHHMMSSmmmZ.keshbackup}, heure UTC à la milliseconde) : jamais une sauvegarde pré-import, jamais un fichier déposé à la main, jamais un lien. Un échec ne supprime \textbf{rien}. Une sauvegarde qui échoue est retentée au bout d'une heure.
+
+\paragraph{Statut « incomplète » et dernière sauvegarde complète.} Une pièce référencée par la base mais absente, altérée ou illisible n'empêche pas la sauvegarde : elle est écrite, avec le statut \textbf{incomplète} et le nombre de pièces non incluses (le journal du serveur les nomme). La \textbf{dernière sauvegarde complète} --- la plus récente sans pièce manquante --- n'est \textbf{jamais} supprimée par la rétention, et compte en plus du nombre conservé : si le dossier des documents est démonté (une mise à jour du NAS, un montage perdu), une suite de sauvegardes incomplètes ne fait pas disparaître la dernière qui portait toutes les pièces. L'écran l'affiche quand elle diffère de la dernière réussite, et la marque « (introuvable sur le serveur) » si son fichier a été supprimé ou déplacé à la main.
+
+\paragraph{Ce que l'écran montre.} La dernière réussite (date et taille), la dernière sauvegarde complète si elle diffère, la dernière tentative et son statut (« Jamais tentée » avant la première), et la prochaine prévue. Un \textbf{échec} s'affiche en encart d'erreur avec sa cause ; « incomplète » en avertissement. Le bouton \textbf{« Sauvegarder maintenant »} lance une sauvegarde aussitôt, sans attendre la prochaine ; si une autre sauvegarde, un export ou un import est en cours, l'écran répond « Une sauvegarde ou une restauration est déjà en cours » --- réessayez dans quelques instants. Une modification du réglage \textbf{non enregistrée} est conservée par « Sauvegarder maintenant » ; si un autre administrateur a enregistré le réglage entre-temps, « Enregistrer » le signale et propose « Recharger », au lieu d'écraser le sien. Si la réponse du serveur ne parvient pas (délai dépassé, connexion coupée, proxy inverse qui abandonne l'attente : 502, 504), l'écran dit que la sauvegarde a peut-être été écrite, ou s'écrit encore ; si le serveur rend une erreur interne (5xx, 503 compris), l'écran en affiche le message. Dans ces deux cas, il relit l'état et la liste --- mais une sauvegarde encore en cours y montre la date de la tentative avec le statut de la \emph{précédente}, et son fichier n'est pas encore dans la liste : l'issue se lit en rechargeant la page une fois l'écriture finie.
+
+\paragraph{Le bandeau de l'application.} Pour un administrateur, et seulement quand la sauvegarde automatique est \textbf{activée}, un bandeau s'affiche sous l'en-tête de toutes les pages, avec un lien vers \emph{Administration → Sauvegarde complète} : « La dernière sauvegarde automatique a échoué. », ou « Aucune sauvegarde automatique réussie depuis le … » quand la dernière réussite date d'au moins \textbf{deux intervalles} --- c'est ainsi qu'une sauvegarde qui \emph{cesse de tourner} sans échouer (Kesh arrêté, tâche bloquée) se voit. Si la dernière réussite est datée \emph{après} l'heure du serveur, le bandeau dit à la place « La dernière sauvegarde automatique réussie est datée du …, après l'heure du serveur : son horloge a reculé. » (voir \emph{Horloge du serveur déréglée}, ci-dessous). Le statut « incomplète » ne l'allume \textbf{pas} : il se lit au panneau et au journal (sinon une installation dont des pièces manquent durablement l'afficherait à vie). Une sauvegarde jamais tentée ne l'allume pas non plus. Le bandeau se relit toutes les 30 minutes et après chaque action du panneau ; une lecture qui échoue \textbf{garde} le dernier état lu --- le bandeau ne s'éteint pas sur une lecture manquée.
+
+\paragraph{Espace disque requis.} Avant d'écrire, Kesh mesure l'espace libre du disque de \keshpath{auto/} et le compare à \textbf{1,2 fois} la plus grande de deux tailles --- la dernière sauvegarde réussie, et le total des fichiers du dossier des documents ---, \textbf{plus 256 Mio}. Le seuil \textbf{ne mesure pas la base} : il ne la compte qu'à travers la dernière sauvegarde réussie, qui la contient, quand celle-ci est plus grande que les documents. Sinon --- en particulier avant la première sauvegarde réussie ---, la base n'y est couverte que par la marge, soit un cinquième de la taille des documents plus 256 Mio : si la base dépasse cette marge, le disque peut se remplir pendant l'écriture (le cas décrit plus bas : fichier partiel supprimé, sauvegardes existantes gardées). En dessous du seuil, il n'écrit rien : le panneau annonce que la dernière sauvegarde automatique « a été refusée : l'espace disque est insuffisant », et le journal porte les deux nombres. Comme la rétention ne tourne qu'après une sauvegarde réussie, \textbf{baisser le nombre conservé ne libère rien} dans ce cas : libérez de la place sur le disque du dossier de sauvegarde, par exemple en supprimant d'anciennes sauvegardes de \keshpath{./backup/auto}, puis cliquez « Sauvegarder maintenant ». Si le disque ou le quota du dossier partagé se remplit \emph{pendant} l'écriture (un autre programme l'a rempli après la mesure), le panneau l'annonce en ces termes (« le disque ou le quota du dossier de sauvegarde s'est rempli pendant l'écriture ») ; le fichier partiel est supprimé, les sauvegardes existantes restent. Sur un NAS, la base partage souvent le volume du dossier de sauvegarde : sans la mesurer, ce seuil évite aussi, en refusant d'écrire, de remplir le volume qu'elle partage.
+
+\paragraph{Volume.} Chaque sauvegarde pèse à peu près la base \textbf{plus} le dossier des documents. Le dossier \keshpath{auto/} en garde le nombre conservé, plus la dernière complète, plus une en cours d'écriture ; le dossier de sauvegarde y ajoute une sauvegarde par import, jamais purgée (\S\ref{sec:backup-ui-keshbackup}). Le fichier en cours d'écriture porte le suffixe \keshcommand{.keshbackup.partial} ; un tel fichier laissé par un arrêt brutal ou par un arrêt qui a dépassé son délai de 8 secondes (\S\ref{sec:mise-a-jour}) est supprimé \textbf{au démarrage suivant} de Kesh, et, s'il en reste un, par la sauvegarde automatique suivante dès qu'il n'a plus été modifié depuis dix minutes.
+
+\paragraph{Ce que la sauvegarde vérifie.} Après l'écriture (fichier en \texttt{0600}, dossier \keshpath{auto/} créé en \texttt{0700}), Kesh relit l'archive : l'annuaire du ZIP et le manifeste. Une archive illisible est supprimée et compte en échec. Cette relecture \textbf{ne vérifie pas} chaque entrée (ce serait relire toute l'archive) : une archive abîmée au-delà de son annuaire peut passer pour bonne. Le test de restauration périodique reste la seule preuve (\S\ref{sec:restauration-machine-neuve}).
+
+\paragraph{Les sauvegardes du serveur.} La liste \emph{Sauvegardes sur le serveur} montre les sauvegardes automatiques et les sauvegardes pré-import, avec leur type, leur taille et leur date, et un bouton \textbf{« Télécharger »} --- c'est désormais la voie normale pour récupérer une sauvegarde du serveur, y compris la sauvegarde de sécurité pré-import (\S\ref{sec:backup-ui-keshbackup}). Aucun autre fichier du dossier n'est listé ni servi. Si le dossier \keshpath{auto/} est illisible (remplacé par un fichier, droits modifiés), la liste montre encore les sauvegardes pré-import ; la sauvegarde automatique suivante échoue, et le panneau comme le bandeau le disent. Chaque téléchargement est inscrit au journal d'audit. Une ligne plus grosse que la taille d'import (\keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB}) porte la mention \textbf{« trop grande pour être restaurée par l'écran (limite N Mio, soit …) »}, la seconde valeur étant la même limite dans l'unité décimale des tailles de la liste (par exemple « limite 2048 Mio, soit 2,1 Go ») : pour la restaurer, relevez \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB}, et avec lui la taille admise par le proxy inverse (\S\ref{sec:reverse-proxy}). La comparaison ne compte pas l'enveloppe de l'envoi (quelques centaines d'octets) : une archive à quelques octets du plafond peut être refusée sans mention. Rien ne se supprime depuis l'écran.
+
+\paragraph{Horloge du serveur déréglée.} Si l'horloge part \textbf{dans le futur} puis est corrigée, une sauvegarde nommée d'après cette date passe pour la plus récente et survit à la rétention (qui trie par nom) : inoffensif pour les données, coûteux en disque --- supprimez-la à la main. Si l'horloge revient \textbf{en arrière} (une date enregistrée se trouve dans le futur), Kesh repart aussitôt, et le bandeau dit, jusqu'à la réussite suivante, que la dernière sauvegarde automatique réussie est datée du …, « après l'heure du serveur : son horloge a reculé » ; un fichier \keshcommand{.keshbackup.partial} daté de dix minutes ou plus dans le futur est tenu pour abandonné et supprimé.
+
+\paragraph{Une seule instance de Kesh par base.} Le verrou qui empêche deux sauvegardes simultanées est tenu \textbf{en mémoire} : rien ne protège deux processus Kesh branchés sur la même base l'un de l'autre (deux sauvegardes peuvent s'écrire en même temps, et un import de l'un ne bloque pas la sauvegarde de l'autre). Kesh se déploie à une instance par base, comme les compose fournis le font.
+
+\paragraph{Ce qu'elle ne remplace pas.} Les sauvegardes automatiques sont sur le \textbf{même disque} que Kesh : un disque perdu les emporte avec l'installation. \textbf{Copiez-les ailleurs} --- sur Synology, la sauvegarde du répertoire du compose emporte déjà \keshpath{./backup} (\S\ref{sec:backup-dsm}). Ce sont des \textbf{secrets}, comme tout fichier \keshcommand{.keshbackup}. Elles ne contiennent pas le \keshpath{.env}, et la sauvegarde ne tourne que si Kesh tourne.
+
+\paragraph{Journal d'audit.} « Réglage de la sauvegarde automatique modifié » (\keshcommand{admin.backup\_schedule\_updated}, avant et après), « Sauvegarde lancée manuellement » (\keshcommand{admin.backup\_run}, statut et fichier) et « Sauvegarde du serveur téléchargée » (\keshcommand{admin.backup\_downloaded}, nom et taille). Une sauvegarde automatique réussie n'est pas inscrite (ce serait une entrée par jour) : son état se lit au panneau.
+
+\subsubsection{La sauvegarde avant mise à jour}\label{sec:sauvegarde-avant-maj}
+
+Depuis la 0.17.4, au démarrage d'une version qui doit \textbf{migrer la base}, Kesh écrit d'abord, avant toute migration, une sauvegarde d'installation complète --- la base \textbf{et} les pièces, au format 2 --- dans le sous-dossier \keshpath{pre-upgrade/} du dossier de sauvegarde (\keshpath{./backup/pre-upgrade} avec les compose fournis, \keshpath{/volume1/docker/kesh/backup/pre-upgrade} sur Synology), sous le nom \keshcommand{kesh-pre-upgrade-AAAAMMJJTHHMMSSmmmZ-<de>-to-<vers>.keshbackup} : l'heure UTC à la milliseconde, la version de départ et la version d'arrivée. Le journal du serveur (\keshcommand{docker compose logs kesh-api}) annonce l'écriture, puis donne le \textbf{chemin} du fichier écrit. Elle se restaure dans la \textbf{version de départ} (une 0.15.0 ou plus récente) : elle porte exactement les tables de celle-ci. Elle emporte \textbf{toutes} les tables de la base dont le nom ne commence pas par \texttt{\_} : une table ou une vue ajoutée \textbf{à la main} dans la base de Kesh y entre, et la version de départ la refuse alors à l'import (« présente dans le manifeste mais hors inventaire applicatif ») --- dans ce cas, le retour passe par le vidage de sécurité (\S\ref{sec:revenir-version-precedente}).
+
+Il n'y a \textbf{pas} de sauvegarde quand aucune migration n'est à appliquer --- la plupart des redémarrages, et toute version sans migration ---, ni sur une installation neuve. Pendant l'écriture, le serveur ne répond pas : le conteneur s'affiche « unhealthy » un moment, sans être redémarré. Avant d'écrire, Kesh mesure l'espace libre comme la sauvegarde automatique (\S\ref{sec:sauvegarde-automatique}, \emph{Espace disque requis}), avec la plus grande sauvegarde de \keshpath{auto/} et de \keshpath{pre-upgrade/}.
+
+\paragraph{Si elle échoue, Kesh ne migre pas.} État des migrations illisible, dossier non créable, espace insuffisant, lecture de la base ou écriture en échec : le journal porte « \emph{FATAL : mise à jour refusée --- la sauvegarde avant mise à jour n'a pas pu être préparée (…)} », la cause entre parenthèses, et Kesh s'arrête \textbf{sans avoir appliqué aucune migration}. Corrigez la cause. Pour migrer quand même, \textbf{en connaissance de cause}, posez dans le \keshpath{.env} la version \textbf{exacte} du binaire, par exemple \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP=0.17.4} ; une autre valeur est ignorée, et le journal le dit. Les compose de la 0.17.4 la transmettent ; \textbf{un compose antérieur ne la transmet pas} : ajoutez sous \texttt{environment:} du service \texttt{kesh-api} la ligne \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP: \$\{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP:-\}}. Retirez la variable après la mise à jour. Un \textbf{état des migrations incohérent} (\keshcommand{\_kesh\_version} présente, \keshcommand{\_sqlx\_migrations} absente ou vide : restauration partielle, table vidée à la main) ne se contourne pas : le message s'arrête à « Corrigez la cause », et la variable n'y change rien --- restaurez la base depuis une sauvegarde. Après un refus ou une migration en échec, le conteneur (\texttt{restart: unless-stopped}) redémarre en boucle et réessaie à chaque tour : arrêtez-le (\keshcommand{docker compose stop kesh-api}) le temps de corriger.
+
+\paragraph{Kesh n'en supprime aucune.} Chaque tentative écrit son fichier. Retirez les anciennes à la main une fois la mise à jour \textbf{réussie et éprouvée} --- tant qu'elle n'a pas réussi, n'en supprimez aucune. Un fichier \keshcommand{.keshbackup.partial} laissé par un arrêt brutal n'est pas une sauvegarde : il peut être supprimé. C'est un \textbf{secret}, sur le même disque que Kesh : \textbf{copiez-la ailleurs}, comme les autres sauvegardes du serveur. Pour revenir à la version de départ avec elle, voir \S\ref{sec:revenir-version-precedente}.
+
+\subsubsection{Restaurer sur une nouvelle machine}\label{sec:restauration-machine-neuve}
+
+Le cas de la panne, du disque perdu ou du changement de serveur : remettre l'installation debout, \textbf{comptabilité et pièces}, à partir du dernier \keshcommand{.keshbackup} --- sans SSH, sans configurer de société, sans charger la démonstration. Il faut deux choses : le fichier \keshcommand{.keshbackup}, et une \textbf{copie de l'ancien} \keshpath{.env}, que le fichier ne contient pas (l'écran de sauvegarde le rappelle par un avis permanent). Une sauvegarde de format 2 emporte les pièces ; quelle version de Kesh peut l'importer, le paragraphe \emph{Compatibilité} de \S\ref{sec:backup-ui-keshbackup} le dit. Une sauvegarde de format 1 (0.14.x et avant) ne s'importe plus dans la 0.16.0 (paragraphe \emph{Compatibilité}, \S\ref{sec:backup-ui-keshbackup}).
+
+\begin{enumerate}
+    \item \textbf{Installer Kesh} sur la nouvelle machine (sections \emph{Installation} et \emph{Configuration}, \S\ref{sec:configuration}), dans une version qui porte \textbf{les mêmes tables} que la sauvegarde (paragraphe \emph{Compatibilité} de \S\ref{sec:backup-ui-keshbackup}) --- l'import refuse toute autre sauvegarde. Recréer le \keshpath{.env} depuis \keshpath{.env.example} et la copie conservée de l'ancien :
+    \begin{itemize}
+        \item \keshcommand{KESH\_JWT\_SECRET} peut être \textbf{neuf} : seules les sessions de connexion en dépendent, et l'import les remplace de toute façon ;
+        \item les mots de passe de la base (\keshcommand{MARIADB\_PASSWORD}, \keshcommand{DATABASE\_URL}) sont ceux de la \textbf{nouvelle} base, vide : la sauvegarde ne contient pas la base elle-même, mais ses données ;
+        \item la messagerie (\keshcommand{KESH\_SMTP\_*}) et les dossiers (\keshcommand{KESH\_DOCUMENTS\_DIR}, \keshcommand{KESH\_INBOX\_DIR}, \keshcommand{KESH\_ADMIN\_BACKUP\_DIR}) se reprennent de l'ancien \keshpath{.env} ; le dossier des documents doit être \textbf{monté} et inscriptible ;
+        \item \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB} seulement si le fichier dépasse \textbf{2048~Mio} (l'écran d'export l'a signalé : « Ce fichier dépasse la taille d'import autorisée ») ;
+        \item ne \textbf{pas} renseigner \keshcommand{KESH\_ADMIN\_USERNAME} / \keshcommand{KESH\_ADMIN\_PASSWORD} : l'écran \keshpath{/setup} crée un administrateur provisoire, que l'import remplace. (S'ils sont renseignés, il n'y a pas de \keshpath{/setup} : connectez-vous avec eux, l'assistant s'ouvre de même.)
+    \end{itemize}
+    Si un \textbf{proxy inverse} précède Kesh, le régler pour la taille et la durée de l'envoi --- bloc \texttt{location /api/v1/admin/} de \S\ref{sec:reverse-proxy}, taille égale au plafond d'import, délai d'une heure. Prévoir sur le disque environ \textbf{deux fois} la taille du fichier (le fichier reçu, puis les pièces écrites).
+    \item \textbf{\keshpath{/setup}} : ouvrir Kesh dans le navigateur, créer le compte administrateur demandé (nom et mot de passe quelconques : ils ne survivront pas à l'import).
+    \item \textbf{Restaurer une sauvegarde depuis l'assistant} : sur le premier écran de l'assistant (choix de la langue) --- et jusqu'au choix entre démonstration et production ---, cliquer le lien \textbf{« Restaurer une sauvegarde »}. La page de restauration s'ouvre : choisir le fichier \keshcommand{.keshbackup}, cliquer « Importer et remplacer l'installation », confirmer. Le lien n'apparaît qu'à un administrateur, et disparaît dès que l'on a choisi la démonstration ou la production : ces choix créent des données que l'import remplacerait. L'import peut durer plusieurs minutes ; ne fermez pas l'onglet. (Sur une installation déjà configurée, la même page est \textbf{Administration → Restaurer / Importer}, \S\ref{sec:backup-ui-keshbackup}.)
+    \item \textbf{Se reconnecter} : lire le bilan affiché --- pièces justificatives restaurées, et l'éventuel avertissement des \textbf{pièces manquantes} ---, cliquer « Se reconnecter », puis se connecter avec les identifiants \textbf{de la sauvegarde} (ceux de l'ancienne installation), et non avec le compte créé à l'étape~2, qui n'existe plus. L'application s'ouvre directement, sans l'assistant --- \textbf{si} la sauvegarde porte une société configurée et un administrateur ; une sauvegarde dont la société est encore \emph{provisoire} --- prise avant que les coordonnées de la société aient été saisies dans l'assistant de l'ancienne installation --- rouvre l'assistant, ce qui ne signale pas un échec de la restauration. Une sauvegarde de démonstration, ou prise après la saisie des coordonnées, s'ouvre directement.
+    \item \textbf{Vérifier} :
+    \begin{itemize}
+        \item une \textbf{écriture} récente au journal, et la liste des factures ;
+        \item un \textbf{document fournisseur} : \emph{Documents à traiter} ou la fiche d'une facture fournisseur, aperçu affiché ;
+        \item le \textbf{PDF d'une facture} émise : il se télécharge, identique à l'original ;
+        \item si l'écran a annoncé des \textbf{pièces manquantes}, le journal du serveur (\keshcommand{docker compose logs kesh-api}) les nomme : chacune reste introuvable (« Le document n'a pas été restauré. », ou refus du PDF figé) tant que le fichier n'est pas recopié dans le dossier des documents depuis une autre sauvegarde (\S\ref{sec:pdf-factures-sauvegarde}).
+    \end{itemize}
+\end{enumerate}
+
+\begin{keshnote}
+L'import pris depuis l'assistant crée lui aussi sa \textbf{sauvegarde de sécurité} (\keshpath{kesh-pre-import-…}) de l'installation qu'il remplace --- ici presque vide : elle peut être supprimée une fois la restauration vérifiée. Si l'écran affiche « \emph{La réponse du serveur n'est pas arrivée : l'import a pu aboutir} », ne relancez pas l'import : reconnectez-vous d'abord avec les identifiants de la sauvegarde et vérifiez les \textbf{données} (une écriture, une facture de l'ancienne installation) ou l'entrée \keshcommand{admin.full\_import} du journal d'audit --- des identifiants acceptés ne suffisent pas à conclure si le compte créé à l'étape~2 portait les mêmes.
+\end{keshnote}
+
+\subsubsection{Quelle méthode de sauvegarde choisir ?}
+
+Kesh propose quatre approches complémentaires de sauvegarde. Choisissez selon le besoin :
+
+\begin{tabularx}{\linewidth}{>{\bfseries}lXX}
+    \toprule
+    \keshtableheader{Méthode} & \keshtableheader{Périmètre} & \keshtableheader{Usage recommandé} \\
+    \midrule
+    Hyper Backup DSM & Dossier du compose (documents, logs, \keshpath{.env}, \keshpath{backup/}) + dump de la base par une tâche planifiée (cf. \ref{sec:backup-dsm}) & Sauvegarde \textbf{planifiée automatique} quotidienne en production (NAS Synology), avec rotation et offsite. \\
+    \keshcommand{mariadb-dump} CLI & Dump SQL d'une base (niveau base de données) & Sauvegarde \textbf{ponctuelle technique} ou scriptée, pour un opérateur disposant d'un accès SSH. \\
+    Export/import \keshcommand{.keshbackup} (UI) & Installation Kesh complète, portable (niveau applicatif), \textbf{pièces comprises} depuis la 0.15.0 (documents fournisseur, PDF figés) --- hors \keshpath{.env} et fichiers non référencés &\textbf{Migration entre instances} ou restauration \textbf{self-service sans SSH}, déclenchée par un administrateur depuis l'interface. \\
+    Sauvegarde automatique (Kesh, depuis la 0.15.0) & Le même fichier \keshcommand{.keshbackup} complet, écrit par Kesh lui-même dans \keshpath{./backup/auto}, avec rétention (\S\ref{sec:sauvegarde-automatique}) & Filet \textbf{quotidien sans aucune configuration}, surveillé par l'écran et le bandeau ; à \textbf{copier hors du disque} (sur Synology, avec le répertoire du compose, \S\ref{sec:backup-dsm}). \\
+    \bottomrule
+\end{tabularx}
+
+\begin{keshtip}
+Ces méthodes ne s'excluent pas : en production, conservez une sauvegarde système \textbf{automatique} (Hyper Backup avec sa tâche de dump, \S\ref{sec:backup-dsm}) comme filet quotidien hors du disque --- depuis la 0.15.0, elle emporte aussi les sauvegardes automatiques de Kesh, qui portent les pièces (\S\ref{sec:sauvegarde-automatique}) ---, et utilisez l'export \keshcommand{.keshbackup} pour les \textbf{migrations ponctuelles} (changement de serveur, duplication d'environnement) où la portabilité applicative et l'absence d'accès SSH priment.
+\end{keshtip}
+
