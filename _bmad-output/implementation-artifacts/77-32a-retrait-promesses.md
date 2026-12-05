@@ -197,3 +197,4 @@ Retrait seulement ; vérifié sur le PDF aplati du manuel utilisateur : le forma
 - 2026-12-05 : développement (Opus 5.5), statut `review`.
 
 - 2026-12-05 — **Revue de code P1 (Opus) 0/0/1/5**, corrigée par l'orchestrateur en un lot : M1 « the four official languages » retiré (A15, le romanche n'est pas servi) ; L1 « MariaDB 10.11+ » → « MariaDB 10.11 » (site et brochure ; seule version testée en CI) ; L2 « the current Swiss Payment Standards version » retiré (#1843 ouverte) ; L3 « ou » rétabli (brochure l.95) ; L4 gardé tel quel (encadré Association) ; L5 à faire à la clôture (verdict du gate idefix). Passe ciblée à suivre.
+- 2026-12-05 — **Passe ciblée (Haiku) 0/0/0/1** : « MariaDB 10.11 » (site, brochure) gardé court — seule version livrée et testée ; le README et le manuel d'administration donnent le plancher 10.7, sans contradiction. Grep de propagation des deux retraits (site, manuels, README) : vide. **Revue close.**
