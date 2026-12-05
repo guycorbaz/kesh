@@ -2991,6 +2991,16 @@ mod tests {
     /// information que l'export ne dirait pas déjà ailleurs.
     const COLONNES_HORS_EXPORT: &[(&str, &str, &str)] = &[
         (
+            "payment_batches",
+            "pain001_xml",
+            "fichier pain.001 gardé au premier téléchargement (Story 89-1, M-1) : un ordre de paiement, que le CSV ne doit jamais porter (décision de la fiche, B2-P2 MEDIUM-3) ; la date du premier téléchargement est exportée",
+        ),
+        (
+            "payment_batches",
+            "pain001_download_tracked",
+            "marque technique du suivi des téléchargements (Story 89-1, M-8) : son état se lit dans `pain001_first_downloaded_at` (exporté) ; hors CSV par décision de la fiche (B2-P2 MEDIUM-3)",
+        ),
+        (
             "fiscal_years",
             "supplier_invoice_next_number",
             "compteur du numéro interne (Story 33-1a) : un compteur technique, comme les autres (`exports/global.rs`), que les numéros exportés rendent lisible",
