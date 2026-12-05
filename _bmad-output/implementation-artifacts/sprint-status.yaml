@@ -1564,7 +1564,7 @@ development_status:
   epic-80: in-progress  # 2026-12-05 kickoff (recadrage baux et loyers)
   80-0-kickoff: done  # 2026-12-05 : fichier d'epic, bloc du registre
   80-1a-fiche-de-bail: ready-for-dev  # fiche de bail, serveur : schéma, règles, routes, audit, sauvegarde, export, guide de l'API, manuel d'administration, F18 aux chapitres existants (4 modules) ; migration ; refs #223
-  80-1b-fiche-de-bail-ecran: backlog  # fiche de bail, écran (liste, fiche, menu) et chapitre « Baux et loyers », recette visuelle, E2E ; dépend de 80-1a ; refs #223
+  80-1b-fiche-de-bail-ecran: ready-for-dev  # fiche de bail, écran (liste, fiche, menu) et chapitre « Baux et loyers », recette visuelle, E2E ; dépend de 80-1a ; refs #223
   80-2a-lot-du-mois-serveur: backlog  # brouillon de la facture de loyer (une par bail), garde d'unicité (bail, période), période sur la facture et dans la QR, validation en lot (pattern batch) ; migration ; refs #223
   80-2b-lot-du-mois-ecran: backlog  # écran du lot, aperçu, compte rendu, PDF du lot ; refs #223
   80-2c-prorata-entree-sortie: backlog  # prorata du loyer du mois d'entrée et du mois de sortie (décision de Guy du 2026-12-05 : « à ajouter rapidement ») ; refs #223
