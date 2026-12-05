@@ -1,6 +1,6 @@
 # Story 77-2 : chapitres « Bienvenue » et « Conseils d'utilisation au quotidien » en langage clair (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-05 (Sonnet 5.5), selon `bmad-create-story`, sur la branche `story/77-2-bienvenue-conseils`
 partie de `epic/77-documentation-langage-clair` à `980820ae2` (v0.24.1 reprise). **Aucune migration, aucun code de
@@ -173,15 +173,15 @@ Une règle propre à un autre chapitre se renvoie par `\ref`, elle ne se recopie
 
 ## Tasks / Subtasks
 
-- [ ] **Tâche 0 — Relevé** (AC 2, 3, 5) : relire P1 à P10 et A1 à A11 au code de la tête de branche ; lire les lignes E0 ;
+- [x] **Tâche 0 — Relevé** (AC 2, 3, 5) : relire P1 à P10 et A1 à A11 au code de la tête de branche ; lire les lignes E0 ;
       mesurer les deux chapitres (avant) ; grep des versions et des tiers (D6, D7) ; état de la 77-1c (D8) ;
       le menu après l'Epic 91, s'il est entré.
-- [ ] **Tâche 1 — « Bienvenue »** (AC 1, 2, 4, 5) : quatre sections (D3), `sec:bienvenue`.
-- [ ] **Tâche 2 — « Conseils »** (AC 1, 2, 5) : trois sections (D4), `sec:conseils-quotidien`.
-- [ ] **Tâche 3 — Note « chapitres réécrits »** (AC 6) : D5.
-- [ ] **Tâche 4 — Mesure et gate** (AC 1, 8) : `mesure` après, glossaire, structure, `textes_coherents`, `make user`.
-- [ ] **Tâche « manuel »** (AC 7) : la liste de règles ci-dessus, vérifiée au texte aplati du PDF.
-- [ ] **Tâche 5 — Écarts** : lister au Dev Agent Record les écarts hors périmètre des Dev Notes ; l'orchestrateur les
+- [x] **Tâche 1 — « Bienvenue »** (AC 1, 2, 4, 5) : quatre sections (D3), `sec:bienvenue`.
+- [x] **Tâche 2 — « Conseils »** (AC 1, 2, 5) : trois sections (D4), `sec:conseils-quotidien`.
+- [x] **Tâche 3 — Note « chapitres réécrits »** (AC 6) : D5.
+- [x] **Tâche 4 — Mesure et gate** (AC 1, 8) : `mesure` après, glossaire, structure, `textes_coherents`, `make user`.
+- [x] **Tâche « manuel »** (AC 7) : la liste de règles ci-dessus, vérifiée au texte aplati du PDF.
+- [x] **Tâche 5 — Écarts** : lister au Dev Agent Record les écarts hors périmètre des Dev Notes ; l'orchestrateur les
       ouvre en issues (après recherche des doublons), le développeur n'en ouvre aucune.
 
 ## Dev Notes
@@ -226,10 +226,144 @@ retirées ; une note en tête du manuel liste les chapitres déjà réécrits.
   « directive suisse », glossaire, encadré de version, greps mot pour mot, tableau R001 à R008), L1 à L9 (L9 : variante
   simple, la 77-2 répond à la Q4 de la 77-17).
 - 2026-12-05 : Validation P2 (Sonnet) 0/0/3/6 ; M1/M2 nés de P1 : variante simple (une règle, un endroit).
+- 2026-12-05 : développement (Opus 5.5) : deux chapitres réécrits, treize promesses retirées, R001 à R008, note des chapitres réécrits ; statut `review`.
 
 ## Dev Agent Record
 
-*(à remplir au développement : avant et après de P1 à P10, preuves de A1 à A11, mesures, grep négatifs.)*
+Développement le 2026-12-05 (Opus 5.5), `bmad-dev-story`, worktree `kesh-77-2`, branche à `335181a2e` au départ
+(`git pull --ff-only` : déjà à jour). Journaux : `kesh-gate-logs/e77/77-2/` (`mesure-avant.txt`, `mesure-apres.txt`,
+`greps-negatifs-avant.txt`, `greps-negatifs-apres.txt`, `pdf-regles.txt`, `make-user.log`, `make-admin.log`,
+`gate-*.log`).
+
+#### Étape 0 — relevé au code de la tête de branche
+
+- **D8** : la 77-1c est `drafted` (`sprint-status.yaml` l. 1484), hors de la branche : `langage-clair.py` joué à la
+  main, sorties au journal ; aucune liste fermée de CI touchée.
+- **D6** : `grep -nE '0\.[0-9]+\.[0-9]+|v0\.'` sur les deux fichiers, avant comme après : vide (code 1). L'annexe
+  `sec:evolutions-par-version` n'est pas touchée.
+- **D7** : aucun nom de tiers écrit. Le menu porte trois entrées au nom de prestataires (`+layout.svelte` l. 157-159) :
+  le chapitre ne les nomme pas. Le lien des versions s'écrit en clair (`\keshpath`), pas `\keshWebsite`.
+- **Menu (P9, AC 5)** : `frontend/src/routes/(app)/+layout.svelte` l. 99-230 ; *Utilisateurs* est sous
+  *Administration*, `adminOnly` (l. 190) ; l'Epic 91 n'a pas changé ce menu à la tête de branche. Libellés lus au
+  catalogue fr-CH : *Accueil* l. 121, *Factures* l. 124 (le fallback du layout dit « Facturer », le catalogue fait
+  foi), *Échéancier* l. 127, *Rappels* l. 128, *Quotidien*/*Mensuel*/*Administration* l. 131-133, *Exercices
+  comptables* l. 135, *Nouvel exercice* l. 1135, *Clôturer* l. 1143, *Préparer la clôture* l. 1160, *Export global*
+  l. 2483, *Sauvegarde complète* l. 2485, *Lancer l'export* l. 2759, *Restaurer / Importer* l. 2737 (bouton
+  « Importer et remplacer l'installation » l. 2741), *Importer des relevés* l. 3609, *Écritures* l. 3611,
+  *Réconciliation* l. 3612, *Rapports* l. 3614, *Utilisateurs* l. 3615, *Comptable*/*Consultation* l. 4914-4915.
+- **Ctrl+S (P9)** : `+layout.svelte` l. 53-56 ne fait que lancer `kesh:save` ; l'exemple devient \keshkey{Échap}.
+- **Encadrés** : `kesh-style.sty` définit Note, Astuce, Attention et Danger (l. 267-345) ; le manuel utilisateur
+  n'emploie pas `keshdanger` (seul le manuel d'administration, `depannage.tex` l. 98, `installation.tex` l. 76) :
+  la convention garde « trois encadrés ».
+
+| # | Preuve relue (fichier, ligne) | Avant | Après (grep négatif, deux fichiers) |
+|---|---|---|---|
+| P1 | rapports listés : `rapports-comptables.tex` (sous-sections l. 40-482) | U1 l. 6 | `tous les rapports légaux` : vide |
+| P2 | `messages.ftl` l. 1705, 1716 ; `matching.rs` l. 13-16 ; acceptation : `POST /api/v1/reconciliation/accept` (`lib.rs` l. 1111), bouton *Accepter* (`messages.ftl` l. 1789) ; aucun `auto_accept` au code | U1 l. 6 | `réconcilier automatiquement` : vide |
+| P3 | `users.company_id` (migration `20260419000002` l. 7) ; une société ne se crée qu'à l'amorçage (`auth/bootstrap.rs` l. 602-1031, aucune route) ; `isolation-des-donnees-par-societe.tex` l. 4-17 | U1 l. 10 | `fiduciaire` : vide |
+| P4 | bandeaux `+layout.svelte` l. 392-400 ; `BackupScheduleBanner` réservé à l'administrateur (son en-tête, l. 1-10) | U24 l. 8 | `Vérifier les notifications` : vide |
+| P5 | `exercices-comptables.tex` l. 67-72 (verrou, rapports consultables) ; `fiscal_years.rs` l. 506-516 | U24 l. 29 | `définitifs` : vide |
+| P6 | `exports-de-souverainete.tex` l. 23 (art. 958f CO) ; `comptes-bancaires.tex` l. 106 | U24 l. 31 | `Archivage légal` : vide |
+| P7 | aucune source | U24 l. 6, 12, 20, 27 | `min)` et `jours)` : vides |
+| P8 | `tokio::spawn` hors tests : `arret.rs`, `main.rs` (serveur), `provider_download.rs` l. 770 (tâche d'import lancée par l'utilisateur), `auto_backup.rs` l. 833 ; aucun envoi | U1 l. 14 | `contrôle et rappelle` : vide |
+| P9 | voir ci-dessus | U1 l. 20-21 | `Paramètres} → \emph{Utilisateurs` : vide ; `Ctrl+S` : vide |
+| P10 | `annexes.tex` l. 4 (`sec:glossaire-comptable`) | U1 l. 10 | `est nécessaire` : vide |
+| P11 | `messages.ftl` : `grep -ic "rapports d'analyse\|rapport d'analyse"` = 0 | U24 l. 23 | `rapports d'analyse` : vide |
+| P12 | comme P2 | U24 l. 15 | `propositions auto` : vide |
+| P13 | `messages.ftl` : `grep -ic pointage` = 0 ; absent du glossaire | U24 l. 22 | `Pointage` : vide |
+
+Aucune promesse de plus trouvée à l'étape 0 (D1).
+
+| # | Preuve relue |
+|---|---|
+| A1 | `crates/kesh-core/src/accounting/balance.rs` l. 219 (`EntryUnbalanced`), `errors.rs` l. 64-66 |
+| A2 | `crates/kesh-qrbill/src/lib.rs` l. 1 (« Swiss QR Bill SIX 2.2 ») ; texte : « QR-facture conforme à la directive suisse » |
+| A3 | `crates/kesh-import/src/lib.rs` l. 32-33 (`camt053`, `csv`) |
+| A4 | `messages.ftl` l. 1511 ; `import-bancaire.tex` l. 255 (`sec:releve-manuel`) |
+| A5 | rôles nommés seulement dans R005 : clôture dans `comptable_routes` (`lib.rs` l. 969 ; commentaire l. 549-551), réouverture admin (`lib.rs` l. 553, `fiscal_years.rs` l. 11) |
+| A6 | voir P3 |
+| A7 | `CLAUDE.md` § Priorités des défauts ; texte gardé en substance (R001) |
+| A8 | client : `matching.rs` `reference_score` l. 231-255 (inclusion → 1.0, préfixe commun ≥ 4 → 0.5, l. 252) ; fournisseur : l. 86-100 (égalité l. 96), l. 110 (minimum six), l. 108-125 (normalisation : blancs retirés, majuscules) |
+| A9 | menu et libellés ci-dessus ; `sec:preparer-cloture` (`exercices-comptables.tex` l. 24) |
+| A10 | `exercices-comptables.tex` l. 70, 81 ; `messages.ftl` l. 1145 |
+| A11 | `administration/sauvegarde-et-restauration.tex` l. 126-128 (`sec:test-restauration`), l. 807 ; renvoi par le titre *Sauvegarde et restauration* |
+
+#### Règles écrites (une fois chacune)
+
+R001 *Votre responsabilité* ; R002 à R006 *Ce que fait Kesh* (c) ; R007 *Bien saisir* ; R008 *La fin d'exercice*.
+Preuves : celles du tableau de la fiche, relues ci-dessus (R004 : les envois d'e-mail ne partent que de routes,
+`invoice_email.rs` l. 631, 904, 1483, `email_test.rs` l. 287, `auth.rs` l. 1203).
+
+```
+$ cd docs/manual/fr/chapitres/utilisateur && cat bienvenue-dans-kesh.tex conseils-d-utilisation-au-quotidien.tex | grep -o '% R00[1-8]' | sort | uniq -c
+      1 % R001
+      1 % R002
+      1 % R003
+      1 % R004
+      1 % R005
+      1 % R006
+      1 % R007
+      1 % R008
+```
+
+#### Mesures (`python3 -I scripts/langage-clair.py`)
+
+| Chapitre | Avant (`--lignes`) | Après (`--label`) |
+|---|---|---|
+| *Bienvenue* | 15 phrases, 2 au-dessus de 25 mots (54 et 42), 1 terme à éviter (« QR Bill »), 4 erreurs de structure, 0 marqueur | 52 phrases, 0 au-dessus du seuil (plus longue 25), 0 terme à éviter, 4 sous-sections, 0 erreur, **6 marqueurs** |
+| *Conseils* | 20 phrases, 0 au-dessus du seuil, 0 terme à éviter, 6 erreurs de structure (4 `\paragraph`, 2 sans partie), 0 marqueur | 46 phrases, 0 au-dessus du seuil (plus longue 25), 0 terme à éviter, 3 sous-sections, 0 erreur, **2 marqueurs** |
+
+Aucun paragraphe de plus de cinq phrases, avant ni après.
+
+#### Note « chapitres réécrits » (D5) et PDF
+
+Posée dans *Lire ce manuel*, texte de F11 mot pour mot, trois chapitres. `make user` et `make admin` verts (code 0,
+3 passes stables) ; `grep -n 'undefined\|Undefined\|multiply' fr/user-manual.log` : vide. Texte aplati du PDF
+(`pdftotext … | tr '\n' ' ' | tr -s ' '`) : « Déjà réécrits : • Bienvenue dans Kesh (§1) ; • Facturation (§11) ;
+• Conseils d'utilisation au quotidien (§24). Les autres chapitres gardent leur rédaction ancienne. Ce manuel
+accompagne Kesh 0.24.1. » Chacune des huit règles s'y trouve une fois (`pdf-regles.txt`) ; `??` : 0. PDF remis à
+l'état de la branche (`git checkout -- '*.pdf'`) avant chaque commit.
+
+#### Gate
+
+Gate ciblé vert, gate complet à l'orchestrateur. Ont tourné, `CARGO_BUILD_JOBS=2`, sous `mem-guard.sh` :
+
+- `cargo fmt --all -- --check` : vert (`gate-fmt.log`) ;
+- `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'`, premier passage : 43/44, **G18
+  `une_installation_une_societe` rouge** sur « plusieurs sociétés » (R002, motif `plusieurs (?:sociétés|companies)`
+  de `MULTI_SOCIETE`, `textes_coherents.rs` l. 1545) ; R002 reformulée (« Chaque société demande sa propre
+  installation »), commit `1d5cdf9c7` ; second passage : **44/44 verts** (`gate-textes-coherents-2.log`) ;
+- `cargo clippy --workspace --all-targets -- -D warnings` : vert (`gate-clippy.log`) ;
+- `make user` (deux fois, la seconde après la reformulation) et `make admin` : verts, aucune référence indéfinie.
+
+Pas d'E2E (décision de Guy pour les stories de documentation de l'Epic 77). Recette visuelle : sans objet, aucun
+contrôle visible ne change. `git status --porcelain` ne nomme aucun `.pdf` avant chaque commit. Mesures, `uniq -c` et
+greps négatifs rejoués après la reformulation : inchangés.
+
+#### Écarts à la fiche
+
+- Étiquette de plus, `sec:ce-que-fait-kesh`, sur la première section de *Bienvenue* : les renvois de *Conseils*
+  vers R004, R005 et R006 en ont besoin.
+- *Conseils* : la balance mensuelle (A8) passe de *Bien saisir* à la routine du mois, pour qu'elle ne s'écrive
+  qu'une fois. Une étape de plus à la fin d'exercice : la *Sauvegarde complète* avant la clôture
+  (`exercices-comptables.tex` l. 76, encadré « Effectuez d'abord une sauvegarde complète »).
+- R005 tient dans une puce avec deux rôles (clôture : Comptable et Administrateur ; réouverture : Administrateur),
+  en phrases séparées : le guide (point 15) veut une puce par rôle, la fiche un seul marqueur R005. Le marqueur
+  unique l'a emporté ; à trancher en revue.
+- *Premiers pas* se renvoie par son titre : le chapitre n'a pas d'étiquette, et les autres chapitres sont hors
+  périmètre.
+
+#### Issues à ouvrir par l'orchestrateur (après recherche des doublons)
+
+Celles des Dev Notes, inchangées, plus : « QR Bill » subsiste trois fois dans le PDF du manuel utilisateur, hors de
+ces deux chapitres (terme à éviter du glossaire ; au source, `grep -c 'QR Bill'` : `annexes.tex` 2 lignes, dont la colonne des termes à éviter, et `faq-et-depannage-utilisateur.tex` 1 ligne ; la correspondance avec les trois occurrences du PDF n'est pas établie) ; plusieurs chapitres n'ont pas d'étiquette de `\section`
+(*Premiers pas*, *Tableau de bord*, *Écritures comptables*, *Exercices comptables*, *Rapports comptables*).
+
+#### File List
+
+- `docs/manual/fr/chapitres/utilisateur/bienvenue-dans-kesh.tex` (réécrit)
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex` (réécrit)
+- `_bmad-output/implementation-artifacts/77-2-bienvenue-conseils.md`, `sprint-status.yaml` (statut `review`)
 
 ### Validation — synthèse (2026-12-05)
 
