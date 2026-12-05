@@ -39,9 +39,14 @@ Project Lead).
   vérifie son contact par `ensure_contact_belongs_to_company`, `fn` privée de `crates/kesh-api/src/routes/invoices.rs`
   (l. 684-697, appelée l. 802 et 905) : introuvable ou d'une autre société → 400 « Contact introuvable » ; archivé →
   400 « Contact archivé » ; les deux en `AppError::Validation`, donc sous le code générique `VALIDATION_ERROR` ;
-  **`is_client` n'est pas exigé**. Elle lit le contact par `contacts::find_by_id_in_company`. Les autres lectures de
-  contact (`invoice_email.rs` l. 95, `contact_persons.rs` l. 137, `credit_notes.rs` l. 298) ne sont pas des gardes
-  d'état.
+  **`is_client` n'est pas exigé**. Elle lit le contact par `contacts::find_by_id`, puis compare elle-même son
+  `company_id` (l. 689-692) ; `contacts::find_by_id_in_company` fait la même chose en une requête. Les autres lectures
+  de contact (`invoice_email.rs` l. 95, `contact_persons.rs` l. 137, `credit_notes.rs` l. 298) ne sont pas des gardes
+  d'état. **Deux gardes la figent** : `crates/kesh-api/tests/services_motif.rs`, test
+  `ac12_iii_inventaire_des_sites_non_resolus`, entrée `"routes/invoices.rs"` (16 `async fn`, aides lisant
+  `state.pool` : `ensure_contact_belongs_to_company`, `with_draft_rounding_preview`), et, dans le même fichier,
+  `ac10_vi_services_sans_axum_ni_app_state` (aucun `AppState` sous `services/`) ; le doc-comment de
+  `crates/kesh-api/src/services/mod.rs` (l. 235) la nomme aussi.
 - **Compte de produit** : la validation d'une facture (`crates/kesh-db/src/repositories/invoices.rs`, l. 680-735)
   refuse, ligne par ligne, un compte introuvable ou d'une autre société, inactif, non `Revenue`, non imputable
   (`postable = false`) — sauf le **compte de produit par défaut** de la société, exempté du critère « imputable »
@@ -102,8 +107,9 @@ Project Lead).
 - **Audit** : `crates/kesh-api/src/audit_labels.rs` (entités l. 19-52, actions l. 61 sq., listes triées) ; registre
   des routes auditées `crates/kesh-api/tests/audit_route_registry.rs` (deux statuts par route, audit et rejeu ;
   l'article : `Traced, SansEcritureAuJournal`, l. 613-615 ; totaux
-  `the_registry_partition_is_what_the_story_declares` et `the_replay_partition_is_what_the_story_declares`, 167 à
-  `3c4742202`).
+  `the_registry_partition_is_what_the_story_declares` l. 1210-1313 et `the_replay_partition_is_what_the_story_declares`
+  l. 1719-1788). Valeurs à `3c4742202` : `LIB_ROUTES` 167, `traced` 159, `sans_ecriture` 135, `tout.len()` 171,
+  `rejouees` 33, `exemptees` 3.
 - **Dates** : `crates/kesh-api/src/dates_recues.rs` (`date`, `date_opt`, années 1000 à 9999) ; « aujourd'hui » par
   l'horloge (`crates/kesh-api/src/horloge.rs`), jamais `CURDATE()` (garde `tests/date_du_jour_garde.rs`). Garde
   `dates_recues_garde.rs` : chaque champ daté reçu porte `dates_recues::`, et `default` s'il est facultatif. Garde
@@ -119,14 +125,16 @@ Project Lead).
   trente et une tables ») et l. 45-46. Administration : paragraphe **« Compatibilité »** de
   `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex` (l. 799 : une sauvegarde « ne se
   réimporte que dans une version qui porte les mêmes tables », énumération release par release) ; section « Passer à
-  la 0.24.0 » de `mise-a-jour-de-kesh.tex` (l. 86-91), modèle de la section neuve.
+  la 0.24.0 » de `mise-a-jour-de-kesh.tex` (l. 86-95), modèle de la section neuve.
 
 ## Décisions de la fiche
 
 - **F1 — Une fiche = un locataire + un objet loué.** Un locataire qui loue un appartement et une place de parc a deux
   fiches, ou une seule si le bail est unique (l'objet se décrit alors « Appartement 3 pièces et place de parc n° 4 »).
   Le **locataire ne change pas** après la création : un nouveau locataire, c'est une nouvelle fiche (la 80-2a garde
-  l'unicité des périodes par fiche ; changer le locataire d'une fiche déjà facturée fausserait l'historique).
+  l'unicité des périodes par fiche ; changer le locataire d'une fiche déjà facturée fausserait l'historique). **Le locataire n'a pas à être marqué client** (`is_client` n'est pas exigé,
+  ni au serveur ni à l'écran), comme pour une facture ; le sélecteur de contact **propose d'abord les clients**,
+  puis les autres contacts actifs.
 - **F2 — Les dates.** Entrée obligatoire ; durée **indéterminée** (par défaut) ou **fixe** ; date de fin facultative
   pour une durée indéterminée (on la pose à la résiliation), obligatoire pour une durée fixe ; fin ≥ entrée.
 - **F3 — L'historique du loyer porte aussi l'acompte** : chaque ligne dit « dès le <date> : loyer X, acompte Y ». Une
@@ -194,7 +202,17 @@ Project Lead).
   une phrase au manuel. Le serveur ne refuse pas.
 - **F17 — Adresse du locataire** : le PDF d'une facture exige le NPA et la localité du débiteur. La fiche n'en
   contrôle rien ; le manuel le dit en une phrase, et le signalement d'un bail au locataire sans adresse complète est
-  **renvoyé à la 80-2b** (compte rendu du lot, Dev Notes).
+  **renvoyé à la 80-2a** (compte rendu bail par bail, selon la table du fichier d'epic) **et à la 80-2b** (PDF du lot,
+  qui ne se produit pas pour ce bail). L'adresse est écrite aux Dev Notes de la 80-1a **et** au fichier d'epic, aux
+  lignes de la 80-2a et de la 80-2b (T0).
+
+- **F18 — Un compte de bail est protégé comme un compte d'article** (validation P2, M2 ; décision de l'orchestrateur,
+  option (a) : ce qui protège les données se code). Le plan comptable refuse, sur un compte désigné par un bail
+  (compte du loyer ou de l'acompte, fiche **archivée comprise**) : de le **rendre compte de regroupement**
+  (`ParentDesignation::Lease { lease_id, object_label }`, refus sur le patron `ParentDesignation::Product`, #1431) ; de
+  le **mettre en devise étrangère** (site « baux » de `currency_use_site_in_tx`, patron `CurrencyUseSite::Product`).
+  Sans cela, un bailleur qui crée « Produits des loyers » puis des sous-comptes par immeuble ferait tomber tous ses
+  baux au lot de la 80-2a, ce que F5 veut éviter. Les modules restent ceux de la fiche (`kesh-db`, `kesh-api`).
 
 ## Questions au Project Lead (avec recommandation)
 
@@ -237,7 +255,7 @@ développement.
      0`), `chk_leases_end_after_start` (`end_date IS NULL OR end_date >= start_date`), `chk_leases_fixed_term_end`
      (`fixed_term = FALSE OR end_date IS NOT NULL`), `chk_leases_notice_months` (0 à 24), `chk_leases_reference_rate`
      (0 à 20), `chk_leases_deposit` (`deposit_held = TRUE OR (deposit_amount IS NULL AND deposit_bank IS NULL AND
-     deposit_date IS NULL)`), `chk_leases_deposit_amount` (≥ 0), `chk_leases_charges_account_distinct`
+     deposit_date IS NULL)`), `chk_leases_deposit_amount` (≥ 0 et ≤ 1 000 000 000, comme les loyers), `chk_leases_charges_account_distinct`
      (`charges_account_id IS NULL OR charges_account_id <> rent_account_id`).
    - `CREATE TABLE lease_rents` : `id BIGINT AUTO_INCREMENT PRIMARY KEY` ; `lease_id BIGINT NOT NULL` (FK
      `leases(id)`, `RESTRICT`) ; `valid_from DATE NOT NULL` ; `rent_amount DECIMAL(19,2) NOT NULL` ;
@@ -296,13 +314,14 @@ développement.
    - libellé de l'objet vide ou blanc, ou > 255 caractères ; adresse > 500 ; termes > 255 ; IPC > 64 ; banque >
      255 ; remarque > 2000 ;
    - **fin avant l'entrée** (`EndBeforeStart`) ; **durée fixe sans fin** (`FixedTermWithoutEnd`) ;
-   - historique vide (`RentsEmpty`), plus de 120 lignes (`RentsTooMany`), **première ligne pas datée de l'entrée**
-     (`FirstRentNotAtStart`), deux lignes à la même date (`RentDateDuplicate`), une ligne datée **après la fin**
+   - historique vide (`RentsEmpty`), plus de 120 lignes (`RentsTooMany`), **la ligne la plus ancienne n'est pas datée de
+     l'entrée, ou une ligne est datée avant l'entrée** (`FirstRentNotAtStart` ; jugé sur les dates, jamais sur la
+     position dans la liste : `rent_at` est indifférent à l'ordre, alors que `rentIndex` suit la position), deux lignes à la même date (`RentDateDuplicate`), une ligne datée **après la fin**
      (`RentAfterEnd`) ;
    - loyer ≤ 0, acompte < 0, montant > 1 000 000 000 ou à plus de deux décimales (`AmountInvalid`, avec la ligne) ;
    - préavis hors de 0 à 24 ; taux de référence hors de 0 à 20 ou à plus de deux décimales ;
-   - garantie décochée avec montant, banque ou date (`DepositInconsistent`) ; montant de garantie < 0 ou à plus de
-     deux décimales ;
+   - garantie décochée avec montant, banque ou date (`DepositInconsistent`) ; montant de garantie < 0, > 1 000 000 000 ou à
+     plus de deux décimales (`LEASE_FIELD_INVALID`, `field: "depositAmount"`) ;
    - acompte non nul sans compte d'acompte (`ChargesAccountMissing`) ; compte d'acompte égal au compte du loyer
      (`ChargesAccountSameAsRent`).
    Tests unitaires : un cas par refus, et pour `rent_at` : avant l'entrée (`None`), le jour de l'entrée, entre deux
@@ -322,14 +341,28 @@ développement.
    `list_all_rents_by_company` (export). Snapshot d'audit : la fiche **et** ses lignes. Listes de colonnes explicites,
    aucun `SELECT *`. La contrainte `uq_lease_rents_lease_date` se traduit en `LEASE_RENT_DATE_DUPLICATE` (patron
    `uq_journal_entries_reverses` d'`errors.rs`), pour une course que `kesh-core` n'a pas vue.
-   - **Acteur** : chaque écriture prend `&Acteur` (`kesh_db::entities::audit_log::Acteur`) et écrit son audit par
+   - **Acteur** : chaque écriture prend `Acteur` **par valeur** (`Copy` ; `kesh_db::entities::audit_log::Acteur`) et écrit son audit par
      `NewAuditLogEntry::par` ; les routes passent `Acteur::from(&current_user)` (précédents
      `invoice_settlements_write`, `letterings`, `project_reassignment`). **Aucun `user_id: i64` nu** : la liste close
-     de `crates/kesh-api/tests/audit_acteur_garde.rs` ne gagne aucun site, et reste verte sans modification.
+     de `crates/kesh-api/tests/audit_acteur_garde.rs` ne gagne aucun site. Elle reste verte sans modification **si
+     aucune fixture hors `#[cfg(test)]`** (`crates/kesh-db/src/test_fixtures.rs`, `kesh-seed`) n'appelle
+     `Acteur::utilisateur(` pour les baux ; sinon ce site entre à la liste en raison `Fixture` (précédent
+     `kesh-seed/src/pieges.rs`). Le contrôle se fait au T0.
    - **Comptes, dans la transaction** de `create`, et de `update` pour les seuls comptes qui changent (F14) : la
      fonction pure partagée `revenue_account_rejection` (AC-9) sur la ligne du compte lue dans la transaction, puis
      `accounts::refuse_foreign_currency_accounts_in_tx`. `DbError::AccountInForeignCurrency { account_id, … }` se
      traduit en `LEASE_ACCOUNT_INVALID`, `reason: "FOREIGN_CURRENCY"`, le champ déduit de `account_id`.
+   - **Désignation d'un compte par un bail (F18)**, dans `crates/kesh-db/src/repositories/accounts.rs` et
+     `crates/kesh-db/src/errors.rs` : variante `ParentDesignation::Lease { lease_id, object_label }`, cherchée par
+     `refuse_designated_parent_in_tx` à côté de `first_product_designating_in_tx` (premier bail par identifiant,
+     archivé compris, sur `rent_account_id` ou `charges_account_id`) ; site « baux » dans `currency_use_site_in_tx`
+     (variante `CurrencyUseSite::Lease(i64)`, `details` `{ site: "lease", leaseId }`). `crates/kesh-api/src/errors.rs`
+     traduit le refus de regroupement (deux messages sur le patron des deux de l'article : création du regroupement et
+     réactivation d'un enfant) et le refus de devise ; clés dans les **quatre** catalogues, repli égal au
+     catalogue (garde G9). Chapitre du plan comptable (`plan-comptable.tex`) : une phrase (« un compte désigné par une
+     fiche de bail ne devient ni compte de regroupement ni compte en devise étrangère »). **Un test par garde** :
+     regroupement refusé (compte du loyer, compte de l'acompte, fiche archivée), devise refusée, réactivation d'un
+     enfant dont le parent est désigné ; mutation M17.
    - **Tests d'audit** : les quatre actions ; le snapshot porte la fiche **et** ses lignes ; aucune entrée pour un
      `PUT` sans changement ; une **clé d'API** crée, modifie, archive et réactive : chaque entrée porte
      `actor_type='api_key'` et la clé.
@@ -352,7 +385,12 @@ développement.
        **résultat neutre** (par exemple `Result<Contact, ContactRefusal { Unknown, Archived }>`). Chaque appelant le
        traduit en son code : la facture garde ses messages et son `VALIDATION_ERROR`, les baux rendent les codes
        `LEASE_*`. Un test fige les messages de la facture avant l'extraction (« sans changer le comportement » se
-       prouve) ;
+       prouve). **Emplacement et gardes** : le module partagé se place **hors de `services/`** et prend un
+       **`&MySqlPool`** (ou un exécuteur), jamais un `&AppState` (garde `ac10_vi_services_sans_axum_ni_app_state`).
+       `routes/invoices.rs` **garde** `ensure_contact_belongs_to_company` comme **enveloppe** qui appelle le module
+       partagé avec `&state.pool` : le compte des `async fn` du fichier (16) et la liste des aides qui lisent
+       `state.pool` restent **intacts** dans `services_motif.rs` (`ac12_iii_inventaire_des_sites_non_resolus`, entrée
+       `"routes/invoices.rs"`, qui n'est pas modifiée) ; le doc-comment de `services/mod.rs` (l. 235) reste vrai ;
      - **comptes**, au `POST`, et au `PUT` s'ils changent : une **fonction pure partagée**
        `revenue_account_rejection(active, account_type, postable, is_default) -> Option<RevenueAccountRejection>`,
        extraite dans `kesh-db` à côté de `RevenueAccountRejection` et appelée **par l'échelle de `invoices.rs`** et par
@@ -361,9 +399,9 @@ développement.
        "rentAccountId" | "chargesAccountId", reason }`, `reason` parmi `UNKNOWN_OR_CROSS_COMPANY`, `INACTIVE`,
        `NOT_REVENUE`, `NOT_POSTABLE`, `FOREIGN_CURRENCY`. Les tests existants de la validation de facture restent
        verts sans modification ;
-     - **TVA**, au `POST`, et au `PUT` si le taux change : contrôle contre les taux actifs de la société (la requête
-       de `verify_vat_rates_against_db`, dont la route traduit le refus) → 400 **`LEASE_VAT_RATE_INVALID`**,
-       `details: { field: "vatRate" }`.
+     - **TVA**, au `POST`, et au `PUT` si le taux change : `vat::validate_vat_rate(pool, company_id, &rate) ->
+       Result<bool, DbError>` (`routes/vat.rs`, l. 59 ; un seul taux, rend un booléen) ; `false` → 400
+       **`LEASE_VAT_RATE_INVALID`**, `details: { field: "vatRate" }`. Aucune traduction d'un `AppError::Validation`.
    - **Une seule variante d'erreur** `AppError::Lease(…)` porte tous les codes `LEASE_*` (un bras dans `errors.rs`, une
      clé par code dans les quatre catalogues, un repli égal au catalogue, garde G9), plutôt qu'une variante par code
      (dix-neuf : les douze de `kesh-core` ci-dessous, et `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED`,
@@ -389,9 +427,12 @@ développement.
 10. **Audit** : entité `lease`, actions `lease.created`, `lease.updated`, `lease.archived`, `lease.reactivated` dans
     `audit_labels.rs` (listes triées) et les quatre catalogues ; acteur par `Acteur` (AC-8, garde
     `audit_acteur_garde.rs`). Les quatre routes d'écriture entrent au registre `audit_route_registry.rs` avec leurs
-    **deux** statuts, `Traced, SansEcritureAuJournal` (précédent de l'article, l. 613-615) ; les deux totaux
-    (`the_registry_partition_is_what_the_story_declares`, `the_replay_partition_is_what_the_story_declares` : 167 à
-    `3c4742202`) se recomptent depuis le registre, et de nouveau après la fusion des autres epics.
+    **deux** statuts, `Traced, SansEcritureAuJournal` (précédent de l'article, l. 613-615) ; **toutes les assertions** des
+    deux tests (`the_registry_partition_is_what_the_story_declares`, l. 1210-1313, et
+    `the_replay_partition_is_what_the_story_declares`, l. 1719-1788) se recomptent depuis le registre. Valeurs à
+    `3c4742202` → attendues avec les quatre routes : `LIB_ROUTES` 167 → **171** ; `traced` 159 → **163** ;
+    `sans_ecriture` 135 → **139** ; `tout.len()` 171 → **175** ; `rejouees` (33) et `exemptees` (3) **inchangés**.
+    Elles se recomptent de nouveau après la fusion des autres epics.
 11. **`docs/api-external.md`** : les six routes, les champs, les codes d'erreur et leurs `details`, ce qui se
     contrôle au `PUT` (F14), la clé en lecture seule ; ajout sans rupture (release `b` du fait de la migration
     seulement). C'est la description des règles tant que l'écran et son chapitre n'existent pas (coupe éventuelle en
@@ -432,9 +473,12 @@ développement.
 ### Manuel
 
 14. **Chapitre neuf** `docs/manual/fr/chapitres/utilisateur/baux-et-loyers.tex`, inclus par `user-manual.tex` après
-    la facturation, rédigé selon le guide de l'Epic 77 (langage clair, termes du glossaire). Il dit **chaque règle
-    visible** de cette fiche :
-    - ce qu'est une fiche de bail, et qu'un nouveau locataire demande une nouvelle fiche (F1) ;
+    la facturation, rédigé selon le guide de l'Epic 77 (langage clair, termes du glossaire). **Sa ligne s'ajoute à
+    `docs/manual/chapitres.txt`, et il ne porte qu'un seul `\section`** (garde G29 de
+    `crates/kesh-api/tests/textes_coherents.rs`). Il dit **chaque règle visible** de cette fiche :
+    - ce qu'est une fiche de bail, et qu'un nouveau locataire demande une nouvelle fiche (F1) ; que le locataire n'a
+      pas à être marqué client et que la liste de choix propose d'abord les clients (F1) ;
+    - qu'un compte désigné par un bail ne devient ni compte de regroupement ni compte en devise étrangère (F18) ;
     - les dates et leurs refus (F2) ; l'historique du loyer et de l'acompte, la règle du montant en vigueur, la
       première ligne à la date d'entrée, une date par ligne, aucune ligne après la fin (F3) ; qu'une facture émise ne
       change pas quand on modifie l'historique (F4) ;
@@ -447,7 +491,7 @@ développement.
       création et à la modification, et le contact archivé (F14) ; l'avertissement de doublon (F16) ; l'adresse
       complète du locataire qu'exige le PDF de la facture (F17) ;
     - **les informations de F8 et F9** et leurs bornes : préavis de 0 à 24 mois, taux de référence de 0 à 20 % à deux
-      décimales au plus, garantie décochée avec un montant, une banque ou une date refusée ;
+      décimales au plus, garantie décochée avec un montant, une banque ou une date refusée, montant de la garantie de 0 à 1 000 000 000 ;
     - **les bornes** : loyer > 0, acompte ≥ 0, montants d'au plus 1 000 000 000 à deux décimales, 120 lignes
       d'historique au plus, longueurs (objet 255, adresse 500, termes 255, IPC 64, banque 255, remarque 2000) ; une
       fiche d'une autre société est introuvable ;
@@ -497,8 +541,24 @@ développement.
       forme des releases précédentes — une sauvegarde de la 0.24.x **s'importe** dans la release qui porte cette
       migration, les baux restant vides ; une sauvegarde de cette release est **refusée** par la 0.24.x et les
       versions antérieures (tables inconnues) ;
+    - **la règle générale « mêmes tables », fausse depuis la 0.19.0** (absences admises) : elle se réécrit en T5 —
+      « une sauvegarde se réimporte dans une version qui porte **au moins les tables de la sauvegarde** ; une
+      sauvegarde antérieure à laquelle manquent les tables ajoutées depuis la 0.19.0 s'importe, ces tables restant
+      vides ; l'inverse est refusé ». Greper `mêmes tables` sur `docs/manual/fr/chapitres/administration/` **et sur
+      le PDF aplati** (`pdftotext admin-manual.pdf - | tr '\n' ' ' | tr -s ' '`), chaque site au Change Log.
+      Sites connus (`.tex`, `docs/manual/fr/chapitres/administration/`) : **à réécrire** —
+      `sauvegarde-et-restauration.tex` l. 799 (ouverture du paragraphe « Compatibilité », qui dit aussi « refuse la
+      moindre différence ») et l. 949 (procédure de reprise après une panne : « dans une version qui porte les mêmes
+      tables … l'import refuse toute autre sauvegarde »), `mise-a-jour-de-kesh.tex` l. 477 (« Les sauvegardes
+      d'avant »), `le-serveur-mcp.tex` l. 55 et l. 311 ; **à justifier, sans réécriture** (énoncé daté, vrai de sa
+      release, ou autre sens) — `sauvegarde-et-restauration.tex` l. 371 (deux exports qui ne portent pas les mêmes
+      tables : comparaison des empreintes, pas l'import) et l. 891 (« depuis la 0.16.0 », historique vrai),
+      `mise-a-jour-de-kesh.tex` l. 389, 403, 417, 435 (« mêmes tables » d'une release à la suivante, vrai de chacune).
+      Le recomptage des numéros de ligne se refait au T5, le fichier ayant pu bouger ;
     - `mise-a-jour-de-kesh.tex` : section neuve **« Passer à la 0.26.0 »** (release visée par l'epic, numéro
-      provisoire jusqu'au tag), sur le modèle de « Passer à la 0.24.0 » (l. 86-91) : sauvegarde complète d'avant la mise à jour (base, `.keshbackup`,
+      provisoire jusqu'au tag ; elle se pose **après la section de la dernière version publiée** et le dit : une
+      0.25.x existera si l'Epic 70 ou le 89 part avant ; **greper `0\.26\.0` au tag** dans les manuels, le README et
+      `website/`), sur le modèle de « Passer à la 0.24.0 » (l. 86-95) : sauvegarde complète d'avant la mise à jour (base, `.keshbackup`,
       dossier des documents) ; « une migration » avec le total recompté au moment de la rédaction (101 si la 80-1a
       est seule) ; aucune valeur existante réécrite, `kesh_version_min_required` inchangé ; **retour en arrière** :
       la version précédente ne démarre pas sur une base migrée et refuse une sauvegarde prise après la mise à jour,
@@ -522,6 +582,8 @@ développement.
         touche pas réussit ; le `PUT` qui remplace ce compte par un compte archivé est refusé ;
       - la liste porte `rentAccountId`, `chargesAccountId`, `createdAt`, et le loyer en vigueur d'un bail terminé ;
       - la facture : ses messages de contact figés avant l'extraction de la garde (AC-9) ;
+      - **F18** : un test par garde (regroupement d'un compte de loyer, d'un compte d'acompte, d'une fiche archivée ;
+        mise en devise ; réactivation d'un enfant dont le parent est désigné) ;
       - l'import (AC-4), l'export et l'isolation des sociétés (AC-6), la remise à zéro (`EMPTY_BEFORE_RESET`).
     - **Écran (T6)** : les tests de `lease-helpers.ts`, et l'E2E Playwright `frontend/tests/e2e/leases.spec.ts` :
       créer une fiche avec deux lignes d'historique et une garantie, la relire, modifier l'acompte par une ligne
@@ -544,7 +606,9 @@ développement.
     - M13 `leases` retirée de `TABLES_EXPORTEES` ;
     - M14 `lease_state` rend « terminé » le jour de la fin ;
     - M15 l'écran n'envoie plus la date d'entrée comme date de la première ligne après un changement d'entrée ;
-    - M16 l'export de `lease_rents` fait sa jointure sur `leases` sans filtre société.
+    - M16 l'export de `lease_rents` fait sa jointure sur `leases` sans filtre société ;
+    - M17 la recherche des baux est retirée de `refuse_designated_parent_in_tx` (le regroupement d'un compte de bail
+      doit rougir), puis du site « baux » de `currency_use_site_in_tx` (la mise en devise doit rougir) : un test chacun.
     M15 appartient à l'écran : elle suit T6 si l'écran sort en 80-1b.
 
 ### Recette visuelle
@@ -560,8 +624,11 @@ développement.
 
 ## Tâches
 
-- [ ] **T0** — reprise : `git fetch`, horodatage de la migration contre `main` et toutes les branches `origin/epic/*`
-  (résultat au Change Log) ; réponses de Guy à Q1-Q4 et Q-E2 reportées, et décision de couper ou non ; inventaire P6
+- [ ] **T0** — reprise : `git fetch`, horodatage de la migration contre `main` et toutes les branches `origin/epic/*`, **`origin/story/*` et `origin/release/*`** (la story
+  `origin/story/89-1-lot-transmis-annulation` porte `20261205000001_payment_batch_pain001_download.sql` ; `20261207000001`
+  reste postérieur) (résultat au Change Log) ; les **gardes de l'extraction du contact** (AC-9) :
+  `services_motif.rs` (`ac12_iii…`, `ac10_vi…`) et le doc-comment de `services/mod.rs`, nommés au Change Log ;
+  fixtures appelant `Acteur::utilisateur(` (AC-8) ; réponses de Guy à Q1-Q4 et Q-E2 reportées, et décision de couper ou non ; inventaire P6
   (AC-3) ; inventaire des tests et des textes qui listent ou comptent les tables, avec **deux sondes** :
   `grep -rln '"exchange_rates"' crates` et `grep -rln '"products"' crates` (la première ne montre pas qu'il faut
   ajouter les baux à `EMPTY_BEFORE_RESET`), plus les sites connus d'AC-4, d'AC-6 et d'AC-10 (`EMPTY_BEFORE_RESET`,
@@ -572,10 +639,11 @@ développement.
 - [ ] **T3** — migration, P5, P6, squash, sauvegarde, import, absences admises, remise à zéro (AC-1 à AC-5), commit ;
   **gate complet** (exception `kesh-db`).
 - [ ] **T4** — entités, dépôt (AC-8), fonction pure `revenue_account_rejection` et son appel par `invoices.rs`,
+  gardes de désignation d'un compte (F18 : `ParentDesignation::Lease`, site « baux » de `currency_use_site_in_tx`),
   commit.
 - [ ] **T5** — routes, `AppError::Lease`, clés d'erreur et d'audit des quatre catalogues, audit, extraction de la
   garde du contact, export et ses textes, `api-external.md`, **manuel d'administration et corrections voisines**
-  (AC-6, AC-9 à AC-11, AC-15), mutations du serveur (M1 à M14, M16), commit. **Gate complet, puis push : la tête de
+  (AC-6, AC-9 à AC-11, AC-15), mutations du serveur (M1 à M14, M16, M17), commit. **Gate complet, puis push : la tête de
   T5 est un état serveur complet, point de coupe possible vers une 80-1b.**
 - [ ] **T6** — tests rouges de l'écran (AC-16, part écran), commit ; écran, menu, i18n de l'écran (AC-12, AC-13),
   commit.
@@ -609,8 +677,11 @@ développement.
   **nullables ou à défaut**, sinon une sauvegarde de la 0.24.x ne s'importe plus, et entrer aux absences admises.
   L'ordre `invoices` avant `leases` de `TABLES_TO_TRUNCATE` est le bon pour la restauration (parents insérés
   d'abord). Le lot prend la valeur au 1er du mois (une ligne datée un 15 vaut le mois suivant).
-- **Pour la 80-2b** : signaler, dans le compte rendu du lot, un bail dont le locataire n'a pas d'adresse complète (le
-  PDF de sa facture ne se produit pas, F17).
+- **Pour la 80-2a** (suite) : sa migration **s'ajoute** à la section « Passer à la 0.26.0 » du manuel
+  d'administration (deux migrations, total recompté), au paragraphe « Compatibilité » et aux notes de version ; elle
+  signale, dans le compte rendu bail par bail, un locataire sans adresse complète (F17).
+- **Pour la 80-2b** : le PDF du lot ne se produit pas pour un bail dont le locataire n'a pas d'adresse complète (le
+  PDF de sa facture ne se produit pas, F17) ; le compte rendu du lot le dit.
 
 ## Notes de version
 
@@ -658,6 +729,28 @@ développement.
   saisie ; refus de TVA traduit par la route depuis `verify_vat_rates_against_db`. Fichier d'epic mis à jour (coupe
   gratuite, manuel, fichiers touchés, Q-E2). Q1 à Q4 et Q-E1 à Q-E4 restent ouvertes à Guy ; conséquences relevées
   ajoutées (Q1, Q2, Q4, Q-E2). Passe 2 à lancer (modèle différent : Opus).
+
+- 2026-12-05 — **Validation P2 (Opus) 0/0/3/12, remédiée**, en un seul lot ; rapport :
+  `kesh-gate-logs/e80/80-1a/validation-P2.md`. Choix de l'orchestrateur appliqués :
+  - **M1** : garde du contact en enveloppe dans `routes/invoices.rs` (`&state.pool`), module partagé **hors de
+    `services/`** sur un `&MySqlPool` ; gardes `services_motif.rs` (`ac12_iii…`, `ac10_vi…`) et doc-comment de
+    `services/mod.rs` nommés (AC-9, T0, « code actuel ») ;
+  - **M2, option (a)** : `ParentDesignation::Lease`, site « baux » de `currency_use_site_in_tx`, messages des quatre
+    catalogues, phrase au plan comptable, un test par garde, mutation M17 (F18, AC-8, AC-14, AC-17, T4) ;
+  - **M3** : règle générale « mêmes tables » réécrite en T5 (AC-15) ; greper sur `administration/` (11 sites `.tex`,
+    même contenu confirmé au PDF aplati) : **5 à réécrire** (`sauvegarde-et-restauration.tex` l. 799 et 949,
+    `mise-a-jour-de-kesh.tex` l. 477, `le-serveur-mcp.tex` l. 55 et 311), **6 à justifier** (l. 371, 891 ;
+    `mise-a-jour-de-kesh.tex` l. 389, 403, 417, 435 : sens ou énoncé daté, vrais) ; recomptés au T5 ;
+  - **L1** `vat::validate_vat_rate` (AC-9) ; **L2** `Acteur` par valeur ; **L3** fixtures hors `cfg(test)` (AC-8, T0) ;
+    **L4** totaux du registre (167→171, 159→163, 135→139, 171→175 ; 33 et 3 inchangés) ; **L5** garde du contact lue
+    par `find_by_id` puis comparée (« code actuel ») ; **L6** adresse incomplète (F17) renvoyée à la 80-2a et à la
+    80-2b, inscrite au fichier d'epic (commit local, non poussé) ; **L7** section « Passer à la 0.26.0 » (version
+    sur laquelle elle se pose, Dev Notes de la 80-2a, grep `0\.26\.0`) ; **L8** T0 étendu à `origin/story/*` et
+    `origin/release/*` ; **L9** `chapitres.txt` et G29 (AC-14) ; **L10** garantie bornée à 1 000 000 000 (AC-1, AC-7,
+    AC-14) ; **L11** `FirstRentNotAtStart` jugé sur les dates (AC-7) ; **L12** locataire non tenu d'être client,
+    sélecteur proposant d'abord les clients (F1, AC-14).
+  Pas de signal de recyclage (les trois MEDIUM sont des oublis d'origine). Passe 3 à lancer (modèle différent :
+  Sonnet).
 
 ## Dev Agent Record
 
