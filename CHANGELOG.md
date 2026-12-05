@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.24.1] — Non publié
+## [0.24.1] — 2026-12-05
 
 **Correctif de sécurité** : la bibliothèque d'envoi des e-mails (`lettre`, version 0.11.23) portait six avis de sécurité (RUSTSEC-2026-0560 à 0565) que l'envoi des e-mails de Kesh atteignait ([#1903](https://github.com/guycorbaz/kesh/issues/1903)). Elle passe à la version 0.11.25, qui les corrige, sans changement du comportement de Kesh. **Mettez à jour dès que possible si votre Kesh envoie des e-mails** (factures, rappels).
 
