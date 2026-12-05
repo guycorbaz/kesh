@@ -602,7 +602,12 @@ ci-dessus ; base jetable `kesh_93_1`, jamais le conteneur redémarré.
   (binary(kesh_api) & test(0_24_0))` : **26 passés** (`t9-garde.txt`) ; mutation de la table rejouée sur D6 (a) :
   rouge, `Invalid checksum` (`t9-mutation.txt`) ; `fmt --check` et `clippy --workspace --all-targets -D warnings` verts
   (`t9-clippy.txt`).
-- **Second run idefix** : voir la ligne suivante.
+- **Second run idefix** : `20261205-082127-story_93-1-zip-9-tout`, lancé par
+  `kesh-gate-logs/serveur/gate-distant.sh story/93-1-zip-9 tout` sur la tête `cc58bf367` (dernier code :
+  `6d2ecf0d5`) ; **résultat non connu au passage en `review`**, journaux dans
+  `kesh-gate-logs/idefix/20261205-082127-story_93-1-zip-9-tout/`. À juger par l'orchestrateur, l'E2E fichier par
+  fichier, dont nommément `backup-restore-new-install.spec.ts`, `backup-schedule.spec.ts`, `export-global.spec.ts`
+  et `wise-import.spec.ts`.
 
 **Angles morts assumés (D11).** Table NDJSON de 4 Gio ou plus sans `large_file` (refusée d'avance par
 `TABLES_MAX_BYTES`) ; erreur de `name()`, inaccessible tant que le repli CP437 existe ; noms codés différemment (CP437
