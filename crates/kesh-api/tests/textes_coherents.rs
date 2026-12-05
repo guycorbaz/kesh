@@ -3408,6 +3408,131 @@ fn aucun_chemin_de_station_dans_les_fichiers_versionnes() {
     );
 }
 
+// Aucun fichier généré ni vidage d'environnement dans les fichiers versionnés.
+//
+// Un `svelte-kit sync` lancé depuis un sous-dossier écrit un `.svelte-kit/` hors
+// de `frontend/` ; son `ambient.d.ts` liste les noms des variables d'environnement
+// de la station. Le `.gitignore` et le hook `pre-commit` y veillent ; cette garde
+// rattrape `--no-verify` et les contributeurs sans hook.
+//
+// Liste close : les composants de chemin ci-dessous, et tout `.d.ts` qui déclare
+// le module `$env/static/private`.
+// ⚠️ Angle mort assumé : une liste de noms de variables dans un autre format que
+// ce `.d.ts` (le hook en repère les plus courantes) ; l'historique Git.
+
+/// Composants de chemin qui désignent une sortie générée.
+const DOSSIERS_GENERES: [&str; 5] = [
+    ".svelte-kit",
+    "node_modules",
+    "target",
+    "test-results",
+    "playwright-report",
+];
+
+/// Motif du module d'environnement privé de SvelteKit, assemblé à l'exécution
+/// pour que ce fichier ne le porte pas lui-même.
+fn motif_env_prive() -> String {
+    ["$env/static/", "private"].concat()
+}
+
+/// Chemins qui passent par un dossier généré (un composant, jamais le dernier).
+fn chemins_generes(chemins: &[String]) -> Vec<String> {
+    chemins
+        .iter()
+        .filter(|c| {
+            let composants: Vec<&str> = c.split('/').collect();
+            composants[..composants.len() - 1]
+                .iter()
+                .any(|d| DOSSIERS_GENERES.contains(d))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Vrai si le texte déclare le module d'environnement privé.
+fn declare_env_prive(texte: &str, motif: &str) -> bool {
+    texte.contains(motif)
+}
+
+/// `.d.ts` versionnés dont le contenu déclare le module d'environnement privé.
+fn d_ts_vidant_l_environnement(chemins: &[String]) -> Vec<String> {
+    let motif = motif_env_prive();
+    chemins
+        .iter()
+        .filter(|c| c.ends_with(".d.ts"))
+        .filter(|c| {
+            std::fs::read_to_string(racine().join(c))
+                .map(|t| declare_env_prive(&t, &motif))
+                .unwrap_or(false)
+        })
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn aucun_fichier_genere_ni_vidage_d_environnement_versionne() {
+    let chemins = chemins_versionnes();
+    assert!(
+        chemins.len() > 1000,
+        "seulement {} chemins : parcours vide ?",
+        chemins.len()
+    );
+    let generes = chemins_generes(&chemins);
+    assert!(
+        generes.is_empty(),
+        "{} fichier(s) généré(s) versionné(s) (git rm --cached, puis relancer l'outil depuis frontend/) :\n  - {}",
+        generes.len(),
+        generes.join("\n  - ")
+    );
+    let vidages = d_ts_vidant_l_environnement(&chemins);
+    assert!(
+        vidages.is_empty(),
+        "{} .d.ts versionné(s) déclarent le module d'environnement privé (vidage d'environnement) :\n  - {}",
+        vidages.len(),
+        vidages.join("\n  - ")
+    );
+}
+
+/// Sonde positive : la détection rougit sur des chemins forgés, et épargne les
+/// chemins légitimes qui contiennent seulement un nom voisin.
+#[test]
+fn la_garde_des_fichiers_generes_rougit_sur_un_chemin_forge() {
+    let forges: Vec<String> = [
+        "frontend/src/.svelte-kit/ambient.d.ts",
+        ".svelte-kit/x",
+        "crates/foo/target/debug/x",
+        "frontend/node_modules/a/b.js",
+        "test-results/r.json",
+        "frontend/playwright-report/index.html",
+    ]
+    .iter()
+    .map(|c| c.to_string())
+    .collect();
+    assert_eq!(chemins_generes(&forges).len(), forges.len());
+    let sains: Vec<String> = [
+        "frontend/src/routes/(app)/target/+page.svelte",
+        "docs/target.md",
+        "frontend/svelte-kit-notes.md",
+        "frontend/tests/e2e/test-results.spec.ts",
+    ]
+    .iter()
+    .map(|c| c.to_string())
+    .collect();
+    // `target` comme dossier de route est un composant de chemin légitime : la
+    // liste close le refuse tout de même, et le dépôt n'en porte aucun (garde ci-dessus).
+    assert_eq!(
+        chemins_generes(&sains),
+        vec!["frontend/src/routes/(app)/target/+page.svelte".to_string()]
+    );
+    // Le contenu d'un `.d.ts` forgé est reconnu, un `.d.ts` ordinaire non.
+    let motif = motif_env_prive();
+    let forge = format!("declare module '{motif}' {{ export const A: string; }}");
+    assert!(declare_env_prive(&forge, &motif));
+    assert!(!declare_env_prive("export type X = string;", &motif));
+    // Le motif d'environnement est bien assemblé.
+    assert_eq!(motif_env_prive().len(), 19, "motif mal assemblé");
+}
+
 // G26 — aucun nom de logiciel ou d'entreprise tiers dans un fichier public
 // (Story 66-3, #1802).
 //

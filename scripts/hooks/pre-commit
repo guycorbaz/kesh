@@ -32,4 +32,64 @@ EOF
   fi
 done
 
+# --- Garde des fichiers générés et des vidages d'environnement ---------------
+# Refuse un commit qui AJOUTE (ou modifie) : un chemin généré, un vidage
+# d'environnement, un chemin absolu de la station. Ne lit que l'index.
+# Les motifs sont assemblés pour que ce fichier ne se cite pas lui-même.
+# Bypass exceptionnel : git commit --no-verify (la CI rattrape).
+
+generes='(^|/)(\.svelte-kit|node_modules|target|test-results|playwright-report)/'
+station="/ho""me/gcorbaz/|/ho""me/claude/"
+env_noms='^[[:space:]]*(export )?(declare )?(const |let )?"?(CLAUDE_CODE_|OBSIDIAN_)[A-Z0-9_]*"?[[:space:]]*[:=]'
+env_decl='[$]env/static/private'
+
+mauvais=""
+git diff --cached --name-only --diff-filter=ACMR > "${TMPDIR:-/tmp}/kesh-precommit.$$"
+while IFS= read -r f; do
+  if printf '%s\n' "$f" | grep -Eq "$generes"; then
+    mauvais="$mauvais
+  - $f  (chemin généré)"
+    continue
+  fi
+  # Contenu : texte seulement (-I), lu dans l'index.
+  blob=$(git show ":$f" 2>/dev/null) || continue
+  if printf '%s\n' "$blob" | grep -EIq "$station"; then
+    mauvais="$mauvais
+  - $f  (chemin absolu de la station)"
+  fi
+  case "$f" in
+    *.d.ts)
+      if printf '%s\n' "$blob" | grep -Eq "$env_decl"; then
+        mauvais="$mauvais
+  - $f  (déclare \$env/static/private : vidage d'environnement)"
+        continue
+      fi ;;
+  esac
+  n=$(printf '%s\n' "$blob" | grep -Ec "$env_noms")
+  if [ "$n" -ge 3 ]; then
+    mauvais="$mauvais
+  - $f  (liste de noms de variables d'environnement)"
+  fi
+done < "${TMPDIR:-/tmp}/kesh-precommit.$$"
+rm -f "${TMPDIR:-/tmp}/kesh-precommit.$$"
+
+if [ -n "$mauvais" ]; then
+  printf '\n❌ Commit refusé : fichier(s) à ne jamais versionner :%s\n' "$mauvais" >&2
+  cat <<'EOF' >&2
+
+Que faire :
+  - sortie générée (.svelte-kit/, node_modules/, target/, test-results/,
+    playwright-report/) : git rm --cached -r <chemin>, puis relance l'outil
+    depuis frontend/ ; le .gitignore la couvre ;
+  - vidage d'environnement : ne le commite pas, supprime-le, et lance
+    svelte-kit sync depuis frontend/, jamais depuis un sous-dossier ;
+  - chemin absolu de la station : remplace-le par un repère neutre
+    (<dépôt>, <worktree>, $GATE_LOGS).
+
+Bypass exceptionnel : git commit --no-verify (la CI le rattrape).
+
+EOF
+  exit 1
+fi
+
 exit 0

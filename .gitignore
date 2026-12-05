@@ -121,3 +121,18 @@ docs/manual/.mcp.json
 /.claude/settings.json
 /.claude/settings.local.json
 /.claude/workflows
+
+# Garde-fou : sorties générées, où qu'un outil les écrive (un `svelte-kit sync`
+# lancé depuis frontend/src a déjà produit frontend/src/.svelte-kit/, vidage
+# d'environnement compris). Doublé par le hook pre-commit et par la garde
+# `aucun_fichier_genere_versionne` de textes_coherents.rs.
+**/.svelte-kit/
+# Dépendances npm installées depuis un dossier errant.
+**/node_modules/
+# Sortie cargo d'un crate construit depuis son propre dossier.
+**/target/
+# Rapports Playwright et vitest écrits relativement au cwd.
+**/test-results/
+**/playwright-report/
+# Cache incrémental de tsc / svelte-check.
+*.tsbuildinfo
