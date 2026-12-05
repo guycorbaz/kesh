@@ -1550,7 +1550,7 @@ development_status:
   epic-74-retrospective: optional
 
   # 2026-12-05 — Epic 80 « Baux et loyers », recadré sur les décisions de Guy du 2026-12-05 (le loyer n'est plus un
-  # article ; deux factures par bail et par mois ; factures datées du 1er ; période sur la facture et dans la QR) ;
+  # article ; une facture de loyer par bail et par mois ; factures datées du 1er ; période sur la facture et dans la QR) ;
   # branche epic/80-baux-loyers partie de origin/main à 3c4742202 ; deux migrations (80-1a, 80-2a), non breaking ;
   # release visée v0.26.0, repli au 30 décembre (factures de janvier à la main) ; aucune dépendance (l'Epic 70 n'en est
   # plus une) ; fichier planning-artifacts/epic-80-baux-loyers.md ; refs #223.
@@ -1558,10 +1558,15 @@ development_status:
   # recadrage, à ne pas reprendre à l'intégration — 80-1-contrats-recurrents (→ 80-1a), 80-2-lot-de-la-periode
   # (→ 80-2a et 80-2b, découpée : six modules), 80-3-rapprochement-ordres-permanents (sortie de l'epic, décision de
   # Guy du 2026-12-05), 80-4-solde (→ 80-3-solde).
+  # Décisions de Guy du 2026-12-05 (soir) : les acomptes de charges ne figurent pas sur la fiche de bail (factures
+  # séparées, #877 plus tard) : une seule facture de loyer par bail et par mois ; 80-1a coupée en 80-1a (serveur) et
+  # 80-1b (écran et chapitre) ; prorata d'entrée et de sortie ajouté en 80-2c.
   epic-80: in-progress  # 2026-12-05 kickoff (recadrage baux et loyers)
   80-0-kickoff: done  # 2026-12-05 : fichier d'epic, bloc du registre
-  80-1a-fiche-de-bail: backlog  # fiche de bail : serveur, écran, migration (5 modules) ; refs #223
-  80-2a-lot-du-mois-serveur: backlog  # brouillons loyer et acompte, garde d'unicité (bail, type, période), période sur la facture et dans la QR, validation en lot (pattern batch) ; migration ; refs #223
+  80-1a-fiche-de-bail: backlog  # fiche de bail, serveur : schéma, règles, routes, audit, sauvegarde, export, guide de l'API, manuel d'administration, F18 aux chapitres existants (4 modules) ; migration ; refs #223
+  80-1b-fiche-de-bail-ecran: backlog  # fiche de bail, écran (liste, fiche, menu) et chapitre « Baux et loyers », recette visuelle, E2E ; dépend de 80-1a ; refs #223
+  80-2a-lot-du-mois-serveur: backlog  # brouillon de la facture de loyer (une par bail), garde d'unicité (bail, période), période sur la facture et dans la QR, validation en lot (pattern batch) ; migration ; refs #223
   80-2b-lot-du-mois-ecran: backlog  # écran du lot, aperçu, compte rendu, PDF du lot ; refs #223
+  80-2c-prorata-entree-sortie: backlog  # prorata du loyer du mois d'entrée et du mois de sortie (décision de Guy du 2026-12-05 : « à ajouter rapidement ») ; refs #223
   80-3-solde: backlog  # dette des stories de l'epic, plafond 6 issues
   epic-80-retrospective: optional

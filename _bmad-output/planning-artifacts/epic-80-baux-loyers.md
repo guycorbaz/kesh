@@ -13,22 +13,27 @@ NAS à jour.
 ## Objet
 
 Tenir dans Kesh la **fiche de bail** — le contrat d'un loyer — et produire chaque mois, d'un geste, les **brouillons
-des factures** de loyer et d'acompte de charges de tous les baux, à relire puis à valider en lot. Le loyer n'est pas
-un article : il vit dans la fiche de bail, avec son historique.
+des factures de loyer** de tous les baux, une par bail, à relire puis à valider en lot. Le loyer n'est pas un
+article : il vit dans la fiche de bail, avec son historique. Les acomptes de charges restent hors de la fiche : ils se
+facturent à part, par des factures séparées (B3).
 
 ## Décisions de Guy (2026-12-05)
 
 - **B1 — La fiche de bail** est le contrat récurrent d'un loyer. Elle porte : les parties et l'objet (locataire,
   objet loué, adresse) ; les dates (entrée, durée fixe ou indéterminée, fin éventuelle) ; le **loyer mensuel et son
-  historique** (montant, valable dès telle date) ; l'**acompte de charges** ; l'échéance (payable d'avance le 1er) ;
+  historique** (montant, valable dès telle date) ; l'échéance, **notée à titre d'information** (texte libre, elle ne
+  pilote pas la facturation ; « la fiche a tous les éléments du bail ») ;
   le préavis et les termes de résiliation ; le taux de référence et l'IPC à la signature, la date de la dernière
   adaptation (information seulement) ; la **garantie** (case à cocher, montant, banque, date — information seulement,
   aucune écriture) ; une remarque ; le **compte de produit** et le **traitement TVA**, portés par la fiche avec des
   valeurs proposées (« Produits des loyers », « exclue, art. 21 LTVA »).
 - **B2 — Le loyer n'est plus un article.** L'epic ne passe pas par les prix datés de l'Epic 70 et n'en dépend plus.
-- **B3 — Deux factures séparées par bail et par mois** : le loyer, et l'acompte de charges, chacune sur son propre
-  compte. Le module des charges (décompte) viendra plus tard (#877).
-- **B4 — Factures datées du 1er du mois**, jour calendaire ; échéance le 1er.
+- **B3 — Une seule facture par bail et par mois, celle du loyer**, sur le compte du loyer de la fiche. **Les
+  acomptes de charges ne figurent pas sur la fiche de bail** : ils se facturent à part, par des factures séparées,
+  pour le moment ; le module des charges (décompte) viendra plus tard (#877). *(Réécrite le 2026-12-05 au soir par
+  Guy, réponse aux questions Q2 et Q4 de la 80-1a ; elle disait d'abord « deux factures, deux comptes ».)*
+- **B4 — Factures datées du 1er du mois**, jour calendaire ; échéance le 1er. L'échéance notée sur la fiche (B1) ne
+  change pas cette règle.
 - **B5 — Un paiement reçu d'avance** passe par un compte « loyers reçus d'avance » (option A de l'analyse) : une
   phrase au manuel, sans code.
 - **B6 — Une période annulée par un avoir reste « facturée »** ; on la refait à la main.
@@ -47,39 +52,47 @@ de la première version, voir Q-E3), D10 (contrat générique : B8), D11 (sans o
 
 | Story | Objet | Modules (≤ 5) | Migration |
 |---|---|---|---|
-| **80-1a-fiche-de-bail** | la fiche de bail : table, historique du loyer et de l'acompte, règles et refus, routes, écran (liste et fiche), sauvegarde, import, export, manuel | **5** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `<horodatage>_leases.sql` |
-| **80-2a-lot-du-mois-serveur** | « Préparer les factures du mois » : pour chaque bail actif, brouillon de la facture de loyer et, si l'acompte n'est pas nul, de la facture d'acompte, datées du 1er, échéance le 1er ; **garde d'unicité (bail, type, période) en base** ; période sur la ligne de facture et dans le message de la QR-facture ; compte rendu bail par bail, **dont le bail dont le locataire n'a pas d'adresse complète** (le PDF de sa facture exige un NPA et une localité, F17 de la 80-1a) ; validation en lot selon le **pattern batch** (`FailedProposal`) | **4** : `kesh-core` (période, libellés), `kesh-db` (**migration** : colonnes du lien bail–facture et contrainte unique), `kesh-api`, `kesh-i18n` | **oui** : `<horodatage>_invoice_lease_period.sql` |
+| **80-1a-fiche-de-bail** | la fiche de bail, **serveur** : table, historique daté du loyer, échéance notée, règles et refus, protection du compte du loyer (F18), routes, audit, sauvegarde, import, export, guide de l'API, manuel d'administration, F18 aux chapitres existants du manuel de l'utilisateur, corrections voisines | **4** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | **oui** : `<horodatage>_leases.sql` |
+| **80-1b-fiche-de-bail-ecran** | la fiche de bail, **écran et chapitre** : liste, fiche, menu « Baux », i18n de l'écran, chapitre « Baux et loyers » du manuel de l'utilisateur, recette visuelle, E2E `leases.spec.ts` ; **dépend de la 80-1a** | **2** : `frontend/…/leases`, `kesh-i18n` | non |
+| **80-2a-lot-du-mois-serveur** | « Préparer les factures du mois » : pour chaque bail actif, **un seul** brouillon, celui de la facture de loyer, daté du 1er, échéance le 1er ; **garde d'unicité (bail, période) en base** ; période sur la ligne de facture et dans le message de la QR-facture ; compte rendu bail par bail, **dont le bail dont le locataire n'a pas d'adresse complète** (le PDF de sa facture exige un NPA et une localité, F17 de la 80-1a) ; validation en lot selon le **pattern batch** (`FailedProposal`) | **4** : `kesh-core` (période, libellés), `kesh-db` (**migration** : colonnes du lien bail–facture et contrainte unique), `kesh-api`, `kesh-i18n` | **oui** : `<horodatage>_invoice_lease_period.sql` |
 | **80-2b-lot-du-mois-ecran** | l'écran du lot : choix du mois, aperçu, compte rendu, validation en lot, **PDF du lot** (un seul fichier à imprimer ; **il ne se produit pas pour un bail dont le locataire n'a pas d'adresse complète**, F17 de la 80-1a, et le compte rendu le dit) ; manuel, recette visuelle, E2E | **≤ 4** : `frontend/…/leases`, `kesh-api` (route du PDF du lot), `kesh-qrbill` si l'assemblage du PDF s'y fait, `kesh-i18n` | non |
+| **80-2c-prorata-entree-sortie** | prorata du loyer du mois d'entrée et du mois de sortie dans le lot (décision de Guy du 2026-12-05, Q-E2 : « à ajouter rapidement ») ; méthode de calcul (jours réels du mois ou mois de 30 jours) et arrondi à fixer par la fiche, question au Project Lead ; manuel | **≤ 4** : `kesh-core` (calcul), `kesh-api`, `kesh-i18n`, `frontend/…/leases` si l'aperçu l'affiche | non prévue |
 | **80-3-solde** | dette des stories de l'epic, plafonnée à **6 issues** | selon la dette | non |
 
 L'ancienne 80-2 (« préparation du lot du mois ») touchait six modules (`kesh-core`, `kesh-db`, `kesh-api`,
 `kesh-i18n`, le frontend, `kesh-qrbill` pour le PDF du lot) : **découpée au kickoff** en 80-2a (serveur) et 80-2b
-(écran et PDF), règle de splitting préventif. Signal déclaré au Project Lead avec ce kickoff. La 80-1a touche
-**cinq** modules : à la limite. Si sa validation recycle, l'écran sort en **80-1b** (le serveur reste en 80-1a).
-Depuis la validation P1 de la 80-1a, la **coupe est gratuite** : ses tâches T1 à T5 forment un état serveur complet
-(gate complet et push à la fin de T5), et l'écran, le chapitre « Baux et loyers » et la recette visuelle peuvent
-sortir en 80-1b sans rien défaire. **La décision de couper revient à Guy.**
+(écran et PDF), règle de splitting préventif. Signal déclaré au Project Lead avec ce kickoff. La 80-1a touchait
+**cinq** modules ; sa validation a recyclé deux fois (P3, P4, défauts nés de F18). **Coupe accordée par Guy le
+2026-12-05** : la 80-1a garde le serveur (T1 à T5 de sa fiche), la **80-1b** prend l'écran, le chapitre « Baux et
+loyers », la recette visuelle et l'E2E de l'écran.
 
-**Ordre** : 80-1a, puis 80-2a, puis 80-2b, puis 80-3. La 80-2a dépend de la table des baux (80-1a) : elle peut
-partir de la tête de T5 de la 80-1a, sans attendre l'écran ; la 80-2b de la route du lot (80-2a).
+**Ordre** : 80-1a, puis 80-1b et 80-2a (indépendantes l'une de l'autre, toutes deux sur la 80-1a), puis 80-2b, puis
+80-2c, puis 80-3. La 80-2a dépend de la table des baux (80-1a), non de l'écran ; la 80-2b de la route du lot
+(80-2a) ; la 80-2c du lot (80-2a, et 80-2b si l'aperçu affiche le prorata).
 
-**Taille** : quatre stories, sous la borne de l'epic (une semaine). Les P3 et P4 peu coûteuses des modules touchés
-(§ Issues) s'y ajoutent sans dépasser cette borne.
+**Taille** : six stories, dans la borne de l'epic (huit à dix, une semaine). Les P3 et P4 peu coûteuses des modules
+touchés (§ Issues) s'y ajoutent sans dépasser cette borne.
 
 ### Ce que chaque story porte au manuel (rappel, détail dans les fiches)
 
-- **80-1a** : chapitre neuf « Baux et loyers » du manuel de l'utilisateur (FR) : chaque règle et chaque refus de la
+- **80-1a** : protection du compte du loyer (F18) dans les chapitres existants (`plan-comptable.tex`,
+  `comptabilite-multi-devises.tex`) ; correction de la phrase « le niveau 3 … est la mise en demeure » du chapitre de
+  la facturation et des entrées « Mise en demeure » et « Rappel » du glossaire ; export de souveraineté ; manuel
+  d'administration : sauvegarde d'avant la mise à jour (migration), paragraphe « Compatibilité » des sauvegardes (les
+  deux directions), règle « mêmes tables », compte du registre d'audit. Le **texte du modèle d'e-mail** du niveau 3
+  n'est pas dans l'epic : issue à ouvrir par l'orchestrateur, décision de Guy.
+- **80-1b** : chapitre neuf « Baux et loyers » du manuel de l'utilisateur (FR) : chaque règle et chaque refus de la
   fiche de bail, les droits ; les phrases « hors sujet » de l'analyse des loyers (garantie hors des livres,
   adaptation du loyer non calculée, rappel de niveau 3 qui n'est pas la mise en demeure de l'art. 257d CO, colocation,
   résiliation dans Kesh qui ne vaut pas résiliation du bail, modèle d'e-mail du niveau 3 qui emploie le mot « mise en
-  demeure » sans en avoir l'effet) ; correction de la phrase « le niveau 3 … est la mise en demeure » du chapitre de
-  la facturation et des entrées « Mise en demeure » et « Rappel » du glossaire ; manuel d'administration : sauvegarde
-  d'avant la mise à jour (migration), paragraphe « Compatibilité » des sauvegardes (les deux directions), fichiers
-  neufs de l'export. Le **texte du modèle d'e-mail** du niveau 3 n'est pas dans l'epic : issue à ouvrir par
-  l'orchestrateur, décision de Guy.
+  demeure » sans en avoir l'effet, acomptes de charges facturés hors de la fiche) ; renvoi de `facturation.tex` vers
+  ce chapitre.
 - **80-2a / 80-2b** : le lot (préparer, relancer, période déjà facturée, période annulée par un avoir qui reste
   facturée — B6 —, exercice 2027 à créer avant le lot de janvier, brouillons qui ne suivent pas les changements de la
-  fiche), le **paiement reçu d'avance** par le compte « loyers reçus d'avance » (B5), la période dans la QR-facture.
+  fiche, mois d'entrée et de sortie à corriger à la main tant que la 80-2c n'est pas livrée), le **paiement reçu
+  d'avance** par le compte « loyers reçus d'avance » (B5), la période dans la QR-facture.
+- **80-2c** : le prorata du mois d'entrée et du mois de sortie, sa méthode et son arrondi ; la phrase « corriger à la
+  main » de la 80-2a se retire.
 
 ## La période dans la QR-facture (proposition pour la 80-2a)
 
@@ -95,18 +108,16 @@ ASCII seulement (le jeu de caractères de la QR-facture refuse le tiret demi-cad
 | Facture | Message (FR) | Longueur |
 |---|---|---|
 | loyer | `Facture F-2027-0001, loyer du 01.01.2027 au 31.01.2027` | 54 |
-| acompte | `Facture F-2027-0002, acompte de charges du 01.01.2027 au 31.01.2027` | 67 |
 | loyer (DE) | `Rechnung F-2027-0001, Mietzins vom 01.01.2027 bis 31.01.2027` | 60 |
 
-- Les deux formules vivent dans les quatre catalogues (clés `lease-qr-period-rent`, `lease-qr-period-charges`, avec
-  `$from` et `$to` au format `JJ.MM.AAAA`).
+- La formule vit dans les quatre catalogues (clé `lease-qr-period-rent`, avec `$from` et `$to` au format
+  `JJ.MM.AAAA`). Il n'y a pas de facture d'acompte de charges issue d'un bail (B3).
 - **Le numéro ne se coupe jamais** : si le message dépasse 140 caractères (un préfixe très long), c'est la période
   qui tombe, puis le préfixe, comme aujourd'hui. Un test borne la plus longue des quatre langues avec un numéro de
   la longueur maximale.
 - Le **rappel** d'une telle facture garde son message actuel (« Rappel N de la facture X ») : la période est déjà sur
   la facture rappelée.
-- La période figure aussi dans la **désignation de la ligne** : « Loyer du 01.01.2027 au 31.01.2027 — <objet loué> »
-  et « Acompte de charges du 01.01.2027 au 31.01.2027 — <objet loué> ».
+- La période figure aussi dans la **désignation de la ligne** : « Loyer du 01.01.2027 au 31.01.2027 — <objet loué> ».
 
 ## Section de lancement
 
@@ -114,17 +125,20 @@ ASCII seulement (le jeu de caractères de la QR-facture refuse le tiret demi-cad
 
 ### Périmètre
 
-Fiche de bail, préparation du lot mensuel des factures de loyer et d'acompte, validation en lot, PDF du lot. Hors
-périmètre (B8) : abonnements, cotisations, création en série, envoi du lot par e-mail (Q-E3), rapprochement par IBAN,
-prorata d'entrée et de sortie (Q-E2), décompte des charges (#877), calcul des adaptations de loyer.
+Fiche de bail, préparation du lot mensuel des factures de loyer, validation en lot, PDF du lot, prorata d'entrée et
+de sortie (80-2c). Hors périmètre (B8) : abonnements, cotisations, création en série, envoi du lot par e-mail (Q-E3),
+rapprochement par IBAN, acomptes de charges (hors de la fiche, factures séparées, B3) et décompte des charges (#877),
+calcul des adaptations de loyer.
 
 ### Modules et fichiers touchés, par story
 
 | Story | Modules | Fichiers principaux |
 |---|---|---|
-| 80-1a | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | `kesh-core/src/leases/` (neuf) ; `kesh-db/migrations/<horodatage>_leases.sql`, `entities/lease.rs`, `repositories/leases.rs` (neufs), `backup.rs`, `errors.rs` et `repositories/invoices.rs` (fonction pure partagée `revenue_account_rejection`), `test-schema/` (régénéré), `tests/migrations_upgrade_path.rs` ; `kesh-api/src/routes/leases.rs` (neuf), `lib.rs`, `errors.rs`, `audit_labels.rs`, `exports/global.rs`, `exports/csv_tables.rs`, `routes/invoices.rs` (extraction de la garde du contact, en enveloppe), `repositories/accounts.rs` (désignation d'un compte par un bail, F18), `docs/manual/chapitres.txt`, `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`, `comptabilite-multi-devises.tex` (gains et pertes de change, F18), `administration/le-serveur-mcp.tex` (règle « mêmes tables »), tests `onboarding_audit_e2e.rs`, `admin_full_export_e2e.rs`, `audit_route_registry.rs` ; `kesh-i18n/locales/*/messages.ftl` (dont le texte de l'export, « 33 tables ») ; `frontend/src/lib/features/leases/` et `frontend/src/routes/(app)/leases/` (neufs), `routes/(app)/+layout.svelte` (menu), `routes/(app)/export/+page.svelte` (repli) ; `docs/manual/fr/chapitres/utilisateur/baux-et-loyers.tex` (neuf), `facturation.tex`, `annexes.tex`, `exports-de-souverainete.tex`, `user-manual.tex`, `administration/sauvegarde-et-restauration.tex`, `administration/mise-a-jour-de-kesh.tex`, `administration/securite.tex` (compte du registre d'audit) ; `docs/api-external.md`, `docs/migrations-idempotence-audit.md` |
+| 80-1a | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | `kesh-core/src/leases/` (neuf) ; `kesh-db/migrations/<horodatage>_leases.sql`, `entities/lease.rs`, `repositories/leases.rs` (neufs), `backup.rs`, `errors.rs` et `repositories/invoices.rs` (fonction pure partagée `revenue_account_rejection`), `repositories/accounts.rs` (désignation d'un compte par un bail, F18 ; garde de l'article réutilisée telle quelle, `designation_refusal_in_tx`), `test-schema/` (régénéré), `tests/migrations_upgrade_path.rs` ; `kesh-api/src/routes/leases.rs` (neuf), `lib.rs`, `errors.rs`, `audit_labels.rs`, `exports/global.rs`, `exports/csv_tables.rs`, `routes/invoices.rs` (extraction de la garde du contact, en enveloppe), tests `onboarding_audit_e2e.rs`, `admin_full_export_e2e.rs`, `audit_route_registry.rs` ; `kesh-i18n/locales/*/messages.ftl` (codes d'erreur, audit, texte de l'export « 33 tables ») ; `frontend/src/routes/(app)/export/+page.svelte` (repli « 33 tables », une page de `routes/`, non un domaine) ; `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`, `comptabilite-multi-devises.tex` (F18), `facturation.tex`, `annexes.tex`, `exports-de-souverainete.tex`, `administration/sauvegarde-et-restauration.tex`, `administration/mise-a-jour-de-kesh.tex`, `administration/le-serveur-mcp.tex` (règle « mêmes tables »), `administration/securite.tex` (compte du registre d'audit) ; `docs/api-external.md`, `docs/migrations-idempotence-audit.md` |
+| 80-1b | `frontend/…/leases`, `kesh-i18n` | `frontend/src/lib/features/leases/` et `frontend/src/routes/(app)/leases/` (neufs), `routes/(app)/+layout.svelte` (menu), `titres-d-onglet.test.ts`, `i18n-keys.test.ts`, `frontend/tests/e2e/leases.spec.ts` (neuf) ; `kesh-i18n/locales/*/messages.ftl` (clés `leases-…` de l'écran) ; `docs/manual/fr/chapitres/utilisateur/baux-et-loyers.tex` (neuf), `user-manual.tex`, `docs/manual/chapitres.txt`, `facturation.tex` (renvoi vers le chapitre) |
 | 80-2a | `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n` | `kesh-db/migrations/<horodatage>_invoice_lease_period.sql`, `repositories/invoices.rs`, `repositories/leases.rs`, `backup.rs` ; `kesh-api/src/routes/leases.rs` (lot), `routes/invoice_pdf_service.rs` (message de la QR) ; catalogues |
 | 80-2b | `frontend/…/leases`, `kesh-api`, `kesh-i18n`, peut-être `kesh-qrbill` | écran du lot, route du PDF du lot ; manuel |
+| 80-2c | `kesh-core`, `kesh-api`, `kesh-i18n`, peut-être `frontend/…/leases` | calcul du prorata (`kesh-core/src/leases/`), lot de la 80-2a ; manuel (chapitre « Baux et loyers ») |
 
 **Recoupements à surveiller** : `crates/kesh-db/src/backup.rs` et `crates/kesh-db/tests/migrations_upgrade_path.rs`
 (toute branche qui ajoute une migration : l'Epic 70 sur `epic/70-factures-recurrentes`, les epics de la TVA du
@@ -136,8 +150,9 @@ le classement « exclue » d'un taux de 0 % (Q-E4).
 ### Migrations
 
 - **80-1a** : `<horodatage>_leases.sql` — tables `leases` et `lease_rents`, ajouts seuls, aucune donnée écrite.
-- **80-2a** : `<horodatage>_invoice_lease_period.sql` — colonnes du lien entre une facture et son bail (bail, type,
-  début et fin de période), contrainte unique (bail, type, début de période), ajouts seuls.
+- **80-2a** : `<horodatage>_invoice_lease_period.sql` — colonnes du lien entre une facture et son bail (bail, début
+  et fin de période), contrainte unique (bail, début de période), ajouts seuls. Pas de colonne de type : une seule
+  facture par bail et par mois (B3).
 - Les deux sont **non breaking** (pas de bump de `kesh_version_min_required`, qui reste 0.17.6). La release fait monter
   **`b`** ; la sauvegarde complète d'avant la mise à jour (base, `.keshbackup`, dossier des documents) est
   obligatoire, écrite en tête des notes de version et au manuel d'administration. Horodatages fixés au T0 de chaque
@@ -161,19 +176,19 @@ le classement « exclue » d'un taux de 0 % (Q-E4).
 - Issues P3 et P4 peu coûteuses des modules touchés : à relever au kickoff par le Project Lead (aucune commande `gh`
   n'a été lancée pour ce fichier) et à déclarer ici avant la première fiche de développement.
 
-## Questions ouvertes (au Project Lead)
+## Questions au Project Lead — tranchées par Guy le 2026-12-05
 
-- **Q-E1 — Le compte de l'acompte de charges.** Kesh n'accepte sur une ligne de facture qu'un compte de **produit**
-  (refus `NOT_REVENUE`, `crates/kesh-db/src/repositories/invoices.rs`, l. 711-713). Un acompte de charges se tient
-  d'ordinaire au **passif** (#877). *Recommandation* : en attendant #877, un compte de produit dédié (« Acomptes de
-  charges »), choisi dans la fiche ; le décompte de #877 corrigera. Changer la règle des lignes de facture est hors de
-  l'epic.
-- **Q-E2 — Prorata d'entrée et de sortie.** Un bail commencé le 15 ou fini le 15 : *recommandation* : pas de prorata
-  dans cette version ; le brouillon du premier ou du dernier mois se corrige à la main avant validation (une phrase
-  au manuel). C'est un cas rare pour un ou deux baux, qui ne fausse pas les comptes puisque la facture se relit.
-  La phrase du manuel s'écrit au chapitre des baux (80-1a) : à trancher avant sa tâche T7.
-- **Q-E3 — Envoi du lot par e-mail.** *Recommandation* : hors de cette version (papier et PDF du lot seulement) ;
-  chaque facture validée s'envoie déjà une à une depuis sa fiche.
-- **Q-E4 — TVA « exclue » à 0 %.** La fiche porte un **taux** (comme un article), proposé à 0 % et libellé « exclue
-  (art. 21 LTVA) » ; Kesh ne distingue pas aujourd'hui « exclue » d'« exonérée » au décompte de TVA. Pour un bailleur
-  non assujetti, sans effet. *Recommandation* : s'en tenir au taux ; la distinction relève des epics de la TVA.
+- **Q-E1 — Le compte de l'acompte de charges.** **Sans objet** (tranchée par Guy le 2026-12-05) : les acomptes de
+  charges ne figurent pas sur la fiche de bail et se facturent à part (B3) ; la fiche n'a qu'un compte, celui du
+  loyer. *(La question portait sur le type du compte d'acompte : Kesh n'accepte sur une ligne de facture qu'un compte
+  de produit, alors qu'un acompte se tient d'ordinaire au passif, #877.)*
+- **Q-E2 — Prorata d'entrée et de sortie.** **Tranchée par Guy le 2026-12-05** : aucun prorata dans la première
+  version du lot (80-2a) ; le brouillon du premier ou du dernier mois se corrige à la main avant validation, et le
+  manuel le dit. **Mais à ajouter rapidement** : story **80-2c « prorata d'entrée et de sortie »**, juste après la
+  80-2b. La phrase du manuel s'écrit au chapitre des baux (80-1b) et se retire avec la 80-2c.
+- **Q-E3 — Envoi du lot par e-mail.** **Tranchée par Guy le 2026-12-05, recommandation confirmée** : hors de cette
+  version (papier et PDF du lot seulement) ; chaque facture validée s'envoie déjà une à une depuis sa fiche.
+- **Q-E4 — TVA « exclue » à 0 %.** **Tranchée par Guy le 2026-12-05, recommandation confirmée** : la fiche porte un
+  **taux** (comme un article), proposé à 0 % ; le taux garde son libellé « 0,00 % — Exonéré », et l'écran porte à
+  côté l'aide « exclue, art. 21 LTVA ». Kesh ne distingue pas « exclue » d'« exonérée » au décompte de TVA ; pour un
+  bailleur non assujetti, sans effet. La distinction relève des epics de la TVA.
