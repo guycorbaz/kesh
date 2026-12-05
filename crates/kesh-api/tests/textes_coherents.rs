@@ -3408,6 +3408,159 @@ fn aucun_chemin_de_station_dans_les_fichiers_versionnes() {
     );
 }
 
+// Aucun fichier généré ni vidage d'environnement dans les fichiers versionnés.
+//
+// Un `svelte-kit sync` lancé depuis un sous-dossier écrit un `.svelte-kit/` hors
+// de `frontend/` ; son `ambient.d.ts` liste les noms des variables d'environnement
+// de la station. Le `.gitignore` et le hook `pre-commit` y veillent ; cette garde
+// rattrape `--no-verify` et les contributeurs sans hook.
+//
+// Liste close : les composants de chemin ci-dessous, et tout `.d.ts` qui déclare
+// le module `$env/static/private`.
+// ⚠️ Angle mort assumé : une liste de noms de variables dans un autre format que
+// ce `.d.ts` (le hook en repère les plus courantes) ; l'historique Git.
+
+/// Composants de chemin qui désignent une sortie générée.
+const DOSSIERS_GENERES: [&str; 4] = [
+    ".svelte-kit",
+    "node_modules",
+    "test-results",
+    "playwright-report",
+];
+
+/// Vrai pour une cible cargo réelle : `target/` à la racine ou `crates/<x>/target/`.
+/// Un dossier `target` ailleurs (route SvelteKit, par exemple) est légitime.
+fn est_cible_cargo(composants: &[&str]) -> bool {
+    matches!(
+        composants,
+        ["target", _, ..] | ["crates", _, "target", _, ..]
+    )
+}
+
+/// Motif du module d'environnement privé de SvelteKit, assemblé à l'exécution
+/// pour que ce fichier ne le porte pas lui-même.
+fn motif_env_prive() -> String {
+    ["$env/static/", "private"].concat()
+}
+
+/// Chemins qui passent par un dossier généré (un composant, jamais le dernier).
+fn chemins_generes(chemins: &[String]) -> Vec<String> {
+    chemins
+        .iter()
+        .filter(|c| {
+            let composants: Vec<&str> = c.split('/').collect();
+            composants[..composants.len() - 1]
+                .iter()
+                .any(|d| DOSSIERS_GENERES.contains(d))
+                || est_cible_cargo(&composants)
+        })
+        .cloned()
+        .collect()
+}
+
+/// Vrai si le texte déclare le module d'environnement privé.
+fn declare_env_prive(texte: &str, motif: &str) -> bool {
+    texte.contains(motif)
+}
+
+/// `.d.ts` dont le contenu déclare le module d'environnement privé. Les chemins
+/// se résolvent depuis `base` ; une lecture échouée fait échouer le test.
+fn d_ts_vidant_l_environnement_depuis(base: &std::path::Path, chemins: &[String]) -> Vec<String> {
+    let motif = motif_env_prive();
+    chemins
+        .iter()
+        .filter(|c| c.ends_with(".d.ts"))
+        .filter(|c| {
+            let texte = std::fs::read_to_string(base.join(c))
+                .unwrap_or_else(|e| panic!("lecture de {c} impossible : {e}"));
+            declare_env_prive(&texte, &motif)
+        })
+        .cloned()
+        .collect()
+}
+
+/// `.d.ts` versionnés dont le contenu déclare le module d'environnement privé.
+fn d_ts_vidant_l_environnement(chemins: &[String]) -> Vec<String> {
+    d_ts_vidant_l_environnement_depuis(&racine(), chemins)
+}
+
+#[test]
+fn aucun_fichier_genere_ni_vidage_d_environnement_versionne() {
+    let chemins = chemins_versionnes();
+    assert!(
+        chemins.len() > 1000,
+        "seulement {} chemins : parcours vide ?",
+        chemins.len()
+    );
+    let generes = chemins_generes(&chemins);
+    assert!(
+        generes.is_empty(),
+        "{} fichier(s) généré(s) versionné(s) (git rm --cached, puis relancer l'outil depuis frontend/) :\n  - {}",
+        generes.len(),
+        generes.join("\n  - ")
+    );
+    let vidages = d_ts_vidant_l_environnement(&chemins);
+    assert!(
+        vidages.is_empty(),
+        "{} .d.ts versionné(s) déclarent le module d'environnement privé (vidage d'environnement) :\n  - {}",
+        vidages.len(),
+        vidages.join("\n  - ")
+    );
+}
+
+/// Sonde positive : la détection rougit sur des chemins forgés, et épargne les
+/// chemins légitimes qui contiennent seulement un nom voisin.
+#[test]
+fn la_garde_des_fichiers_generes_rougit_sur_un_chemin_forge() {
+    let forges: Vec<String> = [
+        "frontend/src/.svelte-kit/ambient.d.ts",
+        ".svelte-kit/x",
+        "target/debug/x",
+        "crates/kesh-api/target/x",
+        "frontend/node_modules/a/b.js",
+        "test-results/r.json",
+        "frontend/playwright-report/index.html",
+    ]
+    .iter()
+    .map(|c| c.to_string())
+    .collect();
+    assert_eq!(chemins_generes(&forges).len(), forges.len());
+    let sains: Vec<String> = [
+        "frontend/src/routes/(app)/target/+page.svelte",
+        "docs/target.md",
+        "frontend/svelte-kit-notes.md",
+        "frontend/tests/e2e/test-results.spec.ts",
+    ]
+    .iter()
+    .map(|c| c.to_string())
+    .collect();
+    // `target` comme dossier de route est légitime : seules les cibles cargo
+    // (racine, `crates/<x>/target/`) sont refusées.
+    assert!(chemins_generes(&sains).is_empty());
+    // Le contenu d'un `.d.ts` forgé est reconnu, un `.d.ts` ordinaire non.
+    let motif = motif_env_prive();
+    let forge = format!("declare module '{motif}' {{ export const A: string; }}");
+    assert!(declare_env_prive(&forge, &motif));
+    assert!(!declare_env_prive("export type X = string;", &motif));
+    // Le motif d'environnement est bien assemblé.
+    assert_eq!(motif_env_prive().len(), 19, "motif mal assemblé");
+    // La fonction de détection elle-même, sur des fichiers forgés.
+    // ⚠️ Angles morts assumés : un `.d.ts` suivi mais absent de la copie de travail fait
+    // paniquer le test (voulu : lecture échouée = échec) ; le dossier temporaire de la
+    // sonde n'est pas nettoyé si une assertion échoue avant sa suppression.
+    let dossier = std::env::temp_dir().join(format!("kesh-garde-generes-{}", std::process::id()));
+    std::fs::create_dir_all(&dossier).expect("création du dossier temporaire");
+    std::fs::write(dossier.join("vide.d.ts"), &forge).expect("écriture du .d.ts forgé");
+    std::fs::write(dossier.join("sain.d.ts"), "export type X = string;")
+        .expect("écriture du .d.ts sain");
+    let detectes = d_ts_vidant_l_environnement_depuis(
+        &dossier,
+        &["vide.d.ts".to_string(), "sain.d.ts".to_string()],
+    );
+    let _ = std::fs::remove_dir_all(&dossier);
+    assert_eq!(detectes, vec!["vide.d.ts".to_string()]);
+}
+
 // G26 — aucun nom de logiciel ou d'entreprise tiers dans un fichier public
 // (Story 66-3, #1802).
 //

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Refuse direct commits on protected branches.
 #
 # Rationale (cf. CLAUDE.md § "Règle de branchement avant commit") :
@@ -7,6 +7,8 @@
 #
 # Bypass exceptionnel : `git commit --no-verify` (à justifier dans le
 # message de commit).
+
+set -eu
 
 protected_branches="main master"
 current_branch=$(git symbolic-ref --short HEAD 2>/dev/null) || exit 0
@@ -31,5 +33,86 @@ EOF
     exit 1
   fi
 done
+
+# --- Garde des fichiers générés et des vidages d'environnement ---------------
+# Refuse un commit qui AJOUTE : un chemin généré (nom du fichier), et, dans les
+# seules LIGNES AJOUTÉES, un chemin absolu de la station, un `.d.ts` qui déclare
+# l'environnement privé, une liste de noms de variables d'environnement. Les
+# lignes déjà présentes dans le dépôt ne comptent pas.
+# Les motifs sont assemblés pour que ce fichier ne se cite pas lui-même.
+# Bypass exceptionnel : git commit --no-verify (la CI rattrape).
+
+generes='(^|/)(\.svelte-kit|node_modules|test-results|playwright-report)/|^target/|^crates/[^/]+/target/'
+station="/ho""me/gcorbaz/|/ho""me/claude/"
+env_noms='^[[:space:]]*(export )?(declare )?(const |let )?"?(CLAUDE_CODE_|OBSIDIAN_)[A-Z0-9_]*"?[[:space:]]*[:=]'
+env_decl='[$]env/static/private'
+
+mauvais=""
+# Chemins générés : sur le nom des fichiers ajoutés.
+while IFS= read -r -d '' f; do
+  if printf '%s\n' "$f" | grep -Eq "$generes"; then
+    mauvais="$mauvais
+  - $f  (chemin généré)"
+  fi
+done < <(git diff --cached -z --name-only --diff-filter=ACMR)
+
+# Contenu : un seul diff de tout l'index (renommages détectés), lignes ajoutées
+# seulement. Le fichier courant se lit sur `+++ b/<chemin>` dans l'en-tête, avant
+# le premier `@@` ; après, toute ligne `+` est une ligne ajoutée, même `++…`.
+# Préfixes, diff externe et textconv neutralisés : `diff.noprefix`, `diff.mnemonicPrefix`,
+# `diff.external` ou un pilote `textconv` de l'utilisateur rendraient sinon le contrôle muet.
+# Angles morts assumés (la CI les rattrape) : un chemin que git cite entre
+# guillemets (nom avec `"`, tabulation, barre oblique inverse ou saut de ligne),
+# un fichier que git traite en binaire, y compris par un réglage de l'utilisateur
+# (attribut `-diff` ou `binary`, `diff.<pilote>.binary`, `core.bigFileThreshold`),
+# un échec de `git diff` (contenu vide). La garde de CI
+# `aucun_chemin_de_station_dans_les_fichiers_versionnes` lit les octets bruts de
+# chaque fichier versionné, binaires compris : c'est elle qui fait foi.
+contenu=$(git -c core.quotepath=off diff --cached -M -U0 --no-color --no-ext-diff --no-textconv \
+  --src-prefix=a/ --dst-prefix=b/ | awk \
+  -v station="$station" -v envnoms="$env_noms" -v envdecl="$env_decl" '
+  /^diff --git / { entete = 1; f = ""; next }
+  entete && /^@@ / { entete = 0; next }
+  entete { if ($0 ~ /^[+][+][+] b\//) { f = substr($0, 7); sub(/\t.*$/, "", f) } ; next }
+  f != "" && /^[+]/ {
+    l = substr($0, 2)
+    if (l ~ station) st[f] = 1
+    if (f ~ /\.d\.ts$/ && l ~ envdecl) dts[f] = 1
+    if (l ~ envnoms) n[f]++
+  }
+  END {
+    for (k in st) print "S\t" k
+    for (k in dts) print "D\t" k
+    for (k in n) if (n[k] >= 3) print "E\t" k
+  }') || true
+while IFS=$'\t' read -r type f; do
+  case "$type" in
+    S) mauvais="$mauvais
+  - $f  (chemin absolu de la station, sur une ligne ajoutée)" ;;
+    D) mauvais="$mauvais
+  - $f  (déclare \$env/static/private : vidage d'environnement)" ;;
+    E) mauvais="$mauvais
+  - $f  (liste de noms de variables d'environnement)" ;;
+  esac
+done <<< "$contenu"
+
+if [ -n "$mauvais" ]; then
+  printf '\n❌ Commit refusé : fichier(s) à ne jamais versionner :%s\n' "$mauvais" >&2
+  cat <<'EOF' >&2
+
+Que faire :
+  - sortie générée (.svelte-kit/, node_modules/, target/, test-results/,
+    playwright-report/) : git rm --cached -r <chemin>, puis relance l'outil
+    depuis frontend/ ; le .gitignore la couvre ;
+  - vidage d'environnement : ne le commite pas, supprime-le, et lance
+    svelte-kit sync depuis frontend/, jamais depuis un sous-dossier ;
+  - chemin absolu de la station : remplace-le par un repère neutre
+    (<dépôt>, <worktree>, $GATE_LOGS).
+
+Bypass exceptionnel : git commit --no-verify (la CI le rattrape).
+
+EOF
+  exit 1
+fi
 
 exit 0
