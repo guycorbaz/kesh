@@ -12,7 +12,7 @@ le second recyclage de sa validation (P3, P4). Elle reprend l'écran (ancienne T
 ## Dépend de
 
 - **80-1a** (`80-1a-fiche-de-bail.md`, la fiche de bail, serveur) : routes `/api/v1/leases`, codes `LEASE_*` et
-  leurs `details`, clés d'erreur et d'audit des quatre catalogues, protection du compte du loyer (F18). **Les
+  leurs `details`, clés d'erreur (23 par locale) et d'audit des quatre catalogues, protection du compte du loyer (F18). **Les
   décisions F1 à F18 de la 80-1a font foi ici** ; cette fiche ne les répète pas, elle les cite. La 80-1b part de la
   tête de la 80-1a (T5 : gate complet vert, poussée).
 - Pour l'instant, la fiche vit dans le même worktree et sur la même branche que la 80-1a
@@ -57,13 +57,16 @@ locales). Le manuel n'est pas un module.
    - Boutons « Archiver » (avec confirmation : « Le lot du mois ignorera ce bail. ») et « Réactiver ».
    - Bouton d'enregistrement **verrouillé pendant l'envoi** ; **avertissement non bloquant** de doublon (F16).
    - Chaque refus du serveur s'affiche **près de son champ** (code et `details` → champ ou ligne, AC-9 de la 80-1a,
-     dont les six raisons de `LEASE_ACCOUNT_INVALID`) ; le 409 du verrou propose de recharger.
+     dont les six raisons de `LEASE_ACCOUNT_INVALID`, portées par sept clés de message) ; le refus d'une date de fin
+     (`LEASE_END_BEFORE_START`, `LEASE_FIXED_TERM_WITHOUT_END`) se place près de « Fin », celui de la garantie
+     incohérente (`LEASE_DEPOSIT_INCONSISTENT`) près de la case de garantie (`details.field`, 80-1a AC-9) ; le 409 du verrou propose de recharger.
    - Consultation : fiche en lecture seule, sans boutons d'écriture.
    - Composants existants réutilisés (sélecteur de contact, sélecteur de compte avec sa bulle d'information, champs
      de montant et de date au format suisse) ; aucun composant dupliqué.
 2. *(Ancienne AC-13, part de l'écran.)* **i18n** : toutes les chaînes de l'écran dans les quatre catalogues
    (`kesh-i18n/locales/*/messages.ftl`), un repli par clé ; les clés utilisées sous `features/leases/` portent le
-   préfixe **`leases-`** (`lint-i18n-ownership.js`) ; les codes d'erreur et l'audit ont déjà leurs clés (80-1a) ;
+   préfixe **`leases-`** (`lint-i18n-ownership.js`) ; les codes d'erreur (23 clés par locale, dont sept pour les raisons de `LEASE_ACCOUNT_INVALID`) et l'audit ont déjà
+   leurs clés (80-1a, AC-9 et AC-13) ;
    `sitesTotal` de `i18n-keys.test.ts` recompté ; `npm run lint-i18n-ownership` vert.
 
 ### Manuel
