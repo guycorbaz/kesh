@@ -331,6 +331,21 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
    `csv_tables.rs` (montants à deux décimales sans `format!("{:.2}")`, garde `arrondi_centime_garde.rs` ; dates ISO ;
    booléens comme les colonnes voisines) ; `export_couvre_toutes_les_tables` vert ; `exports_global_e2e.rs` vérifie
    les deux fichiers et leur en-tête.
+   - **Cellules de texte libre** (validation B2-P1, H1) : chaque cellule de texte libre des deux sérialiseurs passe
+     par **`txt()`** (`csv_tables.rs` l. 155-171, qui appelle `util::csv_sanitize`) : `object_label`,
+     `object_address`, `due_terms`, `termination_terms`, `cpi_at_signature`, `deposit_bank` et `remark`. Ces cellules
+     sont saisies par un Comptable ou par une clé d'écriture et l'export s'ouvre dans un tableur : sans `txt()`, une
+     cellule `=1+1` sort en formule (injection ; précédent de la 25-5-a, #386). **Un test par sérialiseur**, sur le
+     patron de `serialize_invoice_reminders_csv_neutralise_destinataire_et_note` (`csv_tables.rs`, vers l. 2679) :
+     un `object_label` à `=1+1` (et chaque autre cellule de texte libre) ne sort pas en formule ; **mutation M20**
+     (AC-17), qui retire `txt()`.
+   - **Échelle décimale** (validation B2-P1, M1) : `rent_amount` et `deposit_amount` sont en `DECIMAL(19,2)` et
+     `reference_rate` en `DECIMAL(4,2)`, donc **deux décimales** à l'export (les articles sont en (19,4)). Le
+     sérialiseur réutilise `DEC_19_2` pour les montants et ajoute la constante **`DEC_4_2`** (voisine de `DEC_5_2`,
+     `csv_tables.rs` l. 110-120) pour le taux de référence. Le guide de l'API et le manuel le disent (AC-11, AC-15).
+   - **Test de colonnes** (validation B2-P1, L8) : le test de `csv_tables.rs` (vers l. 2926, `assert_eq!(ici,
+     registre)` avec `COLONNES_HORS_EXPORT`) échoue, bruyamment, tant que les deux tables n'y entrent pas : il est
+     du T0 et du T5.
    - **Isolation des sociétés** (test) : deux sociétés, chacune avec un bail et des lignes d'historique ; l'export de
      A ne contient que ses lignes, dans les deux fichiers (mutation M16).
    - **Textes recomptés** : `exports/global.rs` l. 172, « les 45 tables » → **47** ; texte visible de l'écran
@@ -398,8 +413,16 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
      l'archivage, de la version et le no-op. Traductions : `ForeignCurrency` → `LEASE_ACCOUNT_INVALID`, `reason:
      "FOREIGN_CURRENCY"` ; `FxDifference(hit)` → `LEASE_ACCOUNT_INVALID`, `reason: "FX_DIFFERENCE_ACCOUNT"`, avec
      `designation` (`gain` | `loss` — `designation_refusal_in_tx` écarte déjà le compte de conversion, `transit` —, et
-     `holderAccountId` pour un compte propre) dans `details` ; champ
-     `rentAccountId`. Le contrôle de devise des pièces (`refuse_foreign_currency_accounts_in_tx`, sans verrou, sans
+     `holderAccountId` pour un compte propre, et **`holderNumber`**, comme le refus de l'article : validation B2-P1,
+     L7) dans `details` ; champ `rentAccountId`.
+     **Ajout par rapport à l'article** (validation B2-P1, L6) : l'article ne relit ni `active`, ni `account_type`, ni
+     `postable` sous verrou (sa route les juge sans verrou, `validate_revenue_account`, `routes/products.rs`
+     l. 339-376). « Telle quelle » vaut pour l'ordre des verrous et la règle de désignation, **non pour cette
+     lecture** : le bail la fait sous `LOCK IN SHARE MODE`, dans une fonction nommée au patron de
+     `currency_in_share_mode` (`accounts.rs` l. 3292), avant `designation_refusal_in_tx` ; une lecture simple
+     rouvrirait la course sous REPEATABLE READ. **Un test** (un compte du loyer qui devient regroupement ou inactif
+     pendant la transaction du bail attend le verrou, puis le bail est refusé) et **une mutation** (M21 : la lecture
+     des critères perd son `LOCK IN SHARE MODE`), AC-17. Le contrôle de devise des pièces (`refuse_foreign_currency_accounts_in_tx`, sans verrou, sans
      désignation de change) **n'est pas employé**. Le doc-comment de la fonction du dépôt dit cet ordre de verrous, sur
      le patron de `guard_revenue_account_in_tx`. *Pourquoi l'ordre* : les gardes de F18, en face, tiennent
      `companies` (exclusif, `companies::update_currency_settings`) ou le compte (`FOR UPDATE`, création d'un
@@ -413,7 +436,12 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
      `details` `{ site: "lease", leaseId }`) ; **troisième garde** : `check_fx_accounts_in_tx` (vers l. 2866) ajoute
      aux `revenue_ids` les comptes lus dans `leases` (`rent_account_id`, `LOCK IN SHARE MODE`, après les articles), de
      sorte que `fx_account_rejection` refuse un compte de loyer comme compte de gains ou de pertes de change
-     (`FxAccountReason::RevenueAccount`). Une seule colonne à chercher : **aucun `OR`** dans ces requêtes.
+     (`FxAccountReason::RevenueAccount`). Une seule colonne à chercher : **aucun `OR`** dans ces requêtes. **Index forcé** (validation B2-P1, L5) : les
+     trois lectures de F18 (`refuse_designated_parent_in_tx`, `currency_use_site_in_tx`, `check_fx_accounts_in_tx`)
+     écrivent `FORCE INDEX (idx_leases_rent_account)`, comme les recherches de change voisines forcent leur index
+     (`idx_accounts_fx_gain`) : le plan d'exécution ne dépend plus de l'optimiseur, et le verrou ne s'étend pas à
+     toute la société ; la lecture de `check_fx_accounts_in_tx` s'écrit `WHERE company_id = ? AND rent_account_id IN
+     (…) … LOCK IN SHARE MODE`.
      `crates/kesh-api/src/errors.rs` traduit :
      - `ACCOUNT_PARENT_DESIGNATED` avec `details.designation = "lease"` (et `leaseId`, `objectLabel`, `tenantName`),
        en deux messages sur le patron de ceux de l'article, **`error-account-parent-designated-lease`** (création du
@@ -437,7 +465,9 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
      (`CurrencyUseSite`, « Inventaire clos »), l. 330-338 (`ParentDesignation`) ; `accounts.rs` :
      `fx_account_rejection` (l. 2738-2740), `check_fx_accounts_in_tx` (l. 2797-2801), `refuse_designated_parent_in_tx`
      (l. 3396-3413), `first_product_designating_in_tx` et `currency_use_site_in_tx` (l. 3587-3593) ;
-     `kesh-api/src/errors.rs` l. 5651-5653 ; numéros relevés au T0, le fichier ayant pu bouger. **Un test par garde** :
+     `kesh-api/src/errors.rs` l. 5651-5653 ; **et le frontend** (validation B2-P1, L3) :
+     `frontend/src/lib/features/accounts/fx-accounts.ts` l. 67 (« réglages de facturation et des articles » reçoit
+     « et des baux ») ; numéros relevés au T0, le fichier ayant pu bouger. **Un test par garde** :
      regroupement refusé (compte du loyer, fiche active, puis fiche archivée), devise refusée, réactivation d'un enfant
      dont le parent est désigné, **compte de loyer refusé comme compte de gains puis de pertes de change** ; et, du
      côté du bail, **un compte de gains de change, puis un compte de pertes de change propre à un compte en devise,
@@ -478,7 +508,12 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
        l'article** (`designation_refusal_in_tx(…, true)`, AC-8), sous l'ordre de verrous d'AC-8. Refus : 400
        `LEASE_ACCOUNT_INVALID`, `details: { field: "rentAccountId", reason }`, `reason` parmi **six** :
        `UNKNOWN_OR_CROSS_COMPANY`, `INACTIVE`, `NOT_REVENUE`, `NOT_POSTABLE`, `FOREIGN_CURRENCY`,
-       `FX_DIFFERENCE_ACCOUNT` (avec `designation`, et `holderAccountId` pour un compte propre). Les tests existants de
+       `FX_DIFFERENCE_ACCOUNT` (avec `designation`, et `holderAccountId` et `holderNumber` pour un compte propre).
+       **Messages** (validation B2-P1, L7) : **une clé par raison**, `error-lease-account-invalid-<raison>` (six clés,
+       raison en minuscules et tirets : `unknown-or-cross-company`, `inactive`, `not-revenue`, `not-postable`,
+       `foreign-currency`, `fx-difference-account`), dans les **quatre** catalogues, replis de `errors.rs` égaux au
+       catalogue (G9) ; les arguments des messages sont ceux de `details` (`designation`, `holderNumber` pour la
+       dernière). Les tests existants de
        la validation de facture et de l'article restent verts sans modification ;
      - **TVA**, au `POST`, et au `PUT` si le taux change : `vat::validate_vat_rate(pool, company_id, &rate) ->
        Result<bool, DbError>` (`routes/vat.rs`, l. 59 ; un seul taux, rend un booléen) ; `false` → 400
@@ -540,6 +575,17 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
       `400 ACCOUNT_IN_FOREIGN_CURRENCY` ») : il nomme le bail **avec son code propre** — « compte du loyer d'un bail →
       `400 LEASE_ACCOUNT_INVALID` / `FOREIGN_CURRENCY` » —, et **ne reçoit pas** « ou d'un bail →
       `ACCOUNT_IN_FOREIGN_CURRENCY` » (validation P4, L2).
+    **Export et sauvegarde** (validation B2-P1, M1 et M2 ; une ligne par précédent du guide : l. 311, 1445-1449 et
+    1523) :
+    - les deux fichiers neufs de `GET /exports/global.zip`, `leases.csv` et `lease_rents.csv`, avec leurs colonnes ;
+    - **l. 1449** (échelle décimale) : « deux pour les taux de TVA, les frais de rappel et les montants des
+      relevés » reçoit « et les loyers et la garantie des baux » (deux décimales : `DECIMAL(19,2)`), et le taux de
+      référence, `DECIMAL(4,2)` ; grep `quatre décimales` sur `docs/api-external.md` ;
+    - une sauvegarde de la 0.24.x **s'importe**, les baux restant vides ;
+    - une sauvegarde qui porte les baux est **refusée par la 0.24.x** en **400 `INVALID_BACKUP_STRUCTURE`**
+      (« table présente dans le manifeste mais hors inventaire applicatif », message du paragraphe « Compatibilité » du
+      manuel d'administration), et non en `409 IMPORT_VERSION_INCOMPATIBLE` (l. 311) : `kesh_version_min_required` ne
+      bouge pas.
     Grep de contrôle : `d'un article` sur `docs/api-external.md`, chaque site au Change Log. Le texte neuf de ce
     fichier passe la garde **G25** (jamais le mot « projet » : « compte analytique »).
 
@@ -575,7 +621,12 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
       - **grep du symptôme** `compte de produit d'un article`, `d'un article` et `d'un \\textbf{article}` sur les
         `.tex` de `docs/manual/`, **et** `compte de produit d'un article` sur le PDF aplati, apostrophe typographique
         ramenée à la droite (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' ' | sed "s/’/'/g"` ; la forme
-        `\\textbf{article}` n'a pas de sens sur un PDF) : tous sites traités ou justifiés au Change Log (L1) ;
+        `\\textbf{article}` n'a pas de sens sur un PDF) : tous sites traités ou justifiés au Change Log (L1) ; **à
+        justifier sans réécriture** (validation B2-P1, L2) : `mise-a-jour-de-kesh.tex` l. 205 (section 0.22.0, « Le
+        plan comptable » : « compte de produit d'un article », énoncé daté) ; les sites sur deux lignes
+        (`plan-comptable.tex` l. 68-69) échappent au grep `.tex` et se retrouvent au grep du PDF ;
+      - `premier-demarrage.tex` l. 516 (tableau des rôles, ligne Consultation : « écritures, factures, contacts,
+        produits, rapports ») reçoit « baux » (facultatif, L9 : la liste n'est pas annoncée fermée pour les lectures) ;
       - le chapitre neuf « Baux et loyers » (80-1b) ne reprendra qu'une phrase de renvoi.
     - `facturation.tex` l. 895 (« le niveau 3, ferme, est la mise en demeure » → le niveau 3 est le plus ferme ; le
       renvoi au chapitre des baux pour un loyer s'écrit avec ce chapitre, dans la 80-1b) et l. 933 (« Envoyez la mise
@@ -585,11 +636,17 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
       l'entrée « Rappel » ;
     - **greper** `mise en demeure` (et `mettons en demeure`) sur `docs/manual/` (`.tex`, et PDF aplatis avec
       `sed "s/’/'/g"`), sur l'i18n
-      des quatre locales **et sur les `.rs` et les `.sql`** du dépôt ; chaque site traité ou justifié au Change Log.
+      des quatre locales **et sur les `.rs` et les `.sql`** du dépôt, **puis sur le frontend, `website/`,
+      `README.md` et `docs/*.md`** (validation B2-P1, L4 : ces greps sont vides à `0905f0318`) ; chaque site traité ou
+      justifié au Change Log. Les deux seuls commentaires Rust connus, `email_template_defaults.rs` l. 68 et
+      `company_dunning_settings.rs` l. 235, se **nomment** et se justifient au Change Log (non modifiés, Dev Notes) ;
       Le site connu du code, le modèle d'e-mail par défaut du niveau 3 (`email_template_defaults.rs`), **n'est pas
       modifié dans cette story** (Dev Notes) : il se justifie au Change Log par l'issue à ouvrir ;
     - `exports-de-souverainete.tex` : l. 33, « Les trente et une tables » → « trente-trois » ; l. 45-46,
-      `leases.csv`, `lease_rents.csv` ;
+      `leases.csv`, `lease_rents.csv` ; **l. 57-59** (échelle des nombres : « quatre décimales pour les… ») reçoit
+      « deux pour … les loyers et la garantie des baux » (validation B2-P1, M1) ; grep `quatre décimales` sur les `.tex`
+      de `docs/manual/` **et** sur le PDF aplati : `mise-a-jour-de-kesh.tex` l. 203 (section 0.20.0, énoncé daté,
+      vrai de sa release) **à justifier sans réécriture** au Change Log ;
     - `sauvegarde-et-restauration.tex`, paragraphe **« Compatibilité »** (l. 799) : les deux directions, dans la
       forme des releases précédentes — une sauvegarde de la 0.24.x **s'importe** dans la release qui porte cette
       migration, les baux restant vides ; une sauvegarde de cette release est **refusée** par la 0.24.x et les
@@ -652,6 +709,9 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
       de pertes de change propre à un compte en devise, refusés comme compte du loyer (`LEASE_ACCOUNT_INVALID` /
       `FX_DIFFERENCE_ACCOUNT`, au `POST`, puis au `PUT` qui change le compte) ; le même compte **inchangé** au `PUT`
       n'est pas recontrôlé (F14) ;
+    - **l'export** (AC-6, validation B2-P1, H1) : un test par sérialiseur (`leases.csv`, `lease_rents.csv` si une
+      cellule de texte y entre) : une cellule de texte libre à `=1+1` sort neutralisée ; et la lecture des critères du
+      compte du loyer sous verrou (AC-8, L6) ;
     - l'import (AC-4), l'export et l'isolation des sociétés (AC-6), la remise à zéro (`EMPTY_BEFORE_RESET`).
 17. **Mutations** à jouer, chacune rougissant au moins un test nommé au Change Log (copie, mutation, `touch`,
     test, restauration, `touch` : voir la mémoire « mutation restaurée, binaire périmé ») :
@@ -678,6 +738,10 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
     - M19 la garde symétrique est retirée du compte du loyer : `designation_refusal_in_tx` appelée avec
       `default_revenue = false` (ou son résultat `FxDifference` ignoré) — le test « compte de gains de change refusé
       comme compte du loyer » (AC-16) doit rougir.
+    - M20 `txt()` est retiré d'une cellule de texte libre de `leases.csv` (ou de `lease_rents.csv`) : le test de
+      neutralisation du sérialiseur doit rougir (validation B2-P1, H1).
+    - M21 la lecture des critères du compte du loyer perd son `LOCK IN SHARE MODE` : le test du verrou doit rougir
+      (validation B2-P1, L6).
 
 ### Recette visuelle
 
@@ -696,7 +760,7 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   (AC-3) ; inventaire des tests et des textes qui listent ou comptent les tables, avec **deux sondes** :
   `grep -rln '"exchange_rates"' crates` et `grep -rln '"products"' crates` (la première ne montre pas qu'il faut
   ajouter les baux à `EMPTY_BEFORE_RESET`), plus les sites connus d'AC-4, d'AC-6 et d'AC-10 (`EMPTY_BEFORE_RESET`,
-  `data_count`, « 45 tables », « 31 tables » des quatre catalogues et du repli Svelte, les deux totaux du registre
+  `data_count`, le test de colonnes de `csv_tables.rs` (`COLONNES_HORS_EXPORT`, AC-6, L8), « 45 tables », « 31 tables » des quatre catalogues et du repli Svelte, les deux totaux du registre
   d'audit, `audit_acteur_garde`, `dates_recues_garde`, `arrondi_centime_garde`) ; **grep de `\b159\b` et de `\b167\b`
   sur les `.tex` de `docs/manual/` et sur le PDF aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' ' | sed
   "s/’/'/g"` ; `securite.tex` l. 106 en porte deux : AC-10, AC-15).
@@ -711,7 +775,7 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   `check_fx_accounts_in_tx`, par `idx_leases_rent_account`, sans `OR`), doc-comments d'inventaire (L3), commit.
 - [ ] **T5** — routes, `AppError::Lease`, clés d'erreur et d'audit des quatre catalogues, audit, extraction de la
   garde du contact, export et ses textes, `api-external.md`, **F18 aux chapitres existants, manuel d'administration
-  et corrections voisines** (AC-6, AC-9 à AC-11, AC-13, AC-15), mutations du serveur (M1 à M14, M16 à M19), commit.
+  et corrections voisines** (AC-6, AC-9 à AC-11, AC-13, AC-15), mutations du serveur (M1 à M14, M16 à M21), commit.
   **Puis les gates de clôture** (validation P4, M3 ; CLAUDE.md § Test Locally First), **base remise à zéro au
   préalable** (§ Base de gate) : gate complet du backend ; frontend (`npm run check`, `npm run
   lint-i18n-ownership`, `npm run test:unit`, `npm run build` — T5 touche les quatre catalogues et
@@ -754,15 +818,15 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
 
 ## Notes de version
 
+- ⚠️ **Migration** : deux tables neuves (`leases`, `lease_rents`), non breaking. Sauvegarde complète d'avant la mise à
+  jour obligatoire (base, `.keshbackup`, dossier des documents). Une sauvegarde d'une version antérieure reste
+  importable (sans baux) ; une sauvegarde de cette version est refusée par les versions antérieures, et le retour en
+  arrière passe par la sauvegarde d'avant la mise à jour.
 - **Nouveau : la fiche de bail** (côté serveur ; l'écran est la 80-1b, dans la même release). Pour chaque locataire
   et chaque objet loué : le loyer avec son historique daté, le compte du loyer, la TVA, la durée, l'échéance, le
   préavis, la garantie (pour information) et une remarque. Les acomptes de charges se facturent à part. Le compte du
   loyer d'un bail ne devient ni compte de regroupement, ni compte en devise, ni compte de gains ou de pertes de
   change ; un compte de change ne devient pas compte du loyer.
-- ⚠️ **Migration** : deux tables neuves (`leases`, `lease_rents`), non breaking. Sauvegarde complète d'avant la mise à
-  jour obligatoire (base, `.keshbackup`, dossier des documents). Une sauvegarde d'une version antérieure reste
-  importable (sans baux) ; une sauvegarde de cette version est refusée par les versions antérieures, et le retour en
-  arrière passe par la sauvegarde d'avant la mise à jour.
 - **API** : six routes neuves sous `/api/v1/leases` (ajout) ; la valeur `lease` s'ajoute à `details.designation`
   (`ACCOUNT_PARENT_DESIGNATED`) et à `details.site` (`ACCOUNT_CURRENCY_IN_USE`). **Export** : `leases.csv`,
   `lease_rents.csv`.
@@ -875,6 +939,21 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   - **Boucle neuve ouverte le 2026-12-05 : contenu neuf décidé par Guy (F18 entière, charges retirées, échéance,
     coupe) ; les passes suivantes recomptent depuis 1.** Prochaine passe : P1 de la boucle neuve, complète, modèle
     différent de la P4 (Sonnet), jamais ciblée.
+- 2026-12-05 — **Boucle neuve, P1 (Sonnet) 0/1/2/9, remédiée ; pas de recyclage** (Opus 5.5), en un seul lot ;
+  rapport : `kesh-gate-logs/e80/80-1a/validation-B2-P1.md`.
+  - **H1** : `txt()` sur chaque cellule de texte libre des deux sérialiseurs, un test par sérialiseur, mutation
+    **M20** (AC-6, AC-16, AC-17).
+  - **M1** : échelle décimale de l'export (deux décimales, `DEC_19_2` et `DEC_4_2`) au guide l. 1449 et à
+    `exports-de-souverainete.tex` l. 57-59 ; `mise-a-jour-de-kesh.tex` l. 203 justifié (AC-6, AC-11, AC-15).
+    **M2** : partie « export et sauvegarde » du guide (fichiers, import 0.24.x, refus 400 `INVALID_BACKUP_STRUCTURE`)
+    (AC-11).
+  - **L1** « ⚠️ Migration » en tête des notes ; **L2** `mise-a-jour-de-kesh.tex` l. 205 à justifier ; **L3**
+    `fx-accounts.ts` l. 67 ; **L4** grep « mise en demeure » élargi, deux commentaires Rust nommés ; **L5**
+    `FORCE INDEX (idx_leases_rent_account)` aux trois lectures de F18 ; **L6** lecture des critères sous verrou nommée
+    comme ajout à l'article, test et mutation **M21** ; **L7** une clé `error-lease-account-invalid-<raison>` par
+    raison, quatre catalogues, replis égaux (G9), `holderNumber` aux `details` ; **L8** test de colonnes
+    (`COLONNES_HORS_EXPORT`) à T0 ; **L9** « baux » au tableau des rôles de `premier-demarrage.tex` l. 516 (facultatif).
+  - Aucune phrase visible de l'écran touchée : rien à reporter à la 80-1b.
 
 ## Dev Agent Record
 
