@@ -198,25 +198,177 @@ impl LeaseState {
     }
 }
 
-/// Juge une fiche de bail ; rend le premier refus rencontré.
+/// `true` si `text` dépasse `max` caractères (non octets).
+fn too_long(text: &Option<String>, max: usize) -> bool {
+    text.as_ref().is_some_and(|t| t.chars().count() > max)
+}
+
+/// `true` si `amount` est un montant admis : zéro compris si `zero_allowed`
+/// (garantie), exclu sinon (loyer) ; plafond de 1 000 000 000 ; deux décimales
+/// au plus.
+fn amount_ok(amount: Decimal, zero_allowed: bool) -> bool {
+    let above_floor = if zero_allowed {
+        amount >= Decimal::ZERO
+    } else {
+        amount > Decimal::ZERO
+    };
+    above_floor && amount <= max_amount() && amount.scale() <= MAX_SCALE
+}
+
+/// Juge une fiche de bail ; rend le premier refus rencontré, dans cet ordre :
+/// champs texte (longueurs), dates, préavis, taux de référence, garantie, puis
+/// l'historique (vide, trop long, montants, dates répétées, première ligne,
+/// lignes après la fin).
 pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
-    let _ = draft;
-    todo!("Story 80-1a, T2")
+    let field = |field: &'static str| Err(LeaseRuleError::FieldInvalid { field });
+
+    // 1. Champs texte.
+    let label = draft.object_label.trim();
+    if label.is_empty() || draft.object_label.chars().count() > MAX_OBJECT_LABEL_LEN {
+        return field("objectLabel");
+    }
+    if too_long(&draft.object_address, MAX_OBJECT_ADDRESS_LEN) {
+        return field("objectAddress");
+    }
+    if too_long(&draft.due_terms, MAX_DUE_TERMS_LEN) {
+        return field("dueTerms");
+    }
+    if too_long(&draft.termination_terms, MAX_TERMINATION_TERMS_LEN) {
+        return field("terminationTerms");
+    }
+    if too_long(&draft.cpi_at_signature, MAX_CPI_LEN) {
+        return field("cpiAtSignature");
+    }
+    if too_long(&draft.deposit_bank, MAX_DEPOSIT_BANK_LEN) {
+        return field("depositBank");
+    }
+    if too_long(&draft.remark, MAX_REMARK_LEN) {
+        return field("remark");
+    }
+
+    // 2. Dates.
+    if let Some(end) = draft.end_date
+        && end < draft.start_date
+    {
+        return Err(LeaseRuleError::EndBeforeStart);
+    }
+    if draft.fixed_term && draft.end_date.is_none() {
+        return Err(LeaseRuleError::FixedTermWithoutEnd);
+    }
+
+    // 3. Préavis et taux de référence.
+    if let Some(n) = draft.notice_months
+        && !(0..=MAX_NOTICE_MONTHS).contains(&n)
+    {
+        return field("noticeMonths");
+    }
+    if let Some(rate) = draft.reference_rate
+        && (rate < Decimal::ZERO || rate > max_reference_rate() || rate.scale() > MAX_SCALE)
+    {
+        return field("referenceRate");
+    }
+
+    // 4. Garantie.
+    if !draft.deposit_held
+        && (draft.deposit_amount.is_some()
+            || draft.deposit_bank.is_some()
+            || draft.deposit_date.is_some())
+    {
+        return Err(LeaseRuleError::DepositInconsistent);
+    }
+    if let Some(amount) = draft.deposit_amount
+        && !amount_ok(amount, true)
+    {
+        return field("depositAmount");
+    }
+
+    // 5. Historique du loyer.
+    if draft.rents.is_empty() {
+        return Err(LeaseRuleError::RentsEmpty);
+    }
+    if draft.rents.len() > MAX_RENTS {
+        return Err(LeaseRuleError::RentsTooMany);
+    }
+    for (rent_index, r) in draft.rents.iter().enumerate() {
+        if !amount_ok(r.rent_amount, false) {
+            return Err(LeaseRuleError::AmountInvalid {
+                rent_index,
+                valid_from: r.valid_from,
+            });
+        }
+    }
+    for (rent_index, r) in draft.rents.iter().enumerate() {
+        if draft.rents[..rent_index]
+            .iter()
+            .any(|p| p.valid_from == r.valid_from)
+        {
+            return Err(LeaseRuleError::RentDateDuplicate {
+                rent_index,
+                valid_from: r.valid_from,
+            });
+        }
+    }
+    // Jugé sur les dates, jamais sur la position : une ligne datée avant
+    // l'entrée, puis la plus ancienne si aucune n'est datée de l'entrée.
+    if let Some((rent_index, r)) = draft
+        .rents
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.valid_from < draft.start_date)
+    {
+        return Err(LeaseRuleError::FirstRentNotAtStart {
+            rent_index,
+            valid_from: r.valid_from,
+        });
+    }
+    if !draft.rents.iter().any(|r| r.valid_from == draft.start_date) {
+        let (rent_index, r) = draft
+            .rents
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, r)| r.valid_from)
+            .expect("historique non vide, contrôlé plus haut");
+        return Err(LeaseRuleError::FirstRentNotAtStart {
+            rent_index,
+            valid_from: r.valid_from,
+        });
+    }
+    if let Some(end) = draft.end_date
+        && let Some((rent_index, r)) = draft
+            .rents
+            .iter()
+            .enumerate()
+            .find(|(_, r)| r.valid_from > end)
+    {
+        return Err(LeaseRuleError::RentAfterEnd {
+            rent_index,
+            valid_from: r.valid_from,
+        });
+    }
+    Ok(())
 }
 
 /// Le loyer en vigueur à `date` : la ligne la plus récente dont la date est
 /// antérieure ou égale à `date` ; `None` avant la première ligne. L'ordre des
 /// lignes est indifférent.
 pub fn rent_at(rents: &[RentEntry], date: NaiveDate) -> Option<RentEntry> {
-    let _ = (rents, date);
-    todo!("Story 80-1a, T2")
+    rents
+        .iter()
+        .filter(|r| r.valid_from <= date)
+        .max_by_key(|r| r.valid_from)
+        .copied()
 }
 
 /// L'état d'une fiche active au jour `today` : « à venir » avant l'entrée,
 /// « terminé » après la fin, « en cours » sinon (le jour de la fin compris).
 pub fn lease_state(start: NaiveDate, end: Option<NaiveDate>, today: NaiveDate) -> LeaseState {
-    let _ = (start, end, today);
-    todo!("Story 80-1a, T2")
+    if today < start {
+        LeaseState::Upcoming
+    } else if end.is_some_and(|end| end < today) {
+        LeaseState::Ended
+    } else {
+        LeaseState::Current
+    }
 }
 
 #[cfg(test)]
