@@ -133,9 +133,10 @@ fn has_csv_extension(name: &str) -> bool {
 ///    seules** (`by_index_raw`, sans décompresser — `by_index` refuserait
 ///    d'ouvrir une entrée chiffrée ou de méthode non gérée et ferait dire
 ///    « illisible ») : le chemin sur **toutes** les entrées
-///    ([`ZipRefusalReason::UnsafePath`] : nom absolu ou sortant de la racine,
-///    `enclosed_name()` à `None` ; barre oblique inverse ; deux-points d'une
-///    lettre de lecteur, que `enclosed_name()` ne refuse que sous Windows),
+///    ([`ZipRefusalReason::UnsafePath`] : nom absolu, commençant par `/`, que
+///    zip 9 n'écarte plus ; nom sortant de la racine, `enclosed_name()` à
+///    `None` ; barre oblique inverse ; deux-points, que `enclosed_name()`
+///    n'écarte sur aucun système, `C:x.csv` compris),
 ///    puis, sur les seules entrées retenues, le chiffrement
 ///    ([`ZipRefusalReason::Encrypted`]) et la méthode
 ///    ([`ZipRefusalReason::UnsupportedCompression`]) ;
@@ -170,7 +171,14 @@ pub fn extract_csv_entries(
             .name()
             .map_err(|_| ZipRefusal::new(Unreadable, None))?
             .into_owned();
-        if entry.enclosed_name().is_none() || name.contains('\\') || name.contains(':') {
+        // `starts_with('/')` : zip 9 ne fait plus rendre `None` à
+        // `enclosed_name()` pour un nom absolu (`/x.csv` → `x.csv`) ; le
+        // refus documenté du nom absolu se garde donc ici.
+        if entry.enclosed_name().is_none()
+            || name.contains('\\')
+            || name.contains(':')
+            || name.starts_with('/')
+        {
             return Err(ZipRefusal::new(UnsafePath, Some(&name)));
         }
         let retained = !entry.is_dir() && !name.contains('/') && has_csv_extension(&name);
