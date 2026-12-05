@@ -1562,7 +1562,7 @@ development_status:
   89-4-facture-modification-reponse-perdue: moved  # vers l'Epic 96 (96-3), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1828 (P2) ; InvoiceForm.svelte, validation après l'entrée de l'Epic 70 dans main
   89-5-comptes-bancaires-relecture-perimee: moved  # vers l'Epic 96 (96-4), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1856 (P2)
   89-7-article-taux-tva-inactif: drafted  # 2026-12-05 fiche écrite (bmad-create-story, Opus 5.5) : variante (a), le serveur ne recontrôle au PUT qu'un taux qui change (patron D4/F14), l'écran garde le taux inactif marqué « (inactif) » avec un avis ; validation P1 à venir ; #1854 (P1 depuis le 2026-12-05, décision de Guy) ; story de correction dédiée, sur le code de main ; reprend l'ex-95-3 ; v0.25.0 si prête avec la 89-1, sinon release dédiée
-  89-6-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
+  89-6-solde-dette-epic: backlog  # plafond : aucune issue nouvelle (bilan de dette seul), décision de Guy du 2026-12-06
   epic-89-retrospective: optional
   # Epic 96 — suite des corrections P2 (stories sorties de l'Epic 89 le 2026-12-05) ; v0.26.0
   epic-96: backlog  # créé le 2026-12-05 par la réduction de l'Epic 89 ; fichier et branche à ouvrir au kickoff
