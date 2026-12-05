@@ -355,7 +355,7 @@ greps négatifs rejoués après la reformulation : inchangés.
 
 #### Issues à ouvrir par l'orchestrateur (après recherche des doublons)
 
-Celles des Dev Notes, inchangées, plus : « QR Bill » subsiste trois fois dans le PDF du manuel utilisateur, hors de
+Celles des Dev Notes, inchangées, plus : « QR Bill » subsiste une fois dans le PDF du manuel utilisateur (titre d'une sous-section de la FAQ ; relevé de la revue P1), hors de
 ces deux chapitres (terme à éviter du glossaire ; au source, `grep -c 'QR Bill'` : `annexes.tex` 2 lignes, dont la colonne des termes à éviter, et `faq-et-depannage-utilisateur.tex` 1 ligne ; la correspondance avec les trois occurrences du PDF n'est pas établie) ; plusieurs chapitres n'ont pas d'étiquette de `\section`
 (*Premiers pas*, *Tableau de bord*, *Écritures comptables*, *Exercices comptables*, *Rapports comptables*).
 
@@ -368,3 +368,7 @@ ces deux chapitres (terme à éviter du glossaire ; au source, `grep -c 'QR Bill
 ### Validation — synthèse (2026-12-05)
 
 Tendance (CRITICAL/HIGH/MEDIUM/LOW) : P1 Opus 0/1/7/9 → P2 Sonnet 0/0/3/6 (M1/M2 nés de P1 : variante simple, une règle à un seul endroit) → P3 ciblée Haiku 0/0/1/1 (`283ace5ae`) → P4 ciblée Sonnet 0/0/0/1 (`171ab6115`). Le LOW de P4, texte seul (chemin de la commande d'unicité, « huit lignes »), est corrigé par l'orchestrateur et vérifié par grep, sans passe de plus. Rapports : `kesh-gate-logs/e77/77-2/`.
+
+### Revue de code — P1 (Sonnet, 2026-12-05)
+
+0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, corrigés en un lot par l'orchestrateur : R005 en deux puces (rôles séparés, le guide l'emporte ; la puce de réouverture n'est qu'un renvoi, sans marqueur) ; *Préparer la clôture* et *Clôturer* décrits comme icônes, *Clôturer* grisée tant qu'un exercice plus ancien est ouvert ; R007 : « espaces et majuscules » réservé à la facture fournisseur ; décompte « QR Bill » corrigé (une occurrence). Passe ciblée sur ce lot à suivre.
