@@ -4007,6 +4007,74 @@ async fn ac10_la_sauvegarde_de_la_0_14_0_est_refusee(pool: MySqlPool) {
     assert_eq!(counts(&pool).await, avant, "aucune table changée");
 }
 
+/// Sauvegarde de format 2 écrite par l'image publiée `gcorbaz/kesh:0.24.0`
+/// (zip 2.6.1), sur l'installation jetable de `scripts/recette-montee.sh` :
+/// données synthétiques, quatre PDF figés. Jamais régénérée (Story 93-1, D5).
+const FIXTURE_0_24_0: &[u8] = include_bytes!("fixtures/keshbackup-0.24.0-format2.keshbackup");
+
+/// Story 93-1 (#790), D6 (b) — la sauvegarde de la 0.24.0, écrite par zip
+/// 2.6.1, s'importe par HTTP dans le binaire courant (zip 9) : `200`, tables
+/// restaurées, quatre pièces écrites dans le dossier des documents.
+///
+/// ⚠️ Ce test **deviendra un refus** le jour où une migration ajoutera une
+/// table à l'inventaire (`TABLES_TO_TRUNCATE`) : l'import exige l'égalité des
+/// inventaires, comme pour [`ac10_la_sauvegarde_de_la_0_14_0_est_refusee`]. Il
+/// se convertit alors sur ce modèle ; la preuve de lecture par zip 9 reste
+/// portée par `la_sauvegarde_de_la_0_24_0_se_lit_sous_zip_9`
+/// (`admin_backup/import.rs`), à inventaire littéral.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_sauvegarde_de_la_0_24_0_s_importe(pool: MySqlPool) {
+    let jwt = installation_vierge(&pool).await;
+    let docs = pieces::dossier();
+    let backup = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup.path())).await;
+
+    let resp = post_import(&app, &jwt, FIXTURE_0_24_0.to_vec()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["filesRestored"], 4, "{body}");
+    assert_eq!(body["filesMissing"], 0, "{body}");
+
+    let nom: String = sqlx::query_scalar("SELECT name FROM companies")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(nom, "CI Test Company");
+    let factures: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM invoices")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(factures, 8);
+    let lignes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entry_lines")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(lignes, 44);
+
+    // Les quatre pièces, sous leur empreinte, dans le dossier des documents.
+    let manifeste = {
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(FIXTURE_0_24_0)).unwrap();
+        let mut s = String::new();
+        zip.by_name("manifest.json")
+            .unwrap()
+            .read_to_string(&mut s)
+            .unwrap();
+        serde_json::from_str::<Value>(&s).unwrap()
+    };
+    let pieces_attendues = manifeste["files"].as_array().unwrap();
+    assert_eq!(pieces_attendues.len(), 4);
+    for f in pieces_attendues {
+        let chemin = docs.path().join(f["path"].as_str().unwrap());
+        let octets = std::fs::read(&chemin).unwrap_or_else(|e| panic!("{chemin:?} : {e}"));
+        assert!(octets.starts_with(b"%PDF-"), "{chemin:?}");
+        assert_eq!(
+            octets.len() as u64,
+            f["byteSize"].as_u64().unwrap(),
+            "{chemin:?}"
+        );
+    }
+}
+
 /// AC7 (format 2) — une pièce de `files` qu'aucune ligne restaurée ne
 /// référence → 400.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
