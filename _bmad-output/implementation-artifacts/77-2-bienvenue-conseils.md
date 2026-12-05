@@ -1,6 +1,6 @@
 # Story 77-2 : chapitres « Bienvenue » et « Conseils d'utilisation au quotidien » en langage clair (#1507)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-05 (Sonnet 5.5), selon `bmad-create-story`, sur la branche `story/77-2-bienvenue-conseils`
 partie de `epic/77-documentation-langage-clair` à `980820ae2` (v0.24.1 reprise). **Aucune migration, aucun code de
@@ -149,8 +149,8 @@ Une règle propre à un autre chapitre se renvoie par `\ref`, elle ne se recopie
    et `--label sec:conseils-quotidien` (le script ne les connaît pas encore : la fiche les pose). Huit marqueurs distincts, R001 à R008,
    chacun une seule fois dans l'un des deux chapitres ; `structure` les compte chapitre par chapitre (six, puis deux).
    `structure` ne compte que les marqueurs **distincts** (`langage-clair.py` l. 411) : l'unicité se prouve en plus par
-   `cat bienvenue-dans-kesh.tex conseils-d-utilisation-au-quotidien.tex | grep -o '% R00[1-8]' | sort | uniq -c`, où
-   chacun des huit marqueurs vaut exactement 1 ; sortie citée au Dev Agent Record.
+   `cd docs/manual/fr/chapitres/utilisateur && cat bienvenue-dans-kesh.tex conseils-d-utilisation-au-quotidien.tex | grep -o '% R00[1-8]' | sort | uniq -c`,
+   dont la sortie compte huit lignes, chacune au compte 1 ; sortie citée au Dev Agent Record.
 2. **Aucune des treize promesses P1 à P13 ne subsiste** : chacune a son grep négatif, sur la phrase ancienne mot pour
    mot, sur les deux fichiers : `tous les rapports légaux` ; `réconcilier automatiquement` ; `propositions auto` ;
    `fiduciaire` ; `Vérifier les notifications` ; `définitifs` ; `Archivage légal` ; `min)` et `jours)` ;
@@ -230,3 +230,7 @@ retirées ; une note en tête du manuel liste les chapitres déjà réécrits.
 ## Dev Agent Record
 
 *(à remplir au développement : avant et après de P1 à P10, preuves de A1 à A11, mesures, grep négatifs.)*
+
+### Validation — synthèse (2026-12-05)
+
+Tendance (CRITICAL/HIGH/MEDIUM/LOW) : P1 Opus 0/1/7/9 → P2 Sonnet 0/0/3/6 (M1/M2 nés de P1 : variante simple, une règle à un seul endroit) → P3 ciblée Haiku 0/0/1/1 (`283ace5ae`) → P4 ciblée Sonnet 0/0/0/1 (`171ab6115`). Le LOW de P4, texte seul (chemin de la commande d'unicité, « huit lignes »), est corrigé par l'orchestrateur et vérifié par grep, sans passe de plus. Rapports : `kesh-gate-logs/e77/77-2/`.
