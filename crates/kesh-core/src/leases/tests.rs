@@ -109,12 +109,16 @@ fn libelle_trop_long_refuse_a_256_accepte_a_255() {
 
 #[test]
 fn champs_texte_trop_longs_refuses() {
-    let cas: [(&str, Box<dyn Fn(&mut LeaseDraft)>); 6] = [
+    type Muter = Box<dyn Fn(&mut LeaseDraft)>;
+    let cas: [(&str, Muter); 6] = [
         (
             "objectAddress",
             Box::new(|f| f.object_address = Some("a".repeat(501))),
         ),
-        ("dueTerms", Box::new(|f| f.due_terms = Some("a".repeat(256)))),
+        (
+            "dueTerms",
+            Box::new(|f| f.due_terms = Some("a".repeat(256))),
+        ),
         (
             "terminationTerms",
             Box::new(|f| f.termination_terms = Some("a".repeat(256))),
@@ -157,7 +161,10 @@ fn echeance_de_plus_de_255_caracteres_refusee() {
         ..draft()
     };
     assert!(f.due_terms.as_ref().unwrap().chars().count() > 255);
-    assert_eq!(refus(&f), LeaseRuleError::FieldInvalid { field: "dueTerms" });
+    assert_eq!(
+        refus(&f),
+        LeaseRuleError::FieldInvalid { field: "dueTerms" }
+    );
 }
 
 #[test]

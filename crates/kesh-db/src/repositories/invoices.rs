@@ -707,16 +707,14 @@ async fn validate_line_revenue_accounts_in_tx(
         };
         // Une seule raison par site — la plus bloquante d'abord. Empiler les
         // quatre n'aiderait pas : l'utilisateur corrige en choisissant un autre
-        // compte, quel que soit le nombre de critères violés.
-        let reason = if !*active {
-            Some(RevenueAccountRejection::Inactive)
-        } else if *account_type != AccountType::Revenue {
-            Some(RevenueAccountRejection::NotRevenue)
-        } else if !*postable && Some(*account_id) != default_revenue_account_id {
-            Some(RevenueAccountRejection::NotPostable)
-        } else {
-            None
-        };
+        // compte, quel que soit le nombre de critères violés. L'échelle est la
+        // fonction pure partagée avec la fiche de bail (Story 80-1a).
+        let reason = crate::errors::revenue_account_rejection(
+            *active,
+            *account_type,
+            *postable,
+            Some(*account_id) == default_revenue_account_id,
+        );
         if let Some(reason) = reason {
             rejected.push(RejectedRevenueAccount {
                 line_number: *line_number,

@@ -29,6 +29,7 @@ pub mod invoice_number_sequence;
 pub mod invoice_reminder;
 pub mod invoice_settlement;
 pub mod journal_entry;
+pub mod lease;
 pub mod line_type;
 pub mod mcp_key;
 pub mod mcp_prompt;
