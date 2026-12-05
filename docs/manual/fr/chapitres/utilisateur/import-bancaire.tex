@@ -1,0 +1,651 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Import bancaire}\label{sec:import-bancaire}
+
+L'import bancaire est l'étape clé pour automatiser votre comptabilité. Kesh lit deux formats de
+fichier, le CAMT.053 et le CSV, et accepte aussi un relevé \textbf{saisi à la main}, pour un compte
+dont la banque ne fournit aucun fichier (\S\ref{sec:releve-manuel}). Le CAMT.053 et le relevé saisi
+portent le \textbf{solde de clôture} du relevé, que le tableau de bord confronte au solde
+comptable ; un import CSV n'en a pas :
+
+\subsection{Import CAMT.053 (ISO 20022)}
+
+\keshscreenshot{import-camt.png}{Prévisualisation d'un import de relevé bancaire CAMT.053 avant validation.}  % TODO capture: ecran import CAMT preview
+
+Le format CAMT.053 (ISO 20022) est le standard suisse des extraits de compte électroniques. La
+plupart des banques suisses le proposent, pas toutes : certaines offres d'e-banking ne proposent
+que le CSV ou le MT940. À défaut de CAMT.053, importez le relevé en \textbf{CSV avec un profil
+banque} (\S\ref{sec:import-csv}). Le CSV ne porte pas le solde de clôture : le \textbf{contrôle du
+solde se fait alors à la main} après l'import, en rapprochant le solde comptable du compte du
+solde de l'extrait. Le format \textbf{MT940 n'est pas lu} par Kesh. Si la banque ne fournit, pour
+ce compte, ni CAMT.053 ni CSV --- le relevé n'existe que sur papier ou en PDF ---,
+\textbf{saisissez-le à la main} (\S\ref{sec:releve-manuel}).
+
+\subsubsection{Récupération du fichier CAMT.053}
+
+\begin{sloppypar}
+Dans l'e-banking de votre banque, cherchez l'export des extraits de compte au format CAMT.053
+(parfois présenté comme « ISO 20022 » ou « XML ») ; son libellé et son emplacement varient d'une
+banque à l'autre. Si l'e-banking ne le propose pas, exportez le relevé en CSV
+(\S\ref{sec:import-csv}).
+\end{sloppypar}
+
+\subsubsection{Import dans Kesh}\label{sec:import-dans-kesh}
+
+\begin{enumerate}
+    \item \emph{Quotidien} → \emph{Importer des relevés}.
+    \item Choisir le compte du relevé dans \textbf{Compte bancaire cible}. La liste propose les
+    comptes bancaires ni archivés ni clos déclarés dans \emph{Administration} → \emph{Comptes
+    bancaires} (\S\ref{sec:comptes-bancaires} ; un compte clos se rouvre,
+    \S\ref{sec:clore-compte-bancaire}).
+    \item Pour un fichier CSV, si des profils existent, choisir le \textbf{Profil bancaire CSV},
+    avant ou après le dépôt du fichier (\S\ref{sec:import-csv-profil}).
+    \item Glisser-déposer le fichier dans la zone de dépôt, ou cliquer dessus pour le choisir.
+    \item Vérifier la \textbf{Prévisualisation} et confirmer ses avertissements (ci-dessous).
+    \item Cliquer sur \emph{Confirmer l'import}.
+\end{enumerate}
+
+L'import n'exige pas que le compte bancaire soit lié au plan comptable ; la
+\textbf{réconciliation}, si : une transaction d'un compte bancaire sans \textbf{Compte comptable
+lié} y est refusée : à l'acceptation d'une proposition, avec le message « Le compte bancaire n’est
+lié à aucun compte comptable actif : liez-en un dans Administration → Comptes bancaires. » ; le
+rapprochement manuel et l'éclatement d'une transaction le refusent aussi, avec leur propre message.
+
+La prévisualisation montre le relevé lu --- IBAN, période, devise, soldes d'ouverture et de
+clôture (un CSV n'en a pas), nombre et liste des transactions --- avant tout enregistrement.
+Chacun de ses avertissements se confirme avant que \emph{Confirmer l'import} devienne actif :
+fichier déjà importé ; lignes invalides d'un CSV (\emph{Importer les lignes valides quand
+même}) ; encodage différent de celui du profil ; solde de clôture incohérent. Les transactions
+qui \textbf{chevauchent un import précédent} sont \textbf{ignorées par défaut}
+(\emph{Ignorer les doublons (par défaut)}), et importées si vous choisissez \emph{Importer quand
+même}. Une devise non supportée bloque l'import — relevé CAMT.053, ou CSV dont le profil lit la
+colonne Devise ; un CSV dont le profil ne la lit pas est supposé en CHF, et la prévisualisation le
+dit (\S\ref{sec:import-csv}). Depuis la version~0.17.4, un relevé CAMT.053 qui porte une
+référence d'entité inconnue (une forme \texttt{\&nom;} que le XML ne définit pas), où qu'elle soit
+dans le texte du document, est refusé, avec le message «~Fichier XML mal formé ou tronqué. Vérifiez
+l'export bancaire.~». Depuis la version~0.17.5, un relevé CAMT.053 que Kesh ne sait pas relire comme
+les versions antérieures est refusé lui aussi, sans confirmation possible
+(\S\ref{sec:doublons-kesh}). \emph{Annuler} abandonne sans rien enregistrer.
+
+\textbf{Un seul enregistrement à la fois par compte.} Depuis la version~0.17.2, \emph{Confirmer
+l'import} attend la fin d'un autre enregistrement en cours sur le même compte bancaire --- un
+autre import, une saisie manuelle ou un geste de rapprochement~: un double clic ou un envoi
+rejoué n'enregistre donc plus deux fois le même relevé, le second est refusé comme fichier déjà
+importé. Si l'autre opération dure plus de cinq secondes, l'import est refusé, sans rien
+enregistrer, avec le message du rapprochement «~Compte bancaire en cours de réconciliation par un autre
+utilisateur. Réessayez dans quelques secondes.~» --- réessayez simplement l'import.
+L'import confirmé rejoint la liste \emph{Imports précédents} de la même page (date
+d'enregistrement, relevé --- le nom du fichier, ou «~Saisie manuelle~» pour un relevé saisi ---,
+période, nombre de transactions) ; ce nom ouvre le détail du relevé.
+
+\subsubsection{Supprimer un import}\label{sec:supprimer-import}
+
+Un import fautif --- mauvais compte, mauvais fichier, profil CSV mal réglé --- se supprime
+\textbf{entier}, avec toutes ses transactions, tant qu'\textbf{aucune} n'est rapprochée~; le
+même fichier peut ensuite être réimporté. Un relevé \textbf{saisi à la main} se supprime de même,
+puis se ressaisit (\S\ref{sec:releve-manuel}).
+
+\begin{itemize}
+    \item \textbf{Où}~: \emph{Quotidien} → \emph{Importer des relevés}, liste \emph{Imports
+          précédents}, puis le nom du fichier (ou «~Saisie manuelle~»)~: le détail porte le
+          bouton \emph{Supprimer l'import} (\emph{Supprimer le relevé} pour un relevé saisi).
+          Kesh demande confirmation en nommant le fichier (pour un relevé saisi, «~le relevé
+          saisi à la main~»), la période et le nombre de transactions~; \emph{Supprimer
+          définitivement} confirme.
+    \item \textbf{Qui}~: le Comptable et l'Administrateur~; le rôle Consultation ne voit pas le
+          bouton. La suppression se fait à l'écran~: une clé d'API ne peut pas supprimer un
+          import (manuel d'administration, § \emph{Clés API}).
+    \item \textbf{Quand}~: aucune transaction de l'import n'est rapprochée --- une transaction
+          \textbf{rejetée} à la réconciliation ne compte pas. Sinon le bouton est désactivé, avec le
+          nombre de transactions rapprochées~: annulez d'abord leur rapprochement
+          (\S\ref{sec:annuler-rapprochement}). Cette annulation peut elle-même être
+          refusée~: \textbf{tant qu'elle l'est, l'import ne peut pas être supprimé}. Les remèdes
+          sont ceux que le \S\ref{sec:annuler-rapprochement} donne pour chaque motif~; un seul
+          motif n'en a pas, la facture créditée par un avoir (cas hérité d'avant la 0.12.1).
+    \item \textbf{Ce qui part}~: l'import et \textbf{toutes} ses transactions, rejetées
+          comprises. Rien ne change au grand livre, puisqu'aucune n'est rapprochée.
+    \item \textbf{Ce qui reste}~: une trace \emph{Import bancaire supprimé} au journal
+          d'audit, avec le fichier (pour un relevé saisi, son nom technique
+          \texttt{saisie-manuelle-}\emph{du}\texttt{-}\emph{au}), la période et le nombre de
+          transactions.
+    \item \textbf{Ce qui suit}~: le même fichier se réimporte sans l'avertissement «~fichier
+          déjà importé~», s'il n'en reste aucun autre import (un fichier importé deux fois
+          garde l'avertissement tant que l'un des deux imports subsiste). La tuile
+          \emph{Relevé du \dots} de \emph{Comptes bancaires} reprend le relevé restant
+          \textbf{portant un solde de clôture} (un CAMT.053 ou un relevé saisi) dont la période
+          se termine le plus tard, ou disparaît s'il n'en reste aucun
+          (\S\ref{sec:solde-comptable}). Un compte bancaire qui porte des transactions,
+          importées ou saisies, ne s'archive pas~; supprimer ses relevés peut le rendre
+          archivable \textbf{s'il ne lui reste aucune transaction}, sous
+          les autres conditions de l'archivage (dont celle du compte principal). Pour retirer
+          de l'usage un compte qui a servi, sans rien supprimer, le geste est la
+          \textbf{clôture} (\S\ref{sec:clore-compte-bancaire}).
+    \item \textbf{Sur un compte clos}~: un import dont une transaction est rapprochée ne se
+          supprime pas, \textbf{que son compte soit clos ou non}~--- c'est le refus ci-dessus
+          («~annulez d'abord leur rapprochement~»)~; et sur un compte clos, annuler un
+          rapprochement exige de rouvrir d'abord le compte. Le refus «~compte clos~» ne
+          s'affiche que pour un import sans transaction rapprochée~: rouvrez le compte,
+          supprimez l'import, puis clôturez-le de nouveau si besoin.
+    \item \textbf{Une page \emph{Réconciliation} ouverte avant la suppression}~: si elle coche
+          encore une transaction supprimée, cette transaction est refusée et apparaît sous
+          \emph{Échecs partiels} avec son motif, et les autres propositions du lot sont traitées.
+          La liste, rechargée après le lot, ne la propose plus~: il n'y a rien à refaire.
+\end{itemize}
+
+La suppression \textbf{ne peut pas être annulée}.
+
+\subsection{Import CSV multi-encodage}\label{sec:import-csv}
+
+\keshscreenshot{import-csv.png}{Configuration d'un profil d'import CSV (mapping des colonnes, encodage, séparateur).}  % TODO capture: ecran profil CSV
+
+\subsubsection{Profils banque}
+
+Le format CSV n'étant pas standardisé, chaque banque propose son propre format de colonnes, séparateurs et encodage. Kesh permet de créer des \emph{profils banque} réutilisables, depuis \emph{Administration} → \emph{Profils bancaires} → \emph{Nouveau profil}. Le formulaire demande :
+
+\begin{itemize}
+    \item le \textbf{nom} du profil (ex. « UBS CHF Compte courant »), de 100 caractères au plus ;
+    \item le \textbf{motif de nom de fichier} (expression régulière, facultative, 200 octets au plus : un caractère accentué en compte deux) : un fichier dont le nom y répond est reconnu d'office par ce profil ;
+    \item le \textbf{format de date} (ex. \texttt{\%d.\%m.\%Y} ou \texttt{\%Y-\%m-\%d}), de 50 octets au plus ;
+    \item les \textbf{séparateurs} de champs (point-virgule, virgule, tabulation) et de décimales (point ou virgule) ;
+    \item l'\textbf{encodage} : UTF-8, ISO-8859-1, ou détection automatique ;
+    \item les \textbf{lignes à ignorer avant les données}, de 0 à 20, \textbf{ligne de titres comprise}. Seules les lignes \emph{non vides} comptent : une ligne vide (aucun caractère) est sautée par le lecteur et n'entre pas dans le compte, alors qu'une ligne faite d'espaces ou de points-virgules compte ;
+    \item le \textbf{mapping des colonnes}, numérotées depuis 0 : date, montant (ou débit et crédit), référence, détails, et la \textbf{colonne devise}, facultative ;
+    \item le mode \textbf{« Colonnes débit/crédit séparées »} et, dans ce mode seulement, le \textbf{sens des débits} : « Débits écrits sans signe (500.00) » — Kesh les rend négatifs — ou « Débits écrits avec un signe moins (−500.00) » — Kesh les garde tels quels.
+\end{itemize}
+
+Un nom, un motif ou un format de date plus long que sa borne, même collé, est \textbf{refusé, jamais coupé}~: le profil n'est pas enregistré et votre saisie reste à l'écran. Le refus \textbf{dit sa cause} («~Profil bancaire invalide~: \ldots~»), avec le champ en cause et sa borne. Cette cause est écrite en français technique, quelle que soit la langue de l'interface, et cite le nom du champ dans l'API plutôt que son libellé à l'écran (issue \#710).
+
+\begin{keshwarning}
+\textbf{Le sens des montants est un réglage, jamais une déduction.} En mode débit/crédit séparés, une dépense doit sortir négative et un encaissement positif. Kesh ne devine pas comment votre banque écrit sa colonne Débit : c'est le réglage « sens des débits » qui le lui dit.
+
+\textbf{Un fichier dont une seule ligne a un signe contraire à sa colonne est refusé en entier}, sans possibilité d'importer les autres lignes. Trois formes sont refusées : un crédit écrit en négatif ; un débit écrit en négatif quand le profil attend des débits sans signe ; un débit écrit en positif quand le profil attend des débits négatifs. Un montant nul (\texttt{0.00}, \texttt{-0.00}) est accepté dans les deux colonnes, quel que soit le réglage. Si \emph{tous} les débits non nuls sont dans ce cas (au moins deux), le message vous invite à régler le sens des débits du profil, puis à redéposer le fichier ; sinon, il liste les lignes en cause. Une \emph{extourne} (encaissement contre-passé, paiement remboursé) écrite ainsi ne peut pas être importée telle quelle dans cette version.
+
+En \textbf{colonne unique} (un seul montant signé), le signe du fichier est gardé tel quel : une dépense doit y être négative, et Kesh ne le contrôle pas. Une banque qui écrirait ses dépenses en positif dans une colonne unique serait importée à l'envers.
+\end{keshwarning}
+
+\begin{keshnote}
+\textbf{Un nombre de lignes à ignorer trop grand est refusé} : si la dernière ligne ignorée porte déjà une date lisible dans la colonne date, Kesh refuse le fichier en nommant cette ligne — une transaction aurait disparu. Cette garde ne voit qu'une ligne \emph{datée} : une ligne avalée dont la date est vide ou illisible disparaît sans message.
+
+\textbf{Numéros de ligne} : Kesh annonce le numéro de la ligne où commence la lecture d'un enregistrement. Une ligne qui suit une ligne vide peut donc être annoncée au numéro de cette ligne vide.
+
+\textbf{La colonne Devise} : quand le profil la règle, Kesh lit la devise de chaque ligne (trois lettres, par exemple CHF ; la casse est indifférente) et refuse un relevé qui n'est pas en francs suisses, ou qui mélange plusieurs devises — sans possibilité d'en importer une partie. Une cellule Devise vide ou illisible rend la ligne invalide (cf. « Rejet partiel »). Le mélange de devises n'est contrôlé que sur les lignes retenues : une ligne écartée pour sa date ou son montant ne révèle pas sa devise.
+
+\textbf{Sans colonne Devise, le relevé est supposé en CHF} : la prévisualisation le dit à chaque dépôt (« Le profil ne lit aucune colonne Devise »). Un relevé d'un compte en euros importé par un tel profil serait enregistré en francs, au montant du fichier : si votre fichier porte une colonne Devise, réglez-la.
+\end{keshnote}
+
+\subsubsection{Le relevé CSV d'UBS}
+
+Le fichier CSV que produit l'e-banking d'UBS s'importe \textbf{tel quel}, sans retouche, avec le profil suivant :
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Réglage & Valeur \\
+\midrule
+Format de date & \texttt{\%Y-\%m-\%d} \\
+Séparateur de champs & point-virgule \\
+Séparateur décimal & point \\
+Encodage & auto-détection (le fichier est en UTF-8) \\
+Lignes à ignorer & \textbf{9} \\
+Colonnes débit/crédit séparées & oui \\
+Sens des débits & \textbf{avec un signe moins} \\
+Colonne date & 2 (« Date de comptabilisation ») \\
+Colonnes débit / crédit & 5 / 6 \\
+Colonne référence & 9 (« No de transaction ») \\
+Colonne détails & 10 (« Description1 ») \\
+Colonne devise & \textbf{4} (« Devise ») \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+    \item \textbf{Pourquoi 9 et non 10} : le fichier commence par huit lignes de présentation (numéro de compte, IBAN, période, soldes…), puis une ligne vide, puis la ligne de titres. La ligne vide ne compte pas : huit lignes de présentation et la ligne de titres font 9. La première transaction est à la ligne 11 de votre éditeur.
+    \item \textbf{Pourquoi la date de comptabilisation} : c'est celle que porte l'écriture ; la date de transaction (colonne 0) est celle du paiement par carte, qui peut la précéder de plusieurs jours.
+    \item \textbf{La référence} (« No de transaction ») \textbf{nourrit la détection des doublons} : sans elle, deux paiements par carte du même jour et du même montant seraient pris l'un pour l'autre.
+    \item \textbf{Un débit de signe contraire} (profil réglé « sans signe », par exemple) fait refuser tout le fichier : réglez le sens des débits du profil, puis redéposez le fichier (cf. « Import avec un profil existant »).
+    \item \textbf{Un nombre de lignes à ignorer trop grand} (10, par exemple) est refusé en nommant la ligne qui aurait été avalée.
+    \item \textbf{La colonne devise} (4) fait refuser un relevé qui ne serait pas en CHF. \textbf{Les profils UBS créés avant la 0.13.2 ne l'ont pas} : ajoutez-la (\emph{Administration} → \emph{Profils bancaires}, puis le profil), sans quoi le relevé est seulement supposé en CHF.
+    \item \textbf{Le préambule n'est pas lu} dans cette version : ni l'IBAN, ni les soldes initial et final. Un import CSV ne porte donc toujours pas de solde de clôture (\S\ref{sec:import-bancaire}).
+\end{itemize}
+
+\subsubsection{Import avec un profil existant}\label{sec:import-csv-profil}
+
+\begin{enumerate}
+    \item \emph{Quotidien} → \emph{Importer des relevés}.
+    \item Choisir le \textbf{Compte bancaire cible}.
+    \item Choisir le profil dans \textbf{Profil bancaire CSV}, avant ou après le dépôt du fichier.
+    Laissé sur \emph{Auto-détection}, Kesh présélectionne après la prévisualisation le profil
+    qu'il reconnaît (mention « auto-détecté »).
+    \item Déposer le fichier CSV, vérifier la prévisualisation et confirmer ses avertissements.
+    \item Cliquer sur \emph{Confirmer l'import}.
+\end{enumerate}
+
+\begin{keshwarning}
+\textbf{La prévisualisation est toujours celle du profil choisi.} Changer de profil après le dépôt
+la recalcule aussitôt (« Recalcul de la prévisualisation… »), y compris après un refus : inutile de
+redéposer le fichier pour essayer un autre profil. Les avertissements déjà confirmés sont alors
+\emph{à confirmer de nouveau} : les cases cochées sur l'ancienne prévisualisation sont décochées.
+
+Si le profil, ou l'IBAN du compte bancaire, est modifié ailleurs (dans un autre onglet, par un
+autre utilisateur) entre la prévisualisation et la confirmation, Kesh \textbf{n'importe pas} : il
+relit la liste des profils, recalcule la prévisualisation et l'annonce (« Le profil, le fichier ou
+le compte a changé depuis la prévisualisation… »). L'avis ne dit pas ce qui a changé : l'écran ne
+le sait pas. Vérifiez le résultat, puis confirmez de nouveau. Si le recalcul échoue --- le profil a
+été supprimé, ou ne convient plus au fichier ---, le message d'erreur s'affiche avec l'avis :
+choisissez un autre profil, ou \emph{Auto-détection}, dans le sélecteur : la prévisualisation se
+recalcule sans redéposer le fichier. Un profil supprimé disparaît du sélecteur, qui revient de
+lui-même sur \emph{Auto-détection}~; comme cette option est alors déjà choisie, la choisir de
+nouveau ne relance rien : choisissez un autre profil, ou, pour l'auto-détection, redéposez le
+fichier. Redéposer est aussi la marche à suivre si plus aucun profil n'existe, le sélecteur n'étant
+alors plus affiché. Les autres
+changements du compte (nom de la banque, description) ne bloquent pas l'import.
+
+Si c'est le \emph{fichier} qui est modifié sur le disque après la prévisualisation, Kesh n'importe
+pas non plus, mais la suite dépend du navigateur : selon le navigateur, il recalcule la
+prévisualisation, ou l'envoi échoue avec un message d'erreur de connexion (« Impossible de
+contacter le serveur… ») qui se répète à chaque clic. Dans ce cas, cliquer sur \emph{Annuler}, puis
+redéposer le fichier.
+
+Après \emph{Annuler}, le profil choisi ou présélectionné reste choisi pour le fichier suivant.
+\end{keshwarning}
+
+Un import CSV déjà confirmé avec un mauvais profil se supprime comme un import CAMT.053, tant
+qu'aucune de ses transactions n'est rapprochée, puis se réimporte avec le bon profil
+(\S\ref{sec:supprimer-import}).
+
+\subsection{Saisir un relevé à la main}\label{sec:releve-manuel}
+
+Certaines banques ne fournissent, pour un compte donné, ni CAMT.053 ni CSV~: le relevé n'existe
+que sur papier ou en PDF. Pour ce compte, \textbf{saisissez le relevé à la main}~: il entre alors
+dans le même circuit qu'un relevé importé --- transactions à rapprocher, propositions,
+annulation, suppression, solde de clôture confronté aux livres sur la tuile du tableau de bord
+(\S\ref{sec:solde-comptable}) et au contrôle de clôture (\S\ref{sec:preparer-cloture}). N'employez
+cette voie que pour un compte sans relevé électronique~: un fichier, quand il existe, s'importe.
+
+\begin{enumerate}
+    \item \emph{Quotidien} → \emph{Importer des relevés}, puis le lien \emph{Saisir un relevé à la
+    main} (le Comptable et l'Administrateur~; le rôle Consultation ne le voit pas).
+    \item Choisir le \textbf{compte bancaire} (les comptes ni archivés ni clos), la
+    \textbf{période} (du, au), le \textbf{numéro du relevé} s'il en porte un (facultatif), le
+    \textbf{solde de départ} et le \textbf{solde d'arrivée} tels qu'imprimés --- signés, deux
+    décimales au plus, la virgule ou le point.
+    \item Saisir les \textbf{lignes}, comme sur le papier~: \emph{Date} (de comptabilisation,
+    dans la période), \emph{Valeur} (facultative, libre), \emph{Libellé} (requis, 500 caractères
+    au plus), \emph{Contrepartie} et \emph{Référence} (facultatives, 255 caractères au plus ---
+    la contrepartie et la référence aident les propositions et les règles d'affectation),
+    puis le montant dans \emph{Débit} \textbf{ou} dans \emph{Crédit}~: un seul des deux, positif,
+    deux décimales au plus. \emph{Ajouter une ligne} en ajoute une~; la croix la retire. Une
+    ligne laissée entièrement vide est ignorée.
+    \item Sous la table, Kesh affiche à chaque frappe le total des débits, le total des crédits,
+    le \textbf{solde calculé} (départ + crédits − débits), le solde d'arrivée saisi et
+    l'\textbf{écart}. Tant qu'un solde est vide, aucun écart ne s'affiche~: un solde vide n'est
+    pas zéro.
+    \item \emph{Vérifier}~: Kesh contrôle le relevé et dit ce qu'il a trouvé, sans rien
+    enregistrer (ci-dessous). Toute modification du relevé après la vérification demande de
+    vérifier de nouveau.
+    \item \emph{Enregistrer}. Le relevé paraît en tête des \emph{Imports précédents}, sous le
+    nom «~Saisie manuelle~» (et son numéro s'il en a un)~; son détail dit «~Saisie manuelle~»
+    comme format.
+\end{enumerate}
+
+\paragraph{Si la réponse se perd.} Il arrive que Kesh n'obtienne pas de réponse à
+\emph{Enregistrer} (connexion coupée, délai dépassé, erreur du serveur)~: le relevé
+\textbf{a peut-être été enregistré}. Dans ce cas~:
+\begin{itemize}
+    \item l'écran \textbf{se fige} (champs, \emph{Vérifier} et \emph{Enregistrer} inactifs) et
+          le dit par un avis --- «~Le relevé a peut-être été enregistré~» --- \textbf{sans
+          message d'erreur ordinaire}~;
+    \item Kesh \textbf{relit les relevés du compte} et signale ceux qui ont la même période (mêmes
+          dates de début et de fin, et le même numéro si vous en avez saisi un), chacun avec son lien
+          (\emph{relevé \#n}). C'est une \textbf{information}~: Kesh ne choisit ni n'écarte rien
+          à votre place. Si l'un d'eux est le vôtre, \textbf{il n'y a rien à refaire}~:
+          quittez la page~;
+    \item s'il n'en trouve aucun, il le dit «~\textbf{pas encore}~»~: l'enregistrement peut être
+          encore en cours côté serveur, et la liste relue est un instantané qui peut le
+          précéder. Rouvrez la liste dans un moment avant de reprendre. Si la liste n'a pas pu
+          être relue, l'avis le dit aussi~;
+    \item la relecture ne lit que les \textbf{20 relevés les plus récents} du compte~; pendant
+          qu'elle rejoue ses requêtes, l'avis de base s'affiche \textbf{seul}, sans résultat,
+          le temps de ses reprises (environ 14~secondes de pauses, plus jusqu'à 30~secondes
+          d'attente par tentative si le serveur ne répond pas)~;
+    \item le lien \emph{Ouvrir la liste des relevés} ouvre la liste dans un \textbf{nouvel
+          onglet}~: la saisie reste à l'écran pour la comparaison. Le bouton \emph{J'ai vérifié,
+          il n'existe pas --- reprendre la saisie} rouvre le formulaire, \textbf{valeurs
+          conservées}, mais retire la vérification et ses cases~;
+    \item après la reprise, \emph{Enregistrer} est de nouveau inactif~: \textbf{vérifiez le
+          relevé}. Si le relevé avait bien été enregistré, la vérification signale le
+          \emph{Relevé identique}, avec sa case~; Kesh ajoute alors qu'il s'agit très
+          probablement de celui que vous venez d'enregistrer, avec un lien pour l'ouvrir (sans
+          lien si Kesh ne reçoit pas son identifiant). Cette ligne ne vaut que tant que vous ne
+          modifiez pas le relevé repris~: modifié, ce n'est plus celui de la réponse perdue et
+          Kesh ne l'affirme plus. La même ligne accompagne le refus d'un relevé identique à
+          l'enregistrement. Ne cochez la case que pour enregistrer réellement deux fois le même
+          relevé~;
+    \item \textbf{si vous aviez voulu un doublon} (case «~Enregistrer quand même ce relevé~»
+          cochée avant l'envoi perdu), Kesh \textbf{n'ajoute pas} la ligne «~celui que vous
+          venez d'enregistrer~» : le relevé identique que Kesh désigne est le premier de même
+          empreinte, qui peut être l'original et non le doublon voulu. Vérifiez vous-même
+          dans la liste des relevés si le second a été enregistré~;
+    \item \textbf{recharger la page} efface l'avis, la relecture et cette ligne~: la saisie
+          refaite retombe sur l'avertissement «~Relevé identique~» à confirmer, sans la ligne
+          «~celui que vous venez d'enregistrer~». Ouvrez d'abord la liste des relevés~;
+    \item pendant que l'écran est figé, les cases de confirmation sont inactives elles aussi~;
+    \item un refus lisible (relevé identique, ligne en double, valeur refusée, compte clos ou
+          verrouillé) ne fige rien~: il se lit et se corrige comme avant.
+\end{itemize}
+
+\paragraph{Le contrôle d'équilibre est exact.} \emph{Enregistrer} reste inactif tant que le solde
+calculé ne donne pas \textbf{au centime près} le solde d'arrivée~: aucune tolérance, aucune
+confirmation «~malgré l'écart~». Un relevé papier dont les soldes ne se retrouvent pas (page
+manquante, ligne illisible, report) ne s'enregistre pas tant que la ligne manquante n'est pas
+saisie. Le bouton reste aussi inactif tant qu'il manque le compte, la période, un solde, qu'une
+ligne est incomplète, que la vérification n'a pas réussi ou qu'une confirmation qu'elle demande
+n'est pas cochée~; la raison --- une seule, la première --- est dite à côté du bouton.
+\emph{Vérifier}, lui, est actif dès que le compte et la période sont saisis~: une valeur refusée
+par Kesh y est désignée par sa ligne et sa colonne.
+
+\paragraph{Ce que la vérification signale.} Chaque avertissement qui l'exige porte une case à
+cocher avant d'enregistrer~:
+\begin{itemize}
+    \item \textbf{Relevé identique} --- même compte, même période, même numéro, mêmes soldes et
+          mêmes lignes, dans le même ordre, qu'un relevé saisi déjà enregistré~: à confirmer.
+    \item \textbf{Lignes en double} --- une ligne dont l'empreinte (date, montant, référence ou
+          identifiant, compte~: \emph{Détection des doublons}, ci-dessous) égale celle d'une
+          transaction déjà enregistrée sur ce compte~: la saisie \textbf{n'offre pas
+          «~ignorer~»}~; corrigez la ligne, ou confirmez pour l'enregistrer avec toutes les
+          autres.
+    \item \textbf{Solde de départ attendu} --- le solde de départ diffère du solde d'arrivée du
+          relevé précédent~: Kesh dit le solde attendu et la fin de ce relevé, et demande
+          confirmation~; il ne bloque jamais.
+    \item \textbf{Relevés qui chevauchent} la période~: une simple information.
+\end{itemize}
+
+\paragraph{Corriger un relevé saisi.} Un relevé saisi ne se modifie pas~: on le
+\textbf{supprime} entier, puis on le \textbf{ressaisit} (\S\ref{sec:supprimer-import}). Si une
+de ses transactions est déjà rapprochée, annulez d'abord ce rapprochement
+(\S\ref{sec:annuler-rapprochement}). La piste de contrôle garde les deux gestes~: \emph{Relevé
+bancaire saisi à la main} à l'enregistrement, \emph{Import bancaire supprimé} à la suppression.
+
+\paragraph{Si la banque passe un jour au CAMT.} Une ligne déjà saisie est reconnue dans un
+fichier par sa date, son montant et le \textbf{premier identifiant non vide} parmi la référence,
+l'identifiant de bout en bout et l'identifiant de transaction (casse et blancs ignorés). Or une
+ligne saisie ne porte que la référence que vous y avez tapée, et une ligne d'un fichier CAMT
+porte presque toujours un identifiant~: \textbf{n'attendez pas que l'import reconnaisse une ligne
+déjà saisie} --- une ligne saisie sans référence y entre presque toujours \textbf{deux fois}. Elle
+n'est reconnue (et alors ignorée par défaut à l'import) que si la référence saisie égale ce premier
+identifiant. Un fichier CSV sans colonne d'identifiant, lui, reconnaît une ligne saisie sans
+référence. La voie normale est donc d'importer les fichiers \textbf{à partir du lendemain} de la
+dernière période saisie~; à défaut, supprimez le relevé saisi (non rapproché, ou après
+l'annulation de chacun de ses rapprochements) avant d'importer la même période. L'import d'un
+fichier ne signale pas une période déjà saisie à la main.
+
+\paragraph{Limites.}
+\begin{itemize}
+    \item \textbf{En CHF}~: les montants se saisissent et s'enregistrent en francs suisses, et
+          l'écran le dit. Un compte bancaire ordinaire est toujours lié à un compte comptable en
+          francs suisses~: depuis la version~0.19.0, Kesh refuse de lier un compte bancaire à un
+          compte tenu en devise (\S\ref{sec:multi-devises}), sauf celui d'un compte PayPal ou Stripe.
+          Un compte PayPal n'est pas proposé ici~: son relevé, en devise ou en francs, s'importe
+          par la page PayPal (\S\ref{sec:comptes-paypal})~; de même un compte Stripe, par la page
+          Stripe (\S\ref{sec:compte-stripe}). Les autres relevés en devise sont
+          prévus pour une version ultérieure (\#233).
+    \item \textbf{500 lignes} au plus par relevé~; un relevé plus long se saisit en plusieurs
+          périodes.
+    \item Un \textbf{compte clos} refuse la saisie, comme l'import
+          (\S\ref{sec:clore-compte-bancaire}).
+    \item Le solde de départ n'est comparé qu'au \textbf{relevé précédent qui porte un solde}
+          --- un CAMT.053 ou un relevé saisi, non un import CSV --- et dont la période finit
+          \textbf{avant} le premier jour de la nouvelle.
+\end{itemize}
+
+\subsection{Comptes Wise}\label{sec:comptes-wise}
+
+Wise tient un \textbf{solde par devise}. Kesh tient chaque solde comme un compte bancaire~: \textbf{un compte bancaire par compte Wise et par devise}, lié au compte du plan de cette devise, comme pour PayPal (\S\ref{sec:comptes-paypal}). Les relevés ne s'importent pas par l'import bancaire, mais par la page \emph{Mensuel} → \emph{Wise}, ouverte aux comptables et aux administrateurs~; l'import n'écrit rien dans les livres.
+
+\paragraph{Créer les comptes.} \emph{Administration} → \emph{Comptes bancaires} → \emph{Nouveau compte bancaire}, type \emph{Compte bancaire}, case \emph{Compte Wise} cochée (elle exclut \emph{Compte PayPal} et \emph{Compte Stripe})~:
+\begin{itemize}
+    \item \textbf{Compte Wise}~: le libellé qui réunit les soldes d'un même compte Wise (par exemple «~Wise Pro~»), le \textbf{même} pour chacune de ses devises~; la casse et les accents ne distinguent pas deux libellés~; le champ propose les libellés déjà saisis~;
+    \item \textbf{Compte comptable lié}~: \textbf{obligatoire}~; sa devise est celle du solde. Un compte du plan en devise exige le multi-devises activé (\S\ref{sec:multi-devises}) et une devise posée sur le compte (\S\ref{sec:devise-compte})~; un seul compte bancaire par compte Wise et par devise~;
+    \item \textbf{Compte de frais}~: un compte de charge actif et imputable, en CHF ou dans la devise du compte lié, facultatif~; sans lui, un frais va «~à examiner~», et un paiement par carte qui porte un frais sur ce solde ne s'accepte pas. Un même compte de frais en CHF peut servir à vos comptes PayPal, Stripe et Wise (un compte de frais en devise ne sert que les soldes de sa devise)~;
+    \item l'\textbf{IBAN} est facultatif~; le QR-IBAN et la case \emph{Compte principal} disparaissent --- le compte principal ne peut pas être un compte Wise.
+\end{itemize}
+Une conversion entre deux devises étrangères passe par le \textbf{compte de conversion} de la société (\S\ref{sec:multi-devises-comptes})~: réglez-le avant de traiter les conversions. La liste des comptes bancaires montre sous le nom «~Wise · <compte> · <devise>~». Le libellé et le compte du plan d'un compte Wise ne changent plus dès qu'il porte une transaction~; le compte de frais, si.
+
+\paragraph{Importer les relevés.} Exportez de Wise les relevés comme le dit la section suivante (\S\ref{sec:wise-export}) --- format CSV, option des frais indiqués séparément \textbf{cochée}. Sur la page Wise, choisissez le compte Wise, puis \emph{Importer des relevés Wise (zip ou CSV)}~: donnez le zip téléchargé tel quel, ou plusieurs fichiers CSV d'un coup, un par devise. La consigne d'export est rappelée sous le bouton. Chaque relevé va au compte bancaire de sa devise~; une devise sans compte bancaire fait refuser tout l'envoi, qui nomme les devises à créer. Un refus n'importe \textbf{rien}, d'aucun fichier, et dit le fichier en cause~: un relevé refusé à sa lecture --- colonnes manquantes, lignes en erreur avec leur numéro et leur champ, solde courant qui ne se suit pas, relevé exporté sans les frais séparés (avec la consigne de l'exporter de nouveau, option cochée) --- est nommé avec le zip d'où il vient~; deux fichiers d'une même devise, par leurs deux noms~; un relevé déjà importé, par le nom sous lequel il l'a été~; un zip illisible ou sans relevé CSV, par son nom.
+
+Le compte rendu dit, \textbf{par fichier}~: son nom et le zip d'où il vient, sa devise, les transactions insérées et les doublons (une ligne déjà importée sur le même compte, dans le même sens, est ignorée et comptée~; un relevé qui chevauche le précédent s'importe donc sans risque), les soldes d'ouverture et de clôture du relevé, puis les entrées du zip non lues. Quand un relevé ne commence pas où finissait le précédent du même compte, un \textbf{avertissement} donne les deux soldes~: une période manque peut-être~; l'import passe. Un relevé déjà importé, seul ou dans son zip, est refusé comme déjà importé. Le compte rendu reste affiché jusqu'à l'import suivant ou au changement de compte.
+
+\paragraph{Le rapprochement.} Sous l'import, la page Wise montre la \textbf{revue} du compte Wise choisi sur l'\emph{exercice} choisi~: les propositions, les écarts et les lignes «~à examiner~». Kesh \textbf{propose}, vous \textbf{acceptez}~: rien n'est écrit à la lecture de la revue, et aucune proposition n'est cochée d'office. Les propositions forment une seule table, triée par date~; la colonne \emph{Genre} dit leur nature, la colonne \emph{Ce qui sera fait} ce que l'acceptation écrira~:
+\begin{itemize}
+    \item \emph{Frais}~: une ligne de frais de Wise (identifiant \texttt{FEE-\dots}), écrite au \textbf{compte de frais} du compte bancaire de son solde~;
+    \item \emph{Conversion}~: les deux moitiés d'une conversion (une dans le relevé de chaque solde, même identifiant), au \textbf{cours de Wise}, montants affichés~; une écriture si un côté est en francs, deux par le \textbf{compte de conversion} de la société entre deux devises étrangères (\S\ref{sec:multi-devises-comptes})~;
+    \item \emph{Rattachement}~: un virement ou un versement Stripe reçu dont l'autre côté est \textbf{déjà passé} --- une écriture déjà rapprochée d'une transaction d'un autre compte bancaire, de même montant, dans les cinq jours~: la ligne s'y rattache, \textbf{sans nouvelle écriture}~;
+    \item \emph{Règle}~: une règle d'affectation reconnaît la ligne (\S\ref{sec:comptes-paypal}, \emph{Règles et filtres}~; pour Wise, le filtre \emph{Type chez le prestataire} porte le préfixe de l'identifiant, \texttt{CARD}, \texttt{TRANSFER}\,\dots)~; jamais pour un versement Stripe~;
+    \item \emph{Paiement par carte}~: un paiement par carte \textbf{converti} --- Wise débite le solde en francs, puis convertit le reste depuis un solde en devise --- est écrit en \textbf{une} écriture~: la charge au montant du marchand, en francs, au compte de la règle qui reconnaît sa ligne principale (un compte en francs), chaque solde crédité de sa part, frais compris, le \textbf{frais} du paiement (ligne \texttt{FEE-CARD-\dots}) au débit du \textbf{compte de frais} du compte bancaire de son solde, au même cours, comme un frais isolé, et la seule différence de change sur le compte de perte ou de gain de change de la société. Sans compte de frais sur le solde qui porte le frais, le paiement ne se propose pas, et son acceptation est refusée sans rien écrire~: Kesh ne devine aucun compte. Ses lignes s'affichent sous la proposition~: la ligne principale, puis les autres, chacune avec sa date, son montant, sa devise et son identifiant Wise (\emph{frais} pour une ligne de frais du paiement).
+\end{itemize}
+Cochez les propositions voulues (\emph{Tout cocher} ne coche que des propositions), puis \emph{Accepter la sélection}~: elles partent dans l'ordre des dates, par paquets de 500. Le compte rendu dit combien ont été acceptées et combien refusées, et chaque refus par sa transaction et sa phrase~; la revue se relit ensuite, sans les propositions acceptées. Le compte rendu s'efface au changement de compte ou d'exercice.
+
+\textbf{Le cours mensuel retenu} de la société (\S\ref{sec:cours-retenu}) est exigé pour accepter un frais ou une règle sur un solde en devise, une conversion entre deux devises étrangères et la part en devise d'un paiement par carte~; sans lui, la proposition est refusée~: «~Aucun cours mensuel USD retenu pour 03.2020~: récupérez ou saisissez ce cours dans les cours de change, puis acceptez de nouveau.~» Récupérez ou saisissez le cours (\S\ref{sec:cours-de-change}), puis acceptez de nouveau. Une proposition dont la transaction, l'écriture, la règle ou les réglages ont changé depuis la revue est refusée~: rechargez la revue.
+
+\paragraph{À examiner, et quoi faire.} Chaque ligne dit son motif en une phrase~:
+\begin{itemize}
+    \item \emph{Déjà comptabilisée}~: une écriture déjà passée porte la ligne (ci-dessous, \emph{Écrite une seule fois})~; rattachez la ligne à cette écriture (lien \emph{Écriture déjà passée}, puis \emph{Rattacher à une écriture})~;
+    \item \emph{Frais sans compte de frais}~: réglez le compte de frais du compte bancaire du solde~;
+    \item \emph{Aucune règle}~: créez une règle d'affectation (filtre de type \texttt{CARD}, \texttt{TRANSFER}\,\dots), ou passez l'écriture à la main puis rattachez la ligne~;
+    \item \emph{Plusieurs écritures possibles} pour l'autre côté d'un virement (leurs numéros sont cités)~: rattachez la ligne à la bonne~;
+    \item \emph{Versement Stripe sans l'écriture de son versement}~: importez le rapport Stripe et acceptez le versement (\S\ref{sec:compte-stripe}), puis revenez à la page Wise~: la ligne se propose en \emph{Rattachement}~; ou passez l'écriture à la main puis rattachez la ligne. Aucune règle ne s'applique à un versement Stripe. Si la société a un compte Stripe, la ligne mène à la page Stripe~;
+    \item \emph{Paiement par carte sans règle}~: aucune règle ne donne un compte en francs au paiement (son montant est cité)~; créez-en une~;
+    \item \emph{Paiement par carte de forme inattendue} (une ligne qui n'est pas au débit, une conversion sans son montant en francs\,\dots)~: traitez chaque ligne à la main~;
+    \item \emph{Une ligne du paiement peut manquer}~: le relevé d'un solde (sa devise est citée) ne couvre pas la date du paiement~; importez-le, ou traitez les lignes à la main~;
+    \item \emph{Une ligne du paiement est déjà comptabilisée}~: une écriture déjà passée la porte~; rattachez-la à cette écriture (si le rattachement est refusé, voyez l'écriture), puis traitez les autres lignes à la main, en vérifiant d'abord ce que cette écriture couvre déjà~; la ligne mène aux écritures en cause (\emph{Voir l'écriture})~;
+    \item \emph{Paiement par carte avec un frais, sans compte de frais}~: le compte bancaire du solde qui porte le frais n'a pas de compte de frais~; réglez-le (\S\ref{sec:comptes-wise}), puis rechargez la revue~;
+    \item \emph{Une part du paiement est déjà rapprochée}~: annulez ce rapprochement puis acceptez le paiement entier, ou finissez à la main~; la ligne mène aux écritures en cause (\emph{Voir l'écriture}).
+\end{itemize}
+Les lignes d'un paiement par carte «~à examiner~» s'affichent sous lui, chacune avec son propre bouton \emph{Rattacher à une écriture}. Une ligne qui n'est pas proposée se traite \textbf{à la main}~: passez l'écriture (en devise pour un solde en devise, \S\ref{sec:ecritures-devise}), puis \emph{Rattacher à une écriture}.
+
+\paragraph{Les écarts.} \emph{L'autre moitié de cette conversion manque}~: importez le relevé de l'autre devise (ou elle est déjà rapprochée)~; \emph{Frais sans sa ligne d'origine} sur le même solde~: importez le relevé complet de la période~; \emph{le relevé ne commence pas où finissait le précédent}~: la phrase de l'avertissement de l'import, à la date du relevé, avec les deux soldes --- une période manque peut-être~: importez-la.
+
+\paragraph{Écrite une seule fois.} Une transaction Wise n'est \textbf{écrite qu'une fois}, par la même règle que les transactions PayPal et Stripe (\S\ref{sec:comptes-paypal})~: elle est \emph{déjà comptabilisée} quand une écriture non contre-passée porte son mouvement sur le compte de son solde, est rapprochée d'une transaction d'un autre compte, de sens contraire, \textbf{et nomme la transaction}~: son libellé porte son identifiant Wise (\texttt{TRANSFER-\dots}, \texttt{CARD-\dots}, celui qu'écrit l'acceptation). Elle passe alors \emph{à examiner} sous \emph{Déjà comptabilisée}, au lieu de toute proposition qui l'écrirait, et son acceptation est refusée sans rien écrire~; une ligne d'un paiement par carte groupé déjà comptabilisée retire le paiement des propositions, et ses autres lignes passent \emph{à examiner} sous \emph{Une ligne du paiement est déjà comptabilisée}~: rattachez cette ligne à son écriture, puis traitez les autres à la main. Typiquement, un virement de Wise vers votre banque, rattaché des deux côtés, puis annulé côté Wise~: l'annulation ne retire que son lien, et Kesh propose de le \emph{rattacher} de nouveau à son écriture, jamais une règle qui l'écrirait une seconde fois. Deux virements du même montant ne se confondent pas~: seul celui que l'écriture nomme est déjà comptabilisé, et Kesh ne propose jamais de rattacher un virement à l'écriture qui en nomme un autre, ni à une autre écriture que celle déjà passée qui le porte. \textbf{Un virement entre deux de vos comptes Wise} figure dans les deux relevés~: acceptez-le d'un côté (sa règle, contrepartie~: le compte du solde de l'autre compte Wise), puis, dans la revue de l'autre compte, Kesh propose de \emph{rattacher} l'autre côté à l'écriture du côté déjà accepté, jamais une règle qui l'écrirait une seconde fois --- que Wise donne aux deux côtés le même identifiant ou deux identifiants différents~: l'identifiant qu'écrit l'acceptation est celui de l'autre côté, non d'un autre virement, tant qu'aucune ligne d'un compte lié au même compte du grand livre ne le porte. Au-delà des cinq jours, la ligne passe \emph{à examiner} sous \emph{Déjà comptabilisée}~: rattachez-la depuis la réconciliation (\emph{Rattacher à une écriture existante}). Sous deux identifiants différents, l'écriture ne dit pas laquelle de deux réceptions du même montant, dans les cinq jours, est l'autre côté~: Kesh propose de rattacher chacune~; ne rattachez que la bonne, l'autre se traite pour elle-même. Une réception venue d'ailleurs, du même montant dans les cinq jours, peut aussi vous être proposée~: en cas de doute, vérifiez la contrepartie de la ligne avant d'accepter. Une écriture passée à la main, dont le libellé ne porte l'identifiant d'\textbf{aucun} virement --- aucun identifiant Wise, ou seulement celui d'une carte ---, rapprochée de la banque, son côté Wise libre, vaut par prudence pour tout virement de ce montant du solde~; si l'un d'eux n'a en réalité jamais été écrit, passez son écriture à la main. Si vous passez vous-même l'écriture d'une ligne Wise, mettez au libellé son identifiant Wise~: Kesh reconnaît alors cette seule ligne. Une écriture que vous avez passée à la main et pas encore rattachée n'est pas vue~: rattachez-la avant d'accepter la revue.
+
+\paragraph{Annuler un paiement par carte groupé.} Ses lignes sont rapprochées sur la \textbf{même} écriture~: annuler le rapprochement de l'une d'elles, depuis la réconciliation, contre-passe l'écriture et remet \textbf{toutes} les lignes du paiement en attente~; la proposition reparaît à la revue. L'écran d'annulation ne le dit pas encore.
+
+\paragraph{Limites.}
+\begin{itemize}
+    \item Les dates sont celles de l'export, sans conversion de fuseau horaire~; aucun code TVA~; pas de téléchargement automatique depuis Wise.
+    \item \textbf{Une facture fournisseur ne se paie pas depuis un compte Wise}~: réglez-la par un compte interne ou par une écriture à la main, puis rattachez la transaction.
+    \item Un compte Wise n'est proposé ni à l'import bancaire, ni à la saisie d'un relevé, ni au règlement d'une facture client, ni à l'écran de réconciliation~; le serveur refuse aussi, par l'API, la réconciliation générique d'un compte Wise, quelle que soit sa devise (les propositions, leur acceptation, l'écriture manuelle, l'éclatement, le rattachement à un règlement et le règlement groupé), comme pour un compte PayPal (\S\ref{sec:comptes-paypal}). Ses lignes se traitent par la page Wise, sans quoi une conversion ou des frais pourraient s'écrire deux fois.
+    \item \textbf{Continuité des relevés}~: Kesh tient pour complet l'intervalle entre deux relevés d'un solde quand l'ouverture du second égale la clôture du premier. Des lignes non importées qui s'annulent (une recharge et une dépense du même montant, ou un solde resté à zéro) n'y paraissent pas~: un paiement par carte se propose alors sans elles. Exportez chaque solde sur des périodes jointives, sans trou.
+    \item \textbf{Solde en devise peu utilisé}~: si ses relevés encadrent la date d'un paiement par carte sans se suivre (exports épars), \textbf{tout} paiement par carte daté entre eux passe «~à examiner~» (une ligne peut manquer), même sans rapport avec ce solde. Importez le relevé qui comble l'intervalle, ou traitez la ligne à la main.
+    \item \textbf{Part arrivée après coup}~: un paiement par carte dont une ligne de carte est déjà rapprochée passe «~à examiner~» (une part est déjà rapprochée). La ligne en francs d'un paiement importée après le paiement groupé de sa part en devise se propose seule par la règle~: deux écritures, aucun montant compté deux fois, leur somme celle de l'écriture unique. Un frais de carte passé seul ne bloque rien~: il va au compte de frais, comme dans le paiement groupé, et la conversion en deux morceaux peut ajouter un centime d'arrondi~; aucune écriture n'est fausse.
+\end{itemize}
+
+\subsection{Exporter les relevés de Wise}\label{sec:wise-export}
+
+Wise tient un \textbf{solde par devise}~; Kesh importe ses relevés au format \textbf{CSV}, un par solde, par la page \emph{Mensuel} → \emph{Wise} (\S\ref{sec:comptes-wise}) ou par la route d'import Wise de l'API (\texttt{POST /api/v1/wise-imports}, \texttt{docs/api-external.md}). Pour les obtenir, dans Wise~:
+
+\begin{enumerate}
+    \item ouvrez l'export des relevés, choisissez la \textbf{période} et le format \textbf{CSV}~;
+    \item \textbf{cochez} l'option «~Afficher les transactions dont les frais sont indiqués séparément~». Sans elle, Wise met dans le montant de chaque opération ses frais compris, et aucune ligne de frais à part~: Kesh ne pourrait ni passer ces frais en charge, ni retrouver le montant réel de l'opération. Un tel relevé est \textbf{refusé}, avec la consigne de l'exporter de nouveau en cochant l'option~;
+    \item téléchargez le fichier zip que Wise propose, et donnez-le à Kesh \textbf{tel quel}, sans le décompresser~: Kesh en lit les relevés CSV, un par solde, et chacun va au compte bancaire de sa devise. Vous pouvez aussi donner les fichiers CSV un à un.
+\end{enumerate}
+
+Ce qu'il faut savoir~:
+\begin{itemize}
+    \item Un relevé \textbf{sans aucun frais} sur la période est accepté, avec ou sans l'option~: les deux exports sont alors identiques.
+    \item Le contrôle des frais se fait \textbf{par fichier}. Une opération à frais dont la ligne de frais est restée hors de la période (elle la précède d'une milliseconde) est tolérée, une fois par fichier. Mais si c'est la \textbf{seule} opération à frais du relevé, le relevé est refusé alors même que l'option était cochée~: exportez-le de nouveau en élargissant la période d'un jour.
+    \item Dans le zip, Kesh ne lit que les fichiers \texttt{.csv} placés à la racine~; un dossier, un PDF, un fichier XML ou un zip imbriqué sont ignorés, et le compte rendu les nomme. Un zip sans aucun relevé CSV (un export CAMT ou PDF) est refusé~: exportez au format CSV.
+    \item Un zip démesuré (plus de 64~\textbf{entrées}, dossiers et fichiers ignorés compris, ou plus décompressé que la taille maximale d'un import bancaire), chiffré, ou dont un nom de fichier est un chemin (\texttt{..}, chemin absolu, barre oblique inverse, lettre de lecteur) est refusé.
+    \item Si deux entrées de l'archive portent le même nom, Kesh n'en lit qu'une, \textbf{sans le signaler}~; Wise n'en produit pas.
+    \item Une limite du contrôle des frais~: un relevé exporté \textbf{sans} l'option, mais qui contient une ligne de frais isolée (dont l'opération d'origine est hors période) et une seule opération à frais sans sa ligne de frais, est accepté, frais compris dans le montant. Wise n'a produit aucun tel relevé~; vérifiez que l'option était cochée.
+    \item \textbf{Un refus n'importe rien}~: ni le fichier en cause, ni les autres relevés du zip. Corrigez l'export, puis donnez de nouveau le zip entier.
+    \item Le compte rendu de l'import (fichier, zip d'origine, lignes lues, importées, ignorées comme doublons, soldes, entrées ignorées) n'est rendu qu'à l'envoi. Un relevé déjà importé, seul ou dans son zip, est refusé comme déjà importé.
+\end{itemize}
+
+\subsection{Détection des doublons}\label{sec:doublons-kesh}
+
+\keshscreenshot{import-doublons.png}{Avertissement de détection de doublons lors d'un ré-import de fichier bancaire.}  % TODO capture: ecran doublons
+
+Kesh détecte les transactions déjà importées en comparant une empreinte calculée à partir de :
+
+\begin{itemize}
+    \item la date ;
+    \item le montant ;
+    \item la référence bancaire — à défaut, l'identifiant de bout en bout ou l'identifiant de transaction (que seul le CAMT.053 porte) ;
+    \item le compte bancaire cible.
+\end{itemize}
+
+Le libellé n'en fait pas partie. Les doublons ne sont pas écartés en silence : l'aperçu les signale, et vous choisissez de les \textbf{ignorer} (choix par défaut) ou de les \textbf{importer quand même}. Un fichier déjà importé en entier est signalé à part, et ne s'importe qu'après confirmation.
+
+\textbf{Noms, libellés et références à «~\&~» (depuis la version~0.17.4).} Un nom, un libellé ou une référence d'un relevé CAMT.053 qui contient «~\&~», «~<~», une lettre codée (\texttt{\&\#xE9;} pour «~é~») ou une section CDATA est désormais lu \textbf{en entier} --- «~Dupont \& Fils~», et non plus «~Fils~». Les transactions déjà importées \textbf{ne sont pas relues} (Kesh ne garde pas le fichier) : elles gardent leur texte d'origine. Un fichier déjà importé reste signalé comme tel. Une ligne déjà importée, reprise par un autre fichier, reste reconnue comme doublon~: Kesh relit le fichier comme le faisaient les versions antérieures, et reconnaît la ligne si la référence ainsi lue et tous ses textes (libellé, contrepartie, identifiants, date de valeur) sont ceux d'une ligne du compte.
+
+\textbf{Le relevé que Kesh ne sait pas relire est refusé (depuis la version~0.17.5, \#922).} Si cette relecture échoue, Kesh ne peut plus vérifier que le relevé ne reprend pas des lignes déjà importées~: il le \textbf{refuse}, à l'aperçu comme à l'enregistrement, n'enregistre rien, et aucune confirmation ne lève ce refus. Un champ du relevé (une date, un montant, l'IBAN par exemple) écrit avec une section CDATA ou une lettre codée, que l'ancienne lecture ne savait pas lire, peut mener à ce refus, de même qu'un fichier à plusieurs relevés du même compte dont les deux lectures ne choisissent pas le même. Demandez à votre banque un nouvel export de ce relevé~; à défaut, vérifiez dans la liste des transactions du compte quelles lignes y figurent déjà, et saisissez les autres avec un relevé saisi à la main (\S\ref{sec:releve-manuel}). Un relevé sans aucune ligne n'est pas refusé. Si ce fichier a déjà été importé, le message reste «~déjà importé~»~: il n'y a rien à refaire.
+
+\textbf{Une ligne qui ressemble sans être identique est importée et signalée (depuis la version~0.17.5, \#915).} L'aperçu montre alors un avertissement~: la ligne ressemble à une ligne déjà importée (même date, même montant, même référence lue à l'ancienne), mais ses textes diffèrent. Kesh l'importe, sans vous demander de choix~: vérifiez-la dans la liste des transactions du compte. Deux limites restent~:
+\begin{itemize}
+    \item une ligne importée avant la version~0.17.4, dont la référence porte un caractère spécial \textbf{et} dont la banque aurait changé l'un des textes (libellé, contrepartie, identifiants, date de valeur) dans un nouvel export, s'importe une seconde fois, signalée à l'aperçu~;
+    \item une ligne neuve dont tous les textes, lus à l'ancienne, égalent ceux d'une ligne existante du même jour et du même montant reste signalée comme doublon~; rien ne la distingue d'une ligne déjà importée. L'aperçu la montre, et \emph{Importer quand même} la récupère~: vérifiez les doublons signalés avant de confirmer.
+\end{itemize}
+
+Un cas reste sans signal, hors norme~: sur un serveur de base de données sans mode strict, une ligne importée depuis la version~0.17.4 dont l'identifiant dépasse 255~caractères (la norme en admet 35) et porte un caractère spécial a été tronquée à l'écriture~; un autre fichier qui la reprend ne la reconnaît pas.
+
+Un relevé \textbf{saisi à la main} suit la même empreinte, mais n'offre pas «~ignorer~»~: une ligne en double se \textbf{corrige}, ou s'enregistre après confirmation, avec toutes les autres (\S\ref{sec:releve-manuel}).
+
+\subsection{Rejet partiel}
+
+Si un fichier contient un mélange de lignes valides et invalides (date ou montant illisible, par exemple), l'aperçu liste les lignes invalides — leur numéro, leur code et un message — et rien n'est importé tant que vous ne cochez pas \textbf{« Importer les lignes valides quand même »}. Vous pouvez aussi corriger le fichier source et le redéposer : les lignes déjà importées seront alors signalées comme doublons.
+
+\textbf{Exception} : un montant de signe contraire à sa colonne, un relevé à plusieurs devises et un relevé dont la devise n'est pas le CHF (profil qui lit la colonne Devise) ne sont jamais importés partiellement — le fichier entier est refusé, même la case cochée (cf. « Profils banque » et « Le relevé CSV d'UBS »).
+
+\begin{keshtip}
+Importez vos relevés bancaires \textbf{au moins une fois par semaine} pour faciliter la réconciliation. Plus le délai entre la transaction et l'import est court, plus il est facile de se souvenir du contexte et donc de rapprocher rapidement.
+\end{keshtip}
+
+%%─────────────────────────────────────────────────────────────────────────────
+\subsection{Comptes PayPal}\label{sec:comptes-paypal}
+
+Kesh tient le solde d'un compte PayPal comme celui d'un compte bancaire~: \textbf{un compte bancaire par compte PayPal et par devise}, lié au compte du plan de cette devise. Le relevé ne s'importe pas par l'import bancaire, mais par la page \emph{Mensuel} → \emph{PayPal}, qui importe le fichier CSV de PayPal --- ou le télécharge depuis PayPal, si l'administrateur l'a configuré ---, puis propose le rapprochement de chaque transaction~; rien ne s'écrit sans votre acceptation. La page est ouverte aux comptables et aux administrateurs.
+
+\paragraph{Créer les comptes.} \emph{Administration} → \emph{Comptes bancaires} → \emph{Nouveau compte bancaire}, type \emph{Compte bancaire}, case \emph{Compte PayPal} cochée~:
+\begin{itemize}
+    \item \textbf{Compte PayPal}~: le libellé qui réunit les soldes d'un même compte PayPal (par exemple «~PayPal www~»), le \textbf{même} pour chacune de ses devises. La casse et les accents ne distinguent pas deux libellés («~PayPal Zürich~» et «~paypal zurich~» désignent le même compte)~; les équivalences propres à la langue, comme «~ß~» et «~ss~», peuvent rester distinctes à l'écran~; le champ propose les libellés déjà saisis~;
+    \item \textbf{Compte comptable lié}~: \textbf{obligatoire}~; sa devise est celle du solde. Un compte du plan en devise n'est offert qu'au compte PayPal --- il exige le multi-devises activé (\S\ref{sec:multi-devises}) et une devise posée sur le compte (\S\ref{sec:devise-compte})~; un seul compte bancaire par compte PayPal et par devise~;
+    \item \textbf{Compte de frais}~: un compte de charge actif et imputable, en CHF ou dans la devise du compte lié. Il est facultatif~: sans lui, les frais vont «~à examiner~»~;
+    \item l'\textbf{IBAN} est facultatif~; le QR-IBAN et la case \emph{Compte principal} disparaissent --- le compte principal ne peut pas être un compte PayPal. Un compte en devise ne reçoit pas de solde d'ouverture par cet écran~: passez-le par une écriture en devise (\S\ref{sec:ecritures-devise}).
+\end{itemize}
+La liste des comptes bancaires montre sous le nom «~PayPal · <compte> · <devise>~». Un compte PayPal n'a pas de bouton \emph{Lier}~: son compte du plan se change par \emph{Modifier}, tant qu'il ne porte aucune transaction --- ensuite, le libellé et le compte du plan ne changent plus, le compte de frais si.
+
+\paragraph{Exporter le relevé de PayPal.} Dans PayPal, rapport d'activité, rapport «~Balance affecting transactions~», au format CSV, colonnes en anglais (le fichier porte notamment \emph{Date}, \emph{Type}, \emph{Status}, \emph{Currency}, \emph{Gross}, \emph{Fee}, \emph{Net}, \emph{Transaction ID}, \emph{Reference Txn ID}, \emph{Balance Impact}). Les dates doivent dire leur ordre~: une date à barre oblique dont le jour dépasse 12 suffit~; un fichier dont toutes les dates ont un jour et un mois inférieurs ou égaux à 12 est refusé --- exportez une période plus longue, ou changez le format de date dans PayPal.
+
+\paragraph{Importer.} Sur la page PayPal, choisissez le compte PayPal, puis \emph{Importer le CSV PayPal}. Kesh répartit le fichier par devise, chacune vers le compte bancaire de sa devise~; une devise sans compte bancaire fait refuser tout le fichier, qui nomme les devises à créer. Rien n'est importé d'un fichier refusé~: colonnes manquantes nommées, lignes en erreur avec leur numéro et leur champ, ordre des dates indécidable. L'import~:
+\begin{itemize}
+    \item n'importe que les lignes au statut \emph{Completed}~; les autres sont listées au compte rendu, avec les lignes \emph{Memo} et les \textbf{paires neutres} (retenue puis libération d'un même montant, qui ne changent pas le solde), écartées et comptées~;
+    \item fait de chaque ligne deux transactions~: le \textbf{brut}, et les \textbf{frais} sur une ligne à part --- y compris les frais \textbf{positifs} que PayPal rend sur un remboursement~;
+    \item écarte les \textbf{doublons}~: une transaction déjà importée sur le même compte (même identifiant PayPal) est ignorée et comptée~; réimporter un fichier qui chevauche le précédent est donc sans risque.
+\end{itemize}
+Le compte rendu reste affiché jusqu'à l'import suivant ou au changement de compte ou d'exercice~: par devise, les transactions insérées et les doublons, puis les lignes écartées.
+
+\paragraph{Télécharger depuis PayPal.}\label{sec:paypal-telecharger} Quand l'administrateur a posé les identifiants d'une application PayPal pour ce compte (manuel d'administration, \emph{Télécharger les transactions PayPal par l'API}), le bouton \emph{Télécharger depuis PayPal} paraît à côté de \emph{Importer le CSV PayPal}, pour les comptables et les administrateurs~; la mention «~bac à sable~» signale une installation d'essai, dont les transactions ne sont pas réelles. Sans ces identifiants, le bouton n'apparaît pas et l'import du CSV reste seul (l'administrateur lit «~Téléchargement depuis PayPal non configuré pour ce compte~»). Le bouton ouvre une fenêtre~:
+\begin{itemize}
+    \item \textbf{La période}~: \emph{Du} et \emph{Au}, proposés sur l'exercice choisi en tête de page, la fin ramenée à aujourd'hui. Le début ne peut être ni dans le futur, ni plus de \textbf{trois ans} en arrière (l'historique de PayPal ne remonte pas plus loin~; la première heure du jour le plus ancien admis n'est pas lue~; le refus dit cette limite, trois ans)~; une fin future est ramenée à aujourd'hui.
+    \item \textbf{Le délai de PayPal}~: une transaction peut mettre jusqu'à \textbf{trois heures} à paraître dans l'API. Le compte rendu dit «~Données du prestataire à jour jusqu'au \ldots~»~: une transaction plus récente n'y est pas encore~; relancez la période plus tard, elle arrive sans doublon.
+    \item \textbf{La progression}~: Kesh lit la période par tranches de 30 jours, les «~fenêtres~» --- «~fenêtre 2/3~», avec une barre. Quand PayPal limite le nombre de demandes, la fenêtre l'annonce («~Le prestataire demande de patienter~: reprise dans 20~s~») et Kesh reprend seul.
+    \item \textbf{Le compte rendu} est celui de l'import du CSV (par devise, insérées et doublons, puis les lignes écartées), et la revue de la page se recharge.
+    \item \textbf{Un échec} dit pourquoi --- identifiants refusés, application sans la fonction de lecture, PayPal indisponible ou limitant les demandes même après six essais, devise sans compte bancaire, réponse illisible --- et, s'il y a lieu, la période et la page en cause~: \textbf{rien n'a été enregistré}, relancez.
+    \item \textbf{Fermer la fenêtre n'arrête pas le téléchargement}~: le serveur le poursuit. Relancer le téléchargement de ce compte le retrouve et en reprend le suivi, quelle que soit la période demandée~: un seul téléchargement tourne à la fois par compte. Si la période que vous demandez n'est pas la sienne, la fenêtre le dit («~Un téléchargement du \ldots{} au \ldots{} est déjà en cours pour ce compte~: son suivi est repris~»)~; le compte rendu qui suit est alors celui de cette période-là, et la fenêtre dit ensuite de lancer maintenant votre période. Une fin future comptant pour aujourd'hui, la même période demandée jusqu'à la fin de l'exercice n'est pas annoncée comme une autre (le champ \emph{Au} ne propose d'ailleurs pas de date après aujourd'hui). Si le suivi se perd (serveur redémarré, réseau), la fenêtre dit «~Suivi perdu~»~: relancez la même période, rien n'est doublé~; après une reprise, elle nomme la période du téléchargement suivi, et c'est la vôtre qu'il reste à relancer.
+\end{itemize}
+\textbf{Mélanger le CSV et le téléchargement} est sans risque~: les doublons se reconnaissent à l'identifiant de transaction PayPal, quelle que soit la source --- un CSV puis un téléchargement de la même période, ou deux téléchargements qui se chevauchent, n'ajoutent rien. Relancer une période déjà téléchargée rend «~0 transaction insérée~».
+
+\paragraph{Le rapprochement.} En tête de page, à côté du compte PayPal, choisissez l'\textbf{exercice}~: la page liste les propositions, les écarts et les lignes «~à examiner~» des transactions en attente de ce compte PayPal dont la date tombe dans l'exercice.
+\begin{itemize}
+    \item \textbf{Vente rattachée}~: les ventes viennent de vos boutiques, qui passent elles-mêmes l'écriture de vente au débit du compte PayPal de la devise, avec «~TXN <identifiant>~» (ou «~transaction <identifiant>~») dans le libellé --- c'est l'identifiant de la transaction PayPal. Kesh propose de rattacher l'encaissement à l'écriture de même identifiant, de même montant brut et de même devise~; aucune écriture nouvelle~;
+    \item \textbf{Frais}~: une écriture entre le compte de frais et le compte PayPal~;
+    \item \textbf{Règle}~: une règle d'affectation qui reconnaît la transaction (\S\ref{sec:regles-affectation})~;
+    \item \textbf{Conversion}~: les deux côtés d'une conversion de devises, appariés par leur référence. Quand un côté est en francs, \textbf{une} écriture au CHF réel de ce côté, que les deux transactions pointent~; entre deux devises étrangères, \textbf{deux} écritures au même montant en CHF par le compte de conversion de la société (\S\ref{sec:multi-devises-comptes}), au cours mensuel retenu de la devise débitée~;
+    \item \textbf{Retrait}~: un virement du solde PayPal vers le compte du plan du compte bancaire principal de la société~; sans compte principal, vous choisissez le compte de destination (un compte d'actif en francs) dans la ligne~; seulement depuis un solde en \textbf{francs}.
+\end{itemize}
+Cochez les propositions (\emph{Tout cocher} au besoin), puis \emph{Accepter la sélection}~: Kesh les accepte par lots de 500 au plus, dans l'ordre des dates, et le compte rendu dit, pour chacune qui est refusée, pourquoi (proposition périmée parce qu'une autre action est passée entre-temps, cours du mois absent, exercice clos\ldots). Un retrait sans compte de destination reste décoché tant que vous n'en choisissez pas un.
+
+\textbf{Les écarts} trouvent les erreurs des boutiques~: \emph{Encaissement sans vente} (aucune écriture ne porte l'identifiant), \emph{Vente sans encaissement} (une écriture porte un identifiant qu'aucune transaction PayPal ne porte), \emph{Montant ou devise différents} (attendu et trouvé, ou «~aucun débit trouvé~» quand l'écriture ne débite pas le compte PayPal), \emph{Vente déjà rattachée à une autre transaction} (l'écriture de même identifiant est déjà rattachée~: double import, ou rattachement fait à la main). \textbf{À examiner}~: plusieurs ventes portent la même TXN, compte de frais non réglé, conversion sans sa paire, retrait d'un solde en devise, aucune règle, \emph{déjà comptabilisée} (ci-dessous)~; la ligne montre le type PayPal, le nom et l'e-mail de la contrepartie, de quoi écrire une règle à filtres. Pour une telle ligne --- sauf \emph{Déjà comptabilisée}, qui se rattache à l'écriture existante sans en passer une autre ---, passez l'écriture à la main (en devise pour un solde en devise, \S\ref{sec:ecritures-devise}), puis \emph{Rattacher à une écriture}~: la fenêtre de rattachement (\S\ref{sec:rattacher-reglement}) montre, dans la devise de la transaction, les écritures passées sur le compte du plan.
+
+\paragraph{Règles et filtres.} Une règle d'affectation peut porter, en plus de son critère, trois \textbf{filtres facultatifs}~: \emph{Type chez le prestataire (exact)} --- pour PayPal, le type tel qu'écrit dans le relevé (\emph{Website Payment}, \emph{General Payment}\,\dots)~; pour Wise, le préfixe de l'identifiant de la ligne (\texttt{TRANSFER}, \texttt{CARD}, \texttt{BALANCE}, \texttt{CONVERSION\_ORDER}, \texttt{FEE-TRANSFER}\,\dots) ---, \emph{E-mail exact} (l'e-mail de la contrepartie) et le \emph{Sens} (entrées, sorties, ou les deux). Elle ne s'applique qu'à une transaction qui satisfait le critère existant \textbf{et} chaque filtre posé~; le critère reste obligatoire. \textbf{Limite}~: deux règles actives ne peuvent pas porter le même critère et la même valeur, même avec des filtres différents. \textbf{La contrepartie} d'une règle peut être un compte en devise~: la règle ne vaut alors que pour les transactions de \textbf{cette devise} (ou, avec un compte en francs, pour toutes). À l'acceptation, une règle dont la contrepartie est tenue dans une autre devise que celle de la transaction est refusée, avec ce message~: «~Cette règle désigne un compte tenu en EUR~: elle ne s'applique qu'aux transactions en EUR\,\dots~» --- choisissez un compte en francs ou dans la devise de la transaction.
+
+\paragraph{Annuler.} Une transaction rapprochée par la page se dé-rapproche comme toute autre (\S\ref{sec:annuler-rapprochement}). Pour une conversion à \textbf{une} écriture, annuler un côté ne retire que son lien~; annuler le second contre-passe l'écriture. Pour une conversion à \textbf{deux} écritures, annulez \textbf{chacune} de ses deux transactions~: entre les deux, le compte de conversion n'est pas soldé. Une transaction n'est \textbf{écrite qu'une fois}~: annuler le côté PayPal d'un retrait, ou d'une règle dont la contrepartie est une autre banque ou une carte, dont l'autre côté est rattaché, ne retire que son lien --- l'écriture reste, rapprochée de l'autre côté. Kesh ne propose alors plus la transaction~: elle passe \emph{à examiner} sous \emph{Déjà comptabilisée} --- avant tout autre motif, même si sa règle ne la reconnaît plus ---, avec le lien \emph{Écriture déjà passée}, et son acceptation est refusée sans rien écrire. Rattachez-la à cette écriture (\emph{Rattacher à une écriture}). La règle vaut pour les règles, les conversions et les retraits~: une transaction est déjà comptabilisée quand une écriture non contre-passée porte son mouvement sur le compte PayPal de la devise, est rapprochée d'une transaction d'un autre compte, de sens contraire, \textbf{et nomme la transaction}~: son libellé porte son identifiant («~TXN \ldots~», celui qu'écrit l'acceptation), ou, pour l'autre moitié d'une conversion, l'écriture est rapprochée de sa paire. Deux transactions du même montant sur le même compte PayPal ne se confondent donc pas~: seule celle que l'écriture nomme est déjà comptabilisée, l'autre reste proposée. Une écriture qui nomme la transaction passe toujours avant les autres. Une écriture dont le libellé ne porte \textbf{aucun} identifiant (passée à la main, puis rattachée des deux côtés) ne dit pas quelle transaction elle porte~: si son côté PayPal est libre (la transaction qu'elle portait a été détachée), elle vaut, par prudence, pour toute transaction de ce montant du compte PayPal de cette devise, qui passe \emph{Déjà comptabilisée}~; si l'une d'elles n'a en réalité jamais été écrite, passez son écriture à la main. Une telle écriture encore rapprochée côté PayPal (le retrait d'un mois passé, du même montant) ne bloque rien. Les frais que Kesh écrit ne sont jamais déjà comptabilisés~: leur écriture n'est rapprochée d'aucun autre compte. Si vous avez rattaché par erreur l'autre transaction à cette écriture, la transaction nommée reste \emph{Déjà comptabilisée} et son rattachement est refusé~: annulez d'abord le rattachement erroné (il ne retire que son lien), puis rattachez la transaction nommée. Une écriture que vous avez passée à la main et pas encore rattachée n'est pas vue~: rattachez-la avant d'accepter la revue. À l'inverse, annuler le côté \textbf{banque} d'un retrait rattaché ne retire que le lien de la réception~: l'écriture reste, rapprochée du retrait, et la réception revient en attente à la \emph{Réconciliation bancaire}, où Kesh, depuis la version~0.24.0, refuse de l'écrire une seconde fois (\S\ref{sec:deja-comptabilisee})~: rattachez-la de nouveau à l'écriture du retrait.
+
+\paragraph{Limites.}
+\begin{itemize}
+    \item Les dates d'un CSV sont celles de l'export, sans conversion de fuseau horaire (le fuseau du compte PayPal)~; celles d'un \textbf{téléchargement} sont à l'\textbf{heure suisse} (PayPal les rend en UTC, Kesh les convertit). Une transaction proche de minuit peut donc tomber un autre jour selon la source --- jamais en double. Une vente et son encaissement de part et d'autre du 1\textsuperscript{er} janvier paraissent en écarts dans les deux exercices.
+    \item Remboursements, litiges et retenues isolées vont «~à examiner~»~: passez l'écriture à la main, puis rattachez-y la transaction.
+    \item Aucun code TVA n'est posé sur les écritures de la page~; aucune écriture de vente n'est créée (elles viennent des boutiques).
+    \item Le téléchargement depuis PayPal se lance à la main, période par période (\S\ref{sec:paypal-telecharger})~; Kesh ne télécharge rien de lui-même. Sans identifiants posés par l'administrateur, le fichier s'exporte et s'importe à la main.
+    \item \textbf{Une facture fournisseur ne se paie pas depuis un compte PayPal} (ni depuis sa fiche, ni par un lot de paiement \texttt{pain.001}~; l'écran ne propose pas le compte, et le serveur le refuse). Remède~: réglez la facture par un compte interne, ou passez l'écriture à la main (en devise pour un solde en devise), puis rattachez la transaction PayPal à cette écriture.
+    \item Un compte PayPal n'est proposé ni à l'import bancaire, ni à la saisie d'un relevé, ni au règlement d'une facture client, ni à l'écran de réconciliation~; le serveur refuse aussi, par l'API, la réconciliation générique d'un compte PayPal, quelle que soit sa devise~: la liste des propositions, leur acceptation (de tout type), l'écriture manuelle, l'éclatement d'une transaction, le rattachement d'une transaction à un règlement et le règlement groupé. Restent ouverts le rattachement à une écriture passée à la main et l'annulation d'un rapprochement~: c'est le remède~; le rejet d'une transaction, son annulation et les règles, qui n'écrivent rien aux livres, restent ouverts eux aussi. Un compte rapproché par la réconciliation générique \textbf{avant} d'être déclaré compte PayPal garde ses rapprochements.
+\end{itemize}
+
+\subsection{Compte Stripe}\label{sec:compte-stripe}
+
+Kesh tient le solde d'un compte Stripe comme celui d'un compte PayPal (\S\ref{sec:comptes-paypal})~: \textbf{un compte bancaire par compte Stripe et par devise}, lié au compte du plan de cette devise --- le \textbf{compte de transit} de Stripe, où les ventes de vos boutiques arrivent et d'où partent les versements. Le rapport de Stripe ne s'importe pas par l'import bancaire, mais par la page \emph{Mensuel} → \emph{Stripe}, qui importe le rapport, puis \textbf{propose} le rapprochement de chaque transaction~; rien ne s'écrit sans votre acceptation. La page est ouverte aux comptables et aux administrateurs~; sans compte Stripe, elle le dit et renvoie aux comptes bancaires.
+
+\paragraph{Créer les comptes.} \emph{Administration} → \emph{Comptes bancaires} → \emph{Nouveau compte bancaire}, type \emph{Compte bancaire}, case \emph{Compte Stripe} cochée (elle exclut la case \emph{Compte PayPal})~:
+\begin{itemize}
+    \item \textbf{Compte Stripe}~: le libellé qui réunit les soldes d'un même compte Stripe (par exemple «~Stripe boutique~»), le \textbf{même} pour chacune de ses devises. La casse et les accents ne distinguent pas deux libellés («~Stripe Zürich~» et «~stripe zurich~» désignent le même compte)~; le champ propose les libellés déjà saisis~;
+    \item \textbf{Compte comptable lié}~: \textbf{obligatoire}~; sa devise est celle du solde (un compte en devise exige le multi-devises, \S\ref{sec:multi-devises})~; un seul compte bancaire par compte Stripe et par devise~;
+    \item \textbf{Compte de frais}~: un compte de charge, en CHF ou dans la devise du solde~; sans lui, les frais vont «~à examiner~»~;
+    \item \textbf{Compte bancaire de versement}~: le compte où Stripe verse le solde --- une banque, ou un compte Wise, \textbf{dans la devise du solde}~; jamais un compte Stripe ni PayPal, jamais le compte lui-même. Le choix ne se vide que si vous changez le compte du plan lié~: il se vide alors si la destination n'est pas dans la nouvelle devise, ou si elle a été archivée ou close depuis. Tant que le compte du plan lié ne change pas, une destination archivée ou close depuis reste choisie et affichée, marquée comme telle, même quand la liste masque les comptes archivés et clos~; un renommage du compte ne l'efface pas~; sans compte de versement, les versements vont «~à examiner~»~; et la règle se rejuge à chaque revue et à chaque acceptation~: si le compte de versement devient un compte Stripe ou PayPal, est archivé, clos, ou lié à un compte du plan d'une autre devise, le versement va «~à examiner~» et l'acceptation d'une proposition antérieure est refusée, sans écriture~;
+    \item l'\textbf{IBAN} est facultatif~; le QR-IBAN et la case \emph{Compte principal} disparaissent --- le compte principal ne peut pas être un compte Stripe.
+\end{itemize}
+La liste des comptes bancaires montre sous le nom «~Stripe · <compte> · <devise>~»~; un compte Stripe n'a pas de bouton \emph{Lier} (son compte du plan se change par \emph{Modifier}, tant qu'il ne porte aucune transaction). Un compte Stripe n'est proposé ni à l'import bancaire, ni à la saisie d'un relevé, ni au règlement d'une facture, ni aux lots de paiement, ni à l'écran de réconciliation~; le serveur refuse aussi, par l'API, sa réconciliation générique, comme pour un compte PayPal (\S\ref{sec:comptes-paypal}).
+
+\paragraph{Exporter le rapport de Stripe.} Dans Stripe, \emph{Rapports} → \emph{Rapprochement des versements} (\emph{Payout reconciliation}), rapport \textbf{détaillé} (\emph{Itemized}), en CSV~:
+\begin{itemize}
+    \item ajoutez la colonne \textbf{\texttt{source\_id}} (ou \texttt{charge\_id})~: c'est elle qui porte l'identifiant de la charge (\texttt{ch\_\dots} ou \texttt{py\_\dots}) que la vente de la boutique porte à son libellé~; sans elle, le fichier est refusé, avec cette marche à suivre~;
+    \item les montants en \textbf{points décimaux}, tels que Stripe les exporte~;
+    \item choisissez le \textbf{fuseau horaire} voulu~: la date de chaque ligne est celle du fuseau de l'export~;
+    \item \textbf{ne filtrez pas le rapport par catégorie}~: Kesh calcule chaque versement à partir de \emph{toutes} ses lignes~; un rapport filtré donnerait un versement faux, et sa réception serait introuvable~;
+    \item prenez le rapport des \textbf{versements automatiques}~: une ligne sans identifiant de versement (\texttt{automatic\_payout\_id}) est refusée.
+\end{itemize}
+
+\paragraph{Importer.} Sur la page Stripe, choisissez le compte Stripe, puis \emph{Importer un rapport Stripe}. Kesh répartit le rapport par devise, chacune vers le compte bancaire de sa devise~; une devise sans compte bancaire fait refuser tout le fichier, qui nomme les devises à créer. Chaque ligne donne une transaction pour son \textbf{brut} et une pour ses \textbf{frais}, et chaque versement une transaction de son montant net~; une transaction déjà importée est ignorée et comptée, si bien qu'un rapport qui chevauche le précédent s'importe sans doublon. Le compte rendu, affiché jusqu'au prochain import, donne par devise les transactions insérées et les doublons, puis les versements lus (lignes et net). Les ventes, elles, viennent de vos boutiques~: \textbf{importez-les avant le rapport Stripe}, pour que chaque charge trouve sa vente.
+
+\paragraph{Télécharger depuis Stripe.}\label{sec:stripe-telecharger} Quand l'administrateur a posé une clé restreinte en lecture pour ce compte Stripe (manuel d'administration, \emph{Télécharger les versements Stripe par l'API}), le bouton \emph{Télécharger depuis Stripe} paraît à côté de \emph{Importer un rapport Stripe}, pour les comptables et les administrateurs~; la mention «~bac à sable~» signale une clé de test, dont les versements ne sont pas réels. Sans clé, le bouton n'apparaît pas et l'import du rapport reste seul (l'administrateur lit «~Téléchargement depuis Stripe non configuré pour ce compte~»). Le bouton ouvre la même fenêtre que celle de PayPal (\S\ref{sec:paypal-telecharger})~:
+\begin{itemize}
+    \item \textbf{La période}~: \emph{Du} et \emph{Au}, proposés sur l'exercice choisi, la fin ramenée à aujourd'hui~; elle désigne les versements \textbf{payés} dont l'\textbf{arrivée} sur le compte de versement tombe dans la période, en \textbf{dates de Zurich} --- le même découpage que le rapport des versements. Aucune limite de durée (un début plus de trente ans en arrière est refusé, et le refus dit cette limite)~; une fin future est ramenée à aujourd'hui.
+    \item \textbf{Les délais}~: un versement récent peut tarder à paraître chez Stripe~; relancez la période plus tard, il arrive sans doublon.
+    \item \textbf{La progression}~: Kesh lit d'abord la liste des versements, puis les transactions de chaque versement --- «~versement 2/12~», avec une barre. Quand Stripe limite le nombre de demandes, la fenêtre l'annonce et Kesh reprend seul.
+    \item \textbf{Le compte rendu} est celui de l'import du rapport (par devise, insérées et doublons, puis les versements lus), suivi des \textbf{versements manuels} de la période, que le téléchargement ne lit pas~: à examiner, comme dans Stripe~; la revue de la page se recharge.
+    \item \textbf{Un échec} dit pourquoi --- clé refusée, droits insuffisants, Stripe indisponible ou limitant les demandes même après six essais, devise sans compte bancaire, réponse illisible (dont un versement dont les transactions ne font pas le montant)~: \textbf{rien n'a été enregistré}, relancez.
+    \item \textbf{Fermer la fenêtre n'arrête pas le téléchargement}, et un seul tourne à la fois par compte, comme pour PayPal.
+\end{itemize}
+\textbf{Mélanger le rapport et le téléchargement} est sans risque~: les doublons se reconnaissent à l'identifiant de la transaction Stripe (\texttt{txn\_\dots}) et du versement (\texttt{po\_\dots}), quelle que soit la source. Relancer une période déjà téléchargée rend «~0 transaction insérée~».
+
+\paragraph{Le schéma comptable.} La boutique passe la \textbf{vente} au débit du compte de transit, dans la devise de la vente, l'identifiant de la charge (\texttt{ch\_\dots}) au libellé. Le rapport de Stripe porte ensuite la \textbf{charge} (le brut encaissé), ses \textbf{frais}, et le \textbf{versement} du net vers votre compte de versement. Kesh rattache la charge à la vente, sans nouvelle écriture~; il écrit les frais (compte de frais contre le compte de transit) et le versement (compte du plan du compte de versement au débit, compte de transit au crédit), en devise, au cours mensuel de la société, datés de la transaction et au libellé de la transaction, sans code TVA.
+
+\paragraph{Les propositions.} En tête de page, à côté du compte Stripe, choisissez l'\textbf{exercice}~: la page liste les propositions, les écarts et les lignes «~à examiner~» des transactions en attente du compte Stripe datées dans l'exercice. Rien n'est coché d'office~:
+\begin{itemize}
+    \item \textbf{Rattachement à la vente n°~\dots}~: une charge, rattachée à l'\textbf{unique} écriture de vente de l'exercice qui porte son identifiant, de même montant brut et de même devise, au débit du compte de transit~; aucune écriture nouvelle~;
+    \item \textbf{Frais}~: une écriture entre le compte de frais et le compte de transit~;
+    \item \textbf{Versement vers <compte de versement>}~: l'écriture du versement vers le compte de versement réglé.
+\end{itemize}
+Cochez les propositions (ou \emph{Tout cocher}), puis \emph{Accepter la sélection}~: Kesh rejuge chaque proposition, et le compte rendu dit combien sont acceptées et, pour chaque refus, pourquoi --- une proposition qui ne vaut plus (transaction déjà rapprochée, vente rattachée ailleurs, compte de frais ou de versement changé depuis la revue) se relit en rechargeant la page. Une proposition que vous n'acceptez pas n'est pas perdue~: elle reste proposée à la revue suivante.
+
+\paragraph{Les écarts et quoi faire.}
+\begin{itemize}
+    \item \emph{Charge sans vente}~: aucune écriture de vente ne porte l'identifiant --- importez les ventes de la boutique, ou passez la vente~;
+    \item \emph{Vente sans charge}~: une écriture de vente porte un identifiant qu'aucune charge du rapport ne porte --- le rapport est incomplet, ou la vente est fausse~;
+    \item \emph{Montant ou devise différents}~: la vente n'a pas le montant ou la devise de la charge (attendu et trouvé sont affichés)~; \emph{Vente déjà rattachée à une autre charge}~: double import, ou rattachement fait à la main~;
+    \item \emph{Versement incomplet}~: les lignes importées du versement ne font pas son montant (typiquement un versement importé en deux fichiers)~: importez le rapport complet du versement~;
+    \item \emph{Versement sans réception}~: le versement est écrit, mais aucune transaction de votre banque ou de Wise n'est encore rattachée à son écriture. Importez le relevé du \textbf{compte de destination} du versement. Compte de banque ordinaire~: à la \emph{Réconciliation bancaire}, la ligne de la banque se signale --- «~\emph{La réception de ce versement est déjà comptabilisée}~» (\S\ref{sec:deja-comptabilisee}) --- et se rattache à l'écriture (\S\ref{sec:rattacher-reglement})~; depuis la version~0.24.0, elle n'est pas seulement signalée~: Kesh \textbf{refuse} de l'écrire une seconde fois (\emph{Écriture manuelle}, \emph{Éclater} et \emph{Régler plusieurs factures\ldots} désactivés, \emph{Accepter} refusé)~; la ligne indique l'écriture du versement et mène à la réconciliation. Compte Wise~: la réconciliation bancaire n'offre pas ce compte~; la ligne dit d'importer le relevé du compte de destination, et mène à la page Wise, dont la revue propose de rattacher la réception à l'écriture du versement (\emph{Rattachement}, \S\ref{sec:comptes-wise}). La réception n'est \textbf{jamais} comptée deux fois~: ne passez pas d'autre écriture pour elle.
+\end{itemize}
+\textbf{À examiner}~: plusieurs ventes portent le même identifiant, compte de frais non réglé, versement sans compte de versement utilisable, versement qui porte un retour de versement, versement de montant positif ou nul, remboursement, autre catégorie Stripe (litige\,\dots), \emph{déjà comptabilisée} (ci-dessous)~; la ligne montre la catégorie Stripe et l'identifiant. Pour une telle ligne --- sauf \emph{Déjà comptabilisée}, qui se rattache à l'écriture existante sans en passer une autre ---, passez l'écriture à la main (en devise, \S\ref{sec:ecritures-devise}), puis \emph{Rattacher à une écriture}.
+
+\paragraph{Annuler.} Une transaction rapprochée par la page se dé-rapproche comme toute autre (\S\ref{sec:annuler-rapprochement}). Un versement n'est \textbf{écrit qu'une fois}, par la même règle que les transactions PayPal (\S\ref{sec:comptes-paypal})~: annuler le côté Stripe d'un versement dont la réception de la banque est rattachée ne retire que son lien --- l'écriture reste, rapprochée de la réception. Kesh ne propose alors plus le versement~: il passe \emph{à examiner} sous \emph{Déjà comptabilisée} --- avant tout autre motif, même si le compte de versement a changé ---, avec le lien \emph{Écriture déjà passée}, et son acceptation est refusée sans rien écrire. Rattachez-le à cette écriture (\emph{Rattacher à une écriture}). La règle vaut aussi pour les frais~: une transaction est déjà comptabilisée quand une écriture non contre-passée porte son mouvement sur le compte Stripe de la devise, est déjà rapprochée d'une transaction d'un autre compte, de sens contraire, \textbf{et nomme la transaction}~: pour un versement, son libellé porte l'identifiant du versement («~Versement Stripe po\_\dots{} \emph{montant} \emph{devise}~», celui qu'écrit l'acceptation). Deux versements du même montant sur le même compte Stripe ne se confondent donc pas~: seul celui que l'écriture nomme est déjà comptabilisé, l'autre reste proposé. Une écriture dont le libellé ne porte l'identifiant d'\textbf{aucun} versement (\texttt{po\_\dots}) --- aucun identifiant Stripe, ou seulement celui d'une charge (\texttt{ch\_\dots}, \texttt{py\_\dots}) ---, passée à la main puis rattachée des deux côtés, ne dit pas quel versement elle porte~: elle vaut par prudence pour tout versement de ce montant, si son côté Stripe est libre~; si l'un d'eux n'a en réalité jamais été écrit, passez son écriture à la main. Si vous passez vous-même l'écriture d'un versement, mettez au libellé l'identifiant du versement (\texttt{po\_\dots})~: Kesh reconnaît alors ce seul versement. \textbf{Citez le bon}~: un libellé saisi à la main qui porte le \texttt{po\_\dots} d'\textbf{un autre} versement fait de l'écriture celle de cet autre versement~; le versement détaché n'est alors plus reconnu comme déjà comptabilisé, et son acceptation l'écrirait une seconde fois. Mettez le \texttt{po\_\dots} du versement que l'écriture porte, ou aucun. Annuler un versement \emph{avant} que sa réception soit rattachée contre-passe son écriture~: il redevient proposable. À l'inverse, annuler le côté \textbf{banque} --- le rapprochement de la réception --- ne retire que le lien de la réception~: l'écriture reste, rapprochée du versement, et la réception revient en attente à la \emph{Réconciliation bancaire}, où Kesh, depuis la version~0.24.0, refuse de l'écrire une seconde fois (\S\ref{sec:deja-comptabilisee})~: rattachez-la de nouveau à l'écriture du versement. Une écriture que vous avez passée à la main et pas encore rattachée n'est pas vue~: rattachez-la avant d'accepter la revue.
+
+\paragraph{Limites.}
+\begin{itemize}
+    \item Remboursements, retours de versement et versements qui en portent se passent à la main, puis se rattachent.
+    \item Une réception datée dans un autre exercice que le versement~: l'écart \emph{Versement sans réception} demeure jusqu'à son rattachement.
+    \item Le rattachement se fait dans la devise de la transaction~; les autres gestes de la réconciliation restent en CHF.
+    \item Aucun code TVA n'est posé~; aucune écriture de vente n'est créée (elles viennent des boutiques).
+    \item Aucune conversion entre devises~: le compte de versement est de la devise du solde. Les monnaies à trois décimales ne sont pas servies.
+    \item Un petit écart de change peut rester au compte de transit (vente et versement à des cours différents)~: la réévaluation de fin d'exercice le traite (\S\ref{sec:reevaluation-devises}).
+    \item Le téléchargement se lance à la main, depuis la page (aucun téléchargement périodique)~; les versements manuels ne se téléchargent pas.
+\end{itemize}
+

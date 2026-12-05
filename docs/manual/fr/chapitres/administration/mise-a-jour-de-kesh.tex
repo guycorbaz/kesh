@@ -1,0 +1,874 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Mise à jour de Kesh}\label{sec:mise-a-jour}
+
+\paragraph{Arrêt de Kesh.} Kesh s'arrête sur le signal \texttt{SIGTERM} que \keshcommand{docker compose stop} (ou une mise à jour, ou votre gestionnaire de conteneurs) envoie, et sur Ctrl-C : il n'accepte plus de requête, laisse finir celles en cours et sort en \textbf{8 secondes au plus}, avant le délai de 10 secondes de Docker, avec le code de sortie 0. Passé les 8 secondes, il sort quand même, toujours avec le code 0 : ce qui durait encore est coupé, et le journal le dit (« délai de 8 s dépassé »). \textbf{Ne l'arrêtez donc pas pendant un import ou un export d'installation} (plusieurs minutes pour une grosse installation) : ils seraient coupés au bout de 8 secondes. Une sauvegarde interrompue ne laisse jamais de fichier \texttt{.keshbackup} tronqué : l'écriture se fait dans un fichier \texttt{.partial}, renommé à la fin. Au démarrage suivant, Kesh supprime tous les \texttt{.partial} qu'il trouve dans \keshpath{pre-upgrade/}, dans \keshpath{auto/} et à la racine du dossier de sauvegarde ; cela suppose \textbf{une seule instance de Kesh par dossier de sauvegarde}. \textbf{Pendant le démarrage} (vérifications, sauvegarde avant mise à jour, migrations), le signal est \emph{mémorisé}, non traité sur le champ : la sauvegarde et les migrations vont à leur terme, puis Kesh sort avec le code 0 sans servir. Une migration n'est donc jamais coupée par un arrêt ordinaire --- seul le \texttt{SIGKILL} de Docker, après 10 secondes, peut la couper : sur une mise à jour longue, arrêtez-vous plutôt avec \keshcommand{docker compose stop kesh-api -t 120}. Hors Docker, un second Ctrl-C pendant ce démarrage ne le force pas : il n'est ni traité ni retenu, le premier ayant déjà demandé l'arrêt ; pour interrompre un démarrage bloqué, envoyez \texttt{SIGKILL} (\keshcommand{kill -9}).
+
+\subsection{Process de release Kesh}
+
+Les versions de Kesh sont publiées sur GitHub avec un tag \texttt{vX.Y.Z} (versionnage sémantique). À chaque release :
+
+\begin{itemize}
+    \item Une nouvelle image Docker \texttt{gcorbaz/kesh:X.Y.Z} et \texttt{gcorbaz/kesh:latest} sont poussées sur Docker Hub.
+    \item Une version candidate, au tag \texttt{vX.Y.Z-rcN}, ne pousse que \texttt{gcorbaz/kesh:X.Y.Z-rcN} : elle ne déplace pas \texttt{gcorbaz/kesh:latest}, et sa release GitHub est marquée pré-version. Elle sert aux essais ; ne l'installez pas pour tenir des livres.
+    \item Un changelog (\keshpath{CHANGELOG.md}) liste les nouveautés, corrections de bugs et changements compatibilité.
+    \item Les manuels (admin, utilisateur, brochure marketing) sont régénérés en PDF et versionnés dans le dépôt, sous \keshpath{docs/manual/fr/}, au tag de la release ; ils ne sont pas joints à la release GitHub.
+    \item Les notes de breaking changes sont mises en évidence avec instructions de migration.
+\end{itemize}
+
+\subsection{Versions prises en charge}\label{sec:versions-prises-en-charge}
+
+Seule la \textbf{dernière version} de Kesh reçoit des corrections. Aucune correction n'est reportée sur une version ancienne : mettez Kesh à jour pour en bénéficier.
+
+La \textbf{montée directe} vers la dernière version est garantie depuis toute version publiée dans les \textbf{six derniers mois}. Une installation plus ancienne monte en deux temps : d'abord vers une version intermédiaire, puis vers la dernière. Les notes de version nomment alors cette version intermédiaire.
+
+Les manuels décrivent la dernière version. L'annexe « Ce qui a changé, version par version » du manuel de l'utilisateur couvre les quinze dernières versions ; les plus anciennes sont décrites dans les notes de version publiées sur GitHub.
+
+\subsection{Suivre les notifications de release}
+
+\begin{itemize}
+    \item Activer les notifications GitHub : \emph{Watch} le dépôt \texttt{guycorbaz/kesh} → \emph{Custom} → \emph{Releases}.
+    \item Souscrire au flux RSS Atom des releases : \keshpath{https://github.com/guycorbaz/kesh/releases.atom}.
+\end{itemize}
+
+\subsection{Procédure de mise à jour standard}
+
+\begin{enumerate}
+    \item \textbf{Sauvegarder} la base de données --- avec \keshpath{docker-compose.yml}, le volume \texttt{<projet>\_kesh-mariadb-data} ; sur Synology avec \keshpath{docker-compose.prod.yml}, un dump par \keshpath{kesh-dump.sh} (\S\ref{sec:backup-dsm}) --- (cf. section précédente). \textbf{Pour passer à la 0.13.0 ou à la 0.13.1, cette sauvegarde est le seul retour en arrière possible} : une fois migrée, la base refuse tout binaire antérieur --- 0.12.x après la 0.13.0 (\S\ref{sec:maj-0-13-sans-retour}), 0.13.0 après la 0.13.1 (\S\ref{sec:maj-0-13-1-sans-retour}). La 0.13.2 n'a pas de migration : le retour à la 0.13.1 se fait sans restaurer, à condition d'avoir retiré la colonne Devise des profils CSV (\S\ref{sec:maj-0-13-2-retour}). La 0.13.3 en a une, que la 0.13.2 ne connaît pas et sur laquelle elle refuse de démarrer : \textbf{le retour à la 0.13.2 passe par cette sauvegarde} (\S\ref{sec:maj-0-13-3-retour}). La 0.13.4 n'a pas de migration : le retour à la 0.13.3 se fait en reprenant son image, sans restaurer (\S\ref{sec:maj-0-13-4-retour}). Cette sauvegarde manuelle reste recommandée ; depuis la 0.17.4, Kesh écrit \textbf{en plus} la sienne avant toute migration (\S\ref{sec:sauvegarde-avant-maj}).
+    \item \textbf{Lire le changelog} de la nouvelle version pour identifier les breaking changes éventuels et les migrations nécessaires.
+    \item \textbf{Mettre à jour le fichier compose} --- \textbf{obligatoire pour passer à la 0.13.0} (\S\ref{sec:maj-0-13}) : re-télécharger le compose et y reporter ses adaptations locales, puis vérifier les placeholders de \keshpath{.env} --- dont les lignes \texttt{MARIADB\_ROOT\_PASSWORD} et \texttt{MARIADB\_PASSWORD} : une valeur entre chevrons y est acceptée par Compose, et pour root rien d'autre ne la signale. Sur une base déjà créée, \textbf{ne remplacez pas} ces deux valeurs dans \keshpath{.env} --- ni des chevrons, ni \texttt{kesh\_dev} : la base a gardé celles de sa création, et une valeur neuve n'y change rien (1045 pour Kesh, sauvegarde en échec pour root) ; changez-les par le \S\ref{sec:mariadb-mdp}, \texttt{ALTER USER} d'abord. Pour les versions suivantes : selon le changelog (nouvelles variables, changement d'image).
+    \item \textbf{Tirer la nouvelle image} : \keshcommand{docker compose pull kesh-api}.
+    \item \textbf{Redémarrer} : \keshcommand{docker compose up -d kesh-api}.
+    \item \textbf{Vérifier} les logs : \keshcommand{docker compose logs -f kesh-api} pour s'assurer que les migrations DB se sont bien déroulées.
+    \item \textbf{Tester} l'accès UI et les fonctionnalités critiques (login, saisie d'une écriture, génération d'une facture).
+\end{enumerate}
+
+\begin{keshwarning}
+Toujours sauvegarder \textbf{avant} la mise à jour. Une migration DB peut être irréversible. En cas de problème, la restauration depuis sauvegarde reste votre filet de sécurité. Depuis la 0.17.4, Kesh écrit en plus sa propre sauvegarde avant de migrer, dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) : elle ne remplace pas la vôtre, prise hors du disque de Kesh.
+\end{keshwarning}
+
+\paragraph{Réparation de l'installation au premier démarrage (0.13.0).}\label{sec:reparation-installation}
+Au premier démarrage de la nouvelle version, Kesh répare de lui-même une installation déjà touchée par l'un de deux défauts des versions antérieures. Sur une installation saine, il ne fait rien --- et il refait ce contrôle à chaque démarrage.
+
+\begin{itemize}
+    \item \textbf{Défaut \#528} --- une réinitialisation des données de démonstration d'une version antérieure a effacé la société sans rien rattacher. Les utilisateurs qui désignaient la société effacée sont rattachés à la société restante, s'il n'en reste qu'une. Les clés d'API qui la désignaient sont \textbf{révoquées}, puis rattachées à elle : elles paraissent, révoquées et sous leur nom, sur la page des clés. Depuis la 0.16.0, les clés du serveur MCP (\S\ref{sec:mcp-cles}) qui la désignaient le sont de même --- révoquées, puis rattachées à la société. \textbf{Recréez celles qui servent} --- une clé créée pendant une démonstration ne devient pas un accès à votre comptabilité sans un geste de votre part.
+    \item \textbf{Défaut \#542} --- des redémarrages avant la création de l'administrateur ont ajouté des sociétés provisoires. Celles en trop, qu'\textbf{aucune donnée} ne désigne --- le journal d'audit excepté, qui ne retient que le numéro de la société sans la protéger ---, sont supprimées au même moment, y compris avant la création de l'administrateur. Une société provisoire qui porte la moindre donnée est laissée en place.
+\end{itemize}
+
+\begin{sloppypar}
+L'opération s'inscrit au journal d'audit sous \emph{Réparation de l'installation} (\texttt{installation.repaired}). Elle est \textbf{signée par le plus ancien administrateur actif, bien que personne ne l'ait faite} : son détail porte \texttt{trigger~: startup}, les clés révoquées (numéro, nom, créateur, dates de création et de dernière utilisation ; les clés d'API et celles du serveur MCP (\S\ref{sec:mcp-cles}) en deux listes distinctes) et les sociétés supprimées. Avant la création de l'administrateur, aucune entrée n'est écrite --- personne ne pourrait la signer --- et seul le journal du serveur en garde la trace. Sur une installation restée \textbf{sans} société, l'entrée existe mais n'est pas visible au journal : elle désigne la société effacée.
+\end{sloppypar}
+
+La session ouverte doit être \textbf{rouverte} --- reconnexion, ou au plus la durée du \textbf{jeton d'accès} (\texttt{KESH\_JWT\_EXPIRY\_MINUTES}) plus une minute ; d'ici là, certains écrans de la société répondent par une erreur, d'autres s'affichent vides. Si le journal du serveur porte « réparation de l'installation au démarrage » suivi d'une erreur, voir la section \emph{Dépannage}.
+
+\textbf{Limite} : les données de démonstration laissées par une réinitialisation antérieure (taux de TVA, réglages de facturation, contacts, articles, factures, avoirs) qui désignent la société effacée restent en base, invisibles et inertes (\#546).
+
+\subsubsection{Lire le numéro de version}\label{sec:lire-numero-version}
+
+Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres dit ce qu'une mise à jour vous demande. Cette lecture vaut pour les versions publiées après la 0.19.1 ; les versions antérieures montaient le deuxième chiffre à chaque version planifiée, qu'elle porte ou non une migration (les sections suivantes disent, version par version, ce qui change).
+
+\begin{itemize}
+    \item \textbf{Le dernier chiffre (\texttt{c}) monte} : la version ne porte \textbf{aucune migration} de la base. Remplacez l'image dans le compose et redémarrez (\S\ref{sec:mise-a-jour}). Pour revenir en arrière, remettez l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+    \item \textbf{Le chiffre du milieu (\texttt{b}) monte} : la version porte une migration de la base, ou une rupture du contrat de l'API pour les intégrations. \textbf{Lisez les notes de version avant de mettre à jour.} S'il y a une migration, \textbf{la sauvegarde complète est obligatoire avant la mise à jour} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, et le retour en arrière passe par cette sauvegarde : l'image précédente ne démarre plus sur une base migrée. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne remplace pas la vôtre.
+    \item \textbf{Le premier chiffre (\texttt{a})} reste à 0 tant que Kesh ne tient pas complètement les comptes d'un utilisateur ordinaire.
+\end{itemize}
+
+Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
+
+\subsubsection{Passer à la 0.24.1}\label{sec:maj-0-24-1}
+\sloppy
+
+La 0.24.1 se pose sur la 0.24.0 (\S\ref{sec:maj-0-24-0}) : elle ne porte \textbf{aucune migration}, et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour}) ; pour revenir à la 0.24.0, on remet l'image précédente, et ce qui a été saisi entre-temps reste. Depuis une version antérieure à la 0.24.0, appliquez d'abord la section suivante, qui porte une migration et exige la sauvegarde complète.
+
+\paragraph{Un correctif de sécurité.} La bibliothèque qui envoie les e-mails de Kesh portait six avis de sécurité, que cet envoi atteignait (\#1903). La 0.24.1 la remplace par une version qui les corrige, sans rien changer à ce que fait Kesh. \textbf{Si votre Kesh envoie des e-mails} (factures, rappels), mettez à jour dès que possible.
+
+\fussy
+
+\subsubsection{Passer à la 0.24.0}\label{sec:maj-0-24-0}
+\sloppy
+
+\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.24.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la 0.23.1. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.24.0 se pose sur la 0.23.1 (\S\ref{sec:maj-0-23-1}) sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour}) ; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre.
+
+\paragraph{La migration des frais de rappel.} La 0.24.0 porte \textbf{une migration} (100 au total), de structure seule~: \texttt{20261130000001\_dunning\allowbreak\_fee\allowbreak\_collection} ajoute deux colonnes~: le compte de produit des frais de rappel aux réglages des rappels (facultatif, vide sur chaque installation existante) et la part de frais de chaque règlement de facture (\texttt{0.00} sur chaque règlement existant). \textbf{Aucune valeur existante n'est réécrite}, et la migration ne relève pas \texttt{kesh\_version\_min\_required}. Après la mise à jour, désignez le \textbf{compte de produit des frais de rappel} (\S\ref{sec:dunning-settings-admin})~: sans lui, un paiement qui comprend des frais de rappel est refusé. Le retour à la 0.23.1 passe par la sauvegarde d'avant la mise à jour, l'image 0.23.1 ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente})~; elle refuse aussi une sauvegarde prise après la mise à jour, dont elle ne connaît pas les colonnes neuves. \textbf{Tout ce qui a été saisi depuis la mise à jour est alors perdu.}
+
+\paragraph{Pour les intégrations.} La 0.24.0 corrige plusieurs comportements contraires au contrat documenté, sous \texttt{/api/v1}~: un appel accepté jusqu'ici peut être refusé. \textbf{(1)} La réconciliation générique refuse un compte bancaire de prestataire (PayPal, Wise, Stripe)~: \texttt{409 BANK\_ACCOUNT\_IS\_PROVIDER}, ou ce code dans \texttt{failed[]} de \texttt{POST /api/v1/reconciliation/accept}. \textbf{(2)} La réception d'un versement de prestataire déjà comptabilisée n'est plus écrite une seconde fois~: \texttt{409 RECONCILIATION\_ALREADY\_POSTED\_BY\_PROVIDER}, ou ce code dans \texttt{failed[]}~; le remède est le rattachement. \textbf{(3)} Une ligne de facture fournisseur dont le taux de TVA porte plus de deux décimales est refusée (\texttt{400 VALIDATION\_ERROR}) au lieu d'être arrondie. \textbf{(4)} Un rappel manuel daté d'avant le dernier rappel de son niveau est refusé (\texttt{422 REMINDER\_SENT\_BEFORE\_LAST}). \textbf{(5)} La QR d'un rappel porte le reste dû plus les frais de rappel non encaissés, et un paiement de ce montant exact est proposé au rapprochement. Les ajouts ne changent rien pour un client existant~: \texttt{GET /api/v1/accounts/\{id\}/summary}, \texttt{alreadyBooked.providerPostedCount}, les champs des frais de rappel (\texttt{feeAmount}, \texttt{unpaidReminderFees}, \texttt{feeIncomeAccountId}\ldots). Le détail est dans \texttt{docs/api-external.md}.
+
+\fussy
+
+\subsubsection{Passer à la 0.23.1}\label{sec:maj-0-23-1}
+\sloppy
+
+La 0.23.1 se pose sur la 0.23.0 (\S\ref{sec:maj-0-23-0}) : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.23.0, appliquez d'abord les sections suivantes. \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: la 0.23.1 n'a \textbf{aucune migration}, mais cette sauvegarde rattrape un imprévu. Pour revenir à la 0.23.0, remettez l'image précédente.
+
+\paragraph{Pour les intégrations.} Le fichier \texttt{pain.001} d'un lot arrondit chaque montant au centime, le demi-centime loin de zéro (\texttt{10.005} donne \texttt{10.01}), et son \texttt{CtrlSum} est la somme des montants écrits. Le \texttt{totalAmount} d'un lot créé depuis la mise à jour est cette même somme. Un lot créé avant garde son total, qui peut différer du \texttt{CtrlSum} d'un fichier retéléchargé d'au plus un demi-centime par facture. Un fichier déjà téléchargé n'est pas modifié. Le refus 401 du serveur MCP porte désormais \texttt{"id": null} dans son corps JSON-RPC ; le reste du refus ne change pas.
+
+\fussy
+
+\subsubsection{Passer à la 0.23.0}\label{sec:maj-0-23-0}
+% Section des comptes miroirs (une migration). Constaté à la recette de montée
+% depuis l'image publiée 0.22.0 (2026-11-30) : la migration appliquée sur une
+% base 0.22.0, le refus de démarrer de la 0.22.0 sur la base migrée, le refus
+% d'une sauvegarde de cette release par la 0.22.0, et le retour par la
+% sauvegarde pre-upgrade/ importée dans une 0.22.0 neuve.
+\sloppy
+
+La 0.23.0 se pose sur la 0.22.0 (\S\ref{sec:maj-0-22-0}) ; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre. Elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. \textbf{Prenez avant la mise à jour une sauvegarde manuelle complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents. \textbf{Le retour à la 0.22.0 passe uniquement par la sauvegarde d'avant la mise à jour.}
+
+\paragraph{Une migration.} La 0.23.0 porte \textbf{une migration} (99 au total), de structure seule : \texttt{20261119000001\_account\allowbreak\_mirror}. Chaque compte peut désigner un \textbf{compte miroir}, un compte de présentation sur lequel les rapports présentent son solde quand il est de sens inverse (manuel utilisateur, section \emph{Compte miroir}). Elle n'ajoute pas de table et ne modifie aucune ligne existante : aucun compte n'a de miroir après la mise à jour. Elle \textbf{ne relève pas} \texttt{kesh\_version\_min\_required}, qui reste à \texttt{0.17.6}. Son numéro est antérieur à ceux des migrations de la 0.20.0 : elle a été écrite avant elles et publiée après. Kesh l'applique quand même sur une base en 0.22.0, à son premier démarrage, comme toute migration qu'il ne trouve pas encore appliquée. Au démarrage, avant de migrer, Kesh écrit une sauvegarde complète dans \keshpath{backup/pre-upgrade/}, sous un nom qui finit par \keshcommand{-0.22.0-to-<version>.keshbackup}, et refuse de migrer si elle échoue (\S\ref{sec:sauvegarde-avant-maj}). Pour migrer quand même, en connaissance de cause, posez \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP} à la version exacte de cette release dans le \keshpath{.env}, et retirez-la après la mise à jour. Cette sauvegarde ne dispense pas de la vôtre : elle est sur le même disque que Kesh.
+
+\paragraph{Le retour à la 0.22.0.} Comme pour toute migration, la 0.22.0 \textbf{ne démarre plus} sur la base migrée (le journal nomme \texttt{20261119000001}) ; elle refuse aussi une sauvegarde prise après la mise à jour, dont elle ne connaît pas la colonne neuve (\texttt{IMPORT\_SCHEMA\_MISMATCH}). Le retour se fait sur une base neuve, par la sauvegarde d'avant la mise à jour --- celle de \keshpath{backup/pre-upgrade/}, ou la vôtre ---, que la 0.22.0 importe, comme au \S\ref{sec:revenir-version-precedente}. \textbf{Tout ce qui a été saisi depuis la mise à jour est perdu}, miroirs compris. Dans l'autre sens, une sauvegarde de la 0.22.0 s'importe dans la 0.23.0 : ses comptes n'y ont pas de miroir.
+
+\paragraph{Pour les intégrations.} L'API des comptes porte un champ neuf, \texttt{mirrorAccountId}, absent quand le compte n'a pas de miroir ; au \texttt{PUT /api/v1/accounts/\{id\}}, son absence laisse le miroir inchangé. \textbf{La présentation des rapports change} dès qu'un compte désigne un miroir : le bilan (\texttt{GET /api/v1/reports/balance-sheet}), le compte de résultat (\texttt{GET /api/v1/reports/income-statement}), leurs exports PDF et CSV et les outils MCP \texttt{kesh\_bilan} et \texttt{kesh\_compte\_de\_resultat} déplacent le compte de sens inverse dans l'autre section et le présentent sur la ligne de son miroir ; seul le JSON des deux routes de rapport porte, sur cette ligne --- à plat comme dans \texttt{groupedRows} ---, le champ \texttt{mirrorOf} (les exports et le MCP montrent la présentation sans ce champ). Aucun champ n'est retiré, renommé ni changé de type, et un rapport sans miroir posé rend le même JSON qu'avant : un client existant ne voit rien tant que personne ne pose de miroir, mais un client qui recalcule depuis les lignes du bilan doit lire la balance (\texttt{GET /api/v1/reports/trial-balance}), qui reste sur les soldes réels. Deux codes de refus naissent : \texttt{MIRROR\_ACCOUNT\_INVALID} (\texttt{400}) et \texttt{ACCOUNT\_IS\_MIRROR} (\texttt{409}) ; un compte de groupe n'est pas un compte miroir, et un compte miroir ne reçoit pas de sous-compte, ni par la création d'un groupe. Dans l'export global, \texttt{accounts.csv} gagne la colonne \texttt{mirror\_account\_id} \textbf{en fin de ligne}, après \texttt{updated\_at} : les colonnes d'avant ne bougent pas. Le détail est dans \texttt{docs/api-external.md}.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler. Kesh s'arrête désormais proprement sur \texttt{SIGTERM} (\S\ref{sec:mise-a-jour}, \emph{Arrêt de Kesh}) : ne l'arrêtez pas pendant un import ou un export d'installation. Les compose fournis ajoutent \texttt{init: true} au service \keshcommand{kesh-api} ; un compose à vous peut l'ajouter aussi, sans que ce soit nécessaire, l'arrêt propre étant assuré par Kesh lui-même. L'envoi d'une facture ou d'un rappel par e-mail est annoncé en échec après 45~secondes sans réponse du serveur d'envoi, et un envoi de rappels par lot s'arrête au bout de 60~secondes.
+
+\fussy
+
+\subsubsection{Passer à la 0.22.0}\label{sec:maj-0-22-0}
+\sloppy
+
+La 0.22.0 se pose sur la 0.21.0 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.21.0, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-21-0}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.22.0 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.21.0 sans restauration.} \textbf{La 0.22.0 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (\S\ref{sec:sauvegarde-avant-maj}). Le retour à la 0.21.0 se fait sans restauration : reprenez l'image \texttt{gcorbaz/kesh:0.21.0} dans le compose et redémarrez.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler. Le menu latéral s'ouvre en accordéon (un seul groupe déplié à la fois) ; l'écran \emph{Paramètres $\rightarrow$ E-mail d'essai} vérifie l'envoi des factures avant le premier envoi réel ; un compte parent qui porte des écritures, ou que la facturation emploie, ne reçoit plus de sous-compte actif.
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} \texttt{POST /api/v1/accounts} (avec \texttt{parentId}) et \texttt{PUT /api/v1/accounts/\allowbreak\{id\}/reactivate} rendent \texttt{409 ACCOUNT\_PARENT\_HAS\_ENTRIES} ou \texttt{409 ACCOUNT\_PARENT\_DESIGNATED} pour un tel parent ; route neuve \texttt{POST /api/v1/admin/email-test}, réservée à l'Administrateur en session. Changement de contrat sous \texttt{/api/v1}, sans nouvelle version de l'API.
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.21.0}\label{sec:maj-0-21-0}
+\sloppy
+
+La 0.21.0 se pose sur la 0.20.1 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.20.1, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-20-1}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.21.0 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.20.1 sans restauration.} \textbf{La 0.21.0 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (il n'en écrit qu'avant une migration, \S\ref{sec:sauvegarde-avant-maj}). \textbf{Le retour à la 0.20.1 se fait sans restauration} : reprenez l'image \texttt{gcorbaz/kesh:0.20.1} dans le compose et redémarrez ; la 0.20.1 démarre sur la base telle que la 0.21.0 l'a laissée, et ce qui a été saisi entre-temps reste. Une sauvegarde \keshcommand{.keshbackup} prise en 0.20.1 s'importe dans la 0.21.0.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler, mais deux comportements changent. \textbf{Les annulations contre-passent à la date de l'écriture d'origine} : annuler un rapprochement bancaire, le règlement ou le solde d'une facture client, le paiement d'une facture fournisseur ou une facture fournisseur passe l'écriture inverse à la date de l'écriture annulée, dans son exercice, et non plus au jour ; une annulation dont l'écriture est dans une \textbf{période verrouillée} est désormais refusée (l'écran le dit d'avance ; le remède est de reculer le verrou, puis de le reposer), et l'annulation change les totaux de la période de l'écriture, TVA comprise. Les annulations faites avec les versions précédentes ne sont pas corrigées. \textbf{Une écriture identique à une écriture de la même date est refusée} tant que l'utilisateur ne confirme pas qu'elle n'est pas un doublon, dans la saisie comme dans l'assistant de conversion ; quand la réponse du serveur se perd, l'écran se fige et invite à vérifier au journal. \textbf{Aucune facture, aucun avoir et aucun PDF déjà émis ne change.}
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} \texttt{POST /api/v1/journal-entries} et \texttt{POST /api/v1/journal-entries/\allowbreak conversions} rendent \texttt{409 JOURNAL\_ENTRY\_PROBABLE\_DUPLICATE} pour une écriture identique, refus que lève le champ facultatif \texttt{confirmNotDuplicate: true}. Les quatre routes d'annulation (rapprochement, règlement d'une facture client, paiement et annulation d'une facture fournisseur) datent l'inverse à la date de l'écriture, rendent un refus nouveau \texttt{400 PERIOD\_LOCKED} et ne rendent plus \texttt{FISCAL\_YEAR\_INVALID}. \texttt{POST /api/v1/opening-balances} change la précédence de deux refus. Changements de contrat sous \texttt{/api/v1}, sans nouvelle version de l'API ; le détail est au guide de l'API.
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.20.1}\label{sec:maj-0-20-1}
+\sloppy
+
+La 0.20.1 se pose sur la 0.20.0 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.20.0, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-20-0}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.20.1 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.20.0 sans restauration.} \textbf{La 0.20.1 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (il n'en écrit qu'avant une migration, \S\ref{sec:sauvegarde-avant-maj}). \textbf{Le retour à la 0.20.0 se fait sans restauration} : reprenez l'image \texttt{gcorbaz/kesh:0.20.0} dans le compose et redémarrez ; la 0.20.0 démarre sur la base telle que la 0.20.1 l'a laissée, et ce qui a été saisi entre-temps reste. Une sauvegarde \keshcommand{.keshbackup} prise en 0.20.0 s'importe dans la 0.20.1.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler. \textbf{Les lignes d'une facture en brouillon se réordonnent} d'un rang par les boutons $\uparrow$ et $\downarrow$ de chaque ligne ; l'ordre devient celui du PDF et de l'avoir, et ne change ni le total, ni la TVA, ni l'écriture. \textbf{Les rapports sont navigables} : le retour et le suivant du navigateur ramènent au rapport précédent avec sa présentation, le numéro d'un compte ouvre son grand livre, et les justificatifs d'une écriture (le PDF de la facture, de l'avoir ou le document du fournisseur) s'ouvrent depuis les journaux et le grand livre sans figer une facture. \textbf{Le mode d'interface (Guidé ou Expert) de l'installation ne se change plus que par l'Administrateur} : un Comptable ou un Consultation ne voit plus la bascule dans le menu utilisateur. \textbf{La page des taux de TVA} enregistre de nouveau un taux créé ou changé, et la page de modification d'une facture refuse d'entrée une facture validée ou annulée. \textbf{Aucune facture, aucun avoir et aucun PDF déjà émis ne change.}
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} \texttt{PUT /api/v1/profile/mode} est \textbf{réservé à l'Administrateur} : un Comptable ou un Consultation reçoit \texttt{403 FORBIDDEN}, une clé d'API \texttt{read-write} reçoit \texttt{403 API\_KEY\_ADMIN\_FORBIDDEN} et une clé \texttt{read}, comme pour toute écriture, \texttt{403 API\_KEY\_READ\_ONLY}. Restriction d'accès sous \texttt{/api/v1} (route jusqu'ici non documentée), sans nouvelle version de l'API : un client qui écrivait le mode avec un autre compte doit passer par une session d'Administrateur. Les routes des rapports ajoutent, sans rien retirer, le champ \texttt{hasDocuments} aux écritures des journaux et du grand livre, et la route \texttt{GET /api/v1/journal-entries/\allowbreak\{id\}/documents} liste les justificatifs d'une écriture (guide de l'API).
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.20.0}\label{sec:maj-0-20-0}
+% Issue #1242 (la migration, « Pour les intégrations ») et le reste de la
+% section. « Constaté » ne s'écrit que pour ce que la recette de montée et
+% son script complémentaire ont joué, depuis l'image publiée 0.19.1, et que
+% l'intégration rejoue au dernier commit de code de la release. La 0.20.0 porte des
+% migrations : le deuxième chiffre monte (\S\ref{sec:lire-numero-version}).
+% Issues #975 (« Pour les intégrations ») et #1245 (« Export global ») :
+% leurs paragraphes sont sous ce seul titre, comme ceux des autres
+% sujets de la release : garder tous les paragraphes sous un seul titre.
+% Les migrations PayPal (20261120000001) et Stripe (20261120000003) sont dites ici
+% (revue d'intégration, M1) ; les comptes Wise n'ajoutent ni migration ni variable
+% et s'ajoutent au paragraphe « Pour les intégrations ».
+% Les exports des rapports (rapports par groupes, sans migration) forment le
+% paragraphe « Les exports des rapports », sous ce même titre (section unique).
+\sloppy
+
+\textbf{Prenez avant la mise à jour une sauvegarde manuelle complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents. \textbf{Le retour à la 0.19.1 passe uniquement par la sauvegarde d'avant la mise à jour.}
+
+La 0.20.0 se pose sur la 0.19.1 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Le compose de la 0.20.0 ajoute les variables, facultatives, du téléchargement des transactions PayPal (\texttt{KESH\_PAYPAL\_<n>\_*}, \S\ref{sec:paypal-api}) et des versements Stripe (\texttt{KESH\_STRIPE\_<n>\_*}, \S\ref{sec:stripe-api}) : un compose repris de la 0.19.1 fonctionne, mais sans ces téléchargements. Depuis une version antérieure à la 0.19.1, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-19-1}).
+
+\paragraph{Trois migrations.} La 0.20.0 porte \textbf{trois migrations} (98 au total). La première, \texttt{20261118000002\_invoice\allowbreak\_line\allowbreak\_types} : chaque ligne de facture client et chaque ligne d'avoir reçoit un \textbf{type}. \textbf{Aucune valeur existante n'est réécrite} : la colonne neuve prend sa valeur par défaut, « ligne chiffrée » (\texttt{priced}), sur chaque ligne existante, qui reste ce qu'elle était --- même désignation, même quantité, même prix, même taux, mêmes totaux. La seconde, \texttt{20261120000001\_paypal\allowbreak\_import}, prépare les comptes PayPal : elle ajoute des colonnes \textbf{facultatives} aux comptes bancaires (prestataire, libellé du compte du prestataire, compte des frais), aux transactions bancaires (type de la transaction PayPal, adresse e-mail de la contrepartie) et aux règles de rapprochement (trois filtres) ; elle remplace aussi la contrainte qui exige un IBAN sur un compte bancaire (\texttt{chk\_bank\_accounts\_bank\_has\_iban} : elle admet désormais un compte de prestataire sans IBAN), ajoute une clé étrangère (le compte des frais, \texttt{fk\_bank\_accounts\_fee\_account}) et un index (sur les transactions bancaires, \texttt{idx\_bank\_transactions\_account\_txid}) ; \textbf{aucune valeur existante n'est réécrite}, les colonnes neuves restent vides sur chaque ligne existante. La troisième, \texttt{20261120000003\_stripe\allowbreak\_import}, prépare les comptes Stripe : elle ajoute aux comptes bancaires une colonne \textbf{facultative}, le compte bancaire où Stripe verse, avec deux contraintes (ce compte existe ; seul un compte Stripe en porte un) ; \textbf{aucune valeur existante n'est réécrite}, la colonne reste vide sur chaque compte existant. Les deux premières migrations posent aussi des contraintes de cohérence sur leurs colonnes neuves ; la liste complète est dans leurs fichiers. Aucune des trois \textbf{ne relève} \texttt{kesh\_version\_min\_required}, qui reste à \texttt{0.17.6}. Au démarrage, avant de migrer, Kesh écrit une sauvegarde complète dans \keshpath{backup/pre-upgrade/}, sous un nom qui finit par \keshcommand{-0.19.1-to-0.20.0.keshbackup}, et refuse de migrer si elle échoue (\S\ref{sec:sauvegarde-avant-maj}). Pour migrer quand même, en connaissance de cause, posez \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP=0.20.0} dans le \keshpath{.env} et retirez-la après la mise à jour. Cette sauvegarde ne dispense pas de la vôtre : elle est sur le même disque que Kesh.
+
+\paragraph{Le retour à la 0.19.1.} La 0.19.1 \textbf{ne démarre plus} sur la base migrée --- le journal porte « \emph{migration 20261118000002 was previously applied but is missing in the resolved migrations} ». Elle \textbf{refuse} aussi toute sauvegarde prise en 0.20.0, qui porte des colonnes qu'elle ne connaît pas (lignes de facture et d'avoir, comptes bancaires, transactions bancaires, règles de rapprochement) : le refus a son propre code, \keshcommand{IMPORT\_SCHEMA\_MISMATCH} (\texttt{400}), distinct d'\keshcommand{INVALID\_BACKUP\_STRUCTURE}, et l'écran de restauration affiche « \emph{Schéma du backup incompatible avec cette version de Kesh (table bank\_accounts).} » ; la colonne en cause n'est donnée que dans la réponse de l'API, et rien n'est écrit au journal du serveur. Ce refus est établi par la lecture du code de la 0.19.1, non constaté : elle examine les tables dans l'ordre alphabétique et nomme la première qui diffère. Le retour se fait donc sur une base neuve, par la sauvegarde d'avant la mise à jour --- celle de \keshpath{backup/pre-upgrade/}, ou la vôtre --- que la 0.19.1 importe : vidage de sécurité de la base actuelle, puis installation 0.19.1 neuve (\texttt{image: gcorbaz/kesh:0.19.1}) sur une base vide, et import du fichier depuis l'assistant, lien \emph{Restaurer une sauvegarde}, comme au \S\ref{sec:revenir-version-precedente} ; reconnectez-vous ensuite. \textbf{Tout ce qui a été saisi depuis la mise à jour est perdu}, et \textbf{les numéros écrits sur le papier depuis la mise à jour sont à refaire}. Une sauvegarde de la 0.19.1 s'importe, elle, dans la 0.20.0 : ses lignes y deviennent des lignes chiffrées.
+
+\paragraph{Si une migration échoue au milieu.} Une migration MariaDB n'est pas transactionnelle : si Kesh s'arrête pendant l'une des trois migrations (coupure, disque plein), une partie des modifications du schéma peut être posée alors que la migration est inscrite comme inachevée, et Kesh ne redémarre plus ; le journal porte « \emph{Échec des migrations : migration 20261118000002 is partially applied; fix and remove row from \texttt{\textasciigrave\_sqlx\_migrations\textasciigrave} table} » --- ou \emph{20261120000001}, ou \emph{20261120000003}, si l'arrêt a eu lieu pendant la deuxième ou la troisième. \textbf{Ne reprenez pas le schéma à la main, même si ce message vous y invite} : revenez par la sauvegarde d'avant la mise à jour, comme au retour ci-dessus --- sur une base vide, installez la 0.19.1 et importez-y la sauvegarde de \keshpath{backup/pre-upgrade/} depuis l'assistant, lien \emph{Restaurer une sauvegarde} ---, puis refaites la mise à jour.
+
+\paragraph{Ce qu'il faut savoir.} \textbf{Les factures et les avoirs existants ne changent pas} : lignes, totaux, arrondi, TVA, écritures, numéros, règlements --- et le rapport TVA d'une période qu'ils couvrent. \textbf{Le PDF archivé d'une facture est servi tel quel}, à l'octet ; une facture validée jamais téléchargée, une facture dont le PDF est regelé (\S\ref{sec:pdf-factures-sauvegarde}) et un avoir \textbf{se rendent au même dessin qu'en 0.19.1} pour des désignations de 44 caractères au plus, en caractères courants --- « même dessin » : la même page au pixel près, bloc de paiement compris, non le même fichier, que Kesh n'a jamais rendu deux fois à l'octet. Pour une désignation plus longue, la 0.20.0 ne change pas le rendu, mais cette identité n'est établie que par les tests du code, non constatée sur une installation. Ces comportements ont été constatés à la préparation de la release, avec l'image publiée \texttt{gcorbaz/kesh:0.19.1} et des données synthétiques, en deux recettes jouées avec un binaire de développement du code de la 0.20.0 en cours d'achèvement ; la préparation de la release les rejouera sur son dernier état, avant la publication de l'image. Les pièces de ces recettes tiennent chacune sur une page et leur QR-facture porte un IBAN ordinaire, sans référence QRR : le rendu d'une pièce de plusieurs pages, ou d'une QR-facture à QR-IBAN, n'a pas été comparé. La première, la recette de montée de l'outillage de release, sur une base peuplée par la 0.19.1 de huit factures --- payées, impayées, réglées ensemble par une seule transaction, annulée par un avoir, au PDF archivé ou jamais téléchargé, l'une au fichier PDF manquant --- : les deux premières migrations appliquées (la troisième, celle de Stripe, n'y figurait pas : sa montée depuis la 0.19.1, avec la migration PayPal, a été jouée à part, refus de la 0.19.1 sur la base migrée et retour par la sauvegarde compris), une sauvegarde écrite dans \keshpath{backup/pre-upgrade/}, factures, avoir, écritures et rapport TVA d'avant identiques après la montée, les PDF archivés servis à l'octet, le PDF manquant regelé, les autres rendus au même dessin qu'en 0.19.1 ; la 0.19.1 refuse de démarrer sur la base migrée ; retour par la restauration de la base sauvegardée avant la montée ; import d'une sauvegarde 0.19.1 dans une 0.20.0 neuve, les PDF archivés servis à l'octet de l'archive. La seconde : sur une base vide, une 0.19.1 neuve importe la sauvegarde de \keshpath{backup/pre-upgrade/} et retrouve les données d'avant la mise à jour, et, après reconnexion, les PDF archivés à l'octet ; celui dont le fichier manquait au moment de la sauvegarde reste introuvable (\texttt{410}) --- la sauvegarde n'emporte que les pièces présentes dans le dossier des documents.
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} Les lignes d'une facture client portent désormais un \textbf{type} : \texttt{priced} (ligne chiffrée, la seule forme d'avant), \texttt{comment} (texte seul) ou \texttt{heading} (titre de section) ; toutes les lignes existantes sont \texttt{priced}. \textbf{L'export global} : \texttt{invoice\_lines.csv} et \texttt{credit\_note\_lines.csv} gagnent la colonne \texttt{line\_type} \textbf{en dernière position}, et les exports des comptes bancaires, des transactions bancaires et des règles de rapprochement gagnent, \textbf{en fin de ligne}, les colonnes des comptes de prestataires (PayPal, Stripe, Wise) : \texttt{provider}, \texttt{provider\_account}, \texttt{fee\_account\_id} et \texttt{payout\_bank\_account\_id} pour \texttt{bank\_accounts.csv} ; \texttt{provider\_type} et \texttt{counterparty\_email} pour \texttt{bank\_transactions.csv} ; \texttt{provider\_type}, \texttt{counterparty\_email} et \texttt{direction} pour \texttt{reconciliation\_rules.csv} --- aucune colonne existante ne se décale, mais un outil qui lit ces fichiers par position verra des champs de plus. \textbf{Le serveur MCP} : la sortie de \texttt{kesh\_facture} gagne, sur \textbf{chaque} ligne, la clé \texttt{typeLigne}, facture existante comprise --- un ajout de clé, sans effet sur un consommateur qui ignore les clés inconnues, à une exception près : la sortie d'un outil reste plafonnée à 24\,576 octets, et une très longue facture (de l'ordre de 85 à 94 lignes courtes, moins si les descriptions sont longues) qui passait en 0.19.1 n'est plus servie par \texttt{kesh\_facture} (\#1347). \textbf{L'API} : une ligne de facture accepte un champ facultatif \texttt{lineType}, \texttt{priced} par défaut (absent ou nul) ; un corps de la 0.19.1 est accepté à l'identique. \texttt{comment} est accepté (texte seul~; quantité, prix et taux absents ou nuls, aucun compte de produit~; hors des totaux, de la TVA et de l'écriture), \texttt{heading} est refusé pour l'instant (\texttt{400 VALIDATION\_ERROR}), un type inconnu est refusé en \texttt{422}. \textbf{Changement de contrat} : sur une ligne chiffrée, un champ \texttt{quantity}, \texttt{unitPrice} ou \texttt{vatRate} manquant ou nul rend désormais \texttt{400 VALIDATION\_ERROR}, en nommant la ligne et le champ, et non plus \texttt{422}. \textbf{Changement de contrat} : la validation d'une facture (\texttt{POST /api/v1/\allowbreak invoices/\allowbreak\{id\}/\allowbreak validate}) refuse désormais un brouillon dont les lignes ne tiendraient pas sur la page de son PDF, en \texttt{400 INVOICE\_LINES\_DO\_NOT\_FIT\_PDF}, sans rien écrire --- une facture que la 0.19.1 validait, puis refusait au premier téléchargement de son PDF (\texttt{INVOICE\_TOO\_MANY\_LINES\_FOR\_PDF}), est refusée à la validation, quand le brouillon se corrige encore ; le détail est dans \texttt{docs/api-external.md}. \textbf{Changement de contrat : Kesh refuse d'enregistrer deux fois la même facture fournisseur} (\#975). \texttt{POST /api/v1/\allowbreak supplier-invoices}, le \texttt{PUT} d'un brouillon, la complétion d'un document (\texttt{POST /api/v1/\allowbreak imported-supplier-invoices/\allowbreak\{id\}/\allowbreak complete}) et le repassage en brouillon d'une facture annulée (\texttt{POST …/unvalidate}) rendent \texttt{409 SUPPLIER\_\allowbreak INVOICE\_\allowbreak DUPLICATE} quand une facture non annulée du même fournisseur porte le même numéro du fournisseur (comparé sans blancs ni casse) dans la \textbf{même année civile} de la date de facture, et \texttt{409 SUPPLIER\_\allowbreak INVOICE\_\allowbreak PROBABLE\_\allowbreak DUPLICATE} quand elle porte la même date et le même total, l'une au moins des deux sans numéro. Les deux refus portent \texttt{details} : la facture existante (\texttt{supplierInvoiceId}, \texttt{internalNumber}, \texttt{status}) et \texttt{confirmable}, qui dit si le champ neuf, facultatif, \texttt{"confirmNotDuplicate": true}, lève le refus --- jamais le premier à la création, au \texttt{PUT} et à la complétion (un fournisseur qui recommence sa numérotation en cours d'année se distingue par un caractère ajouté au numéro, «~15-b~»), toujours le second, et les deux au repassage d'une annulée. Une confirmation qui lève un refus s'inscrit au journal d'audit (\texttt{supplier\_\allowbreak invoice.\allowbreak duplicate\_\allowbreak confirmed}) --- au nom de la clé pour un repassage, au nom de son créateur pour une création ou une modification. Une intégration qui créait deux fois la même facture reçoit désormais un refus ; les factures déjà enregistrées ne changent pas. La création et la modification d'une facture client (\texttt{POST /api/v1/\allowbreak invoices}, \texttt{PUT /api/v1/\allowbreak invoices/\allowbreak\{id\}}) rejouent désormais un interblocage passager au lieu de rendre \texttt{500}. Le détail est dans \texttt{docs/api-external.md}. Les routes des comptes PayPal, des comptes Wise et des comptes Stripe (import du relevé ou du rapport CSV --- pour Wise, des relevés CSV de chaque devise ou du zip de Wise ---, rapprochement, téléchargement par l'API pour PayPal et Stripe, fermé aux clés) sont décrites dans le même document. Les comptes Wise n'ajoutent \textbf{ni migration ni variable} de \keshpath{.env} : un compte Wise est un compte bancaire par devise, posé dans Kesh comme ceux de PayPal, avec les colonnes de la migration PayPal ; Kesh ne télécharge rien de Wise.
+\end{sloppypar}
+
+\paragraph{Export global.} \textbf{L'export global change de forme} : les montants, prix, quantités et totaux s'y écrivent à quatre décimales (\texttt{150.25} devient \texttt{150.2500}), à l'échelle où Kesh les garde ; aucune valeur enregistrée ne change (une fraction de centime que l'export coupait jusqu'ici y paraît désormais entière, \texttt{10.0050}), un tableur relit le même nombre, mais un script qui compare des chaînes ou lit deux décimales fixes est à adapter. Les taux de TVA, les frais de rappel et les montants des relevés restent à deux décimales ; les cours de change gardent leurs dix décimales.
+
+\paragraph{Le plan comptable.} Un compte désigné par un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit plus de sous-compte : la création (\texttt{POST /api/v1/\allowbreak accounts}), le changement de parent (\texttt{PUT /api/v1/\allowbreak accounts/\allowbreak\{id\}}) et la création d'un groupe le refusent en \texttt{409 ACCOUNT\_PARENT\_BANK\_LINKED}. La réactivation d'un sous-compte archivé (\texttt{PUT /api/v1/\allowbreak accounts/\allowbreak\{id\}/\allowbreak reactivate}) rend ce même refus, ou \texttt{409 ACCOUNT\_FOREIGN\_PARENT\_HAS\_ENTRIES} pour un parent de bilan en devise qui porte des écritures ; acceptée, elle rend son parent non imputable. Jusqu'à la 0.21.0, un parent désigné dans les réglages de facturation ou par un article restait accepté par ces quatre routes, et un parent mouvementé en CHF par la création et la réactivation : la validation d'une facture ou d'un règlement qui l'employait était ensuite refusée (\texttt{400 ACCOUNT\_NOT\_POSTABLE}), sans qu'aucune écriture soit faussée. \textbf{Depuis la 0.22.0} (\#1431), ces cas sont refusés d'emblée, sans rien écrire : un parent désigné par la facturation (réglages ou compte de produit d'un article) en \texttt{409 ACCOUNT\_PARENT\_DESIGNATED}, à la création, à la réactivation, au changement de parent et à la création d'un groupe ; un parent qui porte des écritures, en CHF compris, en \texttt{409 ACCOUNT\_PARENT\_HAS\_ENTRIES}, à la création et à la réactivation comme déjà au changement de parent et à la création d'un groupe. Le sous-compte dont la réactivation est refusée reste archivé. Un compte mouvementé ne devient pas compte de groupe, même à solde nul : la marche à suivre (créer les nouveaux comptes, reporter le solde par une écriture de reclassement, archiver l'ancien compte) est au manuel utilisateur, section « Réorganiser le plan comptable ». Le détail est dans \texttt{docs/api-external.md}.
+
+\paragraph{Les exports des rapports.} \textbf{L'export du bilan, du compte de résultat et de la balance change de défaut} (\texttt{GET /api/v1/\allowbreak reports/\allowbreak balance-sheet/\allowbreak export}, \texttt{\ldots/income-statement/\allowbreak export} et \texttt{\ldots/trial-balance/\allowbreak export}, en PDF comme en CSV) : sans paramètre, il rend désormais la présentation par groupes de l'écran --- tous les groupes ouverts, sous-totaux sur la ligne du titre, colonnes \texttt{Niveau;TypeLigne} au CSV (après \texttt{Section} au bilan et au compte de résultat, en tête à la balance, qui n'a pas de sections), montants arrondis au centime, ligne « Tous les comptes » au PDF ---, et non plus le rapport à plat. Un script qui lit le CSV à plat ajoute \texttt{detailLevel=flat} à sa requête et retrouve l'export d'avant, à l'octet --- à un détail près, commun à tous les rapports de la 0.20.0 : un montant qui porte une fraction de centime s'y arrondit désormais au centime, l'équidistant loin de zéro (\texttt{10.0050} s'écrit \texttt{10.01}, et non plus \texttt{10.00}). Un export qui portait \texttt{subtotalPosition}, \texttt{open} ou \texttt{closed} sans \texttt{detailLevel} était ignoré jusqu'ici (la 0.19.1 n'en lisait aucun) ; il est désormais lu, et l'export est groupé au niveau \texttt{all}. Les routes JSON de ces rapports et les outils MCP, eux, rendent sans paramètre le même rapport à plat (la sortie des outils MCP y gagne seulement un champ \texttt{groupes} à \texttt{null}) ; ils acceptent désormais les mêmes paramètres de présentation par groupes (\texttt{detailLevel}, \texttt{subtotalPosition}, \texttt{open}, \texttt{closed}). Le détail est dans \texttt{docs/api-external.md}.
+
+\fussy
+
+\subsubsection{Passer à la 0.19.1}\label{sec:maj-0-19-1}
+\sloppy
+
+La 0.19.1 est une version intermédiaire, qui se pose sur la 0.19.0 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.19.0, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-19-0}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.19.1 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.19.0 sans restauration.} \textbf{La 0.19.1 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (il n'en écrit qu'avant une migration, \S\ref{sec:sauvegarde-avant-maj}). \textbf{Le retour à la 0.19.0 se fait sans restauration} : reprenez l'image \texttt{gcorbaz/kesh:0.19.0} dans le compose et redémarrez ; la 0.19.0 démarre sur la base telle que la 0.19.1 l'a laissée, et ce qui a été saisi entre-temps reste. Une sauvegarde \keshcommand{.keshbackup} prise en 0.19.0 s'importe dans la 0.19.1.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler. \textbf{Les textes collés trop longs ne sont plus coupés en silence} : l'adresse de la société, son téléphone, son site web, son e-mail, et dans les contacts l'adresse, l'e-mail, le téléphone, le prénom et le nom, la raison sociale, le numéro de client, les conditions et le délai de paiement, ainsi que le nom d'un article, sont \textbf{refusés avec un message qui nomme le champ}, la saisie restant à l'écran (manuel utilisateur, \emph{Vos coordonnées sur la facture}, et les chapitres des contacts et des articles). \textbf{Un montant ambigu comme «~1.250~» est refusé} au prix d'un article, aux frais d'un niveau de rappel, au montant minimum d'une facture et aux bornes du filtre des écritures ; avant la 0.19.1, il y était lu un franc vingt-cinq en silence : relisez les articles et le montant minimum saisis ainsi. \textbf{L'assistant de configuration} contrôle le nom et l'adresse de la société comme la QR-facture les contrôlera. \textbf{Les PDF des rapports} alignent leurs montants à droite, et le bilan n'affiche plus la ligne «~Résultat reporté (calculé)~» quand elle vaut zéro. \textbf{Le compte parent d'un compte se change} après sa création, dans \emph{Modifier le compte}. \textbf{Les cours de l'AFC des monnaies retirées} (lev bulgare, kuna croate, monnaies remplacées par l'euro) sont retenus au lieu d'être écartés. \textbf{Aucune facture, aucun avoir et aucun PDF déjà émis ne change.}
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} Les routes de création et de modification des contacts refusent (\texttt{400 VALIDATION\_ERROR}) un prénom ou un nom de plus de 70 caractères, une adresse faite du seul pays quand ce pays n'est pas \texttt{CH} (elle était acceptée et ignorée) et un prénom, un nom ou une raison sociale entièrement invisible ; la route de l'e-mail de la société refuse une adresse de plus de 320 caractères ; la route des coordonnées de l'assistant refuse un prénom ou un nom de plus de 70 caractères, un nom de société de plus de 70 caractères ou portant un caractère que la QR-facture n'admet pas. Aucune donnée enregistrée n'est modifiée ni refusée après coup. Le message (\texttt{error.message}) de vingt et un refus n'est plus la clé interne : un client qui comparait ce texte doit lire \texttt{error.code}. \texttt{PUT /api/v1/accounts/\allowbreak\{id\}} accepte \texttt{parentId} (absent : inchangé ; \texttt{null} : le compte devient racine), avec les refus \texttt{409 ACCOUNT\_PARENT\_CYCLE} et \texttt{409 ACCOUNT\_PARENT\_HAS\_ENTRIES} ; changement additif.
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.19.0}\label{sec:maj-0-19-0}
+% Story 43-1a (#823, AC13) : section ouverte par la story pour sa migration ; le
+% paragraphe « Ce qu'il faut savoir » des autres stories de la 0.19.0 s'écrit à
+% l'intégration de la release.
+\sloppy
+
+\textbf{Prenez avant la mise à jour une sauvegarde manuelle complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents. \textbf{Le retour à la 0.18.0 passe uniquement par la sauvegarde d'avant la mise à jour.}
+
+La 0.19.0 se pose sur la 0.18.0 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.18.0, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-18-0}).
+
+\paragraph{Quatre migrations.} La 0.19.0 porte \textbf{quatre migrations} (95 au total). Trois sont celles de la comptabilité multi-devises : \texttt{20261114000001\_multi\allowbreak\_currency\allowbreak\_settings} (le réglage multi-devises de la société, la devise d'un compte, les comptes de différence de change, les genres de cours d'un exercice), \texttt{20261114000002\_exchange\allowbreak\_rates} (deux tables système pour les cours publiés par l'AFC et l'état de leur récupération, une table \texttt{exchange\_rates} pour les cours retenus par la société) et \texttt{20261114000003\_journal\allowbreak\_lines\allowbreak\_foreign\allowbreak\_currency} (le montant en devise, le cours et sa source sur les lignes d'écriture). La quatrième, \texttt{20261118000001\_grouped\allowbreak\_settlements}, est celle du règlement de plusieurs factures par une seule transaction : chaque règlement de facture client et chaque facture fournisseur peuvent désormais désigner la ligne de l'écriture qui les règle, et les paramètres de facturation reçoivent le plafond de l'écart d'un règlement groupé (5.00 par défaut). Aucune ne modifie de ligne existante : les colonnes neuves sont vides ou prennent leur valeur par défaut --- société mono-devise, comptes en CHF, règlements sans ligne désignée, lus comme avant. Aucune \textbf{ne relève} \texttt{kesh\_version\_min\_required}, qui reste à \texttt{0.17.6}. Au démarrage, avant de migrer, Kesh écrit une sauvegarde complète dans \keshpath{backup/pre-upgrade/}, sous un nom qui finit par \keshcommand{-0.18.0-to-0.19.0.keshbackup}, et refuse de migrer si elle échoue (\S\ref{sec:sauvegarde-avant-maj}). Pour migrer quand même, en connaissance de cause, posez \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP=0.19.0} dans le \keshpath{.env} et retirez-la après la mise à jour. Cette sauvegarde ne dispense pas de la vôtre : elle est sur le même disque que Kesh.
+
+\paragraph{Le retour à la 0.18.0.} La 0.18.0 \textbf{ne démarre plus} sur la base migrée --- le journal porte « \emph{migration 20261114000001 was previously applied but is missing in the resolved migrations} », la première des quatre --- et elle \textbf{refuse} toute sauvegarde prise en 0.19.0, qui porte la table des cours de change qu'elle ne connaît pas : message \emph{« Fichier de sauvegarde invalide ou corrompu »}, code \keshcommand{INVALID\_BACKUP\_STRUCTURE} (\S\ref{sec:backup-ui-keshbackup}, \emph{Compatibilité}). Le retour se fait donc sur une base neuve, par la sauvegarde d'avant la mise à jour --- celle de \keshpath{backup/pre-upgrade/}, ou la vôtre --- que la 0.18.0 importe : vidage de sécurité de la base actuelle, puis installation 0.18.0 neuve (\texttt{image: gcorbaz/kesh:0.18.0}) sur une base vide, et import du fichier depuis l'assistant, lien \emph{Restaurer une sauvegarde}, comme au \S\ref{sec:revenir-version-precedente}. \textbf{Tout ce qui a été saisi depuis la mise à jour est perdu.} Une sauvegarde de la 0.18.0 s'importe, elle, dans la 0.19.0 : ses règlements n'ont pas de ligne désignée, et le plafond de l'écart y prend sa valeur par défaut, 5.00, quel que soit le réglage de l'installation qui l'importe. Ces comportements ont été constatés à la préparation de la release, avec l'image publiée \texttt{gcorbaz/kesh:0.18.0} et des données synthétiques, en trois recettes. La première (factures clients validées, dont une réglée, factures fournisseur validées, dont une payée, relevé rapproché et écriture passée par une clé d'API) : quatre migrations appliquées, une sauvegarde écrite dans \keshpath{backup/pre-upgrade/}, données comptables d'avant identiques après la montée ; la clé règle ensuite, par l'API, deux factures clients puis deux factures fournisseur chacune par une seule transaction ; la 0.18.0 refuse de démarrer sur la base migrée ; sur une base vide, une 0.18.0 neuve importe la sauvegarde de \keshpath{backup/pre-upgrade/} et retrouve les données comptables d'avant la mise à jour. La seconde, la recette de montée de l'outillage de release, sur son propre jeu de données : la même montée, le même refus, un retour par la restauration de la base sauvegardée avant la montée, et l'import d'une sauvegarde 0.18.0 dans une 0.19.0 neuve. La troisième : une sauvegarde écrite par la 0.19.0, importée dans une 0.18.0 neuve, est refusée avec le code \keshcommand{INVALID\_BACKUP\_STRUCTURE}, le journal du serveur nommant la table \texttt{exchange\_rates}.
+
+\paragraph{Si la migration échoue au milieu.} Une migration MariaDB n'est pas transactionnelle : si Kesh s'arrête pendant la migration (coupure, disque plein), une partie des modifications du schéma peut être posée alors que la migration est inscrite comme inachevée (\texttt{success = 0} dans \texttt{\_sqlx\_migrations}), et Kesh ne redémarre plus (migration \emph{dirty} au journal) ; dès qu'une première modification a été posée, retirer cette ligne ne suffit pas : le nouvel essai échouerait sur l'erreur \texttt{1060}, colonne déjà présente (si la première a échoué sans rien changer, la retirer suffirait, mais rien ne le dit de l'extérieur). \textbf{Ne reprenez pas le schéma à la main} : sur une base vide, installez la 0.19.0 et importez-y la sauvegarde de \keshpath{backup/pre-upgrade/} depuis l'assistant, lien \emph{Restaurer une sauvegarde} --- une sauvegarde 0.18.0 s'importe dans la 0.19.0 ---, ou revenez à la 0.18.0 comme ci-dessus.
+
+\paragraph{Ce qu'il faut savoir.} \textbf{Deux réglages neufs, tous deux facultatifs.} \emph{Administration → Facturation} porte \textbf{le plafond de l'écart} admis dans un règlement de plusieurs factures (moins-payé ou trop-perçu), 5.00 par défaut, de 0 à 100 ; l'écart se comptabilise au compte que l'utilisateur choisit dans le règlement, prérempli par le compte de frais bancaires ou par le \textbf{compte de différences d'arrondi} des paramètres de facturation, qui reçoit aussi les fractions de centime --- vérifiez qu'ils sont désignés si vous comptez régler des factures en groupe. \emph{Paramètres → Comptabilité} porte la case \textbf{« Comptabilité multi-devises »}, décochée : tant qu'elle l'est, rien ne change. Cochée par un Administrateur, elle est \textbf{définitive} et demande les comptes de gains et de pertes de change et le compte de conversion ; Kesh récupère alors seul les cours mensuels de l'AFC, ce qui demande un \textbf{accès sortant HTTPS} (\S\ref{sec:acces-sortant-cours} ; mandataire par \keshcommand{HTTPS\_PROXY}). Le règlement groupé est réservé au CHF. Hors réglages, le \textbf{nom de la société}, qui existait déjà, se corrige désormais dans \emph{Paramètres → Organisation} (Administrateur), ce que le refus du PDF d'une facture conseille quand le nom ne passe pas la QR-facture. \textbf{La QR-facture suit la grille de la directive SIX} ; les PDF déjà figés ne changent pas. Le \textbf{compte analytique d'une facture client se change} même payée ; sur un exercice clos ou une période verrouillée, le geste est réservé à l'Administrateur. Le détail est au manuel utilisateur et au journal des modifications.
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} Même sans activer le multi-devises, \textbf{l'export global change} : six fichiers gagnent des colonnes \textbf{au milieu de la ligne} (un lecteur par position se décale) --- \texttt{company.csv}, \texttt{accounts.csv} et \texttt{fiscal\_years.csv} pour le multi-devises, \texttt{company\_invoice\_settings.csv}, \texttt{supplier\_invoices.csv} et \texttt{invoice\_settlements.csv} pour le règlement de plusieurs factures (une colonne chacun : le plafond de l'écart, la ligne de dette, la ligne de créance d'un règlement groupé) ---, le CSV des lignes d'écriture trois colonnes en fin de ligne, et la table \texttt{exchange\_rates} s'ajoute ; les cellules texte des CSV de rapports passent par l'échappement commun. Le \textbf{serveur MCP} réduit ses pages : \texttt{kesh\_plan\_comptable} 38 comptes par défaut et 68 au plus, \texttt{kesh\_ecritures} 10 écritures par défaut et 18 au plus ; un \texttt{limit} au-delà est refusé. Les écritures prennent un objet \texttt{foreign} et une ligne CHF sans \texttt{debit} rend \texttt{400} au lieu de \texttt{422} ; une pièce sur un compte en devise rend \texttt{400 ACCOUNT\_IN\_FOREIGN\_CURRENCY} ; la clôture peut refuser en \texttt{409 FOREIGN\_ACCOUNTS\_NOT\_REVALUED}. Routes neuves : celles des cours de change, des conversions et de la réévaluation, \texttt{GET /api/v1/\allowbreak reconciliation/\allowbreak transactions/\allowbreak\{id\}/\allowbreak group-candidates}, les formes \texttt{invoice\_group} et \texttt{supplier\_invoice\_group} de \texttt{POST /api/v1/\allowbreak reconciliation/\allowbreak accept}, \texttt{POST /api/v1/\allowbreak invoices/\allowbreak\{id\}/\allowbreak reassign-project} (ouverte aux clés en écriture en période ouverte) ; leur détail est dans \texttt{docs/api-external.md}. S'y ajoute la route qui corrige le nom de la société, réservée à une session d'Administrateur et fermée aux clés, que le guide de l'API, consacré aux routes ouvertes aux clés, ne décrit pas.
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.18.0}\label{sec:maj-0-18-0}
+% Story 36-9 (#1044, C-36-9-5) : section ouverte par la story pour son seul
+% paragraphe « Pour les intégrations » ; l'introduction (sauvegarde, aucune
+% migration, retour à la 0.17.8) et le paragraphe « Ce qu'il faut savoir » des
+% autres stories de la 0.18.0 écrits à l'intégration de la release (2026-11-16).
+\sloppy
+
+La 0.18.0 se pose sur la 0.17.8 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.17.8, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-17-8}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.18.0 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.17.8 sans restauration.} \textbf{La 0.18.0 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (il n'en écrit qu'avant une migration, \S\ref{sec:sauvegarde-avant-maj}). \textbf{Le retour à la 0.17.8 se fait sans restauration} : reprenez l'image \texttt{gcorbaz/kesh:0.17.8} dans le compose et redémarrez ; la 0.17.8 démarre sur la base telle que la 0.18.0 l'a laissée, et ce qui a été saisi entre-temps reste. Une sauvegarde \keshcommand{.keshbackup} prise en 0.17.8 s'importe dans la 0.18.0. Ces comportements ont été constatés à la préparation de la release, avec l'image publiée \texttt{gcorbaz/kesh:0.17.8} et des données synthétiques, en deux recettes. La première (factures validées, dont une réglée, facture fournisseur payée, relevé rapproché par une clé d'API, écriture passée et règlement annulé par la clé) : aucune migration appliquée, aucun fichier dans \keshpath{pre-upgrade/}, données comptables, utilisateurs et clés d'API identiques après la montée ; la clé annule de nouveau un règlement en 0.18.0, et l'image 0.17.8, relancée sur la même base sans restauration, retrouve les données telles que la 0.18.0 les a laissées. La seconde, la recette de montée de l'outillage de release, sur son propre jeu de données : aucune migration appliquée, données identiques après la montée, après un retour qui, lui, passe par la restauration de la base sauvegardée avant la montée, et après l'import d'une sauvegarde 0.17.8 dans une 0.18.0 neuve. Le retour sans restauration est établi par la première recette.
+
+\paragraph{Ce qu'il faut savoir.} Rien n'est à régler. \textbf{L'assistant de configuration a un écran jusqu'au bout}, sans changer d'étapes (\S\ref{sec:onboarding-config}) : la page « Configuration terminée » en fin de parcours, l'échec de la mise en place affiché avec \emph{Réessayer}, et la mise en place qui complète les comptes par défaut de facturation restés vides au lieu d'être refusée quand un écran a été ouvert avant elle. \textbf{Les filtres du journal d'audit choisissent des jours de Zurich}, à l'écran comme à l'export ; les heures enregistrées restent en UTC. \textbf{La QR-facture porte ses deux lignes à découper avec leurs ciseaux} ; les PDF déjà figés ne changent pas. \textbf{L'axe analytique s'appelle désormais « compte analytique »} à l'écran, dans les rapports et leurs fichiers exportés et dans les manuels ; les routes, les champs et les codes de l'API ne changent pas, mais des textes de refus et des noms de fichier exportés, oui (paragraphe suivant). \textbf{Un montant ambigu comme « 1.250 » est refusé} aussi aux soldes de départ, au prix unitaire et au montant attendu d'une facture fournisseur et au règlement d'une facture ; avant la 0.18.0, il y était lu en silence comme un franc vingt-cinq : faites relire les montants saisis ainsi sur ces écrans. Le détail est au journal des modifications et au manuel utilisateur.
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} Le solde du reste d'une facture (\texttt{POST /api/v1/\allowbreak invoices/\allowbreak\{id\}/\allowbreak write-off}) en escompte (\texttt{discount}) ou en perte (\texttt{bad\_debt}), quand il corrige de la TVA (une part de TVA du reste non nulle au centime), rend \texttt{400 DESIGNATED\_ACCOUNT\_WRONG\_TYPE} quand le compte \emph{TVA due} des paramètres de facturation n'est plus un passif (actif, charge ou produit). Ce refus remplace trois réponses : la réussite du solde, \texttt{400 CONFIGURATION\_REQUIRED} pour un compte à la fois de mauvais type et non imputable, et \texttt{400 SETTLEMENT\_COUNTERPARTY\_IS\_CLAIM\_ACCOUNT} pour un compte de TVA due désigné sur le compte débiteurs qui n'est pas un passif. Le compte absent ou archivé garde son refus \texttt{CONFIGURATION\_REQUIRED} et passe avant ; le type passe avant le compte non imputable (\texttt{CONFIGURATION\_REQUIRED}), et avant la comparaison au compte débiteurs (\texttt{SETTLEMENT\_COUNTERPARTY\_IS\_CLAIM\_ACCOUNT}). Rien n'est écrit, la \texttt{version} de la facture ne bouge pas : la même requête passe telle quelle une fois le réglage corrigé. La dernière phrase du message de ce code dit désormais « l'opération pourra être relancée telle quelle » au lieu de « la validation », sur les trois routes qui le rendent. Deux autres changements viennent du changement de terme de l'axe analytique, codes et champs inchangés : les textes des refus de \texttt{/api/v1/\allowbreak projects} disent « compte analytique » ; le nom de fichier que donne l'en-tête \texttt{Content-Disposition} d'un export de rapport coupe le type du rapport à quarante caractères au lieu de vingt (le nom de la société reste coupé à vingt). Seul le code d'un refus se lit par machine. Le détail est dans \texttt{docs/api-external.md}.
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.17.8}\label{sec:maj-0-17-8}
+\sloppy
+
+La 0.17.8 est une version corrective, qui se pose sur la 0.17.7 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.17.7, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-17-7}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.17.8 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.17.7 sans restauration.} \textbf{La 0.17.8 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (il n'en écrit qu'avant une migration, \S\ref{sec:sauvegarde-avant-maj}). \textbf{Le retour à la 0.17.7 se fait sans restauration} : reprenez l'image \texttt{gcorbaz/kesh:0.17.7} dans le compose et redémarrez ; la 0.17.7 démarre sur la base telle que la 0.17.8 l'a laissée, et ce qui a été saisi entre-temps reste. Une sauvegarde \keshcommand{.keshbackup} prise en 0.17.7 s'importe dans la 0.17.8. Ces comportements ont été constatés à la préparation de la release, avec l'image publiée \texttt{gcorbaz/kesh:0.17.7} et des données synthétiques, en deux recettes. La première (factures validées, dont une réglée, facture fournisseur payée, relevé rapproché par une clé d'API, écriture passée et règlement annulé par la clé) : aucune migration appliquée, aucun fichier dans \keshpath{pre-upgrade/}, données comptables, utilisateurs et clés d'API identiques après la montée ; la clé annule de nouveau un règlement en 0.17.8, et l'image 0.17.7, relancée sur la même base sans restauration, retrouve les données telles que la 0.17.8 les a laissées. La seconde, la recette de montée de l'outillage de release, sur son propre jeu de données : aucune migration appliquée, données identiques après la montée, après un retour qui, lui, passe par la restauration de la base sauvegardée avant la montée, et après l'import d'une sauvegarde 0.17.7 dans une 0.17.8 neuve. Le retour sans restauration est établi par la première recette.
+
+\paragraph{Ce qu'il faut savoir.} \textbf{L'annulation d'un règlement faite par une clé d'API est attribuée à la clé} : un règlement ou un solde de facture client, le paiement d'une facture fournisseur, annulés par leur route ou par l'annulation du rapprochement bancaire qui les avait passés, portent au journal d'audit la marque « clé API » et le numéro de la clé --- le geste, la contre-passation et le délettrage ---, au lieu du seul nom de son créateur (\S\ref{sec:api-keys}, \emph{Journal d'audit}). \textbf{Les entrées écrites avant la 0.17.8 ne se corrigent pas} : elles gardent la marque « utilisateur ». Les routes et les réponses de l'API ne changent pas. \textbf{Le compte rendu d'une restauration reste affiché} (\S\ref{sec:backup-ui-keshbackup}) : après l'import d'une sauvegarde, le nombre de pièces restaurées et l'avertissement des pièces introuvables restent à l'écran jusqu'à ce que vous cliquiez \emph{Se reconnecter}, quittiez la page ou laissiez passer la durée d'inactivité réglée ; ils pouvaient disparaître aussitôt, l'écran passant à la connexion avec « session expirée ». Côté saisie, rien n'est à régler : le manuel utilisateur décrit les montants ambigus refusés (« 1.234 ») dans l'écriture manuelle, l'assistant d'achat, l'éclatement d'une transaction et le prix unitaire d'une facture, et la touche Entrée du champ de compte.
+
+\fussy
+
+\subsubsection{Passer à la 0.17.7}\label{sec:maj-0-17-7}
+\sloppy
+
+La 0.17.7 est une version corrective, qui se pose sur la 0.17.6 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.17.6, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-17-6}). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.17.7 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\paragraph{Aucune migration, retour à la 0.17.6 sans restauration.} \textbf{La 0.17.7 n'a aucune migration} : elle ne modifie pas le schéma, \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}, et Kesh n'écrit \textbf{aucune} sauvegarde dans \keshpath{backup/pre-upgrade/} à cette mise à jour (il n'en écrit qu'avant une migration, \S\ref{sec:sauvegarde-avant-maj}). \textbf{Le retour à la 0.17.6 se fait sans restauration} : reprenez l'image \texttt{gcorbaz/kesh:0.17.6} dans le compose et redémarrez ; la 0.17.6 démarre sur la base telle que la 0.17.7 l'a laissée, et ce qui a été saisi entre-temps reste. Une sauvegarde \keshcommand{.keshbackup} prise en 0.17.6 s'importe dans la 0.17.7. Ces comportements ont été constatés à la préparation de la release, avec l'image publiée \texttt{gcorbaz/kesh:0.17.6} et des données synthétiques, en deux recettes. La première (factures validées, dont une réglée, facture fournisseur payée, relevé rapproché par une clé d'API, écriture passée par la clé) : aucune migration appliquée, aucun fichier dans \keshpath{pre-upgrade/}, données comptables identiques après la montée et après le retour à la 0.17.6 sur la même base. La seconde, la recette de montée de l'outillage de release, sur son propre jeu de données : aucune migration appliquée, données identiques après la montée et après l'import d'une sauvegarde 0.17.6 dans une 0.17.7 neuve.
+
+\paragraph{Après la mise à jour : les comptes désignés.} \textbf{Ouvrez \emph{Administration → Facturation} et cliquez \emph{Enregistrer} sans rien changer.} Depuis la 0.17.7, la validation d'une facture et celle d'une facture fournisseur contrôlent le \textbf{type} des comptes désignés (créance client, TVA due, compte créanciers, TVA récupérable) au moment d'écrire, et refusent si l'un a été retypé depuis sa désignation (\texttt{400 DESIGNATED\_ACCOUNT\_WRONG\_TYPE} ; paragraphes \emph{Configuration des comptes TVA} et \emph{Compte créanciers}, plus bas). L'enregistrement de la page nomme un compte fautif à la fois : corrigez-le et recommencez jusqu'à ce qu'il passe ; sans quoi la prochaine validation est refusée. \emph{Depuis la 0.18.0}, le solde du reste d'une facture en escompte ou en perte contrôle de même le type du compte \emph{TVA due}, et le refuse s'il n'est plus un passif.
+
+\paragraph{La date du jour est celle de Zurich.} Tout ce que Kesh date « du jour » ou juge au jour --- contre-passation d'une écriture depuis sa fiche, solde d'ouverture, borne du verrou de période, premier exercice de l'assistant, accueil, factures échues, rappels, postes ouverts et balance âgée, noms des fichiers exportés, serveur MCP --- prend désormais le jour de Zurich, et non plus le jour UTC du serveur (depuis la 0.21.0, l'annulation d'un règlement, d'un solde, d'un paiement ou d'une facture fournisseur et le dé-rapprochement ne sont plus datés du jour mais de l'écriture d'origine~; voir le verrou de période plus bas, \emph{Conformité OLICo Art.~9}, et, au manuel utilisateur, \emph{Arrêter les livres à une date : le verrou de période}) : entre minuit et une heure du matin (deux en été), ce n'est plus la veille. Rien n'est à régler : le fuseau du conteneur et celui de MariaDB n'y entrent pas. \textbf{Les écritures déjà passées gardent leur date.} Les heures enregistrées restent en UTC, dont celles du journal d'audit ; depuis la 0.18.0, ses filtres et son export choisissent des jours de Zurich, et la fenêtre de 30 jours de la réconciliation compte depuis le jour de Zurich du dernier rappel.
+
+\paragraph{Le journal d'audit attribue à la clé d'API ce qu'elle fait sur les écritures.} Les écritures saisies ou contre-passées par une clé d'API, celles qu'un rapprochement bancaire passe par une clé, et le retour en brouillon d'une facture fournisseur par une clé portent désormais la marque « clé API » et le numéro de la clé ; la modification et la suppression d'une écriture la portaient déjà. D'autres gestes faits par une clé (factures clientes, les autres gestes des factures fournisseur, avoirs, règlements saisis sur la facture, solde d'ouverture, comptes, contacts\ldots) restent au nom de son créateur (le détail est au \S\ref{sec:api-keys}, dernier point, \emph{Journal d'audit} --- celui de l'attribution ; suite à l'issue \#431). \textbf{Les entrées de ces gestes écrites avant la 0.17.7 ne se corrigent pas} : une saisie, une contre-passation, une écriture de rapprochement ou un retour en brouillon faits par une clé y gardent la marque « utilisateur ».
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} Deux routes, la validation d'une facture et la création d'un avoir (\texttt{POST /api/v1/\allowbreak invoices/\allowbreak\{id\}/\allowbreak validate} et \texttt{POST /api/v1/\allowbreak credit-notes}), rendent \texttt{400 NUMBER\_FORMAT\_UNRENDERABLE} quand le format de numérotation ne peut produire de numéro, au lieu de \texttt{500} ou de \texttt{409} ; la validation d'une facture et d'une facture fournisseur rend \texttt{400 DESIGNATED\_ACCOUNT\_WRONG\_TYPE} sur un compte désigné de mauvais type ; le refus \texttt{INVOICE\_NOT\_PDF\_READY} garde son code et son statut, mais \textbf{son message a changé} --- une phrase destinée à l'utilisateur, dans la langue de l'installation, qui ne se lit pas par machine ; au lot \texttt{POST /api/v1/\allowbreak dunning/\allowbreak reminders/\allowbreak send-batch}, \texttt{failed[].details} de ce code passe de \texttt{null} à \texttt{\{ "message": \ldots\ \}}. Les dates par défaut sont celles de Zurich : \texttt{asOf} des postes ouverts et \texttt{closedOn} de la clôture d'un compte bancaire, absents, prennent le jour de Zurich. Le détail est au journal des modifications et dans \texttt{docs/api-external.md}.
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.17.6}\label{sec:maj-0-17-6}
+% Revue P1 (A1) : les commandes et chemins insécables de cette section débordaient
+% la marge du PDF (la valeur de l'échappatoire y perdait son dernier chiffre).
+% \sloppy autorise l'espacement large plutôt que le débordement ; \fussy le
+% rétablit avant la section suivante.
+\sloppy
+
+\textbf{Prenez avant la mise à jour une sauvegarde manuelle complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents. \textbf{Le retour à la 0.17.5 passe uniquement par la sauvegarde d'avant la mise à jour.}
+
+La 0.17.6 se pose sur la 0.17.5 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.17.5, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-17-5}).
+
+\paragraph{Une migration breaking.} La 0.17.6 porte \textbf{une migration}, \texttt{20261110000001\_bank\_accounts\allowbreak\_without\_iban} : l'IBAN d'un compte devient facultatif, chaque compte reçoit un type (\emph{compte bancaire} ou \emph{carte de crédit}) et, pour une carte, la place de ses quatre derniers chiffres. Elle n'ajoute aucune table et ne modifie aucune ligne : chaque compte existant devient un compte bancaire, avec son IBAN. Elle \textbf{relève} \texttt{kesh\_version\_min\_required} à \texttt{0.17.6} : une 0.17.5 lit l'IBAN comme toujours présent, et un seul compte sans IBAN ferait échouer ses listes de comptes. Au démarrage, avant de migrer, Kesh écrit une sauvegarde complète dans \keshpath{backup/pre-upgrade/}, sous un nom qui finit par \keshcommand{-0.17.5-to-0.17.6.keshbackup}, et refuse de migrer si elle échoue (\S\ref{sec:sauvegarde-avant-maj}). Pour migrer quand même, en connaissance de cause, posez \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP=0.17.6} dans le \keshpath{.env} et retirez-la après la mise à jour. Cette sauvegarde ne dispense pas de la vôtre : elle est sur le même disque que Kesh.
+
+\paragraph{Le retour à la 0.17.5.} La 0.17.5 \textbf{ne démarre plus} sur la base migrée --- le journal porte « \emph{FATAL : La base a été migrée par Kesh v0.17.6, le binaire courant v0.17.5 ne peut pas la downgrader sans risque} » --- et elle \textbf{refuse} une sauvegarde prise en 0.17.6 (\texttt{IMPORT\_VERSION\_INCOMPATIBLE}, \texttt{409}). Le retour se fait donc sur une base neuve, par la sauvegarde d'avant la mise à jour --- celle de \keshpath{backup/pre-upgrade/}, ou la vôtre --- que la 0.17.5 importe : vidage de sécurité de la base actuelle, puis installation 0.17.5 neuve (\texttt{image: gcorbaz/kesh:0.17.5}) sur une base vide, et import du fichier depuis l'assistant, lien \emph{Restaurer une sauvegarde}, comme au \S\ref{sec:revenir-version-precedente}. Tout ce qui a été saisi depuis la mise à jour est perdu. Une sauvegarde de la 0.17.5 s'importe, elle, dans la 0.17.6 : ses comptes y deviennent des comptes bancaires.
+
+\paragraph{Un compte sans IBAN.} La 0.17.6 tient la carte de crédit comme un compte, créée dans \emph{Comptes bancaires} (manuel utilisateur, \emph{Une carte de crédit}) ; Kesh n'en garde que les quatre derniers chiffres, jamais le numéro complet. Un compte sans IBAN ne peut pas débiter un lot de paiement (\texttt{pain.001}) ni recevoir un relevé CAMT.053, qui se choisit par l'IBAN ; il reçoit un relevé CSV ou saisi à la main, et n'est jamais le compte principal, celui de la QR-facture. L'export \keshpath{bank\_accounts.csv} gagne deux colonnes en fin de ligne, \texttt{account\_kind} et \texttt{card\_last4} : un tableur ou un script qui lit ce fichier par position ne voit aucune colonne bouger.
+
+\begin{sloppypar}
+\paragraph{Le règlement d'une facture client exige sa version} (issue \#951, \textbf{changement de contrat}). \texttt{POST /api/v1/invoices/\{id\}/settlements} exige désormais le champ \texttt{version}, la version de la facture lue par le client. Un corps sans lui est refusé en \texttt{422}, sans rien écrire. Une version qui n'est plus celle de la facture --- le même corps renvoyé sans relecture après une réponse perdue, un règlement saisi entre-temps ailleurs, deux envois simultanés --- est refusée en \texttt{409 OPTIMISTIC\_LOCK\_CONFLICT}, sans rien écrire : relisez la facture par \texttt{GET /api/v1/invoices/\{id\}}, vérifiez ses règlements, et relancez s'il le faut avec la version relue. Un même envoi n'est donc plus écrit deux fois ; un règlement envoyé après relecture, lui, est un nouveau règlement, et il est accepté. La réponse d'un règlement porte la facture à jour, dont la version à reprendre pour le suivant. Une intégration qui enregistre des règlements est à adapter avant la mise à jour ; l'interface de Kesh l'est déjà. Le détail est dans \texttt{docs/api-external.md}.
+\end{sloppypar}
+
+\fussy
+
+\subsubsection{Passer à la 0.17.5}\label{sec:maj-0-17-5}
+
+La 0.17.5 se pose sur la 0.17.4 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.17.4, appliquez d'abord les sections suivantes.
+
+\begin{keshwarning}
+\textbf{Prenez avant la mise à jour une sauvegarde manuelle complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents. \textbf{Le retour à la 0.17.4 passe uniquement par la sauvegarde d'avant la mise à jour.} Les numéros écrits sur le papier depuis la mise à jour seraient alors à refaire.
+\end{keshwarning}
+
+\begin{sloppypar}
+\paragraph{Une migration, non breaking.} La 0.17.5 porte \textbf{une migration}, \texttt{20261106000001\_supplier\_invoice\_internal\_number}. Elle n'ajoute aucune table, et \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.0}. C'est \textbf{la première sauvegarde automatique réelle} : au démarrage, avant de migrer, Kesh écrit une sauvegarde complète dans \keshpath{backup/pre-upgrade/}, sous un nom qui finit par \keshcommand{-0.17.4-to-0.17.5.keshbackup}, et refuse de migrer si elle échoue (\S\ref{sec:sauvegarde-avant-maj}) : le journal porte alors « \emph{FATAL : mise à jour refusée} » avec sa cause, et aucune migration n'est appliquée. Pour migrer quand même, en connaissance de cause, posez \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP=0.17.5} dans le \keshpath{.env} --- la version exacte du binaire --- et retirez-la après la mise à jour. Cette sauvegarde ne dispense pas de la sauvegarde manuelle : elle est sur le même disque que Kesh.
+\end{sloppypar}
+
+\paragraph{Les factures déjà saisies reçoivent un numéro.} Toute facture fournisseur validée, payée ou annulée reçoit à la mise à jour un numéro interne au format par défaut, \texttt{FF-2026-001}, par société et par année de début d'exercice, dans l'ordre de la date de début de l'exercice, puis de la date de facture, puis de l'identifiant ; deux exercices commençant la même année se suivent. Un brouillon n'en reçoit pas. \textbf{Les écritures passées ne changent pas} : ni leur libellé, ni leur date de modification. Cette numérotation \textbf{n'a pas d'entrée propre au journal d'audit} à la mise à jour : une migration n'a pas d'auteur ; à l'import d'une sauvegarde de la 0.17.4, l'entrée \keshcommand{admin.full\_import} nomme la reprise et le nombre de lignes qu'elle a modifiées, factures et exercices additionnés. Le format se règle ensuite dans \emph{Administration → Facturation} ; ce réglage et le classement du papier sont au manuel utilisateur, \emph{Le numéro interne}.
+
+\paragraph{Le retour à la 0.17.4.} La 0.17.4 \textbf{ne démarre plus} sur la base migrée (\texttt{migration 20261106000001 was previously applied but is missing in the resolved migrations}), et elle \textbf{refuse} une sauvegarde prise en 0.17.5 (\texttt{IMPORT\_SCHEMA\_MISMATCH}, \texttt{400}). Le retour se fait donc sur une base neuve, par la sauvegarde d'avant la mise à jour --- celle de \keshpath{backup/pre-upgrade/}, ou la vôtre --- que la 0.17.4 importe : vidage de sécurité de la base actuelle, puis installation 0.17.4 neuve (\texttt{image: gcorbaz/kesh:0.17.4}) sur une base vide, et import du fichier depuis l'assistant, lien \emph{Restaurer une sauvegarde}, comme au \S\ref{sec:revenir-version-precedente}. Tout ce qui a été saisi depuis la mise à jour est perdu, et \textbf{les numéros écrits sur le papier depuis la mise à jour sont à refaire}. Ces comportements ont été constatés à la préparation de la release, avec l'image publiée \texttt{gcorbaz/kesh:0.17.4} et des données synthétiques sur deux exercices : la sauvegarde \keshpath{pre-upgrade/} écrite avant la migration, le refus de la 0.17.4 sur la base migrée et sur une sauvegarde 0.17.5, l'import du fichier \keshpath{pre-upgrade/} dans une 0.17.4 neuve, données identiques à celles d'avant la mise à jour.
+
+\paragraph{MariaDB 10.7 au minimum.} Le tri des numéros internes emploie \texttt{NATURAL\_SORT\_KEY}. La version livrée et testée reste 10.11.
+
+\begin{sloppypar}
+\paragraph{Pour les intégrations.} Les outils MCP des factures fournisseur ajoutent \texttt{numeroInterne} ; les exports CSV gagnent \texttt{internal\_number} (factures fournisseur) et \texttt{supplier\_internal\_number\_format} (réglages), au milieu des colonnes existantes : un script qui lit par position est à adapter. \texttt{PUT /api/v1/accounts/\{id\}/archive} rend \texttt{409 ACCOUNT\_DESIGNATED\_IN\_SETTINGS} sur un compte désigné dans les paramètres de facturation, sauf avec \texttt{"confirmDesignated": true} (\#486) ; \texttt{PUT /api/v1/auth/password} refuse une clé d'API (\texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}, \#435) ; l'import CAMT.053 peut rendre \texttt{422 BANK\_IMPORT\_LEGACY\_REREAD\_FAILED} (\#922) ; une date hors de l'an 1000 à l'an 9999 est refusée partout, sans rien écrire --- sur \texttt{POST /api/v1/reconciliation/accept}, par proposition dans \texttt{failed[]} (\#606). Le détail est au journal des modifications.
+\end{sloppypar}
+
+\subsubsection{Passer à la 0.17.4}\label{sec:maj-0-17-4}
+
+La 0.17.4 se pose sur la 0.17.3 : elle n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.17.3, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-17-3}, puis \S\ref{sec:maj-0-17-2} s'il le faut). \textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, une sauvegarde \keshpath{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour d'une installation qui tient des livres : la 0.17.4 n'a pas de migration, mais c'est cette sauvegarde qui rattrape un imprévu.
+
+\begin{sloppypar}
+\paragraph{La sauvegarde avant mise à jour.} Depuis la 0.17.4, Kesh écrit lui-même une sauvegarde complète --- base et pièces --- dans \keshpath{backup/pre-upgrade/} au démarrage d'une version qui doit migrer la base, et refuse de migrer si elle échoue (\S\ref{sec:sauvegarde-avant-maj}). La 0.17.4 n'ayant pas de migration, la mise à jour depuis la 0.17.3 \textbf{n'en écrit pas} : la première est celle de la 0.17.5 (\S\ref{sec:maj-0-17-5}). Pour disposer, lors de cette mise à jour-là, de l'échappatoire \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP}, reprenez le compose de la 0.17.4, ou ajoutez sous \texttt{environment:} du service \texttt{kesh-api} la ligne \keshcommand{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP: \$\{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP:-\}}. Les fichiers de \keshpath{pre-upgrade/} sont des secrets, jamais supprimés par Kesh : retirez-les à la main une fois une mise à jour réussie et éprouvée.
+\end{sloppypar}
+
+\begin{sloppypar}
+\paragraph{Aucune migration, retour à la 0.17.3 après vidage des sessions.} \textbf{La 0.17.4 n'a aucune migration} : elle ne modifie pas le schéma, et \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.0}. \textbf{Le retour à la 0.17.3 se fait sans restauration}, \textbf{après avoir vidé la table des sessions}, Kesh arrêté. Avec \keshpath{docker-compose.yml}, deux commandes (compte et base de Kesh : remplacez \texttt{kesh} par \texttt{MARIADB\_USER} et \texttt{MARIADB\_DATABASE} s'ils ont été changés ; le mot de passe demandé est celui de \texttt{DATABASE\_URL}, saisi au clavier) :
+\end{sloppypar}
+
+\begin{lstlisting}[language=bash]
+docker compose stop kesh-api
+docker compose exec mariadb mariadb -u kesh -p kesh \
+  -e "DELETE FROM refresh_tokens"
+\end{lstlisting}
+
+\begin{sloppypar}
+Avec \keshpath{docker-compose.prod.yml} (base hébergée hors du compose, par exemple le MariaDB de DSM), exécutez \texttt{DELETE FROM refresh\_tokens;} dans la base de \texttt{DATABASE\_URL} avec le client MariaDB habituel, Kesh arrêté. Puis reprenez l'image \texttt{gcorbaz/kesh:0.17.3} dans le compose et redémarrez. Tout le monde est déconnecté. \textbf{Sans ce geste}, une empreinte lue dans une base, un dump ou une sauvegarde de la 0.17.4 ouvrirait une session sous la 0.17.3, qui cherche la valeur reçue telle quelle. Après un retour, \textbf{un relevé CAMT.053 réimporté} qui reprend des lignes enregistrées par la 0.17.4 peut les doubler quand leur référence porte un caractère spécial (la 0.17.3 la lit tronquée, ci-dessous) : vérifiez les doublons de l'import.
+\end{sloppypar}
+
+\begin{sloppypar}
+\paragraph{Chaque utilisateur se reconnecte une fois.} Les jetons de session sont désormais stockés en empreinte (\S\ref{sec:auth-jwt}) ; ceux d'avant ne sont plus reconnus, et sont effacés au premier démarrage de la 0.17.4 comme à l'import d'une sauvegarde antérieure. Un onglet resté ouvert revient à la connexion \textbf{à sa prochaine activité} : enregistrez avant de mettre à jour. Les bases, dumps et sauvegardes \textbf{antérieurs} à la mise à jour portent encore des jetons en clair : ils restent des secrets (\S\ref{sec:backup-ui-keshbackup}).
+\end{sloppypar}
+
+\paragraph{Ce qui change à l'écran.} Un avertissement paraît une minute avant la fermeture pour inactivité (trente secondes pour une durée d'une minute), avec un compte à rebours et le bouton \emph{Rester connecté} (\S\ref{sec:duree-inactivite}). Le détail est au manuel utilisateur et au journal des modifications.
+
+\begin{sloppypar}
+\paragraph{Import CAMT.053 : les caractères spéciaux, et les règles à revoir.} Les noms, libellés et références qui contiennent « \& », « < », une lettre codée ou une section CDATA sont désormais lus en entier (\#819). \textbf{Les transactions déjà importées ne sont pas corrigées} : elles gardent leur texte tronqué (« Fils » pour « Dupont \& Fils »). Un relevé déjà importé reste refusé en doublon de fichier, et une ligne déjà importée, reprise par un autre fichier, reste reconnue : pour la retrouver, Kesh lit aussi le fichier comme le faisait la 0.17.3. Deux limites, rares : une ligne neuve peut être signalée doublon à tort --- l'aperçu la montre ---, et, \textbf{si cette relecture échoue}, une ligne déjà importée dont la référence porte un caractère spécial n'est pas reconnue et s'importe une seconde fois sans signal (\#922) : après un import qui chevauche un relevé importé en 0.17.3, \textbf{vérifiez la liste des transactions du compte}. \emph{Depuis la 0.17.5, la seconde de ces limites est levée (Kesh refuse le relevé qu'il ne sait pas relire, \#922), sauf, hors norme, sur un serveur sans mode strict, pour un identifiant à caractère spécial de plus de 255~caractères importé depuis la 0.17.4 ; la première est réduite à une ligne dont tous les textes, lus à l'ancienne, égalent ceux d'une ligne existante (\#915) ; une ligne qui ressemble sans porter les mêmes textes s'importe et se signale à l'aperçu, y compris une ligne déjà importée dont la banque a changé un texte, qui s'importe alors une seconde fois, signalée : voir le manuel utilisateur, «~Détection des doublons~».} Une règle d'affectation \emph{Contrepartie exacte} écrite sur un nom tronqué ne reconnaît plus le nom entier : \textbf{corrigez-la}. Un fichier qui porte une entité inconnue est refusé (« Fichier XML mal formé ou tronqué »).
+\end{sloppypar}
+
+\begin{sloppypar}
+\paragraph{Pays des adresses.} Le pays d'une adresse est contrôlé sur la liste ISO (\#817). Un contact, ou la société, enregistré avec un pays hors de cette liste (« SU », « XX ») se lit toujours ; le contact \textbf{reste modifiable} sans toucher au pays, l'écran signale le code inconnu, et changer le pays exige un code valide. La société, enregistrée avec un pays invalide, ne produit pas de QR-facture : un avis le dit dans \emph{Paramètres} → \emph{Organisation}, où un administrateur corrige l'adresse par le bouton \emph{Modifier} (\#909, manuel utilisateur, «~Vos coordonnées sur la facture~»). Un pays inconnu y reste refusé, même inchangé, ainsi qu'un caractère que la QR-facture n'admet pas. Pour les intégrations : \texttt{POST} et \texttt{PUT /api/v1/contacts} et \texttt{POST /api/v1/onboarding/coordinates} refusent en \texttt{400 VALIDATION\_ERROR} un pays nouveau ou modifié hors de la liste, \texttt{PUT /api/v1/companies/current/address} (administrateur, session seulement) refuse de même tout pays hors de la liste, et les réponses de contact et de société portent le champ \texttt{addressCountryKnown} ; le refus \texttt{PERIOD\_LOCKED} porte \texttt{details.lockedThrough} et \texttt{details.attempted} (\#869).
+\end{sloppypar}
+
+\begin{sloppypar}
+\paragraph{Verrou du compte bancaire.} Aucune action (\#842, \#540) : chaque connexion à la base est remise à zéro quand elle revient au pool, si bien qu'une requête interrompue ne bloque plus un compte bancaire. Cela exige MariaDB \textbf{10.5 ou plus récent}, ce que la version prérequise (10.11) satisfait (l'image \texttt{mariadb:10.11} de \keshpath{docker-compose.yml} en fait partie ; avec \keshpath{docker-compose.prod.yml}, vérifiez la version du MariaDB hôte) ; sur une base plus ancienne, chaque connexion serait fermée à sa restitution (correct, plus lent).
+\end{sloppypar}
+
+\subsubsection{Passer à la 0.17.3}\label{sec:maj-0-17-3}
+
+La 0.17.3 se pose sur la 0.17.2 : elle ne demande pas de nouveau compose, on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}) --- après avoir retiré du \keshpath{.env} les variables nommées ci-dessous. Depuis une version antérieure à la 0.17.2, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-17-2}, puis \S\ref{sec:maj-0-17-1} et \S\ref{sec:maj-0-17-0} s'il le faut).
+
+\begin{sloppypar}
+\textbf{Avant la mise à jour, une sauvegarde complète est obligatoire --- la base, une sauvegarde d'installation \keshpath{.keshbackup} et le dossier des documents} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}). \textbf{La 0.17.3 porte une migration} : une table système, \texttt{\_kesh\_installation\_settings}, qui garde la durée d'inactivité de la session. Elle ne modifie aucune ligne existante et n'est pas breaking : \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.0}. Mais, comme toute migration, elle empêche la 0.17.2 de démarrer sur la base migrée (migration appliquée qu'elle ne connaît pas) : \textbf{le retour à la 0.17.2 ne passe que par cette sauvegarde} --- restaurer la base d'avant la mise à jour, puis reprendre l'image \texttt{gcorbaz/kesh:0.17.2} dans le compose. Une sauvegarde \keshpath{.keshbackup} prise en 0.17.2 s'importe dans la 0.17.3 (mêmes tables applicatives ; la table neuve est une table système, ni exportée ni restaurée).
+\end{sloppypar}
+
+\begin{sloppypar}
+\paragraph{Ce qu'il faut faire.} (1) \textbf{Retirer du \keshpath{.env}} (et du \keshpath{docker-compose.yml} si vous l'y aviez ajoutée) l'ancienne variable de durée d'inactivité, que le journal des modifications nomme : elle n'est plus lue, et Kesh l'ignore sans rien en dire (\S\ref{sec:configuration}). (2) Si vous aviez posé \texttt{KESH\_JWT\_EXPIRY\_MINUTES=480} pour contourner l'issue \#876 (\S\ref{sec:maj-0-17-2}), \textbf{le retirer aussi} : il ne prolonge plus la session et ne fait qu'allonger la validité d'un jeton d'accès dérobé ; une session ouverte avant la mise à jour peut alors prendre fin à sa première activité : reconnectez-vous une fois. (3) Après le redémarrage, \textbf{recharger chaque onglet de Kesh resté ouvert} : un onglet resté sur l'ancienne interface ne transmet pas l'activité, et sa session peut se fermer en pleine saisie. (4) \textbf{Régler la durée} dans \emph{Administration → Paramètres}, section \emph{Session} : 60 minutes par défaut, de 1 minute à 24 heures (\S\ref{sec:duree-inactivite}).
+\end{sloppypar}
+
+\paragraph{Ce qui change à l'écran.} La session ne se ferme plus pendant le travail : elle prend fin après la durée d'inactivité réglée, et toute activité dans Kesh la remet à zéro, dans tous les onglets ; à l'échéance, la page de connexion le dit. La lecture d'un PDF dans l'aperçu, sans geste hors du document, ne compte pas comme activité : pendant une longue lecture, sortez le pointeur du document de temps en temps. Le détail est au manuel utilisateur et au journal des modifications.
+
+\subsubsection{Passer à la 0.17.2}\label{sec:maj-0-17-2}
+
+La 0.17.2 est une version corrective, qui se pose sur la 0.17.1 : elle ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.17.1, appliquez d'abord les sections suivantes (\S\ref{sec:maj-0-17-1}, puis \S\ref{sec:maj-0-17-0} s'il le faut).
+
+\begin{sloppypar}
+\textbf{La 0.17.2 n'a aucune migration} : elle ne modifie ni le schéma ni aucune ligne de la base, et \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.0}. \textbf{Le retour à la 0.17.1 se fait donc sans restauration} : la 0.17.1 démarre sur une base passée par la 0.17.2, il suffit de reprendre l'image \texttt{gcorbaz/kesh:0.17.1} dans le compose et de redémarrer. Une sauvegarde d'installation \keshpath{.keshbackup} prise sous l'une s'importe dans l'autre (mêmes tables, même version minimale). \textbf{La sauvegarde complète d'avant la mise à jour reste recommandée} --- la base, une sauvegarde \keshpath{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour.
+\end{sloppypar}
+
+\paragraph{Ce qui change à l'écran.} Une facture fournisseur validée, payée ou annulée porte le bouton \emph{Repasser en brouillon} : une annulée repasse en brouillon en retirant du journal son écriture d'achat et sa contre-passation ; sur une payée, le refus dit ce qu'il faut défaire d'abord. La date d'une facture fournisseur créée depuis un document est proposée et marquée « à vérifier » ; la liste des factures fournisseur se pagine ; le menu latéral défile ; les dates des écrans comptables s'affichent à la forme suisse (\texttt{29.01.2026}). Le détail est au manuel utilisateur et au journal des modifications.
+
+\begin{sloppypar}
+\paragraph{La session, non corrigée dans cette version.} Avec les réglages par défaut (jeton d'accès et durée d'inactivité de 15 minutes chacun), une session se ferme environ quinze minutes après la connexion, même en activité continue (issue \#876). Corrigée en 0.17.3 (\S\ref{sec:duree-inactivite})~: le contournement ci-dessous est à retirer en passant à la 0.17.3. D'ici là, le contournement consiste à allonger la durée du jeton d'accès dans le \keshpath{.env}, par exemple \texttt{KESH\_JWT\_EXPIRY\_MINUTES=480}, puis à redémarrer ; la contrepartie est qu'un jeton d'accès dérobé reste valable aussi longtemps.
+\end{sloppypar}
+
+\subsubsection{Passer à la 0.17.1}\label{sec:maj-0-17-1}
+
+La 0.17.1 est une version corrective, qui se pose sur la 0.17.0 : elle ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} ; on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.17.0, appliquez d'abord la section suivante (\S\ref{sec:maj-0-17-0}).
+
+\begin{sloppypar}
+\textbf{La 0.17.1 n'a aucune migration} : elle ne modifie ni le schéma ni aucune ligne de la base, et \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.0}. \textbf{Le retour à la 0.17.0 se fait donc sans restauration} : la 0.17.0 démarre sur une base passée par la 0.17.1, il suffit de reprendre l'image \texttt{gcorbaz/kesh:0.17.0} dans le compose et de redémarrer. Une sauvegarde d'installation \keshpath{.keshbackup} prise sous l'une s'importe dans l'autre (mêmes tables, même version minimale). \textbf{La sauvegarde complète d'avant la mise à jour reste recommandée} --- la base, une sauvegarde \keshpath{.keshbackup} et le dossier des documents ---, comme avant toute mise à jour.
+\end{sloppypar}
+
+\paragraph{Les documents dont le QR n'avait pas été lu.} La 0.17.1 lit les QR-factures dont les lignes sont séparées par CR+LF (issue \#854), que la 0.17.0 écartait avec la mention « Aucune QR-facture exploitable ». Les documents déjà importés \textbf{ne sont pas relus d'office} : pour en faire relire un, l'utilisateur le télécharge, le retire de la liste, le redépose dans le dossier d'import et lance \emph{Importer le dossier} (manuel utilisateur, \emph{Faire relire le QR d'un document}), tant qu'il n'est pas joint à une facture.
+
+\subsubsection{Passer à la 0.17.0}\label{sec:maj-0-17-0}
+
+La 0.17.0 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} : on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Elle se pose sur la 0.16.0, sur la candidate \texttt{0.16.1-rc1} (publiée en pré-version puis non poursuivie, elle se met à jour comme la 0.16.0) et sur la candidate \texttt{0.17.0-rc1}. Depuis une version antérieure à la 0.16.0, appliquez d'abord la section suivante (\S\ref{sec:maj-0-16-0}).
+
+\begin{keshwarning}
+\textbf{Avant la mise à jour, une sauvegarde complète --- la base, une sauvegarde d'installation \keshpath{.keshbackup} et le dossier des documents} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}). Kesh ne la fait pas de lui-même avant d'appliquer une migration (issue \#847) : c'est à vous de la prendre, et \textbf{le retour à la version précédente ne passe que par elle}.
+\end{keshwarning}
+
+\begin{sloppypar}
+\textbf{Depuis la candidate \texttt{0.17.0-rc1}.} Une installation en \texttt{0.17.0-rc1} porte déjà la première migration de la 0.17.0 (\texttt{20261030000001}) : au premier démarrage de la 0.17.0, seule la seconde, \texttt{20261031000001\_supplier\_invoices\_draft}, s'applique. Elle ne réécrit \textbf{aucune ligne} et \textbf{ne touche à aucune écriture comptable} : les factures fournisseur ouvertes de la rc1 --- validées, à payer --- gardent leur écriture d'achat et s'affichent désormais \textbf{« Validée »} (la valeur stockée est la même) ; les factures payées et annulées gardent leur statut, leur écriture et leur règlement, les annulées étant masquées de la liste tant que la case \emph{Afficher les factures annulées} n'est pas cochée ; les documents déjà liés à une facture le restent, l'origine du lien inconnue. Une facture validée et non payée de la rc1 peut ensuite être dévalidée pour être corrigée (manuel utilisateur). Après la mise à jour, la rc1 \textbf{refuse de démarrer} sur la base (elle ne connaît pas la migration appliquée), et une sauvegarde d'installation prise sous la 0.17.0 n'est pas faite pour s'importer dans la rc1 : \textbf{le retour à la \texttt{0.17.0-rc1} ne passe que par la sauvegarde d'avant la mise à jour}. Un \keshpath{.keshbackup} pris sous la rc1 s'importe dans la 0.17.0.
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Depuis la 0.16.0 (ou la \texttt{0.16.1-rc1}).} La 0.17.0 ajoute \textbf{deux migrations}. La première, \texttt{20261030000001\_bank\_imports\_manual\_source}, relève la version minimale exigée (\texttt{kesh\_version\_min\_required}) à \textbf{0.17.0} : un relevé saisi à la main porte une origine qu'une 0.16.x ne sait pas lire. La seconde, \texttt{20261031000001\_supplier\_invoices\_draft}, rend facultative l'écriture d'achat d'une facture fournisseur --- une facture naît désormais en brouillon, sans écriture, et se valide ensuite (manuel utilisateur) --- et ajoute une colonne qui dit d'où vient le lien d'un document à sa facture ; elle laisse la version minimale à 0.17.0. \textbf{Aucune des deux ne modifie de ligne existante} : les factures fournisseur déjà enregistrées gardent leur écriture d'achat et leur statut (une facture ouverte s'affiche désormais « Validée »). En conséquence, une 0.16.x --- la \texttt{0.16.1-rc1} comprise --- \textbf{refuse de démarrer} sur une base passée par la 0.17.0, et refuse d'importer une sauvegarde de la 0.17.0 : \textbf{le retour à la 0.16.1-rc1, ou à la 0.16.0, ne passe que par la sauvegarde d'avant la mise à jour}. Dans l'autre sens, un \keshpath{.keshbackup} fait en 0.16.x s'importe dans la 0.17.0 (mêmes tables). Aucun réglage ne change.
+\end{sloppypar}
+
+\paragraph{Les documents à traiter déjà importés.} La 0.17.0 rend une seconde fois les pages d'un PDF sans QR-facture lisible au premier rendu (\S\ref{sec:inbox-import})~; sur des scans de test, elle lit ainsi des QR-factures que les versions précédentes manquaient, mais une pièce réelle peut encore y échapper. Les documents importés avant la mise à jour \textbf{ne sont pas relus} d'eux-mêmes~: aucune donnée existante n'est réécrite. Pour en faire relire un, l'utilisateur le télécharge, le retire de la liste, le redépose dans le dossier d'import et relance l'import (manuel utilisateur, \emph{Faire relire le QR d'un document}).
+
+\paragraph{Les clients MCP.} Un client MCP n'a rien à changer. Seule une intégration qui lisait le \textbf{contenu structuré} (\texttt{structuredContent}) des réponses d'outil doit s'adapter, la 0.17.0 n'en émettant plus (issue \#811, \S\ref{sec:mcp-outils}) : pour une sortie d'outil, elle lit le JSON du bloc de texte, après l'en-tête et une ligne vide ; pour un accusé ou une relecture d'envoi, le numéro et l'état ne sont plus en JSON, ils se lisent dans la phrase de Kesh, propre à chaque cas --- « Envoi n° N en attente de validation\ldots » à l'accusé, « L'envoi n° N attend encore\ldots » à la relecture en attente, « Envoi n° N validé\ldots » à la relecture validée --- qui dit aussi si l'envoi a été modifié (« \ldots, qui l'a modifié avant l'envoi », absent pour un envoi tel quel) ---, dont le texte validé est le second bloc ; le refus, l'échéance et le numéro inconnu, qui n'en ont jamais porté, gardent leur phrase ; pour l'accusé d'une proposition de prompt, son nom et son état sont dans la phrase. Les montants changent de forme (\S\ref{sec:mcp-outils}, issue \#812) sans changer de valeur.
+
+\paragraph{Intégrations par l'API (0.17.0).}\mbox{}\\
+\begin{sloppypar}
+\textbf{Un refus nouveau sur des routes existantes} (issue \#687) : \texttt{POST /api/v1/supplier-invoices}, la modification d'un brouillon (\texttt{PUT /api/v1/supplier-invoices/\{id\}}) et la complétion d'un document à traiter (\texttt{POST /api/v1/imported-supplier-invoices/\{id\}/complete}) refusent une ligne de facture fournisseur dont le montant n'est pas au centime, et une quantité ou un prix à plus de quatre décimales, en \texttt{400 VALIDATION\_ERROR}. Les autres refus ne changent pas de code.
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Le refus \texttt{400 SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}.} \emph{Cause}~: le produit quantité × prix d'une ligne, une fois ses zéros finaux retirés, porte plus de deux décimales --- « 3 × 33.3333 » donne 99.9999 et est refusé, « 2 × 0.125 » donne 0.25 et est accepté. Une telle ligne écrivait au journal, puis au compte de la banque au règlement, un montant qu'aucun relevé ne porte. \emph{Réponse}~: \texttt{error.code} vaut \texttt{SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}, \texttt{error.message} dit la ligne et son montant dans la langue de l'installation («~La ligne 1 donne un montant de 99.9999, qui n'est pas au centime\ldots~»), \texttt{error.details} porte \texttt{line} (le rang de la ligne, à partir de 1) et \texttt{lineTotal} (le produit, sans zéros finaux). Rien n'est enregistré. \emph{Remède}~: saisir la ligne au montant facturé par le fournisseur, au centime --- une quantité de 1 et le montant de la ligne comme prix, par exemple ---, puis renvoyer la requête. Les factures enregistrées avant la 0.17.0 ne sont pas modifiées~: une facture au total sous le centime reste lisible, payable et annulable, et se corrige en la repassant en brouillon (manuel utilisateur, \emph{Une facture fournisseur au total sous le centime}).
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Une facture fournisseur naît en brouillon} (issue \#849, changement de contrat) : \texttt{POST /api/v1/supplier-invoices} et la complétion d'un document à traiter créent une facture \texttt{status: "draft"}, \textbf{sans écriture} (\texttt{purchaseJournalEntryId} nul). Elle se modifie par \texttt{PUT /api/v1/supplier-invoices/\{id\}} tant qu'elle est brouillon, se valide par \texttt{POST /api/v1/supplier-invoices/\{id\}/validate}, qui passe l'écriture d'achat, et repasse en brouillon par \texttt{POST /api/v1/supplier-invoices/\{id\}/unvalidate} tant qu'elle n'est pas payée --- validée, ou, \textbf{depuis la v0.17.2}, \textbf{annulée}~: pour une annulée, l'écriture d'achat \textbf{et} sa contre-passation sont supprimées~; \texttt{DELETE /api/v1/supplier-invoices/\{id\}} supprime un brouillon. Une intégration qui créait puis payait une facture la valide entre les deux. Le détail est dans \texttt{docs/api-external.md}, \emph{Le cycle d'une facture fournisseur}.
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{La réactivation d'un document relu} (issue \#854) : \texttt{POST /api/v1/inbox-import} relit désormais un document à traiter \textbf{sans données QR} quand il est réactivé (retiré de la liste puis redéposé), et son entrée du rapport dit le résultat de cette lecture --- \texttt{present}, \texttt{none} ou \texttt{unreadable} avec \texttt{qrError} ---, là où elle disait jusqu'ici \texttt{present} ou \texttt{none} selon ce qui avait été stocké. La trace \texttt{imported\_supplier\_invoice.reactivated} porte en plus \texttt{qr} et \texttt{qr\_reread}. Le détail est dans \texttt{docs/api-external.md}.
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Saisie d'un relevé à la main} (issue \#816) : \texttt{POST /api/v1/bank-imports/manual} et \texttt{POST /api/v1/bank-imports/manual/preview}, ouvertes au Comptable et aux clés d'API \texttt{read-write}, avec le code de refus \texttt{BANK\_STATEMENT\_INVALID} (400), l'origine \texttt{MANUAL} dans le \texttt{sourceFormat} des relevés et la trace \texttt{bank\_import.entered\_manually}~; le détail est dans \keshpath{docs/api-external.md}.
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Rattacher une transaction à une écriture} (issue \#671). Sont \textbf{nouveaux} : \texttt{GET /api/v1/reconciliation/transactions/\{id\}/entry-candidates}, la liste des écritures déjà passées auxquelles une transaction en attente se rattache (chacune avec \texttt{cancelBlockedBy}, le motif qui empêcherait aujourd'hui d'annuler le rattachement), et \texttt{POST /api/v1/reconciliation/transactions/\{id\}/link-entry}, le rattachement, avec le code de refus \texttt{RECONCILIATION\_ENTRY\_NOT\_LINKABLE} (409) et la trace \texttt{reconciliation.entry\_linked}. Le geste est ouvert au Comptable et aux clés d'API \texttt{read-write}~; il ne passe aucune écriture.
+\end{sloppypar}
+
+\subsubsection{Passer à la 0.16.0}\label{sec:maj-0-16-0}
+
+La 0.16.0 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} : on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.15.0, appliquez d'abord la section suivante (\S\ref{sec:maj-0-15-0}).
+
+\begin{sloppypar}
+\textbf{Sauvegardez avant la mise à jour} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}) : la base (dump, ou volume avec \keshpath{docker-compose.yml}), une sauvegarde d'installation \keshpath{.keshbackup} et le dossier des documents (\texttt{KESH\_DOCUMENTS\_DIR}). La 0.16.0 ajoute trois migrations \textbf{non breaking} --- les clés et les réglages du serveur MCP, ses envois, ses prompts --- ; \texttt{kesh\_version\_min\_required} ne change pas.
+\end{sloppypar}
+
+\paragraph{Ce qui change au démarrage.} Rien de visible : le \textbf{serveur MCP est désactivé} et aucune clé MCP n'existe tant qu'un Administrateur ne les a pas créées (\S\ref{sec:mcp}). Les prompts standards de Kesh sont amorcés en base, sans effet tant que le serveur est désactivé.
+
+\paragraph{Les sauvegardes d'avant.} Une sauvegarde d'installation ne se réimporte que dans une version qui porte les mêmes tables qu'elle (\emph{Exporter (sauvegarde complète)}, paragraphe \emph{Compatibilité}) : un \keshpath{.keshbackup} pris sous la 0.15.0 \textbf{ne s'importe pas dans la 0.16.0}. La mise à jour garde vos données en place ; la sauvegarde d'avant sert au retour à la 0.15.0, non à une restauration dans la 0.16.0. Prenez une nouvelle sauvegarde complète juste après la mise à jour.
+
+\paragraph{Retour à la 0.15.0.}\label{sec:maj-0-16-0-retour}\mbox{}\\
+\begin{sloppypar}
+Comme toute migration, celles de la 0.16.0 empêchent la 0.15.0 de démarrer sur la base migrée, et une sauvegarde d'installation de la 0.16.0 ne s'importe pas dans une 0.15.x : \textbf{le retour à la 0.15.0 passe uniquement par la sauvegarde d'avant la mise à jour} --- base, \keshpath{.keshbackup} et dossier des documents ---, et ce qui a été saisi depuis est perdu.
+\end{sloppypar}
+
+\subsubsection{Passer à la 0.15.0}\label{sec:maj-0-15-0}
+
+La 0.15.0 ne demande pas de nouveau compose : on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.14.0, appliquez d'abord la section suivante (\S\ref{sec:maj-0-14-0}).
+
+\begin{sloppypar}
+\textbf{Sauvegardez avant la mise à jour} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}) : la base (dump, ou volume avec \keshpath{docker-compose.yml}), une sauvegarde d'installation \keshpath{.keshbackup} \textbf{et le dossier des documents} (\texttt{KESH\_DOCUMENTS\_DIR}) --- la 0.14.0 n'emporte pas encore les pièces dans le \keshpath{.keshbackup}. La 0.15.0 ajoute une migration \textbf{non breaking} : la table du réglage de la sauvegarde automatique (\S\ref{sec:sauvegarde-automatique}) ; \texttt{kesh\_version\_min\_required} ne change pas.
+\end{sloppypar}
+
+\paragraph{Ce qui change au démarrage.} La \textbf{sauvegarde automatique est activée} (chaque jour, sept conservées) : environ cinq minutes après le démarrage, Kesh écrit une première sauvegarde complète dans \keshpath{./backup/auto} --- la base \textbf{plus} le dossier des documents ; vérifiez que le disque du dossier de sauvegarde a la place de plusieurs copies, ou réglez la sauvegarde dans \emph{Administration → Sauvegarde complète}. \keshcommand{KESH\_ADMIN\_IMPORT\_MAX\_MB} vaut désormais \textbf{2048} par défaut : derrière un proxy inverse, relevez avec lui la taille et les délais admis pour \texttt{/api/v1/admin/} (\S\ref{sec:reverse-proxy}).
+
+\paragraph{Retour à la 0.14.0.}\label{sec:maj-0-15-0-retour}\mbox{}\\
+\begin{sloppypar}
+Comme toute migration, celle de la 0.15.0 empêche la 0.14.0 de démarrer sur la base migrée (elle refuse une migration qu'elle ne connaît pas), et une sauvegarde d'installation de la 0.15.0 (format 2) ne s'importe pas dans une 0.14.x. Le retour se fait par la \textbf{restauration de la sauvegarde prise avant la mise à jour} --- base, \keshpath{.keshbackup} \textbf{et dossier des documents} ---, et \textbf{ce qui a été saisi depuis est perdu}.
+\end{sloppypar}
+
+\subsubsection{Passer à la 0.14.0}\label{sec:maj-0-14-0}
+
+La 0.14.0 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} : on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.13.4, appliquez d'abord la section suivante (\S\ref{sec:maj-0-13-4}).
+
+\begin{sloppypar}
+\textbf{Sauvegardez avant la mise à jour} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}) : la base (dump, ou volume avec \keshpath{docker-compose.yml}), une sauvegarde d'installation \keshpath{.keshbackup} \textbf{et le dossier des documents} (\texttt{KESH\_DOCUMENTS\_DIR}), que le \keshpath{.keshbackup} n'emporte pas (issue \#503). La 0.14.0 ajoute une \textbf{migration breaking} : les données du QR-code d'un document importé deviennent facultatives, pour qu'un document \textbf{sans QR-code} entre dans la liste « Documents à traiter ». \texttt{kesh\_version\_min\_required} passe à \texttt{0.14.0}.
+\end{sloppypar}
+
+\paragraph{Retour à la 0.13.x.}\label{sec:maj-0-14-0-retour}\mbox{}\\
+\begin{sloppypar}
+\textbf{Une fois la 0.14.0 démarrée, aucune 0.13.x ne démarre plus sur la base} : elle refuse de démarrer en nommant la version minimale exigée, et une sauvegarde d'installation prise sous la 0.14.0 ne s'importe pas non plus dans une 0.13.x. Un binaire 0.13.x lirait les données du QR comme toujours présentes, et un seul document sans QR ferait échouer la liste des documents et l'export. Le retour se fait par la \textbf{restauration de la sauvegarde prise avant la mise à jour} --- avec \keshpath{docker-compose.yml} le volume, sur Synology le dump, par \keshpath{kesh-restore.sh} (\S\ref{sec:backup-dsm}) ---, et \textbf{ce qui a été saisi depuis est perdu}.
+\end{sloppypar}
+
+\paragraph{Intégrations par l'API.}\mbox{}\\
+\begin{sloppypar}
+Les champs du QR de \texttt{GET /api/v1/imported-supplier-invoices} --- \texttt{creditorIban}, \texttt{isQrIban}, \texttt{creditorAddressType}, \texttt{creditorName}, \texttt{creditorCountry}, \texttt{referenceType}, \texttt{currency} --- deviennent \textbf{nullables} : ils sont \texttt{null} ensemble pour un document sans QR. Un client qui les lit comme des chaînes casse. Le rapport de \texttt{POST /api/v1/inbox-import} porte, pour chaque fichier accepté, \texttt{qr} (\texttt{present}, \texttt{none} ou \texttt{unreadable}) et, pour un QR inexploitable, \texttt{qrError}~; \texttt{NO\_QR\_CODE\_FOUND} n'existe plus, et \texttt{INVALID\_SPC\_PAYLOAD}, \texttt{INVALID\_IBAN}, \texttt{PDF\_RENDER\_ERROR} et \texttt{FIELD\_TOO\_LONG} ne sortent plus en \texttt{failed[]} : le document est accepté sans les données du QR.
+\end{sloppypar}
+
+\begin{sloppypar}
+\texttt{POST /api/v1/supplier-invoices} \textbf{valide désormais les coordonnées de paiement} et refuse en \texttt{400 INVALID\_PAYMENT\_DETAILS} (\texttt{details.field}, \texttt{details.reason}) : un IBAN dont le format, le code pays (absent de la table intégrée de Kesh), la longueur pour son pays ou la somme de contrôle est invalide ; un QR-IBAN dans \texttt{creditorIban} ; un IBAN ordinaire dans \texttt{creditorQrIban} ; les deux ensemble ; un QR-IBAN sans référence QRR valide ; une référence de plus de 64 caractères. Il \textbf{accepte toujours} un IBAN étranger valide d'un pays de la table, et toute référence libre de 64 caractères au plus, 27 chiffres compris ; les blancs (insécables compris) sont retirés des IBAN, un champ vide vaut absent. Les factures existantes ne changent pas. La complétion d'un document, \texttt{POST /api/v1/imported-supplier-invoices/\{id\}/complete}, reçoit désormais \textbf{le corps de} \texttt{POST /api/v1/supplier-invoices} (compte analytique compris ; un client qui n'envoie pas les champs ajoutés reste accepté) : sans QR, elle applique la même validation ; avec QR, elle refuse en \texttt{400 QR\_FIELDS\_FROM\_DOCUMENT} un corps qui porte IBAN, QR-IBAN, référence ou montant attendu. \texttt{GET /api/v1/imported-supplier-invoices/\{id\}/supplier-candidates} est \textbf{nouveau}. Sont aussi \textbf{nouveaux} \texttt{POST} et \texttt{DELETE /api/v1/supplier-invoices/\{id\}/source-document}, qui joignent un document à traiter à une facture existante et l'en détachent (clés \texttt{read-write}), avec le refus \texttt{409 SOURCE\_DOCUMENT\_ALREADY\_ATTACHED} ; la réponse d'une facture fournisseur lue (\texttt{GET}, règlement, annulations, complétion) et le détail d'une écriture portent un champ \texttt{sourceDocument}. \textbf{La lecture du document d'une facture}, \texttt{GET /api/v1/supplier-invoices/\{id\}/source-document}, \textbf{s'ouvre à tout rôle authentifié et aux clés} \texttt{read} ; celle d'un document à traiter reste réservée aux rôles qui écrivent. Le détail est dans \texttt{docs/api-external.md}.
+\end{sloppypar}
+
+\paragraph{Sur Synology : les scripts de sauvegarde.}\mbox{}\\
+\keshpath{kesh-dump.sh} et \keshpath{kesh-restore.sh} sont inchangés depuis la 0.13.1 : rien à re-télécharger si vous avez ceux d'une 0.13.1 ou d'une version suivante. Pour les re-télécharger, prenez-les \textbf{au tag \keshpath{v0.14.0}} (\S\ref{sec:backup-dsm}), la même version que l'image de votre compose. Ils ne sauvegardent que la base : le dossier des documents se copie à part (issue \#503).
+
+\subsubsection{Passer à la 0.13.4}\label{sec:maj-0-13-4}
+
+La 0.13.4 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} : on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.13.3, appliquez d'abord la section suivante (\S\ref{sec:maj-0-13-3}).
+
+\begin{sloppypar}
+\textbf{Sauvegardez la base avant la mise à jour} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}), comme à chaque version. La 0.13.4 n'apporte \textbf{aucune migration} : \texttt{kesh\_version\_min\_required} reste à \texttt{0.13.1}, et la liste des migrations appliquées est celle de la 0.13.3.
+\end{sloppypar}
+
+\paragraph{Retour à la 0.13.3.}\label{sec:maj-0-13-4-retour}\mbox{}\\
+\begin{sloppypar}
+Sans migration, la 0.13.3 démarre sur une base passée par la 0.13.4 : le retour se fait en reprenant l'image \texttt{gcorbaz/kesh:0.13.3} dans le compose, sans restaurer. Une transaction \textbf{rattachée} à un règlement sous la 0.13.4 (manuel utilisateur, \emph{Rattacher une transaction à un règlement déjà enregistré}) reste rapprochée sous la 0.13.3 ; le bouton \emph{Rattacher à un règlement} disparaît, comme la préparation de la clôture d'un exercice. Le retour à la 0.13.2, lui, passe toujours par la sauvegarde (\S\ref{sec:maj-0-13-3-retour}).
+\end{sloppypar}
+
+\paragraph{Intégrations par l'API.}\mbox{}\\
+\begin{sloppypar}
+Aucun refus existant ne change de code. Sont \textbf{nouveaux} : \texttt{GET /api/v1/fiscal-years/\{id\}/closing-checks}, les contrôles préalables à la clôture d'un exercice, en lecture, clés \texttt{read} comprises ; \texttt{GET /api/v1/reconciliation/transactions/\{id\}/link-candidates} et \texttt{POST …/link}, le rattachement d'une transaction au règlement déjà saisi depuis la fiche de la facture, avec le refus neuf \texttt{409 RECONCILIATION\_SETTLEMENT\_NOT\_LINKABLE} ; le champ \texttt{statementGap} de \texttt{GET /api/v1/bank-accounts}. \texttt{GET /api/v1/reconciliation/proposals} garde sa forme --- \texttt{limit} et \texttt{hasMore} compris ---, mais l'ordre des candidates change à score égal (la facture échue la première passe en tête), une facture qu'un paiement dépasse de quelques centimes n'est plus proposée, et un paiement reçu dans les 30 jours de l'échéance ou du dernier rappel l'est désormais : une acceptation refusée en \texttt{payment\_date\_outside\_window} peut aboutir. Une transaction rattachée se lit en \texttt{kind = invoice\_settlement}, et son annulation retire le règlement. Un import, un lot de paiement ou une annulation commencés juste avant la clôture d'un compte bancaire sont refusés avec les codes qu'ils rendaient déjà pour un compte clos. Le détail est dans \texttt{docs/api-external.md}.
+\end{sloppypar}
+
+\paragraph{Sur Synology : les scripts de sauvegarde.}\mbox{}\\
+\keshpath{kesh-dump.sh} et \keshpath{kesh-restore.sh} sont inchangés depuis la 0.13.1 : rien à re-télécharger si vous avez ceux d'une 0.13.1 ou d'une version suivante. Pour les re-télécharger, prenez-les \textbf{au tag \keshpath{v0.13.4}} (\S\ref{sec:backup-dsm}), la même version que l'image de votre compose.
+
+\subsubsection{Passer à la 0.13.3}\label{sec:maj-0-13-3}
+
+La 0.13.3 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} : on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.13.2, appliquez d'abord la section suivante (\S\ref{sec:maj-0-13-2}).
+
+\begin{sloppypar}
+\textbf{Sauvegardez la base avant la mise à jour} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}). La 0.13.3 ajoute une \textbf{migration} --- la date de clôture d'un compte bancaire, \texttt{bank\_accounts.closed\_on}, et la contrainte \texttt{chk\_bank\_accounts\_closed\_not\_primary} ---, qui n'est pas breaking : \texttt{kesh\_version\_min\_required} reste à \texttt{0.13.1}. Une base migrée porte pourtant une migration que la 0.13.2 ne connaît pas, et \textbf{la 0.13.2 refuse de démarrer sur cette base} : \textbf{le retour à la 0.13.2 passe par la restauration de la sauvegarde prise avant la mise à jour} (\S\ref{sec:maj-0-13-3-retour}).
+\end{sloppypar}
+
+\paragraph{Retour à la 0.13.2.}\label{sec:maj-0-13-3-retour}\mbox{}\\
+\begin{sloppypar}
+Sur une base migrée, la 0.13.2 s'arrête au démarrage sur \texttt{Échec des migrations : migration 20261013000001 was previously applied but is missing in the resolved migrations}. La version minimale exigée n'y est pour rien : c'est la liste des migrations appliquées qui ne correspond plus. Une sauvegarde d'installation (\keshpath{.keshbackup}) prise sous la 0.13.3 ne s'importe pas non plus dans une 0.13.2 : la colonne \texttt{closed\_on} y est inconnue. Le retour se fait donc par la \textbf{restauration de la sauvegarde prise avant la mise à jour} --- avec \keshpath{docker-compose.yml} le volume, sur Synology le dump, par \keshpath{kesh-restore.sh} (\S\ref{sec:backup-dsm}) ---, et \textbf{ce qui a été saisi depuis est perdu}.
+\end{sloppypar}
+
+\begin{sloppypar}
+En \textbf{dernier recours}, si cette sauvegarde manque ou si les saisies faites depuis comptent davantage, la migration se défait par SQL, Kesh arrêté, dans la base de Kesh (celle que nomme \texttt{DATABASE\_URL} ; avec \keshpath{docker-compose.yml}, par \keshcommand{docker compose exec mariadb mariadb -uroot -p}) :
+\end{sloppypar}
+
+\begin{lstlisting}[language=SQL]
+ALTER TABLE bank_accounts DROP CONSTRAINT chk_bank_accounts_closed_not_primary;
+ALTER TABLE bank_accounts DROP COLUMN closed_on;
+DELETE FROM _sqlx_migrations WHERE version = 20261013000001;
+\end{lstlisting}
+
+\begin{sloppypar}
+La 0.13.2 démarre alors. \textbf{Les comptes clos redeviennent ouverts} : leur date de clôture est perdue, ils reparaissent dans les sélecteurs et acceptent de nouveau des écritures. Notez-les avant le retour (\emph{Afficher les comptes clos}, sur l'écran \emph{Comptes bancaires}). Une remontée ultérieure à la 0.13.3 rejoue la migration : ces comptes sont à clore de nouveau.
+\end{sloppypar}
+
+\paragraph{Intégrations par l'API : un débit contre une facture.}\mbox{}\\
+\begin{sloppypar}
+\textbf{Changement de contrat} pour \texttt{POST /api/v1/reconciliation/accept} : une transaction de débit, ou de montant nul, proposée contre une facture est refusée proposition par proposition, dans \texttt{failed[]}, en \texttt{RECONCILIATION\_TRANSACTION\_NOT\_CREDIT} (\texttt{details.reason} = \texttt{debit\_transaction} ou \texttt{zero\_amount\_transaction}). Elle rendait auparavant, selon le cas, \texttt{RECONCILIATION\_SCORE\_TOO\_LOW} ou \texttt{DATABASE\_ERROR} --- rien n'était écrit, mais ce dernier code invitait au rejeu : une intégration qui rejouait ce refus doit cesser. Le détail est dans \texttt{docs/api-external.md}.
+\end{sloppypar}
+
+\paragraph{Sur Synology : les scripts de sauvegarde.}\mbox{}\\
+\keshpath{kesh-dump.sh} et \keshpath{kesh-restore.sh} sont inchangés depuis la 0.13.1 : rien à re-télécharger si vous avez ceux de la 0.13.1 ou de la 0.13.2. Pour les re-télécharger, prenez-les \textbf{au tag \keshpath{v0.13.3}} (\S\ref{sec:backup-dsm}), la même version que l'image de votre compose.
+
+\paragraph{Intégrations par l'API : les comptes bancaires clos.}\mbox{}\\
+\begin{sloppypar}
+Un compte bancaire peut désormais être \textbf{clos} (lecture seule, historique conservé ; manuel utilisateur, \emph{Clore un compte bancaire}). \texttt{GET /api/v1/bank-accounts} \textbf{n'en rend plus les comptes clos}, non plus que la route qui décrit la société courante : une intégration qui doit les voir interroge \texttt{GET /api/v1/bank-accounts?includeClosed=true}, seule à porter ce paramètre. Toute écriture qui vise un compte clos est refusée en \texttt{409 BANK\_ACCOUNT\_CLOSED} (dans \texttt{failed[]} pour les lots de réconciliation). Le détail est dans \texttt{docs/api-external.md}.
+\end{sloppypar}
+
+\subsubsection{Passer à la 0.13.2 : la colonne Devise des profils CSV}\label{sec:maj-0-13-2}
+
+La 0.13.2 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} : on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une version antérieure à la 0.13.1, appliquez d'abord la section suivante (\S\ref{sec:maj-0-13-1}).
+
+\begin{sloppypar}
+\textbf{Sauvegardez la base avant la mise à jour} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}), comme à chaque version. La 0.13.2 n'apporte \textbf{aucune migration} : \texttt{kesh\_version\_min\_required} reste à \texttt{0.13.1}, et le retour à une 0.13.1 reste possible sans restaurer --- sous la réserve de la colonne Devise (\S\ref{sec:maj-0-13-2-retour}).
+\end{sloppypar}
+
+\paragraph{Ajouter la colonne Devise aux profils CSV.}\mbox{}\\
+\begin{sloppypar}
+Un profil CSV peut désormais désigner la \textbf{colonne Devise} de son fichier : Kesh lit alors la devise de chaque ligne et refuse un relevé qui n'est pas en francs suisses (\texttt{422 BANK\_IMPORT\_UNSUPPORTED\_CURRENCY}) ou qui mélange plusieurs devises (\texttt{422 BANK\_CSV\_MIXED\_CURRENCIES}). \textbf{Les profils existants n'ont pas cette colonne} : leur relevé reste \textbf{supposé en CHF}, comme avant, et la prévisualisation le dit à chaque dépôt. Pour tout profil dont le fichier porte une colonne Devise --- \textbf{le profil UBS, colonne 4} ---, ouvrez \emph{Administration → Profils bancaires} et réglez-la. Le détail est au manuel utilisateur, \emph{Profils banque} et \emph{Le relevé CSV d'UBS}. Modifier un profil à l'écran garde désormais sa colonne contrepartie, que seule l'API règle et que le formulaire supprimait au premier enregistrement.
+\end{sloppypar}
+
+\textbf{Transactions déjà importées} : la mise à jour ne corrige rien, et réimporter le même fichier ne remplace rien --- le fichier est signalé en doublon, et ses lignes aussi (l'empreinte d'une ligne ignore la devise). Deux cas ont pu écrire une devise fausse : un relevé CSV d'un compte en devise étrangère, enregistré en CHF au montant du fichier ; un paiement CAMT.053 dont un montant d'information (montant d'origine d'un paiement par carte, frais) était en devise étrangère, enregistré « en EUR » au montant en francs. Le remède : \textbf{supprimer l'import} (bouton \emph{Supprimer l'import} du détail de l'import ; manuel utilisateur, \emph{Supprimer un import}), permis tant qu'aucune de ses transactions n'est rapprochée, puis le réimporter. Si l'import a des transactions rapprochées, le bouton est désactivé avec leur nombre --- par l'API, la suppression est refusée (\texttt{409 BANK\_IMPORT\_HAS\_RECONCILED\_TRANSACTIONS}) : annulez d'abord leur rapprochement (manuel utilisateur, \emph{Annuler le rapprochement}), puis supprimez et réimportez. Une transaction CAMT restée « en EUR » n'était proposée ni au rapprochement automatique ni par une règle, mais le rapprochement manuel, l'éclatement et l'acceptation d'une facture l'admettaient : rapprochée ainsi, elle suit la même règle. Un relevé CSV d'un compte en devise, réimporté avec la colonne Devise réglée, est \textbf{refusé} : Kesh ne tient que des comptes en CHF.
+
+\paragraph{Retour à la 0.13.1.}\label{sec:maj-0-13-2-retour}\mbox{}\\
+\begin{sloppypar}
+Aucune migration de la 0.13.2 ne relève la version minimale exigée : le retour à la 0.13.1 reste possible. Mais \textbf{un seul profil qui lit la colonne Devise} fait échouer, sous la 0.13.1, la liste des profils bancaires de \textbf{toute la société} (\texttt{GET /api/v1/bank-profiles}, erreur 500) : l'écran \emph{Profils bancaires} est inutilisable, et l'écran d'import affiche un sélecteur de profil \textbf{vide, sans message} ; les imports par ce profil sont refusés --- rien n'est importé à tort. \textbf{Retirez la colonne Devise de tous les profils avant le retour}, sous la 0.13.2. Oubliée, elle se retire encore \textbf{par l'API} de la 0.13.1 : un \texttt{PUT /api/v1/bank-profiles/\{id\}} complet sans \texttt{columnMapping.currency}, ou un \texttt{DELETE} ; l'identifiant et les réglages du profil, que la 0.13.1 ne rend plus, se lisent dans \textbf{l'export global} de la 0.13.1 (\keshpath{bank\_profiles.csv}, colonnes \texttt{id} et \texttt{column\_mapping\_json}). Le SQL reste le dernier recours. Une sauvegarde d'installation prise sous la 0.13.2 s'importe dans une 0.13.1, avec la même conséquence.
+\end{sloppypar}
+
+\paragraph{Intégrations par l'API : les lots de réconciliation.}\mbox{}\\
+\begin{sloppypar}
+\textbf{Changement de contrat} pour \texttt{POST /api/v1/reconciliation/accept} et \texttt{/reject} : un lot qui contient une transaction disparue, déjà rapprochée ou déjà rejetée n'est plus refusé en entier (\texttt{400 VALIDATION\_ERROR}) ; la réponse est un \texttt{200} à lire proposition par proposition, la transaction refusée figurant dans \texttt{failed[]} avec \texttt{BANK\_TRANSACTION\_NOT\_FOUND}, \texttt{RECONCILIATION\_ALREADY\_RECONCILED} ou \texttt{RECONCILIATION\_ALREADY\_REJECTED}. Un lot de plus de 500 transactions est refusé en \texttt{400}. Une intégration qui traitait ce \texttt{400} doit désormais lire \texttt{failed[]}. Le détail est dans \texttt{docs/api-external.md}. Les autres changements d'API de la version sont additifs : \texttt{columnMapping.currency} des profils bancaires, \texttt{previewFingerprint} de la prévisualisation d'import (facultatif à la création), et la suppression d'un import, fermée aux clés d'API (\S\ref{sec:api-keys}).
+\end{sloppypar}
+
+\paragraph{Sur Synology : les scripts de sauvegarde.}\mbox{}\\
+\keshpath{kesh-dump.sh} et \keshpath{kesh-restore.sh} sont inchangés depuis la 0.13.1 : rien à re-télécharger si vous avez ceux de la 0.13.1. Pour les re-télécharger, prenez-les \textbf{au tag \keshpath{v0.13.2}} (\S\ref{sec:backup-dsm}), la même version que l'image de votre compose.
+
+\subsubsection{Passer à la 0.13.1 : sens des débits CSV et \keshpath{kesh-restore.sh}}\label{sec:maj-0-13-1}
+
+La 0.13.1 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} : on tire l'image et on redémarre (\S\ref{sec:mise-a-jour}). Depuis une \textbf{0.12.x}, appliquez d'abord la section suivante (\S\ref{sec:maj-0-13}) --- compose, \keshpath{.env}, mots de passe MariaDB ---, qui vaut pour la 0.13.1 comme pour la 0.13.0.
+
+\paragraph{Sans retour en arrière : la base migrée refuse la 0.13.0.}\label{sec:maj-0-13-1-sans-retour}\mbox{}\\
+\begin{sloppypar}
+La 0.13.1 relève \texttt{kesh\_version\_min\_required} à \texttt{0.13.1} : une 0.13.0 ignorerait le réglage du sens des débits des profils CSV et inverserait à nouveau, en silence, chaque débit d'un profil réglé « avec un signe moins ». Dès le premier démarrage de la 0.13.1, la base est migrée ; ensuite :
+\end{sloppypar}
+\begin{itemize}
+    \item \textbf{Kesh 0.13.0 ne démarre plus sur cette base} : au journal, \texttt{La base a été migrée par Kesh v0.13.1, le binaire courant v0.13.0 ne peut pas la downgrader sans risque. \ldots}
+    \item \textbf{Une sauvegarde d'installation (\keshpath{.keshbackup}) prise après la mise à jour ne s'importe pas dans une 0.13.0} (\texttt{409 IMPORT\_VERSION\_INCOMPATIBLE}). Une sauvegarde 0.13.0, elle, s'importe dans la 0.13.1.
+\end{itemize}
+\begin{keshwarning}
+\textbf{Sauvegardez la base avant la mise à jour} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}) : c'est le seul retour à la 0.13.0 --- restaurer ce dump, l'image \texttt{gcorbaz/kesh:0.13.0} dans le compose. Une installation \textbf{à neuf}, sur une base vide, n'est pas concernée.
+\end{keshwarning}
+
+\paragraph{Régler le sens des débits des profils CSV.}\mbox{}\\
+\begin{sloppypar}
+Un profil CSV en \emph{colonnes débit/crédit séparées} porte désormais le \textbf{sens des débits} : « débits écrits sans signe (500.00) » --- Kesh les rend négatifs --- ou « débits écrits avec un signe moins (−500.00) » --- Kesh les garde. À la mise à jour, \textbf{tous les profils existants reçoivent « sans signe »}, le comportement d'avant. Pour une banque qui écrit déjà ses débits avec un signe moins --- UBS, notamment ---, ouvrez \emph{Administration → Profils bancaires} et choisissez « Débits écrits avec un signe moins » : sans ce réglage, l'import de ses relevés est \textbf{refusé en entier} (\texttt{BANK\_CSV\_AMOUNT\_SIGN\_MISMATCH}), là où la 0.13.0 transformait chaque dépense en encaissement sans rien dire. Plus généralement, un relevé dont un montant a un signe contraire à sa colonne --- un crédit négatif, une extourne écrite ainsi --- est désormais refusé. Les profils en colonne unique ne changent pas. Le détail est au manuel utilisateur, \emph{Profils banque} et \emph{Le relevé CSV d'UBS}.
+\end{sloppypar}
+
+\textbf{Transactions déjà importées} : un relevé importé avant la mise à jour avec un profil débit/crédit dont la banque écrit ses débits avec un signe moins porte ses dépenses en positif, comme des encaissements. La mise à jour ne les corrige pas : vérifiez le signe de ces transactions avant de les rapprocher. Depuis la v0.13.2, un tel import dont aucune transaction n'est rapprochée se supprime et se réimporte une fois le profil réglé (manuel utilisateur, section \emph{Supprimer un import}).
+
+\paragraph{Sur Synology : re-télécharger \keshpath{kesh-restore.sh}.}\mbox{}\\
+\begin{sloppypar}
+La garde de \keshpath{kesh-restore.sh} échoue désormais fermée : elle refuse de recharger la base tant qu'un conteneur du service \texttt{SAUVEGARDE\_SERVICE} (nouveau réglage, \texttt{kesh-api} par défaut) ou un conteneur d'image \texttt{gcorbaz/kesh} est actif, et refuse aussi quand elle ne trouve \textbf{aucun} conteneur de ce service. Re-téléchargez le script \textbf{au tag \keshpath{v0.13.1}} (\S\ref{sec:backup-dsm}) ; posez \texttt{SAUVEGARDE\_SERVICE} si le service de Kesh ne s'appelle pas \texttt{kesh-api} dans votre compose, et \texttt{SAUVEGARDE\_RESEAU} si \texttt{kesh-api} n'est pas sur le réseau \texttt{frontend} ; si le conteneur de Kesh a été supprimé (\keshcommand{docker compose down}), recréez-le sans le démarrer, \keshcommand{docker compose up --no-start kesh-api}, avant un rechargement. \keshpath{kesh-dump.sh} est inchangé.
+\end{sloppypar}
+
+\subsubsection{Passer à la 0.13.0 : le compose et le fichier \texttt{.env}}\label{sec:maj-0-13}
+
+\paragraph{Sans retour en arrière : la base migrée refuse les versions 0.12.x.}\label{sec:maj-0-13-sans-retour}\mbox{}\\
+\begin{sloppypar}
+La 0.13.0 relève la version minimale de Kesh qu'exige la base (\texttt{kesh\_version\_min\_required}, table \texttt{\_kesh\_version}) à \texttt{0.13.0} : les versions antérieures ignorent le lettrage et pourraient, par exemple, annuler une pièce dont l'écriture est lettrée sans dissoudre son groupe. Dès le premier démarrage de la 0.13.0, la migration de la base est faite, et elle a deux conséquences :
+\end{sloppypar}
+\begin{itemize}
+    \item \textbf{Kesh 0.12.x ne démarre plus sur cette base.} Remettre l'image \texttt{gcorbaz/kesh:0.12.1} fait arrêter Kesh au démarrage, avant toute migration, avec au journal (\keshcommand{docker compose logs kesh-api}) : \texttt{FATAL : La base a été migrée par Kesh v0.13.0, le binaire courant v0.12.1 ne peut pas la downgrader sans risque. Restaurer un backup antérieur à Kesh v0.13.0, ou mettre à jour le binaire vers au moins v0.13.0.}
+    \item \textbf{Une sauvegarde d'installation (\keshpath{.keshbackup}) prise après la mise à jour ne s'importe pas dans une 0.12.x} : son manifeste porte la même exigence, et l'import est refusé avant d'avoir rien effacé (\texttt{409 IMPORT\_VERSION\_INCOMPATIBLE}, « Ce backup requiert une version de Kesh plus récente (0.13.0) que celle installée (0.12.1). Mettez à jour Kesh avant de réimporter. »).
+\end{itemize}
+\begin{keshwarning}
+\textbf{Le seul retour en arrière est la restauration de la sauvegarde de la base prise \emph{avant} la mise à jour} (étape 1 de la procédure, \S\ref{sec:mise-a-jour}) --- dump par le script de sauvegarde (\S\ref{sec:script-sauvegarde}) ou copie du volume \texttt{<projet>\_kesh-mariadb-data}, ou, sur Synology, dump par \keshpath{kesh-dump.sh} (\S\ref{sec:backup-dsm}) --- avec l'image 0.12.1 : dans le compose de la 0.13.0, remplacez \texttt{image: gcorbaz/kesh:latest} par \texttt{image: gcorbaz/kesh:0.12.1} (gardez ce compose plutôt que celui de la 0.12.1, qui rouvrirait le port 3306 de MariaDB et, pour \keshpath{docker-compose.yml}, n'a pas de ligne \texttt{image:} pour Kesh), puis \keshcommand{docker compose up -d}. La sauvegarde rend la base telle qu'elle était, exigence de version comprise. \textbf{Prenez-la donc} : sans elle, il n'y a pas de retour à la 0.12.x. Une installation \textbf{à neuf}, sur une base vide, n'est pas concernée.
+\end{keshwarning}
+
+Jusqu'à la 0.12, les compose fournis ne transmettaient pas à Kesh seize variables que \keshpath{.env} proposait de régler (e-mails, mot de passe oublié, sortie de la démonstration, langue, plafonds…) : les modifier restait sans effet, sans aucun message. Le défaut est dans le \textbf{fichier compose que vous détenez} : la nouvelle image seule ne corrige rien, et le compose de la 0.13.0 s'emploie avec l'image 0.13.0.
+
+\begin{keshwarning}
+\textbf{Relisez votre \keshpath{.env} avant de mettre à jour : des lignes jusqu'ici sans effet le deviennent.}
+
+\textbf{Refus de Compose} (\keshpath{docker-compose.yml}), \textbf{avant} Kesh : sans \texttt{MARIADB\_ROOT\_PASSWORD} ou \texttt{MARIADB\_PASSWORD} dans \keshpath{.env}, ou vide, la commande s'arrête \textbf{au terminal} en nommant la variable (\texttt{required variable … is missing a value}) et aucun conteneur ne démarre --- voir le paragraphe \emph{MariaDB} ci-dessous.
+
+\textbf{Refus de démarrer} --- le message nomme la variable (\keshcommand{docker compose logs kesh-api}) :
+\begin{itemize}
+    \item \texttt{KESH\_SMTP\_TLS} ou \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD} d'une valeur autre que \texttt{true}/\texttt{false}/\texttt{1}/\texttt{0} (espaces de tête et de fin ignorés), sur les deux compose --- même sans le mot de passe oublié pour \texttt{KESH\_SMTP\_TLS} ;
+    \item \texttt{KESH\_COOKIE\_SECURE} d'une valeur autre que \texttt{true}/\texttt{false}/\texttt{1}/\texttt{0} (espaces de tête et de fin ignorés), sur \keshpath{docker-compose.prod.yml}, où il était ignoré ;
+    \item \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true} avec l'une des cinq \texttt{KESH\_SMTP\_HOST}/\texttt{\_USER}/\texttt{\_PASSWORD}/\texttt{\_FROM}, \texttt{KESH\_PUBLIC\_BASE\_URL} absente, un \texttt{KESH\_SMTP\_FROM} mal formé (« Nom <email> ») ou un \texttt{KESH\_SMTP\_HOST} au format \texttt{hôte:port} ;
+    \item \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true} avec une configuration SMTP complète dont le mailer ne se construit pas (adresse \texttt{KESH\_SMTP\_FROM} refusée, échec de l'initialisation STARTTLS) : « le build du mailer SMTP a échoué … abandon » (sans le mot de passe oublié, le même échec rend seulement l'envoi de factures indisponible) ;
+    \item \texttt{KESH\_JWT\_SECRET} resté au placeholder du gabarit ou à une valeur entre chevrons ; \texttt{KESH\_ADMIN\_PASSWORD} décommenté sans remplacer le sien, ou recopié d'un exemple de ce manuel (\texttt{<mot de passe fort, …>}, \texttt{<nouveau-mdp-12+>}) ;
+    \item \texttt{MARIADB\_PASSWORD} changé dans \keshpath{.env} sans \texttt{ALTER USER} : « Base de données indisponible … 1045 … », suivi d'un indice (\S\ref{sec:mariadb-mdp}).
+\end{itemize}
+
+\textbf{Effets sans refus} : \texttt{KESH\_PRODUCTION\_RESET} posé lors d'une ancienne démonstration réautorise, \textbf{sur une installation restée en démonstration}, la réinitialisation, qui vide toutes les données de la société ; les quatre \texttt{KESH\_SMTP\_HOST}/\texttt{\_USER}/\texttt{\_PASSWORD}/\texttt{\_FROM} posées « pour plus tard » activent l'envoi de factures par e-mail, et avec \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true} (et \texttt{KESH\_PUBLIC\_BASE\_URL}) la réinitialisation du mot de passe par e-mail --- quiconque connaît l'adresse d'un utilisateur peut alors demander un lien ; \texttt{KESH\_COOKIE\_SECURE=false} sur \keshpath{docker-compose.prod.yml} émet des cookies sans \texttt{Secure} ; \texttt{KESH\_ADMIN\_BACKUP\_DIR} (un chemin non monté fait écrire dans le conteneur ; sans cette ligne, la sauvegarde pré-import va désormais, avec le compose de la 0.13.0, dans \keshpath{./backup} --- avec un compose gardé sans ce montage, dans \texttt{/data/backup} du conteneur, éphémère comme avant) ; \texttt{KESH\_LANG} ; \texttt{KESH\_PASSWORD\_MIN\_LENGTH} sur \keshpath{docker-compose.yml} s'applique côté serveur, alors que trois écrans gardent 12 en dur : au-dessous de 12, les écrans refusent quand même ; au-dessus, l'écran accepte et le serveur refuse ; une ligne \texttt{KESH\_LOG\_FILE\_PATH=} \textbf{vide} désactive désormais le journal fichier ; et plus généralement toute ligne décommentée de ces seize variables.
+
+\textbf{Un \keshpath{.env} copié du gabarit sans modification} ne change pas de comportement --- les seules lignes actives du gabarit parmi ces variables valent leur défaut (\texttt{KESH\_LANG=fr}, \texttt{KESH\_PASSWORD\_MIN\_LENGTH=12}, \texttt{KESH\_BANK\_IMPORT\_MAX\_MB=10}, \texttt{KESH\_COOKIE\_SECURE=true}) --- \textbf{sauf} le secret JWT laissé au placeholder, désormais refusé, \textbf{et} les mots de passe MariaDB avec \keshpath{docker-compose.yml} : copié du gabarit \textbf{0.13.0}, où ils sont commentés et sans valeur, il fait refuser Compose ; copié d'un gabarit \textbf{antérieur}, qui posait \texttt{kesh\_dev}, il fait émettre à Kesh l'avertissement « mot de passe publié ». Un \texttt{KESH\_ADMIN\_PASSWORD} absent ou vide ne change rien avec \keshpath{docker-compose.prod.yml}, et cesse de faire refuser le démarrage avec \keshpath{docker-compose.yml}.
+\end{keshwarning}
+
+\textbf{Voie recommandée : re-télécharger le compose} --- \keshpath{docker-compose.yml}, ou, sur Synology, \keshpath{docker-compose.prod.yml} enregistré sous \keshpath{docker-compose.yml} (\S\ref{sec:synology}) --- \textbf{et y reporter vos seules adaptations locales} (port \texttt{8080:80}, réseau, chemins des montages). Un montage modifié à la main et non reporté revient à \keshpath{./documents} (ou \keshpath{./inbox}, \keshpath{./log}) : justificatifs et PDF paraissent alors disparus --- ils sont toujours dans l'ancien dossier. Les commandes s'exécutent depuis le répertoire du compose (\keshpath{/volume1/docker/kesh} sur Synology) ; avec un autre nom de fichier, ajoutez \keshcommand{-f <son fichier>} à chaque commande \keshcommand{docker compose}. Puis \keshcommand{docker compose pull} \textbf{avant} \keshcommand{docker compose up -d}. Le compose de la 0.13.0 monte en outre \keshpath{./backup} (sauvegarde de sécurité pré-import, \S\ref{sec:backup-ui-keshbackup}) : le re-télécharger suffit pour ce montage.
+
+\paragraph{MariaDB (\keshpath{docker-compose.yml}) : port fermé, mots de passe obligatoires.}\mbox{}\\
+\begin{sloppypar}
+Le compose 0.13.0 ne publie plus le port 3306 de MariaDB --- le re-télécharger suffit à le fermer ; un outil de l'hôte qui s'y connectait passe désormais par \keshcommand{docker compose exec mariadb …} --- et n'a plus de mots de passe MariaDB par défaut. Avec un \keshpath{.env} sans \texttt{MARIADB\_ROOT\_PASSWORD} ou sans \texttt{MARIADB\_PASSWORD}, \textbf{Compose refuse} \keshcommand{config}, \keshcommand{pull} et \keshcommand{up} en nommant la variable, au terminal ; \keshcommand{ps}, \keshcommand{logs}, \keshcommand{exec} et \keshcommand{stop} restent utilisables (mesuré avec Docker Compose 2.40), de quoi diagnostiquer et arrêter. Écrivez alors dans \keshpath{.env} \textbf{la valeur avec laquelle la base a été créée, jamais une neuve} : si vous n'en aviez jamais posé, ce sont les anciennes valeurs par défaut, \texttt{MARIADB\_ROOT\_PASSWORD=kesh\_dev\_root} et \texttt{MARIADB\_PASSWORD=kesh\_dev}. Une valeur neuve ne change pas le mot de passe enregistré : pour \texttt{MARIADB\_PASSWORD}, Kesh échoue à se connecter (erreur 1045, avec un indice) ; pour \texttt{MARIADB\_ROOT\_PASSWORD}, \textbf{rien ne le signale}, mais la sauvegarde nocturne échoue. Démarrez, puis \textbf{changez ces mots de passe} par la procédure du \S\ref{sec:mariadb-mdp} : publiés dans le dépôt Kesh, ils ne protègent rien --- Kesh avertit au démarrage tant que celui de \texttt{DATABASE\_URL} vaut \texttt{kesh\_dev} ou une valeur gabarit \texttt{<…>}. Terminez par le \textbf{contrôle de fin de mise à jour} ci-dessous.
+\end{sloppypar}
+
+\begin{sloppypar}
+\textbf{Vérifier les placeholders} (Kesh 0.13.0 refuse de démarrer si \texttt{KESH\_JWT\_SECRET} ou \texttt{KESH\_ADMIN\_PASSWORD} est resté au placeholder \texttt{<GENERATE\_ME: …>} du gabarit ou à une valeur entre chevrons \texttt{<…>}). Le contrôle se demande à Compose lui-même, le compose final en place --- Compose lit \keshpath{.env} à sa façon (\texttt{export}, espaces autour de \texttt{=}, guillemets, fins de ligne Windows), qu'aucun \texttt{grep} sur \keshpath{.env} n'imite sûrement. Les deux mots de passe MariaDB posés (paragraphe précédent), demandez d'abord à Compose s'il lit le fichier, puis cherchez les placeholders :
+\end{sloppypar}
+
+\begin{lstlisting}[language=bash]
+sudo docker compose config -q && echo 'compose lisible'
+sudo docker compose config \
+  | grep -iE 'KESH_(JWT_SECRET|ADMIN_PASSWORD): .? *(<|.*generate_me)'
+\end{lstlisting}
+
+\begin{sloppypar}
+La première commande \textbf{doit} afficher \texttt{compose lisible} : si Compose refuse le fichier, la seconde ne reçoit rien et reste muette --- muette comme un succès. La seconde doit rester \textbf{muette}. Dans le cas qu'elle détecte, elle affiche la ligne trouvée --- un placeholder, non un secret. Elle est un sur-ensemble du refus de Kesh (une valeur qui commence par \texttt{<} sans finir par \texttt{>} y apparaît aussi, que Kesh accepte). Si elle montre \texttt{KESH\_JWT\_SECRET} : générez le secret (\keshcommand{openssl rand -hex 32}) \textbf{avant} le \keshcommand{up -d} --- les sessions ouvertes sont alors perdues, chacun se reconnecte. Si elle montre \texttt{KESH\_ADMIN\_PASSWORD} : choisissez un vrai mot de passe ($\geq$ 12 caractères) ou recommentez la ligne (onboarding \keshpath{/setup} sur une base vide, sans effet sur une base qui a déjà un administrateur). Faute de quoi Kesh refuse de démarrer. Ce contrôle ne voit pas les mots de passe MariaDB : relisez à l'éditeur les lignes \texttt{MARIADB\_ROOT\_PASSWORD} et \texttt{MARIADB\_PASSWORD} de \keshpath{.env} --- pour un root resté au gabarit \texttt{<…>}, c'est le seul signal. \textbf{Contrairement aux deux variables précédentes, ne remplacez pas ces chevrons dans \keshpath{.env}} : la base a été créée avec cette chaîne et la garde ; changez le mot de passe par le \S\ref{sec:mariadb-mdp} (\texttt{ALTER USER} d'abord, \keshpath{.env} ensuite).
+\end{sloppypar}
+
+\paragraph{Pour qui garde son fichier compose.}\mbox{}\\
+Cinq gestes pour \keshpath{docker-compose.yml}, trois pour \keshpath{docker-compose.prod.yml}. Les deux premiers, dans les deux fichiers, sous \texttt{environment:} du service \texttt{kesh-api} ; le dernier, dans les deux fichiers aussi, sous ses \texttt{volumes:} :
+\begin{enumerate}
+    \item \textbf{ajouter} les lignes \textbf{nouvelles}, et elles seules --- pour \keshpath{docker-compose.yml} :
+\begin{lstlisting}[language=bash]
+      KESH_LANG: ${KESH_LANG:-}
+      KESH_PASSWORD_MIN_LENGTH: ${KESH_PASSWORD_MIN_LENGTH:-}
+      KESH_BANK_IMPORT_MAX_MB: ${KESH_BANK_IMPORT_MAX_MB:-}
+      KESH_SMTP_HOST: ${KESH_SMTP_HOST:-}
+      KESH_SMTP_PORT: ${KESH_SMTP_PORT:-}
+      KESH_SMTP_USER: ${KESH_SMTP_USER:-}
+      KESH_SMTP_PASSWORD: ${KESH_SMTP_PASSWORD:-}
+      KESH_SMTP_FROM: ${KESH_SMTP_FROM:-}
+      KESH_SMTP_TLS: ${KESH_SMTP_TLS:-}
+      KESH_PUBLIC_BASE_URL: ${KESH_PUBLIC_BASE_URL:-}
+      KESH_FEATURE_FORGOT_PASSWORD: ${KESH_FEATURE_FORGOT_PASSWORD:-}
+      KESH_PRODUCTION_RESET: ${KESH_PRODUCTION_RESET:-}
+      KESH_ADMIN_BACKUP_DIR: ${KESH_ADMIN_BACKUP_DIR:-}
+      KESH_ADMIN_EXPORT_INMEM_MB: ${KESH_ADMIN_EXPORT_INMEM_MB:-}
+      KESH_ADMIN_IMPORT_MAX_MB: ${KESH_ADMIN_IMPORT_MAX_MB:-}
+\end{lstlisting}
+    pour \keshpath{docker-compose.prod.yml} :
+\begin{lstlisting}[language=bash]
+      KESH_COOKIE_SECURE: ${KESH_COOKIE_SECURE:-}
+      KESH_SMTP_HOST: ${KESH_SMTP_HOST:-}
+      KESH_SMTP_PORT: ${KESH_SMTP_PORT:-}
+      KESH_SMTP_USER: ${KESH_SMTP_USER:-}
+      KESH_SMTP_PASSWORD: ${KESH_SMTP_PASSWORD:-}
+      KESH_SMTP_FROM: ${KESH_SMTP_FROM:-}
+      KESH_SMTP_TLS: ${KESH_SMTP_TLS:-}
+      KESH_PUBLIC_BASE_URL: ${KESH_PUBLIC_BASE_URL:-}
+      KESH_FEATURE_FORGOT_PASSWORD: ${KESH_FEATURE_FORGOT_PASSWORD:-}
+      KESH_PRODUCTION_RESET: ${KESH_PRODUCTION_RESET:-}
+      KESH_ADMIN_BACKUP_DIR: ${KESH_ADMIN_BACKUP_DIR:-}
+      KESH_ADMIN_EXPORT_INMEM_MB: ${KESH_ADMIN_EXPORT_INMEM_MB:-}
+      KESH_ADMIN_IMPORT_MAX_MB: ${KESH_ADMIN_IMPORT_MAX_MB:-}
+\end{lstlisting}
+    \item \textbf{remplacer} les lignes \textbf{existantes} qui changent de forme, dans les deux compose --- ligne remplacée, jamais dupliquée :
+\begin{lstlisting}[language=bash]
+      KESH_ADMIN_PASSWORD: ${KESH_ADMIN_PASSWORD:-}
+      KESH_LOG_FILE_PATH: ${KESH_LOG_FILE_PATH-/var/log/kesh/kesh.log}
+\end{lstlisting}
+    \item \begin{sloppypar}\keshpath{docker-compose.yml} seulement, service \texttt{mariadb} : \textbf{retirer} la clé \texttt{ports:} et sa ligne \texttt{- "3306:3306"} ;\end{sloppypar}
+    \item \begin{sloppypar}\keshpath{docker-compose.yml} seulement : \textbf{remplacer} les fragments \texttt{:-kesh\_dev\_root} et \texttt{:-kesh\_dev} --- trois occurrences : \texttt{MARIADB\_ROOT\_PASSWORD} et \texttt{MARIADB\_PASSWORD} du service \texttt{mariadb}, \texttt{DATABASE\_URL} de \texttt{kesh-api} --- par \texttt{:?} suivi d'un message, par exemple :\end{sloppypar}
+\begin{lstlisting}[language=bash]
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?à poser dans .env}
+\end{lstlisting}
+    Exemple abrégé : le message du compose re-téléchargé ajoute « installation existante, reprendre la valeur avec laquelle la base a été créée, jamais une neuve », que Compose affiche au refus. Le plus sûr est de recopier ces trois lignes, message compris, depuis le compose re-téléchargé.
+    \item \textbf{ajouter} sous \texttt{volumes:} du service \texttt{kesh-api}, dans les deux compose, le montage de la sauvegarde de sécurité pré-import --- sans lui, elle reste dans le conteneur et disparaît à sa recréation :
+\begin{lstlisting}[language=bash]
+      - ./backup:/data/backup
+\end{lstlisting}
+\end{enumerate}
+\begin{sloppypar}
+Puis \keshcommand{docker compose config -q} (qui refuse une clé en double, et l'absence des deux mots de passe MariaDB), vérifier que \keshcommand{docker compose config} montre \texttt{KESH\_SMTP\_HOST} et \texttt{KESH\_PRODUCTION\_RESET}, et \textbf{aucune} entrée \texttt{ports} sous le service \texttt{mariadb} (Compose l'écrirait sous sa forme développée, \texttt{published: "3306"}), que la commande ci-dessous affiche \texttt{1} --- elle compte la \textbf{cible} du montage, pas la variable, qu'un \keshpath{.env} peut poser sans montage ---, et \keshcommand{docker compose up -d}.
+\end{sloppypar}
+\begin{lstlisting}[language=bash]
+sudo docker compose config | grep -c 'target: /data/backup'
+\end{lstlisting}
+
+\paragraph{Contrôle de fin de mise à jour (MariaDB, \keshpath{docker-compose.yml}).}\mbox{}\\
+Il se fait \textbf{sur la base}, pas sur \keshpath{.env} : un \keshcommand{grep} sur \keshcommand{docker compose config} ne lit que \keshpath{.env}, et resterait muet alors que la base garde l'ancien mot de passe. Une fois les mots de passe changés (\S\ref{sec:mariadb-mdp}) et \keshcommand{docker compose up -d} passé :
+
+\begin{lstlisting}[language=bash]
+# Anciens mots de passe publiés : chaque commande doit être REFUSÉE (1045)
+sudo docker compose exec -T mariadb mariadb -uroot -pkesh_dev_root \
+    -e 'SELECT CURRENT_USER()'
+sudo docker compose exec -T mariadb mariadb --protocol=TCP \
+    -h 127.0.0.1 -uroot -pkesh_dev_root -e 'SELECT CURRENT_USER()'
+sudo docker compose exec -T mariadb mariadb --protocol=TCP \
+    -h 127.0.0.1 -ukesh -pkesh_dev -e 'SELECT CURRENT_USER()'
+# Mots de passe de .env, lus dans le conteneur : chaque commande RÉUSSIT
+sudo docker compose exec -T mariadb sh -c 'mariadb -uroot \
+    -p"$MARIADB_ROOT_PASSWORD" -e "SELECT CURRENT_USER()"'
+sudo docker compose exec -T mariadb sh -c 'mariadb --protocol=TCP \
+    -h 127.0.0.1 -uroot -p"$MARIADB_ROOT_PASSWORD" \
+    -e "SELECT CURRENT_USER()"'
+sudo docker compose exec -T mariadb sh -c 'mariadb --protocol=TCP \
+    -h 127.0.0.1 -ukesh -p"$MARIADB_PASSWORD" -e "SELECT CURRENT_USER()"'
+\end{lstlisting}
+
+\begin{sloppypar}
+Les trois premières doivent échouer (\texttt{ERROR 1045}), les trois dernières afficher le compte qui a répondu. Sans \texttt{-{}-protocol=TCP}, la connexion passe par le socket et atteint le compte \texttt{root@localhost} ; en TCP vers \texttt{127.0.0.1}, le compte \texttt{root@\%} (le serveur ne résout pas les noms) --- MariaDB exige le mot de passe dans les deux cas (mesuré, MariaDB 10.11). D'où les deux contrôles de root. Puis \textbf{lancez une fois à la main le script de sauvegarde} (\S\ref{sec:script-sauvegarde}) : c'est le seul moyen de voir qu'un mot de passe root changé dans \keshpath{.env} sans \texttt{ALTER USER} le fait échouer.
+\end{sloppypar}
+
+\subsubsection{Changer un mot de passe MariaDB}\label{sec:mariadb-mdp}
+
+\begin{sloppypar}
+Avec \keshpath{docker-compose.yml}. MariaDB ne relit pas \texttt{MARIADB\_ROOT\_PASSWORD} ni \texttt{MARIADB\_PASSWORD} après la création de la base : on change le mot de passe \textbf{dans la base} d'abord (\texttt{ALTER USER}), \textbf{puis} dans \keshpath{.env}, \textbf{puis} on recrée les conteneurs. L'ordre inverse produit un refus 1045 de Kesh, ou une sauvegarde en échec pour root. Lister d'abord les comptes :
+\end{sloppypar}
+
+\begin{lstlisting}[language=bash]
+cd /opt/kesh                         # répertoire du compose
+sudo docker compose exec -T mariadb sh -c \
+    'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" \
+       -e "SELECT user, host FROM mysql.user"'
+\end{lstlisting}
+
+L'image MariaDB crée deux comptes \texttt{root} (\texttt{root@localhost} et \texttt{root@\%}) et le compte applicatif, \texttt{kesh@\%} par défaut --- son nom est celui de \texttt{MARIADB\_USER}, que la recette lit dans le conteneur ; il faut une ligne \texttt{ALTER USER} par compte \texttt{root} listé. Puis :
+
+\begin{lstlisting}[language=bash]
+cd /opt/kesh
+( set -e                             # s'arrête à la première erreur
+  COMPTE=$(sudo docker compose exec -T mariadb printenv MARIADB_USER)
+  NEW_ROOT=$(openssl rand -hex 32)   # jamais tapés : absents de
+  NEW_KESH=$(openssl rand -hex 32)   # l'historique du shell
+  # Affichés AVANT d'être appliqués : recopiez-les dans .env, à
+  # l'éditeur, sans enregistrer encore
+  echo "MARIADB_ROOT_PASSWORD=$NEW_ROOT"
+  echo "MARIADB_PASSWORD=$NEW_KESH"
+  read -r -p 'Recopiés ? Entrée pour appliquer, Ctrl-C pour renoncer '
+  sudo docker compose stop kesh-api
+  sudo docker compose exec -T mariadb \
+      sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"' <<SQL
+ALTER USER '$COMPTE'@'%' IDENTIFIED BY '$NEW_KESH';
+ALTER USER IF EXISTS 'root'@'localhost' IDENTIFIED BY '$NEW_ROOT';
+ALTER USER IF EXISTS 'root'@'%' IDENTIFIED BY '$NEW_ROOT';
+SQL
+  echo 'CHANGÉS DANS LA BASE : enregistrez .env'
+)
+\end{lstlisting}
+
+\noindent Puis, \textbf{seulement} après \texttt{CHANGÉS DANS LA BASE} et \keshpath{.env} enregistré (commande à part : collée avec le bloc précédent, elle partirait avant) :
+
+\begin{lstlisting}[language=bash]
+sudo docker compose up -d
+\end{lstlisting}
+
+\begin{sloppypar}
+Kesh est arrêté d'abord : entre l'\texttt{ALTER USER} et le \keshcommand{up -d}, ses connexions neuves échoueraient. Les nouveaux mots de passe ne figurent ni dans l'historique du shell (engendrés dans une variable) ni dans la liste des processus de l'hôte (transmis à \texttt{mariadb} par l'entrée standard, jamais en argument) ; les \keshcommand{echo} les affichent \textbf{avant} l'\texttt{ALTER USER}, pour que vous les recopiiez dans \keshpath{.env} --- pas par \keshcommand{sed -i}, qui les mettrait en argument : une session coupée après le changement ne les emporte pas. Les parenthèses et \keshcommand{set -e} arrêtent la recette à la première erreur sans fermer votre terminal ; \texttt{mariadb} s'arrête de même à la première instruction refusée, et le compte applicatif --- seule ligne sans \texttt{IF EXISTS} --- passe en premier : s'il est refusé, rien n'a changé. Sans la ligne \texttt{CHANGÉS DANS LA BASE}, n'enregistrez pas \keshpath{.env} ; lisez l'erreur, puis \keshcommand{sudo docker compose start kesh-api}. La connexion utilise encore l'\textbf{ancien} mot de passe root, lu dans l'environnement du conteneur : celui-ci ne prend les nouvelles valeurs qu'au \keshcommand{up -d}, qui recrée le conteneur \texttt{mariadb} (le volume, donc la base, est conservé ; un \keshcommand{up -d kesh-api} le recrée aussi). Pour ne changer que l'un des deux, retirez pour l'autre sa génération (\texttt{NEW\_…}), son \keshcommand{echo} et ses lignes \texttt{ALTER USER}, et laissez sa ligne de \keshpath{.env} intacte. Terminez par le contrôle de fin de mise à jour (\S\ref{sec:maj-0-13}) et un lancement à la main du script de sauvegarde.
+\end{sloppypar}
+
+
+Vérification fonctionnelle : \keshcommand{curl http://127.0.0.1/health} montre \texttt{"smtpConfigured":true} si le SMTP est posé.
+
+\subsection{Mise à jour majeure (changement de version X)}
+
+Une mise à jour majeure (par exemple v0.1 → v1.0) peut comporter des breaking changes. Procédure recommandée :
+
+\begin{enumerate}
+    \item Lire intégralement le changelog et les notes de migration.
+    \item Provisionner une instance de test en parallèle de la production.
+    \item Restaurer une copie récente de la base de production sur l'instance de test.
+    \item Faire la mise à jour sur l'instance de test.
+    \item Valider toutes les fonctionnalités critiques sur l'instance de test.
+    \item Sauvegarder la production, puis appliquer la mise à jour.
+    \item Surveiller les logs pendant 24--48h post-update.
+\end{enumerate}
+
+\subsection{Revenir à la version précédente}\label{sec:revenir-version-precedente}
+
+Si une mise à jour échoue ou révèle un bug bloquant :
+
+\begin{lstlisting}[language=bash]
+# 1. Arreter le service
+docker compose stop kesh-api
+
+# 2. Restaurer la version precedente de l'image
+docker compose down
+# Editer docker-compose.yml : image: gcorbaz/kesh:0.1.0  (ancien tag)
+docker compose up -d
+
+# 3. Si les migrations DB ont ete appliquees et sont irreversibles, restaurer
+# la sauvegarde DB d'avant la mise a jour (cf. section Restauration).
+\end{lstlisting}
+
+\paragraph{Avec la sauvegarde avant mise à jour (depuis la 0.17.4).} Quand la version neuve a migré la base, la version de départ \textbf{ne démarre plus} sur elle. Le fichier que Kesh a écrit avant de migrer (\S\ref{sec:sauvegarde-avant-maj}) la rend, dans cet ordre :
+\begin{enumerate}
+    \item \textbf{Où il est} : dans \keshpath{backup/pre-upgrade/} du répertoire du compose (\keshpath{/volume1/docker/kesh/backup/pre-upgrade} sur Synology), au nom \keshcommand{kesh-pre-upgrade-…-<de>-to-<vers>.keshbackup}, qui porte les deux versions. Il est en \texttt{0600}, propriétaire \texttt{root} : récupérez-le en SSH, \keshcommand{sudo cp} vers un dossier partagé puis \keshcommand{sudo chown}, comme la sauvegarde pré-import (\S\ref{sec:backup-ui-keshbackup}, \emph{La sauvegarde de sécurité pré-import}).
+    \item \textbf{Lequel} : le plus ancien fichier écrit depuis le dernier démarrage réussi de la version de départ ; les fichiers ne sont jamais supprimés.
+    \item \textbf{Faites d'abord un vidage de sécurité de la base actuelle} --- par le script de sauvegarde (\S\ref{sec:script-sauvegarde}), ou par \keshpath{kesh-dump.sh} sur Synology (\S\ref{sec:backup-dsm}) ---, et ne le supprimez qu'une fois la restauration vérifiée.
+    \item \textbf{Restaurez} le fichier dans une \textbf{installation neuve} de la version de départ --- l'image \texttt{<de>} du nom, épinglée (\texttt{image: gcorbaz/kesh:<de>}) ---, sur une base vide, par la procédure \emph{Restaurer sur une nouvelle machine} (\S\ref{sec:restauration-machine-neuve}) ; hors Docker, la base vide se prépare par l'\emph{Initialisation manuelle de la base} (\S\ref{sec:init-db-manuelle}). Ces procédures décrivent une machine neuve : leur application \textbf{sur la machine même} n'est pas éprouvée --- vidage de sécurité d'abord, fichier \keshpath{pre-upgrade/} conservé. \textbf{Procédure non éprouvée sur Synology} (la base y est distincte du compose).
+\end{enumerate}
+Ce que le retour perd : la saisie faite depuis la mise à jour ; les réglages hors fichier (ceux de l'installation, comme la sauvegarde automatique ou la durée d'inactivité) reviennent aux défauts de l'installation neuve.
+
+Revenir à l'image précédente \textbf{ne défait pas} la réparation de l'installation faite au premier démarrage (\S\ref{sec:reparation-installation}) : les clés révoquées restent révoquées --- aucune ne se réactive ---, et les sociétés provisoires supprimées ne reviennent pas ; seule la restauration de la sauvegarde d'avant la mise à jour les rend. La réparation n'impose elle-même aucune version minimale ; le retour à la version précédente n'est possible que si \textbf{aucune autre} migration de la release ne relève la version minimale exigée --- vérifiez-le au CHANGELOG. Cette condition ne suffit pas toujours : une release qui ajoute une migration ferme le retour sans restauration, qu'elle relève ou non la version minimale, car la version précédente refuse de démarrer sur une base qui porte une migration qu'elle ne connaît pas --- c'est le cas de la 0.13.3 (\S\ref{sec:maj-0-13-3-retour}). Pour la 0.13.2, le retour exige en plus que les profils CSV ne lisent plus la colonne Devise (\S\ref{sec:maj-0-13-2}).
+

@@ -1,0 +1,644 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Rapports comptables}
+
+\paragraph{Choisir la période.} Le bilan, le compte de résultat, la balance, les journaux, la TVA et les deux
+rapports par compte analytique se règlent par le même bandeau~: le menu \emph{Exercice}, puis \emph{Du} et
+\emph{Au}. Le menu montre l'exercice seul, en gras~: ses années («~2025~», ou «~2025/2026~» pour un exercice
+décalé) si son nom est celui que Kesh lui a donné, sinon le nom que vous lui avez donné~; deux exercices qui
+s'écriraient de même reçoivent leurs bornes («~2025 (01.03--30.06)~»). Les dates sont toujours remplies~:
+choisir un exercice met \emph{Du} et \emph{Au} à ses bornes. Vous pouvez ensuite les changer à la main~: si
+elles restent dans le même exercice, le menu le montre toujours, et le lien \emph{Exercice entier} remet ses
+bornes~; si elles tombent dans deux exercices, le menu affiche \emph{Plusieurs}, et si l'une d'elles est hors de
+tout exercice, \emph{Hors exercice}. Le bilan, le compte de résultat, la balance, les journaux, la TVA et les
+rapports par compte analytique en mode \emph{Exercice} ne portent que sur \textbf{un seul exercice}~: avec
+\emph{Plusieurs} ou \emph{Hors exercice}, rien n'est chargé, le rapport affiché est retiré de l'écran et un
+message le dit~; revenir à deux dates du même exercice le recharge. Une date de début postérieure à la date de
+fin est signalée sous les dates, et rien n'est chargé. Le \textbf{grand livre} a le même bandeau, l'exercice
+n'y étant qu'un raccourci pour la période~: il franchit la borne, si bien que \emph{Plusieurs} et \emph{Hors
+exercice} n'y empêchent rien (\S\ref{sec:grand-livre}).
+
+Le rapport \textbf{se charge seul}, sans bouton~: à l'ouverture de la page et à l'arrivée sur un onglet, au choix
+d'un exercice, quand vous quittez les dates (passer de \emph{Du} à \emph{Au} ne compte pas), ou par la touche
+Entrée dans une date. Pendant le premier chargement, «~Chargement…~» s'affiche~; pendant un rechargement, le
+rapport précédent reste à l'écran, grisé, jusqu'à la réponse. Une période sans écriture le dit~: «~Aucune
+écriture sur cette période.~» Si vous changez de nouveau la période avant la réponse, seule la dernière demande
+s'affiche. Seuls le \textbf{grand livre de tous les comptes} et les deux \textbf{rapports par compte
+analytique} gardent un bouton \emph{Générer}~; la balance âgée, arrêtée à ce jour, se charge à l'arrivée sur
+son onglet. Si un chargement échoue, le message d'erreur s'affiche~; pour le relancer, rechoisissez l'exercice,
+quittez de nouveau les dates, ou revenez sur l'onglet. Chaque rapport chargé est inscrit au journal d'audit, y
+compris ceux que vous quittez avant leur réponse~: un changement d'onglet ou de période en inscrit un de plus.
+
+L'en-tête du rapport dit la \textbf{période réelle} du rapport affiché~: «~Exercice 2025 --- du 01.01.2025 au
+31.12.2025~», «~Du 01.01.2026 au 31.03.2026 (partie de l'exercice 2025/2026)~», ou, pour le grand livre qui
+franchit la borne, «~(exercices 2024/2025 et 2025/2026)~» et «~(hors exercice)~». Les exports PDF et CSV portent
+sur le rapport \textbf{affiché}~: ils sont indisponibles pendant un chargement~; pour le bilan, le compte de
+résultat, la balance, les journaux et la TVA, aussi tant que les dates saisies ne sont pas encore celles du
+rapport. Le grand livre et les rapports par compte analytique, qui gardent \emph{Générer}, exportent le rapport
+affiché même si vous avez changé les dates sans le régénérer~; un rapport retiré de l'écran (\emph{Plusieurs},
+\emph{Hors exercice}) ne s'exporte pas.
+
+\subsection{Bilan}
+
+\keshscreenshot{rapport-bilan.png}{Bilan : actifs, passifs et capitaux propres à une date donnée.}  % TODO capture: rapport bilan
+
+\emph{Mensuel} → \emph{Rapports} → \emph{Bilan}. Affiche, à une date donnée, les comptes
+d'actif et de passif à solde non nul, avec les totaux Actifs, Passifs et Capitaux propres.
+Par défaut, les comptes de chaque section se présentent \textbf{dans la hiérarchie de votre
+plan comptable}, groupes ouverts, chaque groupe avec son sous-total
+(\S\ref{sec:rapports-groupes})~; case \emph{Hiérarchie des groupes} décochée, le bilan est
+la liste à plat, \textbf{triée par numéro de compte}, des versions précédentes. Le solde de sens
+inverse d'un compte qui a un \textbf{compte miroir} paraît sous ce miroir, de l'autre côté
+(\S\ref{sec:rapports-miroirs}).
+
+\begin{keshwarning}[title=\faExclamationTriangle\ Le bilan n'est pas encore structuré selon l'art.~959a CO]
+Les groupes affichés sont ceux de \textbf{votre} plan comptable~: Kesh ne contrôle pas qu'ils
+suivent les rubriques de l'art.~959a CO (\textbf{actif circulant}, \textbf{actif immobilisé},
+\textbf{capitaux étrangers à court terme} et \textbf{à long terme}). Les sections légales du
+bilan restent, elles, toujours affichées~: Actifs, Passifs (les dettes), Capitaux propres. Un
+affichage replié --- au niveau~1 en particulier --- est un \textbf{affichage de travail}, non
+des comptes annuels.
+
+\medskip
+\noindent La partition \textbf{capitaux propres / dettes} est faite, et elle l'est
+correctement (voir ci-dessous). Pour des comptes annuels à remettre à un tiers --- fiduciaire,
+organe de révision, banque ---, la mise en forme normée reste donc à vérifier, et au besoin à
+produire hors de Kesh, à partir des chiffres qu'il fournit.
+\end{keshwarning}
+
+La section \emph{Capitaux propres} est présentée \textbf{séparément des dettes} et, dans
+l'affichage à plat, \textbf{regroupée par rôle} de compte (capital, autres fonds propres, bénéfice / perte reporté), dans l'ordre légal de l'Art. 959a CO. Kesh distingue nettement deux grandeurs qu'il ne faut jamais confondre :
+
+\begin{itemize}
+    \item le \textbf{report d'ouverture physique} que vous avez saisi sur un compte (typiquement lors d'une reprise de comptabilité depuis un autre logiciel) — il apparaît sous son propre numéro de compte ;
+    \item le \textbf{« Résultat reporté (calculé) »} que Kesh calcule automatiquement à partir des résultats de vos exercices antérieurs tenus dans Kesh — ligne distincte, explicitement marquée \emph{calculé}, sans numéro de compte. Elle \textbf{n'apparaît que si elle n'est pas nulle} (arrondie au centime, comme elle s'affiche) : au premier exercice tenu dans Kesh, le report est porté par votre compte de report et la ligne calculée, qui vaudrait zéro, est omise. Non nulle, elle signale un résultat d'exercices antérieurs qu'aucune écriture n'a encore reporté.
+\end{itemize}
+
+Ces deux lignes ne sont jamais additionnées ni fusionnées. Cette présentation se retrouve à l'identique dans les exports PDF et CSV du bilan ; les données du bilan lues par l'API ou le serveur MCP donnent, elles, toujours le résultat reporté calculé, zéro compris.
+
+Le résultat reporté calculé et le résultat de l'exercice ne sont rattachés à \textbf{aucun compte}, donc à aucun groupe~: au bilan par groupes (\S\ref{sec:rapports-groupes}), le sous-total d'un groupe des capitaux propres --- le groupe 28 des plans livrés, \emph{Capitaux propres} au plan PME --- ne somme que les comptes. Il se lit donc «~Total Capitaux propres \textbf{(comptes seuls)}~» (sur le titre~: «~Capitaux propres (comptes seuls)~»)~; les deux lignes calculées s'ajoutent après lui, jusqu'au \textbf{Total capitaux propres} de la section, qui est le seul total des capitaux propres.
+
+Filtres : date de référence (par défaut fin d'exercice en cours), exercice à comparer (N-1).
+
+\subsection{Compte de résultat}
+
+\keshscreenshot{rapport-resultat.png}{Compte de résultat : produits, charges et résultat de la période.}  % TODO capture: rapport compte de resultat
+
+\emph{Mensuel} → \emph{Rapports} → \emph{Compte de résultat}. Liste les comptes de produits
+et les comptes de charges à solde non nul, et le résultat de la période~; comme au bilan, par
+défaut dans la hiérarchie de votre plan (\S\ref{sec:rapports-groupes}), ou à plat, case
+\emph{Hiérarchie des groupes} décochée. Le solde de sens inverse d'un compte qui a un
+\textbf{compte miroir} paraît sous ce miroir, de l'autre côté (\S\ref{sec:rapports-miroirs}).
+
+\begin{keshwarning}[title=\faExclamationTriangle\ Le compte de résultat n'est pas encore structuré selon l'art.~959b CO]
+Kesh ne propose \textbf{pas} les présentations \emph{par nature} et \emph{par fonction}, et ne
+calcule aucun des sous-totaux légaux --- résultat brut, résultat d'exploitation, résultat
+financier, résultat hors exploitation, impôts isolés. Vous obtenez deux listes et un résultat
+net.
+
+\medskip
+\noindent Pour des comptes annuels destinés à un tiers, la mise en forme normée reste à
+produire hors de Kesh, à partir de ces chiffres.
+\end{keshwarning}
+
+\subsection{Bilan et compte de résultat par groupes}\label{sec:rapports-groupes}
+
+\keshscreenshot{rapport-bilan-groupes.png}{Bilan par groupes, sous-totaux en pied~: chaque groupe ouvert se clôt sur la ligne «~Total~» de son nom.}
+
+Au-dessus du bilan et du compte de résultat, une barre règle leur présentation~:
+
+\begin{itemize}
+    \item \textbf{Hiérarchie des groupes} --- cochée (par défaut), chaque compte s'affiche sous son
+          compte de groupe, en retrait, et chaque groupe porte le \textbf{sous-total} de ses comptes~;
+          décochée, la liste à plat, sous-titres de rôle des capitaux propres compris. Vos autres
+          choix sont gardés pendant que la hiérarchie est masquée.
+    \item \textbf{Niveau de détail} --- \emph{Niveau~1}, \emph{Niveau~2}\ldots{} jusqu'à
+          \emph{Tous les comptes}~: au niveau~1, seuls les groupes de premier rang sont montrés,
+          fermés sur leur sous-total~; au niveau~2, ils s'ouvrent sur leurs groupes de second rang,
+          et ainsi de suite. Le sélecteur ne propose que les niveaux que votre plan contient, et il
+          est inactif avant la première génération du rapport, pour un plan sans groupe ou un
+          rapport vide, et hiérarchie masquée. Son info-bulle le rappelle~: un
+          affichage replié est un affichage de travail, non des comptes annuels.
+    \item \textbf{Tout ouvrir}, \textbf{Tout fermer} --- reviennent à \emph{Tous les comptes} et au
+          niveau~1.
+    \item \textbf{Sous-totaux} --- \emph{sur le titre}~: le sous-total sur la ligne du groupe (par
+          défaut)~; \emph{en pied}~: une ligne «~Total \emph{nom du groupe}~» sous ses comptes. Un
+          groupe fermé porte toujours son sous-total sur sa ligne.
+\end{itemize}
+
+Hiérarchie masquée, \emph{Tout ouvrir}, \emph{Tout fermer} et \emph{Sous-totaux} sont inactifs
+eux aussi~: seule la case reste active.
+
+Chaque groupe s'ouvre et se ferme d'un clic sur sa flèche (ou au clavier, touche Entrée)~; le
+clic l'emporte sur le niveau, jusqu'au prochain changement de niveau, qui l'efface. Un compte de
+groupe qui porte lui-même des écritures montre son \textbf{solde propre} en première ligne du
+groupe, «~\emph{nom} (solde propre)~». Un groupe dont tous les comptes sont dans une même devise
+étrangère montre aussi son sous-total dans cette devise~; sinon, son sous-total est en CHF seul.
+Un groupe fermé par le niveau dont le sous-total est nul n'est pas montré --- son zéro reste
+dans le groupe au-dessus. Un groupe dont les comptes tombent dans deux sections (au bilan, un
+groupe \emph{Passifs} qui porte à la fois des dettes et des capitaux propres~; au compte de
+résultat, un groupe qui mêle produits et charges) n'est montré dans aucune~: ses sous-groupes
+remontent d'un rang dans chaque section. Les totaux des sections, les lignes calculées du bilan
+et le résultat ne changent pas avec la présentation. Dans la section \emph{Capitaux propres} du
+bilan, et là seulement, chaque montant de groupe --- ligne «~Total~\ldots~» en pied, ou titre qui
+porte le sous-total --- est suivi de «~(comptes seuls)~»~: il ne comprend ni le résultat reporté
+calculé ni le résultat de l'exercice, qui s'ajoutent après lui jusqu'au total des capitaux propres
+(\emph{Bilan}, ci-dessus).
+
+Chaque changement redemande le rapport au serveur, même pendant une génération en cours~: seule
+la réponse à la dernière demande s'affiche, et l'écran revient toujours à la présentation que la
+barre indique --- si vous revenez sur un rapport pendant la génération d'un autre, dès la fin de
+celle-ci. Si une demande échoue, le message d'erreur s'affiche et l'écran garde la présentation
+précédente~; pour la redemander, changez de nouveau la présentation, ou quittez l'onglet et revenez-y.
+Changer la présentation d'un rapport pendant le chargement d'un autre rapport interrompt ce chargement, comme le fait l'arrivée par le retour arrière ou
+par un lien sur un rapport qui n'est pas déjà affiché dans cette présentation (\S\ref{sec:rapports-exports})~: revenir
+sur son onglet le relance. Chaque demande est inscrite au journal
+d'audit, comme un changement de période. Le navigateur \textbf{retient votre présentation}, pour
+chaque société et chaque rapport~: en revenant sur la page, vous retrouvez la hiérarchie, le
+niveau, la place des sous-totaux et les groupes ouverts ou fermés à la main --- dans la mesure où
+le navigateur le permet (en navigation privée, ou si le stockage du site est refusé, la
+présentation par défaut revient, sans erreur). Un groupe disparu du plan depuis est oublié.
+L'\textbf{adresse de la page porte aussi la présentation affichée}~; elle prime sur celle que
+retient le navigateur~: ouvrir un lien vers un rapport, ou y revenir par le retour arrière, l'affiche
+dans la présentation de l'adresse, qui devient la présentation retenue. Une adresse sans présentation
+prend la présentation en cours (celle que retient le navigateur, à l'arrivée sur la page). L'adresse change à la réponse du serveur, non au geste~: tant
+que le rapport redemandé n'est pas affiché, elle reste celle du rapport à l'écran.
+
+Les boutons d'export PDF et CSV reprennent la présentation affichée
+(\S\ref{sec:rapports-exports}).
+
+\subsection{Comptes miroirs dans les rapports}\label{sec:rapports-miroirs}
+
+Un compte qui a un \textbf{compte miroir} (\S\ref{sec:compte-miroir}) et dont le solde est \textbf{de sens inverse}
+--- une banque à découvert, une dette sociale débitrice, des gains de change que les pertes dépassent --- ne paraît
+pas au bilan ni au compte de résultat avec un montant négatif : son solde, changé de signe, paraît \textbf{sous son
+miroir}, de l'autre côté du même rapport. Un compte dont le solde est dans son sens normal reste à sa place. Sous le
+nom du miroir, une mention en petit dit de quel compte vient le montant : «~Solde de 2270 AVS/AI/APG~», ou
+«~Soldes de~…~» quand plusieurs comptes partagent ce miroir ; le numéro de chaque compte nommé ouvre son grand livre
+sur la période du rapport (le miroir, lui, ne porte aucune écriture) --- par niveaux (hiérarchie montrée, la vue de la
+première visite) comme à plat, sur la ligne du miroir quand son groupe est ouvert ; un groupe fermé ne la reprend
+pas.
+
+\keshscreenshot{mi-bilan.png}{Bilan avec deux comptes miroirs : 1040.1 et 2100.1 présentent les soldes de 2270 et de 1020, avec la mention « Solde de … ».}
+
+\begin{itemize}
+    \item \textbf{Rien n'est compensé et aucune écriture n'est passée.} Le montant présenté sous le miroir est le
+        solde du compte d'origine, entier ; il n'est déduit d'aucun autre compte. C'est la présentation usuelle d'un
+        solde de sens inverse --- un découvert bancaire parmi les dettes, une créance
+        parmi les actifs. Les avertissements sur la structure du bilan et du compte de résultat, ci-dessus, restent
+        valables : le miroir ne règle que le signe d'un solde.
+    \item \textbf{Les exports PDF et CSV} du bilan et du compte de résultat montrent la même présentation, le miroir
+        comme un compte ordinaire, sans la mention ; le serveur MCP de même ; l'API ajoute à la ligne du miroir la liste
+        des comptes d'origine. Un miroir dont aucun compte n'a de solde de sens inverse ne paraît pas.
+    \item \textbf{La ligne d'un compte miroir est en CHF seulement}, quelle que soit la devise de ses comptes
+        d'origine (\S\ref{sec:rapports-devise}). Quand la seule source en devise d'un rapport passe sur un miroir,
+        l'en-tête «~Devise / CHF~» et la colonne de devise \textbf{disparaissent} du rapport, à l'écran comme en PDF.
+        Le solde en devise du compte d'origine se lit à la balance et au grand livre.
+    \item \textbf{La balance des comptes et le grand livre} restent sur les soldes réels : le compte d'origine y
+        garde son solde, de sens inverse, et le miroir, qui ne porte aucune écriture, y reste à zéro.
+    \item \textbf{L'accueil} lit lui aussi les soldes réels (\S\ref{sec:graphiques-accueil}).
+    \item \textbf{Un miroir rangé sous un groupe de l'autre côté} --- un passif sous un groupe d'actifs, par
+        exemple --- donne à ce groupe des comptes dans deux sections : le groupe et ses groupes parents ne sont
+        alors pas montrés, leurs comptes remontant d'un rang, et les totaux restent justes. D'où le conseil de créer
+        le miroir sans compte parent (\S\ref{sec:compte-miroir}).
+\end{itemize}
+
+\keshscreenshot{mi-resultat.png}{Compte de résultat : 6900.1 présente en charges le solde de 6950.1, qui n'apparaît plus parmi les produits.}
+
+\paragraph{Un exemple chiffré.} Une société tient le plan \textbf{PME} livré. Elle a créé, sans compte parent, les
+comptes de présentation 1040.1 «~Créances AVS/AI/APG~» (actif), 2100.1 «~Découvert bancaire~» (passif) et 6900.1
+«~Pertes de change~» (charge), tous trois non postables, et le compte de produit 6950.1 «~Gains de change~» ; elle a
+désigné 2100.1 comme miroir de 1020 Banque, 1040.1 comme miroir de 2270 AVS/AI/APG et 6900.1 comme miroir de 6950.1.
+Ses écritures, chacune contre 2800 Capital social : 1000 Caisse au débit de 500.00, 1010 Poste au débit de
+12'000.00, 1020 Banque au crédit de 800.00, 2000 Créanciers au crédit de 3'000.00, 2270 AVS/AI/APG au débit de
+1'200.00, 3200 Prestations de services au crédit de 2'000.00, 6900 Charges financières au débit de 50.00 et 6950.1
+au débit de 250.00 ; 2800 a donc un solde créditeur de 8'200.00.
+
+% exemple-presentation:debut
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}p{0.35\linewidth}}
+\toprule
+ & \textbf{Sans miroir} & \textbf{Avec les miroirs} \\
+\midrule
+Actif & 1000 : 500.00 ; 1010 : 12'000.00 ; 1020 : $-$800.00 & 1000 : 500.00 ; 1010 : 12'000.00 ; 1040.1 : 1'200.00 (solde de 2270) \\
+Total de l'actif & 11'700.00 & 13'700.00 \\
+Passif (hors fonds propres) & 2000 : 3'000.00 ; 2270 : $-$1'200.00 & 2000 : 3'000.00 ; 2100.1 : 800.00 (solde de 1020) \\
+Total du passif & 1'800.00 & 3'800.00 \\
+Fonds propres & 2800 : 8'200.00 ; résultat 1'700.00 ; total 9'900.00 & identiques \\
+Produits & 3200 : 2'000.00 ; 6950.1 : $-$250.00 ; total 1'750.00 & 3200 : 2'000.00 ; total 2'000.00 \\
+Charges & 6900 : 50.00 ; total 50.00 & 6900 : 50.00 ; 6900.1 : 250.00 (solde de 6950.1) ; total 300.00 \\
+Résultat de l'exercice & 1'700.00 & 1'700.00 \\
+\bottomrule
+\end{tabular}
+\end{center}
+% exemple-presentation:fin
+
+Les deux côtés du bilan augmentent de 2'000.00, les produits et les charges de 250.00 chacun ; l'équation du bilan
+(13'700.00 = 3'800.00 + 9'900.00) et le résultat ne changent pas. La balance des comptes montre toujours 1020 à
+$-$800.00, 2270 à $-$1'200.00 et 6950.1 à $-$250.00.
+
+\keshscreenshot{mi-balance.png}{Balance des comptes : 1020, 2270 et 6950.1 gardent leurs soldes réels, de sens inverse.}
+
+\subsection{Balance des comptes}
+
+\emph{Mensuel} → \emph{Rapports} → \emph{Balance}. Pour chaque compte, sur la période choisie : le \textbf{solde
+d'ouverture}, les \textbf{mouvements} débit et crédit, et le \textbf{solde de clôture} (ouverture + mouvements).
+
+\begin{itemize}
+    \item \textbf{L'ouverture suit la nature du compte.} Un compte de bilan (actif, passif) reporte son solde depuis
+        l'origine, tous exercices confondus ; un compte de produits ou de charges repart de zéro au début de
+        l'exercice — son ouverture ne compte que ce qui précède la période \emph{dans l'exercice}.
+    \item \textbf{La balance concorde avec le bilan et le grand livre.} La clôture d'un compte de bilan est son solde au
+        bilan à la fin de la période ; celle d'un compte de résultat, son montant \textbf{depuis le début de l'exercice} —
+        égal au compte de résultat quand la période commence au premier jour de l'exercice, puisque le compte de
+        résultat ne porte que les mouvements de la période choisie. Ouverture et clôture sont, dans tous les cas,
+        celles du grand livre (\S\ref{sec:grand-livre}) sur la même période. Avec un \textbf{compte miroir}, la
+        concordance ne se lit plus ligne à ligne : la balance garde le solde réel du compte, de sens inverse, que le
+        bilan ou le compte de résultat présente sous le miroir (\S\ref{sec:rapports-miroirs}) ; les totaux de chaque
+        côté du bilan augmentent du même montant, et le résultat reste le même.
+    \item \textbf{La ligne « Résultat reporté (calculé) ».} Kesh ne passe aucune écriture de clôture : le résultat des
+        exercices antérieurs n'est porté par aucun compte. Une ligne calculée le montre, sous les comptes — la même
+        valeur qu'au bilan, « Perte reportée » à l'écran si elle est négative. Contrairement au bilan, la balance la
+        garde à zéro : elle entre dans le contrôle de l'ouverture.
+    \item \textbf{Les montants sont signés selon la nature du compte} — positifs du côté naturel (débit pour un actif ou
+        une charge, crédit pour un passif ou un produit). La somme visible des colonnes d'ouverture et de clôture n'est
+        donc pas nulle ; le \textbf{contrôle} affiché sous l'ouverture (une coche) la vérifie en ramenant chaque solde au sens débit, résultat
+        reporté compris. Un avertissement à sa place signale une écriture déséquilibrée antérieure à la période ; le PDF
+        l'écrit en toutes lettres sous les totaux.
+    \item \textbf{Premier exercice} : les soldes de départ saisis à la reprise sont une écriture datée du premier jour
+        de l'exercice (\S\ref{sec:soldes-depart}) — ils apparaissent donc en \emph{mouvements}, et l'ouverture vaut zéro.
+    \item \textbf{Complément des soldes de départ} : daté du jour (régularisation), il apparaît en \emph{mouvements} de
+        l'exercice qui porte cette date, généralement un exercice ultérieur au premier.
+    \item Un compte \textbf{archivé} figure tant qu'il porte un solde ou un mouvement.
+\end{itemize}
+
+Seul filtre : la période.
+
+\paragraph{La balance par groupes.} La balance a la même barre de présentation que le bilan
+(\S\ref{sec:rapports-groupes}) --- hiérarchie des groupes, niveau de détail, \emph{Tout ouvrir},
+\emph{Tout fermer}, place des sous-totaux, flèche de chaque groupe ---, avec sa propre mémoire~:
+la présentation du bilan ne change pas celle de la balance. Par défaut, la hiérarchie est montrée,
+tous les groupes ouverts, les sous-totaux sur le titre. Chaque groupe porte, dans chacune des quatre
+colonnes, la somme de ses comptes~; un groupe dont tous les comptes non nuls sont dans une même
+devise étrangère a, comme un compte, sa seconde ligne dans cette devise. La ligne
+«~Résultat reporté (calculé)~» vient après les groupes, hors d'eux~; le total des débits et celui
+des crédits, et les deux contrôles, ne changent pas avec la présentation. Hiérarchie masquée, la
+balance redevient la liste à plat décrite ci-dessus.
+
+Trois règles propres à la balance, qui n'a pas de sections~:
+\begin{itemize}
+    \item \textbf{Un groupe ne totalise que des comptes de même nature.} Un groupe qui mêle des
+          comptes de nature débitrice (actifs, charges) et créditrice (passifs, produits) n'est pas
+          montré dès que des comptes \textbf{des deux natures} y portent un montant non nul~: ses
+          sous-groupes et ses comptes remontent d'un rang. Au plan PME, ce sont les classes
+          \emph{6}, \emph{7} et \emph{8}, et leurs groupes \emph{70} et \emph{80}~; un compte à
+          zéro ne dissout rien.
+    \item \textbf{\emph{2~Passifs} reste un groupe} à la balance (au bilan, il n'est pas montré dès
+          qu'un compte de capitaux propres a un solde, ses dettes et ses fonds propres tombant dans deux
+          sections), puisque dettes et fonds propres sont tous
+          de nature créditrice.
+    \item \textbf{Un compte de groupe sans solde ni mouvement n'a pas de ligne propre}~: le groupe
+          est montré par son titre. Un groupe qui n'est pas montré et dont le compte est à zéro
+          --- au plan PME, \emph{6}, \emph{7}, \emph{70}, \emph{8} et \emph{80} --- ne paraît donc
+          pas du tout.
+\end{itemize}
+
+Les boutons d'export PDF et CSV reprennent la présentation affichée
+(\S\ref{sec:rapports-exports}).
+
+\subsection{Grand livre}\label{sec:grand-livre}
+
+\emph{Rapports} → \emph{Grand livre}. C'est l'\textbf{extrait d'un compte} : ce qui a fait son
+solde, ligne à ligne. Là où le bilan dit « clients : 84'320.15 » et où la balance clôt ce compte au
+même nombre, le grand livre répond à la question qui suit toujours — \emph{de quoi ce solde
+est-il fait ?}
+
+Chaque compte y est encadré par trois lignes sans lesquelles ce n'est pas un extrait : le
+\textbf{solde d'ouverture}, le \textbf{total des mouvements} (débit et crédit), le \textbf{solde
+de clôture}. Entre les deux, une ligne par écriture, avec sa date, sa pièce, son journal, son
+libellé, ses \textbf{justificatifs} (l'icône de l'écriture, comme au journal, \S\ref{sec:journal-justificatifs}~; la
+colonne n'apparaît que si une écriture du rapport en a), sa \textbf{contrepartie} — les autres comptes de la même écriture —, le \textbf{solde
+progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettrage}.
+
+\begin{itemize}
+    \item \textbf{L'exercice comme raccourci pour la période~; des dates choisies à la main pour
+          franchir la borne, le menu indiquant alors «~Plusieurs~» ou «~Hors exercice~».} Le bandeau
+          est celui des autres rapports (voir «~Choisir la période~», au début de cette section)~:
+          choisir un exercice met \emph{Du} et \emph{Au} à ses bornes, et \emph{Exercice entier}
+          les remet. En arrivant sur l'onglet avec des dates vides, elles prennent les bornes de
+          l'exercice choisi pour les autres rapports~; des dates déjà saisies restent, et celles
+          que vous tapez sur un autre onglet ne passent pas au grand livre. Quand la période en traverse deux, une
+          ligne de rupture marque la clôture, et le solde d'un compte de charges ou de produits
+          y \textbf{repart de zéro} — c'est ce que fait un bouclement. Le solde d'ouverture
+          appartient à l'exercice qui contient le premier jour de la période~: si la première
+          écriture de la période tombe dans un exercice suivant, une rupture clôt d'abord
+          l'ouverture. Une fin d'exercice franchie après la dernière écriture de la période a
+          aussi sa ligne de rupture, sous les écritures.
+    \item \textbf{Le solde de clôture d'un compte de charges ou de produits} est, quand la
+          période franchit une fin d'exercice, le \textbf{solde de l'exercice en cours à la fin
+          de la période} --- le dernier solde progressif, ruptures comprises~; il vaut zéro si
+          cet exercice n'a aucune écriture dans la période. Il n'est alors \emph{pas} l'ouverture
+          plus les mouvements~: le cumul de la période se lit dans le \textbf{total des
+          mouvements}. Pour un compte de bilan, rien ne change~: la clôture est l'ouverture plus
+          les mouvements.
+    \item \textbf{Compte facultatif.} Sans sélection, tous les comptes mouvementés sont rendus,
+          par le bouton \emph{Générer}~: ce rapport est lourd. Un compte choisi se charge
+          \textbf{seul}, comme les autres rapports~: au choix du compte, de \emph{Inclure les comptes
+          sans mouvement} ou d'un exercice, quand vous quittez les dates, ou par Entrée.
+    \item \textbf{Les comptes archivés apparaissent} s'ils portent encore un solde, signalés
+          comme tels. Ce n'est pas un oubli de filtrage : un compte archivé à solde résiduel est
+          précisément l'anomalie que l'on cherche.
+    \item \textbf{Solde contre nature.} Un compte dont le solde tombe du côté opposé à sa nature
+          — une caisse créditrice, un fournisseur débiteur — est signalé. C'est une alerte, pas
+          une erreur : elle mérite un regard.
+    \item \textbf{Accès direct depuis tous les rapports} : dans le bilan, le compte de résultat, la
+          balance, les journaux et les comptes de TVA du décompte, le numéro de compte est un lien
+          qui ouvre son grand livre sur la même période~; dans le grand livre, chaque
+          \textbf{contrepartie} ouvre le sien, et le numéro en tête d'un compte aussi quand plusieurs
+          comptes sont affichés. Le retour arrière du navigateur ramène au rapport d'où vous veniez,
+          avec son exercice et sa période, sans le recharger. Un lien se reconnaît à son
+          soulignement léger, sans compter sur la couleur.
+    \item \textbf{Une écriture surlignée.} Sur le grand livre \textbf{d'un compte}, l'adresse peut
+          désigner une écriture~: ses lignes y sont \textbf{surlignées} --- un fond soutenu qui
+          s'estompe vers un fond pâle, et une bordure à gauche qui reste --- et la première est
+          amenée au centre de l'écran. Si l'écriture n'a pas de ligne sur ce compte dans la période,
+          un avis le dit. Un nouveau choix (compte, période, exercice, comptes sans mouvement) ou un
+          clic sur un onglet retire le surlignage~; le retour arrière vers une telle adresse le
+          rétablit.
+    \item \textbf{La pièce ouvre l'écriture.} Le numéro de pièce d'une ligne est un lien vers la
+          fiche de l'écriture, en lecture, cette ligne surlignée et, sur une longue écriture,
+          amenée au centre de l'écran. Sur le grand livre d'un compte,
+          le \emph{Retour} du navigateur ramène aux lignes de cette écriture sur ce compte,
+          surlignées, la première au centre de l'écran, le curseur sur sa pièce~; un second
+          \emph{Retour}, à la page d'avant le grand livre. (Le bouton \emph{Retour} en tête de la
+          fiche de l'écriture, lui, mène à la liste des écritures.)
+    \item \textbf{Lignes chargées.} Le grand livre s'ouvre sur \textbf{500 lignes par compte} au plus~:
+          ouvert sur une écriture, les lignes qui l'entourent~; sinon, les premières. Il n'y a pas
+          d'autre limite~: au-dessus
+          du tableau, \emph{Charger les 250 précédentes}~; en dessous, \emph{Charger les 250
+          suivantes} (ou le reste, s'il en manque moins)~; et «~Lignes N à M sur T~» dit lesquelles
+          sont affichées. Charger des lignes ne change pas l'adresse.
+    \item \textbf{Lettrage.} La colonne \emph{Lettrage} porte le \textbf{code} du groupe d'une
+          ligne lettrée, en lien vers ce groupe~; une ligne ouverte l'a vide
+          (\S\ref{sec:lettrage}). L'en-tête d'un compte lettrable porte le lien
+          \emph{Postes ouverts de ce compte}, qui ouvre l'écran des postes ouverts \textbf{au
+          dernier jour de la période}~: leur total y égale le solde de clôture de l'extrait, au
+          signe près --- l'extrait le donne du côté naturel du compte, l'écran en valeur absolue
+          suivie de «~débiteur~» ou «~créditeur~». Le code ne figure \textbf{pas} dans les
+          exports CSV et PDF du grand livre.
+    \item \textbf{Exports PDF et CSV.} Le PDF répète l'en-tête du compte sur chaque page et
+          porte « À reporter » au bas d'une page, « Report » en haut de la suivante, selon
+          l'usage suisse. Le CSV écrit l'ouverture, les ruptures d'exercice et la clôture comme
+          des \textbf{lignes du tableau}, pour que le fichier reste additionnable dans un
+          tableur~: sur un compte de charges ou de produits dont la période franchit une fin
+          d'exercice, la clôture est l'ouverture plus les mouvements, moins le solde porté par
+          chaque ligne de rupture.
+\end{itemize}
+
+\begin{keshnote}
+L'écran ne montre que les \textbf{lignes chargées}, et l'\textbf{impression du navigateur} aussi~: la
+page le rappelle à côté du bouton PDF. \textbf{Les exports, eux, contiennent toutes les lignes}~: c'est
+le fichier produit qui vaut présentation des livres.
+\end{keshnote}
+
+\subsection{Les rapports d'une société multi-devises}\label{sec:rapports-devise}
+
+Dans une société passée en multi-devises (\S\ref{sec:multi-devises}), un compte \textbf{en devise}
+(\S\ref{sec:devise-compte}) se lit aux rapports \textbf{dans les deux devises}~: son montant en CHF,
+comme tout compte (sauf la ligne d'un compte miroir, en CHF seulement, \S\ref{sec:rapports-miroirs}), et, à côté, le même montant \textbf{dans sa devise} --- de quoi rapprocher un
+compte PayPal ou Wise de son relevé, et contrôler la réévaluation de fin d'exercice. Un compte en CHF
+ne change pas, et une société sans compte en devise voit ses rapports \textbf{comme avant}, à l'écran
+comme en PDF, et ses exports CSV avec les mêmes colonnes (seul l'échappement des cellules de texte,
+\S\ref{sec:rapports-exports}, peut y changer une cellule).
+
+\begin{itemize}
+    \item \textbf{La devise est celle du compte.} Le solde en devise d'un compte est la somme des
+          montants en devise de ses lignes au débit, moins celle de ses lignes au crédit --- le côté
+          d'une ligne est celui de son montant en CHF ---, signée comme le CHF selon la nature du
+          compte. Il suit les \textbf{mêmes règles} que le CHF~: ouverture cumulée pour un compte de
+          bilan, depuis le début de l'exercice pour un compte de produits ou de charges, remise à
+          zéro à chaque rupture d'exercice.
+    \item \textbf{Grand livre.} L'en-tête d'un compte en devise porte sa devise~; sous chaque
+          écriture, une seconde ligne en petit donne son montant en devise, son \textbf{cours par
+          unité} et le solde progressif en devise --- «~USD 31.35 × 0.8808 · solde USD 1'233.57~».
+          L'ouverture, la clôture, les ruptures et le total des mouvements portent aussi leur montant
+          en devise. Une \textbf{réévaluation} se lit «~Réévaluation au cours 0.9312~», sans montant
+          en devise~: elle ne change que le montant en CHF. Le signal «~Solde contre nature~» reste
+          lu sur le solde en CHF.
+    \item \textbf{Balance.} Sous la ligne d'un compte en devise, une seconde ligne donne
+          l'ouverture, les mouvements débit et crédit et la clôture dans sa devise.
+    \item \textbf{Bilan et compte de résultat.} La devise et le solde en devise («~USD 1'233.57~»)
+          s'affichent à côté du nom du compte. Un compte dont le solde en CHF est nul mais dont le
+          solde en devise ne l'est pas --- après une conversion, par exemple --- \textbf{reste
+          listé}, aux quatre rapports.
+    \item \textbf{Aucun total en devise.} Les comptes d'un rapport peuvent être dans plusieurs
+          devises~: les totaux de la balance, du bilan et du compte de résultat restent en CHF. Seul
+          un compte du grand livre, qui n'a qu'une devise, a ses totaux en devise.
+    \item \textbf{Exports.} Le PDF reprend les secondes lignes et les mentions de l'écran~; au grand
+          livre, «~À reporter~» et «~Report~» portent aussi le report en devise. Ses colonnes de montant
+          disent alors leur devise~: «~Devise~» et «~CHF~» en tête du bilan et du compte de résultat --- repris en tête \textbf{de chaque page}
+          depuis la version~0.23.0 ---,
+          «~Débit CHF~», «~Crédit CHF~»\ldots{} à la balance et au grand livre, pour tous les comptes du
+          rapport~; sans compte en devise, ces en-têtes ne changent pas. Le CSV ajoute, seulement
+          si le rapport contient un compte en devise, des colonnes en devise (\texttt{Devise},
+          \texttt{SoldeDevise}, \texttt{DebitDevise}, \texttt{Cours}\ldots), vides pour un compte en
+          CHF~; sinon, ses colonnes sont celles d'avant. Les montants en devise sont arrondis
+          au centime, le cours est écrit par unité (de quatre à dix décimales).
+    \item \textbf{Journal.} À l'écran, une ligne en devise porte sous elle son montant et son cours~;
+          le PDF et le CSV du journal ne changent pas.
+    \item \textbf{Restent en CHF}~: l'accueil, les rapports par compte analytique, le rapport TVA et la balance
+          âgée --- une écriture en devise y compte pour son montant en CHF ---, ainsi que les postes
+          ouverts et le lettrage.
+\end{itemize}
+
+\keshscreenshot{rd-bilan-usd.png}{Bilan : le solde en devise s'affiche à côté du nom du compte en USD ; les totaux restent en CHF.}
+
+\keshscreenshot{rd-balance-usd.png}{Balance des comptes : sous le compte en USD, une seconde ligne donne ouverture, mouvements et clôture dans sa devise.}
+
+\keshscreenshot{rd-grand-livre-usd.png}{Grand livre d'un compte en USD : sous chaque écriture, le montant en devise, le cours par unité et le solde progressif en devise.}
+
+\subsection{Balance âgée des créances}\label{sec:balance-agee}
+
+Depuis la version \textbf{0.7}, l'onglet \emph{Rapports → Balance âgée} répartit l'\textbf{encours débiteur} --- le \textbf{reste dû} de chaque facture, TVA comprise, après ses règlements partiels et son avoir éventuel --- par \textbf{client} et par \textbf{tranche d'ancienneté}, arrêté à ce jour. C'est l'outil de pilotage du recouvrement : il montre d'un coup d'œil quelles créances vieillissent et lesquelles prioriser.
+
+\keshscreenshot{balance-agee.png}{Balance âgée : reste dû par client et par tranche de retard, avec total général.}  % TODO capture: onglet Rapports/Balance âgée
+
+\begin{itemize}
+    \item \textbf{Colonnes} : \emph{Non échu} \textbar{} \emph{1-30} \textbar{} \emph{31-60} \textbar{} \emph{61-90} \textbar{} \emph{90+} jours de retard. Avec la colonne « Non échu », le \textbf{total général réconcilie} avec le solde du compte clients (débiteurs) du bilan \emph{tant que ce compte n'est mouvementé que par les factures, leurs règlements et leurs avoirs} (y compris leurs annulations). Toute autre écriture qui le touche l'en écarte : solde de départ, écriture saisie au journal, virement bancaire affecté à ce compte sans passer par une facture, paiement d'une facture fournisseur compensé sur ce compte, ou règlement enregistré avant la version 0.13.0 dont la contrepartie était ce compte lui-même. De même un changement du compte clients dans les réglages de facturation, ou des données antérieures à la version 0.12.1, restaurées ou mises à jour.
+    \item \textbf{Détail} : une ligne par client, un total par tranche, et un total général. Chaque client renvoie d'un clic vers \textbf{ses factures}.
+    \item \textbf{Export CSV} : réservé aux rôles \emph{Comptable} et \emph{Administrateur} (le rapport lui-même est consultable par tous les rôles).
+\end{itemize}
+
+\begin{keshnote}
+Les factures dont les rappels sont \textbf{suspendus restent comptées} dans la balance âgée (elles ne sortent que de la liste « à rappeler »). Le montant réparti est le \textbf{reste dû} de chaque facture, jamais le montant hors taxe ni le total facturé : une facture de 1\,081.--- réglée de 900.--- y pèse 181.---, dans la tranche de \emph{son échéance} --- un règlement partiel ne rajeunit pas la créance.
+\end{keshnote}
+
+\subsection{Journal des écritures}
+
+\emph{Mensuel} → \emph{Rapports} → \emph{Journaux}. Liste chronologique de toutes les écritures de la période sélectionnée. Vue brute, idéale pour audit ou contrôle. Le numéro de compte de chaque ligne ouvre le grand livre de ce compte sur la période du journal (\S\ref{sec:grand-livre}), et le numéro d'une écriture («~\#12~») ouvre sa fiche, en lecture.
+
+\paragraph{Les justificatifs d'une écriture.}\label{sec:journal-justificatifs} Une écriture qui a un justificatif porte, à côté de son numéro, une \textbf{icône de document}~; un clic l'ouvre dans la visionneuse, sans passer par l'écriture ni par la pièce. Les justificatifs sont le \textbf{PDF de la facture} (l'écriture de vente), le \textbf{PDF de l'avoir}, et le \textbf{document de la facture fournisseur} (son achat)~; l'écriture d'un \textbf{règlement} montre la ou les factures qu'il règle, client ou fournisseur. Avec un seul justificatif, la visionneuse l'ouvre directement~; avec plusieurs, leur liste paraît en haut, et un clic dans la liste change le document affiché. Une facture dont le PDF n'est pas encore émis n'est pas affichée~: la visionneuse dit «~PDF pas encore émis~» --- l'ouvrir depuis les rapports \textbf{ne la fige pas} (\S\ref{sec:pdf-fige}). La visionneuse se ferme par \emph{Fermer}, par un clic à côté ou par la touche Échap~; Échap reste sans effet quand le curseur est dans le PDF lui-même (cliquez à côté ou sur \emph{Fermer}). Le Grand livre porte la même icône sur ses lignes (\S\ref{sec:grand-livre}).
+
+\subsection{Décompte TVA}\label{sec:decompte-tva}
+
+\emph{Mensuel} → \emph{Rapports} → \emph{TVA}. Produit le décompte de la TVA pour la période sélectionnée. La TVA due est calculée \textbf{à partir des factures} validées de la période --- et non du grand livre ---, la TVA récupérable à partir du compte d'impôt préalable.
+
+\begin{itemize}
+    \item \textbf{TVA due} : la TVA facturée sur les ventes, ventilée par taux (8.1\%, 3.8\%, 2.6\%, 0\%). Elle est comptabilisée automatiquement lors de la validation de chaque facture de vente (compte \emph{TVA due}, p.~ex. 2200).
+    \item \textbf{TVA récupérable} (impôt préalable) : la TVA payée sur les achats, lue des \textbf{mouvements de la période} du compte d'impôt préalable (débit moins crédit, p.~ex. 1171), sans son solde d'ouverture. Elle s'alimente via l'assistant de saisie d'achat (cf. \emph{Saisie d'une écriture}), qui pré-remplit la ligne d'impôt préalable à partir d'un taux.
+    \item \textbf{Diminutions de contre-prestation (soldes)} : la TVA corrigée par les \emph{soldes} (escompte accordé, perte sur débiteur --- \S\ref{sec:reglement-client}) datés dans la période, ventilée par taux. La section n'apparaît que s'il y a de tels soldes, suivie de la \textbf{TVA due nette} (TVA due − TVA des soldes).
+    \item \textbf{Solde net dû à l'AFC} : TVA due \textbf{nette} − TVA récupérable. Un solde négatif signifie un crédit d'impôt en votre faveur.
+\end{itemize}
+
+\paragraph{Les comptes au grand livre.} Sous le décompte, la ligne «~Comptes au grand livre~» donne le compte
+de \emph{TVA due} et celui d'\emph{impôt préalable} désignés dans \emph{Administration} → \emph{Facturation}~;
+chaque numéro ouvre le grand livre du compte sur la période du décompte. Un compte non désigné n'y figure pas.
+Le \textbf{total des mouvements} de la période du compte d'impôt préalable égale la TVA récupérable~; son solde
+de clôture y ajoute l'ouverture. La TVA due, elle, vient des factures~: le grand livre du compte de TVA due peut
+s'en écarter (voir l'avertissement ci-dessous).
+
+\paragraph{Alerte d'écart --- ce qu'elle voit, et ce qu'elle ne voit pas.} Kesh compare le
+montant de TVA due nette calculé depuis les factures et les soldes aux écritures comptables de ces mêmes factures et de ces mêmes soldes.
+Si la ligne de TVA d'une facture a été \textbf{retouchée à la main} et ne correspond plus à la
+TVA facturée, un \textbf{bandeau d'alerte} affiche l'écart. L'alerte est informative --- elle
+ne bloque pas le rapport. Le décompte et l'écart figurent aussi dans les exports PDF et CSV.
+
+\begin{keshwarning}[title=\faExclamationTriangle\ Cette alerte ne rapproche pas le décompte du grand livre]
+Le contrôle porte sur les écritures \textbf{des factures et des soldes retenus par le décompte}, et non sur
+le \textbf{solde du compte de TVA due}. Il applique donc le même filtre des deux côtés : une
+facture qui sort du décompte sort aussi de la comparaison, et l'écart n'apparaît pas.
+
+\medskip
+\noindent Le cas le plus courant est celui de l'\textbf{avoir}. Émettre un avoir annule la
+facture d'origine : elle quitte le décompte de sa période --- y compris si cette période a
+déjà été déclarée --- et la contre-passation est datée du jour de l'avoir, où le décompte ne
+la reprend pas non plus. Le grand livre, lui, est juste dans les deux périodes.
+\textbf{L'alerte n'en dira rien}, et affichera même que tout concorde.
+
+\medskip
+\noindent Le \textbf{solde annulé} ne suit plus ce chemin depuis la version~0.21.0. Annuler un
+escompte ou une perte retire sa diminution de la période du solde, et la contre-passation est
+\textbf{datée du solde}, dans cette même période~: décompte et grand livre y disent la même chose,
+période par période. Si la période du solde a déjà été déclarée, elle change pourtant --- Kesh ne
+tient aucun décompte déposé~: seul le verrou de période la protège (faites-la verrouiller avant
+d'annuler~; l'annulation est alors refusée). Pour l'annuler quand même, l'administrateur fait
+reculer le verrou~: le décompte de la période change, et l'écart se corrige auprès de l'AFC, par
+une correction du décompte déposé (selon les formulaires de l'AFC) ou dans un décompte suivant, à voir avec la fiduciaire.
+\textbf{Un solde annulé avant la version~0.21.0}
+garde l'ancien défaut~: sa contre-passation, datée du jour de l'annulation, n'est reprise
+nulle part, \textbf{la TVA reprise n'apparaît dans aucun décompte}, et l'alerte reste muette~;
+reportez-la à la main. N'apparaissent pas non plus les parts d'un solde sans TVA (lignes
+exonérées, ou part trop petite pour porter un centime de TVA).
+
+\medskip
+\noindent \textbf{Conséquence pratique.} Un décompte relancé plus tard peut donner un autre
+chiffre que celui qui a été déposé, sans que Kesh le signale. \textbf{Conservez vos décomptes
+déposés hors de Kesh} et rapprochez-les vous-même du solde du compte de TVA due --- c'est ce
+que la concordance annuelle exige (art.~72 al.~1 LTVA), et Kesh ne l'outille pas aujourd'hui.
+\end{keshwarning}
+
+\begin{quote}
+\small \emph{Limitation actuelle (v0.3)} : le format de décompte officiel AFC (e-décompte ESTV) et la méthode des taux de la dette fiscale nette (TDFN) ne sont pas encore couverts. Le décompte de Kesh fournit les montants (due, récupérable, solde net) à reporter manuellement sur le formulaire AFC.
+\end{quote}
+
+\subsection{Visualisation et exports}\label{sec:rapports-exports}
+
+\paragraph{Naviguer dans les rapports.} L'onglet, l'exercice, la période, la présentation du bilan, du compte de
+résultat et de la balance (hiérarchie, niveau, sous-totaux, groupes ouverts ou fermés à la main) et, au grand
+livre, le compte, les comptes sans mouvement et l'écriture surlignée suivent l'adresse de la page, si bien que le retour arrière et l'avance du navigateur les
+retrouvent~: chaque clic sur un onglet est une étape de l'historique (les flèches du clavier, elles, n'en ajoutent
+pas), et un rapport déjà affiché revient sans être rechargé --- sauf, au grand livre, si l'écriture désignée n'est pas parmi
+ses lignes chargées et n'y a pas déjà été cherchée~: il est alors redemandé autour d'elle. L'adresse se copie~: ouverte par un utilisateur
+connecté, ou rechargée, elle rouvre le même rapport avec ses réglages, sans autre geste. Elle retient le dernier
+rapport chargé, non des dates tapées et pas encore confirmées~; les rapports par compte analytique n'y portent
+que leur onglet. Arriver par le retour arrière ou par un lien pendant le chargement d'un autre rapport~: si le
+rapport de l'adresse n'est pas déjà affiché, il se charge et l'autre chargement est abandonné~; revenir sur
+l'onglet abandonné le recharge. Le lien \emph{Rapports}
+du menu ramène au bilan.
+
+Tous les rapports se \textbf{consultent à l'écran}. Pour les emporter :
+
+\begin{itemize}
+    \item \textbf{PDF et CSV} — bilan, compte de résultat, balance des comptes, grand livre,
+          journal des écritures, décompte TVA, et les deux rapports par compte analytique.
+    \item \textbf{CSV seulement} — la \textbf{balance âgée des créances}, dont l'export est de
+          surcroît réservé aux rôles \emph{Comptable} et \emph{Administrateur}.
+\end{itemize}
+
+\begin{keshnote}
+Le PDF est paginé et destiné à être présenté ou archivé ; le CSV est destiné à être repris dans
+un tableur. Exporté \textbf{à plat} (sans groupes), aucun des deux ne perd de ligne, même quand
+l'écran en limite le nombre~; exporté \textbf{par groupes} (ci-dessous), un groupe fermé n'a qu'une
+ligne, qui porte la somme de ses comptes. Le PDF abrège seulement, d'un «~…~», les textes qui
+dépassent un nombre fixe de caractères (intitulé de compte de la balance, pièce, journal, libellé et
+contreparties du grand livre, nom d'un compte en devise au bilan et au compte de résultat, et, par
+groupes, tout libellé de plus de 48~caractères au premier niveau (47 au deuxième, 45 au troisième, 44 au quatrième,
+42 au cinquième, 40 au plus profond~; sur une ligne en devise, 34 au premier niveau et moins en retrait), même celui d'un compte que l'export à plat n'abrège pas~;
+à la balance par groupes, l'intitulé garde sa colonne~: 22~caractères au premier niveau, comme à plat, 21 au deuxième,
+19 au troisième, 18 au quatrième, 16 au cinquième, 14 au plus profond~; un sous-total («~Total~\ldots~»), qui n'a pas de numéro,
+commence dans la colonne du numéro et dispose de 30~caractères au premier niveau, 29 au deuxième, 27 au troisième,
+26 au quatrième, 24 au cinquième, 22 au plus profond). Dans le PDF, les montants sont \textbf{alignés à droite} dans leur colonne,
+les décimales l'une sous l'autre, totaux compris~; au bilan et au compte de résultat, le solde en
+devise («~USD 1'233.57~») l'est dans sa propre colonne. Les secondes lignes en petit du grand livre
+et de la balance, qui sont des phrases, restent alignées à gauche.
+Le titre du rapport, dans les propriétés du fichier PDF, garde ses accents («~Compte de
+résultat~», «~Décompte TVA~»).
+\end{keshnote}
+
+\paragraph{Le bilan, le compte de résultat et la balance par groupes.} L'export du bilan, du
+compte de résultat et de la balance \textbf{suit l'écran}~: même niveau de détail, mêmes groupes ouverts ou fermés, mêmes
+sous-totaux, sur la ligne du titre ou en pied. Case \textbf{Hiérarchie des groupes} décochée, il reste à
+plat, tel qu'avant. Par l'API, un export qui ne précise rien rend la même chose que l'écran à sa première
+visite --- tous les comptes, colonnes \texttt{Niveau} et \texttt{TypeLigne} au CSV ---, et l'export à plat se
+demande par \texttt{detailLevel=flat} (guide de l'API, \texttt{docs/api-external.md}). Depuis l'écran, l'export suit la hiérarchie affichée, avec les colonnes
+\texttt{Niveau} et \texttt{TypeLigne} et les sous-totaux. Le CSV groupé (bilan, compte de résultat ou balance) ne s'additionne pas tel quel~: le titre d'un groupe (en pied, sa ligne de sous-total) répète les montants de ses comptes, et un groupe fermé n'y porte que son sous-total. Chaque section du bilan et du compte de résultat porte sa ligne de total, la balance sa ligne \texttt{Total}~; pour additionner les montants dans un tableur, décochez «~Hiérarchie des groupes~» pour l'export à plat d'avant, qui porte lui aussi ses lignes de total (à filtrer par \texttt{Section} au bilan et au compte de résultat, à écarter à la balance~: ligne \texttt{Total}) et n'a pas de colonne \texttt{TypeLigne}. Les montants, groupés ou à plat, sont arrondis au centime.
+\begin{itemize}
+    \item \textbf{PDF} --- sous la période, une ligne dit le niveau imprimé («~Niveau~2~», ou
+          «~Tous les comptes~»), suivie de «~, détail ajusté à la main~» si vous avez ouvert ou
+          fermé des groupes vous-même (un groupe que vous ramenez à l'état que lui donne le niveau ne
+          compte plus)~; les groupes ouverts ou fermés se voient dans le corps, où
+          un groupe fermé porte sa somme sans ses comptes. Chaque ligne est décalée selon sa
+          profondeur dans le plan~; un groupe et sa ligne de sous-total («~Total Liquidités~») sont
+          en gras~; un compte de groupe qui porte lui-même des écritures a sa ligne
+          «~(solde propre)~», suffixe qui reste entier quand le nom est abrégé (sauf à partir de la profondeur~6 de la balance, dont la colonne est alors plus étroite que lui). Le titre d'un groupe ouvert ne reste pas seul en bas de page. Les
+          sous-titres de rôle des capitaux propres (\emph{Capital}, \emph{Autres fonds
+          propres}\ldots) ne s'impriment qu'à plat~: par groupes, les fonds propres suivent le plan,
+          et leurs montants de groupe portent «~(comptes seuls)~» comme à l'écran, suffixe qui reste
+          entier quand le nom est abrégé.
+          Les totaux de section, les lignes calculées et l'équation du bilan ne changent pas.
+    \item \textbf{CSV} --- deux colonnes de plus après \texttt{Section}~: \texttt{Niveau} (la
+          profondeur dans le plan) et \texttt{TypeLigne} (\texttt{groupe}, \texttt{compte},
+          \texttt{propre}, \texttt{soustotal}), une ligne par ligne de l'écran~; le solde du titre
+          d'un groupe ouvert dont le sous-total est en pied est vide, sa ligne \texttt{soustotal}
+          le porte. Au bilan, dans la section \texttt{CapitauxPropres}, la cellule \texttt{NomCompte}
+          d'une ligne qui porte le montant d'un groupe se lit «~\emph{nom} (comptes seuls)~».
+    \item \textbf{La balance} --- au PDF, les mêmes lignes, sur ses quatre colonnes (ouverture,
+          débit, crédit, clôture)~; un groupe en devise unique a, comme un compte, sa seconde ligne en
+          petit dans sa devise. Au CSV, \texttt{Niveau} et \texttt{TypeLigne} viennent \textbf{en
+          tête} de chaque ligne, puisque la balance n'a pas de colonne \texttt{Section}~; un groupe
+          en devise unique remplit les colonnes en devise comme un compte. Le résultat reporté, le
+          total des mouvements et le contrôle d'ouverture restent sous les groupes, comme à plat.
+\end{itemize}
+Les montants s'arrondissent au centime au moment de s'écrire. Un sous-total est l'arrondi de la
+somme exacte de ses comptes, \textbf{non la somme de leurs montants arrondis}~: deux comptes à
+10.005 et 5.006 s'impriment 10.01 et 5.01, et leur groupe 15.01. L'écart d'un centime avec
+l'addition des lignes est voulu~; les totaux de section suivent la même règle.
+
+\begin{keshwarning}
+Un bilan ou un compte de résultat imprimé à un niveau qui replie les comptes --- le niveau~1 en
+particulier --- est un \textbf{affichage de travail}, utile pour lire ou discuter les chiffres, et
+\textbf{non des comptes annuels}~: la conformité à l'art.~959a CO tient aux sections légales, que
+les groupes ne changent pas. Pour la remise de comptes annuels, préférez l'export à plat (case «~Hiérarchie des groupes~» décochée), ou au
+niveau «~Tous les comptes~».
+\end{keshwarning}
+
+\paragraph{Les cellules de texte du CSV.} Pour qu'un tableur lise toujours un libellé comme du
+texte, et jamais comme une formule, une cellule de texte d'un export CSV de rapport --- libellé
+d'écriture, numéro ou nom de compte, nom de contact, de compte analytique ou d'exercice --- qui
+commence par \texttt{=}, \texttt{+}, \texttt{-} ou \texttt{@} est précédée d'une apostrophe
+(\texttt{'}), et une tabulation ou un retour à la ligne y est remplacé par une espace. Les montants
+ne sont jamais touchés~: \texttt{-12.50} reste un nombre. C'est la règle que suivaient déjà les
+autres exports CSV de Kesh (factures, export global)~; elle s'applique aux rapports depuis la
+version qui apporte le multi-devises, \textbf{que la société soit multi-devises ou non}~: un CSV de
+rapport peut donc différer de celui d'une version antérieure sur ces seules cellules.
+
