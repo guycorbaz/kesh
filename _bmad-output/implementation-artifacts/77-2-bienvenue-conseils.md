@@ -44,7 +44,7 @@ au code de la tête de branche, puis écrit au Dev Agent Record le fichier et la
 | P6 | « **Archivage légal 10 ans** » (U24) | Kesh garde les données et les pièces (dossier des documents) tant que l'installation existe, mais n'archive rien à la place de l'utilisateur ; la conservation légale relève de lui (U1, « Votre responsabilité » ; `exports-de-souverainete.tex` l. 23). Le journal d'audit se conserve 10 ans (`exercices-comptables.tex` l. 81) : c'est autre chose | **corrigée** : « Kesh garde vos données, mais la conservation légale sur dix ans (sauvegardes, export, supports) reste à vous. » E0 : durée citée (CO art. 958f, `comptes-bancaires.tex` l. 106) |
 | P7 | Durées : « 5--10 min », « 30--60 min », « 2--4 h », « 1--2 jours » (U24) | Estimations sans source ni mesure | **retirées** |
 | P8 | « Kesh … calcule, contrôle et **rappelle** » (U1) | « Rappelle » laisse croire à une alerte. Kesh n'envoie aucun rappel de lui-même : aucune tâche planifiée hors `auto_backup` et `backup_schedule` (`tokio::spawn`). Les rappels de facture sont un geste de l'utilisateur | **retirée** : « Kesh calcule et contrôle. » |
-| P9 | Exemple de convention : \keshkey{Ctrl+S} « combinaison de touches » (U1) ; chemin **« Paramètres → Utilisateurs »** | Aucun écran n'écoute `kesh:save` (le layout, l. 55, ne fait que le lancer) ; Ctrl+S ne marche que parce que `JournalEntryForm.svelte` gère lui-même la touche (l. 907-909) : l'exemple laisse croire à un raccourci général. **« Utilisateurs » n'est pas sous « Paramètres »** : il est sous *Administration* (`(app)/+layout.svelte` l. 190, `adminOnly`) | exemples remplacés : une touche neutre (\keshkey{Échap}) et le chemin *Administration* → *Utilisateurs*. E0 : relire le menu, la réorganisation du menu (Epic 91) peut l'avoir changé |
+| P9 | Exemple de convention : \keshkey{Ctrl+S} « combinaison de touches » (U1) ; chemin **« Paramètres → Utilisateurs »** | Aucun écran n'écoute `kesh:save` (le layout, l. 55, ne fait que le lancer) ; Ctrl+S ne marche que parce que `JournalEntryForm.svelte` gère lui-même la touche (gestionnaire l. 932 ; test de touche l. 907-909) : l'exemple laisse croire à un raccourci général. **« Utilisateurs » n'est pas sous « Paramètres »** : il est sous *Administration* (`(app)/+layout.svelte` l. 190, `adminOnly`) | exemples remplacés : une touche neutre (\keshkey{Échap}) et le chemin *Administration* → *Utilisateurs*. E0 : relire le menu, la réorganisation du menu (Epic 91) peut l'avoir changé |
 | P10 | « une familiarité avec les concepts comptables … **est nécessaire** » (U1) | Le glossaire existe (`sec:glossaire-comptable`) | adouci, sans promettre l'inverse : « Les notions de base de la comptabilité aident ; le glossaire (\S\ref{sec:glossaire-comptable}) explique les mots du métier. » |
 | P11 | « Génération des **rapports d'analyse** » (U24, l. 23) | Aucun rapport ni écran de ce nom (rien au catalogue fr-CH ; seuls existent les *Comptes analytiques*) | **retirée** |
 | P12 | « acceptation des **propositions auto** » (U24, l. 15) | Même défaut que P2 : Kesh propose, l'utilisateur accepte | **corrigée** comme P2 |
@@ -61,34 +61,33 @@ au code de la tête de branche, puis écrit au Dev Agent Record le fichier et la
 | A5 | rôles : le texte n'en nomme aucun ; les rôles *Comptable*, *Administrateur*, *Consultation* | `(app)/+layout.svelte` (`comptableOnly`, `adminOnly`) ; E0 si le chapitre en cite |
 | A6 | une installation porte une société | voir P3 |
 | A7 | « Votre responsabilité » : pièces, TVA, conservation, signature des comptes restent à l'utilisateur | règle de `CLAUDE.md` § Priorités des défauts (la conformité relève du comptable ou de l'utilisateur) ; texte **conservé en substance**, phrases raccourcies |
-| A8 | conseils de saisie : libellés clairs, numéro de facture dans la référence du paiement, balance mensuelle, plan comptable simple | le numéro compare : `matching.rs` l. 59-82 (la référence contre `invoice_number`, demi-score au préfixe de 4 caractères au moins). Les trois autres sont des conseils, écrits comme tels |
+| A8 | conseils de saisie : libellés clairs, numéro de facture dans la référence du paiement, balance mensuelle, plan comptable simple | le numéro compare : `matching.rs` `reference_score` l. 231 et suivantes (facture client : inclusion, demi-score au préfixe de 4 caractères au moins) et l. 59-82, 108-125 (facture fournisseur : égalité entière, six caractères alphanumériques au moins). Les trois autres sont des conseils, écrits comme tels |
 | A9 | la routine renvoie à des écrans réels : import, rapprochement, rappels, rapports, export global, préparation de clôture, nouvel exercice | menu : `(app)/+layout.svelte` l. 160-200 ; `messages.ftl` l. 128 (*Rappels*), l. 1135 (*Nouvel exercice*), l. 2483 (*Export global*) ; `sec:preparer-cloture` ; E0 : chaque nom d'écran contre le catalogue fr-CH |
 | A10 | la clôture verrouille l'exercice ; seul un administrateur le rouvre, avec un motif | `exercices-comptables.tex` l. 70 et 81 ; `messages.ftl` l. 1145 |
-| A11 | essai de restauration d'une sauvegarde avec l'administrateur | **une règle visible (R8)** : *Administration* → *Restaurer / Importer* remplace toute l'installation (`admin/sauvegarde-et-restauration.tex` l. 807) ; le manuel d'administration exige un essai sur un environnement de test isolé (l. 126-128, `sec:test-restauration`). Renvoi par le **titre** du chapitre *Sauvegarde et restauration* du manuel d'administration, jamais par `\ref` (deux documents séparés) |
+| A11 | essai de restauration d'une sauvegarde avec l'administrateur | **une règle visible (R008)** : *Administration* → *Restaurer / Importer* remplace toute l'installation (`docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex` l. 807) ; le manuel d'administration exige un essai sur un environnement de test isolé (l. 126-128, `sec:test-restauration`). Renvoi par le **titre** du chapitre *Sauvegarde et restauration* du manuel d'administration, jamais par `\ref` (deux documents séparés) |
 
 ## Décisions de la fiche
 
 - **D1 — Une promesse sans preuve se retire.** Elle ne s'adoucit pas en « jusqu'à » ni en « en principe ». Les treize lignes du
   premier tableau en sont l'inventaire clos ; le développeur le complète si l'étape 0 en trouve d'autres, et chaque
   ajout va au Dev Agent Record.
-- **D2 (ordre : voir R1 à R8) — « Ce que Kesh ne fait pas » est dit.** La partie (c) de la section *Ce que fait Kesh* dit en puces ce que Kesh ne fait pas,
-  chaque puce portant son `% R<n>` : il ne garantit pas la conformité légale (R1, écrite une seule fois, à
-  *Votre responsabilité* ; la section renvoie par `\ref`), il propose sans accepter seul (R3), il ne tient qu'une
-  société par installation (R2), il n'envoie de lui-même ni e-mail ni rappel mais signale certains états par un
-  bandeau en haut de l'écran : échec de sauvegarde, cours corrigés (R4), la clôture ne génère aucun rapport (R5), la
-  conservation légale reste à l'utilisateur (R6).
+- **D2 — « Ce que Kesh ne fait pas » est dit.** La partie (c) de la section *Ce que fait Kesh* dit en puces ce que Kesh
+  ne fait pas. Chaque règle de la section « Règles visibles à écrire » s'écrit **à un seul endroit**, sous un seul
+  marqueur (`% R001` à `% R008`) ; partout ailleurs, un `\ref` sans marqueur. Huit marqueurs distincts, R001 à R008,
+  chacun une seule fois dans l'un des deux chapitres ; `structure` les compte chapitre par chapitre : six pour
+  *Bienvenue* (R001 à R006), deux pour *Conseils* (R007 et R008).
 - **D3 — Le chapitre « Bienvenue » a quatre sections**, un concept chacune, trois parties chacune :
   1. *Ce que fait Kesh* (concept ; mise en œuvre : renvoi à *Premiers pas* ; règles : D2) ;
   2. *Pour qui est ce manuel* (qui lit, sans « fiduciaires » : P3) ;
   3. *Votre responsabilité* (`sec:responsabilite-utilisateur`, texte de A7) ;
   4. *Lire ce manuel* : les conventions (italique, flèche, touches, trois encadrés) **et la note des chapitres
-     réécrits** (D5). Le terme du glossaire est *Réconciliation bancaire*. Pour les parties (b) et (c) d'une section sans
-  matière propre (*Pour qui est ce manuel*, *Lire ce manuel*), le guide (point 15) admet une phrase unique : « Rien à
-  faire : ces conventions n'ont pas de règle propre. » *Pour qui* garde la demi-phrase honnête de P10.
+     réécrits** (D5). Le terme du glossaire est *Réconciliation bancaire*. Pour la partie (c) d'une section sans
+  règle propre (*Pour qui est ce manuel*, *Lire ce manuel*), le guide (point 15) admet la phrase unique : « Rien à
+  faire : Kesh l'applique seul. » *Pour qui* garde la demi-phrase honnête de P10.
   **L'encadré actuel** (`bienvenue-dans-kesh.tex` l. 25-27, « Ce manuel décrit Kesh version \keshVersion… peuvent
   varier légèrement… \keshWebsite ») fond avec la note D5 : on garde au plus « Ce manuel accompagne Kesh
   \keshVersion » (la macro n'est pas une mention de version au sens du point 13 du guide), sans « varier
-  légèrement » ; le lien est celui des PDF joints à chaque release, non `\keshWebsite` (le dépôt). U1 l. 6 : « logiciel
+  légèrement » ; le lien est `https://github.com/guycorbaz/kesh/releases`, écrit en clair (aucune macro n'existe pour lui), non `\keshWebsite` (le dépôt). U1 l. 6 : « logiciel
   de comptabilité et de gestion » nomme ce que Kesh fait (factures, factures fournisseur et paiements, import
   bancaire, rapports) ; « QR Bill » (l. 6) devient « QR-facture ».
 - **D4 — Le chapitre « Conseils » a trois sections** : *La routine régulière* (jour, semaine, mois ; listes de gestes,
@@ -120,18 +119,21 @@ au code de la tête de branche, puis écrit au Dev Agent Record le fichier et la
 ## Règles visibles à écrire (partie (c))
 
 Chaque règle se vérifie au code avant d'être écrite ; le Dev Agent Record porte le fichier et la ligne lus. Chaque
-règle s'écrit une fois, sous un `% R<n>` (même format que la 77-17). Le chapitre *Bienvenue* porte R1 à R6 ; *Conseils*, R7 et R8.
+règle s'écrit une fois, sous un seul marqueur `% R001` à `% R008` (format que compte `scripts/langage-clair.py`, même format que la 77-17) ; ailleurs, un `\ref`, sans marqueur. *Bienvenue* porte R001 à R006 ; *Conseils*, R007 et R008.
 
-| n° | Règle | Preuve | Arrive en |
+| n° | Règle | Preuve | Écrite en |
 |---|---|---|---|
-| R1 | La conformité légale relève de l'utilisateur | `CLAUDE.md` § Priorités des défauts (A7) | *Votre responsabilité* |
-| R2 | Une installation porte une société | `users.company_id` (migration `20260419000002`), `companies.rs` l. 43 | *Ce que fait Kesh* (c) |
-| R3 | Kesh propose une facture ou une règle d'affectation, l'utilisateur accepte dans *Réconciliation* | `messages.ftl` l. 1705 et 1716, `matching.rs` l. 13-16 | *Ce que fait Kesh* (c) |
-| R4 | Kesh n'envoie de lui-même ni e-mail ni rappel ; il signale certains états par un bandeau | `(app)/+layout.svelte` l. 392-400, `invoice_email.rs`, `tokio::spawn` | *Ce que fait Kesh* (c) |
-| R5 | La clôture verrouille l'exercice sans générer de rapport ; elle est permise au Comptable et à l'Administrateur, la réouverture à l'administrateur seul, avec un motif | `exercices-comptables.tex` l. 67-81, `fiscal_years.rs` l. 505 | *Ce que fait Kesh* (c) ; *La fin d'exercice* |
-| R6 | Kesh garde les données ; la conservation légale sur dix ans reste à l'utilisateur | `exports-de-souverainete.tex` l. 23, CO 958f | *Ce que fait Kesh* (c) ; *La fin d'exercice* |
-| R7 | Le numéro de facture dans la référence du paiement aide la réconciliation | `matching.rs` l. 59-82 | *Bien saisir* |
-| R8 | L'essai de restauration se fait sur une installation de test, jamais sur celle qui tient les livres : la restauration remplace toute l'installation | `admin/sauvegarde-et-restauration.tex` l. 807, `sec:test-restauration` l. 126-128 | *La fin d'exercice* |
+| R001 | La conformité légale relève de l'utilisateur | `CLAUDE.md` § Priorités des défauts (A7) | *Votre responsabilité* |
+| R002 | Une installation porte une société | `users.company_id` (migration `20260419000002`), `companies.rs` l. 43 | *Ce que fait Kesh* (c) |
+| R003 | Kesh propose une facture ou une règle d'affectation, l'utilisateur accepte dans *Réconciliation* | `messages.ftl` l. 1705 et 1716, `matching.rs` l. 13-16 | *Ce que fait Kesh* (c) |
+| R004 | Kesh n'envoie de lui-même ni e-mail ni rappel ; il signale certains états par un bandeau | `(app)/+layout.svelte` l. 392-400, `invoice_email.rs`, `tokio::spawn` | *Ce que fait Kesh* (c) |
+| R005 | La clôture verrouille l'exercice sans générer de rapport ; elle est permise au Comptable et à l'Administrateur, la réouverture à l'administrateur seul, avec un motif | `exercices-comptables.tex` l. 67-81, `fiscal_years.rs` l. 505 | *Ce que fait Kesh* (c) |
+| R006 | Kesh garde les données ; la conservation légale sur dix ans reste à l'utilisateur | `exports-de-souverainete.tex` l. 23, CO 958f | *Ce que fait Kesh* (c) |
+| R007 | Pour une facture client, le numéro de la facture dans la référence du paiement aide la réconciliation ; pour une facture fournisseur, il faut la référence complète, six caractères alphanumériques au moins, sans préfixe | client : `matching.rs` `reference_score` l. 231 et suivantes (inclusion, demi-score au préfixe de 4 caractères au moins) ; fournisseur : l. 59-82 et 108-125 (égalité entière, minimum six) | *Bien saisir* |
+| R008 | L'essai de restauration se fait sur une installation de test, jamais sur celle qui tient les livres : la restauration remplace toute l'installation | `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex` l. 807, `sec:test-restauration` l. 126-128 | *La fin d'exercice* |
+
+Ailleurs que dans sa colonne « Écrite en » (par exemple *La fin d'exercice* pour R001, R005 et R006), une règle n'est
+qu'un `\ref`, sans marqueur.
 
 Une règle propre à un autre chapitre se renvoie par `\ref`, elle ne se recopie pas (guide, point 15).
 **Les cas rares s'écrivent** (`CLAUDE.md`) : aucun cas limite de ces règles ne se code ici ; il n'y a pas de code.
@@ -140,20 +142,21 @@ Une règle propre à un autre chapitre se renvoie par `\ref`, elle ne se recopie
 
 1. Les deux chapitres suivent le guide : trois parties par section (`structure` rend 0), `\keshdebuttroisparties` et
    `\keshfintroisparties`, aucune phrase de plus de 25 mots, aucune étape de plus de 20, aucun paragraphe de plus de
-   cinq phrases, glossaire sans écart (`glossaire`). Avant, au journal : `python3 -I scripts/langage-clair.py mesure
-   docs/manual/fr/chapitres/utilisateur/bienvenue-dans-kesh.tex --lignes 1-28 --detail` (et `--lignes 1-45` pour
+   cinq phrases, glossaire sans écart (`glossaire`). Avant, au journal, pour chaque sous-commande `mesure`, `structure` et `glossaire` : `python3 -I scripts/langage-clair.py <sous-commande>
+   docs/manual/fr/chapitres/utilisateur/bienvenue-dans-kesh.tex --lignes 1-28` (avec `--detail` pour `mesure` ; `--lignes 1-45` pour
    *Conseils*) ; état mesuré à la validation : *Bienvenue* 2 phrases de plus de 25 mots, 1 terme à éviter, 4 erreurs de
-   structure ; *Conseils* 0 phrase longue, 6 erreurs de structure. Après : `--label sec:bienvenue`,
-   `--label sec:conseils-quotidien` ; `structure` rend autant de marqueurs `% R<n>` que de lignes du tableau (huit).
+   structure ; *Conseils* 0 phrase longue, 6 erreurs de structure. Après : les trois mêmes sous-commandes avec `--label sec:bienvenue`
+   et `--label sec:conseils-quotidien` (le script ne les connaît pas encore : la fiche les pose). Huit marqueurs distincts, R001 à R008,
+   chacun une seule fois dans l'un des deux chapitres ; `structure` les compte chapitre par chapitre (six, puis deux).
 2. **Aucune des treize promesses P1 à P13 ne subsiste** : chacune a son grep négatif, sur la phrase ancienne mot pour
    mot, sur les deux fichiers : `tous les rapports légaux` ; `réconcilier automatiquement` ; `propositions auto` ;
    `fiduciaire` ; `Vérifier les notifications` ; `définitifs` ; `Archivage légal` ; `min)` et `jours)` ;
    `contrôle et rappelle` ; `Paramètres} → \emph{Utilisateurs` ; `Ctrl+S` ; `est nécessaire` ; `rapports d'analyse` ;
    `Pointage`. Chaque grep ne rend rien. Le Dev Agent Record porte l'avant et l'après de chacune.
 3. Chaque affirmation conservée (A1 à A11) a sa preuve au Dev Agent Record, au fichier et à la ligne lus à l'étape 0.
-4. La partie (c) de la section *Ce que fait Kesh* dit ce que Kesh ne fait pas (D2), une puce par règle, chacune
-   prouvée et marquée `% R<n>` ; R1 à R8 figurent chacune une fois au manuel (R8 y compris : l'essai de restauration
-   se fait sur une installation de test).
+4. La partie (c) de la section *Ce que fait Kesh* dit ce que Kesh ne fait pas (D2), une puce par règle R002 à R006, chacune
+   prouvée. R001 s'écrit à *Votre responsabilité*, R007 à *Bien saisir*, R008 à *La fin d'exercice* (l'essai de
+   restauration se fait sur une installation de test). Le décompte des marqueurs est celui de D2 : un seul endroit par règle.
 5. Chaque nom d'écran, de bouton et de chemin de menu se lit au catalogue fr-CH, en italique, sous sa forme exacte ;
    le chemin d'exemple de la convention est vrai au menu de la tête de branche (P9).
 6. La note « chapitres réécrits » (D5) est en tête du manuel, liste exactement les chapitres réécrits (trois), chacun
@@ -183,14 +186,17 @@ Une règle propre à un autre chapitre se renvoie par `\ref`, elle ne se recopie
 - **Prompts** : citent `docs/manual/guide-de-redaction.md` et le manuel (`docs/manual/`, PDF compris).
 - **Les écarts relevés hors périmètre** (à ouvrir en issue, ne pas corriger ici) :
   - `annexes.tex` l. 102-103 (*Raccourcis clavier*) : « Ctrl+S sauvegarde / soumet le formulaire en cours » : il n'agit
-    que parce que `JournalEntryForm.svelte` gère lui-même la touche (l. 907-909), aucun écran n'écoute `kesh:save` ; « Ctrl+N ouvre le formulaire de création adapté au contexte » :
+    que parce que `JournalEntryForm.svelte` gère lui-même la touche (gestionnaire `<svelte:window onkeydown>` l. 932 ; test de touche l. 907-909), aucun écran n'écoute `kesh:save` ; « Ctrl+N ouvre le formulaire de création adapté au contexte » :
     `(app)/+layout.svelte` l. 58-61 ne mène qu'à `/journal-entries` (story 77-25) ;
   - `isolation-des-donnees-par-societe.tex` : « Un sélecteur multi-dossiers est envisagé pour une version ultérieure » :
     une promesse de plus, à voir à la 77-14 ;
   - **issues à ouvrir par l'orchestrateur, après recherche des doublons** (la fiche n'en ouvre aucune) :
     `messages.ftl` l. 3150 (`reminders-pause-body`, « Les rappels automatiques de cette facture… », alors qu'aucun
     rappel ne part seul) ; le titre « Réconciliation automatique » (`reconciliation-bancaire.tex` l. 6) et le
-    sous-titre de l'écran (`messages.ftl` l. 1705) ; la brochure, « fiduciaire gérant plusieurs dossiers clients »
+    sous-titre de l'écran (`messages.ftl` l. 1705) ;
+    `tracabilite-journal-d-audit.tex` l. 36 (« Un centre de notifications (rappels d'échéance, transactions à
+    rapprocher) est prévu mais pas encore disponible », PDF compris : une promesse de plus, voisine de P4 ; à la 77-18 si
+    ce chapitre y est) ; la brochure, « fiduciaire gérant plusieurs dossiers clients »
     (l. 97) et « Réconciliation automatique avec scoring » (l. 167), relevant de la 77-32 ou d'une issue.
 - **Longueur** : le chapitre « Bienvenue » reste court (le visiteur le lit en une minute) ; « Conseils » aussi. Aucun
   plafond de pages (guide, point 15), mais aucune phrase qui ne sert pas le lecteur.
@@ -213,9 +219,10 @@ retirées ; une note en tête du manuel liste les chapitres déjà réécrits.
 ## Change Log
 
 - 2026-12-05 : fiche rédigée (Sonnet 5.5), validation à lancer.
-- 2026-12-05 : Validation P1 (Opus) 0/1/7/9, remédiée : H1 (essai de restauration, R8), M1 à M7 (bandeaux, P11 à P13,
-  « directive suisse », glossaire, encadré de version, greps mot pour mot, tableau R1 à R8), L1 à L9 (L9 : variante
+- 2026-12-05 : Validation P1 (Opus) 0/1/7/9, remédiée : H1 (essai de restauration, R008), M1 à M7 (bandeaux, P11 à P13,
+  « directive suisse », glossaire, encadré de version, greps mot pour mot, tableau R001 à R008), L1 à L9 (L9 : variante
   simple, la 77-2 répond à la Q4 de la 77-17).
+- 2026-12-05 : Validation P2 (Sonnet) 0/0/3/6 ; M1/M2 nés de P1 : variante simple (une règle, un endroit).
 
 ## Dev Agent Record
 
