@@ -8,6 +8,26 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
+## [0.24.1] — 2026-12-05
+
+**Correctif de sécurité** : la bibliothèque d'envoi des e-mails (`lettre`, version 0.11.23) portait six avis de sécurité (RUSTSEC-2026-0560 à 0565) que l'envoi des e-mails de Kesh atteignait ([#1903](https://github.com/guycorbaz/kesh/issues/1903)). Elle passe à la version 0.11.25, qui les corrige, sans changement du comportement de Kesh. **Mettez à jour dès que possible si votre Kesh envoie des e-mails** (factures, rappels).
+
+**Aucune migration** : remplacer l'image suffit, sans autre démarche. Retour possible à la 0.24.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+
+### Corrigé
+
+- **Envoi des e-mails : six avis de sécurité** ([#1903](https://github.com/guycorbaz/kesh/issues/1903)) — `lettre` 0.11.23 → 0.11.25 (RUSTSEC-2026-0560 à 0565), et sa dépendance `email-encoding` 0.4.2 → 0.4.3. Montée sans changement de code.
+
+### Modifié
+
+- **Un audit des dépendances à chaque PR** — la CI passe en revue les avis de sécurité des dépendances Rust (`cargo deny`) et JavaScript (`npm audit`, niveaux élevé et critique) ; une dépendance atteinte par un avis fait échouer la PR. Les rares exceptions s'écrivent avec leur motif (« non atteint : … ») et leur issue.
+- **Kesh se juge comme exposé à Internet** — une faille qu'une requête ou un fichier venu d'un utilisateur ou de l'extérieur peut atteindre est traitée au plus haut niveau de priorité, même sur une installation qui reste dans le réseau local.
+- **Le README de GitHub** est refait : une vitrine courte et illustrée, qui dit ce que fait Kesh, montre trois captures et explique l'installation par Docker.
+- **Les manuels** sont découpés en un fichier source par chapitre, sans qu'un mot du texte ait changé ; les PDF restent identiques à ceux de la 0.24.0, à la date et au numéro de version près.
+- **L'analyse CodeQL** n'examine plus les dossiers des tests.
+
+---
+
 ## [0.24.0] — 2026-12-05
 
 **⚠️ Une migration : sauvegarde complète obligatoire avant la mise à jour** — la base, un export `.keshbackup` et le dossier des documents. La sauvegarde que Kesh écrit seul dans `backup/pre-upgrade/` n'en dispense pas. La migration `20261130000001_dunning_fee_collection` ajoute deux colonnes (le compte de produit des frais de rappel aux réglages des rappels, vide ; la part de frais de chaque règlement, `0.00`) ; aucune valeur existante n'est réécrite, et `kesh_version_min_required` reste à `0.17.6`. Comme toute migration, elle empêche la 0.23.1 de démarrer sur la base migrée : le retour se fait par la sauvegarde d'avant la mise à jour, et tout ce qui a été saisi depuis est perdu. **Après la mise à jour, désignez le compte de produit des frais de rappel** (*Paramètres → Rappels débiteurs*) : sans lui, un paiement qui comprend des frais de rappel est refusé.

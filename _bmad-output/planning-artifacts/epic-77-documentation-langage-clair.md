@@ -240,6 +240,8 @@ ci-dessous).*
 | 77-29 | Guide de l'API : §8 à §10 et « Voir aussi » | API §8–§10 |
 | 77-30 | Les deux fiches aide-mémoire (D9) | — |
 | 77-31 | Story de solde de l'epic | — |
+| 77-32 | Vitrine : page d'accueil du site, feuille de route du site, brochure (décisions du Project Lead du 2026-12-04 ; touche la brochure malgré D4) ; dépend de la 77-33 | — |
+| 77-33 | README en vitrine (découpée de la 77-32 le 2026-12-04, passe en premier ; réécrit des règles de `CLAUDE.md` malgré D18, décision du Project Lead du 2026-12-04) | — |
 
 **Estimation : 33 stories** (77-1a, 77-1b et 77-1c, 28 stories de chapitres, les aide-mémoire, la solde), **35 environ** si
 les trois chapitres les plus longs (U12, A7, A8) se scindent. Le guide de l'API ne suit pas la règle « un ou deux

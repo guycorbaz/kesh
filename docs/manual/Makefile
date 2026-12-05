@@ -58,6 +58,12 @@ user: fr/user-manual.pdf
 
 brochure: fr/marketing-brochure.pdf
 
+# Les deux manuels sont coupés en un fichier par chapitre (story 77-0) : chaque PDF
+# dépend aussi de ses chapitres, pour qu'un chapitre modifié le reconstruise. `\input`
+# n'écrit ni `.aux` ni `.toc` de plus : la stabilisation ci-dessous reste juste.
+fr/user-manual.pdf: $(wildcard fr/chapitres/utilisateur/*.tex)
+fr/admin-manual.pdf: $(wildcard fr/chapitres/administration/*.tex)
+
 all-langs:
 	@for lang in $(LANGS_AVAILABLE); do \
 		echo "═══ Build langue $$lang ═══"; \
