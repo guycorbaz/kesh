@@ -13,7 +13,8 @@ exception** — sans qu'une seule sauvegarde déjà écrite cesse de s'importer.
 - Issue : [#790](https://github.com/guycorbaz/kesh/issues/790) (`bug`, P3, milestone v0.25.0) ; revue de
   [#1488](https://github.com/guycorbaz/kesh/issues/1488) (KF-064). **Epic 93**
   (`_bmad-output/planning-artifacts/epic-93-dependances-2027.md`), branche `story/93-1-zip-9`, partie de
-  `origin/epic/93-dependances-2027` à `f768da275`. Clé du registre : `93-1-zip-2-vers-9` (celle du kickoff ; la branche
+  `origin/epic/93-dependances-2027` à `f768da275`, puis reprise de l'epic à `53d3730a2` (qui porte `main` à v0.24.1,
+  `fd5834709`, avec `deny.toml`). Clé du registre : `93-1-zip-2-vers-9` (celle du kickoff ; la branche
   porte le nom court demandé par l'orchestrateur).
 - **Priorité P3, domaine P1** : la story touche la sauvegarde. Un défaut qui perd ou altère une sauvegarde est un P1
   (CLAUDE.md, *Ce qu'impose la production*). Le gate vert ne suffit pas : les preuves des AC 3 à 6 sont exigées.
@@ -33,6 +34,7 @@ exception** — sans qu'une seule sauvegarde déjà écrite cesse de s'importer.
 | Écriture du `.keshbackup` (manuel, automatique, avant mise à jour) | `admin_backup/export.rs:253-256`, `:393-396` | écriture | `ZipWriter`, `SimpleFileOptions` (Deflated `0o644` pour les tables et le manifeste ; Stored `0o644` + `large_file(byte_size >= u32::MAX)` pour les pièces), `add_directory`, `abort_file`, `finish` |
 | Import du `.keshbackup` | `admin_backup/import.rs:185-332`, `:421-427`, `:519-528` | lecture | `ZipArchive::new`, `by_name`, `file_names()` (l. 211), `ZipError::FileNotFound` ; lecture bornée par `zip_read::read_bounded` |
 | Export de souveraineté | `exports/global.rs:252-270` | écriture | `ZipWriter`, Deflated `0o644` |
+| Relecture de la sauvegarde automatique | `auto_backup.rs:599` (`relire`) | lecture | `ZipArchive::new`, `by_name("manifest.json")`, `take(64 Mio).read_to_end` sur l'archive qu'on vient d'écrire. Ne touche pas `name()` : ce n'est pas un des huit sites de compilation, mais un site de lecture que `admin_auto_backup_e2e` exerce (AC 3) |
 | Zip de Wise | `zip_read.rs:146-205` | lecture | `ZipArchive::new`, `len()`, `by_index_raw` (métadonnées seules), `name()` (l. 166), `enclosed_name()`, `is_dir()`, `encrypted()`, `compression()`, `by_index` |
 | Tests | `auto_backup.rs`, `pre_upgrade_backup/tests.rs`, `tests/admin_*_e2e.rs`, `tests/exports_global_e2e.rs`, `tests/wise_import_e2e.rs`, `tests/supplier_invoice_draft_e2e.rs` | les deux | dont `central_directory_start()` (`admin_auto_backup_e2e.rs:806`) |
 
@@ -76,7 +78,7 @@ Une fois ces huit sites adaptés dans la copie, la bibliothèque et ses tests un
 (`ZipWriter`, `SimpleFileOptions`, `large_file`, `unix_permissions`, `add_directory`, `abort_file`) compile telle
 quelle. **Clippy n'a pas tourné** : à faire dans la story.
 
-`cargo-deny 0.19.8 check advisories` sur la copie, avec le `deny.toml` de `release/2026-12-05b` : les six exceptions
+`cargo-deny 0.19.8 check advisories` sur la copie, avec le `deny.toml` de la v0.24.1 : les six exceptions
 zip sortent en `warning[advisory-not-detected]` (RUSTSEC-2026-0367, -0368, -0369, -0429, -0545, -0548). Aucun avis
 neuf sur zip 9.9.0 ni sur ses nouvelles dépendances. Les seules erreurs de la copie portent sur `lettre`, que corrige
 la v0.24.1, absente de cette base.
@@ -91,8 +93,15 @@ la v0.24.1, absente de cette base.
    déformé. Les noms que Kesh écrit sont ASCII (`data/<table>.ndjson`, `files/<sha256>.<ext>`, `manifest.json`, noms
    des CSV de l'export). Seuls les noms des CSV d'un zip de Wise peuvent être concernés, et la lecture n'en devient que
    plus juste (D4).
-3. **`enclosed_name()`** rend `None` si `name()` échoue (`read/zipfile.rs:129-131`) : la garde de `zip_read.rs:167`
-   reste fermée. Depuis la 9, elle refuse aussi un séparateur caché dans un composant (#1066 amont).
+3. **`enclosed_name()` ne refuse plus un chemin absolu** (exécuté sur 2.6.1 et 9.9.0 côte à côte ; `zip-9.9.0/src/
+   path.rs:235-262` : `RootDir` et `Prefix` ne refusent plus qu'à `depth > 0`). `"/x.csv"` rend `Some("x.csv")` et
+   `"//x.csv"` rend `Some("")`, là où la 2.6.1 rendait `None`. **La garde de `zip_read.rs:167` ne reste donc pas fermée
+   pour ce cas** : un nom absolu cesserait d'être un refus `UNSAFE_PATH` pour devenir une entrée *ignorée* (`name.
+   contains('/')` la sort des retenues), et `les_chemins_dangereux_refusent_l_archive` (liste `"/x.csv"`) rougirait.
+   Sans danger pour les données (rien ne s'extrait sur disque), mais c'est un contrat de refus documenté : on le code
+   (D13). Les autres noms du test (`../x.csv`, `../a.pdf`, `a\x.csv`, `C:x.csv`, `C:/x.csv`) restent refusés (`..` par
+   `enclosed_name()`, `\` et `:` par les gardes de Kesh). `enclosed_name()` rend aussi `None` si `name()` échoue
+   (`read/zipfile.rs:129-131`) et, depuis la 9, refuse un séparateur caché dans un composant (#1066 amont).
 4. **`by_name`** cherche d'abord les octets bruts du nom, puis le nom décodé (`read/zip_archive.rs:709-760`). Les
    noms cherchés par Kesh sont ASCII : rien ne change.
 5. **Les noms en double** : comme dans la 2.6.1 (`IndexMap::insert`, `read.rs:75` de la 2.6.1,
@@ -129,11 +138,16 @@ la v0.24.1, absente de cette base.
 - ⚠️ `docs/testing.md:266` attribue aussi le numéro « KF-064 » à #1278 (locale `fr_CH`). Deux défauts portent le
   même numéro. Hors périmètre : on le signale à l'orchestrateur, sans le corriger ici.
 
-### `deny.toml` n'est pas encore sur cette base
+### `deny.toml` est sur cette base
 
-Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.toml` sont entrés par la PR #1911, dans
-`release/2026-12-05b` (v0.24.1, PR #1912 **ouverte** le 2026-12-05). Ils ne sont ni dans `main` (`a3edf190c`) ni dans
-`epic/93-dependances-2027`. Les six exceptions zip y sont aux lignes `# zip 2.6.1 — #790`. Voir D8 et AC 9.
+Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.toml` sont entrés par la PR #1911, dans la
+v0.24.1 (PR #1912, `main` à `fd5834709`). L'epic 93 a repris `main` à `53d3730a2` et la story a repris l'epic : le
+préalable de D8 est **levé**. `deny.toml` n'a que la section `advisories`, et la CI ne lance que
+`cargo deny check advisories` : les licences et les bans ne sont pas à passer. Les six exceptions zip y sont aux lignes
+`# zip 2.6.1 — #790`, identifiants exactement ceux de D8. Voir D8 et AC 9.
+
+`main` a changé `Cargo.lock` (34 lignes, `lettre`) et `crates/kesh-api/Cargo.toml` depuis `f768da275` : d'où l'ordre de
+T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
 
 ## Décisions
 
@@ -158,7 +172,10 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
 - **D4 — Décodage des noms (changement 2).** On l'accepte sans le coder ni le signaler à l'écran. C'est un cas rare,
   qui ne fausse ni les comptes ni les données (CLAUDE.md, *Les cas rares s'écrivent*). On l'écrit dans les Notes de
   version (« un nom de fichier non ASCII d'un zip de Wise se lit désormais juste même sans le drapeau UTF-8 »), sans
-  phrase au manuel, qui ne promet rien sur ce point.
+  phrase au manuel, qui ne promet rien sur ce point. Aucun refus ne change : les octets ASCII `\`, `:` et `/` sont
+  identiques en CP437 et en UTF-8, donc aucun nom ne passe de refusé à accepté. Effets résiduels, assumés : l'ordre de
+  `kept.sort()` et la coupe à `FILENAME_MAX_BYTES` d'un nom non ASCII plus court en UTF-8 ; `bank_imports.filename` ne
+  sert qu'à l'affichage (la déduplication se fait par empreinte).
 - **D5 — La sauvegarde de référence de la 0.24.0.** Elle est **produite par l'image publiée `gcorbaz/kesh:0.24.0`**,
   sur l'installation jetable de `scripts/recette-montee.sh` (jamais sur la base du NAS, jamais avec `~/kesh/`). Elle
   est versionnée telle quelle en `crates/kesh-api/tests/fixtures/keshbackup-0.24.0-format2.keshbackup`, **jamais
@@ -191,11 +208,10 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
   main** (AC 5), sans test automatique : lier zip 2 en dépendance de développement remettrait les six avis dans le
   verrou, et `cargo deny` les compte.
 - **D8 — `deny.toml`.** Les six exceptions zip sortent **dans cette story**, avec la ligne de commentaire
-  `# zip 2.6.1 — #790` : 0367, 0368, 0369, 0429, 0545 et 0548. **Préalable** : `deny.toml` doit être sur la branche,
-  c'est-à-dire la v0.24.1 publiée, puis `main` repris dans `epic/93-dependances-2027` (CLAUDE.md : un epic en cours
-  reprend `main` après chaque release publiée), puis la story rebasée ou fusionnée sur l'epic. **Ce préalable ne
-  bloque que l'AC 9.** Tout le reste se fait avant. Si le préalable n'est pas levé au moment de passer `done`,
-  l'agent le dit à l'orchestrateur et **ne crée pas** de `deny.toml` (cela ferait un conflit d'ajout avec la v0.24.1).
+  `# zip 2.6.1 — #790` : 0367, 0368, 0369, 0429, 0545 et 0548. **Préalable levé** : `main` (v0.24.1, `fd5834709`) a été
+  repris dans `epic/93-dependances-2027` à `53d3730a2`, et la story a repris l'epic ; `deny.toml` est sur la branche.
+  L'AC 9 n'attend plus rien. Le retrait des six exceptions se fait **après** `cargo update -p zip` (sans quoi
+  `cargo deny` rougirait). L'agent ne crée jamais de `deny.toml`.
 - **D9 — KF-064.** La story **établit** la cause et ne touche pas au code de la sauvegarde automatique : (i) la base
   des quatre gates de branche cités par #1488, comparée à `fe84ff9ce` ; (ii) vingt passages de
   `disque_sature_pendant_l_ecriture` et `disque_sature_a_la_fermeture` sous `cargo test` (un processus par binaire,
@@ -206,10 +222,14 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
   juste. On y ajoute l'équivalent de zip 9 (`write.rs:959`) seulement si (iii) le confirme.
 - **D10 — Les noms en double.** Le comportement ne change pas (changement 5). On ne code **pas** de refus sur
   `has_duplicate_names()` : ce serait une règle neuve, pour un cas que Wise ne produit pas et que l'empreinte de chaque
-  table et de chaque pièce couvre déjà pour une sauvegarde. Un test fige l'entrée retenue sous zip 9 (AC 4). Si ce
-  test montre que la seconde n'est pas « ignorée », on corrige la phrase de `docs/api-external.md:1249` (« deux
-  entrées de même nom : la seconde est ignorée ») : c'est une correction de texte dans le périmètre. Le manuel (« Kesh
-  n'en lit qu'une, sans le signaler », `user-manual.tex:4537`) reste juste.
+  table et de chaque pièce couvre déjà pour une sauvegarde. Un test fige l'entrée retenue sous zip 9 (AC 4). **D10 est
+  confirmée** par l'essai de la validation (archive forgée, zip 9.9.0 et 2.6.1 donnent le même résultat) : `len() == 1`,
+  `has_duplicate_names() == true`, et `by_name` comme `by_index(0)` rendent le contenu de la **seconde** entrée. « La
+  seconde est ignorée » est donc faux : c'est le contenu de la dernière qui est lu. On corrige la phrase de
+  `docs/api-external.md:1249-1250` (« deux entrées de même nom : la seconde est ignorée, sans avertissement »), par
+  exemple « deux entrées de même nom : seule la dernière est lue, sans avertissement » : c'est une correction de texte
+  dans le périmètre. Le manuel (« Kesh n'en lit qu'une, sans le signaler », `user-manual.tex:4537`, dans le fichier de
+  chapitre de `docs/manual/fr/chapitres/utilisateur/`) reste juste.
 - **D11 — Les cas rares écrits, non codés** (angles morts assumés, au Dev Agent Record) : la table NDJSON de 4 Gio ou
   plus sans `large_file` (changement 9) ; l'erreur de `name()`, inaccessible tant que le repli CP437 existe
   (changement 1).
@@ -217,6 +237,14 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
   `exports/global.rs:98` (« default `SimpleFileOptions` zip 2.x »), `:646`, `:654`, et
   `tests/exports_global_e2e.rs:1298`. `docs/agents-orchestration.md:129` (`zip-2.4.2`) est un historique : on le
   laisse.
+- **D13 — Le chemin absolu reste un refus (constat 3).** La garde de `zip_read.rs:167` devient
+  `entry.enclosed_name().is_none() || name.contains('\\') || name.contains(':') || name.starts_with('/')`. Le test
+  `les_chemins_dangereux_refusent_l_archive` reçoit `"//x.csv"` en plus de `"/x.csv"`, sans qu'aucune assertion existante
+  change : la garde est élargie, non l'assertion modifiée. Cet écart de zip 9 (qui accepte `/x.csv`) est **consigné au
+  Dev Agent Record** avec l'essai qui l'établit. `docs/api-external.md:~1252` (« un nom absolu … refuse l'archive ») et
+  la phrase du manuel (`user-manual.tex:4536`, « chemin absolu », fichier `docs/manual/fr/chapitres/utilisateur/
+  import-bancaire.tex:476`) restent vraies ; le dev les relit et ne les change que si elles divergent du code.
+  *Motif : un contrat de refus documenté se code ; § Les cas rares ne vise que ce qui ne change aucun contrat.*
 
 ## Acceptance Criteria
 
@@ -230,26 +258,43 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
    `#[cfg(test)]`). `cargo fmt`, `cargo build --workspace --all-targets` et
    `cargo clippy --workspace --all-targets -- -D warnings` sont verts.
 3. **Sauvegarde : l'aller-retour courant.** `admin_backup_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`,
-   `admin_auto_backup_e2e` et les tests de `pre_upgrade_backup` sont verts sans qu'une assertion soit changée, hors
-   les six sites de compilation. Toute assertion modifiée est nommée au Dev Agent Record, avec sa raison.
+   `admin_auto_backup_e2e` (qui exerce aussi `relire`, `auto_backup.rs:599`) et les tests de `pre_upgrade_backup` sont
+   verts sans qu'une assertion soit changée, hors les six sites de compilation. Toute assertion modifiée est nommée au Dev Agent Record, avec sa raison.
 4. **Wise : comportement inchangé, prouvé.** Les tests de `zip_read.rs` et `wise_import_e2e` sont verts **sans
    changement d'assertion**. Les refus `UNSAFE_PATH`, `ENCRYPTED`, `UNSUPPORTED_COMPRESSION`, `TOO_MANY_ENTRIES`,
    `TOO_LARGE`, `NO_CSV`, `UNREADABLE`, la lecture bornée, l'ordre des contrôles et le partage du budget sont ceux
-   d'aujourd'hui. Deux tests neufs dans `zip_read.rs` :
-   - (a) **noms en double** : une archive de deux entrées `a.csv` de contenus différents. Le test fige le contenu
-     retenu et `ignored` (D10) ;
-   - (b) **nom non ASCII** : une entrée `relevé_é.csv`, écrite par zip 9 avec le drapeau UTF-8, est retenue sous son
-     nom exact.
+   d'aujourd'hui, **chemin absolu compris** (D13 : garde élargie par `name.starts_with('/')`, `"//x.csv"` ajouté au
+   test des chemins dangereux). Deux tests neufs dans `zip_read.rs` :
+   - (a) **noms en double** : `ZipWriter` refuse un doublon à l'écriture (`InvalidArchive("Duplicate filename")`), la
+     fixture se **forge** : écrire `a.csv` et `b.csv` de même longueur, puis remplacer les octets `b.csv` par `a.csv`
+     dans tous les en-têtes, local et central (même technique que l'helper `patch()` du module). Résultat attendu,
+     mesuré à la validation : `len() == 1`, `has_duplicate_names() == true`, et la lecture rend le contenu de la
+     **seconde** entrée. Le test fige ce contenu retenu et `ignored` (D10) ;
+   - (b) **nom non ASCII** : une entrée `relevé_é.csv` est retenue sous son nom exact, **en deux variantes** : avec le
+     drapeau UTF-8, et avec le drapeau effacé (`patch_u16(6, 8, 0)` aux offsets des drapeaux, local et central). Seule
+     la seconde établit le changement annoncé aux Notes de version (D4) : en 2.6.1, la première se lisait déjà juste.
 
    Le cas de l'en-tête menteur (changement 6) est relevé au Dev Agent Record : la raison obtenue sous zip 9.
 5. **Compatibilité des sauvegardes déjà écrites (domaine P1).**
    - (a) `scripts/recette-montee.sh --image gcorbaz/kesh:0.24.0 --binaire <binaire de la story> --static
-     frontend/build --migrations-attendues 0 --import` est **vert**, phases 1 à 6. Le `.keshbackup` écrit par la
-     0.24.0 (zip 2.6.1) s'importe dans le binaire de la story (zip 9), pièces comprises (phase 5). Le verdict final
-     et le dossier `/tmp/…` vont au Dev Agent Record, avec le journal sous `kesh-gate-logs/e93/`.
+     frontend/build --migrations-attendues 0 --import --port-api <port> --port-base <port>` est **vert**, phases 1 à
+     6. `--port-api` et `--port-base` sont **obligatoires** (`recette-montee.sh:142-146`, sinon code 2) ; `--import`
+     consomme aussi `--port-base + 1`, à garder libre ; `--diff-attendu` est facultatif et sans objet avec 0
+     migration. Le `.keshbackup` écrit par la 0.24.0 (zip 2.6.1) s'importe dans le binaire de la story (zip 9),
+     pièces comprises (phase 5). Le verdict final et le dossier `/tmp/…` vont au Dev Agent Record, avec le journal
+     sous `kesh-gate-logs/e93/`. Le binaire est celui de dev, alors que la production est `--release`
+     (`Dockerfile:13`) : le format ne diffère pas, et le Dev Agent Record l'écrit en une ligne (ou la phase 5 se
+     rejoue une fois avec un binaire `--release`).
    - (b) La fixture de D5 est versionnée, avec son empreinte au Dev Agent Record. Les tests D6 (a) et (b) sont verts.
-     **Mutation** : un octet altéré dans une pièce de la fixture (copie en mémoire, dans le test) fait rougir (a).
-     Sans cette preuve, le test pourrait passer à vide.
+     **Mutation** : un octet altéré dans une pièce de la fixture (copie en mémoire, dans le test) fait rougir (a) ;
+     une seconde mutation, dans une **table NDJSON** (entrée *Deflated*, qui exerce le chemin d'inflation de zip 9),
+     le fait aussi rougir (la pièce est *Stored* : sa mutation ne prouve que CRC et SHA). Sans ces preuves, le test
+     pourrait passer à vide. Le test D6 (b) (HTTP) ne se contente pas du code `INVALID_BACKUP_STRUCTURE` pour
+     `ac10_la_sauvegarde_de_la_0_14_0_est_refusee` : il vérifie aussi le message « table 'mcp_keys' absente du
+     manifeste », seul témoin d'un écrivain antérieur à 2.6.1 lu par zip 9 (sans quoi « conteneur ZIP illisible »
+     donnerait le même code). Le Dev Agent Record écrit que **tous les tags de v0.17.6 à v0.24.0** (fenêtre des six
+     derniers mois) portent zip 2.6.1 (relevé sur le `Cargo.lock` de chaque tag), donc que la fixture 0.24.0
+     représente le parc.
    - (c) **Retour arrière** (D7), à la main, sur la même installation jetable : un `.keshbackup` exporté par le
      binaire de la story (zip 9) est importé par `POST /api/v1/admin/full-import` dans une installation **neuve** de
      l'image `gcorbaz/kesh:0.24.0` → `200`. Les commandes et le résultat vont au Dev Agent Record.
@@ -264,12 +309,13 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
    (`admin-manual.tex:1959-1966`). La preuve : le test unitaire de `build_zip` et le parcours E2E
    `export-global.spec.ts`, plus un `unzip -t` d'un export réel de l'installation jetable, au Dev Agent Record.
 8. **Documentation.** `docs/api-external.md:1249-1250` : une phrase si le changement 6 se confirme (un en-tête qui
-   annonce une taille fausse peut être refusé `UNREADABLE`), et la correction de « la seconde est ignorée » si l'AC 4
-   (a) la dément. Il n'y a **aucun changement au manuel** (aucune règle visible ne change ; vérifié par
+   annonce une taille fausse peut être refusé `UNREADABLE`), et la correction de « la seconde est ignorée » en
+   « seule la dernière est lue » (D10, confirmée : l'AC 4 (a) la dément). `docs/api-external.md:~1252` (nom absolu
+   refusé) est relue contre le code après D13 et reste juste. Il n'y a **aucun changement au manuel** (aucune règle visible ne change ; vérifié par
    `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' ' | grep -o '.\{80\}même nom.\{120\}'` et par la
    même recherche sur `admin-manual`). Les commentaires de D12 sont à jour. La section **Notes de version** de cette
    fiche est remplie.
-9. **`deny.toml`** (D8, préalable : v0.24.1 dans la base). Les six exceptions zip et leur commentaire sont retirés.
+9. **`deny.toml`** (D8, préalable levé : v0.24.1 dans la base, après `cargo update -p zip`). Les six exceptions zip et leur commentaire sont retirés.
    `cargo-deny --locked check advisories` ne rend aucun `advisory-not-detected` pour zip et aucune erreur sur zip ni
    sur ses dépendances. La sortie est au Dev Agent Record, avec la version de cargo-deny : la CI emploie la 0.22.0,
    la station avait la 0.19.8 le 2026-12-05.
@@ -284,8 +330,10 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
 ## Tasks / Subtasks
 
 - [ ] **T0 — Préalables** (AC 9, 10)
-  - [ ] T0.1 Relire #790, #1488, le fichier d'epic et cette fiche ; `git log origin/epic/93-dependances-2027` : voir
-        si `main` (avec la v0.24.1) a été repris. Le noter.
+  - [ ] T0.1 Relire #790, #1488, le fichier d'epic et cette fiche. **Ordre** : la reprise de `main` (v0.24.1) par
+        l'epic est **faite** (`53d3730a2`) et la story l'a reprise ; seulement ensuite `cargo update -p zip` (T1.1),
+        sans quoi le verrou entre en conflit avec les 34 lignes de `lettre` et l'AC 1 se mesurerait contre une base
+        fausse. Le noter.
   - [ ] T0.2 Ouvrir `kesh-gate-logs/e93/93-1/` pour les journaux. La copie d'essai `kesh-gate-logs/e93/zip9-essai/`
         peut servir de référence ; elle **n'est pas** la base du travail.
 - [ ] **T1 — Montée et compilation** (AC 1, 2)
@@ -293,7 +341,10 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
         et `-i flate2`. Commit.
   - [ ] T1.2 Les huit sites (D3) et les commentaires (D12) ; fmt, build, clippy. Commit.
 - [ ] **T2 — Wise** (AC 4)
-  - [ ] T2.1 Tests neufs (a) noms en double et (b) nom non ASCII dans `zip_read.rs` ; relevé de l'en-tête menteur.
+  - [ ] T2.0 D13 : `|| name.starts_with('/')` à la garde de `zip_read.rs:167`, `"//x.csv"` au test des chemins
+        dangereux ; l'écart de zip 9 au Dev Agent Record.
+  - [ ] T2.1 Tests neufs (a) noms en double (archive forgée, D10) et (b) nom non ASCII (deux variantes, drapeau posé
+        et effacé) dans `zip_read.rs` ; relevé de l'en-tête menteur.
   - [ ] T2.2 `cargo nextest run -E 'binary(kesh_api) | binary(wise_import_e2e)'` ; commit.
 - [ ] **T3 — Sauvegarde courante** (AC 3, 7)
   - [ ] T3.1 Les binaires `admin_backup_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`,
@@ -307,8 +358,9 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
   - [ ] T4.3 Tests D6 (a), avec sa mutation, et (b). Commit.
   - [ ] T4.4 Retour arrière, à la main (AC 5 (c)). Arrêt et retrait des conteneurs jetables ensuite.
 - [ ] **T5 — KF-064** (AC 6) : les relevés (i), (ii), (iii) ; le verdict ; la proposition pour #1488.
-- [ ] **T6 — `deny.toml`** (AC 9), dès que le préalable de D8 est levé. Commit.
-- [ ] **T7 — Documentation** (AC 8) : `docs/api-external.md` si besoin, les Notes de version. Commit.
+- [ ] **T6 — `deny.toml`** (AC 9) : préalable levé ; après T1.1, retirer les six exceptions. Commit.
+- [ ] **T7 — Documentation** (AC 8) : `docs/api-external.md:1249-1250` (« seule la dernière est lue », en-tête
+      menteur), relecture de `:~1252` et de la phrase du manuel (D13), les Notes de version. Commit.
 - [ ] **T8 — Gates** (AC 10) : base remise à zéro, gate complet, E2E complet ; résultats au Dev Agent Record ;
       commit ; push de `story/93-1-zip-9`.
 
@@ -356,8 +408,8 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
   ramène zip 2.
 - Si un autre epic de la v0.25.0 ajoute une table à l'inventaire, le test D6 (b) se convertit sur le modèle
   d'`ac10_la_sauvegarde_de_la_0_14_0_est_refusee`. Le test D6 (a) reste tel quel.
-- Si la v0.24.1 n'a pas été reprise par l'epic avant la clôture de la story, retirer les six exceptions zip de
-  `deny.toml` à l'intégration et le dire au compte rendu de la PR (D8).
+- La v0.24.1 est reprise par l'epic (`53d3730a2`) : les six exceptions zip de `deny.toml` sortent dans la story (D8,
+  AC 9), non à l'intégration.
 
 ### Recoupements
 
@@ -374,7 +426,7 @@ Le contrôle `cargo deny check advisories` (job `audit` de `ci.yml`) et `deny.to
 - `crates/kesh-api/tests/admin_full_export_e2e.rs:510-535` et `admin_full_import_e2e.rs:3689-3692`, `:3960-4005`
   (précédent de la fixture 0.14.0) ; `admin_auto_backup_e2e.rs:55-70`, `:755-817`, `:900-930` (KF-063 et KF-064).
 - `scripts/recette-montee.sh` (phases 1 à 6, `--import`) ; `docs/testing.md` ; `docs/ci.md` § *Audit des
-  dépendances* (sur `release/2026-12-05b`).
+  dépendances* (sur `main`, v0.24.1).
 - Amont : `~/.cargo/registry/src/*/zip-9.9.0/` (`CHANGELOG.md`, `src/types.rs:143`, `src/read/zipfile.rs:97-131`,
   `src/read/zip_archive.rs:377`, `:553`, `:709-760`, `src/write.rs:959`, `src/write/options.rs:841`).
 - Essai : `kesh-gate-logs/e93/zip9-check.txt`, `zip9-check-2.txt`, `zip9-check-3.txt`, `zip9-deny.txt`.
@@ -401,3 +453,7 @@ juste, même quand l'outil de compression n'a pas posé le drapeau UTF-8.
 
 - 2026-12-05 — Fiche créée (`bmad-create-story`), statut `drafted`. Essai de compilation et `cargo deny` sur une copie
   jetable. Validation à faire.
+- 2026-12-05 — Validation P1 (Sonnet) 0/1/2/6, remédiée : 1 HIGH, 2 MEDIUM, 6 LOW. HIGH-1 : zip 9 accepte `/x.csv`,
+  garde élargie (D13, constat 3 corrigé). MEDIUM-1 : doublons à forger, D10 confirmée (`api-external.md` à corriger).
+  MEDIUM-2 : préalable de D8 levé, ordre de T0 écrit. LOW-1 à LOW-6 : site `relire`, message de `ac10`, mutation
+  *Deflated*, variante sans drapeau UTF-8, ports de la recette, binaire de dev. Passe 2 à faire.
