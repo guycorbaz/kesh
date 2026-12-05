@@ -772,7 +772,9 @@ pub enum SupplierUnvalidationBlocker {
     /// rapprochement. `document_id` = la transaction.
     PaidReconciled,
     /// La facture est engagée dans un lot de paiement `generated` : le fichier
-    /// pain.001 est peut-être déjà à la banque. Le lot s'annule d'abord.
+    /// pain.001 est peut-être déjà à la banque. Le lot s'annule d'abord s'il
+    /// n'a jamais été téléchargé ; sinon, un administrateur libère la facture
+    /// du lot (Story 89-1).
     InPaymentBatch,
     /// Facture **annulée alors qu'elle était payée** (Story v0172-annulees,
     /// C-v0172a-5, AC-6) : la trace `supplier_invoice.cancelled` nomme un
@@ -1009,8 +1011,9 @@ pub enum SettlementCancelBlocker {
     NoOpenFiscalYearToday,
     /// Annulation d'une facture fournisseur (Story 25-3-c), **dernier** rang :
     /// la facture est engagée dans un lot de paiement `generated`. Dernier
-    /// parce que le lever est le geste le plus lourd — annuler le lot — et
-    /// qu'il serait vain avant un exercice clos.
+    /// parce que le lever est le geste le plus lourd — annuler le lot, ou, s'il
+    /// a été téléchargé, faire libérer la facture par un administrateur (Story
+    /// 89-1) — et qu'il serait vain avant un exercice clos.
     SupplierInvoiceInPaymentBatch,
 }
 
@@ -2810,6 +2813,57 @@ pub enum DbError {
     #[error("Le compte bancaire source n'a pas d'IBAN : id={bank_account_id}")]
     PaymentBatchAccountHasNoIban { bank_account_id: i64 },
 
+    /// Story 89-1 (#1873, M-5) — l'annulation **ordinaire** d'un lot dont le
+    /// fichier a été téléchargé, ou dont l'état est inconnu (lot d'avant la
+    /// migration, lot restauré). Rien n'est écrit, quel que soit le rôle : un
+    /// administrateur libère les factures ou annule le lot par
+    /// `cancel-declared`. Mappé vers HTTP `409` `PAYMENT_BATCH_FILE_DOWNLOADED`,
+    /// `details { paymentBatchId, downloadedAt, fileState }`.
+    #[error("Le fichier du lot {payment_batch_id} a été téléchargé ({file_state})")]
+    PaymentBatchFileDownloaded {
+        payment_batch_id: i64,
+        downloaded_at: Option<chrono::NaiveDateTime>,
+        file_state: &'static str,
+    },
+
+    /// Story 89-1 (M-5, B3-P1 MEDIUM-1) — l'annulation **par un
+    /// administrateur** d'un lot dont le fichier n'a jamais été téléchargé :
+    /// l'annulation ordinaire suffit. Rien n'est écrit. Mappé vers HTTP `409`
+    /// `PAYMENT_BATCH_FILE_NOT_DOWNLOADED`, `details { paymentBatchId }`.
+    #[error("Le fichier du lot {payment_batch_id} n'a jamais été téléchargé")]
+    PaymentBatchFileNotDownloaded { payment_batch_id: i64 },
+
+    /// Story 89-1 (M-7) — le téléchargement du fichier d'un lot annulé. Rien
+    /// n'est écrit ni audité. Mappé vers HTTP `409` `PAYMENT_BATCH_CANCELLED`,
+    /// `details { paymentBatchId }`.
+    #[error("Le lot {payment_batch_id} est annulé : son fichier ne se télécharge plus")]
+    PaymentBatchCancelled { payment_batch_id: i64 },
+
+    /// Story 89-1 (M-7, B3-P1 HIGH-1) — le téléchargement du fichier d'un lot
+    /// dont au moins une ligne est libérée : le fichier gardé porte encore la
+    /// facture libérée, qui a pu entrer dans un autre lot. Rien n'est écrit ni
+    /// audité. Mappé vers HTTP `409` `PAYMENT_BATCH_FILE_PARTLY_RELEASED`,
+    /// `details { paymentBatchId, releasedCount }`.
+    #[error("Le lot {payment_batch_id} porte {released_count} ligne(s) libérée(s)")]
+    PaymentBatchFilePartlyReleased {
+        payment_batch_id: i64,
+        released_count: i64,
+    },
+
+    /// Story 89-1 (M-4) — la libération d'une ligne refusée. `reason`, évalué
+    /// dans cet ordre : `already_released`, `not_holding`,
+    /// `file_not_downloaded`, `debit_on_statement`, `invoice_not_open`. Rien
+    /// n'est écrit. Mappé vers HTTP `409` `PAYMENT_BATCH_ITEM_NOT_RELEASABLE`,
+    /// `details { paymentBatchId, supplierInvoiceId, reason }`.
+    #[error(
+        "La ligne de la facture {supplier_invoice_id} du lot {payment_batch_id} ne se libère pas : {reason}"
+    )]
+    PaymentBatchItemNotReleasable {
+        payment_batch_id: i64,
+        supplier_invoice_id: i64,
+        reason: &'static str,
+    },
+
     /// Pool épuisé ou timeout d'acquisition (retry-able côté API → 503).
     #[error("Pool de connexions épuisé ou timeout : {0}")]
     ConnectionUnavailable(String),
@@ -3185,6 +3239,11 @@ impl DbError {
             Self::ConfigurationRequired(_) => "CONFIGURATION_REQUIRED",
             Self::BankAccountClosed { .. } => "BANK_ACCOUNT_CLOSED",
             Self::PaymentBatchAccountHasNoIban { .. } => "PAYMENT_BATCH_ACCOUNT_HAS_NO_IBAN",
+            Self::PaymentBatchFileDownloaded { .. } => "PAYMENT_BATCH_FILE_DOWNLOADED",
+            Self::PaymentBatchFileNotDownloaded { .. } => "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
+            Self::PaymentBatchCancelled { .. } => "PAYMENT_BATCH_CANCELLED",
+            Self::PaymentBatchFilePartlyReleased { .. } => "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
+            Self::PaymentBatchItemNotReleasable { .. } => "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
             Self::ConnectionUnavailable(_) => "CONNECTION_UNAVAILABLE",
             Self::InvalidInput(_) => "INVALID_INPUT",
             Self::Invariant(_) => "INVARIANT_VIOLATION",

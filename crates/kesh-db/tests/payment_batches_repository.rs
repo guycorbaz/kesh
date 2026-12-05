@@ -6,7 +6,8 @@
 //!   solde 2000 = 0 — **prouve l'absence de self-block** (H-FRESH-1, pay_in_tx guard-free) ;
 //! - `cancel_batch` : déverrouille les factures ;
 //! - le guard : `pay`/`cancel` direct refusés tant que la facture est dans un lot `generated` ;
-//! - `generate_pain001_xml` : produit un XML pain.001 valide.
+//! - `download_pain001` (Story 89-1 ; `generate_pain001_xml` avant elle) : produit un XML
+//!   pain.001 valide, figé au premier téléchargement.
 
 /// Story 35-5a0 — la date du jour de l'horloge de test.
 #[allow(dead_code)]
@@ -16,7 +17,8 @@ mod jour;
 use chrono::NaiveDate;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{
-    NewBankAccount, NewPaymentBatch, NewSupplierInvoice, NewSupplierInvoiceLine, SettlementChoice,
+    Acteur, NewBankAccount, NewPaymentBatch, NewSupplierInvoice, NewSupplierInvoiceLine,
+    SettlementChoice,
 };
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{bank_accounts, contacts, payment_batches, supplier_invoices};
@@ -31,6 +33,18 @@ const QRR: &str = "210000000003139471430009017";
 
 fn d(y: i32, m: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, day).unwrap()
+}
+
+/// Le fichier du lot, par le téléchargement (Story 89-1 : généré et figé au premier).
+async fn telecharger(pool: &MySqlPool, ctx: &Ctx, batch_id: i64) -> String {
+    payment_batches::download_pain001(
+        pool,
+        ctx.seeded.company_id,
+        batch_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
 }
 
 struct Ctx {
@@ -402,9 +416,7 @@ async fn generate_pain001_xml_is_well_formed(pool: MySqlPool) {
     .batch
     .id;
 
-    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .unwrap();
+    let xml = telecharger(&pool, &ctx, batch_id).await;
     assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
     assert!(xml.contains("pain.001.001.09"));
     assert_eq!(xml.matches("<NbOfTxs>2</NbOfTxs>").count(), 2);
@@ -453,9 +465,7 @@ async fn generate_pain001_xml_arrondit_les_montants_a_quatre_decimales(pool: MyS
     let ctx = setup(&pool).await;
     let (batch_id, total) = lot_a_demi_centimes(&pool, &ctx).await;
 
-    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .unwrap();
+    let xml = telecharger(&pool, &ctx, batch_id).await;
     assert!(
         xml.contains("<InstdAmt Ccy=\"CHF\">100.01</InstdAmt>"),
         "{xml}"
@@ -488,9 +498,7 @@ async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
         .await
         .unwrap();
 
-    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .unwrap();
+    let xml = telecharger(&pool, &ctx, batch_id).await;
     assert_eq!(xml.matches("<CtrlSum>300.02</CtrlSum>").count(), 2, "{xml}");
     let lot = payment_batches::get(&pool, ctx.seeded.company_id, batch_id)
         .await

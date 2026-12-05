@@ -6,7 +6,15 @@ const getMock = vi.fn();
 vi.mock('$lib/shared/utils/api-client', () => ({ apiClient: { get: (u: string) => getMock(u) } }));
 
 import { loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
-import { failedItemLabel, formatBatchTotal, paymentBatchStatusLabel } from './payment-batch-helpers';
+import {
+	canReleaseItem,
+	failedItemLabel,
+	formatBatchTotal,
+	needsDownloadWarning,
+	ordinaryCancelAllowed,
+	pain001Blocked,
+	paymentBatchStatusLabel,
+} from './payment-batch-helpers';
 
 // Le dictionnaire est un état de module partagé : le vider après chaque cas, sinon le test
 // qui charge de l'allemand fait échouer les assertions de repli des suivants.
@@ -117,6 +125,61 @@ describe('failedItemLabel', () => {
 		);
 		expect(failedItemLabel('ALREADY_IN_GENERATED_BATCH')).toBe(
 			'Bereits in einem erstellten Stapel'
+		);
+	});
+});
+
+// Story 89-1 (#1873, #1913) — les règles d'affichage de la fiche d'un lot.
+describe('Story 89-1 — fichier, libération, annulation', () => {
+	const ligne = (releasedAt: string | null) => ({ releasedAt });
+
+	it('pain001Blocked : annulé passe avant partiellement libéré (ordre du serveur)', () => {
+		expect(pain001Blocked({ status: 'generated', items: [] as never })).toBeNull();
+		expect(
+			pain001Blocked({ status: 'confirmed', items: [ligne('2026-06-01T00:00:00')] as never }),
+		).toBe('partly_released');
+		expect(
+			pain001Blocked({ status: 'cancelled', items: [ligne('2026-06-01T00:00:00')] as never }),
+		).toBe('cancelled');
+	});
+
+	it('needsDownloadWarning : dès le second téléchargement, et pour un lot inconnu', () => {
+		expect(needsDownloadWarning({ pain001FileState: 'not_downloaded' })).toBe(false);
+		expect(needsDownloadWarning({ pain001FileState: 'downloaded' })).toBe(true);
+		expect(needsDownloadWarning({ pain001FileState: 'unknown' })).toBe(true);
+	});
+
+	it('ordinaryCancelAllowed : seulement un lot créé jamais téléchargé', () => {
+		expect(ordinaryCancelAllowed({ status: 'generated', pain001FileState: 'not_downloaded' })).toBe(
+			true,
+		);
+		expect(ordinaryCancelAllowed({ status: 'generated', pain001FileState: 'downloaded' })).toBe(
+			false,
+		);
+		expect(ordinaryCancelAllowed({ status: 'generated', pain001FileState: 'unknown' })).toBe(false);
+	});
+
+	it('canReleaseItem : confirmé toujours, debit_on_statement jamais, ligne libérée jamais', () => {
+		const lot = (
+			status: 'generated' | 'confirmed' | 'cancelled',
+			pain001FileState: 'downloaded' | 'not_downloaded' | 'unknown',
+			cancelDeclaration: 'payments_rejected' | 'debit_on_statement' | null = null,
+		) => ({ status, pain001FileState, cancelDeclaration });
+		expect(canReleaseItem(lot('confirmed', 'not_downloaded'), ligne(null))).toBe(true);
+		expect(canReleaseItem(lot('generated', 'not_downloaded'), ligne(null))).toBe(false);
+		expect(canReleaseItem(lot('generated', 'downloaded'), ligne(null))).toBe(true);
+		expect(canReleaseItem(lot('cancelled', 'unknown'), ligne(null))).toBe(true);
+		expect(canReleaseItem(lot('cancelled', 'downloaded', 'debit_on_statement'), ligne(null))).toBe(
+			false,
+		);
+		expect(canReleaseItem(lot('generated', 'downloaded'), ligne('2026-06-01T00:00:00'))).toBe(
+			false,
+		);
+	});
+
+	it('failedItemLabel : le refus d’une facture retenue', () => {
+		expect(failedItemLabel('SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH')).toBe(
+			'Retenue par un autre lot de paiement, dont le fichier a été remis à la banque',
 		);
 	});
 });

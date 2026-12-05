@@ -164,7 +164,10 @@
 //! - **(v)** quoi que ce soit d'une route `GET` : l'extracteur ne balaie que
 //!   `post`, `put`, `delete` et `patch`. Des routes `GET` écrivent pourtant au
 //!   journal (`report.generated` et `report.exported` pour les rapports,
-//!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture) : elles
+//!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture,
+//!   `payment_batch.pain001_downloaded` à **chaque** téléchargement du fichier d'un
+//!   lot de paiement, `HEAD` compris — Story 89-1, son audit tenu par
+//!   `payment_batches::download_pain001`, qui ne rend rien sans sa trace) : elles
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
 //!   l'audit (`GET /invoices/{id}/pdf`, plus bas).
 //! - **(vi)** **trente-sept routes `SansEcritureAuJournal` sont rejouées quand
@@ -642,6 +645,13 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("post", "payment_batches::create_payment_batch", Traced, SansEcritureAuJournal),
     ("post", "payment_batches::confirm_payment_batch", Traced, Rejouee),
     ("post", "payment_batches::cancel_payment_batch", Traced, SansEcritureAuJournal),
+    // Story 89-1 (#1873, #1913) — libérer une facture d'un lot
+    // (`payment_batch.item_released`), annuler un lot téléchargé
+    // (`payment_batch.cancelled`), dans la transaction de
+    // `payment_batches::release_items` ; aucune écriture comptable ; rejouées
+    // sur interblocage (point (vi)).
+    ("post", "payment_batches::release_payment_batch_item", Traced, SansEcritureAuJournal),
+    ("post", "payment_batches::cancel_payment_batch_declared", Traced, SansEcritureAuJournal),
     ("post", "invoices::validate_invoice_handler", Traced, Rejouee),
     ("post", "invoices::unvalidate_invoice_handler", Traced, Rejouee),
     // Story 25-6-b (#387) — refiger le PDF d'une facture (audit

@@ -810,7 +810,7 @@
 							>
 								{i18nMsg(
 									'reconciliation-labels-notice-supplier-invoice-in-batch',
-									'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
+									"La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l'annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.",
 									{
 										invoice: supplierInvoiceShortLabel({
 											id: p.notice.supplierInvoiceId,

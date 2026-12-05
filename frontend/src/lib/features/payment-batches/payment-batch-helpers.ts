@@ -5,7 +5,62 @@
 import Big from 'big.js';
 import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import type { PaymentBatchStatus } from './payment-batches.types';
+import type {
+	PaymentBatchItemResponse,
+	PaymentBatchResponse,
+	PaymentBatchStatus,
+} from './payment-batches.types';
+
+/**
+ * Story 89-1 (#1873, M-7) — pourquoi le fichier d'un lot ne se télécharge plus, ou `null`
+ * s'il se télécharge : lot annulé (`cancelled`), puis lot dont au moins une ligne est libérée
+ * (`partly_released`) — le fichier gardé porte encore la facture libérée. Même ordre que le
+ * serveur (`download_pain001`).
+ */
+export function pain001Blocked(
+	batch: Pick<PaymentBatchResponse, 'status' | 'items'>,
+): 'cancelled' | 'partly_released' | null {
+	if (batch.status === 'cancelled') return 'cancelled';
+	if (batch.items.some((i) => i.releasedAt !== null)) return 'partly_released';
+	return null;
+}
+
+/**
+ * Story 89-1 (M-2) — le téléchargement demande-t-il l'avertissement ? Oui dès que le fichier a
+ * déjà été remis, ou que son état est inconnu ; jamais au premier téléchargement d'un lot tracé.
+ */
+export function needsDownloadWarning(batch: Pick<PaymentBatchResponse, 'pain001FileState'>): boolean {
+	return batch.pain001FileState !== 'not_downloaded';
+}
+
+/**
+ * Story 89-1 (M-5) — l'annulation ordinaire est-elle permise ? Seulement pour un lot créé
+ * dont le fichier n'a jamais été téléchargé ; sinon, un administrateur l'annule par
+ * `cancel-declared`.
+ */
+export function ordinaryCancelAllowed(
+	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState'>,
+): boolean {
+	return batch.status === 'generated' && batch.pain001FileState === 'not_downloaded';
+}
+
+/**
+ * Story 89-1 (M-4) — le bouton « Libérer » d'une ligne s'affiche-t-il (pour un
+ * administrateur) ? Le serveur reste juge (`PAYMENT_BATCH_ITEM_NOT_RELEASABLE`) ; l'écran
+ * écarte les cas sûrs : ligne déjà libérée, lot créé jamais téléchargé (l'annulation
+ * ordinaire suffit), lot annulé par le motif `debit_on_statement` (factures retenues
+ * définitivement), lot annulé dont le fichier n'a jamais été remis (factures libres).
+ */
+export function canReleaseItem(
+	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState' | 'cancelDeclaration'>,
+	item: Pick<PaymentBatchItemResponse, 'releasedAt'>,
+): boolean {
+	if (item.releasedAt !== null) return false;
+	if (batch.status === 'confirmed') return true;
+	if (batch.pain001FileState === 'not_downloaded') return false;
+	if (batch.status === 'cancelled') return batch.cancelDeclaration !== 'debit_on_statement';
+	return true;
+}
 
 /** Formate un montant (string décimal) au format suisse. `''` si vide/invalide. */
 export function formatBatchTotal(d: string | null | undefined): string {
@@ -114,6 +169,13 @@ export function failedItemLabel(code: string): string {
 			return i18nMsg(
 				'payment-batches-failed-purchase-entry-malformed',
 				"Écriture d'achat sans ligne de crédit : facture à vérifier"
+			);
+		// Story 89-1 (#1873, #1913, M-3) — la facture est retenue par un lot téléchargé,
+		// confirmé ou annulé alors que son fichier avait été remis.
+		case 'SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH':
+			return i18nMsg(
+				'payment-batches-failed-held-by-payment-batch',
+				'Retenue par un autre lot de paiement, dont le fichier a été remis à la banque'
 			);
 		default:
 			return code;

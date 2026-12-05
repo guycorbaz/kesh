@@ -458,3 +458,713 @@ async fn une_facture_d_un_lot_confirme_au_reglement_annule_reste_retenue(pool: M
     assert_eq!(refus["details"]["paymentBatchId"], batch);
     assert_eq!(refus["details"]["releasable"], true);
 }
+
+// ---------------------------------------------------------------------------
+// T7 — le reste des critères (AC 2, 4 à 13, 20, 21)
+// ---------------------------------------------------------------------------
+
+/// `POST …/items/{sid}/release` ; rend `(statut, corps)`.
+async fn liberer(m: &Montage, token: &str, batch: i64, sid: i64, body: Value) -> (u16, Value) {
+    code(
+        post(
+            &m.app,
+            token,
+            &format!("/api/v1/payment-batches/{batch}/items/{sid}/release"),
+            body,
+        )
+        .await,
+    )
+    .await
+}
+
+/// `POST …/cancel-declared` ; rend `(statut, corps)`.
+async fn annuler_declare(m: &Montage, token: &str, batch: i64, body: Value) -> (u16, Value) {
+    code(
+        post(
+            &m.app,
+            token,
+            &format!("/api/v1/payment-batches/{batch}/cancel-declared"),
+            body,
+        )
+        .await,
+    )
+    .await
+}
+
+/// `POST …/cancel` ; rend `(statut, corps)`.
+async fn annuler(m: &Montage, token: &str, batch: i64) -> (u16, Value) {
+    code(
+        post(
+            &m.app,
+            token,
+            &format!("/api/v1/payment-batches/{batch}/cancel"),
+            json!({}),
+        )
+        .await,
+    )
+    .await
+}
+
+/// Le nombre d'entrées d'audit `action` du lot.
+async fn audits(pool: &MySqlPool, action: &str, batch: i64) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = ? AND entity_id = ?")
+        .bind(action)
+        .bind(batch)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// `(statut, date du premier téléchargement posée, tracé, fichier, motif)` du lot.
+async fn etat_lot(
+    pool: &MySqlPool,
+    batch: i64,
+) -> (String, Option<chrono::NaiveDateTime>, bool, Option<String>, Option<String>) {
+    sqlx::query_as(
+        "SELECT status, pain001_first_downloaded_at, pain001_download_tracked, pain001_xml, \
+         cancel_declaration FROM payment_batches WHERE id = ?",
+    )
+    .bind(batch)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Le statut d'une facture fournisseur.
+async fn statut_facture(pool: &MySqlPool, sid: i64) -> String {
+    sqlx::query_scalar("SELECT status FROM supplier_invoices WHERE id = ?")
+        .bind(sid)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Un lot rendu « inconnu », comme un lot d'avant la migration ou restauré.
+async fn rendre_inconnu(pool: &MySqlPool, batch: i64) {
+    sqlx::query("UPDATE payment_batches SET pain001_download_tracked = FALSE WHERE id = ?")
+        .bind(batch)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Annule le règlement d'une facture (par `token`) ; rend la réponse.
+async fn annuler_reglement(m: &Montage, token: &str, sid: i64) -> Value {
+    let resp = post(
+        &m.app,
+        token,
+        &format!("/api/v1/supplier-invoices/{sid}/settlement/cancel"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(resp.status(), 200);
+    resp.json().await.unwrap()
+}
+
+/// AC 2 — l'audit de chaque téléchargement (`first`), `Cache-Control`, `HEAD`, le lot forgé
+/// (date posée, fichier nul), et aucun fichier dans les réponses JSON.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn chaque_telechargement_est_audite_et_head_compte(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let batch = lot(&m, &[m.f1]).await;
+
+    // HEAD d'abord : il marque, fige et audite, sans corps.
+    let resp = head(&m.app, &m.lecteur, &format!("/api/v1/payment-batches/{batch}/pain001")).await;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(
+        resp.headers().get("cache-control").unwrap(),
+        "no-store",
+        "le fichier porte des IBAN"
+    );
+    assert!(resp.bytes().await.unwrap().is_empty(), "HEAD sans corps");
+    let (_, date, tracked, xml, _) = etat_lot(&pool, batch).await;
+    let date = date.expect("HEAD marque le lot");
+    assert!(tracked);
+    let xml = xml.expect("HEAD fige le fichier");
+    assert_eq!(audits(&pool, "payment_batch.pain001_downloaded", batch).await, 1);
+
+    let resp = telecharger(&m, &m.lecteur, batch).await;
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.headers().get("cache-control").unwrap(), "no-store");
+    assert_eq!(resp.text().await.unwrap(), xml, "le GET rend le fichier figé par HEAD");
+    assert_eq!(audits(&pool, "payment_batch.pain001_downloaded", batch).await, 2);
+    let firsts: Vec<Value> = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'payment_batch.pain001_downloaded' \
+         AND entity_id = ? ORDER BY id",
+    )
+    .bind(batch)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(firsts[0]["first"], true);
+    assert_eq!(firsts[1]["first"], false);
+    assert_eq!(etat_lot(&pool, batch).await.1, Some(date), "la date reste");
+
+    // Les réponses JSON ne portent jamais le fichier.
+    let fiche: Value = get(&m.app, &m.lecteur, &format!("/api/v1/payment-batches/{batch}"))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert!(fiche.get("pain001Xml").is_none(), "{fiche}");
+    assert_eq!(fiche["pain001FileState"], "downloaded");
+    assert!(fiche["pain001DownloadedAt"].is_string());
+    let liste: Value = get(&m.app, &m.lecteur, "/api/v1/payment-batches")
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert!(liste["items"][0].get("pain001Xml").is_none());
+    assert_eq!(liste["items"][0]["pain001FileState"], "downloaded");
+
+    // Lot forgé : date posée, fichier nul → généré et posé, date inchangée.
+    let forge = lot(&m, &[m.f2]).await;
+    sqlx::query(
+        "UPDATE payment_batches SET pain001_first_downloaded_at = '2026-01-02 03:04:05.000' \
+         WHERE id = ?",
+    )
+    .bind(forge)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(telecharger(&m, &m.admin, forge).await.status(), 200);
+    let (_, date, _, xml, _) = etat_lot(&pool, forge).await;
+    assert_eq!(
+        date.unwrap().to_string(),
+        "2026-01-02 03:04:05",
+        "COALESCE : la date n'est pas écrasée"
+    );
+    assert!(xml.is_some());
+}
+
+/// AC 2 (clé) — une clé en lecture télécharge : fige le fichier, une entrée par requête,
+/// attribuée à la clé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_en_lecture_telecharge_et_est_nommee(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let batch = lot(&m, &[m.f1]).await;
+    let (cle, secret) =
+        common::audit_traces::create_key_via_http(&m.app.client, &m.app.base_url, &m.admin, "r", "read")
+            .await;
+    assert_eq!(telecharger(&m, &secret, batch).await.status(), 200);
+    assert_eq!(
+        head(&m.app, &secret, &format!("/api/v1/payment-batches/{batch}/pain001"))
+            .await
+            .status(),
+        200
+    );
+    let cles: Vec<Option<i64>> = sqlx::query_scalar(
+        "SELECT actor_api_key_id FROM audit_log WHERE action = 'payment_batch.pain001_downloaded' \
+         AND entity_id = ? ORDER BY id",
+    )
+    .bind(batch)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(cles, vec![Some(cle), Some(cle)]);
+    assert!(etat_lot(&pool, batch).await.3.is_some(), "la clé fige le fichier");
+    // Et l'annulation ordinaire est fermée.
+    assert_eq!(annuler(&m, &m.compta, batch).await.0, 409);
+}
+
+/// AC 4 — la libération : réponse, audit, la facture entre dans un nouveau lot, la
+/// confirmation du premier ne la règle pas, son fichier ne change pas ; la dernière
+/// libération annule le lot.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_liberation_sort_la_facture_du_lot(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1, m.f2]).await;
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
+    let fichier = etat_lot(&pool, a).await.3.unwrap();
+
+    let (s, b) = liberer(&m, &m.admin, a, m.f1, json!({ "confirmed": true })).await;
+    assert_eq!(s, 200, "{b}");
+    let ligne = b["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["supplierInvoiceId"] == m.f1)
+        .unwrap();
+    assert!(ligne["releasedAt"].is_string());
+    assert_eq!(b["status"], "generated");
+    assert_eq!(audits(&pool, "payment_batch.item_released", a).await, 1);
+
+    // La facture libérée entre dans un nouveau lot.
+    let body = creer_lot(&m, &m.compta, &[m.f1]).await;
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+    let b2 = body["batch"]["id"].as_i64().unwrap();
+
+    // La confirmation du premier lot ne règle que la facture non libérée.
+    confirmer(&m, a).await;
+    assert_eq!(statut_facture(&pool, m.f1).await, "open");
+    assert_eq!(statut_facture(&pool, m.f2).await, "paid");
+    assert_eq!(etat_lot(&pool, a).await.3.unwrap(), fichier, "le fichier ne change pas");
+
+    // Libérer la dernière ligne non libérée d'un lot `generated` l'annule.
+    assert_eq!(telecharger(&m, &m.compta, b2).await.status(), 200);
+    let (s, b) = liberer(&m, &m.admin, b2, m.f1, json!({ "confirmed": true })).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["status"], "cancelled");
+    assert_eq!(b["cancelDeclaration"], "payments_rejected");
+}
+
+/// AC 5 — `release` et `cancel-declared` : Administrateur en session seul ; corps exigé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_gestes_d_administrateur_sont_reserves(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let batch = lot(&m, &[m.f1]).await;
+    assert_eq!(telecharger(&m, &m.compta, batch).await.status(), 200);
+    let (_, secret) = common::audit_traces::create_key_via_http(
+        &m.app.client,
+        &m.app.base_url,
+        &m.admin,
+        "rw",
+        "read-write",
+    )
+    .await;
+    let ok_release = json!({ "confirmed": true });
+    let ok_cancel = json!({ "declaration": "payments_rejected", "confirmed": true });
+
+    for (token, attendu) in [
+        (&m.compta, "FORBIDDEN"),
+        (&m.lecteur, "FORBIDDEN"),
+        (&secret, "API_KEY_ADMIN_FORBIDDEN"),
+    ] {
+        let (s, b) = liberer(&m, token, batch, m.f1, ok_release.clone()).await;
+        assert_eq!((s, b["error"]["code"].as_str()), (403, Some(attendu)), "{b}");
+        let (s, b) = annuler_declare(&m, token, batch, ok_cancel.clone()).await;
+        assert_eq!((s, b["error"]["code"].as_str()), (403, Some(attendu)), "{b}");
+    }
+    for corps in [json!({ "confirmed": false }), json!({})] {
+        let (s, b) = liberer(&m, &m.admin, batch, m.f1, corps).await;
+        assert_eq!((s, b["error"]["code"].as_str()), (400, Some("VALIDATION_ERROR")), "{b}");
+    }
+    for corps in [
+        json!({ "declaration": "autre", "confirmed": true }),
+        json!({ "declaration": "payments_rejected", "confirmed": false }),
+        json!({ "confirmed": true }),
+    ] {
+        let (s, b) = annuler_declare(&m, &m.admin, batch, corps).await;
+        assert_eq!((s, b["error"]["code"].as_str()), (400, Some("VALIDATION_ERROR")), "{b}");
+    }
+    let (statut, _, _, _, motif) = etat_lot(&pool, batch).await;
+    assert_eq!((statut.as_str(), motif), ("generated", None), "rien n'est écrit");
+    assert_eq!(audits(&pool, "payment_batch.item_released", batch).await, 0);
+    let liberees: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM payment_batch_items WHERE released_at IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(liberees, 0);
+}
+
+/// AC 6 — les refus de la libération, dans l'ordre de M-4 ; la ligne d'un lot confirmé
+/// jamais téléchargé se libère.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_refus_de_la_liberation(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let ok = json!({ "confirmed": true });
+    let raison = |b: &Value| b["error"]["details"]["reason"].as_str().unwrap().to_string();
+
+    // file_not_downloaded : lot créé jamais téléchargé.
+    let a = lot(&m, &[m.f1]).await;
+    let (s, b) = liberer(&m, &m.admin, a, m.f1, ok.clone()).await;
+    assert_eq!((s, b["error"]["code"].as_str()), (409, Some("PAYMENT_BATCH_ITEM_NOT_RELEASABLE")));
+    assert_eq!(raison(&b), "file_not_downloaded");
+    assert_eq!(b["error"]["details"]["paymentBatchId"], a);
+    assert_eq!(b["error"]["details"]["supplierInvoiceId"], m.f1);
+
+    // not_holding : annulé par le geste ordinaire, jamais téléchargé.
+    assert_eq!(annuler(&m, &m.compta, a).await.0, 200);
+    let (s, b) = liberer(&m, &m.admin, a, m.f1, ok.clone()).await;
+    assert_eq!((s, raison(&b).as_str()), (409, "not_holding"));
+
+    // already_released, puis invoice_not_open (facture payée par la confirmation).
+    let b2 = lot(&m, &[m.f1, m.f2]).await;
+    assert_eq!(telecharger(&m, &m.compta, b2).await.status(), 200);
+    assert_eq!(liberer(&m, &m.admin, b2, m.f1, ok.clone()).await.0, 200);
+    let (s, b) = liberer(&m, &m.admin, b2, m.f1, ok.clone()).await;
+    assert_eq!((s, raison(&b).as_str()), (409, "already_released"));
+    confirmer(&m, b2).await;
+    let (s, b) = liberer(&m, &m.admin, b2, m.f2, ok.clone()).await;
+    assert_eq!((s, raison(&b).as_str()), (409, "invoice_not_open"));
+
+    // debit_on_statement.
+    let f3 = open_invoice(&pool, &m.seeded, m.supplier, "FF-3").await;
+    let c = lot(&m, &[f3]).await;
+    assert_eq!(telecharger(&m, &m.compta, c).await.status(), 200);
+    let (s, _) = annuler_declare(
+        &m,
+        &m.admin,
+        c,
+        json!({ "declaration": "debit_on_statement", "confirmed": true }),
+    )
+    .await;
+    assert_eq!(s, 200);
+    let (s, b) = liberer(&m, &m.admin, c, f3, ok.clone()).await;
+    assert_eq!((s, raison(&b).as_str()), (409, "debit_on_statement"));
+
+    // Un lot confirmé jamais téléchargé : facture rouverte, libérée.
+    let f4 = open_invoice(&pool, &m.seeded, m.supplier, "FF-4").await;
+    let d = lot(&m, &[f4]).await;
+    confirmer(&m, d).await;
+    annuler_reglement(&m, &m.compta, f4).await;
+    let (s, b) = liberer(&m, &m.admin, d, f4, ok.clone()).await;
+    assert_eq!(s, 200, "{b}");
+}
+
+/// AC 7 — l'annulation par un administrateur : refus d'un lot jamais téléchargé, les deux
+/// motifs.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_annulation_par_un_administrateur(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let rejet = json!({ "declaration": "payments_rejected", "confirmed": true });
+    let debit = json!({ "declaration": "debit_on_statement", "confirmed": true });
+
+    // Jamais téléchargé : refus, rien d'écrit, quel que soit le motif.
+    let a = lot(&m, &[m.f1, m.f2]).await;
+    for corps in [rejet.clone(), debit.clone()] {
+        let (s, b) = annuler_declare(&m, &m.admin, a, corps).await;
+        assert_eq!(
+            (s, b["error"]["code"].as_str()),
+            (409, Some("PAYMENT_BATCH_FILE_NOT_DOWNLOADED")),
+            "{b}"
+        );
+        assert_eq!(b["error"]["details"]["paymentBatchId"], a);
+    }
+    assert_eq!(etat_lot(&pool, a).await.0, "generated");
+
+    // payments_rejected : toutes les lignes libérées, une libération antérieure gardée.
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
+    let (_, b) = liberer(&m, &m.admin, a, m.f1, json!({ "confirmed": true })).await;
+    let avant = b["items"][0]["releasedAt"].clone();
+    let avant = if avant.is_null() { b["items"][1]["releasedAt"].clone() } else { avant };
+    let (s, b) = annuler_declare(&m, &m.admin, a, rejet.clone()).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["status"], "cancelled");
+    assert_eq!(b["cancelDeclaration"], "payments_rejected");
+    assert!(b["items"].as_array().unwrap().iter().all(|i| i["releasedAt"].is_string()));
+    assert!(
+        b["items"].as_array().unwrap().iter().any(|i| i["releasedAt"] == avant),
+        "un released_at déjà posé reste"
+    );
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'payment_batch.cancelled' AND entity_id = ?",
+    )
+    .bind(a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["declaration"], "payments_rejected");
+    assert_eq!(details["fileState"], "downloaded");
+    let body = creer_lot(&m, &m.compta, &[m.f1, m.f2]).await;
+    assert!(body["failed"].as_array().unwrap().is_empty(), "factures libres : {body}");
+    let b2 = body["batch"]["id"].as_i64().unwrap();
+
+    // debit_on_statement : annulé sans libérer ; retenues définitivement.
+    assert_eq!(telecharger(&m, &m.compta, b2).await.status(), 200);
+    let (s, b) = annuler_declare(&m, &m.admin, b2, debit).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["cancelDeclaration"], "debit_on_statement");
+    assert!(b["items"].as_array().unwrap().iter().all(|i| i["releasedAt"].is_null()));
+    let body = creer_lot(&m, &m.compta, &[m.f1]).await;
+    let refus = refus_de(&body, m.f1);
+    assert_eq!(refus["errorCode"], "SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH");
+    assert_eq!(refus["details"]["releasable"], false);
+    assert_eq!(refus["details"]["paymentBatchId"], b2);
+
+    // Un lot non `generated` : ILLEGAL_STATE_TRANSITION.
+    let (s, b) = annuler_declare(&m, &m.admin, b2, rejet).await;
+    assert_eq!((s, b["error"]["code"].as_str()), (409, Some("ILLEGAL_STATE_TRANSITION")));
+}
+
+/// AC 8 (L11d) — une facture d'un lot confirmé, rouverte, repassée en brouillon puis
+/// revalidée, reste retenue ; en brouillon, la libération rend `invoice_not_open`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_facture_rouverte_repassee_en_brouillon_reste_retenue(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    confirmer(&m, a).await;
+    let v = annuler_reglement(&m, &m.compta, m.f1).await;
+    let version = v["invoice"]["version"].clone();
+    let resp = post(
+        &m.app,
+        &m.compta,
+        &format!("/api/v1/supplier-invoices/{}/unvalidate", m.f1),
+        json!({ "version": version }),
+    )
+    .await;
+    assert_eq!(resp.status(), 200, "{:?}", resp.text().await);
+    let (s, b) = liberer(&m, &m.admin, a, m.f1, json!({ "confirmed": true })).await;
+    assert_eq!(
+        (s, b["error"]["details"]["reason"].as_str()),
+        (409, Some("invoice_not_open"))
+    );
+    let draft: Value = get(&m.app, &m.compta, &format!("/api/v1/supplier-invoices/{}", m.f1))
+        .await
+        .json()
+        .await
+        .unwrap();
+    let resp = post(
+        &m.app,
+        &m.compta,
+        &format!("/api/v1/supplier-invoices/{}/validate", m.f1),
+        json!({ "version": draft["version"] }),
+    )
+    .await;
+    assert_eq!(resp.status(), 200, "{:?}", resp.text().await);
+    let body = creer_lot(&m, &m.compta, &[m.f1]).await;
+    assert_eq!(
+        refus_de(&body, m.f1)["errorCode"],
+        "SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH"
+    );
+    assert_eq!(liberer(&m, &m.admin, a, m.f1, json!({ "confirmed": true })).await.0, 200);
+    let body = creer_lot(&m, &m.compta, &[m.f1]).await;
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+}
+
+/// AC 9 — les lots inconnus : `generated` → refus de l'annulation ordinaire (`unknown`) ;
+/// `cancelled` sans motif → ses factures ouvertes sont retenues jusqu'à une libération.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_lots_inconnus_sont_traites_comme_telecharges(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    rendre_inconnu(&pool, a).await;
+    let (s, b) = annuler(&m, &m.compta, a).await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(b["error"]["code"], "PAYMENT_BATCH_FILE_DOWNLOADED");
+    assert_eq!(b["error"]["details"]["fileState"], "unknown");
+    assert!(b["error"]["details"]["downloadedAt"].is_null());
+
+    // Un lot annulé « d'avant la migration » : annulé, inconnu, sans motif.
+    let c = lot(&m, &[m.f2]).await;
+    assert_eq!(annuler(&m, &m.compta, c).await.0, 200);
+    rendre_inconnu(&pool, c).await;
+    let body = creer_lot(&m, &m.compta, &[m.f2]).await;
+    let refus = refus_de(&body, m.f2);
+    assert_eq!(refus["errorCode"], "SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH");
+    assert_eq!(refus["details"]["releasable"], true);
+    assert_eq!(liberer(&m, &m.admin, c, m.f2, json!({ "confirmed": true })).await.0, 200);
+    let body = creer_lot(&m, &m.compta, &[m.f2]).await;
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+
+    // Un lot inconnu téléchargé : `downloaded` (cascade).
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
+    let fiche: Value = get(&m.app, &m.compta, &format!("/api/v1/payment-batches/{a}"))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(fiche["pain001FileState"], "downloaded");
+}
+
+/// AC 10 — jamais téléchargé : comme aujourd'hui ; ensuite le fichier ne se télécharge plus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_lot_jamais_telecharge_s_annule_comme_avant(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    let fiche: Value = get(&m.app, &m.compta, &format!("/api/v1/payment-batches/{a}"))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(fiche["pain001FileState"], "not_downloaded");
+    let (s, b) = annuler(&m, &m.compta, a).await;
+    assert_eq!(s, 200, "{b}");
+    assert!(b["cancelDeclaration"].is_null());
+    let body = creer_lot(&m, &m.compta, &[m.f1]).await;
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+    let (s, b) = code(telecharger(&m, &m.compta, a).await).await;
+    assert_eq!((s, b["error"]["code"].as_str()), (409, Some("PAYMENT_BATCH_CANCELLED")));
+    assert_eq!(audits(&pool, "payment_batch.pain001_downloaded", a).await, 0);
+}
+
+/// AC 11 — course annulation / téléchargement : jamais « annulé et fichier remis ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_course_annulation_telechargement_ne_remet_jamais_un_fichier_annule(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    for _ in 0..5 {
+        let f = open_invoice(&pool, &m.seeded, m.supplier, "FF-C").await;
+        let a = lot(&m, &[f]).await;
+        let (t, c) = tokio::join!(telecharger(&m, &m.compta, a), annuler(&m, &m.compta, a));
+        let telecharge = t.status() == 200;
+        let annule = c.0 == 200;
+        assert!(telecharge ^ annule, "l'un ou l'autre : {} / {}", t.status(), c.0);
+        let (statut, date, _, xml, _) = etat_lot(&pool, a).await;
+        if annule {
+            assert_eq!((statut.as_str(), date, xml), ("cancelled", None, None));
+        } else {
+            assert_eq!(statut, "generated");
+            assert!(date.is_some() && xml.is_some());
+        }
+    }
+}
+
+/// AC 13 — compte clos : le lot téléchargé refuse l'annulation ordinaire ; libération et
+/// annulation par un administrateur restent permises, comme le téléchargement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_clos_les_gestes_d_administrateur_restent_permis(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    let b = lot(&m, &[m.f2]).await;
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
+    assert_eq!(telecharger(&m, &m.compta, b).await.status(), 200);
+    sqlx::query("UPDATE bank_accounts SET closed_on = '2026-07-15' WHERE id = ?")
+        .bind(m.bank_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(annuler(&m, &m.compta, a).await.0, 409);
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
+    assert_eq!(liberer(&m, &m.admin, a, m.f1, json!({ "confirmed": true })).await.0, 200);
+    let (s, r) = annuler_declare(
+        &m,
+        &m.admin,
+        b,
+        json!({ "declaration": "payments_rejected", "confirmed": true }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+}
+
+/// AC 20 — le fichier d'un lot partiellement libéré ne se télécharge plus, par aucun rôle
+/// ni aucune clé, `HEAD` compris ; ni après la confirmation. Un lot confirmé sans ligne
+/// libérée se télécharge ; un lot `payments_rejected` rend `PAYMENT_BATCH_CANCELLED`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_fichier_d_un_lot_partiellement_libere_ne_se_telecharge_plus(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1, m.f2]).await;
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
+    let (_, date, _, xml, _) = etat_lot(&pool, a).await;
+    assert_eq!(liberer(&m, &m.admin, a, m.f1, json!({ "confirmed": true })).await.0, 200);
+    let (_, r) =
+        common::audit_traces::create_key_via_http(&m.app.client, &m.app.base_url, &m.admin, "r", "read")
+            .await;
+    let (_, rw) = common::audit_traces::create_key_via_http(
+        &m.app.client,
+        &m.app.base_url,
+        &m.admin,
+        "rw",
+        "read-write",
+    )
+    .await;
+    let avant = audits(&pool, "payment_batch.pain001_downloaded", a).await;
+    let chemin = format!("/api/v1/payment-batches/{a}/pain001");
+    for token in [&m.admin, &m.compta, &m.lecteur, &r, &rw] {
+        let (s, b) = code(get(&m.app, token, &chemin).await).await;
+        assert_eq!(
+            (s, b["error"]["code"].as_str()),
+            (409, Some("PAYMENT_BATCH_FILE_PARTLY_RELEASED")),
+            "{b}"
+        );
+        assert_eq!(b["error"]["details"]["releasedCount"], 1);
+        assert_eq!(head(&m.app, token, &chemin).await.status(), 409);
+    }
+    assert_eq!(audits(&pool, "payment_batch.pain001_downloaded", a).await, avant);
+    let (_, date2, _, xml2, _) = etat_lot(&pool, a).await;
+    assert_eq!((date2, xml2), (date, xml), "rien n'est écrit");
+
+    confirmer(&m, a).await;
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 409);
+
+    // Un lot confirmé sans ligne libérée se télécharge, mêmes octets.
+    let f3 = open_invoice(&pool, &m.seeded, m.supplier, "FF-3").await;
+    let c = lot(&m, &[f3]).await;
+    let premier = telecharger(&m, &m.compta, c).await.bytes().await.unwrap();
+    confirmer(&m, c).await;
+    let second = telecharger(&m, &m.compta, c).await;
+    assert_eq!(second.status(), 200);
+    assert_eq!(second.bytes().await.unwrap(), premier);
+
+    // Un lot annulé par `payments_rejected` : CANCELLED, qui passe avant.
+    let f4 = open_invoice(&pool, &m.seeded, m.supplier, "FF-4").await;
+    let d = lot(&m, &[f4]).await;
+    assert_eq!(telecharger(&m, &m.compta, d).await.status(), 200);
+    annuler_declare(
+        &m,
+        &m.admin,
+        d,
+        json!({ "declaration": "payments_rejected", "confirmed": true }),
+    )
+    .await;
+    let (s, b) = code(telecharger(&m, &m.compta, d).await).await;
+    assert_eq!((s, b["error"]["code"].as_str()), (409, Some("PAYMENT_BATCH_CANCELLED")));
+}
+
+/// AC 21 (#1913) — `heldByConfirmedBatchId` dans la réponse de `settlement/cancel`, `null`
+/// après la libération ; l'Administrateur et une clé en lecture-écriture annulent le
+/// règlement comme le Comptable, la facture reste retenue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn held_by_confirmed_batch_id_suit_la_ligne(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1, m.f2]).await;
+    let fiche: Value = get(&m.app, &m.compta, &format!("/api/v1/supplier-invoices/{}", m.f1))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert!(fiche["heldByConfirmedBatchId"].is_null(), "lot `generated` : null");
+    confirmer(&m, a).await;
+    let fiche: Value = get(&m.app, &m.compta, &format!("/api/v1/supplier-invoices/{}", m.f1))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(fiche["status"], "paid");
+    assert_eq!(fiche["heldByConfirmedBatchId"], a);
+
+    let v = annuler_reglement(&m, &m.admin, m.f1).await;
+    assert_eq!(v["invoice"]["status"], "open");
+    assert_eq!(v["invoice"]["heldByConfirmedBatchId"], a, "la réponse porte déjà le lot");
+    let (_, rw) = common::audit_traces::create_key_via_http(
+        &m.app.client,
+        &m.app.base_url,
+        &m.admin,
+        "rw",
+        "read-write",
+    )
+    .await;
+    let v = annuler_reglement(&m, &rw, m.f2).await;
+    assert_eq!(v["invoice"]["heldByConfirmedBatchId"], a);
+    let body = creer_lot(&m, &m.compta, &[m.f1, m.f2]).await;
+    assert_eq!(body["failed"].as_array().unwrap().len(), 2, "{body}");
+
+    assert_eq!(liberer(&m, &m.admin, a, m.f1, json!({ "confirmed": true })).await.0, 200);
+    let fiche: Value = get(&m.app, &m.compta, &format!("/api/v1/supplier-invoices/{}", m.f1))
+        .await
+        .json()
+        .await
+        .unwrap();
+    assert!(fiche["heldByConfirmedBatchId"].is_null(), "null après la libération");
+}
+
+/// AC 12 — D4 : la règle de restauration rend « inconnu » un lot `generated` jamais
+/// téléchargé, sans toucher son `updated_at` ; un lot marqué garde sa date et son fichier.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_regle_de_restauration_rend_inconnu_un_lot_jamais_telecharge(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    let b = lot(&m, &[m.f2]).await;
+    assert_eq!(telecharger(&m, &m.compta, b).await.status(), 200);
+    sqlx::query("UPDATE payment_batches SET updated_at = '2026-01-01 00:00:00.000'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let n = kesh_db::repositories::payment_batches::mark_restored_generated_batches_unknown(&mut tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(n, 1);
+    let (_, _, tracked, _, _) = etat_lot(&pool, a).await;
+    assert!(!tracked, "jamais téléchargé selon la sauvegarde : inconnu");
+    let (_, date, tracked_b, xml, _) = etat_lot(&pool, b).await;
+    assert!(tracked_b && date.is_some() && xml.is_some(), "lot marqué : gardé");
+    let maj: Vec<String> =
+        sqlx::query_scalar("SELECT CAST(updated_at AS CHAR) FROM payment_batches ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(maj.iter().all(|d| d.starts_with("2026-01-01 00:00:00")), "{maj:?}");
+    assert_eq!(annuler(&m, &m.compta, a).await.0, 409);
+}

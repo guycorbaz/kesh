@@ -43,9 +43,9 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **57 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **59 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
-/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a), un par couple
+/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la 89-1), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -61,6 +61,9 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("PUT", "/api/v1/profile/mode"),
     // Story 66-1a (#1771) — l'e-mail d'essai de l'Administrateur.
     ("POST", "/api/v1/admin/email-test"),
+    // Story 89-1 (#1873, #1913) — libérer une facture d'un lot, annuler un lot téléchargé.
+    ("POST", "/api/v1/payment-batches/1/items/1/release"),
+    ("POST", "/api/v1/payment-batches/1/cancel-declared"),
     ("GET", "/api/v1/users"),
     ("POST", "/api/v1/users"),
     ("GET", "/api/v1/users/1"),
@@ -805,7 +808,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 57 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 59 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test

@@ -36,6 +36,7 @@ use crate::entities::{
 use crate::errors::{ClaimSide, DbError, NonPostableAccount, map_db_error};
 use crate::repositories::company_invoice_settings::{DesignatedRole, GeneratedLines};
 use crate::repositories::invoice_settlements::{self, ClaimSubject};
+use crate::repositories::payment_batches::OPEN_BATCH_LINE_SQL;
 use crate::repositories::{audit_log, letterings};
 
 /// SELECT scopé multi-tenant (anti-IDOR — toujours `AND company_id = ?`).
@@ -1697,13 +1698,11 @@ pub async fn unvalidate_in_tx_with_policy(
         DbError::Invariant("facture fournisseur validée sans écriture d'achat".into())
     })?;
 
-    // (2) Le lot `generated` (lecture verrouillante).
-    let batch: Option<i64> = sqlx::query_scalar(
-        "SELECT pb.id FROM payment_batch_items pbi \
-         JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
-         WHERE pbi.supplier_invoice_id = ? AND pb.status = 'generated' LIMIT 1 \
-         LOCK IN SHARE MODE",
-    )
+    // (2) Le lot `generated` (ligne non libérée, lecture verrouillante).
+    let batch: Option<i64> = sqlx::query_scalar(&format!(
+        "SELECT pb.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ? LIMIT 1 \
+         LOCK IN SHARE MODE"
+    ))
     .bind(id)
     .fetch_optional(&mut **tx)
     .await
@@ -2388,7 +2387,9 @@ async fn guard_not_in_generated_batch(
     }
     if in_generated_batch(tx, id).await?.is_some() {
         return Err(DbError::IllegalStateTransition(
-            "facture engagée dans un lot de paiement en cours (annuler le lot d'abord)".into(),
+            "facture engagée dans un lot de paiement en cours (annuler le lot d'abord s'il n'a \
+             pas été téléchargé ; sinon, un administrateur libère la facture du lot)"
+                .into(),
         ));
     }
     Ok(())
@@ -2405,11 +2406,9 @@ async fn in_generated_batch(
     conn: &mut sqlx::MySqlConnection,
     supplier_invoice_id: i64,
 ) -> Result<Option<i64>, DbError> {
-    sqlx::query_scalar(
-        "SELECT pbi.id FROM payment_batch_items pbi \
-         JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
-         WHERE pbi.supplier_invoice_id = ? AND pb.status = 'generated' LIMIT 1",
-    )
+    sqlx::query_scalar(&format!(
+        "SELECT pbi.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ? LIMIT 1"
+    ))
     .bind(supplier_invoice_id)
     .fetch_optional(&mut *conn)
     .await
@@ -2952,13 +2951,12 @@ pub async fn lock_for_bank_settlement_in_tx(
         Some((Some(ledger), None, false)) => ledger,
     };
 
-    // (c) L'appartenance à un lot `generated`, en lecture verrouillante.
-    let in_batch: Option<i64> = sqlx::query_scalar(
-        "SELECT pb.id FROM payment_batch_items pbi \
-         JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
-         WHERE pbi.supplier_invoice_id = ? AND pb.status = 'generated' LIMIT 1 \
-         LOCK IN SHARE MODE",
-    )
+    // (c) L'appartenance à un lot `generated` (ligne non libérée), en lecture
+    //     verrouillante.
+    let in_batch: Option<i64> = sqlx::query_scalar(&format!(
+        "SELECT pb.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ? LIMIT 1 \
+         LOCK IN SHARE MODE"
+    ))
     .bind(supplier_invoice_id)
     .fetch_optional(&mut **tx)
     .await
@@ -3682,6 +3680,10 @@ pub struct SupplierInvoiceSettlementView {
     pub invoice_cancel_blocker: Option<super::settlement_cancellation::SettlementCancelHit>,
     /// Cf. [`super::payment_batches::last_confirmed_batch_for_invoice`].
     pub last_confirmed_batch: Option<(i64, Option<chrono::NaiveDateTime>)>,
+    /// Story 89-1 (#1913, M-10) — le lot **confirmé** dont une ligne non libérée
+    /// retient la facture (le plus récent), `None` sinon. Cf.
+    /// [`super::payment_batches::held_by_confirmed_batch_for_invoice`].
+    pub held_by_confirmed_batch_id: Option<i64>,
     /// Le document de la facture (Story 30-2c, AC18), `None` sans document —
     /// cf. [`super::imported_supplier_invoices::find_by_supplier_invoice_id_scoped`].
     pub source_document:
@@ -3769,6 +3771,11 @@ pub async fn get_settlement_view_in_tx(
     let invoice_cancel_blocker = supplier_invoice_cancel_blocker(tx, company_id, id).await?;
     let last_confirmed_batch =
         super::payment_batches::last_confirmed_batch_for_invoice(&mut **tx, company_id, id).await?;
+    // Story 89-1 (#1913, M-10) — dans le même instantané : la réponse de
+    // l'annulation du règlement porte déjà le lot qui retient la facture.
+    let held_by_confirmed_batch_id =
+        super::payment_batches::held_by_confirmed_batch_for_invoice(&mut **tx, company_id, id)
+            .await?;
     // Story 30-2c (AC18) — le document, lu dans le même instantané (lecture
     // ordinaire : la seule lecture du staging de ce fichier, jamais verrouillante).
     let source_document = super::imported_supplier_invoices::find_by_supplier_invoice_id_scoped(
@@ -3781,6 +3788,7 @@ pub async fn get_settlement_view_in_tx(
         settlement_cancel_blocker,
         invoice_cancel_blocker,
         last_confirmed_batch,
+        held_by_confirmed_batch_id,
         source_document,
     }))
 }

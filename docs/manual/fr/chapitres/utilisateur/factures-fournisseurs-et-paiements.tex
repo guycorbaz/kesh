@@ -346,8 +346,9 @@ Le repassage en brouillon est refusé, et la fiche dit pourquoi et quoi faire d'
     \item la facture a été \textbf{payée} entre-temps, depuis une autre session~: la fiche se
           relit, la montre payée et garde le motif~;
     \item elle figure dans un \textbf{lot de paiement en cours}~: le refus nomme le lot~;
-          annulez-le d'abord, dans \emph{Paiements fournisseurs}
-          (\S\ref{sec:paiements-fournisseurs})~;
+          annulez d'abord le lot s'il n'a pas été téléchargé~; sinon, un administrateur libère
+          la facture du lot, dans \emph{Paiements fournisseurs}
+          (\S\ref{sec:paiements-fournisseurs}, \S\ref{sec:lot-telecharge})~;
     \item son écriture d'achat --- ou, annulée, sa contre-passation --- est \textbf{rapprochée}
           d'une transaction bancaire~: le refus donne la date de la transaction~; annulez
           d'abord le rapprochement (\S\ref{sec:annuler-rapprochement})~;
@@ -374,7 +375,10 @@ est le même. Une facture validée qui figure dans un \textbf{lot confirmé} rep
 sa fiche, au-dessus du bouton, nomme ce lot et sa date de confirmation, pour tous les rôles~;
 pour qui peut écrire, la fiche et la confirmation ajoutent que si la banque a exécuté l'ordre,
 la facture a peut-être déjà été payée~: vérifiez le relevé avant de changer son montant. Kesh
-ne dit pas que ce lot l'a payée~: il dit seulement qu'elle y figure. Une facture annulée qui a
+ne dit pas que ce lot l'a payée~: il dit seulement qu'elle y figure. Repassée en brouillon puis
+validée de nouveau, elle reste \textbf{retenue} par ce lot~: elle n'entre dans un autre lot
+qu'après sa libération par un administrateur (\S\ref{sec:lot-telecharge}), qui ne se fait pas
+tant qu'elle est en brouillon. Une facture annulée qui a
 figuré dans un lot repasse en brouillon, mais ce brouillon \textbf{ne se supprime pas}~:
 l'historique de l'ordre transmis à la banque se garde.
 
@@ -481,7 +485,8 @@ verrouillée} (sa date est au plus tard la borne du verrou, indiquée~: un admin
 reculer le verrou avant sa date), ou le paiement est \textbf{rapproché} d'une transaction bancaire --- la
 réconciliation l'a réglée (\S\ref{sec:matching-fournisseur})~: annulez d'abord le rapprochement,
 depuis le détail de l'import bancaire (\S\ref{sec:annuler-rapprochement}), qui retire aussi le
-paiement. Un paiement ne porte pas de TVA~: l'annuler ne change aucun décompte de TVA déjà
+paiement~; une facture d'un lot confirmé ainsi rouverte reste retenue par son lot
+(\S\ref{sec:lot-telecharge}). Un paiement ne porte pas de TVA~: l'annuler ne change aucun décompte de TVA déjà
 déclaré, seulement les soldes de la période (le compte de contrepartie et le compte
 créanciers).
 
@@ -523,8 +528,10 @@ brouillon remplace l'annulation suivie d'une nouvelle saisie, \S\ref{sec:repasse
           par un administrateur (\S\ref{sec:reouverture-exercice}). Si vous ne la voulez pas, la
           facture reste telle quelle~: un paiement bancaire de ce montant ne pourra être rapproché
           d'aucune transaction de relevé~;
-    \item \textbf{dans un lot pain.001}~: un lot en cours dont le fichier n'a pas été transmis
-          --- ou que la banque a refusé --- s'annule avant le repassage en brouillon (\S\ref{sec:paiements-fournisseurs})~;
+    \item \textbf{dans un lot pain.001}~: un lot en cours dont le fichier n'a jamais été
+          téléchargé s'annule avant le repassage en brouillon~; si le fichier a été téléchargé
+          et que la banque a refusé le paiement, un administrateur libère d'abord la facture du
+          lot (\S\ref{sec:paiements-fournisseurs}, \S\ref{sec:lot-telecharge})~;
           un lot \textbf{exécuté} par la banque se confirme, puis la facture suit la voie
           «~payée~». Si la banque a passé le lot en un seul débit, la transaction du relevé ne se
           rattache à aucune facture seule~;
@@ -609,7 +616,9 @@ date la plus récente du lettrage et/ou rouvre les exercices clôturés, selon l
 a été \textbf{archivé} (réactivez-le), l'achat est dans une \textbf{période verrouillée} (sa
 date est au plus tard la borne du verrou, indiquée~: un administrateur fait reculer le verrou
 avant sa date), ou la facture figure dans un \textbf{lot de paiement en cours} (annulez d'abord le
-lot). Une facture annulée ne se \emph{désannule} pas~; si l'annulation était une erreur,
+lot s'il n'a pas été téléchargé~; sinon, un administrateur libère la facture du lot,
+\S\ref{sec:lot-telecharge}). Une facture payée par un lot confirmé, annulée puis remise en
+brouillon et validée de nouveau, reste retenue par ce lot. Une facture annulée ne se \emph{désannule} pas~; si l'annulation était une erreur,
 repassez-la en brouillon (\S\ref{sec:repasser-brouillon}), puis validez-la de nouveau. Depuis
 la version~0.20.0, si une facture équivalente a été saisie entre-temps (le même numéro du
 fournisseur dans la même année, ou la même date et le même montant), le repassage demande une
@@ -635,17 +644,147 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     500 factures~») --- faites-en plusieurs.
     \item Une fois le paiement exécuté par la banque, \textbf{confirmer} le lot
     dans Kesh : les écritures de règlement sont alors passées, et chaque facture
-    payée est \textbf{lettrée} avec son achat, comme un paiement depuis sa fiche
-    (un lot peut aussi être \textbf{annulé} tant qu'il n'est pas confirmé).
+    payée est \textbf{lettrée} avec son achat, comme un paiement depuis sa fiche. Une facture
+    \textbf{libérée} du lot (ci-dessous) n'est pas réglée par la confirmation.
 \end{enumerate}
 
 Une facture dont le compte créanciers est le compte lié au compte bancaire du lot
 \textbf{n'entre pas dans le lot}~: elle apparaît parmi les refus, avec son motif, et le fichier
 ne la porte pas. Si le compte bancaire a été relié à ce compte \emph{après} la création du lot,
 la \textbf{confirmation est refusée}, sans rien écrire~; deux issues~: relier de nouveau le compte
-bancaire à son propre compte de banque puis confirmer, ou annuler le lot et régler la facture
-depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est alors la
-première qu'il faut choisir.
+bancaire à son propre compte de banque puis confirmer, ou sortir la facture du lot --- annuler le
+lot si son fichier n'a jamais été téléchargé, sinon la faire libérer par un administrateur --- et
+la régler depuis sa fiche. Le fichier \texttt{pain.001} a pu être exécuté par la banque~: c'est
+alors la première qu'il faut choisir.
+
+\subsubsection{Le fichier téléchargé, et la facture qui ne part jamais deux fois}
+\label{sec:lot-telecharge}
+
+Une même facture ne doit jamais partir deux fois à la banque. Kesh tient donc compte du
+\textbf{téléchargement} du fichier, qui veut dire~: Kesh a remis le fichier, à qui que ce soit
+--- un utilisateur, quel que soit son rôle, ou une clé d'API, même en lecture seule. Un
+téléchargement préparé par le navigateur, ou une simple requête \texttt{HEAD} sur l'adresse du
+fichier, compte aussi.
+
+\begin{itemize}
+    \item \textbf{Le fichier est figé au premier téléchargement.} Kesh le garde tel qu'il l'a
+    remis. Un nouveau téléchargement rend \textbf{exactement le même fichier}, avec le même ordre
+    de paiement, même si le nom d'un fournisseur, un IBAN ou le nom de la société ont changé
+    depuis. Le fichier d'un lot créé avant la mise à jour se fige au premier téléchargement qui
+    la suit.
+    \item \textbf{Avertissement.} À partir du second téléchargement, la fiche du lot demande
+    confirmation~: «~Ce fichier a déjà été téléchargé le \dots{} C'est le même fichier, avec le
+    même ordre de paiement~: s'il a déjà été transmis à votre banque, ne le déposez pas une
+    seconde fois.~»
+    \item \textbf{Journal.} \textbf{Chaque} téléchargement s'inscrit au journal d'audit, au nom
+    de l'utilisateur ou de la clé qui l'a fait. Kesh ne borne pas leur nombre~: un utilisateur en
+    consultation ou une clé en lecture peut y ajouter autant de lignes qu'il fait de requêtes.
+    \item \textbf{État du fichier.} La fiche du lot dit sous son statut «~Fichier téléchargé le
+    \dots{} Kesh ne sait pas s'il a été transmis à votre banque~», et la liste marque
+    «~fichier téléchargé~». Un lot créé avant la mise à jour, et tout lot «~Créé~» après la
+    restauration d'une sauvegarde, est «~téléchargement inconnu~»~: Kesh le traite comme
+    téléchargé.
+    \item \textbf{Fichier qui ne se télécharge plus.} Le fichier d'un lot \textbf{annulé} ne se
+    télécharge plus. Celui d'un lot dont \textbf{une facture a été libérée} non plus, confirmé
+    ou non~: il contient encore la facture libérée, qui a pu entrer dans un autre lot. Une copie
+    de ce fichier déjà enregistrée ailleurs \textbf{ne se redépose pas} à la banque. Le fichier
+    d'un lot confirmé sans facture libérée reste téléchargeable, comme archive~: ne le redéposez
+    jamais.
+\end{itemize}
+
+\textbf{Une facture retenue.} Une facture d'un lot dont le fichier a été téléchargé (ou dont
+l'état est inconnu) est \textbf{retenue} par ce lot~: elle \textbf{n'entre dans aucun autre lot}
+tant qu'un administrateur ne l'a pas \textbf{libérée}. La création d'un lot la refuse
+(«~Retenue par un autre lot de paiement, dont le fichier a été remis à la banque~»). Elle reste
+retenue après la confirmation du lot, et le demeure même si elle redevient à payer~: après
+l'annulation de son règlement, après l'annulation d'un rapprochement (unitaire ou groupé) qui
+la rouvre, après un repassage en brouillon suivi d'une nouvelle validation, ou après
+l'annulation de la facture payée puis sa remise en brouillon. Les factures d'un lot annulé
+avant la mise à jour sont retenues de même. Une facture retenue par plusieurs lots~: le refus
+n'en nomme qu'un, le plus récent, et la libération se fait lot par lot. \textbf{Ne ressaisissez
+pas} une facture retenue pour la remettre dans un lot~: demandez sa libération à un
+administrateur.
+
+\textbf{Libérer une facture.} Sur la fiche du lot, l'administrateur dispose d'un bouton
+\emph{Libérer} par facture. Le dialogue rappelle que le fichier remis à la banque contient
+toujours cette facture et que, si son paiement est encore programmé dans l'e-banking, il
+partira~; il donne la \textbf{date d'exécution demandée} du lot (un paiement à date future est
+encore programmé). Une case est obligatoire~: «~J'ai vérifié dans mon e-banking que le paiement
+de cette facture a été rejeté ou supprimé.~» Effet~: la facture sort du lot et peut entrer dans
+un autre~; la confirmation du lot ne la règle plus~; le fichier ne change pas, mais \textbf{ne se
+télécharge plus}. Libérer la dernière facture d'un lot «~Créé~» annule le lot. La libération est
+inscrite au journal. Elle est refusée, dans cet ordre~:
+\begin{itemize}
+    \item la facture est \textbf{déjà libérée}~;
+    \item la facture n'est \textbf{pas retenue par ce lot} (lot annulé dont le fichier n'avait
+    jamais été téléchargé~: elle est déjà libre)~;
+    \item le lot est «~Créé~» et son fichier n'a \textbf{jamais été téléchargé}~: annulez le lot
+    par le geste ordinaire~;
+    \item le lot a été annulé en déclarant que \textbf{son débit figure au relevé}~: ses factures
+    restent retenues définitivement~;
+    \item la facture \textbf{n'est pas à payer} (payée, en brouillon ou annulée)~: une facture
+    payée par le lot se libère après l'annulation de son règlement, une facture en brouillon
+    après sa validation.
+\end{itemize}
+La facture d'un lot \textbf{confirmé} se libère quel que soit l'état de son fichier.
+
+\textbf{Annuler un lot.} Un lot «~Créé~» dont le fichier n'a \textbf{jamais été téléchargé}
+s'annule comme avant (\emph{Annuler le lot})~: ses factures redeviennent libres. Un lot téléchargé
+(ou à l'état inconnu) ne s'annule plus par ce geste, quel que soit le rôle~: «~Le fichier de ce
+lot a été téléchargé~: le lot ne s'annule plus par ce geste. Un administrateur peut libérer ses
+factures ou l'annuler depuis la fiche du lot.~» L'administrateur l'annule en choisissant l'un de
+deux motifs, puis en cochant une case de confirmation~:
+\begin{itemize}
+    \item «~J'ai vérifié dans mon e-banking que les paiements de ce lot ont été rejetés ou
+    supprimés.~» --- toutes ses factures sont libérées, et le lot annulé~;
+    \item «~Le débit de ce lot figure sur mon relevé~: je règle ses factures par la
+    réconciliation.~» --- le lot est annulé \textbf{sans libérer} ses factures~: elles se règlent
+    par la réconciliation bancaire, débit par débit (un lot peut se payer sur plusieurs semaines),
+    et restent \textbf{retenues définitivement}~: aucune n'entre plus dans un lot. Une facture dont
+    la banque rejette finalement le paiement se paie hors lot, puis se règle depuis sa fiche.
+\end{itemize}
+L'annulation par un administrateur est refusée pour un lot dont le fichier n'a jamais été
+téléchargé (annulez-le par le geste ordinaire). Elle est inscrite au journal avec son motif.
+
+\textbf{Une déclaration fausse rouvre le double paiement.} Libérer une facture, ou annuler un lot
+en déclarant ses paiements rejetés, alors que la banque les a exécutés, ferait payer ces
+factures deux fois. Kesh ne peut pas le vérifier~: c'est l'attestation de l'administrateur, inscrite
+au journal.
+
+\textbf{Qui fait quoi.}
+\begin{itemize}
+    \item \textbf{Consultation}~: voit les lots~; télécharge leur fichier (le premier
+    téléchargement fige le fichier~; les suivants passent par l'avertissement~; chaque
+    téléchargement est inscrit au journal), sauf celui d'un lot annulé ou dont une facture a été
+    libérée. Ne crée, ne confirme, n'annule ni ne libère rien.
+    \item \textbf{Comptable}~: crée un lot, télécharge, confirme (seules les factures non
+    libérées sont réglées)~; annule un lot dont le fichier n'a jamais été téléchargé~; annule le
+    règlement d'une facture payée par un lot confirmé, après la mise en garde et la case de
+    confirmation (la facture reste retenue par le lot jusqu'à sa libération). Ne peut ni annuler
+    un lot téléchargé ou inconnu, ni libérer une facture~: Kesh le renvoie à un administrateur.
+    \item \textbf{Administrateur}~: tout ce que fait le Comptable~; \textbf{seul}, depuis l'écran,
+    il libère une facture d'un lot téléchargé ou confirmé et annule un lot téléchargé (toutes ses
+    factures libérées, ou débit au relevé).
+    \item \textbf{Clé d'API}~: une clé en lecture télécharge (la première fois fige le fichier~;
+    chaque téléchargement est inscrit au journal, au nom de la clé). Une clé en lecture-écriture
+    agit comme le rôle de son créateur pour les gestes ordinaires, annulation du règlement
+    comprise (sans mise en garde~; la facture reste retenue). \textbf{Aucune clé} ne libère une
+    facture ni n'annule un lot téléchargé.
+\end{itemize}
+
+\textbf{Que faire quand\dots}
+\begin{itemize}
+    \item le fichier a été exécuté en entier~: confirmez le lot (tant que son débit n'a pas été
+    importé)~;
+    \item une facture a été rejetée par la banque avant la confirmation~: faites-la libérer, puis
+    confirmez le lot~;
+    \item tous les paiements ont été rejetés ou retirés~: faites annuler le lot en déclarant ses
+    paiements rejetés~;
+    \item le débit du lot a été importé alors que le lot est encore «~Créé~»~: faites annuler le lot
+    en déclarant que son débit figure au relevé, puis réglez ses factures par la réconciliation~;
+    \item vous avez perdu le fichier~: téléchargez-le de nouveau, \textbf{tant qu'aucune facture du
+    lot n'a été libérée}~; ensuite, Kesh ne le rend plus~: contrôlez votre e-banking.
+\end{itemize}
 
 \textbf{Réponse perdue.} Si la réponse se perd pendant la
 \textbf{création} d'un lot (coupure, délai dépassé, panne du serveur), le formulaire \textbf{se
@@ -653,16 +792,17 @@ fige}, garde votre saisie et dit que le lot a \textbf{peut-être été créé}~;
 liste des lots, plus bas sur la page. Vérifiez-y si le lot existe (s'il n'y figure pas encore,
 rechargez la page~: la relecture peut précéder de peu l'enregistrement du lot)~: si oui, ne le recréez pas~;
 sinon, \emph{J'ai vérifié, il n'existe pas --- reprendre la saisie} rend la saisie modifiable
-\textbf{sans rien envoyer}, et la création reste votre geste. Un second lot sur les mêmes
-factures ne se crée jamais~: une facture déjà dans un lot créé apparaît parmi les refus
-(«~Factures non incluses~: \dots{} Déjà dans un lot créé~»), et le fichier ne la porte pas.
+\textbf{sans rien envoyer}, et la création reste votre geste. Une facture déjà dans un lot créé
+apparaît parmi les refus («~Factures non incluses~: \dots{} Déjà dans un lot créé~»), comme une
+facture retenue par un lot téléchargé, confirmé ou annulé après le téléchargement de son fichier
+(\S\ref{sec:lot-telecharge})~; le fichier ne la porte pas.
 
 \textbf{Les montants du fichier.} Chaque montant que le fichier porte est arrondi \textbf{au
 centime, le demi-centime loin de zéro}, comme l'écran des lots~: 10.005 s'écrit 10.01. Le total
 de contrôle du fichier est la \textbf{somme des montants écrits}, et le \textbf{total du lot} que
 l'écran affiche est cette même somme. Un lot créé avant cette règle garde le total
 enregistré à sa création~: s'il porte une facture à plus de deux décimales, l'écran peut le
-montrer à l'écart de celui du fichier, régénéré à chaque téléchargement, d'au plus un
+montrer à l'écart de celui du fichier, figé au premier téléchargement, d'au plus un
 demi-centime par facture, dans un sens ou dans l'autre. Le règlement du lot, lui, écrit au compte
 de la banque le montant exact de chaque facture, non le montant arrondi du fichier
 (\S\ref{sec:facture-fournisseur-sous-centime}).
@@ -673,16 +813,28 @@ que le règlement, à la confirmation, s'écrit au montant exact
 (\S\ref{sec:facture-fournisseur-sous-centime}).
 
 \begin{keshwarning}[title=\faExclamationTriangle\ Annuler le règlement d'une facture payée par lot]
-Le règlement d'une facture payée par un lot \textbf{confirmé} peut être annulé --- le cas
-d'usage est le \textbf{rejet} du virement par la banque. Le lot, lui, n'est pas modifié~: il
-reste la trace de l'ordre transmis. La facture redevient \emph{validée}, à payer, et peut repartir dans un
-nouveau lot. Si le compte bancaire du lot a été \textbf{clos} depuis, l'annulation est refusée
-tant qu'il n'est pas rouvert (\S\ref{sec:clore-compte-bancaire}).
+Le règlement d'une facture payée par un lot \textbf{confirmé} peut être annulé, par le Comptable
+comme par l'Administrateur --- le cas d'usage est le \textbf{rejet} du virement par la banque,
+découvert après la confirmation (un rejet connu avant se traite en libérant la facture, puis en
+confirmant le lot). Le lot, lui, n'est pas modifié~: il reste la trace de l'ordre transmis. La
+facture redevient \emph{validée}, à payer, mais \textbf{reste retenue} par le lot~: elle ne peut
+entrer dans un nouveau lot qu'après sa \textbf{libération par un administrateur}, qui vérifie
+d'abord l'e-banking (\S\ref{sec:lot-telecharge}). Ce sont deux gestes séparés~: l'annulation du
+règlement ne libère rien. Si le compte bancaire du lot a été \textbf{clos} depuis, l'annulation est
+refusée tant qu'il n'est pas rouvert (\S\ref{sec:clore-compte-bancaire}).
 
-\textbf{Si la banque a réellement exécuté l'ordre}, la facture est déjà payée~: un nouveau lot
-la paierait \textbf{deux fois}. Kesh vous le rappelle au moment d'annuler, en nommant le dernier
-lot confirmé qui la contient. Dans ce cas, corrigez par un nouveau règlement direct depuis la
-fiche, jamais par un nouveau lot.
+Avant d'annuler, Kesh affiche une \textbf{mise en garde}~: «~Cette facture est retenue par le lot
+de paiement n°~\dots{}~; elle ne pourra entrer dans un nouveau lot qu'après sa libération par un
+administrateur. Si la banque a exécuté cet ordre, la facture a déjà été payée~: n'annulez pas son
+règlement.~» Une case est obligatoire~: «~J'ai vérifié dans mon e-banking que le virement de cette
+facture a été rejeté.~» Par l'API, l'annulation se fait sans mise en garde~; la facture reste
+retenue de même. L'annulation d'un rapprochement et l'annulation de la facture la laissent
+retenue elles aussi. \textbf{Ne ressaisissez pas la facture} pour la remettre dans un lot~:
+demandez sa libération à un administrateur.
+
+Cas rare~: une facture rouverte puis payée directement depuis sa fiche reste retenue par le lot~;
+annuler ce règlement-là ouvre le même dialogue, dont la consigne ne vaut pas pour un règlement
+direct~: ignorez-la.
 \end{keshwarning}
 
 \subsection{Documents à traiter}

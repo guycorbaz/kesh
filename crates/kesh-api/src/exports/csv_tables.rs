@@ -1495,6 +1495,11 @@ pub fn serialize_payment_batches_csv<W: Write>(
         "version",
         "created_at",
         "updated_at",
+        // Story 89-1 (#1873) — en fin d'en-tête. Ni `pain001_download_tracked`
+        // (état technique que la restauration réécrit), ni `pain001_xml` (le
+        // fichier, déjà remis, multiligne).
+        "pain001_first_downloaded_at",
+        "cancel_declaration",
     ])
     .map_err(|e| map_csv_err("payment_batches", e))?;
     for b in rows {
@@ -1511,6 +1516,8 @@ pub fn serialize_payment_batches_csv<W: Write>(
             b.version.to_string(),
             fmt_dt(b.created_at),
             fmt_dt(b.updated_at),
+            fmt_opt_dt(b.pain001_first_downloaded_at),
+            fmt_opt_str(&b.cancel_declaration),
         ])
         .map_err(|e| map_csv_err("payment_batches", e))?;
     }
@@ -1532,6 +1539,8 @@ pub fn serialize_payment_batch_items_csv<W: Write>(
         "end_to_end_id",
         "amount",
         "created_at",
+        // Story 89-1 (#1873) — la libération de la ligne, en fin d'en-tête.
+        "released_at",
     ])
     .map_err(|e| map_csv_err("payment_batch_items", e))?;
     for it in rows {
@@ -1543,6 +1552,7 @@ pub fn serialize_payment_batch_items_csv<W: Write>(
             txt(it.end_to_end_id.clone()),
             fmt_decimal_scale(it.amount, DEC_19_4),
             fmt_dt(it.created_at),
+            fmt_opt_dt(it.released_at),
         ])
         .map_err(|e| map_csv_err("payment_batch_items", e))?;
     }

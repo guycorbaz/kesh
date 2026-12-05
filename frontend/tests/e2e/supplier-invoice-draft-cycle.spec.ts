@@ -617,7 +617,7 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 				"Cette facture figure dans le lot de paiement n° ",
 			);
 			await expect(page.getByTestId('supplier-invoice-unvalidate-error')).toContainText(
-				"annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon.",
+				"annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon.",
 			);
 			await expect(page.getByTestId('supplier-invoice-status')).toHaveText('Validée');
 			await capture(page, testInfo, 'refus-devalidation');

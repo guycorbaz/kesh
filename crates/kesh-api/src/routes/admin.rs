@@ -474,6 +474,15 @@ async fn run_backup_and_restore(
             .await
             .map_err(|e| AppError::AdminFullImportFailed(format!("rejeu des backfills : {e}")))?;
 
+    // 5-bis-bis. Story 89-1 (#1873, D4, M-6) — un lot « Créé » que la sauvegarde
+    //    dit jamais téléchargé l'a peut-être été depuis : il devient « inconnu »,
+    //    traité comme téléchargé. Règle de l'import, non backfill de migration.
+    kesh_db::repositories::payment_batches::mark_restored_generated_batches_unknown(&mut tx)
+        .await
+        .map_err(|e| {
+            AppError::AdminFullImportFailed(format!("lots restaurés (état du fichier) : {e}"))
+        })?;
+
     // 5-ter. Backfill Rust de la canonique du numéro de client (Story 22-1,
     //    D6) — le pendant du 5-bis pour le SEUL backfill qui ne peut pas être
     //    du SQL (NFKC + invisibles). Un backup antérieur à la story arrive
