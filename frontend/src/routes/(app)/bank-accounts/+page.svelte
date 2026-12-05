@@ -1943,7 +1943,7 @@
 										</h2>
 										<!-- Story 34-11a2 (#972) — le type est affiché, non modifiable. -->
 										<p class="mb-3 text-sm" data-testid="edit-kind">
-											<span class="font-medium">{i18nMsg('bank-accounts-labels-kind', 'Type de compte')} :</span>
+											<span class="font-medium">{i18nMsg('bank-accounts-labels-kind-colon', 'Type de compte :')}</span>
 											{kindLabel(formKind)}
 											<span class="ml-2 text-xs text-text-muted">{i18nMsg('bank-accounts-help-kind-fixed', "Le type d'un compte ne se change pas après sa création.")}</span>
 										</p>

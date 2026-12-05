@@ -1007,15 +1007,15 @@
 		>
 			<div class="space-x-4 text-sm">
 				<span>
-					<strong>{i18nMsg('opening-balances-total-debit', 'Total débits')} :</strong>
+					<strong>{i18nMsg('opening-balances-total-debit', 'Total débits :')}</strong>
 					<span data-testid="opening-balances-total-debit">{formatExact(balance.totalDebit)}</span>
 				</span>
 				<span>
-					<strong>{i18nMsg('opening-balances-total-credit', 'Total crédits')} :</strong>
+					<strong>{i18nMsg('opening-balances-total-credit', 'Total crédits :')}</strong>
 					<span data-testid="opening-balances-total-credit">{formatExact(balance.totalCredit)}</span>
 				</span>
 				<span>
-					<strong>{i18nMsg('opening-balances-diff', 'Différence')} :</strong>
+					<strong>{i18nMsg('opening-balances-diff', 'Différence :')}</strong>
 					<span data-testid="opening-balances-diff">{formatExact(balance.diff)}</span>
 				</span>
 			</div>
