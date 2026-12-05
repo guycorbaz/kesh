@@ -59,7 +59,13 @@ done < <(git diff --cached -z --name-only --diff-filter=ACMR)
 # Contenu : un seul diff de tout l'index (renommages détectés), lignes ajoutées
 # seulement. Le fichier courant se lit sur `+++ b/<chemin>` dans l'en-tête, avant
 # le premier `@@` ; après, toute ligne `+` est une ligne ajoutée, même `++…`.
-contenu=$(git -c core.quotepath=off diff --cached -M -U0 --no-color | awk \
+# Préfixes et diff externe imposés : `diff.noprefix`, `diff.mnemonicPrefix` ou
+# `diff.external` de l'utilisateur rendraient sinon le contrôle muet.
+# Angles morts assumés (la CI les rattrape) : un chemin que git cite entre
+# guillemets (nom avec `"`, tabulation, barre oblique inverse ou saut de ligne),
+# un fichier binaire ou marqué `binary`, un échec de `git diff` (contenu vide).
+contenu=$(git -c core.quotepath=off diff --cached -M -U0 --no-color --no-ext-diff \
+  --src-prefix=a/ --dst-prefix=b/ | awk \
   -v station="$station" -v envnoms="$env_noms" -v envdecl="$env_decl" '
   /^diff --git / { entete = 1; f = ""; next }
   entete && /^@@ / { entete = 0; next }
