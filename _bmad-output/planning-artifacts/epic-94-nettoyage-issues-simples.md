@@ -8,23 +8,24 @@ C'est un **epic de nettoyage** (§ *Cadence* du `CLAUDE.md`) : issues sans risqu
 
 - **Issues ouvertes à ce jour : 798** (`gh issue list --state open --limit 1000`), dont **292 bugs** (`bug` ou `known-failure`) et 2 P1, 75 P2, 364 P3, 357 P4 (certaines issues portent deux priorités ou aucune : recompter à la rétrospective).
 - **Issues ouvertes au tag précédent (v0.24.1, 2026-12-05 05:48) : 790**, reconstituées depuis `createdAt` et `closedAt`.
-- **Objectif au tag : 798 − 84 = 714 au plus**, si les sept stories closent toutes leurs issues ; un objectif, non une barrière. Les issues ouvertes que la release crée en cours de route (« on trace toujours ») s'ajoutent. **28 de ces 84 portent l'étiquette `bug`** (#960, #961, #1031, #1099, #1100, #1105, #1112, #1552, #1553, #1587, #1602, #1711, #1714 à #1717, #1719 à #1723, #1727, #1812, #1819, #1825, #1838, #1864, #1914) ; les 13 issues de la réserve intégrée ne portent pas `bug`, tous mineurs : le décompte des bugs passerait de 292 à 264 (engagement n° 1 de § *Priorités des défauts*).
+- **Objectif au tag : 798 − 85 = 713 au plus**, si les huit stories (hors solde) closent toutes leurs issues ; un objectif, non une barrière. Les issues ouvertes que la release crée en cours de route (« on trace toujours ») s'ajoutent. **28 de ces 85 portent l'étiquette `bug`** (#960, #961, #1031, #1099, #1100, #1105, #1112, #1552, #1553, #1587, #1602, #1711, #1714 à #1717, #1719 à #1723, #1727, #1812, #1819, #1825, #1838, #1864, #1914) ; les 13 issues de la réserve intégrée ne portent pas `bug`, tous mineurs : le décompte des bugs passerait de 292 à 264 (engagement n° 1 de § *Priorités des défauts*).
 - **Tri** : 721 issues P3 et P4 ouvertes ; 432 après retrait des fonctionnalités (`enhancement`) et des issues citées par un fichier d'epic ouvert ou réservé ; 71 retenues après les écarts ci-dessous, puis 13 issues de la réserve intégrées le 2026-12-05 (84). Chaque issue a été lue (`gh issue view`) ; les plus anciennes passent d'abord, puis ce qui touche l'usage réel (factures, rapports, écritures).
 
-## Stories (sept, solde comprise : huit)
+## Stories (huit, solde comprise : neuf)
 
-Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-1 à 94-7 sont indépendantes ; la 94-2 dépend de l'état de l'Epic 92 (voir recoupements). Les stories minces ont été complétées le 2026-12-05 depuis la **réserve** (décision de Guy, voir *Décisions*) : la 94-6 reste à 7 issues, aucune issue de la réserve n'étant de son module.
+Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic en compte neuf depuis la validation de la 94-1, qui a sorti #1864 vers la 94-8. Les 94-1 à 94-8 sont indépendantes, sauf les recoupements de fichiers déclarés plus bas ; la 94-2 dépend de l'état de l'Epic 92 (voir recoupements). Les stories minces ont été complétées le 2026-12-05 depuis la **réserve** (décision de Guy, voir *Décisions*) : la 94-6 reste à 7 issues, aucune issue de la réserve n'étant de son module.
 
 | Story | Module | Issues | Nombre |
 |---|---|---|---|
-| 94-1-textes-et-presentation | frontend, `kesh-i18n` | #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1864, #1914, #1894, #1896 | 14 |
+| 94-1-textes-et-presentation | frontend, `kesh-i18n` | #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1914, #1894, #1896, #1928 | 14 |
 | 94-2-ecran-rapports | frontend, page des Rapports | #1711, #1714, #1715, #1716, #1717, #1719, #1720, #1721, #1722, #1723, #1732, #1734 | 12 |
 | 94-3-frontend-dette-composants | frontend, dette de code | #438, #1031, #1202, #1518, #1527, #1531, #1554, #1742, #1829, #1776, #1777, #1778, #1779, #1790 | 14 |
 | 94-4-tests-frontend-e2e | frontend, tests seulement | #1071, #1089, #1094, #1148, #1244, #1265, #1496, #1588, #1589, #1781, #1792, #1793 | 12 |
 | 94-5-crates-dette-et-gardes | `kesh-api`, `kesh-db` | #571, #727, #829, #1099, #1100, #1105, #1524, #1533, #1760, #1452 | 10 |
 | 94-6-crates-tests-manquants | `kesh-api`, `kesh-db`, tests seulement | #1402, #1403, #1586, #1652, #1705, #1708, #1737 | 7 |
 | 94-7-outillage-ci-scripts | `scripts/`, CI | #960, #961, #1055, #1112, #1146, #1471, #1500, #1547, #1556, #1599, #1601, #1602, #1710, #1457, #1506 | 15 |
-| 94-8-solde-dette-epic | — | dette des stories de l'epic | plafond proposé : 4 issues, à fixer par le Project Lead |
+| 94-8-exercice-en-double | `kesh-i18n`, `kesh-api` (replis, G9, tests), manuel | #1864 | 1 |
+| 94-9-solde-dette-epic | — | dette des stories de l'epic | plafond proposé : 4 issues, à fixer par le Project Lead |
 
 **Manuel** (règle du 2026-12-01) : chaque fiche porte une tâche « manuel ». Pour ces stories elle vérifie que le manuel décrit ce que fait l'écran après correction ; les 94-2 (comportement de l'adresse et de l'historique des Rapports), 94-1 (textes visibles) et 94-5/94-6 (aucune règle visible) en listent le résultat. Écriture au manuel : à partir de `main` après la 77-0, ou procédure « Reporter une branche » de l'Epic 77.
 
@@ -33,6 +34,10 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 ### 94-1-textes-et-presentation — 14 issues
 
 *Module : Frontend (catalogues `kesh-i18n` des quatre locales, écrans, en-tête).* Textes, libellés et cosmétique d'écran. Dont 1727, 1812, 1819, 1838 (ex-78-5, sortie de l'Epic 78 le 2026-12-03).
+
+**#1864 est sortie de la 94-1** (validation P1, 2026-12-05, en application de la décision de Guy du 2026-12-05 : plus de trente sites) : elle forme la 94-8. **#1928 entre dans la 94-1, sous condition** : toutes les en-têtes des deux tableaux de lignes (`frontend/src/lib/components/invoices/InvoiceForm.svelte`, `invoices/[id]/+page.svelte`) passent en i18n, « Total HT » compris, quatre locales. `InvoiceForm.svelte` étant modifié par la 90-1 (Epic 90, pas encore dans `main`), cette partie attend l'entrée de l'Epic 90 dans `main` ; sinon elle passe à la 94-8, dans une tâche distincte. **#1927** (modèle d'e-mail du rappel de niveau 3, « mise en demeure ») n'entre **pas** : décision de produit à portée juridique, elle attend que Guy arrête le texte du modèle dans les quatre langues ; destination alors : la 94-5 (`kesh-db`), avec le manuel `facturation.tex:895` et `:933` et la coordination avec la 80-1a.
+
+**Liste soumise à l'agent du contributeur** le 2026-12-05 : réponse « aucun recouvrement » ; #1594 (`features/paypal/paypal-labels.ts`, domaine de l'Epic 38) reste donc dans la 94-1.
 
 | Issue | Prio | Titre |
 |---|---|---|
@@ -46,10 +51,14 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 | #1825 | P4 | Plan comptable, archivage : le rôle « compte des frais de rappel » s'affiche brut (dunningFeeIncome) |
 | #1838 | P4 | Menu : l'entrée des factures a pour repli « Facturer », le catalogue dit « Factures » |
 | #1858 | P4 | Écran de sauvegarde : « toutes les sociétés » alors qu'une instance ne tient qu'une société |
-| #1864 | P4 | Textes : « l'exercice » suivi d'un nom qui commence par « Exercice » redouble le mot (≈ 25 clés) |
 | #1914 | P4 | Libellé « Les rappels automatiques de cette facture » : aucun rappel ne part seul |
 | #1894 | P4 | Fiche d'un relevé importé : le statut « pending » des transactions n'est pas traduit |
 | #1896 | P4 | Restauration : le champ de fichier s'affiche en anglais (« Choose File / No file chosen ») |
+| #1928 | P4 | Fiche et formulaire de facture : la colonne « Total » porte le montant HT (en-têtes des lignes écrits en français en dur) ; **sous condition** : voir ci-dessous |
+
+### 94-8-exercice-en-double — 1 issue
+
+*Modules : `kesh-i18n` (quatre locales, en pratique le français), `kesh-api` (replis Rust de `errors.rs`, garde G9, tests), manuel.* #1864 : « l'exercice » suivi d'un nom qui commence par « Exercice » redouble le mot. Relevé de la validation de la 94-1 : environ trente clés fr-CH, neuf replis Rust (`crates/kesh-api/src/errors.rs`, par exemple `:3107`, `:6048`, `:6304`, `:6396`, tenus par G9 `les_replis_rust_suivent_le_catalogue`), trois assertions de tests Rust (`fiscal_years_e2e.rs:2303` et `:2340`, `journal_entry_reversal_e2e.rs:3869`), et le manuel (`ecritures-comptables.tex:335`, retrouvé au PDF aplati). Seul le français est touché : `nom_par_defaut` écrit « Exercice AAAA » en français. Fiche à rédiger après la 94-1.
 
 ### 94-2-ecran-rapports — 12 issues
 
@@ -167,9 +176,10 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 
 *Forme fixe, objet « [Kesh synchro] Epic 94 : début ».*
 
-- **Périmètre et issues** : ci-dessus (84 issues ; sept stories et une de solde).
+- **Périmètre et issues** : ci-dessus (85 issues ; huit stories et une de solde).
 - **Modules et fichiers touchés** :
-  - 94-1 : `frontend/src/routes/(app)/+layout.svelte` (menu, #1838), `frontend/src/lib/components/ui/dialog/` (#1727), `frontend/src/lib/features/reconciliation/ManualMatchModal.svelte` (#1812), `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte` (#1552), `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (#1553), `frontend/src/lib/features/paypal/paypal-labels.ts` (commentaire, #1594), plan comptable (#1825), écran de sauvegarde (#1858), catalogues `crates/kesh-i18n/locales/*/messages.ftl` (#1864, #1914, #1819).
+  - 94-1 : `frontend/src/routes/(app)/+layout.svelte` (menu, #1838), `frontend/src/lib/components/ui/dialog/` (#1727), `frontend/src/lib/features/reconciliation/ManualMatchModal.svelte` (#1812), `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte` (#1552), `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (#1553), `frontend/src/lib/features/paypal/paypal-labels.ts` (commentaire, #1594), plan comptable (#1825), écran de sauvegarde (#1858), catalogues `crates/kesh-i18n/locales/*/messages.ftl` (#1914, #1819), `frontend/src/lib/components/invoices/InvoiceForm.svelte` (#1928, sous condition).
+  - 94-8 : `crates/kesh-i18n/locales/fr-CH/messages.ftl` (#1864), `crates/kesh-api/src/errors.rs` (replis), `crates/kesh-api/tests/{textes_coherents,fiscal_years_e2e,journal_entry_reversal_e2e}.rs`, `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`.
   - 94-2 : `frontend/src/routes/(app)/reports/+page.svelte`, `frontend/src/lib/features/reports/` (`reports-url.ts`, `reports.api.ts`), tests Vitest et specs `reports-*`.
   - 94-3 : `frontend/src/lib/features/{reports,export,imported-supplier-invoices,supplier-invoices,bank-accounts}`, `frontend/src/lib/shared/utils/dates.ts`, pages `contacts` et `users` (#1531), `frontend/src/lib/features/reports/*View.svelte` (#1527), catalogues pour #1202.
   - 94-4 : `ReconciliationProposals.test.ts`, `gap-label.test.ts`, `company-identity.svelte.test.ts`, `frontend/tests/e2e/{invoice-validation-pdf,company-name-header}.spec.ts`, page `settings` (#1244), page `bank-accounts` (#1071, un type).
@@ -181,7 +191,8 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 - **Dépendances** : aucune entre ses stories. Voir les recoupements.
 - **Recoupements de fichiers** (contrôle du 2026-12-05) :
   - **Epic 91** (v0.25.0, nettoyage et menu) : catalogues i18n (chaque epic dans son bloc, un conflit se résout en gardant les deux côtés) ; la 91-2 touche `AccountAutocomplete.svelte`, que `ManualMatchModal.svelte` (#1812) emploie, sans modifier la même ligne ; la 91-1a crée un composant d'onglets et migre `email-templates` : **#1532 (trois barres d'onglets à migrer) est donc écartée**, elle revient après la 91-1a.
-  - **Epic 90** : la 90-4 touche la page `invoices/[id]` (repli de textes), où #1553 (marge du pied) et #1742 (lecture du PDF) écrivent aussi ; **la 94-1 et la 94-3 relisent ces lignes après la fusion de la 90-4**, ou le second arrivé résout. La 90-1 touche la page `invoices` (liste) : aucune issue retenue n'y écrit.
+  - **Epic 90 et Epic 95** : la 90-4 (page `invoices/[id]`, repli de textes) est passée à l'Epic 95 sous le nom **95-2** (v0.26.0, décision de Guy du 2026-12-05) ; l'Epic 94 visant la v0.25.0, **la 94-1 passe d'abord et la 95-2 résout, en second arrivé**, sur les lignes où #1553 (marge du pied) et #1742 (94-3, lecture du PDF) écrivent aussi. La 90-1 touche la page `invoices` (liste) et `InvoiceForm.svelte` : aucune issue retenue n'y écrit, sauf #1928 (94-1, sous condition de l'entrée de l'Epic 90 dans `main`).
+  - **94-1 et 94-4** : #1588 (94-4) réécrit le test « lecture de la société en échec » de `company-name-header.spec.ts`, que D3 de la 94-1 (`AppBrand`) touche dans ce même cas ; ordre : la 94-1 d'abord, la 94-4 relit la spec après. **94-1 et 94-3** : `invoices/[id]` est touchée par #1553 (94-1) et #1742 (94-3) ; la 94-3 relit après la 94-1.
   - **Epic 89** : la 89-4 (`InvoiceForm`) et la 89-5 (`bank-accounts`) : #1071 touche la page `bank-accounts` (un type, ligne différente de la 89-5).
   - **Epic 92** (v0.26.0, rapports sur deux exercices et comparaison) : **forte proximité avec la 94-2**, qui corrige la même page `reports/+page.svelte`. Si l'Epic 92 doit entrer avant, la 94-2 attend son entrée dans `main` ; sinon la 92 reprend `main` et résout. À arbitrer par le Project Lead. **#1738 et #1741 (coût de `hasDocuments`, côté serveur) sont écartées pour la même raison.**
   - **Epic 93** : `Cargo.lock`, CI : la 94-7 touche `.github/workflows/ci.yml` (#1146, #1055) ; l'Epic 93 touche les dépendances, non les workflows ; **#1698 et #1699 (versions d'actions) sont laissées à l'Epic 93.**
@@ -189,7 +200,7 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
   - **Epics TVA 81 à 88, 74, 55, 56 (contributeur)** : aucune issue retenue ne touche les codes TVA, les réglages TVA ni les lignes d'écriture ; **sont écartées par prudence #1654 (assistant TVA de la saisie d'écriture), #1651 (saisie d'écriture, projets par ligne), #1692, #1764 et #1765 (TVA)**. Les catalogues i18n et `sprint-status.yaml` sont communs : un bloc par epic.
   - **Prestataires PayPal, Wise, Stripe (Epics 38 à 40, contributeur)** : une cinquantaine d'issues P3 et P4 de ce domaine (#1470 à #1482, #1537, #1541 à #1543, #1546, #1564 à #1577, #1611 à #1633, #1661, #1673, #1851 et voisines) **ne sont pas retenues** ; à soumettre à l'agent du contributeur : veut-il les traiter dans ses epics, ou nous les confie-t-il en un lot de tests (#1574 à #1577, #1572, #1573, #1478, #1479, #1628) ?
 - **Issues peu coûteuses des modules touchés** : c'est l'objet même de l'epic.
-- **Story de solde** : 94-8, plafond proposé de 4 issues, à fixer par le Project Lead.
+- **Story de solde** : 94-9, plafond proposé de 4 issues, à fixer par le Project Lead.
 
 ## Écartées au tri
 
@@ -227,4 +238,4 @@ La **94-6** reste à 7 issues : aucune issue de la réserve ne relève de ses mo
 
 ## Story de solde
 
-94-8 : la dette des stories de l'epic, plafonnée à 4 issues (proposition), fixée par le Project Lead au kickoff.
+94-9 : la dette des stories de l'epic, plafonnée à 4 issues (proposition), fixée par le Project Lead au kickoff.
