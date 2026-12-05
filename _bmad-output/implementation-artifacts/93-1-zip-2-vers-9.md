@@ -446,10 +446,11 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
 ## Notes de version
 
 **Sécurité.** La bibliothèque qui lit et écrit les archives (sauvegardes
-`.keshbackup`, export de souveraineté, zip des relevés Wise) passe à sa version 9.9. Les avis de sécurité de
-l'ancienne version ne touchaient pas Kesh, qui n'en employait pas les fonctions visées. Les sauvegardes écrites par
-les versions de 0.17.6 à 0.24.x s'importent comme avant. Un zip de Wise dont l'en-tête annonce une taille trop petite
-est désormais refusé `UNREADABLE` et non plus `TOO_LARGE` (même refus 400, autre code). Un nom de fichier accentué dans un zip de Wise se lit désormais
+`.keshbackup`, export de souveraineté, zip des relevés Wise) passe à sa version 9.9, qui n'est plus visée par
+les six avis de sécurité de l'ancienne version. Les sauvegardes écrites par
+les versions de 0.17.6 à 0.24.x s'importent comme avant (toutes écrites par la même version de zip ; attesté par
+une sauvegarde de la 0.24.0). Un zip de Wise dont l'en-tête annonce une taille trop petite
+est désormais refusé `UNREADABLE` et non plus `TOO_LARGE` (même refus `422 WISE_ZIP_INVALID`, autre `reason`). Un nom de fichier accentué dans un zip de Wise se lit désormais
 juste, même quand l'outil de compression n'a pas posé le drapeau UTF-8.
 
 ## Dev Agent Record
@@ -566,8 +567,8 @@ octets, `unzip -t` sans erreur), puis image `gcorbaz/kesh:0.24.0` (`/health` : `
   Cause : l'ancien modèle de disque plein des branches de contributeur, antérieures à la v0.19.1 ; (i) la lit, (ii) ne
   la prouve pas. En production (`--release`), le `debug_assert!` n'est pas compilé.
 - Proposition pour #1488 (à poster par l'orchestrateur, puis fermer) : « Revue faite par la story 93-1 (zip 9.9).
-  Les quatre gates rouges (38-11d `10277d0e`, 47-3 `50a8c906`, 39-11a et 40-7a du 2026-11-20) tournaient sur des
-  bases antérieures à la v0.19.1 (`fe84ff9ce`) : leur `admin_auto_backup_e2e.rs` portait l'ancien modèle de disque
+  Les quatre gates rouges tournaient sur des bases antérieures à la v0.19.1 (`fe84ff9ce`) : prouvé par leur base pour
+  38-11d (`10277d0e`) et 47-3 (`50a8c906`), seulement daté (2026-11-20, avant `fe84ff9ce`) pour 39-11a et 40-7a : leur `admin_auto_backup_e2e.rs` portait l'ancien modèle de disque
   plein au cumul, celui de la KF-063 (#1261), que la story 48-14 a remplacé. Avec l'écrivain actuel, 20 passages sous
   `cargo test` (un processus par binaire) sont verts, ce qui n'exclut pas une intermittence. La panique ne se reproduit qu'avec l'ancien modèle
   (`kf063_reproduction_deterministe`), à `zip-9.9.0/src/write.rs:959` comme à `zip-2.6.1/src/write.rs:1078`. En
@@ -668,3 +669,5 @@ portent le même numéro.
 ### Validation — synthèse (2026-12-05)
 
 Tendance par passe (CRITICAL/HIGH/MEDIUM/LOW) : P1 Sonnet 0/1/2/6 → P2 Opus 0/0/1/3 → P3 ciblée Haiku (commit `6b533c79c`) 0/0/0/4. Le MEDIUM de P2 naissait de P1 (premier recyclage) : variante simple retenue par l'orchestrateur (exigence sur `ac10` retirée). Les quatre LOW de P3, purement textuels (D5, forme « mêmes octets », D11 et la phrase du manuel, perte de témoin de `ac10`), sont corrigés par l'orchestrateur et vérifiés par grep, sans passe de plus (règle des LOW textuels). Rapports : `kesh-gate-logs/e93/93-1-validation-P1.md`, `-P2.md`, lentille `93-1-lentille-P3.md`.
+
+- Passe ciblée de revue (Haiku, `576a75dd8`) 0/0/2/2, corrigée par l'orchestrateur (texte seul) : refus Wise `422 WISE_ZIP_INVALID` et non 400 ; plus d'affirmation de non-atteinte des avis sans preuve au code (la note dit seulement que zip 9.9 n'est plus visé) ; « comme avant » attesté ; base des gates 39-11a et 40-7a seulement datée. Passe ciblée suivante (Sonnet).
