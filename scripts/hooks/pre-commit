@@ -48,32 +48,43 @@ env_noms='^[[:space:]]*(export )?(declare )?(const |let )?"?(CLAUDE_CODE_|OBSIDI
 env_decl='[$]env/static/private'
 
 mauvais=""
+# Chemins générés : sur le nom des fichiers ajoutés.
 while IFS= read -r -d '' f; do
   if printf '%s\n' "$f" | grep -Eq "$generes"; then
     mauvais="$mauvais
   - $f  (chemin généré)"
-    continue
-  fi
-  # Lignes ajoutées seulement (sans l'en-tête `+++`, sans le `+` initial).
-  ajoutees=$(git diff --cached -U0 --no-color -- "$f" | grep -E '^[+]' | grep -Ev '^[+]{3}' | sed 's/^[+]//' || true)
-  if printf '%s\n' "$ajoutees" | grep -EIq "$station"; then
-    mauvais="$mauvais
-  - $f  (chemin absolu de la station, sur une ligne ajoutée)"
-  fi
-  case "$f" in
-    *.d.ts)
-      if printf '%s\n' "$ajoutees" | grep -Eq "$env_decl"; then
-        mauvais="$mauvais
-  - $f  (déclare \$env/static/private : vidage d'environnement)"
-        continue
-      fi ;;
-  esac
-  n=$(printf '%s\n' "$ajoutees" | grep -Ec "$env_noms" || true)
-  if [ "${n:-0}" -ge 3 ]; then
-    mauvais="$mauvais
-  - $f  (liste de noms de variables d'environnement)"
   fi
 done < <(git diff --cached -z --name-only --diff-filter=ACMR)
+
+# Contenu : un seul diff de tout l'index (renommages détectés), lignes ajoutées
+# seulement. Le fichier courant se lit sur `+++ b/<chemin>` dans l'en-tête, avant
+# le premier `@@` ; après, toute ligne `+` est une ligne ajoutée, même `++…`.
+contenu=$(git -c core.quotepath=off diff --cached -M -U0 --no-color | awk \
+  -v station="$station" -v envnoms="$env_noms" -v envdecl="$env_decl" '
+  /^diff --git / { entete = 1; f = ""; next }
+  entete && /^@@ / { entete = 0; next }
+  entete { if ($0 ~ /^[+][+][+] b\//) { f = substr($0, 7); sub(/\t.*$/, "", f) } ; next }
+  f != "" && /^[+]/ {
+    l = substr($0, 2)
+    if (l ~ station) st[f] = 1
+    if (f ~ /\.d\.ts$/ && l ~ envdecl) dts[f] = 1
+    if (l ~ envnoms) n[f]++
+  }
+  END {
+    for (k in st) print "S\t" k
+    for (k in dts) print "D\t" k
+    for (k in n) if (n[k] >= 3) print "E\t" k
+  }') || true
+while IFS=$'\t' read -r type f; do
+  case "$type" in
+    S) mauvais="$mauvais
+  - $f  (chemin absolu de la station, sur une ligne ajoutée)" ;;
+    D) mauvais="$mauvais
+  - $f  (déclare \$env/static/private : vidage d'environnement)" ;;
+    E) mauvais="$mauvais
+  - $f  (liste de noms de variables d'environnement)" ;;
+  esac
+done <<< "$contenu"
 
 if [ -n "$mauvais" ]; then
   printf '\n❌ Commit refusé : fichier(s) à ne jamais versionner :%s\n' "$mauvais" >&2

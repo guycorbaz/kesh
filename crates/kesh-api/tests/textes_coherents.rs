@@ -3545,6 +3545,9 @@ fn la_garde_des_fichiers_generes_rougit_sur_un_chemin_forge() {
     // Le motif d'environnement est bien assemblé.
     assert_eq!(motif_env_prive().len(), 19, "motif mal assemblé");
     // La fonction de détection elle-même, sur des fichiers forgés.
+    // ⚠️ Angles morts assumés : un `.d.ts` suivi mais absent de la copie de travail fait
+    // paniquer le test (voulu : lecture échouée = échec) ; le dossier temporaire de la
+    // sonde n'est pas nettoyé si une assertion échoue avant sa suppression.
     let dossier = std::env::temp_dir().join(format!("kesh-garde-generes-{}", std::process::id()));
     std::fs::create_dir_all(&dossier).expect("création du dossier temporaire");
     std::fs::write(dossier.join("vide.d.ts"), &forge).expect("écriture du .d.ts forgé");
