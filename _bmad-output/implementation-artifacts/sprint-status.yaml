@@ -1,3 +1,4 @@
+# last_updated: 2026-12-05 (93-1-zip-2-vers-9 drafted : fiche créée, branche story/93-1-zip-9 ; essai de compilation zip 9.9.0 sur copie jetable, huit sites)
 # last_updated: 2026-12-04 (Epic 93 ouvert, kickoff : epic-93-dependances-2027.md ; zip, montées semver, tests datés de 2027, borne du rangement en groupes ; v0.25.0 provisoire)
 # last_updated: 2026-12-04 (Epic 74 du contributeur, PR #1861, fusionné dans release/2026-12-05 par un commit de fusion ; gate à la release)
 # last_updated: 2026-12-04 (Epic 67 : 67-1a et 67-1b done, epic-67 ready-for-release, périmètre réduit ; fusionné dans release/2026-12-05 ; gate à la release, voie rapide, décision du Project Lead du 2026-12-04)
@@ -1550,7 +1551,7 @@ development_status:
   # epic/93-dependances-2027 partie de origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; aucune migration ;
   # fichier planning-artifacts/epic-93-dependances-2027.md.
   epic-93: in-progress  # 2026-12-04 kickoff ; cinq stories, solde comprise
-  93-1-zip-2-vers-9: backlog  # #790, revue de #1488 (KF-064) ; touche la sauvegarde (domaine P1) ; admin_backup_e2e, admin_full_import_e2e, .keshbackup de la 0.24.0, import Wise ; trois erreurs de compilation connues (zip_read.rs:166, admin_backup/import.rs:211, exports/global.rs:628)
+  93-1-zip-2-vers-9: drafted  # 2026-12-05 fiche créée (branche story/93-1-zip-9), validation à faire ; #790, revue de #1488 (KF-064) ; touche la sauvegarde (domaine P1) ; admin_backup_e2e, admin_full_import_e2e, .keshbackup de la 0.24.0, import Wise ; trois erreurs de compilation connues (zip_read.rs:166, admin_backup/import.rs:211, exports/global.rs:628)
   93-2-montees-semver: backlog  # issue à ouvrir ; cookie 0.18.3, @sveltejs/kit 2.70.4, @sveltejs/adapter-static 3.0.11
   93-3-tests-dates-2027: backlog  # #1125 (KF-060), échéance 2026-12-31 ; REPREND la fiche 73-2a-tests-dates-2027 (branche story/73-2a-tests-dates-2027), sans la dupliquer ; première de l'epic ; premier recyclage : variante simple à proposer au Project Lead
   93-4-plan-comptable-groupes-borne: backlog  # #1901 ; limite de 100 propositions avant l'allocation, contrat d'erreur inchangé
