@@ -801,6 +801,16 @@ développement.
   Sonnet).
 - 2026-12-05 — Validation P3 (Sonnet) 0/0/3/6 : M1, L1-L4 et G25 remédiés ; M2, M3, L5 et L6 (nés de F18, premier
   recyclage) en attente de la décision de Guy.
+- 2026-12-05 — **Décision de Guy (2026-12-05) : F18 entière, variante (a) ; M2, M3, L5 et L6 remédiés.** F18 couvre
+  trois gardes (regroupement, devise, compte de gains ou de pertes de change) et toute leur propagation : **M2**
+  `designation: "lease"` et `site: "lease"` aux `details`, énumérations de `error-account-currency-in-use` et de
+  `error-fx-account-revenue-account` (quatre locales, replis G9), cinq sites du guide de l'API (AC-11) plus un
+  sixième trouvé au grep (l. 1437, `revenueAccount`), AC-14 par la liste des sites des deux chapitres et le grep du
+  symptôme ; **M3** lecture des `leases` par `check_fx_accounts_in_tx`, test et mutation M18 (AC-17, T5), manuel
+  `comptabilite-multi-devises.tex` ; **L5** T7 « F1 à F18 » ; **L6** clés `error-account-parent-designated-lease` et
+  `error-account-reactivate-parent-designated-lease`, alignées sur le patron `…-product` (grep de `parent-designated`
+  dans `messages.ftl`). `comptabilite-multi-devises.tex` ajouté à la liste des fichiers du fichier d'epic (commit
+  local `328998d72`, non poussé). Passe de validation à lancer sur ce lot.
 
 ## Dev Agent Record
 
