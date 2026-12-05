@@ -7091,7 +7091,17 @@ impl IntoResponse for AppError {
                     "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
                     &t(
                         "error-dunning-fee-account-not-configured",
-                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Paramètres → Rappels débiteurs.",
+                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.",
+                    ),
+                ),
+                // Story 90-3 (#1876) — des frais de rappel ne s'enregistrent pas
+                // sans compte de produit des frais utilisable (niveaux, effacement).
+                DbError::DunningFeeAccountRequired => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_REQUIRED",
+                    &t(
+                        "error-dunning-fee-account-required",
+                        "Des frais de rappel exigent un compte de produit des frais de rappel utilisable : désignez un compte utilisable dans la section « Compte de produit des frais de rappel », ou ramenez d'abord les frais à 0.00.",
                     ),
                 ),
                 DbError::DunningFeeAccountInvalid { .. } => build_response(
