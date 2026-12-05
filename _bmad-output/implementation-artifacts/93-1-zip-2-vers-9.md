@@ -71,7 +71,7 @@ de même nature (`name()` et `file_names()` rendent désormais `ZipResult<Cow<'_
 | `src/admin_backup/import.rs:211` | **production** (sauvegarde) |
 | `src/exports/global.rs:628` | test unitaire (`#[cfg(test)]`, pas de la production, contrairement au kickoff) |
 | `tests/admin_full_export_e2e.rs:251`, `:717` | test |
-| `tests/admin_full_import_e2e.rs:245`, `:3713` | test (`:3713` : `.name().strip_prefix(...)`) |
+| `tests/admin_full_import_e2e.rs:245`, `:3712` | test (`:3712` : `.name().strip_prefix(...)`) |
 | `tests/exports_global_e2e.rs:445` | test |
 
 Une fois ces huit sites adaptés dans la copie, la bibliothèque et ses tests unitaires compilent ; l'écriture
@@ -104,7 +104,7 @@ la v0.24.1, absente de cette base.
    (`read/zipfile.rs:129-131`) et, depuis la 9, refuse un séparateur caché dans un composant (#1066 amont).
 4. **`by_name`** cherche d'abord les octets bruts du nom, puis le nom décodé (`read/zip_archive.rs:709-760`). Les
    noms cherchés par Kesh sont ASCII : rien ne change.
-5. **Les noms en double** : comme dans la 2.6.1 (`IndexMap::insert`, `read.rs:75` de la 2.6.1,
+5. **Les noms en double** (même nom et mêmes octets) : comme dans la 2.6.1 (`IndexMap::insert`, `read.rs:75` de la 2.6.1,
    `read/zip_archive.rs:377` de la 9.9.0), l'entrée garde la **place de la première** et le **contenu de la
    dernière**. `len()` compte les noms uniques. La 9 ajoute `has_duplicate_names()`, que Kesh n'emploie pas (D10).
 6. **Lecture au-delà de la taille déclarée** : la 9 échoue sur une lecture qui dépasse la taille décompressée déclarée
@@ -184,7 +184,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   **format 2, avec au moins une pièce dans `files/`** : le peuplement de la recette fige quatre PDF, ce qui le permet.
   Son contenu doit être **entièrement synthétique** : la story vérifie, avant le commit, que la fixture ne porte que
   des données du peuplement et des mots de passe factices de la recette (`unzip -l`, puis lecture de `manifest.json`
-  et des tables `users`, `api_keys`, `mcp_keys`). Plafond de taille : **2 Mio**. Au-delà, on retire de la copie les
+  et des tables `users`, `api_keys` et celles du serveur MCP). Plafond de taille : **2 Mio**. Au-delà, on retire de la copie les
   pièces en trop. Si cela ne suffit pas, on remonte au Project Lead, sans décider seul de générer la fixture par le
   test.
 - **D6 — Deux tests sur cette fixture.**
@@ -220,30 +220,39 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   **La fermeture de #1488**, avec la preuve, se **propose** à l'orchestrateur : l'agent n'écrit rien sur GitHub. Les
   commentaires qui citent `zip-2.6.1/src/write.rs:1078` (`admin_auto_backup_e2e.rs:63`, `:906`) restent un historique
   juste. On y ajoute l'équivalent de zip 9 (`write.rs:959`) seulement si (iii) le confirme.
-- **D10 — Les noms en double.** Le comportement ne change pas (changement 5). On ne code **pas** de refus sur
+- **D10 — Les noms en double.** Le comportement ne change pas pour deux entrées de même nom et mêmes octets
+  (changement 5). On ne code **pas** de refus sur
   `has_duplicate_names()` : ce serait une règle neuve, pour un cas que Wise ne produit pas et que l'empreinte de chaque
   table et de chaque pièce couvre déjà pour une sauvegarde. Un test fige l'entrée retenue sous zip 9 (AC 4). **D10 est
   confirmée** par l'essai de la validation (archive forgée, zip 9.9.0 et 2.6.1 donnent le même résultat) : `len() == 1`,
   `has_duplicate_names() == true`, et `by_name` comme `by_index(0)` rendent le contenu de la **seconde** entrée. « La
   seconde est ignorée » est donc faux : c'est le contenu de la dernière qui est lu. On corrige la phrase de
-  `docs/api-external.md:1249-1250` (« deux entrées de même nom : la seconde est ignorée, sans avertissement »), par
-  exemple « deux entrées de même nom : seule la dernière est lue, sans avertissement » : c'est une correction de texte
-  dans le périmètre. Le manuel (« Kesh n'en lit qu'une, sans le signaler », `user-manual.tex:4537`, dans le fichier de
-  chapitre de `docs/manual/fr/chapitres/utilisateur/`) reste juste.
+  `docs/api-external.md:1249` (« deux entrées de même nom : la seconde est ignorée, sans avertissement »), par
+  exemple « deux entrées de même nom (mêmes octets) : seule la dernière est lue, sans avertissement » : c'est une
+  correction de texte dans le périmètre. Le manuel (« Kesh n'en lit qu'une, sans le signaler »,
+  `docs/manual/fr/chapitres/utilisateur/import-bancaire.tex:477`) reste juste.
 - **D11 — Les cas rares écrits, non codés** (angles morts assumés, au Dev Agent Record) : la table NDJSON de 4 Gio ou
   plus sans `large_file` (changement 9) ; l'erreur de `name()`, inaccessible tant que le repli CP437 existe
-  (changement 1).
+  (changement 1) ; **les noms codés différemment** (zip 2.6.1 indexe les entrées par nom décodé, zip 9 par octets
+  bruts) : deux entrées de même nom décodé, l'une en CP437 sans drapeau et l'autre en UTF-8 avec drapeau, restent deux
+  entrées sous zip 9 (une seule sous zip 2.6.1). Effet : deux CSV de même devise font `WISE_DUPLICATE_CURRENCY_FILE`,
+  deux devises différentes s'importent toutes les deux. Wise n'en produit pas et les comptes ne sont pas touchés ;
+  le manuel reste en l'état.
 - **D12 — Les commentaires qui nomment zip 2.** On les met à jour dans le même patch :
   `exports/global.rs:98` (« default `SimpleFileOptions` zip 2.x »), `:646`, `:654`, et
   `tests/exports_global_e2e.rs:1298`. `docs/agents-orchestration.md:129` (`zip-2.4.2`) est un historique : on le
-  laisse.
+  laisse. **Le doc-comment de `extract_csv_entries` (`zip_read.rs:135-138`)** est faux sous zip 9 et se met à jour
+  (voir D13) : il dit que `enclosed_name()` refuse un nom absolu et le deux-points d'une lettre de lecteur.
 - **D13 — Le chemin absolu reste un refus (constat 3).** La garde de `zip_read.rs:167` devient
   `entry.enclosed_name().is_none() || name.contains('\\') || name.contains(':') || name.starts_with('/')`. Le test
   `les_chemins_dangereux_refusent_l_archive` reçoit `"//x.csv"` en plus de `"/x.csv"`, sans qu'aucune assertion existante
   change : la garde est élargie, non l'assertion modifiée. Cet écart de zip 9 (qui accepte `/x.csv`) est **consigné au
-  Dev Agent Record** avec l'essai qui l'établit. `docs/api-external.md:~1252` (« un nom absolu … refuse l'archive ») et
-  la phrase du manuel (`user-manual.tex:4536`, « chemin absolu », fichier `docs/manual/fr/chapitres/utilisateur/
-  import-bancaire.tex:476`) restent vraies ; le dev les relit et ne les change que si elles divergent du code.
+  Dev Agent Record** avec l'essai qui l'établit. `docs/api-external.md:1250` (« un nom absolu … refuse l'archive ») et
+  la phrase du manuel (« chemin absolu », `docs/manual/fr/chapitres/utilisateur/import-bancaire.tex:476`) restent
+  vraies ; le dev les relit et ne les change que si elles divergent du code. **Le doc-comment de
+  `zip_read.rs:135-138` se met à jour** : « nom absolu (commençant par `/`, que zip 9 n'écarte plus), sortant de la
+  racine (`enclosed_name()` à `None`), barre oblique inverse, deux-points » ; `enclosed_name()` n'écarte plus un nom
+  absolu, et n'écarte `C:x.csv` sur aucun système (`Prefix` admis à la profondeur 0, `path.rs:235-244`).
   *Motif : un contrat de refus documenté se code ; § Les cas rares ne vise que ce qui ne change aucun contrat.*
 
 ## Acceptance Criteria
@@ -289,12 +298,11 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
      **Mutation** : un octet altéré dans une pièce de la fixture (copie en mémoire, dans le test) fait rougir (a) ;
      une seconde mutation, dans une **table NDJSON** (entrée *Deflated*, qui exerce le chemin d'inflation de zip 9),
      le fait aussi rougir (la pièce est *Stored* : sa mutation ne prouve que CRC et SHA). Sans ces preuves, le test
-     pourrait passer à vide. Le test D6 (b) (HTTP) ne se contente pas du code `INVALID_BACKUP_STRUCTURE` pour
-     `ac10_la_sauvegarde_de_la_0_14_0_est_refusee` : il vérifie aussi le message « table 'mcp_keys' absente du
-     manifeste », seul témoin d'un écrivain antérieur à 2.6.1 lu par zip 9 (sans quoi « conteneur ZIP illisible »
-     donnerait le même code). Le Dev Agent Record écrit que **tous les tags de v0.17.6 à v0.24.0** (fenêtre des six
-     derniers mois) portent zip 2.6.1 (relevé sur le `Cargo.lock` de chaque tag), donc que la fixture 0.24.0
-     représente le parc.
+     pourrait passer à vide. `ac10_la_sauvegarde_de_la_0_14_0_est_refusee` reste intact : on n'y vérifie aucun
+     message, car la fixture 0.24.0 (D6 a et b) prouve déjà que zip 9 lit une archive écrite par zip 2.6.1, et une
+     archive de zip 2.4.2 vient de la 0.14.0, hors de la fenêtre de montée. Le Dev Agent Record écrit que **tous les
+     tags de v0.17.6 à v0.24.0** (fenêtre des six derniers mois) portent zip 2.6.1 (relevé sur le `Cargo.lock` de
+     chaque tag), donc que la fixture 0.24.0 représente le parc.
    - (c) **Retour arrière** (D7), à la main, sur la même installation jetable : un `.keshbackup` exporté par le
      binaire de la story (zip 9) est importé par `POST /api/v1/admin/full-import` dans une installation **neuve** de
      l'image `gcorbaz/kesh:0.24.0` → `200`. Les commandes et le résultat vont au Dev Agent Record.
@@ -308,10 +316,10 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
    souveraineté** reste lisible par `unzip` et `jq`, comme le décrit le manuel d'administration
    (`admin-manual.tex:1959-1966`). La preuve : le test unitaire de `build_zip` et le parcours E2E
    `export-global.spec.ts`, plus un `unzip -t` d'un export réel de l'installation jetable, au Dev Agent Record.
-8. **Documentation.** `docs/api-external.md:1249-1250` : une phrase si le changement 6 se confirme (un en-tête qui
+8. **Documentation.** `docs/api-external.md:1249` : une phrase si le changement 6 se confirme (un en-tête qui
    annonce une taille fausse peut être refusé `UNREADABLE`), et la correction de « la seconde est ignorée » en
-   « seule la dernière est lue » (D10, confirmée : l'AC 4 (a) la dément). `docs/api-external.md:~1252` (nom absolu
-   refusé) est relue contre le code après D13 et reste juste. Il n'y a **aucun changement au manuel** (aucune règle visible ne change ; vérifié par
+   « seule la dernière est lue », pour deux entrées de même nom et mêmes octets (D10, confirmée : l'AC 4 (a) la
+   dément). `docs/api-external.md:1250` (nom absolu refusé) est relue contre le code après D13 et reste juste. Il n'y a **aucun changement au manuel** (aucune règle visible ne change ; vérifié par
    `pdftotext docs/manual/fr/user-manual.pdf - | tr '\n' ' ' | tr -s ' ' | grep -o '.\{80\}même nom.\{120\}'` et par la
    même recherche sur `admin-manual`). Les commentaires de D12 sont à jour. La section **Notes de version** de cette
    fiche est remplie.
@@ -332,8 +340,7 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
 - [ ] **T0 — Préalables** (AC 9, 10)
   - [ ] T0.1 Relire #790, #1488, le fichier d'epic et cette fiche. **Ordre** : la reprise de `main` (v0.24.1) par
         l'epic est **faite** (`53d3730a2`) et la story l'a reprise ; seulement ensuite `cargo update -p zip` (T1.1),
-        sans quoi le verrou entre en conflit avec les 34 lignes de `lettre` et l'AC 1 se mesurerait contre une base
-        fausse. Le noter.
+        l'AC 1 se mesurerait sinon contre une base sans les 34 lignes de `lettre`. Le noter.
   - [ ] T0.2 Ouvrir `kesh-gate-logs/e93/93-1/` pour les journaux. La copie d'essai `kesh-gate-logs/e93/zip9-essai/`
         peut servir de référence ; elle **n'est pas** la base du travail.
 - [ ] **T1 — Montée et compilation** (AC 1, 2)
@@ -342,7 +349,8 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   - [ ] T1.2 Les huit sites (D3) et les commentaires (D12) ; fmt, build, clippy. Commit.
 - [ ] **T2 — Wise** (AC 4)
   - [ ] T2.0 D13 : `|| name.starts_with('/')` à la garde de `zip_read.rs:167`, `"//x.csv"` au test des chemins
-        dangereux ; l'écart de zip 9 au Dev Agent Record.
+        dangereux ; doc-comment de `zip_read.rs:135-138` mis à jour (D12, D13) ; l'écart de zip 9 au Dev Agent
+        Record.
   - [ ] T2.1 Tests neufs (a) noms en double (archive forgée, D10) et (b) nom non ASCII (deux variantes, drapeau posé
         et effacé) dans `zip_read.rs` ; relevé de l'en-tête menteur.
   - [ ] T2.2 `cargo nextest run -E 'binary(kesh_api) | binary(wise_import_e2e)'` ; commit.
@@ -359,8 +367,8 @@ T0 (reprise de `main` d'abord, `cargo update -p zip` ensuite).
   - [ ] T4.4 Retour arrière, à la main (AC 5 (c)). Arrêt et retrait des conteneurs jetables ensuite.
 - [ ] **T5 — KF-064** (AC 6) : les relevés (i), (ii), (iii) ; le verdict ; la proposition pour #1488.
 - [ ] **T6 — `deny.toml`** (AC 9) : préalable levé ; après T1.1, retirer les six exceptions. Commit.
-- [ ] **T7 — Documentation** (AC 8) : `docs/api-external.md:1249-1250` (« seule la dernière est lue », en-tête
-      menteur), relecture de `:~1252` et de la phrase du manuel (D13), les Notes de version. Commit.
+- [ ] **T7 — Documentation** (AC 8) : `docs/api-external.md:1249` (« seule la dernière est lue », mêmes octets ;
+      en-tête menteur), relecture de `:1250` et de la phrase du manuel (D13), les Notes de version. Commit.
 - [ ] **T8 — Gates** (AC 10) : base remise à zéro, gate complet, E2E complet ; résultats au Dev Agent Record ;
       commit ; push de `story/93-1-zip-9`.
 
@@ -457,3 +465,6 @@ juste, même quand l'outil de compression n'a pas posé le drapeau UTF-8.
   garde élargie (D13, constat 3 corrigé). MEDIUM-1 : doublons à forger, D10 confirmée (`api-external.md` à corriger).
   MEDIUM-2 : préalable de D8 levé, ordre de T0 écrit. LOW-1 à LOW-6 : site `relire`, message de `ac10`, mutation
   *Deflated*, variante sans drapeau UTF-8, ports de la recette, binaire de dev. Passe 2 à faire.
+- 2026-12-05 — P2 (Opus) 0/0/1/3, MEDIUM né de P1 : variante simple (exigence retirée). Le message de `ac10` ne
+  se vérifie plus (AC 5 (b)) ; LOW-1 à LOW-3 : doc-comment de `zip_read.rs`, « mêmes octets » et angle mort des
+  noms codés différemment (D11), références mises à jour. Passe 3 à faire.
