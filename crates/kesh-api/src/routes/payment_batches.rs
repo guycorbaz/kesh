@@ -51,6 +51,10 @@ pub struct PaymentBatchItemResponse {
     pub amount: Decimal,
     /// Story 89-1 (M-8) — la libération de la ligne par un administrateur.
     pub released_at: Option<NaiveDateTime>,
+    /// Story 89-1 (revue de code P1, LOW-1) — la ligne se libérerait maintenant
+    /// (`payment_batches::releasable_invoices`, même règle que la libération) ;
+    /// l'écran n'offre « Libérer » qu'à elle. Le serveur reste juge.
+    pub releasable: bool,
 }
 
 /// Les champs d'état du fichier d'un lot (Story 89-1, M-8), communs à la
@@ -113,6 +117,12 @@ impl PaymentBatchResponse {
                 tracing::warn!(batch_id = b.id, error = %e, "numéros des factures d'un lot illisibles");
                 Default::default()
             });
+        let liberables = payment_batches::releasable_invoices(pool, &b)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(batch_id = b.id, error = %e, "lignes libérables d'un lot illisibles");
+                Default::default()
+            });
         let items = items
             .into_iter()
             .map(|i| {
@@ -127,6 +137,7 @@ impl PaymentBatchResponse {
                     end_to_end_id: i.end_to_end_id,
                     amount: i.amount,
                     released_at: i.released_at,
+                    releasable: liberables.contains(&i.supplier_invoice_id),
                 }
             })
             .collect();

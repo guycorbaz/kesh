@@ -1132,6 +1132,83 @@ pub async fn release_items(
     }
 }
 
+/// Le motif qui refuse la libération d'une ligne, ou `None` si elle se libère
+/// — Story 89-1 (M-4, revue de code P1 LOW-1). Ordre de M-4, le premier qui
+/// s'applique : `already_released`, `not_holding`, `file_not_downloaded` (lot
+/// `generated` jamais téléchargé), `debit_on_statement`, `invoice_not_open`.
+///
+/// ⛔ **Seule règle** : [`release_one_in_tx`] (sous verrou, juge) et
+/// [`releasable_invoices`] (ce que l'écran affiche) l'emploient.
+fn release_refusal(
+    batch: &PaymentBatch,
+    released: bool,
+    holding: bool,
+    invoice_open: bool,
+) -> Option<&'static str> {
+    if released {
+        return Some("already_released");
+    }
+    if !holding {
+        return Some("not_holding");
+    }
+    if batch.status == "generated" && file_state(batch) == Pain001FileState::NotDownloaded {
+        return Some("file_not_downloaded");
+    }
+    if batch.cancel_declaration.as_deref() == Some(CancelDeclaration::DebitOnStatement.as_str()) {
+        return Some("debit_on_statement");
+    }
+    if !invoice_open {
+        return Some("invoice_not_open");
+    }
+    None
+}
+
+/// Les factures du lot dont la ligne se libérerait maintenant
+/// ([`release_refusal`] sans motif) — Story 89-1 (revue de code P1, LOW-1) :
+/// l'écran n'offre « Libérer » que sur elles. Lecture sans verrou, scopée
+/// société ; la libération reste jugée sous verrou par [`release_items`].
+pub async fn releasable_invoices(
+    pool: &MySqlPool,
+    batch: &PaymentBatch,
+) -> Result<std::collections::HashSet<i64>, DbError> {
+    let lignes: Vec<(i64, i64, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT pbi.id, pbi.supplier_invoice_id, pbi.released_at IS NOT NULL, \
+                si.status = 'open' \
+         FROM payment_batch_items pbi \
+         LEFT JOIN supplier_invoices si \
+           ON si.id = pbi.supplier_invoice_id AND si.company_id = ? \
+         WHERE pbi.payment_batch_id = ?",
+    )
+    .bind(batch.company_id)
+    .bind(batch.id)
+    .fetch_all(pool)
+    .await
+    .map_err(map_db_error)?;
+    let retenant: std::collections::HashSet<i64> = sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT pbi.id {HOLDING_BATCH_LINE_SQL} AND pbi.payment_batch_id = ? AND pb.company_id = ?"
+    ))
+    .bind(batch.id)
+    .bind(batch.company_id)
+    .fetch_all(pool)
+    .await
+    .map_err(map_db_error)?
+    .into_iter()
+    .collect();
+    Ok(lignes
+        .into_iter()
+        .filter(|(ligne, _, liberee, ouverte)| {
+            release_refusal(
+                batch,
+                *liberee != 0,
+                retenant.contains(ligne),
+                *ouverte == Some(1),
+            )
+            .is_none()
+        })
+        .map(|(_, facture, _, _)| facture)
+        .collect())
+}
+
 /// [`ReleaseWhich::One`] de [`release_items`], sous le verrou du lot.
 async fn release_one_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -1154,9 +1231,6 @@ async fn release_one_in_tx(
     .await
     .map_err(map_db_error)?
     .ok_or(DbError::NotFound)?;
-    if item.released_at.is_some() {
-        return Err(refus("already_released"));
-    }
     let holding: Option<i64> = sqlx::query_scalar(&format!(
         "SELECT pbi.id {HOLDING_BATCH_LINE_SQL} AND pbi.id = ?"
     ))
@@ -1164,15 +1238,8 @@ async fn release_one_in_tx(
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    if holding.is_none() {
-        return Err(refus("not_holding"));
-    }
-    if batch.status == "generated" && file_state(batch) == Pain001FileState::NotDownloaded {
-        return Err(refus("file_not_downloaded"));
-    }
-    if batch.cancel_declaration.as_deref() == Some(CancelDeclaration::DebitOnStatement.as_str()) {
-        return Err(refus("debit_on_statement"));
-    }
+    // La facture se verrouille après le lot (ordre de `confirm_batch`), même
+    // quand un motif antérieur refusera : la règle se juge d'un seul tenant.
     let invoice_status: Option<String> = sqlx::query_scalar(
         "SELECT status FROM supplier_invoices WHERE id = ? AND company_id = ? FOR UPDATE",
     )
@@ -1181,8 +1248,13 @@ async fn release_one_in_tx(
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    if invoice_status.as_deref() != Some("open") {
-        return Err(refus("invoice_not_open"));
+    if let Some(reason) = release_refusal(
+        batch,
+        item.released_at.is_some(),
+        holding.is_some(),
+        invoice_status.as_deref() == Some("open"),
+    ) {
+        return Err(refus(reason));
     }
 
     sqlx::query(
@@ -1278,12 +1350,14 @@ pub async fn download_pain001(
 
         // ⚠️ `utf8mb4_bin` : le pilote rend la colonne comme un BLOB ; elle se lit en
         // octets, puis se décode (le fichier a été écrit en UTF-8 par ce même geste).
-        let garde: Option<Vec<u8>> =
-            sqlx::query_scalar("SELECT pain001_xml FROM payment_batches WHERE id = ?")
-                .bind(batch_id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(map_db_error)?;
+        let garde: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT pain001_xml FROM payment_batches WHERE id = ? AND company_id = ?",
+        )
+        .bind(batch_id)
+        .bind(company_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
         let garde = garde
             .map(String::from_utf8)
             .transpose()

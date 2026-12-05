@@ -379,21 +379,25 @@ async fn un_lot_telecharge_ne_s_annule_plus_par_le_geste_ordinaire(pool: MySqlPo
     let batch = lot(&m, &[m.f1]).await;
     assert_eq!(telecharger(&m, &m.compta, batch).await.status(), 200);
 
-    let (status, body) = code(
-        post(
-            &m.app,
-            &m.compta,
-            &format!("/api/v1/payment-batches/{batch}/cancel"),
-            json!({}),
+    // Le Comptable, et l'Administrateur que l'AC nomme (revue de code P1, LOW-2).
+    for token in [&m.compta, &m.admin] {
+        let (status, body) = code(
+            post(
+                &m.app,
+                token,
+                &format!("/api/v1/payment-batches/{batch}/cancel"),
+                json!({}),
+            )
+            .await,
         )
-        .await,
-    )
-    .await;
-    assert_eq!(status, 409, "{body}");
-    assert_eq!(body["error"]["code"], "PAYMENT_BATCH_FILE_DOWNLOADED");
-    assert_eq!(body["error"]["details"]["paymentBatchId"], batch);
-    assert_eq!(body["error"]["details"]["fileState"], "downloaded");
-    assert!(body["error"]["details"]["downloadedAt"].is_string());
+        .await;
+        assert_eq!(status, 409, "{body}");
+        assert_eq!(body["error"]["code"], "PAYMENT_BATCH_FILE_DOWNLOADED");
+        assert_eq!(body["error"]["details"]["paymentBatchId"], batch);
+        assert_eq!(body["error"]["details"]["fileState"], "downloaded");
+        assert!(body["error"]["details"]["downloadedAt"].is_string());
+    }
+    assert_eq!(audits(&pool, "payment_batch.cancelled", batch).await, 0);
 
     let statut: String = sqlx::query_scalar("SELECT status FROM payment_batches WHERE id = ?")
         .bind(batch)
@@ -1356,4 +1360,578 @@ async fn la_regle_de_restauration_rend_inconnu_un_lot_jamais_telecharge(pool: My
         "{maj:?}"
     );
     assert_eq!(annuler(&m, &m.compta, a).await.0, 409);
+}
+
+// ---------------------------------------------------------------------------
+// Revue de code P1 — les preuves qui manquaient (MEDIUM-1 à MEDIUM-3, LOW-1)
+// ---------------------------------------------------------------------------
+
+/// `(facture, libérable)` des lignes d'une réponse de lot, dans l'ordre.
+fn liberables(lot: &Value) -> Vec<(i64, bool)> {
+    lot["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["supplierInvoiceId"].as_i64().unwrap(),
+                i["releasable"].as_bool().expect("releasable"),
+            )
+        })
+        .collect()
+}
+
+/// La fiche d'un lot.
+async fn fiche_lot(m: &Montage, batch: i64) -> Value {
+    get(
+        &m.app,
+        &m.admin,
+        &format!("/api/v1/payment-batches/{batch}"),
+    )
+    .await
+    .json()
+    .await
+    .unwrap()
+}
+
+/// LOW-1 — `releasable` par ligne suit la règle de la libération : lot créé jamais
+/// téléchargé, ligne libérée, facture payée → `false` ; lot téléchargé, facture
+/// rouverte d'un lot confirmé → `true`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn releasable_suit_la_regle_de_la_liberation(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1, m.f2]).await;
+    assert_eq!(
+        liberables(&fiche_lot(&m, a).await),
+        vec![(m.f1, false), (m.f2, false)],
+        "jamais téléchargé : l'annulation ordinaire suffit"
+    );
+    assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
+    assert_eq!(
+        liberables(&fiche_lot(&m, a).await),
+        vec![(m.f1, true), (m.f2, true)]
+    );
+    let (s, b) = liberer(&m, &m.admin, a, m.f1, json!({ "confirmed": true })).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(liberables(&b), vec![(m.f1, false), (m.f2, true)]);
+    confirmer(&m, a).await;
+    assert_eq!(
+        liberables(&fiche_lot(&m, a).await),
+        vec![(m.f1, false), (m.f2, false)],
+        "facture payée : invoice_not_open"
+    );
+    annuler_reglement(&m, &m.compta, m.f2).await;
+    assert_eq!(
+        liberables(&fiche_lot(&m, a).await),
+        vec![(m.f1, false), (m.f2, true)],
+        "facture rouverte d'un lot confirmé"
+    );
+}
+
+/// Une transaction bancaire `pending` de `montant` sur le compte du montage, par
+/// le dépôt que la route d'import appelle ; rend son id.
+async fn transaction_bancaire(pool: &MySqlPool, m: &Montage, montant: &str, le: &str) -> i64 {
+    let jour = NaiveDate::parse_from_str(le, "%Y-%m-%d").unwrap();
+    let cle = chrono::Utc::now().timestamp_nanos_opt().unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let (_, txs) = kesh_db::repositories::bank_imports::create_with_transactions(
+        &mut tx,
+        kesh_db::entities::NewBankImport {
+            company_id: m.seeded.company_id,
+            bank_account_id: m.bank_id,
+            filename: "releve.xml".into(),
+            file_hash: format!("{:064x}", cle as u128),
+            source_format: kesh_db::entities::BankImportSourceFormat::Camt053V04,
+            statement_id: Some(format!("ST-89-1-{cle}")),
+            period_from: jour,
+            period_to: jour,
+            opening_balance: None,
+            closing_balance: None,
+            transaction_count: 1,
+            imported_by_user_id: m.seeded.admin_user_id,
+        },
+        vec![kesh_db::entities::NewBankTransaction {
+            company_id: m.seeded.company_id,
+            bank_account_id: m.bank_id,
+            booking_date: jour,
+            value_date: Some(jour),
+            amount: montant.parse().unwrap(),
+            currency: "CHF".into(),
+            reference: None,
+            details: "Débit".into(),
+            end_to_end_id: None,
+            transaction_id: None,
+            counterparty_iban: None,
+            counterparty_name: Some("Fournisseur SA".into()),
+            counterparty_email: None,
+            provider_type: None,
+        }],
+    )
+    .await
+    .expect("import");
+    tx.commit().await.unwrap();
+    txs[0].id
+}
+
+/// Annule le rapprochement de la transaction `t` (Comptable).
+async fn annuler_rapprochement(m: &Montage, t: i64) {
+    let (s, b) = code(
+        post(
+            &m.app,
+            &m.compta,
+            &format!("/api/v1/reconciliation/transactions/{t}/cancel"),
+            json!({}),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(s, 200, "annulation du rapprochement : {b}");
+}
+
+/// La fin commune de L11b, L11c et L11e : la facture rouverte, retenue par le lot
+/// confirmé `batch`, est refusée par un nouveau lot (`releasable: true`), puis y
+/// entre après sa libération par l'Administrateur.
+async fn retenue_puis_liberee(m: &Montage, batch: i64, sid: i64) {
+    let body = creer_lot(m, &m.compta, &[sid]).await;
+    let refus = refus_de(&body, sid);
+    assert_eq!(refus["errorCode"], "SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH");
+    assert_eq!(refus["details"]["paymentBatchId"], batch);
+    assert_eq!(refus["details"]["releasable"], true);
+    let (s, b) = liberer(m, &m.admin, batch, sid, json!({ "confirmed": true })).await;
+    assert_eq!(s, 200, "{b}");
+    let body = creer_lot(m, &m.compta, &[sid]).await;
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+}
+
+/// AC 8 (L11b, MEDIUM-3) — facture payée par un lot confirmé, son règlement rapproché
+/// d'un débit (rattachement à l'écriture), puis le **dé-rapprochement unitaire** la
+/// rouvre : elle reste retenue jusqu'à sa libération.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l11b_le_de_rapprochement_unitaire_laisse_la_facture_retenue(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    confirmer(&m, a).await;
+    let ecriture: i64 = sqlx::query_scalar(
+        "SELECT settlement_journal_entry_id FROM supplier_invoices WHERE id = ?",
+    )
+    .bind(m.f1)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let t = transaction_bancaire(&pool, &m, "-100.00", "2026-07-02").await;
+    let (s, b) = code(
+        post(
+            &m.app,
+            &m.compta,
+            &format!("/api/v1/reconciliation/transactions/{t}/link-entry"),
+            json!({ "journalEntryId": ecriture }),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(s, 200, "rattachement : {b}");
+    annuler_rapprochement(&m, t).await;
+    assert_eq!(statut_facture(&pool, m.f1).await, "open");
+    retenue_puis_liberee(&m, a, m.f1).await;
+}
+
+/// AC 8 (L11c, MEDIUM-3) — deux factures d'un lot confirmé, règlements annulés (elles
+/// restent retenues), réglées ensemble par un **règlement groupé** de la réconciliation,
+/// puis le dé-rapprochement groupé les rouvre : toujours retenues.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l11c_le_de_rapprochement_groupe_laisse_la_facture_retenue(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1, m.f2]).await;
+    confirmer(&m, a).await;
+    annuler_reglement(&m, &m.compta, m.f1).await;
+    annuler_reglement(&m, &m.compta, m.f2).await;
+    let t = transaction_bancaire(&pool, &m, "-200.00", "2026-07-03").await;
+    let (s, b) = code(
+        post(
+            &m.app,
+            &m.compta,
+            "/api/v1/reconciliation/accept",
+            json!({
+                "bankAccountId": m.bank_id,
+                "proposals": [{
+                    "type": "supplier_invoice_group",
+                    "bankTransactionId": t,
+                    "supplierInvoiceIds": [m.f1, m.f2],
+                }],
+            }),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    assert!(b["failed"].as_array().unwrap().is_empty(), "{b}");
+    assert_eq!(statut_facture(&pool, m.f1).await, "paid");
+    annuler_rapprochement(&m, t).await;
+    assert_eq!(statut_facture(&pool, m.f1).await, "open");
+    assert_eq!(statut_facture(&pool, m.f2).await, "open");
+    retenue_puis_liberee(&m, a, m.f1).await;
+}
+
+/// AC 8 (L11e, MEDIUM-3) — facture payée par un lot confirmé, **annulée** (règlement
+/// détaché), écriture du règlement contre-passée, repassée en brouillon puis revalidée :
+/// toujours retenue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l11e_la_facture_payee_annulee_puis_revalidee_reste_retenue(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    confirmer(&m, a).await;
+    let ecriture: i64 = sqlx::query_scalar(
+        "SELECT settlement_journal_entry_id FROM supplier_invoices WHERE id = ?",
+    )
+    .bind(m.f1)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (s, b) = code(
+        post(
+            &m.app,
+            &m.compta,
+            &format!("/api/v1/supplier-invoices/{}/cancel", m.f1),
+            json!({}),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(s, 200, "annulation de la facture payée : {b}");
+    assert_eq!(statut_facture(&pool, m.f1).await, "cancelled");
+    let (s, b) = code(
+        post(
+            &m.app,
+            &m.compta,
+            &format!("/api/v1/journal-entries/{ecriture}/reverse"),
+            json!({}),
+        )
+        .await,
+    )
+    .await;
+    assert!(s == 200 || s == 201, "contre-passation : {s} {b}");
+    let fiche: Value = get(
+        &m.app,
+        &m.compta,
+        &format!("/api/v1/supplier-invoices/{}", m.f1),
+    )
+    .await
+    .json()
+    .await
+    .unwrap();
+    let (s, b) = code(
+        post(
+            &m.app,
+            &m.compta,
+            &format!("/api/v1/supplier-invoices/{}/unvalidate", m.f1),
+            json!({ "version": fiche["version"] }),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(s, 200, "brouillon : {b}");
+    let (s, b) = code(
+        post(
+            &m.app,
+            &m.compta,
+            &format!("/api/v1/supplier-invoices/{}/validate", m.f1),
+            json!({ "version": b["version"] }),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(s, 200, "revalidation : {b}");
+    assert_eq!(statut_facture(&pool, m.f1).await, "open");
+    retenue_puis_liberee(&m, a, m.f1).await;
+}
+
+/// AC 11 (MEDIUM-2, mutation M5) — **aucun fichier sans marque** : l'inscription au
+/// journal échoue (déclencheur `SIGNAL`) ; le téléchargement rend une erreur, ne
+/// rend aucun fichier, et ne pose ni le fichier gardé ni la date.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_echec_de_la_marque_ne_rend_aucun_fichier(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let batch = lot(&m, &[m.f1]).await;
+    sqlx::query(
+        "CREATE TRIGGER t_89_1_marque BEFORE INSERT ON audit_log FOR EACH ROW \
+         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '89-1 marque'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let resp = telecharger(&m, &m.compta, batch).await;
+    let status = resp.status().as_u16();
+    let corps = resp.text().await.unwrap();
+    sqlx::query("DROP TRIGGER t_89_1_marque")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(status >= 500, "le téléchargement échoue : {status} {corps}");
+    assert!(!corps.contains("<?xml"), "aucun fichier : {corps}");
+    let (statut, date, _, xml, _) = etat_lot(&pool, batch).await;
+    assert_eq!((statut.as_str(), date, xml), ("generated", None, None));
+    // Le déclencheur retiré, le téléchargement marque et rend le fichier.
+    assert_eq!(telecharger(&m, &m.compta, batch).await.status(), 200);
+    assert!(etat_lot(&pool, batch).await.3.is_some());
+}
+
+// --- AC 12 (MEDIUM-1, mutation M7) : l'import réel d'un `.keshbackup` --------
+
+/// `GET` brut ; rend les octets (statut 200 exigé).
+async fn octets(m: &Montage, token: &str, path: &str) -> Vec<u8> {
+    let resp = get(&m.app, token, path).await;
+    assert_eq!(resp.status(), 200, "{path}");
+    resp.bytes().await.unwrap().to_vec()
+}
+
+/// Les entrées d'une archive ZIP, par nom.
+fn entrees_zip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
+    let mut out = std::collections::BTreeMap::new();
+    for i in 0..zip.len() {
+        let mut e = zip.by_index(i).unwrap();
+        if e.is_dir() {
+            continue;
+        }
+        let mut buf = Vec::new();
+        e.read_to_end(&mut buf).unwrap();
+        out.insert(e.name().to_string(), buf);
+    }
+    out
+}
+
+/// Recompose un `.keshbackup` depuis ses entrées (manifeste réécrit).
+fn rezip(entrees: &std::collections::BTreeMap<String, Vec<u8>>) -> Vec<u8> {
+    use std::io::Write;
+    let mut cursor = std::io::Cursor::new(Vec::<u8>::new());
+    {
+        let mut zip = zip::ZipWriter::new(&mut cursor);
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (nom, contenu) in entrees {
+            zip.start_file(nom.as_str(), opts).unwrap();
+            zip.write_all(contenu).unwrap();
+        }
+        zip.add_directory("files/", opts).unwrap();
+        zip.finish().unwrap();
+    }
+    cursor.into_inner()
+}
+
+/// `POST /admin/full-import` par l'Administrateur ; `200` exigé.
+async fn importer(m: &Montage, sauvegarde: Vec<u8>) {
+    let resp = m
+        .app
+        .client
+        .post(m.app.url("/api/v1/admin/full-import"))
+        .header("Authorization", format!("Bearer {}", m.admin))
+        .multipart(
+            reqwest::multipart::Form::new().part(
+                "file",
+                reqwest::multipart::Part::bytes(sauvegarde)
+                    .file_name("installation.keshbackup")
+                    .mime_str("application/octet-stream")
+                    .unwrap(),
+            ),
+        )
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status();
+    assert_eq!(status, 200, "import : {:?}", resp.text().await);
+}
+
+/// Les deux CSV des lots de l'export de souveraineté.
+async fn csv_des_lots(m: &Montage, token: &str) -> (Vec<u8>, Vec<u8>) {
+    let mut e = entrees_zip(&octets(m, token, "/api/v1/exports/global.zip").await);
+    (
+        e.remove("payment_batches.csv")
+            .expect("payment_batches.csv"),
+        e.remove("payment_batch_items.csv")
+            .expect("payment_batch_items.csv"),
+    )
+}
+
+/// `(fichier gardé en hexadécimal, date, mise à jour)` d'un lot, lus en base.
+async fn empreinte_lot(pool: &MySqlPool, batch: i64) -> (Option<String>, Option<String>, String) {
+    sqlx::query_as(
+        "SELECT HEX(pain001_xml), CAST(pain001_first_downloaded_at AS CHAR), \
+         CAST(updated_at AS CHAR) FROM payment_batches WHERE id = ?",
+    )
+    .bind(batch)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// AC 12 — un `.keshbackup` exporté puis importé **par la route d'import** : le lot A,
+/// jamais téléchargé selon la sauvegarde, devient « inconnu » (`tracked = FALSE`,
+/// `updated_at` inchangé) et refuse l'annulation ordinaire ; le lot B, téléchargé, garde
+/// sa date et son fichier **octet pour octet**, et se retélécharge à l'identique ; les
+/// CSV des lots sont identiques avant et après. Sans la règle D4 à l'import (M7), A
+/// resterait annulable par le Comptable : #1873 rouvert.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_import_d_une_sauvegarde_rend_inconnu_le_lot_jamais_telecharge(pool: MySqlPool) {
+    let mut m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    let b = lot(&m, &[m.f2]).await;
+    let fichier_b = octets(
+        &m,
+        &m.compta,
+        &format!("/api/v1/payment-batches/{b}/pain001"),
+    )
+    .await;
+    // Une ligne libérée voyage aussi (`released_at`).
+    let f3 = open_invoice(&pool, &m.seeded, m.supplier, "FF-3").await;
+    let f4 = open_invoice(&pool, &m.seeded, m.supplier, "FF-4").await;
+    let c = lot(&m, &[f3, f4]).await;
+    assert_eq!(telecharger(&m, &m.compta, c).await.status(), 200);
+    assert_eq!(
+        liberer(&m, &m.admin, c, f3, json!({ "confirmed": true }))
+            .await
+            .0,
+        200
+    );
+    let avant_a = empreinte_lot(&pool, a).await;
+    let avant_b = empreinte_lot(&pool, b).await;
+    assert!(avant_b.0.is_some() && avant_b.1.is_some());
+    let csv_avant = csv_des_lots(&m, &m.admin).await;
+
+    let sauvegarde = octets(&m, &m.admin, "/api/v1/admin/full-export").await;
+    importer(&m, sauvegarde).await;
+    m.admin = login(&m.app, "admin", TEST_ADMIN_PASSWORD).await;
+    m.compta = login(&m.app, "compta", PASSWORD).await;
+
+    let (_, _, tracked_a, _, _) = etat_lot(&pool, a).await;
+    assert!(
+        !tracked_a,
+        "⛔ D4 : jamais téléchargé selon la sauvegarde → inconnu"
+    );
+    assert_eq!(
+        empreinte_lot(&pool, a).await,
+        avant_a,
+        "updated_at inchangé"
+    );
+    let (s, corps) = annuler(&m, &m.compta, a).await;
+    assert_eq!(s, 409, "{corps}");
+    assert_eq!(corps["error"]["code"], "PAYMENT_BATCH_FILE_DOWNLOADED");
+    assert_eq!(corps["error"]["details"]["fileState"], "unknown");
+
+    assert_eq!(
+        empreinte_lot(&pool, b).await,
+        avant_b,
+        "lot marqué : date et fichier gardés, octet pour octet"
+    );
+    let (_, _, tracked_b, _, _) = etat_lot(&pool, b).await;
+    assert!(tracked_b, "un lot téléchargé reste tracé");
+    assert_eq!(
+        octets(
+            &m,
+            &m.compta,
+            &format!("/api/v1/payment-batches/{b}/pain001")
+        )
+        .await,
+        fichier_b,
+        "le fichier restauré se retélécharge à l'identique"
+    );
+    let liberee: Option<String> = sqlx::query_scalar(
+        "SELECT CAST(released_at AS CHAR) FROM payment_batch_items WHERE supplier_invoice_id = ?",
+    )
+    .bind(f3)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(liberee.is_some(), "released_at voyage");
+    assert_eq!(
+        csv_des_lots(&m, &m.admin).await,
+        csv_avant,
+        "payment_batches.csv et payment_batch_items.csv identiques"
+    );
+}
+
+/// AC 12 — une sauvegarde **sans les colonnes** de la migration (binaire d'avant la
+/// 89-1) s'importe : tout lot y est « inconnu » (`tracked = FALSE`), aucune ligne
+/// libérée, ni date, ni fichier, ni motif ; un lot `generated` refuse l'annulation
+/// ordinaire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_import_d_une_sauvegarde_sans_les_colonnes_rend_les_lots_inconnus(pool: MySqlPool) {
+    let mut m = montage(&pool).await;
+    let a = lot(&m, &[m.f1]).await;
+    let b = lot(&m, &[m.f2]).await;
+    assert_eq!(telecharger(&m, &m.compta, b).await.status(), 200);
+    let f3 = open_invoice(&pool, &m.seeded, m.supplier, "FF-3").await;
+    let f4 = open_invoice(&pool, &m.seeded, m.supplier, "FF-4").await;
+    let c = lot(&m, &[f3, f4]).await;
+    assert_eq!(telecharger(&m, &m.compta, c).await.status(), 200);
+    assert_eq!(
+        liberer(&m, &m.admin, c, f3, json!({ "confirmed": true }))
+            .await
+            .0,
+        200
+    );
+
+    let mut entrees = entrees_zip(&octets(&m, &m.admin, "/api/v1/admin/full-export").await);
+    let mut manifeste: Value = serde_json::from_slice(&entrees["manifest.json"]).unwrap();
+    for (table, colonne) in [
+        ("payment_batches", "pain001_first_downloaded_at"),
+        ("payment_batches", "pain001_download_tracked"),
+        ("payment_batches", "pain001_xml"),
+        ("payment_batches", "cancel_declaration"),
+        ("payment_batch_items", "released_at"),
+    ] {
+        // Les octets NDJSON restent : le restore ne cite que `columnNames`, la colonne
+        // prend son défaut (motif `strip_column` d'`admin_full_import_e2e.rs`).
+        let cols = manifeste["tables"][table]["columnNames"]
+            .as_array_mut()
+            .unwrap_or_else(|| panic!("table {table} absente du manifeste"));
+        let avant = cols.len();
+        cols.retain(|c| c != colonne);
+        assert_eq!(
+            cols.len(),
+            avant - 1,
+            "{table}.{colonne} présente avant retrait"
+        );
+    }
+    entrees.insert(
+        "manifest.json".into(),
+        serde_json::to_vec_pretty(&manifeste).unwrap(),
+    );
+    importer(&m, rezip(&entrees)).await;
+    m.compta = login(&m.app, "compta", PASSWORD).await;
+
+    let lots: Vec<(i64, bool, Option<chrono::NaiveDateTime>, Option<String>)> = sqlx::query_as(
+        "SELECT id, pain001_download_tracked, pain001_first_downloaded_at, cancel_declaration \
+             FROM payment_batches ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lots.len(), 3);
+    assert!(
+        lots.iter()
+            .all(|(_, tracked, date, motif)| !tracked && date.is_none() && motif.is_none()),
+        "{lots:?}"
+    );
+    let fichiers: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM payment_batches WHERE pain001_xml IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(fichiers, 0);
+    let liberees: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM payment_batch_items WHERE released_at IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(liberees, 0, "released_at NULL");
+    for lot in [a, b] {
+        let (s, corps) = annuler(&m, &m.compta, lot).await;
+        assert_eq!(
+            (s, corps["error"]["details"]["fileState"].as_str()),
+            (409, Some("unknown")),
+            "{corps}"
+        );
+    }
 }
