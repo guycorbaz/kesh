@@ -1510,7 +1510,7 @@ development_status:
   77-29-api-parties-8-a-10: backlog
   77-30-aide-memoire: backlog  # dernière story (D9)
   77-31-solde-dette-epic: backlog
-  77-32-vitrine: drafted  # 2026-12-04 fiche rédigée (Opus 5.5) sur décisions du Project Lead du 2026-12-04 : accueil du site sans annonce de release, feuille de route du site (ce qui vient seulement), brochure sans liste de releases ; dépend de la 77-33 (README) ; validation à lancer ; #1507
+  77-32-vitrine: drafted  # 2026-12-04 fiche rédigée (Opus 5.5) sur décisions du Project Lead du 2026-12-04 : accueil du site sans annonce de release, feuille de route du site (ce qui vient seulement), brochure sans liste de releases ; dépend de la 77-33 (README) ; validation P1 (Opus) 1/3/6/4 remédiée le 2026-12-05 (jeu fictif D13, about.html au périmètre, lien de la brochure par la branche de release) ; passe suivante à lancer ; #1507
   77-33-readme: drafted  # 2026-12-04 fiche rédigée (Opus 5.5), découpée de la 77-32 (décision du Project Lead du 2026-12-04, 23 h 30 : le README passe en premier) : README en vitrine, captures de démonstration (website/img/vitrine/), feuille de route retirée, règle de CLAUDE.md réécrite, gardes adaptées ; validation à lancer ; #1507
   epic-77-retrospective: optional
   epic-78: ready-for-release  # réduit à la 78-3 (décision du Project Lead du 2026-12-03) ; gate d'epic non joué, couvert par le gate de la release ; 2026-12-03 ouvert à la demande du Project Lead (bugs simples, v0.23.1 si fini à la coupure) ; fichier planning-artifacts/epic-78-bugs-simples.md

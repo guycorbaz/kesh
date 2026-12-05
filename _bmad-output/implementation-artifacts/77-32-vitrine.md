@@ -8,8 +8,8 @@ décisions du Project Lead du 2026-12-04 (section « Décisions du Project Lead 
 **Le README en est sorti le 2026-12-04 à 23 h 30 (décision du Project Lead) : il forme la story 77-33, qui passe en
 premier. Cette story dépend de la 77-33** : elle reprend son jeu d'images (`website/img/vitrine/`) et sa garde G30. Elle pose
 elle-même le lien du README vers la brochure refaite et l'extension de G19 à `releases/download/` (D6 de la 77-33,
-remédiation P1 au commit `73c820d5d`). Branche `story/77-32-vitrine`, partie de `origin/main` à `895fa7357` ; elle reprendra la branche
-de la 77-33 (ou `main`, une fois la 77-33 fusionnée) avant son développement. **Aucune migration, aucun code de
+remédiation P1 au commit `73c820d5d`). Branche `story/77-32-vitrine`. **Base : `origin/release/2026-12-05b`** (qui porte la 77-33, `de6e5472b`, et la 77-0, entrée dans `main`
+à `a3edf190c`) ; **`main` une fois la v0.24.1 fusionnée**. La fiche était partie de `895fa7357` : base périmée, corrigée à la validation P1. **Aucune migration, aucun code de
 production, aucun changement d'API, aucun E2E.** Aucune compilation ni aucun gate lancé pour écrire la fiche.*
 
 ## Motif
@@ -26,15 +26,17 @@ un historique, non un produit.
   mesuré à la main.
 - **D18 de l'epic (« aucune story de l'epic ne modifie `CLAUDE.md` »)** : cette story réécrit le point 2 de l'audit des
   docs (PL6). La 77-33 réécrit les règles qui visent le README.
-- **Entrée dans `main`** : à trancher (Q1). Le site se publie depuis `main` (`deploy-pages.yml`, à chaque push qui
-  touche `website/**`) : attendre la fin de l'Epic 77 retarderait la vitrine de plusieurs releases.
+- **Entrée dans `main`** : Q1 tranchée dans le sens de la validation P1 (H1). Le site se publie depuis `main`
+  (`deploy-pages.yml`, à chaque push qui touche `website/**`) : attendre la fin de l'Epic 77 retarderait la vitrine de
+  plusieurs releases. **Le lien vers la brochure (README et site) n'entre que dans la branche de release qui régénère la
+  brochure** (D6) ; le reste de la story peut entrer par PR directe.
 
 ## Story
 
 En tant que personne qui découvre Kesh par son site ou sa brochure, je veux voir ce que Kesh fait, à quoi il ressemble,
 ce qui vient ensuite et comment l'installer, afin de décider si je l'essaie.
 
-## Contexte relevé (lu au dépôt à `895fa7357`, à relire à l'étape 0)
+## Contexte relevé (lu à `895fa7357`, numéros de ligne corrigés à la validation P1 sur `origin/release/2026-12-05b` ; à relire à l'étape 0)
 
 ### Site (`website/`, en anglais)
 
@@ -46,14 +48,18 @@ ce qui vient ensuite et comment l'installer, afin de décider si je l'essaie.
 - `roadmap.html` (529 lignes) : chronologie v0.1 à v0.24, numéros de story (« 8-1a … ✓ done »), statuts « Done »,
   « In progress », « Backlog ».
 - `website/README.md` l. 18 : « Visual epic timeline (v0.1 + v0.2) ».
-- `about.html`, `issues.html` : le lien « Roadmap » du menu reste ; hors périmètre.
+- `about.html` : **entre au périmètre et au relevé** (H2, PL9 vise tout le site). Elle porte « Multi-tenant by design »,
+  « Pixel-perfect », « Single-binary deployment », « required for automated reconciliation since 2018 », « shipped in
+  v0.4 », « shipped in v0.3 » : chacune se prouve ou sort.
+- `issues.html` : le lien « Roadmap » du menu reste ; hors périmètre.
 
 ### Brochure (`docs/manual/fr/marketing-brochure.tex`, 692 lignes ; PDF de la v0.24.0 : 56 Ko)
 
 - § « Feuille de route » (l. 368-500) : « Déjà livré (v0.1 à v0.3.2) », puis des blocs par version. La l. 499 porte
   « documentation projet », exception de G25 ; la l. 600 renvoie à « la feuille de route détaillée ».
 - Lignes 207, 317, 318 : quatre fragments assumés de G18, hors de la feuille de route.
-- l. 95 : « fiduciaire gérant plusieurs dossiers clients » (une installation porte une société) ; l. 602 : « lancer une
+- l. 95 : « fiduciaire gérant plusieurs dossiers clients » (une installation porte une société) ; **l. 203-209 : encadré
+  « Fiduciaires »** ; l. 602 : « lancer une
   instance locale en moins de 5 minutes avec `docker compose up -d` » dans le clone ; l. 626-628 : « contactez un
   *partenaire Kesh certifié* via notre annuaire en ligne » — **aucun annuaire ni partenaire certifié n'existe à ma
   connaissance** (Q5).
@@ -62,11 +68,13 @@ ce qui vient ensuite et comment l'installer, afin de décider si je l'essaie.
 
 ### Captures
 
-Le jeu vient de la 77-33 (`website/img/vitrine/` : `accueil-graphiques.png`, `facture-qr.png`, `rapprochement.png`,
-`bilan.png`). Le plan comptable (PL4, « éventuellement ») n'y est pas : il se recadre depuis
-`kesh-gate-logs/ux-audit/captures/administration__accounts__charge__1440.png` (496 Ko, à compresser), dans les
-conditions de prise de la 77-33 (D4 de sa fiche). La page *Plan comptable* change de groupe dans le menu à la tranche 1
-(Epic 91), non de contenu ; le menu sort du cadre.
+**La 77-33 n'a livré que trois images** (`git ls-tree origin/release/2026-12-05b website/img/vitrine/`) :
+`accueil-graphiques.png`, `bilan.png` et `plan-comptable.png` (127 762 octets, déjà cité par le README). **`facture-qr.png`
+et `rapprochement.png` n'existent pas** : la décision PL14 de la 77-33 les renvoie à cette story, « avec un jeu de
+démonstration entièrement fictif préparé à part ». Cette story les produit selon **D13**. Elle ne réutilise ni
+`peupler.sh` ni les captures de `kesh-gate-logs/ux-audit/` : celles-ci portent « Swisscom Services SA » (`peupler.sh`
+l. 48), l'IDE `CHE109322551` de `kesh-seed` (`crates/kesh-seed/src/lib.rs:254`, clé de contrôle valide, donc peut-être celui
+d'une vraie entreprise), un téléphone `+41 21 123 45 67` et `https://example.ch` (l. 262-263, domaine non réservé).
 
 ### Installation : ce que dit le manuel d'administration (PL8)
 
@@ -81,20 +89,20 @@ de la 77-33.
 |---|---|---|
 | G2, G4, G5 | brochure (par `manuels_fr()`) : « Réglages », Sterchi, KMU, « dossier surveillé » interdits | rien (négatifs) |
 | G4-ter | brochure : forme « NNNN Nom » juste | une légende fautive du plan comptable |
-| G18 | brochure : fragments assumés l. 207, 317, 318 ; `MULTI_SOCIETE_TOTAL = 25` | rouge si un fragment change ou part, ou si un texte neuf dit « multi-société » |
-| G19 | `website/*.html` et les `.tex` : URL `raw.githubusercontent.com/…/<réf>` = `v<\keshVersion>` ; étendue par la 77-33 à `releases/download/` | rien, si les URL d'installation suivent le tag |
-| G25 | brochure : « projet » hors exceptions ; exception périmée = rouge | rouge sur `documentation projet` (l. 499) quand la feuille de route sort |
-| G26 | tout fichier versionné | une légende qui nommerait un tiers |
-| G30 (77-33) | images citées par le README | à étendre au site et à la brochure (D7) |
-| G29 (77-0, pas encore dans `main`) | (f) liste fermée des fichiers qui nomment un chemin de manuel | G30 étendue nomme la brochure : elle entre dans la liste de (f) si la 77-0 est fusionnée |
+| G18 (l. 1688) | brochure : fragments assumés l. 207, 317, 318 ; `MULTI_SOCIETE_TOTAL = 25` (`MULTI_SOCIETE_ASSUME` l. 1586-1631) | rouge si un fragment change ou part, ou si un texte neuf dit « multi-société » ; **les quatre entrées de la brochure sortent (H3, D7)** |
+| G19 (l. 1909) | `website/*.html` et les `.tex` : URL `raw.githubusercontent.com/…/<réf>` = `v<\keshVersion>` ; étendue par la 77-33 à `releases/download/` | rien, si les URL d'installation suivent le tag ; **étendue aux liens vers les manuels et la brochure (D6, D7)** |
+| G25 (l. 3249) | brochure : « projet » hors exceptions ; exception périmée = rouge | rouge sur `documentation projet` (l. 499) quand la feuille de route sort |
+| G26 | tout fichier versionné ; **ne lit pas l'intérieur des images** (L2) | une légende qui nommerait un tiers ; la liste d'empreintes ne contient pas les banques que la brochure nomme |
+| G30 (77-33, l. 3962 pour l'extracteur) | images citées par le README, par `(?:\]\(\|src=")website/img/vitrine/` | à étendre au site et à la brochure, **deux formes de citation à nommer** (M3, D7) |
+| G29 (77-0, dans `main`) | (f) liste fermée des fichiers qui nomment un chemin de manuel ; `textes_coherents.rs` est exclu du balayage (`g29_dans_le_balayage`, l. 4314-4319) | l'extension de G30 n'y entre pas ; le risque vient de `website/index.html`, `website/README.md` et `prepare-release.sh`, s'ils écrivent `docs/manual`, `admin-manual` (M2, D6) |
 
 ### Sites qui citent la feuille de route du site ou de la brochure
 
 | Site | Sort |
 |---|---|
-| `CLAUDE.md` l. 356, point 2 de l'audit des docs | réécrit (PL6) |
+| `CLAUDE.md` l. 355, point 2 de l'audit des docs | réécrit (PL6) |
 | `scripts/prepare-release.sh` l. 350 (rappel, déjà repris par la 77-33 pour le README) | ajoute la feuille de route du site (D8) |
-| `docs/manual/README.md` l. 108 : brochure, « mise à jour de la roadmap visible » | reformulé |
+| `docs/manual/README.md` l. 202 : brochure, « mise à jour de la roadmap visible » | reformulé |
 | `website/README.md` l. 18 | reformulé |
 | brochure l. 369-500, 499, 600 | réécrits (D5) |
 
@@ -138,13 +146,16 @@ de la 77-33.
   par l'orchestrateur. Le manuel d'administration : **point du chapitre « Installation », story 77-17** (écart E2), non
   réécrit ici.
 
+- **PL12 — Pas de flou** (Project Lead, 2026-12-04) : aucune capture n'est floutée ni masquée ; les données sont
+  fictives, non cachées (D13).
+
 ## Décisions de la fiche (à confirmer par la validation)
 
-- **D1 — Périmètre.** `website/index.html`, `website/roadmap.html`, `website/README.md`,
-  `docs/manual/fr/marketing-brochure.tex`, `website/img/vitrine/plan-comptable.png` (si retenu), `README.md` (**pour le seul
-  lien vers la brochure refaite, D6** : aucune autre ligne du README ne change ici), `CLAUDE.md` (point 2), `scripts/prepare-release.sh` (rappel), `docs/manual/README.md`
-  (l. 108), `crates/kesh-api/tests/textes_coherents.rs`. **Ni** `about.html`, **ni** `issues.html`, **ni** les manuels.
-  Les PDF ne se commitent pas : la brochure se régénère à la release.
+- **D1 — Périmètre.** `website/index.html`, **`website/about.html`** (H2), `website/roadmap.html`, `website/README.md`,
+  `docs/manual/fr/marketing-brochure.tex`, `website/img/vitrine/facture-qr.png` et `rapprochement.png` (D13), `README.md`
+  (**pour le seul lien vers la brochure refaite, D6** : aucune autre ligne du README ne change ici), `CLAUDE.md` (point 2),
+  `scripts/prepare-release.sh` (rappel), `docs/manual/README.md` (l. 202), `crates/kesh-api/tests/textes_coherents.rs`.
+  **Ni** `issues.html`, **ni** les manuels. Les PDF ne se commitent pas : la brochure se régénère à la release.
 - **D2 — Ton.** Le guide de rédaction (`docs/manual/guide-de-redaction.md`) sert de référence : 25 mots par phrase au
   plus, voix active, un terme par notion, aucun nom de tiers (§ 14, G26), ni numéro d'issue ni version dans le texte
   (§ 13). Ni superlatif invérifiable (« pixel-perfect », « conforme au Code des obligations ») ni promesse. La liste des
@@ -153,8 +164,10 @@ de la 77-33.
 - **D3 — Page d'accueil du site.** Le bandeau de release disparaît. L'ordre : accroche ; `accueil-graphiques.png` ;
   fonctionnalités groupées par usage ; `facture-qr.png`, `rapprochement.png`, `bilan.png` ; « Install Kesh » (D4) ;
   documentation et brochure (D6) ; contribution ; la pile technique peut rester, plus bas. La carte et l'accroche
-  « Multi-tenant » se reformulent (« Roles and permissions », données isolées par société). Images en
-  `img/vitrine/<nom>.png`.
+  « Multi-tenant » se reformulent (« Roles and permissions », limités aux trois rôles : L3 ; aucune mention de données
+  isolées par société). Images en `img/vitrine/<nom>.png`. **Les limites** (aucun exercice encore clôturé dans Kesh, TVA
+  pas encore opposable) que portait le bandeau supprimé **restent dites sur le site**, en un paragraphe « Limits » en
+  accord avec celui du README de la 77-33 (M6) ; ce paragraphe ne nomme aucun contributeur.
 - **D4 — « Install Kesh » / « Installer Kesh »** (PL8), même contenu que la 77-33 (D5 de sa fiche) : Docker comme la
   manière la plus simple ; télécharger `docker-compose.yml` et `.env.example` au tag de la dernière version (URL
   `raw.githubusercontent.com/guycorbaz/kesh/v<version>/…`, tenues par G19) ; remplir le secret et les deux mots de
@@ -162,20 +175,31 @@ de la 77-33.
   second plan sur l'installation sans Docker, formulée comme la 77-33 l'aura tranché ; **une phrase conseille de fixer la version de l'image**
   (`gcorbaz/kesh:X.Y.Z`) plutôt que `latest`, avec sa raison (PL11). Le parcours du développeur quitte
   la page d'accueil et la brochure.
-- **D5 — Brochure.** La section « Feuille de route » (l. 368-500) disparaît, avec ses renvois (l. 499, 600). La brochure
-  reçoit : une page « Kesh en un coup d'œil » avec `accueil-graphiques.png` en pleine largeur ; la liste des
-  fonctionnalités principales (D2), en `multicols` ; `plan-comptable.png` si elle se lit à la taille de la page ;
+- **D5 — Brochure.** La section « Feuille de route » (l. 368-500) disparaît, avec ses renvois (l. 499, 600). **Sortent
+  aussi, sans option « mot pour mot » (H3)** : la promesse du sélecteur de langue (l. 318, « Un sélecteur … est prévu pour
+  une version ultérieure », qu'aucun milestone ne porte), « Architecture multi-tenant » (l. 317) et l'encadré « Fiduciaires »
+  (l. 203-209). Les banques nommées sortent du texte (PostFinance, Raiffeisen, UBS, Credit Suisse, Migros Bank, Twint Pro :
+  L2) ; **G26 ne lit pas l'intérieur des images** : la revue contrôle à l'œil que les captures n'en nomment aucune. La
+  brochure reçoit : une page « Kesh en un coup d'œil » avec `accueil-graphiques.png` en pleine largeur ; la liste des
+  fonctionnalités principales (D2), en `multicols` ; `plan-comptable.png` (déjà livré par la 77-33) s'il se lit à la taille de la page ;
   « Installer Kesh » (D4) à la place de « Commencer avec Kesh » ou en tête de celle-ci. Images incluses par
   `\includegraphics{../../../website/img/vitrine/…}`, **sans** le repli `_placeholder` du manuel : une image manquante
-  fait échouer `make brochure`. Les fragments de G18 (l. 207, 317, 318) restent mot pour mot, ou G18 change avec eux.
+  fait échouer `make brochure`. Les fragments de G18 (l. 207, 317, 318) **sortent** (H3) : G18 change avec eux (D7).
   Les promesses relevées (l. 95, 626-628) sortent (PL9), comme toute affirmation sans preuve (D12).
 - **D6 — Le lien vers la brochure refaite** (report du D6 de la 77-33, remédiation P1 au commit `73c820d5d`). La 77-33
   a retiré du README tout lien vers la brochure : celle de la v0.24.0 porte des promesses fausses et la liste des
   releases. **Cette story pose le lien, une fois la brochure refaite** :
+  - **ce lien n'entre que dans la branche de release qui régénère la brochure et relève `\keshVersion`** (H1) : fusionné
+    seul dans `main`, il pointerait la brochure de la v0.24.0 (ses promesses, sa liste de releases) que la 77-33 a
+    retirée pour cette raison, et le site se publie à chaque push sur `main`. Pas de PR directe pour ce commit ; à
+    défaut, on le scinde du reste ;
   - le README (section « Documentation ») et la page d'accueil du site (attribut `href`) lient
     `https://github.com/guycorbaz/kesh/releases/download/vX.Y.Z/kesh-brochure-X.Y.Z.pdf`, où `X.Y.Z` vaut
     `\keshVersion` ; c'est la seule ligne que cette story change au README ;
-  - **G19 s'étend à cette forme** (D7), en Markdown et en attribut `href` : la version du tag et celle du nom de fichier
+  - **le site lie de même les manuels** par `releases/download/vX.Y.Z/kesh-manuel-administrateur-X.Y.Z.pdf` et
+    `kesh-manuel-utilisateur-X.Y.Z.pdf` (M2) : un chemin relatif ne marche pas sur Pages, et `blob/main` peut être en avance
+    sur l'image publiée. Cette forme n'écrit aucun des jetons que G29 (f) cherche ;
+  - **G19 s'étend à ces formes** (D7), en Markdown et en attribut `href` : la version du tag et celle du nom de fichier
     égalent `\keshVersion`. Au bump de chaque release, la garde rougit tant que le lien n'a pas suivi : le lien se
     rebascule ainsi d'après la version, sans geste de plus ;
   - **geste d'après release** : les PDF sont joints à la release **à la main** (`.github/workflows/release.yml`
@@ -185,18 +209,27 @@ de la 77-33.
   Alternatives écartées : le PDF du dépôt par `raw.githubusercontent.com` (téléchargé sans version dans le nom) ;
   `releases/latest` (aucune garde).
 - **D7 — Gardes** (PL7) :
-  - **G18** : fragments de la brochure gardés ; s'ils changent, `MULTI_SOCIETE_ASSUME` et `MULTI_SOCIETE_TOTAL` changent
-    dans le même commit, avec la preuve rouge puis verte.
-  - **G19** : **étendue** à `github.com/guycorbaz/kesh/releases/download/v<A>/kesh-brochure-<B>.pdf`, en Markdown et en
-    attribut `href` : `A` et `B` égalent `\keshVersion`. Positifs : au moins une telle URL lue au README et une dans
-    `website/index.html`. Mutations : une version du tag, puis du nom de fichier, différente de `\keshVersion` rougit
-    (AC 7) ; un lien `href` seul (sans Markdown) est vu.
+  - **G18** (H3) : les **quatre entrées de la brochure sortent** de `MULTI_SOCIETE_ASSUME` (`textes_coherents.rs:1586-1631`)
+    et `MULTI_SOCIETE_TOTAL` passe de 25 à 21, **valeur recomptée depuis la source** à l'étape 0, dans le même commit que
+    le texte, avec la preuve rouge puis verte.
+  - **G19** : **étendue** à `github.com/guycorbaz/kesh/releases/download/v<A>/kesh-<nom>-<B>.pdf` pour **les trois noms de
+    PDF** (`kesh-brochure`, `kesh-manuel-utilisateur`, `kesh-manuel-administrateur`, M2), en Markdown et en attribut
+    `href` : `A` et `B` égalent `\keshVersion`. Positifs : au moins une telle URL lue au README et une dans
+    `website/index.html` (brochure, et chaque manuel que le site lie). Mutations : une version du tag, puis du nom de
+    fichier, différente de `\keshVersion` rougit (AC 7) ; un lien `href` seul (sans Markdown) est vu.
   - **G25** : l'exception `documentation projet` (brochure) sort ; aucun « projet » neuf au sens de l'axe analytique.
   - **G2, G4, G4-ter, G5, G26** : inchangées ; la revue lit les légendes.
-  - **G30** (posée par la 77-33) s'étend : (a) et (b) lisent aussi `website/*.html` et la brochure ; (e) `index.html` ne
-    porte plus de bandeau de release (aucun `v\d+\.\d+\.\d+ released`) ; (f) `roadmap.html` ne porte ni « Done », ni
-    numéro d'epic ou de story, ni date ; (g) la brochure n'a plus de section « Feuille de route ». Si la 77-0 est
-    fusionnée, G30 entre dans la liste fermée de G29 (f), puisqu'elle nomme la brochure.
+  - **G30** (posée par la 77-33) s'étend (M3) : (a) et (b) lisent aussi `website/*.html` et la brochure, **sous leurs deux
+    formes de citation**, que l'extracteur actuel (`(?:\]\(|src=")website/img/vitrine/`, l. 3962) ne voit pas :
+    `src="img/vitrine/x.png"` (site) et `\includegraphics[…]{../../../website/img/vitrine/x.png}` (brochure). Pour chaque
+    source, **un positif de lecture** (un nombre minimal de citations lues : site, brochure), **des témoins** dans
+    `la_vitrine_temoins` (une citation de chaque forme, vue ; une image absente, vue) et **une mutation par forme**
+    (AC 7). (e) `index.html` ne porte **aucun `v\d+\.\d+\.\d+` hors des URL** (`/vX.Y.Z/`, `releases/download/`) : le bandeau
+    écrit aussi « v0.23.1 — » et « v0.17.8 was » (L1) ; (f) `roadmap.html` ne porte ni « Done », ni numéro d'epic ou de
+    story, ni date (`\b20\d\d\b` et noms de mois, anglais, L1) ; (g) la brochure n'a plus de section « Feuille de
+    route ». **G29 (f)** : `textes_coherents.rs` est exclu de son balayage (l. 4314-4319) ; la garde ne se déclenche que si
+    `website/index.html`, `website/README.md` ou `prepare-release.sh` écrivent un chemin de manuel : ils ne l'écrivent pas
+    (liens `releases/download/`).
 - **D8 — `CLAUDE.md` et sites voisins** (PL6, PL10), sans annotation : point 2 de l'audit des docs : « `website/roadmap.html`
   ne montre que les fonctionnalités nouvelles prévues aux milestones, sans détail ni correction de bug ; une
   fonctionnalité livrée en sort à la release qui la livre. `website/index.html` présente Kesh, sans annonce de release,
@@ -205,44 +238,96 @@ de la 77-33.
   « après publication, joindre les PDF à la main (#746) puis `curl -sIL` du lien de la brochure : 200 attendu ». Le
   point 4-ter de `CLAUDE.md` reçoit la même phrase : « le lien du README et du site vers la brochure
   (`releases/download/vX.Y.Z/kesh-brochure-X.Y.Z.pdf`) répond 200 après l'envoi des PDF ; G19 tient sa version ». `docs/manual/README.md`
-  l. 108 : « Brochure marketing : fonctionnalités principales, captures, installation » ; `website/README.md` l. 18 :
+  l. 202 : « Brochure marketing : fonctionnalités principales, captures, installation » ; `website/README.md` l. 18 :
   « What comes next (soon, next, later) ».
-- **D9 — Feuille de route du site** (PL10, Q4 tranchée). Trois colonnes, une par milestone : « Bientôt » (milestone
-  v0.25.0), « Ensuite » (v0.26.0), « Plus tard » (milestone « Plus tard »), sans numéro ni date ; le site étant en
-  anglais, elles s'affichent « Soon », « Next », « Later ». **Source** : les issues de ces trois milestones portant
-  `enhancement` (nouvelle fonctionnalité), lues en lecture seule à l'étape 0 (`gh issue list --milestone … --label
-  enhancement --state open --json title`) ; ni `bug`, ni `known-failure`, ni dette, ni documentation. Une ligne par
-  fonctionnalité, une phrase, sans numéro d'issue ni d'epic, sans statut. Des issues voisines se regroupent en une
-  fonctionnalité. La liste tirée se joint au prompt de la revue, avec le milestone de chaque ligne.
-- **D10 — Aucune donnée réelle** (PL5) : comme D9 de la 77-33, étendu à `plan-comptable.png`.
-- **D12 — Relevé des promesses** (PL9). À l'étape 0, chaque phrase de `website/index.html` et de la brochure qui affirme
-  ce que Kesh fait, garantit ou offre (fonction, norme, conformité, service, partenaire, délai, chiffre) entre dans un
-  tableau `kesh-gate-logs/e77/77-32/promesses.md` : la phrase, son fichier et sa ligne, sa preuve (fichier et ligne du
-  code de `main`, ou section du manuel qui la décrit et qui est elle-même vraie), et son sort (gardée, reformulée,
-  retirée). Une phrase sans preuve sort. Le relevé se refait sur le texte final. Exemples déjà relevés : « partenaire
-  Kesh certifié », « annuaire en ligne », « fiduciaire gérant plusieurs dossiers clients » (retirés) ; « pixel-perfect »,
-  « conforme au Code des obligations », « en moins de 5 minutes », « multi-tenant » (à prouver, sinon retirés).
+- **D9 — Feuille de route du site** (PL10, Q4 tranchée). Trois colonnes, une par milestone : « Bientôt » (**le prochain
+  milestone**), « Ensuite » (**le suivant**), « Plus tard » (milestone « Plus tard »), sans numéro ni date ; le site
+  étant en anglais, elles s'affichent « Soon », « Next », « Later ». **La fiche ne code en dur aucun numéro de
+  milestone** : ils se renomment (M5). **Source** : les issues de ces trois milestones portant `enhancement`, lues en
+  lecture seule à l'étape 0 (`gh issue list --milestone … --label enhancement --state open --json title`). **Le label
+  `enhancement` n'isole pas les fonctionnalités nouvelles** : il couvre aussi un défaut de texte (#1768), un défaut
+  (#1706), une correction de sécurité (#173), l'outillage BMAD (#1786), des contrôles de cohérence (#1434, #1435) et une
+  issue `documentation` (#402) ; « Plus tard » compte 119 issues ouvertes dont une soixantaine `enhancement`. On trie donc
+  à la main, ligne à ligne, et l'on **regroupe par thème** ; ni `bug`, ni `known-failure`, ni dette, ni documentation,
+  ni outillage. Une ligne par fonctionnalité, une phrase, sans numéro d'issue ni d'epic, sans statut.
+  **La liste tirée est soumise au Project Lead avant toute publication** : c'est un engagement public (tâche 3, AC 2).
+  Elle se joint aussi au prompt de la revue, avec le milestone de chaque ligne.
+- **Proposition de complément à PL10, à soumettre au Project Lead (non adoptée, PL10 n'est pas réécrite).** La règle ne
+  dit pas qu'à chaque release « Bientôt » reçoit le contenu du milestone qui devient courant et que « Ensuite » prend le
+  suivant, ni que la page se refait quand un milestone change ou est renommé. Texte proposé, à ajouter à la règle de
+  `CLAUDE.md` : « À chaque release, les colonnes se décalent (« Ensuite » devient « Bientôt »), et la page se refait
+  d'après les milestones à chaque renommage de l'un d'eux. » À écrire aussi au rappel de `prepare-release.sh` si le
+  Project Lead l'adopte (M6).
+- **D10 — Aucune donnée réelle** (PL5) : comme D9 de la 77-33, étendu aux deux images neuves (D13) ; `plan-comptable.png`
+  est celui de la 77-33, déjà relevé par elle.
+- **D12 — Relevé des promesses** (PL9, M4, H2). **Périmètre : `website/index.html`, `website/about.html`,
+  `website/roadmap.html` et la brochure.** Le relevé est **mécanique**, non un jugement sur « ce qui affirme » : à
+  l'étape 0, on extrait **toutes** les phrases du texte final, du `pdftotext` de la brochure (aplati, cartouche de
+  couverture, tableaux et pieds de page compris) et du texte de chaque page HTML, **numérotées, une par ligne**, leur
+  nombre écrit au journal ; chacune se classe dans `kesh-gate-logs/e77/77-32/promesses.md` : fichier et ligne, **preuve**,
+  sort (gardée, reformulée, retirée). **La preuve vient du code** (fichier et ligne de `main`) ; **un chapitre de manuel ne
+  compte comme preuve que s'il a été réécrit** (langage clair, sans encadré « À revoir ») ; un manuel ancien n'en est pas
+  une. On reprend le relevé de la 77-33 pour les phrases identiques au README. Une phrase sans preuve sort. Le relevé se
+  refait sur le texte final. Exemples déjà relevés : « partenaire Kesh certifié », « annuaire en ligne », « fiduciaire
+  gérant plusieurs dossiers clients » (retirés) ; « pixel-perfect », « conforme au Code des obligations », « en moins de
+  5 minutes », « multi-tenant » (à prouver, sinon retirés). Les phrases que la validation P1 a déjà trouvées sans preuve
+  ou démenties sont au Change Log ; elles ne sont pas un relevé exhaustif.
+- **D13 — Jeu fictif de la facture et de la réconciliation** (C1, PL12). `facture-qr.png` et `rapprochement.png` se
+  prennent, **dans cet ordre**, ainsi :
+  1. **Instance jetable** selon la recette L7 de la 77-33, puis l'onboarding de démonstration. Le seed ne crée ni contact,
+     ni facture, ni compte bancaire. **Ni `peupler.sh` ni les captures de `ux-audit`.**
+  2. **Avant toute validation et tout rendu de PDF** : `UPDATE companies SET ide_number = NULL WHERE id = …;` (le CHECK
+     `^CHE[0-9]{9}$` accepte NULL, `20260404000001_initial_schema.sql:21`, et l'API ne modifie pas l'IDE) ; téléphone et
+     site à `null` par l'API `UpdateCompanyContactDetailsRequest` (une clé absente efface aussi, `routes/companies.rs:230-245`) ;
+     e-mail de la société à NULL (ou une adresse en `example.org`, domaine réservé). **L'ordre compte** :
+     `issued_invoice_pdf::get_or_freeze` fige le PDF au premier rendu (`invoice_pdf_service.rs:283`), et le PDF imprime
+     ces six champs d'en-tête (`entete_de_la_societe`, l. 576-590).
+  3. **Nom et adresse de la société** : « Démo SA », « Rue de la Démo » (seed, l. 120-131), manifestement fictifs.
+  4. **Contacts** (noms et adresses) tirés de cette **liste fermée de noms manifestement fictifs**, hors de toute autre :
+     « Exemple Client SA », « Dupont Démo SA », « Atelier Modèle Sàrl », « Muster Demo AG », « Test Fournisseur SA » ; adresses
+     « Rue de l'Exemple 1 », « Rue du Modèle 2 », « Musterstrasse 3 », avec des NPA et localités génériques. Leurs IDE,
+     téléphone et e-mail restent **vides**. Tout nom hors de la liste est refusé à la revue.
+  5. **Compte bancaire** : `bank_name` est obligatoire (`bank_accounts.rs:80`) ; il prend « **Banque Exemple** », jamais un
+     établissement réel. IBAN et QR-IBAN : les **exemples de la documentation SIX** (`CH93 0076 2011 6238 5295 7`,
+     `CH44 3199 9123 0008 8901 2`), dits comme tels au journal.
+  6. **Relevé de la réconciliation** : **saisi à la main** (`bank_statements_manual`), avec des libellés tirés de la liste
+     du point 4. Pas de fichier CAMT : ses BIC, noms de contrepartie et références seraient à prouver fictifs un à un.
+  7. **Le QR décodé** : `QrBillData` porte l'IBAN, le créancier (la société), le débiteur (le contact), le montant, la
+     référence et le message « numéro de facture » (l. 503-515). **`zbarimg` est absent de la station** : on décode par la
+     route `POST /api/v1/supplier-invoices/scan-qr` **de l'instance jetable**, alimentée avec le PDF ; la sortie va au
+     journal `kesh-gate-logs/e77/77-32/`. Ce décodage prouve que le contenu est fictif et que l'image est nette.
+  8. **Pas de flou** (PL12, Project Lead, 2026-12-04) ni masquage : les données sont fictives, non cachées. Recadrage selon
+     les règles de la 77-33 (sans menu, bandeau, en-tête ni pied de page), 1600 px et 200 Ko au plus.
+  **Risque déclaré** : la classe « données réelles » a recyclé **deux fois dans la 77-33**. Cette fiche adopte donc
+  **d'emblée la variante simple** : champs facultatifs à NULL, relevé saisi à la main, liste fermée de noms ; aucun
+  masquage, aucune réutilisation d'un jeu existant.
 - **D11 — Gate.** En boucle : `cargo nextest run -E 'binary(textes_coherents)'` et `make -C docs/manual brochure` (par
   `scripts/mem-guard.sh`). La règle de l'epic demande le gate complet à toute story qui change une garde : même réponse
   qu'à la Q4 de la 77-33.
 
 ## Acceptance Criteria
 
-1. **Site, accueil** : aucun texte de release ; accroche, captures du jeu de la 77-33, fonctionnalités (D2), « Install
-   Kesh » (D4), lien vers la brochure (D6) ; plus de « multi-tenant ».
-2. **Site, feuille de route** : seulement les fonctionnalités nouvelles des milestones v0.25.0, v0.26.0 et « Plus
+1. **Site, accueil** : aucun texte de release ; accroche, captures du jeu de la 77-33 et de D13, fonctionnalités (D2),
+   « Install Kesh » (D4), lien vers la brochure (D6, branche de release) ; plus de « multi-tenant » ; paragraphe de
+   limites en accord avec le README (D3).
+2. **Site, feuille de route** : seulement les fonctionnalités nouvelles du prochain milestone, du suivant et de « Plus
    tard », en « Bientôt », « Ensuite », « Plus tard » (« Soon », « Next », « Later »), sans date, sans numéro de
-   milestone, d'epic, d'issue ou de story, sans « Done », sans correction de bug (D9).
-3. **Brochure** : plus de section « Feuille de route » ni de liste de releases ; une page avec la capture de l'accueil
-   et ses graphiques ; les fonctionnalités principales ; le plan comptable si lisible ; « Installer Kesh » (D4) ;
-   `make -C docs/manual brochure` vert ; le PDF produit (hors dépôt) relu, pages et poids notés au Dev Agent Record.
-4. **Images** : aucune copie ; `plan-comptable.png`, s'il entre, respecte les bornes de la 77-33 (200 Ko, 1600 px, sans
-   menu, bandeau ni pied de page) ; données relevées selon D10.
+   milestone, d'epic, d'issue ou de story, sans « Done », sans correction de bug (D9). **La liste tirée des issues a été
+   soumise au Project Lead et approuvée avant publication** (engagement public).
+3. **Brochure** : plus de section « Feuille de route » ni de liste de releases ; plus de sélecteur de langue promis, de
+   « multi-tenant » ni d'encadré « Fiduciaires » (H3) ; une page avec la capture de l'accueil et ses graphiques ; les
+   fonctionnalités principales ; le plan comptable si lisible ; « Installer Kesh » (D4) ; `make -C docs/manual brochure`
+   vert ; le PDF produit (hors dépôt) relu, pages et poids notés au Dev Agent Record.
+4. **Images** : aucune copie ; `facture-qr.png` et `rapprochement.png` produites selon D13 (journal des étapes 1 à 7, QR
+   décodé joint, sans flou) ; toutes respectent les bornes de la 77-33 (200 Ko, 1600 px, sans menu, bandeau ni pied de
+   page) ; données relevées selon D10.
 5. **`CLAUDE.md`** (point 2), `scripts/prepare-release.sh`, `docs/manual/README.md` et `website/README.md` suivent D8,
    sans annotation.
-6. **Gardes** : G2, G4, G4-ter, G5, G18, G19, G25, G26 vertes ; G30 étendue (D7), son entrée au tableau mise à jour.
-7. **Mutations**, chacune rouge puis verte, fichier restauré et *touché* : image citée par le site ou la brochure absente
-   (G30 a) ; `v0.24.0 released` remis dans `index.html` (e) ; « Done » ou « Epic 68 » remis dans `roadmap.html` (f) ;
+6. **Gardes** : G2, G4, G4-ter, G5, G18 (`MULTI_SOCIETE_TOTAL` recompté, preuve rouge puis verte), G19 (trois noms de
+   PDF), G25, G26 vertes ; G30 étendue (D7 : deux formes de citation, un positif par source, témoins), son entrée au
+   tableau mise à jour.
+7. **Mutations**, chacune rouge puis verte, fichier restauré et *touché* : image citée par le site (`src="img/vitrine/…"`),
+   puis par la brochure (`\includegraphics`) absente (G30 a, **une mutation par forme**) ; `v0.24.0 released` remis dans `index.html` (e) ; « Done » ou « Epic 68 » remis dans `roadmap.html` (f) ;
    section « Feuille de route » remise dans la brochure (g) ; lien de brochure du README, puis du site, à une version
    (de tag ou de nom de fichier) différente de `\keshVersion` (G19) ; image retirée de la brochure (`make brochure` rouge).
    Journal dans `kesh-gate-logs/e77/77-32/`.
@@ -252,27 +337,36 @@ de la 77-33.
    d'administration.
 10. **Gate** : `binary(textes_coherents)` vert, `make -C docs/manual brochure` vert, et le gate que Q4 de la 77-33
     retient. Aucun PDF commité.
-11. **Promesses** (PL9, D12) : le tableau des promesses couvre chaque phrase affirmative de `website/index.html` et de
-    la brochure finales ; chacune porte une preuve au code de `main` ou au manuel, ou elle a disparu du texte. La revue
-    tire au hasard au moins dix lignes du tableau et en relit la preuve ; elle cherche aussi une phrase affirmative
-    absente du tableau.
+11. **Promesses** (PL9, D12) : le tableau couvre **chaque phrase** de `website/index.html`, `website/about.html`,
+    `website/roadmap.html` et de la brochure finales (extraction mécanique, nombre au journal) ; chacune porte une preuve
+    au code de `main` (ou à un chapitre de manuel réécrit), ou elle a disparu du texte. La revue tire au hasard au moins
+    dix lignes du tableau et en relit la preuve ; elle cherche aussi une phrase absente du tableau.
 12. **Version de l'image** (PL11) : la page d'accueil et la brochure conseillent de fixer `gcorbaz/kesh:X.Y.Z` plutôt
     que `latest`, en une phrase avec sa raison ; le `docker-compose.yml` n'a pas changé.
-13. **Lien de la brochure** (D6) : le README et la page d'accueil lient la brochure refaite sous la forme
-    `releases/download/vX.Y.Z/kesh-brochure-X.Y.Z.pdf` ; G19 étendue la tient ; le geste `curl -sIL` à 200 d'après
+13. **Lien de la brochure** (D6) : **posé uniquement dans la branche de release qui régénère la brochure et relève
+    `\keshVersion`** (jamais fusionné seul dans `main`, H1) ; le README et la page d'accueil lient la brochure refaite
+    sous la forme `releases/download/vX.Y.Z/kesh-brochure-X.Y.Z.pdf`, le site lie les manuels de même ; G19 étendue
+    la tient ; le geste `curl -sIL` à 200 d'après
     release est écrit à `CLAUDE.md` (point 4-ter) et au rappel de `prepare-release.sh`, avec le rappel que les PDF se
     joignent à la main (#746).
 
 ## Tasks / Subtasks
 
-- [ ] **Tâche 0 — Relevé** : reprendre la branche de la 77-33 (ou `main`) ; refaire les `grep` du contexte ; relire
-      les réponses aux questions.
-- [ ] **Tâche 1 — Gardes d'abord, rouges** (AC 6, 7) : G30 étendue, exception de G25, positif de G19.
-- [ ] **Tâche 2 — Plan comptable** (AC 4), si retenu.
-- [ ] **Tâche 3 — Site** (AC 1, 2) : `index.html` (D3, D4, D6), `roadmap.html` (D9), `website/README.md`.
+- [ ] **Tâche 0 — Relevé** : reprendre `origin/release/2026-12-05b` (puis `main` après la v0.24.1) ; refaire les `grep` et
+      les numéros de ligne du contexte ; recompter `MULTI_SOCIETE_ASSUME` et `MULTI_SOCIETE_TOTAL` ; extraire les phrases
+      (D12) ; relire les réponses aux questions.
+- [ ] **Tâche 1 — Gardes d'abord, rouges** (AC 6, 7) : G30 étendue (deux formes, positifs, témoins), G18 recomptée,
+      exception de G25, G19 sur les trois noms de PDF.
+- [ ] **Tâche 2 — Jeu fictif et images** (AC 4, D13) : instance jetable, NULL des champs d'en-tête avant tout rendu, liste
+      fermée, « Banque Exemple », relevé manuel, QR décodé par `scan-qr`, recadrage sans flou.
+- [ ] **Tâche 3 — Site** (AC 1, 2) : `index.html` (D3, D4 ; limites), `about.html` (D12), `roadmap.html` (D9) ;
+      `website/README.md`. **La liste de la feuille de route est soumise au Project Lead avant publication.**
+- [ ] **Tâche 3 bis — Manuel** : écrire au manuel d'administration, ou noter à la 77-17, toute règle visible que le site ou la
+      brochure annonce (`CLAUDE.md` § Qualité du code).
 - [ ] **Tâche 4 — Brochure** (AC 3, 8, 9) selon D5 ; `make -C docs/manual brochure` ; relire le PDF.
 - [ ] **Tâche 5 — `CLAUDE.md` et sites voisins** (AC 5).
 - [ ] **Tâche 6 — Mutations et gate** (AC 7, 10).
+- [ ] **Tâche 7 — Lien de la brochure** (AC 13) : dans la branche de release seulement, après régénération de la brochure.
 
 ## Dev Notes
 
@@ -306,7 +400,10 @@ de la 77-33.
 
 ## Questions pour le Project Lead
 
-- **Q1 — Entrée dans `main`** : PR directe vers `main`, après la 77-33, sans attendre la fin de l'Epic 77 ?
+- **Q1 — tranchée le 2026-12-05** (validation P1, H1) : le lien vers la brochure entre par la branche de release ; le
+  reste peut entrer par PR directe.
+- **Q6 — à soumettre au Project Lead** : la liste de la feuille de route (D9) avant publication, et le complément à PL10
+  (D9, M6).
 - **Q4 — tranchée le 2026-12-04 au soir** (PL10) : la feuille de route suit les milestones, fonctionnalités nouvelles
   seulement (D9).
 - **Q5 — tranchée le 2026-12-04 au soir** (PL9) : les promesses sans preuve sortent (D12).
@@ -330,6 +427,22 @@ installation par Docker. La feuille de route du site ne montre plus que ce qui v
 - 2026-12-04 au soir : décisions PL9 à PL11 du Project Lead reportées — promesses sans preuve retirées et relevé
   exhaustif (D12, AC 11) ; feuille de route alignée sur les milestones, fonctionnalités nouvelles seulement (D8, D9,
   AC 2 ; Q4 tranchée) ; version de l'image à fixer, compose inchangé (D4, AC 12 ; manuel à la 77-17). Q5 tranchée.
+- 2026-12-05 : validation P1 (Opus) 1/3/6/4, remédiée en un lot : 1 CRITICAL, 3 HIGH, 6 MEDIUM, 4 LOW. C1 : décision D13 (jeu
+  fictif, ordre en huit points, QR décodé par `scan-qr`, liste fermée de noms) et PL12 « pas de flou » (Project Lead,
+  2026-12-04) ; **risque déclaré au Project Lead : la classe « données réelles » a recyclé deux fois dans la 77-33**, la
+  fiche adopte d'emblée la variante simple (champs à NULL, relevé manuel, liste fermée). H1 : lien de la brochure par la
+  branche de release seulement (Q1 tranchée). H2 : `about.html` au périmètre et au relevé. H3 : sélecteur de langue promis,
+  « multi-tenant » et « Fiduciaires » sortent ; G18 recomptée (25 à 21). M1 : base `origin/release/2026-12-05b`, images et
+  lignes corrigées. M2 : liens des manuels par `releases/download/`, G19 sur trois noms de PDF. M3 : G30 deux formes,
+  positifs, témoins, mutations. M4 : relevé mécanique, preuve au code. M5 : milestones sans numéro, liste soumise au
+  Project Lead. M6 : limites gardées sur le site, complément à PL10 proposé (non adopté). L1 à L4 appliqués (L2 : G26 ne
+  lit pas l'intérieur des images). Phrases trouvées sans preuve par le rapport, à relever à l'étape 0 : conformité Code des
+  obligations (démentie par #235 et #98), rapports « dans les 4 langues » (#1426), « Multilingue à 100 % », « Facturation
+  client en lot », « Suivi des cotisations membres et dons », « Compatible avec toutes les applications e-banking »,
+  chiffres (« 605 lignes documentées », SHA-256 des exports, « 10–100× », « 50–150 Ko », « moins d'une heure », « moins de
+  5 minutes »), partenaires, « Pixel-perfect », « multi-tenant » et les phrases d'`about.html`. Axes non exercés par la
+  validation : PDF de la brochure aplati, manuel d'administration contre D4, guide de rédaction, Epic 91, aspect des images,
+  fixtures CAMT, G4-ter ; la passe suivante les reprend.
 
 ## Dev Agent Record
 
