@@ -8,29 +8,29 @@ C'est un **epic de nettoyage** (§ *Cadence* du `CLAUDE.md`) : issues sans risqu
 
 - **Issues ouvertes à ce jour : 798** (`gh issue list --state open --limit 1000`), dont **292 bugs** (`bug` ou `known-failure`) et 2 P1, 75 P2, 364 P3, 357 P4 (certaines issues portent deux priorités ou aucune : recompter à la rétrospective).
 - **Issues ouvertes au tag précédent (v0.24.1, 2026-12-05 05:48) : 790**, reconstituées depuis `createdAt` et `closedAt`.
-- **Objectif au tag : 798 − 71 = 727 au plus**, si les sept stories closent toutes leurs issues ; un objectif, non une barrière. Les issues ouvertes que la release crée en cours de route (« on trace toujours ») s'ajoutent. **28 de ces 71 portent l'étiquette `bug`** (#960, #961, #1031, #1099, #1100, #1105, #1112, #1552, #1553, #1587, #1602, #1711, #1714 à #1717, #1719 à #1723, #1727, #1812, #1819, #1825, #1838, #1864, #1914), tous mineurs : le décompte des bugs passerait de 292 à 264 (engagement n° 1 de § *Priorités des défauts*).
-- **Tri** : 721 issues P3 et P4 ouvertes ; 432 après retrait des fonctionnalités (`enhancement`) et des issues citées par un fichier d'epic ouvert ou réservé ; 71 retenues après les écarts ci-dessous. Chaque issue a été lue (`gh issue view`) ; les plus anciennes passent d'abord, puis ce qui touche l'usage réel (factures, rapports, écritures).
+- **Objectif au tag : 798 − 84 = 714 au plus**, si les sept stories closent toutes leurs issues ; un objectif, non une barrière. Les issues ouvertes que la release crée en cours de route (« on trace toujours ») s'ajoutent. **28 de ces 84 portent l'étiquette `bug`** (#960, #961, #1031, #1099, #1100, #1105, #1112, #1552, #1553, #1587, #1602, #1711, #1714 à #1717, #1719 à #1723, #1727, #1812, #1819, #1825, #1838, #1864, #1914) ; les 13 issues de la réserve intégrée ne portent pas `bug`, tous mineurs : le décompte des bugs passerait de 292 à 264 (engagement n° 1 de § *Priorités des défauts*).
+- **Tri** : 721 issues P3 et P4 ouvertes ; 432 après retrait des fonctionnalités (`enhancement`) et des issues citées par un fichier d'epic ouvert ou réservé ; 71 retenues après les écarts ci-dessous, puis 13 issues de la réserve intégrées le 2026-12-05 (84). Chaque issue a été lue (`gh issue view`) ; les plus anciennes passent d'abord, puis ce qui touche l'usage réel (factures, rapports, écritures).
 
 ## Stories (sept, solde comprise : huit)
 
-Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-1 à 94-7 sont indépendantes ; la 94-2 dépend de l'état de l'Epic 92 (voir recoupements). Les stories à moins de dix issues (94-3, 94-4, 94-5, 94-6) se complètent depuis la **réserve** ci-dessous, une fois confirmée par le Project Lead.
+Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-1 à 94-7 sont indépendantes ; la 94-2 dépend de l'état de l'Epic 92 (voir recoupements). Les stories minces ont été complétées le 2026-12-05 depuis la **réserve** (décision de Guy, voir *Décisions*) : la 94-6 reste à 7 issues, aucune issue de la réserve n'étant de son module.
 
 | Story | Module | Issues | Nombre |
 |---|---|---|---|
-| 94-1-textes-et-presentation | frontend, `kesh-i18n` | #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1864, #1914 | 12 |
+| 94-1-textes-et-presentation | frontend, `kesh-i18n` | #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1864, #1914, #1894, #1896 | 14 |
 | 94-2-ecran-rapports | frontend, page des Rapports | #1711, #1714, #1715, #1716, #1717, #1719, #1720, #1721, #1722, #1723, #1732, #1734 | 12 |
-| 94-3-frontend-dette-composants | frontend, dette de code | #438, #1031, #1202, #1518, #1527, #1531, #1554, #1742, #1829 | 9 |
-| 94-4-tests-frontend-e2e | frontend, tests seulement | #1071, #1089, #1094, #1148, #1244, #1265, #1496, #1588, #1589 | 9 |
-| 94-5-crates-dette-et-gardes | `kesh-api`, `kesh-db` | #571, #727, #829, #1099, #1100, #1105, #1524, #1533, #1760 | 9 |
+| 94-3-frontend-dette-composants | frontend, dette de code | #438, #1031, #1202, #1518, #1527, #1531, #1554, #1742, #1829, #1776, #1777, #1778, #1779, #1790 | 14 |
+| 94-4-tests-frontend-e2e | frontend, tests seulement | #1071, #1089, #1094, #1148, #1244, #1265, #1496, #1588, #1589, #1781, #1792, #1793 | 12 |
+| 94-5-crates-dette-et-gardes | `kesh-api`, `kesh-db` | #571, #727, #829, #1099, #1100, #1105, #1524, #1533, #1760, #1452 | 10 |
 | 94-6-crates-tests-manquants | `kesh-api`, `kesh-db`, tests seulement | #1402, #1403, #1586, #1652, #1705, #1708, #1737 | 7 |
-| 94-7-outillage-ci-scripts | `scripts/`, CI | #960, #961, #1055, #1112, #1146, #1471, #1500, #1547, #1556, #1599, #1601, #1602, #1710 | 13 |
+| 94-7-outillage-ci-scripts | `scripts/`, CI | #960, #961, #1055, #1112, #1146, #1471, #1500, #1547, #1556, #1599, #1601, #1602, #1710, #1457, #1506 | 15 |
 | 94-8-solde-dette-epic | — | dette des stories de l'epic | plafond proposé : 4 issues, à fixer par le Project Lead |
 
 **Manuel** (règle du 2026-12-01) : chaque fiche porte une tâche « manuel ». Pour ces stories elle vérifie que le manuel décrit ce que fait l'écran après correction ; les 94-2 (comportement de l'adresse et de l'historique des Rapports), 94-1 (textes visibles) et 94-5/94-6 (aucune règle visible) en listent le résultat. Écriture au manuel : à partir de `main` après la 77-0, ou procédure « Reporter une branche » de l'Epic 77.
 
 ## Détail des stories
 
-### 94-1-textes-et-presentation — 12 issues
+### 94-1-textes-et-presentation — 14 issues
 
 *Module : Frontend (catalogues `kesh-i18n` des quatre locales, écrans, en-tête).* Textes, libellés et cosmétique d'écran. Dont 1727, 1812, 1819, 1838 (ex-78-5, sortie de l'Epic 78 le 2026-12-03).
 
@@ -48,6 +48,8 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 | #1858 | P4 | Écran de sauvegarde : « toutes les sociétés » alors qu'une instance ne tient qu'une société |
 | #1864 | P4 | Textes : « l'exercice » suivi d'un nom qui commence par « Exercice » redouble le mot (≈ 25 clés) |
 | #1914 | P4 | Libellé « Les rappels automatiques de cette facture » : aucun rappel ne part seul |
+| #1894 | P4 | Fiche d'un relevé importé : le statut « pending » des transactions n'est pas traduit |
+| #1896 | P4 | Restauration : le champ de fichier s'affiche en anglais (« Choose File / No file chosen ») |
 
 ### 94-2-ecran-rapports — 12 issues
 
@@ -68,7 +70,7 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 | #1732 | P3 | Rapports : écriture de l'adresse à la réponse, asynchrone, exposée à une navigation en cours |
 | #1734 | P3 | Rapports : liste des onglets écrite deux fois, onglets groupés trois fois |
 
-### 94-3-frontend-dette-composants — 9 issues
+### 94-3-frontend-dette-composants — 14 issues
 
 *Module : Frontend, `lib/shared`, `lib/features`, `lib/components`.* Dette de code frontend : copies à réunir, composants à déplacer, sans changer le rendu.
 
@@ -83,8 +85,13 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 | #1554 | P3 | Dates : déménager le formateur d'instants de reports.api.ts vers lib/shared/utils/dates.ts |
 | #1742 | P4 | Factures et avoirs : lecture du PDF en `Blob` écrite deux fois |
 | #1829 | P4 | SupplierInvoiceNotice : composant générique rangé chez les factures fournisseur, à déplacer vers shared |
+| #1776 | P4 | Libellés français en dur dans le formulaire de profil bancaire (BankProfileForm) |
+| #1777 | P4 | Libellés français en dur dans la page Utilisateurs |
+| #1778 | P4 | Libellés français en dur dans la fiche d'écriture (en-têtes du tableau des lignes) |
+| #1779 | P4 | Libellés français en dur : contacts, lots de paiement, connexion (sites isolés) |
+| #1790 | P4 | Infobulle « SMTP non configuré » dupliquée : l'envoi de facture emploie la clé partagée tooltip-smtp-not-configured |
 
-### 94-4-tests-frontend-e2e — 9 issues
+### 94-4-tests-frontend-e2e — 12 issues
 
 *Module : Frontend (Vitest) et `frontend/tests/e2e/` ; tests seulement.* Tests et gardes frontend manquants ; aucun code de production, sauf #1071 (un type, sans effet visible).
 
@@ -99,8 +106,11 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 | #1496 | P4 | E2E invoice-validation-pdf : le badge « Brouillon » n'est pas asserté après un refus de capacité |
 | #1588 | P3 | L'E2E « lecture de la société en échec » n'est pas prouvé sensible à un toast ou à une redirection |
 | #1589 | P3 | company-identity.svelte.test.ts : le test « load() appelé depuis un $effect » n'attend pas la promesse de load() |
+| #1781 | P4 | E2E rappels : toContainText('1') accepte « 10 » ou « 11 » comme nombre de factures cochées |
+| #1792 | P4 | E2E project-reassignment.spec.ts:281 : toContainText('2') accepte tout nombre qui contient ce chiffre |
+| #1793 | P4 | E2E homepage-charts.spec.ts:228 : toContainText('3') accepte tout nombre qui contient ce chiffre |
 
-### 94-5-crates-dette-et-gardes — 9 issues
+### 94-5-crates-dette-et-gardes — 10 issues
 
 *Module : `kesh-api`, `kesh-db` (dette de code, gardes lexicales).* Copies à réunir et gardes de tests à rendre étanches ; aucun comportement visible changé.
 
@@ -115,6 +125,7 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 | #1524 | P3 | Duplication : Révocation de clé : api_keys ≡ mcp_keys |
 | #1533 | P4 | Factures fournisseurs : le code d'erreur d'un refus de doublon est apparié à sa variante deux fois (kesh-db et kesh-api) |
 | #1760 | P3 | Tests : l'outil lexique masque du code de production après un #[cfg(test)] mod x; sans accolades |
+| #1452 | P3 | Garde bank_account_closed_inventory : « ensure_open_in_tx( » reconnu comme jeton nu, sans le chemin bank_accounts:: |
 
 ### 94-6-crates-tests-manquants — 7 issues
 
@@ -130,7 +141,7 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 | #1708 | P4 | Réactivation d'un compte : l'ordre des refus documenté n'est pas testé |
 | #1737 | P3 | Justificatifs : sondes négatives et « ne fige rien » incomplètes dans les tests |
 
-### 94-7-outillage-ci-scripts — 13 issues
+### 94-7-outillage-ci-scripts — 15 issues
 
 *Module : `scripts/`, `.github/workflows/`, `docker-compose.dev.yml`, `docs/ci.md`, `docs/testing.md`, `sprint-status.yaml`.* Outillage de release et de CI, scripts de recette ; aucun code de l'application.
 
@@ -149,12 +160,14 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 | #1601 | P3 | ci-mariadb-fork.test.sh : les assertions sur docker run se font par sous-chaîne et peuvent se tromper sans rougir |
 | #1602 | P3 | ci-mariadb-fork.sh : docker pull sans délai maximal, un registre muet bloque le job au lieu de passer au miroir suivant |
 | #1710 | P4 | sprint-status.yaml : la ligne epic-46 garde un ancien commentaire |
+| #1457 | P3 | MariaDB de dev : l'historique d'annulation hors d'ibdata1, pour que le tmpfs ne se remplisse plus d'un gate à l'autre |
+| #1506 | P3 | Recette de montée : l'appartenance aux listes de comparaison (tables, lectures d'API, PDF figés) n'est protégée par rien |
 
 ## Lancement (synchro)
 
 *Forme fixe, objet « [Kesh synchro] Epic 94 : début ».*
 
-- **Périmètre et issues** : ci-dessus (71 issues ; sept stories et une de solde).
+- **Périmètre et issues** : ci-dessus (84 issues ; sept stories et une de solde).
 - **Modules et fichiers touchés** :
   - 94-1 : `frontend/src/routes/(app)/+layout.svelte` (menu, #1838), `frontend/src/lib/components/ui/dialog/` (#1727), `frontend/src/lib/features/reconciliation/ManualMatchModal.svelte` (#1812), `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte` (#1552), `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (#1553), `frontend/src/lib/features/paypal/paypal-labels.ts` (commentaire, #1594), plan comptable (#1825), écran de sauvegarde (#1858), catalogues `crates/kesh-i18n/locales/*/messages.ftl` (#1864, #1914, #1819).
   - 94-2 : `frontend/src/routes/(app)/reports/+page.svelte`, `frontend/src/lib/features/reports/` (`reports-url.ts`, `reports.api.ts`), tests Vitest et specs `reports-*`.
@@ -191,15 +204,22 @@ Bornes : au plus huit stories, solde comprise (décision du 2026-12-05). Les 94-
 - **Outillage hors dépôt** (`kesh-gate-logs/`) : #1502, #1503, #1504 ne se corrigent pas au dépôt.
 - **Écartées après lecture** : #549 (58 copies de `forge_jwt` : un chantier, non un lot), #1670 (le filtre de CI n'exempte que `_bmad-output/` ; l'extension à `CLAUDE.md` demande l'accord du Project Lead et un cycle de CI).
 
-## Réserve (au milestone « Plus tard » ou v0.26.0, à confirmer par le Project Lead)
+## Réserve
 
-Sans risque, de priorité P3 ou P4, rangées par le Project Lead ; elles complètent les stories minces si le Project Lead les rattache à cet epic :
+**Intégrée le 2026-12-05** (décision de Guy, voir *Décisions*) : 13 issues rattachées aux stories (#1894 et #1896 à la 94-1 ; #1776 à #1779 et #1790 à la 94-3 ; #1781, #1792 et #1793 à la 94-4 ; #1452 à la 94-5 ; #1457 et #1506 à la 94-7), relues une à une (P3 ou P4, ni règle métier, ni migration, ni API, aucun epic ouvert ou réservé ne les porte). Les issues de la réserve ont leur milestone changé en v0.25.0 par l'orchestrateur, avec toutes celles de l'epic.
 
-- 94-1 (textes) : #1776, #1777, #1778, #1779 (libellés français en dur), #1894, #1896, #1790, #1086 ;
-- 94-4 (tests frontend) : #1781, #1792, #1793 (assertions `toContainText` trop larges) ;
-- 94-6 (tests Rust) et 94-5 : #1452, #1132 ;
-- 94-7 (outillage) : #1446, #1447, #1457, #1506 ;
+**Restent en réserve** :
+
+- #1086 (espaces insécables autour des « » : environ 6 000 lignes de replis, sortie de la 58-4 comme « story à part » ; cité par l'Epic 65, prêt) ;
+- #1132 (`pieges.rs` passe `None` à `mark_emailed`, qui prend déjà un `user_id` : le constat est à relire avant toute prise en charge ; cité par l'Epic 36, clos) ;
+- #1446 et #1447 (reprise d'une migration interrompue, refus d'une sauvegarde par la version d'avant : étapes de recette de release, plus larges que le lot de la 94-7, qui atteint 15 issues) ;
 - PDF et QR-facture (#1423, #1429, #1411, #1420, #1422, #1427, #1428, #1234) : un groupe de huit, qui ne fait pas une story à lui seul ; à garder pour l'epic de nettoyage suivant.
+
+La **94-6** reste à 7 issues : aucune issue de la réserve ne relève de ses modules (tests Rust seulement).
+
+## Décisions
+
+- Guy, 2026-12-05 : réserve intégrée, issues au milestone v0.25.0.
 
 ## Issues déjà corrigées, à fermer (preuve à l'appui)
 
