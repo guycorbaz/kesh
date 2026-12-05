@@ -26,11 +26,29 @@ export function pain001Blocked(
 }
 
 /**
- * Story 89-1 (M-2) — le téléchargement demande-t-il l'avertissement ? Oui dès que le fichier a
- * déjà été téléchargé, ou que son état est inconnu ; jamais au premier téléchargement d'un lot tracé.
+ * Story 89-1 (M-2 ; revue de code P3, LOW-5) — l'avertissement que demande le téléchargement,
+ * ou `null` : `downloaded` dès le second téléchargement, `unknown` pour un lot d'état inconnu,
+ * `confirmed` au **premier** téléchargement d'un lot confirmé (ses paiements sont comptabilisés :
+ * le fichier ne se dépose pas à la banque). Aucun au premier téléchargement d'un lot créé.
  */
-export function needsDownloadWarning(batch: Pick<PaymentBatchResponse, 'pain001FileState'>): boolean {
-	return batch.pain001FileState !== 'not_downloaded';
+export function downloadWarningKind(
+	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState'>,
+): 'downloaded' | 'unknown' | 'confirmed' | null {
+	if (batch.pain001FileState === 'downloaded') return 'downloaded';
+	if (batch.pain001FileState === 'unknown') return 'unknown';
+	if (batch.status === 'confirmed') return 'confirmed';
+	return null;
+}
+
+/**
+ * Story 89-1 (M-2 ; revue de code P3, LOW-5) — le téléchargement demande-t-il l'avertissement ?
+ * Oui dès que le fichier a déjà été téléchargé, que son état est inconnu, ou que le lot est
+ * confirmé ; jamais au premier téléchargement d'un lot créé tracé.
+ */
+export function needsDownloadWarning(
+	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState'>,
+): boolean {
+	return downloadWarningKind(batch) !== null;
 }
 
 /**
@@ -166,7 +184,7 @@ export function failedItemLabel(code: string, details?: unknown): string {
 			);
 		// Story 89-1 (#1873, #1913, M-3 ; revue de code P1 MEDIUM-4) — la facture est retenue
 		// par un lot téléchargé, à l'état inconnu, confirmé (téléchargé ou non) ou annulé
-		// alors que son fichier avait été remis. Le libellé nomme le lot
+		// alors que son fichier avait été téléchargé. Le libellé nomme le lot
 		// (`details.paymentBatchId`) et n'affirme rien du fichier ; `releasable: false`
 		// (lot annulé par le motif `debit_on_statement`) dit que la retenue est définitive.
 		case 'SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH': {

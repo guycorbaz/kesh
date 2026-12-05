@@ -3309,7 +3309,7 @@ supplier-invoices-cancel-blocked-in-payment-batch = This invoice is part of a pa
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Cancel the settlement
 supplier-invoices-settlement-cancel-confirm = Cancel this settlement? A reversing entry, dated on the payment date, will be posted to the general ledger in its fiscal year, and the invoice will be back to validated, to be paid. The balances of the payment's period change, the VAT does not: a payment carries none. If this period is locked, the cancellation will be refused: an administrator must first move the lock back.
-supplier-invoices-settlement-cancel-batch-warning = This invoice is held by payment batch no. { $batch }; it can enter a new batch only after an administrator releases it. If the bank executed that order, the invoice has already been paid: do not cancel its settlement.
+supplier-invoices-settlement-cancel-batch-warning = This invoice is held by payment batch no. { $batch }; it can enter a new batch only after an administrator releases it. If the bank executed the payment of this invoice, it has already been paid: do not cancel its settlement.
 supplier-invoices-settlement-cancel-batch-attestation = I have checked in my e-banking that no transfer of this invoice was executed.
 supplier-invoices-settlement-cancelled = Settlement cancelled: the reversing entry has been posted and the invoice is back to validated, to be paid.
 supplier-invoices-settlement-entry-link = View the settlement entry
@@ -3445,7 +3445,7 @@ supplier-invoices-err-invoice-date = Enter the invoice date, as printed on the d
 supplier-invoices-err-stale = This invoice has been changed in the meantime: reload the page, then redo your correction.
 supplier-invoices-unvalidate-batch-warning = This invoice is part of payment batch no. { $batch }, confirmed on { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = This invoice is part of confirmed payment batch no. { $batch }.
-supplier-invoices-unvalidate-batch-warning-action = If the bank executed that order, the invoice may already have been paid: check the bank statement before changing its amount.
+supplier-invoices-unvalidate-batch-warning-action = If the bank executed the payment of this invoice, it may already have been paid: check the bank statement before changing its amount.
 supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = The later fiscal year “{ $name }” is closed (the nearest): to return this invoice to draft, an administrator must reopen the later closed fiscal years, starting with the most recent.
 supplier-invoices-err-invoice-date-plain = Enter the invoice date.
 # Story 30-2b (#685) — the invoice is created next to the document (cf. fr-CH).
@@ -3694,6 +3694,8 @@ payment-batches-mark-unknown = download unknown
 payment-batches-download-warning-title = Download the file again?
 payment-batches-download-warning = This file was already downloaded on { $date }. It is the same file, with the same payment order: if it has already been sent to your bank, do not submit it a second time. Download anyway?
 payment-batches-download-warning-unknown = Kesh does not know whether this file was already downloaded. If it has already been sent to your bank, do not submit it a second time. Download anyway?
+payment-batches-download-warning-confirmed-title = Download the file of a confirmed batch?
+payment-batches-download-warning-confirmed = This batch is confirmed: its payments are posted. Do not submit this file to your bank. Download anyway?
 payment-batches-download-warning-continue = Download anyway
 payment-batches-release = Release
 payment-batches-release-title = Release this invoice from the batch?

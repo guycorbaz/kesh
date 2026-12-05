@@ -1452,8 +1452,10 @@ const ATTENDU = {
 	// **4266**, relevé par la garde (« expected 4266 to be 4265 », `logs/r1-front-unit.log`).
 	// Revue de code P2 (MEDIUM-1) : la mise en garde et la case de la libération selon l'état du
 	// fichier — **4269**, relevé par la garde (« expected 4269 to be 4266 », vitest ciblé du
-	// 2026-12-05).
-	sitesTotal: 4269,
+	// 2026-12-05). Revue de code P3 (LOW-5) : le titre et le texte de l'avertissement au premier
+	// téléchargement d'un lot confirmé — **4271**, relevé par la garde (« expected 4271 to be
+	// 4269 », `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`).
+	sitesTotal: 4271,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

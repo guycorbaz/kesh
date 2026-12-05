@@ -1497,7 +1497,7 @@ pub fn serialize_payment_batches_csv<W: Write>(
         "updated_at",
         // Story 89-1 (#1873) — en fin d'en-tête. Ni `pain001_download_tracked`
         // (état technique que la restauration réécrit), ni `pain001_xml` (le
-        // fichier, déjà remis, multiligne).
+        // fichier, déjà téléchargé, multiligne).
         "pain001_first_downloaded_at",
         "cancel_declaration",
     ])

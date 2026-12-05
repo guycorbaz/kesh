@@ -308,8 +308,11 @@ const PREFIXES = [
  * Revue de code P2 (MEDIUM-1) : **522 → 525**, relevé par la garde (`expected 525 to be 522`,
  * vitest ciblé du 2026-12-05) — `payment-batches-release-warning-unknown`,
  * `payment-batches-release-warning-not-downloaded`, `payment-batches-release-attestation-not-downloaded`.
+ * Revue de code P3 (LOW-5) : **525 → 527**, relevé par la garde (`expected 527 to be 525`,
+ * `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`) — `payment-batches-download-warning-confirmed`,
+ * `payment-batches-download-warning-confirmed-title`.
  */
-const CLES_RELEVEES = 525;
+const CLES_RELEVEES = 527;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */

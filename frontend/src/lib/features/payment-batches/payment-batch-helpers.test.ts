@@ -8,6 +8,7 @@ vi.mock('$lib/shared/utils/api-client', () => ({ apiClient: { get: (u: string) =
 import { loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
 import {
 	canReleaseItem,
+	downloadWarningKind,
 	failedItemLabel,
 	formatBatchTotal,
 	needsDownloadWarning,
@@ -144,9 +145,55 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 	});
 
 	it('needsDownloadWarning : dès le second téléchargement, et pour un lot inconnu', () => {
-		expect(needsDownloadWarning({ pain001FileState: 'not_downloaded' })).toBe(false);
-		expect(needsDownloadWarning({ pain001FileState: 'downloaded' })).toBe(true);
-		expect(needsDownloadWarning({ pain001FileState: 'unknown' })).toBe(true);
+		expect(needsDownloadWarning({ status: 'generated', pain001FileState: 'not_downloaded' })).toBe(
+			false,
+		);
+		expect(needsDownloadWarning({ status: 'generated', pain001FileState: 'downloaded' })).toBe(
+			true,
+		);
+		expect(needsDownloadWarning({ status: 'generated', pain001FileState: 'unknown' })).toBe(true);
+	});
+
+	// Revue de code P3, LOW-5 (Guy, 2026-12-05) — au premier téléchargement d'un lot confirmé,
+	// un avertissement propre : ses paiements sont comptabilisés, le fichier ne se dépose pas.
+	it('downloadWarningKind : premier téléchargement d’un lot confirmé → `confirmed`', () => {
+		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'not_downloaded' })).toBe(
+			'confirmed',
+		);
+		expect(needsDownloadWarning({ status: 'confirmed', pain001FileState: 'not_downloaded' })).toBe(
+			true,
+		);
+		// Déjà téléchargé ou inconnu : l'avertissement de ces états, qui nomme la date ou l'inconnu.
+		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'downloaded' })).toBe(
+			'downloaded',
+		);
+		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'unknown' })).toBe(
+			'unknown',
+		);
+		expect(downloadWarningKind({ status: 'generated', pain001FileState: 'not_downloaded' })).toBe(
+			null,
+		);
+	});
+
+	it('le texte du lot confirmé est aux quatre catalogues, et le français dit la règle (LOW-5)', () => {
+		const valeur = (loc: string, cle: string) =>
+			readFileSync(join('../crates/kesh-i18n/locales', loc, 'messages.ftl'), 'utf-8')
+				.split('\n')
+				.find((l) => l.startsWith(`${cle} = `))
+				?.slice(cle.length + 3);
+		expect(valeur('fr-CH', 'payment-batches-download-warning-confirmed')).toBe(
+			'Ce lot est confirmé : ses paiements sont comptabilisés. Ne déposez pas ce fichier à votre banque. Télécharger quand même ?',
+		);
+		for (const loc of ['de-CH', 'it-CH', 'en-CH']) {
+			for (const cle of [
+				'payment-batches-download-warning-confirmed',
+				'payment-batches-download-warning-confirmed-title',
+			]) {
+				const v = valeur(loc, cle);
+				expect(v, `${loc} ${cle}`).toBeDefined();
+				expect(v, `${loc} ${cle} traduit`).not.toBe(valeur('fr-CH', cle));
+			}
+		}
 	});
 
 	it('ordinaryCancelAllowed : seulement un lot créé jamais téléchargé', () => {

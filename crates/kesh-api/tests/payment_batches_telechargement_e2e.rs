@@ -8,7 +8,7 @@
 //! - un lot téléchargé ne s'annule plus par le geste ordinaire (`409
 //!   PAYMENT_BATCH_FILE_DOWNLOADED`) ;
 //! - une facture **retenue** par un lot (téléchargé, confirmé, ou annulé alors
-//!   que son fichier avait été remis ou que son état est inconnu) n'entre dans
+//!   que son fichier avait été téléchargé ou que son état est inconnu) n'entre dans
 //!   aucun autre lot sans une **libération**, réservée à l'Administrateur en
 //!   session ;
 //! - l'annulation par un administrateur (`cancel-declared`) et ses deux motifs.
@@ -445,7 +445,7 @@ async fn deux_telechargements_rendent_les_memes_octets(pool: MySqlPool) {
     let second = second.bytes().await.unwrap();
     assert_eq!(
         premier, second,
-        "le second téléchargement rend le fichier remis la première fois"
+        "le second téléchargement rend le fichier téléchargé la première fois"
     );
 }
 
@@ -1111,7 +1111,7 @@ async fn un_lot_jamais_telecharge_s_annule_comme_avant(pool: MySqlPool) {
     );
 }
 
-/// AC 11 — course annulation / téléchargement : jamais « annulé et fichier remis ».
+/// AC 11 — course annulation / téléchargement : jamais « annulé et fichier téléchargé ».
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_course_annulation_telechargement_ne_remet_jamais_un_fichier_annule(pool: MySqlPool) {
     let m = montage(&pool).await;
@@ -1326,25 +1326,54 @@ async fn held_by_confirmed_batch_id_suit_la_ligne(pool: MySqlPool) {
 
 /// AC 12 — D4 : la règle de restauration rend « inconnu » un lot `generated` jamais
 /// téléchargé, sans toucher son `updated_at` ; un lot marqué garde sa date et son fichier.
+/// Revue de code P3 (MEDIUM-1, mutation M28) : un lot **confirmé** jamais téléchargé
+/// devient aussi « inconnu » ; un lot confirmé téléchargé et un lot annulé jamais
+/// téléchargé restent tracés.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_regle_de_restauration_rend_inconnu_un_lot_jamais_telecharge(pool: MySqlPool) {
     let m = montage(&pool).await;
     let a = lot(&m, &[m.f1]).await;
     let b = lot(&m, &[m.f2]).await;
     assert_eq!(telecharger(&m, &m.compta, b).await.status(), 200);
+    let f3 = open_invoice(&pool, &m.seeded, m.supplier, "FF-3").await;
+    let f4 = open_invoice(&pool, &m.seeded, m.supplier, "FF-4").await;
+    let f5 = open_invoice(&pool, &m.seeded, m.supplier, "FF-5").await;
+    let c = lot(&m, &[f3]).await;
+    confirmer(&m, c).await;
+    let d = lot(&m, &[f4]).await;
+    assert_eq!(telecharger(&m, &m.compta, d).await.status(), 200);
+    confirmer(&m, d).await;
+    let e = lot(&m, &[f5]).await;
+    assert_eq!(annuler(&m, &m.compta, e).await.0, 200);
     sqlx::query("UPDATE payment_batches SET updated_at = '2026-01-01 00:00:00.000'")
         .execute(&pool)
         .await
         .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    let n =
-        kesh_db::repositories::payment_batches::mark_restored_generated_batches_unknown(&mut tx)
-            .await
-            .unwrap();
+    let n = kesh_db::repositories::payment_batches::mark_restored_generated_or_confirmed_batches_unknown(
+        &mut tx,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(n, 1);
+    assert_eq!(n, 2, "le lot créé A et le lot confirmé C");
     let (_, _, tracked, _, _) = etat_lot(&pool, a).await;
     assert!(!tracked, "jamais téléchargé selon la sauvegarde : inconnu");
+    let (statut_c, date_c, tracked_c, _, _) = etat_lot(&pool, c).await;
+    assert_eq!(statut_c, "confirmed");
+    assert!(
+        !tracked_c && date_c.is_none(),
+        "⛔ MEDIUM-1 : lot confirmé jamais téléchargé selon la sauvegarde → inconnu"
+    );
+    assert_eq!(fiche_lot(&m, c).await["pain001FileState"], "unknown");
+    let (_, date_d, tracked_d, xml_d, _) = etat_lot(&pool, d).await;
+    assert!(
+        tracked_d && date_d.is_some() && xml_d.is_some(),
+        "lot confirmé téléchargé : gardé"
+    );
+    let (statut_e, _, tracked_e, _, _) = etat_lot(&pool, e).await;
+    assert_eq!(statut_e, "cancelled");
+    assert!(tracked_e, "un lot annulé n'est pas touché");
     let (_, date, tracked_b, xml, _) = etat_lot(&pool, b).await;
     assert!(
         tracked_b && date.is_some() && xml.is_some(),
@@ -1781,7 +1810,8 @@ async fn empreinte_lot(pool: &MySqlPool, batch: i64) -> (Option<String>, Option<
 /// `updated_at` inchangé) et refuse l'annulation ordinaire ; le lot B, téléchargé, garde
 /// sa date et son fichier **octet pour octet**, et se retélécharge à l'identique ; les
 /// CSV des lots sont identiques avant et après. Sans la règle D4 à l'import (M7), A
-/// resterait annulable par le Comptable : #1873 rouvert.
+/// resterait annulable par le Comptable : #1873 rouvert. Revue de code P3 (MEDIUM-1,
+/// M28) : le lot D, **confirmé** jamais téléchargé, devient aussi « inconnu ».
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn l_import_d_une_sauvegarde_rend_inconnu_le_lot_jamais_telecharge(pool: MySqlPool) {
     let mut m = montage(&pool).await;
@@ -1804,8 +1834,13 @@ async fn l_import_d_une_sauvegarde_rend_inconnu_le_lot_jamais_telecharge(pool: M
             .0,
         200
     );
+    // Revue de code P3 (MEDIUM-1) : un lot confirmé jamais téléchargé.
+    let f5 = open_invoice(&pool, &m.seeded, m.supplier, "FF-5").await;
+    let d = lot(&m, &[f5]).await;
+    confirmer(&m, d).await;
     let avant_a = empreinte_lot(&pool, a).await;
     let avant_b = empreinte_lot(&pool, b).await;
+    let avant_d = empreinte_lot(&pool, d).await;
     assert!(avant_b.0.is_some() && avant_b.1.is_some());
     let csv_avant = csv_des_lots(&m, &m.admin).await;
 
@@ -1828,6 +1863,19 @@ async fn l_import_d_une_sauvegarde_rend_inconnu_le_lot_jamais_telecharge(pool: M
     assert_eq!(s, 409, "{corps}");
     assert_eq!(corps["error"]["code"], "PAYMENT_BATCH_FILE_DOWNLOADED");
     assert_eq!(corps["error"]["details"]["fileState"], "unknown");
+
+    let (statut_d, _, tracked_d, _, _) = etat_lot(&pool, d).await;
+    assert_eq!(statut_d, "confirmed");
+    assert!(
+        !tracked_d,
+        "⛔ D4 étendue (P3 MEDIUM-1) : lot confirmé jamais téléchargé selon la sauvegarde → inconnu"
+    );
+    assert_eq!(
+        empreinte_lot(&pool, d).await,
+        avant_d,
+        "updated_at inchangé"
+    );
+    assert_eq!(fiche_lot(&m, d).await["pain001FileState"], "unknown");
 
     assert_eq!(
         empreinte_lot(&pool, b).await,

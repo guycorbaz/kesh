@@ -820,10 +820,11 @@ Menu \textbf{Administration → Restaurer / Importer} (\keshpath{/admin/restore}
 \end{itemize}
 
 \paragraph{Les lots de paiement et la restauration.} Après l'import, tout lot de paiement
-«~Créé~» que la sauvegarde dit \textbf{jamais téléchargé} devient «~téléchargement inconnu~»~:
-son fichier a pu être remis après la sauvegarde. Kesh le traite comme téléchargé~: il ne
-s'annule plus par le geste ordinaire, et ses factures restent retenues jusqu'à leur libération
-par un administrateur (manuel utilisateur, \emph{Paiements par fichier pain.001}). Cette règle
+«~Créé~» ou «~Confirmé~» que la sauvegarde dit \textbf{jamais téléchargé} devient
+«~téléchargement inconnu~»~: son fichier a pu être téléchargé après la sauvegarde. Kesh le
+traite comme téléchargé~: un lot «~Créé~» ne s'annule plus par le geste ordinaire, la
+libération d'une facture demande la case de vérification dans l'e-banking, et les factures
+restent retenues jusqu'à leur libération par un administrateur (manuel utilisateur, \emph{Paiements par fichier pain.001}). Cette règle
 n'écrit pas l'horodatage des lots~: le test de restauration ci-dessus reste valable. Deux cas
 échappent à Kesh~: une restauration de la base \textbf{hors de Kesh} (\keshcommand{mariadb-dump}
 rejoué à la main), qui ne passe pas par cette règle, et la restauration d'une sauvegarde prise

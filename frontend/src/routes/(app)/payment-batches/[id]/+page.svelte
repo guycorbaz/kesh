@@ -28,6 +28,7 @@
 	} from '$lib/features/payment-batches/payment-batches.api';
 	import {
 		canReleaseItem,
+		downloadWarningKind,
 		formatBatchTotal,
 		needsDownloadWarning,
 		ordinaryCancelAllowed,
@@ -186,8 +187,25 @@
 				);
 	}
 
+	/** Revue de code P3 (LOW-5) — premier téléchargement d'un lot confirmé : avertissement propre. */
+	let downloadWarningConfirmed = $derived(batch !== null && downloadWarningKind(batch) === 'confirmed');
+
+	let downloadWarningTitle = $derived(
+		downloadWarningConfirmed
+			? i18nMsg(
+					'payment-batches-download-warning-confirmed-title',
+					'Télécharger le fichier d’un lot confirmé ?',
+				)
+			: i18nMsg('payment-batches-download-warning-title', 'Télécharger de nouveau le fichier ?'),
+	);
+
 	let downloadWarningText = $derived(
-		batch?.pain001DownloadedAt
+		downloadWarningConfirmed
+			? i18nMsg(
+					'payment-batches-download-warning-confirmed',
+					'Ce lot est confirmé : ses paiements sont comptabilisés. Ne déposez pas ce fichier à votre banque. Télécharger quand même ?',
+				)
+			: batch?.pain001DownloadedAt
 			? i18nMsg(
 					'payment-batches-download-warning',
 					'Ce fichier a déjà été téléchargé le { $date }. C’est le même fichier, avec le même ordre de paiement : s’il a déjà été transmis à votre banque, ne le déposez pas une seconde fois. Télécharger quand même ?',
@@ -451,7 +469,7 @@
 	<AttestationDialog
 		open={downloadWarningOpen}
 		testid="payment-batch-download-warning"
-		title={i18nMsg('payment-batches-download-warning-title', 'Télécharger de nouveau le fichier ?')}
+		title={downloadWarningTitle}
 		paragraphs={[downloadWarningText]}
 		confirmLabel={i18nMsg('payment-batches-download-warning-continue', 'Télécharger quand même')}
 		onConfirm={() => void download()}

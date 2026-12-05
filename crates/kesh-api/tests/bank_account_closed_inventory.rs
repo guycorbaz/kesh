@@ -350,9 +350,9 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
     ),
     (
         "kesh-db/src/repositories/payment_batches.rs",
-        "mark_restored_generated_batches_unknown",
+        "mark_restored_generated_or_confirmed_batches_unknown",
         Statut::SortieAutorisee(
-            "Story 89-1 (D4) — règle de la restauration d'un .keshbackup : rend « inconnu » un lot generated jamais téléchargé ; état sûr, aucun mouvement du compte",
+            "Story 89-1 (D4, revue P3 MEDIUM-1) — règle de la restauration d'un .keshbackup : rend « inconnu » un lot generated ou confirmed jamais téléchargé ; état sûr, aucun mouvement du compte",
         ),
     ),
     // --- kesh-db : imports bancaires ------------------------------------
@@ -675,7 +675,7 @@ fn every_bank_account_writer_is_classified() {
     // Story 89-1 : 45 → 49 — l'`UPDATE payment_batches` de `cancel_batch` passe à
     // `cancel_generated_in_tx` (même compte), et quatre écrivains neufs :
     // `release_items` et `release_one_in_tx` (`UPDATE payment_batch_items`),
-    // `download_pain001` et `mark_restored_generated_batches_unknown`
+    // `download_pain001` et `mark_restored_generated_or_confirmed_batches_unknown`
     // (`UPDATE payment_batches`).
     assert_eq!(sites.len(), 49, "sites vus :\n{}", detail.join("\n"));
 }

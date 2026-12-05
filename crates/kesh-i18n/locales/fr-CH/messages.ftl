@@ -3342,7 +3342,7 @@ supplier-invoices-cancel-blocked-in-payment-batch = Cette facture figure dans un
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Annuler le règlement
 supplier-invoices-settlement-cancel-confirm = Annuler ce règlement ? Une écriture inverse, datée du paiement, sera passée au grand livre dans son exercice, et la facture redeviendra validée, à payer. Les soldes de la période du paiement changent, la TVA non : un paiement n'en porte pas. Si cette période est verrouillée, l'annulation sera refusée : un administrateur doit d'abord faire reculer le verrou.
-supplier-invoices-settlement-cancel-batch-warning = Cette facture est retenue par le lot de paiement n° { $batch } ; elle ne pourra entrer dans un nouveau lot qu’après sa libération par un administrateur. Si la banque a exécuté cet ordre, la facture a déjà été payée : n’annulez pas son règlement.
+supplier-invoices-settlement-cancel-batch-warning = Cette facture est retenue par le lot de paiement n° { $batch } ; elle ne pourra entrer dans un nouveau lot qu’après sa libération par un administrateur. Si la banque a exécuté le paiement de cette facture, elle a déjà été payée : n’annulez pas son règlement.
 supplier-invoices-settlement-cancel-batch-attestation = J’ai vérifié dans mon e-banking qu’aucun virement de cette facture n’a été exécuté.
 supplier-invoices-settlement-cancelled = Règlement annulé : l'écriture inverse a été passée et la facture est de nouveau validée, à payer.
 supplier-invoices-settlement-entry-link = Voir l'écriture de règlement
@@ -3483,7 +3483,7 @@ supplier-invoices-err-stale = Cette facture a été modifiée entre-temps : rech
 # date, la phrase sans date ; la consigne, aux seuls rôles qui dévalident.
 supplier-invoices-unvalidate-batch-warning = Cette facture figure dans le lot de paiement n° { $batch }, confirmé le { $date }.
 supplier-invoices-unvalidate-batch-warning-undated = Cette facture figure dans le lot de paiement confirmé n° { $batch }.
-supplier-invoices-unvalidate-batch-warning-action = Si la banque a exécuté cet ordre, la facture a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.
+supplier-invoices-unvalidate-batch-warning-action = Si la banque a exécuté le paiement de cette facture, elle a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.
 supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named = L’exercice postérieur « { $name } » est clôturé (le plus proche) : pour pouvoir repasser cette facture en brouillon, un administrateur doit rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.
 supplier-invoices-err-invoice-date-plain = Saisissez la date de la facture.
 # Story 30-2b (#685) — la facture se crée à côté du document (page `/supplier-invoices/new`,
@@ -3766,6 +3766,8 @@ payment-batches-mark-unknown = téléchargement inconnu
 payment-batches-download-warning-title = Télécharger de nouveau le fichier ?
 payment-batches-download-warning = Ce fichier a déjà été téléchargé le { $date }. C’est le même fichier, avec le même ordre de paiement : s’il a déjà été transmis à votre banque, ne le déposez pas une seconde fois. Télécharger quand même ?
 payment-batches-download-warning-unknown = Kesh ne sait pas si ce fichier a déjà été téléchargé. S’il a déjà été transmis à votre banque, ne le déposez pas une seconde fois. Télécharger quand même ?
+payment-batches-download-warning-confirmed-title = Télécharger le fichier d’un lot confirmé ?
+payment-batches-download-warning-confirmed = Ce lot est confirmé : ses paiements sont comptabilisés. Ne déposez pas ce fichier à votre banque. Télécharger quand même ?
 payment-batches-download-warning-continue = Télécharger quand même
 payment-batches-release = Libérer
 payment-batches-release-title = Libérer cette facture du lot ?

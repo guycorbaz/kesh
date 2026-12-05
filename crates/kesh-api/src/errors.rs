@@ -5375,7 +5375,7 @@ impl IntoResponse for AppError {
                 }
                 // Story 89-1 (#1873, #1913) — les refus des lots téléchargés,
                 // tous en **409** : la requête est valide, c'est l'état du lot
-                // (fichier remis, ligne libérée, lot annulé) qui la refuse.
+                // (fichier téléchargé, ligne libérée, lot annulé) qui la refuse.
                 DbError::PaymentBatchFileDownloaded {
                     payment_batch_id,
                     downloaded_at,

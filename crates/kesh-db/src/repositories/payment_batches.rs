@@ -19,7 +19,7 @@
 //!   Refusé pour un lot annulé, puis pour un lot dont une ligne est libérée.
 //! - Une ligne **retient** sa facture ([`HOLDING_BATCH_LINE_SQL`]) tant qu'elle
 //!   n'est pas libérée et que son lot est `generated`, `confirmed`, ou
-//!   `cancelled` avec un fichier remis ou un état inconnu. Une facture retenue
+//!   `cancelled` avec un fichier téléchargé ou un état inconnu. Une facture retenue
 //!   n'entre dans aucun autre lot.
 //! - [`release_items`] : la libération d'une ligne (`One`) ou l'annulation
 //!   d'un lot téléchargé par un administrateur (`AllForCancel`, deux motifs).
@@ -97,7 +97,7 @@ pub const OPEN_BATCH_LINE_SQL: &str = "FROM payment_batch_items pbi \
 
 /// « Une ligne qui **retient** sa facture » — Story 89-1 (M-3) : non libérée,
 /// et son lot est `generated`, `confirmed`, ou `cancelled` alors que son
-/// fichier a été remis ou que son état est inconnu (lot annulé par le motif
+/// fichier a été téléchargé ou que son état est inconnu (lot annulé par le motif
 /// `debit_on_statement`, lot annulé avant la migration). Même forme que
 /// [`OPEN_BATCH_LINE_SQL`].
 ///
@@ -116,7 +116,7 @@ pub const HOLDING_BATCH_LINE_SQL: &str = "FROM payment_batch_items pbi \
 /// L'état du fichier d'un lot (Story 89-1, M-8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pain001FileState {
-    /// Le fichier a été remis au moins une fois.
+    /// Le fichier a été téléchargé au moins une fois.
     Downloaded,
     /// Lot tracé, jamais téléchargé : l'annulation ordinaire reste permise.
     NotDownloaded,
@@ -150,19 +150,22 @@ pub fn file_state(batch: &PaymentBatch) -> Pain001FileState {
     }
 }
 
-/// Après la restauration d'un `.keshbackup` — Story 89-1 (#1873, D4, M-6) :
-/// tout lot `generated` que la sauvegarde dit **jamais téléchargé** devient
-/// « inconnu » (`pain001_download_tracked = FALSE`), traité comme téléchargé :
-/// il l'a peut-être été depuis la sauvegarde. `updated_at = updated_at` garde
-/// l'horodatage (le test de restauration du manuel d'administration n'admet de
-/// différence que dans `audit_log.csv`). Règle de l'import, dans sa
-/// transaction ; non un backfill de migration (registre P7 non concerné).
-pub async fn mark_restored_generated_batches_unknown(
+/// Après la restauration d'un `.keshbackup` — Story 89-1 (#1873, D4, M-6 ;
+/// revue de code P3, MEDIUM-1) : tout lot `generated` **ou `confirmed`** que
+/// la sauvegarde dit **jamais téléchargé** devient « inconnu »
+/// (`pain001_download_tracked = FALSE`), traité comme téléchargé : il l'a
+/// peut-être été depuis la sauvegarde. Un lot confirmé inconnu porte la mise
+/// en garde « inconnu » et la case de vérification dans l'e-banking.
+/// `updated_at = updated_at` garde l'horodatage (le test de restauration du
+/// manuel d'administration n'admet de différence que dans `audit_log.csv`).
+/// Règle de l'import, dans sa transaction ; non un backfill de migration
+/// (registre P7 non concerné).
+pub async fn mark_restored_generated_or_confirmed_batches_unknown(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
 ) -> Result<u64, DbError> {
     Ok(sqlx::query(
         "UPDATE payment_batches SET pain001_download_tracked = FALSE, updated_at = updated_at \
-         WHERE status = 'generated' AND pain001_first_downloaded_at IS NULL",
+         WHERE status IN ('generated', 'confirmed') AND pain001_first_downloaded_at IS NULL",
     )
     .execute(&mut **tx)
     .await
@@ -617,7 +620,7 @@ async fn validate_invoice_for_batch(
     }
 
     // Story 89-1 (#1873, #1913, M-3) — retenue par un autre lot (confirmé, ou
-    // annulé alors que son fichier avait été remis ou que son état est
+    // annulé alors que son fichier avait été téléchargé ou que son état est
     // inconnu) ? Le lot `generated` vient d'être écarté : la ligne trouvée est
     // d'un lot `confirmed` ou `cancelled`. Le plus récent est nommé ; la
     // libération se répète lot par lot. `releasable` : faux pour un lot annulé
@@ -1047,7 +1050,11 @@ pub async fn cancel_batch(
 /// ⚠️ **Interblocage possible, rejoué** (revue de code P2, LOW-2) : `unvalidate`
 /// et le paiement d'une facture prennent l'ordre inverse — la facture
 /// (`FOR UPDATE`), puis la ligne du lot en `LOCK IN SHARE MODE` par
-/// `OPEN_BATCH_LINE_SQL`, qui joint `payment_batches`. Le verrou partagé attend
+/// `OPEN_BATCH_LINE_SQL`, qui joint `payment_batches` — pour `unvalidate`,
+/// le `SELECT pb.id {OPEN_BATCH_LINE_SQL} … LOCK IN SHARE MODE` de
+/// `supplier_invoices::unvalidate_in_tx_with_policy` (`supplier_invoices.rs:1702-1703`) ;
+/// pour le paiement, le même `SELECT` de
+/// `supplier_invoices::lock_for_bank_settlement_in_tx`. Le verrou partagé attend
 /// le verrou exclusif du lot tenu ici, qui attend la facture : un cycle, le même
 /// que celui de [`confirm_batch`] (« cycle connu »), et ce, que la libération
 /// réussisse ou soit refusée. InnoDB tue l'une des deux transactions ; les routes

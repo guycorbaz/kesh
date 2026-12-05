@@ -668,22 +668,24 @@ fichier, compte aussi.
 
 \begin{itemize}
     \item \textbf{Le fichier est figé au premier téléchargement.} Kesh le garde tel qu'il l'a
-    remis. Un nouveau téléchargement rend \textbf{exactement le même fichier}, avec le même ordre
+    produit. Un nouveau téléchargement rend \textbf{exactement le même fichier}, avec le même ordre
     de paiement, même si le nom d'un fournisseur, un IBAN ou le nom de la société ont changé
     depuis. Le fichier d'un lot créé avant la mise à jour se fige au premier téléchargement qui
     la suit.
     \item \textbf{Avertissement.} À partir du second téléchargement, la fiche du lot demande
     confirmation~: «~Ce fichier a déjà été téléchargé le \dots{} C'est le même fichier, avec le
     même ordre de paiement~: s'il a déjà été transmis à votre banque, ne le déposez pas une
-    seconde fois.~»
+    seconde fois.~» Pour un lot \textbf{confirmé}, la confirmation est demandée dès le
+    \textbf{premier} téléchargement~: «~Ce lot est confirmé~: ses paiements sont comptabilisés.
+    Ne déposez pas ce fichier à votre banque.~»
     \item \textbf{Journal.} \textbf{Chaque} téléchargement s'inscrit au journal d'audit, au nom
     de l'utilisateur ou de la clé qui l'a fait. Kesh ne borne pas leur nombre~: un utilisateur en
     consultation ou une clé en lecture peut y ajouter autant de lignes qu'il fait de requêtes.
     \item \textbf{État du fichier.} La fiche du lot dit sous son statut «~Fichier téléchargé le
     \dots{} Kesh ne sait pas s'il a été transmis à votre banque~», et la liste marque
-    «~fichier téléchargé~». Un lot créé avant la mise à jour, et tout lot «~Créé~» après la
-    restauration d'une sauvegarde, est «~téléchargement inconnu~»~: Kesh le traite comme
-    téléchargé.
+    «~fichier téléchargé~». Un lot créé avant la mise à jour, et tout lot «~Créé~» ou
+    «~Confirmé~» que la sauvegarde restaurée dit jamais téléchargé, est «~téléchargement
+    inconnu~»~: Kesh le traite comme téléchargé.
     \item \textbf{Fichier qui ne se télécharge plus.} Le fichier d'un lot \textbf{annulé} ne se
     télécharge plus. Celui d'un lot dont \textbf{une facture a été libérée} non plus, confirmé
     ou non. Si le lot avait été téléchargé, le fichier gardé contient encore la facture libérée,
@@ -724,7 +726,9 @@ a été transmis à la banque~:
     ce lot a été transmis à la banque, avec la même conséquence, la même date et la même case~;
     \item \textbf{lot confirmé jamais téléchargé}~: aucun fichier n'existe, et aucun ordre de
     paiement de cette facture n'a pu partir de Kesh~; le dialogue le dit, sans date d'exécution.
-    La case dit~: «~Je confirme vouloir libérer cette facture du lot.~»
+    La case dit~: «~Je confirme vouloir libérer cette facture du lot.~» Après la restauration
+    d'une sauvegarde, un tel lot devient «~téléchargement inconnu~» (son fichier a pu être
+    téléchargé depuis la sauvegarde)~: il prend le dialogue précédent et sa case.
 \end{itemize}
 Effet~: la facture sort du lot et peut entrer dans
 un autre~; la confirmation du lot ne la règle plus~; le fichier ne change pas, mais \textbf{ne se
@@ -770,7 +774,8 @@ au journal.
 \textbf{Qui fait quoi.}
 \begin{itemize}
     \item \textbf{Consultation}~: voit les lots~; télécharge leur fichier (le premier
-    téléchargement fige le fichier~; les suivants passent par l'avertissement~; chaque
+    téléchargement fige le fichier~; les suivants passent par l'avertissement, dès le premier
+    pour un lot confirmé~; chaque
     téléchargement est inscrit au journal), sauf celui d'un lot annulé ou dont une facture a été
     libérée. Ne crée, ne confirme, n'annule ni ne libère rien.
     \item \textbf{Comptable}~: crée un lot, télécharge, confirme (seules les factures non
@@ -835,14 +840,15 @@ découvert après la confirmation (un rejet connu avant se traite en libérant l
 confirmant le lot). Le lot, lui, n'est pas modifié~: il reste la trace du lot confirmé. La
 facture redevient \emph{validée}, à payer, mais \textbf{reste retenue} par le lot~: elle ne peut
 entrer dans un nouveau lot qu'après sa \textbf{libération par un administrateur}, qui vérifie
-d'abord l'e-banking (\S\ref{sec:lot-telecharge}). Ce sont deux gestes séparés~: l'annulation du
+d'abord l'e-banking si le fichier du lot a été téléchargé ou si son état est inconnu
+(\S\ref{sec:lot-telecharge}). Ce sont deux gestes séparés~: l'annulation du
 règlement ne libère rien. Si le compte bancaire du lot a été \textbf{clos} depuis, l'annulation est
 refusée tant qu'il n'est pas rouvert (\S\ref{sec:clore-compte-bancaire}).
 
 Avant d'annuler, Kesh affiche une \textbf{mise en garde}~: «~Cette facture est retenue par le lot
 de paiement n°~\dots{}~; elle ne pourra entrer dans un nouveau lot qu'après sa libération par un
-administrateur. Si la banque a exécuté cet ordre, la facture a déjà été payée~: n'annulez pas son
-règlement.~» Une case est obligatoire~: «~J'ai vérifié dans mon e-banking qu'aucun virement de
+administrateur. Si la banque a exécuté le paiement de cette facture, elle a déjà été payée~:
+n'annulez pas son règlement.~» Une case est obligatoire~: «~J'ai vérifié dans mon e-banking qu'aucun virement de
 cette facture n'a été exécuté.~» Par l'API, l'annulation se fait sans mise en garde~; la facture reste
 retenue de même. L'annulation d'un rapprochement et l'annulation de la facture la laissent
 retenue elles aussi. \textbf{Ne ressaisissez pas la facture} pour la remettre dans un lot~:

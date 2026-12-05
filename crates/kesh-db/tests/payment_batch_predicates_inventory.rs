@@ -7,8 +7,11 @@
 //!   qui retient sa facture ») ;
 //! - `status = 'generated'` sans `pb.` n'apparaît qu'aux sites **de niveau lot**, nommés
 //!   par fonction : la clôture d'un compte bancaire (`close_in_tx`), l'écriture de statut
-//!   de `confirm_batch`, la seule annulation d'un lot (`cancel_generated_in_tx`) et la
-//!   règle de restauration (`mark_restored_generated_batches_unknown`, D4).
+//!   de `confirm_batch` et la seule annulation d'un lot (`cancel_generated_in_tx`). La
+//!   règle de restauration (`mark_restored_generated_or_confirmed_batches_unknown`, D4)
+//!   n'y figure plus depuis la revue de code P3 (MEDIUM-1) : elle porte sur les lots
+//!   `generated` **et** `confirmed` (`status IN ('generated', 'confirmed')`, niveau lot,
+//!   sans `pb.`), littéral que cette garde ne vise pas.
 //!
 //! Toute autre occurrence fait rougir la garde, qui nomme le fichier et la ligne. Les
 //! espaces autour du `=` sont normalisés (`status='generated'` est vu). Sonde positive :
@@ -28,10 +31,6 @@ const SITES_DE_NIVEAU_LOT: &[(&str, &str)] = &[
     (
         "kesh-db/src/repositories/payment_batches.rs",
         "cancel_generated_in_tx",
-    ),
-    (
-        "kesh-db/src/repositories/payment_batches.rs",
-        "mark_restored_generated_batches_unknown",
     ),
 ];
 

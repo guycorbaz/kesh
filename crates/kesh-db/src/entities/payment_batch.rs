@@ -6,7 +6,7 @@
 //! L'appartenance à un lot `generated` verrouille la facture (DC1, non-breaking —
 //! pas de statut ajouté à `supplier_invoices`).
 //!
-//! Story 89-1 (#1873, #1913) — le fichier remis se fige au premier
+//! Story 89-1 (#1873, #1913) — le fichier téléchargé se fige au premier
 //! téléchargement ; une ligne **retient** sa facture tant qu'un administrateur
 //! ne l'a pas libérée (`released_at`). Le fichier gardé (`pain001_xml`) n'est
 //! **pas** dans cette entité : seule la fonction de téléchargement le lit et

@@ -2115,7 +2115,7 @@ async fn confirm_then_release_refuses_the_paid_invoice(pool: MySqlPool) {
 /// verrouille le lot et le passe `cancelled` sans commiter ; le téléchargement
 /// démarre et attend ; la transaction commite. Le téléchargement rend
 /// `PaymentBatchCancelled`, sans fichier gardé, sans date, sans audit : jamais
-/// « annulé et fichier remis ». Sans le `FOR UPDATE` du téléchargement, sa
+/// « annulé et fichier téléchargé ». Sans le `FOR UPDATE` du téléchargement, sa
 /// lecture verrait le lot `generated` et il poserait le fichier sur un lot annulé.
 #[sqlx::test(migrations = "./test-schema")]
 async fn cancel_then_download_never_hands_out_the_file(pool: MySqlPool) {
