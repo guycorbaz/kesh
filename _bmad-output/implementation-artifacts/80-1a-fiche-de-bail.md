@@ -148,8 +148,8 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
   fiches, ou une seule si le bail est unique (l'objet se décrit alors « Appartement 3 pièces et place de parc n° 4 »).
   Le **locataire ne change pas** après la création : un nouveau locataire, c'est une nouvelle fiche (la 80-2a garde
   l'unicité des périodes par fiche ; changer le locataire d'une fiche déjà facturée fausserait l'historique). **Le locataire n'a pas à être marqué client** (`is_client` n'est pas exigé,
-  ni au serveur ni à l'écran), comme pour une facture ; le sélecteur de contact **propose d'abord les clients**,
-  puis les autres contacts actifs.
+  ni au serveur ni à l'écran), comme pour une facture ; le sélecteur liste les contacts actifs par nom ; le locataire
+  n'a pas à être marqué client.
 - **F2 — Les dates.** Entrée obligatoire ; durée **indéterminée** (par défaut) ou **fixe** ; date de fin facultative
   pour une durée indéterminée (on la pose à la résiliation), obligatoire pour une durée fixe ; fin ≥ entrée.
 - **F3 — L'historique daté du loyer** : chaque ligne dit « dès le <date> : loyer X ». Il ne porte que le loyer :
@@ -1089,6 +1089,11 @@ ses tests, sa part d'i18n, le chapitre « Baux et loyers » (ancienne T7), la mu
     (AC-16) ; L4 choix de la clé par `match` sur `hit.holder` (AC-9) ; L5 décompte des clés i18n recomposé (AC-13,
     80-1b : dépendance et AC-2).
   - LOW de texte de la P4 corrigés et vérifiés par grep, sans passe de plus : validation terminée.
+- 2026-12-05 — **Correction de F1 (Opus 5.5), venue de la validation P2 de la 80-1b** : « le sélecteur propose
+  d'abord les clients » devient « le sélecteur liste les contacts actifs par nom ; le locataire n'a pas à être marqué
+  client » (F1 ; AC-14 ne porte que le renvoi au chapitre de la 80-1b, sans cette phrase, rien à y changer). Motif :
+  l'ordre « clients d'abord » était un choix de l'orchestrateur, que Guy n'a pas décidé ; retiré au premier
+  recyclage (variante simple). La fiche reste `ready-for-dev`.
 
 ## Dev Agent Record
 
