@@ -19,9 +19,14 @@ Règle « une issue de comportement par story » (§ *Cadence*). Le plan en pré
 | 89-4-facture-modification-reponse-perdue | #1828 | P2 | `components/invoices` (`InvoiceForm`), `kesh-i18n` |
 | 89-5-comptes-bancaires-relecture-perimee | #1856 | P2 | `features/bank-accounts` (page `bank-accounts`), `kesh-i18n` |
 | 89-7-article-taux-tva-inactif | #1854, #1933 | **P1** | écran des articles (`routes/(app)/products/+page.svelte`), écran *Taux de TVA* (`routes/(app)/settings/vat-rates/+page.svelte`, `resetVatRatesCache` après chaque mutation), `kesh-i18n`, manuel ; aucun code serveur (`kesh-api` : un test seulement) ; le filtre « taux désactivé » est l'issue #1934, hors story |
+| 89-8-champ-compte-mode-degrade | #1938 | **P1** | `features/journal-entries` (`AccountAutocomplete`, `JournalEntryForm`, `VatPurchaseAssistant`, `ConversionAssistant`, pages `journal-entries`), `components/invoices` (`InvoiceForm`), `routes/(app)/products`, `kesh-i18n`, manuel ; aucun code serveur ; reprend le seul mode dégradé de la 91-2 (D3), décision de Guy du 2026-12-06 |
 | 89-6-solde-dette-epic | — | — | dette des stories de l'epic ; plafond à fixer par le Project Lead (proposé : 4 issues) |
 
 La 89-1 part la première (P1). La 89-2 touche le même dépôt (`payment_batches.rs`) : elle se développe **après** la fusion de la 89-1 dans la branche d'epic. Les 89-3, 89-4 et 89-5 sont indépendantes.
+
+## Ajout du 2026-12-06 : 89-8 (#1938, P1)
+
+Décision de Guy du 2026-12-06 : le mode dégradé du champ de compte (la liste des comptes ne se charge pas) passe en **lecture seule**, avec un message et un bouton « Réessayer ». Le nombre tapé y était envoyé comme identifiant interne (`accounts.id`) et non comme numéro du plan : une écriture, une ligne de facture ou un compte de produit pouvait viser un autre compte sans avertissement. Story **89-8** dans la v0.25.0, sur le code de `main`, fiche `_bmad-output/implementation-artifacts/89-8-champ-compte-mode-degrade.md`. Quatre modules de production (trois domaines du frontend et `kesh-i18n`), un P1 de plus à la v0.25.0 : l'epic compte désormais la 89-1, la 89-7, la 89-8 et la solde 89-6, soit quatre stories, sous la borne. **Recoupement** avec la 91-2 (Epic 91, v0.26.0), qui prévoyait déjà ce dessin (D3) : la 89-8 en reprend le seul mode dégradé, les mêmes clés et les mêmes textes ; le second arrivé résout. Fichiers communs avec la 89-7 : `products/+page.svelte` (lignes distinctes) et les catalogues (blocs distincts).
 
 ## Lancement (synchro)
 
