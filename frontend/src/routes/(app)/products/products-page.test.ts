@@ -648,10 +648,17 @@ describe('fiche produit — taux de TVA désactivé (Story 89-7, #1854)', () => 
 
 	// AC3 (H1) — tue M4 : pendant le chargement et après un échec, rien n'est dérivé.
 	it('AC3 : pendant le chargement puis en échec des taux → aucun avis, valeur enregistrée gardée', async () => {
-		getVatRatesMock.mockReturnValue(new Promise(() => {}));
+		let resoudre!: (v: unknown) => void;
+		getVatRatesMock.mockReturnValue(new Promise((r) => (resoudre = r)));
 		await ouvrirEdition([article(1, '7.70')]);
 		expect(avis()).toBeNull();
 		expect([...select().options].some((o) => o.value === '')).toBe(false);
+		// Valeur enregistrée gardée : si les taux arrivent avec 7.70 actif, c'est 7.70 qui est
+		// sélectionné (et non un remplacement posé pendant le chargement, tel '8.10').
+		resoudre([...ACTIFS, { rate: '7.70', label: 'product-vat-normal' }]);
+		await settle();
+		expect(select().value).toBe('7.70');
+		expect(avis()).toBeNull();
 		cleanup();
 
 		getVatRatesMock.mockRejectedValue(new Error('réseau'));

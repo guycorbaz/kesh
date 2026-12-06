@@ -609,6 +609,11 @@ async fn renaming_with_disabled_vat_rate_is_still_rejected(pool: MySqlPool) {
     );
     let err: serde_json::Value = resp.json().await.unwrap();
     assert_eq!(err["error"]["code"], "VALIDATION_ERROR");
+    // La cause est bien le taux refusé, non un autre champ du corps.
+    assert_eq!(
+        err["error"]["message"],
+        kesh_api::routes::vat::VAT_REJECTED_MSG
+    );
 
     // Rien n'est écrit : l'article garde son nom et son taux.
     let reread: serde_json::Value = app
@@ -623,6 +628,21 @@ async fn renaming_with_disabled_vat_rate_is_still_rejected(pool: MySqlPool) {
         .unwrap();
     assert_eq!(reread["name"], "Article à 2.60");
     assert_eq!(reread["vatRate"], "2.60");
+
+    // Contrôle positif : le même PUT avec un taux actif réussit (le 400 ci-dessus
+    // tient donc bien au taux, non à la forme du corps).
+    let mut ok_body = product_body("Article renommé", None);
+    ok_body["vatRate"] = json!("8.10");
+    ok_body["version"] = created["version"].clone();
+    let resp = app
+        .client
+        .put(app.url(&format!("/api/v1/products/{id}")))
+        .bearer_auth(&token)
+        .json(&ok_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "le même PUT avec un taux actif réussit");
 }
 
 /// Retirer un compte déjà posé (`Some → null`) est un **changement** au sens de

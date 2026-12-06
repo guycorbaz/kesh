@@ -88,7 +88,8 @@ test('taux désactivé : marque dans le Catalogue, champ vide et avis, choix obl
 
 	// Accessibilité du dialogue ouvert, l'avis compris.
 	// `#form-revenue-account` (AccountAutocomplete, `aria-expanded` sur un `<input>`) est exclu :
-	// violation `aria-allowed-attr` antérieure à la 89-7, étrangère à son objet (à tracer en issue).
+	// violation `aria-allowed-attr` antérieure à la 89-7, étrangère à son objet (tracée : #1935,
+	// l'exclusion se retire à sa fermeture).
 	const axe = await new AxeBuilder({ page })
 		.include('[role="dialog"]')
 		.exclude('#form-revenue-account')
