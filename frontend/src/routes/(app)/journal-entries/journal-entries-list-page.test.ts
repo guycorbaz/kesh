@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
 
 // Story 48-10 (V1-9) : l'adresse se règle par test (signet `?amountMin=1.250`) ; l'URL écrite se
 // lit dans les appels de `goto`.
@@ -34,7 +35,11 @@ const fetchEntriesMock = vi.fn();
 vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
 	fetchJournalEntries: (q: unknown) => fetchEntriesMock(q),
 }));
-vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: vi.fn(async () => []) }));
+// Story 89-8 : nommé pour faire échouer puis réussir le chargement des comptes (« Réessayer »).
+const fetchAccountsMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/accounts/accounts.api', () => ({
+	fetchAccounts: (...a: unknown[]) => fetchAccountsMock(...a),
+}));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: vi.fn(async () => ({ defaultVatRecoverableAccountId: null })),
@@ -67,6 +72,8 @@ function entry(id: number, entryDate: string) {
 }
 
 beforeEach(() => {
+	fetchAccountsMock.mockReset();
+	fetchAccountsMock.mockResolvedValue([]);
 	fetchEntriesMock.mockResolvedValue({
 		items: [entry(1, '2026-01-29'), entry(2, '2026-03-02')],
 		total: 2,
@@ -349,5 +356,61 @@ describe('liste du journal — l’icône « Grand livre » du filtre « Compte 
 		await new Promise((r) => setTimeout(r, 10));
 		// Mutation : l'icône rendue sans compte → rouge.
 		expect(queryByTestId('journal-entries-account-filter-ledger')).toBeNull();
+	});
+});
+
+// Story 89-8 (#1938) — « Réessayer » sur la page liste : ne relit QUE les comptes, et rouvre les
+// champs de ligne et ceux de l'assistant TVA.
+describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', () => {
+	const COMPTE = {
+		id: 1,
+		companyId: 1,
+		number: '1000',
+		name: 'Caisse',
+		accountType: 'Asset',
+		parentId: null,
+		active: true,
+		postable: true,
+		version: 1,
+		createdAt: '',
+		updatedAt: '',
+	};
+
+	it('échec : champs en lecture seule ; Réessayer ne relit que les comptes ; un second échec laisse le motif ; un succès rouvre', async () => {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		fetchAccountsMock.mockRejectedValue(new Error('réseau'));
+		const { container, findByText, getAllByTestId, queryAllByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await fireEvent.click(await findByText('Nouvelle écriture'));
+
+		const champs = () =>
+			Array.from(container.querySelectorAll<HTMLInputElement>('input[aria-autocomplete="list"]'));
+		// Ouvre l'assistant TVA : ses deux champs (charge, contrepartie) s'ajoutent aux deux lignes.
+		await fireEvent.click(container.querySelector('[data-testid="vat-purchase-assistant"] > button')!);
+		await waitFor(() => expect(champs().length).toBe(4));
+		for (const c of champs()) expect(c.readOnly).toBe(true);
+		const boutons = getAllByTestId('account-retry');
+		expect(boutons.length).toBe(champs().length);
+		// Un bouton de l'assistant TVA est relayé, comme ceux des lignes.
+		const assistant = container.querySelector('[data-testid="vat-purchase-assistant"]')!;
+		expect(assistant.querySelectorAll('[data-testid="account-retry"]').length).toBe(2);
+
+		const entriesAvant = fetchEntriesMock.mock.calls.length;
+		const projetsAvant = fetchAccountsMock.mock.calls.length;
+		// Second échec : motif conservé, champs toujours en lecture seule.
+		await fireEvent.click(boutons[0]);
+		await waitFor(() => expect(fetchAccountsMock.mock.calls.length).toBe(projetsAvant + 1));
+		await new Promise((r) => setTimeout(r, 0));
+		for (const c of champs()) expect(c.readOnly).toBe(true);
+
+		// Succès depuis l'assistant : tous les champs rouverts, plus aucun bouton.
+		fetchAccountsMock.mockResolvedValue([COMPTE]);
+		await fireEvent.click(assistant.querySelector('[data-testid="account-retry"]')!);
+		await waitFor(() => expect(champs().every((c) => !c.readOnly)).toBe(true));
+		expect(queryAllByTestId('account-retry').length).toBe(0);
+		// Jamais les écritures : `fetchJournalEntries` n'a pas été rappelé par « Réessayer ».
+		expect(fetchEntriesMock.mock.calls.length).toBe(entriesAvant);
+		expect(fetchAccountsMock).toHaveBeenLastCalledWith(false);
+		await authState.logout();
 	});
 });

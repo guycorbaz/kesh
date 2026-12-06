@@ -113,10 +113,9 @@ describe('fiche produit — chargement du plan comptable (Story 16-2b, AC-B2)', 
 		render(Page);
 		await settle();
 
-		// Sans cette notification, l'utilisateur trouve, à la place de
-		// l'autocomplétion, un champ de saisie d'identifiant TECHNIQUE brut,
-		// sans aucune explication — et peut y taper un numéro de compte en
-		// croyant bien faire. *(Passe 1 de revue.)*
+		// Sans cette notification, l'utilisateur trouverait un champ de compte
+		// en lecture seule sans explication. (Story 89-8 : il n'est plus invité à
+		// saisir un identifiant, l'avis dit que l'enregistrement est suspendu.)
 		expect(notifyErrorMock).toHaveBeenCalled();
 	});
 
@@ -724,5 +723,87 @@ describe('fiche produit — taux de TVA désactivé (Story 89-7, #1854)', () => 
 		await settle();
 		expect(document.body.textContent).toContain('Article 2');
 		expect(marques()).toHaveLength(0);
+	});
+});
+
+// Story 89-8 (#1938) — le compte de produit en mode dégradé : lecture seule, « Réessayer »,
+// et refus d'enregistrer tant que la liste des comptes n'est pas chargée (D1-bis, décision de
+// Guy du 2026-12-06).
+describe('fiche produit — liste des comptes en échec (Story 89-8, #1938)', () => {
+	const champCompte = () => document.querySelector<HTMLInputElement>('#form-revenue-account')!;
+	const submitBtn = () => document.querySelector<HTMLButtonElement>('[data-testid="product-form-submit"]')!;
+
+	async function ouvrirCreationRemplie(): Promise<void> {
+		render(Page);
+		await settle();
+		const bouton = [...document.querySelectorAll('button')].find((b) =>
+			/Nouveau produit/.test(b.textContent ?? '')
+		);
+		if (!bouton) throw new Error('bouton « Nouveau produit » introuvable');
+		await fireEvent.click(bouton);
+		await settle();
+		await fireEvent.input(document.querySelector<HTMLInputElement>('#form-name')!, { target: { value: 'Conseil' } });
+		await fireEvent.input(document.querySelector<HTMLInputElement>('#form-price')!, { target: { value: '100' } });
+		await settle();
+	}
+
+	it('AC4b/AC5 : lecture seule, avis sans identifiant, envoi refusé ; Réessayer rouvre et débloque', async () => {
+		createProductMock.mockResolvedValue({ id: 1 });
+		fetchAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		await ouvrirCreationRemplie();
+
+		// L'avis ne parle plus d'identifiant ; le champ est en lecture seule, vide.
+		expect(notifyErrorMock).toHaveBeenCalledTimes(1);
+		expect(String(notifyErrorMock.mock.calls[0][0])).not.toMatch(/identifiant/i);
+		expect(champCompte().readOnly).toBe(true);
+		expect(champCompte().value).toBe('');
+		expect(document.querySelector('[data-testid="account-load-failed"]')).not.toBeNull();
+		// Refus : bouton désactivé, et Entrée (soumission du formulaire) n'envoie rien.
+		expect(submitBtn().disabled).toBe(true);
+		await fireEvent.submit(champCompte().form!);
+		await settle();
+		expect(createProductMock).not.toHaveBeenCalled();
+
+		// Un second échec : le champ reste en lecture seule, pas de second avis.
+		fetchAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		await fireEvent.click(document.querySelector('[data-testid="account-retry"]')!);
+		await settle();
+		expect(champCompte().readOnly).toBe(true);
+		expect(submitBtn().disabled).toBe(true);
+		expect(notifyErrorMock).toHaveBeenCalledTimes(1);
+
+		// Réessayer réussit : champ utilisable, saisie intacte, bouton actif, l'envoi part.
+		await fireEvent.click(document.querySelector('[data-testid="account-retry"]')!);
+		await settle();
+		expect(fetchAccountsMock).toHaveBeenLastCalledWith(true);
+		expect(champCompte().readOnly).toBe(false);
+		expect(document.querySelector('[data-testid="account-load-failed"]')).toBeNull();
+		expect(document.querySelector<HTMLInputElement>('#form-name')!.value).toBe('Conseil');
+		expect(document.querySelector<HTMLInputElement>('#form-price')!.value).toBe('100');
+		expect(submitBtn().disabled).toBe(false);
+		await fireEvent.submit(champCompte().form!);
+		await settle();
+		expect(createProductMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('AC5 : comptes en suspens : bouton désactivé et envoi refusé, sans message ; débloqué à l’arrivée', async () => {
+		createProductMock.mockResolvedValue({ id: 1 });
+		let resoudre: (v: AccountResponse[]) => void = () => {};
+		fetchAccountsMock.mockReturnValueOnce(new Promise<AccountResponse[]>((r) => (resoudre = r)));
+		await ouvrirCreationRemplie();
+		expect(submitBtn().disabled).toBe(true);
+		await fireEvent.submit(champCompte().form!);
+		await settle();
+		expect(createProductMock).not.toHaveBeenCalled();
+		resoudre([SALES, ARCHIVED]);
+		await settle();
+		expect(submitBtn().disabled).toBe(false);
+	});
+
+	it('liste vide mais chargée : aucun blocage', async () => {
+		fetchAccountsMock.mockResolvedValueOnce([]);
+		await ouvrirCreationRemplie();
+		expect(champCompte().readOnly).toBe(false);
+		expect(submitBtn().disabled).toBe(false);
 	});
 });

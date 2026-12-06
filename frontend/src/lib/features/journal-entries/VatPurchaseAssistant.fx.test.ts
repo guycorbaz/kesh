@@ -71,6 +71,7 @@ describe('VatPurchaseAssistant — en devise', () => {
 			props: {
 				accounts: ACCOUNTS,
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				recoverableAccountId: 9,
 				onApply,
 				multiCurrency: true,
@@ -104,6 +105,7 @@ describe('VatPurchaseAssistant — en devise', () => {
 			props: {
 				accounts: ACCOUNTS,
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				recoverableAccountId: 9,
 				onApply: vi.fn(),
 				multiCurrency: true,

@@ -83,6 +83,7 @@ async function mountSaisie() {
 		props: {
 			accounts: [CHF1, CHF2],
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			onSuccess,
 			onCancel
 		}
@@ -335,6 +336,7 @@ async function saisieUsd(cache: ReturnType<typeof cacheDifferee>['cache']) {
 		props: {
 			accounts: [CHF1, USD, GAIN, LOSS],
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			multiCurrency: true,
 			companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 			rateLookup: cache,
@@ -392,6 +394,7 @@ describe('JournalEntryForm — J2a et relevé C', () => {
 			props: {
 				accounts: [CHF1, USD, USD2, GAIN, LOSS],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				multiCurrency: true,
 				companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 				rateLookup: cache,
@@ -435,6 +438,7 @@ describe('JournalEntryForm — J2a et relevé C', () => {
 			props: {
 				accounts: [CHF1, USD, GAIN, LOSS],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				multiCurrency: true,
 				companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 				rateLookup: cache,
@@ -458,6 +462,7 @@ describe('JournalEntryForm — J2a et relevé C', () => {
 			props: {
 				accounts: [CHF1, USD, GAIN, LOSS],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				multiCurrency: true,
 				companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 				rateLookup: cache,
