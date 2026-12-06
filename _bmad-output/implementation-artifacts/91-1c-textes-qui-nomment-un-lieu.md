@@ -11,8 +11,8 @@ Status: backlog
 > **Couplage de release (validation P2 de la 91-1a1).** Les textes doivent être vrais **à la fin de l'Epic 91**, qui part
 > en une seule release, et non entre deux stories de l'epic. **La 91-1a1, la 91-1b et la 91-1c partent ensemble** : la
 > 91-1c ne peut pas sortir de l'epic à la coupure si la 91-1a1 ou la 91-1b y reste, et réciproquement. Le partage des
-> textes avec la 91-1a1 est **clos** par la table du § *Partage clos* ci-dessous (identique dans la 91-1a1) : chaque
-> texte n'a qu'une story.
+> textes avec la 91-1a1 est **clos** par la règle et la commande de relevé du § *Règle de partage* ci-dessous (identiques dans la 91-1a1) : chaque
+> texte n'a qu'une story. **La fiche 91-1b n'existe pas encore** : le fichier d'epic lui impose ce couplage et le menu cible dont les textes dépendent.
 
 *Fiche écrite le 2026-12-06 sur la branche `epic/91-nettoyage-menu-parametres`, par inscription d'une décision de Guy. C'est un **squelette** : le relevé ci-dessous se recompte au T0, la fiche se valide par `bmad-create-story validate` avant son développement. Epic 91. Issue : aucune à ce jour (**défaut de texte, P3** ; à ouvrir avec l'accord de Guy au kickoff de la story, après vérification qu'aucune issue ouverte ou fermée ne la couvre). Release visée : celle de la 91-1b (v0.25.0 si les deux sont closes à la coupure, sinon v0.26.0). **Aucune migration. Aucun changement du contrat de l'API** (seuls des textes de messages changent). **Aucun droit changé.***
 
@@ -34,7 +34,7 @@ afin de ne jamais être envoyé vers une entrée de menu qui n'existe plus.
 
 ## Périmètre
 
-Réécrire en « Paramètres → *onglet* » tout texte **hors de l'écran *Paramètres*** qui cite « Administration →
+Réécrire **tout texte, dans n'importe quel fichier versionné qui n'est pas à la 91-1a1** (règle du § *Règle de partage*), qui nomme un emplacement du menu ou de *Paramètres* : tous les « Administration → … » et tous les « Paramètres → … », au texte cible de la règle (menu cible de la 91-1b). Les points 1 à 9 listent les familles connues ; la **commande de relevé** fait foi. Le périmètre d'origine : tout texte **hors de l'écran *Paramètres*** qui cite « Administration →
 Facturation / Utilisateurs / Modèles d'e-mail », ou un lieu de *Paramètres* devenu onglet ou disparu. Une clé de
 catalogue et son repli (Svelte ou Rust) se réécrivent **ensemble**, dans la même story.
 
@@ -49,13 +49,13 @@ catalogue et son repli (Svelte ou Rust) se réécrivent **ensemble**, dans la m�
    `VatPurchaseAssistant.svelte`, `OnboardingDone.svelte`, `OnboardingFinalizeScreen.svelte`, `premier-exercice.ts`,
    `failed-proposal-label.ts`, `notify.ts`, `routes/(app)/invoices/[id]/+page.svelte`,
    `routes/(app)/settings/opening-balances/+page.svelte`, `routes/onboarding/+page.svelte`. **Aucune exception** : la
-   91-1a1 ne réécrit aucun de ces replis (table du § *Partage clos*).
+   91-1a1 ne réécrit aucun de ces replis (règle du § *Règle de partage*).
 6. **Catalogues** (quatre locales) : les clés de ces messages citant « Administration → Facturation / Utilisateurs /
    Modèles », dont celles qui désignent les comptes TVA (`error-settlement-vat-payable-account-is-receivable`,
-   `vat-purchase-config-required`, `onboarding-done-todo-vat`) ; **la répartition clé par clé avec la 91-1a1 est
-   close** (§ *Partage clos*), par la règle « une clé et son repli, ensemble, dans une seule story » ; elle porte aussi
+   `vat-purchase-config-required`, `onboarding-done-todo-vat`) ; **la répartition avec la 91-1a1 est
+   close** (§ *Règle de partage*), par la règle « une clé et son repli, ensemble, dans une seule story » ; elle porte aussi
    `error-fiscal-year-missing`, `opening-balances-locked-no-fiscal-year` et `onboarding-finalize-remedy-link`.
-7. **`docs/api-external.md`** : 7 lignes portent un chemin (l. 57 « Paramètres → Clés API » est de la 91-1b). **Et deux
+7. **`docs/api-external.md`** : 7 lignes portent un chemin (dont la l. 57, « Paramètres → Clés API » : **91-1c seule**, cible « Administration → Intégrations, onglet Clés API », M-1 de la P3). **Et deux
    documents de l'administrateur (M-3 de la P2)** : `.env.example` l. 160-162 et `crates/kesh-api/README.md` l. 47
    (« Administration → Paramètres, section Session ») deviennent « Paramètres → Utilisateurs » (le délai d'inactivité
    est dans l'onglet *Utilisateurs*).
@@ -65,47 +65,63 @@ catalogue et son repli (Svelte ou Rust) se réécrivent **ensemble**, dans la m�
    se retirent ici (la 91-1a1 n'a fait qu'y ajouter les cinq onglets).
 8. **« Paramètres → Taux de TVA » et « Paramètres → Rappels débiteurs »** (M-1 et Q9 de la 91-1a1 : « ok ») :
    réécrits en **« Paramètres → Facturation, carte *Taux de TVA* » (ou *Rappels débiteurs*)**, le chemin vrai à la fin
-   de l'Epic 91 ; la **97-1** les réécrit ensuite en « Paramètres → TVA » et « Paramètres → Rappels ». Le manuel est à
-   la 91-1a1 (table). Sites connus : `messages.ftl` fr-CH l. 401, 429, 4926, 4957-4959 et leurs replis
+   de l'Epic 91 ; la **97-1** les réécrit ensuite en « Paramètres → TVA » et « Paramètres → Rappels ». Le manuel hors du
+   chapitre *Paramètres* est à la 91-1c (point 9). Sites connus : `messages.ftl` fr-CH l. 401, 429, 4926, 4957-4959 et leurs replis
    (`VatPurchaseAssistant.svelte:270`, `FeeAccountMissingNotice.svelte:41`, `failed-proposal-label.ts:560-584`,
    `errors.rs:7094`) ; le test `SettleInvoiceDialog.test.ts:556` épingle l'un d'eux.
 
-### Relevé des sites (recompté sur ce worktree le 2026-12-06, à recompter au T0)
+9. **Manuel hors du chapitre *Paramètres*** (la 91-1a1 n'écrit que ce chapitre) : les **92 lignes candidates** de la commande du § 11 de la 91-1a1, triées une à une (résolue, laissée à la 97-1 ou sans objet), dont les 37 « Administration → Facturation » (comptes TVA compris : `conformite-legale-suisse.tex:59`, `onboarding.tex:51`, `plan-comptable.tex:259`), les lieux des taux de TVA et des rappels, les « Administration → <entrée que la 91-1b déplace> » et « Paramètres → Clés API » (`securite.tex:69`, `gestion-de-votre-compte.tex:25`), et les légendes de capture qui nomment un lieu ; **PDF compris**, aplatis avant de greper (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) ; la liste des lignes que la 97-1 reprend s'écrit au Dev Agent Record.
 
-Motif commun : `P='Administration → (Facturation|Utilisateurs|Modèles)|Paramètres → (Exercices|Verrou|Session|E-mail|Comptes bancaires)'`.
+### Règle de partage et commande de relevé
 
-| Ensemble | Commande | Résultat du 2026-12-06 |
+Principe : les textes sont vrais **à la fin de l'Epic 91** (une seule release), non entre deux stories. Seuls les textes qui dépendent de l'Epic 97 (rappels, taux de TVA) doivent rester vrais au-delà : ils disent le chemin réel à la fin de l'Epic 91, « Paramètres → Facturation, carte… » ; la 97-1 les réécrit.
+
+**Règle de partage (identique dans la 91-1a1 et la 91-1c ; elle remplace la table énumérée, qui fuyait : validation P3, H-1 et M-1).** Un texte appartient à la story qui possède **le fichier où il est écrit** ; on ne dresse plus la liste des textes, on applique la règle et la commande de relevé ci-dessous.
+
+- **91-1a1** : les clés de catalogue que demandent **ses propres écrans** (`frontend/src/routes/(app)/settings/**` hors `opening-balances/`, `frontend/src/routes/(app)/users/**` et `frontend/src/lib/features/settings/**`), leurs replis, les tests qui épinglent ces textes, et **le seul chapitre du manuel qui décrit *Paramètres*** (`docs/manual/fr/chapitres/utilisateur/parametres.tex`, neuf).
+- **91-1c** : **tout autre texte**, dans n'importe quel fichier versionné, qui nomme un emplacement du menu ou de *Paramètres*. Cela couvre tous les « Administration → … » (Facturation, Utilisateurs, Modèles d'e-mail, Comptes bancaires, Profils bancaires, Sauvegarde, Exercices, Plan comptable…) et tous les « Paramètres → … » : catalogues (clés demandées hors des écrans ci-dessus) et replis, Rust (production et tests), manuel hors du chapitre *Paramètres*, `.env.example`, README, `docs/api-external.md` (dont la l. 57, « Paramètres → Clés API », **à la 91-1c seule**), tests qui épinglent ces textes.
+- Une clé de catalogue et son repli se réécrivent **ensemble**, dans la même story, celle qui possède le fichier du repli ; une clé demandée par un écran de la 91-1a1 est à la 91-1a1.
+- **Texte cible** : le chemin réel **à la fin de l'Epic 91**, d'après le menu cible de la 91-1b (fichier d'epic, § *Menu cible de la 91-1b* ; A6). Forme préférée : le nom de la page sans chemin de menu (« la page Comptes bancaires »), qui survit à la tranche 2 ; à défaut, le chemin ci-dessous.
+
+  | Texte actuel | Texte cible à la fin de l'Epic 91 |
+  |---|---|
+  | Administration → Facturation / Utilisateurs / Modèles d'e-mail | Paramètres → Facturation / Utilisateurs / E-mails |
+  | Administration → Paramètres (, section Session / Comptabilité / Organisation) | Paramètres → Utilisateurs (délai d'inactivité) / Comptabilité / Organisation |
+  | Administration → Comptes bancaires / Profils bancaires / Plan comptable / Exercices comptables / Soldes de départ / Comptes analytiques / Règles d'affectation | Référentiels → *même entrée* (groupe d'attente, A6) ; ou « la page … » |
+  | Administration → Sauvegarde complète / Restaurer-Importer | Administration → Sauvegarde et restauration |
+  | Administration → Serveur MCP / Envois ; Paramètres → Clés API | Administration → Intégrations (onglet Serveur MCP / Envois / Clés API) |
+  | Administration → Export global | Administration → Export des données |
+  | Paramètres → Exercices comptables / Verrou de période | la page Exercices comptables (verrou en tête) |
+  | Paramètres → Comptes bancaires | la page Comptes bancaires |
+  | Paramètres → Taux de TVA / Rappels débiteurs, et les comptes TVA | Paramètres → Facturation, carte *Taux de TVA* / *Rappels débiteurs* (comptes TVA : « Paramètres → Facturation ») ; la **97-1** les réécrit en « Paramètres → TVA » et « Paramètres → Rappels » |
+
+- **Angles morts assumés** (écrits, non codés) : les migrations appliquées, qui ne se touchent pas (P8), dont le commentaire de `20261104000001_installation_settings.sql:3` ; les entrées par version (CHANGELOG, `mise-a-jour-de-kesh.tex`, annexe « Ce qui a changé ») ; `docs/kesh-specifications.txt`, spécification d'origine non réécrite ; les `Settings →` de GitHub (`docs/ci.md:200`, `website/README.md:38`), qui ne sont pas des lieux de Kesh.
+
+**Commande de relevé** (part du symptôme, tout le dépôt versionné ; à relancer au T0 et avant chaque passe, sortie écrite dans le journal) :
+
+```sh
+git grep -InE '(Administration|Amministrazione|Paramètres|Settings|Einstellungen|Impostazioni) *(→|->|>|\$\\rightarrow\$) |(Administration|Amministrazione) → (Paramètres|Settings|Einstellungen|Impostazioni), (section|Abschnitt|sezione)|[Ss]ection \\?(emph|textbf)?\{?(Session|Comptabilité|Organisation)' -- . \
+  ':(exclude)_bmad-output' ':(exclude)_bmad' ':(exclude).claude' \
+  ':(exclude)crates/kesh-db/migrations' ':(exclude)CHANGELOG.md' \
+  ':(exclude)docs/known-failures.md' ':(exclude)docs/change_request.md' \
+  ':(exclude)docs/manual/*/chapitres/*/mise-a-jour-de-kesh.tex' ':(exclude)docs/manual/*/chapitres/utilisateur/annexes.tex' | wc -l
+```
+
+Exclusions motivées : `_bmad-output` et `_bmad` (fiches et cadre, qui citent les chemins sans les promettre) ; migrations (P8) ; historique (CHANGELOG, fichiers archivés, entrées par version). Sans le `| wc -l`, la commande rend les lignes, que la répartition ci-dessus trie par **chemin de fichier** (catalogues : par clé, selon qu'un écran de la 91-1a1 la demande). **Décompte du 2026-12-06 sur ce worktree : 555 lignes, dont 34 à la 91-1a1 et 521 à la 91-1c.**
+
+| | 91-1a1 (34) | 91-1c (521) |
 |---|---|---|
-| Rust, production | `git grep -cE "$P" -- 'crates/*/src/*' 'crates/*/src/**'` | 47 lignes dans 8 fichiers : `kesh-api/src/errors.rs` 24, `routes/onboarding.rs` 15, `routes/company_invoice_settings.rs` 1, `routes/invoice_pdf_service.rs` 1 ; `kesh-db/src/errors.rs` 3, `repositories/company_invoice_settings.rs` 1 ; `kesh-qrbill/src/pdf.rs` 1 ; `kesh-seed/src/lib.rs` 1 (plus 3 lignes de `kesh-i18n/src/loader.rs`, gardes à relire) |
-| Rust, tests | `git grep -cE "$P" -- 'crates/*/tests/*'` | 19 lignes dans 7 fichiers (5, 4, 3, 3, 2, 1, 1) |
-| Svelte et TypeScript, hors tests | `git grep -cE "$P" -- frontend/src \| grep -v '\.test\.\|\.spec\.'` | 18 lignes dans 12 fichiers (liste du point 5) |
-| Guide de l'API | `git grep -nE "Administration → (Facturation\|Utilisateurs\|Modèles)\|Paramètres → " -- docs/api-external.md` | 7 lignes (l. 57, 669, 758, 764, 1435, 1726, 1727) |
-| Catalogue fr-CH | `git grep -cE "$P\|Paramètres → (Taux de TVA\|Rappels)" -- 'crates/kesh-i18n/locales/*'` | 40 lignes fr-CH ; 32 portent « Administration → Facturation / Utilisateurs / Modèles » (recomptées avec `git grep -nE "Administration → (Facturation\|Utilisateurs\|Modèles)"`) ; une partie est à la 91-1a1 (T0) |
-| Taux de TVA et Rappels | `git grep -nE "Paramètres → (Taux de TVA\|Rappels débiteurs)" -- crates frontend/src docs/api-external.md` | catalogue fr-CH l. 401, 429, 4926, 4957-4959 ; replis et un test listés au point 8 |
+| Catalogues (quatre locales) | 8 | 280 (70 par locale) |
+| Rust, production | 0 | 99 |
+| Rust, tests | 0 | 22 |
+| Svelte et TypeScript, hors tests | 10 | 36 |
+| Tests unitaires du frontend | 16 | 9 |
+| E2E | 0 | 13 |
+| Manuel (`docs/manual/`) | 0 (le chapitre *Paramètres* est neuf) | 35 |
+| `docs/api-external.md` | 0 | 7 |
+| Autres documents (`docs/user-guide`, `.env.example`, `website/`, `docs/testing.md`, audit des migrations, `docs/kesh-specifications.txt`, `docs/ci.md`) | 0 | 20, dont les angles morts ci-dessus |
 
-Le relevé du **motif** ne prouve pas la fermeture de la classe : au T0, inventorier aussi les sites qui **ne résolvent
-pas** (textes qui désignent le lieu sans les mots du motif : « dans les paramètres », « la page Facturation »), chacun
-résolu ou écrit comme angle mort assumé.
-
-## Partage clos avec la 91-1a1 et la 97-1
-
-Principe : les textes sont vrais **à la fin de l'Epic 91** (une seule release), non entre deux stories. Seuls les textes
-qui dépendent de l'Epic 97 (rappels, taux de TVA) doivent rester vrais au-delà : ils disent le chemin réel à la fin de
-l'Epic 91, « Paramètres → Facturation, carte… » ; la 97-1 les réécrit.
-
-**Table de partage (identique dans la 91-1a1 et la 91-1c).** Une ligne = un propriétaire.
-
-| Texte ou fichier | Story | Texte cible |
-|---|---|---|
-| Clés des onglets et du nom de la navigation ; `settings-users-title` (titre de l'onglet Utilisateurs) ; `settings-dunning-link` (promesse fausse, plus de « textes d'e-mail ») ; retrait des clés mortes (`settings-invoicing-title`, `settings-bank-*`, `settings-fiscal-years-link`, `settings-email-templates-link`, `settings-manage`) ; entrées de `SECTIONS_PARAMETRES` (G3-bis : la 91-1a1 **ajoute** les cinq onglets, la 91-1c retire ce qu'elle rend inutile) ; tout ce que demandent les écrans de `settings/**` (hors `opening-balances/`) et de `users/` | **91-1a1** | — |
-| Manuel : chapitre *Paramètres*, tri des lignes du manuel, y compris les lieux des taux de TVA et des rappels (`premier-demarrage.tex:333, 347`, `facturation.tex:1017`, `carnet-d-adresses.tex:94`) ; `docs/ci.md:153` ; specs E2E | **91-1a1** | « Paramètres → Facturation, carte *Rappels débiteurs* » (ou *Taux de TVA*) |
-| `error-fiscal-year-missing` + repli `shared/utils/notify.ts` | **91-1c** | « Créez d’abord un exercice comptable dans la page Exercices comptables. » |
-| `opening-balances-locked-no-fiscal-year` + repli `settings/opening-balances/+page.svelte` | **91-1c** | « Aucun exercice comptable : créez d’abord un exercice (page Exercices comptables) pour saisir vos soldes de départ. » |
-| `onboarding-finalize-remedy-link` + repli `OnboardingFinalizeScreen.svelte` | **91-1c** | « Ouvrir Paramètres → Facturation » |
-| `invoice-default-revenue-account-unusable` + repli `InvoiceForm.svelte` + **G3** (`loader.rs`, et son commentaire l. 1132) | **91-1c** | « … Paramètres → Facturation » ; G3 exige ce chemin dans les quatre locales |
-| `.env.example` l. 160-162 et `crates/kesh-api/README.md` l. 47 (« Administration → Paramètres, section Session ») | **91-1c** | « Paramètres → Utilisateurs » (délai d'inactivité) |
-| Catalogues, replis et messages Rust qui citent les taux de TVA ou les rappels (`messages.ftl` fr-CH l. 401, 429, 4926, 4957-4959, replis, `errors.rs`, `SettleInvoiceDialog.test.ts:556`) | **91-1c** | « Paramètres → Facturation, carte *Taux de TVA* » (ou *Rappels débiteurs*) ; la **97-1** les réécrit en « Paramètres → TVA » et « Paramètres → Rappels » |
-| Tout autre texte qui nomme un lieu (messages Rust, `kesh-db`, `kesh-qrbill`, `kesh-seed`, replis des autres domaines, `docs/api-external.md`, tests Rust) | **91-1c** | « Paramètres → *onglet* » |
+Un décompte brut, faux positifs compris : il se recompte au T0. Le relevé **part du symptôme** (les flèches), non d'une liste de fichiers ou de clés ; ce qu'il ne désigne pas (texte qui nomme le lieu sans flèche : « dans les paramètres », « la page Facturation », « section X » sans chemin) est l'ensemble des **sites non résolus** que le T0 inventorie, chacun résolu ou écrit comme angle mort.
 
 ## Dépendances
 
@@ -130,9 +146,9 @@ de nouvelle règle métier** : le motif est le même partout.
 ## Critères d'acceptation (esquisse, à valider)
 
 1. Aucun message de `kesh-api`, `kesh-db`, `kesh-qrbill` ni `kesh-seed` ne cite « Administration → Facturation /
-   Utilisateurs / Modèles d'e-mail » ni un lieu de *Paramètres* disparu ; chaque message nomme l'onglet qui existe.
+   Utilisateurs / Modèles d'e-mail » ni un lieu de *Paramètres* disparu ; chaque message nomme l'onglet qui existe ; **aucun « Administration → <entrée que la 91-1b déplace> »** ne subsiste (cibles de la table du § *Règle de partage*).
 2. Aucun repli Svelte des autres domaines ne cite ces lieux, et chaque repli égale le catalogue fr-CH de sa clé.
-3. Les quatre locales de chaque clé touchée sont réécrites, aux **textes cibles de la table** (§ *Partage clos*) ; **G3
+3. Les quatre locales de chaque clé touchée sont réécrites, aux **textes cibles de la table** (§ *Règle de partage*) ; **G3
    est réécrit** vers « Paramètres → Facturation » et vert, G3-bis vert ; `.env.example` et `crates/kesh-api/README.md`
    disent « Paramètres → Utilisateurs ».
 4. Les sept fichiers de tests Rust (et `SettleInvoiceDialog.test.ts`) épinglent les **nouveaux** textes ; aucune
@@ -140,15 +156,14 @@ de nouvelle règle métier** : le motif est le même partout.
 5. « Paramètres → Taux de TVA » et « Paramètres → Rappels débiteurs » deviennent « Paramètres → Facturation, carte… »
    (catalogues, replis, Rust, test), le chemin vrai à la fin de l'Epic 91 ; la 97-1 les réécrit.
 6. `docs/api-external.md` : les 7 lignes du relevé nomment l'onglet qui existe.
-7. L'ensemble clos des sites du T0 est résolu ou déclaré angle mort ; le grep de propagation sur `crates/`,
+7. L'ensemble clos des sites du T0 est résolu ou déclaré angle mort ; **la commande de relevé du § *Règle de partage* ne rend plus que les lignes de la 91-1a1 (34 le 2026-12-06, recomptées) et les angles morts assumés** ; le grep de propagation sur `crates/`,
    `frontend/src`, `docs/`, les manuels (PDF compris, aplatis avant de greper) ne trouve plus aucun des lieux disparus.
-8. **Manuel** : aucune phrase du manuel ne cite ces lieux (la 91-1a1 réécrit le corps ; ce point vérifie la
-   cohérence avec les messages réécrits ici). Aucune règle visible neuve.
+8. **Manuel** : aucune phrase du manuel **hors du chapitre *Paramètres*** (écrit par la 91-1a1) ne cite un lieu disparu ou déplacé : les 92 lignes candidates sont triées (point 9), PDF compris ; cohérence avec les messages réécrits ici. Aucune règle visible neuve.
 
 ## Tâches
 
-- [ ] **T0 — Relevé** : recompter chaque commande du tableau ; répartir les clés de catalogue avec la 91-1a1 (une clé et
-  son repli ensemble) ; inventorier les sites non résolus ; vérifier qu'aucune issue ne couvre déjà ces textes ;
+- [ ] **T0 — Relevé** : recompter chaque commande du tableau ; relancer la **commande de relevé** et répartir ses lignes par la règle (une clé et
+  son repli ensemble) ; **exclure `crates/kesh-db/migrations/` de tout grep de propagation** (le commentaire de `20261104000001_installation_settings.sql:3` ne se touche pas : P8) ; relever les sites « (Administration → Paramètres, section Comptabilité) » d'`onboarding.rs` (l. 1395, 1987, 1992), qui deviennent « Paramètres → Comptabilité », et les commentaires de `session_settings.rs:2` et `lib.rs:432` (L-10 de la P3) ; inventorier les sites non résolus ; vérifier qu'aucune issue ne couvre déjà ces textes ;
   déclarer le signal de splitting.
 - [ ] **T1 — Rust et catalogues** : messages, clés des quatre locales, tests Rust (points 1 à 4, 6) ; **G3 réécrit**
   (point 7 bis) ; clés partagées aux textes cibles de la table.
@@ -157,7 +172,7 @@ de nouvelle règle métier** : le motif est le même partout.
 - [ ] **T4 — Gates** : gate complet, `npm run check`, lint d'ownership i18n, tests unitaires du frontend ; E2E complet
   au dernier commit de code ; recette visuelle sans objet (aucun contrôle visible neuf ; un texte de refus se
   capture sur un cas réel si le gate le permet).
-- [ ] **T5 — Manuel** : contrôle de cohérence (AC 8), PDF compris.
+- [ ] **T5 — Manuel** : tri des 92 lignes candidates hors du chapitre *Paramètres* (point 9, AC 8), captures qui nomment un lieu, PDF compris.
 
 ## Notes de version
 
@@ -185,3 +200,4 @@ de nouvelle règle métier** : le motif est le même partout.
 - 2026-12-06 — Fiche créée (`backlog`) par inscription de la décision de Guy du 2026-12-06 (H-1 « découper », M-1 et Q9
   « ok ») ; relevé des sites recompté sur le worktree de l'Epic 91 ; signal de splitting (six modules) déclaré.
 - 2026-12-06 — **Validation P2 de la 91-1a1 (Opus) 0/1/5/7** ; recyclage constaté (M-1, M-2 et M-4 naissent du partage avec la 91-1c) : principe « vrai à la fin de l'epic » et partage clos avec la 91-1a1 (table du § *Partage clos*, couplage de release 91-1a1/91-1b/91-1c) ; la 91-1c reçoit G3, `error-fiscal-year-missing`, `opening-balances-locked-no-fiscal-year`, `onboarding-finalize-remedy-link`, `.env.example` et le README de `kesh-api` ; passe P3 (Sonnet) à suivre.
+- 2026-12-06 — **Validation P3 de la 91-1a1 (Sonnet) 0/1/4/10 ; partage par règle et commande de relevé (l'énumération fuyait) ; passe P4 (Opus) à suivre.** La table énumérée est remplacée, à l'identique de la 91-1a1, par une règle (le texte appartient à qui possède son fichier) et une commande de relevé qui part du symptôme : 555 lignes le 2026-12-06, dont 521 ici (catalogues 280, Rust 99 + 22 de tests, Svelte et TypeScript 36 + 9 de tests, E2E 13, manuel 35, `docs/api-external.md` 7, autres documents 20). Entrent ici : tout « Administration → <entrée que la 91-1b déplace> » et « Paramètres → Clés API » (M-1 ; l. 57 de `docs/api-external.md` ici seule), le manuel hors du chapitre *Paramètres* (H-1 ; point 9), les sites « section X » d'`onboarding.rs` et l'exclusion des migrations (L-10).
