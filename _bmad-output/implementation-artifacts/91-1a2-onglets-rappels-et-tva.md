@@ -4,10 +4,10 @@ Status: backlog
 
 > **⚠️ Condition de validation** (décision de Guy du 2026-12-06). Cette fiche **se valide après l'entrée dans `main`
 > de l'Epic 90** (90-3 : page `settings/dunning`) **et de la PR TVA du contributeur** (Epics 81 à 83 : taux et comptes
-> TVA), **ou sur la branche de release qui les porte**. D'ici là, elle attend (`backlog`). *Ajout proposé au contrôle du
-> 2026-12-06* : l'**Epic 89** (89-7, `story/89-7-article-taux-tva-inactif`) change aussi `settings/vat-rates/+page.svelte`,
-> `vat-rates-page.test.ts` et l'entrée `ANGLE_MORT_CLE_EN_COLONNE` de `i18n-keys.test.ts` : à ajouter à la condition,
-> sur décision de Guy.
+> TVA), **ou sur la branche de release qui les porte**. D'ici là, elle attend (`backlog`). **Et de l'Epic 89**
+> (ajouté par l'orchestrateur le 2026-12-06, simple dépendance de fichiers) : la 89-7 change aussi
+> `settings/vat-rates/+page.svelte`, `vat-rates-page.test.ts` et l'entrée `ANGLE_MORT_CLE_EN_COLONNE` de
+> `i18n-keys.test.ts`.
 >
 > **Elle part de la 91-1a1 fusionnée** (composant `NavTabs`, layout de `/settings/**`, liste des onglets) et, dans
 > l'ordre de l'epic, **après la 91-1b** (droits de lecture par rôle, A3), qui ne l'attend pas.
