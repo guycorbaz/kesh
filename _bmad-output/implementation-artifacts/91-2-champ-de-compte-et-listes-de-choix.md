@@ -5,7 +5,7 @@ Status: drafted
 *Fiche écrite le 2026-12-06 (Sonnet 5.5), sur la branche `epic/91-nettoyage-menu-parametres`, tête `c91ced286`
 (fusion de `main` à `772c228c1` : `5371d3126`). Epic 91, nettoyage de la semaine : issues sans risque, regroupées par
 module (`CLAUDE.md` § *Cadence*). Dix issues, toutes P4 : #1005, #1081, #1085, #1166, #1168, #1170, #1185,
-#1186, #1238 et #1335 (étiquettes lues par `gh issue view` : `bug` pour neuf, `technical-debt` pour #1186 ; milestone v0.25.0). Release visée **v0.25.0** (provisoire). **Aucune migration. Aucun changement du contrat de l'API.
+#1186, #1238 et #1335 (étiquettes lues par `gh issue view` : `bug` pour neuf, `technical-debt` pour #1186 ; milestone v0.25.0). Release visée : celle de l'Epic 91, après la release de la TVA, à fixer (Guy, 2026-12-06). **Aucune migration. Aucun changement du contrat de l'API.
 Aucun droit changé. Aucune route serveur.** Du frontend, un catalogue i18n (trois clés neuves, deux textes réécrits,
 § T6) et le manuel. **Remédiation P1 du 2026-12-06** : le mode dégradé du champ de compte change de dessin (D3, § *Proposé
 à Guy*), en attente de l'accord de Guy.*
@@ -288,7 +288,7 @@ Ce que Guy est invité à confirmer :
    et sur la page des articles un motif sans bouton, qui demande de recharger la page (le formulaire d'article se
    perdrait).
 5. **Le défaut M-6 est-il traité ici ou en release dédiée ?** S'il est classé P1, `CLAUDE.md` veut qu'il parte en
-   priorité dans la release suivante ; la story vise déjà v0.25.0. Si Guy préfère une story de correction à part (une
+   priorité dans la release suivante ; la story part avec l'Epic 91, **après la release de la TVA** (Guy, 2026-12-06), et non plus en v0.25.0. Si Guy préfère une story de correction à part (une
    issue par story pour un défaut de comportement), D3 en sort avec #1166 et ses tests, et cette story revient à neuf
    issues.
 
@@ -298,7 +298,7 @@ Ce que Guy est invité à confirmer :
 touche six modules (cinq plus `routes/onboarding`), d'une à trois lignes de production chacun, sans règle métier
 changée, sans migration, sans changement d'API. Le découpage n'apporterait que des fusions intermédiaires et deux fois
 les gates ; il ne préviendrait aucun recyclage, les dix issues étant indépendantes et déjà revues à leur ouverture.
-Nombre de releases : une (v0.25.0).
+Nombre de releases : une (celle de l'Epic 91).
 
 *Décompte (L-10)* : les pages `routes/(app)/bank-accounts` et `routes/(app)/journal-entries/…` se comptent avec leur
 domaine (`features/bank-accounts`, `features/journal-entries`) ; compter chaque dossier `routes/` à part, comme

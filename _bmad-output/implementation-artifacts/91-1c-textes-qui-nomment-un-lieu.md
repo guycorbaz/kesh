@@ -2,6 +2,11 @@
 
 Status: backlog
 
+> **⚠️ Ordre voulu par Guy le 2026-12-06 : la TVA d'abord.** Les Epics 81 à 83 du contributeur, avec la partie « gels » de
+> l'Epic 88, entrent dans `main` **avant** l'Epic 91. **Le relevé de cette fiche se rejoue après eux et prend aussi leurs
+> textes** : l'Epic 82 ajoute des « Administration → Facturation » dans des messages, au manuel et dans
+> `docs/api-external.md`. Les décomptes ci-dessous (647 lignes, dont 612 ici) datent d'avant la TVA.
+
 > **Née de la validation P1 de la 91-1a1** (finding H-1, option « découper », décision de Guy du 2026-12-06 ; rapport
 > `kesh-gate-logs/e91/91-1a1-validation-P1.md`). **Elle part dans la même release que la 91-1b**, qui retire du menu les
 > entrées « Facturation », « Utilisateurs » et « Modèles d'e-mail » du groupe Administration : sans elle, tous les
@@ -26,7 +31,7 @@ Status: backlog
 > logiciel (catalogues, Rust, replis, guide de l'API, README, `.env.example`) ; **91-1d**, le manuel. La coupe n'est pas
 > faite ici.
 
-*Fiche écrite le 2026-12-06 sur la branche `epic/91-nettoyage-menu-parametres`, par inscription d'une décision de Guy. C'est un **squelette** : le relevé ci-dessous se recompte au T0, la fiche se valide par `bmad-create-story validate` avant son développement. Epic 91. Issue : aucune à ce jour (**défaut de texte, P3** ; à ouvrir avec l'accord de Guy au kickoff de la story, après vérification qu'aucune issue ouverte ou fermée ne la couvre). Release visée : celle de la 91-1b (v0.25.0 si les deux sont closes à la coupure, sinon v0.26.0). **Aucune migration. Aucun changement du contrat de l'API** (seuls des textes de messages changent). **Aucun droit changé.***
+*Fiche écrite le 2026-12-06 sur la branche `epic/91-nettoyage-menu-parametres`, par inscription d'une décision de Guy. C'est un **squelette** : le relevé ci-dessous se recompte au T0, la fiche se valide par `bmad-create-story validate` avant son développement. Epic 91. Issue : aucune à ce jour (**défaut de texte, P3** ; à ouvrir avec l'accord de Guy au kickoff de la story, après vérification qu'aucune issue ouverte ou fermée ne la couvre). Release visée : celle de la 91-1a1 et de la 91-1b (après la release de la TVA, à fixer). **Aucune migration. Aucun changement du contrat de l'API** (seuls des textes de messages changent). **Aucun droit changé.***
 
 ## Story
 
@@ -75,10 +80,10 @@ catalogue et son repli (Svelte ou Rust) se réécrivent **ensemble**, dans la m�
    (« Administration → Paramètres, section Session ») deviennent « Paramètres → Utilisateurs » (le délai d'inactivité
    est dans l'onglet *Utilisateurs*). **Et `docs/ci.md:153`** (`users.spec.ts` — `/users`), passé de la 91-1a1 le
    2026-12-06 : il nomme l'adresse que la 91-1a1 redirige.
-7 bis. **G3** (`crates/kesh-i18n/src/loader.rs:1127-1158`, et son commentaire l. 1132) : réécrit avec la clé
+7 bis. **G3** (`crates/kesh-i18n/src/loader.rs:1127-1158`, et son commentaire l. 1132, qui nomme encore `settings-invoicing-title`, clé que la 91-1a1 retire) : réécrit avec la clé
    `invoice-default-revenue-account-unusable` et son repli `InvoiceForm.svelte` — il exige « Paramètres → Facturation »
    dans les quatre locales (la 91-1a1 ne le touche pas). Les entrées de `SECTIONS_PARAMETRES` que plus aucun texte ne cite
-   se retirent ici (la 91-1a1 n'a fait qu'y ajouter les cinq onglets).
+   se retirent ici (la 91-1a1 y a fait entrer les deux onglets manquants et sortir `settings-bank-title`).
 8. **« Paramètres → Taux de TVA » et « Paramètres → Rappels débiteurs »** (M-1 et Q9 de la 91-1a1 : « ok ») :
    réécrits en **« Paramètres → Facturation, carte *Taux de TVA* » (ou *Rappels débiteurs*)**, le chemin vrai à la fin
    de l'Epic 91 ; la **97-1** les réécrit ensuite en « Paramètres → TVA » et « Paramètres → Rappels ». Le manuel, chapitre
@@ -378,3 +383,4 @@ chapitre *Paramètres* neuf.
 - 2026-12-06 — **Validation P2 de la 91-1a1 (Opus) 0/1/5/7** ; recyclage constaté (M-1, M-2 et M-4 naissent du partage avec la 91-1c) : principe « vrai à la fin de l'epic » et partage clos avec la 91-1a1 (table du § *Partage clos*, couplage de release 91-1a1/91-1b/91-1c) ; la 91-1c reçoit G3, `error-fiscal-year-missing`, `opening-balances-locked-no-fiscal-year`, `onboarding-finalize-remedy-link`, `.env.example` et le README de `kesh-api` ; passe P3 (Sonnet) à suivre.
 - 2026-12-06 — **Validation P3 de la 91-1a1 (Sonnet) 0/1/4/10 ; partage par règle et commande de relevé (l'énumération fuyait) ; passe P4 (Opus) à suivre.** La table énumérée est remplacée, à l'identique de la 91-1a1, par une règle (le texte appartient à qui possède son fichier) et une commande de relevé qui part du symptôme : 555 lignes le 2026-12-06, dont 521 ici (catalogues 280, Rust 99 + 22 de tests, Svelte et TypeScript 36 + 9 de tests, E2E 13, manuel 35, `docs/api-external.md` 7, autres documents 20). Entrent ici : tout « Administration → <entrée que la 91-1b déplace> » et « Paramètres → Clés API » (M-1 ; l. 57 de `docs/api-external.md` ici seule), le manuel hors du chapitre *Paramètres* (H-1 ; point 9), les sites « section X » d'`onboarding.rs` et l'exclusion des migrations (L-10).
 - 2026-12-06 — **Validation P4 de la 91-1a1 (Opus) 0/1/4/5, deuxième recyclage ; décision de Guy du 2026-12-06 : 91-1a1 limitée au code, 91-1c reprend tous les textes dont le manuel ; contenu neuf décidé par Guy : boucle neuve ouverte**, prochaine passe P1' (Sonnet). Remédiation : H-1, commande de relevé élargie (accolade et espace insécable avant la flèche, flèche en fin de ligne, `$\rightarrow$`, `\textrightarrow`, nom après la flèche), deux sondes positives (`plan-comptable.tex:148` ; formes synthétiques), 647 lignes le 2026-12-06 (35 à la 91-1a1, 612 ici, dont 121 du manuel), ventilation recomptée (L-4 : README de `kesh-api` sous « Autres documents ») ; M-1, AC 7 : « ne rend plus que des lignes vraies et les angles morts assumés » ; M-2 et M-3 sans objet (le manuel entier est ici, écrit après la 91-1b) ; M-4 corrigé dans le tableau de la T10 de la 91-1a1 (Cours de change : Comptable et Administrateur) ; L-2, quatre lignes de la table des cibles ; L-5, sites sans flèche nommés. Repris de la 91-1a1 : l'inventaire du manuel (commande R, sites, PDF), les recoupements du manuel, le chapitre *Paramètres* (point 10, AC 9, T6), `docs/ci.md:153`. Coupe 91-1c / 91-1d à proposer à la validation.
+- 2026-12-06 — **Ordre voulu par Guy : la TVA du contributeur d'abord** ; relevé à rejouer après son entrée dans `main`, ses textes compris ; release visée à fixer. Deux précisions venues de la P3' de la 91-1a1 (L-3) au point 7 bis.

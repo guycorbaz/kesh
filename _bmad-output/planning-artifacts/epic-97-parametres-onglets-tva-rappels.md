@@ -2,6 +2,8 @@
 
 *Créé le 2026-12-06, par sortie de la story 91-1a2 de l'Epic 91 (décision de Guy du 2026-12-06 : « si livré en deux releases, alors deux epics »). Statut : `backlog`. Release visée : **provisoire**, celle qui suit l'entrée de ses dépendances dans `main`. Aucune migration, aucun changement du contrat de l'API.*
 
+> **⚠️ Adresses à revoir (2026-12-06).** `/settings/vat` est la page des réglages TVA par année que crée le contributeur (Epics 81 à 83, avant l'Epic 91) ; il crée aussi `/settings/vat-codes`. La redirection `/settings/vat-rates` → `/settings/vat` est à revoir, et les adresses se soumettent à son agent avant le développement.
+
 ## Stories
 
 | Story | Issue | Nombre | Modules (production) |
