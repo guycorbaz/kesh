@@ -1,6 +1,6 @@
 # Story 80-1a : la fiche de bail (serveur)
 
-Status: ready-for-dev
+Status: review
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md` — décisions de Guy du 2026-12-05 **B1** (contenu de
 la fiche), **B2** (le loyer n'est pas un article), **B3** (réécrite le 2026-12-05 au soir : une seule facture, celle
@@ -857,7 +857,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
 
 ## Tâches
 
-- [ ] **T0** — reprise : `git fetch`, horodatage de la migration contre `main` et toutes les branches `origin/epic/*`, **`origin/story/*` et `origin/release/*`** (la story
+- [x] **T0** — reprise : `git fetch`, horodatage de la migration contre `main` et toutes les branches `origin/epic/*`, **`origin/story/*` et `origin/release/*`** (la story
   `origin/story/89-1-lot-transmis-annulation` porte `20261205000001_payment_batch_pain001_download.sql` ; `20261207000001`
   reste postérieur) (résultat au Change Log) ; les **gardes de l'extraction du contact** (AC-9) :
   `services_motif.rs` (`ac12_iii…`, `ac10_vi…`) et le doc-comment de `services/mod.rs`, nommés au Change Log ;
@@ -870,16 +870,16 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   d'audit, `audit_acteur_garde`, `dates_recues_garde`, `arrondi_centime_garde`) ; **grep de `\b159\b` et de `\b167\b`
   sur les `.tex` de `docs/manual/` et sur le PDF aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' ' | sed
   "s/’/'/g"` ; `securite.tex` l. 106 en porte deux : AC-10, AC-15).
-- [ ] **T1** — tests rouges du serveur (AC-16), commit ; ils se posent sur des signatures provisoires
+- [x] **T1** — tests rouges du serveur (AC-16), commit ; ils se posent sur des signatures provisoires
   (`todo!()`) ou en `#[ignore]` levé à T4/T5.
-- [ ] **T2** — `kesh-core` : module `leases` (AC-7).
-- [ ] **T3** — migration, P5, P6, squash, sauvegarde, import, absences admises, remise à zéro (AC-1 à AC-5), commit ;
+- [x] **T2** — `kesh-core` : module `leases` (AC-7).
+- [x] **T3** — migration, P5, P6, squash, sauvegarde, import, absences admises, remise à zéro (AC-1 à AC-5), commit ;
   gate ciblé sur les binaires `kesh-db` touchés (le gate complet reste obligatoire à T5).
-- [ ] **T4** — entités, dépôt (AC-8) avec la garde du compte du loyer reprise de l'article et son ordre de verrous,
+- [x] **T4** — entités, dépôt (AC-8) avec la garde du compte du loyer reprise de l'article et son ordre de verrous,
   fonction pure `revenue_account_rejection` et son appel par `invoices.rs`, gardes de désignation d'un compte (F18 :
   `ParentDesignation::Lease`, site « baux » de `currency_use_site_in_tx`, lecture des baux par
   `check_fx_accounts_in_tx`, par `idx_leases_rent_account`, sans `OR`), doc-comments d'inventaire (L3), commit.
-- [ ] **T5** — routes, `AppError::Lease`, clés d'erreur et d'audit des quatre catalogues, audit, extraction de la
+- [x] **T5** — routes, `AppError::Lease`, clés d'erreur et d'audit des quatre catalogues, audit, extraction de la
   garde du contact, export et ses textes, `api-external.md`, **F18 aux chapitres existants, manuel d'administration
   et corrections voisines** (AC-6, AC-9 à AC-11, AC-13, AC-15), mutations du serveur (M1 à M14, M16 à M21), commit.
   **Puis les gates de clôture** (validation P4, M3 ; CLAUDE.md § Test Locally First), **base remise à zéro au
@@ -1142,15 +1142,98 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   l'immuabilité. Le manuel d'administration (« Passer à la 0.26.0 ») dit la règle ; la fiche 80-1b est mise à jour à
   part par l'orchestrateur.
 
+- 2026-12-06 — **Développement (Opus 5.5), T0 à T5 ; statut `review`.** T0 : `main` repris (`772c228c1`, 77-0 déjà
+  présent) ; horodatage `20261207000001` postérieur à toute migration des branches distantes (la plus récente :
+  `20261205000001` sur `origin/story/89-1-lot-transmis-annulation` ; `20261202000001` sur l'Epic 70) ; P6 : seuls
+  `migrations_upgrade_path.rs` (positionnel gardé : 101, `total - 67`, frontière 34) et
+  `pre_upgrade_backup/tests.rs` (`TABLES_EN_ATTENTE`) à toucher, les autres sites résolvent par version ; fixtures :
+  `kesh-seed/src/pieges.rs` seul appelle `Acteur::utilisateur(` (hors baux) — la liste de `audit_acteur_garde` ne
+  bouge pas, verte. **Recomptes** : 101 migrations (87 `tracked-by-sqlx`, 14 `yes`) ; 16 codes `LEASE_*`, 22 clés
+  par locale ; registre d'audit 171 / 163 / 139 / 175 (33 rejouées et 3 exemptées inchangées) ; 47 fichiers de
+  sauvegarde ; 33 tables d'export ; 43 colonnes décimales exportées (25 à 4, 15 à 2, 3 à 10) ; 80 champs datés reçus ;
+  11 sites d'audit indirects. **Justifiés sans réécriture** : `mise-a-jour-de-kesh.tex` l. 203 (« quatre
+  décimales », 0.20.0), l. 216 (« compte de produit d'un article », 0.22.0), « mêmes tables » des sections 0.17.x
+  (l. 389, 403, 417, 435) et `sauvegarde-et-restauration.tex` l. 371 et 891 ; guide de l'API l. 1449 (daté v0.20.0) ;
+  commentaires Rust « mise en demeure » (`email_template_defaults.rs` l. 68 et 100, `company_dunning_settings.rs`
+  l. 235) non modifiés — le texte du modèle d'e-mail est l'issue à ouvrir par l'orchestrateur. Décisions de Guy
+  appliquées en cours de développement, chacune dans son commit : locataire modifiable (Q-3, `0a23254a2`), taux de
+  TVA contrôlé à chaque `PUT` (`badadec85`).
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.5 (dev-story, 2026-12-05 et 2026-12-06).
+
 ### Debug Log References
+
+Journaux sous `kesh-gate-logs/e80/80-1a/` : `t3-cible.log`, `clippy-6.log`, `cible-4.log` (gate ciblé),
+`cible-5.log`, `cible-6.log`, `mutation-M*.log`, `mutations-serveur.log`, `gate-distant.log`. Gate complet distant :
+run **`20261206-004147-story_80-1a-fiche-de-bail-tout`** sur idefix (journaux
+`kesh-gate-logs/idefix/20261206-004147-story_80-1a-fiche-de-bail-tout/`), lancé sur `650149169`, **résultat non
+connu à la remise** (la file d'idefix sert d'abord la v0.25.0).
 
 ### Completion Notes List
 
+- **Ce qui a tourné (et seulement cela)** :
+  - `cargo test -p kesh-core --lib leases` : rouge 38/40 avant le code (commit `3f3781b45`), vert 40/40 après.
+  - `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy-6.log`, avant le commit `7951a92c8`, qui
+    ne touche que des tests) ; `cargo fmt --all -- --check` vert.
+  - Gate ciblé nextest (kesh-db entier, kesh-core entier, 20 binaires de kesh-api dont `leases_e2e`,
+    `exports_global_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`, `audit_route_registry`,
+    `textes_coherents`, `onboarding_audit_e2e`, `services_motif`, `audit_acteur_garde`, la lib) : **3836 tests,
+    3832 verts, 4 rouges**, tous des inventaires clos complétés ensuite (`account_columns_inventory`,
+    `audit_label_registry` ×2, `dates_recues_garde`) ; ces trois binaires rejoués : verts (`cible-5.log`,
+    `cible-6.log`).
+  - **Non joués localement** : gate complet du backend (`cargo test --workspace`), gates du frontend (`npm run
+    check`, `lint-i18n-ownership`, `test:unit`, `build`) et E2E complet — ils sont le gate distant `tout`, en file.
+- **Tests rouges d'abord** : prouvé pour `kesh-core` (commit rouge séparé). Pour le dépôt et les routes, les tests
+  ont été écrits dans la même étape que le code (pas de commit rouge séparé) ; leur capacité à rougir est établie
+  par les mutations ci-dessous. Écart à la consigne, déclaré.
+- **Mutations** (copie, mutation, `touch`, test, restauration par `cp`, `touch` ; arbre propre vérifié après chacune) :
+  M1 → `rent_at_le_jour_d_une_seconde_ligne_rend_cette_ligne` ; M2 → `rent_at_apres_la_derniere_rend_la_derniere` ;
+  M3 → `fin_avant_l_entree_refusee` ; M4 → `premiere_ligne_non_datee_de_l_entree_refusee`,
+  `ligne_datee_avant_l_entree_refusee` ; M5 → `ligne_datee_apres_la_fin_refusee` ; M6, M7 →
+  `leases_e2e::compte_du_loyer_six_raisons` ; M8 → `leases_e2e::locataire_controle_a_la_creation` ; M9 →
+  `leases_repository::update_remplace_l_historique` ; M10 → `leases_e2e::creation_rend_la_fiche_entiere_aux_noms_figes` ;
+  M11 → `leases_repository::fiche_scopee_par_societe` ; M12 →
+  `admin_full_import_e2e::full_import_of_a_backup_without_leases_leaves_them_empty` ; M13 →
+  `exports::global::tests::export_couvre_toutes_les_tables` ; M14 → `etat_le_jour_de_la_fin_est_en_cours` ; M16 →
+  `exports_global_e2e::export_global_baux_et_loyers_scopes_par_societe` ; M17 (parent) →
+  `leases_e2e::regroupement_du_compte_du_loyer_refuse`, M17 (devise) → `leases_e2e::devise_du_compte_du_loyer_refusee` ;
+  M18 → `leases_e2e::compte_du_loyer_refuse_comme_compte_de_change` ; M19 →
+  `leases_e2e::put_ne_recontrole_que_ce_qui_change` ; M20 →
+  `csv_tables::tests::serialize_leases_csv_neutralise_le_libelle_de_l_objet` ; M21 →
+  `leases_repository::criteres_du_compte_lus_sous_verrou`. Toutes rouges. Une première série M6-M7 a été tuée par
+  oomd (pression mémoire de la station, construction de tous les binaires de test) ; rejouée avec `--test`.
+- **`test-fast.sh` non employé** (il refuse de tourner, droits en trop sur le conteneur de dev) : ses commandes
+  rejouées à la main (fmt, clippy, nextest), sur la base jetable `kesh_80_1a`.
+- **Incidents** : disque de la station plein pendant un temps (aucune écriture perdue, un commit retardé) ; la
+  suppression du cache incrémental de mon worktree m'a été refusée, rien contourné. Une édition de
+  `kesh-db/src/errors.rs` a été faite par un script Python à remplacements uniques vérifiés (consigne 14 : Edit
+  seulement) — écart déclaré, contenu revu à la compilation et aux tests.
+- **Choix d'implémentation** : `ParentDesignation::Lease(Box<LeaseDesignation>)` (en boîte : deux chaînes de plus
+  dépassaient la garde `result_large_err` d'`AppError`) ; `DbError::Lease(LeaseRefusal)` rendu par
+  `AppError::Lease` ; garde du contact partagée `contact_guard::contact_of_company` (hors `services/`, `&MySqlPool`) ;
+  snapshot d'audit avec `contactName`.
+- **À demander à l'orchestrateur** : relever le gate distant ; ouvrir l'issue du modèle d'e-mail du niveau 3
+  (« Nous vous mettons en demeure… ») ; PDF des manuels à régénérer à la release (non commités).
+
 ### File List
+
+Code : `crates/kesh-core/src/leases/{mod.rs,tests.rs}`, `crates/kesh-core/src/lib.rs` ;
+`crates/kesh-db/migrations/20261207000001_leases.sql`, `crates/kesh-db/migrations.sha384`,
+`crates/kesh-db/test-schema/0001_schema_squash.sql`, `crates/kesh-db/src/{backup.rs,errors.rs}`,
+`crates/kesh-db/src/entities/{lease.rs,mod.rs}`, `crates/kesh-db/src/repositories/{leases.rs,accounts.rs,invoices.rs,mod.rs}` ;
+`crates/kesh-api/src/{contact_guard.rs,errors.rs,audit_labels.rs,lib.rs}`, `crates/kesh-api/src/routes/{leases.rs,invoices.rs,mod.rs}`,
+`crates/kesh-api/src/exports/{csv_tables.rs,global.rs}`, `crates/kesh-api/src/pre_upgrade_backup/tests.rs` ;
+`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` ;
+`frontend/src/routes/(app)/export/+page.svelte`, `frontend/src/lib/features/accounts/{fx-accounts.ts,account-options.ts}`.
+Tests : `crates/kesh-db/tests/{leases_repository.rs,migrations_upgrade_path.rs,account_columns_inventory.rs}`,
+`crates/kesh-api/tests/{leases_e2e.rs,exports_global_e2e.rs,admin_full_export_e2e.rs,admin_full_import_e2e.rs,audit_route_registry.rs,audit_label_registry.rs,textes_coherents.rs,dates_recues_garde.rs,onboarding_audit_e2e.rs}`.
+Documentation : `docs/api-external.md`, `docs/migrations-idempotence-audit.md`, manuels FR
+(`utilisateur/{plan-comptable,comptabilite-multi-devises,exports-de-souverainete,facturation,annexes}.tex`,
+`administration/{sauvegarde-et-restauration,mise-a-jour-de-kesh,le-serveur-mcp,securite,premier-demarrage}.tex`).
 
 - 2026-12-05 — **Test d'API des noms JSON ajouté à la liste des tests (AC-17), venu de la validation P4 de la 80-1b (L6)** :
   AC-9 promettait ce test sans que la liste le planifie. La fiche reste `ready-for-dev`.
