@@ -30,6 +30,8 @@ Preuves exigées à la fiche (le gate vert ne suffit pas) : rejouer `admin_backu
 
 ### 93-2 — montées semver
 
+> **Décision de Guy du 2026-12-06** : ces trois montées (#1904) se font à l'intégration de la v0.25.0, sous le gate de la release. La story n'a plus rien à développer ; elle passe à `done` quand la release est dans `main`.
+
 `cookie` 0.18.3 (Rust, dépendance indirecte de `axum-extra` avec la fonction `cookie` : à confirmer à la fiche, `cargo update -p cookie --precise 0.18.3` ou montée d'`axum-extra`), `@sveltejs/kit` 2.70.4 et `@sveltejs/adapter-static` 3.0.11 (frontend). **Issue à ouvrir** (numéro « à ouvrir » ; aucune création GitHub faite ici). Gates : fmt, build, clippy, nextest ; `npm run check`, `lint-i18n-ownership`, `test:unit`, `build` ; E2E complet (SvelteKit touche le rendu et la navigation) ; contrôle `npm audit` et dépôt de la sortie.
 
 ### 93-3 — tests datés de 2027 (#1125, KF-060)
