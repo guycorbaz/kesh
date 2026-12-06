@@ -1,0 +1,101 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Prérequis système}
+
+\subsection{Système d'exploitation}
+
+Kesh est officiellement supporté sur :
+
+\begin{itemize}
+    \item \textbf{Linux} : Debian 12+, Ubuntu 22.04 LTS+, Fedora 38+, RHEL 9+, Arch Linux (rolling).
+    \item \textbf{macOS} : 13 Ventura+ (architecture Intel ou Apple Silicon).
+\end{itemize}
+
+Le déploiement est officiellement supporté sur Linux uniquement. macOS est utilisable pour le développement et l'évaluation, mais non recommandé en production.
+
+Le déploiement sur Windows (avec WSL2) est possible mais non officiellement testé.
+
+\subsection{Logiciels requis}
+
+\begin{itemize}
+    \item \textbf{Docker} ≥ 24.0 (Docker Engine ou Docker Desktop).
+    \item \textbf{Docker Compose} ≥ 2.20 (plugin officiel \keshcommand{docker compose}).
+    \item Un \textbf{reverse proxy HTTPS} en production (Nginx, Caddy, Traefik, HAProxy, ou équivalent).
+    \item Un système de \textbf{sauvegarde MariaDB} (mariadb-dump cron, mariabackup, ou solution tierce).
+    \item Optionnel : \textbf{Git} pour cloner le dépôt et suivre les mises à jour.
+\end{itemize}
+
+\subsection{Ressources matérielles minimales}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}lXX}
+    \toprule
+    \keshtableheader{Ressource} & \keshtableheader{Minimum} & \keshtableheader{Recommandé} \\
+    \midrule
+    CPU & 1 vCPU & 2--4 vCPU \\
+    RAM & 1 Go & 4 Go \\
+    Stockage & 5 Go (DB + logs) & 50 Go (conservation 10 ans incluse) \\
+    Réseau & 1 Mbps stable & 10 Mbps + IPv4 publique \\
+    Disque & SSD recommandé pour DB & SSD obligatoire pour DB \\
+    \bottomrule
+\end{tabularx}
+
+\begin{keshnote}
+Le stockage est dominé par l'\emph{audit\_log} et les pièces justificatives. Comptez environ \textbf{50--200 Mo par exercice} pour une PME standard. Pour une conservation OLICo 10 ans, prévoyez \textbf{1--3 Go} en moyenne.
+\end{keshnote}
+
+\subsection{Ports réseau}
+
+\begin{tabularx}{\linewidth}{>{\bfseries}llXl}
+    \toprule
+    \keshtableheader{Port} & \keshtableheader{Protocole} & \keshtableheader{Usage} & \keshtableheader{Exposition} \\
+    \midrule
+    443 & HTTPS & Accès utilisateur via reverse proxy & Publique (Internet) \\
+    80 & HTTP & API Axum backend (interne) & Localhost uniquement \\
+    5173 & HTTP & SvelteKit dev server (dev seul) & Localhost uniquement \\
+    3306 & MySQL/MariaDB & Connexion base de données & Voir ci-dessous \\
+    \bottomrule
+\end{tabularx}
+
+\begin{keshwarning}
+\textbf{Ne jamais exposer le port 80 (API Axum) ni le port 3306 (MariaDB) directement sur Internet}. Toujours passer par un reverse proxy HTTPS qui termine TLS et fait suivre vers \texttt{localhost}.
+
+\textbf{Le port 3306 n'est pas publié par \keshpath{docker-compose.yml}} (depuis la 0.13.0) : Kesh atteint MariaDB par le réseau interne de Docker (hôte \texttt{mariadb}), et l'accès à la base passe par \keshcommand{docker compose exec mariadb}. Ne le publiez pas : \textbf{un port publié par Docker contourne le pare-feu de l'hôte} --- Docker insère ses propres règles \texttt{iptables} avant celles d'UFW, si bien que \keshcommand{ufw default deny incoming} (\S\ref{sec:firewall}) ne le ferme pas. Pour un dépannage ponctuel, le compose porte en commentaire une forme liée au seul loopback (\texttt{"127.0.0.1:3306:3306"}), à recommenter ensuite. Avec \keshpath{docker-compose.prod.yml} (Synology), la base n'est pas dans le compose : c'est la vôtre, et son port 3306 reste limité à localhost ou au réseau privé.
+\end{keshwarning}
+
+\begin{sloppypar}
+\paragraph{Accès sortant : les cours de change.}\label{sec:acces-sortant-cours} Une société en \textbf{multi-devises} (manuel utilisateur, \emph{Comptabilité multi-devises}) a besoin des cours officiels de l'AFC~: Kesh les demande en \textbf{HTTPS} (port 443) à \texttt{www.backend-rates.bazg.admin.ch}, sans suivre de redirection. Cet accès sortant n'est requis \textbf{que} pour une société en multi-devises~: sans exercice \textbf{multi-devises ouvert}, Kesh n'appelle pas la source de lui-même (seul un utilisateur peut encore la demander depuis l'écran \emph{Cours de change}, pour un exercice clôturé), et en mono-devise jamais. Les appels ont lieu~:
+\begin{itemize}
+    \item au \textbf{démarrage} (une minute après), puis \textbf{une fois par jour}, à minuit (heure suisse), tant que le cours du mois courant ou du mois suivant manque~; une fois le mois suivant obtenu, Kesh fait une \textbf{pause} jusqu'au plus tôt de «~obtention + 24 jours~» et du 25 du mois obtenu, jamais avant le 1er de ce mois~;
+    \item à la \textbf{connexion} d'un utilisateur, au plus une fois par quart d'heure pour l'installation, si un cours utile autre que le seul mois suivant manque~;
+    \item à la demande, depuis l'écran \emph{Cours de change} (\emph{Récupérer les cours manquants}, \emph{Revérifier les cours publiés}).
+\end{itemize}
+Chaque passage automatique qui a un cours à récupérer revérifie aussi le mois courant~: un appel de plus (quand rien ne manque, aucun appel). La connexion et le démarrage n'attendent jamais la source~: un accès bloqué fait seulement échouer la récupération, que l'écran \emph{Cours de change} signale (dernière récupération, motif), et les cours se saisissent alors à la main. Un \textbf{mandataire} (proxy) sortant se règle par la variable \texttt{HTTPS\_PROXY} (par exemple \texttt{http://proxy.local:3128}), lue par la bibliothèque HTTP de Kesh~; \texttt{NO\_PROXY} exclut des hôtes. \keshAttention\ \emph{Les compose fournis ne transmettent à Kesh que les variables listées sous \texttt{environment:} (\S\ref{sec:env-vars})~: ajoutez-y \texttt{HTTPS\_PROXY} --- la poser dans \keshpath{.env} ne suffit pas.}
+\end{sloppypar}
+
+\begin{sloppypar}
+\paragraph{Accès sortant : le téléchargement depuis PayPal.}\label{sec:acces-sortant-paypal} Quand un compte PayPal a ses identifiants dans l'environnement (\S\ref{sec:paypal-api}), Kesh demande ses transactions en \textbf{HTTPS} (port 443) à l'hôte de PayPal --- \texttt{api-m.paypal.com} par défaut, \texttt{api-m.sandbox.paypal.com} pour un essai (\texttt{KESH\_PAYPAL\_BASE\_URL}) ---, sans suivre de redirection. Cet accès n'a lieu \textbf{que} lorsqu'un utilisateur lance un téléchargement depuis la page PayPal~: jamais au démarrage, jamais de lui-même. Le mandataire sortant éventuel se règle comme pour les cours de change (\texttt{HTTPS\_PROXY}, ci-dessus).
+
+\paragraph{Accès sortant : le téléchargement depuis Stripe.}\label{sec:acces-sortant-stripe} De même, quand un compte Stripe a sa clé dans l'environnement (\S\ref{sec:stripe-api}), Kesh lit ses versements en \textbf{HTTPS} (port 443) à \texttt{api.stripe.com} (\texttt{KESH\_STRIPE\_BASE\_URL}), sans suivre de redirection, et \textbf{seulement} quand un utilisateur lance un téléchargement depuis la page Stripe.
+\end{sloppypar}
+
+\subsubsection{Changer le port d'écoute (conflit port 80, ex. Synology DSM Web Station)}
+
+Le port \keshcommand{80} par défaut peut entrer en conflit avec un service existant sur l'hôte — typiquement \textbf{Synology DSM Web Station} qui occupe également ce port, ou un \texttt{nginx} local, un \texttt{IIS}, etc. Quatre options d'override existent, selon votre contexte :
+
+\begin{enumerate}
+    \item \textbf{Garder le port applicatif 80 mais remapper côté host} (recommandé) — dans \keshpath{docker-compose.{prod,dev}.yml}, changer le mapping \keshcommand{"127.0.0.1:80:80"} vers \keshcommand{"127.0.0.1:8080:80"} (ou tout autre \texttt{HOST\_PORT} libre). L'application reste sur 80 côté container ; URL d'accès : \keshpath{http://localhost:8080}.
+
+    \item \textbf{Changer le port applicatif lui-même} — dans \keshpath{.env}, décommenter et adapter :
+    \begin{lstlisting}[language=bash]
+KESH_PORT=3000
+    \end{lstlisting}
+    puis aligner le mapping \keshpath{docker-compose.*.yml} sur \keshcommand{"127.0.0.1:3000:3000"}. URL d'accès : \keshpath{http://localhost:3000}.
+
+    \item \textbf{Container sur une IP dédiée (Docker macvlan/ipvlan)} — configurer le container avec sa propre IP via réseau \texttt{macvlan} ; le mapping host devient inutile (le container répond directement sur son \texttt{IP:80}). Procédure spécifique à votre infrastructure réseau.
+
+    \item \textbf{Mode \keshcommand{cargo run} natif (hors Docker) sur Linux non-root} — Linux n'autorise pas les utilisateurs non-root à bind un port \texttt{<1024} (\emph{security feature}). Dans ce contexte, set \textbf{obligatoirement} \keshcommand{KESH\_PORT=3000} (ou un autre port \texttt{≥ 1024}) dans votre \keshpath{.env} local. Alternatives possibles mais déconseillées : lancer avec \keshcommand{sudo}, ou ajouter la \emph{capability} via \keshcommand{sudo setcap 'cap\_net\_bind\_service=+ep' target/debug/kesh-api}. Hors Docker, posez aussi \keshcommand{KESH\_ADMIN\_BACKUP\_DIR} sur un dossier inscriptible par l'utilisateur qui lance Kesh (son défaut \texttt{/data/backup} ne l'est pas) : sans quoi tout import et tout export d'installation sont refusés (\S\ref{sec:backup-ui-keshbackup}).
+\end{enumerate}
+
+\begin{keshtip}
+Sur Synology DSM, le port 80 est par défaut redirigé vers DSM Web Station. Sans override, le container Kesh ne pourra pas démarrer (« port already in use »). La méthode (1) « remap côté host » est la plus simple pour cohabiter — par exemple \keshcommand{"127.0.0.1:8080:80"} + reverse proxy DSM vers \texttt{localhost:8080}.
+\end{keshtip}
+

@@ -1,0 +1,15 @@
+# Exceptions de l'audit npm — lues par `scripts/ci-npm-audit.sh` (job « Audit des
+# dépendances », docs/ci.md § « Audit des dépendances »).
+#
+# Une ligne par avis : `<GHSA> | <issue> | non atteint : <preuve au code>`.
+# Seul un code vulnérable NON ATTEINT s'excepte (CLAUDE.md § « Priorités des défauts ») :
+# une faille atteignable se corrige. Le script refuse une ligne dont la raison ne commence
+# pas par « non atteint : », et signale une exception devenue sans objet, à retirer.
+#
+# Le frontend est un build statique (`@sveltejs/adapter-static`, servi par kesh-api depuis
+# `static/`) : aucun code serveur de SvelteKit ne tourne en production. Le partage
+# dependencies/devDependencies ne dit pas ce qui est livré (svelte et le client de
+# SvelteKit sont en devDependencies, mais embarqués dans le JavaScript servi) : l'audit
+# porte donc sur tout l'arbre, sans `--omit=dev`.
+
+GHSA-3r8g-jcqq-3p5j | montée SvelteKit v3 : issue à ouvrir | non atteint : DoS du serveur sur un `form` de « remote functions » ; Kesh n'a aucun code serveur SvelteKit (adapter-static, ni +server, ni *.server, ni *.remote) et n'active pas les remote functions

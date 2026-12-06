@@ -9,6 +9,7 @@ La pipeline `ci.yml` se déclenche sur :
 - **Pull request** vers `main` → le job `changes`, puis 4 jobs (`backend`, `frontend`, `docker-build`, `e2e-smoke`), qui doivent être sautés si la PR ne porte que `_bmad-output/` (cas nominal encore à relever ; l'échec, l'annulation et le délai dépassé du filtre l'ont été, voir ci-dessous)
 - **Push** sur `main` (= merge de PR) → `changes`, puis les mêmes 4 jobs, toujours
 - **Pull request** vers une branche `epic/**` (la branche d'un epic, depuis le 2026-11-15) → la même chose que vers `main`. Les branches d'epic ne sont pas protégées : la CI y informe, elle ne bloque pas la fusion d'une story dans sa tranche.
+- **Partout** (PR et push), en parallèle et hors du filtre : le job `audit`, qui contrôle les avis de sécurité des dépendances (§ *Audit des dépendances*).
 
 **Le cache Rust** (`Swatinem/rust-cache`, job `backend`) porte la clé partagée `kesh-backend` et **n'est écrit que par les exécutions sur `main`** (`save-if`) : une PR lit le cache de sa base, puis celui de `main`, sans en écrire. Motif : GitHub plafonne le cache d'un dépôt à 10 Go (8,2 Go occupés le 2026-11-15, dont la moitié en caches de PR) et évince les plus anciens ; des branches d'epic écrivant chacune le leur feraient tout recompiler. Une PR qui change `Cargo.lock` ne trouve donc pas de cache à sa mesure et compile davantage. Le **cache Docker** (`type=gha`) n'est pas restreint : `e2e-smoke` reconstruit l'image de la PR depuis ce que `docker-build` vient d'y écrire (`CLAUDE.md` § *Travailler à plusieurs développeurs*).
 
@@ -30,16 +31,28 @@ La pipeline `release.yml` se déclenche **uniquement** sur push de tag `v*.*.*` 
 [backend]         [frontend]         [docker-build]   ← sanity, no push
                                            |
                                       [e2e-smoke]     ← image de la PR, une spec Playwright
+
+[audit]                                               ← avis RustSec et npm, sans needs:, en parallèle
 ```
 
 | Job (nom affiché) | Trigger | Timeout | Dépendances | Vérification requise de `main` |
 |---|---|---|---|---|
 | `changes` (Filtre des artefacts) | push, PR | 10 min | — | non |
+| `audit` (Audit des dépendances) | push, PR | 10 min | — | non (à décider par Guy) |
 | `backend` (Backend (Rust)) | push, PR | 120 min | `changes` | oui |
 | `frontend` (Frontend (Svelte)) | push, PR | 20 min | `changes` | oui |
 | `docker-build` (Docker build (sanity)) | push, PR | 20 min | `changes` | oui |
 | `e2e-smoke` (E2E smoke (Playwright)) | push, PR | 25 min | `changes`, `docker-build` | oui — depuis le 2026-10-24 (décision de Guy) |
 | `docker` (release) | push tag `v*.*.*` | (défaut) | — | — |
+
+### Audit des dépendances — job `audit`
+
+**Kesh se juge comme exposé à Internet** (décision de Guy du 2026-12-04, `CLAUDE.md` § *Priorités des défauts*) : une faille connue d'une dépendance rougit la PR, sauf si son code vulnérable n'est pas atteint, preuve au code, et que l'exception l'écrit. Le job tourne sur toute PR et tout push, **sans `needs:` et hors du filtre `changes`** : un avis neuf tombe sur un `Cargo.lock` inchangé, et le job, sans compilation ni base, finit bien avant `backend` (une vingtaine de secondes, essentiellement le téléchargement de l'outil et de la base RustSec).
+
+- **Rust — `cargo deny check advisories`** (cargo-deny, binaire précompilé à version et empreinte SHA-256 figées dans `ci.yml`, ni `cargo install` ni action tierce ; `RUSTUP_TOOLCHAIN=stable`, puisque l'outil ne lit que `cargo metadata`). Préféré à `cargo audit` : chaque exception porte un champ `reason` que l'outil affiche, il signale une exception devenue sans objet (`advisory-not-detected`), et il résout le graphe réel des fonctions activées (un crate tiré seulement par une fonction inactive n'est pas compté). **Toute** faille RustSec rougit, quelle que soit sa sévérité : la plupart des avis RustSec n'ont pas de note CVSS, et un seuil laisserait passer en silence tout avis non noté. Les crates « non maintenus » ne rougissent pas (`unmaintained = "none"`), les versions retirées avertissent. Exceptions : `deny.toml`, à la racine.
+- **npm — `scripts/ci-npm-audit.sh`** : `npm audit --json` dans `frontend/` (le `package-lock.json` suffit, sans `npm ci`), échec sur tout avis `high` ou `critical` non listé dans `frontend/npm-audit-exceptions.txt`, sur une ligne d'exception mal formée, et sur une sortie illisible (réseau, registre : l'audit échoue fermé). L'audit porte sur **tout l'arbre, sans `--omit=dev`** : le frontend est un build statique, et le partage `dependencies`/`devDependencies` ne dit pas ce qui est livré — `svelte` et le client de SvelteKit sont en `devDependencies`, mais embarqués dans le JavaScript servi. Le script est éprouvé par `scripts/tests/ci-npm-audit.test.sh`, lancé en tête du job.
+- **Une exception par avis**, chacune avec sa raison « non atteint : … » et l'issue qui suit la montée ; une faille atteignable ne s'excepte pas, elle se corrige (P1). Quand une montée retire l'avis, les deux outils signalent l'exception sans objet : on la retire.
+- **En local** : `cargo deny check advisories` à la racine, `bash scripts/ci-npm-audit.sh frontend`.
 
 ### Le smoke E2E — job `e2e-smoke` (Story 31-2, #577)
 

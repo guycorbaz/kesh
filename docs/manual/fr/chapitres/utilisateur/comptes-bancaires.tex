@@ -1,0 +1,204 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{Comptes bancaires}\label{sec:comptes-bancaires}
+
+Les comptes bancaires de la société se gèrent dans \emph{Administration} → \emph{Comptes bancaires} : on y crée, modifie, clôt et archive un compte, et on le lie au plan comptable. Un compte qui porte des transactions, importées ou saisies, ne s'archive pas (\S\ref{sec:supprimer-import}) : pour le retirer de l'usage en gardant son historique, on le \textbf{clôt} (\S\ref{sec:clore-compte-bancaire}). Chaque compte porte :
+
+\begin{itemize}
+    \item la \textbf{banque} ;
+    \item une \textbf{description optionnelle}, de 60 caractères au plus --- « Personnel », « Épargne » --- pour distinguer deux comptes de la même banque. Certains caractères y sont refusés. Ce sont le saut de ligne, la tabulation et les caractères de contrôle, invisibles, de mise en page, d'usage privé ou non attribués. Un caractère collé d'un traitement de texte en est un exemple courant. Le refus est rédigé en français, quelle que soit la langue de l'interface. Il indique la \textbf{position} du premier caractère fautif et son \textbf{code Unicode}. Pour «~Épargne~» suivi d'un espace et du caractère d'usage privé U+F8FF, il annonce la position 9 et le code U+F8FF. La position se compte en \emph{caractères}, comme la limite de 60. Un signe écrit en plusieurs caractères en compte plus que l'œil n'en voit. Un emoji suivi de son sélecteur de variante est refusé~; une lettre suivie de son accent collé séparément est admise. Les blancs de début et de fin sont retirés sans être jugés. Sur cet écran, les blancs de début comptent pourtant dans la position. Un compte dont la description enregistrée porte un tel caractère reste refusé à la modification. Le formulaire renvoie en effet cette description avec l'IBAN. Retirez le caractère de la description pour modifier le compte, IBAN compris~;
+    \item l'\textbf{IBAN}, et un \textbf{QR-IBAN} éventuel ;
+    \item le \textbf{compte comptable lié} (typiquement 1020 Banque) ;
+    \item la case \textbf{compte principal} : c'est ce compte que porte la QR-facture~;
+    \item à la création, un \textbf{solde d'ouverture} facultatif, dès qu'un compte comptable est lié (\S\ref{sec:solde-ouverture-compte-bancaire}).
+\end{itemize}
+
+Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même s'il est archivé. Un compte archivé s'affiche «~numéro — nom (archivé)~»~; «~Non configuré~» n'est pas un lien. Le \emph{Retour} du navigateur ramène à la page, avec ses bascules \emph{Afficher les comptes clos} et \emph{Afficher les archivés} telles que vous les aviez mises, et à la même hauteur~; un rechargement de la page les garde aussi. Un formulaire de création, de modification, de lien ou de solde d'ouverture \textbf{modifié} et non enregistré retient tout départ de la page (un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Un formulaire ouvert sans rien changer, ou remis à ses valeurs, ne retient rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
+
+\subsection{La description d'un compte}
+
+Avec une description, Kesh nomme le compte « UBS --- Personnel » partout où il le montre : dans \textbf{les listes de comptes} (cette page, la tuile des comptes de l'accueil, \emph{Paramètres}) et dans \textbf{les sélecteurs} --- import bancaire, réconciliation, règlement d'une facture, règlement d'une facture fournisseur, lot de paiement ---, où l'IBAN reste affiché à la suite ; pour une carte de crédit, ce sont ses quatre derniers chiffres, « Visa --- Personnel (\textbullet\textbullet\textbullet\textbullet~2041) » (\S\ref{sec:carte-credit}). Un compte \textbf{sans description} s'affiche exactement comme avant. Deux comptes peuvent porter la même description : l'IBAN les distingue, ou, pour deux cartes, leurs quatre derniers chiffres.
+
+La description se saisit à l'assistant de démarrage, avec le compte comptable lié (le compte 1020 y est présélectionné s'il existe), ou ensuite, sur cette page~; l'une et l'autre restent modifiables ici après coup. Elle ne figure \textbf{ni sur la QR-facture ni dans le fichier de paiement} : la QR-facture porte le compte principal, et le fichier de paiement l'IBAN. Elle est dans l'export CSV (\texttt{bank\_accounts.csv}, juste après la banque) et dans la sauvegarde d'installation.
+
+\begin{keshnote}
+Pour qui modifie un compte par l'API : \texttt{PUT /bank-accounts/\{id\}} remplace tous les champs du compte --- un corps qui omet la description l'\textbf{efface}. Le lien au grand livre (\texttt{PATCH}) ne la touche pas. À l'assistant, au contraire, \texttt{POST /onboarding/bank-account}, sur un compte \textbf{déjà créé}, laisse \textbf{inchangés} la description et le compte lié qu'un corps omet, et efface ceux qu'il porte à \texttt{null} --- une description vide ou faite d'espaces vaut \texttt{null}~; à la création, un champ omis laisse le compte sans description ni lien.
+\end{keshnote}
+
+\subsection{Le solde d'ouverture d'un compte}\label{sec:solde-ouverture-compte-bancaire}
+
+\begin{keshwarning}
+\textbf{Si l'ouverture générale de \emph{Soldes de départ} est encore proposée, ce solde la retire~: l'écran passe en mode \emph{compléter}.} Après lui, les soldes de départ des autres comptes se saisissent un à un, dans \emph{Soldes de départ}, mode \emph{compléter}~: l'ouverture générale n'est plus proposée (\S\ref{sec:soldes-depart}). \textbf{Si vous voulez saisir toute votre ouverture d'un coup, passez d'abord par \emph{Soldes de départ}}, banque comprise~; n'utilisez pas ce champ ensuite pour la banque, qui sera déjà mouvementée.
+\end{keshwarning}
+
+À la création d'un compte, dès qu'un \textbf{compte comptable lié} est choisi, le formulaire propose le \textbf{solde d'ouverture} (facultatif)~: un montant positif, et son sens --- \emph{Avoir} (le solde du relevé est en votre faveur) ou \emph{Dette (découvert)} (un découvert~; pour une carte de crédit, l'option s'intitule \emph{Dette (solde dû)}). Le sens est présélectionné d'après le compte lié --- \emph{Avoir} pour un compte d'actif, \emph{Dette} pour un compte de passif --- et se change librement~: c'est le solde lu sur le relevé qui compte. Sans compte lié, le champ n'apparaît pas. Les séparateurs de milliers dans la partie entière (\texttt{1'234.50}, ou une espace), la virgule décimale (\texttt{75,25}) et le souligné après un chiffre (\texttt{1\_000} se lit mille) sont acceptés~; le montant \textbf{tel qu'il sera écrit} s'affiche sous le champ, au format suisse~; pour un montant nul (\texttt{0}, \texttt{0,00}), il est dit qu'aucune écriture d'ouverture ne sera passée.
+
+\textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière de un à trois chiffres écrite sans séparateur de milliers, sont refusés comme ambigus} --- les zéros de tête ne comptent pas, et un zéro seul n'est pas une partie entière de un chiffre. \texttt{1.234} ou \texttt{1,234}~: mille deux cent trente-quatre à l'allemande ou à l'anglaise, ou un franc, vingt-trois centimes et quatre dixièmes~? De même \texttt{1.000} ou \texttt{100.250}. Écrivez \texttt{1'234} pour mille deux cent trente-quatre, ou \texttt{1.2340} pour un franc, vingt-trois centimes et quatre dixièmes. Ne sont pas ambigus, et passent~: \texttt{1000.000} (quatre chiffres avant le point), \texttt{0.500} ou \texttt{0,500} (partie entière nulle), \texttt{1'234,567} (quatre chiffres avant la virgule, comme \texttt{1000.000}). Sont refusés comme \textbf{illisibles}~: une espace ou une apostrophe entre le séparateur décimal et le dernier chiffre (\texttt{1.\ 234}, \texttt{1.5'0} ; une espace ou une apostrophe \emph{en fin} de saisie, comme \texttt{1.5'}, est simplement ignorée), une décimale non nulle au-delà de la quatrième (\texttt{1.23456}), plusieurs points ou virgules (\texttt{1.234,56}), et la notation à exposant (\texttt{1e3}), que l'écran ne lit pas. Un montant négatif est refusé~: saisissez le montant positif et choisissez le sens.
+
+À l'enregistrement, Kesh passe \textbf{une écriture OD «~Solde d'ouverture --- \emph{nom du compte}~»} par le mécanisme du mode \emph{compléter} des soldes de départ~: le compte lié au débit (\emph{Avoir}) ou au crédit (\emph{Dette}), la contrepartie sur le compte de rôle \emph{Bénéfice/perte reporté}. Elle est \textbf{datée du premier jour du premier exercice} s'il est ouvert et hors période verrouillée, \textbf{sinon d'aujourd'hui}, dans l'exercice ouvert qui couvre cette date~: saisissez donc le solde du relevé \textbf{à cette date}. Le jour est celui de Zurich, même la nuit (\S\ref{sec:date-du-jour}). Un avis nomme l'écriture (numéro, date et montant écrit)~; elle se retrouve dans le journal comme toute autre. Contrairement au mode \emph{compléter} de l'écran \emph{Soldes de départ}, le solde se saisit aussi dans une société \textbf{qui n'a encore aucune écriture} --- le cas d'une installation neuve.
+
+\textbf{Le compte et son écriture se créent ensemble, ou pas du tout.} L'écriture est refusée, avec le motif, dans les mêmes cas que le mode \emph{compléter}~: le compte lié a \textbf{déjà des mouvements}~; il est lui-même le compte \emph{Bénéfice/perte reporté}~; aucun compte en service ne porte ce rôle (ou il n'est pas imputable)~; aucun exercice ouvert ne couvre la date~; la date tombe dans la période verrouillée~; ou un exercice suivant est déjà clôturé (données antérieures à la v0.13.0, \S\ref{sec:exercices-desordre}). Le compte bancaire n'est alors \textbf{pas créé}, et l'ancien compte principal reste principal --- même si l'erreur survient après l'écriture, que Kesh défait avec le reste~: corrigez, puis recommencez --- ou créez le compte sans solde. Un nom de banque de plus de 255 caractères est refusé.
+
+\paragraph{Un compte existant.} Sur la ligne d'un compte ouvert, lié, et dont le compte lié n'a encore \textbf{aucun mouvement}, \emph{Saisir le solde d'ouverture} ouvre le même champ dans un dialogue qui nomme le compte, et passe la même écriture. C'est le geste d'un compte lié après coup (\emph{Modifier}, \emph{Lier})~: le lien seul ne passe aucune écriture. L'action n'est plus proposée une fois le compte lié mouvementé --- en particulier après une première saisie. Ici, un \textbf{montant nul} (\texttt{0}, \texttt{0,00}) est refusé à l'écran~: l'aperçu dit que le montant doit être non nul, et le bouton \emph{Passer l'écriture} reste désactivé --- la création d'un compte, elle, accepte le zéro et ne passe simplement aucune écriture. À la création, le message du refus d'un montant (ambigu, illisible, négatif) disparaît dès que vous corrigez le montant ou le sens~; un refus de carte ou de QR-IBAN reste affiché. Dans ce dialogue, tout message --- y compris le refus du serveur --- se retire à la première frappe dans le montant ou au changement du sens~: il reste affiché tant que vous ne touchez à rien. Outre les refus ci-dessus, Kesh refuse un compte lié qui n'est plus en service ou plus imputable, ou qui est le compte débiteurs ou créanciers désigné dans les réglages de facturation. La saisie est inscrite au journal d'audit du compte bancaire (\emph{Solde d'ouverture d'un compte bancaire saisi}).
+
+\begin{keshnote}
+\textbf{Une écriture d'ouverture passée ne se modifie pas depuis cette page.} On la corrige dans le journal, comme toute écriture~: en la modifiant tant que l'exercice est ouvert, ou en la contre-passant (\S\ref{sec:soldes-depart}). Le solde d'ouverture ne se saisit pas à l'assistant de démarrage~: aucun exercice n'y existe encore.
+\end{keshnote}
+
+\subsection{Une carte de crédit}\label{sec:carte-credit}
+
+Une carte de crédit se tient \textbf{comme un compte}, sur cette même page : à la création, choisissez \emph{Carte de crédit} au lieu de \emph{Compte bancaire}. Le type se choisit \textbf{une fois} : il s'affiche ensuite dans le formulaire de modification, mais ne se change plus --- pour changer de type, créez un autre compte. Une carte porte :
+
+\begin{itemize}
+    \item l'\textbf{émetteur} (« Visa », « Mastercard ») et une \textbf{description} éventuelle, comme un compte bancaire ;
+    \item ses \textbf{quatre derniers chiffres}, facultatifs, pour la reconnaître dans les listes (« \textbullet\textbullet\textbullet\textbullet~2041 ») ;
+    \item un \textbf{compte de dette lié}, \textbf{obligatoire} : un compte de \textbf{passif} (par exemple un sous-compte, à créer, de 2100 \emph{Dettes bancaires à court terme}). La liste n'en propose pas d'autres, et le serveur refuse une carte sans compte lié, ou liée à un actif, une charge ou un produit, à la création comme à la modification et au lien (\texttt{CREDIT\_CARD\_LEDGER\_\allowbreak MUST\_BE\_LIABILITY}) ; le lien d'une carte se change, il ne se retire pas. Comme pour un compte bancaire, un passif non imputable (un compte de regroupement) ou le compte créanciers désigné dans les réglages de facturation est refusé.
+\end{itemize}
+
+Une carte n'a \textbf{ni IBAN, ni QR-IBAN}, et n'est \textbf{jamais} le compte principal : les champs ne s'affichent pas pour elle.
+
+\begin{keshwarning}
+\textbf{Kesh ne garde jamais le numéro complet d'une carte} --- seulement les quatre derniers chiffres que vous saisissez. Un nom ou une description qui contient un numéro de carte complet est \textbf{refusé} (« ressemble à un numéro de carte complet ») : retirez le numéro et gardez, au besoin, les quatre derniers chiffres dans leur champ. Un numéro complet collé dans le champ des quatre chiffres est refusé de même, et n'est ni tronqué ni gardé. La garde vaut pour les deux types de compte et, à l'onboarding, pour le nom de la banque et la description. Elle reconnaît un numéro de 13 à 19 chiffres, écrit d'un bloc ou par groupes (par quatre, ou à la manière d'American Express et de Diners), séparés par des espaces ou des tirets, dont le préfixe est celui d'un réseau et dont la clé de contrôle est juste. Un IBAN valide --- même écrit « CH » suivi d'une espace et de ses chiffres d'un bloc ---, une référence QR, un numéro de téléphone ou une date ne sont pas refusés.
+
+Elle protège d'une \textbf{saisie accidentelle}, elle n'est pas un filtre : ne sont \textbf{pas} reconnus un numéro suivi ou précédé d'autres chiffres (sa date d'expiration, une référence), un numéro écrit avec des points, des tabulations ou des espaces typographiques, en chiffres « pleine chasse », collé à une lettre (« VISA » écrit contre le premier chiffre), groupé autrement (American Express par quatre), ni un numéro coupé entre le nom et la description --- chaque champ est contrôlé seul. Un compte existant dont le nom ou la description porterait un tel numéro serait refusé au prochain enregistrement de son formulaire \emph{Modifier} (le lien au plan comptable, lui, reste modifiable) --- il faut alors l'en retirer.
+\end{keshwarning}
+
+\paragraph{Ce que la carte ne fait pas.} Elle ne porte pas de QR-facture (c'est le compte principal qui la porte), ne débite pas de lot de paiement \texttt{pain.001} (elle n'est pas proposée comme compte source) et n'accepte pas de relevé CAMT.053, qui se choisit par l'IBAN : l'import ne lui offre que le CSV, et la saisie manuelle du relevé reste ouverte.
+
+\paragraph{Où elle est proposée.} Au \textbf{paiement d'une facture fournisseur} payée avec la carte (l'écriture débite les créanciers et crédite la dette de la carte), à l'import CSV, au relevé saisi, à la réconciliation et au lien au plan comptable. Elle n'est \textbf{pas} proposée au \textbf{règlement d'une facture client} --- un client ne paie pas sur votre carte --- et le serveur le refuse (\texttt{SETTLEMENT\_ACCOUNT\_\allowbreak IS\_CREDIT\_CARD}). Seule exception, assumée : à la réconciliation, une transaction de la carte peut solder une facture client par sa proposition « facture » (un remboursement reçu sur la carte).
+
+% Story 34-11a2 (revue P1, A1) — le paragraphe « Solde d'ouverture » d'une carte (sens
+% Dette présélectionné), écrit à l'intégration avec la 34-2 : raccord d'intégration (2)
+% de la fiche 34-11a2 (C-e34a2-1), 2026-11-12.
+\paragraph{Solde d'ouverture.} Une carte se crée avec son \textbf{solde d'ouverture}, comme un compte bancaire (\S\ref{sec:solde-ouverture-compte-bancaire}) : son compte lié étant un passif, le sens \emph{Dette} est \textbf{présélectionné} --- le montant dû sur la carte à la date de l'écriture, que Kesh porte au crédit du compte de dette, la contrepartie au compte \emph{Bénéfice/perte reporté}. Une carte au solde en votre faveur (un remboursement en attente) se saisit en choisissant \emph{Avoir}. Une carte existante, liée et sans mouvement, reçoit son solde par \emph{Saisir le solde d'ouverture} sur sa ligne, avec le même sens présélectionné.
+
+\subsection{Tenir une carte de crédit, pas à pas}\label{sec:tenir-carte}
+
+Depuis la version~0.17.6, la carte de crédit se tient comme un compte~: son relevé mensuel entre dans Kesh, chaque achat se réconcilie à sa date, et le prélèvement mensuel est \textbf{un virement} entre votre compte bancaire et la carte --- une seule écriture, rapprochée des deux côtés. La dette de la carte figure ainsi juste au bilan. L'exemple ci-dessous est \textbf{fictif}~; les numéros de comptes sont des exemples, Kesh n'en déduit rien.
+
+\begin{enumerate}
+    \item \textbf{Le compte de dette.} \emph{Plan comptable} → \emph{Ajouter}~: un compte de \textbf{passif}, par exemple \emph{Carte de crédit}, sous-compte à créer de 2100 \emph{Dettes bancaires à court terme} (\S\ref{sec:ajout-compte}).
+    \item \textbf{La carte.} \emph{Comptes bancaires} → nouveau compte, type \emph{Carte de crédit}, liée à ce compte de dette (\S\ref{sec:carte-credit}). Si elle porte déjà une dette --- 1'000.00 dans l'exemple ---, saisissez son \textbf{solde d'ouverture} à la création, au sens \emph{Dette}, présélectionné (paragraphe «~Solde d'ouverture~» ci-dessus, \S\ref{sec:solde-ouverture-compte-bancaire}).
+    \item \textbf{Le relevé, chaque mois, depuis le PDF de la banque} --- le chemin principal~: \emph{Saisir un relevé à la main} (\S\ref{sec:releve-manuel}), sur la carte. Kesh ne lit pas le PDF~: vous recopiez le relevé. Les \textbf{signes} sont ceux d'une dette~:
+    \begin{itemize}
+        \item le \textbf{solde de départ} et le \textbf{solde d'arrivée} se saisissent \textbf{négatifs}~: une dette de 1'000.00 s'écrit \texttt{-1000.00}~;
+        \item chaque \textbf{achat} se saisit au \textbf{débit}, le \textbf{paiement reçu} de votre banque (et un remboursement d'achat) au \textbf{crédit}.
+    \end{itemize}
+    Exemple, relevé de mai~: départ \texttt{-1000.00}~; achats de 120.00 et de 80.00 au débit~; paiement reçu de 1'000.00 au crédit~; arrivée \texttt{-200.00}. Le solde calculé ($-1000 + 1000 - 120 - 80$) égale le solde d'arrivée~: le relevé s'enregistre. Notez dans \emph{Numéro du relevé} la référence imprimée sur le PDF~: Kesh ne sait pas encore joindre le PDF lui-même à un relevé saisi.
+    \item \textbf{Ou le relevé en CSV}, si votre émetteur en fournit un~: importez-le sur la carte avec un profil d'import (\S\ref{sec:import-csv}). Deux conventions s'importent juste~: des colonnes \emph{Débit} et \emph{Crédit} séparées (réglez le sens de la colonne \emph{Débit} dans le profil), ou une seule colonne de montant où les \textbf{achats sont négatifs}. Un fichier à une seule colonne où les achats sont \textbf{positifs} s'importerait à l'envers~: aucun réglage du profil ne l'inverse aujourd'hui.
+    \item \textbf{Les achats.} \emph{Réconciliation}, sur la carte~: chaque achat se passe par \emph{Écriture manuelle} sur le compte de charge qui convient (\S\ref{sec:ecriture-manuelle}) --- l'écriture débite la charge et crédite la dette de la carte, à la date de l'achat ---, ou par une règle d'affectation, qui s'applique à la carte comme à tout compte (\S\ref{sec:regles-affectation}). Un achat payé pour une facture fournisseur déjà saisie se règle, lui, comme une facture (\S\ref{sec:regler-facture-fournisseur}).
+    \item \textbf{Le prélèvement mensuel, une seule fois.} Il apparaît sur \textbf{deux} relevés~: le débit de 1'000.00 sur votre compte bancaire, et le paiement reçu de 1'000.00 sur la carte. C'est \textbf{un} virement~:
+    \begin{itemize}
+        \item côté \textbf{banque}~: \emph{Écriture manuelle} sur le compte de dette de la carte --- l'écriture débite la dette de la carte et crédite la banque~;
+        \item côté \textbf{carte}~: \emph{Rattacher à une écriture existante} sur la ligne du paiement reçu~; la fenêtre propose l'écriture du prélèvement (même montant, sens contraire, déjà rapprochée côté banque)~: choisissez-la, puis \emph{Rattacher} (\S\ref{sec:rattacher-reglement}, «~Un virement entre deux de vos comptes~»). L'avertissement de la ligne vous y invite (\S\ref{sec:deja-comptabilisee}).
+    \end{itemize}
+    L'ordre peut s'inverser~: la carte d'abord, par \emph{Écriture manuelle} sur le compte de la banque, puis la banque, par \emph{Rattacher}. Kesh ne rattache jamais seul~: il propose l'écriture, vous la choisissez. Ne passez pas d'écriture pour le second côté~: le virement serait compté deux fois.
+    \item \textbf{Le contrôle.} Dans \emph{Comptes bancaires}, le solde de la carte vaut, dans l'exemple, \texttt{-200.00}~: la dette restante, égale au solde d'arrivée du relevé, sans écart (\S\ref{sec:solde-comptable}). Si un écart s'affiche, un achat ou le prélèvement n'est pas encore passé, ou un signe a été saisi à l'envers.
+\end{enumerate}
+
+\paragraph{Défaire le prélèvement.} \emph{Annuler le rapprochement} sur l'un des deux côtés (depuis le détail de son relevé) ne retire que \textbf{son lien}~: l'écriture reste rapprochée de l'autre côté, rien n'est contre-passé. Annuler ensuite l'autre côté contre-passe l'écriture, comme toute annulation (\S\ref{sec:annuler-rapprochement}).
+
+\paragraph{Ce que la carte ne fait pas (encore).} Kesh ne lit pas un relevé PDF et ne joint pas le PDF au relevé saisi~; il ne propose pas de lui-même l'appariement des deux côtés du prélèvement (la fenêtre de rattachement en tient lieu)~; un CSV à colonne unique d'achats positifs ne s'inverse pas. Ce qui vaut pour la carte vaut pour \textbf{tout} virement entre deux de vos comptes --- compte courant et épargne compris.
+
+\subsection{Clore un compte bancaire}\label{sec:clore-compte-bancaire}
+
+Un compte que vous n'utilisez plus, ou que la banque a clôturé, se \textbf{clôt}~: il passe en
+\textbf{lecture seule}. Plus rien ne s'y enregistre, et son historique reste entier pendant les
+dix ans de conservation (CO art.~958f). Sur la ligne du compte, \emph{Clore} ouvre un dialogue
+qui le rappelle~; la \textbf{date de clôture} y est préremplie à la date du jour et se corrige.
+Elle est informative~: c'est l'état du compte, non sa date, qui refuse les écritures.
+
+\paragraph{Trois conditions.} La clôture est refusée, avec un message qui dit quoi faire~:
+\begin{itemize}
+    \item si le compte est le \textbf{compte principal}~: désignez d'abord un autre compte
+          principal --- c'est lui que porte la QR-facture. Sur la ligne du compte principal, le
+          bouton \emph{Clore} est désactivé et le dit~;
+    \item s'il porte des \textbf{transactions, importées ou saisies, non rapprochées}~:
+          rapprochez-les, ou supprimez le relevé s'il ne contient aucune transaction rapprochée
+          (\S\ref{sec:supprimer-import}). Une transaction \textbf{rejetée} à la réconciliation
+          compte comme non rapprochée~: elle empêche la clôture tant qu'elle n'est pas
+          rapprochée manuellement, ou rattachée à une écriture existante --- le règlement
+          saisi depuis une fiche, ou l'écriture saisie au journal
+          (\S\ref{sec:rattacher-reglement}) ---, ou que son import n'est pas supprimé --- \emph{Annuler le
+          rejet}, dans le détail de son import, la remet parmi les propositions
+          (\S\ref{sec:reconciliation})~;
+    \item si un \textbf{lot de paiement généré} sur ce compte n'est ni confirmé ni annulé~:
+          confirmez-le ou annulez-le (\S\ref{sec:paiements-fournisseurs}).
+\end{itemize}
+
+\paragraph{Ce qui devient impossible.} Sur un compte clos, Kesh refuse --- à l'écran comme par
+une clé d'API~:
+\begin{itemize}
+    \item l'import d'un relevé ou sa saisie à la main, et la suppression d'un relevé, importé ou
+          saisi~;
+    \item le rapprochement de ses transactions, et l'annulation d'un rapprochement~;
+    \item le règlement par virement sur ce compte, d'une facture client ou fournisseur, et
+          l'annulation d'un tel règlement~;
+    \item l'annulation d'une facture fournisseur payée par ce compte~;
+    \item la création et la confirmation d'un lot de paiement --- l'\textbf{annulation} d'un lot
+          déjà généré reste possible~;
+    \item la modification du compte, et son archivage.
+\end{itemize}
+Le compte n'est plus proposé dans les sélecteurs --- import, réconciliation, règlement d'une
+facture, règlement d'une facture fournisseur, lot de paiement ---, ni sur la tuile des comptes de
+l'accueil, ni dans \emph{Paramètres}.
+
+\paragraph{Ce qui reste.} L'historique des imports et leur détail, les écritures, les rapports,
+l'export CSV (\texttt{bank\_accounts.csv} porte la date de clôture, colonne
+\texttt{closed\_on}) et la sauvegarde d'installation. Le \textbf{compte comptable lié reste
+ouvert}~: une écriture de correction --- frais de clôture, virement du solde --- s'y passe au
+journal, et ce compte s'archive par son propre geste (\S\ref{sec:plan-comptable-archivage}).
+Sur cette page, \emph{Afficher les comptes clos} fait réapparaître le compte, atténué, avec la
+mention «~Clos le JJ.MM.AAAA~». Si le compte d'une action ouverte sur cette page (modification,
+clôture, réouverture, archivage) quitte la liste --- clos ou archivé entre-temps dans un autre onglet,
+ou masqué par l'un des deux boutons d'affichage ---, l'action se referme \textbf{au prochain
+rechargement de la liste} (un bouton d'affichage, un conflit de version à l'enregistrement, ou le
+refus «~compte introuvable~» d'un archivage déjà fait~; \S\ref{sec:conflit-compte-bancaire}) et la
+page le dit~; d'ici là, le dialogue reste ouvert et son enregistrement est refusé. Un formulaire de
+création, lui, reste ouvert avec sa saisie.
+
+\paragraph{Le solde.} Si le solde comptable du compte lié n'est pas nul, le dialogue de clôture
+l'affiche et invite à le vérifier --- il reste souvent une écriture de virement ou de frais à
+passer. Kesh \textbf{avertit}, il ne refuse pas. Une fois clos, le compte ne figure plus sur la
+tuile de l'accueil, même avec un solde~: celui-ci se lit sur cette page (\emph{Afficher les
+comptes clos}) et au plan comptable (\S\ref{sec:solde-comptable}).
+
+\paragraph{Rouvrir.} Une clôture se défait~: sur la ligne du compte clos, \emph{Rouvrir} rend
+le compte utilisable. Il ne redevient pas compte principal. La clôture et la réouverture sont
+inscrites au journal d'audit (\emph{Compte bancaire clos}, \emph{Compte bancaire rouvert}), la
+réouverture avec la date de clôture levée.
+
+\paragraph{Deux précisions.}
+\begin{itemize}
+    \item Les boutons \emph{Supprimer l'import} (ou \emph{Supprimer le relevé}), \emph{Annuler le rapprochement} et
+          \emph{Annuler le rejet} (détail d'un import), \emph{Annuler le règlement} (fiche d'une
+          facture client ou fournisseur) et \emph{Annuler la facture} (facture fournisseur
+          payée par ce compte) restent affichés pour un compte clos~: c'est l'enregistrement
+          qui est refusé, avec le message «~Ce compte bancaire est clos : il est
+          en lecture seule. Pour y enregistrer une opération, rouvrez d'abord le compte
+          (Administration → Comptes bancaires).~»
+    \item Une opération \textbf{déjà en cours} au moment de la clôture --- dans un autre
+          onglet ou par une intégration --- ne passe pas sur le compte clos~: ou bien elle se
+          termine \textbf{avant}, et la clôture en tient compte (elle peut alors être refusée,
+          par exemple si l'opération a remis une transaction à rapprocher), ou bien elle est
+          \textbf{refusée} avec le message ci-dessus. Pour un import, le refus peut venir après
+          l'analyse du relevé~: rouvrir le compte, puis réimporter (ou, pour un relevé saisi à la
+          main, le vérifier et l'enregistrer de nouveau).
+\end{itemize}
+
+\paragraph{Clôture et archivage.} L'archivage retire un compte des sélecteurs et de l'usage
+--- il ne reparaît sur cette page que par \emph{Afficher les archivés} ---, et un compte archivé
+ne se rouvre pas~; il n'est permis qu'à un compte sans transaction, importée ou saisie. La clôture est le
+geste pour un compte qui a servi. Un compte clos ne s'archive pas~: rouvrez-le d'abord. Le
+\textbf{compte principal} s'archive quand tous les autres comptes sont archivés \emph{ou clos}~:
+la société reste alors sans compte principal, donc sans IBAN pour la QR-facture, et
+\emph{Paramètres} affiche «~Aucun compte bancaire configuré~» --- cette page-ci, tant que des
+comptes clos ou archivés sont masqués, dit lesquels et renvoie au bouton qui les affiche. Pour en sortir, rouvrez un compte clos et désignez-le compte principal.
+
+\subsection{Si le compte a changé entre-temps}\label{sec:conflit-compte-bancaire}
+
+La règle écrite pour la société (\S\ref{sec:conflit-societe}) vaut aussi pour la \textbf{modification d'un compte bancaire} (\#984). Si quelqu'un a modifié le compte depuis que vous l'avez ouvert --- un autre administrateur, ou vous-même dans un autre onglet ---, votre enregistrement est refusé et Kesh \textbf{relit le compte avant de vous laisser recommencer}~: il ne renvoie rien tout seul. Sous chaque champ que vous aviez modifié et qu'un autre a changé, il montre la valeur \emph{enregistrée entre-temps} ; les champs que vous n'aviez pas touchés prennent la valeur enregistrée, signalée par «~Repris de l'enregistrement entre-temps~» ; un avis, qui parle du \emph{compte}, dit qu'enregistrer de nouveau remplacera les valeurs nommées. Le compte comptable lié s'y lit par son numéro et son nom, «~compte principal~» par «~oui~» ou «~non~», jamais par un identifiant~: un compte que l'écran ne retrouve pas s'y lit «~(compte introuvable)~». Si le compte porte déjà vos valeurs (la réponse à votre premier clic s'est perdue), l'écran se ferme sur «~déjà enregistrées~», sans rien renvoyer. Si le conflit ne nomme aucun champ, l'avis dit seulement que le compte a été relu, et vous pouvez enregistrer de nouveau. Si la relecture est impossible, l'avis demande de recharger la page et votre saisie reste à l'écran. Une valeur reprise ou en conflit que le formulaire n'affiche pas (le QR-IBAN d'un compte de prestataire, que Kesh range toujours vide) est comptée par l'avis, sans ligne sous un champ.
+
+Si le compte, relu, n'est plus affiché --- archivé ou clos entre-temps, même quand les comptes clos ou archivés sont affichés ---, l'action se referme sur «~Le compte visé n'est plus affiché~». Il en va de même du refus «~compte introuvable~» d'une \textbf{modification} (le compte a été archivé ou clos ailleurs) : Kesh relit la liste et referme le formulaire sur cet avis~; si la liste relue montre le compte encore ouvert, le formulaire reste ouvert avec le message du serveur.
+
+À l'\textbf{archivage}, un conflit de version relit la liste et laisse le message dans le dialogue~: le clic suivant part avec la version relue. Un compte \textbf{déjà archivé} (la réponse à votre premier clic s'est perdue, ou un autre l'a archivé) referme l'action sur «~n'est plus affiché~», jamais sur «~introuvable~». Les autres refus --- à l'archivage, un compte clos entre-temps~; à la modification, un compte déjà mouvementé du prestataire ou un doublon de devise --- gardent le message du serveur, sans relecture. Les gestes \emph{Lier} et \emph{Délier} ne relisent pas encore sur un conflit de version~: rechargez la page.
+
