@@ -376,6 +376,32 @@ async fn creation_rend_la_fiche_entiere_aux_noms_figes(pool: MySqlPool) {
     assert_eq!(detail, b, "le détail égale la réponse de la création");
 }
 
+/// Les décimales se jugent sur la valeur : un loyer `"1500.000"`, un taux
+/// `"1.250"` et une garantie `"4500.000"` sont acceptés (`201`) et relus
+/// normalisés à deux décimales, au `POST` comme au `PUT`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn decimales_a_zeros_non_significatifs_acceptees_et_normalisees(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let mut c = corps(&ctx);
+    c["referenceRate"] = json!("1.250");
+    c["depositAmount"] = json!("4500.000");
+    c["rents"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1500.000" }]);
+    let (st, b) = creer(&ctx, c).await;
+    assert_eq!(st, 201, "{b}");
+    assert_eq!(b["rents"][0]["rentAmount"], "1500.00");
+    assert_eq!(b["referenceRate"], "1.25");
+    assert_eq!(b["depositAmount"], "4500.00");
+
+    let id = b["id"].as_i64().unwrap();
+    let mut put = corps_put(&ctx, &b);
+    put["depositAmount"] = json!("0.000");
+    put["rents"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1600.500" }]);
+    let (st, b2) = modifier(&ctx, id, put).await;
+    assert_eq!(st, 200, "{b2}");
+    assert_eq!(b2["rents"][0]["rentAmount"], "1600.50");
+    assert_eq!(b2["depositAmount"], "0.00");
+}
+
 /// AC-9, F7, F12 — l'élément de liste porte `rentAccountId`, `createdAt`, et
 /// le loyer en vigueur d'un bail terminé est sa dernière ligne ; un bail à
 /// venir n'a pas de loyer en vigueur ; les archivées n'apparaissent qu'avec

@@ -937,6 +937,15 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   signale, dans le compte rendu bail par bail, un locataire sans adresse complète (F17).
 - **Pour la 80-2b** : le PDF du lot ne se produit pas pour un bail dont le locataire n'a pas d'adresse complète (le
   PDF de sa facture ne se produit pas, F17) ; le compte rendu du lot le dit.
+- **Angles morts assumés** (revue de code P2, cas rares sans effet sur les comptes, aucun code) :
+  - **LOW-4** : le contrôle du locataire et du taux de TVA se fait à la route, hors de la transaction du dépôt. Un
+    contact archivé ou un taux désactivé dans la fenêtre entre le contrôle et l'écriture laisse passer une fiche ; la
+    80-2a revalide au lot (F11, F14).
+  - **LOW-5** : le `PUT` prend les verrous du compte du loyer même quand le compte ne change pas (l'ordre des verrous
+    impose de lire le compte avant la fiche ; la valeur « changé » n'est connue qu'après). Au pire, une attente derrière
+    un geste exclusif sur le compte ; aucun effet sur les données.
+  - **LOW-6** : `LEASE_FIELD_INVALID` n'a qu'un message pour tous les champs ; `details.field` distingue le champ, et
+    l'écran de la 80-1b place le refus près de lui (à revoir à l'écran si le message générique gêne).
 
 ## Notes de version
 
@@ -955,6 +964,11 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
 
 ## Change Log
 
+- 2026-12-06 — **Revue de code P2 (Sonnet) 0/0/0/6, LOW corrigés en un lot ; passe ciblée à suivre.** LOW-1 : test de
+  bout en bout des décimales à zéros non significatifs, rouge sous mutation puis vert ; LOW-2 : décompte (41) et
+  couverture des gates corrigés au Dev Agent Record, gate complet distant à rejouer sur la tête finale ; LOW-3 :
+  manuel d'administration (rôles) ; LOW-4, LOW-5, LOW-6 : angles morts assumés aux Dev Notes, sans code. Code de
+  production touché : aucun (un test, un manuel, la fiche).
 - 2026-12-06 — **Décision de Guy (2026-12-06) sur la TVA, F14 précisé** (Opus 5.5, texte seul) : le serveur refuse
   **toujours** un taux de TVA désactivé au `PUT`, même inchangé (plus d'exemption « inchangé » pour le taux ; le
   contact et le compte du loyer gardent la leur). Suite de la variante (b) de la 89-7 (#1854) : l'écran de la 80-1b ouvre
@@ -1202,7 +1216,10 @@ connu à la remise** (la file d'idefix sert d'abord la v0.25.0).
 ### Completion Notes List
 
 - **Ce qui a tourné (et seulement cela)** :
-  - `cargo test -p kesh-core --lib leases` : rouge 38/40 avant le code (commit `3f3781b45`), vert 40/40 après.
+  - `cargo test -p kesh-core --lib leases` : rouge 38/40 avant le code (commit `3f3781b45`), vert 40/40 après ; **41
+    depuis `2f2d466b3`** (le test `loyer_a_zeros_non_significatifs_accepte` s'ajoute), recomptés à la revue P2 :
+    `grep -c "#\[test\]" crates/kesh-core/src/leases/tests.rs` = 41, `cargo nextest run -p kesh-core --lib leases` =
+    41 passés.
   - `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy-6.log`, avant le commit `7951a92c8`, qui
     ne touche que des tests) ; `cargo fmt --all -- --check` vert.
   - Gate ciblé nextest (kesh-db entier, kesh-core entier, 20 binaires de kesh-api dont `leases_e2e`,
@@ -1211,6 +1228,22 @@ connu à la remise** (la file d'idefix sert d'abord la v0.25.0).
     3832 verts, 4 rouges**, tous des inventaires clos complétés ensuite (`account_columns_inventory`,
     `audit_label_registry` ×2, `dates_recues_garde`) ; ces trois binaires rejoués : verts (`cible-5.log`,
     `cible-6.log`).
+  - **Couverture des gates par commit** : le gate ciblé (3836 tests) et le gate distant `tout` portent sur
+    `650149169` ; ni l'un ni l'autre ne couvre `2f2d466b3` (remédiation de la revue P1) ni le commit de la revue P2.
+    Le gate complet distant **reste à jouer par l'orchestrateur sur la tête finale de la branche**, après la
+    passe ciblée ; celui lancé sur `650149169` ne suffit plus.
+  - **Revue de code P2, LOW corrigés en un lot** (commit « 80-1a revue de code P2 ») : (LOW-1) test
+    `leases_e2e::decimales_a_zeros_non_significatifs_acceptees_et_normalisees`. **Mutation** (`mod.rs:215`,
+    `amount.normalize().scale()` → `amount.scale()`, copie `mod.rs.orig`, `touch` après restauration) :
+    **rouge**, `LEASE_FIELD_INVALID` `{field: depositAmount}`, 400 au lieu de 201 (`rouge-LOW1.log`, « 1 test run: 0
+    passed, 1 failed ») ; restauré, **vert** : `cargo nextest run -p kesh-api --test leases_e2e` = **21 passés sur 21**
+    (`vert-LOW1.log`) ; `cargo nextest run -p kesh-core --lib leases` = **41 passés** ; `cargo fmt --all -- --check`
+    vert ; `cargo clippy --workspace --all-targets -- -D warnings` : sortie 0 (`controles-LOW.log`). Gate complet non
+    lancé (consigne). Écart déclaré : la mutation temporaire a été posée par `sed -i` sur une ligne (consigne
+    Edit-seulement), restaurée par `cp` depuis la copie. (LOW-3) manuel d'administration, ligne Comptable du tableau
+    des rôles : fiches de bail créées, modifiées, archivées, réactivées (routes d'écriture sous `comptable_routes`,
+    `lib.rs` ; lectures `GET` à la ligne Consultation, qui citait déjà « baux ») ; PDF non régénéré. (LOW-4 à LOW-6)
+    angles morts assumés aux Dev Notes. (LOW-2) la présente entrée.
   - **Non joués localement** : gate complet du backend (`cargo test --workspace`), gates du frontend (`npm run
     check`, `lint-i18n-ownership`, `test:unit`, `build`) et E2E complet — ils sont le gate distant `tout`, en file.
 - **Tests rouges d'abord** : prouvé pour `kesh-core` (commit rouge séparé). Pour le dépôt et les routes, les tests
