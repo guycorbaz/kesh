@@ -941,7 +941,8 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   - **LOW-4** : le contrôle du locataire et du taux de TVA se fait à la route, hors de la transaction du dépôt. Un
     contact archivé ou un taux désactivé dans la fenêtre entre le contrôle et l'écriture laisse passer une fiche ; la
     80-2a revalide au lot (F11, F14).
-  - **LOW-5** : le `PUT` prend les verrous du compte du loyer même quand le compte ne change pas (l'ordre des verrous
+  - **LOW-5** : le `PUT` prend les verrous de la société et du compte du loyer (verrous partagés sur la ligne
+    `companies` et sur celle du compte) même quand le compte ne change pas (l'ordre des verrous
     impose de lire le compte avant la fiche ; la valeur « changé » n'est connue qu'après). Au pire, une attente derrière
     un geste exclusif sur le compte ; aucun effet sur les données.
   - **LOW-6** : `LEASE_FIELD_INVALID` n'a qu'un message pour tous les champs ; `details.field` distingue le champ, et
@@ -1198,6 +1199,13 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   `docs/api-external.md` qui renvoie `FOREIGN_CURRENCY` au code propre de la fiche de bail, ajoutées au passage de F18
   sans que la fiche les liste. Grep du symptôme : voir le Dev Agent Record. Gates : seulement ceux que le Dev Agent
   Record dit avoir tourné.
+- 2026-12-06 — **Revue de code P3 ciblée (Haiku) 0/0/3/1, remédiée ; passe ciblée P4 à suivre.** T1 (MEDIUM) : le test
+  `decimales_a_zeros_non_significatifs_acceptees_et_normalisees` pose `referenceRate = "1.250"` au `PUT` et vérifie
+  `"1.25"` ; mutation `rate.normalize().scale()` → `rate.scale()` (`mod.rs:268`, copie `mod.rs.orig-P3`, `touch`,
+  restauration par `cp`, `touch`) : rouge (`rouge-T1.log`), mais au `POST` (l. 390), qui précède le `PUT` : la
+  fonction est partagée, la mutation ne rougit pas le `PUT` seul. T2, T3 (MEDIUM) : Dev Agent Record réécrit selon les
+  journaux (`cible-4.log` rouge, `cible-5.log` 1 échec, `cible-6.log` vert ; gate distant sans résultat, code 255).
+  T4 (LOW) : angle mort LOW-5 complété (verrou de la société). Aucun code de production touché.
 
 ## Dev Agent Record
 
@@ -1226,12 +1234,21 @@ connu à la remise** (la file d'idefix sert d'abord la v0.25.0).
     `exports_global_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`, `audit_route_registry`,
     `textes_coherents`, `onboarding_audit_e2e`, `services_motif`, `audit_acteur_garde`, la lib) : **3836 tests,
     3832 verts, 4 rouges**, tous des inventaires clos complétés ensuite (`account_columns_inventory`,
-    `audit_label_registry` ×2, `dates_recues_garde`) ; ces trois binaires rejoués : verts (`cible-5.log`,
-    `cible-6.log`).
-  - **Couverture des gates par commit** : le gate ciblé (3836 tests) et le gate distant `tout` portent sur
-    `650149169` ; ni l'un ni l'autre ne couvre `2f2d466b3` (remédiation de la revue P1) ni le commit de la revue P2.
+    `audit_label_registry` ×2, `dates_recues_garde`). **`cible-4.log` est rouge** (écrit à 00:36:22, avant le commit
+    `7951a92c8` de 00:36:40). Ce qui l'a corrigé : les inventaires complétés dans `7951a92c8` (colonne
+    `leases.rent_account_id`, actions `lease.*`, champs datés), vérifiés par **`cible-5.log`** (25 tests, 24 verts :
+    `account_columns_inventory` et `dates_recues_garde` verts, et les deux tests `audit_label_registry` des 4 échecs
+    verts) ; mais **`cible-5.log` porte 1 échec** (`audit_label_registry`
+    `l_inventaire_compte_ce_que_le_fichier_annonce`, `left: 11 / right: 10` de `SITES_INDIRECTS`), apparu avec
+    l'inventaire neuf et corrigé par le recomptage des onze sites (commit `650149169`) : **`cible-6.log`** (binaire
+    `audit_label_registry` seul, 12 tests) est vert. Aucun journal ne rejoue les trois binaires ensemble au vert.
+  - **Couverture des gates par commit** : le gate ciblé `cible-4.log` (3836 tests) a rendu 4 échecs (ci-dessus) sur
+    un arbre antérieur à `7951a92c8` : il n'est vert sur aucun commit. Le gate distant `tout`, lancé sur
+    `650149169`, **n'a pas abouti** : `gate-distant.log` s'achève sur « code 255 » pendant l'attente du verrou Rust,
+    sans aucun résultat de test. Aucun des deux ne couvre `2f2d466b3` (remédiation de la revue P1) ni le commit de la
+    revue P2.
     Le gate complet distant **reste à jouer par l'orchestrateur sur la tête finale de la branche**, après la
-    passe ciblée ; celui lancé sur `650149169` ne suffit plus.
+    passe ciblée ; celui lancé sur `650149169` n'a rien rendu.
   - **Revue de code P2, LOW corrigés en un lot** (commit « 80-1a revue de code P2 ») : (LOW-1) test
     `leases_e2e::decimales_a_zeros_non_significatifs_acceptees_et_normalisees`. **Mutation** (`mod.rs:215`,
     `amount.normalize().scale()` → `amount.scale()`, copie `mod.rs.orig`, `touch` après restauration) :

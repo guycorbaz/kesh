@@ -395,11 +395,13 @@ async fn decimales_a_zeros_non_significatifs_acceptees_et_normalisees(pool: MySq
     let id = b["id"].as_i64().unwrap();
     let mut put = corps_put(&ctx, &b);
     put["depositAmount"] = json!("0.000");
+    put["referenceRate"] = json!("1.250");
     put["rents"] = json!([{ "validFrom": "2020-04-01", "rentAmount": "1600.500" }]);
     let (st, b2) = modifier(&ctx, id, put).await;
     assert_eq!(st, 200, "{b2}");
     assert_eq!(b2["rents"][0]["rentAmount"], "1600.50");
     assert_eq!(b2["depositAmount"], "0.00");
+    assert_eq!(b2["referenceRate"], "1.25");
 }
 
 /// AC-9, F7, F12 — l'élément de liste porte `rentAccountId`, `createdAt`, et
