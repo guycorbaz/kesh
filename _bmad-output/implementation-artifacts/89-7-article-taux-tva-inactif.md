@@ -1,6 +1,6 @@
 # Story 89-7-article-taux-tva-inactif : La fiche d'un article ne remplace plus en silence son taux de TVA désactivé : champ vide, avis, choix obligatoire, marque dans la liste (#1854)
 
-Status: ready-for-dev
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-05 (Opus 5.5), sur `epic/89-corrections-p1-p2` à `f5d106b38` (code de `main` à `fd5834709`, v0.24.1). Validation P1 (Sonnet) 0/1/4/5 remédiée le 2026-12-06, puis RÉORIENTÉE le même jour par décision de Guy : variante (b) à la place de (a), voir Change Log. Une passe de validation de plus est requise (Opus, règle d'alternance). Boucle neuve, P1 (Opus) 0/0/2/12, remédiée le 2026-12-06. Boucle neuve, P2 (Sonnet) 0/0/1/5, remédiée. Boucle neuve, P3 (Opus) 0/0/1/6, remédiée le 2026-12-06 ; texte seulement : une passe de plus requise (Sonnet). -->
 
@@ -139,23 +139,23 @@ Captures, thème clair, sur une base de **démonstration jetable** (jamais la ba
 
 ## Tâches
 
-- [ ] **T0** — `git pull --ff-only` ; relire au code les lignes citées (le fichier peut avoir bougé) ; lire `frontend/src/lib/shared/i18n-keys.test.ts` (`ATTENDU`, `sitesTotal` l. 1448, `sitesNonResolus` l. 1449, test des sites non résolus) avant d'écrire un `i18nMsg` ; relire la liste des articles (colonnes) pour la marque de l'AC7.
-- [ ] **T1 — Test serveur** (AC5) : `renaming_with_disabled_vat_rate_is_still_rejected`, **sans toucher à `update_product`** ni à aucun code de production.
-- [ ] **T2 — Écran** (AC1 à AC4, AC7) :
+- [x] **T0** — `git pull --ff-only` ; relire au code les lignes citées (le fichier peut avoir bougé) ; lire `frontend/src/lib/shared/i18n-keys.test.ts` (`ATTENDU`, `sitesTotal` l. 1448, `sitesNonResolus` l. 1449, test des sites non résolus) avant d'écrire un `i18nMsg` ; relire la liste des articles (colonnes) pour la marque de l'AC7.
+- [x] **T1 — Test serveur** (AC5) : `renaming_with_disabled_vat_rate_is_still_rejected`, **sans toucher à `update_product`** ni à aucun code de production.
+- [x] **T2 — Écran** (AC1 à AC4, AC7) :
   - `openEdit` : `formVatRate = p.vatRate` ; **corriger dans le même patch les commentaires devenus faux** : celui de `openEdit` (« Fallback défensif si le backend retourne un taux hors store actuel », l. 316) ; celui de `submitForm` (« reste à sa valeur initiale `'8.10'` ») reste **juste** (l'état initial `'8.10'` est conservé) : le relire seulement. Grep de la valeur `'8.10'` sur `products/+page.svelte` ;
   - un `$derived` `vatRateDisabled` : `editing !== null && vatLoadState === 'ready' && !vatOptions.some((o) => o.value === editing.vatRate)` (comparaison de chaînes : `products.vat_rate` et `vat_rates.rate` sont deux `DECIMAL(5,2)` sérialisés par la même feature `serde-str`) ; un `$effect` qui se déclenche sur **`vatRateDisabled && formVatRate === editing.vatRate`** (sans drapeau « une seule fois par ouverture », fragile : rouvrir le même article après *Annuler*) et pose `formVatRate = ''` ; **jamais** une option de remplacement ; patron #882 de `InvoiceForm.svelte:270-279` pour la garde de chargement ; `showVatNotice = vatRateDisabled && formVatRate === ''` pour l'avis (AC2) ;
   - le `<select>` : une option invite non sélectionnable (`product-form-vat-choose`, `value=""`, `disabled`), rendue sous `{#if formVatRate === ''}` ; **un seul `{#each}`** sur `vatOptions` (aucun nouveau site dynamique `i18nMsg(variable, …)` ; recompter `sitesTotal` depuis la source) ; l'avis (`product-form-vat-disabled-help`, paramètre `rate`) à la place de l'aide, `aria-describedby` ;
   - *Enregistrer* désactivé quand `editing !== null && vatLoadState === 'ready' && !vatOptions.some((o) => o.value === formVatRate)` (AC4) ; garde défensive dans `submitForm` : `return` et focus au sélecteur, **sans message ni clé neuve** ;
   - la marque de la liste (AC7) : fonction pure du taux de la ligne et de `vatOptions`, gardée par `vatLoadState === 'ready'` **et par `p.active`**, texte seul, sans bulle d'aide ;
   - **pas de repli de création** : `openCreate` et l'état initial `'8.10'` restent tels quels.
-- [ ] **T2-bis — Cache des taux (#1933, AC10)** : `settings/vat-rates/+page.svelte` appelle `resetVatRatesCache()` **une seule fois, au début de `load()`** (appelé à l'ouverture et après chaque mutation, y compris dans le `catch` de `submitChange`) ; `refs #1933` dans le commit. Vérifier au code l'import (`$lib/features/vat-rates`, qui l'exporte) et que `load()` suit bien les trois mutations (`submitCreate`, `submitChange`, `confirmDeactivate`). Test Vitest de la page (2-bis).
-- [ ] **T3 — i18n** : clés neuves dans les **quatre** locales (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`), dans le bloc des clés `product-*` (l. 599-609 en fr-CH) : `product-form-vat-choose`, `product-form-vat-disabled-help`, `product-list-vat-disabled-badge`. **Le terme suit les traductions de la clé #882** (`invoice-line-vat-rate-disabled-option`) : fr « désactivé », de « deaktiviert », it « disattivato/disattivata » **accordé** (« aliquota » est féminin : « è stata disattivata », comme la clé #882), en « deactivated » ; l'avis suit « a été désactivé » / « wurde deaktiviert » / « è stata disattivata » / « has been deactivated », **avec le format `{ $rate }%`** (sans espace, comme #882 et la colonne TVA) ; marque : « Taux désactivé » / « MWST-Satz deaktiviert » / « Aliquota disattivata » / « Rate deactivated » ; `npm run lint-i18n-ownership`.
-- [ ] **T4 — Tests** Vitest et E2E (§ *Tests*, 2 et 3), rouges sur `main` puis verts.
-- [ ] **T5 — Mutations** M1 à M8 (§ *Mutations*).
-- [ ] **T6 — Manuel** (§ *Manuel*) : les deux règles visibles, les règles visibles de la fiche et les promesses fausses, le `\label{sec:prix-taux-ligne}` de `facturation.tex` ; `make fr` dans `docs/manual/` pour vérifier la compilation, **sans commiter le PDF**.
-- [ ] **T6-bis — Manuel, § *Conditions de paiement*** (`carnet-d-adresses.tex:101-111`) : remplacer la liste de « conditions standard » par les deux phrases exactes du § *Manuel* (texte libre ou délai en jours sur le contact ; texte libre de 255 caractères au plus sur la facture, repris du client s'il est vide), relues contre `contacts/+page.svelte` et `InvoiceForm.svelte` (borne de 255 caractères vérifiée au code d'abord, voir § *Manuel*). Promesse fausse retirée dans la story qui touche le chapitre, sans issue.
-- [ ] **T7 — Recette visuelle** (§ *Recette visuelle*).
-- [ ] **T8 — Gates** : gate complet (`cargo fmt`, `build`, `clippy -D warnings`, tests du workspace — CLAUDE.md § *Test Locally First*), frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), **E2E complète** au dernier commit de code ; base remise à zéro avant le gate complet ; « vert » au sens de `docs/testing.md` § *Les échecs attendus*.
+- [x] **T2-bis — Cache des taux (#1933, AC10)** : `settings/vat-rates/+page.svelte` appelle `resetVatRatesCache()` **une seule fois, au début de `load()`** (appelé à l'ouverture et après chaque mutation, y compris dans le `catch` de `submitChange`) ; `refs #1933` dans le commit. Vérifier au code l'import (`$lib/features/vat-rates`, qui l'exporte) et que `load()` suit bien les trois mutations (`submitCreate`, `submitChange`, `confirmDeactivate`). Test Vitest de la page (2-bis).
+- [x] **T3 — i18n** : clés neuves dans les **quatre** locales (`crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`), dans le bloc des clés `product-*` (l. 599-609 en fr-CH) : `product-form-vat-choose`, `product-form-vat-disabled-help`, `product-list-vat-disabled-badge`. **Le terme suit les traductions de la clé #882** (`invoice-line-vat-rate-disabled-option`) : fr « désactivé », de « deaktiviert », it « disattivato/disattivata » **accordé** (« aliquota » est féminin : « è stata disattivata », comme la clé #882), en « deactivated » ; l'avis suit « a été désactivé » / « wurde deaktiviert » / « è stata disattivata » / « has been deactivated », **avec le format `{ $rate }%`** (sans espace, comme #882 et la colonne TVA) ; marque : « Taux désactivé » / « MWST-Satz deaktiviert » / « Aliquota disattivata » / « Rate deactivated » ; `npm run lint-i18n-ownership`.
+- [x] **T4 — Tests** Vitest et E2E (§ *Tests*, 2 et 3), rouges sur `main` puis verts.
+- [x] **T5 — Mutations** M1 à M8 (§ *Mutations*).
+- [x] **T6 — Manuel** (§ *Manuel*) : les deux règles visibles, les règles visibles de la fiche et les promesses fausses, le `\label{sec:prix-taux-ligne}` de `facturation.tex` ; `make fr` dans `docs/manual/` pour vérifier la compilation, **sans commiter le PDF**.
+- [x] **T6-bis — Manuel, § *Conditions de paiement*** (`carnet-d-adresses.tex:101-111`) : remplacer la liste de « conditions standard » par les deux phrases exactes du § *Manuel* (texte libre ou délai en jours sur le contact ; texte libre de 255 caractères au plus sur la facture, repris du client s'il est vide), relues contre `contacts/+page.svelte` et `InvoiceForm.svelte` (borne de 255 caractères vérifiée au code d'abord, voir § *Manuel*). Promesse fausse retirée dans la story qui touche le chapitre, sans issue.
+- [x] **T7 — Recette visuelle** (§ *Recette visuelle*).
+- [ ] **T8 — Gates** *(gates ciblés faits ; gate complet et E2E complet laissés à l'orchestrateur)*  : gate complet (`cargo fmt`, `build`, `clippy -D warnings`, tests du workspace — CLAUDE.md § *Test Locally First*), frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), **E2E complète** au dernier commit de code ; base remise à zéro avant le gate complet ; « vert » au sens de `docs/testing.md` § *Les échecs attendus*.
 
 ## Dev Notes
 
@@ -221,12 +221,48 @@ Grep `vatOptions[0]`, `Options[0]?.value`, `.some((o) => o.value ===`, `getVatRa
 
 - 2026-12-06 — **Validation terminée.** Ancienne boucle : P1 (Sonnet) 0/1/4/5, remédiée en variante (a). Boucle neuve ouverte sur la décision de Guy du 2026-12-06 (variante b, garde-fou minimal ; #1933 intégrée) : P1 (Opus) 0/0/2/12, P2 (Sonnet) 0/0/1/5 (recyclage : un seul vidage du cache, dans `load()`), P3 (Opus) 0/0/1/6 (texte seulement), passe ciblée (Haiku) 0/0/0/1 sur `2f76fd9e1` ; le LOW (chemins complets des bornes) corrigé et vérifié par grep, sans passe de plus. Statut `ready-for-dev`.
 
+- 2026-12-06 — **Développement terminé** (Sonnet 5.5, deux agents : le premier tué par l'OOM à 01:22 après tests rouges, écran, manuel et mutations M1 à M8 ; le second a vérifié T0 à T6, rejoué M8 en E2E, fait l'E2E ciblé (17 verts), la recette visuelle et les gates ciblés). Défaut de spec corrigé : axe-core excluait à tort le champ `#form-revenue-account` (violation antérieure, étrangère à la story, à tracer). Gate complet et E2E complet restent à jouer par l'orchestrateur. Statut `review`.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Sonnet 5.5. Développement en deux temps : un premier agent (session tuée par l'OOM à 01:22, 2026-12-06) a livré les tests rouges, l'écran, le manuel et les mutations ; un second a vérifié T0 à T6 contre le code et les journaux, puis fait l'E2E ciblé, la recette visuelle et les gates ciblés.
+
 ### Debug Log References
+
+Journaux : `/home/gcorbaz/devel/kesh-gate-logs/e89/89-7/` — `vitest-rouge.log` (rouge sur `main`), `vitest-vert.log` (47 fichiers, 657 tests verts, ciblé de la nuit), `mut/M1.log` à `M8.log` et `mut/resume.log` (« RESTAURE-OK »), `mut/M8-e2e.log`, `e2e-cible.log`, `front-final.log`, `rust-final.log`, `recette/`.
 
 ### Completion Notes List
 
+**Vérification de T0 à T6 (2e agent), au code et aux journaux** — rien à refaire :
+- T1 : `renaming_with_disabled_vat_rate_is_still_rejected` (`crates/kesh-api/tests/products_revenue_account_e2e.rs`) ; `git diff main..HEAD --stat -- crates/kesh-api/src` est vide : aucun code de production du serveur touché. Vert (11/11 du binaire).
+- T2 : `products/+page.svelte` — `openEdit` pose `formVatRate = p.vatRate` ; `vatRateDisabled` gardé par `vatLoadState === 'ready'` ; `$effect` sans drapeau d'ouverture ; `showVatNotice = vatRateDisabled && formVatRate === ''` ; invite `product-form-vat-choose` sous `{#if formVatRate === ''}`, un seul `{#each}` ; avis à la place de l'aide, `aria-describedby` ; *Enregistrer* désactivé par `vatChoiceMissing` ; garde de `submitForm` (`return` et focus, sans message) ; marque `rowVatRateDisabled` (`p.active`, `'ready'`), texte seul. Commentaire devenu faux de `openEdit` remplacé. `openCreate` et l'état initial `'8.10'` intacts.
+- T2-bis : un seul `resetVatRatesCache()`, en tête de `load()` de `settings/vat-rates/+page.svelte` ; `load()` suit bien les trois mutations. `data-testid` ajoutés aux boutons pour l'E2E.
+- T3 : trois clés dans les quatre `messages.ftl` (fr, de, it, en), termes « désactivé / deaktiviert / disattivata (accordé) / deactivated », format `{ $rate }%` ; `lint-i18n-ownership` PASS.
+- T4 Vitest : `products-page.test.ts` (+202 lignes) et `vat-rates-page.test.ts` (+31) ; rouges sur `main` (`vitest-rouge.log`), verts.
+- T5 : M1 à M8 toutes tuées en Vitest (`mut/resume.log` : M1 5 rouges, M2 3, M3 1, M4 4, M5 1, M6 1, M7 4, M8 2), fichiers restaurés. **M8 rejoué cette session côté E2E** : sans `resetVatRatesCache()`, l'E2E rougit à l'étape 5 (marque introuvable, `mut/M8-e2e.log`) ; fichier restauré (`git status` ne montre que la spec), frontend reconstruit.
+- T6 / T6-bis : `carnet-d-adresses.tex` (fiche réécrite sur les cinq champs réels, § *Modification d'un produit* avec les deux règles, § *Conditions de paiement* corrigé) et `\label{sec:prix-taux-ligne}` dans `facturation.tex`. Bornes relues au code : nom 255 (`products.rs:35`), description 1000 (`:36`), nom unique par société, archivés compris (`UNIQUE uq_products_company_name`, `20260415000001_products.sql:27`). **Compilation vérifiée** sur une copie de `docs/manual` (xelatex `user-manual.tex`, 3 passes, hors dépôt) : le renvoi se résout (§ 11.x), aucune référence indéfinie ; PDF non commités.
+
+**T4 E2E ciblé** (base `kesh_e2e_89_7`, migrations du worktree + `seed-dev-db.sql`, port 3897, `LANG=fr_CH.UTF-8`, `KESH_COOKIE_SECURE=false`, `KESH_TEST_MODE=true` des deux côtés, backend arrêté par son PID) : `products-vat-disabled.spec.ts`, `products.spec.ts`, `vat-rates.spec.ts`, `vat-rates-form.spec.ts` → **17 passés, 0 échec** (`e2e-cible.log`). **Défaut trouvé et corrigé dans la spec** : l'axe-core du dialogue ouvert signalait `aria-allowed-attr` (`aria-expanded` sur l'`<input>` de `AccountAutocomplete`, `#form-revenue-account`), violation **antérieure à la story** et étrangère à son objet ; la spec l'exclut (`.exclude('#form-revenue-account')`, commentaire). **À tracer en issue par l'orchestrateur** (composant `AccountAutocomplete`).
+
+**T7 recette visuelle** (thème clair, base E2E de démonstration, `recette/`) : `1-liste-marque-taux-desactive.png` (marque « Taux désactivé » sur la ligne à 5.55 %, absente de la ligne à 8.10 %), `2-fiche-champ-vide-avis-enregistrer-desactive.png` (invite « Choisir un taux », avis « Le taux de cet article (5.55%) a été désactivé : choisissez-en un. », *Enregistrer* grisé), `3-options-du-select.txt` (options relevées dans le DOM : invite désactivée sélectionnée, puis 8.10, 3.80, 2.60, 0.00, aucune option « désactivé »), `4-fiche-taux-actif-choisi-avis-disparu.png` (2.60 choisi, avis remplacé par l'aide ordinaire ; *Enregistrer* capturé en fin de transition de couleur, l'E2E vérifie `toBeEnabled`). Chaque capture relue. **Pas de capture « avant » (code de `main`)** : non prise. Les libellés d'option « 8.10 % — normal » sont les replis de la base semée (antérieurs à la story).
+
+**Gates exécutés (derniers, sur la tête de code)** : frontend — `npm run check` 0 erreur / 30 avertissements (5620 fichiers), `lint-i18n-ownership` PASS, `test:unit` **389 fichiers, 6958 tests verts**, `build` OK ; Rust ciblé — `cargo fmt --all -- --check` OK, `cargo clippy --workspace --all-targets -- -D warnings` OK, `cargo nextest run -E 'binary(products_revenue_account_e2e)'` **11/11**.
+
+**Non exécutés** : gate complet Rust (`cargo test --workspace`), E2E complet, base remise à zéro avant gate complet — à jouer par l'orchestrateur sur le serveur d'exécution à la tête finale. Aucune mutation côté serveur (aucun code serveur modifié). Pas de capture « avant ».
+
+**Angles morts assumés** (Dev Notes) : société sans taux actif (message de garde inexact) ; création ouverte avant la fin du chargement des taux (le serveur refuse). Écrits, non codés.
+
 ### File List
+
+- `frontend/src/routes/(app)/products/+page.svelte`
+- `frontend/src/routes/(app)/products/products-page.test.ts`
+- `frontend/src/routes/(app)/settings/vat-rates/+page.svelte`
+- `frontend/src/routes/(app)/settings/vat-rates/vat-rates-page.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/products-vat-disabled.spec.ts` (neuf)
+- `crates/kesh-api/tests/products_revenue_account_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`, `facturation.tex`
+- `_bmad-output/implementation-artifacts/89-7-article-taux-tva-inactif.md`, `sprint-status.yaml`
