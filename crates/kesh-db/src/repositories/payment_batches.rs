@@ -1728,7 +1728,7 @@ mod tests {
             company_id: 1,
             bank_account_id: 1,
             status: "generated".into(),
-            requested_execution_date: t.date(),
+            requested_execution_date: chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
             total_amount: Decimal::ONE,
             msg_id: String::new(),
             payment_info_id: String::new(),
