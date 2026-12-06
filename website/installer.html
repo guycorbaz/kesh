@@ -53,7 +53,7 @@
 					<li>1 Go de mémoire au minimum, 4 Go recommandés.</li>
 				</ul>
 
-				<p><strong>N'exposez pas Kesh à Internet avant d'avoir suivi le manuel d'administration, chapitres <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">« Installation »</a>, <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">« Premier démarrage »</a> et <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">« Sécurité »</a>.</strong></p>
+				<p><strong>N'exposez pas Kesh à Internet avant d'avoir suivi le manuel d'administration (une machine à adresse publique, comme un serveur loué, l'est dès le démarrage), chapitres <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">« Installation »</a>, <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">« Premier démarrage »</a> et <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">« Sécurité »</a>.</strong></p>
 
 				<h2>Les cinq étapes, sur une machine de votre réseau local</h2>
 				<ol class="steps">
@@ -83,7 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 					</li>
 					<li>
 						<h3>Créer l'administrateur, sans attendre</h3>
-						<p>Faites-le aussitôt après <code>docker compose up -d</code> : tant que l'administrateur n'existe pas, le premier visiteur de l'écran <code>/setup</code> le devient, même sur le réseau local. Ouvrez <code>http://localhost</code> (ou <code>http://localhost:8080</code> si vous avez changé le port) dans votre navigateur, depuis la machine elle-même ; depuis un autre ordinateur du réseau local, ouvrez l'adresse de la machine et lisez l'encadré ci-dessous. Cet écran crée l'administrateur, puis un assistant vous demande votre type d'organisation — indépendant, association ou PME — et met en place le plan comptable et le premier exercice.</p>
+						<p>Faites-le aussitôt après <code>docker compose up -d</code> : tant que l'administrateur n'existe pas, le premier visiteur de l'écran <code>/setup</code> le devient, même sur le réseau local. Ouvrez <code>http://localhost</code> (ou <code>http://localhost:8080</code> si vous avez changé le port) dans votre navigateur, depuis la machine elle-même ; depuis un autre ordinateur du réseau local, ouvrez l'adresse de la machine (suivie de <code>:8080</code> si vous avez changé le port) et lisez l'encadré ci-dessous. Cet écran crée l'administrateur, puis un assistant vous demande votre type d'organisation — indépendant, association ou PME — et met en place le plan comptable et le premier exercice.</p>
 					</li>
 				</ol>
 
@@ -97,6 +97,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 				</div>
 
 				<h2>Avant toute exposition à Internet</h2>
+				<p>Suivez d'abord les chapitres du manuel cités plus haut : le manuel impose HTTPS en production.</p>
 				<p>Le port publié par <code>docker-compose.yml</code> est ouvert sur toutes les interfaces, et Docker passe outre le pare-feu de la machine : derrière un reverse proxy, liez-le à la machine en remplaçant la ligne <code>"80:80"</code> sous <code>ports:</code> par <code>"127.0.0.1:8080:80"</code>, et faites pointer le reverse proxy sur <code>localhost:8080</code> (un reverse proxy de la même machine écoute lui-même le port 80).</p>
 
 				<h2>Sur un NAS Synology</h2>
