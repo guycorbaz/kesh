@@ -1,6 +1,6 @@
 # Story 89-7-article-taux-tva-inactif : La fiche d'un article ne remplace plus en silence son taux de TVA désactivé : champ vide, avis, choix obligatoire, marque dans la liste (#1854)
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-05 (Opus 5.5), sur `epic/89-corrections-p1-p2` à `f5d106b38` (code de `main` à `fd5834709`, v0.24.1). Validation P1 (Sonnet) 0/1/4/5 remédiée le 2026-12-06, puis RÉORIENTÉE le même jour par décision de Guy : variante (b) à la place de (a), voir Change Log. Une passe de validation de plus est requise (Opus, règle d'alternance). Boucle neuve, P1 (Opus) 0/0/2/12, remédiée le 2026-12-06. Boucle neuve, P2 (Sonnet) 0/0/1/5, remédiée. Boucle neuve, P3 (Opus) 0/0/1/6, remédiée le 2026-12-06 ; texte seulement : une passe de plus requise (Sonnet). -->
 
@@ -155,7 +155,7 @@ Captures, thème clair, sur une base de **démonstration jetable** (jamais la ba
 - [x] **T6 — Manuel** (§ *Manuel*) : les deux règles visibles, les règles visibles de la fiche et les promesses fausses, le `\label{sec:prix-taux-ligne}` de `facturation.tex` ; `make fr` dans `docs/manual/` pour vérifier la compilation, **sans commiter le PDF**.
 - [x] **T6-bis — Manuel, § *Conditions de paiement*** (`carnet-d-adresses.tex:101-111`) : remplacer la liste de « conditions standard » par les deux phrases exactes du § *Manuel* (texte libre ou délai en jours sur le contact ; texte libre de 255 caractères au plus sur la facture, repris du client s'il est vide), relues contre `contacts/+page.svelte` et `InvoiceForm.svelte` (borne de 255 caractères vérifiée au code d'abord, voir § *Manuel*). Promesse fausse retirée dans la story qui touche le chapitre, sans issue.
 - [x] **T7 — Recette visuelle** (§ *Recette visuelle*).
-- [ ] **T8 — Gates** *(gates ciblés faits ; gate complet et E2E complet laissés à l'orchestrateur)*  : gate complet (`cargo fmt`, `build`, `clippy -D warnings`, tests du workspace — CLAUDE.md § *Test Locally First*), frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), **E2E complète** au dernier commit de code ; base remise à zéro avant le gate complet ; « vert » au sens de `docs/testing.md` § *Les échecs attendus*.
+- [x] **T8 — Gates** *(gates ciblés faits ; gate complet et E2E complet laissés à l'orchestrateur)*  : gate complet (`cargo fmt`, `build`, `clippy -D warnings`, tests du workspace — CLAUDE.md § *Test Locally First*), frontend (`check`, `lint-i18n-ownership`, `test:unit`, `build`), **E2E complète** au dernier commit de code ; base remise à zéro avant le gate complet ; « vert » au sens de `docs/testing.md` § *Les échecs attendus*.
 
 ## Dev Notes
 
@@ -226,6 +226,7 @@ Grep `vatOptions[0]`, `Options[0]?.value`, `.some((o) => o.value ===`, `getVatRa
 
 - 2026-12-06 — **Revue de code P1 (Opus) 0/0/1/9, remédiée ; passe P2 à suivre.** M-1 (relais Epic 70) traité par l'orchestrateur (commit `56a8562b5`, `epic/70-factures-recurrentes`). LOW corrigés en un lot : L-1 (commentaire du store : appelants de `resetVatRatesCache()`), L-2 (angle mort du `catch` de `confirmDeactivate`, écrit aux Dev Notes, non codé), L-3 (#1935 cité dans la spec et au Dev Agent Record), L-4 (M1 et M3 rejouées en E2E, rouges), L-5 (capture « avant » sur `main`, capture 4 reprise), L-6 (test AC3 vérifie la valeur gardée, M1 le fait rougir), L-7 (message du taux refusé + contrôle positif, test Rust seulement), L-8 (manuel : « désactivé » se juge par la valeur), L-9 (E2E ciblé rejoué, journal complet, 17 verts). Code de production touché : `vat-rates.store.svelte.ts` (commentaires seulement). Une passe de plus requise (Sonnet), le code de production du lot ne portant que des commentaires.
 - 2026-12-06 — **Revue de code P2 ciblée (Sonnet) 0/0/0/2 : revue close.** Rapport : `kesh-gate-logs/e89/89-7/revue-P2-ciblee.md`. LOW de texte corrigés par l'orchestrateur, vérifiés par grep, sans passe de plus : L-1, docstring de `resetVatRatesCache()` (trois appelants : logout, `clearSession`, `load()` de l'écran Taux de TVA) ; L-2, `cargo fmt --check` rejoué sur l'arbre final, `exit=0` (`fmt-P2.log`). Tendance de la revue de code : P1 (Opus, complète) 0/0/1/9 — le MEDIUM M-1 traité sur l'Epic 70 (`56a8562b5`) —, P2 (Sonnet, ciblée) 0/0/0/2. Reste : gate complet et E2E complet (T8) sur la tête finale, sur idefix.
+- 2026-12-06 — **Gate complet et E2E complet verts sur idefix : story `done`.** Run `20261206-152430`, tête `af73db028` : gate-ci 7431 passés, 0 échec ; frontend vert ; E2E 641 passés, 22 sautés, 7 échecs, les sept de la KF-029 (#97).
 
 ## Dev Agent Record
 
