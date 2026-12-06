@@ -179,7 +179,7 @@ Aucune ancre (`#…`) ni paramètre d'adresse ne vise ces pages (`git grep -nE "
   `SECTIONS_PARAMETRES: [&str; 10]` (l. 1191-1202 : `settings-org-title`, `settings-accounting-title`,
   `settings-bank-title`, `settings-users-title`, `settings-books-lock-title`, `settings-api-keys-title`,
   `fiscal-year-title`, `vat-rates-title`, `email-templates-title`, `dunning-title`) ; « Administration → X » contre
-  `ENTREES_ADMINISTRATION` (14 entrées du menu). La 91-1a1 y **ajoute** les **cinq onglets** ; elle n'en retire une entrée
+  `ENTREES_ADMINISTRATION` (14 entrées du menu : **à la 91-1b**, qui change le menu ; inchangée ici). La 91-1a1 **ajoute** à `SECTIONS_PARAMETRES` les **cinq onglets** ; elle n'en retire une entrée
   (et sa clé morte) que si plus aucun texte de catalogue ne cite « Paramètres → <ce titre> » (grep de la valeur) : les
   autres restent, la **91-1c** retire celles dont elle réécrit le dernier texte, la 97-1 les deux cartes (Taux de TVA,
   Rappels débiteurs). La liste reste ainsi verte à chaque étape de l'epic. ⚠️ Angle mort du garde : il ne contrôle que le **préfixe**.
@@ -192,6 +192,18 @@ Aucune ancre (`#…`) ni paramètre d'adresse ne vise ces pages (`git grep -nE "
 - `components/ui/button/boutons-rouges-inventory.test.ts:201` nomme `routes/(app)/settings/email-templates/+page.svelte`
   (à suivre seulement si le fichier déménage, D1).
 - `shared/utils/local-date-guard.test.ts:481, 486` nomment `routes/(app)/users/+page.svelte` (le fichier déménage).
+- **Commentaires qui nomment un fichier supprimé ou déplacé** (L-6 de la P1') : à la 91-1a1, puisque c'est elle qui
+  supprime `settings/+page.svelte` et `settings-page.test.ts`, et déplace `users/`. Ensemble clos, à relancer au T0 :
+
+  ```sh
+  git grep -nE 'settings/\+page\.svelte|settings-page\.test|users/\+page\.(svelte|ts)' -- crates frontend scripts docs
+  ```
+
+  Douze lignes le 2026-12-06. **Suivent le nouveau chemin** : `account-links-k9.spec.ts:213` (disparaît avec
+  l'exception, point 10), `i18n-libelle-en-dur.test.ts:1321`, `local-date-guard.test.ts:97` (commentaire) et `481, 486`
+  (entrées), `kesh-i18n/src/loader.rs:1166`, `admin/backup/+page.ts:5`, `admin/restore/+page.ts:4`. **Laissés tels
+  quels** : `i18n-keys.test.ts:881, 922, 1034, 1127`, historique daté de `sitesTotal`, qui dit le fichier d'alors
+  (angle mort assumé).
 - `features/exchange-rates/exchange-rates-i18n.test.ts:30` balaie `src/routes/(app)/settings`.
 - `scripts/lint-i18n-ownership.js` : une clé d'un fichier de `lib/features/<f>/` appartient à `<f>` ; les fichiers de
   `src/routes/` et de `lib/components/` ne sont pas contrôlés.
@@ -200,15 +212,44 @@ Aucune ancre (`#…`) ni paramètre d'adresse ne vise ces pages (`git grep -nE "
 
 - **Unitaires** : `settings/settings-page.test.ts` (1986 lignes, 22 `describe(` dont 15 de premier niveau, 98 `it(` — base du « compte avant et après » de T8 ; recomptée le 2026-12-06 : session, e-mail d'essai, comptes
   bancaires, verrou, adresse, conflits, multi-devises, cours de change, nom, textes longs, garde des sept hôtes),
-  `settings/invoicing/settings-invoicing-page.test.ts`, `users/users-*.test.ts` (trois). (`vat-rates-page.test.ts`,
+  `settings/invoicing/settings-invoicing-page.test.ts`, `users/users-*.test.ts` (trois),
+  **`settings/fiscal-years/fiscal-years-page.test.ts`** (M-3 de la P1' : la page reçoit le verrou ; mocks à T8). (`vat-rates-page.test.ts`,
   `dunning-page.test.ts` et `dunning-fee-account-page.test.ts` : 97-1.)
-- **E2E** : la commande de la 91-1a donne 26 fichiers ; **ceux que la 91-1a1 touche** sont ceux qui passent par
-  `/settings`, `/users` ou une carte retirée (`settings-(bank|api-keys|email-templates|exchange-rates)-manage-link`,
-  `settings-books-lock`, `books-lock-`) : à relever au T0 par la même commande, restreinte. `dunning.spec.ts`,
-  `reminder-fees.spec.ts`, `vat-rates-form.spec.ts`, `dunning-roundtrip.spec.ts` et `reminder-batch-refus-pdf.spec.ts`
-  ne passent que par `/settings/dunning` ou `/settings/vat-rates`, adresses **inchangées ici** : ils ne se touchent pas.
-  `montants-ambigus.spec.ts` ouvre `/settings/invoicing` (l. 614) et `/settings/dunning` (l. 555) par `data-testid`
-  inchangés : ne se touche pas. `docs/ci.md:153` nomme `users.spec.ts` « `/users` ». **Touchés aussi par M-3** : `users.spec.ts` et `sidebar-navigation.spec.ts` (identifiant `nav-link-users`), et `homepage-settings.spec.ts:46-57`, `company-name-header.spec.ts:63, 88` (relevés par la validation P1). La commande d'E2E de la 91-1a1 est celle du § 10 de la 91-1a, étendue à ces quatre specs et à la spec neuve `settings-tabs.spec.ts`.
+- **E2E — inventaire clos** (M-1 de la P1') des specs qui visitent ou attendent `/settings…` ou `/users`, leurs liens de
+  menu, une carte ou le verrou. Commande (depuis `frontend/`), **112 lignes, 38 fichiers** le 2026-12-06, sortie dans
+  `kesh-gate-logs/e91/91-1a1/e2e-settings-users.txt` ; à relancer au T0 :
+
+  ```sh
+  git grep -nE "/settings|/users|\\\\/settings|\\\\/users|nav-link-(users|settings)|settings-[a-z-]*-manage-link|books-lock" \
+    -- 'tests/e2e/*.ts' 'tests/e2e/**/*.ts' | grep -vE "/api/v1|/company/invoice-settings"
+  ```
+
+  **À adapter (8)** — `/settings` mène désormais à *Organisation* : une spec qui y cherche une autre section casse.
+
+  | Spec | Lignes | Adaptation |
+  |---|---|---|
+  | `account-links-k9.spec.ts` | 202, 213-214, 224 | `goto('/settings/accounting')`, et non `/settings` ; l. 224 attend `/settings/accounting` ; l'exception axe `dl.grid-cols-2`, qui vise le `<dl>` d'Organisation (`settings/+page.svelte:792`), n'a plus d'objet ici et passe à `settings-tabs.spec.ts` |
+  | `email-templates.spec.ts` | 143-151 | la carte `settings-email-templates-manage-link` disparaît : passer par l'onglet *E-mails* ; titre de l'onglet |
+  | `error-messages.spec.ts` | 66 | `goto('/settings/fiscal-years')` (verrou) |
+  | `homepage-settings.spec.ts` | 50-57 | les quatre `<h2>` d'une même page deviennent les onglets de la barre ; *Comptes bancaires* n'y est plus |
+  | `multi-currency.spec.ts` | 135 | `goto('/settings/accounting')` |
+  | `settings-email-test.spec.ts` | 84, 130-133 | Administrateur : `/settings/email-templates` ; Comptable : même adresse, la sonde positive devient « Accès réservé aux administrateurs » (le verrou n'y est plus) |
+  | `sidebar-navigation.spec.ts` | 112, 224, 233, 524, 823 | AC 9 |
+  | `users.spec.ts` | 21, 28-29, 46 | AC 9 |
+
+  **Valables par la redirection, inchangées (4)** : `company-address`, `company-contact-details`, `company-name` (tous
+  leurs `data-testid` sont ceux d'Organisation) et `company-name-header` (l. 63 : le titre contient toujours
+  « Paramètres » ; l. 88).
+  **Onglet Facturation, adresse et `data-testid` inchangés (10)** : `account-links` (l. 1115-1141 : axe de `main`, et
+  position rendue au *Retour*), `accounts`, `invoice-minimum-amount`, `invoice-rounding-5-centimes`,
+  `invoice-settings-write-off-accounts`, `invoice-write-off`, `montants-ambigus`, `onboarding-fin`,
+  `settings-rounding-account`, `supplier-internal-number`.
+  **Pages de travail, adresse inchangée (15)** : `api-keys`, `dunning`, `dunning-roundtrip`, `exchange-rates`,
+  `fiscal-year-closing-journey`, `fiscal-years`, `fx-entries`, `fx-revaluation`, `onboarding-bank-account`,
+  `opening-balances`, `projects`, `reminder-batch-refus-pdf`, `reminder-fees`, `supplier-invoice-draft-cycle`,
+  `vat-rates-form`.
+  **Menu, `nav-link-settings` inchangé (1)** : `audit-log`.
+  S'y ajoute la spec neuve `settings-tabs.spec.ts`. `docs/ci.md:153` nomme `users.spec.ts` « `/users` » (91-1c).
 
 ### 11. Manuel et documentation — à la 91-1c
 
@@ -240,7 +281,8 @@ et le retrait des clés mortes (T7). Une clé de catalogue et son repli (Svelte 
 appartient à la story qui possède **le fichier où il est écrit**. La 91-1a1 possède ses propres fichiers de code —
 `frontend/src/routes/(app)/settings/**` hors `opening-balances/`, `frontend/src/routes/(app)/users/**`,
 `frontend/src/lib/features/settings/**` — et, dans les catalogues, les seules clés que ces écrans demandent. **Tout texte
-de ces fichiers** est à elle : libellés, replis, commentaires, JSDoc, noms de `describe` et de `it`. Aucun fichier de
+de ces fichiers** est à elle : libellés, replis, commentaires, JSDoc, noms de `describe` et de `it` ; et, dans les
+autres fichiers de code, les seuls commentaires qui nomment un **fichier** qu'elle supprime ou déplace (§ 9). Aucun fichier de
 `docs/`, du manuel ni d'un autre domaine.
 
 **Ce que la 91-1a1 garde** (commande de relevé de la 91-1c, rejouée le 2026-12-06 sur `8450cb3c7`, restreinte aux
@@ -394,7 +436,7 @@ Les quatre points que la passe P1 laissait à Guy sont tranchés ; rien n'est pl
   - propriétés : `label` (nom accessible), `tabs: { href: string; label: string; visible?: boolean }[]`,
     `orientation: 'vertical' | 'horizontal'` (défaut `vertical`), `idPrefix` pour les `data-testid`
     (`<idPrefix>-tab-<segment>`) ;
-  - l'onglet courant : celui dont `href` est **le plus long préfixe** de `page.url.pathname` (`$app/state`), dérivé,
+  - l'onglet courant : celui dont `href` est **le plus long préfixe** de `page.url.pathname` (`$app/state`) **à la frontière d'un segment** (égalité, ou suivi de `/` : `/settings/users-x` n'est pas *Utilisateurs*), dérivé,
     jamais lu une seule fois au montage ; `aria-current="page"` sur lui seul ;
   - un onglet `visible: false` ne se rend pas ; aucun onglet visible : rien ne se rend ;
   - **étroit** (moins que `md`) : la liste passe au-dessus du contenu, en une ligne qui défile horizontalement. ⚠️ La coque de l'application ne descend pas sous 1280 px (`+layout.svelte:316`, `min-w-[1280px]`) : ce repli ne s'observe **pas** dans l'application, seulement sur le composant isolé (test de la classe appliquée sous `md`) ; aucune capture à 375 px (M-8, angle mort assumé) ;
@@ -434,15 +476,15 @@ Les quatre points que la passe P1 laissait à Guy sont tranchés ; rien n'est pl
 1. **Cinq onglets, cinq adresses.** `/settings/organization`, `/settings/accounting`, `/settings/invoicing`,
    `/settings/email-templates` et `/settings/users` s'ouvrent chacun sur son onglet, sous le titre « Paramètres » et la
    liste des onglets, dans l'ordre de Q1 ; l'onglet de la page porte `aria-current="page"` ; recharger la page ou suivre
-   un lien profond mène au même onglet. `/settings/vat-rates` et `/settings/dunning` s'ouvrent **sans** barre d'onglets,
+   un lien profond mène au même onglet. Le titre du navigateur nomme l'onglet ouvert (D5). `/settings/vat-rates` et `/settings/dunning` s'ouvrent **sans** barre d'onglets,
    comme aujourd'hui.
 2. **Redirections.** `/settings` et `/users` mènent respectivement à `/settings/organization` et `/settings/users`,
    paramètres d'adresse conservés ; *Retour* depuis l'onglet atteint ne ramène pas en boucle sur la redirection
    (comportement de l'historique constaté en E2E, et écrit au Dev Agent Record).
 3. **Composant `NavTabs`** (Q2) : navigation nommée (`<nav aria-label>`), liens atteignables au clavier dans l'ordre,
-   onglet courant marqué `aria-current="page"` par le plus long préfixe, onglets filtrés par rôle, rien de rendu sans
+   onglet courant marqué `aria-current="page"` par le plus long préfixe à la frontière d'un segment, onglets filtrés par rôle, rien de rendu sans
    onglet visible, présentation verticale et repli horizontal défilant à faible largeur (prouvé sur le composant isolé, non dans l'application : M-8) ; aucun texte propre ; jetons du
-   thème seulement. Aucune violation axe sur chaque onglet (base relevée au T0 : aucune spec n'a jamais scanné Organisation, Comptabilité ni Facturation — `company-name-header.spec.ts:159-166` scanne l'accueil — ; une violation **ancienne** relevée là n'est pas un défaut de la story, elle s'écrit en issue).
+   thème seulement. Aucune violation axe sur chaque onglet (base au code : `account-links-k9.spec.ts:214` scanne déjà Organisation et Comptabilité, `<dl>` d'Organisation écarté par son sélecteur `dl.grid-cols-2`, violation ancienne de `definition-list` ; `account-links.spec.ts:1122` scanne Facturation ; `users.spec.ts:133` scanne Utilisateurs, violations critiques seules, sans `color-contrast` ; `email-templates.spec.ts:200, 234` ne scanne que des parties d'E-mails). L'exception `dl.grid-cols-2` est reprise pour le seul onglet Organisation ; toute autre violation **ancienne** relevée au T0 n'est pas un défaut de la story, elle s'écrit en issue.
 4. **Visibilité par rôle** (Q3) : Organisation et Comptabilité pour tous les rôles ; Facturation, E-mails et Utilisateurs
    pour l'Administrateur seul ; un Comptable ou une Consultation qui tape l'adresse d'un onglet qu'il ne voit pas a le
    comportement d'aujourd'hui de cette page (accueil, ou « Accès réservé aux administrateurs »). **Aucune carte ni aucun
@@ -462,7 +504,7 @@ Les quatre points que la passe P1 laissait à Guy sont tranchés ; rien n'est pl
    *Paramètres*.
 8. **Pas d'impression de changer de page, et saisie gardée** (Q2) : passer d'un onglet à l'autre se fait sans
    rechargement complet ; l'en-tête et la barre sont le **même** nœud du DOM avant et après (test E2E) ; le focus va au
-   contenu de l'onglet ouvert ; aucun écran de chargement plein. Dans chaque onglet qui a **déjà** une garde de saisie (Organisation, Comptabilité, Facturation, Utilisateurs pour le délai d'inactivité ; sur *Exercices comptables*, le verrou), changer d'onglet,
+   contenu de l'onglet ouvert ; **un chargement direct ou un rechargement ne déplace pas le focus** (`enter` exclu, D3) ; aucun écran de chargement plein. Dans chaque onglet qui a **déjà** une garde de saisie (Organisation, Comptabilité, Facturation, Utilisateurs pour le délai d'inactivité ; sur *Exercices comptables*, le verrou), changer d'onglet,
    suivre le menu ou *Retour* avec une modification non enregistrée ouvre le dialogue existant ; *Quitter sans
    enregistrer* mène à l'onglet demandé. **E-mails** n'a aucune garde aujourd'hui (`guardUnsavedChanges` absent de la page des modèles) : changer d'onglet y abandonne un brouillon non enregistré, ce que le manuel dira (91-1c, d'après la remise de T10) ; aucune garde n'est ajoutée (angle mort assumé).
 9. **Liens internes** : l'ensemble clos du point 8 est résolu ; `nav-users` mène à `/settings/users`, et son identifiant de test dérivé (`navTestid`, `+layout.svelte:308-311`) devient `nav-link-settings-users` : les trois sites de spec sont adaptés (`users.spec.ts:46`, `sidebar-navigation.spec.ts:112` et l'inventaire `ADMINISTRATION` l. 524) ; sur chacune des
@@ -488,7 +530,7 @@ Les quatre points que la passe P1 laissait à Guy sont tranchés ; rien n'est pl
     les deux redirections, le bouton Enregistrer par onglet, l'avertissement au changement d'onglet, l'abandon d'un
     brouillon dans E-mails, le déplacement du verrou, l'état intermédiaire des cartes Taux de TVA et Rappels débiteurs.
 12. **Aucune régression** : les tests rouges de T1 (cartes par rôle, verrou sur *Exercices*, redirections) rougissent sous leurs mutations ; tous les tests unitaires existants des pages touchées passent, déplacés avec elles et
-    adaptés aux seuls chemins et titres, **hors les `it` des sections retirées** (P3, Comptes bancaires : deux `it`, `settings-page.test.ts` l. 171-188), **supprimés et listés au Dev Agent Record** ; **le décompte attendu est recompté : 98 − 2 = 96 `it` déplacés**, plus ceux que la story ajoute ; les E2E du point 10 passent ; les inventaires du point 9 nomment les nouveaux
+    adaptés aux seuls chemins, titres et **mocks des sections que leur page reçoit** (T8 : *Exercices* et Utilisateurs), **hors les `it` des sections retirées** (P3, Comptes bancaires : deux `it`, `settings-page.test.ts` l. 171-188), **supprimés et listés au Dev Agent Record** ; **le décompte attendu est recompté : 98 − 2 = 96 `it` déplacés**, plus ceux que la story ajoute, et **les titres d'`it` sont comparés avant et après** (T8) : aucun des 96 ne manque ; les E2E du point 10 passent ; les inventaires du point 9 nomment les nouveaux
     chemins.
 13. **Recette visuelle** : une capture par onglet (Administrateur, base de démonstration, thème clair, 1440 px), le bas
     de l'onglet Facturation avec les deux cartes (Q8), la liste des onglets vue par un Comptable et par une Consultation,
@@ -501,9 +543,9 @@ Les quatre points que la passe P1 laissait à Guy sont tranchés ; rien n'est pl
 - [ ] **T0 — Recontrôles** (AC tous) : relire les lignes citées au § *Ce qui se lit au code* sur la tête de la branche ;
   reprendre les commandes des points 8, 9 et 10, et la commande de relevé de la 91-1c restreinte aux chemins du § 12 (35 lignes le 2026-12-06), et noter l'écart avec la fiche ; relancer le contrôle de recoupement
   (§ Recoupements) contre les branches du jour. Réponses du Project Lead à Q8, Q9 et Q10 (2026-12-06) portées à la fiche.
-- [ ] **T1 — Tests rouges** (AC 1-4, 6, 9) : `NavTabs` (courant par plus long préfixe, `aria-current`, filtre, rien sans
+- [ ] **T1 — Tests rouges** (AC 1-4, 6, 9) : `NavTabs` (courant par plus long préfixe, frontière de segment comprise, `aria-current`, filtre, rien sans
   onglet visible) ; les deux redirections (`load` lève `redirect(301, …)`, requête gardée) ; le corps du `PUT` de
-  Facturation (mutation de l'AC 6) ; la barre absente sur `/settings/vat-rates` et `/settings/dunning` ; G3-bis, liste complétée des cinq onglets : **vérification de non-régression seule, sans mutation ni sonde positive** (aucun texte des écrans de la 91-1a1 ne cite de chemin : une entrée ajoutée à `SECTIONS_PARAMETRES` ne rougit rien ; la sonde positive est **retirée** : le contrôle est écrit en ligne dans le `#[test]`, `loader.rs:1173-1239`, et ne s'extrait pas sans refonte — L-3 de la P4 ; déclaré au Dev Agent Record) ; la mutation sur un texte réel est à la 91-1c ; **(M-9)** les cartes Taux de TVA, Rappels, Clés API et Cours de change masquées ou montrées par rôle (cœur de #1884 et de l'AC 4) ; **(M-3 de la P3)** un test « chargement des réglages en échec : les deux cartes restent » et un test « Comptable : aucune carte », dont la mutation est le retrait du `{#if isAdmin}` propre aux cartes ; **(M-4 de la P3)** le test E2E de l'AC 9 (groupe Administration ouvert sur chacune des cinq adresses) et sa mutation ; le verrou en tête d'*Exercices* (le test existant `settings-page.test.ts:193-345` déménage et doit rougir sur la mauvaise page). (G3 n'est pas touché ici : il est à la 91-1c, § 12.)
+  Facturation (mutation de l'AC 6) ; la barre absente sur `/settings/vat-rates` et `/settings/dunning` ; G3-bis, liste complétée des cinq onglets : **vérification de non-régression seule, sans mutation ni sonde positive** (aucun texte des écrans de la 91-1a1 ne cite de chemin : une entrée ajoutée à `SECTIONS_PARAMETRES` ne rougit rien ; la sonde positive est **retirée** : le contrôle est écrit en ligne dans le `#[test]`, `loader.rs:1173-1239`, et ne s'extrait pas sans refonte — L-3 de la P4 ; déclaré au Dev Agent Record) ; la mutation sur un texte réel est à la 91-1c ; **(M-9)** les cartes Taux de TVA, Rappels, Clés API et Cours de change masquées ou montrées par rôle (cœur de #1884 et de l'AC 4) ; **(M-3 de la P3)** un test « chargement des réglages en échec : les deux cartes restent » et un test « Comptable : aucune carte », dont la mutation est le retrait du `{#if isAdmin}` propre aux cartes ; **(M-4 de la P3)** le test E2E de l'AC 9 (groupe Administration ouvert sur chacune des cinq adresses) et sa mutation ; le verrou en tête d'*Exercices* (les `describe` de `settings-page.test.ts:193-343` déménagent, T8, et doivent rougir sur la mauvaise page). (G3 n'est pas touché ici : il est à la 91-1c, § 12.)
 - [ ] **T2 — Composant `NavTabs`** (AC 3) et sa liste d'onglets (D3, D4).
 - [ ] **T3 — Machinerie de la société partagée et `BooksLockSection`** (D7) ; le verrou en tête de *Exercices* (AC 7).
 - [ ] **T4 — Layout et onglets** (D1) : `settings/+layout.svelte` ; Organisation et Comptabilité extraites de
@@ -511,9 +553,13 @@ Les quatre points que la passe P1 laissait à Guy sont tranchés ; rien n'est pl
   `SessionIdleSection` dans Utilisateurs ; carte Clés API (Q4) ; cartes Taux de TVA et Rappels (Q8) et texte de la
   seconde ; titres (D5) ; gardes de sortie par onglet (D8).
 - [ ] **T5 — Redirections** (D2, AC 2) ; anciens `+page.svelte` retirés.
-- [ ] **T6 — Liens internes et menu** (AC 9) : les deux retouches de `+layout.svelte` (Q7) ; `nav-link-users` devient `nav-link-settings-users` (specs ci-dessus). *Option rejetée* : un `data-testid` explicite qui garde l'ancien nom (code neuf pour trois lignes de spec).
+- [ ] **T6 — Liens internes et menu** (AC 9) : les deux retouches de `+layout.svelte` (Q7) ; `nav-link-users` devient `nav-link-settings-users` (specs ci-dessus), et l'exemple du commentaire de `navTestid` (l. 298, « `/users` → `nav-link-users` ») suit. *Option rejetée* : un `data-testid` explicite qui garde l'ancien nom (code neuf pour trois lignes de spec).
 - [ ] **T7 — i18n** (AC 10) : clés des onglets et du nom de la navigation (quatre locales) ; chemins des seuls écrans de la
-  91-1a1 (règle du § 12 : tout le reste est à la 91-1c) ; `settings-dunning-link` ; `settings-users-title` pour
+  91-1a1 (règle du § 12 : tout le reste est à la 91-1c) ; `settings-dunning-link`, la promesse seule retirée (L-3 de la
+  P1') : fr « Configurez les niveaux de rappel (délais et frais) et la période de grâce. » (et son repli Svelte), de
+  « Konfigurieren Sie die Mahnstufen (Fristen und Gebühren) und die Karenzfrist. », en « Configure reminder levels
+  (delays and fees) and the grace period. », it « Configura i livelli di sollecito (scadenze e spese) e il periodo di
+  tolleranza. » ; `settings-users-title` pour
   l'onglet Utilisateurs ; **clés mortes, clé par clé (L-2)** : `settings-invoicing-title` (le titre disparaît de l'écran ;
   préfixe `settings-invoicing-` à couverture close dans `i18n-keys.test.ts:1688`, sinon « aucune clé orpheline » rougit),
   `settings-bank-*`, `settings-fiscal-years-link`, `settings-email-templates-link`, retirées des **quatre catalogues** après un grep de leurs sites ; **`settings-manage` reste** (M-2 de la P3 : trois sites en `settings/+page.svelte`, les cartes Cours de change, Taux de TVA et Rappels ; la 97-1 la retire avec les deux dernières cartes) ; chaque retrait avec l'entrée correspondante de `SECTIONS_PARAMETRES` seulement
@@ -521,12 +567,21 @@ Les quatre points que la passe P1 laissait à Guy sont tranchés ; rien n'est pl
   source ; `lint-i18n-ownership`.
 - [ ] **T8 — Tests déplacés et E2E** (AC 12) : découper `settings-page.test.ts` par onglet : **98 `it` avant, 96 déplacés après** (les deux `it` de la
   carte Comptes bancaires, l. 171-188, sont supprimés avec leur section et listés au Dev Agent Record ; le compte avant
-  et après s'y écrit, recompté) ; **« la garde des sept hôtes » (l. 1824) est restructurée** : sa fonction `monter()`
+  et après s'y écrit, recompté, **avec la comparaison des listes triées des titres d'`it`**, relevées avant et après : seuls
+  les deux titres supprimés manquent, L-5 de la P1') ; **« la garde des sept hôtes » (l. 1824) est restructurée** : sa fonction `monter()`
   attend `settings-books-lock` et `settings-session-idle-input` sur une même page, qu'ils n'habitent plus — les hôtes 1
   à 5 vont à Organisation et Comptabilité, l'hôte 6 (verrou) à *Exercices*, l'hôte 7 (délai d'inactivité) à Utilisateurs,
-  chaque `describe` montant sa page ; adapter les E2E du point 10 ; inventaires du point 9 (`docs/ci.md:153`, qui nomme `/users`, est à la 91-1c) ;
-  une spec E2E neuve `settings-tabs.spec.ts` (chaque adresse, lien profond, redirections, visibilité par rôle, barre non
-  remontée, garde au changement d'onglet, axe sur chaque onglet ; la règle axe **ancienne** relevée au T0 s'exclut par `disableRules`, nommée, avec le numéro de son issue : sans cela la spec rougit sur une base qui n'a jamais été scannée, L-7 de la P3) ; **un test par exigence de Q2 (M-6)** : focus actif sur le contenu après le clic, **`window.scrollY` inchangé** (la position de la page, non le `scrollTop` de la barre, qui vaut 0 avant et après et ferait passer le test à vide ; mutation : `preventScroll` retiré), focus inchangé sur une page de travail de `/settings/**` (hors onglet), aucun écran de chargement plein.
+  chaque `describe` montant sa page ; **le verrou (M-3 de la P1')** : ses trois `describe` (l. 193-343, douze `it`) et les
+  quatre `it` de l'hôte 6 vont dans un fichier neuf, `settings/fiscal-years/fiscal-years-books-lock-page.test.ts`, qui monte
+  la page *Exercices comptables* avec un exercice dans la liste, si bien que le verrou et la liste se vérifient ensemble ;
+  **`fiscal-years-page.test.ts`** reste en place et reçoit les mocks que la section montée demande :
+  `$lib/features/settings/settings.api` (`fetchCompanyCurrent`, `lockBooks`, `releaseBooksLock`) et `$app/navigation`
+  (`beforeNavigate`, `afterNavigate`, `goto`), sur le modèle de `settings-page.test.ts:27-65` ; son mock de
+  `$lib/shared/utils/i18n.svelte` suffit si `BooksLockSection` prend `i18nMsg` là, comme `SessionIdleSection` ; aucune
+  assertion n'y change. De même, `users-dates-page.test.ts` et `users-roles-page.test.ts`, qui montent la page Utilisateurs,
+  simulent `settings.api` (`fetchSessionSettings`, `updateSessionSettings`) et `$app/navigation` pour `SessionIdleSection` ; adapter les huit specs E2E du point 10 (dont `account-links-k9.spec.ts`) ; inventaires du point 9 (`docs/ci.md:153`, qui nomme `/users`, est à la 91-1c) ;
+  une spec E2E neuve `settings-tabs.spec.ts` (chaque adresse et **son titre**, `toHaveTitle` sur « *Onglet* - Paramètres », L-1 de la P1' ; lien profond, redirections, visibilité par rôle, barre non
+  remontée, garde au changement d'onglet, axe sur chaque onglet ; sur Organisation, le `<dl>` connu s'écarte par son sélecteur, `exclude('dl.grid-cols-2')`, repris de `account-links-k9.spec.ts:214` ; toute autre violation **ancienne** relevée au T0 s'écarte de même, par son sélecteur, avec le numéro de son issue, L-7 de la P3) ; **un test par exigence de Q2 (M-6)** : focus actif sur le contenu après le clic, **`window.scrollY` inchangé** (la position de la page, non le `scrollTop` de la barre, qui vaut 0 avant et après et ferait passer le test à vide ; mutation : `preventScroll` retiré), focus inchangé sur une page de travail de `/settings/**` (hors onglet), **« lien profond : focus inchangé »** (M-2 de la P1' : `goto` d'un onglet, puis `reload()`, contenu affiché : `document.activeElement` est `document.body` ; mutation : `enter` accepté par l'`afterNavigate`), aucun écran de chargement plein.
 - [ ] **T9 — Recette visuelle** (AC 13).
 - [ ] **T10 — Remise des règles visibles à la 91-1c** (AC 11 ; aucune ligne de manuel ici, décision de Guy du
   2026-12-06) : au Dev Agent Record, les règles telles que le code de la story les applique, chacune vérifiée au code
@@ -573,7 +628,7 @@ Les quatre points que la passe P1 laissait à Guy sont tranchés ; rien n'est pl
 - **Les cas rares s'écrivent** (`CLAUDE.md`) : rien de neuf ici.
 - **Tests** : unitaires pour `NavTabs`, les redirections, le corps du `PUT`, l'affichage conditionnel de la barre ;
   E2E pour le parcours ; mutations à écrire au Dev Agent Record (au moins : un compte TVA retiré du corps,
-  `aria-current` sur le mauvais onglet, filtre par rôle retiré, barre rendue hors d'un onglet, **`{#if isAdmin}` propre aux cartes retiré (M-3), liste de D4 retirée de `findGroupKeyForPath` (M-4), redirection retirée, verrou resté sur la page de l'Organisation** (M-9)).
+  `aria-current` sur le mauvais onglet, filtre par rôle retiré, barre rendue hors d'un onglet, **`{#if isAdmin}` propre aux cartes retiré (M-3), liste de D4 retirée de `findGroupKeyForPath` (M-4), `enter` accepté par l'`afterNavigate` (M-2 de la P1'), redirection retirée, verrou resté sur la page de l'Organisation** (M-9)).
 
 ### Modules (règle de splitting)
 
@@ -630,3 +685,4 @@ lisent relativement au répertoire courant : piège rencontré à la 90-3). Capt
 - 2026-12-06 — **Validation P2 (Opus) 0/1/5/7** ; recyclage constaté (M-1, M-2 et M-4 naissent du partage avec la 91-1c) : principe « vrai à la fin de l'epic » et partage clos avec la 91-1c (table du § 12, couplage de release 91-1a1/91-1b/91-1c) ; H-1 (AC 12, T8 : 96 `it` déplacés, garde des sept hôtes restructurée), M-5 (`afterNavigate` borné, `preventScroll`, `window.scrollY`), L-1 à L-7 corrigés ; passe P3 (Sonnet) à suivre.
 - 2026-12-06 — **Validation P3 (Sonnet) 0/1/4/10 ; partage par règle et commande de relevé (l'énumération fuyait) ; passe P4 (Opus) à suivre.** H-1 et M-1 : la table énumérée du § 12 est remplacée, dans les deux fiches et à l'identique, par une règle (le texte appartient à qui possède son fichier ; le manuel hors du chapitre *Paramètres* passe à la 91-1c) et une commande de relevé qui part du symptôme (555 lignes : 34 ici, 521 à la 91-1c) ; cible des textes d'après le menu cible de la 91-1b (fichier d'epic) ; couplage écrit en en-tête (L-5). M-2 : `settings-manage` reste (trois sites). M-3 : cartes Taux de TVA et Rappels hors de la chaîne `{#if}`, sous leur `{#if isAdmin}` (AC 4, D6, T1). M-4 : test nommé et mutation de l'AC 9. L-1 à L-8 appliqués (sondes de G3-bis : non-régression et sonde positive) ; L-9 corrigé au `sprint-status.yaml` ; L-10 reporté à la 91-1c.
 - 2026-12-06 — **Validation P4 (Opus) 0/1/4/5, deuxième recyclage ; décision de Guy du 2026-12-06 : 91-1a1 limitée au code, 91-1c reprend tous les textes dont le manuel ; contenu neuf décidé par Guy : boucle neuve ouverte**, prochaine passe P1' (Sonnet). Remédiation : en-tête (variante simple) ; § 11 réduit (l'inventaire du manuel, la commande R, les PDF et `docs/ci.md:153` passent à la 91-1c) ; § 12 réécrit : la règle, la table des cibles et la commande de relevé ne vivent plus que dans la 91-1c, la 91-1a1 énumère ce qu'elle garde (M-1 : 35 lignes de ses propres fichiers, dont `SessionIdleSection.svelte:4`, les `describe` de `settings-invoicing-page.test.ts` et `exchange-rates/+page.svelte:2`, chacune avec son sort) ; AC 10 tient ces textes (commande restreinte, lignes vraies au Dev Agent Record) ; AC 11 et T10 : aucune ligne de manuel, remise des règles visibles à la 91-1c (M-2 et M-3 sans objet) ; Q5, Q6, Q9, D8, AC 8, T11, Dev Notes, § *Modules* et recoupements du manuel suivent ; M-4 : carte Cours de change modifiée par le Comptable et l'Administrateur (`lib.rs:622, 647-653`) ; L-1 : pose du verrou en `POST` ; L-2 : quatre lignes ajoutées à la table des cibles (dans la 91-1c) ; L-3 : sonde positive de G3-bis retirée (contrôle non extractible), non-régression seule ; L-4 : ventilation recomptée (647 = 35 + 612) ; L-5 : sites sans flèche nommés au T0 de la 91-1c. H-1 : commande élargie dans la 91-1c, avec sondes.
+- 2026-12-06 — **Validation P1' (Sonnet) 0/0/3/8 remédiée ; passe P2' (Opus) à suivre.** M-1 : inventaire clos des specs (38 fichiers, huit à adapter) ; AC 3 corrigé. Deux prémisses du rapport rectifiées au code : `/settings` mène à Organisation, non à Comptabilité (`account-links-k9` et `multi-currency` changent d'adresse de départ) ; Facturation est déjà scannée par axe (`account-links.spec.ts:1122`). M-2 : AC 8, test et mutation de l'exclusion de `enter`. M-3 : mocks de `fiscal-years-page.test.ts` et des deux tests de la page Utilisateurs, fichier des `describe` du verrou. L-1 à L-6 corrigés ; L-7 et L-8 au fichier d'epic (`ENTREES_ADMINISTRATION` à la 91-1b).

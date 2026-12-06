@@ -2,7 +2,7 @@
 
 *Créé le 2026-12-04 au soir ; mis à jour le même soir (91-1 découpée, 91-3 sortie vers la v0.26.0, 91-6 de solde, décisions du Project Lead), puis le 2026-12-06 (91-1c créée, 91-1a2 sortie vers l'Epic 97 : décisions de Guy ; reprise de `main` à `772c228c1` par la fusion `5371d3126` ; 91-1a découpée en 91-1a1 et 91-1a2, décision de Guy ; variante simple après la validation P4 de la 91-1a1 : manuel entier à la 91-1c, décision de Guy), sur le plan de la v0.25.0 approuvé par le Project Lead le 2026-12-04 et son audit de l'interface (A1 à A6, C2 et C11 approuvés ; plan dans `kesh-gate-logs/ux-audit/analyses/architecture.md`, maquette `maquette-menu.html`, réponses dans la page de décision `2026-12-05-audit-interface-reponses.html` du dossier de projet).* Branche `epic/91-nettoyage-menu-parametres`, partie de `origin/main` à `895fa7357`. Release visée : **v0.25.0** (milestone 14, échéance 2026-12-11), numéro **provisoire**. L'epic n'entre dans `main` que terminé. Pas de CHANGELOG écrit dans les stories ; aucun PDF commité.
 
-C'est l'**epic de nettoyage** de la semaine (§ *Cadence* : issues sans risque, 10 à 15 par story, regroupées par module), plus **deux stories à part**, la 91-1a et la 91-1b (la 91-1 découpée), qui changent l'interface et le manuel sans règle comptable.
+C'est l'**epic de nettoyage** de la semaine (§ *Cadence* : issues sans risque, 10 à 15 par story, regroupées par module), plus **trois stories à part**, nées de la 91-1 découpée, sans règle comptable : la 91-1a1 et la 91-1b changent l'interface, la 91-1c les textes et le manuel.
 
 ## Stories
 
@@ -19,7 +19,7 @@ C'est l'**epic de nettoyage** de la semaine (§ *Cadence* : issues sans risque, 
 | 91-6-solde-dette-epic | — | — | dette des stories de l'epic ; plafond proposé : 3 issues, à fixer par le Project Lead |
 | 91-1b-menu-administration-droits | #1883, #1885, #1886, #1887 | 4 | voir § 91-1b |
 
-**Total : 38 issues sans risque (91-2, 91-4, 91-5), 3 à la 91-1a1 (#1884 y est passée de la 91-1b, Q3 approuvée le 2026-12-05 ; #1252 y est livrée entière, Q10 du 2026-12-06) et 4 à la 91-1b : 45 issues dans l'epic (recomptées le 2026-12-06 : 38 + 3 + 4), inchangé ; la 91-3 (10 issues) est sortie, la 91-1c n'a pas d'issue à ce jour, et #1937 de la 97-1 est à l'Epic 97.** Sept stories : 91-1a1, 91-1b, 91-1c, 91-2, 91-4, 91-5 et la 91-6 de solde (dans la borne de huit à dix du 2026-12-05). La 91-1a2 est sortie le 2026-12-06 vers l'Epic 97 (97-1).
+**Total : 38 issues sans risque (91-2, 91-4, 91-5), 3 à la 91-1a1 (#1884 y est passée de la 91-1b, Q3 approuvée le 2026-12-05 ; #1252 y est livrée entière, Q10 du 2026-12-06) et 4 à la 91-1b : 45 issues dans l'epic (recomptées le 2026-12-06 : 38 + 3 + 4), inchangé ; la 91-3 (10 issues) est sortie, la 91-1c n'a pas d'issue à ce jour, et #1937 de la 97-1 est à l'Epic 97.** Sept stories : 91-1a1, 91-1b, 91-1c, 91-2, 91-4, 91-5 et la 91-6 de solde (sous le plafond de huit à dix du 2026-12-05). La 91-1a2 est sortie le 2026-12-06 vers l'Epic 97 (97-1).
 
 ### Choix des issues de nettoyage
 
@@ -34,7 +34,7 @@ Issues ouvertes P3 et P4, **les plus anciennes d'abord**, retenues si elles sont
 - les lots de LOW anciens qui mêlent comportement et texte (#738, #765 à #794, #875, #892, #893), à scinder d'abord ;
 - #1675 (paramètres de période des rapports par l'API) : recoupe l'Epic 92 et l'epic TVA-3 du contributeur.
 
-## 91-1a et 91-1b — Menu et Paramètres, tranche 1 (deux stories à part)
+## 91-1a et 91-1b — Menu et Paramètres, tranche 1 (stories à part, avec la 91-1c pour les textes)
 
 **Objet** : la tranche 1 du plan approuvé (`architecture.md` § 6) — Paramètres en sept onglets à adresse propre, le groupe Administration du menu dans sa forme finale, les liens morts selon le rôle corrigés.
 
@@ -49,7 +49,7 @@ Issues ouvertes P3 et P4, **les plus anciennes d'abord**, retenues si elles sont
 
 Le texte cible des chemins que la 91-1a1 et la 91-1c écrivent se lit ici : c'est le menu **à la fin de l'Epic 91**. Groupe *Administration* : Paramètres (cinq onglets), Intégrations (onglets Clés API, Serveur MCP, Prompts, Envois), Sauvegarde et restauration (onglets), Export des données, Journal d'audit. Groupe d'attente *Référentiels* (A6, `architecture.md` § 6, jusqu'à la tranche 2) : Plan comptable, Comptes analytiques, Exercices comptables, Soldes de départ, Comptes bancaires, Profils bancaires, Règles d'affectation. Les entrées « Facturation », « Utilisateurs » et « Modèles d'e-mail » quittent le menu (elles sont des onglets de Paramètres). La table « texte actuel → texte cible » est celle de la **règle de partage** de la 91-1a1 et de la 91-1c (identiques).
 
-**La fiche 91-1b, à sa création, reprend** : le couplage (la 91-1a1, la 91-1b et la 91-1c partent ensemble dans la même release, la 91-1c ne sort pas de l'epic sans l'une des deux autres) ; ce menu cible, qui fixe les textes de la 91-1c (la 91-1b ne possède **aucun texte** hors de ses propres écrans, **ni aucune ligne du manuel** : tous les « Administration → … » du dépôt et le manuel entier sont à la 91-1c, y compris `docs/api-external.md:57` et le chapitre *Administration*) ; la règle visible des droits qu'elle change (A3) se remet à la 91-1c, au Dev Agent Record, comme la 91-1a1 le fait (T10) ; et toute modification du nom d'une entrée de menu se répercute dans la table de la règle, qui ne vit plus que dans la fiche 91-1c.
+**La fiche 91-1b, à sa création, reprend** : le couplage (la 91-1a1, la 91-1b et la 91-1c partent ensemble dans la même release, la 91-1c ne sort pas de l'epic sans l'une des deux autres) ; ce menu cible, qui fixe les textes de la 91-1c (la 91-1b ne possède **aucun texte** hors de ses propres écrans, **ni aucune ligne du manuel** : tous les « Administration → … » du dépôt et le manuel entier sont à la 91-1c, y compris `docs/api-external.md:57` et le chapitre *Administration*) ; la règle visible des droits qu'elle change (A3) se remet à la 91-1c, au Dev Agent Record, comme la 91-1a1 le fait (T10) ; **la liste `ENTREES_ADMINISTRATION` de G3-bis** (`crates/kesh-i18n/src/loader.rs:1175`, quatorze entrées du menu recopiées en dur), qui revient à la 91-1b puisqu'elle change le menu : elle y met les entrées neuves et en retire les anciennes, sachant qu'une entrée ou sa clé encore citée par un texte de catalogue (ou par G3, `nav-invoicing`) fait rougir le garde si elle part avant que la 91-1c, qui vient après, ait réécrit ce texte ; et toute modification du nom d'une entrée de menu se répercute dans la table de la règle, qui ne vit plus que dans la fiche 91-1c.
 
 **Modules** : `routes/(app)/settings` et `routes/(app)/users`, `routes/(app)/admin`, le layout `routes/(app)/+layout.svelte`, un composant d'onglets partagé (#1248), `features/settings`, `features/vat-rates`, `features/invoicing`, `features/dunning`, `features/email-templates`, `features/api-keys`, `features/mcp-*`, `kesh-i18n` ; **et `kesh-api`** si A3 ouvre en lecture des routes aujourd'hui réservées à l'Administrateur (taux de TVA, réglages des rappels) — c'est un **ajout** au contrat (`c`), mais une règle « qui peut faire quoi » qui change.
 
