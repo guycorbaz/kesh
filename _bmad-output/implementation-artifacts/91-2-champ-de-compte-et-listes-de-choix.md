@@ -42,17 +42,16 @@ Chemins relatifs à `frontend/src/` sauf mention. Lignes lues à `c91ced286`.
 | #1005 | P4 | **réel** | `routes/(app)/bank-accounts/+page.svelte:1660` (création) et `:1958` (modification), `routes/onboarding/+page.svelte:814` (assistant) : `maxlength={BANK_ACCOUNT_DESCRIPTION_MAX}` (60, `lib/features/bank-accounts/format.ts:91`). Le serveur compte en **caractères** (`crates/kesh-api/src/routes/bank_accounts.rs:570`, message « La description ne peut pas dépasser 60 caractères »). L'assistant hérite du défaut (trois sites, pas deux). |
 
 **Aucune issue n'est déjà corrigée par le code.** Aucune ne sort du lot comme défaut de comportement à part entière,
-avec **deux réserves** déclarées ici pour que l'orchestrateur tranche :
+avec **deux réserves** déclarées ici (tranchées par Guy le 2026-12-06, Q1 et Q3) :
 
 - **#1166 cache un défaut voisin, plus grave que son titre** (`AccountAutocomplete.svelte:338-339`) : `Number()` est
   indulgent. `Number('1e3')` vaut 1000, `Number('0x10')` 16, `Number('7.5')` 7,5 : en mode dégradé, taper « 1e3 »
   envoie le **compte 1000** pendant que le champ affiche « 1e3 », et « 7.5 » envoie un identifiant non entier. Ce n'est
   pas une perte de données (mode dégradé seulement, saisie d'un identifiant par un utilisateur qui sait ce qu'il fait,
   le serveur refuse un non-entier) ; mais « 1e3 → compte 1000 » est un faux compte possible. La règle « un identifiant
-  se retient seulement s'il est fait de chiffres » (D3) le ferme **dans le même patch**, sans coût. Si Guy veut ce défaut
-  traité à part (issue neuve, P2 ou P1 selon sa lecture du barème : « erreur dans les livres »), la fiche le sort ; la
-  reco est de le garder ici, parce que le même `if` porte les deux.
-- **#1935** (P3, `aria-expanded` sans `role="combobox"`) touche le même composant : § *Proposée, à confirmer*.
+  se retient seulement s'il est fait de chiffres » (D3) le ferme **dans le même patch**, sans coût. **Décision de Guy
+  (2026-12-06, Q3) : le défaut reste dans cette story**, le même `if` porte les deux.
+- **#1935** (P3, `aria-expanded` sans `role="combobox"`) touche le même composant : sa propre story, après la 89-7 (§ *Renvoi*, Q2).
 
 ### Faits utiles aux décisions
 
@@ -87,7 +86,7 @@ avec **deux réserves** déclarées ici pour que l'orchestrateur tranche :
 - **D4 — #1168.** Chaque `<li role="option">` porte un `id` (`account-opt-${uid}-${acc.id}`), le `<ul>` un `id` de liste ;
   le champ porte `aria-activedescendant` = l'`id` de la ligne désignée, **absent** quand rien n'est désigné, la liste
   fermée, ou le mode dégradé. Même condition que `ContactPicker.svelte:333-336`. Le rôle `combobox` et `aria-controls`
-  restent hors de cette story (#1935, proposée).
+  restent hors de cette story (#1935, sa propre story, Q2).
 - **D5 — #1170.** Tant qu'une valeur est posée (`value !== null`), que la liste est vide (`accounts.length === 0`) et
   qu'on n'est pas en mode dégradé, le champ montre « Chargement… » (`common-loading`) **comme `placeholder`** (le champ
   reste vide, on ne fabrique pas de texte qu'on prendrait pour une saisie) et porte `aria-busy="true"`. *Écarté* :
@@ -128,8 +127,8 @@ toute leur histoire squashée.
   pour #1812 : `id` et `ariaLabel` passés au champ, aucune ligne du composant). Elle change aussi `facturation.tex:968`
   (je touche la ligne 49). **`i18n-keys.test.ts` (`sitesTotal`)** : recomptage commun à toute fusion, § Tâches.
 - **Epic 89** : `story/89-7` sort dans sa spec E2E `products-vat-disabled.spec.ts:95` l'exclusion
-  `.exclude('#form-revenue-account')` (axe, #1935). **Elle n'est pas dans `main`** : si #1935 est confirmée, sa
-  remédiation (« retirer l'exclusion ») attend l'entrée de la 89-7 dans `main`. La 89-7 touche aussi
+  `.exclude('#form-revenue-account')` (axe, #1935). **Elle n'est pas dans `main`** : #1935 est une story propre
+  (Q2) : sa remédiation (« retirer l'exclusion ») attend l'entrée de la 89-7 dans `main`. La 89-7 touche aussi
   `carnet-d-adresses.tex:82-110` (je touche 58-64) et la 89-1 `comptes-bancaires.tex:125-140` (je touche 8) : lignes distinctes.
   La 89-5 touche la page `bank-accounts` (lignes différentes, kickoff).
 - **Epic 70** : aucun fichier commun (`git diff --name-only … | grep -E "components/invoices|i18n"` : seuls les
@@ -143,22 +142,19 @@ toute leur histoire squashée.
   arrivé résout, en gardant les phrases de cette story (règles visibles).
 - **Aucun recoupement bloquant.**
 
-## Proposée, à confirmer par le Project Lead
+## Renvoi : #1935, sa propre story (Q2)
 
 **#1935 — `AccountAutocomplete` : `aria-expanded` sur un `<input>` sans `role="combobox"`** (P3, `bug`, milestone « Plus tard »,
-ouverte le 2026-12-06 par la 89-7). Même composant, même motif ARIA que #1168. **Non comptée** dans les dix de la story.
+ouverte le 2026-12-06 par la 89-7) n'est **pas dans cette story** et n'est pas comptée dans les dix. **Décision de Guy
+(2026-12-06) : sa propre story de correction, après la 89-7** (après l'entrée de la 89-7 dans `main`, et après cette story,
+D4 posant les `id` d'option dont elle aura besoin).
 
-- *Ce que ce serait* : `role="combobox"` sur l'`<input>` (`AccountAutocomplete.svelte:516-544`, `aria-expanded` l. 535,
-  `aria-autocomplete` l. 534), `aria-controls` vers la liste ; puis retrait de l'exclusion de la spec 89-7.
-- *Ce que ça coûte* : le rôle accessible du champ change de `textbox` à `combobox`. **Vingt-deux** `getByRole('textbox')`
-  de `AccountAutocomplete.test.ts`, ceux de `ManualMatchModal.test.ts:302`, des tests de `JournalEntryForm.*`,
-  `VatPurchaseAssistant.fx`, `InvoiceForm.test.ts` (quatre `input[role="combobox"]` qui visent aujourd'hui le seul `ContactPicker`
-  et deviendraient ambigus) et des specs E2E (`product-revenue-account`, `invoice-revenue-account`, `invoices`)
-  se réécrivent. **Beaucoup de lignes de test pour une ligne de production.**
-- *Recommandation* : **ne pas l'ajouter ici.** C'est un P3 qui change ce que fait le composant : par § *Cadence*, « une
-  issue par story » (défaut de comportement). Elle prend sa propre story de correction, **après l'entrée de la 89-7 dans
-  `main`**, et après cette story (D4 pose les `id` d'option dont elle aura besoin). Si le Project Lead la veut ici malgré
-  tout : un onzième point à la story, 4 jeux de tests à migrer, un recoupement à contrôler avec la 89-7.
+Pour cette story à venir, à garder : `role="combobox"` sur l'`<input>` (`AccountAutocomplete.svelte:516-544`, `aria-expanded`
+l. 535, `aria-autocomplete` l. 534), `aria-controls` vers la liste, puis retrait de l'exclusion de la spec 89-7. Le rôle
+accessible du champ passe de `textbox` à `combobox` : **vingt-deux** `getByRole('textbox')` de `AccountAutocomplete.test.ts`,
+ceux de `ManualMatchModal.test.ts:302`, des tests de `JournalEntryForm.*`, `VatPurchaseAssistant.fx`, `InvoiceForm.test.ts`
+(quatre `input[role="combobox"]`, qui visent aujourd'hui le seul `ContactPicker` et deviendraient ambigus) et des specs E2E
+(`product-revenue-account`, `invoice-revenue-account`, `invoices`) se réécrivent.
 
 ## Questions au Project Lead
 
@@ -168,27 +164,29 @@ ouverte le 2026-12-06 par la 89-7). Même composant, même motif ARIA que #1168.
 (5) `routes/onboarding` (`+page.svelte:814`, **issue #1005 : l'assistant hérite**), (6) `kesh-i18n` (une clé).
 Le kickoff en comptait cinq (sans `routes/onboarding`, que le fichier d'epic ne nommait pas). Les changements sont
 mécaniques, indépendants, sans règle comptable, sans cycle de dépendances, et le plafond est une règle
-de prévention contre le recyclage en validation. **Recommandation : garder la story entière et déclarer la dérogation**
+de prévention contre le recyclage en validation. **Retenue : garder la story entière et déclarer la dérogation**
 (section ci-dessous), les six modules étant chacun d'une ou deux lignes de production. Variantes : **(b)** sortir
 **#1005 en entier** (une issue ne se scinde pas sur deux releases) vers la 91-6 de solde ou vers l'epic de
 nettoyage suivant, ce qui ramène la story à cinq modules ; **(c)** scinder en deux stories (champ de compte + liste de
-contacts | bornes de saisie). Le Project Lead tranche ; **tant qu'il ne l'a pas fait, la fiche vaut variante (a)**.
+contacts | bornes de saisie). **Décision de Guy (2026-12-06) : variante (a), #1005 reste dans la story.** La dérogation ci-dessous est définitive.
 
-**Q2 — #1935 : ajoutée, ou sa propre story ?** § *Proposée*. Recommandation : sa propre story, après la 89-7.
+**Q2 — #1935 : ajoutée, ou sa propre story ?** § *Renvoi*. **Décision de Guy (2026-12-06) : sa propre story, après la 89-7.**
 
 **Q3 — Le « 1e3 » de #1166** (§ *Verdict*) : gardé dans cette story (reco), ou ouvert comme issue à part (priorité à fixer
 par le Project Lead : le défaut ne s'atteint qu'en mode dégradé, par saisie d'un identifiant exponentiel) ?
+**Décision de Guy (2026-12-06) : le « 1e3 » reste dans la story.**
 
 **Q4 — Texte du message de D3 et du placeholder de D5** : « Saisissez l'identifiant numérique du compte (des chiffres
 seulement). » et « Chargement… » (clé existante). Non bloquant : se corrige à la relecture du manuel et des captures.
+**Décision de Guy (2026-12-06) : texte retenu, faute d'objection.**
 
-## Dérogation règle de splitting (provisoire, sous Q1)
+## Dérogation règle de splitting
 
-Si le Project Lead retient la variante (a) : la story touche six modules (cinq plus `routes/onboarding`), d'une à
-trois lignes de production chacun, sans règle métier changée, sans migration, sans changement d'API. Le découpage
-n'apporterait que des fusions intermédiaires et deux fois les gates ; il ne préviendrait aucun recyclage, les dix
-issues étant indépendantes et déjà revues à leur ouverture. Nombre de releases : une (v0.25.0). *Si la variante (b) ou (c)
-est retenue, cette section se supprime.*
+**Décision de Guy du 2026-12-06 (Q1, variante (a)) : la story garde ses six modules et n'est pas découpée.** La story
+touche six modules (cinq plus `routes/onboarding`), d'une à trois lignes de production chacun, sans règle métier
+changée, sans migration, sans changement d'API. Le découpage n'apporterait que des fusions intermédiaires et deux fois
+les gates ; il ne préviendrait aucun recyclage, les dix issues étant indépendantes et déjà revues à leur ouverture.
+Nombre de releases : une (v0.25.0).
 
 ## Critères d'acceptation
 
@@ -261,7 +259,7 @@ Une mutation se joue **fichier touché ensuite** (`touch`) : cargo et vitest gar
 - [ ] **T0 — Recontrôles** (tous AC) : relire les lignes citées au § *Ce qui se lit au code* sur la tête de la branche ;
   relancer le contrôle de recoupement contre les branches du jour ; vérifier que l'assistant de démarrage affiche le
   refus du serveur sur la description (`routes/onboarding/+page.svelte`, garde `onboarding-catch-guard.test.ts`) ; poser
-  les réponses de Q1 à Q4 à la fiche.
+  les réponses de Q1 à Q4 : **faite** (2026-12-06), elles sont posées à la fiche.
 - [ ] **T1 — Tests rouges** (AC 1-10) : écrire les tests du tableau ci-dessus, constatés rouges un à un.
 - [ ] **T2 — `AccountAutocomplete`** (D1, D2, D3, D4, D5, D6, D7) ; le petit module de défilement (D8) et son appel ;
   mise à jour des commentaires que le changement périme (l. 443-445, en-tête de `handleBlur`).
@@ -374,3 +372,4 @@ page `bank-accounts`), `routes/onboarding`, `kesh-i18n` : **six**. Les fichiers 
   (Q2). **Signal de splitting déclaré** (Q1) : six modules, dont `routes/onboarding`, que le kickoff ne nommait pas
   (#1005 : l'assistant hérite) ; dérogation provisoire sous Q1. Recoupements contrôlés sur les Epics 70, 80, 89, 90, 93,
   94 : aucun recoupement bloquant. Aucune validation encore.
+- 2026-12-06 — décisions de Guy inscrites (Q1 : variante (a), #1005 reste dans la story, dérogation de splitting définitive ; Q2 : #1935 sa propre story après la 89-7, retirée de « Proposée » et renvoyée au § *Renvoi* ; Q3 : le « 1e3 » reste dans la story ; Q4 : texte retenu, faute d'objection). Entrée passée non réécrite.

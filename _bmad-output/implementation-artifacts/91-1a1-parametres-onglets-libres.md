@@ -150,7 +150,7 @@ git grep -nE "goto\(['\"\`]/(settings|users)|redirect\([0-9]+, *['\"\`]/(setting
 | Site | Cible | Suite (91-1a1) |
 |---|---|---|
 | `routes/(app)/+layout.svelte:174, 190, 191, 196` | `/settings`, `/users`, `/settings/invoicing`, `/settings/email-templates` | menu : 91-1b ; ici, Q7 (l. 190 et repérage) |
-| `settings/+page.svelte:1148, 1270, 1283, 1307` | cartes | 1148 et 1283 disparaissent avec la page ; **1270 et 1307 (taux de TVA, rappels) se déplacent selon Q8** |
+| `settings/+page.svelte:1148, 1270, 1283, 1307` | cartes | 1148 et 1283 disparaissent avec la page ; **1270 et 1307 (taux de TVA, rappels) se déplacent en bas de Facturation (Q8)** |
 | `components/invoices/InvoiceForm.svelte:1006` | `/settings/invoicing` | inchangé : l'adresse reste |
 | `features/onboarding/OnboardingFinalizeScreen.svelte:89` | `/settings/invoicing` | adresse inchangée ; libellé `onboarding-finalize-remedy-link` (Q5) |
 | `routes/(app)/accounts/+page.svelte:1018` | `/settings/invoicing` (archivage d'un compte désigné) | **inchangé ici** : les comptes TVA restent dans Facturation ; le lien vers `/settings/vat` est à la 91-1a2 |
@@ -336,6 +336,7 @@ Réponses appliquées (rappel du texte de la 91-1a, réduit au périmètre) :
   `settings-dunning-manage-link`), mêmes adresses ; le texte de la carte des rappels perd sa promesse fausse (point 3).
   *Motif* : l'onglet Facturation porte déjà les comptes TVA, et les rappels portent sur les factures. **Variante** : en
   bas de l'onglet Organisation, avec la carte Clés API, filtrées à l'Administrateur. La 91-1a2 retire les deux cartes.
+  **Décision de Guy (2026-12-06) : « ok pour l'instant ».** Les deux cartes restent en bas de l'onglet Facturation, réservées à l'Administrateur, avec leurs `data-testid` et leurs adresses ; la 91-1a2 les retire.
 - **Q9 — Les textes des taux de TVA et des rappels pendant l'intervalle.** **Recommandation** : les lignes « Paramètres
   → Taux de TVA » et « Paramètres → Rappels débiteurs » des catalogues **ne changent pas** à la 91-1a1 (la carte du même
   titre reste dans *Paramètres* ; G3-bis garde `vat-rates-title` et `dunning-title` dans sa liste), et la 91-1a2 les
@@ -352,7 +353,7 @@ Réponses appliquées (rappel du texte de la 91-1a, réduit au périmètre) :
 
 ## En attente de Guy (validation P1)
 
-Deux findings de la passe P1 ne se tranchent pas dans la fiche : ils touchent le périmètre ou une réponse de Guy. Q8, Q9 et Q10 restent ouvertes. Rapport : `kesh-gate-logs/e91/91-1a1-validation-P1.md`.
+Deux findings de la passe P1 ne se tranchent pas dans la fiche : ils touchent le périmètre ou une réponse de Guy. Q9 et Q10 restent ouvertes, ainsi que H-1 ; M-1 dépend de Q9. Q8 est tranchée (décision de Guy du 2026-12-06, section Q8). Rapport : `kesh-gate-logs/e91/91-1a1-validation-P1.md`.
 
 - **H-1 (HIGH) — périmètre de Q5.** Q5 (approuvée) réécrit « tout texte qui désigne un lieu devenu onglet ». Au code, ces chemins (« Administration → Facturation / Utilisateurs / Modèles », « Paramètres → Exercices / Verrou / Session / E-mail / Comptes bancaires ») vivent aussi hors des catalogues et du manuel : messages Rust (`kesh-api/src/errors.rs` 24 lignes, `routes/onboarding.rs` 15, `company_invoice_settings.rs` 1, `invoice_pdf_service.rs` 1 ; `kesh-db/src/errors.rs` 3, `repositories/company_invoice_settings.rs` 1 ; `kesh-qrbill/src/pdf.rs` 1 ; `kesh-seed/src/lib.rs` 1), épinglés par sept fichiers de tests Rust ; replis Svelte hors des onglets (28 lignes non test de `frontend/src`, dont `WriteOffDialog`, `VatPurchaseAssistant`, `failed-proposal-label.ts`, `InvoiceForm`, `notify.ts`, `OnboardingDone`) ; `docs/api-external.md` (7 lignes, non la seule ligne 57). À la lettre, quatre crates de plus : la règle de splitting préventif (plus de cinq modules) est franchie, et le § *Modules* (« quatre, cinq ») est faux. **Options** : (a) Q5 se borne aux catalogues, aux replis des clés citées et au manuel ; les messages Rust, `errors.rs`, `onboarding.rs` et `docs/api-external.md` passent à une story de correction planifiée **avant** la 91-1b (qui ne doit pas retirer `nav-invoicing` avant), et le § *Modules* est recompté ; (b) la story se découpe (règle de splitting). Tant que Guy n'a pas tranché, l'AC 10, § 11 *Catalogues* et § *Modules* restent tels quels.
 - **M-1 (MEDIUM) — textes « Taux de TVA » et « Rappels » pendant l'intervalle (lié à Q9).** `messages.ftl` (fr-CH) l. 429 « Paramètres → Taux de TVA », l. 401, 4926, 4957-4959 « Paramètres → Rappels débiteurs » : après la story, *Paramètres* s'ouvre sur Organisation, et les taux de TVA ne sont plus qu'une carte en bas de **Facturation** ; le chemin ne mène à rien, pour une durée non bornée (la 91-1a2 attend les Epics 89 et 90 et la PR TVA du contributeur). `SECTIONS_PARAMETRES` ne contrôle que le préfixe. La recommandation de Q9 laisse donc une phrase fausse, ce que la règle du 2026-12-05 (promesse fausse corrigée vite) refuse. **Options** : (a) la variante exacte de Q9, « Paramètres → Facturation → Taux de TVA » (deux réécritures des mêmes lignes) ; (b) garder la recommandation et retirer `vat-rates-title` et `dunning-title` de G3-bis, en assumant la phrase fausse jusqu'à la 91-1a2. L'AC 10 (« des cartes qui restent ») n'est pas modifié avant la réponse.
@@ -435,7 +436,7 @@ Deux findings de la passe P1 ne se tranchent pas dans la fiche : ils touchent le
 5. **Contenu** conforme à D6 ; **aucun réglage perdu** : chaque champ, bouton, avis et refus de l'ancienne page et des
    sous-pages se retrouve dans un onglet (ou sur *Exercices* pour le verrou), avec le même comportement et les mêmes
    `data-testid` ; les cartes P3, P5, P8 et P11 n'existent plus ; la carte Clés API est en bas d'Organisation (Q4) ; les
-   cartes Taux de TVA et Rappels débiteurs sont où Q8 les place, et le texte de la seconde ne promet plus de textes
+   cartes Taux de TVA et Rappels débiteurs sont en bas de l'onglet Facturation (Q8), et le texte de la seconde ne promet plus de textes
    d'e-mail.
 6. **Les comptes TVA restent intacts.** L'onglet Facturation envoie à `PUT /api/v1/company/invoice-settings` **le même
    corps qu'avant la story** (mêmes champs, trois comptes TVA compris, et la version ; `groupSettlementMaxDifference` n'est envoyé que s'il est modifié, `invoicing/+page.svelte:384-388` : le test compare au corps de référence relevé avant la story, clé conditionnelle comprise) ; un test lit le corps envoyé
@@ -476,7 +477,7 @@ Deux findings de la passe P1 ne se tranchent pas dans la fiche : ils touchent le
 
 - [ ] **T0 — Recontrôles** (AC tous) : relire les lignes citées au § *Ce qui se lit au code* sur la tête de la branche ;
   reprendre les commandes des points 8, 9, 10 et 11 et noter l'écart avec la fiche ; relancer le contrôle de recoupement
-  (§ Recoupements) contre les branches du jour. Réponses du Project Lead à Q8, Q9 et Q10 portées à la fiche.
+  (§ Recoupements) contre les branches du jour. Réponse du Project Lead à Q8 portée à la fiche ; Q9 et Q10 à porter quand Guy aura répondu.
 - [ ] **T1 — Tests rouges** (AC 1-4, 6, 9) : `NavTabs` (courant par plus long préfixe, `aria-current`, filtre, rien sans
   onglet visible) ; les deux redirections (`load` lève `redirect(301, …)`, requête gardée) ; le corps du `PUT` de
   Facturation (mutation de l'AC 6) ; la barre absente sur `/settings/vat-rates` et `/settings/dunning` ; G3-bis contre
@@ -519,7 +520,7 @@ Deux findings de la passe P1 ne se tranchent pas dans la fiche : ils touchent le
   du manuel qui montrent une carte retirée (`md-carte-cours-de-change.png`) reprises ou retirées ; propagation par grep
   du symptôme sur tout le dépôt avant chaque passe ; aucun PDF commité. **État intermédiaire au manuel** : un
   paragraphe du chapitre *Paramètres* dit que les taux de TVA et les réglages des rappels s'ouvrent par deux cartes en
-  bas de l'onglet Facturation (selon Q8), réservées à l'Administrateur, sur leurs propres pages. **Ce que la 91-1a2 devra
+  bas de l'onglet Facturation (Q8), réservées à l'Administrateur, sur leurs propres pages. **Ce que la 91-1a2 devra
   reprendre** (écrit au Dev Agent Record, et copié dans la fiche de la 91-1a2) : ce paragraphe, remplacé par les
   sections *TVA* et *Rappels* ; les comptes TVA, de « Paramètres → Facturation » vers « Paramètres → TVA » (catalogues
   et manuel, liste des lignes touchées ici) ; les lignes du point 11 laissées à la 91-1a2.
@@ -566,7 +567,7 @@ lisent relativement au répertoire courant : piège rencontré à la 90-3). Capt
 - *Paramètres* se range en onglets — Organisation, Comptabilité, Facturation, E-mails, Utilisateurs —, chacun à sa propre
   adresse. Le verrou de période se règle désormais sur la page *Exercices comptables*. Les anciennes adresses `/settings`
   et `/users` mènent au bon onglet. Les taux de TVA et les réglages des rappels s'ouvrent depuis l'onglet Facturation
-  (selon Q8).
+  (Q8).
 
 ## Dev Agent Record
 
@@ -592,3 +593,4 @@ lisent relativement au répertoire courant : piège rencontré à la 90-3). Capt
   titre de la page Utilisateurs et #1777). Contrôle de recoupement fait sur les Epics 70, 80, 89, 90, 93 et 94 (§
   Recoupements).
 - 2026-12-06 — **Validation P1 (Sonnet) 0/1/9/9** ; M-2..M-9 et LOW corrigés (M-2 garde d'E-mails écrite au manuel, non codée ; M-3 identifiant `nav-link-settings-users` ; M-4 une instance par page, aucun état de module ; M-5 entrées par version exclues du tri, 99 → 92 lignes ; M-6 mécanisme de focus et de défilement ; M-7 règles ajoutées à T10, verrou visible de la Consultation ; M-8 capture à 375 px retirée ; M-9 tests et mutations ; L-1 à L-9, dont L-7 confirmé : aucune base axe pour Organisation, Comptabilité ni Facturation) ; **H-1 et M-1 en attente de Guy** (section « En attente de Guy ») ; passe P2 (Opus) à suivre.
+- 2026-12-06 — décisions de Guy inscrites (Q8 : « ok pour l'instant », cartes Taux de TVA et Rappels débiteurs en bas de l'onglet Facturation, réservées à l'Administrateur, « selon Q8 » retiré des AC et tâches ; section « En attente de Guy » ramenée à Q9, Q10 et H-1, M-1 lié à Q9). Entrée passée non réécrite.
