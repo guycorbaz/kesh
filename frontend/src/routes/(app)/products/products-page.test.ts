@@ -517,3 +517,212 @@ describe('fiche produit — taux de TVA de même valeur (revue 64-1, R1-1)', () 
 		}
 	});
 });
+
+// Story 89-7 (#1854, P1) — un taux de TVA désactivé depuis n'est plus remplacé en silence par
+// la première option active : la fiche s'ouvre avec le champ VIDE et un avis, et l'enregistrement
+// exige un choix parmi les taux actifs ; la liste marque les articles actifs concernés. Avant la
+// story, `openEdit` posait `vatOptions[0]` (8.10) et l'enregistrement l'écrivait.
+describe('fiche produit — taux de TVA désactivé (Story 89-7, #1854)', () => {
+	beforeEach(() => cleanup());
+
+	const ACTIFS = [
+		{ rate: '8.10', label: 'product-vat-normal' },
+		{ rate: '2.60', label: 'product-vat-reduced' },
+		{ rate: '0.00', label: 'product-vat-exempt' },
+	];
+	const AIDE = 'Taux suisses en vigueur depuis le 01.01.2024';
+
+	function article(id: number, vatRate: string, active = true): ProductResponse {
+		return {
+			id,
+			companyId: 1,
+			name: `Article ${id}`,
+			description: null,
+			unitPrice: '100.0000',
+			vatRate,
+			defaultRevenueAccountId: null,
+			active,
+			version: 3,
+			createdAt: '',
+			updatedAt: '',
+		};
+	}
+
+	const select = () => {
+		const s = document.querySelector<HTMLSelectElement>('#form-vat-rate');
+		if (!s) throw new Error('#form-vat-rate introuvable : dialogue non monté');
+		return s;
+	};
+	const avis = () => document.querySelector('[data-testid="product-form-vat-disabled-help"]');
+	const soumettre = () =>
+		[...select().form!.querySelectorAll('button')].find((b) => b.getAttribute('type') === 'submit')!;
+	const annuler = () =>
+		[...select().form!.querySelectorAll('button')].find((b) => /Annuler/.test(b.textContent ?? ''))!;
+	const piedRouge = () => document.querySelector('[data-testid="product-form-error"]');
+	const marques = () => [...document.querySelectorAll('[data-testid="product-list-vat-disabled-badge"]')];
+
+	/** Rend la page avec ces articles, puis ouvre le premier en modification. */
+	async function ouvrirEdition(items: ProductResponse[]): Promise<void> {
+		listProductsMock.mockResolvedValue({ items, total: items.length, limit: 20, offset: 0 });
+		const { getAllByLabelText } = render(Page);
+		await settle();
+		await fireEvent.click(getAllByLabelText('Modifier')[0]);
+		await settle();
+	}
+
+	// AC1 — rouge sur `main` : le sélecteur montrait 8.10, sans avis (M1, M7).
+	it('AC1 : article à 7.70 désactivé → champ vide, aucune option « (désactivé) », avis nommant 7.70', async () => {
+		getVatRatesMock.mockResolvedValue(ACTIFS);
+		await ouvrirEdition([article(1, '7.70')]);
+		expect(select().value).toBe('');
+		const valeurs = [...select().options].map((o) => o.value);
+		expect(valeurs).toEqual(['', '8.10', '2.60', '0.00']);
+		const invite = select().options[0];
+		expect(invite.disabled).toBe(true);
+		expect(invite.textContent?.trim()).toBe('Choisir un taux');
+		expect(select().textContent).not.toMatch(/désactivé/);
+		expect(avis()?.textContent).toContain(
+			'Le taux de cet article (7.70%) a été désactivé : choisissez-en un.'
+		);
+		expect(select().form!.textContent).not.toContain(AIDE);
+		expect((select().getAttribute('aria-describedby') ?? '').split(' ')).toContain(avis()!.id);
+	});
+
+	// AC4 — rouge sur `main` : `updateProduct` recevait 8.10 (M2).
+	it('AC4 : Enregistrer désactivé ; une soumission forcée n’envoie rien, focus au sélecteur, aucun message de plus', async () => {
+		getVatRatesMock.mockResolvedValue(ACTIFS);
+		await ouvrirEdition([article(1, '7.70')]);
+		expect(soumettre().disabled).toBe(true);
+		await fireEvent.submit(select().form!);
+		await settle();
+		expect(updateProductMock).not.toHaveBeenCalled();
+		expect(document.activeElement).toBe(select());
+		expect(piedRouge()).toBeNull();
+		expect(avis()).not.toBeNull();
+	});
+
+	// AC2, AC4 — tue M6 (l'avis rendu sur `vatRateDisabled` seul resterait après le choix).
+	it('AC2 : choisir 2.60 fait disparaître l’avis, revenir l’aide, et 2.60 part à l’enregistrement', async () => {
+		getVatRatesMock.mockResolvedValue(ACTIFS);
+		updateProductMock.mockResolvedValue(article(1, '2.60'));
+		await ouvrirEdition([article(1, '7.70')]);
+		await fireEvent.change(select(), { target: { value: '2.60' } });
+		await settle();
+		expect(avis()).toBeNull();
+		expect(select().form!.textContent).toContain(AIDE);
+		expect([...select().options].map((o) => o.value)).toEqual(['8.10', '2.60', '0.00']);
+		expect(soumettre().disabled).toBe(false);
+		await fireEvent.submit(select().form!);
+		await settle();
+		expect(updateProductMock).toHaveBeenCalledTimes(1);
+		expect(updateProductMock.mock.calls[0][1]).toMatchObject({ vatRate: '2.60' });
+	});
+
+	// AC4 — aucune dépendance à un drapeau d'ouverture (M2).
+	it('AC4 : rouvrir le même article après Annuler → champ vide, avis, Enregistrer désactivé', async () => {
+		getVatRatesMock.mockResolvedValue(ACTIFS);
+		await ouvrirEdition([article(1, '7.70')]);
+		await fireEvent.click(annuler());
+		await settle();
+		await fireEvent.click(document.querySelector<HTMLButtonElement>('[aria-label="Modifier"]')!);
+		await settle();
+		expect(select().value).toBe('');
+		expect(avis()).not.toBeNull();
+		expect(soumettre().disabled).toBe(true);
+	});
+
+	// AC3 — tue M5 (champ vide figé à l'ouverture : les taux arrivés après ne le videraient pas).
+	it('AC3 : taux résolus APRÈS l’ouverture → aucun avis avant, champ vide et avis à leur arrivée', async () => {
+		let resoudre!: (v: unknown) => void;
+		getVatRatesMock.mockReturnValue(new Promise((r) => (resoudre = r)));
+		await ouvrirEdition([article(1, '7.70')]);
+		expect(avis()).toBeNull();
+		// La valeur enregistrée reste dans le champ : pas d'invite (elle n'apparaît que pour `''`).
+		expect([...select().options].map((o) => o.value)).toEqual([]);
+		resoudre(ACTIFS);
+		await settle();
+		expect(select().value).toBe('');
+		expect(avis()).not.toBeNull();
+		expect(soumettre().disabled).toBe(true);
+	});
+
+	// AC3 (H1) — tue M4 : pendant le chargement et après un échec, rien n'est dérivé.
+	it('AC3 : pendant le chargement puis en échec des taux → aucun avis, valeur enregistrée gardée', async () => {
+		let resoudre!: (v: unknown) => void;
+		getVatRatesMock.mockReturnValue(new Promise((r) => (resoudre = r)));
+		await ouvrirEdition([article(1, '7.70')]);
+		expect(avis()).toBeNull();
+		expect([...select().options].some((o) => o.value === '')).toBe(false);
+		// Valeur enregistrée gardée : si les taux arrivent avec 7.70 actif, c'est 7.70 qui est
+		// sélectionné (et non un remplacement posé pendant le chargement, tel '8.10').
+		resoudre([...ACTIFS, { rate: '7.70', label: 'product-vat-normal' }]);
+		await settle();
+		expect(select().value).toBe('7.70');
+		expect(avis()).toBeNull();
+		cleanup();
+
+		getVatRatesMock.mockRejectedValue(new Error('réseau'));
+		await ouvrirEdition([article(1, '7.70')]);
+		expect(avis()).toBeNull();
+		expect([...select().options].some((o) => o.value === '')).toBe(false);
+		// La garde existante refuse l'envoi en le disant (échec du chargement).
+		await fireEvent.submit(select().form!);
+		await settle();
+		expect(updateProductMock).not.toHaveBeenCalled();
+		expect(piedRouge()?.textContent).toContain('Impossible de charger les taux TVA');
+	});
+
+	it('article à taux actif (8.10), taux chargés → ni avis ni champ vide', async () => {
+		getVatRatesMock.mockResolvedValue(ACTIFS);
+		await ouvrirEdition([article(1, '8.10')]);
+		expect(select().value).toBe('8.10');
+		expect(avis()).toBeNull();
+		expect(soumettre().disabled).toBe(false);
+	});
+
+	// Taux chargés après l'ouverture, valeur active : la valeur enregistrée est retrouvée telle quelle.
+	it('article à 2.60 ouvert pendant le chargement → 2.60 sélectionné à l’arrivée des taux', async () => {
+		let resoudre!: (v: unknown) => void;
+		getVatRatesMock.mockReturnValue(new Promise((r) => (resoudre = r)));
+		await ouvrirEdition([article(1, '2.60')]);
+		resoudre(ACTIFS);
+		await settle();
+		expect(select().value).toBe('2.60');
+		expect(avis()).toBeNull();
+	});
+
+	// AC7 — rouge sur `main` : aucune marque (M3), et tue M4 (marque sans garde de chargement).
+	it('AC7 : seule la ligne ACTIVE à 7.70 porte « Taux désactivé » ; l’archivée non', async () => {
+		getVatRatesMock.mockResolvedValue(ACTIFS);
+		listProductsMock.mockResolvedValue({
+			items: [article(1, '8.10'), article(2, '7.70'), article(3, '2.60'), article(4, '7.70', false)],
+			total: 4,
+			limit: 20,
+			offset: 0,
+		});
+		render(Page);
+		await settle();
+		const m = marques();
+		expect(m).toHaveLength(1);
+		expect(m[0].textContent?.trim()).toBe('Taux désactivé');
+		expect(m[0].closest('tr')?.textContent).toContain('Article 2');
+		expect(m[0].hasAttribute('title')).toBe(false);
+	});
+
+	it('AC7 : pendant le chargement et en échec des taux, aucune marque', async () => {
+		const items = [article(2, '7.70')];
+		listProductsMock.mockResolvedValue({ items, total: 1, limit: 20, offset: 0 });
+		getVatRatesMock.mockReturnValue(new Promise(() => {}));
+		render(Page);
+		await settle();
+		expect(document.body.textContent).toContain('Article 2');
+		expect(marques()).toHaveLength(0);
+		cleanup();
+
+		getVatRatesMock.mockRejectedValue(new Error('réseau'));
+		render(Page);
+		await settle();
+		expect(document.body.textContent).toContain('Article 2');
+		expect(marques()).toHaveLength(0);
+	});
+});

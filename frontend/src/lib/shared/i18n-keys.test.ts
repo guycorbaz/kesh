@@ -1455,7 +1455,11 @@ const ATTENDU = {
 	// 2026-12-05). Revue de code P3 (LOW-5) : le titre et le texte de l'avertissement au premier
 	// téléchargement d'un lot confirmé — **4271**, relevé par la garde (« expected 4271 to be
 	// 4269 », `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`).
-	sitesTotal: 4271,
+	// Story 89-7 (#1854) : **4233 → 4236** (+3, un site chacun dans `products/+page.svelte` :
+	// `product-form-vat-choose`, `product-form-vat-disabled-help`, `product-list-vat-disabled-badge`),
+	// relevé par la garde (« expected 4236 to be 4233 ») ; `sitesNonResolus` inchangé.
+	// Fusion de la 89-7 dans l'Epic 89 (2026-12-07) : les deux côtés gardés — **4274**, à confirmer par la garde.
+	sitesTotal: 4274,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
@@ -1551,9 +1555,10 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * (`:52` → `:54` le 2026-11-04, v0172-correctifs : deux lignes d'import de
  * `formatSwissDate` ajoutées au-dessus, #880 ; `:54` → `:62` le 2026-11-27, 64-1 : huit
  * lignes d'import et de type du validateur ajoutées au-dessus, #1178 ; `:62` → `:63` le
- * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7.)
+ * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7 ; `:63` → `:64` le
+ * 2026-12-06, 89-7 : import de `resetVatRatesCache`, #1933.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:63';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:64';
 
 /**
  * Cardinalité attendue de chaque préfixe dynamique — **la contrepartie des valeurs

@@ -5,6 +5,7 @@
 # last_updated: 2026-12-05 (89-1 réécrite sur le modèle par facture (Guy, 2026-12-05) : drafted, boucle neuve ; refs #1873, #1913)
 # last_updated: 2026-12-05 (89-1 reprise sur décisions de Guy P1-P5 : drafted, boucle de validation neuve ; refs #1873)
 # last_updated: 2026-12-05 (89-1 drafted : fiche 89-1-lot-transmis-annulation.md, variante (b), questions Q1-Q7 au Project Lead ; refs #1873)
+# last_updated: 2026-12-06 (89-7 review : développement terminé, gates ciblés verts, E2E ciblé 17 verts ; gate et E2E complets à l'orchestrateur)
 # last_updated: 2026-12-05 (77-33-readme review : développement terminé, gate ciblé vert, gate complet Rust à l'orchestrateur)
 # last_updated: 2026-12-04 (Epic 89 : 89-1 variante (b), tracer le téléchargement du pain.001 par une migration additive ; v0.25.0 porte une migration)
 # last_updated: 2026-12-04 (Epic 89 ouvert, kickoff : epic-89-corrections-p1-p2.md ; #1873 (P1) et quatre P2 ; #1854 passée à l Epic 90 (borne de six) ; v0.25.0 provisoire)
@@ -1567,7 +1568,7 @@ development_status:
   89-3-versement-prestataire-ecrit-deux-fois: moved  # vers l'Epic 96 (96-2), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1850 (P2) ; provider_accept.rs, à soumettre à l'agent du contributeur
   89-4-facture-modification-reponse-perdue: moved  # vers l'Epic 96 (96-3), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1828 (P2) ; InvoiceForm.svelte, validation après l'entrée de l'Epic 70 dans main
   89-5-comptes-bancaires-relecture-perimee: moved  # vers l'Epic 96 (96-4), v0.26.0, réduction de l'Epic 89 du 2026-12-05 (règle : un epic n'entre dans main qu'une fois, en entier) ; #1856 (P2)
-  89-7-article-taux-tva-inactif: ready-for-dev  # 2026-12-05 fiche écrite (bmad-create-story, Opus 5.5) : variante (a), le serveur ne recontrôle au PUT qu'un taux qui change (patron D4/F14), l'écran garde le taux inactif marqué « (inactif) » avec un avis ; validation P1 à venir ; #1854 (P1 depuis le 2026-12-05, décision de Guy) ; story de correction dédiée, sur le code de main ; reprend l'ex-95-3 ; v0.25.0 si prête avec la 89-1, sinon release dédiée
+  89-7-article-taux-tva-inactif: done  # 2026-12-06 gate idefix vert (20261206-152430, KF-029 seuls) ; 2026-12-06 développement terminé (variante (b) de Guy : champ vide, avis, choix obligatoire, marque dans la liste ; serveur inchangé ; #1933 intégrée) ; gates ciblés verts, E2E ciblé 17 verts ; gate complet et E2E complet à jouer par l'orchestrateur ; #1854 P1 ; v0.25.0 avec la 89-1
   89-6-solde-dette-epic: backlog  # plafond : aucune issue nouvelle (bilan de dette seul), décision de Guy du 2026-12-06
   epic-89-retrospective: optional
   # Epic 96 — suite des corrections P2 (stories sorties de l'Epic 89 le 2026-12-05) ; v0.26.0
