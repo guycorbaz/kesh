@@ -6,7 +6,7 @@ Documentation officielle Kesh au format LaTeX → PDF, organisée en trois manue
 |--------|-------------------|--------------|-------------|
 | **Manuel administrateur** | `fr/admin-manual.tex` (maître) et `fr/chapitres/administration/` | Administrateurs système / DevOps PME | Installation, configuration, déploiement, sauvegarde, mise à jour, conformité OLICo |
 | **Manuel utilisateur** | `fr/user-manual.tex` (maître) et `fr/chapitres/utilisateur/` | Utilisateurs finaux (PME, fiduciaires, comptables) | Toutes les fonctionnalités Kesh : auth, plan comptable, écritures, factures QR Bill, import bancaire, rapports, exports |
-| **Brochure marketing** | `fr/marketing-brochure.tex` | Prospects, partenaires, presse | Présentation commerciale courte, différenciateurs, cas d'usage, call-to-action |
+| **Brochure marketing** | `fr/marketing-brochure.tex` (traduite : `en/marketing-brochure.tex`) | Prospects, partenaires, presse | Présentation commerciale courte, différenciateurs, cas d'usage, call-to-action |
 
 **Rédaction** : tout texte neuf ou réécrit suit le [guide de rédaction](guide-de-redaction.md) (langage clair, ISO 24495-1, sections en trois parties, glossaire comptable).
 
@@ -29,7 +29,7 @@ docs/manual/
 │   └── marketing-brochure.tex
 ├── de/                          # Traductions allemandes (à compléter — voir README.md)
 ├── it/                          # Traductions italiennes (à compléter)
-└── en/                          # Traductions anglaises (à compléter)
+└── en/                          # Brochure anglaise (marketing-brochure.tex) ; manuels à traduire
 ```
 
 ## Build
@@ -64,6 +64,9 @@ make user
 
 # Brochure marketing seule
 make brochure
+
+# Brochure marketing anglaise
+make brochure-en
 
 # Toutes les langues disponibles (FR + traductions présentes)
 make all-langs
@@ -208,7 +211,7 @@ Le fichier `shared/kesh-style.sty` centralise toute la configuration. Modifier c
    ```
 
 4. **Versionner les PDF au tag de la release** :
-   - Les PDF générés (`fr/*.pdf`, `de/*.pdf`, etc.) sont commités dans le dépôt et se lisent au tag `vX.Y.Z`. Ils sont aussi joints à la release GitHub, **à la main**, nommés avec la version (`kesh-manuel-utilisateur-X.Y.Z.pdf`, `kesh-manuel-administrateur-X.Y.Z.pdf`, `kesh-brochure-X.Y.Z.pdf`) : `.github/workflows/release.yml` n'attache aucun fichier (#746).
+   - Les PDF générés (`fr/*.pdf`, `de/*.pdf`, etc.) sont commités dans le dépôt et se lisent au tag `vX.Y.Z`. Ils sont aussi joints à la release GitHub, **à la main**, nommés avec la version (`kesh-manuel-utilisateur-X.Y.Z.pdf`, `kesh-manuel-administrateur-X.Y.Z.pdf`, `kesh-brochure-X.Y.Z.pdf`, et la brochure anglaise `kesh-brochure-en-X.Y.Z.pdf`, construite par `make brochure-en`) : `.github/workflows/release.yml` n'attache aucun fichier (#746).
 
 5. **Vérifier la cohérence** entre :
    - Le contenu des manuels.
@@ -241,7 +244,7 @@ Cette automatisation est suivie dans l'issue GitHub Epic 10 (à créer pré-kick
 
 ## Traductions DE/IT/EN
 
-Les traductions allemande, italienne et anglaise sont **à compléter** dans des stories séparées (Epic 10+ ou Epic dédié). La source canonique est le français (FR).
+La brochure marketing est traduite en anglais (`en/marketing-brochure.tex`, `make brochure-en`) ; toute modification de la brochure française s'y reporte. Les manuels utilisateur et d'administration, et les traductions allemande et italienne, sont **à compléter** dans des stories séparées. La source canonique est le français (FR).
 
 Pour ajouter une traduction d'un manuel :
 
