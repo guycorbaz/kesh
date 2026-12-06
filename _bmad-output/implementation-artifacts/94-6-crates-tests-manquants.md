@@ -177,6 +177,15 @@ Aucune : tests seulement, aucun comportement n'a changé.
 
 ### Agent Model Used
 
+Sonnet 5.5.
+
+### Etat à la mise en pause (2026-12-06, ordre de l'orchestrateur : les jetons vont d'abord à la v0.25.0)
+
+- **Fait et commité** : tâche 1 (D1, `features_du_paquet`, #1402 et #1403) avec M1, M2, M3 jouées, toutes rouges (M1 : assertion `tiers` `[[]]` ; M2 : la ligne à parenthèse ; M3 : l'assertion `kesh-qrbill` à trois entrées, rouge partagé comme la fiche le dit) ; tâche 2 (D2, #1586) écrite, verte (32/32) ; D4 (a), (b), (c) écrits dans `account_groups.rs`, **non encore compilés ni joués** (le premier commit les contient sans le dire).
+- **Écrit, non compilé, non commité** (à compiler, jouer, puis commiter) : D4 (d) `accounts_parent_guard_e2e.rs`, D6 trois paires `account_parent_change.rs`, test HTTP du refus 1 `account_currency_e2e.rs`, D7 (a) `kesh-report/tests/documents.rs` (helper `rapports`, négatifs de `ac4_…`).
+- **M4 jouée : rouge sur `coordinates_compose_the_name_from_first_and_last_name_1586` et `coordinates_accept_a_mixed_first_name_as_typed_1343` (2 échecs sur 32), annulée, `git diff --stat` sur `crates/*/src/*` vide. Mutation suivante à jouer : M5**, puis M6, M6, M8 à M14, M9b, M15 à M19. Astuce : `mut.sh` (dans `kesh-gate-logs/e94/94-6/`) doit passer `--test <binaire>` à cargo pour ne compiler qu'un binaire.
+- **Reste** : D7 (b) et (c), D3 (#1652, onze sites), grep du symptôme, doc-comments, manuel (rien à écrire), fmt/clippy/nextest, File List, angles morts (D5 double appel ; paires 2 et 4 de D6), statut `review`.
+
 ### Debug Log References
 
 ### Completion Notes List
