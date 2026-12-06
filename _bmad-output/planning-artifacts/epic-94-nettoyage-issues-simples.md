@@ -22,7 +22,7 @@ Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic 
 | 94-3-frontend-dette-composants | frontend, dette de code | #438, #1031, #1202, #1518, #1527, #1531, #1554, #1742, #1829, #1776, #1777, #1778, #1779, #1790 | 14 |
 | 94-4-tests-frontend-e2e | frontend, tests seulement | #1071, #1089, #1094, #1148, #1244, #1265, #1496, #1588, #1589, #1781, #1792, #1793 | 12 |
 | 94-5-crates-dette-et-gardes | `kesh-api`, `kesh-db` | #571, #727, #829, #1099, #1100, #1105, #1524, #1533, #1760, #1452, #1927 | 11 |
-| 94-6-crates-tests-manquants | `kesh-api`, `kesh-db`, tests seulement | #1402, #1403, #1586, #1652, #1705, #1708, #1737 | 7 |
+| 94-6-crates-tests-manquants | `kesh-api`, `kesh-db`, `kesh-report`, tests seulement | #1402, #1403, #1586, #1652, #1705, #1708, #1737 | 7 |
 | 94-7-outillage-ci-scripts | `scripts/`, CI | #960, #961, #1055, #1112, #1146, #1471, #1500, #1547, #1556, #1599, #1601, #1602, #1710, #1457, #1506 | 15 |
 | 94-8-exercice-en-double | `kesh-i18n`, `kesh-api` (replis, G9, tests), manuel | #1864, #1928 | 2 |
 | 94-9-solde-dette-epic | — | dette des stories de l'epic | plafond proposé : 4 issues, à fixer par le Project Lead |
@@ -141,7 +141,7 @@ Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic 
 
 ### 94-6-crates-tests-manquants — 7 issues
 
-*Module : `kesh-api`, `kesh-db` ; tests seulement.* Tests Rust manquants ; aucun code de production.
+*Module : `kesh-api`, `kesh-db`, `kesh-report` ; tests seulement.* Tests Rust manquants ; aucun code de production.
 
 | Issue | Prio | Titre |
 |---|---|---|
@@ -187,7 +187,7 @@ Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic 
   - 94-3 : `frontend/src/lib/features/{reports,export,imported-supplier-invoices,supplier-invoices,bank-accounts}`, `frontend/src/lib/shared/utils/dates.ts`, pages `contacts` et `users` (#1531), `frontend/src/lib/features/reports/*View.svelte` (#1527), catalogues pour #1202.
   - 94-4 : `ReconciliationProposals.test.ts`, `gap-label.test.ts`, `company-identity.svelte.test.ts`, `frontend/tests/e2e/{invoice-validation-pdf,company-name-header}.spec.ts`, page `settings` (#1244), page `bank-accounts` (#1071, un type). **Recoupement avec la 91-1a1** (Epic 91, contrôle du 2026-12-06) : la 91-1a1 démantèle `settings/+page.svelte` en onglets ; #1244 (`settings/+page.svelte:356`) **se relit après la 91-1a1**, et `company-name-header.spec.ts` est commun aux deux.
   - 94-5 : `crates/kesh-api/src/{extractors.rs,routes/test_endpoints.rs,invoice_pdf_service.rs}`, `crates/kesh-db/src/repositories/{credit_notes,api_keys,mcp_keys}.rs`, `crates/kesh-db/src/errors.rs` et `crates/kesh-api/src/errors.rs` (#1533), gardes de `crates/kesh-api/tests/` (`textes_coherents.rs`, `date_du_jour_garde.rs`) et `crates/kesh-db/tests/cancellation_dating_today_lexical.rs`.
-  - 94-6 : `crates/kesh-api/tests/{configuration_transmise,onboarding…}.rs`, `crates/kesh-db/tests/`.
+  - 94-6 : `crates/kesh-api/tests/{configuration_transmise,onboarding…}.rs`, `crates/kesh-db/tests/`, `crates/kesh-report/tests/{documents,general_ledger}.rs`.
   - 94-7 : `scripts/` (recette de montée, `ci-mariadb-fork.sh` et ses tests), `.github/workflows/{ci,release}.yml`, `docs/ci.md`, `docs/testing.md`, `_bmad-output/implementation-artifacts/sprint-status.yaml` (#1710), `crates/kesh-db/test-schema/` (#1471).
 - **Migration** : aucune attendue ni admise. **Contrat de l'API** : aucun changement.
 - **Release visée** : v0.25.0 si l'epic est terminé à la coupure, sinon la suivante. Ce qui ne tient pas sort vers l'epic de nettoyage suivant, en commençant par la 94-7, puis la 94-6.
