@@ -91,12 +91,12 @@ les factures avec TVA seraient refusées (`DESIGNATED_ACCOUNT_*`). C'est le seul
   `reminder-batch-refus-pdf.spec.ts`, `montants-ambigus.spec.ts`, `helpers/api-fixtures.ts` (90-3 : fixture du compte
   des frais), `products-vat-disabled.spec.ts` (89-7) — à relever par la commande de la 91-1a (point 10).
 
-### 6. Manuel et catalogues — ce que la 91-1a1 et la 91-1c laissent ici
+### 6. Manuel et catalogues — ce que la 91-1c laisse ici
 
-**Règle** (§ 12 de la 91-1a1, identique dans la 91-1c) : un texte appartient à qui possède son fichier ; la 91-1a1 écrit le seul chapitre *Paramètres* du manuel et les textes de ses propres écrans, la **91-1c** écrit **tous les autres** « Administration → … » et « Paramètres → … » (manuel hors du chapitre *Paramètres*, catalogues, replis, Rust, documents). La 97-1 ne reprend donc **que ce que ces deux stories écrivent pour l'intervalle** : « Paramètres → Facturation, carte *Taux de TVA* » (ou *Rappels débiteurs*), « Paramètres → Facturation » pour les comptes TVA, et le paragraphe « état intermédiaire » du chapitre *Paramètres*. **Au démarrage**, relancer la **commande de relevé** du § 12 de la 91-1a1 et en isoler ces trois familles ; la liste que la 91-1c écrit à son Dev Agent Record (tâche T5) la complète. Connu à la rédaction :
+**Règle** (§ *Règle de partage* de la 91-1c, seule à la tenir depuis la décision de Guy du 2026-12-06) : un texte appartient à qui possède son fichier ; la 91-1a1 n'écrit que les textes de ses propres fichiers de code, **aucune ligne du manuel** ; la **91-1c** écrit **tous les autres** « Administration → … » et « Paramètres → … » (le manuel entier, chapitre *Paramètres* compris, catalogues, replis, Rust, documents). La 97-1 ne reprend donc **que ce que ces deux stories écrivent pour l'intervalle** : « Paramètres → Facturation, carte *Taux de TVA* » (ou *Rappels débiteurs*), « Paramètres → Facturation » pour les comptes TVA, et le paragraphe « état intermédiaire » du chapitre *Paramètres* (écrit par la 91-1c). **Au démarrage**, relancer la **commande de relevé** de la 91-1c (§ *Règle de partage et commande de relevé*, avec ses sondes) et en isoler ces trois familles ; la liste que la 91-1c écrit à son Dev Agent Record (tâche T5) la complète. Connu à la rédaction :
 
-- **Manuel** — *de la 91-1a1* : le paragraphe « état intermédiaire » du chapitre *Paramètres*, remplacé par les sections
-  *TVA* et *Rappels* ; *de la 91-1c* (tout le reste du manuel) : `administration/premier-demarrage.tex` § *Rappels débiteurs (réglages)* (l. 331-347 à
+- **Manuel** — *de la 91-1c* (le manuel entier) : le paragraphe « état intermédiaire » du chapitre *Paramètres*, remplacé par les sections
+  *TVA* et *Rappels* ; et : `administration/premier-demarrage.tex` § *Rappels débiteurs (réglages)* (l. 331-347 à
   `5371d3126`, « Paramètres → Rappels débiteurs », dans sa version 90-3) ; `utilisateur/facturation.tex:1017` et la ligne
   que la 90-3 y ajoute ; les « Paramètres → Taux de TVA » ; les comptes TVA écrits « Paramètres → Facturation » par la
   91-1c, soit celles des 37 lignes « Administration → Facturation » du manuel qui désignent les comptes TVA (`conformite-legale-suisse.tex:59`, `onboarding`, `facturation.tex`, `plan-comptable.tex:259` à scinder) ;
@@ -159,7 +159,7 @@ les factures avec TVA seraient refusées (`DESIGNATED_ACCOUNT_*`). C'est le seul
    « Paramètres → Rappels débiteurs », ni les comptes TVA sous « Paramètres → Facturation » ; G3-bis contrôle contre
    les sept onglets ; G3 et G3-bis verts.
 8. **Manuel** : sections *TVA* et *Rappels* du chapitre *Paramètres*, avec **qui voit et qui modifie** chacun (tâche
-   T6) ; la redirection ; le paragraphe d'état intermédiaire de la 91-1a1 retiré ; sites du § 6 (ce que la 91-1c a écrit pour l'intervalle) triés un à un ; aucun
+   T6) ; la redirection ; le paragraphe d'état intermédiaire (écrit par la 91-1c) retiré ; sites du § 6 (ce que la 91-1c a écrit pour l'intervalle) triés un à un ; aucun
    PDF commité.
 9. **Aucune régression** : tests unitaires des deux pages déplacés et verts ; E2E du § 5 verts.
 10. **Recette visuelle** : TVA et Rappels (Administrateur), et chaque rôle qui les voit ; Facturation sans comptes TVA ni
@@ -169,8 +169,8 @@ les factures avec TVA seraient refusées (`DESIGNATED_ACCOUNT_*`). C'est le seul
 
 - [ ] **T0 — Recontrôles** : la condition de validation est remplie (Epic 90, PR TVA, et Epic 89 si Guy l'ajoute, dans
   `main` ou dans la branche de release) ; reprendre toutes les lignes citées, le contrat de `PUT
-  /company/invoice-settings` après la PR TVA, les droits posés par la 91-1b, et la liste laissée par la 91-1a1 à son
-  Dev Agent Record ; noter l'écart.
+  /company/invoice-settings` après la PR TVA, les droits posés par la 91-1b, et la liste laissée par la 91-1c à son
+  Dev Agent Record (T6) ; noter l'écart.
 - [ ] **T1 — Tests rouges** (AC 1, 2, 4, 6) : la redirection ; la préservation des comptes TVA (mutation) ; le lien
   d'archivage ; G3-bis contre sept onglets.
 - [ ] **T2 — Onglet TVA** (D1, D3, D5) : `vat/` ; comptes TVA avec formulaire et bouton propres ; corps complet ; 409.
@@ -230,3 +230,4 @@ touchés que si le déplacement l'exige (à confirmer au T0). Soit **deux module
   2026-12-06 et proposé à la condition : la 89-7 (Epic 89) change `settings/vat-rates/`.
 - 2026-12-06 — **Sortie de l'Epic 91 vers l'Epic 97** : renommée de `91-1a2-onglets-rappels-et-tva.md` en `97-1-onglets-rappels-et-tva.md`, titre et identifiants remplacés (91-1a2 devient 97-1), contenu gardé ; elle porte l'issue **#1937** à la place de #1252 (livrée entière par la 91-1a1). Décision de Guy du 2026-12-06 (Q10 de la 91-1a1). Dépendance ajoutée : la **91-1c** réécrit d'abord « Paramètres → Taux de TVA » et « Rappels débiteurs » en « Paramètres → Facturation » ; cette story les réécrit ensuite en « Paramètres → TVA » et « Paramètres → Rappels ». Condition : Epics 89 et 90, et le travail TVA du contributeur dans `main`.
 - 2026-12-06 — **Validation P3 de la 91-1a1 (Sonnet) 0/1/4/10 ; partage par règle et commande de relevé (l'énumération fuyait) ; passe P4 (Opus) à suivre.** § 6 refait sur la règle : la 91-1c (et non la 91-1a1) écrit tous les textes du manuel hors du chapitre *Paramètres*, dont les comptes TVA ; la 97-1 reprend ce que ces deux stories écrivent pour l'intervalle, à relever par la commande du § 12 de la 91-1a1.
+- 2026-12-06 — **Décision de Guy du 2026-12-06 (validation P4 de la 91-1a1, variante simple)** : la 91-1a1 n'écrit plus aucune ligne du manuel ; le chapitre *Paramètres*, son paragraphe d'état intermédiaire et la liste de ce que la 97-1 reprend sont à la **91-1c**. § 6, AC 8 et T0 suivent ; la commande de relevé est celle de la 91-1c (élargie en P4).
