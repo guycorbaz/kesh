@@ -187,7 +187,7 @@
 				);
 	}
 
-	/** Revue de code P3 (LOW-5) — premier téléchargement d'un lot confirmé : avertissement propre. */
+	/** Revue de code P3 (LOW-5), étendue en P5 — tout téléchargement d'un lot confirmé : avertissement propre. */
 	let downloadWarningConfirmed = $derived(batch !== null && downloadWarningKind(batch) === 'confirmed');
 
 	let downloadWarningTitle = $derived(

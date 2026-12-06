@@ -154,20 +154,23 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 		expect(needsDownloadWarning({ status: 'generated', pain001FileState: 'unknown' })).toBe(true);
 	});
 
-	// Revue de code P3, LOW-5 (Guy, 2026-12-05) — au premier téléchargement d'un lot confirmé,
-	// un avertissement propre : ses paiements sont comptabilisés, le fichier ne se dépose pas.
-	it('downloadWarningKind : premier téléchargement d’un lot confirmé → `confirmed`', () => {
+	// Revue de code P3, LOW-5 (Guy, 2026-12-05), étendue en P5 — à chaque téléchargement d'un lot
+	// confirmé, un avertissement propre : ses paiements sont comptabilisés, le fichier ne se dépose pas.
+	it('downloadWarningKind : un lot confirmé → `confirmed`, à chaque téléchargement', () => {
 		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'not_downloaded' })).toBe(
 			'confirmed',
 		);
 		expect(needsDownloadWarning({ status: 'confirmed', pain001FileState: 'not_downloaded' })).toBe(
 			true,
 		);
-		// Déjà téléchargé ou inconnu : l'avertissement de ces états, qui nomme la date ou l'inconnu.
+		// Déjà téléchargé ou inconnu : un lot confirmé garde l'avertissement « confirmé », le plus
+		// fort (ses paiements sont comptabilisés : le fichier ne se dépose jamais).
 		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'downloaded' })).toBe(
+			'confirmed',
+		);
+		expect(downloadWarningKind({ status: 'generated', pain001FileState: 'downloaded' })).toBe(
 			'downloaded',
 		);
-		// Revue P4, LOW-1 : un lot confirmé à l'état inconnu reçoit l'avertissement « confirmé ».
 		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'unknown' })).toBe(
 			'confirmed',
 		);

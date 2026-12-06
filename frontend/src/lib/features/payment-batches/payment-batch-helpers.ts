@@ -26,17 +26,18 @@ export function pain001Blocked(
 }
 
 /**
- * Story 89-1 (M-2 ; revue de code P3, LOW-5) — l'avertissement que demande le téléchargement,
- * ou `null` : `downloaded` dès le second téléchargement, `unknown` pour un lot d'état inconnu,
- * `confirmed` au **premier** téléchargement d'un lot confirmé (ses paiements sont comptabilisés :
- * le fichier ne se dépose pas à la banque). Aucun au premier téléchargement d'un lot créé.
+ * Story 89-1 (M-2) — l'avertissement que demande le téléchargement, ou `null`. Un lot confirmé
+ * reçoit toujours `confirmed`, à chaque téléchargement et quel que soit l'état de son fichier
+ * (ses paiements sont comptabilisés : le fichier ne se dépose jamais à la banque). Sinon,
+ * `downloaded` dès le second téléchargement, `unknown` pour un lot d'état inconnu, et aucun au
+ * premier téléchargement d'un lot créé.
  */
 export function downloadWarningKind(
 	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState'>,
 ): 'downloaded' | 'unknown' | 'confirmed' | null {
-	if (batch.pain001FileState === 'downloaded') return 'downloaded';
-	// Revue P4, LOW-1 : `confirmed` avant `unknown` — un lot confirmé restauré garde son avertissement.
+	// `confirmed` d'abord : c'est l'avertissement le plus fort, il prime sur la date et l'inconnu.
 	if (batch.status === 'confirmed') return 'confirmed';
+	if (batch.pain001FileState === 'downloaded') return 'downloaded';
 	if (batch.pain001FileState === 'unknown') return 'unknown';
 	return null;
 }
