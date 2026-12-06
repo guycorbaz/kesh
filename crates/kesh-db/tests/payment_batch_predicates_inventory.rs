@@ -11,7 +11,9 @@
 //!   règle de restauration (`mark_restored_generated_or_confirmed_batches_unknown`, D4)
 //!   n'y figure plus depuis la revue de code P3 (MEDIUM-1) : elle porte sur les lots
 //!   `generated` **et** `confirmed` (`status IN ('generated', 'confirmed')`, niveau lot,
-//!   sans `pb.`), littéral que cette garde ne vise pas.
+//!   sans `pb.`), littéral que cette garde ne vise pas. **Angle mort assumé** (revue de code P4, LOW-2) : un futur
+//!   `status IN ('generated', …)` écrit ailleurs échappe à cette garde ; seul le test d'import réel
+//!   (mutation M28) protège la restauration.
 //!
 //! Toute autre occurrence fait rougir la garde, qui nomme le fichier et la ligne. Les
 //! espaces autour du `=` sont normalisés (`status='generated'` est vu). Sonde positive :

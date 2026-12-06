@@ -35,8 +35,9 @@ export function downloadWarningKind(
 	batch: Pick<PaymentBatchResponse, 'status' | 'pain001FileState'>,
 ): 'downloaded' | 'unknown' | 'confirmed' | null {
 	if (batch.pain001FileState === 'downloaded') return 'downloaded';
-	if (batch.pain001FileState === 'unknown') return 'unknown';
+	// Revue P4, LOW-1 : `confirmed` avant `unknown` — un lot confirmé restauré garde son avertissement.
 	if (batch.status === 'confirmed') return 'confirmed';
+	if (batch.pain001FileState === 'unknown') return 'unknown';
 	return null;
 }
 

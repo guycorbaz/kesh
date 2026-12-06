@@ -167,7 +167,11 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'downloaded' })).toBe(
 			'downloaded',
 		);
+		// Revue P4, LOW-1 : un lot confirmé à l'état inconnu reçoit l'avertissement « confirmé ».
 		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'unknown' })).toBe(
+			'confirmed',
+		);
+		expect(downloadWarningKind({ status: 'generated', pain001FileState: 'unknown' })).toBe(
 			'unknown',
 		);
 		expect(downloadWarningKind({ status: 'generated', pain001FileState: 'not_downloaded' })).toBe(
