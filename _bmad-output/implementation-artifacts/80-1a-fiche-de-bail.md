@@ -1218,8 +1218,13 @@ Claude Opus 5.5 (dev-story, 2026-12-05 et 2026-12-06).
 Journaux sous `kesh-gate-logs/e80/80-1a/` : `t3-cible.log`, `clippy-6.log`, `cible-4.log` (gate ciblé),
 `cible-5.log`, `cible-6.log`, `mutation-M*.log`, `mutations-serveur.log`, `gate-distant.log`. Gate complet distant :
 run **`20261206-004147-story_80-1a-fiche-de-bail-tout`** sur idefix (journaux
-`kesh-gate-logs/idefix/20261206-004147-story_80-1a-fiche-de-bail-tout/`), lancé sur `650149169`, **résultat non
-connu à la remise** (la file d'idefix sert d'abord la v0.25.0).
+`kesh-gate-logs/idefix/20261206-004147-story_80-1a-fiche-de-bail-tout/`), lancé sur `650149169`, **n'a pas abouti** :
+`gate-distant.log` s'achève sur le code 255 pendant l'attente du verrou Rust, sans résultat de test (run arrêté ; la
+file d'idefix sert d'abord la v0.25.0).
+
+Contrôles après la remédiation de la revue P3 (`3b867d5e1`) : `cargo nextest run -p kesh-api --test leases_e2e` 21/21
+(`vert-T1.log`), `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy-P3.log`), `cargo fmt --all --
+--check` vert (`fmt-P3.log`).
 
 ### Completion Notes List
 
@@ -1230,7 +1235,7 @@ connu à la remise** (la file d'idefix sert d'abord la v0.25.0).
     41 passés.
   - `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy-6.log`, avant le commit `7951a92c8`, qui
     ne touche que des tests) ; `cargo fmt --all -- --check` vert.
-  - Gate ciblé nextest (kesh-db entier, kesh-core entier, 20 binaires de kesh-api dont `leases_e2e`,
+  - Gate ciblé nextest (kesh-db entier, kesh-core entier, 17 binaires d'intégration de kesh-api (recomptés dans `cible-4.log`) dont `leases_e2e`,
     `exports_global_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`, `audit_route_registry`,
     `textes_coherents`, `onboarding_audit_e2e`, `services_motif`, `audit_acteur_garde`, la lib) : **3836 tests,
     3832 verts, 4 rouges**, tous des inventaires clos complétés ensuite (`account_columns_inventory`,
@@ -1311,5 +1316,6 @@ Documentation : `docs/api-external.md`, `docs/migrations-idempotence-audit.md`, 
 (`utilisateur/{plan-comptable,comptabilite-multi-devises,exports-de-souverainete,facturation,annexes}.tex`,
 `administration/{sauvegarde-et-restauration,mise-a-jour-de-kesh,le-serveur-mcp,securite,premier-demarrage}.tex`).
 
+- 2026-12-06 — **Revue de code P4 ciblée (Sonnet) 0/0/1/2, remédiée par l'orchestrateur (texte de la fiche seulement) ; passe ciblée P5 à suivre (Haiku).** Rapport : `kesh-gate-logs/e80/80-1a/revue-P4-ciblee.md`. T1 (MEDIUM) : « 20 binaires de kesh-api » devient « 17 binaires d'intégration », recomptés dans `cible-4.log` (plus la lib). T2 : le gate distant sur `650149169` « n'a pas abouti » (code 255), aux Debug Log References comme au Dev Agent Record. T3 : contrôles d'après la P3 consignés au Dev Agent Record (`vert-T1.log` 21/21, `clippy-P3.log`, `fmt-P3.log`).
 - 2026-12-05 — **Test d'API des noms JSON ajouté à la liste des tests (AC-17), venu de la validation P4 de la 80-1b (L6)** :
   AC-9 promettait ce test sans que la liste le planifie. La fiche reste `ready-for-dev`.
