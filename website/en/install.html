@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Install Kesh — in under 10 minutes</title>
+	<meta name="description" content="Install Kesh with Docker Compose: two files, three secrets, one command. Under 10 minutes on a machine where Docker is installed." />
+	<meta name="theme-color" content="#ffffff" />
+	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/installer.html" />
+	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/install.html" />
+	<link rel="icon" type="image/svg+xml" href="../img/logo.svg" />
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
+	<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+	<a class="skip" href="#main">Skip to content</a>
+	<header class="site-header">
+		<div class="wrap">
+			<a class="brand" href="index.html" aria-label="Kesh home">
+				<img src="../img/logo.svg" alt="" width="36" height="36" />
+				<span>Kesh</span>
+			</a>
+			<nav class="nav" aria-label="Navigation">
+				<a href="index.html#features">Features</a>
+				<a href="install.html" aria-current="page">Install</a>
+				<a href="roadmap.html">Roadmap</a>
+				<a href="about.html">About</a>
+			</nav>
+			<div class="header-end">
+				<div class="lang">
+					<span aria-current="true">EN</span>
+					<a href="../installer.html" hreflang="fr" lang="fr" title="Français">FR</a>
+				</div>
+				<a href="install.html" class="btn btn-primary btn-small">Install Kesh</a>
+			</div>
+		</div>
+	</header>
+
+	<main id="main">
+		<section class="page-head">
+			<div class="wrap narrow">
+				<span class="kicker">Install Kesh</span>
+				<h1>Kesh running on your server in under 10 minutes</h1>
+				<p>Kesh installs with Docker, on your server, your NAS or a rented server. On a machine where Docker is already installed, five steps are enough; you then work in your browser.</p>
+			</div>
+		</section>
+
+		<section class="section">
+			<div class="wrap narrow prose">
+				<h2>What you need</h2>
+				<ul class="ticks">
+					<li>A Linux machine: Linux is the supported system for production.</li>
+					<li>Docker 24 or later, and Docker Compose 2.20 or later.</li>
+					<li>At least 1 GB of memory, 4 GB recommended.</li>
+				</ul>
+
+				<h2>The five steps</h2>
+				<ol class="steps">
+					<li>
+						<h3>Download two files</h3>
+						<p>The <code>docker-compose.yml</code> file and the <code>.env.example</code> template, at the tag of the latest release:</p>
+<pre><code>mkdir kesh &amp;&amp; cd kesh
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/docker-compose.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example -o .env</code></pre>
+					</li>
+					<li>
+						<h3>Generate three secrets</h3>
+						<p>In <code>.env</code>, fill in <code>KESH_JWT_SECRET</code>, then uncomment and fill in the two MariaDB passwords, <code>MARIADB_ROOT_PASSWORD</code> and <code>MARIADB_PASSWORD</code>. Generate each one with:</p>
+<pre><code>openssl rand -hex 32</code></pre>
+						<p>Without a secret, Kesh refuses to start: nothing runs on a default value.</p>
+					</li>
+					<li>
+						<h3>Choose the version</h3>
+						<p>In <code>docker-compose.yml</code>, replace <code>latest</code> with the release number, without the <code>v</code> of the tag: <code>gcorbaz/kesh:0.24.1</code>. This way you choose when to update, and you take your backup first.</p>
+					</li>
+					<li>
+						<h3>Start Kesh</h3>
+<pre><code>docker compose up -d</code></pre>
+						<p>On first start, Kesh prepares its database: allow 10 to 30 seconds.</p>
+					</li>
+					<li>
+						<h3>Create the administrator</h3>
+						<p>Open <code>http://localhost</code> in your browser. The <code>/setup</code> screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
+					</li>
+				</ol>
+
+				<div class="note">
+					<p><strong>From another computer?</strong> Over plain HTTP, login fails while the session cookie requires HTTPS: set <code>KESH_COOKIE_SECURE=false</code> in <code>.env</code>, or put Kesh behind an HTTPS reverse proxy. When exposed to the Internet, Kesh must always go through HTTPS; the administration manual gives the configuration.</p>
+				</div>
+
+				<h2>The full procedure</h2>
+				<p>The manuals are written in French.</p>
+				<div class="links-list">
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/blob/v0.24.1/README.md#installer-kesh" target="_blank" rel="noopener"><div><strong>Installation procedure</strong><span>The five steps, as described on the project page (French).</span></div><span class="arrow">→</span></a>
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener"><div><strong>Administration manual (PDF, French)</strong><span>Installation, HTTPS behind a reverse proxy, NAS, backups, updates.</span></div><span class="arrow">→</span></a>
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-utilisateur-0.24.1.pdf" target="_blank" rel="noopener"><div><strong>User manual (PDF, French)</strong><span>Everyday use, screen by screen.</span></div><span class="arrow">→</span></a>
+				</div>
+
+				<h2>Once installed</h2>
+				<ul class="ticks">
+					<li>By default, Kesh writes a full backup every day — database and documents — and keeps the last seven. It sits on the same disk as Kesh: copy it elsewhere.</li>
+					<li>A full backup fits in a single <code>.keshbackup</code> file, which Kesh can import again.</li>
+					<li>You update when you decide to: you change the version number, after your backup.</li>
+				</ul>
+			</div>
+		</section>
+
+	</main>
+
+	<footer class="site-footer">
+		<div class="wrap">
+			<div>
+				<a class="brand" href="index.html"><img src="../img/logo.svg" alt="" width="36" height="36" /><span>Kesh</span></a>
+				<p>Free Swiss accounting software that you install on your own server.</p>
+			</div>
+			<div>
+				<h4>Kesh</h4>
+				<ul>
+					<li><a href="index.html#features">Features</a></li>
+					<li><a href="install.html">Install Kesh</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener">Brochure (PDF)</a></li>
+					<li><a href="roadmap.html">Roadmap</a></li>
+				</ul>
+			</div>
+			<div>
+				<h4>Help</h4>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-utilisateur-0.24.1.pdf" target="_blank" rel="noopener">User manual (PDF, French)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">Administration manual (PDF, French)</a></li>
+					<li><a href="issues.html">Report a problem</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Ask a question</a></li>
+				</ul>
+			</div>
+			<div>
+				<h4>Project</h4>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener">Release notes</a></li>
+					<li><a href="about.html">About</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener">For developers</a></li>
+					<li><a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener">EUPL 1.2 licence</a></li>
+				</ul>
+			</div>
+			<p class="legal">Kesh is free software, distributed under the EUPL 1.2 licence. Screenshots show a demonstration installation with invented data.</p>
+		</div>
+	</footer>
+</body>
+</html>
