@@ -1219,12 +1219,11 @@ Journaux sous `kesh-gate-logs/e80/80-1a/` : `t3-cible.log`, `clippy-6.log`, `cib
 `cible-5.log`, `cible-6.log`, `mutation-M*.log`, `mutations-serveur.log`, `gate-distant.log`. Gate complet distant :
 run **`20261206-004147-story_80-1a-fiche-de-bail-tout`** sur idefix (journaux
 `kesh-gate-logs/idefix/20261206-004147-story_80-1a-fiche-de-bail-tout/`), lancé sur `650149169`, **n'a pas abouti** :
-`gate-distant.log` s'achève sur le code 255 pendant l'attente du verrou Rust, sans résultat de test (run arrêté ; la
-file d'idefix sert d'abord la v0.25.0).
+`gate-distant.log` s'achève sur le code 255 pendant l'attente du verrou Rust, sans résultat de test.
 
 Contrôles après la remédiation de la revue P3 (`3b867d5e1`) : `cargo nextest run -p kesh-api --test leases_e2e` 21/21
 (`vert-T1.log`), `cargo clippy --workspace --all-targets -- -D warnings` vert (`clippy-P3.log`), `cargo fmt --all --
---check` vert (`fmt-P3.log`).
+--check` vert (`fmt-P3.log` ne porte pas le code de sortie ; rejoué à la P5 : `exit=0`, `fmt-P5.log`).
 
 ### Completion Notes List
 
@@ -1267,7 +1266,8 @@ Contrôles après la remédiation de la revue P3 (`3b867d5e1`) : `cargo nextest 
     `lib.rs` ; lectures `GET` à la ligne Consultation, qui citait déjà « baux ») ; PDF non régénéré. (LOW-4 à LOW-6)
     angles morts assumés aux Dev Notes. (LOW-2) la présente entrée.
   - **Non joués localement** : gate complet du backend (`cargo test --workspace`), gates du frontend (`npm run
-    check`, `lint-i18n-ownership`, `test:unit`, `build`) et E2E complet — ils sont le gate distant `tout`, en file.
+    check`, `lint-i18n-ownership`, `test:unit`, `build`) et E2E complet. Le gate distant `tout` lancé sur `650149169` n'a donné aucun résultat (code 255, `gate-distant.log`) :
+    ils se jouent sur la tête finale de la branche.
 - **Tests rouges d'abord** : prouvé pour `kesh-core` (commit rouge séparé). Pour le dépôt et les routes, les tests
   ont été écrits dans la même étape que le code (pas de commit rouge séparé) ; leur capacité à rougir est établie
   par les mutations ci-dessous. Écart à la consigne, déclaré.
@@ -1297,7 +1297,7 @@ Contrôles après la remédiation de la revue P3 (`3b867d5e1`) : `cargo nextest 
   dépassaient la garde `result_large_err` d'`AppError`) ; `DbError::Lease(LeaseRefusal)` rendu par
   `AppError::Lease` ; garde du contact partagée `contact_guard::contact_of_company` (hors `services/`, `&MySqlPool`) ;
   snapshot d'audit avec `contactName`.
-- **À demander à l'orchestrateur** : relever le gate distant ; ouvrir l'issue du modèle d'e-mail du niveau 3
+- **À demander à l'orchestrateur** : jouer le gate complet distant sur la tête finale ; ouvrir l'issue du modèle d'e-mail du niveau 3
   (« Nous vous mettons en demeure… ») ; PDF des manuels à régénérer à la release (non commités).
 
 ### File List
@@ -1317,5 +1317,6 @@ Documentation : `docs/api-external.md`, `docs/migrations-idempotence-audit.md`, 
 `administration/{sauvegarde-et-restauration,mise-a-jour-de-kesh,le-serveur-mcp,securite,premier-demarrage}.tex`).
 
 - 2026-12-06 — **Revue de code P4 ciblée (Sonnet) 0/0/1/2, remédiée par l'orchestrateur (texte de la fiche seulement) ; passe ciblée P5 à suivre (Haiku).** Rapport : `kesh-gate-logs/e80/80-1a/revue-P4-ciblee.md`. T1 (MEDIUM) : « 20 binaires de kesh-api » devient « 17 binaires d'intégration », recomptés dans `cible-4.log` (plus la lib). T2 : le gate distant sur `650149169` « n'a pas abouti » (code 255), aux Debug Log References comme au Dev Agent Record. T3 : contrôles d'après la P3 consignés au Dev Agent Record (`vert-T1.log` 21/21, `clippy-P3.log`, `fmt-P3.log`).
+- 2026-12-06 — **Revue de code P5 ciblée (Haiku) 0/0/1/2, remédiée par l'orchestrateur (texte de la fiche seulement) ; passe ciblée P6 à suivre (Sonnet).** Rapport : `kesh-gate-logs/e80/80-1a/revue-P5-ciblee.md`. **Recyclage constaté** : P3, P4 et P5 trouvent chacune une affirmation inexacte sur les gates du Dev Agent Record ; variante simple retenue (CLAUDE.md, « Au premier recyclage ») : toutes les mentions de gates de la fiche relevées d'un coup par `grep` (`gate distant`, `en file`, `run arrêté`, `fmt-P3`), et la fiche ne dit plus qu'une chose — **aucun gate complet n'a abouti sur cette story ; il se joue sur la tête finale**. P5-1 (MEDIUM) : « en file » remplacé (Completion Notes). P5-2 : « run arrêté ; la file… » retiré (non sourcé au journal). P5-3 : `cargo fmt --check` rejoué, `exit=0` (`fmt-P5.log`). Les entrées passées du Change Log gardent leur texte.
 - 2026-12-05 — **Test d'API des noms JSON ajouté à la liste des tests (AC-17), venu de la validation P4 de la 80-1b (L6)** :
   AC-9 promettait ce test sans que la liste le planifie. La fiche reste `ready-for-dev`.
