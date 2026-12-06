@@ -346,7 +346,10 @@ journal-entry-form-incomplete-line = Unvollständige Zeile
 journal-entry-form-amount-ambiguous = Mehrdeutiger Betrag: Ein Punkt oder ein Komma gefolgt von drei Ziffern kann Tausender trennen. Schreiben Sie 1'234 für eintausendzweihundertvierunddreissig oder 1.2340 für einen Franken und 23,4 Rappen.
 journal-entry-form-amount-unreadable = Unlesbarer Betrag: Ziffern, Apostroph als Tausendertrennzeichen (1'234), Punkt oder Komma als Dezimaltrennzeichen, höchstens vier Nachkommastellen.
 journal-entry-form-amount-too-large = Betrag zu hoch
-account-autocomplete-unavailable = Autovervollständigung nicht verfügbar — Konto-ID eingeben
+account-autocomplete-unavailable = Kontenliste nicht verfügbar
+account-autocomplete-load-failed = Die Kontenliste konnte nicht geladen werden: Es kann kein Konto gewählt werden, und das Speichern ist bis zum Laden gesperrt.
+account-autocomplete-value-kept = Das bereits gewählte Konto bleibt erhalten.
+account-autocomplete-retry = Erneut versuchen
 journal-achats = Einkäufe
 journal-ventes = Verkäufe
 journal-banque = Bank
@@ -3050,7 +3053,7 @@ product-revenue-account-not-revenue = Das Konto dieses Artikels ist kein Ertrags
 # Story 16-2b (#144) — Ertragskonto-Auswahl auf dem Artikelstammblatt.
 product-form-revenue-account = Ertragskonto
 product-form-revenue-account-help = Optional. Wird das Feld leer gelassen, folgen die aus diesem Artikel erstellten Rechnungspositionen dem Standard-Ertragskonto der Firma.
-product-form-revenue-account-load-error = Der Kontenplan konnte nicht geladen werden. Das Ertragskonto muss über seine Kennung eingegeben werden, oder laden Sie die Seite neu.
+product-form-revenue-account-load-error = Der Kontenplan konnte nicht geladen werden: Das Ertragskonto kann nicht gewählt werden, und das Speichern ist bis zum Laden gesperrt.
 
 
 # Story 16-3a (#151) — saisie des coordonnées dans les réglages société.

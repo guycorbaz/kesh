@@ -1448,7 +1448,10 @@ const ATTENDU = {
 	// Story 89-7 (#1854) : **4233 → 4236** (+3, un site chacun dans `products/+page.svelte` :
 	// `product-form-vat-choose`, `product-form-vat-disabled-help`, `product-list-vat-disabled-badge`),
 	// relevé par la garde (« expected 4236 to be 4233 ») ; `sitesNonResolus` inchangé.
-	sitesTotal: 4236,
+	// Story 89-8 (#1938) : **4236 → 4239** (+3, un site chacun dans `AccountAutocomplete.svelte` :
+	// `account-autocomplete-load-failed`, `-value-kept`, `-retry`), relevé par la garde (« expected 4239 to be 4236 ») ;
+	// la clé `product-form-revenue-account-load-error` existait, seule sa valeur change.
+	sitesTotal: 4239,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

@@ -106,6 +106,10 @@
 	let formRevenueAccountId = $state<number | null>(null);
 	let accounts = $state<AccountResponse[]>([]);
 	let accountsLoadError = $state(false);
+	// Story 89-8 (D1-bis) : vrai au PREMIER chargement réussi seulement. Tant qu'il est
+	// faux (attente ou échec), l'article ne s'enregistre pas : un compte de produit
+	// invisible partirait avec la fiche (#1938).
+	let accountsLoaded = $state(false);
 	let formSubmitting = $state(false);
 	let formError = $state('');
 	// Évite d'afficher une erreur « champ vide » avant toute interaction utilisateur.
@@ -140,21 +144,22 @@
 		try {
 			accounts = await fetchAccounts(true);
 			accountsLoadError = false;
+			accountsLoaded = true;
 		} catch {
-			// `loadError` bascule le sélecteur en saisie d'id brut plutôt qu'en
-			// champ vide et muet — même motif que ci-dessus.
-			accountsLoadError = true;
-			// ⚠️ Le bascule seule ne suffit PAS : elle change la NATURE du champ
-			// sans le dire. L'utilisateur trouve, à la place de l'autocomplétion,
-			// une saisie d'identifiant TECHNIQUE, et peut y taper un numéro de
-			// compte en croyant bien faire — `3200` est alors envoyé comme `id`.
-			// Le signaler coûte une ligne. *(Passe 1 de revue.)*
-			notifyError(
-				i18nMsg(
-					'product-form-revenue-account-load-error',
-					'Impossible de charger le plan comptable. Le compte de produit devra être saisi par son identifiant, ou rechargez la page.'
-				)
-			);
+			// Story 89-8 (#1938) : un échec bascule le champ en lecture seule (plus aucune
+			// saisie ne devient un identifiant), avec son motif et « Réessayer ». Un
+			// échec tardif d'un nouvel essai ne rebloque pas un champ déjà rouvert, et
+			// le toast ne part qu'au premier échec.
+			if (!accountsLoaded) {
+				const premierEchec = !accountsLoadError;
+				accountsLoadError = true;
+				if (premierEchec) notifyError(
+					i18nMsg(
+						'product-form-revenue-account-load-error',
+						"Impossible de charger le plan comptable : le compte de produit ne peut pas être choisi et l'enregistrement est suspendu jusqu'à son chargement."
+					)
+				);
+			}
 		}
 	}
 
@@ -430,6 +435,9 @@
 	}
 
 	async function submitForm() {
+		// Story 89-8 (D1-bis) : rien ne s'enregistre tant que les comptes ne sont pas chargés
+		// (Entrée comprise). Sans message : le motif est déjà sous le champ.
+		if (!accountsLoaded) return;
 		// Garde anti double-submit : la touche Entrée peut déclencher le form
 		// même si le bouton est `disabled`.
 		if (formSubmitting) return;
@@ -847,6 +855,7 @@
 					{accounts}
 					value={formRevenueAccountId}
 					loadError={accountsLoadError}
+					onRetry={() => void loadAccounts()}
 					allowClear
 					requiredAccountType="Revenue"
 					onSelect={(id) => (formRevenueAccountId = id)}
@@ -879,7 +888,7 @@
 				</Button>
 				<Button
 					type="submit"
-					disabled={formSubmitting || !!formValidation || vatChoiceMissing}
+					disabled={formSubmitting || !!formValidation || vatChoiceMissing || !accountsLoaded}
 					data-testid="product-form-submit"
 				>
 					{editing

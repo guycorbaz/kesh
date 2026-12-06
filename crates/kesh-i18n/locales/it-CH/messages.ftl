@@ -346,7 +346,10 @@ journal-entry-form-incomplete-line = Riga incompleta
 journal-entry-form-amount-ambiguous = Importo ambiguo: un punto o una virgola seguiti da tre cifre possono separare le migliaia. Scrivi 1'234 per milleduecentotrentaquattro, o 1.2340 per un franco e 23,4 centesimi.
 journal-entry-form-amount-unreadable = Importo illeggibile: cifre, apostrofo delle migliaia (1'234), punto o virgola decimale, al massimo quattro decimali.
 journal-entry-form-amount-too-large = Importo troppo elevato
-account-autocomplete-unavailable = Completamento automatico non disponibile — inserire l'ID del conto
+account-autocomplete-unavailable = Elenco dei conti non disponibile
+account-autocomplete-load-failed = L'elenco dei conti non è stato caricato: non è possibile scegliere alcun conto e il salvataggio è sospeso fino al caricamento.
+account-autocomplete-value-kept = Il conto già scelto viene mantenuto.
+account-autocomplete-retry = Riprova
 journal-achats = Acquisti
 journal-ventes = Vendite
 journal-banque = Banca
@@ -3048,7 +3051,7 @@ product-revenue-account-not-revenue = Il conto di questo articolo non è un cont
 # Story 16-2b (#144) — selettore del conto di ricavo sulla scheda articolo.
 product-form-revenue-account = Conto di ricavo
 product-form-revenue-account-help = Facoltativo. Se lasciato vuoto, le righe di fattura create da questo articolo seguono il conto di ricavo predefinito della società.
-product-form-revenue-account-load-error = Impossibile caricare il piano dei conti. Il conto di ricavo dovrà essere inserito tramite il suo identificatore, oppure ricaricare la pagina.
+product-form-revenue-account-load-error = Impossibile caricare il piano dei conti: non è possibile scegliere il conto di ricavo e il salvataggio è sospeso fino al caricamento.
 
 
 # Story 16-3a (#151) — saisie des coordonnées dans les réglages société.

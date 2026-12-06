@@ -346,7 +346,10 @@ journal-entry-form-incomplete-line = Ligne incomplète
 journal-entry-form-amount-ambiguous = Montant ambigu : un point ou une virgule suivis de trois chiffres peuvent séparer les milliers. Écrivez 1'234 pour mille deux cent trente-quatre, ou 1.2340 pour un franc vingt-trois et quatre dixièmes de centime.
 journal-entry-form-amount-unreadable = Montant illisible : chiffres, apostrophe des milliers (1'234), point ou virgule décimale, quatre décimales au plus.
 journal-entry-form-amount-too-large = Montant trop élevé
-account-autocomplete-unavailable = Autocomplétion indisponible — saisir l'ID du compte
+account-autocomplete-unavailable = Liste des comptes indisponible
+account-autocomplete-load-failed = La liste des comptes n'a pas pu se charger : aucun compte ne peut être choisi et l'enregistrement est suspendu jusqu'à son chargement.
+account-autocomplete-value-kept = Le compte déjà choisi est conservé.
+account-autocomplete-retry = Réessayer
 journal-achats = Achats
 journal-ventes = Ventes
 journal-banque = Banque
@@ -3199,7 +3202,7 @@ product-revenue-account-not-revenue = Le compte de cet article n'est pas un comp
 # de rejet backend, dans ces mêmes fichiers et la même PR.
 product-form-revenue-account = Compte de produit
 product-form-revenue-account-help = Facultatif. Laissé vide, les lignes de facture créées depuis cet article suivent le compte de produit par défaut de la société.
-product-form-revenue-account-load-error = Impossible de charger le plan comptable. Le compte de produit devra être saisi par son identifiant, ou rechargez la page.
+product-form-revenue-account-load-error = Impossible de charger le plan comptable : le compte de produit ne peut pas être choisi et l'enregistrement est suspendu jusqu'à son chargement.
 
 
 # Story 16-3a (#151) — saisie des coordonnées dans les réglages société.

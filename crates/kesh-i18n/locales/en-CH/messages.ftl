@@ -346,7 +346,10 @@ journal-entry-form-incomplete-line = Incomplete line
 journal-entry-form-amount-ambiguous = Ambiguous amount: a point or a comma followed by three digits may separate thousands. Write 1'234 for one thousand two hundred thirty-four, or 1.2340 for one franc and 23.4 centimes.
 journal-entry-form-amount-unreadable = Unreadable amount: digits, apostrophe for thousands (1'234), point or comma for decimals, at most four decimals.
 journal-entry-form-amount-too-large = Amount too large
-account-autocomplete-unavailable = Autocomplete unavailable — enter account ID
+account-autocomplete-unavailable = Account list unavailable
+account-autocomplete-load-failed = The account list could not be loaded: no account can be chosen and saving is suspended until it loads.
+account-autocomplete-value-kept = The account already chosen is kept.
+account-autocomplete-retry = Retry
 journal-achats = Purchases
 journal-ventes = Sales
 journal-banque = Bank
@@ -3055,7 +3058,7 @@ product-revenue-account-not-revenue = The account of this product is not a reven
 # Story 16-2b (#144) — revenue account selector on the product record.
 product-form-revenue-account = Revenue account
 product-form-revenue-account-help = Optional. Left empty, invoice lines created from this product follow the company default revenue account.
-product-form-revenue-account-load-error = Could not load the chart of accounts. The revenue account will have to be entered by its identifier, or reload the page.
+product-form-revenue-account-load-error = Could not load the chart of accounts: the revenue account cannot be chosen and saving is suspended until it loads.
 
 
 # Story 16-3a (#151) — saisie des coordonnées dans les réglages société.
