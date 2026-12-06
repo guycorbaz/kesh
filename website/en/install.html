@@ -53,7 +53,9 @@
 					<li>At least 1 GB of memory, 4 GB recommended.</li>
 				</ul>
 
-				<h2>The five steps, on a Linux server</h2>
+				<p><strong>Do not expose Kesh to the Internet before you have followed the administration manual (French), chapters <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Installation”</a>, <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Premier démarrage” (first start)</a> and <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Sécurité” (security)</a>.</strong></p>
+
+				<h2>The five steps, on a machine of your local network</h2>
 				<ol class="steps">
 					<li>
 						<h3>Download two files</h3>
@@ -77,11 +79,11 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 					<li>
 						<h3>Start Kesh</h3>
 <pre><code>docker compose up -d</code></pre>
-						<p>On first start, Kesh prepares its database: allow 10 to 30 seconds. Kesh listens on port 80; if another service already uses it, Kesh does not start: change the <code>"80:80"</code> line under <code>ports:</code> in <code>docker-compose.yml</code>. On a local network, replace it with <code>"8080:80"</code> and open <code>http://machine-address:8080</code>; behind a reverse proxy on the same machine, use <code>"127.0.0.1:8080:80"</code> (see “Before any exposure”). The administration manual (system requirements, changing the listening port) gives the details.</p>
+						<p>On first start, Kesh prepares its database: allow 10 to 30 seconds. Kesh listens on port 80; if another service already uses it, Kesh does not start: change the <code>"80:80"</code> line under <code>ports:</code> in <code>docker-compose.yml</code>. On a local network, replace it with <code>"8080:80"</code> and open <code>http://machine-address:8080</code>; behind a reverse proxy on the same machine, use <code>"127.0.0.1:8080:80"</code> (see “Before any exposure”).</p>
 					</li>
 					<li>
 						<h3>Create the administrator, without delay</h3>
-						<p>Do it right after <code>docker compose up -d</code>: until the administrator exists, the first visitor to the <code>/setup</code> screen becomes it, even on the local network. Open <code>http://localhost</code> in your browser, from the machine itself; from another computer on the local network, open the machine's address and read the box below. That screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
+						<p>Do it right after <code>docker compose up -d</code>: until the administrator exists, the first visitor to the <code>/setup</code> screen becomes the administrator, even on the local network. Open <code>http://localhost</code> (or <code>http://localhost:8080</code> if you changed the port) in your browser, from the machine itself; from another computer on the local network, open the machine's address and read the box below. That screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
 					</li>
 				</ol>
 
@@ -95,16 +97,14 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 				</div>
 
 				<h2>Before any exposure to the Internet</h2>
-				<p><strong>Do not expose Kesh to the Internet before you have followed the administration manual (French), chapters <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Installation”</a>, <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Premier démarrage” (first start)</a> and <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Sécurité” (security)</a>.</strong></p>
 				<p>The port published by <code>docker-compose.yml</code> is open on every interface, and Docker bypasses the machine's firewall: behind a reverse proxy, bind it to the machine: replace the <code>"80:80"</code> line under <code>ports:</code> with <code>"127.0.0.1:8080:80"</code>, and point the reverse proxy at <code>localhost:8080</code> (a reverse proxy on the same machine listens on port 80 itself).</p>
 
 				<h2>On a Synology NAS</h2>
 				<p>The five steps are not enough: port 80 is already taken by DSM, and the installation uses the production compose file, <code>docker-compose.prod.yml</code>, and the DSM reverse proxy. Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">administration manual</a> (French), section on Synology DSM.</p>
 
-				<h2>The full procedure</h2>
+				<h2>Going further</h2>
 				<p>The manuals are written in French.</p>
 				<div class="links-list">
-					<a class="link-card" href="https://github.com/guycorbaz/kesh/blob/v0.24.1/README.md#installer-kesh" target="_blank" rel="noopener"><div><strong>Installation procedure</strong><span>The five steps, as described on the project page (French).</span></div><span class="arrow">→</span></a>
 					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener"><div><strong>Administration manual (PDF, French)</strong><span>Installation, HTTPS behind a reverse proxy, NAS, backups, updates.</span></div><span class="arrow">→</span></a>
 					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-utilisateur-0.24.1.pdf" target="_blank" rel="noopener"><div><strong>User manual (PDF, French)</strong><span>Everyday use, screen by screen.</span></div><span class="arrow">→</span></a>
 				</div>
