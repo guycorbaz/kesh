@@ -60,9 +60,10 @@ export async function getVatRates(): Promise<VatRateResponse[]> {
 }
 
 /**
- * Invalide le cache des taux TVA. À appeler au logout pour éviter qu'un
- * utilisateur suivant sur le même browser hérite des taux du précédent
- * (cross-tenant si la même session web sert plusieurs companies).
+ * Invalide le cache des taux TVA. Appelée au logout et au vidage de session
+ * (`clearSession`), pour éviter qu'un utilisateur suivant sur le même browser
+ * hérite des taux du précédent (cross-tenant si la même session web sert
+ * plusieurs companies), et par `load()` de l'écran Taux de TVA (#1933).
  *
  * Incrémente la génération pour neutraliser toute promesse en vol qui
  * tenterait d'écrire dans le cache après le reset.
