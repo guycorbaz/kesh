@@ -411,12 +411,17 @@ async fn liste_porte_compte_creation_etat_et_loyer_en_vigueur(pool: MySqlPool) {
         "state",
         "currentRent",
         "rentAccountId",
+        "vatRate",
         "createdAt",
         "active",
         "version",
     ];
     attendus.sort();
     assert_eq!(cles(item), attendus);
+    assert_eq!(
+        item["vatRate"], "0.00",
+        "le taux de la fiche, pour la marque « taux désactivé »"
+    );
     assert_eq!(item["state"], "ended");
     assert_eq!(
         item["currentRent"], "1550.00",

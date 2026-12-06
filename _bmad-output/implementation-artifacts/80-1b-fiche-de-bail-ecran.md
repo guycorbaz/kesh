@@ -2,7 +2,7 @@
 
 Status: ready-for-dev
 
-*Validée (Review Iteration Rule) ; `ready-for-dev`. Q-1 et Q-2 sont tranchées par Guy le 2026-12-05 et reportées ; Q-3 (locataire immuable) reste ouverte à Guy : la fiche suit sa recommandation tant qu'elle n'est pas tranchée, et une réponse contraire se reporte avant le développement.*
+*Validée (Review Iteration Rule) ; `ready-for-dev`. Q-1 et Q-2 sont tranchées par Guy le 2026-12-05 et reportées ; Q-3 est tranchée par Guy le 2026-12-05 : le locataire est modifiable par le `PUT`, et `LEASE_TENANT_IMMUTABLE` est retiré de la 80-1a. **Cette fiche a été réécrite pour Q-3 le 2026-12-06 (texte seul) : une passe de revalidation est à faire avant le développement.***
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste
 ouverte après l'epic). Commits : `refs #223`. Née le 2026-12-05 de la **coupe de la 80-1a**, accordée par Guy après
@@ -111,11 +111,13 @@ employés **tels quels**, sans modification.
        l'obligation de choisir retirée : le test rougit chaque fois), nommés au Change Log.
    - **Modification et fiche archivée (M3)**. **Tous les paramètres du bail restent modifiables après l'ajout**
      (décision de Guy du 2026-12-05) : dates, loyers, compte, TVA, échéance, garantie, préavis, termes, remarque et
-     le reste, par le `PUT` de la 80-1a (corps entier, F4, F14, F15 ; **vérifié : le `PUT` ne refuse que le locataire
-     changé, `LEASE_TENANT_IMMUTABLE`, et la fiche archivée, `LEASE_ARCHIVED`**). **Seul le locataire est immuable**
-     (F1 ; Q-3 reste ouverte à Guy). En modification : le **locataire s'affiche en lecture seule**, sans
-     sélecteur (F1, F15) ; `contactId` est envoyé à l'identique ou non envoyé, jamais modifié (un locataire archivé
-     depuis ne se perd donc pas : cas E2E « modifier une fiche dont le contact a été archivé »). Une **fiche
+     le reste, par le `PUT` de la 80-1a (corps entier, F4, F14, F15 ; **vérifié : le `PUT` ne refuse que la fiche archivée, `LEASE_ARCHIVED`** ;
+     `LEASE_TENANT_IMMUTABLE` est retiré de la 80-1a). **Le locataire aussi est modifiable** (décision de Guy du
+     2026-12-05, Q-3 : un couple se sépare et l'un reprend le bail). En modification : le **locataire s'affiche dans le
+     même sélecteur qu'à la création**, pré-rempli ; `contactId` est envoyé tel quel, et le serveur ne le contrôle que
+     **s'il change** (`LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED`) : un locataire archivé depuis, inchangé, ne se
+     perd donc pas (cas E2E « modifier une fiche dont le contact a été archivé »), et le changer pour un autre
+     est possible. Les factures déjà émises restent au nom de l'ancien locataire. Une **fiche
      archivée ne se modifie pas** (F11) : elle s'affiche en lecture seule, avec le seul bouton « Réactiver ».
      **Décocher la garantie vide les trois champs** de la garantie ; ils ne sont pas envoyés, pour ne pas provoquer
      `LEASE_DEPOSIT_INCONSISTENT` sur des champs invisibles. Les lignes de l'historique se **trient par date au chargement** (la plus ancienne vaut toujours l'entrée, Q-2) et
@@ -142,7 +144,6 @@ employés **tels quels**, sans modification.
      | `LEASE_VAT_RATE_INVALID` | `details.field` : `vatRate` | près de la TVA |
      | `LEASE_TENANT_INVALID`, `LEASE_TENANT_ARCHIVED` | aucun `details` | près du locataire |
      | `LEASE_ARCHIVED` (409 sur `PUT` et sur archivage), `LEASE_NOT_ARCHIVED` (409 sur réactivation) | aucun champ | bandeau, puis rechargement de la fiche |
-     | `LEASE_TENANT_IMMUTABLE` | aucun champ | message général (ne devrait pas survenir) |
      | `OPTIMISTIC_LOCK_CONFLICT` (409 du verrou) | aucun champ | bandeau qui propose de recharger (traité comme à l'article) |
      | `VALIDATION_ERROR` générique (montant illisible, etc.) | rien | message général |
      | `field` inconnu | — | message général (repli) |
@@ -229,7 +230,7 @@ employés **tels quels**, sans modification.
    - **les règles d'écran d'AC-1** : le taux de TVA désactivé n'est pas conservé : le champ s'ouvre vide
      avec un avis et le choix d'un taux actif est exigé (décision de Guy du 2026-12-06) ; la liste marque les baux à
      taux désactivé ; à la création, sans taux 0,00 actif, aucun taux n'est proposé et le choix est exigé ;
-     le compte archivé reste affiché en modification ; le locataire est en lecture seule en modification ; décocher
+     le compte archivé reste affiché en modification ; le locataire se change en modification (Q-3) ; décocher
      la garantie vide les trois champs ; une modification concurrente rend le bandeau qui propose de recharger
      (`OPTIMISTIC_LOCK_CONFLICT`) ; l'écran n'affiche pas plus de 100 fiches ; l'avertissement de doublon vaut à la
      création seulement ; un utilisateur Consultation est renvoyé à la liste depuis `/leases/new` ;
@@ -322,7 +323,7 @@ employés **tels quels**, sans modification.
 - [ ] **T0** — reprise : tête de la 80-1a (T5 vert, poussée) ; branche propre de la story ; numéros de ligne
   relevés (`+layout.svelte`, `facturation.tex`) ; l'écran se branche sur les codes, `details` et **noms JSON** réellement livrés par
   la 80-1a (`docs/api-external.md`) ; relever si `GET /leases/{id}` porte `contact.name` (la 80-1a ne le garantit pas) :
-  à défaut, l'écran lit le contact, archivé compris, pour le nom du locataire en lecture seule ; relever la forme de la réponse
+  à défaut, l'écran lit le contact, archivé compris, pour le nom du locataire présélectionné en modification ; relever la forme de la réponse
   de la liste (`total` ou non) ; rejouer la place au menu contre le menu en place (l'epic « Menu, tranche 2 » réécrit
   `+layout.svelte`).
 - [ ] **T1** — tests rouges de l'écran (AC-4), commit. - [ ] **T2** — écran, menu, i18n de l'écran (AC-1, AC-2), commit.
@@ -361,9 +362,9 @@ employés **tels quels**, sans modification.
 - **Q-2 — Date de la première ligne de l'historique. Tranchée par Guy le 2026-12-05** : variante simple. La ligne la
   plus ancienne prend toujours la date d'entrée et n'a pas de bouton *Retirer* ; si l'on corrige la date d'entrée,
   cette ligne suit. M15 se garde. Tous les autres paramètres du bail restent modifiables (AC-1).
-- **Q-3 — Le locataire d'un bail est-il modifiable ?** Aujourd'hui immuable (F1 de la 80-1a, `LEASE_TENANT_IMMUTABLE`) :
-  changer le locataire d'une fiche déjà facturée fausserait l'historique des périodes de la 80-2a. **Recommandation :
-  immuable : un autre locataire, un autre bail.** Tant que Guy n'a pas répondu, la fiche suit la recommandation.
+- **Q-3 — Le locataire d'un bail est-il modifiable ? Tranchée par Guy le 2026-12-05 : oui.** Un couple loue, se
+  sépare, et l'un reprend le bail : la même fiche. Le `PUT` de la 80-1a accepte `contactId` (F1, F14 de la 80-1a),
+  `LEASE_TENANT_IMMUTABLE` est retiré, et les factures déjà émises restent au nom de l'ancien locataire.
 
 ## Notes de version
 
@@ -412,6 +413,10 @@ employés **tels quels**, sans modification.
   « Factures récurrentes » (une `\section`, une `\subsection` « Baux et loyers », `chapitres.txt`, étiquettes et
   mesures, AC-3). Q-2 : variante simple ; tous les autres paramètres modifiables (vérifié au `PUT` de la 80-1a) ;
   Q-3 (locataire immuable) ouverte à Guy. Statut `ready-for-dev`.
+- 2026-12-06 — **Q-3 propagée (locataire modifiable, `LEASE_TENANT_IMMUTABLE` retiré)** (Opus 5.5, texte seul, venu de
+  la revue de code P1 de la 80-1a, LOW-5) : l. 5, AC modification, table des refus, liste des cas, Q-3. Le sélecteur du locataire est
+  actif en modification. **Une passe de revalidation est à faire** (cas E2E et tests de l'écran à reprendre) ; statut
+  `ready-for-dev` maintenu jusque-là (refs #223).
 - 2026-12-06 — **Terme aligné sur la 89-7 et #882** : l'état d'un taux de TVA désactivé s'écrit « (désactivé) » (option,
   avis, manuel), non « inactif » ; texte de la fiche seul, aucune règle changée (refs #223).
 - 2026-12-06 — **Décision de Guy (2026-12-06), variante (b) de la 89-7 (#1854)** : le taux de TVA désactivé d'un bail

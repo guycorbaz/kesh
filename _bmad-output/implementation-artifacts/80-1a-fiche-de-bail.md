@@ -524,7 +524,8 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
    - `GET /api/v1/leases?includeArchived=&search=&limit=&offset=` : chaque élément porte `id`, `contact` (`id`,
      `name`), `objectLabel`, `startDate`, `endDate`, `state` (`upcoming`, `current`, `ended`, `archived`),
      `currentRent` (`rent_at` au jour de Zurich, F12 : `null` avant l'entrée seulement), `rentAccountId`,
-     `createdAt` (F7), `active`, `version`.
+     **`vatRate`** (revue P1, LOW-1 : la 80-1b marque les baux dont le taux est désactivé), `createdAt` (F7), `active`,
+     `version`.
    - `GET /api/v1/leases/{id}` : la fiche entière, `rents` triées par date croissante, **`state` et `currentRent`**
      comme l'élément de liste (validation B2-P3, L7 : l'écran de la 80-1b affiche l'état sur la fiche).
    - **Montant illisible** (validation B2-P3, L6) : les montants voyagent en chaînes (F15) et se lisent en
@@ -581,7 +582,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
        `error-lease-account-invalid` nue. Toutes entrent dans la table de G9. `FOREIGN_CURRENCY` ne porte **pas**
        `currency` dans `details` (`{ field, reason }` seulement). Les tests existants de
        la validation de facture et de l'article restent verts sans modification ;
-     - **TVA**, au `POST`, et au `PUT` si le taux change : `vat::validate_vat_rate(pool, company_id, &rate) ->
+     - **TVA**, au `POST`, et **à chaque `PUT`, même si le taux n'a pas changé** (F14, décision de Guy du 2026-12-06) : `vat::validate_vat_rate(pool, company_id, &rate) ->
        Result<bool, DbError>` (`routes/vat.rs`, l. 59 ; un seul taux, rend un booléen) ; `false` → 400
        **`LEASE_VAT_RATE_INVALID`**, `details: { field: "vatRate" }`. Aucune traduction d'un `AppError::Validation`.
    - **Une seule variante d'erreur** `AppError::Lease(…)` porte tous les codes `LEASE_*` (un bras dans `errors.rs`, une
@@ -801,7 +802,7 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
       touche pas réussit ; le `PUT` qui remplace ce compte par un compte archivé est refusé ; **le taux de TVA
       désactivé après la création est refusé au `PUT`, même renvoyé inchangé** (`400`, décision de Guy du 2026-12-06) :
       un test le fige, et le `PUT` qui choisit un taux actif réussit ;
-    - la liste porte `rentAccountId`, `createdAt`, et le loyer en vigueur d'un bail terminé ;
+    - la liste porte `rentAccountId`, `vatRate`, `createdAt`, et le loyer en vigueur d'un bail terminé ;
     - **les noms JSON** (AC-9, validation P4 de la 80-1b, L6) : un test d'API fige les noms du corps, des réponses et de
       `details.field` pour chacun des dix codes de `kesh-core` (`endDate`, `depositHeld`, les noms de
       `LEASE_FIELD_INVALID`, etc.) ;
@@ -871,7 +872,9 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   sur les `.tex` de `docs/manual/` et sur le PDF aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' ' | sed
   "s/’/'/g"` ; `securite.tex` l. 106 en porte deux : AC-10, AC-15).
 - [x] **T1** — tests rouges du serveur (AC-16), commit ; ils se posent sur des signatures provisoires
-  (`todo!()`) ou en `#[ignore]` levé à T4/T5.
+  (`todo!()`) ou en `#[ignore]` levé à T4/T5. *Annotation (revue P1, LOW-2) : rouge prouvé pour `kesh-core` seulement ;
+  pour le dépôt et les routes, les tests ont été écrits avec le code, leur capacité à rougir étant établie par les
+  mutations (Dev Agent Record).*
 - [x] **T2** — `kesh-core` : module `leases` (AC-7).
 - [x] **T3** — migration, P5, P6, squash, sauvegarde, import, absences admises, remise à zéro (AC-1 à AC-5), commit ;
   gate ciblé sur les binaires `kesh-db` touchés (le gate complet reste obligatoire à T5).
@@ -887,6 +890,8 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   lint-i18n-ownership`, `npm run test:unit`, `npm run build` — T5 touche les quatre catalogues et
   `routes/(app)/export/+page.svelte`) ; **E2E complet** sous `LANG=fr_CH.UTF-8`, échecs jugés fichier par fichier
   contre `docs/testing.md` § *Les échecs attendus*. Dev Agent Record ; push. La tête de T5 est la fin de la story.
+  *Annotation (revue P1, LOW-2) : le code, les mutations et le commit sont faits ; **le gate complet distant, les gates
+  du frontend et l'E2E complet restent à relever par l'orchestrateur** avant `done`.*
 - **T6 à T9 : sorties en 80-1b** (écran, chapitre, mutation M15, recette visuelle ; voir
   `80-1b-fiche-de-bail-ecran.md`). Leurs gates (ancienne T9) sont joués en T5 pour la 80-1a.
 
@@ -908,6 +913,13 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   gap sur `idx_leases_rent_account` ; un `INSERT` de bail dans le même gap attend, et un interblocage éventuel rendrait
   un 500 sans rejeu (routes `SansEcritureAuJournal`) ; aucun cycle au code, cas rare qui ne fausse ni les comptes ni
   les données : non codé.
+- **Angle mort assumé** (revue de code P1, LOW-8) : `read_in_tx(…, for_update = true)` joint `contacts` et pose donc
+  aussi un verrou exclusif sur la ligne du contact pendant `update`, l'archivage et la réactivation ; aucun cycle
+  trouvé au code, cas rare qui ne fausse ni les comptes ni les données : non codé.
+- **À l'intégration avec la 89-1** (revue de code P1, LOW-10) : si sa migration `20261205000001` entre dans `main`
+  avant l'Epic 80, recompter « 101 migrations » dans `docs/manual/fr/administration/mise-a-jour-de-kesh.tex` (section
+  « Passer à la 0.26.0 »), `docs/migrations-idempotence-audit.md`, `crates/kesh-db/tests/migrations_upgrade_path.rs`
+  (`total == 101`, `total - 67`) et l'en-tête du squash.
 - **Garde du compte du loyer** : celle de l'article, telle quelle (AC-8). Ne pas écrire une sixième garde de compte,
   ni reprendre `refuse_foreign_currency_accounts_in_tx`.
 - **Modèle d'e-mail du niveau 3** (`email_template_defaults.rs`, « Nous vous mettons en demeure… ») : son texte
@@ -1158,6 +1170,20 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   l. 235) non modifiés — le texte du modèle d'e-mail est l'issue à ouvrir par l'orchestrateur. Décisions de Guy
   appliquées en cours de développement, chacune dans son commit : locataire modifiable (Q-3, `0a23254a2`), taux de
   TVA contrôlé à chaque `PUT` (`badadec85`).
+- 2026-12-06 — **Revue de code P1 (Opus) 0/0/0/10, LOW corrigés en un lot ; passe ciblée à suivre** (Sonnet 5.5,
+  rapport `kesh-gate-logs/e80/80-1a/revue-P1.md`). LOW-1 : `vatRate` à `LeaseListItem`, test rouge d'abord (noms figés
+  de la liste), guide de l'API. LOW-2 : T1 et T5 annotées (gate complet distant, gates du frontend et E2E à relever par
+  l'orchestrateur). LOW-3 : puce TVA d'AC-9 réécrite (contrôle à chaque `PUT`). LOW-4 : doc-comment de
+  `entities/lease.rs`. LOW-5 : Q-3 propagée à la fiche 80-1b (revalidation à faire, notée à son Change Log). LOW-6 :
+  demi-phrase au guide sur le détail réduit de `LEASE_RENT_DATE_DUPLICATE`. LOW-7 : `normalize()` avant le contrôle des
+  décimales (loyer, garantie, taux de référence), test `loyer_a_zeros_non_significatifs_accepte`, phrase au guide.
+  LOW-8 : angle mort du verrou sur la ligne du contact, aux Dev Notes. LOW-9 : `fiche_scopee_par_societe` n'accepte
+  plus que `NotFound`. LOW-10 : note d'intégration avec la 89-1 aux Dev Notes. **Phrase du guide corrigée hors fiche
+  (écart relevé par la revue, isolée par diff mot à mot contre `main`)** : « Un compte de gains ou de pertes de change
+  **ne devient pas non plus compte du loyer d'un bail** : ce refus-là est rendu par la route des baux… » et la ligne de
+  `docs/api-external.md` qui renvoie `FOREIGN_CURRENCY` au code propre de la fiche de bail, ajoutées au passage de F18
+  sans que la fiche les liste. Grep du symptôme : voir le Dev Agent Record. Gates : seulement ceux que le Dev Agent
+  Record dit avoir tourné.
 
 ## Dev Agent Record
 

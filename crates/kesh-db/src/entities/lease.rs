@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 pub struct Lease {
     pub id: i64,
     pub company_id: i64,
-    /// Le locataire : il ne change pas après la création (F1).
+    /// Le locataire : modifiable par le `PUT` (décision de Guy, Q-3).
     pub contact_id: i64,
     pub object_label: String,
     pub object_address: Option<String>,

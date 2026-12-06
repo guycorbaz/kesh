@@ -160,6 +160,8 @@ pub struct LeaseListItem {
     /// Le loyer en vigueur au jour de Zurich ; `null` avant l'entrée seulement.
     pub current_rent: Option<Decimal>,
     pub rent_account_id: i64,
+    /// Le taux de la fiche : l'écran marque les baux dont le taux est désactivé.
+    pub vat_rate: Decimal,
     pub created_at: NaiveDateTime,
     pub active: bool,
     pub version: i32,
@@ -235,6 +237,7 @@ impl LeaseListItem {
             state,
             current_rent,
             rent_account_id: l.lease.rent_account_id,
+            vat_rate: l.lease.vat_rate,
             created_at: l.lease.created_at,
             active: l.lease.active,
             version: l.lease.version,

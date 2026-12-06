@@ -212,7 +212,7 @@ fn amount_ok(amount: Decimal, zero_allowed: bool) -> bool {
     } else {
         amount > Decimal::ZERO
     };
-    above_floor && amount <= max_amount() && amount.scale() <= MAX_SCALE
+    above_floor && amount <= max_amount() && amount.normalize().scale() <= MAX_SCALE
 }
 
 /// Juge une fiche de bail ; rend le premier refus rencontré, dans cet ordre :
@@ -263,7 +263,9 @@ pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
         return field("noticeMonths");
     }
     if let Some(rate) = draft.reference_rate
-        && (rate < Decimal::ZERO || rate > max_reference_rate() || rate.scale() > MAX_SCALE)
+        && (rate < Decimal::ZERO
+            || rate > max_reference_rate()
+            || rate.normalize().scale() > MAX_SCALE)
     {
         return field("referenceRate");
     }

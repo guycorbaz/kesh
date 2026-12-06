@@ -228,16 +228,7 @@ async fn fiche_scopee_par_societe(pool: MySqlPool) {
     let e = leases::update(&pool, autre, l.lease.id, 1, m.acteur, m.contact, champs(&m))
         .await
         .unwrap_err();
-    assert!(
-        matches!(
-            e,
-            DbError::NotFound
-                | DbError::Lease(LeaseRefusal::AccountInvalid(LeaseAccountReason::Rejection(
-                    RevenueAccountRejection::UnknownOrCrossCompany
-                )))
-        ),
-        "{e:?}"
-    );
+    assert!(matches!(e, DbError::NotFound), "{e:?}");
     let r = leases::list_by_company(
         &pool,
         autre,

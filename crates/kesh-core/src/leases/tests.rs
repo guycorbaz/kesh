@@ -405,6 +405,18 @@ fn loyer_nul_negatif_trop_grand_ou_a_trois_decimales_refuse() {
     }
 }
 
+/// Les décimales se jugent sur la valeur, non sur l'écriture : `1500.000` vaut
+/// deux décimales.
+#[test]
+fn loyer_a_zeros_non_significatifs_accepte() {
+    let f = LeaseDraft {
+        rents: vec![rent(d(2024, 4, 1), dec!(1500.000))],
+        reference_rate: Some(dec!(1.250)),
+        ..draft()
+    };
+    assert_eq!(validate(&f), Ok(()));
+}
+
 #[test]
 fn loyer_au_plafond_accepte() {
     let f = LeaseDraft {
