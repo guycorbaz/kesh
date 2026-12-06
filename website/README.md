@@ -25,7 +25,7 @@ The old addresses (`index.html`, `about.html`, `roadmap.html`, `issues.html`, `4
 
 ## What the site may say
 
-Only what the latest release does (CLAUDE.md, *Une promesse fausse dans la documentation est un défaut*). At each release: the raw-file URLs of the repository and the `releases/download/…` URLs move to the new tag, never `main`; the roadmap loses what shipped. Screenshots come from `img/vitrine/` (demonstration data only).
+Only what the latest release does (CLAUDE.md, *Une promesse fausse dans la documentation est un défaut*). At each release: the raw-file URLs of the repository and the `releases/download/…` URLs move to the new tag, never `main`; the roadmap loses what shipped. Also at each release (refs #1941): replace every `0.24.1` / `v0.24.1` left in `website/` by the release version (raw links, `releases/download`, `blob`, the image tag `gcorbaz/kesh:X.Y.Z`); point the English site to `kesh-brochure-en-X.Y.Z.pdf` and replace “Brochure (French)” by “Brochure”. Screenshots come from `img/vitrine/` (demonstration data only).
 
 ## Local preview
 
