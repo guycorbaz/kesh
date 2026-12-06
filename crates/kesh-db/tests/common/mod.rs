@@ -144,13 +144,43 @@ const COLONNES_MULTI_DEVISES: &[(&str, &str, &str)] = &[
 /// d'avant la 37-1 est aussi d'avant la 47-1), ou seule par [`colonne_miroir`].
 const COLONNES_MIROIR: &[(&str, &str, &str)] = &[("accounts", "mirror_account_id", "BIGINT NULL")];
 
+/// Les colonnes de `20261205000001_payment_batch_pain001_download` (Story 89-1)
+/// que le dépôt courant **lit** : `BATCH_COLS`, `ITEM_COLS` et les prédicats
+/// `OPEN_BATCH_LINE_SQL` / `HOLDING_BATCH_LINE_SQL`. Toute base d'avant la 47-1
+/// (ou la 37-1) est aussi d'avant la 89-1 : posées et retirées avec elles par
+/// [`colonnes_multi_devises`] et [`colonne_miroir`]. Sans contrainte : seules
+/// les colonnes sont lues.
+const COLONNES_LOTS_TELECHARGES: &[(&str, &str, &str)] = &[
+    (
+        "payment_batches",
+        "pain001_first_downloaded_at",
+        "DATETIME(3) NULL",
+    ),
+    (
+        "payment_batches",
+        "pain001_download_tracked",
+        "BOOLEAN NOT NULL DEFAULT FALSE",
+    ),
+    ("payment_batches", "pain001_xml", "MEDIUMTEXT NULL"),
+    ("payment_batches", "cancel_declaration", "VARCHAR(32) NULL"),
+    ("payment_batch_items", "released_at", "DATETIME(3) NULL"),
+];
+
 /// Story 47-1 — pose (`true`) ou retire (`false`) la colonne du compte miroir
 /// sur une base d'**avant** la migration 47-1 mais d'après la 37-1 : un semis
 /// qui passe par le dépôt courant (écritures, comptes) la lit. ⚠️ Le retrait est
-/// **obligatoire** avant `MIGRATOR.run()`, qui l'ajoute lui-même.
+/// **obligatoire** avant `MIGRATOR.run()`, qui l'ajoute lui-même. Story 89-1 :
+/// les colonnes des lots téléchargés avec elle.
 #[allow(dead_code)]
 pub async fn colonne_miroir(pool: &MySqlPool, poser: bool) {
-    poser_ou_retirer(pool, COLONNES_MIROIR.iter(), poser).await;
+    poser_ou_retirer(
+        pool,
+        COLONNES_MIROIR
+            .iter()
+            .chain(COLONNES_LOTS_TELECHARGES.iter()),
+        poser,
+    )
+    .await;
 }
 
 async fn poser_ou_retirer<'a>(
@@ -210,7 +240,8 @@ pub async fn colonnes_multi_devises(pool: &MySqlPool, poser: bool) {
         COLONNES_MULTI_DEVISES
             .iter()
             .chain(COLONNES_LIGNES_EN_DEVISE.iter())
-            .chain(COLONNES_MIROIR.iter()),
+            .chain(COLONNES_MIROIR.iter())
+            .chain(COLONNES_LOTS_TELECHARGES.iter()),
         poser,
     )
     .await;

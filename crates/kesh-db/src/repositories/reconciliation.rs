@@ -842,12 +842,13 @@ fn unpaid_invoices_in_window_sql(having: &str) -> String {
 pub const SUPPLIER_INVOICE_EXIGIBILITY_DATE_SQL: &str =
     "CAST(GREATEST(si.invoice_date, COALESCE(si.due_date, si.invoice_date)) AS DATE)";
 
-/// La facture fournisseur engagée dans un lot `generated` (`EXISTS` de
-/// [`find_open_supplier_invoices_for_window`], prédicat de jointure de
-/// [`find_open_supplier_invoice_in_account_batch`]).
-const SUPPLIER_INVOICE_IN_GENERATED_BATCH_SQL: &str = "SELECT 1 FROM payment_batch_items pbi \
-     JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
-     WHERE pbi.supplier_invoice_id = si.id AND pb.status = 'generated'";
+/// La facture fournisseur engagée dans un lot `generated` par une ligne non
+/// libérée (`EXISTS` de [`find_open_supplier_invoices_for_window`]) — écrite à
+/// partir de [`super::payment_batches::OPEN_BATCH_LINE_SQL`] (Story 89-1, M-3).
+fn supplier_invoice_in_generated_batch_sql() -> String {
+    use super::payment_batches::OPEN_BATCH_LINE_SQL;
+    format!("SELECT 1 {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = si.id")
+}
 
 /// L'ordre d'imputation, en SQL, des factures fournisseur
 /// ([`imputation_order`] : exigibilité, date, `id` croissants).
@@ -884,9 +885,10 @@ where
     sqlx::query_as::<_, SupplierInvoice>(&format!(
         "SELECT {SUPPLIER_INVOICE_COLUMNS_SI} FROM supplier_invoices si \
          WHERE si.company_id = ? AND si.status = 'open' AND si.total_amount = ? \
-           AND NOT EXISTS ({SUPPLIER_INVOICE_IN_GENERATED_BATCH_SQL}) \
+           AND NOT EXISTS ({in_batch}) \
            AND si.invoice_date <= ? AND {SUPPLIER_INVOICE_EXIGIBILITY_DATE_SQL} >= ? \
          ORDER BY {order} LIMIT 50",
+        in_batch = supplier_invoice_in_generated_batch_sql(),
         order = supplier_imputation_order_sql(),
     ))
     .bind(company_id)
@@ -941,18 +943,25 @@ pub async fn find_open_supplier_invoice_in_account_batch<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
+    // Story 89-1 (M-3, B3-P3 LOW-2) — le lot d'une ligne non libérée
+    // (`OPEN_BATCH_LINE_SQL`), en sous-requête corrélée : dans la liste
+    // SELECT pour le lot, dans le WHERE pour l'existence. Ordre des liaisons :
+    // compte (SELECT), société, montant, compte (WHERE).
+    use super::payment_batches::OPEN_BATCH_LINE_SQL;
+    let du_lot = format!(
+        "{OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = si.id \
+         AND pb.company_id = si.company_id AND pb.bank_account_id = ?"
+    );
     sqlx::query_as::<_, SupplierInvoiceInAccountBatch>(&format!(
         "SELECT si.id AS supplier_invoice_id, si.supplier_invoice_number, si.internal_number, \
-                pb.id AS payment_batch_id \
+                (SELECT pb.id {du_lot} ORDER BY pb.id LIMIT 1) AS payment_batch_id \
          FROM supplier_invoices si \
-         JOIN payment_batch_items pbi ON pbi.supplier_invoice_id = si.id \
-         JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
          WHERE si.company_id = ? AND si.status = 'open' AND si.total_amount = ? \
-           AND pb.company_id = si.company_id AND pb.status = 'generated' \
-           AND pb.bank_account_id = ? \
+           AND EXISTS (SELECT 1 {du_lot}) \
          ORDER BY {order} LIMIT 1",
         order = supplier_imputation_order_sql(),
     ))
+    .bind(bank_account_id)
     .bind(company_id)
     .bind(amount)
     .bind(bank_account_id)

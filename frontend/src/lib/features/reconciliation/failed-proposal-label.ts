@@ -443,7 +443,7 @@ export function failedProposalLabel(
 			if (reason === 'supplier_invoice_in_payment_batch') {
 				return i18nMsg(
 					'reconciliation-failed-supplier-invoice-in-batch',
-					'Cette facture fournisseur figure dans un lot de paiement en cours : annulez le lot si cette transaction en est le paiement, sinon passez la transaction par une écriture manuelle.'
+					"Cette facture fournisseur figure dans un lot de paiement en cours : annulez le lot si cette transaction en est le paiement (si son fichier a été téléchargé, un administrateur l'annule en déclarant que son débit figure sur votre relevé), sinon passez la transaction par une écriture manuelle."
 				);
 			}
 			return i18nMsg(
@@ -463,7 +463,7 @@ export function failedProposalLabel(
 		case 'RECONCILIATION_SUPPLIER_PAYMENT_HOLD':
 			return i18nMsg(
 				'reconciliation-failed-supplier-payment-hold',
-				'Une autre facture fournisseur de ce montant figure dans un lot de paiement en cours sur ce compte : cette transaction en est peut-être le paiement. Annulez le lot si c’est le cas, sinon passez la transaction par une écriture manuelle.'
+				'Une autre facture fournisseur de ce montant figure dans un lot de paiement en cours sur ce compte : cette transaction en est peut-être le paiement. Annulez le lot si c’est le cas (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé), sinon passez la transaction par une écriture manuelle.'
 			);
 		// Story 30-1b (#686, AC-b17) — une facture défend la règle : l'accepter compterait la
 		// charge (ou le produit) deux fois. La raison dit laquelle, et le geste juste : traiter la
@@ -476,7 +476,7 @@ export function failedProposalLabel(
 			if (reason === 'payment_batch') {
 				return i18nMsg(
 					'reconciliation-failed-rule-masked-payment-batch',
-					'La règle n’est pas appliquée : une facture fournisseur de ce montant figure dans un lot de paiement en cours sur ce compte. Si cette transaction en est le paiement, annulez le lot, puis acceptez ici la facture proposée. N’utilisez « Écriture manuelle » que si ce débit ne règle aucune facture saisie.'
+					'La règle n’est pas appliquée : une facture fournisseur de ce montant figure dans un lot de paiement en cours sur ce compte. Si cette transaction en est le paiement, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé), puis acceptez ici la facture proposée. N’utilisez « Écriture manuelle » que si ce débit ne règle aucune facture saisie.'
 				);
 			}
 			if (reason === 'invoice_candidate') {

@@ -1445,7 +1445,17 @@ const ATTENDU = {
 	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
 	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
-	sitesTotal: 4233,
+	// Story 89-1 (#1873, #1913) : la fiche et la liste des lots, le dialogue à case et la consigne de
+	// la fiche d'une facture fournisseur — **4265**, relevé par la garde (« expected 4265 to be
+	// 4233 », `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné. Revue de code P1
+	// (MEDIUM-4) : la variante définitive du refus `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH` —
+	// **4266**, relevé par la garde (« expected 4266 to be 4265 », `logs/r1-front-unit.log`).
+	// Revue de code P2 (MEDIUM-1) : la mise en garde et la case de la libération selon l'état du
+	// fichier — **4269**, relevé par la garde (« expected 4269 to be 4266 », vitest ciblé du
+	// 2026-12-05). Revue de code P3 (LOW-5) : le titre et le texte de l'avertissement au premier
+	// téléchargement d'un lot confirmé — **4271**, relevé par la garde (« expected 4271 to be
+	// 4269 », `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`).
+	sitesTotal: 4271,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

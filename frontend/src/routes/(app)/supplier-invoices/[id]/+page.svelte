@@ -88,6 +88,7 @@
 		type DuplicateRefusal,
 	} from '$lib/features/supplier-invoices/supplier-invoice-form';
 	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
+	import AttestationDialog from '$lib/shared/components/AttestationDialog.svelte';
 	import { supplierInvoiceShortLabel } from '$lib/features/supplier-invoices/supplier-invoice-label';
 
 	const id = Number(page.params.id);
@@ -307,32 +308,52 @@
 		}
 	}
 
+	/** Le texte de base de la confirmation de l'annulation du règlement (Story 25-3-a-2). */
+	function settlementCancelBaseText(): string {
+		return i18nMsg(
+			'supplier-invoices-settlement-cancel-confirm',
+			"Annuler ce règlement ? Une écriture inverse, datée du paiement, sera passée au grand livre dans son exercice, et la facture redeviendra validée, à payer. Les soldes de la période du paiement changent, la TVA non : un paiement n'en porte pas. Si cette période est verrouillée, l'annulation sera refusée : un administrateur doit d'abord faire reculer le verrou.",
+		);
+	}
+
 	/**
-	 * Annule le règlement (Story 25-3-a-2). La confirmation dit ce qui va
-	 * s'écrire et, si la facture figure dans un lot confirmé, prévient du
-	 * double paiement — un fait HISTORIQUE, jamais « payée par ce lot ».
+	 * Story 89-1 (#1913, M-10) — la consigne de lot : la facture reste retenue par le lot
+	 * confirmé jusqu'à sa libération par un administrateur.
+	 */
+	function settlementCancelBatchWarning(batchId: number): string {
+		return i18nMsg(
+			'supplier-invoices-settlement-cancel-batch-warning',
+			'Cette facture est retenue par le lot de paiement n° { $batch } ; elle ne pourra entrer dans un nouveau lot qu’après sa libération par un administrateur. Si la banque a exécuté le paiement de cette facture, elle a déjà été payée : n’annulez pas son règlement.',
+			{ batch: batchId },
+		);
+	}
+
+	/** Story 89-1 (M-10) — le dialogue à case de l'annulation du règlement d'une facture retenue. */
+	let heldSettlementCancelOpen = $state(false);
+
+	/**
+	 * Annule le règlement (Story 25-3-a-2). La confirmation dit ce qui va s'écrire.
+	 *
+	 * Story 89-1 (#1913, M-10) — **dans le champ** (facture `paid` **et**
+	 * `heldByConfirmedBatchId` non nul : une ligne non libérée d'un lot confirmé la retient),
+	 * le `confirm(message)` cède la place au dialogue à case : le texte de base, la consigne de
+	 * lot, puis la case obligatoire « J'ai vérifié dans mon e-banking… », pour tout rôle qui voit
+	 * le bouton. Hors du champ, le geste d'aujourd'hui, sans consigne de lot.
 	 */
 	async function cancelSettlement() {
 		if (!invoice) return;
 		settlementCancelError = '';
-		let message = i18nMsg(
-			'supplier-invoices-settlement-cancel-confirm',
-			"Annuler ce règlement ? Une écriture inverse, datée du paiement, sera passée au grand livre dans son exercice, et la facture redeviendra validée, à payer. Les soldes de la période du paiement changent, la TVA non : un paiement n'en porte pas. Si cette période est verrouillée, l'annulation sera refusée : un administrateur doit d'abord faire reculer le verrou.",
-		);
-		const batch = invoice.lastConfirmedBatch;
-		if (batch) {
-			message +=
-				'\n\n' +
-				i18nMsg(
-					'supplier-invoices-settlement-cancel-batch-warning',
-					'Cette facture figure dans le lot de paiement n° { $batch }, confirmé le { $date }. Si la banque a exécuté cet ordre, elle a déjà été payée : corrigez alors par un nouveau règlement direct, jamais par un nouveau lot.',
-					// Revue P2 (B2-4) : la date au format suisse, comme l'avertissement de la
-					// dévalidation.
-					// #889 : un instant (CURRENT_TIMESTAMP, UTC) — sa date suisse, horodatage entier.
-					{ batch: batch.id, date: formatSwissDate(batch.confirmedAt ?? '') },
-				);
+		if (invoice.status === 'paid' && invoice.heldByConfirmedBatchId !== null) {
+			heldSettlementCancelOpen = true;
+			return;
 		}
-		if (!confirm(message)) return;
+		if (!confirm(settlementCancelBaseText())) return;
+		await doCancelSettlement();
+	}
+
+	/** Le geste lui-même, une fois confirmé (par `confirm` ou par le dialogue à case). */
+	async function doCancelSettlement() {
+		heldSettlementCancelOpen = false;
 		clearCycleErrors(); // revue P2 (B2-2 = A2-2 = E2-1)
 		cancellingSettlement = true;
 		try {
@@ -503,7 +524,7 @@
 	function confirmedBatchAction(): string {
 		return i18nMsg(
 			'supplier-invoices-unvalidate-batch-warning-action',
-			'Si la banque a exécuté cet ordre, la facture a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.',
+			'Si la banque a exécuté le paiement de cette facture, elle a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.',
 		);
 	}
 
@@ -1426,3 +1447,25 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<!-- Story 89-1 (#1913, M-10) — l'annulation du règlement d'une facture retenue par un lot
+     confirmé : texte de base, consigne de lot, case obligatoire. -->
+{#if invoice && invoice.heldByConfirmedBatchId !== null}
+	<AttestationDialog
+		open={heldSettlementCancelOpen}
+		testid="supplier-invoice-held-settlement-cancel"
+		title={i18nMsg('supplier-invoices-settlement-cancel-button', 'Annuler le règlement')}
+		paragraphs={[
+			settlementCancelBaseText(),
+			settlementCancelBatchWarning(invoice.heldByConfirmedBatchId),
+		]}
+		checkboxLabel={i18nMsg(
+			'supplier-invoices-settlement-cancel-batch-attestation',
+			'J’ai vérifié dans mon e-banking qu’aucun virement de cette facture n’a été exécuté.',
+		)}
+		confirmLabel={i18nMsg('supplier-invoices-settlement-cancel-button', 'Annuler le règlement')}
+		busy={cancellingSettlement}
+		onConfirm={() => void doCancelSettlement()}
+		onCancel={() => (heldSettlementCancelOpen = false)}
+	/>
+{/if}
