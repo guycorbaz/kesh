@@ -1,0 +1,582 @@
+# Story 91-1a1 : Paramètres en cinq onglets à adresse propre, et le composant d'onglets (#1248, #1252, #1884)
+
+Status: drafted
+
+> **Née du découpage de la 91-1a** (décision de Guy du 2026-12-06). La 91-1a rangeait *Paramètres* en sept onglets ;
+> deux d'entre eux, **Rappels** et **TVA**, déplacent du code que des epics absents de `main` changent (Epic 90 : 90-3,
+> page `settings/dunning` ; Epic 89 : 89-7, page `settings/vat-rates` ; Epics 81 à 83 du contributeur : TVA). Ils partent
+> à la **91-1a2** (`backlog`). Cette fiche-ci porte le composant d'onglets et les **cinq onglets libres** :
+> Organisation, Comptabilité, Facturation (avec ses comptes TVA, inchangés), E-mails et Utilisateurs. Elle est prête à
+> valider : le contrôle de recoupement est au § *Recoupements*. Fiche d'origine : `91-1a-menu-parametres-onglets.md`
+> (statut `split`), dont les constats, les questions Q1 à Q7 et leurs réponses sont repris ici pour ce qui revient à la
+> 91-1a1.
+
+*Fiche écrite le 2026-12-06 par découpage de la 91-1a (Opus 5.5), sur la branche `epic/91-nettoyage-menu-parametres`
+après la reprise de `main` (`5371d3126`, fusion de `origin/main` à `772c228c1`). Epic 91 (nettoyage de la semaine, et
+Menu et Paramètres, tranche 1). Issues : **#1248** (`technical-debt`, P4, « Composant d'onglets réutilisable »),
+**#1252** (`enhancement`, P4, CR « Page Paramètres : rubriques en onglets, sans doublon du menu ») et **#1884** (cartes
+montrées à des rôles qui ne peuvent pas ouvrir leur page ; passée de la 91-1b à la 91-1a par Q3, approuvée le
+2026-12-05). Release visée **v0.25.0** si la story est close à la coupure, sinon **v0.26.0** (décision de Guy du
+2026-12-06). **Aucune migration. Aucun changement du contrat de l'API. Aucun droit changé.** Code lu à `5371d3126` :
+le frontend et `kesh-api` y sont identiques à `895fa7357` (`git diff --stat 895fa7357 5371d3126 -- frontend
+crates/kesh-api/src crates/kesh-i18n/locales` : seuls `frontend/npm-audit-exceptions.txt` et `crates/kesh-i18n/Cargo.toml`
+changent), donc les numéros de ligne de la 91-1a valent ici ; le manuel est lu sur la tête fusionnée (= `origin/main`
+`772c228c1`, manuels coupés par la 77-0).*
+
+Plan de référence : `kesh-gate-logs/ux-audit/analyses/architecture.md` (§ 1.2, § 2, § 4, § 6 « Tranche 1 ») et sa
+maquette `maquette-menu.html` ; décisions A1 à A6 approuvées par le Project Lead (page de décision
+`gestion/pages-de-decision/2026-12-05-audit-interface-reponses.html` du dossier de projet).
+
+## Story
+
+En tant qu'administrateur de Kesh,
+je veux une page *Paramètres* rangée en onglets — Organisation, Comptabilité, Facturation, E-mails, Utilisateurs —,
+chacun à sa propre adresse, sans carte qui ne fasse que renvoyer ailleurs,
+afin de trouver chaque réglage à un seul endroit, d'y revenir par un lien ou un favori, et de ne plus chercher les
+réglages de facturation hors des Paramètres.
+
+En tant que comptable ou utilisateur en consultation,
+je veux ne voir dans *Paramètres* que les onglets et les cartes que je peux ouvrir,
+afin de ne plus tomber, par une carte, sur une page qui me renvoie à l'accueil.
+
+## Ce qui se lit au code
+
+Chemins relatifs à `frontend/src/` sauf mention. Lignes lues à `5371d3126` (identiques à `895fa7357` pour le frontend).
+
+### 1. La page `/settings` : treize sections, une seule page
+
+`routes/(app)/settings/+page.svelte` (1316 lignes, pas de `+page.ts` : ouverte à tout utilisateur connecté). Sections,
+dans l'ordre :
+
+| # | Section | Lignes | Visible pour | Contenu, et ce qui l'enregistre |
+|---|---|---|---|---|
+| P1 | Organisation | 790-1076 | tous (édition : Admin, `isAdmin` l. 250) | nom, type, adresse, IDE, langue des documents, e-mail de réponse, téléphone et site ; quatre blocs d'édition en ligne, chacun avec sa version et son conflit (`CompanyConflictNotice`, Story 34-6) |
+| P2 | Comptabilité | 1078-1091 | tous | langue comptable (lecture) ; `CurrencySettingsSection` (multi-devises, édition Admin) |
+| P3 | Comptes bancaires | 1095-1123 | tous | **liste en lecture** et bouton « Gérer dans Administration → Comptes bancaires » (`/bank-accounts`) — doublon (D-03 de l'audit) |
+| P4 | Clés API | 1127-1141 | tous | carte « Gérer » → `/settings/api-keys` |
+| P5 | Utilisateurs | 1145-1150 | **tous** | carte « Gérer » → `/users`, page réservée à l'Admin : **lien mort** pour le Comptable et la Consultation (#1884) |
+| P6 | Session | 1156-1160 | Admin | `SessionIdleSection` (délai d'inactivité ; le GET rend 403 aux autres rôles) |
+| P7 | Verrou de période | 1163-1227 | tous | `lockBooks` / `releaseBooksLock` (`features/settings/settings.api.ts`) ; borne `maxLockDate` (veille du jour de Zurich) ; motif obligatoire au déverrouillage |
+| P8 | Exercices comptables | 1231-1241 | tous | carte « Gérer » → `/settings/fiscal-years` — doublon de l'entrée de menu (D-01) |
+| P9 | Cours de change | 1244-1263 | tous, **si multi-devises** | carte « Gérer » → `/settings/exchange-rates` |
+| P10 | Taux de TVA | 1267-1276 | **tous** | carte → `/settings/vat-rates` (l. 1270, `settings-vat-rates-manage-link`), réservée à l'Admin : **lien mort** (#1884) |
+| P11 | Modèles d'e-mail | 1280-1290 | tous | carte → `/settings/email-templates` |
+| P12 | E-mail d'essai | 1294-1300 | Admin | `EmailTestSection` (la route rend 403 aux autres rôles) |
+| P13 | Rappels débiteurs | 1304-1313 | **tous** | carte → `/settings/dunning` (l. 1307, `settings-dunning-manage-link`), réservée à l'Admin : **lien mort** (#1884) ; son texte (`settings-dunning-link`, fr-CH l. 3068 : « … et personnalisez les textes d'e-mail de rappel par niveau ») promet **ce que la page des rappels ne fait pas** (point 3) |
+
+La page tient une machinerie commune aux blocs de la société et au verrou : `fetchCompanyCurrent`, `adoptCompany(company,
+seq, full?)` (l. 221, ordonne les réponses par version puis par séquence `nextSeq` l. 163), `companyIdentity.set` (l. 229,
+le nom affiché dans l'en-tête). Une seule garde de sortie : `guardUnsavedChanges({ isDirty: () => companyBlocksDirty() ||
+booksLockDirty() })` (l. 773) ; `CurrencySettingsSection` et `SessionIdleSection` gardent chacune la leur.
+
+**Aucune entrée de menu ne mène aux taux de TVA ni aux réglages des rappels** (`routes/(app)/+layout.svelte:165-215` :
+`items` et `adminOnly` du groupe Administration ne nomment ni `/settings/vat-rates` ni `/settings/dunning`) : les cartes
+P10 et P13 sont **leur seul chemin**. Tant que la 91-1a2 n'en a pas fait des onglets, elles doivent rester quelque part
+(Q8).
+
+### 2. Les sous-pages et leurs gardes
+
+| Page | Garde d'écran (`+page.ts`) | Ce que voit un non-Admin | Routes serveur (`crates/kesh-api/src/lib.rs`) | Story |
+|---|---|---|---|---|
+| `/settings/invoicing` | **aucune** | la page s'ouvre et dit « Accès réservé aux administrateurs » (`+page.svelte:454`) | GET : tous (`authenticated_routes`, l. 1407) ; PUT : Admin (`admin_routes`, l. 351) | 91-1a1 |
+| `/settings/email-templates` | **aucune** | « Accès réservé aux administrateurs » (`+page.svelte:228`) | GET et PUT : Admin (l. 509-516) | 91-1a1 |
+| `/users` | Admin, sinon `redirect(302, '/')` | renvoyé à l'accueil | Admin (l. 334-346) | 91-1a1 |
+| `/settings/fiscal-years` | aucune | la page | — | 91-1a1 (verrou) |
+| `/settings/vat-rates` | Admin, sinon accueil (`vat-rates/+page.ts`) | renvoyé à l'accueil | GET : tous (l. 1325) ; POST/PUT : Admin (l. 357-360) | **91-1a2** |
+| `/settings/dunning` | Admin, sinon accueil | renvoyé à l'accueil | GET réglages et niveaux : tous (l. 1329-1334) ; écritures : Admin (l. 364-374) | **91-1a2** |
+| `/settings/api-keys` | (hors périmètre, 91-1b) | — | — | 91-1b |
+
+Verrou de période côté serveur : pose `PUT …/books-lock` dans `comptable_routes` (l. 688, Comptable et Admin) ; levée
+`…/books-lock/release` dans `admin_routes` (l. 562).
+
+### 3. Les textes des rappels vivent déjà dans *Modèles d'e-mail* (décision A2)
+
+`routes/(app)/settings/dunning/+page.svelte` ne contient **aucun** texte d'e-mail : le formulaire d'un niveau ne porte
+que le délai et les frais (l. 442-489). Les textes de rappel par niveau sont dans `settings/email-templates/+page.svelte` :
+types `invoice_send` et `invoice_reminder` (l. 37), sélecteur de niveau (l. 263-284), API
+`getEmailTemplate('invoice_reminder', lang, level)`. **La décision A2 est donc tenue par le code.** Il reste deux gestes :
+le **renvoi** depuis l'onglet Rappels (91-1a2, il vit dans la page des rappels) et le **retrait de la promesse fausse**
+de la carte P13 (`settings-dunning-link`). Ce second geste est **à la 91-1a1** : la carte reste en place pendant
+l'intervalle (Q8), et une promesse fausse se corrige dans la story qui la trouve (`CLAUDE.md`, décision de Guy du
+2026-12-05).
+
+### 4. La page *Facturation* enregistre les comptes TVA d'un seul `PUT` — elle ne change pas de forme ici
+
+`settings/invoicing/+page.svelte` : sept sections dans **un seul `<form>`** (l. 463), dont « Comptes TVA » (l. 657-724).
+`save()` (l. 336-445) envoie **tous** les champs à `PUT /api/v1/company/invoice-settings` avec `version`.
+`UpdateInvoiceSettingsRequest` (`crates/kesh-api/src/routes/company_invoice_settings.rs:113-119`) : les trois comptes TVA
+sont des `Option<i64>` **sans préservation** : un champ absent ou `null` **efface la désignation**. La séparation des
+comptes TVA (le risque de données de l'ancienne 91-1a) est **à la 91-1a2**. Ici, la page devient l'onglet Facturation
+**avec ses sept sections**, comptes TVA compris ; seuls changent ses titres (D5). **Le corps du `PUT` ne doit pas
+changer d'un octet** (AC 6).
+
+### 5. Il n'existe aucun composant d'onglets — le commentaire de #1248 est faux
+
+Le commentaire du 2026-11-24 sur #1248 dit le composant « livré par la story 50-5 … dans `components/ui/tabs/` ». **C'est
+faux à `5371d3126` comme à `origin/main`** : `components/ui/` ne contient pas de `tabs/` (`button dialog dropdown-menu
+input select separator sonner table tooltip`) ; la branche `story/50-5-page-sauvegarde-export` ne porte que la fiche,
+n'est pas dans `main`. #1248 est encore **ouverte**. La fiche 50-5 (D3) reste une étude utile : enveloppe de `bits-ui`
+`Tabs` (installé, `"bits-ui": "^2.16.5"`, `package.json:46`), forme des enveloppes `ui/dialog/` et `ui/separator/`.
+
+Trois pages écrivent leur `tablist` à la main : `routes/(app)/reports/+page.svelte` (`?tab=`),
+`settings/email-templates/+page.svelte:310-337` (onglets de langue) et `invoices/due-dates/+page.svelte`. Leur migration
+n'est pas dans cette story (#1532, écartée par l'Epic 94 jusqu'après la 91-1a).
+
+### 6. La garde des saisies non enregistrées couvre déjà un changement d'onglet par adresse
+
+`shared/navigation/unsaved-changes.svelte.ts` : `guardUnsavedChanges` pose un `beforeNavigate` qui retient toute
+navigation `link`, `goto` et `popstate` quand l'hôte est sale, avec un seul dialogue même pour plusieurs gardes. Un onglet
+qui est une **adresse** est une navigation : l'exigence de #1248 est tenue **sans code neuf**, pourvu que chaque onglet
+pose sa garde. Utilisée par `settings/+page.svelte`, `settings/invoicing/+page.svelte`, `CurrencySettingsSection`,
+`SessionIdleSection` (et deux composants hors périmètre).
+
+### 7. Le menu et le repérage du groupe
+
+`routes/(app)/+layout.svelte:165-215`, groupe Administration : `nav-settings` → `/settings` (l. 174, `items`, tous les
+rôles) ; `adminOnly` : `nav-users` → `/users` (l. 190), `nav-invoicing` → `/settings/invoicing` (l. 191),
+`nav-email-templates` → `/settings/email-templates` (l. 196). `findGroupKeyForPath` (l. 252-260) compare
+**`it.href === pathname`** : sur `/settings/organization`, `/settings/accounting` et `/settings/users`, aucune entrée
+n'égale l'adresse, et le groupe Administration ne s'ouvre pas à l'arrivée (Q7). `navTestid` dérive `nav-link-…` de
+l'adresse (l. 296-300) ; des E2E cliquent `nav-link-users`, `nav-link-settings`.
+
+### 8. Liens internes vers les adresses qui changent — ensemble clos
+
+```sh
+git grep -nE "['\"\`(]/settings(/vat-rates|/invoicing|/dunning|/email-templates)?([#?'\"\`)]|$)|['\"\`(]/users([#?'\"\`)/]|$)" \
+  -- frontend/src ':!*.test.ts' | grep -v '/api/v1'
+git grep -nE "goto\(['\"\`]/(settings|users)|redirect\([0-9]+, *['\"\`]/(settings|users)" -- frontend/src
+```
+
+| Site | Cible | Suite (91-1a1) |
+|---|---|---|
+| `routes/(app)/+layout.svelte:174, 190, 191, 196` | `/settings`, `/users`, `/settings/invoicing`, `/settings/email-templates` | menu : 91-1b ; ici, Q7 (l. 190 et repérage) |
+| `settings/+page.svelte:1148, 1270, 1283, 1307` | cartes | 1148 et 1283 disparaissent avec la page ; **1270 et 1307 (taux de TVA, rappels) se déplacent selon Q8** |
+| `components/invoices/InvoiceForm.svelte:1006` | `/settings/invoicing` | inchangé : l'adresse reste |
+| `features/onboarding/OnboardingFinalizeScreen.svelte:89` | `/settings/invoicing` | adresse inchangée ; libellé `onboarding-finalize-remedy-link` (Q5) |
+| `routes/(app)/accounts/+page.svelte:1018` | `/settings/invoicing` (archivage d'un compte désigné) | **inchangé ici** : les comptes TVA restent dans Facturation ; le lien vers `/settings/vat` est à la 91-1a2 |
+| `features/dunning/FeeAccountMissingNotice.svelte:34` | `/settings/dunning` | adresse inchangée (91-1a2) |
+| `shared/utils/notify.ts:118` | `goto('/settings/fiscal-years')` | inchangé |
+
+Aucune ancre (`#…`) ni paramètre d'adresse ne vise ces pages (`git grep -nE "/settings[a-z/-]*#|/users#"` : vide ; seul
+`/settings/exchange-rates?date=` existe, hors des onglets).
+
+### 9. Gardes et inventaires qui nomment ces fichiers ou ces chemins
+
+- **G3-bis** `crates/kesh-i18n/src/loader.rs:1160-1240` (`les_chemins_cites_aux_catalogues_existent`) : tout texte
+  « Paramètres → X » d'un catalogue doit commencer par le titre d'une **section de `/settings`**,
+  `SECTIONS_PARAMETRES: [&str; 10]` (l. 1191-1202 : `settings-org-title`, `settings-accounting-title`,
+  `settings-bank-title`, `settings-users-title`, `settings-books-lock-title`, `settings-api-keys-title`,
+  `fiscal-year-title`, `vat-rates-title`, `email-templates-title`, `dunning-title`) ; « Administration → X » contre
+  `ENTREES_ADMINISTRATION` (14 entrées du menu). Après la 91-1a1, la liste devient celle des **cinq onglets**, plus les
+  **titres des cartes qui restent** (Clés API, Q4 ; Taux de TVA et Rappels débiteurs, Q8) ; la 91-1a2 retire les deux
+  dernières. ⚠️ Angle mort du garde : il ne contrôle que le **préfixe**.
+- **G3** `loader.rs:1127-1158` : `invoice-default-revenue-account-unusable` doit contenir « nav-administration →
+  nav-invoicing » (« Administration → Facturation ») dans les quatre locales (Q5).
+- `frontend/src/lib/shared/i18n-keys.test.ts` : `sitesTotal`, familles. (L. 1546 `ANGLE_MORT_CLE_EN_COLONNE`, qui nomme
+  `settings/vat-rates/+page.svelte`, est à la 91-1a2 ; la 89-7 la change aussi.)
+- `components/ui/button/boutons-rouges-inventory.test.ts:201` nomme `routes/(app)/settings/email-templates/+page.svelte`
+  (à suivre seulement si le fichier déménage, D1).
+- `shared/utils/local-date-guard.test.ts:481, 486` nomment `routes/(app)/users/+page.svelte` (le fichier déménage).
+- `features/exchange-rates/exchange-rates-i18n.test.ts:30` balaie `src/routes/(app)/settings`.
+- `scripts/lint-i18n-ownership.js` : une clé d'un fichier de `lib/features/<f>/` appartient à `<f>` ; les fichiers de
+  `src/routes/` et de `lib/components/` ne sont pas contrôlés.
+
+### 10. Tests qui visent ces pages
+
+- **Unitaires** : `settings/settings-page.test.ts` (1986 lignes, 20 `describe` : session, e-mail d'essai, comptes
+  bancaires, verrou, adresse, conflits, multi-devises, cours de change, nom, textes longs, garde des sept hôtes),
+  `settings/invoicing/settings-invoicing-page.test.ts`, `users/users-*.test.ts` (trois). (`vat-rates-page.test.ts`,
+  `dunning-page.test.ts` et `dunning-fee-account-page.test.ts` : 91-1a2.)
+- **E2E** : la commande de la 91-1a donne 26 fichiers ; **ceux que la 91-1a1 touche** sont ceux qui passent par
+  `/settings`, `/users` ou une carte retirée (`settings-(bank|api-keys|email-templates|exchange-rates)-manage-link`,
+  `settings-books-lock`, `books-lock-`) : à relever au T0 par la même commande, restreinte. `dunning.spec.ts`,
+  `reminder-fees.spec.ts`, `vat-rates-form.spec.ts`, `dunning-roundtrip.spec.ts` et `reminder-batch-refus-pdf.spec.ts`
+  ne passent que par `/settings/dunning` ou `/settings/vat-rates`, adresses **inchangées ici** : ils ne se touchent pas.
+  `montants-ambigus.spec.ts` ouvre `/settings/invoicing` (l. 614) et `/settings/dunning` (l. 555) par `data-testid`
+  inchangés : ne se touche pas. `docs/ci.md:153` nomme `users.spec.ts` « `/users` ».
+
+### 11. Manuel et documentation — inventaire par le symptôme
+
+Le manuel n'a **pas de chapitre « Paramètres »** : la page est décrite par morceaux, dans les chapitres des fonctions,
+et par « Gestion de votre compte » (U5, `utilisateur/gestion-de-votre-compte.tex:4-8`).
+
+Commande (sur la tête fusionnée), **99 lignes candidates** à trier une à une — résolue par la 91-1a1, **laissée à la
+91-1a2**, ou sans objet :
+
+```sh
+R='Paramètres|Administration\}? *(→|\$\\rightarrow\$) *\\?(emph|textbf)?\{?(Facturation|Utilisateurs|Modèles)|[Vv]errou de période|Taux de TVA|Modèles d.e-mail|Rappels débiteurs|keshpath\{/(settings|users)|texttt\{/(settings|users)|E-mail d.essai|section *\\?(emph|textbf)?\{?Session|[Cc]omptes (de )?TVA'
+git grep -nE "$R" -- 'docs/manual/fr/*.tex' 'docs/manual/fr/**/*.tex' \
+  | grep -vE 'installation.tex:469|sauvegarde-et-restauration.tex:(605|636)|configuration.tex:336'
+```
+
+(recompté le 2026-12-06 sur `5371d3126` : 99 lignes, comme à la 91-1a). **Règle de partage** : une ligne qui parle des
+**taux de TVA**, des **comptes TVA** comme lieu à part, ou des **réglages des rappels** (niveaux, grâce, compte des frais)
+est **à la 91-1a2** ; toutes les autres sont à la 91-1a1. Une ligne mêlée (par exemple `plan-comptable.tex:259`,
+« Administration → Facturation — créance, produit, TVA, … ») prend ici « Paramètres → Facturation », vrai pendant
+l'intervalle, et la 91-1a2 la reprend.
+
+Sites qui deviennent **faux** par la 91-1a1 (relevé, non exhaustif — la commande fait foi) :
+`ecritures-comptables.tex:170` (« Dans Paramètres → Verrou de période » : le verrou part aux Exercices),
+`ecritures-comptables.tex:162` (`\label{sec:verrou-periode}`, cible de renvois), `securite.tex:41` et `premiers-pas.tex:28`
+(« Administration → Paramètres, section Session » → onglet Utilisateurs), `premier-demarrage.tex:120, 211-212` (« E-mail
+d'essai » → onglet E-mails), `comptabilite-multi-devises.tex:10, 98, 100` (section et **carte** Cours de change, capture
+`md-carte-cours-de-change.png`), `premiers-pas.tex:45` (capture `md-reglage-multi-devises.png`, « section
+Comptabilité »), `facturation.tex:315, 343, 514` (« section Organisation »), `facturation.tex:657` (« Paramètres →
+Modèles d'e-mail »), `comptes-bancaires.tex:143, 194` (la liste des comptes dans *Paramètres*),
+`gestion-de-votre-compte.tex:4-8, 25`, `bienvenue-dans-kesh.tex:20` (l'exemple « Paramètres → Utilisateurs »).
+**Laissés à la 91-1a2** : `premier-demarrage.tex:331-347` (§ *Rappels débiteurs (réglages)*, que la 90-3 réécrit),
+`facturation.tex:1017` et la ligne que la 90-3 y ajoute, les « Paramètres → Taux de TVA » du manuel, et tout lieu qui
+désigne les comptes TVA **à part** des autres réglages de facturation (`conformite-legale-suisse.tex:59`, `onboarding`).
+
+**PDF** (`origin/main`, aplatis par `pdftotext … - | tr '\n' ' ' | tr -s ' ' | sed "s/’/'/g"`) : manuel utilisateur —
+« Administration → Facturation » ×35, « Administration → Paramètres » ×7, « Verrou de période » ×15, « Paramètres → »
+vers Organisation, Clés, Modèles, Utilisateurs, Verrou ; manuel d'administration — « Administration → Facturation » ×6,
+« Administration → Paramètres » ×3, « section Session » ×2, « Paramètres → E-mail d'essai » ×2 ; brochure : rien. Les
+PDF ne se commitent pas dans l'epic : ils se régénèrent à la release, et se recontrôlent alors par la même commande.
+
+**Autres documents** : `docs/api-external.md:57` (« Paramètres → Clés API », 91-1b), `docs/ci.md:153`
+(`users.spec.ts` — `/users`). `README.md` et `website/` : rien. `docs/kesh-specifications.txt` : non réécrit.
+
+**Catalogues** (`crates/kesh-i18n/locales/*/messages.ftl`) : **59 lignes fr-CH** portent un chemin « Paramètres → X » ou
+« Administration → Facturation / Utilisateurs / Modèles » (`kesh-gate-logs/e91/91-1a/i18n-chemins-fr.txt`). **À la
+91-1a1** : « Paramètres → Exercices comptables » (l. 1357, 1377 : la carte disparaît), les chemins vers la Session, le
+verrou, l'e-mail d'essai, les comptes bancaires, les Utilisateurs, les Modèles d'e-mail, et (Q5) les « Administration →
+Facturation » — **y compris ceux qui désignent les comptes TVA** (`error-settlement-vat-payable-account-is-receivable`
+l. 39, `vat-purchase-config-required` l. 428, `onboarding-done-todo-vat` l. 3710), qui deviennent « Paramètres →
+Facturation », vrai pendant l'intervalle ; la carte P13, `settings-dunning-link` (l. 3068, promesse fausse). **À la
+91-1a2** : « Paramètres → Taux de TVA » (`vat-purchase-no-rates`, l. 429), « Paramètres → Rappels débiteurs » (l. 401,
+4926, 4957-4959), et les comptes TVA repris de « Paramètres → Facturation » vers « Paramètres → TVA ».
+
+## Recoupements
+
+Contrôle du 2026-12-06, au code de `origin/main` (`772c228c1`) et des branches distantes, par
+`git diff --name-only origin/main...origin/<branche>` (les branches `story/…` non encore fusionnées dans leur epic
+comprises : 70-1, 70-1c, 80-1a, 89-1, 89-7, 90-1, 90-3, 93-1, 94-1).
+
+**Sans recoupement avec la 91-1a1** : Epic 70 (aucun fichier du frontend ; catalogues sans clé des familles
+`settings-`, `email-templates-`, `users-`, `nav-` ; manuels `admin-manual.tex` et `user-manual.tex` seulement), Epic 93
+(dépendances, aucun fichier du frontend ni du manuel), Epic 89 hors 89-7 (89-1 : `boutons-rouges-inventory.test.ts`
+l. 223, non voisine de la l. 201 ; manuel `securite.tex:70, 78`, `comptes-bancaires.tex:125, 138`, lignes distinctes des
+sites de la 91-1a1), Epic 90 (ses fichiers du frontend — `settings/dunning/*`, `InvoiceForm`, `credit-notes`, `invoices`,
+E2E `dunning`, `reminder-fees`, `montants-ambigus`, `helpers/api-fixtures.ts`, `credit-notes`, `invoices` — ne sont pas
+touchés par la 91-1a1 ; son manuel `premier-demarrage.tex:337-349` et `facturation.tex` aux lignes 35, 278, 713, 728,
+923, 1062 ne recoupe aucun site de la 91-1a1).
+
+**Recoupements qui subsistent** (le second arrivé résout ; aucun ne demande un choix de produit, sauf mention) :
+
+| Fichier | Autre story | Ce qu'elle y fait | Ce qu'y fait la 91-1a1 | Pour l'éviter |
+|---|---|---|---|---|
+| `routes/(app)/settings/email-templates/+page.svelte` | **94-1** (Epic 94, close, dans `epic/94`) | l. 245 et 269 : `email-templates-type-label-colon`, `-level-label-colon` | titres (D5), `EmailTestSection` ajoutée | **laisser le fichier en place** (D1, recommandation) : plus aucun conflit de renommage ; seules des lignes distinctes |
+| `routes/(app)/settings/invoicing/+page.svelte` | **contributeur, Epics 81 à 83** (hors de notre dépôt, non vérifiable) | probablement la section « Comptes TVA » | titres (D5) seulement | **laisser le fichier en place** (D1) : la 91-1a1 n'y change que les niveaux de titre |
+| `routes/(app)/users/+page.svelte` → `settings/users/` | **94-3** (Epic 94, `drafted`) ; **story proposée « page Utilisateurs en quatre langues »** (#1777, sortie de la 94-3, décision de Guy attendue) | #1531 : l. 367-368 ; #1777 : environ cinquante chaînes de la page | déménagement (l'adresse change), titre l. 297 en clé i18n (D5) | inévitable (l'adresse change). Proposé : un **commit de déménagement pur** (`git mv` seul), pour que la détection de renommage de git reporte les lignes de l'autre ; le titre l. 297 est laissé à la story #1777 si elle est retenue (Q10) |
+| `shared/utils/local-date-guard.test.ts` | **94-3** (D5 : l. 476, entrée `ALLOWLIST_INSTANTS` d'`api-keys`) | retire une entrée | l. 481, 486 : chemin de `users/+page.svelte` | lignes voisines : conflit probable, mécanique |
+| `routes/(app)/settings/+page.svelte` (démantelée) | **94-4** (Epic 94, `backlog`, #1244 : `NAME_MAX = 70` l. 356) | garde de cohérence de la longueur du nom | le bloc du nom part dans l'onglet Organisation (D7) | **ordre** : la 94-4 relit #1244 après la 91-1a1, sur le fichier de l'onglet Organisation (à dire à l'Epic 94) |
+| `frontend/tests/e2e/company-name-header.spec.ts` | **94-4** (#1588, `backlog`) | réécrit le test « lecture de la société en échec » | l. 63 et 88 : `['/settings', 'Paramètres']` et `goto('/settings')` (titre après redirection, D5) | tests distincts ; le second arrivé résout |
+| `routes/(app)/+layout.svelte` | **94-1** (dans `epic/94`) ; **80-1b** (Epic 80, à venir) | l. 108 (`nav-invoices`) ; entrée « Baux » | Q7 : l. 190 et `findGroupKeyForPath` (l. 252-260) | lignes distinctes |
+| `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex:259` | **94-1** (dans `epic/94`) | même ligne : énumération des comptes TVA | Q5 : « Administration → Facturation » → « Paramètres → Facturation » | même ligne : conflit certain, mécanique |
+| `…/utilisateur/plan-comptable.tex:68` et `…/comptabilite-multi-devises.tex:29` | **80-1a** (`story/80-1a-fiche-de-bail`) | mêmes lignes (comptes d'un bail) | Q5, idem | mêmes lignes : conflit certain, mécanique |
+| catalogues, `i18n-keys.test.ts` (`sitesTotal`) | Epics 89, 90, 94, 80 | leurs blocs ; aucune clé `settings-*`, `users-*`, `nav-*` ; `email-templates-*-colon` (94-1) | clés des onglets ; chemins (Q5) | règle des fichiers communs : les deux côtés, compteurs recomptés |
+
+**Contributeur, Epics 81 à 88 (TVA)** : la 91-1a1 **ne touche plus** `settings/vat-rates/` ni la section « Comptes TVA »
+de `settings/invoicing` (sauf ses niveaux de titre si D1 garde le fichier en place). Ce qui reste commun : catalogues et
+manuels, un bloc chacun. À lui annoncer avec la synchro de l'epic : l'onglet TVA (`/settings/vat`) viendra à la 91-1a2,
+après l'entrée de sa PR TVA dans `main`.
+
+**Epic 77** : pas de chapitre « Paramètres » aujourd'hui (Q6) ; toute phrase écrite suit `docs/manual/guide-de-redaction.md`.
+
+**91-1b** (même epic) : part de la 91-1a1 fusionnée, **sans attendre la 91-1a2** (décision de Guy du 2026-12-06).
+**91-3** (sortie vers la v0.26.0) : sa fiche relira les lignes après la 91-1a1.
+
+## Questions au Project Lead
+
+**Tranchées par Guy le 2026-12-05 (sur la 91-1a)** : Q1 à Q7 approuvées selon la recommandation, avec deux précisions,
+reprises ici pour ce qui revient à la 91-1a1.
+- **Q1** : l'ordre des onglets pourra être réorganisé plus tard (« on réorganisera si jamais ») ; il ne se fige
+  nulle part ailleurs qu'en un seul tableau de définition des onglets (D4).
+- **Q2** : chaque onglet garde son adresse, **mais on ne doit pas avoir l'impression de changer de page** : navigation
+  côté client de SvelteKit, jamais un rechargement complet ; en-tête de page (titre, description), barre d'onglets et
+  menu latéral **restent en place** sans clignotement, rendus par un `+layout.svelte` commun à `/settings/**` ; seul le
+  contenu sous la barre change ; la position de défilement de la barre ne saute pas ; le focus va au contenu de l'onglet
+  ouvert ; aucun écran de chargement plein. Un test E2E vérifie que l'en-tête et la barre sont le **même** nœud du DOM
+  avant et après le changement d'onglet (pas de remontage) — AC 8.
+
+Réponses appliquées (rappel du texte de la 91-1a, réduit au périmètre) :
+
+- **Q1 — Noms et ordre.** Ordre cible des sept : Organisation, Comptabilité, TVA, Facturation, Rappels, E-mails,
+  Utilisateurs. **À la 91-1a1, cinq** : Organisation `/settings/organization`, Comptabilité `/settings/accounting`,
+  Facturation `/settings/invoicing`, E-mails `/settings/email-templates`, Utilisateurs `/settings/users`. « E-mails »
+  plutôt que « Modèles d'e-mail » (l'onglet porte aussi l'e-mail d'essai). La 91-1a2 insère TVA et Rappels à leur place.
+- **Q2 — Composant `NavTabs`** : une **navigation** (`<nav aria-label="…">`, liste de liens, `aria-current="page"`), non
+  le motif `tablist`. Clavier : Tab de lien en lien, Entrée ; pas de flèches. Filtre par rôle. **#1248 se ferme avec la
+  PR de la 91-1a1** ; la variante « panneaux d'une page, `?onglet=` » s'ouvrira en issue quand une fiche la demandera
+  (I-01). **Le commentaire de #1248 qui la dit livrée par la 50-5 est faux** : à rectifier sur l'issue par
+  l'orchestrateur.
+- **Q3 — Qui voit quel onglet** : aucun droit ne change ; Organisation et Comptabilité, tous les rôles ; Facturation,
+  E-mails et Utilisateurs, l'Administrateur seul. **#1884** est corrigée ici : les cartes Utilisateurs, Taux de TVA et
+  Rappels ne se montrent plus qu'à qui peut ouvrir leur page (Q8). La 91-1b élargit la lecture (A3).
+- **Q4 — La carte Clés API** reste, **en bas de l'onglet Organisation**, montrée au Comptable et à l'Administrateur ; la
+  91-1b la retire en créant *Intégrations*.
+- **Q5 — Chemins dans les textes** : la 91-1a1 réécrit **tout texte qui désigne un lieu devenu onglet** (ou disparu) au
+  format « Paramètres → *onglet* », y compris les « Administration → Facturation / Utilisateurs / Modèles d'e-mail »
+  encore valides mais que la 91-1b rendra faux. Conséquence du découpage (Q9) : les comptes TVA prennent « Paramètres →
+  Facturation » ici, puis « Paramètres → TVA » à la 91-1a2.
+- **Q6 — Chapitre neuf « Paramètres »** au manuel utilisateur (`chapitres/utilisateur/parametres.tex`, `\input` après
+  *Gestion de votre compte* dans `user-manual.tex`, et sa ligne dans `docs/manual/chapitres.txt` si la 77-0 l'exige),
+  selon le guide de rédaction de l'Epic 77 ; U5 perd son énumération de cartes et y renvoie. Le chapitre se déclare
+  « réécrit » dans la note de tête du manuel.
+- **Q7 — Le groupe du menu** : la 91-1a1 touche `+layout.svelte` en deux points — `nav-users` mène à `/settings/users`,
+  et une adresse d'onglet (liste exportée par D4) se rattache à `nav-settings`.
+
+**Questions neuves, nées du découpage** (recommandation écrite ; la fiche est rédigée avec elle) :
+
+- **Q8 — Où vont les cartes Taux de TVA et Rappels débiteurs pendant l'intervalle ?** Elles sont le seul chemin vers
+  `/settings/vat-rates` et `/settings/dunning` (point 1), et la décision du 2026-12-06 les veut « accessibles comme
+  aujourd'hui, hors de la barre d'onglets ». **Recommandation** : deux cartes **en bas de l'onglet Facturation** (qui est
+  réservé à l'Administrateur, comme les deux pages), mêmes `data-testid` (`settings-vat-rates-manage-link`,
+  `settings-dunning-manage-link`), mêmes adresses ; le texte de la carte des rappels perd sa promesse fausse (point 3).
+  *Motif* : l'onglet Facturation porte déjà les comptes TVA, et les rappels portent sur les factures. **Variante** : en
+  bas de l'onglet Organisation, avec la carte Clés API, filtrées à l'Administrateur. La 91-1a2 retire les deux cartes.
+- **Q9 — Les textes des taux de TVA et des rappels pendant l'intervalle.** **Recommandation** : les lignes « Paramètres
+  → Taux de TVA » et « Paramètres → Rappels débiteurs » des catalogues **ne changent pas** à la 91-1a1 (la carte du même
+  titre reste dans *Paramètres* ; G3-bis garde `vat-rates-title` et `dunning-title` dans sa liste), et la 91-1a2 les
+  réécrit **une seule fois** ; le chapitre *Paramètres* dit où sont ces cartes. Les comptes TVA, eux, sont réécrits deux
+  fois (« Administration → Facturation » → « Paramètres → Facturation » ici, → « Paramètres → TVA » à la 91-1a2) : sans
+  cela, la 91-1b, qui retire `nav-invoicing` du menu avant la 91-1a2, les rendrait faux. **Variante** : réécrire dès
+  maintenant « Paramètres → Facturation → Taux de TVA » (exact, mais deux réécritures des mêmes lignes).
+- **Q10 — #1252 et la règle « une issue, une release ».** #1252 décrit les sept onglets ; si la 91-1a2 part dans une
+  release plus tardive, l'issue serait résolue en deux fois. **Recommandation** : la PR de la 91-1a1 ne ferme **pas**
+  #1252 (elle la cite en `refs`) ; l'orchestrateur ouvre, avec l'accord de Guy, une issue « Paramètres : onglets Rappels
+  et TVA » portée par la 91-1a2, et #1252 se ferme avec la 91-1a1 en renvoyant à elle. **Variante** : #1252 reste
+  ouverte jusqu'à la 91-1a2, au milestone de celle-ci. Et, pour la page Utilisateurs : si Guy retient la story #1777
+  (page en quatre langues, sortie de la 94-3), le titre en dur l. 297 lui est laissé.
+
+## Décisions de la fiche
+
+- **D1 — Un layout commun à `/settings/**`, sans déménager les pages qui gardent leur adresse.** *Recommandation de la
+  fiche, qui remplace le groupe `(onglets)` de la 91-1a pour supprimer les recoupements de renommage (§ Recoupements).*
+  `routes/(app)/settings/+layout.svelte` rend le titre « Paramètres » et `NavTabs` **seulement quand l'adresse est celle
+  d'un onglet** (liste de D4), sinon le seul contenu de la page : les pages de travail (`fiscal-years/`,
+  `opening-balances/`, `projects/`, `exchange-rates/`, `api-keys/`) et, pendant l'intervalle, `vat-rates/` et `dunning/`
+  s'affichent comme aujourd'hui. `invoicing/` et `email-templates/` **restent où ils sont** ; `organization/` et
+  `accounting/` sont neufs ; `users/` vient de `routes/(app)/users/` (déménagement pur, un commit à lui). Le layout reste
+  monté d'un onglet à l'autre (exigence de Q2). **Variante** : le groupe `routes/(app)/settings/(onglets)/` de la 91-1a,
+  avec `git mv` de `invoicing/` et `email-templates/` — à retenir seulement si la validation juge le layout conditionnel
+  moins sûr.
+- **D2 — Redirections.** `/settings` → `/settings/organization` ; `/users` → `/settings/users`. Chaque ancienne adresse
+  garde un `+page.ts` (`ssr = false`) dont le `load` lève `redirect(301, cible + url.search)`, sans condition de rôle
+  (la page cible garde sa propre garde). L'ancien `+page.svelte` est retiré. *Motif* : favoris, liens des PDF publiés du
+  manuel, et l'entrée de menu `/users` tant que la 91-1b ne l'a pas changée. *Écartée* : redirection côté serveur (Axum
+  sert `index.html` à toute adresse inconnue). (`/settings/vat-rates` → `/settings/vat` : 91-1a2.)
+- **D3 — Le composant `NavTabs`**, dans `components/ui/nav-tabs/` (`nav-tabs.svelte`, `index.ts`), sans texte propre :
+  - propriétés : `label` (nom accessible), `tabs: { href: string; label: string; visible?: boolean }[]`,
+    `orientation: 'vertical' | 'horizontal'` (défaut `vertical`), `idPrefix` pour les `data-testid`
+    (`<idPrefix>-tab-<segment>`) ;
+  - l'onglet courant : celui dont `href` est **le plus long préfixe** de `page.url.pathname` (`$app/state`), dérivé,
+    jamais lu une seule fois au montage ; `aria-current="page"` sur lui seul ;
+  - un onglet `visible: false` ne se rend pas ; aucun onglet visible : rien ne se rend ;
+  - **étroit** (moins que `md`) : la liste passe au-dessus du contenu, en une ligne qui défile horizontalement ;
+  - jetons du thème seulement (contrôle `components/ui/jetons-non-definis.test.ts`).
+- **D4 — Les onglets se définissent une fois.** Un module (`routes/(app)/settings/onglets.ts`) exporte la liste
+  (adresse, clé i18n, rôles qui voient) ; le layout la rend, Q7 la lit pour le menu, et D1 pour décider d'afficher la
+  barre. La 91-1a2 y ajoute deux lignes. Aucune autre liste des onglets n'est écrite à la main.
+- **D5 — Titres.** Le layout porte le seul `<h1>` « Paramètres » ; chaque onglet ouvre par un `<h2>` à son nom, et ses
+  sections descendent d'un niveau, `data-testid` inchangés. `<title>` : « *Onglet* — Paramètres - Kesh ». Le titre
+  « Paramètres — Facturation » (`settings-invoicing-title`) disparaît de l'écran ; « Utilisateurs », écrit en dur dans
+  `users/+page.svelte:297`, passe par une clé i18n, sauf si Q10 le laisse à la story #1777.
+- **D6 — Contenu de chaque onglet.**
+
+  | Onglet | Vient de | Contenu |
+  |---|---|---|
+  | Organisation | `/settings` P1, P4 | les quatre blocs de la société, leurs conflits et leur garde ; la carte Clés API, Comptable et Admin (Q4) |
+  | Comptabilité | `/settings` P2, P9 | langue comptable ; `CurrencySettingsSection` ; la carte Cours de change si multi-devises (lien gardé) |
+  | Facturation | `/settings/invoicing` **entière, comptes TVA compris** ; `/settings` P10, P13 (Q8) | les sept sections, un formulaire, un bouton, **corps du `PUT` inchangé** ; en bas, les cartes Taux de TVA et Rappels débiteurs (Q8), texte des rappels corrigé |
+  | E-mails | `/settings/email-templates` ; `/settings` P12 | les modèles (facture et rappels par niveau, onglets de langue inchangés) ; `EmailTestSection` (Admin) |
+  | Utilisateurs | `/users` ; `/settings` P6 | la liste et les formulaires des utilisateurs ; `SessionIdleSection` |
+
+  **Disparaissent** : P3 (Comptes bancaires, doublon), P8 (Exercices, doublon), les cartes P5 et P11 (devenues
+  onglets). **Se déplacent** : P10 et P13 (Q8). **Déménage hors de Paramètres** : P7, le verrou de période, en tête de la
+  page *Exercices comptables* (`/settings/fiscal-years`, I-08), **à l'identique** (mêmes rôles, mêmes bornes, mêmes
+  refus).
+- **D7 — Une machinerie de la société, partagée.** Organisation, Comptabilité et le verrou (sur *Exercices*) lisent et
+  adoptent la société par la même logique (`fetchCompanyCurrent`, `adoptCompany` par version puis séquence,
+  `companyIdentity.set`) : elle sort de `settings/+page.svelte` dans un module de `features/settings/` (par exemple
+  `company-state.svelte.ts`). Le verrou devient `features/settings/BooksLockSection.svelte` (ses clés
+  `settings-books-lock-*` restent à `settings`) avec sa garde de sortie propre (`booksLockDirty`).
+- **D8 — Chaque onglet garde sa saisie.** Chaque onglet qui a une saisie pose `guardUnsavedChanges` sur ce qui est le
+  sien (Organisation : les quatre blocs ; Facturation : son formulaire ; E-mails, Utilisateurs : ce qu'ils gardent
+  aujourd'hui, à recenser au développement). Quitter un onglet sale, par un autre onglet, le menu ou *Retour*, ouvre le
+  dialogue existant.
+
+## Critères d'acceptation
+
+1. **Cinq onglets, cinq adresses.** `/settings/organization`, `/settings/accounting`, `/settings/invoicing`,
+   `/settings/email-templates` et `/settings/users` s'ouvrent chacun sur son onglet, sous le titre « Paramètres » et la
+   liste des onglets, dans l'ordre de Q1 ; l'onglet de la page porte `aria-current="page"` ; recharger la page ou suivre
+   un lien profond mène au même onglet. `/settings/vat-rates` et `/settings/dunning` s'ouvrent **sans** barre d'onglets,
+   comme aujourd'hui.
+2. **Redirections.** `/settings` et `/users` mènent respectivement à `/settings/organization` et `/settings/users`,
+   paramètres d'adresse conservés ; *Retour* depuis l'onglet atteint ne ramène pas en boucle sur la redirection
+   (comportement de l'historique constaté en E2E, et écrit au Dev Agent Record).
+3. **Composant `NavTabs`** (Q2) : navigation nommée (`<nav aria-label>`), liens atteignables au clavier dans l'ordre,
+   onglet courant marqué `aria-current="page"` par le plus long préfixe, onglets filtrés par rôle, rien de rendu sans
+   onglet visible, présentation verticale et repli horizontal défilant à faible largeur ; aucun texte propre ; jetons du
+   thème seulement. Aucune violation axe sur chaque onglet.
+4. **Visibilité par rôle** (Q3) : Organisation et Comptabilité pour tous les rôles ; Facturation, E-mails et Utilisateurs
+   pour l'Administrateur seul ; un Comptable ou une Consultation qui tape l'adresse d'un onglet qu'il ne voit pas a le
+   comportement d'aujourd'hui de cette page (accueil, ou « Accès réservé aux administrateurs »). **Aucune carte ni aucun
+   onglet ne mène un rôle à une page qui le renvoie à l'accueil (#1884)** : les cartes Taux de TVA et Rappels débiteurs
+   ne se montrent qu'à l'Administrateur.
+5. **Contenu** conforme à D6 ; **aucun réglage perdu** : chaque champ, bouton, avis et refus de l'ancienne page et des
+   sous-pages se retrouve dans un onglet (ou sur *Exercices* pour le verrou), avec le même comportement et les mêmes
+   `data-testid` ; les cartes P3, P5, P8 et P11 n'existent plus ; la carte Clés API est en bas d'Organisation (Q4) ; les
+   cartes Taux de TVA et Rappels débiteurs sont où Q8 les place, et le texte de la seconde ne promet plus de textes
+   d'e-mail.
+6. **Les comptes TVA restent intacts.** L'onglet Facturation envoie à `PUT /api/v1/company/invoice-settings` **le même
+   corps qu'avant la story** (mêmes champs, trois comptes TVA compris, et la version) ; un test lit le corps envoyé
+   (simulation de `updateInvoiceSettings`) et rougit si l'un des trois comptes TVA en est retiré (mutation). Un
+   `409 OPTIMISTIC_LOCK_CONFLICT` relit et recharge, comme aujourd'hui.
+7. **Le verrou de période** s'affiche en tête de *Exercices comptables*, avec les mêmes rôles, bornes (`maxLockDate`,
+   veille du jour de Zurich), refus, motif obligatoire et garde de sortie qu'aujourd'hui ; il n'est plus dans
+   *Paramètres*.
+8. **Pas d'impression de changer de page, et saisie gardée** (Q2) : passer d'un onglet à l'autre se fait sans
+   rechargement complet ; l'en-tête et la barre sont le **même** nœud du DOM avant et après (test E2E) ; le focus va au
+   contenu de l'onglet ouvert ; aucun écran de chargement plein. Dans chaque onglet qui a une saisie, changer d'onglet,
+   suivre le menu ou *Retour* avec une modification non enregistrée ouvre le dialogue existant ; *Quitter sans
+   enregistrer* mène à l'onglet demandé.
+9. **Liens internes** : l'ensemble clos du point 8 est résolu ; `nav-users` mène à `/settings/users` ; sur chacune des
+   cinq adresses, le groupe Administration du menu s'ouvre à l'arrivée (Q7).
+10. **Textes** (Q5, Q9) : aucun catalogue (quatre locales), aucun repli Svelte et aucune page du manuel ne cite un lieu
+    qui n'existe plus après la story (« Paramètres → Exercices comptables / Verrou de période / Session / E-mail
+    d'essai / Comptes bancaires », carte Cours de change…) ; les « Administration → Facturation / Utilisateurs / Modèles
+    d'e-mail » deviennent « Paramètres → *onglet* » ; G3-bis contrôle « Paramètres → X » contre les titres des onglets
+    et des cartes qui restent ; G3 et G3-bis sont verts ; `settings-dunning-link` ne promet plus de textes d'e-mail
+    (quatre locales).
+11. **Manuel** (Q6) : *Paramètres* est décrit onglet par onglet, avec **qui voit et qui modifie chaque onglet** (tableau
+    de la tâche T10), le bouton Enregistrer par onglet, l'avertissement au changement d'onglet, les deux redirections, le
+    déplacement du verrou vers *Exercices comptables*, et **l'état intermédiaire** : où sont les taux de TVA et les
+    réglages des rappels, et qui y accède ; les sites du point 11 à la 91-1a1 sont triés un à un (résolu ou sans objet),
+    ceux de la 91-1a2 listés pour elle ; l'annexe « Ce qui a changé » n'est pas réécrite au corps ; aucun PDF commité.
+12. **Aucune régression** : tous les tests unitaires existants des pages touchées passent, déplacés avec elles et
+    adaptés aux seuls chemins et titres ; les E2E du point 10 passent ; les inventaires du point 9 nomment les nouveaux
+    chemins.
+13. **Recette visuelle** : une capture par onglet (Administrateur, base de démonstration, thème clair, 1440 px), le bas
+    de l'onglet Facturation avec les deux cartes (Q8), la liste des onglets vue par un Comptable et par une Consultation,
+    une capture à faible largeur (375 px), la page *Exercices comptables* avec le verrou, `/settings/vat-rates` et
+    `/settings/dunning` sans barre, et le dialogue de saisie non enregistrée au changement d'onglet ; dans
+    `kesh-gate-logs/e91/91-1a1/captures/`, jointes au Dev Agent Record et au prompt de la revue de code.
+
+## Tâches
+
+- [ ] **T0 — Recontrôles** (AC tous) : relire les lignes citées au § *Ce qui se lit au code* sur la tête de la branche ;
+  reprendre les commandes des points 8, 9, 10 et 11 et noter l'écart avec la fiche ; relancer le contrôle de recoupement
+  (§ Recoupements) contre les branches du jour. Réponses du Project Lead à Q8, Q9 et Q10 portées à la fiche.
+- [ ] **T1 — Tests rouges** (AC 1-4, 6, 9) : `NavTabs` (courant par plus long préfixe, `aria-current`, filtre, rien sans
+  onglet visible) ; les deux redirections (`load` lève `redirect(301, …)`, requête gardée) ; le corps du `PUT` de
+  Facturation (mutation de l'AC 6) ; la barre absente sur `/settings/vat-rates` et `/settings/dunning` ; G3-bis contre
+  les onglets.
+- [ ] **T2 — Composant `NavTabs`** (AC 3) et sa liste d'onglets (D3, D4).
+- [ ] **T3 — Machinerie de la société partagée et `BooksLockSection`** (D7) ; le verrou en tête de *Exercices* (AC 7).
+- [ ] **T4 — Layout et onglets** (D1) : `settings/+layout.svelte` ; Organisation et Comptabilité extraites de
+  `settings/+page.svelte` ; déménagement de `users/` (commit à lui) ; `EmailTestSection` dans E-mails,
+  `SessionIdleSection` dans Utilisateurs ; carte Clés API (Q4) ; cartes Taux de TVA et Rappels (Q8) et texte de la
+  seconde ; titres (D5) ; gardes de sortie par onglet (D8).
+- [ ] **T5 — Redirections** (D2, AC 2) ; anciens `+page.svelte` retirés.
+- [ ] **T6 — Liens internes et menu** (AC 9) : les deux retouches de `+layout.svelte` (Q7).
+- [ ] **T7 — i18n** (AC 10) : clés des onglets et du nom de la navigation (quatre locales) ; chemins réécrits selon Q5
+  et Q9 ; `settings-dunning-link` ; G3 et G3-bis ; `sitesTotal` et familles de `i18n-keys.test.ts` recomptés depuis la
+  source ; `lint-i18n-ownership`.
+- [ ] **T8 — Tests déplacés et E2E** (AC 12) : découper `settings-page.test.ts` par onglet sans perdre un `it` (compte
+  avant et après, écrit au Dev Agent Record) ; adapter les E2E du point 10 ; inventaires du point 9 ; `docs/ci.md:153` ;
+  une spec E2E neuve `settings-tabs.spec.ts` (chaque adresse, lien profond, redirections, visibilité par rôle, barre non
+  remontée, garde au changement d'onglet, axe sur chaque onglet).
+- [ ] **T9 — Recette visuelle** (AC 13).
+- [ ] **T10 — Manuel** (AC 11, Q6) — **règles visibles à écrire**, chacune vérifiée au code :
+
+  | Onglet ou lieu | Qui le voit | Qui le modifie |
+  |---|---|---|
+  | Organisation | tous les rôles | Administrateur |
+  | Comptabilité (multi-devises) | tous les rôles | Administrateur |
+  | Carte Clés API (bas d'Organisation) | Comptable, Administrateur | Comptable, Administrateur |
+  | Facturation (comptes TVA compris) | Administrateur | Administrateur |
+  | Cartes Taux de TVA et Rappels débiteurs (Q8) | Administrateur | Administrateur, sur leurs pages |
+  | E-mails (modèles, e-mail d'essai) | Administrateur | Administrateur |
+  | Utilisateurs (et délai d'inactivité) | Administrateur | Administrateur |
+  | Verrou de période (sur *Exercices comptables*) | tous les rôles | pose : Comptable, Administrateur ; levée : Administrateur, motif obligatoire |
+
+  Plus : les deux redirections ; le bouton Enregistrer de chaque onglet ; l'avertissement au changement d'onglet.
+  Chapitre *Paramètres* selon le guide de l'Epic 77 ; tri des lignes du point 11 qui reviennent à la 91-1a1 ; captures
+  du manuel qui montrent une carte retirée (`md-carte-cours-de-change.png`) reprises ou retirées ; propagation par grep
+  du symptôme sur tout le dépôt avant chaque passe ; aucun PDF commité. **État intermédiaire au manuel** : un
+  paragraphe du chapitre *Paramètres* dit que les taux de TVA et les réglages des rappels s'ouvrent par deux cartes en
+  bas de l'onglet Facturation (selon Q8), réservées à l'Administrateur, sur leurs propres pages. **Ce que la 91-1a2 devra
+  reprendre** (écrit au Dev Agent Record, et copié dans la fiche de la 91-1a2) : ce paragraphe, remplacé par les
+  sections *TVA* et *Rappels* ; les comptes TVA, de « Paramètres → Facturation » vers « Paramètres → TVA » (catalogues
+  et manuel, liste des lignes touchées ici) ; les lignes du point 11 laissées à la 91-1a2.
+- [ ] **T11 — Gates** : ceux de `CLAUDE.md` (§ *Test Locally First*) — frontend complet (`check`,
+  `lint-i18n-ownership`, `test:unit`, `build`), backend (`kesh-i18n` et `textes_coherents` touchés), E2E complet au
+  dernier commit de code.
+
+## Dev Notes
+
+- **Aucune migration, aucune route serveur, aucun droit changé** : du frontend, des catalogues et du manuel, plus les
+  tests Rust de `kesh-i18n` (G3, G3-bis) et, si la liste des chapitres change, rien d'autre dans `kesh-api`
+  (dérivation des `\input`, 77-0).
+- **Pas de risque de données à cette story** : la page *Facturation* garde son formulaire unique ; l'AC 6 garde son
+  corps du `PUT` contre une régression née du déplacement ou des titres. La séparation des comptes TVA, et son risque,
+  sont à la 91-1a2.
+- **SvelteKit** : `settings/+layout.svelte` enveloppe toutes les pages de `/settings/**` ; il reste monté d'un onglet à
+  l'autre (navigation côté client). Le `+layout.ts` de `(app)` (auth, onboarding) reste au-dessus. `ssr = false`
+  partout (adaptateur statique, `fallback: 'index.html'`). Les gardes d'écran restent dans le `+page.ts` de chaque
+  onglet qui en a une (pas de garde dans le layout : elle ferait taire les onglets ouverts à tous).
+- **`$app/state`** (`page.url`) pour l'onglet courant et pour l'affichage de la barre : dérivé, jamais lu une fois au
+  montage (motif de `reports/+page.svelte:553-566`) ; les tests simulent `$app/state` par un objet littéral.
+- **Lint d'ownership** : un composant déplacé dans `lib/features/<f>/` n'emploie que des clés de `<f>`.
+- **Les cas rares s'écrivent** (`CLAUDE.md`) : rien de neuf ici.
+- **Tests** : unitaires pour `NavTabs`, les redirections, le corps du `PUT`, l'affichage conditionnel de la barre ;
+  E2E pour le parcours ; mutations à écrire au Dev Agent Record (au moins : un compte TVA retiré du corps,
+  `aria-current` sur le mauvais onglet, filtre par rôle retiré, barre rendue hors d'un onglet).
+
+### Modules (règle de splitting)
+
+Code de production touché, sous les recommandations : `components/ui` (`NavTabs`), `features/settings` (machinerie
+partagée, `BooksLockSection`), les routes de `(app)` (`settings`, `users`, `fiscal-years`, `+layout.svelte`),
+`kesh-i18n` (catalogues et gardes G3, G3-bis). `features/onboarding` n'est touché que si Q5 change le **repli** de
+`onboarding-finalize-remedy-link`. Soit **quatre modules, cinq** si le repli de l'onboarding change : dans la borne.
+`routes/(app)/accounts` n'est plus touché (le lien d'archivage part à la 91-1a2). Les fichiers de test, la fiche et le
+manuel ne comptent pas.
+
+### Recette visuelle
+
+Base de démonstration jetable (jamais le NAS), thème clair, backend lancé **depuis le worktree** (les catalogues se
+lisent relativement au répertoire courant : piège rencontré à la 90-3). Captures : AC 13.
+
+## Notes de version
+
+- *Paramètres* se range en onglets — Organisation, Comptabilité, Facturation, E-mails, Utilisateurs —, chacun à sa propre
+  adresse. Le verrou de période se règle désormais sur la page *Exercices comptables*. Les anciennes adresses `/settings`
+  et `/users` mènent au bon onglet. Les taux de TVA et les réglages des rappels s'ouvrent depuis l'onglet Facturation
+  (selon Q8).
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Debug Log References
+
+### Completion Notes List
+
+### File List
+
+## Change Log
+
+- 2026-12-06 — Fiche écrite par **découpage de la 91-1a** (décision de Guy du 2026-12-06 ; Opus 5.5), statut `drafted`,
+  prête à valider. Reprend de la 91-1a les constats au code (relus sur `5371d3126`, frontend identique à `895fa7357`),
+  les réponses Q1 à Q7 du 2026-12-05 et les AC, réduits aux cinq onglets libres. Changements par rapport à la 91-1a :
+  (1) **D1** passe du groupe `(onglets)` à un layout commun à `/settings/**` qui ne montre la barre que sur un onglet,
+  pour laisser `invoicing/` et `email-templates/` en place (recoupements 94-1 et contributeur) ; (2) **l'AC 6** devient
+  « corps du `PUT` inchangé » (la séparation des comptes TVA part à la 91-1a2) ; (3) l'**AC 9** perd le lien
+  d'archivage d'un compte TVA (91-1a2) ; (4) la promesse fausse de la carte des rappels se corrige **ici**, la carte
+  restant pendant l'intervalle ; (5) **#1884** est entière ici (Q3 approuvée) ; (6) trois questions neuves : Q8 (place
+  des cartes Taux de TVA et Rappels), Q9 (textes pendant l'intervalle), Q10 (#1252 et « une issue, une release » ;
+  titre de la page Utilisateurs et #1777). Contrôle de recoupement fait sur les Epics 70, 80, 89, 90, 93 et 94 (§
+  Recoupements).

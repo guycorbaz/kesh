@@ -1,3 +1,4 @@
+# last_updated: 2026-12-06 (Epic 91 : main reprise ; 91-1a découpée en 91-1a1 (drafted) et 91-1a2 (backlog, validée après l'Epic 90 et la PR TVA du contributeur dans main), décision de Guy du 2026-12-06)
 # last_updated: 2026-12-05 (Epic 91 : fiche 91-1a rédigée, drafted ; validation après l'entrée de l'Epic 90 dans main)
 # last_updated: 2026-12-04 (Epic 91 : 91-3 sortie vers la v0.26.0, 91-6 story de solde ; règle des six stories appliquée)
 # last_updated: 2026-12-04 (Epic 91 : 91-1 découpée en 91-1a et 91-1b, la 91-6 disparaît, pas de story de solde ; décision du Project Lead)
@@ -1559,9 +1560,11 @@ development_status:
   # 2026-12-04 — Epic 91 « Nettoyage de la semaine, et Menu et Paramètres (tranche 1) » ; branche
   # epic/91-nettoyage-menu-parametres partie de origin/main à 895fa7357 ; release visée v0.25.0 (provisoire) ; aucune
   # migration ; fichier planning-artifacts/epic-91-nettoyage-menu-parametres.md.
-  epic-91: in-progress  # 2026-12-04 kickoff ; six stories : 91-1a, 91-1b, 91-2, 91-4, 91-5, 91-6 (solde) ; 91-3 sortie vers la v0.26.0 (décision du Project Lead du 2026-12-04)
-  91-1a-menu-parametres-onglets: drafted  # 2026-12-05 fiche rédigée (Opus 5.5) ; #1252, #1248 ; validation différée jusqu'à l'entrée de l'Epic 90 (90-3) dans main ; Q1-Q7 au Project Lead ; constats : aucun composant d'onglets dans main (commentaire de #1248 faux), A2 déjà tenue par le code, comptes TVA effaçables par le PUT (AC 6), #1884 proposée à la 91-1a
-  91-1b-menu-administration-droits: backlog  # #1883 à #1887 ; groupe Administration et droits de lecture par rôle ; après la 91-1a ; prend la place de l'ancienne 91-6
+  epic-91: in-progress  # 2026-12-04 kickoff ; sept stories : 91-1a1, 91-1a2 (backlog, sous condition), 91-1b, 91-2, 91-4, 91-5, 91-6 (solde) ; 91-1a découpée le 2026-12-06 (décision de Guy) ; 91-3 sortie vers la v0.26.0 (décision du Project Lead du 2026-12-04) ; main reprise le 2026-12-06 (5371d3126)
+  91-1a-menu-parametres-onglets: split  # 2026-12-06 découpée en 91-1a1 et 91-1a2 (décision de Guy du 2026-12-06) ; fiche en archive ; 2026-12-05 fiche rédigée (Opus 5.5), Q1-Q7 approuvées par Guy
+  91-1a1-parametres-onglets-libres: drafted  # 2026-12-06 fiche écrite par découpage (Opus 5.5) ; #1248, #1252 (refs, Q10), #1884 (passée de la 91-1b, Q3) ; composant NavTabs et cinq onglets (Organisation, Comptabilité, Facturation avec ses comptes TVA, E-mails, Utilisateurs), redirections /settings et /users, verrou vers Exercices ; contrôle de recoupement fait (Epics 70, 80, 89, 90, 93, 94) ; Q8-Q10 au Project Lead ; validation à lancer
+  91-1a2-onglets-rappels-et-tva: backlog  # 2026-12-06 fiche écrite par découpage (Opus 5.5) ; CONDITION : se valide après l'entrée dans main de l'Epic 90 (90-3) et de la PR TVA du contributeur (Epics 81-83), ou sur la branche de release qui les porte ; Epic 89 (89-7, settings/vat-rates) proposé en plus ; onglets Rappels et TVA, comptes TVA séparés (risque d'effacement, AC 4), redirection /settings/vat-rates → /settings/vat ; part de la 91-1a1, après la 91-1b ; sort vers un epic ultérieur si la condition n'est pas remplie à la coupure
+  91-1b-menu-administration-droits: backlog  # #1883, #1885, #1886, #1887 (#1884 passée à la 91-1a1, Q3 approuvée le 2026-12-05) ; groupe Administration et droits de lecture par rôle ; après la 91-1a1, sans attendre la 91-1a2 (décision de Guy du 2026-12-06) ; prend la place de l'ancienne 91-6
   91-2-champ-de-compte-et-listes-de-choix: backlog  # #1005, #1081, #1085, #1166, #1168, #1170, #1185, #1186, #1238, #1335
   91-3-ecrans-parametres-et-administration: moved  # vers un epic ultérieur (v0.26.0), décision du Project Lead du 2026-12-04 : règle des six stories, solde comprise ; #740, #801, #804, #991, #997, #1001, #1011, #1014, #1129, #1144 ; après la 91-1a et la 91-1b
   91-4-tests-et-gardes-du-serveur: backlog  # #758, #761, #806, #867, #914, #1043, #1059, #1111, #1130, #1133 à #1138

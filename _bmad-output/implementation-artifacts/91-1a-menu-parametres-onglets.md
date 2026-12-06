@@ -1,6 +1,16 @@
 # Story 91-1a : Paramètres en sept onglets à adresse propre, et le composant d'onglets (#1252, #1248)
 
-Status: drafted
+Status: split
+
+> **Découpée le 2026-12-06** (décision de Guy) en deux fiches, qui la remplacent :
+> - **91-1a1** — `91-1a1-parametres-onglets-libres.md` (`drafted`) : le composant d'onglets (#1248) et les cinq onglets
+>   libres (Organisation, Comptabilité, Facturation avec ses comptes TVA, E-mails, Utilisateurs), leurs adresses, les
+>   redirections de `/settings` et `/users`, les rôles, le manuel ; #1884 ;
+> - **91-1a2** — `91-1a2-onglets-rappels-et-tva.md` (`backlog`) : les onglets Rappels et TVA, la séparation des comptes
+>   TVA, la redirection `/settings/vat-rates` → `/settings/vat` ; validée après l'entrée de l'Epic 90 et de la PR TVA du
+>   contributeur dans `main`, ou sur la branche de release qui les porte.
+>
+> Cette fiche reste en archive, inchangée ci-dessous hormis la dernière entrée du Change Log ; elle ne se développe pas.
 
 > **⚠️ Validation différée.** Le code que cette fiche change est aussi changé par la **90-3** (Epic 90, page
 > `settings/dunning`), qui n'est pas dans `main` à la rédaction. Règle de `CLAUDE.md` (§ *Cadence*, décision de Guy du
@@ -554,3 +564,5 @@ onglets (Comptable, Consultation), 375 px, *Exercices* avec le verrou, dialogue 
   fausse à retirer (carte des rappels, manuel d'administration) ; (3) séparer les comptes TVA de *Facturation* peut
   **effacer** les comptes TVA désignés (champs non préservés du `PUT`) : AC 6 ; (4) **#1884** passe de la 91-1b à la
   91-1a (Q3). Sept questions au Project Lead (Q1-Q7). Validation différée jusqu'à l'entrée de l'Epic 90 dans `main`.
+
+- 2026-12-06 — **Découpée** en 91-1a1 et 91-1a2 (décision de Guy du 2026-12-06), statut `split`. Les réponses Q1 à Q7 se répartissent entre les deux fiches.
