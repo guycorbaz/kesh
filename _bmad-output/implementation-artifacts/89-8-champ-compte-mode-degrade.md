@@ -1,6 +1,6 @@
 # Story 89-8-champ-compte-mode-degrade : Quand la liste des comptes ne se charge pas, le champ de compte est en lecture seule, dit pourquoi et propose « Réessayer » : plus aucun nombre tapé ne devient un identifiant de compte (#1938)
 
-Status: in-progress
+Status: review
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06 (Sonnet 5.5), sur `epic/89-corrections-p1-p2` à `7ff6c716e`. Validations P1 (Opus) puis P1' (Opus) passées ; la passe P2' (Sonnet) suit (CLAUDE.md, § Review Iteration Rule). -->
 
@@ -204,17 +204,17 @@ Moyen : `page.route('**/api/v1/accounts*', …)` (l'E2E fait déjà échouer le 
 
 ## Tâches
 
-- [ ] **T0 — Recontrôles** : `git pull --ff-only` ; relire au code les lignes citées (le fichier peut avoir bougé) ; relancer le relevé de l'inventaire (`git grep -n "<AccountAutocomplete" -- frontend` : dix balises, huit fichiers de production) et celui des chemins `Number(` ; lire `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`, `ATTENDU`) avant d'écrire un `i18nMsg` ; contrôler le recoupement avec la 91-2 (§ *Recoupement*).
-- [ ] **T1 — Tests rouges** (AC1 à AC7 ; relever et adapter les tests existants nommés en AC5 et § *Tests*) : Vitest du composant et des cinq lieux, garde d'inventaire, E2E (adversaire rouge sur `main`) ; constatés rouges un à un.
-- [ ] **T2 — `AccountAutocomplete`** (D1, D2) : `readonly`, `handleInput` sans branche d'identifiant, `displayLabel`, `showClear`, motif et région de statut, bouton « Réessayer », retour du focus, effet de D2 ; mettre à jour les commentaires périmés (l. 178-184 `displayLabel`, l. 336 le « mode dégradé (14-3b) », l. 464-466 `handleBlur`, `products/+page.svelte:143-151`).
-- [ ] **T2-ter — Refus d'enregistrement** (D1-bis) : les points du tableau de D1-bis (sept éditions, quatre écrans : trois écrans à deux points, bouton et fonction d'envoi ; l'écriture à un seul, `canSubmit`, dont le bouton dérive) et les deux `accountsLoaded`, sans rien changer aux `confirmDuplicate` ; commentaires périmés `InvoiceForm.svelte:241-242` et `products-page.test.ts:116-119`.
-- [ ] **T2-bis — « Réessayer » chez les parents** (D3, D3-bis : prop `onRetryAccounts` obligatoire) : `JournalEntryForm` (relais vers ses champs et `VatPurchaseAssistant`), `VatPurchaseAssistant`, `ConversionAssistant` ; les cinq lieux de chargement (`InvoiceForm`, `journal-entries/+page`, `[id]/+page`, `conversion/+page`, `products/+page`), chacun avec une fonction qui ne relit que les comptes.
-- [ ] **T3 — i18n** (§ *Textes*) : quatre locales, replis, `sitesTotal` recompté, `lint-i18n-ownership`.
-- [ ] **T4 — Mutations M1 à M14** (§ *Mutations*, M12a/b et M13a/b comprises), résultats au Dev Agent Record.
-- [ ] **T5 — Manuel** (§ *Manuel*) : `ecritures-comptables.tex`, les trois renvois (catalogue, facturation, conversion) ; `make fr` pour vérifier la compilation, **sans commiter le PDF**.
-- [ ] **T6 — Recette visuelle** (§ précédent) : captures hors du dépôt, jointes au Dev Agent Record.
-- [ ] **T7 — Gates** (CLAUDE.md § *Test Locally First*) : frontend — `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; **backend** — `cargo fmt --all -- --check`, `build --workspace --all-targets`, `clippy -D warnings`, `cargo test --workspace` (les catalogues i18n sont lus par `kesh-i18n` et `textes_coherents` : le gate Rust est requis, même sans code serveur) ; **E2E complète** au dernier commit de code, montage de `docs/testing.md` § *Prérequis Playwright local* (`KESH_COOKIE_SECURE=false`, `KESH_TEST_MODE=true`, `LANG=fr_CH.UTF-8`) ; « vert » au sens de `docs/testing.md` § *Les échecs attendus* ; base remise à zéro avant le gate complet. Via `scripts/mem-guard.sh` et le verrou `flock` des gates lourds.
-- [ ] **T8 — Revue** : la boucle de § *Review Iteration Rule*, prompts versionnés à côté de la fiche, **le manuel nommé parmi les axes** (PDF aplati), axes exercés et non exercés déclarés ; **la lentille de la passe ciblée sur le commit de remédiation**.
+- [x] **T0 — Recontrôles** : `git pull --ff-only` ; relire au code les lignes citées (le fichier peut avoir bougé) ; relancer le relevé de l'inventaire (`git grep -n "<AccountAutocomplete" -- frontend` : dix balises, huit fichiers de production) et celui des chemins `Number(` ; lire `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`, `ATTENDU`) avant d'écrire un `i18nMsg` ; contrôler le recoupement avec la 91-2 (§ *Recoupement*).
+- [x] **T1 — Tests rouges** (AC1 à AC7 ; relever et adapter les tests existants nommés en AC5 et § *Tests*) : Vitest du composant et des cinq lieux, garde d'inventaire, E2E (adversaire rouge sur `main`) ; constatés rouges un à un.
+- [x] **T2 — `AccountAutocomplete`** (D1, D2) : `readonly`, `handleInput` sans branche d'identifiant, `displayLabel`, `showClear`, motif et région de statut, bouton « Réessayer », retour du focus, effet de D2 ; mettre à jour les commentaires périmés (l. 178-184 `displayLabel`, l. 336 le « mode dégradé (14-3b) », l. 464-466 `handleBlur`, `products/+page.svelte:143-151`).
+- [x] **T2-ter — Refus d'enregistrement** (D1-bis) : les points du tableau de D1-bis (sept éditions, quatre écrans : trois écrans à deux points, bouton et fonction d'envoi ; l'écriture à un seul, `canSubmit`, dont le bouton dérive) et les deux `accountsLoaded`, sans rien changer aux `confirmDuplicate` ; commentaires périmés `InvoiceForm.svelte:241-242` et `products-page.test.ts:116-119`.
+- [x] **T2-bis — « Réessayer » chez les parents** (D3, D3-bis : prop `onRetryAccounts` obligatoire) : `JournalEntryForm` (relais vers ses champs et `VatPurchaseAssistant`), `VatPurchaseAssistant`, `ConversionAssistant` ; les cinq lieux de chargement (`InvoiceForm`, `journal-entries/+page`, `[id]/+page`, `conversion/+page`, `products/+page`), chacun avec une fonction qui ne relit que les comptes.
+- [x] **T3 — i18n** (§ *Textes*) : quatre locales, replis, `sitesTotal` recompté, `lint-i18n-ownership`.
+- [x] **T4 — Mutations M1 à M14** (§ *Mutations*, M12a/b et M13a/b comprises), résultats au Dev Agent Record.
+- [x] **T5 — Manuel** (§ *Manuel*) : `ecritures-comptables.tex`, les trois renvois (catalogue, facturation, conversion) ; `make fr` pour vérifier la compilation, **sans commiter le PDF**.
+- [x] **T6 — Recette visuelle** (§ précédent) : captures hors du dépôt, jointes au Dev Agent Record.
+- [~] **T7 — Gates** *(cochée à moitié : le frontend et les contrôles Rust des catalogues ont tourné ; le gate complet, l'E2E complet et la base remise à zéro se jouent sur idefix, § Dev Agent Record)* : (CLAUDE.md § *Test Locally First*) : frontend — `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; **backend** — `cargo fmt --all -- --check`, `build --workspace --all-targets`, `clippy -D warnings`, `cargo test --workspace` (les catalogues i18n sont lus par `kesh-i18n` et `textes_coherents` : le gate Rust est requis, même sans code serveur) ; **E2E complète** au dernier commit de code, montage de `docs/testing.md` § *Prérequis Playwright local* (`KESH_COOKIE_SECURE=false`, `KESH_TEST_MODE=true`, `LANG=fr_CH.UTF-8`) ; « vert » au sens de `docs/testing.md` § *Les échecs attendus* ; base remise à zéro avant le gate complet. Via `scripts/mem-guard.sh` et le verrou `flock` des gates lourds.
+- [ ] **T8 — Revue** *(à l'orchestrateur)* : la boucle de § *Review Iteration Rule*, prompts versionnés à côté de la fiche, **le manuel nommé parmi les axes** (PDF aplati), axes exercés et non exercés déclarés ; **la lentille de la passe ciblée sur le commit de remédiation**.
 
 ## Dev Notes
 
@@ -263,8 +263,57 @@ La fiche 91-2 de l'Epic 91 (`kesh-e91`, branche partie de `main` avant la 89-8) 
 
 ### Agent Model Used
 
+Sonnet 5.5 (`claude-sonnet-5-5`), 2026-12-06.
+
 ### Debug Log References
+
+Tout est sous `kesh-gate-logs/e89/89-8/` (hors dépôt) : `rouge-composant.txt` (tests du composant rouges avant le correctif), `mutations/` (une sortie par mutation, `batch.log`), `gate-*.txt` (frontend, fmt, clippy, `kesh-i18n`, `textes_coherents`, manuel), `e2e-sur-main.txt` et `e2e-cible.txt`, `recette/` (14 captures), `backend*.log`.
 
 ### Completion Notes List
 
+**Déroulé.** Étape 0 : validation P2' reportée (sept LOW corrigés, grep), fusion de la 89-7 (`156b6b8eb`, un seul conflit, `sprint-status.yaml`, résolu en gardant les deux). Développement : composant, relais, cinq lieux de chargement, refus d'enregistrer, i18n, manuel, tests, E2E.
+
+**Tests rouges d'abord (le composant seulement).** Les tests du composant (`AccountAutocomplete.test.ts`, 8 cas neufs plus le test réécrit de la 35-7 qui encodait le défaut) ont été écrits et joués **avant** le correctif : `Tests  9 failed | 65 passed (74)` (`rouge-composant.txt`) ; après correctif, 74 verts. **Écart au « rouges d'abord »** : les tests chez les parents (cinq lieux, relais, refus d'enregistrer) ont été écrits **après** le code ; leur rougeur est établie par les mutations M5 à M14 (chacune les fait rougir) et, pour l'E2E, par le rejeu sur le code de `main` (ci-dessous). Aux tests existants d'envoi (`InvoiceForm.test.ts`, `products-page.test.ts`), seul `InvoiceForm.test.ts:196-202` (« AC7 », règle de la 16-1b) a dû s'inverser (la suite entière jouée après le correctif n'a rendu que ce rouge) ; il est remplacé par deux tests.
+
+**Mutations** (copie, mutation, `touch`, test, restauration par l'écriture du fichier d'origine, `touch` ; `git status` propre après chaque lot) :
+
+| Mutation | Rougit |
+|---|---|
+| M1 (saisie libre rétablie) | 3 tests du composant (`AccountAutocomplete.test.ts`) |
+| M2 (`readonly` retiré) | 2 tests du composant |
+| M3 (× laissé en mode dégradé) | AC2 |
+| M4a (motif retiré) / M4b (« conservé » sans `value !== null`) | AC3 (+ AC7a pour M4a) |
+| M5a (Réessayer sans effet) / M5b (appelé deux fois) | AC4a |
+| M5c (`onRetry` retiré d'une balise du `VatPurchaseAssistant`) | la garde d'inventaire |
+| M5 relais (`onRetryAccounts` retiré de `<VatPurchaseAssistant` dans `JournalEntryForm`) | `npm run check` : 1 erreur (`mutations/M5-relais-check.txt`) |
+| M6 (`retryAccounts` relit tout) | le test de la page liste (`fetchJournalEntries` rappelé) |
+| M7 (brouillon survit) | AC6 |
+| M8 (focus non rendu) | AC4a (focus) |
+| M9 (bouton `tabindex="-1"`) | AC7a |
+| M10 (`canSubmit` sans le refus) | `JournalEntryForm.degrade.test.ts` |
+| M11 (bouton de la conversion sans le refus) | `ConversionAssistant.test.ts` |
+| M12a (bouton de la facture) / M12b (`onSubmit`) | les 2 tests de la facture, chacun |
+| M13a / M13b (article) | les 2 tests de l'article, chacun |
+| M14 (`accountsLoaded = true` posé au `catch`) facture / article | 1 test chacun |
+
+**Mutations non jouées ou limitées, déclarées.** (1) M9 : seule la variante « hors tabulation » a été jouée ; la variante « bouton dans la région de statut » ne l'a pas été (l'assertion « le statut ne contient pas le bouton » existe, sans mutant). (2) M12a/M12b et M13a/M13b : les deux mutants d'un écran font rougir **les deux** tests de l'écran, parce que chaque test réunit les assertions du bouton et de l'envoi ; la séparation « bouton seul / fonction seule » de la fiche n'est donc pas prouvée par un mutant qui ne rougirait qu'une assertion. (3) **M1 + M2 en E2E** : non rejouée telle quelle ; remplacée par un adversaire plus fort, le code de `main` entier (ci-dessous). (4) La garde défensive de `ConversionAssistant.submit()` n'a pas de mutation (fiche).
+
+**E2E sur le code de `main`** (adversaire de la fiche) : les 9 fichiers de production touchés remis à ceux de `origin/main` (la page des articles à ceux de la 89-7), frontend reconstruit, la spec neuve rejouée : **3 échecs sur 3** (`e2e-sur-main.txt`). Restauration par copie, `touch`, reconstruction ; `git status` propre.
+
+**Écarts à la fiche.** (a) **axe-core** : la mesure bornée au champ, au motif et au bouton rend une violation `aria-allowed-attr` (critique) **préexistante**, étrangère à la story : `aria-expanded` posé sur un `<input type="text">` sans rôle `combobox`, dans tous les états du champ. La règle est désactivée dans la spec, avec son commentaire ; la corriger changerait le rôle de tous les champs de compte (des centaines de tests les visent par `textbox`). **À tracer en issue par l'orchestrateur** (« AccountAutocomplete : `aria-expanded` sans rôle `combobox` », vérifier d'abord qu'aucune issue ne la couvre). (b) **Toast de l'article** : il ne part qu'au **premier** échec (`premierEchec = !accountsLoadError`), non « `!accountsLoaded` » comme la fiche D3 le disait : avec `!accountsLoaded`, chaque « Réessayer » qui échoue aurait rejoué le toast. (c) **Scénario 3 de l'E2E** : sans l'assertion de lecture seule du début, pour que l'adversaire soit bien le « 3200 » accepté sur `main`, non le seul attribut. (d) **Placeholder de la facture** : « Liste des comptes indisponible » est tronqué dans la colonne étroite des lignes de facture (capture 13) ; le motif sous le champ est complet. Cosmétique, laissé. (e) Le garde `e2e-selecteurs-traduits` a refusé `getByRole('button', { name: 'Valider' })` : remplacé par `getByTestId('journal-entry-submit')`.
+
+**Manuel.** `ecritures-comptables.tex` (règle complète, `\label{sec:champ-compte-indisponible}` posé à la sous-section « Saisie d'une écriture en partie double »), renvois dans `carnet-d-adresses.tex` (puce *Compte de produit*), `facturation.tex` (consigne du compte, avec le placeholder remplacé et le × qui disparaît) et `comptabilite-multi-devises.tex` (conversion). `make fr` compile, **PDF non commités** (restaurés par `git checkout`) ; `pdftotext` aplati : la règle et trois renvois « voir §7.1, chapitre Écritures comptables » présents, aucun « ?? ». Bords relus au code, lignes citées : le bouton n'existe que si le parent relaie `onRetry` — `InvoiceForm.svelte:1294`, `products/+page.svelte:858`, `JournalEntryForm.svelte:1055`, `VatPurchaseAssistant.svelte:287,363`, `ConversionAssistant.svelte:443,515` ; refus d'enregistrer — `JournalEntryForm.svelte:654` (`canSubmit`, porte le bouton, Ctrl+S, `handleSubmit`, `fetchMissingMonth`), `ConversionAssistant.svelte:695` (bouton), `InvoiceForm.svelte:792` et `:1427`, `products/+page.svelte:440` et `:891` ; les rapprochements n'ont pas de mode dégradé (`SANS_LOAD_ERROR` de la garde). Le libellé du bouton d'une écriture, en création comme en modification, est « Valider » (`JournalEntryForm.svelte:1522`).
+
+**i18n.** Quatre locales (4 clés neuves ou réécrites par locale), replis Svelte, trois entrées à `KNOWN_VIOLATIONS`, `sitesTotal` **4236 → 4239** relevé par la garde (+3, les trois sites neufs du composant) après la fusion de la 89-7. Grep du symptôme sur les cibles (`messages.ftl` ×4, `AccountAutocomplete.svelte`, `products/+page.svelte`, manuel fr) : 0 ligne ; sur tout le dépôt le motif « Kennung » rend du bruit sans rapport (prévu à L-6).
+
+**Contrôles joués** (au dernier commit de code) : `npm run check` 0 erreur (30 avertissements préexistants) ; `npm run lint-i18n-ownership` PASS ; `npm run test:unit` en entier, **392 fichiers, 6981 tests** ; un échec (garde KF-043 sur la spec neuve), corrigé, rejoué seul (3 verts), puis la suite finale relancée (voir Change Log) ; `npm run build` ok ; `cargo fmt --all -- --check` ok ; `cargo clippy --workspace --all-targets -- -D warnings` ok ; `cargo test -p kesh-i18n` 43 verts ; `cargo test -p kesh-api --test textes_coherents` 44 verts ; E2E ciblé sur `kesh_e2e_89_8`, port 3989 (spec de la story, `journal-entries`, `journal-entry-unknown-outcome`, `products`, `product-revenue-account`, `products-vat-disabled`, `invoices`, `invoice-revenue-account`, `invoice-create-unknown-outcome`, `invoice-edit-guard`, `invoice-comment-lines`, `invoice-line-reorder`, `invoice-minimum-amount`) : résultat au Change Log. **Non joués** : le gate complet (`cargo test --workspace`, `cargo build --workspace --all-targets`), l'E2E complet, la remise à zéro de la base de gate : à l'orchestrateur, sur idefix.
+
+**Recette visuelle** (thème clair, base `with-data`, hors dépôt) : `kesh-gate-logs/e89/89-8/recette/` — 01 écriture en échec sans compte ; 02 idem avec l'assistant TVA ouvert ; 03 focus sur « Réessayer » (Tab depuis le champ) ; 04 nouvel essai qui échoue ; 05 nouvel essai réussi, liste ouverte à la frappe ; 06 modification d'une écriture, compte conservé, bouton grisé ; 07 après le nouvel essai ; 08 article pendant le chargement (Créer grisé) ; 09 article chargé (Créer actif) ; 10 article en échec (avis, motif, bouton grisé) ; 11 nouvel essai qui échoue ; 12 nouvel essai réussi ; 13 facture de trois lignes en échec ; 14 après le nouvel essai. Vues avec l'outil de lecture d'images (02, 03, 05, 06, 08, 10, 13).
+
+**Notes de version** : inchangées (texte de la fiche).
+
 ### File List
+
+Production : `frontend/src/lib/features/journal-entries/AccountAutocomplete.svelte`, `JournalEntryForm.svelte`, `VatPurchaseAssistant.svelte`, `ConversionAssistant.svelte` ; `frontend/src/lib/components/invoices/InvoiceForm.svelte` ; `frontend/src/routes/(app)/products/+page.svelte` ; `frontend/src/routes/(app)/journal-entries/+page.svelte`, `[id]/+page.svelte`, `conversion/+page.svelte` ; `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl` ; `frontend/scripts/lint-i18n-ownership.js` ; `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`, `carnet-d-adresses.tex`, `facturation.tex`, `comptabilite-multi-devises.tex`.
+Tests : `AccountAutocomplete.test.ts` ; `JournalEntryForm.degrade.test.ts` (neuf) ; `ConversionAssistant.test.ts` ; `InvoiceForm.test.ts` ; `products-page.test.ts` ; `journal-entries-list-page.test.ts` ; `[id]/journal-entry-page.test.ts` ; `conversion/conversion-page.test.ts` (neuf) ; `frontend/src/lib/features/accounts/account-autocomplete-retry-inventory.test.ts` (neuf) ; `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`) ; relais factice `onRetryAccounts` dans huit fichiers `JournalEntryForm.*.test.ts`, dans `VatPurchaseAssistant.fx.test.ts` et dans `ConversionAssistant.test.ts` ; `frontend/tests/e2e/account-field-load-failure.spec.ts` (neuf).
+Fiche et suivi : cette fiche, `sprint-status.yaml`.
