@@ -759,6 +759,21 @@ figcaption {
 	margin-bottom: 0;
 }
 
+.note-warn {
+	background: #fffbeb;
+	border-color: #fcd34d;
+	border-left: 4px solid #d97706;
+}
+
+.note-warn ul {
+	margin: 8px 0 0;
+	padding-left: 1.2em;
+}
+
+.note-warn li:last-child {
+	margin-bottom: 0;
+}
+
 /* Étapes d'installation. */
 .steps {
 	list-style: none;

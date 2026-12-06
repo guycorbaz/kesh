@@ -44,10 +44,10 @@
 				<div>
 					<span class="eyebrow">Libre et gratuit · licence EUPL 1.2</span>
 					<h1>Votre comptabilité suisse, <span class="hl">chez vous</span>.</h1>
-					<p class="lead">Kesh tient vos livres en partie double, émet vos factures avec QR-facture et suit votre banque. Il s'installe sur votre propre serveur : vos livres restent chez vous.</p>
+					<p class="lead">Kesh tient vos livres en partie double, émet vos factures avec QR-facture et suit votre banque. Il s'installe sur votre propre serveur, qui garde vos livres.</p>
 					<div class="actions">
 						<a class="btn btn-primary btn-stack" href="installer.html"><span>Installer Kesh</span><small>en moins de 10 minutes</small></a>
-						<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Télécharger la brochure</a>
+						<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>La brochure, sur la page de la version</a>
 					</div>
 					<p class="hero-note">Pour indépendants, petites entreprises, associations et particuliers. Interface en français, en allemand, en italien et en anglais.</p>
 				</div>
@@ -83,7 +83,7 @@
 					<h3>Facturer</h3>
 					<ul class="ticks">
 						<li>Factures en PDF, avec la QR-facture selon la norme SIX 2.2.</li>
-						<li>Envoi par e-mail depuis Kesh, dans la langue du client.</li>
+						<li>Envoi par e-mail depuis Kesh, dans la langue du client, une fois votre serveur d'envoi (SMTP) renseigné.</li>
 						<li>Suivi des échéances et rappels.</li>
 						<li>Une facture validée s'annule par un avoir, qui passe son écriture.</li>
 					</ul>
@@ -123,7 +123,7 @@
 						<li>Un tableau de bord : revenus, dépenses, principaux postes de charges.</li>
 						<li>Bilan, compte de résultat, balance, journaux et grand livre, en PDF ou en CSV.</li>
 						<li>La balance âgée : ce que vos clients doivent encore, par ancienneté.</li>
-						<li>La clôture verrouille l'exercice et reporte les soldes du bilan.</li>
+						<li>La clôture verrouille l'exercice ; les soldes du bilan passent seuls à l'exercice suivant.</li>
 					</ul>
 				</article>
 				<article class="card">
@@ -133,7 +133,7 @@
 						<li>Kesh s'installe sur votre serveur et y enregistre vos livres.</li>
 						<li>Une sauvegarde complète par jour, par défaut, dans un seul fichier.</li>
 						<li>Une API, avec des clés en lecture seule ou en lecture et écriture.</li>
-						<li>Un agent IA peut lire vos livres, sans rien y écrire.</li>
+						<li>Un agent IA peut lire vos livres, sans rien y écrire. La fonction est désactivée par défaut et seul un administrateur l'active ; ce que l'agent lit part, le plus souvent, chez le fournisseur du modèle choisi.</li>
 					</ul>
 				</article>
 			</div>
@@ -180,7 +180,7 @@
 					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div><h3>Indépendants</h3><p>La partie double avec un plan pour indépendants, des factures QR, le suivi des paiements et des rappels, des rapports de fin d'année pour votre fiduciaire.</p></article>
 					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18"/><path d="M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg></div><h3>Petites entreprises</h3><p>Le plan PME, la facturation et ses échéances, l'import bancaire, le bilan et le compte de résultat ; plusieurs utilisateurs, avec trois rôles.</p></article>
 					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c.8-3.4 3.2-5 6-5s5.2 1.6 6 5M15 15.2c2.6-.4 4.9.9 6 4.3"/></svg></div><h3>Associations</h3><p>Un plan comptable adapté aux associations, et des comptes analytiques pour suivre chaque activité.</p></article>
-					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/></svg></div><h3>Particuliers</h3><p>Des comptes analytiques pour suivre un immeuble ou un véhicule, vos relevés bancaires importés, et tout reste chez vous.</p></article>
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/></svg></div><h3>Particuliers</h3><p>Des comptes analytiques pour suivre un immeuble ou un véhicule, vos relevés bancaires importés, le tout sur votre serveur.</p></article>
 				</div>
 				<div class="readiness">
 					<h3>Pour qui Kesh est-il prêt aujourd'hui ?</h3>
@@ -194,7 +194,7 @@
 				<div class="cta-band">
 					<div>
 						<h2>Installé en moins de 10 minutes</h2>
-						<p>Sur une machine où Docker est installé, cinq étapes suffisent. Vous gardez ensuite la main sur les mises à jour : c'est vous qui choisissez la version.</p>
+						<p>Sur un serveur Linux où Docker est installé, cinq étapes suffisent ; un NAS Synology suit la procédure du manuel d'administration. Vous gardez ensuite la main sur les mises à jour : c'est vous qui choisissez la version.</p>
 						<div class="actions">
 							<a class="btn btn-primary" href="installer.html">Voir la procédure <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">Manuel d'administration</a>
@@ -221,9 +221,9 @@
 					<div>
 						<span class="kicker">Brochure</span>
 						<h2>Kesh en quelques pages</h2>
-						<p>Ce que fait Kesh, pour qui, et comment le mettre en place : la brochure tient en quelques pages, à lire ou à transmettre. Elle est jointe en PDF à chaque version publiée.</p>
+						<p>Ce que fait Kesh, pour qui, et comment le mettre en place : la brochure tient en quelques pages, à lire ou à transmettre. Elle est jointe en PDF à chaque version publiée : le bouton ouvre la page de la dernière version, où se trouvent les PDF.</p>
 						<div class="actions">
-							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Télécharger la brochure</a>
+							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>La brochure, sur la page de la version</a>
 							<a class="btn btn-secondary" href="roadmap.html">Ce qui arrive</a>
 						</div>
 					</div>
@@ -244,7 +244,7 @@
 				<ul>
 					<li><a href="index.html#features">Fonctionnalités</a></li>
 					<li><a href="installer.html">Installer Kesh</a></li>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener">Brochure (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener">Brochure (page de la version)</a></li>
 					<li><a href="roadmap.html">Feuille de route</a></li>
 				</ul>
 			</div>

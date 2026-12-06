@@ -44,10 +44,10 @@
 				<div>
 					<span class="eyebrow">Free software · EUPL 1.2 licence</span>
 					<h1>Your Swiss accounting, <span class="hl">on your own server</span>.</h1>
-					<p class="lead">Kesh keeps your books in double entry, issues your invoices with a QR-bill and follows your bank. You install it on your own server: your books stay with you.</p>
+					<p class="lead">Kesh keeps your books in double entry, issues your invoices with a QR-bill and follows your bank. You install it on your own server, which keeps your books.</p>
 					<div class="actions">
 						<a class="btn btn-primary btn-stack" href="install.html"><span>Install Kesh</span><small>in under 10 minutes</small></a>
-						<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Download the brochure</a>
+						<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Brochure (French), on the release page</a>
 					</div>
 					<p class="hero-note">For the self-employed, small businesses, associations and private individuals. Interface in French, German, Italian and English.</p>
 				</div>
@@ -83,7 +83,7 @@
 					<h3>Invoice</h3>
 					<ul class="ticks">
 						<li>PDF invoices with the Swiss QR-bill, to the SIX 2.2 standard.</li>
-						<li>Send them by e-mail from Kesh, in your customer's language.</li>
+						<li>Send them by e-mail from Kesh, in your customer's language, once your outgoing mail server (SMTP) is set up.</li>
 						<li>Track due dates and send reminders.</li>
 						<li>Cancel a validated invoice with a credit note, which books its entry.</li>
 					</ul>
@@ -123,7 +123,7 @@
 						<li>A dashboard: income, expenses, main expense items.</li>
 						<li>Balance sheet, income statement, trial balance, journals and general ledger, as PDF or CSV.</li>
 						<li>The aged balance: what your customers still owe, by age.</li>
-						<li>Closing a financial year locks it and carries the balance-sheet balances forward.</li>
+						<li>Closing a financial year locks it; the balance-sheet balances pass on to the next year by themselves.</li>
 					</ul>
 				</article>
 				<article class="card">
@@ -133,7 +133,7 @@
 						<li>Kesh runs on your server and stores your books there.</li>
 						<li>A full backup every day by default, in a single file.</li>
 						<li>An API, with read-only or read-write keys.</li>
-						<li>An AI agent can read your books, without writing anything.</li>
+						<li>An AI agent can read your books, without writing anything. The feature is off by default and only an administrator can switch it on; what the agent reads usually goes to the provider of the chosen model.</li>
 					</ul>
 				</article>
 			</div>
@@ -180,7 +180,7 @@
 					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div><h3>Self-employed</h3><p>Double entry with a chart for the self-employed, QR-bill invoices, payment tracking and reminders, year-end reports for your fiduciary.</p></article>
 					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18"/><path d="M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg></div><h3>Small businesses</h3><p>The SME chart, invoicing and due dates, bank import, balance sheet and income statement; several users, with three roles.</p></article>
 					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c.8-3.4 3.2-5 6-5s5.2 1.6 6 5M15 15.2c2.6-.4 4.9.9 6 4.3"/></svg></div><h3>Associations</h3><p>A chart of accounts adapted to associations, and analytical accounts to follow each activity.</p></article>
-					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/></svg></div><h3>Private individuals</h3><p>Analytical accounts to follow a building or a vehicle, your bank statements imported, and everything stays with you.</p></article>
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/></svg></div><h3>Private individuals</h3><p>Analytical accounts to follow a building or a vehicle, your bank statements imported, all on your own server.</p></article>
 				</div>
 				<div class="readiness">
 					<h3>Who is Kesh ready for today?</h3>
@@ -194,7 +194,7 @@
 				<div class="cta-band">
 					<div>
 						<h2>Installed in under 10 minutes</h2>
-						<p>On a machine where Docker is installed, five steps are enough. You then stay in control of updates: you choose the version.</p>
+						<p>On a Linux server where Docker is installed, five steps are enough; a Synology NAS follows the procedure in the administration manual. You then stay in control of updates: you choose the version.</p>
 						<div class="actions">
 							<a class="btn btn-primary" href="install.html">See the steps <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">Administration manual (French)</a>
@@ -221,9 +221,9 @@
 					<div>
 						<span class="kicker">Brochure</span>
 						<h2>Kesh in a few pages</h2>
-						<p>What Kesh does, who it is for, and how to set it up: the brochure fits in a few pages, to read or to pass on. It is attached as a PDF to every published release; the English edition joins the French one from the next release.</p>
+						<p>What Kesh does, who it is for, and how to set it up: the brochure fits in a few pages, to read or to pass on. It is attached as a PDF to every published release, in French: the button opens the page of the latest release, where the PDFs are.</p>
 						<div class="actions">
-							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Download the brochure</a>
+							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Brochure (French), on the release page</a>
 							<a class="btn btn-secondary" href="roadmap.html">What's coming</a>
 						</div>
 					</div>
@@ -244,7 +244,7 @@
 				<ul>
 					<li><a href="index.html#features">Features</a></li>
 					<li><a href="install.html">Install Kesh</a></li>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener">Brochure (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener">Brochure (French, release page)</a></li>
 					<li><a href="roadmap.html">Roadmap</a></li>
 				</ul>
 			</div>

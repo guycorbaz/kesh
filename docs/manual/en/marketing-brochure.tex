@@ -49,7 +49,7 @@
             \textbf{\color{keshPrimary}\fontsize{60pt}{72pt}\selectfont\sffamily Kesh}
         \end{tcolorbox}
 
-        \vspace{2.5cm}
+        \vspace{1.5cm}
 
         % Main tagline
         {\sffamily\fontsize{40pt}{48pt}\selectfont\bfseries\color{white} Your Swiss\par
@@ -58,11 +58,17 @@
         \vspace{0.3cm}
         and open source.\par}
 
-        \vspace{2cm}
+        \vspace{1.2cm}
 
         {\sffamily\Large\color{white}%
         For SMEs, the self-employed and associations\par
         who want simplicity and freedom.\par}
+
+        \vspace{0.5cm}
+
+        {\sffamily\normalsize\color{white}%
+        Swiss VAT is not yet complete in Kesh: a VAT-registered\par
+        business cannot yet keep its books in it.\par}
 
         \vfill
 
@@ -99,7 +105,7 @@ Are you \textbf{self-employed}, running a \textbf{Swiss SME}, or the treasurer o
     \item[\faCheckCircle] QR-bill 2.2 compatible
     \item[\faCheckCircle] Able to import ISO 20022 CAMT.053
     \item[\faCheckCircle] Multilingual (FR, DE, IT, EN)
-    \item[\faCheckCircle] Sovereign (your data stays with you)
+    \item[\faCheckCircle] Sovereign (your data is hosted on your own server)
     \item[\faCheckCircle] Open source and auditable
     \item[\faCheckCircle] Free of recurring per-user fees
     \item[\faCheckCircle] Self-hostable with Docker
@@ -233,11 +239,15 @@ Do you run a Swiss SME? Kesh supports you with:
     \item Multiple users with role-based access: Administrator (all operations), Accountant (entry and consultation), Read-only (consultation only).
 \end{itemize}
 
+\noindent\textbf{VAT.} Swiss VAT is not yet complete in Kesh: a VAT-registered business
+cannot yet keep its books in it. Kesh is suitable today for SMEs that are not registered
+for VAT.
+
 \medskip
 \noindent\textbf{What Kesh does not do, and is handled elsewhere.} \textbf{Payroll}
 --- AHV/AVS, unemployment insurance, occupational pension and accident insurance
-statements, salary certificates, withholding tax --- belongs in a dedicated application;
-Kesh receives the summary entry. And the \textbf{statutory presentation of the annual
+statements, salary certificates, withholding tax --- belongs in a dedicated application.
+And the \textbf{statutory presentation of the annual
 accounts} --- the layouts of art.~959a and 959b CO, the notes of art.~959c CO --- is to be
 produced with your fiduciary: Kesh provides the figures, not the standardised presentation.
 
