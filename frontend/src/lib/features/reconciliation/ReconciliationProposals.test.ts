@@ -1951,7 +1951,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		if (geste === 'escape') {
 			await fireEvent.keyDown(dialogue, { key: 'Escape' });
 		} else {
-			await fireEvent.click(within(dialogue).getByRole('button', { name: 'Close' }));
+			await fireEvent.click(within(dialogue).getByRole('button', { name: 'Fermer' }));
 		}
 		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
 		expect(mockApi.rejectProposals).not.toHaveBeenCalled();

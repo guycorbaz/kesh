@@ -188,6 +188,8 @@
 					{i18nMsg('reconciliation-manual-counterparty-label', 'Compte de contrepartie')}
 				</label>
 				<AccountAutocomplete
+					id="manual-match-counterparty"
+					ariaLabel={i18nMsg('reconciliation-manual-counterparty-label', 'Compte de contrepartie')}
 					accounts={filteredAccounts}
 					value={counterpartyId}
 					onSelect={(id) => (counterpartyId = id)}

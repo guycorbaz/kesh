@@ -19,7 +19,7 @@
 //! | G9 | #569, #547 | les replis Rust égalent la valeur fr-CH de leur clé |
 //! | G12 | #569 | le manuel et le guide d'API disent l'ordre de réouverture |
 //! | G18 | #127 | une installation porte une société (Story 15-14b) |
-//! | G18-ter | #127 | les textes d'écran « toutes les sociétés » (sauvegarde d'installation) sont une liste fermée assumée |
+//! | G18-ter | #127 | aucun texte d'écran ne promet « toutes les sociétés » (sauvegarde d'installation comprise) hors une liste fermée assumée |
 //! | G18-bis | #127 | le manuel utilisateur dit comment on entre : compte créé par l'administrateur, connexion par identifiant |
 //! | G19 | release 0.13.0 | toute URL `raw.githubusercontent.com` du dépôt (manuels, README, site) pointe sur le tag `v<\keshVersion>`, jamais sur `main` |
 //! | G20 | #616, #617, #619 | ni case « Compte de banque » au plan comptable, ni CAMT.053 présenté comme universel ; l'écran d'import dit « CAMT.053 ou CSV » dans les quatre langues |
@@ -1582,16 +1582,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/user-manual.tex",
         "Un sélecteur multi-dossiers est envisagé pour une version ultérieure",
     ),
-    // Dit l'absence.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "ne propose pas encore de créer ni de basculer entre plusieurs sociétés",
-    ),
-    // Intention de feuille de route, au même titre que la ligne qui précède.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "Un sélecteur permettant de basculer entre dossiers depuis un même compte est prévu pour une version ultérieure",
-    ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
     // Nom de table : la clé étrangère recréée par le remède de moteur (Story
@@ -1620,16 +1610,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
     (
         "docs/manual/fr/admin-manual.tex",
         "aucun écran ne rattache un compte à une autre société",
-    ),
-    // Le modèle de données.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "Le modèle de données est multi-société",
-    ),
-    // L'absence, et l'intention de feuille de route.
-    (
-        "docs/manual/fr/marketing-brochure.tex",
-        "(La bascule entre sociétés depuis l'interface reste à venir.)",
     ),
     // Story 32-6c (§ « Diagnostiquer le filtre d'adresse du serveur MCP ») :
     // ce que le journal écrit pour une installation qui porte plus d'une
@@ -1680,10 +1660,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// puis + 1 le 2026-11-16, Story 37-1 : le chemin de la route du réglage multi-devises,
 /// au manuel utilisateur ; + 2 le 2026-12-02, Story 76-4 : le nom de table
 /// `companies` de la commande du repli du test de restauration, au manuel
-/// d'administration).
+/// d'administration ; − 6 le 2026-12-05, Story 77-32a : la brochure ne parle plus
+/// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
+/// soit 25 − 6 = 19).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 25;
+const MULTI_SOCIETE_TOTAL: usize = 19;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -1797,25 +1779,20 @@ fn le_manuel_utilisateur_dit_comment_on_entre() {
 }
 
 /// Les textes d'écran et commentaires du catalogue fr-CH et du panneau de
-/// sauvegarde que le motif [`MULTI_SOCIETE`] attrape, **assumés** (revue de code P2,
-/// A2-5 = E2-5 ; C-15-14-70) : la sauvegarde d'une installation contient
-/// « toutes les sociétés » de l'installation — vrai, il y en a une —, et la
-/// réécrire toucherait le code de production (quatre catalogues et un repli)
-/// pour une nuance. Les locales de-CH (« alle Firmen »), it-CH (« tutte le
-/// società ») et en-CH (« all companies ») portent la même clé traduite ; elles
-/// ne sont pas lues ici (motif français), et suivent la valeur fr-CH par la garde
-/// G9 de la 15-14a pour le repli.
+/// sauvegarde que le motif [`MULTI_SOCIETE`] attrape, **assumés**. La sauvegarde
+/// d'une installation ne dit plus « toutes les sociétés » : une instance ne tient
+/// qu'une société (décision du Project Lead du 2026-12-03, appliquée par la
+/// Story 94-1, #1858), le texte de `admin-backup-page-description` et son repli
+/// disent « la société ». Il ne reste ici que le nom de colonne du catalogue et
+/// l'option non rendue de la correction de l'AFC ; l'entrée du panneau de sauvegarde
+/// garde ce fichier **dans la liste scannée** : une promesse « toutes les sociétés »
+/// qui y reviendrait rougirait. Les locales de-CH, it-CH et en-CH ne sont pas lues
+/// (motif français) : leurs textes sont couverts par un contrôle de la Story 94-1.
 const ECRANS_ASSUMES: &[(&str, &str)] = &[
     // Nom de colonne, dans un commentaire du catalogue.
     (
         "crates/kesh-i18n/locales/fr-CH/messages.ftl",
         "locale = companies.accounting_language",
-    ),
-    // admin-backup-page-description : le contenu d'une sauvegarde d'installation
-    // (complétée des pièces justificatives par la Story 31-1b, AC22).
-    (
-        "crates/kesh-i18n/locales/fr-CH/messages.ftl",
-        "(toutes les sociétés, les utilisateurs, les données système et les pièces justificatives :",
     ),
     // exchange-rates-correction-scope-managed (Story 37-2, AC-6, U3, A23) : l'option
     // « toutes les sociétés sous votre gestion » du dialogue du ↑ d'une correction de
@@ -1827,15 +1804,11 @@ const ECRANS_ASSUMES: &[(&str, &str)] = &[
         "crates/kesh-i18n/locales/fr-CH/messages.ftl",
         "Corriger pour toutes les sociétés sous votre gestion (exercices ouverts seulement)",
     ),
-    // Commentaire de tête du composant : même contenu.
+    // Commentaire de tête du composant, réécrit par la Story 94-1 : le fragment neutre
+    // tient `AdminBackupPanel.svelte` dans la liste scannée sans rien assumer.
     (
         "frontend/src/lib/features/admin-backup/AdminBackupPanel.svelte",
-        "(toutes sociétés + utilisateurs + système)",
-    ),
-    // Repli de admin-backup-page-description (égal à la valeur fr-CH).
-    (
-        "frontend/src/lib/features/admin-backup/AdminBackupPanel.svelte",
-        "(toutes les sociétés, les utilisateurs, les données système et les pièces justificatives :",
+        "c'est l'installation COMPLÈTE",
     ),
 ];
 
@@ -1887,6 +1860,40 @@ fn les_ecrans_multi_societe_sont_assumes() {
         erreurs.len(),
         erreurs.join("\n  - ")
     );
+}
+
+/// **G18-ter, sonde** (Story 94-1, #1858) — le panneau de sauvegarde reste dans la liste
+/// scannée par [`les_ecrans_multi_societe_sont_assumes`] : sans entrée, il en sortirait et une
+/// promesse « toutes les sociétés » y reviendrait sans rougir.
+#[test]
+fn le_panneau_de_sauvegarde_reste_scanne_par_g18_ter() {
+    assert!(
+        ECRANS_ASSUMES
+            .iter()
+            .any(|(f, _)| f.ends_with("admin-backup/AdminBackupPanel.svelte")),
+        "AdminBackupPanel.svelte n'est plus dans ECRANS_ASSUMES : il sortirait de la garde G18-ter"
+    );
+}
+
+/// **#1858** (Story 94-1) — le texte de la sauvegarde complète ne parle plus de plusieurs
+/// sociétés, aux quatre locales (G18-ter ne lit que le français) : une instance ne tient qu'une
+/// société (décision du Project Lead du 2026-12-03).
+#[test]
+fn la_sauvegarde_complete_ne_parle_plus_de_plusieurs_societes() {
+    let motif =
+        Regex::new(r"(?i)toutes les sociétés|alle Firmen|tutte le società|all companies").unwrap();
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let chemin = format!("crates/kesh-i18n/locales/{locale}/messages.ftl");
+        let texte = lire(&chemin);
+        let ligne = texte
+            .lines()
+            .find(|l| l.starts_with("admin-backup-page-description = "))
+            .unwrap_or_else(|| panic!("{locale} : admin-backup-page-description absente"));
+        assert!(
+            !motif.is_match(ligne),
+            "{locale} : la sauvegarde complète parle encore de plusieurs sociétés : {ligne}"
+        );
+    }
 }
 
 /// Version publiée que portent les manuels : argument de `\providecommand{\keshVersion}`
@@ -2886,7 +2893,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 14] = [
+const G25_EXCEPTIONS: [ExceptionG25; 13] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -2963,13 +2970,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 14] = [
         lignes: 1,
         ligne_entiere: false,
         motif: "dépôt de Claude Code, `.mcp.json` (:3616)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/marketing-brochure.tex",
-        extrait: "documentation projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "documentation du projet Kesh (:498)",
     },
     ExceptionG25 {
         fichier: "README.md",

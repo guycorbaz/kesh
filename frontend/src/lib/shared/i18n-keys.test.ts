@@ -1445,7 +1445,10 @@ const ATTENDU = {
 	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
 	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
-	sitesTotal: 4233,
+	// Story 94-1 (2026-12-05) : + 9 sites — `common-close` (2), `common-notifications` (1), statuts des transactions
+	// d'un relevé (2), champ de fichier de la restauration (2), `dunningFeeIncome` du plan comptable (1), libellé du
+	// champ de contrepartie (1) : 4233 + 9 = **4242**, relevé par la garde.
+	sitesTotal: 4242,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

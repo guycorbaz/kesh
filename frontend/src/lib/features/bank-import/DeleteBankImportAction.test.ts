@@ -163,7 +163,7 @@ describe('DeleteBankImportAction', () => {
 		await fireEvent.click(await findByTestId('bank-import-delete-submit'));
 		await waitFor(() => expect(mockApi.deleteBankImport).toHaveBeenCalled());
 		// L'envoi est en attente : la croix a disparu, Échap est ignoré.
-		expect(queryByText('Close')).toBeNull();
+		expect(queryByText('Fermer')).toBeNull();
 		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 		await new Promise((r) => setTimeout(r, 50));
 		expect(queryByTestId('bank-import-delete-dialog')).not.toBeNull();
@@ -177,7 +177,7 @@ describe('DeleteBankImportAction', () => {
 			'rapprochées entre-temps',
 		);
 		// L'envoi fini, la croix revient.
-		await waitFor(() => expect(queryByText('Close')).not.toBeNull());
+		await waitFor(() => expect(queryByText('Fermer')).not.toBeNull());
 	});
 
 	it('pendant l’envoi, « Annuler » est désactivé et ne ferme pas (mutation : `disabled` retiré — M42, E3-2)', async () => {

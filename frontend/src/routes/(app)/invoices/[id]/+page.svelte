@@ -1670,7 +1670,7 @@
 						<td colspan="5" class="py-1 text-right">
 							{i18nMsg('invoice-detail-subtotal-ht', 'Sous-total HT')}
 						</td>
-						<td class="py-1 text-right font-mono">{formatInvoiceTotal(invoice.totalAmount)}</td>
+						<td class="py-1 pr-2 text-right font-mono">{formatInvoiceTotal(invoice.totalAmount)}</td>
 					</tr>
 					{#each invoice.vatBreakdown as vb (vb.ratePercent)}
 						<tr>
@@ -1679,7 +1679,7 @@
 									rate: Number(vb.ratePercent),
 								})}
 							</td>
-							<td class="py-1 text-right font-mono">{formatInvoiceTotal(vb.vatAmount)}</td>
+							<td class="py-1 pr-2 text-right font-mono">{formatInvoiceTotal(vb.vatAmount)}</td>
 						</tr>
 					{/each}
 					{#if hasRounding}
@@ -1689,7 +1689,7 @@
 									? i18nMsg('invoice-detail-rounding-estimated', 'Arrondi (estimé)')
 									: i18nMsg('invoice-detail-rounding', 'Arrondi')}
 							</td>
-							<td class="py-1 text-right font-mono">{signedAmount(roundingCents)}</td>
+							<td class="py-1 pr-2 text-right font-mono">{signedAmount(roundingCents)}</td>
 						</tr>
 					{/if}
 					<tr>
@@ -1698,7 +1698,7 @@
 								? i18nMsg('invoice-detail-total-ttc-estimated', 'Total TTC (estimé)')
 								: i18nMsg('invoice-detail-total-ttc', 'Total TTC')}
 						</td>
-						<td class="py-3 text-right font-mono text-lg font-semibold">
+						<td class="py-3 pr-2 text-right font-mono text-lg font-semibold">
 							{formatInvoiceTotal(displayedTotal)}
 						</td>
 					</tr>
@@ -1707,7 +1707,7 @@
 						<td colspan="5" class="py-3 text-right font-semibold">
 							{i18nMsg('invoice-detail-total', 'Total')}
 						</td>
-						<td class="py-3 text-right font-mono text-lg font-semibold">
+						<td class="py-3 pr-2 text-right font-mono text-lg font-semibold">
 							{formatInvoiceTotal(invoice.totalTtc)}
 						</td>
 					</tr>
@@ -1734,7 +1734,7 @@
 								<td colspan="5" class="py-1 text-right">
 									{i18nMsg('invoice-amount-settled', 'Déjà réglé')}
 								</td>
-								<td class="py-1 text-right font-mono" data-testid="invoice-amount-settled">
+								<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-amount-settled">
 									{formatInvoiceTotal(paid.toFixed(4))}
 								</td>
 							</tr>
@@ -1744,7 +1744,7 @@
 								<td colspan="5" class="py-1 text-right">
 									{i18nMsg('invoices-amount-written-off', 'Soldé')}
 								</td>
-								<td class="py-1 text-right font-mono" data-testid="invoice-amount-written-off">
+								<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-amount-written-off">
 									{formatExactAmount(writtenOff.toFixed(4))}
 								</td>
 							</tr>
@@ -1755,7 +1755,7 @@
 							{i18nMsg('invoice-amount-due', 'Reste dû')}
 						</td>
 						<td
-							class="py-1 text-right font-mono font-semibold"
+							class="py-1 pr-2 text-right font-mono font-semibold"
 							data-testid="invoice-amount-due"
 						>
 							{formatExactAmount(invoice.amountDue ?? '0')}
@@ -1793,7 +1793,7 @@
 								</span>
 							{/if}
 						</td>
-						<td class="py-1 text-right font-mono" data-testid="invoice-reminder-fees">
+						<td class="py-1 pr-2 text-right font-mono" data-testid="invoice-reminder-fees">
 							{formatExactAmount(reminderFees.amount.toFixed(2))}
 						</td>
 					</tr>
@@ -1802,7 +1802,7 @@
 							<td colspan="5" class="py-1 text-right font-semibold">
 								{i18nMsg('invoice-total-claimed', 'Total réclamé au client')}
 							</td>
-							<td class="py-1 text-right font-mono font-semibold" data-testid="invoice-total-claimed">
+							<td class="py-1 pr-2 text-right font-mono font-semibold" data-testid="invoice-total-claimed">
 								{formatExactAmount(reminderFees.totalClaimed.toFixed(2))}
 							</td>
 						</tr>

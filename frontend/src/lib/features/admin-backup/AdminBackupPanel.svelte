@@ -7,7 +7,7 @@
   (UX) + `require_admin_role` backend (sécurité).
 
   ⚠️ Distinct de l'« Export global » per-company (Story 9-2b, /export) : ici
-  c'est l'installation COMPLÈTE (toutes sociétés + utilisateurs + système).
+  c'est l'installation COMPLÈTE (la société, les utilisateurs et le système).
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -66,7 +66,7 @@
 		<p class="text-sm text-text-muted" data-testid="admin-backup-description">
 			{i18nMsg(
 				'admin-backup-page-description',
-				"Télécharge l'intégralité de l'installation (toutes les sociétés, les utilisateurs, les données système et les pièces justificatives : documents fournisseur, PDF des factures émises) dans un fichier .keshbackup unique, pour migrer ou sauvegarder. À distinguer de l'export global d'une seule société.",
+				"Télécharge l'intégralité de l'installation (la société, les utilisateurs, les données système et les pièces justificatives : documents fournisseur, PDF des factures émises) dans un fichier .keshbackup unique, pour migrer ou sauvegarder. À distinguer de l'export global de la société.",
 			)}
 		</p>
 	</header>

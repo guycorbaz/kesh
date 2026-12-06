@@ -65,7 +65,7 @@
 		<p class="text-sm text-text-muted">
 			{i18nMsg(
 				'reminders-pause-body',
-				'Les rappels automatiques de cette facture sont suspendus jusqu’à leur reprise. Vous pouvez noter le motif (litige, arrangement).',
+				"Cette facture ne sera plus proposée dans la liste à rappeler jusqu'à la reprise des rappels. L'envoi d'un rappel par e-mail, seul ou en lot, est refusé tant que la suspension dure. Vous pouvez noter le motif (litige, arrangement).",
 			)}
 		</p>
 
