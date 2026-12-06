@@ -1561,7 +1561,7 @@ development_status:
   90-3-rappels-frais-sans-compte: done  # 2026-12-05 gate idefix 20261205-201546 vert (KF-029 seuls) + correctif KF-043 vérifié en local ; #1876 (P2) ; développée le 2026-12-05 (Opus 5.5), commits d6e5f3d15 (rouge) et fe228f374 (correctif) ; gate ciblé et frontend verts ; gate complet et E2E : run idefix 20261205-132158 ; validation terminée (P1, P2 remédiées ; P3 0/0/0/7 corrigés) ; Q1 = A et Q2 = A (Guy, 2026-12-05) ; première (seul cas bloquant de l'audit) ; avant la 91-1a ; fiche rédigée le 2026-12-05 (Opus 5.5) : refus des frais sans compte (niveaux, effacement du compte), sans migration ; Q1 (niveaux d'origine sans frais) et Q2 (avis page des rappels) à Guy
   90-4-validation-facture-immuable: moved  # vers l'Epic 95 (95-2), v0.26.0, décision de Guy du 2026-12-05
   90-5-article-taux-tva-inactif: moved  # vers l'Epic 95 (95-3), v0.26.0, décision de Guy du 2026-12-05
-  90-6-solde-dette-epic: backlog  # plafond : aucune issue nouvelle (bilan de dette seul), décision de Guy du 2026-12-05
+  90-6-solde-dette-epic: done  # 2026-12-06 close vide par l'orchestrateur (bilan de dette seul, plafond de Guy du 2026-12-05) : les LOW des 90-1 et 90-3 corrigés dans leurs stories ; restes hors périmètre déjà tracés — #1928 (90-1, passée à la 94-8), #1929 (90-1, Plus tard), #1924 (90-3, messages « Administration → Facturation ») ; aucune dette nouvelle
   epic-90-retrospective: optional
   # Epic 95 — suite des corrections de l'audit de l'interface (stories sorties de l'Epic 90 le 2026-12-05) ; v0.26.0
   epic-95: backlog  # créé le 2026-12-05 par la réduction de l'Epic 90 ; fichier et branche à ouvrir au kickoff

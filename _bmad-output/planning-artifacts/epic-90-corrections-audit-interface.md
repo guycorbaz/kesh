@@ -55,3 +55,7 @@ Ordre proposé : 90-3 d'abord (seul cas **bloquant** de l'audit : le Comptable n
 - **D1 (90-2)** : ne plus calculer d'écart contre un relevé saisi sans soldes (règle proposée par l'audit, C6), ou afficher autre chose qu'un écart rouge.
 - **D2 (90-4)** : le mot qui remplace « immuable » (proposition : « validée ; elle se modifie seulement après dévalidation, tant qu'aucun règlement ni rappel ne la retient »), à aligner sur le glossaire de l'Epic 77.
 - **D3 (90-5)** : avertir et garder le taux inactif, ou obliger à choisir ; à soumettre aussi à l'agent du contributeur.
+
+## Story de solde 90-6 — close vide (2026-12-06)
+
+Bilan de dette de l'epic, plafond « aucune issue nouvelle » (Guy, 2026-12-05). Les LOW des 90-1 et 90-3 ont été corrigés dans leurs stories (règle du 2026-11-27). Les restes hors périmètre sont déjà tracés : **#1928** (90-1 : colonne « Total » des lignes de facture au HT ; passée à la 94-8), **#1929** (90-1 : export CSV de l'Échéancier et tri affiché ; « Plus tard »), **#1924** (90-3 : messages « choisissez un compte dans Administration → Facturation » adressés à un Comptable). Aucune dette nouvelle : la 90-6 se clôt sans code, comme la solde de l'Epic 52.
