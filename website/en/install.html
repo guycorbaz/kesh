@@ -9,9 +9,6 @@
 	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/installer.html" />
 	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/install.html" />
 	<link rel="icon" type="image/svg+xml" href="../img/logo.svg" />
-	<link rel="preconnect" href="https://fonts.googleapis.com" />
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
 	<link rel="stylesheet" href="../css/style.css" />
 </head>
 <body>
@@ -82,8 +79,8 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 						<p>On first start, Kesh prepares its database: allow 10 to 30 seconds. Kesh listens on port 80; if another service already uses it, Kesh does not start: the administration manual (system requirements, changing the listening port) shows how to choose another one.</p>
 					</li>
 					<li>
-						<h3>Create the administrator</h3>
-						<p>Open <code>http://localhost</code> in your browser, from the machine itself; from another computer on the local network, open the machine's address and read the box below. Until the administrator exists, the first visitor to the <code>/setup</code> screen becomes it. That screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
+						<h3>Create the administrator, without delay</h3>
+						<p>Do it right after <code>docker compose up -d</code>: until the administrator exists, the first visitor to the <code>/setup</code> screen becomes it, even on the local network. Open <code>http://localhost</code> in your browser, from the machine itself; from another computer on the local network, open the machine's address and read the box below. That screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
 					</li>
 				</ol>
 
@@ -91,18 +88,14 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 					<p><strong>From another computer on the local network</strong></p>
 					<ul>
 						<li>Over plain HTTP, login fails while the session cookie requires HTTPS.</li>
-						<li>On a strictly trusted local network, without HTTPS: set <code>KESH_COOKIE_SECURE=false</code> in <code>.env</code>, then run <code>docker compose up -d</code> again. Never combine it with exposure to the Internet.</li>
-						<li>A server exposed to the Internet does not follow these five steps: see the next section.</li>
+						<li>On a strictly trusted local network, without HTTPS: in <code>.env</code>, on the <code>KESH_COOKIE_SECURE</code> line, replace the value <code>true</code> with <code>false</code>, then run <code>docker compose up -d</code> again. Never combine it with exposure to the Internet.</li>
+						<li>Do not expose Kesh to the Internet with these five steps alone: see the next section.</li>
 					</ul>
 				</div>
 
-				<h2>On a server exposed to the Internet</h2>
-				<p>The five steps above do not suit a machine reachable from the Internet: Kesh would be published over HTTP, on every interface.</p>
-				<ul>
-					<li>Block public access before the first start: the first visitor to <code>/setup</code> becomes the administrator.</li>
-					<li>An HTTPS reverse proxy is required.</li>
-					<li>Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">administration manual</a>.</li>
-				</ul>
+				<h2>Before any exposure to the Internet</h2>
+				<p><strong>Do not expose Kesh to the Internet before you have followed the administration manual (French), chapters <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Installation”</a> and <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Premier démarrage” (first start)</a>.</strong></p>
+				<p>The port published by <code>docker-compose.yml</code> is open on every interface, and Docker bypasses the machine's firewall: behind a reverse proxy, bind it to the machine, <code>"127.0.0.1:80:80"</code>.</p>
 
 				<h2>On a Synology NAS</h2>
 				<p>The five steps are not enough: port 80 is already taken by DSM, and the installation uses the production compose file, <code>docker-compose.prod.yml</code>, and the DSM reverse proxy. Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">administration manual</a> (French), section on Synology DSM.</p>
@@ -118,7 +111,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 				<h2>Once installed</h2>
 				<ul class="ticks">
 					<li>By default, Kesh writes a full backup every day — database and documents — and keeps the last seven. It sits on the same disk as Kesh: copy it elsewhere.</li>
-					<li>A full backup fits in a single <code>.keshbackup</code> file, which Kesh can import again.</li>
+					<li>A full backup fits in a single <code>.keshbackup</code> file, which Kesh can import again. It does not contain the <code>.env</code> file: keep a copy of that too.</li>
 					<li>You update when you decide to: you change the version number, after your backup.</li>
 					<li>Sending invoices by e-mail needs your outgoing mail server (SMTP), set in <code>.env</code>; without it, the send button stays unavailable.</li>
 				</ul>

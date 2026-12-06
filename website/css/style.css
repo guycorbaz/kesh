@@ -38,7 +38,7 @@ html {
 
 body {
 	margin: 0;
-	font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 	font-size: 17px;
 	line-height: 1.6;
 	color: var(--text);
@@ -91,7 +91,7 @@ p {
 
 code,
 pre {
-	font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 	font-size: 0.88em;
 }
 

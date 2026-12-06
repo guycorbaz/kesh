@@ -6,7 +6,7 @@ Static HTML site published to GitHub Pages from `website/` on every push to `mai
 
 - **HTML5** — no framework, no build step, no JavaScript.
 - **One stylesheet**, `css/style.css`, light theme only (the application has no dark theme).
-- **Inter** + **JetBrains Mono** via Google Fonts.
+- System font stack (no external font, no third-party request).
 
 ## Pages
 

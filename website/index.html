@@ -9,9 +9,6 @@
 	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/" />
 	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/" />
 	<link rel="icon" type="image/svg+xml" href="img/logo.svg" />
-	<link rel="preconnect" href="https://fonts.googleapis.com" />
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
 	<link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -93,7 +90,7 @@
 					<h3>Payer vos fournisseurs</h3>
 					<ul class="ticks">
 						<li>Factures reçues, avec leur compte de charge et leur TVA.</li>
-						<li>Documents reçus en PDF ou en image : Kesh lit leur QR-facture.</li>
+						<li>Documents reçus en PDF ou en image : Kesh lit leur QR-facture quand il y en a une.</li>
 						<li>Un fichier pain.001 à importer dans votre e-banking.</li>
 					</ul>
 				</article>
@@ -131,7 +128,7 @@
 					<h3>Garder la main</h3>
 					<ul class="ticks">
 						<li>Kesh s'installe sur votre serveur et y enregistre vos livres.</li>
-						<li>Une sauvegarde complète par jour, par défaut, dans un seul fichier.</li>
+						<li>Une sauvegarde complète par jour, par défaut, dans un seul fichier ; le fichier <code>.env</code> se garde à part.</li>
 						<li>Une API, avec des clés en lecture seule ou en lecture et écriture.</li>
 						<li>Un agent IA peut lire vos livres, sans rien y écrire. La fonction est désactivée par défaut et seul un administrateur l'active ; ce que l'agent lit part, le plus souvent, chez le fournisseur du modèle choisi.</li>
 					</ul>
@@ -194,7 +191,7 @@
 				<div class="cta-band">
 					<div>
 						<h2>Installé en moins de 10 minutes</h2>
-						<p>Sur une machine de votre réseau local où Docker est installé, cinq étapes suffisent ; un serveur exposé à Internet ou un NAS Synology suit la procédure du manuel d'administration. Vous gardez ensuite la main sur les mises à jour : c'est vous qui choisissez la version.</p>
+						<p>Sur une machine de votre réseau local où Docker est installé, cinq étapes suffisent ; un NAS Synology suit la procédure du manuel d'administration. N'exposez pas Kesh à Internet avant d'avoir suivi ce manuel. Vous gardez ensuite la main sur les mises à jour : c'est vous qui choisissez la version.</p>
 						<div class="actions">
 							<a class="btn btn-primary" href="installer.html">Voir la procédure <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">Manuel d'administration</a>
@@ -221,7 +218,7 @@
 					<div>
 						<span class="kicker">Brochure</span>
 						<h2>Kesh en quelques pages</h2>
-						<p>Ce que fait Kesh, pour qui, et comment le mettre en place : la brochure tient en quelques pages, à lire ou à transmettre. Elle est jointe en PDF à chaque version publiée : le bouton ouvre la page de la dernière version, où se trouvent les PDF.</p>
+						<p>Ce que fait Kesh, et pour qui : la brochure tient en quelques pages, à lire ou à transmettre. Elle est jointe en PDF à chaque version publiée : le bouton ouvre la page de la dernière version, où se trouvent les PDF.</p>
 						<div class="actions">
 							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>La brochure, sur la page de la version</a>
 							<a class="btn btn-secondary" href="roadmap.html">Ce qui arrive</a>
