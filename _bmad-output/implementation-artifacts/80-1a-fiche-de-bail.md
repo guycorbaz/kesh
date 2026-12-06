@@ -30,7 +30,7 @@ module. Le doc-comment de `frontend/src/lib/features/accounts/fx-accounts.ts` (A
 comportement** : ce n'est pas du code de production modifié, les modules restent quatre (validation B2-P2, L6).
 
 **Coupe accordée par Guy le 2026-12-05** (validation P4, M4 : second recyclage). La story s'arrête à la tête de
-**T5** : état serveur complet, gates du backend, du frontend et E2E complet verts (M3), push. L'écran (ancienne T6),
+**T5** : état serveur complet, gates du backend, du frontend et E2E complet verts (M3, à jouer sur la tête finale), push. L'écran (ancienne T6),
 ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7), la mutation M15 et la recette visuelle
 (ancienne T8) forment la **80-1b**. La 80-2a ne dépend que du serveur : elle part de la 80-1a.
 
@@ -877,21 +877,26 @@ ses tests, sa part d'i18n, le chapitre « Factures récurrentes » (ancienne T7)
   mutations (Dev Agent Record).*
 - [x] **T2** — `kesh-core` : module `leases` (AC-7).
 - [x] **T3** — migration, P5, P6, squash, sauvegarde, import, absences admises, remise à zéro (AC-1 à AC-5), commit ;
-  gate ciblé sur les binaires `kesh-db` touchés (le gate complet reste obligatoire à T5).
+  gate ciblé sur les binaires `kesh-db` touchés (le gate complet reste obligatoire à T5). *Annotation (revue P6,
+  P6-2) : `t3-cible.log` est rouge et interrompu (`180/573 tests run: 179 passed, 1 failed`, `393/573 tests were not
+  run due to test failure`, échec de `repositories::accounts::tests::create_rejects_taken_singleton_role_and_names_the_holder`) ;
+  `kesh-db` entier a été couvert ensuite par `cible-4.log`, rouge sur un inventaire (`account_columns_inventory`),
+  vert à `cible-5.log`.*
 - [x] **T4** — entités, dépôt (AC-8) avec la garde du compte du loyer reprise de l'article et son ordre de verrous,
   fonction pure `revenue_account_rejection` et son appel par `invoices.rs`, gardes de désignation d'un compte (F18 :
   `ParentDesignation::Lease`, site « baux » de `currency_use_site_in_tx`, lecture des baux par
   `check_fx_accounts_in_tx`, par `idx_leases_rent_account`, sans `OR`), doc-comments d'inventaire (L3), commit.
-- [x] **T5** — routes, `AppError::Lease`, clés d'erreur et d'audit des quatre catalogues, audit, extraction de la
+- [x] **T5a** — routes, `AppError::Lease`, clés d'erreur et d'audit des quatre catalogues, audit, extraction de la
   garde du contact, export et ses textes, `api-external.md`, **F18 aux chapitres existants, manuel d'administration
   et corrections voisines** (AC-6, AC-9 à AC-11, AC-13, AC-15), mutations du serveur (M1 à M14, M16 à M21), commit.
-  **Puis les gates de clôture** (validation P4, M3 ; CLAUDE.md § Test Locally First), **base remise à zéro au
+- [ ] **T5b** — **Les gates de clôture** (validation P4, M3 ; CLAUDE.md § Test Locally First), **base remise à zéro au
   préalable** (§ Base de gate) : gate complet du backend ; frontend (`npm run check`, `npm run
   lint-i18n-ownership`, `npm run test:unit`, `npm run build` — T5 touche les quatre catalogues et
   `routes/(app)/export/+page.svelte`) ; **E2E complet** sous `LANG=fr_CH.UTF-8`, échecs jugés fichier par fichier
   contre `docs/testing.md` § *Les échecs attendus*. Dev Agent Record ; push. La tête de T5 est la fin de la story.
-  *Annotation (revue P1, LOW-2) : le code, les mutations et le commit sont faits ; **le gate complet distant, les gates
-  du frontend et l'E2E complet restent à relever par l'orchestrateur** avant `done`.*
+  *Annotation (revue P6, P6-1) : T5a (code, mutations, commit) est faite ; **T5b, le gate complet, les gates du
+  frontend et l'E2E complet, reste à jouer sur la tête finale par l'orchestrateur** avant `done` (`gate-distant.log` :
+  code 255, aucun journal de frontend ni d'E2E).*
 - **T6 à T9 : sorties en 80-1b** (écran, chapitre, mutation M15, recette visuelle ; voir
   `80-1b-fiche-de-bail-ecran.md`). Leurs gates (ancienne T9) sont joués en T5 pour la 80-1a.
 
@@ -1215,7 +1220,7 @@ Claude Opus 5.5 (dev-story, 2026-12-05 et 2026-12-06).
 
 ### Debug Log References
 
-Journaux sous `kesh-gate-logs/e80/80-1a/` : `t3-cible.log`, `clippy-6.log`, `cible-4.log` (gate ciblé),
+Journaux sous `kesh-gate-logs/e80/80-1a/` : `t3-cible.log` (rouge, interrompu, voir T3), `clippy-6.log`, `cible-4.log` (gate ciblé),
 `cible-5.log`, `cible-6.log`, `mutation-M*.log`, `mutations-serveur.log`, `gate-distant.log`. Gate complet distant :
 run **`20261206-004147-story_80-1a-fiche-de-bail-tout`** sur idefix (journaux
 `kesh-gate-logs/idefix/20261206-004147-story_80-1a-fiche-de-bail-tout/`), lancé sur `650149169`, **n'a pas abouti** :
@@ -1228,12 +1233,13 @@ Contrôles après la remédiation de la revue P3 (`3b867d5e1`) : `cargo nextest 
 ### Completion Notes List
 
 - **Ce qui a tourné (et seulement cela)** :
-  - `cargo test -p kesh-core --lib leases` : rouge 38/40 avant le code (commit `3f3781b45`), vert 40/40 après ; **41
+  - `cargo test -p kesh-core --lib leases` : rouge 38/40 avant le code (commit `3f3781b45`), (aucun journal ne porte le 40/40 après le code : seuls les décomptes de 41 sont journalisés) ; **41
     depuis `2f2d466b3`** (le test `loyer_a_zeros_non_significatifs_accepte` s'ajoute), recomptés à la revue P2 :
     `grep -c "#\[test\]" crates/kesh-core/src/leases/tests.rs` = 41, `cargo nextest run -p kesh-core --lib leases` =
     41 passés.
-  - `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy-6.log`, avant le commit `7951a92c8`, qui
-    ne touche que des tests) ; `cargo fmt --all -- --check` vert.
+  - `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy-6.log`, antérieur à `7951a92c8` ; dernier état couvert :
+    `clippy-P3.log`, `Finished`, puis `CLIPPY_EXIT=0` dans `controles-LOW.log`) ; `cargo fmt --all -- --check` : `exit=0`
+    à `fmt-P5.log` (arbre final) ; aucun journal ne le porte à la date de la revue P2.
   - Gate ciblé nextest (kesh-db entier, kesh-core entier, 17 binaires d'intégration de kesh-api (recomptés dans `cible-4.log`) dont `leases_e2e`,
     `exports_global_e2e`, `admin_full_export_e2e`, `admin_full_import_e2e`, `audit_route_registry`,
     `textes_coherents`, `onboarding_audit_e2e`, `services_motif`, `audit_acteur_garde`, la lib) : **3836 tests,
@@ -1259,7 +1265,7 @@ Contrôles après la remédiation de la revue P3 (`3b867d5e1`) : `cargo nextest 
     **rouge**, `LEASE_FIELD_INVALID` `{field: depositAmount}`, 400 au lieu de 201 (`rouge-LOW1.log`, « 1 test run: 0
     passed, 1 failed ») ; restauré, **vert** : `cargo nextest run -p kesh-api --test leases_e2e` = **21 passés sur 21**
     (`vert-LOW1.log`) ; `cargo nextest run -p kesh-core --lib leases` = **41 passés** ; `cargo fmt --all -- --check`
-    vert ; `cargo clippy --workspace --all-targets -- -D warnings` : sortie 0 (`controles-LOW.log`). Gate complet non
+    non journalisé ici (`controles-LOW.log` ne le porte pas ; arbre final : `exit=0`, `fmt-P5.log`) ; `cargo clippy --workspace --all-targets -- -D warnings` : sortie 0 (`controles-LOW.log`). Gate complet non
     lancé (consigne). Écart déclaré : la mutation temporaire a été posée par `sed -i` sur une ligne (consigne
     Edit-seulement), restaurée par `cp` depuis la copie. (LOW-3) manuel d'administration, ligne Comptable du tableau
     des rôles : fiches de bail créées, modifiées, archivées, réactivées (routes d'écriture sous `comptable_routes`,
@@ -1318,5 +1324,6 @@ Documentation : `docs/api-external.md`, `docs/migrations-idempotence-audit.md`, 
 
 - 2026-12-06 — **Revue de code P4 ciblée (Sonnet) 0/0/1/2, remédiée par l'orchestrateur (texte de la fiche seulement) ; passe ciblée P5 à suivre (Haiku).** Rapport : `kesh-gate-logs/e80/80-1a/revue-P4-ciblee.md`. T1 (MEDIUM) : « 20 binaires de kesh-api » devient « 17 binaires d'intégration », recomptés dans `cible-4.log` (plus la lib). T2 : le gate distant sur `650149169` « n'a pas abouti » (code 255), aux Debug Log References comme au Dev Agent Record. T3 : contrôles d'après la P3 consignés au Dev Agent Record (`vert-T1.log` 21/21, `clippy-P3.log`, `fmt-P3.log`).
 - 2026-12-06 — **Revue de code P5 ciblée (Haiku) 0/0/1/2, remédiée par l'orchestrateur (texte de la fiche seulement) ; passe ciblée P6 à suivre (Sonnet).** Rapport : `kesh-gate-logs/e80/80-1a/revue-P5-ciblee.md`. **Recyclage constaté** : P3, P4 et P5 trouvent chacune une affirmation inexacte sur les gates du Dev Agent Record ; variante simple retenue (CLAUDE.md, « Au premier recyclage ») : toutes les mentions de gates de la fiche relevées d'un coup par `grep` (`gate distant`, `en file`, `run arrêté`, `fmt-P3`), et la fiche ne dit plus qu'une chose — **aucun gate complet n'a abouti sur cette story ; il se joue sur la tête finale**. P5-1 (MEDIUM) : « en file » remplacé (Completion Notes). P5-2 : « run arrêté ; la file… » retiré (non sourcé au journal). P5-3 : `cargo fmt --check` rejoué, `exit=0` (`fmt-P5.log`). Les entrées passées du Change Log gardent leur texte.
+- 2026-12-06 — **Revue de code P6 ciblée (Sonnet) 0/0/0/5 : revue close ; LOW de texte corrigés et vérifiés par grep, sans passe de plus.** Rapport : `kesh-gate-logs/e80/80-1a/revue-P6-ciblee.md`. P6-1 : T5 scindée en T5a `[x]` et T5b `[ ]` (gates à jouer sur la tête finale). P6-2 : résultat réel de `t3-cible.log` écrit (rouge, interrompu, 180/573) et couverture ultérieure par `cible-4.log`. P6-3 : « vert 40/40 » retiré, aucun journal. P6-4 : fmt renvoyé à `fmt-P5.log` (`exit=0`, arbre final). P6-5 : justification de clippy corrigée, renvoi à `clippy-P3.log`. **Tendance des passes de la revue de code** : P1 (Opus) 0/0/0/10 ; P2 (Sonnet) 0/0/0/6 ; P3 ciblée (Haiku) 0/0/3/1 ; P4 ciblée (Sonnet) 0/0/1/2 ; P5 ciblée (Haiku) 0/0/1/2 ; P6 ciblée (Sonnet) 0/0/0/5 : aucun CRITICAL ni HIGH ; le MEDIUM tombe de 3 (P3) à 1 (P4, P5) puis à 0 (P6). **Recyclage constaté** : P3 à P5 trouvent chacune une affirmation inexacte sur les gates du Dev Agent Record, et P6 cinq imprécisions de même famille ; toutes de texte de fiche, aucune de code. Les entrées passées gardent leur texte.
 - 2026-12-05 — **Test d'API des noms JSON ajouté à la liste des tests (AC-17), venu de la validation P4 de la 80-1b (L6)** :
   AC-9 promettait ce test sans que la liste le planifie. La fiche reste `ready-for-dev`.
