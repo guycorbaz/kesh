@@ -2,6 +2,17 @@
 
 Status: drafted (à réécrire)
 
+> **⚠️ La 89-7 (P1, #1854 et #1933, Epic 89, v0.25.0) change `openEdit` et la liste des articles** — à reprendre à la
+> réécriture de cette fiche, sur `main` une fois l'Epic 89 entré (annoté le 2026-12-06, revue de code P1 de la 89-7,
+> M-1). Le repli `vatOptions[0]` **n'existe plus** : un article dont le taux n'est porté par aucun taux actif s'ouvre,
+> les taux actifs chargés, avec le champ *Taux TVA* **vide**, un avis nommant l'ancien taux et un **choix
+> obligatoire** (*Enregistrer* désactivé tant que le champ est vide ; aucune option « (désactivé) » ; rien avant
+> l'arrivée des taux, et la valeur enregistrée jamais écrasée sans geste de l'utilisateur). La **liste** marque
+> « Taux désactivé » chaque article actif dans ce cas. L'écran *Taux de TVA* vide le cache des taux en tête de son
+> `load()`. Le serveur est inchangé (un taux désactivé reste refusé au `PUT`). Fiche de référence :
+> `89-7-article-taux-tva-inactif.md` (AC1 à AC4, AC7, AC10). Toute réécriture de `openEdit` ici **garde ces règles** et
+> leurs tests.
+
 ## Décision du Project Lead du 2026-12-03 : à réécrire après la v0.23.1
 
 - **Deux dialogues séparés.**
@@ -134,7 +145,7 @@ nom de fonction font foi).*
   - **`base`** : le prix de l'article **relu**, sous la forme `unitPriceFieldValue`, sert de référence au jugement
     « touché ». Il vient de l'article relu, non du formulaire : le repli de TVA d'`openEdit` (`vatOptions[0]`) ne s'y
     recopie pas. Ce repli, qui change le taux sans signe à l'enregistrement, est antérieur à la story et hors de son
-    périmètre : il est tracé par l'issue **#1854** (P2), et la story **garde le comportement existant**.
+    périmètre : il est tracé par l'issue **#1854** (P2), et la story **garde le comportement existant**. *(Dépassé le 2026-12-06 : la 89-7 a remplacé ce repli ; voir l'encadré en tête.)*
   - **Jeton de dialogue** (M2) : un seul compteur, avancé à chaque ouverture **et** à chaque fermeture du dialogue
     (« Annuler », Échap, enregistrement réussi). Toute opération asynchrone du dialogue — ouverture, recalage (E7),
     `PUT`, ajout, retrait, relectures qui les suivent — capte le jeton à son départ ; **à sa résolution, un jeton
@@ -593,7 +604,7 @@ Montage Playwright : `docs/testing.md` § *Prérequis Playwright local* (`KESH_C
 - **La fusion automatique** des saisies après un 409 (le patron `companyEditConflict` de la société et des comptes
   bancaires) : écartée par DP15.
 - **Le repli de TVA** d'`openEdit` (`vatOptions[0]` pour un taux inactif) : antérieur à la story, tracé par l'issue
-  **#1854** (P2, ouverte le 2026-12-03) ; la story **garde le comportement existant** (E5).
+  **#1854** (P2, ouverte le 2026-12-03) ; la story **garde le comportement existant** (E5). *(Dépassé le 2026-12-06 : #1854 est corrigée par la 89-7, P1 ; la story garde désormais les règles de la 89-7, voir l'encadré en tête.)*
 - La facture : le sélecteur d'articles et l'avis au changement de date (70-1b-2).
 - Le contrat récurrent et la date de période (70-2, 70-3) ; le prix propre au contrat (D7) ; un compte de produits
   proposé selon le type (DP8) ; les manuels DE, IT, EN (DP9).
