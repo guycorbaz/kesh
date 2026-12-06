@@ -66,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 						<h3>Generate three secrets</h3>
 						<p>In <code>.env</code>, fill in <code>KESH_JWT_SECRET</code>, then uncomment and fill in the two MariaDB passwords, <code>MARIADB_ROOT_PASSWORD</code> and <code>MARIADB_PASSWORD</code>. Generate each one with:</p>
 <pre><code>openssl rand -hex 32</code></pre>
-						<p>Without a secret, nothing starts: nothing runs on a default value. The file holds these passwords: let only its owner read it.</p>
+						<p>Without a secret, nothing starts: nothing runs on a default value. The file holds these passwords: let only its owner read it. Choose the MariaDB passwords before the first start: MariaDB reads them only when it creates the database, and changing them afterwards takes a procedure (otherwise, error 1045) described in the administration manual.</p>
 <pre><code>chmod 600 .env</code></pre>
 						<p>If you will open Kesh from another computer on a strictly trusted local network, without HTTPS, also make the choice described in the box below now: edit the <code>KESH_COOKIE_SECURE</code> line of <code>.env</code> before the first start.</p>
 					</li>
@@ -77,7 +77,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 					<li>
 						<h3>Start Kesh</h3>
 <pre><code>docker compose up -d</code></pre>
-						<p>On first start, Kesh prepares its database: allow 10 to 30 seconds. Kesh listens on port 80; if another service already uses it, Kesh does not start: the administration manual (system requirements, changing the listening port) shows how to choose another one.</p>
+						<p>On first start, Kesh prepares its database: allow 10 to 30 seconds. Kesh listens on port 80; if another service already uses it, Kesh does not start: change the <code>"80:80"</code> line under <code>ports:</code> in <code>docker-compose.yml</code>. On a local network, replace it with <code>"8080:80"</code> and open <code>http://machine-address:8080</code>; behind a reverse proxy on the same machine, use <code>"127.0.0.1:8080:80"</code> (see “Before any exposure”). The administration manual (system requirements, changing the listening port) gives the details.</p>
 					</li>
 					<li>
 						<h3>Create the administrator, without delay</h3>
@@ -96,7 +96,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 
 				<h2>Before any exposure to the Internet</h2>
 				<p><strong>Do not expose Kesh to the Internet before you have followed the administration manual (French), chapters <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Installation”</a>, <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Premier démarrage” (first start)</a> and <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">“Sécurité” (security)</a>.</strong></p>
-				<p>The port published by <code>docker-compose.yml</code> is open on every interface, and Docker bypasses the machine's firewall: behind a reverse proxy, bind it to the machine, for example <code>"127.0.0.1:8080:80"</code>, and point the reverse proxy at <code>localhost:8080</code> (a reverse proxy on the same machine listens on port 80 itself).</p>
+				<p>The port published by <code>docker-compose.yml</code> is open on every interface, and Docker bypasses the machine's firewall: behind a reverse proxy, bind it to the machine: replace the <code>"80:80"</code> line under <code>ports:</code> with <code>"127.0.0.1:8080:80"</code>, and point the reverse proxy at <code>localhost:8080</code> (a reverse proxy on the same machine listens on port 80 itself).</p>
 
 				<h2>On a Synology NAS</h2>
 				<p>The five steps are not enough: port 80 is already taken by DSM, and the installation uses the production compose file, <code>docker-compose.prod.yml</code>, and the DSM reverse proxy. Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">administration manual</a> (French), section on Synology DSM.</p>
