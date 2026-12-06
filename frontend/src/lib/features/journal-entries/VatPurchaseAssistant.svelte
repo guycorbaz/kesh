@@ -189,8 +189,10 @@
 	});
 	const fxPreviewError = $derived(fxPreview !== null && 'error' in fxPreview ? fxPreview.error : null);
 
+	// Story 89-8 : liste des comptes en échec, rien ne s'insère (comme le reste du formulaire).
 	const canInsert = $derived(
-		!configMissing &&
+		!accountsLoadError &&
+			!configMissing &&
 			!noRates &&
 			chargeAccountId !== null &&
 			counterpartyAccountId !== null &&

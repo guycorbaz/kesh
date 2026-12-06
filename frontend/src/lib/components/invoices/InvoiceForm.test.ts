@@ -198,6 +198,33 @@ describe('InvoiceForm — chargement des comptes (Story 16-1b, AC5 / D11)', () =
 	it('89-8 AC5 : comptes en suspens puis en échec : bouton désactivé, envoi refusé sans message, Réessayer débloque', async () => {
 		updateInvoiceMock.mockResolvedValue({ id: 7 });
 		// 1. Attente : la liste ne répond pas encore.
+		let echouer: (e: Error) => void = () => {};
+		fetchAccountsMock.mockReturnValueOnce(new Promise<AccountResponse[]>((_, rej) => (echouer = rej)));
+		const { container, getByTestId, queryByTestId } = render(InvoiceForm, { invoice: invoiceWith([null]) });
+		await settle();
+		expect(isDisabled(getByTestId('create-invoice-button'))).toBe(true);
+		await fireEvent.submit(container.querySelector('form')!);
+		await settle();
+		expect(updateInvoiceMock).not.toHaveBeenCalled();
+		expect(queryByTestId('invoice-form-error')).toBeNull();
+		expect(notifyError).not.toHaveBeenCalled();
+		// 2. La liste échoue : le refus demeure, toujours sans message d'erreur de formulaire.
+		echouer(new Error('réseau'));
+		await settle();
+		expect(queryByTestId('account-load-failed')).not.toBeNull();
+		expect(isDisabled(getByTestId('create-invoice-button'))).toBe(true);
+		await fireEvent.submit(container.querySelector('form')!);
+		await settle();
+		expect(updateInvoiceMock).not.toHaveBeenCalled();
+		expect(queryByTestId('invoice-form-error')).toBeNull();
+		// 3. Réessayer : la liste arrive, le bouton se débloque.
+		await fireEvent.click(getByTestId('account-retry'));
+		await settle();
+		expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
+	});
+
+	it('89-8 AC5 : comptes en suspens puis chargés : bouton désactivé, envoi refusé sans message, débloqué à l’arrivée', async () => {
+		updateInvoiceMock.mockResolvedValue({ id: 7 });
 		let resoudre: (v: AccountResponse[]) => void = () => {};
 		fetchAccountsMock.mockReturnValueOnce(new Promise<AccountResponse[]>((r) => (resoudre = r)));
 		const { container, getByTestId, queryByTestId } = render(InvoiceForm, { invoice: invoiceWith([null]) });
@@ -206,6 +233,7 @@ describe('InvoiceForm — chargement des comptes (Story 16-1b, AC5 / D11)', () =
 		await fireEvent.submit(container.querySelector('form')!);
 		await settle();
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
+		expect(queryByTestId('invoice-form-error')).toBeNull();
 		resoudre(ALL_ACCOUNTS);
 		await settle();
 		expect(isDisabled(getByTestId('create-invoice-button'))).toBe(false);
@@ -227,6 +255,8 @@ describe('InvoiceForm — chargement des comptes (Story 16-1b, AC5 / D11)', () =
 		await fireEvent.submit(container.querySelector('form')!);
 		await settle();
 		expect(updateInvoiceMock).not.toHaveBeenCalled();
+		expect(queryByTestId('invoice-form-error')).toBeNull();
+		expect(notifyError).not.toHaveBeenCalled();
 		// Une frappe forcée (jsdom passe outre `readonly`) ne pose aucun identifiant : le
 		// compte de la ligne partira inchangé (vérifié sur la charge utile plus bas).
 		await fireEvent.input(champ, { target: { value: '3200' } });

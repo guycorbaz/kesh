@@ -512,7 +512,7 @@
 						accounts={feeOptions(col.foreign?.currency ?? null)}
 						value={fee.accountId}
 						loadError={accountsLoadError}
-				onRetry={onRetryAccounts}
+						onRetry={onRetryAccounts}
 						excludeForeignCurrency={false}
 						ariaLabel={i18nMsg('journal-entries-conversion-fee-account', 'Compte du frais')}
 						onSelect={(id) => setFee(side, k, { accountId: id })}

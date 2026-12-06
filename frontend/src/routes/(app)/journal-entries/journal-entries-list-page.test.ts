@@ -40,7 +40,9 @@ const fetchAccountsMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: (...a: unknown[]) => fetchAccountsMock(...a),
 }));
-vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
+// Nommé pour asserter que « Réessayer » (89-8, AC4b) ne relit pas les projets.
+const listProjectsMock = vi.hoisted(() => vi.fn(async () => []));
+vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: listProjectsMock }));
 vi.mock('$lib/features/invoices/invoices.api', () => ({
 	getInvoiceSettings: vi.fn(async () => ({ defaultVatRecoverableAccountId: null })),
 }));
@@ -396,10 +398,11 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 		expect(assistant.querySelectorAll('[data-testid="account-retry"]').length).toBe(2);
 
 		const entriesAvant = fetchEntriesMock.mock.calls.length;
-		const projetsAvant = fetchAccountsMock.mock.calls.length;
+		const projetsAvant = listProjectsMock.mock.calls.length;
+		const comptesAvant = fetchAccountsMock.mock.calls.length;
 		// Second échec : motif conservé, champs toujours en lecture seule.
 		await fireEvent.click(boutons[0]);
-		await waitFor(() => expect(fetchAccountsMock.mock.calls.length).toBe(projetsAvant + 1));
+		await waitFor(() => expect(fetchAccountsMock.mock.calls.length).toBe(comptesAvant + 1));
 		await new Promise((r) => setTimeout(r, 0));
 		for (const c of champs()) expect(c.readOnly).toBe(true);
 
@@ -410,6 +413,8 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 		expect(queryAllByTestId('account-retry').length).toBe(0);
 		// Jamais les écritures : `fetchJournalEntries` n'a pas été rappelé par « Réessayer ».
 		expect(fetchEntriesMock.mock.calls.length).toBe(entriesAvant);
+		// Ni les projets : seule la liste des comptes est relue.
+		expect(listProjectsMock.mock.calls.length).toBe(projetsAvant);
 		expect(fetchAccountsMock).toHaveBeenLastCalledWith(false);
 		await authState.logout();
 	});

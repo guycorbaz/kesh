@@ -43,8 +43,8 @@
 	});
 
 	/**
-	 * Story 89-8 (D3) — « Réessayer » : ne relit QUE les comptes (jamais les écritures
-	 * ni les projets). N'écrit l'état que sur succès : un échec laisse le champ
+	 * Story 89-8 (D3) — « Réessayer » : ne relit QUE les comptes (ni la société,
+	 * ni les exercices). N'écrit l'état que sur succès : un échec laisse le champ
 	 * en lecture seule avec son motif.
 	 */
 	async function retryAccounts() {

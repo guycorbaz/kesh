@@ -153,12 +153,14 @@
 			if (!accountsLoaded) {
 				const premierEchec = !accountsLoadError;
 				accountsLoadError = true;
-				if (premierEchec) notifyError(
-					i18nMsg(
-						'product-form-revenue-account-load-error',
-						"Impossible de charger le plan comptable : le compte de produit ne peut pas être choisi et l'enregistrement est suspendu jusqu'à son chargement."
-					)
-				);
+				if (premierEchec) {
+					notifyError(
+						i18nMsg(
+							'product-form-revenue-account-load-error',
+							"Impossible de charger le plan comptable : le compte de produit ne peut pas être choisi et l'enregistrement est suspendu jusqu'à son chargement."
+						)
+					);
+				}
 			}
 		}
 	}

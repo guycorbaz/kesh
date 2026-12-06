@@ -45,10 +45,10 @@ async function numerosDuPlan(page: import('@playwright/test').Page) {
 	try {
 		const resp = await ctx.get('/api/v1/accounts?includeArchived=false');
 		expect(resp.ok()).toBeTruthy();
-		const comptes: Array<{ number: string }> = await resp.json();
+		const comptes: Array<{ id: number; number: string }> = await resp.json();
 		const actif = comptes.find((a) => /^10[0-9]{2}$/.test(a.number)) ?? comptes[0];
 		const produit = comptes.find((a) => /^3[0-9]{3}$/.test(a.number)) ?? comptes[1];
-		return { debit: actif.number, credit: produit.number };
+		return { debit: actif.number, credit: produit.number, debitId: actif.id, creditId: produit.id };
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -59,7 +59,7 @@ test.describe('Champ de compte — liste des comptes en échec', () => {
 		page,
 	}) => {
 		await login(page);
-		const { debit, credit } = await numerosDuPlan(page);
+		const { debit, credit, debitId, creditId } = await numerosDuPlan(page);
 		await faireEchouerLesComptes(page);
 		await page.goto('/journal-entries');
 		await page.getByRole('button', { name: /Nouvelle écriture/ }).click();
@@ -78,7 +78,7 @@ test.describe('Champ de compte — liste des comptes en échec', () => {
 			// Défaut PRÉEXISTANT du composant, étranger à la story : `aria-expanded` posé sur un
 			// `<input type="text">` sans rôle `combobox` (`aria-allowed-attr`), dans tous les états du
 			// champ. Le corriger changerait le rôle de tous les champs de compte (des centaines de
-			// tests le visent par `textbox`) : hors périmètre, signalé à l'orchestrateur (issue).
+			// tests le visent par `textbox`) : hors périmètre, tracé : #1935 (l'exclusion se retire à sa fermeture).
 			.disableRules(['aria-allowed-attr'])
 			.analyze();
 		expect(axe.violations).toEqual([]);
@@ -103,6 +103,19 @@ test.describe('Champ de compte — liste des comptes en échec', () => {
 		await expect(page.getByText(/✓ Équilibré/)).toBeVisible();
 		await page.getByTestId('journal-entry-submit').click();
 		await expect(page.getByText(description)).toBeVisible({ timeout: 5000 });
+
+		// Vérité de l'API : l'écriture enregistrée porte les comptes CHOISIS dans la liste revenue,
+		// non un nombre tapé pendant l'échec.
+		const ctx = await authedApiContext(page);
+		try {
+			const resp = await ctx.get(`/api/v1/journal-entries?description=${encodeURIComponent(description)}`);
+			expect(resp.ok()).toBeTruthy();
+			const liste: { items: Array<{ lines: Array<{ accountId: number }> }> } = await resp.json();
+			expect(liste.items.length).toBe(1);
+			expect(liste.items[0].lines.map((l) => l.accountId)).toEqual([debitId, creditId]);
+		} finally {
+			await disposeContextSafe(ctx);
+		}
 	});
 
 	test('scénario 2, fiche d’article : lecture seule, avis sans identifiant, Créer refusé, Réessayer débloque', async ({
@@ -146,10 +159,16 @@ test.describe('Champ de compte — liste des comptes en échec', () => {
 		page.on('request', (req) => {
 			if (req.method() === 'POST' && /\/api\/v1\/journal-entries$/.test(req.url())) envois.push(req.url());
 		});
+		// Signal commun au code corrigé et à celui d'avant (qui n'a pas les `data-testid` de la
+		// story) : la réponse en échec de `/accounts`. Le test ne rougit donc que sur la frappe.
+		const echecComptes = page.waitForResponse(
+			(r) => /\/api\/v1\/accounts(\?|$)/.test(r.url()) && r.status() === 500
+		);
 		await page.goto('/journal-entries');
+		await echecComptes;
 		await page.getByRole('button', { name: /Nouvelle écriture/ }).click();
 		const champs = page.locator('input[aria-autocomplete="list"]');
-		await expect(page.getByTestId('account-load-failed').first()).toBeVisible();
+		await expect(champs.first()).toBeVisible();
 
 		await page.fill('#entry-description', `E2E 89-8 sans identifiant ${Date.now()}`);
 		await champs.nth(0).pressSequentially('3200');

@@ -763,6 +763,8 @@ describe('fiche produit — liste des comptes en échec (Story 89-8, #1938)', ()
 		await fireEvent.submit(champCompte().form!);
 		await settle();
 		expect(createProductMock).not.toHaveBeenCalled();
+		expect(document.querySelector('[data-testid="product-form-error"]')).toBeNull();
+		expect(notifyErrorMock).toHaveBeenCalledTimes(1);
 
 		// Un second échec : le champ reste en lecture seule, pas de second avis.
 		fetchAccountsMock.mockRejectedValueOnce(new Error('réseau'));
@@ -795,6 +797,8 @@ describe('fiche produit — liste des comptes en échec (Story 89-8, #1938)', ()
 		await fireEvent.submit(champCompte().form!);
 		await settle();
 		expect(createProductMock).not.toHaveBeenCalled();
+		expect(document.querySelector('[data-testid="product-form-error"]')).toBeNull();
+		expect(notifyErrorMock).not.toHaveBeenCalled();
 		resoudre([SALES, ARCHIVED]);
 		await settle();
 		expect(submitBtn().disabled).toBe(false);
