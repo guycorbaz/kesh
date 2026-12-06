@@ -1445,7 +1445,10 @@ const ATTENDU = {
 	// date) : un site de plus, `reports-account-info-opening-named` — **4140**, relevé par la garde.
 	// Fusion de l'Epic 74 (PR #1861) dans release/2026-12-05 (2026-12-04) : les deux côtés gardés ; 4207 (main v0.23.1
 	// et Epic 67) + 26 (Epic 74 : 4114 → 4140) = **4233**, confirmé par la garde (vitest ciblé, 2026-12-04).
-	sitesTotal: 4233,
+	// Story 89-7 (#1854) : **4233 → 4236** (+3, un site chacun dans `products/+page.svelte` :
+	// `product-form-vat-choose`, `product-form-vat-disabled-help`, `product-list-vat-disabled-badge`),
+	// relevé par la garde (« expected 4236 to be 4233 ») ; `sitesNonResolus` inchangé.
+	sitesTotal: 4236,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
@@ -1541,9 +1544,10 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * (`:52` → `:54` le 2026-11-04, v0172-correctifs : deux lignes d'import de
  * `formatSwissDate` ajoutées au-dessus, #880 ; `:54` → `:62` le 2026-11-27, 64-1 : huit
  * lignes d'import et de type du validateur ajoutées au-dessus, #1178 ; `:62` → `:63` le
- * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7.)
+ * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7 ; `:63` → `:64` le
+ * 2026-12-06, 89-7 : import de `resetVatRatesCache`, #1933.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:63';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:64';
 
 /**
  * Cardinalité attendue de chaque préfixe dynamique — **la contrepartie des valeurs

@@ -22,6 +22,14 @@ vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 	updateVatRate: (id: number, p: unknown) => updateMock(id, p),
 	deactivateVatRate: vi.fn(),
 }));
+// Story 89-7 (#1933, AC10) — espion sur le vidage du cache des taux. Un `vi.spyOn` ne prend pas
+// sur un export ESM : on mocke le module du store, ce qui couvre aussi l'import par
+// `$lib/features/vat-rates`, qui le réexporte (`index.ts`).
+const resetCacheMock = vi.fn();
+vi.mock('$lib/features/vat-rates/vat-rates.store.svelte', () => ({
+	getVatRates: vi.fn(),
+	resetVatRatesCache: () => resetCacheMock(),
+}));
 
 import Page from './+page.svelte';
 
@@ -254,5 +262,28 @@ describe('taux de TVA — changement de taux (64-1, AC2, AC3)', () => {
 		await fireEvent.click(r.getByTestId('vat-change-submit'));
 		await waitFor(() => expect(r.getByTestId('vat-change-error').textContent).toBe('Le changement de taux a échoué.'));
 		expect(createMock).not.toHaveBeenCalled();
+	});
+});
+
+// Story 89-7 (#1933, AC10) — le cache de session des taux (`getVatRates`) se vide à chaque
+// `load()` de l'écran : à l'ouverture et après chaque mutation. Sans cela, le *Catalogue* ouvert
+// ensuite dans le même onglet proposait encore un taux désactivé comme actif. Tué par M8.
+describe('taux de TVA — vidage du cache des taux (89-7, #1933)', () => {
+	it('l’ouverture de l’écran vide le cache des taux avant de relire la liste', async () => {
+		listMock.mockResolvedValue([ACTIVE]);
+		const r = render(Page);
+		await r.findAllByTestId('vat-rate-row');
+		expect(resetCacheMock).toHaveBeenCalledTimes(1);
+		expect(resetCacheMock.mock.invocationCallOrder[0]).toBeLessThan(listMock.mock.invocationCallOrder[0]);
+	});
+
+	it('après une mutation (création), le cache est vidé de nouveau, à chaque relecture', async () => {
+		createMock.mockResolvedValue({});
+		const r = await openCreateForm();
+		await fill(r, 'vat-form-rate', '5.55');
+		await fill(r, 'vat-form-from', '2027-01-01');
+		await fireEvent.click(r.getByTestId('vat-form-submit'));
+		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+		expect(resetCacheMock).toHaveBeenCalledTimes(2);
 	});
 });
