@@ -1,7 +1,12 @@
-# Story 91-1a2 : les onglets Rappels et TVA de *Paramètres* (#1252, suite de la 91-1a1)
+# Story 97-1 : les onglets Rappels et TVA de *Paramètres* (#1937, suite de #1252 livrée par la 91-1a1)
 
 Status: backlog
 
+> **Sortie de l'Epic 91 vers l'Epic 97** (décision de Guy du 2026-12-06, Q10 de la 91-1a1 : « si livré en deux
+> releases, alors deux epics »). Ancienne **97-1** ; elle garde son contenu. Issue : **#1937** (« Paramètres : onglets
+> TVA et Rappels (suite de #1252) »), ouverte le 2026-12-06 ; **#1252 est livrée entière par la 91-1a1** et se ferme avec
+> elle.
+>
 > **⚠️ Condition de validation** (décision de Guy du 2026-12-06). Cette fiche **se valide après l'entrée dans `main`
 > de l'Epic 90** (90-3 : page `settings/dunning`) **et de la PR TVA du contributeur** (Epics 81 à 83 : taux et comptes
 > TVA), **ou sur la branche de release qui les porte**. D'ici là, elle attend (`backlog`). **Et de l'Epic 89**
@@ -12,13 +17,12 @@ Status: backlog
 > **Elle part de la 91-1a1 fusionnée** (composant `NavTabs`, layout de `/settings/**`, liste des onglets) et, dans
 > l'ordre de l'epic, **après la 91-1b** (droits de lecture par rôle, A3), qui ne l'attend pas.
 >
-> Si l'Epic 91 doit se clore à la coupure de sa release avant que la condition soit remplie, la 91-1a2 **sort vers un
-> epic ultérieur** (§ *Cadence*, « une échéance annoncée qu'un epic ne tient pas le réduit »).
+> L'Epic 91 n'attend pas cette story : l'Epic 97 s'ouvre quand sa condition est remplie.
 
 *Fiche écrite le 2026-12-06 par découpage de la 91-1a (Opus 5.5), sur la branche `epic/91-nettoyage-menu-parametres`
 après la reprise de `main` (`5371d3126`). C'est un **squelette fidèle** : le texte de la 91-1a qui revient à ces deux
 onglets, à relire au code au moment de la validation (T0), une fois l'Epic 90, l'Epic 89 et la PR TVA dans `main`.
-Issue : **#1252** (suite ; voir Q10 de la 91-1a1 — une issue dédiée à ces deux onglets est proposée). Release visée :
+Issue : **#1937** (voir Q10 de la 91-1a1 : #1252 est livrée entière par la 91-1a1). Release visée :
 celle qui suit l'entrée de ses dépendances (provisoire). **Aucune migration. Aucun changement du contrat de l'API.***
 
 ## Story
@@ -49,7 +53,7 @@ règles, à relire au T0.
 `settings/dunning/+page.svelte` ne contient **aucun** texte d'e-mail (le formulaire d'un niveau ne porte que le délai et
 les frais, l. 442-489 à `5371d3126`) ; les textes de rappel par niveau sont dans l'onglet E-mails
 (`settings/email-templates/+page.svelte`, types `invoice_send` et `invoice_reminder` l. 37, sélecteur de niveau
-l. 263-284). Il reste à la 91-1a2 **le renvoi** depuis l'onglet Rappels vers l'onglet E-mails. (La promesse fausse de la
+l. 263-284). Il reste à la 97-1 **le renvoi** depuis l'onglet Rappels vers l'onglet E-mails. (La promesse fausse de la
 carte `settings-dunning-link` est corrigée par la 91-1a1.)
 
 ### 3. La page *Facturation* enregistre les comptes TVA d'un seul `PUT` — le risque de données de cette story
@@ -78,7 +82,7 @@ les factures avec TVA seraient refusées (`DESIGNATED_ACCOUNT_*`). C'est le seul
 ### 5. Gardes et inventaires
 
 - **G3-bis** (`crates/kesh-i18n/src/loader.rs`, `SECTIONS_PARAMETRES`) : la 91-1a1 y laisse `vat-rates-title` et
-  `dunning-title` (titres des cartes) ; la 91-1a2 les remplace par les titres des onglets TVA et Rappels.
+  `dunning-title` (titres des cartes) ; la 97-1 les remplace par les titres des onglets TVA et Rappels.
 - `frontend/src/lib/shared/i18n-keys.test.ts` : l. 1546 `ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:63'`
   (la 89-7 la porte à `:64`) et l. 1672 nomment le fichier qui déménage.
 - Tests unitaires : `settings/vat-rates/vat-rates-page.test.ts`, `settings/dunning/dunning-page.test.ts`,
@@ -159,7 +163,7 @@ les factures avec TVA seraient refusées (`DESIGNATED_ACCOUNT_*`). C'est le seul
    PDF commité.
 9. **Aucune régression** : tests unitaires des deux pages déplacés et verts ; E2E du § 5 verts.
 10. **Recette visuelle** : TVA et Rappels (Administrateur), et chaque rôle qui les voit ; Facturation sans comptes TVA ni
-    cartes ; dialogue de saisie non enregistrée sur l'onglet TVA ; dans `kesh-gate-logs/e91/91-1a2/captures/`.
+    cartes ; dialogue de saisie non enregistrée sur l'onglet TVA ; dans `kesh-gate-logs/e91/97-1/captures/`.
 
 ## Tâches
 
@@ -224,3 +228,4 @@ touchés que si le déplacement l'exige (à confirmer au T0). Soit **deux module
   constats (§ 3 et 4 de la 91-1a, comptes TVA effaçables par le `PUT`), AC 6 (préservation des comptes TVA) et AC 9
   (lien d'archivage) de la 91-1a, redirection `/settings/vat-rates`, renvoi A2. Recoupement relevé au contrôle du
   2026-12-06 et proposé à la condition : la 89-7 (Epic 89) change `settings/vat-rates/`.
+- 2026-12-06 — **Sortie de l'Epic 91 vers l'Epic 97** : renommée de `91-1a2-onglets-rappels-et-tva.md` en `97-1-onglets-rappels-et-tva.md`, titre et identifiants remplacés (91-1a2 devient 97-1), contenu gardé ; elle porte l'issue **#1937** à la place de #1252 (livrée entière par la 91-1a1). Décision de Guy du 2026-12-06 (Q10 de la 91-1a1). Dépendance ajoutée : la **91-1c** réécrit d'abord « Paramètres → Taux de TVA » et « Rappels débiteurs » en « Paramètres → Facturation » ; cette story les réécrit ensuite en « Paramètres → TVA » et « Paramètres → Rappels ». Condition : Epics 89 et 90, et le travail TVA du contributeur dans `main`.
