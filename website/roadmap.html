@@ -1,168 +1,112 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="fr-CH">
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
-	<title>Roadmap — Kesh</title>
-	<meta name="description" content="Kesh roadmap — the work in progress and the work planned for the next releases." />
-	<meta name="theme-color" content="#0f172a" />
+	<title>Feuille de route — Kesh</title>
+	<meta name="description" content="Les prochaines fonctionnalités de Kesh : factures récurrentes, baux, TVA suisse complète, budgets, et d'autres. L'ordre et le contenu peuvent changer." />
+	<meta name="theme-color" content="#ffffff" />
+	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/roadmap.html" />
+	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/roadmap.html" />
 	<link rel="icon" type="image/svg+xml" href="img/logo.svg" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-	<script src="https://cdn.tailwindcss.com"></script>
-	<script>
-		tailwind.config = { darkMode: 'class' };
-	</script>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
 	<link rel="stylesheet" href="css/style.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
-
-	<header class="sticky top-0 z-50 backdrop-blur-md bg-slate-950/70 border-b border-slate-800">
-		<nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-			<a href="index.html" class="flex items-center gap-3 group">
-				<img src="img/logo.svg" alt="Kesh logo" class="w-9 h-9 transition-transform group-hover:scale-110" />
-				<span class="text-xl font-bold tracking-tight">Kesh</span>
+<body>
+	<a class="skip" href="#main">Aller au contenu</a>
+	<header class="site-header">
+		<div class="wrap">
+			<a class="brand" href="index.html" aria-label="Accueil de Kesh">
+				<img src="img/logo.svg" alt="" width="36" height="36" />
+				<span>Kesh</span>
 			</a>
-			<div class="hidden md:flex items-center gap-8 text-sm font-medium">
-				<a href="index.html" class="text-slate-300 hover:text-white transition-colors">Home</a>
-				<a href="about.html" class="text-slate-300 hover:text-white transition-colors">About</a>
-				<a href="roadmap.html" class="text-emerald-400">Roadmap</a>
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="text-slate-300 hover:text-white transition-colors">Issues</a>
-				<a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition-colors">GitHub</a>
+			<nav class="nav" aria-label="Navigation">
+				<a href="index.html#features">Fonctionnalités</a>
+				<a href="installer.html">Installer</a>
+				<a href="roadmap.html" aria-current="page">Feuille de route</a>
+				<a href="about.html">À propos</a>
+			</nav>
+			<div class="header-end">
+				<div class="lang">
+					<span aria-current="true">FR</span>
+					<a href="en/roadmap.html" hreflang="en" lang="en" title="English">EN</a>
+				</div>
+				<a href="installer.html" class="btn btn-primary btn-small">Installer Kesh</a>
 			</div>
-		</nav>
+		</div>
 	</header>
 
-	<!-- Hero -->
-	<section class="relative overflow-hidden border-b border-slate-800">
-		<div class="absolute inset-0 hero-gradient"></div>
-		<div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-			<p class="text-emerald-400 text-sm font-mono mb-3">// Roadmap</p>
-			<h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight mb-6">What Kesh is working on.</h1>
-			<p class="text-lg text-slate-300 leading-relaxed mb-4">Kesh is delivered in small releases, each one reviewed and tested before it ships. This page shows the work in progress and the work planned; the published releases are described in their release notes.</p>
-			<p class="text-slate-400 leading-relaxed"><strong class="text-white">Kesh keeps its author&rsquo;s real books since 2026-10-31, and the limits are worth knowing</strong>: no fiscal year has yet been closed in Kesh, Swiss VAT is not yet complete, so the books of a VAT-registered business cannot be kept in Kesh yet, and a journal entry typed by hand cannot carry a supporting document yet.</p>
-		</div>
-	</section>
+	<main id="main">
+		<section class="page-head">
+			<div class="wrap">
+				<span class="kicker">Feuille de route</span>
+				<h1>Ce qui arrive dans Kesh</h1>
+				<p>Les prochaines fonctionnalités en préparation. L'ordre et le contenu peuvent changer.</p>
+			</div>
+		</section>
 
-	<!-- Ce qui vient -->
-	<section class="border-b border-slate-800">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-			<div class="flex items-baseline gap-4 mb-2 flex-wrap">
-				<h2 class="text-3xl font-bold tracking-tight">What comes next</h2>
-				<span class="text-sm text-slate-500 font-mono">order and content may change</span>
+		<section class="section">
+			<div class="wrap">
+				<ul class="roadmap">
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></div><div><h3>Les factures récurrentes</h3><p>Les factures qui reviennent chaque mois ou chaque trimestre, sans les ressaisir.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3M14 9l2 2"/></svg></div><div><h3>Les baux</h3><p>Les baux de vos locataires, tenus dans Kesh.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M3 7l2-3h5l2 3M12 7l1.5-3h5L20 7"/></svg></div><div><h3>Des Paramètres en onglets et des menus repensés</h3><p>Des réglages regroupés et des menus plus simples à parcourir.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div><div><h3>Des manuels en langage clair</h3><p>Les manuels réécrits, chapitre par chapitre, pour se lire sans effort.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></div><div><h3>La TVA suisse complète</h3><p>Ce qu'il faut pour qu'une entreprise assujettie à la TVA tienne ses livres dans Kesh.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.8 4.8L9.3 17.3a1.7 1.7 0 0 1-2.4-2.4L14.5 7.3"/></svg></div><div><h3>Des pièces justificatives sur les écritures manuelles</h3><p>Joindre un justificatif à une écriture saisie à la main.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg></div><div><h3>Les budgets</h3><p>Fixer un budget et le comparer aux comptes.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><div><h3>La première clôture d'exercice tenue dans Kesh</h3><p>Un premier exercice réel clos de bout en bout dans Kesh.</p></div></li>
+				</ul>
 			</div>
-			<p class="text-slate-400 mb-10">Defects that could falsify the books or lose data always come first; new features follow. Nothing below is in a published release yet.</p>
-			<div class="grid sm:grid-cols-2 gap-4">
-				<div class="p-5 rounded-xl bg-slate-900 border border-amber-500/30">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Safer payment batches</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">In progress</span>
-					</div>
-					<p class="text-sm text-slate-400">A payment batch already handed to the bank can be cancelled safely, and Kesh warns before its file is downloaded again, so that the same payments cannot be sent twice.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-amber-500/30">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Articles whose VAT rate was disabled</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">In progress</span>
-					</div>
-					<p class="text-sm text-slate-400">An article whose VAT rate is no longer active opens with an empty VAT field and asks for a rate, instead of silently taking another one.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-amber-500/30">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Settings in tabs, a cleaner menu</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">In progress</span>
-					</div>
-					<p class="text-sm text-slate-400">The settings are reorganised into tabs with their own address, and the menus and pages are tidied up.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-amber-500/30">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Manuals in plain language</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">In progress</span>
-					</div>
-					<p class="text-sm text-slate-400">The user and administration manuals are rewritten chapter by chapter; each release brings the chapters already finished.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-slate-800">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Recurring invoices</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-700/30 text-slate-400 border border-slate-700">Planned</span>
-					</div>
-					<p class="text-sm text-slate-400">Invoices issued on a schedule, such as rents, prepared by Kesh for you to check and send.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-slate-800">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Leases</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-700/30 text-slate-400 border border-slate-700">Planned</span>
-					</div>
-					<p class="text-sm text-slate-400">A lease record per tenant: rent, charges, deposit and the accounts they are booked to.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-slate-800">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Swiss VAT, complete</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-700/30 text-slate-400 border border-slate-700">Planned</span>
-					</div>
-					<p class="text-sm text-slate-400">The VAT return and its controls, so that the books of a VAT-registered business can be kept in Kesh (contributed work).</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-slate-800">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Supporting documents on manual entries</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-700/30 text-slate-400 border border-slate-700">Planned</span>
-					</div>
-					<p class="text-sm text-slate-400">Attach the receipt to a journal entry typed by hand.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-slate-800">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Budgets</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-700/30 text-slate-400 border border-slate-700">Planned</span>
-					</div>
-					<p class="text-sm text-slate-400">Annual budgets per account and the gap between budget and actual figures.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-slate-800">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">The first year-end closing held in Kesh</h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-slate-700/30 text-slate-400 border border-slate-700">Planned</span>
-					</div>
-					<p class="text-sm text-slate-400">Closing a real fiscal year in Kesh, from the closing entries to the carry-forward of balances.</p>
-				</div>
-			</div>
-		</div>
-	</section>
+		</section>
 
-	<!-- Releases publiées -->
-	<section class="border-b border-slate-800 bg-slate-900/30">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-			<h2 class="text-2xl font-bold tracking-tight mb-3">Published releases</h2>
-			<p class="text-slate-400 mb-6">The latest release is <strong class="text-slate-200">v0.24.1</strong>. What each release brought is described in its release notes and in the changelog.</p>
-			<div class="flex flex-col sm:flex-row gap-4">
-				<a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition-colors">Release notes</a>
-				<a href="https://github.com/guycorbaz/kesh/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-700 hover:border-slate-500 hover:bg-slate-800/50 transition-colors text-slate-100 font-semibold">Changelog</a>
+		<section class="section section-alt">
+			<div class="wrap">
+				<div class="grid grid-2">
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener"><div><strong>Ce qui est déjà sorti</strong><span>Les notes de version, version par version.</span></div><span class="arrow">→</span></a>
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/issues/new?template=feature_request.yml" target="_blank" rel="noopener"><div><strong>Une idée pour Kesh ?</strong><span>Proposez une fonctionnalité.</span></div><span class="arrow">→</span></a>
+				</div>
 			</div>
-		</div>
-	</section>
+		</section>
 
-	<!-- Track progress -->
-	<section>
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center">
-			<h2 class="text-2xl font-bold tracking-tight mb-3">Track progress</h2>
-			<p class="text-slate-400 mb-8">All work is tracked publicly on GitHub.</p>
-			<div class="flex flex-col sm:flex-row gap-4 justify-center">
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition-colors">Browse issues</a>
-				<a href="https://github.com/guycorbaz/kesh/pulls" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-700 hover:border-slate-500 hover:bg-slate-800/50 transition-colors text-slate-100 font-semibold">Open pull requests</a>
-			</div>
-		</div>
-	</section>
+	</main>
 
-	<footer class="border-t border-slate-800 bg-slate-950">
-		<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-400">
-			<div class="flex items-center gap-3">
-				<img src="img/logo.svg" alt="" class="w-7 h-7 opacity-70" />
-				<span>Kesh — open-source Swiss accounting</span>
+	<footer class="site-footer">
+		<div class="wrap">
+			<div>
+				<a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="36" height="36" /><span>Kesh</span></a>
+				<p>Logiciel libre de comptabilité suisse, à installer chez vous.</p>
 			</div>
-			<div class="flex items-center gap-6">
-				<a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener" class="hover:text-white transition-colors">GitHub</a>
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="hover:text-white transition-colors">Issues</a>
-				<a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener" class="hover:text-white transition-colors">EUPL 1.2</a>
+			<div>
+				<h4>Kesh</h4>
+				<ul>
+					<li><a href="index.html#features">Fonctionnalités</a></li>
+					<li><a href="installer.html">Installer Kesh</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener">Brochure (PDF)</a></li>
+					<li><a href="roadmap.html">Feuille de route</a></li>
+				</ul>
 			</div>
+			<div>
+				<h4>Aide</h4>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-utilisateur-0.24.1.pdf" target="_blank" rel="noopener">Manuel de l'utilisateur (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">Manuel d'administration (PDF)</a></li>
+					<li><a href="issues.html">Signaler un problème</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Poser une question</a></li>
+				</ul>
+			</div>
+			<div>
+				<h4>Projet</h4>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener">Notes de version</a></li>
+					<li><a href="about.html">À propos</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener">Pour les développeurs</a></li>
+					<li><a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener">Licence EUPL 1.2</a></li>
+				</ul>
+			</div>
+			<p class="legal">Kesh est un logiciel libre, distribué sous licence EUPL 1.2. Les captures d'écran montrent une installation de démonstration, aux données inventées.</p>
 		</div>
 	</footer>
 </body>
