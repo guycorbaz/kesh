@@ -1,6 +1,6 @@
 # Story 94-6 : crates, tests manquants
 
-Status: ready-for-dev
+Status: in-progress
 
 *Fiche rédigée le 2026-12-06 (Sonnet 5.5), workflow `bmad-create-story`, sur `epic/94-nettoyage-issues-simples`. Étape 0 faite : les sept issues relues (`gh issue view`, lecture seule) et leur symptôme retrouvé au code. Rien n'a été compilé ni exécuté pour cette fiche : aucune mutation ci-dessous n'a encore été vue rouge ; c'est la tâche de développement.*
 
