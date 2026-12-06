@@ -297,8 +297,10 @@ describe('JournalEntryForm — création : J7 et gardes', () => {
 // Le cas permis de J2a et le câblage de `canWriteEntry` (relevé C)
 // ---------------------------------------------------------------------------
 
-/** Un cache dont le premier appel rend tout de suite, les suivants attendent qu'on les résolve. */
-/** `toujoursResolu` : toutes les recherches répondent aussitôt (aucune n'est différée). */
+/**
+ * Un cache dont le premier appel rend tout de suite, les suivants attendent qu'on les résolve.
+ * `toujoursResolu` : toutes les recherches répondent aussitôt (aucune n'est différée).
+ */
 function cacheDifferee(toujoursResolu = false) {
 	const resolutions: Array<(rate: string) => void> = [];
 	const reponse = (currency: string, date: string, rate: string) => ({
