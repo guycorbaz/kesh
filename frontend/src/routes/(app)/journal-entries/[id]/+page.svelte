@@ -231,6 +231,20 @@
 		}
 	}
 
+	/**
+	 * Story 89-8 (D3) — « Réessayer » : ne relit QUE les comptes (jamais l'écriture
+	 * ni les projets). N'écrit l'état que sur succès : un échec laisse le champ
+	 * en lecture seule avec son motif.
+	 */
+	async function retryAccounts() {
+		try {
+			accounts = await fetchAccounts(true);
+			accountsLoadError = false;
+		} catch {
+			// Le motif reste affiché ; l'utilisateur peut réessayer.
+		}
+	}
+
 	async function loadEntry(id: number) {
 		loading = true;
 		entry = null;
@@ -610,6 +624,7 @@
 	<JournalEntryForm
 		{accounts}
 		{accountsLoadError}
+		onRetryAccounts={retryAccounts}
 		projects={editProjects}
 		booksLockedThrough={editBooksLockedThrough}
 		recoverableAccountId={editRecoverableAccountId}

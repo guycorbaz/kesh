@@ -1,7 +1,7 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Écritures comptables}
 
-\subsection{Saisie d'une écriture en partie double}
+\subsection{Saisie d'une écriture en partie double}\label{sec:champ-compte-indisponible}
 
 \emph{Mensuel} → \emph{Écritures} → \emph{Nouvelle écriture}. Renseigner :
 
@@ -21,6 +21,8 @@ Pour chaque ligne :
     \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. L'assistant TVA achat applique la même règle à son montant HT, avec les mêmes messages, et signale en outre un montant HT qui s'arrondit à 0.00 au centime.
     \item \textbf{Description ligne} : précision supplémentaire (optionnel).
 \end{itemize}
+
+\textbf{Si la liste des comptes ne peut pas se charger.} Le champ de compte est \textbf{bloqué}~: il ne se remplit plus au clavier et dit «~Liste des comptes indisponible~». Le compte déjà choisi sur la ligne est \textbf{conservé}, et aucun autre ne peut être choisi tant que la liste manque. \textbf{Kesh refuse alors d'enregistrer} (le bouton \emph{Valider} est grisé, Ctrl+S n'envoie rien)~: sans la liste, les comptes des lignes ne s'affichent pas, et un montant pourrait aller sur un compte que vous ne voyez pas. Cliquez sur \emph{Réessayer} pour relancer le chargement des comptes~: le champ redevient utilisable, l'enregistrement aussi, et la saisie en cours (les autres lignes, les montants) n'est pas perdue. Un nouvel essai peut prendre quelques secondes. Une ligne neuve, sans compte, ne peut pas être complétée avant le retour de la liste. L'assistant TVA achat suit la même règle pour ses deux comptes, et son bouton \emph{Insérer les lignes} reste grisé. Chaque champ de compte en échec porte son propre message et son propre bouton~; un seul \emph{Réessayer} les rouvre tous.
 
 \textbf{Une écriture identique.} Kesh refuse d'enregistrer une écriture \textbf{identique à une
 écriture de la même date}, quel que soit le jour où celle-ci a été saisie~: même date, même journal, même libellé (casse comprise)
