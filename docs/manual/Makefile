@@ -31,7 +31,7 @@ MIN_PASSES   := 2
 MAX_PASSES   := 6
 
 LANGS_AVAILABLE := fr en
-LANGS_FUTURE    := de it en
+LANGS_FUTURE    := de it
 
 DOCS := admin-manual user-manual marketing-brochure
 

@@ -43,7 +43,7 @@
 			<div class="wrap narrow">
 				<span class="kicker">Install Kesh</span>
 				<h1>Kesh running on your server in under 10 minutes</h1>
-				<p>Kesh installs with Docker, on your server, your NAS or a rented server. On a Linux server where Docker is already installed, the five steps below are enough; you then work in your browser. On a Synology NAS the procedure differs: see below.</p>
+				<p>Kesh installs with Docker. On a machine of your local network where Docker is already installed (a workstation, or the server at home or in the office), the five steps below are enough; you then work in your browser. On a Synology NAS the procedure differs: see below.</p>
 			</div>
 		</section>
 
@@ -83,18 +83,26 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 					</li>
 					<li>
 						<h3>Create the administrator</h3>
-						<p>Open <code>http://localhost</code> in your browser as soon as Kesh has started: until the administrator exists, the first visitor to the <code>/setup</code> screen becomes it. That screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
+						<p>Open <code>http://localhost</code> in your browser, from the machine itself; from another computer on the local network, open the machine's address and read the box below. Until the administrator exists, the first visitor to the <code>/setup</code> screen becomes it. That screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
 					</li>
 				</ol>
 
 				<div class="note note-warn" role="note">
-					<p><strong>A server other computers can reach?</strong></p>
+					<p><strong>From another computer on the local network</strong></p>
 					<ul>
-						<li>The first visitor to <code>/setup</code> becomes the administrator: open it as soon as Kesh has started.</li>
-						<li>Outside your local network, HTTPS is mandatory: put Kesh behind an HTTPS reverse proxy, whose configuration the administration manual gives.</li>
-						<li>Over plain HTTP, login fails while the session cookie requires HTTPS. <code>KESH_COOKIE_SECURE=false</code> is only for HTTP access on a strictly trusted local network; never combine it with exposure to the Internet.</li>
+						<li>Over plain HTTP, login fails while the session cookie requires HTTPS.</li>
+						<li>On a strictly trusted local network, without HTTPS: set <code>KESH_COOKIE_SECURE=false</code> in <code>.env</code>, then run <code>docker compose up -d</code> again. Never combine it with exposure to the Internet.</li>
+						<li>A server exposed to the Internet does not follow these five steps: see the next section.</li>
 					</ul>
 				</div>
+
+				<h2>On a server exposed to the Internet</h2>
+				<p>The five steps above do not suit a machine reachable from the Internet: Kesh would be published over HTTP, on every interface.</p>
+				<ul>
+					<li>Block public access before the first start: the first visitor to <code>/setup</code> becomes the administrator.</li>
+					<li>An HTTPS reverse proxy is required.</li>
+					<li>Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">administration manual</a>.</li>
+				</ul>
 
 				<h2>On a Synology NAS</h2>
 				<p>The five steps are not enough: port 80 is already taken by DSM, and the installation uses the production compose file, <code>docker-compose.prod.yml</code>, and the DSM reverse proxy. Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">administration manual</a> (French), section on Synology DSM.</p>
@@ -126,7 +134,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 				<p>Free Swiss accounting software that you install on your own server.</p>
 			</div>
 			<div>
-				<h4>Kesh</h4>
+				<h3>Kesh</h3>
 				<ul>
 					<li><a href="index.html#features">Features</a></li>
 					<li><a href="install.html">Install Kesh</a></li>
@@ -135,7 +143,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 				</ul>
 			</div>
 			<div>
-				<h4>Help</h4>
+				<h3>Help</h3>
 				<ul>
 					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-utilisateur-0.24.1.pdf" target="_blank" rel="noopener">User manual (PDF, French)</a></li>
 					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.24.1/kesh-manuel-administrateur-0.24.1.pdf" target="_blank" rel="noopener">Administration manual (PDF, French)</a></li>
@@ -144,7 +152,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.24.1/.env.example
 				</ul>
 			</div>
 			<div>
-				<h4>Project</h4>
+				<h3>Project</h3>
 				<ul>
 					<li><a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener">Release notes</a></li>
 					<li><a href="about.html">About</a></li>
