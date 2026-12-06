@@ -17,25 +17,25 @@ Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic 
 
 | Story | Module | Issues | Nombre |
 |---|---|---|---|
-| 94-1-textes-et-presentation | frontend, `kesh-i18n` | #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1914, #1894, #1896, #1928 | 14 |
+| 94-1-textes-et-presentation | frontend, `kesh-i18n` | #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1914, #1894, #1896 | 13 |
 | 94-2-ecran-rapports | frontend, page des Rapports | #1711, #1714, #1715, #1716, #1717, #1719, #1720, #1721, #1722, #1723, #1732, #1734 | 12 |
 | 94-3-frontend-dette-composants | frontend, dette de code | #438, #1031, #1202, #1518, #1527, #1531, #1554, #1742, #1829, #1776, #1777, #1778, #1779, #1790 | 14 |
 | 94-4-tests-frontend-e2e | frontend, tests seulement | #1071, #1089, #1094, #1148, #1244, #1265, #1496, #1588, #1589, #1781, #1792, #1793 | 12 |
 | 94-5-crates-dette-et-gardes | `kesh-api`, `kesh-db` | #571, #727, #829, #1099, #1100, #1105, #1524, #1533, #1760, #1452, #1927 | 11 |
 | 94-6-crates-tests-manquants | `kesh-api`, `kesh-db`, tests seulement | #1402, #1403, #1586, #1652, #1705, #1708, #1737 | 7 |
 | 94-7-outillage-ci-scripts | `scripts/`, CI | #960, #961, #1055, #1112, #1146, #1471, #1500, #1547, #1556, #1599, #1601, #1602, #1710, #1457, #1506 | 15 |
-| 94-8-exercice-en-double | `kesh-i18n`, `kesh-api` (replis, G9, tests), manuel | #1864 | 1 |
+| 94-8-exercice-en-double | `kesh-i18n`, `kesh-api` (replis, G9, tests), manuel | #1864, #1928 | 2 |
 | 94-9-solde-dette-epic | — | dette des stories de l'epic | plafond proposé : 4 issues, à fixer par le Project Lead |
 
 **Manuel** (règle du 2026-12-01) : chaque fiche porte une tâche « manuel ». Pour ces stories elle vérifie que le manuel décrit ce que fait l'écran après correction ; les 94-2 (comportement de l'adresse et de l'historique des Rapports), 94-1 (textes visibles) et 94-5/94-6 (aucune règle visible) en listent le résultat. Écriture au manuel : à partir de `main` après la 77-0, ou procédure « Reporter une branche » de l'Epic 77.
 
 ## Détail des stories
 
-### 94-1-textes-et-presentation — 14 issues
+### 94-1-textes-et-presentation — 13 issues
 
 *Module : Frontend (catalogues `kesh-i18n` des quatre locales, écrans, en-tête).* Textes, libellés et cosmétique d'écran. Dont 1727, 1812, 1819, 1838 (ex-78-5, sortie de l'Epic 78 le 2026-12-03).
 
-**#1864 est sortie de la 94-1** (validation P1, 2026-12-05, en application de la décision de Guy du 2026-12-05 : plus de trente sites) : elle forme la 94-8. **#1928 entre dans la 94-1, sous condition** : toutes les en-têtes des deux tableaux de lignes (`frontend/src/lib/components/invoices/InvoiceForm.svelte`, `invoices/[id]/+page.svelte`) passent en i18n, « Total HT » compris, quatre locales. `InvoiceForm.svelte` étant modifié par la 90-1 (Epic 90, pas encore dans `main`), cette partie attend l'entrée de l'Epic 90 dans `main` ; sinon elle passe à la 94-8, dans une tâche distincte. **#1927** (modèle d'e-mail du rappel de niveau 3, « mise en demeure ») n'entre **pas** : décision de produit à portée juridique, elle attend que Guy arrête le texte du modèle dans les quatre langues ; destination alors : la 94-5 (`kesh-db`), avec le manuel `facturation.tex:895` et `:933` et la coordination avec la 80-1a.
+**#1864 est sortie de la 94-1** (validation P1, 2026-12-05, en application de la décision de Guy du 2026-12-05 : plus de trente sites) : elle forme la 94-8. **#1928 entre dans la 94-1, sous condition** : toutes les en-têtes des deux tableaux de lignes (`frontend/src/lib/components/invoices/InvoiceForm.svelte`, `invoices/[id]/+page.svelte`) passent en i18n, « Total HT » compris, quatre locales. `InvoiceForm.svelte` étant modifié par la 90-1 (Epic 90, pas encore dans `main`), cette partie attend l'entrée de l'Epic 90 dans `main` ; sinon elle passe à la 94-8, dans une tâche distincte. *Le 2026-12-05, au développement de la 94-1, l'Epic 90 n'était pas dans `main` : #1928 est passée en bloc à la 94-8 (fiche 94-1, D11). La 94-1 est close le 2026-12-06 avec treize issues, fusionnée dans la branche d'epic en `913af67d6`.* **#1927** (modèle d'e-mail du rappel de niveau 3, « mise en demeure ») n'entre **pas** : décision de produit à portée juridique, elle attend que Guy arrête le texte du modèle dans les quatre langues ; destination alors : la 94-5 (`kesh-db`), avec le manuel `facturation.tex:895` et `:933` et la coordination avec la 80-1a.
 
 **Liste soumise à l'agent du contributeur** le 2026-12-05 : réponse « aucun recouvrement » ; #1594 (`features/paypal/paypal-labels.ts`, domaine de l'Epic 38) reste donc dans la 94-1.
 
