@@ -293,14 +293,17 @@ describe('AC2 — un exercice long', () => {
 		});
 		render(HomepageCharts, { state: 'ready', summary: summary({ months: m }) });
 		const card = screen.getByTestId('homepage-card-monthly-bars');
-		expect(card.className).toContain('lg:col-span-2');
+		expect(card.className).toContain('min-[1440px]:col-span-3');
+		expect(screen.getByTestId('homepage-card-expense-pie').className).toContain('min-[1440px]:col-span-3');
 		expect(card.querySelector('svg[role="img"]')?.getAttribute('viewBox')).toMatch(/^0 0 1200 /);
 	});
 
 	it('jusqu’à 12 mois : une colonne, viewBox de 720', () => {
 		render(HomepageCharts, { state: 'ready', summary: summary() });
 		const card = screen.getByTestId('homepage-card-monthly-bars');
-		expect(card.className).not.toContain('lg:col-span-2');
+		expect(card.className).toContain('min-[1440px]:col-span-2');
+		expect(card.className).not.toContain('col-span-3');
+		expect(screen.getByTestId('homepage-card-expense-pie').className).not.toContain('col-span');
 		expect(card.querySelector('svg[role="img"]')?.getAttribute('viewBox')).toMatch(/^0 0 720 /);
 	});
 });

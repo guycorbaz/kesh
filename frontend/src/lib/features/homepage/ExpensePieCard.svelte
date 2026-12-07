@@ -28,8 +28,10 @@
 		summary: Extract<HomepageSummary, { state: 'open' }>;
 		/** Le libellé de l'exercice dans la liste de l'accueil (95-5) ; à défaut, son nom. */
 		fiscalYearLabel?: string;
+		/** Sous une carte mensuelle pleine largeur (plus de douze mois), l'anneau prend aussi toute la largeur (95-6). */
+		fullWidth?: boolean;
 	}
-	let { summary, fiscalYearLabel }: Props = $props();
+	let { summary, fiscalYearLabel, fullWidth = false }: Props = $props();
 	let yearName = $derived(fiscalYearLabel ?? summary.fiscalYear.name);
 
 	const GEOMETRY = PIE_GEOMETRY;
@@ -82,7 +84,7 @@
 	}
 </script>
 
-<div class="rounded-lg border border-border bg-white p-6 shadow-sm" data-testid="homepage-card-expense-pie">
+<div class="rounded-lg border border-border bg-white p-6 shadow-sm {fullWidth ? 'min-[1440px]:col-span-3' : ''}" data-testid="homepage-card-expense-pie">
 	<h2 class="text-lg font-semibold text-text">
 		{i18nMsg('homepage-charts-pie-title', 'Principaux postes de charges')}
 	</h2>

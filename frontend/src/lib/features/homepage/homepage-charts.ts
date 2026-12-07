@@ -198,6 +198,91 @@ function domainRatio(a: Big, b: Big): number {
 	return a.div(b).toNumber();
 }
 
+// --- Total de l'exercice (Story 95-6, #1273) -------------------------------------
+
+/** Le cadre du résumé : deux colonnes, leur montant écrit au-dessus (ou au-dessous si négatif). */
+export interface TotalsBox {
+	width: number;
+	height: number;
+	/** Marge haute : la place du montant d'une colonne positive. */
+	marginTop: number;
+	/** Marge basse : la place du montant d'une colonne négative. */
+	marginBottom: number;
+}
+
+export interface TotalColumn {
+	x: number;
+	width: number;
+	/** `null` si le total est nul : aucune colonne. */
+	bar: BarRect | null;
+	/** Ordonnée de la ligne de base du montant. */
+	labelY: number;
+	/** Le montant s'écrit sous la colonne (total négatif). */
+	below: boolean;
+}
+
+export interface TotalBars {
+	revenue: TotalColumn;
+	expense: TotalColumn;
+	zeroY: number;
+	plotTop: number;
+	plotBottom: number;
+	/** Les deux totaux sont nuls. */
+	isEmpty: boolean;
+}
+
+/** Corps du montant, en unités du `viewBox` du résumé, et son écart à la colonne. */
+export const TOTAL_LABEL_SIZE = 14;
+const TOTAL_LABEL_GAP = 6;
+
+/**
+ * Les deux colonnes du total de l'exercice, sur **leur propre échelle** (D-b) : elle couvre
+ * le plus grand total positif et le plus grand total négatif, comme `monthlyBars`, sans aucun
+ * lien avec celle des barres mensuelles. Tout à zéro : aucune colonne, aucun quotient.
+ */
+export function totalBars(totalRevenues: string, totalExpenses: string, box: TotalsBox): TotalBars {
+	const plotTop = box.marginTop;
+	const plotBottom = box.height - box.marginBottom;
+	const plotHeight = plotBottom - plotTop;
+	const values = [new Big(totalRevenues), new Big(totalExpenses)];
+
+	let maxPositive = new Big(0);
+	let maxNegative = new Big(0);
+	for (const v of values) {
+		if (v.gt(maxPositive)) maxPositive = v;
+		if (v.lt(0) && v.abs().gt(maxNegative)) maxNegative = v.abs();
+	}
+	const domain = maxPositive.plus(maxNegative);
+	const zeroY = domain.eq(0) ? plotBottom : plotTop + domainRatio(maxPositive, domain) * plotHeight;
+
+	const colWidth = box.width * 0.29;
+	const xs = [box.width * 0.25 - colWidth / 2, box.width * 0.75 - colWidth / 2];
+	const column = (v: Big, x: number): TotalColumn => {
+		if (v.eq(0) || domain.eq(0)) {
+			return { x, width: colWidth, bar: null, labelY: zeroY - TOTAL_LABEL_GAP, below: false };
+		}
+		const height = domainRatio(v.abs(), domain) * plotHeight;
+		const positive = v.gt(0);
+		const y = positive ? zeroY - height : zeroY;
+		return {
+			x,
+			width: colWidth,
+			bar: { x, width: colWidth, height, y },
+			labelY: positive ? y - TOTAL_LABEL_GAP : y + height + TOTAL_LABEL_GAP + TOTAL_LABEL_SIZE,
+			below: !positive,
+		};
+	};
+
+	return {
+		revenue: column(values[0], xs[0]),
+		expense: column(values[1], xs[1]),
+		zeroY,
+		plotTop,
+		plotBottom,
+		isEmpty: domain.eq(0),
+	};
+}
+
 // --- Étiquettes et liens --------------------------------------------------------
 
 /** Le mois civil d'une clé `AAAA-MM`, en date UTC : il ne glisse sous aucun fuseau. */
