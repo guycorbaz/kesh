@@ -645,5 +645,6 @@ aucun écart). Source : le diff de l'epic sur `user-manual.tex` (`kesh-gate-logs
 | R426-R429 | rappels : date d'un rappel manuel (D29), champ « Frais de ce rappel », texte retouché (D36) | 30 |
 | R430-R434 | annuler un rappel (D30) : Administrateur, sans écriture, rappel précédent refait foi, refus si frais encaissés, note | 33 |
 | R435-R446 | frais dans les livres (D27, D28, D31, D34) : à l'encaissement, cumul, réémission, TVA, fiche | 33a |
+| R456-R458 | modèles d'e-mail (94-5, #1927) : un modèle enregistré garde son texte et *Restaurer le défaut* le remplace ; texte par défaut du niveau 3 sans mise en demeure ; la mise en demeure s'envoie hors de Kesh | 22 |
 
 Marqueurs distincts du chapitre après report : **443** (421 + 24 − 2).
