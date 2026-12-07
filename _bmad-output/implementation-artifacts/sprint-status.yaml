@@ -1,3 +1,4 @@
+# last_updated: 2026-12-07 (Epic 96 ouvert : in-progress ; 96-1 drafted, fiche 96-1-lot-reglement-arrondi.md, questions Q1-Q5 à Guy ; refs #1844)
 # last_updated: 2026-12-05 (89-7 drafted : fiche du taux de TVA inactif d'un article, #1854 P1)
 # last_updated: 2026-12-05 (89-1 : développement terminé, review ; gate ciblé local vert, mutations M1-M25 jouées (19 tuées, 6 non jouées), E2E ciblé vert, gate complet idefix lancé ; refs #1873, #1913)
 # last_updated: 2026-12-05 (89-1 : validation B3-P2 (Opus) 0/0/2/8 remédiée ; M-10 simplifiée par Guy : annulation du règlement ouverte au Comptable, mise en garde à l'écran ; passe B3-P3 à lancer (Sonnet) ; refs #1873, #1913)
@@ -1580,8 +1581,8 @@ development_status:
   89-6-solde-dette-epic: done  # 2026-12-07 bilan écrit ; plafond : aucune issue nouvelle (bilan de dette seul), décision de Guy du 2026-12-06
   epic-89-retrospective: optional
   # Epic 96 — suite des corrections P2 (stories sorties de l'Epic 89 le 2026-12-05) ; v0.26.0
-  epic-96: backlog  # créé le 2026-12-05 par la réduction de l'Epic 89 ; fichier et branche à ouvrir au kickoff
-  96-1-lot-reglement-arrondi: backlog  # #1844 (P2) ; ex-89-2
+  epic-96: in-progress  # créé le 2026-12-05 par la réduction de l'Epic 89 ; 2026-12-07 kickoff : branche epic/96-corrections-p2 (partie de origin/main, v0.25.0), fichier planning-artifacts/epic-96-corrections-p2.md ; release visée v0.26.0 ; orientation de Guy : dépiler les bugs
+  96-1-lot-reglement-arrondi: drafted  # 2026-12-07 fiche rédigée (Opus 5.5) : défaut vérifié présent, remède A recommandé (banque au montant du fichier, écart au compte d'arrondi désigné), questions Q1-Q5 à Guy ; #1844 (P2) ; ex-89-2
   96-2-versement-prestataire-ecrit-deux-fois: backlog  # #1850 (P2) ; ex-89-3 ; à soumettre à l'agent du contributeur
   96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
   96-4-comptes-bancaires-relecture-perimee: backlog  # #1856 (P2) ; ex-89-5
