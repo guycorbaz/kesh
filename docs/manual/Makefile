@@ -7,6 +7,7 @@
 #   make admin       — build uniquement le manuel administrateur FR
 #   make user        — build uniquement le manuel utilisateur FR
 #   make brochure    — build uniquement la brochure marketing FR
+#   make brochure-en — build la brochure marketing EN (en/marketing-brochure.pdf)
 #   make all-langs   — build tous les manuels dans toutes les langues disponibles (FR + traductions)
 #   make clean       — supprime les fichiers temporaires LaTeX
 #   make distclean   — supprime aussi les PDF générés
@@ -29,13 +30,13 @@ LATEX_FLAGS  := -interaction=nonstopmode -halt-on-error -file-line-error
 MIN_PASSES   := 2
 MAX_PASSES   := 6
 
-LANGS_AVAILABLE := fr
-LANGS_FUTURE    := de it en
+LANGS_AVAILABLE := fr en
+LANGS_FUTURE    := de it
 
 DOCS := admin-manual user-manual marketing-brochure
 
 # Cibles par défaut : tous les PDF FR
-.PHONY: all fr admin user brochure all-langs clean distclean help
+.PHONY: all fr admin user brochure brochure-en all-langs clean distclean help
 
 all: fr
 
@@ -46,6 +47,7 @@ help:
 	@echo "  make admin       — manuel administrateur FR"
 	@echo "  make user        — manuel utilisateur FR"
 	@echo "  make brochure    — brochure marketing FR"
+	@echo "  make brochure-en — brochure marketing EN"
 	@echo "  make all-langs   — toutes les langues disponibles"
 	@echo "  make clean       — supprime fichiers temporaires"
 	@echo "  make distclean   — supprime aussi les PDF"
@@ -57,6 +59,9 @@ admin: fr/admin-manual.pdf
 user: fr/user-manual.pdf
 
 brochure: fr/marketing-brochure.pdf
+
+# La brochure anglaise est traduite de la française ; les manuels ne le sont pas encore.
+brochure-en: en/marketing-brochure.pdf
 
 # Les deux manuels sont coupés en un fichier par chapitre (story 77-0) : chaque PDF
 # dépend aussi de ses chapitres, pour qu'un chapitre modifié le reconstruise. `\input`
