@@ -4224,7 +4224,10 @@ mcp-server-settings-retry = Riprova
 # Story 33-3b (#918) — i grafici della pagina iniziale
 homepage-charts-loading = Caricamento dei grafici…
 homepage-charts-unavailable = Grafici non disponibili al momento.
-homepage-charts-no-open-year = Nessun esercizio è aperto alla data odierna.
+homepage-charts-no-fiscal-year = Nessun esercizio in corso o concluso da mostrare.
+homepage-fiscal-year-label = Esercizio mostrato
+homepage-fiscal-year-placeholder = Scegli un esercizio
+homepage-fiscal-years-unavailable = L'elenco degli esercizi non è disponibile.
 homepage-charts-empty = Nessun movimento netto di ricavi o costi in questo esercizio.
 homepage-charts-no-posts = Nessuna voce di costo da ripartire in questo esercizio.
 homepage-charts-bars-title = Entrate e uscite per mese

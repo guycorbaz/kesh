@@ -1607,5 +1607,5 @@ development_status:
   95-3-article-taux-tva-inactif: moved  # vers la 89-7 (story dédiée, P1), décision de Guy du 2026-12-05 ; #1854 ; ex-90-5 ; après l'entrée de l'Epic 70 dans main ; à soumettre à l'agent du contributeur ; D3
   95-4-solde-dette-epic: backlog  # plafond à fixer par le Project Lead ; se ferme en dernier, bien que numérotée avant les 95-5 et 95-6
   95-5-accueil-graphiques-et-exercice: in-progress  # 2026-12-07 fiche 95-5-accueil-graphiques-et-exercice.md ; #1950 (P3) + #1951 (P3) ; décisions de Guy du 2026-12-07 ; API : fiscalYearId et defaultFiscalYear=true, ajouts, un seul appel, règle de défaut au serveur ; choix de l orchestrateur soumis à Guy ; sans migration ; validation à lancer
-  95-6-graphique-mensuel-total-et-survol: drafted  # 2026-12-07 fiche 95-6-graphique-mensuel-total-et-survol.md ; #1273 (P4) + #1155 (P4) ; après la 95-5 ; décisions de Guy du 2026-11-18 ; choix de l orchestrateur soumis à Guy ; frontend seulement ; validation à lancer
+  95-6-graphique-mensuel-total-et-survol: ready-for-dev  # 2026-12-07 fiche 95-6-graphique-mensuel-total-et-survol.md ; #1273 (P4) + #1155 (P4) ; après la 95-5 ; décisions de Guy du 2026-11-18 ; choix de l orchestrateur soumis à Guy ; frontend seulement ; validation à lancer
   epic-95-retrospective: optional

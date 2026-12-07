@@ -24,8 +24,11 @@
 
 	interface Props {
 		summary: Extract<HomepageSummary, { state: 'open' }>;
+		/** Le libellé de l'exercice dans la liste de l'accueil (95-5) ; à défaut, son nom. */
+		fiscalYearLabel?: string;
 	}
-	let { summary }: Props = $props();
+	let { summary, fiscalYearLabel }: Props = $props();
+	let yearName = $derived(fiscalYearLabel ?? summary.fiscalYear.name);
 
 	let n = $derived(summary.months.length);
 	let wide = $derived(n > FULL_WIDTH_ABOVE_MONTHS);
@@ -55,7 +58,7 @@
 	<h2 class="text-lg font-semibold text-text">
 		{i18nMsg('homepage-charts-bars-title', 'Revenus et dépenses par mois')}
 	</h2>
-	<p class="text-sm text-text-muted">{summary.fiscalYear.name}</p>
+	<p class="text-sm text-text-muted">{yearName}</p>
 
 	<ul class="mt-3 flex flex-wrap gap-4 text-sm text-text">
 		<li class="flex items-center gap-2">
@@ -81,12 +84,12 @@
 		<desc id="homepage-bars-desc">
 			{n === 1
 				? i18nMsg('homepage-charts-bars-desc-one', '{ $year } : revenus { $revenues }, dépenses { $expenses }, sur un mois.', {
-						year: summary.fiscalYear.name,
+						year: yearName,
 						revenues: chartAmount(summary.totalRevenues),
 						expenses: chartAmount(summary.totalExpenses),
 					})
 				: i18nMsg('homepage-charts-bars-desc', '{ $year } : revenus { $revenues }, dépenses { $expenses }, sur { $months } mois.', {
-						year: summary.fiscalYear.name,
+						year: yearName,
 						revenues: chartAmount(summary.totalRevenues),
 						expenses: chartAmount(summary.totalExpenses),
 						months: n,

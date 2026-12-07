@@ -180,6 +180,36 @@ struct MonthRow {
     expenses: Decimal,
 }
 
+/// Quel exercice la synthèse rend (95-5, #1951).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FiscalYearChoice {
+    /// Sans paramètre : l'exercice **ouvert** qui couvre le jour (contrat d'origine).
+    OpenCovering,
+    /// `defaultFiscalYear=true` : la règle de [`default_fiscal_year`].
+    Default,
+    /// `fiscalYearId=N` : cet exercice, quel que soit son statut ou sa date.
+    ById(i64),
+}
+
+/// L'exercice affiché par défaut : celui qui couvre `today` (clos ou non), sinon
+/// le dernier déjà terminé (`end_date` la plus récente avant `today`), sinon rien.
+pub fn default_fiscal_year(
+    _fiscal_years: &[kesh_db::entities::FiscalYear],
+    _today: NaiveDate,
+) -> Option<&kesh_db::entities::FiscalYear> {
+    None
+}
+
+/// Comme [`generate`], pour l'exercice que `choice` désigne.
+pub async fn generate_for(
+    pool: &MySqlPool,
+    company_id: i64,
+    today: NaiveDate,
+    _choice: FiscalYearChoice,
+) -> Result<HomepageSummary, ReportError> {
+    generate(pool, company_id, today).await
+}
+
 /// Génère la synthèse de `company_id` à la date `today`.
 ///
 /// `today` est un paramètre pour les tests et pour que le service, seul, lise
@@ -400,6 +430,7 @@ fn share(amount: Decimal, base: Decimal) -> Decimal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kesh_db::entities::{FiscalYear, RateKind};
     use rust_decimal_macros::dec;
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
@@ -413,6 +444,93 @@ mod tests {
             name: format!("Compte {number}"),
             balance,
         }
+    }
+
+    fn fy(id: i64, start: NaiveDate, end: NaiveDate, status: FiscalYearStatus) -> FiscalYear {
+        let at = start.and_hms_opt(0, 0, 0).unwrap();
+        FiscalYear {
+            id,
+            company_id: 1,
+            name: format!("E{id}"),
+            start_date: start,
+            end_date: end,
+            status,
+            multi_currency: false,
+            opening_rate_kind: RateKind::Day,
+            closing_rate_kind: RateKind::Day,
+            created_at: at,
+            updated_at: at,
+        }
+    }
+
+    fn chosen(list: &[FiscalYear], today: NaiveDate) -> Option<i64> {
+        default_fiscal_year(list, today).map(|f| f.id)
+    }
+
+    use FiscalYearStatus::{Closed, Open};
+
+    #[test]
+    fn default_is_the_covering_year_open() {
+        let l = [fy(1, d(2026, 1, 1), d(2026, 12, 31), Open)];
+        assert_eq!(chosen(&l, d(2026, 6, 1)), Some(1));
+    }
+
+    #[test]
+    fn default_is_the_covering_year_even_closed() {
+        let l = [
+            fy(2, d(2027, 1, 1), d(2027, 12, 31), Open),
+            fy(1, d(2026, 1, 1), d(2026, 12, 31), Closed),
+        ];
+        assert_eq!(chosen(&l, d(2026, 6, 1)), Some(1));
+    }
+
+    #[test]
+    fn default_is_the_last_finished_when_none_covers() {
+        let l = [
+            fy(2, d(2025, 1, 1), d(2025, 12, 31), Closed),
+            fy(1, d(2024, 1, 1), d(2024, 12, 31), Closed),
+        ];
+        assert_eq!(chosen(&l, d(2026, 1, 1)), Some(2));
+    }
+
+    #[test]
+    fn default_in_a_gap_is_the_previous_one() {
+        let l = [
+            fy(2, d(2026, 7, 1), d(2026, 12, 31), Open),
+            fy(1, d(2025, 1, 1), d(2025, 12, 31), Closed),
+        ];
+        assert_eq!(chosen(&l, d(2026, 3, 1)), Some(1));
+    }
+
+    #[test]
+    fn default_ignores_the_order_of_the_list() {
+        let l = [
+            fy(1, d(2023, 1, 1), d(2023, 12, 31), Closed),
+            fy(3, d(2025, 1, 1), d(2025, 12, 31), Closed),
+            fy(2, d(2024, 1, 1), d(2024, 12, 31), Closed),
+        ];
+        assert_eq!(chosen(&l, d(2026, 6, 1)), Some(3));
+    }
+
+    #[test]
+    fn default_is_none_when_all_years_are_to_come() {
+        let l = [
+            fy(1, d(2027, 1, 1), d(2027, 12, 31), Open),
+            fy(2, d(2028, 1, 1), d(2028, 12, 31), Open),
+        ];
+        assert_eq!(chosen(&l, d(2026, 6, 1)), None);
+    }
+
+    #[test]
+    fn default_is_none_without_any_year() {
+        assert_eq!(chosen(&[], d(2026, 6, 1)), None);
+    }
+
+    #[test]
+    fn default_bounds_are_inclusive() {
+        let l = [fy(1, d(2026, 1, 1), d(2026, 12, 31), Closed)];
+        assert_eq!(chosen(&l, d(2026, 1, 1)), Some(1));
+        assert_eq!(chosen(&l, d(2026, 12, 31)), Some(1));
     }
 
     fn shares(r: &RankedPosts) -> Vec<String> {
