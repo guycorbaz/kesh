@@ -62,7 +62,9 @@ vi.mock("$lib/shared/utils/api-client", async (importOriginal) => {
 
 const getInvoiceMock = vi.fn();
 const refreezeMock = vi.fn();
-vi.mock("$lib/features/invoices/invoices.api", () => ({
+// `importOriginal` : `fetchInvoicePdf` reste le vrai, et lit par `apiClient.getBlob` (`getBlobMock`).
+vi.mock("$lib/features/invoices/invoices.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/features/invoices/invoices.api")>()),
   getInvoice: (id: number) => getInvoiceMock(id),
   refreezeInvoicePdf: (id: number) => refreezeMock(id),
   listInvoiceSettlements: vi.fn(async () => []),

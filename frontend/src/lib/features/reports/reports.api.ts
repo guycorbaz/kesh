@@ -2,6 +2,7 @@
 
 import Big from 'big.js';
 import { apiClient } from '$lib/shared/utils/api-client';
+import { triggerDownload } from '$lib/shared/utils/download';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { todayLocal } from '$lib/shared/utils/local-date';
 import { ZONE_SUISSE, instantDuServeur, formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
@@ -513,29 +514,6 @@ export async function downloadReport(
 }
 
 /**
- * Helper interne : déclenche le download navigateur via un lien éphémère.
- *
- * Pass 1 code-review M11 (BH4-F-01) : `removeChild` + `revokeObjectURL` dans
- * un `finally` pour garantir le cleanup même si `a.click()` jette (e.g. CSP
- * bloque le download, ou popup blocker). Sans ce garde, un crash de click
- * laisserait l'objet URL et le `<a>` éphémère attachés au DOM — fuite mémoire.
- */
-function triggerDownload(blob: Blob, filename: string): void {
-	const objectUrl = URL.createObjectURL(blob);
-	const a = document.createElement('a');
-	a.href = objectUrl;
-	a.download = filename;
-	try {
-		document.body.appendChild(a);
-		a.click();
-	} finally {
-		// Cleanup robuste — pas de remove() si appendChild a échoué
-		if (a.parentNode) a.parentNode.removeChild(a);
-		URL.revokeObjectURL(objectUrl);
-	}
-}
-
-/**
  * Grand livre — l'extrait d'un ou plusieurs comptes.
  *
  * ⚠️ Ne prend **pas** de `fiscalYearId` : ce rapport franchit la borne
@@ -612,21 +590,4 @@ export function ledgerHref(
  */
 export async function fetchEntryDocuments(entryId: number): Promise<EntryDocument[]> {
 	return apiClient.get<EntryDocument[]>(`/api/v1/journal-entries/${entryId}/documents`);
-}
-
-/**
- * Story 55-3b (AC-3, D12) — le PDF d'une facture, en `Blob`.
- *
- * ⚠️ `GET /invoices/{id}/pdf` **fige** une facture qui ne l'est pas encore : l'écran des Rapports ne l'appelle
- * que pour un justificatif dont `pdfStatus` vaut `'frozen'` (le PDF figé, servi sans rien écrire).
- */
-export async function fetchInvoicePdf(invoiceId: number): Promise<Blob> {
-	const response = await apiClient.getBlob(`/api/v1/invoices/${invoiceId}/pdf`);
-	return response.blob();
-}
-
-/** Story 55-3b (AC-3) — le PDF d'un avoir, en `Blob` (`GET /credit-notes/{id}/pdf`). */
-export async function fetchCreditNotePdf(creditNoteId: number): Promise<Blob> {
-	const response = await apiClient.getBlob(`/api/v1/credit-notes/${creditNoteId}/pdf`);
-	return response.blob();
 }

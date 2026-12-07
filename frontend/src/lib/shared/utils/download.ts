@@ -1,17 +1,14 @@
 /**
- * Téléchargement d'un fichier servi par l'API — module partagé (Story 25-1c-b1, #378).
+ * Téléchargement d'un fichier servi par l'API — module partagé (Story 25-1c-b1, #378 ;
+ * regroupement des copies, #438).
  *
- * Les deux fonctions sont reprises **à l'identique** de
- * `features/export/exports.api.ts`, y compris la forme `try/finally` de
- * `triggerDownload` : la libération de l'URL objet a lieu même si `click()`
- * jette.
- *
- * ⚠️ **Aucune des copies existantes n'est encore migrée ici** — il en existe
- * sept (quatre fonctions dans des `.api.ts`, trois écrites en ligne dans des
- * pages, au comportement différent) et deux définitions de
- * `parseContentDispositionFilename`. Leur regroupement est suivi par l'issue
- * #438. Tout NOUVEL écran importe d'ici, et n'en écrit pas une huitième.
+ * C'est la **seule** définition de `triggerDownload` et de
+ * `parseContentDispositionFilename` : tout écran de téléchargement importe d'ici
+ * et n'en écrit pas de copie.
  */
+
+/** Délai avant de libérer l'URL objet : le navigateur a le temps de lire le blob. */
+const DELAI_LIBERATION_MS = 5000;
 
 /**
  * Extrait le nom de fichier d'un en-tête `Content-Disposition`.
@@ -59,19 +56,23 @@ export function parseContentDispositionFilename(header: string | null): string |
 
 /**
  * Déclenche le téléchargement navigateur d'un `Blob` par un lien `<a download>`
- * éphémère. L'ancre est retirée et l'URL objet libérée dans un `finally`, même
- * si `click()` jette (CSP, bloqueur de fenêtres).
+ * éphémère (masqué). Dans un `finally`, même si `click()` jette (CSP, bloqueur
+ * de fenêtres) : l'ancre est retirée tout de suite, et l'URL objet libérée
+ * après `DELAI_LIBERATION_MS`. `URL.revokeObjectURL` est capturée avant de
+ * programmer le minuteur, pour qu'un remplacement tardif de `URL` ne le casse pas.
  */
 export function triggerDownload(blob: Blob, filename: string): void {
 	const objectUrl = URL.createObjectURL(blob);
+	const revoke = URL.revokeObjectURL.bind(URL);
 	const a = document.createElement('a');
 	a.href = objectUrl;
 	a.download = filename;
+	a.style.display = 'none';
 	try {
 		document.body.appendChild(a);
 		a.click();
 	} finally {
 		if (a.parentNode) a.parentNode.removeChild(a);
-		URL.revokeObjectURL(objectUrl);
+		setTimeout(() => revoke(objectUrl), DELAI_LIBERATION_MS);
 	}
 }

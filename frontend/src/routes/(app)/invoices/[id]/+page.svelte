@@ -29,6 +29,7 @@
 		sendInvoiceEmail,
 		getInvoiceSettings,
 		writeOffInvoice,
+		fetchInvoicePdf,
 	} from '$lib/features/invoices/invoices.api';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
@@ -80,7 +81,8 @@
 		formatInvoiceTotal,
 		paymentStatusOf,
 	} from '$lib/features/invoices/invoice-helpers';
-	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
+	import { isApiError } from '$lib/shared/utils/api-client';
+	import { triggerDownload } from '$lib/shared/utils/download';
 	import {
 		cancelRefusalMessage,
 		settlementCancelTailMessage,
@@ -1151,8 +1153,7 @@
 		if (!invoice) return;
 		pdfDownloading = true;
 		try {
-			const res = await apiClient.getBlob(`/api/v1/invoices/${invoice.id}/pdf`);
-			const blob = await res.blob();
+			const blob = await fetchInvoicePdf(invoice.id);
 			// Un téléchargement qui aboutit dit que le fichier est là (restauré
 			// depuis la sauvegarde, par exemple) : plus rien à refiger.
 			pdfGone = false;
@@ -1160,20 +1161,9 @@
 				notifyError(i18nMsg('invoice-pdf-error-empty', 'Le PDF reçu est vide.'));
 				return;
 			}
-			const url = URL.createObjectURL(blob);
-			// D2 (review pass 1 G2 D) : pattern <a download> hidden — aligné
-			// sur le download CSV échéancier, évite popup-blocker (Firefox
-			// strict / Safari mobile) et garantit semantics de téléchargement.
-			const filename = `facture-${invoice.invoiceNumber ?? invoice.id}.pdf`;
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = filename;
-			a.style.display = 'none';
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			// Revoke différé pour laisser le navigateur récupérer le blob.
-			setTimeout(() => URL.revokeObjectURL(url), 5_000);
+			// D2 (review pass 1 G2 D) : ancre `<a download>` masquée, posée par `triggerDownload`
+			// (partagé, #438) : évite le popup-blocker (Firefox strict / Safari mobile).
+			triggerDownload(blob, `facture-${invoice.invoiceNumber ?? invoice.id}.pdf`);
 		} catch (err) {
 			// Le 410 nomme le fichier à restaurer et ouvre le refigeage.
 			if (isApiError(err) && err.code === 'INVOICE_PDF_GONE') pdfGone = true;
