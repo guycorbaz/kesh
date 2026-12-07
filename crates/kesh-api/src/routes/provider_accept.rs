@@ -122,6 +122,13 @@ use crate::middleware::auth::CurrentUser;
 /// Servi tel quel à Wise et Stripe (Q-39-10).
 pub const PROVIDER_PROPOSAL_STALE: &str = "PROVIDER_PROPOSAL_STALE";
 
+/// Story 96-2 (#1850) — refus d'une proposition qui **débite un compte
+/// bancaire** quand la réception du même argent est déjà comptabilisée
+/// ([`write_provider_entry`]). Distinct de
+/// [`FAILED_ALREADY_POSTED`] (`PROVIDER_TRANSACTION_ALREADY_POSTED`), que
+/// `rejudge_writing` pose avant et qui reste prioritaire.
+pub const PROVIDER_RECEPTION_ALREADY_POSTED: &str = "PROVIDER_RECEPTION_ALREADY_POSTED";
+
 /// Délai d'attente du verrou nommé de chaque compte, en secondes (celui de la
 /// réconciliation).
 const LOCK_TIMEOUT_SECS: u32 = 5;
@@ -1510,6 +1517,11 @@ pub struct ProviderEntry<'a> {
 
 /// **La** fonction d'écriture du moteur (AC-8) — voir l'en-tête du module.
 /// Rend l'identifiant de l'écriture.
+///
+/// Story 96-2 (#1850) : une écriture qui débite la banque est **refusée**
+/// (`PROVIDER_RECEPTION_ALREADY_POSTED`, `failed[]`) quand la réception du même
+/// montant est déjà comptabilisée ([`reconciliation_link::find_reception_already_posted`],
+/// à cinq jours près) ; la lecture est unique et précède toute écriture.
 pub async fn write_provider_entry(
     tx: &mut sqlx::Transaction<'_, MySql>,
     ctx: &AcceptContext<'_>,
@@ -1522,6 +1534,34 @@ pub async fn write_provider_entry(
             id,
             "VALIDATION_ERROR",
             serde_json::json!({ "reason": "zero_amount_transaction" }),
+        ));
+    }
+    // Story 96-2 (#1850) — **la garde** : une écriture qui débite la banque
+    // (`t.amount < 0`, contrepartie `L`) n'est pas écrite quand une réception du
+    // même montant est déjà passée aux livres sur un autre compte lié à `L`
+    // (une seule lecture ordinaire, avant toute écriture ; rien n'est écrit, le
+    // lot continue). Le critère est celui de la lecture.
+    if t.amount < Decimal::ZERO
+        && let Some(r) = reconciliation_link::find_reception_already_posted(
+            &mut **tx,
+            ctx.company_id,
+            t,
+            entry.counterparty_account_id,
+        )
+        .await
+        .map_err(|e| db_refusal(id, e))?
+    {
+        return Err(failed(
+            id,
+            PROVIDER_RECEPTION_ALREADY_POSTED,
+            serde_json::json!({
+                "bankTransactionId": r.bank_transaction_id,
+                "journalEntryId": r.journal_entry_id,
+                "entryNumber": r.entry_number,
+                "bookingDate": r.booking_date.to_string(),
+                "bankAccountId": r.bank_account_id,
+                "bankAccountLabel": r.bank_account_label,
+            }),
         ));
     }
     let date = payment_date(t);

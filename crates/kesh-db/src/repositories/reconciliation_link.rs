@@ -1322,6 +1322,115 @@ pub async fn find_posted_by_provider_for_lot(
     Ok(out)
 }
 
+/// Story 96-2 (#1850) — l'écart, en jours de date comptable, à partir duquel
+/// une réception n'est plus tenue pour celle d'un versement de prestataire.
+pub const RECEPTION_WINDOW_DAYS: i64 = 5;
+
+/// Story 96-2 (#1850) — la réception d'un versement déjà comptabilisée
+/// ([`find_reception_already_posted`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceptionAlreadyPosted {
+    /// La transaction de la réception.
+    pub bank_transaction_id: i64,
+    /// L'écriture qui la comptabilise.
+    pub journal_entry_id: i64,
+    /// Le numéro de cette écriture.
+    pub entry_number: i64,
+    /// La date comptable de la réception.
+    pub booking_date: NaiveDate,
+    /// Son compte bancaire.
+    pub bank_account_id: i64,
+    /// Le nom de la banque, suivi de « — » et de la description du compte
+    /// quand elle existe.
+    pub bank_account_label: String,
+}
+
+/// Story 96-2 (#1850) — **la** lecture de la garde de
+/// `provider_accept::write_provider_entry` : pour une écriture de prestataire
+/// qui **débite** la banque (`t.amount < 0`, contrepartie `counterparty_account_id`
+/// = `L`), la réception du même argent déjà passée aux livres. Une transaction
+/// `R` répond si, **pour la société** (`company_id` filtré sur les trois
+/// tables) :
+///
+/// - (a) elle est sur un compte bancaire autre que celui de `t` dont le compte
+///   du plan est `L` ;
+/// - (b) son montant est `-t.amount`, dans la devise de `t` ;
+/// - (c) sa date **comptable** est à [`RECEPTION_WINDOW_DAYS`] jours au plus de
+///   celle de `t` ;
+/// - (d) elle est rapprochée d'une écriture **vivante** (ni contre-passée, ni
+///   contre-passation) — aucune exclusion de règlement : une réception qui a
+///   réglé une facture compte aussi ;
+/// - (e) elle est la **seule** transaction liée à cette écriture (une écriture
+///   liée de ses deux côtés — autre versement, virement entre deux comptes —
+///   ne répond pas).
+///
+/// Rend la plus proche par date, puis par identifiant. Vide, sans requête, si
+/// `t.amount >= 0`. Lecture ordinaire, non verrouillante.
+pub async fn find_reception_already_posted(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    t: &BankTransaction,
+    counterparty_account_id: i64,
+) -> Result<Option<ReceptionAlreadyPosted>, DbError> {
+    if t.amount >= Decimal::ZERO {
+        return Ok(None);
+    }
+    let window = chrono::TimeDelta::days(RECEPTION_WINDOW_DAYS);
+    let row: Option<(i64, i64, i64, NaiveDate, i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT r.id, e.id, e.entry_number, r.booking_date, ba.id, ba.bank_name, ba.description \
+           FROM bank_transactions r \
+           JOIN bank_accounts ba ON ba.id = r.bank_account_id AND ba.company_id = ? \
+           JOIN journal_entries e ON e.id = r.matched_entry_id AND e.company_id = ? \
+          WHERE r.company_id = ? \
+            AND r.bank_account_id <> ? \
+            AND ba.journal_account_id = ? \
+            AND r.amount = ? \
+            AND r.currency = ? \
+            AND r.booking_date BETWEEN ? AND ? \
+            AND e.reverses_entry_id IS NULL \
+            AND NOT EXISTS (SELECT 1 FROM journal_entries x WHERE x.reverses_entry_id = e.id) \
+            AND (SELECT COUNT(*) FROM bank_transactions o WHERE o.matched_entry_id = e.id) = 1 \
+          ORDER BY ABS(DATEDIFF(r.booking_date, ?)), r.id \
+          LIMIT 1",
+    )
+    .bind(company_id)
+    .bind(company_id)
+    .bind(company_id)
+    .bind(t.bank_account_id)
+    .bind(counterparty_account_id)
+    .bind(-t.amount)
+    .bind(&t.currency)
+    .bind(t.booking_date - window)
+    .bind(t.booking_date + window)
+    .bind(t.booking_date)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    Ok(row.map(
+        |(
+            bank_transaction_id,
+            journal_entry_id,
+            entry_number,
+            booking_date,
+            bank_account_id,
+            name,
+            description,
+        )| {
+            ReceptionAlreadyPosted {
+                bank_transaction_id,
+                journal_entry_id,
+                entry_number,
+                booking_date,
+                bank_account_id,
+                bank_account_label: match description {
+                    Some(d) if !d.is_empty() => format!("{name} \u{2014} {d}"),
+                    _ => name,
+                },
+            }
+        },
+    ))
+}
+
 /// Ce qui, aux livres, ressemble déjà à une transaction (Story 34-4, AC-1).
 /// Chaque nombre vaut au plus 50.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
