@@ -469,6 +469,16 @@ impl DuplicateRule {
         }
     }
 
+    /// Le code d'erreur exposé de cette règle — **sa table unique** (#1533) : la couche
+    /// base (`DbError::error_code`) et la réponse HTTP de `kesh-api` la relisent, sans
+    /// plus apparier chacune la variante à son code.
+    pub fn error_code(self) -> &'static str {
+        match self {
+            Self::SameNumberSameYear => "SUPPLIER_INVOICE_DUPLICATE",
+            Self::SameDateSameTotal => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+        }
+    }
+
     /// **La table de levée d'un refus de doublon — son unique source** (Story
     /// 50-solde, #1492 ; 48-12a, D1, D6bis) : `confirmNotDuplicate: true` lève-t-il
     /// le refus de cette règle pour ce geste ? Quatre cases :
