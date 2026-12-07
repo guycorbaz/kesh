@@ -166,7 +166,7 @@ describe('accessibilité (AC11 à AC13)', () => {
 	it('chaque svg : role img, titre et description chiffrés, aucun descendant focalisable', () => {
 		render(HomepageCharts, { state: 'ready', summary: populated() });
 		const svgs = Array.from(document.querySelectorAll('svg[role="img"]'));
-		expect(svgs).toHaveLength(2);
+		expect(svgs).toHaveLength(3);
 		for (const svg of svgs) {
 			const ids = (svg.getAttribute('aria-labelledby') ?? '').split(' ');
 			expect(ids).toHaveLength(2);
@@ -174,8 +174,10 @@ describe('accessibilité (AC11 à AC13)', () => {
 			expect(svg.querySelector(`[id="${ids[1]}"]`)?.tagName.toLowerCase()).toBe('desc');
 			expect(svg.querySelectorAll('a, [tabindex], button')).toHaveLength(0);
 		}
-		const [bars, pie] = svgs;
+		const [bars, total, pie] = svgs;
 		expect(bars.querySelector('desc')?.textContent).toContain('1’000.00');
+		expect(total.getAttribute('data-testid')).toBe('homepage-total-summary');
+		expect(total.querySelector('desc')?.textContent).toContain('300.00');
 		expect(pie.querySelector('desc')?.textContent).toContain('Loyer');
 		expect(pie.querySelector('desc')?.textContent).toContain('66.7');
 		expect(pie.querySelector('desc')?.textContent).toContain('2 comptes de charges');
