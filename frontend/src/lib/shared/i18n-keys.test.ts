@@ -1466,7 +1466,8 @@ const ATTENDU = {
 	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
 	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
 	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
-	sitesTotal: 4279,
+	// Story 96-1 (#1844) : le libellé du refus d'une facture au total sous le centime (`payment-batches-failed-supplier-invoice-total-not-at-centime`) : 4279 + 1 = **4280**, relevé par la garde (`expected 4280 to be 4279`).
+	sitesTotal: 4280,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

@@ -3574,6 +3574,7 @@ payment-batches-failed-supplier-invoice-not-found = Rechnung nicht gefunden
 payment-batches-failed-supplier-invoice-not-open = Rechnung nicht zu bezahlen (Entwurf, bezahlt oder storniert)
 payment-batches-failed-held-by-payment-batch = Vom Zahlungsstapel Nr. { $batch } zurückgehalten: Ein Administrator muss sie zuerst freigeben
 payment-batches-failed-held-by-payment-batch-final = Vom Zahlungsstapel Nr. { $batch } endgültig zurückgehalten: Begleichen Sie sie über die Abstimmung
+payment-batches-failed-supplier-invoice-total-not-at-centime = Gesamtbetrag { $amount }: mehr als zwei Dezimalstellen (vor Version 0.17.0 erfasste Rechnung). Setzen Sie sie auf Entwurf zurück, korrigieren Sie sie auf den Rappen genau und validieren Sie sie erneut, bevor Sie sie in einen Zahlungsstapel aufnehmen.
 payment-batches-status-cancelled = Storniert
 payment-batches-status-confirmed = Bestätigt
 payment-batches-status-generated = Erstellt
