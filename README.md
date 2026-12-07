@@ -14,7 +14,7 @@ Il tient vos livres en partie double, émet vos factures avec QR-facture et suit
 
 Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livres sont enregistrés chez vous.
 
-![Le tableau de bord de Kesh : revenus et dépenses par mois, principaux postes de charges](website/img/vitrine/accueil-graphiques.png)
+![Le tableau de bord de Kesh : revenus et dépenses par mois avec le total de l’exercice, principaux postes de charges](website/img/vitrine/accueil-graphiques.png)
 
 *Le tableau de bord : les revenus et les dépenses de l'exercice, mois par mois, et les principaux postes de charges.*
 
