@@ -12,7 +12,9 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 **⚠️ Une migration : sauvegarde complète obligatoire avant la mise à jour** — la base, un export `.keshbackup` et le dossier des documents. La sauvegarde que Kesh écrit seul dans `backup/pre-upgrade/` n'en dispense pas. La migration `20261205000001_payment_batch_pain001_download` ajoute cinq colonnes (quatre aux lots de paiement, une à leurs lignes) ; aucune ligne existante n'est réécrite, et `kesh_version_min_required` reste à `0.17.6`. Comme toute migration, elle empêche la 0.24.1 de démarrer sur la base migrée : le retour se fait par la sauvegarde d'avant la mise à jour, et tout ce qui a été saisi depuis est perdu.
 
-**Quatre défauts qui pouvaient fausser les comptes ou faire payer deux fois sont corrigés.** Après la mise à jour :
+**Quatre défauts qui pouvaient fausser les comptes ou faire payer deux fois sont corrigés** : deux sur les lots de paiement ([#1873](https://github.com/guycorbaz/kesh/issues/1873), [#1913](https://github.com/guycorbaz/kesh/issues/1913)), un sur le taux de TVA des articles ([#1854](https://github.com/guycorbaz/kesh/issues/1854)), un sur le champ de compte ([#1938](https://github.com/guycorbaz/kesh/issues/1938)).
+
+**À faire après la mise à jour** :
 
 - **relisez le taux de TVA de vos articles**, si un taux a été désactivé dans votre Kesh ([#1854](https://github.com/guycorbaz/kesh/issues/1854)) ;
 - **si vos niveaux de rappel portent des frais**, vérifiez que le compte de produit des frais de rappel est désigné (*Paramètres → Rappels débiteurs*), ou ramenez les frais à 0.00 ([#1876](https://github.com/guycorbaz/kesh/issues/1876)).
