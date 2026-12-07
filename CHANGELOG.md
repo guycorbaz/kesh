@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.25.1] — Non publié
+## [0.25.1] — 2026-12-07
 
 **Correctif de sécurité** : la bibliothèque qui lit les messages JSON (`serde_json`, version 1.0.154) portait une faille que Kesh atteignait ([#1949](https://github.com/guycorbaz/kesh/issues/1949)). **Si vous avez créé une clé du serveur MCP, mettez à jour dès que possible.**
 
