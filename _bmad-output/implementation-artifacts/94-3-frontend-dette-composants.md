@@ -1,6 +1,6 @@
 # Story 94-3 : frontend, dette des composants (téléchargement, montants, instants)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-06 (Sonnet 5.5), workflow `bmad-create-story`, sur `epic/94-nettoyage-issues-simples` à `d5a3e80be` (`main` à `772c228c1`) ; **scindée et remaniée le 2026-12-07** après la validation P1 (Opus 5.5, 0/0/7/10) : la 94-3 garde le **bloc A** (cinq issues de code partagé), le bloc B et #1829 passent à la **94-3b** (`94-3b-frontend-textes-et-avis.md`, qui attend les Epics 81 à 83), **#1527 et #1777 sortent de l'Epic 94**. Fichier d'epic : `_bmad-output/planning-artifacts/epic-94-nettoyage-issues-simples.md` § 94-3. Story d'un **epic de nettoyage** (§ *Cadence*). **Aucune migration, aucun changement de contrat de l'API, aucune règle métier changée** : du code regroupé, des fonctions déplacées ; **aucun texte, aucun catalogue, aucun rendu ne change**.*
 
@@ -44,13 +44,13 @@ Les cinq issues retenues ont été relues (`gh issue view`) et leur symptôme re
 
 ## Tâches
 
-- [ ] **0. Étape 0 et mise en place.** **La 94-3 part de la 94-1 fusionnée** : vérifier `git merge-base --is-ancestor origin/story/94-1-textes-et-presentation epic/94-nettoyage-issues-simples` (**fusionnée le 2026-12-06 après-midi**, commit `913af67d6`) ; ne jamais bâtir sur la branche de story (§ *Une branche d'epic n'est pas une base*). Relire les lignes citées (les numéros bougent). Aligner la ligne `94-3` de `sprint-status.yaml` sur les cinq issues. Brancher `story/94-3-frontend-dette-composants`.
-- [ ] **1. Téléchargement (AC-1, AC-2).** D1 et D2 : `download.ts` (libération différée dans le `finally`, fonction capturée, `display: none`), les sept sites **et `payment-batches.api.ts`**, les deux fonctions PDF déplacées, tests adaptés et ajoutés. Les trois pages en ligne en dernier (`invoices/[id]` : recoupement avec la 94-1 et la 95-2).
-- [ ] **2. Montants et instants (AC-3, AC-4, AC-5).** D3, D4, D5 : `amount-format.ts` (+ réexport de `balance.ts`), enveloppes, `formatInstant` et la garde de dates, `isExpired` ; doc-comments de `formatChfExact` et d'`openingAmountPreview`.
-- [ ] **3. Propagation.** Après chaque correctif, le grep du symptôme (tableau ci-dessous) sur le dépôt entier.
-- [ ] **4. Recette** (voir *Dev Notes*) et **E2E** : adapter ou ajouter les specs touchées.
-- [ ] **5. Manuel (AC-6).** Rien à écrire (aucune règle visible) ; en dire une ligne au compte rendu.
-- [ ] **6. Gates.** Gate complet **frontend** (`npm run check`, `lint-i18n-ownership`, `test:unit`, `build`) ; **gate Rust non requis** (aucun catalogue ni crate touché : à confirmer par `git diff --name-only`) ; E2E complet au dernier commit de code ; base remise à zéro avant le gate.
+- [x] **0. Étape 0 et mise en place.** **La 94-3 part de la 94-1 fusionnée** : vérifier `git merge-base --is-ancestor origin/story/94-1-textes-et-presentation epic/94-nettoyage-issues-simples` (**fusionnée le 2026-12-06 après-midi**, commit `913af67d6`) ; ne jamais bâtir sur la branche de story (§ *Une branche d'epic n'est pas une base*). Relire les lignes citées (les numéros bougent). Aligner la ligne `94-3` de `sprint-status.yaml` sur les cinq issues. Brancher `story/94-3-frontend-dette-composants`.
+- [x] **1. Téléchargement (AC-1, AC-2).** D1 et D2 : `download.ts` (libération différée dans le `finally`, fonction capturée, `display: none`), les sept sites **et `payment-batches.api.ts`**, les deux fonctions PDF déplacées, tests adaptés et ajoutés. Les trois pages en ligne en dernier (`invoices/[id]` : recoupement avec la 94-1 et la 95-2).
+- [x] **2. Montants et instants (AC-3, AC-4, AC-5).** D3, D4, D5 : `amount-format.ts` (+ réexport de `balance.ts`), enveloppes, `formatInstant` et la garde de dates, `isExpired` ; doc-comments de `formatChfExact` et d'`openingAmountPreview`.
+- [x] **3. Propagation.** Après chaque correctif, le grep du symptôme (tableau ci-dessous) sur le dépôt entier.
+- [ ] **4. Recette** (faite, Chromium ; **E2E complet à passer sur idefix**) (voir *Dev Notes*) et **E2E** : adapter ou ajouter les specs touchées.
+- [x] **5. Manuel (AC-6).** Rien à écrire (aucune règle visible) ; en dire une ligne au compte rendu.
+- [ ] **6. Gates.** (frontend fait ; **gate complet et E2E complet à passer sur idefix**) Gate complet **frontend** (`npm run check`, `lint-i18n-ownership`, `test:unit`, `build`) ; **gate Rust non requis** (aucun catalogue ni crate touché : à confirmer par `git diff --name-only`) ; E2E complet au dernier commit de code ; base remise à zéro avant le gate.
 
 ## Grep du symptôme (étape 0, 2026-12-06)
 
@@ -91,6 +91,7 @@ Les cinq issues retenues ont été relues (`gh issue view`) et leur symptôme re
 | 2026-12-07 | **Validation P1** (Opus 5.5, 0 CRITICAL, 0 HIGH, 7 MEDIUM, 10 LOW) et remédiation (Sonnet 5.5) ; prémisses relues au code (`createObjectURL` en commentaire à `export/+page.ts:4`, `ConversionAssistant.svelte:589-590`, assertions immédiates de `revokeObjectURL` aux trois fichiers de test, fabrique fermée de `invoice-pdf-page.test.ts:65`, `payment-batches.api.ts:6`, `Limites suivies` à `format.ts:354` (#1027, fermée), `sitesTotal` 4288) ; aucun finding écarté. **M1 : scission** (choix de l'orchestrateur) : bloc A ici (#438, #1742, #1518, #1554, #1031 : cinq issues), bloc B et #1829 à la 94-3b (sept issues), qui attend les Epics 81 à 83. **M2 et M3 : #1527 sort de l'Epic 94** (replanifiée avec l'Epic 92), D4 et AC-3 supprimées, `VatReportView` hors de la story ; #1777 reste sortie. Findings portés à la 94-3b : M4, M5, M7, L2, L3, L4, L7, L8 (et M3 pour `InvoiceForm`, `VatPurchaseAssistant`, `JournalEntryForm`). **Ici** : **M6** (D1 : trois assertions immédiates, minuteur après `unstubAllGlobals`, fonction capturée ; D2 : fabrique par `importOriginal`, `pdfGone = false` gardé), **L1** (AC-1 hors commentaires, AC-3 nomme `ConversionAssistant`), **L5** (D3 : repli `''` de `formatExactAmount` écrit, `formatAmount(v: Big)` hors de `formatAmountOr`, décimales évaluées dans le `try`), **L6** (D5 : doc-comment seul, angle mort assumé, pas de phrase au manuel, « Limites suivies » retiré), **L9** (96-1, `payment-batches.api.ts` à D1 et à la recette). Décisions et ACs **renumérotés** (D1 à D5, AC-1 à AC-7). Nombres recomptés : cinq issues. Statut `drafted` ; passe P2 à lancer. |
 | 2026-12-07 | **Validation P2** (Sonnet 5.5, 0 CRITICAL, 0 HIGH, 1 MEDIUM, 9 LOW ; recyclage : non) et remédiation (Sonnet 5.5). Prémisses relues au code : `invoice-reminder-fees-page.test.ts:73-86` et `:594`, 28 fichiers qui simulent `invoices.api` dont deux seulement téléchargent (commande de D2 relancée), `payment-batch-helpers.ts:80-87`, 74 lignes dans 24 fichiers pour `formatSwissAmount`, `formatPrice` rend `String(d)`, huit lignes de tests au grep d'AC-3, `format.ts:354` ; aucun finding écarté. **M1** : D2 et AC-2 nomment le quatrième fichier, classement clos. L1 à L9 corrigés en un lot (`advanceTimersByTimeAsync`, références de D3, assertion `amount-format.test.ts`, doc-comment de `formatPrice`, phrase « Limites suivies » retirée tout entière, grep d'AC-6, section *Dérogation règle de splitting* et coupure de repli, ligne périmée de l'epic). Statut `drafted` ; passe P3 ciblée à lancer (Haiku, `94-3-validation-prompt-p3-ciblee.md`). |
 | 2026-12-07 | **Passe ciblée P3** (Haiku, 0/0/0/5) : validation terminée. Cinq LOW relus au code puis corrigés en un lot : AC-3 (le grep rend 26 lignes, 14 dans quatre fichiers de test, 12 hors tests), D2 (`:598`), D3 (règle des décimales : deux formes nommées, trois lignes littérales et `hasSubCentime`), périmètre des décomptes « treize » et « onze » dit, repli (« seul `reports.api.ts` » vaut pour les fichiers modifiés). Développement ouvert, statut `in-progress`. |
+| 2026-12-07 | **Développement** (Opus 5.5) : D1 à D5 livrés en quatre commits (D1 et D2 ensemble), tests rouges constatés avant le code là où un comportement change (libération différée, déplacement des lecteurs, `formatInstant`), quatorze mutations défaites, gate frontend vert (403 fichiers, 7049 tests ; `textes_coherents` 46), recette Chromium des cinq téléchargements. Gate complet et E2E complet : à passer sur idefix. Statut `review`. |
 
 ## Dérogation règle de splitting
 
@@ -100,8 +101,70 @@ Les cinq issues retenues ont été relues (`gh issue view`) et leur symptôme re
 
 ### Agent Model Used
 
+Claude Opus 5.5 (développement) ; passe ciblée P3 de la validation : Haiku.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/e94/94-3/` : `unit-d1d2.log`, `unit-d3.log`, `unit-d4-rouge.log` (D4 rouge, onze échecs avant le code), `unit-d4.log`, `mutations.log`, `gate-run_*.log`, `gate-status.log`, `textes-coherents.log`, `capture/` (script, captures, `resultats.txt`).
 
 ### Completion Notes List
 
+- **Étape 0** : les cinq LOW de la passe P3 relus au code puis corrigés (grep d'AC-3 : 26 lignes, 14 dans quatre fichiers de test, 12 hors tests ; `:598` ; deux formes de la règle des décimales, trois lignes littérales et `hasSubCentime` ; périmètre de « treize » et « onze » ; repli). Statut `in-progress`, un commit.
+- **D1 (#438)** : `download.ts` est la seule définition de `triggerDownload` et de `parseContentDispositionFilename` ; sept copies retirées (`reports.api`, `exports.api`, `admin-backup.api`, `imported-supplier-invoices.api`, pages `invoices/[id]`, `due-dates`, `credit-notes/[id]`). **Un seul changement de comportement, prévu par la fiche** : l'URL objet n'est plus libérée tout de suite mais **5 s plus tard, dans le `finally`**, pour les quatre `.api.ts` et le fichier pain.001 (qui avaient l'immédiat) ; les trois pages en ligne la différaient déjà. Ancre masquée (`display: none`). Aucun nom de fichier, montant, date ni texte ne change. Tests rouges d'abord : quatre (les trois assertions immédiates de `reports.api.test.ts`, `exports.api.test.ts`, `admin-backup.api.test.ts`, plus `download.test.ts`), puis verts ; les six cas de `parseContentDispositionFilename` ne vivent plus qu'à `download.test.ts`.
+- **D2 (#1742)** : `fetchInvoicePdf` (`invoices.api.ts`) et `fetchCreditNotePdf` (`credit-notes.api.ts`) déplacées sans réexport ; `entry-documents.ts` et les pages les appellent ; `pdfGone = false` reste entre la lecture et le contrôle `blob.size`. Fabriques de `invoice-pdf-page.test.ts` et `invoice-reminder-fees-page.test.ts` passées par `importOriginal` ; trois tests de visionneuse simulent les nouveaux modules ; les 26 autres fichiers qui simulent `invoices.api` verts sans retouche. **Tests du PDF d'un avoir ajoutés** (`credit-note-pdf-page.test.ts`, quatre cas : succès, sans numéro, vide, refus) : ils décrivent un comportement existant, donc verts dès l'écriture (pas de rouge à constater). Les tests des deux lecteurs rouges avant le déplacement (`is not a function`).
+- **D3 (#1518)** : `formatAmountOr(raw, fallback, decimals?)` dans `shared/utils/amount-format.ts`, où `formatSwissAmount` est déplacée (`balance.ts` la réexporte) ; six enveloppes, `formatExactAmount` et `formatAmountString` délèguent, chaque repli écrit en paramètre ; `formatAmount(v: Big)` reste hors de `formatAmountOr` (une fonction privée `decimalesDe` le sert aux deux) ; doc-comment de `formatPrice` corrigé (repli brut). `amount-format.test.ts` écrit avant le module (import d'un module absent : rouge par construction, non exécuté seul). **Sites hors périmètre nommés (AC-3)** : `supplier-invoices/import/+page.svelte:346`, `bank-import/ManualStatementForm.svelte:405`, `homepage/OpenInvoicesCard.svelte:23`, `journal-entries/ConversionAssistant.svelte:589-590`.
+- **D4 (#1554)** : `formatInstant` et ses deux constantes vers `swiss-date.ts` ; quatre importeurs repointés (`audit-log`, `UnrejectTransactionAction`, `mcp-sends-format`, `backup-format`) ; `reports.api.ts` réexporte (transitoire) ; `format-instant.test.ts` déplacé ; `swiss-date.test.ts` étendu ; `isExpired` par `instantDuServeur` (une valeur illisible rend « non expirée », comme avant) ; garde `local-date-guard.test.ts` : entrée d'`api-keys` retirée, entrée du formateur passée à `swiss-date.ts`. Rouge avant le code : onze échecs.
+- **D5 (#1031)** : doc-comment de `formatChfExact` écrit ; phrase « Limites suivies » retirée d'`openingAmountPreview` ; #1027 est fermée (`GET issue` : CLOSED) et la page dit déjà qu'un montant nul n'écrit rien (`bank-accounts/+page.svelte:1368`). Aucun code de `format.ts` ne change.
+- **Mutations (toutes défaites, arbre propre ensuite, `mutations.log`)** : M1 revoke immédiat, M2 revoke hors du `finally`, M3 fonction non capturée (`download.test.ts`) ; M4 contrôle `blob.size` retiré et M5 nom d'avoir (`credit-note-pdf-page.test.ts`) ; M6 URL de `fetchInvoicePdf` ; M7 repli rendu pour `null` et M8 décimales évaluées hors du `try` (`amount-format.test.ts`) ; M9 repli de `formatPrice` ; M10 décimales de `formatExactAmount` ; M11 `isExpired` à l'heure locale ; M12 `formatInstant` sans `timeZone` ; M13 `formatSwissAmount` redéfinie dans `balance.ts` ; M14 `formatInstant` redéfini dans `reports.api`. Chacune rougit au moins un test.
+- **Manuel (AC-6)** : aucune règle visible, aucun texte, aucun `.tex` modifié ; `grep -n "télécharg" docs/manual/fr/chapitres/utilisateur/*.tex` ne décrit ni la libération de l'URL ni l'ancre.
+- **Gates (frontend, sous `flock .gate-front.lock` et `mem-guard`)** : `npm ci` ; `npm run check` : 0 erreur, 30 avertissements (préexistants) ; `lint-i18n-ownership` : PASS ; `test:unit` : **403 fichiers, 7049 tests verts** (402 et 7042 avant D3/D4 ; recomptés au dernier gate) ; `build` : réussi ; `cargo test -p kesh-api --test textes_coherents` : 46 verts (la garde lit `frontend/src`). **Gate complet et E2E complet : non lancés ici, passent sur idefix.** Les E2E à relancer sont ceux de la fiche (téléchargements).
+- **Recette (Chromium seulement : Firefox n'est pas installé sur la station)**, build statique, API interceptée, données inventées, `kesh-gate-logs/e94/94-3/capture/` : le navigateur reçoit `facture-F-2026-005.pdf`, `avoir-AV-2026-003.pdf`, `echeancier-<date du jour>.csv`, `pain001-KESH-7.xml` (nom du `Content-Disposition`) et `kesh-balance-comptes-company-2026-01-01_2026-12-31.pdf` (balance des comptes, nom construit par `buildExportFilename`, intact) ; l'URL n'est pas libérée à 300 ms et l'est **à 5,0 s** dans les cinq cas ; aucune ancre ne reste au DOM. Captures « avant » et « après » de chaque écran regardées : rendu identique.
+- **Écarts à la fiche** : D1 et D2 en **un commit** (les trois pages en ligne servent les deux décisions) ; l'E2E complet reste à faire ; la recette ne couvre pas Firefox.
+
 ### File List
+
+(Chemins sous `frontend/src/` ; 42 fichiers de code et de tests, dont un déplacé, recomptés par `git diff --name-status ac736a871..HEAD`.)
+
+- `lib/features/admin-backup/admin-backup.api.test.ts` (modifié)
+- `lib/features/admin-backup/admin-backup.api.ts` (modifié)
+- `lib/features/admin-backup/backup-format.ts` (modifié)
+- `lib/features/bank-accounts/format.ts` (modifié)
+- `lib/features/credit-notes/credit-note-helpers.ts` (modifié)
+- `lib/features/credit-notes/credit-notes.api.test.ts` (ajouté)
+- `lib/features/credit-notes/credit-notes.api.ts` (modifié)
+- `lib/features/export/exports.api.test.ts` (modifié)
+- `lib/features/export/exports.api.ts` (modifié)
+- `lib/features/imported-supplier-invoices/imported-supplier-invoices.api.ts` (modifié)
+- `lib/features/invoices/invoice-helpers.ts` (modifié)
+- `lib/features/invoices/invoices.api.test.ts` (modifié)
+- `lib/features/invoices/invoices.api.ts` (modifié)
+- `lib/features/journal-entries/balance.ts` (modifié)
+- `lib/features/mcp-sends/mcp-sends-format.ts` (modifié)
+- `lib/features/open-items/open-items-labels.ts` (modifié)
+- `lib/features/payment-batches/payment-batch-helpers.ts` (modifié)
+- `lib/features/products/product-helpers.ts` (modifié)
+- `lib/features/reconciliation/UnrejectTransactionAction.svelte` (modifié)
+- `lib/features/reports/EntryDocuments.test.ts` (modifié)
+- `lib/features/reports/EntryDocumentsViewer.test.ts` (modifié)
+- `lib/features/reports/GeneralLedgerView.documents.test.ts` (modifié)
+- `lib/features/reports/entry-documents.ts` (modifié)
+- `lib/features/reports/reports.api.test.ts` (modifié)
+- `lib/features/reports/reports.api.ts` (modifié)
+- `lib/features/supplier-invoices/supplier-invoice-helpers.ts` (modifié)
+- `lib/shared/utils/amount-format.test.ts` (ajouté)
+- `lib/shared/utils/amount-format.ts` (ajouté)
+- `lib/shared/utils/download.test.ts` (modifié)
+- `lib/shared/utils/download.ts` (modifié)
+- `lib/shared/utils/local-date-guard.test.ts` (modifié)
+- `lib/shared/utils/swiss-date.test.ts` (modifié)
+- `lib/shared/utils/swiss-date.ts` (modifié)
+- `routes/(app)/audit-log/+page.svelte` (modifié)
+- `routes/(app)/credit-notes/[id]/+page.svelte` (modifié)
+- `routes/(app)/credit-notes/[id]/credit-note-pdf-page.test.ts` (ajouté)
+- `routes/(app)/invoices/[id]/+page.svelte` (modifié)
+- `routes/(app)/invoices/[id]/invoice-pdf-page.test.ts` (modifié)
+- `routes/(app)/invoices/[id]/invoice-reminder-fees-page.test.ts` (modifié)
+- `routes/(app)/invoices/due-dates/+page.svelte` (modifié)
+- `routes/(app)/settings/api-keys/+page.svelte` (modifié)
+- `lib/features/reports/format-instant.test.ts` → `lib/shared/utils/format-instant.test.ts` (déplacé)
+- `_bmad-output/implementation-artifacts/94-3-frontend-dette-composants.md`, `sprint-status.yaml` (statut, Change Log, compte rendu)
