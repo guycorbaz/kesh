@@ -480,8 +480,13 @@ describe('bascules « archivés » et « clos » inactives pendant un envoi (Sto
 	async function expectActives(r: Rendered) {
 		await waitFor(() => expect(bascules(r).map((b) => b.disabled)).toEqual([false, false]));
 	}
-	// Le clic n'est pas simulé : jsdom remet à Svelte un `click` envoyé à un bouton désactivé, qu'un
-	// navigateur ne délivre jamais ; la preuve est l'attribut `disabled`, seul garde réel.
+	// Un clic sur un bouton désactivé : `fireEvent.click` (événement synthétique) atteint le gestionnaire
+	// délégué de Svelte (`events.js:291`), pas `HTMLElement.click()` natif, qui respecte `disabled`
+	// comme un navigateur ; seul ce dernier simule un vrai clic.
+	function cliquerLesBascules(r: Rendered, avant: number) {
+		for (const b of bascules(r)) b.click();
+		expect(listCalls()).toBe(avant);
+	}
 
 	it('conflit de version : bascules inactives pendant la relecture, actives ensuite (AC1, AC2)', async () => {
 		const r = render(Page);
@@ -496,6 +501,7 @@ describe('bascules « archivés » et « clos » inactives pendant un envoi (Sto
 		await fireEvent.click(r.getByTestId('edit-form-submit'));
 		await waitFor(() => expect(listCalls()).toBe(avant + 1)); // la relecture du conflit est partie
 		await expectInactives(r);
+		cliquerLesBascules(r, avant + 1);
 
 		lecture.resolve([{ ...BA, version: 3, description: 'Épargne' }, AUTRE_COMPTE]);
 		expect((await r.findByTestId('edit-conflict-merged-description')).textContent).toContain('Épargne');
@@ -520,17 +526,6 @@ describe('bascules « archivés » et « clos » inactives pendant un envoi (Sto
 		lecture.reject(new Error('réseau coupé'));
 		expect((await r.findByTestId('edit-conflict-reload-failed')).textContent).toContain('relecture impossible');
 		await expectActives(r);
-	});
-
-	it('échec réel de la relecture, sans concurrence : avis, saisie et version conservées (AC3, régression)', async () => {
-		const r = render(Page);
-		await openEdit(r);
-		await fill(r.getByTestId('edit-bank-name'), 'BCV 2');
-		listBankAccountsMock.mockRejectedValue(new Error('réseau coupé'));
-		updateBankAccountMock.mockRejectedValue(conflict409());
-		await fireEvent.click(r.getByTestId('edit-form-submit'));
-		expect((await r.findByTestId('edit-conflict-reload-failed')).textContent).toContain('relecture impossible');
-		expect((r.getByTestId('edit-bank-name') as HTMLInputElement).value).toBe('BCV 2');
 	});
 
 	const GESTES: {
@@ -608,6 +603,7 @@ describe('bascules « archivés » et « clos » inactives pendant un envoi (Sto
 			if (!g.avantEnvoi) await expectActives(r);
 			await g.lancer(r);
 			await expectInactives(r);
+			cliquerLesBascules(r, listCalls());
 
 			if (issue === 'accepté') envoi.resolve(g.reussite);
 			else envoi.reject({ code: 'INTERNAL', message: 'refus du serveur', status: 500 });

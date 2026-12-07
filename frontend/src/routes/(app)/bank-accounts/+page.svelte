@@ -337,8 +337,9 @@
 	/**
 	 * Story 56-3 (AC-3) — le numéro de la dernière lecture lancée : une réponse d'une lecture plus ancienne
 	 * est ignorée. Au *Retour* et au rechargement, le montage lance `reload()`, puis `restore` du `snapshot`
-	 * le relance avec les bascules rendues : deux lectures concurrentes, la seconde seule vaut. Le numéro
-	 * couvre aussi les bascules, la clôture et la réouverture.
+	 * le relance avec les bascules rendues : deux lectures concurrentes, la seconde seule vaut. Il ordonne
+	 * aussi deux bascules cliquées de suite ; les lectures d'un envoi (clôture, réouverture, conflit de
+	 * version...) ne peuvent plus être concurrencées par une bascule, inactive pendant un envoi (96-4).
 	 */
 	let reloadSeq = 0;
 
@@ -1297,7 +1298,8 @@
 	 * envoi (création, solde d'ouverture, modification, archivage, clôture, réouverture) et la
 	 * relecture qui le suit : une lecture lancée par une bascule ne peut donc supplanter ni celle
 	 * d'un envoi, ni celle d'un conflit de version (`resolveEditConflict`). `reloadSeq` reste la
-	 * garde du *Retour* et du rechargement (montage, puis `restore`).
+	 * garde du *Retour* et du rechargement (montage, puis `restore`) et ordonne deux bascules
+	 * cliquées de suite (l'indicateur `loading` ne les désactive pas).
 	 */
 	async function toggleAndReload(flip: () => void) {
 		flip();
