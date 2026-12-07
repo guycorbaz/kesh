@@ -8,7 +8,23 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.25.0] — 2026-12-08
+## [0.25.1] — Non publié
+
+**Correctif de sécurité** : la bibliothèque qui lit les messages JSON (`serde_json`, version 1.0.154) portait une faille que Kesh atteignait ([#1949](https://github.com/guycorbaz/kesh/issues/1949)). **Si vous avez créé une clé du serveur MCP, mettez à jour dès que possible.**
+
+**Aucune migration** : remplacer l'image suffit, sans autre démarche. Retour possible à la 0.25.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+
+### Sécurité
+
+- **Un message forgé pouvait arrêter Kesh** ([#1949](https://github.com/guycorbaz/kesh/issues/1949)) — un message JSON construit exprès, envoyé au serveur MCP avec une clé valide, faisait déborder la pile et arrêtait le processus (RUSTSEC-2026-0650). `serde_json` passe à la version 1.0.157, qui corrige aussi RUSTSEC-2026-0649, que Kesh n'atteignait pas. Un test reproduit le message et vérifie que Kesh le lit sans s'arrêter.
+
+### Modifié
+
+- **Le site web** est refait pour les utilisateurs, en français et en anglais, et la brochure est traduite en anglais.
+
+---
+
+## [0.25.0] — 2026-12-07
 
 **⚠️ Une migration : sauvegarde complète obligatoire avant la mise à jour** — la base, un export `.keshbackup` et le dossier des documents. La sauvegarde que Kesh écrit seul dans `backup/pre-upgrade/` n'en dispense pas. La migration `20261205000001_payment_batch_pain001_download` ajoute cinq colonnes (quatre aux lots de paiement, une à leurs lignes) ; aucune ligne existante n'est réécrite, et `kesh_version_min_required` reste à `0.17.6`. Comme toute migration, elle empêche la 0.24.1 de démarrer sur la base migrée : le retour se fait par la sauvegarde d'avant la mise à jour, et tout ce qui a été saisi depuis est perdu.
 
