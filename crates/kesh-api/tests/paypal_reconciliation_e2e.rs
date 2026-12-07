@@ -2796,3 +2796,55 @@ async fn cout_de_la_revue_600_transactions_600_ecritures(pool: MySqlPool) {
     assert_eq!(liens, 600, "les 600 ventes rattachables");
     assert!(duree < std::time::Duration::from_secs(10), "{duree:?}");
 }
+
+// ============================================================
+// Story 96-2 (#1850) — l'acceptation d'un retrait refuse d'écrire quand la
+// réception du même montant est déjà comptabilisée (à cinq jours près)
+// ============================================================
+
+/// AC 3 — un retrait PayPal dont la réception (la banque, `+1000.00` le
+/// 2020-02-27) est déjà passée `D banque / C produit` : l'acceptation est
+/// refusée `PROVIDER_RECEPTION_ALREADY_POSTED`, `200`, rien d'écrit, le
+/// retrait reste `pending`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_retrait_dont_la_reception_est_passee_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let banque = ctx.ba_banque().await;
+    let reception = ctx.autre_cote(banque, "1000.00", "2020-02-27").await;
+    let ecriture = ctx
+        .vente(
+            "2020-02-27",
+            "Encaissement sans rapport",
+            ctx.banque,
+            "1000.00",
+            None,
+        )
+        .await;
+    sqlx::query(
+        "UPDATE bank_transactions SET status = 'reconciled', matched_entry_id = ? WHERE id = ?",
+    )
+    .bind(ecriture)
+    .bind(reception)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let v = proposition(&ctx.revue().await, retrait);
+    assert_eq!(v["type"], "withdrawal", "{v}");
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    assert_eq!(b["failed"][0]["bankTransactionId"], retrait, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_RECEPTION_ALREADY_POSTED",
+        "{b}"
+    );
+    assert_eq!(b["failed"][0]["details"]["journalEntryId"], ecriture, "{b}");
+    assert_eq!(
+        b["failed"][0]["details"]["bankTransactionId"], reception,
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant, "rien n'est écrit");
+    assert_eq!(ctx.etat(retrait).await, ("pending".into(), None));
+}

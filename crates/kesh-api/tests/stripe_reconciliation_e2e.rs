@@ -2291,3 +2291,800 @@ async fn s74_2_reception_jamais_rattachee_pas_ecrite_deux_fois(pool: MySqlPool) 
     assert_deja_passe(s, &b, reception, ecriture);
     assert_eq!(ctx.ecritures().await, avant, "aucune seconde écriture");
 }
+
+// ============================================================
+// Story 96-2 (#1850) — l'acceptation d'un versement refuse d'écrire quand la
+// réception du même montant est déjà comptabilisée (à cinq jours près)
+// ============================================================
+
+/// Le code du refus que la story pose.
+const RECEPTION_DEJA_PASSEE: &str = "PROVIDER_RECEPTION_ALREADY_POSTED";
+
+/// Une réception **déjà comptabilisée** : la transaction sur le compte
+/// bancaire `bank` (date comptable `jour`, date de valeur `valeur` si elle
+/// diffère), l'écriture `D ledger / C produit` passée par la route du journal,
+/// et le rapprochement posé par SQL (une seule transaction liée). Rend
+/// (réception, écriture).
+async fn reception_passee(
+    ctx: &Ctx,
+    bank: i64,
+    ledger: i64,
+    montant: &str,
+    devise: &str,
+    jour: &str,
+    valeur: Option<&str>,
+) -> (i64, i64) {
+    let reception = ctx.reception(bank, montant, devise, jour).await;
+    if let Some(v) = valeur {
+        sqlx::query("UPDATE bank_transactions SET value_date = ? WHERE id = ?")
+            .bind(d(v))
+            .bind(reception)
+            .execute(&ctx.pool)
+            .await
+            .unwrap();
+    }
+    // Le compte Wise du plan est tenu en EUR : montant en devise, cours 1.
+    let en_devise = (ledger == ctx.wise_eur_ledger).then_some((montant, "1.0"));
+    let montant_chf = montant.trim_start_matches('-');
+    let ecriture = ctx
+        .ecriture(
+            jour,
+            "Encaissement sans rapport",
+            (ledger, en_devise),
+            (ctx.produit, None),
+            montant_chf,
+        )
+        .await;
+    lier_par_sql(ctx, reception, ecriture).await;
+    (reception, ecriture)
+}
+
+/// Rapproche `transaction` de `ecriture` (SQL direct : la forme que la
+/// réconciliation laisse, sans le geste).
+async fn lier_par_sql(ctx: &Ctx, transaction: i64, ecriture: i64) {
+    sqlx::query(
+        "UPDATE bank_transactions SET status = 'reconciled', matched_entry_id = ? WHERE id = ?",
+    )
+    .bind(ecriture)
+    .bind(transaction)
+    .execute(&ctx.pool)
+    .await
+    .unwrap();
+}
+
+/// La proposition du versement `po` (revue du jour).
+async fn proposition_du_versement(ctx: &Ctx, po: &str) -> (i64, Value) {
+    let id = ctx.tx(po).await;
+    (id, proposition(&ctx.revue().await, id))
+}
+
+/// Accepte le versement `po` et rend (statut, corps).
+async fn accepter_le_versement(ctx: &Ctx, po: &str) -> (i64, u16, Value) {
+    let (id, v) = proposition_du_versement(ctx, po).await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    (id, s, b)
+}
+
+/// Le refus attendu : `failed[0]`, rien d'écrit, le versement reste `pending`.
+async fn assert_refus_reception(
+    ctx: &Ctx,
+    po: i64,
+    s: u16,
+    b: &Value,
+    avant: i64,
+    reception: i64,
+    ecriture: i64,
+    jour: &str,
+    compte: i64,
+    libelle: &str,
+) {
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    assert_eq!(b["failed"].as_array().unwrap().len(), 1, "{b}");
+    let f = &b["failed"][0];
+    assert_eq!(f["bankTransactionId"], po, "{b}");
+    assert_eq!(f["errorCode"], RECEPTION_DEJA_PASSEE, "{b}");
+    let numero: i64 = sqlx::query_scalar("SELECT entry_number FROM journal_entries WHERE id = ?")
+        .bind(ecriture)
+        .fetch_one(&ctx.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        f["details"],
+        json!({
+            "bankTransactionId": reception,
+            "journalEntryId": ecriture,
+            "entryNumber": numero,
+            "bookingDate": jour,
+            "bankAccountId": compte,
+            "bankAccountLabel": libelle,
+        }),
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant, "rien n'est écrit");
+    assert_eq!(ctx.etat(po).await, ("pending".into(), None));
+}
+
+/// AC 1, 7, 9 — le scénario de #1850 par les routes : la réception d'un
+/// versement est comptabilisée par la réconciliation générique (`D banque / C
+/// produit`), puis le versement est accepté : refus par proposition, `200`,
+/// rien d'écrit, le versement reste `pending` et la revue le propose encore ;
+/// dans un même lot, l'autre versement (EUR vers Wise) s'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_reception_deja_passee_refuse_le_versement_le_reste_du_lot_passe(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let reception = ctx
+        .reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    let (s, b) = ecriture_manuelle_generique(&ctx, reception).await;
+    assert_eq!(s, 200, "{b}");
+    let ecriture: i64 =
+        sqlx::query_scalar("SELECT matched_entry_id FROM bank_transactions WHERE id = ?")
+            .bind(reception)
+            .fetch_one(&ctx.pool)
+            .await
+            .unwrap();
+    let revue = ctx.revue().await;
+    let po1 = ctx.tx("po_TEST0001").await;
+    let po2 = ctx.tx("po_TEST0002").await;
+    let lot = vec![proposition(&revue, po1), proposition(&revue, po2)];
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(lot).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(b["accepted"][0]["bankTransactionId"], po2, "{b}");
+    assert_eq!(b["failed"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(b["failed"][0]["bankTransactionId"], po1, "{b}");
+    assert_eq!(b["failed"][0]["errorCode"], RECEPTION_DEJA_PASSEE, "{b}");
+    assert_eq!(b["failed"][0]["details"]["journalEntryId"], ecriture, "{b}");
+    assert_eq!(ctx.ecritures().await, avant + 1, "seul po2 est écrit");
+    assert_eq!(ctx.etat(po1).await, ("pending".into(), None));
+    // La revue propose encore le versement refusé.
+    let v = proposition(&ctx.revue().await, po1);
+    assert_eq!(v["type"], "payout", "{v}");
+}
+
+/// AC 8 — les bornes de la fenêtre, sur la date **comptable** : le versement
+/// `po_TEST0001` est du 2020-02-03 ; une réception à -5 ou +5 jours refuse,
+/// à -6 ou +6 écrit.
+async fn borne(pool: MySqlPool, jour: &str, refuse: bool) {
+    let ctx = monter(&pool).await;
+    let (reception, ecriture) =
+        reception_passee(&ctx, ctx.ba_banque, ctx.banque, "125.15", "CHF", jour, None).await;
+    let avant = ctx.ecritures().await;
+    let (po, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    if refuse {
+        assert_refus_reception(
+            &ctx,
+            po,
+            s,
+            &b,
+            avant,
+            reception,
+            ecriture,
+            jour,
+            ctx.ba_banque,
+            "Banque",
+        )
+        .await;
+    } else {
+        assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+        assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_borne_moins_6_ecrit(pool: MySqlPool) {
+    borne(pool, "2020-01-28", false).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_borne_moins_5_refuse(pool: MySqlPool) {
+    borne(pool, "2020-01-29", true).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_borne_plus_5_refuse(pool: MySqlPool) {
+    borne(pool, "2020-02-08", true).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_borne_plus_6_ecrit(pool: MySqlPool) {
+    borne(pool, "2020-02-09", false).await;
+}
+
+/// AC 12 (date comptable, non de valeur) — la fenêtre vaut sur la date
+/// comptable : une réception comptée le 2020-02-04 mais **valeur** le
+/// 2020-03-01 refuse ; comptée le 2020-02-20 mais valeur le 2020-02-04, elle
+/// n'est pas reconnue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_la_fenetre_lit_la_date_comptable_non_la_date_de_valeur(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (reception, ecriture) = reception_passee(
+        &ctx,
+        ctx.ba_banque,
+        ctx.banque,
+        "125.15",
+        "CHF",
+        "2020-02-04",
+        Some("2020-03-01"),
+    )
+    .await;
+    let avant = ctx.ecritures().await;
+    let (po, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_refus_reception(
+        &ctx,
+        po,
+        s,
+        &b,
+        avant,
+        reception,
+        ecriture,
+        "2020-02-04",
+        ctx.ba_banque,
+        "Banque",
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_date_de_valeur_proche_date_comptable_lointaine_ecrit(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    reception_passee(
+        &ctx,
+        ctx.ba_banque,
+        ctx.banque,
+        "125.15",
+        "CHF",
+        "2020-02-20",
+        Some("2020-02-04"),
+    )
+    .await;
+    let (_, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// AC 4 — le compte de versement est un compte Wise : une réception Wise
+/// passée `D Wise / C produit` refuse le versement EUR.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_reception_wise_passee_refuse_le_versement(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (reception, ecriture) = reception_passee(
+        &ctx,
+        ctx.ba_wise,
+        ctx.wise_eur_ledger,
+        "270.30",
+        "EUR",
+        "2020-02-11",
+        None,
+    )
+    .await;
+    let avant = ctx.ecritures().await;
+    let (po, s, b) = accepter_le_versement(&ctx, "po_TEST0002").await;
+    assert_refus_reception(
+        &ctx,
+        po,
+        s,
+        &b,
+        avant,
+        reception,
+        ecriture,
+        "2020-02-11",
+        ctx.ba_wise,
+        "Wise",
+    )
+    .await;
+}
+
+/// AC 9 — ce qui n'est pas refusé : réception en attente, autre montant,
+/// autre devise, autre compte du plan (le versement s'écrit comme avant).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_ce_qui_ne_ressemble_pas_a_la_reception_ne_bloque_pas(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // Réception en attente (jamais comptabilisée).
+    ctx.reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    // Autre montant, autre devise, autre compte du plan.
+    reception_passee(
+        &ctx,
+        ctx.ba_banque,
+        ctx.banque,
+        "125.16",
+        "CHF",
+        "2020-02-04",
+        None,
+    )
+    .await;
+    reception_passee(
+        &ctx,
+        ctx.ba_banque,
+        ctx.banque,
+        "125.15",
+        "EUR",
+        "2020-02-04",
+        None,
+    )
+    .await;
+    let autre_plan = compte(&pool, ctx.seeded.company_id, "1099", "Asset", None).await;
+    let autre = banque_de_plus(
+        &ctx,
+        "Autre banque",
+        "CH4431999123000889012",
+        Some(autre_plan),
+    )
+    .await;
+    reception_passee(&ctx, autre, autre_plan, "125.15", "CHF", "2020-02-04", None).await;
+    // Le montant du versement, mais **sortant** (même signe que lui).
+    reception_passee(
+        &ctx,
+        ctx.ba_banque,
+        ctx.banque,
+        "-125.15",
+        "CHF",
+        "2020-02-04",
+        None,
+    )
+    .await;
+    let (_, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+}
+
+/// AC 9 — une écriture saisie au journal **sans transaction rapprochée** :
+/// non refusée (angle mort assumé) ; une écriture **contre-passée** non plus
+/// (condition (d)).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_ecriture_sans_transaction_ou_contre_passee_ne_bloque_pas(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.ecriture(
+        "2020-02-04",
+        "Saisie sans transaction",
+        (ctx.banque, None),
+        (ctx.produit, None),
+        "125.15",
+    )
+    .await;
+    // Une réception rapprochée d'une écriture contre-passée.
+    let (_, ecriture) = reception_passee(
+        &ctx,
+        ctx.ba_banque,
+        ctx.banque,
+        "125.15",
+        "CHF",
+        "2020-02-04",
+        None,
+    )
+    .await;
+    // `ecriture` est contre-passée : une seconde écriture la contre-passe (posée
+    // par SQL : la route refuse de contre-passer une écriture rapprochée).
+    let contre = ctx
+        .ecriture(
+            "2020-02-04",
+            "Contre-passation",
+            (ctx.produit, None),
+            (ctx.banque, None),
+            "125.15",
+        )
+        .await;
+    sqlx::query("UPDATE journal_entries SET reverses_entry_id = ? WHERE id = ?")
+        .bind(ecriture)
+        .bind(contre)
+        .execute(&ctx.pool)
+        .await
+        .unwrap();
+    let (_, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// AC 5 — ne bloquent pas : une écriture liée de ses **deux** côtés (le
+/// virement entre deux comptes ordinaires, ou l'écriture d'un autre versement
+/// du même montant), condition (e).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_ecriture_liee_des_deux_cotes_ne_bloque_pas(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // Le virement entre deux comptes ordinaires : la réception sur la banque
+    // et la sortie sur l'autre compte, même écriture.
+    let (_, ecriture) = reception_passee(
+        &ctx,
+        ctx.ba_banque,
+        ctx.banque,
+        "125.15",
+        "CHF",
+        "2020-02-04",
+        None,
+    )
+    .await;
+    let autre = banque_de_plus(&ctx, "Épargne", "CH3908704016075473007", Some(ctx.chf)).await;
+    let sortie = ctx.reception(autre, "-125.15", "CHF", "2020-02-04").await;
+    lier_par_sql(&ctx, sortie, ecriture).await;
+    let (_, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_ecriture_d_un_autre_versement_de_meme_montant_ne_bloque_pas(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let po9 = importer_un_second_versement_de_meme_montant(&ctx).await;
+    let (_, ecriture) = reception_passee(
+        &ctx,
+        ctx.ba_banque,
+        ctx.banque,
+        "125.15",
+        "CHF",
+        "2020-02-04",
+        None,
+    )
+    .await;
+    // L'écriture est aussi celle de l'autre versement (deux liens).
+    lier_par_sql(&ctx, po9, ecriture).await;
+    let (_, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// AC 9 — le refus de la 74-2 (`PROVIDER_TRANSACTION_ALREADY_POSTED`), rendu
+/// par `rejudge_writing` **avant** `write_provider_entry`, reste prioritaire
+/// et inchangé quand la réception, seule liée à l'écriture du versement
+/// détaché, répondrait aussi à la garde neuve.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_le_refus_de_la_revue_reste_prioritaire(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (po, ancienne, ecriture, _) = detacher_un_versement(&ctx).await;
+    let (s, b) = ctx.accepter(vec![ancienne]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        b["failed"],
+        json!([{
+            "bankTransactionId": po,
+            "errorCode": "PROVIDER_TRANSACTION_ALREADY_POSTED",
+            "details": { "journalEntryId": ecriture },
+        }]),
+        "{b}"
+    );
+}
+
+/// AC 13 — isolation par société : la réception d'**une autre société**, même
+/// montant, mêmes dates, n'est pas reconnue ; une table à la fois (la
+/// transaction, le compte bancaire, l'écriture) porte l'autre société.
+async fn autre_societe(pool: MySqlPool, table: &str) {
+    let ctx = monter(&pool).await;
+    // La réception est sur un **second** compte bancaire du même compte du plan
+    // (le compte de versement du solde Stripe reste celui de la revue).
+    let second = banque_de_plus(
+        &ctx,
+        "Second compte",
+        "CH3908704016075473007",
+        Some(ctx.banque),
+    )
+    .await;
+    let (reception, ecriture) = reception_passee(
+        &ctx,
+        second,
+        ctx.banque,
+        "125.15",
+        "CHF",
+        "2020-02-04",
+        None,
+    )
+    .await;
+    let autre: i64 = sqlx::query(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre société', 'Rue 1', 'Independant', 'FR', 'FR')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let (sql, id) = match table {
+        "bank_transactions" => (
+            "UPDATE bank_transactions SET company_id = ? WHERE id = ?",
+            reception,
+        ),
+        "bank_accounts" => (
+            "UPDATE bank_accounts SET company_id = ? WHERE id = ?",
+            second,
+        ),
+        _ => (
+            "UPDATE journal_entries SET company_id = ? WHERE id = ?",
+            ecriture,
+        ),
+    };
+    sqlx::query(sql)
+        .bind(autre)
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{table} : {b}");
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_autre_societe_transaction(pool: MySqlPool) {
+    autre_societe(pool, "bank_transactions").await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_autre_societe_compte_bancaire(pool: MySqlPool) {
+    autre_societe(pool, "bank_accounts").await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_autre_societe_ecriture(pool: MySqlPool) {
+    autre_societe(pool, "journal_entries").await;
+}
+
+/// Le jeton d'un utilisateur **Comptable** (créé en base : le middleware relit
+/// le rôle). Toutes les sorties du blocage sont à sa portée (AC 10, 11).
+async fn jeton_comptable(ctx: &Ctx) -> String {
+    let id = kesh_db::repositories::users::create(
+        &ctx.pool,
+        kesh_db::entities::NewUser {
+            username: "comptable".into(),
+            password_hash: kesh_api::auth::password::hash_password("password123").unwrap(),
+            role: kesh_db::entities::Role::Comptable,
+            active: true,
+            company_id: ctx.seeded.company_id,
+            email: None,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    forge_jwt(id, "Comptable", ctx.seeded.company_id)
+}
+
+async fn accepter_avec(ctx: &Ctx, jeton: &str, v: Value) -> (u16, Value) {
+    ctx.req(
+        reqwest::Method::POST,
+        "/api/v1/stripe/accept",
+        Some(json!({ "account": STRIPE, "proposals": [v] })),
+        jeton,
+    )
+    .await
+}
+
+/// Une facture client validée par les routes, d'un seul article sans TVA.
+async fn facture_client(ctx: &Ctx, nom: &str, date: &str, prix: &str) -> i64 {
+    let client = kesh_db::repositories::contacts::create(
+        &ctx.pool,
+        ctx.seeded.admin_user_id,
+        kesh_db::entities::contact::NewContact {
+            company_id: ctx.seeded.company_id,
+            contact_type: kesh_db::entities::contact::ContactType::Entreprise,
+            name: nom.into(),
+            first_name: None,
+            last_name: None,
+            is_client: true,
+            is_supplier: false,
+            address: Some("Rue 2\n1000 Lausanne".into()),
+            address_street: None,
+            address_building: None,
+            address_postal_code: None,
+            address_city: None,
+            address_country: None,
+            email: None,
+            phone: None,
+            ide_number: None,
+            client_number: None,
+            default_payment_terms: None,
+            default_payment_terms_days: None,
+            language: None,
+            salutation: kesh_db::entities::contact::Salutation::Neutre,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    let (s, b) = ctx
+        .post(
+            "/api/v1/invoices",
+            json!({
+                "contactId": client,
+                "date": date,
+                "lines": [{ "description": "Conseil", "quantity": "1", "unitPrice": prix, "vatRate": "0.00" }],
+            }),
+        )
+        .await;
+    assert_eq!(s, 201, "facture : {b}");
+    let id = b["id"].as_i64().unwrap();
+    let (s, b) = ctx
+        .post(&format!("/api/v1/invoices/{id}/validate"), json!({}))
+        .await;
+    assert_eq!(s, 200, "validation : {b}");
+    id
+}
+
+/// `POST /reconciliation/accept` sur la banque de la réception.
+async fn accepter_generique(ctx: &Ctx, jeton: &str, proposition: Value) -> (u16, Value) {
+    ctx.req(
+        reqwest::Method::POST,
+        "/api/v1/reconciliation/accept",
+        Some(json!({ "bankAccountId": ctx.ba_banque, "proposals": [proposition] })),
+        jeton,
+    )
+    .await
+}
+
+async fn ecriture_de(ctx: &Ctx, transaction: i64) -> i64 {
+    sqlx::query_scalar("SELECT matched_entry_id FROM bank_transactions WHERE id = ?")
+        .bind(transaction)
+        .fetch_one(&ctx.pool)
+        .await
+        .unwrap()
+}
+
+/// AC 2 — la réception qui a **réglé une facture client** (règlement simple,
+/// par *Accepter*) refuse aussi : aucune exclusion de règlement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_reception_qui_a_regle_une_facture_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let facture = facture_client(&ctx, "Dubarde SàRL", "2020-01-15", "125.15").await;
+    let reception = ctx
+        .reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    let jwt = ctx.jwt.clone();
+    let (s, b) = accepter_generique(
+        &ctx,
+        &jwt,
+        json!({ "type": "invoice", "bankTransactionId": reception, "invoiceId": facture }),
+    )
+    .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = ecriture_de(&ctx, reception).await;
+    let avant = ctx.ecritures().await;
+    let (po, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_refus_reception(
+        &ctx,
+        po,
+        s,
+        &b,
+        avant,
+        reception,
+        ecriture,
+        "2020-02-04",
+        ctx.ba_banque,
+        "Banque",
+    )
+    .await;
+}
+
+/// AC 2 — idem pour un **règlement groupé** (deux factures, une réception).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_reception_d_un_reglement_groupe_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let f1 = facture_client(&ctx, "Dubarde SàRL", "2020-01-15", "62.00").await;
+    let f2 = facture_client(&ctx, "Lamarre SA", "2020-01-16", "63.15").await;
+    let reception = ctx
+        .reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    let jwt = ctx.jwt.clone();
+    let (s, b) = accepter_generique(
+        &ctx,
+        &jwt,
+        json!({ "type": "invoice_group", "bankTransactionId": reception, "invoiceIds": [f1, f2] }),
+    )
+    .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = ecriture_de(&ctx, reception).await;
+    let avant = ctx.ecritures().await;
+    let (po, s, b) = accepter_le_versement(&ctx, "po_TEST0001").await;
+    assert_refus_reception(
+        &ctx,
+        po,
+        s,
+        &b,
+        avant,
+        reception,
+        ecriture,
+        "2020-02-04",
+        ctx.ba_banque,
+        "Banque",
+    )
+    .await;
+}
+
+/// AC 10 — **sortie 1**, sous un utilisateur Comptable : la réception bloquante
+/// est celle du versement. Refus, annulation du rapprochement de la réception,
+/// nouvelle acceptation, rattachement de la réception à l'écriture du
+/// versement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_sortie_1_annuler_la_reception_accepter_rattacher(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let comptable = jeton_comptable(&ctx).await;
+    let reception = ctx
+        .reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    let (s, b) = ecriture_manuelle_generique(&ctx, reception).await;
+    assert_eq!(s, 200, "{b}");
+    let (po, v) = proposition_du_versement(&ctx, "po_TEST0001").await;
+    let (s, b) = accepter_avec(&ctx, &comptable, v.clone()).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["failed"][0]["errorCode"], RECEPTION_DEJA_PASSEE, "{b}");
+    // 1. Annuler le rapprochement de la réception.
+    let (s, b) = ctx
+        .req(
+            reqwest::Method::POST,
+            &format!("/api/v1/reconciliation/transactions/{reception}/cancel"),
+            Some(json!({})),
+            &comptable,
+        )
+        .await;
+    assert_eq!(s, 200, "annulation : {b}");
+    assert_eq!(ctx.etat(reception).await, ("pending".into(), None));
+    // 2. Accepter de nouveau.
+    let (s, b) = accepter_avec(&ctx, &comptable, v).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    assert_eq!(ctx.etat(po).await, ("reconciled".into(), Some(ecriture)));
+    // 3. Rattacher la réception à l'écriture du versement.
+    let (s, b) = ctx
+        .req(
+            reqwest::Method::POST,
+            &format!("/api/v1/reconciliation/transactions/{reception}/link-entry"),
+            Some(json!({ "journalEntryId": ecriture })),
+            &comptable,
+        )
+        .await;
+    assert_eq!(s, 200, "rattachement : {b}");
+    assert_eq!(
+        ctx.etat(reception).await,
+        ("reconciled".into(), Some(ecriture))
+    );
+}
+
+/// AC 11 — **sortie 2a**, sous un utilisateur Comptable : la recette d'une
+/// facture client, du même montant que le versement, bloque ; on annule son
+/// rapprochement, on accepte le versement, on rattache la **vraie** réception
+/// (importée entre-temps) à l'écriture du versement, puis on accepte de
+/// nouveau la recette, normalement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_sortie_2a_la_recette_sans_rapport(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let comptable = jeton_comptable(&ctx).await;
+    let facture = facture_client(&ctx, "Dubarde SàRL", "2020-01-15", "125.15").await;
+    let recette = ctx
+        .reception(ctx.ba_banque, "125.15", "CHF", "2020-02-04")
+        .await;
+    let proposition_recette =
+        json!({ "type": "invoice", "bankTransactionId": recette, "invoiceId": facture });
+    let (s, b) = accepter_generique(&ctx, &comptable, proposition_recette.clone()).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let (po, v) = proposition_du_versement(&ctx, "po_TEST0001").await;
+    let (s, b) = accepter_avec(&ctx, &comptable, v.clone()).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["failed"][0]["errorCode"], RECEPTION_DEJA_PASSEE, "{b}");
+    // (1) Annuler le rapprochement de la recette : la facture redevient à régler.
+    let (s, b) = ctx
+        .req(
+            reqwest::Method::POST,
+            &format!("/api/v1/reconciliation/transactions/{recette}/cancel"),
+            Some(json!({})),
+            &comptable,
+        )
+        .await;
+    assert_eq!(s, 200, "annulation : {b}");
+    assert_eq!(ctx.etat(recette).await, ("pending".into(), None));
+    // (2) Accepter le versement.
+    let (s, b) = accepter_avec(&ctx, &comptable, v).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    // (3) La vraie réception arrive : on la rattache à l'écriture du versement.
+    let vraie = ctx
+        .reception(ctx.ba_banque, "125.15", "CHF", "2020-02-05")
+        .await;
+    let (s, b) = ctx
+        .req(
+            reqwest::Method::POST,
+            &format!("/api/v1/reconciliation/transactions/{vraie}/link-entry"),
+            Some(json!({ "journalEntryId": ecriture })),
+            &comptable,
+        )
+        .await;
+    assert_eq!(s, 200, "rattachement : {b}");
+    assert_eq!(ctx.etat(po).await, ("reconciled".into(), Some(ecriture)));
+    // (4) La recette s'accepte de nouveau, normalement.
+    let (s, b) = accepter_generique(&ctx, &comptable, proposition_recette).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(ctx.etat(recette).await.0, "reconciled");
+}

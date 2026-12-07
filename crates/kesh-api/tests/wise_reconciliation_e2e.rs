@@ -3700,3 +3700,120 @@ async fn s1660_deux_comptes_wise_sur_le_meme_compte_du_plan(pool: MySqlPool) {
         ("reconciled".into(), Some(ecriture))
     );
 }
+
+// ============================================================
+// Story 96-2 (#1850) — l'acceptation d'une règle qui débite une banque refuse
+// d'écrire quand la réception du même montant est déjà comptabilisée
+// ============================================================
+
+/// Un virement Wise (CHF) de 100.00 vers la banque, et un dépôt de 1000.00
+/// depuis elle ; une règle `iban_exact` vers le compte du plan de la banque.
+/// Rend (virement, dépôt, règle).
+async fn virement_et_depot_vers_la_banque(ctx: &Ctx) -> (i64, i64, i64) {
+    let releve = releve_wise(
+        "CHF",
+        &[
+            (
+                "TRANSFER-96000001",
+                "15-02-2020",
+                "10:00:00.000",
+                "-100.00",
+                "900.00",
+                "DEBIT",
+                "Moi-même",
+                IBAN_BANQUE,
+                "TRANSFER",
+            ),
+            (
+                "TRANSFER-96000000",
+                "01-02-2020",
+                "09:00:00.000",
+                "1000.00",
+                "1000.00",
+                "CREDIT",
+                "Moi-même",
+                IBAN_BANQUE,
+                "TRANSFER",
+            ),
+        ],
+    );
+    let (s, b) = ctx.importer(&[("principal.csv", &releve)]).await;
+    assert_eq!(s, 201, "import : {b}");
+    let regle = ctx
+        .regle_vers(
+            "Vers la banque",
+            "iban_exact",
+            IBAN_BANQUE,
+            Some("TRANSFER"),
+            ctx.banque,
+        )
+        .await;
+    (
+        ctx.tx("TRANSFER-96000001", ctx.chf).await,
+        ctx.tx("TRANSFER-96000000", ctx.chf).await,
+        regle,
+    )
+}
+
+/// AC 3 — le virement Wise → banque dont la réception (la banque, `+100.00` le
+/// 2020-02-16) est déjà passée `D banque / C produit` : la règle est refusée
+/// `PROVIDER_RECEPTION_ALREADY_POSTED`, `200`, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_regle_vers_une_banque_dont_la_reception_est_passee_refuse(pool: MySqlPool) {
+    let ctx = monter_sans_import(&pool).await;
+    let (virement, _, _) = virement_et_depot_vers_la_banque(&ctx).await;
+    let ecriture = ctx
+        .ecriture(
+            "2020-02-16",
+            "Encaissement sans rapport",
+            ctx.banque,
+            ctx.seeded.accounts["3000"],
+            "100.00",
+        )
+        .await;
+    let reception = ctx
+        .transaction_bancaire(ctx.ba_banque, "2020-02-16", "100.00", Some(ecriture))
+        .await;
+    let v = proposition(&ctx.revue().await, virement);
+    assert_eq!(v["type"], "rule", "{v}");
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    assert_eq!(b["failed"][0]["bankTransactionId"], virement, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_RECEPTION_ALREADY_POSTED",
+        "{b}"
+    );
+    assert_eq!(
+        b["failed"][0]["details"]["bankTransactionId"], reception,
+        "{b}"
+    );
+    assert_eq!(b["failed"][0]["details"]["journalEntryId"], ecriture, "{b}");
+    assert_eq!(ctx.ecritures().await, avant, "rien n'est écrit");
+    assert_eq!(ctx.etat(virement).await, ("pending".into(), None));
+}
+
+/// AC 6 — une règle qui **crédite** la banque (le dépôt, `t.amount > 0`) n'est
+/// pas gardée : même avec une sortie de 1000.00 déjà passée sur la banque.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s96_2_regle_qui_credite_la_banque_n_est_pas_gardee(pool: MySqlPool) {
+    let ctx = monter_sans_import(&pool).await;
+    let (_, depot, _) = virement_et_depot_vers_la_banque(&ctx).await;
+    let ecriture = ctx
+        .ecriture(
+            "2020-02-02",
+            "Sortie sans rapport",
+            ctx.seeded.accounts["3000"],
+            ctx.banque,
+            "1000.00",
+        )
+        .await;
+    ctx.transaction_bancaire(ctx.ba_banque, "2020-02-02", "-1000.00", Some(ecriture))
+        .await;
+    let v = proposition(&ctx.revue().await, depot);
+    assert_eq!(v["type"], "rule", "{v}");
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+}
