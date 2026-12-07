@@ -10,7 +10,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ## [0.25.1] — 2026-12-07
 
-**Correctif de sécurité** : la bibliothèque qui lit les messages JSON (`serde_json`, version 1.0.154) portait une faille que Kesh atteignait ([#1949](https://github.com/guycorbaz/kesh/issues/1949)). **Toutes les installations sont concernées : mettez à jour dès que possible**, que vous utilisiez le serveur MCP ou non.
+**Correctif de sécurité** : la bibliothèque qui lit les messages JSON (`serde_json`, version 1.0.154) portait une faille que Kesh atteignait ([#1949](https://github.com/guycorbaz/kesh/issues/1949)). **Toutes les installations sont concernées : mettez à jour dès que possible**, que vous utilisiez le serveur MCP ou non. D'ici là, n'importez que des sauvegardes dont vous connaissez l'origine.
 
 **Aucune migration** : remplacer l'image suffit, sans autre démarche. Retour possible à la 0.25.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
 
