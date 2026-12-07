@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import Big from 'big.js';
+import { tick } from 'svelte';
 
 const { goto } = vi.hoisted(() => ({ goto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto }));
@@ -259,13 +260,20 @@ describe('le survol d’une barre (#1155, AC9, AC11, AC12)', () => {
 		}
 	});
 
-	it('AC11 : un toucher ne met rien en évidence (il ouvre le mois)', () => {
+	it('AC11 : un toucher ne met rien en évidence (il ouvre le mois)', async () => {
 		render(MonthlyBarsCard, { summary: summaryOf(sample) });
 		const ev = new Event('pointerenter');
 		Object.defineProperty(ev, 'pointerType', { value: 'touch' });
 		zone('2026-01', 'revenue').dispatchEvent(ev);
+		await tick();
 		expect(document.querySelector('[data-highlighted]')).toBeNull();
 		expect(text('homepage-chart-hover-amount')).toBe('');
+		// Témoin : le même geste à la souris, lui, met la barre en évidence.
+		const mouse = new Event('pointerenter');
+		Object.defineProperty(mouse, 'pointerType', { value: 'mouse' });
+		zone('2026-01', 'revenue').dispatchEvent(mouse);
+		await tick();
+		expect(document.querySelector('[data-highlighted="true"]')).not.toBeNull();
 	});
 
 	it('AC12 : quand l’exercice affiché change, rien n’est mis en évidence sur le nouveau (rerender)', async () => {
