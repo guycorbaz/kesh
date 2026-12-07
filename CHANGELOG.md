@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.25.0] — Non publié
+## [0.25.0] — 2026-12-08
 
 **⚠️ Une migration : sauvegarde complète obligatoire avant la mise à jour** — la base, un export `.keshbackup` et le dossier des documents. La sauvegarde que Kesh écrit seul dans `backup/pre-upgrade/` n'en dispense pas. La migration `20261205000001_payment_batch_pain001_download` ajoute cinq colonnes (quatre aux lots de paiement, une à leurs lignes) ; aucune ligne existante n'est réécrite, et `kesh_version_min_required` reste à `0.17.6`. Comme toute migration, elle empêche la 0.24.1 de démarrer sur la base migrée : le retour se fait par la sauvegarde d'avant la mise à jour, et tout ce qui a été saisi depuis est perdu.
 
