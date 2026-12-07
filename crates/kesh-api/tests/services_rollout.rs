@@ -267,6 +267,29 @@ async fn poser_facture(
     montant: Decimal,
     valider: bool,
 ) -> i64 {
+    poser_facture_au_taux(
+        pool,
+        s,
+        contact_id,
+        (date, echeance),
+        montant,
+        dec!(8.10),
+        valider,
+    )
+    .await
+}
+
+/// La même facture d'une ligne, au taux de TVA `taux` (Story 90-1 : deux taux
+/// distincts séparent l'ordre HT de l'ordre TTC). `jours` = (date, échéance).
+async fn poser_facture_au_taux(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+    contact_id: i64,
+    (date, echeance): (NaiveDate, NaiveDate),
+    montant: Decimal,
+    taux: Decimal,
+    valider: bool,
+) -> i64 {
     let (facture, _) = invoices::create(
         pool,
         s.admin_user_id,
@@ -282,7 +305,7 @@ async fn poser_facture(
                 description: "Prestation synthétique".into(),
                 quantity: dec!(1),
                 unit_price: montant,
-                vat_rate: dec!(8.10),
+                vat_rate: taux,
             }],
             project_id: None,
         },
@@ -2121,6 +2144,61 @@ async fn ac324b_d_e_f_la_liste_des_factures_par_la_route(pool: MySqlPool) {
             }
         }
         Err(e) => echecs.push(format!("service, demande vide : {e:?}")),
+    }
+    assert!(echecs.is_empty(), "{}", echecs.join("\n"));
+}
+
+/// Story 90-1 (#1874, AC 3 et 6) — `sortBy=TotalTtc` trie sur le TTC, dans la
+/// liste des factures **et** dans l'Échéancier ; `TotalAmount` trie toujours le
+/// HT. Jeu discriminant (le tableau `ORDRES_DES_FACTURES` n'a qu'un taux, où
+/// l'ordre HT égale l'ordre TTC) : A = 100 HT à 8.1 % (TTC 108.10), B = 105 HT
+/// à 0 % (TTC 105.00) ; ordre HT A < B, ordre TTC B < A. Mutation : la colonne
+/// SQL de `TotalTtc` remise à `i.total_amount` rougit ce test.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s901_le_tri_total_ttc_suit_le_ttc_dans_la_liste_et_l_echeancier(pool: MySqlPool) {
+    let s = societe(&pool).await;
+    let client = poser_contact_client(&pool, s.company_id, "Client TTC SA").await;
+    let jours = (
+        NaiveDate::from_ymd_opt(2021, 3, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2021, 3, 31).unwrap(),
+    );
+    let a = poser_facture_au_taux(&pool, &s, client, jours, dec!(100), dec!(8.10), true).await;
+    let b = poser_facture_au_taux(&pool, &s, client, jours, dec!(105), dec!(0), true).await;
+    let app = spawn_app(pool.clone()).await;
+    let jwt = forge_jwt(s.admin_user_id, "Consultation", s.company_id);
+    let ids = |corps: &Value| -> Vec<i64> {
+        corps["items"]
+            .as_array()
+            .map(|v| v.iter().filter_map(|e| e["id"].as_i64()).collect())
+            .unwrap_or_default()
+    };
+    let mut echecs = Vec::new();
+    let cas: [(&str, &str, [i64; 2]); 4] = [
+        ("TotalTtc", "Asc", [b, a]),
+        ("TotalTtc", "Desc", [a, b]),
+        ("TotalAmount", "Asc", [a, b]),
+        ("TotalAmount", "Desc", [b, a]),
+    ];
+    for route in [
+        "/api/v1/invoices?status=validated",
+        "/api/v1/invoices/due-dates?paymentStatus=all",
+    ] {
+        for (colonne, sens, attendu) in cas {
+            let chemin = format!("{route}&sortBy={colonne}&sortDirection={sens}");
+            let (statut, corps) = get_json(&app, &jwt, &chemin).await;
+            if statut != 200 || ids(&corps) != attendu {
+                echecs.push(format!(
+                    "{chemin} : attendu 200 {attendu:?} ; rendu {statut} {:?} — {}",
+                    ids(&corps),
+                    corps["error"]
+                ));
+            }
+        }
+    }
+    // Une valeur inconnue reste refusée (400), comme avant.
+    let (statut, _) = get_json(&app, &jwt, "/api/v1/invoices?sortBy=TotalTtx").await;
+    if statut != 400 {
+        echecs.push(format!("sortBy inconnu : attendu 400, rendu {statut}"));
     }
     assert!(echecs.is_empty(), "{}", echecs.join("\n"));
 }

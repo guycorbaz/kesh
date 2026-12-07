@@ -364,6 +364,89 @@ async fn settled_and_credited_forms_are_at_parity(pool: MySqlPool) {
     );
 }
 
+// ─── Story 90-1 (#1874) — la liste des avoirs porte leur TTC ──────────────────
+
+/// AC 9 — `credit_notes::list` rend le TTC de chaque avoir (somme SQL des lignes
+/// TTC + arrondi recopié), égal à la forme Rust du détail et du PDF
+/// (`invoice_total_ttc_rounded`) **et** au crédit que l'écriture de l'avoir porte
+/// à la créance (troisième extracteur : les livres). Multi-taux, arrondi non nul.
+/// Un avoir sans ligne (posé hors de Kesh, insertion directe) garde son arrondi :
+/// `LEFT JOIN` + `COALESCE`. Mutation : retirer `+ cn.rounding_amount` de la
+/// projection rougit ce test.
+#[sqlx::test(migrations = "./test-schema")]
+async fn credit_note_list_ttc_matches_rust_form_and_ledger(pool: MySqlPool) {
+    let seeded = seeded_with_rounding(&pool).await;
+    let contact = make_contact(&pool, &seeded).await;
+    let invoice_id = validated(
+        &pool,
+        &seeded,
+        contact,
+        &[
+            (dec!(8.10), dec!(1000.00)),
+            (dec!(2.60), dec!(123.45)),
+            (dec!(8.10), dec!(0.05)),
+        ],
+    )
+    .await;
+    let issued = credit(&pool, &seeded, invoice_id).await;
+    let receivable = seeded.accounts["1100"];
+    let ledger_credit: Decimal = issued
+        .journal_entry
+        .lines
+        .iter()
+        .filter(|l| l.account_id == receivable)
+        .map(|l| l.credit)
+        .sum();
+
+    // L'avoir sans ligne, à arrondi non nul : seule une insertion directe le pose.
+    let bare_target = validated(&pool, &seeded, contact, &[(dec!(8.10), dec!(10.00))]).await;
+    let bare_id = sqlx::query(
+        "INSERT INTO credit_notes (company_id, invoice_id, contact_id, date, status, total_amount, rounding_amount) \
+         VALUES (?, ?, ?, ?, 'draft', 0, 0.02)",
+    )
+    .bind(seeded.company_id)
+    .bind(bare_target)
+    .bind(contact)
+    .bind(d(2026, 7, 2))
+    .execute(&pool)
+    .await
+    .expect("avoir sans ligne")
+    .last_insert_id() as i64;
+
+    let (rows, total) = credit_notes::list(&pool, seeded.company_id, 100, 0)
+        .await
+        .expect("liste des avoirs");
+    assert_eq!(total, 2);
+    let listed = |id: i64| {
+        rows.iter()
+            .find(|r| r.credit_note.id == id)
+            .unwrap_or_else(|| panic!("avoir {id} absent de la liste"))
+            .total_ttc
+    };
+
+    let (cn, lines) = credit_notes::get(&pool, seeded.company_id, issued.credit_note.id)
+        .await
+        .unwrap()
+        .expect("avoir émis");
+    assert!(
+        !cn.rounding_amount.is_zero(),
+        "anti-vacuité : l'arrondi recopié est non nul"
+    );
+    let rust_form = kesh_core::accounting::vat::invoice_total_ttc_rounded(
+        lines.iter().map(|l| (l.line_total, l.vat_rate)),
+        cn.rounding_amount,
+    );
+    assert_eq!(listed(cn.id), rust_form, "liste (SQL) ≠ détail (Rust)");
+    assert_eq!(listed(cn.id), ledger_credit, "liste ≠ crédit de la créance");
+    assert_eq!(listed(cn.id), dec!(1207.70));
+    assert_ne!(listed(cn.id), cn.total_amount, "le TTC n'est pas le HT");
+    assert_eq!(
+        listed(bare_id),
+        dec!(0.02),
+        "avoir sans ligne : son arrondi"
+    );
+}
+
 // ─── Story 25-4-b1 (#416) — l'échéancier porte le reste dû ────────────────────
 
 fn unpaid_query() -> invoices::InvoiceListQuery {

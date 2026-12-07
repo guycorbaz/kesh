@@ -1959,6 +1959,14 @@ pub enum DbError {
     #[error("Le compte {account_id} ne peut pas recevoir les frais de rappel")]
     DunningFeeAccountInvalid { account_id: i64 },
 
+    /// Des frais de rappel ne s'enregistrent pas sans compte de produit des frais
+    /// de rappel utilisable (Story 90-3, #1876) : création ou modification d'un
+    /// niveau dont les frais dépassent 0.00 alors qu'aucun compte utilisable n'est
+    /// désigné, ou effacement du compte désigné alors qu'un niveau porte des frais.
+    /// HTTP **400** `DUNNING_FEE_ACCOUNT_REQUIRED`.
+    #[error("Des frais de rappel exigent un compte de produit des frais de rappel utilisable")]
+    DunningFeeAccountRequired,
+
     /// Les frais d'un rappel de la facture ont été encaissés (Story 67-1a, D12) :
     /// `Σ invoice_settlements.fee_amount > 0` sur les règlements non annulés. Le
     /// rappel ne s'annule pas ; pour revenir en arrière, on annule d'abord
@@ -3160,6 +3168,7 @@ impl DbError {
             Self::WriteOffAccountNotConfigured { .. } => "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
             Self::DunningFeeAccountNotConfigured => "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
             Self::DunningFeeAccountInvalid { .. } => "DUNNING_FEE_ACCOUNT_INVALID",
+            Self::DunningFeeAccountRequired => "DUNNING_FEE_ACCOUNT_REQUIRED",
             Self::ReminderFeeCollected { .. } => "REMINDER_FEE_COLLECTED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",

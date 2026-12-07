@@ -41,6 +41,9 @@ import { listInvoices } from '$lib/features/invoices/invoices.api';
 import { notifyError } from '$lib/shared/utils/notify';
 import { listContacts } from '$lib/features/contacts/contacts.api';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
+import { page } from '$app/state';
+import Big from 'big.js';
+import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 
 function facture(over: Partial<InvoiceListItemResponse> = {}): InvoiceListItemResponse {
 	return {
@@ -149,6 +152,62 @@ describe('liste des factures — Réinitialiser vide le champ client (v0190-corr
 		await fireEvent.click(getByRole('button', { name: 'Réinitialiser' }));
 		await tick();
 		expect(champ.value).toBe('');
+	});
+});
+
+// Story 90-1 (#1874) — la colonne « Total TTC » montre le total TVA comprise (`totalTtc`),
+// comme la fiche et l'Échéancier, et son tri suit ce montant (`sortBy=TotalTtc`).
+describe('liste des factures — la colonne Total TTC (90-1, #1874)', () => {
+	const urlParDefaut = page.url;
+	/** L'adresse simulée de la page (`page` est le double de `$app/state`). */
+	const adresse = (u: string) => new URL(u) as typeof page.url;
+	afterEach(() => {
+		page.url = urlParDefaut;
+	});
+
+	it('la cellule lit le TTC, jamais le HT (mutation : `inv.totalAmount` remis)', async () => {
+		vi.mocked(listInvoices).mockResolvedValueOnce({
+			items: [facture({ totalAmount: '1000.00', totalTtc: '1081.00' })],
+			total: 1,
+			offset: 0,
+			limit: 20,
+		});
+		const { findByTestId } = render(Page);
+		const cellule = await findByTestId('invoice-row-total');
+		const ttc = formatSwissAmount(new Big('1081.00'));
+		expect(ttc).toBe('1’081.00');
+		expect(cellule.textContent?.trim()).toBe(ttc);
+		expect(cellule.textContent).not.toContain(formatSwissAmount(new Big('1000.00')));
+	});
+
+	it('l’en-tête se lit « Total TTC », et le clic trie sur `TotalTtc` (mutation : `toggleSort(\'TotalAmount\')`)', async () => {
+		const { findByTestId, getByText } = render(Page);
+		await findByTestId('invoice-row-date');
+		const entete = getByText('Total TTC', { exact: true });
+		await fireEvent.click(entete);
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ sortBy: 'TotalTtc', sortDirection: 'Asc' }),
+			),
+		);
+	});
+
+	it('un favori `?sortBy=TotalAmount` retombe sur le tri par défaut (Date)', async () => {
+		page.url = adresse('http://localhost/invoices?sortBy=TotalAmount');
+		const { findByTestId } = render(Page);
+		await findByTestId('invoice-row-date');
+		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+			expect.objectContaining({ sortBy: 'Date' }),
+		);
+	});
+
+	it('un favori `?sortBy=TotalTtc` est conservé', async () => {
+		page.url = adresse('http://localhost/invoices?sortBy=TotalTtc&sortDirection=Asc');
+		const { findByTestId } = render(Page);
+		await findByTestId('invoice-row-date');
+		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+			expect.objectContaining({ sortBy: 'TotalTtc', sortDirection: 'Asc' }),
+		);
 	});
 });
 

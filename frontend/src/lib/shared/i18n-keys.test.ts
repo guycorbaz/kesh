@@ -1463,7 +1463,10 @@ const ATTENDU = {
 	// `account-autocomplete-load-failed`, `-value-kept`, `-retry`), relevé par la garde (« expected 4239 to be 4236 ») ;
 	// la clé `product-form-revenue-account-load-error` existait, seule sa valeur change.
 	// Fusion de la 89-8 dans l'Epic 89 (2026-12-07) : les deux côtés gardés — **4277**, confirmé par la garde (vitest complet, 2026-12-07).
-	sitesTotal: 4277,
+	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
+	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
+	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
+	sitesTotal: 4279,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

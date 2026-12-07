@@ -1359,7 +1359,10 @@
 			</tbody>
 			<tfoot>
 				<tr>
-					<td colspan="5" class="py-3 text-right font-semibold">Total</td>
+					<!-- Story 90-1 (#1874) : le pied montre le hors taxe ; il le dit. -->
+					<td colspan="5" class="py-3 text-right font-semibold">
+						{i18nMsg('invoice-form-total-ht', 'Total HT')}
+					</td>
 					<td class="py-3 text-right font-mono text-lg font-semibold">
 						{formatInvoiceTotal(totalAmount)}
 					</td>
