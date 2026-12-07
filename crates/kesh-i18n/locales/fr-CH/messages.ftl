@@ -2024,6 +2024,7 @@ provider-failed-optimistic-lock = La transaction a été modifiée entre-temps. 
 provider-failed-entry-not-linkable = L’écriture de vente n’est plus rattachable à cette transaction (déjà rattachée, contre-passée ou modifiée). Rechargez la page.
 provider-failed-counterparty-currency-mismatch = Cette règle désigne un compte tenu en { $accountCurrency } : elle ne s'applique qu'aux transactions en { $accountCurrency }, et celle-ci est en { $transactionCurrency }. Choisissez un compte en CHF ou dans la devise de la transaction.
 provider-failed-already-posted = La transaction est déjà comptabilisée (l'autre côté est rattaché à son écriture) : rien n'a été écrit. Rechargez la page et rattachez-la à cette écriture.
+provider-failed-reception-already-posted = Une réception du même montant, du { $date } sur { $account }, est déjà comptabilisée (écriture n° { $entry }) : rien n'a été écrit. Si c'est celle de ce versement, annulez son rapprochement, acceptez de nouveau, puis rattachez-la. Sinon, voyez le manuel (réconciliation bancaire).
 provider-review-ambiguous-sale = Plusieurs écritures de vente portent cet identifiant : choisissez celle à rattacher.
 provider-review-fee-account-missing = Frais sans compte de frais : réglez le compte de frais du compte bancaire.
 provider-review-already-posted = Déjà comptabilisée : l'écriture existe et l'autre côté y est rattaché. Rattachez cette transaction à l'écriture, ne l'écrivez pas une seconde fois.

@@ -1939,6 +1939,7 @@ provider-failed-optimistic-lock = La transazione è stata modificata nel frattem
 provider-failed-entry-not-linkable = La registrazione di vendita non è più collegabile a questa transazione (già collegata, stornata o modificata). Ricarichi la pagina.
 provider-failed-counterparty-currency-mismatch = Questa regola indica un conto tenuto in { $accountCurrency }: si applica solo alle transazioni in { $accountCurrency }, e questa è in { $transactionCurrency }. Scegliete un conto in CHF o nella valuta della transazione.
 provider-failed-already-posted = La transazione è già contabilizzata (l'altro lato è collegato alla sua registrazione): nulla è stato registrato. Ricaricate la pagina e collegatela a questa registrazione.
+provider-failed-reception-already-posted = Un accredito dello stesso importo, del { $date } su { $account }, è già contabilizzato (scrittura n. { $entry }): nulla è stato scritto. Se è quello di questo versamento, annullate la sua riconciliazione, accettate di nuovo, poi associatelo. Altrimenti consultate il manuale (riconciliazione bancaria).
 provider-review-ambiguous-sale = Più registrazioni di vendita portano questo identificativo: scegliete quella da collegare.
 provider-review-fee-account-missing = Commissione senza conto delle commissioni: impostate il conto delle commissioni del conto bancario.
 provider-review-already-posted = Già contabilizzata: la registrazione esiste e l'altro lato vi è collegato. Collegate questa transazione alla registrazione, non registratela una seconda volta.

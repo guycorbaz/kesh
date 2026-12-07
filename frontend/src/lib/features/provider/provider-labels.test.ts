@@ -49,6 +49,7 @@ const CODES_MOTEUR = [
 	'PROJECT_ARCHIVED',
 	'PROJECT_NOT_FOUND',
 	'PROVIDER_PROPOSAL_STALE',
+	'PROVIDER_RECEPTION_ALREADY_POSTED',
 	'PROVIDER_TRANSACTION_ALREADY_POSTED',
 	'RATE_UNAVAILABLE',
 	'RECONCILIATION_ALREADY_RECONCILED',
@@ -59,6 +60,19 @@ const CODES_MOTEUR = [
 ];
 
 describe('provider-labels — les refus du moteur commun', () => {
+	it('PROVIDER_RECEPTION_ALREADY_POSTED : date au format suisse, compte et numéro d’écriture (Story 96-2)', () => {
+		const label = providerFailedLabel('PROVIDER_RECEPTION_ALREADY_POSTED', {
+			bookingDate: '2020-02-04',
+			bankAccountLabel: 'Banque — Courant',
+			entryNumber: 12,
+		});
+		expect(label).toMatch(/^provider-failed-reception-already-posted\|/);
+		expect(label).toContain('04.02.2020');
+		expect(label).toContain('Banque — Courant');
+		expect(label).toContain('12');
+		expect(label).not.toContain('2020-02-04');
+	});
+
 	it('chaque code commun a une clé provider-failed-*', () => {
 		expect([...PROVIDER_COMMON_FAILED_CODES].sort()).toEqual(
 			[
@@ -68,6 +82,7 @@ describe('provider-labels — les refus du moteur commun', () => {
 				'NOT_FOUND',
 				'OPTIMISTIC_LOCK_CONFLICT',
 				'PROVIDER_PROPOSAL_STALE',
+				'PROVIDER_RECEPTION_ALREADY_POSTED',
 				'PROVIDER_TRANSACTION_ALREADY_POSTED',
 				'RATE_UNAVAILABLE',
 				'RECONCILIATION_ENTRY_NOT_LINKABLE',

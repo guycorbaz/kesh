@@ -1939,6 +1939,7 @@ provider-failed-optimistic-lock = The transaction was changed in the meantime. R
 provider-failed-entry-not-linkable = The sale entry can no longer be linked to this transaction (already linked, reversed or changed). Reload the page.
 provider-failed-counterparty-currency-mismatch = This rule names an account kept in { $accountCurrency }: it only applies to transactions in { $accountCurrency }, and this one is in { $transactionCurrency }. Choose an account in CHF or in the transaction's currency.
 provider-failed-already-posted = The transaction is already posted (the other side is linked to its entry): nothing was posted. Reload the page and link it to that entry.
+provider-failed-reception-already-posted = A receipt of the same amount, dated { $date } on { $account }, is already booked (entry no. { $entry }): nothing was written. If it is this payout's receipt, cancel its reconciliation, accept again, then link it. Otherwise see the manual (bank reconciliation).
 provider-review-ambiguous-sale = Several sales entries carry this identifier: choose the one to link.
 provider-review-fee-account-missing = Fee without a fee account: set the fee account of the bank account.
 provider-review-already-posted = Already posted: the entry exists and the other side is linked to it. Link this transaction to the entry, do not post it a second time.

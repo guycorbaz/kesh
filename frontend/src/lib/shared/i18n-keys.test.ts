@@ -1466,7 +1466,10 @@ const ATTENDU = {
 	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
 	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
 	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
-	sitesTotal: 4279,
+	// Story 96-2 (#1850) : **4279 → 4280** (+1, `provider-failed-reception-already-posted`, un site dans
+	// `provider/provider-labels.ts`), relevé par la garde (« expected 4280 to be 4279 »,
+	// `kesh-gate-logs/e96/96-2/front-unit.log`) ; `sitesNonResolus` inchangé.
+	sitesTotal: 4280,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

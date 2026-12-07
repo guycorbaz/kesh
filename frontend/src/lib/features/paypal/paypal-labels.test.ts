@@ -115,6 +115,8 @@ const CODES_ROUTE_PAYPAL = [
 	'NOT_FOUND',
 	'OPTIMISTIC_LOCK_CONFLICT',
 	'PROVIDER_PROPOSAL_STALE',
+	// Story 96-2 (#1850) : la garde de `write_provider_entry` (réception déjà comptabilisée).
+	'PROVIDER_RECEPTION_ALREADY_POSTED',
 	// La constante `FAILED_ALREADY_POSTED` de `kesh-reconciliation/src/provider_review.rs`
 	// (une transaction de prestataire n'est écrite qu'une fois), posée par `rejudge_writing`.
 	'PROVIDER_TRANSACTION_ALREADY_POSTED',

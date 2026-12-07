@@ -12,6 +12,7 @@
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { failedProposalLabel } from '$lib/features/reconciliation/failed-proposal-label';
 import { fxMonthLabel } from '$lib/features/journal-entries/fx-refusals';
+import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { ProviderFinding } from './provider-review.types';
 
@@ -29,6 +30,7 @@ export const PROVIDER_COMMON_FAILED_CODES = [
 	'RECONCILIATION_ENTRY_NOT_LINKABLE',
 	'COUNTERPARTY_CURRENCY_MISMATCH',
 	'PROVIDER_TRANSACTION_ALREADY_POSTED',
+	'PROVIDER_RECEPTION_ALREADY_POSTED',
 	'RATE_UNAVAILABLE',
 ] as const;
 
@@ -85,6 +87,21 @@ export function providerFailedLabel(code: string, details?: unknown): string {
 				'provider-failed-already-posted',
 				'La transaction est déjà comptabilisée (l’autre côté est rattaché à son écriture) : rien n’a été écrit. Rechargez la page et rattachez-la à cette écriture.',
 			);
+		// Story 96-2 (#1850) — la réception du même montant est déjà comptabilisée (à cinq jours
+		// près) : rien n'a été écrit. `bookingDate` est une date ISO, l'écran la met au format
+		// suisse ; `bankAccountLabel` est le nom de la banque (et la description du compte).
+		case 'PROVIDER_RECEPTION_ALREADY_POSTED': {
+			const d = details && typeof details === 'object' ? (details as Record<string, unknown>) : {};
+			return i18nMsg(
+				'provider-failed-reception-already-posted',
+				'Une réception du même montant, du { $date } sur { $account }, est déjà comptabilisée (écriture n° { $entry }) : rien n’a été écrit. Si c’est celle de ce versement, annulez son rapprochement, acceptez de nouveau, puis rattachez-la. Sinon, voyez le manuel (réconciliation bancaire).',
+				{
+					date: typeof d.bookingDate === 'string' ? formatSwissDate(d.bookingDate) : '',
+					account: typeof d.bankAccountLabel === 'string' ? d.bankAccountLabel : '',
+					entry: typeof d.entryNumber === 'number' ? String(d.entryNumber) : '',
+				},
+			);
+		}
 		// Story 39-11d2 (AC-4) — le cours mensuel retenu manque (frais ou règle sur un solde en
 		// devise, conversion entre deux devises étrangères, part en devise d'un paiement groupé) :
 		// la phrase renvoie aux cours de change ; le libellé générique (« gardez la ligne comme

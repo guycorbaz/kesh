@@ -1939,6 +1939,7 @@ provider-failed-optimistic-lock = Die Transaktion wurde inzwischen geändert. La
 provider-failed-entry-not-linkable = Die Verkaufsbuchung lässt sich dieser Transaktion nicht mehr zuordnen (bereits zugeordnet, storniert oder geändert). Laden Sie die Seite neu.
 provider-failed-counterparty-currency-mismatch = Diese Regel bezeichnet ein Konto in { $accountCurrency }: Sie gilt nur für Transaktionen in { $accountCurrency }, diese ist aber in { $transactionCurrency }. Wählen Sie ein Konto in CHF oder in der Währung der Transaktion.
 provider-failed-already-posted = Die Transaktion ist bereits verbucht (die Gegenseite ist mit ihrer Buchung verknüpft): Es wurde nichts gebucht. Laden Sie die Seite neu und verknüpfen Sie sie mit dieser Buchung.
+provider-failed-reception-already-posted = Ein Eingang desselben Betrags vom { $date } auf { $account } ist bereits verbucht (Buchung Nr. { $entry }): Es wurde nichts geschrieben. Ist es der Eingang dieser Auszahlung, heben Sie seinen Abgleich auf, akzeptieren Sie erneut und ordnen Sie ihn dann zu. Andernfalls siehe Handbuch (Bankabstimmung).
 provider-review-ambiguous-sale = Mehrere Verkaufsbuchungen tragen diese Kennung: Wählen Sie die zuzuordnende.
 provider-review-fee-account-missing = Gebühr ohne Gebührenkonto: Legen Sie das Gebührenkonto des Bankkontos fest.
 provider-review-already-posted = Bereits verbucht: Die Buchung besteht und die Gegenseite ist mit ihr verknüpft. Verknüpfen Sie diese Transaktion mit der Buchung, buchen Sie sie nicht ein zweites Mal.
