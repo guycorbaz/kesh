@@ -1,6 +1,6 @@
 # Story 96-4-comptes-bancaires-relecture-perimee : les bascules de la liste des comptes sont inactives pendant un enregistrement, pour que la relecture d'un conflit de version ne soit plus supplantée
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-07 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur), réécrite le même jour sur le remède D après la validation P1 (Opus 5.5). Workflow `bmad-create-story`, sans développement. Worktree `/home/gcorbaz/devel/kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-4-comptes-bancaires-relecture-perimee`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1856 (P2, `bug`, milestone v0.26.0 ; priorité gardée par l'orchestrateur)**. Ex-89-5. Modèle de forme : `96-1-lot-reglement-arrondi.md`. Le remède est un **choix technique de l'orchestrateur**, non une décision de Guy.*
 
@@ -73,7 +73,7 @@ Relu au code de la branche le 2026-12-07. `gh issue view 1856` : ouverte, `bug`,
 - **T3. Propagation.** Greper `toggle-archived` et `toggle-closed` (code, tests, E2E `frontend/tests/e2e/`) : aucun test ne clique une bascule pendant un envoi en attendant qu'elle agisse (inventaire par le symptôme, non par la liste des tests traités).
 - **T4. Manuel** (`comptes-bancaires.tex`, § *Si le compte a changé entre-temps*, l. 201-209) : **une phrase** : les boutons *Afficher les archivés* et *Afficher les comptes clos* sont inactifs pendant un enregistrement et la relecture qui suit un conflit. PDF aplati avant de greper pour la passe de revue ; aucun PDF commité.
 - **T5. Notes de version** (ci-dessous) ; pas de CHANGELOG dans la story.
-- **T6. Gates et recette visuelle.** `scripts/mem-guard.sh npm --prefix frontend run test:unit`, `npm run check`, `npm run lint-i18n-ownership`, `npm run build` ; pas de gate Rust ; E2E : les spec des comptes bancaires. **Une capture** de l'état désactivé des deux boutons pendant un enregistrement (elle exige une réponse retardée : interception réseau ; base de démonstration, thème clair, hors dépôt, `kesh-gate-logs/`), jointe au Dev Agent Record.
+- **T6. Gates et recette visuelle (capture prise, gates du frontend verts ; gate complet et E2E complet à passer sur idefix).** `scripts/mem-guard.sh npm --prefix frontend run test:unit`, `npm run check`, `npm run lint-i18n-ownership`, `npm run build` ; pas de gate Rust ; E2E : les spec des comptes bancaires. **Une capture** de l'état désactivé des deux boutons pendant un enregistrement (elle exige une réponse retardée : interception réseau ; base de démonstration, thème clair, hors dépôt, `kesh-gate-logs/`), jointe au Dev Agent Record.
 - **T7. Validation** et revue de code (*Review Iteration Rule*) ; chaque prompt nomme le manuel, PDF compris, et exige les axes exercés et non exercés.
 
 ## Notes de version (pour le CHANGELOG, v0.26.0)
@@ -100,3 +100,24 @@ Aucune.
 - 2026-12-07 — Fiche rédigée (agent de rédaction, Sonnet 5.5), statut `drafted` : remède A (relancer la lecture) recommandé, questions Q1 et Q2.
 - 2026-12-07 — Validation P1 (Opus 5.5, 0 CRITICAL / 0 HIGH / 2 MEDIUM / 7 LOW) : M1 (remède D écarté sur une prémisse fausse : le « Retour » du navigateur suit le montage, `mode` vaut `none`) et M2 (tests d'ordre non prouvants) ; L1 à L7. **Changement de remède** : la fiche est réécrite sur le remède D (`disabled={submitting}` sur les deux bascules), choix technique de l'orchestrateur. M1 corrigée (deux affirmations relues au code : `:136`, `:339`, `:419-441` ; inventaire des appels de `reload`) ; M2, L4 sans objet (plus de boucle ni de type, un test et deux mutations) ; L1 fermé par D ; L2 sans objet ; L3 sans objet (plus de scénario Annuler puis bascule) ; L5 : une phrase au manuel ; L6 : ligne de l'epic corrigée ; L7 : inventaire inscrit. Q1 supprimée, Q2 tranchée par l'orchestrateur (P2 gardée). Passe suivante à lancer.
 - 2026-12-07 — Validation P2 (Sonnet 5.5, 0 CRITICAL / 0 HIGH / 0 MEDIUM / 5 LOW), validation terminée : L1 (T1 couvre les cinq gestes de l'AC 4), L2 (étiquettes de `submitting` corrigées : `:634` solde d'ouverture, `:988` création), L3 (hors fiche : `sprint-status.yaml` en tête), L4 (`deferred()` situé dans `bank-accounts-page-links.test.ts:119` ; capture par réponse retardée), L5 (JSDoc de `toggleAndReload` : tout le paragraphe 56-3 caduc). Statut `in-progress`.
+- 2026-12-07 — Développement (Opus 5.5, agent de développement) : tests rouges puis correctif, mutations, manuel, gates du frontend ; statut `review`. Écarts à la fiche : voir Dev Agent Record.
+
+## Dev Agent Record
+
+Journaux et capture : `kesh-gate-logs/e96/96-4/` (hors dépôt).
+
+- **T1, tests rouges** (`bank-accounts-conflict-page.test.ts`, 21 tests avant, **33 après**) : douze tests neufs, **12 rouges sur 33** sans le correctif (`rouge-avant-correctif.log`) : deux sur le conflit de version (relecture réussie, relecture échouée : AC 1 et 2), dix sur les cinq gestes de l'AC 4 (création, solde d'ouverture, archivage, clôture, réouverture), chacun accepté et refusé par le serveur ; le test d'échec réel (AC 3, M9) reste vert et inchangé. Après le correctif : 33/33 verts, dossier `bank-accounts` 7 fichiers, 200 tests verts (`vert-apres-correctif.log`).
+- **T2, correctif** : `disabled={submitting}` sur `toggle-archived` et `toggle-closed` ; JSDoc de `toggleAndReload` réécrit (paragraphe 56-3 retiré ; `reloadSeq` reste la garde du *Retour* et du rechargement).
+- **Mutations** (`mutations.log`) : retrait du `disabled` sur `toggle-archived` seul, sur `toggle-closed` seul, sur les deux : **12 tests rouges sur 33 chacune**, chaque mutation prouvée par `git diff` (une ou deux lignes `-\t\t\tdisabled={submitting}`), défaite par `git checkout` puis `touch`, diff vide ensuite.
+- **T3, propagation** : `toggle-archived` et `toggle-closed` greppés dans `src` et `tests/e2e` : aucun test ne clique une bascule pendant un envoi ; les clics existants (vitest, E2E) se font au repos ou dialogue ouvert sans envoi.
+- **T4, manuel** : une phrase ajoutée à `comptes-bancaires.tex` (§ *Si le compte a changé entre-temps*) ; aucun PDF commité.
+- **Gates** (frontend, par `mem-guard.sh`) : `npm run check` 0 erreur ; `lint-i18n-ownership` vert ; `test:unit` **393 fichiers, 7035 tests verts** ; `build` vert. Manuel modifié : `cargo test -p kesh-api --test textes_coherents` (sous `flock .gate.lock` et mem-guard) : **44 passed, 0 failed**. Gate complet et E2E complet : **non joués** ici, à passer sur idefix.
+- **T6, capture** (prise sans backend : build statique servi en local, API interceptée par `page.route`, données inventées, thème clair) : `capture/bascules-inactives-pendant-enregistrement.png` (modification en cours, réponse du PUT retenue : les deux bascules grisées) et `capture/bascules-actives.png` (au repos) ; script `capture/capture.mjs`. Le script vérifie `disabled` à l'envoi, puis le retour à actif.
+- **Écarts à la fiche** : (1) les tests n'**assertent pas** « un clic n'a aucun effet » (AC 1, deuxième moitié) : jsdom délivre à Svelte un `click` envoyé à un bouton désactivé (`events.js:291`), qu'un navigateur ne délivre jamais ; la preuve est l'attribut `disabled`, noté dans le fichier de test. (2) T1 : `deferred()` est recopié dans le fichier de conflit, non importé.
+
+### File List
+
+- `frontend/src/routes/(app)/bank-accounts/+page.svelte` (modifié)
+- `frontend/src/routes/(app)/bank-accounts/bank-accounts-conflict-page.test.ts` (modifié)
+- `docs/manual/fr/chapitres/utilisateur/comptes-bancaires.tex` (modifié)
+- `_bmad-output/implementation-artifacts/96-4-comptes-bancaires-relecture-perimee.md`, `_bmad-output/implementation-artifacts/sprint-status.yaml` (modifiés)
