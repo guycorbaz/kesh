@@ -74,9 +74,12 @@ const REVERSAL_PAIR_EXCLUSION: &str = "\
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SummaryState {
-    /// Un exercice ouvert couvre la date du jour.
+    /// Une synthèse est rendue : sans paramètre, l'exercice ouvert qui couvre le jour ;
+    /// avec `fiscalYearId` ou `defaultFiscalYear`, l'exercice choisi, clos ou non.
     Open,
-    /// Aucun exercice ne couvre le jour, ou celui qui le couvre est clos.
+    /// Aucun exercice à rendre : sans paramètre, aucun exercice ne couvre le jour ou
+    /// celui qui le couvre est clos ; avec `defaultFiscalYear`, aucun exercice en
+    /// cours ni terminé (société sans exercice, ou exercices tous à venir).
     NoOpenFiscalYear,
 }
 

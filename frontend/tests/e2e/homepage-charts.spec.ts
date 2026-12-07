@@ -22,6 +22,7 @@ import {
 import {
 	createExpenseEntryViaApi,
 	createFiscalYearViaApi,
+	ensurePrimaryBankAccountViaApi,
 	createJournalEntryViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
@@ -306,6 +307,8 @@ test.describe.serial('Choix de l’exercice affiché (95-5, #1950, #1951)', () =
 		await createExpenseEntryViaApi(page, uniq('Charge exercice précédent'), '88.00', {
 			date: `${previous}-06-15`,
 		});
+		// Un compte bancaire (inventé) : la troisième tuile se place aussi (scénario 12).
+		await ensurePrimaryBankAccountViaApi(page);
 		await page.goto('/');
 
 		await expect(page.getByTestId('homepage-card-monthly-bars')).toBeVisible();
@@ -346,6 +349,12 @@ test.describe.serial('Choix de l’exercice affiché (95-5, #1950, #1951)', () =
 		await expect(page.getByTestId('homepage-card-expense-pie')).toContainText(`${previous} (Clôturé)`);
 		expect(tileCalls, 'les tuiles ne dépendent pas du choix').toEqual([]);
 
+		// Une part ouvre le grand livre du compte sur les bornes de l'exercice affiché (AC5).
+		await expect(page.getByTestId('homepage-chart-post-link').first()).toHaveAttribute(
+			'href',
+			new RegExp(`from=${previous}-01-01&to=${previous}-12-31`),
+		);
+
 		// Un mois ouvre ses écritures, borné à ce mois de l'exercice affiché.
 		await page.locator(`[data-testid="homepage-chart-month-mark"][data-month="${previous}-06"]`).click();
 		await expect(page).toHaveURL(
@@ -383,6 +392,7 @@ test.describe.serial('Choix de l’exercice affiché (95-5, #1950, #1951)', () =
 			await login(page);
 			await expect(page.getByTestId('homepage-card-monthly-bars')).toBeVisible();
 			await expect(page.getByTestId('homepage-card-recent-entries')).toBeVisible();
+			await expect(page.getByTestId('homepage-card-bank-accounts')).toBeVisible();
 			const tops: number[] = [];
 			for (const loc of [
 				page.locator('h1'),
@@ -390,14 +400,18 @@ test.describe.serial('Choix de l’exercice affiché (95-5, #1950, #1951)', () =
 				page.getByTestId('homepage-card-monthly-bars'),
 				page.getByTestId('homepage-card-expense-pie'),
 				page.getByTestId('homepage-card-recent-entries'),
+				page.getByTestId('homepage-card-open-invoices'),
+				page.getByTestId('homepage-card-bank-accounts'),
 			]) {
 				tops.push((await loc.boundingBox())!.y);
 			}
 			for (let i = 0; i < tops.length - 1; i++) {
 				expect(tops[i], `élément ${i} au-dessus de ${i + 1} : ${tops}`).toBeLessThanOrEqual(tops[i + 1]);
 			}
-			// Le clavier atteint la liste avant le premier lien d'un graphique.
-			expect(tops[2]).toBeLessThan(tops[4]);
+			// Au clavier : de la liste, la touche Tab entre dans les graphiques, non dans une tuile.
+			await page.getByTestId('homepage-fiscal-year-select').focus();
+			await page.keyboard.press('Tab');
+			await expect(page.getByTestId('homepage-card-monthly-bars').locator(':focus')).toHaveCount(1);
 		});
 	}
 

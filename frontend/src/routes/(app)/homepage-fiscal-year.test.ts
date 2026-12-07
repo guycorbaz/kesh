@@ -19,7 +19,10 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		fallback.replace(/\{ \$(\w+) \}/g, (_m, k) => String(args?.[k] ?? '')),
 	i18nLocale: () => 'fr-CH',
 }));
-vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: m.listBankAccounts }));
+vi.mock('$lib/features/bank-accounts/bank-accounts.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/bank-accounts/bank-accounts.api')>()),
+	listBankAccounts: m.listBankAccounts,
+}));
 vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
 	fetchJournalEntries: m.fetchJournalEntries,
 }));
@@ -89,9 +92,18 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('AC1 — l’ordre du DOM', () => {
 	it('titre, liste, graphiques, puis les trois tuiles', async () => {
+		m.listBankAccounts.mockResolvedValue([
+			{
+				id: 1, bankName: 'Banque Exemple', description: null, iban: 'CH9300762011623852957', qrIban: null,
+				accountKind: 'bank', cardLast4: null, provider: null, paypal: null, wise: null, stripe: null,
+				isPrimary: true, journalAccountId: 7, version: 1, archived: false, closedOn: null,
+				currentBalance: '1250.00', statementClosingBalance: null, statementDate: null, lastTransactionDate: null, ledgerBalanceAtStatement: null, statementGap: null,
+			},
+		] as never);
 		render(Page);
 		await waitFor(() => expect(screen.getByTestId('homepage-card-monthly-bars')).toBeTruthy());
 		await waitFor(() => expect(screen.getByTestId('homepage-card-recent-entries')).toBeTruthy());
+		await waitFor(() => expect(screen.getByTestId('homepage-card-bank-accounts')).toBeTruthy());
 		const h1 = document.querySelector('h1')!;
 		const nodes = [
 			h1,
@@ -100,6 +112,7 @@ describe('AC1 — l’ordre du DOM', () => {
 			screen.getByTestId('homepage-card-expense-pie'),
 			screen.getByTestId('homepage-card-recent-entries'),
 			screen.getByTestId('homepage-card-open-invoices'),
+			screen.getByTestId('homepage-card-bank-accounts'),
 		];
 		for (let i = 0; i < nodes.length - 1; i++) {
 			expect(

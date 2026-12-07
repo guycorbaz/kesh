@@ -3,21 +3,18 @@
 	// deux graphiques : tous les exercices de la société, clos compris, du plus récent
 	// au plus ancien (l'ordre de l'API). Elle ne fait que **choisir** : le défaut est
 	// décidé par le serveur, et la valeur affichée est celle de la réponse reçue.
-		import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
+	import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { homepageFiscalYearLabels } from './fiscal-year-labels';
 
 	interface Props {
 		fiscalYears: readonly FiscalYearResponse[];
+		/** Le libellé de chaque exercice (`homepageFiscalYearLabels`), calculé une fois par l'appelant. */
+		labels: ReadonlyMap<number, string>;
 		/** L'exercice affiché, ou `null` tant qu'aucune synthèse n'a abouti. */
 		selectedId: number | null;
 		onSelect: (id: number) => void;
 	}
-	let { fiscalYears, selectedId, onSelect }: Props = $props();
-
-	let labels = $derived(
-		homepageFiscalYearLabels(fiscalYears, i18nMsg('homepage-fiscal-year-closed', 'Clôturé')),
-	);
+	let { fiscalYears, labels, selectedId, onSelect }: Props = $props();
 
 	function onChange(event: Event) {
 		const id = Number((event.currentTarget as HTMLSelectElement).value);
@@ -40,7 +37,7 @@
 			<option value="" disabled>{i18nMsg('homepage-fiscal-year-placeholder', 'Choisir un exercice')}</option>
 		{/if}
 		{#each fiscalYears as fy (fy.id)}
-			<option value={String(fy.id)} selected={fy.id === selectedId}>
+			<option value={String(fy.id)}>
 				{labels.get(fy.id)}
 			</option>
 		{/each}

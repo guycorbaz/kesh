@@ -4223,7 +4223,7 @@ mcp-server-settings-retry = Erneut versuchen
 # Story 33-3b (#918) — die Diagramme der Startseite
 homepage-charts-loading = Diagramme werden geladen…
 homepage-charts-unavailable = Diagramme sind momentan nicht verfügbar.
-homepage-charts-no-fiscal-year = Kein laufendes oder abgeschlossenes Geschäftsjahr zum Anzeigen.
+homepage-charts-no-fiscal-year = Kein laufendes oder beendetes Geschäftsjahr zum Anzeigen.
 homepage-fiscal-year-label = Angezeigtes Geschäftsjahr
 homepage-fiscal-year-placeholder = Geschäftsjahr wählen
 homepage-fiscal-year-closed = Abgeschlossen

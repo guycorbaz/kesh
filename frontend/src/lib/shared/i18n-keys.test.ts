@@ -1466,10 +1466,9 @@ const ATTENDU = {
 	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
 	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
 	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
-	// Story 95-5 (#1950, #1951) : **4279 → 4284** (+5 : `homepage-fiscal-year-label`, `-placeholder`,
-	// `homepage-fiscal-years-unavailable`, et `homepage-fiscal-year-closed` lu dans `FiscalYearPicker.svelte` et
-	// `HomepageCharts.svelte` ; `homepage-charts-no-open-year` devient `-no-fiscal-year`, net 0), relevé par la garde.
-	sitesTotal: 4284,
+	// Story 95-5 (#1950, #1951) : **4279 → 4283** (+4 : `homepage-fiscal-year-label`, `-placeholder`,
+	// `homepage-fiscal-years-unavailable`, et `homepage-fiscal-year-closed` lu dans `HomepageCharts.svelte` seul ; `homepage-charts-no-open-year` devient `-no-fiscal-year`, net 0), relevé par la garde.
+	sitesTotal: 4283,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

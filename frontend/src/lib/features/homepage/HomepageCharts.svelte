@@ -38,7 +38,7 @@
 </script>
 
 {#if fiscalYearsState === 'ready' && fiscalYears && fiscalYears.length > 0}
-	<FiscalYearPicker {fiscalYears} {selectedId} {onSelect} />
+	<FiscalYearPicker {fiscalYears} {labels} {selectedId} {onSelect} />
 {:else if fiscalYearsState === 'error'}
 	<p class="mt-2 text-sm text-text-muted" data-testid="homepage-fiscal-years-unavailable">
 		{i18nMsg('homepage-fiscal-years-unavailable', 'La liste des exercices est indisponible.')}
