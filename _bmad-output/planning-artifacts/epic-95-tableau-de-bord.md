@@ -2,7 +2,7 @@
 
 *Créé le 2026-12-05 par la réduction de l'Epic 90 ; kickoff ouvert le 2026-12-07 (rédigé par l'agent d'orchestration, workflow `bmad-create-story`, sans développement).* Branche `epic/95-tableau-de-bord`, partie de `origin/main` (v0.25.0, puis la refonte du site `19a1a43ed`). Release visée : **v0.26.0** (milestone v0.26.0 : #1875, #1877, #1950, #1951, #1273 et #1155 le portent déjà, relevé en lecture le 2026-12-07), numéro **provisoire** jusqu'au tag. L'epic n'entre dans `main` que terminé. Pas de CHANGELOG écrit dans les stories ; aucun PDF commité.
 
-**Aucune migration.** La release est `c` si l'API garde la forme additive de la 95-5 (§ *Contrat de l'API* de sa fiche) ; elle devient `b`, avec ⚠️ en tête des notes, si Guy retient la variante qui change la réponse par défaut (question Q4 de la 95-5).
+**Aucune migration.** La release est `c` : l'API de la 95-5 n'est qu'un ajout (paramètre facultatif `fiscalYearId`), sans changer aucune réponse existante.
 
 ## Stories
 
@@ -31,7 +31,7 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
   - 95-1 : `frontend/src/lib/features/homepage/{homepage.ts,BankAccountsCard.svelte}`, manuel (sections *Solde comptable, relevé et écart*).
   - 95-2 : catalogues i18n (`invoice-validate-*`), `frontend/src/routes/(app)/invoices/[id]/+page.svelte`, manuel (chapitre *Facturation*).
 - **Migration** : aucune.
-- **Contrat de l'API** : la 95-5 ajoute un paramètre facultatif et un champ ; voir sa fiche (Q4 pour la variante qui rompt).
+- **Contrat de l'API** : la 95-5 ajoute le seul paramètre facultatif `fiscalYearId` (ajout, sans rupture) ; la règle de l'exercice par défaut vit au front, d'après la liste des exercices et le `asOf` de Zurich de la synthèse ; voir sa fiche.
 - **Release visée** : v0.26.0, avec les epics prêts à la coupure (les Epics 91 et 96 visent la même release).
 - **Dépendances** : ne dépend d'aucun autre epic ; ne bloque rien. La 95-6 dépend de la 95-5 (même carte, même page).
 - **Recoupements de fichiers** (relevé sur le code de `main`, à refaire sur les branches poussées avant d'envoyer la synchro) :
@@ -53,12 +53,18 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 - **D1 (95-1, #1875)** : ne plus calculer d'écart contre un relevé saisi sans soldes (règle proposée par l'audit, C6), ou afficher autre chose qu'un écart rouge (par exemple une phrase qui dit quoi faire, avec un lien vers le relevé). Tant qu'elle n'est pas tranchée, la fiche 95-1 ne s'écrit pas.
 - **D2 (95-2, #1877)** : le mot qui remplace « immuable » dans le dialogue de validation d'une facture. Proposition de l'audit : « validée ; elle se modifie seulement après dévalidation, tant qu'aucun règlement ni rappel ne la retient », à aligner sur le glossaire de l'Epic 77. Tant qu'elle n'est pas tranchée, la fiche 95-2 ne s'écrit pas.
 
+## Choix de l'orchestrateur du 2026-12-07 (soumis à Guy, non décidés par lui)
+
+- **95-5** : l'exercice qui couvre le jour s'affiche clos ou non ; défaut en deux étapes (couvrant, sinon dernier terminé, sinon message) ; le cas « tous les exercices à venir » n'est pas codé (message vrai, liste active, une phrase au manuel) ; pas de ligne d'explication ; API en ajout seul, règle de défaut au front (liste + `asOf` de Zurich), sans champ serveur neuf.
+- **95-6** : « colonne » = une barre (montant et mise en évidence de la barre) ; le toucher ne change pas ; focus clavier des liens du tableau gardé (angle mort si lourd) ; pas de pied de tableau « Total de l'exercice ».
+
 ## Questions au Project Lead
 
 - **Q1.** Plafond d'issues de la story de solde 95-4 (décision de Guy du 2026-11-14 : fixé au kickoff).
 - **Q2.** Faut-il adjoindre à l'epic des issues P3 ou P4 sans risque des modules touchés, ou les laisser toutes à l'epic de nettoyage ? Aucune n'est retenue.
-- **Q3.** Les questions propres aux fiches (Q1 à Q4 de la 95-5, Q1 et Q2 de la 95-6) sont écrites dans les fiches, en termes simples ; aucune n'a été posée à Guy ailleurs.
+- **Q3.** Les choix de l'orchestrateur ci-dessus sont à confirmer par Guy avec les fiches ; aucune question propre ne reste ouverte dans les fiches.
 
 ## Change Log
 
 - 2026-12-07 — Fichier d'epic créé au kickoff ; fiches 95-5 et 95-6 rédigées (`drafted`) ; 95-1 et 95-2 en attente de D1 et D2 ; aucun code, aucune écriture sur GitHub.
+- 2026-12-07 — Fiches 95-5 et 95-6 révisées sur les choix de l'orchestrateur (soumis à Guy) : API en ajout seul sans champ serveur, cas « tous à venir » non codé, ligne d'explication, double toucher et pied de tableau retirés ; modules inchangés (95-5 : quatre, 95-6 : deux).
