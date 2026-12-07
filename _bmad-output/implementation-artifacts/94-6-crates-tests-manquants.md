@@ -1,6 +1,6 @@
 # Story 94-6 : crates, tests manquants
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-06 (Sonnet 5.5), workflow `bmad-create-story`, sur `epic/94-nettoyage-issues-simples`. Étape 0 faite : les sept issues relues (`gh issue view`, lecture seule) et leur symptôme retrouvé au code. Rien n'a été compilé ni exécuté pour cette fiche : aucune mutation ci-dessous n'a encore été vue rouge ; c'est la tâche de développement.*
 
@@ -175,6 +175,7 @@ Aucune : tests seulement, aucun comportement n'a changé.
 | 2026-12-07 | **Développement terminé, statut `review` (Opus 5.5, reprise de la mise en pause du 2026-12-06).** Sept issues traitées, vingt diffs de mutation tous rouges et tous annulés, onze sites de D3 décidés par exécution (aucun vert à la politique par défaut ; assistances pour les décors partagés 1 et 2). Gate ciblé : 415/415 ; gate complet à passer sur idefix. Écarts : `hasDocuments` absent quand faux (D7), paire 3 sur le compte 1100 du décor. Aucun défaut de production révélé. |
 | 2026-12-07 | **Revue de code P1 (Opus) 0/0/2/8 remédiée en un lot.** M1 : commentaires des sites 9 et 10a corrigés (prémisses lues au code et à `d3/S10a.out`). M2 : cinq décors de `kesh-db/src` déclarés en reste assumé. L1, L2 : rouges observés (`M3r`, `M15g`). L3 à L8 : textes, écarts, tâches cochées. Aucun finding écarté. Une passe ciblée sur ce lot reste à suivre (la remédiation touche des commentaires et des fiches, aucun code de production). |
 | 2026-12-07 | **Revue de code P2, passe ciblée (Haiku) 0/0/0/1, boucle close.** Le LOW est écarté, faux positif : il disait la forme « Story 53-1a : écritures identiques » absente de `crates/*/tests` à la base, mais il lisait `6bfa5e6ef` (tête d’avant la revue P1). À la base de la story (`772c228c1`), `git grep` rend six sites de tests (`reconciliation_group_e2e.rs:370` et `:1751`, `fiscal_years_repository.rs:1035`, `grouped_settlements.rs:303`, `invoice_write_off.rs:149`, `general_ledger.rs:94`), et aucun à la tête : le décompte « six à la base » est exact. Modèles : Opus, puis Haiku en passe ciblée. Axes exercés en partie : le critère « même date, même montant » cas par cas, et les textes de fermeture. Gate complet à passer sur idefix. |
+| 2026-12-07 | **Gate complet vert, statut `done`.** Run idefix `20261207-131016` sur `60bf7d788` : gate-ci 7441 passés, 0 échoué ; frontend 6972 passés ; E2E 640 passés, 22 ignorés, 7 échoués, les sept de la KF-029 (#97) et aucun autre. |
 
 ## Dev Agent Record
 
