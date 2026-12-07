@@ -6,7 +6,7 @@ Status: drafted
 
 ## Story
 
-En tant que personne qui lit les revenus et les dépenses de l'exercice sur l'accueil, je veux **le total de l'exercice écrit à droite du graphique mensuel**, sans avoir à additionner les barres, et **voir le montant d'un mois et le mois mis en évidence quand je le vise** (souris, clavier, écran tactile), pour lire un chiffre exact sans ouvrir le tableau.
+En tant que personne qui lit les revenus et les dépenses de l'exercice sur l'accueil, je veux **le total de l'exercice écrit à droite du graphique mensuel**, sans avoir à additionner les barres, et **voir le montant d'une barre et la barre mise en évidence quand je la vise** (souris, clavier), pour lire un chiffre exact sans ouvrir le tableau.
 
 ## Vérification préalable : le défaut est-il déjà corrigé ?
 
@@ -28,93 +28,87 @@ Relu au code de la branche (v0.25.0) le 2026-12-07 :
 
 ### Décisions prises (Guy, 2026-11-18, issue #1273)
 
-- **D-a** **Période** : les totaux de l'**exercice affiché**, cohérents avec les barres mensuelles du même exercice, non l'année civile.
+- **D-a** **Période** : les totaux de l'**exercice affiché**, non l'année civile.
 - **D-b** **Échelle** : le résumé a **sa propre échelle**, séparée du graphique par un **trait** ; le **montant est écrit au-dessus de chaque colonne**.
-- **D-c** **Contenu** : **seulement les deux montants** (revenus en vert, dépenses en rouge, les couleurs et la légende du graphique) ; ni résultat ni différence.
+- **D-c** **Contenu** : **seulement les deux montants** (revenus en vert, dépenses en rouge, couleurs et légende du graphique) ; ni résultat ni différence.
 - **D-d** **Écran étroit** : le résumé passe **sous** le graphique.
 - **D-e (#1155)** Au survol d'une colonne : afficher le **montant** et **mettre la colonne en évidence**.
 
-### Propositions de l'auteur de la fiche (à valider, non décidées)
+### Choix de l'orchestrateur du 2026-12-07 (soumis à Guy, non décidés par lui)
 
-- **P-1** Le montant du survol s'écrit sur **une ligne réservée** sous la légende (« mars 2026 : revenus 1'200.00, dépenses 800.00 »), à hauteur fixe pour que rien ne saute ; vide quand rien n'est visé. Il emploie la clé du `<title>` existante, sans nouveau texte.
-- **P-2** L'infobulle native du navigateur reste (nom accessible de la marque) : **une double infobulle est possible à la souris** ; angle mort assumé, retirer le `<title>` priverait les lecteurs d'écran du nom du mois.
-- **P-3** Le **clavier** : l'image reste sans arrêt (C-e332-16). Quand un lien de mois du tableau « Détail par mois » prend le focus, le mois correspondant du dessin prend la **même mise en évidence** et la même ligne de montant ; elles s'effacent à la perte du focus. Le tableau donnant déjà les montants en texte, rien de plus à lire.
-- **P-4** Un **pied de tableau « Total de l'exercice »** (les deux mêmes montants, sans différence) dans « Détail par mois », pour que le total soit aussi atteignable au clavier et par un lecteur d'écran. Aucun résultat : cohérent avec D-c.
-- **P-5** Le total négatif (cas d'un avoir qui dépasse les revenus) : la colonne descend sous la ligne du zéro, comme les barres mensuelles ; le montant s'écrit **du côté de sa colonne** (sous elle) ; on ne le masque pas.
-- **P-6** Tous les totaux à zéro : le résumé écrit `0.00` pour chaque montant, sans colonne, et le message « Aucun mouvement net… » du graphique reste seul.
+- **C-1** **« Colonne » veut dire une barre** (l'issue #1273 emploie le mot ainsi : « deux colonnes, verte et rouge »). Le survol montre le **montant de cette barre** et **la met en évidence** ; le clic sur la barre ouvre toujours les écritures du mois (zone de clic inchangée).
+- **C-2** **Le toucher ne change pas** : un toucher ouvre les écritures du mois, comme aujourd'hui ; au doigt, les montants se lisent dans le tableau « Détail par mois ». Pas de double toucher. Écrit au manuel.
+- **C-3** Le montant du survol s'écrit sur **une ligne à hauteur réservée** sous la légende (« mars 2026 · revenus 1'200.00 »), sans nouveau texte au-delà d'un gabarit de ligne ; l'infobulle native du `<title>` du mois reste (nom accessible), d'où une **double infobulle possible** à la souris (angle mort, manuel).
+- **C-4** **Clavier** : l'image reste sans arrêt (C-e332-16). Le focus d'un lien de mois du tableau « Détail par mois » met en évidence **les deux barres du mois** et écrit ses deux montants ; la perte du focus l'efface. Jugé simple (même état que le survol, une valeur `barre = les deux`). **Si le développement s'y révèle plus lourd, ce point passe en angle mort** et le tableau seul porte le clavier.
+- **C-5** **Pas de pied « Total de l'exercice »** au tableau : non demandé, et il n'est pas nécessaire comme équivalent accessible : le résumé du total est une image nommée qui **porte les deux montants dans son nom accessible** (AC8), comme le graphique mensuel les porte déjà dans sa description.
+- **C-6** Total négatif (un avoir dépasse les revenus) : colonne sous la ligne du zéro, montant écrit du côté de sa colonne ; tout à zéro : deux `0.00`, aucune colonne.
 
 ### Questions à Guy
 
-- **Q1. « La colonne » qu'on survole : le mois entier ou une seule barre ?** Une zone de survol couvre aujourd'hui **le mois** (les deux barres, revenus et dépenses) et un clic ouvre les écritures de ce mois. Je propose de garder **le mois** : le survol met en évidence **les deux barres** et écrit **les deux montants**. L'autre lecture (la barre seule, un montant) obligerait à découper la zone de clic, et un clic sur une barre ouvrirait quand même le mois entier.
-- **Q2. Au doigt, un premier toucher sur un mois doit-il seulement le montrer** (montant et mise en évidence), et un **second toucher sur le même mois** ouvrir ses écritures ? Aujourd'hui un toucher ouvre tout de suite les écritures, sans qu'on voie le montant. Le tactile n'est pas le cas d'usage de Kesh (page de 1280 px au moins), mais c'est le seul moyen d'y lire le montant. À la souris et au stylet rien ne change : un clic ouvre le mois. Si Guy préfère ne rien changer au tactile, le montant s'y lit au tableau, et l'angle mort s'écrit au manuel.
+Aucune question propre à la fiche ne reste ouverte : les choix C-1 à C-5 lui sont soumis avec la fiche.
 
-## Critères d'acceptation (proposés, sous réserve des réponses)
+## Critères d'acceptation
 
 **Total de l'exercice (#1273)**
-1. **AC1** Sur un écran de 1024 px et plus, le graphique mensuel porte à sa **droite** un résumé de deux colonnes : revenus (vert, `BAR_REVENUE`) à gauche, dépenses (rouge, `BAR_EXPENSE`) à droite, dans cet ordre, avec la légende existante (inchangée, une seule pour le graphique et le résumé).
-2. **AC2** Chaque colonne porte, **au-dessus d'elle**, son montant au format suisse (`chartAmount`) : `totalRevenues` et `totalExpenses` de l'exercice **affiché** ; **seulement ces deux montants** (ni résultat ni différence).
-3. **AC3** Le résumé a **sa propre échelle** : les hauteurs sont proportionnelles à la plus grande des deux valeurs absolues du résumé, **sans rapport avec l'échelle des barres mensuelles** ; un **trait vertical** le sépare du graphique (fonction pure testée : colonne la plus grande = hauteur pleine, l'autre au prorata, aucun quotient par zéro).
-4. **AC4** Les deux montants **égalent la somme des barres mensuelles affichées** (somme `Big` des `months[].revenues` et `.expenses`) et le total des dépenses de l'anneau (`ExpensePieCard`) : test sur un jeu à plusieurs mois, avec un avoir (revenu mensuel négatif) et un mois à zéro.
-5. **AC5** Sur un écran étroit (fenêtre sous 1024 px), le résumé se place **sous** le graphique, séparé par le même trait (horizontal). Vérifié en E2E par les positions (`boundingBox`) à 1440 et 900 px.
-6. **AC6** Cas limites : total négatif (P-5) : colonne sous la ligne du zéro, montant sous la colonne ; tout à zéro (P-6) : deux `0.00`, aucune colonne ; un seul mois ; plus de douze mois (carte pleine largeur) : le résumé reste à droite du graphique ; un montant à fraction de centime s'écrit à quatre décimales, comme dans le reste du graphique.
-7. **AC7** Quand l'exercice affiché change (95-5), le résumé change avec lui (test Vitest : deux jeux `summary` successifs).
-8. **AC8** Accessibilité : le résumé a un nom accessible (« Total de l'exercice { année } : revenus { … }, dépenses { … } ») ; P-4 : le tableau « Détail par mois » porte un pied « Total de l'exercice » avec les mêmes deux montants ; `axe-core` sans violation, tableau fermé puis ouvert.
+1. **AC1** À partir de 1024 px de fenêtre, le graphique mensuel porte à sa **droite** un résumé de deux colonnes : revenus (vert, `BAR_REVENUE`) à gauche, dépenses (rouge, `BAR_EXPENSE`) à droite, avec la légende existante, unique.
+2. **AC2** Chaque colonne porte au-dessus d'elle son montant au format suisse (`chartAmount`) : `totalRevenues` et `totalExpenses` de l'exercice **affiché** ; ces deux montants seulement.
+3. **AC3** Échelle propre au résumé : hauteurs proportionnelles à la plus grande des deux valeurs absolues, sans rapport avec l'échelle des barres mensuelles ; un trait vertical le sépare du graphique (fonction pure testée : la plus grande colonne à hauteur pleine, l'autre au prorata, aucun quotient par zéro).
+4. **AC4** Les deux montants égalent la somme des barres mensuelles affichées (somme `Big` de `months[].revenues` et `.expenses`) et le total des dépenses de l'anneau : jeu à plusieurs mois, avec un avoir et un mois à zéro.
+5. **AC5** Sous 1024 px de fenêtre, le résumé se place **sous** le graphique, séparé par un trait horizontal (E2E, positions à 1440 et 900 px).
+6. **AC6** Cas limites (C-6) : total négatif ; tout à zéro ; un seul mois ; plus de douze mois (carte pleine largeur, résumé toujours à droite) ; fraction de centime à quatre décimales.
+7. **AC7** Quand l'exercice affiché change (95-5), le résumé change avec lui (Vitest : deux `summary` successifs).
+8. **AC8** Le résumé a un nom accessible qui porte l'exercice et les deux montants ; `axe-core` sans violation.
 
-**Survol, clavier, tactile (#1155)**
-9. **AC9** À la souris, viser un mois (Q1) **met en évidence ses deux barres** (les autres mois s'estompent, ou la barre visée s'accentue : forme à fixer au développement et à montrer en capture, sans changer les couleurs de la légende) et **écrit sous la légende** ses deux montants (P-1) ; quitter la zone efface les deux. Le clic ouvre toujours les écritures du mois.
-10. **AC10** Au clavier (P-3), donner le focus à un lien de mois du tableau produit **les mêmes effets** que le survol de ce mois ; perdre le focus les efface. L'image n'offre toujours aucun arrêt de tabulation.
-11. **AC11** Au toucher (Q2, si retenue) : un premier toucher sur un mois le met en évidence, écrit ses montants et **ne navigue pas** ; un second toucher sur le **même** mois ouvre ses écritures ; un toucher sur un autre mois déplace la sélection ; un toucher hors du graphique l'efface. **Souris et stylet sont inchangés.**
-12. **AC12** Tout cela s'efface quand l'exercice affiché change (95-5) : aucun mois n'est mis en évidence sur le nouvel exercice.
-13. **AC13** Le manuel utilisateur (chapitre *Tableau de bord*) dit chaque règle visible : où est le total et ce qu'il compte (exercice affiché) ; qu'il a sa propre échelle (ne pas comparer les hauteurs d'un bloc à l'autre) ; qu'il ne porte ni résultat ni différence ; où il passe sur écran étroit ; le survol, ce qu'il montre ; le clavier par le tableau ; le toucher (selon Q2) ; la double infobulle possible (P-2) ; le pied du tableau (P-4).
+**Survol et clavier (#1155)**
+9. **AC9** À la souris, viser une barre la **met en évidence** (les autres barres s'estompent ou celle-ci s'accentue ; forme fixée au développement, montrée en capture, couleurs de la légende inchangées) et écrit **le montant de cette barre** sous la légende (C-3) ; quitter la barre efface les deux. Un clic sur la barre ouvre toujours les écritures du mois.
+10. **AC10** Au clavier (C-4), le focus d'un lien de mois du tableau produit la mise en évidence des deux barres du mois et l'écriture de ses deux montants ; la perte du focus l'efface. L'image n'offre toujours aucun arrêt de tabulation.
+11. **AC11** **Le toucher est inchangé** (C-2) : un toucher sur un mois ouvre ses écritures (E2E `hasTouch`, un toucher).
+12. **AC12** Rien n'est mis en évidence sur le nouvel exercice quand l'exercice affiché change.
+13. **AC13** Manuel (chapitre *Tableau de bord*) : où est le total et ce qu'il compte (exercice affiché) ; sa propre échelle (ne pas comparer les hauteurs d'un bloc à l'autre) ; ni résultat ni différence ; sa place sur écran étroit ; ce que montre le survol d'une barre ; le clavier par le tableau ; **que le toucher ouvre le mois et que les montants se lisent au tableau** ; la double infobulle possible.
 
 ## Tâches
 
-**T1. Tests rouges d'abord** (un commit « test rouge » avant tout correctif)
-- [ ] `homepage-charts.test.ts` : fonction pure du résumé (AC3, AC6 : négatif, zéro, un seul signe, égalité des deux valeurs).
-- [ ] `HomepageCharts.test.ts` (ou `MonthlyBarsCard.test.ts` neuf si la place manque) : AC1, AC2, AC4, AC6, AC7, AC8 (pied de tableau) ; survol, focus d'un lien du tableau, toucher en deux temps (événements `pointerenter`/`pointerleave`/`focusin`/`focusout`, `pointerType` fixé à la main : jsdom ne le renseigne pas toujours) ; mutations à jouer : retirer l'estompement, retirer l'effacement à la sortie, laisser le toucher naviguer.
-- [ ] `frontend/tests/e2e/homepage-charts.spec.ts` (nouveau fichier si la spec dépasse) : `page.hover` sur une marque (montant écrit, barres accentuées, clic qui ouvre le mois) ; focus du lien du tableau ; `test.use({ hasTouch: true })` avec `page.touchscreen.tap` en deux temps ; positions du résumé à 1440 et 900 px ; total égal à la somme du tableau ; `axe-core`.
+**T1. Tests rouges d'abord** (commit « test rouge » avant tout correctif)
+- [ ] `homepage-charts.test.ts` : fonction pure du résumé (AC3, AC6).
+- [ ] `HomepageCharts.test.ts` (ou `MonthlyBarsCard.test.ts` neuf) : AC1, AC2, AC4, AC6, AC7, AC8 ; survol d'une barre, focus d'un lien du tableau, sortie ; mutations à jouer : retirer l'effacement à la sortie, mettre en évidence la mauvaise barre.
+- [ ] E2E (`homepage-charts.spec.ts`, nouveau fichier si besoin) : `page.hover` sur une barre (montant écrit, clic qui ouvre le mois) ; focus du lien du tableau ; un toucher (`hasTouch`) qui ouvre le mois ; positions du résumé à 1440 et 900 px ; total égal à la somme du tableau ; `axe-core`.
 
-**T2. Frontend** (`frontend/src/lib/features/homepage/MonthlyBarsCard.svelte`, `homepage-charts.ts`)
-- [ ] Fonction pure du résumé (`totalBars`, JSDoc), séparée du composant, `Big` partout (jamais de nombre flottant pour un montant).
-- [ ] Mise en page : le dessin et le résumé côte à côte à partir de `lg:`, l'un sous l'autre en dessous ; le trait de séparation passe de vertical à horizontal.
-- [ ] État `actif` (mois visé) partagé entre le survol, le focus des liens du tableau et le toucher ; ligne de montant à hauteur réservée (P-1) ; `.mark:hover .hit` remplacé ou complété.
-- [ ] Pied du tableau (P-4).
+**T2. Frontend** (`MonthlyBarsCard.svelte`, `homepage-charts.ts`) : fonction pure du résumé (JSDoc, `Big` partout) ; mise en page côte à côte dès `lg:`, l'un sous l'autre en dessous ; état « actif » (mois, barre ou les deux) partagé par le survol des barres et le focus des liens ; ligne de montant à hauteur réservée ; la zone de clic du mois ne change pas.
 
-**T3. Textes dans les quatre langues** (bloc de l'epic dans les quatre `messages.ftl`) : titre du résumé ; nom accessible du résumé ; « Total de l'exercice » du pied de tableau ; repli Svelte de chacun ; `npm run lint-i18n-ownership`. Grep de la valeur avant la passe : `homepage-charts-month-mark-title` (réutilisée), `homepage-charts-legend-` (non dupliquée).
+**T3. Textes dans les quatre langues** (`messages.ftl`) : titre et nom accessible du résumé, repli Svelte de chacun, gabarit de la ligne de montant ; `npm run lint-i18n-ownership`.
 
-**T4. Manuel** : AC13 ; chapitre `docs/manual/fr/chapitres/utilisateur/tableau-de-bord.tex` (sections *Les barres* et *Vers le détail*) ; DE, IT et EN viendront plus tard ; aucun PDF commité dans la branche.
+**T4. Manuel** (AC13) ; DE, IT, EN plus tard ; aucun PDF commité.
 
-**T5. Recette visuelle** (captures hors dépôt, `kesh-gate-logs/`, thème clair, base de démonstration), jointes au Dev Agent Record et au prompt de la revue : graphique avec résumé (1440 px) ; résumé sous le graphique (900 px) ; total négatif ; tout à zéro ; plus de douze mois ; survol d'un mois ; focus clavier d'un lien du tableau ; premier toucher (si Q2) ; tableau ouvert avec son pied. `website/img/vitrine/accueil-graphiques.png` et le README se reprennent avec la 95-5 (l'écran montré change), sur données de démonstration inventées.
+**T5. Recette visuelle** (captures hors dépôt, `kesh-gate-logs/`, thème clair, base de démonstration) : résumé à droite (1440 px) ; résumé sous le graphique (900 px) ; total négatif ; tout à zéro ; plus de douze mois ; survol d'une barre ; focus d'un lien du tableau. Vitrine et README repris avec la 95-5.
 
-**T6. Notes de version** (ci-dessous) ; **Dev Agent Record** ; gate ciblé entre deux passes (Vitest du dossier `homepage`, `npm run check`, lint i18n), gate complet et E2E complet avant `done`.
+**T6. Notes de version** ; Dev Agent Record ; gate ciblé entre deux passes, gate complet et E2E complet avant `done`.
 
 ## Notes de version (pour le CHANGELOG, v0.26.0)
 
-- **Tableau de bord** : le graphique « Revenus et dépenses par mois » porte à sa droite le **total de l'exercice** affiché (revenus en vert, dépenses en rouge, chacun avec son montant et sa propre échelle) ; sous le graphique sur un écran étroit. Un pied « Total de l'exercice » complète le tableau « Détail par mois ».
-- **Tableau de bord** : viser un mois met ses barres en évidence et écrit ses montants ; au clavier, le même effet suit le lien du mois du tableau ; au toucher, un premier toucher montre le mois, un second ouvre ses écritures *(selon Q2)*.
+- **Tableau de bord** : le graphique « Revenus et dépenses par mois » porte à sa droite le **total de l'exercice** affiché (revenus en vert, dépenses en rouge, chacun avec son montant, sur sa propre échelle) ; sous le graphique sur un écran étroit.
+- **Tableau de bord** : viser une barre la met en évidence et écrit son montant ; au clavier, le même effet suit le lien du mois du tableau.
 - Aucun changement de l'API ; aucune migration.
 
 ## Angles morts assumés (cas rares écrits, non codés)
 
-- **Double infobulle à la souris** (P-2) : celle du navigateur (nom accessible du mois) et la ligne de montant de la page. Écrit au manuel.
-- **Tableau fermé** : sans ouvrir « Détail par mois », le clavier n'atteint ni les montants du survol ni le total du pied de tableau ; le total de l'exercice reste lu à l'écran et par la description de l'image (AC8). Comportement de la décision C-e332-16, non rouvert.
-- **Total négatif** (P-5) : tracé et écrit, sans message particulier.
-- **Comparer les hauteurs d'un bloc à l'autre** : le résumé a son échelle (D-b) ; le manuel le dit, l'écran ne le répète pas.
-- **Fenêtre entre 1024 et 1280 px** : la page se parcourt de côté (`min-w-[1280px]`) ; la place du résumé n'y est pas retouchée.
-- **`PointerEvent` en environnement de test** : le tactile se prouve en E2E (Playwright `hasTouch`) ; les Vitest posent `pointerType` à la main.
+- **Double infobulle à la souris** (C-3) : celle du navigateur et la ligne de montant. Manuel.
+- **Au doigt**, le montant ne se lit pas au dessin (C-2) : il se lit au tableau « Détail par mois ». Manuel.
+- **Tableau fermé** : sans ouvrir « Détail par mois », le clavier n'atteint pas les liens de mois (décision C-e332-16, non rouverte) ; le total reste lu par le nom accessible du résumé.
+- **Clavier (C-4)** : si le focus des liens se révèle lourd au développement, il sort du périmètre et s'écrit ici.
+- **Comparer les hauteurs d'un bloc à l'autre** : échelle propre (D-b) ; le manuel le dit.
+- **Fenêtre entre 1024 et 1280 px** : la page se parcourt de côté (`min-w-[1280px]`).
+- **`PointerEvent` sous jsdom** : le survol se prouve aussi en E2E.
 
 ## Fichiers touchés (prévus)
 
-- `frontend/src/lib/features/homepage/MonthlyBarsCard.svelte`, `homepage-charts.ts`, `homepage-charts.test.ts`, `HomepageCharts.test.ts` (ou `MonthlyBarsCard.test.ts`, neuf) ; `frontend/tests/e2e/homepage-charts.spec.ts`.
-- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`.
-- `docs/manual/fr/chapitres/utilisateur/tableau-de-bord.tex` ; `README.md`, `website/img/vitrine/accueil-graphiques.png` (captures, avec la 95-5).
-- **Modules de production** : `frontend/…/features/homepage` et `kesh-i18n` : **deux**, sous la borne de cinq (§ *Règle de splitting préventif*). La fiche porte deux issues (même composant, demande de Guy du 2026-12-07) : si la validation recycle ses défauts, découpage proposé : 95-6a (total de l'exercice, #1273) puis 95-6b (survol, clavier, tactile, #1155).
-- **Rien** côté Rust : le total est déjà servi (`totalRevenues`, `totalExpenses`).
+- `frontend/src/lib/features/homepage/MonthlyBarsCard.svelte`, `homepage-charts.ts`, `homepage-charts.test.ts`, `HomepageCharts.test.ts` (ou `MonthlyBarsCard.test.ts`, neuf) ; `frontend/tests/e2e/homepage-charts.spec.ts` ; quatre `messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/tableau-de-bord.tex` ; `README.md`, `website/img/vitrine/accueil-graphiques.png` (avec la 95-5).
+- **Modules de production** : frontend `features/homepage` et `kesh-i18n` : **deux** ; rien côté Rust (le total est déjà servi). Deux issues dans la fiche (même composant) : si la validation recycle, découpage 95-6a (total, #1273) puis 95-6b (survol, #1155).
 
 ## Questions au Project Lead
 
-Q1 et Q2 du paragraphe *Questions à Guy* ci-dessus. Aucune n'est posée ailleurs.
+Aucune ; les choix C-1 à C-5 sont soumis à Guy avec la fiche.
 
 ## Change Log
 
-- 2026-12-07 — Fiche créée (`drafted`) sur la base de la 95-5 : constat au code (le montant au survol existe déjà par l'infobulle native ; ni le total, ni la mise en évidence des barres, ni le clavier, ni le tactile), décisions de Guy du 2026-11-18 reprises, deux questions ouvertes ; aucun code ; aucune écriture sur GitHub.
+- 2026-12-07 — Fiche créée (`drafted`), sur la base de la 95-5.
+- 2026-12-07 — Révisée sur les choix de l'orchestrateur (soumis à Guy) : « colonne » = une barre (montant et mise en évidence de la barre) ; toucher inchangé ; focus clavier des liens gardé (angle mort si lourd) ; pied « Total de l'exercice » retiré (nom accessible du résumé suffisant). Retirés : double toucher, questions Q1 et Q2, critères et tâches du pied de tableau et du toucher en deux temps, mise en évidence des deux barres à la souris.
