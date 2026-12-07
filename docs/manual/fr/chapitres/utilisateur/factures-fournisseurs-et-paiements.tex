@@ -495,7 +495,7 @@ créanciers).
 Depuis la version~0.17.0, chaque ligne d'une facture fournisseur se saisit \textbf{au centime}
 (\S\ref{sec:saisie-facture-fournisseur}). Une facture enregistrée \textbf{avant} a pu garder un
 total à plus de deux décimales --- une quantité ou un prix fractionnaire, «~1 × 100.004~» par
-exemple. Kesh \textbf{ne la modifie pas}~: elle reste lisible, annulable et payable depuis sa fiche ou par la réconciliation, mais \textbf{un lot pain.001 la refuse} (voir ci-dessous). Sa fiche
+exemple. Kesh \textbf{ne la modifie pas}~: elle reste lisible, annulable et payable depuis sa fiche ou par un règlement groupé (\S\ref{sec:reglement-groupe}), mais \textbf{un lot pain.001 la refuse} (voir ci-dessous). Sa fiche
 l'affiche aux décimales exactes (100.0040, non 100.00) et porte un avertissement qui renvoie
 ici, sauf si elle est annulée~; la liste des factures l'affiche aussi aux décimales exactes
 (depuis la version~0.17.0~: elle l'arrondissait à deux décimales).
@@ -514,11 +514,16 @@ règlement écrit au compte de la banque le montant exact~: l'écart, d'au plus 
 ne se rapprocherait d'aucun débit. À la création du lot, la facture figure donc sous
 «~Factures non incluses~», nommée, avec le motif «~Total de \emph{montant}~: plus de deux
 décimales~» --- le \emph{montant} est son total exact, à quatre décimales --- et le conseil de la
-repasser en brouillon, de la corriger au centime et de la revalider. Les autres factures du lot
-sont créées~; si toutes sont refusées, aucun lot n'est créé. Une facture qui est déjà dans un lot
+repasser en brouillon, de la corriger au centime et de la revalider. Les autres factures entrent
+dans le lot~; si toutes sont refusées, aucun lot n'est créé. Une facture qui est déjà dans un lot
 ou retenue par un lot (\S\ref{sec:lot-telecharge}) reçoit d'abord ce motif-là~; sans aucune
-coordonnée de paiement, elle reçoit celui des coordonnées manquantes. Corrigez-la ci-dessous,
-ou payez-la depuis sa fiche (\S\ref{sec:regler-facture-fournisseur}), sans lot. Tout rôle qui
+coordonnée de paiement, elle reçoit celui des coordonnées manquantes. Corrigez-la ci-dessous~;
+ou payez-la sans lot, depuis sa fiche (\S\ref{sec:regler-facture-fournisseur}) ou par
+«~Régler plusieurs factures~» (\S\ref{sec:reglement-groupe}). Ce paiement ne change rien à l'écart~:
+depuis la fiche, le règlement écrit le total exact au compte de la banque, et l'écart de
+quelques fractions de centime avec le débit du relevé y reste~; par le règlement groupé, la fraction sous le
+centime passe au compte de différences d'arrondi, qu'un administrateur doit avoir désigné. La
+réconciliation, elle, ne propose jamais cette facture pour un débit. Tout rôle qui
 peut créer un lot voit ce refus~; aucun droit nouveau n'est en jeu. \textbf{Un lot créé avant cette
 règle} avec une telle facture n'est pas modifié~: à sa confirmation, le règlement écrit le montant
 exact, et l'écart d'au plus un demi-centime par facture reste au compte de la banque jusqu'à la

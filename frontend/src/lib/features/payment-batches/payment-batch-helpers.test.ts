@@ -221,8 +221,6 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 		expect(canReleaseItem({ releasable: false })).toBe(false);
 	});
 
-	// Revue de code P1, MEDIUM-4 — le libellé nomme le lot et n'affirme rien du fichier ;
-	// `releasable: false` dit la retenue définitive.
 	// Story 96-1 (#1844) — le libellé nomme le total exact (à quatre décimales) : l'écran
 	// des lots montre 100.00 pour 100.0040, c'est ce texte qui dit pourquoi la facture est refusée.
 	it('failedItemLabel : le refus d’une facture au total sous le centime', () => {
@@ -239,6 +237,8 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 		}
 	});
 
+	// Revue de code P1, MEDIUM-4 — le libellé nomme le lot et n'affirme rien du fichier ;
+	// `releasable: false` dit la retenue définitive.
 	it('failedItemLabel : le refus d’une facture retenue', () => {
 		expect(
 			failedItemLabel('SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH', {

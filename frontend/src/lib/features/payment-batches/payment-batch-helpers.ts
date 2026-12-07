@@ -142,7 +142,7 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * désormais le mot exact de la colonne Statut. Laisser cette ligne de côté aurait rendu le
  * correctif incohérent avec lui-même.
  *
- * ⚠️ **Les deux derniers libellés sont ÉCRITS par la Story 15-6b (#474), non relevés du
+ * ⚠️ **Deux de ces libellés sont ÉCRITS par la Story 15-6b (#474), non relevés du
  * glossaire** : `SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT` — le compte bancaire du lot est lié au
  * compte créanciers de la facture, dont le règlement écrirait `D 2000 / C 2000` (la facture n'entre
  * pas dans le lot, aucun fichier pain.001 ne la porte) — et `SUPPLIER_INVOICE_PURCHASE_ENTRY_MALFORMED`

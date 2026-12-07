@@ -220,6 +220,10 @@ async fn create_batch_accepts_valid_invoices(pool: MySqlPool) {
     assert_eq!(batch.batch.status, "generated");
     assert_eq!(batch.items.len(), 2);
     assert_eq!(batch.batch.total_amount, dec!(300.00));
+    // La ligne d'un lot neuf porte le montant de la facture (ce que le fichier lit).
+    let mut montants: Vec<String> = batch.items.iter().map(|i| i.amount.to_string()).collect();
+    montants.sort();
+    assert_eq!(montants, vec!["100.0000", "200.0000"]);
     assert!(outcome.failed.is_empty());
     assert!(batch.batch.msg_id.starts_with("KESH-"));
 }
@@ -434,12 +438,12 @@ async fn generate_pain001_xml_is_well_formed(pool: MySqlPool) {
 // Story 75-1 (#1441, #822) — montants du fichier et total du lot au centime
 // ===========================================================================
 
-/// Un lot de deux factures d'avant la 0.17.0, à `100.0050` et `200.0050`. Depuis la
-/// story 96-1 (#1844), `create_batch` refuse une facture au total sous le centime :
-/// **le lot se crée d'abord**, à `100.00` et `200.00`, puis la base est amenée à l'état
-/// qu'une version d'avant la 0.17.0 aurait produit — total des factures, montant brut
-/// des lignes du lot (que le fichier lit) et total du lot (la somme des montants du
-/// fichier, `300.02`). Rend l'id du lot.
+/// Un lot de deux factures au total sous le centime, `100.0050` et `200.0050`. Depuis la
+/// story 96-1 (#1844), `create_batch` refuse une telle facture : **le lot se crée
+/// d'abord**, à `100.00` et `200.00`, puis la base est amenée à l'état d'un lot créé
+/// avant cette règle — total des factures, montant des lignes du lot (que le fichier lit)
+/// et total du lot (la somme des montants du fichier, règle de la 0.23.1 : `300.02`).
+/// Rend l'id du lot.
 async fn lot_a_demi_centimes(pool: &MySqlPool, ctx: &Ctx) -> i64 {
     let inv1 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("F1"), dec!(100.00)).await;
     let inv2 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("F2"), dec!(200.00)).await;
@@ -478,8 +482,8 @@ async fn lot_a_demi_centimes(pool: &MySqlPool, ctx: &Ctx) -> i64 {
 
 /// AC 9 et 11 (#1441, #822, D6) — chaque montant du fichier est arrondi loin de zéro,
 /// le `CtrlSum` est leur somme (`300.02`, non l'arrondi `300.01` de la somme brute
-/// `300.0100`). (Le total d'un lot **neuf** est ce même `CtrlSum` :
-/// `create_batch_accepts_valid_invoices`.)
+/// `300.0100`). (Le total d'un lot **neuf** égale son `CtrlSum` : c'est
+/// `une_facture_au_centime_reste_acceptee` qui le lit au fichier.)
 #[sqlx::test(migrations = "./test-schema")]
 async fn generate_pain001_xml_arrondit_les_montants_a_quatre_decimales(pool: MySqlPool) {
     let ctx = setup(&pool).await;
@@ -521,22 +525,6 @@ async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
         .expect("lot");
     assert_eq!(lot.batch.total_amount, dec!(300.0100), "total non réécrit");
     assert_eq!(lot.batch.total_amount.to_string(), "300.0100");
-}
-
-/// Les lignes du lot gardent le montant **brut** de la facture (que le fichier arrondit) :
-/// `payment_batch_items.amount` n'est pas le montant du fichier. Rougit si l'INSERT des
-/// lignes écrit `instructed_amount(acc.amount)`.
-#[sqlx::test(migrations = "./test-schema")]
-async fn les_lignes_du_lot_gardent_le_montant_brut(pool: MySqlPool) {
-    let ctx = setup(&pool).await;
-    let batch_id = lot_a_demi_centimes(&pool, &ctx).await;
-    let lot = payment_batches::get(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .unwrap()
-        .expect("lot");
-    let mut montants: Vec<String> = lot.items.iter().map(|i| i.amount.to_string()).collect();
-    montants.sort();
-    assert_eq!(montants, vec!["100.0050", "200.0050"]);
 }
 
 // ===========================================================================
@@ -618,7 +606,8 @@ async fn un_lot_dont_toutes_les_factures_sont_sous_le_centime_n_existe_pas(pool:
 }
 
 /// AC 3 et 6 — une facture au centime (`100.00`, ou `100.0000` à l'échelle de la
-/// base) est acceptée : lot, fichier et règlement comme en v0.25.0.
+/// base) est acceptée : lot, fichier, confirmation et règlement au compte de la banque
+/// comme en v0.25.0.
 #[sqlx::test(migrations = "./test-schema")]
 async fn une_facture_au_centime_reste_acceptee(pool: MySqlPool) {
     let ctx = setup(&pool).await;
@@ -641,6 +630,17 @@ async fn une_facture_au_centime_reste_acceptee(pool: MySqlPool) {
         2
     );
     assert!(xml.contains("<CtrlSum>200.00</CtrlSum>"));
+    payment_batches::confirm_batch(
+        &pool,
+        ctx.seeded.company_id,
+        lot.batch.id,
+        d(2026, 7, 2),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .expect("confirmation");
+    let banque = account_balance(&pool, ctx.seeded.company_id, ctx.seeded.accounts["1100"]).await;
+    assert_eq!(banque, dec!(-200.00));
 }
 
 /// AC 4 — **l'ordre des gardes** : une facture sous le centime déjà dans un lot
@@ -723,7 +723,7 @@ async fn la_garde_du_centime_vient_apres_les_retenues_et_avant_les_iban(pool: My
 
 /// AC 5 — **un lot déjà créé ne change pas à sa confirmation** : la facture, validée à
 /// `100.00` et mise dans le lot, passe ensuite à `100.0040` (lignes, total **et
-/// écriture d'achat**, par le montage de la 3b). La confirmation écrit au compte de la
+/// écriture d'achat**, par le montage de la 3b ; la ligne du lot aussi). La confirmation écrit au compte de la
 /// banque le TTC exact `100.0040`, alors que le fichier débite `100.00`.
 #[sqlx::test(migrations = "./test-schema")]
 async fn un_lot_existant_garde_l_ecart_a_sa_confirmation(pool: MySqlPool) {
@@ -738,6 +738,13 @@ async fn un_lot_existant_garde_l_ecart_a_sa_confirmation(pool: MySqlPool) {
             .batch
             .id;
     sous_centime::amener_sous_le_centime(&pool, id).await;
+    // La ligne du lot, que le fichier lit, passe elle aussi à 100.0040 : `InstdAmt` 100.00
+    // ne vaut alors que par l'arrondi du fichier.
+    sqlx::query("UPDATE payment_batch_items SET amount = 100.0040 WHERE supplier_invoice_id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
 
     payment_batches::confirm_batch(
         &pool,
