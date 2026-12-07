@@ -1582,8 +1582,8 @@ development_status:
   epic-89-retrospective: optional
   # Epic 96 — suite des corrections P2 (stories sorties de l'Epic 89 le 2026-12-05) ; v0.26.0
   epic-96: in-progress  # créé le 2026-12-05 par la réduction de l'Epic 89 ; 2026-12-07 kickoff : branche epic/96-corrections-p2 (partie de origin/main, v0.25.0), fichier planning-artifacts/epic-96-corrections-p2.md ; release visée v0.26.0 ; orientation de Guy : dépiler les bugs
-  96-1-lot-reglement-arrondi: drafted  # 2026-12-07 fiche reprise après décision de Guy : remède B (refuser la facture au total sous le centime à la création du lot, code SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME) ; Q1 restante (lots déjà créés) ; #1844 (P2) ; ex-89-2
-  96-2-versement-prestataire-ecrit-deux-fois: drafted  # 2026-12-07 fiche reprise après décision de Guy : remède A (refus à l'acceptation, garde dans write_provider_entry, cinq jours, faux positifs acceptés), A' écartée, sortie du blocage prouvée ; Q1 restante (usage des prestataires) ; #1850 (P2) ; ex-89-3 ; provider_accept.rs à signaler à l'agent du contributeur
+  96-1-lot-reglement-arrondi: drafted  # 2026-12-07 fiche remédiée après validation P1 (0/0/1/6) : tests existants nommés, libellé avec le total ; remède B (Guy) ; Q1 restante (lots déjà créés) ; #1844 (P2) ; ex-89-2
+  96-2-versement-prestataire-ecrit-deux-fois: drafted  # 2026-12-07 fiche remédiée après validation P1 (0/1/3/8) : critère final (tout autre compte lié au compte débité, seule transaction liée à son écriture, règlements compris, ±5 jours), deux sorties prouvées, message à date/compte/écriture ; Q1 restante (usage des prestataires) ; #1850 (P2) ; ex-89-3
   96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
   96-4-comptes-bancaires-relecture-perimee: drafted  # 2026-12-07 fiche réécrite sur le remède D (bascules inactives pendant l'enregistrement) après validation P1 (0/0/2/7) ; aucune question à Guy ; #1856 (P2) ; ex-89-5
   96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
