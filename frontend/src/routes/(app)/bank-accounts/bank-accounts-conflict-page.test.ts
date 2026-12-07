@@ -483,6 +483,8 @@ describe('bascules « archivés » et « clos » inactives pendant un envoi (Sto
 	// Un clic sur un bouton désactivé : `fireEvent.click` (événement synthétique) atteint le gestionnaire
 	// délégué de Svelte (`events.js:291`), pas `HTMLElement.click()` natif, qui respecte `disabled`
 	// comme un navigateur ; seul ce dernier simule un vrai clic.
+	// L'assertion dit l'effet (aucune lecture), mais ne peut rougir que si `disabled` tombe :
+	// la preuve reste `expectInactives`.
 	function cliquerLesBascules(r: Rendered, avant: number) {
 		for (const b of bascules(r)) b.click();
 		expect(listCalls()).toBe(avant);
