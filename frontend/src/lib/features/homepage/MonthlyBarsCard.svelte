@@ -164,7 +164,9 @@
 				data-month={group.month.month}
 			>
 				<!-- Deux demi-zones sur toute la hauteur : une barre minuscule ou absente se vise quand même. -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<rect class="zone" data-zone="revenue" x={group.x} y={chart.plotTop} width={group.width / 2} height={chart.plotBottom - chart.plotTop} fill="transparent" pointer-events="all" onpointerenter={(e) => aim(e, group.month.month, 'revenue')} onpointerleave={leave} />
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<rect class="zone" data-zone="expense" x={group.x + group.width / 2} y={chart.plotTop} width={group.width / 2} height={chart.plotBottom - chart.plotTop} fill="transparent" pointer-events="all" onpointerenter={(e) => aim(e, group.month.month, 'expense')} onpointerleave={leave} />
 				{#if group.revenue}
 					<rect data-bar="revenue" {...barState(group.month.month, 'revenue')} x={group.revenue.x} y={group.revenue.y} width={group.revenue.width} height={group.revenue.height} fill={BAR_REVENUE.color} pointer-events="none" />
