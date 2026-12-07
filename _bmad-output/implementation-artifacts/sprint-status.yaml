@@ -1602,8 +1602,8 @@ development_status:
   epic-90-retrospective: optional
   # Epic 95 — suite des corrections de l'audit de l'interface (stories sorties de l'Epic 90 le 2026-12-05) ; v0.26.0
   epic-95: in-progress  # 2026-12-07 kickoff : planning-artifacts/epic-95-tableau-de-bord.md, branche epic/95-tableau-de-bord (partie de origin/main, v0.25.0) ; v0.26.0 ; aucune migration ; créé le 2026-12-05 par la réduction de l'Epic 90 ; 95-1 et 95-2 attendent D1 et D2 (Guy)
-  95-1-accueil-ecart-releve-manuel: backlog  # #1875 (P2) ; ex-90-2 ; D1 à trancher
-  95-2-validation-facture-immuable: backlog  # #1877 (P2) ; ex-90-4 ; D2 à trancher
+  95-1-accueil-ecart-releve-manuel: drafted  # 2026-12-07 fiche 95-1-accueil-ecart-releve-manuel.md ; #1875 (P2) ; ex-90-2 ; D1 tranchée par Guy le 2026-12-07 ; constat : la saisie manuelle exige les deux soldes, D1 ne s applique pas telle quelle (Q1 : A soldes facultatifs, B 0/0 = sans soldes, C rien) ; validation à lancer
+  95-2-validation-facture-immuable: drafted  # 2026-12-07 fiche 95-2-validation-facture-immuable.md ; #1877 (P2) ; ex-90-4 ; D2 tranchée par Guy le 2026-12-07 ; la phrase de D2 est inexacte au code (six causes de refus de dévalidation manquent), Q1-Q4 ouvertes ; validation à lancer
   95-3-article-taux-tva-inactif: moved  # vers la 89-7 (story dédiée, P1), décision de Guy du 2026-12-05 ; #1854 ; ex-90-5 ; après l'entrée de l'Epic 70 dans main ; à soumettre à l'agent du contributeur ; D3
   95-4-solde-dette-epic: backlog  # plafond à fixer par le Project Lead ; se ferme en dernier, bien que numérotée avant les 95-5 et 95-6
   95-5-accueil-graphiques-et-exercice: drafted  # 2026-12-07 fiche 95-5-accueil-graphiques-et-exercice.md ; #1950 (P3) + #1951 (P3) ; décisions de Guy du 2026-12-07 ; API : paramètre fiscalYearId seul, ajout ; règle de défaut au front ; choix de l orchestrateur soumis à Guy ; sans migration ; validation à lancer

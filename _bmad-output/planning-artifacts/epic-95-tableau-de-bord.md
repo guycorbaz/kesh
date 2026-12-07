@@ -10,8 +10,8 @@ Règle « une issue de comportement par story » (§ *Cadence*). Deux stories po
 
 | Story | Issue(s) | Priorité | Modules (production) | Fiche |
 |---|---|---|---|---|
-| 95-1-accueil-ecart-releve-manuel | #1875 | P2 | `features/homepage` (`statementGap`, `BankAccountsCard`), au besoin `kesh-api`/`kesh-db` (données du relevé), `kesh-i18n`, manuel | à écrire ; **D1 ouverte** |
-| 95-2-validation-facture-immuable | #1877 | P2 | `kesh-i18n` (`invoice-validate-confirm-body`, `invoice-validate-success-body`), page `invoices/[id]` (repli), manuel | à écrire ; **D2 ouverte** |
+| 95-1-accueil-ecart-releve-manuel | #1875 | P2 | `features/homepage` (`statementGap`, `BankAccountsCard`), au besoin `kesh-api`/`kesh-db` (données du relevé), `kesh-i18n`, manuel | `95-1-accueil-ecart-releve-manuel.md`, `drafted` ; D1 tranchée, mise en œuvre à choisir (Q1 de la fiche) |
+| 95-2-validation-facture-immuable | #1877 | P2 | `kesh-i18n` (`invoice-validate-confirm-body`, `invoice-validate-success-body`), page `invoices/[id]` (repli), manuel | `95-2-validation-facture-immuable.md`, `drafted` ; D2 tranchée, phrase inexacte au code (Q1 de la fiche) |
 | 95-4-solde-dette-epic | — | — | dette des stories de l'epic ; **se ferme en dernier**, bien que numérotée avant les deux suivantes | plafond à fixer par le Project Lead (Q1) |
 | 95-5-accueil-graphiques-et-exercice | #1950 (P3), #1951 (P3) | P3 | `kesh-report` (`homepage_summary`), `kesh-api` (`routes/reports.rs`, `services/rapports.rs`), `kesh-i18n`, `features/homepage` + page d'accueil, manuel, guide de l'API | `95-5-accueil-graphiques-et-exercice.md`, `drafted` |
 | 95-6-graphique-mensuel-total-et-survol | #1273 (P4), #1155 (P4) | P4 | `features/homepage` (`MonthlyBarsCard`, `homepage-charts.ts`), `kesh-i18n`, manuel | `95-6-graphique-mensuel-total-et-survol.md`, `drafted`, **après la 95-5** |
@@ -48,10 +48,10 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 - **Décisions de Guy du 2026-11-18** (issue #1273), reprises par la fiche 95-6 : totaux de l'exercice affiché ; échelle propre au résumé, trait de séparation, montant au-dessus de chaque colonne ; seulement les deux montants ; sous le graphique sur écran étroit.
 - **Réduction de l'Epic 90 du 2026-12-05** (Guy) : les stories 90-2, 90-4 et 90-5 sortent vers cet epic ; la 90-5 est devenue la 89-7.
 
-## Décisions ouvertes (attendent Guy)
+## Décisions de Guy du 2026-12-07 sur les stories sorties de l'Epic 90
 
-- **D1 (95-1, #1875)** : ne plus calculer d'écart contre un relevé saisi sans soldes (règle proposée par l'audit, C6), ou afficher autre chose qu'un écart rouge (par exemple une phrase qui dit quoi faire, avec un lien vers le relevé). Tant qu'elle n'est pas tranchée, la fiche 95-1 ne s'écrit pas.
-- **D2 (95-2, #1877)** : le mot qui remplace « immuable » dans le dialogue de validation d'une facture. Proposition de l'audit : « validée ; elle se modifie seulement après dévalidation, tant qu'aucun règlement ni rappel ne la retient », à aligner sur le glossaire de l'Epic 77. Tant qu'elle n'est pas tranchée, la fiche 95-2 ne s'écrit pas.
+- **D1 (95-1, #1875)** : ne plus afficher d'écart quand le relevé a été saisi à la main sans ses soldes. **Constat de la fiche** : la saisie manuelle exige les deux soldes ; le relevé « sans soldes » de l'issue est un relevé saisi à 0 et 0, que Kesh ne distingue pas d'un vrai zéro. Trois voies à la fiche (A : soldes facultatifs, proposée ; B : 0/0 traité comme sans soldes ; C : rien), Q1 à Guy.
+- **D2 (95-2, #1877)** : le dialogue de validation dit « Une fois validée, la facture ne se modifie qu'après dévalidation, tant qu'aucun règlement ni rappel ne la retient. » **Constat de la fiche** : la dévalidation est aussi refusée pour un avoir, un envoi par e-mail, un rapprochement bancaire, une clôture, une contre-passation et un verrou de période : la phrase est inexacte, Q1 à Guy ; la fiche inventorie aussi les autres sites de la promesse « immuable ».
 
 ## Choix de l'orchestrateur du 2026-12-07 (soumis à Guy, non décidés par lui)
 
@@ -67,4 +67,5 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 ## Change Log
 
 - 2026-12-07 — Fichier d'epic créé au kickoff ; fiches 95-5 et 95-6 rédigées (`drafted`) ; 95-1 et 95-2 en attente de D1 et D2 ; aucun code, aucune écriture sur GitHub.
+- 2026-12-07 — Fiches 95-1 et 95-2 rédigées (`drafted`) après les décisions D1 et D2 de Guy ; constats : D1 ne s'applique pas telle quelle, la phrase de D2 est inexacte ; modules : 95-1 quatre (selon A), 95-2 deux.
 - 2026-12-07 — Fiches 95-5 et 95-6 révisées sur les choix de l'orchestrateur (soumis à Guy) : API en ajout seul sans champ serveur, cas « tous à venir » non codé, ligne d'explication, double toucher et pied de tableau retirés ; modules inchangés (95-5 : quatre, 95-6 : deux).
