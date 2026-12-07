@@ -68,7 +68,7 @@
 	 */
 	function isExpired(k: ApiKey): boolean {
 		if (k.revokedAt || k.expiresAt === null) return false;
-		// `instantDuServeur` : la seule lecture « naïf = UTC » (illisible : non expirée).
+		// `instantDuServeur` : la lecture « naïf = UTC » partagée (illisible : non expirée).
 		const instant = instantDuServeur(k.expiresAt);
 		return instant !== null && instant.getTime() < Date.now();
 	}

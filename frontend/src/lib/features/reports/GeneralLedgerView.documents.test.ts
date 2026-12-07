@@ -31,7 +31,6 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import * as api from './reports.api';
 import * as invoicesApi from '$lib/features/invoices/invoices.api';
-import * as creditNotesApi from '$lib/features/credit-notes/credit-notes.api';
 import GeneralLedgerView from './GeneralLedgerView.svelte';
 import type { GeneralLedgerDto, LedgerLine } from './reports.types';
 

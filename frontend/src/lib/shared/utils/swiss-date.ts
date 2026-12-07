@@ -1,6 +1,7 @@
 /**
  * Le formateur de date suisse du frontend — le seul (`JJ.MM.AAAA`), le formateur d'instant
- * (`formatInstant`), et la seule lecture « horodatage naïf = UTC ».
+ * (`formatInstant`), et la lecture « horodatage naïf = UTC » du frontend — à une exception
+ * assumée : `features/mcp-server/mcp-time.ts` (`depuisUtcNaif`), copie propre à l'écran Serveur MCP.
  *
  * Vit dans `lib/shared/` : il n'importe rien, si bien que la couche partagée (`settlement-cancel-blocked.ts`,
  * `local-date.ts`…) l'emploie sans remonter vers `features/`. `features/reports/reports.api.ts` le

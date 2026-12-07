@@ -27,7 +27,6 @@ vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api
 	fetchSupplierInvoiceSourceDocument: vi.fn(),
 }));
 
-import * as api from './reports.api';
 import * as invoicesApi from '$lib/features/invoices/invoices.api';
 import * as creditNotesApi from '$lib/features/credit-notes/credit-notes.api';
 import * as supplierApi from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';

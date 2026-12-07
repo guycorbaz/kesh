@@ -303,11 +303,18 @@ describe("fiche facture — refiger après un 410", () => {
       .spyOn(URL, "createObjectURL")
       .mockReturnValue("blob:x");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const noms: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      noms.push(this.download);
+    });
     const { findByTestId, queryByTestId } = render(Page);
     await fireEvent.click(await findByTestId("invoice-download-pdf"));
     await findByTestId("invoice-pdf-refreeze-button");
     await fireEvent.click(await findByTestId("invoice-download-pdf"));
     await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
+    expect(noms).toEqual(["facture-F-2026-005.pdf"]);
     await waitFor(() =>
       expect(queryByTestId("invoice-pdf-refreeze-button")).toBeNull(),
     );

@@ -59,10 +59,6 @@ export function computeInvoiceTotal(
 }
 
 /**
- * Formate un montant facture (string décimal 4 décimales) au format suisse :
- * `"1500.0000"` → `"1’500.00"`. Délègue à `formatAmountOr` (DRY).
- */
-/**
  * Le reste dû au centime (Story 25-4-c3-b ; partagé depuis la Story 25-4-d2b).
  * `toFixed(2)` arrondit en `roundHalfUp` (mode par défaut de big.js,
  * `Big.RM = 1`), qui porte l'équidistant LOIN DE ZÉRO — la stratégie du serveur
@@ -102,6 +98,10 @@ export function formatExactAmount(raw: string): string {
 	return formatAmountOr(raw, '', (r) => (hasSubCentime(r) ? 4 : 2));
 }
 
+/**
+ * Formate un montant facture (string décimal 4 décimales) au format suisse :
+ * `"1500.0000"` → `"1’500.00"`. Délègue à `formatAmountOr` (DRY).
+ */
 export function formatInvoiceTotal(d: string | null | undefined): string {
 	return formatAmountOr(d, d ?? '');
 }

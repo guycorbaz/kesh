@@ -1,10 +1,9 @@
 /**
  * Le module de téléchargement partagé — Story 25-1c-b1 (#378).
  *
- * Les cas de `parseContentDispositionFilename` sont recopiés de
- * `features/export/exports.api.test.ts` **sans modification de leurs
- * assertions** (leur suppression là-bas relève de #438). `triggerDownload`, lui,
- * n'avait aucun test direct.
+ * Les cas de `parseContentDispositionFilename` ne vivent plus qu'ici : les copies
+ * de `exports.api.test.ts` et d'`admin-backup.api.test.ts` ont été retirées avec les
+ * copies du code (#438). `triggerDownload` est testé ici aussi, libération différée comprise.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { parseContentDispositionFilename, triggerDownload } from './download';

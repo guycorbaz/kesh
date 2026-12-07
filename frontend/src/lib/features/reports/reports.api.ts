@@ -5,7 +5,7 @@ import { apiClient } from '$lib/shared/utils/api-client';
 import { triggerDownload } from '$lib/shared/utils/download';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { todayLocal } from '$lib/shared/utils/local-date';
-import { formatInstant, formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
+import { formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
 import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { isPositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { reportHref } from './reports-url';
@@ -270,8 +270,6 @@ export function isReportEmpty(
 // ré-exportés ici pour les imports historiques.
 export { formatSwissDate, formatSwissDateTime };
 
-// `formatInstant` vit lui aussi à `swiss-date.ts` ; réexporté pour les imports historiques.
-export { formatInstant };
 
 /**
  * Formate un montant décimal suisse — wrapper sûr autour de `formatAmountOr`.

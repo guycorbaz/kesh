@@ -30,7 +30,6 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import * as api from './reports.api';
 import * as invoicesApi from '$lib/features/invoices/invoices.api';
-import * as creditNotesApi from '$lib/features/credit-notes/credit-notes.api';
 import * as nav from '$app/navigation';
 import JournalReportView from './JournalReportView.svelte';
 import type { EntryDocument, JournalReportDto } from './reports.types';

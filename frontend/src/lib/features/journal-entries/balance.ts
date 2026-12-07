@@ -227,7 +227,7 @@ export function computeBalance(
  */
 export type LineStatus = 'empty' | 'partial' | 'valid';
 
-/** `formatSwissAmount` vit dans `$lib/shared/utils/amount-format` (#1518) ; réexportée ici pour ses 24 importeurs. */
+/** `formatSwissAmount` vit dans `$lib/shared/utils/amount-format` (#1518) ; réexportée ici pour ses importeurs. */
 export { formatSwissAmount } from '$lib/shared/utils/amount-format';
 
 /**
