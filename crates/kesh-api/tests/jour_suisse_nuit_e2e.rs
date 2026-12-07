@@ -1150,7 +1150,11 @@ async fn ac1_l_accueil_la_nuit_du_nouvel_an_rend_l_exercice_de_l_an_passe(pool: 
         "le dernier exercice terminé : {b}"
     );
     let (s, b) = ctx.app.get("/api/v1/reports/homepage-summary").await;
-    assert_eq!((s, b["state"].clone()), (200, json!("noOpenFiscalYear")), "{b}");
+    assert_eq!(
+        (s, b["state"].clone()),
+        (200, json!("noOpenFiscalYear")),
+        "{b}"
+    );
 }
 
 /// AC1, sans exercice 2026 (remédiation P1, E3) — à 00 h 30 le 1er janvier,

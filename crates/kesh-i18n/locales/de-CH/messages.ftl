@@ -4226,6 +4226,7 @@ homepage-charts-unavailable = Diagramme sind momentan nicht verfügbar.
 homepage-charts-no-fiscal-year = Kein laufendes oder abgeschlossenes Geschäftsjahr zum Anzeigen.
 homepage-fiscal-year-label = Angezeigtes Geschäftsjahr
 homepage-fiscal-year-placeholder = Geschäftsjahr wählen
+homepage-fiscal-year-closed = Abgeschlossen
 homepage-fiscal-years-unavailable = Die Liste der Geschäftsjahre ist nicht verfügbar.
 homepage-charts-empty = Keine Nettobewegung bei Erträgen oder Aufwänden in diesem Geschäftsjahr.
 homepage-charts-no-posts = Keine Aufwandsposten zu verteilen in diesem Geschäftsjahr.

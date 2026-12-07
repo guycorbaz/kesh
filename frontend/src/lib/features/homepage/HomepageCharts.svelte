@@ -33,7 +33,7 @@
 	const messageClass = 'mt-6 rounded-lg border border-border bg-white p-6 text-sm text-text-muted shadow-sm';
 
 	let labels = $derived(
-		homepageFiscalYearLabels(fiscalYears ?? [], i18nMsg('fiscal-year-status-closed', 'Clôturé')),
+		homepageFiscalYearLabels(fiscalYears ?? [], i18nMsg('homepage-fiscal-year-closed', 'Clôturé')),
 	);
 </script>
 

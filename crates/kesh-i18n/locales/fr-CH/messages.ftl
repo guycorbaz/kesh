@@ -4308,6 +4308,7 @@ homepage-charts-unavailable = Graphiques indisponibles pour le moment.
 homepage-charts-no-fiscal-year = Aucun exercice en cours ni terminé à afficher.
 homepage-fiscal-year-label = Exercice affiché
 homepage-fiscal-year-placeholder = Choisir un exercice
+homepage-fiscal-year-closed = Clôturé
 homepage-fiscal-years-unavailable = La liste des exercices est indisponible.
 homepage-charts-empty = Aucun mouvement net de produits ou de charges dans cet exercice.
 homepage-charts-no-posts = Aucun poste de charges à répartir dans cet exercice.

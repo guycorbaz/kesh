@@ -1575,7 +1575,17 @@ async fn fiscal_year_id_serves_closed_past_and_future(pool: MySqlPool) {
     let next = next_year(&c, &pool).await;
     let (u, co) = (c.user_id, c.company_id);
     c.charge(&pool, month_k(0), c.expense, dec!(40)).await;
-    post(&pool, u, c.fy_id, co, month_k(1), c.bank, c.revenue, dec!(900)).await;
+    post(
+        &pool,
+        u,
+        c.fy_id,
+        co,
+        month_k(1),
+        c.bank,
+        c.revenue,
+        dec!(900),
+    )
+    .await;
     let past_date = year_start().checked_sub_months(Months::new(2)).unwrap();
     post(&pool, u, prev, co, past_date, c.expense, c.bank, dec!(15)).await;
     fiscal_years::close(&pool, u, co, prev).await.unwrap();
@@ -1583,7 +1593,9 @@ async fn fiscal_year_id_serves_closed_past_and_future(pool: MySqlPool) {
     let app = spawn_app(pool).await;
 
     // Clos, et celui du jour : ses chiffres égalent le compte de résultat.
-    let b = app.summary_ok(&c.jwt, &format!("fiscalYearId={}", c.fy_id)).await;
+    let b = app
+        .summary_ok(&c.jwt, &format!("fiscalYearId={}", c.fy_id))
+        .await;
     assert_eq!(b["state"], "open", "{b}");
     assert_eq!(b["fiscalYear"]["id"], c.fy_id, "{b}");
     assert_eq!(b["asOf"], today().to_string(), "asOf reste le jour : {b}");
@@ -1592,14 +1604,18 @@ async fn fiscal_year_id_serves_closed_past_and_future(pool: MySqlPool) {
     assert_invariant(&app, &c.jwt, &b).await;
 
     // Clos et passé.
-    let b = app.summary_ok(&c.jwt, &format!("fiscalYearId={prev}")).await;
+    let b = app
+        .summary_ok(&c.jwt, &format!("fiscalYearId={prev}"))
+        .await;
     assert_eq!(b["fiscalYear"]["id"], prev, "{b}");
     assert_eq!(b["months"].as_array().unwrap().len(), 12, "{b}");
     assert_eq!(dec_of(&b["totalExpenses"]), dec!(15), "{b}");
     assert_invariant(&app, &c.jwt, &b).await;
 
     // À venir : synthèse à zéro, mais `state` vaut `open`.
-    let b = app.summary_ok(&c.jwt, &format!("fiscalYearId={next}")).await;
+    let b = app
+        .summary_ok(&c.jwt, &format!("fiscalYearId={next}"))
+        .await;
     assert_eq!(b["state"], "open", "{b}");
     assert_eq!(b["fiscalYear"]["id"], next, "{b}");
     assert_eq!(dec_of(&b["totalExpenses"]), Decimal::ZERO, "{b}");
@@ -1621,11 +1637,15 @@ async fn fiscal_year_id_refusals_and_their_twins(pool: MySqlPool) {
     let before = audit().await;
 
     // Les jumeaux d'abord : l'exercice de la société.
-    let ok = app.summary_ok(&a.jwt, &format!("fiscalYearId={}", a.fy_id)).await;
+    let ok = app
+        .summary_ok(&a.jwt, &format!("fiscalYearId={}", a.fy_id))
+        .await;
     assert_eq!(ok["fiscalYear"]["id"], a.fy_id, "{ok}");
 
     for bad in ["0", "-4"] {
-        let (s, body) = app.summary_with(&a.jwt, &format!("fiscalYearId={bad}")).await;
+        let (s, body) = app
+            .summary_with(&a.jwt, &format!("fiscalYearId={bad}"))
+            .await;
         assert_eq!(s, 400, "{bad} : {body}");
         let v: Value = serde_json::from_str(&body).expect("corps JSON");
         assert_eq!(v["error"]["code"], "VALIDATION_ERROR", "{bad} : {body}");
@@ -1643,7 +1663,9 @@ async fn fiscal_year_id_refusals_and_their_twins(pool: MySqlPool) {
     assert_eq!(s_unknown, 404, "{b_unknown}");
     let v: Value = serde_json::from_str(&b_unknown).unwrap();
     assert_eq!(v["error"]["code"], "FISCAL_YEAR_NOT_FOUND", "{b_unknown}");
-    let (s_other, b_other) = app.summary_with(&a.jwt, &format!("fiscalYearId={}", z.fy_id)).await;
+    let (s_other, b_other) = app
+        .summary_with(&a.jwt, &format!("fiscalYearId={}", z.fy_id))
+        .await;
     assert_eq!(s_other, 404, "{b_other}");
     let w: Value = serde_json::from_str(&b_other).unwrap();
     assert_eq!(w["error"]["code"], "FISCAL_YEAR_NOT_FOUND", "{b_other}");
@@ -1651,8 +1673,14 @@ async fn fiscal_year_id_refusals_and_their_twins(pool: MySqlPool) {
         w["error"]["message"], v["error"]["message"],
         "inconnu et d'une autre société ne se distinguent pas"
     );
-    assert_eq!(w["error"]["details"]["fiscalYearId"], z.fy_id, "n'écho que l'identifiant demandé");
-    assert!(w.get("fiscalYear").is_none(), "aucune donnée de l'autre société : {b_other}");
+    assert_eq!(
+        w["error"]["details"]["fiscalYearId"], z.fy_id,
+        "n'écho que l'identifiant demandé"
+    );
+    assert!(
+        w.get("fiscalYear").is_none(),
+        "aucune donnée de l'autre société : {b_other}"
+    );
     assert_eq!(audit().await, before, "aucun refus n'écrit");
 }
 
@@ -1675,7 +1703,10 @@ async fn default_fiscal_year_in_the_five_cases(pool: MySqlPool) {
         .unwrap();
     let b = app.summary_ok(&c.jwt, q).await;
     assert_eq!(b["state"], "open", "{b}");
-    assert_eq!(b["fiscalYear"]["id"], c.fy_id, "ni le suivant ({next}) : {b}");
+    assert_eq!(
+        b["fiscalYear"]["id"], c.fy_id,
+        "ni le suivant ({next}) : {b}"
+    );
     // Sans paramètre, la réponse reste celle d'origine.
     assert_no_open_year(&app.summary(&c.jwt).await);
 
@@ -1705,8 +1736,15 @@ async fn default_fiscal_year_in_the_five_cases(pool: MySqlPool) {
     let f = new_company(&pool, "de").await;
     let uf = new_user(&pool, "de_admin", Role::Admin, f).await;
     let fs = today().checked_add_months(Months::new(2)).unwrap();
-    new_fy(&pool, uf, f, "Futur", fs, last_day_before(fs.checked_add_months(Months::new(12)).unwrap()))
-        .await;
+    new_fy(
+        &pool,
+        uf,
+        f,
+        "Futur",
+        fs,
+        last_day_before(fs.checked_add_months(Months::new(12)).unwrap()),
+    )
+    .await;
     assert_no_open_year(&app.summary_ok(&forge_jwt(uf, "Admin", f), q).await);
 }
 
@@ -1720,7 +1758,10 @@ async fn default_fiscal_year_flag_contract(pool: MySqlPool) {
 
     // Les deux ensemble : 400 VALIDATION_ERROR (JSON), avant toute lecture.
     let (s, body) = app
-        .summary_with(&c.jwt, &format!("defaultFiscalYear=true&fiscalYearId={prev}"))
+        .summary_with(
+            &c.jwt,
+            &format!("defaultFiscalYear=true&fiscalYearId={prev}"),
+        )
         .await;
     assert_eq!(s, 400, "{body}");
     let v: Value = serde_json::from_str(&body).expect("corps JSON");
@@ -1733,9 +1774,15 @@ async fn default_fiscal_year_flag_contract(pool: MySqlPool) {
 
     // `false` : comme sans paramètre ; et avec `fiscalYearId`, l'exercice demandé.
     let plain = app.summary(&c.jwt).await;
-    assert_eq!(app.summary_ok(&c.jwt, "defaultFiscalYear=false").await, plain);
+    assert_eq!(
+        app.summary_ok(&c.jwt, "defaultFiscalYear=false").await,
+        plain
+    );
     let b = app
-        .summary_ok(&c.jwt, &format!("defaultFiscalYear=false&fiscalYearId={prev}"))
+        .summary_ok(
+            &c.jwt,
+            &format!("defaultFiscalYear=false&fiscalYearId={prev}"),
+        )
         .await;
     assert_eq!(b["fiscalYear"]["id"], prev, "{b}");
 
@@ -1745,7 +1792,9 @@ async fn default_fiscal_year_flag_contract(pool: MySqlPool) {
 
     // Toute autre valeur : 400, corps texte brut de l'extracteur.
     for bad in ["oui", "1", "TRUE", ""] {
-        let (s, body) = app.summary_with(&c.jwt, &format!("defaultFiscalYear={bad}")).await;
+        let (s, body) = app
+            .summary_with(&c.jwt, &format!("defaultFiscalYear={bad}"))
+            .await;
         assert_eq!(s, 400, "defaultFiscalYear={bad:?} : {body}");
     }
 }
@@ -1782,7 +1831,10 @@ async fn choice_parameters_follow_the_same_access_rules(pool: MySqlPool) {
     };
     let before = count().await;
 
-    for q in [format!("fiscalYearId={prev}"), "defaultFiscalYear=true".to_string()] {
+    for q in [
+        format!("fiscalYearId={prev}"),
+        "defaultFiscalYear=true".to_string(),
+    ] {
         let anonymous = app
             .client
             .get(app.url(&format!("{ROUTE}?{q}")))
@@ -1797,7 +1849,11 @@ async fn choice_parameters_follow_the_same_access_rules(pool: MySqlPool) {
         ] {
             let b = app.summary_ok(&jwt, &q).await;
             assert_eq!(b["state"], "open", "{q} : {b}");
-            let expected = if q.starts_with("fiscalYearId") { prev } else { c.fy_id };
+            let expected = if q.starts_with("fiscalYearId") {
+                prev
+            } else {
+                c.fy_id
+            };
             assert_eq!(b["fiscalYear"]["id"], expected, "{q} : {b}");
         }
     }

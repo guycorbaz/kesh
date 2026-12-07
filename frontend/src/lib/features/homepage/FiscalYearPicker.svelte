@@ -16,7 +16,7 @@
 	let { fiscalYears, selectedId, onSelect }: Props = $props();
 
 	let labels = $derived(
-		homepageFiscalYearLabels(fiscalYears, i18nMsg('fiscal-year-status-closed', 'Clôturé')),
+		homepageFiscalYearLabels(fiscalYears, i18nMsg('homepage-fiscal-year-closed', 'Clôturé')),
 	);
 
 	function onChange(event: Event) {

@@ -1,5 +1,6 @@
 //! La synthèse de la page d'accueil : revenus et charges par mois, postes de
-//! charges, pour l'exercice ouvert à la date du jour (Story 33-3a, #918). Elle
+//! charges, pour l'exercice ouvert à la date du jour, ou celui qu'on choisit (Story
+//! 33-3a, #918 ; 95-5, #1951). Elle
 //! nourrit les deux graphiques de la Story 33-3b.
 //!
 //! # L'invariant (C-e332-10)
@@ -194,36 +195,73 @@ pub enum FiscalYearChoice {
 /// L'exercice affiché par défaut : celui qui couvre `today` (clos ou non), sinon
 /// le dernier déjà terminé (`end_date` la plus récente avant `today`), sinon rien.
 pub fn default_fiscal_year(
-    _fiscal_years: &[kesh_db::entities::FiscalYear],
-    _today: NaiveDate,
+    fiscal_years: &[kesh_db::entities::FiscalYear],
+    today: NaiveDate,
 ) -> Option<&kesh_db::entities::FiscalYear> {
-    None
+    fiscal_years
+        .iter()
+        .find(|fy| fy.start_date <= today && today <= fy.end_date)
+        .or_else(|| {
+            fiscal_years
+                .iter()
+                .filter(|fy| fy.end_date < today)
+                .max_by_key(|fy| fy.end_date)
+        })
 }
 
 /// Comme [`generate`], pour l'exercice que `choice` désigne.
+///
+/// `ById` rend `FiscalYearNotFound` pour un exercice inconnu **ou d'une autre
+/// société** (même réponse, anti-énumération). `Default` lit tous les exercices de la
+/// société (`list_by_company`) et applique [`default_fiscal_year`] à `today`.
 pub async fn generate_for(
     pool: &MySqlPool,
     company_id: i64,
     today: NaiveDate,
-    _choice: FiscalYearChoice,
+    choice: FiscalYearChoice,
 ) -> Result<HomepageSummary, ReportError> {
-    generate(pool, company_id, today).await
+    let chosen = match choice {
+        FiscalYearChoice::OpenCovering => fiscal_years::find_covering_date(pool, company_id, today)
+            .await?
+            .filter(|fy| fy.status == FiscalYearStatus::Open),
+        FiscalYearChoice::Default => {
+            let all = fiscal_years::list_by_company(pool, company_id).await?;
+            default_fiscal_year(&all, today).cloned()
+        }
+        FiscalYearChoice::ById(id) => Some(
+            fiscal_years::find_by_id_in_company(pool, company_id, id)
+                .await?
+                .ok_or(ReportError::FiscalYearNotFound { fiscal_year_id: id })?,
+        ),
+    };
+    summarize(pool, company_id, today, chosen).await
 }
 
-/// Génère la synthèse de `company_id` à la date `today`.
+/// Génère la synthèse de `company_id` à la date `today`, **sans paramètre** :
+/// [`FiscalYearChoice::OpenCovering`].
 ///
 /// `today` est un paramètre pour les tests et pour que le service, seul, lise
 /// l'horloge. L'exercice se lit par `find_covering_date`, sans verrou : **pas** par
 /// `find_open_covering_date`, qui prend un `FOR UPDATE`. Un exercice qui couvre le
 /// jour mais qui est clos mène à [`SummaryState::NoOpenFiscalYear`], sans bascule
-/// sur un autre exercice (C-e332-15).
+/// sur un autre exercice (C-e332-15) — sans paramètre ; `defaultFiscalYear` et
+/// `fiscalYearId` (95-5) passent par [`generate_for`].
 pub async fn generate(
     pool: &MySqlPool,
     company_id: i64,
     today: NaiveDate,
 ) -> Result<HomepageSummary, ReportError> {
-    let covering = fiscal_years::find_covering_date(pool, company_id, today).await?;
-    let Some(fy) = covering.filter(|fy| fy.status == FiscalYearStatus::Open) else {
+    generate_for(pool, company_id, today, FiscalYearChoice::OpenCovering).await
+}
+
+/// La synthèse de l'exercice `chosen`, ou celle de [`SummaryState::NoOpenFiscalYear`].
+async fn summarize(
+    pool: &MySqlPool,
+    company_id: i64,
+    today: NaiveDate,
+    chosen: Option<kesh_db::entities::FiscalYear>,
+) -> Result<HomepageSummary, ReportError> {
+    let Some(fy) = chosen else {
         return Ok(HomepageSummary {
             state: SummaryState::NoOpenFiscalYear,
             as_of: today,
