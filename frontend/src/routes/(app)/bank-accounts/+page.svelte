@@ -1293,11 +1293,11 @@
 	 * `reload()` ; un formulaire de création, ou un mode dont le compte reste visible, est
 	 * conservé avec sa saisie.
 	 *
-	 * Story 56-3 (AC-3) — un `reload()` lancé par une clôture ou une réouverture réussie et
-	 * celui d'une bascule cliquée pendant ce temps sont ordonnés par leur numéro (`reloadSeq`) :
-	 * la dernière lecture LANCÉE gagne, une réponse plus ancienne arrivée après elle est
-	 * ignorée (l'angle mort B-3 de la 28-4b, « la dernière réponse arrivée gagne », est fermé).
-	 * L'indicateur de chargement retombe à l'application de la dernière lecture lancée.
+	 * Story 96-4 (#1856) — les deux bascules sont inactives (`disabled={submitting}`) pendant un
+	 * envoi (création, solde d'ouverture, modification, archivage, clôture, réouverture) et la
+	 * relecture qui le suit : une lecture lancée par une bascule ne peut donc supplanter ni celle
+	 * d'un envoi, ni celle d'un conflit de version (`resolveEditConflict`). `reloadSeq` reste la
+	 * garde du *Retour* et du rechargement (montage, puis `restore`).
 	 */
 	async function toggleAndReload(flip: () => void) {
 		flip();
@@ -1585,6 +1585,7 @@
 		<Button
 			variant="ghost"
 			onclick={handleToggleArchived}
+			disabled={submitting}
 			data-testid="toggle-archived"
 		>
 			{includeArchived
@@ -1594,6 +1595,7 @@
 		<Button
 			variant="ghost"
 			onclick={handleToggleClosed}
+			disabled={submitting}
 			data-testid="toggle-closed"
 		>
 			{includeClosed

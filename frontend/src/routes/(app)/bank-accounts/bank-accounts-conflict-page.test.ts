@@ -480,13 +480,10 @@ describe('bascules « archivés » et « clos » inactives pendant un envoi (Sto
 	async function expectActives(r: Rendered) {
 		await waitFor(() => expect(bascules(r).map((b) => b.disabled)).toEqual([false, false]));
 	}
-	/** Un clic sur chaque bascule pendant l'envoi : aucune lecture de plus. */
-	async function cliquerLesBascules(r: Rendered, avant: number) {
-		for (const b of bascules(r)) await fireEvent.click(b);
-		expect(listCalls()).toBe(avant);
-	}
+	// Le clic n'est pas simulé : jsdom remet à Svelte un `click` envoyé à un bouton désactivé, qu'un
+	// navigateur ne délivre jamais ; la preuve est l'attribut `disabled`, seul garde réel.
 
-	it('conflit de version : bascules inactives pendant la relecture, actives ensuite, aucune lecture de plus (AC1, AC2)', async () => {
+	it('conflit de version : bascules inactives pendant la relecture, actives ensuite (AC1, AC2)', async () => {
 		const r = render(Page);
 		await openEdit(r);
 		await fill(r.getByTestId('edit-bank-name'), 'BCV 2');
@@ -499,7 +496,6 @@ describe('bascules « archivés » et « clos » inactives pendant un envoi (Sto
 		await fireEvent.click(r.getByTestId('edit-form-submit'));
 		await waitFor(() => expect(listCalls()).toBe(avant + 1)); // la relecture du conflit est partie
 		await expectInactives(r);
-		await cliquerLesBascules(r, avant + 1);
 
 		lecture.resolve([{ ...BA, version: 3, description: 'Épargne' }, AUTRE_COMPTE]);
 		expect((await r.findByTestId('edit-conflict-merged-description')).textContent).toContain('Épargne');
@@ -612,7 +608,6 @@ describe('bascules « archivés » et « clos » inactives pendant un envoi (Sto
 			if (!g.avantEnvoi) await expectActives(r);
 			await g.lancer(r);
 			await expectInactives(r);
-			await cliquerLesBascules(r, listCalls());
 
 			if (issue === 'accepté') envoi.resolve(g.reussite);
 			else envoi.reject({ code: 'INTERNAL', message: 'refus du serveur', status: 500 });
