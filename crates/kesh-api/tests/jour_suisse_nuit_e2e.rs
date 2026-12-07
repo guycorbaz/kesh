@@ -1146,7 +1146,7 @@ async fn ac1_l_accueil_la_nuit_du_nouvel_an_rend_l_exercice_de_l_an_passe(pool: 
             b["asOf"].clone(),
             b["fiscalYear"]["id"].as_i64()
         ),
-        (json!("open"), json!("2026-01-01"), ctx.fy_2025),
+        (json!("open"), json!("2026-01-01"), Some(ctx.fy_2025)),
         "le dernier exercice terminé : {b}"
     );
     let (s, b) = ctx.app.get("/api/v1/reports/homepage-summary").await;

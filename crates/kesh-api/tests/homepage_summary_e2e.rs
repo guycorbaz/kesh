@@ -1797,6 +1797,8 @@ async fn choice_parameters_follow_the_same_access_rules(pool: MySqlPool) {
         ] {
             let b = app.summary_ok(&jwt, &q).await;
             assert_eq!(b["state"], "open", "{q} : {b}");
+            let expected = if q.starts_with("fiscalYearId") { prev } else { c.fy_id };
+            assert_eq!(b["fiscalYear"]["id"], expected, "{q} : {b}");
         }
     }
     assert_eq!(count().await, before, "aucune écriture, aucune trace");
