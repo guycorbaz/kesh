@@ -20,7 +20,7 @@ Règle « une issue de comportement par story » (§ *Cadence*). Le plan en pré
 | 89-5-comptes-bancaires-relecture-perimee | #1856 | P2 | `features/bank-accounts` (page `bank-accounts`), `kesh-i18n` |
 | 89-7-article-taux-tva-inactif | #1854, #1933 | **P1** | écran des articles (`routes/(app)/products/+page.svelte`), écran *Taux de TVA* (`routes/(app)/settings/vat-rates/+page.svelte`, `resetVatRatesCache` après chaque mutation), `kesh-i18n`, manuel ; aucun code serveur (`kesh-api` : un test seulement) ; le filtre « taux désactivé » est l'issue #1934, hors story |
 | 89-8-champ-compte-mode-degrade | #1938 | **P1** | `features/journal-entries` (`AccountAutocomplete`, `JournalEntryForm`, `VatPurchaseAssistant`, `ConversionAssistant`, pages `journal-entries`), `components/invoices` (`InvoiceForm`), `routes/(app)/products`, `kesh-i18n`, manuel ; aucun code serveur ; reprend le seul mode dégradé de la 91-2 (D3), décision de Guy du 2026-12-06 |
-| 89-6-solde-dette-epic | — | — | dette des stories de l'epic ; plafond à fixer par le Project Lead (proposé : 4 issues) |
+| 89-6-solde-dette-epic | — | — | dette des stories de l'epic ; aucune issue nouvelle (décision de Guy du 2026-12-06) : bilan seul |
 
 La 89-1 part la première (P1). La 89-2 touche le même dépôt (`payment_batches.rs`) : elle se développe **après** la fusion de la 89-1 dans la branche d'epic. Les 89-3, 89-4 et 89-5 sont indépendantes.
 
@@ -50,7 +50,7 @@ Décision de Guy du 2026-12-06 : le mode dégradé du champ de compte (la liste 
   - **Epic 77 (`epic/77-documentation-langage-clair`, la 77-0 entre dans `main` ce soir)** : la 77-0 découpe `docs/manual/fr/{user,admin}-manual.tex` en un fichier par chapitre (`docs/manual/fr/chapitres/…`, liste `docs/manual/chapitres.txt`). **Toutes les stories qui écrivent au manuel partent de `main` après l'entrée de la 77-0** ; sinon, report par la procédure « Reporter une branche » de `docs/manual/README.md` (`scripts/manuel-decoupe.py`). Le chapitre *Facturation* est déjà réécrit en langage clair (77-1a) : la 89-4 y écrit dans le style du guide de rédaction.
   - **Epic 90** : aucun fichier commun, hors catalogues i18n et manuels. **Epic 91** : la 91-2 touche `features/bank-accounts` (#1005, `maxlength` de la description) — même page que la 89-5, autres lignes ; le second arrivé résout.
 - **Issues peu coûteuses des modules touchés** (§ *Cadence*) : aucune retenue au kickoff — les P3 et P4 sans risque de ces modules vont à l'Epic 91 (nettoyage), pour qu'aucune issue ne soit traitée deux fois.
-- **Story de solde** : 89-6, plafond à fixer par le Project Lead.
+- **Story de solde** : 89-6, bilan seul, aucune issue nouvelle (décision de Guy du 2026-12-06).
 
 ## Décisions prises
 
