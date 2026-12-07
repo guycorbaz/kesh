@@ -13,8 +13,8 @@ En tant que Project Lead qui paie ses fournisseurs par un fichier pain.001, je v
 ## Qui est réellement touché
 
 - **Seules des factures fournisseur saisies avant la v0.17.0, ou restaurées d'une sauvegarde qui en porte, ont un total sous le centime.** Depuis la 0.17.0, chaque ligne tombe au centime (`purchase_line_total`, `crates/kesh-core/src/accounting/purchase.rs:56-69`, appelé par `purchase_lines_form`, `crates/kesh-db/src/repositories/supplier_invoices.rs:392`), la TVA est arrondie par ligne, et la revalidation d'une telle facture est refusée tant que ses lignes ne sont pas au centime (manuel, `factures-fournisseurs-et-paiements.tex` l. 513-515). **Aucun geste d'aujourd'hui n'en crée** (un seul `INSERT INTO supplier_invoices`, `:945`, passe par `purchase_lines_form` ; la complétion d'un document importé aussi). Il n'y a donc **aucun chemin d'ajout ou de modification de lignes à garder** : le refus se place à un seul endroit.
-- **Le geste qui produit le défaut** : mettre une telle facture dans un lot, créer le lot, télécharger le fichier, confirmer. Le fichier et le total du lot portent le montant arrondi au centime (`instructed_amount`, `crates/kesh-payment/src/pain001/mod.rs:131`, demi-centime loin de zéro) ; le règlement écrit au compte de la banque le TTC exact (`pay_in_tx_as`, `supplier_invoices.rs:2698-2711`, la même variable `ttc` des deux côtés). L'écart est d'au plus un demi-centime par facture, toujours dans le même sens (la banque débite au moins ce que le grand livre porte), et le débit du relevé ne se rapproche d'aucune écriture : le rapprochement exige l'égalité exacte (`reconciliation_link.rs`, condition 3).
-- **La saisie actuelle le permet encore** : `create_batch` ne contrôle pas le total (`validate_invoice_for_batch`, `payment_batches.rs:~560-700`). Le manuel écrit le défaut comme une limite (l. 504-509 et 822-833).
+- **Le geste qui produit le défaut** : mettre une telle facture dans un lot, créer le lot, télécharger le fichier, confirmer. Le fichier et le total du lot portent le montant arrondi au centime (`instructed_amount`, `crates/kesh-payment/src/pain001/mod.rs:131`, demi-centime loin de zéro) ; le règlement écrit au compte de la banque le TTC exact (`pay_in_tx_as`, `supplier_invoices.rs:2698-2711`, la même variable `ttc` des deux côtés). L'écart est d'au plus un demi-centime par facture, **dans un sens ou dans l'autre** (100.0040 s'écrit 100.00 au fichier, 100.0050 s'écrit 100.01 : l'écart s'additionne ou se compense sur le lot, comme le dit le manuel), et le débit du relevé ne se rapproche d'aucune écriture : le rapprochement exige l'égalité exacte (`reconciliation_link.rs`, condition 3).
+- **La saisie actuelle le permet encore** : `create_batch` ne contrôle pas le total (`validate_invoice_for_batch`, `payment_batches.rs:~560-700`). Le manuel écrit le défaut comme une limite (`factures-fournisseurs-et-paiements.tex` l. 509-514 et 822-834).
 - **Les lots déjà créés** avec une telle facture ne changent pas (voir § *Un lot déjà créé*).
 
 ## Vérification préalable : le défaut est-il déjà corrigé ?
@@ -32,11 +32,13 @@ Relu au code de la branche le 2026-12-07 : **non, il est présent.** `gh issue v
 
 **Texte du refus (français ; le même sens en DE, IT, EN, quatre catalogues) :**
 
-> Total à plus de deux décimales (facture saisie avant la version 0.17.0) : repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.
+> Total de { $amount } : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.
 
-> DE : Gesamtbetrag mit mehr als zwei Dezimalstellen (vor Version 0.17.0 erfasste Rechnung): Setzen Sie sie auf Entwurf zurück, korrigieren Sie sie auf den Rappen genau und validieren Sie sie erneut, bevor Sie sie in einen Zahlungsstapel aufnehmen.
-> IT : Totale con più di due decimali (fattura registrata prima della versione 0.17.0): riportatela in bozza, correggetela al centesimo e convalidatela di nuovo prima di inserirla in un lotto di pagamento.
-> EN : Total with more than two decimals (invoice entered before version 0.17.0): set it back to draft, correct it to the cent, then validate it again before adding it to a payment batch.
+`{ $amount }` = `details.totalAmount`, le total **exact** (à quatre décimales : l'écran des lots montre 100.00 pour 100.0040, le libellé dit pourquoi la facture est refusée).
+
+> DE : Gesamtbetrag { $amount }: mehr als zwei Dezimalstellen (vor Version 0.17.0 erfasste Rechnung). Setzen Sie sie auf Entwurf zurück, korrigieren Sie sie auf den Rappen genau und validieren Sie sie erneut, bevor Sie sie in einen Zahlungsstapel aufnehmen.
+> IT : Totale { $amount }: più di due decimali (fattura registrata prima della versione 0.17.0). Riportatela in bozza, correggetela al centesimo e convalidatela di nuovo prima di inserirla in un lotto di pagamento.
+> EN : Total { $amount }: more than two decimals (invoice entered before version 0.17.0). Set it back to draft, correct it to the cent, then validate it again before adding it to a payment batch.
 
 Clé : `payment-batches-failed-supplier-invoice-total-not-at-centime` (écrite en toutes lettres, jamais construite par gabarit, comme les neuf autres du fichier).
 
@@ -46,7 +48,7 @@ Clé : `payment-batches-failed-supplier-invoice-total-not-at-centime` (écrite e
 
 ## Un lot déjà créé avec une telle facture
 
-**À la confirmation, rien ne change** : `confirm_batch` règle chaque facture à son TTC exact, comme aujourd'hui. Refuser la confirmation piégerait un lot dont le fichier a peut-être déjà été téléchargé et transmis à la banque. Le plus simple, retenu par défaut : **une phrase au manuel** (le lot créé avant cette version garde l'écart d'au plus un demi-centime par facture au compte de la banque ; il se corrige par une écriture, cas rare écrit et non codé, règle du 2026-12-04) — les l. 822-833 du manuel disent déjà l'effet et sont **réécrites** pour dire aussi que les nouveaux lots refusent la facture. Question à Guy : voir Q1.
+**À la confirmation, rien ne change** : `confirm_batch` règle chaque facture à son TTC exact, comme aujourd'hui. Refuser la confirmation piégerait un lot dont le fichier a peut-être déjà été téléchargé et transmis à la banque. Le plus simple, retenu par défaut : **une phrase au manuel** (le lot créé avant cette version garde l'écart d'au plus un demi-centime par facture au compte de la banque jusqu'à la correction de la facture, comme le manuel le dit déjà l. 513-514 ; cas rare écrit et non codé, règle du 2026-12-04) — les l. 822-833 du manuel disent déjà l'effet et sont **réécrites** pour dire aussi que les nouveaux lots refusent la facture. Question à Guy : voir Q1.
 
 ## Ce qui se lit au code (inchangé, pour la validation)
 
@@ -68,8 +70,8 @@ Clé : `payment-batches-failed-supplier-invoice-total-not-at-centime` (écrite e
 2. **Lot dont toutes les factures sont refusées** : pas de lot (`batch: null`), comme aujourd'hui.
 3. **Facture au centime** (100.00, 100.0000) : acceptée, écritures et fichier **identiques à la v0.25.0** (non-régression).
 4. **Ordre des gardes** : une facture sous le centime déjà dans un lot `generated`, ou retenue par un lot confirmé, reçoit `ALREADY_IN_GENERATED_BATCH` ou `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH`, non le code neuf ; une facture sous le centime sans IBAN valide reçoit le code neuf (avant `INVALID_IBAN`).
-5. **Lot existant** : confirmation d'un lot créé avant (ligne de lot forgée sur une facture sous le centime) : **inchangée** (règlement au TTC exact) ; test de non-régression.
-6. **Une seule règle** : le prédicat emploie `instructed_amount` ; une garde de source rougit si `round_dp` apparaît dans `validate_invoice_for_batch`.
+5. **Lot existant** : lot créé **avant** que la facture ne passe sous le centime, puis la facture amenée à 100.0040 (`crates/kesh-db/tests/support/sous_centime.rs`, `amener_sous_le_centime` : lignes, total **et écriture d'achat** à 100.0040) : sa confirmation est **inchangée** ; le test affirme le **crédit de banque à 100.0040** et le `InstdAmt` du fichier à 100.00. (Un total forgé seul, sans l'écriture d'achat, réglerait 100.00 et ne prouverait rien : `purchase_payable_line` lit `ttc` sur l'écriture.)
+6. **Valeurs et mutations.** Totaux testés : **100.0040** (s'arrondit vers le bas : refusé), **100.0050** (vers le haut : refusé), **100.0000** et **100.00** (acceptés). Mutations nommées, chacune doit rougir : (a) garde retirée ; (b) garde placée avant les gardes de retenue (ordre de l'AC 4) ; (c) prédicat qui ne refuse que les arrondis vers le haut ; (d) prédicat par `round_dp(2)` recopié au lieu de `instructed_amount` (une garde de source le désigne).
 7. **Écran** : le refus s'affiche sous « Factures non incluses », le numéro de la facture et le libellé dans la langue de l'utilisateur ; les quatre catalogues portent la clé (`lint-i18n-ownership`, `i18n-keys.test.ts`).
 8. **Manuel et notes de version** : § T3 et T4.
 
@@ -78,16 +80,16 @@ Clé : `payment-batches-failed-supplier-invoice-total-not-at-centime` (écrite e
 *Tests rouges d'abord, commités rouges.*
 
 - **T0. Reprise.** Rebaser `story/96-1-…` sur l'epic. **`supplier_invoices.rs` n'est plus touché** par cette story (seul `payment_batches.rs` l'est) : le recoupement avec le contributeur TVA (Epics 81 à 88) tombe pour ce fichier ; `payment_batches.rs` n'est pas dans sa liste (à reconfirmer sur ses branches avant la synchro).
-- **T1. Tests rouges** : `crates/kesh-db/tests/payment_batches_repository.rs` (AC 1 à 6 : facture à total sous le centime ; ordre ; confirmation inchangée) ; un test de route dans `crates/kesh-api/tests/` (le 200 et le code) ; Vitest `payment-batch-helpers.test.ts` (le libellé). AC 1 doit rougir sur `main`.
+- **T1. Tests rouges et tests existants.** **Trois tests existants cassent** : l'aide `lot_a_demi_centimes` (`crates/kesh-db/tests/payment_batches_repository.rs:436`) forge le total **avant** `create_batch` et attend un lot (`.batch.expect("lot créé")`) : la garde le refuse, `batch = None`, et paniquent `generate_pain001_xml_arrondit_les_montants_a_quatre_decimales` (`:464`), `un_lot_existant_garde_son_total` (`:492`) et `les_lignes_du_lot_gardent_le_montant_brut` (`:515`). **Correctif : créer le lot AVANT de forger** (facture, ligne de lot, écriture d'achat, par `amener_sous_le_centime`), comme l'AC 5. Nouveaux tests : AC 1 à 6 dans `payment_batches_repository.rs` ; un test de route dans `crates/kesh-api/tests/` (le 200 et le code) ; Vitest `payment-batch-helpers.test.ts` (le libellé). AC 1 doit rougir sur `main`.
 - **T2. Correctif.** `validate_invoice_for_batch` : la garde (étape après la retenue) ; `payment_batch_helpers.ts` : le `case` et le libellé ; les **quatre catalogues** `crates/kesh-i18n/locales/*/messages.ftl` (fr-CH, de-CH, it-CH, en-CH) ; JSDoc de `failedItemLabel` (« Huit codes » → recompté depuis la source) ; `sitesTotal` de `i18n-keys.test.ts` recompté si le test le demande.
-- **T3. Manuel** (`factures-fournisseurs-et-paiements.tex`, toute règle visible, décision du 2026-12-01) : **réécrire** les passages qui disent le défaut comme une limite (l. 504-509 « Sauf dans un lot pain.001… » et l. 822-833, dont la dernière phrase : « Une facture enregistrée avant la version 0.17.0… entre dans un lot ») et écrire :
+- **T3. Manuel** (`factures-fournisseurs-et-paiements.tex`, toute règle visible, décision du 2026-12-01) : **réécrire** les passages qui disent le défaut comme une limite (l. 509-514 « Sauf dans un lot pain.001… », l. 822-834 dont la phrase « Le règlement du lot, lui, écrit… le montant exact » et la dernière : « Une facture enregistrée avant la version 0.17.0… entre dans un lot », et la liste de la § *La corriger au centime*) et écrire :
   - Kesh **refuse** une facture au total sous le centime dans un lot : motif « Total à plus de deux décimales », facture nommée, les autres factures du lot créées ;
-  - **comment la corriger**, un renvoi à la liste de la § *La corriger au centime* (l. 515-533) ;
+  - **comment la corriger**, un renvoi à la liste de la § *La corriger au centime* (l. 515-533), **à laquelle s'ajoute le verrou de période** : si la date de l'achat est sous le verrou, le repassage en brouillon est refusé (manuel l. 365-367) ; un administrateur le recule d'abord (la liste ne le nomme pas aujourd'hui) ;
   - qui peut créer un lot (droits inchangés) ;
   - **ce qui n'est pas corrigé** : un lot créé avant cette version, avec une telle facture, garde l'écart d'au plus un demi-centime par facture au compte de la banque à sa confirmation (une phrase) ;
   - le règlement d'une facture depuis sa fiche et par la réconciliation est inchangé.
   PDF aplati avant de greper (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) pour la passe de revue ; DE/IT/EN plus tard ; aucun PDF commité.
-- **T4. Contrat de l'API** : `docs/api-external.md` (l. 866 et suivantes) : le code neuf dans les `failed[]` de `POST /api/v1/payment-batches`, `details.totalAmount`.
+- **T4. Contrat de l'API** : `docs/api-external.md` : le code neuf dans les `failed[]` de `POST /api/v1/payment-batches` (`details.totalAmount`) ; **l. 868** (la phrase du lot créé avant : l'écart ne vaut plus que pour lui) ; **l. 1402** (« lisibles, payables et annulables » : payables **hors lot pain.001**).
 - **T5. Notes de version** (ci-dessous) ; pas de CHANGELOG dans la story.
 - **T6. Gates.** Gate ciblé entre deux passes (`fmt`, `clippy`, `nextest -E 'binary(payment_batches_repository)'`) ; **gate complet** avant tout push (repository de `kesh-db`) ; Vitest et `npm run check` ; E2E complet au dernier commit de code ; **recette visuelle : une capture** du refus sous « Factures non incluses » (base de démonstration, thème clair, hors dépôt).
 - **T7. Validation** (`bmad-create-story validate`, contexte frais, modèles alternés) et revue de code ; chaque prompt nomme le manuel, PDF compris, et exige les axes exercés.
@@ -100,7 +102,7 @@ Clé : `payment-batches-failed-supplier-invoice-total-not-at-centime` (écrite e
 
 ## Angles morts assumés (cas rares écrits, non codés)
 
-- **Lot déjà créé** avec une telle facture : à sa confirmation le grand livre garde le TTC exact ; l'écart se corrige par une écriture (au manuel).
+- **Lot déjà créé** avec une telle facture : à sa confirmation le grand livre garde le TTC exact ; l'écart reste au compte de la banque jusqu'à la correction de la facture (au manuel, l. 513-514).
 - **Facture sous le centime que l'écran propose encore** à la sélection : refus à la création, pas de case désactivée.
 - **Règle d'arrondi du fichier** : elle reste `instructed_amount` ; un changement futur exigerait de relire cette fiche (écrit aussi en commentaire de la fonction).
 - **Compte de la banque du grand livre en devise** : sans objet pour ce remède.
@@ -113,3 +115,4 @@ Production : `crates/kesh-db/src/repositories/payment_batches.rs` (`validate_inv
 
 - 2026-12-07 — Fiche rédigée (Opus 5.5), statut `drafted` : remède A (écart au compte d'arrondi) recommandé, questions Q1 à Q5.
 - 2026-12-07 — **Décision de Guy : remède B** (refuser la facture au total sous le centime dans un lot, avec un message de correction). Fiche reprise (agent de rédaction, Sonnet 5.5) : le refus se place à `validate_invoice_for_batch` seulement (aucune voie d'ajout de lignes sous le centime depuis la 0.17.0), code `SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME`, message en quatre langues, lots déjà créés inchangés (une phrase au manuel) ; critères et tâches ramenés à ce remède ; questions Q2 à Q5 retirées, Q1 reformulée ; modules : `supplier_invoices.rs` et les `errors.rs` ne sont plus touchés. Validation à lancer.
+- 2026-12-07 — **Validation P1 (Opus 5.5, 0/0/1/6)**, remédiée. Chaque prémisse relue au code : M1 vraie (`lot_a_demi_centimes` `:436` forge avant `create_batch`, appels `:466`, `:494`, `:517` ; `purchase_payable_line` lit `ttc` sur l'écriture d'achat ; `support/sous_centime.rs` existe) → trois tests nommés, lot créé avant le forgeage, AC 5 sur le crédit de banque à 100.0040 ; L1 vraie (100.0040 s'arrondit vers le bas : « dans un sens ou dans l'autre ») ; L2 vraie (le manuel l. 513-514 dit la correction de la facture, non une écriture) ; L3 vraie (verrou de période, manuel l. 365-367, ajouté à la liste) ; L4 vraie (le libellé montre le total exact, `{ $amount }`, texte en quatre langues) ; L5 vraie (lignes du manuel 509-514 et 822-834 ; `api-external.md` l. 868 et 1402 ajoutées) ; L6 vraie (valeurs 100.0040, 100.0050, 100.0000, quatre mutations nommées). Aucun finding écarté.
