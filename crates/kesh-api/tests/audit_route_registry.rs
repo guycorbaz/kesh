@@ -164,11 +164,17 @@
 //! - **(v)** quoi que ce soit d'une route `GET` : l'extracteur ne balaie que
 //!   `post`, `put`, `delete` et `patch`. Des routes `GET` écrivent pourtant au
 //!   journal (`report.generated` et `report.exported` pour les rapports,
-//!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture) : elles
+//!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture,
+//!   `payment_batch.pain001_downloaded` à **chaque** téléchargement du fichier d'un
+//!   lot de paiement, `HEAD` compris — Story 89-1, son audit tenu par
+//!   `payment_batches::download_pain001`, qui ne rend rien sans sa trace) : elles
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
 //!   l'audit (`GET /invoices/{id}/pdf`, plus bas).
-//! - **(vi)** **trente-sept routes `SansEcritureAuJournal` sont rejouées quand
-//!   même** : `fiscal_years::update_fiscal_year` (enveloppe `DbError`, opération
+//! - **(vi)** **trente-neuf routes `SansEcritureAuJournal` sont rejouées quand
+//!   même** (Story 89-1 : + 2, `payment_batches::release_payment_batch_item` et
+//!   `payment_batches::cancel_payment_batch_declared`, enveloppe `DbError`,
+//!   opérations `payment_batches::release` et `payment_batches::cancel_declared`,
+//!   écriture sous le verrou du lot puis des factures) : `fiscal_years::update_fiscal_year` (enveloppe `DbError`, opération
 //!   `fiscal_years::update_name`, Story 34-7, #945 : le renommage tient l'exercice
 //!   puis son homonyme par la lecture de doublon, alors que la clôture tient ses
 //!   antérieurs puis l'exercice, et la validation d'une facture fournisseur le
@@ -642,6 +648,13 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("post", "payment_batches::create_payment_batch", Traced, SansEcritureAuJournal),
     ("post", "payment_batches::confirm_payment_batch", Traced, Rejouee),
     ("post", "payment_batches::cancel_payment_batch", Traced, SansEcritureAuJournal),
+    // Story 89-1 (#1873, #1913) — libérer une facture d'un lot
+    // (`payment_batch.item_released`), annuler un lot téléchargé
+    // (`payment_batch.cancelled`), dans la transaction de
+    // `payment_batches::release_items` ; aucune écriture comptable ; rejouées
+    // sur interblocage (point (vi)).
+    ("post", "payment_batches::release_payment_batch_item", Traced, SansEcritureAuJournal),
+    ("post", "payment_batches::cancel_payment_batch_declared", Traced, SansEcritureAuJournal),
     ("post", "invoices::validate_invoice_handler", Traced, Rejouee),
     ("post", "invoices::unvalidate_invoice_handler", Traced, Rejouee),
     // Story 25-6-b (#387) — refiger le PDF d'une facture (audit
@@ -820,6 +833,9 @@ const TEST_ENDPOINT_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     // Story 37-2 (AC-3) — pilotage de la source factice des cours : n'écrit
     // ni au journal comptable ni au journal d'audit.
     ("post", "/exchange-rates/source", Exempt("chemin de test, jamais monté en production"), SansEcritureAuJournal),
+    // Story 90-3 (#1876) — forge l'état d'avant la 90-3 (frais sans compte) : n'écrit ni au
+    // journal comptable ni au journal d'audit.
+    ("post", "/fee-account/clear", Exempt("chemin de test, jamais monté en production"), SansEcritureAuJournal),
 ];
 
 /// Extrait les routes mutantes d'un source par leur identité, **avec le nombre
@@ -1209,8 +1225,8 @@ fn the_registry_partition_is_what_the_story_declares() {
 
     assert_eq!(
         LIB_ROUTES.len(),
-        167,
-        "l'inventaire porte sur 167 routes (+ 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
+        169,
+        "l'inventaire porte sur 169 routes (+ 2 : la libération d'une facture d'un lot et l'annulation d'un lot téléchargé, 89-1 ; + 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
          envoi MCP, 32-8b ; + 5 : les routes mutantes des prompts du serveur MCP, 32-10a-iii ; \
          + 1 : le rattachement d'une transaction à une écriture, v017-3a ; + 2 : l'aperçu et \
          la création d'un relevé saisi à la main, v016-2a ; + 4 : le `PUT`, le `DELETE`, la \
@@ -1265,8 +1281,11 @@ fn the_registry_partition_is_what_the_story_declares() {
     // Story 46-5a (Epic 46) : 157 → 158 (la création de groupes du plan, tracée par
     // `account.created` et `account.updated`).
     // Story 66-1a (Epic 66) : 158 → 159 (l'e-mail d'essai, tracé par `admin.email_test`).
+    // Story 89-1 (Epic 89) : 159 → 161 (la libération d'une facture d'un lot, tracée par
+    // `payment_batch.item_released`, et l'annulation d'un lot téléchargé, par
+    // `payment_batch.cancelled`).
     assert_eq!(
-        traced, 159,
+        traced, 161,
         "73 tracées avant la 25-1b, plus ses 14, plus la dévalidation (25-2-b-1, #440), \
          plus l'annulation d'un règlement client (25-3-a-1) et fournisseur (25-3-a-2, #414), \
          plus l'annulation d'un rapprochement (25-3-b, #418), plus le solde du reste \
@@ -1319,9 +1338,10 @@ fn the_registry_partition_is_what_the_story_declares() {
         // 40-7b et 38-11c2, unies par la 40-7c : 164 → 165 ; 40-7c : 166 ; 39-11b,
         // unie à l'intégration des Epics 39 et 40 : 167 ; 39-11c, de même : 168 ;
         // 40-8b, unie par la propagation d'epic/40-stripe : 169 ; 46-5a (Epic 46) : 170 ;
-        // 66-1a (Epic 66) : 171.
+        // 66-1a (Epic 66) : 171 ; 89-1 (Epic 89) : 173 ; 90-3 (route de test), unie à
+        // l'intégration des Epics 89 et 90 : 174.
         LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len(),
-        171,
+        174,
         "le registre est plus large que l'inventaire, et c'est voulu"
     );
 }
@@ -1737,8 +1757,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     );
     assert_eq!(exemptees, 3, "full_import, /seed, /reset");
     assert_eq!(
-        sans_ecriture, 135,
-        "133 routes de lib.rs (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
+        sans_ecriture, 138,
+        "138 (90-3 : + 1 — la route de test qui retire le compte des frais) — 137 avant (89-1 : + 2 — la libération d'une facture d'un lot et l'annulation d'un lot téléchargé) — 135 avant ; 133 routes de lib.rs (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
          `Rejouee`) — 119 avant (33-5 : + 1 — l'adresse de la société ; v0172-session : + 2 — le réglage de la durée d'inactivité \
          et le battement d'activité ; v017-4a : + 4 — la saisie fournisseur et la complétion \
          d'import reclassées, le `PUT` et le `DELETE` d'un brouillon) — 112 avant \
@@ -1785,7 +1805,11 @@ fn the_replay_partition_is_what_the_story_declares() {
     // 168 → 169 (le téléchargement par l'API Stripe).
     // Story 46-5a (Epic 46) : 169 → 170 (la création de groupes du plan).
     // Story 66-1a (Epic 66) : 170 → 171 (l'e-mail d'essai).
-    assert_eq!(tout.len(), 171);
+    // Story 89-1 (Epic 89) : 171 → 173 (la libération d'une facture d'un lot,
+    // l'annulation d'un lot téléchargé).
+    // Story 90-3 (#1876), unie à l'intégration des Epics 89 et 90 : 173 → 174 (la route de
+    // test qui retire le compte des frais).
+    assert_eq!(tout.len(), 174);
 }
 
 /// Visiteur `syn` d'un fichier de routes : relève chaque appel à la primitive

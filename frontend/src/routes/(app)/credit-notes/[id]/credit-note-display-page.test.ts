@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, waitFor } from '@testing-library/svelte';
 import type { CreditNoteResponse } from '$lib/features/credit-notes/credit-notes.types';
+import Big from 'big.js';
+import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({
@@ -57,6 +59,7 @@ function avoir(over: Partial<CreditNoteResponse> = {}): CreditNoteResponse {
 		status: 'issued',
 		date: '2026-03-02',
 		totalAmount: '10.00',
+		totalTtc: '10.80',
 		journalEntryId: 9,
 		version: 1,
 		createdAt: '2026-03-02T09:00:00',
@@ -161,7 +164,8 @@ describe('fiche d’un avoir — marge des cellules (49-5, #1466)', () => {
 		expect(sansMarge('table thead th', 6)).toEqual([]);
 		expect(sansMarge('table tbody tr:not([data-testid="credit-note-line-comment-row"]) td', 6)).toEqual([]);
 		expect(sansMarge('table tbody tr[data-testid="credit-note-line-comment-row"] td', 1)).toEqual([]);
-		expect(sansMarge('table tfoot td', 2)).toEqual([]);
+		// Story 90-1 : le pied porte deux lignes, « Total HT » puis « Total TTC ».
+		expect(sansMarge('table tfoot td', 4)).toEqual([]);
 	});
 });
 
@@ -229,5 +233,25 @@ describe('fiche d’un avoir — le compte de produit en lien (56-2, AC-3)', () 
 		await rejet.catch(() => {});
 		await new Promise((res) => setTimeout(res, 0));
 		expect(r.getByTestId('credit-note-line-revenue-account-link-0').tagName).toBe('SPAN');
+	});
+});
+
+// Story 90-1 (#1874, AC 9) — le pied du détail garde son « Total HT » et gagne, en dessous,
+// le « Total TTC » de l'avoir : celui que la liste reprend.
+describe('fiche d’un avoir — Total HT puis Total TTC au pied (90-1, #1874)', () => {
+	it('le pied lit « Total HT » (totalAmount) et « Total TTC » (totalTtc) (mutation : ligne retirée ou `totalAmount` lu)', async () => {
+		getMock.mockResolvedValue(avoir({ totalAmount: '1000.00', totalTtc: '1081.00' }));
+		const { findByTestId, container } = render(Page);
+		const ht = await findByTestId('credit-note-total');
+		expect(ht.textContent?.trim()).toBe(formatSwissAmount(new Big('1000.00')));
+		const ttc = await findByTestId('credit-note-total-ttc');
+		expect(ttc.textContent?.trim()).toBe(formatSwissAmount(new Big('1081.00')));
+		expect(ttc.textContent?.trim()).toBe('1’081.00');
+		// Les libellés du pied, ligne par ligne, en correspondance exacte (l'en-tête de la
+		// colonne par ligne dit aussi « Total HT » : on ne lit que le `tfoot`).
+		const libelles = Array.from(container.querySelectorAll('table tfoot tr')).map((tr) =>
+			tr.querySelector('td')?.textContent?.trim(),
+		);
+		expect(libelles).toEqual(['Total HT', 'Total TTC']);
 	});
 });

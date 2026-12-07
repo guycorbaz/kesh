@@ -43,7 +43,8 @@ impl From<CompanyDunningSettings> for DunningSettingsResponse {
 pub struct UpdateDunningSettingsRequest {
     pub grace_period_days: i32,
     /// Compte de produit des frais de rappel (Story 67-1a). **Absent : inchangé** ;
-    /// **`null` : désignation effacée** ; sinon contrôlé (actif, imputable, de
+    /// **`null` : désignation effacée**, refusée (400 `DUNNING_FEE_ACCOUNT_REQUIRED`,
+    /// Story 90-3) quand un compte est désigné et qu'un niveau porte des frais ; sinon contrôlé (actif, imputable, de
     /// produit, en CHF, différent de la créance) → 400 `DUNNING_FEE_ACCOUNT_INVALID`.
     #[serde(default, deserialize_with = "crate::helpers::double_option")]
     pub fee_income_account_id: Option<Option<i64>>,

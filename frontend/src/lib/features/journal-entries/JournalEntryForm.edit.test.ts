@@ -85,6 +85,7 @@ async function submitWith(error: unknown, accounts = [account(1, '1000'), accoun
 		props: {
 			accounts,
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			initialEntry: ENTRY,
 			entryFiscalYear: { startDate: '2026-01-01', endDate: '2026-12-31' },
 			onSuccess,
@@ -112,6 +113,7 @@ describe('JournalEntryForm — mode édition', () => {
 			props: {
 				accounts: [account(1, '1000'), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				initialEntry: ENTRY,
 				onSuccess: vi.fn(),
 				onCancel: vi.fn()
@@ -135,6 +137,7 @@ describe('JournalEntryForm — mode édition', () => {
 			props: {
 				accounts: [account(1, '1000'), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				initialEntry: ENTRY,
 				onSuccess: vi.fn(),
 				onCancel: vi.fn()
@@ -169,6 +172,7 @@ describe('JournalEntryForm — mode édition', () => {
 			props: {
 				accounts: [account(1, '1000'), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				initialEntry: entry,
 				onSuccess: vi.fn(),
 				onCancel: vi.fn()
@@ -192,6 +196,7 @@ describe('JournalEntryForm — mode édition', () => {
 			props: {
 				accounts: [account(1, '1000'), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				initialEntry: ENTRY,
 				onSuccess,
 				onCancel: vi.fn()
@@ -277,6 +282,7 @@ describe('JournalEntryForm — mode édition', () => {
 			props: {
 				accounts: [account(1, '1000', { active: false }), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				initialEntry: ENTRY,
 				onSuccess: vi.fn(),
 				onCancel: vi.fn()
@@ -290,6 +296,7 @@ describe('JournalEntryForm — mode édition', () => {
 			props: {
 				accounts: [account(1, '1000'), account(2, '2000')],
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				initialEntry: ENTRY,
 				entryFiscalYear: { startDate: '2026-01-01', endDate: '2026-12-31' },
 				booksLockedThrough: '2026-03-31',

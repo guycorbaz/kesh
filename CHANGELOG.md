@@ -8,6 +8,44 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
+## [0.25.0] — 2026-12-08
+
+**⚠️ Une migration : sauvegarde complète obligatoire avant la mise à jour** — la base, un export `.keshbackup` et le dossier des documents. La sauvegarde que Kesh écrit seul dans `backup/pre-upgrade/` n'en dispense pas. La migration `20261205000001_payment_batch_pain001_download` ajoute cinq colonnes (quatre aux lots de paiement, une à leurs lignes) ; aucune ligne existante n'est réécrite, et `kesh_version_min_required` reste à `0.17.6`. Comme toute migration, elle empêche la 0.24.1 de démarrer sur la base migrée : le retour se fait par la sauvegarde d'avant la mise à jour, et tout ce qui a été saisi depuis est perdu.
+
+**Quatre défauts qui pouvaient fausser les comptes ou faire payer deux fois sont corrigés** : deux sur les lots de paiement ([#1873](https://github.com/guycorbaz/kesh/issues/1873), [#1913](https://github.com/guycorbaz/kesh/issues/1913)), un sur le taux de TVA des articles ([#1854](https://github.com/guycorbaz/kesh/issues/1854)), un sur le champ de compte ([#1938](https://github.com/guycorbaz/kesh/issues/1938)).
+
+**À faire après la mise à jour** :
+
+- **relisez le taux de TVA de vos articles**, si un taux a été désactivé dans votre Kesh ([#1854](https://github.com/guycorbaz/kesh/issues/1854)) ;
+- **si vos niveaux de rappel portent des frais**, vérifiez que le compte de produit des frais de rappel est désigné (*Paramètres → Rappels débiteurs*), ou ramenez les frais à 0.00 ([#1876](https://github.com/guycorbaz/kesh/issues/1876)).
+
+⚠️ **Pour les intégrations, sous `/api/v1`** ([#1873](https://github.com/guycorbaz/kesh/issues/1873), [#1913](https://github.com/guycorbaz/kesh/issues/1913)) : un appel accepté jusqu'ici peut être refusé.
+
+- `POST /payment-batches/{id}/cancel` refuse un lot téléchargé (`409 PAYMENT_BATCH_FILE_DOWNLOADED`).
+- `GET /payment-batches/{id}/pain001` d'un lot annulé rend `409 PAYMENT_BATCH_CANCELLED`, et celui d'un lot dont une ligne est libérée `409 PAYMENT_BATCH_FILE_PARTLY_RELEASED`. Tout téléchargement, `HEAD` compris et même par une clé en lecture, fige le fichier au premier appel et s'inscrit au journal d'audit à chaque appel.
+- `POST /payment-batches` refuse dans `failed[]` une facture retenue par un lot (`SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH`), y compris une facture d'un lot confirmé dont le règlement a été annulé. `POST /supplier-invoices/{id}/settlement/cancel` ne change pas.
+- Routes neuves, réservées à l'Administrateur et refusées aux clés d'API : `POST /payment-batches/{id}/items/{supplierInvoiceId}/release` et `POST /payment-batches/{id}/cancel-declared` (`409 PAYMENT_BATCH_FILE_NOT_DOWNLOADED` pour un lot jamais téléchargé).
+- Champs ajoutés : `pain001DownloadedAt`, `pain001FileState`, `cancelDeclaration` et, par ligne, `releasedAt` ; `heldByConfirmedBatchId` sur une facture fournisseur ; `totalTtc` sur un avoir, et la valeur de tri `sortBy=TotalTtc` des factures et des échéances ([#1874](https://github.com/guycorbaz/kesh/issues/1874)).
+
+### Corrigé
+
+- **⚠️ Lots de paiement : une facture ne part plus deux fois à la banque** ([#1873](https://github.com/guycorbaz/kesh/issues/1873), [#1913](https://github.com/guycorbaz/kesh/issues/1913)) :
+  - Kesh garde le fichier pain.001 que vous avez téléchargé. Un nouveau téléchargement rend exactement le même fichier, après un avertissement ; pour un lot confirmé, dont les paiements sont comptabilisés, l'avertissement vient dès le premier téléchargement.
+  - Les factures d'un lot téléchargé n'entrent dans aucun autre lot tant qu'un administrateur ne les a pas **libérées**, après avoir vérifié dans l'e-banking que leur paiement a été rejeté ou supprimé. Dès qu'une facture du lot est libérée, le fichier ne se télécharge plus. La règle vaut aussi après l'annulation du règlement d'une facture payée par un lot, que Kesh fait précéder d'une mise en garde et d'une confirmation.
+  - Un lot téléchargé ne s'annule plus par le geste ordinaire : un administrateur l'annule en libérant toutes ses factures, ou en déclarant que son débit figure au relevé (ses factures se règlent alors par la réconciliation et n'entrent plus dans aucun lot). Le fichier d'un lot annulé ne se télécharge plus.
+  - Les lots créés avant cette version, annulés compris, sont traités comme téléchargés ; de même, après une restauration, tout lot « Créé » ou « Confirmé » que la sauvegarde dit jamais téléchargé.
+- **Articles : un taux de TVA désactivé n'est plus remplacé en silence** ([#1854](https://github.com/guycorbaz/kesh/issues/1854)) — la fiche d'un tel article prenait le premier taux actif, que l'enregistrement écrivait et que les factures suivantes reprenaient. Elle s'ouvre désormais avec le champ *Taux TVA* vide et un avis ; il faut choisir un taux actif pour enregistrer. Le *Catalogue* marque d'un *Taux désactivé* les articles actifs concernés. Un article enregistré depuis la désactivation d'un taux a pu recevoir un autre taux : corrigez-le sur sa fiche, et une facture déjà émise à un taux faux par un avoir.
+- **Champ de compte : quand la liste des comptes ne se charge pas, il ne se remplit plus au clavier** ([#1938](https://github.com/guycorbaz/kesh/issues/1938)) — le nombre tapé partait comme identifiant interne d'un compte, et l'écriture, la ligne de facture ou le compte de produit d'un article pouvait viser un autre compte que celui voulu. Le champ se bloque, dit pourquoi, garde le compte déjà choisi et propose *Réessayer*, qui relance le chargement sans perdre la saisie. Aucun texte tapé ne reste affiché après le retour de la liste ([#1085](https://github.com/guycorbaz/kesh/issues/1085), [#1166](https://github.com/guycorbaz/kesh/issues/1166)). Tant que la liste n'est pas chargée, l'écriture, la facture ou l'article ne s'enregistre pas. Ce qui a pu être enregistré à tort se corrige par une écriture de correction, par un avoir pour une facture émise, ou sur la fiche de l'article.
+- **⚠️ Frais de rappel sans compte des frais** ([#1876](https://github.com/guycorbaz/kesh/issues/1876)) — un niveau de rappel avec frais ne s'enregistre plus tant qu'aucun compte de produit des frais de rappel utilisable n'est désigné, et ce compte ne s'efface plus tant qu'un niveau porte des frais. Les niveaux de rappel fournis à l'installation n'ont plus de frais. Le refus d'un règlement qui comprend des frais, faute de compte, nomme désormais l'administrateur comme recours.
+- **Listes des factures et des avoirs : le total est TVA comprise** ([#1874](https://github.com/guycorbaz/kesh/issues/1874)) — la colonne des factures devient « Total TTC » et montre le même total que la fiche ; elle montrait le hors taxe. Le tri suit le TTC, dans la liste comme dans l'Échéancier. La liste des avoirs montre aussi le « Total TTC », et le détail d'un avoir donne les deux totaux. Un brouillon montre le TTC enregistré, sans l'arrondi estimé de la fiche (2,5 centimes au plus).
+- **Taux de TVA : les taux proposés se rafraîchissent après une modification** ([#1933](https://github.com/guycorbaz/kesh/issues/1933)), dans le même onglet et sans recharger la page ; un autre onglet déjà ouvert les reprend à son rechargement.
+
+### Sécurité
+
+- **Trois dépendances montées** ([#1904](https://github.com/guycorbaz/kesh/issues/1904)) — `cookie` 0.18.3, `@sveltejs/kit` 2.70.4 et `@sveltejs/adapter-static` 3.0.11. Les avis de sécurité qu'elles corrigent n'étaient pas atteints dans Kesh.
+
+---
+
 ## [0.24.1] — 2026-12-05
 
 **Correctif de sécurité** : la bibliothèque d'envoi des e-mails (`lettre`, version 0.11.23) portait six avis de sécurité (RUSTSEC-2026-0560 à 0565) que l'envoi des e-mails de Kesh atteignait ([#1903](https://github.com/guycorbaz/kesh/issues/1903)). Elle passe à la version 0.11.25, qui les corrige, sans changement du comportement de Kesh. **Mettez à jour dès que possible si votre Kesh envoie des e-mails** (factures, rappels).

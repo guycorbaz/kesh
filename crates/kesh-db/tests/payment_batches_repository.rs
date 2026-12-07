@@ -6,7 +6,8 @@
 //!   solde 2000 = 0 — **prouve l'absence de self-block** (H-FRESH-1, pay_in_tx guard-free) ;
 //! - `cancel_batch` : déverrouille les factures ;
 //! - le guard : `pay`/`cancel` direct refusés tant que la facture est dans un lot `generated` ;
-//! - `generate_pain001_xml` : produit un XML pain.001 valide.
+//! - `download_pain001` (Story 89-1 ; `generate_pain001_xml` avant elle) : produit un XML
+//!   pain.001 valide, figé au premier téléchargement.
 
 /// Story 35-5a0 — la date du jour de l'horloge de test.
 #[allow(dead_code)]
@@ -16,7 +17,8 @@ mod jour;
 use chrono::NaiveDate;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{
-    NewBankAccount, NewPaymentBatch, NewSupplierInvoice, NewSupplierInvoiceLine, SettlementChoice,
+    Acteur, NewBankAccount, NewPaymentBatch, NewSupplierInvoice, NewSupplierInvoiceLine,
+    SettlementChoice,
 };
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{bank_accounts, contacts, payment_batches, supplier_invoices};
@@ -31,6 +33,18 @@ const QRR: &str = "210000000003139471430009017";
 
 fn d(y: i32, m: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, day).unwrap()
+}
+
+/// Le fichier du lot, par le téléchargement (Story 89-1 : généré et figé au premier).
+async fn telecharger(pool: &MySqlPool, ctx: &Ctx, batch_id: i64) -> String {
+    payment_batches::download_pain001(
+        pool,
+        ctx.seeded.company_id,
+        batch_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
 }
 
 struct Ctx {
@@ -402,9 +416,7 @@ async fn generate_pain001_xml_is_well_formed(pool: MySqlPool) {
     .batch
     .id;
 
-    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .unwrap();
+    let xml = telecharger(&pool, &ctx, batch_id).await;
     assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
     assert!(xml.contains("pain.001.001.09"));
     assert_eq!(xml.matches("<NbOfTxs>2</NbOfTxs>").count(), 2);
@@ -453,9 +465,7 @@ async fn generate_pain001_xml_arrondit_les_montants_a_quatre_decimales(pool: MyS
     let ctx = setup(&pool).await;
     let (batch_id, total) = lot_a_demi_centimes(&pool, &ctx).await;
 
-    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .unwrap();
+    let xml = telecharger(&pool, &ctx, batch_id).await;
     assert!(
         xml.contains("<InstdAmt Ccy=\"CHF\">100.01</InstdAmt>"),
         "{xml}"
@@ -488,9 +498,7 @@ async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
         .await
         .unwrap();
 
-    let xml = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .unwrap();
+    let xml = telecharger(&pool, &ctx, batch_id).await;
     assert_eq!(xml.matches("<CtrlSum>300.02</CtrlSum>").count(), 2, "{xml}");
     let lot = payment_batches::get(&pool, ctx.seeded.company_id, batch_id)
         .await
@@ -613,7 +621,7 @@ async fn confirmed_batch(pool: &MySqlPool, ctx: &Ctx, id: i64, on: NaiveDate) ->
 }
 
 /// ⛔ **Une facture payée par un lot CONFIRMÉ s'annule, et le lot n'est pas
-/// modifié** (arbitrage : il reste l'historique de l'ordre transmis). Le champ
+/// modifié** (arbitrage : il reste l'historique du lot confirmé). Le champ
 /// historique `last_confirmed_batch_for_invoice` le nomme.
 #[sqlx::test(migrations = "./test-schema")]
 async fn cancelling_a_batch_paid_settlement_leaves_the_batch_alone(pool: MySqlPool) {
@@ -727,6 +735,17 @@ async fn last_confirmed_batch_is_historical_and_most_recent(pool: MySqlPool) {
     )
     .await
     .unwrap();
+    // Story 89-1 (M-3, M-4) : la facture reste retenue par le premier lot confirmé ;
+    // elle n'entre dans un second qu'après sa libération par un administrateur.
+    payment_batches::release_items(
+        &pool,
+        c,
+        first,
+        payment_batches::ReleaseWhich::One(inv),
+        Acteur::utilisateur(u),
+    )
+    .await
+    .expect("libération");
     let second = confirmed_batch(&pool, &ctx, inv, d(2026, 7, 9)).await;
     let last = payment_batches::last_confirmed_batch_for_invoice(&pool, c, inv)
         .await
@@ -1867,13 +1886,27 @@ async fn generate_pain001_refuses_an_account_without_iban(pool: MySqlPool) {
             .id;
     forge_card(&pool, &ctx).await;
 
-    let err = payment_batches::generate_pain001_xml(&pool, ctx.seeded.company_id, batch_id)
-        .await
-        .expect_err("pas de pain.001 sans IBAN débiteur");
+    let err = payment_batches::download_pain001(
+        &pool,
+        ctx.seeded.company_id,
+        batch_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .expect_err("pas de pain.001 sans IBAN débiteur");
     assert!(
         matches!(err, DbError::PaymentBatchAccountHasNoIban { bank_account_id } if bank_account_id == ctx.bank_id),
         "{err:?}"
     );
+    // Story 89-1 : le refus n'a rien marqué ni gardé (transaction annulée).
+    let (date, xml): (Option<chrono::NaiveDateTime>, Option<String>) = sqlx::query_as(
+        "SELECT pain001_first_downloaded_at, pain001_xml FROM payment_batches WHERE id = ?",
+    )
+    .bind(batch_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((date, xml), (None, None));
 }
 
 /// Revue P1 (B1, E3) — le refus « sans IBAN » vient **après** « archivé » et
@@ -1910,4 +1943,234 @@ async fn create_batch_refuses_a_closed_or_archived_card_by_its_state_first(pool:
             .expect_err("carte archivée");
     assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
     assert_eq!(batch_count(&pool, &ctx).await, 0, "aucun lot écrit");
+}
+
+// ---------------------------------------------------------------------------
+// Story 89-1 (#1873, AC 11, revue de code P1 MEDIUM-2) — les courses à deux
+// transactions, rendues déterministes par la sonde de la liste des processus
+// ---------------------------------------------------------------------------
+
+/// Attend qu'une requête contenant tous les `motifs` soit en cours (bloquée sur
+/// un verrou) ; panique avec l'issue de la tâche si elle a fini sans attendre.
+async fn attendre_blocage<T: std::fmt::Debug>(
+    pool: &MySqlPool,
+    motifs: &[&str],
+    tache: &tokio::task::JoinHandle<T>,
+) {
+    let vue = kesh_db::test_fixtures::attendre_des_requetes_en_cours(pool, motifs, 1, || {
+        tache.is_finished()
+    })
+    .await;
+    assert!(vue, "la tâche a fini sans attendre {motifs:?}");
+}
+
+/// La facture : `(statut, ligne libérée)` dans le lot.
+async fn facture_et_ligne(pool: &MySqlPool, batch: i64, inv: i64) -> (String, bool) {
+    let (statut, liberee): (String, i64) = sqlx::query_as(
+        "SELECT si.status, pbi.released_at IS NOT NULL FROM supplier_invoices si \
+         JOIN payment_batch_items pbi ON pbi.supplier_invoice_id = si.id \
+         WHERE pbi.payment_batch_id = ? AND si.id = ?",
+    )
+    .bind(batch)
+    .bind(inv)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (statut, liberee != 0)
+}
+
+/// Un lot téléchargé de deux factures : `(lot, f1, f2)`.
+async fn lot_telecharge_de_deux(pool: &MySqlPool, ctx: &Ctx) -> (i64, i64, i64) {
+    let f1 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("R1"), dec!(100.00)).await;
+    let f2 = make_invoice(pool, ctx, Some(IBAN_A), None, Some("R2"), dec!(50.00)).await;
+    let batch =
+        payment_batches::create_batch(pool, new_batch(ctx, vec![f1, f2]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .expect("lot créé")
+            .batch
+            .id;
+    telecharger(pool, ctx, batch).await;
+    (batch, f1, f2)
+}
+
+/// AC 11 — **la libération d'abord, la confirmation ensuite** : une connexion tient
+/// la facture ; la libération prend le lot et attend la facture ; la confirmation
+/// attend le lot ; la connexion relâche. La libération commite, puis la
+/// confirmation, qui ne règle que la facture non libérée : jamais « libérée et
+/// réglée par le lot ».
+#[sqlx::test(migrations = "./test-schema")]
+async fn release_then_confirm_never_settles_the_released_invoice(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let c = ctx.seeded.company_id;
+    let u = ctx.seeded.admin_user_id;
+    let (batch, f1, f2) = lot_telecharge_de_deux(&pool, &ctx).await;
+
+    let tenue = tenir_facture(&pool, f1).await;
+    let p = pool.clone();
+    let liberation = tokio::spawn(async move {
+        payment_batches::release_items(
+            &p,
+            c,
+            batch,
+            payment_batches::ReleaseWhich::One(f1),
+            Acteur::utilisateur(u),
+        )
+        .await
+    });
+    attendre_blocage(
+        &pool,
+        &["SELECT status FROM supplier_invoices", "FOR UPDATE"],
+        &liberation,
+    )
+    .await;
+    let p = pool.clone();
+    let confirmation = tokio::spawn(async move {
+        payment_batches::confirm_batch(&p, c, batch, d(2026, 7, 2), u).await
+    });
+    attendre_blocage(
+        &pool,
+        &["FROM payment_batches", "FOR UPDATE"],
+        &confirmation,
+    )
+    .await;
+    tenue.commit().await.unwrap();
+
+    liberation.await.unwrap().expect("libération");
+    let lot = confirmation.await.unwrap().expect("confirmation");
+    assert_eq!(lot.batch.status, "confirmed");
+    assert_eq!(
+        facture_et_ligne(&pool, batch, f1).await,
+        ("open".to_string(), true),
+        "⛔ libérée, jamais réglée par le lot"
+    );
+    assert_eq!(
+        facture_et_ligne(&pool, batch, f2).await,
+        ("paid".to_string(), false)
+    );
+}
+
+/// AC 11 — **la confirmation d'abord, la libération ensuite** : une connexion tient
+/// la facture ; la confirmation prend le lot et attend la facture ; la libération
+/// attend le lot ; la connexion relâche. La confirmation règle la facture ; la
+/// libération, qui lit ensuite le lot confirmé et la facture payée, rend
+/// `invoice_not_open` : jamais « réglée par le lot et libérée ».
+#[sqlx::test(migrations = "./test-schema")]
+async fn confirm_then_release_refuses_the_paid_invoice(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let c = ctx.seeded.company_id;
+    let u = ctx.seeded.admin_user_id;
+    let (batch, f1, f2) = lot_telecharge_de_deux(&pool, &ctx).await;
+
+    let tenue = tenir_facture(&pool, f1).await;
+    let p = pool.clone();
+    let confirmation = tokio::spawn(async move {
+        payment_batches::confirm_batch(&p, c, batch, d(2026, 7, 2), u).await
+    });
+    attendre_blocage(
+        &pool,
+        &["settlement_journal_entry_line_id", "FOR UPDATE"],
+        &confirmation,
+    )
+    .await;
+    let p = pool.clone();
+    let liberation = tokio::spawn(async move {
+        payment_batches::release_items(
+            &p,
+            c,
+            batch,
+            payment_batches::ReleaseWhich::One(f1),
+            Acteur::utilisateur(u),
+        )
+        .await
+    });
+    attendre_blocage(&pool, &["FROM payment_batches", "FOR UPDATE"], &liberation).await;
+    tenue.commit().await.unwrap();
+
+    confirmation.await.unwrap().expect("confirmation");
+    let r = liberation.await.unwrap().map(|l| l.batch.status);
+    assert!(
+        matches!(
+            r,
+            Err(DbError::PaymentBatchItemNotReleasable {
+                reason: "invoice_not_open",
+                ..
+            })
+        ),
+        "⛔ une facture réglée par le lot ne se libère pas — reçu {r:?}"
+    );
+    assert_eq!(
+        facture_et_ligne(&pool, batch, f1).await,
+        ("paid".to_string(), false)
+    );
+    assert_eq!(
+        facture_et_ligne(&pool, batch, f2).await,
+        ("paid".to_string(), false)
+    );
+}
+
+/// AC 11 — **l'annulation d'abord, le téléchargement ensuite**, de façon
+/// déterministe (revue de code P1, MEDIUM-2 ; mutation M14) : une transaction
+/// verrouille le lot et le passe `cancelled` sans commiter ; le téléchargement
+/// démarre et attend ; la transaction commite. Le téléchargement rend
+/// `PaymentBatchCancelled`, sans fichier gardé, sans date, sans audit : jamais
+/// « annulé et fichier téléchargé ». Sans le `FOR UPDATE` du téléchargement, sa
+/// lecture verrait le lot `generated` et il poserait le fichier sur un lot annulé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn cancel_then_download_never_hands_out_the_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let c = ctx.seeded.company_id;
+    let u = ctx.seeded.admin_user_id;
+    let inv = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(100.00)).await;
+    let batch = payment_batches::create_batch(&pool, new_batch(&ctx, vec![inv]), u)
+        .await
+        .unwrap()
+        .batch
+        .expect("lot créé")
+        .batch
+        .id;
+
+    let mut annulation = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM payment_batches WHERE id = ? FOR UPDATE")
+        .bind(batch)
+        .fetch_one(&mut *annulation)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE payment_batches SET status = 'cancelled', version = version + 1 WHERE id = ?",
+    )
+    .bind(batch)
+    .execute(&mut *annulation)
+    .await
+    .unwrap();
+    let p = pool.clone();
+    let telechargement = tokio::spawn(async move {
+        payment_batches::download_pain001(&p, c, batch, Acteur::utilisateur(u)).await
+    });
+    // Revue de code P2, LOW-3 : la sonde vise le verrou du lot lui-même, comme les deux
+    // autres tests de course — une requête brève sur `payment_batches` ne la satisfait pas.
+    attendre_blocage(
+        &pool,
+        &["FROM payment_batches", "FOR UPDATE"],
+        &telechargement,
+    )
+    .await;
+    annulation.commit().await.unwrap();
+
+    let r = telechargement.await.unwrap().map(|xml| xml.len());
+    assert!(
+        matches!(r, Err(DbError::PaymentBatchCancelled { payment_batch_id }) if payment_batch_id == batch),
+        "⛔ un lot annulé ne remet jamais son fichier — reçu {r:?}"
+    );
+    let (date, xml_pose, audits): (Option<chrono::NaiveDateTime>, i64, i64) = sqlx::query_as(
+        "SELECT pain001_first_downloaded_at, pain001_xml IS NOT NULL, \
+         (SELECT COUNT(*) FROM audit_log WHERE action = 'payment_batch.pain001_downloaded' \
+          AND entity_id = pb.id) FROM payment_batches pb WHERE id = ?",
+    )
+    .bind(batch)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((date, xml_pose, audits), (None, 0, 0), "rien d'écrit");
 }

@@ -221,6 +221,13 @@
 					{formatCreditNoteTotal(creditNote.totalAmount)}
 				</td>
 			</tr>
+			<!-- Story 90-1 (#1874) : le total TVA comprise, celui que la liste et le PDF reprennent. -->
+			<tr class="font-semibold">
+				<td class="py-2 pr-2" colspan="5">{i18nMsg('credit-notes-col-total-ttc', 'Total TTC')}</td>
+				<td class="py-2 pr-2 text-right" data-testid="credit-note-total-ttc">
+					{formatCreditNoteTotal(creditNote.totalTtc)}
+				</td>
+			</tr>
 		</tfoot>
 	</table>
 {/if}

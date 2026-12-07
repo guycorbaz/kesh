@@ -547,6 +547,104 @@ async fn changing_account_to_invalid_is_rejected(pool: MySqlPool) {
     assert_eq!(body["error"]["details"]["reason"], "NOT_REVENUE");
 }
 
+/// Désactive le taux de TVA de valeur `rate` de la société directement en base
+/// — le geste *Désactiver* de l'écran *Taux de TVA* (`active = FALSE`).
+async fn deactivate_vat_rate(pool: &MySqlPool, company_id: i64, rate: &str) {
+    sqlx::query("UPDATE vat_rates SET active = FALSE WHERE company_id = ? AND rate = ?")
+        .bind(company_id)
+        .bind(rate)
+        .execute(pool)
+        .await
+        .expect("deactivate vat rate");
+}
+
+/// Story 89-7 (#1854, AC5) — **verrou de la décision de Guy du 2026-12-06** :
+/// un taux de TVA désactivé reste refusé au `PUT`, **même renvoyé inchangé**.
+///
+/// Le patron D4 du compte de produit (compte inchangé accepté, ci-dessus) ne
+/// s'étend PAS au taux : c'est l'écran qui exige un choix explicite d'un taux
+/// actif (champ vide, avis). Ce test ne touche aucun code de production ; il
+/// est vert avant et après la story, et rougirait si l'on assouplissait un jour
+/// `update_product` sur le modèle de D4.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn renaming_with_disabled_vat_rate_is_still_rejected(pool: MySqlPool) {
+    let co = create_seeded_company(&pool, "89-7 taux désactivé").await;
+    create_company_user(&pool, co.id, "u_897", "e2e-test-password").await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app, "u_897", "e2e-test-password").await;
+
+    let mut create = product_body("Article à 2.60", None);
+    create["vatRate"] = json!("2.60");
+    let resp = app
+        .client
+        .post(app.url("/api/v1/products"))
+        .bearer_auth(&token)
+        .json(&create)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201, "création à 2.60 (taux actif)");
+    let created: serde_json::Value = resp.json().await.unwrap();
+    let id = created["id"].as_i64().unwrap();
+
+    // Le taux 2.60 est désactivé APRÈS coup, depuis l'écran *Taux de TVA*.
+    deactivate_vat_rate(&pool, co.id, "2.60").await;
+
+    // On ne touche qu'au nom, en renvoyant le taux À L'IDENTIQUE.
+    let mut body = product_body("Article renommé", None);
+    body["vatRate"] = json!("2.60");
+    body["version"] = created["version"].clone();
+    let resp = app
+        .client
+        .put(app.url(&format!("/api/v1/products/{id}")))
+        .bearer_auth(&token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        400,
+        "un taux désactivé, même inchangé, reste refusé (décision du 2026-12-06)"
+    );
+    let err: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(err["error"]["code"], "VALIDATION_ERROR");
+    // La cause est bien le taux refusé, non un autre champ du corps.
+    assert_eq!(
+        err["error"]["message"],
+        kesh_api::routes::vat::VAT_REJECTED_MSG
+    );
+
+    // Rien n'est écrit : l'article garde son nom et son taux.
+    let reread: serde_json::Value = app
+        .client
+        .get(app.url(&format!("/api/v1/products/{id}")))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(reread["name"], "Article à 2.60");
+    assert_eq!(reread["vatRate"], "2.60");
+
+    // Contrôle positif : le même PUT avec un taux actif réussit (le 400 ci-dessus
+    // tient donc bien au taux, non à la forme du corps).
+    let mut ok_body = product_body("Article renommé", None);
+    ok_body["vatRate"] = json!("8.10");
+    ok_body["version"] = created["version"].clone();
+    let resp = app
+        .client
+        .put(app.url(&format!("/api/v1/products/{id}")))
+        .bearer_auth(&token)
+        .json(&ok_body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "le même PUT avec un taux actif réussit");
+}
+
 /// Retirer un compte déjà posé (`Some → null`) est un **changement** au sens de
 /// D4, mais il n'y a **rien à valider**.
 ///

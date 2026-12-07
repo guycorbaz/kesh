@@ -74,6 +74,19 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.25.0}\label{sec:maj-0-25-0}
+\sloppy
+
+\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.25.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la 0.24.1. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.25.0 se pose sur la 0.24.1 (\S\ref{sec:maj-0-24-1}) sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour})~; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre.
+
+\paragraph{La migration des lots de paiement.} La 0.25.0 porte \textbf{une migration} (101 au total), de structure seule~: \texttt{20261205000001\_payment\allowbreak\_batch\allowbreak\_pain001\allowbreak\_download} ajoute cinq colonnes, quatre aux lots de paiement et une à leurs lignes. \textbf{Aucune ligne existante n'est réécrite}, et la migration ne relève pas \texttt{kesh\_version\_min\_required}. Le retour à la 0.24.1 passe par la sauvegarde d'avant la mise à jour, l'image 0.24.1 ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente})~; elle refuse aussi une sauvegarde prise après la mise à jour, dont elle ne connaît pas les colonnes neuves. \textbf{Tout ce qui a été saisi depuis la mise à jour est alors perdu.}
+
+\paragraph{Ce qu'il faut savoir.} \textbf{Les lots de paiement créés avant la mise à jour sont traités comme téléchargés}, même si leur fichier ne l'a jamais été~: leurs factures n'entrent dans un autre lot qu'après leur libération par un administrateur. Si vos \textbf{niveaux de rappel portent des frais}, vérifiez que le compte de produit des frais de rappel est désigné, ou ramenez les frais à 0.00 (\S\ref{sec:dunning-settings-admin}). Si un \textbf{taux de TVA a été désactivé} dans votre Kesh, faites relire le taux des articles~: un article enregistré depuis a pu recevoir un autre taux.
+
+\paragraph{Pour les intégrations.} Un appel accepté jusqu'ici peut être refusé, sous \texttt{/api/v1}. \textbf{(1)} L'annulation d'un lot téléchargé rend \texttt{409 PAYMENT\_BATCH\_FILE\_DOWNLOADED}. \textbf{(2)} Le fichier d'un lot annulé ne se télécharge plus (\texttt{409 PAYMENT\_BATCH\_CANCELLED}), ni celui d'un lot dont une facture est libérée (\texttt{409 PAYMENT\_BATCH\_FILE\_PARTLY\_RELEASED}). \textbf{(3)} La création d'un lot refuse dans \texttt{failed[]} une facture retenue par un autre lot (\texttt{SUPPLIER\_INVOICE\_HELD\_BY\_PAYMENT\_BATCH}). \textbf{(4)} Le premier téléchargement, même par une clé en lecture, fige le fichier, et chaque téléchargement s'inscrit au journal d'audit. Le détail est dans \texttt{docs/api-external.md}.
+
+\fussy
+
 \subsubsection{Passer à la 0.24.1}\label{sec:maj-0-24-1}
 \sloppy
 

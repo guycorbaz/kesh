@@ -7,8 +7,10 @@
  * en vol pendant un `resetVatRatesCache()` (logout, switch tenant) ne
  * pollue pas le cache du tenant suivant.
  *
- * Cache invalidé au logout via `resetVatRatesCache()` (appelé depuis
- * `auth.svelte.ts::clearSession()` et `auth.svelte.ts::logout()`).
+ * Cache invalidé via `resetVatRatesCache()`, appelé depuis
+ * `auth.svelte.ts::clearSession()` et `auth.svelte.ts::logout()` (logout), et
+ * depuis `load()` de l'écran *Taux de TVA* (`settings/vat-rates/+page.svelte`,
+ * #1933), à l'ouverture et après chaque mutation.
  */
 
 import { listVatRates } from './vat-rates.api';
@@ -24,7 +26,8 @@ let generation = 0;
 
 /**
  * Retourne les taux TVA actifs pour la company de l'user courant. Cache
- * de session — un seul fetch tant que l'user reste connecté.
+ * de session, vidé au logout et par l'écran *Taux de TVA* ; un seul fetch
+ * entre deux vidages.
  *
  * Sous concurrence (deux mounts simultanés), retourne la même promesse
  * pour éviter une double-requête réseau. Si un `resetVatRatesCache()`
@@ -57,9 +60,10 @@ export async function getVatRates(): Promise<VatRateResponse[]> {
 }
 
 /**
- * Invalide le cache des taux TVA. À appeler au logout pour éviter qu'un
- * utilisateur suivant sur le même browser hérite des taux du précédent
- * (cross-tenant si la même session web sert plusieurs companies).
+ * Invalide le cache des taux TVA. Appelée au logout et au vidage de session
+ * (`clearSession`), pour éviter qu'un utilisateur suivant sur le même browser
+ * hérite des taux du précédent (cross-tenant si la même session web sert
+ * plusieurs companies), et par `load()` de l'écran Taux de TVA (#1933).
  *
  * Incrémente la génération pour neutraliser toute promesse en vol qui
  * tenterait d'écrire dans le cache après le reset.
