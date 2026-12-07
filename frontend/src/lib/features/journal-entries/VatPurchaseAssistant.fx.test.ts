@@ -48,6 +48,9 @@ const ACCOUNTS = [
 	account(9, '1170')
 ];
 
+/** Charge `4000`, contrepartie `1020` (distincte du compte de TVA récupérable `1170`). */
+const COMPTES_CHF = [...ACCOUNTS, account(12, '1020')];
+
 const lookupRate = vi.fn(
 	async (): Promise<LookupResult> => ({
 		outcome: { kind: 'rate', rate: { rate: '0.8846', source: 'afc', month: '2026-03-01' } },
@@ -71,6 +74,7 @@ describe('VatPurchaseAssistant — en devise', () => {
 			props: {
 				accounts: ACCOUNTS,
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				recoverableAccountId: 9,
 				onApply,
 				multiCurrency: true,
@@ -104,6 +108,7 @@ describe('VatPurchaseAssistant — en devise', () => {
 			props: {
 				accounts: ACCOUNTS,
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				recoverableAccountId: 9,
 				onApply: vi.fn(),
 				multiCurrency: true,
@@ -118,5 +123,48 @@ describe('VatPurchaseAssistant — en devise', () => {
 		const options = screen.queryAllByRole('option').map((o) => o.textContent ?? '');
 		expect(options.some((o) => o.includes('1021'))).toBe(false);
 		expect(options.some((o) => o.includes('1170'))).toBe(true);
+	});
+
+	it('89-8 L-1 : la liste des comptes en échec grise « Insérer les lignes », même avec une saisie complète', async () => {
+		const onApply = vi.fn();
+		const view = render(VatPurchaseAssistant, {
+			props: {
+				accounts: COMPTES_CHF,
+				accountsLoadError: false,
+				onRetryAccounts: () => {},
+				recoverableAccountId: 9,
+				onApply,
+				multiCurrency: false,
+				entryDate: '2026-03-15',
+				lookupRate
+			}
+		});
+		await fireEvent.click(screen.getByRole('button', { name: /Assistant TVA achat/ }));
+		await pickIn(0, '4000');
+		await pickIn(1, '1020');
+		await fireEvent.input(screen.getByPlaceholderText('0.00'), { target: { value: '100' } });
+		// bits-ui (Select) lit l'API de capture du pointeur, absente de jsdom.
+		Object.assign(HTMLElement.prototype, {
+			hasPointerCapture: () => false,
+			setPointerCapture: () => {},
+			releasePointerCapture: () => {},
+			scrollIntoView: () => {}
+		});
+		const trigger = screen.getByTestId('vat-purchase-rate');
+		await fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse', ctrlKey: false });
+		// bits-ui choisit une entrée sur `pointerup`, non sur `click`.
+		await fireEvent.pointerUp(await screen.findByRole('option', { name: /8\.10/ }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		const insérer = () => screen.getByTestId('vat-purchase-insert') as HTMLButtonElement;
+		// Témoin : tout est saisi, la liste est chargée, l'insertion est permise.
+		await waitFor(() => expect(insérer().disabled).toBe(false));
+
+		// La liste se relit puis échoue : l'insertion est refusée (les comptes ne se résolvent plus).
+		await view.rerender({ accounts: [], accountsLoadError: true });
+		expect(insérer().disabled).toBe(true);
+		await fireEvent.click(insérer());
+		expect(onApply).not.toHaveBeenCalled();
 	});
 });

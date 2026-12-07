@@ -316,11 +316,43 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
         "confirm_batch",
         Statut::Gardee("closed_on lu à l'étape (2) ; chaque facture par pay_in_tx (W27) ; et I2"),
     ),
+    // Story 89-1 (#1873) — `cancel_batch` n'écrit plus lui-même : la seule
+    // annulation d'un lot `generated` est `cancel_generated_in_tx`, qu'appellent
+    // `cancel_batch` (lot jamais téléchargé), `release_items` (annulation par un
+    // administrateur, dernière ligne libérée).
     (
         "kesh-db/src/repositories/payment_batches.rs",
-        "cancel_batch",
+        "cancel_generated_in_tx",
         Statut::SortieAutorisee(
-            "annuler un lot generated laissé sur un compte clos par la fenêtre de la v0.13.3 (#651, fermée en v0.13.4) : le geste qui en fait sortir (C-28-4-23)",
+            "annuler un lot generated laissé sur un compte clos par la fenêtre de la v0.13.3 (#651, fermée en v0.13.4) : le geste qui en fait sortir (C-28-4-23) ; par cancel_batch ou, pour un lot téléchargé, par release_items (Story 89-1, AC 13)",
+        ),
+    ),
+    (
+        "kesh-db/src/repositories/payment_batches.rs",
+        "release_items",
+        Statut::SortieAutorisee(
+            "Story 89-1 (AC 13) — annulation d'un lot téléchargé par un administrateur (payments_rejected libère toutes les lignes) : un geste qui fait sortir la facture du lot, permis sur un compte clos comme l'annulation",
+        ),
+    ),
+    (
+        "kesh-db/src/repositories/payment_batches.rs",
+        "release_one_in_tx",
+        Statut::SortieAutorisee(
+            "Story 89-1 (AC 13) — libération d'une facture par un administrateur : la sortie du lot, permise sur un compte clos",
+        ),
+    ),
+    (
+        "kesh-db/src/repositories/payment_batches.rs",
+        "download_pain001",
+        Statut::SortieAutorisee(
+            "Story 89-1 (AC 13) — la marque du premier téléchargement et le fichier gardé : ni écriture comptable ni mouvement du compte ; le téléchargement reste permis sur un compte clos",
+        ),
+    ),
+    (
+        "kesh-db/src/repositories/payment_batches.rs",
+        "mark_restored_generated_or_confirmed_batches_unknown",
+        Statut::SortieAutorisee(
+            "Story 89-1 (D4, revue P3 MEDIUM-1) — règle de la restauration d'un .keshbackup : rend « inconnu » un lot generated ou confirmed jamais téléchargé ; état sûr, aucun mouvement du compte",
         ),
     ),
     // --- kesh-db : imports bancaires ------------------------------------
@@ -640,7 +672,12 @@ fn every_bank_account_writer_is_classified() {
     // Story 39-11c : 44 → 45 — l'`UPDATE bank_transactions` de l'étape (5 bis)
     // de `reconciliation_cancel::cancel_in_tx` (les autres lignes d'un paiement
     // Wise groupé), gardé par `ensure_open_in_tx` sur chacun de leurs comptes.
-    assert_eq!(sites.len(), 45, "sites vus :\n{}", detail.join("\n"));
+    // Story 89-1 : 45 → 49 — l'`UPDATE payment_batches` de `cancel_batch` passe à
+    // `cancel_generated_in_tx` (même compte), et quatre écrivains neufs :
+    // `release_items` et `release_one_in_tx` (`UPDATE payment_batch_items`),
+    // `download_pain001` et `mark_restored_generated_or_confirmed_batches_unknown`
+    // (`UPDATE payment_batches`).
+    assert_eq!(sites.len(), 49, "sites vus :\n{}", detail.join("\n"));
 }
 
 /// Second inventaire (AC8, C-28-4-22) — chaque appelant du créateur de

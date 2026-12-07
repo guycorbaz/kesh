@@ -29,6 +29,8 @@
 	interface Props {
 		accounts: AccountResponse[];
 		accountsLoadError: boolean;
+		/** Story 89-8 (D3-bis) : relance le seul chargement des comptes (« Réessayer »). Obligatoire : un relais oublié ne se compile pas. */
+		onRetryAccounts: () => void;
 		/** Compte d'impôt préalable (`default_vat_recoverable_account_id`), null si non configuré. */
 		recoverableAccountId: number | null;
 		/** Appelé à l'insertion : lignes générées + libellé suggéré. */
@@ -47,6 +49,7 @@
 	let {
 		accounts,
 		accountsLoadError,
+		onRetryAccounts,
 		recoverableAccountId,
 		onApply,
 		multiCurrency = false,
@@ -186,8 +189,10 @@
 	});
 	const fxPreviewError = $derived(fxPreview !== null && 'error' in fxPreview ? fxPreview.error : null);
 
+	// Story 89-8 : liste des comptes en échec, rien ne s'insère (comme le reste du formulaire).
 	const canInsert = $derived(
-		!configMissing &&
+		!accountsLoadError &&
+			!configMissing &&
 			!noRates &&
 			chargeAccountId !== null &&
 			counterpartyAccountId !== null &&
@@ -281,6 +286,7 @@
 						accounts={chargeOptions}
 						value={chargeAccountId}
 						loadError={accountsLoadError}
+						onRetry={onRetryAccounts}
 						excludeForeignCurrency={!multiCurrency}
 						onSelect={(id) => (chargeAccountId = id)}
 					/>
@@ -356,6 +362,7 @@
 						accounts={counterpartyOptions}
 						value={counterpartyAccountId}
 						loadError={accountsLoadError}
+						onRetry={onRetryAccounts}
 						excludeForeignCurrency={!multiCurrency}
 						onSelect={(id) => (counterpartyAccountId = id)}
 					/>

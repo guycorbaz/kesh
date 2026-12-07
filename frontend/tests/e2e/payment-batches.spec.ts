@@ -302,3 +302,259 @@ test.describe("Lots de paiement — réponse perdue (Story 73-1b, #1356)", () =>
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// Story 89-1 (#1873, #1913) — la facture d'un lot téléchargé ne part jamais deux fois.
+// ---------------------------------------------------------------------------
+
+/** Crée un lot sur `ids` par l'API ; rend son id. */
+async function lotParApi(
+  page: import("@playwright/test").Page,
+  bankAccountId: number,
+  ids: number[],
+): Promise<number> {
+  const ctx = await authedApiContext(page);
+  try {
+    const res = await ctx.post("/api/v1/payment-batches", {
+      data: {
+        bankAccountId,
+        requestedExecutionDate: todayInZurich(),
+        supplierInvoiceIds: ids,
+      },
+    });
+    expect(res.ok(), `create batch failed: ${res.status()}`).toBeTruthy();
+    const body = await res.json();
+    expect(body.batch, JSON.stringify(body)).not.toBeNull();
+    return body.batch.id as number;
+  } finally {
+    await disposeContextSafe(ctx);
+  }
+}
+
+/** Un appel d'API sous la session de la page ; rend `(statut, corps)`. */
+async function api(
+  page: import("@playwright/test").Page,
+  method: "get" | "post",
+  url: string,
+  data?: unknown,
+): Promise<{ status: number; body: unknown; text: string }> {
+  const ctx = await authedApiContext(page);
+  try {
+    const res = method === "get" ? await ctx.get(url) : await ctx.post(url, { data });
+    const text = await res.text();
+    let body: unknown = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+    return { status: res.status(), body, text };
+  } finally {
+    await disposeContextSafe(ctx);
+  }
+}
+
+async function loginAs(
+  page: import("@playwright/test").Page,
+  username: string,
+  password: string,
+) {
+  await clearAuthStorage(page);
+  await page.goto("/login");
+  await page.fill("#username", username);
+  await page.fill("#password", password);
+  await page.click('button[type="submit"]');
+  await expect(page).toHaveURL("/");
+}
+
+test.describe("Lots de paiement — fichier téléchargé, libération, annulation (Story 89-1)", () => {
+  test("Administrateur : télécharger, retélécharger, libérer, confirmer ; annuler un second lot", async ({
+    page,
+  }, testInfo) => {
+    await login(page);
+    const { expenseAccountId, bankAccountId } = await ensureSetup(page);
+    const f1 = await createSupplierWithInvoice(page, expenseAccountId);
+    const f2 = await createSupplierWithInvoice(page, expenseAccountId);
+    const lot = await lotParApi(page, bankAccountId, [f1, f2]);
+
+    await page.goto(`/payment-batches/${lot}`);
+    const etat = page.getByTestId("payment-batch-file-state");
+    await expect(etat).toHaveAttribute("data-state", "not_downloaded");
+    await page.screenshot({ path: capturePath(testInfo, "01-lot-jamais-telecharge"), fullPage: true });
+
+    // Premier téléchargement : aucun dialogue.
+    const premier = page.waitForEvent("download");
+    await page.getByTestId("payment-batch-download").click();
+    const contenu1 = await (await premier).createReadStream();
+    const morceaux1: Buffer[] = [];
+    for await (const m of contenu1) morceaux1.push(m as Buffer);
+    await expect(etat).toHaveAttribute("data-state", "downloaded");
+    await expect(page.getByTestId("payment-batch-download-warning")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "02-lot-telecharge"), fullPage: true });
+
+    // Second téléchargement : l'avertissement, puis le même fichier.
+    await page.getByTestId("payment-batch-download").click();
+    await expect(page.getByTestId("payment-batch-download-warning")).toBeVisible();
+    await page.screenshot({ path: capturePath(testInfo, "03-avertissement-second-telechargement") });
+    const second = page.waitForEvent("download");
+    await page.getByTestId("payment-batch-download-warning-confirm").click();
+    const contenu2 = await (await second).createReadStream();
+    const morceaux2: Buffer[] = [];
+    for await (const m of contenu2) morceaux2.push(m as Buffer);
+    expect(Buffer.concat(morceaux2).equals(Buffer.concat(morceaux1))).toBe(true);
+
+    // Libérer la première facture : case obligatoire, date d'exécution affichée.
+    await page
+      .locator(`[data-testid="payment-batch-item"][data-invoice-id="${f1}"]`)
+      .getByTestId("payment-batch-item-release")
+      .click();
+    const dialogue = page.getByTestId("payment-batch-release-dialog");
+    await expect(dialogue).toBeVisible();
+    await expect(dialogue).toContainText("Date d’exécution demandée");
+    const confirmer = page.getByTestId("payment-batch-release-dialog-confirm");
+    await expect(confirmer).toBeDisabled();
+    await page.screenshot({ path: capturePath(testInfo, "04-liberation-vide") });
+    await page.getByTestId("payment-batch-release-dialog-checkbox").check();
+    await expect(confirmer).toBeEnabled();
+    // La transition d'opacité du bouton finie : la capture montre l'état « prêt ».
+    await expect(confirmer).toHaveCSS("opacity", "1");
+    await page.screenshot({ path: capturePath(testInfo, "05-liberation-prete") });
+    await confirmer.click();
+    await expect(page.getByTestId("payment-batch-item-released")).toHaveCount(1);
+    await expect(page.getByTestId("payment-batch-download")).toHaveCount(0);
+    await expect(page.getByTestId("payment-batch-download-blocked")).toHaveAttribute(
+      "data-reason",
+      "partly_released",
+    );
+    await page.screenshot({ path: capturePath(testInfo, "06-ligne-liberee-sans-telechargement"), fullPage: true });
+
+    // Confirmer : la facture libérée reste ouverte.
+    await page.getByTestId("payment-batch-confirm").click();
+    await expect(page.getByTestId("payment-batch-status")).toHaveAttribute("data-status", "confirmed");
+    const f1Etat = (await api(page, "get", `/api/v1/supplier-invoices/${f1}`)).body as { status: string };
+    expect(f1Etat.status).toBe("open");
+    const f2Etat = (await api(page, "get", `/api/v1/supplier-invoices/${f2}`)).body as { status: string };
+    expect(f2Etat.status).toBe("paid");
+
+    // Second lot, téléchargé : « Annuler le lot » ouvre le dialogue des deux motifs.
+    const lot2 = await lotParApi(page, bankAccountId, [f1]);
+    expect((await api(page, "get", `/api/v1/payment-batches/${lot2}/pain001`)).status).toBe(200);
+    await page.goto(`/payment-batches/${lot2}`);
+    await page.getByTestId("payment-batch-cancel-declared").click();
+    const annulation = page.getByTestId("payment-batch-cancel-declared-dialog");
+    await expect(annulation).toBeVisible();
+    const annuler = page.getByTestId("payment-batch-cancel-declared-dialog-confirm");
+    await expect(annuler).toBeDisabled();
+    await page.screenshot({ path: capturePath(testInfo, "07-annulation-vide") });
+    await page.getByTestId("payment-batch-cancel-declared-dialog-choice-payments_rejected").check();
+    await expect(annuler).toBeDisabled();
+    await page.screenshot({ path: capturePath(testInfo, "08-annulation-motif-sans-case") });
+    await page.getByTestId("payment-batch-cancel-declared-dialog-checkbox").check();
+    await expect(annuler).toBeEnabled();
+    await expect(annuler).toHaveCSS("opacity", "1");
+    await page.screenshot({ path: capturePath(testInfo, "09-annulation-prete") });
+    await annuler.click();
+    await expect(page.getByTestId("payment-batch-status")).toHaveAttribute("data-status", "cancelled");
+    await expect(page.getByTestId("payment-batch-cancel-declaration")).toHaveAttribute(
+      "data-declaration",
+      "payments_rejected",
+    );
+    await expect(page.getByTestId("payment-batch-download")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "10-lot-annule-motif"), fullPage: true });
+
+    // La liste marque les fichiers téléchargés.
+    await page.goto("/payment-batches");
+    await expect(page.getByTestId("payment-batch-row-file-state").first()).toBeVisible();
+    await page.screenshot({ path: capturePath(testInfo, "11-liste-marques"), fullPage: true });
+  });
+
+  test("Comptable : renvoi à un administrateur ; annulation du règlement à case, facture retenue", async ({
+    page,
+  }, testInfo) => {
+    await login(page);
+    const { expenseAccountId, bankAccountId } = await ensureSetup(page);
+    const username = `compta-89-${Date.now()}`;
+    const cree = await api(page, "post", "/api/v1/users", {
+      username,
+      password: "MotDePasse12345",
+      role: "Comptable",
+    });
+    expect(cree.status, cree.text).toBe(201);
+    const f1 = await createSupplierWithInvoice(page, expenseAccountId);
+    const f2 = await createSupplierWithInvoice(page, expenseAccountId);
+    const lotTelecharge = await lotParApi(page, bankAccountId, [f1]);
+    expect((await api(page, "get", `/api/v1/payment-batches/${lotTelecharge}/pain001`)).status).toBe(200);
+    const lotConfirme = await lotParApi(page, bankAccountId, [f2]);
+    const conf = await api(page, "post", `/api/v1/payment-batches/${lotConfirme}/confirm`, {
+      paymentDate: todayInZurich(),
+    });
+    expect(conf.status, conf.text).toBe(200);
+
+    await loginAs(page, username, "MotDePasse12345");
+    await page.goto(`/payment-batches/${lotTelecharge}`);
+    await expect(page.getByTestId("payment-batch-cancel-admin-only")).toBeVisible();
+    await expect(page.getByTestId("payment-batch-cancel")).toHaveCount(0);
+    await expect(page.getByTestId("payment-batch-item-release")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "12-vue-comptable-lot-telecharge"), fullPage: true });
+
+    // Facture payée par un lot confirmé : le dialogue à case de l'annulation du règlement.
+    await page.goto(`/supplier-invoices/${f2}`);
+    await page.getByTestId("supplier-invoice-settlement-cancel").click();
+    const dialogue = page.getByTestId("supplier-invoice-held-settlement-cancel");
+    await expect(dialogue).toBeVisible();
+    await expect(dialogue).toContainText(`retenue par le lot de paiement n° ${lotConfirme}`);
+    const confirmer = page.getByTestId("supplier-invoice-held-settlement-cancel-confirm");
+    await expect(confirmer).toBeDisabled();
+    await page.screenshot({ path: capturePath(testInfo, "13-annulation-reglement-vide") });
+    await page.getByTestId("supplier-invoice-held-settlement-cancel-checkbox").check();
+    await expect(confirmer).toBeEnabled();
+    await expect(confirmer).toHaveCSS("opacity", "1");
+    await page.screenshot({ path: capturePath(testInfo, "14-annulation-reglement-case-cochee") });
+    await confirmer.click();
+    await expect
+      .poll(async () => ((await api(page, "get", `/api/v1/supplier-invoices/${f2}`)).body as { status: string }).status)
+      .toBe("open");
+
+    // Un nouveau lot la refuse : retenue par le lot confirmé.
+    const nouveau = await api(page, "post", "/api/v1/payment-batches", {
+      bankAccountId,
+      requestedExecutionDate: todayInZurich(),
+      supplierInvoiceIds: [f2],
+    });
+    expect(nouveau.status).toBe(200);
+    const corps = nouveau.body as { batch: unknown; failed: Array<{ errorCode: string }> };
+    expect(corps.batch).toBeNull();
+    expect(corps.failed[0].errorCode).toBe("SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH");
+
+    // Le formulaire de création dit le refus.
+    const numero = ((await api(page, "get", `/api/v1/supplier-invoices/${f2}`)).body as {
+      internalNumber: string;
+    }).internalNumber;
+    await page.goto("/payment-batches");
+    await page.getByTestId("payment-batch-new").click();
+    const form = page.getByTestId("payment-batch-form");
+    await form.locator("select").selectOption({ index: 1 });
+    await form
+      .locator("label")
+      .filter({ hasText: numero })
+      .getByTestId("payment-batch-invoice-checkbox")
+      .check();
+    await page.getByTestId("payment-batch-submit").click();
+    await expect(page.getByTestId("payment-batch-result")).toContainText(
+      `Retenue par le lot de paiement n° ${lotConfirme} : un administrateur doit d'abord la libérer`,
+    );
+    await page.screenshot({ path: capturePath(testInfo, "15-refus-au-formulaire"), fullPage: true });
+  });
+
+  test("lot jamais téléchargé : le geste ordinaire d'annulation", async ({ page }) => {
+    await login(page);
+    const { expenseAccountId, bankAccountId } = await ensureSetup(page);
+    const f = await createSupplierWithInvoice(page, expenseAccountId);
+    const lot = await lotParApi(page, bankAccountId, [f]);
+    await page.goto(`/payment-batches/${lot}`);
+    await expect(page.getByTestId("payment-batch-cancel-declared")).toHaveCount(0);
+    page.once("dialog", (d) => d.accept());
+    await page.getByTestId("payment-batch-cancel").click();
+    await expect(page.getByTestId("payment-batch-status")).toHaveAttribute("data-status", "cancelled");
+  });
+});
