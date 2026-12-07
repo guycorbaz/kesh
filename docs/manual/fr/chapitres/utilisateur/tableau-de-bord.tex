@@ -53,12 +53,42 @@ son exercice jusqu'au rechargement.
 
 \paragraph{Les barres.} Pour chaque mois, les revenus en vert, à gauche, et les dépenses en
 rouge, à droite, sans résultat ni cumul. La position et la légende disent laquelle est
-laquelle, sans la couleur ; au survol, chaque mois donne ses deux montants.
+laquelle, sans la couleur.
 Le graphique a \textbf{autant de mois que l'exercice}, et non douze :
 treize pour un exercice du 15 mars au 14 mars suivant. Sur un exercice long, tous les mois
 restent dessinés mais leurs étiquettes se clairsèment (au-delà de douze mois, un par
 trimestre ; au-delà de trente-six, chaque janvier) ; le tableau \emph{Détail par mois} les
 porte tous, et les chiffres. Un mois peut être négatif : sa barre part sous l'axe.
+
+\paragraph{Le total de l'exercice.} À \textbf{droite} du graphique, deux colonnes donnent le
+total de l'\textbf{exercice affiché} (non l'année civile) : les revenus en vert, à gauche, les
+dépenses en rouge, à droite, chacun avec son montant écrit au-dessus de sa colonne (au-dessous
+si le total est négatif ; \texttt{0.00} sans colonne s'il est nul). Ces deux montants seulement :
+ni résultat ni différence. Ils égalent la somme des mois du tableau \emph{Détail par mois} et
+changent avec l'exercice choisi dans la liste. Ces colonnes ont \textbf{leur propre échelle},
+séparée de celle des barres par un trait : on ne compare pas la hauteur d'une colonne du total à
+celle d'une barre d'un mois. Sur un écran étroit (fenêtre de moins de 1024~pixels), le total passe
+\textbf{sous} le graphique, séparé de lui par un trait horizontal. Il a pour lecteurs d'écran un
+nom qui porte l'exercice et les deux montants.
+
+\paragraph{Survoler une barre.} Avec la souris, viser une barre du graphique l'\textbf{accentue}
+(les autres s'estompent) et écrit son \textbf{montant} sur une ligne sous la légende, avec le
+mois (« mars 2026 : revenus 1’200.00 ») ; quitter la zone efface les deux. Vous n'avez pas à
+viser la barre elle-même : la zone de chaque barre est la \textbf{moitié du mois}, sur toute la
+hauteur du graphique, la moitié gauche pour les revenus, la moitié droite pour les dépenses. Une
+barre très basse, ou un montant nul (la ligne écrit alors \texttt{0.00}, sans barre à accentuer),
+se vise donc aussi. Un clic dans la zone ouvre les écritures du \emph{mois}. Le
+graphique n'a pas d'arrêt de tabulation : au \textbf{clavier}, les montants se lisent dans le
+tableau \emph{Détail par mois}, dont chaque mois est un lien, sans que les barres soient accentuées.
+Au \textbf{doigt}, un toucher ouvre tout de suite les écritures du mois, sans montrer le montant :
+il se lit dans ce même tableau. La ligne du montant n'est pas relue par un lecteur d'écran, qui
+lit la description du graphique et le tableau.
+
+\paragraph{La disposition.} À partir d'une fenêtre de 1440~pixels, le graphique mensuel occupe
+les \textbf{deux tiers} de la largeur et les principaux postes de charges le \textbf{tiers} ; en
+dessous de 1440~pixels, les deux cartes sont \textbf{empilées} à pleine largeur, le graphique
+d'abord. Un exercice de plus de douze mois donne au graphique la largeur entière, et aux postes la
+ligne suivante.
 
 \paragraph{Ce qui est écarté, et ce qui ne l'est pas.}
 \begin{itemize}
