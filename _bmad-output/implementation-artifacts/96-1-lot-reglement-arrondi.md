@@ -1,6 +1,6 @@
 # Story 96-1-lot-reglement-arrondi : un lot de paiement refuse une facture fournisseur au total sous le centime
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-07 (Opus 5.5), reprise le même jour (agent de rédaction, Sonnet 5.5) après la décision de Guy. Workflow `bmad-create-story`, sans développement. Worktree `/home/gcorbaz/devel/kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-1-lot-reglement-arrondi`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1844 (P2, `bug`, milestone v0.26.0)**. Ex-89-2.*
 
@@ -118,3 +118,42 @@ Production : `crates/kesh-db/src/repositories/payment_batches.rs` (`validate_inv
 - 2026-12-07 — **Décision de Guy : remède B** (refuser la facture au total sous le centime dans un lot, avec un message de correction). Fiche reprise (agent de rédaction, Sonnet 5.5) : le refus se place à `validate_invoice_for_batch` seulement (aucune voie d'ajout de lignes sous le centime depuis la 0.17.0), code `SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME`, message en quatre langues, lots déjà créés inchangés (une phrase au manuel) ; critères et tâches ramenés à ce remède ; questions Q2 à Q5 retirées, Q1 reformulée ; modules : `supplier_invoices.rs` et les `errors.rs` ne sont plus touchés. Validation à lancer.
 - 2026-12-07 — **Validation P1 (Opus 5.5, 0/0/1/6)**, remédiée. Chaque prémisse relue au code : M1 vraie (`lot_a_demi_centimes` `:436` forge avant `create_batch`, appels `:466`, `:494`, `:517` ; `purchase_payable_line` lit `ttc` sur l'écriture d'achat ; `support/sous_centime.rs` existe) → trois tests nommés, lot créé avant le forgeage, AC 5 sur le crédit de banque à 100.0040 ; L1 vraie (100.0040 s'arrondit vers le bas : « dans un sens ou dans l'autre ») ; L2 vraie (le manuel l. 513-514 dit la correction de la facture, non une écriture) ; L3 vraie (verrou de période, manuel l. 365-367, ajouté à la liste) ; L4 vraie (le libellé montre le total exact, `{ $amount }`, texte en quatre langues) ; L5 vraie (lignes du manuel 509-514 et 822-834 ; `api-external.md` l. 868 et 1402 ajoutées) ; L6 vraie (valeurs 100.0040, 100.0050, 100.0000, quatre mutations nommées). Aucun finding écarté.
 - 2026-12-07 — **Validation P2 (Sonnet 5.5, 0/0/0/6), validation terminée.** Six LOW corrigés après lecture de chaque prémisse : L1 vraie (`CLES_RELEVEES = 527`, `i18n-un-repli-par-cle.test.ts:315`) ; L2 vraie (une seule formule, le libellé) ; L3 vraie (`NO_PAYMENT_COORDINATES` l. 606 précède la garde) ; L4 vraie (nom du fichier `payment-batch-helpers.ts`, `#[path]`, 100.0050 par total seul) ; L5 vraie (`pay` non refusé, au manuel) ; L6 (rupture annoncée ⚠️, `b` déjà porté par la release). Statut `in-progress`.
+- 2026-12-07 — **Développement (Opus 5.5), statut `review`.** Tests rouges d'abord (5 neufs rouges sur 64, journal `kesh-gate-logs/e96/96-1/rouge.log`), puis la garde, le libellé, les compteurs, les mutations, le manuel et la capture. Écart à la fiche : les trois tests existants créent bien le lot avant de forger, mais forgent par SQL le total des factures, le montant brut des lignes du lot (que le fichier lit) et le total du lot, et non par `amener_sous_le_centime` : celui-ci ne monte que 100.0040, alors que ces tests éprouvent l'arrondi vers le haut (100.0050, 200.0050) ; `amener_sous_le_centime` sert à l'AC 5 seulement. Gates ciblés seulement, voir le Dev Agent Record ; **gate complet et E2E complet : non joués ici, à jouer sur le serveur d'exécution.**
+
+## Dev Agent Record
+
+### Agent
+Opus 5.5, un seul agent, sans sous-agent.
+
+### Rouge d'abord
+`nextest -E 'binary(payment_batches_repository) | binary(payment_batches_telechargement_e2e)'` sur la base sans garde (`kesh-gate-logs/e96/96-1/rouge.log`) : **64 tests, 59 verts, 5 rouges** — `une_facture_au_total_sous_le_centime_est_refusee_les_autres_creees` (AC 1, 6), `un_lot_dont_toutes_les_factures_sont_sous_le_centime_n_existe_pas` (AC 2), `la_garde_du_centime_vient_apres_les_retenues_et_avant_les_iban` (AC 4), `la_garde_du_centime_emploie_la_fonction_du_fichier` (garde de source), et `une_facture_au_total_sous_le_centime_est_refusee_en_200` (route, `kesh-api`). Verts d'emblée, comme prévu : `une_facture_au_centime_reste_acceptee` (AC 3) et `un_lot_existant_garde_l_ecart_a_sa_confirmation` (AC 5, non-régression), ainsi que les trois tests existants adaptés.
+
+### Correctif
+- `crates/kesh-db/src/repositories/payment_batches.rs`, `validate_invoice_for_batch` : `if total_amount != kesh_payment::pain001::instructed_amount(total_amount)` refuse la facture dans `failed[]` (`SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME`, `details.totalAmount` = `total_amount.to_string()`, quatre décimales), **après** `ALREADY_IN_GENERATED_BATCH` et `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH`, **avant** `INVALID_QR_IBAN` / `INVALID_IBAN`. Aucune migration.
+- Frontend : `failedItemLabel` (`case` neuf, `{ $amount }` = `details.totalAmount`), JSDoc recomptée depuis la source (10 `case`, 11 clés : « Dix codes », « onze clés »). Clé `payment-batches-failed-supplier-invoice-total-not-at-centime` dans les quatre catalogues, texte exact de la fiche.
+- Compteurs recomptés par la garde elle-même : `sitesTotal` **4279 → 4280** (`i18n-keys.test.ts:1469`), `CLES_RELEVEES` **527 → 528** (`i18n-un-repli-par-cle.test.ts:315`) ; chacun a rougi (`expected 4280 to be 4279`, `expected 528 to be 527`) avant d'être relevé.
+
+### Mutations (`kesh-gate-logs/e96/96-1/mutations-final.log`, binaire `payment_batches_repository`, 39 tests)
+Chacune appliquée, constatée rouge, défaite par copie de l'original puis `touch`, `git diff` du fichier vide ensuite ; un run complet après restauration (`apres-restauration.log`) confirme le vert.
+- (a) garde retirée (`if false && …`) : **3 rouges** (AC 1/6, AC 2, AC 4).
+- (b) garde placée avant les gardes de retenue : **1 rouge** (AC 4, `la_garde_du_centime_vient_apres_les_retenues_et_avant_les_iban`).
+- (c) prédicat qui ne refuse que les arrondis vers le haut (`instructed_amount(t) > t`) : **1 rouge** (le cas 100.0040 de AC 1/6).
+- (d) prédicat par `round_dp(2)` recopié : **1 rouge**, la garde de source `la_garde_du_centime_emploie_la_fonction_du_fichier` (aucun test de comportement ne le distingue : `round_dp(2)` refuse aussi 100.0040 et 100.0050). Un premier run de (d) a été tué par le plafond mémoire pendant la compilation (`mutation-d-tue-oom.log`) et rejoué seul.
+
+### Gates ciblés (verts)
+- `cargo fmt --all -- --check` : vert. `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy.log`).
+- `nextest -E 'binary(payment_batches_repository) | binary(payment_batches_telechargement_e2e) | binary(textes_coherents)'` : **108 tests, 108 verts** (`vert.nextest.log`).
+- Frontend : `npm run check` 0 erreur (30 avertissements antérieurs) ; `lint-i18n-ownership` PASS ; `test:unit` **393 fichiers, 7023 tests verts** ; `npm run build` vert.
+- **Non joués** : gate complet (un repository de `kesh-db` change : obligatoire, sur le serveur d'exécution), E2E Playwright complet.
+
+### Recette visuelle
+`kesh-gate-logs/e96/96-1/capture/lot-refus-sous-le-centime.png` (script `capture.mjs` à côté) : écran des lots, build statique, API interceptée, données inventées, thème clair. Le refus s'affiche sous « Factures non incluses » : « AF-2026-0012 — Total de 100.0040 : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot. », alors que la liste montre 100.00 pour cette facture ; le lot créé avec l'autre facture est annoncé au-dessus. Regardée : texte lisible, non tronqué.
+
+### Manuel et contrat
+`factures-fournisseurs-et-paiements.tex` : § *Une facture fournisseur au total sous le centime* réécrite (le lot refuse la facture : motif, total exact, facture nommée, autres factures créées, aucun lot si toutes refusées, ordre des gardes, droits inchangés, lot déjà créé non modifié, paiement depuis la fiche inchangé) ; verrou de période ajouté à la liste *La corriger au centime* ; § *Les montants du fichier* réécrite (la facture n'entre plus dans un lot). `docs/api-external.md` : paragraphe ⚠️ du code neuf, phrase du lot créé avant, « payables hors lot pain.001 ». Aucun PDF, pas de CHANGELOG. **Non fait, hors fiche** : relecture du PDF aplati (passe de revue), DE/IT/EN.
+
+### File List
+Production : `crates/kesh-db/src/repositories/payment_batches.rs` ; `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` ; `frontend/src/lib/features/payment-batches/payment-batch-helpers.ts`.
+Tests : `crates/kesh-db/tests/payment_batches_repository.rs` ; `crates/kesh-api/tests/payment_batches_telechargement_e2e.rs` ; `frontend/src/lib/features/payment-batches/payment-batch-helpers.test.ts` ; `frontend/src/lib/shared/i18n-keys.test.ts` ; `frontend/src/lib/shared/i18n-un-repli-par-cle.test.ts`.
+Documentation : `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex` ; `docs/api-external.md` ; cette fiche ; `_bmad-output/implementation-artifacts/sprint-status.yaml`.
+Modules de production touchés : `kesh-db`, `kesh-i18n`, frontend `payment-batches` (trois, comme prévu).
