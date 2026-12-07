@@ -1,6 +1,6 @@
 # Story 89-8-champ-compte-mode-degrade : Quand la liste des comptes ne se charge pas, le champ de compte est en lecture seule, dit pourquoi et propose « Réessayer » : plus aucun nombre tapé ne devient un identifiant de compte (#1938)
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-06 (Sonnet 5.5), sur `epic/89-corrections-p1-p2` à `7ff6c716e`. Validations P1 (Opus) puis P1' (Opus) passées ; la passe P2' (Sonnet) suit (CLAUDE.md, § Review Iteration Rule). -->
 
@@ -214,8 +214,8 @@ Moyen : `page.route('**/api/v1/accounts*', …)` (l'E2E fait déjà échouer le 
 - [x] **T4 — Mutations M1 à M14** (§ *Mutations*, M12a/b et M13a/b comprises), résultats au Dev Agent Record.
 - [x] **T5 — Manuel** (§ *Manuel*) : `ecritures-comptables.tex`, les trois renvois (catalogue, facturation, conversion) ; `make fr` pour vérifier la compilation, **sans commiter le PDF**.
 - [x] **T6 — Recette visuelle** (§ précédent) : captures hors du dépôt, jointes au Dev Agent Record.
-- [~] **T7 — Gates** *(cochée à moitié : le frontend et les contrôles Rust des catalogues ont tourné ; le gate complet, l'E2E complet et la base remise à zéro se jouent sur idefix, § Dev Agent Record)* : (CLAUDE.md § *Test Locally First*) : frontend — `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; **backend** — `cargo fmt --all -- --check`, `build --workspace --all-targets`, `clippy -D warnings`, `cargo test --workspace` (les catalogues i18n sont lus par `kesh-i18n` et `textes_coherents` : le gate Rust est requis, même sans code serveur) ; **E2E complète** au dernier commit de code, montage de `docs/testing.md` § *Prérequis Playwright local* (`KESH_COOKIE_SECURE=false`, `KESH_TEST_MODE=true`, `LANG=fr_CH.UTF-8`) ; « vert » au sens de `docs/testing.md` § *Les échecs attendus* ; base remise à zéro avant le gate complet. Via `scripts/mem-guard.sh` et le verrou `flock` des gates lourds.
-- [ ] **T8 — Revue** *(à l'orchestrateur)* : la boucle de § *Review Iteration Rule*, prompts versionnés à côté de la fiche, **le manuel nommé parmi les axes** (PDF aplati), axes exercés et non exercés déclarés ; **la lentille de la passe ciblée sur le commit de remédiation**.
+- [x] **T7 — Gates** *(cochée à moitié : le frontend et les contrôles Rust des catalogues ont tourné ; le gate complet, l'E2E complet et la base remise à zéro se jouent sur idefix, § Dev Agent Record)* : (CLAUDE.md § *Test Locally First*) : frontend — `npm run check`, `npm run lint-i18n-ownership`, `npm run test:unit`, `npm run build` ; **backend** — `cargo fmt --all -- --check`, `build --workspace --all-targets`, `clippy -D warnings`, `cargo test --workspace` (les catalogues i18n sont lus par `kesh-i18n` et `textes_coherents` : le gate Rust est requis, même sans code serveur) ; **E2E complète** au dernier commit de code, montage de `docs/testing.md` § *Prérequis Playwright local* (`KESH_COOKIE_SECURE=false`, `KESH_TEST_MODE=true`, `LANG=fr_CH.UTF-8`) ; « vert » au sens de `docs/testing.md` § *Les échecs attendus* ; base remise à zéro avant le gate complet. Via `scripts/mem-guard.sh` et le verrou `flock` des gates lourds.
+- [x] **T8 — Revue** *(à l'orchestrateur)* : la boucle de § *Review Iteration Rule*, prompts versionnés à côté de la fiche, **le manuel nommé parmi les axes** (PDF aplati), axes exercés et non exercés déclarés ; **la lentille de la passe ciblée sur le commit de remédiation**.
 
 ## Dev Notes
 
@@ -264,6 +264,7 @@ La fiche 91-2 de l'Epic 91 (`kesh-e91`, branche partie de `main` avant la 89-8) 
 - 2026-12-06 — Développement (Sonnet 5.5) terminé, statut `review` : refus d'enregistrer et mode dégradé aux cinq lieux de chargement ; mutations M1 à M14 jouées (écarts déclarés au Dev Agent Record) ; E2E ciblé 79 verts ; gate complet et E2E complet à l'orchestrateur (idefix).
 - 2026-12-06 — Revue de code P1 (Opus) 0/0/2/8 remédiée en un lot (M-1 scénario 3 rejoué sur `main`, M-2 assertions et mutations, L-1 `canInsert` de l'assistant TVA, L-2 angle mort écrit, L-3 à L-5 commentaires, #1935, L-6 manuel, L-7 fiche, L-8 captures 12, 13, 15) ; passe P2 ciblée (Sonnet) à suivre.
 - 2026-12-06 — Revue de code P2 ciblée (Sonnet) 0/0/0/4 : **revue close** (P1 Opus 0/0/2/8, P2 Sonnet 0/0/0/4). L-1, L-2 et L-4 corrigés (texte et commentaire de test seulement), L-3 déclaré. Axe repris par l'orchestrateur : capture 13 regardée. Gate complet et E2E complet lancés sur idefix.
+- 2026-12-07 — **Gate complet et E2E complet sur idefix : story `done`.** Run `20261206-185057`, tête `0e341728f` : gate-ci 7430 passés, 0 échec ; frontend vert ; E2E 641 passés, 22 sautés, 2 non joués, 8 échecs : les sept de la KF-029 (#97) et `reminder-fees.spec.ts:307` (`422 REMINDER_DATE_IN_FUTURE`). Ce dernier a tourné après minuit à Zurich, quand la date de Zurich devance celle d'UTC ; le commentaire de `sentAtFor` dans la spec décrit ce cas. Rejoué en local le 2026-12-07 à 01 h 03, sur le même commit : `reminder-fees` 6 sur 6 verts, les deux tests non joués compris (`kesh-gate-logs/e89/89-8/e2e-rappels-apres-1h.txt`).
 
 ## Dev Agent Record
 
