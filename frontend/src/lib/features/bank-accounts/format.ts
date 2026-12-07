@@ -351,8 +351,7 @@ export function openingAmountPayload(raw: string): string | null {
  * espace fine insécable, U+202F), exact jusqu'à quatre décimales
  * ({@link formatChfExact}), pour le montrer avant le geste ; `null` si la saisie
  * n'est pas claire ({@link openingAmountKind}, Story 35-6 : jamais « NaN CHF »,
- * #1028). Limites suivies : « 0.00 CHF » pour un montant nul (#1027), moteur sans
- * `Intl.NumberFormat` v3 (#1031).
+ * #1028).
  */
 export function openingAmountPreview(raw: string): string | null {
 	const amount = openingAmountPayload(raw);
@@ -373,6 +372,11 @@ const CHF_EXACT = new Intl.NumberFormat('fr-CH', {
  * (`DECIMAL(19,4)`), là où {@link formatChfBalance} arrondit au centime.
  * La chaîne est passée telle quelle à `Intl.NumberFormat` (format exact des
  * décimaux sous forme de chaîne), sans passer par un `number`.
+ *
+ * **Limite assumée (#1031).** Ce format exact suppose `Intl.NumberFormat` v3 (Chrome 106,
+ * Firefox 116, Safari 15.4) : sur un moteur plus ancien, l'aperçu est arrondi au-delà de
+ * quinze chiffres significatifs. L'écriture enregistrée reste exacte (le serveur reçoit la
+ * chaîne, non l'aperçu) : le cas, très rare, ne fausse ni les comptes ni les données.
  */
 export function formatChfExact(amount: string): string {
 	return (CHF_EXACT.format as (value: string) => string)(amount);
