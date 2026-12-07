@@ -600,7 +600,10 @@ async fn level_query_param_crud_and_validation(pool: MySqlPool) {
         "niveau 3 = défaut Rust « Dernier rappel — facture … »"
     );
     assert!(
-        !get3["subject"].as_str().unwrap().contains("avant poursuite"),
+        !get3["subject"]
+            .as_str()
+            .unwrap()
+            .contains("avant poursuite"),
         "le niveau 3 ne promet plus de poursuite (#1927)"
     );
 
