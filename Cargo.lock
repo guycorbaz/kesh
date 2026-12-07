@@ -620,9 +620,9 @@ checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
 
 [[package]]
 name = "cookie"
-version = "0.18.2"
+version = "0.18.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87"
+checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "percent-encoding",
  "time",
@@ -1956,7 +1956,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-api"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "argon2",
  "axum",
@@ -2014,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-core"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2031,7 +2031,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-db"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chrono",
  "dotenvy",
@@ -2056,7 +2056,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-i18n"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chrono",
  "fluent-bundle",
@@ -2071,7 +2071,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-import"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chardetng",
  "chrono",
@@ -2088,7 +2088,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-payment"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chrono",
  "quick-xml",
@@ -2099,7 +2099,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-qrbill"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chrono",
  "kesh-core",
@@ -2116,7 +2116,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-reconciliation"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chrono",
  "kesh-core",
@@ -2133,7 +2133,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-report"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chrono",
  "criterion",
@@ -2154,7 +2154,7 @@ dependencies = [
 
 [[package]]
 name = "kesh-seed"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "chrono",
  "dotenvy",

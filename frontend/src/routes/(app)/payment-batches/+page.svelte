@@ -294,7 +294,7 @@
 					<li>
 						{supplierInvoiceShortLabel(
 							openInvoices.find((i) => i.id === f.supplierInvoiceId) ?? { id: f.supplierInvoiceId },
-						)} — {failedItemLabel(f.errorCode)}
+						)} — {failedItemLabel(f.errorCode, f.details)}
 					</li>
 				{/each}
 			</ul>
@@ -330,7 +330,27 @@
 					<td class="py-2 font-mono">#{b.id}</td>
 					<!-- Story v0171 (#871) : date en forme suisse. -->
 					<td class="py-2">{formatSwissDate(b.requestedExecutionDate)}</td>
-					<td class="py-2">{paymentBatchStatusLabel(b.status)}</td>
+					<td class="py-2">
+						{paymentBatchStatusLabel(b.status)}
+						<!-- Story 89-1 (AC 14) — la marque de l'état du fichier. -->
+						{#if b.pain001FileState === 'downloaded'}
+							<span
+								class="ml-2 text-xs text-text-muted"
+								data-testid="payment-batch-row-file-state"
+								data-state="downloaded"
+							>
+								{i18nMsg('payment-batches-mark-downloaded', 'fichier téléchargé')}
+							</span>
+						{:else if b.pain001FileState === 'unknown'}
+							<span
+								class="ml-2 text-xs text-text-muted"
+								data-testid="payment-batch-row-file-state"
+								data-state="unknown"
+							>
+								{i18nMsg('payment-batches-mark-unknown', 'téléchargement inconnu')}
+							</span>
+						{/if}
+					</td>
 					<td class="py-2 text-right">{formatBatchTotal(b.totalAmount)}</td>
 				</tr>
 			{/each}

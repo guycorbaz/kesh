@@ -122,7 +122,9 @@ Elle est informative~: c'est l'état du compte, non sa date, qui refuse les écr
           rejet}, dans le détail de son import, la remet parmi les propositions
           (\S\ref{sec:reconciliation})~;
     \item si un \textbf{lot de paiement généré} sur ce compte n'est ni confirmé ni annulé~:
-          confirmez-le ou annulez-le (\S\ref{sec:paiements-fournisseurs}).
+          confirmez-le, ou annulez-le s'il n'a pas été téléchargé~; sinon, un administrateur
+          libère ses factures ou l'annule (\S\ref{sec:paiements-fournisseurs},
+          \S\ref{sec:lot-telecharge}).
 \end{itemize}
 
 \paragraph{Ce qui devient impossible.} Sur un compte clos, Kesh refuse --- à l'écran comme par
@@ -135,7 +137,9 @@ une clé d'API~:
           l'annulation d'un tel règlement~;
     \item l'annulation d'une facture fournisseur payée par ce compte~;
     \item la création et la confirmation d'un lot de paiement --- l'\textbf{annulation} d'un lot
-          déjà généré reste possible~;
+          déjà généré reste possible (ordinaire s'il n'a jamais été téléchargé, par un
+          administrateur sinon), comme la libération d'une facture et le téléchargement du
+          fichier~;
     \item la modification du compte, et son archivage.
 \end{itemize}
 Le compte n'est plus proposé dans les sélecteurs --- import, réconciliation, règlement d'une

@@ -932,3 +932,22 @@ test('facture : le résiduel traverse la frontière HTTP (Story 24-2)', async ({
 	await page.goto(`/invoices/${invoiceId}`);
 	await expect(page.getByTestId('invoice-amount-due')).toHaveCount(0);
 });
+
+// Story 90-1 (#1874, AC 1) — la ligne d'une facture à TVA, dans la liste, lit le même
+// total TVA comprise que sa fiche (« Total TTC »), et non le hors taxe.
+test('liste des factures : la ligne lit le même Total TTC que la fiche (90-1)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('TTC Liste'));
+	const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+
+	// 4.5 × 200.00 à 8.1 % : 900.00 HT, 972.90 TTC.
+	await page.goto(`/invoices?contactId=${contactId}`);
+	const cellule = page.getByTestId('invoice-row-total');
+	await expect(cellule).toHaveCount(1);
+	await expect(cellule).toHaveText('972.90');
+	await expect(page.getByRole('columnheader', { name: 'Total TTC', exact: true })).toBeVisible();
+
+	await page.goto(`/invoices/${invoiceId}`);
+	const pied = page.locator('tfoot tr', { hasText: 'Total TTC' }).locator('td').last();
+	await expect(pied).toHaveText('972.90');
+});

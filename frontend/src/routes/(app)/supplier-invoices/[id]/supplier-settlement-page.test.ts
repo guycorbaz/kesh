@@ -109,6 +109,7 @@ function inv(
     settlementCancelBlockedBy: null,
     settlementCancelBlockedLabel: null,
     lastConfirmedBatch: null,
+    heldByConfirmedBatchId: null,
     cancellable: true,
     cancelBlockedBy: null,
     cancelBlockedLabel: null,
@@ -184,27 +185,70 @@ describe("fiche facture fournisseur — annuler le règlement", () => {
     expect(queryByTestId("supplier-invoice-settlement-cancel")).toBeNull();
   });
 
-  it("lot confirmé ⇒ la confirmation avertit du double paiement, sans dire « payée par ce lot » (mutation : avertissement omis)", async () => {
+  // Story 89-1 (#1913, M-10, AC 21) — dans le champ (`paid` et `heldByConfirmedBatchId`), le
+  // dialogue à case remplace `confirm(message)`, pour le Comptable comme pour
+  // l'Administrateur ; hors du champ, le geste d'aujourd'hui, sans consigne de lot.
+  // Mutation M24 : `confirm(message)` dans le champ, ou lecture de `lastConfirmedBatch`.
+  for (const qui of ["Comptable", "Admin"]) {
+    it(`retenue par un lot confirmé ⇒ le dialogue à case, pour ${qui} (M24)`, async () => {
+      role.value = qui;
+      getMock.mockResolvedValue(
+        inv({
+          lastConfirmedBatch: { id: 42, confirmedAt: "2026-07-02T10:00:00" },
+          heldByConfirmedBatchId: 42,
+        }),
+      );
+      cancelSettlementMock.mockResolvedValue({
+        invoice: inv({ status: "open", heldByConfirmedBatchId: 42 }),
+        reversalJournalEntryId: 1,
+      });
+      const { findByTestId, getByTestId, getAllByTestId } = render(Page);
+      await fireEvent.click(await findByTestId("supplier-invoice-settlement-cancel"));
+      expect(confirmSpy).not.toHaveBeenCalled();
+      await findByTestId("supplier-invoice-held-settlement-cancel");
+      const textes = getAllByTestId("supplier-invoice-held-settlement-cancel-paragraph").map(
+        (p) => p.textContent ?? "",
+      );
+      expect(textes[0]).toContain("Annuler ce règlement ? Une écriture inverse");
+      expect(textes[1]).toContain("retenue par le lot de paiement n° 42");
+      expect(textes[1]).toContain("libération par un administrateur");
+      const confirmer = getByTestId(
+        "supplier-invoice-held-settlement-cancel-confirm",
+      ) as HTMLButtonElement;
+      expect(confirmer.disabled).toBe(true);
+      await fireEvent.click(getByTestId("supplier-invoice-held-settlement-cancel-cancel"));
+      expect(cancelSettlementMock).not.toHaveBeenCalled();
+
+      await fireEvent.click(await findByTestId("supplier-invoice-settlement-cancel"));
+      await fireEvent.click(
+        await findByTestId("supplier-invoice-held-settlement-cancel-checkbox"),
+      );
+      const pret = getByTestId(
+        "supplier-invoice-held-settlement-cancel-confirm",
+      ) as HTMLButtonElement;
+      expect(pret.disabled).toBe(false);
+      await fireEvent.click(pret);
+      await waitFor(() => expect(cancelSettlementMock).toHaveBeenCalledWith(9));
+    });
+  }
+
+  it("lot confirmé mais ligne libérée (`heldByConfirmedBatchId` nul) ⇒ le geste d'aujourd'hui, sans consigne de lot (M24)", async () => {
     getMock.mockResolvedValue(
       inv({
         lastConfirmedBatch: { id: 42, confirmedAt: "2026-07-02T10:00:00" },
+        heldByConfirmedBatchId: null,
       }),
     );
     cancelSettlementMock.mockResolvedValue({
       invoice: inv({ status: "open" }),
       reversalJournalEntryId: 1,
     });
-    const { findByTestId } = render(Page);
-    await fireEvent.click(
-      await findByTestId("supplier-invoice-settlement-cancel"),
-    );
+    const { findByTestId, queryByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("supplier-invoice-settlement-cancel"));
     const texte = String(confirmSpy.mock.calls[0][0]);
-    expect(texte).toContain("lot de paiement n° 42");
-    // Story v017-4b, revue P2 (B2-4) : la date au format suisse, comme l'avertissement de
-    // la dévalidation (elle s'écrivait en ISO, `2026-07-02`).
-    expect(texte).toContain("02.07.2026");
-    expect(texte).not.toContain("2026-07-02");
-    expect(texte).not.toContain("payée par");
+    expect(texte).not.toContain("lot de paiement");
+    expect(queryByTestId("supplier-invoice-held-settlement-cancel")).toBeNull();
+    await waitFor(() => expect(cancelSettlementMock).toHaveBeenCalledWith(9));
   });
 
   it("refus au clic ⇒ affiché localement, la fiche reste (mutation : message dans `errorMsg`)", async () => {

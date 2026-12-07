@@ -816,7 +816,7 @@
 					>
 						{i18nMsg(
 							'reconciliation-group-held-by-batch',
-							'Le montant de ce débit est retenu par le lot de paiement n° { $batch }, en cours sur ce compte : ce débit en est peut-être le paiement. Pour régler ses factures ici, annulez d’abord le lot.',
+							'Le montant de ce débit est retenu par le lot de paiement n° { $batch }, en cours sur ce compte : ce débit en est peut-être le paiement. Pour régler ses factures ici, annulez d’abord le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé).',
 							{ batch: heldByBatch },
 						)}
 					</p>

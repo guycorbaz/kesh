@@ -1272,7 +1272,7 @@ async fn unvalidate_route_redrafts_a_cancelled_invoice_and_names_what_to_undo(po
     assert_eq!(
         e["error"]["message"],
         format!(
-            "Cette facture figure dans le lot de paiement n° {lot}, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon."
+            "Cette facture figure dans le lot de paiement n° {lot}, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon."
         )
     );
     assert_eq!(

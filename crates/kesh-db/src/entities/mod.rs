@@ -62,7 +62,7 @@ pub use company::{Company, CompanyUpdate, CurrencySettingsUpdate, Language, NewC
 pub use company_dunning_settings::{CompanyDunningSettings, CompanyDunningSettingsUpdate};
 pub use company_invoice_settings::{CompanyInvoiceSettings, CompanyInvoiceSettingsUpdate};
 pub use contact::{Contact, ContactType, ContactUpdate, NewContact};
-pub use credit_note::{CreditNote, CreditNoteLine, NewCreditNote};
+pub use credit_note::{CreditNote, CreditNoteLine, CreditNoteListItem, NewCreditNote};
 pub use dunning_level::{DunningLevel, NewDunningLevel, UpdateDunningLevel};
 pub use email_template::{EffectiveEmailTemplate, EmailTemplate, EmailTemplateType};
 pub use email_template_defaults::default_template;
