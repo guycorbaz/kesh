@@ -36,50 +36,52 @@ Relu au code de la branche (v0.25.0) le 2026-12-07 :
 
 ### Choix de l'orchestrateur du 2026-12-07 (soumis à Guy, non décidés par lui)
 
-- **C-1** **« Colonne » veut dire une barre** (l'issue #1273 emploie le mot ainsi : « deux colonnes, verte et rouge »). Le survol montre le **montant de cette barre** et **la met en évidence** ; le clic sur la barre ouvre toujours les écritures du mois (zone de clic inchangée).
+- **C-1** **« Colonne » veut dire une barre** (l'issue #1273 emploie le mot ainsi : « deux colonnes, verte et rouge »). Le survol montre le **montant de cette barre** et **la met en évidence**. **Zone de survol (variante b, choix de l'orchestrateur après la validation P1, finding M2)** : la **demi-largeur du mois**, sur **toute la hauteur du graphique** (de `plotTop` à `plotBottom`), la moitié gauche pour les revenus, la moitié droite pour les dépenses, **barre nulle comprise** : une barre de moins d'un pixel (un mois à 50 sur une échelle de 20'000 mesure ≈ 0,7 unité, `homepage-charts.ts:170`) ou absente se vise donc quand même ; pour un montant nul, la ligne de montant écrit `0.00` et il n'y a pas de barre à accentuer. La **zone de clic** reste le mois entier et ouvre ses écritures.
 - **C-2** **Le toucher ne change pas** : un toucher ouvre les écritures du mois, comme aujourd'hui ; au doigt, les montants se lisent dans le tableau « Détail par mois ». Pas de double toucher. Écrit au manuel.
-- **C-3** Le montant du survol s'écrit sur **une ligne à hauteur réservée** sous la légende (« mars 2026 · revenus 1'200.00 »), sans nouveau texte au-delà d'un gabarit de ligne ; l'infobulle native du `<title>` du mois reste (nom accessible), d'où une **double infobulle possible** à la souris (angle mort, manuel).
+- **C-3** Le montant du survol s'écrit sur **une ligne à hauteur réservée** sous la légende (« mars 2026 : revenus 1'200.00 »). **Le `<title>` de chaque mois est retiré** (finding L1 de la validation, relu : sous `role="img"`, ses descendants sont présentationnels, le `<title>` du mois n'est donc exposé à aucune technologie d'assistance et ne donne qu'une infobulle native) : plus de double infobulle, plus d'angle mort ni de phrase au manuel à ce sujet ; le nom du graphique et sa description (`desc`) restent. Deux clés neuves par langue (revenus d'un mois, dépenses d'un mois) ; la clé `homepage-charts-month-mark-title` (les deux montants) sert à la ligne du clavier (C-4).
 - **C-4** **Clavier** : l'image reste sans arrêt (C-e332-16). Le focus d'un lien de mois du tableau « Détail par mois » met en évidence **les deux barres du mois** et écrit ses deux montants ; la perte du focus l'efface. Jugé simple (même état que le survol, une valeur `barre = les deux`). **Si le développement s'y révèle plus lourd, ce point passe en angle mort** et le tableau seul porte le clavier.
 - **C-5** **Pas de pied « Total de l'exercice »** au tableau : non demandé, et il n'est pas nécessaire comme équivalent accessible : le résumé du total est une image nommée qui **porte les deux montants dans son nom accessible** (AC8), comme le graphique mensuel les porte déjà dans sa description.
 - **C-6** Total négatif (un avoir dépasse les revenus) : colonne sous la ligne du zéro, montant écrit du côté de sa colonne ; tout à zéro : deux `0.00`, aucune colonne.
+- **C-7** **Disposition (finding M1 de la validation, relu au code)** : à 1280 px, la grille à trois colonnes des tuiles donne `(1280 − 224 de menu `aside w-56` − 2 × 24 de marge − 2 × 24 d'écart) / 3 = 320 px` par colonne, **272 px intérieurs** (`p-6`) pour un tiers : l'anneau (`max-w-60` = 240 px) y tient, mais **le tableau des postes à quatre colonnes** (rang, compte, montant, part ; `ExpensePieCard.svelte`, texte `text-sm`) y laisse **moins de 50 px** au nom du compte pour un montant de sept chiffres ; à 1440 px : 373 px par colonne, 325 intérieurs, ≈ 100 px pour le nom : serré mais lisible. **Disposition proposée** (estimée au calcul, non rendue ; Guy juge sur les captures) : **à partir de 1440 px, la carte mensuelle prend deux tiers et l'anneau un tiers**, sur la grille à trois colonnes des tuiles ; **sous 1440 px, les deux cartes s'empilent à pleine largeur** (à 1280 : 960 px intérieurs, graphique borné à 768 px, étiquettes à ≈ 19 px de rendu) ; une carte de plus de douze mois prend toute la largeur à toute largeur, l'anneau passant dessous. À 1440, le graphique dispose de ≈ 480 px une fois le résumé (≈ 224 px : deux colonnes de 112 px) retiré, soit des étiquettes à ≈ 12 px de rendu. Si Guy préfère les deux tiers dès 1280, le tableau des postes se resserre (nom sur deux lignes, part sous le montant) : plus de travail, hors de cette fiche.
 
 ### Questions à Guy
 
-Aucune question propre à la fiche ne reste ouverte : les choix C-1 à C-5 lui sont soumis avec la fiche.
+Aucune question propre à la fiche ne reste ouverte : les choix C-1 à C-7 lui sont soumis avec la fiche.
 
 ## Critères d'acceptation
 
 **Total de l'exercice (#1273)**
 1. **AC1** À partir de 1024 px de fenêtre, le graphique mensuel porte à sa **droite** un résumé de deux colonnes : revenus (vert, `BAR_REVENUE`) à gauche, dépenses (rouge, `BAR_EXPENSE`) à droite, avec la légende existante, unique.
 2. **AC2** Chaque colonne porte au-dessus d'elle son montant au format suisse (`chartAmount`) : `totalRevenues` et `totalExpenses` de l'exercice **affiché** ; ces deux montants seulement.
-3. **AC3** Échelle propre au résumé : hauteurs proportionnelles à la plus grande des deux valeurs absolues, sans rapport avec l'échelle des barres mensuelles ; un trait vertical le sépare du graphique (fonction pure testée : la plus grande colonne à hauteur pleine, l'autre au prorata, aucun quotient par zéro).
+3. **AC3** Échelle propre au résumé : l'échelle couvre **le plus grand total positif et le plus grand total négatif**, comme `monthlyBars` (C-e332-19) : deux totaux de même signe, la plus grande colonne à hauteur pleine et l'autre au prorata ; deux totaux de signes opposés, une ligne du zéro entre les deux avec chacune sa hauteur au prorata de l'étendue totale ; aucune relation avec l'échelle des barres mensuelles ; un trait vertical le sépare du graphique ; aucun quotient par zéro (fonction pure testée).
 4. **AC4** Les deux montants égalent la somme des barres mensuelles affichées (somme `Big` de `months[].revenues` et `.expenses`) et le total des dépenses de l'anneau : jeu à plusieurs mois, avec un avoir et un mois à zéro.
-5. **AC5** Sous 1024 px de fenêtre, le résumé se place **sous** le graphique, séparé par un trait horizontal (E2E, positions à 1440 et 900 px).
-6. **AC6** Cas limites (C-6) : total négatif ; tout à zéro ; un seul mois ; plus de douze mois (carte pleine largeur, résumé toujours à droite) ; fraction de centime à quatre décimales.
+5. **AC5** **Disposition (C-7)** : à partir de 1440 px de fenêtre, la carte mensuelle occupe deux colonnes et l'anneau une colonne de la même grille à trois colonnes que les tuiles ; sous 1440 px, les deux cartes sont empilées à pleine largeur ; une carte de plus de douze mois occupe toute la largeur. Sous 1024 px de fenêtre, le résumé passe **sous** le graphique, séparé par un trait horizontal. Positions vérifiées en E2E (`boundingBox`) à 1280, 1440 et 900 px.
+6. **AC6** Cas limites (C-6) : total négatif ; tout à zéro ; un seul mois ; plus de douze mois (carte pleine largeur, résumé toujours à droite du graphique) ; fraction de centime à quatre décimales.
+6bis. **AC6b** **Lisibilité** : à 1280 et à 1440 px, le texte des étiquettes d'axe et des montants du résumé est rendu à **10 px au moins** (mesuré en E2E : taille de police × échelle du `viewBox`) ; **des montants à sept chiffres** (`1'234'567.00`) dans les deux colonnes du résumé, dans les étiquettes d'axe et dans le tableau des postes **ne débordent ni de leur carte ni l'un sur l'autre** (E2E : boîtes englobantes) ; captures à 1280, 1440 et 900 px (écran étroit).
 7. **AC7** Quand l'exercice affiché change (95-5), le résumé change avec lui (Vitest : deux `summary` successifs).
 8. **AC8** Le résumé a un nom accessible qui porte l'exercice et les deux montants ; `axe-core` sans violation.
 
 **Survol et clavier (#1155)**
-9. **AC9** À la souris, viser une barre la **met en évidence** (les autres barres s'estompent ou celle-ci s'accentue ; forme fixée au développement, montrée en capture, couleurs de la légende inchangées) et écrit **le montant de cette barre** sous la légende (C-3) ; quitter la barre efface les deux. Un clic sur la barre ouvre toujours les écritures du mois.
+9. **AC9** À la souris, viser **la demi-zone d'un mois** (C-1) met en évidence **la barre correspondante** (les autres barres s'estompent ou celle-ci s'accentue ; forme fixée au développement, montrée en capture, couleurs de la légende inchangées) et écrit sous la légende **le montant de cette barre** ; quitter la zone efface les deux. **Cibles à tester** : une barre de moins d'un pixel de haut, un montant nul (`0.00`, aucune barre), la moitié haute d'une zone au-dessus d'une barre basse. Un clic sur la zone ouvre toujours les écritures du **mois**.
 10. **AC10** Au clavier (C-4), le focus d'un lien de mois du tableau produit la mise en évidence des deux barres du mois et l'écriture de ses deux montants ; la perte du focus l'efface. L'image n'offre toujours aucun arrêt de tabulation.
 11. **AC11** **Le toucher est inchangé** (C-2) : un toucher sur un mois ouvre ses écritures (E2E `hasTouch`, un toucher).
 12. **AC12** Rien n'est mis en évidence sur le nouvel exercice quand l'exercice affiché change.
-13. **AC13** Manuel (chapitre *Tableau de bord*) : où est le total et ce qu'il compte (exercice affiché) ; sa propre échelle (ne pas comparer les hauteurs d'un bloc à l'autre) ; ni résultat ni différence ; sa place sur écran étroit ; ce que montre le survol d'une barre ; le clavier par le tableau ; **que le toucher ouvre le mois et que les montants se lisent au tableau** ; la double infobulle possible.
+13. **AC13** Manuel (chapitre *Tableau de bord*) : où est le total et ce qu'il compte (exercice affiché) ; sa propre échelle (ne pas comparer les hauteurs d'un bloc à l'autre) ; ni résultat ni différence ; sa place sur écran étroit ; la disposition (deux tiers et un tiers dès 1440 px, empilées en dessous) ; ce que montre le survol d'une barre (sa zone est la moitié du mois) ; le clavier par le tableau ; **que le toucher ouvre le mois et que les montants se lisent au tableau**. Phrases à corriger au `.tex` (`tableau-de-bord.tex:36-38`) et, à la release, au PDF : « sans résultat ni cumul » (garder, ajouter le total) et « au survol, chaque mois donne ses deux montants » (devient : au survol, chaque barre donne son montant).
 
 ## Tâches
 
 **T1. Tests rouges d'abord** (commit « test rouge » avant tout correctif)
 - [ ] `homepage-charts.test.ts` : fonction pure du résumé (AC3, AC6).
-- [ ] `HomepageCharts.test.ts` (ou `MonthlyBarsCard.test.ts` neuf) : AC1, AC2, AC4, AC6, AC7, AC8 ; survol d'une barre, focus d'un lien du tableau, sortie ; mutations à jouer : retirer l'effacement à la sortie, mettre en évidence la mauvaise barre.
-- [ ] E2E (`homepage-charts.spec.ts`, nouveau fichier si besoin) : `page.hover` sur une barre (montant écrit, clic qui ouvre le mois) ; focus du lien du tableau ; un toucher (`hasTouch`) qui ouvre le mois ; positions du résumé à 1440 et 900 px ; total égal à la somme du tableau ; `axe-core`.
+- [ ] `HomepageCharts.test.ts` (ou `MonthlyBarsCard.test.ts` neuf) : AC1, AC2, AC4, AC6, AC8 ; survol de chaque demi-zone (dont une barre de moins d'un pixel et un montant nul), focus d'un lien du tableau, sortie ; **AC7 et AC12 par `rerender` sur la carte montée** (un `summary` qui change, non un nouveau rendu), sinon ils passeraient à vide ; l'assertion `svgs toHaveLength(2)` sur `svg[role="img"]` (`HomepageCharts.test.ts:166-170`, avec `title` et `desc` chacun) **est à adapter** (le résumé est une image nommée de plus : portée par `data-testid` de carte) ; les tests du `<title>` des mois sont retirés avec lui. Mutations à jouer : retirer l'effacement à la sortie, mettre en évidence la mauvaise demi-zone, réduire la zone à la barre.
+- [ ] E2E (`homepage-charts.spec.ts`, nouveau fichier si besoin) : `page.hover` sur la demi-zone d'un mois, y compris au-dessus d'une barre basse (montant écrit, clic qui ouvre le mois) ; focus du lien du tableau ; un toucher (`hasTouch`) qui ouvre le mois ; positions à 1280, 1440 et 900 px (C-7) ; lisibilité de l'AC6b (tailles rendues, montants à sept chiffres, boîtes englobantes) ; total égal à la somme du tableau ; `axe-core`.
 
-**T2. Frontend** (`MonthlyBarsCard.svelte`, `homepage-charts.ts`) : fonction pure du résumé (JSDoc, `Big` partout) ; mise en page côte à côte dès `lg:`, l'un sous l'autre en dessous ; état « actif » (mois, barre ou les deux) partagé par le survol des barres et le focus des liens ; ligne de montant à hauteur réservée ; la zone de clic du mois ne change pas.
+**T2. Frontend** (`MonthlyBarsCard.svelte`, `homepage-charts.ts`, `HomepageCharts.svelte` pour la grille) : fonction pure du résumé (JSDoc, `Big` partout) ; grille à trois colonnes dès 1440 px (carte mensuelle sur deux, anneau sur une, carte de plus de douze mois et anneau sur toute la largeur), empilement dessous ; résumé côte à côte dès `lg:`, dessous en dessous ; deux zones de survol par mois (demi-largeur, `plotTop` à `plotBottom`) ; état « actif » (mois, barre ou les deux) partagé par le survol et le focus des liens ; ligne de montant à hauteur réservée ; retrait du `<title>` des mois ; la zone de clic du mois ne change pas.
 
-**T3. Textes dans les quatre langues** (`messages.ftl`) : titre et nom accessible du résumé, repli Svelte de chacun, gabarit de la ligne de montant ; `npm run lint-i18n-ownership`.
+**T3. Textes dans les quatre langues** (`messages.ftl`) : titre et nom accessible du résumé ; deux clés de la ligne de montant (revenus, dépenses d'un mois) ; repli Svelte de chacun ; `npm run lint-i18n-ownership` ; **recompter `sitesTotal`** (`frontend/src/lib/shared/i18n-keys.test.ts:1812`, valeur exacte) depuis la source.
 
 **T4. Manuel** (AC13) ; DE, IT, EN plus tard ; aucun PDF commité.
 
-**T5. Recette visuelle** (captures hors dépôt, `kesh-gate-logs/`, thème clair, base de démonstration) : résumé à droite (1440 px) ; résumé sous le graphique (900 px) ; total négatif ; tout à zéro ; plus de douze mois ; survol d'une barre ; focus d'un lien du tableau. Vitrine et README repris avec la 95-5.
+**T5. Recette visuelle** (captures hors dépôt, `kesh-gate-logs/`, thème clair, base de démonstration) : **à 1280, 1440 et sur écran étroit (900 px)** : graphique avec résumé, dispositions de C-7, montants à sept chiffres ; total négatif ; tout à zéro ; plus de douze mois ; survol d'une barre basse ; focus d'un lien du tableau. Vitrine et README repris avec la 95-5. **Guy juge la disposition sur ces captures.**
 
 **T6. Notes de version** ; Dev Agent Record ; gate ciblé entre deux passes, gate complet et E2E complet avant `done`.
 
@@ -91,24 +93,26 @@ Aucune question propre à la fiche ne reste ouverte : les choix C-1 à C-5 lui s
 
 ## Angles morts assumés (cas rares écrits, non codés)
 
-- **Double infobulle à la souris** (C-3) : celle du navigateur et la ligne de montant. Manuel.
+- **Infobulle native** : retirée avec le `<title>` des mois (C-3) ; rien à écrire.
 - **Au doigt**, le montant ne se lit pas au dessin (C-2) : il se lit au tableau « Détail par mois ». Manuel.
 - **Tableau fermé** : sans ouvrir « Détail par mois », le clavier n'atteint pas les liens de mois (décision C-e332-16, non rouverte) ; le total reste lu par le nom accessible du résumé.
 - **Clavier (C-4)** : si le focus des liens se révèle lourd au développement, il sort du périmètre et s'écrit ici.
 - **Comparer les hauteurs d'un bloc à l'autre** : échelle propre (D-b) ; le manuel le dit.
-- **Fenêtre entre 1024 et 1280 px** : la page se parcourt de côté (`min-w-[1280px]`).
+- **Fenêtre de 1024 à 1439 px** : cartes empilées (C-7) ; la page se parcourt de côté sous 1280 px (`min-w-[1280px]`).
 - **`PointerEvent` sous jsdom** : le survol se prouve aussi en E2E.
 
 ## Fichiers touchés (prévus)
 
-- `frontend/src/lib/features/homepage/MonthlyBarsCard.svelte`, `homepage-charts.ts`, `homepage-charts.test.ts`, `HomepageCharts.test.ts` (ou `MonthlyBarsCard.test.ts`, neuf) ; `frontend/tests/e2e/homepage-charts.spec.ts` ; quatre `messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/tableau-de-bord.tex` ; `README.md`, `website/img/vitrine/accueil-graphiques.png` (avec la 95-5).
+- `frontend/src/lib/features/homepage/{MonthlyBarsCard.svelte,HomepageCharts.svelte,homepage-charts.ts}`, `homepage-charts.test.ts`, `HomepageCharts.test.ts` (ou `MonthlyBarsCard.test.ts`, neuf) ; `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`) ; `frontend/tests/e2e/homepage-charts.spec.ts` ; quatre `messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/tableau-de-bord.tex` ; `README.md`, `website/img/vitrine/accueil-graphiques.png` (avec la 95-5).
 - **Modules de production** : frontend `features/homepage` et `kesh-i18n` : **deux** ; rien côté Rust (le total est déjà servi). Deux issues dans la fiche (même composant) : si la validation recycle, découpage 95-6a (total, #1273) puis 95-6b (survol, #1155).
 
 ## Questions au Project Lead
 
-Aucune ; les choix C-1 à C-5 sont soumis à Guy avec la fiche.
+Aucune ; les choix C-1 à C-7 sont soumis à Guy avec la fiche.
 
 ## Change Log
 
 - 2026-12-07 — Fiche créée (`drafted`), sur la base de la 95-5.
 - 2026-12-07 — Révisée sur les choix de l'orchestrateur (soumis à Guy) : « colonne » = une barre (montant et mise en évidence de la barre) ; toucher inchangé ; focus clavier des liens gardé (angle mort si lourd) ; pied « Total de l'exercice » retiré (nom accessible du résumé suffisant). Retirés : double toucher, questions Q1 et Q2, critères et tâches du pied de tableau et du toucher en deux temps, mise en évidence des deux barres à la souris.
+- 2026-12-07 — **Passe P1 de validation (Opus 5.5, contexte frais, lecture seule) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW.** Remédiation de l'agent, prémisses relues au code : M1 (lisibilité à 1280 px) **réel** : largeurs relues (`min-w-[1280px]` du layout, `aside w-56`, marges, `p-6`, tableau de l'anneau de quatre colonnes) ; disposition retenue C-7 (deux tiers et un tiers dès 1440 px, empilées en dessous), critères de lisibilité AC6b, captures à trois largeurs, à juger par Guy ; M2 (barres inatteignables) **réel** (`homepage-charts.ts:170`, `domainRatio` sans minimum) : variante (b), zone de survol en demi-mois sur toute la hauteur (C-1, AC9). LOW : L1 (`<title>` non exposé sous `role=img`) **réel** : `<title>` des mois retiré (C-3) ; L2 (signes opposés) **corrigé** (AC3) ; L3 (phrases du `.tex` l. 36-38 relues) **corrigé** (AC13) ; L4 (`toHaveLength(2)`, `HomepageCharts.test.ts:166-167` relu) **corrigé** (T1) ; L5 (`rerender`) **corrigé** (T1) ; L6 (`sitesTotal`, `i18n-keys.test.ts:1812` relu) **ajouté** (T3, fichiers). Décomptes de la passe : 0/0/2/6. Suites : une passe ciblée sur ce commit de remédiation (Sonnet), un seul lot de LOW.
+
