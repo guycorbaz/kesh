@@ -1448,7 +1448,29 @@ const ATTENDU = {
 	// Story 94-1 (2026-12-05) : + 9 sites — `common-close` (2), `common-notifications` (1), statuts des transactions
 	// d'un relevé (2), champ de fichier de la restauration (2), `dunningFeeIncome` du plan comptable (1), libellé du
 	// champ de contrepartie (1) : 4233 + 9 = **4242**, relevé par la garde.
-	sitesTotal: 4242,
+	// Story 89-1 (#1873, #1913) : la fiche et la liste des lots, le dialogue à case et la consigne de
+	// la fiche d'une facture fournisseur — **4265**, relevé par la garde (« expected 4265 to be
+	// 4233 », `kesh-gate-logs/e89/89-1/logs/front-unit.log`), non additionné. Revue de code P1
+	// (MEDIUM-4) : la variante définitive du refus `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH` —
+	// **4266**, relevé par la garde (« expected 4266 to be 4265 », `logs/r1-front-unit.log`).
+	// Revue de code P2 (MEDIUM-1) : la mise en garde et la case de la libération selon l'état du
+	// fichier — **4269**, relevé par la garde (« expected 4269 to be 4266 », vitest ciblé du
+	// 2026-12-05). Revue de code P3 (LOW-5) : le titre et le texte de l'avertissement au premier
+	// téléchargement d'un lot confirmé — **4271**, relevé par la garde (« expected 4271 to be
+	// 4269 », `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`).
+	// Story 89-7 (#1854) : **4233 → 4236** (+3, un site chacun dans `products/+page.svelte` :
+	// `product-form-vat-choose`, `product-form-vat-disabled-help`, `product-list-vat-disabled-badge`),
+	// relevé par la garde (« expected 4236 to be 4233 ») ; `sitesNonResolus` inchangé.
+	// Fusion de la 89-7 dans l'Epic 89 (2026-12-07) : les deux côtés gardés — **4274** (total intermédiaire, non joué seul).
+	// Story 89-8 (#1938) : **4236 → 4239** (+3, un site chacun dans `AccountAutocomplete.svelte` :
+	// `account-autocomplete-load-failed`, `-value-kept`, `-retry`), relevé par la garde (« expected 4239 to be 4236 ») ;
+	// la clé `product-form-revenue-account-load-error` existait, seule sa valeur change.
+	// Fusion de la 89-8 dans l'Epic 89 (2026-12-07) : les deux côtés gardés — **4277**, confirmé par la garde (vitest complet, 2026-12-07).
+	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
+	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
+	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
+	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
+	sitesTotal: 4288,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
@@ -1544,9 +1566,10 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
  * (`:52` → `:54` le 2026-11-04, v0172-correctifs : deux lignes d'import de
  * `formatSwissDate` ajoutées au-dessus, #880 ; `:54` → `:62` le 2026-11-27, 64-1 : huit
  * lignes d'import et de type du validateur ajoutées au-dessus, #1178 ; `:62` → `:63` le
- * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7.)
+ * 2026-11-27, revue P1 de la 64-1 : import d'`isUnknownOutcome`, R1-7 ; `:63` → `:64` le
+ * 2026-12-06, 89-7 : import de `resetVatRatesCache`, #1933.)
  */
-const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:63';
+const ANGLE_MORT_CLE_EN_COLONNE = 'routes/(app)/settings/vat-rates/+page.svelte:64';
 
 /**
  * Cardinalité attendue de chaque préfixe dynamique — **la contrepartie des valeurs

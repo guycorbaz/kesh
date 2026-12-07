@@ -78,6 +78,15 @@ Ce manuel décrit la dernière version de Kesh. Si votre installation est plus a
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
 
+\paragraph{Version 0.25.0.}
+Les factures d'un lot de paiement téléchargé n'entrent dans aucun autre lot tant qu'un administrateur ne les a pas libérées (\S\ref{sec:lot-telecharge}).
+Avant cette version, annuler un lot, ou le règlement d'une facture payée par un lot, permettait de la payer une seconde fois.
+Les lots créés avant cette version sont traités comme téléchargés.
+La fiche d'un article dont le taux de TVA a été désactivé demande de choisir un taux~; avant, elle en prenait un autre sans le dire. Relisez donc le taux de vos articles si un taux a été désactivé.
+Quand la liste des comptes ne se charge pas, le champ de compte se bloque (\S\ref{sec:champ-compte-indisponible})~; avant, le nombre tapé pouvait désigner un autre compte.
+Les listes des factures et des avoirs montrent le total TVA comprise~; avant, elles montraient le hors taxe.
+Un niveau de rappel ne porte des frais que si le compte de produit des frais de rappel est désigné~; avant, Kesh l'acceptait sans ce compte, puis refusait le paiement des frais.
+
 \paragraph{Version 0.24.0.}
 Kesh comptabilise les frais de rappel quand le client les paie (\S\ref{sec:frais-de-rappel}).
 Avant cette version, il ne les comptabilisait pas et refusait un paiement qui les comprenait.

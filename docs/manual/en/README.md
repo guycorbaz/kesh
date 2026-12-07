@@ -1,6 +1,6 @@
 # Kesh Manuals — English translations
 
-⚠️ **Status** : English translations **not yet created**. The canonical version is French in `../fr/`.
+**Status** : the marketing brochure is translated (`marketing-brochure.tex`, built by `make brochure-en`). The user and administration manuals are **not yet translated**. The canonical version is French in `../fr/` : any change to the French brochure must be carried over here.
 
 ## How to contribute a translation
 

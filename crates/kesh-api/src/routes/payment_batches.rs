@@ -5,7 +5,15 @@
 //! - `GET    /api/v1/payment-batches/{id}`       détail + items (tout rôle)
 //! - `GET    /api/v1/payment-batches/{id}/pain001` télécharger le fichier XML (tout rôle)
 //! - `POST   /api/v1/payment-batches/{id}/confirm` confirmer (Comptable+)
-//! - `POST   /api/v1/payment-batches/{id}/cancel`  annuler (Comptable+)
+//! - `POST   /api/v1/payment-batches/{id}/cancel`  annuler un lot jamais téléchargé (Comptable+)
+//! - `POST   /api/v1/payment-batches/{id}/items/{supplierInvoiceId}/release`
+//!   libérer une facture (Administrateur en session, Story 89-1)
+//! - `POST   /api/v1/payment-batches/{id}/cancel-declared` annuler un lot
+//!   téléchargé (Administrateur en session, Story 89-1)
+//!
+//! Story 89-1 (#1873, #1913) — le fichier se fige au premier téléchargement et
+//! se rend ensuite à l'identique ; une facture d'un lot téléchargé n'entre dans
+//! aucun autre lot sans libération. Cf. `kesh_db::repositories::payment_batches`.
 
 use axum::Extension;
 use axum::Json;
@@ -13,15 +21,16 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{NaiveDate, NaiveDateTime};
-use kesh_db::entities::{PaymentBatch, PaymentBatchItem};
+use kesh_db::entities::{Acteur, PaymentBatch, PaymentBatchItem};
 use kesh_db::errors::DbError;
-use kesh_db::repositories::payment_batches;
+use kesh_db::repositories::payment_batches::{self, CancelDeclaration, ReleaseWhich};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::dates_recues::borner;
 use crate::errors::AppError;
+use crate::extractors::impl_validation_extractor;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -40,6 +49,36 @@ pub struct PaymentBatchItemResponse {
     pub position: i32,
     pub end_to_end_id: String,
     pub amount: Decimal,
+    /// Story 89-1 (M-8) — la libération de la ligne par un administrateur.
+    pub released_at: Option<NaiveDateTime>,
+    /// Story 89-1 (revue de code P1, LOW-1) — la ligne se libérerait maintenant
+    /// (`payment_batches::releasable_invoices`, même règle que la libération) ;
+    /// l'écran n'offre « Libérer » qu'à elle. Le serveur reste juge.
+    pub releasable: bool,
+}
+
+/// Les champs d'état du fichier d'un lot (Story 89-1, M-8), communs à la
+/// fiche et à la liste.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pain001State {
+    /// Date du premier téléchargement, `null` si jamais téléchargé ou inconnu.
+    pub pain001_downloaded_at: Option<NaiveDateTime>,
+    /// `downloaded` | `not_downloaded` | `unknown` (cascade de
+    /// `payment_batches::file_state`).
+    pub pain001_file_state: &'static str,
+    /// Motif d'une annulation par un administrateur, `null` sinon.
+    pub cancel_declaration: Option<String>,
+}
+
+impl Pain001State {
+    fn of(b: &PaymentBatch) -> Self {
+        Self {
+            pain001_downloaded_at: b.pain001_first_downloaded_at,
+            pain001_file_state: payment_batches::file_state(b).as_str(),
+            cancel_declaration: b.cancel_declaration.clone(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -52,6 +91,8 @@ pub struct PaymentBatchResponse {
     pub total_amount: Decimal,
     pub msg_id: String,
     pub confirmed_at: Option<NaiveDateTime>,
+    #[serde(flatten)]
+    pub pain001: Pain001State,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub items: Vec<PaymentBatchItemResponse>,
@@ -76,6 +117,12 @@ impl PaymentBatchResponse {
                 tracing::warn!(batch_id = b.id, error = %e, "numéros des factures d'un lot illisibles");
                 Default::default()
             });
+        let liberables = payment_batches::releasable_invoices(pool, &b)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(batch_id = b.id, error = %e, "lignes libérables d'un lot illisibles");
+                Default::default()
+            });
         let items = items
             .into_iter()
             .map(|i| {
@@ -89,9 +136,12 @@ impl PaymentBatchResponse {
                     position: i.position,
                     end_to_end_id: i.end_to_end_id,
                     amount: i.amount,
+                    released_at: i.released_at,
+                    releasable: liberables.contains(&i.supplier_invoice_id),
                 }
             })
             .collect();
+        let pain001 = Pain001State::of(&b);
         Self {
             id: b.id,
             bank_account_id: b.bank_account_id,
@@ -100,6 +150,7 @@ impl PaymentBatchResponse {
             total_amount: b.total_amount,
             msg_id: b.msg_id,
             confirmed_at: b.confirmed_at,
+            pain001,
             version: b.version,
             created_at: b.created_at,
             items,
@@ -115,17 +166,21 @@ pub struct PaymentBatchListItemResponse {
     pub status: String,
     pub requested_execution_date: NaiveDate,
     pub total_amount: Decimal,
+    #[serde(flatten)]
+    pub pain001: Pain001State,
     pub created_at: NaiveDateTime,
 }
 
 impl From<PaymentBatch> for PaymentBatchListItemResponse {
     fn from(b: PaymentBatch) -> Self {
+        let pain001 = Pain001State::of(&b);
         Self {
             id: b.id,
             bank_account_id: b.bank_account_id,
             status: b.status,
             requested_execution_date: b.requested_execution_date,
             total_amount: b.total_amount,
+            pain001,
             created_at: b.created_at,
         }
     }
@@ -172,6 +227,52 @@ pub struct ListPaymentBatchesQuery {
     pub offset: Option<i64>,
 }
 
+/// Corps de `POST …/items/{supplierInvoiceId}/release` (Story 89-1, M-4) :
+/// l'attestation de l'administrateur, `true` exigé.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleasePaymentBatchItemRequest {
+    pub confirmed: bool,
+}
+
+/// Le motif de `POST …/cancel-declared` (Story 89-1, M-5).
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum CancelDeclarationBody {
+    PaymentsRejected,
+    DebitOnStatement,
+}
+
+impl From<CancelDeclarationBody> for CancelDeclaration {
+    fn from(d: CancelDeclarationBody) -> Self {
+        match d {
+            CancelDeclarationBody::PaymentsRejected => Self::PaymentsRejected,
+            CancelDeclarationBody::DebitOnStatement => Self::DebitOnStatement,
+        }
+    }
+}
+
+/// Corps de `POST …/cancel-declared` (Story 89-1, M-5).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelPaymentBatchDeclaredRequest {
+    pub declaration: CancelDeclarationBody,
+    pub confirmed: bool,
+}
+
+// Story 89-1 (M-4, LOW-1) — un corps mal formé, un champ manquant ou un motif
+// inconnu rend `400 VALIDATION_ERROR` (et non le `422` natif d'axum).
+impl_validation_extractor!(
+    ReleasePaymentBatchItemBody,
+    ReleasePaymentBatchItemRequest,
+    "`confirmed` bool (true)"
+);
+impl_validation_extractor!(
+    CancelPaymentBatchDeclaredBody,
+    CancelPaymentBatchDeclaredRequest,
+    "`declaration` (`payments_rejected` | `debit_on_statement`), `confirmed` bool (true)"
+);
+
 // ---------------------------------------------------------------------------
 // Handlers
 // ---------------------------------------------------------------------------
@@ -190,6 +291,10 @@ pub struct ListPaymentBatchesQuery {
 /// longueur **brute** de `supplierInvoiceIds` (avant dédoublonnage), est un
 /// `400 VALIDATION_ERROR`, avant toute lecture — le verrouillage de tête du
 /// dépôt lie un paramètre par identifiant.
+///
+/// Story 89-1 (M-3) — une facture **retenue** par un autre lot est refusée
+/// dans `failed[]`, `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH`,
+/// `details { paymentBatchId, releasable }`.
 ///
 /// [`MAX_IN_CLAUSE_IDS`]: kesh_db::repositories::reconciliation::MAX_IN_CLAUSE_IDS
 pub async fn create_payment_batch(
@@ -269,20 +374,38 @@ pub async fn get_payment_batch(
     ))
 }
 
-/// `GET /api/v1/payment-batches/{id}/pain001` — télécharger le fichier XML.
+/// `GET /api/v1/payment-batches/{id}/pain001` — télécharger le fichier XML
+/// (tout rôle, toute clé).
+///
+/// ⛔ Story 89-1 (#1873, M-1, M-2, M-7) — **un `GET` qui écrit** : le premier
+/// appel fige le fichier (gardé en base, rendu ensuite octet pour octet) et
+/// date le premier téléchargement ; **chaque** appel s'inscrit au journal
+/// (`payment_batch.pain001_downloaded`, par l'acteur, clé comprise). Une
+/// requête `HEAD` exécute ce handler (axum) : elle marque, fige et audite sans
+/// livrer de corps. Refus `409` d'un lot annulé (`PAYMENT_BATCH_CANCELLED`),
+/// puis d'un lot dont une ligne est libérée
+/// (`PAYMENT_BATCH_FILE_PARTLY_RELEASED`), sans rien écrire. La marque est
+/// commise avant que le corps sorte. Rejouée sur interblocage (écriture sous
+/// `FOR UPDATE`). `Cache-Control: no-store` : le fichier porte des IBAN.
 pub async fn get_payment_batch_pain001(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
 ) -> Result<Response, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
-    let xml = payment_batches::generate_pain001_xml(&state.pool, company.id, id).await?;
+    let acteur = Acteur::from(&current_user);
+    let xml = kesh_db::retry::retry_on_deadlock("payment_batches::download", || {
+        payment_batches::download_pain001(&state.pool, company.id, id, acteur)
+    })
+    .await?;
     let filename = format!("pain001-{id}.xml");
     let mut resp = xml.into_response();
     resp.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/xml; charset=utf-8"),
     );
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     if let Ok(cd) = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")) {
         resp.headers_mut().insert(header::CONTENT_DISPOSITION, cd);
     }
@@ -293,6 +416,8 @@ pub async fn get_payment_batch_pain001(
 ///
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e2) par l'enveloppe `DbError`
 /// [`kesh_db::retry::retry_on_deadlock`].
+///
+/// Story 89-1 (M-4) — seules les lignes non libérées sont réglées.
 pub async fn confirm_payment_batch(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -317,6 +442,11 @@ pub async fn confirm_payment_batch(
 }
 
 /// `POST /api/v1/payment-batches/{id}/cancel` — annuler (Comptable+).
+///
+/// ⛔ Story 89-1 (#1873, M-5) — un lot dont le fichier a été téléchargé, ou
+/// dont l'état est inconnu, est refusé, quel que soit le rôle :
+/// `409 PAYMENT_BATCH_FILE_DOWNLOADED`, rien d'écrit. Un administrateur libère
+/// ses factures ou l'annule par `cancel-declared`.
 pub async fn cancel_payment_batch(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -325,6 +455,81 @@ pub async fn cancel_payment_batch(
     let company = get_company_for(&current_user, &state.pool).await?;
     let b =
         payment_batches::cancel_batch(&state.pool, company.id, id, current_user.user_id).await?;
+    Ok(Json(
+        PaymentBatchResponse::from_parts(&state.pool, company.id, b.batch, b.items).await,
+    ))
+}
+
+/// `POST /api/v1/payment-batches/{id}/items/{supplierInvoiceId}/release` —
+/// libérer une facture d'un lot (Story 89-1, #1873, #1913, M-4).
+///
+/// **Administrateur en session** (route d'`admin_routes` : aucune clé d'API).
+/// Corps `{ "confirmed": true }` : l'administrateur atteste avoir vérifié dans
+/// son e-banking que le paiement de la facture a été rejeté ou supprimé.
+/// `confirmed: false` → `400 VALIDATION_ERROR`. Refus métier :
+/// `409 PAYMENT_BATCH_ITEM_NOT_RELEASABLE`, `details.reason`. Audit
+/// `payment_batch.item_released`. Rejouée sur interblocage.
+pub async fn release_payment_batch_item(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path((id, supplier_invoice_id)): Path<(i64, i64)>,
+    ReleasePaymentBatchItemBody(req): ReleasePaymentBatchItemBody,
+) -> Result<Json<PaymentBatchResponse>, AppError> {
+    if !req.confirmed {
+        return Err(AppError::Validation(
+            "la libération exige `confirmed: true`".into(),
+        ));
+    }
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let acteur = Acteur::from(&current_user);
+    let b = kesh_db::retry::retry_on_deadlock("payment_batches::release", || {
+        payment_batches::release_items(
+            &state.pool,
+            company.id,
+            id,
+            ReleaseWhich::One(supplier_invoice_id),
+            acteur,
+        )
+    })
+    .await?;
+    Ok(Json(
+        PaymentBatchResponse::from_parts(&state.pool, company.id, b.batch, b.items).await,
+    ))
+}
+
+/// `POST /api/v1/payment-batches/{id}/cancel-declared` — annuler un lot
+/// téléchargé, par un administrateur (Story 89-1, #1873, M-5).
+///
+/// **Administrateur en session** (route d'`admin_routes` : aucune clé d'API).
+/// Corps `{ "declaration": "payments_rejected" | "debit_on_statement",
+/// "confirmed": true }`. Lot `generated` téléchargé ou inconnu seulement :
+/// jamais téléchargé → `409 PAYMENT_BATCH_FILE_NOT_DOWNLOADED` ; autre statut →
+/// `409 ILLEGAL_STATE_TRANSITION`. Audit `payment_batch.cancelled`
+/// `{ fileState, downloadedAt, declaration }`. Rejouée sur interblocage.
+pub async fn cancel_payment_batch_declared(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    CancelPaymentBatchDeclaredBody(req): CancelPaymentBatchDeclaredBody,
+) -> Result<Json<PaymentBatchResponse>, AppError> {
+    if !req.confirmed {
+        return Err(AppError::Validation(
+            "l'annulation exige `confirmed: true`".into(),
+        ));
+    }
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let acteur = Acteur::from(&current_user);
+    let declaration = CancelDeclaration::from(req.declaration);
+    let b = kesh_db::retry::retry_on_deadlock("payment_batches::cancel_declared", || {
+        payment_batches::release_items(
+            &state.pool,
+            company.id,
+            id,
+            ReleaseWhich::AllForCancel(declaration),
+            acteur,
+        )
+    })
+    .await?;
     Ok(Json(
         PaymentBatchResponse::from_parts(&state.pool, company.id, b.batch, b.items).await,
     ))
@@ -357,6 +562,9 @@ mod tests {
             msg_id: "M".into(),
             payment_info_id: "P".into(),
             confirmed_at: Some(moment),
+            pain001_first_downloaded_at: Some(moment),
+            pain001_download_tracked: true,
+            cancel_declaration: None,
             version: 2,
             created_at: moment,
             updated_at: moment,
@@ -368,6 +576,7 @@ mod tests {
             position: 1,
             end_to_end_id: "E".into(),
             amount: Decimal::ONE,
+            released_at: None,
             created_at: moment,
         };
         let reponse = PaymentBatchResponse::from_parts(&pool, 1, lot, vec![ligne]).await;
@@ -375,5 +584,6 @@ mod tests {
         assert_eq!(reponse.items[0].supplier_invoice_id, 42);
         assert_eq!(reponse.items[0].internal_number, None);
         assert_eq!(reponse.items[0].supplier_invoice_number, None);
+        assert_eq!(reponse.pain001.pain001_file_state, "downloaded");
     }
 }

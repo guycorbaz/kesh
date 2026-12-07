@@ -30,6 +30,7 @@ function monter(projects: ProjectResponse[]) {
 			accounts: [],
 			projects,
 			accountsLoadError: false,
+			onRetryAccounts: vi.fn(),
 			onSuccess: vi.fn(),
 			onCancel: vi.fn(),
 			onStale: vi.fn()

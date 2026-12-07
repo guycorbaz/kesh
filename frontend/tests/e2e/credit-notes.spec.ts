@@ -97,4 +97,38 @@ test.describe('Avoirs — création depuis une facture validée', () => {
 		await expect(page.getByTestId('credit-notes-table')).toBeVisible();
 		await expect(page.getByTestId('credit-note-row').first()).toBeVisible();
 	});
+
+	// Story 90-1 (#1874, AC 9) — la ligne d'un avoir à TVA lit son total TVA comprise, le
+	// même que le « Total TTC » du pied de son détail (et non le hors taxe).
+	test('la ligne d’un avoir lit le même Total TTC que le pied de son détail (90-1)', async ({
+		page,
+	}) => {
+		await login(page);
+		const contactId = await createContactWithAddressViaApi(page, uniq('Avoir TTC'));
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
+		const ctx = await authedApiContext(page);
+		let avoir: { id: number; creditNoteNumber: string; totalAmount: string; totalTtc: string };
+		try {
+			const res = await ctx.post('/api/v1/credit-notes', {
+				data: { invoiceId, date: todayInZurich() },
+			});
+			expect(res.ok(), `create credit note failed: ${res.status()}`).toBeTruthy();
+			avoir = await res.json();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		// 4.5 × 200.00 à 8.1 % : 900.00 HT, 972.90 TTC.
+		expect(Number(avoir.totalTtc).toFixed(2)).toBe('972.90');
+		expect(Number(avoir.totalAmount).toFixed(2)).toBe('900.00');
+
+		await page.goto('/credit-notes');
+		const ligne = page
+			.getByTestId('credit-note-row')
+			.filter({ hasText: avoir.creditNoteNumber });
+		await expect(ligne.getByTestId('credit-note-row-total')).toHaveText('972.90');
+
+		await page.goto(`/credit-notes/${avoir.id}`);
+		await expect(page.getByTestId('credit-note-total-ttc')).toHaveText('972.90');
+		await expect(page.getByTestId('credit-note-total')).toHaveText('900.00');
+	});
 });

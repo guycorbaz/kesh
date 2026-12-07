@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Install Kesh — in under 10 minutes</title>
+	<meta name="description" content="Install Kesh with Docker Compose: two files, three secrets, one command. Under 10 minutes on a machine where Docker is installed." />
+	<meta name="theme-color" content="#ffffff" />
+	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/installer.html" />
+	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/install.html" />
+	<link rel="icon" type="image/svg+xml" href="../img/logo.svg" />
+	<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+	<a class="skip" href="#main">Skip to content</a>
+	<header class="site-header">
+		<div class="wrap">
+			<a class="brand" href="index.html" aria-label="Kesh home">
+				<img src="../img/logo.svg" alt="" width="36" height="36" />
+				<span>Kesh</span>
+			</a>
+			<nav class="nav" aria-label="Navigation">
+				<a href="index.html#features">Features</a>
+				<a href="install.html" aria-current="page">Install</a>
+				<a href="roadmap.html">Roadmap</a>
+				<a href="about.html">About</a>
+			</nav>
+			<div class="header-end">
+				<div class="lang">
+					<span aria-current="true">EN</span>
+					<a href="../installer.html" hreflang="fr" lang="fr" title="Français">FR</a>
+				</div>
+				<a href="install.html" class="btn btn-primary btn-small">Install Kesh</a>
+			</div>
+		</div>
+	</header>
+
+	<main id="main">
+		<section class="page-head">
+			<div class="wrap narrow">
+				<span class="kicker">Install Kesh</span>
+				<h1>Kesh running on your server in under 10 minutes</h1>
+				<p>Kesh installs with Docker. On a machine of your local network where Docker is already installed (a workstation, or the server at home or in the office), the five steps below are enough; you then work in your browser. On a Synology NAS the procedure differs: see below.</p>
+			</div>
+		</section>
+
+		<section class="section">
+			<div class="wrap narrow prose">
+				<h2>What you need</h2>
+				<ul class="ticks">
+					<li>A Linux machine: Linux is the supported system for production.</li>
+					<li>Docker 24 or later, and Docker Compose 2.20 or later.</li>
+					<li>At least 1 GB of memory, 4 GB recommended.</li>
+				</ul>
+
+				<p><strong>Do not expose Kesh to the Internet before you have followed the administration manual (French) (a machine with a public address, such as a rented server, is exposed from the moment it starts), chapters <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">“Installation”</a>, <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">“Premier démarrage” (first start)</a> and <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">“Sécurité” (security)</a>.</strong></p>
+
+				<h2>The five steps, on a machine of your local network</h2>
+				<ol class="steps">
+					<li>
+						<h3>Download two files</h3>
+						<p>The <code>docker-compose.yml</code> file and the <code>.env.example</code> template, at the tag of the latest release:</p>
+<pre><code>mkdir kesh &amp;&amp; cd kesh
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/docker-compose.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example -o .env</code></pre>
+					</li>
+					<li>
+						<h3>Generate three secrets</h3>
+						<p>In <code>.env</code>, fill in <code>KESH_JWT_SECRET</code>, then uncomment and fill in the two MariaDB passwords, <code>MARIADB_ROOT_PASSWORD</code> and <code>MARIADB_PASSWORD</code>. Generate each one with:</p>
+<pre><code>openssl rand -hex 32</code></pre>
+						<p>Without a secret, nothing starts: nothing runs on a default value. The file holds these passwords: let only its owner read it. Choose the MariaDB passwords before the first start: MariaDB reads them only when it creates the database, and changing them afterwards takes a procedure (otherwise, error 1045) described in the administration manual.</p>
+<pre><code>chmod 600 .env</code></pre>
+						<p>If you will open Kesh from another computer on a strictly trusted local network, without HTTPS, also make the choice described in the box below now: edit the <code>KESH_COOKIE_SECURE</code> line of <code>.env</code> before the first start.</p>
+					</li>
+					<li>
+						<h3>Choose the version</h3>
+						<p>In <code>docker-compose.yml</code>, replace <code>latest</code> with the release number, without the <code>v</code> of the tag: <code>gcorbaz/kesh:0.25.1</code>. This way you choose when to update, and you take your backup first.</p>
+					</li>
+					<li>
+						<h3>Start Kesh</h3>
+<pre><code>docker compose up -d</code></pre>
+						<p>On first start, Kesh prepares its database: allow 10 to 30 seconds. Kesh listens on port 80; if another service already uses it, Kesh does not start: change the <code>"80:80"</code> line under <code>ports:</code> in <code>docker-compose.yml</code>. On a local network, replace it with <code>"8080:80"</code> and open <code>http://machine-address:8080</code>; behind a reverse proxy on the same machine, use <code>"127.0.0.1:8080:80"</code> (see “Before any exposure”).</p>
+					</li>
+					<li>
+						<h3>Create the administrator, without delay</h3>
+						<p>Do it right after <code>docker compose up -d</code>: until the administrator exists, the first visitor to the <code>/setup</code> screen becomes the administrator, even on the local network. Open <code>http://localhost</code> (or <code>http://localhost:8080</code> if you changed the port) in your browser, from the machine itself; from another computer on the local network, open the machine's address (followed by <code>:8080</code> if you changed the port) and read the box below. That screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
+					</li>
+				</ol>
+
+				<div class="note note-warn" role="note">
+					<p><strong>From another computer on the local network</strong></p>
+					<ul>
+						<li>Over plain HTTP, login fails while the session cookie requires HTTPS.</li>
+						<li>On a strictly trusted local network, without HTTPS: in <code>.env</code>, on the <code>KESH_COOKIE_SECURE</code> line, replace the value <code>true</code> with <code>false</code> at step 2, before the first start (if Kesh is already running, run <code>docker compose up -d</code> again). Never combine it with exposure to the Internet.</li>
+						<li>Do not expose Kesh to the Internet with these five steps alone: see the next section.</li>
+					</ul>
+				</div>
+
+				<h2>Before any exposure to the Internet</h2>
+				<p>First follow the manual chapters cited above: the manual requires HTTPS in production.</p>
+				<p>The port published by <code>docker-compose.yml</code> is open on every interface, and Docker bypasses the machine's firewall: behind a reverse proxy, bind it to the machine: replace the <code>"80:80"</code> line under <code>ports:</code> with <code>"127.0.0.1:8080:80"</code>, and point the reverse proxy at <code>localhost:8080</code> (a reverse proxy on the same machine listens on port 80 itself).</p>
+
+				<h2>On a Synology NAS</h2>
+				<p>The five steps are not enough: port 80 is already taken by DSM, and the installation uses the production compose file, <code>docker-compose.prod.yml</code>, and the DSM reverse proxy. Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">administration manual</a> (French), section on Synology DSM.</p>
+
+				<h2>Going further</h2>
+				<p>The manuals are written in French.</p>
+				<div class="links-list">
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener"><div><strong>Administration manual (PDF, French)</strong><span>Installation, HTTPS behind a reverse proxy, NAS, backups, updates.</span></div><span class="arrow">→</span></a>
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-utilisateur-0.25.1.pdf" target="_blank" rel="noopener"><div><strong>User manual (PDF, French)</strong><span>Everyday use, screen by screen.</span></div><span class="arrow">→</span></a>
+				</div>
+
+				<h2>Once installed</h2>
+				<ul class="ticks">
+					<li>By default, Kesh writes a full backup every day — database and documents — and keeps the last seven. It sits on the same disk as Kesh: copy it elsewhere.</li>
+					<li>A full backup fits in a single <code>.keshbackup</code> file, which Kesh can import again. It does not contain the <code>.env</code> file: keep a copy of that too.</li>
+					<li>You update when you decide to: you change the version number, after your backup.</li>
+					<li>Sending invoices by e-mail needs your outgoing mail server (SMTP), set in <code>.env</code>; without it, the send button stays unavailable.</li>
+				</ul>
+			</div>
+		</section>
+
+	</main>
+
+	<footer class="site-footer">
+		<div class="wrap">
+			<div>
+				<a class="brand" href="index.html"><img src="../img/logo.svg" alt="" width="36" height="36" /><span>Kesh</span></a>
+				<p>Free Swiss accounting software that you install on your own server.</p>
+			</div>
+			<div>
+				<h3>Kesh</h3>
+				<ul>
+					<li><a href="index.html#features">Features</a></li>
+					<li><a href="install.html">Install Kesh</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-brochure-en-0.25.1.pdf" target="_blank" rel="noopener">Brochure</a></li>
+					<li><a href="roadmap.html">Roadmap</a></li>
+				</ul>
+			</div>
+			<div>
+				<h3>Help</h3>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-utilisateur-0.25.1.pdf" target="_blank" rel="noopener">User manual (PDF, French)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">Administration manual (PDF, French)</a></li>
+					<li><a href="issues.html">Report a problem</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Ask a question</a></li>
+				</ul>
+			</div>
+			<div>
+				<h3>Project</h3>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener">Release notes</a></li>
+					<li><a href="about.html">About</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener">For developers</a></li>
+					<li><a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener">EUPL 1.2 licence</a></li>
+				</ul>
+			</div>
+			<p class="legal">Kesh is free software, distributed under the EUPL 1.2 licence. Screenshots show a demonstration installation with invented data.</p>
+		</div>
+	</footer>
+</body>
+</html>
