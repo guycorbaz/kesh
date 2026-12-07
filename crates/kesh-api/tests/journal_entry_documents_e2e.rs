@@ -489,7 +489,8 @@ async fn droits_de_la_route(pool: MySqlPool) {
 
 /// Story 94-6 (#1737) — les négatifs de la matrice des rattachements, lus **par la route** :
 /// une écriture manuelle sans pièce, et l'écriture d'achat dont le document est `discarded`
-/// rendent `200` et `[]`, et le journal dit `hasDocuments: false` pour les deux. Contrôle
+/// rendent `200` et `[]`, et le journal n'écrit pas `hasDocuments` pour les deux (champ absent
+/// quand il est faux). Contrôle
 /// positif : la vente d'une facture validée rend sa facture, `hasDocuments: true`. La matrice
 /// complète reste éprouvée dans `kesh-report/tests/documents.rs` (`ac4_…`).
 ///

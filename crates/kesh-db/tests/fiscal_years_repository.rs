@@ -1033,9 +1033,9 @@ async fn reopen_reactivates_entry_editability(pool: MySqlPool) {
         Acteur::utilisateur(user_id),
         make_entry(d),
         // Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`) fait
-        // rougir 1 test(s) de ce binaire : `reopen_reactivates_entry_editability`. Écritures
-        // identiques à dessein (décor, ce que ces tests jugent n'est pas le doublon) : tous les
-        // appels de cette fonction, collision ou non, restent `Confirmed`.
+        // rougir ce test, `reopen_reactivates_entry_editability`. Cet appel seul reste
+        // `Confirmed` : il recrée à dessein l'écriture saisie avant la clôture (même date, même
+        // montant) ; les autres créations du test passent par `create`, donc `Refuse`.
         kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
     )
     .await

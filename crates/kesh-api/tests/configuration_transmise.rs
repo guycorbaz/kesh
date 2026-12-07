@@ -2435,7 +2435,8 @@ fn features_du_paquet(arbre: &str, paquet: &str) -> Vec<Vec<String>> {
 /// chemin portant une parenthèse, paquet racine — sont lues, et la chaîne d'essai porte bien
 /// chacune des lignes (assertions de montage). Mutations : M1 (rendre `[]` sans `)`) rougit
 /// l'assertion `tiers` ; M2 (`rsplit_once` → `split_once`) rougit la ligne à parenthèse ; M3
-/// (marque sans espace de tête) rougit la racine.
+/// (marque sans espace de tête) rougit l'assertion `kesh-qrbill` (la première des deux) ; M3r
+/// (la marque sans espace de tête pour `kesh-api` seul) rougit l'assertion de la racine.
 #[test]
 fn s_features_du_paquet() {
     let arbre = "kesh-api v0.19.0 (/d/crates/kesh-api)\n\
