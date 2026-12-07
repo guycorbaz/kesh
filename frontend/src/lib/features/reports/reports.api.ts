@@ -5,7 +5,7 @@ import { apiClient } from '$lib/shared/utils/api-client';
 import { triggerDownload } from '$lib/shared/utils/download';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { todayLocal } from '$lib/shared/utils/local-date';
-import { ZONE_SUISSE, instantDuServeur, formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
+import { formatInstant, formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
 import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { isPositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { reportHref } from './reports-url';
@@ -270,38 +270,8 @@ export function isReportEmpty(
 // ré-exportés ici pour les imports historiques.
 export { formatSwissDate, formatSwissDateTime };
 
-/** Les styles de `formatInstant` : la date seule, ou la date et l'heure (les styles d'avant la 0.20.0). */
-const STYLES_D_INSTANT = {
-	date: { dateStyle: 'medium' },
-	dateHeure: { dateStyle: 'medium', timeStyle: 'short' },
-} as const;
-
-/** Les formateurs de `formatInstant`, construits au premier appel de chaque `langue|style`. */
-const FORMATEURS_D_INSTANT = new Map<string, Intl.DateTimeFormat>();
-
-/**
- * Montre un instant enregistré par Kesh **à l'heure de Zurich**, dans la langue de l'interface
- * (`locale`), quel que soit le fuseau du poste (Story 50-6, #1511) : `date` = `25 nov. 2026`,
- * `dateHeure` = `25 nov. 2026, 00:30` (`fr-CH`). Lit le `Z`, un décalage, ou rien (UTC), avec
- * jusqu'à neuf décimales. Rend `null` pour une valeur absente ou illisible : chaque appelant
- * garde son repli. Les dates **saisies** (expiration d'une clé) n'en relèvent pas.
- */
-export function formatInstant(
-	iso: string | null | undefined,
-	style: 'date' | 'dateHeure',
-	locale: string,
-): string | null {
-	if (!iso) return null;
-	const instant = instantDuServeur(iso);
-	if (!instant) return null;
-	const cle = `${locale}|${style}`;
-	let formateur = FORMATEURS_D_INSTANT.get(cle);
-	if (!formateur) {
-		formateur = new Intl.DateTimeFormat(locale, { ...STYLES_D_INSTANT[style], timeZone: ZONE_SUISSE });
-		FORMATEURS_D_INSTANT.set(cle, formateur);
-	}
-	return formateur.format(instant);
-}
+// `formatInstant` vit lui aussi à `swiss-date.ts` ; réexporté pour les imports historiques.
+export { formatInstant };
 
 /**
  * Formate un montant décimal suisse — wrapper sûr autour de `formatAmountOr`.

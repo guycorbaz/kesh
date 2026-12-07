@@ -1,6 +1,6 @@
 /**
- * Le formateur de date suisse du frontend — le seul (`JJ.MM.AAAA`), et la seule lecture
- * « horodatage naïf = UTC ».
+ * Le formateur de date suisse du frontend — le seul (`JJ.MM.AAAA`), le formateur d'instant
+ * (`formatInstant`), et la seule lecture « horodatage naïf = UTC ».
  *
  * Vit dans `lib/shared/` : il n'importe rien, si bien que la couche partagée (`settlement-cancel-blocked.ts`,
  * `local-date.ts`…) l'emploie sans remonter vers `features/`. `features/reports/reports.api.ts` le
@@ -79,4 +79,37 @@ export function formatSwissDate(iso: string): string {
 export function formatSwissDateTime(iso: string): string {
 	const z = zurichParts(iso);
 	return z ? `${z.day}.${z.month}.${z.year} ${z.hour}:${z.minute}` : formatSwissDate(iso);
+}
+
+/** Les styles de `formatInstant` : la date seule, ou la date et l'heure (les styles d'avant la 0.20.0). */
+const STYLES_D_INSTANT = {
+	date: { dateStyle: 'medium' },
+	dateHeure: { dateStyle: 'medium', timeStyle: 'short' },
+} as const;
+
+/** Les formateurs de `formatInstant`, construits au premier appel de chaque `langue|style`. */
+const FORMATEURS_D_INSTANT = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Montre un instant enregistré par Kesh **à l'heure de Zurich**, dans la langue de l'interface
+ * (`locale`), quel que soit le fuseau du poste (Story 50-6, #1511) : `date` = `25 nov. 2026`,
+ * `dateHeure` = `25 nov. 2026, 00:30` (`fr-CH`). Lit le `Z`, un décalage, ou rien (UTC), avec
+ * jusqu'à neuf décimales. Rend `null` pour une valeur absente ou illisible : chaque appelant
+ * garde son repli. Les dates **saisies** (expiration d'une clé) n'en relèvent pas.
+ */
+export function formatInstant(
+	iso: string | null | undefined,
+	style: 'date' | 'dateHeure',
+	locale: string,
+): string | null {
+	if (!iso) return null;
+	const instant = instantDuServeur(iso);
+	if (!instant) return null;
+	const cle = `${locale}|${style}`;
+	let formateur = FORMATEURS_D_INSTANT.get(cle);
+	if (!formateur) {
+		formateur = new Intl.DateTimeFormat(locale, { ...STYLES_D_INSTANT[style], timeZone: ZONE_SUISSE });
+		FORMATEURS_D_INSTANT.set(cle, formateur);
+	}
+	return formateur.format(instant);
 }

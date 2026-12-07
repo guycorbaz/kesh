@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
-import { formatSwissDate, formatSwissDateTime } from './swiss-date';
+import { formatInstant, formatSwissDate, formatSwissDateTime } from './swiss-date';
 import * as reportsApi from '$lib/features/reports/reports.api';
 
 describe('swiss-date', () => {
@@ -21,6 +21,7 @@ describe('swiss-date', () => {
 	it('reports.api ré-exporte le même formateur (mutation : une seconde définition dans reports.api)', () => {
 		expect(reportsApi.formatSwissDate).toBe(formatSwissDate);
 		expect(reportsApi.formatSwissDateTime).toBe(formatSwissDateTime);
+		expect(reportsApi.formatInstant).toBe(formatInstant);
 	});
 
 	it('la queue commune n’importe plus rien de features/ (mutation : formatSwissDate importé de reports.api)', () => {
