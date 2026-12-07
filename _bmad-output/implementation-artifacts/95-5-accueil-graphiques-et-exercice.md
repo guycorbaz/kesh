@@ -1,6 +1,6 @@
 # Story 95-5-accueil-graphiques-et-exercice : l'accueil montre les graphiques d'abord, et l'exercice qu'on choisit
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement). Worktree `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord` (partie de `origin/main` à la v0.25.0 ; la story se développera sur `story/95-5-accueil-graphiques-et-exercice`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issues : **#1950** (graphiques avant les tuiles, P3) et **#1951** (choix de l'exercice, P3), milestone v0.26.0. Décisions de Guy du 2026-12-07, lues dans les deux issues (aucun commentaire). Aucune migration.*
 
@@ -164,9 +164,52 @@ Aucune question propre à la fiche ne reste ouverte : les choix C-1 à C-4 lui s
 
 Aucune ; les choix C-1 à C-4 sont soumis à Guy avec la fiche.
 
+## Dev Agent Record
+
+*Développement du 2026-12-07 (Opus 5.5, un seul agent, worktree `kesh-95-5`). Journaux dans `kesh-gate-logs/e95/95-5/`.*
+
+### Rouges puis verts
+
+- **Serveur** : `rouge-serveur.log` (avant tout correctif, `default_fiscal_year` en souche qui rend `None`, la route ignorant les paramètres) : **6 rouges sur 8** tests purs `default_*` (les deux cas `None` passent par construction), **4 rouges** de `homepage_summary_e2e` (`fiscal_year_id_serves_closed_past_and_future`, `fiscal_year_id_refusals_and_their_twins`, `default_fiscal_year_in_the_five_cases`, `default_fiscal_year_flag_contract`) et **1** de `jour_suisse_nuit_e2e` (`…rend_l_exercice_de_l_an_passe`). Vert : `vert-serveur-1.log`, **119 tests, 119 verts** (binaires `homepage_summary_e2e`, `jour_suisse_nuit_e2e`, `services_motif`, et les tests `homepage_summary` de `kesh-report`).
+- **Écran** : `rouge-ecran.log` (avant le code) **19 rouges** sur 51 ; après : `homepage-*` et `HomepageCharts` verts, puis Vitest complet **394 fichiers, 7040 tests verts** (`front-test:unit.log`).
+- **E2E isolé** (base `kesh_e2e_95_5`, port 3955, backend propre à la story, conteneur MariaDB intact) : `homepage-charts.spec.ts` **18 verts** (11 anciens adaptés, 7 neufs : scénarios 9 à 13, dont l'ordre à 1440, 1280 et 900 px et l'axe-core), `homepage-dashboard`, `homepage-settings`, `homepage-reminders` **9 verts** (`e2e-*.log`). L'E2E complet reste à idefix.
+
+### Mutations (défaites, fichiers restaurés et touchés, `git status` vide ensuite)
+
+| Mutation | Rouges |
+|---|---|
+| `find_by_id` sans filtre de société pour `fiscalYearId` | `fiscal_year_id_refusals_and_their_twins` |
+| la règle de défaut exclut les exercices clos | 3 (`default_is_the_covering_year_even_closed`, `default_bounds_are_inclusive`, `default_fiscal_year_in_the_five_cases`) |
+| la règle de défaut prend le plus récent même à venir | 3 (`default_is_none_when_all_years_are_to_come`, `default_in_a_gap_is_the_previous_one`, `default_fiscal_year_in_the_five_cases`) |
+| `defaultFiscalYear=true` avec `fiscalYearId` accepté | `default_fiscal_year_flag_contract` |
+| retrait du compteur de séquence (page) | 2 (AC6, `mutation-F1-compteur.log`) |
+| cartes sans le libellé de la liste | 1 (`mutation-F2-libelle.log`) |
+
+### Recette visuelle (`captures/`, thème clair, données inventées, interception réseau Playwright ; script `captures.mjs`)
+
+Huit états à 1440 px et à 900 px (écran étroit) : `1-exercice-en-cours`, `2-exercice-passe-choisi`, `3-precedent-par-defaut`, `4a-aucun-exercice`, `4b-exercices-a-venir`, `5a-echec-synthese`, `5b-echec-liste`, `6-chargement`. Regardées : la liste est au-dessus des graphiques, les cartes portent « 2025 (Clôturé) » comme l'option, le placeholder « Choisir un exercice » apparaît pour les exercices à venir, les tuiles viennent après les graphiques à toute largeur. Reste à Guy : la capture de la vitrine (`website/img/vitrine/accueil-graphiques.png`) et le README, non repris ici (le montage de démonstration est celui de l'orchestrateur).
+
+### Écarts à la fiche
+
+- **Clé « Clôturé »** : la fiche (C-5) réutilisait `fiscal-year-status-closed` ; `lint-i18n-ownership` l'interdit (clé d'une autre fonction). Clé neuve `homepage-fiscal-year-closed`, quatre langues, même valeur. Au total cinq clés neuves par langue (`-no-fiscal-year` remplace `-no-open-year`).
+- `sitesTotal` : **4279 → 4284** (+5), relevé par la garde.
+- `generate` est conservée (sans paramètre) ; `generate_for` et `FiscalYearChoice` portent le nouveau contrat ; `synthese_accueil` gagne deux paramètres (`services_motif.rs` adapté et étendu).
+- Vitrine et README non touchés (voir ci-dessus).
+
+### File List
+
+Rust : `crates/kesh-report/src/{homepage_summary.rs,lib.rs}` ; `crates/kesh-api/src/{routes/reports.rs,services/rapports.rs}` ; tests `crates/kesh-api/tests/{homepage_summary_e2e.rs,jour_suisse_nuit_e2e.rs,services_motif.rs}`.
+Frontend : `frontend/src/routes/(app)/+page.svelte` ; `frontend/src/lib/features/homepage/{HomepageCharts.svelte,FiscalYearPicker.svelte (neuf),fiscal-year-labels.ts (neuf),MonthlyBarsCard.svelte,ExpensePieCard.svelte,homepage-summary.api.ts}` ; tests `HomepageCharts.test.ts`, `(app)/homepage-page.test.ts`, `(app)/homepage-fiscal-year.test.ts (neuf)`, `lib/shared/i18n-keys.test.ts` ; E2E `frontend/tests/e2e/homepage-charts.spec.ts`.
+i18n : quatre `crates/kesh-i18n/locales/*/messages.ftl`. Docs : `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/tableau-de-bord.tex` (le `.tex` seulement). Planning : cette fiche, la fiche 95-6, `sprint-status.yaml`.
+
+### Gates
+
+Ciblés seulement (voir Change Log) ; le gate complet et l'E2E complet passent sur idefix, non écrits ici.
+
 ## Change Log
 
 - 2026-12-07 — Fiche créée (`drafted`) : constat au code, règle de défaut, API additive.
 - 2026-12-07 — Révisée sur les choix de l'orchestrateur (soumis à Guy) : exercice du jour affiché clos ou non ; règle en deux étapes, cas « tous à venir » non codé (message vrai, liste active) ; ligne d'explication retirée ; API en ajout seul, **sans `defaultFiscalYearId` ni second champ** : le front choisit le défaut d'après la liste et le `asOf` de Zurich de la synthèse (forme Y). Retirés : critères et tâches de `defaultFiscalYearId`, de la ligne d'explication, du cas « premier à venir », les questions Q1 à Q4, la variante qui rompt.
 - 2026-12-07 — **Passe P1 de validation (Opus 5.5, contexte frais, lecture seule) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 7 LOW.** Remédiation de l'agent, prémisses relues au code : M1 (états du chargement) et M2 (forme à un seul appel) **réels** : adoption de la forme Z, paramètre `defaultFiscalYear=true` (§ 4, C-4, C-6, AC7, AC11, T3), qui supprime le second appel, la fonction de défaut du front et le cas M1 ; M3 **réel** (`jour_suisse_nuit_e2e` : test appelé sans paramètre, il ne change pas) : § 1 et AC11 alignés. LOW : L1 (synthèse en échec sans `asOf`) **sans objet** avec Z ; L2 (choix pendant le chargement initial) **corrigé** (AC6) ; L3 (comptes miroirs) **corrigé** (§ 3, AC10) ; L4 (`libellesExercices`, `fiscal-year-menu.ts:57` relu) **corrigé** (C-5) ; L5 (manuel l. 4-6 et légende l. 8 relus) **corrigé** (AC14) ; L6 (mutations) **ajoutées** (T1) ; L7 (`sitesTotal`, `i18n-keys.test.ts:1812` relu) **ajouté** (T4, fichiers). Décomptes de la passe : 0/0/3/7. Suites : une passe ciblée sur ce commit de remédiation (Sonnet), un seul lot de LOW.
 - 2026-12-07 — **Passe P2 de validation (Sonnet 5.5, contexte frais) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Validation terminée ; passage à `in-progress`.** LOW corrigés en un lot : (1) notes de version : `defaultFiscalYear` cité ; (2) AC15 : date de Zurich au guide et au manuel, phrase « sans paramètre » du guide conservée et précisée, pas de mention de version ; (3) AC12/AC15 : l'extracteur d'axum refuse un paramètre mal formé en `400` texte brut (relu : `reports_e2e.rs::fiscal_year_id_malformed_returns_400`) ; (4) AC2 : même libellé sur les cartes et la liste ; (5) AC7 : états de la liste définis, réessai en angle mort ; (6) AC11 : test de `defaultFiscalYear=false` avec `fiscalYearId`. Le rapport de la passe n'est pas sur disque ; les six LOW sont ceux transmis par l'orchestrateur.
+- 2026-12-07 — **Développement (Opus 5.5).** Tests rouges constatés (serveur puis écran), code, six mutations défaites, manuel (`.tex`) et guide de l'API, E2E isolé 27 verts, recette visuelle (16 captures). Écart : clé `homepage-fiscal-year-closed` (voir Dev Agent Record). Statut `review`. Gate complet et E2E complet : à idefix.
