@@ -8,18 +8,19 @@ C'est un **epic de nettoyage** (§ *Cadence* du `CLAUDE.md`) : issues sans risqu
 
 - **Issues ouvertes à ce jour : 798** (`gh issue list --state open --limit 1000`), dont **292 bugs** (`bug` ou `known-failure`) et 2 P1, 75 P2, 364 P3, 357 P4 (certaines issues portent deux priorités ou aucune : recompter à la rétrospective).
 - **Issues ouvertes au tag précédent (v0.24.1, 2026-12-05 05:48) : 790**, reconstituées depuis `createdAt` et `closedAt`.
-- **Objectif au tag : 798 − 86 = 712 au plus**, si les huit stories (hors solde) closent toutes leurs issues ; un objectif, non une barrière. Les issues ouvertes que la release crée en cours de route (« on trace toujours ») s'ajoutent. **28 de ces 86 portent l'étiquette `bug`** (#960, #961, #1031, #1099, #1100, #1105, #1112, #1552, #1553, #1587, #1602, #1711, #1714 à #1717, #1719 à #1723, #1727, #1812, #1819, #1825, #1838, #1864, #1914) ; les 13 issues de la réserve intégrée ne portent pas `bug`, tous mineurs : le décompte des bugs passerait de 292 à 264 (engagement n° 1 de § *Priorités des défauts*).
+- **Objectif au tag : 798 − 83 = 715 au plus** (86 issues au kickoff, puis #727 sortie de la 94-5, #1527 et #1777 sorties de l'epic le 2026-12-07 : **83**), si les neuf stories (hors solde) closent toutes leurs issues ; un objectif, non une barrière. Les issues ouvertes que la release crée en cours de route (« on trace toujours ») s'ajoutent. **28 de ces 86 portent l'étiquette `bug`** (#960, #961, #1031, #1099, #1100, #1105, #1112, #1552, #1553, #1587, #1602, #1711, #1714 à #1717, #1719 à #1723, #1727, #1812, #1819, #1825, #1838, #1864, #1914) ; les 13 issues de la réserve intégrée ne portent pas `bug`, tous mineurs : le décompte des bugs passerait de 292 à 264 (engagement n° 1 de § *Priorités des défauts*).
 - **Tri** : 721 issues P3 et P4 ouvertes ; 432 après retrait des fonctionnalités (`enhancement`) et des issues citées par un fichier d'epic ouvert ou réservé ; 71 retenues après les écarts ci-dessous, puis 13 issues de la réserve intégrées le 2026-12-05 (84). Chaque issue a été lue (`gh issue view`) ; les plus anciennes passent d'abord, puis ce qui touche l'usage réel (factures, rapports, écritures).
 
-## Stories (huit, plus la solde 94-9 : neuf)
+## Stories (neuf, plus la solde 94-9 : dix)
 
-Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic en compte neuf depuis la validation de la 94-1, qui a sorti #1864 vers la 94-8. Les huit stories 94-1 à 94-8 (la solde 94-9 vient après) sont indépendantes, sauf les recoupements de fichiers déclarés plus bas ; la 94-2 dépend de l'état de l'Epic 92 (voir recoupements). Les stories minces ont été complétées le 2026-12-05 depuis la **réserve** (décision de Guy, voir *Décisions*) : la 94-6 reste à 7 issues, aucune issue de la réserve n'étant de son module.
+Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic en compte neuf depuis la validation de la 94-1, qui a sorti #1864 vers la 94-8, et **dix depuis la scission de la 94-3 en 94-3 et 94-3b (validation P1, 2026-12-07)** : la borne est atteinte, aucune story de plus. Les huit stories 94-1 à 94-8 (la solde 94-9 vient après) sont indépendantes, sauf les recoupements de fichiers déclarés plus bas ; la 94-2 dépend de l'état de l'Epic 92 (voir recoupements). Les stories minces ont été complétées le 2026-12-05 depuis la **réserve** (décision de Guy, voir *Décisions*) : la 94-6 reste à 7 issues, aucune issue de la réserve n'étant de son module.
 
 | Story | Module | Issues | Nombre |
 |---|---|---|---|
 | 94-1-textes-et-presentation | frontend, `kesh-i18n` | #1552, #1553, #1587, #1594, #1727, #1812, #1819, #1825, #1838, #1858, #1914, #1894, #1896 | 13 |
 | 94-2-ecran-rapports | frontend, page des Rapports | #1711, #1714, #1715, #1716, #1717, #1719, #1720, #1721, #1722, #1723, #1732, #1734 | 12 |
-| 94-3-frontend-dette-composants | frontend, dette de code | #438, #1031, #1202, #1518, #1527, #1531, #1554, #1742, #1829, #1776, #1777, #1778, #1779, #1790 | 14 |
+| 94-3-frontend-dette-composants | frontend, dette de code (téléchargement, montants, instants) | #438, #1031, #1518, #1554, #1742 | 5 |
+| 94-3b-frontend-textes-et-avis | frontend, textes en dur, messages de montant, avis ; **attend les Epics 81 à 83** | #1202, #1531, #1776, #1778, #1779, #1790, #1829 | 7 |
 | 94-4-tests-frontend-e2e | frontend, tests seulement | #1071, #1089, #1094, #1148, #1244, #1265, #1496, #1588, #1589, #1781, #1792, #1793 | 12 |
 | 94-5-crates-dette-et-gardes | `kesh-api`, `kesh-db` | #571, #829, #1099, #1100, #1105, #1524, #1533, #1760, #1452, #1927 | 10 |
 | 94-6-crates-tests-manquants | `kesh-api`, `kesh-db`, `kesh-report`, tests seulement | #1402, #1403, #1586, #1652, #1705, #1708, #1737 | 7 |
@@ -79,7 +80,7 @@ Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic 
 | #1732 | P3 | Rapports : écriture de l'adresse à la réponse, asynchrone, exposée à une navigation en cours |
 | #1734 | P3 | Rapports : liste des onglets écrite deux fois, onglets groupés trois fois |
 
-### 94-3-frontend-dette-composants — 14 issues
+### 94-3-frontend-dette-composants — 5 issues (bloc A) et 94-3b-frontend-textes-et-avis — 7 issues (bloc B)
 
 *Module : Frontend, `lib/shared`, `lib/features`, `lib/components`.* Dette de code frontend : copies à réunir, composants à déplacer, sans changer le rendu.
 
@@ -87,18 +88,23 @@ Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic 
 |---|---|---|
 | #438 | P3 | [DETTE] Sept copies de la logique de téléchargement d'un fichier, dont trois au comportement différent |
 | #1031 | P4 | formatChfExact n'est exact que sur Intl.NumberFormat v3 |
-| #1202 | P4 | Messages de montant ambigu : réunir sur des clés communes ceux des 36-3, 36-3b et 36-2 |
 | #1518 | P3 | Duplication : Montants : sept enveloppes format*Total identiques, fallbacks divergents |
-| #1527 | P3 | Duplication : Écrans de rapport : balisage de tableau recopié |
-| #1531 | P4 | Duplication : « Précédent / Suivant » en dur dans trois écrans |
 | #1554 | P3 | Dates : déménager le formateur d'instants de reports.api.ts vers lib/shared/utils/dates.ts |
 | #1742 | P4 | Factures et avoirs : lecture du PDF en `Blob` écrite deux fois |
-| #1829 | P4 | SupplierInvoiceNotice : composant générique rangé chez les factures fournisseur, à déplacer vers shared |
+
+**94-3b-frontend-textes-et-avis** (scission du 2026-12-07) : **tout ce qui touche `InvoiceForm`, `VatPurchaseAssistant`, `JournalEntryForm`** y passe, et la story **attend l'entrée des Epics 81 à 83 (TVA, contributeur) dans `main`** ; ses issues sans recoupement (#1531, #1776, #1778, #1779, #1790) peuvent se développer d'abord.
+
+| Issue | Prio | Titre |
+|---|---|---|
+| #1202 | P4 | Messages de montant ambigu : réunir sur des clés communes ceux des 36-3, 36-3b et 36-2 |
+| #1531 | P4 | Duplication : « Précédent / Suivant » en dur dans trois écrans |
 | #1776 | P4 | Libellés français en dur dans le formulaire de profil bancaire (BankProfileForm) |
-| #1777 | P4 | Libellés français en dur dans la page Utilisateurs |
 | #1778 | P4 | Libellés français en dur dans la fiche d'écriture (en-têtes du tableau des lignes) |
 | #1779 | P4 | Libellés français en dur : contacts, lots de paiement, connexion (sites isolés) |
 | #1790 | P4 | Infobulle « SMTP non configuré » dupliquée : l'envoi de facture emploie la clé partagée tooltip-smtp-not-configured |
+| #1829 | P4 | SupplierInvoiceNotice : composant générique rangé chez les factures fournisseur, à déplacer vers shared |
+
+**Sorties de l'Epic 94 (2026-12-07, validation P1 de la 94-3).** **#1527** (tableaux de rapport) : **à replanifier avec l'Epic 92 (rapports)** ; le plan de la 94-3 était faux pour trois vues sur neuf, et `VatReportView` recoupe les Epics 81 à 83. **#1777** (page Utilisateurs en quatre langues, environ cinquante chaînes) : story dédiée, décision de Guy. Leurs milestones passent à « Plus tard » par l'orchestrateur (aucune écriture `gh` ici).
 
 ### 94-4-tests-frontend-e2e — 12 issues
 
@@ -180,12 +186,13 @@ Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic 
 
 *Forme fixe, objet « [Kesh synchro] Epic 94 : début ».*
 
-- **Périmètre et issues** : ci-dessus (86 issues ; huit stories et une de solde).
+- **Périmètre et issues** : ci-dessus (83 issues ; neuf stories et une de solde).
 - **Modules et fichiers touchés** :
   - 94-1 : `frontend/src/routes/(app)/+layout.svelte` (menu, #1838), `frontend/src/lib/components/ui/dialog/` (#1727), `frontend/src/lib/features/reconciliation/ManualMatchModal.svelte` (#1812), `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte` (#1552), `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (#1553), `frontend/src/lib/features/paypal/paypal-labels.ts` (commentaire, #1594), plan comptable (#1825), écran de sauvegarde (#1858), catalogues `crates/kesh-i18n/locales/*/messages.ftl` (#1914, #1819), `frontend/src/lib/components/invoices/InvoiceForm.svelte` (#1928, sous condition), `frontend/src/lib/shared/components/AppBrand.svelte` (#1587), `frontend/src/routes/(app)/bank-import/[id]/+page.svelte` (#1894), `frontend/src/lib/features/admin-restore/AdminRestorePanel.svelte` (#1896), les onze fichiers de #1819 (dont `settings/email-templates/`, `settings/opening-balances/`, `supplier-invoices/`, `bank-accounts/+page.svelte`, `features/{homepage,reports,supplier-invoices}/`), `frontend/src/routes/(app)/reports/+page.svelte` (repli, AC-9), `frontend/src/routes/+layout.svelte` (`Toaster`, #1727), `crates/kesh-api/tests/textes_coherents.rs` (G18-ter, #1858) et les specs E2E `reconciliation-*` (#1894).
   - 94-8 : `crates/kesh-i18n/locales/fr-CH/messages.ftl` (#1864), `crates/kesh-api/src/errors.rs` (replis), `crates/kesh-api/tests/{textes_coherents,fiscal_years_e2e,journal_entry_reversal_e2e}.rs`, `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`.
   - 94-2 : `frontend/src/routes/(app)/reports/+page.svelte`, `frontend/src/lib/features/reports/` (`reports-url.ts`, `reports.api.ts`), tests Vitest et specs `reports-*`.
-  - 94-3 : `frontend/src/lib/features/{reports,export,imported-supplier-invoices,supplier-invoices,bank-accounts}`, `frontend/src/lib/shared/utils/dates.ts`, pages `contacts` et `users` (#1531), `frontend/src/lib/features/reports/*View.svelte` (#1527), catalogues pour #1202.
+  - 94-3 : `frontend/src/lib/features/{reports,export,admin-backup,imported-supplier-invoices,invoices,credit-notes,payment-batches,supplier-invoices,products,open-items,bank-accounts,mcp-sends}`, `frontend/src/lib/shared/utils/{download,swiss-date,amount-format}.ts`, pages `invoices/[id]`, `invoices/due-dates`, `credit-notes/[id]`, `audit-log`, `settings/api-keys` ; aucun catalogue.
+  - 94-3b : `frontend/src/lib/shared/components/WarningNotice.svelte` (ex-`SupplierInvoiceNotice`), `InvoiceForm.svelte`, `VatPurchaseAssistant.svelte`, `JournalEntryForm.svelte`, `SupplierInvoiceForm.svelte`, `TransactionSplitModal.svelte`, `BankProfileForm.svelte`, pages `contacts`, `users` (deux lignes), `journal-entries/[id]`, `invoices/[id]`, catalogues des quatre locales ; **recoupe les Epics 81 à 83**.
   - 94-4 : `ReconciliationProposals.test.ts`, `gap-label.test.ts`, `company-identity.svelte.test.ts`, `frontend/tests/e2e/{invoice-validation-pdf,company-name-header}.spec.ts`, page `settings` (#1244), page `bank-accounts` (#1071, un type). **Recoupement avec la 91-1a1** (Epic 91, contrôle du 2026-12-06) : la 91-1a1 démantèle `settings/+page.svelte` en onglets ; #1244 (`settings/+page.svelte:356`) **se relit après la 91-1a1**, et `company-name-header.spec.ts` est commun aux deux.
   - 94-5 : `crates/kesh-api/src/{extractors.rs,routes/{test_endpoints,reconciliation,provider_accept,invoice_pdf_service}.rs}`, `crates/kesh-db/src/entities/email_template_defaults.rs`, `crates/kesh-db/src/repositories/{credit_notes,api_keys,mcp_keys,supplier_invoices,company_dunning_settings}.rs`, `crates/kesh-db/tests/lexique/mod.rs` et ses cinq gardes, les trois `.tex` du manuel (`facturation`, `annexes`, `premier-demarrage`), `crates/kesh-db/src/errors.rs` et `crates/kesh-api/src/errors.rs` (#1533), gardes de `crates/kesh-api/tests/` (`textes_coherents.rs`, `date_du_jour_garde.rs`) et `crates/kesh-db/tests/cancellation_dating_today_lexical.rs`.
   - 94-6 : `crates/kesh-api/tests/{configuration_transmise,onboarding…}.rs`, `crates/kesh-db/tests/`, `crates/kesh-report/tests/{documents,general_ledger}.rs`.
