@@ -97,6 +97,10 @@ impl Decor {
 
     /// Story 48-12a (#975) — les brouillons de ce décor n'ont pas de numéro, et
     /// partagent date et montant : doublons probables (règle 2), créés **confirmés**.
+    /// Story 94-6 (#1652) : relevé par exécution, la politique par défaut (`Refuse`) fait
+    /// rougir 16 des 28 cas de ce binaire (ceux qui créent deux brouillons ou plus) ; les douze
+    /// autres n'en créent qu'un. Tous les appels de cette fonction, collision ou non, restent
+    /// `Confirmed`.
     async fn creer(&self, pool: &MySqlPool, new: NewSupplierInvoice) -> SupplierInvoiceWithLines {
         supplier_invoices::create_draft_with_policy(
             pool,
@@ -569,7 +573,9 @@ async fn a_draft_creation_waits_for_a_validation_without_deadlock(pool: MySqlPoo
 
     let (pool2, nouvelle, user) = (pool.clone(), d.nouvelle(dans_a(), None), d.user());
     // Story 48-12a : sans numéro, même date et même montant que la facture validée en
-    // cours — un doublon probable, créé confirmé.
+    // cours — un doublon probable, créé confirmé. Story 94-6 (#1652) : relevé par exécution,
+    // la politique par défaut (`Refuse`) fait rougir ce cas, `a_draft_creation_waits_for_a_
+    // validation_without_deadlock`, et lui seul ; l'appel collisionne, il reste `Confirmed`.
     let creation = tokio::spawn(async move {
         supplier_invoices::create_draft_with_policy(
             &pool2,
