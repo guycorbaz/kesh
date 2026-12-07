@@ -223,6 +223,22 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 
 	// Revue de code P1, MEDIUM-4 — le libellé nomme le lot et n'affirme rien du fichier ;
 	// `releasable: false` dit la retenue définitive.
+	// Story 96-1 (#1844) — le libellé nomme le total exact (à quatre décimales) : l'écran
+	// des lots montre 100.00 pour 100.0040, c'est ce texte qui dit pourquoi la facture est refusée.
+	it('failedItemLabel : le refus d’une facture au total sous le centime', () => {
+		expect(
+			failedItemLabel('SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME', { totalAmount: '100.0040' }),
+		).toBe(
+			'Total de 100.0040 : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.',
+		);
+		for (const loc of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
+			const ligne = readFileSync(join('../crates/kesh-i18n/locales', loc, 'messages.ftl'), 'utf-8')
+				.split('\n')
+				.find((l) => l.startsWith('payment-batches-failed-supplier-invoice-total-not-at-centime = '));
+			expect(ligne, loc).toContain('{ $amount }');
+		}
+	});
+
 	it('failedItemLabel : le refus d’une facture retenue', () => {
 		expect(
 			failedItemLabel('SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH', {
