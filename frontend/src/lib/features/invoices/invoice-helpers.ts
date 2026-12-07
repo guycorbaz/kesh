@@ -6,7 +6,7 @@
  */
 
 import Big from 'big.js';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import type { InvoiceLineType } from './invoices.types';
 import { estChiffree } from './invoice-line-type';
 
@@ -60,7 +60,7 @@ export function computeInvoiceTotal(
 
 /**
  * Formate un montant facture (string décimal 4 décimales) au format suisse :
- * `"1500.0000"` → `"1’500.00"`. Délègue à `formatSwissAmount` (DRY).
+ * `"1500.0000"` → `"1’500.00"`. Délègue à `formatAmountOr` (DRY).
  */
 /**
  * Le reste dû au centime (Story 25-4-c3-b ; partagé depuis la Story 25-4-d2b).
@@ -97,22 +97,13 @@ export function hasSubCentime(raw: string | null | undefined): boolean {
  * (Story 25-4-d2b, cas de #490).
  */
 export function formatExactAmount(raw: string): string {
-	// Même tolérance que `formatInvoiceTotal` : une valeur illisible rend une
-	// chaîne vide plutôt que de faire échouer le rendu de toute une liste.
-	try {
-		return formatSwissAmount(new Big(raw), hasSubCentime(raw) ? 4 : 2);
-	} catch {
-		return '';
-	}
+	// Une valeur illisible rend une chaîne vide (repli `''`, écrit ici) plutôt que de
+	// faire échouer le rendu de toute une liste.
+	return formatAmountOr(raw, '', (r) => (hasSubCentime(r) ? 4 : 2));
 }
 
 export function formatInvoiceTotal(d: string | null | undefined): string {
-	if (!d) return '';
-	try {
-		return formatSwissAmount(new Big(d));
-	} catch {
-		return String(d);
-	}
+	return formatAmountOr(d, d ?? '');
 }
 
 /**

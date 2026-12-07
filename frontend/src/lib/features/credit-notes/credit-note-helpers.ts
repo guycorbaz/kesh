@@ -2,8 +2,7 @@
  * Helpers purs pour les avoirs (notes de crédit) — Story 12.1.
  */
 
-import Big from 'big.js';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import type { CreditNoteStatus } from './credit-notes.types';
 
@@ -12,12 +11,7 @@ import type { CreditNoteStatus } from './credit-notes.types';
  * `"1000.0000"` → `"1’000.00"`. Retourne `''` si vide/invalide.
  */
 export function formatCreditNoteTotal(d: string | null | undefined): string {
-	if (!d) return '';
-	try {
-		return formatSwissAmount(new Big(d));
-	} catch {
-		return '';
-	}
+	return formatAmountOr(d, '');
 }
 
 /**

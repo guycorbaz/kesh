@@ -6,7 +6,7 @@ import { triggerDownload } from '$lib/shared/utils/download';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { todayLocal } from '$lib/shared/utils/local-date';
 import { ZONE_SUISSE, instantDuServeur, formatSwissDate, formatSwissDateTime } from '$lib/shared/utils/swiss-date';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { isPositiveSafeInt } from '$lib/shared/navigation/positive-int';
 import { reportHref } from './reports-url';
 import type {
@@ -304,16 +304,12 @@ export function formatInstant(
 }
 
 /**
- * Formate un montant décimal suisse — wrapper sûr autour de `formatSwissAmount`.
+ * Formate un montant décimal suisse — wrapper sûr autour de `formatAmountOr`.
  * Si la valeur ne peut être parsée (NaN, vide, malformée), retourne la chaîne brute.
  * Pass 1 code review patch P22 — DRY (anciennement dupliqué dans les 4 vues).
  */
 export function formatReportAmount(v: string): string {
-	try {
-		return formatSwissAmount(new Big(v));
-	} catch {
-		return v;
-	}
+	return formatAmountOr(v, v);
 }
 
 /**
