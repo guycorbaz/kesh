@@ -1,6 +1,6 @@
 # Story 94-6 : crates, tests manquants
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-06 (Sonnet 5.5), workflow `bmad-create-story`, sur `epic/94-nettoyage-issues-simples`. Étape 0 faite : les sept issues relues (`gh issue view`, lecture seule) et leur symptôme retrouvé au code. Rien n'a été compilé ni exécuté pour cette fiche : aucune mutation ci-dessous n'a encore été vue rouge ; c'est la tâche de développement.*
 
@@ -172,22 +172,80 @@ Aucune : tests seulement, aucun comportement n'a changé.
 | 2026-12-06 | **Passe ciblée (Haiku) 0/0/1/4 remédiée ; D5 tranchée par Guy ; passe ciblée (Sonnet) à suivre.** M1 : la citation de `journal_entry_documents_e2e.rs:392` oubliée en D7 (a) est corrigée (le test ne rougit pas sous M15). L1 : l'entrée P2 est restaurée à l'identique ; annotation du 2026-12-06 : sa citation de `journal_entry_documents_e2e.rs:392` en rouge partagé de M15 était fausse à sa date ; corrigée en M15 (tableau) et en D7 (a). L2 : M18 porte sur le premier opérande `currency_posed` de la fermeture (`accounts.rs:877`, le `||` en tête de `:878`). L3 : le test d'`accounts_parent_guard_e2e.rs` débutant à `:840` attend `ACCOUNT_PARENT_DESIGNATED` (assertions `:878` et `:896`) ; `ACCOUNT_PARENT_BANK_LINKED` est lu par `account_groups_e2e.rs:600-603` et `:666-675`. L4 : `account_groups.rs:475-509`. D5 tranchée par Guy : double appel laissé tel quel, angle mort au Dev Agent Record ; sélecteur dans l'issue #1944 ; #1705 se ferme avec la 94-6. |
 | 2026-12-06 | **Passe ciblée (Sonnet) 0/0/1/3 remédiée par retrait du commentaire de D5 ; passe ciblée (Haiku) à suivre.** M1 : plus de ligne de commentaire (le doc-comment d'`apply_groups` dit déjà la redondance, `accounts.rs:1708`) ; la story ne touche aucun fichier de `crates/*/src/`, AC-7 inchangé. L1 : `:1708`. L2 : assertions `:878` et `:896`. L3 : l'entrée précédente cite la correction de `:392` en M15 et D7 (a). |
 | 2026-12-06 | **Passe ciblée (Haiku) 0/0/0/3 : validation terminée, fiche `ready-for-dev`.** Boucle neuve : P1' (Sonnet) 0/0/1/9, ciblée (Haiku) 0/0/1/4, ciblée (Sonnet) 0/0/1/3, ciblée (Haiku) 0/0/0/3. L1 : mention de `tests/common/` retirée des modules touchés (contredisait D7 (b)), `account_currency_e2e.rs` ajouté. L2 : M11 cite les lignes du `details`. L3 écarté : la paire 4 (désignation de facturation) n'est pas une condition de #1708, dont le corps ne nomme que le change, le lien bancaire et la devise mouvementée ; AC-5 est juste. |
+| 2026-12-07 | **Développement terminé, statut `review` (Opus 5.5, reprise de la mise en pause du 2026-12-06).** Sept issues traitées, vingt diffs de mutation tous rouges et tous annulés, onze sites de D3 décidés par exécution (aucun vert à la politique par défaut ; assistances pour les décors partagés 1 et 2). Gate ciblé : 415/415 ; gate complet à passer sur idefix. Écarts : `hasDocuments` absent quand faux (D7), paire 3 sur le compte 1100 du décor. Aucun défaut de production révélé. |
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
-Sonnet 5.5.
+Sonnet 5.5 (fiche et première partie du développement) ; Opus 5.5 (reprise du 2026-12-07 : D7, D3, mutations M5 à M19).
 
-### Etat à la mise en pause (2026-12-06, ordre de l'orchestrateur : les jetons vont d'abord à la v0.25.0)
+### Journal d'exécution (reprise du 2026-12-07)
 
-- **Fait et commité** : tâche 1 (D1, `features_du_paquet`, #1402 et #1403) avec M1, M2, M3 jouées, toutes rouges (M1 : assertion `tiers` `[[]]` ; M2 : la ligne à parenthèse ; M3 : l'assertion `kesh-qrbill` à trois entrées, rouge partagé comme la fiche le dit) ; tâche 2 (D2, #1586) écrite, verte (32/32) ; D4 (a), (b), (c) écrits dans `account_groups.rs`, **non encore compilés ni joués** (le premier commit les contient sans le dire).
-- **Écrit, non compilé, non commité** (à compiler, jouer, puis commiter) : D4 (d) `accounts_parent_guard_e2e.rs`, D6 trois paires `account_parent_change.rs`, test HTTP du refus 1 `account_currency_e2e.rs`, D7 (a) `kesh-report/tests/documents.rs` (helper `rapports`, négatifs de `ac4_…`).
-- **M4 jouée : rouge sur `coordinates_compose_the_name_from_first_and_last_name_1586` et `coordinates_accept_a_mixed_first_name_as_typed_1343` (2 échecs sur 32), annulée, `git diff --stat` sur `crates/*/src/*` vide. Mutation suivante à jouer : M5**, puis M6, M6, M8 à M14, M9b, M15 à M19. Astuce : `mut.sh` (dans `kesh-gate-logs/e94/94-6/`) doit passer `--test <binaire>` à cargo pour ne compiler qu'un binaire.
-- **Reste** : D7 (b) et (c), D3 (#1652, onze sites), grep du symptôme, doc-comments, manuel (rien à écrire), fmt/clippy/nextest, File List, angles morts (D5 double appel ; paires 2 et 4 de D6), statut `review`.
+Journaux et diffs des mutations : `kesh-gate-logs/e94/94-6/` (`mut/`, `d3/`, `run-*.log`, `final.log`).
 
-### Debug Log References
+**Mutations jouées : vingt diffs** (M1 à M6, M8 à M14 avec M9b, M15 à M19, plus M17b ; M7 retirée comme mutation par la fiche), **toutes rouges**, toutes annulées (`git status` vide, `touch` du fichier, `git diff --stat origin/epic/94-nettoyage-issues-simples...HEAD -- 'crates/*/src/*'` vide ; sonde positive : le même diff sur `'crates/*/tests/*'` rend 17 fichiers).
+
+| # | Rouge observé |
+|---|---|
+| M1 | assertion `tiers` (`[[]]`) |
+| M2 | la ligne à parenthèse |
+| M3 | l'assertion `kesh-qrbill` à trois entrées (rouge partagé, dit) |
+| M4 | `coordinates_compose_the_name_from_first_and_last_name_1586` et `coordinates_accept_a_mixed_first_name_as_typed_1343` (2 sur 32) |
+| M5 | ces deux tests et `coordinates_rejects_a_composed_name_over_70_1226` (3 sur 32) |
+| M6 | `coordinates_count_a_lone_first_name_in_characters_after_trimming_1334` et `coordinates_accept_a_lone_70_character_first_name_1334` (2 sur 32) |
+| M8 | 16 sur 45 : `attach` (`rattacher_a_un_compte_d_un_compte_bancaire_refuse_1705`) et, partagés, `reuse`, `rattacher_et_ses_refus`, `account_groups_e2e`, `accounts_parent_guard_e2e` (le rouge est partagé, comme la fiche le dit) |
+| M9 / M9b | `compte_du_plan_d_un_compte_bancaire_archive_ou_clos_ne_devient_pas_parent_1705`, seul (1 sur 24 chacune) |
+| M10 | `compte_de_frais_d_un_stripe_ne_devient_pas_groupe_1705`, seul |
+| M11 | `changement_de_parent_vers_un_compte_lie_a_une_banque_refuse_1705` (le `PUT` neuf) et, partagés, `reactivation_sous_un_compte_bancaire_refusee`, `compte_d_un_compte_bancaire_refuse_en_groupe` |
+| M12 | `reactivation_sous_un_compte_de_change_et_lie_refusee_par_le_change`, seul (propre à la réactivation) |
+| M13 | paire 3 (`..._lie_et_designe_refusee_par_le_lien`) et `ordre_des_refus_lien_bancaire_puis_designation_puis_ecritures` (partagé) |
+| M14 | paires 3 et 5 et `ordre_des_refus_lien_bancaire_puis_designation_puis_ecritures` (partagé, confirmé) |
+| M15 | `ac3_…`, `ac4_…`, `ac6_…` (kesh-report) et `les_ecritures_sans_justificatif_rendent_une_liste_vide` (4 sur 8) ; `journal_entry_documents_e2e.rs:392` ne rougit pas, comme dit |
+| M16 | `ac4_…` et `les_ecritures_sans_justificatif_rendent_une_liste_vide` (le cas `discarded`) |
+| M17 / M17b | `la_facture_validee_passe_de_not_frozen_a_frozen_apres_le_pdf` (version, puis audit) |
+| M18 | `compte_de_difference_propre_garde_avec_son_detenteur`, `ordre_des_refus_de_la_modification`, `compte_de_difference_de_la_societe_garde` et le test HTTP neuf `devise_refusee_sur_un_compte_de_difference_de_change` (rouge partagé, dit) |
+| M19 | `devise_refusee_sur_un_compte_employe_en_chf`, `devise_refusee_sur_le_compte_des_frais_de_rappel`, `course_changement_de_devise_contre_designation_de_facturation`, `..._contre_lien_bancaire`, `devise_refusee_a_chaque_site_de_configuration` |
+
+**Tableau des onze sites de D3 (#1652), décidé par exécution** (politique par défaut posée, binaire rejoué, puis annulée) :
+
+| Site | Rouge à la politique par défaut | Décision |
+|---|---|---|
+| 1 `journal_entries_foreign_currency.rs` (`creer`) | 4 sur 23 | `creer` passe à `Refuse` ; `creer_confirme` pour les 4 cas qui collisionnent (assistance de la fiche, v) |
+| 2 `journal_entries_foreign_currency_e2e.rs` (`post`) | 1 sur 10 (`cours_deduit_et_cote`) | `post` sans confirmation ; `post_confirme` pour ce cas |
+| 3 `general_ledger.rs:95` | 1 sur 17 | `Confirmed` gardé, commentaire nommant le test |
+| 4 `grouped_settlements.rs:304` | 12 sur 48 | idem |
+| 5 `invoice_write_off.rs:150` | 6 sur 31 | idem |
+| 6 `reconciliation_group_e2e.rs:371` | 8 sur 36 | idem |
+| 7 `reconciliation_group_e2e.rs:1752` | 1 sur 36 | idem |
+| 8 `reconciliation_compte_prestataire_e2e.rs:499` | 1 sur 12 | idem (commentaire ajouté : il n'en avait pas) |
+| 9 `fiscal_years_repository.rs:1036` | 1 sur 60 | idem |
+| 10a `supplier_invoices_internal_number.rs:105` | 16 sur 28 | idem |
+| 10b `supplier_invoices_internal_number.rs:578` | 1 sur 28 | idem |
+
+Aucun site n'est donc vert à la politique par défaut : il n'y a pas de site à passer entièrement à `Refuse`, et la preuve par appel dupliqué de M7 ne s'applique qu'aux appelants par défaut des sites 1 et 2, dont les quatre et un cas rougissent précisément à la politique par défaut. Le niveau de décision pour les sites 1 et 2 est le **cas** (test), non l'appel : « tous les appels de ces cas, collision ou non », écrit au doc-comment des assistances.
+
+**Angles morts assumés** (règle « Les cas rares s'écrivent ») :
+- **D5, double appel** du garde du parent d'un groupe créé (`guard_parent_change_in_tx` puis `create_in_tx`) : redondance voulue (défense en profondeur, décision de Guy du 2026-12-06), déjà écrite au doc-comment d'`apply_groups` (`accounts.rs:1708`) ; aucun test, aucun code. Le sélecteur de parent du formulaire est dans #1944.
+- **D6, paires 2 et 4 de #1708** (change + devise mouvementée ; désignation de facturation + devise mouvementée) : états que l'application interdit, seul du SQL direct les monte. L'ordre change < devise mouvementée et désignation < devise mouvementée n'est figé par aucun test. Les deux refus qui rendent ces états impossibles sont testés et mutés (M18 et M19). **La clôture de #1708 cite cet angle mort.**
+
+**Écarts à la fiche** : (1) le journal HTTP (`/reports/journals`) n'écrit `hasDocuments` que s'il est vrai (champ absent sinon) : D7 (a)/(b) affirment l'absence de la valeur vraie, non `hasDocuments: false`. (2) La paire 3 de D6 réutilise le compte 1100 du décor (déjà désigné comme compte de créances) au lieu d'en créer un. (3) Chemins de lignes des mutations M12 à M19 relus au code courant (les numéros de la fiche avaient glissé), les motifs par le texte. (4) Aucun défaut de production révélé : aucun test n'a rougi sans mutation, hors le montage corrigé de la paire 3 (une erreur de test).
+
+**Manuel (AC-8, tâche 9)** : aucune règle visible ne change, rien à écrire. L'ordre des refus du parent de `docs/api-external.md` (miroir, change, lien bancaire, désignation, devise avec écritures, écritures) et l'ordre à la réactivation (change avant lien) concordent avec ce que D6 fige ; les manuels PDF de la v0.24.1 (texte aplati) ne citent aucun ordre.
+
+**Grep du symptôme (tâche 7)** : `grep -rn "Story 53-1a : écritures identiques" crates/*/tests` est vide (les onze commentaires sont remplacés) ; les autres sites de la table de la fiche sont ceux traités.
+
+**Gate ciblé** (le gate complet passe sur idefix, par l'orchestrateur : non joué ici) : `cargo fmt --all -- --check` propre ; `cargo clippy --workspace --all-targets -- -D warnings` vert ; `cargo nextest run --workspace -E '<19 binaires : les 17 touchés, `account_groups_e2e` et `test_schema_guard`>'` : **415 tests, 415 passés**. Base : bases éphémères `#[sqlx::test]` du conteneur `kesh-mariadb-dev`, aucune autre.
 
 ### Completion Notes List
 
+- #1402, #1403 : `features_du_paquet` lit les trois formes, assertions de montage, M1 à M3.
+- #1586 : trois affirmations de `name`, M4 à M6.
+- #1705 : quatre tests de D4 (D5 : angle mort), M8 à M11.
+- #1708 : trois paires, test HTTP du refus de devise d'un compte de change, M12 à M14, M18, M19 ; paires 2 et 4 en angle mort.
+- #1737 : D7 (a), (b), (c), M15 à M17b.
+- #1652 : onze sites décidés par exécution.
+
 ### File List
+
+Aucun fichier de `crates/*/src/*`. Tests (17) : `crates/kesh-api/tests/{account_currency_e2e,accounts_parent_guard_e2e,configuration_transmise,journal_entries_foreign_currency_e2e,journal_entry_documents_e2e,onboarding_path_b_e2e,reconciliation_compte_prestataire_e2e,reconciliation_group_e2e}.rs`, `crates/kesh-db/tests/{account_groups,account_parent_change,fiscal_years_repository,grouped_settlements,invoice_write_off,journal_entries_foreign_currency,supplier_invoices_internal_number}.rs`, `crates/kesh-report/tests/{documents,general_ledger}.rs` ; fiche et `sprint-status.yaml`.
