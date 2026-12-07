@@ -1,4 +1,4 @@
-# last_updated: 2026-12-07 (Epic 96 : 96-1, 96-2 et 96-4 drafted ; fiches 96-2 (#1850) et 96-4 (#1856) rédigées, questions à Guy)
+# last_updated: 2026-12-07 (Epic 96 : 96-1 et 96-2 drafted, 96-4 in-progress ; questions à Guy : 96-2 seule)
 # last_updated: 2026-12-05 (89-7 drafted : fiche du taux de TVA inactif d'un article, #1854 P1)
 # last_updated: 2026-12-05 (89-1 : développement terminé, review ; gate ciblé local vert, mutations M1-M25 jouées (19 tuées, 6 non jouées), E2E ciblé vert, gate complet idefix lancé ; refs #1873, #1913)
 # last_updated: 2026-12-05 (89-1 : validation B3-P2 (Opus) 0/0/2/8 remédiée ; M-10 simplifiée par Guy : annulation du règlement ouverte au Comptable, mise en garde à l'écran ; passe B3-P3 à lancer (Sonnet) ; refs #1873, #1913)
@@ -1585,7 +1585,7 @@ development_status:
   96-1-lot-reglement-arrondi: drafted  # 2026-12-07 fiche rédigée (Opus 5.5) : défaut vérifié présent, remède A recommandé (banque au montant du fichier, écart au compte d'arrondi désigné), questions Q1-Q5 à Guy ; #1844 (P2) ; ex-89-2
   96-2-versement-prestataire-ecrit-deux-fois: drafted  # 2026-12-07 fiche rédigée (Sonnet 5.5) : défaut présent mais plus étroit que l'issue (contrepartie = solde du prestataire déjà refusée), remède A (refus à l'acceptation du versement/retrait), questions Q1-Q5 à Guy ; #1850 (P2) ; ex-89-3 ; provider_accept.rs à soumettre à l'agent du contributeur
   96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
-  96-4-comptes-bancaires-relecture-perimee: drafted  # 2026-12-07 fiche réécrite sur le remède D (bascules inactives pendant l'enregistrement) après validation P1 (0/0/2/7) ; aucune question à Guy ; #1856 (P2) ; ex-89-5
+  96-4-comptes-bancaires-relecture-perimee: in-progress  # 2026-12-07 validation P2 close (0/0/0/5), développement ; fiche réécrite sur le remède D (bascules inactives pendant l'enregistrement) après validation P1 (0/0/2/7) ; aucune question à Guy ; #1856 (P2) ; ex-89-5
   96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
   epic-96-retrospective: optional
 
