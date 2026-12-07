@@ -772,7 +772,8 @@ async fn reactivation_sous_un_compte_de_change_et_lie_refusee_par_le_change(pool
 #[sqlx::test(migrations = "./test-schema")]
 async fn reactivation_sous_un_compte_lie_et_designe_refusee_par_le_lien(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
-    let parent = compte(&pool, &s, "1100", None).await;
+    // 1100 est le compte de créances du décor (`seed_accounting_company`).
+    let parent = s.accounts["1100"];
     banque_liee(&pool, &s, parent).await;
     sqlx::query(
         "INSERT INTO company_invoice_settings (company_id, default_receivable_account_id) \
