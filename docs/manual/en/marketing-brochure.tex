@@ -22,6 +22,17 @@
     footskip=1cm
 }
 
+% Captures d'écran : cadre léger et légende courte (images dans images/brochure/)
+\graphicspath{{images/brochure/}}
+\newcommand{\keshcapture}[3]{%
+    \begin{center}
+    {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.5pt}%
+     \fcolorbox{keshBorder}{white}{\includegraphics[width=#1]{#2}}}\par
+    \vspace{3pt}%
+    {\sffamily\footnotesize\color{keshTextMuted}#3\par}
+    \end{center}}
+
+
 % No table of contents for the brochure (short, visual format)
 
 % No standard header/footer for the brochure (magazine look)
@@ -105,6 +116,7 @@ Are you \textbf{self-employed}, running a \textbf{Swiss SME}, or the treasurer o
     \item[\faCheckCircle] QR-bill 2.2 compatible
     \item[\faCheckCircle] Able to import ISO 20022 CAMT.053
     \item[\faCheckCircle] Multilingual (FR, DE, IT, EN)
+    \columnbreak
     \item[\faCheckCircle] Sovereign (your data is hosted on your own server)
     \item[\faCheckCircle] Open source and auditable
     \item[\faCheckCircle] Free of recurring per-user fees
@@ -120,6 +132,10 @@ Are you \textbf{self-employed}, running a \textbf{Swiss SME}, or the treasurer o
 \textbf{Our conviction.} The bookkeeping of an SME should not depend on a software vendor based abroad, nor send sensitive financial data to a proprietary cloud. Kesh is designed to respect your sovereignty: open source code, deployment on your own premises, standard exports at any time.
 \end{keshtip}
 
+\vspace{0.4cm}
+\keshcapture{0.92\linewidth}{tableau-de-bord}{The dashboard: income and expenses for each month, and main expense items (fictional demonstration data).}
+
+
 %%─────────────────────────────────────────────────────────────────────────────
 %% Key differentiators
 %%─────────────────────────────────────────────────────────────────────────────
@@ -128,41 +144,52 @@ Are you \textbf{self-employed}, running a \textbf{Swiss SME}, or the treasurer o
 
 \section*{\color{keshPrimary}What sets Kesh apart}
 
-\vspace{0.5cm}
+\vspace{0cm}
 
+\noindent\begin{minipage}[c]{0.65\linewidth}
 \begin{tcolorbox}[%
-    enhanced, breakable,
+    enhanced,
     colback=keshSurfaceAlt, colframe=keshSuccess,
     boxrule=0pt, leftrule=4pt, arc=4pt,
-    title=\sffamily\bfseries\color{keshSuccess}{\faQrcode\ Native QR-bill 2.2}
+    colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshSuccess}{Native QR-bill 2.2}
 ]
 \sffamily
 Automatic generation of \textbf{QR-bill 2.2} invoice PDFs.
 
 Automatic computation of the QRR \emph{structured reference} when your main account has a QR-IBAN, data validation by checksum, support for both QR-IBAN and standard IBAN.
 \end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.31\linewidth}
+\keshcapture{\linewidth}{facture-qr}{A customer invoice as a PDF: receipt and payment part with the QR code (fictional data).}
+\end{minipage}
 
 \vspace{0.3cm}
 
+\noindent\begin{minipage}[c]{0.52\linewidth}
 \begin{tcolorbox}[%
-    enhanced, breakable,
+    enhanced,
     colback=keshSurfaceAlt, colframe=keshInfo,
     boxrule=0pt, leftrule=4pt, arc=4pt,
-    title=\sffamily\bfseries\color{keshInfo}{\faExchangeAlt\ Bank import}
+    colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshInfo}{Bank import}
 ]
 \sffamily
 Native import of \textbf{ISO 20022 CAMT.053} bank statements (the official Swiss standard) and of CSV files in several encodings, with \emph{reusable bank profiles}. Automatic duplicate detection, handling of partial rejection.
 
 \emph{Proposed} matches (amount still due, reference, contact, 30-day window), which you confirm; manual entry for complex cases. Splitting of aggregated transactions. Allocation rules for recurring entries (rent, salaries, subscriptions).
 \end{tcolorbox}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.44\linewidth}
+\keshcapture{\linewidth}{reconciliation}{Reconciliation: Kesh proposes an invoice for each matching receipt (fictional data).}
+\end{minipage}
+
 
 \vspace{0.3cm}
 
 \begin{tcolorbox}[%
-    enhanced, breakable,
+    enhanced,
     colback=keshSurfaceAlt, colframe=keshWarning,
     boxrule=0pt, leftrule=4pt, arc=4pt,
-    title=\sffamily\bfseries\color{keshWarning}{\faLanguage\ Multilingual}
+    colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshWarning}{Multilingual}
 ]
 \sffamily
 User interface available in \textbf{French, German, Italian and English}; each installation uses one of them.
@@ -175,10 +202,10 @@ The German, Italian and English translations have not yet been reviewed by nativ
 \vspace{0.3cm}
 
 \begin{tcolorbox}[%
-    enhanced, breakable,
+    enhanced,
     colback=keshSurfaceAlt, colframe=keshError,
     boxrule=0pt, leftrule=4pt, arc=4pt,
-    title=\sffamily\bfseries\color{keshError}{\faLock\ Data sovereignty}
+    colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshError}{Data sovereignty}
 ]
 \sffamily
 Self-hosting with \textbf{Docker Compose}, on your own premises.
@@ -190,20 +217,21 @@ ZIP export in an open format (CSV + SHA-256 manifest), downloadable at any time,
 %% Use cases by profile
 %%─────────────────────────────────────────────────────────────────────────────
 
-\clearpage
+\Needspace{9cm}
+\bigskip
 
 \section*{\color{keshPrimary}Who is Kesh for?}
 
 \vspace{0.5cm}
 
 \begin{tcolorbox}[%
-    enhanced, breakable,
+    enhanced,
     colback=white, colframe=keshBorder,
     boxrule=0.5pt, arc=4pt%
 ]
 \sffamily
 
-\textbf{\large\color{keshPrimary}{\faUserTie\ Self-employed or sole proprietorship}}
+\textbf{\large\color{keshPrimary}{Self-employed or sole proprietorship}}
 
 \vspace{0.3cm}
 
@@ -221,13 +249,13 @@ Are you a consultant, craftsperson, freelancer, doctor, lawyer, architect or ano
 \vspace{0.5cm}
 
 \begin{tcolorbox}[%
-    enhanced, breakable,
+    enhanced,
     colback=white, colframe=keshBorder,
     boxrule=0.5pt, arc=4pt%
 ]
 \sffamily
 
-\textbf{\large\color{keshPrimary}{\faBuilding\ Swiss SME (Sàrl/GmbH, SA/AG, cooperative)}}
+\textbf{\large\color{keshPrimary}{Swiss SME (Sàrl/GmbH, SA/AG, cooperative)}}
 
 \vspace{0.3cm}
 
@@ -258,14 +286,18 @@ produced with your fiduciary: Kesh provides the figures, not the standardised pr
 
 \vspace{0.5cm}
 
+\keshcapture{\linewidth}{bilan}{The balance sheet for the fiscal year: assets, liabilities and equity (fictional data).}
+
+\vspace{0.3cm}
+
 \begin{tcolorbox}[%
-    enhanced, breakable,
+    enhanced,
     colback=white, colframe=keshBorder,
     boxrule=0.5pt, arc=4pt%
 ]
 \sffamily
 
-\textbf{\large\color{keshPrimary}{\faHandshake\ Association}}
+\textbf{\large\color{keshPrimary}{Association}}
 
 \vspace{0.3cm}
 
@@ -371,7 +403,7 @@ Kesh is designed as a \emph{digital commons} for the Swiss economy. Our convicti
 
 \section*{\color{keshPrimary}Getting started with Kesh}
 
-\vspace{1cm}
+\vspace{0.5cm}
 
 \begin{tcolorbox}[%
     enhanced,
@@ -387,7 +419,7 @@ Kesh is designed as a \emph{digital commons} for the Swiss economy. Our convicti
 
 \end{tcolorbox}
 
-\vspace{0.8cm}
+\vspace{0.4cm}
 
 \begin{tabularx}{\linewidth}{cX}
     \begin{minipage}{2.8cm}
@@ -398,7 +430,7 @@ Kesh is designed as a \emph{digital commons} for the Swiss economy. Our convicti
             boxsep=0pt, boxrule=0pt, arc=10pt,
             coltext=white%
         ]
-            {\fontsize{40pt}{40pt}\selectfont\faGithub}
+            {\fontsize{40pt}{40pt}\selectfont\sffamily\bfseries 1}
         \end{tcolorbox}
     \end{minipage}
     &
@@ -413,7 +445,7 @@ Kesh is designed as a \emph{digital commons} for the Swiss economy. Our convicti
     \end{minipage}
 \end{tabularx}
 
-\vspace{1cm}
+\vspace{0.5cm}
 
 \begin{tabularx}{\linewidth}{cX}
     \begin{minipage}{2.8cm}
@@ -424,7 +456,7 @@ Kesh is designed as a \emph{digital commons} for the Swiss economy. Our convicti
             boxsep=0pt, boxrule=0pt, arc=10pt,
             coltext=white%
         ]
-            {\fontsize{40pt}{40pt}\selectfont\faRocket}
+            {\fontsize{40pt}{40pt}\selectfont\sffamily\bfseries 2}
         \end{tcolorbox}
     \end{minipage}
     &
@@ -437,7 +469,7 @@ Kesh is designed as a \emph{digital commons} for the Swiss economy. Our convicti
     \end{minipage}
 \end{tabularx}
 
-\vspace{1cm}
+\vspace{0.5cm}
 
 \begin{tabularx}{\linewidth}{cX}
     \begin{minipage}{2.8cm}
@@ -448,7 +480,7 @@ Kesh is designed as a \emph{digital commons} for the Swiss economy. Our convicti
             boxsep=0pt, boxrule=0pt, arc=10pt,
             coltext=white%
         ]
-            {\fontsize{40pt}{40pt}\selectfont\faComments}
+            {\fontsize{40pt}{40pt}\selectfont\sffamily\bfseries 3}
         \end{tcolorbox}
     \end{minipage}
     &
