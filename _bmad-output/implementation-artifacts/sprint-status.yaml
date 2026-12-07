@@ -1,3 +1,4 @@
+# last_updated: 2026-12-07 (Epic 95 : kickoff, epic-95 in-progress ; fiches 95-5 et 95-6 drafted ; 95-1 et 95-2 attendent D1 et D2 ; refs #1950, #1951, #1273, #1155)
 # last_updated: 2026-12-05 (89-7 drafted : fiche du taux de TVA inactif d'un article, #1854 P1)
 # last_updated: 2026-12-05 (89-1 : développement terminé, review ; gate ciblé local vert, mutations M1-M25 jouées (19 tuées, 6 non jouées), E2E ciblé vert, gate complet idefix lancé ; refs #1873, #1913)
 # last_updated: 2026-12-05 (89-1 : validation B3-P2 (Opus) 0/0/2/8 remédiée ; M-10 simplifiée par Guy : annulation du règlement ouverte au Comptable, mise en garde à l'écran ; passe B3-P3 à lancer (Sonnet) ; refs #1873, #1913)
@@ -1600,9 +1601,11 @@ development_status:
   90-6-solde-dette-epic: done  # 2026-12-06 close vide par l'orchestrateur (bilan de dette seul, plafond de Guy du 2026-12-05) : les LOW des 90-1 et 90-3 corrigés dans leurs stories ; restes hors périmètre déjà tracés — #1928 (90-1, passée à la 94-8), #1929 (90-1, Plus tard), #1924 (90-3, messages « Administration → Facturation ») ; aucune dette nouvelle
   epic-90-retrospective: optional
   # Epic 95 — suite des corrections de l'audit de l'interface (stories sorties de l'Epic 90 le 2026-12-05) ; v0.26.0
-  epic-95: backlog  # créé le 2026-12-05 par la réduction de l'Epic 90 ; fichier et branche à ouvrir au kickoff
+  epic-95: in-progress  # 2026-12-07 kickoff : planning-artifacts/epic-95-tableau-de-bord.md, branche epic/95-tableau-de-bord (partie de origin/main, v0.25.0) ; v0.26.0 ; aucune migration ; créé le 2026-12-05 par la réduction de l'Epic 90 ; 95-1 et 95-2 attendent D1 et D2 (Guy)
   95-1-accueil-ecart-releve-manuel: backlog  # #1875 (P2) ; ex-90-2 ; D1 à trancher
   95-2-validation-facture-immuable: backlog  # #1877 (P2) ; ex-90-4 ; D2 à trancher
   95-3-article-taux-tva-inactif: moved  # vers la 89-7 (story dédiée, P1), décision de Guy du 2026-12-05 ; #1854 ; ex-90-5 ; après l'entrée de l'Epic 70 dans main ; à soumettre à l'agent du contributeur ; D3
-  95-4-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
+  95-4-solde-dette-epic: backlog  # plafond à fixer par le Project Lead ; se ferme en dernier, bien que numérotée avant les 95-5 et 95-6
+  95-5-accueil-graphiques-et-exercice: drafted  # 2026-12-07 fiche 95-5-accueil-graphiques-et-exercice.md ; #1950 (P3) + #1951 (P3) ; décisions de Guy du 2026-12-07 ; API : paramètre fiscalYearId + champ defaultFiscalYearId, additifs ; Q1-Q4 ouvertes ; sans migration ; validation à lancer
+  95-6-graphique-mensuel-total-et-survol: drafted  # 2026-12-07 fiche 95-6-graphique-mensuel-total-et-survol.md ; #1273 (P4) + #1155 (P4) ; après la 95-5 ; décisions de Guy du 2026-11-18 ; Q1-Q2 ouvertes ; frontend seulement ; validation à lancer
   epic-95-retrospective: optional
