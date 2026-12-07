@@ -1,0 +1,500 @@
+%% Kesh marketing brochure
+%% English translation of the canonical French version (../fr/marketing-brochure.tex)
+%% Update at every Kesh release, together with the French version (cf. ../README.md)
+
+\documentclass[a4paper,11pt,oneside]{article}
+
+\usepackage{polyglossia}
+\setdefaultlanguage{english}
+\usepackage{../shared/kesh-style}
+\usepackage{afterpage}
+\usepackage{multicol}
+
+% The brochure uses more generous margins
+\geometry{
+    a4paper,
+    top=2.2cm,
+    bottom=2.2cm,
+    left=2.0cm,
+    right=2.0cm,
+    headheight=14pt,
+    headsep=0.6cm,
+    footskip=1cm
+}
+
+% No table of contents for the brochure (short, visual format)
+
+% No standard header/footer for the brochure (magazine look)
+\pagestyle{empty}
+
+\begin{document}
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Full-bleed cover page
+%%─────────────────────────────────────────────────────────────────────────────
+
+\begin{titlepage}
+    \pagecolor{keshPrimary}\afterpage{\nopagecolor}
+    \color{white}
+
+    \vspace*{1.5cm}
+
+    \begin{center}
+        \begin{tcolorbox}[%
+            enhanced, colback=white, colframe=white,
+            width=5cm, height=5cm,
+            boxsep=0pt, boxrule=0pt, arc=12pt,
+            halign=center, valign=center%
+        ]
+            \textbf{\color{keshPrimary}\fontsize{52pt}{62pt}\selectfont\sffamily Kesh}
+        \end{tcolorbox}
+
+        \vspace{1.5cm}
+
+        % Main tagline
+        {\sffamily\fontsize{40pt}{48pt}\selectfont\bfseries\color{white} Your Swiss\par
+        \vspace{0.3cm}
+        accounting, sovereign\par
+        \vspace{0.3cm}
+        and open source.\par}
+
+        \vspace{1.2cm}
+
+        {\sffamily\Large\color{white}%
+        For SMEs, the self-employed and associations\par
+        who want simplicity and freedom.\par}
+
+        \vspace{0.5cm}
+
+        {\sffamily\normalsize\color{white}%
+        Swiss VAT is not yet complete in Kesh: a VAT-registered\par
+        business cannot yet keep its books in it.\par}
+
+        \vfill
+
+        \begin{tcolorbox}[%
+            enhanced, colback=white!10!keshPrimary, colframe=white,
+            width=12cm, boxsep=10pt, boxrule=1pt, arc=4pt%
+        ]
+            \begin{center}
+                {\sffamily\large \textbf{QR-bill} 2.2 \quad\textbar\quad
+                \textbf{CAMT.053} \quad\textbar\quad
+                \textbf{Multilingual}\par
+                \vspace{4pt}
+                \textbf{Self-hosting} Docker \quad\textbar\quad
+                \textbf{Open source} EUPL 1.2}
+            \end{center}
+        \end{tcolorbox}
+
+        \vspace{0.5cm}
+
+        {\sffamily\small\color{white}Version \textbf{\keshVersion} \quad\textbar\quad \keshReleaseDate \quad\textbar\quad \keshWebsite}
+    \end{center}
+\end{titlepage}
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Why Kesh — main pitch
+%%─────────────────────────────────────────────────────────────────────────────
+
+\section*{\color{keshPrimary}Why Kesh?}
+
+Are you \textbf{self-employed}, running a \textbf{Swiss SME}, or the treasurer of an \textbf{association}? You are looking for accounting software that is:
+
+\begin{multicols}{2}
+\begin{itemize}
+    \item[\faCheckCircle] QR-bill 2.2 compatible
+    \item[\faCheckCircle] Able to import ISO 20022 CAMT.053
+    \item[\faCheckCircle] Multilingual (FR, DE, IT, EN)
+    \item[\faCheckCircle] Sovereign (your data is hosted on your own server)
+    \item[\faCheckCircle] Open source and auditable
+    \item[\faCheckCircle] Free of recurring per-user fees
+    \item[\faCheckCircle] Self-hostable with Docker
+\end{itemize}
+\end{multicols}
+
+\textbf{Kesh meets all of these criteria.} Designed specifically for Swiss small businesses, it offers a modern and smooth user experience.
+
+\vspace{0.5cm}
+
+\begin{keshtip}[title=\faLightbulb\ Tip]
+\textbf{Our conviction.} The bookkeeping of an SME should not depend on a software vendor based abroad, nor send sensitive financial data to a proprietary cloud. Kesh is designed to respect your sovereignty: open source code, deployment on your own premises, standard exports at any time.
+\end{keshtip}
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Key differentiators
+%%─────────────────────────────────────────────────────────────────────────────
+
+\clearpage
+
+\section*{\color{keshPrimary}What sets Kesh apart}
+
+\vspace{0.5cm}
+
+\begin{tcolorbox}[%
+    enhanced, breakable,
+    colback=keshSurfaceAlt, colframe=keshSuccess,
+    boxrule=0pt, leftrule=4pt, arc=4pt,
+    title=\sffamily\bfseries\color{keshSuccess}{\faQrcode\ Native QR-bill 2.2}
+]
+\sffamily
+Automatic generation of \textbf{QR-bill 2.2} invoice PDFs.
+
+Automatic computation of the QRR \emph{structured reference} when your main account has a QR-IBAN, data validation by checksum, support for both QR-IBAN and standard IBAN.
+\end{tcolorbox}
+
+\vspace{0.3cm}
+
+\begin{tcolorbox}[%
+    enhanced, breakable,
+    colback=keshSurfaceAlt, colframe=keshInfo,
+    boxrule=0pt, leftrule=4pt, arc=4pt,
+    title=\sffamily\bfseries\color{keshInfo}{\faExchangeAlt\ Bank import}
+]
+\sffamily
+Native import of \textbf{ISO 20022 CAMT.053} bank statements (the official Swiss standard) and of CSV files in several encodings, with \emph{reusable bank profiles}. Automatic duplicate detection, handling of partial rejection.
+
+\emph{Proposed} matches (amount still due, reference, contact, 30-day window), which you confirm; manual entry for complex cases. Splitting of aggregated transactions. Allocation rules for recurring entries (rent, salaries, subscriptions).
+\end{tcolorbox}
+
+\vspace{0.3cm}
+
+\begin{tcolorbox}[%
+    enhanced, breakable,
+    colback=keshSurfaceAlt, colframe=keshWarning,
+    boxrule=0pt, leftrule=4pt, arc=4pt,
+    title=\sffamily\bfseries\color{keshWarning}{\faLanguage\ Multilingual}
+]
+\sffamily
+User interface available in \textbf{French, German, Italian and English}; each installation uses one of them.
+
+Invoices can be issued in the customer's language (which may differ from the interface language).
+
+The German, Italian and English translations have not yet been reviewed by native speakers, and some server refusals remain in French. The manuals are in French.
+\end{tcolorbox}
+
+\vspace{0.3cm}
+
+\begin{tcolorbox}[%
+    enhanced, breakable,
+    colback=keshSurfaceAlt, colframe=keshError,
+    boxrule=0pt, leftrule=4pt, arc=4pt,
+    title=\sffamily\bfseries\color{keshError}{\faLock\ Data sovereignty}
+]
+\sffamily
+Self-hosting with \textbf{Docker Compose}, on your own premises.
+
+ZIP export in an open format (CSV + SHA-256 manifest), downloadable at any time, and full installation backup in the \texttt{.keshbackup} format.
+\end{tcolorbox}
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Use cases by profile
+%%─────────────────────────────────────────────────────────────────────────────
+
+\clearpage
+
+\section*{\color{keshPrimary}Who is Kesh for?}
+
+\vspace{0.5cm}
+
+\begin{tcolorbox}[%
+    enhanced, breakable,
+    colback=white, colframe=keshBorder,
+    boxrule=0.5pt, arc=4pt%
+]
+\sffamily
+
+\textbf{\large\color{keshPrimary}{\faUserTie\ Self-employed or sole proprietorship}}
+
+\vspace{0.3cm}
+
+Are you a consultant, craftsperson, freelancer, doctor, lawyer, architect or another Swiss self-employed professional? Kesh gives you an accounting solution that is not oversized:
+
+\begin{itemize}
+    \item \textbf{Double-entry} bookkeeping, with a chart of accounts for the self-employed.
+    \item QR-bill invoicing.
+    \item Easier payment tracking and customer reminders.
+    \item Year-end reports for your fiduciary or your personal tax return.
+\end{itemize}
+
+\end{tcolorbox}
+
+\vspace{0.5cm}
+
+\begin{tcolorbox}[%
+    enhanced, breakable,
+    colback=white, colframe=keshBorder,
+    boxrule=0.5pt, arc=4pt%
+]
+\sffamily
+
+\textbf{\large\color{keshPrimary}{\faBuilding\ Swiss SME (Sàrl/GmbH, SA/AG, cooperative)}}
+
+\vspace{0.3cm}
+
+Do you run a Swiss SME? Kesh supports you with:
+
+\begin{itemize}
+    \item The Swiss SME chart of accounts.
+    \item Customer invoicing with QR-bill and due-date tracking.
+    \item Bank import and proposed matches.
+    \item Balance sheet and income statement, exportable as PDF and CSV.
+    \item Multiple users with role-based access: Administrator (all operations), Accountant (entry and consultation), Read-only (consultation only).
+\end{itemize}
+
+\noindent\textbf{VAT.} Swiss VAT is not yet complete in Kesh: a VAT-registered business
+cannot yet keep its books in it. Kesh is suitable today for SMEs that are not registered
+for VAT.
+No financial year has yet been closed in Kesh: the first closing is still to come.
+
+\medskip
+\noindent\textbf{What Kesh does not do, and is handled elsewhere.} \textbf{Payroll}
+--- AHV/AVS, unemployment insurance, occupational pension and accident insurance
+statements, salary certificates, withholding tax --- belongs in a dedicated application.
+And the \textbf{statutory presentation of the annual
+accounts} --- the layouts of art.~959a and 959b CO, the notes of art.~959c CO --- is to be
+produced with your fiduciary: Kesh provides the figures, not the standardised presentation.
+
+\end{tcolorbox}
+
+\vspace{0.5cm}
+
+\begin{tcolorbox}[%
+    enhanced, breakable,
+    colback=white, colframe=keshBorder,
+    boxrule=0.5pt, arc=4pt%
+]
+\sffamily
+
+\textbf{\large\color{keshPrimary}{\faHandshake\ Association}}
+
+\vspace{0.3cm}
+
+Treasurer of a sports, cultural, trade-union or charitable association? Kesh handles non-profit structures:
+
+\begin{itemize}
+    \item A chart of accounts adapted to associations.
+\end{itemize}
+
+\end{tcolorbox}
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Technical stack
+%%─────────────────────────────────────────────────────────────────────────────
+
+\clearpage
+
+\section*{\color{keshPrimary}A modern technical stack}
+
+\vspace{0.5cm}
+
+Kesh is built on proven, modern technologies:
+
+\vspace{0.5cm}
+
+\begin{tabularx}{\linewidth}{>{\bfseries\color{keshPrimary}}lX}
+    \toprule
+    \keshtableheader{Layer} & \keshtableheader{Technology} \\
+    \midrule
+    Backend & Rust 1.97+ (2024 edition) with the Axum framework \\
+    Frontend & SvelteKit 2 + Svelte 5, TypeScript, Tailwind CSS 4 \\
+    Database & MariaDB 10.11 \\
+    Authentication & JWT + refresh tokens with rotation \\
+    Deployment & Docker Compose, official Docker Hub image \\
+    Internationalisation & Fluent (Mozilla) for translations \\
+    PDF generation & Native Rust library \\
+    Tests & cargo test + Vitest + Playwright (E2E) \\
+    CI/CD & GitHub Actions \\
+    Licence & EUPL 1.2 (GPL-compatible) \\
+    \bottomrule
+\end{tabularx}
+
+\vspace{0.5cm}
+
+MySQL is not supported.
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Pricing and licence
+%%─────────────────────────────────────────────────────────────────────────────
+
+\clearpage
+
+\section*{\color{keshPrimary}Pricing and licence}
+
+\vspace{0.5cm}
+
+\begin{tcolorbox}[%
+    enhanced,
+    colback=keshSurfaceAlt, colframe=keshPrimary,
+    boxrule=2pt, arc=8pt,
+    halign=center%
+]
+\sffamily
+
+\vspace{0.3cm}
+
+{\Huge\bfseries\color{keshPrimary}Kesh is free.}
+
+\vspace{0.4cm}
+
+{\large No licence cost, no subscription, no per-user fee.}
+
+\vspace{0.4cm}
+
+{\normalsize Distributed under the \textbf{EUPL 1.2} licence (European Union Public Licence).\\
+You may use, modify and redistribute it freely, including in a commercial context.}
+
+\vspace{0.3cm}
+
+\end{tcolorbox}
+
+\vspace{0.5cm}
+
+\textbf{Possible deployment costs} (entirely independent of Kesh):
+
+\begin{itemize}
+    \item A server or VPS to host Kesh.
+    \item A domain name and an HTTPS certificate (Let's Encrypt is free).
+    \item Optional: an external cloud backup service.
+\end{itemize}
+
+\vspace{0.5cm}
+
+\subsection*{\color{keshPrimary}Why free?}
+
+Kesh is designed as a \emph{digital commons} for the Swiss economy. Our conviction: the bookkeeping of an SME is essential infrastructure, just like roads or the power grid. It should not depend on a perpetual rent paid to a foreign vendor.
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Call to action and contact
+%%─────────────────────────────────────────────────────────────────────────────
+
+\clearpage
+
+\section*{\color{keshPrimary}Getting started with Kesh}
+
+\vspace{1cm}
+
+\begin{tcolorbox}[%
+    enhanced,
+    colback=keshPrimary, colframe=keshPrimary,
+    boxrule=0pt, arc=8pt,
+    halign=center,
+    coltext=white,
+    boxsep=20pt%
+]
+\sffamily
+
+{\Huge\bfseries\color{white}3 ways to discover Kesh}
+
+\end{tcolorbox}
+
+\vspace{0.8cm}
+
+\begin{tabularx}{\linewidth}{cX}
+    \begin{minipage}{2.8cm}
+        \begin{tcolorbox}[%
+            enhanced, colback=keshPrimary, colframe=keshPrimary,
+            width=2.5cm, height=2.5cm,
+            halign=center, valign=center,
+            boxsep=0pt, boxrule=0pt, arc=10pt,
+            coltext=white%
+        ]
+            {\fontsize{40pt}{40pt}\selectfont\faGithub}
+        \end{tcolorbox}
+    \end{minipage}
+    &
+    \begin{minipage}{12cm}
+        \textbf{\large\color{keshPrimary}1. Explore the source code}
+
+        \vspace{0.3cm}
+
+        Visit the official GitHub repository at \href{\keshWebsite}{\keshWebsite}. You will find the complete source code, the technical documentation, the open issues and the development history.
+
+        To install it on a machine of your local network, follow the “Install Kesh” page of the website, \url{https://guycorbaz.github.io/kesh/en/install.html}, which starts from the latest published release, not from the development branch; for a server reachable from the Internet, follow the administration manual (French).
+    \end{minipage}
+\end{tabularx}
+
+\vspace{1cm}
+
+\begin{tabularx}{\linewidth}{cX}
+    \begin{minipage}{2.8cm}
+        \begin{tcolorbox}[%
+            enhanced, colback=keshSuccess, colframe=keshSuccess,
+            width=2.5cm, height=2.5cm,
+            halign=center, valign=center,
+            boxsep=0pt, boxrule=0pt, arc=10pt,
+            coltext=white%
+        ]
+            {\fontsize{40pt}{40pt}\selectfont\faRocket}
+        \end{tcolorbox}
+    \end{minipage}
+    &
+    \begin{minipage}{12cm}
+        \textbf{\large\color{keshPrimary}2. Deploy your instance}
+
+        \vspace{0.3cm}
+
+        Follow the \emph{Kesh administration manual} (in French) to install a complete instance on your server or VPS.
+    \end{minipage}
+\end{tabularx}
+
+\vspace{1cm}
+
+\begin{tabularx}{\linewidth}{cX}
+    \begin{minipage}{2.8cm}
+        \begin{tcolorbox}[%
+            enhanced, colback=keshInfo, colframe=keshInfo,
+            width=2.5cm, height=2.5cm,
+            halign=center, valign=center,
+            boxsep=0pt, boxrule=0pt, arc=10pt,
+            coltext=white%
+        ]
+            {\fontsize{40pt}{40pt}\selectfont\faComments}
+        \end{tcolorbox}
+    \end{minipage}
+    &
+    \begin{minipage}{12cm}
+        \textbf{\large\color{keshPrimary}3. Join the community}
+
+        \vspace{0.3cm}
+
+        Ask your questions, share your experience, contribute code or documentation: the Kesh community welcomes you on \href{\keshWebsite/discussions}{GitHub Discussions} and \href{\keshWebsite/issues}{GitHub Issues}.
+
+        Every contribution is welcome: bug report, feature request, translation, documentation improvement, or code pull request.
+    \end{minipage}
+\end{tabularx}
+
+\vfill
+
+%%─────────────────────────────────────────────────────────────────────────────
+%% Last-page footer
+%%─────────────────────────────────────────────────────────────────────────────
+
+\begin{tcolorbox}[%
+    enhanced,
+    colback=keshSurfaceAlt, colframe=keshBorder,
+    boxrule=0.5pt, arc=4pt,
+    halign=center%
+]
+\sffamily\small\color{keshTextMuted}
+
+\vspace{0.2cm}
+
+\textbf{\color{keshPrimary}\Large Kesh}
+
+\vspace{0.2cm}
+
+Free accounting software for Swiss SMEs \quad\textbar\quad Licence \href{https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12}{EUPL 1.2}
+
+\vspace{0.2cm}
+
+Version \textbf{\keshVersion} \quad\textbar\quad Published on \keshReleaseDate \quad\textbar\quad \keshWebsite
+
+\vspace{0.3cm}
+
+\emph{This marketing brochure describes Kesh as of the publication date above. For the latest version, see the official repository. The brochure is updated at every release.}
+
+\vspace{0.2cm}
+
+\end{tcolorbox}
+
+\end{document}

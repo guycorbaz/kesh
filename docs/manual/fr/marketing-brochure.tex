@@ -46,10 +46,10 @@
             boxsep=0pt, boxrule=0pt, arc=12pt,
             halign=center, valign=center%
         ]
-            \textbf{\color{keshPrimary}\fontsize{60pt}{72pt}\selectfont\sffamily Kesh}
+            \textbf{\color{keshPrimary}\fontsize{52pt}{62pt}\selectfont\sffamily Kesh}
         \end{tcolorbox}
 
-        \vspace{2.5cm}
+        \vspace{1.5cm}
 
         % Slogan principal
         {\sffamily\fontsize{40pt}{48pt}\selectfont\bfseries\color{white} Votre comptabilité\par
@@ -58,11 +58,17 @@
         \vspace{0.3cm}
         et open-source.\par}
 
-        \vspace{2cm}
+        \vspace{1.2cm}
 
         {\sffamily\Large\color{white}%
         Pour les PME, indépendants et associations\par
         en quête de simplicité et de liberté.\par}
+
+        \vspace{0.5cm}
+
+        {\sffamily\normalsize\color{white}%
+        La TVA suisse n'y est pas encore complète : une entreprise\par
+        assujettie à la TVA ne peut pas encore y tenir ses livres.\par}
 
         \vfill
 
@@ -99,7 +105,7 @@ Vous êtes \textbf{indépendant}, dirigeant de \textbf{PME suisse} ou trésorier
     \item[\faCheckCircle] Compatible QR Bill 2.2
     \item[\faCheckCircle] Capable d'importer du CAMT.053 ISO 20022
     \item[\faCheckCircle] Multilingue (FR, DE, IT, EN)
-    \item[\faCheckCircle] Souverain (vos données restent chez vous)
+    \item[\faCheckCircle] Souverain (vos données sont hébergées chez vous)
     \item[\faCheckCircle] Open-source et auditable
     \item[\faCheckCircle] Sans frais récurrents par utilisateur
     \item[\faCheckCircle] Self-hostable avec Docker
@@ -159,9 +165,11 @@ Rapprochements \emph{proposés} (montant restant dû, référence, contact, fen�
     title=\sffamily\bfseries\color{keshWarning}{\faLanguage\ Multilingue}
 ]
 \sffamily
-Interface utilisateur traduite en \textbf{français, allemand, italien et anglais}. Idéal pour les PME couvrant plusieurs régions linguistiques suisses, ou les entreprises romandes en partenariat avec des fournisseurs alémaniques.
+Interface utilisateur traduite en \textbf{français, allemand, italien et anglais}. Chaque installation emploie l'une de ces langues.
 
 Les factures peuvent être émises dans la langue du client (différente de la langue d'interface).
+
+Les traductions allemande, italienne et anglaise n'ont pas encore été relues par des locuteurs natifs, et certains refus du serveur restent en français. Les manuels sont en français.
 \end{tcolorbox}
 
 \vspace{0.3cm}
@@ -233,10 +241,15 @@ Vous dirigez une PME suisse ? Kesh vous accompagne dans :
     \item Multi-utilisateurs avec RBAC : Administrateur (toutes opérations), Comptable (saisie et consultation), Consultation (lecture seule).
 \end{itemize}
 
+\noindent\textbf{TVA.} La TVA suisse n'est pas encore complète dans Kesh : une entreprise
+assujettie à la TVA ne peut pas encore y tenir ses livres. Kesh convient aujourd'hui aux PME
+qui n'y sont pas assujetties.
+Aucun exercice n'a encore été clos dans Kesh : la première clôture reste à faire.
+
 \medskip
 \noindent\textbf{Ce que Kesh ne fait pas, et qui se tient ailleurs.} La \textbf{gestion des
 salaires} --- décomptes AVS/AC/LPP/LAA, certificats de salaire, impôt à la source --- relève
-d'une application dédiée ; Kesh reçoit l'écriture récapitulative. Et la \textbf{mise en forme
+d'une application dédiée. Et la \textbf{mise en forme
 légale des comptes annuels} --- structures des art.~959a et 959b CO, annexe de l'art.~959c ---
 reste à produire avec votre fiduciaire : Kesh fournit les chiffres, pas la présentation
 normée.
@@ -252,7 +265,7 @@ normée.
 ]
 \sffamily
 
-\textbf{\large\color{keshPrimary}{\faHandshake\ Association ou fondation}}
+\textbf{\large\color{keshPrimary}{\faHandshake\ Association}}
 
 \vspace{0.3cm}
 
@@ -396,7 +409,7 @@ Kesh est conçu comme un \emph{commun numérique} pour le tissu économique suis
 
         Consultez le dépôt GitHub officiel à \href{\keshWebsite}{\keshWebsite}. Vous y trouverez le code source complet, la documentation technique, les issues ouvertes et l'historique de développement.
 
-        Vous pouvez \texttt{git clone} le dépôt et lancer une instance locale avec \texttt{docker compose up -d}, une fois \texttt{KESH\_JWT\_SECRET} et les deux mots de passe MariaDB (\texttt{MARIADB\_ROOT\_PASSWORD}, \texttt{MARIADB\_PASSWORD}) générés dans \texttt{.env} (voir le manuel d'administration).
+        Pour l'installer sur une machine de votre réseau local, suivez la page « Installer Kesh » du site, \url{https://guycorbaz.github.io/kesh/installer.html}, qui part de la dernière version publiée, non de la branche de développement ; pour un serveur joignable d'Internet, suivez le manuel d'administration.
     \end{minipage}
 \end{tabularx}
 
@@ -478,7 +491,7 @@ Version \textbf{\keshVersion} \quad\textbar\quad Publié le \keshReleaseDate \qu
 
 \vspace{0.3cm}
 
-\emph{Cette brochure marketing décrit Kesh à la date de publication ci-dessus. Pour la dernière version, consultez le site officiel. La brochure est mise à jour à chaque release.}
+\emph{Cette brochure marketing décrit Kesh à la date de publication ci-dessus. Pour la dernière version, consultez le dépôt officiel. La brochure est mise à jour à chaque release.}
 
 \vspace{0.2cm}
 
