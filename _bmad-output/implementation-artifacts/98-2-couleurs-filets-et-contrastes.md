@@ -1,6 +1,6 @@
 # Story 98.2 — Des couleurs définies, des filets gris et des textes d'état lisibles, partout
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issues : **#645**, **#996**, **#990**, **#1971**, **#1972** ; **#1866** se ferme comme doublon de #645. Aucune migration, aucun changement d'API, aucun libellé neuf, aucun chiffre changé.
 
@@ -146,7 +146,7 @@ Total : 38 + 1 + 70 + 25 + 1 + 12 = 147.
 
   Hors de ces balises : aucun composant ne reçoit ces classes par `class` ; `linkClass="text-primary underline"` (quatre `AccountLink`) n'a pas de bordure ; les six variantes de `ui/button` écrivent toutes `border-transparent` ou `border-border`, dont `link`, seule à porter `text-primary` : la règle ne les change pas.
 
-  **Éprouvé** le 2026-12-08 : feuille produite par Tailwind 4.2.2, couleurs calculées par Chromium sur des balises portant les classes du source. Les treize ont la même bordure qu'aujourd'hui (`rgb(30, 64, 175)` ou `rgb(185, 28, 28)`) ; sans la règle, elles passent à `rgb(226, 232, 240)`. Un bouton sans ces classes ou en `hover:text-primary` devient gris ; `border-border` et `border-warning` l'emportent.
+  **Éprouvé** le 2026-12-08, hors du dépôt, lors de la rédaction (la règle n'est pas encore dans `app.css` ; T2 refait l'épreuve par un test) : feuille produite par Tailwind 4.2.2, couleurs calculées par Chromium sur des balises portant les classes du source. Les treize ont la même bordure qu'aujourd'hui (`rgb(30, 64, 175)` ou `rgb(185, 28, 28)`) ; sans la règle, elles passent à `rgb(226, 232, 240)`. Un bouton sans ces classes ou en `hover:text-primary` devient gris ; `border-border` et `border-warning` l'emportent.
 - **C-6. Le fond de la pastille `warning` passe de `#fef3c7` à `#fde68a`.** Aucun écran ne l'emploie encore. Sur la ligne teintée de l'Échéancier, l'ancien fond serait celui de la ligne : la pastille n'aurait plus de forme. Le nouveau la dessine à peine (1,12:1 de fond à fond ; 1,25 sur blanc) : **c'est le texte qui porte la lisibilité** (« En retard », 5,69:1 sur son fond), la forme n'est qu'une aide.
 - **C-7. Le `dark:` devient inerte** : `@custom-variant dark (&:where(.dark, .dark *));`. Rien ne pose la classe `dark`. Les 32 règles restent écrites.
 - **C-8. `PaymentStatusBadge` garde son nom et sa propriété `status`**, et rend un `StatusBadge`. Table `payment-status-tone.ts` : `paid` → `success`, `unpaid` → `neutral`, `overdue` → `warning`, `partial` → `info`, en `Record<PaymentStatus, StatusTone>` avec le type d'`invoice-helpers.ts` (le composant le redéclarait). L'`aria-label`, copie du texte visible, part.
@@ -307,8 +307,9 @@ Aucune. Q2 est tranchée ; l'allure se juge sur les captures, avant la 98-3.
 
 - 2026-12-08 — Fiche créée (`drafted`), Opus 5.5, sur `0bce4284e`. Aucun code, aucun test lancé ; inventaires par `grep` et par l'arbre de `svelte/compiler`, règles contrôlées par le moteur de Tailwind 4.2.2, contrastes calculés par la formule WCAG, non mesurés à l'écran.
 - 2026-12-08 — **Validation P1** (Sonnet, passe complète, sur `17321b3a1`) : CRITICAL 0, HIGH 0, MEDIUM 1, LOW 4. Remédiation (Opus 5.5), fiche seule, tête de la 98-1 (`c80db3927`) reprise :
-  - **V1-1 (MEDIUM)** : la règle du gris aurait décoloré le contour de treize boutons et liens bleus ou rouges. **Décision de l'orchestrateur : ils gardent leur contour**, par une règle de base d'`app.css`, sans toucher leurs fichiers (C-5, AC2, AC9, tableaux d'effets, T2, T7). Règle éprouvée par Tailwind 4.2.2 et Chromium ; inventaire clos des 94 balises.
+  - **V1-1 (MEDIUM)** : la règle du gris aurait décoloré le contour de treize boutons et liens bleus ou rouges. **Décision de l'orchestrateur : ils gardent leur contour**, par une règle de base à poser dans `app.css` (C-5), sans toucher leurs fichiers (C-5, AC2, AC9, tableaux d'effets, T2, T7). Règle éprouvée par Tailwind 4.2.2 et Chromium ; inventaire clos des 94 balises.
   - **V1-2 (LOW)** : recoupements complétés, **en partie écartés** : aucune branche de l'Epic 95 ne modifie `invoice-helpers.ts` ; les Epics 89 et 90 sont déjà dans `main` (`git diff origin/main epic/90-corrections-audit-interface -- frontend/tests/e2e/invoices.spec.ts` est vide). Ajouté : `facturation.tex` pour les Epics 80 et 96.
   - **V1-3 à V1-5 (LOW)** : bleu partagé de « Partiellement payée » consigné et à montrer à Guy ; raison de C-6 récrite ; `placeholder:`, `jetonDans` et le titre de test traités.
   - Étape 0 : recherche des couleurs non définies sur les branches des autres epics et du contributeur.
   - Passe suivante : **P2 ciblée, Haiku** (`98-2-validation-prompt-p2-ciblee.md`) : le patch est local, une règle d'`app.css` et du texte.
+- 2026-12-08 — **Validation P2 ciblée** (Haiku, sur `74280c6d6`) : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2, corrigés (deux formulations : épreuve faite hors du dépôt, règle à poser et non posée). Axes non exercés repris par l'orchestrateur : les trois `placeholder:` et `jetonDans` relus au code, recoupements des Epics 94, 95 et 96 rejoués, PDF versionnés des deux manuels cherchés (aucune mention du contour ou de la couleur d'un bouton). Validation terminée, `ready-for-dev`.
