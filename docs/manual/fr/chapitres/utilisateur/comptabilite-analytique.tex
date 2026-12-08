@@ -1,104 +1,298 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Comptabilité analytique}
+\Needspace{14\baselineskip}
+\section{Comptabilité analytique}\label{sec:comptabilite-analytique}
+\keshdebuttroisparties
 
-Kesh permet de rattacher chaque opération comptable à un \textbf{compte analytique} pour
-l'analyser isolément. Un compte analytique suit ce que vous voulez isoler~: un immeuble, un
-véhicule, une activité, un chantier --- typiquement pour capter \emph{toutes} les dépenses
-d'une rénovation déductible, ou pour suivre le \emph{rendement} d'un investissement. Il
-s'ajoute au compte du plan comptable, il ne le remplace pas~: une charge reste passée sur son
-compte de charges, et le compte analytique dit à quoi elle se rapporte.
+%%── 1 ──
+\subsection{Créer un compte analytique}\label{sec:analytique-creer}
 
-\subsection{Créer et organiser des comptes analytiques}
+\keshconcept
 
-Dans \emph{Administration} → \emph{Comptes analytiques}, créez vos comptes analytiques (code
-court + nom). Le code compte 32 caractères au plus, le nom 150~: plus longs, même collés, ils sont
-\textbf{refusés, jamais coupés}, le message dit le maximum et votre saisie reste à l'écran. Un compte analytique peut avoir des \textbf{sous-comptes analytiques} (deux
-niveaux au maximum : compte analytique → sous-compte analytique). Un compte analytique dont des
-écritures dépendent ne se supprime pas mais s'\textbf{archive} (il disparaît des sélecteurs
-mais reste dans l'historique et les rapports).
+Un compte analytique rattache une opération à ce que vous suivez à part~: un immeuble, un véhicule, une activité. Il s'ajoute au compte du plan comptable, sans le remplacer. Deux rapports donnent ensuite ses dépenses et son rendement (\S\ref{sec:analytique-rapports}).
 
-\subsection{Affecter un compte analytique aux écritures}
+\keshmiseenoeuvre
 
-L'affectation est \textbf{optionnelle} et disponible sur \textbf{tous les flux de saisie} :
-\begin{itemize}
-    \item \textbf{Écritures manuelles} — un sélecteur de compte analytique \emph{par ligne}
-          (une écriture de régularisation peut ainsi ventiler ses charges sur plusieurs
-          comptes analytiques).
-    \item \textbf{Factures de vente et fournisseurs} — un compte analytique au niveau du
-          document, propagé à toutes les lignes de l'écriture générée.
-    \item \textbf{Réconciliation bancaire} — compte analytique lors d'une écriture manuelle,
-          compte analytique \emph{par ligne} lors d'une ventilation, et \textbf{compte
-          analytique par défaut} sur une règle d'affectation (chaque transaction réconciliée
-          via la règle est alors taguée automatiquement).
-\end{itemize}
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Comptes analytiques}.
+    \item Cliquez sur \emph{Nouveau compte analytique}.
+    \item Saisissez le \emph{Code} et le \emph{Nom}.
+    \item Au besoin, remplissez les champs facultatifs.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
 
-\subsection{Changer le compte analytique après coup}
-\label{sec:reimputation-analytique}
+\keshscreenshot{comptes-analytiques.png}{L'écran \emph{Comptes analytiques}, avec le formulaire d'un nouveau compte.}
 
-Un brouillon de facture se corrige dans son formulaire. Une facture client \textbf{validée,
-payée ou annulée} garde, elle, le bouton \emph{Changer le compte analytique} sur sa fiche
-(Comptable et Administrateur). Le dialogue propose les comptes analytiques actifs, celui que la
-facture porte s'il est archivé, et «~— Aucun~» pour retirer le compte~; \emph{Enregistrer} reste
-inactif tant que rien n'a changé.
+Pour corriger un compte, cliquez sur \emph{Modifier} à sa ligne.
+
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Ce que le geste touche}~: la facture et \textbf{toutes ses écritures}, chacune
-          de toutes ses lignes --- la vente, les règlements (ceux d'un rapprochement bancaire
-          compris) et le solde du reste d'une facture payée~; la vente et l'avoir d'une facture
-          annulée. Les rapports \emph{Dépenses} et \emph{Rendement par compte analytique}
-          suivent aussitôt.
-    \item \textbf{Une facture réglée avec d'autres par un même virement}
-          (\S\ref{sec:reglement-groupe})~: le geste est \textbf{refusé}, et Kesh le dit~; rien
-          n'est écrit. L'écriture de ce règlement porte aussi la banque, l'écart éventuel et les
-          autres factures, qui changeraient avec elle. \emph{Annulez le rapprochement} du
-          règlement groupé~: la facture se réimpute alors comme une autre, et l'écriture du groupe
-          et sa contre-passation gardent leur compte analytique. Quand ce rapprochement ne peut
-          pas s'annuler --- exercice de son écriture clôturé, lettrage figé par une période close,
-          une des factures du groupe créditée ou soldée, et les autres raisons dites en
-          \S\ref{sec:annuler-rapprochement} ---, la facture garde son compte analytique.
-    \item \textbf{Ce qu'il ne touche pas}~: aucun montant, aucun compte du plan, aucune date,
-          aucun numéro, aucun lettrage, aucun rapprochement, aucun règlement ni statut.
-    \item \textbf{Les paires annulées}~: un règlement annulé et sa contre-passation ne sont plus
-          rattachés à la facture~; ils gardent leur compte analytique, et leur effet net sur ce
-          compte est nul.
-    \item \textbf{Exercice clos ou période verrouillée}~: si une écriture qui changerait est
-          dans un exercice clos (ou suivi d'un exercice clos), ou datée au plus tard de la date
-          du verrou des livres, le geste est \textbf{réservé à l'Administrateur connecté à
-          l'interface web}, comme la réouverture d'un exercice et la levée du verrou. Kesh
-          l'avertit~--- exercice clos ou date du verrou, nombre d'écritures, et le fait que les
-          rapports analytiques de cette période changeront~--- et lui demande de
-          \emph{Confirmer}. Un Comptable, ou une clé d'API, reçoit un refus qui le dit, et rien
-          n'est écrit.
-    \item \textbf{La trace}~: chaque changement est inscrit au journal d'audit (\emph{Compte
-          analytique de la facture changé}), avec l'ancien et le nouveau compte, les écritures
-          touchées, et si une période close a été confirmée~; une clé d'API y est nommée.
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent cet écran. Le rôle \emph{Consultation} voit l'entrée de menu, mais Kesh le renvoie à l'accueil. % R001
+    \item Le \emph{Code} et le \emph{Nom} sont obligatoires. \emph{Description (optionnel)}, \emph{Compte analytique parent (optionnel)}, \emph{Début} et \emph{Fin} sont facultatifs. % R002
+    \item Le code a 32 caractères au plus, le nom 150. Kesh refuse un texte trop long, sans le couper. Le message dit le maximum, et votre saisie reste à l'écran. % R003
+    \item \emph{Début} et \emph{Fin} bornent la vue cumulée des rapports (\S\ref{sec:analytique-rapports}). Ils n'empêchent pas d'imputer une opération d'une autre date.
+    \item Le journal d'audit garde la création, la modification, l'archivage et la réactivation d'un compte (\S\ref{sec:tracabilite}). % R007
 \end{itemize}
 
-\subsection{Les deux rapports par compte analytique}
+\begin{keshrefus}
+    un code vide ou un nom vide, par «~Le code du compte analytique est requis.~» ou «~Le nom du compte analytique est requis.~» & le compte ne se reconnaîtrait pas dans les listes & saisissez le champ que nomme le message \\ % R004
+    un code déjà pris, même par un compte archivé, par «~Ressource déjà existante~» & un code désigne un seul compte & choisissez un autre code~; majuscules et accents ne comptent pas~: «~Été~» et «~ete~» sont le même code \\ % R005
+    un \emph{Début} après la \emph{Fin}, par «~La date de début est postérieure à la date de fin.~» & aucune opération ne tiendrait entre les deux dates & corrigez l'une des deux dates \\ % R006
+\end{keshrefus}
 
-Dans \emph{Rapports}, deux onglets exploitent la dimension analytique (exportables PDF/CSV,
-en vue par \textbf{exercice} ou \textbf{cumulée depuis l'origine} du compte analytique, avec
-\textbf{agrégation des sous-comptes analytiques}) :
+%%── 2 ──
+\subsection{Organiser en sous-comptes}\label{sec:analytique-sous-comptes}
+
+\keshconcept
+
+Un sous-compte analytique détaille un compte analytique. Pour un immeuble, il suit par exemple la toiture ou le chauffage. Le rapport d'un compte reprend aussi ses sous-comptes (\S\ref{sec:analytique-rapports}).
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Créez un compte analytique, ou cliquez sur \emph{Modifier} à la ligne d'un compte existant.
+    \item Choisissez un compte dans \emph{Compte analytique parent (optionnel)}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+Pour en refaire un compte de premier niveau, choisissez «~— Aucun (compte analytique racine)~».
+
+\keshregles
+
 \begin{itemize}
-    \item \textbf{Dépenses par compte analytique} — toutes les charges taguées, groupées par
-          sous-compte analytique puis par compte, avec sous-totaux et total. Chaque compte se
-          \textbf{déplie} pour afficher les écritures qui le composent (drill-down)~; le numéro
-          («~\#12~») de chacune ouvre sa fiche, en lecture. Une \textbf{icône de livre}, à côté de
-          chaque compte, ouvre son grand livre sur la période du rapport affiché (en vue cumulée,
-          sur l'exercice en cours).
-          Idéal pour préparer une déclaration fiscale sans rien oublier.
-    \item \textbf{Rendement par compte analytique} — \textbf{coût investi} (charges + actifs immobilisés
-          ; la trésorerie banque/caisse en est exclue pour ne pas gonfler le coût),
-          \textbf{revenus}, \textbf{résultat net} et \textbf{rendement \%}
-          (revenus / coût investi).
+    \item Il y a deux niveaux au plus~: un compte, puis ses sous-comptes. % R008
+    \item La liste des parents ne propose ni un sous-compte, ni un compte archivé, ni le compte que vous modifiez.
 \end{itemize}
-Dans le PDF de ces deux rapports, le titre garde son libellé et le code du compte analytique
-entiers~; seul le \textbf{nom} s'abrège d'un «~\ldots{}~» quand le titre dépasserait la largeur de
-la page (depuis la version~0.23.0).
 
-\begin{keshtip}
-Les montants « Dépenses » sont hors TVA (la TVA récupérable étant portée sur un compte
-d'actif séparé). Pour un usage privé non assujetti, il n'y a pas de TVA récupérable
-distincte : le montant affiché correspond alors au décaissement réel.
-\end{keshtip}
+\begin{keshrefus}
+    un parent archivé, par «~Le compte analytique parent est archivé — désarchivez-le d'abord.~» & le sous-compte ne se verrait plus dans la liste & désarchivez le parent, ou choisissez-en un autre \\ % R009
+    un sous-compte comme parent, par «~Un sous-compte analytique ne peut pas être parent (hiérarchie limitée à 2 niveaux).~» & il y aurait un troisième niveau & choisissez un compte de premier niveau \\
+    un parent pour un compte qui a des sous-comptes, même archivés, par un message qui finit par «~il ne peut pas devenir lui-même sous-compte analytique.~» & il y aurait un troisième niveau & donnez d'abord un autre parent à ses sous-comptes, ou faites-en des comptes de premier niveau \\ % R010
+\end{keshrefus}
+
+%%── 3 ──
+\subsection{Archiver un compte analytique}\label{sec:analytique-archiver}
+
+\keshconcept
+
+Archiver un compte analytique le retire des listes de choix. Ses opérations restent dans les livres.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Comptes analytiques}.
+    \item Cliquez sur \emph{Archiver} à la ligne du compte.
+\end{keshetapes}
+
+Pour reprendre un compte archivé, cochez \emph{Afficher les comptes analytiques archivés}, puis cliquez sur \emph{Désarchiver}.
+
+\keshregles
+
+\begin{itemize}
+    \item Un compte analytique ne se supprime jamais. Il s'archive. % R011
+    \item Un compte s'archive même s'il a servi. \emph{Désarchiver} défait l'archivage. % R012
+    \item Kesh ne propose plus un compte archivé à la saisie, sauf là où il est déjà choisi (\S\ref{sec:analytique-imputer}). % R015
+    \item Les rapports ne proposent pas non plus un compte archivé. Désarchivez-le pour lire le sien.
+    \item Ce qui est enregistré garde son compte archivé. Une écriture qui le porte se modifie sans le perdre. % R017
+    \item L'archivage n'empêche ni l'avoir ni le règlement d'une facture qui porte ce compte (\S\ref{sec:analytique-imputer}).
+    \item Un sous-compte archivé reste compté dans le rapport de son compte parent.
+    \item Un brouillon de facture garde aussi son compte archivé. Le formulaire le marque «~Compte analytique archivé~» pour un client, «~(archivé)~» pour un fournisseur. % R049
+\end{itemize}
+
+\begin{keshrefus}
+    d'archiver un compte qui a des sous-comptes actifs, par un message qui finit par «~archivez-les d'abord.~» & les sous-comptes ne se verraient plus dans la liste & archivez d'abord les sous-comptes \\ % R013
+    de désarchiver un sous-compte dont le parent est archivé, par «~Le compte analytique parent est archivé — désarchivez-le d'abord.~» & le sous-compte ne se verrait pas dans la liste & désarchivez d'abord le parent \\ % R014
+    un compte archivé sur une opération neuve, par «~Transition d'état interdite~» & un compte archivé ne reçoit plus d'opération & choisissez un autre compte, ou désarchivez-le \\ % R016
+    de valider une facture en brouillon qui porte un compte archivé, par «~Transition d'état interdite~» & l'écriture de la facture irait à un compte archivé & choisissez un autre compte ou «~— Aucun~» dans la facture, ou désarchivez le compte \\
+    d'enregistrer un brouillon de facture fournisseur modifié qui porte encore un compte archivé, par «~Transition d'état interdite~» & un compte archivé ne reçoit plus d'opération & choisissez un autre compte ou «~— Aucun~» dans la facture, ou désarchivez le compte \\
+    chaque acceptation d'une règle d'affectation dont le compte par défaut est archivé, par «~Le compte analytique est archivé.~» & l'écriture irait à un compte archivé, alors que Kesh propose encore la règle & changez \emph{Compte analytique par défaut} dans la règle (\S\ref{sec:regles-affectation}), choisissez-y «~— Aucun~», ou désarchivez le compte \\ % R050
+\end{keshrefus}
+
+%%── 4 ──
+\subsection{Imputer une opération}\label{sec:analytique-imputer}
+
+\keshconcept
+
+Imputer une opération, c'est lui donner un compte analytique. Kesh l'inscrit sur les lignes de l'écriture, où les rapports le lisent.
+
+\keshmiseenoeuvre
+
+\begin{itemize}
+    \item \textbf{Écriture manuelle}~: choisissez un compte dans la colonne \emph{Compte analytique} de la ligne.
+    \item \textbf{Facture client ou fournisseur}~: choisissez un compte dans \emph{Compte analytique (optionnel)}.
+    \item \textbf{Transaction bancaire}~: choisissez un compte quand vous passez l'écriture ou la ventilation (\S\ref{sec:reconciliation}).
+    \item \textbf{Règle d'affectation}~: choisissez un compte dans \emph{Compte analytique par défaut} (\S\ref{sec:regles-affectation}).
+\end{itemize}
+
+\keshregles
+
+\begin{itemize}
+    \item L'imputation est facultative. % R018
+    \item Une écriture manuelle porte un compte analytique par ligne. Elle peut donc répartir une charge entre plusieurs comptes. % R019
+    \item Le champ n'apparaît que si la société a au moins un compte analytique actif. Une écriture, une facture ou une règle qui porte déjà un compte le montre toujours. % R020
+    \item Une facture client ou fournisseur porte un seul compte analytique. Kesh le reporte sur chaque ligne de son écriture. % R021
+    \item Un avoir et un règlement reprennent le compte de leur facture, même archivé. % R022
+    \item La contre-passation d'un règlement annulé reprend le compte de ce règlement.
+    \item Au rapprochement bancaire, une écriture manuelle porte un seul compte. Une ventilation en porte un par ligne. % R023
+    \item Une règle d'affectation donne son compte par défaut à chaque transaction que vous acceptez par elle.
+    \item L'écran \emph{Soldes de départ} ne propose pas de compte analytique. % R024
+    \item Dans une ventilation, la ligne de la banque ne porte pas de compte analytique.
+    \item Dans un règlement groupé, ni la ligne de la banque ni celle de l'écart n'en portent (\S\ref{sec:reglement-groupe}).
+\end{itemize}
+
+%%── 5 ──
+\subsection{Changer le compte analytique d'une facture}\label{sec:reimputation-analytique}
+
+\keshconcept
+
+Une facture client déjà validée peut changer de compte analytique, même payée ou annulée. Kesh change la facture et ses écritures d'un seul geste.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez la fiche de la facture client.
+    \item Cliquez sur \emph{Changer le compte analytique}.
+    \item Choisissez le nouveau compte, ou «~— Aucun~» pour retirer l'ancien.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshscreenshot{analytique-changer-compte.png}{La fenêtre \emph{Changer le compte analytique} d'une facture client.}
+
+\keshregles
+
+\begin{itemize}
+    \item Le bouton paraît sur une facture client validée, payée ou annulée. Le compte d'un brouillon se corrige dans son formulaire. % R025
+    \item Une facture fournisseur n'a pas ce bouton. Cliquez sur \emph{Repasser en brouillon}, changez le compte, puis validez de nouveau (\S\ref{sec:repasser-brouillon}). % R051
+    \item Une écriture manuelle n'a pas non plus ce bouton. Cliquez sur \emph{Modifier} (\S\ref{sec:modifier-ecriture}).
+    \item Ces deux derniers chemins sont fermés dans un exercice clos, ou suivi d'un exercice clos. Ils le sont aussi dans une période verrouillée (\S\ref{sec:verrou-periode}).
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} changent le compte d'une facture client. % R026
+    \item Une clé API en lecture et écriture le change aussi, sauf dans une période close.
+    \item La fenêtre propose les comptes actifs, «~— Aucun~», et le compte actuel même s'il est archivé. Kesh refuse tout autre compte archivé. % R027
+    \item \emph{Enregistrer} reste inactif tant que le choix ne change pas.
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Ce qui change}
+
+\begin{itemize}
+    \item Le nouveau compte va à la facture et à toutes les lignes de ses écritures~: la vente, les règlements et le solde du reste. Les règlements venus d'un rapprochement en font partie. % R028
+    \item Pour une facture annulée, il va à la vente et à l'avoir.
+    \item Les rapports des dépenses et du rendement suivent aussitôt.
+    \item Aucun montant, compte du plan, date, numéro, lettrage, rapprochement, règlement ni statut ne change. % R029
+    \item Un règlement annulé et sa contre-passation gardent leur ancien compte. Leur effet sur ce compte est nul. % R030
+    \item Si la facture et ses écritures portent déjà le compte choisi, Kesh n'écrit rien. % R033
+    \item Chaque changement s'inscrit au journal d'audit, sous «~Compte analytique de la facture changé~» (\S\ref{sec:tracabilite}). % R034
+    \item L'entrée donne l'ancien et le nouveau compte, les écritures touchées et, s'il y a lieu, la confirmation d'une période close. Elle nomme la clé API qui a fait le changement.
+    \item Cette entrée est celle de la facture. Les écritures n'ont pas la leur.
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Les périodes closes}
+
+\begin{itemize}
+    \item Une période close est ici un exercice clos, un exercice suivi d'un exercice clos, ou une période verrouillée (\S\ref{sec:verrou-periode}). % R032
+    \item Si une écriture à changer y tombe, seul un \emph{Administrateur} connecté à l'interface web change le compte.
+    \item Kesh l'avertit d'abord. L'avis dit l'exercice clos ou la date du verrou, et le nombre d'écritures. Il rappelle que les rapports de cette période changeront.
+    \item L'\emph{Administrateur} clique alors sur \emph{Confirmer}.
+\end{itemize}
+
+\begin{keshrefus}
+    de changer une période close pour un \emph{Comptable} ou une clé API, même celle d'un \emph{Administrateur}, par un message qui commence par «~Seul un Administrateur connecté à l'interface web~» & les rapports d'une période close changeraient & demandez le changement à un \emph{Administrateur} \\
+    une facture réglée avec d'autres, par «~Cette facture est réglée avec d'autres par un même virement : son compte analytique ne se change pas. Annulez d'abord le rapprochement de ce règlement groupé.~» & l'écriture du règlement porte aussi la banque et les autres factures & annulez le rapprochement (\S\ref{sec:annuler-rapprochement}), puis changez le compte \\ % R031
+    une facture modifiée entre-temps, par «~Conflit de version — la ressource a été modifiée~» & le changement écraserait celui d'une autre personne & rechargez la page, puis recommencez \\
+\end{keshrefus}
+
+\begin{itemize}
+    \item Après un refus, rien n'est écrit.
+    \item Quand le rapprochement d'un règlement groupé est annulé, l'écriture du groupe et sa contre-passation gardent leur compte.
+    \item Si ce rapprochement ne peut pas s'annuler, la facture garde son compte analytique.
+\end{itemize}
+
+%%── 6 ──
+\subsection{Choisir le compte et la période d'un rapport}\label{sec:analytique-rapports}
+
+\keshconcept
+
+Deux rapports lisent les comptes analytiques~: les dépenses (\S\ref{sec:analytique-depenses}) et le rendement (\S\ref{sec:analytique-rendement}). Les deux se règlent de la même façon.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Mensuel} → \emph{Rapports}.
+    \item Cliquez sur \emph{Dépenses par compte analytique} ou sur \emph{Rendement par compte analytique}.
+    \item Choisissez le compte dans \emph{Compte analytique}.
+    \item Choisissez \emph{Exercice} ou \emph{Cumulé depuis l’origine} dans \emph{Période}.
+    \item Cliquez sur \emph{Générer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Un rapport porte sur un seul compte analytique. La liste montre les sous-comptes en retrait sous leur compte. % R035
+    \item Un compte de premier niveau donne ses opérations et celles de ses sous-comptes, archivés compris. Un sous-compte donne les siennes seules. % R036
+    \item \emph{Exercice} porte sur un seul exercice. Vous pouvez y réduire la période par ses dates. % R037
+    \item \emph{Cumulé depuis l’origine} va du \emph{Début} du compte choisi à sa \emph{Fin}. Sans \emph{Début}, il prend tout ce qui précède. Sans \emph{Fin}, il s'arrête à aujourd'hui.
+    \item \keshAttention\ \textbf{En cumulé, les dates du compte choisi valent aussi pour ses sous-comptes.} Une opération d'un sous-compte hors de ces dates n'y figure pas. Les dates propres du sous-compte ne comptent pas.
+    \item Le rapport ne se charge qu'avec \emph{Générer}. \emph{PDF} et \emph{CSV} exportent le rapport affiché. % R038
+    \item Le choix des dates et le format des fichiers CSV se lisent au chapitre \emph{Rapports comptables}.
+    \item Tous les rôles affichent et exportent ces rapports. % R039
+    \item Chaque affichage et chaque export s'inscrit au journal d'audit (\S\ref{sec:tracabilite}).
+    \item Dans le PDF, le titre garde en entier le nom du rapport et le code du compte. Si la place manque, seul le nom du compte s'abrège par «~…~». % R040
+\end{itemize}
+
+%%── 7 ──
+\subsection{Dépenses par compte analytique}\label{sec:analytique-depenses}
+
+\keshconcept
+
+Ce rapport donne les charges imputées à un compte analytique, compte du plan par compte du plan.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Générez le rapport \emph{Dépenses par compte analytique} (\S\ref{sec:analytique-rapports}).
+    \item Cliquez sur un compte du plan pour voir ses écritures.
+    \item Cliquez sur le numéro d'une écriture, comme «~\#12~», pour l'ouvrir.
+\end{keshetapes}
+
+\keshscreenshot{analytique-depenses.png}{Le rapport des dépenses d'un compte analytique, avec un compte du plan déplié.}
+
+L'icône de livre, à côté d'un compte du plan, ouvre son grand livre. L'icône «~i~» résume le compte (\S\ref{sec:bulle-compte}).
+
+\keshregles
+
+\begin{itemize}
+    \item Le rapport ne compte que les comptes de charge. Le montant est le débit moins le crédit~: une charge créditée diminue donc le total. % R041
+    \item Le compte choisi vient d'abord, puis ses sous-comptes, dans l'ordre de leur code. Chacun a son \emph{Sous-total}. \emph{Total dépenses} les additionne. % R042
+    \item Le rapport omet un compte analytique sans dépense et un compte du plan dont le montant est nul.
+    \item S'il n'y a rien à montrer, l'écran dit «~Aucune dépense taguée sur ce compte analytique pour la période.~»
+    \item Le grand livre s'ouvre sur la période du rapport. En vue cumulée, il s'ouvre sur l'exercice en cours. % R043
+    \item Les montants ne comprennent pas la TVA récupérable, qui va à un compte d'actif. % R044
+    \item Ce sont des charges enregistrées, payées ou non, et non des paiements.
+\end{itemize}
+
+%%── 8 ──
+\subsection{Rendement par compte analytique}\label{sec:analytique-rendement}
+
+\keshconcept
+
+Ce rapport compare ce qu'un compte analytique rapporte à ce qu'il a coûté.
+
+\keshmiseenoeuvre
+
+Générez le rapport \emph{Rendement par compte analytique} (\S\ref{sec:analytique-rapports}). Chaque ligne donne un compte analytique, la dernière donne le total.
+
+\keshregles
+
+\begin{itemize}
+    \item \emph{Coût investi} additionne les comptes de charge et les comptes d'actif dont le numéro ne commence pas par 10, débit moins crédit. Les créances clients et la TVA récupérable en font partie. % R045
+    \item \emph{Revenus} additionne les comptes de produit, crédit moins débit. % R046
+    \item \emph{Résultat net} est la différence entre les revenus et les charges.
+    \item \emph{Rendement} divise les revenus par le coût investi. Il s'affiche en pour cent, à deux décimales. % R047
+    \item Si le coût investi est nul ou négatif, \emph{Rendement} affiche «~—~».
+    \item Le rendement du total se calcule sur les totaux. Il n'est pas la somme des rendements.
+    \item Le rapport omet un compte analytique sans mouvement. S'il n'y en a aucun à montrer, l'écran dit «~Aucun mouvement tagué sur ce compte analytique pour la période.~» % R048
+\end{itemize}
+
+\keshfintroisparties
 

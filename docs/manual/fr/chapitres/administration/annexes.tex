@@ -33,7 +33,7 @@ export global) ou par les mécanismes documentés ailleurs dans ce manuel :
     \keshtableheader{Service} & \keshtableheader{Port} & \keshtableheader{Notes} \\
     \midrule
     Frontend HTTPS (utilisateur) & 443 & Via reverse proxy \\
-    API Axum (interne) & 80 & Localhost uniquement \\
+    Kesh (HTTP) & 80 & Ouvert au réseau par \keshpath{docker-compose.yml} (\S\ref{sec:ports-exposition}) \\
     MariaDB & 3306 & Non publié (\keshpath{docker-compose.yml}) \\
     \bottomrule
 \end{tabularx}
