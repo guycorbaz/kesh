@@ -160,7 +160,7 @@ Méthode : `git diff --name-only origin/main...<branche> -- frontend` sur les br
 | **92** (rapports) | `features/reports` : deux icônes de lien (98-2) | Epic non commencé ; un jeton de couleur par fichier |
 | **70** et **80** | 80 ajoute un écran `leases` et une entrée de menu | aucun fichier commun ; son tableau neuf passera par `ui/table` ou s'inscrira à la garde de la 98-4 : **à annoncer** |
 | **72** (comptes clients, au cadrage) | prévoit de distinguer projet et compte analytique | l'écran Comptes analytiques garde son objet ; rien aujourd'hui |
-| **81 à 84** (TVA, contributeur) | le dépôt nomme `InvoiceForm`, `VatPurchaseAssistant`, `JournalEntryForm`, les pages de revue des prestataires, `settings/vat` : aucun pilote | **sa branche n'est pas sur la station** : la liste des pilotes et `app.css` se soumettent à son agent avant le développement de la 98-2. Ses écrans changeront d'apparence (filets, champs) sans changer de code |
+| **81 à 84**, gels du **88** (TVA, contributeur) | réponse de son agent du 2026-12-08, qui liste les fichiers du frontend que ses epics touchent : **aucun des trois pilotes** (il touche le détail des factures, la création, la modification et le détail des factures fournisseurs, non leurs listes), ni `app.css`, ni `components/ui` | éviter `JournalEntryForm`, `AccountAutocomplete`, le plan comptable et la revue des prestataires jusqu'à l'entrée de ses epics (PR des Epics 81 à 83 annoncée pour le 10 ou le 11 décembre). Ses écrans changeront d'apparence (filets, champs) sans changer de code |
 | tous | catalogues i18n, manuels, `sprint-status.yaml`, compteur `sitesTotal` | un bloc chacun ; les compteurs se recomptent |
 
 ## Risques
@@ -224,8 +224,9 @@ Aucune ne bloque la validation de la 98-1 ; son développement attend Q1. La 98-
 
 ## Non vérifié au kickoff
 
-La branche de la TVA du contributeur (absente de la station) ; le rendu réel des propositions (aucun code lancé) ; le comportement de `DateField` sous les navigateurs pris en charge ; la possibilité de régler la durée des erreurs en un seul point de `svelte-sonner`.
+Le code de la TVA du contributeur (absent de la station ; liste de fichiers reçue le 2026-12-08) ; le rendu réel des propositions (aucun code lancé) ; le comportement de `DateField` sous les navigateurs pris en charge ; la possibilité de régler la durée des erreurs en un seul point de `svelte-sonner`.
 
 ## Change Log
 
 - 2026-12-08 — Fichier d'epic créé au kickoff ; fiche 98-1 rédigée (`drafted`) et son prompt de validation P1 ; aucune issue ouverte, aucun code.
+- 2026-12-08 — Recoupement avec la TVA précisé par la liste de fichiers de l'agent du contributeur : aucun pilote touché.
