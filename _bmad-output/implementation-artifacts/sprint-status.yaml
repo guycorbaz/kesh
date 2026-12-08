@@ -1587,7 +1587,7 @@ development_status:
   96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
   96-4-comptes-bancaires-relecture-perimee: done  # 2026-12-08 gate idefix vert (20261207-151507, KF-029 seuls) ; 2026-12-07 validation P2 close (0/0/0/5), développement ; fiche réécrite sur le remède D (bascules inactives pendant l'enregistrement) après validation P1 (0/0/2/7) ; aucune question à Guy ; #1856 (P2) ; ex-89-5
   96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
-  96-10-payer-facture-en-lot: drafted  # 2026-12-08 fiche rédigée ; champ additif openPaymentBatch (kesh-db, kesh-api, i18n, frontend) ; validation P1 à lancer ; recoupe la 96-9 (#1879) et la liste du contributeur TVA (supplier_invoices.rs) ; #1880 (P3)
+  96-10-payer-facture-en-lot: ready-for-dev  # 2026-12-08 validation P1 terminée (0/0/0/6, LOW corrigés) ; champ additif openPaymentBatch (kesh-db, kesh-api, i18n, frontend) ; validation P1 à lancer ; recoupe la 96-9 (#1879) et la liste du contributeur TVA (supplier_invoices.rs) ; #1880 (P3)
   epic-96-retrospective: optional
 
   # 2026-12-04 — Epic 90 « Corrections nées de l'audit de l'interface » ; branche epic/90-corrections-audit-interface partie de

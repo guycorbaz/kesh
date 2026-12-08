@@ -1,6 +1,6 @@
 # Story 96-10-payer-facture-en-lot : la fiche d'une facture déjà dans un lot « Créé » dit où elle est, au lieu de laisser saisir un paiement que le serveur refusera
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-08 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Worktree `kesh-96-10`, branche `story/96-10-payer-facture-en-lot` (partie de `epic/96-corrections-p2`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (coupure jeudi 2026-12-10 à midi), numéro provisoire. Issue : **#1880 (P3, `bug`)**. Modèle de forme : `96-4-comptes-bancaires-relecture-perimee.md`. Voisine : 96-9 (#1879, formulaire de création des lots).*
 
@@ -31,20 +31,20 @@ Seule la première ligne change. **Droits** : l'avis et le lien se montrent à *
 
 ## Voie retenue (la plus simple)
 
-- **Serveur, lecture seule** : `payment_batches::open_batch_for_invoice(executor, company_id, invoice_id) -> Option<(i64, NaiveDate)>`, qui lit `pb.id` et `pb.requested_execution_date` par `OPEN_BATCH_LINE_SQL` (littéral écrit une seule fois, garde de source `payment_batch_predicates_inventory`) `AND pbi.supplier_invoice_id = ? AND pb.company_id = ? LIMIT 1`, non verrouillante ; appelée dans `get_settlement_view_in_tx`, donc dans l'instantané de la fiche et des neuf gestes qui écrivent. Réponse : `openPaymentBatch: { id, requestedExecutionDate } | null` (additif, `c` ; `null` aussi quand non calculé, comme `heldByConfirmedBatchId`). `from_parts` : `None`.
-- **Frontend** (`supplier-invoices/[id]/+page.svelte`) : dans `{#if invoice.status === 'open'}`, `{#if invoice.openPaymentBatch}` remplace le formulaire par un bloc `data-testid="supplier-invoice-pay-in-batch"` : avis, puis lien `/payment-batches/{id}`. Sinon, le formulaire, inchangé. La note grise sous « Annuler » et son texte restent.
+- **Serveur, lecture seule** (validation P1, L2 et L3) : **réutiliser `in_generated_batch`** (`supplier_invoices.rs`), qui sert déjà la garde de `pay` et le dernier rang du motif d'annulation. Elle rend désormais `Option<(i64, NaiveDate)>` (`pb.id`, `pb.requested_execution_date`) au lieu de l'id de ligne, reçoit `company_id` (`AND pb.company_id = ?`) et ajoute `ORDER BY pb.id LIMIT 1` (lot nommé déterministe si deux lignes non libérées d'une facture, cas rare, existaient). Le littéral `OPEN_BATCH_LINE_SQL` reste écrit une seule fois (garde de source `payment_batch_predicates_inventory`) ; `payment_batches.rs` n'est pas touché ; pas de second lecteur ; la fonction est déjà à l'inventaire de `services/mod.rs`. Les trois appelants (garde de `pay`, rang du motif d'annulation, vue) lisent `is_some()` ou le couple. Lecture non verrouillante, appelée dans `get_settlement_view_in_tx`, donc dans l'instantané de la fiche et des neuf gestes qui écrivent. Réponse : `openPaymentBatch: { id, requestedExecutionDate } | null` (additif, `c` ; `null` aussi quand non calculé, comme `heldByConfirmedBatchId`). `from_parts` : `None`. **Le nom du champ est fixé** ; la 96-9 s'aligne avec `openPaymentBatchId` sur la ligne de liste (décision de l'orchestrateur).
+- **Frontend** (`supplier-invoices/[id]/+page.svelte`) : dans `{#if invoice.status === 'open'}`, `{#if invoice.openPaymentBatch}` remplace le formulaire par un bloc `data-testid="supplier-invoice-pay-in-batch"` : avis, puis lien `/payment-batches/{id}`. Sinon, le formulaire, inchangé. Sur un refus `ILLEGAL_STATE_TRANSITION` qui relit une facture désormais portant le lot, `payError` se vide (`reloadAfterRefusal`) : l'avis remplace le formulaire sans laisser le message d'erreur du refus. La note grise sous « Annuler » et son texte restent.
 - **Textes** (quatre locales, `supplier-invoices-pay-in-batch` et `supplier-invoices-pay-in-batch-link`, paramètres `{ $batch }` et `{ $date }`) :
-  - fr : « En attente de paiement dans le lot n° { $batch } (exécution le { $date }). Pour la payer seule, annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot. » ; lien « Ouvrir le lot n° { $batch } ».
-  - de, it, en : traductions fidèles, dans le registre des clés voisines (`supplier-invoices-cancel-blocked-in-payment-batch`). Date par `formatSwissDate`.
+  - fr : « En attente de paiement dans le lot n° { $batch } (exécution le { $date }). Pour la payer seule, annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot. Si la banque l'a exécuté, confirmez le lot. » ; lien « Ouvrir le lot n° { $batch } ».
+  - de, it, en : traductions fidèles, dans le registre des clés voisines (`supplier-invoices-cancel-blocked-in-payment-batch`), phrase finale comprise ; en allemand « Zahlungsstapel Nr. ». Date par `formatSwissDate`.
 
 ## Critères d'acceptation
 
 1. **API** : `GET /supplier-invoices/{id}` d'une facture ouverte dont une ligne non libérée appartient à un lot `generated` porte `openPaymentBatch { id, requestedExecutionDate }` ; `null` si le lot est `confirmed` ou `cancelled`, si la ligne est libérée, si la facture n'est dans aucun lot, ou si le lot est d'**une autre société** (jamais lu). Les réponses des neuf gestes portent le même champ, calculé dans leur instantané.
 2. **Écran** : facture ouverte avec `openPaymentBatch` : le bloc d'avis (lot, date en `JJ.MM.AAAA`, lien vers `/payment-batches/{id}`) **remplace** le formulaire : ni compte, ni date, ni bouton `supplier-invoice-pay-submit`. Rouge sur `main`. Même rendu pour Administrateur, Comptable et Consultation.
 3. **Sans lot** (champ `null`) : formulaire inchangé, bouton actif ; **facture payée, annulée, brouillon** : aucun avis.
-4. **Refus inchangé** : `POST …/pay` sur une facture d'un lot `generated` rend toujours `409 ILLEGAL_STATE_TRANSITION` (test existant, sans modification d'assertion). Un lot créé après le chargement : le refus relit la facture, l'avis remplace le formulaire (rouge sur `main`).
+4. **Refus inchangé** : `POST …/pay` sur une facture d'un lot `generated` rend toujours `409 ILLEGAL_STATE_TRANSITION` (test existant, sans modification d'assertion). Un lot créé après le chargement : le refus relit la facture, l'avis remplace le formulaire et `payError` est vidé (rouge sur `main`). Le test HTTP du `409 ILLEGAL_STATE_TRANSITION` de `POST …/pay` pour une facture en lot est à **écrire** (aucun test existant ne l'épingle à ce niveau) ; `docs/api-external.md` (ligne 862) cite le refus et le champ.
 5. **Quatre langues** : les deux clés dans fr, de, it, en ; le lien et la date se rendent ; `lint-i18n-ownership` et `i18n-keys.test.ts` (`sitesTotal` recompté) verts.
-6. **Mutations** (chacune fait rougir au moins un test) : (a) retirer la condition `openPaymentBatch` de la vue ; (b) la lecture sans `released_at IS NULL` (ou sur `confirmed`) ; (c) la lecture sans `pb.company_id` ; (d) lien vers un autre identifiant.
+6. **Mutations** (chacune fait rougir au moins un test) : (a) retirer la condition `openPaymentBatch` de la vue ; (b) la lecture sans `released_at IS NULL` (ou sur `confirmed`) ; (c) la lecture sans `pb.company_id` (lot d'une autre société, posé par SQL direct dans le test) ; (d) lien vers un autre identifiant.
 7. **Manuel** (§ T4) et **notes de version** (ci-dessous).
 
 ## Tâches
@@ -67,7 +67,7 @@ Seule la première ligne change. **Droits** : l'avis et le lien se montrent à *
 
 ## Recoupements
 
-- **96-9** (#1879) : mêmes zones (lots, `payment_batches.rs`, catalogues, chapitre du manuel). La fonction `open_batch_for_invoice` est **propre à la 96-10** ; si la 96-9 veut le même fait par ligne de liste, elle l'appelle ou joint la même constante `OPEN_BATCH_LINE_SQL`, sans second littéral. Premier arrivé écrit, second reprend.
+- **96-9** (#1879) : mêmes zones (lots, catalogues, chapitre du manuel). La lecture de la 96-10 est `in_generated_batch` (adaptée) ; si la 96-9 veut le même fait par ligne de liste, elle joint la même constante `OPEN_BATCH_LINE_SQL`, sans second littéral, et nomme son champ `openPaymentBatchId`. Premier arrivé écrit, second reprend.
 - **Contributeur TVA (Epics 81 à 88)** : sa liste nomme `supplier_invoices.rs` ; la 96-10 y ajoute une lecture et un champ de vue : **à lui signaler avant le développement**.
 - **Epic 91** (menus) : aucun fichier commun relevé.
 
@@ -79,7 +79,7 @@ Seule la première ligne change. **Droits** : l'avis et le lien se montrent à *
 
 ## Fichiers touchés (prévus)
 
-Production : `crates/kesh-db/src/repositories/payment_batches.rs`, `supplier_invoices.rs` ; `crates/kesh-api/src/routes/supplier_invoices.rs` ; catalogues `kesh-i18n` (quatre locales) ; `frontend/src/routes/(app)/supplier-invoices/[id]/+page.svelte`, `frontend/src/lib/features/supplier-invoices/supplier-invoices.types.ts` ; manuel `factures-fournisseurs-et-paiements.tex`, `docs/api-external.md`. Modules de production : `kesh-db`, `kesh-api`, `kesh-i18n`, frontend `supplier-invoices` (quatre ; sous la borne de cinq). **Aucune migration.**
+Production : `crates/kesh-db/src/repositories/supplier_invoices.rs` (`payment_batches.rs` non touché) ; `crates/kesh-api/src/routes/supplier_invoices.rs` ; catalogues `kesh-i18n` (quatre locales) ; `frontend/src/routes/(app)/supplier-invoices/[id]/+page.svelte`, `frontend/src/lib/features/supplier-invoices/supplier-invoices.types.ts` ; manuel `factures-fournisseurs-et-paiements.tex`, `docs/api-external.md`. Modules de production : `kesh-db`, `kesh-api`, `kesh-i18n`, frontend `supplier-invoices` (quatre ; sous la borne de cinq). **Aucune migration.**
 
 ## Questions au Project Lead
 
@@ -88,4 +88,5 @@ Production : `crates/kesh-db/src/repositories/payment_batches.rs`, `supplier_inv
 
 ## Change Log
 
-- 2026-12-08 — Fiche rédigée (agent de rédaction, Sonnet 5.5), statut `drafted`. Validation P1 à lancer (Opus).
+- 2026-12-08 — Fiche rédigée (agent de rédaction, Sonnet 5.5), statut `drafted`.
+- 2026-12-08 — Validation P1 (Opus, `db823393a`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 6 LOW, validation terminée. Les six LOW corrigés en un lot (agent de développement, Sonnet 5.5) : L1 nom du champ fixé (`openPaymentBatch`), la 96-9 s'aligne avec `openPaymentBatchId` ; L2 réutilisation de `in_generated_batch` (adaptée : couple id/date, `company_id`), plus de `open_batch_for_invoice`, `payment_batches.rs` non touché ; L3 `ORDER BY pb.id LIMIT 1` ; L4 `payError` vidé au rechargement qui porte le lot, assertion à l'AC 4 ; L5 phrase « Si la banque l'a exécuté, confirmez le lot. » en quatre langues et au manuel ; L6 test HTTP du 409 de `/pay` à écrire, `api-external.md` ligne 862. Statut `ready-for-dev`.
