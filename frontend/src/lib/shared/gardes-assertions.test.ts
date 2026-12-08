@@ -48,6 +48,18 @@ function fichiers(dir: string, garde: (chemin: string) => boolean): string[] {
 	return out.sort();
 }
 
+/**
+ * Le texte sans ses lignes de commentaire : celles qui commencent, après des espaces, par un
+ * double oblique, un oblique-étoile ou une étoile. Pas `sansCommentaires` : un glob de route
+ * (une chaîne `'**` puis un oblique) y ouvre un « commentaire » de bloc qui avale des centaines de
+ * lignes. Un commentaire de fin de ligne qui citerait le motif rougirait la garde (refus bruyant).
+ */
+const sansLignesDeCommentaire = (texte: string) =>
+	texte
+		.split('\n')
+		.filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l))
+		.join('\n');
+
 const estTestSrc = (c: string) => /\.test\.[a-z.]+$/.test(c);
 const lire = (c: string) => readFileSync(c, 'utf-8');
 
@@ -106,17 +118,28 @@ describe('G2 : aucun nombre nu cherché dans un texte (#1781, #1792, #1793)', ()
 		expect(VITEST_MOTIF.test(`expect(a.${'text' + 'Content'}).toContain('1000')`)).toBe(false);
 	});
 
+	it('un glob de route ne cache pas le code qui suit : la sonde « glob puis nombre nu » est vue', () => {
+		const glob = `await page.route('**/api/v1/invoices/*/dunning-pause', async (route) => {`;
+		const nu = `await expect(x).${'toContain' + 'Text'}('1');`;
+		const source = ['// commentaire', glob, nu, '/** un commentaire plus loin */'].join('\n');
+		// L'ancien extracteur y voit un `/*` : le code qui suit disparaît (faux négatif).
+		expect(E2E_MOTIF.test(sansCommentaires(source))).toBe(false);
+		expect(E2E_MOTIF.test(sansLignesDeCommentaire(source))).toBe(true);
+		// Une ligne de commentaire citant le motif reste écartée.
+		expect(E2E_MOTIF.test(sansLignesDeCommentaire(`   // ${nu}\n * ${nu}\n/* ${nu} */`))).toBe(false);
+	});
+
 	it('aucun spec E2E ne cherche un nombre nu', () => {
 		const specs = fichiers(E2E, (c) => c.endsWith('.spec.ts'));
 		expect(specs.length).toBeGreaterThan(100);
-		const fautifs = specs.filter((c) => E2E_MOTIF.test(sansCommentaires(lire(c))));
+		const fautifs = specs.filter((c) => E2E_MOTIF.test(sansLignesDeCommentaire(lire(c))));
 		expect(fautifs).toEqual([]);
 	});
 
 	it('aucun test Vitest ne cherche un nombre nu dans un textContent', () => {
 		const tests = fichiers(SRC, (c) => c.endsWith('.test.ts'));
 		expect(tests.length).toBeGreaterThan(400);
-		const fautifs = tests.filter((c) => VITEST_MOTIF.test(sansCommentaires(lire(c))));
+		const fautifs = tests.filter((c) => VITEST_MOTIF.test(sansLignesDeCommentaire(lire(c))));
 		expect(fautifs).toEqual([]);
 	});
 });
