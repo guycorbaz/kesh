@@ -1958,7 +1958,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 	// refusée est nommée par son libellé et sa cause en clair, jamais par son code (M3).
 	it('Rejeter quand même, lot partiel ⇒ compteur 1 et la ligne refusée nommée, sans son code (#1094, M3)', async () => {
 		mockApi.rejectProposals.mockResolvedValue({
-			rejected: [1],
+			rejected: [{ bankTransactionId: 1, rejectedAt: '2026-05-15T00:00:00Z' }],
 			failed: [{ bankTransactionId: 2, errorCode: 'RECONCILIATION_ALREADY_RECONCILED', details: null }],
 		} satisfies RejectResponse);
 		const view = await monter([signalee(1, [0, 1, 0]), signalee(2, null, 'AUTRE SARL')]);
