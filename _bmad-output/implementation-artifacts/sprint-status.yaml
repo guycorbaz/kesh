@@ -1507,11 +1507,11 @@ development_status:
   77-10-import-bancaire: backlog
   77-11-reconciliation-lettrage: backlog
   77-12-rapports-comptables: backlog
-  77-13-analytique-exports: backlog
-  77-14-isolation-tracabilite: backlog
+  77-13-analytique-exports: done  # 2026-12-08 : développement terminé, 51 + 29 règles, gardes ciblées vertes ; revue P1 (Sonnet) à lancer ; 2 questions à Guy (Q1, Q2)
+  77-14-isolation-tracabilite: done  # 2026-12-08 : revue terminée (P1 Sonnet 0/0/0/5, P2 Opus 0/0/1/0, P3 ciblée Sonnet 0/0/0/0), gate complet vert sur 4f7f2bc88
   77-15-agent-ia-faq: backlog
   77-16-admin-a-propos-presentation: backlog
-  77-17-admin-prerequis-installation: backlog
+  77-17-admin-prerequis-installation: done  # 2026-12-08 validation P4 (Sonnet) 0/0/0/5 terminée, développement commencé (Opus 5.5) ; 2026-12-08 fiche mise à jour selon deux décisions de Guy : Traefik retiré du manuel d'administration (seize sections, cinq étiquettes), administrateur obligatoire du compose publié reporté (le chapitre décrit le comportement actuel et le geste qui protège) ; prérequis système et installation (A3, A4) ; #1910 traitée, #1908 pour moitié (reste à la 77-21), #1907 laissée ; relevé de 62 règles avec preuves ; questions restantes Q1, Q3, Q5 (aucune ne bloque) ; branche story/77-17-admin-installation
   77-18-admin-configuration: backlog
   77-19-admin-premier-demarrage: backlog
   77-20-admin-sauvegarde-restauration: backlog
