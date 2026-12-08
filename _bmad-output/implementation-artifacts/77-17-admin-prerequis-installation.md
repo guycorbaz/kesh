@@ -894,3 +894,8 @@ zéro. Le retrait de « ou macOS » dans `a-propos-de-ce-manuel.tex` est postér
   pages 18, 24 et 25 regardées, PDF aplati relu ; `langage-clair.py` mesure, glossaire et structure sans erreur sur les deux chapitres ;
   gardes `textes_coherents` (44) et `configuration_transmise` (35) vertes. Non exercé : E2E, gate complet (aucun code).
   Passe suivante, ciblée (Opus) : `77-17-review-prompt-p2-ciblee.md`.
+- 2026-12-08 : revue P2 ciblée (Opus, `be712ef07`) 0/0/2/3, remédiée par l'orchestrateur. M1 : les deux pages du site font générer le mot de passe de
+  l'administrateur par `openssl rand -base64 24` (un `$` saisi librement serait tronqué par Compose, `.env.example:31-34`). M2 :
+  `premier-demarrage.tex`, compte créé à `http://localhost:8080`, proxy ouvert ensuite seulement. L1 : `chmod 600 .env` au README. L2 : noter le mot
+  de passe avant de l'effacer (README, site, manuel). L3 : phrase de S15 remise devant son bloc ; R089 porte l'attente après le démarrage. Passe
+  ciblée P3 (Sonnet) à suivre.

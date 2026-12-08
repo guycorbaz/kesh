@@ -69,7 +69,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example
 <pre><code>openssl rand -hex 32</code></pre>
 						<p>Sans secret, rien ne démarre : rien ne tourne avec une valeur par défaut. Le fichier porte ces mots de passe : réservez-en la lecture à son propriétaire. Choisissez les mots de passe MariaDB avant le premier démarrage : MariaDB ne les lit qu'à la création de la base, et en changer ensuite demande une procédure (sinon, erreur 1045) décrite au manuel d'administration.</p>
 <pre><code>chmod 600 .env</code></pre>
-						<p>Choisissez aussi le mot de passe de l'administrateur : décommentez la ligne <code>KESH_ADMIN_PASSWORD</code> et remplacez sa valeur par un mot de passe d'au moins 12 caractères. Kesh crée alors ce compte avant d'ouvrir son port : personne ne peut le prendre à votre place.</p>
+						<p>Posez aussi le mot de passe de l'administrateur : décommentez la ligne <code>KESH_ADMIN_PASSWORD</code> et remplacez sa valeur par un mot de passe généré par <code>openssl rand -base64 24</code>. Notez-le dans votre gestionnaire de mots de passe. Kesh crée alors ce compte avant d'ouvrir son port : personne ne peut le prendre à votre place.</p>
 						<p>Si vous ouvrez Kesh depuis un autre ordinateur d'un réseau local strictement de confiance, sans HTTPS, faites aussi le choix de l'encadré ci-dessous maintenant : modifiez la ligne <code>KESH_COOKIE_SECURE</code> de <code>.env</code> avant le premier démarrage.</p>
 					</li>
 					<li>

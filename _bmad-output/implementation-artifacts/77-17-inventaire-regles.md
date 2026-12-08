@@ -97,7 +97,7 @@ Les épreuves sont numérotées au Dev Agent Record de la fiche.
 | R086 | possédée | S8 | Lancez les commandes docker compose depuis ce dossier. | fonctionnement de Compose ; `sec:maj-0-13` |
 | R087 | possédée | S10 | Depuis un clone du dépôt, l'option \texttt{--build} construit l'image et lui donne le nom écrit dans le fichier. Les démarrages suivants emploient cette image. docker compose pull kesh-api reprend l'image publiée. | `docker-compose.yml:41-45` (lu, non éprouvé) |
 | R088 | possédée | S11 | Retirez le mot de passe de .env après la première connexion. Sinon, si vous le changez dans Kesh, le démarrage suivant remet celui de .env et révoque les sessions. | `bootstrap.rs`, cas 5 ; épreuve 6 |
-| R089 | possédée | S11 | Si Kesh ne démarre pas, docker compose logs kesh-api affiche le motif. | épreuves 5 et 6 (motif au journal) |
+| R089 | possédée | S11 | Juste après le démarrage, /health peut être refusé : attendre et relancer. Si le refus dure, docker compose logs kesh-api affiche le motif. | épreuves 5 et 6 (motif au journal) |
 | R090 | possédée | S11 | changeme, ou un texte resté entre chevrons ; cette valeur est publiée, donc connue ; remplacez-la par un mot de passe généré | `config.rs`, `InsecureAdminPassword` ; épreuve 6 |
 | R091 | possédée | S12 | De même, l'écran /setup crée bien le compte, puis la connexion échoue. Ne recommencez pas la création : servez Kesh en HTTPS, puis connectez-vous. | épreuve 5 (200, puis 410 au second essai) |
 | R092 | possédée | S12 | Depuis la machine elle-même, http://localhost fait exception, selon le navigateur. Si la connexion y échoue, servez Kesh en HTTPS. | épreuve 5 (un seul navigateur, Chrome) |
