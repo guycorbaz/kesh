@@ -1,6 +1,6 @@
 # Story 96-4-comptes-bancaires-relecture-perimee : les bascules de la liste des comptes sont inactives pendant un enregistrement, pour que la relecture d'un conflit de version ne soit plus supplantée
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-07 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur), réécrite le même jour sur le remède D après la validation P1 (Opus 5.5). Workflow `bmad-create-story`, sans développement. Worktree `/home/gcorbaz/devel/kesh-e96`, branche `epic/96-corrections-p2` (la story se développera sur `story/96-4-comptes-bancaires-relecture-perimee`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1856 (P2, `bug`, milestone v0.26.0 ; priorité gardée par l'orchestrateur)**. Ex-89-5. Modèle de forme : `96-1-lot-reglement-arrondi.md`. Le remède est un **choix technique de l'orchestrateur**, non une décision de Guy.*
 
@@ -103,6 +103,7 @@ Aucune.
 - 2026-12-07 — Développement (Opus 5.5, agent de développement) : tests rouges puis correctif, mutations, manuel, gates du frontend ; statut `review`. Écarts à la fiche : voir Dev Agent Record.
 - 2026-12-07 — Revue de code P1 (Opus 5.5, 0 CRITICAL / 0 HIGH / 0 MEDIUM / 6 LOW), corrigée en un lot par l'agent de développement : L1 (clics natifs assertés), L2 (commentaires `reloadSeq` et `toggleAndReload`), L3 (décomptes recomptés : 20 tests avant, 13 ajoutés, 12 neufs réellement rouges, 32 après retrait du doublon), L4 (doublon AC 3 retiré, M9 asserte `version: 2`), L5 (capture reprise), L6 (paragraphe à part au manuel, six gestes). Mutations rejouées. Passe ciblée à lancer.
 - 2026-12-07 — Revue de code P2, passe ciblée (Haiku, 0/0/0/2), boucle terminée. L1 corrigé (texte seul) : le commentaire du test et l'écart (1) disent que l'assertion « aucune lecture » ne prouve rien de plus que `disabled`. L2 (`capture/debug.png`, fichier de travail hors du dépôt, non cité) : sans suite. Modèles : Opus, puis Haiku en passe ciblée. Gate complet à passer.
+- 2026-12-08 — **Gate complet vert, statut `done`.** Run idefix `20261207-151507` sur `89a6eef03` : gate-ci 7478 passés, 0 échoué ; frontend 7034 passés ; E2E 650 passés, 22 ignorés, 7 échoués, les sept de la KF-029 (#97) et aucun autre.
 
 ## Dev Agent Record
 
