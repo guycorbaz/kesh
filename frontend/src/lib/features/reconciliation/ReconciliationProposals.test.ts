@@ -1941,6 +1941,40 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
 	});
 
+	// #1094 — un double clic sur *Rejeter quand même* ne rejette qu'une fois : `confirmGesture` consomme
+	// le geste (`pendingGesture = null`) avant de lancer le lot ; le second clic le trouve vide.
+	it('Rejeter quand même cliqué deux fois de suite ⇒ un seul rejet part (#1094, M2)', async () => {
+		const view = await monter([signalee(1, [0, 1, 0]), signalee(2, null)]);
+		await cocherEtRejeter(view, [0, 1]);
+		const continuer = await view.findByTestId('already-booked-confirm-continue');
+		// Les deux clics partent avant tout tour de boucle : le second arrive sur le même nœud.
+		await Promise.all([fireEvent.click(continuer), fireEvent.click(continuer)]);
+		await vi.waitFor(() => expect(mockApi.rejectProposals).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(view.queryByTestId('already-booked-confirm')).toBeNull());
+		expect(mockApi.rejectProposals).toHaveBeenCalledTimes(1);
+	});
+
+	// #1094 — un lot qui n'aboutit qu'en partie, après confirmation : le compteur dit 1, la ligne
+	// refusée est nommée par son libellé et sa cause en clair, jamais par son code (M3).
+	it('Rejeter quand même, lot partiel ⇒ compteur 1 et la ligne refusée nommée, sans son code (#1094, M3)', async () => {
+		mockApi.rejectProposals.mockResolvedValue({
+			rejected: [1],
+			failed: [{ bankTransactionId: 2, errorCode: 'RECONCILIATION_ALREADY_RECONCILED', details: null }],
+		} satisfies RejectResponse);
+		const view = await monter([signalee(1, [0, 1, 0]), signalee(2, null, 'AUTRE SARL')]);
+		await cocherEtRejeter(view, [0, 1]);
+		await fireEvent.click(await view.findByTestId('already-booked-confirm-continue'));
+		const item = await view.findByTestId('reconciliation-failed-item');
+		expect(item.getAttribute('data-tx-id')).toBe('2');
+		expect(item.textContent).toContain('AUTRE SARL');
+		expect(item.textContent).toContain('Cette transaction est déjà réconciliée.');
+		expect(item.textContent).not.toContain('RECONCILIATION_ALREADY_RECONCILED');
+		expect(view.getAllByTestId('reconciliation-failed-item')).toHaveLength(1);
+		expect(view.getByTestId('reconciliation-success').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'1 opération(s) réussie(s).',
+		);
+	});
+
 	it.each([
 		['Échap', 'escape'],
 		['le X', 'x'],
