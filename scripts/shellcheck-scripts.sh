@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck-scripts.sh — lance `shellcheck` sur les scripts de Kesh (#1500) : `scripts/*.sh`,
+# Script shellcheck-scripts.sh — lance `shellcheck` sur les scripts de Kesh (#1500) : `scripts/*.sh`,
 # `scripts/tests/*.sh`, `scripts/hooks/pre-commit` et `scripts/synology/*.sh`. Lancé par le job
 # `backend` de la CI ; lançable seul. `scripts/test-fast.sh` ne l'appelle pas.
 #

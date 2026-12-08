@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck-sonde.test.sh — la garde `shellcheck` voit : un script jetable qui porte `$@` sans
+# Test shellcheck-sonde.test.sh — la garde `shellcheck` voit : un script jetable qui porte `$@` sans
 # guillemets (SC2068, niveau « error ») est refusé aux seuils `error` et `warning`, un script
 # propre passe (#1500). SC2086 ne convient pas : shellcheck l'émet au niveau « info », que les
 # deux seuils ignorent. Lancé par le job `backend` de la CI, avant l'analyse des scripts.
