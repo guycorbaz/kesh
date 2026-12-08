@@ -36,6 +36,13 @@
 % No table of contents for the brochure (short, visual format)
 
 % No standard header/footer for the brochure (magazine look)
+
+% Adresse affichée exactement, sans l'espace que la typographie française met avant « : »
+\newcommand{\keshaddr}[1]{\foreignlanguage{english}{\nolinkurl{#1}}}
+\newcommand{\keshaddrlink}[1]{\href{#1}{\keshaddr{#1}}}
+% Date longue insécable, tirée de \keshReleaseDate (AAAA-MM-JJ) sans toucher à la macro
+\def\keshdatelongue{\expandafter\keshdatesplit\keshReleaseDate\relax}
+\def\keshdatesplit#1-#2-#3\relax{\mbox{\number#3\ \ifcase\number#2\or January\or February\or March\or April\or May\or June\or July\or August\or September\or October\or November\or December\fi\ #1}}
 \pagestyle{empty}
 
 \begin{document}
@@ -85,21 +92,18 @@
 
         \begin{tcolorbox}[%
             enhanced, colback=white!10!keshPrimary, colframe=white,
-            width=12cm, boxsep=10pt, boxrule=1pt, arc=4pt%
+            width=13cm, boxsep=10pt, boxrule=1pt, arc=4pt, coltext=white%
         ]
             \begin{center}
-                {\sffamily\normalsize \textbf{Invoices with the Swiss QR code} \quad\textbar\quad
-                \textbf{Bank statements}\par
+                {\sffamily\normalsize \mbox{\textbf{Invoices with the Swiss QR code}}\quad\textbar\quad\mbox{\textbf{Bank statements}}\par
                 \vspace{4pt}
-                \textbf{Easy backups} \quad\textbar\quad
-                \textbf{Four languages} \quad\textbar\quad
-                \textbf{Free software}}
+                \mbox{\textbf{Easy backups}}\quad\textbar\quad\mbox{\textbf{Four languages}}\quad\textbar\quad\mbox{\textbf{Free software}}}
             \end{center}
         \end{tcolorbox}
 
         \vspace{0.5cm}
 
-        {\sffamily\small\color{white}\keshWebsite}
+        {\sffamily\small\color{white}\keshaddr{\keshWebsite}}
     \end{center}
 \end{titlepage}
 
@@ -146,7 +150,7 @@ Are you \textbf{self-employed}, running a \textbf{small Swiss business} or treas
 \begin{tcolorbox}[%
     enhanced,
     colback=keshSurfaceAlt, colframe=keshSuccess,
-    boxrule=0pt, leftrule=4pt, arc=4pt,
+    boxrule=0pt, leftrule=4pt, arc=4pt, top=5pt, toptitle=4pt, bottomtitle=2pt,
     colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshSuccess}{Invoices with the Swiss QR code}
 ]
 \sffamily
@@ -165,7 +169,7 @@ It checks the data before issuing the invoice, and calculates the payment refere
 \begin{tcolorbox}[%
     enhanced,
     colback=keshSurfaceAlt, colframe=keshInfo,
-    boxrule=0pt, leftrule=4pt, arc=4pt,
+    boxrule=0pt, leftrule=4pt, arc=4pt, top=5pt, toptitle=4pt, bottomtitle=2pt,
     colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshInfo}{Your bank statements}
 ]
 \sffamily
@@ -183,7 +187,7 @@ It proposes the invoice that matches each payment, and you confirm. For trickier
 \begin{tcolorbox}[%
     enhanced,
     colback=keshSurfaceAlt, colframe=keshPrimary,
-    boxrule=0pt, leftrule=4pt, arc=4pt,
+    boxrule=0pt, leftrule=4pt, arc=4pt, top=5pt, toptitle=4pt, bottomtitle=2pt,
     colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshPrimary}{Easy backups}
 ]
 \sffamily
@@ -197,7 +201,7 @@ These copies are on the same disk as Kesh: keep another one elsewhere. The serve
 \begin{tcolorbox}[%
     enhanced,
     colback=keshSurfaceAlt, colframe=keshWarning,
-    boxrule=0pt, leftrule=4pt, arc=4pt,
+    boxrule=0pt, leftrule=4pt, arc=4pt, top=5pt, toptitle=4pt, bottomtitle=2pt,
     colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshWarning}{Four languages}
 ]
 \sffamily
@@ -211,11 +215,11 @@ The German, Italian and English translations have not yet been reviewed by nativ
 \begin{tcolorbox}[%
     enhanced,
     colback=keshSurfaceAlt, colframe=keshError,
-    boxrule=0pt, leftrule=4pt, arc=4pt,
+    boxrule=0pt, leftrule=4pt, arc=4pt, top=5pt, toptitle=4pt, bottomtitle=2pt,
     colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshError}{Your data stays yours}
 ]
 \sffamily
-Kesh installs at your place, on your own server: your books do not pass through an online service. You take back all your data whenever you want, in files a spreadsheet can read, with a fingerprint that lets you check they have not been altered.
+Kesh installs at your place, on your own server: your books do not pass through an online service. You take back all your data whenever you want, in files a spreadsheet can read.
 
 Everyone has their own rights: administer, enter or view.
 \end{tcolorbox}
@@ -280,10 +284,6 @@ Do you run a small business? Kesh helps you with:
 
 \vspace{0.5cm}
 
-\keshcapture{\linewidth}{bilan}{The balance sheet for the fiscal year: assets, liabilities and equity (fictional data).}
-
-\vspace{0.3cm}
-
 \begin{tcolorbox}[%
     enhanced,
     colback=white, colframe=keshBorder,
@@ -298,6 +298,10 @@ Do you run a small business? Kesh helps you with:
 Are you the treasurer of a sports, cultural, union or charitable association? Kesh offers a chart of accounts suited to associations.
 
 \end{tcolorbox}
+
+\keshcapture{\linewidth}{bilan}{The balance sheet for the fiscal year: assets, liabilities and equity (fictional data).}
+
+
 
 %%─────────────────────────────────────────────────────────────────────────────
 %% Limits
@@ -418,7 +422,7 @@ Kesh is designed as a \emph{common good} for small Swiss organisations. Our conv
 
         \vspace{0.3cm}
 
-        Follow the ``Install Kesh'' page of the website, \url{https://guycorbaz.github.io/kesh/en/install.html}: it explains how to install Kesh on a machine of your local network, from the latest published version. For a server reachable from the Internet, follow the administration manual.
+        Follow the ``Install Kesh'' page of the website, \keshaddr{https://guycorbaz.github.io/kesh/en/install.html}: it explains how to install Kesh on a machine of your local network, from the latest published version. For a server reachable from the Internet, follow the administration manual.
     \end{minipage}
 \end{tabularx}
 
@@ -466,7 +470,7 @@ Kesh is designed as a \emph{common good} for small Swiss organisations. Our conv
 
         \vspace{0.3cm}
 
-        Ask your questions and share your feedback on \href{\keshWebsite/discussions}{GitHub Discussions}. The complete source code can be read at \href{\keshWebsite}{\keshWebsite}. Every contribution is welcome: reporting a defect, an idea for a feature, a translation, an improvement to the documentation or the code.
+        Ask your questions and share your feedback on \href{\keshWebsite/discussions}{GitHub Discussions}. The complete source code can be read at \keshaddrlink{\keshWebsite}. Every contribution is welcome: reporting a defect, an idea for a feature, a translation, an improvement to the documentation or the code.
     \end{minipage}
 \end{tabularx}
 
@@ -490,11 +494,11 @@ Free accounting software for small Swiss organisations \quad\textbar\quad \href{
 
 \vspace{0.2cm}
 
-\keshWebsite
+\keshaddr{\keshWebsite}
 
 \vspace{0.3cm}
 
-{\footnotesize\emph{This brochure describes Kesh as of its publication date: \keshReleaseDate. For the latest version, see the official repository.}}
+{\footnotesize\emph{This brochure describes Kesh as of its publication date: \keshdatelongue. For the latest version, see the official repository.}}
 
 \vspace{0.2cm}
 

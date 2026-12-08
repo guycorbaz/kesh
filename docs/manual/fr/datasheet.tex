@@ -2,10 +2,11 @@
 %% Version canonique française (jumelle : ../en/datasheet.tex)
 %% Chaque affirmation a sa source dans le dépôt ; la version et la date viennent des macros.
 
-\documentclass[a4paper,10pt,oneside]{article}
+\documentclass[a4paper,11pt,oneside]{article}
 
 \usepackage{polyglossia}
 \setdefaultlanguage{french}
+\setotherlanguage{english}
 \usepackage{../shared/kesh-style}
 
 \geometry{
@@ -19,15 +20,17 @@
     footskip=0.6cm
 }
 
+% Adresse affichée exactement, sans l'espace de la typographie française avant « : »
+\newcommand{\keshaddrlink}[1]{\href{#1}{\foreignlanguage{english}{\nolinkurl{#1}}}}
 \pagestyle{empty}
 \singlespacing
 \setlength{\parskip}{0pt}
 \setlength{\tabcolsep}{4pt}
-\renewcommand{\arraystretch}{1.4}
+\renewcommand{\arraystretch}{1.55}
 \setlist[itemize]{itemsep=0.2em,leftmargin=1.1em}
 
 % Titres de section compacts
-\newcommand{\fsection}[1]{\Needspace{6\baselineskip}\vspace{0.9em}{\sffamily\large\bfseries\color{keshPrimary}#1}\par\vspace{-0.3em}{\color{keshBorder}\rule{\linewidth}{0.5pt}}\par\vspace{0.1em}}
+\newcommand{\fsection}[1]{\Needspace{6\baselineskip}\vspace{1.3em}{\sffamily\large\bfseries\color{keshPrimary}#1}\par\vspace{-0.3em}{\color{keshBorder}\rule{\linewidth}{0.5pt}}\par\vspace{0.1em}}
 \newcolumntype{L}{>{\bfseries\color{keshPrimary}\raggedright\arraybackslash}m{3.4cm}}
 \newcolumntype{W}{>{\raggedright\arraybackslash}m{\dimexpr\linewidth-3.4cm-4\tabcolsep\relax}}
 
@@ -93,6 +96,6 @@ Licence & EUPL 1.2 (European Union Public Licence) : usage, modification et redi
 \end{itemize}
 
 \vspace{0.6em}
-{\footnotesize\color{keshTextMuted}Code source et documentation : \href{\keshWebsite}{\keshWebsite}. Cette fiche décrit Kesh à la version et à la date indiquées en tête.}
+{\footnotesize\color{keshTextMuted}Code source et documentation : \keshaddrlink{\keshWebsite}. Cette fiche décrit Kesh à la version et à la date indiquées en tête.}
 
 \end{document}
