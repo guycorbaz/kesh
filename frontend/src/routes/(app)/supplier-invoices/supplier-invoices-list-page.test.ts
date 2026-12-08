@@ -447,3 +447,49 @@ describe('liste des factures fournisseurs — le numéro interne (33-1b, #926)',
 		await waitFor(() => expect(pageState.url.searchParams.get('q')).toBe('Dupont'));
 	});
 });
+
+// Story 98-1 (#1970) — l'état se lit à une pastille commune, le total passe par `Amount`.
+describe('liste des factures fournisseurs — pastille d’état et montants (98-1, #1970)', () => {
+	function liste(items: SupplierInvoiceListItemResponse[]): void {
+		listMock.mockImplementation(async () => ({ items, total: items.length, offset: 0, limit: 50 }));
+	}
+	const fond = (b: HTMLElement) => [...b.classList].find((c) => c.startsWith('bg-'));
+
+	it('brouillon gris, validée bleue, payée verte, annulée rouge (AC1 à AC3)', async () => {
+		liste([
+			item({ id: 1, status: 'draft' }),
+			item({ id: 2, status: 'open' }),
+			item({ id: 3, status: 'paid' }),
+			item({ id: 4, status: 'cancelled' }),
+		]);
+		const { findAllByTestId } = render(Page);
+		const badges = await findAllByTestId('supplier-invoice-status-badge');
+		expect(badges.map((b) => b.textContent)).toEqual(['Brouillon', 'Validée', 'Payée', 'Annulée']);
+		expect(badges.map((b) => b.dataset.status)).toEqual(['draft', 'open', 'paid', 'cancelled']);
+		expect(badges.map(fond)).toEqual([
+			'bg-badge-neutral',
+			'bg-badge-info',
+			'bg-badge-success',
+			'bg-badge-danger',
+		]);
+	});
+
+	it('un état inconnu s’affiche en gris, avec son texte (AC6)', async () => {
+		liste([item({ status: 'archived' as never })]);
+		const { findByTestId } = render(Page);
+		const badge = await findByTestId('supplier-invoice-status-badge');
+		expect(badge.textContent).toBe('archived');
+		expect(fond(badge)).toBe('bg-badge-neutral');
+	});
+
+	it('le total : chiffres de même largeur, texte inchangé, quatre décimales gardées (AC5)', async () => {
+		liste([item({ id: 1, totalAmount: '1081.00' }), item({ id: 2, totalAmount: '100.0040' })]);
+		const { findAllByTestId } = render(Page);
+		const totaux = await findAllByTestId('supplier-invoice-row-total');
+		expect(totaux.map((t) => t.querySelector('.tabular-nums')?.textContent)).toEqual([
+			'1’081.00',
+			'100.0040',
+		]);
+		expect(totaux.every((t) => t.classList.contains('text-right'))).toBe(true);
+	});
+});
