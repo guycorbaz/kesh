@@ -1586,6 +1586,7 @@ development_status:
   96-2-versement-prestataire-ecrit-deux-fois: drafted  # 2026-12-08 validation en attente de l'entrée de l'Epic 82 dans main (provider_accept.rs, stripe.rs et page de revue communs) ; 2026-12-08 fiche réécrite après la décision de Guy (signaux gradués, « ok pour la version de Beat ») : seul le bleu dans la revue des prestataires ; jaune, orange, rouge en Suites proposées (4 issues à ouvrir) ; prompt P3 supprimé ; boucle de validation neuve ; Q1 et Q2 ; #1850 (P2) ; ex-89-3
   96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
   96-4-comptes-bancaires-relecture-perimee: done  # 2026-12-08 gate idefix vert (20261207-151507, KF-029 seuls) ; 2026-12-07 validation P2 close (0/0/0/5), développement ; fiche réécrite sur le remède D (bascules inactives pendant l'enregistrement) après validation P1 (0/0/2/7) ; aucune question à Guy ; #1856 (P2) ; ex-89-5
+  96-8-cout-investi: drafted  # 2026-12-08 fiche rédigée (Opus 5.5), validation P1 à lancer (Opus) ; décision de Guy du 2026-12-08 : le coût investi ne compte que les charges et les immobilisations ; voie : comptes d'actif numérotés de 14 à 18, sans migration ; Q1 à Guy ; R045 en commun avec la 77-13 ; recoupe la 92-4 ; #1981 (P2)
   96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
   epic-96-retrospective: optional
 
