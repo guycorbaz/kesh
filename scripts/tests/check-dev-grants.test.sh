@@ -510,7 +510,7 @@ if [ "$N_INVOC" = 1 ] && [ -n "$L_NEXTEST" ] && [ -n "$L_LINT" ]; then
     L_INVOC=${INVOC%%:*}
     if [ "$L_INVOC" -gt "$L_NEXTEST" ] && [ "$L_INVOC" -lt "$L_LINT" ]; then
         ok "ligne $L_INVOC entre cargo-nextest ($L_NEXTEST) et le bloc lint ($L_LINT)"
-    else fail "ligne $L_INVOC hors de ]$L_NEXTEST ; $L_LINT["; fi
+    else fail "ligne $L_INVOC hors de ]$L_NEXTEST ; ${L_LINT}["; fi
     # Nue ET au premier niveau (colonne 0) : dans `test-fast.sh`, tout code
     # conditionnel est indenté. Angle mort assumé : un `if false; then` lui-même
     # non indenté juste au-dessus passerait — le `set -e` du script et la revue

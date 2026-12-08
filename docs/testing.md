@@ -15,7 +15,7 @@ La Story 6.4 a unifié deux patterns disparates (bypass SQL ad-hoc en Rust, abse
 
 ## Base de dev jetable — MariaDB en RAM
 
-Depuis la Story 22-5 (issue #251), `docker-compose.dev.yml` monte `/var/lib/mysql` en **tmpfs de 8 Go** (4 Go jusqu'au 2026-10-09 : `ibdata1`, qui porte l'historique d'annulation d'InnoDB, grossit d'un gate à l'autre et ne rétrécit qu'au restart — cf. le commentaire du compose) et relâche la durabilité (`--innodb_flush_log_at_trx_commit=0 --sync_binlog=0 --innodb-doublewrite=0`). Les bases éphémères de `#[sqlx::test]` ne touchent donc plus le disque.
+Depuis la Story 22-5 (issue #251), `docker-compose.dev.yml` monte `/var/lib/mysql` en **tmpfs de 8 Go** (4 Go jusqu'au 2026-10-09 : `ibdata1`, qui porte l'historique d'annulation d'InnoDB, grossit d'un gate à l'autre et ne rétrécit qu'au restart — cf. le commentaire du compose ; le compose sort désormais cet historique d'`ibdata1` par `--innodb-undo-tablespaces=4`, `--innodb-undo-log-truncate=ON` et `--innodb-max-undo-log-size=256M` (#1457), **mais l'effet ne vaut qu'après recréation du conteneur, depuis le dépôt principal, et son gain n'est pas mesuré**) et relâche la durabilité (`--innodb_flush_log_at_trx_commit=0 --sync_binlog=0 --innodb-doublewrite=0`). Les bases éphémères de `#[sqlx::test]` ne touchent donc plus le disque.
 
 ⚠️ **Rien ne survit au redémarrage du conteneur** — ni la base `kesh`, ni `kesh_e2e`, ni les tables système. C'est délibéré, et cela a trois conséquences qu'il vaut mieux connaître avant de les découvrir :
 
@@ -690,9 +690,15 @@ reproductible de façon déterministe.
 `mariadb:10.11` qu'ils emploient — et citer sa sortie au Dev Agent Record. Elle n'est pas dans le gate : elle
 exige Docker et des conteneurs, et elle ne dépend que de ces fichiers.
 
+## Analyse statique des scripts shell — `shellcheck`
+
+La CI lance `shellcheck` au seuil `--severity=error` (`scripts/shellcheck-scripts.sh`, `KESH_SHELLCHECK_SEVERITE=warning` pour le seuil au-dessus) sur `scripts/*.sh`, `scripts/tests/*.sh`, `scripts/hooks/pre-commit` et `scripts/synology/*.sh` (étape du job `backend`, #1500 ; `scripts/tests/shellcheck-sonde.test.sh` vérifie d'abord qu'un `$@` sans guillemets est refusé aux deux seuils). À installer au poste pour la rejouer : `sudo apt install shellcheck`. `scripts/test-fast.sh` ne l'appelle pas. La version n'est pas figée : l'image du runner la choisit, un nouveau constat peut donc apparaître sans changement du dépôt.
+
 ## La recette de montée et de retour — `scripts/recette-montee.sh`
 
 Story 33-10 (#925), complétée par la Story 49-1d (#1242). Elle joue, depuis l'image publiée précédente et sur des données synthétiques, ce qu'une release à migration doit éprouver : base peuplée de factures « comme les vraies », montée par le binaire neuf, refus de l'image précédente sur la base migrée, retour par le dump, et, avec `--import`, le `.keshbackup` dans le binaire neuf ; puis la comparaison des PDF rendus de nouveau. Six phases, chacune son code de sortie (11 à 16).
+
+**Limite connue** : le journal de l'image avant la montée (`image-avant.log`) est écrit, jamais relu par la recette ; il ne se lit que si l'on ouvre le dossier de la recette.
 
 ```sh
 flock /tmp/station-heavy.lock flock "$GATE_LOGS/.gate.lock" scripts/mem-guard.sh scripts/recette-montee.sh \
