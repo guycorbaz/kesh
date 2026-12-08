@@ -10,15 +10,15 @@ Règle « une issue de comportement par story » (§ *Cadence*). Deux stories po
 
 | Story | Issue(s) | Priorité | Modules (production) | Fiche |
 |---|---|---|---|---|
-| 95-1-accueil-ecart-releve-manuel | #1875 | P2 | `kesh-core` (`bank_imports/manual.rs`), `kesh-api` (`routes/bank_statements_manual.rs`), `kesh-i18n`, `features/bank-import`, `features/fiscal-years` (textes de K3), manuel, guide de l'API ; `features/homepage` testé seulement | `95-1-accueil-ecart-releve-manuel.md`, `drafted` ; D1 et D2 tranchées (voie A : soldes facultatifs), validation P1 remédiée, passe ciblée à lancer |
-| 95-2-validation-facture-immuable | #1877 | P2 | `kesh-i18n` (`invoice-validate-confirm-body`, `invoice-validate-success-body`), page `invoices/[id]` (repli), manuel | `95-2-validation-facture-immuable.md`, `drafted` ; D2 tranchée le 2026-12-08, validation à lancer |
+| 95-1-accueil-ecart-releve-manuel | #1875 | P2 | `kesh-core` (`bank_imports/manual.rs`), `kesh-api` (`routes/bank_statements_manual.rs`), `kesh-i18n`, `features/bank-import`, `features/fiscal-years` (textes de K3), manuel, guide de l'API ; `features/homepage` testé seulement | `95-1-accueil-ecart-releve-manuel.md` ; D1 et D2 tranchées (voie A : soldes facultatifs) |
+| 95-2-validation-facture-immuable | #1877 | P2 | `kesh-i18n` (`invoice-validate-confirm-body`, `invoice-validate-success-body`), page `invoices/[id]` (repli), manuel | `95-2-validation-facture-immuable.md` ; D2 tranchée le 2026-12-08 |
 | 95-4-solde-dette-epic | — | — | dette des stories de l'epic ; **se ferme en dernier**, bien que numérotée avant les deux suivantes | plafond à fixer par le Project Lead (Q1) |
-| 95-5-accueil-graphiques-et-exercice | #1950 (P3), #1951 (P3) | P3 | `kesh-report` (`homepage_summary`), `kesh-api` (`routes/reports.rs`, `services/rapports.rs`), `kesh-i18n`, `features/homepage` + page d'accueil, manuel, guide de l'API | `95-5-accueil-graphiques-et-exercice.md`, `drafted` |
-| 95-6-graphique-mensuel-total-et-survol | #1273 (P4), #1155 (P4) | P4 | `features/homepage` (`MonthlyBarsCard`, `homepage-charts.ts`), `kesh-i18n`, manuel | `95-6-graphique-mensuel-total-et-survol.md`, `drafted`, **après la 95-5** |
+| 95-5-accueil-graphiques-et-exercice | #1950 (P3), #1951 (P3) | P3 | `kesh-report` (`homepage_summary`), `kesh-api` (`routes/reports.rs`, `services/rapports.rs`), `kesh-i18n`, `features/homepage` + page d'accueil, manuel, guide de l'API | `95-5-accueil-graphiques-et-exercice.md` |
+| 95-6-graphique-mensuel-total-et-survol | #1273 (P4), #1155 (P4) | P4 | `features/homepage` (`MonthlyBarsCard`, `homepage-charts.ts`), `kesh-i18n`, manuel | `95-6-graphique-mensuel-total-et-survol.md`, **après la 95-5** |
 
 La 95-3 (`article-taux-tva-inactif`, #1854) n'est plus de cet epic : elle est devenue la 89-7, story dédiée P1 (décision de Guy du 2026-12-05).
 
-Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation des versions*), l'epic se termine dans la semaine. **Ordre** : la 95-5 d'abord (elle pose l'exercice affiché et l'ordre de la page), puis la 95-6 (qui lit l'exercice affiché) ; la 95-1 est indépendante (D1 et D2 tranchées ; validation P1 remédiée, passe ciblée à lancer) ; la 95-2 a sa décision (D2, 2026-12-08) et attend sa validation : le travail passe aux 95-5 et 95-6 pendant l'attente (§ *Communication*), sans trancher à la place de Guy.
+Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation des versions*), l'epic se termine dans la semaine. **Ordre** : la 95-5 d'abord (elle pose l'exercice affiché et l'ordre de la page), puis la 95-6 (qui lit l'exercice affiché) ; la 95-1 et la 95-2 sont indépendantes. L'état de chaque story se lit dans `sprint-status.yaml`.
 
 ## Lancement (synchro)
 
