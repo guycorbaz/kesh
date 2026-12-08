@@ -11,14 +11,14 @@ Règle « une issue de comportement par story » (§ *Cadence*). Deux stories po
 | Story | Issue(s) | Priorité | Modules (production) | Fiche |
 |---|---|---|---|---|
 | 95-1-accueil-ecart-releve-manuel | #1875 | P2 | `features/homepage` (`statementGap`, `BankAccountsCard`), au besoin `kesh-api`/`kesh-db` (données du relevé), `kesh-i18n`, manuel | `95-1-accueil-ecart-releve-manuel.md`, `drafted` ; D1 tranchée, mise en œuvre à choisir (Q1 de la fiche) |
-| 95-2-validation-facture-immuable | #1877 | P2 | `kesh-i18n` (`invoice-validate-confirm-body`, `invoice-validate-success-body`), page `invoices/[id]` (repli), manuel | `95-2-validation-facture-immuable.md`, `drafted` ; D2 tranchée, phrase inexacte au code (Q1 de la fiche) |
+| 95-2-validation-facture-immuable | #1877 | P2 | `kesh-i18n` (`invoice-validate-confirm-body`, `invoice-validate-success-body`), page `invoices/[id]` (repli), manuel | `95-2-validation-facture-immuable.md`, `drafted` ; D2 tranchée le 2026-12-08, validation à lancer |
 | 95-4-solde-dette-epic | — | — | dette des stories de l'epic ; **se ferme en dernier**, bien que numérotée avant les deux suivantes | plafond à fixer par le Project Lead (Q1) |
 | 95-5-accueil-graphiques-et-exercice | #1950 (P3), #1951 (P3) | P3 | `kesh-report` (`homepage_summary`), `kesh-api` (`routes/reports.rs`, `services/rapports.rs`), `kesh-i18n`, `features/homepage` + page d'accueil, manuel, guide de l'API | `95-5-accueil-graphiques-et-exercice.md`, `drafted` |
 | 95-6-graphique-mensuel-total-et-survol | #1273 (P4), #1155 (P4) | P4 | `features/homepage` (`MonthlyBarsCard`, `homepage-charts.ts`), `kesh-i18n`, manuel | `95-6-graphique-mensuel-total-et-survol.md`, `drafted`, **après la 95-5** |
 
 La 95-3 (`article-taux-tva-inactif`, #1854) n'est plus de cet epic : elle est devenue la 89-7, story dédiée P1 (décision de Guy du 2026-12-05).
 
-Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation des versions*), l'epic se termine dans la semaine. **Ordre** : la 95-5 d'abord (elle pose l'exercice affiché et l'ordre de la page), puis la 95-6 (qui lit l'exercice affiché) ; les 95-1 et 95-2 sont indépendantes, mais attendent chacune la réponse de Guy à sa décision (D1, D2) : le travail passe aux 95-5 et 95-6 pendant l'attente (§ *Communication*), sans trancher à la place de Guy.
+Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation des versions*), l'epic se termine dans la semaine. **Ordre** : la 95-5 d'abord (elle pose l'exercice affiché et l'ordre de la page), puis la 95-6 (qui lit l'exercice affiché) ; la 95-1 est indépendante, mais attend la réponse de Guy à sa décision (D1) ; la 95-2 a sa décision (D2, 2026-12-08) et attend sa validation : le travail passe aux 95-5 et 95-6 pendant l'attente (§ *Communication*), sans trancher à la place de Guy.
 
 ## Lancement (synchro)
 
@@ -51,18 +51,22 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 ## Décisions de Guy du 2026-12-07 sur les stories sorties de l'Epic 90
 
 - **D1 (95-1, #1875)** : ne plus afficher d'écart quand le relevé a été saisi à la main sans ses soldes. **Constat de la fiche** : la saisie manuelle exige les deux soldes ; le relevé « sans soldes » de l'issue est un relevé saisi à 0 et 0, que Kesh ne distingue pas d'un vrai zéro. Trois voies à la fiche (A : soldes facultatifs, proposée ; B : 0/0 traité comme sans soldes ; C : rien), Q1 à Guy.
-- **D2 (95-2, #1877)** : le dialogue de validation dit « Une fois validée, la facture ne se modifie qu'après dévalidation, tant qu'aucun règlement ni rappel ne la retient. » **Constat de la fiche** : la dévalidation est aussi refusée pour un avoir, un envoi par e-mail, un rapprochement bancaire, une clôture, une contre-passation et un verrou de période : la phrase est inexacte, Q1 à Guy ; la fiche inventorie aussi les autres sites de la promesse « immuable ».
+- **D2 (95-2, #1877), décision de Guy du 2026-12-08** (elle remplace celle du 2026-12-07, dont la phrase, inexacte au code, ne nommait que le règlement et le rappel) : le dialogue de validation dit « Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). » Formule ouverte ; la fiche inventorie les autres sites de la promesse « immuable ».
 
 ## Choix de l'orchestrateur du 2026-12-07 (soumis à Guy, non décidés par lui)
 
 - **95-5** : l'exercice qui couvre le jour s'affiche clos ou non ; défaut en deux étapes (couvrant, sinon dernier terminé, sinon message) ; le cas « tous les exercices à venir » n'est pas codé (message vrai, liste active, une phrase au manuel) ; pas de ligne d'explication ; API en ajout seul, en un seul appel : paramètre `defaultFiscalYear=true`, règle de défaut au serveur (Zurich), liste d'exercices pour choisir seulement.
 - **95-6** : « colonne » = une barre (montant et mise en évidence de la barre) ; le toucher ne change pas ; focus clavier des liens du tableau gardé (angle mort si lourd) ; pas de pied de tableau « Total de l'exercice ».
 
+## Choix de l'orchestrateur du 2026-12-08 (fiche 95-2, non posés à Guy)
+
+- **95-2** : la clé inutilisée `invoice-validate-success-body` est retirée des quatre catalogues (sauf garde découverte au développement) ; le refus de modification « Cette facture est validée : elle ne se modifie plus. » n'est pas touché ; seule la première partie du dialogue change, « Elle recevra un numéro définitif et générera une écriture comptable. Continuer ? » reste.
+
 ## Questions au Project Lead
 
 - **Q1.** Plafond d'issues de la story de solde 95-4 (décision de Guy du 2026-11-14 : fixé au kickoff).
 - **Q2.** Faut-il adjoindre à l'epic des issues P3 ou P4 sans risque des modules touchés, ou les laisser toutes à l'epic de nettoyage ? Aucune n'est retenue.
-- **Q3.** Les choix de l'orchestrateur ci-dessus sont à confirmer par Guy avec les fiches ; aucune question propre ne reste ouverte dans les fiches.
+- **Q3.** Les choix de l'orchestrateur ci-dessus (2026-12-07 et 2026-12-08) sont à confirmer par Guy avec les fiches ; aucune question propre ne reste ouverte dans les fiches 95-2, 95-5 et 95-6.
 
 ## Change Log
 
@@ -70,3 +74,4 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 - 2026-12-07 — Fiches 95-1 et 95-2 rédigées (`drafted`) après les décisions D1 et D2 de Guy ; constats : D1 ne s'applique pas telle quelle, la phrase de D2 est inexacte ; modules : 95-1 quatre (selon A), 95-2 deux.
 - 2026-12-07 — Fiches 95-5 et 95-6 révisées sur les choix de l'orchestrateur (soumis à Guy) : API en ajout seul sans champ serveur, cas « tous à venir » non codé, ligne d'explication, double toucher et pied de tableau retirés ; modules inchangés (95-5 : quatre, 95-6 : deux).
 - 2026-12-07 — Validation P1 des fiches 95-5 (0/0/3/7) et 95-6 (0/0/2/6), Opus 5.5 : remédiées (voir leurs Change Log) ; 95-5 passe à la forme à un seul appel, 95-6 à une disposition à deux tiers et un tiers dès 1440 px et à la zone de survol en demi-mois.
+- 2026-12-08 — Réponse de Guy à la question de la 95-2 : D2 remplacée (« … si rien ne la retient (règlement, rappel, avoir, envoi, clôture…) ») ; fiche 95-2 révisée (`drafted`, validation P1 à lancer, prompt versionné) ; choix de l'orchestrateur sur la clé inutilisée, le refus de modification et le reste du dialogue ; module : 95-2 deux, inchangé.
