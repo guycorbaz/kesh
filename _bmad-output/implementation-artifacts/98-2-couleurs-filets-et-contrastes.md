@@ -1,6 +1,6 @@
 # Story 98.2 — Des couleurs définies, des filets gris et des textes d'état lisibles, partout
 
-Status: review
+Status: done
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issues : **#645**, **#996**, **#990**, **#1971**, **#1972** ; **#1866** se ferme comme doublon de #645. Aucune migration, aucun changement d'API, aucun libellé neuf, aucun chiffre changé.
 
@@ -349,3 +349,4 @@ Aucune. Q2 est tranchée ; l'allure se juge sur les captures, avant la 98-3.
 - 2026-12-08 — **Développement terminé** (Opus 5.5) : tests rouges commités, `app.css`, pastille de paiement, liens, infobulle, `/design-system`, manuel, charte, tri des pastilles, captures ; 16 mutations tuées sur 16. Contrôles, écarts et constats au Dev Agent Record. Gate complet et E2E complet restent à lancer (T10). Statut `review`, prompt de revue `98-2-review-prompt-p1.md` (Sonnet, passe complète).
 - 2026-12-08 — **Revue P1** (Sonnet, sur `5d0b797db`) : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2 (#1971, #1972). Décision de Guy du 2026-12-08 après les captures : l'ensemble lui convient, « Partiellement payée » reste bleue, le trait des totaux se fonce. Remédiation (Opus 5.5) : **L1** `border-text-muted` aux filets de totaux de `BalanceSheetView` (3), `IncomeStatementView` (2, trouvés au grep du symptôme), `TrialBalanceView`, `AgedReceivablesView`, `GeneralLedgerView` et `class:border-text-muted` de `GroupedReportRows` ; `VatReportView` en angle mort ; **L2** `flex-col` sur `Tooltip.Content` d'`AccountingTooltip`. Tests `filets-totaux.test.ts` et `AccountingTooltip.test.ts` vus rouges (7 échecs) avant, verts après. Passe suivante : P2 ciblée, Haiku (`98-2-review-prompt-p2-ciblee.md`).
 - 2026-12-08 — **Revue P2 ciblée** (Haiku, sur `d93d233a6` et la fusion `eb70a2364`) : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 1, corrigé : le filet de « Total des mouvements » (`GeneralLedgerView.svelte:626`) prend `border-text-muted` ; le test ne cherche plus `font-semibold`, qui lui cachait cette ligne (vu rouge sur elle, puis vert ; 510 tests de `features/reports`). Axes non exercés par la passe : capture du bilan, lue par l'orchestrateur (filets visibles) ; `VatReportView` reste l'angle mort déclaré.
+- 2026-12-09 — **Revue P3 ciblée** (Sonnet, sur `5f7f2af90`) : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 0, boucle terminée. **Gate complet et E2E complet** sur idefix, même tête : 7479 tests Rust verts, 7146 tests Vitest verts, E2E 657 passés, 22 ignorés, 7 échecs, ceux de la KF-029 seuls. Statut `done`.
