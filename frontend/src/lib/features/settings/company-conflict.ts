@@ -1,6 +1,6 @@
 /**
- * Story 34-6 (#953) — la règle du conflit de version des trois éditions de la société
- * (e-mail, téléphone et site, adresse), dans *Paramètres* → *Organisation*.
+ * Story 34-6 (#953) — la règle du conflit de version des éditions de la société (nom, numéro
+ * IDE, e-mail, téléphone et site, adresse), dans *Paramètres* → *Organisation*.
  *
  * Chaque édition envoie sa saisie avec la version de la société. Un `409
  * OPTIMISTIC_LOCK_CONFLICT` dit que la société a changé depuis : l'écran la relit. Avant
@@ -67,6 +67,28 @@ export function normalizeCountry(value: CompanyFieldValue): string {
 
 /** Les normalisations propres au bloc adresse : le pays seul diffère de la règle commune. */
 export const ADDRESS_NORMALIZERS = { country: normalizeCountry } as const;
+
+/**
+ * Le numéro IDE sous une forme **de comparaison** (Story 96-6, #1959) : rogné, en majuscules,
+ * suffixe `MWST`/`TVA`/`IVA` puis séparateurs (`[\s\-.]`) ôtés, et cette forme n'est rendue que si
+ * elle vaut `CHE` + neuf chiffres. Sinon la saisie rognée est rendue telle quelle.
+ *
+ * ⚠️ Ne sert qu'à comparer, jamais à envoyer : le serveur seul juge la forme et la clé de contrôle.
+ * Ôter les séparateurs sans condition ferait de « - » une chaîne vide, donc un « déjà enregistré »
+ * à tort quand l'IDE a été effacé ailleurs, et une saisie que la garde de navigation ne verrait pas.
+ */
+export function normalizeIde(value: CompanyFieldValue): string {
+	const trimmed = normalizeCompanyValue(value);
+	const compact = trimmed
+		.toUpperCase()
+		.replace(/\s+(MWST|TVA|IVA)$/, '')
+		.replace(/(MWST|TVA|IVA)$/, '')
+		.replace(/[\s\-.]/g, '');
+	return /^CHE[0-9]{9}$/.test(compact) ? compact : trimmed;
+}
+
+/** La normalisation du bloc IDE (Story 96-6). */
+export const IDE_NORMALIZERS = { ideNumber: normalizeIde } as const;
 
 /**
  * Juge un `409` d'une édition de la société, champ par champ. Fonction pure.

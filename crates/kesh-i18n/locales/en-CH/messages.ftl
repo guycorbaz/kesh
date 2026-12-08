@@ -2889,6 +2889,10 @@ settings-company-name-required = The company name is required.
 settings-company-name-too-long = The company name exceeds { $max } characters ({ $got }): the QR-bill allows no more.
 settings-company-name-conflict = Version conflict — data reloaded, please try again.
 settings-company-name-conflict-reload-failed = Version conflict and reload failed — reload the page.
+settings-company-ide-saved = Company UID number saved
+settings-company-ide-help = Optional. Printed on your documents. Empty = no number printed. A PDF already frozen does not change.
+settings-company-ide-conflict = Version conflict — data reloaded, please try again.
+settings-company-ide-conflict-reload-failed = Version conflict and reload failed — reload the page.
 
 # Story v0172-session (0.17.3, CR #891) — section « Session » des paramètres et page de connexion.
 settings-session-title = Session
