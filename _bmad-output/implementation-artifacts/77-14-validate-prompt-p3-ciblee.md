@@ -2,9 +2,9 @@
 
 Passe **ciblée**, **une seule lentille**, **contexte frais**, modèle **Haiku** (la P2 était Sonnet ; une première passe n'est jamais
 ciblée, celle-ci est la troisième). Elle porte **sur le seul commit de la remédiation de la P2** : `git diff HEAD~1 HEAD` dans le
-worktree `/home/gcorbaz/devel/kesh-77-14` (branche `story/77-14-isolation-tracabilite`), un seul fichier de fiche
+worktree `kesh-77-14` (branche `story/77-14-isolation-tracabilite`), un seul fichier de fiche
 (`_bmad-output/implementation-artifacts/77-14-isolation-tracabilite.md`) et `sprint-status.yaml`. Le rapport P2 est
-`/home/gcorbaz/devel/kesh-gate-logs/e77/77-14-validation-P2.md`.
+`kesh-gate-logs/e77/77-14-validation-P2.md`.
 
 ## Lentille unique : les phrases neuves du commit sont-elles vraies au code ?
 
@@ -28,10 +28,10 @@ Pour chaque ligne ajoutée du diff, relis au code la prémisse qu'elle affirme e
 
 ## Interdits
 
-Aucune écriture hors `/home/gcorbaz/devel/kesh-gate-logs/e77/` ; ni `cargo`, `npm`, `make`, `docker`, `scripts/prepare-release.sh` ou tout
+Aucune écriture hors `kesh-gate-logs/e77/` ; ni `cargo`, `npm`, `make`, `docker`, `scripts/prepare-release.sh` ou tout
 script qui écrit, ni sous-agent, ni écriture sur GitHub. Un CRITICAL ou HIGH affirmant une absence se vérifie par `grep -nF`.
 
 ## Rapport
 
-Écris `/home/gcorbaz/devel/kesh-gate-logs/e77/77-14-validation-P3.md` : findings par sévérité, avec fichier et ligne ; **axes exercés et
+Écris `kesh-gate-logs/e77/77-14-validation-P3.md` : findings par sévérité, avec fichier et ligne ; **axes exercés et
 non exercés** (obligatoire : un « 0 finding » sans cette liste ne compte pas) ; verdict : la boucle se clôt-elle ?
