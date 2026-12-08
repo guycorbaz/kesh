@@ -15,8 +15,8 @@ ECHECS=0
 fail() { echo "    ✗ $*"; ECHECS=$((ECHECS + 1)); }
 ok()   { echo "    ✓ $*"; }
 
-printf '%s\n' '#!/usr/bin/env bash' 'f() { g $@; }' 'f' > "$WORK/mauvais.sh"
-printf '%s\n' '#!/usr/bin/env bash' 'f() { g "$@"; }' 'f' > "$WORK/propre.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'echo $@' > "$WORK/mauvais.sh"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$@"' > "$WORK/propre.sh"
 
 for seuil in error warning; do
   if shellcheck --severity="$seuil" "$WORK/mauvais.sh" >/dev/null 2>&1; then fail "seuil $seuil : \$@ sans guillemets accepté"; else ok "seuil $seuil : \$@ sans guillemets refusé"; fi
