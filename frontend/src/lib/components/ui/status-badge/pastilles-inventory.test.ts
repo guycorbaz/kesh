@@ -85,6 +85,9 @@ describe('inventaire clos des pastilles faites à la main', () => {
 			const n = compterPastilles(readFileSync(f, 'utf8'));
 			if (n > 0) releve[chemin] = n;
 		}
-		expect(releve).toEqual(RESTE);
+		expect(
+			releve,
+			'Pastilles faites à la main : employer StatusBadge, ou mettre RESTE à jour (la table ne fait que raccourcir ; une entrée en plus se justifie en revue)'
+		).toEqual(RESTE);
 	});
 });
