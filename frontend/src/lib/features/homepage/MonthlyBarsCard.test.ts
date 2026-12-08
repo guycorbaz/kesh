@@ -91,7 +91,7 @@ describe('le total de l’exercice (#1273, AC1, AC2, AC4, AC8)', () => {
 		expect(svg.getAttribute('role')).toBe('img');
 		const ids = (svg.getAttribute('aria-labelledby') ?? '').split(' ');
 		expect(ids).toHaveLength(2);
-		expect(svg.querySelector(`[id="${ids[0]}"]`)?.tagName.toLowerCase()).toBe('title');
+		expect(svg.querySelector(`[id="${ids[0]}"]`)?.tagName.toLowerCase()).toBe('desc');
 		const desc = svg.querySelector(`[id="${ids[1]}"]`)!;
 		expect(desc.tagName.toLowerCase()).toBe('desc');
 		for (const part of ['2026 (Clôturé)', '2’250.00', '260.00']) expect(desc.textContent).toContain(part);
@@ -251,6 +251,8 @@ describe('le survol d’une barre (#1155, AC9, AC11, AC12)', () => {
 		}
 		expect(document.getElementById('homepage-bars-title')).not.toBeNull();
 		expect(document.getElementById('homepage-bars-desc')).not.toBeNull();
+		// Un `<title>` enfant direct du svg est l'infobulle native (L2) : ni le graphique ni le résumé n'en portent.
+		for (const svg of document.querySelectorAll('svg[role="img"]')) expect(svg.querySelector(':scope > title')).toBeNull();
 	});
 
 	it('AC10 : l’image n’offre toujours aucun arrêt de tabulation', () => {

@@ -282,7 +282,7 @@ test.describe.serial('Graphiques de l’accueil, exercice ouvert (33-3b)', () =>
 
 	test.describe('au doigt (95-6)', () => {
 		test.use({ hasTouch: true });
-		test('15. un toucher sur un mois ouvre ses écritures, sans mise en évidence préalable', async ({ page }) => {
+		test('15. un toucher sur un mois ouvre ses écritures', async ({ page }) => {
 			await login(page);
 			const month = currentMonth();
 			await page.locator(`[data-testid="homepage-chart-month-mark"][data-month="${month}"] [data-zone="revenue"]`).tap();
@@ -593,6 +593,34 @@ test.describe.serial('Graphiques de l’accueil, grands montants et disposition 
 				const b = (await cell.boundingBox())!;
 				expect(b.x + b.width, 'cellule du tableau des postes dans sa carte').toBeLessThanOrEqual(pieBox.x + pieBox.width);
 			}
+		});
+	}
+
+	for (const width of [1440, 1280]) {
+		test(`19b. à ${width} px, plus de douze mois : étiquettes d’axe d’au moins 10 px rendus (95-6, L1)`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			// Le résumé réel, prolongé de trois mois : la carte passe en pleine largeur (dessin de 1200).
+			await page.route('**/api/v1/reports/homepage-summary*', async (route) => {
+				const response = await route.fetch();
+				const body = await response.json();
+				if (body.state === 'open') {
+					const last = body.months[body.months.length - 1];
+					const year = Number(String(last.month).slice(0, 4)) + 1;
+					for (const m of ['01', '02', '03']) {
+						body.months.push({ month: `${year}-${m}`, from: `${year}-${m}-01`, to: `${year}-${m}-28`, revenues: '1000.00', expenses: '500.00' });
+					}
+				}
+				await route.fulfill({ response, json: body });
+			});
+			await login(page);
+			const svg = page.getByTestId('homepage-card-monthly-bars').locator('svg.chart');
+			await expect(svg).toHaveClass(/wide/);
+			const axis = await svg.evaluate((el) => {
+				const text = el.querySelector('text.axis') as SVGTextElement;
+				const vb = (el as unknown as SVGSVGElement).viewBox.baseVal;
+				return parseFloat(getComputedStyle(text).fontSize) * (el.getBoundingClientRect().width / vb.width);
+			});
+			expect(axis, `étiquettes d’axe au-delà de douze mois : ${axis}px`).toBeGreaterThanOrEqual(10);
 		});
 	}
 

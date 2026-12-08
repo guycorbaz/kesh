@@ -56,7 +56,7 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 ## Choix de l'orchestrateur du 2026-12-07 (soumis à Guy, non décidés par lui)
 
 - **95-5** : l'exercice qui couvre le jour s'affiche clos ou non ; défaut en deux étapes (couvrant, sinon dernier terminé, sinon message) ; le cas « tous les exercices à venir » n'est pas codé (message vrai, liste active, une phrase au manuel) ; pas de ligne d'explication ; API en ajout seul, en un seul appel : paramètre `defaultFiscalYear=true`, règle de défaut au serveur (Zurich), liste d'exercices pour choisir seulement.
-- **95-6** : « colonne » = une barre (montant et mise en évidence de la barre) ; le toucher ne change pas ; focus clavier des liens du tableau gardé (angle mort si lourd) ; pas de pied de tableau « Total de l'exercice ».
+- **95-6** : « colonne » = une barre (montant et mise en évidence de la barre) ; le toucher ne change pas ; pas de mise en évidence au clavier (le tableau « Détail par mois » porte les montants ; angle mort assumé) ; pas de pied de tableau « Total de l'exercice ».
 
 ## Questions au Project Lead
 

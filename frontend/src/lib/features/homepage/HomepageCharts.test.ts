@@ -170,14 +170,17 @@ describe('accessibilité (AC11 à AC13)', () => {
 		for (const svg of svgs) {
 			const ids = (svg.getAttribute('aria-labelledby') ?? '').split(' ');
 			expect(ids).toHaveLength(2);
-			expect(svg.querySelector(`[id="${ids[0]}"]`)?.tagName.toLowerCase()).toBe('title');
+			// Le graphique mensuel et le résumé n'ont pas de `<title>` racine : il ferait une infobulle native.
+			const nom = svg.querySelector(`[id="${ids[0]}"]`)?.tagName.toLowerCase();
+			expect(nom).toBe(svg.closest('[data-testid="homepage-card-expense-pie"]') ? 'title' : 'desc');
+			expect(svg.querySelector(':scope > title') === null).toBe(nom === 'desc');
 			expect(svg.querySelector(`[id="${ids[1]}"]`)?.tagName.toLowerCase()).toBe('desc');
 			expect(svg.querySelectorAll('a, [tabindex], button')).toHaveLength(0);
 		}
 		const [bars, total, pie] = svgs;
-		expect(bars.querySelector('desc')?.textContent).toContain('1’000.00');
+		expect(bars.querySelector('#homepage-bars-desc')?.textContent).toContain('1’000.00');
 		expect(total.getAttribute('data-testid')).toBe('homepage-total-summary');
-		expect(total.querySelector('desc')?.textContent).toContain('300.00');
+		expect(total.querySelector('#homepage-total-desc')?.textContent).toContain('300.00');
 		expect(pie.querySelector('desc')?.textContent).toContain('Loyer');
 		expect(pie.querySelector('desc')?.textContent).toContain('66.7');
 		expect(pie.querySelector('desc')?.textContent).toContain('2 comptes de charges');
@@ -207,7 +210,7 @@ describe('accessibilité (AC11 à AC13)', () => {
 		const pieDesc = screen.getByTestId('homepage-card-expense-pie').querySelector('desc')?.textContent;
 		expect(pieDesc).toContain('un seul compte de charges');
 		expect(pieDesc).toContain('Loyer');
-		const barsDesc = screen.getByTestId('homepage-card-monthly-bars').querySelector('desc')?.textContent;
+		const barsDesc = screen.getByTestId('homepage-card-monthly-bars').querySelector('#homepage-bars-desc')?.textContent;
 		expect(barsDesc).toContain('sur un mois');
 		b.unmount();
 	});
@@ -298,7 +301,7 @@ describe('AC2 — un exercice long', () => {
 		expect(card.querySelector('svg[role="img"]')?.getAttribute('viewBox')).toMatch(/^0 0 1200 /);
 	});
 
-	it('jusqu’à 12 mois : une colonne, viewBox de 720', () => {
+	it('jusqu’à 12 mois : carte sur deux colonnes de la grille, viewBox de 720', () => {
 		render(HomepageCharts, { state: 'ready', summary: summary() });
 		const card = screen.getByTestId('homepage-card-monthly-bars');
 		expect(card.className).toContain('min-[1440px]:col-span-2');

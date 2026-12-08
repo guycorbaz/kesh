@@ -48,7 +48,7 @@
 		};
 		// La marge suit la plus longue graduation.
 		const longest = Math.max(...monthlyBars(summary.months, base).ticks.map((t) => t.label.length));
-		return { ...base, marginLeft: longest * (wide ? 9 : 11) + 14 };
+		return { ...base, marginLeft: longest * (wide ? 10 : 11) + 14 };
 	});
 	let chart = $derived(monthlyBars(summary.months, box));
 	let labels = $derived(axisLabels(summary.months, i18nLocale()));
@@ -132,7 +132,8 @@
 		viewBox="0 0 {width} {box.height}"
 		onclick={(event) => followMark(event, goto)}
 	>
-		<title id="homepage-bars-title">{i18nMsg('homepage-charts-bars-title', 'Revenus et dépenses par mois')}</title>
+		<!-- `<desc>` et non `<title>` : un `<title>` enfant direct du svg est l'infobulle native du navigateur (C-3). -->
+		<desc id="homepage-bars-title">{i18nMsg('homepage-charts-bars-title', 'Revenus et dépenses par mois')}</desc>
 		<desc id="homepage-bars-desc">
 			{n === 1
 				? i18nMsg('homepage-charts-bars-desc-one', '{ $year } : revenus { $revenues }, dépenses { $expenses }, sur un mois.', {
@@ -195,7 +196,7 @@
 			aria-labelledby="homepage-total-title homepage-total-desc"
 			viewBox="0 0 {TOTALS_BOX.width} {TOTALS_BOX.height}"
 		>
-			<title id="homepage-total-title">{i18nMsg('homepage-charts-total-title', 'Total de l’exercice')}</title>
+			<desc id="homepage-total-title">{i18nMsg('homepage-charts-total-title', 'Total de l’exercice')}</desc>
 			<desc id="homepage-total-desc">
 				{i18nMsg('homepage-charts-total-desc', '{ $year } : total de l’exercice, revenus { $revenues }, dépenses { $expenses }.', {
 					year: yearName,
@@ -258,14 +259,15 @@
 <style>
 	/* Corps en unités du `viewBox`, un par largeur, sans adaptation au téléphone. La page
 	   ne descend pas sous 1280 px (`min-w-[1280px]`, `(app)/+layout.svelte`) : une fenêtre
-	   plus étroite la parcourt de côté. Sous 1024 px, `lg:` repasse la grille sur une
-	   colonne : la carte s'élargit, et `max-w-*` borne le dessin (C-e332-30). */
+	   plus étroite la parcourt de côté. Sous 1440 px, les deux cartes s'empilent : la carte
+	   s'élargit, et `max-w-*` borne le dessin (C-e332-30) ; `lg:` ne place plus que le résumé
+	   à droite du graphique. */
 	.chart :global(.axis) {
 		fill: var(--color-text-muted);
 		font-size: 18px;
 	}
 	.chart.wide :global(.axis) {
-		font-size: 17px;
+		font-size: 18px;
 	}
 	.mark {
 		cursor: pointer;
