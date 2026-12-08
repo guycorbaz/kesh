@@ -181,6 +181,12 @@ test.describe('nom de la comptabilité — société ordinaire', () => {
 		await lecture;
 		await catchPasse;
 		await page.waitForLoadState('networkidle');
+		// Deux images après le `catch` : tout toast, tout titre ou toute redirection qu'il aurait
+		// provoqués est rendu avant les assertions négatives (`networkidle` est déjà atteint sur une
+		// SPA, et ne garantit pas ce délai à lui seul).
+		await page.evaluate(
+			() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+		);
 		await expect(page).toHaveURL('/');
 		// sonde positive : le lien du logo est là
 		await expect(page.getByRole('link', { name: 'Kesh', exact: true })).toBeVisible();
