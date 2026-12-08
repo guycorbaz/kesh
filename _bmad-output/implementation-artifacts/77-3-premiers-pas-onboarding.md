@@ -31,7 +31,8 @@ La story les réécrit selon `docs/manual/guide-de-redaction.md`.
 `CLAUDE.md` ; la brochure et le site ; les traductions. Étiquettes existantes conservées, dont `sec:premier-exercice`
 (lue par `ecritures-comptables.tex` l. 252). **Étiquettes neuves** : `sec:premiers-pas` et `sec:onboarding` sur les
 `\section` (le script `--label` en a besoin ; issue #1920), et une étiquette sur chaque section ou sous-section que les deux renvois
-de M7 et le renvoi de Ctrl+N (P12) visent.
+de M7 et le renvoi de Ctrl+N (P12) visent. **Ajoutés par la revue P1** : l'étiquette `sec:corriger-adresse-nom` dans
+`facturation.tex` (L3) ; la ligne Ctrl+S et deux promesses de `annexes.tex`, deux promesses de `tracabilite-journal-d-audit.tex` (L8).
 
 ## Promesses et affirmations fausses relevées
 
@@ -85,7 +86,7 @@ que la QR-facture n'admet pas (**E0** : `onboarding.rs`).
 - **D2 — Sections, un concept chacune, trois parties chacune** (`\keshdebuttroisparties` … `\keshfintroisparties`) :
   - *Premiers pas* : *Se connecter* (y compris « Création de votre compte » et la capture `setup-admin.png` : le
     premier utilisateur se crée au premier démarrage, avec un renvoi au manuel d'administration, *Premier
-    démarrage* ; se déconnecter tient en une étape ; la portée de la déconnexion et le blocage après des échecs de connexion en R017) ; *Retrouver son mot de passe* ; *L'écran de
+    démarrage* ; se déconnecter tient en une étape ; la portée de la déconnexion et le blocage après des échecs de connexion en R017) ; *Changer ou retrouver son mot de passe* ; *L'écran de
     Kesh* (menu, barre supérieure) ; *Revenir à la page d'origine* (bouton *Retour*, R018) ; *La bulle d'information d'un compte* (R019) ; *La langue* (D3 : les deux sections qui précèdent ne sont pas de ce chapitre).
   - *Onboarding* : *Choisir son point de départ* (langue des documents, mode, parcours, restauration) ;
     *Explorer avec la démonstration* ; *Configurer pour la production* (les six écrans, la mise en place, la reprise).
@@ -101,8 +102,8 @@ que la QR-facture n'admet pas (**E0** : `onboarding.rs`).
   | Passage actuel | Sort |
   |---|---|
   | finalisation quand les réglages de facturation sont déjà enregistrés : ne complète que les comptes débiteurs et de produit, règles changées par le multi-devises | règle dite à R016 (ne remplace pas un choix déjà fait) ; le détail multi-devises, `\ref` vers *Facturation* |
-  | page *Facturation* : icône *Grand livre*, dialogue des modifications non enregistrées | retiré d'ici, `\ref` vers *Facturation* |
-  | premier exercice : dates proposées, nom « Exercice 2026/2027 », boutons désactivés | garde R013 (dates figées, fin après début) ; le reste, `\ref` vers *Exercices* |
+  | page *Facturation* : icône *Grand livre*, dialogue des modifications non enregistrées | gardé ici en deux puces : *Facturation* ne le dit pas (revue P1, L7) |
+  | premier exercice : dates proposées, nom « Exercice 2026/2027 », boutons désactivés | gardé ici : *Exercices* ne le dit pas (revue P1, M3) |
   | description du compte bancaire : 60 caractères au plus, refus avec le code Unicode | `\ref` vers *Comptes bancaires* ; R015 garde le facultatif et le compte lié |
 - **D9 — La TVA** : depuis la v0.25.1, *Bienvenue* dit que la TVA suisse n'est pas encore complète et qu'une entreprise
   assujettie ne peut pas encore y tenir ses livres. *Premiers pas* et *Onboarding* ne contredisent pas cette phrase : la
@@ -127,21 +128,21 @@ ailleurs, un `\ref`, sans marqueur. Preuve relue par le développeur (fichier et
 |---|---|---|---|
 | R001 | La session se ferme après une durée d'inactivité réglée par l'administrateur (60 minutes par défaut) ; ce qui n'était pas enregistré est perdu ; un avertissement avec un compte à rebours et le bouton *Rester connecté* précède la fermeture (`WARNING_LEAD_MS`, une minute) | A1 ; `installation_settings.rs` l. 28-32 (bornes 1 à 1440) | *Se connecter* |
 | R002 | Un clic, une frappe, la molette, un mouvement de la souris remettent le compteur à zéro ; la lecture d'un PDF dans l'aperçu, non : le bouton *Rester connecté* la garde ouverte | `session-idle.svelte.ts` l. 36-43 (l'événement `scroll` n'est pas écouté) | *Se connecter* |
-| R003 | Kesh n'a pas d'écran pour changer son mot de passe : on le fait réinitialiser par l'administrateur, ou on passe par *Mot de passe oublié ?* si l'administrateur a activé la récupération par e-mail et saisi votre adresse ; un mot de passe compte 12 caractères au moins, et davantage si l'administrateur a fixé un minimum plus élevé | P3, A2 ; `users` (réinitialisation) | *Retrouver son mot de passe* |
-| R004 | Le lien reçu vaut 30 minutes et sert une fois ; après cinq demandes en 15 minutes, il faut attendre 30 minutes ; Kesh répond de même que le compte existe ou non | A3, A4 ; `messages.ftl` l. 2883 ; `password_reset_tokens.rs` l. 5-9 et 25 | *Retrouver son mot de passe* |
-| R005 | Après une réinitialisation, vos autres sessions s'arrêtent à leur prochaine activité, au plus tard 15 minutes plus tard par défaut (durée réglable par l'administrateur) | A5 | *Retrouver son mot de passe* |
+| R003 | Kesh n'a pas d'écran pour changer son mot de passe : on le fait réinitialiser par l'administrateur, ou on passe par *Mot de passe oublié ?* si la personne qui a installé Kesh a activé la récupération par e-mail et si l'administrateur a saisi votre adresse, que le mot de passe soit oublié ou non ; un mot de passe compte 12 caractères au moins, et davantage si la personne qui a installé Kesh a fixé un minimum plus élevé | P3, A2 ; `users` (réinitialisation) | *Changer ou retrouver son mot de passe* |
+| R004 | Le lien reçu vaut 30 minutes et sert une fois ; après cinq demandes en 15 minutes, il faut attendre 30 minutes, les envois de nouveau mot de passe et ceux de la même adresse IP comptant aussi ; Kesh répond de même que le compte existe ou non | A3, A4 ; `messages.ftl` l. 2883 ; `password_reset_tokens.rs` l. 5-9 et 25 | *Changer ou retrouver son mot de passe* |
+| R005 | Après une réinitialisation, vos autres sessions s'arrêtent à leur prochaine activité, au plus tard 15 minutes plus tard par défaut (durée réglable par la personne qui a installé Kesh) | A5 | *Changer ou retrouver son mot de passe* |
 | R006 | Le champ de recherche de la barre supérieure ne fait rien : il ne cherche pas, et un clic dessus n'ouvre aucune recherche (la bulle « Recherche bientôt disponible » est un défaut, à ouvrir en issue : L5) | P1 ; `+layout.svelte` l. 44-50 | *L'écran de Kesh* |
-| R007 | La langue de l'interface est celle de l'installation, réglée par l'administrateur seul ; le menu utilisateur affiche les quatre langues grisées ; l'écran de langue de l'assistant règle celle des documents ; le PDF d'un avoir et le courriel de réinitialisation suivent la langue de l'installation, que l'exploitant fixe par `KESH_LANG`, hors de l'application | P2 ; `credit_notes.rs` l. 374-375 (`build_i18n(&state.i18n, state.config.locale)`) ; `+layout.svelte` l. 352-357 ; texte actuel du chapitre | *La langue* |
+| R007 | La langue de l'interface est celle de l'installation, réglée hors de l'application par la personne qui a installé Kesh ; le menu utilisateur affiche les quatre langues grisées ; l'écran de langue de l'assistant règle celle des documents ; le PDF d'un avoir et le courriel de réinitialisation suivent la langue de l'installation, fixée par `KESH_LANG` | P2 ; `credit_notes.rs` l. 374-375 (`build_i18n(&state.i18n, state.config.locale)`) ; `+layout.svelte` l. 352-357 ; texte actuel du chapitre | *La langue* |
 | R008 | Les traductions allemande, italienne et anglaise n'ont pas été relues par des locuteurs natifs ; certains refus du serveur restent en français ; la page de connexion est toujours en français | textes en dur de `login/+page.svelte` l. 82, 168, 203 et 217 ; texte actuel du chapitre (vrai, prouvé) | *La langue* |
 | R009 | Le mode (*Guidé* ou *Expert*) est un réglage de l'installation : celui qui mène l'assistant, l'administrateur créé au premier démarrage, le choisit et le change ensuite au menu utilisateur ; il change la densité de l'affichage, les indications de la page d'accueil et, en Expert, le raccourci Ctrl+N (page des écritures, où Ctrl+N ouvre la saisie quel que soit le mode) ; il ne demande pas plus de confirmations et n'ouvre aucun droit | P7 ; `lib.rs` l. 586-589, 1267 et 1436-1477 (routes de l'assistant ouvertes à tout rôle authentifié) ; `(app)/+layout.svelte` l. 57-61 et `journal-entries/+page.svelte` l. 366-371 (P12) | *Choisir son point de départ* |
 | R010 | *Restaurer une sauvegarde* n'apparaît qu'à l'administrateur, jusqu'au choix du parcours (il reste affiché à l'écran du parcours) ; la restauration remplace toute l'installation (le détail est au manuel d'administration, *Sauvegarde et restauration*) | `onboarding/+page.svelte` l. 76-81 ; **E0** `administration/sauvegarde-et-restauration.tex` l. 972 | *Choisir son point de départ* |
-| R011 | **La réinitialisation pour la production** (bannière de démonstration) n'agit que si l'exploitant a posé `KESH_PRODUCTION_RESET` (hors de l'application) ; le bouton n'apparaît qu'à l'administrateur ; sans cette variable, le refus affiche « Seul un administrateur peut réinitialiser cette instance », même à un administrateur ; une installation configurée pour la production ne se réinitialise jamais ; le dialogue dit « Toutes les données de démonstration seront supprimées » alors que tout ce que vous avez saisi part aussi (voir le manuel d'administration, *Premier démarrage*, « Sortir de la démonstration ») | `routes/onboarding.rs` l. 299-324 ; `DemoBanner.svelte` l. 17 et 49 ; `messages.ftl` l. 114 et 118 ; `premier-demarrage.tex` l. 466 | *Explorer avec la démonstration* |
+| R011 | **La réinitialisation pour la production** (bannière de démonstration) n'agit que si la personne qui a installé Kesh a posé `KESH_PRODUCTION_RESET` (hors de l'application) ; le bouton n'apparaît qu'à l'administrateur ; sans cette variable, le refus affiche « Seul un administrateur peut réinitialiser cette instance », même à un administrateur ; une installation configurée pour la production ne se réinitialise jamais ; le dialogue dit « Toutes les données de démonstration seront supprimées » alors que tout ce que vous avez saisi part aussi (voir le manuel d'administration, *Premier démarrage*, « Sortir de la démonstration ») | `routes/onboarding.rs` l. 299-324 ; `DemoBanner.svelte` l. 17 et 49 ; `messages.ftl` l. 114 et 118 ; `premier-demarrage.tex` l. 466 | *Explorer avec la démonstration* |
 | R012 | La réinitialisation vide **toutes** les données de la société, y compris ce que vous avez saisi ; elle garde les utilisateurs et les clés, ainsi que la durée de session et la sauvegarde automatique ; le serveur MCP est désactivé (ses clés restent) ; le journal d'audit est effacé, sauf l'entrée *Installation réinitialisée* (`\ref` vers *Traçabilité (journal d'audit)*, `sec:tracabilite`) ; **elle ne supprime ni les documents ni les sauvegardes déjà écrits sur le disque** ; c'est un geste sans retour, à ne jamais lancer sur les livres réels | `kesh-seed/src/lib.rs` l. 496-529 ; `backup.rs` l. 34-39, 84, 250-260, 266-279 ; `tracabilite-journal-d-audit.tex` l. 134-143 | *Explorer avec la démonstration* |
 | R013 | Une fois un écran de l'assistant validé, on n'y revient pas : l'assistant n'a pas de retour en arrière. Ce que ses écrans règlent ne se modifie plus ensuite : le type d'organisation, la langue des documents, la langue comptable et le numéro IDE (même laissé vide) ; les dates du premier exercice non plus, une fois l'exercice créé à la fin de la mise en place (seul son nom change) ; jusque-là, saisies à l'écran du compte bancaire, elles ne partent qu'à la finalisation (R016 les garde modifiables après un échec) ; la fin doit suivre le début, sans borne de durée ; le premier jour date l'écriture d'ouverture | `lock_state_at_step` (`routes/onboarding.rs` l. 1515-1527 : refuse une étape déjà franchie) ; écriture unique de chaque champ : `org_type` l. 397 (étape 3), `accounting_language` l. 452 (étape 4), `instance_language` l. 1722 (étape 0), `ide_number` l. 1783 (étape 5) ; les autres routes de `companies.rs` recopient ces champs (l. 170-172, 308-310, 390-392, 565-567) ; *Paramètres* ne fait que les afficher (`settings/+page.svelte`) ; `messages.ftl` l. 3713-3715 (`onboarding-fiscal-year-immutable`, `-end-not-after-start`, `-invalid-date`) ; **E0** `exercices-comptables.tex` l. 143 | *Configurer pour la production* (la langue des documents est dite à R007) |
 | R014 | Le prénom et le nom comptent 70 caractères au plus chacun, et un prénom ou un nom fait de caractères invisibles est refusé en nommant le champ ; le code du pays, le nom complet (70 caractères au plus), les caractères admis de la QR-facture et le NPA sont déjà écrits à *Facturation* (R103 à R105) : un `\ref` seulement, sans les récrire ; l'IDE est facultatif mais refusé s'il est mal formé, et laissé vide il ne s'ajoute plus (R013) ; une raison sociale est exigée, ou bien un prénom et un nom pour une personne ; le NPA et la localité sont obligatoires ; chaque refus s'affiche avec son motif ; renvoi par `\ref` à *Facturation* (`sec:coordonnees-emetteur`) | A12 ; `onboarding.rs` l. 529-530 (caractères invisibles), 535-541 (70 par partie), 553-555 (nom et adresse), 557-560 (IDE) ; `helpers.rs` l. 22 ; `onboarding/+page.svelte` (`submitCoordinates`, messages `onboarding-name-required` et `onboarding-address-npa-city-required`) | *Configurer pour la production* |
 | R015 | Le compte bancaire est facultatif ; sans compte comptable lié il ne se réconcilie pas ; le compte 1020 est proposé s'il existe ; description et compte lié se changent ensuite dans *Administration → Comptes bancaires* | `messages.ftl` l. 3705 (`onboarding-bank-editable-later`) ; texte actuel du chapitre | *Configurer pour la production* |
-| R016 | La mise en place désigne les comptes de facturation par défaut sans remplacer un choix déjà fait ; elle laisse vide un compte inutilisable ; elle ne règle ni les comptes de change ni les comptes de TVA : un assujetti les désigne dans *Administration → Facturation* avant sa première facture avec TVA, faute de quoi la validation est refusée, sans que cette phrase promette la TVA complète : un `\ref` vers la section *Ce que fait Kesh* (`sec:ce-que-fait-kesh`), dont la liste *Ce que Kesh ne fait pas* porte la phrase de TVA (D9) la précède ; si elle échoue, le motif reste affiché (parfois en français quelle que soit la langue) avec *Réessayer*, et les dates du premier exercice restent modifiables ; si elle s'interrompt, *Terminer la configuration* la reprend avec les dates choisies (gardées pour l'onglet seulement) | `onboarding-done-todo-vat` (`messages.ftl` l. 3731) ; texte actuel du chapitre | *Configurer pour la production* |
-| R017 | Se déconnecter ferme la session en cours ; les sessions ouvertes sur d'autres appareils restent ouvertes. Après cinq échecs de connexion en 15 minutes, l'adresse IP est bloquée 30 minutes, et l'écran dit seulement « Trop de tentatives de connexion. Réessayez dans quelques minutes. » ; le blocage touche aussi les collègues de la même adresse ; l'exploitant règle ces trois valeurs, hors de l'application (*Configuration*, manuel d'administration) | `auth.rs` l. 354-371 (déconnexion) et 244, 283, 293 (blocage) ; `config.rs` l. 792-853 (`KESH_RATE_LIMIT_*`, défauts 15, 5 et 30) ; `login/+page.svelte` l. 85 ; manuel d'administration `configuration.tex` l. 77-79 | *Se connecter* |
+| R016 | La mise en place désigne les comptes de facturation par défaut sans remplacer un choix déjà fait ; elle refuse de terminer si le compte débiteurs ou le compte de produit ne peut être désigné, et laisse vide un compte facultatif inutilisable ; elle ne règle ni les comptes de change ni les comptes de TVA : un assujetti les désigne dans *Administration → Facturation* avant sa première facture avec TVA, faute de quoi la validation est refusée, sans que cette phrase promette la TVA complète : un `\ref` vers la section *Ce que fait Kesh* (`sec:ce-que-fait-kesh`), dont la liste *Ce que Kesh ne fait pas* porte la phrase de TVA (D9) la précède ; si elle échoue, le motif reste affiché (parfois en français quelle que soit la langue) avec *Réessayer*, et les dates du premier exercice restent modifiables ; si elle s'interrompt, *Terminer la configuration* la reprend avec les dates choisies (gardées pour l'onglet seulement) | `onboarding-done-todo-vat` (`messages.ftl` l. 3731) ; texte actuel du chapitre | *Configurer pour la production* |
+| R017 | Se déconnecter ferme la session en cours ; les sessions ouvertes sur d'autres appareils restent ouvertes. Après cinq échecs de connexion en 15 minutes, l'adresse IP est bloquée 30 minutes, et l'écran dit seulement « Trop de tentatives de connexion. Réessayez dans quelques minutes. » ; le blocage touche aussi les collègues de la même adresse ; la personne qui a installé Kesh règle ces trois valeurs, hors de l'application (*Configuration*, manuel d'administration) | `auth.rs` l. 354-371 (déconnexion) et 244, 283, 293 (blocage) ; `config.rs` l. 792-853 (`KESH_RATE_LIMIT_*`, défauts 15, 5 et 30) ; `login/+page.svelte` l. 85 ; manuel d'administration `configuration.tex` l. 77-79 | *Se connecter* |
 | R018 | Le bouton *Retour* du navigateur ramène à la page d'origine avec ses filtres (ceux de l'adresse) et sa hauteur de défilement ; il ne rend ni un dialogue ouvert, ni un filtre absent de l'adresse (sauf les bascules du plan comptable et des comptes bancaires, que le rechargement rétablit) ; la hauteur est bornée, perdue après un rechargement ; un geste de l'utilisateur pendant le rechargement l'emporte ; au grand livre, la ligne surlignée prime ; le compte d'une ligne de pièce ouvre le grand livre de ce compte | texte actuel du chapitre (**E0** : relire au code) | *Revenir à la page d'origine* |
 | R019 | La bulle d'information (icône « i ») donne le nom du compte, son solde d'ouverture et son solde à la date du contexte, les cinq derniers mouvements et le lien vers le grand livre ; elle se ferme par *Échap* ; depuis une saisie, ses liens s'ouvrent dans un nouvel onglet ; l'ouvrir n'écrit rien au journal d'audit | texte actuel du chapitre (**E0** : A8, relire au code) | *La bulle d'information d'un compte* |
 
@@ -238,14 +239,15 @@ des `.tex` changent, plus une garde de texte (`textes_coherents.rs`, G18-bis).
 
 | | Avant | Après |
 |---|---|---|
-| *Premiers pas*, phrases ; au-dessus de 25 mots ; plus longue ; paragraphes > 5 phrases | 81 ; 26 ; 101 ; 5 | 121 ; 0 ; 19 ; 0 |
-| *Onboarding*, phrases ; au-dessus de 25 mots ; plus longue ; paragraphes > 5 phrases | 66 ; 30 ; 140 ; 3 | 118 ; 0 ; 24 ; 0 |
+| *Premiers pas*, phrases ; au-dessus de 25 mots ; plus longue ; paragraphes > 5 phrases | 81 ; 26 ; 101 ; 5 | 138 ; 0 ; 24 ; 0 |
+| *Onboarding*, phrases ; au-dessus de 25 mots ; plus longue ; paragraphes > 5 phrases | 66 ; 30 ; 140 ; 3 | 151 ; 0 ; 24 ; 0 |
 | `structure`, erreurs ; sous-sections ; marqueurs (*Premiers pas*) | 12 ; 6 ; 0 | 0 ; 6 ; 11 |
 | `structure`, erreurs ; sous-sections ; marqueurs (*Onboarding*) | 5 ; 2 ; 0 | 0 ; 3 ; 8 |
 | `glossaire`, termes à éviter (*Premiers pas*, *Onboarding*) | 0 ; 1 (« relance ») | 0 ; 0 |
-| Lignes des fichiers | 161 ; 60 | 178 ; 148 |
+| Lignes des fichiers | 161 ; 60 | 192 ; 175 |
 
-Journaux : `kesh-gate-logs/e77/77-3/mesures-avant.txt` et `mesures-apres.txt`.
+« Après » : tête `51546f0fe`, après la revue P1 (à la livraison, `296a6454c` : 121 et 118 phrases, 178 et 148 lignes). Journaux :
+`kesh-gate-logs/e77/77-3/mesures-avant.txt`, `mesures-apres.txt` (livraison) et `mesures-revue-P1.txt`.
 
 ### Marqueurs (AC 2)
 
@@ -307,7 +309,147 @@ Relues à la tête de branche (fichier, ligne) :
 - Non relus par moi, repris de la validation P4 : `config.rs` l. 792-853, `auth.rs` l. 244, 283, 293 et 354-371,
   `login/+page.svelte` l. 85, `backup.rs` l. 34-39 et 250-280, `credit_notes.rs` l. 374-375.
 
+### Remédiation de la revue P1 (Opus, tête `296a6454c`, 0/0/6/8)
+
+Chaque prémisse a été relue au code ; aucun point n'est faux, aucun n'est écarté. PP = `premiers-pas.tex`, ON = `onboarding.tex`
+(lignes à la tête `51546f0fe`).
+
+| Point | Ligne lue | Correction |
+|---|---|---|
+| M1 | `company_invoice_settings.rs` l. 1703 (« Obligatoire → refus ; facultatif → réglage laissé vide ») ; `finalize_refusal_message` et `finalize_refusal_phrase` (`onboarding.rs`) ; lien de `OnboardingFinalizeScreen.svelte` | ON l. 160-163 et 170 : deux comptes obligatoires, cinq facultatifs, quand un compte est inutilisable, corriger puis *Réessayer* |
+| M2 | `accounting_language_in_tx` (`onboarding.rs` : `load_chart(company.org_type)` puis création du plan à l'étape 4) ; `identite_societe` (`rapports.rs` l. 1101) | ON l. 89, 108 et 109 : effet du type d'organisation et de la langue comptable, plan créé dès ce choix |
+| M3 | `setFyStart`, `fyEndTouched` (`onboarding/+page.svelte` l. 321-340) ; `defaultFiscalYearStart`, `defaultFiscalYearEnd` (`premier-exercice.ts` l. 35-53) ; `nom_par_defaut` (`exercice.rs` l. 33-38) | ON l. 117-119, intertitre *Le premier exercice* |
+| M4 | `BalanceSheetView.svelte` l. 168 et 212 (la « i » et `MirrorOfNote` sur la même ligne) ; `account_summary.rs` l. 14-22 (mêmes aides que le grand livre) ; `opening.rs` l. 8-12 (ouverture : écritures **avant** le début) | PP l. 164 et 165. Le motif « aucune trace dans ce code » de l'écart 3 était faux |
+| M5 | `forgot_password` et `reset_password` (`auth.rs`) : rien n'exige un oubli | PP l. 51 et 55 ; la section s'intitule *Changer ou retrouver son mot de passe*, étiquette inchangée |
+| M6 | premier emploi sans définition | « la personne qui a installé Kesh » partout dans les deux chapitres, « souvent l'administrateur » au premier emploi (PP l. 42) ; même mot dans `tracabilite-journal-d-audit.tex` et `gestion-de-votre-compte.tex`. Pas d'entrée au glossaire : plus aucun mot de métier à définir |
+| L1 | `login/+page.svelte` l. 168 | PP l. 22 : *Identifiant* (nom d'utilisateur) |
+| L2 | `textes_coherents.rs`, G18-bis | motifs `sais(?:ir\|issez)` et `pass(?:ez\|er)` ; phrase exigée alignée sur L1 ; mutations ci-dessous |
+| L3 | `facturation.tex`, *Corriger l'adresse et le nom* (R102 à R115) sans étiquette | étiquette `sec:corriger-adresse-nom` posée ; ON l. 139 et 140 |
+| L4 | `config.rs` l. 1164 (`KESH_FEATURE_FORGOT_PASSWORD`) | PP l. 68 : qui active le lien, et de quoi dépend l'envoi |
+| L5 | `enforce_recovery_rate_limit` (`auth.rs` l. 992-1000), appelée avec l'adresse IP par les deux routes | PP, tableau des refus : envois comptés ensemble, collègues compris |
+| L6 | `grep '<AccountInfo'` et `'<LedgerIconLink'` ; commentaire C-744-11 de `LedgerIconLink.svelte` | PP l. 141-147 et 161 |
+| L7 | `settings/invoicing/+page.svelte` l. 284 (`guardUnsavedChanges`), l. 683, 702 et 721 (icônes) ; `messages.ftl` l. 4820-4822 | ON l. 166 et 167 |
+| L8 | aucun écouteur de `kesh:save` ; `JournalEntryForm.svelte` l. 916-926 | `annexes.tex` : Ctrl+S enregistre l'écriture, ailleurs sans effet ; « n'existe pas encore » retiré de `tracabilite-journal-d-audit.tex`. Trouvées dans les mêmes fichiers et retirées : « prévu dans une version ultérieure » (signature), « migration prévue » (PDF/A), « centre de notifications […] prévu » |
+| Ctrl+N | `(app)/+layout.svelte` l. 58-61 : Kesh pose `preventDefault`, sans garantie qu'un navigateur le lui laisse | ON l. 31 et `annexes.tex` : selon le navigateur, une nouvelle fenêtre s'ouvre. Non essayé dans un vrai navigateur |
+
+**Mise en page** : le titre *Onboarding*, seul en bas d'une page, et l'intertitre *Le premier exercice* sont gardés avec leur texte
+par `\Needspace`.
+
+**Mutations de G18-bis** (`mutation-G18bis.log`), posées tour à tour dans `gestion-de-votre-compte.tex` puis défaites (`git checkout`,
+`touch`) : « Saisissez votre adresse e-mail et votre mot de passe. » : rouge, 1 écart ; « Vous pouvez aussi passer par votre compte une
+fois connecté. » : rouge, 1 écart ; fichier restauré : vert.
+
+### Inventaire de l'ancien texte, phrase par phrase (`4110a6b2e`)
+
+**Gardée** : la règle est dans le chapitre, à la ligne dite. **Renvoyée** : le chapitre visé la porte, ligne lue. **Retirée** : motif.
+Décompte des lignes des deux tableaux : 84 (43 et 41), dont 65 gardées, 3 renvoyées et 16 retirées.
+
+#### *Premiers pas*
+
+| Règle de l'ancien texte | Sort |
+|---|---|
+| L'administrateur crée le compte et transmet nom et mot de passe initial | gardée, PP l. 10 et 51 |
+| Mot de passe de 12 caractères au moins | gardée, PP l. 69 |
+| Changer son mot de passe : *Mot de passe oublié*, ou l'administrateur ; aucun écran | gardée, PP l. 51 et 68 |
+| Premier utilisateur : création du compte administrateur | gardée, PP l. 10 et 14 ; détail au manuel d'administration, *Premier démarrage* |
+| Connexion en trois étapes | gardée, PP l. 21-23 |
+| Session : 60 minutes par défaut, réglage, message, saisie perdue dans tous les onglets | gardée, PP l. 36 |
+| Avertissement une minute avant (30 secondes), *Rester connecté* | gardée, PP l. 37 |
+| Activité : frappe, souris, molette, toucher, retour sur l'onglet, tous les onglets | gardée, PP l. 38 |
+| Dictée, collage, glisser-déposer ; barre de défilement comptée à son début seulement | retirée : couvert par « toute activité dans Kesh » ; cas rare, l'avertissement prévient |
+| Aperçu PDF, autre programme, autre onglet : ne comptent pas | gardée, PP l. 39 |
+| Entrée et sortie du pointeur sur l'aperçu ; mises à jour que Kesh fait seul | retirée : mécanique sans geste à faire |
+| Message de fermeture toujours en français | gardée, PP l. 189 (page de connexion) |
+| Recharger ou ouvrir un onglet ne déconnecte pas | gardée, PP l. 40 |
+| Deux onglets à la même seconde | retirée : cas rare sans effet sur les données (P9) |
+| Cinq étapes de la récupération ; nom d'utilisateur ou adresse | gardée, PP l. 58-62 |
+| Lien affiché seulement si la récupération est active ; adresse saisie | gardée, PP l. 68 |
+| Même message que le compte existe ou non | gardée, PP l. 70 |
+| Lien de 30 minutes, à usage unique, *Refaire une demande* ; cinq demandes en 15 minutes | gardée, PP l. 74-77 |
+| Les autres sessions s'arrêtent, 15 minutes au plus par défaut | gardée, PP l. 80 |
+| E-mail absent : indésirables, puis l'administrateur | gardée, PP l. 71 ; causes techniques (pas d'adresse) en l. 68 |
+| Déconnexion : menu utilisateur, cette session seulement | gardée, PP l. 29, 30 et 41 |
+| Ordinateur partagé : se déconnecter | gardée, PP l. 43 |
+| Cookies *HttpOnly Secure* | retirée : détail technique, sans geste |
+| Trois groupes, un seul déplié, second clic, groupe de la page | gardée, PP l. 88, 100 et 101 |
+| Page absente du menu : dernier choix, *Quotidien* par défaut, mémorisé | gardée, PP l. 102 |
+| Ctrl+F ne déplie pas un groupe | retirée : comportement du navigateur, non une règle de Kesh |
+| Logo, nom de la comptabilité, survol, titre de l'onglet, effet d'une correction | gardée, PP l. 103 et 104 |
+| Champ de recherche | gardée et corrigée, PP l. 107 (P1) |
+| Menu utilisateur : rôle, déconnexion, bascule du mode pour l'administrateur | gardée, PP l. 105 et 106 |
+| Le compte d'une ligne ouvre le grand livre, lignes surlignées, sauf brouillon | gardée, PP l. 121 et 128 |
+| *Retour* et *Suivant* : filtres de l'adresse, hauteur | gardée, PP l. 115 |
+| Ce que *Retour* ne rend pas ; bascules | gardée, PP l. 129 |
+| Hauteur bornée, page lente, geste de l'utilisateur, ligne surlignée, rechargement | gardée, PP l. 130 et 131 |
+| Où se trouve la « i » ; survol général à côté d'un champ | gardée, PP l. 141-147 et 161 |
+| Contenu de la bulle, date du contexte (période, filtre, saisie, écriture, jour) | gardée, PP l. 160 et 162 |
+| Exercice en cours à cette date ; côté naturel, comme au grand livre ; écart avec un rapport partiel | gardée, PP l. 163 |
+| Compte miroir : zéro ; premier exercice : ouverture nulle | gardée, PP l. 165 et 164 |
+| Fermeture : Échap, second clic, clic à côté ; nouvel onglet depuis une saisie ; pas d'audit | gardée, PP l. 166-168 |
+| Ordre de *Tab* et *Maj+Tab*, place de la « i », champ cliqué qui garde la main | retirée : comportement attendu du clavier |
+| Quatre langues ; langue de l'installation par `KESH_LANG`, français par défaut ; non réglable à l'écran | gardée, PP l. 176, 180 et 185 |
+| Langue des documents, contact sans langue ; avoir et e-mail de réinitialisation | gardée, PP l. 186 et 187 |
+| Sélecteur prévu ; contrôles automatiques ; avant la 0.11.0 | retirée : promesses et historique (P2, P4, P6) |
+| Traductions non relues ; signaler ; refus du serveur en français | gardée, PP l. 188 et 189 |
+
+#### *Onboarding*
+
+| Règle de l'ancien texte | Sort |
+|---|---|
+| Assistant à la première connexion, deux parcours | gardée, ON l. 11 |
+| Démonstration : société, plan, exercice, taux, réglages de facturation et comptes de TVA ; rien d'autre ; libre | gardée, ON l. 42-51 |
+| Une facture avec TVA « s'y valide sans réglage préalable » | retirée : conséquence des comptes désignés, déjà dits, sans promettre la TVA (D9) |
+| Une société ; réinitialisation, variable, refus même à l'administrateur | gardée, ON l. 73-76 |
+| Vide tout ; garde utilisateurs et clés ; désactive le serveur MCP | gardée, ON l. 77 et 78 |
+| Type d'organisation : détermine le plan, définitif | gardée, ON l. 108 et 110 |
+| Langue comptable : comptes et rapports, indépendante de l'interface | gardée, ON l. 109 |
+| Raison sociale, ou nom d'une personne | gardée, ON l. 136 |
+| Pays en code de deux lettres, CH par défaut | gardée, ON l. 139 |
+| Pays inconnu refusé ; longueurs ; caractères de la QR-facture | renvoyée à `sec:corriger-adresse-nom` : `facturation.tex` l. 359, 366-372 et 378-381, lues |
+| Adresse corrigée ensuite dans les paramètres | gardée, ON l. 140 |
+| IDE facultatif, à renseigner | gardée, ON l. 138 |
+| Refus affiché avec son motif, parfois en français | gardée, ON l. 140 et PP l. 189 |
+| Prénom ou nom fait de caractères invisibles : message et remède | gardée, ON l. 137 |
+| Message différent quand un seul des deux champs est rempli | retirée : le message de l'écran se suffit |
+| Dates proposées, fin recalculée, nom de l'exercice | gardée, ON l. 117-119 |
+| Aucune borne de durée ; deux boutons qui créent l'exercice ; refus des dates ; boutons inactifs | gardée, ON l. 122-130 |
+| Forme JJ.MM.AAAA ; période rappelée sous les champs | retirée : visible à l'écran, et la forme du champ est celle du navigateur |
+| Dates définitives ; le premier jour date l'écriture d'ouverture | gardée, ON l. 120 et 121 |
+| Compte bancaire : champs, facultatif, 1020, liste des comptes liés, sans lien pas de réconciliation, modifiable | gardée, ON l. 147-152 |
+| Description : caractères refusés, code Unicode et position | renvoyée à `sec:comptes-bancaires` : `comptes-bancaires.tex` l. 8, lue ; les 60 caractères restent ici, ON l. 151 |
+| Position comptée dans l'assistant depuis le premier caractère non blanc | retirée : cas rare sans effet |
+| Plan créé dès la langue comptable | gardée, ON l. 89 |
+| Client de l'API sans dates | retirée : hors du manuel utilisateur (P10) |
+| Comptes désignés, choix non remplacé, réglages déjà enregistrés, obligatoires et facultatifs, inutilisables | gardée, ON l. 159-163 |
+| Un *Enregistrer* sans rien changer ne compte pas | gardée par « modifié et enregistré », ON l. 163 |
+| Multi-devises activé avant la fin : compte en devise jamais désigné | gardée, ON l. 162 |
+| Multi-devises : compte de gains ou de pertes refusé comme compte de produit | renvoyée à `sec:multi-devises` et à sa sous-section des comptes : `comptabilite-multi-devises.tex` l. 29, lue (renvoi en ON l. 164) ; le message du refus nomme le compte, ON l. 170 |
+| Exercice en francs suisses ; comptes de change non réglés | gardée, ON l. 164 |
+| Écrans de fin, ne pas fermer la page, récapitulatif sans IBAN, ce qui reste à faire, *Commencer* | gardée, ON l. 99, 100 et 168 |
+| Récapitulatif illisible ; assistant rechargé une fois terminé | retirée : cas rares sans effet |
+| Échec : motif, lien, *Réessayer*, dates modifiables | gardée, ON l. 169 et 170 |
+| Touche Entrée dans un champ de date | retirée : comportement attendu du clavier |
+| Interruption : bannière, *Terminer la configuration*, dates gardées pour l'onglet | gardée, ON l. 171 et 172 |
+| Démonstration : message de chargement | gardée, ON l. 59 |
+| Comptes de TVA à désigner, message du refus | gardée, ON l. 165 |
+| Icône du grand livre ; modifications non enregistrées ; déconnexion | gardée, ON l. 166 et 167 |
+| Remis à sa valeur, un réglage ne retient plus rien | retirée : rien n'est alors à enregistrer |
+| Comptes bancaires et plan modifiables ensuite | gardée, ON l. 108, 147 et 152 |
+| Mode : réglé par l'administrateur, pour tous ; ce qu'il change ; ni confirmation ni droit | gardée, ON l. 28-32 |
+| Mode guidé « recommandé » | retirée : promesse (P7) |
+
+### Contrôles après la revue P1 (tête `51546f0fe`)
+
+- Dix-neuf marqueurs, chacun une fois (onze et huit). Les dix-sept greps négatifs de l'AC 3 rendent toujours 0, ainsi que les huit
+  ajoutés par la revue (promesses de `annexes.tex` et de `tracabilite-journal-d-audit.tex`, « exploitant ») : `greps-negatifs-revue-P1.txt`.
+- `make user` et `make admin` sur une copie neuve : verts, 0 `undefined` aux journaux. Pages 13 à 20 du manuel utilisateur relues en image.
+- `cargo nextest run -p kesh-api -E 'binary(textes_coherents)'` : 44 tests, 44 verts (`gate-textes-revue-P1.log`). `cargo fmt --all -- --check`
+  vert. Gate complet non lancé.
+
 ### Écarts à la fiche
+
+*Les points 1 à 3 décrivent la livraison (`296a6454c`) ; la revue P1 a remplacé « l'exploitant » par « la personne qui a installé
+Kesh » (M6) et rétabli la plupart des détails du point 3 : l'inventaire ci-dessus fait foi.*
 
 1. **R007, qui règle la langue.** La fiche écrit « l'administrateur seul ». Le texte écrit « l'exploitant » (`KESH_LANG`,
    hors de l'application), en cohérence avec L4 de la validation P4 (une variable d'environnement n'est pas un réglage
@@ -384,3 +526,4 @@ dit ce qu'elle efface et ce qu'elle laisse sur le disque.
   chapitre »). Règles : toujours dix-neuf marqueurs, onze et huit. Passe P4 (Sonnet) à lancer : `77-3-validate-prompt-p4.md`.
 - 2026-12-08 : validation P4 (Sonnet, tête `b93290993`) 0/0/0/5, aucun recyclage ; validation terminée. Cinq LOW de texte corrigés en un lot : L1 (R013 : dates figées une fois l'exercice créé, saisies avant à l'écran du compte bancaire), L2 (intitulés *Traçabilité (journal d'audit)* et *Ce que fait Kesh*), L3 (R014 : code du pays, nom complet, caractères QR et NPA renvoyés à *Facturation*), L4 (« l'exploitant » pour R011 et R017), L5 (identifiant M7 du périmètre seul, la note de *Gestion de votre compte* devient P13). Développement lancé (Opus 5.5).
 - 2026-12-08 : développement (Opus 5.5) : *Premiers pas* (six sections, R001-R008 et R017-R019) et *Onboarding* (trois sections, R009-R016) réécrits ; note de *Bienvenue* (deux `\item`), annexe (0.18.0 et 0.19.1, puce du sélecteur, Ctrl+N, note de *Raccourcis clavier*), note de *Gestion de votre compte* et deux renvois en `\ref` ; garde G18-bis adaptée aux phrases neuves. Mesures, greps négatifs, compilation et gate ciblé `textes_coherents` (44/44) au Dev Agent Record. Statut `review`. Revue P1 (Opus) à lancer : `77-3-review-prompt-p1.md`.
+- 2026-12-08 : revue P1 (Opus, tête `296a6454c`) 0/0/6/8, tous d'origine. Remédiée en un lot (Opus 5.5), aucun point écarté : M1 (comptes obligatoires et facultatifs, remède avant *Réessayer*), M2 (effet du type d'organisation et de la langue comptable), M3 (dates proposées et nom du premier exercice), M4 (bulle : compte miroir et premier exercice), M5 (changer son mot de passe sans l'avoir oublié), M6 (« la personne qui a installé Kesh » au lieu de « l'exploitant »), L1 à L8, réserve sur Ctrl+N. Ancien texte rangé règle par règle au Dev Agent Record. G18-bis élargie à l'impératif et à l'infinitif, deux mutations vues rouges. Gate ciblé `textes_coherents` 44/44 ; gate complet à l'orchestrateur. Passe P2 (Sonnet, complète) à lancer : `77-3-review-prompt-p2.md`.
