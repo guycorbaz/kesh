@@ -1586,7 +1586,7 @@ development_status:
   96-2-versement-prestataire-ecrit-deux-fois: drafted  # 2026-12-08 validation en attente de l'entrée de l'Epic 82 dans main (provider_accept.rs, stripe.rs et page de revue communs) ; 2026-12-08 fiche réécrite après la décision de Guy (signaux gradués, « ok pour la version de Beat ») : seul le bleu dans la revue des prestataires ; jaune, orange, rouge en Suites proposées (4 issues à ouvrir) ; prompt P3 supprimé ; boucle de validation neuve ; Q1 et Q2 ; #1850 (P2) ; ex-89-3
   96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
   96-4-comptes-bancaires-relecture-perimee: done  # 2026-12-08 gate idefix vert (20261207-151507, KF-029 seuls) ; 2026-12-07 validation P2 close (0/0/0/5), développement ; fiche réécrite sur le remède D (bascules inactives pendant l'enregistrement) après validation P1 (0/0/2/7) ; aucune question à Guy ; #1856 (P2) ; ex-89-5
-  96-9-lot-factures-deja-en-lot: drafted  # 2026-12-08 validation P1 remédiée (P2 ciblée à lancer) ; fiche rédigée : champ de liste openPaymentBatchId, case grisée « Déjà dans le lot n° N », serveur inchangé ; Q1 (factures retenues) ; #1879 (P3) ; sœur 96-10
+  96-9-lot-factures-deja-en-lot: ready-for-dev  # 2026-12-08 validation terminée (P3 ciblée 0/0/0/1, LOW corrigé) ; fiche rédigée : champ de liste openPaymentBatchId, case grisée « Déjà dans le lot n° N », serveur inchangé ; Q1 (factures retenues) ; #1879 (P3) ; sœur 96-10
   96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
   epic-96-retrospective: optional
 
