@@ -21,7 +21,7 @@ En tant que comptable qui reçoit ses versements Stripe, ses retraits PayPal ou 
 3. L'écriture de la réception **ne touche pas le compte du plan du solde du prestataire** (`D banque / C produit`, `D banque / C compte d'attente`). Quand elle le touche, la revue la voit déjà : **ce cas est couvert depuis la 0.20.0 et n'est pas le défaut.**
 4. L'utilisateur accepte la proposition : elle écrit `D banque / C solde du prestataire`, la banque est débitée deux fois pour une seule entrée d'argent.
 
-**Qui.** Les utilisateurs de comptes de prestataire (le contributeur ; Guy n'a pas déclaré de compte de prestataire d'après `usage-reel-guy`, la production n'a pas été lue : Q1). **Gravité.** Fausse les livres sur une suite de gestes précise : P2, à requalifier P1 si un cas réel se présente. **Après coup**, Stripe seul a un contrôle de fin de période (`GAP_PAYOUT_WITHOUT_RECEIPT`, `crates/kesh-reconciliation/src/stripe.rs:99`) ; PayPal et Wise n'en ont aucun équivalent (`grep GAP_` de `kesh-reconciliation/src/{paypal,wise}.rs`).
+**Qui.** Les utilisateurs de comptes de prestataire (le contributeur ; Guy n'utilise aucun prestataire, réponse du 2026-12-08 : Q1). **Gravité.** Fausse les livres sur une suite de gestes précise : P2, à requalifier P1 si un cas réel se présente. **Après coup**, Stripe seul a un contrôle de fin de période (`GAP_PAYOUT_WITHOUT_RECEIPT`, `crates/kesh-reconciliation/src/stripe.rs:99`) ; PayPal et Wise n'en ont aucun équivalent (`grep GAP_` de `kesh-reconciliation/src/{paypal,wise}.rs`).
 
 ## Ce qui existe déjà, par niveau (lu au code de la branche, 2026-12-08)
 
@@ -58,7 +58,7 @@ Une issue déjà couverte ne se recode pas ; **rien de ce tableau n'est refait p
 - **C4** : le critère (a) à (e) est conservé, parce qu'il évite le bruit le plus évident (un autre versement déjà rattaché, un virement interne) : des faux positifs que le bleu ne doit pas montrer.
 - **C5** : la ligne bleue porte **un texte et une pastille bleue** ; la pastille est un petit composant du frontend `provider` (aucun composant `badge` n'existe sous `frontend/src/lib/components/ui`), à nommer pour que les trois autres niveaux le reprennent plus tard.
 - **C6** : le signal est un **champ additif de la réponse de la revue** (une table `sameAmountReceived`, identifiant de transaction proposée vers son résumé) : `c`, sans ⚠️.
-- **C7** : P2 gardée tant que Q1 n'est pas répondue.
+- **C7** : P2 gardée, sauf si l'agent du contributeur signale un cas réel (Q1).
 
 **Ce que le bleu laisse possible, dit franchement** : **rien n'empêche d'accepter**. Si l'utilisateur ne lit pas la ligne ou passe outre, la banque est débitée deux fois, et l'erreur se corrige par une écriture (contre-passation). Le contrôle de fin de période `GAP_PAYOUT_WITHOUT_RECEIPT` ne couvre que Stripe, après coup. Cette fiche **ne ferme pas** le risque, elle le rend visible ; c'est le compromis de la décision de Guy (un refus fondé sur le seul montant bloquait des recettes sans rapport).
 
@@ -153,7 +153,7 @@ Production : `crates/kesh-db/src/repositories/reconciliation_link.rs` (la lectur
 
 ## Questions au Project Lead
 
-- **Q1.** Avez-vous des comptes Stripe, PayPal ou Wise dans vos livres, et un versement a-t-il déjà été compté deux fois (alors P1) ? *(La production n'a pas été lue.)*
+- **Q1, répondue le 2026-12-08** : Guy n'utilise ni Stripe, ni PayPal, ni Wise ; le contributeur, oui. La question « un versement a-t-il déjà été compté deux fois ? » est posée à son agent (P1 si oui).
 - **Q2.** L'avertissement actuel de la page de réconciliation (Story 34-4) demande une confirmation pour un seul montant identique : dans votre gradation, c'est un bleu sans confirmation. On le laisse tel quel pour l'instant (S4), ou on le ramène au bleu dans une issue à part ?
 
 ## Change Log
