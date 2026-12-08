@@ -7,7 +7,7 @@ modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoi
 changement d'API, de route ni de règle de dévalidation. Q2 (clé `invoice-validate-success-body` retirée), Q3 (refus de modification
 non touché) et Q4 sont des choix de l'orchestrateur : tu les juges comme tels.
 
-- **Modèle : Opus ou Sonnet, différent de celui qui a développé (Opus 5.5 ; donc Sonnet). Contexte frais. Passe complète** (jamais
+- **Modèle : Opus ou Sonnet, différent de celui qui a développé (Sonnet 5.5 ; donc Opus). Contexte frais. Passe complète** (jamais
   ciblée, jamais Haiku). Langue du rapport : français.
 - Worktree : `/home/gcorbaz/devel/kesh-95-2`, branche `story/95-2-validation-facture-immuable`. Diff : `git diff origin/epic/95-tableau-de-bord...HEAD`
   (à aplatir). Fiche : `_bmad-output/implementation-artifacts/95-2-validation-facture-immuable.md` (Dev Agent Record, File List, Change Log).
