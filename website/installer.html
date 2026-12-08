@@ -4,7 +4,7 @@
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Installer Kesh — en moins de 10 minutes</title>
-	<meta name="description" content="Installer Kesh avec Docker Compose : deux fichiers, trois secrets, une commande. Moins de 10 minutes sur une machine où Docker est installé." />
+	<meta name="description" content="Installer Kesh avec Docker Compose : deux fichiers, les secrets, une commande. Moins de 10 minutes sur une machine où Docker est installé." />
 	<meta name="theme-color" content="#ffffff" />
 	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/installer.html" />
 	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/install.html" />
@@ -64,7 +64,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/docker-compo
 curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example -o .env</code></pre>
 					</li>
 					<li>
-						<h3>Générer trois secrets</h3>
+						<h3>Générer les secrets</h3>
 						<p>Dans <code>.env</code>, remplissez <code>KESH_JWT_SECRET</code>, puis décommentez et remplissez les deux mots de passe MariaDB, <code>MARIADB_ROOT_PASSWORD</code> et <code>MARIADB_PASSWORD</code>. Générez chacun par :</p>
 <pre><code>openssl rand -hex 32</code></pre>
 						<p>Sans secret, rien ne démarre : rien ne tourne avec une valeur par défaut. Le fichier porte ces mots de passe : réservez-en la lecture à son propriétaire. Choisissez les mots de passe MariaDB avant le premier démarrage : MariaDB ne les lit qu'à la création de la base, et en changer ensuite demande une procédure (sinon, erreur 1045) décrite au manuel d'administration.</p>

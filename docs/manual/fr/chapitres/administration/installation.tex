@@ -212,7 +212,7 @@ Kesh répond, sur une seule ligne~:
 \noindent\textbf{Terminer la première voie}
 
 \begin{keshetapes}
-    \item Connectez-vous avec l'identifiant \texttt{admin} et le mot de passe posé (\S\ref{sec:servir-https} pour l'adresse).
+    \item Connectez-vous avec l'identifiant \texttt{admin} et le mot de passe posé. Employez une adresse en \texttt{https://}, ou \texttt{http://localhost} depuis la machine (\S\ref{sec:servir-https}). À une autre adresse en \texttt{http://}, la connexion échoue.
     \item Remettez le \texttt{\#} devant \texttt{KESH\_ADMIN\_PASSWORD} et effacez sa valeur.
     \item Appliquez le changement par \texttt{docker compose up -d}.
 \end{keshetapes}
@@ -221,8 +221,8 @@ Kesh répond, sur une seule ligne~:
 \noindent\textbf{Terminer la seconde voie}
 
 \begin{keshetapes}
-    \item Sur la machine, ouvrez \texttt{http://localhost:8080}.
-    \item Créez le compte administrateur.
+    \item Sur la machine, ouvrez \texttt{http://localhost:8080}. Selon le navigateur, la connexion peut y échouer (\S\ref{sec:servir-https}).
+    \item Créez le compte administrateur. Si la connexion échoue ensuite, ne recommencez pas la création : servez Kesh en HTTPS (\S\ref{sec:servir-https}).
     \item Ensuite seulement, ouvrez l'accès~: par un proxy HTTPS (\S\ref{sec:servir-https}) ou par un autre port (\S\ref{sec:changer-port}).
 \end{keshetapes}
 
@@ -231,13 +231,14 @@ Kesh répond, sur une seule ligne~:
 \begin{itemize}
     \item \keshAttention\ Le mot de passe dans \keshpath{.env} est facultatif~: rien n'arrête un démarrage sans lui. L'écran \keshpath{/setup} est alors ouvert à toute machine qui atteint le port. % R035
     \item Sans port lié ni mot de passe posé, ne démarrez pas Kesh, même sur un réseau local. Un pare-feu sur l'hôte ne suffit pas (\S\ref{sec:ports-exposition}). % R061
-    \item Sans \texttt{KESH\_ADMIN\_USERNAME}, l'identifiant est \texttt{admin}. Sans \texttt{KESH\_ADMIN\_PASSWORD}, Kesh ne crée aucun compte, même si l'identifiant est posé. % R069
+    \item Avec les fichiers Compose, l'identifiant est \texttt{admin} si \texttt{KESH\_ADMIN\_USERNAME} manque. Sans Docker, Kesh ne crée un compte que si les deux variables sont posées. Dans tous les cas, sans \texttt{KESH\_ADMIN\_PASSWORD}, il n'en crée aucun, même si l'identifiant est posé. % R069
     \item Dès qu'un utilisateur existe, \keshpath{/setup} ne crée plus de compte, et Kesh n'en crée plus d'après \keshpath{.env}. % R059
     \item Retirez le mot de passe de \keshpath{.env} après la première connexion. Sinon, si vous le changez dans Kesh, le démarrage suivant remet celui de \keshpath{.env} et révoque les sessions. % R088
     \item Par défaut, cinq échecs en quinze minutes bloquent pour trente minutes \keshpath{/setup} et la connexion, par adresse. Ce frein ne remplace pas la protection du premier accès. % R036
     \item Au premier démarrage, Kesh prépare seul sa base. Il fait de même à chaque mise à jour qui la modifie. % R052
     \item Une modification de \keshpath{.env} s'applique par \texttt{docker compose up -d}. \texttt{docker compose restart} ne relit pas ce fichier. % R032
     \item Si la base ne répond pas, \texttt{/health} rend le code 503, avec \texttt{"status":"degraded"} et \texttt{"db":false}. % R034
+    \item Juste après le premier \texttt{docker compose up -d}, \texttt{/health} peut être refusé : Kesh peut ne pas être prêt. Attendez quelques secondes et relancez la commande. Si le refus dure, lisez \texttt{docker compose logs kesh-api}.
     \item Si Kesh ne démarre pas, \texttt{docker compose logs kesh-api} affiche le motif. % R089
     \item Quand la machine redémarre, Docker redémarre aussi Kesh, sauf si vous l'aviez arrêté vous-même. % R048
 \end{itemize}
@@ -491,7 +492,7 @@ DATABASE_URL=mysql://kesh:<mot de passe>@<adresse>:<port>/kesh
 \begin{lstlisting}[language=bash]
 sudo docker compose up -d
 \end{lstlisting}
-    \item Vérifiez sa réponse, avec \texttt{"status":"ok"} et \texttt{"db":true}~:
+    \item Vérifiez sa réponse, avec \texttt{"status":"ok"} et \texttt{"db":true}. Juste après le démarrage, un refus passe en quelques secondes : relancez la commande, puis lisez \texttt{sudo docker compose logs kesh-api}~:
 \begin{lstlisting}[language=bash]
 curl http://127.0.0.1:8080/health
 \end{lstlisting}

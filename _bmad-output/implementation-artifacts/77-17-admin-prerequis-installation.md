@@ -739,7 +739,7 @@ images tirées restent sur la machine d'essai).
 **Non éprouvé, donc écrit avec réserve ou non écrit** : tunnel SSH (pas de serveur SSH sur la machine d'essai : la phrase ne
 s'écrit pas, S11 demande un navigateur sur l'hôte) ; DSM, ses écrans, son port 80 et son proxy (« selon votre version de
 DSM », « peut ») ; Firefox et Safari sur `http://localhost` (« selon le navigateur ») ; certificat Let's Encrypt réel ; limites
-de taille et de durée de Caddy (« Vérifiez ») ; `HTTPS_PROXY` et `--build` (lus au code et au compose).
+de taille et de durée de Caddy (« Vérifiez ») ; `HTTPS_PROXY` et `--build` (lus au code et au compose, **non éprouvés** : aucune épreuve ne les a exécutés).
 
 **Écarts à la fiche.**
 - S15 ne décrit plus les écrans de Container Manager (création du projet) : tout se fait par SSH, la seule voie éprouvée (F14
@@ -879,3 +879,18 @@ zéro. Le retrait de « ou macOS » dans `a-propos-de-ce-manuel.tex` est postér
 - 2026-12-08 : développement (Opus 5.5), étape 0 et T1 à T6. Les deux chapitres sont réécrits en seize sections ; inventaire de 100
   lignes ; garde G25 adaptée ; #1939 et #1940, trouvées à l'étape 0, sont couvertes. Épreuves, écarts et contrôles au Dev Agent
   Record. Statut `review` ; prompt de la première passe de revue : `77-17-review-prompt-p1.md` (complète, Sonnet).
+- 2026-12-08 : revue de code P1 (Sonnet, tête `928aea090`) 0/0/2/4, remédiée en un lot (Opus 5.5), sur du texte seul (aucun
+  code de production). MEDIUM : M1 (`README.md`, voie rapide : l'étape 2 pose aussi `KESH_ADMIN_PASSWORD`, engendré par
+  `openssl rand -base64 24` comme dans `.env.example:121` ; l'étape 5 se connecte avec `admin` et retire la variable ; une phrase
+  renvoie au manuel pour la voie `/setup` ; les deux pages du site disaient déjà ce geste, mais `website/index.html` et
+  `website/en/index.html` listaient encore « Créer l'administrateur dans le navigateur » et « trois secrets » : alignés, ainsi que
+  les titres d'étape et les descriptions de `installer.html` et `install.html`), M2 (`installation.tex`, S11 et S15 : `/health`
+  peut être refusé juste après le premier `up -d` ; attendre, relancer, puis lire `docker compose logs kesh-api`). LOW : L1
+  (`premier-demarrage.tex`, étape 1 : renvoi à `sec:fermer-acces`), L2 (S11 : adresse à employer et risque de la création sans
+  connexion, `sec:servir-https`, aux deux voies), L3 (R069 : l'identifiant `admin` vient des fichiers Compose
+  (`docker-compose.yml:74`, `docker-compose.prod.yml:86`), non du code ; sans Docker, `config.rs:684` donne `None`), L4 (déclaré
+  ci-dessus : `HTTPS_PROXY` et `--build` lus, non éprouvés). Prémisses relues : `config.rs:97-145`, `.env.example:113-121`,
+  `bootstrap.rs:20-30`. Contrôles : manuel d'administration compilé sur une copie hors dépôt (3 passes, 0 référence indéfinie),
+  pages 18, 24 et 25 regardées, PDF aplati relu ; `langage-clair.py` mesure, glossaire et structure sans erreur sur les deux chapitres ;
+  gardes `textes_coherents` (44) et `configuration_transmise` (35) vertes. Non exercé : E2E, gate complet (aucun code).
+  Passe suivante, ciblée (Opus) : `77-17-review-prompt-p2-ciblee.md`.

@@ -10,7 +10,7 @@ Le \emph{bootstrap} crée seulement une \textbf{company provisoire} (placeholder
 \subsubsection{Procédure (nouveau flow recommandé v0.1.2+)}
 
 \begin{enumerate}
-    \item Démarrer la stack (\keshcommand{docker compose up -d}) \textbf{sans} renseigner \keshpath{KESH\_ADMIN\_*} dans \keshpath{.env}.
+    \item Démarrer la stack (\keshcommand{docker compose up -d}) \textbf{sans} renseigner \keshpath{KESH\_ADMIN\_*} dans \keshpath{.env}, et seulement après avoir protégé le premier accès (\S\ref{sec:fermer-acces}).
     \item Ouvrir \keshpath{https://compta.exemple.ch} dans un navigateur. L'écran « \textbf{Bienvenue dans Kesh} » apparaît automatiquement.
     \item Saisir un nom d'utilisateur (ex. \keshcommand{admin}), un mot de passe fort (≥ 12 caractères) et sa confirmation.
     \item Cliquer sur « \textbf{Créer le compte administrateur} ».

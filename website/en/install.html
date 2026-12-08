@@ -4,7 +4,7 @@
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Install Kesh — in under 10 minutes</title>
-	<meta name="description" content="Install Kesh with Docker Compose: two files, three secrets, one command. Under 10 minutes on a machine where Docker is installed." />
+	<meta name="description" content="Install Kesh with Docker Compose: two files, the secrets, one command. Under 10 minutes on a machine where Docker is installed." />
 	<meta name="theme-color" content="#ffffff" />
 	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/installer.html" />
 	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/install.html" />
@@ -64,7 +64,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/docker-compo
 curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example -o .env</code></pre>
 					</li>
 					<li>
-						<h3>Generate three secrets</h3>
+						<h3>Generate the secrets</h3>
 						<p>In <code>.env</code>, fill in <code>KESH_JWT_SECRET</code>, then uncomment and fill in the two MariaDB passwords, <code>MARIADB_ROOT_PASSWORD</code> and <code>MARIADB_PASSWORD</code>. Generate each one with:</p>
 <pre><code>openssl rand -hex 32</code></pre>
 						<p>Without a secret, nothing starts: nothing runs on a default value. The file holds these passwords: let only its owner read it. Choose the MariaDB passwords before the first start: MariaDB reads them only when it creates the database, and changing them afterwards takes a procedure (otherwise, error 1045) described in the administration manual.</p>
