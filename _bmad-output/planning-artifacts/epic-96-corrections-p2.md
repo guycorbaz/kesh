@@ -15,6 +15,7 @@ Règle « une issue de comportement par story » (§ *Cadence*). Les quatre P2 v
 | 96-3-facture-modification-reponse-perdue | 89-4 | #1828 | P2 | `frontend/src/lib/components/invoices` (`InvoiceForm`), `kesh-i18n` | non |
 | 96-4-comptes-bancaires-relecture-perimee | 89-5 | #1856 | P2 | `frontend/src/lib/features/bank-accounts` (page `bank-accounts`) | non |
 | 96-5-solde-dette-epic | — | — | — | dette des stories de l'epic ; plafond d'issues **à fixer par le Project Lead** (question Q1) | non |
+| 96-10-payer-facture-en-lot | — | #1880 | P3 | `kesh-db` (`payment_batches.rs`, `supplier_invoices.rs` : une lecture dans la vue), `kesh-api` (`supplier_invoices.rs` : champ additif `openPaymentBatch`), `kesh-i18n`, frontend `supplier-invoices` (fiche), manuel, `docs/api-external.md` ; **drafted** le 2026-12-08 ; recoupe la 96-9 | non |
 
 Ordre : la 96-1 part la première (kickoff du jour). Les 96-2, 96-3 et 96-4 sont indépendantes de la 96-1 et entre elles ; la 96-2 attend l'avis de l'agent du contributeur, la 96-3 l'entrée de l'Epic 70 dans `main` : **la 96-3 reste dans l'epic, mais sortira vers un epic ultérieur si l'Epic 70 n'est pas dans `main` à temps pour la coupure**. Pendant ces attentes, le travail passe à ce qui n'en dépend pas (§ *Communication*).
 

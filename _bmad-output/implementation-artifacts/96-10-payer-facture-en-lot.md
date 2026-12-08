@@ -1,0 +1,91 @@
+# Story 96-10-payer-facture-en-lot : la fiche d'une facture déjà dans un lot « Créé » dit où elle est, au lieu de laisser saisir un paiement que le serveur refusera
+
+Status: drafted
+
+*Fiche rédigée le 2026-12-08 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Worktree `kesh-96-10`, branche `story/96-10-payer-facture-en-lot` (partie de `epic/96-corrections-p2`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (coupure jeudi 2026-12-10 à midi), numéro provisoire. Issue : **#1880 (P3, `bug`)**. Modèle de forme : `96-4-comptes-bancaires-relecture-perimee.md`. Voisine : 96-9 (#1879, formulaire de création des lots).*
+
+## Story
+
+En tant qu'utilisateur qui ouvre la fiche d'une facture fournisseur validée déjà engagée dans un lot de paiement « Créé », je veux que le bloc « Payer la facture » **dise que la facture attend dans le lot n° N (exécution le JJ.MM.AAAA) et m'y mène**, pour ne plus remplir un formulaire que le serveur refusera.
+
+## Ce que la fiche sait déjà, et ce qui manque
+
+Établi au code (T1 écrit les tests).
+
+- **Le refus du serveur** : `pay` appelle `guard_not_in_generated_batch` (`supplier_invoices.rs`), qui refuse si une ligne **non libérée** d'un lot `generated` porte la facture (`in_generated_batch`, `OPEN_BATCH_LINE_SQL`) : `409 ILLEGAL_STATE_TRANSITION`. **L'issue se trompe de code** : `SUPPLIER_INVOICE_IN_PAYMENT_BATCH` est le motif de *l'annulation* et du *repassage en brouillon*, pas du paiement. Le refus reste **inchangé**.
+- **Ce que la fiche porte** : `cancelBlockedBy = SUPPLIER_INVOICE_IN_PAYMENT_BATCH` (dernier rang de `supplier_invoice_cancel_blocker`), d'où la note grise sous le bloc « Annuler ». **Insuffisant** : ce code ne nomme **ni le lot ni sa date**, et il est **masqué** par tout motif de rang inférieur (période verrouillée, compte archivé…), alors que le paiement reste refusé par la garde du lot. `lastConfirmedBatch` et `heldByConfirmedBatchId` ne parlent que des lots **confirmés**.
+- **Conclusion** : le lot « Créé » qui engage la facture **n'est pas dans la réponse**. La 96-10 ajoute **un champ additif** à la vue de la facture. La 96-9 (liste du formulaire de création) a besoin, elle, d'une information par ligne de **liste**, autre objet ; elles ne s'attendent pas l'une l'autre, mais la fonction de lecture ci-dessous est à écrire **une seule fois** (voir Recoupements).
+
+## Les états d'un lot, et ce qui se passe
+
+Un lot n'a que trois états (`generated` « Créé », `confirmed`, `cancelled`) ; « transmis » n'est pas un état, c'est `pain001FileState` (fichier téléchargé ou non), sans effet sur la garde du paiement.
+
+| Lot | Ligne de la facture | Garde du paiement | Fiche (après la story) |
+|---|---|---|---|
+| `generated`, fichier non téléchargé **ou** téléchargé | non libérée | **refuse** | avis + lien, formulaire masqué |
+| `generated` | libérée par un administrateur | laisse payer | formulaire |
+| `confirmed` | la facture est payée par le lot (statut `paid`) ; rouverte par l'annulation du règlement : retenue, non libérée | laisse payer (la retenue ne vaut que pour un nouveau lot) | formulaire, avis de retenue existant inchangé |
+| `cancelled` | libérée, ou retenue (fichier téléchargé / inconnu) | laisse payer | formulaire |
+
+Seule la première ligne change. **Droits** : l'avis et le lien se montrent à **tous les rôles** (comme le bloc « Payer » aujourd'hui, et comme la lecture d'un lot) ; le serveur reste l'arbitre du droit de payer (Comptable ou Administrateur). **Relecture** : l'écran lit la facture au chargement ; un lot créé ailleurs ensuite se révèle au refus (`ILLEGAL_STATE_TRANSITION` relit déjà la facture, `isStaleState` / `reloadAfterStaleRefusal`) ; un lot annulé ailleurs se révèle au retour sur la fiche (montage neuf). Pas de relecture périodique (angle mort).
+
+## Voie retenue (la plus simple)
+
+- **Serveur, lecture seule** : `payment_batches::open_batch_for_invoice(executor, company_id, invoice_id) -> Option<(i64, NaiveDate)>`, qui lit `pb.id` et `pb.requested_execution_date` par `OPEN_BATCH_LINE_SQL` (littéral écrit une seule fois, garde de source `payment_batch_predicates_inventory`) `AND pbi.supplier_invoice_id = ? AND pb.company_id = ? LIMIT 1`, non verrouillante ; appelée dans `get_settlement_view_in_tx`, donc dans l'instantané de la fiche et des neuf gestes qui écrivent. Réponse : `openPaymentBatch: { id, requestedExecutionDate } | null` (additif, `c` ; `null` aussi quand non calculé, comme `heldByConfirmedBatchId`). `from_parts` : `None`.
+- **Frontend** (`supplier-invoices/[id]/+page.svelte`) : dans `{#if invoice.status === 'open'}`, `{#if invoice.openPaymentBatch}` remplace le formulaire par un bloc `data-testid="supplier-invoice-pay-in-batch"` : avis, puis lien `/payment-batches/{id}`. Sinon, le formulaire, inchangé. La note grise sous « Annuler » et son texte restent.
+- **Textes** (quatre locales, `supplier-invoices-pay-in-batch` et `supplier-invoices-pay-in-batch-link`, paramètres `{ $batch }` et `{ $date }`) :
+  - fr : « En attente de paiement dans le lot n° { $batch } (exécution le { $date }). Pour la payer seule, annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot. » ; lien « Ouvrir le lot n° { $batch } ».
+  - de, it, en : traductions fidèles, dans le registre des clés voisines (`supplier-invoices-cancel-blocked-in-payment-batch`). Date par `formatSwissDate`.
+
+## Critères d'acceptation
+
+1. **API** : `GET /supplier-invoices/{id}` d'une facture ouverte dont une ligne non libérée appartient à un lot `generated` porte `openPaymentBatch { id, requestedExecutionDate }` ; `null` si le lot est `confirmed` ou `cancelled`, si la ligne est libérée, si la facture n'est dans aucun lot, ou si le lot est d'**une autre société** (jamais lu). Les réponses des neuf gestes portent le même champ, calculé dans leur instantané.
+2. **Écran** : facture ouverte avec `openPaymentBatch` : le bloc d'avis (lot, date en `JJ.MM.AAAA`, lien vers `/payment-batches/{id}`) **remplace** le formulaire : ni compte, ni date, ni bouton `supplier-invoice-pay-submit`. Rouge sur `main`. Même rendu pour Administrateur, Comptable et Consultation.
+3. **Sans lot** (champ `null`) : formulaire inchangé, bouton actif ; **facture payée, annulée, brouillon** : aucun avis.
+4. **Refus inchangé** : `POST …/pay` sur une facture d'un lot `generated` rend toujours `409 ILLEGAL_STATE_TRANSITION` (test existant, sans modification d'assertion). Un lot créé après le chargement : le refus relit la facture, l'avis remplace le formulaire (rouge sur `main`).
+5. **Quatre langues** : les deux clés dans fr, de, it, en ; le lien et la date se rendent ; `lint-i18n-ownership` et `i18n-keys.test.ts` (`sitesTotal` recompté) verts.
+6. **Mutations** (chacune fait rougir au moins un test) : (a) retirer la condition `openPaymentBatch` de la vue ; (b) la lecture sans `released_at IS NULL` (ou sur `confirmed`) ; (c) la lecture sans `pb.company_id` ; (d) lien vers un autre identifiant.
+7. **Manuel** (§ T4) et **notes de version** (ci-dessous).
+
+## Tâches
+
+*Tests rouges d'abord, commités rouges, puis le correctif.*
+
+- **T0. Reprise.** Rebaser sur l'epic ; contrôler que `supplier_invoices.rs` (liste du contributeur TVA, Epics 81 à 88) n'a pas bougé sur ses branches poussées ; contrôler avec la 96-9 le sort de la fonction de lecture (Recoupements).
+- **T1. Tests rouges.** Intégration `kesh-db` (`#[sqlx::test]`, schéma de test) : `open_batch_for_invoice` sur les lignes du tableau, plus l'autre société ; `kesh-api` : AC 1 et 4 (champ sur le `GET` et sur la réponse d'un geste ; refus du paiement inchangé) ; Vitest de la page (motif de `supplier-invoice-display-page.test.ts`) : AC 2, 3 et le lot apparu au refus.
+- **T2. Correctif.** Fonction de lecture, champ de la vue (`SupplierInvoiceSettlementView`) et de la réponse (`from_view`), bloc Svelte, types TypeScript, catalogues.
+- **T3. Propagation.** Greper `lastConfirmedBatch` et `heldByConfirmedBatchId` (réponse, types, mocks de tests, `docs/api-external.md`) : chaque site qui construit une `SupplierInvoiceResponse` ou une vue reçoit le champ.
+- **T4. Manuel** (`factures-fournisseurs-et-paiements.tex`, § *Régler une facture fournisseur*, après la liste des deux moyens de paiement) : **un paragraphe** : une facture engagée dans un lot « Créé » ne se règle pas depuis sa fiche ; la fiche dit le lot et sa date d'exécution et y mène, pour tous les rôles ; annuler le lot (jamais téléchargé) ou faire libérer la facture par un administrateur la rend payable ; le paiement par l'API est refusé de même (`ILLEGAL_STATE_TRANSITION`). `docs/api-external.md` : champ additif `openPaymentBatch` au paragraphe de `lastConfirmedBatch`. PDF aplati avant de greper à la revue ; aucun PDF commité.
+- **T5. Gates et recette visuelle.** Gate complet (`kesh-db`, `kesh-api` touchés ; pas de migration) et E2E des factures fournisseurs et des lots. **Captures** (base de démonstration, thème clair, hors dépôt, `kesh-gate-logs/`) : l'avis (Administrateur), l'avis (Consultation), le formulaire après annulation du lot et retour sur la fiche, l'avis en allemand (texte long).
+- **T6. Validation et revue** (*Review Iteration Rule*) ; chaque prompt nomme le manuel, PDF compris, et exige les axes exercés et non exercés.
+
+## Notes de version (pour le CHANGELOG, v0.26.0)
+
+> **Factures fournisseurs** ([#1880](https://github.com/guycorbaz/kesh/issues/1880)) : la fiche d'une facture déjà dans un lot de paiement « Créé » n'offre plus le formulaire « Payer » : elle indique le lot et sa date d'exécution et y mène. L'API de la facture porte le champ additif `openPaymentBatch` ; le refus du paiement est inchangé.
+
+*Aucune migration ; changement additif de l'API (`c`, sans ⚠️).*
+
+## Recoupements
+
+- **96-9** (#1879) : mêmes zones (lots, `payment_batches.rs`, catalogues, chapitre du manuel). La fonction `open_batch_for_invoice` est **propre à la 96-10** ; si la 96-9 veut le même fait par ligne de liste, elle l'appelle ou joint la même constante `OPEN_BATCH_LINE_SQL`, sans second littéral. Premier arrivé écrit, second reprend.
+- **Contributeur TVA (Epics 81 à 88)** : sa liste nomme `supplier_invoices.rs` ; la 96-10 y ajoute une lecture et un champ de vue : **à lui signaler avant le développement**.
+- **Epic 91** (menus) : aucun fichier commun relevé.
+
+## Angles morts assumés
+
+- **Pas de relecture automatique** quand le lot change ailleurs : un lot annulé se voit au retour sur la fiche, un lot créé au refus.
+- **Autres entrées de paiement** (règlement groupé, réconciliation) : non examinées, hors fiche.
+- **Facture retenue par un lot confirmé ou annulé** : le serveur laisse payer, l'écran aussi ; inchangé.
+
+## Fichiers touchés (prévus)
+
+Production : `crates/kesh-db/src/repositories/payment_batches.rs`, `supplier_invoices.rs` ; `crates/kesh-api/src/routes/supplier_invoices.rs` ; catalogues `kesh-i18n` (quatre locales) ; `frontend/src/routes/(app)/supplier-invoices/[id]/+page.svelte`, `frontend/src/lib/features/supplier-invoices/supplier-invoices.types.ts` ; manuel `factures-fournisseurs-et-paiements.tex`, `docs/api-external.md`. Modules de production : `kesh-db`, `kesh-api`, `kesh-i18n`, frontend `supplier-invoices` (quatre ; sous la borne de cinq). **Aucune migration.**
+
+## Questions au Project Lead
+
+- **Q1.** Le champ d'API : la voie retenue ajoute `openPaymentBatch` (serveur, quatre modules). La voie sans serveur (lire `cancelBlockedBy`) ne nomme pas le lot et est masquée par d'autres motifs : écartée. **Défaut : le champ.**
+- **Q2.** Le sort de la 96-9 : elle réutilise la fonction de lecture ou fait sa propre jointure de liste. **Défaut : chacune son besoin, une seule constante SQL.**
+
+## Change Log
+
+- 2026-12-08 — Fiche rédigée (agent de rédaction, Sonnet 5.5), statut `drafted`. Validation P1 à lancer (Opus).
