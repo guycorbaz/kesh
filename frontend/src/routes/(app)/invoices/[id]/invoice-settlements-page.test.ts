@@ -779,4 +779,26 @@ describe("fiche facture — créer un avoir : l'avis avant le geste (Story 96-11
     expect(await r.findByTestId("invoice-credit-note-confirm")).toBeTruthy();
     expect(r.queryByTestId("invoice-credit-note-blocked")).toBeNull();
   });
+
+  it("le refus du serveur ne reste pas affiché après « Annuler » puis réouverture du dialogue (revue P1 L3)", async () => {
+    getInvoiceMock.mockResolvedValue(
+      invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00" }),
+    );
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
+    createCreditNoteMock.mockRejectedValue({
+      code: "CREDIT_NOTE_INVOICE_SETTLED",
+      message: "Cette facture porte un règlement, même partiel.",
+      status: 409,
+    });
+    const { findByTestId, queryByTestId, getByRole } = await ouvrir(false);
+    await fireEvent.click(await findByTestId("invoice-credit-note-confirm"));
+    expect(await findByTestId("invoice-credit-note-error")).toBeTruthy();
+
+    await fireEvent.click(within(getByRole("dialog")).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(queryByTestId("invoice-credit-note-error")).toBeNull());
+    await fireEvent.click(await findByTestId("invoice-credit-note-button"));
+    await findByTestId("invoice-credit-note-confirm");
+    expect(queryByTestId("invoice-credit-note-error")).toBeNull();
+  });
 });
