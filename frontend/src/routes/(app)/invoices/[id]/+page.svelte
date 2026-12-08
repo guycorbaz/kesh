@@ -2323,7 +2323,10 @@
 			<Dialog.Footer>
 				<Button
 					variant="outline"
-					onclick={() => (creditNoteOpen = false)}
+					onclick={() => {
+						creditNoteOpen = false;
+						creditNoteError = '';
+					}}
 					data-testid="invoice-credit-note-close"
 				>
 					{creditNoteBlockedBySettlement

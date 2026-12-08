@@ -875,7 +875,7 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
 Lettrage figé~: prenez sa date la plus récente, en général celle du dernier règlement. Un administrateur recule le verrou avant elle, et rouvre de même son exercice s'il est clôturé ou suivi d'un exercice clôturé. % R320
 
 %%── 29 ──
-\subsection{Le lettrage d'une facture soldée}
+\subsection{Le lettrage d'une facture soldée}\label{sec:lettrage-facture}
 
 \keshconcept
 
@@ -1075,8 +1075,8 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item La liste des avoirs montre, sous \emph{Total TTC}, le total TVA comprise de chaque avoir, arrondi repris de la facture compris. Sans TVA, il égale le hors taxe, à l'arrondi à 5~centimes près. La liste ne se trie pas. % R453
     \item Le pied du détail d'un avoir montre son \emph{Total HT}, puis son \emph{Total TTC}~: celui que la liste et le PDF reprennent. % R454
     \item Le détail d'un avoir n'a ni récapitulatif de la TVA ni ligne d'arrondi~: l'écart entre ses deux totaux ne s'y détaille pas. % R454
-    \item Kesh refuse un avoir tant que la facture porte un règlement ou un solde, même partiel. La fenêtre «~Créer un avoir~» le dit avant la confirmation et renvoie à la liste «~Règlements~» de la fiche~: on y annule d'abord le règlement ou le solde. Si l'un d'eux ne s'annule pas (rapproché, période close…), la liste en donne le motif (\S\ref{sec:annuler-reglement}). % R381
-    \item Une facture \emph{Payée} sans règlement à la liste (\S\ref{sec:annuler-reglement}) refuse aussi l'avoir~: la fenêtre ne le dit qu'au refus. % R459
+    \item Kesh refuse un avoir tant que la facture porte un règlement ou un solde, même partiel. La fenêtre «~Créer un avoir~» le dit avant la confirmation. Elle renvoie à la liste «~Règlements~» de la fiche, où l'on annule d'abord le règlement ou le solde. Si l'un d'eux ne s'annule pas (rapproché, période close…), la liste en donne le motif (\S\ref{sec:annuler-reglement}). % R381
+    \item Une facture \emph{Payée} sans règlement à la liste (\S\ref{sec:lettrage-facture}) refuse aussi l'avoir~: la fenêtre ne le dit qu'au refus. % R468
     \item Un reste que le client ne paiera pas se solde en perte (\S\ref{sec:solder-reste}). % R382
     \item La date de l'avoir tombe dans un exercice ouvert. % R391
     \item Si la réponse se perd à «~Créer un avoir~», l'avoir a peut-être été écrit. Kesh ferme le dialogue et relit la facture. % report epic 75
