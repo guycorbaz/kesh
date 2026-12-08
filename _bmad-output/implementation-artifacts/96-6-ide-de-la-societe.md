@@ -1,6 +1,6 @@
 # Story 96-6-ide-de-la-societe : l'administrateur ajoute, corrige ou efface le numéro IDE de la société dans Paramètres, avec le contrôle de l'assistant
 
-Status: ready-for-dev
+Status: in-progress
 
 *Fiche rédigée le 2026-12-08 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur), remédiée le même jour après trois passes de validation (voir le Change Log). Workflow `bmad-create-story`, sans développement. Worktree `kesh-96-6`, branche `story/96-6-ide-de-la-societe`, partie de `epic/96-corrections-p2`, dans laquelle `origin/main` est fusionné au `5876f60d3`. Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1959 (P2, `bug`, retenue par Guy pour la v0.26.0 le 2026-12-08)**. Modèle de forme : `96-4-comptes-bancaires-relecture-perimee.md`. **Aucune migration.***
 
