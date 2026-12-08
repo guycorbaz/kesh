@@ -9,12 +9,12 @@ de dévalidation. Les décisions D-a à D-d de la fiche (texte du refus, clé `i
 
 - **Modèle : Opus** (le développement est de Sonnet 5.5 / Opus 5.5 selon le commit ; la passe complète alterne : Opus). Contexte frais.
   **Passe complète** (jamais ciblée, jamais Haiku). Langue du rapport : français.
-- Worktree : `/home/gcorbaz/devel/kesh-95-4`, branche `story/95-4-solde-dette-epic`. Diff : `git diff origin/epic/95-tableau-de-bord...HEAD`
+- Worktree : `kesh-95-4`, branche `story/95-4-solde-dette-epic`. Diff : `git diff origin/epic/95-tableau-de-bord...HEAD`
   (à aplatir). Fiche : `_bmad-output/implementation-artifacts/95-4-solde-dette-epic.md` (Dev Agent Record, File List, Change Log).
 - Lis d'abord le `CLAUDE.md` (Qualité du code, Recette visuelle, Review Iteration Rule, Propagation post-patch, Inventorier les sites
   NON RÉSOLUS, Documentation à synchroniser, « Toute règle visible s'écrit au manuel », « Une promesse fausse dans la documentation »,
   « Les cas rares s'écrivent ») et `docs/agents-orchestration.md`.
-- Captures : `/home/gcorbaz/devel/kesh-gate-logs/s95-4/modifier-{validee,annulee}-{fr,de,it,en}.png` (à regarder avec l'outil de lecture d'images).
+- Captures : `kesh-gate-logs/s95-4/modifier-{validee,annulee}-{fr,de,it,en}.png` (à regarder avec l'outil de lecture d'images).
 
 ## Interdits
 
@@ -26,7 +26,7 @@ Tu n'écris **aucun fichier** hors de ton rapport. Tu ne lances **ni** `cargo`, 
 interpréteur. Permis : `git log|show|diff|grep`, `grep`, `sed -n`, `cat`, `ls`, `wc`, `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`
 (en tube), `gh … view|list`.
 
-Rapport : `/home/gcorbaz/devel/kesh-gate-logs/s95-4/review-p1.md` (le seul fichier que tu écris).
+Rapport : `kesh-gate-logs/s95-4/review-p1.md` (le seul fichier que tu écris).
 
 ## Axes (chacun exercé, ou déclaré non exercé avec sa raison ; un « 0 finding » sans cette liste ne compte pas)
 
