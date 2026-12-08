@@ -32,7 +32,7 @@
     \keshterme{Grand livre}{Ensemble des comptes individuels reprenant toutes les écritures qui les concernent.}{}
     \keshterme{IDE}{Identifiant Unique des Entreprises (Suisse), format CHE-XXX.XXX.XXX.}{}
     \keshterme{Journal}{Enregistrement chronologique de toutes les écritures comptables.}{}
-    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision --- voir la section «~Traçabilité~».} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucune entrée ne peut y être modifiée, ni supprimée sur une installation en service.}{}
+    \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision.} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucun écran n'y modifie une entrée, ni n'en supprime une sur une installation en service.}{}
     \keshterme{Lettrage}{Marque posée sur des lignes d'un même compte d'actif ou de passif dont la
           somme est nulle, pour dire qu'elles se soldent entre elles (une écriture et sa
           contre-passation, un acompte et sa reprise\ldots). Le lettrage manuel, les
@@ -94,6 +94,9 @@ La QR-facture d'un rappel porte le reste dû plus les frais non encaissés~; ava
 Chaque rappel a ses propres frais, un administrateur peut annuler un rappel, et un rappel manuel ne se date plus d'avant le dernier de son niveau.
 Après la mise à jour, faites désigner le compte de produit des frais de rappel.
 
+\paragraph{Version 0.20.0.}
+Le journal d'audit affiche l'heure de Zurich (\S\ref{sec:tracabilite-consulter})~; avant, il affichait l'heure du poste.
+
 \paragraph{Version 0.19.1.}
 Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
 Cela vaut pour le prix d'un article, les frais d'un niveau de rappel, le montant minimal d'une facture et les bornes du filtre des écritures.
@@ -106,6 +109,15 @@ L'assistant de démarrage contrôle le nom et l'adresse de la société comme la
 L'assistant de démarrage affiche «~Configuration en cours…~», puis la page «~Configuration terminée~». Avant cette version, la page restait blanche à la fin.
 La mise en place n'est plus refusée quand vous avez ouvert le journal, les comptes bancaires, une facture ou les réglages de facturation avant de la terminer.
 Elle ne désigne plus comme compte débiteurs ou créanciers un compte lié à un compte bancaire.
+Les dates du journal d'audit filtrent des jours de Zurich, à l'écran comme à l'export. Avant cette version, elles filtraient des jours UTC~: une opération faite entre minuit et une heure du matin (deux en été) paraissait à la veille.
+
+\paragraph{Version 0.17.8.}
+Quand une clé API annule un règlement ou un solde, le journal d'audit ajoute «~(clé API)~» au nom de l'auteur (\S\ref{sec:tracabilite-auteur}).
+Cela vaut pour une facture client et pour le paiement d'une facture fournisseur. Les entrées d'avant cette version ne portent pas cette marque.
+
+\paragraph{Version 0.17.7.}
+Le journal d'audit marque «~(clé API)~» le retour en brouillon d'une facture fournisseur fait par une clé.
+Il marque aussi les écritures qu'une clé saisit ou contre-passe, et celles d'un rapprochement bancaire qu'elle fait. Les entrées d'avant cette version ne portent pas cette marque.
 
 
 \subsection{Raccourcis clavier}
