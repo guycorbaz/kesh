@@ -95,6 +95,8 @@ describe('le total de l’exercice (#1273, AC1, AC2, AC4, AC8)', () => {
 		// Il nomme l'image et se cache aux technologies d'assistance : une seule lecture.
 		expect(heading.getAttribute('aria-hidden')).toBe('true');
 		expect(svg.getAttribute('aria-labelledby')).toContain(heading.id);
+		// Le nom calculé, tel qu'un lecteur d'écran le reçoit : l'intitulé, puis la description, une fois chacun.
+		expect(screen.getByRole('img', { name: /^Total de l’exercice 2026 : total de l’exercice, revenus .+, dépenses .+\.$/ })).toBe(svg);
 		expect(svg.querySelector('title')).toBeNull();
 		// Le texte n'existe qu'une fois dans le résumé (ni dans la description, ni en `<title>`).
 		expect(svg.querySelector('desc')?.textContent).not.toMatch(/^Total de l’exercice$/);
