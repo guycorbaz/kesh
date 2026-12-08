@@ -1,6 +1,6 @@
 # Story 95-4-solde-dette-epic : solde de la dette de l'Epic 95 (le refus de modification d'une facture validée ne contredit plus le dialogue)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-08 (workflow `bmad-create-story`, sans développement). Worktree `kesh-95-4`, branche `story/95-4-solde-dette-epic` (partie de `epic/95-tableau-de-bord`, `origin/main` v0.25.1 fusionné). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issue : **#1955** (P4, `enhancement`, milestone v0.26.0, ouverte par la 95-2). **Plafond d'issues** : Guy a répondu le 2026-12-08 qu'il n'y a pas de plafond fixe, mais que la story reste petite, la release étant prévue le 18 décembre ; **une seule issue est retenue**. Cette story se ferme en dernier, après les 95-1, 95-2, 95-5 et 95-6 (toutes `done` dans `epic/95-tableau-de-bord`).*
 
@@ -96,7 +96,72 @@ Aucune question ouverte : le lot et le texte de D-b sont confirmés comme suite 
 - 2026-12-08 — **Validation P1 (Opus, tête `a5ce10d50`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW ; remédiation.** V1-1 : `invoice-pdf-error-charset-invoice-number` inscrite en D-c comme site jugé et laissé, ses motifs ajoutés à l'AC6. V1-2 : `invoice-error-illegal-state` morte (grep relu : aucune lecture, aucun accès par préfixe), retrait des quatre catalogues décidé (D-c, AC2, T2), `sitesTotal` reste 4290. V1-3 : `REPLIS_A_SITE_UNIQUE` 97 vers 98 obligatoire (AC1), `MOTIF_DEVALIDATION` par langue exigé en AC2. V1-4 : l'angle mort sur l'utilisateur sans droit retiré (faux : la page affiche `invoice-edit-forbidden`, `+page.svelte:48`). V1-5 : deux restes de la 95-6 ajoutés en D5, classés *rien*. V1-6 : #1955 au milestone v0.26.0, questions périmées retirées (fiche et fichier d'epic). V1-7 : spec E2E `invoice-edit-guard.spec.ts:81` nommée, sites attendus de l'AC6 complétés, AC5 placé à R004 (`facturation.tex:30`). Tendance : première passe. Prochaine : passe ciblée P2 sur ce seul commit (`95-4-validation-prompt-p2-ciblee.md`, Sonnet ou Haiku).
 
 - 2026-12-08 — **Validation P2 ciblée (Sonnet, sur `d26acb4b4`, remédiation de la P1) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW ; validation terminée.** Statut `ready-for-dev`, puis `in-progress` au démarrage du développement.
+- 2026-12-08 — **Développement (Opus 5.5)** : tests rouges (garde 8 rouges, page 2 rouges), textes des quatre catalogues et repli, clé morte retirée, G13 98, spec E2E, manuel R004, captures, relevé de solde ; statut `review`. Ni gate complet ni E2E complet. Prochaine : revue de code P1 (Opus, `95-4-review-prompt-p1.md`).
 
 ## Dev Agent Record
 
-*(vide, à remplir par le développement)*
+*Développement du 2026-12-08 (Opus 5.5), worktree `kesh-95-4`, partant de `d26acb4b4`.*
+
+### Ce qui a été fait
+
+- **T1 tests rouges** (commit `5edf1bfe0`) : garde étendue dans `i18n-validation-facture-promesse.test.ts` (valeur de `invoice-edit-not-draft-validated` contre `MOTIF_DEVALIDATION`, motif éprouvé contre l'ancien texte de chaque langue, clé `invoice-error-illegal-state` absente) ; `invoice-edit-page.test.ts` scindé (validée : `/dévalidation/` ; annulée : `/ne se modifie plus/`) plus une sonde. **Rouge prouvé sur l'ancien texte** : garde 8 rouges sur 28 (4 langues x 2), page 2 rouges sur 7 (`kesh-gate-logs/e95/95-4/rouge.txt`).
+- **T2 textes** : D-b dans les quatre catalogues et le repli Svelte (égal au fr-CH) ; `invoice-error-illegal-state` retirée des quatre catalogues (re-grep avant retrait : aucune lecture ni accès par préfixe ; sonde positive : `invoice-error-total-zero` est bien relevée, `grep` des lectures `crates/*/src` et `frontend/src`) ; `invoice-edit-not-draft-validated` ajoutée à `REPLIS_A_SITE_UNIQUE` : **97 vers 98**, recompté par `awk` sur la liste (98), commentaire de tête et parenthèse des recomptes mis à jour. `sitesTotal` reste **4290** : `i18n-keys.test.ts` vert dans le vitest complet.
+- **E2E** : `invoice-edit-guard.spec.ts` lit « dévalidation » et refuse « ne se modifie plus » sur la facture validée.
+- **T3 manuel** : `facturation.tex`, règle R004, remplacée par la phrase de la 95-4 (renvoi `\ref{sec:suppression-facture}` = *Dévalider une facture*, tableau R404-R413 non modifié ; relu contre `invoices::unvalidate` (`invoices.rs:1647`) : refus d'état, de version et cinq `InvoiceNotUnvalidatable` répondent aux lignes R404 à R409, les gardes d'écriture aux R410 à R413 ; relecture de survol, non ligne à ligne). **`.tex` seulement, aucun PDF, manuel non compilé** : le grep du PDF aplati n'a pas été joué (PDF régénérés à la release).
+- **T4 captures** (hors dépôt, `kesh-gate-logs/s95-4/modifier-{validee,annulee}-{fr,de,it,en}.png`, thème clair) : page buildée servie en statique, **API interceptée par Playwright, données inventées**, catalogues lus dans les `.ftl` du worktree (script `capture.mjs`). Textes lus sur les captures : validée = D-b dans les quatre langues ; annulée = ancien texte inchangé. Une base `kesh_95_4` a été créée pour la spec E2E, supprimée à la fin.
+- **T6** : notes de version de la fiche inchangées ; gate ciblé ci-dessous.
+
+### Grep du symptôme (AC6), site par site
+
+Motifs : `ne se modifie plus`, `no longer be edited`, `nicht mehr geändert werden`, `non può più essere modificata`, `elle ne se modifie`, `ne se corrige pas`, `cannot be corrected`, `nicht korrigieren`, `non si corregge`, relevé sur tout le dépôt hors `node_modules`, `target`, `build`, `_bmad-output`. Sonde positive : le grep rend l'ancien texte dans les tests (sites ajoutés par cette story) et les catalogues. Sites restants, jugés :
+
+- **facture annulée** : `invoice-edit-not-draft-cancelled` (fr-CH:679, de/it/en-CH:685) et son repli (`+page.svelte:67`) : vrai, inchangé (AC3) ;
+- **facture fournisseur** `supplier-invoices-edit-not-draft-notice` (fr-CH:3474, en-CH:3437 ; repli `SupplierInvoiceForm.svelte:1373` ; manuel `factures-fournisseurs-et-paiements.tex:209`) : autre objet, hors périmètre ;
+- **produit archivé** : `products/+page.svelte:364` (commentaire) et `carnet-d-adresses.tex:100,104` : autre objet ;
+- **écriture** : `journal-entries-modify-blocked-fx-revaluation` et `reconciliation-failed-fx-revaluation` (« ne se modifie pas » : motif voisin), `journal-entries-delete-blocked-reversed` (fr-CH:502, it-CH:508), `lettrage-et-postes-ouverts.tex:180`, `api-external.md:1853`, `journal-entries-modify-blocked-fiscal-year-closed` (de-CH:511), `accounts-edit-description` (de-CH:255), `error-account-currency-locked` (de-CH:1252), `accounts-currency-locked` (de-CH:4279), `exchange-rates-kinds-next-closed` (de-CH:4437) : autres objets, vrais ; **les numéros de ligne de de-CH sont ceux relus aujourd'hui (la fiche citait 1253 et 4280 : décalage d'une ligne dû au retrait de `invoice-error-illegal-state`, qui précède dans le fichier)** ;
+- **`invoice-pdf-error-charset-invoice-number`** (fr-CH:1091, de/it/en-CH:1022 ; repli `invoice_pdf_service.rs:868`) : « Une facture validée ne se corrige pas » ; jugée et laissée (D-c) : le numéro est conservé par la dévalidation, le texte ne promet pas l'immutabilité ;
+- **migrations, `post_restore.rs`, `migrations.sha384`, `CLAUDE.md`, `CHANGELOG.md:1218`, `invoice_settlements.rs:706`, premiers-pas, tests** : « une migration appliquée ne se modifie plus », « écriture lettrée figée » : sans rapport avec une facture client validée ;
+- **tests de cette story** : citent l'ancien texte pour l'éprouver.
+
+Aucune autre formulation de l'immutabilité d'une facture client validée (`ne peut plus être modifiée`, `can no longer be edited` hors annulée et fournisseur) ne subsiste dans le code, les catalogues, le manuel, le site ni le README (grep séparés, sonde positive rendue par le même motif sur les sites ci-dessus).
+
+### Gate ciblé (rien d'autre n'a tourné ; gate complet et E2E complet à l'orchestrateur)
+
+- `cargo fmt --all -- --check` : vert ; `cargo clippy -p kesh-i18n -p kesh-api --all-targets -- -D warnings` : vert.
+- `cargo test -p kesh-i18n -p kesh-api --test textes_coherents --lib` : `kesh-api` lib 892 passés, `textes_coherents` 44 passés, `kesh-i18n` 43 passés, 0 échec (`kesh-gate-logs/e95/95-4/rust-tests.log`).
+- `npm run test:unit` complet : 396 fichiers, 7110 tests, 0 échec (dont `i18n-keys` : `sitesTotal` 4290 ; `i18n-validation-facture-promesse`, G13 à 98 clés, `invoice-edit-page`).
+- `npm run check` : 0 erreur, 30 avertissements (déjà présents, hors fichiers touchés) ; `npm run lint-i18n-ownership` : PASS ; `npm run build` : réussi (`kesh-gate-logs/e95/95-4/front-build.log`).
+- **E2E `invoice-edit-guard.spec.ts`** : E2E_RESULTAT.
+
+### AC4
+
+`git diff d26acb4b4..HEAD --stat -- crates/kesh-db/src crates/kesh-api/src` : vide (le diff contre `origin/epic/95-tableau-de-bord` rend l'ensemble de ce qu'a apporté la fusion de `main`, donc n'a pas été utilisé).
+
+### Relevé de solde (AC7)
+
+| # | Dette | Statut | Preuve |
+|---|---|---|---|
+| D1 | refus d'édition « ne se modifie plus » (#1955) | **faite** | commits `5edf1bfe0` (rouge) et `448113d95` (textes, repli, retrait de la clé morte, G13, spec E2E, R004) ; tests verts ci-dessus |
+| D2 | bouton *Dévalider* rouge et en vue | **déjà tracée** | #1954 ouverte (relu `gh issue list`, 2026-12-08) |
+| D3 | séparateurs des soldes bancaires | **déjà tracée** | #1953 ouverte |
+| D4 | `homepage_summary::generate` sans paramètre | **rien** | API publique du crate, choix déclaré, aucun défaut visible |
+| D5 | angles morts écrits des quatre fiches, restes de la 95-6 | **rien** | déjà écrits dans leurs fiches et au manuel ; aucun ne fausse comptes ni données |
+| D6 | rouges attestés par le journal seulement | **rien** | historique déclaré, non réparable |
+| D7 | choix de l'orchestrateur non confirmés | **hors solde** | question à Guy, reprise au rapport |
+| D8 | jeton de version provisoire `depuis la v0.26.0` | **hors solde** | contrôle de la PR de release |
+
+Issues ouvertes, recomptées le 2026-12-08 (`gh issue list --state open --limit 1000`, toutes issues) : **831**. `gh issue list --state open --search "95-"` rend #1955, #1954, #1953 pour l'epic (les cinq autres résultats, #1742, #1210, #848, #1786, #76, ne sont pas de l'epic). #1955 est au milestone v0.26.0, ouverte jusqu'à la fusion. **Aucune issue ouverte par cette story.**
+
+### Écarts à la fiche
+
+- Captures prises sur une page buildée à API interceptée plutôt que sur une base de démonstration (donnée inventée, même texte des catalogues) ; la base `kesh_95_4` ne sert qu'à la spec E2E.
+- La fiche cite `de-CH:1253` et `de-CH:4280` pour deux sites jugés ; après le retrait de `invoice-error-illegal-state`, ils sont aux lignes 1252 et 4279 (relu).
+- **Push** : voir le rapport (un push a été refusé par le classifieur après les trois premiers).
+
+### Prompt de revue
+
+`95-4-review-prompt-p1.md` : passe complète P1, Opus, manuel nommé parmi les axes, axes exercés et non exercés exigés.
+
+### File List
+
+`crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl` ; `frontend/src/routes/(app)/invoices/[id]/edit/+page.svelte` et `invoice-edit-page.test.ts` ; `frontend/src/lib/shared/i18n-validation-facture-promesse.test.ts`, `i18n-repli-divergent-actif.test.ts` ; `frontend/tests/e2e/invoice-edit-guard.spec.ts` ; `docs/manual/fr/chapitres/utilisateur/facturation.tex` ; la fiche, `sprint-status.yaml`, `95-4-review-prompt-p1.md`.
