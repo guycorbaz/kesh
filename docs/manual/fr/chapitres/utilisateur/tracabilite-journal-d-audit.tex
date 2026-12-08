@@ -68,9 +68,6 @@ Pour suivre une facture, un contact ou un compte :
 
 \keshregles
 
-\Needspace{4\baselineskip}
-\noindent\textbf{L'accès}
-
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent le journal. Le rôle \emph{Consultation} n'a ni l'entrée de menu ni l'accès. % R007
     \item Ni une clé API ni un agent du serveur MCP ne lisent le journal.
@@ -127,14 +124,14 @@ L'export met les entrées dans un fichier CSV, qu'un tableur ouvre. Il sert à t
 \begin{itemize}
     \item Le fichier contient toutes les entrées qui correspondent aux filtres, et non la seule page affichée. % R018
     \item Le \emph{Comptable} et l'\emph{Administrateur} exportent le journal.
-    \item Le fichier s'appelle \texttt{kesh-journal-audit-<société>-<AAAA-MM-JJ>.csv}. La date est celle du jour à Zurich (\S\ref{sec:date-du-jour}). % R019
+    \item Le fichier s'appelle \texttt{kesh-journal-audit-\allowbreak<société>-\allowbreak<AAAA-MM-JJ>.csv}. La date est celle du jour à Zurich (\S\ref{sec:date-du-jour}). % R019
     \item Le point-virgule sépare les colonnes. Les accents restent lisibles dans un tableur. % R020
     \item Les titres et les libellés sont dans la langue de l'installation.
 \end{itemize}
 
 Les dix colonnes du fichier~:
 
-\begin{tabularx}{\linewidth}{lX}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.28\linewidth}>{\raggedright\arraybackslash}X@{}}
     \toprule
     \keshtableheader{Colonne} & \keshtableheader{Contenu} \\
     \midrule
@@ -179,15 +176,12 @@ Une opération vient d'une personne, d'un programme ou d'un agent IA. Un program
 
 \keshregles
 
-\Needspace{4\baselineskip}
-\noindent\textbf{Une clé API}
-
 \begin{itemize}
     \item Quand Kesh attribue l'opération à une clé, \emph{Auteur} ajoute «~(clé API)~» au nom de son créateur. % R024
     \item \keshAttention\ \textbf{Sans cette marque, l'opération peut aussi venir d'une clé.} Beaucoup d'opérations faites par une clé paraissent au seul nom de son créateur.
     \item C'est le cas des factures clients (validation, dévalidation) et des factures fournisseurs (validation, paiement depuis la fiche).
     \item C'est aussi le cas des avoirs, des règlements saisis sur une facture, des contacts, des articles, des comptes et des lots de paiement.
-    \item Le manuel d'administration en dit plus (\emph{Sécurité}, \emph{Clés API (PAT)}, point \emph{Journal d'audit}).
+    \item Le manuel d'administration donne la liste (\emph{Sécurité}, \emph{Clés API (PAT)}, point «~L'attribution n'est pas encore complète~»).
     \item Une clé ne libère jamais une facture d'un lot de paiement et n'annule jamais un lot téléchargé. Seul l'\emph{Administrateur} connecté le fait.
 \end{itemize}
 
