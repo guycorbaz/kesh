@@ -1,6 +1,6 @@
 # Story 77-16 : Manuel d'administration, « À propos de ce manuel » et « Présentation de Kesh » (#1507)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-09 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-16`, branche
 `story/77-16-admin-a-propos-presentation` partie de `epic/77-documentation-langage-clair` à `8d4f2b5d6` (qui porte `main` v0.25.1 et la
@@ -87,10 +87,10 @@ qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu
   revenir à la version précédente à `:869`. A1-4 n'en répète **aucun mot** : elle dit que ces règles sont au chapitre Mise à jour, par
   les renvois `sec:versions-prises-en-charge` et `sec:revenir-version-precedente` (R022, type renvoi). Contrôle : `grep -c "six derniers
   mois\|reçoit des corrections"` sur les deux chapitres = 0. La 77-21 conserve les quatre étiquettes citées (note).
-- **F5 — Sept promesses fausses retirées (R052, jargon juridique, sort aussi), sans issue** (décision de Guy du 2026-12-05) : R006 (« valider la posture » de conformité),
+- **F5 — Sept promesses fausses retirées, sans issue** (décision de Guy du 2026-12-05) : R006 (« valider la posture » de conformité),
   R018 (« modalités de mise à jour » dans la note finale, qui n'en dit rien), R024 (« conforme aux exigences du CO »), R028
   (réconciliation « automatique »), R032 et R048 (« multi-tenant » : une installation porte une société), R045 (« seule la liste échoue »
-  sur une base trop ancienne : non prouvé). Plus : « Docker Hub `latest` » (R046) contredit la version fixée de l'installation.
+  sur une base trop ancienne : non prouvé). Plus : « Docker Hub `latest` » (R046) contredit la version fixée de l'installation. R052 (copyleft en jargon juridique) sort aussi, mais n'est pas une promesse fausse : classe périmée.
   Contrôle négatif sur la phrase mot pour mot (AC3).
 - **F6 — La note « chapitres réécrits »** (`a-propos-de-ce-manuel.tex:42-49`) passe en A1-3 (partie (a)), liste les chapitres dans l'ordre
   du manuel : *À propos de ce manuel*, *Présentation de Kesh*, *Prérequis système*, *Installation*, chacun par `\S\ref`. Elle ne cite
@@ -228,3 +228,4 @@ Aucun module de production. Fichiers : `a-propos-de-ce-manuel.tex`, `presentatio
   tenues aux lignes citées : R023, R025 à R031, R033, R036, R040, R041, R047. Inventaire recompté : 60 lignes (R001 à R060), 24 possédées, 6 renvois, 30 retirées. Classes : doublon 14, fausse 1, promesse non tenue 7, périmée 7, vraie 31. Propagation :
   décomptes (AC1, `sprint-status.yaml`), F1, F5, F7, AC3, AC10, notes de version, notes aux autres stories. Une passe P2 ciblée reste à
   lancer (`77-16-validate-prompt-p2.md`, Sonnet).
+- 2026-12-09 : validation P2 ciblée (Sonnet, `bed2a77d1`) 0/0/0/2, validation terminée. LOW corrigés : R008 (« 26 blocs `\begin{lstlisting}` » au lieu de « 52 `lstlisting` », recompté) et F5 (R052 sortie de l'intitulé, citée à part). Tendance : P1 0/0/6/4, P2 0/0/0/2 ; modèles Opus puis Sonnet ; aucun reclassement. Statut `ready-for-dev`.
