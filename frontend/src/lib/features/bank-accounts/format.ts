@@ -251,7 +251,9 @@ export function defaultOpeningSide(
 export type OpeningAmountKind = 'empty' | 'ambiguous' | 'clear' | 'unreadable' | 'negative';
 
 /** Story 35-6 — le classement d'une saisie, et la charge à envoyer si elle est claire. */
-export type OpeningAmountReading = { kind: OpeningAmountKind; payload?: string };
+export type OpeningAmountReading =
+	| { kind: 'clear'; payload: string }
+	| { kind: Exclude<OpeningAmountKind, 'clear'>; payload?: undefined };
 
 /**
  * Story 35-6 (D1) — séparateurs de groupe : apostrophes droite et typographique et
@@ -347,7 +349,7 @@ export function openingAmountKind(raw: string): OpeningAmountReading {
  */
 export function openingAmountPayload(raw: string): string | null {
 	const reading = openingAmountKind(raw);
-	return reading.kind === 'clear' ? (reading.payload ?? null) : null;
+	return reading.kind === 'clear' ? reading.payload : null;
 }
 
 /**
