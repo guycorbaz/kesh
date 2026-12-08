@@ -1,6 +1,6 @@
 # Story 77-17 : Manuel d'administration, prérequis système et installation (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-05 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-17`, branche
 `story/77-17-admin-installation` partie de `origin/main` à `a3edf190c` (qui contient la 77-0). Epic 77, grand epic par
@@ -900,3 +900,5 @@ zéro. Le retrait de « ou macOS » dans `a-propos-de-ce-manuel.tex` est postér
   de passe avant de l'effacer (README, site, manuel). L3 : phrase de S15 remise devant son bloc ; R089 porte l'attente après le démarrage. Passe
   ciblée P3 (Sonnet, `752ca3f72`) : 0/0/0/3, revue terminée ; trois LOW de texte corrigés (noter le mot de passe dès qu'il est posé, attente dite à côté
   de `/health`, mot de passe généré aussi dans « Mise à jour »).
+- 2026-12-08 : **story terminée**. Gate station sur `7fa136563` (commande de la CI et frontend) : 7479 tests Rust passés, 0 échec, 24 ignorés ; 7022 tests
+  Vitest. E2E complet non lancé : aucun code de production ne change. Revue : P1 (Sonnet) 0/0/2/4, P2 ciblée (Opus) 0/0/2/3, P3 ciblée (Sonnet) 0/0/0/3.
