@@ -14,9 +14,9 @@ const FICHIERS = [
 ];
 
 describe('filet des lignes de totaux', () => {
-	it.each(FICHIERS)('%s : chaque <tr class="border-t font-semibold"> porte border-text-muted', (nom) => {
+	it.each(FICHIERS)('%s : chaque <tr class="border-t …"> porte border-text-muted', (nom) => {
 		const source = readFileSync(`src/lib/features/reports/${nom}.svelte`, 'utf8');
-		const lignes = source.match(/<tr class="[^"]*\bborder-t\b[^"]*\bfont-semibold\b[^"]*"/g) ?? [];
+		const lignes = source.match(/<tr class="[^"]*\bborder-t\b[^"]*"/g) ?? [];
 		expect(lignes.length).toBeGreaterThan(0);
 		for (const l of lignes) expect(l).toContain('border-text-muted');
 	});
