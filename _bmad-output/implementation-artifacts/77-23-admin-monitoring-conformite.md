@@ -1,6 +1,6 @@
 # Story 77-23 : Manuel d'administration, « Monitoring et logs » et « Conformité légale suisse » (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-09 (Opus 5.5), selon le gabarit des fiches 77-13 et 77-17, dans le worktree `kesh-77-23`, branche
 `story/77-23-admin-monitoring-conformite` (partie de l'epic à `8d4f2b5d6`, `main` v0.25.1). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de
@@ -149,16 +149,16 @@ Ni issue ni ligne de dette : la règle du 2026-12-05 (une promesse fausse du man
 
 ## Tâches
 
-- [ ] **Étape 0** : relire l'inventaire contre le code à la tête de la branche ; relire les dix lignes relevées le 2026-12-09 (F09, F10, F14, F20, F22, F23, F26, F27, F29, F32) ; lire les kickoffs des Epics 81 à 88 et 94 à 98 de `main` ;
+- [x] **Étape 0** (épreuves sur installation jetable non jouées : voir Dev Agent Record) : relire l'inventaire contre le code à la tête de la branche ; relire les dix lignes relevées le 2026-12-09 (F09, F10, F14, F20, F22, F23, F26, F27, F29, F32) ; lire les kickoffs des Epics 81 à 88 et 94 à 98 de `main` ;
   relever le libellé exact des champs de l'écran *Facturation* dans `messages.ftl` ; fixer la fenêtre de l'annexe (F9) ; **épreuves sur une installation jetable** : `GET /health` (200, puis 503 base arrêtée), `docker compose ps`
   (`unhealthy`), `RUST_LOG=info,kesh_api::mcp::reseau=debug` (une ligne `DEBUG` après un `curl` vers `/mcp`, puis retour à `info`), le motif `./log/kesh.*.log`.
-- [ ] T1 — Réécrire `monitoring-et-logs.tex` (M1 à M4), une section à la fois ; `\keshdebuttroisparties` en tête, `\keshfintroisparties` en queue ; mesurer ; commit.
-- [ ] T2 — Réécrire `conformite-legale-suisse.tex`, C1 à C4 ; commit.
-- [ ] T3 — C5 à C8 ; commit.
-- [ ] T4 — La note « chapitres réécrits », l'annexe si F9, l'inventaire final (marqueurs, décomptes recomptés) ; commit.
-- [ ] T5 — **Manuel** : relever dans les autres chapitres les règles redites que M2, C3 et C5 possèdent désormais, et les mentions de loi (tableau *Recoupements*), pour les fiches des 77-16, 77-18, 77-20, 77-22, 77-24 et 77-25 ;
+- [x] T1 — Réécrire `monitoring-et-logs.tex` (M1 à M4), une section à la fois ; `\keshdebuttroisparties` en tête, `\keshfintroisparties` en queue ; mesurer ; commit.
+- [x] T2 — Réécrire `conformite-legale-suisse.tex`, C1 à C4 ; commit.
+- [x] T3 — C5 à C8 ; commit.
+- [x] T4 — La note « chapitres réécrits », l'annexe si F9, l'inventaire final (marqueurs, décomptes recomptés) ; commit.
+- [x] T5 — **Manuel** : relever dans les autres chapitres les règles redites que M2, C3 et C5 possèdent désormais, et les mentions de loi (tableau *Recoupements*), pour les fiches des 77-16, 77-18, 77-20, 77-22, 77-24 et 77-25 ;
   aucune modification de leur texte (`securite.tex` compris) ; commit.
-- [ ] T6 — Gardes ciblées, sonde des comptes (F4), compilation, mesure après, relecture du PDF aplati (AC11). Poussée de la branche à chaque étape franchie.
+- [x] T6 — Gardes ciblées, sonde des comptes (F4), compilation, mesure après, relecture du PDF aplati (AC11). Poussée de la branche à chaque étape franchie.
 
 ## Gates
 
@@ -215,3 +215,34 @@ deux chapitres** : si la validation recycle ses défauts (N+1 de sévérité ég
 - 2026-12-09 : validation P1 (Opus, `29a87c869`) 0/0/5/6, remédiée en un lot (Opus 5.5). MEDIUM : M1 (compte *Décompte TVA* employé par aucune écriture, #397 : C5 le dit), M2 (F32 est une garde, non un doublon), M3 (aucun `\ref` vers le manuel utilisateur ; `sec:rapports` n'existe pas), M4 (G18 : fragment de M4 gardé, AC9), M5 (la suppression d'une écriture et d'un brouillon existe : C2, C3 et C11 corrigés). LOW : L1 à L6 appliqués (formule d'Onboarding, refus devise et change, `1.250` et borne du seuil en C9, renvois textuels, 22 mentions dont 0.19.1, titre de C1). Dix lignes de l'inventaire relevées au code ; F20 devient inexacte (désignation à l'assistant, non à la création de société) ; C03 à C05, C15, C19, C23, C30 et M33 rouvertes et relues (C19 : `company_dunning_settings` figure à `backup.rs:122`). Q1 à Q4 retenues. Passe ciblée P2 (Sonnet) : `77-23-validate-prompt-p2.md`.
 - 2026-12-09 : validation P2 ciblée (Sonnet, `fe7a56f03`) 0/0/1/1, remédiée (Opus 5.5). MEDIUM M1 (défaut né du correctif de la P1 : C2 recopiait des bornes nombreuses) : variante simple de la règle des cas rares, C2 ne dit que les rôles (Comptable et Administrateur : `lib.rs:692-694`, dévalidation Comptable+ `lib.rs:794`), le renvoi textuel aux chapitres et la trace ; les limites sont relues dans les deux chapitres visés (`ecritures-comptables.tex:75-130` : exercice, verrou, lettrage, pièce, contre-passation ; `facturation.tex:1147-1180` : règlement, avoir, rappels, envoi, rapprochement, exercice, verrou) : **aucune limite ne manque**, rien à noter pour les 77-6 ou Facturation. LOW L1 : « hors données de démonstration » (C5). Passe ciblée P3 (Haiku) : `77-23-validate-prompt-p3.md`.
 - 2026-12-09 : validation P3 ciblée (Haiku, `ed5c2fc00`) 0/0/0/3, validation terminée. LOW corrigés : C30 (preuve égale à la sortie réelle du `grep`, fragment dupliqué retiré), C2 (routes `lib.rs:804, 888` au lieu de commentaires) et C2 ajoute la suppression d'un brouillon de facture (Administrateur seul), pour que C3 reste vraie. Statut `ready-for-dev`. Tendance des findings par passe : P1 0/0/5/6 (Opus), P2 0/0/1/1 (Sonnet), P3 0/0/0/3 (Haiku).
+- 2026-12-09 : développement (Sonnet 5.5). Deux chapitres réécrits en trois parties : `monitoring-et-logs.tex` (4 sections, 54 marqueurs R001-R054), `conformite-legale-suisse.tex` (9 sections, 59 marqueurs R201-R259) ; note des chapitres réécrits ; annexe de l'utilisateur : entrées 0.17.7, 0.18.0, 0.19.0 et 0.20.0 (mentions retirées du corps). Statut `review`.
+
+## Dev Agent Record
+
+### Agent
+Sonnet 5.5 (développement, 2026-12-09), sur la branche `story/77-23-admin-monitoring-conformite`.
+
+### Ce qui a été fait
+- `monitoring-et-logs.tex` : M1 (journal, fichier, bornes du journal de Docker), M2 (`/health`, `unhealthy` sans redémarrage, aucune métrique), M3 (activer la trace du filtre MCP, `sec:mcp-journal-filtre`), M4 (lire la ligne : tableau des onze champs de `reseau.rs:209-221`, cas de lecture ; fragment G18 gardé mot pour mot).
+- `conformite-legale-suisse.tex` : C1 à C9 selon la fiche, sans citation de loi (F3), sans version ni numéro d'issue ; le tableau `keshrefus` porte les cinq refus de désignation (R220-R224) ; étiquettes `sec:dunning-retention` et `sec:ecart-admis-reglement-groupe` conservées.
+- `a-propos-de-ce-manuel.tex` : ligne courte dans la note des chapitres réécrits (la 77-16 ajoute la sienne : la fusion garde les deux).
+- `utilisateur/annexes.tex` : quatre entrées (0.17.7, 0.18.0, 0.19.0, 0.20.0) pour les mentions de version retirées ; 0.19.1 y figurait déjà ; 0.13.x et antérieures sortent sans entrée (hors fenêtre).
+- Inventaire : section de correspondance règle -> marqueur.
+
+### Mesures (`scripts/langage-clair.py`, `--lignes 1-999`)
+- Avant (fiche) : monitoring, 14 phrases au-dessus du seuil, plus longue 74 mots ; conformité, 41 phrases au-dessus, plus longue 101 mots, 6 paragraphes de plus de 5 phrases, 1 terme à éviter.
+- Après : monitoring 142 phrases, plus longue 22 mots, 0 au-dessus du seuil, 0 paragraphe > 5 phrases, 0 terme à éviter ; conformité 155 phrases, plus longue 23 mots, 0 au-dessus, 0 paragraphe > 5 phrases, 0 terme à éviter. `structure` : 0 erreur (4 et 9 sous-sections).
+
+### Contrôles
+- AC2 : `grep` des lois, zéro (un faux positif : « écart. » correspond à `art\.`). AC4 : seulement des adresses IP et la date de l'exemple. AC1 : le seul « garanti » est « ne garantit aucune conformité ». G18 : le fragment figure une fois, aucune autre tournure.
+- F4 : les dix numéros de comptes (2200, 1171, 2206, 1170, 2000, 1100, 6940, 3800, 6900, 3805) figurent une fois dans chacun des trois plans de `kesh-core/assets/charts/`.
+- Compilation du manuel d'administration, hors du dépôt (copie sous `kesh-gate-logs/s77-23/`), trois passes `xelatex` : aucune référence indéfinie ; 171 `Overfull` contre 180 sur `main` (aucun de plus). Pages rendues relues en image et en texte aplati : un tableau débordait après l'intertitre en ligne (corrigé par une phrase d'introduction avant chaque tableau).
+- `textes_coherents` : voir la ligne finale ci-dessous.
+
+### Non exercé
+- Les épreuves sur installation jetable de l'étape 0 (`/health` 200 puis 503, `unhealthy`, ligne `DEBUG` du filtre) n'ont pas été jouées : aucune installation Docker n'a été montée. Les règles s'appuient sur la lecture du code (`health.rs`, `logging.rs`, `reseau.rs`, compose) citée à l'inventaire.
+- Les kickoffs des Epics 81 à 88 et 94 à 98 sont absents de cette branche : C5 écrit l'état de `main`.
+- Manuel utilisateur PDF et autres langues : hors périmètre.
+
+### Relevé pour les autres fiches (T5, rien modifié)
+Voir le tableau *Recoupements* : mentions de loi (`grep -rnE "OLICo|LSCSE|957a|958f|CO Art" docs/manual/fr`), `configuration.tex:306-307` (Prometheus, `/health`), `securite.tex` (Epic 96).

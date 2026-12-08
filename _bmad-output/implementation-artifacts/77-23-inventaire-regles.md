@@ -141,3 +141,9 @@ Les lignes `Mnn` appartiennent au chapitre *Monitoring et logs* (`monitoring-et-
 ## Décompte (recompté par script, voir fiche)
 
 M01 à M43 : 43 lignes. C01 à C36 : 36 lignes. F01 à F33 : 33 lignes. Total : 112.
+
+## Correspondance règle → marqueur (rédaction du 2026-12-09)
+
+Chapitre `monitoring-et-logs.tex` (54 marqueurs, R001 à R054) : M1 journal et fichier R001-R009 ; M2 `/health`, `unhealthy`, métriques R010-R021 ; M3 trace du filtre R022-R028 ; M4 ligne de décision R029-R054 (onze champs R029-R039, neuf cas de lecture et réserves R040-R054).
+Chapitre `conformite-legale-suisse.tex` (59 marqueurs, R201 à R259) : C1 R201-R205 ; C2 R206-R211 ; C3 R212-R215 ; C4 R216-R219 ; C5 R220-R236 (tableau des refus R220-R224) ; C6 R237-R242 ; C7 R243-R248 ; C8 R249-R256 ; C9 R257-R259.
+Sorties par renvoi (aucun marqueur) : C03 à C06, C22 à C25 (manuel utilisateur, chapitres Écritures comptables, Exercices comptables, Rapports comptables), F12, F16, F24 à F27 (chapitre Facturation, Plan comptable). Règles retirées : C01, C02, C07 à C11, C13 (par la décision F3), C14, C17, C18, C20, C27 à C29, C35, C36 et les promesses P1 à P9.
