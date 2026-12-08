@@ -45,10 +45,9 @@ dans la note « chapitres réécrits » (tenue par la 77-16 au chapitre « À pr
 
 - **Structure actuelle** : monitoring, cinq `\subsection` dont trois sans partie ; conformité, sept `\subsection` et huit `\paragraph`, dont la **majeure partie du texte** (dès la ligne 55) porte la page
   *Administration* → *Facturation* (comptes de TVA, d'arrondi, de solde, plafond de règlement groupé), non la conformité.
-- **Mentions de version et d'issue dans le corps** : monitoring, une (« Depuis la 0.16.0 », l. 16) ; conformité, dix-huit (`v0.2`, `v0.7`, `v0.12.0`, `v0.12.1`, `v0.13.0`, `v0.13.2`, `0.17.0`, `0.17.7`,
-  `0.18.0`, `0.19.0`, `0.20.0`, et les issues `#386` et `#260`). Tout sort du corps (guide, point 13).
+- **Mentions de version et d'issue dans le corps** (recomptées le 2026-12-09, `grep -noE`) : monitoring, une de version (« Depuis la 0.16.0 », l. 16) ; conformité, **22** (20 de version, de `v0.2` à `0.20.0`, dont `0.19.1` à la ligne 77 ; 2 d'issue, `#386` et `#260`). Tout sort du corps (guide, point 13).
 - **Bilan de l'inventaire** (recompté par script) : **112 lignes** : monitoring 43 (32 vraies, 3 doublons, 2 périmées, 2 fausses, 2 promesses non tenues, 2 règles omises) ;
-  conformité 36 (18 vraies, 3 doublons, 1 périmée, 1 fausse, **13 promesses non tenues**) ; page *Facturation* 33 (32 vraies, 1 périmée).
+  conformité 36 (18 vraies, 3 doublons, 1 périmée, 1 fausse, **13 promesses non tenues**) ; page *Facturation* 33 (31 vraies, 2 périmées : F11 et F20).
 
 ## Promesses et affirmations fausses trouvées (retirées sans issue)
 
@@ -79,20 +78,21 @@ Ni issue ni ligne de dette : la règle du 2026-12-05 (une promesse fausse du man
 
   M3 et M4 sont deux concepts (régler la trace, lire la ligne) : la section unique d'aujourd'hui les mêle (`monitoring-et-logs.tex:14-89`). Les règles de fond du filtre (défense en
   profondeur, mandataire déclaré) **restent à `sec:mcp-filtre`** (77-22) : M4 y renvoie (M22).
-- **F2 — Plan du chapitre « Conformité légale suisse »** : huit sections ; le chapitre dit **ce que Kesh fait réellement**, et renvoie pour le détail.
+- **F2 — Plan du chapitre « Conformité légale suisse »** : neuf sections ; le chapitre dit **ce que Kesh fait réellement**, et renvoie pour le détail.
 
   | # | Section | Contenu |
   |---|---|---|
-  | C1 | Ce que Kesh garantit, ce qui reste à vous | aucune garantie de conformité ; l'arrêté des comptes, la signature, la conservation, le test de restauration, le contrôle par un professionnel sont à vous ; Kesh ne signe pas ses exports (C30) ; renvoi à `sec:ce-que-fait-kesh` (R001) |
-  | C2 | Ce que Kesh protège dans les écritures | un tableau « Kesh fait / où le lire » : refus d'une écriture déséquilibrée, modification tracée, clôture, verrou de période, contre-passation, journal d'audit ; une ligne chacune, avec `\ref` (C03 à C06, C26) |
-  | C3 | Conserver les livres | Kesh ne supprime aucune écriture, facture ni entrée d'audit d'office ; la conservation tient à la base, à la sauvegarde et au dossier des pièces, **à votre charge** ; un import bancaire sans rapprochement se supprime et laisse `bank_import.deleted` (C12) ; l'export (renvoi) |
+  | C1 | Ce que Kesh fait, ce qui reste à vous | aucune garantie de conformité ; l'arrêté des comptes, la signature, la conservation, le test de restauration, le contrôle par un professionnel sont à vous ; Kesh ne signe pas ses exports (C30) ; renvoi textuel : manuel utilisateur, chapitre Bienvenue (R001) |
+  | C2 | Ce que Kesh protège dans les écritures | un tableau « Kesh fait / où le lire » : refus d'une écriture déséquilibrée, modification tracée, clôture, verrou de période, contre-passation, journal d'audit ; **suppression** d'une écriture (depuis sa fiche ou l'API) et **dévalidation** d'une facture, avec leurs bornes (exercice ouvert, hors verrou, non lettrée) et leur trace ; une ligne chacune, renvoi textuel « manuel utilisateur, chapitre … » (C03 à C06, C11, C26) |
+  | C3 | Conserver les livres | Kesh ne supprime **jamais de lui-même** une écriture, une facture ni une entrée d'audit (seuls les gestes de C2, la restauration et la réinitialisation de démonstration le font) ; la conservation tient à la base, à la sauvegarde et au dossier des pièces, **à votre charge** ; un import bancaire sans rapprochement se supprime et laisse `bank_import.deleted` (C12) ; l'export (renvoi) |
   | C4 | L'historique des rappels (`sec:dunning-retention`) | ce qui est gardé (texte, frais, destinataire, date, voie), où il est exporté et sauvegardé, dévalidation refusée, l'avoir comme voie (C16, C19, C21) |
-  | C5 | La TVA et les comptes désignés | trois comptes de TVA ; débiteurs et créanciers ; la règle commune (actif, bon type, imputable) ; les refus ; le message qui ne nomme que le premier champ ; limites de la TVA, alignées sur Bienvenue (F01 à F11, F17, F18, F32, C31 à C34) |
-  | C6 | Le compte de différences d'arrondi | renvoi à `sec:facturation` pour l'arrondi ; ici : le compte, son type, son refus, la consigne de garder l'ancien compte actif (F12 à F15) |
+  | C5 | La TVA et les comptes désignés | trois comptes de TVA ; débiteurs et créanciers ; la règle commune (actif, bon type, imputable) ; les refus ; le message qui ne nomme que le premier champ ; **Kesh n'écrit rien sur le compte *Décompte TVA* (le virement à ce compte se fait à la main)** ; les comptes de TVA ne sont jamais désignés d'office ; refus d'un compte en devise ou de différence de change ; **un compte lié à un compte bancaire est refusé comme compte débiteurs ou créanciers** (F32, garde) ; l'avoir ignore type et imputabilité mais refuse un compte archivé ; limites de la TVA, alignées sur Bienvenue (F01 à F11, F17, F18, F32, C31 à C34) |
+  | C6 | Le compte de différences d'arrondi | renvoi textuel (manuel utilisateur, chapitre Facturation) pour l'arrondi ; ici : le compte, son type, son refus, la consigne de garder l'ancien compte actif (F12 à F15) |
   | C7 | Les comptes du solde du reste | trois natures, comptes de charge ou de produit, plans livrés, plan des associations sans escompte, refus si le compte est celui des débiteurs (F19 à F23) |
-  | C8 | L'écart admis pour un règlement de plusieurs factures (`sec:ecart-admis-reglement-groupe`) | défaut 5.00, bornes 0 à 100.00, effet à 0, lecture au geste, administrateur seul, audit ; **le cas rare des quatre décimales en une phrase** (F28 à F31) |
+  | C8 | L'écart admis pour un règlement de plusieurs factures (`sec:ecart-admis-reglement-groupe`) | défaut 5.00, bornes 0 à 100.00, effet à 0, lecture au geste, administrateur seul, audit ; le compte d'écart est choisi par l'utilisateur au règlement ; **`1.250` refusé** (écrire `1.25`) ; le cas rare des quatre décimales en une phrase (F28 à F31) |
+  | C9 | Le montant minimum d'une facture | renvoi textuel pour la règle (manuel utilisateur, chapitre Facturation) ; **borne omise** : le seuil est positif, au centime, et ne dépasse pas 1'000'000'000 (`limits.rs:13-14`, F25) |
 
-  **Ce qui sort sans renvoi** : l'arrondi à 5 centimes, le montant minimum, le règlement qui solde, le plafond d'un règlement manuel, l'archivage d'un compte désigné (doublons des chapitres
+  **Ce qui sort, avec un renvoi textuel court partout où le manuel utilisateur porte la règle** : l'arrondi à 5 centimes, le montant minimum, le règlement qui solde, le plafond d'un règlement manuel, l'archivage d'un compte désigné (doublons des chapitres
   utilisateur : F12, F16, F24 à F27, C22 à C25) ; la consigne de montée « après la 0.13.0 / la 0.17.7 » (F11).
 - **F3 — Aucune citation de loi ne reste** (décision proposée, Q2). Le texte exact d'un article n'a pu être contrôlé : `fedlex.admin.ch` rend une page vide à une lecture web (application
   JavaScript ; deux lectures, 2026-12-09). Une citation qu'on ne peut relire est une promesse en puissance, et la correspondance « alinéa → fonction de Kesh » du chapitre actuel
@@ -137,9 +137,9 @@ Ni issue ni ligne de dette : la règle du 2026-12-05 (une promesse fausse du man
   partie (c), en liste ou en tableau `keshrefus`.
 - **AC6 — Les faits du journal.** Le tableau des champs égale `reseau.rs:209-221` (onze champs, même ordre) ; l'exemple de ligne a ses champs dans cet ordre ; `/health` a cinq champs ; aucune règle de M4 ne
   contredit `reseau.rs:67-92` (relecture ligne à ligne au Dev Agent Record).
-- **AC7 — Les étiquettes.** `sec:mcp-journal-filtre`, `sec:dunning-retention` et `sec:ecart-admis-reglement-groupe` résolvent ; aucune étiquette du manuel ne casse (compilation, F1/F2).
+- **AC7 — Les étiquettes.** `sec:mcp-journal-filtre`, `sec:dunning-retention` et `sec:ecart-admis-reglement-groupe` résolvent ; aucune étiquette du manuel ne casse (compilation, F1/F2). **Aucun `\ref` ne vise une étiquette du manuel utilisateur** (les PDF sont séparés) : on écrit « manuel utilisateur, chapitre … ».
 - **AC8 — Pas de doublon.** Chaque règle écrite ailleurs (F12, F16, F24 à F27 ; C03 à C06, C26 ; M22, M36) est un renvoi ; `grep -c` sur la valeur le prouve (`5.00`, `2200`, `kesh.*.log`, `smtpConfigured`).
-- **AC9 — Les gardes.** `textes_coherents` vert : G19, G2, G4/G5/G20, G25, G26 (noms de tiers), G29 (liste fermée : aucun chapitre ajouté ou retiré) ; `audit_route_registry` (le manuel dit son compte, dans `securite.tex`,
+- **AC9 — Les gardes.** `textes_coherents` vert : **G18** (`MULTI_SOCIETE_ASSUME` exige une fois, dans `monitoring-et-logs.tex`, le fragment « Avec plusieurs sociétés activées, chaque requête écrit », gardé mot pour mot en M4 ; aucune autre tournure de `MULTI_SOCIETE` n'est écrite), G19, G2, G4/G5/G20, G25, G26 (noms de tiers), G29 (liste fermée : aucun chapitre ajouté ou retiré) ; `audit_route_registry` (le manuel dit son compte, dans `securite.tex`,
   non touché) ; `configuration_transmise` (G14 à G16, borne Synology : le mot « Hyper Backup » ne s'ajoute pas).
 - **AC10 — Compilation.** `make -C docs/manual admin user` compile hors du dépôt (copie de travail), sans `undefined reference` ni `Overfull \hbox` nouveau ; **aucun PDF commité**.
 - **AC11 — Le manuel, PDF compris.** Le manuel d'administration, lu aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), ne contredit plus le code sur P5, P6, P8 ; aucun autre chapitre ne dit « redémarrage automatique » du
@@ -149,7 +149,7 @@ Ni issue ni ligne de dette : la règle du 2026-12-05 (une promesse fausse du man
 
 ## Tâches
 
-- [ ] **Étape 0** : relire l'inventaire contre le code à la tête de la branche ; relever les lignes « à relever » (F09, F10, F14, F20, F22, F23, F26, F27, F29, F32) ; lire les kickoffs des Epics 81 à 88 et 94 à 98 de `main` ;
+- [ ] **Étape 0** : relire l'inventaire contre le code à la tête de la branche ; relire les dix lignes relevées le 2026-12-09 (F09, F10, F14, F20, F22, F23, F26, F27, F29, F32) ; lire les kickoffs des Epics 81 à 88 et 94 à 98 de `main` ;
   relever le libellé exact des champs de l'écran *Facturation* dans `messages.ftl` ; fixer la fenêtre de l'annexe (F9) ; **épreuves sur une installation jetable** : `GET /health` (200, puis 503 base arrêtée), `docker compose ps`
   (`unhealthy`), `RUST_LOG=info,kesh_api::mcp::reseau=debug` (une ligne `DEBUG` après un `curl` vers `/mcp`, puis retour à `info`), le motif `./log/kesh.*.log`.
 - [ ] T1 — Réécrire `monitoring-et-logs.tex` (M1 à M4), une section à la fois ; `\keshdebuttroisparties` en tête, `\keshfintroisparties` en queue ; mesurer ; commit.
@@ -170,7 +170,7 @@ d'itération (contexte frais, modèles alternés, axes déclarés), prompt citan
 ## Angles morts assumés
 
 - **Les quatre décimales du plafond de règlement groupé** (F31) : cas rare qui ne fausse ni les comptes ni les données (CLAUDE.md, 2026-12-04) ; une phrase, pas de recette en trois étapes.
-- **La liste des lignes « à relever »** (F09, F10, F14, F20, F22, F23, F26, F27, F29, F32) : leur règle est écrite dans le texte actuel et plausible, mais leur ligne de code n'est relevée qu'à l'étape 0.
+- **L'écart informatif de la TVA** (C33) : borné aux lignes de ventes de la période ; son exactitude comptable n'est pas jugée ici.
 - **Les renvois à l'Epic 96** : la fiche ne lit pas son contenu (fichier absent de la branche) ; elle ne touche pas `securite.tex`.
 - **Citations de loi des autres chapitres** (tableau *Recoupements*) : décision de fond, à trancher (Q2) avant qu'une autre story ne les réécrive.
 
@@ -196,7 +196,7 @@ d'itération (contexte frais, modèles alternés, axes déclarés), prompt citan
 
 ### Modules touchés (règle de splitting)
 
-Aucun module de production. Fichiers : `monitoring-et-logs.tex`, `conformite-legale-suisse.tex`, la note de `a-propos-de-ce-manuel.tex` (une ligne), `utilisateur/annexes.tex` (l'annexe, si F9), `77-23-inventaire-regles.md`. **Douze sections pour
+Aucun module de production. Fichiers : `monitoring-et-logs.tex`, `conformite-legale-suisse.tex`, la note de `a-propos-de-ce-manuel.tex` (une ligne), `utilisateur/annexes.tex` (l'annexe, si F9), `77-23-inventaire-regles.md`. **Treize sections pour
 deux chapitres** : si la validation recycle ses défauts (N+1 de sévérité égale), signaler et scinder au chapitre : 77-23a (monitoring) et 77-23b (conformité, la plus lourde : C5 à C8 d'abord).
 
 ### Ce qui doit rester vrai
@@ -212,3 +212,4 @@ deux chapitres** : si la validation recycle ses défauts (N+1 de sévérité ég
 ## Change Log
 
 - 2026-12-09 : fiche rédigée (Opus 5.5), inventaire de 112 lignes (43 + 36 + 33). Les articles de loi n'ont pas pu être relus (Fedlex vide à une lecture web) : F3 propose de les retirer. Validation non commencée.
+- 2026-12-09 : validation P1 (Opus, `29a87c869`) 0/0/5/6, remédiée en un lot (Opus 5.5). MEDIUM : M1 (compte *Décompte TVA* employé par aucune écriture, #397 : C5 le dit), M2 (F32 est une garde, non un doublon), M3 (aucun `\ref` vers le manuel utilisateur ; `sec:rapports` n'existe pas), M4 (G18 : fragment de M4 gardé, AC9), M5 (la suppression d'une écriture et d'un brouillon existe : C2, C3 et C11 corrigés). LOW : L1 à L6 appliqués (formule d'Onboarding, refus devise et change, `1.250` et borne du seuil en C9, renvois textuels, 22 mentions dont 0.19.1, titre de C1). Dix lignes de l'inventaire relevées au code ; F20 devient inexacte (désignation à l'assistant, non à la création de société) ; C03 à C05, C15, C19, C23, C30 et M33 rouvertes et relues (C19 : `company_dunning_settings` figure à `backup.rs:122`). Q1 à Q4 retenues. Passe ciblée P2 (Sonnet) : `77-23-validate-prompt-p2.md`.
