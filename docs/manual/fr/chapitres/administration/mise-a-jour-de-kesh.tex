@@ -74,6 +74,15 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.25.1}\label{sec:maj-0-25-1}
+\sloppy
+
+La 0.25.1 se pose sur la 0.25.0 (\S\ref{sec:maj-0-25-0})~: elle ne porte \textbf{aucune migration}, et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour})~; pour revenir à la 0.25.0, on remet l'image précédente, et ce qui a été saisi entre-temps reste. Depuis une version antérieure à la 0.25.0, appliquez d'abord la section suivante, qui porte une migration et exige la sauvegarde complète.
+
+\paragraph{Un correctif de sécurité.} Un texte JSON construit exprès pouvait arrêter Kesh (\#1949). Trois chemins y menaient, tous après authentification~: l'annulation d'un rapprochement bancaire (comptable, administrateur ou clé d'API d'écriture), le serveur MCP (clé valide) et l'import d'une installation depuis un fichier \keshpath{.keshbackup} piégé (administrateur). La 0.25.1 remplace la bibliothèque en cause par une version qui corrige ce défaut. \textbf{Toutes les installations sont concernées}, que le serveur MCP soit utilisé ou non~: mettez à jour dès que possible, et n'importez d'ici là que des sauvegardes dont vous connaissez l'origine.
+
+\fussy
+
 \subsubsection{Passer à la 0.25.0}\label{sec:maj-0-25-0}
 \sloppy
 

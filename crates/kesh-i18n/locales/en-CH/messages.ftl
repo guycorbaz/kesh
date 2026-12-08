@@ -4229,7 +4229,11 @@ mcp-server-settings-retry = Try again
 # Story 33-3b (#918) — the homepage charts
 homepage-charts-loading = Loading the charts…
 homepage-charts-unavailable = Charts are unavailable at the moment.
-homepage-charts-no-open-year = No fiscal year is open at today's date.
+homepage-charts-no-fiscal-year = No current or finished fiscal year to display.
+homepage-fiscal-year-label = Fiscal year shown
+homepage-fiscal-year-placeholder = Choose a fiscal year
+homepage-fiscal-year-closed = Closed
+homepage-fiscal-years-unavailable = The list of fiscal years is unavailable.
 homepage-charts-empty = No net income or expense movement in this fiscal year.
 homepage-charts-no-posts = No expense items to break down in this fiscal year.
 homepage-charts-bars-title = Income and expenses by month

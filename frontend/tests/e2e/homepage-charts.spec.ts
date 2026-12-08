@@ -22,6 +22,7 @@ import {
 import {
 	createExpenseEntryViaApi,
 	createFiscalYearViaApi,
+	ensurePrimaryBankAccountViaApi,
 	createJournalEntryViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
@@ -253,16 +254,171 @@ test.describe('Graphiques de l’accueil, sans exercice (33-3b)', () => {
 		await clearAuthStorage(page);
 	});
 
-	test('7. aucun exercice ouvert : la phrase, aucun graphique', async ({ page }) => {
+	test('7. aucun exercice : la phrase, aucune liste, aucun graphique', async ({ page }) => {
 		await login(page);
-		await expect(page.getByTestId('homepage-charts-no-open-year')).toBeVisible();
+		await expect(page.getByTestId('homepage-charts-no-fiscal-year')).toBeVisible();
+		await expect(page.getByTestId('homepage-fiscal-year-select')).toHaveCount(0);
 		await expect(page.getByTestId('homepage-card-monthly-bars')).toHaveCount(0);
 		await expect(page.getByTestId('homepage-card-expense-pie')).toHaveCount(0);
 	});
 
 	test('8b. axe-core sans violation', async ({ page }) => {
 		await login(page);
-		await expect(page.getByTestId('homepage-charts-no-open-year')).toBeVisible();
+		await expect(page.getByTestId('homepage-charts-no-fiscal-year')).toBeVisible();
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	});
+});
+
+/** Un exercice civil de l'année `year`, créé par l'API ; renvoie son identifiant. */
+async function createYear(page: Page, year: number): Promise<number> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/fiscal-years', {
+			data: { name: `Exercice ${year}`, startDate: `${year}-01-01`, endDate: `${year}-12-31` },
+		});
+		expect(res.ok(), `create fiscal year ${year}: ${res.status()}`).toBeTruthy();
+		return ((await res.json()) as { id: number }).id;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+}
+
+/** Le texte de l'option choisie de la liste des exercices de l'accueil. */
+async function shownYear(page: Page): Promise<string> {
+	return (await page.getByTestId('homepage-fiscal-year-select').locator('option:checked').innerText()).trim();
+}
+
+test.describe.serial('Choix de l’exercice affiché (95-5, #1950, #1951)', () => {
+	const year = Number(todayInZurich().slice(0, 4));
+	const previous = year - 1;
+	let previousId = 0;
+
+	test.beforeAll(async () => {
+		await seedTestState('with-company-no-fy');
+	});
+
+	test.afterEach(async ({ page }) => {
+		await clearAuthStorage(page);
+	});
+
+	test('9. l’exercice du jour n’existe pas encore : l’exercice précédent s’affiche, sans message', async ({ page }) => {
+		await login(page);
+		previousId = await createYear(page, previous);
+		await createExpenseEntryViaApi(page, uniq('Charge exercice précédent'), '88.00', {
+			date: `${previous}-06-15`,
+		});
+		// Un compte bancaire (inventé) : la troisième tuile se place aussi (scénario 12).
+		await ensurePrimaryBankAccountViaApi(page);
+		await page.goto('/');
+
+		await expect(page.getByTestId('homepage-card-monthly-bars')).toBeVisible();
+		await expect(page.getByTestId('homepage-charts-no-fiscal-year')).toHaveCount(0);
+		expect(await shownYear(page)).toBe(`${previous}`);
+		await expect(page.getByTestId('homepage-card-monthly-bars')).toContainText(`${previous}`);
+		await page.getByTestId('homepage-chart-months-details').locator('summary').click();
+		const row = page.locator(`tr[data-month="${previous}-06"]`);
+		expect(Number(await row.getAttribute('data-expenses'))).toBe(88);
+	});
+
+	test('10. l’exercice du jour est créé : il devient le défaut ; un exercice clos se choisit, les liens le suivent, rien n’est retenu', async ({ page }) => {
+		await login(page);
+		await createYear(page, year);
+		const ctx = await authedApiContext(page);
+		try {
+			const res = await ctx.post(`/api/v1/fiscal-years/${previousId}/close`, { data: {} });
+			expect(res.ok(), `close: ${res.status()}`).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await page.goto('/');
+		await expect(page.getByTestId('homepage-card-monthly-bars')).toBeVisible();
+		expect(await shownYear(page)).toBe(`${year}`);
+		const options = await page.getByTestId('homepage-fiscal-year-select').locator('option').allInnerTexts();
+		expect(options.map((o) => o.trim())).toEqual([`${year}`, `${previous} (Clôturé)`]);
+
+		// Les trois tuiles ne rechargent rien quand on choisit.
+		const tileCalls: string[] = [];
+		page.on('request', (r) => {
+			const u = r.url();
+			if (u.includes('/api/v1/journal-entries') || u.includes('/api/v1/invoices/due-dates') || u.includes('/api/v1/bank-accounts')) {
+				tileCalls.push(u);
+			}
+		});
+		await page.getByTestId('homepage-fiscal-year-select').selectOption({ label: `${previous} (Clôturé)` });
+		await expect(page.getByTestId('homepage-card-monthly-bars')).toContainText(`${previous} (Clôturé)`);
+		await expect(page.getByTestId('homepage-card-expense-pie')).toContainText(`${previous} (Clôturé)`);
+		expect(tileCalls, 'les tuiles ne dépendent pas du choix').toEqual([]);
+
+		// Une part ouvre le grand livre du compte sur les bornes de l'exercice affiché (AC5).
+		await expect(page.getByTestId('homepage-chart-post-link').first()).toHaveAttribute(
+			'href',
+			new RegExp(`from=${previous}-01-01&to=${previous}-12-31`),
+		);
+
+		// Un mois ouvre ses écritures, borné à ce mois de l'exercice affiché.
+		await page.locator(`[data-testid="homepage-chart-month-mark"][data-month="${previous}-06"]`).click();
+		await expect(page).toHaveURL(
+			new RegExp(`/journal-entries\\?dateFrom=${previous}-06-01&dateTo=${previous}-06-30$`),
+		);
+
+		// Le choix n'est pas retenu : au retour, le défaut.
+		await page.goto('/');
+		await expect(page.getByTestId('homepage-card-monthly-bars')).toBeVisible();
+		expect(await shownYear(page)).toBe(`${year}`);
+	});
+
+	test('11. un rôle Consultation voit la même liste', async ({ page }) => {
+		await login(page);
+		const username = `consult-95-5-${Date.now()}`;
+		const ctx = await authedApiContext(page);
+		try {
+			const res = await ctx.post('/api/v1/users', {
+				data: { username, password: 'MotDePasse12345', role: 'Consultation' },
+			});
+			expect(res.ok(), `create user: ${res.status()}`).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await clearAuthStorage(page);
+		await login(page, username, 'MotDePasse12345');
+		await expect(page.getByTestId('homepage-card-monthly-bars')).toBeVisible();
+		const options = await page.getByTestId('homepage-fiscal-year-select').locator('option').allInnerTexts();
+		expect(options.map((o) => o.trim())).toEqual([`${year}`, `${previous} (Clôturé)`]);
+	});
+
+	for (const width of [1440, 1280, 900]) {
+		test(`12. à ${width} px : le titre, la liste, les graphiques, puis les tuiles`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await login(page);
+			await expect(page.getByTestId('homepage-card-monthly-bars')).toBeVisible();
+			await expect(page.getByTestId('homepage-card-recent-entries')).toBeVisible();
+			await expect(page.getByTestId('homepage-card-bank-accounts')).toBeVisible();
+			const tops: number[] = [];
+			for (const loc of [
+				page.locator('h1'),
+				page.getByTestId('homepage-fiscal-year-select'),
+				page.getByTestId('homepage-card-monthly-bars'),
+				page.getByTestId('homepage-card-expense-pie'),
+				page.getByTestId('homepage-card-recent-entries'),
+				page.getByTestId('homepage-card-open-invoices'),
+				page.getByTestId('homepage-card-bank-accounts'),
+			]) {
+				tops.push((await loc.boundingBox())!.y);
+			}
+			for (let i = 0; i < tops.length - 1; i++) {
+				expect(tops[i], `élément ${i} au-dessus de ${i + 1} : ${tops}`).toBeLessThanOrEqual(tops[i + 1]);
+			}
+			// Au clavier : de la liste, la touche Tab entre dans les graphiques, non dans une tuile.
+			await page.getByTestId('homepage-fiscal-year-select').focus();
+			await page.keyboard.press('Tab');
+			await expect(page.getByTestId('homepage-card-monthly-bars').locator(':focus')).toHaveCount(1);
+		});
+	}
+
+	test('13. axe-core sans violation avec la liste', async ({ page }) => {
+		await login(page);
+		await expect(page.getByTestId('homepage-fiscal-year-select')).toBeVisible();
+		await expect(page.getByTestId('homepage-card-recent-entries').locator('ul, p').first()).toBeVisible();
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	});
 });
