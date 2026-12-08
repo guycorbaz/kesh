@@ -1489,6 +1489,7 @@ bank-import-manual-error-rows = Righe interessate: { $lines }.
 bank-import-manual-error-rejected = Estratto rifiutato: troppo voluminoso o illeggibile.
 bank-import-manual-error-duplicate-file = Un estratto identico è già registrato: verificate di nuovo l'estratto, poi confermate per registrarlo comunque.
 bank-import-manual-preview-ok = Verifica riuscita: l'estratto è in pareggio.
+bank-import-manual-preview-ok-no-balances = Verifica riuscita: senza saldi, il pareggio non è controllato.
 bank-import-manual-preview-stale = L'estratto è cambiato dopo la verifica: verificatelo di nuovo.
 bank-import-manual-preview-outdated-server = La situazione del conto è cambiata in Kesh dopo la verifica: verificate di nuovo l'estratto, poi confermate.
 bank-import-manual-unknown-outcome = L'estratto potrebbe essere stato registrato. Verificate nell'elenco degli estratti prima di ricominciare.

@@ -1489,6 +1489,7 @@ bank-import-manual-error-rows = Betroffene Zeilen: { $lines }.
 bank-import-manual-error-rejected = Auszug abgelehnt: zu gross oder unlesbar.
 bank-import-manual-error-duplicate-file = Ein identischer Auszug ist bereits gespeichert: Prüfen Sie den Auszug erneut und bestätigen Sie, um ihn trotzdem zu speichern.
 bank-import-manual-preview-ok = Prüfung erfolgreich: Der Auszug ist ausgeglichen.
+bank-import-manual-preview-ok-no-balances = Prüfung erfolgreich: Ohne Salden wird der Ausgleich nicht kontrolliert.
 bank-import-manual-preview-stale = Der Auszug wurde seit der Prüfung geändert: Prüfen Sie ihn erneut.
 bank-import-manual-preview-outdated-server = Die Lage des Kontos hat sich in Kesh seit der Prüfung geändert: Prüfen Sie den Auszug erneut und bestätigen Sie dann.
 bank-import-manual-unknown-outcome = Der Auszug wurde möglicherweise gespeichert. Prüfen Sie in der Auszugsliste, bevor Sie es erneut versuchen.

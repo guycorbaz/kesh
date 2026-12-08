@@ -1466,10 +1466,10 @@ const ATTENDU = {
 	// Story 90-1 (#1874) : le pied « Total HT » du formulaire de facture (`invoice-form-total-ht`) et la ligne
 	// « Total TTC » du détail d'un avoir (`credit-notes-col-total-ttc`) : **4235**, relevé par la garde.
 	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
-	// Story 95-1 (#1875) : **4279 → 4282** (+3 : `bank-import-manual-blocked-balances-incomplete` dans
-	// `ManualStatementForm.svelte`, et la mention `bank-import-manual-optional` posée aux deux champs de solde),
-	// relevé par la garde (« expected 4282 to be 4279 »).
-	sitesTotal: 4282,
+	// Story 95-1 (#1875) : **4279 → 4283** (+4 : `bank-import-manual-blocked-balances-incomplete` dans
+	// `ManualStatementForm.svelte`, et la mention `bank-import-manual-optional` posée aux deux champs de solde, et
+	// `bank-import-manual-preview-ok-no-balances` de la vérification sans soldes), relevé par la garde.
+	sitesTotal: 4283,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

@@ -777,7 +777,14 @@
 	{#if previewFresh && warnings}
 		<div class="mt-4 space-y-3">
 			<p class="text-sm text-success" data-testid="bank-import-manual-preview-ok">
-				{i18nMsg('bank-import-manual-preview-ok', 'Vérification réussie : le relevé est équilibré.')}
+				{#if preview?.response.computedClosingBalance === null}
+					{i18nMsg(
+						'bank-import-manual-preview-ok-no-balances',
+						'Vérification réussie : sans soldes, l’équilibre n’est pas contrôlé.',
+					)}
+				{:else}
+					{i18nMsg('bank-import-manual-preview-ok', 'Vérification réussie : le relevé est équilibré.')}
+				{/if}
 			</p>
 			{#if warnings.duplicateFile}
 				<div class="rounded border border-warning bg-warning/10 p-3 text-sm" data-testid="bank-import-manual-warning-duplicate-file">

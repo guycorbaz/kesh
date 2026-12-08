@@ -155,6 +155,7 @@ test('un Comptable saisit un relevé de trois lignes, le rapproche et le retrouv
 	await expect(page.getByTestId('bank-import-manual-block-reason')).toHaveAttribute('data-reason', 'preview');
 	await page.getByTestId('bank-import-manual-verify').click();
 	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toContainText('le relevé est équilibré');
 	await expect(page.getByTestId('bank-import-manual-save')).toBeEnabled();
 	await page.getByTestId('bank-import-manual-save').click();
 
@@ -327,6 +328,8 @@ test('95-1 — un relevé saisi sans soldes s’enregistre, et l’accueil n’a
 	await expect(page.getByTestId('bank-import-manual-computed-closing')).toHaveCount(0);
 	await page.getByTestId('bank-import-manual-verify').click();
 	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toContainText('sans soldes');
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).not.toContainText('est équilibré');
 	await expect(page.getByTestId('bank-import-manual-save')).toBeEnabled();
 	await page.getByTestId('bank-import-manual-save').click();
 	await expect(page).toHaveURL(/\/bank-import$/);

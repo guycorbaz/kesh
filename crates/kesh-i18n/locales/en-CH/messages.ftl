@@ -1489,6 +1489,7 @@ bank-import-manual-error-rows = Lines concerned: { $lines }.
 bank-import-manual-error-rejected = Statement refused: too large or unreadable.
 bank-import-manual-error-duplicate-file = An identical statement is already saved: check the statement again, then confirm to save it anyway.
 bank-import-manual-preview-ok = Check passed: the statement balances.
+bank-import-manual-preview-ok-no-balances = Check passed: without balances, the statement is not checked for balance.
 bank-import-manual-preview-stale = The statement has changed since the check: check it again.
 bank-import-manual-preview-outdated-server = The account's situation has changed in Kesh since the check: check the statement again, then confirm.
 bank-import-manual-unknown-outcome = The statement may have been saved. Check the list of statements before trying again.

@@ -266,7 +266,7 @@ function optional(s: string): string | null {
 /**
  * Un montant à envoyer : au format, normalisé en point à deux décimales (`toFixed(2)`
  * — un `Big` rend `"-120.5"` par `toString()`) ; hors forme, la saisie trimée telle
- * quelle, pour que le serveur la désigne ; vide → `''` (requis) ou `null`.
+ * quelle, pour que le serveur la désigne ; vide → `''` (sans solde).
  */
 function normalizedAmount(raw: string, format: AmountFormatOptions): string {
 	const t = raw.trim();

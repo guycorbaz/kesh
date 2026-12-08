@@ -133,6 +133,19 @@ describe('ManualStatementForm', () => {
 		const body = mockApi.previewManualStatement.mock.calls[0][0];
 		expect(body.openingBalance).toBe('');
 		expect(body.closingBalance).toBe('');
+		// Le texte compte : sans soldes, Kesh n'atteste aucun équilibre.
+		const ok = q(c, 'bank-import-manual-preview-ok')?.textContent ?? '';
+		expect(ok).toContain('sans soldes');
+		expect(ok).not.toContain('est équilibré');
+	});
+
+	it('95-1 — avec deux soldes, la vérification réussie atteste l’équilibre', async () => {
+		mockApi.previewManualStatement.mockResolvedValue(previewOk());
+		const { container: c } = render(ManualStatementForm, { props: { bankAccounts: ACCOUNTS } });
+		await fill(c, {});
+		await fireEvent.click(q(c, 'bank-import-manual-verify')!);
+		await flush();
+		expect(q(c, 'bank-import-manual-preview-ok')?.textContent).toContain('le relevé est équilibré');
 	});
 
 	it('95-1 — un seul solde : raison « balances-incomplete », « Enregistrer » inactif', async () => {

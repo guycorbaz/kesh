@@ -1570,6 +1570,7 @@ bank-import-manual-error-rows = Lignes concernées : { $lines }.
 bank-import-manual-error-rejected = Relevé refusé : trop volumineux ou illisible.
 bank-import-manual-error-duplicate-file = Un relevé identique est déjà enregistré : vérifiez de nouveau le relevé, puis confirmez pour l’enregistrer quand même.
 bank-import-manual-preview-ok = Vérification réussie : le relevé est équilibré.
+bank-import-manual-preview-ok-no-balances = Vérification réussie : sans soldes, l’équilibre n’est pas contrôlé.
 bank-import-manual-preview-stale = Le relevé a changé depuis la vérification : vérifiez-le de nouveau.
 bank-import-manual-preview-outdated-server = La situation du compte a changé dans Kesh depuis la vérification : vérifiez de nouveau le relevé, puis confirmez.
 bank-import-manual-unknown-outcome = Le relevé a peut-être été enregistré. Vérifiez dans la liste des relevés avant de recommencer.

@@ -1975,6 +1975,25 @@ async fn tile_ignores_statements_without_balances(pool: MySqlPool) {
     assert_eq!(b["statementClosingBalance"], "650.00", "{b}");
     assert_eq!(b["statementDate"], "2026-08-31", "{b}");
     assert_eq!(b["statementGap"], a["statementGap"], "{b}");
+
+    // Un relevé à soldes plus récent que les relevés sans soldes (décembre) : la tuile
+    // le reprend, avec sa date, son solde et son écart (livres 700.00, relevé 600.00).
+    let dec = json!({
+        "bankAccountId": c.bank_account_id,
+        "periodFrom": "2026-12-01", "periodTo": "2026-12-31",
+        "openingBalance": "650.00", "closingBalance": "600.00",
+        "lines": [ { "bookingDate": "2026-12-10", "details": "Frais",
+                     "amount": "50.00", "direction": "debit" } ]
+    });
+    let (s, r) = create(&app, &c.jwt, &dec).await;
+    assert_eq!(s, 201, "{r}");
+    let d = account_row(&app, &c).await;
+    assert_eq!(d["statementClosingBalance"], "600.00", "{d}");
+    assert_eq!(d["statementDate"], "2026-12-31", "{d}");
+    assert_eq!(
+        d["statementGap"], "100.00",
+        "livres 700.00, relevé 600.00 : {d}"
+    );
 }
 
 /// AC5 : K3 — un compte dont les seuls relevés sont sans soldes est « non
