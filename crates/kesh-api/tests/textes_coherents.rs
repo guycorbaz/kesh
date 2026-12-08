@@ -1573,16 +1573,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/admin-manual.tex",
         "il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société",
     ),
-    // Dit l'absence.
-    (
-        "docs/manual/fr/user-manual.tex",
-        "Il n'y a pas de sélecteur permettant de basculer entre plusieurs dossiers depuis un même compte",
-    ),
-    // Intention de feuille de route.
-    (
-        "docs/manual/fr/user-manual.tex",
-        "Un sélecteur multi-dossiers est envisagé pour une version ultérieure",
-    ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
     // Nom de table : la clé étrangère recréée par le remède de moteur (Story
@@ -1663,10 +1653,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// `companies` de la commande du repli du test de restauration, au manuel
 /// d'administration ; − 6 le 2026-12-05, Story 77-32a : la brochure ne parle plus
 /// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
-/// soit 25 − 6 = 19).
+/// soit 25 − 6 = 19 ; − 3 le 2026-12-08, Story 77-14 : le chapitre « Isolation des
+/// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
+/// Kesh », soit 19 − 3 = 16).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 19;
+const MULTI_SOCIETE_TOTAL: usize = 16;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
