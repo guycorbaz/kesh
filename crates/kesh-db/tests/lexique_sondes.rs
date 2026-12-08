@@ -119,8 +119,57 @@ fn une_chaine_brute_d_octets_est_lue_comme_brute() {
     assert!(litteraux.is_empty());
 }
 
-/// Les `#[cfg(test)]` de `crates/*/src` (hors commentaires et chaînes), avec leur forme.
-fn items_reels() -> Vec<(String, usize, FormeItem)> {
+/// La tête d'un item de test, sans numéro de ligne : après les attributs et la visibilité, le
+/// texte jusqu'au premier `{`, `;`, `=` ou `:` (jusqu'au `(` d'une `fn`), blancs repliés
+/// (`mod essai_groupes`, `fn literal_hazards`, `const X`).
+fn tete_d_item(masque: &str, depuis: usize) -> String {
+    let b = masque.as_bytes();
+    let mut i = depuis;
+    loop {
+        while b.get(i).is_some_and(|c| c.is_ascii_whitespace()) {
+            i += 1;
+        }
+        if masque[i..].starts_with("#[") {
+            let mut prof = 0usize;
+            while i < b.len() {
+                match b[i] {
+                    b'[' => prof += 1,
+                    b']' => {
+                        prof -= 1;
+                        if prof == 0 {
+                            i += 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+        } else {
+            break;
+        }
+    }
+    let reste = &masque[i..];
+    let reste = match reste.strip_prefix("pub") {
+        Some(r) if r.starts_with(|c: char| c.is_whitespace() || c == '(') => {
+            let r = r.trim_start();
+            match r.strip_prefix('(') {
+                Some(x) => x.split_once(')').map_or("", |(_, y)| y),
+                None => r,
+            }
+        }
+        _ => reste,
+    };
+    let fin = reste.find(['{', ';', '=', ':']).unwrap_or(reste.len());
+    let mut tete = &reste[..fin];
+    if tete.contains("fn ") {
+        tete = &tete[..tete.find('(').unwrap_or(tete.len())];
+    }
+    tete.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Les `#[cfg(test)]` de `crates/*/src` (hors commentaires et chaînes), avec leur tête et leur forme.
+fn items_reels() -> Vec<(String, String, FormeItem)> {
     let mut chemins = Vec::new();
     for c in std::fs::read_dir(racine_crates()).unwrap() {
         let c = c.unwrap().path();
@@ -144,8 +193,7 @@ fn items_reels() -> Vec<(String, usize, FormeItem)> {
             depuis = pos + "#[cfg(test)]".len();
             let (forme, _) = item_de_test(&masque, depuis)
                 .unwrap_or_else(|| panic!("{rel} : item de test sans fin"));
-            let ligne = source[..pos].matches('\n').count() + 1;
-            out.push((rel.clone(), ligne, forme));
+            out.push((rel.clone(), tete_d_item(&masque, depuis), forme));
         }
     }
     out
@@ -161,60 +209,201 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
     let inconnus: Vec<String> = items
         .iter()
         .filter(|(_, _, f)| *f == FormeItem::Inconnue)
-        .map(|(f, l, _)| format!("{f}:{l}"))
+        .map(|(f, t, _)| format!("{f} : {t}"))
         .collect();
     assert!(
         inconnus.is_empty(),
         "items de test d'une forme inconnue : {inconnus:#?}"
     );
-    let attendus: [(&str, usize, FormeItem); 15] = [
-        ("kesh-report/src/lib.rs", 31, FormeItem::ModSansCorps),
+    // L'ensemble clos des items qui ne sont pas un `mod tests { … }` ordinaire, repérés par
+    // fichier, tête et forme, **sans numéro de ligne** (une ligne ajoutée plus haut dans un
+    // fichier de production ne doit pas rougir ce test). Un item ajouté, retiré ou renommé
+    // rougit : on le range alors ici, avec sa forme.
+    let attendus: [(&str, &str, FormeItem); 36] = [
+        (
+            "kesh-api/src/auth/bootstrap.rs",
+            "mod installations_atteintes",
+            FormeItem::ModSansCorps,
+        ),
+        ("kesh-api/src/auth/jwt.rs", "fn decode", FormeItem::Fonction),
+        ("kesh-api/src/auth/jwt.rs", "fn encode", FormeItem::Fonction),
+        (
+            "kesh-api/src/config.rs",
+            "mod cookie_secure_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/config.rs",
+            "mod mot_de_passe_base_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/config.rs",
+            "mod smtp_config_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/config.rs",
+            "mod test_helpers",
+            FormeItem::ModAvecCorps,
+        ),
         (
             "kesh-api/src/pre_upgrade_backup.rs",
-            431,
+            "mod tests",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-api/src/qr_decode.rs",
+            "mod synthetique",
+            FormeItem::ModSansCorps,
+        ),
+        (
+            "kesh-api/src/routes/bank_imports.rs",
+            "mod file_hash_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/bank_imports.rs",
+            "mod import_create_error_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/bank_imports.rs",
+            "mod legacy_alias_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/bank_statements_manual.rs",
+            "mod tests_arrondi_48_11",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/invoice_email.rs",
+            "fn code",
+            FormeItem::Fonction,
+        ),
+        (
+            "kesh-api/src/routes/invoice_email.rs",
+            "fn details",
+            FormeItem::Fonction,
+        ),
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod batch_classification_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod candidate_order_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod debit_settlement_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod fx_failed_proposal_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod non_credit_settlement_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod period_lock_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod unreject_classification_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/supplier_invoices.rs",
+            "mod scan_qr_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        ("kesh-api/src/util.rs", "fn code", FormeItem::Fonction),
+        (
+            "kesh-core/src/bank_imports/manual.rs",
+            "mod tests",
             FormeItem::ModSansCorps,
         ),
         (
             "kesh-core/src/exchange_rates/parse.rs",
-            735,
+            "mod tests",
             FormeItem::ModSansCorps,
         ),
         (
-            "kesh-core/src/bank_imports/manual.rs",
-            814,
-            FormeItem::ModSansCorps,
-        ),
-        ("kesh-api/src/qr_decode.rs", 22, FormeItem::ModSansCorps),
-        (
-            "kesh-api/src/auth/bootstrap.rs",
-            47,
-            FormeItem::ModSansCorps,
-        ),
-        ("kesh-api/src/config.rs", 1660, FormeItem::ModAvecCorps),
-        ("kesh-api/src/auth/jwt.rs", 83, FormeItem::Fonction),
-        ("kesh-api/src/auth/jwt.rs", 171, FormeItem::Fonction),
-        (
-            "kesh-api/src/routes/invoice_email.rs",
-            1074,
+            "kesh-db/src/post_restore.rs",
+            "fn literal_hazards",
             FormeItem::Fonction,
         ),
         (
-            "kesh-api/src/routes/invoice_email.rs",
-            1080,
+            "kesh-db/src/post_restore.rs",
+            "fn writes_data",
             FormeItem::Fonction,
         ),
-        ("kesh-db/src/post_restore.rs", 823, FormeItem::Fonction),
-        ("kesh-db/src/post_restore.rs", 874, FormeItem::Fonction),
-        ("kesh-qrbill/src/texte.rs", 110, FormeItem::ConstOuStatic),
-        ("kesh-qrbill/src/texte.rs", 120, FormeItem::Fonction),
+        (
+            "kesh-db/src/repositories/accounts.rs",
+            "mod mirror_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-db/src/repositories/company_invoice_settings.rs",
+            "mod designated_changes_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-db/src/repositories/journal_entries.rs",
+            "mod verdict_de_datation",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-payment/src/pain001/mod.rs",
+            "mod golden",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-qrbill/src/pdf.rs",
+            "fn lignes_adresse",
+            FormeItem::Fonction,
+        ),
+        (
+            "kesh-qrbill/src/texte.rs",
+            "const PLAGES_4_1_1",
+            FormeItem::ConstOuStatic,
+        ),
+        (
+            "kesh-qrbill/src/texte.rs",
+            "fn caracteres_4_1_1",
+            FormeItem::Fonction,
+        ),
+        (
+            "kesh-report/src/lib.rs",
+            "mod essai_groupes",
+            FormeItem::ModSansCorps,
+        ),
     ];
-    for (fichier, ligne, forme) in attendus {
-        let vu = items
-            .iter()
-            .find(|(f, l, _)| f == fichier && *l == ligne)
-            .unwrap_or_else(|| panic!("{fichier}:{ligne} : pas de #[cfg(test)] lu"));
-        assert_eq!(vu.2, forme, "{fichier}:{ligne}");
-    }
+    let mut vus: Vec<String> = items
+        .iter()
+        .filter(|(_, t, f)| !(t == "mod tests" && *f == FormeItem::ModAvecCorps))
+        .map(|(f, t, forme)| format!("{f} | {t} | {forme:?}"))
+        .collect();
+    vus.sort();
+    let mut voulus: Vec<String> = attendus
+        .iter()
+        .map(|(f, t, forme)| format!("{f} | {t} | {forme:?}"))
+        .collect();
+    voulus.sort();
+    assert_eq!(
+        vus, voulus,
+        "ensemble clos des items de test hors `mod tests {{ }}`"
+    );
     assert!(
         items
             .iter()

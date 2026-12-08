@@ -649,6 +649,9 @@ const PLANCHER_APPELS_DE_REJEU: usize = 70;
 /// **Angles morts assumés** (cas rares, sans effet sur les comptes : décision du 2026-12-04) :
 /// - une lecture d'horloge dans une fonction **appelée** par la fermeture (garde lexicale, sans
 ///   analyse d'appel) ;
+/// - une fermeture **liée avant** l'appel (`let op = || async { … horloge … };
+///   retry_on_deadlock("x", op)`) : hors de l'étendue lue (aucun cas réel : les appels sans
+///   fermeture littérale sont les enveloppes de `retry.rs`) ;
 /// - un appel par alias (`use … as …`) ou avec turbofish (`retry_on_deadlock::<…>(`) ;
 /// - un `'\''` dans la fermeture, que `lexique::decouper` lit mal (il cherche la quote fermante
 ///   depuis `i + 2` : défaut revenant à la story de #727) ;

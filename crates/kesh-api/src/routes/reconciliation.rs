@@ -1068,7 +1068,7 @@ where
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         match Json::<AcceptBody>::from_request(req, state).await {
             Ok(Json(body)) => Ok(Self(body)),
-            Err(rej) => Err(crate::extractors::rejet_json(&rej, "AcceptBodyExtractor", || {
+            Err(rej) => Err(crate::extractors::rejet_json(&rej, "reconciliation::AcceptBodyExtractor", || {
                 format!(
                     "corps JSON invalide : champ mal formé, ou champ `type` manquant — valeurs acceptées pour `type` : {ACCEPT_PROPOSAL_TYPES}"
                 )

@@ -575,7 +575,7 @@ where
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         match Json::<AcceptBody<P>>::from_request(req, state).await {
             Ok(Json(body)) => Ok(Self(body)),
-            Err(rej) => Err(crate::extractors::rejet_json(&rej, "AcceptBodyExtractor", || {
+            Err(rej) => Err(crate::extractors::rejet_json(&rej, "provider_accept::AcceptBodyExtractor", || {
                 "corps JSON invalide : `account` et `proposals` attendus, chaque proposition avec son `type` et ses champs".to_string()
             })
             .into_response()),

@@ -917,7 +917,7 @@ fn the_group_unlink_caller_inventory_reports_each_fault_on_built_cases() {
     let garde_masquee = base.replacen(
         "super::bank_accounts::ensure_open_in_tx(tx, c, b).await?;",
         "// super::bank_accounts::ensure_open_in_tx(tx, c, b) en commentaire\n\
-         let _ = \"ensure_open_in_tx(\";",
+         let _ = \"bank_accounts::ensure_open_in_tx(\";",
         1,
     );
     assert_ne!(garde_masquee, base, "montage du cas masqué");
@@ -928,6 +928,23 @@ fn the_group_unlink_caller_inventory_reports_each_fault_on_built_cases() {
              bank_accounts::ensure_open_in_tx("
         )],
         "garde seulement en commentaire et en chaîne"
+    );
+    // #1452 (revue P1, L2) — une homonyme `autre::ensure_open_in_tx(` n'est pas la garde :
+    // le branchement de `fautes_des_appelants_du_lien` juge par chemin (remettre
+    // `contains("ensure_open_in_tx(")` rendrait ce cas vert).
+    let homonyme = base.replacen(
+        "super::bank_accounts::ensure_open_in_tx(tx, c, b).await?;",
+        "autre::ensure_open_in_tx(tx, c, b).await?;",
+        1,
+    );
+    assert_ne!(homonyme, base, "montage du cas homonyme");
+    assert_eq!(
+        jouer(homonyme),
+        vec![format!(
+            "{fichier}::cancel_in_tx : l'appel de l'aide de lien n'est précédé d'aucun \
+             bank_accounts::ensure_open_in_tx("
+        )],
+        "homonyme d'un autre chemin"
     );
     // Un bras classé qui n'appelle plus l'aide.
     let sans_appel = base.replacen("unlink_group_transaction_in_tx(tx, c, bt).await?;", "", 1);
