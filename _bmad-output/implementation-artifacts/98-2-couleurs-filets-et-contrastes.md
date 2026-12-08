@@ -1,6 +1,6 @@
 # Story 98.2 — Des couleurs définies, des filets gris et des textes d'état lisibles, partout
 
-Status: ready-for-dev
+Status: in-progress
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issues : **#645**, **#996**, **#990**, **#1971**, **#1972** ; **#1866** se ferme comme doublon de #645. Aucune migration, aucun changement d'API, aucun libellé neuf, aucun chiffre changé.
 
@@ -205,7 +205,7 @@ Total : 38 + 1 + 70 + 25 + 1 + 12 = 147.
 
 ## Tâches
 
-- [ ] **T0 — Étape 0** : § *Vérification préalable*. Relever aussi les tests qui lisent ces classes ou couleurs (liste de départ en T6).
+- [x] **T0 — Étape 0** : § *Vérification préalable*. Relever aussi les tests qui lisent ces classes ou couleurs (liste de départ en T6).
 - [ ] **T1 — Captures « avant »** (vues de T7), avant tout changement.
 - [ ] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
   - `components/ui/theme-contrastes.test.ts` (neuf) : AC5 et le 3:1 d'AC3, paires écrites en toutes lettres, valeurs lues dans `app.css`, **et `candidatesToCss` confirme que `text-warning` lit `--text-color-warning`, `border-warning` `--color-warning`, `border-input` et `bg-input` leurs deux valeurs** ; sonde : `#d97706` sur blanc est refusé ; inventaire clos des `text-<palette>` sous 4,5:1 sur blanc (les trois `text-gray-400`, avec leur motif). `jetonDans` (`tests/e2e/helpers/theme.ts`) ne lit que `--color-*` : cette garde lit **à part** `--text-color-*`, `--border-color-*` et `--background-color-*`, dans le même bloc (`blocTheme`), sans changer l'aide commune ;
@@ -313,3 +313,4 @@ Aucune. Q2 est tranchée ; l'allure se juge sur les captures, avant la 98-3.
   - Étape 0 : recherche des couleurs non définies sur les branches des autres epics et du contributeur.
   - Passe suivante : **P2 ciblée, Haiku** (`98-2-validation-prompt-p2-ciblee.md`) : le patch est local, une règle d'`app.css` et du texte.
 - 2026-12-08 — **Validation P2 ciblée** (Haiku, sur `74280c6d6`) : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2, corrigés (deux formulations : épreuve faite hors du dépôt, règle à poser et non posée). Axes non exercés repris par l'orchestrateur : les trois `placeholder:` et `jetonDans` relus au code, recoupements des Epics 94, 95 et 96 rejoués, PDF versionnés des deux manuels cherchés (aucune mention du contour ou de la couleur d'un bouton). Validation terminée, `ready-for-dev`.
+- 2026-12-08 — **Étape 0 du développement** (Opus 5.5, sur `0b4605460`) : les commandes rejouées rendent les décomptes de la fiche (douze noms, 243 occurrences dans 74 fichiers ; textes d'état 18, 9, 1 et 43 ; 114 fichiers en `text-text-muted` ; 32 règles `dark:` dans 8 fichiers). Branches actives des Epics 68, 70, 72, 77, 80 et 91 à 96, locales et distantes : aucun nom de couleur non défini ajouté, seuls `width` et `anchor` (Epic 95). Fichiers communs : `facturation.tex` (80, 94, 95, 96) et `company-conflict.ts` (96-6), comme prévu. Aucune branche de la TVA visible. `class:border-border` et une classe d'erreur ne se posent jamais ensemble sur un champ : la règle d'utilité de C-5 tient. Premier numéro de règle libre au manuel : R461. Statut `in-progress`.

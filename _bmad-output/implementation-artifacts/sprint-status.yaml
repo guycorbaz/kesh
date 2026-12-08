@@ -1609,7 +1609,7 @@ development_status:
   # Epic 98 — socle de l'interface (audit du 2026-12-05, chantier C1, règles D1 à D3) ; release visée du 2026-12-18 ; aucune migration ; fichier : planning-artifacts/epic-98-socle-interface.md
   epic-98: in-progress  # kickoff rédigé le 2026-12-08 ; pilotes : Factures, Factures fournisseurs (listes), Comptes analytiques ; Q1, Q2 et Q5 tranchées par le Project Lead le 2026-12-08 ; v0.26.0 avec ce qui sera prêt
   98-1-pastille-et-montant: review  # #1970 ; 2026-12-08 validation terminée (P1 Sonnet 0/0/0/5) ; développement terminé, revue P1 à lancer
-  98-2-couleurs-filets-et-contrastes: ready-for-dev  # #645, #996, #990, #1971, #1972 ; #1866 (doublon de #645) ; change l'allure de tous les écrans ; 2026-12-08 validation P1 (Sonnet) 0/0/1/4, remédiée ; P2 ciblée à lancer (Haiku)
+  98-2-couleurs-filets-et-contrastes: in-progress  # #645, #996, #990, #1971, #1972 ; #1866 (doublon de #645) ; change l'allure de tous les écrans ; 2026-12-08 validation P1 (Sonnet) 0/0/1/4, remédiée ; P2 ciblée à lancer (Haiku)
   98-3-gabarit-de-page: backlog  # N4 proposée ; le déploiement de la pagination reste à #1525
   98-4-tableau-commun: backlog  # N5, N6 et N7 proposées
   98-5-formulaire-qui-dit-ou-corriger: backlog  # N8 proposée ; Q3
