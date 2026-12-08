@@ -313,8 +313,10 @@ const PREFIXES = [
  * `payment-batches-download-warning-confirmed-title`.
  * Story 96-1 (#1844) : **527 → 528**, relevé par la garde (`expected 528 to be 527`) —
  * `payment-batches-failed-supplier-invoice-total-not-at-centime`.
+ * Story 96-10 (#1880) : **528 → 530**, relevé par la garde (`expected 530 to be 528`) —
+ * `supplier-invoices-pay-in-batch`, `supplier-invoices-pay-in-batch-link`.
  */
-const CLES_RELEVEES = 528;
+const CLES_RELEVEES = 530;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
