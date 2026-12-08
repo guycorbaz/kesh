@@ -70,7 +70,7 @@ Plus :
   Compose, reverse proxy Nginx, Caddy, Traefik, Synology) dont les étapes sont des `\subsubsection` « Étape N ».
 - **Versions et issues dans le corps** (à sortir, guide point 13) : « depuis la 0.13.0 » (`installation.tex:40, 42, 44, 46`,
   `prerequis-systeme.tex:61`), « 0.13.0 à 0.13.2 » et « manuels antérieurs » (`installation.tex:46`), « Depuis la version
-  0.15.0 » (`installation.tex:165`), « depuis la 0.13.0 » du port 3306. Les URL `…/v0.24.0/…` ne sont pas des mentions de
+  0.15.0 » (`installation.tex:165`), « depuis la 0.13.0 » du port 3306. Les URL `…/v0.25.1/…` (`installation.tex` l. 23, 34 et 370) ne sont pas des mentions de
   version : elles suivent G19.
 - **Trois affirmations fausses ou périmées déjà relevées** (la validation les contrôle) :
   1. le tableau des ports dit que le port 80 n'est joint que depuis `localhost`, mais `docker-compose.yml:163` publie
@@ -81,6 +81,18 @@ Plus :
   3. les exemples Nginx, Caddy et Traefik posent `X-Forwarded-Proto` et `X-Real-IP` comme s'ils servaient à Kesh : le code
      ne lit `X-Forwarded-For` et `X-Real-IP` que dans le filtre d'adresse de `/mcp` (`mcp/reseau.rs:76, 196, 202`), jamais
      ailleurs.
+- **Ce que `main` v0.25.0 et v0.25.1 changent pour ces deux chapitres** (relu le 2026-12-08, à `4110a6b2e`) : `docker-compose.yml`,
+  `docker-compose.prod.yml`, `.env.example`, `release.yml`, `config.rs`, `routes/setup.rs`, `routes/health.rs`, `auth/bootstrap.rs`,
+  `main.rs` et `mcp/reseau.rs` sont **inchangés** depuis `a3edf190c` : les preuves du relevé tiennent, aux lignes près citées
+  ici. Changent seulement : `lib.rs` (+12 lignes à partir de la ligne 593 : la route `/api/v1/setup/admin` est à la ligne
+  1643), `ci.yml` (+41 lignes, un job d'audit : `platforms: linux/amd64` aux lignes 423 et 515), les URL `v0.25.1` d'`installation.tex`
+  (les trois listings `curl` : G19 les impose), `mise-a-jour-de-kesh.tex` (+31 lignes : la « voie recommandée » passe à la ligne 699)
+  et `sauvegarde-et-restauration.tex` (+13 lignes à partir de la ligne 822 : le renvoi au proxy est à la ligne 937).
+  La migration de la 0.25.0 (structure seule, `mise-a-jour-de-kesh.tex` l. 91), la sauvegarde d'avant la mise à jour qu'elle
+  exige, les lots de paiement (rôles : libération d'une facture et annulation d'un lot téléchargé réservées à l'administrateur
+  en session), les lots « inconnus » à l'import d'une sauvegarde (`routes/admin.rs`) et le refus d'un niveau de rappel à frais sans
+  compte **ne tombent dans aucune des dix-sept sections** : le premier point se dit par renvoi en S10 (F3), les autres relèvent des
+  77-19, 77-20 et 77-21, à qui la note de T5 les signale.
 - **Issues de documentation du même chapitre** (relevé `gh issue list`, lecture seule, 2026-12-05), ouvertes, P3, toutes
   `documentation` :
   - **#1908** : écrire le geste de fixer la version de l'image Docker, aux chapitres « Installation **et Mise à jour** » ;
@@ -111,7 +123,7 @@ Plus :
   | S10 | Fixer la version de l'image | `gcorbaz/kesh:X.Y.Z` (F3) |
   | S11 | Fermer l'accès avant la création de l'administrateur | piège de `/setup` (F8) |
   | S12 | Servir Kesh en HTTPS | ce que Kesh exige du proxy, cookie `Secure`, taille et durée, limiteur de tentatives (F8, F9) |
-  | S13 | Exemple : Nginx | `sec:reverse-proxy`, qui reste sur cet exemple ; les renvois qui citent « le proxy » en général (`configuration.tex:152`, `sauvegarde-et-restauration.tex:797, 924`) visent S12 : leur correction est notée pour les 77-18 et 77-20 (L12) |
+  | S13 | Exemple : Nginx | `sec:reverse-proxy`, qui reste sur cet exemple ; les renvois qui citent « le proxy » en général (`configuration.tex:152`, `sauvegarde-et-restauration.tex:797, 937`) visent S12 : leur correction est notée pour les 77-18 et 77-20 (L12) |
   | S14 | Exemple : Caddy | |
   | S15 | Exemple : Traefik et pare-feu applicatif | `sec:traefik` (F10) |
   | S16 | Installer sur un NAS Synology | prérequis, dossiers, compose, réseau `frontend`, Container Manager, vérification, limites (`sec:synology`) |
@@ -154,19 +166,21 @@ Plus :
     à jour** ». La 77-17 écrit le geste de **fixer** ; **le geste de changer le numéro fixé revient à la 77-21**, et la
     77-17 y renvoie par `\ref{sec:mise-a-jour}` sans rien redire. Or `sec:mise-a-jour` dit aujourd'hui seulement « `docker
     compose pull kesh-api` » (`mise-a-jour-de-kesh.tex:39-40`), qui ne change pas de version avec une image fixée, et sa
-    « voie recommandée » (`:668`) fait re-télécharger le compose, ce qui remet `latest` et `"80:80"` et **défait S10 et le
+    « voie recommandée » (`:699`) fait re-télécharger le compose, ce qui remet `latest` et `"80:80"` et **défait S10 et le
     montage de F6**. **Note à reporter dans la fiche de la 77-21** : écrire le geste de changer le numéro fixé ; dire que
     le re-téléchargement du compose écrase les deux adaptations locales (la version de l'image, la publication du port) ;
     éprouver la piste d'un **`docker-compose.override.yml`** qui porte ces adaptations et survit au re-téléchargement.
     En partie (c) de S10, la 77-17 dit que ces lignes sont des **adaptations locales à reporter** après tout
     re-téléchargement du compose, et renvoie à la 77-21.
   - **Motif à écrire** (une phrase) : avec `latest`, un `docker compose pull` suivi d'un `up -d` change de version sans
-    que vous l'ayez choisi, migration comprise (une version qui migre exige la sauvegarde d'avant la mise à jour).
+    que vous l'ayez choisi, migration comprise (une version qui migre exige la sauvegarde d'avant la mise à jour : la base, un `.keshbackup` et le dossier
+    des documents ; la 0.25.0 en est un exemple, une migration de structure seule, `mise-a-jour-de-kesh.tex` l. 91). S10 n'écrit aucun
+    numéro de version : elle renvoie à `\ref{sec:sauvegarde-avant-maj}` et à `\ref{sec:mise-a-jour}`.
 - **F4 — macOS (#1910).** Le chapitre ne dit plus « officiellement supporté ». S1 dit : Kesh est pris en charge sur
   **Linux** ; macOS ne sert qu'au développement (« évaluation » sort : l'image n'existe qu'en `linux/amd64`, donc émulée sur
   Apple Silicon, sans preuve) ; Windows avec WSL2 n'est pas testé. Preuve de la
-  réserve : l'image est publiée pour `linux/amd64` seulement (`release.yml:69`, `ci.yml:382, 474`), et la CI ne tourne que
-  sur Ubuntu (`ci.yml:31`, `runs-on: ubuntu-24.04`) : aucune preuve d'un essai sur macOS ni sur Windows. La liste de
+  réserve : l'image est publiée pour `linux/amd64` seulement (`release.yml:69`, `ci.yml:423, 515`), et la CI ne tourne que
+  sur Ubuntu (`ci.yml:31, 57, 94`, `runs-on: ubuntu-24.04`) : aucune preuve d'un essai sur macOS ni sur Windows. La liste de
   distributions (« Debian 12+, Ubuntu 22.04 LTS+, Fedora 38+, RHEL 9+, Arch Linux ») n'a **aucune preuve** dans le dépôt :
   elle sort, sauf preuve trouvée à l'étape 0 (F5).
 - **F5 — Aucune promesse sans preuve : les chiffres sans source sortent.** Le chapitre garde ce qu'un fichier du dépôt
@@ -194,7 +208,7 @@ Plus :
   S13, S14 et S17 (qui remplace `127.0.0.1:80:80` et `localhost:80`). **S4 possède la valeur `127.0.0.1:8080`** et la dit
   en partie (c) ; S11, S13, S14 et S17 y renvoient ou la citent (M-B). **Nom du fichier sur DSM** (L-7) : le chapitre
   actuel télécharge `docker-compose.prod.yml` sous le nom `docker-compose.yml` (`installation.tex:~371`,
-  `mise-a-jour-de-kesh.tex:668`) ; sur le NAS, la ligne à remplacer est donc `"127.0.0.1:80:80"`, dans un fichier nommé
+  `mise-a-jour-de-kesh.tex:699`) ; sur le NAS, la ligne à remplacer est donc `"127.0.0.1:80:80"`, dans un fichier nommé
   `docker-compose.yml`. S16 et S17 nomment le fichier tel qu'il est sur le NAS et cette ligne exacte ; S4 et S10 disent
   `"80:80"` pour le compose standard. Sans proxy sur l'hôte, on revient à `"80:80"`. Un
   port publié par Docker contourne le pare-feu de l'hôte (`docker-compose.yml:16-18`, citée au compose) : le dire une seule
@@ -215,7 +229,7 @@ Plus :
 - **F8 — Les trois pièges du premier accès s'écrivent dans la 77-17, une fois ; la 77-19 renvoie.**
   1. **Accès réseau à fermer avant `/setup`** (S11) : `POST /api/v1/setup/admin` est une route **publique**, sans
      authentification, ouverte tant qu'aucun utilisateur n'existe ; la première personne qui l'atteint devient
-     administrateur (`routes/setup.rs:1-7`, route déclarée `lib.rs:1631`). Elle se ferme d'elle-même après le premier
+     administrateur (`routes/setup.rs:1-7`, route déclarée `lib.rs:1643`). Elle se ferme d'elle-même après le premier
      succès (410, `setup.rs:4-5`). Conséquence : entre `docker compose up -d` et la création de l'administrateur, aucune
      autre machine ne doit pouvoir créer l'administrateur à votre place. **Deux voies, dans cet ordre** (H1) :
      - **première voie** : poser `KESH_ADMIN_PASSWORD` (et, au besoin, `KESH_ADMIN_USERNAME`) dans `.env` ; Kesh crée
@@ -278,22 +292,25 @@ Plus :
   Coraza, ModSecurity, `docker-socket-proxy`) sortent : Kesh ne les teste pas et le guide (point 14) interdit de nommer un
   logiciel tiers. À confirmer (Q1 et Q2).
 - **F11 — La note « chapitres réécrits » en tête du manuel d'administration.** `CLAUDE.md` (§ *Documentation à
-  synchroniser*) veut « une note en tête de chaque manuel » qui liste les chapitres déjà réécrits. **Aucun des deux
-  manuels n'en porte encore** (`grep -rn "réécrit" docs/manual/fr/user-manual.tex docs/manual/fr/admin-manual.tex` : vide).
+  synchroniser*) veut « une note en tête de chaque manuel » qui liste les chapitres déjà réécrits. **Le manuel
+  d'administration n'en porte pas encore** (`grep -rn "réécrit" docs/manual/fr/user-manual.tex docs/manual/fr/admin-manual.tex` : vide).
   **La note est tenue par la 77-16**, dans le chapitre « À propos de ce manuel » (`a-propos-de-ce-manuel.tex:38` porte déjà
   un `keshnote`), non dans `admin-manual.tex` : chaque story 77-16 à 77-25 la modifierait, d'où conflits ou oublis (L-8).
   **La 77-17 n'y ajoute que sa ligne** : « Déjà réécrits : … *Prérequis système*, *Installation* ». Texte de la note :
   « Ce manuel est réécrit chapitre par chapitre en langage clair. Déjà réécrits : … Les autres chapitres gardent leur
-  rédaction ancienne. » La note du manuel utilisateur manque (Facturation en est le seul
-  chapitre réécrit) : **question Q4**.
+  rédaction ancienne. » La note du manuel utilisateur existe depuis la 77-2
+  (`bienvenue-dans-kesh.tex`, *Lire ce manuel*) : la **question Q4** est tranchée pour lui. **Si la 77-16 n'est pas fusionnée
+  quand la 77-17 se développe** (`grep -n "réécrit" docs/manual/fr/chapitres/administration/a-propos-de-ce-manuel.tex` vide à
+  `4110a6b2e`), la 77-17 **pose la note** dans le `keshnote` de `a-propos-de-ce-manuel.tex` (l. 38), sur le modèle de celle du
+  manuel utilisateur, avec ses deux chapitres ; la 77-16 la complète à la fusion (second arrivé, il garde les deux côtés).
 - **F12 — L'annexe « Ce qui a changé »** ne couvre que les **quinze dernières versions** ; d'après le CHANGELOG, la plus
-  ancienne de la fenêtre est la 0.17.4. Les changements d'installation que le corps mentionnait (le refus de démarrer avec
+  ancienne de la fenêtre est la 0.17.7 (v0.25.1 à v0.17.7, `git tag --sort=-v:refname | head -15`). Les changements d'installation que le corps mentionnait (le refus de démarrer avec
   un placeholder de gabarit, les deux mots de passe MariaDB obligatoires, le port 3306 non publié, la sauvegarde
   `.keshbackup` qui emporte les pièces) datent de la 0.13.0 et de la 0.15.0 : **ils sont hors fenêtre et ne reçoivent aucune
   entrée**. Les règles anciennes s'écrivent par **ce que l'utilisateur voit** (guide, point 13), sans numéro de version. À
-  l'étape 0, l'agent cherche au CHANGELOG une mention de version ≥ 0.17.4 qui touche l'installation ; **seule une telle
+  l'étape 0, l'agent cherche au CHANGELOG une mention de version ≥ 0.17.7 qui touche l'installation ; **seule une telle
   mention reçoit une entrée**, vérifiée au `CHANGELOG.md` (fichier et ligne au Dev Agent Record) ; la version se lit au
-  CHANGELOG, pas à la mémoire. **La fenêtre se décale à la prochaine release** (la plus ancienne devient la 0.17.5) : la
+  CHANGELOG, pas à la mémoire. **La fenêtre se décale à la prochaine release** (la plus ancienne devient la 0.17.8) : la
   recherche de l'étape 0 se fait au **numéro de la release d'intégration**, non à celui de la rédaction (L-8).
 - **F16 — S9 garde le geste, `sec:env-vars` garde les règles (M6).** `configuration.tex` porte déjà : seules les variables
   listées sous `environment:` atteignent Kesh (`:9`) ; une valeur avec `$` se met entre apostrophes (`:13`) ; JWT d'au moins
@@ -331,7 +348,7 @@ Plus :
   "support" prerequis-systeme.tex installation.tex` au Dev Agent Record).
 - **AC4 — Les trois pièges.** S11 (accès à fermer avant `/setup`), S12 (cookie `Secure` en HTTP, proxy HTTPS, limiteur
   partagé) disent chacun la règle, sa cause et son remède, une seule fois **dans les deux chapitres de la story** (F8) ;
-  `\ref{sec:lan-http-only}` résout. Les redites des autres chapitres (`premier-demarrage.tex:23, 409-440`,
+  `\ref{sec:lan-http-only}` résout. Les redites des autres chapitres (`premier-demarrage.tex:23, 413-444`,
   `configuration.tex:81`, `sauvegarde-et-restauration.tex:270`) sont **notées pour leurs stories** (T5), non corrigées ici.
 - **AC5 — Aucune promesse sans preuve.** Chaque règle du chapitre figure au relevé `77-17-inventaire-regles.md` (créé par
   la story, une ligne par marqueur `% R###`, avec fichier et ligne de sa preuve) ; le total des marqueurs du chapitre
@@ -353,7 +370,7 @@ Plus :
 - **AC9 — Pas de version ni d'issue dans le corps.** `grep -nE '[0-9]+\.[0-9]+\.[0-9]+|#[0-9]{2,4}'` sur les deux fichiers
   ne rend que les URL `raw.githubusercontent.com/.../v<\keshVersion>/...`, les exemples d'adresse (listings) et les
   **adresses IP** du corps du texte (`127.0.0.1`, par exemple : l'expression les attrape, on les admet) ; les mentions
-  retirées s'écrivent par ce que l'utilisateur voit ; seule une mention ≥ 0.17.4 (au numéro de la release d'intégration)
+  retirées s'écrivent par ce que l'utilisateur voit ; seule une mention ≥ 0.17.7 (au numéro de la release d'intégration)
   trouvée à l'étape 0 reçoit une entrée d'annexe (F12).
 - **AC10 — Les gardes.** `textes_coherents` vert : **G29** (liste fermée : aucun chapitre ni `\input` ajouté ou retiré ;
   `docs/manual/chapitres.txt` inchangé), **G19** (toute URL `raw.githubusercontent.com` pointe sur le tag `v<\keshVersion>`,
@@ -370,7 +387,7 @@ Plus :
   PDF non commités (les PDF se régénèrent à la release).
 - **AC12 — La note et l'annexe.** La note « chapitres réécrits » (tenue par la 77-16, F11) liste les deux chapitres :
   la 77-17 y ajoute sa ligne. **Aucune
-  entrée d'annexe n'est attendue**, sauf une mention de version ≥ 0.17.4 trouvée à l'étape 0 (F12) ; les règles anciennes
+  entrée d'annexe n'est attendue**, sauf une mention de version ≥ 0.17.7 trouvée à l'étape 0 (F12) ; les règles anciennes
   s'écrivent par ce que l'utilisateur voit.
 - **AC13 — Le manuel, PDF compris.** Le manuel d'administration lu **aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`)
   ne contredit plus le code sur les trois affirmations fausses du Contexte (dont « Port 80 : localhost uniquement » de
@@ -393,7 +410,7 @@ Plus :
 - [ ] T3 — S13 à S17 (exemples de proxy, Traefik, Synology) ; commit.
 - [ ] T4 — Poser `\label{sec:lan-http-only}` dans `premier-demarrage.tex` ; corriger la ligne « Port 80 : localhost
   uniquement » de `administration/annexes.tex:36` ; la ligne des deux chapitres dans la note de la 77-16 (F11) ; l'annexe (F12, seulement si l'étape 0 a trouvé
-  une mention de version ≥ 0.17.4) ; commit.
+  une mention de version ≥ 0.17.7) ; commit.
 - [ ] T5 — **Manuel** : relever dans les autres chapitres (`grep -rn` sur la valeur) toute règle redite que S4, S11, S12
   possèdent désormais (`premier-demarrage.tex:23, 138`, `securite.tex`), et les noter pour la 77-19 et la 77-22
   (**aucune modification de leur texte** hors la ligne `\label` et la ligne d'`annexes.tex`) ; y ajouter les renvois
@@ -422,7 +439,7 @@ Légende : **✔** preuve lue à la rédaction de la fiche (ligne citée) ; **E0
 | R | Règle (section) | Preuve |
 |---|---|---|
 | R01 | L'image n'est publiée que pour `linux/amd64` (S1, S16) | ✔ `.github/workflows/release.yml:69` |
-| R02 | macOS : développement seulement ; Windows (WSL2) non testé (S1) | ✔ `ci.yml:31` (Ubuntu seule) ; décision du Project Lead (#1910) |
+| R02 | macOS : développement seulement ; Windows (WSL2) non testé (S1) | ✔ `ci.yml:31, 57, 94` (Ubuntu seule) ; décision du Project Lead (#1910) |
 | R03 | Docker avec le plugin Compose, commande `docker compose` (S2) | ✔ compose ; numéros de version ✘ (F5) |
 | R04 | Le compose fournit MariaDB 10.11 (S2, S8) | ✔ `docker-compose.yml:4` (`mariadb:10.11`), `.env.example` (« MariaDB 10.11+ ») |
 | R05 | Un proxy HTTPS est nécessaire en production (S2, S12) | ✔ `.env.example` (cookie `Secure`), `config.rs:1101-1106` |
@@ -455,7 +472,7 @@ Légende : **✔** preuve lue à la rédaction de la fiche (ligne citée) ; **E0
 | R32 | `docker compose up -d` relit `.env` ; `restart` non (S8, S10) | ✔ commentaire `docker-compose.yml:59-63` |
 | R33 | Seules les variables listées sous `environment:` du compose atteignent Kesh (S9 : renvoi à `sec:env-vars`) | ✔ commentaire du compose ; test `configuration_transmise` |
 | R34 | `/health` : cinq champs ; 503 `degraded` si la base ne répond pas (S8) | ✔ `routes/health.rs:42-60` |
-| R35 | `POST /api/v1/setup/admin` est public, ouvert tant qu'aucun utilisateur n'existe ; la première personne qui l'atteint devient administrateur ; il se ferme (410) au premier succès ; deux voies pour fermer la fenêtre : `KESH_ADMIN_PASSWORD` seul suffit, l'identifiant vaut `admin` par défaut (administrateur créé avant l'ouverture du port), ou port lié à `127.0.0.1:8080` et tunnel SSH vers `127.0.0.1:8080` (S11) | ✔ `routes/setup.rs:1-7, 80` ; `lib.rs:1631` ; `main.rs:280, 565` ; tunnel : E0 |
+| R35 | `POST /api/v1/setup/admin` est public, ouvert tant qu'aucun utilisateur n'existe ; la première personne qui l'atteint devient administrateur ; il se ferme (410) au premier succès ; deux voies pour fermer la fenêtre : `KESH_ADMIN_PASSWORD` seul suffit, l'identifiant vaut `admin` par défaut (administrateur créé avant l'ouverture du port), ou port lié à `127.0.0.1:8080` et tunnel SSH vers `127.0.0.1:8080` (S11) | ✔ `routes/setup.rs:1-7, 80` ; `lib.rs:1643` ; `main.rs:280, 565` ; tunnel : E0 |
 | R36 | `/setup` : 5 **échecs** en 15 minutes par adresse, remis à zéro au succès, quota partagé avec la connexion (S11) | ✔ `routes/setup.rs:79-87`, `rate_limit.rs` |
 | R37 | `KESH_COOKIE_SECURE` : `true` par défaut ; seules `true`, `1`, `false`, `0` sont admises ; autre valeur : démarrage refusé (S12) | ✔ `config.rs:1101-1106` |
 | R38 | Sur une adresse `http://`, le navigateur refuse le cookie `Secure` : la connexion échoue (S12) | ✔ commentaire `docker-compose.yml:81-84` ; essai (`http://localhost` compris ; `/setup` crée le compte, un second essai rend 410) : E0 |
@@ -533,9 +550,8 @@ et chaque ligne possédée son marqueur (les lignes ✘ et les lignes de renvoi 
   retirer S15 et ne garder que Nginx et Caddy.
 - **Q3 — #1907 (F2).** Laisser l'installation depuis les sources à une story à part (proposé), ou la traiter ici ? La
   traiter exige une machine d'essai et allongerait le chapitre d'au moins une section.
-- **Q4 — Note des chapitres réécrits (F11).** Aucun manuel n'en porte. Celle de l'administration est tenue par la
-  77-16 ; la 77-17 n'y ajoute que sa ligne. Faut-il une note pour le manuel utilisateur (Facturation), et dans quelle
-  story ?
+- **Q4 — Note des chapitres réécrits (F11).** La note du manuel utilisateur existe (77-2). Celle de l'administration est
+  tenue par la 77-16 ; la 77-17 n'y ajoute que sa ligne, ou la pose si la 77-16 n'est pas fusionnée (F11).
 - **Q5 — Synology (F15).** Quelle version de DSM et quel modèle tiennent les livres de production, et le manuel peut-il
   les nommer comme « version essayée » ? Quelle publication du port 80 porte le compose réel de DSM (F6) ? Sans réponse,
   la fiche écrit « selon votre version de DSM » et ne cite aucun prérequis de DSM hors « x86-64 ».
@@ -611,3 +627,14 @@ ses défauts (une passe N+1 de sévérité égale), signaler le signal au Projec
   (F6 bis), M6 (F16, renvoi à `sec:env-vars`), M7 (annexe sans entrée attendue), M8 (AC4 et AC13 bornés, `annexes.tex:36`
   corrigée ici). LOW : L1 à L13 appliqués (L13 : Q5 et « selon votre version de DSM »). Question Q6 ajoutée (compose
   publié). Une passe P2 reste nécessaire.
+- 2026-12-08 : mise à jour après la fusion de `epic/77-documentation-langage-clair` à `4110a6b2e` (main v0.25.1), sans conflit
+  (Opus 5.5). Prémisses relues contre le code et les chapitres fusionnés : seuls les numéros de ligne et les URL bougent (voir
+  le Contexte, « Ce que `main` v0.25.0 et v0.25.1 changent ») : `lib.rs:1631` devient 1643 ; `ci.yml:382, 474` deviennent 423 et
+  515 ; `mise-a-jour-de-kesh.tex:668` devient 699 ; `sauvegarde-et-restauration.tex:924` devient 937 ; `premier-demarrage.tex:409-440`
+  devient 413-444 ; les URL du corps passent de `v0.24.0` à `v0.25.1`. Fenêtre de l'annexe : v0.25.1 à v0.17.7 (non plus
+  0.17.4 à 0.24.1) : F12, AC9, AC12 et T4 portent `≥ 0.17.7` ; aucune mention ≥ 0.17.7 ne touche l'installation au
+  CHANGELOG (relevé : la 0.19.0 décrit l'accès sortant du cours de change, matière du chapitre de la comptabilité
+  multi-devises). F3 : la sauvegarde d'avant la mise à jour se nomme (base, `.keshbackup`, dossier des documents) et la 0.25.0
+  sert d'exemple de migration. F11 et Q4 : la note du manuel utilisateur existe, la 77-17 pose la note de l'administration si
+  la 77-16 n'est pas fusionnée. Issues #1907, #1908 et #1910 : ouvertes, milestone v0.26.0 (lecture seule). Passe P3
+  (Opus) à lancer : `77-17-validate-prompt-p3.md`.
