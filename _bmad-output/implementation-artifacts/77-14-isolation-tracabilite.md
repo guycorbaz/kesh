@@ -1,6 +1,6 @@
 # Story 77-14 : chapitres « Isolation des données par société » et « Traçabilité (journal d'audit) » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-08 (Opus 5.5), selon `bmad-create-story`, sur la branche `story/77-14-isolation-tracabilite`
 partie de `epic/77-documentation-langage-clair` à `22445495b` (77-3 fusionnée ; `main` v0.25.1). **Aucune migration, aucun code
@@ -474,6 +474,9 @@ citation de loi non prouvée sont retirées ; le chapitre « Isolation des donn�
   l'est pas (`securite.tex` l. 82, « entre autres »). Corrigé par l'orchestrateur, prémisse relue au code (`audit_acteur_garde.rs` l. 304,
   `AConvertir` ; `close_fiscal_year`, sans `ensure_not_pat`) : « en cite d'autres », et la clôture d'un exercice entre aux exemples. Passe ciblée P3
   (Sonnet) à suivre.
+- 2026-12-08 : **passe ciblée P3** (Sonnet, `4f7f2bc88`) : 0/0/0/0, revue terminée. **Gate complet** sur la station, tête `4f7f2bc88` : commande de
+  la CI, 7479 tests Rust réussis, 0 échec, 24 ignorés ; frontend (check, lint i18n, build) vert, 7022 tests Vitest. E2E complet non lancé : aucun code
+  de production ne change. Story `done`.
 
 ## Dev Agent Record
 
