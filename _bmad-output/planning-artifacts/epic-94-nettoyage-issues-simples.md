@@ -27,6 +27,7 @@ Bornes : huit à dix stories, solde comprise (décision du 2026-12-05) ; l'epic 
 | 94-7-outillage-ci-scripts | `scripts/`, CI | #960, #961, #1055, #1112, #1146, #1471, #1500, #1547, #1556, #1599, #1601, #1602, #1710, #1457, #1506 | 15 |
 | 94-8-exercice-en-double | `kesh-i18n`, `kesh-api` (replis, G9, tests), manuel | #1864, #1928 | 2 |
 | 94-9-solde-dette-epic | — | dette des stories de l'epic | plafond proposé : 4 issues, à fixer par le Project Lead |
+| 94-10-soldes-separateur-milliers | frontend (`bank-accounts/format.ts`) | #1953 (P4, v0.26.0, retenue par Guy le 2026-12-08 ; touche aussi #1031) | 1 ; **onzième story, au-dessus de la borne de dix : Q1 à Guy** (fiche `94-10-soldes-separateur-milliers.md`) |
 
 **Manuel** (règle du 2026-12-01) : chaque fiche porte une tâche « manuel ». Pour ces stories elle vérifie que le manuel décrit ce que fait l'écran après correction ; les 94-2 (comportement de l'adresse et de l'historique des Rapports), 94-1 (textes visibles) et 94-5/94-6 (aucune règle visible) en listent le résultat. Écriture au manuel : à partir de `main` après la 77-0, ou procédure « Reporter une branche » de l'Epic 77.
 
