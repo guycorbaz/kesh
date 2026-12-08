@@ -3,6 +3,7 @@
 // optionnelle), source unique de leur forme côté frontend ; même règle que
 // `bank_account_display_name` côté serveur (`kesh_db::entities::bank_account`).
 import Big from 'big.js';
+import { formatSwissAmount } from '$lib/shared/utils/amount-format';
 import { isForeignCurrencyAccount, type AccountResponse } from '$lib/features/accounts/accounts.types';
 import { admitsLedgerType } from './credit-card';
 import { isAmbiguousThousands } from '$lib/shared/utils/amount-ambiguity';
@@ -60,27 +61,30 @@ export function bankAccountFullId(a: BankAccountIdSource): string | null {
 	return a.iban ?? cardLast4Label(a.cardLast4);
 }
 
+/** Suffixe de devise : espace insécable (U+00A0) puis `CHF`, que le « CHF » ne passe pas seul à la ligne. */
+export const CHF_SUFFIX = '\u00a0CHF';
+
 /**
- * Formate un solde CHF avec 2 décimales (locale `fr-CH`).
- * `null` → message i18n « Solde non disponible » fourni par le caller.
- *
- * Story 25-6-a (#389) — prend une **chaîne décimale ou un `Big`**, jamais un
- * `number` : l'arrondi au centime se fait en `big.js` (demi loin de zéro,
- * l'arrondi du dépôt) ; seul le résultat, déjà au centime, devient un `Number`
- * pour `Intl` — exact jusqu'à ~9·10¹³ CHF.
+ * Un montant arrondi à `decimals` décimales (demi loin de zéro). Un résultat nul s'écrit `0.00`,
+ * jamais « -0.00 » : `Big.toFixed` ne porte pas de signe pour un zéro (big.js 6.2.2 ; les cas
+ * `-0.004` et `-0.0000` de `format.test.ts` le gardent).
  */
-export function formatChfBalance(balance: string | Big): string {
-	return new Intl.NumberFormat('fr-CH', {
-		style: 'currency',
-		currency: 'CHF',
-		minimumFractionDigits: 2,
-	}).format(toCentimeNumber(balance));
+function roundedAmount(amount: string | Big, decimals: number): Big {
+	return new Big(amount).round(decimals, Big.roundHalfUp);
 }
 
-/** Arrondi au centime ; un résultat nul rend `0`, jamais `-0` (« -0.00 CHF »). */
-function toCentimeNumber(balance: string | Big): number {
-	const rounded = new Big(balance).round(2, Big.roundHalfUp);
-	return rounded.eq(0) ? 0 : rounded.toNumber();
+/**
+ * Formate un solde CHF avec 2 décimales, à la manière des autres écrans : apostrophe des
+ * milliers (U+2019), point décimal, puis {@link CHF_SUFFIX} (`18’450.30 CHF`, `-1’234.50 CHF`).
+ * `null` → message i18n « Solde non disponible » fourni par le caller.
+ *
+ * Story 25-6-a (#389) — prend une **chaîne décimale ou un `Big`**, jamais un `number` :
+ * l'arrondi au centime se fait en `big.js` (demi loin de zéro, l'arrondi du dépôt), et le
+ * texte est écrit par `formatSwissAmount` sans repasser par un `number` — exact quel que
+ * soit le montant. Story 94-10 (#1953) : plus d'`Intl`, donc plus d'espace fine.
+ */
+export function formatChfBalance(balance: string | Big): string {
+	return `${formatSwissAmount(roundedAmount(balance, 2), 2)}${CHF_SUFFIX}`;
 }
 
 /**
@@ -358,26 +362,20 @@ export function openingAmountPreview(raw: string): string | null {
 	return amount === null ? null : formatChfExact(amount);
 }
 
-/** Formateur CHF à deux décimales au moins, quatre au plus (la précision de la colonne). */
-const CHF_EXACT = new Intl.NumberFormat('fr-CH', {
-	style: 'currency',
-	currency: 'CHF',
-	minimumFractionDigits: 2,
-	maximumFractionDigits: 4,
-});
-
 /**
- * Story 34-2 — un montant décimal (chaîne) au format suisse, **sans arrondi**
- * jusqu'à quatre décimales : l'aperçu et l'avis disent ce que le serveur écrit
- * (`DECIMAL(19,4)`), là où {@link formatChfBalance} arrondit au centime.
- * La chaîne est passée telle quelle à `Intl.NumberFormat` (format exact des
- * décimaux sous forme de chaîne), sans passer par un `number`.
+ * Story 34-2 — un montant décimal (chaîne) au format suisse, **sans arrondi** jusqu'à quatre
+ * décimales : l'aperçu et l'avis disent ce que le serveur écrit (`DECIMAL(19,4)`), là où
+ * {@link formatChfBalance} arrondit au centime. De deux à quatre décimales : les zéros de queue
+ * au-delà de deux sont retirés (`1234.5` → `1’234.50`, `1.0050` → `1.005`) ; au-delà de quatre,
+ * arrondi demi loin de zéro.
  *
- * **Limite assumée (#1031).** Ce format exact suppose `Intl.NumberFormat` v3 (Chrome 106,
- * Firefox 116, Safari 15.4) : sur un moteur plus ancien, l'aperçu est arrondi au-delà de
- * quinze chiffres significatifs. L'écriture enregistrée reste exacte (le serveur reçoit la
- * chaîne, non l'aperçu) : le cas, très rare, ne fausse ni les comptes ni les données.
+ * Story 94-10 (#1953, #1031) : le formatage se fait en `big.js` et `formatSwissAmount`, sans
+ * `Intl.NumberFormat` ni `number` : il est exact pour tout montant, sur tout moteur.
  */
 export function formatChfExact(amount: string): string {
-	return (CHF_EXACT.format as (value: string) => string)(amount);
+	const rounded = roundedAmount(amount, 4);
+	let decimals = 4;
+	const fixed = rounded.toFixed(4);
+	while (decimals > 2 && fixed[fixed.length - 1 - (4 - decimals)] === '0') decimals--;
+	return `${formatSwissAmount(rounded, decimals)}${CHF_SUFFIX}`;
 }
