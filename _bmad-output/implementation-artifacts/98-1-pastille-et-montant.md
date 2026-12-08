@@ -46,11 +46,13 @@ Lignes de `94e3c5b51`, chemins relatifs à `frontend/src`.
 
 | Ton | Fond | Texte | Contraste calculé |
 |---|---|---|---|
-| `neutral` | `#f1f5f9` | `#475569` | 6,92:1 |
+| `neutral` | `#e2e8f0` | `#475569` | 6,15:1 |
 | `info` | `#dbeafe` | `#1e40af` | 7,15:1 |
 | `success` | `#dcfce7` | `#166534` | 6,49:1 |
 | `warning` | `#fef3c7` | `#92400e` | 6,37:1 |
 | `danger` | `#fee2e2` | `#991b1b` | 6,80:1 |
+
+  *Le fond de `neutral`, `#f1f5f9` (6,92:1) à la rédaction, est passé à `#e2e8f0` au développement : sur les captures, la pastille « Brouillon » se perdait dans le blanc (1,10:1 contre la page) à côté de la bleue et de la rouge (1,22:1). Elle mesure 1,23:1 et se voit autant qu'elles.*
 
 - **C-2. Table des états** : facture `draft` → `neutral`, `validated` → `info`, `cancelled` → `danger` ; fournisseur `draft` → `neutral`, `open` → `info`, `paid` → `success`, `cancelled` → `danger`. `Record<…Status, StatusTone>` : un état ajouté au type sans ton ne compile pas. Une valeur inconnue venue du serveur prend `neutral` et garde son texte.
 - **C-3. Les tables vont dans deux fichiers neufs** (`invoice-status-tone.ts`, `supplier-invoice-status-tone.ts`), non dans `invoice-helpers.ts` ni `supplier-invoice-helpers.ts`, que la 94-3 modifie.
