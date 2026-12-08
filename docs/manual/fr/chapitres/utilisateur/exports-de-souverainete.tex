@@ -16,7 +16,7 @@ Avant de compter sur l'export pour changer de logiciel, lisez la liste de son co
 
 \keshregles
 
-\begin{itemize}
+\begin{itemize}\sloppy
     \item Tous les rôles téléchargent l'export, \emph{Consultation} compris. Une clé API le télécharge aussi, même en lecture seule. % R001
     \item L'export contient tout le journal d'audit, alors que l'écran du journal est fermé au rôle \emph{Consultation} et aux clés API.
     \item L'export est une archive ZIP. Elle contient un fichier CSV par sorte de données, et le manifeste \texttt{metadata.json} (\S\ref{sec:export-integrite}). % R002
@@ -54,7 +54,7 @@ Pour tout garder, documents compris, faites aussi une sauvegarde complète. L'\e
 
 \keshregles
 
-\begin{itemize}
+\begin{itemize}\sloppy
     \item \keshAttention\ \textbf{Les fichiers des pièces justificatives n'y sont pas.} La colonne \texttt{storage\_path} de \texttt{imported\_\allowbreak supplier\_\allowbreak invoices.csv} donne le chemin de chaque pièce. Sauvegardez les documents à part. % R008
     \item Les PDF des factures émises n'y sont pas non plus (\S\ref{sec:pdf-fige}). Ils se gardent avec le dossier des documents de l'installation. % R009
     \item Le fichier \texttt{invoices.csv} donne l'empreinte de chaque PDF figé, la date et la langue~: \texttt{pdf\_\allowbreak sha256}, \texttt{pdf\_\allowbreak frozen\_at}, \texttt{pdf\_\allowbreak language}.
