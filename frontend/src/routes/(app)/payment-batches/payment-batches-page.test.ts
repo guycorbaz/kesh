@@ -449,7 +449,9 @@ describe('page des lots de virements — factures déjà dans un lot (Story 96-9
 		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(1, 7), facture(2)], total: 2 });
 		createPaymentBatchMock.mockResolvedValue({ batch: { id: 9 }, failed: [] });
 		const { boxes, form } = await ouvrir();
-		await fireEvent.click(boxes[0]);
+		// `click()` natif : sur une case inactive, il ne fait rien (un `fireEvent.click`
+		// synthétique, lui, force le `checked` dans jsdom).
+		boxes[0].click();
 		expect(boxes[0].checked).toBe(false);
 		await fireEvent.click(boxes[1]);
 		await fireEvent.change(form.querySelector('select') as HTMLSelectElement, {

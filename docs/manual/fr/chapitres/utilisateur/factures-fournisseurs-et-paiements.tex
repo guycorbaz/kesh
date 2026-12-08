@@ -666,6 +666,13 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     \textbf{libérée} du lot (ci-dessous) n'est pas réglée par la confirmation.
 \end{enumerate}
 
+Dans cette liste, une facture déjà dans un lot créé est \textbf{grisée}. Sa case est inactive.
+La ligne reste visible et porte «~Déjà dans le lot n°~\emph{N}~»~: cette phrase est un lien vers
+le lot. Une facture \textbf{retenue} par un lot confirmé, téléchargé ou d'état inconnu
+(\S\ref{sec:lot-telecharge}) n'est pas grisée. Sa case reste active, et Kesh la refuse à
+l'envoi en nommant le lot. «~Déjà dans un lot créé~» peut aussi paraître parmi les refus
+si la liste affichée est antérieure au lot (autre fenêtre, réponse perdue, relecture en échec).
+
 Une facture dont le compte créanciers est le compte lié au compte bancaire du lot
 \textbf{n'entre pas dans le lot}~: elle apparaît parmi les refus, avec son motif, et le fichier
 ne la porte pas. Si le compte bancaire a été relié à ce compte \emph{après} la création du lot,

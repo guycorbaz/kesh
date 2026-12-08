@@ -3766,6 +3766,7 @@ payment-batches-lot = Lot
 payment-batches-msg-id = MsgId
 payment-batches-new = Créer un lot de virements
 payment-batches-no-open = Aucune facture fournisseur validée à payer.
+payment-batches-invoice-in-batch = Déjà dans le lot n° { $batch }
 payment-batches-open = ouvrir et télécharger le fichier
 payment-batches-payment-date = Date de règlement effective
 payment-batches-rejected = Factures non incluses :

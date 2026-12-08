@@ -3951,19 +3951,25 @@ async fn s969_compte(pool: &MySqlPool, ctx: &Ctx) -> i64 {
     .id
 }
 
-/// Un lot de `statut` qui porte `facture` ; `libere` pose `released_at` ;
-/// `suivi` et `telecharge` posent l'état du fichier (`pain001_download_tracked`,
-/// `pain001_first_downloaded_at`). Rend le numéro du lot.
-async fn s969_lot(
-    pool: &MySqlPool,
-    ctx: &Ctx,
-    compte: i64,
-    facture: i64,
-    statut: &str,
+/// Un lot de test : `libere` pose `released_at` de la ligne ; `suivi` et
+/// `telecharge` posent l'état du fichier (`pain001_download_tracked`,
+/// `pain001_first_downloaded_at`).
+#[derive(Clone, Copy)]
+struct S969Lot {
+    statut: &'static str,
     libere: bool,
     suivi: bool,
     telecharge: bool,
-) -> i64 {
+}
+
+/// Un lot de forme `forme` qui porte `facture`. Rend le numéro du lot.
+async fn s969_lot(pool: &MySqlPool, ctx: &Ctx, compte: i64, facture: i64, forme: S969Lot) -> i64 {
+    let S969Lot {
+        statut,
+        libere,
+        suivi,
+        telecharge,
+    } = forme;
     let lot = sqlx::query(
         "INSERT INTO payment_batches (company_id, bank_account_id, status, \
          requested_execution_date, total_amount, msg_id, payment_info_id, \
@@ -3994,6 +4000,13 @@ async fn s969_lot(
     lot
 }
 
+const GENERATED: S969Lot = S969Lot {
+    statut: "generated",
+    libere: false,
+    suivi: true,
+    telecharge: false,
+};
+
 /// Le champ lu dans la liste pour la facture `id`.
 async fn s969_champ(pool: &MySqlPool, ctx: &Ctx, id: i64) -> Option<i64> {
     let (items, _) = supplier_invoices::list(pool, ctx.seeded.company_id, &[], 100, 0)
@@ -4013,7 +4026,7 @@ async fn s969_liste_rend_le_lot_generated(pool: MySqlPool) {
     let compte = s969_compte(&pool, &ctx).await;
     let (id, _) = s969_facture(&pool, &ctx, dec!(10)).await;
     assert_eq!(s969_champ(&pool, &ctx, id).await, None, "sans lot");
-    let lot = s969_lot(&pool, &ctx, compte, id, "generated", false, true, false).await;
+    let lot = s969_lot(&pool, &ctx, compte, id, GENERATED).await;
     assert_eq!(s969_champ(&pool, &ctx, id).await, Some(lot));
 }
 
@@ -4025,15 +4038,22 @@ async fn s969_liste_ne_rend_pas_ce_que_le_predicat_ne_retient_pas(pool: MySqlPoo
     use kesh_db::repositories::payment_batches::HOLDING_BATCH_LINE_SQL;
     let ctx = setup(&pool).await;
     let compte = s969_compte(&pool, &ctx).await;
+    let forme = |statut, libere, telecharge| S969Lot {
+        statut,
+        libere,
+        suivi: true,
+        telecharge,
+    };
     let cas = [
-        ("generated", true, true, false),
-        ("confirmed", false, true, true),
-        ("cancelled", true, true, false),
-        ("cancelled", false, true, false),
+        forme("generated", true, false),
+        forme("confirmed", false, true),
+        forme("cancelled", true, false),
+        forme("cancelled", false, false),
     ];
-    for (statut, libere, suivi, telecharge) in cas {
+    for lot in cas {
+        let (statut, libere) = (lot.statut, lot.libere);
         let (id, _) = s969_facture(&pool, &ctx, dec!(10)).await;
-        s969_lot(&pool, &ctx, compte, id, statut, libere, suivi, telecharge).await;
+        s969_lot(&pool, &ctx, compte, id, lot).await;
         assert_eq!(
             s969_champ(&pool, &ctx, id).await,
             None,
@@ -4070,8 +4090,12 @@ async fn s969_liste_chacune_son_lot_page_2_et_recherche(pool: MySqlPool) {
     let (a, num_a) = s969_facture(&pool, &ctx, dec!(10)).await;
     let (b, num_b) = s969_facture(&pool, &ctx, dec!(20)).await;
     let (libre, _) = s969_facture(&pool, &ctx, dec!(30)).await;
-    let lot_a = s969_lot(&pool, &ctx, compte, a, "generated", false, true, false).await;
-    let lot_b = s969_lot(&pool, &ctx, compte, b, "generated", false, true, true).await;
+    let lot_a = s969_lot(&pool, &ctx, compte, a, GENERATED).await;
+    let telecharge = S969Lot {
+        telecharge: true,
+        ..GENERATED
+    };
+    let lot_b = s969_lot(&pool, &ctx, compte, b, telecharge).await;
     assert_ne!(lot_a, lot_b);
     let attendu = [(a, Some(lot_a)), (b, Some(lot_b)), (libre, None)];
     // Une ligne par page : les trois pages rendent le champ juste.

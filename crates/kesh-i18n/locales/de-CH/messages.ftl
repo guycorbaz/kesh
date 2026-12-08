@@ -3685,6 +3685,7 @@ payment-batches-lot = Stapel
 payment-batches-msg-id = MsgId
 payment-batches-new = Überweisungsstapel erstellen
 payment-batches-no-open = Keine validierte Lieferantenrechnung zu bezahlen.
+payment-batches-invoice-in-batch = Bereits im Zahlungsstapel Nr. { $batch }
 payment-batches-open = Datei öffnen und herunterladen
 payment-batches-payment-date = Effektives Zahlungsdatum
 payment-batches-rejected = Nicht enthaltene Rechnungen:
