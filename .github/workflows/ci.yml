@@ -171,6 +171,8 @@ jobs:
       # contrôle de santé que le service, que le test compare à ce fichier.
       - name: Tests du démarrage MariaDB de fork
         run: bash scripts/tests/ci-mariadb-fork.test.sh
+      - name: Test du filtre de normalisation du schéma de test
+        run: bash scripts/tests/normaliser-dump-schema.test.sh
       - name: Start MariaDB (PR de fork)
         if: env.EST_FORK == 'true'
         run: bash scripts/ci-mariadb-fork.sh
