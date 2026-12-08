@@ -103,7 +103,7 @@ describe('entryAmount et formatChfBalance', () => {
 	});
 
 	it('formatChfBalance accepte une chaîne à quatre décimales', () => {
-		expect(formatChfBalance('1234.5650')).toMatch(/1.234\.57/);
+		expect(formatChfBalance('1234.5650')).toBe('1\u2019234.57\u00a0CHF');
 	});
 });
 
