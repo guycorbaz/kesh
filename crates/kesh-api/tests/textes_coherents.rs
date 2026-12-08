@@ -1301,6 +1301,15 @@ fn sans_modules_de_test(source: &str) -> String {
     out
 }
 
+/// Un `r` en position `i` peut ouvrir une chaîne brute (`r"…"`, `r#"…"#`, `br"…"`,
+/// `br#"…"#`) : le caractère qui précède n'est pas un identifiant, **ou** c'est un `b`
+/// lui-même non précédé d'un identifiant (#1099 : `br"…"` était lu comme une chaîne
+/// échappée, et son `\"` final ne la fermait pas).
+fn debut_de_brute_possible(b: &[u8], i: usize) -> bool {
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    i == 0 || !ident(b[i - 1]) || (b[i - 1] == b'b' && (i == 1 || !ident(b[i - 2])))
+}
+
 /// Position, dans `corps` (qui suit une `{` ouvrante), juste après l'accolade qui
 /// la ferme ; `None` si elle manque.
 fn fin_du_bloc(corps: &str) -> Option<usize> {
@@ -1322,7 +1331,7 @@ fn fin_du_bloc(corps: &str) -> Option<usize> {
                 i += 1;
             }
             b'r' if (b.get(i + 1) == Some(&b'"') || b.get(i + 1) == Some(&b'#'))
-                && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_')) =>
+                && debut_de_brute_possible(b, i) =>
             {
                 let mut j = i + 1;
                 let mut dieses = 0;
@@ -1431,28 +1440,46 @@ fn l_etat_i18n_global_ne_s_initialise_qu_au_demarrage() {
     );
 }
 
-/// **Story 35-2a, AC14** (D3) — le refus `INVOICE_NOT_PDF_READY` ne se construit
-/// qu'à un endroit, la fonction `refus` d'`invoice_pdf_service.rs`, qui le rend
-/// localisé ; l'autre occurrence est le motif de `classify_render_error`
-/// (`invoice_email.rs`). Hors `errors.rs` (la variante et sa réponse) et hors
-/// modules de test.
-#[test]
-fn le_refus_du_pdf_ne_se_construit_qu_a_un_endroit() {
+/// Les sites où s'écrit le **nom** `InvoiceNotPdfReady` dans des sources de
+/// `kesh-api/src` : mot entier (la construction `AppError::InvoiceNotPdfReady(…)`, un
+/// `.map_err(AppError::InvoiceNotPdfReady)` et un `use … as …` s'y comptent tous),
+/// hors `errors.rs`, hors modules de test, **lignes de commentaire écartées** (premier
+/// contenu `//`, donc `///` et `//!`).
+///
+/// **Angle mort assumé** (cas rare, sans effet sur les comptes) : un commentaire en fin
+/// de ligne de code (`x(); // InvoiceNotPdfReady`) compte.
+fn sites_du_refus_pdf(sources: &[(String, String)]) -> Vec<String> {
+    let nom = Regex::new(r"\bInvoiceNotPdfReady\b").unwrap();
     let mut sites: Vec<String> = Vec::new();
-    for (fichier, texte) in sources_kesh_api() {
+    for (fichier, texte) in sources {
         if fichier.ends_with("/errors.rs") {
             continue;
         }
-        for (n, ligne) in sans_modules_de_test(&texte).lines().enumerate() {
-            for _ in ligne.matches("InvoiceNotPdfReady(") {
+        for (n, ligne) in sans_modules_de_test(texte).lines().enumerate() {
+            if ligne.trim_start().starts_with("//") {
+                continue;
+            }
+            for _ in nom.find_iter(ligne) {
                 sites.push(format!("{fichier}:{} {}", n + 1, ligne.trim()));
             }
         }
     }
+    sites
+}
+
+/// **Story 35-2a, AC14** (D3) ; **94-5, #1099** — le refus `INVOICE_NOT_PDF_READY` ne
+/// se construit qu'à un endroit, la fonction `refus` d'`invoice_pdf_service.rs`, qui le
+/// rend localisé ; l'autre occurrence est le motif de `classify_render_error`
+/// (`invoice_email.rs`). On compte le **nom** (voir [`sites_du_refus_pdf`]), non le
+/// motif d'appel : un alias ou un `.map_err(AppError::InvoiceNotPdfReady)` ne lui
+/// échappe plus.
+#[test]
+fn le_refus_du_pdf_ne_se_construit_qu_a_un_endroit() {
+    let sites = sites_du_refus_pdf(&sources_kesh_api());
     assert_eq!(
         sites.len(),
         2,
-        "InvoiceNotPdfReady( hors de ses deux sites : {sites:#?}"
+        "InvoiceNotPdfReady hors de ses deux sites : {sites:#?}"
     );
     assert!(
         sites
@@ -1466,6 +1493,77 @@ fn le_refus_du_pdf_ne_se_construit_qu_a_un_endroit() {
             .any(|s| s.starts_with("crates/kesh-api/src/routes/invoice_pdf_service.rs:")),
         "{sites:#?}"
     );
+}
+
+/// Sondes de [`sites_du_refus_pdf`] (#1099) : ce que la garde annonce rougit.
+#[test]
+fn sites_du_refus_pdf_voit_le_nom_sous_toutes_ses_formes() {
+    let src = |texte: &str| {
+        vec![(
+            "crates/kesh-api/src/routes/x.rs".to_string(),
+            texte.to_string(),
+        )]
+    };
+    // La forme d'appel, la forme passée en fonction et l'alias : trois sites.
+    assert_eq!(
+        sites_du_refus_pdf(&src("fn f() { AppError::InvoiceNotPdfReady(m) }")).len(),
+        1
+    );
+    assert_eq!(
+        sites_du_refus_pdf(&src("fn f() { r.map_err(AppError::InvoiceNotPdfReady) }")).len(),
+        1,
+        "`.map_err(AppError::InvoiceNotPdfReady)` doit compter"
+    );
+    assert_eq!(
+        sites_du_refus_pdf(&src(
+            "use crate::errors::AppError::InvoiceNotPdfReady as P;\n"
+        ))
+        .len(),
+        1,
+        "un alias doit compter"
+    );
+    // Mot entier seulement.
+    assert_eq!(
+        sites_du_refus_pdf(&src("fn f() { InvoiceNotPdfReadyX }")).len(),
+        0
+    );
+    // Un commentaire (`//`, `///`, `//!`) ne compte pas ; ni un module de test.
+    for commentaire in [
+        "/// InvoiceNotPdfReady",
+        "    // InvoiceNotPdfReady",
+        "//! InvoiceNotPdfReady",
+    ] {
+        assert_eq!(
+            sites_du_refus_pdf(&src(commentaire)).len(),
+            0,
+            "{commentaire}"
+        );
+    }
+    assert_eq!(
+        sites_du_refus_pdf(&src(
+            "#[cfg(test)]\nmod tests { fn t() { InvoiceNotPdfReady(1) } }\n"
+        ))
+        .len(),
+        0
+    );
+    // Angle mort écrit : un commentaire en fin de ligne de code compte.
+    assert_eq!(
+        sites_du_refus_pdf(&src("x(); // InvoiceNotPdfReady")).len(),
+        1
+    );
+}
+
+/// #1099 — `fin_du_bloc` lit `br"…"` / `br#"…"#` comme une chaîne brute : l'antislash
+/// final ne l'échappe pas et l'accolade qui suit n'est pas fermée à tort.
+#[test]
+fn fin_du_bloc_lit_les_chaines_brutes_d_octets() {
+    let source = "#[cfg(test)]\nmod tests {\n    fn t() { let _ = br\"\\\"; let _ = br#\"}\"#; X(2); }\n}\nfn b() { X(3) }\n";
+    let reste = sans_modules_de_test(source);
+    assert!(reste.contains("X(3)") && !reste.contains("X(2)"), "{reste}");
+    // Un identifiant qui finit par `b` n'ouvre pas une chaîne brute (`ab` + `r"`…) : inchangé.
+    assert!(!debut_de_brute_possible(b"abr\"x\"", 2));
+    assert!(debut_de_brute_possible(b"(br\"x\"", 2));
+    assert!(debut_de_brute_possible(b"br\"x\"", 1));
 }
 
 /// **G12** (#569) — le manuel utilisateur et le guide d'API disent l'ordre de
@@ -3104,7 +3202,7 @@ fn litteraux_de_chaine(source: &str) -> Vec<(usize, String)> {
                 i += 2;
             }
             b'r' if (b.get(i + 1) == Some(&b'"') || b.get(i + 1) == Some(&b'#'))
-                && (i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_')) =>
+                && debut_de_brute_possible(b, i) =>
             {
                 let mut j = i + 1;
                 let mut dieses = 0;

@@ -7595,10 +7595,7 @@ fn supplier_invoice_duplicate_response(
 ) -> Response {
     use kesh_db::errors::DuplicateGesture;
     use kesh_db::repositories::supplier_invoices::DuplicateRule;
-    let code = match rule {
-        DuplicateRule::SameNumberSameYear => "SUPPLIER_INVOICE_DUPLICATE",
-        DuplicateRule::SameDateSameTotal => "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
-    };
+    let code = rule.error_code();
     let confirmable = rule.lifted_by_confirmation(gesture);
     let message = match (gesture, rule) {
         (DuplicateGesture::Unvalidation, _) => t(
@@ -8011,6 +8008,35 @@ mod tests {
                 DbError::SupplierInvoiceProbableDuplicate { existing, gesture }
             }
         })
+    }
+
+    /// #1533 — pour chaque règle et chaque geste, le code de `DbError` (couche base) égale
+    /// celui de la réponse HTTP : les deux lisent `DuplicateRule::error_code`.
+    #[tokio::test]
+    async fn duplicate_code_de_la_base_egale_celui_de_la_reponse() {
+        use kesh_db::errors::DuplicateGesture;
+        use kesh_db::repositories::supplier_invoices::DuplicateRule;
+        for (rule, attendu) in [
+            (
+                DuplicateRule::SameNumberSameYear,
+                "SUPPLIER_INVOICE_DUPLICATE",
+            ),
+            (
+                DuplicateRule::SameDateSameTotal,
+                "SUPPLIER_INVOICE_PROBABLE_DUPLICATE",
+            ),
+        ] {
+            assert_eq!(rule.error_code(), attendu);
+            for gesture in [DuplicateGesture::Entry, DuplicateGesture::Unvalidation] {
+                let AppError::Database(db) = duplicate_refusal(rule, gesture) else {
+                    panic!("AppError::Database attendue");
+                };
+                assert_eq!(db.error_code(), attendu, "code de la base ({rule:?})");
+                let (_, body) =
+                    response_body(duplicate_refusal(rule, gesture).into_response()).await;
+                assert_eq!(body["error"]["code"], attendu, "code HTTP ({rule:?})");
+            }
+        }
     }
 
     /// Story 50-solde (#1492, AC-2) — (règle 1, saisie) : code, `confirmable`
