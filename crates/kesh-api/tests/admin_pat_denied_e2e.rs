@@ -904,7 +904,9 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // (15, 42) → (15, 44) : Story 89-1 (refs #1873) — les `POST` de la libération
         // d'une facture d'un lot et de l'annulation d'un lot téléchargé sont arrêtés
         // par le gate de portée.
-        (15, 44),
+        // (15, 44) → (15, 45) : Story 96-6 (refs #1959) — le `PUT` du numéro IDE de la
+        // société est arrêté par le gate de portée.
+        (15, 45),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

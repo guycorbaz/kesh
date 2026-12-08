@@ -376,7 +376,11 @@ async fn an_ide_is_added_under_every_accepted_spelling(pool: MySqlPool) {
 
         let after = app.company(&token).await;
         assert_eq!(after["ideNumber"], IDE_A, "{saisie:?}");
-        assert_eq!(after["version"].as_i64().unwrap(), version + 1, "{saisie:?}");
+        assert_eq!(
+            after["version"].as_i64().unwrap(),
+            version + 1,
+            "{saisie:?}"
+        );
     }
 }
 
@@ -830,7 +834,10 @@ async fn an_unfrozen_invoice_takes_the_ide_of_the_moment(pool: MySqlPool) {
 /// AC 10 (c) — un avoir et un rappel produits ensuite portent le nouvel IDE.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_credit_note_and_a_reminder_take_the_new_ide(pool: MySqlPool) {
-    let (app, token, company_id, admin_id, _, invoice_id) = setup_with_invoice(&pool).await;
+    let (app, token, company_id, admin_id, contact_id, invoice_id) =
+        setup_with_invoice(&pool).await;
+    // Le rappel va sur une autre facture : l'avoir de la première la solde.
+    let a_relancer = seed_validated_invoice(&pool, company_id, admin_id, contact_id).await;
     let avoir = credit_notes::create_credit_note(
         &pool,
         NewCreditNote {
@@ -870,18 +877,17 @@ async fn a_credit_note_and_a_reminder_take_the_new_ide(pool: MySqlPool) {
 
     let resp = app
         .client
-        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/reminders/send")))
+        .post(app.url(&format!("/api/v1/invoices/{a_relancer}/reminders/send")))
         .bearer_auth(&token)
         .json(&json!({ "levelNumber": 1, "subject": "Rappel", "body": "Corps du rappel." }))
         .send()
         .await
         .unwrap();
-    assert_eq!(resp.status(), 201, "envoi du rappel");
+    let status = resp.status();
+    let corps = resp.text().await.unwrap();
+    assert_eq!(status, 201, "envoi du rappel : {corps}");
     let sent = app.mailer.sent_emails();
     assert_eq!(sent.len(), 1);
-    assert!(
-        pdf_contains(&sent[0].attachment_bytes, IDE_A),
-        "rappel"
-    );
+    assert!(pdf_contains(&sent[0].attachment_bytes, IDE_A), "rappel");
     assert!(app.documents.exists());
 }
