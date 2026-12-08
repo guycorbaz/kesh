@@ -207,7 +207,7 @@ function valeurDuCatalogueFr(cle: string): string | undefined {
  * G13 (Story 15-14a, #569 et #547) — les replis frontend **à site unique** suivent le catalogue.
  *
  * ⚠️ La garde ci-dessus ne voit pas ces clés : elle ne retient que celles qui portent **au
- * moins deux** replis distincts (`parTexte.size > 1`). Chacune des quatre-vingt-seize clés
+ * moins deux** replis distincts (`parTexte.size > 1`). Chacune des quatre-vingt-dix-sept clés
  * ci-dessous n'a qu'un texte de repli (un site d'appel, ou plusieurs qui disent la même
  * chose) ; un repli resté à l'ancien texte n'y rougirait pas, et l'écran l'afficherait dès
  * que le catalogue manque (premier rendu, catalogue non chargé). *(« treize » jusqu'à la
@@ -216,7 +216,7 @@ function valeurDuCatalogueFr(cle: string): string | undefined {
  * `bank-import-manual-load-error` ; 94 à celle de sa revue P2, avec
  * `bank-import-manual-preview-outdated-server` ; 96 à la Story v017-5, avec
  * `imported-supplier-invoices-badge-no-qr` et `imported-supplier-invoices-report-no-qr`,
- * recompté sur la liste.)*
+ * recompté sur la liste ; 97 à la Story 95-2, avec `invoice-validate-confirm-body`.)*
  *
  * Le tableau attendu à UN élément est l'anti-test-muet : un relevé vide, une clé disparue du
  * catalogue (`[undefined]`) ou un second repli divergent rougissent tous.
@@ -335,6 +335,9 @@ const REPLIS_A_SITE_UNIQUE: readonly string[] = [
 	// à `PREFIXES_REPLI_EGAL_AU_CATALOGUE`, et aucune autre garde ne comparait ces replis.
 	'imported-supplier-invoices-badge-no-qr',
 	'imported-supplier-invoices-report-no-qr',
+	// Story 95-2 (#1877) — le corps du dialogue de validation d'une facture : le repli de
+	// `invoices/[id]/+page.svelte` reprend la valeur fr-CH exacte.
+	'invoice-validate-confirm-body',
 ];
 
 describe('les replis frontend à site unique suivent le catalogue fr-CH (G13)', () => {

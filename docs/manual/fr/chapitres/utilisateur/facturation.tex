@@ -13,7 +13,7 @@ Une facture réclame à un client le prix d'une vente ou d'une prestation. Elle 
 
 \begin{itemize}
     \item \textbf{Brouillon}~: enregistrée, modifiable, sans écriture.
-    \item \textbf{Validée}~: numérotée et comptabilisée. Elle ne se modifie plus.
+    \item \textbf{Validée}~: numérotée et comptabilisée. Elle ne se modifie qu'après dévalidation, si rien ne la retient (\S\ref{sec:suppression-facture}).
     \item \textbf{Payée}~: des règlements ou un solde ont éteint le reste dû (\S\ref{sec:reglement-client}).
     \item \textbf{Annulée}~: un avoir l'a annulée (\S\ref{sec:avoirs}). Elle ne se règle, ne s'envoie et ne se supprime plus.
 \end{itemize}
@@ -226,10 +226,10 @@ Faute de place, retirez des lignes, raccourcissez les commentaires ou répartiss
 
 \keshconcept
 
-La validation rend la facture définitive~: Kesh attribue son numéro et passe son écriture. L'écriture emploie les comptes désignés dans \emph{Administration} → \emph{Facturation}~: la créance et, s'il y a de la TVA, la TVA due.
+La validation numérote la facture et passe son écriture~: le numéro est définitif et survit à une dévalidation. L'écriture emploie les comptes désignés dans \emph{Administration} → \emph{Facturation}~: la créance et, s'il y a de la TVA, la TVA due.
 
 \keshmiseenoeuvre
-Dans le brouillon, cliquez sur \emph{Valider}, puis confirmez. Si Kesh refuse un compte désigné, un administrateur le corrige~:
+Dans le brouillon, cliquez sur \emph{Valider}, puis confirmez. Le dialogue de confirmation dit ce qui reste possible après coup~: «~Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…).~» La liste entre parenthèses est ouverte~: le rapprochement d'une transaction bancaire, la contre-passation de l'écriture et une période verrouillée retiennent aussi la facture. Les causes de refus et ce qu'il faut faire sont au tableau de \S\ref{sec:suppression-facture}. Si Kesh refuse un compte désigné, un administrateur le corrige~:
 
 \begin{keshetapes}
     \item Ouvrez \emph{Administration} → \emph{Facturation}.

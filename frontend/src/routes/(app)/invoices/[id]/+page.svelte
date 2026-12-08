@@ -2100,7 +2100,7 @@
 			<p class="text-sm">
 				{i18nMsg(
 					'invoice-validate-confirm-body',
-					'Une fois validée, cette facture sera immuable, recevra un numéro définitif et générera une écriture comptable. Continuer ?',
+					"Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). Elle recevra un numéro définitif et générera une écriture comptable. Continuer ?",
 				)}
 			</p>
 			{#if validateError}
