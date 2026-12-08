@@ -146,8 +146,59 @@ Sept modules de production (liste ci-dessus), au-dessus de la borne de cinq, **e
 
 ### Agent Model Used
 
+Opus 5.5 (développement, 2026-12-08), sur la base `78502d203` de `story/94-8-exercice-en-double` ; validation P2 (Sonnet 5.5) corrigée en tête de session.
+
 ### Debug Log References
+
+Journaux hors dépôt, `kesh-gate-logs/s94-8/` : `vitest-rouge.log`, `rust-rouge.log` (rouges sur l'ancien texte), `rust-vert.log`, `front-vert.log`, `clippy.log`, `build.log`, `build-api.log`, `e2e-run.log` ; captures dans `captures/`.
 
 ### Completion Notes List
 
+**Étape 0 (recomptage au dépôt entier, `78502d203`).** Les greps du bloc de § *Grep du symptôme* rendent 24, 8, 16, 1, 1, 4, 0, 0, comme écrits. Aucune forme neuve hors tableau : `grep -rniE` des deux motifs sur `.rs`, `.ts`, `.svelte`, `.ftl`, `.tex`, `.md`, `.html` (hors `node_modules`, `target`, `_bmad-output`) ne nomme que les fichiers du tableau, plus `kesh-db/src/errors.rs:1790` (`#[error]`, texte de journal, jamais rendu : le message de la réponse vient du catalogue) et les tests déjà relevés. Les Epics 91, 95, 96 et 98 ne sont pas lus (aucune fusion de `main` faite : écriture limitée à ce worktree).
+
+**Tableau avant/après (26 clés : les 24 de D1, `journal-entries-modify-blocked-later-fiscal-year-closed` et `reports-nav-heading-several`).**
+
+| Famille | Clés | Avant | Après |
+|---|---|---|---|
+| « dans l'exercice « X » » | `error-number-format-unrenderable-{too-long,duplicate}`, `journal-entries-reverse-next-year-dialog-body`, `reconciliation-cancel-confirm-{entry,invoice,supplier-invoice,group,group-supplier}`, `opening-balances-complete-date-today` | dans l’exercice « X » | dans « X » |
+| « premier jour de l'exercice « X » » | `opening-balances-intro`, `opening-balances-complete-date-opening` | premier jour de l’exercice « X » | premier jour de « X » |
+| verbe + exercice | `fiscal-year-close-confirmation-body`, `fiscal-year-reopen-confirmation-body`, `fiscal-year-reopen-blocked-later-closed`, `fiscal-year-close-blocked-earlier-open`, `error-fiscal-year-close-earlier-open` | clôturer / rouvrir / Clôturez d’abord / Rouvrez d’abord l’exercice « X » | le verbe suivi de « X » seul |
+| nom + qualificatif | `error-later-fiscal-year-closed`, `error-fiscal-year-create-later-{closed,mono-currency}`, `fiscal-years-checks-k1-attention`, `fiscal-year-out-of-order-warning` | L’exercice « X », postérieur / plus ancien, est … | « X », postérieur / plus ancien, est … |
+| `error-next-fiscal-year-missing` | | Aucun exercice ne suit l’exercice « X » | Aucun exercice ne suit « X » |
+| `error-number-format-unrenderable-brace` | | Le nom de l’exercice « X » contient | Le nom « X » de l’exercice contient |
+| `opening-balances-locked-first-year-closed` | | Le premier exercice « X » est clôturé | Le premier exercice, « X », est clôturé |
+| `journal-entries-modify-blocked-later-fiscal-year-closed` (`:506`) | | L’exercice postérieur X est clôturé | « X », postérieur, est clôturé |
+| `reports-nav-heading-several` (D2) | | (exercices { $fiscalYears }) | (sur les exercices : { $fiscalYears }) |
+
+Les apostrophes de chaque ligne sont conservées (droites sur `reconciliation-cancel-confirm-*`, typographiques ailleurs). Le repli Rust de `error-fiscal-year-close-earlier-open` (`errors.rs`, ex-`:6395`) passe aux apostrophes typographiques et la clé entre à la table de G9 (huit replis Rust tenus). Dix-huit replis du frontend réécrits ; quatre gabarits JS `${…}` de `settings/fiscal-years/+page.svelte` suivent à la main (non littéraux : G13 ne les tient pas). Onze clés à repli littéral unique entrent à `REPLIS_A_SITE_UNIQUE` (`journal-entries-reverse-next-year-dialog-body`, `opening-balances-{intro,complete-date-opening,complete-date-today}`, `fiscal-years-checks-k1-attention`, `reports-nav-heading-several`, `reconciliation-cancel-confirm-{entry,invoice,supplier-invoice,group,group-supplier}`) ; G13 les accepte (404 fichiers Vitest, 7054 tests verts).
+
+**Tests rouges d'abord (AC-4, AC-5), prouvés sur l'ancien texte.**
+- Rust (`rust-rouge.log`, 159 tests, 6 rouges) : `textes_coherents::g31_le_mot_exercice_ne_redouble_pas_le_nom` (nomme les sites du catalogue, `:393` à `:1940`), `textes_coherents::les_replis_rust_suivent_le_catalogue` (huitième clé, apostrophes), `fiscal_years_e2e` ×3 (`starts_with(...)` : « Clôturez d’abord « Exercice 2026 », … », « « Exercice 2026 », postérieur, est clôturé (le plus proche) », « … est mono-devise »), `journal_entry_reversal_e2e::the_two_refusals_of_the_reversal_at_next_fiscal_year_start`.
+- Vitest (`vitest-rouge.log`, 6 fichiers, 10 rouges) : `exercice-en-double.test.ts` (sites frontend), `ReportPeriodHeading.test.ts` (cas « plusieurs », neuf), `blocker-messages.test.ts`, `CancelReconciliationDialog.test.ts` ×3, `fiscal-years-page.test.ts` ×3 (bandeau), `journal-entry-page.test.ts` ×1. ⚠️ Ce run a vu le catalogue déjà réécrit (il attendait le verrou) : la garde Vitest n'y est rouge que sur `frontend/src` ; la rougeur du catalogue est prouvée par G31 (Rust, sur l'ancien catalogue). Le motif B n'est rouge sur le catalogue que par G31 aussi.
+- **Laissés tels quels, déclarés** (ils simulent le message du serveur, qu'ils renvoient inchangé) : `fiscal-years-page.test.ts:334` et `:371`, `invoice-validate-page.test.ts:164`, `JournalEntryForm.create.test.ts:75`.
+
+**Gardes (D3).** G31 (`textes_coherents.rs`, catalogue A et B, `errors.rs` A hors lignes `#[error(`) et `frontend/src/lib/shared/exercice-en-double.test.ts` (catalogue et `src` hors `*.test.ts`, A et B) ; sondes positives (six formes de A, une de B), sondes négatives (sept formes admises) ; planchers en borne `>=` : 4500 clés (4573 comptées par l'expression `^[a-zA-Z][\w-]* =` au départ), 500 fichiers (550 au départ), 6000 lignes d'`errors.rs`.
+
+**Ensemble clos des sites qui ne résolvent pas** (motifs A et B à zéro au catalogue, à `errors.rs` et à `frontend/src` hors tests ; reste, relevé par `grep -nE 'xercices?[^{}«»]{0,25}[«(]?\s*\$?\{'` sur les trois) :
+- admis, des **années** et non des noms : `reports-nav-heading-fy`, `reports-nav-heading-part`, `reports-account-info-opening`, `accounts-retype-closed-years` (et son repli `accounts/+page.svelte:966`) ;
+- admis, une **date** : `error-no-fiscal-year`, `error-fiscal-year-closed` et leurs deux replis `errors.rs` ;
+- admis, à **qualificatif** : `journal-entries-reverse-next-year-reason-closed`, `error-next-fiscal-year-closed` (replis `journal-entries/[id]/+page.svelte:225`, `errors.rs`), `reconciliation-failed-later-fiscal-year-closed` (`failed-proposal-label.ts:372`), `supplier-invoices-unvalidate-blocked-later-fiscal-year-closed-named` (`supplier-invoice-unvalidate.ts:143`), `fiscal-year-out-of-order-warning` (second exercice) ;
+- **angles morts nommés** (§ *Angles morts assumés*) : `projects-reassign-warning-fiscal-years` (+ `ProjectReassignDialog.svelte:180`), `exchange-rates-kinds-apply-next`, `exchange-rates-kinds-next-not-applied` (+ `ExchangeRatesScreen.svelte:336, :727`) ;
+- hors sujet : `exchange-rates-opening-month` (« de l’exercice précédent ({ $month }) », un mois), `fiscal-years-checks-k3-ends-before` (le nom ouvre la phrase), `reports-nav-heading-several` (corrigé), `#[error]` de `kesh-db/src/errors.rs` et de `kesh-api/src/errors.rs:404, :416` (journal), `errors.rs:1596` (« Période hors exercice », journal).
+
+**Manuel.** `ecritures-comptables.tex` (confirmation de la contre-passation : « …, dans « Exercice 2027 ». ») et `rapports-comptables.tex` (« (sur les exercices : 2024/2025 et 2025/2026) ») ; aucune règle neuve (les messages changent de tournure, non de cause ni de refus). **Les PDF ne sont pas régénérés** (consigne : `.tex` seulement, aucun PDF commité) : la vérification au PDF aplati de la tâche 7 n'a donc pas pu se faire sur le texte neuf ; l'ancien PDF de la v0.25.1 porte encore l'ancienne citation, et le grep des `.tex` fait foi. À contrôler à la release, quand `make fr` régénère les PDF.
+
+**Écarts à la fiche.** (1) Les Epics 91, 95, 96, 98 n'ont pas été relus (étape 0) : aucune lecture de leurs branches, seule la branche de la story a été écrite. (2) Les quatre confirmations à gabarit JS de la page des exercices n'entrent pas à `REPLIS_A_SITE_UNIQUE` (non littérales). (3) Le gate complet Rust et frontend (`build`) n'ont pas tourné : gate ciblé seulement (voir ci-dessous), le gate complet revient à l'orchestrateur.
+
+**Contrôles lancés.** `cargo fmt --all -- --check` : vert. `cargo clippy -p kesh-api -p kesh-i18n --all-targets -- -D warnings` : RC=0. `cargo nextest` `binary(textes_coherents)`, `binary(fiscal_years_e2e)`, `binary(journal_entry_reversal_e2e)` et `package(kesh-i18n)` : 202 verts. Frontend : `npm run lint-i18n-ownership` vert, `npm run check` 0 erreur (30 avertissements préexistants), `npm run test:unit` 404 fichiers, 7054 tests verts, `npm run build` fait (sert l'E2E). E2E ciblé : voir ci-dessous.
+
 ### File List
+
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl` (26 clés)
+- `crates/kesh-api/src/errors.rs` (8 replis)
+- `crates/kesh-api/tests/{textes_coherents,fiscal_years_e2e,journal_entry_reversal_e2e}.rs`
+- `frontend/src/routes/(app)/{journal-entries/[id],settings/fiscal-years,settings/opening-balances}/+page.svelte`
+- `frontend/src/lib/features/{reconciliation/CancelReconciliationDialog.svelte,journal-entries/blocker-messages.ts,fiscal-years/FiscalYearChecks.svelte,reports/ReportPeriodHeading.svelte}`
+- tests : `frontend/src/lib/shared/exercice-en-double.test.ts` (neuf), `i18n-repli-divergent-actif.test.ts`, `ReportPeriodHeading.test.ts`, `blocker-messages.test.ts`, `CancelReconciliationDialog.test.ts`, `fiscal-years-page.test.ts`, `journal-entry-page.test.ts` ; specs `fiscal-year-closing-journey`, `reconciliation-cancel`, `reconciliation-link`, `reports-navigation`
+- `docs/manual/fr/chapitres/utilisateur/{ecritures-comptables,rapports-comptables}.tex`
+- fiche, `sprint-status.yaml`, fichier d'epic, `94-8-review-prompt-p1.md`
