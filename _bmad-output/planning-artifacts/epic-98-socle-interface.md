@@ -100,12 +100,12 @@ Huit, solde comprise. Chacune touche au plus cinq modules de production.
 
 | Story | Contenu | Issues | Modules (production) |
 |---|---|---|---|
-| **98-1-pastille-et-montant** | `StatusBadge` et sa table des états, `Amount` ; sur Factures et Factures fournisseurs | neuve N1 | `components/ui`, `app.css`, pages `invoices` et `supplier-invoices` |
-| **98-2-couleurs-filets-et-contrastes** | les couleurs manquantes définies, les filets gris partout, les textes d'état lisibles, les liens d'une seule couleur ; `PaymentStatusBadge` sur `StatusBadge` ; garde des pastilles et garde des contrastes | #645, #996, #990 ; #1866 (doublon) ; neuves N2, N3 | `app.css`, `components/ui`, `shared/navigation`, `features/invoices` (un composant), `features/reports` (deux icônes) |
-| **98-3-gabarit-de-page** | `PageHeader`, `Pagination`, `EmptyState` ; sur les trois pilotes | neuve N4 (les pilotes ; #1525 garde le déploiement) | `components/ui`, trois pages, `kesh-i18n` |
-| **98-4-tableau-commun** | `ui/table` : densité, `scope`, en-tête triable au clavier, ligne qui s'ouvre au clavier, icônes de ligne à bulle d'aide (D3) ; sur les deux listes ; garde des `<table>` hors composant | neuves N5, N6, N7 | `components/ui`, deux pages, `kesh-i18n` |
-| **98-5-formulaire-qui-dit-ou-corriger** | `FormField` (libellé, aide, erreur reliée, focus sur le premier champ fautif), liste déroulante habillée ; sur Comptes analytiques, selon Q3 | neuve N8 | `components/ui`, page `settings/projects`, `kesh-i18n` |
-| **98-6-champ-de-date-suisse** | `DateInput` (04.12.2026) ; sur Comptes analytiques et les filtres des Factures ; garde des `type="date"` restants | neuve N9 (les pilotes ; #1897 garde le déploiement) | `components/ui`, `shared/utils`, deux pages, `kesh-i18n` |
+| **98-1-pastille-et-montant** | `StatusBadge` et sa table des états, `Amount` ; sur Factures et Factures fournisseurs | neuve #1970 | `components/ui`, `app.css`, pages `invoices` et `supplier-invoices` |
+| **98-2-couleurs-filets-et-contrastes** | les couleurs manquantes définies, les filets gris partout, les textes d'état lisibles, les liens d'une seule couleur ; `PaymentStatusBadge` sur `StatusBadge` ; garde des pastilles et garde des contrastes | #645, #996, #990 ; #1866 (doublon) ; neuves #1971, #1972 | `app.css`, `components/ui`, `shared/navigation`, `features/invoices` (un composant), `features/reports` (deux icônes) |
+| **98-3-gabarit-de-page** | `PageHeader`, `Pagination`, `EmptyState` ; sur les trois pilotes | neuve #1973 (les pilotes ; #1525 garde le déploiement) | `components/ui`, trois pages, `kesh-i18n` |
+| **98-4-tableau-commun** | `ui/table` : densité, `scope`, en-tête triable au clavier, ligne qui s'ouvre au clavier, icônes de ligne à bulle d'aide (D3) ; sur les deux listes ; garde des `<table>` hors composant | neuves #1974, #1975, #1976 | `components/ui`, deux pages, `kesh-i18n` |
+| **98-5-formulaire-qui-dit-ou-corriger** | `FormField` (libellé, aide, erreur reliée, focus sur le premier champ fautif), liste déroulante habillée ; sur Comptes analytiques, selon Q3 | neuve #1977 | `components/ui`, page `settings/projects`, `kesh-i18n` |
+| **98-6-champ-de-date-suisse** | `DateInput` (04.12.2026) ; sur Comptes analytiques et les filtres des Factures ; garde des `type="date"` restants | neuve #1978 (les pilotes ; #1897 garde le déploiement) | `components/ui`, `shared/utils`, deux pages, `kesh-i18n` |
 | **98-7-erreurs-qui-restent** | un message d'erreur reste jusqu'à ce qu'on le ferme ; bouton de fermeture traduit ; « Erreur » dit au lecteur d'écran | #1893 | `shared/utils` (`notify.ts`), `routes/+layout.svelte`, `kesh-i18n` ; les 63 `toast.error` directs, si le réglage ne peut se faire en un point |
 | **98-8-solde-dette-epic** | dette des stories de l'epic seulement | — | — |
 
@@ -145,7 +145,7 @@ Deux stories portent plusieurs issues. La 98-2 tient une seule cause (le thème)
 
 *Forme fixe du CLAUDE.md § Fusions et fichiers communs, objet « [Kesh synchro] Epic 98 : début » ; aucun courriel n'est envoyé par ce fichier.*
 
-- **Périmètre et issues** : #645, #990, #996, #1866, #1893, et les neuves N1 à N9 si Guy accepte leur ouverture.
+- **Périmètre et issues** : #645, #990, #996, #1866, #1893, et les neuves #1970 à #1978 (N1 à N9, ouvertes le 2026-12-08 avec l'accord de Guy).
 - **Fichiers et modules touchés** : `frontend/src/app.css` ; `frontend/src/lib/components/ui/` (neufs : `status-badge`, `amount`, `page-header`, `pagination`, `empty-state`, `form-field`, `date-input` ; modifiés : `table`, `input`, `select`, gardes) ; `frontend/src/lib/shared/navigation/link-class.ts` ; `frontend/src/lib/shared/utils/{notify,date-filtre}.ts` ; `frontend/src/lib/features/invoices/PaymentStatusBadge.svelte` ; `frontend/src/lib/features/reports/{AccountInfo,LedgerIconLink}.svelte` ; `frontend/src/lib/features/homepage/homepage-charts.test.ts` (98-2, une assertion) ; `frontend/src/routes/+layout.svelte` (98-7) ; `frontend/src/routes/design-system/+page.svelte` ; les trois pages pilotes et leurs tests ; catalogues i18n ; manuel utilisateur (`facturation.tex`, `factures-fournisseurs-et-paiements.tex`, `comptabilite-analytique.tex`) ; `ux-design-specification.md` (palette, 98-2).
 - **Migration** : aucune. **Contrat de l'API** : inchangé.
 - **Release visée** : celle du 18 décembre 2026.
@@ -194,21 +194,21 @@ Recherche du 2026-12-08, `gh issue list --state all` (1444 issues, une lecture),
 
 #1525 (pagination : reste le déploiement), #1897 (dates : idem), #1526, #648, #968, #1584 (choisir le statut dans la liste des fournisseurs), #1848, #1891, #1892, #1882. Et deux défauts de **comportement** du formulaire des Comptes analytiques, au milestone v0.26.0, sans story trouvée dans les epics en cours : **#1369** (conflit de version qui reboucle) et **#950** (date refusée affichée « Erreur serveur (422) », formulaire de lot compris). Ils demandent chacun leur story ; si l'orchestrateur les confie à un autre epic avant le 18, la 98-5 partage leur page.
 
-### Neuves (ouverture acceptée par Guy le 2026-12-08, Q5)
+### Neuves, ouvertes le 2026-12-08 (v0.26.0)
 
 | N° | Titre | Étiquette, priorité | Story |
 |---|---|---|---|
-| N1 (#1970) | Listes des factures et des factures fournisseurs : une pastille d'état et des montants de même forme | enhancement, P3 | 98-1 |
-| N2 | Liens de compte et d'écriture en indigo, les autres liens en bleu | enhancement, P4 | 98-2 |
-| N3 | Pastilles « Payée » et « En retard » : contraste de 2,79:1 et 2,57:1, sous le seuil de 4,5:1 | bug, P3 | 98-2 |
-| N4 | Titre de page, pagination et liste vide : composants communs, sur trois écrans | enhancement, P3 | 98-3 |
-| N5 | Composant de tableau : densité, en-têtes `scope`, sur les listes de factures | enhancement, P3 | 98-4 |
-| N6 | Liste des factures : le tri des colonnes ne se fait pas au clavier (`<th onclick>`, trois en-têtes ; l'Échéancier en a quatre, hors epic) | bug, P3 | 98-4 |
-| N7 | Factures fournisseurs : une ligne ne s'ouvre pas au clavier (`<tr onclick>` sans lien ; Avoirs et Paiements fournisseurs aussi, hors epic) | bug, P3 | 98-4 |
-| N8 | Comptes analytiques : l'erreur du formulaire ne dit pas quel champ corriger | enhancement, P3 | 98-5 |
-| N9 | Champ de date au format suisse : composant et premiers écrans | enhancement, P4 | 98-6 |
+| N1, #1970 | Listes des factures et des factures fournisseurs : une pastille d'état et des montants de même forme | enhancement, P3 | 98-1 |
+| N2, #1971 | Liens de compte et d'écriture en indigo, les autres liens en bleu | enhancement, P4 | 98-2 |
+| N3, #1972 | Pastilles « Payée » et « En retard » : contraste de 2,79:1 et 2,57:1, sous le seuil de 4,5:1 | bug, P3 | 98-2 |
+| N4, #1973 | Titre de page, pagination et liste vide : composants communs, sur trois écrans | enhancement, P3 | 98-3 |
+| N5, #1974 | Composant de tableau : densité, en-têtes `scope`, sur les listes de factures | enhancement, P3 | 98-4 |
+| N6, #1975 | Liste des factures : le tri des colonnes ne se fait pas au clavier (`<th onclick>`, trois en-têtes ; l'Échéancier en a quatre, hors epic) | bug, P3 | 98-4 |
+| N7, #1976 | Factures fournisseurs : une ligne ne s'ouvre pas au clavier (`<tr onclick>` sans lien ; Avoirs et Paiements fournisseurs aussi, hors epic) | bug, P3 | 98-4 |
+| N8, #1977 | Comptes analytiques : l'erreur du formulaire ne dit pas quel champ corriger | enhancement, P3 | 98-5 |
+| N9, #1978 | Champ de date au format suisse : composant et premiers écrans | enhancement, P4 | 98-6 |
 
-N6 et N7 se bornent aux pilotes, pour qu'aucune issue ne se résolve par morceaux ; les sites hors epic (Échéancier ; Avoirs et Paiements fournisseurs) demanderaient une issue chacun, à ouvrir avec elles ou à leur chantier.
+#1975 et #1976 se bornent aux pilotes, pour qu'aucune issue ne se résolve par morceaux ; les sites hors epic (Échéancier ; Avoirs et Paiements fournisseurs) demanderaient une issue chacun, à ouvrir avec elles ou à leur chantier.
 
 ## Questions au Project Lead
 
