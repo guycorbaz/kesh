@@ -1,6 +1,6 @@
 # Story 95-4-solde-dette-epic : solde de la dette de l'Epic 95 (le refus de modification d'une facture validée ne contredit plus le dialogue)
 
-Status: drafted
+Status: in-progress
 
 *Fiche rédigée le 2026-12-08 (workflow `bmad-create-story`, sans développement). Worktree `kesh-95-4`, branche `story/95-4-solde-dette-epic` (partie de `epic/95-tableau-de-bord`, `origin/main` v0.25.1 fusionné). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issue : **#1955** (P4, `enhancement`, milestone v0.26.0, ouverte par la 95-2). **Plafond d'issues** : Guy a répondu le 2026-12-08 qu'il n'y a pas de plafond fixe, mais que la story reste petite, la release étant prévue le 18 décembre ; **une seule issue est retenue**. Cette story se ferme en dernier, après les 95-1, 95-2, 95-5 et 95-6 (toutes `done` dans `epic/95-tableau-de-bord`).*
 
@@ -94,6 +94,8 @@ Aucune question ouverte : le lot et le texte de D-b sont confirmés comme suite 
 
 - 2026-12-08 — Fiche créée (`drafted`) : relevé de la dette de l'epic (huit lignes), lot réduit à D1 (#1955), plafond réglé par la réponse de Guy (pas de plafond, story petite) ; aucun code, aucune écriture sur GitHub.
 - 2026-12-08 — **Validation P1 (Opus, tête `a5ce10d50`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW ; remédiation.** V1-1 : `invoice-pdf-error-charset-invoice-number` inscrite en D-c comme site jugé et laissé, ses motifs ajoutés à l'AC6. V1-2 : `invoice-error-illegal-state` morte (grep relu : aucune lecture, aucun accès par préfixe), retrait des quatre catalogues décidé (D-c, AC2, T2), `sitesTotal` reste 4290. V1-3 : `REPLIS_A_SITE_UNIQUE` 97 vers 98 obligatoire (AC1), `MOTIF_DEVALIDATION` par langue exigé en AC2. V1-4 : l'angle mort sur l'utilisateur sans droit retiré (faux : la page affiche `invoice-edit-forbidden`, `+page.svelte:48`). V1-5 : deux restes de la 95-6 ajoutés en D5, classés *rien*. V1-6 : #1955 au milestone v0.26.0, questions périmées retirées (fiche et fichier d'epic). V1-7 : spec E2E `invoice-edit-guard.spec.ts:81` nommée, sites attendus de l'AC6 complétés, AC5 placé à R004 (`facturation.tex:30`). Tendance : première passe. Prochaine : passe ciblée P2 sur ce seul commit (`95-4-validation-prompt-p2-ciblee.md`, Sonnet ou Haiku).
+
+- 2026-12-08 — **Validation P2 ciblée (Sonnet, sur `d26acb4b4`, remédiation de la P1) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW ; validation terminée.** Statut `ready-for-dev`, puis `in-progress` au démarrage du développement.
 
 ## Dev Agent Record
 
