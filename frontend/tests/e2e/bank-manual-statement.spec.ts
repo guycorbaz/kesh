@@ -341,6 +341,115 @@ test('95-1 — un relevé saisi sans soldes s’enregistre, et l’accueil n’a
 	await expect(page.getByTestId(`homepage-bank-gap-unavailable-${bankAccountId}`)).toHaveCount(0);
 });
 
+/** Sixième et septième IBAN synthétiques valides, pour la recette visuelle de la story 95-1. */
+const IBAN_F = 'CH2000762123456789012';
+const IBAN_G = 'CH5700762000123456781';
+
+/**
+ * Un compte bancaire lié à **son propre** compte du grand livre (`number`, actif), pour que l'écart de
+ * la tuile et le contrôle K3 se calculent : `wiredBankAccountViaApi` lie tous les comptes au 1000.
+ */
+async function bankAccountWithOwnLedger(page: Page, iban: string, number: string): Promise<number> {
+	const id = await wiredBankAccountViaApi(page, iban);
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/accounts', {
+			data: { number, name: `Banque E2E ${number}`, accountType: 'Asset' },
+		});
+		expect(res.ok(), `création du compte ${number} : ${res.status()}`).toBeTruthy();
+		const ledger = (await res.json()) as { id: number };
+		const list = (await (await ctx.get('/api/v1/bank-accounts')).json()) as { id: number; version: number }[];
+		const wired = await ctx.patch(`/api/v1/bank-accounts/${id}`, {
+			data: { journalAccountId: ledger.id, version: list.find((b) => b.id === id)!.version },
+		});
+		expect(wired.ok(), `liaison : ${wired.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	return id;
+}
+
+/**
+ * Recette visuelle de la story 95-1 (T6) — seulement si `KESH_E2E_CAPTURES_DIR` est posé : le
+ * formulaire sans soldes, le solde isolé et sa raison, la tuile de l'accueil avec un relevé sans
+ * soldes seul puis avec un relevé à soldes en plus, et la préparation de clôture (K3).
+ */
+test('recette visuelle 95-1 — relevé saisi sans soldes', async ({ page }, testInfo) => {
+	test.skip(!process.env.KESH_E2E_CAPTURES_DIR, 'captures seulement (KESH_E2E_CAPTURES_DIR)');
+	test.setTimeout(240_000);
+	await page.setViewportSize({ width: 1400, height: 1000 });
+	const comptable = await createUser(page, 'Comptable');
+	await login(page, comptable, USER_PASSWORD);
+	const today = todayInZurich();
+	const compteF = await bankAccountWithOwnLedger(page, IBAN_F, '1051');
+	const compteG = await bankAccountWithOwnLedger(page, IBAN_G, '1052');
+
+	// Le formulaire sans soldes (la mention « facultatif »), puis un solde isolé et sa raison.
+	await page.goto('/bank-import/manual');
+	const base = { from: dayBefore(today), to: today, lignes: troisLignes(today) };
+	await remplir(page, { ...base, bankAccountId: compteF, opening: '', closing: '' });
+	await expect(page.getByTestId('bank-import-manual-opening-optional')).toBeVisible();
+	await capture(page, testInfo, '95-1-01-formulaire-sans-soldes');
+	await page.getByTestId('bank-import-manual-opening-balance').fill('1000');
+	await expect(page.getByTestId('bank-import-manual-block-reason')).toHaveAttribute(
+		'data-reason',
+		'balances-incomplete',
+	);
+	await capture(page, testInfo, '95-1-02-solde-isole-raison');
+
+	// Sans soldes : vérifié, enregistré ; l'accueil n'affiche ni relevé ni écart.
+	await page.getByTestId('bank-import-manual-opening-balance').fill('');
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await capture(page, testInfo, '95-1-03-sans-soldes-verifie');
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page).toHaveURL(/\/bank-import$/);
+	await page.goto('/');
+	await expect(page.getByTestId(`homepage-bank-balance-${compteF}`)).toBeVisible();
+	await expect(page.getByTestId(`homepage-bank-statement-${compteF}`)).toHaveCount(0);
+	await capture(page, testInfo, '95-1-04-tuile-releve-sans-soldes-seul');
+
+	// Le compte G : un relevé à soldes (hier), puis un relevé sans soldes plus tardif (aujourd'hui).
+	await page.goto('/bank-import/manual');
+	const veille = dayBefore(today);
+	await remplir(page, {
+		bankAccountId: compteG,
+		from: veille,
+		to: veille,
+		opening: '500',
+		closing: '480',
+		lignes: [{ date: veille, details: 'Frais de tenue de compte', debit: '20' }],
+	});
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page).toHaveURL(/\/bank-import$/);
+	await page.goto('/bank-import/manual');
+	await remplir(page, {
+		bankAccountId: compteG,
+		from: today,
+		to: today,
+		opening: '',
+		closing: '',
+		lignes: [{ date: today, details: 'Frais divers', debit: '10' }],
+	});
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page).toHaveURL(/\/bank-import$/);
+	await page.goto('/');
+	await expect(page.getByTestId(`homepage-bank-statement-${compteG}`)).toBeVisible();
+	await expect(page.getByTestId(`homepage-bank-statement-${compteF}`)).toHaveCount(0);
+	await capture(page, testInfo, '95-1-05-tuile-sans-soldes-et-releve-a-soldes');
+
+	// La préparation de clôture : le compte F n'a que des relevés sans soldes.
+	await page.goto('/settings/fiscal-years');
+	await page.locator('button[data-testid^="fiscal-year-checks-"]').first().click();
+	const dialog = page.getByTestId('fiscal-year-checks-dialog');
+	await expect(dialog.getByTestId('fiscal-year-checks-not-checkable')).toBeVisible();
+	await capture(page, testInfo, '95-1-06-preparation-cloture-k3');
+});
+
 test('un utilisateur Consultation ne voit pas le lien, et /bank-import/manual le renvoie', async ({ page }) => {
 	const lecteur = await createUser(page, 'Consultation');
 	await login(page, lecteur, USER_PASSWORD);

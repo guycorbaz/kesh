@@ -1,6 +1,6 @@
 # Story 95-1-accueil-ecart-releve-manuel : plus d'écart rouge contre un relevé saisi à la main sans soldes
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement). Worktree `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord` (la story se développera sur `story/95-1-accueil-ecart-releve-manuel`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issue : **#1875** (P2, `bug`, milestone v0.26.0, aucun commentaire ; ex-90-2). **Décision D1 de Guy du 2026-12-07** : ne plus afficher d'écart quand le relevé a été saisi à la main sans ses soldes.*
 
@@ -117,3 +117,44 @@ Q1 est tranchée (D2). Q2 (comptage des modules) est réglée par `CLAUDE.md` §
 - 2026-12-08 (soir) — **Validation P1 (Opus 5.5, rapport `kesh-gate-logs/e95/95-1-validation-p1.md`) : 0 CRITICAL / 0 HIGH / 2 MEDIUM / 8 LOW, remédiée en un lot (Sonnet 5.5), prémisses relues au code et au manuel, aucune écartée.** M1 : AC5 et T4 complétés (textes de K3 dans quatre catalogues et repli, cas mixte) ; M2 : inventaire du manuel recopié en AC8, deux chapitres ajoutés (`exercices-comptables`, `faq-et-depannage-utilisateur`). L1 : motif neuf `balances_incomplete` et tous ses sites (AC1). L2 : absent, `null`, `""` et blancs valent absence ; ajout sans avertissement ; mention « portée à établir » retirée (AC3, AC9). L3 : écrit au manuel et en angle mort, sans code. L4 : angle mort déclaré, sans refus (relevé vide lu au code : sans effet sur les comptes, supprimable). L5 : empreinte figée (AC7). L6 : AC5/AC6 et T1 corrigés. L7 : textes, piège de `amountOf` et `gap === null`, `bank-import.types.ts` (T3, T4). L8 : angle mort de suppression, en-têtes de module, fichier d'epic aligné. Modules de production : cinq (`features/fiscal-years` en plus), dans la borne ; doute sur deux commentaires de `kesh-db` (§ *Fichiers touchés*). Passe ciblée P2 (Haiku) à lancer, prompt `95-1-validation-prompt-p2-ciblee.md`.
 - 2026-12-08 — **Validation P2, passe ciblée (Haiku, rapport `kesh-gate-logs/e95/95-1-validation-p2.md`) : 0/0/3/4 rendus, 0/0/2/3 retenus**, remédiés par l'orchestrateur, prémisses lues au code. M1 **réfuté** (`kesh-db` compté comme module pour deux commentaires ; `CLAUDE.md` ne compte que le code de production), mais le paragraphe « Doute déclaré », périmé, est retiré. M2 retenu : replis de `FiscalYearChecks.svelte`, son test et les lignes de/en/it nommés en T4. M3 retenu : `tableau-de-bord.tex:17` et `exercices-comptables.tex:33` ajoutés à AC8, et un `grep` à rejouer en T5. L1 (chemin), L2 (chemin du test précisé), L3 (tâche d'AC6) corrigés ; L4 écarté : AC9 dit déjà pourquoi la valeur `null` est un ajout. Ce sont des omissions d'inventaire, non un recyclage. Passe ciblée P3 (Sonnet) à lancer sur ce commit.
 - 2026-12-08 — **Validation P3, passe ciblée (Sonnet 5.5, 0/0/0/3), validation terminée**, quatre axes exercés sur quatre. Trois LOW de texte corrigés : chemin complet en AC5, commentaires voisins et aide de K3 ajoutés à T4. Axe repris par l'orchestrateur : l'Epic 82 du contributeur (828a010ad) ne partage avec la story que `docs/api-external.md` et `import-bancaire.tex`. Tendance : 0/0/2/8, 0/0/2/3 retenus (3/4 rendus), 0/0/0/3 ; modèles : Opus, Haiku, Sonnet. Statut `ready-for-dev`.
+- 2026-12-08 — **Développement (Sonnet 5.5) terminé, statut `review`** : soldes facultatifs, les deux ou aucun ; aucune migration ; gates ciblés verts (612 nextest, 7031 vitest, 17 E2E) ; gate et E2E complets à jouer par l'orchestrateur ; revue P1 (Opus) à lancer : `95-1-review-prompt-p1.md`.
+
+## Dev Agent Record
+
+### Agent et gates
+
+- Développement : Sonnet 5.5, worktree `/home/gcorbaz/devel/kesh-95-1`, branche `story/95-1-accueil-ecart-releve-manuel`, après fusion de `origin/main` (v0.25.1). Aucune migration, aucun PDF commité, aucun mot « depuis la version X » ajouté.
+- Journal du rouge : `kesh-gate-logs/e95/95-1/journal-rouge.md` (kesh-core : rouge de compilation ; vitest : 8 échecs ; E2E serveur rouges avant le correctif). AC7 : le test `canonical_bytes_of_a_two_balance_statement_are_pinned` (hexadécimal calculé hors du code) a été commité vert avant tout correctif (commit 069cf3d1e).
+- Ce qui a tourné (rien d'autre) : `cargo fmt --check` et `clippy --workspace --all-targets -D warnings` verts ; nextest sur les binaires touchés (kesh-core, `bank_statements_manual_e2e`, `bank_accounts_e2e`, `closing_checks_e2e`, `textes_coherents`, kesh-i18n) : **612 sur 612** ; `npm run check` 0 erreur (30 avertissements préexistants) ; `lint-i18n-ownership` PASS ; `test:unit` **393 fichiers, 7031 tests verts** ; `npm run build` vert ; Playwright ciblé (base jetable `kesh_e2e_95_1`, supprimée, backend arrêté) : `bank-manual-statement.spec.ts` + `fiscal-years.spec.ts` + `credit-card-statement.spec.ts` **17 passés** (`credit-card-statement.spec.ts` rejoué sans rien y modifier, par prudence). Manuel FR compilé dans une copie jetable (`make user`, 3 passes, stable) ; la copie est supprimée, aucun PDF du dépôt touché.
+- **Gate complet et E2E complet : non joués** (l'orchestrateur les joue sur le serveur).
+
+### Recette visuelle (T6)
+
+Captures dans `kesh-gate-logs/e95/95-1/captures/` (`95-1-01` à `95-1-06`), données inventées, toutes lues avec l'outil de lecture d'image : formulaire sans soldes (mention « facultatif » aux deux soldes et au numéro) ; solde isolé et sa raison (« Saisissez les deux soldes, ou aucun : un solde seul est refusé »), Enregistrer inactif ; relevé sans soldes vérifié ; tuile avec un relevé sans soldes seul (ni « Relevé du… » ni écart) ; tuile avec relevé à soldes antérieur et relevé sans soldes plus tardif (le relevé à soldes s'affiche, l'écart se calcule : -480.00) ; préparation de clôture (K3) : « aucun relevé ne porte de solde (import CSV, ou relevé saisi sans soldes) » et « le dernier relevé avec solde… ». Une première prise d'écran montrait « Écart non calculable : compte du grand livre partagé » : tous les comptes de test étaient liés au même compte 1000 ; la recette lie désormais chaque compte à son propre compte du grand livre.
+
+### Grep du manuel (T5)
+
+Grep rejoué : `grep -rniE 'relevé' docs/manual/fr/chapitres | grep -iE 'solde|saisi|écart'`, 93 lignes (brut : `kesh-gate-logs/e95/95-1/grep-manuel-t5.txt`). Jugement par groupe :
+
+- `import-bancaire.tex` l. 5-7, 114, 255-300 (section « Saisir un relevé à la main »), 338, 349-357, 391-396 : **modifiées** (soldes facultatifs, les deux ou aucun ; solde seul refusé ; 0 saisi = un solde ; équilibre non contrôlé sans soldes ; relevé sans soldes ignoré par la tuile, K3 et le solde de départ ; relevé intermédiaire sans soldes sauté ; relevés déjà saisis à 0 et 0). l. 53, 77-117, 170, 299, 350 : décrivent l'import CAMT ou le reste de la saisie, **sans rapport**, justes. l. 402-595 (Wise, PayPal, Stripe) : **sans rapport**.
+- `tableau-de-bord.tex` l. 17, 109-114 : **modifiées** (la tuile n'affiche un relevé que s'il porte un solde de clôture). l. 94, 116, 126 : **justes** (écart, dates de valeur).
+- `exercices-comptables.tex` l. 33, 47 : **modifiées** (K3 : relevé « avec solde », cas des relevés saisis sans soldes) ; l. 48, 50 : **justes**.
+- `faq-et-depannage-utilisateur.tex` l. 31-33 : **modifiée** (la saisie sans soldes est possible, le solde de clôture se confronte aux livres s'il est saisi) ; l. 27 : **sans rapport**.
+- `comptes-bancaires.tex` l. 81-100 (carte de crédit : soldes saisis dans l'exemple) : **modifiée** (les soldes y sont facultatifs, l'exemple les saisit) ; l. 33-65, 133, 188 : **justes**.
+- `plan-comptable`, `comptabilite-multi-devises`, `annexes`, `reconciliation-bancaire`, `bienvenue`, `exports-de-souverainete`, `factures-fournisseurs-et-paiements`, manuel d'administration : **sans rapport** (relevé au sens large, soldes de réconciliation, cas historiques). Le manuel d'administration décrit la route (`mise-a-jour-de-kesh.tex` l. 482) pour la 0.17.0, historique daté : laissé tel quel.
+- Les PDF commités décrivent encore l'ancien comportement : attendu, ils se régénèrent à la release.
+
+### Écarts à la fiche
+
+- Les tests AC4 (tuile) et AC5 (K3) vivent dans `bank_statements_manual_e2e.rs` (ils passent par la saisie, comme la fiche l'exige) et non dans `bank_accounts_e2e.rs` / `closing_checks_e2e.rs` : ces deux binaires sont rejoués verts, sans modification.
+- `ManualStatementSums.computed_closing_balance` : clé présente, valeur `null` sans soldes (AC9).
+- `frontend/src/routes/(app)/bank-import/manual/+page.svelte` : repli du texte d'introduction aligné sur le catalogue (garde G13), non prévu à la fiche.
+
+### Doutes
+
+- `sitesTotal` à 4282 est la valeur lue de la garde ; à recompter après toute fusion avec un autre epic touchant les catalogues.
+- Un relevé déjà saisi à 0 et 0 reste un relevé à soldes (angle mort écrit, non codé).
+
+### File List
+
+Voir `git diff origin/main...HEAD --stat` : kesh-core (`manual.rs`, `manual_tests.rs`), kesh-api (`bank_statements_manual.rs`, `bank_statements_manual_e2e.rs`), kesh-db (commentaires de `closing_checks.rs`), kesh-i18n (4 `messages.ftl`), frontend (`features/bank-import/*`, `features/fiscal-years/*`, `i18n-keys.test.ts`, `+page.svelte`, `bank-manual-statement.spec.ts`), `docs/api-external.md`, cinq chapitres du manuel utilisateur FR, cette fiche, `95-1-review-prompt-p1.md`, `sprint-status.yaml`.
