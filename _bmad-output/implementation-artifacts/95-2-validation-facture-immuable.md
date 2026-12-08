@@ -1,6 +1,6 @@
 # Story 95-2-validation-facture-immuable : le dialogue de validation ne promet plus une facture « immuable »
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-07 (workflow `bmad-create-story`, sans développement), révisée le 2026-12-08 après la réponse de Guy à la question Q1, puis remédiée le même jour après la validation P1 (Opus, 0/0/1/9). Worktree `/home/gcorbaz/devel/kesh-e95`, branche `epic/95-tableau-de-bord` (la story se développera sur `story/95-2-validation-facture-immuable`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issue : **#1877** (P2, `bug`, milestone v0.26.0, aucun commentaire ; ex-90-4 ; voir aussi #1845 et #440). **Décision D2 de Guy du 2026-12-08** (elle remplace celle du 2026-12-07) : le dialogue de validation dit « Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). » Sans migration, sans changement de l'API. Validation P1 remédiée ; passe ciblée suivante : prompt `95-2-validation-prompt-p2-ciblee.md`.*
 
@@ -110,7 +110,7 @@ Relu au code de la branche (v0.25.0) le 2026-12-07, relu le 2026-12-08 (mêmes l
 
 ## Suites proposées
 
-*Hors périmètre (choix de l'orchestrateur) ; rien n'est ouvert. À soumettre à Guy, puis à ouvrir avant la fermeture de #1877 (règle « on trace toujours »). Vérifié le 2026-12-08 : aucune autre issue ne les couvre (`gh issue list --state all --search "menu Plus Dévalider"` ne rend que #1877).*
+*Hors périmètre (choix de l'orchestrateur). **Ouvertes depuis : n° 1 = #1954 (menu « Plus »), n° 2 = #1955 (refus de modification)** ; la story ne les traite pas. (Avant ouverture : à soumettre à Guy, règle « on trace toujours ».) Vérifié le 2026-12-08 : aucune autre issue ne les couvre (`gh issue list --state all --search "menu Plus Dévalider"` ne rend que #1877).*
 
 1. **Titre** : « Facture validée : déplacer le bouton Dévalider dans un menu « Plus » ». **Texte** : « Demande de l'audit d'interface (E-07), reprise du comportement attendu de #1877 : le bouton rouge *Dévalider* de la page d'une facture validée descend dans un menu « Plus », pour qu'un geste qui supprime l'écriture ne soit pas à côté d'*Envoyer* ou d'*Imprimer*. Aujourd'hui le bouton reste en vue, rouge. À faire : un menu « Plus » sur la page `invoices/[id]` ; le bouton et son dialogue de confirmation (`invoice-unvalidate-*`) y descendent sans changer de règle ; manuel (chapitre *Facturation*) et captures à jour dans les quatre langues. Aucune migration, aucun changement d'API. Priorité proposée : P4. »
 2. **Titre** : « Refus de modification d'une facture validée : dire la sortie (dévalider) ». **Texte** : « `invoice-edit-not-draft-validated` (« Cette facture est validée : elle ne se modifie plus. », affichée par `invoices/[id]/edit/+page.svelte:68`, quatre langues) et `invoice-error-illegal-state` contredisent à la lettre le dialogue de validation depuis #1877 (« ne se modifie qu'après dévalidation, si rien ne la retient »). Proposé : « Cette facture est validée : dévalidez-la d'abord pour la modifier. » et ses traductions ; adapter le test `invoice-edit-page.test.ts:56` (`/ne se modifie plus/`) et le manuel. Aucune migration, aucun changement d'API. Priorité proposée : P4. »
@@ -125,9 +125,37 @@ Relu au code de la branche (v0.25.0) le 2026-12-07, relu le 2026-12-08 (mêmes l
 
 Aucune. Q1 est tranchée par Guy (D2 du 2026-12-08) ; Q2, Q3 et Q4 sont des choix de l'orchestrateur, écrits ci-dessus comme tels, à confirmer par Guy avec les fiches de l'epic (Q3 du fichier d'epic).
 
+## Dev Agent Record
+
+Développement le 2026-12-08 (Opus 5.5), branche `story/95-2-validation-facture-immuable`, parties de `epic/95-tableau-de-bord` puis fusion de `origin/main` (v0.25.1) sans conflit.
+
+**Tâches** (toutes cochées) : [x] T1 tests rouges ; [x] T2 textes ; [x] T3 manuel ; [x] T4 glossaire ; [x] T5 recette visuelle ; [x] T6 notes de version, grep du symptôme.
+
+- **T1** : garde `frontend/src/lib/shared/i18n-validation-facture-promesse.test.ts` (périmètre `invoice-`, relevé non vide > 50 clés, motifs `dévalidation` / `Freigabe` / `annullamento della convalida` / `unvalidation`, éprouvés contre les anciens textes tenus en constantes). Vue rouge sur l'ancien texte : 8 échecs sur 16, dans les quatre langues (journal `kesh-gate-logs/e95/95-2/rouge-garde.log`), commit de tests rouges avant les textes. G13 : `invoice-validate-confirm-body` ajouté à `REPLIS_A_SITE_UNIQUE` (96 → 97, recompté sur la liste par `awk`) ; **écart à la fiche** : cette entrée n'était pas rouge avant les textes, puisque le repli égalait déjà le catalogue d'origine ; elle protège contre une divergence ultérieure. E2E : `invoice-unvalidate.spec.ts` lit la phrase de D2 et l'absence d'« immuable » (non rejoué ici).
+- **T2** : les quatre textes de la fiche, mot pour mot ; repli Svelte égal au `fr-CH`. **Q2** : le grep demandé a été refait (`invoice-validate-success-body` : aucune référence hors catalogues et fiches ; ni `textes_coherents.rs` ni `i18n-keys.test.ts` ne la nomment) ; la clé est retirée des quatre catalogues.
+- **T3** : `facturation.tex` (état *Validée*, *Valider une facture* : phrase du dialogue entre guillemets, liste dite ouverte, renvoi à `sec:suppression-facture`), `annexes.tex` (*Valider*). Tableau R404-R413 relu contre le code : rien à retirer ni à ajouter. `make fr` compile (3 passes, stable) et le PDF aplati contient la phrase ; les PDF régénérés n'ont pas été commités (restaurés).
+- **T4** : ligne « immuable » du glossaire annotée, non retirée ; l. 232 et compte de la partie A inchangés.
+- **T5** : captures `kesh-gate-logs/e95/95-2/capture/dialogue-validation-{fr,de,it,en}.png` (build statique, API interceptée, catalogues réels, données inventées, thème clair, script `capture.mjs` voisin). Les quatre images regardées : titre, texte et boutons lisibles, aucun débordement.
+- **T6** : grep du symptôme (`immuable`, `immutable`, `unveränderlich`, `immutabile`, `ne se modifie plus`, `rend la facture définitive`) sur `crates frontend docs website README.md` : restent seulement les sites justifiés par la fiche (autres objets : compte bancaire, exercice, facture fournisseur ; `de-CH:515` ; refus de modification Q3, suite #1955 ; sites historiques `kesh-specifications.txt`, `epics.md`).
+- AC6 : diff vide sur `crates/kesh-db/src` et `crates/kesh-api/src` (contrôlé par `git diff origin/main...HEAD --stat`).
+
+**Gates joués** (journaux dans `/home/gcorbaz/devel/kesh-gate-logs/e95/95-2/`) : `npm run check` 0 erreur, 30 avertissements préexistants ; `lint-i18n-ownership` PASS ; `test:unit` 394 fichiers, 7038 tests verts ; `npm run build` réussi ; `cargo fmt --all -- --check` propre ; `cargo test -p kesh-i18n` 43 verts ; `cargo test -p kesh-api --test textes_coherents` 44 verts. **Gate complet et E2E complet : non joués** (à l'orchestrateur).
+
+### File List
+
+- `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`
+- `frontend/src/routes/(app)/invoices/[id]/+page.svelte`
+- `frontend/src/lib/shared/i18n-validation-facture-promesse.test.ts` (neuf)
+- `frontend/src/lib/shared/i18n-repli-divergent-actif.test.ts`
+- `frontend/tests/e2e/invoice-unvalidate.spec.ts`
+- `docs/manual/fr/chapitres/utilisateur/{facturation,annexes}.tex`
+- `docs/i18n-glossaire.md`
+- `_bmad-output/implementation-artifacts/95-2-validation-facture-immuable.md`, `95-2-review-prompt-p1.md` (neuf), `sprint-status.yaml`
+
 ## Change Log
 
 - 2026-12-07 — Fiche créée (`drafted`) : D2 de Guy reprise telle quelle ; relevé complet des causes de refus de la dévalidation (six manquent à la phrase de D2) ; sites de la promesse « immuable » inventoriés ; quatre questions ; aucun code ; aucune écriture sur GitHub.
 - 2026-12-08 — Fiche révisée après la réponse de Guy à Q1 : D2 remplacée par « … si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). », formule ouverte ; Q1 retirée, Q2 (clé `invoice-validate-success-body` retirée des quatre catalogues, sauf garde à découvrir au développement), Q3 (refus de modification non touché) et Q4 (seule la première partie du dialogue change) tranchées par l'orchestrateur, écrites comme telles ; textes FR, DE, IT, EN proposés en toutes lettres (T2) ; lignes citées relues au code (`invoices.rs:1647`, `routes/invoices.rs:1049`, `fr-CH/messages.ftl:761-763` et `4118-4123`, `+page.svelte:2102-2105`, `facturation.tex:16, 229, 1168-1181`, `annexes.tex:68`, glossaire l. 141 et 232 : toutes exactes) ; tableau des refus du manuel relu contre le code : R404 à R413 couvrent l'état et les neuf causes, aucune ne manque ; AC2, AC3 et AC4 réécrits ; passes de validation à lancer (P1 : `95-2-validation-prompt-p1.md`).
 - 2026-12-08 — Validation P1 (Opus, première passe, 0 CRITICAL / 0 HIGH / 1 MEDIUM / 9 LOW, décompte recompté depuis le rapport `kesh-gate-logs/s95-2/validation-p1.md`) remédiée en un lot, prémisses relues au code (aucun finding réfuté) : V1-1 (motif italien vide : motifs propres à la dévalidation, éprouvés contre l'ancien texte dans les quatre langues), V1-2 (périmètre `invoice-` et inventaire de `de-CH:515`), V1-3 (garde G13 réemployée), V1-4 (tests de l'AC6 et E2E nommés), V1-5 (ponctuation DE), V1-6 (ligne du glossaire annotée, non retirée), V1-7 (règle du dialogue à *Valider une facture*), V1-9 (note de version), V1-10 (deux sites historiques inventoriés) corrigés ; V1-8 : les deux points restent hors périmètre, section *Suites proposées* avec titre et texte d'issue prêts, rien d'ouvert. Pas de recyclage déclaré par la passe. Passe suivante : ciblée sur le seul commit de cette remédiation, `95-2-validation-prompt-p2-ciblee.md` (modèle différent d'Opus : Sonnet).
 - 2026-12-08 — **Validation P2, passe ciblée (Sonnet 5.5, 0/0/0/1), validation terminée.** V2-1 corrigé, texte seul : `unvalidation` dit comme nom dérivé de `Unvalidate`. Réserve de la passe, sans suite : les 84 entrées de la partie A du glossaire ne sont pas recomptées, la story n'en retire aucune. Tendance : 0/0/1/9 puis 0/0/0/1 ; modèles : Opus, puis Sonnet en passe ciblée. Statut `ready-for-dev`.
+- 2026-12-08 — **Développement terminé (Opus 5.5), statut `review`.** Tests rouges (garde vue rouge 8/16 dans les quatre langues), textes, clé morte retirée, manuel, glossaire, recette visuelle (quatre captures) ; gates frontend, fmt et tests Rust touchés verts ; gate complet et E2E complet non joués. Écart : l'entrée G13 n'était pas rouge avant les textes (repli déjà égal au catalogue). #1954 et #1955 ouvertes pour les deux suites proposées. Revue de code à lancer : prompt `95-2-review-prompt-p1.md` (Sonnet).
