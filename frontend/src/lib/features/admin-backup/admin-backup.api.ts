@@ -7,12 +7,11 @@
 // **Distinct** de `exports.api.ts::downloadGlobalExport` (Story 9-2b) qui est
 // l'export per-company CSV (`/exports/global.zip`). Ici = installation complète.
 //
-// DC-B1 (cf. story 17-3b) : `parseContentDispositionFilename` + `triggerDownload`
-// sont **dupliqués localement** depuis `exports.api.ts` (~30 lignes). Le module
-// partagé `lib/shared/utils/download.ts` existe désormais (Story 25-1c-b1) ; la
-// migration de cette copie et des six autres est suivie par l'issue #438.
+// Le téléchargement et la lecture du nom de fichier passent par le module
+// partagé `lib/shared/utils/download.ts` (#438).
 
 import { apiClient, LONG_OPERATION_TIMEOUT_MS } from '$lib/shared/utils/api-client';
+import { parseContentDispositionFilename, triggerDownload } from '$lib/shared/utils/download';
 
 const FULL_EXPORT_URL = '/api/v1/admin/full-export';
 const FALLBACK_FILENAME = 'kesh-installation.keshbackup';
@@ -78,62 +77,4 @@ export async function downloadFullExport(): Promise<FullExportOutcome> {
 		filesNotIncluded: headerCount(response.headers, HEADER_FILES_NOT_INCLUDED),
 		exceedsImportLimitMib: headerCount(response.headers, HEADER_EXCEEDS_IMPORT_LIMIT),
 	};
-}
-
-/**
- * Parse un header `Content-Disposition` (RFC 6266 / RFC 5987).
- * Reconnait `filename*=UTF-8''<percent>` (priorité, supporte non-ASCII) et
- * `filename="…"` (fallback ASCII). Retourne `null` si rien ne matche.
- *
- * Dupliqué de `exports.api.ts` (DC-B1) — logique identique, déjà revue 9-2b.
- */
-export function parseContentDispositionFilename(header: string | null): string | null {
-	if (!header) return null;
-
-	// RFC 5987 (priorité) : `filename*=UTF-8''<percent>` ou `…'<lang>'<percent>`.
-	const rfc5987 = header.match(/filename\*\s*=\s*UTF-8'[^']*'([^;\r\n]+)/i);
-	if (rfc5987 && rfc5987[1]) {
-		try {
-			const decoded = decodeURIComponent(rfc5987[1].trim());
-			if (decoded.length > 0) return decoded;
-		} catch {
-			// Percent-decode échoué → fallback RFC 6266 ci-dessous.
-		}
-	}
-
-	// RFC 6266 : `filename="…"` (ASCII strict).
-	const rfc6266 = header.match(/filename\s*=\s*"([^"]+)"/i);
-	if (rfc6266 && rfc6266[1]) {
-		return rfc6266[1];
-	}
-
-	// RFC 6266 unquoted : `filename=…` (lookahead négatif `(?!\*)` pour ne pas
-	// matcher `filename*=…` à valeur vide).
-	const rfc6266Unq = header.match(/filename(?!\*)\s*=\s*([^;\s]+)/i);
-	if (rfc6266Unq && rfc6266Unq[1]) {
-		return rfc6266Unq[1];
-	}
-
-	return null;
-}
-
-/**
- * Déclenche le download navigateur via un lien `<a download>` éphémère.
- * `URL.createObjectURL` est **HTTP-LAN safe** (pas de secure-context requis,
- * cf. AC28). Cleanup robuste dans un `finally` (fuite mémoire si `click()` jette).
- *
- * Dupliqué de `exports.api.ts` (DC-B1).
- */
-function triggerDownload(blob: Blob, filename: string): void {
-	const objectUrl = URL.createObjectURL(blob);
-	const a = document.createElement('a');
-	a.href = objectUrl;
-	a.download = filename;
-	try {
-		document.body.appendChild(a);
-		a.click();
-	} finally {
-		if (a.parentNode) a.parentNode.removeChild(a);
-		URL.revokeObjectURL(objectUrl);
-	}
 }

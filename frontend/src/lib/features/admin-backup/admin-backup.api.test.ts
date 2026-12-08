@@ -1,50 +1,11 @@
-// Story 17-3b — Tests Vitest pour `downloadFullExport` + parser Content-Disposition.
+// Story 17-3b — Tests Vitest pour `downloadFullExport` (le parseur est testé à `lib/shared/utils/download.test.ts`, #438).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { authState } from '$lib/app/stores/auth.svelte';
 import { apiClient, LONG_OPERATION_TIMEOUT_MS } from '$lib/shared/utils/api-client';
-import { downloadFullExport, parseContentDispositionFilename } from './admin-backup.api';
+import { downloadFullExport } from './admin-backup.api';
 
 describe('admin-backup.api — Story 17-3b', () => {
-	describe('parseContentDispositionFilename', () => {
-		it('RFC 6266 ASCII : filename="…"', () => {
-			expect(
-				parseContentDispositionFilename(
-					'attachment; filename="kesh-installation-2026-06-09.keshbackup"',
-				),
-			).toBe('kesh-installation-2026-06-09.keshbackup');
-		});
-
-		it('RFC 5987 UTF-8 percent-decoded avec tag langue (fr-CH)', () => {
-			expect(
-				parseContentDispositionFilename(
-					"attachment; filename=\"kesh-installation-2026-06-09.keshbackup\"; filename*=UTF-8'fr-CH'kesh-installation-2026-06-09.keshbackup",
-				),
-			).toBe('kesh-installation-2026-06-09.keshbackup');
-		});
-
-		it('RFC 5987 UTF-8 percent-decoded (caractères non-ASCII)', () => {
-			expect(
-				parseContentDispositionFilename(
-					"attachment; filename*=UTF-8''kesh-installation-soci%C3%A9t%C3%A9.keshbackup",
-				),
-			).toBe('kesh-installation-société.keshbackup');
-		});
-
-		it('null/empty → null', () => {
-			expect(parseContentDispositionFilename(null)).toBeNull();
-			expect(parseContentDispositionFilename('')).toBeNull();
-		});
-
-		it('header sans filename → null', () => {
-			expect(parseContentDispositionFilename('attachment')).toBeNull();
-		});
-
-		it('filename*=UTF-8\'\' (valeur vide) → null (lookahead négatif)', () => {
-			expect(parseContentDispositionFilename("attachment; filename*=UTF-8''")).toBeNull();
-		});
-	});
-
 	describe('downloadFullExport', () => {
 		let createObjectURLSpy: ReturnType<typeof vi.fn>;
 		let revokeObjectURLSpy: ReturnType<typeof vi.fn>;
@@ -61,6 +22,7 @@ describe('admin-backup.api — Story 17-3b', () => {
 		});
 
 		afterEach(() => {
+			vi.useRealTimers();
 			vi.unstubAllGlobals();
 			authState.clearSession();
 		});
@@ -80,11 +42,15 @@ describe('admin-backup.api — Story 17-3b', () => {
 			} as unknown as Response);
 			vi.stubGlobal('fetch', mockFetch);
 
+			vi.useFakeTimers();
 			await downloadFullExport();
 
 			expect(mockFetch).toHaveBeenCalledTimes(1);
 			expect(mockFetch.mock.calls[0][0] as string).toContain('/api/v1/admin/full-export');
 			expect(createObjectURLSpy).toHaveBeenCalledOnce();
+			// Libération différée de 5 s (download.ts) : pas avant, puis une fois.
+			expect(revokeObjectURLSpy).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(5000);
 			expect(revokeObjectURLSpy).toHaveBeenCalledOnce();
 		});
 

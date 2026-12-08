@@ -2,7 +2,7 @@
 // taille lisible, dans la locale de l'interface (jamais celle du navigateur,
 // cf. `i18nLocale`). Story 50-6 (#1511) : la date est à l'heure de Zurich.
 
-import { formatInstant } from '$lib/features/reports/reports.api';
+import { formatInstant } from '$lib/shared/utils/swiss-date';
 
 /** Date et heure d'un horodatage ISO, **à l'heure de Zurich** ; `''` pour une valeur absente ou illisible. */
 export function formatBackupDate(iso: string | null, locale: string): string {
