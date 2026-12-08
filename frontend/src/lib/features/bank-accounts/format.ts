@@ -351,8 +351,7 @@ export function openingAmountPayload(raw: string): string | null {
 
 /**
  * Story 34-2 (revue P1, B-1) — le montant **tel qu'il sera écrit**, au format
- * suisse de `Intl` pour `fr-CH` (`1 234.50 CHF`, le séparateur de milliers est une
- * espace fine insécable, U+202F), exact jusqu'à quatre décimales
+ * suisse des autres écrans (`1’234.50 CHF`, apostrophe des milliers), exact jusqu'à quatre décimales
  * ({@link formatChfExact}), pour le montrer avant le geste ; `null` si la saisie
  * n'est pas claire ({@link openingAmountKind}, Story 35-6 : jamais « NaN CHF »,
  * #1028).
