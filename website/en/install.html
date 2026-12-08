@@ -69,6 +69,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example
 <pre><code>openssl rand -hex 32</code></pre>
 						<p>Without a secret, nothing starts: nothing runs on a default value. The file holds these passwords: let only its owner read it. Choose the MariaDB passwords before the first start: MariaDB reads them only when it creates the database, and changing them afterwards takes a procedure (otherwise, error 1045) described in the administration manual.</p>
 <pre><code>chmod 600 .env</code></pre>
+						<p>Also choose the administrator's password: uncomment the <code>KESH_ADMIN_PASSWORD</code> line and replace its value with a password of at least 12 characters. Kesh then creates this account before it opens its port: nobody can claim it in your place.</p>
 						<p>If you will open Kesh from another computer on a strictly trusted local network, without HTTPS, also make the choice described in the box below now: edit the <code>KESH_COOKIE_SECURE</code> line of <code>.env</code> before the first start.</p>
 					</li>
 					<li>
@@ -81,8 +82,9 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example
 						<p>On first start, Kesh prepares its database. Kesh listens on port 80; if another service already uses it, Kesh does not start: change the <code>"80:80"</code> line under <code>ports:</code> in <code>docker-compose.yml</code>. On a local network, replace it with <code>"8080:80"</code> and open <code>http://machine-address:8080</code>; behind a reverse proxy on the same machine, use <code>"127.0.0.1:8080:80"</code> (see “Before any exposure”).</p>
 					</li>
 					<li>
-						<h3>Create the administrator, without delay</h3>
-						<p>Do it right after <code>docker compose up -d</code>: until the administrator exists, the first visitor to the <code>/setup</code> screen becomes the administrator, even on the local network. Open <code>http://localhost</code> (or <code>http://localhost:8080</code> if you changed the port) in your browser, from the machine itself; from another computer on the local network, open the machine's address (followed by <code>:8080</code> if you changed the port) and read the box below. That screen creates the administrator; a wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year.</p>
+						<h3>Log in</h3>
+						<p>Open <code>http://localhost</code> (or <code>http://localhost:8080</code> if you changed the port) in your browser, from the machine itself; from another computer on the local network, open the machine's address (followed by <code>:8080</code> if you changed the port) and read the box below. Log in with the username <code>admin</code> and the password from step 2. A wizard then asks for your type of organisation — self-employed, association or SME — and sets up the chart of accounts and the first financial year. Afterwards, remove <code>KESH_ADMIN_PASSWORD</code> from <code>.env</code> and run <code>docker compose up -d</code> again.</p>
+						<p>Would you rather create the account on screen? Until an administrator exists, the first visitor to the <code>/setup</code> screen becomes the administrator, even on the local network. So <strong>before</strong> step 4, replace <code>"80:80"</code> with <code>"127.0.0.1:8080:80"</code>; after the start, create the account from the machine itself, at <code>http://localhost:8080</code>. Only then open Kesh to the network.</p>
 					</li>
 				</ol>
 
@@ -97,7 +99,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example
 
 				<h2>Before any exposure to the Internet</h2>
 				<p>First follow the manual chapters cited above: the manual requires HTTPS in production.</p>
-				<p>The port published by <code>docker-compose.yml</code> is open on every interface, and Docker bypasses the machine's firewall: behind a reverse proxy, bind it to the machine: replace the <code>"80:80"</code> line under <code>ports:</code> with <code>"127.0.0.1:8080:80"</code>, and point the reverse proxy at <code>localhost:8080</code> (a reverse proxy on the same machine listens on port 80 itself).</p>
+				<p>The port published by <code>docker-compose.yml</code> is open on every interface, and Docker bypasses the machine's firewall: behind a reverse proxy, bind it to the machine: replace the <code>"80:80"</code> line under <code>ports:</code> with <code>"127.0.0.1:8080:80"</code>, and point the reverse proxy at <code>http://127.0.0.1:8080</code> (a reverse proxy on the same machine listens on port 80 itself).</p>
 
 				<h2>On a Synology NAS</h2>
 				<p>The five steps are not enough: port 80 is already taken by DSM, and the installation uses the production compose file, <code>docker-compose.prod.yml</code>, and the DSM reverse proxy. Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">administration manual</a> (French), section on installing on a Synology NAS.</p>

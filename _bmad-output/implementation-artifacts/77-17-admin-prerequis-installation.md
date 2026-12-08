@@ -365,7 +365,7 @@ Plus :
     - **notés pour la 77-22** : la prose de `le-serveur-mcp.tex:125` (ci-dessus) ;
     - **déclarés, hors de cette story** (code et interface, aucune écriture hors de la fiche, de ses prompts et de
       `sprint-status.yaml` en dehors des lignes de manuel ci-dessus) : `.env.example:144` (commentaire sur le cookie), `config.rs:326`
-      et `routes/auth.rs:79` (commentaires de code), `McpSettingsSection.svelte:123`, son test `McpSettingsSection.test.ts:97`, et `messages.ftl` des quatre locales
+      et `routes/auth.rs:79` (commentaires de code), `McpSettingsSection.svelte:123`, son test `McpSettingsSection.test.ts:281`, et `messages.ftl` des quatre locales
       (`mcp-server-guarantee-proxy` cite « Traefik, Nginx, le proxy inversé du… » dans l'interface, et la garde G23 de
       `textes_coherents.rs:2586-2658` **exige** `Traefik` dans ce texte) : cela ne relève pas du manuel d'administration et change
       du code, de l'i18n et une garde ; **à signaler à Guy** ; aucune issue ne s'ouvre ici ;
@@ -771,7 +771,7 @@ ses défauts (une passe N+1 de sévérité égale), signaler le signal au Projec
   `77-17-validate-prompt-p4.md` mis à jour. Les entrées précédentes gardent leur numérotation d'origine (S16, S17, Q2, Q6).
 - 2026-12-08 : validation P4 (Sonnet, sur `b30e68059`) 0/0/0/5 : **validation terminée**. Les cinq LOW sont corrigés en un lot, sur
   du seul texte, prémisses relues : L1 (`website/installer.html` et `website/en/install.html`, lignes 85 et 100 : la voie
-  `KESH_ADMIN_PASSWORD` manque, `localhost:8080` contredit F6 ; F17, T4), L2 (`McpSettingsSection.test.ts:97` ajouté aux sites
+  `KESH_ADMIN_PASSWORD` manque, `localhost:8080` contredit F6 ; F17, T4), L2 (`McpSettingsSection.test.ts:281` ajouté aux sites
   déclarés de F10), L3 (trois renvois à `sec:traefik` et deux phrases, non quatre renvois), L4 (greps des AC4 et AC13 bornés ;
   « setup/admin » attendu à zéro dans les deux chapitres), L5 (`premier-demarrage.tex:23` et `:39` se corrigent ici, ces deux seuls
   passages). Tendance des validations : P1 (Opus) 0/2/8/13, P2 (Sonnet) 0/0/4/9, P3 (Opus) 0/0/4/9, P4 (Sonnet) 0/0/0/5.
