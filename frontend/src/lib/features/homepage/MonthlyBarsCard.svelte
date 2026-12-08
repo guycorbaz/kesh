@@ -72,13 +72,10 @@
 		if (!active) return '';
 		const m = summary.months.find((x) => x.month === active!.month);
 		if (!m) return '';
-		const args = {
-			month: monthYearLabel(m.month, i18nLocale()),
-			amount: chartAmount(active.kind === 'revenue' ? m.revenues : m.expenses),
-		};
+		const month = monthYearLabel(m.month, i18nLocale());
 		return active.kind === 'revenue'
-			? i18nMsg('homepage-charts-month-revenues', '{ $month } : revenus { $amount }', args)
-			: i18nMsg('homepage-charts-month-expenses', '{ $month } : dépenses { $amount }', args);
+			? i18nMsg('homepage-charts-month-revenues', '{ $month } : revenus { $amount }', { month, amount: chartAmount(m.revenues) })
+			: i18nMsg('homepage-charts-month-expenses', '{ $month } : dépenses { $amount }', { month, amount: chartAmount(m.expenses) });
 	});
 
 	/** Au doigt, un toucher ouvre le mois : aucune mise en évidence (C-2). */
