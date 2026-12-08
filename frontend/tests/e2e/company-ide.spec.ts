@@ -160,7 +160,7 @@ test('écriture concurrente : le numéro enregistré entre-temps est montré ava
 		await page.getByTestId('settings-company-ide-save').click();
 
 		await expect(page.getByTestId('settings-company-ide-conflict-changed-ide-number')).toContainText(
-			'CHE100000006',
+			IDE_B,
 		);
 		await expect(page.getByTestId('settings-company-ide-input')).toHaveValue(IDE_A);
 		await capture(page, 'e2e-4-conflit');

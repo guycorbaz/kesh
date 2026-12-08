@@ -1637,6 +1637,7 @@ describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => 
 	const IDE = 'CHE109322551';
 	const IDE_FORMATE = 'CHE-109.322.551';
 	const AUTRE_IDE = 'CHE100000006';
+	const AUTRE_IDE_FORMATE = 'CHE-100.000.006';
 
 	function societe(overrides: Record<string, unknown> = {}): CompanyCurrentResponse {
 		const base = reponse(null);
@@ -1814,7 +1815,7 @@ describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => 
 		await fireEvent.click(getByTestId('settings-company-ide-save'));
 		expect(
 			(await findByTestId('settings-company-ide-conflict-changed-ide-number')).textContent,
-		).toContain(AUTRE_IDE);
+		).toContain(AUTRE_IDE_FORMATE);
 		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe(IDE_FORMATE);
 		updateCompanyIdeMock.mockResolvedValue(societe({ ideNumber: IDE, version: 10 }).company);
 		await fireEvent.click(getByTestId('settings-company-ide-save'));
@@ -1891,9 +1892,7 @@ describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => 
 		await fireEvent.click(cancel!);
 		expect(queryByTestId('settings-company-ide-input')).toBeNull();
 		await fireEvent.click(getByTestId('settings-company-ide-edit'));
-		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe(
-			'CHE-100.000.006',
-		);
+		expect((getByTestId('settings-company-ide-input') as HTMLInputElement).value).toBe(AUTRE_IDE_FORMATE);
 		expect(queryByTestId('settings-company-ide-conflict-changed-ide-number')).toBeNull();
 		expect(queryByTestId('settings-company-ide-error')).toBeNull();
 	});
@@ -1991,7 +1990,7 @@ describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => 
 		expect(updateCompanyIdeMock.mock.calls[0][0].version).toBe(1);
 		expect(
 			(await findByTestId('settings-company-ide-conflict-changed-ide-number')).textContent,
-		).toContain(AUTRE_IDE);
+		).toContain(AUTRE_IDE_FORMATE);
 	});
 
 	// La garde de navigation de la page (hôte de plus).

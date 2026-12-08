@@ -2884,6 +2884,10 @@ settings-company-name-required = Der Name des Unternehmens ist obligatorisch.
 settings-company-name-too-long = Der Name des Unternehmens überschreitet { $max } Zeichen ({ $got }): Die QR-Rechnung lässt nicht mehr zu.
 settings-company-name-conflict = Versionskonflikt — die Daten wurden neu geladen, bitte erneut versuchen.
 settings-company-name-conflict-reload-failed = Versionskonflikt und Neuladen fehlgeschlagen — laden Sie die Seite neu.
+settings-company-ide-saved = UID-Nummer des Unternehmens gespeichert
+settings-company-ide-help = Fakultativ. Erscheint auf Ihren Dokumenten. Leer = keine Nummer gedruckt. Ein bereits fixiertes PDF ändert sich nicht.
+settings-company-ide-conflict = Versionskonflikt — die Daten wurden neu geladen, bitte erneut versuchen.
+settings-company-ide-conflict-reload-failed = Versionskonflikt und Neuladen fehlgeschlagen — laden Sie die Seite neu.
 
 # Story v0172-session (0.17.3, CR #891) — section « Session » des paramètres et page de connexion.
 settings-session-title = Sitzung

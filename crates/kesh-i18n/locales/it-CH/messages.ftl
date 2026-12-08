@@ -2882,6 +2882,10 @@ settings-company-name-required = Il nome della società è obbligatorio.
 settings-company-name-too-long = Il nome della società supera { $max } caratteri ({ $got }): la QR-fattura non ne ammette di più.
 settings-company-name-conflict = Conflitto di versione — i dati sono stati ricaricati, riprovare.
 settings-company-name-conflict-reload-failed = Conflitto di versione e ricaricamento impossibile — ricaricare la pagina.
+settings-company-ide-saved = Numero IDI della società salvato
+settings-company-ide-help = Facoltativo. Appare sui vostri documenti. Vuoto = nessun numero stampato. Un PDF già fissato non cambia.
+settings-company-ide-conflict = Conflitto di versione — i dati sono stati ricaricati, riprovare.
+settings-company-ide-conflict-reload-failed = Conflitto di versione e ricaricamento impossibile — ricaricare la pagina.
 
 # Story v0172-session (0.17.3, CR #891) — section « Session » des paramètres et page de connexion.
 settings-session-title = Sessione
