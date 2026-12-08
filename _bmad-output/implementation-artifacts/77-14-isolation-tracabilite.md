@@ -145,7 +145,7 @@ Greps de l'AC 3 : voir ci-dessous.
 | l. 9-10 : « les entrées passées gardent le seul numéro du fournisseur » | gardée, R027 (« une entrée plus ancienne ne donne que le numéro du fournisseur ») |
 | l. 11 : « La connexion, la déconnexion et le renouvellement de session n'y figurent pas, par décision » | gardée, R002 |
 | l. 12-14 : « Le changement de votre propre mot de passe y figure (« Mot de passe modifié »), sans aucun secret » | gardée, R028 |
-| l. 13-14 : « Kesh n'a pas d'écran pour ce changement, et seul le passage par l'API sous session l'écrit » | renvoyée : `premiers-pas.tex` l. 51 (R003, lue : « Kesh n'a pas d'écran pour changer son mot de passe ») ; « seul l'API l'écrit » retirée : détail d'API sans geste pour l'utilisateur |
+| l. 13-14 : « Kesh n'a pas d'écran pour ce changement, et seul le passage par l'API sous session l'écrit » | gardée, R028, avec le renvoi `\ref{sec:retrouver-mot-de-passe}` (corrigé à la rédaction : sans « par l'API », le lecteur ne comprend pas une entrée pour un geste sans écran) |
 | l. 14-16 : « Le rejeu d'un jeton de session déjà renouvelé aussi (« Vol de jeton détecté, sessions révoquées », avec le nombre de sessions vivantes révoquées) » | gardée, R030 |
 | l. 16 : « l'auteur affiché est le titulaire de la session, non l'auteur du rejeu, que Kesh ne connaît pas » | gardée, R030 |
 | l. 16-17 : « un rejeu qui ne ferme aucune session vivante n'est pas inscrit » | gardée, R030 |
@@ -194,9 +194,9 @@ Greps de l'AC 3 : voir ci-dessous.
 | l. 149-151 : son détail nomme les utilisateurs rattachés, les clés d'API et du serveur MCP révoquées, les sociétés provisoires supprimées | gardée corrigée, R041 (E8) |
 
 Décompte des lignes des deux tableaux, recompté le 2026-12-08 depuis la source (une ligne = une règle de l'ancien texte,
-en-têtes exclus ; « gardée corrigée » et « gardée reformulée » comptent parmi les gardées) : 59 lignes, dont 45 gardées,
-8 renvoyées et 6 retirées. *Isolation* : 7 lignes (2 gardées, 2 renvoyées, 3 retirées). *Traçabilité* : 52 lignes (43 gardées,
-6 renvoyées, 3 retirées). Le développeur recompte après rédaction (AC 6) et écrit le décompte final au Dev Agent Record.
+en-têtes exclus ; « gardée corrigée » et « gardée reformulée » comptent parmi les gardées) : 59 lignes, dont 46 gardées,
+7 renvoyées et 6 retirées. *Isolation* : 7 lignes (2 gardées, 2 renvoyées, 3 retirées). *Traçabilité* : 52 lignes (44 gardées,
+5 renvoyées, 3 retirées) ; recompté après la rédaction (une ligne passe de « renvoyée » à « gardée », R028). Le développeur recompte après rédaction (AC 6) et écrit le décompte final au Dev Agent Record.
 
 ## Règles visibles à écrire (partie (c))
 
@@ -207,7 +207,7 @@ catalogue fr-CH, en italique ; l'ordre des sections est celui du tableau. **Ce t
 
 | n° | Règle | Preuve (fichier, ligne) | Écrite en |
 |---|---|---|---|
-| R001 | Kesh inscrit la plupart des opérations qui modifient les livres, ainsi que les imports, les rapprochements, les exports, les rapports, les utilisateurs et les clés, la société et l'installation, avec l'auteur, l'heure, le type d'entité, le numéro interne de ce que l'opération vise et un détail ; la liste *Action* de l'écran dit tout ce qu'il peut inscrire ; quelques gestes des livres n'y laissent pas de trace (E0 : relire que chaque famille citée a une action dans `ACTIONS`) | `audit_labels.rs` (`ENTITY_TYPES`, `ACTIONS`) ; `messages.ftl` l. 3869-4063 ; issues #1432 et #1450, ouvertes (gestes des livres sans entrée) | *Ce que le journal garde* |
+| R001 | Kesh inscrit la plupart des opérations qui modifient les livres, ainsi que les imports, les rapprochements, les exports, les rapports, les utilisateurs et les clés, la société et l'installation, avec l'auteur, l'heure, le type d'entité, le numéro interne de ce que l'opération vise et un détail ; la liste *Action* de l'écran dit tout ce qu'il peut inscrire ; quelques gestes des livres n'y laissent pas de trace, exemple écrit : un compte qui cesse d'être imputable parce qu'il reçoit un sous-compte (`accounts.rs` l. 377-384) (E0 : relire que chaque famille citée a une action dans `ACTIONS`) | `audit_labels.rs` (`ENTITY_TYPES`, `ACTIONS`) ; `messages.ftl` l. 3869-4063 ; issues #1432 et #1450, ouvertes (gestes des livres sans entrée) | *Ce que le journal garde* |
 | R002 | Il n'inscrit ni la connexion, ni la déconnexion, ni le renouvellement de session (volontairement), ni sa propre consultation, ni son export | absence de `auth.login`/`logout` dans `ACTIONS` (sonde positive : `grep -c '"auth\.' audit_labels.rs` rend les entrées d'authentification qui existent) ; `routes/audit_log.rs` l. 19-21 et 306 | *Ce que le journal garde* |
 | R003 | Aucun écran ne modifie une entrée. Sur une installation en service, aucun n'en supprime (la réinitialisation, `\ref{sec:tracabilite-reinitialisation}`, efface tout le journal d'une installation qui n'est pas finalisée). Cette protection ne vaut que dans Kesh, non pour qui ouvre directement les données de l'installation sans passer par Kesh | `repositories/audit_log.rs` l. 1-40 ; `kesh-seed/src/lib.rs` l. 625-640 ; `securite.tex` (réserves : « portée par l'application, non par le SGBD ») ; E3, A2 | *Ce que le journal garde* |
 | R004 | L'import d'une sauvegarde ajoute les entrées de l'archive aux vôtres ; elles gardent leur date et reçoivent de nouveaux numéros (visibles au seul export CSV). Si vous restaurez une sauvegarde sur la même installation, les anciennes entrées paraissent deux fois, à l'écran comme à l'export | `kesh-db/src/backup.rs` l. 909 et 954-981 (lu, non exécuté) | *Ce que le journal garde* |
@@ -219,7 +219,7 @@ catalogue fr-CH, en italique ; l'ordre des sections est celui du tableau. **Ce t
 | R010 | Les dates sont des jours de Zurich ; le tableau montre l'heure de Zurich, quel que soit le fuseau du poste | `repositories/audit_log.rs` l. 221-229 ; `reports.api.ts` l. 282-303 | *Consulter le journal* |
 | R011 | Une date de début après la date de fin est refusée avec « La date de début doit précéder ou égaler la date de fin. » ; E0 : les bornes 1000-01-01 et 9999-12-31 de la saisie (`saisieDeFiltre`, `estDateStockable`) | `+page.svelte` l. 92-98, 246 et 265 ; `messages.ftl` l. 4112 | *Consulter le journal* |
 | R012 | Le tableau classe le plus récent d'abord ; colonnes *Date*, *Auteur*, *Action*, *Type d'entité*, *N°* (le numéro interne de ce que l'opération vise, facture, contact ou compte, R009 ; « — » quand elle ne vise rien de précis), *Détails* ; l'écran ne montre pas le numéro de l'entrée elle-même, que seul l'export donne (R020) | `repositories/audit_log.rs` l. 319 ; `+page.svelte` l. 355-410 | *Consulter le journal* |
-| R013 | La colonne *Auteur* donne le nom tel qu'il était à l'opération, même si le compte a changé de nom depuis | `repositories/audit_log.rs` l. 69-107 | *Consulter le journal* |
+| R013 | La colonne *Auteur* donne le nom d'utilisateur au moment de l'opération, même si l'import d'une sauvegarde a remplacé les utilisateurs (corrigé à la rédaction : un nom d'utilisateur ne se change pas, `UpdateUserRequest`, `routes/users.rs` l. 51-62) | `repositories/audit_log.rs` l. 69-107 | *Consulter le journal* |
 | R014 | *Afficher* déplie le détail enregistré, *Masquer* le replie ; une entrée sans détail n'a pas de bouton | `+page.svelte` l. 388-405 | *Consulter le journal* |
 | R015 | 50 entrées par page, *Précédent* et *Suivant*, la position « 1–50 sur N » | `query-helpers.ts` l. 19 ; `+page.svelte` l. 412-430 ; `messages.ftl` l. 4113-4115 | *Consulter le journal* |
 | R016 | Sans résultat, l'écran dit « Aucune entrée ne correspond à ces filtres. » | `+page.svelte` l. 344-352 ; `messages.ftl` l. 4110 | *Consulter le journal* |
@@ -230,19 +230,19 @@ catalogue fr-CH, en italique ; l'ordre des sections est celui du tableau. **Ce t
 | R021 | Au-delà de 10 000 lignes, l'export est refusé avec « Trop de résultats (> 10000). Veuillez affiner vos filtres (par ex. plage de dates, action ou type d'entité) avant de relancer l'export. » (chiffre tel que Fluent l'écrit : à lire à l'écran de la recette) | `routes/audit_log.rs` l. 258 et 333-343 ; `messages.ftl` l. 4078 ; `+page.svelte` l. 198-205 | *Exporter le journal en CSV* |
 | R022 | Une période inversée est refusée à l'export par un message qui nomme `dateFrom` (*Du*) et `dateTo` (*Au*) : corrigez les deux dates | `+page.svelte` l. 195-212 (aucun contrôle) ; `messages.ftl` l. 4080-4081 | *Exporter le journal en CSV* |
 | R023 | Une cellule de texte qui commence par `=`, `+`, `-` ou `@` est précédée d'une apostrophe ; tabulation et retour à la ligne deviennent des espaces | `kesh-core/src/csv.rs` l. 36-55 ; `rapports-comptables.tex` l. 635-640 (même règle pour les rapports, E0 : `\ref` ou une phrase) | *Exporter le journal en CSV* |
-| R024 | Quand une clé API a fait l'opération, la colonne *Auteur* ajoute « (clé API) » à son nom. **Sans la marque, l'opération peut venir d'une clé** : beaucoup d'opérations d'une clé paraissent au seul nom du créateur de la clé. Exemples : les factures clients (validation, annulation), les factures fournisseurs (validation, paiement depuis la fiche), les avoirs, les règlements saisis sur une facture, les contacts, les articles, les comptes, les lots de paiement. La liste complète est au manuel d'administration (*Sécurité*, *Clés API (PAT)*, point *L'attribution n'est pas encore complète*, `securite.tex` l. 82). La libération d'une facture d'un lot et l'annulation d'un lot téléchargé sont réservées à l'administrateur en session : une clé ne les fait jamais | `+page.svelte` l. 379-384 ; table close `SITES` de `crates/kesh-api/tests/audit_acteur_garde.rs` (l. 197 : source des exemples, E0 : chaque exemple y figure) ; `securite.tex` l. 70 et 82 ; `lib.rs` l. 596-606 | *Reconnaître l'auteur d'une opération* |
+| R024 | Quand une clé API a fait l'opération, la colonne *Auteur* ajoute « (clé API) » à son nom. **Sans la marque, l'opération peut venir d'une clé** : beaucoup d'opérations d'une clé paraissent au seul nom du créateur de la clé. Exemples : les factures clients (validation, dévalidation : `SITES`, `invoices.rs`), les factures fournisseurs (validation, paiement depuis la fiche), les avoirs, les règlements saisis sur une facture, les contacts, les articles, les comptes, les lots de paiement. La liste complète est au manuel d'administration (*Sécurité*, *Clés API (PAT)*, point *L'attribution n'est pas encore complète*, `securite.tex` l. 82). La libération d'une facture d'un lot et l'annulation d'un lot téléchargé sont réservées à l'administrateur en session : une clé ne les fait jamais | `+page.svelte` l. 379-384 ; table close `SITES` de `crates/kesh-api/tests/audit_acteur_garde.rs` (l. 197 : source des exemples, E0 : chaque exemple y figure) ; `securite.tex` l. 70 et 82 ; `lib.rs` l. 596-606 | *Reconnaître l'auteur d'une opération* |
 | R025 | Un appel du serveur MCP paraît au nom du créateur de la clé du serveur MCP, sans « (clé API) » ; l'action « Outil du serveur MCP appelé » et le numéro de la clé, au détail, le distinguent ; de même un prompt remis à l'agent, action « Prompt du serveur MCP servi ». Les actions « Envoi du serveur MCP validé » et « Envoi du serveur MCP refusé » sont écrites au nom de la personne qui décide à l'écran, non de l'agent | `services/rapports.rs` l. 492-498 ; `mcp/repartiteur.rs` (écriture de `mcp.tool_called`) ; `services/serveur_mcp.rs` l. 274-298 (`mcp.prompt_served`) ; `routes/mcp_envois.rs` l. 247 et 255 (`mcp_send.approved`, `mcp_send.refused`) ; `audit_labels.rs` l. 173-174 et 183-184 ; `messages.ftl` l. 4029-4031 et 4033 | *Reconnaître l'auteur d'une opération* |
 | R026 | Kesh inscrit chaque affichage d'un rapport (« Rapport généré ») et chaque export (« Rapport exporté », format au détail), grand livre compris ; pour un agent du serveur MCP, le détail dit le canal et le numéro de la clé, qu'une ligne plus ancienne ne dit pas | `routes/reports.rs` l. 322-1051 ; `services/rapports.rs` l. 1181-1229 | *Reconnaître l'auteur d'une opération* |
 | R027 | Le détail d'un lettrage de facture fournisseur nomme la pièce par son numéro interne puis, entre parenthèses, celui du fournisseur ; si l'un manque, il donne l'autre seul ; une entrée plus ancienne ne donne que celui du fournisseur | `repositories/letterings.rs` l. 2024-2031 (le champ `number`) ; `kesh-core/src/invoice_format.rs` l. 326-335 (`supplier_invoice_long_label` : `format!("{i} ({f})")`, et le numéro seul quand l'autre manque) ; `letterings.rs` l. 1052-1080 n'est que `audit_details` | *Reconnaître l'auteur d'une opération* |
-| R028 | Changer son mot de passe, une fois connecté, s'inscrit « Mot de passe modifié », sans détail ; Kesh n'a pas d'écran pour ce changement (`\ref{sec:retrouver-mot-de-passe}`) | `routes/auth.rs` l. 640 et 690-700 | *Mots de passe et sessions* |
-| R029 | L'administrateur qui réinitialise un mot de passe écrit « Mot de passe réinitialisé » ; une demande de lien « Mot de passe oublié ? » écrit « Réinitialisation de mot de passe demandée » au nom du titulaire du compte (non du demandeur) ; une demande par nom d'utilisateur trouve aussi un compte inactif ou sans e-mail, une demande par e-mail ne retient que les comptes actifs ; l'aboutissement écrit « Réinitialisation de mot de passe effectuée » ; la réinitialisation d'urgence de l'administrateur, au démarrage, écrit « Réinitialisation d'urgence de l'administrateur » au nom du compte concerné | `routes/users.rs` l. 469-485 ; `routes/auth.rs` l. 1040-1085, 1099-1127 et 1288-1299 ; `auth/bootstrap.rs` l. 330-340 | *Mots de passe et sessions* |
-| R030 | « Vol de jeton détecté, sessions révoquées » dit qu'un lien de renouvellement de session déjà utilisé l'a été une seconde fois ; elle donne le nombre de sessions fermées, au nom du titulaire de la session ; aucune entrée si aucune session vivante n'a été fermée. Kesh observe une seconde utilisation, non un vol : un renouvellement dont la réponse s'est perdue le produit aussi. Que faire : réinitialisez le mot de passe | `routes/auth.rs` l. 475-489 et 593-620 | *Mots de passe et sessions* |
+| R028 | Changer son mot de passe, une fois connecté, par l'API, s'inscrit « Mot de passe modifié », sans détail ; Kesh n'a pas d'écran pour ce changement (`\ref{sec:retrouver-mot-de-passe}`) | `routes/auth.rs` l. 640 et 690-700 | *Mots de passe et sessions* |
+| R029 | L'administrateur qui réinitialise un mot de passe écrit « Mot de passe réinitialisé » ; une demande de lien « Mot de passe oublié ? » écrit « Réinitialisation de mot de passe demandée » au nom du titulaire du compte (non du demandeur) ; une demande par nom d'utilisateur trouve aussi un compte inactif ou sans e-mail, une demande par e-mail ne s'inscrit que si un seul compte actif porte l'adresse (`auth.rs`, `candidates.len() == 1`) ; l'aboutissement écrit « Réinitialisation de mot de passe effectuée » ; la réinitialisation d'urgence de l'administrateur, au démarrage, écrit « Réinitialisation d'urgence de l'administrateur » au nom du compte concerné | `routes/users.rs` l. 469-485 ; `routes/auth.rs` l. 1040-1085, 1099-1127 et 1288-1299 ; `auth/bootstrap.rs` l. 330-340 | *Mots de passe et sessions* |
+| R030 | « Vol de jeton détecté, sessions révoquées » dit qu'un code de renouvellement de session (à usage unique) déjà utilisé l'a été une seconde fois ; elle donne le nombre de sessions fermées, au nom du titulaire de la session ; aucune entrée si aucune session vivante n'a été fermée. Kesh observe une seconde utilisation, non un vol : un renouvellement dont la réponse s'est perdue le produit aussi. Que faire : réinitialisez le mot de passe | `routes/auth.rs` l. 475-489 et 593-620 | *Mots de passe et sessions* |
 | R031 | Cette entrée s'écrit au mieux : si elle échoue, les sessions restent fermées et seul le journal du serveur garde la trace | `routes/auth.rs` l. 611-618 | *Mots de passe et sessions* |
 | R032 | L'assistant de configuration inscrit une entrée « Étape d'installation franchie », type *Installation*, par étape ; les deux premières (langue, mode) sont communes aux deux chemins ; la société créée au premier démarrage n'est pas inscrite | `repositories/onboarding.rs` l. 177-210 ; E0 (`bootstrap.rs`) | *La configuration de l'installation* |
 | R033 | Chaque étape est précédée de ce qu'elle a changé : la société (langue, type d'organisation, langue comptable, coordonnées), le compte bancaire sans jamais l'IBAN en clair, puis à la finalisation les réglages de facturation, les taux de TVA et le premier exercice | `routes/onboarding.rs` l. 482, 811-853, 1425-1469, 1638, 1702 (E0 lignes) | *La configuration de l'installation* |
 | R034 | Le plan comptable chargé s'inscrit en une seule entrée (« Plan comptable chargé », type *Compte*) qui liste les comptes créés ; filtrer sur le type *Compte* et un numéro ne retrouve pas la création d'un compte du plan livré : ouvrez le détail | `routes/onboarding.rs` l. 482-484 | *La configuration de l'installation* |
 | R035 | Le chargement de la démonstration s'inscrit en une seule entrée (« Données de démonstration chargées » : société, comptes créés, exercice, taux de TVA créés, réglages de facturation créés ou non), suivie de l'étape ; les données n'ont pas chacune une entrée | `kesh-seed/src/lib.rs` l. 439-461 | *La configuration de l'installation* |
-| R036 | Cette entrée n'est écrite que si le chargement aboutit : un chargement interrompu peut laisser des données sans entrée, et un nouveau chargement échoue jusqu'à une réinitialisation ; de même si la configuration de production franchit l'étape pendant le chargement (ces données restent sur l'installation) | `kesh-seed/src/lib.rs` l. 160-175 | *La configuration de l'installation* |
+| R036 | Cette entrée n'est écrite que si le chargement aboutit : un chargement interrompu peut laisser des données sans entrée, et un nouveau chargement échoue jusqu'à une réinitialisation, que l'écran ne propose pas dans ce cas (bannière de démonstration absente, `isDemo` faux : s'adresser à la personne qui a installé Kesh) ; de même si la configuration de production franchit l'étape pendant le chargement (ces données restent sur l'installation) | `kesh-seed/src/lib.rs` l. 160-175 | *La configuration de l'installation* |
 | R037 | La réinitialisation de l'installation efface le journal avec les données de la société, puis inscrit « Installation réinitialisée » (type *Installation*), la seule entrée du journal neuf ; réservée à l'administrateur ; refusée dès que l'installation est finalisée, et pour une installation de production dès l'étape 3, même avec la variable (bouton et variable : `\ref{sec:explorer-demonstration}`) | `routes/onboarding.rs` l. 289-340 ; `kesh-seed/src/lib.rs` l. 496-529 et 589-595 | *La réinitialisation de l'installation* |
 | R038 | Son détail dit l'étape et le mode d'avant, le nombre d'entrées effacées, du premier au dernier numéro, la liste de ce qui a été vidé, et les nombres d'utilisateurs, de clés API et de clés du serveur MCP rattachés ou révoqués | `kesh-seed/src/lib.rs` l. 660-672 (E7) | *La réinitialisation de l'installation* |
 | R039 | Les numéros ne repartent pas de 1 : le trou qui précède cette entrée s'explique par elle | `kesh-seed/src/lib.rs` l. 640-678 (E0 : le `DELETE` ne remet pas `AUTO_INCREMENT` à zéro) | *La réinitialisation de l'installation* |
@@ -361,17 +361,17 @@ catalogue fr-CH, en italique ; l'ordre des sections est celui du tableau. **Ce t
 
 ## Tasks / Subtasks
 
-- [ ] **Tâche 0 — Relevé** (AC 3, 4) : relire les tableaux « Ce qui se lit au code » et E1 à E9 à la tête de branche, mesurer les deux
+- [x] **Tâche 0 — Relevé** (AC 3, 4 ; pour *Traçabilité*, Q1 restant sans réponse) : relire les tableaux « Ce qui se lit au code » et E1 à E9 à la tête de branche, mesurer les deux
       chapitres (avant), relire la table `SITES` de `audit_acteur_garde.rs` pour les exemples de R024 (D4), trancher chaque **E0** ; attendre la réponse à Q1.
-- [ ] **Tâche 1 — *Traçabilité*** (AC 1, 2, 3, 5) : huit sections (D2), R001-R041, `sec:tracabilite`, `sec:tracabilite-auteur` et `sec:tracabilite-reinitialisation`,
+- [x] **Tâche 1 — *Traçabilité*** (AC 1, 2, 3, 5) : huit sections (D2), R001-R041, `sec:tracabilite`, `sec:tracabilite-auteur` et `sec:tracabilite-reinitialisation`,
       renvois R042, R005 et R028.
-- [ ] **Tâche 2 — *Isolation*** (AC 2, 6) : variante A (retrait, R007 de *Bienvenue*, `user-manual.tex`, `chapitres.txt`, G18) ou
+- [ ] **Tâche 2 — *Isolation*** (AC 2, 6 ; **ouverte : attend Q1**) : variante A (retrait, R007 de *Bienvenue*, `user-manual.tex`, `chapitres.txt`, G18) ou
       variante B (une section).
-- [ ] **Tâche 3 — Note, annexe et glossaire** (AC 6) : `\item` de la note ; annexe 0.20.0, 0.18.0, 0.17.8, 0.17.7 (D7) ; deux phrases du
+- [x] **Tâche 3 — Note, annexe et glossaire** (AC 6 ; la seconde `\item` de la variante B attend Q1) : `\item` de la note ; annexe 0.20.0, 0.18.0, 0.17.8, 0.17.7 (D7) ; deux phrases du
       glossaire *Journal d'audit*.
-- [ ] **Tâche 4 — Mesure et gate** (AC 1, 8) : `mesure`, `structure`, `glossaire` après ; `textes_coherents` ; `make user` et `make admin`.
-- [ ] **Tâche « manuel »** (AC 7) : règles vérifiées au texte aplati du PDF.
-- [ ] **Tâche 5 — Écarts** (AC 4) : lister au Dev Agent Record ce qui sort du périmètre.
+- [x] **Tâche 4 — Mesure et gate** (AC 1, 8 ; pour *Traçabilité* ; à rejouer avec la tâche 2) : `mesure`, `structure`, `glossaire` après ; `textes_coherents` ; `make user` et `make admin`.
+- [x] **Tâche « manuel »** (AC 7 ; pour *Traçabilité*) : règles vérifiées au texte aplati du PDF.
+- [x] **Tâche 5 — Écarts** (AC 4) : lister au Dev Agent Record ce qui sort du périmètre.
 
 ## Dev Notes
 
@@ -473,6 +473,81 @@ réserve de la décision du Project Lead).
   `grep`. Tendance : 0/0/5/9, 0/0/1/7, 0/0/1/3, 0/0/0/1 ; modèles : Opus, Sonnet, Haiku (ciblée), Sonnet (ciblée). Statut `in-progress`.
   La rédaction commence par *Traçabilité* ; *Isolation* et *Bienvenue* attendent la réponse du Project Lead à Q1.
 
+- 2026-12-08 : développement, première étape (Opus 5.5) : *Traçabilité* réécrit (huit sections, R001 à R041), note de *Bienvenue*, annexe
+  (0.20.0, 0.18.0, 0.17.8, 0.17.7), glossaire. Fiche corrigée là où la rédaction s'en écarte (R001, R013, R024, R028, R029, R030, R036,
+  inventaire : 46 gardées, 7 renvoyées, 6 retirées). *Isolation* (tâche 2) reste ouverte, dans l'attente de Q1. Prompt de la revue P1 :
+  `77-14-review-prompt-p1.md` (passe complète, Sonnet). Statut `in-progress`.
+
 ## Dev Agent Record
 
-*(vide : à remplir par le développeur)*
+### Agent et étendue
+
+Opus 5.5, 2026-12-08, branche `story/77-14-isolation-tracabilite`, à partir de `7c37b071e`. **Étape livrée : *Traçabilité* seule.** Restent
+à Q1 : `isolation-des-donnees-par-societe.tex`, R007 de *Bienvenue* (ou `sec:isolation`), `user-manual.tex`, `chapitres.txt`, les deux
+fragments de `MULTI_SOCIETE_ASSUME` et `MULTI_SOCIETE_TOTAL` (19, inchangé), la `\item` de la variante B. Aucune garde de
+`textes_coherents.rs` n'a demandé de changement pour *Traçabilité* : le fichier est intact.
+
+### Mesures (`scripts/langage-clair.py`)
+
+| *Traçabilité* | Avant (`--lignes 1-152`) | Après (`--label sec:tracabilite`) |
+|---|---|---|
+| phrases ; au-dessus de 25 mots | 44 ; 20 | 252 ; 0 |
+| mots par phrase, moyenne ; médiane ; plus longue | 35,1 ; 24,5 ; 398 | 9,1 ; 9 ; 23 |
+| paragraphes de plus de 5 phrases | 1 | 0 |
+| `structure` : sous-sections ; erreurs ; marqueurs | 1 ; 4 ; 0 | 8 ; 0 ; 41 |
+| `glossaire` : termes à éviter | 0 | 0 |
+
+Marqueurs (AC 2) : `grep -o '% R0[0-4][0-9]' … | sort | uniq -c` rend quarante et une lignes, toutes au compte 1.
+AC 3 (texte aplati, avant `22445495b`, après tête) : P2 1 → 0 ; P3 1 → 0 ; P4 8 → 0 ; P5 4 → 0 ; P6 1 → 0 ; P7 (quatre motifs du
+chapitre) 1 → 0 chacun. P1 et « multi-tenant » visent *Isolation* : ouverts (Q1). `Réglages` : 0 au chapitre. Journaux :
+`kesh-gate-logs/e77/77-14/`.
+
+### Preuves au code (AC 4) et E0 tranchés
+
+Les lignes du tableau « Ce qui se lit au code » ont été relues à la tête de branche ; les E0 :
+
+- **R001** : chaque famille citée a ses actions (`messages.ftl` l. 3907-4063 ; `invoice.project_reassigned` est à la l. 4631, dans `ACTIONS`
+  l. 158) ; l'exception écrite est prouvée à `accounts.rs` l. 377-384 (parent passé non imputable sans entrée).
+- **R002** : `audit_labels.rs` porte quatre actions `auth.` (sonde positive), aucune de connexion ni de déconnexion.
+- **R007** : aucun fichier de `crates/kesh-api/src/mcp` ne nomme plus `audit_log` ; aucun des outils ne lit le journal.
+- **R011** : une date incomplète ou hors de 1000 à 9999 n'est pas appliquée, et le champ reprend la date du filtre en le quittant
+  (`date-filtre.ts`, `saisieDeFiltre`, `sortieDeFiltre`) : écrit en une puce.
+- **R021** : le chapitre cite le début du message (« Trop de résultats »), non le chiffre : aucun écran n'a été lancé pour le lire.
+- **R023** : une phrase au chapitre, sans renvoi ; `rapports-comptables.tex` n'est pas touché.
+- **R024** : chaque exemple est dans `SITES` sous `AConvertir` (`invoices.rs` `validate_invoice` et `unvalidate` ; `supplier_invoices.rs`
+  `validate_in_tx` et `pay_in_tx` ; `credit_notes.rs` ; `settle_invoice` ; `contacts.rs` ; `products.rs` ; `accounts.rs` ; `payment_batches.rs`).
+- **R032** : `insert_stub_company` (`bootstrap.rs` l. 449) et `companies::insert_stub` n'écrivent aucune entrée.
+- **R033** : `routes/onboarding.rs` l. 225 (mode), 480 (plan), 809-853 (compte bancaire, `iban_present` et `iban_changed` seulement),
+  1423-1467 (facturation et taux), 1636 et 1792 (société).
+- **R039** : `DELETE` sans remise à zéro d'`AUTO_INCREMENT` (aucune occurrence d'`AUTO_INCREMENT =` dans `kesh-seed` ni `kesh-db/src`).
+
+### Écarts à la fiche, à juger en revue
+
+- **R013** : la fiche disait « même si le compte a changé de nom » ; un nom d'utilisateur ne se change pas (`UpdateUserRequest` n'a pas le
+  champ). Écrit : le nom reste, même si l'import d'une sauvegarde a remplacé les utilisateurs.
+- **R024** : « dévalidation » au lieu d'« annulation » (le geste que nomment `SITES` et le manuel d'administration).
+- **R028** : « par l'API » rétabli. **R029** : « un seul compte actif porte cette adresse », plus exact que « comptes actifs ».
+- **R030** : « code à usage unique » au lieu de « lien de renouvellement » (l'utilisateur ne voit aucun lien). Le remède est dans *Comment faire*.
+- **R036** : dit en plus que l'écran ne propose pas la réinitialisation dans ce cas (doc de `seed_demo`, `kesh-seed/src/lib.rs`).
+- **Ajouts** : le détail affiche des intitulés techniques (R014) ; exporter le journal avant une réinitialisation ; recréer une clé révoquée
+  par la réparation ; deux étiquettes de plus, `sec:tracabilite-consulter` et `sec:tracabilite-export`, pour les renvois internes.
+- **Formes** : un tableau pour les dix colonnes de l'export, un pour les entrées de mot de passe, `keshrefus` pour les deux refus de l'export.
+
+### Compilation et lecture
+
+`make user` et `make admin` sur une copie de `docs/manual`, hors du dépôt : stables, 0 `undefined` aux deux journaux. Les pages du
+chapitre et celle de l'annexe ont été converties en image et regardées : deux intertitres collés à « Règles et limites » et un en-tête de
+tableau décalé, vus et corrigés. Puces et étapes retrouvées au texte aplati du PDF ; les cellules des deux tableaux à trois colonnes
+ont été lues à l'image. La capture `journal-audit.png` manque (cadre vide, comme les autres captures `TODO`). Aucun PDF commité.
+
+### Gardes
+
+`cargo nextest run -p kesh-api -E 'binary(textes_coherents)'` : 44 tests, 44 verts, avant la rédaction terminée puis sur le texte final (`gate-textes.log`). Gate complet Rust, E2E : non lancés (aucun code ne change).
+
+### Défauts vus en chemin, hors périmètre
+
+- Promesses dans d'autres chapitres : `import-bancaire.tex` (« prévus pour une version ultérieure (#233) ») ; `le-serveur-mcp.tex` (« leur contenu
+  viendra dans une version ultérieure ») ; `sauvegarde-et-restauration.tex` (« pourra être fournie dans une version ultérieure ») ; `annexes.tex`,
+  *Nouveautés et limites (v0.3.0)* (« restent à venir »).
+- `ecritures-comptables.tex` garde « depuis la version 0.20.0 », « 0.18.0 » et « 0.17.5 » à propos du journal d'audit (77-6).
+- `gestion-de-votre-compte.tex` l. 22 cite un numéro d'issue (#528) à propos de « Réparation de l'installation ».
