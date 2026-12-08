@@ -5,7 +5,7 @@ dans un autre chapitre, sans marqueur ; **✘** : retirée, avec son motif. R001
 R063 et suivantes sont des règles de l'ancien texte que le relevé de la fiche ne séparait pas, ou constatées à l'étape 0.
 Les épreuves sont numérotées au Dev Agent Record de la fiche.
 
-**Décompte** (recompté par script depuis les deux chapitres) : 99 lignes, 89 possédées (89 marqueurs distincts), 6 renvois, 4 retirées.
+**Décompte** (recompté par script depuis les deux chapitres) : 100 lignes, 90 possédées (90 marqueurs distincts), 6 renvois, 4 retirées.
 
 | R | Type | Section | Règle | Preuve |
 |---|---|---|---|---|
@@ -108,3 +108,4 @@ Les épreuves sont numérotées au Dev Agent Record de la fiche.
 | R097 | possédée | S14 | L'exemple ne règle ni taille ni durée. Vérifiez que votre version de Caddy admet les valeurs du §`sec:servir-https`. | configuration de l'épreuve 7, sans réglage de taille |
 | R098 | possédée | S15 | Le journal se lit par sudo docker compose logs kesh-api. | `docker-compose.prod.yml` |
 | R099 | possédée | S16 | Kesh n'a besoin d'aucun en-tête personnalisé. Ce que le filtre du serveur MCP voit derrière ce proxy se lit au journal (§`sec:mcp-journal-filtre`). | R040 |
+| R100 | possédée | S12 | Gardez le proxy sur la machine de Kesh : depuis une autre, il n'atteint pas un port lié à 127.0.0.1. | épreuve 2 (port lié injoignable depuis une autre adresse) |

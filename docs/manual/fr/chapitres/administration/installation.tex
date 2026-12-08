@@ -2,6 +2,7 @@
 \Needspace{12\baselineskip}
 \section{Installation}\label{sec:installation}
 \keshdebuttroisparties
+\sloppy % commandes et chemins en police fixe : étirer les espaces plutôt que déborder
 
 %%── 7 ──
 \subsection{Choisir la méthode d'installation}
@@ -12,7 +13,9 @@ Docker Compose est la manière la plus simple d'installer Kesh. Il télécharge 
 
 \keshmiseenoeuvre
 
-\begin{tabularx}{\linewidth}{Xl}
+Le parcours dépend de votre machine.
+
+\begin{tabularx}{\linewidth}{lX}
     \toprule
     \keshtableheader{Votre machine} & \keshtableheader{Suivez} \\
     \midrule
@@ -264,6 +267,8 @@ Kesh ne chiffre pas lui-même ses échanges. En production, un proxy HTTPS reço
 
 \keshregles
 
+Gardez le proxy sur la machine de Kesh~: depuis une autre, il n'atteint pas un port lié à \texttt{127.0.0.1}. % R100
+
 \Needspace{4\baselineskip}
 \noindent\textbf{La session et HTTPS}
 
@@ -422,13 +427,14 @@ curl https://compta.exemple.ch/health
 
 %%── 15 ──
 \subsection{Installer sur un NAS Synology}\label{sec:synology}
-\sloppy % chemins et commandes en police fixe : étirer les espaces plutôt que déborder
 
 \keshconcept
 
 Sur un NAS Synology, Kesh s'installe avec un autre fichier, \keshpath{docker-compose.prod.yml}. Il ne contient que Kesh~: la base est la vôtre. Il faut le paquet \emph{Container Manager} et un accès SSH au NAS.
 
 \keshmiseenoeuvre
+
+Toutes les commandes se tapent par SSH, dans le dossier créé à la première étape.
 
 \Needspace{4\baselineskip}
 \noindent\textbf{Préparer}
@@ -506,8 +512,6 @@ curl http://127.0.0.1:8080/health
     \item Les sauvegardes ont leur propre chapitre, avec Hyper Backup, Snapshot Replication et le réseau des conteneurs de sauvegarde (\S\ref{sec:backup-dsm}). Une mise à jour se fait par SSH (\S\ref{sec:mise-a-jour}).
 \end{itemize}
 
-\fussy
-
 %%── 16 ──
 \subsection{Le proxy inversé et le certificat de DSM}\label{sec:synology-proxy}
 
@@ -541,4 +545,5 @@ curl https://kesh.exemple.ch/health
     \item Kesh n'a besoin d'aucun en-tête personnalisé. Ce que le filtre du serveur MCP voit derrière ce proxy se lit au journal (\S\ref{sec:mcp-journal-filtre}). % R099
 \end{itemize}
 
+\fussy
 \keshfintroisparties
