@@ -1994,3 +1994,29 @@ async fn l_import_d_une_sauvegarde_sans_les_colonnes_rend_les_lots_inconnus(pool
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Story 96-1 (#1844) — une facture au total sous le centime : refus per-facture
+// ---------------------------------------------------------------------------
+
+/// Une facture d'avant la 0.17.0 (total à `100.0050`) dans un lot avec une facture au
+/// centime : **200**, le lot est créé avec la seconde, la première est dans `failed[]`
+/// sous `SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME`, nommée par `supplierInvoiceId`, son
+/// total exact en `details.totalAmount` (chaîne à quatre décimales).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_facture_au_total_sous_le_centime_est_refusee_en_200(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    sqlx::query("UPDATE supplier_invoices SET total_amount = 100.0050 WHERE id = ?")
+        .bind(m.f1)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let body = creer_lot(&m, &m.compta, &[m.f1, m.f2]).await;
+    assert!(body["batch"]["id"].is_i64(), "{body}");
+    assert_eq!(body["batch"]["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(body["failed"].as_array().map(Vec::len), Some(1), "{body}");
+    let refus = refus_de(&body, m.f1);
+    assert_eq!(refus["errorCode"], "SUPPLIER_INVOICE_TOTAL_NOT_AT_CENTIME");
+    assert_eq!(refus["details"]["totalAmount"], "100.0050");
+}

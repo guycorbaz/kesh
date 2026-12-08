@@ -74,6 +74,15 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.25.1}\label{sec:maj-0-25-1}
+\sloppy
+
+La 0.25.1 se pose sur la 0.25.0 (\S\ref{sec:maj-0-25-0})~: elle ne porte \textbf{aucune migration}, et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour})~; pour revenir à la 0.25.0, on remet l'image précédente, et ce qui a été saisi entre-temps reste. Depuis une version antérieure à la 0.25.0, appliquez d'abord la section suivante, qui porte une migration et exige la sauvegarde complète.
+
+\paragraph{Un correctif de sécurité.} Un texte JSON construit exprès pouvait arrêter Kesh (\#1949). Trois chemins y menaient, tous après authentification~: l'annulation d'un rapprochement bancaire (comptable, administrateur ou clé d'API d'écriture), le serveur MCP (clé valide) et l'import d'une installation depuis un fichier \keshpath{.keshbackup} piégé (administrateur). La 0.25.1 remplace la bibliothèque en cause par une version qui corrige ce défaut. \textbf{Toutes les installations sont concernées}, que le serveur MCP soit utilisé ou non~: mettez à jour dès que possible, et n'importez d'ici là que des sauvegardes dont vous connaissez l'origine.
+
+\fussy
+
 \subsubsection{Passer à la 0.25.0}\label{sec:maj-0-25-0}
 \sloppy
 
@@ -458,7 +467,7 @@ La 0.17.0 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} 
 \end{sloppypar}
 
 \begin{sloppypar}
-\textbf{Le refus \texttt{400 SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}.} \emph{Cause}~: le produit quantité × prix d'une ligne, une fois ses zéros finaux retirés, porte plus de deux décimales --- « 3 × 33.3333 » donne 99.9999 et est refusé, « 2 × 0.125 » donne 0.25 et est accepté. Une telle ligne écrivait au journal, puis au compte de la banque au règlement, un montant qu'aucun relevé ne porte. \emph{Réponse}~: \texttt{error.code} vaut \texttt{SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}, \texttt{error.message} dit la ligne et son montant dans la langue de l'installation («~La ligne 1 donne un montant de 99.9999, qui n'est pas au centime\ldots~»), \texttt{error.details} porte \texttt{line} (le rang de la ligne, à partir de 1) et \texttt{lineTotal} (le produit, sans zéros finaux). Rien n'est enregistré. \emph{Remède}~: saisir la ligne au montant facturé par le fournisseur, au centime --- une quantité de 1 et le montant de la ligne comme prix, par exemple ---, puis renvoyer la requête. Les factures enregistrées avant la 0.17.0 ne sont pas modifiées~: une facture au total sous le centime reste lisible, payable et annulable, et se corrige en la repassant en brouillon (manuel utilisateur, \emph{Une facture fournisseur au total sous le centime}).
+\textbf{Le refus \texttt{400 SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}.} \emph{Cause}~: le produit quantité × prix d'une ligne, une fois ses zéros finaux retirés, porte plus de deux décimales --- « 3 × 33.3333 » donne 99.9999 et est refusé, « 2 × 0.125 » donne 0.25 et est accepté. Une telle ligne écrivait au journal, puis au compte de la banque au règlement, un montant qu'aucun relevé ne porte. \emph{Réponse}~: \texttt{error.code} vaut \texttt{SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}, \texttt{error.message} dit la ligne et son montant dans la langue de l'installation («~La ligne 1 donne un montant de 99.9999, qui n'est pas au centime\ldots~»), \texttt{error.details} porte \texttt{line} (le rang de la ligne, à partir de 1) et \texttt{lineTotal} (le produit, sans zéros finaux). Rien n'est enregistré. \emph{Remède}~: saisir la ligne au montant facturé par le fournisseur, au centime --- une quantité de 1 et le montant de la ligne comme prix, par exemple ---, puis renvoyer la requête. Les factures enregistrées avant la 0.17.0 ne sont pas modifiées~: une facture au total sous le centime reste lisible et annulable, payable hors lot pain.001 (un lot la refuse), et se corrige en la repassant en brouillon (manuel utilisateur, \emph{Une facture fournisseur au total sous le centime}).
 \end{sloppypar}
 
 \begin{sloppypar}

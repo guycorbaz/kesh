@@ -3575,6 +3575,7 @@ payment-batches-failed-supplier-invoice-not-found = Fattura non trovata
 payment-batches-failed-supplier-invoice-not-open = Fattura non da pagare (bozza, pagata o annullata)
 payment-batches-failed-held-by-payment-batch = Trattenuta dal lotto di pagamento n. { $batch }: un amministratore deve prima liberarla
 payment-batches-failed-held-by-payment-batch-final = Trattenuta definitivamente dal lotto di pagamento n. { $batch }: pagatela tramite la riconciliazione
+payment-batches-failed-supplier-invoice-total-not-at-centime = Totale { $amount }: più di due decimali (fattura registrata prima della versione 0.17.0). Riportatela in bozza, correggetela al centesimo e convalidatela di nuovo prima di inserirla in un lotto di pagamento.
 payment-batches-status-cancelled = Annullato
 payment-batches-status-confirmed = Confermato
 payment-batches-status-generated = Creato

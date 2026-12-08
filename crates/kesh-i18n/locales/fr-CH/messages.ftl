@@ -3642,6 +3642,7 @@ payment-batches-failed-supplier-invoice-not-found = Facture introuvable
 payment-batches-failed-supplier-invoice-not-open = Facture qui n’est pas à payer (brouillon, payée ou annulée)
 payment-batches-failed-held-by-payment-batch = Retenue par le lot de paiement n° { $batch } : un administrateur doit d'abord la libérer
 payment-batches-failed-held-by-payment-batch-final = Retenue par le lot de paiement n° { $batch } définitivement : réglez-la par la réconciliation
+payment-batches-failed-supplier-invoice-total-not-at-centime = Total de { $amount } : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.
 payment-batches-status-cancelled = Annulé
 payment-batches-status-confirmed = Confirmé
 payment-batches-status-generated = Créé

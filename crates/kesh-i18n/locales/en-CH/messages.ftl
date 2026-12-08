@@ -3580,6 +3580,7 @@ payment-batches-failed-supplier-invoice-not-found = Invoice not found
 payment-batches-failed-supplier-invoice-not-open = Invoice not to be paid (draft, paid or cancelled)
 payment-batches-failed-held-by-payment-batch = Held by payment batch no. { $batch }: an administrator must release it first
 payment-batches-failed-held-by-payment-batch-final = Held permanently by payment batch no. { $batch }: settle it through reconciliation
+payment-batches-failed-supplier-invoice-total-not-at-centime = Total { $amount }: more than two decimals (invoice entered before version 0.17.0). Set it back to draft, correct it to the cent, then validate it again before adding it to a payment batch.
 payment-batches-status-cancelled = Cancelled
 payment-batches-status-confirmed = Confirmed
 payment-batches-status-generated = Created

@@ -311,8 +311,10 @@ const PREFIXES = [
  * Revue de code P3 (LOW-5) : **525 → 527**, relevé par la garde (`expected 527 to be 525`,
  * `kesh-gate-logs/e89/89-1/p3-remediation/vitest.log`) — `payment-batches-download-warning-confirmed`,
  * `payment-batches-download-warning-confirmed-title`.
+ * Story 96-1 (#1844) : **527 → 528**, relevé par la garde (`expected 528 to be 527`) —
+ * `payment-batches-failed-supplier-invoice-total-not-at-centime`.
  */
-const CLES_RELEVEES = 527;
+const CLES_RELEVEES = 528;
 
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
