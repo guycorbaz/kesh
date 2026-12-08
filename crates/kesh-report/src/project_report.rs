@@ -496,7 +496,7 @@ pub async fn generate_project_return(
             .map(|r| (r.cout_investi, r.revenus, r.charges))
             .unwrap_or((Decimal::ZERO, Decimal::ZERO, Decimal::ZERO));
         if cout.is_zero() && rev.is_zero() && charges.is_zero() {
-            continue; // section sans mouvement → omise
+            continue; // coût, revenus et charges nuls → section omise (#1981)
         }
         tot_cout += cout;
         tot_rev += rev;
