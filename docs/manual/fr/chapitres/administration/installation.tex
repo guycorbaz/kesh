@@ -164,7 +164,7 @@ Kesh crée l'administrateur avant d'ouvrir son port. Personne ne peut le devance
 openssl rand -base64 24
 \end{lstlisting}
     \item Dans \keshpath{.env}, retirez le \texttt{\#} devant \texttt{KESH\_ADMIN\_PASSWORD}.
-    \item Écrivez-y le mot de passe, à la place du texte entre chevrons.
+    \item Écrivez-y le mot de passe, à la place du texte entre chevrons. Notez-le aussi dans votre gestionnaire de mots de passe.
     \item Vérifiez que Compose le lit. La ligne affichée doit porter votre mot de passe~:
 \begin{lstlisting}[language=bash]
 docker compose config | grep KESH_ADMIN_PASSWORD
@@ -195,7 +195,7 @@ docker compose up -d
 \begin{lstlisting}[language=bash]
 docker compose ps
 \end{lstlisting}
-    \item Interrogez Kesh. Si vous avez lié le port, écrivez \texttt{127.0.0.1:8080}~:
+    \item Interrogez Kesh. Si la connexion est refusée, réessayez après quelques secondes. Si vous avez lié le port, écrivez \texttt{127.0.0.1:8080}~:
 \begin{lstlisting}[language=bash]
 curl http://127.0.0.1/health
 \end{lstlisting}
@@ -213,7 +213,7 @@ Kesh répond, sur une seule ligne~:
 
 \begin{keshetapes}
     \item Connectez-vous avec l'identifiant \texttt{admin} et le mot de passe posé. Employez une adresse en \texttt{https://}, ou \texttt{http://localhost} depuis la machine (\S\ref{sec:servir-https}). À une autre adresse en \texttt{http://}, la connexion échoue.
-    \item Notez ce mot de passe dans votre gestionnaire de mots de passe. Remettez ensuite le \texttt{\#} devant \texttt{KESH\_ADMIN\_PASSWORD} et effacez sa valeur.
+    \item Remettez le \texttt{\#} devant \texttt{KESH\_ADMIN\_PASSWORD} et effacez sa valeur.
     \item Appliquez le changement par \texttt{docker compose up -d}.
 \end{keshetapes}
 

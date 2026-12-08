@@ -898,4 +898,5 @@ zéro. Le retrait de « ou macOS » dans `a-propos-de-ce-manuel.tex` est postér
   l'administrateur par `openssl rand -base64 24` (un `$` saisi librement serait tronqué par Compose, `.env.example:31-34`). M2 :
   `premier-demarrage.tex`, compte créé à `http://localhost:8080`, proxy ouvert ensuite seulement. L1 : `chmod 600 .env` au README. L2 : noter le mot
   de passe avant de l'effacer (README, site, manuel). L3 : phrase de S15 remise devant son bloc ; R089 porte l'attente après le démarrage. Passe
-  ciblée P3 (Sonnet) à suivre.
+  ciblée P3 (Sonnet, `752ca3f72`) : 0/0/0/3, revue terminée ; trois LOW de texte corrigés (noter le mot de passe dès qu'il est posé, attente dite à côté
+  de `/health`, mot de passe généré aussi dans « Mise à jour »).
