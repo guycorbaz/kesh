@@ -1844,7 +1844,7 @@ describe('page Paramètres — numéro IDE de la société (Story 96-6)', () => 
 		updateCompanyIdeMock.mockRejectedValueOnce(CONFLIT);
 		const { findByTestId, getByTestId, queryByTestId } = render(Page);
 		await fireEvent.click(await findByTestId('settings-company-ide-edit'));
-		await saisir(getByTestId, 'settings-company-ide-input', IDE_FORMATE);
+		await saisir(getByTestId, 'settings-company-ide-input', `${IDE} MWST`);
 		await fireEvent.click(getByTestId('settings-company-ide-save'));
 		await vi.waitFor(() => expect(queryByTestId('settings-company-ide-input')).toBeNull());
 		expect(updateCompanyIdeMock).toHaveBeenCalledTimes(1);
