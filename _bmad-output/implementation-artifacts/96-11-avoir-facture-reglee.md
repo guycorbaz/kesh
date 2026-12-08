@@ -97,6 +97,7 @@ Production : `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (signal, dia
 
 - 2026-12-08 — Fiche rédigée (agent de rédaction, Sonnet 5.5), statut `drafted`. Validation P1 à lancer (`96-11-validation-prompt-p1.md`, Opus).
 - 2026-12-08 — Validation P1 (Opus, `087b7fb79`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 6 LOW, validation terminée. Les six LOW corrigés en un lot : L1 texte raccourci (seul `$list` en argument, quatre langues, AC 2 et mutation (d) suivent) ; L2 bouton de fermeture « Retour » (`common-back`) à l'avis ; L3 signal = `settlements.length > 0`, mutation (e) retirée, tests qui attendent la liste ; L4 Epic 94 relevé, sans chevauchement, marqueurs du manuel à partir de R459 ; L5 `i18n-keys.test.ts` aux fichiers touchés ; L6 règle neuve courte renvoyant à R333, R381 alignée. Q1 faite (D4), Q2 non. Statut `ready-for-dev`.
+- 2026-12-09 — **Revue P2 ciblée** (Sonnet, commits `3810884cf..84fa79c54`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 0 LOW sur la remédiation, boucle terminée. Le même défaut (message d'erreur périmé à la réouverture) est confirmé dans quatre autres dialogues de la page, antérieurs à la story : issue ouverte par l'orchestrateur. Gate complet et E2E complet à suivre.
 
 ## Dev Agent Record
 
