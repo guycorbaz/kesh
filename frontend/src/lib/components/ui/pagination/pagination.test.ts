@@ -89,6 +89,14 @@ describe('Pagination — plusieurs pages (AC3)', () => {
 		expect(rendre(120, 0).prev?.hasAttribute('disabled')).toBe(true);
 	});
 
+	it('total multiple de limit (100 sur 2 pages) : Suivant éteint exactement à la dernière page', () => {
+		expect(rendre(100, 0).next?.disabled).toBe(false);
+		cleanup();
+		const r = rendre(100, 50);
+		expect(r.texte).toContain(plage(51, 100, 100));
+		expect(r.next?.disabled).toBe(true);
+	});
+
 	it('limit + 1 éléments : la navigation apparaît, la plage dit 1–limit', () => {
 		const r = rendre(51, 0);
 		expect(r.nav).not.toBeNull();
