@@ -1,6 +1,6 @@
 # Story 94-3 : frontend, dette des composants (téléchargement, montants, instants)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-06 (Sonnet 5.5), workflow `bmad-create-story`, sur `epic/94-nettoyage-issues-simples` à `d5a3e80be` (`main` à `772c228c1`) ; **scindée et remaniée le 2026-12-07** après la validation P1 (Opus 5.5, 0/0/7/10) : la 94-3 garde le **bloc A** (cinq issues de code partagé), le bloc B et #1829 passent à la **94-3b** (`94-3b-frontend-textes-et-avis.md`, qui attend les Epics 81 à 83), **#1527 et #1777 sortent de l'Epic 94**. Fichier d'epic : `_bmad-output/planning-artifacts/epic-94-nettoyage-issues-simples.md` § 94-3. Story d'un **epic de nettoyage** (§ *Cadence*). **Aucune migration, aucun changement de contrat de l'API, aucune règle métier changée** : du code regroupé, des fonctions déplacées ; **aucun texte, aucun catalogue, aucun rendu ne change**.*
 
@@ -94,6 +94,7 @@ Les cinq issues retenues ont été relues (`gh issue view`) et leur symptôme re
 | 2026-12-07 | **Développement** (Opus 5.5) : D1 à D5 livrés en quatre commits (D1 et D2 ensemble), tests rouges constatés avant le code là où un comportement change (libération différée, déplacement des lecteurs, `formatInstant`), quatorze mutations défaites, gate frontend vert (403 fichiers, 7049 tests ; `textes_coherents` 46), recette Chromium des cinq téléchargements. Gate complet et E2E complet : à passer sur idefix. Statut `review`. |
 | 2026-12-07 | **Revue de code P1** (Opus 5.5, 0/0/0/7) et remédiation (Sonnet 5.5, un lot) : L1 trois imports morts retirés ; L2 en-tête de `download.test.ts` ; L3 nombre « 24 » retiré de `balance.ts` ; L4 réexport de `formatInstant` et son assertion retirés ; L5 `mcp-time.ts` nommé angle mort (fiche, `swiss-date.ts`, `isExpired`) ; L6 recette dite exactement ; L7 assertion du nom `facture-F-2026-005.pdf` ajoutée ; doc-comment de `formatInvoiceTotal` replacé. Prémisses relues au code, aucune écartée. Axe non exercé par la revue, exercé ici : les cinq issues relues. Passe ciblée P2 à lancer (`94-3-review-prompt-p2-ciblee.md`). |
 | 2026-12-08 | **Revue de code P2, passe ciblée** (Haiku, 0/0/0/1), boucle terminée. LOW relu au code et corrigé, texte seul, vérifié par `grep` : « la seule lecture « naïf = UTC » » restait au doc-comment d'`instantDuServeur` et au motif de `local-date-guard.test.ts`, contre l'exception écrite en en-tête (`mcp-time.ts`). Gates du frontend sur `9045b15d3`, avant ce texte : `check`, `lint-i18n-ownership`, `build` verts, `test:unit` 7049 verts (`kesh-gate-logs/e94/94-3/gateP1b-*.log`). Tendance : 0/0/0/7 puis 0/0/0/1 ; modèles : Opus, puis Haiku en passe ciblée. Gate complet et E2E complet à passer sur idefix. |
+| 2026-12-08 | **Gate complet vert sur `5b043c896`, story terminée (`done`).** Serveur d'exécution (run `20261208-114204`) : `gate-ci` 7491 passés, 0 échoué, 24 ignorés ; frontend, Vitest 7049 verts ; E2E complet : 650 passés, 22 ignorés, 7 échecs, tous de la KF-029 (`mode-expert.spec.ts:26,41`, `onboarding-path-b.spec.ts:65,92`, `onboarding.spec.ts:57,77,150`). |
 
 ### Les cinq issues, relues le 2026-12-07 (`gh issue view`, lecture seule)
 
