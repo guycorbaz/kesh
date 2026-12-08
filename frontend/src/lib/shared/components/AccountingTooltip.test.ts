@@ -57,3 +57,11 @@ describe('AccountingTooltip', () => {
 		expect(`tooltip-${term}-technical`).toBe(expectedTechnical);
 	});
 });
+
+// Story 98-2, revue P1 L2 : le contenu de l'infobulle s'empile en colonne.
+describe('AccountingTooltip, disposition', () => {
+	it('Tooltip.Content est en flex-col', () => {
+		const source = readFileSync('src/lib/shared/components/AccountingTooltip.svelte', 'utf8');
+		expect(source).toMatch(/<Tooltip\.Content class="[^"]*\bflex-col\b/);
+	});
+});

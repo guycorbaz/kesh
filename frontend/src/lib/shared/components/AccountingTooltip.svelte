@@ -45,7 +45,7 @@
 	<Tooltip.Trigger>
 		{@render children()}
 	</Tooltip.Trigger>
-	<Tooltip.Content class="max-w-xs">
+	<Tooltip.Content class="flex-col max-w-xs">
 		<p class="font-semibold">{i18nMsg(naturalKey, term)}</p>
 		<p class="text-xs text-background/80 mt-1">
 			{i18nMsg(technicalKey, term)}
