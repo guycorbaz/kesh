@@ -81,6 +81,7 @@ fn manuels_fr() -> Vec<(&'static str, String)> {
         "docs/manual/fr/user-manual.tex",
         "docs/manual/fr/admin-manual.tex",
         "docs/manual/fr/marketing-brochure.tex",
+        "docs/manual/fr/datasheet.tex",
     ];
     let lus: Vec<_> = manuels.iter().map(|m| (*m, lire(m))).collect();
     // Positif : chacun est bien un document LaTeX non vide.
