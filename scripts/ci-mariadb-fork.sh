@@ -63,7 +63,8 @@ for miroir in "${MIROIRS[@]}"; do
       break 2
     fi
     cause=
-    # 124 : TERM après le délai ; 137 : KILL, le client ignorait TERM.
+    # 124 : TERM après le délai ; 137 : KILL, le client ignorait TERM. Un client tué de
+    # l'extérieur (mémoire) rend aussi 137 : le message se trompe alors de cause, la reprise est la même.
     if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then cause=" : délai de $DELAI_TIRAGE s dépassé"; fi
     echo "Tirage refusé : $miroir (essai $t sur $TIRAGES)$cause" >&2
     if ((t < TIRAGES)); then

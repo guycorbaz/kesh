@@ -313,7 +313,7 @@ problemes_ci() { # <fichier>
   grep -E '\bnode-version:' "$f" | grep -vE 'node-version: *[0-9]+\.[0-9]+\.[0-9]+ *$' \
     | sed 's/^ *//; s/^/node-version non exacte : /' || true
   # Angles morts assumés : `node-version-file:` (autre clé) échappe à la garde ; un job dont la
-  # clé s'écrit sur plusieurs lignes ou en ancre YAML n'est pas lu ; `runs-on` en liste ou
+  # clé s'écrit sur plusieurs lignes, entre guillemets simples ou en ancre YAML n'est pas lu ; `runs-on` en liste ou
   # en mapping de flux n'est pas compté (il fait rougir : échec fermé).
 }
 

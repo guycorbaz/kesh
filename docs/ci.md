@@ -245,7 +245,7 @@ tiré **anonymement**, et un `429` de Docker Hub faisait échouer le job `backen
     `mirror.gcr.io/library/mariadb:10.11`, puis `docker.io/library/mariadb:10.11` en anonyme. Chaque miroir est essayé
     trois fois, à 5 puis 10 secondes d'intervalle (le délai double, borné à 20 s), chaque tirage borné à 120 s par `KESH_CI_MARIADB_DELAI_TIRAGE` (un délai dépassé compte comme un refus, dit « délai de N s dépassé » au journal : reprise, puis miroir suivant ; un tirage légitime plus long est coupé puis repris, la variable se règle) ; le journal nomme chaque refus et le
     miroir qui a servi ; `docker run --pull=never` démarre l'image obtenue. Si aucun ne la sert, l'étape échoue avec
-    « aucun miroir n'a servi l'image ». Au pire (neuf tirages muets de 120 s, chacun abattu 10 s plus tard par `timeout -k` s'il ignore TERM, plus 45 secondes de reprises), la chaîne ajoute 20 min 15, pour un `e2e-smoke` borné à 25 min. Relevé le 2026-11-25, tiré
+    « aucun miroir n'a servi l'image ». Au pire (neuf tirages muets de 120 s, chacun abattu 10 s plus tard par `timeout -k` s'il ignore TERM — réglable par `KESH_CI_MARIADB_DELAI_KILL` —, plus 45 secondes de reprises), la chaîne ajoute 20 min 15, pour un `e2e-smoke` borné à 25 min. Relevé le 2026-11-25, tiré
     sans identifiants : les trois miroirs servaient `mariadb:10.11` sous la **même empreinte d'index**
     (`sha256:e5fe75b2…`) — un relevé daté, non une garantie : l'étiquette est mouvante (comme celle du service), et
     `mirror.gcr.io`, un cache, peut servir un temps un correctif plus ancien que Docker Hub. Le test (`scripts/tests/ci-mariadb-fork.test.sh`) éprouve la reprise sur le même miroir, le
