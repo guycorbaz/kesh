@@ -16,6 +16,10 @@ const EXEMPTIONS: Record<string, string> = {
 	'lib/features/mcp-sends/mcp-sends-format.ts': 'un nombre d’octets, pas un montant'
 };
 
+// Angles morts assumés (cas rares, rien de codé) : un `/*` dans une chaîne fausse le retrait des
+// commentaires (voir `sans-commentaires.test-helper.ts`) ; un alias de `NumberFormat`
+// (`const F = Intl.NumberFormat; F(…)`), l'accès par crochets (`Intl['NumberFormat']`) et
+// l'appel optionnel (`toLocaleString?.()`) ne correspondent pas au motif ci-dessous.
 const INTERDIT = /\bNumberFormat\s*\(|\btoLocaleString\s*\(/;
 
 function sources(dossier: string): string[] {

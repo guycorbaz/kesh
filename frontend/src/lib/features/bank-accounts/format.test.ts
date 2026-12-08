@@ -321,6 +321,7 @@ describe('formatChfBalance — forme littérale (#1953)', () => {
 		['0', `0.00${NBSP}CHF`],
 		['-0.004', `0.00${NBSP}CHF`],
 		['-0.0000', `0.00${NBSP}CHF`],
+		['-0.001', `0.00${NBSP}CHF`],
 		['5', `5.00${NBSP}CHF`]
 	])('%s s’écrit %s (jamais « -0.00 »)', (entree, attendu) => {
 		expect(formatChfBalance(entree)).toBe(attendu);
@@ -346,7 +347,10 @@ describe('formatChfExact — forme littérale (#1953)', () => {
 		['1.0050', `1.005${NBSP}CHF`],
 		['0.500', `0.50${NBSP}CHF`],
 		['1.2345', `1.2345${NBSP}CHF`],
-		['0', `0.00${NBSP}CHF`]
+		['0', `0.00${NBSP}CHF`],
+		// L'arrondi préalable à 4 décimales : un reste sous 0,00005 s'efface sans signe.
+		['-0.00004', `0.00${NBSP}CHF`],
+		['-0.004', `-0.004${NBSP}CHF`]
 	])('%s s’écrit %s', (entree, attendu) => {
 		expect(formatChfExact(entree)).toBe(attendu);
 	});

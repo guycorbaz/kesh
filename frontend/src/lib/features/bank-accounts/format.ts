@@ -66,8 +66,9 @@ export const CHF_SUFFIX = '\u00a0CHF';
 
 /**
  * Un montant arrondi à `decimals` décimales (demi loin de zéro). Un résultat nul s'écrit `0.00`,
- * jamais « -0.00 » : `Big.toFixed` ne porte pas de signe pour un zéro (big.js 6.2.2 ; les cas
- * `-0.004` et `-0.0000` de `format.test.ts` le gardent).
+ * jamais « -0.00 » : c'est cet **arrondi préalable** qui le garantit, car il rend un zéro sans
+ * signe (`-0.004` arrondi à 2 décimales donne `0`), alors qu'un `toFixed(2)` direct sur
+ * `-0.004` écrirait « -0.00 » (les cas `-0.004` et `-0.0000` de `format.test.ts` le gardent).
  */
 function roundedAmount(amount: string | Big, decimals: number): Big {
 	return new Big(amount).round(decimals, Big.roundHalfUp);
