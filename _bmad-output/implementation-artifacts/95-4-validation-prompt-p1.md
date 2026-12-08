@@ -9,7 +9,7 @@ l'orchestrateur, non décidé par Guy : tu les juges comme tels.
 
 - **Modèle : Opus** (première passe : jamais ciblée, jamais Haiku ; la passe suivante change de modèle). **Contexte frais. Passe
   complète.** Langue du rapport : français.
-- Worktree : `le worktree `kesh-95-4``, branche `story/95-4-solde-dette-epic`. Fiche :
+- Worktree : `kesh-95-4`, branche `story/95-4-solde-dette-epic`. Fiche :
   `./_bmad-output/implementation-artifacts/95-4-solde-dette-epic.md`. Fichier d'epic :
   `./_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Fiches sources : `95-1-accueil-ecart-releve-manuel.md`,
   `95-2-validation-facture-immuable.md`, `95-5-accueil-graphiques-et-exercice.md`, `95-6-graphique-mensuel-total-et-survol.md` (même dossier).
