@@ -131,7 +131,7 @@ Aucune autre formulation de l'immutabilité d'une facture client validée (`ne p
 - `cargo test -p kesh-i18n -p kesh-api --test textes_coherents --lib` : `kesh-api` lib 892 passés, `textes_coherents` 44 passés, `kesh-i18n` 43 passés, 0 échec (`kesh-gate-logs/e95/95-4/rust-tests.log`).
 - `npm run test:unit` complet : 396 fichiers, 7110 tests, 0 échec (dont `i18n-keys` : `sitesTotal` 4290 ; `i18n-validation-facture-promesse`, G13 à 98 clés, `invoice-edit-page`).
 - `npm run check` : 0 erreur, 30 avertissements (déjà présents, hors fichiers touchés) ; `npm run lint-i18n-ownership` : PASS ; `npm run build` : réussi (`kesh-gate-logs/e95/95-4/front-build.log`).
-- **E2E `invoice-edit-guard.spec.ts`** : E2E_RESULTAT.
+- **E2E `invoice-edit-guard.spec.ts`** : **1 passé, 0 échec** (spec jouée seule, backend de la branche sur la base `kesh_95_4`, port 3195, `kesh-gate-logs/s95-4/e2e.log`) ; backend arrêté par PID. La suite E2E complète n'a pas tourné..
 
 ### AC4
 
