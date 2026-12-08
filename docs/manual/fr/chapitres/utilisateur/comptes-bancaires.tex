@@ -204,5 +204,7 @@ La règle écrite pour la société (\S\ref{sec:conflit-societe}) vaut aussi pou
 
 Si le compte, relu, n'est plus affiché --- archivé ou clos entre-temps, même quand les comptes clos ou archivés sont affichés ---, l'action se referme sur «~Le compte visé n'est plus affiché~». Il en va de même du refus «~compte introuvable~» d'une \textbf{modification} (le compte a été archivé ou clos ailleurs) : Kesh relit la liste et referme le formulaire sur cet avis~; si la liste relue montre le compte encore ouvert, le formulaire reste ouvert avec le message du serveur.
 
+Pendant un envoi --- création, solde d'ouverture, modification, archivage, clôture ou réouverture ---, les boutons \emph{Afficher les archivés} et \emph{Afficher les comptes clos} sont inactifs, relecture comprise~: ils se réactivent quand l'envoi et la relecture qui le suit sont terminés, qu'il ait réussi ou été refusé.
+
 À l'\textbf{archivage}, un conflit de version relit la liste et laisse le message dans le dialogue~: le clic suivant part avec la version relue. Un compte \textbf{déjà archivé} (la réponse à votre premier clic s'est perdue, ou un autre l'a archivé) referme l'action sur «~n'est plus affiché~», jamais sur «~introuvable~». Les autres refus --- à l'archivage, un compte clos entre-temps~; à la modification, un compte déjà mouvementé du prestataire ou un doublon de devise --- gardent le message du serveur, sans relecture. Les gestes \emph{Lier} et \emph{Délier} ne relisent pas encore sur un conflit de version~: rechargez la page.
 
