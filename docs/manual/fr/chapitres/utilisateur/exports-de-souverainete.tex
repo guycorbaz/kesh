@@ -91,7 +91,7 @@ Décompressez l'archive, puis ouvrez le fichier voulu dans un tableur. Choisisse
 \begin{itemize}
     \item La première ligne donne le nom des colonnes. Le point-virgule les sépare. % R016
     \item Une cellule qui contient un point-virgule ou un guillemet est entre guillemets.
-    \item Le texte est en UTF-8, avec une marque en tête (BOM). Les lignes finissent par CRLF.
+    \item Le texte est en UTF-8. Un tableur affiche donc bien les accents.
     \item Une date s'écrit \texttt{AAAA-MM-JJ}. % R017
     \item Un instant s'écrit \texttt{AAAA-MM-JJThh:mm:ssZ}, en temps universel~: une heure de moins qu'à Zurich, deux en été.
     \item Oui et non s'écrivent \texttt{true} et \texttt{false}. Une valeur absente laisse la cellule vide.
@@ -158,7 +158,7 @@ for f in *.csv; do
 done | sha256sum -c
 \end{lstlisting}
 
-La dernière commande dit, pour chaque fichier, si son empreinte est la bonne.
+Pour chaque fichier, la réponse se termine par \texttt{OK} s'il est intact. Sinon, elle signale un échec.
 
 \keshregles
 

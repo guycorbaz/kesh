@@ -575,3 +575,6 @@ Le manuel décrit le code tel qu'il est. **Q1** se change à R045. **Q2** se cha
     `ready-for-dev`.
 - 2026-12-08 : **développement (Opus 5.5)** : les deux chapitres réécrits (51 et 29 règles), quatre captures, note, glossaire, annexe et
   renvois ; gardes ciblées vertes, écarts au Dev Agent Record. Statut : `review`. Suite : revue P1 complète (Sonnet, `77-13-review-prompt-p1.md`).
+- 2026-12-08 : **revue P1** (Sonnet, passe complète, `b39f9452c`) 0/0/0/3, **revue terminée**. Trois LOW de texte corrigés par l'orchestrateur : R015
+  ne répète plus R020 ; R016 de l'export dit l'effet (accents lisibles au tableur) sans BOM ni CRLF, détails d'informaticien que la règle de la fiche
+  garde ; la réponse de la commande de vérification est dite (`OK`, ou un échec). Compilation refaite sur une copie.
