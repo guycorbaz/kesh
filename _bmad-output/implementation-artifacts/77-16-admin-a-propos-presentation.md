@@ -64,11 +64,11 @@ qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu
   | Section | (a) Ce que c'est | (b) Comment faire | (c) Règles et limites |
   |---|---|---|---|
   | **A1-1** Pour qui est ce manuel | qui lit ; le manuel utilisateur est un autre document | l'ordre de lecture : Prérequis, Installation, Configuration, Premier démarrage, Sauvegarde | R001 |
-  | **A1-2** Ce qu'il faut savoir avant de commencer | un terminal, Docker, un proxy HTTPS en production | rien à faire : les chapitres suivants donnent chaque commande | R008 ; renvois R007, R010 (proxy en production, `sec:servir-https`) |
+  | **A1-2** Ce qu'il faut savoir avant de commencer | un terminal, Docker, un proxy HTTPS en production | rien à faire : les chapitres suivants donnent chaque commande | R008, R061 ; renvois R007, R010 (proxy en production, `sec:servir-https`) |
   | **A1-3** Lire ce manuel | les conventions ; la note des chapitres réécrits | rien à faire | R012, R013, R015, R019 |
-  | **A1-4** La version décrite par ce manuel | version, adresse des versions publiées, PDF | lire le numéro de version de l'installation, la comparer | R016, R017, R020, R021 ; renvoi R022 (F4) |
+  | **A1-4** La version décrite par ce manuel | version, adresse des versions publiées, PDF | lire le numéro de version au bas de l'écran de Kesh, le comparer | R016, R017, R020, R021 ; renvoi R022 (F4, chiffres du numéro compris) |
   | **A2-1** Ce qu'est Kesh | comptabilité en partie double pour PME, indépendants, associations ; application web | lire le manuel utilisateur, chapitre *Bienvenue dans Kesh* | R023, R057 ; renvoi R055 |
-  | **A2-2** Pour qui est Kesh | les trois types d'organisation ; un cabinet installe Kesh une fois par client | rien à faire | R035, R036, R038, R039, R054, R060 ; renvoi R056 |
+  | **A2-2** Pour qui est Kesh | les trois types d'organisation ; un cabinet installe Kesh une fois par client | rien à faire | R035, R036, R038, R039, R054, R060, R062 ; renvoi R056 |
   | **A2-3** Ce qui tourne sur votre machine | deux conteneurs (Kesh, MariaDB), ou Kesh seul sur un NAS Synology | rien à faire : l'installation les crée | R044, R058, R059 ; renvoi R042 |
   | **A2-4** La licence | EUPL 1.2 | le lien vers le texte de la licence (le lien actuel) | R049, R051, R053 |
 
@@ -111,7 +111,7 @@ qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu
 
 ## Critères d'acceptation
 
-- **AC1 — Les trois parties.** Chaque section de F1 porte ses trois parties ; `structure` ne rend aucune erreur et compte 24
+- **AC1 — Les trois parties.** Chaque section de F1 porte ses trois parties ; `structure` ne rend aucune erreur et compte 26
   marqueurs `% R###` distincts, ceux des lignes *possédées* de l'inventaire. Aucun `\subsubsection` ni `\paragraph`.
 - **AC2 — Aucune promesse sans preuve.** Chaque règle écrite figure à `77-16-inventaire-regles.md` avec fichier et ligne ; le total des
   marqueurs égale celui des lignes *possédées* (renvois et retirées n'en portent pas).
@@ -224,7 +224,7 @@ Sonnet 5.5 (développement, 2026-12-09), sur la fiche validée (P1 Opus 0/0/6/4,
 
 ### Completion Notes List
 
-- Les deux chapitres sont réécrits selon F1 : huit sections de trois parties, 24 marqueurs `% R###` distincts (10 en A1, 14 en A2),
+- Les deux chapitres sont réécrits selon F1 : huit sections de trois parties, 26 marqueurs `% R###` distincts (11 en A1, 15 en A2) après la revue P1,
   `structure` : 0 erreur. Étiquettes `sec:a-propos-manuel` et `sec:presentation-kesh` posées ; la note « chapitres réécrits » (en A1-3)
   liste les quatre chapitres. Entrée de glossaire *Installation* après *IDE*, sans terme à éviter.
 - **Mesures** (`python3 -I scripts/langage-clair.py mesure|glossaire|structure <fichier> --lignes 1-9999`) :
@@ -249,13 +249,14 @@ Sonnet 5.5 (développement, 2026-12-09), sur la fiche validée (P1 Opus 0/0/6/4,
 - **Écarts à la fiche** : (1) A2-2 (b) renvoie au parcours de production de l'*Onboarding* (le texte de la fiche disait « choisir le
   type » sans lieu) ; (2) A1-1 place R001 en partie (c), la partie (a) ne disant que l'objet du manuel ; (3) R020 reste prouvée pour
   les deux dernières versions (`gh release view`, lecture seule), l'étape 0 n'ayant pas rouvert les versions antérieures.
-- Aucun autre fichier modifié que ceux de la fiche (`git diff --stat`).
+- Aucun autre fichier modifié que ceux de la fiche et la ligne 14 de `mise-a-jour-de-kesh.tex` (revue P1, L4).
 
 ### File List
 
 - `docs/manual/fr/chapitres/administration/a-propos-de-ce-manuel.tex`
 - `docs/manual/fr/chapitres/administration/presentation-de-kesh.tex`
 - `docs/manual/fr/chapitres/utilisateur/annexes.tex` (une entrée de glossaire)
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex` (un membre de phrase retiré, ligne 14)
 - `_bmad-output/implementation-artifacts/77-16-*.md`, `sprint-status.yaml`
 
 ## Change Log
@@ -272,3 +273,13 @@ Sonnet 5.5 (développement, 2026-12-09), sur la fiche validée (P1 Opus 0/0/6/4,
   lancer (`77-16-validate-prompt-p2.md`, Sonnet).
 - 2026-12-09 : validation P2 ciblée (Sonnet, `bed2a77d1`) 0/0/0/2, validation terminée. LOW corrigés : R008 (« 26 blocs `\begin{lstlisting}` » au lieu de « 52 `lstlisting` », recompté) et F5 (R052 sortie de l'intitulé, citée à part). Tendance : P1 0/0/6/4, P2 0/0/0/2 ; modèles Opus puis Sonnet ; aucun reclassement. Statut `ready-for-dev`.
 - 2026-12-09 : développement terminé (Sonnet 5.5), statut `review` ; revue de code à lancer (`77-16-review-prompt-p1.md`, Opus).
+- 2026-12-09 : revue de code P1 (Opus, `ba6f9169c`) 0/0/2/5, remédiée en un lot. MEDIUM : M1 (A1-4 : le numéro de version se lit « au bas de
+  l'écran de Kesh », pied de page `(app)/+layout.svelte:490-496` ; `sec:lire-numero-version` passe en règle : ce que disent les chiffres), M2
+  (A1-2 : « Ce manuel donne les commandes pour installer Kesh avec Docker. Il ne décrit pas l'installation de Docker. », R061). LOW : L1
+  (R038 : « Chaque société demande sa propre installation. », G18 inchangée), L2 (R059 : base de la NAS à vérifier), L3 (A2-2 : assistant de la
+  première connexion, R062 : le type ne se modifie plus, `routes/companies.rs:170, 308, 390`), L4 (`mise-a-jour-de-kesh.tex:14` : membre de
+  phrase « ils ne sont pas joints à la release GitHub » retiré, seule ligne touchée, l'Epic 96 y écrivant aussi), L5 (A1-4 : « S'il est plus
+  récent, téléchargez le manuel de votre version. »). Inventaire recompté : 62 lignes, 26 possédées, 6 renvois, 30 retirées ; mesures après :
+  0 phrase au-dessus du seuil, 0 erreur de structure, 0 terme à éviter ; compilation hors dépôt sans référence indéfinie, pages relues en
+  image. Gate `textes_coherents` : l'attente en file sur l'ancienne tête est arrêtée et remise sur la nouvelle (journal
+  `kesh-gate-logs/s77-16/gate-textes2.log`). Une passe P2 ciblée reste à lancer (`77-16-review-prompt-p2-ciblee.md`, Sonnet).

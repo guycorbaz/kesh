@@ -29,12 +29,13 @@ Ce choix détermine le plan comptable.
 
 \keshmiseenoeuvre
 
-Faites ce choix dans le parcours de production, décrit au manuel utilisateur, chapitre \emph{Onboarding}.
+Faites ce choix dans l'assistant de la première connexion, parcours de production (manuel utilisateur, chapitre \emph{Onboarding}).
 
 \keshregles
 
 \begin{itemize}
-    \item Un dossier = une instance : l'interface ne crée pas de seconde société. % R038
+    \item Un dossier = une instance : l'interface ne crée pas de seconde société. Chaque société demande sa propre installation. % R038
+    \item Le type d'organisation ne se modifie plus ensuite. % R062
     \item Tels quels, les fichiers fournis ne servent qu'une installation par machine. Pour une seconde, il faut les adapter~; ce manuel ne décrit pas comment. % R054
     \item Kesh tient une comptabilité en partie double. Il ne propose pas de comptabilité simplifiée. % R035
     \item Kesh ne produit pas de comptes selon IFRS ni Swiss GAAP RPC. % R039
@@ -58,7 +59,7 @@ Rien à faire~: l'installation crée ces conteneurs (\S\ref{sec:installation}).
 
 \begin{itemize}
     \item Kesh emploie MariaDB. MySQL n'est pas pris en charge. % R044
-    \item Kesh ne contrôle pas la version de MariaDB~: vérifiez-la avant d'installer. % R059
+    \item Kesh ne contrôle pas la version de MariaDB. Si la base est la vôtre (NAS Synology), vérifiez sa version avant d'installer. % R059
     \item La version exigée de MariaDB est au chapitre \emph{Prérequis système} (\S\ref{sec:prerequis-systeme}).
 \end{itemize}
 
