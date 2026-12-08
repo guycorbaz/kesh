@@ -218,7 +218,7 @@ Recherche du 2026-12-08, `gh issue list --state all` (1444 issues, une lecture),
 - **Q4. Les messages d'erreur** : doivent-ils rester à l'écran jusqu'à ce qu'on les ferme ? *Recommandation : oui pour les erreurs ; les confirmations de réussite continuent de s'effacer seules après quelques secondes.*
 - **Q5 (tranchée le 2026-12-08 : oui aux deux). Les issues** : ouvrir les neuf neuves ci-dessus, et fixer à trois le plafond de la story de solde ? *Recommandation : oui aux deux ; les neuf se ferment avec l'epic.*
 
-Q1, Q2 et Q5 sont tranchées : la 98-1 est en développement.
+Q1, Q2 et Q5 sont tranchées : la 98-1 est terminée, la 98-2 est en revue.
 
 ## Choix de l'orchestration (soumis à Guy, non décidés par lui)
 
@@ -237,3 +237,4 @@ Le code de la TVA du contributeur (absent de la station ; liste de fichiers reç
 - 2026-12-08 — Décisions de Guy de 15 h 35 inscrites (Q1, Q2, Q5, release v0.26.0) ; N1 ouverte : #1970 ; 98-1 en développement.
 - 2026-12-08 — Fiche 98-2 rédigée (`drafted`) et son prompt de validation P1. Corrigés ici : 43 fichiers au lieu de 42 pour les bordures sans couleur ; plus aucun fichier de l'accueil touché ; garde des pastilles déjà livrée par la 98-1. Coupe en deux non recommandée, ligne de coupe écrite dans la fiche.
 - 2026-12-08 — Fiche 98-2 corrigée d'après sa validation P1 (0/0/1/4) : les boutons et liens bleus ou rouges gardent leur contour, par une règle d'`app.css` (décision de l'orchestrateur). Recoupements complétés ici (Epics 80, 95 et 96).
+- 2026-12-08 — 98-1 terminée et fusionnée dans l'epic ; fusion relue (Haiku) : un MEDIUM écarté (la v0.26.0 est la release du 18 décembre, sans contradiction), une phrase périmée corrigée.
