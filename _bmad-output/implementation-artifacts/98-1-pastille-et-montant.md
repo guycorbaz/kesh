@@ -1,8 +1,8 @@
 # Story 98.1 — Une pastille d'état et un montant de même forme, sur les listes de factures
 
-Status: ready-for-dev
+Status: in-progress
 
-Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée du 18 décembre 2026 (numéro provisoire). Issue : neuve **N1** du fichier d'epic, non ouverte (Q5). Aucune migration, aucun changement d'API, aucun libellé neuf.
+Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issue : **#1970** (N1 du fichier d'epic). Aucune migration, aucun changement d'API, aucun libellé neuf.
 
 ## Story
 
@@ -32,6 +32,13 @@ Lignes de `94e3c5b51`, chemins relatifs à `frontend/src`.
 - **D1, règle 3** : un état = une pastille de forme unique, couleur fixée par une table : brouillon gris, validée bleu, payée vert, annulée rouge atténué.
 - **D1, règle 5** : montants à droite, chiffres de même largeur, séparateur ’.
 - **I2** : l'aspect graphique doit être agréable.
+
+### De Guy (2026-12-08, 15 h 35)
+
+- **Q1 : oui.** Les écrans pilotes sont Factures, Factures fournisseurs et Comptes analytiques.
+- **Q2 : oui.** Les couleurs et les filets changent partout dès maintenant, dans une allure sobre ; les captures lui sont montrées avant de continuer.
+- **Q5 : oui.** Les neuf issues s'ouvrent ; la story de solde en prend trois au plus.
+- L'epic part en **v0.26.0** avec ce qui sera prêt.
 
 ### Choix de l'orchestration (à juger comme tels)
 
@@ -65,7 +72,7 @@ Lignes de `94e3c5b51`, chemins relatifs à `frontend/src`.
 
 ## Tâches
 
-- [ ] **T0 — Étape 0** : § *Vérification préalable* ; relire les lignes citées ; `grep -rnE "supplier-invoice-status-badge|invoice-row-total|supplier-invoice-row-total" frontend/src frontend/tests` et noter chaque test qui lit une classe, une couleur ou un texte.
+- [x] **T0 — Étape 0** : § *Vérification préalable* ; relire les lignes citées ; `grep -rnE "supplier-invoice-status-badge|invoice-row-total|supplier-invoice-row-total" frontend/src frontend/tests` et noter chaque test qui lit une classe, une couleur ou un texte.
 - [ ] **T1 — Captures « avant »** (T6), prises sur la base de la branche avant tout changement.
 - [ ] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison (AC1 à AC6, AC8) :
   - `components/ui/status-badge/status-badge.test.ts` : un cas par ton (classes de fond et de texte exactes) ; forme commune ; texte rendu ; `data-*` transmis ; contraste des cinq paires lu dans `app.css` par `jetonDans` et `contrastRatio` ; chaque jeton déclaré. Sonde : une paire connue sous 4,5 (`#16a34a` sur blanc) est bien refusée par le calcul.
@@ -116,7 +123,7 @@ Modules de production : trois (`components/ui` avec le thème, `invoices`, `supp
 
 ## Questions au Project Lead
 
-Aucune propre à la story. Elle dépend de **Q1** (les écrans d'essai), de **Q2** (l'allure, jugée sur ses captures) et de **Q5** (l'ouverture de l'issue) du fichier d'epic.
+Aucune. Q1, Q2 et Q5 du fichier d'epic sont tranchées (§ *Décisions*) ; l'allure reste à juger par Guy sur les captures.
 
 ## Dev Agent Record
 
@@ -126,3 +133,4 @@ Aucune propre à la story. Elle dépend de **Q1** (les écrans d'essai), de **Q2
 
 - 2026-12-08 — Fiche créée (`drafted`) au kickoff de l'Epic 98, Opus 5.5. Aucun code, aucun test lancé ; contrastes calculés par la formule WCAG, non mesurés à l'écran.
 - 2026-12-08 — **Validation P1** (Sonnet 5.5, passe complète, contexte frais) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW, boucle terminée. LOW de texte corrigés en un lot par l'orchestrateur, vérifiés par `grep` : angle mort de la facture suspendue puis annulée (prémisse relue au code : `set_dunning_pause` ne teste pas l'état, l'annulation par avoir ne touche pas `dunning_paused_at`) ; garde AC8 bornée ; deux phrases du manuel ; tests existants nommés ; états de paiement renvoyés à la 98-2. Statut `ready-for-dev` ; **le développement attend l'accord du Project Lead sur les écrans pilotes (Q1 du fichier d'epic)**.
+- 2026-12-08 — **Étape 0 du développement** (Opus 5.5) : `origin/main` (`5876f60d3`) fusionné, documentation seulement, aucun fichier de `frontend/` changé depuis `94e3c5b51` : les lignes citées tiennent. Aucun composant commun de pastille ni de montant dans `components/ui` ; issue #1970 trouvée par son titre. Aucune branche active ne modifie les deux pages, `app.css` ni `/design-system` (les branches des Epics 65, 71, 89 et 90 qui les nomment sont déjà dans `main` par squash) ; `facturation.tex` et `factures-fournisseurs-et-paiements.tex` sont aussi modifiés par les Epics 80, 94, 95 et 96. Décisions de Guy du 2026-12-08 inscrites. Statut `in-progress`.

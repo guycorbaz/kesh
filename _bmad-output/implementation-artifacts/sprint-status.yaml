@@ -1607,13 +1607,13 @@ development_status:
   95-4-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
   epic-95-retrospective: optional
   # Epic 98 — socle de l'interface (audit du 2026-12-05, chantier C1, règles D1 à D3) ; release visée du 2026-12-18 ; aucune migration ; fichier : planning-artifacts/epic-98-socle-interface.md
-  epic-98: backlog  # kickoff rédigé le 2026-12-08 ; pilotes proposés : Factures, Factures fournisseurs (listes), Comptes analytiques ; Q1 à Q5 à trancher par le Project Lead
-  98-1-pastille-et-montant: ready-for-dev  # 2026-12-08 validation terminée (P1 Sonnet 0/0/0/5) ; développement après l'accord du Project Lead sur les écrans pilotes ; issue neuve N1 proposée ; fiche et prompt de validation P1 écrits
+  epic-98: in-progress  # kickoff rédigé le 2026-12-08 ; pilotes : Factures, Factures fournisseurs (listes), Comptes analytiques ; Q1, Q2 et Q5 tranchées par le Project Lead le 2026-12-08 ; v0.26.0 avec ce qui sera prêt
+  98-1-pastille-et-montant: in-progress  # #1970 ; 2026-12-08 validation terminée (P1 Sonnet 0/0/0/5) ; développement commencé
   98-2-couleurs-filets-et-contrastes: backlog  # #645, #996, #990 ; #1866 (doublon de #645) ; N2 et N3 proposées ; change l'allure de tous les écrans
   98-3-gabarit-de-page: backlog  # N4 proposée ; le déploiement de la pagination reste à #1525
   98-4-tableau-commun: backlog  # N5, N6 et N7 proposées
   98-5-formulaire-qui-dit-ou-corriger: backlog  # N8 proposée ; Q3
   98-6-champ-de-date-suisse: backlog  # N9 proposée ; le déploiement reste à #1897 ; première à sortir si l'échéance ne tient pas
   98-7-erreurs-qui-restent: backlog  # #1893 ; Q4 ; après l'entrée de l'Epic 94
-  98-8-solde-dette-epic: backlog  # plafond à fixer par le Project Lead (trois proposé)
+  98-8-solde-dette-epic: backlog  # trois issues au plus (Project Lead, 2026-12-08)
   epic-98-retrospective: optional
