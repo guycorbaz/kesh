@@ -593,7 +593,7 @@ SAUVEGARDE_BASE=<nom> bash /volume1/docker/kesh/kesh-dump.sh
 docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' <conteneur>
 \end{lstlisting}
 
-Un réseau \textbf{déclaré dans le compose} (et non \texttt{external}) porte le préfixe du projet : \texttt{<projet>\_kesh-internal} pour la recette Traefik de ce manuel (\S\ref{sec:traefik}). Exemple d'un Kesh derrière un reverse proxy, sur le réseau \keshcommand{proxy}, dont le service s'appelle \keshcommand{kesh} --- pour la tâche planifiée, puis pour le rechargement :
+Un réseau \textbf{déclaré dans le compose} (et non \texttt{external}) porte le préfixe du projet : \texttt{<projet>\_kesh-network} pour \keshpath{docker-compose.yml}. Exemple d'un Kesh derrière un reverse proxy, sur le réseau \keshcommand{proxy}, dont le service s'appelle \keshcommand{kesh} --- pour la tâche planifiée, puis pour le rechargement :
 
 \begin{lstlisting}[language=bash]
 SAUVEGARDE_RESEAU=proxy bash /volume1/docker/kesh/kesh-dump.sh
