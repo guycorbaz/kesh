@@ -1,6 +1,6 @@
 # Story 77-17 : Manuel d'administration, prérequis système et installation (#1507)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-05 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-17`, branche
 `story/77-17-admin-installation` partie de `origin/main` à `a3edf190c` (qui contient la 77-0). Epic 77, grand epic par
@@ -505,22 +505,22 @@ Plus :
 
 ## Tâches
 
-- [ ] **Étape 0** : relire la fiche contre le code à la base de la branche ; relever la preuve de chaque chiffre de F5 ;
+- [x] **Étape 0** : relire la fiche contre le code à la base de la branche ; relever la preuve de chaque chiffre de F5 ;
   contrôler les deux affirmations de F9 notées « à reconfirmer » (en-têtes de sécurité, limiteur par adresse du socket) ;
   rechercher les issues ouvertes du chapitre (lecture seule) ; **épreuves** sur une installation jetable : F3 (version fixée, tag inexistant), F6 (montage `127.0.0.1:8080:80` derrière Nginx puis Caddy), le tunnel SSH et `/setup` sous `http://localhost` (F8), `KESH_PORT` et contrôle de santé (F6 bis) ; **repli : une épreuve non jouée ou ratée, la phrase qu'elle fonde ne s'écrit pas** ; mesurer
   avant ; créer `77-17-inventaire-regles.md` (tableau du relevé ci-dessous, complété).
-- [ ] T1 — Réécrire `prerequis-systeme.tex` (S1 à S6), une section à la fois ; `\keshdebuttroisparties` en tête,
+- [x] T1 — Réécrire `prerequis-systeme.tex` (S1 à S6), une section à la fois ; `\keshdebuttroisparties` en tête,
   `\keshfintroisparties` en queue ; mesurer ; commit.
-- [ ] T2 — Réécrire `installation.tex`, S7 à S12 (Docker, secrets, version, pièges) ; commit.
-- [ ] T3 — S13 à S16 (exemples de proxy Nginx et Caddy, Synology) ; commit.
-- [ ] T4 — Poser `\label{sec:lan-http-only}` dans `premier-demarrage.tex` et corriger ses lignes 23 et 39 (F8, L5) ; aligner les deux pages du site, lignes 85 et 100 (F17, L1) ; corriger la ligne « Port 80 : localhost
+- [x] T2 — Réécrire `installation.tex`, S7 à S12 (Docker, secrets, version, pièges) ; commit.
+- [x] T3 — S13 à S16 (exemples de proxy Nginx et Caddy, Synology) ; commit.
+- [x] T4 — Poser `\label{sec:lan-http-only}` dans `premier-demarrage.tex` et corriger ses lignes 23 et 39 (F8, L5) ; aligner les deux pages du site, lignes 85 et 100 (F17, L1) ; corriger la ligne « Port 80 : localhost
   uniquement » de `administration/annexes.tex:36` ; la ligne des deux chapitres dans la note de la 77-16, ou la note elle-même si la 77-16 n'est pas fusionnée (F11) ; les trois lignes qui citent Traefik : `a-propos-de-ce-manuel.tex:25`, `le-serveur-mcp.tex:125` (le renvoi seul), `sauvegarde-et-restauration.tex:596` (F10) ; l'annexe (F12, seulement si l'étape 0 a trouvé
   une mention de version ≥ 0.17.7) ; le renvoi du site au titre de S15 (F17) ; commit.
-- [ ] T5 — **Manuel** : relever dans les autres chapitres (`grep -rn` sur la valeur) toute règle redite que S4, S11, S12
+- [x] T5 — **Manuel** : relever dans les autres chapitres (`grep -rn` sur la valeur) toute règle redite que S4, S11, S12
   possèdent désormais (`premier-demarrage.tex:138`, `securite.tex`), et les noter pour la 77-19 et la 77-22
   (**aucune modification de leur texte** hors la ligne `\label` et les lignes 23 et 39 de `premier-demarrage.tex`, la ligne d'`annexes.tex` et les trois lignes de Traefik de T4) ; noter aussi, pour la 77-19, `premier-demarrage.tex:415, 425, 427` (Traefik), pour la 77-22 la prose de `le-serveur-mcp.tex:125`, pour la 77-23 `monitoring-et-logs.tex:70`, pour la 77-33 `77-33-readme.md:95` (F10) ; y ajouter les renvois
   d'étiquettes à corriger (L12) et les notes pour les fiches des 77-18, 77-19, 77-20 et 77-21 (M1, M2, F16) ; commit.
-- [ ] T6 — Gardes ciblées, compilation, mesure après ; recette de relecture du PDF aplati (AC13). Poussée de la branche
+- [x] T6 — Gardes ciblées, compilation, mesure après ; recette de relecture du PDF aplati (AC13). Poussée de la branche
   à chaque étape franchie.
 
 ## Gates
@@ -708,15 +708,115 @@ ses défauts (une passe N+1 de sévérité égale), signaler le signal au Projec
 
 ### Agent Model Used
 
-*(à remplir au développement)*
+Opus 5.5, 2026-12-08, branche `story/77-17-admin-installation`.
 
 ### Completion Notes List
 
-*(à remplir : mesures avant et après, épreuve de F3, preuves de l'étape 0, grep AC3 et AC9, entrées de l'annexe avec leur ligne de CHANGELOG)*
+**Épreuves de l'étape 0.** Projets Compose jetables, ports liés à `127.0.0.1`, mots de passe inventés ; projets, volumes et
+réseaux retirés ensuite. Docker Compose 2.40.3, `gcorbaz/kesh:0.25.1`, `mariadb:10.11`, `nginx:stable`, `caddy:2` (les
+images tirées restent sur la machine d'essai).
+
+1. *Version fixée (F3)* : `/health` rend `0.25.1` ; la base se prépare seule. *1 bis, tag inexistant* : `pull` échoue, `up -d`
+   tente une construction et échoue (`failed to read dockerfile`).
+2. *Port lié à `127.0.0.1`* : injoignable par l'adresse du réseau local. Base arrêtée : 503, `degraded`, `"db":false`. En-têtes :
+   `Content-Security-Policy` posée par Kesh, aucun autre en-tête de sécurité.
+3. *Mots de passe MariaDB absents ou vides* : Compose refuse, une variable à la fois.
+4. *`MARIADB_PASSWORD` changé après la création* : erreur 1045 ; `restart` ne relit pas `.env`, `up -d` si.
+5. *Cookie `Secure` en `http://adresse`* (Chrome) : `/setup` crée le compte, la session échoue (« Votre session a expiré. Veuillez
+   vous reconnecter. »), second essai 410. `http://localhost` et `http://127.0.0.1` : connexion réussie. `KESH_COOKIE_SECURE=false` :
+   connexion réussie par l'adresse ; `no` : démarrage refusé.
+6. *Compte dans `.env`* : `KESH_ADMIN_PASSWORD` seul crée `admin` avant l'ouverture du port, `/setup` rend 410 ; mot de passe
+   changé dans `.env` : remis au démarrage, sessions révoquées ; trop court ou gabarit : démarrage refusé.
+7. *Nginx et Caddy devant le port lié (F6)* : `/health` en HTTPS (certificat auto-signé), redirection du port 80. Nginx : 110 Mo
+   refusés par 413 au bloc général, admis par `/api/v1/admin/`. Limiteur : cinq échecs aux `X-Forwarded-For` différents bloquent
+   tout le monde.
+8. *Conflit de port* : écouter `0.0.0.0:P` échoue si `127.0.0.1:P` est pris.
+9. *`KESH_PORT=3000` sous Docker (F6 bis)* : Kesh répond, le conteneur devient `unhealthy`.
+10. *`docker-compose.prod.yml`* : sans réseau `frontend`, refus ; base créée d'abord et nom du conteneur : démarre et crée
+    l'administrateur ; `localhost` dans `DATABASE_URL` : ne démarre pas. (Un premier essai était faussé par une `DATABASE_URL` du
+    terminal, qui prime sur `.env` ; rejoué sans elle.)
+
+**Non éprouvé, donc écrit avec réserve ou non écrit** : tunnel SSH (pas de serveur SSH sur la machine d'essai : la phrase ne
+s'écrit pas, S11 demande un navigateur sur l'hôte) ; DSM, ses écrans, son port 80 et son proxy (« selon votre version de
+DSM », « peut ») ; Firefox et Safari sur `http://localhost` (« selon le navigateur ») ; certificat Let's Encrypt réel ; limites
+de taille et de durée de Caddy (« Vérifiez ») ; `HTTPS_PROXY` et `--build` (lus au code et au compose).
+
+**Écarts à la fiche.**
+- S15 ne décrit plus les écrans de Container Manager (création du projet) : tout se fait par SSH, la seule voie éprouvée (F14
+  les aurait décrits par leurs libellés). Trois exceptions de la garde G25 n'excusaient plus rien et une quatrième passe de deux
+  lignes à une : `textes_coherents.rs` les retire. La fiche disait « aucun code » ; seul ce fichier de test change.
+- R43 est retirée : les `proxy_set_header` de l'exemple passent au niveau `server`, les deux blocs en héritent.
+- Relevé : R063 à R100 s'ajoutent aux R001 à R062 (règles que le relevé de la fiche ne séparait pas, ou constatées à l'étape 0).
+- `le-serveur-mcp.tex:125` : outre le renvoi à `sec:traefik`, le mot « Traefik » de la même parenthèse et le renvoi à DSM
+  (`sec:synology-proxy`) changent.
+- Site : « Créer l'administrateur, sans attendre » devient « Se connecter », la voie `KESH_ADMIN_PASSWORD` passant à l'étape 2.
+
+**Erreurs trouvées dans l'ancien texte.** Port 80 dit « localhost uniquement » ; consigne de port nommant
+`docker-compose.{prod,dev}.yml` au lieu de `docker-compose.yml` ; exemples Nginx et Caddy vers `http://localhost`, sur le port
+que le proxy occupe lui-même ; `KESH_PORT` proposé sous Docker alors qu'il rend le conteneur `unhealthy` ; réponse de
+`/health` sans `smtpConfigured` ; en-têtes `X-*` présentés comme utiles à Kesh ; macOS « officiellement supporté » ; ressources,
+durées, versions de Docker et modèles de NAS chiffrés sans preuve ; port de DSM contradictoire.
+
+**Issues.** #1910, #1939 et #1940 sont couvertes (les deux dernières n'étaient pas à la fiche) ; #1908 l'est pour moitié (le
+geste de changer le numéro revient à la 77-21) ; #1907 est laissée. Aucune n'a été fermée ni commentée.
+
+**Mesures** (`python3 -I scripts/langage-clair.py mesure|glossaire|structure <fichier> --lignes 1-9999` ; mots : `wc -w`).
+
+| | Avant | Après |
+|---|---|---|
+| *Prérequis système* : phrases au-dessus du seuil ; erreurs de structure ; termes à éviter | 12 ; 8 ; 0 | 0 ; 0 ; 0 |
+| *Installation* : phrases au-dessus du seuil ; erreurs de structure ; termes à éviter | 24 ; 27 ; 0 | 0 ; 0 ; 0 |
+| Plus longue phrase, après (*Prérequis* ; *Installation*) | — | 21 ; 25 mots |
+| Marqueurs (*Prérequis* ; *Installation*) | 0 ; 0 | 33 ; 57 |
+| Mots du fichier (*Prérequis* ; *Installation*) | 1167 ; 3172 | 1394 ; 3037 |
+
+Inventaire : 100 lignes, 90 possédées (90 marqueurs), 6 renvois, 4 retirées (R007, R043, R044, R057).
+
+**Contrôles des AC.** AC3 : `grep -n "support"` vide sur les deux fichiers. AC4 : le seul `docker compose up -d` en ligne de
+commande est en S11, et `sudo docker compose up -d` en S15. AC9 : hors adresses IP, seules les deux URL au tag `v0.25.1` ; aucune
+mention ≥ 0.17.7 au CHANGELOG, donc aucune entrée d'annexe. AC12 : la 77-16 n'étant pas fusionnée, la note est posée dans
+`a-propos-de-ce-manuel.tex`. AC13 : `setup/admin` zéro fois ; `KESH_COOKIE_SECURE` et 2048 en prose en S12 seulement.
+
+**Gardes (AC10)**, `cargo nextest run -p kesh-api --test textes_coherents --test configuration_transmise --no-fail-fast`, sur
+`22dacecf4` : 79 tests, 79 verts. Deux essais avant celui-là ont échoué : le premier, 78 sur 79 (G25, exceptions périmées) ; le
+second n'a pas compilé (longueur de la liste de G25 non ajustée : les commits `194f5bc5d` et `c93cbb0e0` portent ce défaut,
+corrigé par `22dacecf4`). **Sonde** : `docker compose logs mariadb` en S16, 79 verts ; en S15, rouge ; retirée, arbre propre.
+`cargo fmt --all -- --check` vert.
+
+**Compilation (AC8, AC11)**, `make admin user` sur une copie de `docs/manual` : les deux PDF générés, zéro référence indéfinie,
+zéro débordement (`Overfull`) dans les deux chapitres. Pages 7 à 25 regardées en image ; un premier tirage montrait des
+débordements et deux intertitres collés, corrigés. Texte aplati : « localhost uniquement » et « officiellement supporté » à
+zéro. Le retrait de « ou macOS » dans `a-propos-de-ce-manuel.tex` est postérieur à cette compilation. Aucun PDF commité.
+
+**Non lancés** : clippy, gate complet, E2E (AC14 ; le gate complet revient à l'orchestrateur).
+
+**Notes pour les autres stories (T5), textes non touchés.**
+- **77-18** (*Configuration*) : `configuration.tex:152` et `:281` renvoient à `sec:reverse-proxy` pour « le proxy en général » :
+  viser `sec:servir-https`. `sec:env-vars` doit garder les règles R023, R029, R030, R033 et R051, que l'installation lui laisse ;
+  `configuration.tex:81` redit le cookie.
+- **77-19** (*Premier démarrage*) : `premier-demarrage.tex:6-19` conseille encore de démarrer sans `KESH_ADMIN_*`, sans dire de lier
+  le port : à aligner sur S11. `:138` redit le limiteur partagé derrière un proxy (S12) ; `:413-444` redit le cookie ; `:415`, `:425` et `:427` nomment Traefik.
+- **77-20** (*Sauvegarde*) : `sauvegarde-et-restauration.tex:797`, `:912`, `:937` et `:970` visent `sec:reverse-proxy` : viser
+  `sec:servir-https` quand le propos n'est pas Nginx. R055 (`SAUVEGARDE_RESEAU`) y vit. `:270` pose
+  `KESH_COOKIE_SECURE=false` sur la copie d'essai : à garder.
+- **77-21** (*Mise à jour*) : écrire le geste de **changer** le numéro fixé (#1908) ; un nouveau téléchargement de
+  `docker-compose.yml` écrase la version et la ligne `ports:` ; piste : `docker-compose.override.yml`, non éprouvée.
+  `mise-a-jour-de-kesh.tex:514` vise `sec:reverse-proxy`.
+- **77-22** (*Serveur MCP*, *Sécurité*) : prose de `le-serveur-mcp.tex:125` et `:279` ; `securite.tex` redit les ports.
+- **77-23** (*Monitoring*) : `monitoring-et-logs.tex:70` nomme Traefik.
+- **77-33** (*README*) : `README.md:116` fait créer l'administrateur à l'écran sans protéger le premier accès ; `77-33-readme.md:95`
+  cite Traefik.
+- Hors manuel : l'écran des réglages MCP nomme Traefik, et la garde G23 l'exige ; décision de produit, non prise ici.
 
 ### File List
 
-*(à remplir)*
+- `docs/manual/fr/chapitres/administration/prerequis-systeme.tex`, `installation.tex` (réécrits)
+- `docs/manual/fr/chapitres/administration/premier-demarrage.tex`, `annexes.tex`, `a-propos-de-ce-manuel.tex`,
+  `le-serveur-mcp.tex`, `sauvegarde-et-restauration.tex` (lignes voisines)
+- `website/installer.html`, `website/en/install.html`
+- `crates/kesh-api/tests/textes_coherents.rs` (exceptions de G25)
+- `_bmad-output/implementation-artifacts/` : cette fiche, `77-17-inventaire-regles.md`, `77-17-review-prompt-p1.md`,
+  `sprint-status.yaml`
 
 ## Change Log
 
@@ -776,3 +876,6 @@ ses défauts (une passe N+1 de sévérité égale), signaler le signal au Projec
   « setup/admin » attendu à zéro dans les deux chapitres), L5 (`premier-demarrage.tex:23` et `:39` se corrigent ici, ces deux seuls
   passages). Tendance des validations : P1 (Opus) 0/2/8/13, P2 (Sonnet) 0/0/4/9, P3 (Opus) 0/0/4/9, P4 (Sonnet) 0/0/0/5.
   Développement commencé (Opus 5.5).
+- 2026-12-08 : développement (Opus 5.5), étape 0 et T1 à T6. Les deux chapitres sont réécrits en seize sections ; inventaire de 100
+  lignes ; garde G25 adaptée ; #1939 et #1940, trouvées à l'étape 0, sont couvertes. Épreuves, écarts et contrôles au Dev Agent
+  Record. Statut `review` ; prompt de la première passe de revue : `77-17-review-prompt-p1.md` (complète, Sonnet).

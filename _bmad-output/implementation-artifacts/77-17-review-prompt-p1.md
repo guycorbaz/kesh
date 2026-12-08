@@ -1,7 +1,7 @@
 # Prompt de la revue de code P1 — story 77-17 (Prérequis système, Installation)
 
 Passe **complète** (non ciblée), **modèle Sonnet**, **contexte frais** : la première passe d'une revue n'est jamais ciblée ni
-confiée à Haiku. Le développement (Opus 5.5) a livré sur la branche `story/77-17-admin-installation`. Aucun code de
+confiée à Haiku. Le développement (Opus 5.5) a livré sur la branche `story/77-17-admin-installation`. Une garde de texte change (G25). Aucun code de
 production, aucune migration, aucun E2E : la story change des `.tex`, deux pages du site et ses propres artefacts.
 
 ## Mission
@@ -42,7 +42,7 @@ AC14, F1 à F17, décisions de Guy, Dev Agent Record) et `77-17-inventaire-regle
    les guillemets, les tirets et les chevrons des commandes tels qu'on les tape ?
 7. **Guide de rédaction.** `python3 -I scripts/langage-clair.py mesure|structure|glossaire <fichier> --lignes 1-9999` ; voix active,
    impératif, concision, règle écrite une seule fois, ni version ni issue dans le corps, marqueurs uniques.
-8. **Périmètre et propagation.** Aucun fichier de code, aucun compose, aucun `.env.example`, aucun PDF au diff. Greppe
+8. **Périmètre et propagation.** Aucun fichier de code hors les exceptions de G25 (`textes_coherents.rs`, retrait justifié ?), aucun compose, aucun `.env.example`, aucun PDF au diff. Greppe
    `sec:traefik`, `traefik`, `localhost:8080`, `officiellement`, `Localhost uniquement` sur le dépôt ; les sites laissés
    sont-ils déclarés (F10, notes T5) ? Les deux pages du site disent-elles la même chose, et la même chose que S11 ?
 9. **Chiffres du Dev Agent Record** et de l'inventaire : recompte-les depuis la source.
