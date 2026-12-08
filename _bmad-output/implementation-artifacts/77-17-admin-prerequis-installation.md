@@ -1,6 +1,6 @@
 # Story 77-17 : Manuel d'administration, prérequis système et installation (#1507)
 
-Status: drafted
+Status: in-progress
 
 *Fiche rédigée le 2026-12-05 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-17`, branche
 `story/77-17-admin-installation` partie de `origin/main` à `a3edf190c` (qui contient la 77-0). Epic 77, grand epic par
@@ -39,8 +39,9 @@ Plus :
 - l'annexe « Ce qui a changé, version par version » (`sec:evolutions-par-version`, dans
   `docs/manual/fr/chapitres/utilisateur/annexes.tex`, qui couvre les deux manuels : `mise-a-jour-de-kesh.tex:24`) ;
 - **une ligne** dans la note « chapitres réécrits », tenue par la 77-16 au chapitre « À propos de ce manuel » (voir F11) ;
-- une seule ligne `\label{sec:lan-http-only}` posée dans `premier-demarrage.tex` (chapitre de la 77-19), sans autre
-  changement de ce fichier (F8) ;
+- trois lignes de `premier-demarrage.tex` (chapitre de la 77-19), sans autre changement de ce fichier (F8) : l'étiquette
+  `\label{sec:lan-http-only}`, et les deux phrases de sécurité des lignes 23 et 39, qui contrediraient le nouveau chapitre
+  (validation P4, L5) ;
 - **trois lignes d'autres chapitres, qui citent Traefik** (F10) : `le-serveur-mcp.tex:125` (le renvoi `\S\ref{sec:traefik}` sort),
   `sauvegarde-et-restauration.tex:596` (la phrase sur le réseau de la « recette Traefik » se corrige) et
   `a-propos-de-ce-manuel.tex:25` (« Nginx, Traefik ou équivalent » devient « Nginx, Caddy ou équivalent ») ; ces trois chapitres
@@ -48,7 +49,8 @@ Plus :
 - **la ligne « Port 80 : localhost uniquement » de `docs/manual/fr/chapitres/administration/annexes.tex:36`**, corrigée
   ici ; ce fichier relève de la **77-25** (A15), mais la 77-17 corrige cette ligne, comme décidé, et le dit à la 77-25 ;
   seule cette ligne de ce fichier change ;
-- **le site** : `website/installer.html` et sa jumelle `website/en/install.html`, quatre passages, déjà corrigés (F17).
+- **le site** : `website/installer.html` et sa jumelle `website/en/install.html` : quatre passages déjà corrigés, deux à
+  aligner au développement, lignes 85 et 100 (F17).
 
 **Hors périmètre, pour ne pas chevaucher** :
 
@@ -274,8 +276,10 @@ Plus :
      abuser** : S11 nomme l'écran `/setup` et jamais la route de l'API, son corps de requête ni une commande qui la joint ;
      les lignes de la fiche qui citent `POST /api/v1/setup/admin` sont des preuves de relecteur, non du texte du manuel.
      Les désaccords de `.env.example` (`:~100-110` qualifie `/setup` de « Recommandé pour installations interactives » ;
-     `:72-75` propose l'option (b) de S5, retirée) et de `premier-demarrage.tex:39` ne se corrigent pas ici : **angle mort
-     assumé**, sans issue (même décision) ; `premier-demarrage.tex:39` est noté pour la 77-19 (T5).
+     `:72-75` propose l'option (b) de S5, retirée) ne se corrigent pas ici : **angle mort assumé**, sans issue (même décision).
+     **`premier-demarrage.tex:23` et `:39` se corrigent ici** (validation P4, L5) : la ligne 23 conseille un « LAN privé via
+     reverse proxy » et nomme la route de l'API, la ligne 39 dit `/setup` « préférable » à `.env`. Ces deux seuls passages
+     changent, sans réécrire le chapitre, qui reste à la 77-19.
   2. **Cookie `Secure` en HTTP** (S12) : `KESH_COOKIE_SECURE` vaut `true` par défaut (`config.rs:1101-1106`,
      `docker-compose.yml:85`). Sur une adresse en `http://` sans HTTPS, le navigateur refuse le cookie et **la connexion
      échoue sans message utile** (`docker-compose.yml:81-84`) ; **`/setup` crée le compte même quand le cookie est refusé** :
@@ -284,7 +288,7 @@ Plus :
      (`true`, `1`, `false`, `0` seuls ; toute autre valeur refuse le démarrage, `config.rs:1105`), avec son risque. Le détail
      (procédure, avertissement au journal, tableau de décision) reste à `premier-demarrage.tex`, section
      « Déploiement LAN HTTP seul » ; la 77-17 y renvoie par `\ref{sec:lan-http-only}`, étiquette posée par la 77-17 sur la
-     ligne de titre de cette sous-section (seul changement de ce fichier). **La 77-19 gardera ce label** et ne redira pas la
+     ligne de titre de cette sous-section. **La 77-19 gardera ce label** et ne redira pas la
      règle du piège (note à reporter dans sa fiche).
   3. **Le proxy HTTPS** (S12) : en production, Kesh se sert derrière un proxy qui termine TLS (le manuel le déclare déjà ;
      F9 dit ce que Kesh en exige).
@@ -331,7 +335,8 @@ Plus :
   non exécuté). **L'étiquette `sec:traefik` est supprimée** ; les extensions tierces (CrowdSec, Coraza, ModSecurity,
   `docker-socket-proxy`) sortent avec lui. R44 et R57 se retirent du relevé avec ce motif (✘). L'épreuve de Traefik à
   l'étape 0 ne se joue plus.
-  - **Renvois à `sec:traefik`** (relus au `.tex` le 2026-12-08, quatre) :
+  - **Ce qui cite l'exemple Traefik** (relu au `.tex` le 2026-12-08) : **trois renvois** à `sec:traefik` (points 1 et 2, et
+    `installation.tex:473` au point 3) et **deux phrases** sans renvoi (`installation.tex:437` et `:413`) :
     1. `le-serveur-mcp.tex:125` cite « Traefik (`\S\ref{sec:traefik}`), Nginx (`sec:reverse-proxy`), le proxy inversé de DSM
        (`sec:synology`) » : le renvoi à Traefik sort, la phrase pointe désormais vers **Nginx (S13)** et **DSM (S15, étiquette
        `sec:synology` ; le proxy de DSM lui-même est en S16, renvoi à corriger par la 77-22, L12)**. Le reste de la ligne nomme encore Traefik dans la prose (« derrière Traefik sur le réseau Docker »,
@@ -360,7 +365,7 @@ Plus :
     - **notés pour la 77-22** : la prose de `le-serveur-mcp.tex:125` (ci-dessus) ;
     - **déclarés, hors de cette story** (code et interface, aucune écriture hors de la fiche, de ses prompts et de
       `sprint-status.yaml` en dehors des lignes de manuel ci-dessus) : `.env.example:144` (commentaire sur le cookie), `config.rs:326`
-      et `routes/auth.rs:79` (commentaires de code), `McpSettingsSection.svelte:123` et `messages.ftl` des quatre locales
+      et `routes/auth.rs:79` (commentaires de code), `McpSettingsSection.svelte:123`, son test `McpSettingsSection.test.ts:97`, et `messages.ftl` des quatre locales
       (`mcp-server-guarantee-proxy` cite « Traefik, Nginx, le proxy inversé du… » dans l'interface, et la garde G23 de
       `textes_coherents.rs:2586-2658` **exige** `Traefik` dans ce texte) : cela ne relève pas du manuel d'administration et change
       du code, de l'i18n et une garde ; **à signaler à Guy** ; aucune issue ne s'ouvre ici ;
@@ -398,6 +403,9 @@ Plus :
   **Déjà corrigé, avec sa jumelle anglaise, à la remédiation de la validation P3** : les trois chiffres sortent (« Docker avec
   le plugin Compose »), le renvoi dit « la section sur l'installation sur un NAS Synology ». Le développement ne le refait pas ;
   il contrôle seulement que ce renvoi dit le titre définitif de S15 (`grep -n "Synology" website/installer.html`).
+  **Reste à aligner au développement, dans les deux pages** (validation P4, L1) : la ligne 85 ne connaît que `/setup` et
+  ignore la première voie de F8 (`KESH_ADMIN_PASSWORD` dans `.env` avant le premier démarrage) ; la ligne 100 fait pointer le
+  proxy sur `localhost:8080`, contre F6 (`http://127.0.0.1:8080`).
 - **F16 — S9 garde le geste, `sec:env-vars` garde les règles (M6).** `configuration.tex` porte déjà : seules les variables
   listées sous `environment:` atteignent Kesh (`:9`) ; une valeur avec `$` se met entre apostrophes (`:13`) ; JWT d'au moins
   32 octets (`:30`) ; mot de passe en hexadécimal (`:43`). Selon le guide (point 15), une règle s'écrit une fois : S9 dit le
@@ -442,8 +450,9 @@ Plus :
   partagé) disent chacun la règle, sa cause et son remède, une seule fois **dans les deux chapitres de la story** (F8) ;
   `\ref{sec:lan-http-only}` résout. **Un seul premier `docker compose up -d`, écrit en S11 (et S15 pour le NAS), après les
   secrets (S9), la version (S10) et la voie de fermeture de `/setup` ; aucun démarrage en S8 ; sur le NAS et derrière un
-  proxy (S13, S14, S16), l'administrateur est créé avant l'ouverture du proxy** (F8 bis) : `grep -c "up -d"` sur
-  `installation.tex` ne trouve de premier démarrage qu'en S11 et S15. Les redites des autres chapitres (`premier-demarrage.tex:23, 413-444`,
+  proxy (S13, S14, S16), l'administrateur est créé avant l'ouverture du proxy** (F8 bis). Contrôle borné aux
+  lignes de commande : `grep -nE '^(sudo )?docker compose up -d' installation.tex` ne rend que S11 et S15 ; les mentions en
+  prose (appliquer un changement sur une installation déjà démarrée) sont admises. Les redites des autres chapitres (`premier-demarrage.tex:413-444`,
   `configuration.tex:81`, `sauvegarde-et-restauration.tex:270`) sont **notées pour leurs stories** (T5), non corrigées ici.
 - **AC5 — Aucune promesse sans preuve.** Chaque règle du chapitre figure au relevé `77-17-inventaire-regles.md` (créé par
   la story, une ligne par marqueur `% R###`, avec fichier et ligne de sa preuve) ; le total des marqueurs du chapitre
@@ -487,8 +496,9 @@ Plus :
 - **AC13 — Le manuel, PDF compris.** Le manuel d'administration lu **aplati** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`)
   ne contredit plus le code sur les trois affirmations fausses du Contexte (dont « Port 80 : localhost uniquement » de
   `administration/annexes.tex:36`, corrigée ici), et, **dans les deux chapitres de la story**, ne répète aucune règle des
-  sections de F8 hors de S11 et S12 (`grep` de la valeur : « COOKIE_SECURE », « setup/admin », « 2048 »), **listings
-  exclus** (le listing Nginx de S13 porte `2048M`). **La valeur `127.0.0.1:8080` est possédée par S4** ; S11, S13, S14 et
+  sections de F8 hors de S11 et S12 : « COOKIE\_SECURE » et « 2048 » ne se trouvent qu'en S12, **listings
+  exclus** (le listing Nginx de S13 porte `2048M`). **« setup/admin » : zéro occurrence dans les deux chapitres, listings
+  compris** (`grep -c "setup/admin"` sur les deux fichiers). **La valeur `127.0.0.1:8080` est possédée par S4** ; S11, S13, S14 et
   S16 y renvoient ou la citent, en prose comme en listing (M-B). Les redites des autres chapitres sont notées, non corrigées (T5).
 - **AC14 — Pas d'E2E.** Story de documentation : ni E2E ni gate complet ne se lancent (décision du Project Lead) ; seuls
   les gardes de texte et `make fr` (ici `make -C docs/manual admin user`) tournent.
@@ -503,12 +513,12 @@ Plus :
   `\keshfintroisparties` en queue ; mesurer ; commit.
 - [ ] T2 — Réécrire `installation.tex`, S7 à S12 (Docker, secrets, version, pièges) ; commit.
 - [ ] T3 — S13 à S16 (exemples de proxy Nginx et Caddy, Synology) ; commit.
-- [ ] T4 — Poser `\label{sec:lan-http-only}` dans `premier-demarrage.tex` ; corriger la ligne « Port 80 : localhost
+- [ ] T4 — Poser `\label{sec:lan-http-only}` dans `premier-demarrage.tex` et corriger ses lignes 23 et 39 (F8, L5) ; aligner les deux pages du site, lignes 85 et 100 (F17, L1) ; corriger la ligne « Port 80 : localhost
   uniquement » de `administration/annexes.tex:36` ; la ligne des deux chapitres dans la note de la 77-16, ou la note elle-même si la 77-16 n'est pas fusionnée (F11) ; les trois lignes qui citent Traefik : `a-propos-de-ce-manuel.tex:25`, `le-serveur-mcp.tex:125` (le renvoi seul), `sauvegarde-et-restauration.tex:596` (F10) ; l'annexe (F12, seulement si l'étape 0 a trouvé
   une mention de version ≥ 0.17.7) ; le renvoi du site au titre de S15 (F17) ; commit.
 - [ ] T5 — **Manuel** : relever dans les autres chapitres (`grep -rn` sur la valeur) toute règle redite que S4, S11, S12
-  possèdent désormais (`premier-demarrage.tex:23, 39, 138`, `securite.tex` ; le `:39` contredit la première voie), et les noter pour la 77-19 et la 77-22
-  (**aucune modification de leur texte** hors la ligne `\label`, la ligne d'`annexes.tex` et les trois lignes de Traefik de T4) ; noter aussi, pour la 77-19, `premier-demarrage.tex:415, 425, 427` (Traefik), pour la 77-22 la prose de `le-serveur-mcp.tex:125`, pour la 77-23 `monitoring-et-logs.tex:70`, pour la 77-33 `77-33-readme.md:95` (F10) ; y ajouter les renvois
+  possèdent désormais (`premier-demarrage.tex:138`, `securite.tex`), et les noter pour la 77-19 et la 77-22
+  (**aucune modification de leur texte** hors la ligne `\label` et les lignes 23 et 39 de `premier-demarrage.tex`, la ligne d'`annexes.tex` et les trois lignes de Traefik de T4) ; noter aussi, pour la 77-19, `premier-demarrage.tex:415, 425, 427` (Traefik), pour la 77-22 la prose de `le-serveur-mcp.tex:125`, pour la 77-23 `monitoring-et-logs.tex:70`, pour la 77-33 `77-33-readme.md:95` (F10) ; y ajouter les renvois
   d'étiquettes à corriger (L12) et les notes pour les fiches des 77-18, 77-19, 77-20 et 77-21 (M1, M2, F16) ; commit.
 - [ ] T6 — Gardes ciblées, compilation, mesure après ; recette de relecture du PDF aplati (AC13). Poussée de la branche
   à chaque étape franchie.
@@ -666,7 +676,7 @@ et chaque ligne possédée son marqueur (les lignes ✘ et les lignes de renvoi 
 
 ### Modules touchés (règle de splitting)
 
-Aucun module de production. Fichiers : `prerequis-systeme.tex`, `installation.tex`, une ligne dans `premier-demarrage.tex`,
+Aucun module de production. Fichiers : `prerequis-systeme.tex`, `installation.tex`, trois lignes dans `premier-demarrage.tex`,
 `a-propos-de-ce-manuel.tex` (une ligne de la note, tenue par la 77-16, ou la note si la 77-16 n'est pas fusionnée), `website/installer.html` et `website/en/install.html` (F17), `utilisateur/annexes.tex` (l'annexe, seulement si F12 trouve une entrée),
 `administration/annexes.tex` (une ligne, `:36`), `le-serveur-mcp.tex:125` et `sauvegarde-et-restauration.tex:596` (un renvoi chacun, F10), `77-17-inventaire-regles.md`. **Seize sections pour
 deux chapitres** : la règle de splitting compte les modules, pas les sections ; si la validation recycle
@@ -759,3 +769,10 @@ ses défauts (une passe N+1 de sévérité égale), signaler le signal au Projec
   réécrite ; Q6 retirée. Questions restantes : Q1, Q3, Q5, aucune ne bloque la rédaction (Q2 et Q6 tranchées). Relevé recompté : 62
   lignes (R01 à R62), 3 ✘, 6 renvois, 53 marqueurs attendus au plus. Passe P4 (Sonnet ou Opus, contexte frais) à lancer :
   `77-17-validate-prompt-p4.md` mis à jour. Les entrées précédentes gardent leur numérotation d'origine (S16, S17, Q2, Q6).
+- 2026-12-08 : validation P4 (Sonnet, sur `b30e68059`) 0/0/0/5 : **validation terminée**. Les cinq LOW sont corrigés en un lot, sur
+  du seul texte, prémisses relues : L1 (`website/installer.html` et `website/en/install.html`, lignes 85 et 100 : la voie
+  `KESH_ADMIN_PASSWORD` manque, `localhost:8080` contredit F6 ; F17, T4), L2 (`McpSettingsSection.test.ts:97` ajouté aux sites
+  déclarés de F10), L3 (trois renvois à `sec:traefik` et deux phrases, non quatre renvois), L4 (greps des AC4 et AC13 bornés ;
+  « setup/admin » attendu à zéro dans les deux chapitres), L5 (`premier-demarrage.tex:23` et `:39` se corrigent ici, ces deux seuls
+  passages). Tendance des validations : P1 (Opus) 0/2/8/13, P2 (Sonnet) 0/0/4/9, P3 (Opus) 0/0/4/9, P4 (Sonnet) 0/0/0/5.
+  Développement commencé (Opus 5.5).
