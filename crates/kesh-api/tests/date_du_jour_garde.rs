@@ -644,7 +644,7 @@ const LECTURES_D_HORLOGE: &[&str] = &[".aujourd_hui(", "horloge", "Utc::now", "j
 const PLANCHER_APPELS_DE_REJEU: usize = 70;
 
 /// La variable `aujourd_hui` lue **avant** le rejeu et passée à la fermeture est le cas voulu
-/// (`kesh-api/src/routes/journal_entries.rs:577`, `reconciliation.rs`, juste avant `retry_with`).
+/// (`reverse_journal_entry` de `routes/journal_entries.rs`, `reconciliation.rs`, juste avant `retry_with`).
 ///
 /// **Angles morts assumés** (cas rares, sans effet sur les comptes : décision du 2026-12-04) :
 /// - une lecture d'horloge dans une fonction **appelée** par la fermeture (garde lexicale, sans

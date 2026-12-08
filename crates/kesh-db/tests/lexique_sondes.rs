@@ -389,6 +389,8 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             FormeItem::ModSansCorps,
         ),
     ];
+    // Les `mod tests { … }` ordinaires sont hors du tableau : ce test tient la forme des autres
+    // items, non la présence de tests dans un fichier.
     let mut vus: Vec<String> = items
         .iter()
         .filter(|(_, t, f)| !(t == "mod tests" && *f == FormeItem::ModAvecCorps))
