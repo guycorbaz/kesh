@@ -1,6 +1,6 @@
 # Story 77-14 : chapitres « Isolation des données par société » et « Traçabilité (journal d'audit) » en langage clair (#1507)
 
-Status: drafted
+Status: in-progress
 
 *Fiche rédigée le 2026-12-08 (Opus 5.5), selon `bmad-create-story`, sur la branche `story/77-14-isolation-tracabilite`
 partie de `epic/77-documentation-langage-clair` à `22445495b` (77-3 fusionnée ; `main` v0.25.1). **Aucune migration, aucun code
@@ -226,7 +226,7 @@ catalogue fr-CH, en italique ; l'ordre des sections est celui du tableau. **Ce t
 | R017 | Une action ancienne, absente de la liste *Action*, s'affiche sous son code ; on la retrouve en filtrant par type d'entité et par numéro interne (R009), si l'entrée porte un numéro. Un type d'entité ancien s'affiche aussi sous son code, mais la liste *Type d'entité* ne le propose pas : on retrouve l'entrée par la date ou par l'action. Une entrée affichée « — » ne se filtre pas par numéro | `audit_labels.rs` l. 278-284 ; `vocabulary-options.ts` l. 28-30 (seul le code de l'adresse s'ajoute à la liste) ; `+page.svelte` l. 67-81 | *Consulter le journal* |
 | R018 | *Exporter en CSV* reprend les filtres affichés, sans la pagination : toutes les entrées qui correspondent ; mêmes rôles que l'écran | `audit-log.api.ts` l. 37-52 ; `routes/audit_log.rs` l. 300-330 | *Exporter le journal en CSV* |
 | R019 | Le fichier s'appelle `kesh-journal-audit-<société>-<AAAA-MM-JJ>.csv`, le jour étant celui de Zurich | `routes/audit_log.rs` l. 423-428 | *Exporter le journal en CSV* |
-| R020 | Dix colonnes (*N°* : le numéro de l'entrée du journal, non celui de la pièce ; *Date (UTC)*, *Auteur*, *Identifiant d'auteur*, *Type d'auteur*, *Action*, *Type d'entité*, *Identifiant d'entité* : le numéro interne de ce que l'opération vise (R009), `0` quand elle ne vise rien de précis, là où l'écran met « — » ; *Clé API*, *Détails*) ; heures en UTC ; libellés dans la langue de l'installation ; séparateur point-virgule ; accents lisibles dans un tableur | `routes/audit_log.rs` l. 262-290 et 348-351 ; `messages.ftl` l. 4068-4077 | *Exporter le journal en CSV* |
+| R020 | Dix colonnes (*N°* : le numéro de l'entrée du journal, non celui de ce que l'opération vise ; *Date (UTC)*, *Auteur*, *Identifiant d'auteur*, *Type d'auteur*, *Action*, *Type d'entité*, *Identifiant d'entité* : le numéro interne de ce que l'opération vise (R009), `0` quand elle ne vise rien de précis, là où l'écran met « — » ; *Clé API*, *Détails*) ; heures en UTC ; libellés dans la langue de l'installation ; séparateur point-virgule ; accents lisibles dans un tableur | `routes/audit_log.rs` l. 262-290 et 348-351 ; `messages.ftl` l. 4068-4077 | *Exporter le journal en CSV* |
 | R021 | Au-delà de 10 000 lignes, l'export est refusé avec « Trop de résultats (> 10000). Veuillez affiner vos filtres (par ex. plage de dates, action ou type d'entité) avant de relancer l'export. » (chiffre tel que Fluent l'écrit : à lire à l'écran de la recette) | `routes/audit_log.rs` l. 258 et 333-343 ; `messages.ftl` l. 4078 ; `+page.svelte` l. 198-205 | *Exporter le journal en CSV* |
 | R022 | Une période inversée est refusée à l'export par un message qui nomme `dateFrom` (*Du*) et `dateTo` (*Au*) : corrigez les deux dates | `+page.svelte` l. 195-212 (aucun contrôle) ; `messages.ftl` l. 4080-4081 | *Exporter le journal en CSV* |
 | R023 | Une cellule de texte qui commence par `=`, `+`, `-` ou `@` est précédée d'une apostrophe ; tabulation et retour à la ligne deviennent des espaces | `kesh-core/src/csv.rs` l. 36-55 ; `rapports-comptables.tex` l. 635-640 (même règle pour les rapports, E0 : `\ref` ou une phrase) | *Exporter le journal en CSV* |
@@ -469,6 +469,9 @@ réserve de la décision du Project Lead).
   pas **encore** complète ») et L-3 (guide § 6 et § 15) corrigés ; l'angle mort du marqueur unique d'une règle scindée est déclaré.
   L-2 écarté : `Administrateur` est le nom du rôle au manuel (guide de rédaction, § 15), le code teste `Admin`. Remédiation de
   l'orchestrateur ; passe ciblée P4 (Sonnet) à suivre.
+- 2026-12-08 : validation P4, passe ciblée (Sonnet, `d3bb5ca76`) : 0/0/0/1, **boucle terminée**. LOW de texte corrigé (R020), vérifié par
+  `grep`. Tendance : 0/0/5/9, 0/0/1/7, 0/0/1/3, 0/0/0/1 ; modèles : Opus, Sonnet, Haiku (ciblée), Sonnet (ciblée). Statut `in-progress`.
+  La rédaction commence par *Traçabilité* ; *Isolation* et *Bienvenue* attendent la réponse du Project Lead à Q1.
 
 ## Dev Agent Record
 
