@@ -10,6 +10,9 @@ Modèle : la fiche de la 77-1a (`77-1a-guide-gabarit-glossaire-pilote.md`) et so
 d'API.** Aucune compilation ni aucun gate lancé pour écrire la fiche ; les mesures citées sont celles de
 `scripts/langage-clair.py` (lecture seule) et les preuves sont des lectures de code citées avec leur ligne, à `a3edf190c`.*
 
+*Mise à jour du 2026-12-08 selon deux décisions de Guy (voir « Décisions de Guy du 2026-12-08 ») : l'exemple Traefik sort du
+manuel d'administration, et le fichier d'installation publié ne change pas dans cette story.*
+
 *Clé de la story : celle de `sprint-status.yaml`, `77-17-admin-prerequis-installation` (la branche porte un nom plus court).*
 
 ## Story
@@ -29,7 +32,7 @@ Deux chapitres du manuel d'administration, **entiers**, et eux seuls (epic : A3 
 | Fichier | Lignes | Étiquettes à conserver (citées ailleurs) |
 |---|---|---|
 | `docs/manual/fr/chapitres/administration/prerequis-systeme.tex` | 101 | `sec:acces-sortant-cours` (mise à jour, sauvegarde), `sec:acces-sortant-paypal`, `sec:acces-sortant-stripe` (configuration) |
-| `docs/manual/fr/chapitres/administration/installation.tex` | 499 | `sec:reverse-proxy` (configuration, serveur MCP, mise à jour, sauvegarde), `sec:traefik` (serveur MCP, sauvegarde), `sec:synology` (monitoring, serveur MCP, sauvegarde, mise à jour) |
+| `docs/manual/fr/chapitres/administration/installation.tex` | 499 | `sec:reverse-proxy` (configuration, serveur MCP, mise à jour, sauvegarde), `sec:synology` (monitoring, serveur MCP, sauvegarde, mise à jour). **`sec:traefik` est supprimée** (F10) |
 
 Plus :
 
@@ -38,6 +41,10 @@ Plus :
 - **une ligne** dans la note « chapitres réécrits », tenue par la 77-16 au chapitre « À propos de ce manuel » (voir F11) ;
 - une seule ligne `\label{sec:lan-http-only}` posée dans `premier-demarrage.tex` (chapitre de la 77-19), sans autre
   changement de ce fichier (F8) ;
+- **trois lignes d'autres chapitres, qui citent Traefik** (F10) : `le-serveur-mcp.tex:125` (le renvoi `\S\ref{sec:traefik}` sort),
+  `sauvegarde-et-restauration.tex:596` (la phrase sur le réseau de la « recette Traefik » se corrige) et
+  `a-propos-de-ce-manuel.tex:25` (« Nginx, Traefik ou équivalent » devient « Nginx, Caddy ou équivalent ») ; ces trois chapitres
+  relèvent des 77-22, 77-20 et 77-16, qui reçoivent la note ; seules ces lignes changent ;
 - **la ligne « Port 80 : localhost uniquement » de `docs/manual/fr/chapitres/administration/annexes.tex:36`**, corrigée
   ici ; ce fichier relève de la **77-25** (A15), mais la 77-17 corrige cette ligne, comme décidé, et le dit à la 77-25 ;
   seule cette ligne de ce fichier change ;
@@ -92,7 +99,7 @@ Plus :
   La migration de la 0.25.0 (structure seule, `mise-a-jour-de-kesh.tex` l. 91), la sauvegarde d'avant la mise à jour qu'elle
   exige, les lots de paiement (rôles : libération d'une facture et annulation d'un lot téléchargé réservées à l'administrateur
   en session), les lots « inconnus » à l'import d'une sauvegarde (`routes/admin.rs`) et le refus d'un niveau de rappel à frais sans
-  compte **ne tombent dans aucune des dix-sept sections** : le premier point se dit par renvoi en S10 (F3), les autres relèvent des
+  compte **ne tombent dans aucune des seize sections** : le premier point se dit par renvoi en S10 (F3), les autres relèvent des
   77-19, 77-20 et 77-21, à qui la note de T5 les signale.
 - **Issues de documentation du même chapitre** (relevé `gh issue list`, lecture seule, 2026-12-05), ouvertes, P3, toutes
   `documentation` :
@@ -126,20 +133,19 @@ Plus :
   | S12 | Servir Kesh en HTTPS | ce que Kesh exige du proxy, cookie `Secure`, taille et durée, limiteur de tentatives (F8, F9) |
   | S13 | Exemple : Nginx | `sec:reverse-proxy`, qui reste sur cet exemple ; les renvois qui citent « le proxy » en général (`configuration.tex:152`, `sauvegarde-et-restauration.tex:797, 937`) visent S12 : leur correction est notée pour les 77-18 et 77-20 (L12) |
   | S14 | Exemple : Caddy | |
-  | S15 | Exemple : Traefik et pare-feu applicatif | `sec:traefik` (F10) ; **en attente de Guy : retrait proposé (M4, Q2)** |
-  | S16 | Installer sur un NAS Synology | prérequis, dossiers, compose, réseau `frontend`, **base et compte à créer d'abord, `DATABASE_URL` vers l'IP du NAS (F15 bis)**, Container Manager, un seul premier démarrage (F8 bis), vérification, limites (`sec:synology`) |
-  | S17 | Proxy inversé et certificat de DSM | Portail de connexion, en-têtes, Let's Encrypt ; le proxy de DSM suit vers `http://127.0.0.1:8080` (F6) ; **ouvert seulement après la création de l'administrateur (F8 bis)** |
+  | S15 | Installer sur un NAS Synology | prérequis, dossiers, compose, réseau `frontend`, **base et compte à créer d'abord, `DATABASE_URL` vers l'IP du NAS (F15 bis)**, Container Manager, un seul premier démarrage (F8 bis), vérification, limites (`sec:synology`) |
+  | S16 | Proxy inversé et certificat de DSM | Portail de connexion, en-têtes, Let's Encrypt ; le proxy de DSM suit vers `http://127.0.0.1:8080` (F6) ; **ouvert seulement après la création de l'administrateur (F8 bis)** |
 
-  **La scission de S16 est déconseillée** (L-4). Une seconde moitié sortirait de la section bornée par G14 à G16 :
+  **La scission de S15 est déconseillée** (L-4). Une seconde moitié sortirait de la section bornée par G14 à G16 :
   G16(e) rougirait sur « Hyper Backup, Snapshot Replication » (`installation.tex:496`), absent de
-  `HYPER_BACKUP_HORS_SYNOLOGY`. S16 doit aussi contenir « Container Manager » (`parts[0].contains`) et ne pas citer
-  `MARIADB_ROOT_PASSWORD` (G16(a)). Si S16 dépasse 25 règles, on la garde entière ; une scission exige de n'y déplacer
+  `HYPER_BACKUP_HORS_SYNOLOGY`. S15 doit aussi contenir « Container Manager » (`parts[0].contains`) et ne pas citer
+  `MARIADB_ROOT_PASSWORD` (G16(a)). Si S15 dépasse 25 règles, on la garde entière ; une scission exige de n'y déplacer
   aucun de ces trois sujets. **Les
   gardes G14, G15 et G16 de `configuration_transmise` bornent la « section Synology » de `sec:synology` au `\subsection`
   suivant** (`tests/common/manuel.rs:216-243`) : l'étiquette `sec:synology` **reste sur la ligne même du `\subsection`**
-  de S16 (`section()` panique sinon), et tout texte de DSM qui passe en S17 ou dans une sous-section sortie de S16 est
+  de S15 (`section()` panique sinon), et tout texte de DSM qui passe en S16 ou dans une sous-section sortie de S15 est
   relu comme hors Synology (AC10).
-  `le-serveur-mcp.tex:125` cite `sec:synology` pour le proxy de DSM, qui passe en S17 : renvoi à corriger par la 77-22 (qui
+  `le-serveur-mcp.tex:125` cite `sec:synology` pour le proxy de DSM, qui passe en S16 : renvoi à corriger par la 77-22 (qui
   possède ce chapitre, epic ligne 77-22) ou à noter pour elle (L12).
 - **F2 — Docker d'abord ; l'installation depuis les sources dite en une phrase.** S7 présente Docker Compose comme la
   manière la plus simple (le compose télécharge l'image publiée : aucune construction : `docker-compose.yml:44-45`). Elle
@@ -209,11 +215,11 @@ Plus :
   `0.0.0.0:80` est refusée quand `127.0.0.1:80` est déjà pris. **Le montage retenu** : quand un proxy est sur l'hôte,
   l'administrateur remplace `"80:80"` par **`"127.0.0.1:8080:80"`** et le proxy suit vers **`http://127.0.0.1:8080`** (jamais
   `localhost`, qui peut d'abord se résoudre en `::1`) ; `"80:80"` ne reste que sans proxy sur l'hôte. Cela vaut pour S4, S11,
-  S13, S14 et S17 (qui remplace `127.0.0.1:80:80` et `localhost:80`). **S4 possède la valeur `127.0.0.1:8080`** et la dit
-  en partie (c) ; S11, S13, S14 et S17 y renvoient ou la citent (M-B). **Nom du fichier sur DSM** (L-7) : le chapitre
+  S13, S14 et S16 (qui remplace `127.0.0.1:80:80` et `localhost:80`). **S4 possède la valeur `127.0.0.1:8080`** et la dit
+  en partie (c) ; S11, S13, S14 et S16 y renvoient ou la citent (M-B). **Nom du fichier sur DSM** (L-7) : le chapitre
   actuel télécharge `docker-compose.prod.yml` sous le nom `docker-compose.yml` (`installation.tex:~371`,
   `mise-a-jour-de-kesh.tex:699`) ; sur le NAS, la ligne à remplacer est donc `"127.0.0.1:80:80"`, dans un fichier nommé
-  `docker-compose.yml`. S16 et S17 nomment le fichier tel qu'il est sur le NAS et cette ligne exacte ; S4 et S10 disent
+  `docker-compose.yml`. S15 et S16 nomment le fichier tel qu'il est sur le NAS et cette ligne exacte ; S4 et S10 disent
   `"80:80"` pour le compose standard. Sans proxy sur l'hôte, on revient à `"80:80"`. Un
   port publié par Docker contourne le pare-feu de l'hôte (`docker-compose.yml:16-18`, citée au compose) : le dire une seule
   fois, en S4, et renvoyer à `sec:firewall`. **Épreuve à l'étape 0** : monter Kesh en `127.0.0.1:8080:80` avec un proxy
@@ -228,7 +234,7 @@ Plus :
   sinon la fiche ajoute la correction du contrôle de santé, **à éprouver à l'étape 0** ; (c) et (d) tels qu'ils sont dans
   `.env.example`. **(c) n'est pas « hors Docker »** : c'est un conteneur sur un réseau macvlan, joignable directement sur
   son IP:80, donc `/setup` aussi (F8). `.env.example:72-75` propose toujours l'option (b) que S5 retire, et `:80` renvoie au
-  manuel pour (c) : désaccord noté à Q6, comme celui de `/setup`.
+  manuel pour (c) : désaccord de `.env.example`, angle mort assumé comme celui de `/setup` (F8, décision de Guy du 2026-12-08).
 - **F7 — `/health`** : l'exemple de S11 porte les cinq champs (`status`, `db`, `version`, `forgotPasswordEnabled`,
   `smtpConfigured`) et dit que Kesh rend **503** avec `"status":"degraded"` quand la base ne répond pas
   (`health.rs:50-60`). La vérification de S11 est une étape (`keshetapes`), l'exemple un listing.
@@ -255,8 +261,21 @@ Plus :
      (R10), et un réseau privé laisse `/setup` ouvert à toutes les machines du réseau local ; lier le port à `127.0.0.1` seul
      rend `/setup` injoignable depuis un serveur sans écran. Kesh limite la route à 5 **échecs** en 15 minutes par adresse,
      remis à zéro au succès (`routes/setup.rs:79-87`, `rate_limit.rs`, quota partagé avec la connexion) : cela ne ferme pas
-     l'accès. **Point soumis au Project Lead, que la fiche ne tranche pas** : rendre `KESH_ADMIN_USERNAME` et
-     `KESH_ADMIN_PASSWORD` obligatoires dans le compose publié ; c'est un point de sécurité, peut-être un P1 (Q6).
+     l'accès.
+     **Décision de Guy du 2026-12-08 : le compose publié ne change pas dans cette story** (« ce n'est pas urgent pour
+     l'instant : je propose d'attendre »), aucune issue ne s'ouvre. Le chapitre décrit donc le comportement **actuel**, relu au
+     code : `docker-compose.yml:72-75` laisse `KESH_ADMIN_PASSWORD` vide par défaut (`${KESH_ADMIN_PASSWORD:-}`) ; sans mot de
+     passe, `bootstrap.rs` ne crée aucun administrateur (cas 1) et `/setup` reste ouvert dès que le port est publié
+     (`docker-compose.yml:163`, toutes les interfaces), à toute machine qui atteint ce port. **Le geste que S11 dit à
+     l'administrateur** : *définir l'administrateur dans `.env` avant le premier démarrage* (première voie), ou, à défaut,
+     *créer le compte aussitôt, avant d'exposer Kesh au réseau* (seconde voie : port lié à `127.0.0.1`, tunnel SSH). La phrase de
+     tête de S11 dit la règle et sa cause en termes d'usage (« tant qu'aucun administrateur n'existe, la première personne qui
+     atteint l'écran de création en devient l'administrateur ») et le remède. **Pas de mode d'emploi pour qui voudrait en
+     abuser** : S11 nomme l'écran `/setup` et jamais la route de l'API, son corps de requête ni une commande qui la joint ;
+     les lignes de la fiche qui citent `POST /api/v1/setup/admin` sont des preuves de relecteur, non du texte du manuel.
+     Les désaccords de `.env.example` (`:~100-110` qualifie `/setup` de « Recommandé pour installations interactives » ;
+     `:72-75` propose l'option (b) de S5, retirée) et de `premier-demarrage.tex:39` ne se corrigent pas ici : **angle mort
+     assumé**, sans issue (même décision) ; `premier-demarrage.tex:39` est noté pour la 77-19 (T5).
   2. **Cookie `Secure` en HTTP** (S12) : `KESH_COOKIE_SECURE` vaut `true` par défaut (`config.rs:1101-1106`,
      `docker-compose.yml:85`). Sur une adresse en `http://` sans HTTPS, le navigateur refuse le cookie et **la connexion
      échoue sans message utile** (`docker-compose.yml:81-84`) ; **`/setup` crée le compte même quand le cookie est refusé** :
@@ -272,8 +291,8 @@ Plus :
 - **F8 bis — Ordre du premier démarrage (M1).** Un seul premier `docker compose up -d`, et il vient **après** : les
   secrets (S9), la version de l'image (S10) et la voie de fermeture de `/setup` (F8). Avec `docker-compose.yml`, le port 80 est
   publié sur toutes les interfaces dès ce démarrage (`:163`) ; la première voie veut `KESH_ADMIN_PASSWORD` posé avant lui, la
-  seconde veut `"127.0.0.1:8080:80"` posé avant lui. Même règle pour le NAS (S16, S17) et pour tout proxy (S13, S14) :
-  l'administrateur est créé **avant** d'ouvrir le proxy. Le démarrage s'écrit donc une fois, en S11 (et en S16 pour le NAS),
+  seconde veut `"127.0.0.1:8080:80"` posé avant lui. Même règle pour le NAS (S15, S16) et pour tout proxy (S13, S14) :
+  l'administrateur est créé **avant** d'ouvrir le proxy. Le démarrage s'écrit donc une fois, en S11 (et en S15 pour le NAS),
   jamais en S8. Preuve de l'ordre : `website/installer.html` pose secrets et version avant son unique `up -d`. Écrit en AC4.
 - **F9 — Ce que Kesh exige du proxy, et ce qu'il n'exige pas** (S12, partie c ; chaque ligne prouvée, voir le relevé) :
   - **Exigé par la taille** : `KESH_ADMIN_IMPORT_MAX_MB` (défaut 2048, bornes 1 à 10240, `config.rs:261-264, 970`) ; le proxy
@@ -293,25 +312,65 @@ Plus :
     connexion ; la 77-19 renvoie à S12 (note à reporter dans sa fiche) ;
   - **Non exigé** : `X-Forwarded-Proto` ne sert pas à Kesh ; `X-Real-IP` n'est **jamais lu** (`mcp/reseau.rs:8`, seule sa
     présence est notée à `:202`) ; `X-Forwarded-For` ne l'est que dans le filtre de `/mcp`, et seulement venant d'un
-    mandataire déclaré (R40). Les exemples gardent ces lignes comme usage courant du proxy, **sans dire que Kesh les exige** ;
+    mandataire déclaré (R40). Les exemples Nginx et Caddy gardent ces lignes comme usage courant du proxy, **sans dire que Kesh les exige** ;
   - **En-têtes de sécurité** : Kesh pose une `Content-Security-Policy` avec `frame-ancestors 'none'` sur les pages HTML
     (`middleware/csp.rs:34-45`, `lib.rs:1717`) ; **on n'écrit pas « Kesh n'en pose aucun »**. Pour HSTS, `X-Frame-Options`
-    et `X-Content-Type-Options`, les exemples les posent au proxy ; à reconfirmer à l'étape 0 (lire `lib.rs` autour des
+    et `X-Content-Type-Options`, les exemples les posent au proxy (R62) ; à reconfirmer à l'étape 0 (lire `lib.rs` autour des
     couches) avant d'écrire que Kesh ne les pose pas ;
-  - **Aucun test de Kesh ne couvre Nginx, Caddy ni Traefik** (aucune occurrence dans `scripts/`, `.github/`, `crates/*/tests`) :
+  - **Limite de débit générale** : Kesh n'en exige aucune au proxy ; sa seule limite est celle des tentatives (ci-dessus). Les
+    exemples Nginx et Caddy n'en posent pas (`grep -n "limit_req" installation.tex` : vide) ; la phrase le dit, sans promettre de
+    protection contre le trafic (R62) ;
+  - **Aucun test de Kesh ne couvre Nginx ni Caddy** (aucune occurrence dans `scripts/`, `.github/`, `crates/*/tests`) :
     chaque exemple est dit « exemple à adapter » ; le chapitre ne promet pas qu'il fonctionne avec toute version.
-- **F10 — Traefik et ses extensions** : **l'exemple actuel ne fonctionne pas tel quel** (M4, établi par lecture et par la
-  règle de fusion de Compose, non exécuté). Preuve 1 : l'exemple est un `docker-compose.override.yml`
-  (`installation.tex:201`) ; Compose additionne les listes `ports`, donc le `"80:80"` de `kesh-api` reste publié et dispute le
-  port 80 à Traefik (`:227`), malgré « NE PAS publier » (`:237`). Preuve 2 : dans le fichier unique, `networks:
-  kesh-internal` seul (`:240-241`) coupe Kesh de `mariadb`, qui n'est que sur `kesh-network` (`docker-compose.yml:26-27`).
-  « Exemple à adapter » (R44) ne couvre pas cela. **Proposition à Guy, non tranchée : retirer S15 et ne garder que Nginx et
-  Caddy** (Q2) ; garder alors une cible pour `sec:traefik` (cité par le serveur MCP et la sauvegarde). Sinon : mettre Traefik
-  sur `kesh-network`, retirer `ports:` dans le fichier même, et l'éprouver. Le piège vaut aussi pour la piste
-  `docker-compose.override.yml` notée pour la 77-21 (F3) : le dire dans la note. Si S15 reste : le compose en sidecar, le
-  limiteur de débit et les en-têtes (lignes copiées du manuel actuel, sans changer de sens, **seulement après l'épreuve**). Les **extensions tierces** (CrowdSec,
-  Coraza, ModSecurity, `docker-socket-proxy`) sortent : Kesh ne les teste pas et le guide (point 14) interdit de nommer un
-  logiciel tiers. À confirmer (Q1 et Q2).
+- **F10 — Traefik : l'exemple sort du manuel d'administration** (décision de Guy du 2026-12-08). Le chapitre ne garde que
+  Nginx (S13) et Caddy (S14) ; S15 de l'ancien plan disparaît, S16 et S17 deviennent S15 et S16 ; les deux chapitres
+  comptent **seize sections**. Motif : l'exemple ne fonctionnait pas tel quel (preuve 1 : l'exemple est un
+  `docker-compose.override.yml`, Compose additionne les listes `ports`, donc le `"80:80"` de `kesh-api` reste publié et
+  dispute le port 80 à Traefik, `installation.tex:201, 227, 237` ; preuve 2 : `networks: kesh-internal` seul, `:240-241`,
+  coupe Kesh de `mariadb`, qui n'est que sur `kesh-network`, `docker-compose.yml:26-27` ; lecture et règle de fusion de Compose,
+  non exécuté). **L'étiquette `sec:traefik` est supprimée** ; les extensions tierces (CrowdSec, Coraza, ModSecurity,
+  `docker-socket-proxy`) sortent avec lui. R44 et R57 se retirent du relevé avec ce motif (✘). L'épreuve de Traefik à
+  l'étape 0 ne se joue plus.
+  - **Renvois à `sec:traefik`** (relus au `.tex` le 2026-12-08, quatre) :
+    1. `le-serveur-mcp.tex:125` cite « Traefik (`\S\ref{sec:traefik}`), Nginx (`sec:reverse-proxy`), le proxy inversé de DSM
+       (`sec:synology`) » : le renvoi à Traefik sort, la phrase pointe désormais vers **Nginx (S13)** et **DSM (S15, étiquette
+       `sec:synology` ; le proxy de DSM lui-même est en S16, renvoi à corriger par la 77-22, L12)**. Le reste de la ligne nomme encore Traefik dans la prose (« derrière Traefik sur le réseau Docker »,
+       « que Traefik ou le proxy inversé de DSM le posent n'est pas éprouvé ») : la 77-17 ne retire que le renvoi ; **la prose est
+       notée pour la 77-22**, qui réécrit le chapitre ;
+    2. `sauvegarde-et-restauration.tex:596` : « `<projet>_kesh-internal` pour la recette Traefik de ce manuel » ; il ne
+       reste aucun réseau `kesh-internal` au manuel (`grep -rn "kesh-internal" docs/manual/fr` : seul l'ancien exemple Traefik, qui
+       sort). La phrase pointe désormais vers le **compose livré** : `<projet>_kesh-network`, réseau déclaré non `external`
+       (`docker-compose.yml:209-210`), sans renvoi d'étiquette ; la 77-20 reprend le chapitre ;
+    3. `installation.tex:437, 473` (dans le chapitre réécrit) : la comparaison « Nginx/Caddy/Traefik » et la note « préférer
+       Traefik en sidecar pour Internet » sortent ; S16 (proxy de DSM) dit que le Portail de DSM sert un usage simple, sans
+       recommander un autre proxy (aucune preuve du contraire) et renvoie à S12 pour ce que Kesh exige d'un proxy ;
+    4. `installation.tex:413` (« et `traefik` si vous l'avez ajouté ») sort avec la section.
+  - **La règle utile à tout proxy reste écrite, en S12 (partie c)**, et non à Traefik : (i) **limite de débit** : Kesh limite
+    lui-même les tentatives de connexion, de `/setup` et de mot de passe oublié ; derrière un proxy, ce limiteur compte
+    l'adresse du proxy (R39) ; Kesh n'exige aucun limiteur de débit général au proxy (R62) ; (ii) **en-têtes** : Kesh pose
+    sa `Content-Security-Policy` ; HSTS et les autres sont à la charge du proxy, non exigés (R62) ; (iii) **adresse réelle du
+    client** : Kesh ne lit `X-Forwarded-For` que dans le filtre de `/mcp`, et jamais `X-Real-IP` (R40).
+  - **Autres sites « traefik » du dépôt** (`grep -rli traefik`, hors `_bmad-output` et PDF, relevé le 2026-12-08 ; chacun
+    traité ou déclaré) :
+    - **traités par cette story** : `installation.tex` (S15 de l'ancien plan et sa comparaison, réécrits) ; `prerequis-systeme.tex:22`
+      (S2 ne nomme que Nginx et Caddy) ; `a-propos-de-ce-manuel.tex:25` ; les deux lignes de renvoi 1 et 2 ci-dessus ;
+    - **notés pour la 77-19** (T5) : `premier-demarrage.tex:415, 425, 427` (« Let's Encrypt automatique via Traefik / Caddy / Synology
+      DSM » et « mkcert + Traefik file provider ») ;
+    - **notés pour la 77-23** : `monitoring-et-logs.tex:70` (« par exemple un Traefik non déclaré ») ;
+    - **notés pour la 77-22** : la prose de `le-serveur-mcp.tex:125` (ci-dessus) ;
+    - **déclarés, hors de cette story** (code et interface, aucune écriture hors de la fiche, de ses prompts et de
+      `sprint-status.yaml` en dehors des lignes de manuel ci-dessus) : `.env.example:144` (commentaire sur le cookie), `config.rs:326`
+      et `routes/auth.rs:79` (commentaires de code), `McpSettingsSection.svelte:123` et `messages.ftl` des quatre locales
+      (`mcp-server-guarantee-proxy` cite « Traefik, Nginx, le proxy inversé du… » dans l'interface, et la garde G23 de
+      `textes_coherents.rs:2586-2658` **exige** `Traefik` dans ce texte) : cela ne relève pas du manuel d'administration et change
+      du code, de l'i18n et une garde ; **à signaler à Guy** ; aucune issue ne s'ouvre ici ;
+    - **historique, inchangé** : `CHANGELOG.md:1886, 2017-2018`, `docs/kesh-specifications.txt:750, 2347, 3158` (spécification
+      d'origine : « nginx/Traefik/Caddy »), les fiches et rétrospectives de `_bmad-output/` ; **noté pour la 77-33** :
+      `77-33-readme.md:95` (« Synology, Caddy et Traefik sont des variantes du même chemin ») prévoit une phrase que cette
+      décision rend fausse, à ramener à « Synology et Caddy » ;
+    - **sans site** : `README.md`, `website/` (français et anglais), `docs/manual/{de,en,it}/` : aucune occurrence (ces
+      dossiers ne portent ni chapitre d'installation ni manuel ; `docs/manual/en/` ne contient que la brochure et la fiche
+      technique).
 - **F11 — La note « chapitres réécrits » en tête du manuel d'administration.** `CLAUDE.md` (§ *Documentation à
   synchroniser*) veut « une note en tête de chaque manuel » qui liste les chapitres déjà réécrits. **Le manuel
   d'administration n'en porte pas encore** (`grep -rn "réécrit" docs/manual/fr/user-manual.tex docs/manual/fr/admin-manual.tex` : vide).
@@ -335,10 +394,10 @@ Plus :
   recherche de l'étape 0 se fait au **numéro de la release d'intégration**, non à celui de la rédaction (L-8).
 - **F17 — Le site (`website/installer.html` et `website/en/install.html`).** Le site garde ce que F5 retire : « Docker 24 ou
   plus récent, Compose 2.20 » et « 1 Go au minimum, 4 Go recommandés » (l. 52-53 des deux pages), « comptez 10 à 30 secondes »
-  (l. 82), et renvoie à la section « Alternative : déploiement sur Synology DSM » (`installer.html:104`), que S16 renomme.
+  (l. 82), et renvoie à la section « Alternative : déploiement sur Synology DSM » (`installer.html:104`), que S15 renomme.
   **Déjà corrigé, avec sa jumelle anglaise, à la remédiation de la validation P3** : les trois chiffres sortent (« Docker avec
   le plugin Compose »), le renvoi dit « la section sur l'installation sur un NAS Synology ». Le développement ne le refait pas ;
-  il contrôle seulement que ce renvoi dit le titre définitif de S16 (`grep -n "Synology" website/installer.html`).
+  il contrôle seulement que ce renvoi dit le titre définitif de S15 (`grep -n "Synology" website/installer.html`).
 - **F16 — S9 garde le geste, `sec:env-vars` garde les règles (M6).** `configuration.tex` porte déjà : seules les variables
   listées sous `environment:` atteignent Kesh (`:9`) ; une valeur avec `$` se met entre apostrophes (`:13`) ; JWT d'au moins
   32 octets (`:30`) ; mot de passe en hexadécimal (`:43`). Selon le guide (point 15), une règle s'écrit une fois : S9 dit le
@@ -346,8 +405,8 @@ Plus :
   passent donc au renvoi (leur ligne du relevé dit « renvoi à la 77-18 » et garde sa preuve).
 - **F13 — Les noms de tiers.** Le guide (point 14) interdit tout nom de logiciel ou d'entreprise tiers. Un manuel
   d'administration ne peut pas se passer de **Docker**, **Docker Compose** et **MariaDB** (le compose les nomme), ni du
-  proxy qu'il décrit. **La fiche propose** de garder : Docker, Docker Compose, MariaDB, Nginx, Caddy, Traefik, Synology DSM,
-  Container Manager, Let's Encrypt ; de retirer : CrowdSec, Coraza, ModSecurity, `docker-socket-proxy`, les noms de
+  proxy qu'il décrit. **La fiche propose** de garder : Docker, Docker Compose, MariaDB, Nginx, Caddy, Synology DSM,
+  Container Manager, Let's Encrypt ; de retirer : Traefik (décision de Guy du 2026-12-08), CrowdSec, Coraza, ModSecurity, `docker-socket-proxy`, les noms de
   modèles de NAS, les services PayPal et Stripe **dans les phrases de description** (ils restent dans les noms de
   variables et d'hôtes, qui sont des valeurs techniques) et le nom de l'office fédéral des cours de change (« les cours
   officiels de la Confédération »). La garde G26 compare des empreintes qui ne nomment personne : elle dira quels noms
@@ -355,7 +414,7 @@ Plus :
 - **F14 — Aucune capture** : ce chapitre décrit des commandes et des fichiers ; la partie (b) est une suite de commandes,
   chacune dans un listing, avec ce qu'elle affiche (guide point 5). Les écrans de Container Manager et du Portail DSM se
   décrivent par leurs libellés ; aucun n'est capturé (l'outil de la 77-1b ne porte que le manuel utilisateur).
-- **F15 bis — La base du NAS (M3).** `docker-compose.prod.yml` n'a pas de MariaDB (R11) : S16 le dit et pose une règle
+- **F15 bis — La base du NAS (M3).** `docker-compose.prod.yml` n'a pas de MariaDB (R11) : S15 le dit et pose une règle
   possédée. **Créer d'abord la base et le compte** (renvoi à `\ref{sec:init-db-manuelle}`, `configuration.tex:383`), puis
   poser `DATABASE_URL`. Deux cas, tous deux de `.env.example:43-48` : (1) MariaDB en conteneur sur le réseau Docker externe
   `frontend` : le nom de ce conteneur, port 3306 ; (2) paquet MariaDB de DSM (Centre de paquets), sur aucun réseau Docker :
@@ -381,10 +440,10 @@ Plus :
   "support" prerequis-systeme.tex installation.tex` au Dev Agent Record).
 - **AC4 — Les trois pièges.** S11 (accès à fermer avant `/setup`), S12 (cookie `Secure` en HTTP, proxy HTTPS, limiteur
   partagé) disent chacun la règle, sa cause et son remède, une seule fois **dans les deux chapitres de la story** (F8) ;
-  `\ref{sec:lan-http-only}` résout. **Un seul premier `docker compose up -d`, écrit en S11 (et S16 pour le NAS), après les
+  `\ref{sec:lan-http-only}` résout. **Un seul premier `docker compose up -d`, écrit en S11 (et S15 pour le NAS), après les
   secrets (S9), la version (S10) et la voie de fermeture de `/setup` ; aucun démarrage en S8 ; sur le NAS et derrière un
-  proxy (S13, S14, S17), l'administrateur est créé avant l'ouverture du proxy** (F8 bis) : `grep -c "up -d"` sur
-  `installation.tex` ne trouve de premier démarrage qu'en S11 et S16. Les redites des autres chapitres (`premier-demarrage.tex:23, 413-444`,
+  proxy (S13, S14, S16), l'administrateur est créé avant l'ouverture du proxy** (F8 bis) : `grep -c "up -d"` sur
+  `installation.tex` ne trouve de premier démarrage qu'en S11 et S15. Les redites des autres chapitres (`premier-demarrage.tex:23, 413-444`,
   `configuration.tex:81`, `sauvegarde-et-restauration.tex:270`) sont **notées pour leurs stories** (T5), non corrigées ici.
 - **AC5 — Aucune promesse sans preuve.** Chaque règle du chapitre figure au relevé `77-17-inventaire-regles.md` (créé par
   la story, une ligne par marqueur `% R###`, avec fichier et ligne de sa preuve) ; le total des marqueurs du chapitre
@@ -400,7 +459,7 @@ Plus :
   liste ou en tableau `keshrefus` (guide point 15). **Les refus et bornes de R23, R29, R30 et R33** (JWT de 32 octets,
   hexadécimal, `$`, variables transmises) passent au renvoi à `sec:env-vars` (F16) : ils ne figurent pas ici. **Le refus du
   mot de passe administrateur trop faible (R24) reste possédé, en S11**, puisque la première voie le fait poser.
-- **AC8 — Les étiquettes se conservent.** Les six étiquettes de la table du Périmètre résolvent (`make -C docs/manual
+- **AC8 — Les étiquettes se conservent.** Les cinq étiquettes de la table du Périmètre résolvent (`make -C docs/manual
   admin` sans `undefined reference`), plus `sec:lan-http-only` ; aucune autre étiquette du manuel ne casse (compilation
   des deux manuels).
 - **AC9 — Pas de version ni d'issue dans le corps.** `grep -nE '[0-9]+\.[0-9]+\.[0-9]+|#[0-9]{2,4}'` sur les deux fichiers
@@ -412,8 +471,8 @@ Plus :
   `docs/manual/chapitres.txt` inchangé), **G19** (toute URL `raw.githubusercontent.com` pointe sur le tag `v<\keshVersion>`,
   jamais `main`), G2 (« Réglages »), G25 (« projet »), G26 (noms de tiers), G4/G5/G20, et les gardes **G14, G15 et G16** de
   `configuration_transmise`, qui lisent le manuel d'administration et bornent la « section Synology » (F1). **Sonde
-  positive discriminante** (L-3) : `docker compose logs mariadb` (service du compose standard) placée en S17 doit rester
-  verte, et la même ligne placée en S16 doit rougir ; elle prouve où finit `sec:synology`. Le repli « une étiquette
+  positive discriminante** (L-3) : `docker compose logs mariadb` (service du compose standard) placée en S16 doit rester
+  verte, et la même ligne placée en S15 doit rougir ; elle prouve où finit `sec:synology`. Le repli « une étiquette
   Synology de plus » est inapplicable (`LABELS_SYNOLOGY` est une constante de `tests/common/manuel.rs`, et la story ne
   touche aucun code). **La sonde se retire avant le commit.** Toute mention « Hyper Backup » hors de la liste fermée (`installation.tex:496`) rougit G16(e).
   La garde de la 77-1c n'existe pas encore (D16) : le
@@ -430,7 +489,7 @@ Plus :
   `administration/annexes.tex:36`, corrigée ici), et, **dans les deux chapitres de la story**, ne répète aucune règle des
   sections de F8 hors de S11 et S12 (`grep` de la valeur : « COOKIE_SECURE », « setup/admin », « 2048 »), **listings
   exclus** (le listing Nginx de S13 porte `2048M`). **La valeur `127.0.0.1:8080` est possédée par S4** ; S11, S13, S14 et
-  S17 y renvoient ou la citent, en prose comme en listing (M-B). Les redites des autres chapitres sont notées, non corrigées (T5).
+  S16 y renvoient ou la citent, en prose comme en listing (M-B). Les redites des autres chapitres sont notées, non corrigées (T5).
 - **AC14 — Pas d'E2E.** Story de documentation : ni E2E ni gate complet ne se lancent (décision du Project Lead) ; seuls
   les gardes de texte et `make fr` (ici `make -C docs/manual admin user`) tournent.
 
@@ -438,18 +497,18 @@ Plus :
 
 - [ ] **Étape 0** : relire la fiche contre le code à la base de la branche ; relever la preuve de chaque chiffre de F5 ;
   contrôler les deux affirmations de F9 notées « à reconfirmer » (en-têtes de sécurité, limiteur par adresse du socket) ;
-  rechercher les issues ouvertes du chapitre (lecture seule) ; **épreuves** sur une installation jetable : F3 (version fixée, tag inexistant), F6 (montage `127.0.0.1:8080:80` derrière Nginx puis Caddy), le tunnel SSH et `/setup` sous `http://localhost` (F8), `KESH_PORT` et contrôle de santé (F6 bis), et Traefik si S15 reste (F10) ; **repli : une épreuve non jouée ou ratée, la phrase qu'elle fonde ne s'écrit pas** ; mesurer
+  rechercher les issues ouvertes du chapitre (lecture seule) ; **épreuves** sur une installation jetable : F3 (version fixée, tag inexistant), F6 (montage `127.0.0.1:8080:80` derrière Nginx puis Caddy), le tunnel SSH et `/setup` sous `http://localhost` (F8), `KESH_PORT` et contrôle de santé (F6 bis) ; **repli : une épreuve non jouée ou ratée, la phrase qu'elle fonde ne s'écrit pas** ; mesurer
   avant ; créer `77-17-inventaire-regles.md` (tableau du relevé ci-dessous, complété).
 - [ ] T1 — Réécrire `prerequis-systeme.tex` (S1 à S6), une section à la fois ; `\keshdebuttroisparties` en tête,
   `\keshfintroisparties` en queue ; mesurer ; commit.
 - [ ] T2 — Réécrire `installation.tex`, S7 à S12 (Docker, secrets, version, pièges) ; commit.
-- [ ] T3 — S13 à S17 (exemples de proxy, Traefik, Synology) ; commit.
+- [ ] T3 — S13 à S16 (exemples de proxy Nginx et Caddy, Synology) ; commit.
 - [ ] T4 — Poser `\label{sec:lan-http-only}` dans `premier-demarrage.tex` ; corriger la ligne « Port 80 : localhost
-  uniquement » de `administration/annexes.tex:36` ; la ligne des deux chapitres dans la note de la 77-16, ou la note elle-même si la 77-16 n'est pas fusionnée (F11) ; l'annexe (F12, seulement si l'étape 0 a trouvé
-  une mention de version ≥ 0.17.7) ; le renvoi du site au titre de S16 (F17) ; commit.
+  uniquement » de `administration/annexes.tex:36` ; la ligne des deux chapitres dans la note de la 77-16, ou la note elle-même si la 77-16 n'est pas fusionnée (F11) ; les trois lignes qui citent Traefik : `a-propos-de-ce-manuel.tex:25`, `le-serveur-mcp.tex:125` (le renvoi seul), `sauvegarde-et-restauration.tex:596` (F10) ; l'annexe (F12, seulement si l'étape 0 a trouvé
+  une mention de version ≥ 0.17.7) ; le renvoi du site au titre de S15 (F17) ; commit.
 - [ ] T5 — **Manuel** : relever dans les autres chapitres (`grep -rn` sur la valeur) toute règle redite que S4, S11, S12
   possèdent désormais (`premier-demarrage.tex:23, 39, 138`, `securite.tex` ; le `:39` contredit la première voie), et les noter pour la 77-19 et la 77-22
-  (**aucune modification de leur texte** hors la ligne `\label` et la ligne d'`annexes.tex`) ; y ajouter les renvois
+  (**aucune modification de leur texte** hors la ligne `\label`, la ligne d'`annexes.tex` et les trois lignes de Traefik de T4) ; noter aussi, pour la 77-19, `premier-demarrage.tex:415, 425, 427` (Traefik), pour la 77-22 la prose de `le-serveur-mcp.tex:125`, pour la 77-23 `monitoring-et-logs.tex:70`, pour la 77-33 `77-33-readme.md:95` (F10) ; y ajouter les renvois
   d'étiquettes à corriger (L12) et les notes pour les fiches des 77-18, 77-19, 77-20 et 77-21 (M1, M2, F16) ; commit.
 - [ ] T6 — Gardes ciblées, compilation, mesure après ; recette de relecture du PDF aplati (AC13). Poussée de la branche
   à chaque étape franchie.
@@ -474,7 +533,7 @@ Légende : **✔** preuve lue à la rédaction de la fiche (ligne citée) ; **E0
 
 | R | Règle (section) | Preuve |
 |---|---|---|
-| R01 | L'image n'est publiée que pour `linux/amd64` (S1, S16) | ✔ `.github/workflows/release.yml:69` |
+| R01 | L'image n'est publiée que pour `linux/amd64` (S1, S15) | ✔ `.github/workflows/release.yml:69` |
 | R02 | macOS : développement seulement ; Windows (WSL2) non testé (S1) | ✔ `ci.yml:31, 57, 94` (Ubuntu seule) ; décision du Project Lead (#1910) |
 | R03 | Docker avec le plugin Compose, commande `docker compose` (S2) | ✔ compose ; numéros de version ✘ (F5) |
 | R04 | Le compose fournit MariaDB 10.11 (S2, S8) | ✔ `docker-compose.yml:4` (`mariadb:10.11`), `.env.example` (« MariaDB 10.11+ ») |
@@ -484,7 +543,7 @@ Légende : **✔** preuve lue à la rédaction de la fiche (ligne citée) ; **E0
 | R08 | `docker-compose.yml` publie le port 80 sur toutes les interfaces (S4, S11) | ✔ `docker-compose.yml:163` ; prod `:186` et dev `:15` en `127.0.0.1` |
 | R09 | Le port 3306 n'est pas publié (S4) | ✔ `docker-compose.yml:16-23` ; dépannage en loopback seulement |
 | R10 | Un port publié par Docker contourne le pare-feu de l'hôte (S4) | ✔ commentaire `docker-compose.yml:16-18` |
-| R11 | Avec `docker-compose.prod.yml`, la base n'est pas dans le compose (S4, S16) | ✔ `docker-compose.prod.yml` (service `kesh-api` seul) |
+| R11 | Avec `docker-compose.prod.yml`, la base n'est pas dans le compose (S4, S15) | ✔ `docker-compose.prod.yml` (service `kesh-api` seul) |
 | R12 | `KESH_PORT` : défaut 80 ; 0 ou valeur invalide : 80, avec avertissement (S5) | ✔ `config.rs:648-657` |
 | R13 | `KESH_HOST` : défaut `127.0.0.1` hors Docker ; `0.0.0.0` dans les compose (S5, S7) | ✔ `config.rs:669` ; `docker-compose.yml:70` |
 | R14 | Sous Linux, un utilisateur non root ne lie pas un port < 1024 (S5) | ✔ `.env.example` (option d) |
@@ -501,27 +560,27 @@ Légende : **✔** preuve lue à la rédaction de la fiche (ligne citée) ; **E0
 | R25 | Avec `docker-compose.yml`, `MARIADB_ROOT_PASSWORD` et `MARIADB_PASSWORD` sont obligatoires : Compose refuse de démarrer en nommant la variable (S9) | ✔ `docker-compose.yml:12, 15` (`${…:?…}`) |
 | R26 | MariaDB ne lit ces mots de passe qu'à la création de la base ; les changer ensuite dans `.env` ne les change pas (erreur 1045) (S9) | ✔ commentaire `docker-compose.yml:6-10` ; 1045 : E0 (`sec:mariadb-mdp`) |
 | R27 | Kesh avertit au démarrage d'un mot de passe applicatif recopié du gabarit ; rien ne signale le mot de passe root resté au gabarit (S9) | E0 : `config.rs` (avertissement), `.env.example:443-446` |
-| R28 | `DATABASE_URL` est composée par `docker-compose.yml` ; la ligne du `.env` n'y sert pas, elle sert à `docker-compose.prod.yml` (S9, S16) | ✔ `docker-compose.yml:66` ; `docker-compose.prod.yml` (`${DATABASE_URL}`) |
+| R28 | `DATABASE_URL` est composée par `docker-compose.yml` ; la ligne du `.env` n'y sert pas, elle sert à `docker-compose.prod.yml` (S9, S15) | ✔ `docker-compose.yml:66` ; `docker-compose.prod.yml` (`${DATABASE_URL}`) |
 | R29 | Mot de passe en hexadécimal : un `/` de base64 casse l'URL (S9 : renvoi à `sec:env-vars`) | ✔ `.env.example` |
 | R30 | Une valeur contenant `$` se met entre apostrophes simples (S9 : renvoi à `sec:env-vars`) | ✔ `.env.example` |
 | R31 | `.env` n'entre pas dans Git et se protège (`chmod 600`) (S9) | ✔ `.gitignore:17` ; `.env.example` |
 | R32 | `docker compose up -d` relit `.env` ; `restart` non (S10, S11) | ✔ commentaire `docker-compose.yml:59-63` |
 | R33 | Seules les variables listées sous `environment:` du compose atteignent Kesh (S9 : renvoi à `sec:env-vars`) | ✔ commentaire du compose ; test `configuration_transmise` |
 | R34 | `/health` : cinq champs ; 503 `degraded` si la base ne répond pas (S11) | ✔ `routes/health.rs:42-60` |
-| R35 | `POST /api/v1/setup/admin` est public, ouvert tant qu'aucun utilisateur n'existe ; la première personne qui l'atteint devient administrateur ; il se ferme (410) au premier succès ; deux voies pour fermer la fenêtre : `KESH_ADMIN_PASSWORD` seul suffit, l'identifiant vaut `admin` par défaut (administrateur créé avant l'ouverture du port), ou port lié à `127.0.0.1:8080` et tunnel SSH vers `127.0.0.1:8080` (S11) | ✔ `routes/setup.rs:1-7, 80` ; `lib.rs:1643` ; `main.rs:280, 565` ; tunnel : E0 |
+| R35 | L'écran `/setup` (route publique `POST /api/v1/setup/admin`, qui ne s'écrit pas au manuel) est ouvert tant qu'aucun utilisateur n'existe ; la première personne qui l'atteint devient administrateur ; il se ferme (410) au premier succès ; **le compose publié ne rend pas le mot de passe obligatoire** (`docker-compose.yml:72-75`, décision de Guy du 2026-12-08) : sans mot de passe dans `.env`, `/setup` est ouvert dès le démarrage, et S11 dit le geste qui protège ; deux voies pour fermer la fenêtre : `KESH_ADMIN_PASSWORD` seul suffit, l'identifiant vaut `admin` par défaut (administrateur créé avant l'ouverture du port), ou port lié à `127.0.0.1:8080` et tunnel SSH vers `127.0.0.1:8080` (S11) | ✔ `routes/setup.rs:1-7, 80` ; `lib.rs:1643` ; `main.rs:280, 565` ; tunnel : E0 |
 | R36 | `/setup` : 5 **échecs** en 15 minutes par adresse, remis à zéro au succès, quota partagé avec la connexion (S11) | ✔ `routes/setup.rs:79-87`, `rate_limit.rs` |
 | R37 | `KESH_COOKIE_SECURE` : `true` par défaut ; seules `true`, `1`, `false`, `0` sont admises ; autre valeur : démarrage refusé (S12) | ✔ `config.rs:1101-1106` |
 | R38 | Sur une adresse `http://`, le navigateur refuse le cookie `Secure` : la connexion échoue (S12) | ✔ commentaire `docker-compose.yml:81-84` ; essai (`http://localhost` compris ; `/setup` crée le compte, un second essai rend 410) : E0 |
 | R39 | Derrière un proxy, tous les utilisateurs partagent l'adresse du proxy pour le limiteur ; 5 échecs de connexion en 15 minutes bloquent tout le monde 30 minutes ; le limiteur du mot de passe oublié compte **chaque** demande, même réussie : cinq demandes légitimes le bloquent pour toute l'installation (S12) | E0 : `ConnectInfo<SocketAddr>` dans `routes/auth.rs` ; ✔ `routes/auth.rs:992-993` (`check_and_record`) ; `.env.example` `KESH_RATE_LIMIT_*` ; #173 |
 | R40 | `X-Real-IP` n'est jamais lu ; `X-Forwarded-For` ne l'est que dans le filtre d'adresse de `/mcp`, venant d'un mandataire déclaré (S12) | ✔ `mcp/reseau.rs:8, 76, 196, 202` ; aucune autre occurrence dans `crates/kesh-api/src` |
 | R41 | `KESH_ADMIN_IMPORT_MAX_MB` : défaut 2048, bornes 1 à 10240 ; le proxy admet au moins cette taille sur `/api/v1/admin/` (S12, S13, S14) | ✔ `config.rs:261-264, 970` |
-| R42 | Les exemples Nginx, Caddy et Traefik ne sont pas testés par Kesh (S13 à S15) | ✔ aucune occurrence hors `docs/` |
+| R42 | Les exemples Nginx et Caddy ne sont pas testés par Kesh (S13, S14) | ✔ aucune occurrence hors `docs/` |
 | R43 | Un `location` Nginx n'hérite pas des directives `proxy_*` d'un autre (S13) | E0 : documentation du produit tiers (non prouvable au dépôt : écrire comme conseil, ou retirer) |
-| R44 | Traefik : limiteur de débit, en-têtes ; ne pas publier le port 80 de `kesh-api` derrière lui (S15) | E0 : à essayer sur une installation jetable, sinon « exemple à adapter » |
-| R45 | Avec `docker-compose.prod.yml`, le réseau Docker externe `frontend` se crée avant le premier démarrage (S16) | ✔ `docker-compose.prod.yml:11-14, 224-226` |
-| R46 | `docker-compose.prod.yml` lie le port 80 à `127.0.0.1` ; un proxy sur l'hôte dispute le port 80, d'où `127.0.0.1:8080:80` et un suivi vers `http://127.0.0.1:8080` (S4, S13, S14, S16, S17) | ✔ `docker-compose.prod.yml:186` ; conflit de port et montage : E0 (épreuve de F6) ; publication réelle sur DSM : Q5 |
-| R47 | Prérequis de DSM (version, modèles, RAM, disque) (S16) | R01 pour « x86-64 » ✔ ; le reste ✘ ou E0 (Q5) |
-| R48 | Container Manager redémarre les conteneurs au démarrage de DSM (S16) | ✔ `restart: unless-stopped` du compose ; comportement de DSM : E0 / ✘ |
+| R44 | Traefik : limiteur de débit, en-têtes ; ne pas publier le port 80 de `kesh-api` derrière lui | **✘ retirée** : exemple Traefik retiré du manuel (décision de Guy du 2026-12-08, F10) |
+| R45 | Avec `docker-compose.prod.yml`, le réseau Docker externe `frontend` se crée avant le premier démarrage (S15) | ✔ `docker-compose.prod.yml:11-14, 224-226` |
+| R46 | `docker-compose.prod.yml` lie le port 80 à `127.0.0.1` ; un proxy sur l'hôte dispute le port 80, d'où `127.0.0.1:8080:80` et un suivi vers `http://127.0.0.1:8080` (S4, S13, S14, S15, S16) | ✔ `docker-compose.prod.yml:186` ; conflit de port et montage : E0 (épreuve de F6) ; publication réelle sur DSM : Q5 |
+| R47 | Prérequis de DSM (version, modèles, RAM, disque) (S15) | R01 pour « x86-64 » ✔ ; le reste ✘ ou E0 (Q5) |
+| R48 | Container Manager redémarre les conteneurs au démarrage de DSM (S15) | ✔ `restart: unless-stopped` du compose ; comportement de DSM : E0 / ✘ |
 
 **Règles du chapitre actuel ajoutées au relevé (M4)** : chacune se trie à l'étape 0 : **garder**, **renvoyer** à un autre
 chapitre, ou **retirer avec motif**.
@@ -535,23 +594,25 @@ chapitre, ou **retirer avec motif**.
 | R53 | Cours de change : le démarrage et la connexion n'attendent jamais la source ; un accès bloqué se signale à l'écran *Cours de change* et les cours se saisissent à la main ; `NO_PROXY` exclut des hôtes (`prerequis-systeme.tex:71`) | garder (S6) | E0 : code du récupérateur de cours |
 | R54 | Web Station de DSM occupe le port 80 (`prerequis-systeme.tex:98-100`) | trancher avec F6 et Q5 | E0 / Q5 |
 | R55 | `SAUVEGARDE_RESEAU` des conteneurs de sauvegarde (`installation.tex:393`) ; la base et l'IP LAN du NAS sont à R60 | renvoyer à la 77-20 | E0 : compose de sauvegarde |
-| R56 | Sur DSM, une modification du `.env` s'applique par SSH ; l'interface de Container Manager ne met pas Kesh à jour (`installation.tex:418, 495`) | garder (S16) ou ✘ (« selon votre version de DSM ») | Q5 |
-| R57 | Traefik : `acme.json` contient la clé privée TLS et doit être sauvegardé ; socket Docker en lecture seule ; tableau de bord désactivé (`installation.tex:325-328`) | garder (S15) ou retirer avec motif | E0 : essai sur installation jetable, sinon « exemple à adapter » |
-| R58 | `curl -k` pour un certificat auto-signé (`installation.tex:482`) | garder (S16, vérification) | E0 |
+| R56 | Sur DSM, une modification du `.env` s'applique par SSH ; l'interface de Container Manager ne met pas Kesh à jour (`installation.tex:418, 495`) | garder (S15) ou ✘ (« selon votre version de DSM ») | Q5 |
+| R57 | Traefik : `acme.json` contient la clé privée TLS et doit être sauvegardé ; socket Docker en lecture seule ; tableau de bord désactivé (`installation.tex:325-328`) | **retirer** : exemple Traefik retiré du manuel (décision de Guy du 2026-12-08, F10) | ✘ |
+| R58 | `curl -k` pour un certificat auto-signé (`installation.tex:482`) | garder (S15, vérification) | E0 |
 
-**Règles ajoutées par les validations P2 (M-A) et P3 (R60, R61) :**
+**Règles ajoutées par les validations P2 (M-A) et P3 (R60, R61), puis R62 (2026-12-08) :**
 
 | R | Règle (section) | Preuve |
 |---|---|---|
 | R59 | Quand la base a déjà un administrateur, `/setup` est fermé (410) et les variables `KESH_ADMIN_*` ne créent rien ; retirer `KESH_ADMIN_USERNAME` et `KESH_ADMIN_PASSWORD` de `.env` après la première connexion : si vous changez ensuite le mot de passe dans Kesh, le redémarrage suivant remet celui de `.env` et révoque les sessions (S11, deux phrases ; détail à la 77-19) | ✔ `bootstrap.rs:20-30`, cas 4 (même mot de passe : rien), cas 5 (mot de passe différent : réécrit, sessions révoquées), cas 6 (aucun utilisateur ne correspond : rien) ; `routes/setup.rs` (410) ; `.env.example:100-110` |
-| R60 | Avec `docker-compose.prod.yml`, créer d'abord la base et le compte (`sec:init-db-manuelle`) ; `DATABASE_URL` : nom du conteneur MariaDB sur le réseau `frontend` (port 3306), ou, avec le paquet MariaDB de DSM, l'IP LAN du NAS et le port du paquet (3307 par défaut), jamais `localhost` (S16) | ✔ `.env.example:43-48` ; `docker-compose.prod.yml` (`${DATABASE_URL}`) ; port 3307 : documentation Synology citée par `.env.example` |
-| R61 | Premier démarrage : un seul `docker compose up -d`, après les secrets, la version et la voie de fermeture de `/setup` ; sur le NAS, administrateur créé avant d'ouvrir le proxy de DSM (S11, S16, S17) | ✔ `docker-compose.yml:163` (`"80:80"` dès le démarrage) ; `main.rs:280, 565` ; `website/installer.html` (ordre) |
+| R60 | Avec `docker-compose.prod.yml`, créer d'abord la base et le compte (`sec:init-db-manuelle`) ; `DATABASE_URL` : nom du conteneur MariaDB sur le réseau `frontend` (port 3306), ou, avec le paquet MariaDB de DSM, l'IP LAN du NAS et le port du paquet (3307 par défaut), jamais `localhost` (S15) | ✔ `.env.example:43-48` ; `docker-compose.prod.yml` (`${DATABASE_URL}`) ; port 3307 : documentation Synology citée par `.env.example` |
+| R61 | Premier démarrage : un seul `docker compose up -d`, après les secrets, la version et la voie de fermeture de `/setup` ; sur le NAS, administrateur créé avant d'ouvrir le proxy de DSM (S11, S15, S16) | ✔ `docker-compose.yml:163` (`"80:80"` dès le démarrage) ; `main.rs:280, 565` ; `website/installer.html` (ordre) |
+| R62 | Kesh n'exige du proxy ni limiteur de débit général ni en-têtes de sécurité propres ; il pose sa `Content-Security-Policy` ; HSTS et les autres en-têtes que les exemples posent sont à la charge du proxy (S12 ; règle utile à tout proxy, qui n'est plus portée par l'exemple Traefik) | E0 : `middleware/csp.rs:34-45`, `lib.rs:1717` et les couches de `lib.rs` ; `grep -n "limit_req" installation.tex` (exemple Nginx) |
 
 **Colonne « type » du relevé (M-D).** Le fichier `77-17-inventaire-regles.md` porte une colonne « type » par ligne :
 **possédée** (règle écrite par la 77-17, marqueur obligatoire), **renvoi** (la règle vit dans un autre chapitre, la
 77-17 renvoie sans la redire : pas de marqueur) ou **✘** (retirée : pas de marqueur). Lignes de renvoi : R23, R29, R30,
-R33 (`sec:env-vars`, 77-18), R51 (77-18 ou 77-19), R55 (77-20). Lignes ✘ : R07 et la part non prouvée de R47. Toutes les
-autres sont **possédées**, R59 à R61 comprises (la ligne R54 prend son type après arbitrage F6 et Q5).
+R33 (`sec:env-vars`, 77-18), R51 (77-18 ou 77-19), R55 (77-20). Lignes ✘ : R07, R44, R57 (Traefik) et la part non prouvée de R47. Toutes les
+autres sont **possédées**, R59 à R62 comprises (la ligne R54 prend son type après arbitrage F6 et Q5).
+**Décompte recompté le 2026-12-08, depuis ce tableau** (R01 à R62, soit 62 lignes) : ✘ 3 (R07, R44, R57) ; renvoi 6 (R23, R29, R30, R33, R51, R55) ; possédées 53, R54 comprise (**53 marqueurs `% R###` attendus au plus** : R54 passe en renvoi ou ✘ si F6 et Q5 le décident). R47 reste possédée pour sa part prouvée (« x86-64 »).
 
 Les marqueurs `% R###` du chapitre prennent ces numéros ; la validation vérifie que chaque marqueur a sa ligne **possédée**
 et chaque ligne possédée son marqueur (les lignes ✘ et les lignes de renvoi n'ont pas de marqueur).
@@ -567,6 +628,7 @@ et chaque ligne possédée son marqueur (les lignes ✘ et les lignes de renvoi 
 - Le manuel dit les trois pièges du premier accès : l'accès réseau à fermer avant la création de l'administrateur, le
   cookie `Secure` en HTTP, le proxy HTTPS.
 - Le tableau des ports est corrigé : `docker-compose.yml` publie le port 80 sur toutes les interfaces.
+- L'exemple Traefik est retiré du manuel d'administration ; les exemples Nginx et Caddy restent.
 
 ## Décisions du Project Lead (2026-12-05, à reprendre à la validation)
 
@@ -578,30 +640,27 @@ et chaque ligne possédée son marqueur (les lignes ✘ et les lignes de renvoi 
 - Le chapitre dit les trois pièges : cookie `Secure` en HTTP, proxy HTTPS, accès réseau à fermer avant `/setup` (F8).
 - Toute règle visible s'écrit au manuel ; pas d'E2E ; le chapitre entre dans `main` dès sa revue close.
 
+## Décisions de Guy du 2026-12-08
+
+- **L'exemple Traefik se retire du manuel d'administration** ; Nginx et Caddy restent (F10 : sites traités, renvois, règles
+  conservées ailleurs).
+- **L'administrateur obligatoire dans le `docker-compose.yml` publié** : « ce n'est pas urgent pour l'instant : je propose
+  d'attendre ». Le fichier d'installation ne change pas dans cette story, aucune issue ne s'ouvre ; le chapitre décrit le
+  comportement actuel et dit le geste qui protège (F8, point 1). Le sujet reste ouvert chez Guy, non réglé.
+
 ## Questions pour le Project Lead
 
 - **Q1 — Noms de tiers (F13).** Le guide (point 14) interdit tout nom de logiciel tiers, mais un manuel d'administration
   nomme Docker, MariaDB et le proxy. Proposition : autoriser dans ce manuel les produits que l'administrateur installe ou
-  configure (Docker, Compose, MariaDB, Nginx, Caddy, Traefik, Synology DSM, Container Manager, Let's Encrypt), et retirer
-  les autres. Une phrase de plus au guide ? La story avance sur cette proposition, sans modifier le guide.
-- **Q2 — Traefik (F10), attend Guy.** L'exemple actuel ne fonctionne pas tel quel (F10 : le `"80:80"` de `kesh-api` reste
-  publié par l'addition des listes `ports` ; `networks: kesh-internal` seul coupe Kesh de `mariadb`). **Proposition : retirer
-  S15 et ne garder que Nginx et Caddy.** Alternative : mettre Traefik sur `kesh-network`, retirer `ports:` dans le fichier
-  même, et l'éprouver, sans les extensions tierces.
+  configure (Docker, Compose, MariaDB, Nginx, Caddy, Synology DSM, Container Manager, Let's Encrypt), et retirer
+  les autres (Traefik compris, F10). Une phrase de plus au guide ? **Ne bloque pas la rédaction** : la story avance sur cette
+  proposition, sans modifier le guide.
 - **Q3 — #1907 (F2).** Laisser l'installation depuis les sources à une story à part (proposé), ou la traiter ici ? La
-  traiter exige une machine d'essai et allongerait le chapitre d'au moins une section.
+  traiter exige une machine d'essai et allongerait le chapitre d'au moins une section. **Ne bloque pas la rédaction** : #1907 reste laissée.
 - **Q5 — Synology (F15).** Quelle version de DSM et quel modèle tiennent les livres de production, et le manuel peut-il
   les nommer comme « version essayée » ? Quelle publication du port 80 porte le compose réel de DSM (F6) ? Sans réponse,
-  la fiche écrit « selon votre version de DSM » et ne cite aucun prérequis de DSM hors « x86-64 ».
-- **Q6 — Administrateur obligatoire dans le compose publié (F8).** Rendre `KESH_ADMIN_USERNAME` et `KESH_ADMIN_PASSWORD`
-  obligatoires dans `docker-compose.yml` fermerait la fenêtre de `/setup` à la source. C'est un point de sécurité, peut-être
-  un P1 : **la fiche n'en décide pas** et écrit les deux voies de F8 telles que le compose les laisse aujourd'hui.
-  **Désaccord à ne pas laisser passer (L-9)** : `.env.example` (lignes ~100-110) qualifie `/setup` de « Recommandé pour
-  installations interactives », alors que le manuel met les variables d'abord (première voie de F8). La fiche ne tranche
-  pas : si le Project Lead retient les variables d'abord, ce commentaire de `.env.example` se corrige (une issue, hors
-  de cette story) pour que le chapitre ne contredise pas un texte que l'administrateur lit. **Deux autres désaccords du
-  même genre** : `premier-demarrage.tex:39` (« `/setup` est préférable pour les déploiements interactifs ») contredit la
-  première voie (note pour la 77-19, T5) ; `.env.example:72-75` propose l'option (b) de S5, retirée (F6 bis).
+  la fiche écrit « selon votre version de DSM » et ne cite aucun prérequis de DSM hors « x86-64 ». **Ne bloque pas la rédaction**, qui écrit sans cette réponse ; elle bloque seulement R47, R54 et R56 si l'on veut plus que « selon votre version de DSM ».
+*Questions tranchées le 2026-12-08, retirées de cette liste : Q2 (Traefik) et Q6 (administrateur obligatoire) ; voir ci-dessus. Q4 était déjà retirée ; il reste Q1, Q3 et Q5, aucune ne bloque la rédaction.*
 
 ## Dev Notes
 
@@ -609,14 +668,14 @@ et chaque ligne possédée son marqueur (les lignes ✘ et les lignes de renvoi 
 
 Aucun module de production. Fichiers : `prerequis-systeme.tex`, `installation.tex`, une ligne dans `premier-demarrage.tex`,
 `a-propos-de-ce-manuel.tex` (une ligne de la note, tenue par la 77-16, ou la note si la 77-16 n'est pas fusionnée), `website/installer.html` et `website/en/install.html` (F17), `utilisateur/annexes.tex` (l'annexe, seulement si F12 trouve une entrée),
-`administration/annexes.tex` (une ligne, `:36`), `77-17-inventaire-regles.md`. **Dix-sept sections pour
+`administration/annexes.tex` (une ligne, `:36`), `le-serveur-mcp.tex:125` et `sauvegarde-et-restauration.tex:596` (un renvoi chacun, F10), `77-17-inventaire-regles.md`. **Seize sections pour
 deux chapitres** : la règle de splitting compte les modules, pas les sections ; si la validation recycle
 ses défauts (une passe N+1 de sévérité égale), signaler le signal au Project Lead et scinder au chapitre : 77-17a
-(prérequis, S1 à S6) et 77-17b (installation, S7 à S17).
+(prérequis, S1 à S6) et 77-17b (installation, S7 à S16).
 
 ### Ce qui doit rester vrai
 
-- Les étiquettes de la table du Périmètre ne changent pas de nom.
+- Les étiquettes de la table du Périmètre ne changent pas de nom ; seule `sec:traefik` disparaît, avec son exemple (F10).
 - `docs/manual/chapitres.txt` et les lignes `\input` de `admin-manual.tex` ne changent pas (G29).
 - Les gestes de mise à jour, sauvegarde, sécurité restent aux chapitres qui les portent (renvois par `\ref`).
 - Aucun numéro d'issue, aucune mention de version dans le corps.
@@ -689,3 +748,14 @@ ses défauts (une passe N+1 de sévérité égale), signaler le signal au Projec
   à 6 sans les distinguer). Variante simple proposée au Project Lead : R59 se borne aux six cas de la matrice, sans règle
   nouvelle ; et, pour M4, retirer S15 plutôt que le réparer. La tendance reste à 0/0/4/9 : le recyclage n'appelle pas la
   coupe 77-17a/77-17b tant que S15 sort. Une passe P4 (Sonnet, complète) reste nécessaire : `77-17-validate-prompt-p4.md`.
+- 2026-12-08 : mise à jour selon deux décisions de Guy (Opus 5.5), sur la tête fusionnée avec `epic/77-documentation-langage-clair`.
+  (1) **Traefik sort du manuel d'administration** : S15 de l'ancien plan, F10 (réécrite), Q1 et F13, R42, R44 et R57 (✘),
+  T0 et T3, AC8 (cinq étiquettes, `sec:traefik` supprimée), notes de version ; les trois lignes d'autres chapitres qui le citent
+  (`le-serveur-mcp.tex:125`, `sauvegarde-et-restauration.tex:596`, `a-propos-de-ce-manuel.tex:25`) entrent au Périmètre et à T4 ;
+  les autres sites du dépôt sont traités ou déclarés en F10 ; la règle utile à tout proxy (limite de débit, en-têtes, adresse
+  du client) reste en S12 (R39, R40, R62 neuve). Les deux chapitres passent de dix-sept à **seize sections** (S16 et S17
+  deviennent S15 et S16). (2) **L'administrateur obligatoire dans le compose publié attend** : le fichier d'installation ne
+  change pas, aucune issue ne s'ouvre ; F8 décrit le comportement actuel et le geste qui protège, sans mode d'emploi d'abus ; R35
+  réécrite ; Q6 retirée. Questions restantes : Q1, Q3, Q5, aucune ne bloque la rédaction (Q2 et Q6 tranchées). Relevé recompté : 62
+  lignes (R01 à R62), 3 ✘, 6 renvois, 53 marqueurs attendus au plus. Passe P4 (Sonnet ou Opus, contexte frais) à lancer :
+  `77-17-validate-prompt-p4.md` mis à jour. Les entrées précédentes gardent leur numérotation d'origine (S16, S17, Q2, Q6).
