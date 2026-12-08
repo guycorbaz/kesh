@@ -623,7 +623,7 @@
 					{/each}
 				</tbody>
 				<tfoot>
-					<tr class="border-t">
+					<tr class="border-t border-text-muted">
 						<td class="px-2 py-1" colspan={MOVEMENTS_LABEL_SPAN}>
 							{i18nMsg('reports-ledger-movements-total', 'Total des mouvements')}
 							{#if s.currency}
