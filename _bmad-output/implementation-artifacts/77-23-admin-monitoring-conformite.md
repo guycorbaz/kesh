@@ -237,7 +237,7 @@ Sonnet 5.5 (développement, 2026-12-09), sur la branche `story/77-23-admin-monit
 - AC2 : `grep` des lois, zéro (un faux positif : « écart. » correspond à `art\.`). AC4 : seulement des adresses IP et la date de l'exemple. AC1 : le seul « garanti » est « ne garantit aucune conformité ». G18 : le fragment figure une fois, aucune autre tournure.
 - F4 : les dix numéros de comptes (2200, 1171, 2206, 1170, 2000, 1100, 6940, 3800, 6900, 3805) figurent une fois dans chacun des trois plans de `kesh-core/assets/charts/`.
 - Compilation du manuel d'administration, hors du dépôt (copie sous `kesh-gate-logs/s77-23/`), trois passes `xelatex` : aucune référence indéfinie ; 171 `Overfull` contre 180 sur `main` (aucun de plus). Pages rendues relues en image et en texte aplati : un tableau débordait après l'intertitre en ligne (corrigé par une phrase d'introduction avant chaque tableau).
-- `textes_coherents` : voir la ligne finale ci-dessous.
+- `textes_coherents` (`cargo nextest run -p kesh-api -E 'binary(textes_coherents)'`, file de la station, tête `0c55d5c5f`) : 44 tests, 44 réussis (G18, G19, G26, G29 compris). `configuration_transmise` et `audit_route_registry` n'ont pas tourné : gate ciblé au seul binaire `textes_coherents` ; ils tournent à la revue.
 
 ### Non exercé
 - Les épreuves sur installation jetable de l'étape 0 (`/health` 200 puis 503, `unhealthy`, ligne `DEBUG` du filtre) n'ont pas été jouées : aucune installation Docker n'a été montée. Les règles s'appuient sur la lecture du code (`health.rs`, `logging.rs`, `reseau.rs`, compose) citée à l'inventaire.
