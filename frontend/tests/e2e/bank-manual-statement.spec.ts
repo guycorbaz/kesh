@@ -287,6 +287,60 @@ test('75-4 — réponse perdue à l’enregistrement : avis, relevé trouvé à 
 	expect(await relevesDuCompte(page, bankAccountId)).toHaveLength(1);
 });
 
+/** Cinquième IBAN synthétique valide, pour la story 95-1 (aucun relevé des autres tests). */
+const IBAN_E = 'CH5604835012345678009';
+
+/**
+ * Story 95-1 (#1875) — un relevé saisi **sans soldes** s'enregistre (ni contrôle d'équilibre ni
+ * écart), et l'accueil n'affiche ni « Relevé du … » ni écart pour un compte qui n'a que lui ;
+ * un solde seul est refusé par la raison « solde isolé » avant même la vérification.
+ */
+test('95-1 — un relevé saisi sans soldes s’enregistre, et l’accueil n’affiche ni relevé ni écart', async ({
+	page,
+}) => {
+	const comptable = await createUser(page, 'Comptable');
+	await login(page, comptable, USER_PASSWORD);
+	const today = todayInZurich();
+	const bankAccountId = await wiredBankAccountViaApi(page, IBAN_E);
+	await page.goto('/bank-import/manual');
+	await expect(page.getByTestId('bank-import-manual-opening-optional')).toBeVisible();
+	await expect(page.getByTestId('bank-import-manual-closing-optional')).toBeVisible();
+
+	// Un seul solde : refusé, raison dite à côté du bouton.
+	await remplir(page, {
+		bankAccountId,
+		from: dayBefore(today),
+		to: today,
+		opening: '1000',
+		closing: '',
+		lignes: troisLignes(today),
+	});
+	await expect(page.getByTestId('bank-import-manual-save')).toBeDisabled();
+	await expect(page.getByTestId('bank-import-manual-block-reason')).toHaveAttribute(
+		'data-reason',
+		'balances-incomplete',
+	);
+
+	// Aucun solde : ni solde calculé ni écart, la vérification passe, l'enregistrement aussi.
+	await page.getByTestId('bank-import-manual-opening-balance').fill('');
+	await expect(page.getByTestId('bank-import-manual-gap')).toHaveCount(0);
+	await expect(page.getByTestId('bank-import-manual-computed-closing')).toHaveCount(0);
+	await page.getByTestId('bank-import-manual-verify').click();
+	await expect(page.getByTestId('bank-import-manual-preview-ok')).toBeVisible();
+	await expect(page.getByTestId('bank-import-manual-save')).toBeEnabled();
+	await page.getByTestId('bank-import-manual-save').click();
+	await expect(page).toHaveURL(/\/bank-import$/);
+	await expect(page.getByTestId('bank-import-list-row').first()).toHaveAttribute('data-source-format', 'MANUAL');
+
+	// L'accueil : le compte est là, sans « Relevé du … » ni écart.
+	await page.goto('/');
+	await expect(page.getByTestId(`homepage-bank-name-${bankAccountId}`)).toBeVisible();
+	await expect(page.getByTestId(`homepage-bank-balance-${bankAccountId}`)).toBeVisible();
+	await expect(page.getByTestId(`homepage-bank-statement-${bankAccountId}`)).toHaveCount(0);
+	await expect(page.getByTestId(`homepage-bank-gap-${bankAccountId}`)).toHaveCount(0);
+	await expect(page.getByTestId(`homepage-bank-gap-unavailable-${bankAccountId}`)).toHaveCount(0);
+});
+
 test('un utilisateur Consultation ne voit pas le lien, et /bank-import/manual le renvoie', async ({ page }) => {
 	const lecteur = await createUser(page, 'Consultation');
 	await login(page, lecteur, USER_PASSWORD);

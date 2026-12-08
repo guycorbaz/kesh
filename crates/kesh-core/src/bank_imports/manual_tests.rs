@@ -186,7 +186,7 @@ fn count_source_variants(name: &str) -> usize {
 #[test]
 fn all_covers_every_declared_variant() {
     let n = count_source_variants("ManualStatementReason");
-    assert_eq!(n, 11, "variantes de ManualStatementReason dans le source");
+    assert_eq!(n, 12, "variantes de ManualStatementReason dans le source");
     assert_eq!(n, ManualStatementReason::COUNT);
     assert_eq!(n, ManualStatementReason::ALL.len());
     let n = count_source_variants("ManualStatementField");

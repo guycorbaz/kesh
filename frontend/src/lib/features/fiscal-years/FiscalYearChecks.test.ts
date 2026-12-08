@@ -193,7 +193,7 @@ describe('FiscalYearChecks — contenus et liens', () => {
 		const status = screen.getByTestId('fiscal-year-checks-status-BANK_STATEMENT_AT_YEAR_END');
 		expect(status.textContent).toMatch(/UBS : écart de .*100\.00.* entre les livres et le relevé du 31\.12\.2026/);
 		expect(screen.getByTestId('fiscal-year-checks-not-checkable').textContent).toMatch(
-			/Poste : non vérifiable — aucun relevé importé ne porte de solde/
+			/Poste : non vérifiable — aucun relevé ne porte de solde/
 		);
 		expect(screen.getByTestId('fiscal-year-checks-link-BANK_STATEMENT_AT_YEAR_END').getAttribute('href')).toBe(
 			'/bank-accounts'

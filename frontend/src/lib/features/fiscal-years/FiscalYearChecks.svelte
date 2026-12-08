@@ -82,13 +82,13 @@
 			case 'MISSING':
 				return i18nMsg(
 					'fiscal-years-checks-k3-missing',
-					'{ $name } : aucun relevé arrêté dans l’exercice.',
+					'{ $name } : aucun relevé avec solde arrêté dans l’exercice.',
 					{ name }
 				);
 			case 'ENDS_BEFORE_YEAR_END':
 				return i18nMsg(
 					'fiscal-years-checks-k3-ends-before',
-					'{ $name } : le dernier relevé de l’exercice s’arrête le { $date }, avant sa fin.',
+					'{ $name } : le dernier relevé avec solde de l’exercice s’arrête le { $date }, avant sa fin.',
 					{ name, date: issue.statementDate ? formatSwissDate(issue.statementDate) : '' }
 				);
 			case 'GAP':

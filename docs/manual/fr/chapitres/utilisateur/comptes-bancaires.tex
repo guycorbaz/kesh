@@ -80,7 +80,7 @@ Depuis la version~0.17.6, la carte de crédit se tient comme un compte~: son rel
     \item \textbf{La carte.} \emph{Comptes bancaires} → nouveau compte, type \emph{Carte de crédit}, liée à ce compte de dette (\S\ref{sec:carte-credit}). Si elle porte déjà une dette --- 1'000.00 dans l'exemple ---, saisissez son \textbf{solde d'ouverture} à la création, au sens \emph{Dette}, présélectionné (paragraphe «~Solde d'ouverture~» ci-dessus, \S\ref{sec:solde-ouverture-compte-bancaire}).
     \item \textbf{Le relevé, chaque mois, depuis le PDF de la banque} --- le chemin principal~: \emph{Saisir un relevé à la main} (\S\ref{sec:releve-manuel}), sur la carte. Kesh ne lit pas le PDF~: vous recopiez le relevé. Les \textbf{signes} sont ceux d'une dette~:
     \begin{itemize}
-        \item le \textbf{solde de départ} et le \textbf{solde d'arrivée} se saisissent \textbf{négatifs}~: une dette de 1'000.00 s'écrit \texttt{-1000.00}~;
+        \item le \textbf{solde de départ} et le \textbf{solde d'arrivée} (facultatifs, les deux ou aucun) se saisissent \textbf{négatifs}~: une dette de 1'000.00 s'écrit \texttt{-1000.00}~;
         \item chaque \textbf{achat} se saisit au \textbf{débit}, le \textbf{paiement reçu} de votre banque (et un remboursement d'achat) au \textbf{crédit}.
     \end{itemize}
     Exemple, relevé de mai~: départ \texttt{-1000.00}~; achats de 120.00 et de 80.00 au débit~; paiement reçu de 1'000.00 au crédit~; arrivée \texttt{-200.00}. Le solde calculé ($-1000 + 1000 - 120 - 80$) égale le solde d'arrivée~: le relevé s'enregistre. Notez dans \emph{Numéro du relevé} la référence imprimée sur le PDF~: Kesh ne sait pas encore joindre le PDF lui-même à un relevé saisi.
@@ -92,7 +92,7 @@ Depuis la version~0.17.6, la carte de crédit se tient comme un compte~: son rel
         \item côté \textbf{carte}~: \emph{Rattacher à une écriture existante} sur la ligne du paiement reçu~; la fenêtre propose l'écriture du prélèvement (même montant, sens contraire, déjà rapprochée côté banque)~: choisissez-la, puis \emph{Rattacher} (\S\ref{sec:rattacher-reglement}, «~Un virement entre deux de vos comptes~»). L'avertissement de la ligne vous y invite (\S\ref{sec:deja-comptabilisee}).
     \end{itemize}
     L'ordre peut s'inverser~: la carte d'abord, par \emph{Écriture manuelle} sur le compte de la banque, puis la banque, par \emph{Rattacher}. Kesh ne rattache jamais seul~: il propose l'écriture, vous la choisissez. Ne passez pas d'écriture pour le second côté~: le virement serait compté deux fois.
-    \item \textbf{Le contrôle.} Dans \emph{Comptes bancaires}, le solde de la carte vaut, dans l'exemple, \texttt{-200.00}~: la dette restante, égale au solde d'arrivée du relevé, sans écart (\S\ref{sec:solde-comptable}). Si un écart s'affiche, un achat ou le prélèvement n'est pas encore passé, ou un signe a été saisi à l'envers.
+    \item \textbf{Le contrôle.} Dans \emph{Comptes bancaires}, le solde de la carte vaut, dans l'exemple, \texttt{-200.00}~: la dette restante, égale au solde d'arrivée du relevé (si vous l'avez saisi), sans écart (\S\ref{sec:solde-comptable}). Si un écart s'affiche, un achat ou le prélèvement n'est pas encore passé, ou un signe a été saisi à l'envers.
 \end{enumerate}
 
 \paragraph{Défaire le prélèvement.} \emph{Annuler le rapprochement} sur l'un des deux côtés (depuis le détail de son relevé) ne retire que \textbf{son lien}~: l'écriture reste rapprochée de l'autre côté, rien n'est contre-passé. Annuler ensuite l'autre côté contre-passe l'écriture, comme toute annulation (\S\ref{sec:annuler-rapprochement}).

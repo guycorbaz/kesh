@@ -1958,9 +1958,10 @@ async fn tile_ignores_statements_without_balances(pool: MySqlPool) {
     let a = account_row(&app, &c).await;
     assert_eq!(a["statementClosingBalance"], "650.00", "{a}");
     assert_eq!(a["statementDate"], "2026-08-31", "{a}");
+    // Livres à la date du relevé (31 août) : 0.00, l'écriture de 700.00 datant du 10 septembre.
     assert_eq!(
-        a["statementGap"], "50.00",
-        "livres 700.00, relevé 650.00 : {a}"
+        a["statementGap"], "-650.00",
+        "livres 0.00, relevé 650.00 : {a}"
     );
 
     // Un relevé sans soldes encore plus tardif ne change rien.
@@ -1993,8 +1994,15 @@ async fn k3_ignores_statements_without_balances(pool: MySqlPool) {
         "seuls des relevés sans soldes : non vérifiable — {only}"
     );
 
-    // Cas mixte.
-    let (s, r) = create(&app, &c.jwt, &body(c.bank_account_id)).await;
+    // Cas mixte : un relevé à soldes ancien (août), un relevé de fin d'exercice sans soldes.
+    let aout = json!({
+        "bankAccountId": c.bank_account_id,
+        "periodFrom": "2026-08-01", "periodTo": "2026-08-31",
+        "openingBalance": "0.00", "closingBalance": "650.00",
+        "lines": [ { "bookingDate": "2026-08-10", "details": "Apport",
+                     "amount": "650.00", "direction": "credit" } ]
+    });
+    let (s, r) = create(&app, &c.jwt, &aout).await;
     assert_eq!(s, 201, "{r}");
     let mut dec_stmt = october(c.bank_account_id, "", "");
     dec_stmt["periodFrom"] = json!("2026-12-01");

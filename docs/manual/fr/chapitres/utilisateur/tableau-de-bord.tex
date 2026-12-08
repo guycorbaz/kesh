@@ -14,7 +14,7 @@ tuiles de synthèse, puis, dessous, les deux graphiques de l'exercice ouvert
     \textbf{reste dû} total, dont la part échue. S'y ajoute, pour un comptable ou un
     administrateur, le nombre de factures à rappeler.
     \item \textbf{Comptes bancaires} — pour chaque compte, son \textbf{solde comptable} et,
-    si un relevé a été importé ou saisi, le solde de ce relevé et l'écart entre les deux
+    si un relevé \textbf{avec solde} a été importé ou saisi, le solde de ce relevé et l'écart entre les deux
     (détails ci-dessous).
 \end{itemize}
 
@@ -106,10 +106,10 @@ compte du grand livre partagé par plusieurs comptes bancaires. Un compte bancai
 se lit sur l'écran \emph{Comptes bancaires} (\emph{Afficher les comptes clos},
 \S\ref{sec:clore-compte-bancaire}) et au plan comptable.
 
-Quand un relevé a été importé ou saisi, la tuile affiche aussi \emph{Relevé du \dots} : le solde de
+Quand un relevé \textbf{avec solde} a été importé ou saisi, la tuile affiche aussi \emph{Relevé du \dots} : le solde de
 clôture du relevé \textbf{dont la période se termine le plus tard} (et non du dernier enregistré), à sa
 date --- il se recalcule quand un relevé est supprimé (\S\ref{sec:supprimer-import}). Les relevés \textbf{CAMT.053}
-et les relevés \textbf{saisis à la main} (\S\ref{sec:releve-manuel}) portent un solde de clôture — un import CSV n'en a pas (\S\ref{sec:import-bancaire}). Si
+et les relevés \textbf{saisis à la main avec leurs soldes} (\S\ref{sec:releve-manuel}) portent un solde de clôture — un import CSV n'en a pas (\S\ref{sec:import-bancaire}), ni un relevé saisi sans soldes~: la tuile l'ignore, et ne montre ni «~Relevé du \dots~» ni écart pour un compte qui n'a que de tels relevés (s'il a aussi un relevé avec solde, elle montre le plus tardif de ceux-là). Si
 le solde comptable à cette date diffère du relevé, la tuile affiche l'\textbf{écart}
 (solde comptable − relevé) : typiquement un mouvement bancaire pas encore rapproché.
 
