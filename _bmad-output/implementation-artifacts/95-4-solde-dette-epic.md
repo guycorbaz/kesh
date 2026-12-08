@@ -1,6 +1,6 @@
 # Story 95-4-solde-dette-epic : solde de la dette de l'Epic 95 (le refus de modification d'une facture validée ne contredit plus le dialogue)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-08 (workflow `bmad-create-story`, sans développement). Worktree `kesh-95-4`, branche `story/95-4-solde-dette-epic` (partie de `epic/95-tableau-de-bord`, `origin/main` v0.25.1 fusionné). Fichier d'epic : `_bmad-output/planning-artifacts/epic-95-tableau-de-bord.md`. Release visée : v0.26.0 (provisoire). Issue : **#1955** (P4, `enhancement`, milestone v0.26.0, ouverte par la 95-2). **Plafond d'issues** : Guy a répondu le 2026-12-08 qu'il n'y a pas de plafond fixe, mais que la story reste petite, la release étant prévue le 18 décembre ; **une seule issue est retenue**. Cette story se ferme en dernier, après les 95-1, 95-2, 95-5 et 95-6 (toutes `done` dans `epic/95-tableau-de-bord`).*
 
@@ -98,6 +98,8 @@ Aucune question ouverte : le lot et le texte de D-b sont confirmés comme suite 
 - 2026-12-08 — **Validation P2 ciblée (Sonnet, sur `d26acb4b4`, remédiation de la P1) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW ; validation terminée.** Statut `ready-for-dev`, puis `in-progress` au démarrage du développement.
 - 2026-12-08 — **Développement (Opus 5.5)** : tests rouges (garde 8 rouges, page 2 rouges), textes des quatre catalogues et repli, clé morte retirée, G13 98, spec E2E, manuel R004, captures, relevé de solde ; statut `review`. Ni gate complet ni E2E complet. Prochaine : revue de code P1 (Opus, `95-4-review-prompt-p1.md`).
 - 2026-12-08 — **Revue P1 (Opus, tête `d6db3c69f`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW ; remédiation.** R1-1 : R035 renvoie à la dévalidation, puis à l'avoir si quelque chose retient la facture. R1-2 : R004 dit le refus de l'enregistrement quand la facture a été validée ailleurs (« Transition d'état interdite », `crates/kesh-db/src/repositories/invoices.rs:1277-1282`) : rechargez-la. R1-3 : « Chaque refus nomme son motif » excepte la première ligne (R404) et le conflit de version. R1-4 : `invoice-pdf-error-charset-invoice-number` réécrite dans les quatre catalogues et son repli (« Le numéro d'une facture validée ne se corrige pas… »), AC4, D-c et AC6 corrigés ; seule exception à l'AC4, texte seul. R1-5 : bandeau des six captures déclaré au Dev Agent Record. Décompte : 5 LOW traités, 0 écarté, 0 issue. Contrôles de la remédiation (gate ciblé, journaux `kesh-gate-logs/e95/95-4/`) : `cargo fmt --check` et `clippy -p kesh-i18n -p kesh-api` verts ; `kesh-api` lib 892, `textes_coherents` 44, `kesh-i18n` 43 passés ; Vitest `i18n` 22 fichiers, 281 tests passés ; `langage-clair.py` : 4 phrases au-dessus du seuil, toutes préexistantes (5 avant, la ligne 30 est coupée). Gate complet et E2E complet : à l'orchestrateur. Tendance : première passe. Prochaine : passe ciblée P2 sur ce seul commit (`95-4-review-prompt-p2-ciblee.md`, Sonnet).
+- 2026-12-08 — **Revue P2 ciblée (Sonnet, sur la remédiation de la P1) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW ; revue terminée.**
+- 2026-12-08 — **Story terminée.** Gate complet sur le serveur d'exécution, tête `e98c6e5ac`, qui contient tout l'epic : 7505 tests Rust passés, 0 échec ; 7110 tests Vitest ; E2E 671 passés, 23 ignorés, 7 échecs, tous de la KF-029 (#97), relus fichier par fichier. Ce gate vaut pour l'Epic 95, qui passe `ready-for-release`.
 
 ## Dev Agent Record
 
