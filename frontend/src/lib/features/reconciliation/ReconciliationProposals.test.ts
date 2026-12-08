@@ -491,7 +491,7 @@ describe('ReconciliationProposals — refus par lot lisibles (Story 15-5c, AC3)'
 		await findByTestId('reconciliation-empty');
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(2);
 		// …et le bilan du lot reste affiché.
-		expect((await findByTestId('reconciliation-success')).textContent).toContain('1');
+		expect((await findByTestId('reconciliation-success')).textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		const item = await findByTestId('reconciliation-failed-item');
 		expect(item.getAttribute('data-tx-id')).toBe('2');
 		expect(item.textContent).toContain('Compte non imputable : 3000');
@@ -558,7 +558,7 @@ describe('ReconciliationProposals — refus par lot lisibles (Story 15-5c, AC3)'
 		for (const cb of await findAllByTestId('tx-checkbox')) await fireEvent.click(cb);
 		await fireEvent.click(getByTestId('reconciliation-accept-btn'));
 
-		expect((await findByTestId('reconciliation-success')).textContent).toContain('1');
+		expect((await findByTestId('reconciliation-success')).textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		const item = await findByTestId('reconciliation-failed-item');
 		expect(item.getAttribute('data-tx-id')).toBe('2');
 		expect(item.getAttribute('data-error-code')).toBe('BANK_TRANSACTION_NOT_FOUND');
@@ -1100,7 +1100,7 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		expect(ouverte.getAttribute('data-modal')).toBe('group');
 		await fireEvent.click(ouverte);
 		await vi.waitFor(() => {
-			expect(getByTestId('reconciliation-success').textContent).toContain('1');
+			expect(getByTestId('reconciliation-success').textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 		});
 		expect(mockApi.getProposals.mock.calls.length).toBeGreaterThan(appelsAvant);
 	});
@@ -1129,7 +1129,7 @@ describe('ReconciliationProposals — rattacher à une écriture existante (Stor
 		await fireEvent.click(await findByTestId('stub-modal-success'));
 		await vi.waitFor(() => {
 			expect(queryByTestId('reconciliation-failed')).toBeNull();
-			expect(getByTestId('reconciliation-success').textContent).toContain('1');
+			expect(getByTestId('reconciliation-success').textContent).toMatch(/\b1\s+opération\(s\) réussie\(s\)\./);
 			expect(getByTestId('reconciliation-success').textContent).toContain(
 				'opération(s) réussie(s).',
 			);
@@ -1163,8 +1163,8 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		mockApi.getProposals.mockResolvedValue({ proposals: lignes(100), hasMore: true } satisfies GetProposalsResponse);
 		const { findByTestId, getByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
 		const avis = await findByTestId('reconciliation-more');
-		expect(avis.textContent).toContain('100');
-		expect(getByTestId('reconciliation-show-older-btn').textContent).toContain('500');
+		expect(avis.textContent).toMatch(/\b100\b/);
+		expect(getByTestId('reconciliation-show-older-btn').textContent).toMatch(/\b500\b/);
 		expect(mockApi.getProposals).toHaveBeenCalledWith(17, 100);
 	});
 
@@ -1188,7 +1188,7 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		const { findByTestId, queryByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
 		await fireEvent.click(await findByTestId('reconciliation-show-older-btn'));
 		const capped = await findByTestId('reconciliation-more-capped');
-		expect(capped.textContent).toContain('500');
+		expect(capped.textContent).toMatch(/\b500\b/);
 		expect(capped.textContent?.toLowerCase()).not.toContain('rejet');
 		expect(queryByTestId('reconciliation-show-older-btn')).toBeNull();
 		expect(queryByTestId('reconciliation-more')).toBeNull();

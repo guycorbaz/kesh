@@ -142,8 +142,6 @@ describe('G-NAME : la limite du nom de société recopiée par l’écran (#1244
 		}
 		// Plancher : une constante déménagée hors de ces dossiers rougit, elle ne passe pas à vide.
 		expect(recopies.length).toBeGreaterThanOrEqual(1);
-		expect(recopies.map((r) => ({ ...r, attendu: r.valeur === attendu ? r.valeur : attendu }))).toEqual(
-			recopies,
-		);
+		expect(recopies.filter((r) => r.valeur !== attendu)).toEqual([]);
 	});
 });
