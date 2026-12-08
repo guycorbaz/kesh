@@ -2,7 +2,7 @@
 
 Status: drafted
 
-Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issue : **#1973** (N4 du fichier d'epic). **#1525** garde le déploiement de la pagination aux autres écrans. Aucune migration, aucun changement d'API, aucune règle comptable. **Un seul libellé neuf** (le nom de la navigation par pages), dans les quatre langues.
+Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issue : **#1973** (N4 du fichier d'epic). **#1525** garde le déploiement de la pagination aux autres écrans. Aucune migration, aucun changement d'API, aucune règle comptable. **Deux libellés neufs** (le nom de la navigation par pages et la plage « 51–100 sur 120 »), dans les quatre langues.
 
 ## Story
 
@@ -12,7 +12,7 @@ afin de **me repérer sans réapprendre l'écran, sur des pages plus nettes**.
 
 ## Vérification préalable
 
-Faite le 2026-12-08 sur `eb70a2364` (98-2 comprise, en revue). Aucun composant commun de titre, de pagination ou de liste vide : `components/ui/` n'en a pas, `lib/shared/components/` ne tient que des bandeaux. #1973 et #1525 sont ouvertes et vraies au code. Aucune autre issue sur ce sujet (titres et corps, `--state all`).
+Faite le 2026-12-08 sur `eb70a2364` (98-2 comprise, en revue) ; reprise sur la tête de la 98-2 (`5f7f2af90`) à la remédiation de la P1. Aucun composant commun de titre, de pagination ou de liste vide : `components/ui/` n'en a pas, `lib/shared/components/` ne tient que des bandeaux. #1973 et #1525 sont ouvertes et vraies au code. Aucune autre issue sur ce sujet (titres et corps, `--state all`).
 
 **Étape 0 du développement** : recompter les trois inventaires ci-dessous ; `git diff --name-only origin/main...<branche>` sur les branches actives pour les fichiers de § *Fichiers touchés* ; relire la 98-2 fusionnée (couleurs de `text-text-muted`, filets) avant les captures « avant ».
 
@@ -34,15 +34,15 @@ Les trois pilotes :
 
 ### 2. Paginations
 
-Sept écrans écrivent « Précédent / Suivant » à la main (motif `common-previous` ou texte nu `Précédent`, tests et commentaires exclus) : les deux listes pilotes, `invoices/due-dates`, `journal-entries`, `products`, `audit-log`, `contacts`, `users` et `features/open-items/OpenItemsTable.svelte` (neuf fichiers). **Seuls les deux pilotes entrent ici** ; les sept autres restent à #1525 et à leurs epics (`due-dates` : 94-4 ; `contacts` et `users` : 94-3b ; `journal-entries` : TVA).
+**Neuf fichiers** écrivent « Précédent / Suivant » à la main (motif `common-previous` ou texte nu `Précédent`, tests et commentaires exclus) : les **deux listes pilotes** et **sept autres** (`invoices/due-dates`, `journal-entries`, `products`, `audit-log`, `contacts`, `users` et `features/open-items/OpenItemsTable.svelte`). **Seuls les deux pilotes entrent ici** ; les sept autres restent à #1525 et à leurs epics (`due-dates` : 94-3 ; `contacts` et `users` : 94-3b ; `journal-entries` : TVA).
 
 | Pilote | Aujourd'hui |
 |---|---|
-| Factures, `:471-491` | compteur (`invoice-list-count-one` / `-other`), deux `Button variant="outline" size="sm"`, **toujours affichés**, désactivés aux extrémités ; pas de `data-testid` ; `offset` en état local, `limit` 20 |
-| Factures fournisseurs, `:361-388` | compteur (`supplier-invoices-count-one` / `-other`), deux **`<button>` faits à la main** (`rounded border border-border px-3 py-1`), `data-testid` `supplier-invoices-count`, `-prev`, `-next` ; `offset` lu dans l'adresse, `limit` 50 |
+| Factures, `:471-491` | compteur (`invoice-list-count-one` / `-other`, sans plage), deux `Button variant="outline" size="sm"`, **toujours affichés**, désactivés aux extrémités ; pas de `data-testid` ; `offset` en état local, `limit` 20 |
+| Factures fournisseurs, `:361-388` | compteur (`supplier-invoices-count-one` / `-other`, sans plage), deux **`<button>` faits à la main** (`rounded border border-border px-3 py-1`), `data-testid` `supplier-invoices-count`, `-prev`, `-next` ; `offset` lu dans l'adresse, `limit` 50 |
 | Comptes analytiques | aucune (liste non paginée) : rien à poser |
 
-Les clés `common-previous` et `common-next` existent déjà, dans les quatre langues.
+Les clés `common-previous` et `common-next` existent déjà, dans les quatre langues. Le modèle de la plage est `audit-log-range` (`{ $from }–{ $to } sur { $total }`, quatre langues), que la liste du journal d'audit écrit à la main (`audit-log/+page.svelte:421`).
 
 ### 3. Listes vides
 
@@ -58,31 +58,31 @@ Le chargement (`common-loading`) et l'erreur de chargement sont aussi des `<p>` 
 
 ### De Guy (2026-12-05 et 2026-12-08)
 
-- **D1, règle 6** : un gabarit de page unique, bouton principal « + » à droite. **D1, règle 8** : le compteur de pages est masqué s'il n'y a qu'une page. **Q1** : les trois pilotes. **2026-12-08** : les captures des 98-1 et 98-2 lui conviennent, avec des adaptations possibles à l'usage ; la 98-3 peut partir.
+- **D1, règle 6** : un gabarit de page unique, bouton principal « + » à droite. **D1, règle 8** (texte du fichier d'epic) : « compteur « 1-N sur N » masqué s'il n'y a qu'une page ». **Q1 de l'epic** : les trois pilotes. **2026-12-08** : les captures des 98-1 et 98-2 lui conviennent, avec des adaptations possibles à l'usage ; la 98-3 peut partir.
 - **Hors de la story, à ne pas gêner** (suggestions de Guy du 2026-12-08, accord sur la release en attente) : un filtre « payée / non payée » aux factures clients, un filtre d'état aux factures fournisseurs (#1584), une fiche de contact plus large. **Où vivent les filtres d'une liste** : dans la page, dans un bloc propre à la liste, **sous** `PageHeader` et **au-dessus** du tableau ; `PageHeader` ne porte ni filtre ni recherche.
 
 ### Choix de l'orchestration (à juger comme tels)
 
-- **C-1. `PageHeader`** : `title` (texte déjà traduit), `description` facultatif, un seul emplacement `actions` (le bouton principal, à droite). Il rend `<header>` avec **le** `<h1>` (`text-2xl font-semibold text-text`), la description en `<p class="text-sm text-text-muted">`, les actions à droite, qui passent sous le titre quand la place manque (`flex-wrap`). Pas de fil d'Ariane, pas de retour, pas de second niveau : aucune des trois pages n'en a besoin.
-- **C-2. `Pagination`** : `total`, `offset`, `limit`, `count` (le texte du compteur, déjà traduit : chaque liste a ses deux clés singulier et pluriel, **le pluriel reste choisi par la page**, le frontend recevant les messages sans sélecteur Fluent), `onoffset(nouvelOffset)`, et `data-testid` facultatif dont le composant déduit `-count`, `-prev` et `-next`. **Il porte lui-même** ses trois textes fixes (`common-previous`, `common-next`, et le nom neuf de la navigation) : les écrire à chaque site serait la duplication que #1525 dénonce. Exception assumée à l'usage de `components/ui`, dont les autres briques reçoivent leurs textes.
-- **C-3. Une seule page : pas de boutons.** Quand `total <= limit`, le compteur reste (« 3 factures ») et les deux boutons disparaissent, avec la navigation. Au-delà, la navigation (`<nav aria-label>`) porte les deux `Button variant="outline" size="sm"`, **désactivés** (attribut `disabled`, natif) aux extrémités. *Motif : D1 règle 8 ; deux boutons toujours éteints sur trois factures sont du bruit.* Le compteur de plage « 51-100 sur 120 » n'est pas posé (Q1).
+- **C-1. `PageHeader`** : `title` (texte déjà traduit), `description` facultatif, un seul emplacement `actions` (le bouton principal, à droite). Il rend `<header>` avec **le** `<h1>` (`text-2xl font-semibold text-text`), la description en `<p class="text-sm text-text-muted">`, les actions à droite, sur la même ligne : le bloc du titre est en `min-w-0` (il se resserre, son texte passe à la ligne) et un `gap-4` le sépare des actions ; **pas de `flex-wrap`**. Pas de fil d'Ariane, pas de retour, pas de second niveau : aucune des trois pages n'en a besoin.
+- **C-2. `Pagination`** : `total`, `offset`, `limit`, `count` (le texte du nombre d'éléments, déjà traduit : chaque liste a ses deux clés singulier et pluriel, **le pluriel reste choisi par la page**, le frontend recevant les messages sans sélecteur Fluent), `onoffset(nouvelOffset)`, et `data-testid` facultatif dont le composant déduit `-count`, `-prev` et `-next`. **Il porte lui-même** ses quatre textes fixes (`common-previous`, `common-next`, et les deux noms neufs : la navigation et la plage) : les écrire à chaque site serait la duplication que #1525 dénonce. Exception assumée à l'usage de `components/ui`, dont les autres briques reçoivent leurs textes.
+- **C-3. Une seule page : ni plage, ni boutons.** La navigation ne se masque que si `offset === 0 && total <= limit` (une page 2 que la liste a laissée sans élément garde ses boutons, pour revenir). Alors le nombre d'éléments reste (« 3 factures ») ; la plage et les deux boutons disparaissent, avec la navigation. Au-delà, le nombre d'éléments est suivi de la **plage « 51–100 sur 120 »** (clé commune `common-pagination-range`, `{ $from }–{ $to } sur { $total }`, modèle `audit-log-range`) et la navigation (`<nav aria-label>`) porte les deux `Button variant="outline" size="sm"`, **désactivés** (attribut `disabled`, natif) aux extrémités ; `to` vaut `min(offset + limit, total)`. *Motif : D1 règle 8, qui masque la plage « 1-N sur N » à une page et la montre au-delà ; deux boutons toujours éteints sur trois factures sont du bruit.* **Choix de l'orchestration** : garder « 3 factures » à une page et y masquer les boutons, la règle 8 ne parlant que de la plage.
 - **C-4. `EmptyState`** : un emplacement de texte (`children`), les attributs `data-*` transmis ; aucun titre, aucune icône, aucun bouton. Allure : bloc calme, `rounded-lg border border-dashed border-border bg-surface-alt px-6 py-10 text-center text-sm text-text-muted`. Le texte reste **la clé que la page choisit** : les quatre messages des Factures fournisseurs ne changent pas d'un mot, le composant ne les connaît pas. Le texte est rendu à l'octet (le test des Factures fournisseurs lit `textContent.trim()`).
 - **C-5. Les boutons principaux** : les trois portent l'icône `Plus` et passent par `Button` ; celui des Factures fournisseurs devient `<Button href="/supplier-invoices/new">` (reste un lien, donc une navigation au clavier et au clic droit comme aujourd'hui), toujours masqué sans `canWrite`.
 - **C-6. Factures : liste vide avec filtres.** Le message unique `invoice-empty-list` (« Aucune facture. ») est gardé : une cause par message, comme aux Factures fournisseurs, serait une autre story (texte, quatre langues).
-- **C-7. Le nom de la navigation** : une clé neuve, `common-pagination` (fr « Pagination », de « Seitennavigation », en « Pagination », it « Impaginazione »), posée près de `common-next` dans les quatre catalogues.
+- **C-7. Le nom de la navigation** : une clé neuve, `common-pagination` (fr « Pagination », de « Seitennavigation », en « Pagination », it « Impaginazione ») et `common-pagination-range` (fr « { $from }–{ $to } sur { $total } », de « von », en « of », it « di »), posées près de `common-next` dans les quatre catalogues.
 - **C-8. Les classes en entier**, sans fragment assemblé (Tailwind ne voit pas `px-${n}`) ; une classe reçue du site est **ignorée**, comme pour `StatusBadge` et `Amount` : la forme est la même partout.
 
 ## Critères d'acceptation
 
 1. **AC1 — Un seul `<h1>`, de même forme.** Les trois pages rendent **un** `<h1>` (`getByRole('heading', { level: 1 })` en compte un), de classe `text-2xl font-semibold text-text`, dans un `<header>`. Les titres, `<title>` et libellés sont inchangés dans les quatre langues.
 2. **AC2 — Bouton principal à droite, avec « + ».** Les trois boutons portent l'icône `Plus` (`aria-hidden`), gardent leur `data-testid` et leur libellé ; celui des Factures fournisseurs est un `<a href="/supplier-invoices/new">` rendu par `Button`, absent sans le droit d'écrire. L'aide des Comptes analytiques reste sous le titre.
-3. **AC3 — Pagination.** Sur 120 factures fournisseurs (page de 50) : compteur « 120 factures », navigation nommée (`<nav aria-label>` du catalogue), « Précédent » désactivé, « Suivant » actif ; « Suivant » demande `offset=50`, puis `100` où il se désactive ; l'adresse suit. Sur les Factures (page de 20), même comportement en état local. Les `data-testid` `supplier-invoices-count`, `-prev` et `-next` sont gardés.
-4. **AC4 — Une seule page.** Quand `total <= limit` : le compteur s'affiche (singulier à 1, pluriel à 2 et plus, **choisi par la page**), **aucun** bouton, **aucune** navigation.
-5. **AC5 — Un `offset` hors borne.** `Précédent` ne passe jamais sous 0, `Suivant` ne dépasse pas le total ; la page des Factures fournisseurs ramenée à la dernière page par `?offset=500` (comportement existant) est inchangée.
+3. **AC3 — Pagination.** Sur 120 factures fournisseurs (page de 50) : compteur « 120 factures » et plage « 1–50 sur 120 », navigation nommée (`<nav aria-label>` du catalogue), « Précédent » désactivé, « Suivant » actif ; « Suivant » demande `offset=50` (plage « 51–100 sur 120 »), puis `100` (« 101–120 sur 120 ») où il se désactive ; l'adresse suit. Sur les Factures (page de 20), même comportement en état local. Les `data-testid` `supplier-invoices-count`, `-prev` et `-next` sont gardés.
+4. **AC4 — Une seule page.** Quand `offset === 0 && total <= limit` : le compteur s'affiche (singulier à 1, pluriel à 2 et plus, **choisi par la page**), **aucune plage**, **aucun** bouton, **aucune** navigation. À `total` 0, rien de plus que le compteur de la page.
+5. **AC5 — Un `offset` hors borne, une dernière page vidée.** `Précédent` ne passe jamais sous 0, `Suivant` ne dépasse pas le total ; la page des Factures fournisseurs ramenée à la dernière page par `?offset=500` (comportement existant, `supplier-invoices/+page.svelte:190-195`) est inchangée. **Les Factures** reçoivent le même repli : si la page chargée est vide alors que `total > 0` et `offset > 0` (suppression du seul élément de la dernière page, `confirmDelete` puis `load()`), `offset` passe à la dernière page, `Math.floor((total - 1) / limit) * limit`, sans liste vide ni navigation perdue ; un test le prouve (`invoices-list-page-i18n.test.ts` ou un fichier voisin : 21 factures, `offset` 20, suppression de la 21e).
 6. **AC6 — Liste vide.** Chaque pilote rend son message dans un `EmptyState` : même bloc pour les trois, texte identique à l'octet à celui d'aujourd'hui (quatre variantes des Factures fournisseurs comprises), `data-testid` `supplier-invoices-empty` et `projects-empty` gardés. Chargement et erreur de chargement inchangés.
-7. **AC7 — Quatre langues.** `common-pagination` existe en fr-CH, de-CH, en-CH et it-CH ; aucun autre libellé n'est ajouté, changé ni retiré ; `common-previous` et `common-next` sont employés par le composant seul sur les deux pilotes.
-8. **AC8 — Garde de récidive.** `components/ui/gabarit-inventory.test.ts` : (a) tout `<h1>` fait à la main, par fichier, **égale** une table close (celle d'aujourd'hui moins les trois pilotes, `/design-system` écarté avec son motif) ; (b) tout fichier qui écrit « Précédent / Suivant » à la main égale une seconde table close (les sept autres écrans) ; (c) les trois pilotes n'ont **aucun** `<h1>` à la main et emploient `PageHeader` une fois ; les deux listes emploient `Pagination`, les trois `EmptyState`. La table ne fait que raccourcir.
-9. **AC9 — Rien d'autre ne change.** Données, tris, filtres, recherche, adresse (`offset`, `limit`, `status`, `cancelled`), `data-testid` des lignes, dialogues, droits. Aucun fichier de la TVA, de `contacts` ni de `users` dans le diff.
+7. **AC7 — Quatre langues.** `common-pagination` et `common-pagination-range` existent en fr-CH, de-CH, en-CH et it-CH ; aucun autre libellé n'est ajouté, changé ni retiré ; `common-previous`, `common-next` et la plage sont employés par le composant seul sur les deux pilotes.
+8. **AC8 — Garde de récidive.** `components/ui/gabarit-inventory.test.ts` lit le **balisage** de chaque `.svelte` par `svelte/compiler` (modèle `status-badge/pastilles.test-helper.ts`), pas le texte brut, et **compte par fichier** : (a) les `<h1>` faits à la main **égalent** une table close (celle d'aujourd'hui moins les trois pilotes) ; (b) les fichiers dont le balisage écrit « Précédent / Suivant » ou les clés `common-previous` / `common-next` égalent une seconde table close (les sept autres écrans) ; `page-header.svelte` (le `<h1>`) et `pagination.svelte` (les deux clés) sont **exemptés**, comme les composants le sont dans la garde des pastilles ; `/design-system` aussi, avec son motif écrit : sa page de référence montre plusieurs `PageHeader`, donc plusieurs `<h1>` (exception écrite, aucune option de niveau au composant) ; (c) les trois pilotes n'ont **aucun** `<h1>` à la main et emploient `PageHeader` une fois ; les deux listes emploient `Pagination`, les trois `EmptyState`. La table ne fait que raccourcir.
+9. **AC9 — Rien d'autre ne change**, hors le repli de la dernière page des Factures (AC5). Données, tris, filtres, recherche, adresse (`offset`, `limit`, `status`, `cancelled`), `data-testid` des lignes, dialogues, droits. Aucun fichier de la TVA, de `contacts` ni de `users` dans le diff.
 10. **AC10 — Page de référence.** `/design-system` montre le titre avec et sans aide, la pagination (page 1, page du milieu, dernière, une seule page) et la liste vide.
 11. **AC11 — Manuel.** Les règles visibles de § *Manuel* sont écrites ; les mots du manuel suivent l'écran.
 12. **AC12 — Captures.** Avant et après, de chaque état de § *Recette visuelle*, jointes au Dev Agent Record et au prompt de revue.
@@ -93,13 +93,13 @@ Le chargement (`common-loading`) et l'erreur de chargement sont aussi des `<p>` 
 - [ ] **T1 — Captures « avant »**, mêmes vues et mêmes données que « après », avant tout changement.
 - [ ] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
   - `ui/page-header/page-header.test.ts` : un `<h1>` dans un `<header>`, classes écrites en toutes lettres, description facultative, emplacement `actions` ; une classe reçue est ignorée (sonde) ;
-  - `ui/pagination/pagination.test.ts` : AC3 à AC5 sur `total`/`offset`/`limit` écrits en toutes lettres (0, 1, `limit`, `limit + 1`, 120) ; `onoffset` reçoit 0, 50, 100 ; `disabled` natif ; `data-testid` déduits ; nom de la navigation lu par l'attribut ; sonde de montage (le composant monte vraiment avec le catalogue simulé `⟦clé⟧`) ;
+  - `ui/pagination/pagination.test.ts` : AC3 à AC5 sur `total`/`offset`/`limit` écrits en toutes lettres (0, 1, `limit`, `limit + 1`, 120) ; `onoffset` reçoit 0, 50, 100 ; `disabled` natif ; `data-testid` déduits ; nom de la navigation lu par l'attribut ; plage `from`/`to` (1–50, 51–100, 101–120) et absence de plage à une page ; sonde de montage (le composant monte vraiment avec le catalogue simulé `⟦clé⟧`) ;
   - `ui/empty-state/empty-state.test.ts` : texte rendu à l'octet, `data-*` transmis, classes en toutes lettres ;
-  - `ui/gabarit-inventory.test.ts` : AC8, sur le modèle de `status-badge/pastilles-inventory.test.ts` ; sondes sur source synthétique (un `<h1>` en plus, un « Précédent » en plus, un composant retiré).
-- [ ] **T3 — Tests existants** à adapter ou garder verts : `invoices/invoices-list-page-i18n.test.ts:160-170` exige `common-previous` et `common-next` dans la page rendue **avec une seule facture** : le test passe à deux pages (les deux clés se lisent alors) et un second cas dit l'absence de boutons à une page (AC4) ; `supplier-invoices-list-page.test.ts` (compteur, `-prev`, `-next`, vide, 120 factures : doivent rester verts sans changement) ; `settings/projects/projects-page.test.ts`.
+  - `ui/gabarit-inventory.test.ts` : AC8, sur le modèle de `status-badge/pastilles-inventory.test.ts` et de son aide `pastilles.test-helper.ts` (`svelte/compiler`) ; sondes sur source synthétique (un `<h1>` en plus, un « Précédent » en plus, un composant retiré, un `<h1>` en commentaire qui ne compte pas).
+- [ ] **T3 — Tests existants** à adapter ou garder verts : `invoices/invoices-list-page-i18n.test.ts:160-170` exige `common-previous` et `common-next` dans la page rendue **avec une seule facture** : le test passe à deux pages (les deux clés se lisent alors) et un second cas dit l'absence de boutons à une page (AC4) ; `supplier-invoices-list-page.test.ts` (compteur, `-prev`, `-next`, vide, 120 factures : doivent rester verts sans changement ; **si** un cas lit le texte exact du compteur, la plage s'y ajoute) ; `settings/projects/projects-page.test.ts` ; **`lib/shared/navigation/link-class.test.ts:331`** : la table `AUTRES_COULEURS`, comparée par `toEqual`, perd la ligne `supplier-invoices/+page.svelte text-primary-foreground` (le bouton plein fait à la main devient `Button`) ; un cas neuf ou adapté pour le repli des Factures (AC5).
 - [ ] **T4 — Les trois composants**, dans `components/ui/{page-header,pagination,empty-state}/` (un `index.ts` chacun, en-tête `@component` qui dit quand employer et quand ne pas employer, comme `StatusBadge`).
-- [ ] **T5 — Les trois pages** : C-1 à C-6. Retirer les classes et boutons faits à la main ; garder `data-testid`, clés et conditions.
-- [ ] **T6 — Catalogues** : `common-pagination` dans les quatre `messages.ftl`. Recompter `sitesTotal` (`lib/shared/i18n-keys.test.ts`) depuis la source, après les fusions ; contrôler la parité des quatre langues.
+- [ ] **T5 — Les trois pages** : C-1 à C-6, et le repli des Factures (AC5, `load`). Retirer les classes et boutons faits à la main ; garder `data-testid`, clés et conditions.
+- [ ] **T6 — Catalogues** : `common-pagination` et `common-pagination-range` dans les quatre `messages.ftl`. Recompter `sitesTotal` (`lib/shared/i18n-keys.test.ts`) depuis la source, après les fusions ; contrôler la parité des quatre langues.
 - [ ] **T7 — `/design-system`** : AC10.
 - [ ] **T8 — Manuel** : § *Manuel*. Numéros `% Rnnn` : le premier libre, relu sur **toutes** les branches (R461 est pris à `eb70a2364`).
 - [ ] **T9 — Recette visuelle** : § *Recette visuelle*, après les captures « avant » de T1.
@@ -107,8 +107,8 @@ Le chargement (`common-loading`) et l'erreur de chargement sont aussi des `<p>` 
 
 ## Ce qui change à l'écran, pilote par pilote
 
-- **Factures** : titre un peu plus net (même taille, même graisse), bouton « Nouvelle facture » inchangé ; compteur et boutons dans une navigation nommée ; **à une seule page, les deux boutons éteints disparaissent** ; liste vide dans un bloc calme à bord pointillé au lieu d'une ligne de texte.
-- **Factures fournisseurs** : le bouton « Enregistrer une facture » prend la forme des autres boutons principaux et un « + » ; les deux boutons de pagination prennent la forme des boutons du reste de l'application (bord, survol, focus) ; à une seule page, ils disparaissent ; les quatre messages vides dans le même bloc.
+- **Factures** : titre un peu plus net (même taille, même graisse), bouton « Nouvelle facture » inchangé ; compteur, plage « 51–100 sur 120 » et boutons dans une navigation nommée ; **à une seule page, la plage et les deux boutons éteints disparaissent** ; après la suppression du seul élément de la dernière page, la liste revient à la page d'avant au lieu de rester vide ; liste vide dans un bloc calme à bord pointillé au lieu d'une ligne de texte.
+- **Factures fournisseurs** : le bouton « Enregistrer une facture » prend la forme des autres boutons principaux et un « + » ; les deux boutons de pagination prennent la forme des boutons du reste de l'application (bord, survol, focus) ; à une seule page, ils disparaissent avec la plage ; les quatre messages vides dans le même bloc.
 - **Comptes analytiques** : titre et aide inchangés ; « Nouveau compte analytique » gagne un « + » ; message vide dans le bloc commun.
 
 ## Ce que les tests et l'E2E figent
@@ -117,7 +117,7 @@ Le chargement (`common-loading`) et l'erreur de chargement sont aussi des `<p>` 
 
 ## Garde
 
-Une seule, `gabarit-inventory.test.ts` (AC8) : elle vaut son entretien parce que D1 (règle 1) la demande et que #1525 déploie sur sept écrans qui la raccourcissent un à un. Elle ne détecte pas : un titre sans `<h1>` ni `PageHeader` (un `<h2>` en guise de titre), une pagination sans le mot « Précédent », une liste vide faite à la main. **Aucune garde pour les listes vides** : leur forme (`<p class="text-text-muted">`) est partagée avec des textes qui n'en sont pas ; un détecteur ferait plus de faux positifs que de bien.
+Une seule, `gabarit-inventory.test.ts` (AC8) : elle vaut son entretien parce que D1 (règle 1) la demande et que #1525 déploie sur sept écrans qui la raccourcissent un à un. Lue au balisage, elle ignore un `<h1>` ou un « Précédent » en commentaire ou en chaîne de script. Elle ne détecte pas : un titre sans `<h1>` ni `PageHeader` (un `<h2>` en guise de titre), une pagination sans le mot « Précédent », une liste vide faite à la main. **Aucune garde pour les listes vides** : leur forme (`<p class="text-text-muted">`) est partagée avec des textes qui n'en sont pas ; un détecteur ferait plus de faux positifs que de bien.
 
 ## Mutations à jouer
 
@@ -133,36 +133,36 @@ Chacune fait rougir au moins un test ; elle se joue, se constate, se restaure (p
 
 Captures **avant et après**, mêmes vues et mêmes données, 1440 px et 1280 px, thème clair, base de démonstration jetable, hors du dépôt, dans `kesh-gate-logs/s98-3/{avant,apres}/` :
 
-- Factures : liste de plus de 20 factures (page 1, page du milieu, dernière) ; liste de moins de 20 ; liste vide ; liste vide avec un filtre posé ; fenêtre étroite (1280 px) où le bouton passe sous le titre.
+- Factures : liste de plus de 20 factures (page 1, page du milieu, dernière) ; liste de moins de 20 ; liste vide ; liste vide avec un filtre posé ; suppression du seul élément de la dernière page (21 factures, page 2).
 - Factures fournisseurs : plus de 50 factures (page 1, dernière) ; moins de 50 ; quatre listes vides (recherche, état, annulées masquées, rien) ; utilisateur sans droit d'écriture (pas de bouton).
-- Comptes analytiques : liste vide ; liste remplie ; formulaire ouvert.
+- Comptes analytiques : liste vide ; liste remplie ; formulaire ouvert ; **1280 px, en français et en allemand** (titre long et bouton « + » sur la même ligne, le titre se resserre ; rien ne déborde).
 - `/design-system`.
 
 À l'œil : le bloc vide se lit-il comme un état, non comme une erreur ? la navigation est-elle discrète ? le « + » est-il à sa place à droite ?
 
 ## Manuel
 
-Le manuel utilisateur (`docs/manual/fr/chapitres/utilisateur/`) ne montre aucune capture de ces trois listes. **Phrases à changer** : `factures-fournisseurs-et-paiements.tex:590-591` (« avec leur nombre et les boutons *Précédent* et *Suivant* » : dire que les boutons n'apparaissent que s'il y a plus d'une page) ; une phrase au chapitre des factures (`facturation.tex`, près de la ligne 36, la liste des factures) pour les 20 factures par page et les mêmes boutons ; une phrase au chapitre de la comptabilité analytique (liste vide, bouton « + »). Règles visibles à écrire : taille de page (20 et 50), boutons masqués à une page, bouton principal à droite avec « + », message d'une liste vide. Le PDF se relit aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`, motifs « Précédent », « par page », « Aucune facture »). Manuel d'administration, brochure et site : rien (aucune de ces listes n'y est décrite) ; à contrôler par `grep`.
+Le manuel utilisateur (`docs/manual/fr/chapitres/utilisateur/`) ne montre aucune capture de ces trois listes. **Phrases à changer** : `factures-fournisseurs-et-paiements.tex:590-591` (« avec leur nombre et les boutons *Précédent* et *Suivant* » : dire que les boutons et la plage « 51–100 sur 120 » n'apparaissent que s'il y a plus d'une page) ; une phrase au chapitre des factures (`facturation.tex`, près de la ligne 36, la liste des factures) pour les 20 factures par page et les mêmes boutons ; une phrase au chapitre de la comptabilité analytique (liste vide, bouton « + »). Règles visibles à écrire : taille de page (20 et 50), plage et boutons masqués à une page, retour à la dernière page quand on supprime la seule facture de la page (Factures), bouton principal à droite avec « + », message d'une liste vide. Le PDF se relit aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`, motifs « Précédent », « sur », « par page », « Aucune facture »). Manuel d'administration, brochure et site : rien (aucune de ces listes n'y est décrite) ; à contrôler par `grep`.
 
 ## Recoupements
 
 | Epic | Fichiers communs | Conduite |
 |---|---|---|
-| **94** | 94-4 : `invoices/due-dates/+page.svelte` (pagination, hors de cette story), `lib/shared/i18n-keys.test.ts` (`sitesTotal`) ; 94-3b : `contacts`, `users` | aucune page pilote ; le compteur : garder les deux côtés, recompter après la fusion |
-| **95** | `i18n-keys.test.ts` (95-4) | idem |
+| **94** | 94-3 : `invoices/due-dates/+page.svelte` (pagination, hors de cette story), `lib/shared/i18n-keys.test.ts` (`sitesTotal`) ; 94-3b : `contacts`, `users` | aucune page pilote ; le compteur : garder les deux côtés, recompter après la fusion |
+| **95** et **96** | Epic 95 : `i18n-keys.test.ts` (95-4) ; 96-6, 96-7, 96-8 et l'Epic 95 ont entre eux des fichiers communs, que la 98-3 ne touche pas | recompter `sitesTotal` après la fusion ; rien d'autre |
 | **91** et **97** | `ui/` (91-1a1 crée un composant d'onglets) ; `settings/projects/+page.ts` | la 98-3 ne touche pas `+page.ts` ; l'Epic 91 prend `PageHeader` pour Paramètres |
-| **92**, **96** | aucun fichier commun | — |
+| **92** | aucun fichier commun | — |
 | **81 à 83** (TVA, contributeur) | aucun des trois pilotes, ni `components/ui` | à annoncer : `PageHeader`, `Pagination` et `EmptyState` existent ; ses écrans neufs peuvent les prendre |
 | **70**, **80** | écrans neufs (`leases`, récurrentes) | leurs tableaux et titres s'inscrivent à la garde d'AC8 ou prennent les composants : **à annoncer** |
 | **98-4** (suivante) | mêmes deux pages | 98-4 part de la 98-3 fusionnée |
-| **98-5** (après) | page Comptes analytiques | idem |
+| **98-5** et **98-6** (après) | page Comptes analytiques | idem |
+| **77-13** (PR #1983, manuel) | réécrit `comptabilite-analytique.tex` et livre la capture `comptes-analytiques.png` | la 98-3 n'y ajoute qu'une phrase (T8) ; **la capture se reprend une seule fois, après la 98-5 et la 98-6**, non à la 98-3 ; relire `% Rnnn` et le fichier après la fusion de #1983 |
 
 ## Angles morts assumés
 
 - **Chargement et erreur de chargement** (`<p>` de `common-loading` et d'erreur) : hors de la story ; un composant d'état de page (chargement, erreur, vide) viendrait avec #1525 si le besoin se confirme.
-- **Plage « 51-100 sur 120 »** : non posée (Q1) ; la position se lit à l'adresse (`offset`) et aux boutons.
 - **Pagination de la liste des Comptes analytiques** : elle n'est pas paginée aujourd'hui et ne l'est pas ici.
-- **Les 58 autres fichiers à `<h1>`** (tailles et graisses variées) : écrans non pilotes, à leur déploiement ; la table de la garde les liste.
+- **Les 58 autres fichiers à `<h1>`** (hors `/design-system`, exempté avec son motif d'AC8) (tailles et graisses variées) : écrans non pilotes, à leur déploiement ; la table de la garde les liste.
 - **Deux apparences pendant le déploiement** : sept écrans gardent l'ancienne pagination jusqu'à #1525 ; l'ensemble clos d'AC8 les borne.
 - **Filtres, recherche, bouton secondaire d'en-tête** : hors du gabarit (voir *Décisions*) ; un second bouton à droite serait une option de plus, ajoutée le jour où un écran en a besoin.
 
@@ -172,15 +172,16 @@ Modules de production : **trois** (`components/ui`, les trois pages — une par 
 
 ## Notes de version
 
-- Listes des factures, des factures fournisseurs et des comptes analytiques : un titre, un bouton principal et un message de liste vide de même forme. Les boutons « Précédent » et « Suivant » ne s'affichent que lorsque la liste compte plus d'une page.
+- Listes des factures, des factures fournisseurs et des comptes analytiques : un titre, un bouton principal et un message de liste vide de même forme. La plage affichée (« 51–100 sur 120 ») et les boutons « Précédent » et « Suivant » ne s'affichent que lorsque la liste compte plus d'une page.
+- Factures : après la suppression de la seule facture de la dernière page, la liste revient à la page précédente au lieu de rester vide.
 
 ## Fichiers touchés
 
-Dans `frontend/src` : `lib/components/ui/{page-header,pagination,empty-state}/` (neufs, avec leurs tests) ; `lib/components/ui/gabarit-inventory.test.ts` (neuf) ; `routes/(app)/{invoices,supplier-invoices,settings/projects}/+page.svelte` ; leurs tests (`invoices-list-page-i18n.test.ts`) ; `routes/design-system/+page.svelte` ; `lib/shared/i18n-keys.test.ts` (compteur) ; `crates/kesh-i18n/locales/{fr-CH,de-CH,en-CH,it-CH}/messages.ftl` ; manuel : `facturation.tex`, `factures-fournisseurs-et-paiements.tex`, `comptabilite-analytique.tex`. Aucun PDF commité. Pas de CHANGELOG.
+Dans `frontend/src` : `lib/components/ui/{page-header,pagination,empty-state}/` (neufs, avec leurs tests) ; `lib/components/ui/gabarit-inventory.test.ts` (neuf) ; `routes/(app)/{invoices,supplier-invoices,settings/projects}/+page.svelte` (Factures : `load` gagne le repli) ; leurs tests (`invoices-list-page-i18n.test.ts`) ; `routes/design-system/+page.svelte` ; `lib/shared/i18n-keys.test.ts` (compteur) ; `lib/shared/navigation/link-class.test.ts` (une ligne de table en moins) ; leur test du repli des Factures ; `crates/kesh-i18n/locales/{fr-CH,de-CH,en-CH,it-CH}/messages.ftl` ; manuel : `facturation.tex`, `factures-fournisseurs-et-paiements.tex`, `comptabilite-analytique.tex`. Aucun PDF commité. Pas de CHANGELOG.
 
 ## Questions au Project Lead
 
-- **Q1.** Faut-il montrer la plage « 51-100 sur 120 » à côté du nombre de factures ? *Recommandation : non dans cette story ; on le verra sur les captures, et s'il manque, une phrase de plus au composant le règle partout.*
+Aucune : la plage est tranchée par la règle 8 de D1 (approuvée), et le choix de garder « 3 factures » à une page est déclaré en C-3 comme choix de l'orchestration.
 
 ## Dev Agent Record
 
@@ -189,3 +190,4 @@ Dans `frontend/src` : `lib/components/ui/{page-header,pagination,empty-state}/` 
 ## Change Log
 
 - 2026-12-08 — Fiche rédigée (Opus 5.5) d'après le code de `eb70a2364`, `drafted`, et son prompt de validation P1. Aucun code, aucune écriture sur GitHub.
+- 2026-12-08 — Validation P1 (Opus, tête `756f28179`) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW ; tendance P1 : 0/0/3/5. Fiche reprise sur la tête de la 98-2 (`5f7f2af90`). Remédiation, relue au code : **V1-1 (M)** la règle 8 de D1 masque la plage « 1-N sur N » à une page, elle ne la supprime pas : `Pagination` montre la plage au-delà d'une page (clé commune `common-pagination-range`, modèle `audit-log-range`), Q1 retirée (déjà tranchée), C-2, C-3, AC3, AC4, AC7, manuel et notes de version suivent ; garder « 3 factures » et masquer les boutons à une page est un choix de l'orchestration, déclaré ; **V1-2 (M)** vrai : `invoices/+page.svelte` (`confirmDelete` puis `load()`) laisse une page vide sans repli, contrairement aux Factures fournisseurs (`:190-195`) ; même repli, un test, AC5 et AC9 ajustés, une ligne aux notes de version, navigation masquée seulement si `offset === 0 && total <= limit` ; **V1-3 (M)** pas de `flex-wrap`, bloc titre en `min-w-0`, `gap-4`, recette à 1280 px en français et en allemand sur Comptes analytiques ; **V1-4** `link-class.test.ts:331` (`toEqual`) perd une ligne, T3 et Fichiers touchés ; **V1-5** recoupements refaits (#1983 et 77-13, 96-6 à 96-8 et Epic 95, due-dates vient de la 94-3) ; **V1-6** garde AC8 par `svelte/compiler`, composants exemptés, comptage par fichier ; **V1-7** `/design-system` : exception écrite, sans option de niveau ; **V1-8** neuf fichiers à pagination dont deux pilotes. Passe ciblée P2 (Sonnet, car la remédiation change plusieurs règles) à lancer : `98-3-validation-prompt-p2-ciblee.md`.
