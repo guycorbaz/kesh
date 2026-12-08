@@ -1507,7 +1507,7 @@ development_status:
   77-10-import-bancaire: backlog
   77-11-reconciliation-lettrage: backlog
   77-12-rapports-comptables: backlog
-  77-13-analytique-exports: backlog
+  77-13-analytique-exports: drafted  # 2026-12-08 : fiche rédigée (71 règles inventoriées, 5 fausses, 11 douteuses ; 2 questions à Guy) ; validation P1 à lancer (Opus)
   77-14-isolation-tracabilite: done  # 2026-12-08 : revue terminée (P1 Sonnet 0/0/0/5, P2 Opus 0/0/1/0, P3 ciblée Sonnet 0/0/0/0), gate complet vert sur 4f7f2bc88
   77-15-agent-ia-faq: backlog
   77-16-admin-a-propos-presentation: backlog
