@@ -1,6 +1,6 @@
 # Story 94-4 : tests du frontend et E2E
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-08 (Sonnet 5.5), workflow `bmad-create-story`, sur `story/94-4-tests-frontend-e2e` à `3230654e0` (tête de l'Epic 94 : 94-1, 94-3, 94-5 à 94-8 et 94-10 y sont entrées ; `origin/main` à v0.25.1), remédiée le 2026-12-08 après la validation P1 (Opus, tête `dc7e286f8` : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW). Étape 0 faite : les douze issues relues en entier (`gh api`, lecture seule), chaque symptôme cherché au code, les inventaires recomptés par `git grep` (périmètre de chaque décompte dit à sa ligne). Rien n'a été compilé ni exécuté : aucune mutation ci-dessous n'a encore été vue rouge ; c'est la tâche de développement.*
 
@@ -201,30 +201,74 @@ Aucune : tests seulement, aucun comportement n'a changé (le type de D1 est sans
 | 2026-12-08 | Fiche rédigée (Sonnet 5.5) : douze issues relues au code de `3230654e0`, **aucune déjà corrigée**, **#1089 sort** (cas rare de jsdom, Q1), **#1144 entre** (Q2). Trouvailles : #1792 est vide (la date du verrou contient « 2 ») ; #1148 réduite par la 94-10 à un site de test (AutoBackupSection:475) ; #1244 en deux parties, dont une angle mort ; #1588 peut passer avant le `catch` du store. Inventaires clos : 13 `toContainText` de nombre nu (10 corrigés, 3 identifiants laissés), 10 U+202F (9 exemptés), 13 sites Vitest laissés à une issue. Statut `drafted` ; validation P1 (Opus) à lancer. |
 | 2026-12-08 | **Validation P1 (Opus, tête `dc7e286f8`) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW ; remédiation (Sonnet 5.5).** M-1 (#1094) : T2 (Échap pendant l'envoi) et M3 (ancienne numérotation) abandonnés, `confirmGesture` (`:560-562`) ayant fermé le dialogue avant le lot ; T1 et T2 (ex-T3) gardés, mutations renumérotées sans trou (M1 à M17). M-2 : `contacts.spec.ts:285` entre à l'inventaire E2E (onze sites corrigés sur quatorze, trois identifiants laissés), motif de G2 avec option. M-3 : les quatorze sites Vitest (sept fichiers, `ProjectExpensesView.test.ts:80` ajouté, `InvoiceForm.test.ts:362` lit un `title`) se corrigent dans la story, sans issue neuve ; G2 gagne un second motif (treize sites). L-1 : G1 interdit littéral et échappement, sans exemption ni compte par fichier. L-2 : dates figées au glyphe près en angle mort. L-3 : M6 (`toLocaleUpperCase`). L-4 : `networkidle` avant les assertions négatives, M8 et M9 jouées trois fois. L-5 : #1089 « inatteignable » (bits-ui), fermeture soumise au Project Lead. Q2 tranchée (#1144 dans la story). #1589 : M11 rougit d'autres tests de `load()`. Recomptés : 588 fichiers de test (et non 591), 30 U+00A0 dans 15 fichiers, deux copies de `maxlength={70}` : exacts au périmètre dit. Un point de la validation écarté : `HomepageCharts.test.ts:274` n'est pas prouvé « vide » (seul le test de `ProjectReassignDialog` l'est, preuve au code) ; la fiche le dit « non borné ». Boucle suivante : passe P2 ciblée (Haiku), `94-4-validation-prompt-p2-ciblee.md`. |
 | 2026-12-08 | **Validation P2 ciblée (Haiku, tête `58c466975`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW ; validation terminée** (Sonnet 5.5 / Opus 5.5 pour la remédiation). L-a : `TrialBalanceView.test.ts:247` (`.not.toContain('999')`) nommé en angle mort de G2. L-b : `opening-amount-cases.json:61` et `:79` (espaces échappées, données de saisie) en angle mort de G1. L-c : « M3 abandonnée » précisé « ancienne numérotation ». Q1 tranchée par Guy (2026-12-08) : #1089 fermée avec la preuve, « soumise au Project Lead » retiré. Statut `ready-for-dev`. |
+| 2026-12-08 | **Développement terminé (Opus 5.5), statut `review`.** Tête de départ `c22a65d83`. Tâches 1 à 9 faites dans l'ordre, un commit par étape (refs dans chaque message). Écarts : D7 insuffisant tel qu'écrit (voir Dev Agent Record : M8 survivait, corrigé) ; `HomepageCharts.test.ts:274` passait grâce au rang du poste (« 2 »), non au décompte ; T2 type `rejected` en `RejectedProposal`. Deux angles morts ajoutés à la fiche (JSON, assertion négative). Contrôles : `npm run check` 0 erreur, `lint-i18n-ownership` PASS, `test:unit` 406 fichiers et 7102 tests verts, `build` vert, douze specs E2E touchées 59 passés et 2 `test.skip` d'origine (contacts). Ni gate complet ni E2E complet : l'orchestrateur les lance. Boucle suivante : revue de code P1 complète (Opus), `94-4-review-prompt-p1.md`. |
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
-À remplir au développement.
+Claude Opus 5.5 (développement, 2026-12-08).
 
 ### Journal d'exécution
 
-À remplir : tête de départ, tableau des mutations M1 à M17 avec le rouge observé, E2E rejoués (specs et résultat), gate frontend, E2E complet.
+**Tête de départ** `c22a65d83` (fiche `ready-for-dev`). Aucune des cinq branches de recoupement n'a été relue : les fichiers de la story ne bougent pas dans l'Epic 95 (`homepage-charts.spec.ts:228`, `HomepageCharts.test.ts:274` repérés intacts au développement).
+
+**Commits** (refs d'issues dans chaque message) : gardes ; #1071 ; #1094 ; #1265 et #1589 ; sites Vitest, AutoBackupSection ; sites E2E, D6, D7 ; D7 (deux correctifs) ; T2 (type).
+
+**Gardes d'abord (tâche 1).** G1 rouge sur `AutoBackupSection.test.ts` seul (un fichier) ; G2 rouge sur dix specs E2E et six fichiers Vitest, soit **24 sites** relus par `git grep` sur le commit des gardes (onze E2E, treize Vitest) ; G-NAME vert, puis rouge à `NAME_MAX = 71` (M5). Plancher de G-NAME : une occurrence renommée rend la garde rouge (`toBeGreaterThanOrEqual(1)`). Sondes : G1 voit les neuf formes d'essai et ne voit ni `String.fromCharCode(0x202f)` ni U+00A0 ; G2 voit le nombre nu, la forme à option et la chaîne en `toContain`, et ne voit ni `/\b70\b/` ni `'1000'`.
+
+**Mutations (rouge vu ; production restaurée par `git checkout` puis `touch`, arbre vérifié propre, `git status --porcelain` vide, après chacune).**
+
+| # | Résultat |
+|---|---|
+| M1 | `npm run check` : 5 erreurs, dont « Unused '@ts-expect-error' directive » (`format.test.ts`). Test de type rouge d'abord (1 erreur), vert avec l'union (0). |
+| M2 | rouge : T1 et trois tests AC-6 (rouge partagé, dit). |
+| M3 | rouge : T2 et trois tests existants du bloc des échecs (rouge partagé, dit). |
+| M4 | G1 rouge sur `AutoBackupSection.test.ts`, pour le glyphe littéral **et** pour `\u202f`. |
+| M5 | G-NAME rouge (`fichier: settings/+page.svelte, valeur: 71`). |
+| M6 | cinq rouges : les quatre locales de D5 et le test allemand « dans une phrase ». L'ancien test n'a pas été rejoué. |
+| M17 | trois rouges (fr, it, en de D5). |
+| M11 | quatre rouges : le test de `$effect` (cible) et trois autres tests de `load()` du fichier (« lecture réussie : le nom, rogné », « set("A") puis load() en vol », « load() rejoué remplace le nom »). |
+| M7 | spec `invoice-validation-pdf` : 1 échec. |
+| M8 | **survivait** à la première version de D7 (voir écart ci-dessous) ; après correction, **rouge trois fois sur trois**. |
+| M9 | rouge trois fois sur trois (`window.location.assign('/login')` dans le `catch`), avant et après la correction de D7. |
+| M10 | rouge (`watchTabTitle(name ?? '')`), avant et après la correction de D7. |
+| M12 | rouge : **4 échecs** (quatre sites E2E de `reminder-selected-count`) sur 11 tests des trois specs. |
+| M13 | rouge : `project-reassignment.spec.ts` 1 échec, et `ProjectReassignDialog.test.ts` 1 test. |
+| M14 | rouge : `homepage-charts.spec.ts` 1 échec, et `HomepageCharts.test.ts` 1 test. |
+| M15 | rouge : `invoices-settle-unknown-outcome.spec.ts` 1 échec. |
+| M16 | rouge : un `toContainText('1')` remis dans `reminders.spec.ts` (G2 E2E), un `textContent).toContain('3')` remis dans `AdminBackupPanel.test.ts` (G2 Vitest). |
+
+**Écarts à la fiche et trouvailles.**
+- **D7 insuffisant tel qu'écrit.** `waitForLoadState('networkidle')` résout aussitôt sur une SPA (l'état est atteint depuis la page de login) ; et `toHaveCount(0)` **réessaie jusqu'au délai** : un toast d'erreur, qui disparaît après quatre secondes, le satisfait (constaté : `[data-sonner-toast]` à 1 au décompte direct, spec verte). M8 survivait donc (même à trois essais). Correctif simple : après l'événement console du `catch`, deux `requestAnimationFrame`, puis des **décomptes immédiats** (`expect(await …count()).toBe(0)`) pour le nom et le toast. `waitForLoadState` est resté (inoffensif). Le même défaut guette tout autre `toHaveCount(0)` négatif de l'E2E : angle mort non inventorié, hors de la story.
+- **`HomepageCharts.test.ts:274`** passait par le **rang** du poste (« 2 » dans la première cellule de la rangée), non par le décompte de comptes : l'assertion était vide ; `Autres (2)` lu dans l'en-tête de ligne la rend sensible (M14).
+- **D1** : le refus se calcule après la garde `kind !== 'clear'` (`openingAmountRefusal` ne rend jamais `null` pour un autre genre) ; la variable `refusal` disparaît.
+- **T2** : le lot rendu porte `rejected: [{ bankTransactionId: 1, rejectedAt }]` (type `RejectedProposal`), pas `[1]` comme écrit à la fiche (`npm run check` l'a relevé).
+- **Valeurs lues au développement** : `ProjectExpensesView` `'340.00'` ; `invoice-amount-settled` `'108.10'` ; texte des compteurs de rappels `'1 sélectionnée(s)'`, `'21 sélectionnée(s)'`.
+- Les 2 `test.skip` de `contacts.spec.ts:145-146` préexistent.
+
+**Contrôles.** `npm run check` : 0 erreur, 30 avertissements (ceux de la tête). `npm run lint-i18n-ownership` : PASS. `npm run test:unit` : 406 fichiers, 7102 tests verts. `npm run build` : vert. **E2E des douze specs touchées** (backend du worktree, base `kesh_94_4`, montage de `docs/testing.md`, `--workers=1`) : 59 passés, 2 sautés (d'origine), deux fois (avant les mutations, et sur le build propre final). Pas de gate complet ni d'E2E complet (l'orchestrateur). Grep du symptôme : les quatre greps de la fiche rendent ce qu'elle attend (seul `bank-csv-import.spec.ts:505` en commentaire ; aucun `payload === undefined` ; `NAME_MAX =` à `settings/+page.svelte` seul ; U+202F et U+2009 : seuls les deux JSON `opening-amount-cases.json:61,79`, angle mort déclaré). Manuel : `facturation.tex:366`, `carnet-d-adresses.tex:16` et les PDF `user-manual.pdf`, `admin-manual.pdf` disent 70 caractères, comme `NAME_MAX` ; rien à écrire.
 
 ### À écrire à la fermeture
 
-- **#1089** : fermée avec la preuve de Q1 (décision de Guy du 2026-12-08).
-- **#1094** : T1 et T2 ; dire pourquoi *Échap pendant l'envoi* est abandonné (dialogue déjà fermé au départ du lot, `onReject` réécrit le bilan après l'`await`).
-- **#1244** : garde G-NAME ; partie U+0085 en angle mort (cité, voir #992).
-- **#1148** : G1 ; U+00A0 non gardé, glyphe formé par code non vu, dates figées au glyphe près (`format-instant`, `backup-format`, `mcp-sends-format`, `audit-log-page`, `exchange-rates-grid`) en angle mort (cités).
-- **#1781, #1792, #1793** : onze sites E2E (dont `contacts.spec.ts:285`) et quatorze sites Vitest corrigés, G2 sur les deux ; aucune issue neuve.
-- **#1144** : fermée avec cette story (D3).
+- **#1089** : fermée avec la preuve de Q1 (décision de Guy du 2026-12-08) : « Cas de jsdom seulement : au navigateur, les cases sont inatteignables à la souris et au clavier tant que la modale est ouverte (`reconciliation-already-booked-reject.spec.ts`, piège de focus de bits-ui) ; cas rare qui ne fausse ni les comptes ni les données (décision du 2026-12-04). »
+- **#1094** : « T1 (double clic sur *Rejeter quand même* : un seul rejet) et T2 (lot partiel après confirmation : compteur et ligne refusée nommée sans son code) ajoutés à `ReconciliationProposals.test.ts` ; mutations rouges. *Échap pendant l'envoi* est abandonné : `confirmGesture` ferme le dialogue avant le départ du lot et `onReject` réécrit le bilan après l'`await`, Échap n'a plus rien à défaire. »
+- **#1244** : « Garde G-NAME (`gardes-assertions.test.ts`) : `NAME_MAX` de l'écran des paramètres égale celui de `kesh-qrbill`, plancher d'une occurrence, rouge à 71. Partie U+0085 non codée (cas rare, aucun effet sur les comptes) : la différence `trim()` / `str::trim` est portée par #992 ; deux `maxlength={70}` de `ContactPersonsManager.svelte` laissés. »
+- **#1148** : « Garde G1 : aucun test ne fige U+202F ou U+2009, littéral ou échappé ; `AutoBackupSection.test.ts` dit un blanc (`\s`). Non gardés, déclarés : U+00A0, un glyphe formé par code, les fichiers JSON de saisie, les dates figées au glyphe près (`format-instant`, `backup-format`, `mcp-sends-format`, `audit-log-page`, `exchange-rates-grid`). »
+- **#1144** : « `AutoBackupSection.test.ts` ne fige plus l'espace fine d'`Intl` (motif `\s`), garde G1. »
+- **#1071** : « `OpeningAmountReading` en union discriminée ; deux tests de `payload` retirés de la page ; sonde `@ts-expect-error` dans `format.test.ts`. »
+- **#1265** : « libellés exacts des quatre locales (`it.each`) ; rouge à la mise en capitales et au retrait de `!inSentence`. »
+- **#1589** : « le test du `$effect` garde la promesse de `load()`, l'attend et affirme le nom final. »
+- **#1496** : « le cas (a) lit le statut à l'écran (`Brouillon`, pas `Validée`, bouton de validation présent) ; rouge si le statut du brouillon se lit `Validée`. »
+- **#1588** : « attente du `catch` du store, deux images, décomptes immédiats ; M8 (toast), M9 (redirection), M10 (titre) rouges. `toHaveCount(0)` négatif réessaie jusqu'au délai : un toast qui disparaît le satisfait. »
+- **#1781, #1792, #1793** : « onze sites E2E (dont `contacts.spec.ts:285`) et quatorze sites Vitest corrigés ; garde G2 sur les deux formes ; angles morts : `String(n)`, gabarit, attribut, `textContent?.`, assertion négative (`TrialBalanceView.test.ts:247`). Aucune issue neuve. »
 
 ### Completion Notes List
 
-À remplir.
+- Tout le code de production touché : `format.ts` (type), `bank-accounts/+page.svelte` (deux gardes de `payload`). Aucun changement de comportement, aucune clé i18n, aucune capture (aucun contrôle visible).
+- Angles morts assumés (voir plus haut) : JSON de saisie en G1, assertion négative en G2.
+- Reste ouvert pour la revue : l'inventaire des `toHaveCount(0)` négatifs de l'E2E qui pourraient réessayer jusqu'à la disparition d'un toast (non traité : hors périmètre, à décider).
 
 ### File List
 
-À remplir au développement. Prévu : `frontend/src/lib/features/bank-accounts/{format.ts,format.test.ts}`, `frontend/src/routes/(app)/bank-accounts/+page.svelte`, `frontend/src/lib/features/reconciliation/{ReconciliationProposals.test.ts,gap-label.test.ts}`, `frontend/src/lib/app/stores/company-identity.svelte.test.ts`, `frontend/src/lib/features/admin-backup/AutoBackupSection.test.ts`, `frontend/src/lib/shared/gardes-assertions.test.ts` (neuf), douze specs de `frontend/tests/e2e/` (`invoice-validation-pdf`, `company-name-header`, `reminders`, `dunning-roundtrip`, `reminder-batch-refus-pdf`, `project-reassignment`, `homepage-charts`, `invoices-settle-unknown-outcome`, `company-address`, `company-name`, `onboarding-motif`, `contacts`), les tests Vitest de `admin-backup`, `admin-restore`, `homepage`, `projects`, `reports` et `components/invoices` (D9), cette fiche et `sprint-status.yaml`.
+`frontend/src/lib/features/bank-accounts/{format.ts,format.test.ts}`, `frontend/src/routes/(app)/bank-accounts/+page.svelte` ; `frontend/src/lib/features/reconciliation/{ReconciliationProposals.test.ts,gap-label.test.ts}`, `frontend/src/lib/app/stores/company-identity.svelte.test.ts`, `frontend/src/lib/features/admin-backup/{AutoBackupSection.test.ts,AdminBackupPanel.test.ts}`, `frontend/src/lib/features/admin-restore/AdminRestorePanel.test.ts`, `frontend/src/lib/features/homepage/HomepageCharts.test.ts`, `frontend/src/lib/features/projects/ProjectReassignDialog.test.ts`, `frontend/src/lib/features/reports/ProjectExpensesView.test.ts`, `frontend/src/lib/components/invoices/InvoiceForm.test.ts`, `frontend/src/lib/shared/gardes-assertions.test.ts` (neuf) ; douze specs de `frontend/tests/e2e/` (`invoice-validation-pdf`, `company-name-header`, `reminders`, `dunning-roundtrip`, `reminder-batch-refus-pdf`, `project-reassignment`, `homepage-charts`, `invoices-settle-unknown-outcome`, `company-address`, `company-name`, `onboarding-motif`, `contacts`) ; cette fiche, `94-4-review-prompt-p1.md` et `sprint-status.yaml`. Vingt-six fichiers de `frontend/` modifiés ou créés.
