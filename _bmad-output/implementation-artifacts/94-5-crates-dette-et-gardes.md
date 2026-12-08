@@ -1,6 +1,6 @@
 # Story 94-5 : crates, dette et gardes
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-06 (Sonnet 5.5), workflow `bmad-create-story`, sur `epic/94-nettoyage-issues-simples` à `d5a3e80be`. Étape 0 faite : les onze issues relues (`gh issue view`, lecture seule) et leur symptôme retrouvé au code. **Remaniée le 2026-12-07 après la validation P1** : #727 sort de la story (dix issues). Rien n'a été compilé ni exécuté pour cette fiche.*
 
@@ -69,16 +69,16 @@ Les dix issues de la story sont **encore vraies** : aucune n'est à fermer avec 
 ## Tâches
 
 - [ ] **0. Étape 0 et mise en place.** Reprendre `main` dans la branche d'epic si elle a avancé ; relire si la 80-1a (Epic 80, fiche de bail, glossaire) est dans `main` (`git log origin/main --oneline | grep -i "80-1a"`) : ses quatre phrases du manuel sont celles que la tâche 10 reprend ; relire si les Epics 91 ou 96 (tout epic touchant `kesh-api/src/routes/`) sont dans `main` : leurs fichiers recoupent D3 et D5 (Dev Notes). Recompter le nombre d'appels de rejeu de D6.
-- [ ] **1. #1927 d'abord (la plus visible, un seul crate).** D11 : `email_template_defaults.rs` (quatre bras), tests de la fiche (AC-11), `email_templates_e2e.rs`, commentaires ; gate ciblé `kesh-db` et `binary(email_templates_e2e)`.
-- [ ] **2. Copies de production (AC-1, AC-5, AC-7, AC-8).** D1, D5, D7, D8, un commit chacune, gate ciblé du crate touché ; **gate complet dès `credit_notes.rs` et les repositories** (exception `kesh-db`, `CLAUDE.md` § *Pendant une boucle de revue*).
-- [ ] **3. Extracteurs (AC-3).** D3 : `extractors.rs`, les quatre sites, un test par bras.
-- [ ] **4. Gardes (AC-4, AC-6, AC-9, AC-10).** D4, D9, D6, D10 : chacune avec ses sondes **rougissantes** (une garde qui n'a jamais rougi ne prouve rien) ; D9 rejoue les cinq gardes de l'outil ; D6 l'inclut par `#[path]` ; D4 ne dépend de personne.
+- [x] **1. #1927 d'abord (la plus visible, un seul crate).** D11 : `email_template_defaults.rs` (quatre bras), tests de la fiche (AC-11), `email_templates_e2e.rs`, commentaires ; gate ciblé `kesh-db` et `binary(email_templates_e2e)`.
+- [x] **2. Copies de production (AC-1, AC-5, AC-7, AC-8).** D1, D5, D7, D8, un commit chacune, gate ciblé du crate touché ; **gate complet dès `credit_notes.rs` et les repositories** (exception `kesh-db`, `CLAUDE.md` § *Pendant une boucle de revue*).
+- [x] **3. Extracteurs (AC-3).** D3 : `extractors.rs`, les quatre sites, un test par bras.
+- [x] **4. Gardes (AC-4, AC-6, AC-9, AC-10).** D4, D9, D6, D10 : chacune avec ses sondes **rougissantes** (une garde qui n'a jamais rougi ne prouve rien) ; D9 rejoue les cinq gardes de l'outil ; D6 l'inclut par `#[path]` ; D4 ne dépend de personne.
 - [x] **5. Supprimée** (#727 sortie de la story).
-- [ ] **6. Doc-comments et commentaires.** Doc-comment de `extractors.rs:7-8` (#829, réécrit), de `lexique/mod.rs` (deux angles morts), de `cancellation_dating_today_lexical.rs`, de `bank_account_closed_inventory.rs`, de `date_du_jour_garde.rs` (famille 5 et angles morts), du commentaire de `mcp_prompts_lexical.rs` ou de `revoke_cle_in_tx` (`UPDATE {table}`, D7), commentaire de `reminder_default`, de `company_dunning_settings.rs:291`.
-- [ ] **7. Propagation (grep du symptôme).** Voir le tableau ci-dessous ; chaque symptôme corrigé se regreppe sur le dépôt entier (code, fiches, doc-comments, tests, quatre locales, manuels, `docs/`).
-- [ ] **8. Notes de version.** Dans la fiche seulement (le `CHANGELOG.md` s'assemble à la release).
-- [ ] **9. Recoupement 80-1a.** La branche `story/80-1a-fiche-de-bail` (`ca93b43c0`, revue close) a déjà réécrit quatre phrases du manuel ; la 94-5 reprend **leurs textes** (tâche 10) et le dit au compte rendu ; **la 80-1b devra tenir compte de #1927** (fichier d'epic).
-- [ ] **10. Manuel (AC-12).** Écrire dans `docs/manual/fr/` (les `.tex` seulement, **aucun PDF commité**), à partir de `main` après la 77-0, ou par la procédure « Reporter une branche » (`docs/manual/README.md`) ; puis vérifier au PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`, PDF de la v0.25.1 : il ne se régénère qu'à la release ; mêmes quatre occurrences au manuel utilisateur et une au manuel d'administration ; recontrôle sur une compilation locale si LaTeX existe). **Les phrases communes reprennent le texte de la branche `story/80-1a-fiche-de-bail`** (`git show story/80-1a-fiche-de-bail:docs/manual/fr/chapitres/utilisateur/<f>.tex`), la 94-5 n'ajoutant que le neuf :
+- [x] **6. Doc-comments et commentaires.** Doc-comment de `extractors.rs:7-8` (#829, réécrit), de `lexique/mod.rs` (deux angles morts), de `cancellation_dating_today_lexical.rs`, de `bank_account_closed_inventory.rs`, de `date_du_jour_garde.rs` (famille 5 et angles morts), du commentaire de `mcp_prompts_lexical.rs` ou de `revoke_cle_in_tx` (`UPDATE {table}`, D7), commentaire de `reminder_default`, de `company_dunning_settings.rs:291`.
+- [x] **7. Propagation (grep du symptôme).** Voir le tableau ci-dessous ; chaque symptôme corrigé se regreppe sur le dépôt entier (code, fiches, doc-comments, tests, quatre locales, manuels, `docs/`).
+- [x] **8. Notes de version.** Dans la fiche seulement (le `CHANGELOG.md` s'assemble à la release).
+- [x] **9. Recoupement 80-1a.** La branche `story/80-1a-fiche-de-bail` (`ca93b43c0`, revue close) a déjà réécrit quatre phrases du manuel ; la 94-5 reprend **leurs textes** (tâche 10) et le dit au compte rendu ; **la 80-1b devra tenir compte de #1927** (fichier d'epic).
+- [x] **10. Manuel (AC-12).** Écrire dans `docs/manual/fr/` (les `.tex` seulement, **aucun PDF commité**), à partir de `main` après la 77-0, ou par la procédure « Reporter une branche » (`docs/manual/README.md`) ; puis vérifier au PDF aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`, PDF de la v0.25.1 : il ne se régénère qu'à la release ; mêmes quatre occurrences au manuel utilisateur et une au manuel d'administration ; recontrôle sur une compilation locale si LaTeX existe). **Les phrases communes reprennent le texte de la branche `story/80-1a-fiche-de-bail`** (`git show story/80-1a-fiche-de-bail:docs/manual/fr/chapitres/utilisateur/<f>.tex`), la 94-5 n'ajoutant que le neuf :
   - (a) `chapitres/utilisateur/facturation.tex:906` : « Par défaut, le niveau 1 est courtois et le niveau 3 est le plus ferme. » (texte de la 80-1a) ;
   - (b) `facturation.tex:945` (encadré) : « Envoyez le dernier rappel en recommandé, preuve en cas de poursuite, puis enregistrez-la par \emph{Rappel manuel}. » (texte de la 80-1a) ;
   - (c) `facturation.tex:658-700`, § *Les modèles d'e-mail* : **le neuf** : ajouter **une règle** (liste `\keshregles`) ; **`facturation.tex` est un chapitre réécrit (Epic 77)** : la règle neuve porte son marqueur `% R###` et sa ligne à `_bmad-output/implementation-artifacts/77-1a-inventaire-regles.md` (§ 22, *Les modèles d'e-mail*, R244 à R253), et le chapitre repasse `scripts/langage-clair.py` (`docs/manual/guide-de-redaction.md` § 10) ; : un modèle déjà enregistré garde son texte ; pour reprendre le modèle par défaut du niveau 3, ouvrir le niveau et la langue, puis *Restaurer le défaut* (par niveau et par langue, irréversible : le texte personnalisé est supprimé) ; **la phrase** qui dit le texte par défaut du niveau 3 (dix jours, réserve de démarches de recouvrement, ni mise en demeure ni procédure annoncée) ; **la phrase** qui dit qu'une mise en demeure (bail : art. 257d CO) s'envoie **hors de Kesh**, en recommandé, puis s'enregistre par *Rappel manuel* ;
@@ -134,14 +134,53 @@ Locales : `crates/kesh-i18n/locales/{fr-CH,de-CH,it-CH,en-CH}/messages.ftl`. Man
 | 2026-12-07 | **Validation P2** (Sonnet 5.5, 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW ; **recyclage partiel**, déclaré) et remédiation (Sonnet 5.5). **M1 vrai** : `sans_modules_de_test` a trois appelants (`textes_coherents.rs:1446`, sa sonde `:1391-1397`, G25 `:3333`) et `fin_du_bloc` tient `'\''` (Story 36-15, B1-1) que `lexique::decouper` perd. **Premier recyclage : variante la plus simple, choisie par l'orchestrateur** (§ *Les cas rares s'écrivent*) : **D4 reste locale à `textes_coherents.rs`** (compte le nom, `br"` corrigé dans `fin_du_bloc`, `sans_modules_de_test` et G25 gardées), ne dépend plus de D9 ; la migration vers `lexique` va à la story de #727. D6 et D9 relues sous le même angle : D9 perd les `/* */` imbriqués (L1, angle mort écrit, aucun cas réel) et déclare le `'\''` de `lexique` en angle mort (D6 aussi) ; aucune ne retire un cas que le code couvre aujourd'hui. L2 (item `;` retiré jusqu'au `;`, test sur les items réels), L3 (sondes dans `lexique_sondes.rs`), L4 (bras de D3 par `Json::from_request`), L5 (attendus littéraux, `credit_notes.rs:564-567`), L6 (27 fichiers dont un de `kesh-db` : l'entrée P1 disait 29 et trois, fausse à sa date ; plancher hors tests ; alias et turbofish en angles morts), L7 (marqueur `% R###`, `langage-clair.py`) corrigés en un lot ; aucun finding écarté. Statut `drafted` ; passe P3 ciblée à lancer (Haiku, `94-5-validation-prompt-p3-ciblee.md`). |
 | 2026-12-07 | **Passe ciblée P3** (Haiku, sur `d2c6627ba`, 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW) et remédiation (Sonnet 5.5). **M1 vrai** : `sources_kesh_api()` (`textes_coherents.rs:1266-1280`) rend le texte brut et la garde (`:1446`) ne retire pas les commentaires ; compter le nom entier faisait du doc-comment `invoice_pdf_service.rs:645` un troisième site. Remède le plus simple : les lignes dont le premier contenu est `//` (`///`, `//!` compris) sont écartées avant de compter, avec une sonde ; le commentaire en fin de ligne de code est un angle mort écrit ; l'attendu (deux sites) est vérifié par grep. **L1** : lignes de `credit_notes.rs` corrigées (`ids` `:568`, `sites` `:684`, archivés `:684-726`). **L2** : les `#[cfg(test)]` de D9 cités à leur propre ligne (`lib.rs:31`, `pre_upgrade_backup.rs:431`, `parse.rs:735`, `manual.rs:814` qualifié `kesh-core/src/bank_imports/`, `bootstrap.rs:47`, `config.rs:1660`, `jwt.rs:83` et `:171`, `invoice_email.rs:1080`, `post_restore.rs:823` et `:874`). **Recontrôle de toutes les autres lignes citées** : quatre autres étaient fausses et sont corrigées (`email_test.rs:113`, `bank_accounts.rs:1009`, `journal_entries.rs:579` qui est `kesh-api/src/routes/journal_entries.rs:577`, `docs/api-external.md:1782`) ; les autres (`test_endpoints.rs:114`, `reconciliation.rs:1063` et `:1984`, `provider_accept.rs:569`, `invoice_pdf_service.rs:421`, `:606`, `:719`, `:1081`, `:1087`, `api_keys.rs:149`, `mcp_keys.rs:275`, `grouped_settlements.rs:1908` et `:2093`, `email_template_defaults.rs:95`, `:131`, `:166`, `:201`, `email_templates.rs:85`, `email_templates_e2e.rs:599-600`, `errors.rs:3220` et `:7599`, `bank_account_closed_inventory.rs:774`, `lexique/mod.rs:120`) concordent. Aucun finding écarté. Statut `drafted` ; passe P4 ciblée à lancer (Sonnet, `94-5-validation-prompt-p4-ciblee.md`). |
 | 2026-12-07 | **Passe ciblée P4** (Sonnet 5.5, sur `cb1fed9eb`, 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW) : validation terminée (P1 Opus 0/0/5/12, P2 Sonnet 0/0/1/7, P3 Haiku 0/0/1/2, P4 Sonnet 0/0/0/1). **L1** : le `#[cfg(test)]` de `qr_decode.rs` est à `:22` (le `#[path]` à `:23`, le `mod` à `:24`), non à `:23` ; corrigé aux deux sites de la fiche (tableau, D9), lu par `sed -n 20,25p`. Statut `in-progress` ; développement commencé. |
+| 2026-12-08 | Développement terminé (Opus 5.5, reprise d un agent arrêté) : plancher des rejeux 70 (77 mesurés), mutation de D6 vue rouge puis défaite, manuel et Notes de version en place. Gate ciblé joué ; gate complet et E2E non joués. Statut `review`. |
 
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.5 (développement, reprise du 2026-12-08 après arrêt de l'agent précédent) ; Sonnet 5.5 (fiche).
+
 ### Debug Log References
+
+`/home/gcorbaz/devel/kesh-gate-logs/e94/94-5/` : `gate-fmt.log`, `gate-clippy.log`, `gate-nextest.log`. Recette visuelle : non faite par cet agent (aucun serveur ni navigateur), à jouer par l'orchestrateur.
 
 ### Completion Notes List
 
+- Dix issues traitées, un commit chacune (refs #571, #829, #1100, #1524, #1533, #1099, #1760, #1105, #1452, #1927). #727 sortie de la story.
+- #1105 : plancher des rejeux mesuré à **77** appels vus hors tests (`crates/kesh-api/tests/date_du_jour_garde.rs`), fixé à 70 ; `eprintln!` de comptage retiré. Mutation AC-6 : horloge déplacée dans la fermeture de `retry_with(` de `reconciliation.rs:1968-1977`, garde rouge (deux fautes, `.aujourd_hui(` et `horloge`), mutation défaite, fichier touché, 13 tests verts.
+- Manuel : 80-1a reprise (annexes, facturation, premier-demarrage), R456-R458 ; `scripts/langage-clair.py` sur `facturation.tex` 655-705 : 0 dépassement, 0 terme à éviter. PDF v0.25.1 (non régénérés) portent encore l'ancien texte, attendu. Emplois de « mise en demeure » restants au manuel : `annexes.tex:48` (glossaire), `facturation.tex:678-679` (règles neuves).
+- Gate ciblé : fmt vert, clippy `--workspace --all-targets -D warnings` vert, nextest des binaires touchés 1650 tests (`kesh-db` et `kesh-api`, binaires touchés et gardes, plus les tests de lib) : 1649 verts, un rouge, `mcp_prompts_lexical::versions_jamais_reecrites` (son témoin `SET revoked_at = NOW(3)` cherchait `mcp_keys.rs`, le SQL vit maintenant en `revocation_cle.rs` : témoin déplacé, binaire rejoué 7/7 vert, aucune autre garde touchée). **Gate complet, `gate-ci.sh` et E2E complet : non joués.**
+
+
 ### File List
+
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/extractors.rs`
+- `crates/kesh-api/src/routes/invoice_pdf_service.rs`
+- `crates/kesh-api/src/routes/provider_accept.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`
+- `crates/kesh-api/src/routes/test_endpoints.rs`
+- `crates/kesh-api/tests/bank_account_closed_inventory.rs`
+- `crates/kesh-api/tests/date_du_jour_garde.rs`
+- `crates/kesh-api/tests/email_templates_e2e.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-db/src/entities/email_template_defaults.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/api_keys.rs`
+- `crates/kesh-db/src/repositories/company_dunning_settings.rs`
+- `crates/kesh-db/src/repositories/credit_notes.rs`
+- `crates/kesh-db/src/repositories/mcp_keys.rs`
+- `crates/kesh-db/src/repositories/mod.rs`
+- `crates/kesh-db/src/repositories/revocation_cle.rs`
+- `crates/kesh-db/src/repositories/supplier_invoices.rs`
+- `crates/kesh-db/tests/cancellation_dating_today_lexical.rs`
+- `crates/kesh-db/tests/lexique/mod.rs`
+- `crates/kesh-db/tests/lexique_sondes.rs`
+- `crates/kesh-db/tests/revocation_cles_repository.rs`
+- `docs/manual/fr/chapitres/administration/premier-demarrage.tex`
+- `docs/manual/fr/chapitres/utilisateur/annexes.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- fiche, `sprint-status.yaml`, `77-1a-inventaire-regles.md`

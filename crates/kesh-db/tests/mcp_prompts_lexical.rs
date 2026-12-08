@@ -523,7 +523,7 @@ fn versions_jamais_reecrites() {
     }
     // Verts existants de l'extracteur du `SET` (multi-ligne, alias retiré).
     let s = statement_existant(
-        "kesh-db/src/repositories/mcp_keys.rs",
+        "kesh-db/src/repositories/revocation_cle.rs",
         "SET revoked_at = NOW(3)",
     );
     assert_eq!(
