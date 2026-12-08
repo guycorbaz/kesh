@@ -8,8 +8,8 @@
 	 * pour les rôles qui peuvent créer (Comptable+).
 	 *
 	 * Story v017-4b (#849, #831 ; AC-21) :
-	 * - le statut s'affiche en **badge** — « Brouillon », « Validée » (l'état stocké
-	 *   `open`, décision Q4), « Payée », « Annulée » ;
+	 * - le statut s'affiche en **pastille** (`StatusBadge`, Story 98-1) — « Brouillon »,
+	 *   « Validée » (l'état stocké `open`, décision Q4), « Payée », « Annulée » ;
 	 * - les factures **annulées** sont masquées par défaut (C-v017-4-14, C-v017-4-21) : la
 	 *   liste demande `?status=draft,open,paid` ; la case « Afficher les factures
 	 *   annulées » la relit sans filtre. Leur écriture d'achat et sa contre-passation
@@ -37,7 +37,10 @@
 	import { page } from '$app/state';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { listSupplierInvoices } from '$lib/features/supplier-invoices/supplier-invoices.api';
+	import { Amount } from '$lib/components/ui/amount';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { supplierInvoiceStatusLabel } from '$lib/features/supplier-invoices/supplier-invoice-helpers';
+	import { supplierInvoiceStatusTone } from '$lib/features/supplier-invoices/supplier-invoice-status-tone';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import type {
@@ -151,20 +154,6 @@
 	const canWrite = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
-
-	/** Classe du badge de statut : le brouillon se distingue, l'annulée s'efface. */
-	function badgeClass(status: SupplierInvoiceStatus): string {
-		switch (status) {
-			case 'draft':
-				// Revue P1 : `bg-warning-soft` n'est défini nulle part (#645) ; le fond
-				// pâle se dit par le jeton défini `warning` à 10 %.
-				return 'border-warning bg-warning/10';
-			case 'cancelled':
-				return 'border-border text-text-muted';
-			default:
-				return 'border-border';
-		}
-	}
 
 	/**
 	 * Revue P1 (B-4 = E-8) — le jeton de la dernière lecture : deux bascules rapprochées de
@@ -356,14 +345,15 @@
 						{inv.dueDate ? formatSwissDate(inv.dueDate) : '—'}
 					</td>
 					<td class="py-2">
-						<span
-							class="inline-block rounded border px-2 py-0.5 text-xs {badgeClass(inv.status)}"
+						<StatusBadge
+							tone={supplierInvoiceStatusTone(inv.status)}
+							label={supplierInvoiceStatusLabel(inv.status)}
 							data-testid="supplier-invoice-status-badge"
-							data-status={inv.status}>{supplierInvoiceStatusLabel(inv.status)}</span
-						>
+							data-status={inv.status}
+						/>
 					</td>
 					<td class="py-2 text-right" data-testid="supplier-invoice-row-total"
-						>{formatExactAmount(inv.totalAmount)}</td
+						><Amount value={formatExactAmount(inv.totalAmount)} /></td
 					>
 				</tr>
 			{/each}

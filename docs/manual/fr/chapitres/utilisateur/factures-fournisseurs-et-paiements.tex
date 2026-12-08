@@ -186,9 +186,13 @@ Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{va
 \subsection{Le brouillon~: modifier, valider, supprimer}\label{sec:brouillon-fournisseur}
 
 Une facture fournisseur suit le cycle \textbf{brouillon} → \textbf{validée} → \textbf{payée}
-(depuis la version~0.17.0). La liste dit son état par un badge, la fiche à côté de son
+(depuis la version~0.17.0). La liste dit son état par une pastille, la fiche à côté de son
 numéro interne (\S\ref{sec:numero-interne-fournisseur}~; un brouillon jamais validé n'en a pas, sa fiche se titre alors par le numéro du fournisseur, à défaut par son identifiant)~: \emph{Brouillon},
 \emph{Validée} --- validée et à payer ---, \emph{Payée}, \emph{Annulée}.
+
+Dans la liste, la couleur de la pastille suit l'état~: \emph{Brouillon} grise, \emph{Validée}
+bleue, \emph{Payée} verte, \emph{Annulée} rouge clair. Le mot est toujours écrit. Les montants
+s'alignent à droite, en chiffres de même largeur. Une apostrophe sépare les milliers~: 1'081.00.
 
 \textbf{Un brouillon} n'a rien passé au journal~: il n'entre dans aucun rapport ni solde, la
 réconciliation ne le propose jamais pour un débit, et aucun lot de paiement ne le prend. Sa

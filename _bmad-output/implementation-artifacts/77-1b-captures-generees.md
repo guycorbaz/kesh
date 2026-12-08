@@ -507,3 +507,4 @@ examinés un par un.
   avec recommandation). Tendance : 8, 5, 3, 13 ; MEDIUM : 5, 3, 1, 5 ; la hausse vient de la décision du 2026-12-03, non
   des corrections précédentes. **P4 jouée sur Opus comme la P3, contrairement à la règle d'alternance ; la P5 ira à
   Sonnet.** Statut maintenu `drafted`.
+- 2026-12-04 — note de passe (validation P1 de la 77-0) : la 77-0 coupe le manuel en chapitres et prend la garde **G29** ; **G28 reste à cette fiche**. Lignes 28 et 165 : la macro `\keshscreenshot` reste dans le préambule du maître, et la dépendance du `Makefile` reste compatible (D9 de la 77-0). À relire à la prochaine passe.

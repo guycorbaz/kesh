@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Amount } from '$lib/components/ui/amount';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Plus, Pencil, Trash2, Eye } from '@lucide/svelte';
 	import { onMount } from 'svelte';
@@ -24,6 +26,7 @@
 		SortDirection,
 	} from '$lib/features/invoices/invoices.types';
 	import { formatInvoiceTotal } from '$lib/features/invoices/invoice-helpers';
+	import { invoiceStatusTone } from '$lib/features/invoices/invoice-status-tone';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import DunningPausedBadge from '$lib/features/invoices/DunningPausedBadge.svelte';
 	// Story 58-4 (#339) : la page entière passe par i18nMsg (balisage, attributs, `<title>`,
@@ -426,15 +429,20 @@
 					<td class="py-2 pr-2">{inv.invoiceNumber ?? '—'}</td>
 					<td class="py-2 pr-2">
 						<span class="inline-flex flex-wrap items-center gap-1.5">
-							{statusLabel(inv.status)}
+							<StatusBadge
+								tone={invoiceStatusTone(inv.status)}
+								label={statusLabel(inv.status)}
+								data-testid="invoice-status-badge"
+								data-status={inv.status}
+							/>
 							{#if inv.dunningPausedAt !== null}
 								<DunningPausedBadge note={inv.dunningPausedNote} />
 							{/if}
 						</span>
 					</td>
 					<!-- Story 90-1 (#1874) : le total TVA comprise, arrondi compris, comme la fiche. -->
-					<td class="py-2 pr-2 text-right font-mono" data-testid="invoice-row-total">
-						{formatInvoiceTotal(inv.totalTtc)}
+					<td class="py-2 pr-2 text-right" data-testid="invoice-row-total">
+						<Amount value={formatInvoiceTotal(inv.totalTtc)} />
 					</td>
 					<td class="flex justify-end gap-1 py-2 pr-2">
 						<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-view-aria', 'Voir la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}`)}>

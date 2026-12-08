@@ -12,7 +12,7 @@ Deux exigences vont ensemble : l'écran se comprend mieux, **et il est plus agr�
 
 ## Décisions de Guy
 
-Toutes du **2026-12-05** (réponses à l'audit de l'interface, page de décision archivée au dossier de projet), sauf la dernière.
+Toutes du **2026-12-05** (réponses à l'audit de l'interface, page de décision archivée au dossier de projet), sauf celles qui portent leur date.
 
 | Décision | Contenu | Réponse |
 |---|---|---|
@@ -26,6 +26,10 @@ Toutes du **2026-12-05** (réponses à l'audit de l'interface, page de décision
 | **C11** | Textes en langage clair | approuvé, avec la demande de libellés courts, une bulle d'aide au besoin |
 | **C12** | Mobile | « Pas de téléphone mobile pour l'instant » |
 | **2026-12-08** | Avancer maintenant sur des écrans **non concernés par la TVA** ; l'Epic 91 (menus et Paramètres) attend la TVA | consigne de lancement |
+| **Q1** (2026-12-08, 15 h 35) | Les trois écrans pilotes : Factures, Factures fournisseurs, Comptes analytiques | oui |
+| **Q2** (2026-12-08, 15 h 35) | Les couleurs et les filets changent partout dès maintenant, allure sobre ; captures montrées à Guy avant de continuer | oui |
+| **Q5** (2026-12-08, 15 h 35) | Ouvrir les neuf issues neuves ; story de solde à trois issues au plus | oui |
+| **Release** (2026-12-08, 15 h 35) | L'epic part en v0.26.0 avec ce qui sera prêt | décidé |
 
 La charte existe déjà : `ux-design-specification.md`, § *Visual Design Foundation* (palette sobre, police Inter, montants en graisse moyenne et `tabular-nums`, lignes de 48 px en mode Guidé et 36 px en mode Expert). L'epic l'applique ; il n'en invente pas une autre. Là où elle contredit D1 ou le contraste AA (succès, attention et information sous 4,5:1 en texte), la story 98-2 la corrige.
 
@@ -35,7 +39,7 @@ La charte existe déjà : `ux-design-specification.md`, § *Visual Design Founda
 - **Objectif de l'epic** : les trois bugs #645, #996 et #1893 corrigés, et #1866 fermée comme doublon de #645 après contrôle : **quatre bugs de moins**. #990 (dette) s'y ajoute. Un objectif, non une barrière. Les issues neuves proposées plus bas feraient monter le compte d'autant, puis se ferment avec l'epic.
 - **P1** : aucun dans le périmètre.
 - **Nouveauté visible** : trois écrans refaits et une apparence plus calme partout (filets gris, champs et survols).
-- **Story de solde** : 98-8, dette des stories de l'epic seulement ; plafond proposé : trois issues (Q5).
+- **Story de solde** : 98-8, dette des stories de l'epic seulement ; plafond : trois issues (Q5, décision de Guy du 2026-12-08).
 
 ## Ce qui existe, qui s'en sert, ce qui manque
 
@@ -59,7 +63,7 @@ Relevé au code de `94e3c5b51`, le 2026-12-08, dans `frontend/src` (268 fichiers
 
 Trois affirmations de l'audit **ne tiennent pas** au code et ne sont pas reprises : le lien violet « visité » (ci-dessus) ; `#94a3b8` pour le bord des champs « à 3:1 au moins » (il mesure 2,56:1) ; « environ 579 `text-muted` sans effet » de #1866 (ce sont des `text-text-muted`, définis et corrects).
 
-## Écrans pilotes proposés (trois, Q1)
+## Écrans pilotes (trois, Q1 acceptée par Guy le 2026-12-08)
 
 | Écran | Pourquoi lui | Ce qu'il éprouve |
 |---|---|---|
@@ -208,13 +212,13 @@ Recherche du 2026-12-08, `gh issue list --state all` (1444 issues, une lecture),
 
 ## Questions au Project Lead
 
-- **Q1. Les trois écrans d'essai** : Factures (la liste), Factures fournisseurs (la liste), Comptes analytiques. D'accord ? *Recommandation : oui. Les deux premiers se voient tous les jours, le troisième est le plus petit formulaire libre.*
-- **Q2. Les couleurs et les filets changent partout à la fois** (story 98-2) : le réglage est commun, donc les écrans de la TVA changeront aussi d'apparence, sans que leur code soit touché. Le faire maintenant, ou après la TVA ? Et garder une allure sobre (fond blanc, bleu actuel, filets gris fins, pastilles de couleur douce) ? *Recommandation : maintenant, et sobre. Vous verriez les captures avant et après des deux premières stories, et vous diriez si cela vous plaît avant que l'on continue.*
+- **Q1 (tranchée le 2026-12-08 : oui). Les trois écrans d'essai** : Factures (la liste), Factures fournisseurs (la liste), Comptes analytiques. D'accord ? *Recommandation : oui. Les deux premiers se voient tous les jours, le troisième est le plus petit formulaire libre.*
+- **Q2 (tranchée le 2026-12-08 : oui, maintenant et sobre). Les couleurs et les filets changent partout à la fois** (story 98-2) : le réglage est commun, donc les écrans de la TVA changeront aussi d'apparence, sans que leur code soit touché. Le faire maintenant, ou après la TVA ? Et garder une allure sobre (fond blanc, bleu actuel, filets gris fins, pastilles de couleur douce) ? *Recommandation : maintenant, et sobre. Vous verriez les captures avant et après des deux premières stories, et vous diriez si cela vous plaît avant que l'on continue.*
 - **Q3. Créer un compte analytique** : le formulaire a exactement six champs, juste entre vos deux règles (« moins de six : une fenêtre », « au-delà : une page »). Fenêtre, page, ou panneau dans la page comme aujourd'hui ? *Recommandation : une fenêtre, comme pour les contacts.*
 - **Q4. Les messages d'erreur** : doivent-ils rester à l'écran jusqu'à ce qu'on les ferme ? *Recommandation : oui pour les erreurs ; les confirmations de réussite continuent de s'effacer seules après quelques secondes.*
-- **Q5. Les issues** : ouvrir les neuf neuves ci-dessus, et fixer à trois le plafond de la story de solde ? *Recommandation : oui aux deux ; les neuf se ferment avec l'epic.*
+- **Q5 (tranchée le 2026-12-08 : oui aux deux). Les issues** : ouvrir les neuf neuves ci-dessus, et fixer à trois le plafond de la story de solde ? *Recommandation : oui aux deux ; les neuf se ferment avec l'epic.*
 
-Aucune ne bloque la validation de la 98-1 ; son développement attend Q1. La 98-2 attend Q2.
+Q1, Q2 et Q5 sont tranchées : la 98-1 est en développement.
 
 ## Choix de l'orchestration (soumis à Guy, non décidés par lui)
 
@@ -230,3 +234,4 @@ Le code de la TVA du contributeur (absent de la station ; liste de fichiers reç
 
 - 2026-12-08 — Fichier d'epic créé au kickoff ; fiche 98-1 rédigée (`drafted`) et son prompt de validation P1 ; aucune issue ouverte, aucun code.
 - 2026-12-08 — Recoupement avec la TVA précisé par la liste de fichiers de l'agent du contributeur : aucun pilote touché.
+- 2026-12-08 — Décisions de Guy de 15 h 35 inscrites (Q1, Q2, Q5, release v0.26.0) ; N1 ouverte : #1970 ; 98-1 en développement.

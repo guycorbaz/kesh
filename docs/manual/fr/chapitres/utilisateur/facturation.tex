@@ -33,10 +33,14 @@ Rien à faire~: chaque geste change l'état.
     \item Le compte est un lien vers son grand livre, sur l'exercice de la date de facture, lignes de l'écriture surlignées. Un brouillon l'ouvre sans surlignage. % R007 % R008
     \item Un tiret, ou le compte d'un brouillon daté hors de tout exercice, reste du texte sans lien. % R009 % R416
     \item Réglée en partie, la facture reste validée et s'affiche \emph{Partiellement payée}, avec son reste dû. À zéro, elle est payée. % R010
+    \item La liste des factures montre l'état par une pastille~: \emph{Brouillon} grise, \emph{Validée} bleue, \emph{Annulée} rouge clair. Le mot est toujours écrit. % R459
+    \item Cette liste ne dit pas si une facture est payée~: une facture payée y reste \emph{Validée}. L'échéancier le dit (\S\ref{sec:echeancier}). % R459
+    \item Une facture dont les rappels sont suspendus porte aussi la pastille \emph{Suspendu}. Annulée ensuite, elle montre les deux pastilles, \emph{Annulée} et \emph{Suspendu}. % R459
     \item Partout où Kesh liste des factures ou des avoirs, le total est TVA comprise. % R449
     \item Chaque ligne de la liste des factures montre, sous \emph{Total TTC}, le total TVA comprise, arrondi compris, comme la fiche. Jamais le hors taxe. % R447
     \item Ce total est celui de la facture émise~: il ne déduit ni avoir ni règlement et reste affiché sur une facture annulée. Ce qui reste à payer se lit au reste dû de l'échéancier (\S\ref{sec:echeancier}). % R447
     \item Sans TVA, le total TVA comprise égale le hors taxe, à l'arrondi à 5~centimes près. % R447
+    \item Dans la liste, les montants s'alignent à droite, en chiffres de même largeur. Une apostrophe sépare les milliers~: 1'081.00. % R460
     \item Cliquer l'en-tête \emph{Total TTC} trie la liste sur ce total. % R448
     \item Un ancien favori qui triait sur le hors taxe retombe sur le tri par date~; dans l'échéancier, sur le tri par échéance. % R448
     \item Le pied du formulaire d'une facture montre le total hors taxe, \emph{Total HT}. Le total TVA comprise se lit sur la fiche, avec le récapitulatif de la TVA. % R450
@@ -342,7 +346,7 @@ L'e-mail a son propre bloc et son bouton \emph{Modifier}, champ \emph{E-mail (ad
 \end{itemize}
 
 %%── 12 ──
-\subsection{Corriger l'adresse et le nom de votre entreprise}
+\subsection{Corriger l'adresse et le nom de votre entreprise}\label{sec:corriger-adresse-nom}
 
 \keshconcept
 
@@ -935,9 +939,9 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Sur une installation neuve, les trois niveaux de rappel n'ont pas de frais. Les frais d'un niveau, l'\emph{Administrateur} les fixe dans \emph{Paramètres} → \emph{Rappels débiteurs}, après avoir désigné le compte de produit des frais de rappel~; tant qu'il n'a pas fixé de frais, un rappel n'en porte aucun. % R455
     \item Modifier les frais, comme changer de niveau, régénère l'objet et le texte, sauf si vous les avez retouchés~: ils restent tels quels. Un changement de niveau les régénère toujours. La QR-facture suit toujours les frais. % R428
     \item Si vous changez les frais après avoir retouché l'objet ou le texte, la fenêtre avertit que «~les montants écrits dans votre texte ne correspondent plus aux frais~» et retient \emph{Envoyer le rappel}. \emph{Régénérer le texte} reprend l'aperçu, retouches perdues~; \emph{J'ai corrigé les montants du texte} garde votre texte et débloque l'envoi. Un nouveau changement des frais rétablit l'avertissement. % R429
-    \item Un contact sans e-mail reste visible, badge \emph{sans e-mail}~: rappel manuel seulement. % R343
+    \item Un contact sans e-mail reste visible, pastille \emph{sans e-mail}~: rappel manuel seulement. % R343
     \item Un double clic n'envoie pas deux fois le même rappel. % R344
-    \item Au dernier niveau, la facture reste affichée, badge \emph{Dernier niveau atteint}~: elle ne disparaît jamais en silence. % R345
+    \item Au dernier niveau, la facture reste affichée, pastille \emph{Dernier niveau atteint}~: elle ne disparaît jamais en silence. % R345
     \item Une facture non validée, payée ou suspendue ne reçoit pas de rappel par e-mail. % R346
 \end{itemize}
 
@@ -986,7 +990,7 @@ Sur la fiche, cliquez sur \emph{Suspendre les rappels}, saisissez au besoin un m
 
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} suspendent ou reprennent, sur une facture validée non payée. % R361
-    \item Le motif, facultatif, compte 500 caractères au plus. Il apparaît au survol du badge \emph{Suspendu}. % R362 % R363
+    \item Le motif, facultatif, compte 500 caractères au plus. Il apparaît au survol de la pastille \emph{Suspendu}. % R362 % R363
     \item La facture reste dans l'échéancier et la balance âgée~: rien n'est caché. % R364
 \end{itemize}
 
