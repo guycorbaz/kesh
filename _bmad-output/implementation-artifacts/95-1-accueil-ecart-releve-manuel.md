@@ -45,57 +45,72 @@ Relu au code de la branche (v0.25.0) le 2026-12-07. **Non** : la tuile affiche �
 
 ## Critères d'acceptation (voie A, D2)
 
-1. **AC1** Le formulaire *Saisie manuelle* accepte deux soldes **vides** : « Enregistrer » s'active sans eux ; **un seul** solde saisi est refusé avec un motif nommé (« saisissez les deux soldes, ou aucun »), côté formulaire et côté serveur (`400 BANK_STATEMENT_INVALID`).
-2. **AC2** Sans soldes, le serveur enregistre le relevé avec `opening_balance` et `closing_balance` à `NULL`, ses lignes, sa trace d'audit (la trace ne porte pas de solde inventé), et **ne contrôle aucun équilibre** ; avec les deux soldes, le contrôle d'avant est inchangé (`422 BANK_STATEMENT_UNBALANCED`, au centime).
-3. **AC3** L'aperçu sans solde de départ rend `computedClosingBalance: null` et **aucun** avertissement « solde de départ attendu ».
+1. **AC1** Le formulaire *Saisie manuelle* accepte deux soldes **vides** : « Enregistrer » s'active sans eux (les deux champs portent la mention « facultatif »). **Un seul** solde saisi est refusé, côté formulaire et côté serveur, par un **motif neuf `balances_incomplete`** (« saisissez les deux soldes, ou aucun ») : `400 BANK_STATEMENT_INVALID`, `field` = le solde **manquant** (`openingBalance` ou `closingBalance`), `line` nul. `required` n'est plus rendu pour un solde (il afficherait « valeur requise » après *Vérifier*, contre « facultatif »). Sites du motif neuf : `ManualStatementReason` (`manual.rs` : `COUNT` 11 → 12, `ALL`, `index`, code) ; `manual_tests.rs` (exhaustivité, épinglage des chaînes) ; `frontend/src/lib/features/bank-import/manual-statement-reason-label.ts` et son test ; `MOTIFS_DYNAMIQUES` de `frontend/src/lib/i18n-keys.test.ts` ; les quatre catalogues ; garde G24 de `crates/kesh-api/tests/textes_coherents.rs` ; `docs/api-external.md` (ensemble fermé, l. 1238).
+2. **AC2** Sans soldes, le serveur enregistre le relevé avec `opening_balance` et `closing_balance` à `NULL`, ses lignes, et sa trace d'audit dont les clés `opening_balance` et `closing_balance` valent `null` (aucun solde inventé), et **ne contrôle aucun équilibre** ; avec les deux soldes, le contrôle d'avant est inchangé (`422 BANK_STATEMENT_UNBALANCED`, au centime).
+3. **AC3** Contrat des soldes : un solde **absent, `null`, `""` ou fait de blancs** vaut « sans solde » (les trois formes sont acceptées ; le formulaire envoie `""`). L'aperçu sans solde de départ rend `computedClosingBalance: null` (la clé reste présente) et **aucun** avertissement « solde de départ attendu ».
 4. **AC4** **Sur la tuile**, un compte dont le seul relevé est saisi sans soldes n'affiche ni « Relevé du… » ni « Écart » ; un compte qui a un relevé saisi sans soldes **et** un relevé à soldes (plus ancien ou plus récent) affiche le plus tardif **des relevés à soldes**, avec son écart ; l'ajout d'un relevé sans soldes ne change donc rien à la tuile.
-5. **AC5** K3 : un compte dont les seuls relevés sont sans soldes tombe dans `NO_BALANCE_STATEMENT` (non contrôlable), comme un compte à relevés CSV.
-6. **AC6** Rien ne change pour un relevé saisi avec ses deux soldes, ni pour un CAMT.053 (tests existants inchangés).
-7. **AC7** Manuel : le chapitre *Import bancaire* (saisie manuelle) dit que les soldes sont facultatifs, **les deux ou aucun**, ce que fait un relevé sans soldes (ni équilibre contrôlé, ni écart, ni reprise par la tuile ni par K3), et qu'un 0 saisi est un solde ; le chapitre *Tableau de bord* (§ *Solde comptable, relevé et écart*) corrige la phrase qui dit que les relevés saisis portent un solde de clôture. Guide de l'API : les deux champs facultatifs, `computedClosingBalance` nullable.
+5. **AC5** K3, **testé par la saisie** (modèle : `manual_statement_feeds_the_tile_and_k3`, non par un montage au niveau du dépôt, `closing_checks.rs:885` étant déjà vert) : un compte dont les seuls relevés sont sans soldes tombe dans `NO_BALANCE_STATEMENT` (non contrôlable), comme un compte à relevés CSV. **Cas mixte** : un relevé à soldes ancien et un relevé de fin d'exercice saisi sans soldes donnent `MISSING` ou `ENDS_BEFORE_YEAR_END` (`closing_checks.rs:784-790`), donc un point à vérifier ; les textes de K3 disent « relevé avec solde » et non plus « relevé » (T4).
+6. **AC6** **Comportement inchangé** pour un relevé saisi avec ses deux soldes et pour un CAMT.053 ; **tests adaptés au type** : `ManualStatementInput` passe à `Option` (tests de `manual_tests.rs` et `tests_arrondi_48_11` de `bank_statements_manual.rs` à ajuster ; `manual_tests.rs:252` attend un refus `required` pour un départ vide, qui devient une absence de solde).
+7. **AC7** **Empreinte** (`manual_statement_canonical_bytes`) : un solde absent s'encode par un champ **vide** (`push_field(out, "")`), distinct de « 0 » ; les octets d'un relevé à deux soldes restent **identiques** à ceux d'avant (sinon un relevé enregistré avant la mise à jour n'est plus reconnu « identique »). Tests : valeur de référence d'un relevé à soldes (le test `canonical_bytes_are_stable` de `manual_tests.rs:701` ne compare aujourd'hui que deux écritures entre elles) ; absent ≠ 0/0 ; deux relevés sans soldes identiques → `BANK_IMPORT_DUPLICATE_FILE`. Le même relevé saisi sans, puis avec soldes a deux empreintes : les doublons de **lignes** prennent le relais (angle mort écrit).
+8. **AC8** **Manuel** (inventaire lu au `.tex` et au PDF aplati, `docs/manual/fr/chapitres/utilisateur/`) : 
+   - `import-bancaire.tex` : l. 6-7 (« le relevé saisi portent le solde de clôture ») ; l. 114 (tuile après suppression) ; l. 258-261 et 268-270 (soldes à saisir) ; l. 279-282 ; § *Le contrôle d'équilibre est exact* (l. 336 : « inactif tant qu'il manque … un solde ») ; « Solde de départ attendu » (l. 356) ; l. 395-396 (« un CAMT.053 ou un relevé saisi ») ; dire que les soldes sont facultatifs, **les deux ou aucun**, qu'un 0 saisi est un solde, ce que fait un relevé sans soldes (ni équilibre contrôlé, ni écart, ni reprise par la tuile ni par K3), et **la règle du relevé précédent** : un relevé intermédiaire sans soldes est sauté par « solde de départ attendu » (janvier clos à 1 000, février sans soldes, mars ouvert à 800 : l'avertissement attend 1 000 et le refus `422 BANK_STATEMENT_OPENING_BALANCE_GAP` demande sa confirmation, comme avec un CSV intercalé) ;
+   - `exercices-comptables.tex:47` : « les relevés qui portent un solde — un CAMT ou un relevé saisi à la main » ; « Un compte alimenté par CSV seulement … est dit non vérifiable » (à compléter : ou par des relevés saisis sans soldes) ; ajouter le cas mixte d'AC5 ;
+   - `faq-et-depannage-utilisateur.tex:32-33` : « son solde de clôture se confronte aux livres » (vrai seulement si les soldes sont saisis) ;
+   - `tableau-de-bord.tex:109-112`, **deux** phrases : « Quand un relevé a été importé ou saisi, la tuile affiche aussi… » et « Les relevés … saisis à la main portent un solde » ;
+   - renvoyer à *Corriger un relevé saisi* (`import-bancaire.tex:362`) pour les relevés déjà saisis à 0 et 0 (suppression refusée si une transaction est rapprochée : annuler d'abord le rapprochement).
+   Guide de l'API (`docs/api-external.md`) : l. 1215 et 1222-1240 (corps, aperçu, ensembles fermés avec `balances_incomplete`) et 1834-1835 : les deux champs facultatifs, `computedClosingBalance` nullable.
+9. **AC9** **Qualification de l'API : un ajout** (`c`, sans avertissement ⚠️ en tête des notes) : la valeur `null` de `computedClosingBalance` ne répond qu'à une requête refusée jusqu'ici, et `openingBalance` et `closingBalance` d'un import sont déjà nullables (`routes/bank_imports.rs:272-273, 307-308`).
 
 ## Tâches
 
 **T1. Tests rouges d'abord** (commit « test rouge » avant tout correctif)
-- [ ] `kesh-core` : analyse du relevé sans soldes, un seul solde refusé, deux soldes inchangés (tests de `manual.rs`).
-- [ ] `crates/kesh-api/tests/bank_statements_manual_e2e.rs` : AC2, AC3 ; `bank_accounts_e2e.rs` : AC4 (relevé sans soldes seul ; relevé sans soldes plus tardif qu'un relevé à soldes ; plus ancien) ; `closing_checks` : AC5.
-- [ ] Vitest `manual-statement.test.ts` (AC1 : `saveBlockReason`, un seul solde) ; `ManualStatementForm.test.ts`.
+- [ ] `kesh-core` (`manual_tests.rs`, où vivent les tests de `manual.rs`) : analyse du relevé sans soldes (absent, `null`, `""`, blancs), un seul solde refusé par `balances_incomplete`, deux soldes inchangés, empreinte (AC7).
+- [ ] `crates/kesh-api/tests/bank_statements_manual_e2e.rs` : AC2, AC3 (forme de la trace) ; `bank_accounts_e2e.rs` : AC4 (relevé sans soldes seul ; plus tardif qu'un relevé à soldes ; plus ancien) ; `closing_checks_e2e.rs` : AC5 par la saisie, cas mixte compris.
+- [ ] Vitest `manual-statement.test.ts` (AC1 : `saveBlockReason`, un seul solde, « aucun solde » jugé sur la **chaîne vide**) ; `ManualStatementForm.test.ts` ; test de `manual-statement-reason-label.ts`.
 - [ ] E2E Playwright (spec de la saisie manuelle existante) : saisie sans soldes, accueil sans « Relevé du… » ni écart.
 
-**T2. Backend** : `kesh-core` `manual.rs` (soldes facultatifs, les deux ou aucun, raison nommée) ; `crates/kesh-api/src/routes/bank_statements_manual.rs` (équilibre et écart de départ conditionnels, réponse d'aperçu, octets canoniques et trace d'audit sans solde inventé).
+**T2. Backend** : `kesh-core` `manual.rs` (soldes facultatifs, les deux ou aucun, motif neuf, en-tête de module : « soldes à `Some` » à corriger) ; `crates/kesh-api/src/routes/bank_statements_manual.rs` (équilibre et écart de départ conditionnels, réponse d'aperçu, octets canoniques et trace d'audit sans solde inventé ; en-tête de module : « il porte un solde d'arrivée » à corriger).
 
-**T3. Frontend** (`features/bank-import` : `manual-statement.ts`, `ManualStatementForm.svelte`) : soldes facultatifs, motif du solde isolé, aperçu sans solde calculé.
+**T3. Frontend** (`features/bank-import` : `manual-statement.ts`, `ManualStatementForm.svelte`, `bank-import.types.ts:175-176, 208`, `manual-statement-reason-label.ts`) : soldes facultatifs ; « aucun solde » se juge sur la **chaîne vide**, non sur `null` (`amountOf` rend `null` pour un solde vide **et** pour un solde mal formé) ; `gap === null` (`manual-statement.ts:226`) ne bloque plus sans soldes ; motif du solde isolé ; aperçu sans solde calculé.
 
-**T4. Textes dans les quatre langues** : motif « les deux soldes, ou aucun », aide du formulaire ; `npm run lint-i18n-ownership`.
+**T4. Textes dans les quatre langues** (`npm run lint-i18n-ownership`) :
+- motif `balances_incomplete`, aide du formulaire, mention « facultatif » aux deux champs ;
+- `bank-import-manual-intro` (`messages.ftl:1530`, « doit donner exactement le solde d'arrivée ») et `bank-import-manual-blocked-balances` (l. 1560, « Saisissez les soldes ») ;
+- **K3** (`features/fiscal-years`, `closing-checks-labels.ts:137-138` et ses replis) : fr-CH l. 1197 « aucun relevé ne porte de solde (import CSV, ou relevé saisi sans soldes) » ; de/en/it l. 1126, mêmes termes ; l. 1193 « aucun relevé avec solde arrêté dans l'exercice » et l. 1194 « le dernier relevé avec solde de l'exercice s'arrête le … » ; commentaires de `closing_checks.rs:88` et `:309` (voir § *Modules*).
 
-**T5. Manuel et guide de l'API** (AC7) ; DE, IT, EN plus tard ; aucun PDF commité.
+**T5. Manuel et guide de l'API** (AC8) ; DE, IT, EN plus tard ; aucun PDF commité.
 
-**T6. Recette visuelle** (captures hors dépôt, `kesh-gate-logs/`, thème clair, base de démonstration) : formulaire sans soldes ; motif du solde isolé ; tuile avec relevé sans soldes seul ; tuile avec relevé sans soldes et relevé à soldes.
+**T6. Recette visuelle** (captures hors dépôt, `kesh-gate-logs/`, thème clair, base de démonstration) : formulaire sans soldes ; motif du solde isolé ; tuile avec relevé sans soldes seul ; tuile avec relevé sans soldes et relevé à soldes ; préparation de clôture (K3) sur un compte à relevés saisis sans soldes.
 
 **T7. Notes de version** ; Dev Agent Record ; gate ciblé entre deux passes, gate complet et E2E complet avant `done`.
 
 ## Notes de version (pour le CHANGELOG, v0.26.0)
 
-- **Saisie manuelle d'un relevé** : les soldes de départ et d'arrivée deviennent facultatifs (les deux, ou aucun). Un relevé saisi sans soldes n'est ni contrôlé en équilibre, ni comparé au grand livre : l'accueil n'affiche plus d'écart contre lui.
-- **API** : `openingBalance` et `closingBalance` facultatifs à `POST /bank-imports/manual` ; `computedClosingBalance` de l'aperçu est `null` sans solde de départ *(portée à établir en validation : la valeur `null` n'apparaît que pour une requête sans solde de départ, refusée jusqu'ici)*.
+- **Saisie manuelle d'un relevé** : les soldes de départ et d'arrivée deviennent facultatifs (les deux, ou aucun). Un relevé saisi sans soldes n'est ni contrôlé en équilibre, ni comparé au grand livre : l'accueil n'affiche plus d'écart contre lui, et la préparation de clôture le range parmi les relevés non vérifiables.
+- **API** (ajout, sans rupture) : `openingBalance` et `closingBalance` facultatifs à `POST /bank-imports/manual` (absents, `null`, vides ou blancs : sans solde) ; `computedClosingBalance` de l'aperçu est `null` sans solde de départ ; nouveau motif `balances_incomplete` de `BANK_STATEMENT_INVALID` pour un solde seul.
 
 ## Angles morts assumés (cas rares écrits, non codés)
 
-- **Relevés déjà saisis avec 0 et 0** : indiscernables d'un vrai zéro ; on les supprime et on les resaisit sans soldes. Une phrase au manuel.
-- **Un seul solde connu** : refusé, non traité à moitié.
+- **Relevés déjà saisis avec 0 et 0** : indiscernables d'un vrai zéro ; on les supprime et on les resaisit sans soldes (*Corriger un relevé saisi*) ; **la suppression est refusée si une transaction est rapprochée** (`DeleteBankImportOutcome::HasReconciled`) : annuler d'abord le rapprochement. Une phrase au manuel.
+- **Un seul solde connu** : refusé (`balances_incomplete`), non traité à moitié.
+- **Relevé intermédiaire sans soldes et « solde de départ attendu »** (`previous_statement_closing`, `bank_imports.rs:368`, saute le relevé sans solde) : confirmable, daté, déjà le cas avec un CSV intercalé ; non codé, écrit au manuel (AC8).
+- **Relevé sans soldes ni lignes** : compte, période et *Vérifier* suffisent à enregistrer un relevé vide (zéro ligne est admis parce que « son solde sert la tuile et K3 », `bank_statements_manual_e2e.rs:398`). Lu au code : un tel relevé n'est lu par aucun consommateur (filtré `IS NOT NULL` partout, inventaire de la validation P1), ne fausse ni comptes ni données, et se supprime (`delete_unreconciled_in_tx` : aucune transaction, donc rien de rapproché). Angle mort déclaré, sans refus (CLAUDE.md, § *Les cas rares s'écrivent*).
+- **Même relevé saisi sans, puis avec soldes** : deux empreintes ; les doublons de lignes prennent le relais (AC7).
 - **Migration** : aucune (colonnes déjà `NULL`) ; aucun rattrapage des relevés existants (ce serait deviner).
 
 ## Fichiers touchés (prévus)
 
-- `crates/kesh-core/src/bank_imports/manual.rs` ; `crates/kesh-api/src/routes/bank_statements_manual.rs` ; tests `bank_statements_manual_e2e.rs`, `bank_accounts_e2e.rs`, `closing_checks`.
-- `frontend/src/lib/features/bank-import/{manual-statement.ts,ManualStatementForm.svelte}` et leurs tests ; spec E2E de la saisie manuelle.
-- quatre `messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/{import-bancaire,tableau-de-bord}.tex` ; `docs/api-external.md`.
-- **Modules de production** : `kesh-core`, `kesh-api`, `kesh-i18n`, frontend `features/bank-import` : **quatre**, sous la borne de cinq. `features/homepage` ne change pas (testé seulement). Avec B : un seul module (`kesh-db`, trois requêtes), mais le risque dit à Q1 ; avec C : aucun.
+- `crates/kesh-core/src/bank_imports/manual.rs` ; `crates/kesh-api/src/routes/bank_statements_manual.rs` ; tests `manual_tests.rs`, `bank_statements_manual_e2e.rs`, `bank_accounts_e2e.rs`, `closing_checks_e2e.rs`, `textes_coherents.rs` (G24).
+- `frontend/src/lib/features/bank-import/{manual-statement.ts,ManualStatementForm.svelte,bank-import.types.ts,manual-statement-reason-label.ts}` et leurs tests ; `frontend/src/lib/features/fiscal-years/closing-checks-labels.ts` ; `frontend/src/lib/i18n-keys.test.ts` (`MOTIFS_DYNAMIQUES`) ; spec E2E de la saisie manuelle.
+- quatre `messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/{import-bancaire,tableau-de-bord,exercices-comptables,faq-et-depannage-utilisateur}.tex` ; `docs/api-external.md`.
+- **Modules de production** : `kesh-core`, `kesh-api`, `kesh-i18n`, frontend `features/bank-import`, frontend `features/fiscal-years` (textes de K3) : **cinq**, dans la borne (« plus de cinq » découpe). `features/homepage` ne change pas (testé seulement). **Doute déclaré** : les commentaires de `crates/kesh-db/src/repositories/closing_checks.rs:88` et `:309` (« un CSV n'en a pas ») sont du texte dans un sixième crate ; ce n'est pas un changement de comportement, mais s'il se comptait, la borne serait dépassée : arbitrage du Project Lead (sinon, ces deux commentaires restent hors du lot et se corrigent par une issue de nettoyage).
 
 ## Questions au Project Lead
 
-Aucune ouverte : Q1 est tranchée (D2).
+Q1 est tranchée (D2). **Q2 (doute de comptage)** : les deux commentaires de `kesh-db/src/repositories/closing_checks.rs` (l. 88 et 309) comptent-ils comme un sixième module ? Défaut proposé : non (texte seul, corrigé dans la story, borne tenue à cinq).
 
 ## Change Log
 
 - 2026-12-07 — Fiche créée (`drafted`) : D1 de Guy reprise ; constat que la saisie exige les deux soldes (D1 ne s'applique pas telle quelle) ; trois voies, A proposée ; aucun code ; aucune écriture sur GitHub.
 - 2026-12-08 — **Q1 tranchée par Guy : voie A** (D2). Fiche alignée, validation P1 à lancer (Opus, prompt `95-1-validation-prompt-p1.md`).
+- 2026-12-08 (soir) — **Validation P1 (Opus 5.5, rapport `kesh-gate-logs/e95/95-1-validation-p1.md`) : 0 CRITICAL / 0 HIGH / 2 MEDIUM / 8 LOW, remédiée en un lot (Sonnet 5.5), prémisses relues au code et au manuel, aucune écartée.** M1 : AC5 et T4 complétés (textes de K3 dans quatre catalogues et repli, cas mixte) ; M2 : inventaire du manuel recopié en AC8, deux chapitres ajoutés (`exercices-comptables`, `faq-et-depannage-utilisateur`). L1 : motif neuf `balances_incomplete` et tous ses sites (AC1). L2 : absent, `null`, `""` et blancs valent absence ; ajout sans avertissement ; mention « portée à établir » retirée (AC3, AC9). L3 : écrit au manuel et en angle mort, sans code. L4 : angle mort déclaré, sans refus (relevé vide lu au code : sans effet sur les comptes, supprimable). L5 : empreinte figée (AC7). L6 : AC5/AC6 et T1 corrigés. L7 : textes, piège de `amountOf` et `gap === null`, `bank-import.types.ts` (T3, T4). L8 : angle mort de suppression, en-têtes de module, fichier d'epic aligné. Modules de production : cinq (`features/fiscal-years` en plus), dans la borne ; doute sur deux commentaires de `kesh-db` (§ *Fichiers touchés*). Passe ciblée P2 (Haiku) à lancer, prompt `95-1-validation-prompt-p2-ciblee.md`.

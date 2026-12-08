@@ -10,7 +10,7 @@ Règle « une issue de comportement par story » (§ *Cadence*). Deux stories po
 
 | Story | Issue(s) | Priorité | Modules (production) | Fiche |
 |---|---|---|---|---|
-| 95-1-accueil-ecart-releve-manuel | #1875 | P2 | `features/homepage` (`statementGap`, `BankAccountsCard`), au besoin `kesh-api`/`kesh-db` (données du relevé), `kesh-i18n`, manuel | `95-1-accueil-ecart-releve-manuel.md`, `drafted` ; D1 tranchée, mise en œuvre à choisir (Q1 de la fiche) |
+| 95-1-accueil-ecart-releve-manuel | #1875 | P2 | `kesh-core` (`bank_imports/manual.rs`), `kesh-api` (`routes/bank_statements_manual.rs`), `kesh-i18n`, `features/bank-import`, `features/fiscal-years` (textes de K3), manuel, guide de l'API ; `features/homepage` testé seulement | `95-1-accueil-ecart-releve-manuel.md`, `drafted` ; D1 et D2 tranchées (voie A : soldes facultatifs), validation P1 remédiée, passe ciblée à lancer |
 | 95-2-validation-facture-immuable | #1877 | P2 | `kesh-i18n` (`invoice-validate-confirm-body`, `invoice-validate-success-body`), page `invoices/[id]` (repli), manuel | `95-2-validation-facture-immuable.md`, `drafted` ; D2 tranchée le 2026-12-08, validation à lancer |
 | 95-4-solde-dette-epic | — | — | dette des stories de l'epic ; **se ferme en dernier**, bien que numérotée avant les deux suivantes | plafond à fixer par le Project Lead (Q1) |
 | 95-5-accueil-graphiques-et-exercice | #1950 (P3), #1951 (P3) | P3 | `kesh-report` (`homepage_summary`), `kesh-api` (`routes/reports.rs`, `services/rapports.rs`), `kesh-i18n`, `features/homepage` + page d'accueil, manuel, guide de l'API | `95-5-accueil-graphiques-et-exercice.md`, `drafted` |
@@ -18,7 +18,7 @@ Règle « une issue de comportement par story » (§ *Cadence*). Deux stories po
 
 La 95-3 (`article-taux-tva-inactif`, #1854) n'est plus de cet epic : elle est devenue la 89-7, story dédiée P1 (décision de Guy du 2026-12-05).
 
-Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation des versions*), l'epic se termine dans la semaine. **Ordre** : la 95-5 d'abord (elle pose l'exercice affiché et l'ordre de la page), puis la 95-6 (qui lit l'exercice affiché) ; la 95-1 est indépendante, mais attend la réponse de Guy à sa décision (D1) ; la 95-2 a sa décision (D2, 2026-12-08) et attend sa validation : le travail passe aux 95-5 et 95-6 pendant l'attente (§ *Communication*), sans trancher à la place de Guy.
+Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation des versions*), l'epic se termine dans la semaine. **Ordre** : la 95-5 d'abord (elle pose l'exercice affiché et l'ordre de la page), puis la 95-6 (qui lit l'exercice affiché) ; la 95-1 est indépendante (D1 et D2 tranchées ; validation P1 remédiée, passe ciblée à lancer) ; la 95-2 a sa décision (D2, 2026-12-08) et attend sa validation : le travail passe aux 95-5 et 95-6 pendant l'attente (§ *Communication*), sans trancher à la place de Guy.
 
 ## Lancement (synchro)
 
@@ -28,10 +28,10 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 - **Fichiers et modules touchés** :
   - 95-5 : `crates/kesh-report/src/homepage_summary.rs` ; `crates/kesh-api/src/routes/reports.rs` (`homepage_summary`), `crates/kesh-api/src/services/rapports.rs` (`synthese_accueil`) ; `frontend/src/routes/(app)/+page.svelte`, `frontend/src/lib/features/homepage/{HomepageCharts.svelte,homepage-summary.api.ts}` + un sélecteur neuf ; catalogues i18n ; `docs/api-external.md` ; manuel (chapitre *Tableau de bord*).
   - 95-6 : `frontend/src/lib/features/homepage/{MonthlyBarsCard.svelte,homepage-charts.ts}` ; catalogues i18n ; manuel (même chapitre).
-  - 95-1 : `frontend/src/lib/features/homepage/{homepage.ts,BankAccountsCard.svelte}`, manuel (sections *Solde comptable, relevé et écart*).
+  - 95-1 (voie A, D2) : `crates/kesh-core/src/bank_imports/manual.rs` ; `crates/kesh-api/src/routes/bank_statements_manual.rs` ; `frontend/src/lib/features/bank-import/{manual-statement.ts,ManualStatementForm.svelte,bank-import.types.ts,manual-statement-reason-label.ts}` ; `frontend/src/lib/features/fiscal-years/closing-checks-labels.ts` ; catalogues i18n ; manuel (*Import bancaire*, *Tableau de bord*, *Exercices comptables*, FAQ) ; `docs/api-external.md`. `features/homepage` : tests seulement.
   - 95-2 : catalogues i18n (`invoice-validate-*`), `frontend/src/routes/(app)/invoices/[id]/+page.svelte`, manuel (chapitre *Facturation*).
 - **Migration** : aucune.
-- **Contrat de l'API** : la 95-5 ajoute deux paramètres facultatifs, `fiscalYearId` et `defaultFiscalYear=true` (ajouts, sans rupture, exclusifs l'un de l'autre) ; la règle de l'exercice par défaut vit au serveur, à la date de Zurich, en un seul appel ; voir sa fiche.
+- **Contrat de l'API** : la 95-1 rend facultatifs `openingBalance` et `closingBalance` de `POST /bank-imports/manual`, rend `computedClosingBalance` nullable à l'aperçu et ajoute le motif `balances_incomplete` (ajouts, sans rupture) ; la 95-5 ajoute deux paramètres facultatifs, `fiscalYearId` et `defaultFiscalYear=true` (ajouts, sans rupture, exclusifs l'un de l'autre) ; la règle de l'exercice par défaut vit au serveur, à la date de Zurich, en un seul appel ; voir sa fiche.
 - **Release visée** : v0.26.0, avec les epics prêts à la coupure (les Epics 91 et 96 visent la même release).
 - **Dépendances** : ne dépend d'aucun autre epic ; ne bloque rien. La 95-6 dépend de la 95-5 (même carte, même page).
 - **Recoupements de fichiers** (relevé sur le code de `main`, à refaire sur les branches poussées avant d'envoyer la synchro) :
@@ -50,7 +50,7 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 
 ## Décisions de Guy du 2026-12-07 sur les stories sorties de l'Epic 90
 
-- **D1 (95-1, #1875)** : ne plus afficher d'écart quand le relevé a été saisi à la main sans ses soldes. **Constat de la fiche** : la saisie manuelle exige les deux soldes ; le relevé « sans soldes » de l'issue est un relevé saisi à 0 et 0, que Kesh ne distingue pas d'un vrai zéro. Trois voies à la fiche (A : soldes facultatifs, proposée ; B : 0/0 traité comme sans soldes ; C : rien), Q1 à Guy.
+- **D1 (95-1, #1875)** : ne plus afficher d'écart quand le relevé a été saisi à la main sans ses soldes. **Constat de la fiche** : la saisie manuelle exige les deux soldes ; le relevé « sans soldes » de l'issue est un relevé saisi à 0 et 0, que Kesh ne distingue pas d'un vrai zéro. **D2 de la fiche 95-1 (Guy, 2026-12-08, réponse à la Q1 de la fiche) : voie A**, soldes facultatifs, les deux ou aucun.
 - **D2 (95-2, #1877), décision de Guy du 2026-12-08** (elle remplace celle du 2026-12-07, dont la phrase, inexacte au code, ne nommait que le règlement et le rappel) : le dialogue de validation dit « Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). » Formule ouverte ; la fiche inventorie les autres sites de la promesse « immuable ».
 
 ## Choix de l'orchestrateur du 2026-12-07 (soumis à Guy, non décidés par lui)
@@ -76,3 +76,4 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 - 2026-12-07 — Validation P1 des fiches 95-5 (0/0/3/7) et 95-6 (0/0/2/6), Opus 5.5 : remédiées (voir leurs Change Log) ; 95-5 passe à la forme à un seul appel, 95-6 à une disposition à deux tiers et un tiers dès 1440 px et à la zone de survol en demi-mois.
 - 2026-12-08 — Réponse de Guy à la question de la 95-2 : D2 remplacée (« … si rien ne la retient (règlement, rappel, avoir, envoi, clôture…) ») ; fiche 95-2 révisée (`drafted`, validation P1 à lancer, prompt versionné) ; choix de l'orchestrateur sur la clé inutilisée, le refus de modification et le reste du dialogue ; module : 95-2 deux, inchangé.
 - 2026-12-08 (soir) — Validation P1 de la fiche 95-2 (Opus, 0/0/1/9) remédiée en un lot ; V1-8 (bouton *Dévalider* dans un menu « Plus », refus de modification) reste hors périmètre, deux issues proposées dans la fiche (§ *Suites proposées*), rien d'ouvert ; passe ciblée (Sonnet) à lancer.
+- 2026-12-08 (soir) — Validation P1 de la fiche 95-1 (Opus 5.5, 0/0/2/8) remédiée en un lot (Sonnet 5.5) ; périmètre de la 95-1 aligné sur la voie A (cinq modules de production, borne tenue ; doute sur deux commentaires de `kesh-db`, voir la fiche) ; contrat de l'API : ajouts seulement ; passe ciblée (Haiku) à lancer.
