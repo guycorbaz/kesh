@@ -1,6 +1,6 @@
 # Story 77-13 : chapitres « Comptabilité analytique » et « Exports de souveraineté » en langage clair (#1507)
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-08 par l'agent de la 77-13, selon `bmad-create-story`, sur la branche `story/77-13-analytique-exports`
 (tête `6ae7538cc`, `epic/77-documentation-langage-clair` après la reprise de `main` ; `main` v0.25.1). **Aucune migration, aucun
@@ -31,8 +31,8 @@ relie à l'export (même motif que la D6 de la 77-14). Il tait les droits (tout 
 | `bienvenue-dans-kesh.tex`, note « chapitres réécrits » (l. 62-69) | deux `\item` de plus : *Comptabilité analytique* (`\S\ref{sec:comptabilite-analytique}`) et *Export de souveraineté* (`\S\ref{sec:exports}`) |
 | `annexes.tex`, glossaire (`sec:glossaire-comptable`) | entrées neuves *Sous-compte analytique* et *Export de souveraineté* ; l'entrée *Compte analytique* se complète d'une phrase sur l'archivage (D2) |
 | `annexes.tex`, annexe `sec:evolutions-par-version` | reçoit « 0.23.0 : le titre du PDF d'un rapport analytique garde son libellé et son code entiers » (D6) |
-| `tracabilite-journal-d-audit.tex`, après la l. 73 | une puce de plus, sans marqueur : l'export de souveraineté contient tout le journal, et tous les rôles comme une clé API le téléchargent (`\S\ref{sec:exports}`). Les l. 72-73 réservent la lecture du journal au *Comptable* et à l'*Administrateur* et la refusent aux clés (D9) |
-| `../administration/securite.tex`, l. 78 (*Portée*) | une phrase de plus, à la fin : l'export global porte tout le journal d'audit (`audit_log.csv`), et une clé, même en lecture seule, le télécharge. La ligne dit aujourd'hui le journal exclu pour toute clé (D9) |
+| `tracabilite-journal-d-audit.tex`, l. 73 | la phrase « Ni une clé API ni un agent du serveur MCP ne lisent le journal » est fausse pour la clé : elle se **qualifie sur place** (« par son écran ou son API »), et une puce de plus dit que l'export de souveraineté contient tout le journal (`\S\ref{sec:exports}`) (D9) |
+| `../administration/securite.tex`, l. 78 (*Portée*) | la phrase qui exclut le journal d'audit pour toute clé se **qualifie sur place** (« par son écran et son API »), et une phrase de plus dit que l'export global porte `audit_log.csv`, qu'une clé télécharge même en lecture seule (D9) |
 | `../administration/sauvegarde-et-restauration.tex`, l. 133 et 234 | le titre cité *Exports de souveraineté* devient *Export de souveraineté* (D1) |
 
 **Hors périmètre.** `CLAUDE.md` (D18 de l'epic) ; la brochure et le site ; les traductions ; le code et les catalogues ; les autres
@@ -198,7 +198,7 @@ décrit le contenu, non le texte final ; le guide fixe la forme (une règle par 
 | R | Règle | Origine | Preuve (fichier, ligne) | Section |
 |---|---|---|---|---|
 | R001 | *Administration* → *Comptes analytiques* : réservé au *Comptable* et à l'*Administrateur* ; le rôle *Consultation* voit l'entrée de menu, mais l'écran le renvoie à l'accueil | OA03, **N** | `+layout.svelte` l. 172 ; `settings/projects/+page.ts` l. 9-14 ; `lib.rs` l. 1235-1247 et 1249-1264 (création, modification, archivage : `require_comptable_role`) ; lecture ouverte à tout rôle l. 1515-1516 ; #1883 ouverte | Créer |
-| R002 | Un compte porte un *Code* et un *Nom* ; *Description*, *Compte analytique parent*, *Début* et *Fin* sont facultatifs | OA04, **N** | `+page.svelte` l. 198-232 ; `projects.rs` l. 36-57 | Créer |
+| R002 | Un compte porte un *Code* et un *Nom* ; *Description (optionnel)*, *Compte analytique parent (optionnel)*, *Début* et *Fin* sont facultatifs | OA04, **N** | `+page.svelte` l. 198-232 ; `projects.rs` l. 36-57 | Créer |
 | R003 | *Code* : 32 caractères au plus ; *Nom* : 150. Kesh refuse un texte trop long, même collé, sans le couper ; le message dit le maximum et la saisie reste à l'écran | OA05 | `projects.rs` l. 112-125 ; `+page.svelte` l. 233 | Créer |
 | R004 | Kesh refuse un code vide (« Le code du compte analytique est requis. ») et un nom vide (« Le nom du compte analytique est requis. ») | **N** | `projects.rs` l. 108-121 ; `messages.ftl` l. 3807-3808 | Créer |
 | R005 | Un code ne sert qu'une fois dans la société, comptes archivés compris ; majuscules et accents ne comptent pas (« Été » et « ete » sont le même code). Sinon « Ressource déjà existante », sans nommer le champ | **N** | migration `20260702000001` l. 33 (unicité) et l. 36 (`utf8mb4_unicode_ci`) ; `errors.rs` l. 5602-5640 ; `messages.ftl` l. 20 ; #1977 | Créer |
@@ -211,16 +211,16 @@ décrit le contenu, non le texte final ; le guide fixe la forme (une règle par 
 | R012 | L'archivage est libre, même pour un compte utilisé, et se défait par *Désarchiver* | **N** | `projects.rs` l. 320-380 | Archiver |
 | R013 | Kesh refuse d'archiver un compte qui a des sous-comptes actifs : « …archivez-les d'abord. » | **N** | `projects.rs` l. 339-345 | Archiver |
 | R014 | Kesh refuse de désarchiver un sous-compte dont le compte parent est archivé | **N** | `projects.rs` l. 346-355 | Archiver |
-| R015 | Un compte archivé ne se propose ni dans les écrans de saisie ni dans les rapports ; *Afficher les comptes analytiques archivés* le montre dans la liste | OA08, OA09, **N** | `projects.api.ts` l. 17 ; `reports/+page.svelte` l. 171-173 ; `+page.svelte` l. 179 | Archiver |
+| R015 | Un compte archivé ne se propose plus, ni dans les écrans de saisie, sauf là où l'objet (écriture, facture, règle) le porte déjà, ni dans les rapports ; *Afficher les comptes analytiques archivés* le montre dans la liste | OA08, OA09, **N** | `projects.api.ts` l. 17 ; `InvoiceForm.svelte` l. 1073-1079 ; `JournalEntryForm.svelte` l. 1144-1148 ; `RuleFormModal.svelte` l. 332-356 ; `reports/+page.svelte` l. 171-173 ; `+page.svelte` l. 179 | Archiver |
 | R016 | Kesh refuse un compte archivé sur une opération neuve : « Transition d'état interdite ». Choisissez un autre compte, ou désarchivez-le | **N** | `projects.rs` (repository) l. 91-125 ; `errors.rs` l. 7011-7018 ; `messages.ftl` l. 31 | Archiver |
-| R017 | Ce qui est enregistré garde son compte archivé. L'avoir, le règlement et leur annulation reprennent celui de leur facture. Une écriture qui le porte se modifie sans le perdre. Un sous-compte archivé reste compté dans le rapport de son compte parent | OA09 (corrigée), **N** | `credit_notes.rs` l. 775-783 ; `journal_entries.rs` l. 2044-2066 ; `project_report.rs` l. 78-88 | Archiver |
+| R017 | Ce qui est enregistré garde son compte archivé. L'archivage n'empêche ni l'avoir ni le règlement d'une facture qui le porte (reprise du compte : R022, renvoi `\S\ref{sec:analytique-imputer}`). Une écriture qui le porte se modifie sans le perdre. Un sous-compte archivé reste compté dans le rapport de son compte parent | OA09 (corrigée), **N** | `credit_notes.rs` l. 775-783 ; `journal_entries.rs` l. 2044-2066 ; `project_report.rs` l. 78-88 | Archiver |
 | R049 | Un brouillon de facture garde son compte archivé, marqué *Compte analytique archivé* (client) ou « (archivé) » (fournisseur). Kesh refuse de le valider, et d'enregistrer un brouillon fournisseur modifié qui le porte encore : « Transition d'état interdite ». Choisissez un autre compte ou « — Aucun », ou désarchivez-le | **N** | client : `invoices.rs` (repository) l. 2245-2269, enregistrement admis l. 1250-1252 ; fournisseur : `supplier_invoices.rs` l. 2128-2130, enregistrement refusé l. 759-774 et 1132 ; `messages.ftl` l. 31, 3186, 3420 | Archiver |
 | R050 | Une règle d'affectation dont le compte par défaut est archivé reste proposée, mais Kesh refuse **chaque** acceptation : « Le compte analytique est archivé. » Dans la règle, changez *Compte analytique par défaut* ou choisissez « — Aucun » (`\S\ref{sec:regles-affectation}`), ou désarchivez le compte | **N** | `reconciliation.rs` l. 4727-4737 ; `provider_accept.rs` l. 1898 ; `wise.rs` l. 1003 ; `failed-proposal-label.ts` l. 386 ; `messages.ftl` l. 1776, 2339-2341 | Archiver |
 | R018 | L'imputation est facultative | OA01, OA10 | `Option<i64>` | Imputer |
 | R019 | Écriture manuelle : un compte analytique **par ligne** | OA12 | `JournalEntryForm.svelte` l. 1132-1150 | Imputer |
 | R020 | Le champ n'apparaît que si la société a au moins un compte analytique actif. Une écriture, une facture ou une règle qui en porte déjà un le montre toujours | **N** | `JournalEntryForm.svelte` l. 196-199 ; `InvoiceForm.svelte` l. 269 ; `SupplierInvoiceForm.svelte` l. 1118 ; `ManualMatchModal.svelte` l. 228 ; `TransactionSplitModal.svelte` l. 391 ; `RuleFormModal.svelte` l. 332 | Imputer |
 | R021 | Facture de vente ou fournisseur : un compte pour tout le document ; Kesh le reporte sur chaque ligne de l'écriture | OA13 | `invoices.rs` (repository) l. 2569-2576 | Imputer |
-| R022 | Un avoir et un règlement reprennent le compte de leur facture | **N** | `credit_notes.rs` l. 775-783 ; `invoice_settlements_write.rs` l. 139-147, 431 | Imputer |
+| R022 | Un avoir et un règlement reprennent le compte de leur facture, même archivé ; la contre-passation d'un règlement annulé reprend celui du règlement. La règle ne s'écrit qu'ici : R017 y renvoie | **N** | `credit_notes.rs` l. 775-783 ; `invoice_settlements_write.rs` l. 139-147, 431 ; `journal_entries.rs` l. 520, 552 ; aucune route n'annule un avoir | Imputer |
 | R023 | Rapprochement bancaire : un compte pour une écriture manuelle, un compte par ligne pour une ventilation, un compte par défaut sur une règle d'affectation | OA14 | voir OA14 | Imputer |
 | R024 | Pas d'imputation au solde d'ouverture. La ligne de la banque d'une ventilation n'en porte pas ; ni celle de la banque ni celle de l'écart d'un règlement groupé (renvoi `\S\ref{sec:reglement-groupe}`) | OA01, OA11, **N** | `opening_balances.rs` l. 73 ; `split.rs` l. 123-131, 154-157 ; `reconciliation-bancaire.tex` l. 214 | Imputer |
 | R025 | Facture **client** en brouillon : le compte se corrige dans son formulaire. Validée, payée ou annulée : bouton *Changer le compte analytique* de sa fiche | OA15, OA16 | `invoices/[id]/+page.svelte` l. 1236-1246 ; `lib.rs` l. 926-929, seule route de ce geste | Changer |
@@ -236,7 +236,7 @@ décrit le contenu, non le texte final ; le guide fixe la forme (une règle par 
 | R034 | Chaque changement s'inscrit au journal (« Compte analytique de la facture changé »), avec l'ancien et le nouveau compte, les écritures touchées et, s'il y a lieu, la confirmation d'une période close ; une clé d'API y est nommée. L'entrée est celle de la facture : les écritures n'ont pas la leur | OA24 | `project_reassignment.rs` l. 532-548 ; `messages.ftl` l. 4631 ; #1450 | Changer |
 | R035 | *Rapports* a deux onglets, *Dépenses par compte analytique* et *Rendement par compte analytique* ; chaque rapport porte sur **un seul** compte choisi dans la liste, les sous-comptes en retrait | OA25, **N** | `reports/+page.svelte` l. 1666-1680 ; `lib.rs` l. 1598-1613 | Rapports |
 | R036 | Un compte de premier niveau donne lui et ses sous-comptes, archivés compris ; un sous-compte donne lui seul. La période est la même pour tous (R037) | OA28 | `project_report.rs` l. 70-98 | Rapports |
-| R037 | *Période* : *Exercice* (un seul exercice ; dates réglables) ou *Cumulé depuis l'origine* : du *Début* du compte choisi (sans *Début* : aucune borne) à sa *Fin*, sinon à aujourd'hui. En cumulé, **les dates du compte choisi bornent aussi ses sous-comptes** : leurs opérations hors de ces dates n'y sont pas, et leurs propres dates ne comptent pas | OA27, **N** | `services/rapports.rs` l. 1029-1045 ; `reports/+page.svelte` l. 1683-1692 | Rapports |
+| R037 | *Période* : *Exercice* (un seul exercice ; dates réglables) ou *Cumulé depuis l’origine* (apostrophe courbe, comme au catalogue) : du *Début* du compte choisi (sans *Début* : aucune borne) à sa *Fin*, sinon à aujourd'hui. En cumulé, **les dates du compte choisi bornent aussi ses sous-comptes** : leurs opérations hors de ces dates n'y sont pas, et leurs propres dates ne comptent pas | OA27, **N** | `services/rapports.rs` l. 1029-1045 ; `reports/+page.svelte` l. 1683-1692 | Rapports |
 | R038 | Le bouton *Générer* charge le rapport ; *PDF* et *CSV* exportent le rapport affiché (le bandeau de période et les cellules des CSV : *Rapports comptables*) | OA26 | `reports/+page.svelte` l. 1696-1720 | Rapports |
 | R039 | Tous les rôles voient et exportent ces rapports ; chaque affichage et chaque export s'inscrit au journal (renvoi *Traçabilité*) | **N** | droits : `services/rapports.rs` l. 142-176, `lib.rs` l. 1597-1614 ; journal : `services/rapports.rs` l. 673-702, 1458-1535 | Rapports |
 | R040 | PDF : le titre garde son libellé et le code du compte ; seul le nom s'abrège par « … » quand il dépasserait la page | OA35 | `kesh-report/src/pdf.rs` l. 433-460 | Rapports |
@@ -272,7 +272,7 @@ décrit le contenu, non le texte final ; le guide fixe la forme (une règle par 
 | R017 | Les dates s'écrivent `AAAA-MM-JJ` ; les instants en UTC, `AAAA-MM-JJThh:mm:ssZ` (non l'heure de Zurich) ; les booléens `true` et `false` ; une valeur absente est une cellule vide | **N** | `csv_tables.rs` l. 85-107, 177-185 | Format |
 | R018 | Les nombres gardent l'échelle de leur colonne, sans arrondi : quatre décimales (montants, prix, quantités, totaux), deux (taux de TVA, frais de rappel facturés ou encaissés, montants et soldes des relevés ; par la 80-1a : loyers), dix (cours de change) ; point décimal, sans séparateur des milliers | OE12 | `csv_tables.rs` l. 110-137 et les lignes d'OE12 | Format |
 | R019 | Une cellule de texte qui commence par `=`, `+`, `-` ou `@`, même après une espace, sort précédée d'une apostrophe : un téléphone « +41… » devient « '+41… ». Tabulation et retour à la ligne deviennent des espaces ; les nombres ne sont jamais touchés | **N** | `kesh-core/src/csv.rs` l. 36-57 ; `csv_tables.rs` l. 172-174, 244 | Format |
-| R020 | Le fichier s'appelle `kesh-export-<société>-AAAA-MM-JJ.zip` : le nom de la société en minuscules sans accents, coupé à 20 caractères, puis la date du jour à Zurich | OE27, **N** | `routes/exports.rs` l. 62-66, 125-132 ; `util.rs` l. 39-41 | Télécharger |
+| R020 | Le fichier s'appelle `kesh-export-<société>-AAAA-MM-JJ.zip` : le nom de la société en minuscules sans accents, où chaque suite d'espaces et de signes devient un seul « - », coupé à 20 caractères (« Müller & Fils SA » donne `muller-fils-sa`), puis la date du jour à Zurich | OE27, **N** | `routes/exports.rs` l. 62-66, 125-132 ; `util.rs` l. 39-80 | Télécharger |
 | R021 | Succès : « Export téléchargé. » ; échec : « Impossible de générer l'export global. Vérifiez votre connexion et réessayez. » ou « L'export global n'a pas pu être généré… » | **N** | `export/+page.svelte` l. 22-45 ; `messages.ftl` l. 2777-2778, 2783 | Télécharger |
 | R022 | Kesh lit les tables l'une après l'autre : une saisie en cours peut y laisser une ligne sans sa pièce ; lancez l'export quand personne ne saisit. La sauvegarde complète est lue dans un seul instantané | OE23, OE24 | `global.rs` l. 22-27 ; #465 ouverte | Télécharger |
 | R023 | Chaque export s'inscrit au journal (« Export global effectué ») ; deux exports de mêmes livres diffèrent donc par `audit_log.csv` | **N** | `routes/exports.rs` l. 88-110, 134-175 ; `messages.ftl` l. 4055 | Télécharger |
@@ -333,8 +333,9 @@ encore à cette tête : script Playwright **hors du dépôt** (`kesh-gate-logs/e
   logiciel (« tableur », jamais un produit).
 - **D8 — Cas rares écrits, non codés** : le changement d'heure et les exports simultanés ne sont pas traités ; l'écriture du journal
   d'un export qui échoue (« au mieux », `routes/exports.rs` l. 134-136) ne s'écrit pas (A2).
-- **D9 — Le journal d'audit dans l'export se dit tel qu'il est** (R001, deux puces ; une réserve à *Traçabilité* ; une phrase à `securite.tex`).
-  Ces trois textes sont à revoir si le Project Lead restreint l'accès (**Q2**).
+- **D9 — Le journal d'audit dans l'export se dit tel qu'il est** (R001, deux puces). Les deux phrases que l'export dément
+  (`tracabilite-journal-d-audit.tex` l. 73, `securite.tex` l. 78) se qualifient **sur place** par « par son écran et son API » ou
+  l'équivalent clair : une puce ajoutée à côté d'une phrase fausse ne la corrige pas. Ces trois textes sont à revoir si le Project Lead restreint l'accès (**Q2**).
 
 ## Gardes de `crates/kesh-api/tests/textes_coherents.rs` (et autres lecteurs du manuel) qui lisent ces chapitres
 
@@ -408,7 +409,7 @@ encore à cette tête : script Playwright **hors du dépôt** (`kesh-gate-logs/e
 - [ ] **Tâche 1 — Comptabilité analytique** (AC 1, 2, 3, 5) : huit sections, R001-R051, étiquettes, tableau `keshrefus`, une capture par tâche.
 - [ ] **Tâche 2 — Export de souveraineté** (AC 1, 2, 3, 5) : six sections, R001-R029, `sec:exports`, titre (D1), listing de vérification réduit.
 - [ ] **Tâche 3 — Note, glossaire, annexe, renvois** (AC 6) : deux `\item` de la note ; entrées D2 ; entrée 0.23.0 (D6) ; réserve de *Traçabilité*
-      et phrase de `securite.tex` (D9) ; titre cité deux fois dans `sauvegarde-et-restauration.tex` (D1).
+      et de `securite.tex`, sur place (D9) ; titre cité deux fois dans `sauvegarde-et-restauration.tex` (D1).
 - [ ] **Tâche 4 — Mesure et gate** (AC 1, 8) : `mesure`, `structure`, `glossaire` après ; les binaires de l'AC 8 ; `make user`, `make admin` hors dépôt.
 - [ ] **Tâche « manuel »** (AC 7) : règles vérifiées au texte aplati du PDF.
 - [ ] **Tâche 5 — Écarts** (AC 4) : consigner au Dev Agent Record ce qui sort du périmètre (§ *Défauts vus en chemin*).
@@ -428,6 +429,8 @@ encore à cette tête : script Playwright **hors du dépôt** (`kesh-gate-logs/e
 - Le refus d'un compte archivé, hors règle d'affectation, s'affiche « Transition d'état interdite », sans nommer la cause (A1).
 - `export-global-content-excludes` (`messages.ftl` l. 2781, quatre locales) dit « ne sont pas encore incluses » : même promesse que P1, dans
   l'écran ; catalogue hors périmètre.
+- `export-global-description` (`messages.ftl` l. 2774, fr-CH, et ses traductions) et son repli (`export/+page.svelte` l. 66) citent « CO suisse
+  art. 958f », que la D4 retire du manuel : écran et catalogue, hors périmètre.
 - `faq-et-depannage-utilisateur.tex` l. 65 (« ce qu'il ne contient pas encore ») : 77-15. `sauvegarde-et-restauration.tex` l. 777 (« ne bénéficie
   pas encore de cette garantie… issue #465 ») : 77-20. `annexes.tex` l. 35 (glossaire *Journal d'audit* « exigé par le CO Art. 957a ») : 77-25.
 - `+page.svelte` des comptes analytiques : les deux boutons d'un compte et le titre « Comptes analytiques » ne portent pas le rôle
@@ -489,3 +492,13 @@ pièces justificatives seront incluses, « actifs immobilisés » et « décaiss
   - **Recompté depuis les tableaux** : inventaire inchangé, 71 = 55 exactes, 5 fausses, 0 périmée, 11 douteuses ; règles 51 (analytique) et 29
     (export) ; origine **N**, seule ou mêlée : 30 et 13. À la rédaction, ce dernier compte valait 25 et 11, non « 21 + 13 ».
   - Suite : P2 complète (Sonnet, `77-13-validate-prompt-p2.md`).
+- 2026-12-08 : **validation P2 (Sonnet, passe complète, tête `eef967013`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW ; validation terminée.** Les cinq
+  LOW sont corrigés, chaque prémisse relue au code et chaque correction vérifiée par `grep` :
+  - L1 : R015 réserve le cas de l'objet qui porte déjà le compte archivé (`InvoiceForm.svelte` l. 1073-1079, `RuleFormModal.svelte` l. 332-356) ;
+  - L2 : la reprise du compte par l'avoir et le règlement ne s'écrit qu'à R022 ; R017 y renvoie. En relisant : rien n'annule un avoir, la
+    phrase « leur annulation » ne valait que pour le règlement, dont la contre-passation recopie le compte ;
+  - L3 : R020 de l'export dit le sort des espaces et des signes (`util.rs` l. 39-80) ;
+  - L4 : D9 qualifie sur place les deux phrases fausses ;
+  - L5 : l'article de loi de l'écran d'export est au § *Défauts vus en chemin*.
+  - Libellés remis au mot et à l'apostrophe près du catalogue fr-CH (R002, R037). Tendance : P1 0/0/6/8 (Opus), P2 0/0/0/5 (Sonnet). Statut :
+    `ready-for-dev`.
