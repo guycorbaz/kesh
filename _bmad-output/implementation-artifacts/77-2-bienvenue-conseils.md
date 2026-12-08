@@ -227,6 +227,17 @@ retirées ; une note en tête du manuel liste les chapitres déjà réécrits.
   simple, la 77-2 répond à la Q4 de la 77-17).
 - 2026-12-05 : Validation P2 (Sonnet) 0/0/3/6 ; M1/M2 nés de P1 : variante simple (une règle, un endroit).
 - 2026-12-05 : développement (Opus 5.5) : deux chapitres réécrits, treize promesses retirées, R001 à R008, note des chapitres réécrits ; statut `review`.
+- 2026-12-08 : reprise après la fusion de `main` (v0.25.0, v0.25.1, #1956, Opus 5.5). Les deux chapitres relus contre le
+  code fusionné et la brochure : une phrase ajoutée à « Ce que Kesh ne fait pas » (sans marqueur R) : « La TVA suisse n'est
+  pas encore complète dans Kesh : une entreprise assujettie à la TVA ne peut pas encore y tenir ses livres », reprise de
+  `marketing-brochure.tex` l. 90-91 et de `website/index.html` l. 184 (sans elle, la liste des rapports, décompte de TVA
+  compris, promettait davantage que la brochure). Lignes de code relues, inchangées par `main` : `(app)/+layout.svelte`
+  l. 392-400 (bandeaux) et l. 99-200 (menus) ; `fiscal_years.rs` l. 8-13 (clôture Comptable+, réouverture Admin) ;
+  `matching.rs` l. 73-100 (score de référence) ; `crates/kesh-reconciliation/` sans autre changement que `Cargo.toml` ;
+  `messages.ftl` fr-CH l. 124-135, 1145-1170, 2499-2501, 2753, 2775, 3628-3633 (noms d'écrans et de boutons) ;
+  aucune nouvelle tâche planifiée (`tokio::spawn` : `auto_backup.rs` seul). Les lots de paiement de la v0.25.0 ne
+  touchent aucune phrase des deux chapitres. Note des chapitres réécrits (`bienvenue-dans-kesh.tex`) : Bienvenue,
+  Facturation, Conseils, seuls chapitres portant `\keshdebuttroisparties` : exacte.
 
 ## Dev Agent Record
 
