@@ -99,5 +99,4 @@ Production : `crates/kesh-db/src/repositories/supplier_invoices.rs`, `crates/kes
 ## Change Log
 
 - 2026-12-08 — Fiche rédigée (Opus 5.5, agent de rédaction), statut `drafted` : champ de liste `openPaymentBatchId`, case grisée, serveur inchangé ; question Q1. Validation P1 à lancer.
-
 - 2026-12-08 — **Validation P1 (Opus, tête 2d66bad7d : 0/0/2/4) et remédiation** (agent de rédaction) : M1 « Déjà dans un lot créé » reste possible dans la même fenêtre (D5, AC 6, T1, T5, angles morts ; E2E `payment-batches.spec.ts:285-302` nommé) ; M2 noms alignés avec la 96-10 (`openPaymentBatchId` sur la liste, `openPaymentBatch { id, requestedExecutionDate }` sur la fiche) ; L1 tableau D3 complété (ligne libérée d'un lot `generated`, annulé non téléchargé non libéré, `payments_rejected`, `debit_on_statement`) ; L2 mock `i18nMsg`, fixtures, `sitesTotal` ; L3 toute la phrase est le lien, perte de sélection : angle mort ; L4 allemand « im Zahlungsstapel », cinq modules ; Q1 tranchée « non » ; EXPLAIN au développement. Prémisses relues au code (`payment_batches.rs`, manuel, E2E) : exactes. Passe P2 ciblée à lancer (`96-9-validation-prompt-p2-ciblee.md`).
