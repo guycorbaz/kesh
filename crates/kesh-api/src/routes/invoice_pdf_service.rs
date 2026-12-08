@@ -865,7 +865,7 @@ pub(crate) fn refus_pdf(cause: &CauseRefusPdf) -> RefusPdf {
                 "unstructured_message" => (
                     "invoice-pdf-error-charset-invoice-number",
                     format!(
-                        "Le numéro de facture contient un caractère refusé par la QR-facture : « {car} » ({point}). Une facture validée ne se corrige pas : vérifiez le format de numérotation dans Administration → Facturation."
+                        "Le numéro de facture contient un caractère refusé par la QR-facture : « {car} » ({point}). Le numéro d'une facture validée ne se corrige pas : vérifiez le format de numérotation dans Administration → Facturation."
                     ),
                 ),
                 _ => (
