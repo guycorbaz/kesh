@@ -697,6 +697,17 @@ fn bytes(i: &ManualStatementInput) -> Vec<u8> {
     manual_statement_canonical_bytes(i)
 }
 
+/// AC7 (95-1) : valeur de **référence** des octets canoniques d'un relevé à
+/// deux soldes, calculée indépendamment (script externe, avant le correctif) et
+/// figée en hexadécimal. Un relevé enregistré avant une mise à jour doit rester
+/// reconnu « identique » : ces octets ne changent pas d'un seul.
+#[test]
+fn canonical_bytes_of_a_two_balance_statement_are_pinned() {
+    let expected = "000000186b6573682d6d616e75616c2d73746174656d656e742d763100000001330000000a323032362d30392d30310000000a323032362d30392d333000000006392f323032360000000431303030000000063732392e373500000001320000000a323032362d30392d303300000000000000054c69676e650000000000000000000000063332302e32350000000564656269740000000a323032362d30392d313500000000000000054c69676e65000000000000000000000002353000000006637265646974";
+    let got: String = bytes(&input()).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(got, expected);
+}
+
 #[test]
 fn canonical_bytes_are_stable() {
     assert_eq!(bytes(&input()), bytes(&input()));
