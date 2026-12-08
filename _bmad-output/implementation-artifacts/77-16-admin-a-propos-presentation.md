@@ -283,3 +283,4 @@ Sonnet 5.5 (développement, 2026-12-09), sur la fiche validée (P1 Opus 0/0/6/4,
   0 phrase au-dessus du seuil, 0 erreur de structure, 0 terme à éviter ; compilation hors dépôt sans référence indéfinie, pages relues en
   image. Gate `textes_coherents` : l'attente en file sur l'ancienne tête est arrêtée et remise sur la nouvelle (journal
   `kesh-gate-logs/s77-16/gate-textes2.log`). Une passe P2 ciblée reste à lancer (`77-16-review-prompt-p2-ciblee.md`, Sonnet).
+- 2026-12-09 — **Revue P2 ciblée** (Sonnet, sur `9ef848c69`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 1 LOW, boucle terminée. Le LOW (dire à `mise-a-jour-de-kesh.tex:14` que les PDF sont aussi joints à la release) est laissé à la 77-21, qui réécrit ce chapitre. Reste `textes_coherents`, en file sur la station.
