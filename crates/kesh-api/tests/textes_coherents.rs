@@ -32,6 +32,7 @@
 //! | G27 | Epic 47 (NFR-47-4) | l'exemple chiffré des comptes miroirs : chaque montant d'`EXEMPLE_PRESENTATION` (`reports_e2e.rs`, entre `// exemple-presentation:debut` et `:fin`) figure, comme jeton entier, dans le bloc `% exemple-presentation` du manuel utilisateur |
 //! | G29 | #1507 (story 77-0) | les manuels coupés en chapitres : (a) chaque `\input` du maître désigne un chapitre existant ; (b) chaque chapitre est cité par un et un seul `\input` ; (c) un seul `\section` par chapitre ; (d) ni `\section` ni `\subsection` au maître ; (d bis) rien que des `\input`, des lignes vides ou de commentaire entre le premier `\input` et le `\clearpage` qui ouvre la fin du document ; (f) liste fermée des fichiers qui nomment un chemin de manuel ; (g) `docs/manual/chapitres.txt` et les fichiers concordent, sans doublon ni `\r` ; (h) aucun marqueur de conflit ; (i) l'ordre des `\input` est celui de la liste |
 //! | G30 | #1507 | la vitrine du README : chaque image citée (`![…](website/img/vitrine/…)` ou `src="…"`) existe, chaque image de `website/img/vitrine/` est citée, chacune est un PNG de 204 800 octets et 1600 px de large au plus ; trois images citées au moins ; plus de « Feuille de route » |
+//! | G31 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -905,6 +906,9 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // `DefaultInvoiceAccountsUnavailable`, qu'aucune route n'atteint.
                 ("error-default-invoice-accounts-unavailable", 1, &[]),
                 ("error-fiscal-year-create-later-closed", 1, NOM),
+                // Story 94-8 (#1864) — le refus de clôture sous un exercice plus ancien resté
+                // ouvert : un seul site, au repli aux apostrophes typographiques du catalogue.
+                ("error-fiscal-year-close-earlier-open", 1, NOM),
                 ("error-later-fiscal-year-closed", 1, NOM),
                 // Story 58-4 (#1049, #908) — l'apostrophe typographique du solde
                 // d'ouverture, et les dates du verrou au format suisse.
@@ -4728,4 +4732,122 @@ fn g29_temoins_sur_textes_fabriques() {
     );
     assert_eq!(e.len(), 1, "{e:#?}");
     assert!(e[0].contains("scripts/disparu.sh") && e[0].contains("le retirer"));
+}
+
+/// Motif A de **G31** (#1864) : le mot « exercice » suivi d'un guillemet ouvrant puis d'une
+/// variable — `{ $name }` (Fluent), `{fiscal_year_name}` (Rust), `${x.name}` (gabarit JS). `\s`
+/// couvre un retour à la ligne d'une valeur Fluent.
+static G31_MOT_COLLE_AU_NOM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)exercices?\s*«\s*\$?\{").unwrap());
+
+/// Motif B de **G31** : le nom d'un exercice sans guillemets (`exercice postérieur { $name }`).
+static G31_NOM_SANS_GUILLEMETS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)exercices?\s+(postérieur\s+)?\$?\{\s*\$?[A-Za-z_.]*name").unwrap()
+});
+
+/// Les sites d'un texte où le mot « exercice » redouble un nom d'exercice, avec leur ligne.
+/// `avec_b` ajoute le motif B (le catalogue ; non `errors.rs`, dont deux `#[error]` sont des
+/// textes de journal et qui n'a pas de nom sans guillemets).
+fn g31_sites(texte: &str, avec_b: bool) -> Vec<String> {
+    let mut sites = Vec::new();
+    let motifs: Vec<(&str, &Regex)> = if avec_b {
+        vec![
+            ("A", &*G31_MOT_COLLE_AU_NOM),
+            ("B", &*G31_NOM_SANS_GUILLEMETS),
+        ]
+    } else {
+        vec![("A", &*G31_MOT_COLLE_AU_NOM)]
+    };
+    for (nom, motif) in motifs {
+        for m in motif.find_iter(texte) {
+            let ligne = texte[..m.start()].matches('\n').count() + 1;
+            sites.push(format!("motif {nom} :{ligne} « {} »", m.as_str()));
+        }
+    }
+    sites
+}
+
+/// `errors.rs` sans les lignes `#[error(` (textes de journal, jamais montrés), lignes
+/// conservées vides pour que les numéros restent justes.
+fn g31_sans_lignes_error(texte: &str) -> String {
+    texte
+        .lines()
+        .map(|l| if l.contains("#[error(") { "" } else { l })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// **G31** (#1864) — le nom d'un exercice se cite seul entre guillemets : « dans « Exercice
+/// 2026 » », jamais « dans l'exercice Exercice 2026 ».
+///
+/// Anti-test-muet : sondes positives (une par forme) et négatives (les formes admises) sur des
+/// textes fabriqués, puis un plancher de lecture (nombre de clés du catalogue, de lignes de
+/// `errors.rs`) en borne `>=`. Son pendant frontend est
+/// `frontend/src/lib/shared/exercice-en-double.test.ts`.
+#[test]
+fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
+    // Sondes positives : la garde rougit sur chaque forme.
+    for rouge in [
+        "dans l'exercice « { $name } »",
+        "dans l’exercice «{ $name }»",
+        "dans l'exercice\n« { $name } »",
+        "sera passée dans l'exercice « {fiscal_year_name} »",
+        "dans l'exercice « ${x.name} »",
+        "Les exercices « { $name } »",
+    ] {
+        assert!(
+            !g31_sites(rouge, false).is_empty(),
+            "motif A muet : {rouge}"
+        );
+    }
+    assert!(
+        !g31_sites("L’exercice postérieur { $name } est clôturé", true).is_empty(),
+        "motif B muet"
+    );
+    assert!(
+        g31_sites("L’exercice postérieur { $name } est clôturé", false).is_empty(),
+        "motif B seul : errors.rs ne le lit pas"
+    );
+    // Sondes négatives : la garde reste verte.
+    for verte in [
+        "l'exercice suivant, « { $name } »",
+        "Le premier exercice, « { $name } », est clôturé",
+        "Exercice { $years }",
+        "(partie de l'exercice { $fiscalYear })",
+        "(partie de « { $name } »)",
+        "Solde d'ouverture de « { $name } »",
+        "« { $name } », postérieur, est clôturé",
+    ] {
+        assert!(g31_sites(verte, true).is_empty(), "faux positif : {verte}");
+    }
+    // `#[error(` n'est pas lu.
+    assert!(
+        g31_sites(
+            &g31_sans_lignes_error(
+                "#[error(\"Aucun exercice ne suit l'exercice « {x} »\")]\nfn a() {}"
+            ),
+            false
+        )
+        .is_empty()
+    );
+
+    // Le catalogue `fr-CH` : motifs A et B.
+    let catalogue = lire("crates/kesh-i18n/locales/fr-CH/messages.ftl");
+    let cles = Regex::new(r"(?m)^[a-zA-Z][\w-]* =")
+        .unwrap()
+        .find_iter(&catalogue)
+        .count();
+    assert!(cles >= 4500, "catalogue lu à vide ? {cles} clés");
+    let sites = g31_sites(&catalogue, true);
+    assert!(sites.is_empty(), "catalogue fr-CH : {sites:#?}");
+
+    // Les replis de `errors.rs` : motif A, hors `#[error(`.
+    let errors = lire("crates/kesh-api/src/errors.rs");
+    assert!(
+        errors.lines().count() >= 6000,
+        "errors.rs lu à vide ? {} lignes",
+        errors.lines().count()
+    );
+    let sites = g31_sites(&g31_sans_lignes_error(&errors), false);
+    assert!(sites.is_empty(), "errors.rs : {sites:#?}");
 }

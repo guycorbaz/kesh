@@ -227,6 +227,20 @@ const REPLIS_A_SITE_UNIQUE: readonly string[] = [
 	'supplier-invoices-cancel-blocked-fiscal-year-closed',
 	'opening-balances-locked-first-year-closed',
 	'invoice-default-revenue-account-unusable',
+	// Story 94-8 (#1864) — les messages d'exercice réécrits au nom seul entre guillemets : un seul
+	// repli littéral chacun, tenu égal au catalogue (les quatre confirmations de la page des
+	// exercices à gabarit JS `${…}` ne sont pas des replis littéraux et n'y entrent pas).
+	'journal-entries-reverse-next-year-dialog-body',
+	'opening-balances-intro',
+	'opening-balances-complete-date-opening',
+	'opening-balances-complete-date-today',
+	'fiscal-years-checks-k1-attention',
+	'reports-nav-heading-several',
+	'reconciliation-cancel-confirm-entry',
+	'reconciliation-cancel-confirm-invoice',
+	'reconciliation-cancel-confirm-supplier-invoice',
+	'reconciliation-cancel-confirm-group',
+	'reconciliation-cancel-confirm-group-supplier',
 	// Revue de code P1, B-7 : le message renvoie à l'écran « Taux de TVA » (`vat-rates-title`).
 	'vat-purchase-no-rates',
 	// Revue de code P2, A-1/E2-2 : la réouverture prescrite est bornée aux exercices postérieurs.

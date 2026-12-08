@@ -208,7 +208,7 @@
 							{:else if check.code === 'EARLIER_FISCAL_YEAR_OPEN'}
 								{i18nMsg(
 									'fiscal-years-checks-k1-attention',
-									'L’exercice « { $name } », plus ancien, est encore ouvert : clôturez-le d’abord.',
+									'« { $name } », plus ancien, est encore ouvert : clôturez-le d’abord.',
 									{ name: earlierName(check) }
 								)}
 							{:else if check.code === 'PENDING_BANK_TRANSACTIONS'}
