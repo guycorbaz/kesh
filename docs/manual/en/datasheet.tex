@@ -1,0 +1,100 @@
+%% Kesh datasheet
+%% English twin of ../fr/datasheet.tex (French is canonical)
+%% Every claim has a source in the repository; version and date come from the macros.
+
+\documentclass[a4paper,11pt,oneside]{article}
+
+\usepackage{polyglossia}
+\setdefaultlanguage{english}
+\usepackage{../shared/kesh-style}
+
+\geometry{
+    a4paper,
+    top=1.5cm,
+    bottom=1.4cm,
+    left=1.7cm,
+    right=1.7cm,
+    headheight=0pt,
+    headsep=0pt,
+    footskip=0.6cm
+}
+
+% Adresse affichée exactement, sans l'espace de la typographie française avant « : »
+\newcommand{\keshaddrlink}[1]{\href{#1}{\foreignlanguage{english}{\nolinkurl{#1}}}}
+\pagestyle{empty}
+\singlespacing
+\setlength{\parskip}{0pt}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.55}
+\setlist[itemize]{itemsep=0.2em,leftmargin=1.1em}
+
+% Titres de section compacts
+\newcommand{\fsection}[1]{\Needspace{6\baselineskip}\vspace{1.3em}{\sffamily\large\bfseries\color{keshPrimary}#1}\par\vspace{-0.3em}{\color{keshBorder}\rule{\linewidth}{0.5pt}}\par\vspace{0.1em}}
+\newcolumntype{L}{>{\bfseries\color{keshPrimary}\raggedright\arraybackslash}m{3.4cm}}
+\newcolumntype{W}{>{\raggedright\arraybackslash}m{\dimexpr\linewidth-3.4cm-4\tabcolsep\relax}}
+
+\begin{document}
+\sffamily\normalsize
+
+\begin{tcolorbox}[enhanced, colback=keshPrimary, colframe=keshPrimary, boxrule=0pt, arc=4pt, top=4pt, bottom=4pt, coltext=white]
+{\Large\bfseries Kesh --- datasheet}\hfill
+{\small Version \keshVersion\ \textbar\ \keshReleaseDate}\\
+Swiss accounting for self-employed people, small businesses and associations. Free software, installed on your own server.
+\end{tcolorbox}
+
+\fsection{Standards and formats}
+\begin{tabular}{LW}
+Swiss QR bill & SIX specification 2.2. Kesh generates the invoice as a PDF with receipt and payment part, and reads the QR code of supplier invoices. \\
+Bank statements & ISO 20022 camt.053, versions 001.04 and 001.08. CSV files in UTF-8 (with or without BOM) or ISO-8859-1/Windows-1252, detected automatically. Dedicated readers for Wise, PayPal and Stripe CSV files. \\
+Supplier payments & ISO 20022 pain.001.001.09 file, Swiss Payment Standards variant. \\
+Exports & Export of all data as a ZIP archive of CSV files, with SHA-256 fingerprints. Reports as PDF. \\
+\end{tabular}
+
+\fsection{Installation}
+\begin{tabular}{LW}
+Deployment & Docker Compose; Docker image \texttt{gcorbaz/kesh}. The container listens on port 80. \\
+Database & MariaDB 10.11 (image in the compose file); 10.7 at minimum. MySQL is not supported. \\
+Hardware & Minimum: 1 processor, 1 GB of memory, 5 GB of disk. Recommended: 2 to 4 processors, 4 GB, 50 GB (ten-year retention included). \\
+In production & HTTPS only, behind a reverse proxy that terminates TLS. Never expose Kesh's port 80 or MariaDB's port 3306 directly to the Internet. \\
+\end{tabular}
+
+\fsection{Security and data}
+\begin{tabular}{LW}
+Sign-in & Passwords hashed with Argon2id. Session by short-lived token (15 minutes by default), renewed with rotation; closed after an adjustable inactivity period. \\
+Roles & Administrator, Accountant (enter and view), Viewer (read-only). \\
+API keys & One key per company, read-only or read-write, acting for its creator; only its SHA-256 fingerprint is stored. \\
+Full backup & One \texttt{.keshbackup} file holds the company, the users, the system data and the attached documents (supplier documents, PDFs of issued invoices). Reserved to the administrator, closed to API keys. \\
+Automatic backup & On by default: daily, seven copies kept (frequency and number adjustable). A copy before any update that migrates the database; if it fails, Kesh does not migrate. \\
+What it does not cover & The \texttt{.env} configuration file. The copies sit on Kesh's own disk: copy them elsewhere. These files are confidential. \\
+\end{tabular}
+
+\clearpage
+\fsection{Integration}
+\begin{tabular}{LW}
+API & HTTP API under \texttt{/api/v1/}, the same routes as the web interface, with an API key in the \texttt{Authorization: Bearer} header. \\
+MCP server & Endpoint \texttt{/mcp}: an agent reads the books there, and writes nothing to them. Off by default; its own key, created by the administrator. \\
+E-mail & Invoices sent by SMTP, set up by the administrator. \\
+Languages & Interface in French, German, Italian and English. The German, Italian and English translations have not been reviewed by native speakers; the manuals are in French. \\
+\end{tabular}
+
+\fsection{Technologies and licence}
+\begin{tabular}{LW}
+Server & Rust 1.97 (2024 edition), Axum 0.8, SQLx 0.8. PDF: printpdf; QR codes: qrcodegen. Translations: Fluent. \\
+Interface & SvelteKit 2, Svelte 5, TypeScript 5, Tailwind CSS 4. \\
+Tests & cargo test, Vitest, Playwright. \\
+Licence & EUPL 1.2 (European Union Public Licence): free use, modification and redistribution, commercial use included. No licence fee. \\
+\end{tabular}
+
+\fsection{Known limits}
+\begin{itemize}
+    \item Swiss VAT is not complete: a VAT-registered business cannot yet keep its books in Kesh.
+    \item Payroll is not handled in Kesh.
+    \item The legal presentation of annual accounts is to be produced with your accountant.
+    \item No fiscal year has been closed in Kesh yet.
+    \item One installation per database: two Kesh processes on the same database are not supported.
+\end{itemize}
+
+\vspace{0.6em}
+{\footnotesize\color{keshTextMuted}Source code and documentation: \keshaddrlink{\keshWebsite}. This datasheet describes Kesh as of the version and date shown at the top.}
+
+\end{document}

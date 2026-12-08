@@ -81,6 +81,7 @@ fn manuels_fr() -> Vec<(&'static str, String)> {
         "docs/manual/fr/user-manual.tex",
         "docs/manual/fr/admin-manual.tex",
         "docs/manual/fr/marketing-brochure.tex",
+        "docs/manual/fr/datasheet.tex",
     ];
     let lus: Vec<_> = manuels.iter().map(|m| (*m, lire(m))).collect();
     // Positif : chacun est bien un document LaTeX non vide.
@@ -1572,16 +1573,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/admin-manual.tex",
         "il n'existe pas de rôle « super-admin » cross-société ni de sélecteur de société",
     ),
-    // Dit l'absence.
-    (
-        "docs/manual/fr/user-manual.tex",
-        "Il n'y a pas de sélecteur permettant de basculer entre plusieurs dossiers depuis un même compte",
-    ),
-    // Intention de feuille de route.
-    (
-        "docs/manual/fr/user-manual.tex",
-        "Un sélecteur multi-dossiers est envisagé pour une version ultérieure",
-    ),
     // Nom de table.
     ("README.md", "FK vers `companies.id`"),
     // Nom de table : la clé étrangère recréée par le remède de moteur (Story
@@ -1662,10 +1653,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// `companies` de la commande du repli du test de restauration, au manuel
 /// d'administration ; − 6 le 2026-12-05, Story 77-32a : la brochure ne parle plus
 /// de multi-société, ses boîtes « Fiduciaires » et « Fiduciaire » étant retirées,
-/// soit 25 − 6 = 19).
+/// soit 25 − 6 = 19 ; − 3 le 2026-12-08, Story 77-14 : le chapitre « Isolation des
+/// données par société » du manuel utilisateur est fondu dans « Bienvenue dans
+/// Kesh », soit 19 − 3 = 16).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 19;
+const MULTI_SOCIETE_TOTAL: usize = 16;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -1746,7 +1739,8 @@ fn une_installation_une_societe() {
 /// compte est créé par l'administrateur, `CreateUserRequest`), aucune connexion
 /// par e-mail (on se connecte par son identifiant, `LoginRequest`), aucun
 /// renvoi à un écran de changement de mot de passe en session (il n'en existe
-/// pas). Sur le texte normalisé, commentaires retirés.
+/// pas). Les motifs interdits se lisent à l'infinitif comme à l'impératif, la
+/// forme des étapes du manuel. Sur le texte normalisé, commentaires retirés.
 #[test]
 fn le_manuel_utilisateur_dit_comment_on_entre() {
     let texte = normaliser(&manuel::sans_commentaires(&lire(
@@ -1755,16 +1749,16 @@ fn le_manuel_utilisateur_dit_comment_on_entre() {
     let mut erreurs = Vec::new();
     for interdit in [
         r"(?i)invitation par (?:e-?mail|courriel)",
-        r"(?i)saisir votre (?:adresse )?(?:e-?mail|courriel|adresse électronique) et votre mot de passe",
-        r"(?i)passez par votre compte une fois connecté",
+        r"(?i)sais(?:ir|issez) votre (?:adresse )?(?:e-?mail|courriel|adresse électronique) et votre mot de passe",
+        r"(?i)pass(?:ez|er) par votre compte une fois connecté",
     ] {
         if let Some(m) = Regex::new(interdit).unwrap().find(&texte) {
             erreurs.push(format!("« {} »", m.as_str()));
         }
     }
     for exige in [
-        "Saisir votre identifiant (nom d'utilisateur) et votre mot de passe",
-        "L'administrateur de l'installation crée votre compte",
+        "Saisissez votre Identifiant (nom d'utilisateur) et votre mot de passe",
+        "L'administrateur crée votre compte",
     ] {
         if !texte.contains(exige) {
             erreurs.push(format!("phrase absente : « {exige} »"));
@@ -2868,7 +2862,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 13] = [
+const G25_EXCEPTIONS: [ExceptionG25; 10] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -2878,24 +2872,10 @@ const G25_EXCEPTIONS: [ExceptionG25; 13] = [
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "le projet dans Container Manager",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "projet Docker Compose du Synology (:602)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "onglet \\textbf{Projet}",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "onglet de Container Manager (:608)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "nom du projet",
-        lignes: 2,
+        lignes: 1,
         ligne_entiere: false,
-        motif: "champ de Container Manager (:612), préfixe Compose (:1535)",
+        motif: "préfixe Compose (sauvegarde)",
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
@@ -2903,13 +2883,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 13] = [
         lignes: 3,
         ligne_entiere: false,
         motif: "nom de projet Compose (:1676, :1766, :1975)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "Démarrer le projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "bouton de Container Manager (:617)",
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
