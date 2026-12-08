@@ -113,8 +113,9 @@ test.describe('couleurs du thème (98-2)', () => {
 		await page.keyboard.press('ArrowDown');
 		const designe = page.locator('[data-slot="dropdown-menu-item"]:focus');
 		await expect(designe).toHaveCSS('background-color', DESIGNE);
-		await page.goto('/design-system');
-		await page.locator('[data-tooltip-trigger]').first().hover();
+		await page.goto('/journal-entries');
+		await page.getByRole('button', { name: /Nouvelle écriture/ }).click();
+		await page.locator('th [data-slot="tooltip-trigger"]').first().hover();
 		const bulle = page.locator('[data-slot="tooltip-content"]');
 		await expect(bulle).toHaveCSS('background-color', TEXTE);
 		await expect(bulle).toHaveCSS('color', BLANC);
@@ -127,11 +128,10 @@ test.describe('couleurs du thème (98-2)', () => {
 		await page.getByTestId('reverse-entry').click();
 		await expect(page.locator('[role="dialog"] > div')).toHaveCSS('background-color', BLANC);
 		await page.getByTestId('reverse-entry-confirm').click();
-		const lien = page.getByTestId('reversed-by-link').locator('a');
+		const lien = page.getByTestId('reverses-link').locator('a');
 		await expect(lien).toHaveCSS('color', BLEU);
 		await expect(lien).toHaveCSS('text-decoration-line', 'underline');
 		// Le lien d'un compte, par `LINK_CLASS`.
-		await page.goto('/accounts');
 		const compte = page.locator('a[href*="tab=general-ledger"].underline').first();
 		await expect(compte).toHaveCSS('color', BLEU);
 		// Le menu garde la couleur du texte.

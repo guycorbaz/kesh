@@ -167,10 +167,9 @@ export function adoptionDecision(current: CompanyStamp | null, incoming: Company
 
 /**
  * Classe des champs d'une édition de la société pendant l'envoi et la relecture, où ils sont
- * en lecture seule (C-e346-9). Revue P4 (B4-1 = E4-1 = A4-1) : `bg-input` n'est pas un jeton
- * du thème (`src/app.css`), et Tailwind 4 ne produit aucune règle pour lui. Le fond
- * `surface-alt` seul ne se distingue guère du blanc (1,05:1) ; le texte passe donc aussi en
- * `text-muted` (4,55:1 sur `surface-alt`, au-dessus du seuil AA). Un test vérifie que chaque
+ * en lecture seule (C-e346-9). Le fond `surface-alt` seul ne se distingue guère du blanc
+ * (1,05:1) ; le texte passe donc aussi en `text-text-muted` (5,68:1 sur `surface-alt`, au-dessus
+ * du seuil AA). Un test vérifie que chaque
  * couleur nommée ici est un jeton défini.
  */
 export const PENDING_FIELD_CLASS = 'read-only:bg-surface-alt read-only:text-text-muted read-only:cursor-progress';

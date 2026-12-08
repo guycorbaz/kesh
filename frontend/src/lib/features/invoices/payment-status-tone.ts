@@ -2,10 +2,10 @@
 import type { StatusTone } from '$lib/components/ui/status-badge';
 import type { PaymentStatus } from './invoice-helpers';
 
-/** Ébauche : les tons viennent avec le composant. */
+/** Un état ajouté au type sans ton ici ne compile pas. */
 export const PAYMENT_STATUS_TONES: Record<PaymentStatus, StatusTone> = {
-	paid: 'neutral',
+	paid: 'success',
 	unpaid: 'neutral',
-	overdue: 'neutral',
-	partial: 'neutral',
+	overdue: 'warning',
+	partial: 'info',
 };
