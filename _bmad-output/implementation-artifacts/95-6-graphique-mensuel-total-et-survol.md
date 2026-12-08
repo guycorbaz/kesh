@@ -87,7 +87,7 @@ Aucune question propre à la fiche ne reste ouverte : les choix C-1 à C-7 lui s
 
 ## Notes de version (pour le CHANGELOG, v0.26.0)
 
-- **Tableau de bord** : le graphique « Revenus et dépenses par mois » porte à sa droite le **total de l'exercice** affiché (revenus en vert, dépenses en rouge, chacun avec son montant, sur sa propre échelle) ; sous le graphique sur un écran étroit.
+- **Tableau de bord** : le graphique « Revenus et dépenses par mois » porte à sa droite le **total de l'exercice** affiché sous l'intitulé « Total de l'exercice » (revenus en vert, dépenses en rouge, chacun avec son montant, sur sa propre échelle) ; sous le graphique sur un écran étroit.
 - **Tableau de bord** : viser une barre à la souris la met en évidence et écrit son montant ; au clavier et au doigt, les montants se lisent dans le tableau « Détail par mois » (un toucher sur un mois ouvre ses écritures).
 - **Tableau de bord** : à partir d'une fenêtre de 1440 px, le graphique mensuel occupe deux tiers de la largeur et l'anneau des postes un tiers ; dessous, les deux cartes sont empilées à pleine largeur.
 - Aucun changement de l'API ; aucune migration.

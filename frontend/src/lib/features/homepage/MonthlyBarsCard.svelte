@@ -189,14 +189,17 @@
 
 	<!-- Le total de l'exercice : sa propre échelle, un trait le sépare du graphique. -->
 	<div class="shrink-0 border-t border-border pt-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+		<!-- L'intitulé visible nomme aussi l'image (aria-labelledby) : caché aux lecteurs d'écran, il n'est lu qu'une fois. -->
+		<p id="homepage-total-heading" class="mx-auto w-56 text-center text-sm font-semibold text-text" aria-hidden="true" data-testid="homepage-total-heading">
+			{i18nMsg('homepage-charts-total-title', 'Total de l’exercice')}
+		</p>
 		<svg
 			class="total mx-auto h-auto w-56"
 			role="img"
 			data-testid="homepage-total-summary"
-			aria-labelledby="homepage-total-title homepage-total-desc"
+			aria-labelledby="homepage-total-heading homepage-total-desc"
 			viewBox="0 0 {TOTALS_BOX.width} {TOTALS_BOX.height}"
 		>
-			<desc id="homepage-total-title">{i18nMsg('homepage-charts-total-title', 'Total de l’exercice')}</desc>
 			<desc id="homepage-total-desc">
 				{i18nMsg('homepage-charts-total-desc', '{ $year } : total de l’exercice, revenus { $revenues }, dépenses { $expenses }.', {
 					year: yearName,
