@@ -1,0 +1,125 @@
+# Story 98.1 — Une pastille d'état et un montant de même forme, sur les listes de factures
+
+Status: drafted
+
+Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée du 18 décembre 2026 (numéro provisoire). Issue : neuve **N1** du fichier d'epic, non ouverte (Q5). Aucune migration, aucun changement d'API, aucun libellé neuf.
+
+## Story
+
+En tant que **personne qui tient ses comptes dans Kesh**,
+je veux **reconnaître d'un coup d'œil l'état d'une facture et lire ses montants en colonne**,
+afin de **retrouver ce que je cherche sans lire chaque ligne, sur un écran agréable**.
+
+## Vérification préalable
+
+Faite le 2026-12-08 sur `94e3c5b51` : aucun composant commun de pastille ni de montant n'existe ; aucune issue trouvée, ouverte ou fermée, sur ce sujet (titres et corps). **Étape 0 du développement** : refaire les deux contrôles, et `git diff --name-only origin/main...<branche>` sur les branches actives pour les fichiers de § *Fichiers touchés*.
+
+## Ce qui se lit au code
+
+Lignes de `94e3c5b51`, chemins relatifs à `frontend/src`.
+
+1. **Factures**, `routes/(app)/invoices/+page.svelte` : l'état est un **texte nu** (l. 428-433, `statusLabel(inv.status)`) ; *Validée* et *Annulée* ne se distinguent que par le mot. À côté, `DunningPausedBadge` (« Suspendu »), lui, est une pastille. Le total (l. 436) est en `font-mono`.
+2. **Factures fournisseurs**, `routes/(app)/supplier-invoices/+page.svelte` : `badgeClass` (l. 156-167) donne un cadre carré ; *Validée* et *Payée* y ont **exactement la même allure**. Le brouillon est orange, alors que D1 le veut gris. Le total (l. 365) est aligné à droite, sans chiffres de même largeur.
+3. **États possibles** : `InvoiceStatus` = `draft`, `validated`, `cancelled` (`features/invoices/invoices.types.ts:25`) ; `SupplierInvoiceStatus` = `draft`, `open`, `paid`, `cancelled` (`features/supplier-invoices/supplier-invoices.types.ts:14`). `open` s'affiche *Validée*.
+4. **La forme ronde existe déjà** : `DunningPausedBadge` écrit `inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium`. `StatusBadge` la reprend : les deux pastilles d'une même ligne ont la même hauteur.
+5. **Les couleurs du thème ne conviennent pas** : `text-success` mesure 3,30:1 sur blanc, et une couleur sur sa propre teinte moins encore. `warning-soft` et `error-soft` **ne sont pas définis** (#645) ; les définir ici colorerait d'autres écrans et ferait rougir `components/ui/jetons-non-definis.test.ts`. D'où des noms neufs, propres à la pastille.
+6. **Outils de test** : `tests/e2e/helpers/contrast.ts` (`contrastRatio`, `parseHex`) et `tests/e2e/helpers/theme.ts` (`blocTheme`, `jetonDans`, `declareDans`), déjà employés par `components/ui/button/button-destructive.test.ts`.
+
+## Décisions
+
+### De Guy (2026-12-05)
+
+- **D1, règle 3** : un état = une pastille de forme unique, couleur fixée par une table : brouillon gris, validée bleu, payée vert, annulée rouge atténué.
+- **D1, règle 5** : montants à droite, chiffres de même largeur, séparateur ’.
+- **I2** : l'aspect graphique doit être agréable.
+
+### Choix de l'orchestration (à juger comme tels)
+
+- **C-1. Cinq tons** : `neutral`, `info`, `success`, `warning`, `danger`. Le ton est une affaire de présentation ; la correspondance état → ton vit dans le domaine. `warning` n'est pas employé par les deux listes : il est posé avec les autres parce que la 98-2 en a besoin pour « En retard ».
+
+| Ton | Fond | Texte | Contraste calculé |
+|---|---|---|---|
+| `neutral` | `#f1f5f9` | `#475569` | 6,92:1 |
+| `info` | `#dbeafe` | `#1e40af` | 7,15:1 |
+| `success` | `#dcfce7` | `#166534` | 6,49:1 |
+| `warning` | `#fef3c7` | `#92400e` | 6,37:1 |
+| `danger` | `#fee2e2` | `#991b1b` | 6,80:1 |
+
+- **C-2. Table des états** : facture `draft` → `neutral`, `validated` → `info`, `cancelled` → `danger` ; fournisseur `draft` → `neutral`, `open` → `info`, `paid` → `success`, `cancelled` → `danger`. `Record<…Status, StatusTone>` : un état ajouté au type sans ton ne compile pas. Une valeur inconnue venue du serveur prend `neutral` et garde son texte.
+- **C-3. Les tables vont dans deux fichiers neufs** (`invoice-status-tone.ts`, `supplier-invoice-status-tone.ts`), non dans `invoice-helpers.ts` ni `supplier-invoice-helpers.ts`, que la 94-3 modifie.
+- **C-4. `Amount` ne formate pas.** Il reçoit un texte déjà formaté et ne fixe que l'allure : police du texte, graisse moyenne (charte), `tabular-nums`, pas de retour à la ligne. L'alignement à droite reste à la cellule. Il ne peut donc changer **aucun chiffre**, et ne dépend pas de la 94-3.
+- **C-5. Les classes Tailwind s'écrivent en entier** dans une table, jamais par morceaux assemblés : Tailwind ne voit pas `bg-badge-${ton}`.
+
+## Critères d'acceptation
+
+1. **AC1 — Une seule forme.** Étant donné les deux listes, quand elles affichent un état, alors chacun est rendu par `StatusBadge`, avec la même forme, la même taille (12 px) et le libellé traduit d'aujourd'hui, inchangé dans les quatre langues.
+2. **AC2 — La couleur dit l'état.** Brouillon gris, validée bleu, annulée rouge atténué sur les deux listes ; payée vert sur les factures fournisseurs. *Validée* et *Payée* ne se confondent plus.
+3. **AC3 — Le mot suffit.** L'état reste écrit en toutes lettres ; aucun état ne se lit à la seule couleur.
+4. **AC4 — Lisible.** Pour chacun des cinq tons, le contraste du texte sur son fond, calculé depuis les valeurs d'`app.css`, est d'au moins 4,5:1.
+5. **AC5 — Montants en colonne.** Les totaux des deux listes passent par `Amount` : chiffres de même largeur, police du texte (plus de `font-mono`), à droite, sur une ligne. Le texte affiché est **identique à l'octet** : `1’081.00` reste `1’081.00`, et un total à quatre décimales les garde.
+6. **AC6 — Valeur inconnue.** Un état que l'interface ne connaît pas s'affiche en gris, sans erreur.
+7. **AC7 — Rien d'autre ne change.** Les `data-testid` (`supplier-invoice-status-badge`, `invoice-row-total`, `supplier-invoice-row-total`, `invoice-paused-badge`) et `data-status` restent ; tri, filtres, pagination et droits aussi ; aucun autre écran ne change d'allure.
+8. **AC8 — Pas de retour en arrière.** Une garde rougit si l'une des deux pages cesse de passer par les composants ou réécrit une pastille ou un montant `font-mono` à la main.
+9. **AC9 — Manuel.** Le manuel utilisateur dit, pour chaque liste, les états et leurs couleurs.
+10. **AC10 — Captures.** Les captures avant et après de T6 existent et sont jointes.
+
+## Tâches
+
+- [ ] **T0 — Étape 0** : § *Vérification préalable* ; relire les lignes citées ; `grep -rnE "supplier-invoice-status-badge|invoice-row-total|supplier-invoice-row-total" frontend/src frontend/tests` et noter chaque test qui lit une classe, une couleur ou un texte.
+- [ ] **T1 — Captures « avant »** (T6), prises sur la base de la branche avant tout changement.
+- [ ] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison (AC1 à AC6, AC8) :
+  - `components/ui/status-badge/status-badge.test.ts` : un cas par ton (classes de fond et de texte exactes) ; forme commune ; texte rendu ; `data-*` transmis ; contraste des cinq paires lu dans `app.css` par `jetonDans` et `contrastRatio` ; chaque jeton déclaré. Sonde : une paire connue sous 4,5 (`#16a34a` sur blanc) est bien refusée par le calcul.
+  - `components/ui/amount/amount.test.ts` : texte rendu sans modification (apostrophe ’, quatre décimales, montant négatif, devise) ; `tabular-nums` et `whitespace-nowrap` présents, `font-mono` absent.
+  - `features/invoices/invoice-status-tone.test.ts` et `features/supplier-invoices/supplier-invoice-status-tone.test.ts` : la table C-2 écrite en toutes lettres, et la valeur inconnue.
+  - Pages : étendre `invoices-list-page.test.ts` et `supplier-invoices-list-page.test.ts` : une ligne par état, ton attendu ; *Validée* et *Payée* de tons différents ; totaux inchangés.
+  - Garde AC8, dans `status-badge.test.ts` : lecture du source des deux pages. Elle se prouve par une sonde qui contient l'ancien balisage.
+- [ ] **T3 — Composants** : dix jetons `--color-badge-<ton>` et `--color-badge-<ton>-text` dans le bloc `@theme` d'`app.css` ; `components/ui/status-badge/` et `components/ui/amount/`, chacun avec son `index.ts`, documentés (JSDoc : quand l'employer, quand non). Contrôler que les noms neufs passent `jetons-non-definis.test.ts` sans toucher sa table.
+- [ ] **T4 — Les deux pages** : remplacer les deux pastilles et les deux totaux ; retirer `badgeClass`. `DunningPausedBadge` reste tel quel, à côté.
+- [ ] **T5 — `/design-system`** : une section montrant les cinq tons et un montant en colonne.
+- [ ] **T6 — Recette visuelle** : captures **avant et après**, 1440 px et 1280 px, thème clair, base de démonstration jetable, hors du dépôt (`kesh-gate-logs/s98-1/{avant,apres}/`) :
+  - Factures : brouillon, validée, annulée, et une validée avec « Suspendu » ; montants de longueurs différentes, dont un au-delà de mille ;
+  - Factures fournisseurs : brouillon, validée, payée, annulée (annulées affichées) ;
+  - Factures fournisseurs en allemand, pour les libellés longs ;
+  - `/design-system`, après seulement.
+
+  Contrôler à l'œil : pastilles alignées entre elles, chiffres alignés au centime, texte lisible au survol de la ligne. Ces captures se montrent à Guy (Q2 de l'epic).
+- [ ] **T7 — Manuel** (`docs/manual/fr/chapitres/utilisateur/`, `.tex` seulement, aucun PDF ; guide de rédaction `docs/manual/guide-de-redaction.md`). Règles à écrire :
+  - `facturation.tex`, liste des règles où figure celle du *Total TTC* (l. 37-40) : la liste montre l'état par une pastille — *Brouillon* grise, *Validée* bleue, *Annulée* rouge clair ; le mot est toujours écrit ; la liste ne dit pas si une facture est payée, l'échéancier le dit (§ `sec:echeancier`) ;
+  - `factures-fournisseurs-et-paiements.tex`, § `sec:brouillon-fournisseur` (l. 188-191) : « badge » devient « pastille » et les quatre couleurs sont dites, **pour la liste seulement** : la fiche garde son allure ;
+  - numéro de règle `% Rnnn` : le premier libre **relu sur toutes les branches** au moment d'écrire (`main` va jusqu'à R455, des branches ouvertes jusqu'à R458 au moins).
+- [ ] **T8 — E2E** : étendre le test axe de la liste peuplée (`tests/e2e/invoices.spec.ts`, l. 222) pour qu'un brouillon et une annulée y soient visibles ; contrôle axe de la liste fournisseurs peuplée **borné aux pastilles** (les autres défauts de l'écran vont aux 98-2 à 98-4). Garder verts `supplier-invoice-draft-cycle.spec.ts` et `invoices.spec.ts`.
+- [ ] **T9 — Gates** : gate ciblé entre les passes ; gate complet et E2E complet au dernier commit de code, selon le CLAUDE.md. Recompter `sitesTotal` (aucun changement attendu).
+
+## Notes de version
+
+- Listes des factures et des factures fournisseurs : l'état se lit à une pastille de couleur (brouillon gris, validée bleu, payée vert, annulée rouge clair) et les montants s'alignent en colonne.
+
+## Angles morts assumés
+
+- Les fiches (facture, facture fournisseur) et les autres listes gardent leurs anciennes pastilles : écrans pris par d'autres epics, ou déploiement à venir.
+- La liste des Factures ne dit pas « payée » : question de contenu, hors socle.
+- « Suspendu » garde sa couleur propre, proche du gris de *Brouillon* ; les deux ne se suivent pas sur la même ligne tant que seule une facture validée se suspend (**à vérifier à T0**).
+- Les filets noirs de la liste fournisseurs restent jusqu'à la 98-2.
+
+## Suites proposées
+
+- 98-2 : `PaymentStatusBadge` passe par `StatusBadge` ; garde de toutes les pastilles du dépôt.
+- Déploiement : Avoirs, Paiements fournisseurs, puis chaque écran avec l'epic qui le touche.
+
+## Fichiers touchés
+
+Dans `frontend/src` : `app.css` ; `lib/components/ui/status-badge/` et `lib/components/ui/amount/` (neufs) ; `lib/features/invoices/invoice-status-tone.ts` et `lib/features/supplier-invoices/supplier-invoice-status-tone.ts` (neufs) ; `routes/(app)/invoices/+page.svelte`, `routes/(app)/supplier-invoices/+page.svelte` et leurs tests ; `routes/design-system/+page.svelte`. Puis `frontend/tests/e2e/invoices.spec.ts` et un spec fournisseurs ; `docs/manual/fr/chapitres/utilisateur/{facturation,factures-fournisseurs-et-paiements}.tex`.
+
+Modules de production : trois (`components/ui` avec le thème, `invoices`, `supplier-invoices`). Pas de découpage.
+
+## Questions au Project Lead
+
+Aucune propre à la story. Elle dépend de **Q1** (les écrans d'essai), de **Q2** (l'allure, jugée sur ses captures) et de **Q5** (l'ouverture de l'issue) du fichier d'epic.
+
+## Dev Agent Record
+
+*À remplir au développement : modèle, tests rouges puis verts, gates réellement lancés, captures, liste des fichiers.*
+
+## Change Log
+
+- 2026-12-08 — Fiche créée (`drafted`) au kickoff de l'Epic 98, Opus 5.5. Aucun code, aucun test lancé ; contrastes calculés par la formule WCAG, non mesurés à l'écran.
