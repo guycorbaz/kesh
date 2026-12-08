@@ -1586,7 +1586,7 @@ development_status:
   96-2-versement-prestataire-ecrit-deux-fois: drafted  # 2026-12-08 validation en attente de l'entrée de l'Epic 82 dans main (provider_accept.rs, stripe.rs et page de revue communs) ; 2026-12-08 fiche réécrite après la décision de Guy (signaux gradués, « ok pour la version de Beat ») : seul le bleu dans la revue des prestataires ; jaune, orange, rouge en Suites proposées (4 issues à ouvrir) ; prompt P3 supprimé ; boucle de validation neuve ; Q1 et Q2 ; #1850 (P2) ; ex-89-3
   96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
   96-4-comptes-bancaires-relecture-perimee: done  # 2026-12-08 gate idefix vert (20261207-151507, KF-029 seuls) ; 2026-12-07 validation P2 close (0/0/0/5), développement ; fiche réécrite sur le remède D (bascules inactives pendant l'enregistrement) après validation P1 (0/0/2/7) ; aucune question à Guy ; #1856 (P2) ; ex-89-5
-  96-11-avoir-facture-reglee: drafted  # 2026-12-08 fiche rédigée, validation P1 (Opus) à lancer ; #1878 (P3) ; ajoutée à l'Epic 96 pour la v0.26.0 ; dialogue « Créer un avoir » : avis quand la liste des règlements est non vide ; recoupe l'Epic 95 (une ligne de la même page) ; Q1 (bouton d'avertissement) et Q2
+  96-11-avoir-facture-reglee: review  # 2026-12-08 développement terminé (agent Opus 5.5), revue P1 (Opus) à lancer ; validation P1 terminée 0/0/0/6 ; #1878 (P3) ; ajoutée à l'Epic 96 pour la v0.26.0 ; dialogue « Créer un avoir » : avis quand la liste des règlements est non vide ; recoupe l'Epic 95 (une ligne de la même page) ; Q1 (bouton d'avertissement) et Q2
   96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
   epic-96-retrospective: optional
 

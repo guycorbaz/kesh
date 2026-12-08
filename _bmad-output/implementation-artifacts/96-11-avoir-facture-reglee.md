@@ -1,6 +1,6 @@
 # Story 96-11-avoir-facture-reglee : « Créer un avoir » dit, avant le geste, qu'un avoir n'est pas possible sur une facture qui porte un règlement, et ce qu'il faut faire
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-08 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Branche `story/96-11-avoir-facture-reglee`, partie de `epic/96-corrections-p2` ; fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (coupure jeudi 2026-12-10 à midi, publication le 2026-12-11), numéro provisoire. Issue : **#1878 (P3, `bug`, milestone v0.26.0)**. Modèle de forme : `96-4-comptes-bancaires-relecture-perimee.md`.*
 
@@ -97,3 +97,41 @@ Production : `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (signal, dia
 
 - 2026-12-08 — Fiche rédigée (agent de rédaction, Sonnet 5.5), statut `drafted`. Validation P1 à lancer (`96-11-validation-prompt-p1.md`, Opus).
 - 2026-12-08 — Validation P1 (Opus, `087b7fb79`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 6 LOW, validation terminée. Les six LOW corrigés en un lot : L1 texte raccourci (seul `$list` en argument, quatre langues, AC 2 et mutation (d) suivent) ; L2 bouton de fermeture « Retour » (`common-back`) à l'avis ; L3 signal = `settlements.length > 0`, mutation (e) retirée, tests qui attendent la liste ; L4 Epic 94 relevé, sans chevauchement, marqueurs du manuel à partir de R459 ; L5 `i18n-keys.test.ts` aux fichiers touchés ; L6 règle neuve courte renvoyant à R333, R381 alignée. Q1 faite (D4), Q2 non. Statut `ready-for-dev`.
+
+## Dev Agent Record
+
+*Développement du 2026-12-08 (agent de développement, Opus 5.5). Journaux : `kesh-gate-logs/s96-11/` (hors dépôt). Commits : tests rouges `6a07863af`, correctif `3fb0025a0`.*
+
+**Fait.**
+- **T1.** `invoice-settlements-page.test.ts` : sept tests rouges sur `main` (journal `rouge.log` : `7 failed | 32 passed`), dont un par fixture de l'AC 1 (en partie sans `paidAt`, payée, solde seul, rapproché), le titre de la liste (AC 2), « Retour » (L2) et le dialogue ordinaire avec confirmation `destructive` (AC 3, Q1) ; AC 4 (liste vide, liste en échec) et AC 5 (relecture après annulation) verts d'emblée par construction, ils gardent le comportement. Le test du refus du serveur change de fixture (liste vide malgré `paidAt`). Les tests attendent la liste `invoice-settlements` avant d'ouvrir le dialogue (L3) et lisent `document.body` (le dialogue est hors du conteneur).
+- **T2.** `creditNoteBlockedBySettlement = $derived(settlements.length > 0)` ; le corps, la confirmation et le libellé du bouton de fermeture du dialogue en dépendent ; `variant="destructive"` sur la confirmation (D4) ; `data-testid="invoice-credit-note-close"` sur le bouton de fermeture (la garde `e2e-selecteurs-traduits` interdit de le viser par son libellé) ; commentaires `:1353` et `:1378` mis à jour. `confirmCreateCreditNote` et le serveur : intacts.
+- **T3.** Grep de `credit-notes-confirm-body`, `CREDIT_NOTE_INVOICE_SETTLED`, `invoice-credit-note-button`, « solde du client revient à zéro » : catalogues, replis, tests, E2E, manuel, CHANGELOG (entrée historique non touchée), brochure et site (rien). Les E2E `credit-notes.spec.ts`, `invoice-comment-lines.spec.ts` et `credit-note-unknown-outcome.spec.ts` ne cliquent « Créer un avoir » que sur une facture sans règlement : confirmé, verts.
+- **T4.** Manuel `facturation.tex` : R381 réécrite (alignée sur l'avis), R459 neuve (renvoie à R333 par `\S\ref{sec:annuler-reglement}`, la section qui porte R333). Aucun PDF commité.
+- **Catalogues** : `credit-notes-blocked-settled-body` (un seul argument, `$list`) dans les quatre locales ; `credit-notes-confirm-body` fr-CH : « il passe l'écriture inverse de celle de cette facture ». Allemand : guillemets « » comme les clés voisines du catalogue ; italien : impératif de deuxième personne, comme « annulla prima » du catalogue.
+- **L5.** `i18n-keys.test.ts` : `sitesTotal` 4280 -> **4283** (+3 : `credit-notes-blocked-settled-body`, `invoices-settlements-title` en argument, `common-back`), confirmé par la garde (vitest complet vert).
+- **E2E ajouté** (`invoices-settlement-cancel.spec.ts`) : sur une facture réglée par l'API, l'avis, « Retour » qui ferme, puis, le règlement annulé, la confirmation ordinaire.
+
+**Écart à la fiche.** Aucun constat faux au code. Le signal `settlements.length > 0` rend `settlementsLoaded` inutile (L3). Dans la liste de tests, « Retour » et « Annuler » se cherchent dans le dialogue (`within`) : la page porte aussi un bouton « Retour ».
+
+**Mutations (T1), vues rouges puis restaurées par `git checkout` et `touch`, arbre propre ensuite (`git status --porcelain` vide).**
+
+| Mutation | Tests rouges |
+|---|---|
+| (a) signal toujours faux | 6 |
+| (b) signal toujours vrai | 4 |
+| (c) confirmation toujours rendue | 4 |
+| (d) titre de la liste en dur | 1 |
+| (e) retirée (L3) | - |
+| (f) `invoice.paidAt` à la place de la liste | 4 |
+| (g) bouton de fermeture toujours « Annuler » | 1 |
+| (h) confirmation sans `destructive` | 1 |
+
+**Contrôles** (sous `scripts/mem-guard.sh`) : `npm run check` 0 erreur (30 avertissements préexistants, 4 fichiers) ; `lint-i18n-ownership` PASS ; `test:unit` 393 fichiers, 7044 tests verts (dont `invoice-settlements-page.test.ts` : 39) ; `npm run build` vert ; `cargo test -p kesh-i18n` 43 verts ; E2E ciblé (backend et base à moi, port 3961, base jetable de la recette de `docs/testing.md`) : `invoices-settlement-cancel`, `credit-notes`, `credit-note-unknown-outcome`, `invoice-comment-lines` : 7 verts, 1 sauté (captures de la 75, `KESH_CAPTURE_DIR`). Non lancés, à l'orchestrateur : gate complet (dont `textes_coherents` G9, G13), E2E complet.
+
+**Captures** (`kesh-gate-logs/s96-11/`, thème clair, base E2E jetable, regardées une à une) : `1-sans-reglement.png` (dialogue ordinaire, « Annuler » + « Créer un avoir » en rouge) ; `2-en-partie.png`, `3-payee.png`, `4-solde.png` (l'avis, sans confirmation, « Retour » seul ; en arrière-plan, la liste « Règlements ») ; `5a-rapproche-avis.png` et `5b-rapproche-liste.png` (avis, puis la liste avec le motif et « Annuler le rapprochement ») ; `6-refus-serveur.png` (liste vide, dialogue ordinaire, le refus 409 du serveur dans l'encadré rouge). **Les captures 5 et 6 utilisent une réponse de liste simulée par interception** (un rapprochement réel est un autre parcours ; la liste vide malgré un règlement ne se produit pas en vrai).
+
+**Restes.** Le backend lancé est arrêté (PID). La base `kesh_96_11` et `/tmp/kesh-e2e-9611/` sont à supprimer par l'orchestrateur (la suppression m'a été refusée). `node_modules` du worktree et `target/` créés par moi ; `frontend/build` ignoré par git.
+
+## Change Log (suite)
+
+- 2026-12-08 — Développement terminé, statut `review` : T1 à T4 faits, huit mutations vues rouges (e retirée), contrôles ciblés verts, captures regardées. Prompt de la revue P1 : `96-11-review-prompt-p1.md`. Gate complet et E2E complet : à l'orchestrateur.
