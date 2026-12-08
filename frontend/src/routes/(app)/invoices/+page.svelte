@@ -195,9 +195,10 @@
 			if (seq !== loadSeq) return;
 			// Page au-delà du total (la dernière facture de la dernière page vient d'être
 			// supprimée) : la dernière page, que `$effect` relit ; la liste n'est jamais vide.
-			if (res.items.length === 0 && res.total > 0 && offset > 0) {
+			const derniere = Math.floor((res.total - 1) / limit) * limit;
+			if (res.items.length === 0 && res.total > 0 && derniere < offset) {
 				replie = true;
-				offset = Math.floor((res.total - 1) / limit) * limit;
+				offset = derniere;
 				return;
 			}
 			items = res.items;

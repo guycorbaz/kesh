@@ -10,8 +10,9 @@ pour qu'aucune liste ne les réécrive.
 
 **Une seule page** (`offset` 0 et `total` au plus `limit`) : le nombre d'éléments seul, ni plage ni
 boutons. Au-delà : la plage et la navigation, boutons éteints (attribut `disabled`) aux extrémités.
-La plage se masque aussi quand elle serait fausse (`total` 0, ou `offset` au-delà du total, après un
-échec de chargement) ; les boutons restent alors, pour revenir.
+La plage se masque aussi quand elle serait fausse (`total` 0, ou `offset` au-delà du total) ; les
+boutons restent alors, pour revenir. Les deux pages pilotes ne montrent la pagination que sous une liste
+non vide : le cas ne s'y présente pas aujourd'hui.
 
 **À ne pas employer** pour un défilement continu ni pour une liste non paginée. `data-testid` donne
 `-count`, `-prev` et `-next`. Aucune classe reçue : la forme est la même partout.
@@ -53,7 +54,7 @@ La plage se masque aussi quand elle serait fausse (`total` 0, ou `offset` au-del
 	<div class="flex items-center gap-3">
 		<span data-testid={id ? `${id}-count` : undefined}>{count}</span>
 		{#if !uneSeulePage && avecPlage}
-			<span>{i18nMsg('common-pagination-range', '{ $from }–{ $to } sur { $total }', { from, to, total })}</span>
+			<span role="status">{i18nMsg('common-pagination-range', '{ $from }–{ $to } sur { $total }', { from, to, total })}</span>
 		{/if}
 	</div>
 	{#if !uneSeulePage}
