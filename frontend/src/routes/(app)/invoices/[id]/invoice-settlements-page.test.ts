@@ -10,7 +10,7 @@
  * — mocks hoistés AVANT l'import du composant.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, cleanup, waitFor } from "@testing-library/svelte";
+import { render, fireEvent, cleanup, waitFor, within } from "@testing-library/svelte";
 import type {
   InvoiceResponse,
   InvoiceSettlementResponse,
@@ -730,7 +730,7 @@ describe("fiche facture — créer un avoir : l'avis avant le geste (Story 96-11
     const { findByTestId, getByRole, queryByTestId } = await ouvrir();
     await findByTestId("invoice-credit-note-blocked");
 
-    await fireEvent.click(getByRole("button", { name: "Retour" }));
+    await fireEvent.click(within(getByRole("dialog")).getByRole("button", { name: "Retour" }));
     await waitFor(() => expect(queryByTestId("invoice-credit-note-blocked")).toBeNull());
     expect(createCreditNoteMock).not.toHaveBeenCalled();
   });
@@ -750,7 +750,7 @@ describe("fiche facture — créer un avoir : l'avis avant le geste (Story 96-11
     expect(document.body.textContent ?? "").toContain("il passe l’écriture inverse de celle de cette facture");
     expect(confirmer.className).toContain("bg-destructive");
     // Le bouton de fermeture reste « Annuler » dans le dialogue ordinaire.
-    expect(getByRole("button", { name: "Annuler" })).toBeTruthy();
+    expect(within(getByRole("dialog")).getByRole("button", { name: "Annuler" })).toBeTruthy();
     await fireEvent.click(confirmer);
     await waitFor(() => expect(createCreditNoteMock).toHaveBeenCalledTimes(1));
   });

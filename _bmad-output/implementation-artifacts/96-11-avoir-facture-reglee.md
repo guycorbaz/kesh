@@ -43,7 +43,7 @@ En tant que comptable qui ouvre une facture déjà réglée, en tout ou en parti
 
 - **fr-CH** : « Un avoir n’est pas possible : cette facture porte un règlement ou un solde. Annulez-les d’abord dans la liste « { $list } » de cette page ; si l’un d’eux ne peut pas s’annuler, la liste en donne le motif. »
 - **de-CH** : « Eine Gutschrift ist nicht möglich: Diese Rechnung hat eine Zahlung oder eine Ausbuchung. Stornieren Sie diese zuerst in der Liste « { $list } » auf dieser Seite; lässt sich eine davon nicht stornieren, nennt die Liste den Grund. » (guillemets « » comme le catalogue ; à confirmer au catalogue au développement)
-- **it-CH** : « Una nota di credito non è possibile: questa fattura ha un pagamento o un saldo. Annullateli prima nell’elenco «{ $list }» di questa pagina; se uno di essi non può essere annullato, l’elenco ne indica il motivo. » (forme de politesse du catalogue italien à confirmer)
+- **it-CH** : « Una nota di credito non è possibile: questa fattura ha un pagamento o un saldo. Annullali prima nell’elenco «{ $list }» di questa pagina; se uno di essi non può essere annullato, l’elenco ne indica il motivo. » (impératif à la deuxième personne, comme « annulla prima » du catalogue)
 - **en-CH** : « A credit note is not possible: this invoice has a settlement or a write-off. Cancel them first in the “{ $list }” list on this page; if one of them cannot be cancelled, the list gives the reason. »
 - `$list` = `invoices-settlements-title` (seul argument).
 - `credit-notes-confirm-body`, fr-CH : « Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ? »
