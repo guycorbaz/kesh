@@ -29,11 +29,13 @@ Relu au code de la branche (v0.25.0) le 2026-12-07. **Non** : la tuile affiche �
 
 - **D1** Ne plus afficher d'écart quand le relevé a été saisi à la main sans ses soldes.
 
+- **D2 (Guy, 2026-12-08, réponse à Q1) : voie A.** Les deux soldes d'un relevé saisi à la main deviennent facultatifs, **les deux ou aucun**.
+
 ### Choix de l'orchestrateur du 2026-12-07 (soumis à Guy, non décidés par lui)
 
 - **C-1** La tuile ne montre **rien** à la place : ni « Relevé du… », ni écart, ni phrase. (Le plus simple, et l'état déjà obtenu pour un relevé sans solde stocké.)
 
-### Question à Guy
+### Question à Guy (tranchée le 2026-12-08 : A, voir D2)
 
 - **Q1. Comment Kesh doit-il savoir qu'un relevé saisi n'a pas de soldes ?** Aujourd'hui il ne peut pas : la saisie exige les deux soldes. Trois voies :
   - **A (proposée) : rendre les deux soldes facultatifs à la saisie.** Ensemble (les deux ou aucun). Sans soldes, le relevé s'enregistre avec `closing_balance` et `opening_balance` à `NULL`, et **tout le circuit existant l'ignore** (tuile, K3, relevé précédent) : aucun traitement de plus pour D1. Le contrôle d'équilibre (départ + crédits − débits = arrivée) et l'avertissement « solde de départ attendu » ne s'appliquent que si les soldes sont saisis. Les relevés déjà saisis avec 0 et 0 ne changent pas (on les supprime et on les resaisit ; une phrase au manuel). ⚠️ Côté API, `openingBalance` et `closingBalance` deviennent facultatifs à `POST /bank-imports/manual` (un ajout) et `computedClosingBalance` de l'aperçu devient `null` sans solde de départ (un type qui change : à annoncer ⚠️ en tête des notes si une clé d'API le lit).
@@ -41,7 +43,7 @@ Relu au code de la branche (v0.25.0) le 2026-12-07. **Non** : la tuile affiche �
   - **C : ne rien changer au code** : écrire au manuel qu'un solde de 0 saisi est un solde, et que l'écart qui en résulte est réel.
   Je propose **A** : c'est la lecture honnête de D1 (« sans ses soldes ») et elle ne masque aucun écart réel.
 
-## Critères d'acceptation (selon A ; à réviser si Guy retient B ou C)
+## Critères d'acceptation (voie A, D2)
 
 1. **AC1** Le formulaire *Saisie manuelle* accepte deux soldes **vides** : « Enregistrer » s'active sans eux ; **un seul** solde saisi est refusé avec un motif nommé (« saisissez les deux soldes, ou aucun »), côté formulaire et côté serveur (`400 BANK_STATEMENT_INVALID`).
 2. **AC2** Sans soldes, le serveur enregistre le relevé avec `opening_balance` et `closing_balance` à `NULL`, ses lignes, sa trace d'audit (la trace ne porte pas de solde inventé), et **ne contrôle aucun équilibre** ; avec les deux soldes, le contrôle d'avant est inchangé (`422 BANK_STATEMENT_UNBALANCED`, au centime).
@@ -74,7 +76,7 @@ Relu au code de la branche (v0.25.0) le 2026-12-07. **Non** : la tuile affiche �
 ## Notes de version (pour le CHANGELOG, v0.26.0)
 
 - **Saisie manuelle d'un relevé** : les soldes de départ et d'arrivée deviennent facultatifs (les deux, ou aucun). Un relevé saisi sans soldes n'est ni contrôlé en équilibre, ni comparé au grand livre : l'accueil n'affiche plus d'écart contre lui.
-- **API** : `openingBalance` et `closingBalance` facultatifs à `POST /bank-imports/manual` ; `computedClosingBalance` de l'aperçu est `null` sans solde de départ *(⚠️ à annoncer si Q1 = A)*.
+- **API** : `openingBalance` et `closingBalance` facultatifs à `POST /bank-imports/manual` ; `computedClosingBalance` de l'aperçu est `null` sans solde de départ *(portée à établir en validation : la valeur `null` n'apparaît que pour une requête sans solde de départ, refusée jusqu'ici)*.
 
 ## Angles morts assumés (cas rares écrits, non codés)
 
@@ -82,7 +84,7 @@ Relu au code de la branche (v0.25.0) le 2026-12-07. **Non** : la tuile affiche �
 - **Un seul solde connu** : refusé, non traité à moitié.
 - **Migration** : aucune (colonnes déjà `NULL`) ; aucun rattrapage des relevés existants (ce serait deviner).
 
-## Fichiers touchés (prévus, selon A)
+## Fichiers touchés (prévus)
 
 - `crates/kesh-core/src/bank_imports/manual.rs` ; `crates/kesh-api/src/routes/bank_statements_manual.rs` ; tests `bank_statements_manual_e2e.rs`, `bank_accounts_e2e.rs`, `closing_checks`.
 - `frontend/src/lib/features/bank-import/{manual-statement.ts,ManualStatementForm.svelte}` et leurs tests ; spec E2E de la saisie manuelle.
@@ -91,8 +93,9 @@ Relu au code de la branche (v0.25.0) le 2026-12-07. **Non** : la tuile affiche �
 
 ## Questions au Project Lead
 
-Q1 ci-dessus. Aucune n'est posée ailleurs.
+Aucune ouverte : Q1 est tranchée (D2).
 
 ## Change Log
 
 - 2026-12-07 — Fiche créée (`drafted`) : D1 de Guy reprise ; constat que la saisie exige les deux soldes (D1 ne s'applique pas telle quelle) ; trois voies, A proposée ; aucun code ; aucune écriture sur GitHub.
+- 2026-12-08 — **Q1 tranchée par Guy : voie A** (D2). Fiche alignée, validation P1 à lancer (Opus, prompt `95-1-validation-prompt-p1.md`).
