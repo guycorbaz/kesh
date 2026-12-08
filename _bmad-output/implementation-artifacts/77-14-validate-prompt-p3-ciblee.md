@@ -21,7 +21,7 @@ Pour chaque ligne ajoutée du diff, relis au code la prémisse qu'elle affirme e
 5. L4 : la note ajoutée sous « Règles visibles à écrire » cite exactement le guide (`docs/manual/guide-de-redaction.md` § 6 et point
    du « deux règles proches ») ; le guide est-il bien muet sur la place du marqueur d'une règle scindée ? Les remplacements de jargon
    (R003, R028, R030, R038) gardent-ils le sens vrai de la règle ?
-6. L6 et L7 : la phrase de `bienvenue-dans-kesh.tex` l. 35 (fin de la liste négative) permet-elle la place annoncée ; l'exception de
+6. L6 et L7 : la phrase de `bienvenue-dans-kesh.tex` l. 36 (fin de la liste négative) permet-elle la place annoncée ; l'exception de
    l'AC 3 est-elle cohérente avec ses lignes P1 et P7 ?
 7. Propagation : grep du symptôme (`numéro de la pièce`, `numéro de l'entrée`, « N° ») sur toute la fiche ; chaque occurrence restante
    est-elle correcte ? Les totaux (59 lignes, 41 marqueurs, 16, 24/25) sont-ils inchangés et exacts ?
