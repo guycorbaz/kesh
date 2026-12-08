@@ -640,8 +640,8 @@ const LECTURES_D_HORLOGE: &[&str] = &[".aujourd_hui(", "horloge", "Utc::now", "j
 /// **Anti-muet : un plancher, non une égalité.** Le nombre d'appels de rejeu vus dans
 /// `crates/*/src`, **hors blocs de test** et hors définitions, ne descend pas sous ce plancher :
 /// une route neuve d'un autre epic ne rougit pas la garde, un balayage qui ne voit plus rien si.
-/// Compté le 2026-12-07 (voir `rejeux_vus_au_compte`) : le plancher se pose un peu en dessous.
-const PLANCHER_APPELS_DE_REJEU: usize = 1;
+/// Mesuré le 2026-12-08 : 77 appels vus hors tests ; le plancher se pose un peu en dessous.
+const PLANCHER_APPELS_DE_REJEU: usize = 70;
 
 /// La variable `aujourd_hui` lue **avant** le rejeu et passée à la fermeture est le cas voulu
 /// (`kesh-api/src/routes/journal_entries.rs:577`, `reconciliation.rs`, juste avant `retry_with`).
@@ -758,7 +758,6 @@ fn rejeux_et_horloge_reels() -> (usize, Vec<String>) {
 #[test]
 fn la_date_du_jour_se_lit_avant_le_rejeu() {
     let (vus, fautes) = rejeux_et_horloge_reels();
-    eprintln!("appels de rejeu vus hors tests : {vus}");
     assert!(
         vus >= PLANCHER_APPELS_DE_REJEU,
         "anti-muet : {vus} appels de rejeu vus, plancher {PLANCHER_APPELS_DE_REJEU} — le balayage \
