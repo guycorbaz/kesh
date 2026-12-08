@@ -64,13 +64,13 @@ qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu
   | Section | (a) Ce que c'est | (b) Comment faire | (c) Règles et limites |
   |---|---|---|---|
   | **A1-1** Pour qui est ce manuel | qui lit ; le manuel utilisateur est un autre document | l'ordre de lecture : Prérequis, Installation, Configuration, Premier démarrage, Sauvegarde | R001 |
-  | **A1-2** Ce qu'il faut savoir avant de commencer | un terminal, Docker, un proxy HTTPS si Kesh sort du réseau local | rien à faire : les chapitres suivants donnent chaque commande | R008 ; renvois R007, R010 |
+  | **A1-2** Ce qu'il faut savoir avant de commencer | un terminal, Docker, un proxy HTTPS en production | rien à faire : les chapitres suivants donnent chaque commande | R008 ; renvois R007, R010 (proxy en production, `sec:servir-https`) |
   | **A1-3** Lire ce manuel | les conventions ; la note des chapitres réécrits | rien à faire | R012, R013, R015, R019 |
   | **A1-4** La version décrite par ce manuel | version, adresse des versions publiées, PDF | lire le numéro de version de l'installation, la comparer | R016, R017, R020, R021 ; renvoi R022 (F4) |
   | **A2-1** Ce qu'est Kesh | comptabilité en partie double pour PME, indépendants, associations ; application web | lire le manuel utilisateur, chapitre *Bienvenue dans Kesh* | R023, R057 ; renvoi R055 |
-  | **A2-2** Pour qui est Kesh | les trois types d'organisation ; un cabinet installe Kesh une fois par client | rien à faire | R035, R036, R038, R039, R054 ; renvoi R056 |
-  | **A2-3** Ce qui tourne sur votre machine | deux conteneurs (Kesh, MariaDB), ou Kesh seul sur un NAS Synology | rien à faire : l'installation les crée | R044, R058 ; renvoi R042 |
-  | **A2-4** La licence | EUPL 1.2 | le texte est le fichier `LICENSE` du dépôt | R049, R051, R052, R053 |
+  | **A2-2** Pour qui est Kesh | les trois types d'organisation ; un cabinet installe Kesh une fois par client | rien à faire | R035, R036, R038, R039, R054, R060 ; renvoi R056 |
+  | **A2-3** Ce qui tourne sur votre machine | deux conteneurs (Kesh, MariaDB), ou Kesh seul sur un NAS Synology | rien à faire : l'installation les crée | R044, R058, R059 ; renvoi R042 |
+  | **A2-4** La licence | EUPL 1.2 | le lien vers le texte de la licence (le lien actuel) | R049, R051, R053 |
 
   Jeu de parties vides : « Rien à faire : … » (guide, point 15), jamais une étape évidente.
 - **F2 — Étiquettes.** Poser `\label{sec:a-propos-manuel}` et `\label{sec:presentation-kesh}` sur les `\section`, pour que la note les
@@ -87,7 +87,7 @@ qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu
   revenir à la version précédente à `:869`. A1-4 n'en répète **aucun mot** : elle dit que ces règles sont au chapitre Mise à jour, par
   les renvois `sec:versions-prises-en-charge` et `sec:revenir-version-precedente` (R022, type renvoi). Contrôle : `grep -c "six derniers
   mois\|reçoit des corrections"` sur les deux chapitres = 0. La 77-21 conserve les quatre étiquettes citées (note).
-- **F5 — Sept promesses fausses retirées, sans issue** (décision de Guy du 2026-12-05) : R006 (« valider la posture » de conformité),
+- **F5 — Sept promesses fausses retirées (R052, jargon juridique, sort aussi), sans issue** (décision de Guy du 2026-12-05) : R006 (« valider la posture » de conformité),
   R018 (« modalités de mise à jour » dans la note finale, qui n'en dit rien), R024 (« conforme aux exigences du CO »), R028
   (réconciliation « automatique »), R032 et R048 (« multi-tenant » : une installation porte une société), R045 (« seule la liste échoue »
   sur une base trop ancienne : non prouvé). Plus : « Docker Hub `latest` » (R046) contredit la version fixée de l'installation.
@@ -95,9 +95,8 @@ qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu
 - **F6 — La note « chapitres réécrits »** (`a-propos-de-ce-manuel.tex:42-49`) passe en A1-3 (partie (a)), liste les chapitres dans l'ordre
   du manuel : *À propos de ce manuel*, *Présentation de Kesh*, *Prérequis système*, *Installation*, chacun par `\S\ref`. Elle ne cite
   ni version ni issue. La phrase « Les autres chapitres gardent leur rédaction ancienne » reste.
-- **F7 — Glossaire.** Une entrée `\keshterme{Installation}{Un Kesh et sa base de données, qui portent une seule société. Un cabinet qui
-  tient plusieurs dossiers installe Kesh une fois par dossier.}{}` dans `utilisateur/annexes.tex` (ordre alphabétique, après
-  *Grand livre*). **Aucun terme à éviter** : « tenant » et « instance » ne s'y mettent pas, car G18 impose « instance » (F3) et la
+- **F7 — Glossaire.** Une entrée `\keshterme{Installation}{Un Kesh et sa base de données, qui portent une seule société.}{}` dans `utilisateur/annexes.tex` (ordre alphabétique, après
+  *IDE*). **Aucun terme à éviter** : « tenant » et « instance » ne s'y mettent pas, car G18 impose « instance » (F3) et la
   correction de `configuration.tex:398` (« Configuration multi-tenant ») et d'`annexes.tex` (« Tenant », « Company ») revient aux
   77-18 et 77-25 (note). Le chapitre emploie « installation » partout, sauf la phrase de G18.
 - **F8 — Conventions (A1-3) = ce que les chapitres font.** Les chapitres réécrits écrivent les commandes en bloc de code et les
@@ -112,12 +111,12 @@ qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu
 
 ## Critères d'acceptation
 
-- **AC1 — Les trois parties.** Chaque section de F1 porte ses trois parties ; `structure` ne rend aucune erreur et compte 23
+- **AC1 — Les trois parties.** Chaque section de F1 porte ses trois parties ; `structure` ne rend aucune erreur et compte 24
   marqueurs `% R###` distincts, ceux des lignes *possédées* de l'inventaire. Aucun `\subsubsection` ni `\paragraph`.
 - **AC2 — Aucune promesse sans preuve.** Chaque règle écrite figure à `77-16-inventaire-regles.md` avec fichier et ligne ; le total des
   marqueurs égale celui des lignes *possédées* (renvois et retirées n'en portent pas).
 - **AC3 — Promesses retirées.** `grep -niE "conforme aux exigences|valider la posture|réconciliation automatique|multi-tenant|modalités de
-  mise à jour|QR Bill|:latest|Ctrl\+S" ` sur les deux chapitres ne rend rien ; `grep -c "Un dossier = une instance"` rend 1.
+  mise à jour|QR Bill|:latest|Ctrl\+S|957|727|\bCO\b|Code des obligations"` sur les deux chapitres ne rend rien ; `grep -c "Un dossier = une instance"` rend 1.
 - **AC4 — Versions prises en charge.** A1-4 renvoie à `sec:versions-prises-en-charge` et `sec:revenir-version-precedente` sans en répéter
   le contenu (F4) ; les deux étiquettes résolvent à la compilation.
 - **AC5 — Langage clair.** `mesure` : aucune phrase au-dessus de 25 mots (20 dans une étape), aucun paragraphe de plus de cinq phrases ;
@@ -131,8 +130,9 @@ qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu
   la 77-1c (liste fermée, D16) n'existe pas encore : le chapitre ne s'y inscrit pas.
 - **AC9 — Compilation.** Sur une copie de travail hors du dépôt, `make admin user` compile sans erreur ni `Overfull \hbox` nouveau,
   `\keshdebuttroisparties` en tête et `\keshfintroisparties` en queue ; PDF non commités.
-- **AC10 — Le manuel, PDF compris.** Le manuel d'administration lu aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) ne contient
-  plus aucun des termes d'AC3 ; les deux chapitres lus dans le PDF recompilé disent ce que dit le `.tex`.
+- **AC10 — Le manuel, PDF compris.** Le PDF recompilé du manuel d'administration, aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`),
+  est lu **dans les pages des deux chapitres seulement** : elles ne contiennent aucun des termes d'AC3 et disent ce que dit le `.tex`.
+  Le reste du manuel garde ses anciens termes jusqu'à sa réécriture (notes aux 77-18, 77-21, 77-23, 77-25).
 - **AC11 — Glossaire.** L'entrée *Installation* existe ; `glossaire` ne trouve aucun terme à éviter de plus dans les chapitres
   réécrits des deux manuels (`bienvenue-dans-kesh.tex` compris).
 - **AC12 — Pas d'E2E.** Documentation seule : ni E2E ni gate complet (décision du Project Lead) ; gate ciblé seulement.
@@ -169,7 +169,7 @@ Documentation seule ; toute compilation et tout test passent par la place de la 
   section par section (ce que c'est, comment faire, règles et limites).
 - Le manuel ne promet plus ce que Kesh ne fait pas : conformité légale assurée, réconciliation automatique, plusieurs sociétés par
   installation.
-- La présentation dit les limites de la licence (copyleft, absence de garantie) et qu'une installation porte une seule société.
+- La présentation dit ce que permet la licence, qu'elle n'offre aucune garantie, et qu'une installation porte une seule société.
 
 ## Notes pour les autres stories (aucune modification de leurs fichiers ici)
 
@@ -181,21 +181,20 @@ Documentation seule ; toute compilation et tout test passent par la place de la 
 - **77-18** (`configuration.tex`) : conserver « une instance par dossier client » (`:422`, exigée par G18) ; le titre « Configuration
   multi-tenant » (`:398`) et le mot « company » vont au terme *installation* (F7).
 - **77-25** (`administration/annexes.tex:45, 56`) : les entrées « Company » et « Tenant » sont à revoir avec le terme *installation*.
+- **77-20** (`sauvegarde-et-restauration.tex:177`) : la règle « le compose nomme ses conteneurs » y a son détail ; A2-2 (R054) n'en dit que l'essentiel et renvoie implicitement à ce chapitre ; conserver la phrase.
 - **Tous les chapitres du manuel d'administration** : la note « chapitres réécrits » est en A1-3, chaque story y ajoute sa ligne (F6).
+
+## Décisions du Project Lead (2026-12-09, validation P1)
+
+- **Q1 tranchée** : la phrase de G18 reste verbatim ; **Q4 tranchée** : les chapitres sans étiquette se nomment sans `\ref`.
+- **Q2 tranchée** : « Tels quels, les fichiers fournis ne servent qu'une installation par machine. Pour une seconde, il faut les adapter ;
+  ce manuel ne décrit pas comment. » (R054).
+- **Q3 tranchée** : aucune citation de loi (comme la 77-23) : « Kesh tient une comptabilité en partie double. Il ne propose pas de
+  comptabilité simplifiée. » et « Kesh ne produit pas de comptes selon IFRS ni Swiss GAAP RPC. »
 
 ## Questions pour le Project Lead
 
-*Aucune ne bloque la rédaction ; chacune a un défaut.*
-
-- **Q1 — La garde G18.** Garder « Un dossier = une instance : l'interface ne crée pas de seconde société » mot pour mot (défaut ; aucun
-  changement de test), ou la réécrire en langage clair (« Une installation porte une seule société ») et changer le fragment de G18
-  dans `textes_coherents.rs` (une ligne, total inchangé à 16, gate complet de la story) ?
-- **Q2 — Deux installations sur une machine (R054).** Écrire le refus seul (défaut : les fichiers fournis nomment leurs conteneurs et
-  publient le port 80), sans remède tant qu'aucune épreuve ne l'a confirmé ; ou jouer l'épreuve à l'étape 0 et écrire aussi le remède ?
-- **Q3 — Références du droit (R035, R039).** Garder « art. 957, al. 2 CO » et « art. 727 CO » sans les seuils chiffrés (défaut), ou ne plus
-  citer aucun article, la conformité relevant du comptable ?
-- **Q4 — Renvois vers les chapitres sans étiquette.** Les nommer sans `\ref` (défaut), ou poser une étiquette dans leurs fichiers,
-  hors de notre périmètre, comme la 77-17 l'a fait pour `sec:lan-http-only` ?
+Aucune question ouverte.
 
 ## Dev Notes
 
@@ -219,4 +218,13 @@ Aucun module de production. Fichiers : `a-propos-de-ce-manuel.tex`, `presentatio
 
 ## Change Log
 
-- 2026-12-09 : fiche rédigée (Opus 5.5) ; inventaire de 58 lignes ; validation non commencée.
+- 2026-12-09 : fiche rédigée (Opus 5.5) ; inventaire de 58 lignes ; validation non commencée (voir l'entrée suivante).
+- 2026-12-09 : validation P1 (Opus, tête `a8244fc24`) 0/0/6/4, remédiée en un lot (aucun `.tex`). MEDIUM : M1 (R054 reformulée, règle déjà à
+  `sauvegarde-et-restauration.tex:177`, note à la 77-20), M2 (R035 et R039 sans citation de loi ; 957, 727 et CO au grep d'AC3), M3 (A1-2 :
+  proxy HTTPS en production), M4 (R052 retirée, R051 reformulée, R053 gardée), M5 (R060 : TVA, alignée sur `bienvenue-dans-kesh.tex:29`),
+  M6 (AC10 borné aux deux chapitres). LOW : L1 (R059 : aucun contrôle de la version de MariaDB ; R045 réduite), L2 (R012 : « en police
+  fixe, dans un bloc ou dans le texte » ; **recompté : 26 blocs dans `installation.tex`, 31 avec `prerequis-systeme.tex`**), L3 (F7 après
+  *IDE*, définition seule), L4 (A2-4 garde le lien actuel). Q1 et Q4 retenues avec le défaut. Preuves rouvertes une à une, toutes
+  tenues aux lignes citées : R023, R025 à R031, R033, R036, R040, R041, R047. Inventaire recompté : 60 lignes (R001 à R060), 24 possédées, 6 renvois, 30 retirées. Classes : doublon 14, fausse 1, promesse non tenue 7, périmée 7, vraie 31. Propagation :
+  décomptes (AC1, `sprint-status.yaml`), F1, F5, F7, AC3, AC10, notes de version, notes aux autres stories. Une passe P2 ciblée reste à
+  lancer (`77-16-validate-prompt-p2.md`, Sonnet).
