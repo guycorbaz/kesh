@@ -1,6 +1,6 @@
 # Story 98.1 — Une pastille d'état et un montant de même forme, sur les listes de factures
 
-Status: drafted
+Status: ready-for-dev
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée du 18 décembre 2026 (numéro provisoire). Issue : neuve **N1** du fichier d'epic, non ouverte (Q5). Aucune migration, aucun changement d'API, aucun libellé neuf.
 
@@ -59,7 +59,7 @@ Lignes de `94e3c5b51`, chemins relatifs à `frontend/src`.
 5. **AC5 — Montants en colonne.** Les totaux des deux listes passent par `Amount` : chiffres de même largeur, police du texte (plus de `font-mono`), à droite, sur une ligne. Le texte affiché est **identique à l'octet** : `1’081.00` reste `1’081.00`, et un total à quatre décimales les garde.
 6. **AC6 — Valeur inconnue.** Un état que l'interface ne connaît pas s'affiche en gris, sans erreur.
 7. **AC7 — Rien d'autre ne change.** Les `data-testid` (`supplier-invoice-status-badge`, `invoice-row-total`, `supplier-invoice-row-total`, `invoice-paused-badge`) et `data-status` restent ; tri, filtres, pagination et droits aussi ; aucun autre écran ne change d'allure.
-8. **AC8 — Pas de retour en arrière.** Une garde rougit si l'une des deux pages cesse de passer par les composants ou réécrit une pastille ou un montant `font-mono` à la main.
+8. **AC8 — Pas de retour en arrière.** Une garde rougit si l'une des deux pages cesse de passer par les composants ou réécrit une pastille, ou la cellule du total en `font-mono`, à la main. Elle ne vise que ces éléments : les numéros de la page fournisseurs gardent leur `font-mono`.
 9. **AC9 — Manuel.** Le manuel utilisateur dit, pour chaque liste, les états et leurs couleurs.
 10. **AC10 — Captures.** Les captures avant et après de T6 existent et sont jointes.
 
@@ -72,11 +72,12 @@ Lignes de `94e3c5b51`, chemins relatifs à `frontend/src`.
   - `components/ui/amount/amount.test.ts` : texte rendu sans modification (apostrophe ’, quatre décimales, montant négatif, devise) ; `tabular-nums` et `whitespace-nowrap` présents, `font-mono` absent.
   - `features/invoices/invoice-status-tone.test.ts` et `features/supplier-invoices/supplier-invoice-status-tone.test.ts` : la table C-2 écrite en toutes lettres, et la valeur inconnue.
   - Pages : étendre `invoices-list-page.test.ts` et `supplier-invoices-list-page.test.ts` : une ligne par état, ton attendu ; *Validée* et *Payée* de tons différents ; totaux inchangés.
-  - Garde AC8, dans `status-badge.test.ts` : lecture du source des deux pages. Elle se prouve par une sonde qui contient l'ancien balisage.
+  - Garde AC8, dans `status-badge.test.ts` : lecture du source des deux pages. Elle se prouve par une sonde qui contient l'ancien balisage, dont l'ancienne cellule `font-mono` du total.
 - [ ] **T3 — Composants** : dix jetons `--color-badge-<ton>` et `--color-badge-<ton>-text` dans le bloc `@theme` d'`app.css` ; `components/ui/status-badge/` et `components/ui/amount/`, chacun avec son `index.ts`, documentés (JSDoc : quand l'employer, quand non). Contrôler que les noms neufs passent `jetons-non-definis.test.ts` sans toucher sa table.
 - [ ] **T4 — Les deux pages** : remplacer les deux pastilles et les deux totaux ; retirer `badgeClass`. `DunningPausedBadge` reste tel quel, à côté.
 - [ ] **T5 — `/design-system`** : une section montrant les cinq tons et un montant en colonne.
 - [ ] **T6 — Recette visuelle** : captures **avant et après**, 1440 px et 1280 px, thème clair, base de démonstration jetable, hors du dépôt (`kesh-gate-logs/s98-1/{avant,apres}/`) :
+  - une facture suspendue puis annulée (les deux pastilles côte à côte) ;
   - Factures : brouillon, validée, annulée, et une validée avec « Suspendu » ; montants de longueurs différentes, dont un au-delà de mille ;
   - Factures fournisseurs : brouillon, validée, payée, annulée (annulées affichées) ;
   - Factures fournisseurs en allemand, pour les libellés longs ;
@@ -84,10 +85,10 @@ Lignes de `94e3c5b51`, chemins relatifs à `frontend/src`.
 
   Contrôler à l'œil : pastilles alignées entre elles, chiffres alignés au centime, texte lisible au survol de la ligne. Ces captures se montrent à Guy (Q2 de l'epic).
 - [ ] **T7 — Manuel** (`docs/manual/fr/chapitres/utilisateur/`, `.tex` seulement, aucun PDF ; guide de rédaction `docs/manual/guide-de-redaction.md`). Règles à écrire :
-  - `facturation.tex`, liste des règles où figure celle du *Total TTC* (l. 37-40) : la liste montre l'état par une pastille — *Brouillon* grise, *Validée* bleue, *Annulée* rouge clair ; le mot est toujours écrit ; la liste ne dit pas si une facture est payée, l'échéancier le dit (§ `sec:echeancier`) ;
+  - `facturation.tex`, liste des règles où figure celle du *Total TTC* (sous la règle R447) : la liste montre l'état par une pastille — *Brouillon* grise, *Validée* bleue, *Annulée* rouge clair ; le mot est toujours écrit ; la liste ne dit pas si une facture est payée, l'échéancier le dit (§ `sec:echeancier`) ; les montants sont alignés à droite, en chiffres de même largeur, les milliers séparés par « ’ » ; une facture suspendue puis annulée montre les deux pastilles, *Annulée* et *Suspendu* ;
   - `factures-fournisseurs-et-paiements.tex`, § `sec:brouillon-fournisseur` (l. 188-191) : « badge » devient « pastille » et les quatre couleurs sont dites, **pour la liste seulement** : la fiche garde son allure ;
   - numéro de règle `% Rnnn` : le premier libre **relu sur toutes les branches** au moment d'écrire (`main` va jusqu'à R455, des branches ouvertes jusqu'à R458 au moins).
-- [ ] **T8 — E2E** : étendre le test axe de la liste peuplée (`tests/e2e/invoices.spec.ts`, l. 222) pour qu'un brouillon et une annulée y soient visibles ; contrôle axe de la liste fournisseurs peuplée **borné aux pastilles** (les autres défauts de l'écran vont aux 98-2 à 98-4). Garder verts `supplier-invoice-draft-cycle.spec.ts` et `invoices.spec.ts`.
+- [ ] **T8 — E2E** : étendre le test axe de la liste peuplée (`tests/e2e/invoices.spec.ts`, l. 222) pour qu'un brouillon et une annulée y soient visibles ; contrôle axe de la liste fournisseurs peuplée **borné aux pastilles** (les autres défauts de l'écran vont aux 98-2 à 98-4). Le contrôle fournisseurs va dans `supplier-invoice-draft-cycle.spec.ts`. Tests existants qui lisent ces éléments, à garder verts sans les changer : `supplier-invoices-list-page.test.ts` (l. 106-115), `invoices-list-page.test.ts` (l. 176), `supplier-invoice-draft-cycle.spec.ts` (l. 551 et 556), `invoices.spec.ts` (l. 150-163, 222-232 et 945) ; ils ne rougissent que si un `data-testid`, un `data-status` ou le texte bouge.
 - [ ] **T9 — Gates** : gate ciblé entre les passes ; gate complet et E2E complet au dernier commit de code, selon le CLAUDE.md. Recompter `sitesTotal` (aucun changement attendu).
 
 ## Notes de version
@@ -98,7 +99,8 @@ Lignes de `94e3c5b51`, chemins relatifs à `frontend/src`.
 
 - Les fiches (facture, facture fournisseur) et les autres listes gardent leurs anciennes pastilles : écrans pris par d'autres epics, ou déploiement à venir.
 - La liste des Factures ne dit pas « payée » : question de contenu, hors socle.
-- « Suspendu » garde sa couleur propre, proche du gris de *Brouillon* ; les deux ne se suivent pas sur la même ligne tant que seule une facture validée se suspend (**à vérifier à T0**).
+- « Suspendu » garde sa couleur propre, proche du gris de *Brouillon* ; une facture suspendue puis annulée par un avoir montre *Annulée* et *Suspendu* côte à côte : la suspension ne teste pas l'état de la facture (`set_dunning_pause`) et l'avoir ne la lève pas. Sans effet sur les comptes ; écrit au manuel (T7) et pris en capture (T6), non codé.
+- Les états de paiement de la fiche et de l'échéancier (*Payée*, *En retard*, *Partiellement payée*) gardent leur apparence ; leur ton se choisit dans la 98-2.
 - Les filets noirs de la liste fournisseurs restent jusqu'à la 98-2.
 
 ## Suites proposées
@@ -123,3 +125,4 @@ Aucune propre à la story. Elle dépend de **Q1** (les écrans d'essai), de **Q2
 ## Change Log
 
 - 2026-12-08 — Fiche créée (`drafted`) au kickoff de l'Epic 98, Opus 5.5. Aucun code, aucun test lancé ; contrastes calculés par la formule WCAG, non mesurés à l'écran.
+- 2026-12-08 — **Validation P1** (Sonnet 5.5, passe complète, contexte frais) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW, boucle terminée. LOW de texte corrigés en un lot par l'orchestrateur, vérifiés par `grep` : angle mort de la facture suspendue puis annulée (prémisse relue au code : `set_dunning_pause` ne teste pas l'état, l'annulation par avoir ne touche pas `dunning_paused_at`) ; garde AC8 bornée ; deux phrases du manuel ; tests existants nommés ; états de paiement renvoyés à la 98-2. Statut `ready-for-dev` ; **le développement attend l'accord du Project Lead sur les écrans pilotes (Q1 du fichier d'epic)**.

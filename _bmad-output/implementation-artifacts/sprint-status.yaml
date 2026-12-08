@@ -1608,7 +1608,7 @@ development_status:
   epic-95-retrospective: optional
   # Epic 98 — socle de l'interface (audit du 2026-12-05, chantier C1, règles D1 à D3) ; release visée du 2026-12-18 ; aucune migration ; fichier : planning-artifacts/epic-98-socle-interface.md
   epic-98: backlog  # kickoff rédigé le 2026-12-08 ; pilotes proposés : Factures, Factures fournisseurs (listes), Comptes analytiques ; Q1 à Q5 à trancher par le Project Lead
-  98-1-pastille-et-montant: drafted  # issue neuve N1 proposée ; fiche et prompt de validation P1 écrits
+  98-1-pastille-et-montant: ready-for-dev  # 2026-12-08 validation terminée (P1 Sonnet 0/0/0/5) ; développement après l'accord du Project Lead sur les écrans pilotes ; issue neuve N1 proposée ; fiche et prompt de validation P1 écrits
   98-2-couleurs-filets-et-contrastes: backlog  # #645, #996, #990 ; #1866 (doublon de #645) ; N2 et N3 proposées ; change l'allure de tous les écrans
   98-3-gabarit-de-page: backlog  # N4 proposée ; le déploiement de la pagination reste à #1525
   98-4-tableau-commun: backlog  # N5, N6 et N7 proposées
