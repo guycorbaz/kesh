@@ -1,5 +1,7 @@
 //! Story 9-2b T5 — Handler HTTP `GET /api/v1/exports/global.zip`.
 //!
+//! Réservé au Comptable et à l'Admin, session seulement (Story 96-7, #1982).
+//!
 //! Pipeline (cf. spec T5.1) :
 //! 1. Vérifie `current_user.company_id > 0` (AC #19 défensif).
 //! 2. Charge la `Company` (filename + manifest).
@@ -33,12 +35,21 @@ use crate::middleware::auth::CurrentUser;
 
 /// GET /api/v1/exports/global.zip — Export global ZIP de souveraineté.
 ///
-/// Route mountée dans `authenticated_routes` (Story 9-2b T7.1, anti-IDOR
-/// Pass 1 BH-H1). Tous rôles authentifiés (AC #11 Consultation 200).
+/// Route montée dans `comptable_routes` (Story 96-7, #1982) : Comptable et
+/// Admin seulement (Consultation : 403 `FORBIDDEN`), car l'archive porte tout
+/// le journal d'audit. **Toute clé d'API est refusée** (`403
+/// API_KEY_OPERATION_FORBIDDEN`), `read` comprise : décision de Guy du
+/// 2026-12-08. Le refus est la première instruction : ni archive construite
+/// ni ligne d'audit avant lui. L'anti-IDOR (Story 9-2b) tient au
+/// `route_layer(require_auth)` que `comptable_routes` partage.
 pub async fn export_global(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
 ) -> Result<Response, AppError> {
+    if current_user.api_key_id.is_some() {
+        return Err(AppError::ApiKeyOperationForbidden);
+    }
+
     // AC #19 — garde défensif `company_id > 0`. Le middleware injecte la
     // claim JWT, mais on documente cette invariant côté handler (L18 :
     // si une future migration du middleware retire la garantie, ce

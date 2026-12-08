@@ -1269,7 +1269,9 @@ async fn export_global_zip_rbac_consultation_403(pool: MySqlPool) {
         .unwrap();
     assert_eq!(resp.status(), 403);
     assert!(
-        resp.headers().get(reqwest::header::CONTENT_TYPE).map(|v| v.as_bytes())
+        resp.headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .map(|v| v.as_bytes())
             != Some(b"application/zip".as_slice()),
         "un refus ne porte pas d'archive"
     );
@@ -1309,7 +1311,10 @@ async fn export_global_zip_rbac_comptable_et_admin_200(pool: MySqlPool) {
             entries.iter().any(|(n, _)| n == "audit_log.csv"),
             "{nom} : audit_log.csv présent"
         );
-        assert_eq!(entries.len(), kesh_api::exports::global::TABLES_EXPORTEES.len() + 1);
+        assert_eq!(
+            entries.len(),
+            kesh_api::exports::global::TABLES_EXPORTEES.len() + 1
+        );
         assert_eq!(
             compter_audits_export(&pool_audit).await,
             (attendu + 1) as i64,
@@ -1346,7 +1351,11 @@ async fn export_global_zip_cle_api_refusee(pool: MySqlPool) {
     let audits_avant = compter_audits_export(&pool_audit).await;
     for (nom, cle, code) in [
         ("admin read", &cle_admin_read, "API_KEY_OPERATION_FORBIDDEN"),
-        ("comptable read-write", &cle_comptable_rw, "API_KEY_OPERATION_FORBIDDEN"),
+        (
+            "comptable read-write",
+            &cle_comptable_rw,
+            "API_KEY_OPERATION_FORBIDDEN",
+        ),
         ("consultation read", &cle_consultation, "FORBIDDEN"),
     ] {
         let resp = app
@@ -1470,17 +1479,29 @@ fn seuls_deux_fichiers_lisent_le_journal_en_production() {
         let texte = sans_tests_ni_commentaires(&std::fs::read_to_string(f).unwrap());
         if lit_le_journal(&texte) {
             lecteurs.push(
-                f.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/"),
+                f.strip_prefix(&src)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/"),
             );
         }
     }
     lecteurs.sort();
     // Sonde positive : les deux lecteurs connus sont bien trouvés.
-    assert!(lecteurs.contains(&"routes/audit_log.rs".to_string()), "{lecteurs:?}");
-    assert!(lecteurs.contains(&"exports/global.rs".to_string()), "{lecteurs:?}");
+    assert!(
+        lecteurs.contains(&"routes/audit_log.rs".to_string()),
+        "{lecteurs:?}"
+    );
+    assert!(
+        lecteurs.contains(&"exports/global.rs".to_string()),
+        "{lecteurs:?}"
+    );
     assert_eq!(
         lecteurs,
-        vec!["exports/global.rs".to_string(), "routes/audit_log.rs".to_string()],
+        vec![
+            "exports/global.rs".to_string(),
+            "routes/audit_log.rs".to_string()
+        ],
         "un lecteur du journal d'audit hors des deux fichiers connus"
     );
 
@@ -1488,15 +1509,20 @@ fn seuls_deux_fichiers_lisent_le_journal_en_production() {
     let lib = std::fs::read_to_string(src.join("lib.rs")).unwrap();
     let debut = lib.find("let comptable_routes").expect("comptable_routes");
     let fin = lib[debut..]
-        .find("require_comptable_role")
+        .find("crate::middleware::rbac::require_comptable_role")
         .map(|i| debut + i)
         .expect("route_layer require_comptable_role");
     assert!(
         lib[debut..fin].contains("/api/v1/exports/global.zip"),
         "l'export doit être monté dans comptable_routes"
     );
-    let debut_auth = lib.find("let authenticated_routes").expect("authenticated_routes");
-    let fin_auth = lib[debut_auth..].find("let protected").map(|i| debut_auth + i).unwrap();
+    let debut_auth = lib
+        .find("let authenticated_routes")
+        .expect("authenticated_routes");
+    let fin_auth = lib[debut_auth..]
+        .find("let protected")
+        .map(|i| debut_auth + i)
+        .unwrap();
     assert!(
         !lib[debut_auth..fin_auth].contains("/api/v1/exports/global.zip"),
         "l'export ne doit plus être dans authenticated_routes"
