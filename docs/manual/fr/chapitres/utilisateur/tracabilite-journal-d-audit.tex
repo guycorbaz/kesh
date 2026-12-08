@@ -10,13 +10,13 @@ l'horodatage et le contexte. Depuis la version~0.17.5, le lettrage d'une facture
 
 \keshAttention\ \textbf{La connexion, la déconnexion et le renouvellement de session n'y
 figurent pas, par décision}. Le changement de votre propre mot de passe y figure («~Mot de
-passe modifié~»), sans aucun secret ; l'écran de ce changement n'existe pas encore (voir «~Gestion de votre
-compte~»), et seul le passage par l'API sous session l'écrit. Le rejeu d'un jeton de session déjà renouvelé aussi («~Vol de jeton détecté,
+passe modifié~»), sans aucun secret ; Kesh n'a pas d'écran pour ce changement
+(\S\ref{sec:retrouver-mot-de-passe}), et seul le passage par l'API sous session l'écrit. Le rejeu d'un jeton de session déjà renouvelé aussi («~Vol de jeton détecté,
 sessions révoquées~», avec le nombre de sessions vivantes révoquées)~: l'auteur affiché est le
 \textbf{titulaire de la session}, non l'auteur du rejeu, que Kesh ne connaît pas~; un rejeu qui
 ne ferme aucune session vivante n'est pas inscrit. Kesh observe un rejeu, non un vol~: un
 renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi.
-Si vous n'en voyez pas la cause, réinitialisez votre mot de passe par la procédure \emph{Mot de passe oublié} --- si l'administrateur a activé la récupération par email et renseigné votre adresse --- ou demandez-le à l'administrateur. L'entrée est écrite au mieux~: si
+Si vous n'en voyez pas la cause, réinitialisez votre mot de passe par la procédure \emph{Mot de passe oublié ?}, ou demandez-le à l'administrateur (\S\ref{sec:retrouver-mot-de-passe}). L'entrée est écrite au mieux~: si
 elle échoue, vos sessions restent fermées, et seul le journal du serveur en garde la trace.
 L'export d'un rapport se distingue de sa
 consultation, grand livre compris~: «~Rapport exporté~», avec son format au détail.
@@ -33,8 +33,7 @@ entrée}, la \textbf{première} du journal neuf. Il \textbf{contribue} à la tra
 l'OLICo Art.~9 al.~1.b ch.~4 --- sans que cela vaille attestation de conformité~:
 celle-ci se juge sur l'installation entière et son exploitation, non sur une table.
 Il est \textbf{enregistré en base} à des fins de conformité et d'expertise, et se
-\textbf{consulte à l'écran} (ci-dessous). Un \textbf{centre de notifications} (rappels d'échéance,
-transactions à rapprocher) est prévu mais pas encore disponible.
+\textbf{consulte à l'écran} (ci-dessous).
 \end{keshnote}
 
 \subsection{Consulter le journal d'audit}
@@ -133,7 +132,7 @@ l'installation de production.
 
 \paragraph{La réinitialisation.} Réinitialiser une installation (bouton
 \emph{Réinitialiser pour la production} de la bannière de démonstration, qui n'agit
-que si l'exploitant l'a autorisée, voir \S\ref{sec:explorer-demonstration}) efface le
+que si la personne qui a installé Kesh l'a autorisée, voir \S\ref{sec:explorer-demonstration}) efface le
 journal d'audit avec les données de la société, puis y inscrit \textbf{son propre
 geste} --- une entrée \emph{Installation réinitialisée}, type \emph{Installation},
 la seule du journal neuf. Son détail dit l'étape et le mode d'avant, le

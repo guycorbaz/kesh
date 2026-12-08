@@ -1747,7 +1747,8 @@ fn une_installation_une_societe() {
 /// compte est créé par l'administrateur, `CreateUserRequest`), aucune connexion
 /// par e-mail (on se connecte par son identifiant, `LoginRequest`), aucun
 /// renvoi à un écran de changement de mot de passe en session (il n'en existe
-/// pas). Sur le texte normalisé, commentaires retirés.
+/// pas). Les motifs interdits se lisent à l'infinitif comme à l'impératif, la
+/// forme des étapes du manuel. Sur le texte normalisé, commentaires retirés.
 #[test]
 fn le_manuel_utilisateur_dit_comment_on_entre() {
     let texte = normaliser(&manuel::sans_commentaires(&lire(
@@ -1756,15 +1757,15 @@ fn le_manuel_utilisateur_dit_comment_on_entre() {
     let mut erreurs = Vec::new();
     for interdit in [
         r"(?i)invitation par (?:e-?mail|courriel)",
-        r"(?i)saisir votre (?:adresse )?(?:e-?mail|courriel|adresse électronique) et votre mot de passe",
-        r"(?i)passez par votre compte une fois connecté",
+        r"(?i)sais(?:ir|issez) votre (?:adresse )?(?:e-?mail|courriel|adresse électronique) et votre mot de passe",
+        r"(?i)pass(?:ez|er) par votre compte une fois connecté",
     ] {
         if let Some(m) = Regex::new(interdit).unwrap().find(&texte) {
             erreurs.push(format!("« {} »", m.as_str()));
         }
     }
     for exige in [
-        "Saisissez votre nom d'utilisateur et votre mot de passe",
+        "Saisissez votre Identifiant (nom d'utilisateur) et votre mot de passe",
         "L'administrateur crée votre compte",
     ] {
         if !texte.contains(exige) {
