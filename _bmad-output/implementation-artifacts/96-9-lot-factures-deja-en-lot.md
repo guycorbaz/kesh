@@ -1,6 +1,6 @@
 # Story 96-9-lot-factures-deja-en-lot : le formulaire « Créer un lot de virements » grise les factures déjà dans un lot créé, avec « Déjà dans le lot n° N »
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-08 (agent de rédaction, Opus 5.5 pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Worktree `kesh-96-9`, branche `story/96-9-lot-factures-deja-en-lot`, partie de `epic/96-corrections-p2` (la story se développera sur la même branche). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (provisoire). Issue : **#1879 (P3, `bug`)**. Modèle de forme : `96-4-comptes-bancaires-relecture-perimee.md`. Sœur : 96-10 (#1880, fiche d'une facture fournisseur déjà en lot), écrite en parallèle.*
 
@@ -96,9 +96,68 @@ Production : `crates/kesh-db/src/repositories/supplier_invoices.rs`, `crates/kes
 
 - **Q1 (tranchée par l'orchestrateur, défaut « non »).** Griser aussi les factures **retenues** (lot confirmé rouvert, lot annulé dont le fichier a été téléchargé ou est d'état inconnu, ligne non libérée), avec « Retenue par le lot n° N » ? **Non** : elles restent cochables, le serveur les refuse et nomme le lot. À confirmer par le Project Lead.
 
+## Dev Agent Record
+
+*Développement du 2026-12-08 au 2026-12-09 (Opus 5.5, agent de développement). Tête de départ `a87b0f770`. Journaux et captures : `kesh-gate-logs/s96-9/`.*
+
+### Écarts à la fiche, constats faux au code
+
+- **T3, `sitesTotal`** : la fiche demandait de recompter `sitesTotal` ; la garde `i18n-un-repli-par-cle.test.ts` (`CLES_RELEVEES`) porte aussi la clé neuve (528 → 529, le domaine `supplier-invoices` compte les clés `payment-batches-*`). Les deux compteurs lus par les gardes : `sitesTotal` 4280 → **4281**, `CLES_RELEVEES` 528 → **529**.
+- **T1, clic natif** : `fireEvent.click` force le `checked` d'une case inactive dans jsdom (le navigateur non). Le test emploie `boxes[0].click()`, natif, sans effet sur une case inactive.
+- **T3, fixtures** : `supplier-invoices-list-page.test.ts` (fonction `item`) construit un `SupplierInvoiceListItemResponse` typé : le champ y est ajouté (`npm run check` l'a relevé). Les fixtures de `payment-batches-page.test.ts` (objets non typés) portent aussi `openPaymentBatchId: null`.
+- **T6, captures** : (b) « toutes grisées » est prise avec la réponse de la liste réécrite par interception réseau (le décor de l'E2E garde des factures libres) ; le rendu seul est en jeu.
+- **M6** : non observable, assumé comme dit à la fiche.
+- Aucun autre écart ; refus du serveur inchangés (aucun test de refus modifié).
+
+### T1 à T3, ce qui a été écrit
+
+- `crates/kesh-db/src/repositories/supplier_invoices.rs` : `SupplierInvoiceListItem.open_payment_batch_id: Option<i64>` ; sous-requête corrélée dans la liste SELECT de `list_filtered`, bâtie sur `OPEN_BATCH_LINE_SQL` (aucun littéral `pb.status = 'generated'` de plus), `pb.company_id = si.company_id`, `ORDER BY pb.id LIMIT 1`.
+- `crates/kesh-api/src/routes/supplier_invoices.rs` : `openPaymentBatchId` (toujours sérialisé, `null` sinon).
+- `frontend/src/lib/features/supplier-invoices/supplier-invoices.types.ts` ; `frontend/src/routes/(app)/payment-batches/+page.svelte` : case `disabled`, ligne en couleur atténuée, phrase entière en lien (`data-testid="payment-batch-invoice-in-batch"`), ligne jamais retirée.
+- Clé `payment-batches-invoice-in-batch` aux quatre catalogues ; `docs/api-external.md` (ligne de `GET /supplier-invoices`, *depuis la v0.26.0*) ; manuel utilisateur FR (paragraphe après l'étape 1 de *Paiements fournisseurs*) ; aucun PDF commité.
+- Tests : `supplier_invoices_repository.rs` (3 tests `s969_*`), `supplier_invoice_response_e2e.rs` (1 test `s969_*`), `payment-batches-page.test.ts` (5 tests), `payment-batches.spec.ts` (3 tests E2E).
+
+### Tests rouges d'abord
+
+Commit `e6af7a966` : Rust, compilation rouge (champ absent) ; Vitest, sur la page de la tête de départ : **4 échecs sur 5 tests neufs** (le cas « facture sans lot, inchangé » est vert par construction, ce qu'il doit être), journal `vitest-red.log`.
+
+### Mutations (T4), toutes restaurées par `git checkout` puis `touch`, arbre contrôlé propre
+
+| Mutation | Tuée par |
+|---|---|
+| M1 sous-requête sans `OPEN_BATCH_LINE_SQL` (retire le `status = 'generated'`) | `s969_liste_ne_rend_pas_ce_que_le_predicat_ne_retient_pas` (1 rouge sur 3) |
+| M2 champ toujours `null` : (a) requête qui rend `NULL` | `s969_liste_rend_le_lot_generated`, `s969_liste_chacune_son_lot_page_2_et_recherche` ; (b) route `open_payment_batch_id: None` : `s969_la_liste_porte_la_cle_open_payment_batch_id` |
+| M3 `disabled` retiré | 4 tests du bloc 96-9 de `payment-batches-page.test.ts` (dont « case inactive… », « un clic sur la case grisée… ») |
+| M4 lien retiré | « case inactive, libellé… et lien », « AC 5… » |
+| M5 filtre qui retire la ligne | « case inactive… », « un clic… », « AC 4 — toutes dans un lot », « AC 5… » |
+| M6 `pb.company_id` retiré | non observable, assumé (fiche) |
+
+### Contrôles (chiffres lus)
+
+- `cargo fmt --all -- --check` : propre. `cargo clippy --workspace --all-targets -- -D warnings` : vert.
+- `cargo nextest run -p kesh-db -p kesh-api` sur les binaires `supplier_invoices_repository`, `payment_batch_predicates_inventory`, `supplier_invoice_response_e2e`, `payment_batches_repository` : **128 passés, 0 échec** (`nextest-vert-cible.log`).
+- `npm run check` : 0 erreur (30 avertissements, de fichiers non touchés) ; `lint-i18n-ownership` : PASS ; `test:unit` complet : **393 fichiers, 7040 tests passés** ; `npm run build` : réussi.
+- E2E, `payment-batches.spec.ts` seul (backend et base `kesh_96_9` propres à la story, port 3969, montage de `docs/testing.md`) : **8 passés** (5 d'avant, dont « réponse perdue » **sans modification**, et 3 neufs). Ni gate complet ni E2E complet : à l'orchestrateur.
+- **EXPLAIN** de la liste (base migrée et semée, tables quasi vides) : `si` par `idx_supplier_invoices_company_date` ; sous-requête dépendante : `pb` par `idx_payment_batches_company_status` (`Using index`), puis `pbi` par `uq_payment_batch_items_batch_invoice` (`eq_ref`). Sur des tables vides l'optimiseur part des lots `generated` (peu nombreux) plutôt que de `idx_payment_batch_items_invoice` : le coût d'une page de 200 est de 200 sondes `eq_ref` par lot `generated`, borné par le nombre de lots créés non confirmés. Non mesuré sur des volumes réels.
+
+### Recette visuelle (T6), thème clair, base E2E, `kesh-gate-logs/s96-9/captures/`
+
+- `96-9-a-formulaire-factures-grisees.png` : trois factures grisées (cases inactives, texte atténué) avec « Déjà dans le lot n° 8 / 5 / 2 » en lien souligné bleu, alignés à droite avant le montant ; quatre factures libres, cases actives, inchangées.
+- `96-9-b-toutes-grisees.png` : huit lignes toutes grisées avec leur lien ; aucun texte « Aucune facture fournisseur validée à payer ».
+- `96-9-c-refus-inchange.png` : liste ouverte avant la création du lot par un autre onglet, facture cochée, envoi : « Factures non incluses : FF-2020-011 — Déjà dans un lot créé » ; la liste relue montre ensuite 011 grisée (lot n° 9).
+
+### File List
+
+Production : `crates/kesh-db/src/repositories/supplier_invoices.rs`, `crates/kesh-api/src/routes/supplier_invoices.rs`, `frontend/src/lib/features/supplier-invoices/supplier-invoices.types.ts`, `frontend/src/routes/(app)/payment-batches/+page.svelte`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`, `docs/api-external.md`, `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex`. Tests : `crates/kesh-db/tests/supplier_invoices_repository.rs`, `crates/kesh-api/tests/supplier_invoice_response_e2e.rs`, `frontend/src/routes/(app)/payment-batches/payment-batches-page.test.ts`, `frontend/src/routes/(app)/supplier-invoices/supplier-invoices-list-page.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/shared/i18n-un-repli-par-cle.test.ts`, `frontend/tests/e2e/payment-batches.spec.ts`. Prompt de revue : `96-9-review-prompt-p1.md`.
+
+### Restes à nettoyer
+
+Base `kesh_96_9` (mariadb de dev), dossier `/tmp/kesh-e2e-96-9`, `kesh-gate-logs/s96-9/`. Aucun backend ni processus restant.
+
 ## Change Log
 
 - 2026-12-08 — Fiche rédigée (Opus 5.5, agent de rédaction), statut `drafted` : champ de liste `openPaymentBatchId`, case grisée, serveur inchangé ; question Q1. Validation P1 à lancer.
 - 2026-12-08 — **Validation P1 (Opus, tête 2d66bad7d : 0/0/2/4) et remédiation** (agent de rédaction) : M1 « Déjà dans un lot créé » reste possible dans la même fenêtre (D5, AC 6, T1, T5, angles morts ; E2E `payment-batches.spec.ts:285-302` nommé) ; M2 noms alignés avec la 96-10 (`openPaymentBatchId` sur la liste, `openPaymentBatch { id, requestedExecutionDate }` sur la fiche) ; L1 tableau D3 complété (ligne libérée d'un lot `generated`, annulé non téléchargé non libéré, `payments_rejected`, `debit_on_statement`) ; L2 mock `i18nMsg`, fixtures, `sitesTotal` ; L3 toute la phrase est le lien, perte de sélection : angle mort ; L4 allemand « im Zahlungsstapel », cinq modules ; Q1 tranchée « non » ; EXPLAIN au développement. Prémisses relues au code (`payment_batches.rs`, manuel, E2E) : exactes. Passe P2 ciblée à lancer (`96-9-validation-prompt-p2-ciblee.md`).
 - 2026-12-08 — **Validation P2 ciblée** (Haiku, commit `9b89bc3db`) : 0 CRITICAL / 0 HIGH / 1 MEDIUM / 0 LOW. M1, vérifié au code (`payment_batches.rs:110-116` et `cancel_batch`) : un lot annulé sans téléchargement ne retient pas ses factures ; D3, l'angle mort et Q1 disaient le contraire. Corrigé par l'orchestrateur ; passe ciblée P3 à suivre.
 - 2026-12-08 — **Validation P3 ciblée** (Sonnet, tête `0a415f8c7` : 0/0/0/1), validation terminée. LOW corrigé : T5 dit « retenues par un lot confirmé, téléchargé ou d'état inconnu ». Statut `ready-for-dev`.
+- 2026-12-09 — **Développement** (Opus 5.5, agent de développement) : tests rouges, correctif, mutations M1 à M5 tuées (M6 assumée), manuel, API, quatre langues, EXPLAIN, captures ; statut `review`. Compteurs `sitesTotal` 4281 et `CLES_RELEVEES` 529. Gate complet et E2E complet à lancer par l'orchestrateur ; revue P1 (Opus) : `96-9-review-prompt-p1.md`.
