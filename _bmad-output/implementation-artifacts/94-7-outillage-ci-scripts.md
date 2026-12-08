@@ -124,6 +124,14 @@ Aucune : outillage de développement et de CI, sans effet pour l'utilisateur ni 
 
 ## Questions au Project Lead
 
+**Réglé par l'orchestrateur le 2026-12-08**, en application des règles du dépôt (les questions d'origine suivent, pour mémoire) :
+
+- **Q1** : `release.yml` n'est pas touché dans cette story.
+- **Q1, Q2 et Q3, issues traitées en partie** (#1055, #1556, #1457) : une issue ne se résout pas par morceaux sur plusieurs releases. À la clôture, ce qui reste part dans une issue neuve par reste, après recherche d'un doublon, et l'issue d'origine se ferme avec la part livrée. La story n'attend ni la mesure du tmpfs ni la recréation du conteneur, qui reviennent au Project Lead.
+- **Q4** : #1112 se ferme comme doublon de #1499 si la lecture des deux issues le confirme (règle du 2026-11-26), preuve au commentaire.
+- **Q5** : l'installation de `shellcheck` sur la station est demandée au Project Lead. Sans elle, la tâche attend ou se joue en CI.
+
+
 - **Q1 — `release.yml` et #1055.** Le même passage à `ubuntu-26.04` toucherait `release.yml` (`runs-on` et `mysqladmin ping` qui exigera aussi `--skip-ssl`), **qu'aucune PR ne rejoue** : il ne tourne qu'au tag. Recommandation : **ne pas le toucher** dans cette story (le changement de `ci.yml` prouve les deux causes ; `release.yml` suit par une PR de la release suivante, relue en lisant le premier tag) ; #1055 reste alors ouverte avec un commentaire de l'orchestrateur. Variante : le changer ici, sans preuve avant la release.
 - **Q2 — #1556.** Le point 1 (une mutation à ajouter) vit dans un classeur hors dépôt : l'issue ne peut se fermer entière au dépôt. Recommandation : traiter le point 2 (S18), écrire le point 1 comme angle mort, et fermer l'issue avec ce constat. À toi de dire si l'issue se ferme ou reste pour le classeur.
 - **Q3 — #1457.** Recréer le conteneur de dev, mesurer une journée de gates et décider du tmpfs de 8 Go te reviennent (décision du 2026-10-09). Recommandation : la story livre le fichier et les docs, et **se clôt sans attendre la mesure** ; l'issue reste ouverte jusqu'à elle.
@@ -135,6 +143,7 @@ Aucune : outillage de développement et de CI, sans effet pour l'utilisateur ni 
 | Date | Entrée |
 |---|---|
 | 2026-12-08 | Fiche rédigée (Sonnet 5.5) : quinze issues relues au code. **#960 : le point 1 est déjà corrigé** (preuve : `recette-montee.sh:13, :25, :796-:806, :921-:922`) ; les points 2 et 3 s'écrivent, le point 4 se teste. **#1112 sort du lot** (jumeau de #1499, remède retiré de la 49-5 pour recyclage) ; **#1506 sort du lot** (une règle à définir, un scénario par table). #1556 : un point sur deux se corrige au dépôt. #1055 : `ci.yml` seulement (Q1). #1457 : fichier et docs, exécution à Guy (Q3). Treize issues retenues ; aucun module de production touché. Cinq questions à Guy. Statut `drafted` ; validation à lancer (prompt P1 versionné à côté). |
+| 2026-12-08 | Questions Q1 à Q4 réglées par l'orchestrateur selon les règles du dépôt ; Q5 (`shellcheck`) soumise au Project Lead. Validation P1 lancée (Opus). |
 
 ## Dev Agent Record
 

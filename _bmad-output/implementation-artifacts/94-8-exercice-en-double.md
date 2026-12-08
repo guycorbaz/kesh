@@ -115,6 +115,9 @@ La story touche sept modules de production, au-dessus de la borne de cinq, **et 
 
 ## Questions au Project Lead
 
+**État au 2026-12-08** : Q1 et Q3 sont soumises au Project Lead ; la validation attend ses réponses. **Q2 est réglée** : « Quantité », déjà affiché et écrit au manuel, donc sans changement visible.
+
+
 - **Q1 — la règle de rédaction (D1, D2).** Recommandation : citer le nom **seul** entre guillemets quand le mot le précédait directement, laisser le mot quand un qualificatif s'interpose, comme les écrans de Rapports depuis la 74-6. Variante : écrire « l'exercice **nommé** « X » » partout (le mot reste, la phrase est toujours juste, mais plus lourde sur 23 messages). Et pour la liste de plusieurs exercices : « (sur les exercices : … ) ». Le texte exact de chaque message est au tableau avant/après de l'étape 0 ; veux-tu le relire avant le développement ?
 - **Q2 — « Quantité » ou « Qté » (D3).** La 94-1 (D11) avait retenu « Qté », par réutilisation des clés d'avoir. Le catalogue porte déjà des clés de facture, inutilisées, qui disent « Quantité » (aussi celle du manuel). Recommandation : « Quantité », donc aucun changement visible hors « Total HT ».
 - **Q3 — dérogation au splitting.** Sept modules de production, tous des textes ; l'epic ne peut plus recevoir de story. Recommandation : accorder la dérogation (précédent 94-1).
@@ -124,6 +127,7 @@ La story touche sept modules de production, au-dessus de la borne de cinq, **et 
 | Date | Entrée |
 |---|---|
 | 2026-12-08 | Fiche rédigée (Sonnet 5.5) : #1864 et #1928 relues au code, **aucune déjà corrigée**, aucune ne sort du lot comme défaut de comportement. **Recomptage** : le relevé de la 94-1 (trente clés, neuf replis Rust, trois assertions Rust, le manuel) omettait les replis du frontend, les tests Vitest et Playwright et la clé « plusieurs exercices » ; la fiche compte 23 clés collées, 8 replis Rust, 17 replis frontend, 5 assertions Rust, une dizaine de tests Vitest, 4 specs Playwright, une citation du manuel. **D3 corrige D11 de la 94-1** (clés `invoice-line-*` existantes, « Quantité » conservée, aucune traduction à écrire). Condition de la 94-1 levée (Epic 90 dans `main`). Dérogation de splitting proposée (Q3). Statut `drafted` ; validation à lancer (prompt P1 versionné à côté). |
+| 2026-12-08 | Q2 réglée par l'orchestrateur (« Quantité », texte actuel gardé) ; Q1 et Q3 soumises au Project Lead. |
 
 ## Dev Agent Record
 
