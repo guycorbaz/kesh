@@ -1,6 +1,6 @@
 # Story 77-16 : Manuel d'administration, « À propos de ce manuel » et « Présentation de Kesh » (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-09 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-16`, branche
 `story/77-16-admin-a-propos-presentation` partie de `epic/77-documentation-langage-clair` à `8d4f2b5d6` (qui porte `main` v0.25.1 et la
@@ -216,6 +216,48 @@ Aucun module de production. Fichiers : `a-propos-de-ce-manuel.tex`, `presentatio
 - `crates/kesh-api/tests/textes_coherents.rs` (G18, G19, G26, G29), `crates/kesh-api/tests/common/manuel.rs` (`normaliser`).
 - Issues : #1507 (epic). Aucune issue de documentation ouverte ne vise ces deux chapitres (recherche à refaire à l'étape 0).
 
+## Dev Agent Record
+
+### Agent Model Used
+
+Sonnet 5.5 (développement, 2026-12-09), sur la fiche validée (P1 Opus 0/0/6/4, P2 Sonnet 0/0/0/2).
+
+### Completion Notes List
+
+- Les deux chapitres sont réécrits selon F1 : huit sections de trois parties, 24 marqueurs `% R###` distincts (10 en A1, 14 en A2),
+  `structure` : 0 erreur. Étiquettes `sec:a-propos-manuel` et `sec:presentation-kesh` posées ; la note « chapitres réécrits » (en A1-3)
+  liste les quatre chapitres. Entrée de glossaire *Installation* après *IDE*, sans terme à éviter.
+- **Mesures** (`python3 -I scripts/langage-clair.py mesure|glossaire|structure <fichier> --lignes 1-9999`) :
+
+  | Fichier | Phrases avant → après | Au-dessus du seuil avant → après | Plus longue avant → après | Termes à éviter | Erreurs de structure avant → après |
+  |---|---|---|---|---|---|
+  | `a-propos-de-ce-manuel.tex` | 25 → 39 | 1 → 0 | 28 → 25 mots | 0 → 0 | 3 → 0 |
+  | `presentation-de-kesh.tex` | 29 → 27 | 6 → 0 | 38 → 22 mots | 1 → 0 | 4 → 0 |
+
+  Paragraphes de plus de cinq phrases : 0 avant et après. Le glossaire compte 52 entrées. `glossaire` sur `facturation.tex` rend 1 terme à
+  éviter : défaut antérieur à la story, hors périmètre.
+- **Greps** (fichiers des deux chapitres) : AC3 (y compris 957, 727, `\bCO\b`, « Code des obligations ») : aucune ligne ; « Un dossier = une
+  instance » : 1 occurrence ; AC4 (« six derniers mois », « reçoit des corrections ») : 0 ; AC6 (numéros de version, d'issue) : 0 ;
+  motif `MULTI_SOCIETE` : seule la phrase de G18 ; aucun marqueur en double.
+- **Compilation hors du dépôt** : copie de `docs/manual/` sous `kesh-gate-logs/s77-16/manual/`, `make admin` puis `make user` : trois
+  passes, stable, aucune référence indéfinie, aucun `Overfull` dans les pages des deux chapitres (les `Overfull` du journal viennent du
+  sommaire et de chapitres voisins, antérieurs). Pages rendues relues en image (`pdftoppm`) : titres, trois intertitres, listes, note,
+  liens corrects ; texte aplati des pages des deux chapitres : aucun terme d'AC3, « Un dossier = une instance » une fois, aucun `??`.
+  PDF non commités.
+- **Gate ciblé** `cargo nextest run -p kesh-api -E 'binary(textes_coherents) | binary(configuration_transmise)'` par la file de la
+  station : GATE_RESULTAT.
+- **Écarts à la fiche** : (1) A2-2 (b) renvoie au parcours de production de l'*Onboarding* (le texte de la fiche disait « choisir le
+  type » sans lieu) ; (2) A1-1 place R001 en partie (c), la partie (a) ne disant que l'objet du manuel ; (3) R020 reste prouvée pour
+  les deux dernières versions (`gh release view`, lecture seule), l'étape 0 n'ayant pas rouvert les versions antérieures.
+- Aucun autre fichier modifié que ceux de la fiche (`git diff --stat`).
+
+### File List
+
+- `docs/manual/fr/chapitres/administration/a-propos-de-ce-manuel.tex`
+- `docs/manual/fr/chapitres/administration/presentation-de-kesh.tex`
+- `docs/manual/fr/chapitres/utilisateur/annexes.tex` (une entrée de glossaire)
+- `_bmad-output/implementation-artifacts/77-16-*.md`, `sprint-status.yaml`
+
 ## Change Log
 
 - 2026-12-09 : fiche rédigée (Opus 5.5) ; inventaire de 58 lignes ; validation non commencée (voir l'entrée suivante).
@@ -229,3 +271,4 @@ Aucun module de production. Fichiers : `a-propos-de-ce-manuel.tex`, `presentatio
   décomptes (AC1, `sprint-status.yaml`), F1, F5, F7, AC3, AC10, notes de version, notes aux autres stories. Une passe P2 ciblée reste à
   lancer (`77-16-validate-prompt-p2.md`, Sonnet).
 - 2026-12-09 : validation P2 ciblée (Sonnet, `bed2a77d1`) 0/0/0/2, validation terminée. LOW corrigés : R008 (« 26 blocs `\begin{lstlisting}` » au lieu de « 52 `lstlisting` », recompté) et F5 (R052 sortie de l'intitulé, citée à part). Tendance : P1 0/0/6/4, P2 0/0/0/2 ; modèles Opus puis Sonnet ; aucun reclassement. Statut `ready-for-dev`.
+- 2026-12-09 : développement terminé (Sonnet 5.5), statut `review` ; revue de code à lancer (`77-16-review-prompt-p1.md`, Opus).
