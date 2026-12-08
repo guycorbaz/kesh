@@ -1,6 +1,6 @@
 # Story 77-13 : chapitres « Comptabilité analytique » et « Exports de souveraineté » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-08 par l'agent de la 77-13, selon `bmad-create-story`, sur la branche `story/77-13-analytique-exports`
 (tête `6ae7538cc`, `epic/77-documentation-langage-clair` après la reprise de `main` ; `main` v0.25.1). **Aucune migration, aucun
@@ -578,3 +578,7 @@ Le manuel décrit le code tel qu'il est. **Q1** se change à R045. **Q2** se cha
 - 2026-12-08 : **revue P1** (Sonnet, passe complète, `b39f9452c`) 0/0/0/3, **revue terminée**. Trois LOW de texte corrigés par l'orchestrateur : R015
   ne répète plus R020 ; R016 de l'export dit l'effet (accents lisibles au tableur) sans BOM ni CRLF, détails d'informaticien que la règle de la fiche
   garde ; la réponse de la commande de vérification est dite (`OK`, ou un échec). Compilation refaite sur une copie.
+- 2026-12-08 : **story terminée**. Gate station sur `f38dab18e` (commande de la CI et frontend) : 7479 tests Rust passés, 0 échec, 24 ignorés ;
+  7022 tests Vitest. E2E complet non lancé : aucun code de production ne change. Décisions de Guy du même jour sur les deux questions : le coût
+  investi ne comptera que les charges et les immobilisations (#1981, story 96-8), l'export sera réservé au Comptable et à l'Administrateur (#1982,
+  story 96-7). Ces stories changent R045 et R001 avec le code ; ici, le manuel décrit le code de `main`.
