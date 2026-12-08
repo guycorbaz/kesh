@@ -501,7 +501,7 @@ const ALLOWLIST_INSTANTS: Entree[] = [
 	{
 		fichier: 'lib/shared/utils/swiss-date.ts',
 		fragment: "const d = new Date(`${m[1]}T${m[2]}${m[3] ?? 'Z'}`);",
-		motif: 'module de référence : `instantDuServeur`, la seule lecture « naïf = UTC », décalage honoré',
+		motif: 'module de référence : `instantDuServeur`, la lecture « naïf = UTC » partagée, décalage honoré',
 	},
 	{
 		fichier: 'lib/shared/utils/swiss-date.ts',

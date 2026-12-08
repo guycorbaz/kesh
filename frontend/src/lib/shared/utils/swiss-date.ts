@@ -35,8 +35,9 @@ const ZURICH_PARTS = new Intl.DateTimeFormat('fr-CH', {
 /**
  * L'instant d'un horodatage du serveur — `null` si `iso` n'en est pas un. Sans `Z` ni
  * décalage, l'horodatage est lu comme **UTC** : c'est ce que rend le serveur
- * (`naive_utc()`, session MariaDB en `+00:00` ; v0172-correctifs, C-v0172b-10). La seule
- * lecture « naïf = UTC » du frontend : `zurichParts` et `formatInstant` l'appellent.
+ * (`naive_utc()`, session MariaDB en `+00:00` ; v0172-correctifs, C-v0172b-10). La
+ * lecture « naïf = UTC » partagée (exception : voir l'en-tête) : `zurichParts` et
+ * `formatInstant` l'appellent.
  */
 export function instantDuServeur(iso: string): Date | null {
 	const m = TIMESTAMP_RE.exec(iso);
