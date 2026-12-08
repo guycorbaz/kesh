@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Amount } from '$lib/components/ui/amount';
+	import { StatusBadge, type StatusTone } from '$lib/components/ui/status-badge';
 	import * as Select from '$lib/components/ui/select';
 	import * as Table from '$lib/components/ui/table';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -16,6 +18,15 @@
 		{ id: 2, account: '1100', label: 'Banque UBS', debit: '0.00', credit: "1'250.00" },
 		{ id: 3, account: '3200', label: "Ventes de marchandises", debit: '0.00', credit: "5'430.50" },
 		{ id: 4, account: '4200', label: "Achats de marchandises", debit: "5'430.50", credit: '0.00' },
+	];
+
+	/** Story 98-1 : les cinq tons de la pastille, et des montants de longueurs différentes. */
+	const sampleStatuses: { tone: StatusTone; label: string; usage: string; amount: string }[] = [
+		{ tone: 'neutral', label: 'Brouillon', usage: 'Pas encore fait', amount: '54.20' },
+		{ tone: 'info', label: 'Validée', usage: 'En vigueur', amount: '1’081.00' },
+		{ tone: 'success', label: 'Payée', usage: 'Terminé', amount: '14’860.00' },
+		{ tone: 'warning', label: 'À contrôler', usage: 'Demande une attention', amount: '106’230.75' },
+		{ tone: 'danger', label: 'Annulée', usage: 'Annulé ou en défaut', amount: '-640.00' },
 	];
 
 	let dialogOpen = $state(false);
@@ -59,6 +70,31 @@
 			<p class="text-sm font-medium tabular-nums">Montants : 1'234.56 CHF — tabular-nums</p>
 			<p class="text-xs text-text-muted">Petit texte — Tooltips, métadonnées (12px/400)</p>
 		</div>
+	</section>
+
+	<!-- Pastille d'état et montant (Story 98-1) -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-status-badge">
+		<h2 class="text-xl font-semibold mb-2">Pastille d'état et montant</h2>
+		<Table.Root>
+			<Table.Header>
+				<Table.Row style="height: var(--kesh-table-row-height);">
+					<Table.Head>Ton</Table.Head>
+					<Table.Head>Pastille</Table.Head>
+					<Table.Head>Sens</Table.Head>
+					<Table.Head class="text-right">Montant</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each sampleStatuses as row (row.tone)}
+					<Table.Row style="height: var(--kesh-table-row-height);">
+						<Table.Cell><code>{row.tone}</code></Table.Cell>
+						<Table.Cell><StatusBadge tone={row.tone} label={row.label} /></Table.Cell>
+						<Table.Cell>{row.usage}</Table.Cell>
+						<Table.Cell class="text-right"><Amount value={row.amount} /></Table.Cell>
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
 	</section>
 
 	<!-- Boutons -->

@@ -34,6 +34,20 @@
   --color-popover: #ffffff;
   --color-popover-foreground: #1e293b;
 
+  /* Pastille d'état (Story 98-1, #1970) — `StatusBadge` : un fond pâle et un texte foncé par
+     ton. Contraste WCAG du texte sur son fond, tenu à 4,5:1 au moins par
+     `status-badge.test.ts` : neutral 6,92, info 7,15, success 6,49, warning 6,37, danger 6,80. */
+  --color-badge-neutral: #f1f5f9;
+  --color-badge-neutral-text: #475569;
+  --color-badge-info: #dbeafe;
+  --color-badge-info-text: #1e40af;
+  --color-badge-success: #dcfce7;
+  --color-badge-success-text: #166534;
+  --color-badge-warning: #fef3c7;
+  --color-badge-warning-text: #92400e;
+  --color-badge-danger: #fee2e2;
+  --color-badge-danger-text: #991b1b;
+
   /* Graphiques de l'accueil (Story 34-10, #970, C-e342-15) — couleurs unies, en
      hexadécimal et non en alias : `homepage-charts.ts` en garde les valeurs, qu'un test
      tient égales nom par nom. Revenus = --color-success, dépenses = --color-destructive.
