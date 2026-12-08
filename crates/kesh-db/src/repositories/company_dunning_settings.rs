@@ -78,6 +78,10 @@ pub async fn update(
     changes: CompanyDunningSettingsUpdate,
 ) -> Result<CompanyDunningSettings, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
+    // Story 90-3 (#1876) : le verrou sentinelle de la société d'abord (même ordre que le
+    // seed et les écritures de niveaux : sentinelle, puis réglages), pour que l'effacement
+    // du compte et l'ajout de frais à un niveau se sérialisent.
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
 
     sqlx::query("INSERT IGNORE INTO company_dunning_settings (company_id) VALUES (?)")
         .bind(company_id)
@@ -101,6 +105,18 @@ pub async fn update(
     if is_no_op_change(&before, &changes) {
         tx.rollback().await.map_err(map_db_error)?;
         return Ok(before);
+    }
+
+    // Story 90-3 (#1876) : effacer RÉELLEMENT un compte désigné (même devenu
+    // inutilisable) est refusé tant qu'un niveau porte des frais. Un `null` sur une
+    // installation déjà sans compte n'efface rien et passe ; la grâce seule (`None`)
+    // aussi. Placé après la version (409) et le no-op.
+    if changes.fee_income_account_id == Some(None)
+        && before.fee_income_account_id.is_some()
+        && any_level_has_fee(&mut tx, company_id).await?
+    {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::DunningFeeAccountRequired);
     }
 
     // Story 67-1a (D2) : `None` = inchangé. Un compte désigné est contrôlé sous
@@ -231,9 +247,51 @@ pub async fn fee_income_account_for_write(
         .ok_or(DbError::DunningFeeAccountNotConfigured)
 }
 
+/// Story 90-3 (#1876) — **des frais de rappel ne s'enregistrent pas sans compte de
+/// produit des frais utilisable**. À appeler dans la transaction qui écrit un niveau,
+/// sous le verrou sentinelle de la société, **avant** l'écriture.
+///
+/// `fee` ≤ 0.00 → `Ok` sans rien lire. Sinon, le compte est relu comme au règlement
+/// ([`fee_income_account_for_write`] : désigné, de la société, actif, imputable, de
+/// produit, en CHF) ; son absence devient [`DbError::DunningFeeAccountRequired`]. Aucune
+/// autre erreur n'est convertie.
+///
+/// Le contrôle vit dans les handlers de niveaux, non dans `dunning_levels::create_for_company`
+/// ni `update_for_company`, que les fixtures de test appellent directement.
+pub async fn require_fee_account_for_fee(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    fee: rust_decimal::Decimal,
+) -> Result<(), DbError> {
+    if fee <= rust_decimal::Decimal::ZERO {
+        return Ok(());
+    }
+    match fee_income_account_for_write(conn, company_id).await {
+        Ok(_) => Ok(()),
+        Err(DbError::DunningFeeAccountNotConfigured) => Err(DbError::DunningFeeAccountRequired),
+        Err(e) => Err(e),
+    }
+}
+
+/// Un niveau de rappel de la société porte-t-il des frais (> 0.00) ? (Story 90-3.)
+async fn any_level_has_fee(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM dunning_levels WHERE company_id = ? AND fee_amount > 0)",
+    )
+    .bind(company_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Niveaux par défaut seedés au premier accès : (délai depuis étape précédente, frais CHF).
-/// 1er rappel +10j/0, 2e +10j/20, mise en demeure +10j/40 (D7).
-const DEFAULT_LEVELS: [(i32, &str); 3] = [(10, "0.00"), (10, "20.00"), (10, "40.00")];
+/// 1er rappel +10j, 2e +10j, mise en demeure +10j (D7), **tous sans frais** (Story 90-3,
+/// #1876, décision Q1 = A du Project Lead) : des frais exigent un compte de produit des
+/// frais utilisable, que l'administrateur désigne avant de les fixer.
+const DEFAULT_LEVELS: [(i32, &str); 3] = [(10, "0.00"), (10, "0.00"), (10, "0.00")];
 
 /// Seed idempotent des 3 niveaux par défaut + grâce, SOUS sentinel lock (D7).
 ///

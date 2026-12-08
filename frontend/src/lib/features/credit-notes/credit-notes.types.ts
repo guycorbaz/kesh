@@ -42,7 +42,10 @@ export interface CreditNoteResponse {
 	creditNoteNumber: string | null;
 	status: CreditNoteStatus;
 	date: string;
+	/** HT (Σ des lignes). */
 	totalAmount: string;
+	/** Total TVA comprise, arrondi recopié de la facture compris (Story 90-1, #1874). */
+	totalTtc: string;
 	journalEntryId: number | null;
 	version: number;
 	createdAt: string;
@@ -56,7 +59,10 @@ export interface CreditNoteListItemResponse {
 	creditNoteNumber: string | null;
 	status: CreditNoteStatus;
 	date: string;
+	/** HT (Σ des lignes). */
 	totalAmount: string;
+	/** Total TVA comprise, arrondi recopié compris — la colonne de la liste (Story 90-1). */
+	totalTtc: string;
 }
 
 export interface CreateCreditNoteRequest {
