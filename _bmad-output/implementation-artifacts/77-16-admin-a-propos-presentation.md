@@ -1,0 +1,222 @@
+# Story 77-16 : Manuel d'administration, « À propos de ce manuel » et « Présentation de Kesh » (#1507)
+
+Status: drafted
+
+*Fiche rédigée le 2026-12-09 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-16`, branche
+`story/77-16-admin-a-propos-presentation` partie de `epic/77-documentation-langage-clair` à `8d4f2b5d6` (qui porte `main` v0.25.1 et la
+77-17 livrée). Epic 77, grand epic par dérogation, livré chapitre par chapitre
+(`_bmad-output/planning-artifacts/epic-77-documentation-langage-clair.md`). Modèle : la fiche de la 77-17
+(`77-17-admin-prerequis-installation.md`) et ses chapitres réécrits. **Aucune migration, aucun code de production, aucun changement
+d'API.** Aucune compilation ni aucun gate lancé pour écrire la fiche ; les mesures sont celles de `scripts/langage-clair.py` (lecture
+seule) ; les preuves sont des lectures de code citées avec leur ligne, dans `77-16-inventaire-regles.md`.*
+
+## Story
+
+En tant qu'administrateur qui ouvre le manuel, je veux deux courts chapitres qui disent à qui il s'adresse, ce qu'il faut savoir
+avant de commencer, à quelle version il correspond et ce que Kesh est, afin de ne lire que ce qui est vrai et de passer vite à
+l'installation.
+
+En tant que relecteur, je veux que chaque affirmation des deux chapitres soit prouvée au code, à la configuration ou au dépôt, et
+que les promesses que Kesh ne tient pas soient retirées, afin que le manuel ne promette rien de faux.
+
+## Périmètre exact
+
+Deux chapitres du manuel d'administration, **entiers**, et eux seuls (epic : A1 et A2) :
+
+| Fichier (`docs/manual/fr/chapitres/administration/`) | Lignes | Étiquettes |
+|---|---|---|
+| `a-propos-de-ce-manuel.tex` | 50 | aucune aujourd'hui, aucun renvoi entrant ; la story pose `sec:a-propos-manuel` (F2) |
+| `presentation-de-kesh.tex` | 47 | aucune aujourd'hui, aucun renvoi entrant ; la story pose `sec:presentation-kesh` (F2) |
+
+Plus : une entrée de glossaire (F7, `utilisateur/annexes.tex`) et la ligne de chaque chapitre dans la note « chapitres réécrits »,
+qui vit dans `a-propos-de-ce-manuel.tex` (F6). **Hors périmètre** : le contenu de `mise-a-jour-de-kesh.tex` (77-21),
+`conformite-legale-suisse.tex` (77-23), `configuration.tex` (77-18) et `annexes.tex` (77-25), qui reçoivent seulement les notes de
+« Notes pour les autres stories ».
+
+## Contexte relevé (à `8d4f2b5d6`)
+
+- **Mesure avant** (`python3 -I scripts/langage-clair.py mesure|glossaire|structure <fichier> --lignes 1-9999`) :
+
+  | Fichier | Phrases | Au-dessus du seuil | Plus longue | Termes à éviter | Erreurs de structure |
+  |---|---|---|---|---|---|
+  | `a-propos-de-ce-manuel.tex` | 25 | 1 | 28 mots (l. 14) | 0 | 3 |
+  | `presentation-de-kesh.tex` | 29 | 6 | 38 mots (l. 31) | 1 (« QR Bill », l. 10) | 4 |
+
+  Les mesures **après** vont au Dev Agent Record, avec la commande. Le script ne voit ni les listings ni les citations.
+- **Les chapitres n'ont aucune étiquette** et aucun autre fichier ne les cite par `\ref` (`grep -rn 'sec:a-propos\|sec:presentation'
+  docs/manual` vide). Rien à conserver ; deux étiquettes à poser pour la note.
+- **Recoupements** : les Epics 95 et 96 (corrections des factures et du rapprochement) ne touchent aucun des deux fichiers ; les Epics
+  94, 97 et 98 n'ont ni fichier d'epic ni story dans `sprint-status.yaml` à `8d4f2b5d6` : **à reprendre à l'étape 0** (`grep -rn
+  'a-propos-de-ce-manuel\|presentation-de-kesh' _bmad-output/planning-artifacts`, les epics TVA 81 à 88 compris). Seul recoupement
+  réel : **la note « chapitres réécrits » est partagée par toutes les stories du manuel d'administration** (77-18 à 77-24) ; le second
+  arrivé résout en gardant les deux lignes, dans l'ordre du manuel.
+- **Une garde lit ces chapitres** : G18 (`textes_coherents.rs:1670`) exige, **une seule fois** dans le manuel d'administration, la
+  phrase « Un dossier = une instance : l'interface ne crée pas de seconde société » (fragment assumé, `:1686-1689`), et compte
+  exactement 16 occurrences du motif `MULTI_SOCIETE` dans la documentation (`:1536-1554`, total `:1585`). Le texte neuf **garde cette
+  phrase mot pour mot** (F3) et n'écrit aucune des formes du motif ailleurs (« plusieurs sociétés », « autre société », « entre
+  dossiers », « multi-société », « même instance »…).
+
+## Décisions de la fiche (à confirmer par la validation)
+
+- **F1 — Plan : quatre sections par chapitre**, un concept chacune, trois parties chacune (guide, points 5 et 15). Les titres actuels
+  (« Public cible », « Objectif du logiciel »…) disparaissent. Les règles citées sont celles de l'inventaire.
+
+  | Section | (a) Ce que c'est | (b) Comment faire | (c) Règles et limites |
+  |---|---|---|---|
+  | **A1-1** Pour qui est ce manuel | qui lit ; le manuel utilisateur est un autre document | l'ordre de lecture : Prérequis, Installation, Configuration, Premier démarrage, Sauvegarde | R001 |
+  | **A1-2** Ce qu'il faut savoir avant de commencer | un terminal, Docker, un proxy HTTPS si Kesh sort du réseau local | rien à faire : les chapitres suivants donnent chaque commande | R008 ; renvois R007, R010 |
+  | **A1-3** Lire ce manuel | les conventions ; la note des chapitres réécrits | rien à faire | R012, R013, R015, R019 |
+  | **A1-4** La version décrite par ce manuel | version, adresse des versions publiées, PDF | lire le numéro de version de l'installation, la comparer | R016, R017, R020, R021 ; renvoi R022 (F4) |
+  | **A2-1** Ce qu'est Kesh | comptabilité en partie double pour PME, indépendants, associations ; application web | lire le manuel utilisateur, chapitre *Bienvenue dans Kesh* | R023, R057 ; renvoi R055 |
+  | **A2-2** Pour qui est Kesh | les trois types d'organisation ; un cabinet installe Kesh une fois par client | rien à faire | R035, R036, R038, R039, R054 ; renvoi R056 |
+  | **A2-3** Ce qui tourne sur votre machine | deux conteneurs (Kesh, MariaDB), ou Kesh seul sur un NAS Synology | rien à faire : l'installation les crée | R044, R058 ; renvoi R042 |
+  | **A2-4** La licence | EUPL 1.2 | le texte est le fichier `LICENSE` du dépôt | R049, R051, R052, R053 |
+
+  Jeu de parties vides : « Rien à faire : … » (guide, point 15), jamais une étape évidente.
+- **F2 — Étiquettes.** Poser `\label{sec:a-propos-manuel}` et `\label{sec:presentation-kesh}` sur les `\section`, pour que la note les
+  cite par `\S\ref`. Les renvois entrants du texte neuf visent des étiquettes qui existent : `sec:prerequis-systeme`,
+  `sec:installation`, `sec:configuration`, `sec:mise-a-jour`, `sec:versions-prises-en-charge` (`mise-a-jour-de-kesh.tex:18`),
+  `sec:lire-numero-version` (`:65`), `sec:revenir-version-precedente` (`:869`). Les chapitres sans étiquette (Premier démarrage,
+  Sauvegarde et restauration, Sécurité…) se nomment en italique, sans renvoi : on ne touche pas aux fichiers des autres stories (Q4).
+  **Pas de `\ref` vers le manuel utilisateur** (deux PDF séparés) : on nomme son chapitre, comme le fait l'ancien texte.
+- **F3 — G18.** La phrase « Un dossier = une instance : l'interface ne crée pas de seconde société. » se garde **verbatim** en A2-2
+  (R038), seule occurrence du fragment ; l'écrire autrement obligerait à changer la garde (Q1). La phrase positive « une instance par
+  dossier » que la garde exige du manuel vit à `configuration.tex:422` : la 77-18 la conserve (note).
+- **F4 — Versions prises en charge et retour en arrière : une seule place, le chapitre Mise à jour.** La règle (seule la dernière
+  version reçoit des corrections, montée directe depuis six mois, deux temps au-delà) vit à `mise-a-jour-de-kesh.tex:18-26` ; le geste de
+  revenir à la version précédente à `:869`. A1-4 n'en répète **aucun mot** : elle dit que ces règles sont au chapitre Mise à jour, par
+  les renvois `sec:versions-prises-en-charge` et `sec:revenir-version-precedente` (R022, type renvoi). Contrôle : `grep -c "six derniers
+  mois\|reçoit des corrections"` sur les deux chapitres = 0. La 77-21 conserve les quatre étiquettes citées (note).
+- **F5 — Sept promesses fausses retirées, sans issue** (décision de Guy du 2026-12-05) : R006 (« valider la posture » de conformité),
+  R018 (« modalités de mise à jour » dans la note finale, qui n'en dit rien), R024 (« conforme aux exigences du CO »), R028
+  (réconciliation « automatique »), R032 et R048 (« multi-tenant » : une installation porte une société), R045 (« seule la liste échoue »
+  sur une base trop ancienne : non prouvé). Plus : « Docker Hub `latest` » (R046) contredit la version fixée de l'installation.
+  Contrôle négatif sur la phrase mot pour mot (AC3).
+- **F6 — La note « chapitres réécrits »** (`a-propos-de-ce-manuel.tex:42-49`) passe en A1-3 (partie (a)), liste les chapitres dans l'ordre
+  du manuel : *À propos de ce manuel*, *Présentation de Kesh*, *Prérequis système*, *Installation*, chacun par `\S\ref`. Elle ne cite
+  ni version ni issue. La phrase « Les autres chapitres gardent leur rédaction ancienne » reste.
+- **F7 — Glossaire.** Une entrée `\keshterme{Installation}{Un Kesh et sa base de données, qui portent une seule société. Un cabinet qui
+  tient plusieurs dossiers installe Kesh une fois par dossier.}{}` dans `utilisateur/annexes.tex` (ordre alphabétique, après
+  *Grand livre*). **Aucun terme à éviter** : « tenant » et « instance » ne s'y mettent pas, car G18 impose « instance » (F3) et la
+  correction de `configuration.tex:398` (« Configuration multi-tenant ») et d'`annexes.tex` (« Tenant », « Company ») revient aux
+  77-18 et 77-25 (note). Le chapitre emploie « installation » partout, sauf la phrase de G18.
+- **F8 — Conventions (A1-3) = ce que les chapitres font.** Les chapitres réécrits écrivent les commandes en bloc de code et les
+  fichiers en `\keshpath` ; `\keshkey` n'y sert jamais et `\keshcommand` plus que dans les anciens chapitres (R012, R014). Le texte dit
+  ce qui est vrai **aujourd'hui** ; l'angle mort est assumé : tant que des chapitres anciens subsistent, `\keshcommand` et les encadrés
+  y restent ; la story de solde (77-31) relit cette section au dernier chapitre.
+- **F9 — Noms de tiers.** Le texte nomme seulement ce que l'administrateur installe : Docker, MariaDB, Nginx, Caddy (proposition Q1 de
+  la 77-17, que la validation de la 77-17 a laissée ouverte). Aucun autre nom ; G26 reste vert.
+- **F10 — Pas de capture, pas de version, pas de numéro d'issue.** Aucun écran n'est décrit. Les mentions « depuis la v0.1 »
+  (R048) sortent sans entrée d'annexe : la fenêtre des quinze dernières versions va de v0.25.1 à v0.17.7 (`git tag`), et 0.1 est
+  hors fenêtre.
+
+## Critères d'acceptation
+
+- **AC1 — Les trois parties.** Chaque section de F1 porte ses trois parties ; `structure` ne rend aucune erreur et compte 23
+  marqueurs `% R###` distincts, ceux des lignes *possédées* de l'inventaire. Aucun `\subsubsection` ni `\paragraph`.
+- **AC2 — Aucune promesse sans preuve.** Chaque règle écrite figure à `77-16-inventaire-regles.md` avec fichier et ligne ; le total des
+  marqueurs égale celui des lignes *possédées* (renvois et retirées n'en portent pas).
+- **AC3 — Promesses retirées.** `grep -niE "conforme aux exigences|valider la posture|réconciliation automatique|multi-tenant|modalités de
+  mise à jour|QR Bill|:latest|Ctrl\+S" ` sur les deux chapitres ne rend rien ; `grep -c "Un dossier = une instance"` rend 1.
+- **AC4 — Versions prises en charge.** A1-4 renvoie à `sec:versions-prises-en-charge` et `sec:revenir-version-precedente` sans en répéter
+  le contenu (F4) ; les deux étiquettes résolvent à la compilation.
+- **AC5 — Langage clair.** `mesure` : aucune phrase au-dessus de 25 mots (20 dans une étape), aucun paragraphe de plus de cinq phrases ;
+  `glossaire` : aucun terme à éviter. Mesures avant et après au Dev Agent Record, avec la commande.
+- **AC6 — Pas de version ni d'issue.** `grep -nE '[0-9]+\.[0-9]+\.[0-9]+|#[0-9]{2,4}'` sur les deux chapitres ne rend aucune
+  ligne (la licence s'écrit « EUPL 1.2 », deux nombres seulement).
+- **AC7 — La note.** Elle liste les quatre chapitres réécrits dans l'ordre du manuel, chacun par `\S\ref` qui résout ; les étiquettes
+  de F2 existent.
+- **AC8 — Les gardes.** `textes_coherents` vert, dont **G18** (fragment une fois, total 16, « une instance par dossier » présent),
+  G2, G4, G19, G20, G25, G26 et G29 (aucun `\input` ni ligne de `chapitres.txt` ne change) ; `configuration_transmise` vert. La CI de
+  la 77-1c (liste fermée, D16) n'existe pas encore : le chapitre ne s'y inscrit pas.
+- **AC9 — Compilation.** Sur une copie de travail hors du dépôt, `make admin user` compile sans erreur ni `Overfull \hbox` nouveau,
+  `\keshdebuttroisparties` en tête et `\keshfintroisparties` en queue ; PDF non commités.
+- **AC10 — Le manuel, PDF compris.** Le manuel d'administration lu aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) ne contient
+  plus aucun des termes d'AC3 ; les deux chapitres lus dans le PDF recompilé disent ce que dit le `.tex`.
+- **AC11 — Glossaire.** L'entrée *Installation* existe ; `glossaire` ne trouve aucun terme à éviter de plus dans les chapitres
+  réécrits des deux manuels (`bienvenue-dans-kesh.tex` compris).
+- **AC12 — Pas d'E2E.** Documentation seule : ni E2E ni gate complet (décision du Project Lead) ; gate ciblé seulement.
+
+## Tâches
+
+- [ ] **Étape 0** : relire la fiche contre le code à la base de la branche ; refaire les lectures de l'inventaire dont la ligne a pu
+  bouger ; recontrôler les recoupements (Epics 94, 97, 98, TVA 81 à 88) ; recompter le décompte de l'inventaire ; mesurer avant ;
+  vérifier avec `gh release view` que le PDF du manuel d'administration est joint à la dernière version (R020, lecture seule).
+- [ ] T1 — Réécrire `a-propos-de-ce-manuel.tex` (A1-1 à A1-4, note comprise) ; mesurer ; commit.
+- [ ] T2 — Réécrire `presentation-de-kesh.tex` (A2-1 à A2-4) ; mesurer ; commit.
+- [ ] T3 — Entrée de glossaire (F7) ; contrôle du glossaire sur les chapitres réécrits ; commit.
+- [ ] T4 — **Manuel** : relever les redites que ces chapitres laissent ailleurs et les noter (voir « Notes pour les autres stories ») ;
+  recompter l'inventaire ; **grep du symptôme** sur tout le dépôt : « multi-tenant », « automatique » (réconciliation), « Docker Hub »,
+  « QR Bill », dans les manuels, le README, `website/`, les quatre locales (`grep -rniE` cité au Dev Agent Record).
+- [ ] T5 — Gate ciblé `textes_coherents` et `configuration_transmise`, compilation hors du dépôt, lecture du PDF aplati (AC10) ;
+  poussée de la branche à chaque étape franchie.
+
+## Gates
+
+Documentation seule ; toute compilation et tout test passent par la place de la station et par `scripts/mem-guard.sh` (comme la 77-17) :
+
+- entre deux étapes : `scripts/mem-guard.sh cargo nextest run -E 'binary(textes_coherents) | binary(configuration_transmise)'` ;
+- compilation : copie de `docs/manual/` sous `kesh-gate-logs/e77/77-16/`, `make admin user` dans la copie (PDF non commités) ;
+- au dernier commit : le même gate ciblé, vert sur la tête de la branche. Le story file n'écrit que ce qui a tourné.
+- Revue : `bmad-code-review` selon la règle d'itération (contexte frais, modèles alternés, axes exercés et non exercés déclarés) ; le
+  prompt de chaque passe cite `docs/manual/guide-de-redaction.md` et le manuel d'administration, **PDF compris**, aplati avant de greper.
+
+## Notes de version (à reprendre au CHANGELOG à l'intégration)
+
+### Documentation
+
+- Le manuel d'administration : les chapitres « À propos de ce manuel » et « Présentation de Kesh » sont réécrits en langage clair,
+  section par section (ce que c'est, comment faire, règles et limites).
+- Le manuel ne promet plus ce que Kesh ne fait pas : conformité légale assurée, réconciliation automatique, plusieurs sociétés par
+  installation.
+- La présentation dit les limites de la licence (copyleft, absence de garantie) et qu'une installation porte une seule société.
+
+## Notes pour les autres stories (aucune modification de leurs fichiers ici)
+
+- **77-21** (`mise-a-jour-de-kesh.tex`) : **conserver** `sec:mise-a-jour`, `sec:versions-prises-en-charge`, `sec:lire-numero-version`,
+  `sec:revenir-version-precedente` (citées par A1-4). **Promesse fausse à retirer** à la ligne 14 : « ils ne sont pas joints à la release
+  GitHub » (les PDF y sont joints, `CLAUDE.md` 4-ter ; R020). Le paragraphe `:360` possède le minimum de MariaDB 10.7 (R043).
+- **77-23** (`conformite-legale-suisse.tex:6`) : « Kesh satisfait intégralement les exigences de l'Art. 957a CO » est une promesse que
+  Bienvenue et `CLAUDE.md` dénient (R006, R024) ; à retirer dans la story qui réécrit ce chapitre, sans issue.
+- **77-18** (`configuration.tex`) : conserver « une instance par dossier client » (`:422`, exigée par G18) ; le titre « Configuration
+  multi-tenant » (`:398`) et le mot « company » vont au terme *installation* (F7).
+- **77-25** (`administration/annexes.tex:45, 56`) : les entrées « Company » et « Tenant » sont à revoir avec le terme *installation*.
+- **Tous les chapitres du manuel d'administration** : la note « chapitres réécrits » est en A1-3, chaque story y ajoute sa ligne (F6).
+
+## Questions pour le Project Lead
+
+*Aucune ne bloque la rédaction ; chacune a un défaut.*
+
+- **Q1 — La garde G18.** Garder « Un dossier = une instance : l'interface ne crée pas de seconde société » mot pour mot (défaut ; aucun
+  changement de test), ou la réécrire en langage clair (« Une installation porte une seule société ») et changer le fragment de G18
+  dans `textes_coherents.rs` (une ligne, total inchangé à 16, gate complet de la story) ?
+- **Q2 — Deux installations sur une machine (R054).** Écrire le refus seul (défaut : les fichiers fournis nomment leurs conteneurs et
+  publient le port 80), sans remède tant qu'aucune épreuve ne l'a confirmé ; ou jouer l'épreuve à l'étape 0 et écrire aussi le remède ?
+- **Q3 — Références du droit (R035, R039).** Garder « art. 957, al. 2 CO » et « art. 727 CO » sans les seuils chiffrés (défaut), ou ne plus
+  citer aucun article, la conformité relevant du comptable ?
+- **Q4 — Renvois vers les chapitres sans étiquette.** Les nommer sans `\ref` (défaut), ou poser une étiquette dans leurs fichiers,
+  hors de notre périmètre, comme la 77-17 l'a fait pour `sec:lan-http-only` ?
+
+## Dev Notes
+
+### Modules touchés (règle de splitting)
+
+Aucun module de production. Fichiers : `a-propos-de-ce-manuel.tex`, `presentation-de-kesh.tex`, `utilisateur/annexes.tex` (une entrée),
+`77-16-inventaire-regles.md`. Deux chapitres courts, huit sections : bien en deçà de la règle de splitting.
+
+### Ce qui doit rester vrai
+
+- `docs/manual/chapitres.txt` et les `\input` de `admin-manual.tex` ne changent pas (G29).
+- G18 : le fragment verbatim une fois, le total à 16, « une instance par dossier » dans le manuel.
+- Aucun numéro d'issue, aucune mention de version dans le corps ; aucune règle de F4 répétée.
+
+### Références
+
+- `docs/manual/guide-de-redaction.md`, `docs/manual/shared/gabarit-section.tex`, `docs/manual/README.md`, `docs/manual/chapitres.txt`.
+- `77-17-admin-prerequis-installation.md` (modèle), `utilisateur/bienvenue-dans-kesh.tex` (ton, note de chapitres réécrits).
+- `crates/kesh-api/tests/textes_coherents.rs` (G18, G19, G26, G29), `crates/kesh-api/tests/common/manuel.rs` (`normaliser`).
+- Issues : #1507 (epic). Aucune issue de documentation ouverte ne vise ces deux chapitres (recherche à refaire à l'étape 0).
+
+## Change Log
+
+- 2026-12-09 : fiche rédigée (Opus 5.5) ; inventaire de 58 lignes ; validation non commencée.
