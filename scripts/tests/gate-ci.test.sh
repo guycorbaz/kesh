@@ -189,9 +189,9 @@ ligne=$(/usr/bin/grep -E '^\s*run: cargo test ' "$CI_YML" | sed -E 's/^\s*run: c
 /usr/bin/grep -qF "\"\$CARGO\" $ligne " "$SCRIPT_SRC" && ok "le script lance la même" || fail "script ≠ ci.yml : $ligne"
 /usr/bin/grep -qF 'for migration in crates/kesh-db/migrations/*.sql; do' "$CI_YML" \
   && ok "ci.yml : la boucle" || fail "ci.yml n'applique plus les migrations par sa boucle"
-/usr/bin/grep -qF 'mariadb -h 127.0.0.1 -u root -pkesh_root kesh < "$migration"' "$CI_YML" \
+/usr/bin/grep -qF 'mariadb --skip-ssl -h 127.0.0.1 -u root -pkesh_root kesh < "$migration"' "$CI_YML" \
   && ok "ci.yml : en root, une à une" || fail "ci.yml : la ligne de migration a changé"
-/usr/bin/grep -qF 'mariadb -h 127.0.0.1 -u root -pkesh_root kesh < scripts/seed-dev-db.sql' "$CI_YML" \
+/usr/bin/grep -qF 'mariadb --skip-ssl -h 127.0.0.1 -u root -pkesh_root kesh < scripts/seed-dev-db.sql' "$CI_YML" \
   && ok "ci.yml : le seed" || fail "ci.yml : la ligne du seed a changé"
 /usr/bin/grep -qF 'for migration in crates/kesh-db/migrations/*.sql; do' "$SCRIPT_SRC" \
   && ok "script : la boucle" || fail "script : la boucle"
