@@ -212,8 +212,8 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 	// Étend le test axe historique de ce fichier, qui n'exerçait que l'empty
 	// state (son commentaire demandait explicitement d'aller jusqu'à l'état
 	// peuplé). Ce test a effectivement attrapé un défaut réel du badge 21-6a :
-	// le patron `PaymentStatusBadge` colore le texte avec la MÊME variable que
-	// la teinte de fond → 3.69:1, sous le minimum AA. Corrigé (11.4:1).
+	// il colorait le texte avec la MÊME variable que la teinte de fond → 3.69:1,
+	// sous le minimum AA. Corrigé (11.4:1).
 	//
 	// #256 CLOS : les boutons d'action des lignes (icône seule, `aria-hidden`)
 	// portent désormais un `aria-label` explicite, et le badge `.unpaid` adopte

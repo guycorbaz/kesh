@@ -8,6 +8,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import PaymentStatusBadge from '$lib/features/invoices/PaymentStatusBadge.svelte';
 	import { toast } from 'svelte-sonner';
 	import { modeState, toggleMode } from '$lib/app/stores/mode.svelte';
 
@@ -95,6 +96,30 @@
 				{/each}
 			</Table.Body>
 		</Table.Root>
+		<!-- Story 98-2 : les quatre états de paiement, sur blanc et sur la teinte d'une ligne en retard. -->
+		<p class="mt-4 mb-2 text-sm font-medium">État de paiement d'une facture</p>
+		<div class="flex flex-wrap items-center gap-2" data-testid="ds-payment-status">
+			<PaymentStatusBadge status="paid" />
+			<PaymentStatusBadge status="partial" />
+			<PaymentStatusBadge status="unpaid" />
+			<PaymentStatusBadge status="overdue" />
+			<span class="rounded bg-warning/10 px-4 py-2"><PaymentStatusBadge status="overdue" /></span>
+		</div>
+	</section>
+
+	<!-- Textes d'état (Story 98-2) -->
+	<section style="margin-block: var(--kesh-section-margin);" data-testid="ds-state-text">
+		<h2 class="text-xl font-semibold mb-2">Textes d'état et liens</h2>
+		<div class="space-y-1 text-sm">
+			<p class="text-success">Succès — Rien à signaler</p>
+			<p class="text-warning">Attention — Une facture est en retard</p>
+			<p class="text-info">Info — Import en cours</p>
+			<p class="text-error">Erreur — Écriture déséquilibrée</p>
+			<p class="text-text-muted">Texte secondaire — Libellé, description</p>
+			<p><a class="underline" href="#liens">Lien de texte</a> : bleu et souligné, où qu'il soit</p>
+			<p class="rounded border border-warning bg-warning-soft p-2 text-warning">Avertissement sur son fond</p>
+			<p class="rounded border border-error bg-error-soft p-2 text-error">Erreur sur son fond</p>
+		</div>
 	</section>
 
 	<!-- Boutons -->
@@ -123,6 +148,16 @@
 				<label class="text-sm font-medium mb-1 block">Montant</label>
 				<Input type="text" placeholder="1'250.00" class="tabular-nums text-right" />
 			</div>
+		</div>
+		<!-- Story 98-2 : les trois écritures d'un champ ont le même bord. -->
+		<div class="mt-4 flex flex-wrap items-end text-sm" style="gap: var(--kesh-gap);" data-testid="ds-fields">
+			<label>Composant <Input value="ui/input" /></label>
+			<label class="flex flex-col">Champ nu <input class="rounded border px-2 py-1" value="border" /></label>
+			<label class="flex flex-col"
+				>Liste <select class="rounded border border-border px-2 py-1"><option>border-border</option></select></label
+			>
+			<label>En erreur <Input value="12,3,4" aria-invalid="true" /></label>
+			<label>Désactivé <Input value="30 jours net" disabled /></label>
 		</div>
 	</section>
 

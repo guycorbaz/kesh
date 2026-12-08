@@ -85,6 +85,11 @@ describe('StatusBadge — les couleurs d’app.css (AC4)', () => {
 		expect(contrastRatio(texte!, fond!)).toBeGreaterThanOrEqual(SEUIL_AA);
 	});
 
+	// Story 98-2 (C-6) : l'ancien fond (#fef3c7) se confondait avec la ligne « en retard » de l'Échéancier (1,00:1).
+	it('warning : un fond plus soutenu que la ligne teintée de l’Échéancier', () => {
+		expect(jetonDans('badge-warning', THEME)).toBe('#fde68a');
+	});
+
 	it('sonde : le calcul refuse une paire connue trop pâle (#16a34a sur blanc)', () => {
 		expect(contrastRatio('#16a34a', '#ffffff')).toBeLessThan(SEUIL_AA);
 	});

@@ -11,7 +11,7 @@
  * motif ; avant, se demander si `StatusBadge` ne convient pas.
  *
  * Elle relève une FORME, non un sens : une partie de ces pastilles ne dit pas un état
- * (compteur, étiquette). La Story 98-2 les trie.
+ * (étiquette, mesure). Le commentaire de chaque ligne de la table le dit.
  *
  * Ce qu'elle ne voit pas : une pastille bâtie sur un autre élément que `<span>`, avec une
  * autre marge que `py-0.5`, par un `style=`, ou dont les classes viennent du script.
@@ -23,27 +23,30 @@ import { compterPastilles } from './pastilles.test-helper';
 
 const RACINE = 'src';
 
-/** Pastilles encore faites à la main, par fichier. */
+/**
+ * Pastilles encore faites à la main, par fichier, triées par la Story 98-2. **État** : la pastille
+ * dit où en est l'objet, elle passera à `StatusBadge` avec son écran. **Étiquette** : elle dit ce
+ * que l'objet est (type, rôle, origine, mesure) ; `StatusBadge` ne lui convient pas.
+ */
 const RESTE: Record<string, number> = {
-	'lib/features/imported-supplier-invoices/AttachDocumentPicker.svelte': 2,
-	'lib/features/invoices/DunningPausedBadge.svelte': 1,
-	'lib/features/invoices/PaymentStatusBadge.svelte': 1,
-	'lib/features/mcp-prompts/McpPromptVersion.svelte': 1,
-	'lib/features/mcp-sends/McpSendsList.svelte': 1,
-	'lib/features/provider-download/ProviderDownloadDialog.svelte': 1,
-	'lib/features/reconciliation/ReconciliationProposals.svelte': 2,
-	'lib/features/reconciliation/ScoreBadge.svelte': 1,
-	'lib/features/reconciliation/rules/RulesList.svelte': 1,
-	'lib/features/reminders/ReminderNoEmailBadge.svelte': 1,
-	'lib/features/reminders/ReminderTerminalBadge.svelte': 1,
-	'routes/(app)/accounts/+page.svelte': 4,
-	'routes/(app)/bank-accounts/+page.svelte': 3,
-	'routes/(app)/contacts/+page.svelte': 2,
-	'routes/(app)/products/+page.svelte': 1,
-	'routes/(app)/settings/fiscal-years/+page.svelte': 2,
-	'routes/(app)/settings/opening-balances/+page.svelte': 1,
-	'routes/(app)/supplier-invoices/import/+page.svelte': 2,
-	'routes/(app)/users/+page.svelte': 1,
+	'lib/features/imported-supplier-invoices/AttachDocumentPicker.svelte': 2, // étiquettes : avec ou sans QR
+	'lib/features/invoices/DunningPausedBadge.svelte': 1, // état : rappels suspendus
+	'lib/features/mcp-prompts/McpPromptVersion.svelte': 1, // mixte : origine (agent), et « à valider »
+	'lib/features/mcp-sends/McpSendsList.svelte': 1, // état d'un envoi
+	'lib/features/provider-download/ProviderDownloadDialog.svelte': 1, // étiquette : bac à sable
+	'lib/features/reconciliation/ReconciliationProposals.svelte': 2, // étiquettes : règle, facture fournisseur
+	'lib/features/reconciliation/ScoreBadge.svelte': 1, // étiquette : une note en pour cent
+	'lib/features/reconciliation/rules/RulesList.svelte': 1, // étiquettes : filtres d'une règle
+	'lib/features/reminders/ReminderNoEmailBadge.svelte': 1, // étiquette : contact sans e-mail
+	'lib/features/reminders/ReminderTerminalBadge.svelte': 1, // état : dernier niveau atteint
+	'routes/(app)/accounts/+page.svelte': 4, // étiquettes : type, devise, rôle, non postable
+	'routes/(app)/bank-accounts/+page.svelte': 3, // une étiquette (principal), deux états (archivé, clos)
+	'routes/(app)/contacts/+page.svelte': 2, // étiquettes : client, fournisseur
+	'routes/(app)/products/+page.svelte': 1, // état : taux désactivé, à corriger
+	'routes/(app)/settings/fiscal-years/+page.svelte': 2, // états : ouvert, clôturé
+	'routes/(app)/settings/opening-balances/+page.svelte': 1, // étiquette : rôle du compte
+	'routes/(app)/supplier-invoices/import/+page.svelte': 2, // étiquettes : avec ou sans QR
+	'routes/(app)/users/+page.svelte': 1, // étiquette : vous
 };
 
 function fichiersSvelte(dir: string): string[] {
