@@ -174,8 +174,13 @@ test.describe('nom de la comptabilité — société ordinaire', () => {
 		const lecture = page.waitForResponse(
 			(x) => x.url().endsWith('/api/v1/companies/current') && x.status() === 500,
 		);
+		// Le `catch` du store a tourné (il journalise) : sans cette attente, « aucun toast » peut passer
+		// avant lui (#1588).
+		const catchPasse = page.waitForEvent('console', (m) => m.text().includes('company identity'));
 		await login(page);
 		await lecture;
+		await catchPasse;
+		await page.waitForLoadState('networkidle');
 		await expect(page).toHaveURL('/');
 		// sonde positive : le lien du logo est là
 		await expect(page.getByRole('link', { name: 'Kesh', exact: true })).toBeVisible();
