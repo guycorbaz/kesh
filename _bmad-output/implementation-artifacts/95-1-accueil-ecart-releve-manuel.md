@@ -107,7 +107,7 @@ Relu au code de la branche (v0.25.0) le 2026-12-07. **Non** : la tuile affiche �
 
 ## Questions au Project Lead
 
-Q1 est tranchée (D2). **Q2 (doute de comptage)** : les deux commentaires de `kesh-db/src/repositories/closing_checks.rs` (l. 88 et 309) comptent-ils comme un sixième module ? Défaut proposé : non (texte seul, corrigé dans la story, borne tenue à cinq).
+Q1 est tranchée (D2). Q2 (comptage des modules) est réglée par `CLAUDE.md` § *La passe ciblée* : un module compte quand son **code de production** change. Les deux commentaires de `kesh-db/src/repositories/closing_checks.rs` (l. 88 et 309) se corrigent dans la story sans compter : cinq modules, borne tenue.
 
 ## Change Log
 
