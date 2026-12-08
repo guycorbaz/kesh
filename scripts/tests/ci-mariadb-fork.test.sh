@@ -31,6 +31,10 @@ case "$1" in
     # Miroir « muet » : le tirage ne rend jamais la main (le `sleep` factice du PATH
     # rendrait aussitôt : on appelle le vrai, par son chemin).
     if grep -qxF "$ref" "$ici/muet" 2>/dev/null; then exec /usr/bin/sleep 30; fi
+    # Miroir « sourd » : le client ignore TERM (boucle bornée à 30 s) ; seul KILL l'arrête.
+    if grep -qxF "$ref" "$ici/sourd" 2>/dev/null; then
+      trap '' TERM; for _ in $(seq 30); do /usr/bin/sleep 1; done; exit 0
+    fi
     n=$(awk -v r="$ref" '$1 == r { print $2 }' "$ici/refus")
     if [ "${n:-0}" -gt 0 ]; then
       awk -v r="$ref" '$1 == r { $2 = $2 - 1 } { print }' "$ici/refus" > "$ici/refus.t"; mv "$ici/refus.t" "$ici/refus"
@@ -59,14 +63,17 @@ GCR=mirror.gcr.io/library/mariadb:10.11
 HUB=docker.io/library/mariadb:10.11
 
 REFUS=""  # lignes « <référence> <n> », lues par le prochain `lancer`
+DELAI_KILL=  # délai entre TERM et KILL, en secondes (vide : celui du script)
 DELAI_TIRAGE=  # délai du tirage, en secondes (vide : celui du script)
+SOURD=""  # références dont le client ignore TERM, lues par le prochain `lancer`
 MUET=""   # références dont le tirage ne rend pas la main, lues par le prochain `lancer`
 lancer() { # <code-run> <états…>
   : > "$WORK/appels.log"; : > "$WORK/delais.log"; echo "$1" > "$WORK/code-run"; shift
   printf '%s\n' "$@" > "$WORK/etats"
   printf '%s\n' "$REFUS" > "$WORK/refus"; printf '%s\n' "$MUET" > "$WORK/muet"
+  printf '%s\n' "$SOURD" > "$WORK/sourd"
   PATH="$WORK/bin:$PATH" DOCKER="$WORK/docker" KESH_CI_MARIADB_ESSAIS=5 KESH_CI_MARIADB_PAUSE=0 \
-    KESH_CI_MARIADB_DELAI_TIRAGE="${DELAI_TIRAGE:-}" bash "$SCRIPT" > "$WORK/sortie" 2>&1
+    KESH_CI_MARIADB_DELAI_TIRAGE="${DELAI_TIRAGE:-}" KESH_CI_MARIADB_DELAI_KILL="${DELAI_KILL:-}" bash "$SCRIPT" > "$WORK/sortie" 2>&1
 }
 tirages()   { grep '^docker pull ' "$WORK/appels.log" | awk '{ print $NF }' | tr '\n' ' ' | sed 's/ $//'; }
 image_run() { grep '^docker run ' "$WORK/appels.log" | awk '{ print $NF }'; }
@@ -136,7 +143,21 @@ duree=$((SECONDS - debut))
 [ "$duree" -lt 20 ] && ok "le tirage muet est coupé (${duree} s)" || fail "tirage muet non coupé : ${duree} s"
 attendre_egal "un délai dépassé est un refus : trois essais d'ECR, puis mirror.gcr.io" "$(tirages)" "$ECR $ECR $ECR $GCR"
 attendre_egal "run sur mirror.gcr.io" "$(image_run)" "$GCR"
+[ "$(grep -c 'délai de 1 s dépassé' "$WORK/sortie")" = 3 ] \
+  && ok "le journal dit « délai de 1 s dépassé » aux trois essais" \
+  || fail "message de délai absent : $(cat "$WORK/sortie")"
 MUET=""; DELAI_TIRAGE=
+
+echo "  ci-mariadb-fork.sh : client qui ignore TERM, abattu par -k (#1602)"
+REFUS=""; SOURD="$ECR"; DELAI_TIRAGE=1; DELAI_KILL=2
+debut=$SECONDS
+if lancer 0 healthy; then ok "code 0"; else fail "code non nul : $(cat "$WORK/sortie")"; fi
+duree=$((SECONDS - debut))
+[ "$duree" -lt 20 ] && ok "le client sourd est abattu (${duree} s)" || fail "client sourd non abattu : ${duree} s"
+attendre_egal "trois essais d'ECR, puis mirror.gcr.io" "$(tirages)" "$ECR $ECR $ECR $GCR"
+[ "$(grep -c 'délai de 1 s dépassé' "$WORK/sortie")" = 3 ] \
+  && ok "le journal dit « délai de 1 s dépassé »" || fail "message de délai absent : $(cat "$WORK/sortie")"
+SOURD=""; DELAI_TIRAGE=; DELAI_KILL=
 
 echo "  ci-mariadb-fork.sh : tous les miroirs refusés (la sonde négative)"
 REFUS="$ECR 99

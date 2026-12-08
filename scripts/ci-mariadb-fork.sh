@@ -29,7 +29,9 @@
 # KESH_CI_MARIADB_TIRAGES (essais par miroir), KESH_CI_MARIADB_REPRISE (premier délai
 # de reprise, en secondes ; doublé à chaque essai, borné par KESH_CI_MARIADB_REPRISE_MAX),
 # KESH_CI_MARIADB_DELAI_TIRAGE (délai maximal d'un `docker pull`, en secondes, 120 par
-# défaut ; un délai dépassé compte comme un refus : reprise, puis miroir suivant).
+# défaut ; un délai dépassé compte comme un refus : reprise, puis miroir suivant),
+# KESH_CI_MARIADB_DELAI_KILL (secondes entre TERM et KILL pour un client qui ignore TERM,
+# 10 par défaut : le délai d'un tirage est une borne ferme, `timeout -k`).
 
 set -euo pipefail
 
@@ -47,17 +49,23 @@ TIRAGES=${KESH_CI_MARIADB_TIRAGES:-3}
 REPRISE=${KESH_CI_MARIADB_REPRISE:-5}
 REPRISE_MAX=${KESH_CI_MARIADB_REPRISE_MAX:-20}
 DELAI_TIRAGE=${KESH_CI_MARIADB_DELAI_TIRAGE:-120}
+DELAI_KILL=${KESH_CI_MARIADB_DELAI_KILL:-10}
 
 # Tire l'image du premier miroir qui la sert ; la référence obtenue va dans IMAGE.
 IMAGE=
 for miroir in "${MIROIRS[@]}"; do
   delai=$REPRISE
   for ((t = 1; t <= TIRAGES; t++)); do
-    if timeout "$DELAI_TIRAGE" $DOCKER pull --quiet "$miroir" >/dev/null; then
+    code=0
+    timeout -k "$DELAI_KILL" "$DELAI_TIRAGE" $DOCKER pull --quiet "$miroir" >/dev/null || code=$?
+    if [ "$code" -eq 0 ]; then
       IMAGE=$miroir
       break 2
     fi
-    echo "Tirage refusé : $miroir (essai $t sur $TIRAGES)" >&2
+    cause=
+    # 124 : TERM après le délai ; 137 : KILL, le client ignorait TERM.
+    if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then cause=" : délai de $DELAI_TIRAGE s dépassé"; fi
+    echo "Tirage refusé : $miroir (essai $t sur $TIRAGES)$cause" >&2
     if ((t < TIRAGES)); then
       sleep "$delai"
       delai=$((delai * 2 > REPRISE_MAX ? REPRISE_MAX : delai * 2))

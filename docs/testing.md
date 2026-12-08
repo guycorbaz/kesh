@@ -698,8 +698,8 @@ La CI lance `shellcheck` au seuil `--severity=error` (`scripts/shellcheck-script
 
 Story 33-10 (#925), complétée par la Story 49-1d (#1242). Elle joue, depuis l'image publiée précédente et sur des données synthétiques, ce qu'une release à migration doit éprouver : base peuplée de factures « comme les vraies », montée par le binaire neuf, refus de l'image précédente sur la base migrée, retour par le dump, et, avec `--import`, le `.keshbackup` dans le binaire neuf ; puis la comparaison des PDF rendus de nouveau. Six phases, chacune son code de sortie (11 à 16).
 
-
 **Limite connue** : le journal de l'image avant la montée (`image-avant.log`) est écrit, jamais relu par la recette ; il ne se lit que si l'on ouvre le dossier de la recette.
+
 ```sh
 flock /tmp/station-heavy.lock flock "$GATE_LOGS/.gate.lock" scripts/mem-guard.sh scripts/recette-montee.sh \
   --image gcorbaz/kesh:0.19.1 --binaire target/debug/kesh-api --static frontend/build \
