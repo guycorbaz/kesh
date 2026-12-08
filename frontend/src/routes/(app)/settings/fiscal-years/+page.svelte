@@ -544,7 +544,7 @@
 									{@const closeHint = earlierOpen
 										? i18nMsg(
 												'fiscal-year-close-blocked-earlier-open',
-												`Clôturez d'abord « ${earlierOpen.name} », plus ancien et encore ouvert.`,
+												`Clôturez d’abord « ${earlierOpen.name} », plus ancien et encore ouvert.`,
 												{ name: earlierOpen.name }
 											)
 										: undefined}
@@ -567,7 +567,7 @@
 									{@const reopenHint = blocker
 										? i18nMsg(
 												'fiscal-year-reopen-blocked-later-closed',
-												`Rouvrez d'abord « ${blocker.name} », plus récent et encore clôturé.`,
+												`Rouvrez d’abord « ${blocker.name} », plus récent et encore clôturé.`,
 												{ name: blocker.name }
 											)
 										: undefined}
@@ -757,7 +757,7 @@
 				{#if closeTarget}
 					{i18nMsg(
 						'fiscal-year-close-confirmation-body',
-						`Vous êtes sur le point de clôturer « ${closeTarget.name} ». Aucune écriture, facture ou paiement ne pourra plus y être enregistré tant qu'il reste clôturé ; seul un administrateur peut le rouvrir (avec un motif tracé). Confirmer ?`,
+						`Vous êtes sur le point de clôturer « ${closeTarget.name} ». Aucune écriture, facture ou paiement ne pourra plus y être enregistré tant qu’il reste clôturé ; seul un administrateur peut le rouvrir (avec un motif tracé). Confirmer ?`,
 						{ name: closeTarget.name }
 					)}
 				{/if}
@@ -856,7 +856,7 @@
 				{#if reopenTarget}
 					{i18nMsg(
 						'fiscal-year-reopen-confirmation-body',
-						`Vous êtes sur le point de rouvrir « ${reopenTarget.name} ». Il redeviendra modifiable (saisie d'écritures) jusqu'à une nouvelle clôture. Un motif est obligatoire et sera conservé dans le journal d'audit.`,
+						`Vous êtes sur le point de rouvrir « ${reopenTarget.name} ». Il redeviendra modifiable (saisie d’écritures) jusqu’à une nouvelle clôture. Un motif est obligatoire et sera conservé dans le journal d’audit.`,
 						{ name: reopenTarget.name }
 					)}
 				{/if}
