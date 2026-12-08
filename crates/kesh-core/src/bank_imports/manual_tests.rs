@@ -879,8 +879,14 @@ fn canonical_bytes_are_sensitive_to_every_field() {
             Box::new(|i| i.statement_number = Some("10/2026".into())),
         ),
         ("numéro absent", Box::new(|i| i.statement_number = None)),
-        ("départ", Box::new(|i| i.opening_balance = Some(dec!(1000.01)))),
-        ("arrivée", Box::new(|i| i.closing_balance = Some(dec!(729.76)))),
+        (
+            "départ",
+            Box::new(|i| i.opening_balance = Some(dec!(1000.01))),
+        ),
+        (
+            "arrivée",
+            Box::new(|i| i.closing_balance = Some(dec!(729.76))),
+        ),
         (
             "date",
             Box::new(|i| i.lines[0].booking_date = d("2026-09-04")),
