@@ -510,3 +510,59 @@ fn the_guard_sees_a_reread_and_a_direct_commit() {
         Err("w attend 1 fois après commit_with_view".into())
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story 96-9 (#1879) — la liste porte `openPaymentBatchId`, clé toujours présente
+// ---------------------------------------------------------------------------
+
+/// AC 1 : la clé est présente (`null`, jamais absente) avant tout lot, puis porte
+/// le numéro du lot créé ; la facture hors lot reste à `null`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s969_la_liste_porte_la_cle_open_payment_batch_id(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let a = ctx.open("S969-A").await;
+    let b = ctx.open("S969-B").await;
+    let lire = |ctx: &Ctx| {
+        let ctx_ref = ctx;
+        async move {
+            ctx_ref
+                .send(
+                    reqwest::Method::GET,
+                    "/api/v1/supplier-invoices?status=open",
+                    None,
+                )
+                .await
+        }
+    };
+    let avant = lire(&ctx).await;
+    for item in avant["items"].as_array().unwrap() {
+        assert!(
+            item.as_object().unwrap().contains_key("openPaymentBatchId"),
+            "clé absente : {item}"
+        );
+        assert!(item["openPaymentBatchId"].is_null(), "{item}");
+    }
+    let lot = ctx
+        .post(
+            "/api/v1/payment-batches",
+            json!({
+                "bankAccountId": ctx.f.bank_account_id,
+                "requestedExecutionDate": "2026-07-01",
+                "supplierInvoiceIds": [a["id"]],
+            }),
+        )
+        .await;
+    let numero = lot["batch"]["id"].as_i64().expect("lot créé");
+    let apres = lire(&ctx).await;
+    let champ = |id: &Value| {
+        apres["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| &i["id"] == id)
+            .map(|i| i["openPaymentBatchId"].clone())
+            .expect("facture listée")
+    };
+    assert_eq!(champ(&a["id"]), json!(numero));
+    assert!(champ(&b["id"]).is_null());
+}
