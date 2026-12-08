@@ -156,6 +156,16 @@ d=$(depot)
 STUB_CARGO_CODE=0 lancer "$d" kesh_ci_x /dev/full > "$WORK/sortie-full" 2>&1 && c=0 || c=$?
 [ "$c" -ne 0 ] && ok "journal plein : code $c" || fail "journal plein : code 0"
 /usr/bin/grep -q 'gate-ci : 0 passés' "$WORK/sortie-full" && fail "un décompte à zéro affiché" || ok "aucun décompte affiché"
+# #960 (point 5) : refusé AVANT tout appel, non après un cargo joué pour rien.
+[ ! -s "$d/appels.log" ] && ok "/dev/full : refusé, zéro appel" || fail "/dev/full : des appels : $(cat "$d/appels.log")"
+# `/dev/zero` se lit sans fin : refusé lui aussi avant tout appel. Le cas se joue sous `timeout`
+# et un plafond de mémoire virtuelle (4 Go) dans sa sous-coque : le plafond de l'enveloppe Rust
+# ne couvre pas un lancement du script seul. Il ne se joue JAMAIS garde `-f` retirée (le `sed`
+# du décompte lirait sans fin : l'incident du 2026-11-07).
+d=$(depot)
+( ulimit -v 4194304; bash() { timeout 10 /bin/bash "$@"; }; STUB_CARGO_CODE=0 lancer "$d" kesh_ci_x /dev/zero > "$WORK/sortie-zero" 2>&1 ) && c=0 || c=$?
+[ "$c" -ne 0 ] && [ "$c" -ne 124 ] && ok "/dev/zero : refusé (code $c)" || fail "/dev/zero : code $c (124 = lecture sans fin)"
+[ ! -s "$d/appels.log" ] && ok "/dev/zero : refusé, zéro appel" || fail "/dev/zero : des appels : $(cat "$d/appels.log")"
 d=$(depot); mkdir -p "$WORK/journal-dossier"
 if lancer "$d" kesh_ci_x "$WORK/journal-dossier" >/dev/null 2>&1; then fail "journal-dossier : accepté"
 elif [ -s "$d/appels.log" ]; then fail "journal-dossier : des appels"
