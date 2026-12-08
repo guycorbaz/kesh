@@ -1,6 +1,6 @@
 # Story 98.2 — Des couleurs définies, des filets gris et des textes d'état lisibles, partout
 
-Status: in-progress
+Status: review
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issues : **#645**, **#996**, **#990**, **#1971**, **#1972** ; **#1866** se ferme comme doublon de #645. Aucune migration, aucun changement d'API, aucun libellé neuf, aucun chiffre changé.
 
@@ -206,8 +206,8 @@ Total : 38 + 1 + 70 + 25 + 1 + 12 = 147.
 ## Tâches
 
 - [x] **T0 — Étape 0** : § *Vérification préalable*. Relever aussi les tests qui lisent ces classes ou couleurs (liste de départ en T6).
-- [ ] **T1 — Captures « avant »** (vues de T7), avant tout changement.
-- [ ] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
+- [x] **T1 — Captures « avant »** (vues de T7), avant tout changement.
+- [x] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
   - `components/ui/theme-contrastes.test.ts` (neuf) : AC5 et le 3:1 d'AC3, paires écrites en toutes lettres, valeurs lues dans `app.css`, **et `candidatesToCss` confirme que `text-warning` lit `--text-color-warning`, `border-warning` `--color-warning`, `border-input` et `bg-input` leurs deux valeurs** ; sonde : `#d97706` sur blanc est refusé ; inventaire clos des `text-<palette>` sous 4,5:1 sur blanc (les trois `text-gray-400`, avec leur motif). `jetonDans` (`tests/e2e/helpers/theme.ts`) ne lit que `--color-*` : cette garde lit **à part** `--text-color-*`, `--border-color-*` et `--background-color-*`, dans le même bloc (`blocTheme`), sans changer l'aide commune ;
   - `jetons-non-definis.test.ts` : table vidée, sondes d'AC10, sonde de montage ; vérifier par Tailwind que `dark:` se compile sans `prefers-color-scheme` (AC8) ;
   - `features/invoices/payment-status-tone.test.ts` et `PaymentStatusBadge.test.ts` (neufs) : table écrite en toutes lettres, ton et libellé de chaque état, aucun `aria-label` ;
@@ -215,11 +215,11 @@ Total : 38 + 1 + 70 + 25 + 1 + 12 = 147.
   - `link-class.test.ts` : aucun lien ni icône de lien en `indigo`, aucune autre couleur de texte qu'une liste close ; `AccountLink.test.ts:46` : classe neuve ;
   - `AccountingTooltip.test.ts` : la seconde ligne n'emploie plus `muted-foreground` ;
   - `tests/e2e/theme-couleurs.spec.ts` (neuf), couleurs **calculées par le navigateur** : AC2, AC3, AC4, AC7 sur Factures, Factures fournisseurs et une écriture ; **AC9 sur un lot de paiement créé** : « Télécharger le fichier » à contour bleu, « Annuler le lot » à contour rouge ; verts avant le changement, ils rougissent si l'on retire la règle de C-5 (mutation à jouer) ; AC8 par `page.emulateMedia({ colorScheme: 'dark' })` sur Contacts. jsdom ne charge pas `app.css` : ces AC ne se prouvent qu'ici.
-- [ ] **T3 — `app.css`** : C-2 à C-7, chaque valeur avec son contraste en commentaire.
-- [ ] **T4 — Les composants** : C-8 à C-10 ; `/design-system` montre les textes d'état, un champ dans ses trois écritures, les quatre états de paiement.
-- [ ] **T5 — Commentaires devenus faux** : `ui/button/button.svelte:17-18` (« jeton `ring` absent »), `company-conflict.ts:170-174` (« `bg-input` n'est pas un jeton » ; 4,55:1 devient 5,68:1), en-têtes de `jetons-non-definis.test.ts` et de `link-class.ts`, `DunningPausedBadge`, `ReminderNoEmailBadge` et `invoices.spec.ts:215` (« patron `PaymentStatusBadge` »), et `account-autocomplete-classes.test.ts:86`, dont le titre dit `accent` et `muted` « absents du thème : rendu nul » : le titre seul change (« ni accent ni muted : la désignation reste `primary` »), les assertions restent ; si la TVA modifie ce fichier, le titre attend son entrée. Greper le symptôme : `indigo`, `#645`, `non défini`. `account-autocomplete-classes.ts` (zone de la TVA) reste tel quel : voir *Angles morts*.
-- [ ] **T6 — Tests existants** qui lisent une couleur, à garder verts sans les changer : `destructive-buttons.spec.ts` (bordure et contour de focus), `exchange-rates.spec.ts:237` (la mention reste rouge), `reconciliation-group.spec.ts:145`, `reports-entry-documents.spec.ts:158`, `email-templates.spec.ts:207`, `homepage-charts.test.ts`, `ContactPicker.test.ts:490-530`, `account-autocomplete-classes.test.ts`, `company-conflict.test.ts`. `account-links-k9.spec.ts:82` bornait son contrôle axe à cause de `text-success` : corriger le commentaire, ne pas élargir.
-- [ ] **T7 — Recette visuelle** : avant et après, **mêmes vues, mêmes données**, 1440 px et 1280 px, thème clair, base de démonstration jetable, hors du dépôt (`kesh-gate-logs/s98-2/{avant,apres}/`) :
+- [x] **T3 — `app.css`** : C-2 à C-7, chaque valeur avec son contraste en commentaire.
+- [x] **T4 — Les composants** : C-8 à C-10 ; `/design-system` montre les textes d'état, un champ dans ses trois écritures, les quatre états de paiement.
+- [x] **T5 — Commentaires devenus faux** : `ui/button/button.svelte:17-18` (« jeton `ring` absent »), `company-conflict.ts:170-174` (« `bg-input` n'est pas un jeton » ; 4,55:1 devient 5,68:1), en-têtes de `jetons-non-definis.test.ts` et de `link-class.ts`, `DunningPausedBadge`, `ReminderNoEmailBadge` et `invoices.spec.ts:215` (« patron `PaymentStatusBadge` »), et `account-autocomplete-classes.test.ts:86`, dont le titre dit `accent` et `muted` « absents du thème : rendu nul » : le titre seul change (« ni accent ni muted : la désignation reste `primary` »), les assertions restent ; si la TVA modifie ce fichier, le titre attend son entrée. Greper le symptôme : `indigo`, `#645`, `non défini`. `account-autocomplete-classes.ts` (zone de la TVA) reste tel quel : voir *Angles morts*.
+- [x] **T6 — Tests existants** qui lisent une couleur, à garder verts sans les changer : `destructive-buttons.spec.ts` (bordure et contour de focus), `exchange-rates.spec.ts:237` (la mention reste rouge), `reconciliation-group.spec.ts:145`, `reports-entry-documents.spec.ts:158`, `email-templates.spec.ts:207`, `homepage-charts.test.ts`, `ContactPicker.test.ts:490-530`, `account-autocomplete-classes.test.ts`, `company-conflict.test.ts`. `account-links-k9.spec.ts:82` bornait son contrôle axe à cause de `text-success` : corriger le commentaire, ne pas élargir.
+- [x] **T7 — Recette visuelle** : avant et après, **mêmes vues, mêmes données**, 1440 px et 1280 px, thème clair, base de démonstration jetable, hors du dépôt (`kesh-gate-logs/s98-2/{avant,apres}/`) :
   - Factures (filtres compris) ; Factures fournisseurs, une ligne survolée ; Avoirs ; Échéancier avec les quatre états, dont « En retard » sur ligne teintée ;
   - Contacts et son dialogue de création ; un champ en erreur, un champ désactivé, un champ au focus ;
   - Rapports : bilan et balance (lignes de total), grand livre d'un compte ; Postes ouverts ;
@@ -230,11 +230,11 @@ Total : 38 + 1 + 70 + 25 + 1 + 12 = 147.
   - Contacts sur un système en sombre, avant et après.
 
   À l'œil : les totaux des rapports se détachent-ils encore ? la pastille « En retard » se voit-elle sur sa ligne ? un champ désactivé se distingue-t-il ? **À montrer à Guy** : « Partiellement payée » a le bleu de « Validée » (*Angles morts*).
-- [ ] **T8 — Manuel et charte** :
-  - `facturation.tex`, § `sec:echeancier`, règles : l'état de paiement se lit à une pastille (*Payée* verte, *En retard* orange, *Partiellement payée* bleue, *Impayée* grise), le mot toujours écrit ; même pastille sur la fiche d'une facture validée. Numéro `% Rnnn` : le premier libre relu sur toutes les branches (R460 est pris) ;
+- [x] **T8 — Manuel et charte** :
+  - `facturation.tex`, § `sec:echeancier`, règles : l'état de paiement se lit à une pastille (*Payée* verte, *En retard* jaune, *Partiellement payée* bleue, *Impayée* grise), le mot toujours écrit ; même pastille sur la fiche d'une facture validée. Numéro `% Rnnn` : le premier libre relu sur toutes les branches (R460 est pris) ;
   - `rapports-comptables.tex:359` (« Un lien se reconnaît à son soulignement léger, sans compter sur la couleur ») : reste vrai, inchangé ; `factures-fournisseurs-et-paiements.tex:914` (« bordé d'orange ») et `comptabilite-multi-devises.tex` (« en rouge ») aussi ;
   - `ux-design-specification.md`, § *Système de Couleurs* : les textes d'état, le bord des champs (« Bordures » cite les contours de champs, qui ont désormais leur couleur), le survol ; les ratios recalculés (14,63 et 5,94, au lieu de 13.5 et 4.6).
-- [ ] **T9 — Trier la table des pastilles** : dans `RESTE`, dire en commentaire pour chacun des 18 fichiers si ses pastilles disent un état (à déployer) ou une étiquette. Aucun autre écran converti.
+- [x] **T9 — Trier la table des pastilles** : dans `RESTE`, dire en commentaire pour chacun des 18 fichiers si ses pastilles disent un état (à déployer) ou une étiquette. Aucun autre écran converti.
 - [ ] **T10 — Gates** : gate ciblé entre les passes ; gate complet et **E2E complet** au dernier commit de code : c'est la story qui touche tous les écrans. `sitesTotal` : aucun changement attendu.
 
 ## Commandes
@@ -276,7 +276,7 @@ Les bordures sans couleur, les champs et les liens ont été comptés par l'arbr
 ## Angles morts assumés
 
 - **Indigo hors des liens** : onglet actif des Rapports (`reports/+page.svelte:1762`), rupture d'exercice du grand livre (`GeneralLedgerView:393`), cadre et étiquette des Postes ouverts (`LetteringGroupPanel:55`, `ProposalsPanel:76`), focus d'un bouton de repli (`GroupedReportRows:164`). Ce ne sont pas des liens ; ils suivront leur écran.
-- **Trois champs en `border-gray-300`** (`ReportSelector.svelte:121`, `:156`, `:168` ; 1,47:1) et **sept champs sans aucun bord** (`BankProfileForm.svelte:284-313`) : couleur ou absence écrite à la balise ; avec le champ commun (98-5 et son déploiement).
+- **Trois champs en `border-gray-300`** (`ReportSelector.svelte:121`, `:156`, `:168` ; 1,47:1) et **dix-sept champs sans épaisseur de bord** (`BankProfileForm`, 14 ; `BankProfileSelector`, `BankImportUpload` et `ManualStatementForm`, un chacun : leur classe dit `rounded border-border` sans `border`, ou ne dit rien ; recomptés au développement, la fiche disait sept ; les trois de `ReportSelector` n'ont pas d'épaisseur non plus) : couleur ou absence écrite à la balise ; avec le champ commun (98-5 et son déploiement).
 - **Boutons secondaires** : leur contour reste à 1,23:1 ; leur texte suffit à les reconnaître, et le survol se voit désormais.
 - **L'élément désigné d'une liste `ui/select`** se distingue par le fond (1,22:1) et la couleur du texte, sous 3:1 ; aujourd'hui, par rien.
 - **Boutons à allure de lien** : onze, dont deux sans couleur et un rouge ; ce sont des actions, non des liens.
@@ -285,13 +285,15 @@ Les bordures sans couleur, les champs et les liens ont été comptés par l'arbr
 - **« Partiellement payée » a le même bleu que « Validée »** (ton `info`) : les deux pastilles ne se côtoient sur aucun écran des factures clients (la liste dit l'état de la facture, la fiche et l'Échéancier l'état de paiement), et le mot est toujours écrit. Guy en juge sur les captures ; un autre ton ne changerait qu'une ligne de `payment-status-tone.ts`, et sa phrase au manuel.
 - **Texte indicatif des champs** : les trois emplois de `placeholder:` (`ui/input`, deux ; `ui/select`, un) sont en `muted-foreground` et passent à 5,94:1. Une variante `placeholder:text-text-muted` ou `placeholder:text-warning` lirait aussi les couleurs de texte de C-4 (moteur interrogé).
 - **`jetonDans`** garde les anciennes valeurs de `--color-*` : un test qui mesurerait par elle `text-warning` ou `text-text-muted` mesurerait une couleur qui n'est plus celle du texte. Aucun ne le fait aujourd'hui (quatre fichiers l'emploient).
+- **Deux liens dont le contenu impose sa couleur** : le Plan comptable (`accounts/+page.svelte:659`, numéro gris et nom noir, soulignés de bleu) et la date des Dernières écritures de l'accueil (`RecentEntriesCard.svelte:36`, grise). AC7 n'y est donc pas tenu au sens strict. Solution la plus simple : retirer ces trois classes de couleur ; le premier est un écran de la TVA (C-1), les deux attendent.
+- **Un champ et deux boutons de la réconciliation gardent un bord noir**, écrit à la balise (`border-text` : `reconciliation/+page.svelte:68`, `ReconciliationProposals.svelte:704`, `:990`).
 - Les autres pastilles (28) gardent leur allure jusqu'au déploiement.
 
 ## Notes de version
 
 - Une apparence plus calme sur tous les écrans : filets gris fins, champs tous de même allure, ligne survolée et élément de menu désigné visibles, infobulles et dialogues à fond plein.
 - Les avertissements, erreurs et confirmations se lisent mieux ; tous les liens sont bleus.
-- Échéancier et fiche d'une facture : l'état de paiement prend la même pastille que les listes (payée verte, en retard orange, partiellement payée bleue, impayée grise).
+- Échéancier et fiche d'une facture : l'état de paiement prend la même pastille que les listes (payée verte, en retard jaune, partiellement payée bleue, impayée grise).
 
 ## Fichiers touchés
 
@@ -302,6 +304,35 @@ Modules de production : **quatre** — le thème (`app.css`, avec sa page `/desi
 ## Questions au Project Lead
 
 Aucune. Q2 est tranchée ; l'allure se juge sur les captures, avant la 98-3.
+
+## Dev Agent Record
+
+**Modèle** : Opus 5.5. Journaux et captures dans `kesh-gate-logs/s98-2/`, hors du dépôt.
+
+**Rouge puis vert**. Rouge commité (`6a579aa12`) : 55 tests unitaires rouges sur les fichiers ciblés (`rouge.log`), tous sur la couleur, la classe ou le ton attendu ; 6 des 7 tests de `theme-couleurs.spec.ts` rouges contre l'ancien build (`rouge-e2e.log`), AC9 vert comme prévu. Après le code (`74096315e`) : 211 verts sur les mêmes fichiers, 7 verts en E2E. Deux tests de la spec avaient un sélecteur faux après leur première assertion, corrigé au vert.
+
+**Mutations** (`mutations.py`, `mutations.log`), sur `0c5b2d730`, restaurées par `git checkout`, fichier touché, arbre contrôlé propre : 16 jouées, **16 tuées**. Douze en unitaire : texte `warning` trop clair, `text-text-muted` non redéfini, bord des champs trop pâle, `ring` retiré, `dark:` rendu au système, fond de la pastille `warning`, ton de `partial`, `aria-label` revenu, lien indigo, icône indigo, infobulle en `muted-foreground`, couleur inexistante. Quatre en E2E, **dans un même build**, chacune faisant rougir son test : contours colorés (AC9), liens soulignés (AC7), champs `border-border` (AC3), `dark:` (AC8). La première règle de base (filets) est éprouvée par le rouge d'avant le code, non par une mutation.
+
+**Contrôles**, sur `0c5b2d730` : `npm run check` 0 erreur, 30 avertissements ; `lint-i18n-ownership` réussi ; `test:unit` complet 7139 verts, 401 fichiers ; `build` réussi. `sitesTotal` inchangé.
+
+**E2E ciblé** : 76 verts, 0 rouge (`theme-couleurs`, `destructive-buttons`, `exchange-rates`, `reconciliation-group`, `reports-entry-documents`, `email-templates`, `account-links-k9`, `invoices`), joués sur l'arbre devenu `74096315e` ; `theme-couleurs` rejoué seul sur `0c5b2d730`, 7 verts.
+
+**Non lancés** : gate complet (`test-fast.sh`, `gate-ci.sh`, dont `textes_coherents`) et E2E complet, à l'orchestrateur : T10 reste ouverte. PDF du manuel non compilés.
+
+**Captures** (base jetable, données inventées, thème clair) : 44 vues à 1440 et 1280 px, soit 88 fichiers dans `avant/` et 88 dans `apres/`, même jeu de données rendu avant chaque série ; page `avant-apres.html` pour Guy. Les vues à 1440 px ont toutes été ouvertes, en planches réduites ; à 1280 px, quatre seulement (Factures, Échéancier, lot de paiement, saisie d'une écriture).
+- *Les totaux des rapports se détachent-ils ?* Oui, par le gras ; moins qu'avant, leur filet noir étant devenu gris pâle. À juger par Guy.
+- *« En retard » se voit-il sur sa ligne ?* Oui, nettement.
+- *Un champ désactivé se distingue-t-il ?* Oui : fond gris pâle et texte estompé.
+- *À montrer à Guy* : « Partiellement payée » a le bleu de « Validée ».
+
+**Écarts à la fiche et constats** :
+1. La pastille « En retard » (`#fde68a`) se voit **jaune**, non orange. Aucune valeur changée : le manuel, les notes de version et les commentaires disent « jaune ».
+2. Une ligne en retard de l'Échéancier a le fond `#fbf1e6` (`warning` à 10 %), non `#fef3c7` ; l'ancien fond de pastille s'y confondait tout de même (1,002:1), le nouveau s'en détache à 1,12:1.
+3. Le manuel dit en plus qu'une facture réglée en partie garde « Partiellement payée » après l'échéance, le fond de sa ligne disant le retard (règle visible, absente de la fiche).
+4. AC7 et AC3 : deux liens et dix-sept champs échappent au thème parce que leur balise en décide ; voir *Angles morts*.
+5. `button-destructive.test.ts` et `i18n-keys.test.ts` : un commentaire devenu faux chacun, hors de la liste de T5.
+
+**Fichiers** : ceux de § *Fichiers touchés*, plus les deux tests ci-dessus et les commentaires d'`invoices.spec.ts` et d'`account-links-k9.spec.ts`.
 
 ## Change Log
 
@@ -314,3 +345,4 @@ Aucune. Q2 est tranchée ; l'allure se juge sur les captures, avant la 98-3.
   - Passe suivante : **P2 ciblée, Haiku** (`98-2-validation-prompt-p2-ciblee.md`) : le patch est local, une règle d'`app.css` et du texte.
 - 2026-12-08 — **Validation P2 ciblée** (Haiku, sur `74280c6d6`) : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2, corrigés (deux formulations : épreuve faite hors du dépôt, règle à poser et non posée). Axes non exercés repris par l'orchestrateur : les trois `placeholder:` et `jetonDans` relus au code, recoupements des Epics 94, 95 et 96 rejoués, PDF versionnés des deux manuels cherchés (aucune mention du contour ou de la couleur d'un bouton). Validation terminée, `ready-for-dev`.
 - 2026-12-08 — **Étape 0 du développement** (Opus 5.5, sur `0b4605460`) : les commandes rejouées rendent les décomptes de la fiche (douze noms, 243 occurrences dans 74 fichiers ; textes d'état 18, 9, 1 et 43 ; 114 fichiers en `text-text-muted` ; 32 règles `dark:` dans 8 fichiers). Branches actives des Epics 68, 70, 72, 77, 80 et 91 à 96, locales et distantes : aucun nom de couleur non défini ajouté, seuls `width` et `anchor` (Epic 95). Fichiers communs : `facturation.tex` (80, 94, 95, 96) et `company-conflict.ts` (96-6), comme prévu. Aucune branche de la TVA visible. `class:border-border` et une classe d'erreur ne se posent jamais ensemble sur un champ : la règle d'utilité de C-5 tient. Premier numéro de règle libre au manuel : R461. Statut `in-progress`.
+- 2026-12-08 — **Développement terminé** (Opus 5.5) : tests rouges commités, `app.css`, pastille de paiement, liens, infobulle, `/design-system`, manuel, charte, tri des pastilles, captures ; 16 mutations tuées sur 16. Contrôles, écarts et constats au Dev Agent Record. Gate complet et E2E complet restent à lancer (T10). Statut `review`, prompt de revue `98-2-review-prompt-p1.md` (Sonnet, passe complète).
