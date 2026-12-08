@@ -1,242 +1,270 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="fr-CH">
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
-	<title>Kesh — Open-source Swiss accounting & invoicing</title>
-	<meta name="description" content="Kesh is a free, open-source, self-hosted accounting and management software for Swiss freelancers, SMEs, and associations. Built with Rust, SvelteKit, and MariaDB." />
-	<meta name="theme-color" content="#0f172a" />
+	<title>Kesh — la comptabilité suisse, libre et chez vous</title>
+	<meta name="description" content="Kesh est un logiciel libre de comptabilité suisse : partie double, QR-facture, import bancaire. Gratuit, il s'installe sur votre serveur en moins de 10 minutes." />
+	<meta name="theme-color" content="#ffffff" />
+	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/" />
+	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/" />
 	<link rel="icon" type="image/svg+xml" href="img/logo.svg" />
-	<link rel="preconnect" href="https://fonts.googleapis.com" />
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-	<script src="https://cdn.tailwindcss.com"></script>
-	<script>
-		tailwind.config = {
-			darkMode: 'class',
-			theme: {
-				extend: {
-					colors: {
-						accent: { DEFAULT: '#10b981', soft: '#10b98115' },
-					},
-				},
-			},
-		};
-	</script>
 	<link rel="stylesheet" href="css/style.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
-
-	<!-- Navigation -->
-	<header class="sticky top-0 z-50 backdrop-blur-md bg-slate-950/70 border-b border-slate-800">
-		<nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-			<a href="index.html" class="flex items-center gap-3 group">
-				<img src="img/logo.svg" alt="Kesh logo" class="w-9 h-9 transition-transform group-hover:scale-110" />
-				<span class="text-xl font-bold tracking-tight">Kesh</span>
+<body>
+	<a class="skip" href="#main">Aller au contenu</a>
+	<header class="site-header">
+		<div class="wrap">
+			<a class="brand" href="index.html" aria-label="Accueil de Kesh">
+				<img src="img/logo.svg" alt="" width="36" height="36" />
+				<span>Kesh</span>
 			</a>
-			<div class="hidden md:flex items-center gap-8 text-sm font-medium">
-				<a href="index.html" class="text-emerald-400">Home</a>
-				<a href="about.html" class="text-slate-300 hover:text-white transition-colors">About</a>
-				<a href="roadmap.html" class="text-slate-300 hover:text-white transition-colors">Roadmap</a>
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="text-slate-300 hover:text-white transition-colors">Issues</a>
-				<a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition-colors">
-					<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-					GitHub
-				</a>
-			</div>
-			<button id="menu-toggle" class="md:hidden text-slate-300 hover:text-white" aria-label="Toggle menu">
-				<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
-			</button>
-		</nav>
-		<div id="mobile-menu" class="hidden md:hidden border-t border-slate-800 bg-slate-950">
-			<div class="flex flex-col gap-4 px-4 py-4 text-sm">
-				<a href="index.html" class="text-emerald-400">Home</a>
-				<a href="about.html" class="text-slate-300">About</a>
-				<a href="roadmap.html" class="text-slate-300">Roadmap</a>
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="text-slate-300">Issues</a>
-				<a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener" class="text-emerald-400 font-semibold">GitHub →</a>
+			<nav class="nav" aria-label="Navigation">
+				<a href="index.html#features">Fonctionnalités</a>
+				<a href="installer.html">Installer</a>
+				<a href="roadmap.html">Feuille de route</a>
+				<a href="about.html">À propos</a>
+			</nav>
+			<div class="header-end">
+				<div class="lang">
+					<span aria-current="true">FR</span>
+					<a href="en/index.html" hreflang="en" lang="en" title="English">EN</a>
+				</div>
+				<a href="installer.html" class="btn btn-primary btn-small">Installer Kesh</a>
 			</div>
 		</div>
 	</header>
 
-	<!-- Hero -->
-	<section class="relative overflow-hidden">
-		<div class="absolute inset-0 bg-grid opacity-50"></div>
-		<div class="absolute inset-0 hero-gradient"></div>
-		<div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 sm:py-32 lg:py-40">
-			<div class="max-w-4xl mx-auto text-center">
-				<div class="animate-fade-up inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm font-medium mb-6">
-					<span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-					v0.24.1 released — a security fix: the library that sends e-mails is updated (update soon if your Kesh sends e-mails), no migration; v0.24.0 released — one database migration, so a complete backup before upgrading is required: dunning fees are booked when the customer pays them (the reminder&rsquo;s QR bill carries the amount due plus the unpaid fees, and the part of a payment above the amount due goes to the dunning fee income account), each reminder has its own fee and an administrator can cancel a reminder; a supplier invoice line whose VAT rate has more than two decimals is refused; reconciliation refuses a payment provider&rsquo;s account and no longer writes a payout&rsquo;s receipt twice; an &ldquo;i&rdquo; next to an account shows its balances and last movements (contribution by Beat); the API refuses some calls it used to accept. v0.23.1 — a release without database migration: after a lost server reply, the screen checks before letting you retry (invoice, credit note, hand-entered statement, payment batch, supplier invoice draft, bank account), and the pain.001 payment file rounds each amount to the nearest cent with a control sum equal to the sum of the amounts written. v0.23.0 released — one database migration, so a complete backup before upgrading is required: an account can designate a mirror account, on which the balance sheet and the income statement show a balance that runs the wrong way, without any entry; an account shown anywhere opens its general ledger, and an entry number opens the entry; the server stops cleanly; a transfer between two Wise accounts is no longer written twice. v0.22.0 — a release without database migration, whose announced API contract change raises the minor version: a test e-mail (<em>Settings &rarr; Test e-mail</em>) checks the sending of invoices before the first real one, the side menu opens one group at a time, and an account that carries entries or that invoicing uses no longer receives an active sub-account (refused with a 409). v0.21.0 — a corrective release without database migration, whose announced API contract changes raise the minor version: an entry or a currency conversion identical to one of the same date is refused until you confirm, so a lost response no longer records it twice; cancelling a reconciliation, a settlement, a supplier payment or a supplier invoice reverses the entry at its own date, in its own fiscal year. v0.20.1 — a release without database migration: the lines of a draft invoice can be moved up or down, the order being that of the PDF and of the credit note; reports can be navigated (the browser&rsquo;s Back and Forward buttons return to the previous report, an account number opens its ledger, the supporting documents of an entry open from the journals and the ledger); the VAT rates page saves a rate again; the interface mode of the installation can only be changed by the Administrator. v0.20.0 — PayPal, Stripe and Wise accounts kept like bank accounts (statement import &mdash; for PayPal and Stripe also a download through the provider&rsquo;s API &mdash;, matches accepted in one batch, nothing written without your approval); comment lines on customer invoices; report amounts rounded to the cent; balance sheet, income statement and trial balance by account groups, following the chart of accounts; the company name under the logo and in the tab title; three database migrations, so a complete backup before upgrading is required. v0.19.1 — a corrective release, no database migration: a pasted text that is too long (a company or customer address, an e-mail, a first or last name, an article name) is refused with the field named instead of being cut silently; an ambiguous amount like &ldquo;1.250&rdquo; is refused in an article price, reminder fees, the minimum invoice amount and the entry filters; refusal messages are readable; an account&rsquo;s parent can be changed after creation; report PDFs right-align their amounts; the exchange rates of withdrawn currencies are kept. v0.19.0 — multi-currency accounting (off by default, final once enabled: currency carried by the account, monthly rates of the Swiss tax administration, entries and conversions in foreign currency, reports in both currencies, year-end revaluation); one bank movement settles several invoices, customer or supplier; an invoice&rsquo;s analytical account can be changed, even once paid; the QR bill follows the SIX grid; the company name can be corrected in the settings; four database migrations, so a complete backup before upgrading is required. v0.18.0: the setup wizard shows a screen to the very end and no longer refuses to finish when a page was opened before it; the analytical axis is now called &ldquo;analytical account&rdquo;; an ambiguous amount like &ldquo;1.250&rdquo; is refused in opening balances, supplier bills and payments too; settling an invoice&rsquo;s remainder refuses a retyped VAT account; the audit log filters count Zurich days; the QR bill has both cutting lines with scissors; no database migration. v0.17.8 was a corrective release before the first invoice: Enter in an invoice&rsquo;s revenue account field no longer saves the old account; an ambiguous amount like &ldquo;1.234&rdquo; is refused instead of being read as one franc and a fraction, in manual entries and in an invoice&rsquo;s unit price; splitting a bank transaction says what is missing; the audit log credits an API key with the payments it cancels; no database migration. v0.17.7 made today&rsquo;s date Zurich&rsquo;s, even at night, and refused a retyped designated account at validation. v0.17.6 kept a credit card as an account, entered a bank account&rsquo;s opening balance with it, and made reconciliation post manual entries to any account and flag what looks already booked. v0.17.5 numbered supplier bills and added the home page charts; v0.17.4 made the session safer and added the backup before migrating; v0.17.3 stopped the session from closing while you work; v0.17.0 brought supplier bills drafted, corrected and validated, and bank statements typed in by hand. Kesh keeps its author&rsquo;s real books since 2026-10-31; no fiscal year has been closed in it yet, and Swiss VAT is not yet enforceable
-				</div>
-				<h1 class="animate-fade-up delay-1 text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight mb-6">
-					Open-source <span class="bg-gradient-to-r from-emerald-400 via-blue-400 to-emerald-500 bg-clip-text text-transparent">Swiss accounting</span> &amp; invoicing
-				</h1>
-				<p class="animate-fade-up delay-2 text-lg sm:text-xl text-slate-300 max-w-2xl mx-auto mb-10 leading-relaxed">
-					Kesh is a free, self-hosted accounting and management platform for Swiss freelancers, SMEs, and associations. QR Bill 2.2, CAMT.053 import, multi-tenant, multilingual.
-				</p>
-				<div class="animate-fade-up delay-3 flex flex-col sm:flex-row gap-4 justify-center">
-					<a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition-colors">
-						<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-						View on GitHub
-					</a>
-					<a href="roadmap.html" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-700 hover:border-slate-500 hover:bg-slate-800/50 transition-colors text-slate-100 font-semibold">
-						Roadmap
-						<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-					</a>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- Key features -->
-	<section class="border-t border-slate-800 bg-slate-900/50">
-		<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-			<div class="text-center mb-14">
-				<h2 class="text-3xl sm:text-4xl font-bold tracking-tight mb-4">Built for Swiss financial workflows</h2>
-				<p class="text-slate-400 max-w-2xl mx-auto">Compliance, security, and a modern stack — designed from day one for freelancers, SMEs, and accounting professionals.</p>
-			</div>
-
-			<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-				<div class="p-6 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition-colors">
-					<div class="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4">
-						<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-					</div>
-					<h3 class="text-lg font-semibold mb-2">Double-entry bookkeeping</h3>
-					<p class="text-sm text-slate-400">Swiss chart of accounts, validated journal entries, open items of third-party accounts with manual matching, and an audit log that a backup import no longer replaces.</p>
-				</div>
-
-				<div class="p-6 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition-colors">
-					<div class="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4">
-						<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
-					</div>
-					<h3 class="text-lg font-semibold mb-2">QR Bill 2.2</h3>
-					<p class="text-sm text-slate-400">Pixel-perfect Swiss QR-Bill PDF generation, fully compliant with SIX 2.2 specification — and one-click <strong class="text-slate-200">invoice emailing</strong> in your client's language (FR/DE/IT/EN templates, locked recipient, reply-to your mailbox).</p>
-				</div>
-
-				<div class="p-6 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition-colors">
-					<div class="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4">
-						<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-					</div>
-					<h3 class="text-lg font-semibold mb-2">CAMT.053 + CSV import</h3>
-					<p class="text-sm text-slate-400">Bank statement import in ISO 20022 CAMT.053 format and configurable CSV profiles per bank.</p>
-				</div>
-
-				<div class="p-6 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition-colors">
-					<div class="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4">
-						<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"/></svg>
-					</div>
-					<h3 class="text-lg font-semibold mb-2">Multilingual</h3>
-					<p class="text-sm text-slate-400">French, German, Italian, English. Locale-aware formatting (apostrophes for thousands, dd.mm.yyyy dates).</p>
-				</div>
-
-				<div class="p-6 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition-colors">
-					<div class="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4">
-						<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-					</div>
-					<h3 class="text-lg font-semibold mb-2">Multi-tenant &amp; RBAC</h3>
-					<p class="text-sm text-slate-400">Strict company-level isolation, role-based access control, JWT + refresh tokens.</p>
-				</div>
-
-				<div class="p-6 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 transition-colors">
-					<div class="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4">
-						<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
-					</div>
-					<h3 class="text-lg font-semibold mb-2">Self-hosted &amp; free</h3>
-					<p class="text-sm text-slate-400">EUPL 1.2 license. Docker Compose deployment. Your data stays on your infrastructure.</p>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- Tech stack -->
-	<section class="border-t border-slate-800">
-		<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-			<div class="grid lg:grid-cols-2 gap-12 items-center">
+	<main id="main">
+		<section class="hero">
+			<div class="wrap">
 				<div>
-					<h2 class="text-3xl sm:text-4xl font-bold tracking-tight mb-4">Modern, type-safe stack</h2>
-					<p class="text-slate-400 mb-6 leading-relaxed">Kesh is built on a deliberately conservative selection of modern, type-safe technologies. The accounting engine is pure Rust with comprehensive unit tests; the web layer uses Axum and SvelteKit for performance and DX.</p>
-					<dl class="space-y-3 text-sm">
-						<div class="flex gap-3">
-							<dt class="text-emerald-400 font-mono w-24 shrink-0">Backend</dt>
-							<dd class="text-slate-300">Rust 1.97 (edition 2024), Axum, SQLx</dd>
-						</div>
-						<div class="flex gap-3">
-							<dt class="text-emerald-400 font-mono w-24 shrink-0">Frontend</dt>
-							<dd class="text-slate-300">SvelteKit 2 + Svelte 5, TypeScript, Tailwind CSS 4</dd>
-						</div>
-						<div class="flex gap-3">
-							<dt class="text-emerald-400 font-mono w-24 shrink-0">Database</dt>
-							<dd class="text-slate-300">MariaDB 10.11+</dd>
-						</div>
-						<div class="flex gap-3">
-							<dt class="text-emerald-400 font-mono w-24 shrink-0">Deploy</dt>
-							<dd class="text-slate-300">Docker Compose</dd>
-						</div>
-						<div class="flex gap-3">
-							<dt class="text-emerald-400 font-mono w-24 shrink-0">Testing</dt>
-							<dd class="text-slate-300">cargo test, Vitest, Playwright</dd>
-						</div>
-					</dl>
+					<span class="eyebrow">Libre et gratuit · licence EUPL 1.2</span>
+					<h1>Votre comptabilité suisse, <span class="hl">chez vous</span>.</h1>
+					<p class="lead">Kesh tient vos livres en partie double, émet vos factures avec QR-facture et suit votre banque. Il s'installe sur votre propre serveur, qui garde vos livres.</p>
+					<div class="actions">
+						<a class="btn btn-primary btn-stack" href="installer.html"><span>Installer Kesh</span><small>en moins de 10 minutes</small></a>
+						<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>La brochure, sur la page de la version</a>
+					</div>
+					<p class="hero-note">Pour indépendants, petites entreprises, associations et particuliers. Interface en français, en allemand, en italien et en anglais (les traductions n'ont pas encore été relues par des locuteurs natifs).</p>
 				</div>
-				<div class="relative">
-					<div class="absolute -inset-4 bg-gradient-to-r from-emerald-500/20 to-blue-500/20 rounded-2xl blur-xl"></div>
-					<pre class="relative rounded-xl border border-slate-800 bg-slate-900 p-6 text-sm overflow-x-auto"><code class="text-slate-200"><span class="text-slate-500"># Quick start</span>
-git clone https://github.com/guycorbaz/kesh.git
-<span class="text-emerald-400">cd</span> kesh
+				<figure class="shot">
+					<div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+					<img src="img/vitrine/accueil-graphiques.png" alt="Le tableau de bord de Kesh : revenus et dépenses par mois, principaux postes de charges" />
+					<figcaption>Le tableau de bord : revenus et dépenses de l'exercice, mois par mois, et principaux postes de charges.</figcaption>
+				</figure>
+			</div>
+		</section>
 
-<span class="text-slate-500"># Start MariaDB + backend</span>
-docker compose -f docker-compose.dev.yml up -d
+		<section class="standards" aria-label="Normes prises en charge">
+			<ul class="wrap">
+				<li>QR-facture SIX 2.2</li>
+				<li>Relevés CAMT.053 et CSV</li>
+				<li>Paiements pain.001</li>
+				<li>Plans comptables suisses</li>
+				<li>FR · DE · IT · EN</li>
+				<li>Docker</li>
+			</ul>
+		</section>
 
-<span class="text-slate-500"># Frontend (hot reload)</span>
-<span class="text-emerald-400">cd</span> frontend &amp;&amp; npm install &amp;&amp; npm run dev
+		<section class="section" id="features">
+			<div class="wrap">
+				<div class="section-head">
+					<span class="kicker">Ce que fait Kesh</span>
+					<h2>Tout ce qu'il faut pour tenir vos livres</h2>
+					<p>De la facture au bilan, au rythme de votre banque.</p>
+				</div>
+				<div class="grid grid-3">
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 0 1 2-2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></div>
+					<h3>Facturer</h3>
+					<ul class="ticks">
+						<li>Factures en PDF, avec la QR-facture selon la norme SIX 2.2.</li>
+						<li>Envoi par e-mail depuis Kesh, dans la langue du client, une fois votre serveur d'envoi (SMTP) renseigné.</li>
+						<li>Suivi des échéances et rappels.</li>
+						<li>Une facture validée s'annule par un avoir, qui passe son écriture.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></div>
+					<h3>Payer vos fournisseurs</h3>
+					<ul class="ticks">
+						<li>Factures reçues, avec leur compte de charge et leur TVA.</li>
+						<li>Documents reçus en PDF ou en image : Kesh lit leur QR-facture quand il y en a une.</li>
+						<li>Un fichier pain.001 à importer dans votre e-banking.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></div>
+					<h3>Suivre la banque</h3>
+					<ul class="ticks">
+						<li>Relevés bancaires au format CAMT.053 ou CSV.</li>
+						<li>Kesh propose les rapprochements ; vous acceptez ou refusez chacun.</li>
+						<li>Lettrage des comptes de tiers et postes ouverts à une date.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7M8 11h7"/></svg></div>
+					<h3>Tenir les comptes</h3>
+					<ul class="ticks">
+						<li>Partie double, sur un plan comptable suisse : PME, indépendant ou association.</li>
+						<li>TVA suisse : taux, TVA sur les factures et rapport par période.</li>
+						<li>Comptes analytiques : un immeuble, un véhicule, une activité.</li>
+						<li>Plusieurs devises, si vous l'activez.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg></div>
+					<h3>Voir clair</h3>
+					<ul class="ticks">
+						<li>Un tableau de bord : revenus, dépenses, principaux postes de charges.</li>
+						<li>Bilan, compte de résultat, balance, journaux et grand livre, en PDF ou en CSV.</li>
+						<li>La balance âgée : ce que vos clients doivent encore, par ancienneté.</li>
+						<li>La clôture verrouille l'exercice ; les soldes du bilan passent seuls à l'exercice suivant.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
+					<h3>Garder la main</h3>
+					<ul class="ticks">
+						<li>Kesh s'installe sur votre serveur et y enregistre vos livres.</li>
+						<li>Une sauvegarde complète par jour, par défaut, dans un seul fichier ; le fichier <code>.env</code> se garde à part.</li>
+						<li>Une API, avec des clés en lecture seule ou en lecture et écriture.</li>
+						<li>Un agent IA peut lire vos livres, sans rien y écrire. La fonction est désactivée par défaut et seul un administrateur l'active ; ce que l'agent lit part, le plus souvent, chez le fournisseur du modèle choisi.</li>
+					</ul>
+				</article>
+			</div>
+			</div>
+		</section>
 
-<span class="text-slate-500"># → http://localhost:5173</span>
-<span class="text-slate-500"># → create the administrator at /setup</span></code></pre>
+		<section class="section section-alt">
+			<div class="wrap">
+				<div class="split">
+					<div>
+						<span class="kicker">Rapports</span>
+						<h2>Vos chiffres, clairs et exportables</h2>
+						<p>Bilan, compte de résultat, balance, journaux et grand livre : chaque rapport se lit à l'écran, groupé selon votre plan comptable, et s'exporte en PDF ou en CSV pour votre fiduciaire.</p>
+						<p class="small-print">Kesh fournit les chiffres ; la mise en forme légale des comptes annuels reste à produire avec votre fiduciaire.</p>
+					</div>
+					<figure class="shot">
+					<div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+					<img src="img/vitrine/bilan.png" alt="Le bilan dans Kesh : actifs, passifs et capitaux propres, groupés selon le plan comptable" loading="lazy" />
+					<figcaption>Rapports comptables, onglet Bilan.</figcaption>
+				</figure>
+				</div>
+				<div class="split reverse">
+					<div>
+						<span class="kicker">Plan comptable</span>
+						<h2>Un plan suisse, prêt dès le premier jour</h2>
+						<p>Au premier démarrage, vous choisissez votre type d'organisation — indépendant, association ou PME — et Kesh met en place le plan comptable qui lui correspond. Vous y ajoutez vos comptes, les regroupez, et archivez ceux qui ne servent plus.</p>
+					</div>
+					<figure class="shot shot-crop">
+					<div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+					<div class="crop"><img src="img/vitrine/plan-comptable.png" alt="Le plan comptable de Kesh : les comptes du plan PME, avec leurs groupes" loading="lazy" /></div>
+					<figcaption>Plan comptable : les comptes du plan PME, avec leurs groupes.</figcaption>
+				</figure>
 				</div>
 			</div>
-		</div>
-	</section>
+		</section>
 
-	<!-- CTA -->
-	<section class="border-t border-slate-800 bg-gradient-to-b from-slate-900/50 to-slate-950">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
-			<h2 class="text-3xl sm:text-4xl font-bold tracking-tight mb-4">Get involved</h2>
-			<p class="text-slate-400 mb-8 max-w-2xl mx-auto">Kesh is in active development under the EUPL 1.2 license. Contributions, bug reports, and feature requests are welcome.</p>
-			<div class="flex flex-col sm:flex-row gap-4 justify-center">
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition-colors">
-					Browse issues
-					<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-				</a>
-				<a href="about.html" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-700 hover:border-slate-500 hover:bg-slate-800/50 transition-colors text-slate-100 font-semibold">
-					Learn more
-				</a>
+		<section class="section">
+			<div class="wrap">
+				<div class="section-head">
+					<span class="kicker">Pour qui</span>
+					<h2>Pensé pour la Suisse, à votre échelle</h2>
+				</div>
+				<div class="grid grid-4 audience">
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div><h3>Indépendants</h3><p>La partie double avec un plan pour indépendants, des factures QR, le suivi des paiements et des rappels, des rapports de fin d'année pour votre fiduciaire.</p></article>
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18"/><path d="M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg></div><h3>Petites entreprises</h3><p>Le plan PME, la facturation et ses échéances, l'import bancaire, le bilan et le compte de résultat ; plusieurs utilisateurs, avec trois rôles.</p></article>
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c.8-3.4 3.2-5 6-5s5.2 1.6 6 5M15 15.2c2.6-.4 4.9.9 6 4.3"/></svg></div><h3>Associations</h3><p>Un plan comptable adapté aux associations, et des comptes analytiques pour suivre chaque activité.</p></article>
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/></svg></div><h3>Particuliers</h3><p>Des comptes analytiques pour suivre un immeuble ou un véhicule, vos relevés bancaires importés, le tout sur votre serveur.</p></article>
+				</div>
+				<div class="readiness">
+					<h3>Pour qui Kesh est-il prêt aujourd'hui ?</h3>
+					<p>Kesh convient dès aujourd'hui aux indépendants, aux associations, aux particuliers et aux petites entreprises qui ne sont pas assujettis à la TVA. La TVA suisse n'y est pas encore complète : une entreprise assujettie ne peut pas encore y tenir ses livres. Et aucun exercice n'a encore été clos dans Kesh ; la première clôture figure à la <a href="roadmap.html">feuille de route</a>.</p>
+				</div>
 			</div>
-		</div>
-	</section>
+		</section>
 
-	<!-- Footer -->
-	<footer class="border-t border-slate-800 bg-slate-950">
-		<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-400">
-			<div class="flex items-center gap-3">
-				<img src="img/logo.svg" alt="" class="w-7 h-7 opacity-70" />
-				<span>Kesh — open-source Swiss accounting</span>
+		<section class="section section-alt">
+			<div class="wrap">
+				<div class="cta-band">
+					<div>
+						<h2>Installé en moins de 10 minutes</h2>
+						<p>Sur une machine de votre réseau local où Docker est installé, cinq étapes suffisent ; un NAS Synology suit la procédure du manuel d'administration. N'exposez pas Kesh à Internet avant d'avoir suivi ce manuel. Vous gardez ensuite la main sur les mises à jour : c'est vous qui choisissez la version.</p>
+						<div class="actions">
+							<a class="btn btn-primary" href="installer.html">Voir la procédure <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">Manuel d'administration</a>
+						</div>
+					</div>
+					<div>
+						<div class="big-number">&lt; 10 min</div>
+						<ol class="steps-mini">
+							<li>Télécharger deux fichiers</li>
+							<li>Générer trois secrets</li>
+							<li>Choisir la version</li>
+							<li>Démarrer Kesh</li>
+							<li>Créer l'administrateur dans le navigateur</li>
+						</ol>
+					</div>
+				</div>
 			</div>
-			<div class="flex items-center gap-6">
-				<a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener" class="hover:text-white transition-colors">GitHub</a>
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="hover:text-white transition-colors">Issues</a>
-				<a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener" class="hover:text-white transition-colors">EUPL 1.2</a>
+		</section>
+
+		<section class="section">
+			<div class="wrap">
+				<div class="brochure">
+					<div class="brochure-cover" aria-hidden="true"><b>Kesh</b><span>Votre comptabilité suisse, souveraine et open-source.</span><small>Brochure · PDF</small></div>
+					<div>
+						<span class="kicker">Brochure</span>
+						<h2>Kesh en quelques pages</h2>
+						<p>Ce que fait Kesh, et pour qui : la brochure tient en quelques pages, à lire ou à transmettre. Elle est jointe en PDF à chaque version publiée : le bouton ouvre la page de la dernière version, où se trouvent les PDF.</p>
+						<div class="actions">
+							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>La brochure, sur la page de la version</a>
+							<a class="btn btn-secondary" href="roadmap.html">Ce qui arrive</a>
+						</div>
+					</div>
+				</div>
 			</div>
+		</section>
+
+	</main>
+
+	<footer class="site-footer">
+		<div class="wrap">
+			<div>
+				<a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="36" height="36" /><span>Kesh</span></a>
+				<p>Logiciel libre de comptabilité suisse, à installer chez vous.</p>
+			</div>
+			<div>
+				<h3>Kesh</h3>
+				<ul>
+					<li><a href="index.html#features">Fonctionnalités</a></li>
+					<li><a href="installer.html">Installer Kesh</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener">Brochure (page de la version)</a></li>
+					<li><a href="roadmap.html">Feuille de route</a></li>
+				</ul>
+			</div>
+			<div>
+				<h3>Aide</h3>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-utilisateur-0.25.1.pdf" target="_blank" rel="noopener">Manuel de l'utilisateur (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">Manuel d'administration (PDF)</a></li>
+					<li><a href="issues.html">Signaler un problème</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Poser une question</a></li>
+				</ul>
+			</div>
+			<div>
+				<h3>Projet</h3>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener">Notes de version</a></li>
+					<li><a href="about.html">À propos</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener">Pour les développeurs</a></li>
+					<li><a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener">Licence EUPL 1.2</a></li>
+				</ul>
+			</div>
+			<p class="legal">Kesh est un logiciel libre, distribué sous licence EUPL 1.2. Les captures d'écran montrent une installation de démonstration, aux données inventées.</p>
 		</div>
 	</footer>
-
-	<script>
-		// Mobile menu toggle.
-		const toggle = document.getElementById('menu-toggle');
-		const menu = document.getElementById('mobile-menu');
-		if (toggle && menu) {
-			toggle.addEventListener('click', () => menu.classList.toggle('hidden'));
-		}
-	</script>
 </body>
 </html>

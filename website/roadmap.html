@@ -1,535 +1,109 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="fr-CH">
 <head>
 	<meta charset="utf-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
-	<title>Roadmap — Kesh</title>
-	<meta name="description" content="Kesh release roadmap — v0.1 foundations, v0.2 sovereignty, v0.3 Swiss VAT, v0.4 supplier invoices & project analytics, v0.5 structured QR addresses, v0.6 invoice emailing, v0.7 receivables & dunning, v0.8 year-end closing, planned releases and current status." />
-	<meta name="theme-color" content="#0f172a" />
+	<title>Feuille de route — Kesh</title>
+	<meta name="description" content="Les prochaines fonctionnalités de Kesh : factures récurrentes, baux, TVA suisse complète, budgets, et d'autres. L'ordre et le contenu peuvent changer." />
+	<meta name="theme-color" content="#ffffff" />
+	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/roadmap.html" />
+	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/roadmap.html" />
 	<link rel="icon" type="image/svg+xml" href="img/logo.svg" />
-	<link rel="preconnect" href="https://fonts.googleapis.com" />
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-	<script src="https://cdn.tailwindcss.com"></script>
-	<script>
-		tailwind.config = { darkMode: 'class' };
-	</script>
 	<link rel="stylesheet" href="css/style.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
-
-	<header class="sticky top-0 z-50 backdrop-blur-md bg-slate-950/70 border-b border-slate-800">
-		<nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-			<a href="index.html" class="flex items-center gap-3 group">
-				<img src="img/logo.svg" alt="Kesh logo" class="w-9 h-9 transition-transform group-hover:scale-110" />
-				<span class="text-xl font-bold tracking-tight">Kesh</span>
+<body>
+	<a class="skip" href="#main">Aller au contenu</a>
+	<header class="site-header">
+		<div class="wrap">
+			<a class="brand" href="index.html" aria-label="Accueil de Kesh">
+				<img src="img/logo.svg" alt="" width="36" height="36" />
+				<span>Kesh</span>
 			</a>
-			<div class="hidden md:flex items-center gap-8 text-sm font-medium">
-				<a href="index.html" class="text-slate-300 hover:text-white transition-colors">Home</a>
-				<a href="about.html" class="text-slate-300 hover:text-white transition-colors">About</a>
-				<a href="roadmap.html" class="text-emerald-400">Roadmap</a>
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="text-slate-300 hover:text-white transition-colors">Issues</a>
-				<a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition-colors">GitHub</a>
+			<nav class="nav" aria-label="Navigation">
+				<a href="index.html#features">Fonctionnalités</a>
+				<a href="installer.html">Installer</a>
+				<a href="roadmap.html" aria-current="page">Feuille de route</a>
+				<a href="about.html">À propos</a>
+			</nav>
+			<div class="header-end">
+				<div class="lang">
+					<span aria-current="true">FR</span>
+					<a href="en/roadmap.html" hreflang="en" lang="en" title="English">EN</a>
+				</div>
+				<a href="installer.html" class="btn btn-primary btn-small">Installer Kesh</a>
 			</div>
-		</nav>
+		</div>
 	</header>
 
-	<!-- Hero -->
-	<section class="relative overflow-hidden border-b border-slate-800">
-		<div class="absolute inset-0 hero-gradient"></div>
-		<div class="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-			<p class="text-emerald-400 text-sm font-mono mb-3">// Roadmap</p>
-			<h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight mb-6">From foundations to Swiss VAT.</h1>
-			<p class="text-lg text-slate-300 leading-relaxed">Kesh is delivered as a sequence of <strong class="text-white">releases</strong>, each made of small, independently reviewable changes. The release plan below tracks the path from MVP (v0.1) through sovereignty tooling (v0.2), Swiss VAT (v0.3), supplier invoices, payments & project analytics (v0.4), structured QR-bill addresses (v0.5), invoice emailing with multilingual templates (v0.6), receivables &amp; multi-level dunning (v0.7), year-end closing with automatic balance carry-forward (v0.8), advanced invoicing (v0.9), duplicate prevention (v0.10), translation debt (v0.11), the correction wave that made the books right (v0.12), open items &amp; matching (v0.13), supplier invoices from the document to the payment (v0.14), and a backup that restores everything — supporting documents included, written by Kesh on its own schedule (v0.15) — then a built-in MCP server that reads the books for AI agents on the local network (v0.16), then draft supplier bills and bank statements typed in by hand (v0.17), then a setup wizard shown to the very end and analytical accounts (v0.18), then multi-currency accounting and one bank movement settling several invoices (v0.19, current release), toward a feature-complete production release. <strong class="text-white">Kesh keeps its author&rsquo;s real books since 2026-10-31, and the limits are worth knowing</strong>: its author is a private individual, not registered for VAT; no year-end closing has yet been held in Kesh (a dry run of a closing is documented in the administration manual and has only been played on a demonstration backup), Swiss VAT is not yet enforceable (ten critical issues remain open), so the books of a VAT-registered business cannot be kept in Kesh, and a manual journal entry carries no supporting document yet (#235).</p>
-			<div class="flex gap-4 mt-8 text-sm">
-				<div class="flex items-center gap-2">
-					<span class="w-3 h-3 rounded-full bg-emerald-400"></span>
-					<span class="text-slate-400">Done</span>
-				</div>
-				<div class="flex items-center gap-2">
-					<span class="w-3 h-3 rounded-full bg-amber-400 pulse-glow"></span>
-					<span class="text-slate-400">In progress</span>
-				</div>
-				<div class="flex items-center gap-2">
-					<span class="w-3 h-3 rounded-full bg-slate-600"></span>
-					<span class="text-slate-400">Backlog</span>
+	<main id="main">
+		<section class="page-head">
+			<div class="wrap">
+				<span class="kicker">Feuille de route</span>
+				<h1>Ce qui arrive dans Kesh</h1>
+				<p>Les prochaines fonctionnalités en préparation. L'ordre et le contenu peuvent changer.</p>
+			</div>
+		</section>
+
+		<section class="section">
+			<div class="wrap">
+				<ul class="roadmap">
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg></div><div><h3>Les factures récurrentes</h3><p>Les factures qui reviennent chaque mois ou chaque trimestre, sans les ressaisir.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3M14 9l2 2"/></svg></div><div><h3>Les baux</h3><p>Les baux de vos locataires, tenus dans Kesh.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M3 7l2-3h5l2 3M12 7l1.5-3h5L20 7"/></svg></div><div><h3>Des Paramètres en onglets et des menus repensés</h3><p>Des réglages regroupés et des menus plus simples à parcourir.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div><div><h3>Des manuels en langage clair</h3><p>Les manuels réécrits, chapitre par chapitre, pour se lire sans effort.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></div><div><h3>La TVA suisse complète</h3><p>Ce qu'il faut pour qu'une entreprise assujettie à la TVA tienne ses livres dans Kesh.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.8 4.8L9.3 17.3a1.7 1.7 0 0 1-2.4-2.4L14.5 7.3"/></svg></div><div><h3>Des pièces justificatives sur les écritures manuelles</h3><p>Joindre un justificatif à une écriture saisie à la main.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg></div><div><h3>Les budgets</h3><p>Fixer un budget et le comparer aux comptes.</p></div></li>
+					<li><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><div><h3>La première clôture d'exercice tenue dans Kesh</h3><p>Un premier exercice réel clos de bout en bout dans Kesh.</p></div></li>
+				</ul>
+			</div>
+		</section>
+
+		<section class="section section-alt">
+			<div class="wrap">
+				<div class="grid grid-2">
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener"><div><strong>Ce qui est déjà sorti</strong><span>Les notes de version, version par version.</span></div><span class="arrow">→</span></a>
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/issues/new?template=feature_request.yml" target="_blank" rel="noopener"><div><strong>Une idée pour Kesh ?</strong><span>Proposez une fonctionnalité.</span></div><span class="arrow">→</span></a>
 				</div>
 			</div>
-		</div>
-	</section>
+		</section>
 
-	<!-- v0.1 -->
-	<section class="border-b border-slate-800">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-			<div class="flex items-baseline gap-4 mb-2">
-				<h2 class="text-3xl font-bold tracking-tight">v0.1 — MVP</h2>
-				<span class="text-sm text-slate-500 font-mono">Foundation release</span>
+	</main>
+
+	<footer class="site-footer">
+		<div class="wrap">
+			<div>
+				<a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="36" height="36" /><span>Kesh</span></a>
+				<p>Logiciel libre de comptabilité suisse, à installer chez vous.</p>
 			</div>
-			<p class="text-slate-400 mb-10">Core accounting, contacts, invoicing, banking import. The minimum a Swiss freelancer needs to issue invoices and reconcile bank statements.</p>
-
-			<div class="relative pl-12 space-y-8">
-				<div class="timeline-line"></div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Foundations &amp; Authentication</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Workspace bootstrap, MariaDB schema baseline, JWT authentication with refresh tokens, password hashing, login flow.</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Onboarding &amp; Configuration</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Company creation flow, user-to-company assignment, multi-tenant scoping (<code>company_id</code> JWT claim).</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Chart of Accounts &amp; Journal Entries</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Swiss chart of accounts seed, double-entry validation, journal entry CRUD, audit log that a backup import no longer replaces.</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Contacts &amp; Product Catalog</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Contact management (customers, suppliers), product catalog with VAT rates and payment terms.</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">QR Bill Invoicing</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Invoice CRUD, QR Bill 2.2 PDF generation, invoice status workflow (draft → sent → paid).</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Quality &amp; CI/CD</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">GitHub Actions CI pipeline, Docker images on Docker Hub, pre-commit hooks, automated release tagging.</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Technical Debt Closure</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Multi-tenant scoping rollout, full-text search, Playwright stability fixes, security hardening (KF-002 audit).</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Bank Import &amp; Reconciliation</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400 mb-3">CAMT.053 ISO 20022 parser, CSV import (multi-bank profiles), automatic reconciliation against open invoices, manual reconciliation with transaction splitting and assignment rules engine.</p>
-						<div class="text-xs font-mono text-slate-500 space-y-1">
-							<div>↳ 8-1a CAMT.053 parser <span class="text-emerald-400">✓ done</span></div>
-							<div>↳ 8-1b CAMT.053 persistence + UI <span class="text-emerald-400">✓ done</span></div>
-							<div>↳ 8-2 CSV import (multi-bank profiles) <span class="text-emerald-400">✓ done</span></div>
-							<div>↳ 8-3 duplicate detection + partial reject <span class="text-emerald-400">✓ done</span></div>
-							<div>↳ 8-4 automatic reconciliation + scoring <span class="text-emerald-400">✓ done</span></div>
-							<div>↳ 8-5 manual reconciliation + assignment rules <span class="text-emerald-400">✓ done</span></div>
-						</div>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Reports &amp; Exports</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Balance sheet, P&amp;L, trial balance, CSV/PDF exports, global ZIP export (sovereignty).</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Technical Debt Closure, second pass</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Zero-carry-forward debt sweep before v0.1 release: closed 6 KFs, codified review &amp; commit rules, Swiss CO 958f research.</p>
-					</div>
-				</div>
-
-				<div class="relative">
-					<div class="absolute -left-[2.6rem] top-1.5 w-5 h-5 rounded-full bg-emerald-500 border-4 border-slate-950 ring-2 ring-emerald-500/30"></div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30">
-						<div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-							<h3 class="text-lg font-semibold">Deployment &amp; Operations</h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-						</div>
-						<p class="text-sm text-slate-400">Production hardening (Docker, env vars, log rotation), migrations idempotence with downgrade protection, frontend resilience when DB unreachable, Synology DSM install manual + native backup, httpOnly auth cookies.</p>
-					</div>
-				</div>
+			<div>
+				<h3>Kesh</h3>
+				<ul>
+					<li><a href="index.html#features">Fonctionnalités</a></li>
+					<li><a href="installer.html">Installer Kesh</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/latest" target="_blank" rel="noopener">Brochure (page de la version)</a></li>
+					<li><a href="roadmap.html">Feuille de route</a></li>
+				</ul>
 			</div>
-		</div>
-	</section>
-
-	<!-- v0.2 -->
-	<section class="border-b border-slate-800 bg-slate-900/30">
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-			<div class="flex items-baseline gap-4 mb-2">
-				<h2 class="text-3xl font-bold tracking-tight">v0.2 – v0.3 — Sovereignty & Swiss VAT</h2>
-				<span class="text-sm text-slate-500 font-mono">and beyond</span>
+			<div>
+				<h3>Aide</h3>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-utilisateur-0.25.1.pdf" target="_blank" rel="noopener">Manuel de l'utilisateur (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">Manuel d'administration (PDF)</a></li>
+					<li><a href="issues.html">Signaler un problème</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Poser une question</a></li>
+				</ul>
 			</div>
-			<p class="text-slate-400 mb-10">Growing from a working ledger toward everything an SME needs to run a full fiscal year: sovereignty tooling (v0.2), Swiss VAT (v0.3), supplier invoices, payments & project analytics (v0.4), structured addresses (v0.5), invoice emailing (v0.6), receivables &amp; dunning (v0.7), year-end closing &amp; balance carry-forward (v0.8), advanced invoicing (v0.9), hardening (v0.10), translations (v0.11), the correction wave (v0.12), open items &amp; matching (v0.13), supplier invoices from the document to the payment (v0.14), a backup that restores everything (v0.15), a built-in MCP server that reads the books for AI agents (v0.16), draft supplier bills and bank statements typed in by hand (v0.17), a setup wizard shown to the very end and analytical accounts (v0.18), multi-currency accounting and several invoices settled by one bank movement (v0.19, current release), then budgets.</p>
-
-			<div class="grid sm:grid-cols-2 gap-4">
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Infrastructure &amp; Sovereignty <span class="text-slate-500 font-mono text-xs">v0.2.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">External API with personal access tokens (read / read-write, per company), full installation export/import (<code>.keshbackup</code>) for SSH-free migration and restore, self-service password recovery by email (anti-enumeration, single-use 30-min links), atomic first-admin setup (TOCTOU fix).</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Swiss VAT &amp; VAT accounting <span class="text-slate-500 font-mono text-xs">v0.3.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">Per-period VAT computation and report, multiple rates (standard, reduced, accommodation); output VAT posted automatically when sales invoices are validated; assisted entry of purchases with input VAT; VAT return (net amount due to the FTA) and reconciliation of the report against the general ledger. Official FTA e-decompte (ESTV) format planned for a later release.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Credit notes, supplier invoices &amp; payments <span class="text-slate-500 font-mono text-xs">v0.3.2 / v0.4.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">Credit notes (linked reversal of a validated invoice) — shipped in v0.3.2. Supplier invoices with binary settlement, ISO 20022 <code>pain.001.001.09</code> outgoing payment file for Swiss e-banking, and folder-based supplier-invoice import with server-side Swiss QR-Bill decoding — <strong class="text-slate-200">shipped in v0.4.0</strong>.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Project cost accounting (analytics) <span class="text-slate-500 font-mono text-xs">v0.4.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">An optional <strong class="text-slate-200">project</strong> dimension (two levels) taggable across every entry flow — manual journal entries (per line), sales &amp; supplier invoices (per document), and bank reconciliation (match, split, rule default). Two exportable reports (PDF/CSV): <strong class="text-slate-200">Expenses by project</strong> (all charges, drill-down to the entry, for tax deductions) and <strong class="text-slate-200">Return by project</strong> (invested cost / revenue / net result / yield %), with sub-project roll-up and fiscal-year or cumulative views.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Invoice emailing &amp; business email templates <span class="text-slate-500 font-mono text-xs">v0.6.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">Send a validated invoice by email in one click — Swiss QR-Bill PDF attached, subject and body pre-filled in the <strong class="text-slate-200">contact's language</strong> with a personalised salutation, <strong class="text-slate-200">recipient locked</strong> to the contact card (anti-spoofing), reply-to set to your company mailbox. Admin-editable <strong class="text-slate-200">multilingual templates</strong> (FR/DE/IT/EN) with substitution variables and sensible zero-config defaults; per-contact correspondence language and salutation; every send recorded in the audit log, and resend support.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Receivables &amp; dunning <span class="text-slate-500 font-mono text-xs">v0.7.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">The full debtor follow-up cycle: <strong class="text-slate-200">structured payment terms</strong> on the contact (auto-calculated invoice due dates), correct <strong class="text-slate-200">VAT-inclusive amounts</strong> everywhere a total is shown (QR-Bill, PDF, email, receivables list), an <strong class="text-slate-200">aged-receivables</strong> balance of open items, and <strong class="text-slate-200">multi-level payment reminders</strong> — configurable levels &amp; fees, an auto-populated list of invoices to chase, manual sending by email through the multilingual templates (v0.6.0), and a per-invoice reminder history.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Year-end closing &amp; balance carry-forward <span class="text-slate-500 font-mono text-xs">v0.8.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">Balance-sheet figures now <strong class="text-slate-200">carry forward automatically</strong> from one fiscal year to the next, computed in real time from inception — <strong class="text-slate-200">no closing or carry-forward entries to post by hand</strong>. The balance sheet shows <strong class="text-slate-200">retained earnings</strong> and <strong class="text-slate-200">result for the year</strong> as distinct lines inside a dedicated <strong class="text-slate-200">equity section</strong> (CO art. 959a). Closing a year is a <strong class="text-slate-200">lock</strong> (immutability + audit, CO art. 957-964), and an administrator can <strong class="text-slate-200">reopen</strong> it against a recorded justification. Every account carries an <strong class="text-slate-200">explicit role</strong> — Kesh never infers an account’s purpose from its number, so you can renumber your chart of accounts freely. <strong class="text-slate-200">Opening balances</strong> let you migrate an existing set of books in one balanced entry.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Advanced invoicing <span class="text-slate-500 font-mono text-xs">v0.9.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">Each invoice line can now carry <strong class="text-slate-200">its own revenue account</strong>, falling back to the company default — the accounting entry splits the credit across the right accounts, credit notes included. Each catalogue item can hold a <strong class="text-slate-200">default revenue account</strong> that pre-fills the line. The invoice PDF is complete at last: a <strong class="text-slate-200">VAT recap by rate</strong>, your own <strong class="text-slate-200">contact details</strong> under your address, and the <strong class="text-slate-200">customer number</strong> you assign to a contact — unique per company, searchable in the address book, and printed on credit notes too.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Duplicate prevention &amp; hardening <span class="text-slate-500 font-mono text-xs">v0.10.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">As you type a new contact, Kesh <strong class="text-slate-200">warns you that a similar one may already exist</strong> — case, accents, hyphens and invisible characters are all ignored when comparing — and flags a <strong class="text-slate-200">VAT number (IDE) already taken</strong>, including by an <strong class="text-slate-200">archived</strong> contact, the one case where saving would be refused by a record you cannot see. It <strong class="text-slate-200">warns, it never blocks</strong>: two clients may legitimately share a near-identical name. Also in this release: <strong class="text-slate-200">canonical customer numbers</strong> — two numbers identical to the eye are now the same number, whatever the Unicode composition or database collation; <strong class="text-slate-200">hardened API keys</strong> — a PAT can no longer reach any administration route, so revoking a compromised key is once again enough; and an integration test suite <strong class="text-slate-200">42× faster</strong>.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Translation debt <span class="text-slate-500 font-mono text-xs">v0.11.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">Kesh advertises four languages, and on part of its screens it was <strong class="text-slate-200">serving French to everyone</strong> — not raw keys or error messages, but <strong class="text-slate-200">correct French</strong>, indistinguishable from a deliberate translation, with every check green. A missing label simply fell back to the French text embedded in the code. <strong class="text-slate-200">1600 messages have been written</strong>: 358 new French labels and 414 in each of the three other languages, so all four catalogues now hold <strong class="text-slate-200">the same 1630 keys</strong>. Six guards keep the gap from reopening silently — a label requested but missing, a language losing a key the others have, text hard-coded past the translation layer, one label drifting into two meanings — each proven by recreating the very defect it claims to catch. <strong class="text-slate-200">Translations have not been reviewed by native speakers</strong>: a glossary fixes the Swiss accounting terminology and systematic checks ruled out clashes of meaning, but nothing guarantees the language sounds natural.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Getting the books right <span class="text-slate-500 font-mono text-xs">v0.12.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">A review of the whole product by three experts — accountant, tax adviser, finance director — found the founding defect: <strong class="text-slate-200">collecting a customer payment wrote no accounting entry</strong>, while the balance sheet stayed balanced and no check turned red. This wave adds the <strong class="text-slate-200">payment entry</strong>, the <strong class="text-slate-200">general ledger</strong>, <strong class="text-slate-200">reversal</strong> of an entry — correcting without erasing, the original left intact (CO art. 958f) —, and a <strong class="text-slate-200">period lock</strong> so that a quarter already declared no longer moves.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">The correction wave, completed <span class="text-slate-500 font-mono text-xs">v0.12.1</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Done</span>
-					</div>
-					<p class="text-sm text-slate-400">The <em>Wave 1</em> milestone closed at zero open issues: an <strong class="text-slate-200">audit trail that holds</strong> and can be read on screen; entries never renumbered; a validated invoice <strong class="text-slate-200">un-validated</strong> instead of deleted, and payments, reconciliations and supplier payments <strong class="text-slate-200">cancelled by reversal</strong>; the <strong class="text-slate-200">amount still due</strong> right everywhere, including write-offs; a trial balance that agrees with the balance sheet; and a sovereignty export that carries the whole of the books.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-slate-800">
-					<h3 class="font-semibold mb-1">Budgets (in a later version)</h3>
-					<p class="text-sm text-slate-400">Annual budgets per account, variance reports, cash-flow forecasting.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Open items &amp; matching, receipts, custom journals <span class="text-slate-500 font-mono text-xs">v0.13.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-amber-400/10 text-amber-300 border border-amber-400/30">Matching released — more to come</span>
-					</div>
-					<p class="text-sm text-slate-400"><strong class="text-slate-200">Released in v0.13.0:</strong> the <strong class="text-slate-200">open items</strong> of a balance-sheet account at any date — what remains open, line by line, totalling the account balance; <strong class="text-slate-200">manual matching with suggested pairs</strong> — Kesh suggests, you confirm, it never matches a suggestion on its own — and unmatching; a settled customer invoice and a paid supplier invoice are matched with their payments, a reversal with the entry it corrects, existing data included at upgrade; the matching code shown on journal entries and in the general ledger. Also: an entry can be <strong class="text-slate-200">edited or deleted while its fiscal year is open</strong>, fiscal years close in order, and the <code>.env</code> configuration finally reaches Kesh. ⚠️ <strong class="text-slate-200">No way back to v0.12.x</strong> once the database is upgraded — back it up first. <strong class="text-slate-200">Still to come:</strong> document attachments, versioned parsers and templates, user-definable journal types.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Acceptance testing of v0.13.0 <span class="text-slate-500 font-mono text-xs">v0.13.1</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">Found by importing a real statement: in debit/credit CSV profiles, <strong class="text-slate-200">every UBS expense became a receipt</strong>, silently. The <strong class="text-slate-200">sign of debits is now a profile setting</strong>, never a guess, and a statement whose amount contradicts its column is refused as a whole; up to 20 header lines let the UBS CSV import as it is. Bank accounts get an optional <strong class="text-slate-200">short description</strong> (“UBS — Personal”) shown in every list and picker; the Synology restore script <strong class="text-slate-200">fails closed</strong> while Kesh may be running; the manual describes the actual chart-of-accounts and import screens. ⚠️ <strong class="text-slate-200">No way back to v0.13.0</strong> once the database is upgraded — back it up first.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Acceptance testing of v0.13.1 <span class="text-slate-500 font-mono text-xs">v0.13.2</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A bank import none of whose transactions is reconciled can now be <strong class="text-slate-200">deleted, then re-imported</strong> — traced in the audit log. The <strong class="text-slate-200">currency of a statement is read</strong> — an optional Currency column in CSV profiles, the amount&rsquo;s own currency in CAMT.053 — and a statement not in Swiss francs is <strong class="text-slate-200">refused</strong> instead of being booked in CHF without a word. <strong class="text-slate-200">Changing the profile after the preview recomputes it</strong>, and an import whose profile, account or file changed since the preview is refused. A reconciliation batch holding a transaction that has disappeared is processed proposal by proposal instead of failing as a whole. No database migration: going back to v0.13.1 remains possible once the Currency column is removed from profiles.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Six bugs and closing a bank account <span class="text-slate-500 font-mono text-xs">v0.13.3</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A bank account can now be <strong class="text-slate-200">closed</strong>, and reopened: it becomes read-only, its history stays whole, and nothing more can be booked on it. A <strong class="text-slate-200">rejected bank transaction can be put back</strong> among the reconciliation proposals from its import&rsquo;s detail. The installation backup reads all its tables in <strong class="text-slate-200">a single consistent snapshot</strong>. Reconciliation no longer proposes an invoice it would then refuse, and a debit offered against a customer invoice is refused cleanly. An error is never displayed as &ldquo;[object Object]&rdquo; any more, and destructive buttons are visible again. One database migration, which does not raise the minimum version — but going back to v0.13.2 requires restoring the backup taken before the upgrade.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Preparing the first year-end closing, part one <span class="text-slate-500 font-mono text-xs">v0.13.4</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400"><strong class="text-slate-200">Preparing a fiscal year&rsquo;s closing</strong>: seven read-only checks — bank transactions still to reconcile, missing year-end statement, draft invoices, imported bills to complete, inconsistent entries — each leading to the screen where to act. A bank transaction can be <strong class="text-slate-200">linked to the payment already recorded</strong> on the invoice, without a new entry. Reconciliation now proposes a payment received <strong class="text-slate-200">after the due date or a reminder</strong>, puts the invoice that fell due first at the top on equal score (art. 87 CO), no longer proposes an invoice a payment exceeds by a few cents, and says which proposal it shows. An import, a payment batch or a cancellation started just before a bank account is closed no longer lands on it. The reconciliation list says when older transactions remain beyond the 100 most recent. No database migration: going back to v0.13.3 only takes its image. Automatic reversal of accruals at the opening of the next year follows in v0.14.0.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Preparing the first year-end closing, part two <span class="text-slate-500 font-mono text-xs">v0.14.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400"><strong class="text-slate-200">Accruals and deferrals reversed on the first day of the next fiscal year</strong>, from the entry itself (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/232">#232</a>): a prepaid expense, accrued income or an invoice still to receive is booked on the last day of the year, and its reversal is dated the first day of the next one, in that year. A dry run of a closing in the administration manual is moved to v0.15.0, after the complete backup.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Supplier invoices, from the document to the payment <span class="text-slate-500 font-mono text-xs">v0.14.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">Every supplier document, <strong class="text-slate-200">with or without a QR code</strong>, enters a &ldquo;Documents to process&rdquo; list with a preview; the bill is <strong class="text-slate-200">created next to its document</strong>, the supplier proposed — never chosen automatically — or created without leaving the form (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/685">#685</a>). A document can be attached to a bill afterwards, detached, and viewed from the journal entry. Reconciliation <strong class="text-slate-200">proposes the open supplier bill for a debit</strong> and settles it; cancelling the match undoes the payment (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/686">#686</a>). The same bill can no longer enter two pending payment batches. One <strong class="text-slate-200">breaking</strong> database migration: going back to v0.13.4 requires restoring the backup taken before the upgrade.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Keeping the books <span class="text-slate-500 font-mono text-xs">v0.15.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A <strong class="text-slate-200">backup that restores everything</strong>: the <code>.keshbackup</code> file carries the supporting documents and frozen invoice PDFs, Kesh writes a complete backup on its own, at a regular interval set in the interface, the server&rsquo;s backups can be listed and downloaded from the screen, and a fresh installation is restored from the setup wizard (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/503">#503</a>). The administration manual describes a <strong class="text-slate-200">dry run of a year-end closing</strong> on an isolated copy, played on a demonstration backup. Four short fixes (the demo validates an invoice with VAT, the QR-bill message follows the invoice&rsquo;s language, among others), an E2E smoke test in CI (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/577">#577</a>) and Rust 1.97.1. One non-breaking database migration — but going back to v0.14.0 requires restoring the backup taken before the upgrade, documents folder included.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Kesh&rsquo;s MCP server <span class="text-slate-500 font-mono text-xs">v0.16.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A <strong class="text-slate-200">built-in MCP server</strong>, so that an AI agent on the local network can <strong class="text-slate-200">read</strong> the books: <strong class="text-slate-200">off by default</strong> and switched on by the administrator, reached with a dedicated key with fine-grained scopes, <strong class="text-slate-200">read-only on the books</strong>; prompts kept in Kesh with their history; the data <strong class="text-slate-200">shown to the administrator before it is sent</strong> to the agent, under a key that requires validation (the default) — a key exempted from validation sends without showing, each send logged. The agent writes nothing in the books; it can propose a prompt, which an administrator approves or refuses; its proposed entries are planned for a later version, not yet released.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">MCP server fixes, manual statements &amp; draft supplier bills <span class="text-slate-500 font-mono text-xs">v0.17.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A <strong class="text-slate-200">supplier bill is first saved as a draft</strong>, corrected, then validated, which posts the purchase entry; a validated bill not yet paid can be <strong class="text-slate-200">unvalidated</strong> to be corrected (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/849">#849</a>). A <strong class="text-slate-200">bank statement can be typed in by hand</strong> when the bank provides no CAMT.053 or CSV file (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/816">#816</a>), and a pending bank transaction can be linked to an entry already posted (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/671">#671</a>). A supplier bill line that is not in whole centimes is refused (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/687">#687</a>); the QR bill of a scanned document is read at import (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/854">#854</a>); the MCP server answers in text only (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/811">#811</a>); <code>quick-xml</code> fixes two security advisories (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/789">#789</a>). Two database migrations, the minimum version raised to 0.17.0: <strong class="text-slate-200">take a complete backup before upgrading</strong> — going back requires it.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Corrective release <span class="text-slate-500 font-mono text-xs">v0.17.1</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A QR bill whose lines are separated by CR+LF is now read at import (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/854">#854</a>); quantities show as <code>1</code>, not <code>1.0000</code> (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/866">#866</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/878">#878</a>); dates of supplier bills, payment batches, customer invoices, credit notes, reminders and due dates show as <code>29.01.2026</code> (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/871">#871</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/879">#879</a>). <strong class="text-slate-200">No database migration</strong>: going back to 0.17.0 needs no restore. Documents already imported whose QR was not read are not re-read automatically: remove them from the list and drop them again.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Corrective release <span class="text-slate-500 font-mono text-xs">v0.17.2</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A <strong class="text-slate-200">cancelled supplier bill can be put back to draft</strong>, its purchase entry and reversal removed; the button shows on validated, paid and cancelled bills, and a refusal says what to undo first (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/868">#868</a>). The date of a supplier bill created from a document is proposed and flagged &ldquo;to check&rdquo; (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/885">#885</a>); the supplier bill list is paginated and filtered by status (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/870">#870</a>); the sidebar scrolls (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/851">#851</a>); a draft whose VAT rate was deactivated can be corrected (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/882">#882</a>); accounting screens show Swiss dates (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/880">#880</a>); a statement imported twice at once is no longer recorded twice (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/840">#840</a>). No migration: going back to v0.17.1 needs no restore.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Session that no longer closes mid-entry <span class="text-slate-500 font-mono text-xs">v0.17.3</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">The session <strong class="text-slate-200">no longer closes while you work</strong>: it ends after the <strong class="text-slate-200">inactivity period</strong> set in Kesh, and any activity (keyboard, mouse, touch, coming back to the tab) resets it, in every tab (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/876">#876</a>); the period is set in <em>Administration → Settings</em>, <em>Session</em> section, from 1 minute to 24 hours, 60 minutes by default (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/891">#891</a>). One non-breaking database migration (a system table): <strong class="text-slate-200">take a complete backup before upgrading</strong> — going back to v0.17.2 requires it.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Corrective release: a safer session, a backup before migrating <span class="text-slate-500 font-mono text-xs">v0.17.4</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400"><strong class="text-slate-200">Session tokens are no longer stored in clear</strong>: the database, a dump or a backup keep only a hash, and everyone signs in again once after the upgrade (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/890">#890</a>); a <strong class="text-slate-200">warning</strong> with a countdown and a <em>Stay signed in</em> button appears a minute before the session closes for inactivity (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/895">#895</a>). Kesh <strong class="text-slate-200">writes a complete backup before any future database migration</strong>, and refuses to migrate if it fails (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/847">#847</a>). CAMT.053 import reads names and descriptions containing &ldquo;&amp;&rdquo; or an encoded letter (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/819">#819</a>); every validated bill is offered for a payment batch (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/888">#888</a>); today&rsquo;s date is the local one, not UTC (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/889">#889</a>); an address country is checked against the ISO list (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/817">#817</a>); an interrupted request no longer locks a bank account (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/842">#842</a>). <strong class="text-slate-200">No database migration</strong>: going back to v0.17.3 needs no restore once the session table is emptied; a complete backup before upgrading is still recommended.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Internal numbers for supplier bills, home page charts, the full QR-bill <span class="text-slate-500 font-mono text-xs">v0.17.5</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">Every validated supplier bill gets a <strong class="text-slate-200">unique internal number</strong> (<code>FF-2026-001</code> by default, configurable) to file and find the paper copy; bills already validated are numbered during the upgrade (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/926">#926</a>). The <strong class="text-slate-200">home page</strong> shows monthly income and expenses and the five largest expense items of the open fiscal year (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/918">#918</a>). The <strong class="text-slate-200">QR-bill payment part prints</strong>, with the full address, and a name with &ldquo;&amp;&rdquo; gets its QR-bill (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/941">#941</a>). The company address can be corrected in the settings (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/909">#909</a>); a CAMT.053 statement Kesh cannot re-read is refused instead of duplicating lines (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/922">#922</a>); a successful payment is no longer reported as failed (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/450">#450</a>); the audit log records password changes and report exports (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/435">#435</a>). <strong class="text-slate-200">One non-breaking migration</strong>: Kesh writes its own backup to <code>backup/pre-upgrade/</code> before migrating; <strong class="text-slate-200">take a complete backup before upgrading</strong> as well — going back to v0.17.4 requires it.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Reconciliation &amp; bank accounts: the credit card as an account <span class="text-slate-500 font-mono text-xs">v0.17.6</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A <strong class="text-slate-200">credit card is kept as an account</strong>: no IBAN, only its last four digits, linked to a liability; its monthly statement is typed in from the PDF or imported as CSV, and the monthly debit is posted once and matched on both sides like any transfer between your accounts (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/972">#972</a>). A bank account&rsquo;s <strong class="text-slate-200">opening balance</strong> is entered when the account is created (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/533">#533</a>), and the setup wizard asks for its description and ledger account (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/966">#966</a>). Reconciliation posts a <strong class="text-slate-200">manual entry</strong> to any postable account (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/967">#967</a>) and flags a transaction that looks already booked (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/828">#828</a>). Recording a customer payment now requires the invoice version, so a resent request is never written twice &mdash; an API contract change (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/951">#951</a>). <strong class="text-slate-200">One breaking migration</strong>: Kesh writes its own backup to <code>backup/pre-upgrade/</code> before migrating; <strong class="text-slate-200">take a complete backup before upgrading</strong> &mdash; going back to v0.17.5 requires it.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Corrective release: fixes by impact on the books <span class="text-slate-500 font-mono text-xs">v0.17.7</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400"><strong class="text-slate-200">Today&rsquo;s date is Zurich&rsquo;s</strong>, even between midnight and 2 a.m.: reversals, opening balances, the period lock, the home page, overdue invoices, reminders and reports (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1022">#1022</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/907">#907</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/929">#929</a>; the audit log filters still count in UTC days, as does the reconciliation window (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1053">#1053</a>)). Validating an invoice or a supplier invoice refuses a <strong class="text-slate-200">designated account retyped</strong> since its designation, and names it (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/537">#537</a>; credit notes, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/525">#525</a>, and settling an invoice&rsquo;s remainder, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1044">#1044</a>, do not check it yet). A refused invoice PDF names the field and character to correct (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/955">#955</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/964">#964</a>); a number format without a counter is refused and an impossible number is no longer a server error (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/932">#932</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/948">#948</a>); rejecting a transaction flagged as already booked asks for confirmation (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1023">#1023</a>); the opening balance no longer reads &ldquo;1.234&rdquo; as one franc (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1026">#1026</a>); the audit log credits an API key with the entries it posts or reverses (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/431">#431</a>, in part). <strong class="text-slate-200">No database migration</strong>: going back to v0.17.6 needs no restore; a complete backup before upgrading is still recommended.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Corrective release: before the first invoice <span class="text-slate-500 font-mono text-xs">v0.17.8</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">Pressing <strong class="text-slate-200">Enter</strong> in the revenue account field of an invoice line or a product no longer saves the old account while the field shows what you typed, and no longer picks the first account of an empty field (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1095">#1095</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1165">#1165</a>). An <strong class="text-slate-200">ambiguous amount</strong> like &ldquo;1.234&rdquo; is refused instead of being read as one franc and a fraction, in manual entries, the purchase VAT assistant and a split transaction, and as an invoice&rsquo;s unit price; the thousands apostrophe (1'234) is accepted (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1051">#1051</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1171">#1171</a>). <strong class="text-slate-200">Splitting a bank transaction</strong> is posted from the screen, which says what is missing, in a wider window (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1150">#1150</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1151">#1151</a>). The audit log credits an API key with the payments it cancels (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1131">#1131</a>; <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/431">#431</a>, in part); a restore&rsquo;s report stays on screen (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/931">#931</a>). <strong class="text-slate-200">No database migration</strong>: going back to v0.17.7 needs no restore; a complete backup before upgrading is still recommended.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">The first invoice and what follows (no migration) <span class="text-slate-500 font-mono text-xs">v0.18.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">The <strong class="text-slate-200">setup wizard</strong> shows a screen to the very end: &ldquo;Setting up&hellip;&rdquo;, then a &ldquo;Setup complete&rdquo; page, a failure shown with <em>Retry</em>, and the setup resumed after a reload (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1187">#1187</a>); it no longer refuses to finish when a page was opened before it, and fills in the empty default invoicing accounts (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1200">#1200</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/987">#987</a>). The analytical axis is now called <strong class="text-slate-200">analytical account</strong>, in all four languages (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1161">#1161</a>). An <strong class="text-slate-200">ambiguous amount</strong> like &ldquo;1.250&rdquo; is refused in opening balances, supplier bills and payments too (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1050">#1050</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1159">#1159</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1172">#1172</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1174">#1174</a>). Settling an invoice&rsquo;s remainder refuses a retyped VAT account &mdash; an API contract change (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1044">#1044</a>). The audit log filters and the reconciliation window count Zurich days (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1147">#1147</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1053">#1053</a>). The QR bill has both cutting lines with scissors (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/944">#944</a>, in part). <strong class="text-slate-200">No database migration</strong>: going back to v0.17.8 needs no restore; a complete backup before upgrading is still recommended. Analytical reallocation follows in the next release (v0.19.0).</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Multi-currency accounting, one transaction for several invoices <span class="text-slate-500 font-mono text-xs">v0.19.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400"><strong class="text-slate-200">Multi-currency accounting</strong>, a company setting off by default and final once enabled: the Swiss franc stays the base currency and the currency is carried by the account; the monthly rates of the Swiss tax administration are fetched on their own; entries, conversions and opening balances in foreign currency; general ledger, trial balance, balance sheet and income statement in both currencies; year-end revaluation and a ninth, blocking, closing check (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/233">#233</a>, in part; contributed by a second developer). <strong class="text-slate-200">One bank movement settles several invoices</strong>, customer or supplier, each one settled and matched, a small gap posted to the account you choose within an adjustable limit (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/823">#823</a>). A customer invoice&rsquo;s <strong class="text-slate-200">analytical account can be changed</strong>, even once paid, with all its entries (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1167">#1167</a>, in part). The <strong class="text-slate-200">QR bill follows the SIX grid</strong>: <em>Payable by</em>, amount and widths (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/944">#944</a>, in part). An invoice&rsquo;s customer field no longer shows a customer the invoice will not save (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1162">#1162</a>); the <strong class="text-slate-200">company name</strong> can be corrected in the settings (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1097">#1097</a>). <strong class="text-slate-200">Four database migrations</strong>: a complete backup before upgrading is required, and going back to v0.18.0 means restoring it.</p>
-					</div>
-					<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-						<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-							<h3 class="font-semibold">Corrections before the next release (no migration) <span class="text-slate-500 font-mono text-xs">v0.19.1</span></h3>
-							<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-						</div>
-						<p class="text-sm text-slate-400">A <strong class="text-slate-200">pasted text that is too long</strong> &mdash; a company or customer address, an e-mail, a first or last name, a trade name, an article name &mdash; is <strong class="text-slate-200">refused with the field named</strong> instead of being cut silently before it reaches the invoice (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1331">#1331</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1332">#1332</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1333">#1333</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1334">#1334</a>). An ambiguous amount like &ldquo;1.250&rdquo; is refused in an article price, reminder fees, the minimum invoice amount and the entry filters (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1173">#1173</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1175">#1175</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1176">#1176</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1177">#1177</a>). Defects on the path of a first QR invoice are fixed (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1233">#1233</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1226">#1226</a>), refusal messages are readable in the four languages (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1348">#1348</a>), and the window that settles several invoices is more accurate (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1263">#1263</a>, <a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1262">#1262</a>). From a contributor: an <strong class="text-slate-200">account&rsquo;s parent can be changed</strong> after creation (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1350">#1350</a>), <strong class="text-slate-200">report PDFs right-align their amounts</strong>, the balance sheet no longer shows a zero carried-forward result, and the exchange rates of withdrawn currencies are kept (<a class="text-emerald-400 hover:underline" href="https://github.com/guycorbaz/kesh/issues/1352">#1352</a>). <strong class="text-slate-200">No database migration</strong>: a backup before upgrading is recommended, and going back to v0.19.0 means putting the v0.19.0 image back.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">PayPal, Stripe and Wise accounts, reports by account groups, comment lines on invoices <span class="text-slate-500 font-mono text-xs">v0.20.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400"><strong class="text-slate-200">PayPal, Stripe and Wise accounts</strong> are kept like bank accounts, one per currency: import the statement (CSV; Wise&rsquo;s zip as downloaded) or, for PayPal and Stripe, download it through the provider&rsquo;s API, then accept in one batch the proposed matches of sales, fees, payouts and withdrawals &mdash; nothing is written without your approval. A customer invoice can carry <strong class="text-slate-200">comment lines</strong>; an invoice whose lines would not fit the PDF page is refused at validation; report amounts are <strong class="text-slate-200">rounded to the cent</strong> instead of truncated; the same supplier invoice cannot be recorded twice; dates and times are shown in Zurich time; the balance sheet, income statement and trial balance can be shown <strong class="text-slate-200">by account groups</strong>, following the chart of accounts, with a helper to create the groups; the <strong class="text-slate-200">company name</strong> appears under the logo and in the browser tab title. Three database migrations, so a complete backup before upgrading is required.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Reorder invoice lines, navigable reports, corrections (no migration) <span class="text-slate-500 font-mono text-xs">v0.20.1</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">The lines of a draft customer invoice can be <strong class="text-slate-200">moved up or down</strong>, with buttons or the keyboard; the order is that of the PDF and of the credit note, and the total, the VAT and the entry do not change. <strong class="text-slate-200">Reports can be navigated</strong>: the browser&rsquo;s Back and Forward buttons return to the previous report with its settings, the address of a view can be copied, a report loads by itself, an account number opens its ledger, and the <strong class="text-slate-200">supporting documents</strong> of an entry (invoice, credit note, supplier document) open from the journals and the general ledger without freezing an invoice. The VAT rates page saves a rate again, the edit page of a validated invoice sends you to the invoice, and the interface mode of the installation can only be changed by the Administrator (also through the API). No database migration.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Correct entries: no duplicates, cancellations dated from the original entry (no migration) <span class="text-slate-500 font-mono text-xs">v0.21.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A corrective release for seven defects that could make the books wrong. A lost server response followed by a second click no longer records an entry, or a currency conversion, twice: an entry identical to one of the same date is <strong class="text-slate-200">refused until you confirm</strong> it is not a duplicate. <strong class="text-slate-200">Cancelling</strong> a bank reconciliation, the settlement of a customer invoice, the payment of a supplier invoice or a supplier invoice now reverses the entry <strong class="text-slate-200">at its own date, in its own fiscal year</strong>, instead of today &mdash; and is refused when that entry lies in a locked period. Opening balances can no longer be posted to an income or expense account retyped at the same moment. Changes to the API contract are announced in the release notes. No database migration.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Test e-mail, accordion menu, cleanup (no migration) <span class="text-slate-500 font-mono text-xs">v0.22.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">A <strong class="text-slate-200">test e-mail</strong> (<em>Settings &rarr; Test e-mail</em>, Administrator) sends a message rendered by your templates, with a &ldquo;SPECIMEN&rdquo; QR-bill, to check the sending of invoices before the first real one; nothing is written to the books. The <strong class="text-slate-200">side menu</strong> opens one group at a time. An account that carries entries, or that invoicing uses, no longer receives an active sub-account (refused with a 409, contribution by Beat). Interface texts, screen layout and tests of the reconciliation are cleaned up. No database migration.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Mirror accounts, account links everywhere, corrections (one migration) <span class="text-slate-500 font-mono text-xs">v0.23.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">An account can designate a <strong class="text-slate-200">mirror account</strong> on the other side of the same report: when its balance runs the wrong way (an overdrawn bank, a debt with a debit balance), the balance sheet and the income statement show it, positive, on the mirror&rsquo;s line &mdash; no entry is posted and nothing is offset; the trial balance and the ledger keep the real balances. An account shown anywhere (entry, invoice, credit note, bank, reconciliation, chart of accounts, closing, home page) <strong class="text-slate-200">opens its general ledger</strong>, with the line you came from highlighted, and an entry number opens the entry; the ledger is no longer limited to 500 lines per account. The server <strong class="text-slate-200">stops cleanly</strong> on SIGTERM; sending an e-mail gives up after 45 seconds; a transfer between two of your Wise accounts is no longer written twice; the invoice PDF refusal names the real cause of a rejected IBAN; report PDFs, forms and translated texts are corrected. One database migration, so a complete backup before upgrading is required.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Lost replies, payment file rounding, corrections (no migration) <span class="text-slate-500 font-mono text-xs">v0.23.1</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">When the server&rsquo;s reply is lost (cut connection, timeout), the screen now <strong class="text-slate-200">checks before letting you retry</strong>: creating an invoice or a credit note, entering a bank statement by hand, a payment batch, editing a supplier invoice draft or a bank account. <strong class="text-slate-200">pain.001 payment file</strong>: amounts rounded to the nearest cent (half a cent away from zero), control sum equal to the sum of the amounts written. The &ldquo;Replace the draft?&rdquo; confirmation is a real dialog, the chart of accounts tree follows the hierarchy, and the invoicing chapter of the user manual is rewritten in plain language. No database migration: replacing the image is enough.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Dunning fees in the books, provider accounts guarded, account info bubble (one migration) <span class="text-slate-500 font-mono text-xs">v0.24.0</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400"><strong class="text-slate-200">Dunning fees</strong> are booked when the customer pays them: the reminder&rsquo;s QR bill carries the amount due plus the unpaid fees, a payment is applied to the invoice first, and the part above the amount due goes to the dunning fee income account, in the same entry; such a payment is proposed by the reconciliation. Each reminder has its own fee, an administrator can cancel a reminder, and the invoice shows the fees still to collect. A supplier invoice line whose <strong class="text-slate-200">VAT rate</strong> has more than two decimals is refused instead of being rounded silently. The reconciliation <strong class="text-slate-200">refuses a PayPal, Stripe or Wise account</strong> and no longer writes a payout&rsquo;s receipt twice; an <strong class="text-slate-200">&ldquo;i&rdquo; next to an account</strong> shows its opening balance, its balance at the date and its last five movements; the equity subtotal reads &ldquo;(accounts only)&rdquo; (contribution by Beat). Some API calls accepted until now are refused. One database migration, so a complete backup before upgrading is required.</p>
-				</div>
-				<div class="p-5 rounded-xl bg-slate-900 border border-emerald-500/30 sm:col-span-2">
-					<div class="flex items-center justify-between mb-1 flex-wrap gap-2">
-						<h3 class="font-semibold">Security fix for the e-mail library, dependency audit in CI (no migration) <span class="text-slate-500 font-mono text-xs">v0.24.1</span></h3>
-						<span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Released</span>
-					</div>
-					<p class="text-sm text-slate-400">The library that sends Kesh&rsquo;s e-mails is updated to fix six security advisories that sending an e-mail could reach: <strong class="text-slate-200">update soon if your Kesh sends e-mails</strong>. Every pull request now runs a dependency security audit, and Kesh is judged as if exposed to the Internet. The README is redone as a short, illustrated page, and the manuals are split into one source file per chapter. No migration: replacing the image is enough, and going back to v0.24.0 is possible.</p>
-				</div>
+			<div>
+				<h3>Projet</h3>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener">Notes de version</a></li>
+					<li><a href="about.html">À propos</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener">Pour les développeurs</a></li>
+					<li><a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener">Licence EUPL 1.2</a></li>
+				</ul>
 			</div>
-		</div>
-	</section>
-
-	<!-- Track progress -->
-	<section>
-		<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center">
-			<h2 class="text-2xl font-bold tracking-tight mb-3">Track progress</h2>
-			<p class="text-slate-400 mb-8">All work is tracked publicly on GitHub.</p>
-			<div class="flex flex-col sm:flex-row gap-4 justify-center">
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-emerald-500 text-slate-950 font-semibold hover:bg-emerald-400 transition-colors">Browse issues</a>
-				<a href="https://github.com/guycorbaz/kesh/pulls" target="_blank" rel="noopener" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-700 hover:border-slate-500 hover:bg-slate-800/50 transition-colors text-slate-100 font-semibold">Open pull requests</a>
-			</div>
-		</div>
-	</section>
-
-	<footer class="border-t border-slate-800 bg-slate-950">
-		<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-400">
-			<div class="flex items-center gap-3">
-				<img src="img/logo.svg" alt="" class="w-7 h-7 opacity-70" />
-				<span>Kesh — open-source Swiss accounting</span>
-			</div>
-			<div class="flex items-center gap-6">
-				<a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener" class="hover:text-white transition-colors">GitHub</a>
-				<a href="https://github.com/guycorbaz/kesh/issues" target="_blank" rel="noopener" class="hover:text-white transition-colors">Issues</a>
-				<a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener" class="hover:text-white transition-colors">EUPL 1.2</a>
-			</div>
+			<p class="legal">Kesh est un logiciel libre, distribué sous licence EUPL 1.2. Les captures d'écran montrent une installation de démonstration, aux données inventées.</p>
 		</div>
 	</footer>
 </body>

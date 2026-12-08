@@ -28,8 +28,6 @@ ignore = [
     { id = "RUSTSEC-2026-0187", reason = "non atteint : lopdf ne sert qu'à écrire les PDF de Kesh (printpdf) ; Kesh n'analyse jamais un PDF reçu avec lopdf — #791" },
     # rsa 0.9.10, par sqlx-mysql — #1385 (montée de sqlx)
     { id = "RUSTSEC-2023-0071", reason = "non atteint : sqlx-mysql ne fait que chiffrer le mot de passe avec la clé publique du serveur ; Kesh ne détient ni n'emploie aucune clé privée RSA (Marvin vise le déchiffrement) — #1385" },
-    # cookie 0.18.2, par axum-extra — issue à ouvrir (montée vers cookie ≥ 0.18.3)
-    { id = "RUSTSEC-2026-0594", reason = "non atteint : cookie compilé sans la fonction private (axum-extra sans cookie-private), Kesh n'emploie aucun cookie chiffré — issue à ouvrir" },
     # url 2.5.8 — issue à ouvrir (montée vers url ≥ 2.5.9)
     { id = "RUSTSEC-2026-0592", reason = "non atteint : seul util::origine_canonique appelle Url::origin, après avoir refusé tout schéma autre que http(s) (un blob: n'y arrive pas) ; reqwest, lettre et sqlx ne l'appellent pas — issue à ouvrir" },
 ]

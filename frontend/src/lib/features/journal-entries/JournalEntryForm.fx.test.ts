@@ -105,6 +105,7 @@ function mount(rateLookup = cache()) {
 		props: {
 			accounts: ACCOUNTS,
 			accountsLoadError: false,
+			onRetryAccounts: () => {},
 			multiCurrency: true,
 			companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 			rateLookup,
@@ -280,6 +281,7 @@ describe('JournalEntryForm — société mono-devise (NFR-37-3b-1, revue de code
 			props: {
 				accounts: ACCOUNTS,
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				multiCurrency: false,
 				companyFx: null,
 				rateLookup: lk,
@@ -305,6 +307,7 @@ describe('JournalEntryForm — édition, même compte repris (37-3b-CR-P2-4)', (
 			props: {
 				accounts: ACCOUNTS,
 				accountsLoadError: false,
+				onRetryAccounts: () => {},
 				multiCurrency: true,
 				companyFx: { fxGainAccountId: 31, fxLossAccountId: 32 },
 				rateLookup: lk,

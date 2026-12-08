@@ -68,6 +68,14 @@ export interface SupplierInvoiceResponse {
 	 */
 	lastConfirmedBatch: { id: number; confirmedAt: string | null } | null;
 	/**
+	 * Story 89-1 (#1913, M-10) — le lot **confirmé** dont une ligne non libérée retient la
+	 * facture (le plus récent), `null` sinon : la facture rouverte n'entrera dans un nouveau
+	 * lot qu'après sa libération par un administrateur. C'est ce champ, et non
+	 * `lastConfirmedBatch` (historique), qui ouvre le dialogue à case de l'annulation du
+	 * règlement.
+	 */
+	heldByConfirmedBatchId: number | null;
+	/**
 	 * Story 25-3-c (#454) — la **facture** peut-elle être annulée ?
 	 *
 	 * ⚠️ Même discipline que `settlementCancellable` : `null` = non calculé,

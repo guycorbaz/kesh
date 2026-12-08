@@ -560,7 +560,7 @@ describe('SettleInvoiceDialog — frais de rappel non encaissés (67-1b)', () =>
 
 	it('le refus du serveur s’affiche dans le dialogue, ouvert', async () => {
 		const refus =
-			'Aucun compte de produit des frais de rappel n’est désigné : choisissez-en un dans Paramètres → Rappels débiteurs.';
+			'Aucun compte de produit des frais de rappel n’est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.';
 		const { findByText, getByTestId } = ouvrirFrais('100.00', '30.00', null, { errorMsg: refus });
 		expect(await findByText(refus)).toBeTruthy();
 		expect(getByTestId('settle-confirm')).toBeTruthy();
