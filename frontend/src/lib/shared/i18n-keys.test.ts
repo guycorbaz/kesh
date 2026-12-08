@@ -1468,7 +1468,8 @@ const ATTENDU = {
 	// Intégration des Epics 89 et 90 (2026-12-07) : les deux côtés gardés ; 4277 + 2 = **4279**, confirmé par la garde.
 	// Story 95-5 (#1950, #1951) : **4279 → 4283** (+4 : `homepage-fiscal-year-label`, `-placeholder`,
 	// `homepage-fiscal-years-unavailable`, et `homepage-fiscal-year-closed` lu dans `HomepageCharts.svelte` seul ; `homepage-charts-no-open-year` devient `-no-fiscal-year`, net 0), relevé par la garde.
-	sitesTotal: 4283,
+	// Story 95-6 (#1273, #1155) : **4283 → 4286** (+3 : `homepage-charts-total-title`, `-total-desc`, `-month-revenues` et `-month-expenses`, quatre sites neufs, moins `homepage-charts-month-mark-title`, retiré avec le `<title>` des mois), relevé par la garde.
+	sitesTotal: 4286,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

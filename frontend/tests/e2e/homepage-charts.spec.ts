@@ -60,6 +60,8 @@ const currentMonth = () => todayInZurich().slice(0, 7);
  */
 async function clickRing(page: Page, angle: number) {
 	const svg = page.getByTestId('homepage-card-expense-pie').locator('svg[role="img"]');
+	// Empilées sous 1440 px, l'anneau peut tomber sous le pli : `mouse.click` ne vise que la fenêtre.
+	await svg.scrollIntoViewIfNeeded();
 	const box = (await svg.boundingBox())!;
 	const scale = box.width / 200;
 	const radius = 96 * 0.8 * scale;
@@ -232,6 +234,77 @@ test.describe.serial('Graphiques de l’accueil, exercice ouvert (33-3b)', () =>
 		// de sa boîte peut tomber dans le trou ou sur le total).
 		await clickRing(page, 0.319 * Math.PI);
 		await expect(page).toHaveURL(new RegExp(`/reports\\?tab=general-ledger&accountId=${largest}&`));
+	});
+
+	test('14. au survol d’une demi-zone, même au-dessus d’une barre basse : la barre visée et son montant ; un clic ouvre le mois (95-6)', async ({ page }) => {
+		await login(page);
+		const month = currentMonth();
+		const mark = page.locator(`[data-testid="homepage-chart-month-mark"][data-month="${month}"]`);
+		await page.getByTestId('homepage-chart-months-details').locator('summary').click();
+		const row = page.locator(`tr[data-month="${month}"]`);
+		const expenseText = (await row.locator('td').nth(1).innerText()).trim();
+		const revenueText = (await row.locator('td').nth(0).innerText()).trim();
+
+		// Le centre de la demi-zone est à mi-hauteur du graphique : au-dessus des barres du mois.
+		const zone = mark.locator('[data-zone="expense"]');
+		const bar = mark.locator('[data-bar="expense"]');
+		const zoneBox = (await zone.boundingBox())!;
+		const barBox = (await bar.boundingBox())!;
+		expect(zoneBox.height, 'la zone couvre toute la hauteur, au-delà de la barre').toBeGreaterThan(barBox.height);
+		await zone.hover();
+		await expect(bar).toHaveAttribute('data-highlighted', 'true');
+		await expect(page.locator('[data-bar][data-highlighted="true"]')).toHaveCount(1);
+		await expect(page.locator('[data-bar][data-dimmed="true"]').first()).toBeAttached();
+		await expect(page.getByTestId('homepage-chart-hover-amount')).toContainText(`dépenses ${expenseText}`);
+
+		await mark.locator('[data-zone="revenue"]').hover();
+		await expect(mark.locator('[data-bar="revenue"]')).toHaveAttribute('data-highlighted', 'true');
+		await expect(page.getByTestId('homepage-chart-hover-amount')).toContainText(`revenus ${revenueText}`);
+
+		await page.mouse.move(2, 2);
+		await expect(page.locator('[data-highlighted]')).toHaveCount(0);
+		await expect(page.getByTestId('homepage-chart-hover-amount')).toHaveText('');
+
+		await zone.click();
+		await expect(page).toHaveURL(new RegExp(`/journal-entries\\?dateFrom=${month}-01&dateTo=`));
+	});
+
+	test('14b. un mois sans mouvement : le survol écrit 0.00, sans barre à accentuer (95-6)', async ({ page }) => {
+		await login(page);
+		const empty = page.locator('[data-testid="homepage-chart-month-mark"]').filter({
+			hasNot: page.locator('[data-bar]'),
+		});
+		await expect(empty.first()).toBeAttached();
+		await empty.first().locator('[data-zone="revenue"]').hover();
+		await expect(page.getByTestId('homepage-chart-hover-amount')).toContainText('revenus 0.00');
+		await expect(page.locator('[data-highlighted]')).toHaveCount(0);
+	});
+
+	test.describe('au doigt (95-6)', () => {
+		test.use({ hasTouch: true });
+		test('15. un toucher sur un mois ouvre ses écritures', async ({ page }) => {
+			await login(page);
+			const month = currentMonth();
+			await page.locator(`[data-testid="homepage-chart-month-mark"][data-month="${month}"] [data-zone="revenue"]`).tap();
+			await expect(page).toHaveURL(new RegExp(`/journal-entries\\?dateFrom=${month}-01&dateTo=`));
+		});
+	});
+
+	test('16. le total de l’exercice égale la somme des mois du tableau, ces deux montants seulement (95-6)', async ({ page }) => {
+		await login(page);
+		await page.getByTestId('homepage-chart-months-details').locator('summary').click();
+		const rows = page.locator('tbody tr[data-month]');
+		let revenues = 0;
+		let expenses = 0;
+		for (const r of await rows.all()) {
+			revenues += Number(await r.getAttribute('data-revenues'));
+			expenses += Number(await r.getAttribute('data-expenses'));
+		}
+		const num = async (id: string) => Number(((await page.getByTestId(id).textContent()) ?? '').replace(/[’'\s]/g, ''));
+		expect(await num('homepage-total-amount-revenue')).toBeCloseTo(revenues, 2);
+		expect(await num('homepage-total-amount-expense')).toBeCloseTo(expenses, 2);
+		await expect(page.getByTestId('homepage-total-summary').locator('text')).toHaveCount(2);
+		await expect(page.getByTestId('homepage-total-summary')).toHaveAttribute('role', 'img');
 	});
 
 	test('8a. axe-core sans violation, tableau des mois fermé puis ouvert', async ({ page }) => {
@@ -418,6 +491,152 @@ test.describe.serial('Choix de l’exercice affiché (95-5, #1950, #1951)', () =
 	test('13. axe-core sans violation avec la liste', async ({ page }) => {
 		await login(page);
 		await expect(page.getByTestId('homepage-fiscal-year-select')).toBeVisible();
+		await expect(page.getByTestId('homepage-card-recent-entries').locator('ul, p').first()).toBeVisible();
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	});
+});
+
+test.describe.serial('Graphiques de l’accueil, grands montants et disposition (95-6, #1273, #1155)', () => {
+	test.beforeAll(async () => {
+		await seedTestState('with-company-no-fy');
+	});
+
+	test.afterEach(async ({ page }) => {
+		await clearAuthStorage(page);
+	});
+
+	test('17. des montants à sept chiffres sont semés', async ({ page }) => {
+		await login(page);
+		await createFiscalYearViaApi(page);
+		await createExpenseEntryViaApi(page, uniq('Charge sept chiffres'), '1234567.00');
+		await createJournalEntryViaApi(page, uniq('Produit sept chiffres'), '1234567.00');
+		await ensurePrimaryBankAccountViaApi(page);
+		await page.goto('/');
+		await expect(page.getByTestId('homepage-total-amount-revenue')).toHaveText('1’234’567.00');
+		await expect(page.getByTestId('homepage-total-amount-expense')).toHaveText('1’234’567.00');
+	});
+
+	for (const width of [1440, 1280, 900]) {
+		test(`18. à ${width} px : disposition des deux cartes et du résumé`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await login(page);
+			const monthly = page.getByTestId('homepage-card-monthly-bars');
+			const pie = page.getByTestId('homepage-card-expense-pie');
+			await expect(monthly).toBeVisible();
+			const m = (await monthly.boundingBox())!;
+			const p = (await pie.boundingBox())!;
+			if (width >= 1440) {
+				expect(p.x, 'l’anneau à droite de la carte mensuelle').toBeGreaterThan(m.x + m.width - 1);
+				expect(Math.abs(p.y - m.y)).toBeLessThan(2);
+				const ratio = m.width / p.width;
+				expect(ratio, `deux tiers et un tiers : ${ratio}`).toBeGreaterThan(1.9);
+				expect(ratio).toBeLessThan(2.2);
+			} else {
+				expect(p.y, 'cartes empilées').toBeGreaterThanOrEqual(m.y + m.height - 1);
+				expect(Math.abs(p.x - m.x)).toBeLessThan(2);
+				expect(Math.abs(p.width - m.width)).toBeLessThan(2);
+			}
+			const chart = (await monthly.locator('svg[role="img"]').first().boundingBox())!;
+			const total = (await page.getByTestId('homepage-total-summary').boundingBox())!;
+			// M1 : l'intitulé visible est au-dessus des deux barres, dans la largeur du résumé.
+			const heading = page.getByTestId('homepage-total-heading');
+			await expect(heading).toBeVisible();
+			await expect(heading).toHaveText('Total de l’exercice');
+			const h = (await heading.boundingBox())!;
+			expect(h.y + h.height, 'l’intitulé au-dessus du dessin du résumé').toBeLessThanOrEqual(total.y + 1);
+			expect(h.x).toBeGreaterThanOrEqual(total.x - 1);
+			expect(h.x + h.width).toBeLessThanOrEqual(total.x + total.width + 1);
+			if (width >= 1024) {
+				expect(total.x, 'le résumé à droite du graphique').toBeGreaterThanOrEqual(chart.x + chart.width - 1);
+			} else {
+				expect(total.y, 'le résumé sous le graphique').toBeGreaterThanOrEqual(chart.y + chart.height - 1);
+			}
+		});
+	}
+
+	for (const width of [1440, 1280]) {
+		test(`19. à ${width} px : texte d’au moins 10 px rendus, sept chiffres sans débordement`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await login(page);
+			const monthly = page.getByTestId('homepage-card-monthly-bars');
+			await expect(monthly).toBeVisible();
+
+			// Taille rendue = corps en unités du viewBox × échelle du dessin.
+			const rendered = async (svgSel: string, textSel: string) =>
+				page.evaluate(
+					([a, b]) => {
+						const svg = document.querySelector(a) as SVGSVGElement;
+						const text = svg.querySelector(b) as SVGTextElement;
+						const vb = svg.viewBox.baseVal;
+						return parseFloat(getComputedStyle(text).fontSize) * (svg.getBoundingClientRect().width / vb.width);
+					},
+					[svgSel, textSel],
+				);
+			const axis = await rendered('[data-testid="homepage-card-monthly-bars"] svg.chart', 'text.axis');
+			const amount = await rendered('[data-testid="homepage-total-summary"]', 'text.total-amount');
+			expect(axis, `étiquettes d’axe : ${axis}px`).toBeGreaterThanOrEqual(10);
+			expect(amount, `montants du résumé : ${amount}px`).toBeGreaterThanOrEqual(10);
+
+			// Aucun débordement : les cartes, les deux montants entre eux, les étiquettes d'axe, le tableau des postes.
+			for (const id of ['homepage-card-monthly-bars', 'homepage-card-expense-pie']) {
+				const overflow = await page.getByTestId(id).evaluate((el) => el.scrollWidth - el.clientWidth);
+				expect(overflow, `${id} déborde`).toBeLessThanOrEqual(1);
+			}
+			const r = (await page.getByTestId('homepage-total-amount-revenue').boundingBox())!;
+			const e = (await page.getByTestId('homepage-total-amount-expense').boundingBox())!;
+			expect(r.x + r.width, 'les deux montants du résumé ne se chevauchent pas').toBeLessThanOrEqual(e.x);
+			const svgBox = (await page.getByTestId('homepage-total-summary').boundingBox())!;
+			expect(r.x).toBeGreaterThanOrEqual(svgBox.x - 0.5);
+			expect(e.x + e.width).toBeLessThanOrEqual(svgBox.x + svgBox.width + 0.5);
+			const cardBox = (await monthly.boundingBox())!;
+			const chartSvg = (await monthly.locator('svg.chart').boundingBox())!;
+			for (const t of await monthly.locator('svg.chart text.axis').all()) {
+				const b = (await t.boundingBox())!;
+				expect(b.x).toBeGreaterThanOrEqual(chartSvg.x - 0.5);
+				expect(b.x + b.width).toBeLessThanOrEqual(chartSvg.x + chartSvg.width + 0.5);
+			}
+			expect(chartSvg.x + chartSvg.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+			const pieBox = (await page.getByTestId('homepage-card-expense-pie').boundingBox())!;
+			for (const cell of await page.getByTestId('homepage-card-expense-pie').locator('td').all()) {
+				const b = (await cell.boundingBox())!;
+				expect(b.x + b.width, 'cellule du tableau des postes dans sa carte').toBeLessThanOrEqual(pieBox.x + pieBox.width);
+			}
+		});
+	}
+
+	for (const width of [1440, 1280]) {
+		test(`19b. à ${width} px, plus de douze mois : étiquettes d’axe d’au moins 10 px rendus (95-6, L1)`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			// Le résumé réel, prolongé de trois mois : la carte passe en pleine largeur (dessin de 1200).
+			await page.route('**/api/v1/reports/homepage-summary*', async (route) => {
+				const response = await route.fetch();
+				const body = await response.json();
+				if (body.state === 'open') {
+					const last = body.months[body.months.length - 1];
+					const year = Number(String(last.month).slice(0, 4)) + 1;
+					for (const m of ['01', '02', '03']) {
+						body.months.push({ month: `${year}-${m}`, from: `${year}-${m}-01`, to: `${year}-${m}-28`, revenues: '1000.00', expenses: '500.00' });
+					}
+				}
+				await route.fulfill({ response, json: body });
+			});
+			await login(page);
+			const svg = page.getByTestId('homepage-card-monthly-bars').locator('svg.chart');
+			await expect(svg).toHaveClass(/wide/);
+			const axis = await svg.evaluate((el) => {
+				const text = el.querySelector('text.axis') as SVGTextElement;
+				const vb = (el as unknown as SVGSVGElement).viewBox.baseVal;
+				return parseFloat(getComputedStyle(text).fontSize) * (el.getBoundingClientRect().width / vb.width);
+			});
+			expect(axis, `étiquettes d’axe au-delà de douze mois : ${axis}px`).toBeGreaterThanOrEqual(10);
+			// L'intitulé du total reste visible sur la carte pleine largeur.
+			await expect(page.getByTestId('homepage-total-heading')).toBeVisible();
+		});
+	}
+
+	test('20. axe-core sans violation avec le résumé', async ({ page }) => {
+		await login(page);
+		await expect(page.getByTestId('homepage-total-summary')).toBeVisible();
 		await expect(page.getByTestId('homepage-card-recent-entries').locator('ul, p').first()).toBeVisible();
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	});

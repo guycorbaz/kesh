@@ -7,6 +7,7 @@
 	import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 	import ExpensePieCard from './ExpensePieCard.svelte';
 	import FiscalYearPicker from './FiscalYearPicker.svelte';
+	import { FULL_WIDTH_ABOVE_MONTHS } from './homepage-charts';
 	import MonthlyBarsCard from './MonthlyBarsCard.svelte';
 	import { homepageFiscalYearLabels } from './fiscal-year-labels';
 	import type { HomepageSummary } from './homepage-summary.api';
@@ -58,8 +59,12 @@
 		{i18nMsg('homepage-charts-no-fiscal-year', 'Aucun exercice en cours ni terminé à afficher.')}
 	</p>
 {:else}
-	<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+	<div class="mt-6 grid grid-cols-1 gap-6 min-[1440px]:grid-cols-3">
 		<MonthlyBarsCard {summary} fiscalYearLabel={labels.get(summary.fiscalYear.id)} />
-		<ExpensePieCard {summary} fiscalYearLabel={labels.get(summary.fiscalYear.id)} />
+		<ExpensePieCard
+			{summary}
+			fiscalYearLabel={labels.get(summary.fiscalYear.id)}
+			fullWidth={summary.months.length > FULL_WIDTH_ABOVE_MONTHS}
+		/>
 	</div>
 {/if}
