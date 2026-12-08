@@ -4907,7 +4907,8 @@ impl IntoResponse for AppError {
                 let msg = t(
                     "bank-accounts-errors-has-open-payment-batches",
                     "Un lot de paiement généré sur ce compte n'est ni confirmé ni \
-                     annulé. Confirmez-le ou annulez-le avant de clore le compte.",
+                     annulé. Confirmez-le, ou annulez-le s'il n'a pas été téléchargé (sinon, \
+                     un administrateur libère ses factures ou l'annule), avant de clore le compte.",
                 );
                 let body = serde_json::json!({
                     "error": {
@@ -5368,6 +5369,96 @@ impl IntoResponse for AppError {
                                 "Ce compte n'a pas d'IBAN : il ne peut pas servir de compte débité d'un lot de paiement.",
                             ),
                             "details": { "bankAccountId": bank_account_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                // Story 89-1 (#1873, #1913) — les refus des lots téléchargés,
+                // tous en **409** : la requête est valide, c'est l'état du lot
+                // (fichier téléchargé, ligne libérée, lot annulé) qui la refuse.
+                DbError::PaymentBatchFileDownloaded {
+                    payment_batch_id,
+                    downloaded_at,
+                    file_state,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_DOWNLOADED",
+                            "message": t(
+                                "payment-batches-errors-file-downloaded",
+                                "Le fichier de ce lot a été téléchargé : le lot ne s'annule plus par ce geste. Un administrateur peut libérer ses factures ou l'annuler depuis la fiche du lot.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "downloadedAt": downloaded_at,
+                                "fileState": file_state,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchFileNotDownloaded { payment_batch_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
+                            "message": t(
+                                "payment-batches-errors-file-not-downloaded",
+                                "Le fichier de ce lot n'a jamais été téléchargé : annulez-le par le geste ordinaire.",
+                            ),
+                            "details": { "paymentBatchId": payment_batch_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchCancelled { payment_batch_id } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_CANCELLED",
+                            "message": t(
+                                "payment-batches-errors-cancelled",
+                                "Ce lot est annulé : son fichier ne se télécharge plus.",
+                            ),
+                            "details": { "paymentBatchId": payment_batch_id }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchFilePartlyReleased {
+                    payment_batch_id,
+                    released_count,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
+                            "message": t(
+                                "payment-batches-errors-file-partly-released",
+                                "Une ou plusieurs factures de ce lot ont été libérées : le fichier de ce lot ne se télécharge plus. Si vous en gardez une copie, elle contient encore ces factures : ne la déposez pas à votre banque.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "releasedCount": released_count,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchItemNotReleasable {
+                    payment_batch_id,
+                    supplier_invoice_id,
+                    reason,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
+                            "message": t(
+                                "payment-batches-errors-item-not-releasable",
+                                "Cette facture ne peut pas être libérée de ce lot.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "supplierInvoiceId": supplier_invoice_id,
+                                "reason": reason,
+                            }
                         }
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
@@ -7091,7 +7182,17 @@ impl IntoResponse for AppError {
                     "DUNNING_FEE_ACCOUNT_NOT_CONFIGURED",
                     &t(
                         "error-dunning-fee-account-not-configured",
-                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : choisissez-en un dans Paramètres → Rappels débiteurs.",
+                        "Ce paiement dépasse le reste dû et porte des frais de rappel, mais aucun compte de produit des frais de rappel utilisable n'est désigné : un administrateur doit en désigner un dans Paramètres → Rappels débiteurs.",
+                    ),
+                ),
+                // Story 90-3 (#1876) — des frais de rappel ne s'enregistrent pas
+                // sans compte de produit des frais utilisable (niveaux, effacement).
+                DbError::DunningFeeAccountRequired => build_response(
+                    StatusCode::BAD_REQUEST,
+                    "DUNNING_FEE_ACCOUNT_REQUIRED",
+                    &t(
+                        "error-dunning-fee-account-required",
+                        "Des frais de rappel exigent un compte de produit des frais de rappel utilisable : désignez un compte utilisable dans la section « Compte de produit des frais de rappel », ou ramenez d'abord les frais à 0.00.",
                     ),
                 ),
                 DbError::DunningFeeAccountInvalid { .. } => build_response(
@@ -7443,7 +7544,7 @@ fn supplier_invoice_cancel_blocked_text(
         ),
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",
-            "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot.",
+            "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.",
         ),
         // Têtes d'autres gestes : jamais produites par l'annulation d'une
         // facture fournisseur ; leurs textes sont les leurs.
@@ -7603,7 +7704,7 @@ fn supplier_unvalidation_message(
         B::InPaymentBatch => (
             "error-supplier-invoice-unvalidate-blocked-in-payment-batch",
             format!(
-                "Cette facture figure dans le lot de paiement n° {batch}, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon."
+                "Cette facture figure dans le lot de paiement n° {batch}, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon."
             ),
         ),
         B::DetachedPayment if hint.transaction_date.is_some() => (
@@ -7655,7 +7756,7 @@ fn settlement_counterparty_message(
                 (
                     "error-settlement-counterparty-is-payable-in-batch",
                     format!(
-                        "Le compte bancaire de ce lot est lié au compte {account}, le compte créanciers de la facture {invoice} : le lot ne peut pas être confirmé. Reliez le compte bancaire à son propre compte de banque puis confirmez de nouveau, ou annulez le lot et réglez la facture depuis sa fiche."
+                        "Le compte bancaire de ce lot est lié au compte {account}, le compte créanciers de la facture {invoice} : le lot ne peut pas être confirmé. Reliez le compte bancaire à son propre compte de banque puis confirmez de nouveau, ou sortez la facture du lot (annulez le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture) et réglez-la depuis sa fiche."
                     ),
                 )
             }
@@ -9126,7 +9227,7 @@ mod tests {
                     batch_id: Some(4),
                     ..Default::default()
                 },
-                "Cette facture figure dans le lot de paiement n° 4, en cours : annulez d'abord ce lot, dans Paiements fournisseurs, puis repassez-la en brouillon.",
+                "Cette facture figure dans le lot de paiement n° 4, en cours : annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot, dans Paiements fournisseurs. Puis repassez-la en brouillon.",
             ),
             (
                 B::DetachedPayment,

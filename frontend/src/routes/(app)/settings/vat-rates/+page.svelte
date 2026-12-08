@@ -22,6 +22,7 @@
 		deactivateVatRate,
 		type VatRateResponse,
 	} from '$lib/features/vat-rates/vat-rates.api';
+	import { resetVatRatesCache } from '$lib/features/vat-rates';
 	import {
 		decimalOf,
 		validateRateInput,
@@ -81,6 +82,11 @@
 	});
 
 	async function load() {
+		// Story 89-7 (#1933) — `load()` court à l'ouverture et après chaque mutation (créer,
+		// changer le taux, désactiver, y compris le `catch` de `submitChange`) : le cache de
+		// session des taux actifs (`getVatRates`) se vide ici, à ce seul site, pour que les
+		// écrans ouverts ensuite dans le même onglet (Catalogue, factures) relisent les taux.
+		resetVatRatesCache();
 		loading = true;
 		loadError = null;
 		try {
@@ -322,6 +328,7 @@
 											variant="ghost"
 											size="sm"
 											onclick={() => (mode = { kind: 'deactivate', rate: r })}
+											data-testid="vat-rate-deactivate"
 										>
 											{i18nMsg('vat-rates-deactivate', 'Désactiver')}
 										</Button>

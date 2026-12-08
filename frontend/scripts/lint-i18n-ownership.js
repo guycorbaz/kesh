@@ -60,6 +60,9 @@ const KNOWN_VIOLATIONS = new Set([
   // FTL (`invoice-col-*`, `invoice-filter-*`) plutôt qu'avec le nom du dossier.
   'src/lib/features/invoices/DunningPausedBadge.svelte:invoice-paused-badge',
   'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-unavailable',
+  'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-load-failed',
+  'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-value-kept',
+  'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-retry',
   'src/lib/features/journal-entries/AccountAutocomplete.svelte:journal-entry-form-col-account',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-saved',
   'src/lib/features/journal-entries/JournalEntryForm.svelte:journal-entry-form-title',

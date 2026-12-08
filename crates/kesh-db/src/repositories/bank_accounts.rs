@@ -988,7 +988,9 @@ const ENSURE_OPEN_UNARCHIVED_SQL: &str =
 /// jusqu'à la v0.13.3 (une transaction `pending` ou un lot `generated` sur un
 /// compte clos) ne sont pas réparés d'office : rouvrir, traiter (rapprocher
 /// ou supprimer l'import, confirmer ou annuler le lot — `cancel_batch` n'est
-/// pas gardé), clore à nouveau.
+/// pas gardé, ni, pour un lot téléchargé, la libération et l'annulation par un
+/// administrateur de `payment_batches::release_items`, Story 89-1), clore à
+/// nouveau.
 ///
 /// ⛔ **Interdit** : faire lire `archived` à cette fonction, ou appeler
 /// [`ensure_open_unarchived_in_tx`] depuis une annulation. Un compte archivé

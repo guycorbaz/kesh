@@ -31,7 +31,11 @@ import {
 	createContactWithAddressViaApi,
 	createManualCreditStatementViaApi,
 	ensurePrimaryBankAccountViaApi,
+	clearFeeAccountInDb,
+	feeAccountAndSeededFees,
+	feeIncomeAccount,
 	overdueDate,
+	setFeeAccount,
 	todayInZurich,
 	wiredBankAccountViaApi,
 } from './helpers/api-fixtures';
@@ -70,28 +74,6 @@ function uniq(prefix: string): string {
 function swiss(iso: string): string {
 	const [y, m, d] = iso.split('-');
 	return `${d}.${m}.${y}`;
-}
-
-/** Un compte de produit imputable, en CHF, à un numéro unique : le compte des frais de rappel. */
-async function feeIncomeAccount(ctx: APIRequestContext): Promise<number> {
-	const number = `R${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
-	const res = await ctx.post('/api/v1/accounts', {
-		data: { number, name: 'Frais de rappel encaissés', accountType: 'Revenue' },
-	});
-	expect(res.ok(), `compte des frais : ${res.status()} ${await res.text()}`).toBeTruthy();
-	return ((await res.json()) as { id: number }).id;
-}
-
-/** Désigne (ou efface, `null`) le compte de produit des frais aux réglages des rappels. */
-async function setFeeAccount(ctx: APIRequestContext, id: number | null): Promise<void> {
-	const s = (await (await ctx.get('/api/v1/company/dunning-settings')).json()) as {
-		gracePeriodDays: number;
-		version: number;
-	};
-	const res = await ctx.put('/api/v1/company/dunning-settings', {
-		data: { gracePeriodDays: s.gracePeriodDays, feeIncomeAccountId: id, version: s.version },
-	});
-	expect(res.ok(), `réglages des rappels : ${res.status()} ${await res.text()}`).toBeTruthy();
 }
 
 /** Une facture client validée de 100.00 sans TVA, échue. */
@@ -184,7 +166,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		let txId = 0;
 		let importId = 0;
 		try {
-			await setFeeAccount(ctx, await feeIncomeAccount(ctx));
+			await feeAccountAndSeededFees(ctx);
 			const unique = uniq('Groupe frais');
 			const a = await createContactWithAddressViaApi(page, `${unique} A`);
 			const b = await createContactWithAddressViaApi(page, `${unique} B`);
@@ -231,6 +213,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
 		const ctx = await authedApiContext(page);
+		await feeAccountAndSeededFees(ctx);
 		const levels = await setDelays(ctx, 0);
 		try {
 			const name = uniq('Frais réduits SA');
@@ -270,6 +253,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
 		const ctx = await authedApiContext(page);
+		await feeAccountAndSeededFees(ctx);
 		const levels = await setDelays(ctx, 0);
 		try {
 			const name = uniq('Texte retouché SA');
@@ -307,6 +291,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 	test('rappel manuel antidaté refusé (D29), annulation par l’Administrateur (D30), puis accepté', async ({ page }, testInfo) => {
 		await login(page);
 		const ctx = await authedApiContext(page);
+		await feeAccountAndSeededFees(ctx);
 		const levels = await setDelays(ctx, 0);
 		try {
 			const name = uniq('Antidaté SA');
@@ -364,7 +349,7 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		await login(page);
 		const ctx = await authedApiContext(page);
 		try {
-			await setFeeAccount(ctx, await feeIncomeAccount(ctx));
+			await feeAccountAndSeededFees(ctx);
 			const contact = await createContactWithAddressViaApi(page, uniq('Fiche frais SA'));
 			const id = await invoice100(ctx, contact);
 			await manualReminder(ctx, id, 2, ajouterJoursIso(todayInZurich(), -1));
@@ -414,14 +399,20 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 		await login(page);
 		const ctx = await authedApiContext(page);
 		try {
-			await setFeeAccount(ctx, null);
+			// Story 90-3 (#1876) : l'API refuse désormais des frais sans compte désigné. L'état
+			// d'avant la 90-3 (niveaux avec frais, compte non désigné), que des données anciennes
+			// peuvent encore porter, se forge donc directement en base, après avoir posé le rappel.
+			const feeAccount = await feeAccountAndSeededFees(ctx);
+			expect(feeAccount).toBeGreaterThan(0);
+			const contact = await createContactWithAddressViaApi(page, uniq('Sans compte SA'));
+			const id = await invoice100(ctx, contact);
+			await manualReminder(ctx, id, 2, ajouterJoursIso(todayInZurich(), -1));
+			await clearFeeAccountInDb(ctx);
+
 			await page.goto('/settings/dunning');
 			await expect(page.getByTestId('dunning-fee-account-warning')).toBeVisible();
 			await page.screenshot({ path: capturePath(testInfo, '67-1b-reglages-compte-non-designe'), fullPage: true });
 
-			const contact = await createContactWithAddressViaApi(page, uniq('Sans compte SA'));
-			const id = await invoice100(ctx, contact);
-			await manualReminder(ctx, id, 2, ajouterJoursIso(todayInZurich(), -1));
 			const cash = await cashAccountId(ctx);
 			await page.goto(`/invoices/${id}`);
 			await page.getByTestId('settle-open').click();
@@ -436,6 +427,31 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 			await expect(page.getByRole('dialog')).toContainText('Rappels débiteurs');
 			await expect(page.getByTestId('settle-confirm')).toBeVisible();
 			await page.getByRole('dialog').screenshot({ path: capturePath(testInfo, '67-1b-reglement-refus-serveur') });
+		} finally {
+			await setFeeAccount(ctx, await feeIncomeAccount(ctx));
+			await disposeContextSafe(ctx);
+		}
+	});
+
+	test('compte non désigné : l’écran refuse d’enregistrer un niveau avec frais (90-3, #1876)', async ({ page }, testInfo) => {
+		await login(page);
+		const ctx = await authedApiContext(page);
+		try {
+			await feeAccountAndSeededFees(ctx);
+			await clearFeeAccountInDb(ctx);
+
+			await page.goto('/settings/dunning');
+			await expect(page.getByTestId('dunning-fee-account-warning')).toBeVisible();
+			// Modifier le niveau 2 : les frais passent à 25.00, sans compte désigné.
+			await page.getByTestId('dunning-level-row').nth(1).getByTestId('dunning-level-edit').click();
+			await page.getByTestId('dunning-form-fee').fill('25.00');
+			await page.getByTestId('dunning-form-submit').click();
+			await expect(page.getByTestId('dunning-form-error')).toContainText('compte de produit');
+			await expect(page.getByTestId('dunning-form-submit')).toBeVisible();
+			await page.screenshot({ path: capturePath(testInfo, '90-3-reglages-refus-frais-sans-compte'), fullPage: true });
+			// Rien n'a été enregistré : le niveau garde ses frais d'origine.
+			const levels = (await (await ctx.get('/api/v1/dunning-levels')).json()) as Level[];
+			expect(levels.find((l) => l.feeAmount === '25.00' || l.feeAmount === '25')).toBeUndefined();
 		} finally {
 			await setFeeAccount(ctx, await feeIncomeAccount(ctx));
 			await disposeContextSafe(ctx);

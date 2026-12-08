@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Kesh — free Swiss accounting, on your own server</title>
+	<meta name="description" content="Kesh is free Swiss accounting software: double entry, QR-bill, bank import. It installs on your own server in under 10 minutes." />
+	<meta name="theme-color" content="#ffffff" />
+	<link rel="alternate" hreflang="fr" href="https://guycorbaz.github.io/kesh/" />
+	<link rel="alternate" hreflang="en" href="https://guycorbaz.github.io/kesh/en/" />
+	<link rel="icon" type="image/svg+xml" href="../img/logo.svg" />
+	<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+	<a class="skip" href="#main">Skip to content</a>
+	<header class="site-header">
+		<div class="wrap">
+			<a class="brand" href="index.html" aria-label="Kesh home">
+				<img src="../img/logo.svg" alt="" width="36" height="36" />
+				<span>Kesh</span>
+			</a>
+			<nav class="nav" aria-label="Navigation">
+				<a href="index.html#features">Features</a>
+				<a href="install.html">Install</a>
+				<a href="roadmap.html">Roadmap</a>
+				<a href="about.html">About</a>
+			</nav>
+			<div class="header-end">
+				<div class="lang">
+					<span aria-current="true">EN</span>
+					<a href="../index.html" hreflang="fr" lang="fr" title="Français">FR</a>
+				</div>
+				<a href="install.html" class="btn btn-primary btn-small">Install Kesh</a>
+			</div>
+		</div>
+	</header>
+
+	<main id="main">
+		<section class="hero">
+			<div class="wrap">
+				<div>
+					<span class="eyebrow">Free software · EUPL 1.2 licence</span>
+					<h1>Your Swiss accounting, <span class="hl">on your own server</span>.</h1>
+					<p class="lead">Kesh keeps your books in double entry, issues your invoices with a QR-bill and follows your bank. You install it on your own server, which keeps your books.</p>
+					<div class="actions">
+						<a class="btn btn-primary btn-stack" href="install.html"><span>Install Kesh</span><small>in under 10 minutes</small></a>
+						<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-brochure-en-0.25.1.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Brochure</a>
+					</div>
+					<p class="hero-note">For the self-employed, small businesses, associations and private individuals. Interface in French, German, Italian and English (the translations have not yet been reviewed by native speakers).</p>
+				</div>
+				<figure class="shot">
+					<div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+					<img src="../img/vitrine/accueil-graphiques.png" alt="The Kesh dashboard: income and expenses per month, main expense items" />
+					<figcaption>The dashboard: income and expenses for the year, month by month, and the main expense items. Interface shown in French.</figcaption>
+				</figure>
+			</div>
+		</section>
+
+		<section class="standards" aria-label="Supported standards">
+			<ul class="wrap">
+				<li>Swiss QR-bill SIX 2.2</li>
+				<li>CAMT.053 and CSV statements</li>
+				<li>pain.001 payments</li>
+				<li>Swiss charts of accounts</li>
+				<li>FR · DE · IT · EN</li>
+				<li>Docker</li>
+			</ul>
+		</section>
+
+		<section class="section" id="features">
+			<div class="wrap">
+				<div class="section-head">
+					<span class="kicker">What Kesh does</span>
+					<h2>Everything you need to keep your books</h2>
+					<p>From the invoice to the balance sheet, in step with your bank.</p>
+				</div>
+				<div class="grid grid-3">
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5a2 2 0 0 1 2-2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></div>
+					<h3>Invoice</h3>
+					<ul class="ticks">
+						<li>PDF invoices with the Swiss QR-bill, to the SIX 2.2 standard.</li>
+						<li>Send them by e-mail from Kesh, in your customer's language, once your outgoing mail server (SMTP) is set up.</li>
+						<li>Track due dates and send reminders.</li>
+						<li>Cancel a validated invoice with a credit note, which books its entry.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></div>
+					<h3>Pay your suppliers</h3>
+					<ul class="ticks">
+						<li>Record supplier invoices with their expense account and VAT.</li>
+						<li>Drop in received documents, PDF or image: Kesh reads their QR-bill when there is one.</li>
+						<li>A pain.001 payment file to import into your e-banking.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></div>
+					<h3>Follow your bank</h3>
+					<ul class="ticks">
+						<li>Import bank statements in CAMT.053 or CSV format.</li>
+						<li>Kesh proposes matches; you accept or reject each one.</li>
+						<li>Lettering of third-party accounts, and open items at a given date.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7M8 11h7"/></svg></div>
+					<h3>Keep the books</h3>
+					<ul class="ticks">
+						<li>Double-entry bookkeeping on a Swiss chart of accounts: SME, self-employed or association.</li>
+						<li>Swiss VAT: rates, VAT on invoices and a report per period.</li>
+						<li>Analytical accounts: a building, a vehicle, an activity.</li>
+						<li>Several currencies, if you switch it on.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg></div>
+					<h3>See clearly</h3>
+					<ul class="ticks">
+						<li>A dashboard: income, expenses, main expense items.</li>
+						<li>Balance sheet, income statement, trial balance, journals and general ledger, as PDF or CSV.</li>
+						<li>The aged balance: what your customers still owe, by age.</li>
+						<li>Closing a financial year locks it; the balance-sheet balances pass on to the next year by themselves.</li>
+					</ul>
+				</article>
+				<article class="card">
+					<div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></div>
+					<h3>Stay in control</h3>
+					<ul class="ticks">
+						<li>Kesh runs on your server and stores your books there.</li>
+						<li>A full backup every day by default, in a single file; keep the <code>.env</code> file separately.</li>
+						<li>An API, with read-only or read-write keys.</li>
+						<li>An AI agent can read your books, without writing anything. The feature is off by default and only an administrator can switch it on; what the agent reads usually goes to the provider of the chosen model.</li>
+					</ul>
+				</article>
+			</div>
+			</div>
+		</section>
+
+		<section class="section section-alt">
+			<div class="wrap">
+				<div class="split">
+					<div>
+						<span class="kicker">Reports</span>
+						<h2>Your figures, clear and exportable</h2>
+						<p>Balance sheet, income statement, trial balance, journals and general ledger: each report reads on screen, grouped by your chart of accounts, and exports as PDF or CSV for your fiduciary.</p>
+						<p class="small-print">Kesh provides the figures; the statutory presentation of the annual accounts is still produced with your fiduciary.</p>
+					</div>
+					<figure class="shot">
+					<div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+					<img src="../img/vitrine/bilan.png" alt="The balance sheet in Kesh: assets, liabilities and equity, grouped by the chart of accounts" loading="lazy" />
+					<figcaption>Accounting reports, Balance sheet tab. Interface shown in French.</figcaption>
+				</figure>
+				</div>
+				<div class="split reverse">
+					<div>
+						<span class="kicker">Chart of accounts</span>
+						<h2>A Swiss chart, ready on day one</h2>
+						<p>On first start you choose your type of organisation — self-employed, association or SME — and Kesh sets up the matching chart of accounts. You add your own accounts, group them, and archive the ones you no longer use.</p>
+					</div>
+					<figure class="shot shot-crop">
+					<div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+					<div class="crop"><img src="../img/vitrine/plan-comptable.png" alt="The Kesh chart of accounts: the SME chart, with its groups" loading="lazy" /></div>
+					<figcaption>Chart of accounts: the SME chart, with its groups. Interface shown in French.</figcaption>
+				</figure>
+				</div>
+			</div>
+		</section>
+
+		<section class="section">
+			<div class="wrap">
+				<div class="section-head">
+					<span class="kicker">Who it is for</span>
+					<h2>Built for Switzerland, at your scale</h2>
+				</div>
+				<div class="grid grid-4 audience">
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></div><h3>Self-employed</h3><p>Double entry with a chart for the self-employed, QR-bill invoices, payment tracking and reminders, year-end reports for your fiduciary.</p></article>
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5l8-2v18M12 8l8 2v11M3 21h18"/><path d="M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2"/></svg></div><h3>Small businesses</h3><p>The SME chart, invoicing and due dates, bank import, balance sheet and income statement; several users, with three roles.</p></article>
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c.8-3.4 3.2-5 6-5s5.2 1.6 6 5M15 15.2c2.6-.4 4.9.9 6 4.3"/></svg></div><h3>Associations</h3><p>A chart of accounts adapted to associations, and analytical accounts to follow each activity.</p></article>
+					<article class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/></svg></div><h3>Private individuals</h3><p>Analytical accounts to follow a building or a vehicle, your bank statements imported, all on your own server.</p></article>
+				</div>
+				<div class="readiness">
+					<h3>Who is Kesh ready for today?</h3>
+					<p>Kesh is ready today for the self-employed, associations, private individuals and small businesses that are not registered for VAT. Swiss VAT is not yet complete in Kesh: a VAT-registered business cannot yet keep its books in it. And no financial year has yet been closed in Kesh; the first closing is on the <a href="roadmap.html">roadmap</a>.</p>
+				</div>
+			</div>
+		</section>
+
+		<section class="section section-alt">
+			<div class="wrap">
+				<div class="cta-band">
+					<div>
+						<h2>Installed in under 10 minutes</h2>
+						<p>On a machine of your local network where Docker is installed, five steps are enough; a Synology NAS follows the procedure in the administration manual. Do not expose Kesh to the Internet before you have followed that manual. You then stay in control of updates: you choose the version.</p>
+						<div class="actions">
+							<a class="btn btn-primary" href="install.html">See the steps <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">Administration manual (French)</a>
+						</div>
+					</div>
+					<div>
+						<div class="big-number">&lt; 10 min</div>
+						<ol class="steps-mini">
+							<li>Download two files</li>
+							<li>Generate three secrets</li>
+							<li>Choose the version</li>
+							<li>Start Kesh</li>
+							<li>Create the administrator in your browser</li>
+						</ol>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section class="section">
+			<div class="wrap">
+				<div class="brochure">
+					<div class="brochure-cover" aria-hidden="true"><b>Kesh</b><span>Your Swiss accounting, sovereign and open source.</span><small>Brochure · PDF</small></div>
+					<div>
+						<span class="kicker">Brochure</span>
+						<h2>Kesh in a few pages</h2>
+						<p>What Kesh does and who it is for: the brochure fits in a few pages, to read or to pass on. It is a PDF, attached to every published release: the button opens it.</p>
+						<div class="actions">
+							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-brochure-en-0.25.1.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Brochure</a>
+							<a class="btn btn-secondary" href="roadmap.html">What's coming</a>
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+
+	</main>
+
+	<footer class="site-footer">
+		<div class="wrap">
+			<div>
+				<a class="brand" href="index.html"><img src="../img/logo.svg" alt="" width="36" height="36" /><span>Kesh</span></a>
+				<p>Free Swiss accounting software that you install on your own server.</p>
+			</div>
+			<div>
+				<h3>Kesh</h3>
+				<ul>
+					<li><a href="index.html#features">Features</a></li>
+					<li><a href="install.html">Install Kesh</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-brochure-en-0.25.1.pdf" target="_blank" rel="noopener">Brochure</a></li>
+					<li><a href="roadmap.html">Roadmap</a></li>
+				</ul>
+			</div>
+			<div>
+				<h3>Help</h3>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-utilisateur-0.25.1.pdf" target="_blank" rel="noopener">User manual (PDF, French)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">Administration manual (PDF, French)</a></li>
+					<li><a href="issues.html">Report a problem</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Ask a question</a></li>
+				</ul>
+			</div>
+			<div>
+				<h3>Project</h3>
+				<ul>
+					<li><a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener">Release notes</a></li>
+					<li><a href="about.html">About</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh" target="_blank" rel="noopener">For developers</a></li>
+					<li><a href="https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12" target="_blank" rel="noopener">EUPL 1.2 licence</a></li>
+				</ul>
+			</div>
+			<p class="legal">Kesh is free software, distributed under the EUPL 1.2 licence. Screenshots show a demonstration installation with invented data.</p>
+		</div>
+	</footer>
+</body>
+</html>

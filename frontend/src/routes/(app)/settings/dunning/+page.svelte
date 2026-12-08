@@ -180,8 +180,10 @@
 				toast.error(i18nMsg('dunning-settings-conflict', 'Les réglages ont changé entre-temps, rechargés.'));
 				await load();
 			} else {
-				// `400 DUNNING_FEE_ACCOUNT_INVALID` : le message du serveur.
+				// `400 DUNNING_FEE_ACCOUNT_INVALID` ou `DUNNING_FEE_ACCOUNT_REQUIRED` (Story 90-3) :
+				// le message du serveur ; rien n'est enregistré, le sélecteur revient au compte enregistré.
 				feeAccountError = isApiError(e) ? e.message : i18nMsg('dunning-form-error', 'Échec de l’enregistrement.');
+				feeAccountChoice = feeAccountId === null ? '' : String(feeAccountId);
 			}
 		} finally {
 			feeSaving = false;
@@ -348,7 +350,7 @@
 				>
 					{i18nMsg(
 						'dunning-fee-account-warning',
-						'Des niveaux portent des frais, mais aucun compte de produit des frais de rappel utilisable n’est désigné : tout paiement qui comprend des frais sera refusé tant qu’un compte n’est pas désigné.',
+						'Des niveaux portent des frais, mais aucun compte de produit des frais de rappel utilisable n’est désigné : tout paiement qui comprend des frais sera refusé, et les niveaux avec frais ne s’enregistrent plus, tant qu’un compte n’est pas désigné.',
 					)}
 				</div>
 			{/if}
@@ -410,7 +412,7 @@
 								<td class="py-2">{level.delayDays}</td>
 								<td class="py-2">{level.feeAmount}</td>
 								<td class="py-2 text-right">
-									<Button variant="ghost" size="sm" onclick={() => openEdit(level)}>{i18nMsg('dunning-edit', 'Modifier')}</Button>
+									<Button variant="ghost" size="sm" data-testid="dunning-level-edit" onclick={() => openEdit(level)}>{i18nMsg('dunning-edit', 'Modifier')}</Button>
 									<Button variant="ghost" size="sm" onclick={() => (confirmDelete = level)}>{i18nMsg('dunning-delete', 'Supprimer')}</Button>
 								</td>
 							</tr>

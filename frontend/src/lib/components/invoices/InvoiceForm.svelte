@@ -238,21 +238,29 @@
 	// Le dropdown continue de ne proposer que `active && postable` — charger la
 	// liste complète sert uniquement à résoudre un libellé persisté.
 	let accounts = $state<AccountResponse[]>([]);
-	// AC7 / D10 : l'échec ne bloque PAS la saisie. Le champ est optionnel ; son
-	// indisponibilité fait simplement retomber les lignes sur le défaut société.
+	// Story 89-8 (#1938) : l'échec met le champ en lecture seule (plus aucune saisie ne
+	// devient un identifiant de compte) ; il propose « Réessayer ». Il **bloque aussi
+	// l'enregistrement** (décision de Guy du 2026-12-06, remplace la règle de la 16-1b,
+	// AC7/D10) : `accountsLoaded` est faux pendant l'attente comme après l'échec.
 	let accountsLoadError = $state(false);
+	let accountsLoaded = $state(false);
+	let destroyed = false;
+	async function loadAccounts() {
+		try {
+			const list = await fetchAccounts(true);
+			if (destroyed) return;
+			accounts = list;
+			accountsLoadError = false;
+			accountsLoaded = true;
+		} catch {
+			// Un échec tardif d'un nouvel essai ne rebloque pas un champ déjà rouvert.
+			if (!destroyed && !accountsLoaded) accountsLoadError = true;
+		}
+	}
 	$effect(() => {
-		let cancelled = false;
-		(async () => {
-			try {
-				const list = await fetchAccounts(true);
-				if (!cancelled) accounts = list;
-			} catch {
-				if (!cancelled) accountsLoadError = true;
-			}
-		})();
+		void loadAccounts();
 		return () => {
-			cancelled = true;
+			destroyed = true;
 		};
 	});
 
@@ -779,6 +787,9 @@
 
 	async function onSubmit(e: Event) {
 		e.preventDefault();
+		// Story 89-8 (D1-bis) : rien ne part tant que les comptes ne sont pas chargés
+		// (Entrée comprise). Sans message : le motif est sous le champ.
+		if (!accountsLoaded) return;
 		// Bloquer toute soumission pendant que la modale de conflit est ouverte :
 		// l'utilisateur doit d'abord trancher (recharger ou annuler) avant de
 		// re-soumettre, sinon on relancerait avec une version toujours périmée.
@@ -1280,6 +1291,7 @@
 										{accounts}
 										value={line.revenueAccountId ?? null}
 										loadError={accountsLoadError}
+										onRetry={() => void loadAccounts()}
 										allowClear
 										markInvalid={invoiceSettings !== null}
 										requiredAccountType="Revenue"
@@ -1347,7 +1359,10 @@
 			</tbody>
 			<tfoot>
 				<tr>
-					<td colspan="5" class="py-3 text-right font-semibold">Total</td>
+					<!-- Story 90-1 (#1874) : le pied montre le hors taxe ; il le dit. -->
+					<td colspan="5" class="py-3 text-right font-semibold">
+						{i18nMsg('invoice-form-total-ht', 'Total HT')}
+					</td>
 					<td class="py-3 text-right font-mono text-lg font-semibold">
 						{formatInvoiceTotal(totalAmount)}
 					</td>
@@ -1412,7 +1427,7 @@
 		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"
-			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0}
+			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
 			{invoice ? 'Enregistrer' : 'Créer la facture'}

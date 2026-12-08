@@ -6,7 +6,16 @@ const getMock = vi.fn();
 vi.mock('$lib/shared/utils/api-client', () => ({ apiClient: { get: (u: string) => getMock(u) } }));
 
 import { loadI18nMessages } from '$lib/shared/utils/i18n.svelte';
-import { failedItemLabel, formatBatchTotal, paymentBatchStatusLabel } from './payment-batch-helpers';
+import {
+	canReleaseItem,
+	downloadWarningKind,
+	failedItemLabel,
+	formatBatchTotal,
+	needsDownloadWarning,
+	ordinaryCancelAllowed,
+	pain001Blocked,
+	paymentBatchStatusLabel,
+} from './payment-batch-helpers';
 
 // Le dictionnaire est un état de module partagé : le vider après chaque cas, sinon le test
 // qui charge de l'allemand fait échouer les assertions de repli des suivants.
@@ -118,5 +127,138 @@ describe('failedItemLabel', () => {
 		expect(failedItemLabel('ALREADY_IN_GENERATED_BATCH')).toBe(
 			'Bereits in einem erstellten Stapel'
 		);
+	});
+});
+
+// Story 89-1 (#1873, #1913) — les règles d'affichage de la fiche d'un lot.
+describe('Story 89-1 — fichier, libération, annulation', () => {
+	const ligne = (releasedAt: string | null) => ({ releasedAt });
+
+	it('pain001Blocked : annulé passe avant partiellement libéré (ordre du serveur)', () => {
+		expect(pain001Blocked({ status: 'generated', items: [] as never })).toBeNull();
+		expect(
+			pain001Blocked({ status: 'confirmed', items: [ligne('2026-06-01T00:00:00')] as never }),
+		).toBe('partly_released');
+		expect(
+			pain001Blocked({ status: 'cancelled', items: [ligne('2026-06-01T00:00:00')] as never }),
+		).toBe('cancelled');
+	});
+
+	it('needsDownloadWarning : dès le second téléchargement, et pour un lot inconnu', () => {
+		expect(needsDownloadWarning({ status: 'generated', pain001FileState: 'not_downloaded' })).toBe(
+			false,
+		);
+		expect(needsDownloadWarning({ status: 'generated', pain001FileState: 'downloaded' })).toBe(
+			true,
+		);
+		expect(needsDownloadWarning({ status: 'generated', pain001FileState: 'unknown' })).toBe(true);
+	});
+
+	// Revue de code P3, LOW-5 (Guy, 2026-12-05), étendue en P5 — à chaque téléchargement d'un lot
+	// confirmé, un avertissement propre : ses paiements sont comptabilisés, le fichier ne se dépose pas.
+	it('downloadWarningKind : un lot confirmé → `confirmed`, à chaque téléchargement', () => {
+		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'not_downloaded' })).toBe(
+			'confirmed',
+		);
+		expect(needsDownloadWarning({ status: 'confirmed', pain001FileState: 'not_downloaded' })).toBe(
+			true,
+		);
+		// Déjà téléchargé ou inconnu : un lot confirmé garde l'avertissement « confirmé », le plus
+		// fort (ses paiements sont comptabilisés : le fichier ne se dépose jamais).
+		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'downloaded' })).toBe(
+			'confirmed',
+		);
+		expect(downloadWarningKind({ status: 'generated', pain001FileState: 'downloaded' })).toBe(
+			'downloaded',
+		);
+		expect(downloadWarningKind({ status: 'confirmed', pain001FileState: 'unknown' })).toBe(
+			'confirmed',
+		);
+		expect(downloadWarningKind({ status: 'generated', pain001FileState: 'unknown' })).toBe(
+			'unknown',
+		);
+		expect(downloadWarningKind({ status: 'generated', pain001FileState: 'not_downloaded' })).toBe(
+			null,
+		);
+	});
+
+	it('le texte du lot confirmé est aux quatre catalogues, et le français dit la règle (LOW-5)', () => {
+		const valeur = (loc: string, cle: string) =>
+			readFileSync(join('../crates/kesh-i18n/locales', loc, 'messages.ftl'), 'utf-8')
+				.split('\n')
+				.find((l) => l.startsWith(`${cle} = `))
+				?.slice(cle.length + 3);
+		expect(valeur('fr-CH', 'payment-batches-download-warning-confirmed')).toBe(
+			'Ce lot est confirmé : ses paiements sont comptabilisés. Ne déposez pas ce fichier à votre banque. Télécharger quand même ?',
+		);
+		for (const loc of ['de-CH', 'it-CH', 'en-CH']) {
+			for (const cle of [
+				'payment-batches-download-warning-confirmed',
+				'payment-batches-download-warning-confirmed-title',
+			]) {
+				const v = valeur(loc, cle);
+				expect(v, `${loc} ${cle}`).toBeDefined();
+				expect(v, `${loc} ${cle} traduit`).not.toBe(valeur('fr-CH', cle));
+			}
+		}
+	});
+
+	it('ordinaryCancelAllowed : seulement un lot créé jamais téléchargé', () => {
+		expect(ordinaryCancelAllowed({ status: 'generated', pain001FileState: 'not_downloaded' })).toBe(
+			true,
+		);
+		expect(ordinaryCancelAllowed({ status: 'generated', pain001FileState: 'downloaded' })).toBe(
+			false,
+		);
+		expect(ordinaryCancelAllowed({ status: 'generated', pain001FileState: 'unknown' })).toBe(false);
+	});
+
+	// Revue de code P1, LOW-1 — le serveur calcule `releasable` par la règle de la
+	// libération ; l'écran le suit, sans règle propre (une facture payée d'un lot confirmé
+	// n'offre plus « Libérer »).
+	it('canReleaseItem : suit `releasable` du serveur', () => {
+		expect(canReleaseItem({ releasable: true })).toBe(true);
+		expect(canReleaseItem({ releasable: false })).toBe(false);
+	});
+
+	// Revue de code P1, MEDIUM-4 — le libellé nomme le lot et n'affirme rien du fichier ;
+	// `releasable: false` dit la retenue définitive.
+	it('failedItemLabel : le refus d’une facture retenue', () => {
+		expect(
+			failedItemLabel('SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH', {
+				paymentBatchId: 6,
+				releasable: true,
+			}),
+		).toBe("Retenue par le lot de paiement n° 6 : un administrateur doit d'abord la libérer");
+		expect(
+			failedItemLabel('SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH', {
+				paymentBatchId: 7,
+				releasable: false,
+			}),
+		).toBe(
+			'Retenue par le lot de paiement n° 7 définitivement : réglez-la par la réconciliation',
+		);
+		// Les replis égalent le catalogue fr-CH ; aucune locale ne garde l'ancien libellé,
+		// qui affirmait le fichier « remis à la banque », faux pour un lot confirmé jamais
+		// téléchargé.
+		const valeur = (loc: string, cle: string) =>
+			readFileSync(join('../crates/kesh-i18n/locales', loc, 'messages.ftl'), 'utf-8')
+				.split('\n')
+				.find((l) => l.startsWith(`${cle} = `))
+				?.split(' = ')[1];
+		expect(valeur('fr-CH', 'payment-batches-failed-held-by-payment-batch')).toBe(
+			"Retenue par le lot de paiement n° { $batch } : un administrateur doit d'abord la libérer",
+		);
+		expect(valeur('fr-CH', 'payment-batches-failed-held-by-payment-batch-final')).toBe(
+			'Retenue par le lot de paiement n° { $batch } définitivement : réglez-la par la réconciliation',
+		);
+		for (const loc of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
+			for (const cle of [
+				'payment-batches-failed-held-by-payment-batch',
+				'payment-batches-failed-held-by-payment-batch-final',
+			]) {
+				expect(valeur(loc, cle), `${loc} ${cle}`).toContain('{ $batch }');
+			}
+		}
 	});
 });

@@ -119,9 +119,9 @@ function sansLitteraux(html: string) {
 	for (const texte of LITTERAUX_FRANCAIS) {
 		expect(html, `« ${texte} » est resté en dur`).not.toContain(texte);
 	}
-	// « Date », « Contact » et « Total » : en-têtes de colonne, cherchés comme mots entiers
-	// (les clés `invoice-col-date`… sont en minuscules).
-	for (const mot of ['Date', 'Contact', 'Total']) {
+	// « Date », « Contact », « Total » et « Total TTC » (90-1, #1874) : en-têtes de colonne,
+	// cherchés comme expressions entières (les clés `invoice-col-date`… sont en minuscules).
+	for (const mot of ['Date', 'Contact', 'Total', 'Total TTC']) {
 		expect(html, `« ${mot} » est resté en dur`).not.toMatch(new RegExp(`>\\s*${mot}\\s*<`));
 	}
 }
@@ -161,7 +161,7 @@ describe('liste des factures — aucun texte français en dur (#339)', () => {
 			'invoice-col-contact',
 			'invoice-col-number',
 			'invoice-col-status',
-			'invoice-col-total',
+			'invoice-col-total-ttc',
 			'invoice-col-actions',
 			'common-previous',
 			'common-next',

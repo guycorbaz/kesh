@@ -9,12 +9,33 @@
 //!   du lot dans UNE transaction atomique (réutilise `supplier_invoices::pay_in_tx`,
 //!   guard-free), passe le lot `confirmed`. Pré-check du compte source archivé.
 //! - [`cancel_batch`] : passe le lot `cancelled` (items conservés), déverrouille.
+//!
+//! ## Story 89-1 (#1873, #1913) — une facture ne part jamais deux fois
+//!
+//! - [`download_pain001`] : au premier téléchargement, le fichier est généré,
+//!   **gardé** (`payment_batches.pain001_xml`) et daté
+//!   (`pain001_first_downloaded_at`) ; ensuite, les mêmes octets sont rendus.
+//!   Chaque téléchargement s'inscrit au journal (`payment_batch.pain001_downloaded`).
+//!   Refusé pour un lot annulé, puis pour un lot dont une ligne est libérée.
+//! - Une ligne **retient** sa facture ([`HOLDING_BATCH_LINE_SQL`]) tant qu'elle
+//!   n'est pas libérée et que son lot est `generated`, `confirmed`, ou
+//!   `cancelled` avec un fichier téléchargé ou un état inconnu. Une facture retenue
+//!   n'entre dans aucun autre lot.
+//! - [`release_items`] : la libération d'une ligne (`One`) ou l'annulation
+//!   d'un lot téléchargé par un administrateur (`AllForCancel`, deux motifs).
+//! - [`cancel_batch`] refuse un lot téléchargé ou inconnu.
+//!
+//! **Gestes et rôles** (routes) : tout rôle et toute clé téléchargent ; le
+//! Comptable crée, confirme et annule un lot jamais téléchargé ;
+//! l'Administrateur **en session** (aucune clé d'API) libère une ligne et
+//! annule un lot téléchargé. Ordre des verrous de tout geste : le lot, puis
+//! ses factures (comme [`confirm_batch`]).
 
 use rust_decimal::Decimal;
 use sqlx::MySqlPool;
 
 use crate::entities::{
-    NewAuditLogEntry, NewPaymentBatch, PaymentBatch, PaymentBatchItem, SettlementChoice,
+    Acteur, NewAuditLogEntry, NewPaymentBatch, PaymentBatch, PaymentBatchItem, SettlementChoice,
 };
 use crate::errors::{ClaimSide, DbError, SettlementBatchContext, map_db_error};
 use crate::repositories::invoice_settlements::{self, ClaimSubject};
@@ -43,10 +64,146 @@ pub struct CreateBatchOutcome {
     pub failed: Vec<PaymentBatchFailedItem>,
 }
 
+/// Les colonnes de l'entité [`PaymentBatch`].
+///
+/// ⛔ **Sans `pain001_xml`** (Story 89-1, M-1, B3-P1 MEDIUM-3) : le fichier
+/// gardé ne se lit que par [`download_pain001`], par une requête dédiée. Le
+/// test `batch_cols_never_carry_the_kept_file` le garde (mutation M25 : une
+/// colonne de trop, `FromRow` l'ignorerait, aucun test de comportement ne le
+/// verrait).
 const BATCH_COLS: &str = "id, company_id, bank_account_id, status, requested_execution_date, \
-    total_amount, msg_id, payment_info_id, confirmed_at, version, created_at, updated_at";
+    total_amount, msg_id, payment_info_id, confirmed_at, pain001_first_downloaded_at, \
+    pain001_download_tracked, cancel_declaration, version, created_at, updated_at";
 const ITEM_COLS: &str = "id, payment_batch_id, supplier_invoice_id, position, end_to_end_id, \
-    amount, created_at";
+    amount, released_at, created_at";
+
+/// « Une ligne non libérée d'un lot `generated` » — Story 89-1 (M-3, B3-P1
+/// MEDIUM-5). Le fragment `FROM … WHERE …`, auquel chaque site ajoute sa
+/// corrélation (`AND pbi.supplier_invoice_id = ?` ou `= si.id`, au besoin
+/// `AND pb.company_id = si.company_id`), dans `EXISTS (SELECT 1 {…} …)` ou
+/// `SELECT pb.id {…} …`.
+///
+/// C'est la garde « en cours » : règlement direct, repassage en brouillon,
+/// annulation de la facture, rapprochement bancaire et masque de la
+/// réconciliation refusent une facture qu'une telle ligne porte. Une ligne
+/// libérée ne la porte plus.
+///
+/// ⛔ **Écrit une seule fois.** La garde de source
+/// `crates/kesh-db/tests/payment_batch_predicates_inventory.rs` fait rougir
+/// tout autre littéral `pb.status = 'generated'` dans `crates/*/src`.
+pub const OPEN_BATCH_LINE_SQL: &str = "FROM payment_batch_items pbi \
+     JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
+     WHERE pb.status = 'generated' AND pbi.released_at IS NULL";
+
+/// « Une ligne qui **retient** sa facture » — Story 89-1 (M-3) : non libérée,
+/// et son lot est `generated`, `confirmed`, ou `cancelled` alors que son
+/// fichier a été téléchargé ou que son état est inconnu (lot annulé par le motif
+/// `debit_on_statement`, lot annulé avant la migration). Même forme que
+/// [`OPEN_BATCH_LINE_SQL`].
+///
+/// Une facture retenue n'entre dans aucun autre lot
+/// ([`validate_invoice_for_batch`]) tant qu'un administrateur ne l'a pas
+/// libérée ([`release_items`]) ; [`held_by_confirmed_batch_for_invoice`] la
+/// restreint aux lots confirmés.
+pub const HOLDING_BATCH_LINE_SQL: &str = "FROM payment_batch_items pbi \
+     JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
+     WHERE pbi.released_at IS NULL \
+       AND (pb.status IN ('generated', 'confirmed') \
+            OR (pb.status = 'cancelled' \
+                AND (pb.pain001_first_downloaded_at IS NOT NULL \
+                     OR pb.pain001_download_tracked = FALSE)))";
+
+/// L'état du fichier d'un lot (Story 89-1, M-8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pain001FileState {
+    /// Le fichier a été téléchargé au moins une fois.
+    Downloaded,
+    /// Lot tracé, jamais téléchargé : l'annulation ordinaire reste permise.
+    NotDownloaded,
+    /// Lot d'avant la migration ou restauré : traité comme téléchargé.
+    Unknown,
+}
+
+impl Pain001FileState {
+    /// La valeur de l'API (`pain001FileState`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Downloaded => "downloaded",
+            Self::NotDownloaded => "not_downloaded",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// L'état du fichier d'un lot, **en cascade** (Story 89-1, M-8, LOW-3) :
+/// date du premier téléchargement posée → `Downloaded` ; sinon lot tracé →
+/// `NotDownloaded` ; sinon `Unknown`. Un lot inconnu puis téléchargé est
+/// donc `Downloaded`. Seule dérivation de l'état : les réponses,
+/// [`cancel_batch`] et [`release_items`] l'emploient.
+pub fn file_state(batch: &PaymentBatch) -> Pain001FileState {
+    if batch.pain001_first_downloaded_at.is_some() {
+        Pain001FileState::Downloaded
+    } else if batch.pain001_download_tracked {
+        Pain001FileState::NotDownloaded
+    } else {
+        Pain001FileState::Unknown
+    }
+}
+
+/// Après la restauration d'un `.keshbackup` — Story 89-1 (#1873, D4, M-6 ;
+/// revue de code P3, MEDIUM-1) : tout lot `generated` **ou `confirmed`** que
+/// la sauvegarde dit **jamais téléchargé** devient « inconnu »
+/// (`pain001_download_tracked = FALSE`), traité comme téléchargé : il l'a
+/// peut-être été depuis la sauvegarde. Un lot confirmé inconnu porte la mise
+/// en garde « inconnu » et la case de vérification dans l'e-banking.
+/// `updated_at = updated_at` garde l'horodatage (le test de restauration du
+/// manuel d'administration n'admet de différence que dans `audit_log.csv`).
+/// Règle de l'import, dans sa transaction ; non un backfill de migration
+/// (registre P7 non concerné).
+pub async fn mark_restored_generated_or_confirmed_batches_unknown(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+) -> Result<u64, DbError> {
+    Ok(sqlx::query(
+        "UPDATE payment_batches SET pain001_download_tracked = FALSE, updated_at = updated_at \
+         WHERE status IN ('generated', 'confirmed') AND pain001_first_downloaded_at IS NULL",
+    )
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected())
+}
+
+/// Le motif d'une annulation par un administrateur (Story 89-1, M-5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CancelDeclaration {
+    /// « J'ai vérifié dans mon e-banking que les paiements de ce lot ont été
+    /// rejetés ou supprimés » : toutes les lignes sont libérées.
+    PaymentsRejected,
+    /// « Le débit de ce lot figure sur mon relevé » : aucune ligne libérée,
+    /// les factures restent retenues **définitivement** et se règlent par la
+    /// réconciliation.
+    DebitOnStatement,
+}
+
+impl CancelDeclaration {
+    /// La valeur stockée (`payment_batches.cancel_declaration`) et de l'API.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PaymentsRejected => "payments_rejected",
+            Self::DebitOnStatement => "debit_on_statement",
+        }
+    }
+}
+
+/// Ce que libère [`release_items`] (Story 89-1, M-4, M-5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReleaseWhich {
+    /// La ligne d'une facture (identifiant de la facture fournisseur).
+    One(i64),
+    /// L'annulation d'un lot `generated` téléchargé ou inconnu, par un
+    /// administrateur, avec son motif.
+    AllForCancel(CancelDeclaration),
+}
 
 /// Coordonnées d'une facture acceptée, retenues pour l'INSERT des items.
 struct Accepted {
@@ -241,10 +398,14 @@ pub async fn create_batch(
             .iter()
             .map(|a| kesh_payment::pain001::instructed_amount(a.amount))
             .sum();
+        // Story 89-1 (M-6) : seul un lot créé ici est **tracé**
+        // (`pain001_download_tracked = TRUE`) ; un lot d'avant la migration ou
+        // restauré reste « inconnu », traité comme téléchargé.
         let batch_id: i64 = sqlx::query(
             "INSERT INTO payment_batches \
              (company_id, bank_account_id, status, requested_execution_date, total_amount, \
-              msg_id, payment_info_id) VALUES (?, ?, 'generated', ?, ?, '', '')",
+              msg_id, payment_info_id, pain001_download_tracked) \
+             VALUES (?, ?, 'generated', ?, ?, '', '', TRUE)",
         )
         .bind(company_id)
         .bind(bank_account_id)
@@ -446,18 +607,44 @@ async fn validate_invoice_for_batch(
         return Ok(fail(sid, "NO_PAYMENT_COORDINATES"));
     }
 
-    // Déjà dans un lot `generated` ?
-    let in_batch: Option<i64> = sqlx::query_scalar(
-        "SELECT pbi.id FROM payment_batch_items pbi \
-         JOIN payment_batches pb ON pb.id = pbi.payment_batch_id \
-         WHERE pbi.supplier_invoice_id = ? AND pb.status = 'generated' LIMIT 1",
-    )
+    // Déjà dans un lot `generated` (ligne non libérée) ?
+    let in_batch: Option<i64> = sqlx::query_scalar(&format!(
+        "SELECT pbi.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ? LIMIT 1"
+    ))
     .bind(sid)
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?;
     if in_batch.is_some() {
         return Ok(fail(sid, "ALREADY_IN_GENERATED_BATCH"));
+    }
+
+    // Story 89-1 (#1873, #1913, M-3) — retenue par un autre lot (confirmé, ou
+    // annulé alors que son fichier avait été téléchargé ou que son état est
+    // inconnu) ? Le lot `generated` vient d'être écarté : la ligne trouvée est
+    // d'un lot `confirmed` ou `cancelled`. Le plus récent est nommé ; la
+    // libération se répète lot par lot. `releasable` : faux pour un lot annulé
+    // par le motif `debit_on_statement`, dont les factures restent retenues.
+    let held: Option<(i64, Option<String>)> = sqlx::query_as(&format!(
+        "SELECT pb.id, pb.cancel_declaration {HOLDING_BATCH_LINE_SQL} \
+         AND pbi.supplier_invoice_id = ? AND pb.company_id = ? ORDER BY pb.id DESC LIMIT 1"
+    ))
+    .bind(sid)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    if let Some((payment_batch_id, declaration)) = held {
+        let releasable =
+            declaration.as_deref() != Some(CancelDeclaration::DebitOnStatement.as_str());
+        return Ok(Err(PaymentBatchFailedItem {
+            supplier_invoice_id: sid,
+            error_code: "SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH".to_string(),
+            details: Some(serde_json::json!({
+                "paymentBatchId": payment_batch_id,
+                "releasable": releasable,
+            })),
+        }));
     }
 
     // Validation des coordonnées (kesh-qrbill). Préférence QR-IBAN si présent.
@@ -537,8 +724,12 @@ async fn validate_invoice_for_batch(
 /// lot et la facture (`SettlementBatchContext`, numéro de facture relu ici) :
 /// le remède n'est pas celui du règlement unitaire. **Deux issues** : relier le
 /// compte bancaire à son propre compte de banque puis confirmer de nouveau, ou
-/// annuler le lot (`cancel_batch` — les factures redeviennent réglables à
-/// l'unité) et régler la facture depuis sa fiche.
+/// sortir la facture du lot — annuler le lot (`cancel_batch`) s'il n'a pas été
+/// téléchargé ; sinon, un administrateur libère la facture ([`release_items`],
+/// Story 89-1) — et la régler depuis sa fiche.
+///
+/// Story 89-1 (M-4) — **une ligne libérée n'est jamais réglée** par ce lot :
+/// seules les lignes non libérées passent par `pay_in_tx`.
 pub async fn confirm_batch(
     pool: &MySqlPool,
     company_id: i64,
@@ -602,7 +793,9 @@ pub async fn confirm_batch(
         .await
         .map_err(map_db_error)?;
 
-        for item in &items {
+        let a_regler: Vec<&PaymentBatchItem> =
+            items.iter().filter(|i| i.released_at.is_none()).collect();
+        for item in &a_regler {
             let paid = supplier_invoices::pay_in_tx(
                 &mut tx,
                 company_id,
@@ -689,7 +882,7 @@ pub async fn confirm_batch(
                 "payment_batch.confirmed".to_string(),
                 "payment_batch".to_string(),
                 batch_id,
-                Some(serde_json::json!({ "nbOfTxs": items.len() })),
+                Some(serde_json::json!({ "nbOfTxs": a_regler.len() })),
             ),
         )
         .await?;
@@ -713,8 +906,84 @@ pub async fn confirm_batch(
     }
 }
 
-/// Annule un lot `generated` (items conservés pour l'historique ; le guard ne
-/// matche que `status='generated'`, donc les factures sont déverrouillées).
+/// Le lot, verrouillé (`FOR UPDATE`), scopé société ; `NotFound` sinon.
+async fn lock_batch(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    batch_id: i64,
+) -> Result<PaymentBatch, DbError> {
+    sqlx::query_as::<_, PaymentBatch>(&format!(
+        "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ? FOR UPDATE"
+    ))
+    .bind(batch_id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)
+}
+
+/// Le lot et ses lignes, relus dans la transaction.
+async fn reread_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    batch_id: i64,
+) -> Result<PaymentBatchWithItems, DbError> {
+    let batch = sqlx::query_as::<_, PaymentBatch>(&format!(
+        "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ?"
+    ))
+    .bind(batch_id)
+    .bind(company_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let items = sqlx::query_as::<_, PaymentBatchItem>(&format!(
+        "SELECT {ITEM_COLS} FROM payment_batch_items WHERE payment_batch_id = ? ORDER BY position"
+    ))
+    .bind(batch_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(PaymentBatchWithItems { batch, items })
+}
+
+/// ⛔ **La seule annulation d'un lot `generated`** (Story 89-1, M-3, B3-P2
+/// LOW-1) : [`cancel_batch`] (motif `None`) et [`release_items`] (annulation
+/// par un administrateur, ou dernière ligne libérée) l'appellent ; aucun
+/// autre geste n'écrit `status = 'cancelled'`. Le lot doit avoir été
+/// verrouillé par l'appelant ; `batch.version` est celle qu'il a lue.
+async fn cancel_generated_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    batch: &PaymentBatch,
+    declaration: Option<CancelDeclaration>,
+) -> Result<(), DbError> {
+    let rows = sqlx::query(
+        "UPDATE payment_batches SET status = 'cancelled', cancel_declaration = ?, \
+         version = version + 1 \
+         WHERE id = ? AND company_id = ? AND version = ? AND status = 'generated'",
+    )
+    .bind(declaration.map(CancelDeclaration::as_str))
+    .bind(batch.id)
+    .bind(batch.company_id)
+    .bind(batch.version)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    if rows == 0 {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    Ok(())
+}
+
+/// Annule un lot `generated` **jamais téléchargé** (items conservés pour
+/// l'historique ; ses factures ne sont plus retenues, elles redeviennent
+/// libres).
+///
+/// ⛔ Story 89-1 (#1873, M-5) — **un lot téléchargé ou inconnu ne s'annule plus
+/// par ce geste**, quel que soit le rôle : `PaymentBatchFileDownloaded`, rien
+/// d'écrit. Le fichier a pu être déposé à la banque ; un administrateur libère
+/// ses factures ou annule le lot ([`release_items`]).
 pub async fn cancel_batch(
     pool: &MySqlPool,
     company_id: i64,
@@ -724,52 +993,24 @@ pub async fn cancel_batch(
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
     let result = async {
-        let batch = sqlx::query_as::<_, PaymentBatch>(&format!(
-            "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ? FOR UPDATE"
-        ))
-        .bind(batch_id)
-        .bind(company_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+        let batch = lock_batch(&mut tx, company_id, batch_id).await?;
         if batch.status != "generated" {
             return Err(DbError::IllegalStateTransition(format!(
                 "seul un lot généré peut être annulé (statut actuel : '{}')",
                 batch.status
             )));
         }
-
-        let rows = sqlx::query(
-            "UPDATE payment_batches SET status = 'cancelled', version = version + 1 \
-             WHERE id = ? AND company_id = ? AND version = ? AND status = 'generated'",
-        )
-        .bind(batch_id)
-        .bind(company_id)
-        .bind(batch.version)
-        .execute(&mut *tx)
-        .await
-        .map_err(map_db_error)?
-        .rows_affected();
-        if rows == 0 {
-            return Err(DbError::OptimisticLockConflict);
+        let etat = file_state(&batch);
+        if etat != Pain001FileState::NotDownloaded {
+            return Err(DbError::PaymentBatchFileDownloaded {
+                payment_batch_id: batch_id,
+                downloaded_at: batch.pain001_first_downloaded_at,
+                file_state: etat.as_str(),
+            });
         }
 
-        let updated = sqlx::query_as::<_, PaymentBatch>(&format!(
-            "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ?"
-        ))
-        .bind(batch_id)
-        .bind(company_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(map_db_error)?;
-        let items = sqlx::query_as::<_, PaymentBatchItem>(&format!(
-            "SELECT {ITEM_COLS} FROM payment_batch_items WHERE payment_batch_id = ? ORDER BY position"
-        ))
-        .bind(batch_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(map_db_error)?;
+        cancel_generated_in_tx(&mut tx, &batch, None).await?;
+        let lu = reread_in_tx(&mut tx, company_id, batch_id).await?;
 
         audit_log::insert_in_tx(
             &mut tx,
@@ -783,10 +1024,402 @@ pub async fn cancel_batch(
         )
         .await?;
 
-        Ok(PaymentBatchWithItems {
-            batch: updated,
-            items,
+        Ok(lu)
+    }
+    .await;
+
+    match result {
+        Ok(v) => {
+            tx.commit().await.map_err(map_db_error)?;
+            Ok(v)
+        }
+        Err(e) => {
+            let _ = tx.rollback().await;
+            Err(e)
+        }
+    }
+}
+
+/// Libère une ligne d'un lot, ou annule un lot téléchargé par un
+/// administrateur — Story 89-1 (#1873, #1913, M-4, M-5). **Une seule
+/// fonction** pour les deux gestes (DRY) ; les routes la réservent à
+/// l'Administrateur en session.
+///
+/// Sous le verrou du lot, puis de la facture (ordre de [`confirm_batch`]).
+///
+/// ⚠️ **Interblocage possible, rejoué** (revue de code P2, LOW-2) : `unvalidate`
+/// et le paiement d'une facture prennent l'ordre inverse — la facture
+/// (`FOR UPDATE`), puis la ligne du lot en `LOCK IN SHARE MODE` par
+/// `OPEN_BATCH_LINE_SQL`, qui joint `payment_batches` — pour `unvalidate`,
+/// le `SELECT pb.id {OPEN_BATCH_LINE_SQL} … LOCK IN SHARE MODE` de
+/// `supplier_invoices::unvalidate_in_tx_with_policy` (`supplier_invoices.rs:1702-1703`) ;
+/// pour le paiement, le même `SELECT` de
+/// `supplier_invoices::lock_for_bank_settlement_in_tx`. Le verrou partagé attend
+/// le verrou exclusif du lot tenu ici, qui attend la facture : un cycle, le même
+/// que celui de [`confirm_batch`] (« cycle connu »), et ce, que la libération
+/// réussisse ou soit refusée. InnoDB tue l'une des deux transactions ; les routes
+/// `release`, `cancel-declared`, `unvalidate`, `pay`, `cancel` et
+/// `cancel_settlement` sont enveloppées par `kesh_db::retry::retry_on_deadlock`,
+/// qui rejoue la transaction tuée. Aucune donnée ne s'écrit à moitié.
+///
+/// - [`ReleaseWhich::One`] : refus `PaymentBatchItemNotReleasable`, `reason`
+///   dans cet ordre, le premier qui s'applique — `already_released`,
+///   `not_holding` (la ligne ne retient pas sa facture, [`HOLDING_BATCH_LINE_SQL`]),
+///   `file_not_downloaded` (lot `generated` jamais téléchargé : l'annulation
+///   ordinaire suffit), `debit_on_statement` (lot annulé par ce motif : les
+///   factures restent retenues définitivement), `invoice_not_open`. Une ligne
+///   d'un lot **confirmé** se libère quel que soit l'état de son fichier.
+///   Effet : `released_at` posé ; si plus aucune ligne d'un lot `generated`
+///   n'est non libérée, le lot est annulé, motif `payments_rejected`. Audit
+///   `payment_batch.item_released`.
+/// - [`ReleaseWhich::AllForCancel`] : lot `generated` seulement
+///   (`IllegalStateTransition` sinon), téléchargé ou inconnu
+///   (`PaymentBatchFileNotDownloaded` sinon). `payments_rejected` libère toutes
+///   les lignes non libérées (un `released_at` déjà posé reste), puis annule ;
+///   `debit_on_statement` annule sans libérer. Ne contrôle pas
+///   `invoice_not_open` (LOW-1). Audit `payment_batch.cancelled`.
+pub async fn release_items(
+    pool: &MySqlPool,
+    company_id: i64,
+    batch_id: i64,
+    which: ReleaseWhich,
+    acteur: Acteur,
+) -> Result<PaymentBatchWithItems, DbError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+    let result = async {
+        let batch = lock_batch(&mut tx, company_id, batch_id).await?;
+        match which {
+            ReleaseWhich::One(sid) => {
+                release_one_in_tx(&mut tx, &batch, sid, acteur).await?;
+            }
+            ReleaseWhich::AllForCancel(declaration) => {
+                if batch.status != "generated" {
+                    return Err(DbError::IllegalStateTransition(format!(
+                        "seul un lot généré peut être annulé (statut actuel : '{}')",
+                        batch.status
+                    )));
+                }
+                let etat = file_state(&batch);
+                if etat == Pain001FileState::NotDownloaded {
+                    return Err(DbError::PaymentBatchFileNotDownloaded {
+                        payment_batch_id: batch_id,
+                    });
+                }
+                if declaration == CancelDeclaration::PaymentsRejected {
+                    sqlx::query(
+                        "UPDATE payment_batch_items SET released_at = CURRENT_TIMESTAMP(3) \
+                         WHERE payment_batch_id = ? AND released_at IS NULL",
+                    )
+                    .bind(batch_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(map_db_error)?;
+                }
+                cancel_generated_in_tx(&mut tx, &batch, Some(declaration)).await?;
+                audit_log::insert_in_tx(
+                    &mut tx,
+                    NewAuditLogEntry::par(
+                        acteur,
+                        "payment_batch.cancelled",
+                        "payment_batch",
+                        batch_id,
+                        Some(serde_json::json!({
+                            "fileState": etat.as_str(),
+                            "downloadedAt": batch.pain001_first_downloaded_at,
+                            "declaration": declaration.as_str(),
+                        })),
+                    ),
+                )
+                .await?;
+            }
+        }
+        reread_in_tx(&mut tx, company_id, batch_id).await
+    }
+    .await;
+
+    match result {
+        Ok(v) => {
+            tx.commit().await.map_err(map_db_error)?;
+            Ok(v)
+        }
+        Err(e) => {
+            let _ = tx.rollback().await;
+            Err(e)
+        }
+    }
+}
+
+/// Le motif qui refuse la libération d'une ligne, ou `None` si elle se libère
+/// — Story 89-1 (M-4, revue de code P1 LOW-1). Ordre de M-4, le premier qui
+/// s'applique : `already_released`, `not_holding`, `file_not_downloaded` (lot
+/// `generated` jamais téléchargé), `debit_on_statement`, `invoice_not_open`.
+///
+/// ⛔ **Seule règle** : [`release_one_in_tx`] (sous verrou, juge) et
+/// [`releasable_invoices`] (ce que l'écran affiche) l'emploient.
+fn release_refusal(
+    batch: &PaymentBatch,
+    released: bool,
+    holding: bool,
+    invoice_open: bool,
+) -> Option<&'static str> {
+    if released {
+        return Some("already_released");
+    }
+    if !holding {
+        return Some("not_holding");
+    }
+    if batch.status == "generated" && file_state(batch) == Pain001FileState::NotDownloaded {
+        return Some("file_not_downloaded");
+    }
+    if batch.cancel_declaration.as_deref() == Some(CancelDeclaration::DebitOnStatement.as_str()) {
+        return Some("debit_on_statement");
+    }
+    if !invoice_open {
+        return Some("invoice_not_open");
+    }
+    None
+}
+
+/// Les factures du lot dont la ligne se libérerait maintenant
+/// ([`release_refusal`] sans motif) — Story 89-1 (revue de code P1, LOW-1) :
+/// l'écran n'offre « Libérer » que sur elles. Lecture sans verrou, scopée
+/// société ; la libération reste jugée sous verrou par [`release_items`].
+pub async fn releasable_invoices(
+    pool: &MySqlPool,
+    batch: &PaymentBatch,
+) -> Result<std::collections::HashSet<i64>, DbError> {
+    let lignes: Vec<(i64, i64, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT pbi.id, pbi.supplier_invoice_id, pbi.released_at IS NOT NULL, \
+                si.status = 'open' \
+         FROM payment_batch_items pbi \
+         LEFT JOIN supplier_invoices si \
+           ON si.id = pbi.supplier_invoice_id AND si.company_id = ? \
+         WHERE pbi.payment_batch_id = ?",
+    )
+    .bind(batch.company_id)
+    .bind(batch.id)
+    .fetch_all(pool)
+    .await
+    .map_err(map_db_error)?;
+    let retenant: std::collections::HashSet<i64> = sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT pbi.id {HOLDING_BATCH_LINE_SQL} AND pbi.payment_batch_id = ? AND pb.company_id = ?"
+    ))
+    .bind(batch.id)
+    .bind(batch.company_id)
+    .fetch_all(pool)
+    .await
+    .map_err(map_db_error)?
+    .into_iter()
+    .collect();
+    Ok(lignes
+        .into_iter()
+        .filter(|(ligne, _, liberee, ouverte)| {
+            release_refusal(
+                batch,
+                *liberee != 0,
+                retenant.contains(ligne),
+                *ouverte == Some(1),
+            )
+            .is_none()
         })
+        .map(|(_, facture, _, _)| facture)
+        .collect())
+}
+
+/// [`ReleaseWhich::One`] de [`release_items`], sous le verrou du lot.
+async fn release_one_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    batch: &PaymentBatch,
+    sid: i64,
+    acteur: Acteur,
+) -> Result<(), DbError> {
+    let refus = |reason: &'static str| DbError::PaymentBatchItemNotReleasable {
+        payment_batch_id: batch.id,
+        supplier_invoice_id: sid,
+        reason,
+    };
+    let item = sqlx::query_as::<_, PaymentBatchItem>(&format!(
+        "SELECT {ITEM_COLS} FROM payment_batch_items \
+         WHERE payment_batch_id = ? AND supplier_invoice_id = ?"
+    ))
+    .bind(batch.id)
+    .bind(sid)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
+    let holding: Option<i64> = sqlx::query_scalar(&format!(
+        "SELECT pbi.id {HOLDING_BATCH_LINE_SQL} AND pbi.id = ?"
+    ))
+    .bind(item.id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    // La facture se verrouille après le lot (ordre de `confirm_batch`), même
+    // quand un motif antérieur refusera : la règle se juge d'un seul tenant.
+    let invoice_status: Option<String> = sqlx::query_scalar(
+        "SELECT status FROM supplier_invoices WHERE id = ? AND company_id = ? FOR UPDATE",
+    )
+    .bind(sid)
+    .bind(batch.company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    if let Some(reason) = release_refusal(
+        batch,
+        item.released_at.is_some(),
+        holding.is_some(),
+        invoice_status.as_deref() == Some("open"),
+    ) {
+        return Err(refus(reason));
+    }
+
+    sqlx::query(
+        "UPDATE payment_batch_items SET released_at = CURRENT_TIMESTAMP(3) \
+         WHERE id = ? AND released_at IS NULL",
+    )
+    .bind(item.id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+
+    // La dernière ligne non libérée d'un lot `generated` : le lot n'a plus
+    // rien à payer, il est annulé comme par `payments_rejected`.
+    let mut cancelled = false;
+    if batch.status == "generated" {
+        let restantes: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM payment_batch_items \
+             WHERE payment_batch_id = ? AND released_at IS NULL",
+        )
+        .bind(batch.id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+        if restantes == 0 {
+            cancel_generated_in_tx(tx, batch, Some(CancelDeclaration::PaymentsRejected)).await?;
+            cancelled = true;
+        }
+    }
+
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::par(
+            acteur,
+            "payment_batch.item_released",
+            "payment_batch",
+            batch.id,
+            Some(serde_json::json!({
+                "supplierInvoiceId": sid,
+                "batchStatus": batch.status,
+                "batchCancelled": cancelled,
+            })),
+        ),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Télécharge le fichier pain.001 d'un lot — Story 89-1 (#1873, M-1, M-2, M-7).
+///
+/// Sous le verrou du lot (`FOR UPDATE`), dans une transaction :
+/// 1. refus d'un lot annulé (`PaymentBatchCancelled`), puis d'un lot dont au
+///    moins une ligne est libérée (`PaymentBatchFilePartlyReleased`) — rien
+///    d'écrit ni d'audité ;
+/// 2. lecture du fichier gardé, par une requête dédiée (il n'est pas dans
+///    `BATCH_COLS`) ; s'il est posé, il est rendu **tel quel** ; sinon le
+///    fichier est généré, gardé, et la date du premier téléchargement posée
+///    par `COALESCE` (jamais écrasée : un lot forgé avec une date et sans
+///    fichier garde sa date) ;
+/// 3. audit `payment_batch.pain001_downloaded`, **à chaque appel**, par
+///    l'acteur (utilisateur ou clé), `details { first }` — `first` vaut vrai
+///    pour l'appel qui fige le fichier ;
+/// 4. commit, **puis** le fichier est rendu : aucun fichier ne sort sans sa
+///    marque.
+pub async fn download_pain001(
+    pool: &MySqlPool,
+    company_id: i64,
+    batch_id: i64,
+    acteur: Acteur,
+) -> Result<String, DbError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+    let result = async {
+        let batch = lock_batch(&mut tx, company_id, batch_id).await?;
+        if batch.status == "cancelled" {
+            return Err(DbError::PaymentBatchCancelled {
+                payment_batch_id: batch_id,
+            });
+        }
+        let released_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM payment_batch_items \
+             WHERE payment_batch_id = ? AND released_at IS NOT NULL",
+        )
+        .bind(batch_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+        if released_count > 0 {
+            return Err(DbError::PaymentBatchFilePartlyReleased {
+                payment_batch_id: batch_id,
+                released_count,
+            });
+        }
+
+        // ⚠️ `utf8mb4_bin` : le pilote rend la colonne comme un BLOB ; elle se lit en
+        // octets, puis se décode (le fichier a été écrit en UTF-8 par ce même geste).
+        let garde: Option<Vec<u8>> = sqlx::query_scalar(
+            "SELECT pain001_xml FROM payment_batches WHERE id = ? AND company_id = ?",
+        )
+        .bind(batch_id)
+        .bind(company_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+        let garde = garde
+            .map(String::from_utf8)
+            .transpose()
+            .map_err(|e| DbError::Invariant(format!("fichier pain.001 gardé illisible : {e}")))?;
+        let (xml, first) = match garde {
+            Some(xml) => (xml, false),
+            None => {
+                let items = sqlx::query_as::<_, PaymentBatchItem>(&format!(
+                    "SELECT {ITEM_COLS} FROM payment_batch_items \
+                     WHERE payment_batch_id = ? ORDER BY position"
+                ))
+                .bind(batch_id)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
+                let xml = generate_pain001_xml_in(&mut tx, company_id, &batch, &items).await?;
+                sqlx::query(
+                    "UPDATE payment_batches SET pain001_xml = ?, \
+                     pain001_first_downloaded_at = \
+                       COALESCE(pain001_first_downloaded_at, CURRENT_TIMESTAMP(3)) \
+                     WHERE id = ? AND company_id = ?",
+                )
+                .bind(&xml)
+                .bind(batch_id)
+                .bind(company_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
+                (xml, true)
+            }
+        };
+
+        audit_log::insert_in_tx(
+            &mut tx,
+            NewAuditLogEntry::par(
+                acteur,
+                "payment_batch.pain001_downloaded",
+                "payment_batch",
+                batch_id,
+                Some(serde_json::json!({ "first": first })),
+            ),
+        )
+        .await?;
+        Ok(xml)
     }
     .await;
 
@@ -876,19 +1509,19 @@ pub async fn list(
     Ok((items, total))
 }
 
-/// Assemble et génère le fichier pain.001 d'un lot (scopé company).
-pub async fn generate_pain001_xml(
-    pool: &MySqlPool,
+/// Assemble et génère le fichier pain.001 d'un lot (scopé company), dans la
+/// transaction de [`download_pain001`], seul appelant : le fichier n'est
+/// généré qu'une fois, au premier téléchargement, puis gardé (Story 89-1, M-1).
+/// Il lit les données **courantes** (créancier, IBAN, référence, nom de la
+/// société, IBAN du compte débiteur) : d'où le fichier gardé.
+async fn generate_pain001_xml_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
-    batch_id: i64,
+    batch: &PaymentBatch,
+    items: &[PaymentBatchItem],
 ) -> Result<String, DbError> {
     use kesh_payment::pain001::{
         CreditorAccount, Pain001Batch, Pain001Tx, PaymentReference, generate_pain001,
-    };
-
-    let Some(PaymentBatchWithItems { batch, items }) = get(pool, company_id, batch_id).await?
-    else {
-        return Err(DbError::NotFound);
     };
 
     // Débiteur : compte bancaire source. Story 34-11a1 (#972) — l'IBAN se lit
@@ -899,7 +1532,7 @@ pub async fn generate_pain001_xml(
         sqlx::query_as("SELECT iban FROM bank_accounts WHERE id = ? AND company_id = ?")
             .bind(batch.bank_account_id)
             .bind(company_id)
-            .fetch_optional(pool)
+            .fetch_optional(&mut **tx)
             .await
             .map_err(map_db_error)?
             .ok_or(DbError::NotFound)?;
@@ -909,13 +1542,13 @@ pub async fn generate_pain001_xml(
     // Société : nom (partie initiatrice + débiteur).
     let (company_name,): (String,) = sqlx::query_as("SELECT name FROM companies WHERE id = ?")
         .bind(company_id)
-        .fetch_optional(pool)
+        .fetch_optional(&mut **tx)
         .await
         .map_err(map_db_error)?
         .ok_or(DbError::NotFound)?;
 
     let mut transactions = Vec::with_capacity(items.len());
-    for item in &items {
+    for item in items {
         let inv: (String, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
             "SELECT COALESCE((SELECT name FROM contacts WHERE id = si.contact_id), ''), \
                     si.creditor_iban, si.creditor_qr_iban, si.payment_reference \
@@ -923,7 +1556,7 @@ pub async fn generate_pain001_xml(
         )
         .bind(item.supplier_invoice_id)
         .bind(company_id)
-        .fetch_optional(pool)
+        .fetch_optional(&mut **tx)
         .await
         .map_err(map_db_error)?
         .ok_or(DbError::NotFound)?;
@@ -1006,6 +1639,35 @@ where
     .map_err(map_db_error)
 }
 
+/// Le lot **confirmé** le plus récent dont une ligne **non libérée** retient
+/// la facture fournisseur, ou `None` — Story 89-1 (#1913, M-10, B3-P2 LOW-3).
+///
+/// [`HOLDING_BATCH_LINE_SQL`] restreint aux lots `confirmed`. C'est ce qu'en
+/// lit l'écran avant d'annuler le règlement d'une facture payée : la facture
+/// rouverte reste retenue par ce lot jusqu'à une libération par un
+/// administrateur. À la différence de [`last_confirmed_batch_for_invoice`]
+/// (fait historique), `None` dès que la ligne est libérée. Plusieurs lots
+/// (données d'avant la migration) : le plus récent.
+pub async fn held_by_confirmed_batch_for_invoice<'e, E>(
+    executor: E,
+    company_id: i64,
+    supplier_invoice_id: i64,
+) -> Result<Option<i64>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    sqlx::query_scalar(&format!(
+        "SELECT pb.id {HOLDING_BATCH_LINE_SQL} \
+         AND pb.status = 'confirmed' AND pbi.supplier_invoice_id = ? AND pb.company_id = ? \
+         ORDER BY pb.confirmed_at DESC, pb.id DESC LIMIT 1"
+    ))
+    .bind(supplier_invoice_id)
+    .bind(company_id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Tous les lots de paiement d'une société (Story 25-5-a, #386).
 pub async fn list_all_by_company(
     pool: &MySqlPool,
@@ -1029,7 +1691,7 @@ pub async fn list_all_items_by_company(
 ) -> Result<Vec<PaymentBatchItem>, DbError> {
     sqlx::query_as::<_, PaymentBatchItem>(
         "SELECT pbi.id, pbi.payment_batch_id, pbi.supplier_invoice_id, pbi.position, \
-         pbi.end_to_end_id, pbi.amount, pbi.created_at \
+         pbi.end_to_end_id, pbi.amount, pbi.released_at, pbi.created_at \
          FROM payment_batch_items pbi \
          JOIN payment_batches pb ON pbi.payment_batch_id = pb.id \
          WHERE pb.company_id = ? \
@@ -1039,4 +1701,57 @@ pub async fn list_all_items_by_company(
     .fetch_all(pool)
     .await
     .map_err(map_db_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ⛔ Story 89-1 (M-1, B3-P1 MEDIUM-3, mutation M25) — le fichier gardé n'entre jamais
+    /// dans les lectures ordinaires : `FromRow` ignorerait une colonne de trop, aucun test
+    /// de comportement ne verrait le fichier chargé par chaque liste.
+    #[test]
+    fn batch_cols_never_carry_the_kept_file() {
+        assert!(!BATCH_COLS.contains("pain001_xml"));
+        assert!(!ITEM_COLS.contains("pain001_xml"));
+    }
+
+    /// La cascade de `file_state` (Story 89-1, M-8, LOW-3).
+    #[test]
+    fn file_state_is_a_cascade() {
+        let t = chrono::NaiveDate::from_ymd_opt(2026, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap();
+        let lot = |date: Option<chrono::NaiveDateTime>, tracked: bool| PaymentBatch {
+            id: 1,
+            company_id: 1,
+            bank_account_id: 1,
+            status: "generated".into(),
+            requested_execution_date: chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            total_amount: Decimal::ONE,
+            msg_id: String::new(),
+            payment_info_id: String::new(),
+            confirmed_at: None,
+            pain001_first_downloaded_at: date,
+            pain001_download_tracked: tracked,
+            cancel_declaration: None,
+            version: 1,
+            created_at: t,
+            updated_at: t,
+        };
+        assert_eq!(
+            file_state(&lot(Some(t), true)),
+            Pain001FileState::Downloaded
+        );
+        assert_eq!(
+            file_state(&lot(Some(t), false)),
+            Pain001FileState::Downloaded
+        );
+        assert_eq!(
+            file_state(&lot(None, true)),
+            Pain001FileState::NotDownloaded
+        );
+        assert_eq!(file_state(&lot(None, false)), Pain001FileState::Unknown);
+    }
 }
