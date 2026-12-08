@@ -538,6 +538,14 @@ test.describe.serial('Graphiques de l’accueil, grands montants et disposition 
 			}
 			const chart = (await monthly.locator('svg[role="img"]').first().boundingBox())!;
 			const total = (await page.getByTestId('homepage-total-summary').boundingBox())!;
+			// M1 : l'intitulé visible est au-dessus des deux barres, dans la largeur du résumé.
+			const heading = page.getByTestId('homepage-total-heading');
+			await expect(heading).toBeVisible();
+			await expect(heading).toHaveText('Total de l’exercice');
+			const h = (await heading.boundingBox())!;
+			expect(h.y + h.height, 'l’intitulé au-dessus du dessin du résumé').toBeLessThanOrEqual(total.y + 1);
+			expect(h.x).toBeGreaterThanOrEqual(total.x - 1);
+			expect(h.x + h.width).toBeLessThanOrEqual(total.x + total.width + 1);
 			if (width >= 1024) {
 				expect(total.x, 'le résumé à droite du graphique').toBeGreaterThanOrEqual(chart.x + chart.width - 1);
 			} else {
@@ -621,6 +629,8 @@ test.describe.serial('Graphiques de l’accueil, grands montants et disposition 
 				return parseFloat(getComputedStyle(text).fontSize) * (el.getBoundingClientRect().width / vb.width);
 			});
 			expect(axis, `étiquettes d’axe au-delà de douze mois : ${axis}px`).toBeGreaterThanOrEqual(10);
+			// L'intitulé du total reste visible sur la carte pleine largeur.
+			await expect(page.getByTestId('homepage-total-heading')).toBeVisible();
 		});
 	}
 

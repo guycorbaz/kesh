@@ -85,13 +85,29 @@ describe('le total de l’exercice (#1273, AC1, AC2, AC4, AC8)', () => {
 		expect(text('homepage-total-amount-expense')).toBe(chartAmount(exp.toString()));
 	});
 
+	it('M1 : l’intitulé « Total de l’exercice » est écrit au-dessus des deux barres, sans être lu deux fois', () => {
+		render(MonthlyBarsCard, { summary: summaryOf(sample), fiscalYearLabel: '2026' });
+		const heading = screen.getByTestId('homepage-total-heading');
+		expect(heading.textContent?.trim()).toBe('Total de l’exercice');
+		const svg = screen.getByTestId('homepage-total-summary');
+		// L'intitulé précède l'image dans le document.
+		expect(heading.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		// Il nomme l'image et se cache aux technologies d'assistance : une seule lecture.
+		expect(heading.getAttribute('aria-hidden')).toBe('true');
+		expect(svg.getAttribute('aria-labelledby')).toContain(heading.id);
+		expect(svg.querySelector('title')).toBeNull();
+		// Le texte n'existe qu'une fois dans le résumé (ni dans la description, ni en `<title>`).
+		expect(svg.querySelector('desc')?.textContent).not.toMatch(/^Total de l’exercice$/);
+	});
+
 	it('AC8 : le résumé est une image nommée, qui porte l’exercice et les deux montants', () => {
 		render(MonthlyBarsCard, { summary: summaryOf(sample), fiscalYearLabel: '2026 (Clôturé)' });
 		const svg = screen.getByTestId('homepage-total-summary');
 		expect(svg.getAttribute('role')).toBe('img');
 		const ids = (svg.getAttribute('aria-labelledby') ?? '').split(' ');
 		expect(ids).toHaveLength(2);
-		expect(svg.querySelector(`[id="${ids[0]}"]`)?.tagName.toLowerCase()).toBe('desc');
+		// Le nom commence par l'intitulé visible (caché aux lecteurs d'écran), puis la description.
+		expect(document.getElementById(ids[0])?.getAttribute('data-testid')).toBe('homepage-total-heading');
 		const desc = svg.querySelector(`[id="${ids[1]}"]`)!;
 		expect(desc.tagName.toLowerCase()).toBe('desc');
 		for (const part of ['2026 (Clôturé)', '2’250.00', '260.00']) expect(desc.textContent).toContain(part);

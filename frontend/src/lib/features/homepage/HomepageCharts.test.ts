@@ -171,9 +171,10 @@ describe('accessibilité (AC11 à AC13)', () => {
 			const ids = (svg.getAttribute('aria-labelledby') ?? '').split(' ');
 			expect(ids).toHaveLength(2);
 			// Le graphique mensuel et le résumé n'ont pas de `<title>` racine : il ferait une infobulle native.
-			const nom = svg.querySelector(`[id="${ids[0]}"]`)?.tagName.toLowerCase();
-			expect(nom).toBe(svg.closest('[data-testid="homepage-card-expense-pie"]') ? 'title' : 'desc');
-			expect(svg.querySelector(':scope > title') === null).toBe(nom === 'desc');
+			// (le nom du résumé est l'intitulé visible, hors du svg).
+			const nom = document.getElementById(ids[0])!.tagName.toLowerCase();
+			expect(nom).toBe(svg.closest('[data-testid="homepage-card-expense-pie"]') ? 'title' : svg.getAttribute('data-testid') === 'homepage-total-summary' ? 'p' : 'desc');
+			expect(svg.querySelector(':scope > title') === null).toBe(nom !== 'title');
 			expect(svg.querySelector(`[id="${ids[1]}"]`)?.tagName.toLowerCase()).toBe('desc');
 			expect(svg.querySelectorAll('a, [tabindex], button')).toHaveLength(0);
 		}
