@@ -1,6 +1,6 @@
 # Story 77-13 : chapitres « Comptabilité analytique » et « Exports de souveraineté » en langage clair (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-08 par l'agent de la 77-13, selon `bmad-create-story`, sur la branche `story/77-13-analytique-exports`
 (tête `6ae7538cc`, `epic/77-documentation-langage-clair` après la reprise de `main` ; `main` v0.25.1). **Aucune migration, aucun
@@ -404,15 +404,15 @@ encore à cette tête : script Playwright **hors du dépôt** (`kesh-gate-logs/e
 
 ## Tasks / Subtasks
 
-- [ ] **Tâche 0 — Relevé** (AC 1, 4) : mesurer les deux chapitres (avant), relire le tableau d'inventaire et les R… à la tête de branche,
+- [x] **Tâche 0 — Relevé** (AC 1, 4) : mesurer les deux chapitres (avant), relire le tableau d'inventaire et les R… à la tête de branche,
       relire le diff de la 80-1a (E0), trancher chaque E0.
-- [ ] **Tâche 1 — Comptabilité analytique** (AC 1, 2, 3, 5) : huit sections, R001-R051, étiquettes, tableau `keshrefus`, une capture par tâche.
-- [ ] **Tâche 2 — Export de souveraineté** (AC 1, 2, 3, 5) : six sections, R001-R029, `sec:exports`, titre (D1), listing de vérification réduit.
-- [ ] **Tâche 3 — Note, glossaire, annexe, renvois** (AC 6) : deux `\item` de la note ; entrées D2 ; entrée 0.23.0 (D6) ; réserve de *Traçabilité*
+- [x] **Tâche 1 — Comptabilité analytique** (AC 1, 2, 3, 5) : huit sections, R001-R051, étiquettes, tableau `keshrefus`, une capture par tâche.
+- [x] **Tâche 2 — Export de souveraineté** (AC 1, 2, 3, 5) : six sections, R001-R029, `sec:exports`, titre (D1), listing de vérification réduit.
+- [x] **Tâche 3 — Note, glossaire, annexe, renvois** (AC 6) : deux `\item` de la note ; entrées D2 ; entrée 0.23.0 (D6) ; réserve de *Traçabilité*
       et de `securite.tex`, sur place (D9) ; titre cité deux fois dans `sauvegarde-et-restauration.tex` (D1).
-- [ ] **Tâche 4 — Mesure et gate** (AC 1, 8) : `mesure`, `structure`, `glossaire` après ; les binaires de l'AC 8 ; `make user`, `make admin` hors dépôt.
-- [ ] **Tâche « manuel »** (AC 7) : règles vérifiées au texte aplati du PDF.
-- [ ] **Tâche 5 — Écarts** (AC 4) : consigner au Dev Agent Record ce qui sort du périmètre (§ *Défauts vus en chemin*).
+- [x] **Tâche 4 — Mesure et gate** (AC 1, 8) : `mesure`, `structure`, `glossaire` après ; les binaires de l'AC 8 ; `make user`, `make admin` hors dépôt.
+- [x] **Tâche « manuel »** (AC 7) : règles vérifiées au texte aplati du PDF.
+- [x] **Tâche 5 — Écarts** (AC 4) : consigner au Dev Agent Record ce qui sort du périmètre (§ *Défauts vus en chemin*).
 
 ## Dev Notes
 
@@ -471,6 +471,77 @@ son nom de fichier. Ils disent aussi que l'export contient tout le journal d'aud
 pièces justificatives seront incluses, « actifs immobilisés » et « décaissement réel »
 (rapports analytiques), « sans rien oublier » (déclaration fiscale) et les mentions de loi de l'export.
 
+## Dev Agent Record
+
+Développement du 2026-12-08, modèle Opus 5.5, depuis `9494d4d09`. Journaux et scripts de capture : `kesh-gate-logs/s77-13/`.
+
+### Mesures (`scripts/langage-clair.py`)
+
+| | *Analytique*, avant | *Analytique*, après | *Export*, avant | *Export*, après |
+|---|---|---|---|---|
+| phrases | 34 | 216 | 39 | 118 |
+| mots par phrase, moyenne | 25,0 | 9,9 | 18,9 | 9,6 |
+| phrase la plus longue | 52 | 24 | 116 | 24 |
+| phrases de plus de 25 mots | 16 | 0 | 7 | 0 |
+| sous-sections ; erreurs de structure | 4 ; 4 | 8 ; 0 | 5 ; 6 | 6 ; 0 |
+| marqueurs distincts, chacun une fois | 0 | 51 | 0 | 29 |
+
+Étapes de plus de 20 mots, paragraphes de plus de cinq phrases, termes à éviter : 0 après, aux deux chapitres. *Traçabilité* et *Bienvenue*,
+retouchés, restent à 0 écart. Motifs P1 à P8 de l'AC 3 : nombres « Avant » retrouvés, 0 après ; `\bart\.` 4 → 0. « Réglages » et « projet » : 0.
+
+### Preuves
+
+Les preuves par règle sont aux tableaux de l'inventaire et des règles ; `crates/` et `frontend/` n'ont pas changé depuis `6ae7538cc`, où elles
+ont été relevées. **E0** : R026, R016, R049 et R050 relus au code ; l'entrée 0.23.0 manquait bien à l'annexe et suit le `CHANGELOG.md`.
+
+Prouvé **à l'exécution**, sur la base jetable :
+
+- les messages de refus d'un code ou d'un nom vide ou trop long, d'un code déjà pris (« ete » contre « Été »), de dates inversées, des quatre cas
+  de parent, de l'archivage d'un compte à sous-comptes actifs, d'un compte archivé sur une écriture neuve et à la validation d'un brouillon ;
+- un export réel : 31 CSV et `metadata.json` ; la commande du chapitre rend 31 fichiers conformes ; champs du manifeste, BOM, CRLF et
+  point-virgule conformes au texte.
+
+### Compilation et PDF
+
+`make user admin` sur une copie hors du dépôt : 0 référence indéfinie aux deux manuels, aucun débordement de ligne dans les deux chapitres. Les
+pages des deux chapitres (225 à 238) sont regardées en image. Texte aplati : 165 puces et étapes cherchées, 159 retrouvées par le script ; les six autres,
+coupées par l'ordre d'extraction de `pdftotext`, se lisent sur les images des pages 232 à 234. Aucun PDF commité : ceux du dépôt sont plus anciens que les
+sources jusqu'à la release.
+
+### Gardes
+
+- `textes_coherents` 44, `audit_route_registry` 14, `configuration_transmise` 35, `mcp_matrice_manuel` 2 : 95 sur 95, sur le texte final.
+- G1 (`le_manuel_cite_les_taux_poses_par_kesh`) : vert, avant le dernier réglage de mise en page (`\sloppy`, deux listes de l'export).
+- Ni gate complet ni E2E : aucun code ne change.
+
+### Captures
+
+Quatre, au thème clair, sur la base jetable `kesh_77_13`, supprimée par le script, données inventées : `comptes-analytiques.png`,
+`analytique-changer-compte.png`, `analytique-depenses.png`, `export-global.png`.
+
+### Écarts à la fiche
+
+- `export-global.png` ne montre que le bouton et le message de réussite : l'écran entier porte « CO suisse art. 958f » et « pas encore incluses »,
+  que le chapitre retire.
+- Puces ajoutées : *Début* et *Fin* n'empêchent pas d'imputer (seul l'archivage est contrôlé) ; désarchiver un compte pour lire son rapport ; ce
+  que propose la liste des parents ; le renvoi à la bulle d'information d'un compte.
+- R022 ne dit rien de l'annulation d'un avoir, qui n'existe pas. R024 parle de l'écran *Soldes de départ* : l'écriture d'ouverture, modifiée
+  ensuite, peut porter un compte.
+- R028 de l'export est en étapes, en partie (b) ; R032 et R033 se partagent entre puces et tableau ; R049 est une puce marquée, détaillée au tableau.
+- Le listing de vérification se réduit à `jq … | sha256sum -c`.
+- *Traçabilité* dit « L'API du journal est fermée aux clés API », suivie d'une puce sur l'export.
+- Scripts de capture dans `kesh-gate-logs/s77-13/`, non `e77/77-13/`.
+
+### Questions ouvertes
+
+Le manuel décrit le code tel qu'il est. **Q1** se change à R045. **Q2** se change à R001 de l'export (deux puces), à la puce de
+*Traçabilité* et à la phrase du point *Portée* de `securite.tex`.
+
+### Issues
+
+#1920 : `sec:comptabilite-analytique` est posée ; l'issue reste ouverte, *Tableau de bord*, *Écritures comptables*, *Exercices comptables* et
+*Rapports comptables* n'ont pas encore la leur. #1167 : le geste est documenté, l'issue reste ouverte.
+
 ## Change Log
 
 - 2026-12-08 : fiche rédigée (agent de la 77-13) sur `6ae7538cc` ; seul `langage-clair.py` en lecture a tourné. **Recompté depuis les tableaux** :
@@ -502,3 +573,5 @@ pièces justificatives seront incluses, « actifs immobilisés » et « décaiss
   - L5 : l'article de loi de l'écran d'export est au § *Défauts vus en chemin*.
   - Libellés remis au mot et à l'apostrophe près du catalogue fr-CH (R002, R037). Tendance : P1 0/0/6/8 (Opus), P2 0/0/0/5 (Sonnet). Statut :
     `ready-for-dev`.
+- 2026-12-08 : **développement (Opus 5.5)** : les deux chapitres réécrits (51 et 29 règles), quatre captures, note, glossaire, annexe et
+  renvois ; gardes ciblées vertes, écarts au Dev Agent Record. Statut : `review`. Suite : revue P1 complète (Sonnet, `77-13-review-prompt-p1.md`).
