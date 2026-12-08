@@ -190,8 +190,10 @@ test.describe('nom de la comptabilité — société ordinaire', () => {
 		await expect(page).toHaveURL('/');
 		// sonde positive : le lien du logo est là
 		await expect(page.getByRole('link', { name: 'Kesh', exact: true })).toBeVisible();
-		await expect(page.getByTestId('company-name')).toHaveCount(0);
-		await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+		// Décomptes immédiats, non `toHaveCount(0)` : celui-ci réessaie jusqu'au délai, et un toast
+		// (quatre secondes) disparaît avant lui : l'assertion passait alors avec le toast (M8).
+		expect(await page.getByTestId('company-name').count()).toBe(0);
+		expect(await page.locator('[data-sonner-toast]').count()).toBe(0);
 		expect(await page.title()).not.toContain(' — ');
 	});
 });
