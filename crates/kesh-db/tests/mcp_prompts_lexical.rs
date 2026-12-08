@@ -13,7 +13,8 @@
 //!
 //! ⚠️ **Angles morts écrits** : un nom de table **composé** à l'exécution
 //! (`format!("… {table}")` : la restauration générique `backup.rs`, le vidage
-//! de test `test_fixtures.rs`, la remise à zéro `kesh-seed`), une macro qui
+//! de test `test_fixtures.rs`, la remise à zéro `kesh-seed`, la révocation des
+//! clés `repositories/revocation_cle.rs`), une macro qui
 //! fabriquerait un nom, une écriture par procédure stockée (`CALL`), et un
 //! appelant neuf d'un créateur de société dans un point d'entrée qui n'amorce
 //! pas (la liste fermée dit où regarder ; la revue le voit).
@@ -375,7 +376,9 @@ fn tables_des_prompts_ecrites_par_leur_depot() {
         "{sites:?}"
     );
     // Mesure sur l'analogue existant (`mcp_keys`), même classeur : hors des
-    // tests, ses écritures ne vivent qu'en `repositories/mcp_keys.rs`.
+    // tests, ses écritures littérales ne vivent qu'en `repositories/mcp_keys.rs` ; la
+    // révocation, bâtie par `format!("UPDATE {table}")`, vit en `revocation_cle.rs` et
+    // échappe à cette garde (angle mort écrit dans ce module).
     let analogue: Vec<_> = sites_d_ecriture(&["mcp_keys"])
         .into_iter()
         .filter(|f| !f.contains("/tests/"))
@@ -523,7 +526,7 @@ fn versions_jamais_reecrites() {
     }
     // Verts existants de l'extracteur du `SET` (multi-ligne, alias retiré).
     let s = statement_existant(
-        "kesh-db/src/repositories/mcp_keys.rs",
+        "kesh-db/src/repositories/revocation_cle.rs",
         "SET revoked_at = NOW(3)",
     );
     assert_eq!(

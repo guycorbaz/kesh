@@ -25,6 +25,12 @@
 //!    `DATE(rmd.last_sent_at)` que la famille 1, qui ne lit que la date **du jour**, ne voyait pas.
 //!    Liste close à égalité stricte ; ses angles morts sont écrits à `JOUR_D_UN_INSTANT`.
 //!
+//! 5. **La date du jour se lit avant le rejeu** (Story 94-5, #1105, D6) : aucune lecture de
+//!    l'horloge du jour **dans la fermeture** d'un rejeu sur interblocage. Famille d'une autre
+//!    nature (pas de liste close : un **plancher** du nombre d'appels vus, voir
+//!    `PLANCHER_APPELS_DE_REJEU`), lue par `lexique` (masque : chaînes et commentaires blanchis,
+//!    blocs de test retirés).
+//!
 //! **Angle mort assumé** (inventaire, famille 1) : un jour tiré d'une variable d'instant
 //! (`let n = Utc::now().naive_utc(); n.date()`) n'est pas relevé par la famille 1 — `.date()` sur
 //! tout récepteur y relèverait aussi les tests (une douzaine au 2026-11-15) ; **dans
@@ -46,6 +52,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 use regex::Regex;
+
+#[path = "../../kesh-db/tests/lexique/mod.rs"]
+mod lexique;
 
 /// Ce fichier, exclu du balayage : ses motifs et ses sondes contiennent les formes.
 const CE_FICHIER: &str = "kesh-api/tests/date_du_jour_garde.rs";
@@ -606,6 +615,203 @@ fn jour_d_un_instant_enregistre() {
          Zurich d'un instant se prend par `kesh_core::horloge::jour_suisse` :\n{}",
         e.join("\n")
     );
+}
+
+// ---------------------------------------------------------------------------
+// 5. La date du jour se lit avant le rejeu (Story 94-5, #1105, D6)
+// ---------------------------------------------------------------------------
+
+/// Les quatre enveloppes de rejeu sur interblocage : `retry_on_deadlock`,
+/// `retry_on_deadlock_with` et `retry_app_on_deadlock` (`kesh-db::retry`, `kesh-api::retry`),
+/// et la quatrième, publique, `retry_with` (`kesh-api/src/routes/reconciliation.rs`,
+/// `kesh-seed/src/lib.rs`).
+const ENVELOPPES_DE_REJEU: &[&str] = &[
+    "retry_on_deadlock",
+    "retry_on_deadlock_with",
+    "retry_app_on_deadlock",
+    "retry_with",
+];
+
+/// Ce qui lit l'horloge du jour, cherché dans l'étendue d'un appel de rejeu : sur le masque
+/// (chaînes et commentaires blanchis) `.aujourd_hui(`, `horloge`, `Utc::now`, `jour_suisse(` ;
+/// dans les littéraux de l'étendue `CURDATE` (SQL).
+const LECTURES_D_HORLOGE: &[&str] = &[".aujourd_hui(", "horloge", "Utc::now", "jour_suisse("];
+
+/// **Anti-muet : un plancher, non une égalité.** Le nombre d'appels de rejeu vus dans
+/// `crates/*/src`, **hors blocs de test** et hors définitions, ne descend pas sous ce plancher :
+/// une route neuve d'un autre epic ne rougit pas la garde, un balayage qui ne voit plus rien si.
+/// Mesuré le 2026-12-08 : 77 appels vus hors tests ; le plancher se pose un peu en dessous.
+const PLANCHER_APPELS_DE_REJEU: usize = 70;
+
+/// La variable `aujourd_hui` lue **avant** le rejeu et passée à la fermeture est le cas voulu
+/// (`reverse_journal_entry` de `routes/journal_entries.rs`, `reconciliation.rs`, juste avant `retry_with`).
+///
+/// **Angles morts assumés** (cas rares, sans effet sur les comptes : décision du 2026-12-04) :
+/// - une lecture d'horloge dans une fonction **appelée** par la fermeture (garde lexicale, sans
+///   analyse d'appel) ;
+/// - une fermeture **liée avant** l'appel (`let op = || async { … horloge … };
+///   retry_on_deadlock("x", op)`) : hors de l'étendue lue (aucun cas réel : les appels sans
+///   fermeture littérale sont les enveloppes de `retry.rs`) ;
+/// - un appel par alias (`use … as …`) ou avec turbofish (`retry_on_deadlock::<…>(`) ;
+/// - un `'\''` dans la fermeture, que `lexique::decouper` lit mal (il cherche la quote fermante
+///   depuis `i + 2` : défaut revenant à la story de #727) ;
+/// - `maintenant_ms(` (`kesh-api/src/routes/exchange_rates.rs`, dans la fermeture de
+///   `acknowledge_notices` ; `recuperation.rs` y lit `Utc::now`) : c'est un **instant
+///   d'acquittement**, non un jour ; la garde vise la date du jour.
+///
+/// Rend `(appels vus hors tests, fautes)` pour une source.
+fn rejeux_et_horloge(fichier: &str, source: &str) -> (usize, Vec<String>) {
+    let (litteraux, masque) = lexique::decouper(source);
+    let tests = lexique::blocs_de_test(&masque);
+    let b = masque.as_bytes();
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut vus = 0;
+    let mut fautes = Vec::new();
+    for nom in ENVELOPPES_DE_REJEU {
+        let appel = format!("{nom}(");
+        let mut depuis = 0;
+        while let Some(n) = masque[depuis..].find(&appel) {
+            let p = depuis + n;
+            depuis = p + appel.len();
+            if p > 0 && ident(b[p - 1]) {
+                continue; // `xretry_with(` : un autre nom
+            }
+            if masque[..p].trim_end().ends_with("fn")
+                || tests.iter().any(|(de, a)| p >= *de && p <= *a)
+            {
+                continue; // définition, ou bloc de test
+            }
+            vus += 1;
+            // Parenthèses appariées sur le masque : l'étendue de l'appel.
+            let ouvrante = p + nom.len();
+            let mut prof = 0usize;
+            let mut fin = masque.len();
+            for (k, c) in masque[ouvrante..].char_indices() {
+                match c {
+                    '(' => prof += 1,
+                    ')' => {
+                        prof -= 1;
+                        if prof == 0 {
+                            fin = ouvrante + k;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let ligne = source[..p].matches('\n').count() + 1;
+            let etendue = &masque[ouvrante..fin];
+            for lecture in LECTURES_D_HORLOGE {
+                if etendue.contains(lecture) {
+                    fautes.push(format!(
+                        "[date du jour avant le rejeu] {fichier}:{ligne} : `{nom}(` lit l'horloge \
+                         (`{lecture}`) dans sa fermeture : la date du jour se lit AVANT le rejeu"
+                    ));
+                }
+            }
+            if litteraux.iter().any(|l| {
+                l.debut > ouvrante && l.debut < fin && l.texte.to_uppercase().contains("CURDATE")
+            }) {
+                fautes.push(format!(
+                    "[date du jour avant le rejeu] {fichier}:{ligne} : `{nom}(` écrit `CURDATE` \
+                     dans sa fermeture"
+                ));
+            }
+        }
+    }
+    (vus, fautes)
+}
+
+/// Les sources de production `crates/*/src` : (chemin relatif à `crates/`, texte).
+fn sources_de_production() -> Vec<(String, String)> {
+    let racine = racine();
+    let mut chemins = Vec::new();
+    for c in std::fs::read_dir(&racine).unwrap() {
+        let c = c.unwrap().path();
+        if c.is_dir() && c.join("src").is_dir() {
+            fichiers_rs(&c.join("src"), &mut chemins);
+        }
+    }
+    chemins.sort();
+    chemins
+        .into_iter()
+        .map(|p| {
+            let rel = p
+                .strip_prefix(&racine)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            (rel, std::fs::read_to_string(&p).unwrap())
+        })
+        .collect()
+}
+
+/// Les appels de rejeu vus et les fautes sur l'ensemble de `crates/*/src`.
+fn rejeux_et_horloge_reels() -> (usize, Vec<String>) {
+    let mut vus = 0;
+    let mut fautes = Vec::new();
+    for (fichier, source) in sources_de_production() {
+        let (n, f) = rejeux_et_horloge(&fichier, &source);
+        vus += n;
+        fautes.extend(f);
+    }
+    (vus, fautes)
+}
+
+#[test]
+fn la_date_du_jour_se_lit_avant_le_rejeu() {
+    let (vus, fautes) = rejeux_et_horloge_reels();
+    assert!(
+        vus >= PLANCHER_APPELS_DE_REJEU,
+        "anti-muet : {vus} appels de rejeu vus, plancher {PLANCHER_APPELS_DE_REJEU} — le balayage \
+         ne voit plus les appels ?"
+    );
+    assert!(
+        fautes.is_empty(),
+        "la date du jour se lit AVANT le rejeu (une fermeture rejouée relirait le jour) :\n{}",
+        fautes.join("\n")
+    );
+}
+
+/// Sondes de la famille 5 : ce que la garde annonce rougit ; le cas voulu passe.
+#[test]
+fn sonde_la_date_du_jour_dans_un_rejeu_rougit() {
+    let f = "kesh-api/src/routes/x.rs";
+    // Le cas voulu : la date lue AVANT le rejeu et passée à la fermeture, comme
+    // `reconciliation.rs` juste avant `retry_with(`.
+    let voulu = "async fn h(state: &S) {\n    let aujourd_hui = state.horloge.aujourd_hui();\n    \
+                 let r = retry_with(\"x\", N, |e: &E| crate::retry::is_app_deadlock(e), || async {\n        \
+                 faire(aujourd_hui).await\n    }).await;\n}\n";
+    let (vus, fautes) = rejeux_et_horloge(f, voulu);
+    assert_eq!((vus, fautes.len()), (1, 0), "{fautes:?}");
+    // La même forme, l'horloge lue DANS la fermeture : rouge.
+    let faux = "async fn h(state: &S) {\n    let r = retry_with(\"x\", N, |e: &E| false, || async {\n        \
+                let j = state.horloge.aujourd_hui();\n        faire(j).await\n    }).await;\n}\n";
+    let (vus, fautes) = rejeux_et_horloge(f, faux);
+    assert_eq!(vus, 1);
+    assert!(
+        fautes.iter().any(|m| m.contains("`.aujourd_hui(`")),
+        "{fautes:?}"
+    );
+    // Les trois autres enveloppes.
+    for enveloppe in [
+        "retry_on_deadlock",
+        "retry_on_deadlock_with",
+        "retry_app_on_deadlock",
+    ] {
+        let src = format!("fn h() {{ {enveloppe}(|| async {{ let j = jour_suisse(x); }}) }}\n");
+        let (_, fautes) = rejeux_et_horloge(f, &src);
+        assert!(!fautes.is_empty(), "{enveloppe}");
+    }
+    // Un appel coupé sur plusieurs lignes ; `Utc::now` ; `CURDATE` dans un littéral SQL.
+    let coupe = "fn h() { retry_on_deadlock(\n    || async {\n        let t = chrono::Utc::now();\n    },\n) }\n";
+    assert!(!rejeux_et_horloge(f, coupe).1.is_empty());
+    let sql = "fn h() { retry_on_deadlock(|| async { sqlx::query(\"SELECT CURDATE()\") }) }\n";
+    assert!(!rejeux_et_horloge(f, sql).1.is_empty());
+    // Ni une définition, ni un bloc de test, ni un commentaire, ni un autre nom ne comptent.
+    let neutre = "pub async fn retry_with(x: X) {}\n// retry_with(|| horloge)\nfn k() { xretry_with(|| horloge); }\n\
+                  #[cfg(test)]\nmod tests { fn t() { retry_with(|| horloge); } }\n";
+    assert_eq!(rejeux_et_horloge(f, neutre), (0, vec![]));
 }
 
 fn tous_les_ecarts(sources: &[(String, String)]) -> Vec<String> {
