@@ -276,12 +276,15 @@ describe('liste des factures — le gabarit de page (98-3, #1973)', () => {
 	let ids: number[] = [];
 	const adresse = (u: string) => new URL(u) as typeof page.url;
 	const serveur = () =>
-		vi.mocked(listInvoices).mockImplementation(async (q) => ({
-			items: ids.slice(q.offset ?? 0, (q.offset ?? 0) + (q.limit ?? 20)).map((id) => facture({ id })),
-			total: ids.length,
-			offset: q.offset ?? 0,
-			limit: q.limit ?? 20,
-		}));
+		vi.mocked(listInvoices).mockImplementation(async (q) => {
+			const { offset = 0, limit = 20 } = q ?? {};
+			return {
+				items: ids.slice(offset, offset + limit).map((id) => facture({ id })),
+				total: ids.length,
+				offset,
+				limit,
+			};
+		});
 
 	it('AC1 et AC2 — un seul <h1> dans un <header>, « Nouvelle facture » avec « + » dans le <header>', async () => {
 		page.url = adresse('http://localhost/invoices');

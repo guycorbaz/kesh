@@ -77,18 +77,16 @@ describe('Pagination — plusieurs pages (AC3)', () => {
 		expect(c.onoffset).toHaveBeenLastCalledWith(50);
 	});
 
-	it('Précédent ne passe jamais sous 0 ; un bouton éteint n’appelle rien (AC5)', async () => {
+	it('Précédent ne passe jamais sous 0 (AC5) ; aux extrémités, le bouton est éteint par l’attribut natif', async () => {
 		const r = rendre(120, 20);
 		await fireEvent.click(r.prev!);
 		expect(r.onoffset).toHaveBeenLastCalledWith(0);
 		cleanup();
-		const dernier = rendre(120, 100);
-		await fireEvent.click(dernier.next!);
-		expect(dernier.onoffset).not.toHaveBeenCalled();
+		// Un bouton `disabled` ne reçoit aucun clic d'un navigateur : l'attribut seul le garantit (jsdom
+		// laisse passer un clic simulé, d'où l'absence de clic ici).
+		expect(rendre(120, 100).next?.hasAttribute('disabled')).toBe(true);
 		cleanup();
-		const premier = rendre(120, 0);
-		await fireEvent.click(premier.prev!);
-		expect(premier.onoffset).not.toHaveBeenCalled();
+		expect(rendre(120, 0).prev?.hasAttribute('disabled')).toBe(true);
 	});
 
 	it('limit + 1 éléments : la navigation apparaît, la plage dit 1–limit', () => {
