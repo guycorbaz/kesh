@@ -173,6 +173,15 @@ jobs:
         run: bash scripts/tests/ci-mariadb-fork.test.sh
       - name: Test du filtre de normalisation du schéma de test
         run: bash scripts/tests/normaliser-dump-schema.test.sh
+      # #1500 — shellcheck sur les scripts, au seuil `error` (le seuil que le dépôt tient n'a
+      # pas pu être compté sans `shellcheck` à la station : à remonter à `warning` si l'étape
+      # le tient). La sonde SC2068 vérifie d'abord que la commande refuse un mauvais script.
+      - name: shellcheck (installation si absent)
+        run: command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
+      - name: shellcheck — sonde puis scripts
+        run: |
+          bash scripts/tests/shellcheck-sonde.test.sh
+          bash scripts/shellcheck-scripts.sh
       - name: Start MariaDB (PR de fork)
         if: env.EST_FORK == 'true'
         run: bash scripts/ci-mariadb-fork.sh

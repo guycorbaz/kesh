@@ -690,6 +690,10 @@ reproductible de façon déterministe.
 `mariadb:10.11` qu'ils emploient — et citer sa sortie au Dev Agent Record. Elle n'est pas dans le gate : elle
 exige Docker et des conteneurs, et elle ne dépend que de ces fichiers.
 
+## Analyse statique des scripts shell — `shellcheck`
+
+La CI lance `shellcheck` au seuil `--severity=error` (`scripts/shellcheck-scripts.sh`, `KESH_SHELLCHECK_SEVERITE=warning` pour le seuil au-dessus) sur `scripts/*.sh`, `scripts/tests/*.sh`, `scripts/hooks/pre-commit` et `scripts/synology/*.sh` (étape du job `backend`, #1500 ; `scripts/tests/shellcheck-sonde.test.sh` vérifie d'abord qu'un `$@` sans guillemets est refusé aux deux seuils). À installer au poste pour la rejouer : `sudo apt install shellcheck`. `scripts/test-fast.sh` ne l'appelle pas. La version n'est pas figée : l'image du runner la choisit, un nouveau constat peut donc apparaître sans changement du dépôt.
+
 ## La recette de montée et de retour — `scripts/recette-montee.sh`
 
 Story 33-10 (#925), complétée par la Story 49-1d (#1242). Elle joue, depuis l'image publiée précédente et sur des données synthétiques, ce qu'une release à migration doit éprouver : base peuplée de factures « comme les vraies », montée par le binaire neuf, refus de l'image précédente sur la base migrée, retour par le dump, et, avec `--import`, le `.keshbackup` dans le binaire neuf ; puis la comparaison des PDF rendus de nouveau. Six phases, chacune son code de sortie (11 à 16).
