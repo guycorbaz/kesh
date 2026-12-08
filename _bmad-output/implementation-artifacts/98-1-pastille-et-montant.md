@@ -1,6 +1,6 @@
 # Story 98.1 — Une pastille d'état et un montant de même forme, sur les listes de factures
 
-Status: review
+Status: done
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issue : **#1970** (N1 du fichier d'epic). Aucune migration, aucun changement d'API, aucun libellé neuf.
 
@@ -159,3 +159,4 @@ Aucune. Q1, Q2 et Q5 du fichier d'epic sont tranchées (§ *Décisions*) ; l'all
 - 2026-12-08 — **Étape 0 du développement** (Opus 5.5) : `origin/main` (`5876f60d3`) fusionné, documentation seulement, aucun fichier de `frontend/` changé depuis `94e3c5b51` : les lignes citées tiennent. Aucun composant commun de pastille ni de montant dans `components/ui` ; issue #1970 trouvée par son titre. Aucune branche active ne modifie les deux pages, `app.css` ni `/design-system` (les branches des Epics 65, 71, 89 et 90 qui les nomment sont déjà dans `main` par squash) ; `facturation.tex` et `factures-fournisseurs-et-paiements.tex` sont aussi modifiés par les Epics 80, 94, 95 et 96. Décisions de Guy du 2026-12-08 inscrites. Statut `in-progress`.
 - 2026-12-08 — **Développement terminé** (Opus 5.5) : tests rouges commités, deux composants, deux listes, `/design-system`, manuel, contrôles axe, captures ; 14 mutations tuées sur 14. Contrôles et écarts au Dev Agent Record. Gate complet et E2E complet restent à lancer. Prompt de la revue P1 : `98-1-review-prompt-p1.md` (Sonnet, passe complète). Statut `review`.
 - 2026-12-08 — **Revue de code P1** (Sonnet 5.5, passe complète, tête `868753c3c`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW, boucle terminée. LOW corrigé par l'orchestrateur : la garde des pastilles dit quoi faire quand elle rougit (message seul, fichier de test). Les deux rouges E2E du premier passage échouent à la connexion, sur `/login`, avant tout code de la story.
+- 2026-12-08 — **Story terminée.** Gate complet et E2E complet sur le serveur d'exécution, sur `868753c3c` : 7479 tests Rust passés, 0 échec ; 7074 tests Vitest ; E2E 650 passés, 22 sautés, 7 échecs, les sept de la KF-029 et eux seuls. Depuis, seuls un message de test (`pastilles-inventory.test.ts`) et la fiche ont changé ; ce test est passé dans la suite Vitest complète de la 98-2, qui contient `c80db3927`.
