@@ -27,7 +27,6 @@ const RACINE = 'src';
 const RESTE: Record<string, number> = {
 	'lib/features/imported-supplier-invoices/AttachDocumentPicker.svelte': 2,
 	'lib/features/invoices/DunningPausedBadge.svelte': 1,
-	'lib/features/invoices/PaymentStatusBadge.svelte': 1,
 	'lib/features/mcp-prompts/McpPromptVersion.svelte': 1,
 	'lib/features/mcp-sends/McpSendsList.svelte': 1,
 	'lib/features/provider-download/ProviderDownloadDialog.svelte': 1,

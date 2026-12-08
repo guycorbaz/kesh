@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 // Mock du module i18n partagé : on intercepte `i18nMsg` pour pouvoir
@@ -25,6 +26,14 @@ describe('AccountingTooltip', () => {
 	it('le module se charge et exporte un composant Svelte', async () => {
 		const mod = await import('./AccountingTooltip.svelte');
 		expect(mod.default).toBeDefined();
+	});
+
+	// Story 98-2 (C-10) : le fond de l'infobulle est foncé ; le gris des textes secondaires y tombe à 2,46:1.
+	// Contraste de `text-background/80` : `theme-contrastes.test.ts`.
+	it('la seconde ligne est en clair sur le fond foncé, non en muted-foreground', () => {
+		const source = readFileSync('src/lib/shared/components/AccountingTooltip.svelte', 'utf8');
+		expect(source).not.toContain('muted-foreground');
+		expect(source).toMatch(/<p class="[^"]*\btext-background\/80\b[^"]*">\s*\{i18nMsg\(technicalKey/);
 	});
 
 	it('les clés i18n suivent le pattern tooltip-{term}-natural/technical', () => {
