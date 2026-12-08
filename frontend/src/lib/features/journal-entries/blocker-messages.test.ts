@@ -24,7 +24,7 @@ import type { ModificationBlocker } from './journal-entries.types';
 /** Les treize codes d'écran, et un fragment propre à chacun. */
 const ATTENDU: ReadonlyArray<[ModificationBlocker, string]> = [
 	['FISCAL_YEAR_CLOSED', 'exercice de cette écriture est clôturé'],
-	['LATER_FISCAL_YEAR_CLOSED', 'exercice postérieur Exercice 2027 est clôturé'],
+	['LATER_FISCAL_YEAR_CLOSED', '« Exercice 2027 », postérieur, est clôturé'],
 	['IS_A_REVERSAL', 'elle-même une contre-passation'],
 	['ALREADY_REVERSED', 'déjà été contre-passée'],
 	['OWNED_BY_INVOICE', 'facture client'],

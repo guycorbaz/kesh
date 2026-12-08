@@ -3866,7 +3866,7 @@ async fn the_two_refusals_of_the_reversal_at_next_fiscal_year_start(pool: MySqlP
     assert_eq!(
         body["error"]["message"],
         format!(
-            "Aucun exercice ne suit l’exercice « {nom} » : créez l’exercice suivant, puis recommencez."
+            "Aucun exercice ne suit « {nom} » : créez l’exercice suivant, puis recommencez."
         )
     );
 

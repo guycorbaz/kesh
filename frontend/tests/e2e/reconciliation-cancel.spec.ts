@@ -197,7 +197,7 @@ test('53-6a — même exercice : le dialogue dit la date de l’écriture et son
 	const dialog = page.getByTestId('reconciliation-cancel-dialog');
 	const texte = dialog.getByTestId('reconciliation-cancel-confirm-text');
 	await expect(texte).toContainText('datée du 15.05.2026');
-	await expect(texte).toContainText("dans l'exercice « Exercice CI 2020-2030 »");
+	await expect(texte).toContainText("dans « Exercice CI 2020-2030 »");
 	await expect(texte).not.toContainText("aujourd'hui");
 	await expect(dialog.getByTestId('reconciliation-cancel-vat')).toContainText(
 		"Si cette écriture porte le compte d'impôt préalable",
@@ -390,7 +390,7 @@ test.describe('53-6a — une écriture d’un exercice antérieur encore ouvert'
 		const dialog = page.getByTestId('reconciliation-cancel-dialog');
 		const texte = dialog.getByTestId('reconciliation-cancel-confirm-text');
 		await expect(texte).toContainText('datée du 12.12.2025');
-		await expect(texte).toContainText("dans l'exercice « Exercice 2025 »");
+		await expect(texte).toContainText("dans « Exercice 2025 »");
 		await expect(texte).not.toContainText('15.12.2025');
 		await expect(texte).not.toContainText("aujourd'hui");
 		await capture(page, testInfo, 'exercice-anterieur-confirmation');
