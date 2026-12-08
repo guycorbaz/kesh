@@ -2529,13 +2529,14 @@ async fn la_vue_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
 async fn la_vue_ignore_un_lot_annule_et_un_lot_d_une_autre_societe(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let a = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R1"), dec!(100.00)).await;
-    let lot = payment_batches::create_batch(&pool, new_batch(&ctx, vec![a]), ctx.seeded.admin_user_id)
-        .await
-        .unwrap()
-        .batch
-        .expect("lot")
-        .batch
-        .id;
+    let lot =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .expect("lot")
+            .batch
+            .id;
     assert!(lot_ouvert_de(&pool, &ctx, a).await.is_some());
 
     let other = sqlx::query(

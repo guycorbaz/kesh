@@ -104,6 +104,7 @@ function inv(partial: Partial<SupplierInvoiceResponse> = {}): SupplierInvoiceRes
 		settlementCancelBlockedLabel: null,
 		lastConfirmedBatch: null,
 		heldByConfirmedBatchId: null,
+		openPaymentBatch: null,
 		cancellable: false,
 		cancelBlockedBy: 'SUPPLIER_INVOICE_DRAFT',
 		cancelBlockedLabel: null,

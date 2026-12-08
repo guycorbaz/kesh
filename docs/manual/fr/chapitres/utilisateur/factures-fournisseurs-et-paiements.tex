@@ -418,6 +418,13 @@ cas selon le moyen de paiement :
     choisissez un \emph{compte de contrepartie}.
 \end{itemize}
 
+\textbf{Facture déjà dans un lot de paiement «~Créé~».} Elle ne se règle pas depuis sa fiche,
+qui ne propose plus le formulaire «~Payer~». Tous les rôles voient, sur la fiche, le lot où elle
+attend, avec sa date d'exécution, et un lien vers ce lot. Pour la payer seule, annulez le lot s'il
+n'a jamais été téléchargé~; sinon, un administrateur libère la facture du lot. Si la banque a déjà
+exécuté le lot, confirmez-le. L'API refuse le paiement de la même façon
+(\texttt{409 ILLEGAL\_STATE\_TRANSITION}).
+
 La contrepartie \textbf{ne peut pas être le compte créanciers de la facture}~: l'écriture serait
 nulle, et la facture passerait «~payée~» sans paiement. Kesh le refuse dans tous les cas~--- de
 même qu'un compte bancaire lié au compte créanciers~--- et ne le propose pas dans les listes,

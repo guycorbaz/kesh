@@ -3313,6 +3313,8 @@ supplier-invoices-cancel-blocked-no-fiscal-year = No open fiscal year covers tod
 # Story 63-1 (#1754) — the cancellation is dated as the purchase: under the lock bound, the page says so in advance.
 supplier-invoices-cancel-blocked-period-locked = This invoice's purchase entry is in a locked period: to be able to cancel it, an administrator must move the lock back before its date.
 supplier-invoices-cancel-blocked-in-payment-batch = This invoice is part of a payment batch in progress: cancel the batch first if it was never downloaded; otherwise, an administrator releases the invoice from the batch.
+supplier-invoices-pay-in-batch = Awaiting payment in batch no. { $batch } (execution on { $date }). To pay it on its own, cancel this batch first if it was never downloaded; otherwise, an administrator releases the invoice from the batch. If the bank executed it, confirm the batch.
+supplier-invoices-pay-in-batch-link = Open batch no. { $batch }
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Cancel the settlement

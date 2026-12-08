@@ -197,6 +197,8 @@ impl Ctx {
         assert!(read["cancellable"].is_boolean(), "{read}");
         assert!(read.get("sourceDocument").is_some(), "{read}");
         assert!(read.get("lastConfirmedBatch").is_some(), "{read}");
+        // Story 96-10 (#1880) : le lot « Créé » figure dans la réponse de chaque geste.
+        assert!(read.get("openPaymentBatch").is_some(), "{read}");
         assert!(!read["lines"].as_array().unwrap().is_empty(), "{read}");
     }
 }

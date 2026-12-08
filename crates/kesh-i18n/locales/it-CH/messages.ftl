@@ -3308,6 +3308,8 @@ supplier-invoices-cancel-blocked-no-fiscal-year = Nessun esercizio aperto copre 
 # Story 63-1 (#1754) — l'annullamento porta la data dell'acquisto: sotto il limite del blocco, la scheda lo annuncia.
 supplier-invoices-cancel-blocked-period-locked = La scrittura d'acquisto di questa fattura è in un periodo bloccato: per poterla annullare, un amministratore deve riportare il blocco prima della sua data.
 supplier-invoices-cancel-blocked-in-payment-batch = Questa fattura figura in un lotto di pagamento in corso: annullate prima il lotto se non è mai stato scaricato; altrimenti, un amministratore libera la fattura dal lotto.
+supplier-invoices-pay-in-batch = In attesa di pagamento nel lotto n. { $batch } (esecuzione il { $date }). Per pagarla da sola, annullate prima questo lotto se non è mai stato scaricato; altrimenti, un amministratore libera la fattura dal lotto. Se la banca lo ha eseguito, confermate il lotto.
+supplier-invoices-pay-in-batch-link = Apri il lotto n. { $batch }
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Annulla il pagamento

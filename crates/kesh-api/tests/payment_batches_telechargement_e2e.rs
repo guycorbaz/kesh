@@ -2027,15 +2027,11 @@ async fn une_facture_au_total_sous_le_centime_est_refusee_en_200(pool: MySqlPool
 
 /// `GET /supplier-invoices/{id}` ; rend le corps.
 async fn fiche(m: &Montage, token: &str, sid: i64) -> Value {
-    get(
-        &m.app,
-        token,
-        &format!("/api/v1/supplier-invoices/{sid}"),
-    )
-    .await
-    .json()
-    .await
-    .unwrap()
+    get(&m.app, token, &format!("/api/v1/supplier-invoices/{sid}"))
+        .await
+        .json()
+        .await
+        .unwrap()
 }
 
 /// ⛔ AC 1 — la fiche nomme le lot `generated` (id, date d'exécution) pour tous les
@@ -2051,22 +2047,35 @@ async fn la_fiche_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
     for token in [&m.admin, &m.compta, &m.lecteur] {
         let f = fiche(&m, token, m.f1).await;
         assert_eq!(f["openPaymentBatch"]["id"], a, "{f}");
-        assert_eq!(f["openPaymentBatch"]["requestedExecutionDate"], "2026-07-01");
+        assert_eq!(
+            f["openPaymentBatch"]["requestedExecutionDate"],
+            "2026-07-01"
+        );
     }
     assert!(fiche(&m, &m.compta, hors).await["openPaymentBatch"].is_null());
 
     // Ligne libérée (le lot téléchargé : un administrateur libère `f2`).
     assert_eq!(telecharger(&m, &m.compta, a).await.status(), 200);
-    assert_eq!(liberer(&m, &m.admin, a, m.f2, json!({ "confirmed": true })).await.0, 200);
+    assert_eq!(
+        liberer(&m, &m.admin, a, m.f2, json!({ "confirmed": true }))
+            .await
+            .0,
+        200
+    );
     assert!(fiche(&m, &m.compta, m.f2).await["openPaymentBatch"].is_null());
-    assert_eq!(fiche(&m, &m.compta, m.f1).await["openPaymentBatch"]["id"], a);
+    assert_eq!(
+        fiche(&m, &m.compta, m.f1).await["openPaymentBatch"]["id"],
+        a
+    );
 
     // Lot confirmé : `f1` payée, puis règlement annulé (retenue, pas de lot « Créé »).
     confirmer(&m, a).await;
     assert!(fiche(&m, &m.compta, m.f1).await["openPaymentBatch"].is_null());
     let v = annuler_reglement(&m, &m.admin, m.f1).await;
     assert!(
-        v["invoice"].get("openPaymentBatch").is_some_and(Value::is_null),
+        v["invoice"]
+            .get("openPaymentBatch")
+            .is_some_and(Value::is_null),
         "le champ figure dans la réponse d'un geste : {v}"
     );
 }
@@ -2076,7 +2085,10 @@ async fn la_fiche_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
 async fn la_fiche_n_a_plus_de_lot_apres_son_annulation(pool: MySqlPool) {
     let m = montage(&pool).await;
     let a = lot(&m, &[m.f1]).await;
-    assert_eq!(fiche(&m, &m.compta, m.f1).await["openPaymentBatch"]["id"], a);
+    assert_eq!(
+        fiche(&m, &m.compta, m.f1).await["openPaymentBatch"]["id"],
+        a
+    );
     assert_eq!(annuler(&m, &m.compta, a).await.0, 200);
     assert!(fiche(&m, &m.compta, m.f1).await["openPaymentBatch"].is_null());
 }
@@ -2118,5 +2130,8 @@ async fn payer_une_facture_en_lot_reste_refuse_en_409(pool: MySqlPool) {
     )
     .await;
     assert_eq!(status, 200, "{body}");
-    assert!(body.get("openPaymentBatch").is_some_and(Value::is_null), "{body}");
+    assert!(
+        body.get("openPaymentBatch").is_some_and(Value::is_null),
+        "{body}"
+    );
 }
