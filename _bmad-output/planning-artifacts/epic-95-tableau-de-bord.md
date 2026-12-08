@@ -12,7 +12,7 @@ Règle « une issue de comportement par story » (§ *Cadence*). Deux stories po
 |---|---|---|---|---|
 | 95-1-accueil-ecart-releve-manuel | #1875 | P2 | `kesh-core` (`bank_imports/manual.rs`), `kesh-api` (`routes/bank_statements_manual.rs`), `kesh-i18n`, `features/bank-import`, `features/fiscal-years` (textes de K3), manuel, guide de l'API ; `features/homepage` testé seulement | `95-1-accueil-ecart-releve-manuel.md` ; D1 et D2 tranchées (voie A : soldes facultatifs) |
 | 95-2-validation-facture-immuable | #1877 | P2 | `kesh-i18n` (`invoice-validate-confirm-body`, `invoice-validate-success-body`), page `invoices/[id]` (repli), manuel | `95-2-validation-facture-immuable.md` ; D2 tranchée le 2026-12-08 |
-| 95-4-solde-dette-epic | — | — | dette des stories de l'epic ; **se ferme en dernier**, bien que numérotée avant les deux suivantes | plafond à fixer par le Project Lead (Q1) |
+| 95-4-solde-dette-epic | #1955 | P4 | dette des stories de l'epic ; **se ferme en dernier**, bien que numérotée avant les deux suivantes | `95-4-solde-dette-epic.md` (`drafted`) ; plafond réglé par Guy le 2026-12-08 ; lot : #1955 (milestone v0.26.0) (`kesh-i18n`, page `invoices/[id]/edit`, manuel) |
 | 95-5-accueil-graphiques-et-exercice | #1950 (P3), #1951 (P3) | P3 | `kesh-report` (`homepage_summary`), `kesh-api` (`routes/reports.rs`, `services/rapports.rs`), `kesh-i18n`, `features/homepage` + page d'accueil, manuel, guide de l'API | `95-5-accueil-graphiques-et-exercice.md` |
 | 95-6-graphique-mensuel-total-et-survol | #1273 (P4), #1155 (P4) | P4 | `features/homepage` (`MonthlyBarsCard`, `homepage-charts.ts`), `kesh-i18n`, manuel | `95-6-graphique-mensuel-total-et-survol.md`, **après la 95-5** |
 
@@ -40,7 +40,7 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
   - **Epics 81 à 88 (TVA, contributeur)** : aucun fichier d'accueil dans leur liste, au relevé du 2026-12-07.
   - **Epic 77** (manuels) : le chapitre `tableau-de-bord.tex` est écrit par les 95-1, 95-5 et 95-6 : partir de `main` après la 77-0 (faite) ; le second arrivé résout.
 - **Issues peu coûteuses des modules touchés** (§ *Cadence*) : aucune retenue au kickoff, pour qu'aucune ne soit traitée deux fois avec l'epic de nettoyage. **Question Q2.**
-- **Story de solde** : 95-4, plafond d'issues fixé par le Project Lead (Q1).
+- **Story de solde** : 95-4, sans plafond fixe (décision de Guy du 2026-12-08, à la place de Q1), mais petite, la release étant prévue le 18 décembre ; relevé de la dette et lot dans sa fiche : une seule issue, #1955.
 
 ## Décisions prises
 
@@ -64,7 +64,7 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 
 ## Questions au Project Lead
 
-- **Q1.** Plafond d'issues de la story de solde 95-4 (décision de Guy du 2026-11-14 : fixé au kickoff).
+- **Q1 (tranchée).** Plafond d'issues de la story de solde 95-4 : **décision de Guy du 2026-12-08**, pas de plafond fixe, la story reste petite (release prévue le 18 décembre). La fiche retient une issue (#1955).
 - **Q2.** Faut-il adjoindre à l'epic des issues P3 ou P4 sans risque des modules touchés, ou les laisser toutes à l'epic de nettoyage ? Aucune n'est retenue.
 - **Q3.** Les choix de l'orchestrateur ci-dessus (2026-12-07 et 2026-12-08) sont à confirmer par Guy avec les fiches ; aucune question propre ne reste ouverte dans les fiches 95-2, 95-5 et 95-6.
 
@@ -77,3 +77,5 @@ Cinq stories, solde comprise : sous la borne de huit à dix (§ *Numérotation d
 - 2026-12-08 — Réponse de Guy à la question de la 95-2 : D2 remplacée (« … si rien ne la retient (règlement, rappel, avoir, envoi, clôture…) ») ; fiche 95-2 révisée (`drafted`, validation P1 à lancer, prompt versionné) ; choix de l'orchestrateur sur la clé inutilisée, le refus de modification et le reste du dialogue ; module : 95-2 deux, inchangé.
 - 2026-12-08 (soir) — Validation P1 de la fiche 95-2 (Opus, 0/0/1/9) remédiée en un lot ; V1-8 (bouton *Dévalider* dans un menu « Plus », refus de modification) reste hors périmètre, deux issues proposées dans la fiche (§ *Suites proposées*), rien d'ouvert ; passe ciblée (Sonnet) à lancer.
 - 2026-12-08 (soir) — Validation P1 de la fiche 95-1 (Opus 5.5, 0/0/2/8) remédiée en un lot (Sonnet 5.5) ; périmètre de la 95-1 aligné sur la voie A (cinq modules de production, borne tenue ; doute sur deux commentaires de `kesh-db`, voir la fiche) ; contrat de l'API : ajouts seulement ; passe ciblée (Haiku) à lancer.
+- 2026-12-08 — Fiche 95-4 (solde) rédigée (`drafted`) : huit lignes de dette relevées, lot réduit à #1955 (texte du refus de modification d'une facture validée, deux modules) ; #1953 et #1954 restent à leurs issues ; Q1 tranchée par Guy (pas de plafond fixe, story petite) ; validation P1 à lancer.
+- 2026-12-08 — Validation P1 de la fiche 95-4 (Opus, 0/0/0/7) : remédiation ; #1955 au milestone v0.26.0, Q4 retirée ; passe ciblée P2 à lancer.
