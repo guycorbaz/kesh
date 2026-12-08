@@ -1764,8 +1764,8 @@ fn le_manuel_utilisateur_dit_comment_on_entre() {
         }
     }
     for exige in [
-        "Saisir votre identifiant (nom d'utilisateur) et votre mot de passe",
-        "L'administrateur de l'installation crée votre compte",
+        "Saisissez votre nom d'utilisateur et votre mot de passe",
+        "L'administrateur crée votre compte",
     ] {
         if !texte.contains(exige) {
             erreurs.push(format!("phrase absente : « {exige} »"));

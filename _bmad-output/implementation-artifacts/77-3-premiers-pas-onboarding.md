@@ -1,6 +1,6 @@
 # Story 77-3 : chapitres « Premiers pas » et « Onboarding » en langage clair (#1507)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-05 (Opus 5.5), selon `bmad-create-story`, sur la branche `story/77-3-premiers-pas-onboarding`
 partie de `epic/77-documentation-langage-clair` à `b1323705a` (77-2 incluse), puis fusionnée avec cette branche à `4110a6b2e`
@@ -200,16 +200,16 @@ ailleurs, un `\ref`, sans marqueur. Preuve relue par le développeur (fichier et
 
 ## Tasks / Subtasks
 
-- [ ] **Tâche 0 — Relevé** (AC 3, 4, 5) : relire P1 à P13, A1 à A12 et chaque **E0** au code de la tête de branche ;
+- [x] **Tâche 0 — Relevé** (AC 3, 4, 5) : relire P1 à P13, A1 à A12 et chaque **E0** au code de la tête de branche ;
       mesurer les deux chapitres (avant) ; état de la 77-1c (si `done`, ajouter les chapitres à sa liste fermée).
-- [ ] **Tâche 1 — *Premiers pas*** (AC 1, 2, 3, 5) : six sections (D2), `sec:premiers-pas`, R001-R008 et R017-R019 ; retrait de la capture multi-devises (D5).
-- [ ] **Tâche 2 — *Onboarding*** (AC 1, 2, 3, 5) : trois sections (D2), `sec:onboarding`, `sec:premier-exercice`
+- [x] **Tâche 1 — *Premiers pas*** (AC 1, 2, 3, 5) : six sections (D2), `sec:premiers-pas`, R001-R008 et R017-R019 ; retrait de la capture multi-devises (D5).
+- [x] **Tâche 2 — *Onboarding*** (AC 1, 2, 3, 5) : trois sections (D2), `sec:onboarding`, `sec:premier-exercice`
       conservée, R009-R016, sort des passages selon D8.
-- [ ] **Tâche 3 — Note « chapitres réécrits » et renvois** (AC 6) : deux `\item` (la note compte aujourd'hui *Bienvenue*, *Facturation* et *Conseils* : les deux nouveaux se rangent dans l'ordre du manuel) ; les deux renvois de M7 ; mentions 0.18.0 et 0.19.1 à l'annexe ; note et ligne Ctrl+N de *Raccourcis clavier* (P11, P12) ; puce du sélecteur de langue de l'annexe (P2) ; note de *Gestion de votre compte* (P13).
-- [ ] **Tâche 4 — Mesure et gate** (AC 1, 8) : `mesure`, `structure`, `glossaire` après ; `textes_coherents` ;
+- [x] **Tâche 3 — Note « chapitres réécrits » et renvois** (AC 6) : deux `\item` (la note compte aujourd'hui *Bienvenue*, *Facturation* et *Conseils* : les deux nouveaux se rangent dans l'ordre du manuel) ; les deux renvois de M7 ; mentions 0.18.0 et 0.19.1 à l'annexe ; note et ligne Ctrl+N de *Raccourcis clavier* (P11, P12) ; puce du sélecteur de langue de l'annexe (P2) ; note de *Gestion de votre compte* (P13).
+- [x] **Tâche 4 — Mesure et gate** (AC 1, 8) : `mesure`, `structure`, `glossaire` après ; `textes_coherents` ;
       `make user` et `make admin`.
-- [ ] **Tâche « manuel »** (AC 7) : règles vérifiées au texte aplati du PDF.
-- [ ] **Tâche 5 — Écarts** (AC 4) : lister au Dev Agent Record ce qui sort du périmètre.
+- [x] **Tâche « manuel »** (AC 7) : règles vérifiées au texte aplati du PDF.
+- [x] **Tâche 5 — Écarts** (AC 4) : lister au Dev Agent Record ce qui sort du périmètre.
 
 ## Dev Notes
 
@@ -224,6 +224,116 @@ ailleurs, un `\ref`, sans marqueur. Preuve relue par le développeur (fichier et
   si une garde de `textes_coherents.rs` lit une phrase déplacée (`grep -n` de la phrase avant de la déplacer).
 - **Références** : `_bmad-output/planning-artifacts/epic-77-documentation-langage-clair.md` (ligne 77-3, U2 et U3) ;
   fiche 77-2 (modèle) ; fiche 77-1a (guide, gabarit, glossaire).
+
+## Dev Agent Record
+
+### Agent et tête
+
+Opus 5.5, 2026-12-08. Branche `story/77-3-premiers-pas-onboarding`, partie de `b93290993` ; commits : P4 remédiée et story
+`in-progress` (`55f1c70ca`), *Premiers pas*, *Onboarding* avec note, annexes et renvois, Ctrl+N et intertitre, garde G18-bis
+et ce Dev Agent Record (la tête exacte est celle du rapport de l'agent). Aucune migration, aucun code de production : seuls
+des `.tex` changent, plus une garde de texte (`textes_coherents.rs`, G18-bis).
+
+### Mesure (`scripts/langage-clair.py`, texte avant : tête `7075a6c7d` ; après : `--label`)
+
+| | Avant | Après |
+|---|---|---|
+| *Premiers pas*, phrases ; au-dessus de 25 mots ; plus longue ; paragraphes > 5 phrases | 81 ; 26 ; 101 ; 5 | 121 ; 0 ; 19 ; 0 |
+| *Onboarding*, phrases ; au-dessus de 25 mots ; plus longue ; paragraphes > 5 phrases | 66 ; 30 ; 140 ; 3 | 118 ; 0 ; 24 ; 0 |
+| `structure`, erreurs ; sous-sections ; marqueurs (*Premiers pas*) | 12 ; 6 ; 0 | 0 ; 6 ; 11 |
+| `structure`, erreurs ; sous-sections ; marqueurs (*Onboarding*) | 5 ; 2 ; 0 | 0 ; 3 ; 8 |
+| `glossaire`, termes à éviter (*Premiers pas*, *Onboarding*) | 0 ; 1 (« relance ») | 0 ; 0 |
+| Lignes des fichiers | 161 ; 60 | 178 ; 148 |
+
+Journaux : `kesh-gate-logs/e77/77-3/mesures-avant.txt` et `mesures-apres.txt`.
+
+### Marqueurs (AC 2)
+
+`cat premiers-pas.tex onboarding.tex | grep -o '% R0[01][0-9]' | sort | uniq -c` : dix-neuf lignes, toutes au compte 1
+(R001 à R019). Onze dans *Premiers pas* (R001-R008, R017-R019), huit dans *Onboarding* (R009-R016).
+
+### Greps négatifs de l'AC 3 (texte aplati ; avant = tête `7075a6c7d`, après = tête de branche)
+
+Avant : P1 1 ; P2 1, 1, 1 ; P3 2 ; P4 2 et 4 ; P5 2 et 3 ; P6 1 et 1 ; P7 1 ; P10 1 ; P11 1 ; P12 1 ; P13 1 et 1. Après : **0 à
+chaque ligne** (dix-sept motifs ; relevé dans `greps-negatifs-avant.txt`). Mentions 0.18.0 et 0.19.1 reportées à
+`annexes.tex` (`sec:evolutions-par-version`) ; 0.11.0 et 0.17.4 retirées sans report. Plus de « Chemin A » ni de
+« Récupération de mot de passe » en texte dans `gestion-de-votre-compte.tex` (l. 14, titre de la section) ni dans
+`tracabilite-journal-d-audit.tex` : `\ref{sec:retrouver-mot-de-passe}` et `\ref{sec:explorer-demonstration}`.
+
+### Compilation (AC 6, 8)
+
+`make user` et `make admin` sur une copie de `docs/manual` (scratchpad de la session, dossier neuf) : les deux PDF
+générés (3 passes, stables), 0 `undefined` aux deux journaux. Pages des deux chapitres relues en texte aplati et en
+image (montage des pages 10 à 19 du PDF) : mise en page conforme. Les captures `setup-admin.png`, `onboarding-welcome.png`
+et `onboarding-production.png` restent des cadres (fichiers absents du dépôt, comme avant). Aucun PDF commité.
+
+### Gardes (AC 8)
+
+`cargo nextest run -p kesh-api -E 'binary(textes_coherents)'` : un premier essai a **échoué** (G18-bis,
+`le_manuel_utilisateur_dit_comment_on_entre`) : la garde exigeait deux phrases de l'ancien chapitre (« Saisir votre
+identifiant (nom d'utilisateur) et votre mot de passe », « L'administrateur de l'installation crée votre compte »).
+Défaut de la fiche : la P4 avait écrit « pas de garde de `textes_coherents.rs` sur ces phrases ». Corrigé par la garde, qui
+exige maintenant « Saisissez votre nom d'utilisateur et votre mot de passe » et « L'administrateur crée votre compte ».
+Second essai (`--no-fail-fast`) : 44 tests, 44 verts (`gate-textes-2.log`). `cargo fmt --all -- --check` vert. **Gate
+complet Rust, clippy, nextest du workspace et E2E : non lancés** (la story ne change aucun code de production ; gate
+complet à l'orchestrateur avant la fusion, selon la voie de l'epic).
+
+### Preuves au code (AC 4) et E0 tranchés
+
+Relues à la tête de branche (fichier, ligne) :
+- A1, R001 : `session_settings.rs` l. 7 ; `session-idle.svelte.ts` (doc de tête : événements comptés, `scroll` non écouté,
+  avertissement une minute avant, moitié de N si N = 1).
+- A3, R004 : `password_reset_tokens.rs` l. 5-9 et 25 (usage unique par `used_at IS NULL`, `expires_at = now + 30 min`) ;
+  `messages.ftl` l. 2883 ; A4 : `lib.rs` l. 238-244 (`build_recovery_rate_limiter` : 5, 15 min, 30 min). **E0 tranché : prouvé.**
+- A6 : `(app)/+layout.svelte` l. 248-293 et `sidebar-accordion.ts` l. 1-13 (un groupe déplié, `quotidien` par défaut,
+  choix mémorisé) ; trois groupes `quotidien`, `mensuel`, `administration` (l. 101, 139, 163). **E0 tranché : prouvé.**
+- A7 : menu utilisateur, rôle et bascule du mode pour l'administrateur (`+layout.svelte` l. 350-372).
+- R006 : champ en lecture seule, `onfocus` (l. 44-50, 325-335). R007 : quatre langues grisées (l. 352-357).
+- A8, R019 : `AccountInfo.svelte` (en-tête : cinq derniers mouvements, `newTab`, Échap, second clic, clic à côté) ;
+  `account_summary.rs` l. 1-25 (exercice en cours à la date, ouverture, solde à la date) ; `routes/reports.rs` l. 372-376 et
+  `services/mod.rs` l. 295-303 (« ne trace pas »). **E0 tranché : prouvé** ; « compte miroir » : aucune trace dans ce code,
+  **retiré**.
+- R018 : `return-scroll.svelte.ts` (doc de tête : filtres de l'adresse, `sessionStorage`, plafond de 50 entrées, geste de
+  l'utilisateur, ligne surlignée prioritaire, position perdue au rechargement, plan comptable et comptes bancaires).
+  **E0 tranché : prouvé.**
+- A9 : `kesh-seed/src/lib.rs` l. 390 et 412-426 (la démonstration désigne les trois comptes de TVA). Le texte dit seulement
+  « dont les comptes de TVA » et ne promet pas la validation sans réglage (D9). **E0 tranché : corrigé.**
+- A10, A12, R014 : `onboarding.rs` l. 526-562 (caractères invisibles, 70 par partie, nom et adresse selon la QR-facture,
+  IDE). R013 : `lock_state_at_step` l. 1515-1527 et `changes.org_type` l. 397.
+- R010 : `sauvegarde-et-restauration.tex` l. 972 (le lien n'apparaît qu'à l'administrateur, disparaît au choix du parcours).
+  **E0 tranché : prouvé.** R013 (dates figées) : `exercices-comptables.tex` l. 143 : prouvé.
+- R011, R012 : `onboarding.rs` l. 292-345 (gardes de `reset_demo`, `KESH_PRODUCTION_RESET`), `kesh-seed/src/lib.rs`
+  l. 515-529 (les fichiers de `KESH_DOCUMENTS_DIR` et les sauvegardes restent sur le disque), `messages.ftl` l. 114 et 118.
+- Non relus par moi, repris de la validation P4 : `config.rs` l. 792-853, `auth.rs` l. 244, 283, 293 et 354-371,
+  `login/+page.svelte` l. 85, `backup.rs` l. 34-39 et 250-280, `credit_notes.rs` l. 374-375.
+
+### Écarts à la fiche
+
+1. **R007, qui règle la langue.** La fiche écrit « l'administrateur seul ». Le texte écrit « l'exploitant » (`KESH_LANG`,
+   hors de l'application), en cohérence avec L4 de la validation P4 (une variable d'environnement n'est pas un réglage
+   de l'administrateur de l'application). À confirmer en revue.
+2. **R003, R005, R011, R017** disent « l'exploitant » pour ce qui se règle hors de l'application (minimum de mot de passe,
+   durée du jeton, `KESH_PRODUCTION_RESET`, blocage de la connexion), conformément à L4.
+3. **Détails de l'ancien texte retirés** (cas rares sans effet sur les comptes, D6, ou sans règle) : recherche dans la page
+   (Ctrl+F) et groupe replié, ordre de *Tab* dans la bulle, « compte miroir », solde d'ouverture nul du premier exercice,
+   nom « Exercice 2026/2027 » et récapitulatif des dates proposées, icône *Grand livre* et dialogue des modifications non
+   enregistrées de *Facturation* (D8), description du compte bancaire de 60 caractères (renvoi à *Comptes bancaires*).
+4. **P9** : cas rare des deux onglets, **retiré**.
+5. **Garde G18-bis** modifiée (test Rust de texte) : la fiche ne prévoyait pas de toucher `textes_coherents.rs` et la P4 en
+   affirmait l'absence de garde ; le premier gate l'a démentie.
+6. **Captures** : `onboarding-production.png` suit la liste d'étapes, non l'étape 3 (la liste reste d'un seul tenant) ;
+   `md-reglage-multi-devises.png` retirée du chapitre (D5).
+
+### Défauts de Kesh trouvés en chemin (à signaler, sans issue ouverte par le développeur)
+
+- `messages.ftl` fr-CH l. 97 (`onboarding-mode-guided-desc`) : « confirmations avant actions » promet ce que le mode Guidé
+  ne fait pas (P7) ; le manuel le dit désormais en toutes lettres.
+- `(app)/+layout.svelte` l. 44-50 et `messages.ftl` l. 196 : bulle « Recherche bientôt disponible » sur un champ en lecture
+  seule (L5).
+- `demo-reset-forbidden` (« Seul un administrateur peut réinitialiser cette instance ») s'affiche aussi à un administrateur
+  quand `KESH_PRODUCTION_RESET` manque (message trompeur ; déjà connu du manuel d'administration).
+- Le dialogue de réinitialisation (`demo-reset-confirm-body`) ne parle que des données de démonstration alors que tout ce
+  que vous avez saisi part aussi (R012).
 
 ## Questions pour le Project Lead
 
@@ -273,3 +383,4 @@ dit ce qu'elle efface et ce qu'elle laisse sur le disque.
   des documents, `McpServerSettings::defaults`, R010 l. 972 ; les « texte actuel U2/U3 l. N » deviennent « texte actuel du
   chapitre »). Règles : toujours dix-neuf marqueurs, onze et huit. Passe P4 (Sonnet) à lancer : `77-3-validate-prompt-p4.md`.
 - 2026-12-08 : validation P4 (Sonnet, tête `b93290993`) 0/0/0/5, aucun recyclage ; validation terminée. Cinq LOW de texte corrigés en un lot : L1 (R013 : dates figées une fois l'exercice créé, saisies avant à l'écran du compte bancaire), L2 (intitulés *Traçabilité (journal d'audit)* et *Ce que fait Kesh*), L3 (R014 : code du pays, nom complet, caractères QR et NPA renvoyés à *Facturation*), L4 (« l'exploitant » pour R011 et R017), L5 (identifiant M7 du périmètre seul, la note de *Gestion de votre compte* devient P13). Développement lancé (Opus 5.5).
+- 2026-12-08 : développement (Opus 5.5) : *Premiers pas* (six sections, R001-R008 et R017-R019) et *Onboarding* (trois sections, R009-R016) réécrits ; note de *Bienvenue* (deux `\item`), annexe (0.18.0 et 0.19.1, puce du sélecteur, Ctrl+N, note de *Raccourcis clavier*), note de *Gestion de votre compte* et deux renvois en `\ref` ; garde G18-bis adaptée aux phrases neuves. Mesures, greps négatifs, compilation et gate ciblé `textes_coherents` (44/44) au Dev Agent Record. Statut `review`. Revue P1 (Opus) à lancer : `77-3-review-prompt-p1.md`.
