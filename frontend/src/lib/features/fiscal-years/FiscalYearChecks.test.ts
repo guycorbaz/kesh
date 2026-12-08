@@ -200,6 +200,36 @@ describe('FiscalYearChecks — contenus et liens', () => {
 		);
 	});
 
+	// Story 94-10 (#1953, AC-4) — un écart au-dessus de mille : apostrophe, jamais l'espace fine.
+	it('K3 : un écart de plus de mille s’écrit avec l’apostrophe des milliers', () => {
+		render(FiscalYearChecks, {
+			loadState: 'ready',
+			checks: closingChecks({
+				BANK_STATEMENT_AT_YEAR_END: {
+					status: 'attention',
+					count: 1,
+					details: {
+						accounts: [
+							{
+								bankAccountId: 5,
+								name: 'UBS',
+								reason: 'GAP',
+								statementDate: '2026-12-31',
+								statementClosingBalance: '17200.00',
+								ledgerBalanceAtStatement: '18450.30',
+								gap: '-1250.30'
+							}
+						],
+						notCheckable: []
+					}
+				}
+			})
+		});
+		const texte = screen.getByTestId('fiscal-year-checks-status-BANK_STATEMENT_AT_YEAR_END').textContent ?? '';
+		expect(texte).toContain('écart de -1\u2019250.30\u00a0CHF entre les livres et le relevé');
+		expect(texte).not.toContain(String.fromCharCode(0x202f));
+	});
+
 	it('K3 « ok » avec des comptes non vérifiables : « Rien à signaler » et la liste à part', () => {
 		render(FiscalYearChecks, {
 			loadState: 'ready',
