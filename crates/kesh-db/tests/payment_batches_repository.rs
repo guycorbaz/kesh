@@ -723,8 +723,9 @@ async fn la_garde_du_centime_vient_apres_les_retenues_et_avant_les_iban(pool: My
 
 /// AC 5 — **un lot déjà créé ne change pas à sa confirmation** : la facture, validée à
 /// `100.00` et mise dans le lot, passe ensuite à `100.0040` (lignes, total **et
-/// écriture d'achat**, par le montage de la 3b ; la ligne du lot aussi). La confirmation écrit au compte de la
-/// banque le TTC exact `100.0040`, alors que le fichier débite `100.00`.
+/// écriture d'achat**, par `amener_sous_le_centime` ; la ligne du lot, par l'`UPDATE` du
+/// test). La confirmation écrit au compte de la banque le TTC exact `100.0040`, alors que le
+/// fichier débite `100.00`.
 #[sqlx::test(migrations = "./test-schema")]
 async fn un_lot_existant_garde_l_ecart_a_sa_confirmation(pool: MySqlPool) {
     let ctx = setup(&pool).await;
