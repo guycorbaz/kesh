@@ -4795,7 +4795,10 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
         "dans l'exercice « ${x.name} »",
         "Les exercices « { $name } »",
     ] {
-        assert!(!g31_sites(rouge, false).is_empty(), "motif A muet : {rouge}");
+        assert!(
+            !g31_sites(rouge, false).is_empty(),
+            "motif A muet : {rouge}"
+        );
     }
     assert!(
         !g31_sites("L’exercice postérieur { $name } est clôturé", true).is_empty(),
@@ -4820,7 +4823,9 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
     // `#[error(` n'est pas lu.
     assert!(
         g31_sites(
-            &g31_sans_lignes_error("#[error(\"Aucun exercice ne suit l'exercice « {x} »\")]\nfn a() {}"),
+            &g31_sans_lignes_error(
+                "#[error(\"Aucun exercice ne suit l'exercice « {x} »\")]\nfn a() {}"
+            ),
             false
         )
         .is_empty()
@@ -4828,7 +4833,10 @@ fn g31_le_mot_exercice_ne_redouble_pas_le_nom() {
 
     // Le catalogue `fr-CH` : motifs A et B.
     let catalogue = lire("crates/kesh-i18n/locales/fr-CH/messages.ftl");
-    let cles = Regex::new(r"(?m)^[a-zA-Z][\w-]* =").unwrap().find_iter(&catalogue).count();
+    let cles = Regex::new(r"(?m)^[a-zA-Z][\w-]* =")
+        .unwrap()
+        .find_iter(&catalogue)
+        .count();
     assert!(cles >= 4500, "catalogue lu à vide ? {cles} clés");
     let sites = g31_sites(&catalogue, true);
     assert!(sites.is_empty(), "catalogue fr-CH : {sites:#?}");
