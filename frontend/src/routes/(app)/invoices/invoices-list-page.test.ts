@@ -344,6 +344,14 @@ describe('liste des factures — le gabarit de page (98-3, #1973)', () => {
 		expect(container.textContent).not.toContain('Aucune facture.');
 	});
 
+	it('L1 — page vide à l’offset de la dernière page (total 21, offset 20) : pas de repli, pas de « Chargement… » figé', async () => {
+		vi.mocked(listInvoices).mockImplementation(async () => ({ items: [], total: 21, offset: 20, limit: 20 }));
+		page.url = adresse('http://localhost/invoices?offset=20');
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+		expect(container.textContent).not.toContain('Chargement');
+	});
+
 	it('AC6 — la liste vide est un EmptyState, texte inchangé', async () => {
 		ids = [];
 		serveur();
