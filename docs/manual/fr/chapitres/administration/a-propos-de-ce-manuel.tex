@@ -8,7 +8,7 @@ Ce manuel s'adresse aux administrateurs système, responsables DevOps et fiducia
 Ce document est rédigé pour :
 
 \begin{itemize}
-    \item Les administrateurs système (Linux ou macOS) responsables de l'hébergement d'une instance Kesh pour une ou plusieurs PME.
+    \item Les administrateurs système (Linux) responsables de l'hébergement d'une instance Kesh pour une ou plusieurs PME.
     \item Les fiduciaires souhaitant proposer Kesh comme solution comptable à leurs clients en mode self-hosting.
     \item Les développeurs internes d'une PME prenant en charge l'auto-hébergement de leur instance.
     \item Les responsables sécurité ou conformité devant valider la posture Kesh face aux exigences du Code des obligations suisse (CO Art. 957a, 958f) et de l'Ordonnance OLICo (RS 221.431).
@@ -22,7 +22,7 @@ Le lecteur est supposé familier avec :
     \item Les concepts de base de Docker et Docker Compose (images, volumes, networks).
     \item L'administration d'un système Linux (CLI, systemd, gestion de paquets, permissions de fichiers).
     \item Les principes d'une base de données relationnelle (MariaDB/MySQL).
-    \item Les concepts de reverse proxy HTTPS (Nginx, Traefik ou équivalent).
+    \item Les concepts de reverse proxy HTTPS (Nginx, Caddy ou équivalent).
     \item Les notions de base de cryptographie appliquée (TLS, certificats, secrets).
 \end{itemize}
 
@@ -37,5 +37,14 @@ Le lecteur est supposé familier avec :
 
 \begin{keshnote}
 Ce manuel décrit Kesh version \keshVersion. Pour la dernière version, consultez \keshWebsite. Voir la section finale « \emph{À propos de cette version} » pour les modalités de mise à jour.
+\end{keshnote}
+
+\begin{keshnote}
+Ce manuel est réécrit chapitre par chapitre en langage clair. Déjà réécrits~:
+\begin{itemize}
+    \item \emph{Prérequis système} (\S\ref{sec:prerequis-systeme})~;
+    \item \emph{Installation} (\S\ref{sec:installation}).
+\end{itemize}
+Les autres chapitres gardent leur rédaction ancienne.
 \end{keshnote}
 

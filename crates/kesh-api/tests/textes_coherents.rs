@@ -2862,7 +2862,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 13] = [
+const G25_EXCEPTIONS: [ExceptionG25; 10] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -2872,24 +2872,10 @@ const G25_EXCEPTIONS: [ExceptionG25; 13] = [
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "le projet dans Container Manager",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "projet Docker Compose du Synology (:602)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "onglet \\textbf{Projet}",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "onglet de Container Manager (:608)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "nom du projet",
-        lignes: 2,
+        lignes: 1,
         ligne_entiere: false,
-        motif: "champ de Container Manager (:612), préfixe Compose (:1535)",
+        motif: "préfixe Compose (sauvegarde)",
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
@@ -2897,13 +2883,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 13] = [
         lignes: 3,
         ligne_entiere: false,
         motif: "nom de projet Compose (:1676, :1766, :1975)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "Démarrer le projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "bouton de Container Manager (:617)",
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
