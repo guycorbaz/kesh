@@ -43,9 +43,9 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **59 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **60 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
-/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la 89-1), un par couple
+/// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la 89-1, 59 avant la 96-6), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -96,6 +96,8 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("PUT", "/api/v1/companies/current/currency-settings"),
     // Story v0190-nom-societe (#1097) : le nom de la société.
     ("PUT", "/api/v1/companies/current/name"),
+    // Story 96-6 (#1959) : le numéro IDE de la société.
+    ("PUT", "/api/v1/companies/current/ide"),
     ("POST", "/api/v1/fiscal-years/1/reopen"),
     // Story 24-4c (#380) : DÉVERROUILLER une période. Admin-only, comme la
     // réouverture d'exercice ci-dessus et pour la même raison — la POSE, elle,
@@ -808,7 +810,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 59 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 60 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
