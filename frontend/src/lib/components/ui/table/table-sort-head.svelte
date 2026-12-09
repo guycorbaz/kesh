@@ -40,7 +40,7 @@ chiffres. Les attributs (`data-testid`…) vont au bouton. Aucune classe reçue 
 	<button
 		type="button"
 		class={[
-			'inline-flex cursor-pointer items-center gap-1 rounded-sm underline-offset-2 hover:underline',
+			'inline-flex cursor-pointer items-center gap-1 rounded-sm align-middle underline-offset-2 hover:underline',
 			align === 'right' && 'flex-row-reverse',
 		]}
 		data-testid={testid}

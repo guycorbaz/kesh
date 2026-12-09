@@ -208,7 +208,7 @@ test.describe('Factures fournisseurs', () => {
 		const name = uniq('Sans numéro');
 		const supplierId = await createSupplierViaApi(page, name);
 		const id = await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false, null);
-		const liste = `/supplier-invoices?search=${encodeURIComponent(name)}`;
+		const liste = `/supplier-invoices?q=${encodeURIComponent(name)}`;
 		const fiche = new RegExp(`/supplier-invoices/${id}$`);
 
 		await page.goto(liste);
@@ -227,7 +227,7 @@ test.describe('Factures fournisseurs', () => {
 		await lien.click({ modifiers: ['ControlOrMeta'] });
 		const neuf = await onglet;
 		await expect(neuf).toHaveURL(fiche);
-		await expect(page).toHaveURL(/\/supplier-invoices\?search=/);
+		await expect(page).toHaveURL(/\/supplier-invoices\?q=/);
 		await expect(lien).toBeVisible();
 		await neuf.close();
 

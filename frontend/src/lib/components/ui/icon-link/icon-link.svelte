@@ -48,5 +48,5 @@ ligne qui s'ouvre au clic, le gestionnaire de la ligne doit ignorer les clics ve
 			</Button>
 		{/snippet}
 	</Tooltip.Trigger>
-	<Tooltip.Content>{label}</Tooltip.Content>
+	<Tooltip.Content collisionPadding={8}>{label}</Tooltip.Content>
 </Tooltip.Root>
