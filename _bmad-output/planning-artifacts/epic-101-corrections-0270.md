@@ -127,3 +127,11 @@ Méthode : `git diff --name-only origin/main...origin/epic/<N>` pour les Epics 7
 ## Change Log
 
 - 2026-12-09 — Kickoff rédigé (Sonnet 5.5) ; sprint-status : bloc `epic-101`, reprises des 96-2, 96-3 et 94-3b déplacées dans le bloc, 94-2 annotée vers l'Epic 92, 94-9 et 96-5 `retired`.
+
+## Décisions du Project Lead (2026-12-10)
+
+- **Q1 (#1843, identifiant de la banque du payeur)** : en discussion — l'orchestrateur a recommandé de corriger #1843 par le numéro de clearing lu dans l'IBAN suisse, et de proposer un BIC facultatif dans une story à part (migration additive). Réponse attendue.
+- **Q2 (#431)** : **pas de scission** — « fais tout d'un coup ». La 101-6 garde tous les sites, ceux des Epics 81 à 88 compris une fois la PR #1997 dans `main`. La fiche portera une section « Dérogation règle de splitting » qui cite cette décision.
+- **Q3 (#1830)** : non retenue dans la 101-1 ; reste en réserve.
+- **Q4 (#1964)** : se corrige dans le code — une entrée du journal d'audit strictement identique n'est pas réinsérée à la restauration.
+- **Profils d'import CSV nommant une banque à l'écran** : aucune issue (recommandation acceptée).
