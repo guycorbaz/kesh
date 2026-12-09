@@ -1486,7 +1486,9 @@ const ATTENDU = {
 	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4292 + 2 = **4294**.
 	// Intégration de la release du 2026-12-11, Epic 96 : les deux côtés gardés ; 4290 + 15 = **4305**.
 	// Reprise de main (v0.25.1) dans l'Epic 94 (2026-12-07) : les deux côtés gardés ; 4279 + 9 = **4288**, confirmé par la garde.
-	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4317**.
+	// Intégration de la release du 2026-12-11, Epic 94 : les deux côtés gardés ; 4305 + 9 = **4314**.
+	// Story 98-4 (#1974, #1976) : **4314 → 4317**, relevé par la garde — `supplier-invoices-col-actions`,
+	// `supplier-invoices-view-aria`, et `invoice-delete-button` sur chaque ligne de la liste des factures.
 	sitesTotal: 4317,
 	sitesNonResolus: 31,
 	relais: 6,

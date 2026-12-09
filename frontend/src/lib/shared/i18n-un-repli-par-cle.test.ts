@@ -317,7 +317,9 @@ const PREFIXES = [
  * `payment-batches-invoice-in-batch`.
  * Story 96-10 (#1880) : **528 → 530**, relevé par la garde (`expected 530 to be 528`) —
  * `supplier-invoices-pay-in-batch`, `supplier-invoices-pay-in-batch-link`.
- * Branche commune de l'Epic 96 : les deux côtés gardés ; 529 + 2 = **533**.
+ * Branche commune de l'Epic 96 : les deux côtés gardés ; 529 + 2 = **531**.
+ * Story 98-4 (#1976) : **531 → 533**, relevé par la garde (`expected 533 to be 531`) —
+ * `supplier-invoices-col-actions`, `supplier-invoices-view-aria`.
  */
 const CLES_RELEVEES = 533;
 
