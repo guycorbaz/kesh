@@ -244,6 +244,7 @@
 		untrack(() => {
 			editSeq++;
 			editConflict = null;
+			formSubmitting = false;
 		});
 	});
 
@@ -646,10 +647,22 @@
 				notifySuccess(i18nMsg('contact-created-success', 'Contact créé'));
 			}
 
+			// Le formulaire d'où part cet envoi a été fermé (ou un autre ouvert) pendant l'attente :
+			// le contact est bien enregistré, la liste se relit, le formulaire ouvert n'est pas touché.
+			if (seq !== editSeq) {
+				await loadContacts();
+				return;
+			}
 			formOpen = false;
 			editing = null;
 			await loadContacts();
 		} catch (err) {
+			// Refus d'un envoi dont le formulaire n'est plus à l'écran : annoncé, jamais posé sur le
+			// formulaire ouvert depuis. Le conflit de version a sa propre garde (`resolveEditConflict`).
+			if (seq !== editSeq && !(isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT')) {
+				notifyError(isApiError(err) ? err.message : i18nMsg('error-unexpected', 'Erreur inattendue.'));
+				return;
+			}
 			if (isApiError(err)) {
 				// Le déclencheur est le CODE, jamais le statut : les autres 409 (IDE, numéro de client,
 				// contact archivé) gardent leur message, sans relecture.
@@ -682,7 +695,9 @@
 				notifyError(formError);
 			}
 		} finally {
-			formSubmitting = false;
+			// Un envoi périmé ne dégrise pas le bouton d'un formulaire ouvert depuis (l'effet de
+			// `formOpen` l'a déjà remis à zéro à la fermeture).
+			if (seq === editSeq) formSubmitting = false;
 		}
 	}
 

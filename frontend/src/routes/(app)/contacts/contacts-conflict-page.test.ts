@@ -703,6 +703,94 @@ describe('AC8 (suite) — le même contact rouvert : la réponse de l’ancien f
 	});
 });
 
+describe('AC8 (suite) — la version relue ne s’écrit jamais dans la ligne de la liste', () => {
+	it('relecture réussie, liste illisible : rouvrir la ligne repart à la version de la LISTE, jamais à une version relue sous des champs périmés (M10)', async () => {
+		mount();
+		await ouvrirEdition();
+		await saisir('form-phone', '021 999 99 99');
+		getContactMock.mockResolvedValue({ ...A, version: 4, email: 'nouveau@tilleuls.example' });
+		updateContactMock.mockRejectedValue(conflict409());
+		await enregistrer();
+		await waitFor(() => expect(tid('contact-conflict-merged-email')).not.toBeNull());
+		const avant = listCalls();
+		// La liste ne se relit plus (réseau) : la ligne garde ses valeurs et sa version d'origine.
+		listContactsMock.mockRejectedValue({ code: 'X', message: 'liste illisible', status: 500 });
+		getContactMock.mockResolvedValue({ ...A, version: 5 });
+		const annuler = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Annuler');
+		await fireEvent.click(annuler!);
+		await waitFor(() => expect(formOuvert()).toBe(false));
+		await ouvrirEdition();
+		expect(champ('form-email').value).toBe('contact@tilleuls.example');
+		await saisir('form-phone', '021 888 88 88');
+		await enregistrer();
+		await waitFor(() => expect(updateContactMock).toHaveBeenCalledTimes(2));
+		// Version de la ligne (3) : le serveur répond de nouveau par un conflit, aucun écrasement sans 409.
+		expect(updateContactMock.mock.calls[1][1]).toMatchObject({ version: 3 });
+		expect(listCalls()).toBeGreaterThanOrEqual(avant);
+	});
+});
+
+describe('Envoi périmé — le succès ou le refus d’un envoi du formulaire fermé ne touche pas le formulaire ouvert (L3)', () => {
+	async function fermerPuisOuvrirB() {
+		const annuler = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Annuler');
+		await fireEvent.click(annuler!);
+		await waitFor(() => expect(formOuvert()).toBe(false));
+		await ouvrirEdition(1);
+		await waitFor(() => expect(champ('form-name').value).toBe('Menuiserie Perrin'));
+		await saisir('form-phone', '079 000 00 00');
+	}
+
+	it('le succès de A arrive après l’ouverture de B : B reste ouvert, la liste est relue, A est annoncé modifié (M-L3a)', async () => {
+		liste(A, B);
+		mount();
+		await ouvrirEdition(0);
+		const envoi = differe<unknown>();
+		updateContactMock.mockReturnValueOnce(envoi.promesse);
+		await saisir('form-phone', '021 999 99 99');
+		await enregistrer();
+		await fermerPuisOuvrirB();
+		const avant = listCalls();
+
+		envoi.resoudre({});
+		await waitFor(() => expect(notifySuccessMock).toHaveBeenCalledWith('Contact modifié'));
+		await waitFor(() => expect(listCalls()).toBe(avant + 1));
+		expect(formOuvert()).toBe(true);
+		expect(champ('form-name').value).toBe('Menuiserie Perrin');
+		expect(champ('form-phone').value).toBe('079 000 00 00');
+		updateContactMock.mockResolvedValueOnce({});
+		await enregistrer();
+		await waitFor(() => expect(updateContactMock).toHaveBeenCalledTimes(2));
+		expect(updateContactMock.mock.calls[1][0]).toBe(2);
+	});
+
+	it('un refus de A (IDE) arrive après l’ouverture de B : B n’affiche pas ce refus (M-L3b)', async () => {
+		liste(A, B);
+		mount();
+		await ouvrirEdition(0);
+		const envoi = differe<unknown>();
+		updateContactMock.mockReturnValueOnce(envoi.promesse);
+		await saisir('form-phone', '021 999 99 99');
+		await enregistrer();
+		await fermerPuisOuvrirB();
+
+		envoi.rejeter({ code: 'IDE_ALREADY_EXISTS', message: 'x', status: 409 });
+		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalled());
+		expect(tid('contact-form-error')).toBeNull();
+		expect(formOuvert()).toBe(true);
+	});
+
+	it('B n’est pas grisé par l’envoi encore en vol de A (M-L3c)', async () => {
+		liste(A, B);
+		mount();
+		await ouvrirEdition(0);
+		updateContactMock.mockReturnValueOnce(differe<unknown>().promesse);
+		await saisir('form-phone', '021 999 99 99');
+		await enregistrer();
+		await fermerPuisOuvrirB();
+		expect(tid('contact-form-submit')!.hasAttribute('disabled')).toBe(false);
+	});
+});
+
 describe('AC13 — l’avis de bloc est une région vive présente dès l’ouverture', () => {
 	it('vide à l’ouverture, remplie au conflit', async () => {
 		mount();
