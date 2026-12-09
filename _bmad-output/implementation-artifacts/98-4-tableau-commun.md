@@ -104,7 +104,7 @@ Données, colonnes existantes et leur ordre, libellés existants, critères et s
 7. **AC7 — Clic sur la ligne.** Un clic sur une cellule ouvre la facture, une seule navigation. Un clic, ou un Ctrl+clic, sur le lien n'appelle pas le gestionnaire de la ligne : la page courante ne bouge pas quand un onglet s'ouvre.
 8. **AC8 — Actions des Factures.** *Voir* et *Modifier* sont des liens à icône (`/invoices/{id}`, `/invoices/{id}/edit`), avec une bulle d'aide au survol **et** au focus, dont le texte est leur nom. *Supprimer* est un bouton texte. Conditions d'affichage inchangées.
 9. **AC9 — Densité.** (Selon Q-A, recommandation retenue.) Une ligne dont le contenu tient sur une ligne mesure entre 48 et 50 px en mode Guidé, entre 36 et 38 px en mode Expert, dans les deux listes, mesuré dans le navigateur.
-10. **AC10 — Largeur.** À 1280 px, aucune des deux listes ne défile horizontalement avec des noms ordinaires, en français et en allemand ; un nom de 120 caractères avec espaces passe à la ligne et le montant reste visible. À 1024 px, si le tableau dépasse, c'est lui qui défile, non la page.
+10. **AC10 — Largeur.** À 1280 px, aucune des deux listes ne défile horizontalement avec des noms ordinaires, en français et en allemand ; un nom de 120 caractères avec espaces passe à la ligne et le montant reste visible. À 1024 px, la page défile sur les 1280 px du cadre de Kesh (`min-w-[1280px]`, largeur minimale du PRD), comme partout ; la liste ne l'élargit pas.
 11. **AC11 — Accessibilité mesurée.** axe ne rend aucune violation sur la liste peuplée des Factures (test existant) **ni sur la page entière** des Factures fournisseurs : `supplier-invoice-draft-cycle.spec.ts:575-588` se bornait aux pastilles en renvoyant le reste « aux Stories 98-2 à 98-4 ». La mesure des pastilles reste.
 12. **AC12 — Garde.** § *Garde*.
 13. **AC13 — Quatre langues.** `supplier-invoices-col-actions` et `supplier-invoices-view-aria` existent dans les quatre catalogues ; aucun autre libellé ajouté, changé ni retiré.
@@ -282,7 +282,7 @@ Développement : Opus 5.5, 2026-12-09, sur `494fdc12a` ; dernier commit de code 
 
 **Mutations** : 13 vues rouges puis restaurées (1, 2 en deux formes, 3, 4, 5 en deux formes, 6, 7, 8 en deux formes, 10 en deux formes), jouées à `50f1483a1`. Une quatorzième, rendre `type` à `IconLink`, est restée verte : `Button` écarte déjà `type` sur une ancre. La ligne était du code mort, retirée (`41ee44659`) ; le test reste. La mutation 9 attend Q-A.
 
-**Hauteur des lignes, mesurée avant et après** (px, 1440 de large, ligne la plus basse) : Factures 45 et 44,5 ; Factures fournisseurs 38 et 37,5 ; Utilisateurs et Exercices inchangés. Le demi-pixel est le filet que `ui/table` retire de la dernière ligne. Aucun défilement horizontal à 1440, 1280 ni 1024 px, en français ni en allemand.
+**Hauteur des lignes, mesurée avant et après** (px, 1440 de large, ligne la plus basse) : Factures 45 et 44,5 ; Factures fournisseurs 38 et 37,5 ; Utilisateurs et Exercices inchangés. Le demi-pixel est le filet que `ui/table` retire de la dernière ligne. Aucun défilement horizontal de la zone principale ni du tableau à 1440, 1280 et 1024 px, en français et en allemand. La page elle-même défile à 1024 px : le cadre de Kesh ne descend pas sous 1280 px.
 
 **Écarts à la fiche** :
 
@@ -299,8 +299,18 @@ Développement : Opus 5.5, 2026-12-09, sur `494fdc12a` ; dernier commit de code 
 
 **Captures** : `kesh-gate-logs/s98-4/avant-apres.html`, hors du dépôt.
 
+**Après la revue P1, à `0c25d7036`** : `check` (0 erreur), `lint-i18n-ownership`, `test:unit` complet (427 fichiers, 7479 tests) et `build` verts ; E2E **ciblé**, mêmes specs, 101 verts ; captures « après » toutes reprises. `cargo` et l'E2E complet restent au gate de la story. Les mutations n'ont pas été rejouées sur la remédiation ; ses deux E2E ont été vus rouges avant les correctifs.
+
 ## Change Log
 
 - 2026-12-09 — Fiche rédigée (Opus 5.5) d'après le code de `fdc505370`, `drafted`. Inventaire par `svelte/compiler` ; aucun test, aucun code lancé. N5 à N7 relevées comme tranchées (Q5, D1, D3), sauf le choix de la densité (Q-A).
 - 2026-12-09 — **Validation P1** (Sonnet, passe complète, tête `99d78df74`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW ; validation terminée. Les huit LOW corrigés en un lot de texte : dépendances de Q-A complétées ; Q5 ouvre les issues sans en trancher le contenu, porté par D1 et D3 (aucune question nouvelle) ; perte du focus « sans issue » ; `total` diminué avec la ligne supprimée ; `type` retiré aussi par `IconLink` ; test des quatre catalogues pour *Supprimer* ; `<svelte:element>` aux angles morts ; couleur des en-têtes des Factures fournisseurs dite, classe de survol nommée. Coupe : la 98-4a n'exige que les Factures dans la garde (c). Statut `ready-for-dev`, puis `in-progress` : développement sans la hauteur des lignes, qui attend Q-A.
 - 2026-12-09 — **Développement** (Opus 5.5), sauf ce qui dépend de Q-A. Statut `review` : la revue porte sur ce qui est livré ; la hauteur des lignes viendra en un commit à part, relu à son tour. C-5 demandait de retirer `type` dans `IconLink` : `Button` le fait déjà (Dev Agent Record).
+- 2026-12-09 — **Revue de code P1** (tête `072ece04f`, passe complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW. **Jouée par Opus, comme le développement, par erreur d'attribution de l'orchestrateur** : la règle du modèle différent n'a pas été tenue. La P2 est donc complète, par Sonnet (`98-4-review-prompt-p2.md`). Remédiation en un lot, chaque prémisse vérifiée :
+  - **M1, confirmé au navigateur** : la bulle d'une ligne prenait le clic de l'œil du dessus (E2E rouge). `delayDuration={500}` et `disableHoverableContent` règlent le cas de la souris, non celui d'une bulle ouverte au clavier : l'enveloppe de `bits-ui` porte `pointer-events: auto` en style direct. Une règle `!important`, bornée à cette bulle, l'écarte. Contrepartie, écrite au composant : la bulle ne se survole pas et son texte ne se sélectionne pas ; elle ne répète que le nom du lien.
+  - **L1** : toute la cellule d'un en-tête triable trie, comme avant la story, par la zone du bouton et sans `onclick` sur le `<th>` (E2E vu rouge ; la colonne voisine ne trie pas).
+  - **L2** : l'E2E de M1 vérifie la bulle au survol ; l'en-tête d'`icon-link.test.ts` dit ce qu'il prouve.
+  - **L3, prémisse fausse à 1024 px** : toute page de Kesh y défile, son cadre a une largeur minimale de 1280 px. AC10 corrigé. Assertions posées : à 1280 px, ni la page, ni la zone principale, ni le tableau ne défilent ; à 1024 px, la liste n'élargit pas le cadre (`tests/e2e/helpers/largeur.ts`, deux specs).
+  - **L4** : la garde relève tout geste de souris sur tout élément de tableau, et exige `import * as Table` ; les angles morts restants sont écrits en tête.
+  - **L5** : sens de départ de chaque colonne (lu dans `toggleSort`), et retour à la première page aux Factures fournisseurs (lu dans `toggleNumberSort`).
+  - Symptômes cherchés sur le dépôt : « second clic » (aucun autre site sur le tri) ; `ui/tooltip` (quatre autres emplois : fiche d'une facture, essai de courriel, `AccountingTooltip`, page de référence ; aucun n'est l'action d'une ligne de tableau, laissés tels quels).
