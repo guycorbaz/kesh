@@ -32,6 +32,7 @@
     \keshterme{Frais de rappel}{Frais qu'un rappel réclame en plus du reste dû. Kesh ne les comptabilise pas.}{frais de relance}
     \keshterme{Grand livre}{Ensemble des comptes individuels reprenant toutes les écritures qui les concernent.}{}
     \keshterme{IDE}{Identifiant Unique des Entreprises (Suisse), format CHE-XXX.XXX.XXX.}{}
+    \keshterme{Installation}{Un Kesh et sa base de données, qui portent une seule société.}{}
     \keshterme{Journal}{Enregistrement chronologique de toutes les écritures comptables.}{}
     \keshterme{Journal d'audit (angl. audit log)}{Registre des modifications comptables (qui, quand, quelle valeur), exigé par le CO Art. 957a. \keshAttention\ \emph{Il ne porte ni la connexion, ni la déconnexion, ni le renouvellement de session, par décision.} Il se consulte à l'écran, \emph{Administration} → \emph{Journal d'audit} (\S\ref{sec:tracabilite}). À ne pas confondre avec le \emph{journal} des écritures, ci-dessus. Aucun écran n'y modifie une entrée, ni n'en supprime une sur une installation en service.}{}
     \keshterme{Lettrage}{Marque posée sur des lignes d'un même compte d'actif ou de passif dont la
@@ -101,6 +102,7 @@ Le titre du PDF d'un rapport par compte analytique garde en entier le nom du rap
 
 \paragraph{Version 0.20.0.}
 Le journal d'audit affiche l'heure de Zurich (\S\ref{sec:tracabilite-consulter})~; avant, il affichait l'heure du poste.
+L'export des réglages de facturation écrit le plafond du règlement groupé à quatre décimales, tel que la base le garde.
 
 \paragraph{Version 0.19.1.}
 Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
@@ -110,11 +112,15 @@ Relisez donc vos articles et votre montant minimal. Relisez aussi les factures q
 Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
 L'assistant de démarrage contrôle le nom et l'adresse de la société comme la QR-facture. Avant cette version, un nom trop long ou un caractère refusé ne l'était qu'à la première QR-facture.
 
+\paragraph{Version 0.19.0.}
+Le plafond de l'écart admis pour un règlement de plusieurs factures se règle à la page \emph{Facturation} de l'administration.
+
 \paragraph{Version 0.18.0.}
 L'assistant de démarrage affiche «~Configuration en cours…~», puis la page «~Configuration terminée~». Avant cette version, la page restait blanche à la fin.
 La mise en place n'est plus refusée quand vous avez ouvert le journal, les comptes bancaires, une facture ou les réglages de facturation avant de la terminer.
 Elle ne désigne plus comme compte débiteurs ou créanciers un compte lié à un compte bancaire.
 Les dates du journal d'audit filtrent des jours de Zurich, à l'écran comme à l'export. Avant cette version, elles filtraient des jours UTC~: une opération faite entre minuit et une heure du matin (deux en été) paraissait à la veille.
+Un solde du reste en escompte ou en perte qui corrige de la TVA refuse un compte de TVA due qui n'est plus un passif.
 
 \paragraph{Version 0.17.8.}
 Quand une clé API annule un règlement ou un solde, le journal d'audit ajoute «~(clé API)~» au nom de l'auteur (\S\ref{sec:tracabilite-auteur}).
@@ -123,6 +129,8 @@ Cela vaut pour une facture client et pour le paiement d'une facture fournisseur.
 \paragraph{Version 0.17.7.}
 Le journal d'audit marque «~(clé API)~» le retour en brouillon d'une facture fournisseur fait par une clé.
 Il marque aussi les écritures qu'une clé saisit ou contre-passe, et celles d'un rapprochement bancaire qu'elle fait. Les entrées d'avant cette version ne portent pas cette marque.
+Un compte désigné dont le type a changé fait refuser la validation des factures qui l'emploient, avec un message qui nomme le compte.
+Après la mise à jour, ouvrez la page \emph{Facturation} de l'administration et enregistrez~: si un compte a le mauvais type, Kesh le nomme.
 
 
 \subsection{Raccourcis clavier}
