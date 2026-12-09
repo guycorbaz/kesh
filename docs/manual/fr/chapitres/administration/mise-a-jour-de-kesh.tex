@@ -11,7 +11,7 @@ Les versions de Kesh sont publiées sur GitHub avec un tag \texttt{vX.Y.Z} (vers
     \item Une nouvelle image Docker \texttt{gcorbaz/kesh:X.Y.Z} et \texttt{gcorbaz/kesh:latest} sont poussées sur Docker Hub.
     \item Une version candidate, au tag \texttt{vX.Y.Z-rcN}, ne pousse que \texttt{gcorbaz/kesh:X.Y.Z-rcN} : elle ne déplace pas \texttt{gcorbaz/kesh:latest}, et sa release GitHub est marquée pré-version. Elle sert aux essais ; ne l'installez pas pour tenir des livres.
     \item Un changelog (\keshpath{CHANGELOG.md}) liste les nouveautés, corrections de bugs et changements compatibilité.
-    \item Les manuels (admin, utilisateur, brochure marketing) sont régénérés en PDF et versionnés dans le dépôt, sous \keshpath{docs/manual/fr/}, au tag de la release.
+    \item Les manuels (administration et utilisateur), la brochure et la fiche technique sont régénérés en PDF et \textbf{joints à la release} sur GitHub, où ils se téléchargent~; leur nom porte le numéro de la version. Les manuels et la brochure en français sont aussi dans le dépôt, sous \keshpath{docs/manual/fr/}, au tag de la release.
     \item Les notes de breaking changes sont mises en évidence avec instructions de migration.
 \end{itemize}
 
@@ -73,6 +73,19 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 \end{itemize}
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
+
+\subsubsection{Passer à la 0.26.0}\label{sec:maj-0-26-0}
+\sloppy
+
+La 0.26.0 se pose sur la 0.25.1 (\S\ref{sec:maj-0-25-1})~: elle ne porte \textbf{aucune migration}, et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour})~; pour revenir à la 0.25.1, on remet l'image précédente, et ce qui a été saisi entre-temps reste. La sauvegarde reste recommandée. Le chiffre du milieu monte à cause d'un accès retiré aux intégrations, décrit ci-dessous. Depuis une version antérieure à la 0.25.0, appliquez d'abord la section de la 0.25.0 (\S\ref{sec:maj-0-25-0}), qui porte une migration et exige la sauvegarde complète.
+
+\paragraph{L'export global est réservé.} Seuls le \emph{Comptable} et l'\emph{Administrateur} téléchargent l'archive de l'\emph{Export global}, qui contient tout le journal d'audit (\#1982). Le rôle \emph{Consultation} n'a plus l'entrée de menu, et \textbf{toute clé d'API est refusée}, même en lecture et créée par un administrateur. \textbf{Si un script télécharge cette archive avec une clé, il échoue dès la mise à jour}~: téléchargez-la dans l'interface web. Pour une copie automatique et complète, recopiez les sauvegardes que Kesh écrit, par défaut, chaque jour (\S\ref{sec:sauvegarde-automatique}).
+
+\paragraph{Ce qu'il faut savoir.} Un \textbf{lot de paiement} refuse une facture fournisseur dont le total a plus de deux décimales, ce qui n'arrive qu'à une facture enregistrée avant la 0.17.0~: repassez-la en brouillon, corrigez-la au centime, puis revalidez-la (\#1844). Les lots déjà créés ne changent pas. Le \textbf{coût investi} du rendement par compte analytique ne compte plus que les charges et les immobilisations, c'est-à-dire les comptes d'actif dont le numéro commence par 14 à 18 (\#1981)~: le rendement affiché change, les écritures et les soldes non. Le \textbf{numéro IDE} de la société s'ajoute, se corrige ou s'efface dans \emph{Paramètres}, par un administrateur (\#1959). Le \textbf{modèle d'e-mail du rappel de niveau~3} change pour les sociétés qui n'ont pas enregistré le leur~: il ne parle plus de mise en demeure (\#1927).
+
+\paragraph{Pour les intégrations.} Sous \texttt{/api/v1}~: \textbf{(1)} \texttt{GET /exports/global.zip} rend \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} à toute clé, et \texttt{403 FORBIDDEN} au rôle \emph{Consultation}. C'est une rupture. \textbf{(2)} La création d'un lot place dans \texttt{failed[]} une facture au total sous le centime (\texttt{SUPPLIER\_INVOICE\_TOTAL\_NOT\_AT\_CENTIME}). \textbf{(3)} Un relevé saisi avec un seul de ses deux soldes reste refusé~; le motif devient \texttt{balances\_incomplete}. \textbf{(4)} Le champ \texttt{coutInvesti} garde son nom et son type, sa valeur change. Le détail est dans \texttt{docs/api-external.md}.
+
+\fussy
 
 \subsubsection{Passer à la 0.25.1}\label{sec:maj-0-25-1}
 \sloppy
@@ -467,7 +480,7 @@ La 0.17.0 ne demande ni nouveau compose ni nouvelle variable de \keshpath{.env} 
 \end{sloppypar}
 
 \begin{sloppypar}
-\textbf{Le refus \texttt{400 SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}.} \emph{Cause}~: le produit quantité × prix d'une ligne, une fois ses zéros finaux retirés, porte plus de deux décimales --- « 3 × 33.3333 » donne 99.9999 et est refusé, « 2 × 0.125 » donne 0.25 et est accepté. Une telle ligne écrivait au journal, puis au compte de la banque au règlement, un montant qu'aucun relevé ne porte. \emph{Réponse}~: \texttt{error.code} vaut \texttt{SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}, \texttt{error.message} dit la ligne et son montant dans la langue de l'installation («~La ligne 1 donne un montant de 99.9999, qui n'est pas au centime\ldots~»), \texttt{error.details} porte \texttt{line} (le rang de la ligne, à partir de 1) et \texttt{lineTotal} (le produit, sans zéros finaux). Rien n'est enregistré. \emph{Remède}~: saisir la ligne au montant facturé par le fournisseur, au centime --- une quantité de 1 et le montant de la ligne comme prix, par exemple ---, puis renvoyer la requête. Les factures enregistrées avant la 0.17.0 ne sont pas modifiées~: une facture au total sous le centime reste lisible, payable et annulable, et se corrige en la repassant en brouillon (manuel utilisateur, \emph{Une facture fournisseur au total sous le centime}).
+\textbf{Le refus \texttt{400 SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}.} \emph{Cause}~: le produit quantité × prix d'une ligne, une fois ses zéros finaux retirés, porte plus de deux décimales --- « 3 × 33.3333 » donne 99.9999 et est refusé, « 2 × 0.125 » donne 0.25 et est accepté. Une telle ligne écrivait au journal, puis au compte de la banque au règlement, un montant qu'aucun relevé ne porte. \emph{Réponse}~: \texttt{error.code} vaut \texttt{SUPPLIER\_INVOICE\_LINE\_NOT\_IN\_CENTIMES}, \texttt{error.message} dit la ligne et son montant dans la langue de l'installation («~La ligne 1 donne un montant de 99.9999, qui n'est pas au centime\ldots~»), \texttt{error.details} porte \texttt{line} (le rang de la ligne, à partir de 1) et \texttt{lineTotal} (le produit, sans zéros finaux). Rien n'est enregistré. \emph{Remède}~: saisir la ligne au montant facturé par le fournisseur, au centime --- une quantité de 1 et le montant de la ligne comme prix, par exemple ---, puis renvoyer la requête. Les factures enregistrées avant la 0.17.0 ne sont pas modifiées~: une facture au total sous le centime reste lisible et annulable, payable hors lot pain.001 (un lot la refuse), et se corrige en la repassant en brouillon (manuel utilisateur, \emph{Une facture fournisseur au total sous le centime}).
 \end{sloppypar}
 
 \begin{sloppypar}

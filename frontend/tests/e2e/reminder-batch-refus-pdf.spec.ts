@@ -54,7 +54,7 @@ test('le rapport du lot nomme la localité refusée par la QR-facture', async ({
 	await page.goto('/invoices/reminders');
 	const groupe = page.locator('div.rounded', { hasText: nom });
 	await groupe.getByTestId('reminder-row').first().getByTestId('reminder-batch-checkbox').check();
-	await expect(page.getByTestId('reminder-selected-count')).toContainText('1');
+	await expect(page.getByTestId('reminder-selected-count')).toHaveText('1 sélectionnée(s)');
 	await page.getByTestId('reminder-batch-send').click();
 
 	const ligne = page.getByTestId('reminder-batch-failed-row');

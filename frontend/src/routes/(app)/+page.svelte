@@ -17,8 +17,11 @@
 	import OpenInvoicesCard from '$lib/features/homepage/OpenInvoicesCard.svelte';
 	import BankAccountsCard from '$lib/features/homepage/BankAccountsCard.svelte';
 	import HomepageCharts from '$lib/features/homepage/HomepageCharts.svelte';
+	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
+	import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 	import {
 		fetchHomepageSummary,
+		type HomepageSummaryParams,
 		type HomepageSummary,
 	} from '$lib/features/homepage/homepage-summary.api';
 
@@ -41,12 +44,45 @@
 	let chartsState = $state<LoadState>('loading');
 	let chartSummary = $state<HomepageSummary | null>(null);
 
-	async function loadCharts() {
+	// Story 95-5 (#1951) — l'exercice des graphiques. Le défaut (celui du jour, sinon le
+	// dernier terminé) est décidé par le serveur : un seul appel, `defaultFiscalYear`. La
+	// liste des exercices ne sert qu'à choisir ; son échec n'empêche pas les graphiques.
+	let fiscalYears = $state<FiscalYearResponse[] | null>(null);
+	let fiscalYearsState = $state<LoadState>('loading');
+	/** L'exercice affiché : celui de la dernière réponse, ou le choix tenté si elle échoue. */
+	let selectedId = $state<number | null>(null);
+	/**
+	 * Compteur de séquence : `api-client` n'annule pas une requête, une réponse tardive
+	 * est donc écartée par son numéro (précédent : `OpenItemsScreen`, `listSeq`).
+	 */
+	let chartSeq = 0;
+
+	async function loadCharts(params: HomepageSummaryParams) {
+		const seq = ++chartSeq;
+		chartsState = 'loading';
 		try {
-			chartSummary = await fetchHomepageSummary();
+			const response = await fetchHomepageSummary(params);
+			if (seq !== chartSeq) return;
+			chartSummary = response;
+			selectedId = response.fiscalYear?.id ?? null;
 			chartsState = 'ready';
 		} catch {
+			if (seq !== chartSeq) return;
 			chartsState = 'error';
+		}
+	}
+
+	function selectFiscalYear(id: number) {
+		selectedId = id;
+		void loadCharts({ fiscalYearId: id });
+	}
+
+	async function loadFiscalYears() {
+		try {
+			fiscalYears = await listFiscalYears();
+			fiscalYearsState = 'ready';
+		} catch {
+			fiscalYearsState = 'error';
 		}
 	}
 
@@ -94,7 +130,8 @@
 		void loadInvoices();
 		void loadBankAccounts();
 		void loadReminders();
-		void loadCharts();
+		void loadCharts({ defaultFiscalYear: true });
+		void loadFiscalYears();
 	});
 </script>
 
@@ -106,7 +143,18 @@
 	{i18nMsg('homepage-title', 'Tableau de bord')}
 </h1>
 
-<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+<!-- Story 95-5 (#1950) — les graphiques d'abord, puis les trois tuiles : l'ordre du DOM
+     fait l'ordre de lecture et de tabulation, à toute largeur. -->
+<HomepageCharts
+	state={chartsState}
+	summary={chartSummary}
+	{fiscalYears}
+	{fiscalYearsState}
+	{selectedId}
+	onSelect={selectFiscalYear}
+/>
+
+<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
 	<RecentEntriesCard state={entriesState} {entries} {canManage} {isGuided} />
 	<OpenInvoicesCard state={invoicesState} {summary} {canManage} {isGuided} {reminderCount} />
 	<!-- Story v014-1 (AC#29) — tuile retirée s'il n'y a aucun compte bancaire ;
@@ -117,5 +165,3 @@
 		<BankAccountsCard accounts={bankAccounts} />
 	{/if}
 </div>
-
-<HomepageCharts state={chartsState} summary={chartSummary} />

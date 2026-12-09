@@ -6,10 +6,9 @@
  * ⚠️ **Les clés sont écrites en toutes lettres** (jamais construites par
  * gabarit) : `i18n-keys.test.ts` les voit dès qu'elles manquent d'un catalogue.
  *
- * Les refus de l'acceptation propres au rapprochement des prestataires ont des
- * clés `paypal-failed-*` ; les autres sont **délégués** à
- * `failedProposalLabel` (rapprochement générique), qui n'est pas étendu (son
- * test compare ses codes aux littéraux de `reconciliation.rs`).
+ * Les refus de l'acceptation (`POST /paypal/accept`) sont **tous délégués** à
+ * `providerFailedLabel` (`lib/features/provider/provider-labels`), commun à tous
+ * les prestataires : PayPal n'a plus de clé de refus en propre.
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError } from '$lib/shared/utils/api-error';

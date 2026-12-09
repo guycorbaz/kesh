@@ -56,7 +56,7 @@ export function checkHelp(code: ClosingCheckCode): string {
 		case 'BANK_STATEMENT_AT_YEAR_END':
 			return i18nMsg(
 				'fiscal-years-checks-k3-help',
-				'Pour chaque compte bancaire actif dans l’exercice, le relevé arrêté au dernier jour de l’exercice, comparé aux livres.'
+				'Pour chaque compte bancaire actif dans l’exercice, le relevé avec solde arrêté au dernier jour de l’exercice, comparé aux livres.'
 			);
 		case 'DRAFT_INVOICES':
 			return i18nMsg(
@@ -135,7 +135,7 @@ export function notCheckableText(reason: NotCheckableReason, name: string): stri
 		case 'NO_BALANCE_STATEMENT':
 			return i18nMsg(
 				'fiscal-years-checks-k3-no-balance-statement',
-				'{ $name } : non vérifiable — aucun relevé importé ne porte de solde (import CSV seulement).',
+				'{ $name } : non vérifiable — aucun relevé ne porte de solde (import CSV, ou relevé saisi sans soldes).',
 				{ name }
 			);
 	}

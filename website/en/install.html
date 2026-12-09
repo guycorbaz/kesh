@@ -52,7 +52,7 @@
 					<li>Docker, with the Docker Compose plugin (the <code>docker compose</code> command).</li>
 				</ul>
 
-				<p><strong>Do not expose Kesh to the Internet before you have followed the administration manual (French) (a machine with a public address, such as a rented server, is exposed from the moment it starts), chapters <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">“Installation”</a>, <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">“Premier démarrage” (first start)</a> and <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">“Sécurité” (security)</a>.</strong></p>
+				<p><strong>Do not expose Kesh to the Internet before you have followed the administration manual (French) (a machine with a public address, such as a rented server, is exposed from the moment it starts), chapters <a href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-manuel-administrateur-0.26.0.pdf" target="_blank" rel="noopener">“Installation”</a>, <a href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-manuel-administrateur-0.26.0.pdf" target="_blank" rel="noopener">“Premier démarrage” (first start)</a> and <a href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-manuel-administrateur-0.26.0.pdf" target="_blank" rel="noopener">“Sécurité” (security)</a>.</strong></p>
 
 				<h2>The five steps, on a machine of your local network</h2>
 				<ol class="steps">
@@ -60,8 +60,8 @@
 						<h3>Download two files</h3>
 						<p>The <code>docker-compose.yml</code> file and the <code>.env.example</code> template, at the tag of the latest release:</p>
 <pre><code>mkdir kesh &amp;&amp; cd kesh
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/docker-compose.yml -o docker-compose.yml
-curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example -o .env</code></pre>
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.0/docker-compose.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.26.0/.env.example -o .env</code></pre>
 					</li>
 					<li>
 						<h3>Generate the secrets</h3>
@@ -74,7 +74,7 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example
 					</li>
 					<li>
 						<h3>Choose the version</h3>
-						<p>In <code>docker-compose.yml</code>, replace <code>latest</code> with the release number, without the <code>v</code> of the tag: <code>gcorbaz/kesh:0.25.1</code>. This way you choose when to update, and you take your backup first.</p>
+						<p>In <code>docker-compose.yml</code>, replace <code>latest</code> with the release number, without the <code>v</code> of the tag: <code>gcorbaz/kesh:0.26.0</code>. This way you choose when to update, and you take your backup first.</p>
 					</li>
 					<li>
 						<h3>Start Kesh</h3>
@@ -102,13 +102,13 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example
 				<p>The port published by <code>docker-compose.yml</code> is open on every interface, and Docker bypasses the machine's firewall: behind a reverse proxy, bind it to the machine: replace the <code>"80:80"</code> line under <code>ports:</code> with <code>"127.0.0.1:8080:80"</code>, and point the reverse proxy at <code>http://127.0.0.1:8080</code> (a reverse proxy on the same machine listens on port 80 itself).</p>
 
 				<h2>On a Synology NAS</h2>
-				<p>The five steps are not enough: port 80 is already taken by DSM, and the installation uses the production compose file, <code>docker-compose.prod.yml</code>, and the DSM reverse proxy. Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">administration manual</a> (French), section on installing on a Synology NAS.</p>
+				<p>The five steps are not enough: port 80 is already taken by DSM, and the installation uses the production compose file, <code>docker-compose.prod.yml</code>, and the DSM reverse proxy. Follow the “Installation” chapter of the <a href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-manuel-administrateur-0.26.0.pdf" target="_blank" rel="noopener">administration manual</a> (French), section on installing on a Synology NAS.</p>
 
 				<h2>Going further</h2>
 				<p>The manuals are written in French.</p>
 				<div class="links-list">
-					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener"><div><strong>Administration manual (PDF, French)</strong><span>Installation, HTTPS behind a reverse proxy, NAS, backups, updates.</span></div><span class="arrow">→</span></a>
-					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-utilisateur-0.25.1.pdf" target="_blank" rel="noopener"><div><strong>User manual (PDF, French)</strong><span>Everyday use, screen by screen.</span></div><span class="arrow">→</span></a>
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-manuel-administrateur-0.26.0.pdf" target="_blank" rel="noopener"><div><strong>Administration manual (PDF, French)</strong><span>Installation, HTTPS behind a reverse proxy, NAS, backups, updates.</span></div><span class="arrow">→</span></a>
+					<a class="link-card" href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-manuel-utilisateur-0.26.0.pdf" target="_blank" rel="noopener"><div><strong>User manual (PDF, French)</strong><span>Everyday use, screen by screen.</span></div><span class="arrow">→</span></a>
 				</div>
 
 				<h2>Once installed</h2>
@@ -134,15 +134,15 @@ curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.25.1/.env.example
 				<ul>
 					<li><a href="index.html#features">Features</a></li>
 					<li><a href="install.html">Install Kesh</a></li>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-brochure-en-0.25.1.pdf" target="_blank" rel="noopener">Brochure</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-brochure-en-0.26.0.pdf" target="_blank" rel="noopener">Brochure</a></li>
 					<li><a href="roadmap.html">Roadmap</a></li>
 				</ul>
 			</div>
 			<div>
 				<h3>Help</h3>
 				<ul>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-utilisateur-0.25.1.pdf" target="_blank" rel="noopener">User manual (PDF, French)</a></li>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.25.1/kesh-manuel-administrateur-0.25.1.pdf" target="_blank" rel="noopener">Administration manual (PDF, French)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-manuel-utilisateur-0.26.0.pdf" target="_blank" rel="noopener">User manual (PDF, French)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.26.0/kesh-manuel-administrateur-0.26.0.pdf" target="_blank" rel="noopener">Administration manual (PDF, French)</a></li>
 					<li><a href="issues.html">Report a problem</a></li>
 					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Ask a question</a></li>
 				</ul>

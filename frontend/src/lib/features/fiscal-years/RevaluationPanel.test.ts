@@ -112,6 +112,21 @@ describe('RevaluationPanel — écran complet', () => {
 		expect(previewMock).toHaveBeenCalledWith(1, {});
 	});
 
+	// Story 94-10 (#1953, AC-4) — les colonnes CHF (`chf`) au-dessus de mille : apostrophe, jamais l'espace fine.
+	it('les montants CHF de plus de mille s’écrivent avec l’apostrophe des milliers', async () => {
+		previewMock.mockResolvedValue(
+			preview({
+				lines: [line({ delta: '1031.93', revaluationTotalAfter: '12031.93', previousRevaluationTotal: '11000.00' })]
+			})
+		);
+		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });
+		const delta = (await screen.findByTestId('revaluation-delta-10')).textContent ?? '';
+		const apres = screen.getByTestId('revaluation-after-10').textContent ?? '';
+		expect(delta).toContain('1\u2019031.93\u00a0CHF');
+		expect(apres).toContain('12\u2019031.93\u00a0CHF');
+		expect(delta + apres).not.toContain(String.fromCharCode(0x202f));
+	});
+
 	it('décocher relit avec la sélection, sans perdre les cours modifiés ; la dernière case ne relit pas', async () => {
 		previewMock.mockResolvedValueOnce(deux());
 		render(RevaluationPanel, { fiscalYearId: 1, mode: 'full', today: '2025-01-15' });

@@ -242,7 +242,7 @@
 			role="group"
 			aria-label={msg('email-templates-type-label', 'Type')}
 		>
-			<span class="text-sm font-medium">{msg('email-templates-type-label', 'Type')} :</span>
+			<span class="text-sm font-medium">{msg('email-templates-type-label-colon', 'Type :')}</span>
 			{#each TEMPLATE_TYPES as type (type)}
 				<button
 					type="button"
@@ -266,7 +266,7 @@
 				role="group"
 				aria-label={msg('email-templates-level-label', 'Niveau')}
 			>
-				<span class="text-sm font-medium">{msg('email-templates-level-label', 'Niveau')} :</span>
+				<span class="text-sm font-medium">{msg('email-templates-level-label-colon', 'Niveau :')}</span>
 				{#each reminderLevels as level (level)}
 					<button
 						type="button"

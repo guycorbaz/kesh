@@ -35,3 +35,9 @@ export async function createCreditNote(
 ): Promise<CreditNoteResponse> {
 	return apiClient.post('/api/v1/credit-notes', req);
 }
+
+/** Story 55-3b (AC-3) — le PDF d'un avoir, en `Blob` (`GET /credit-notes/{id}/pdf`). */
+export async function fetchCreditNotePdf(creditNoteId: number): Promise<Blob> {
+	const response = await apiClient.getBlob(`/api/v1/credit-notes/${creditNoteId}/pdf`);
+	return response.blob();
+}

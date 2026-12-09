@@ -47,18 +47,29 @@ afterEach(() => {
 });
 
 describe('page de modification d’une facture client (64-1)', () => {
-	it.each(['validated', 'cancelled'])(
+	it.each([
+		['validated', /dévalidation/],
+		['cancelled', /ne se modifie plus/],
+	])(
 		'AC4 — facture %s : avis et lien vers la facture, jamais le formulaire (mutation : supprimer la garde de statut)',
-		async (status) => {
+		async (status, motif) => {
 			getMock.mockResolvedValue(invoice(status));
 			const r = render(Page);
 			const notice = await r.findByTestId('invoice-edit-not-draft');
-			expect(notice.textContent).toMatch(/ne se modifie plus/);
+			expect(notice.textContent).toMatch(motif);
 			expect(r.getByTestId('invoice-edit-back').getAttribute('href')).toBe('/invoices/7');
 			expect(getMock).toHaveBeenCalledWith(7);
 			expect(r.queryByTestId('invoice-form-stub')).toBeNull();
 		},
 	);
+
+	it('95-4 — facture validée : le refus ne dit plus « ne se modifie plus » (sonde : l’ancien texte y correspondait)', async () => {
+		getMock.mockResolvedValue(invoice('validated'));
+		const r = render(Page);
+		const notice = await r.findByTestId('invoice-edit-not-draft');
+		expect(notice.textContent).not.toMatch(/ne se modifie plus/);
+		expect('Cette facture est validée : elle ne se modifie plus.').toMatch(/ne se modifie plus/);
+	});
 
 	it.each(['Comptable', 'Admin'])(
 		'AC5 — brouillon en %s : le formulaire, pas d’avis (non-régression)',

@@ -31,6 +31,7 @@ import {
 	pieSlices,
 	postStyle,
 	tickLabel,
+	totalBars,
 } from './homepage-charts';
 import type { MonthSummary } from './homepage-summary.api';
 
@@ -638,5 +639,74 @@ describe('differentAmounts (34-10, AC-4, P7-F2)', () => {
 		expect(differentAmounts('30', '30.00')).toBe(false);
 		expect(differentAmounts('-50', '30')).toBe(true);
 		expect(differentAmounts('300.0000', '300')).toBe(false);
+	});
+});
+
+// Story 95-6 (#1273) — les deux colonnes du total de l'exercice, sur leur propre échelle.
+describe('totalBars (95-6, AC3 et AC6)', () => {
+	const box = { width: 224, height: 320, marginTop: 28, marginBottom: 28 };
+	const plotH = box.height - box.marginTop - box.marginBottom;
+
+	it('deux totaux positifs : la plus grande colonne à hauteur pleine, l’autre au prorata', () => {
+		const r = totalBars('1000', '250', box);
+		expect(r.revenue.bar!.height).toBeCloseTo(plotH, 6);
+		expect(r.expense.bar!.height).toBeCloseTo(plotH / 4, 6);
+		expect(r.zeroY).toBeCloseTo(box.height - box.marginBottom, 6);
+		expect(r.revenue.bar!.y + r.revenue.bar!.height).toBeCloseTo(r.zeroY, 6);
+		expect(r.revenue.below).toBe(false);
+		expect(r.isEmpty).toBe(false);
+	});
+
+	it('les dépenses plus grandes que les revenus : c’est elles qui ont la pleine hauteur', () => {
+		const r = totalBars('100', '400', box);
+		expect(r.expense.bar!.height).toBeCloseTo(plotH, 6);
+		expect(r.revenue.bar!.height).toBeCloseTo(plotH / 4, 6);
+	});
+
+	it('signes opposés : la ligne du zéro entre les deux, chaque hauteur au prorata de l’étendue', () => {
+		const r = totalBars('300', '-100', box);
+		expect(r.revenue.bar!.height).toBeCloseTo((plotH * 3) / 4, 6);
+		expect(r.expense.bar!.height).toBeCloseTo(plotH / 4, 6);
+		expect(r.zeroY).toBeCloseTo(box.marginTop + (plotH * 3) / 4, 6);
+		expect(r.expense.bar!.y).toBeCloseTo(r.zeroY, 6);
+		expect(r.expense.below, 'le montant d’une colonne négative s’écrit sous elle').toBe(true);
+		expect(r.revenue.bar!.y + r.revenue.bar!.height).toBeCloseTo(r.zeroY, 6);
+	});
+
+	it('deux totaux négatifs : le zéro en haut, les colonnes descendent', () => {
+		const r = totalBars('-50', '-200', box);
+		expect(r.zeroY).toBeCloseTo(box.marginTop, 6);
+		expect(r.expense.bar!.height).toBeCloseTo(plotH, 6);
+		expect(r.revenue.bar!.height).toBeCloseTo(plotH / 4, 6);
+		expect(r.revenue.below && r.expense.below).toBe(true);
+	});
+
+	it('tout à zéro : aucune colonne, aucun quotient par zéro, deux étiquettes au-dessus du zéro', () => {
+		const r = totalBars('0', '0.00', box);
+		expect(r.revenue.bar).toBeNull();
+		expect(r.expense.bar).toBeNull();
+		expect(r.isEmpty).toBe(true);
+		for (const v of [r.zeroY, r.revenue.labelY, r.expense.labelY]) expect(Number.isFinite(v)).toBe(true);
+		expect(r.revenue.labelY).toBeLessThan(r.zeroY);
+	});
+
+	it('un seul total nul : pas de colonne de ce côté, l’autre à pleine hauteur', () => {
+		const r = totalBars('0', '80', box);
+		expect(r.revenue.bar).toBeNull();
+		expect(r.expense.bar!.height).toBeCloseTo(plotH, 6);
+	});
+
+	it('une fraction de centime et un grand montant passent par big.js', () => {
+		const r = totalBars('0.0040', '99999999999999.9999', box);
+		expect(r.revenue.bar!.height).toBeGreaterThan(0);
+		expect(r.revenue.bar!.height).toBeLessThan(1e-9 * plotH + 1e-6);
+		expect(r.expense.bar!.height).toBeCloseTo(plotH, 6);
+	});
+
+	it('les deux colonnes tiennent côte à côte dans la largeur, revenus à gauche', () => {
+		const r = totalBars('10', '20', box);
+		expect(r.revenue.x + r.revenue.width).toBeLessThanOrEqual(r.expense.x + 1e-6);
+		expect(r.expense.x + r.expense.width).toBeLessThanOrEqual(box.width + 1e-6);
+		expect(r.revenue.x).toBeGreaterThanOrEqual(0);
 	});
 });

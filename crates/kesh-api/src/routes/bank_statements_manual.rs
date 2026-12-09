@@ -11,7 +11,11 @@
 //!
 //! Un relevé saisi hérite de tout le circuit d'un import : rapprochement,
 //! annulation, suppression (`DELETE /api/v1/bank-imports/{id}`, inchangée),
-//! tuile du tableau de bord et contrôle K3 (il porte un solde d'arrivée).
+//! tuile du tableau de bord et contrôle K3 **quand il porte ses soldes** : les
+//! deux soldes sont facultatifs, les deux ou aucun (95-1, #1875) ; sans soldes,
+//! le relevé s'enregistre avec deux `NULL`, sans contrôle d'équilibre, et la
+//! tuile, K3 et le « solde de départ attendu » l'ignorent (ils ne lisent que les
+//! relevés à solde).
 //! Ce module n'écrit **aucune** requête SQL : il compose les aides de
 //! `routes/bank_imports.rs` et les lectures de `kesh_db::repositories`.
 //!
@@ -58,8 +62,8 @@ use crate::routes::bank_imports::{
 impl_validation_extractor!(
     ManualStatementBodyExtractor,
     ManualStatementRaw,
-    "`bankAccountId` i64, `periodFrom`, `periodTo`, `statementNumber?`, `openingBalance`, \
-     `closingBalance` str, `lines` tableau de { `bookingDate`, `valueDate?`, `details`, \
+    "`bankAccountId` i64, `periodFrom`, `periodTo`, `statementNumber?`, `openingBalance?`, \
+     `closingBalance?` str, `lines` tableau de { `bookingDate`, `valueDate?`, `details`, \
      `counterpartyName?`, `reference?`, `amount`, `direction` } str, `confirm*?` bool"
 );
 
@@ -74,7 +78,8 @@ impl_validation_extractor!(
 pub struct ManualStatementPreviewResponse {
     pub total_credits: String,
     pub total_debits: String,
-    pub computed_closing_balance: String,
+    /// `null` sans solde de départ (95-1) ; la clé reste présente.
+    pub computed_closing_balance: Option<String>,
     pub transaction_count: usize,
     pub warnings: ManualStatementWarnings,
 }
@@ -184,7 +189,7 @@ pub async fn preview(
     Ok(Json(ManualStatementPreviewResponse {
         total_credits: amount_string(checked.sums.total_credits),
         total_debits: amount_string(checked.sums.total_debits),
-        computed_closing_balance: amount_string(checked.sums.computed_closing_balance),
+        computed_closing_balance: checked.sums.computed_closing_balance.map(amount_string),
         transaction_count: checked.sums.transaction_count,
         warnings: ManualStatementWarnings {
             duplicate_file,
@@ -349,13 +354,14 @@ async fn create_under_lock(
         "period_to".into(),
         serde_json::json!(input.period_to.format("%Y-%m-%d").to_string()),
     );
+    // Sans soldes (95-1), les clés valent `null` : aucun solde n'est inventé.
     details_extra.insert(
         "opening_balance".into(),
-        serde_json::json!(amount_string(input.opening_balance)),
+        serde_json::json!(input.opening_balance.map(amount_string)),
     );
     details_extra.insert(
         "closing_balance".into(),
-        serde_json::json!(amount_string(input.closing_balance)),
+        serde_json::json!(input.closing_balance.map(amount_string)),
     );
     details_extra.insert(
         "statement_id".into(),
@@ -518,7 +524,8 @@ fn line_drafts(
     .1
 }
 
-/// Écart de solde de départ, s'il existe un relevé précédent à solde.
+/// Écart de solde de départ, s'il existe un relevé précédent à solde **et** un
+/// solde de départ saisi (95-1 : sans solde de départ, aucun écart à demander).
 struct Gap {
     expected: Decimal,
     entered: Decimal,
@@ -535,6 +542,9 @@ async fn opening_gap<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
+    let Some(entered) = input.opening_balance else {
+        return Ok(None);
+    };
     let previous = bank_imports::previous_statement_closing(
         executor,
         company_id,
@@ -543,9 +553,9 @@ where
     )
     .await?;
     Ok(previous.and_then(|(id, period_to, closing)| {
-        (closing != input.opening_balance).then_some(Gap {
+        (closing != entered).then_some(Gap {
             expected: closing,
-            entered: input.opening_balance,
+            entered,
             previous_import_id: id,
             previous_period_to: period_to,
         })
@@ -599,11 +609,12 @@ mod tests_arrondi_48_11 {
             ..Default::default()
         };
         let p = parse_manual_statement(&raw).unwrap();
+        let (o, c) = (p.opening_balance.unwrap(), p.closing_balance.unwrap());
         assert!(
-            p.opening_balance.is_sign_negative() && p.closing_balance.is_sign_negative(),
+            o.is_sign_negative() && c.is_sign_negative(),
             "prémisse : le parseur rend un vrai zéro négatif"
         );
-        assert_eq!(amount_string(p.opening_balance), "0.00");
-        assert_eq!(amount_string(p.closing_balance), "0.00");
+        assert_eq!(amount_string(o), "0.00");
+        assert_eq!(amount_string(c), "0.00");
     }
 }

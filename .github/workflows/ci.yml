@@ -28,7 +28,7 @@ jobs:
   # Un `paths-ignore` au niveau du workflow laisserait les checks requis en attente.
   changes:
     name: Filtre des artefacts
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       code: ${{ steps.decision.outputs.code }}
@@ -54,7 +54,7 @@ jobs:
   # tomber sur un `Cargo.lock` inchangé. docs/ci.md § « Audit des dépendances ».
   audit:
     name: Audit des dépendances
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     env:
       CARGO_DENY_VERSION: 0.22.0
@@ -91,7 +91,7 @@ jobs:
     name: Backend (Rust)
     needs: changes
     if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Historique : la suite `cargo test --workspace -j1 --test-threads=1` a
     # dépassé 30 min à partir de l'Epic 21 (le job était annulé à ~30m17s), d'où
     # cette marge portée à 120 min.
@@ -171,6 +171,16 @@ jobs:
       # contrôle de santé que le service, que le test compare à ce fichier.
       - name: Tests du démarrage MariaDB de fork
         run: bash scripts/tests/ci-mariadb-fork.test.sh
+      - name: Test du filtre de normalisation du schéma de test
+        run: bash scripts/tests/normaliser-dump-schema.test.sh
+      # #1500 — shellcheck sur les scripts, au seuil `error` (celui que la CI de la PR #1957
+      # a vu tenir ; `warning` demande de corriger davantage de constats avant de le monter). La sonde SC2068 vérifie d'abord que la commande refuse un mauvais script.
+      - name: shellcheck (installation si absent)
+        run: command -v shellcheck >/dev/null || sudo apt-get install -y shellcheck
+      - name: shellcheck — sonde puis scripts
+        run: |
+          bash scripts/tests/shellcheck-sonde.test.sh
+          bash scripts/shellcheck-scripts.sh
       - name: Start MariaDB (PR de fork)
         if: env.EST_FORK == 'true'
         run: bash scripts/ci-mariadb-fork.sh
@@ -184,7 +194,7 @@ jobs:
       # `.cargo/config.toml` configure mold comme linker
       # (rustflags `-fuse-ld=mold`) pour tout le workspace. mold doit donc être
       # présent sur le runner, sinon `cargo build`/`clippy`/`test` échouent avec
-      # « cannot find mold ». gcc d'ubuntu-latest (≥ 13) supporte `-fuse-ld=mold`.
+      # « cannot find mold ». gcc du runner (≥ 13) supporte `-fuse-ld=mold`.
       - name: Install mold linker
         run: sudo apt-get update && sudo apt-get install -y mold
 
@@ -271,13 +281,13 @@ jobs:
       # indispensable : sans lui, le client prendrait le socket Unix local, alors
       # que MariaDB est un service conteneurisé.
       - name: Apply dev grants (kesh, same file as the dev container)
-        run: mariadb -h 127.0.0.1 -P 3306 -uroot -pkesh_root < scripts/mariadb-init/01-dev-grants.sql
+        run: mariadb --skip-ssl -h 127.0.0.1 -P 3306 -uroot -pkesh_root < scripts/mariadb-init/01-dev-grants.sql
 
       - name: Apply migrations to kesh DB
         run: |
           for migration in crates/kesh-db/migrations/*.sql; do
             echo ">>> Applying $(basename "$migration")"
-            mariadb -h 127.0.0.1 -u root -pkesh_root kesh < "$migration"
+            mariadb --skip-ssl -h 127.0.0.1 -u root -pkesh_root kesh < "$migration"
           done
 
       - name: Seed CI fixtures (company + admin + fiscal_year + accounts)
@@ -288,7 +298,7 @@ jobs:
         # *(Duplication relevée par deux lentilles en passe 1 de revue de code.)*
         #
         # Le fichier documente son propre contenu et les invariants qu'il tient.
-        run: mariadb -h 127.0.0.1 -u root -pkesh_root kesh < scripts/seed-dev-db.sql
+        run: mariadb --skip-ssl -h 127.0.0.1 -u root -pkesh_root kesh < scripts/seed-dev-db.sql
 
       - name: cargo test
         # --test-threads=1 : tests share global state (i18n, error locale) and
@@ -307,7 +317,7 @@ jobs:
     name: Frontend (Svelte)
     needs: changes
     if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     defaults:
       run:
@@ -317,7 +327,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.1
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -353,7 +363,7 @@ jobs:
     name: Docker build (sanity)
     needs: changes
     if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     # C-31-2-3 — `secrets` ne se lit pas dans un `if:` d'étape : le job en dérive un
     # booléen (« true »/« false »), sans exposer la valeur du secret aux étapes.
@@ -451,7 +461,7 @@ jobs:
   # celui du backend (`POST /api/v1/_test/seed`, par `seedTestState`).
   e2e-smoke:
     name: E2E smoke (Playwright)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [changes, docker-build]
     if: ${{ !cancelled() && !(needs.changes.result == 'success' && needs.changes.outputs.code == 'false') && needs.docker-build.result == 'success' }}
     timeout-minutes: 25
@@ -549,7 +559,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.22.1
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -557,13 +567,18 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # Playwright 1.59 ne prend pas en charge Ubuntu 26.04 : il tire les navigateurs de
+      # 24.04 (même réglage qu'à la station, docs/testing.md § Prérequis Playwright local).
       - name: Install Playwright (chromium)
         working-directory: frontend
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
         run: npx playwright install --with-deps chromium
 
       - name: Playwright smoke
         working-directory: frontend
         env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
           KESH_TEST_MODE: 'true'
           KESH_BACKEND_URL: http://127.0.0.1:3000
         run: npx playwright test tests/e2e/smoke.spec.ts

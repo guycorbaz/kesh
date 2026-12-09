@@ -18,7 +18,7 @@
 //! Toute autre occurrence fait rougir la garde, qui nomme le fichier et la ligne. Les
 //! espaces autour du `=` sont normalisés (`status='generated'` est vu). Sonde positive :
 //! chaque constante doit être trouvée (un comptage nul échoue). Mutation M20 : réécrire à
-//! un des sept sites le littéral au lieu de `OPEN_BATCH_LINE_SQL`.
+//! un des sites le littéral au lieu de `OPEN_BATCH_LINE_SQL`.
 
 use std::path::{Path, PathBuf};
 

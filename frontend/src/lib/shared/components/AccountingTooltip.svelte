@@ -4,7 +4,7 @@
 	 *
 	 * Affiche sur survol ou focus 2 lignes :
 	 * - Ligne 1 (strong) : langage naturel pour débutant
-	 * - Ligne 2 (muted) : terminologie comptable classique
+	 * - Ligne 2 (atténuée, sur le fond foncé) : terminologie comptable classique
 	 *
 	 * Les clés i18n suivent le pattern `tooltip-{term}-natural` et
 	 * `tooltip-{term}-technical`. Le composant est volontairement placé
@@ -45,9 +45,9 @@
 	<Tooltip.Trigger>
 		{@render children()}
 	</Tooltip.Trigger>
-	<Tooltip.Content class="max-w-xs">
+	<Tooltip.Content class="flex-col max-w-xs">
 		<p class="font-semibold">{i18nMsg(naturalKey, term)}</p>
-		<p class="text-xs text-muted-foreground mt-1">
+		<p class="text-xs text-background/80 mt-1">
 			{i18nMsg(technicalKey, term)}
 		</p>
 	</Tooltip.Content>

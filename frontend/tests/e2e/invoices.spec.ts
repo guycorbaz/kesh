@@ -5,6 +5,7 @@ import {
 	createContactWithAddressViaApi,
 	ensurePrimaryBankAccountViaApi,
 	createAndValidateInvoiceViaApi,
+	createInvoiceWithLinesViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
@@ -195,10 +196,27 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 	// une liste vide en croyant que le filtre est cassé.
 	test('changer le filtre remet la pagination à zéro', async ({ page }) => {
 		await login(page);
+		const contact = await createContactWithAddressViaApi(page, uniq('Pagination SA'));
+		await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		// Une liste de 45 factures, simulée : la page 2 existe, et la page ne se replie pas
+		// d'elle-même sur la première (une page au-delà du total le fait, Story 98-3).
+		await page.route(
+			(url) => url.pathname === '/api/v1/invoices',
+			async (route) => {
+				const url = new URL(route.request().url());
+				const offset = Number(url.searchParams.get('offset') ?? '0');
+				url.searchParams.set('offset', '0');
+				url.searchParams.delete('paused');
+				const res = await route.fetch({ url: url.toString() });
+				await route.fulfill({ response: res, json: { ...(await res.json()), offset, total: 45 } });
+			},
+		);
 		await page.goto('/invoices?offset=20');
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeEnabled();
 		await expect(page).toHaveURL(/offset=20/);
 		await page.getByTestId('invoice-paused-filter').selectOption('paused');
 		await expect(page).not.toHaveURL(/offset=/);
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeDisabled();
 	});
 
 	test('une valeur de filtre invalide dans l’URL retombe sur le défaut', async ({ page }) => {
@@ -211,24 +229,46 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 	// Étend le test axe historique de ce fichier, qui n'exerçait que l'empty
 	// state (son commentaire demandait explicitement d'aller jusqu'à l'état
 	// peuplé). Ce test a effectivement attrapé un défaut réel du badge 21-6a :
-	// le patron `PaymentStatusBadge` colore le texte avec la MÊME variable que
-	// la teinte de fond → 3.69:1, sous le minimum AA. Corrigé (11.4:1).
+	// il colorait le texte avec la MÊME variable que la teinte de fond → 3.69:1,
+	// sous le minimum AA. Corrigé (11.4:1).
 	//
 	// #256 CLOS : les boutons d'action des lignes (icône seule, `aria-hidden`)
 	// portent désormais un `aria-label` explicite, et le badge `.unpaid` adopte
 	// le patron AA-safe (texte primaire sur tint neutre). Le `disableRules
 	// (['button-name'])` historique est donc retiré — ce test enforce maintenant
 	// `button-name` ET `color-contrast` sur la liste peuplée (garde anti-régression).
-	test('axe-core sans violations sur la liste peuplée (badge suspendu)', async ({ page }) => {
+	//
+	// Story 98-1 (#1970) : un brouillon et une annulée s'y ajoutent, pour que le contraste
+	// des trois pastilles d'état de la liste soit mesuré sur le rendu réel. La liste se
+	// borne au contact du test : ses trois factures sont sur la première page.
+	test('axe-core sans violations sur la liste peuplée (pastilles d’état, badge suspendu)', async ({
+		page,
+	}) => {
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);
 		const name = uniq('A11y SA');
 		const contact = await createContactWithAddressViaApi(page, name);
 		const invoice = await createAndValidateInvoiceViaApi(page, contact);
 		await pauseInvoiceViaApi(page, invoice, 'contrôle a11y');
+		await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		const cancelled = await createAndValidateInvoiceViaApi(page, contact);
+		const ctx = await authedApiContext(page);
+		try {
+			const avoir = await ctx.post('/api/v1/credit-notes', {
+				data: { invoiceId: cancelled, date: todayInZurich() },
+			});
+			expect(avoir.ok(), `avoir : ${avoir.status()} ${await avoir.text()}`).toBeTruthy();
+		} finally {
+			await disposeContextSafe(ctx);
+		}
 
-		await page.goto('/invoices');
+		await page.goto(`/invoices?contactId=${contact}`);
 		await expect(page.getByTestId('invoice-paused-badge').first()).toBeVisible();
+		for (const status of ['draft', 'validated', 'cancelled']) {
+			await expect(
+				page.locator(`[data-testid="invoice-status-badge"][data-status="${status}"]`),
+			).toHaveCount(1);
+		}
 		await page.waitForLoadState('networkidle');
 		const results = await new AxeBuilder({ page }).analyze();
 		expect(results.violations).toEqual([]);

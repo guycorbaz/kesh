@@ -30,7 +30,7 @@ Kesh ne sait pas relire ce fichier comme le faisaient ses versions antérieures,
 
 Pour ce compte, saisissez le relevé à la main~: \emph{Quotidien} → \emph{Importer des relevés},
 puis \emph{Saisir un relevé à la main} (\S\ref{sec:releve-manuel}). Le relevé saisi se rapproche
-comme un relevé importé, et son solde de clôture se confronte aux livres. Si la banque propose
+comme un relevé importé, et son solde de clôture se confronte aux livres \emph{si vous en avez saisi les soldes} (facultatifs, les deux ou aucun)~; sans soldes, il n'est pas confronté. Si la banque propose
 un jour un fichier, lisez d'abord le paragraphe \emph{Si la banque passe un jour au CAMT} de
 cette section~: une ligne déjà saisie n'y est presque jamais reconnue.
 
@@ -62,7 +62,7 @@ La communication du QR-code («~Facture F-…~», «~Rechnung F-…~») suit ell
 
 \subsection{Comment exporter mes données pour migration ?}
 
-Utilisez l'\emph{Export ZIP de souveraineté} (cf. section dédiée), en tenant compte de ce qu'il ne contient pas encore. Le format CSV ouvert se relit dans un tableur et s'importe dans la plupart des logiciels comptables.
+Utilisez l'\emph{Export ZIP de souveraineté} (cf. section dédiée), en tenant compte de ce qu'il ne contient pas. Seuls le Comptable et l'Administrateur le téléchargent, jamais une clé API. Le format CSV ouvert se relit dans un tableur et s'importe dans la plupart des logiciels comptables.
 
 \subsection{Comment puis-je revenir en arrière sur une action ?}
 
@@ -94,7 +94,10 @@ Selon l'action :
           facture fournisseur dont le \textbf{lettrage} est figé par une période close ne
           s'annule pas tant qu'un administrateur n'a pas fait reculer le verrou et/ou rouvert
           les exercices clôturés (\S\ref{sec:verrou-periode}).
-    \item Facture validée : passage en avoir + génération d'une nouvelle facture.
+    \item Facture client validée~: dévalidez-la d'abord, corrigez-la, puis revalidez-la
+          (\S\ref{sec:suppression-facture}). Si quelque chose la retient, ou si votre client l'a déjà
+          reçue, émettez un avoir (\S\ref{sec:avoirs}), puis une nouvelle facture. Un règlement
+          s'annule d'abord dans les deux cas (\S\ref{sec:annuler-reglement}).
     \item Facture fournisseur~: un brouillon se corrige, ou se supprime (administrateur)~; une
           facture validée dont la saisie est fausse se repasse en brouillon, se corrige et se
           revalide (\S\ref{sec:repasser-brouillon})~; une facture annulée par erreur se repasse

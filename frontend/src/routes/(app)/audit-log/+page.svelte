@@ -18,7 +18,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
-	import { formatInstant } from '$lib/features/reports/reports.api';
+	import { formatInstant } from '$lib/shared/utils/swiss-date';
 	import { saisieDeFiltre, sortieDeFiltre } from '$lib/shared/utils/date-filtre';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import {

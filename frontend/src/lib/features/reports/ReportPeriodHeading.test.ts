@@ -47,4 +47,22 @@ describe('ReportPeriodHeading — partie d’un exercice (Story 74-5, #1718)', (
 		expect(texte).toBe('Du 01.08.2026 au 31.08.2026 (partie de « Exercice CI 2020-2030 »)');
 		expect(texte).not.toMatch(/exercice Exercice|exercice « Exercice/i);
 	});
+
+	// Story 94-8 (#1864, D2) — une période sur plusieurs exercices : la liste mêle des années (nom par
+	// défaut) et des noms saisis ; le deux-points sépare le mot de la liste.
+	it('Story 94-8 : plusieurs exercices — « (sur les exercices : … ) », jamais « exercices Exercice … »', () => {
+		const r = render(ReportPeriodHeading, { from: '2026-01-01', to: '2026-12-31', fiscalYears: FYS });
+		const texte = r.getByTestId('report-period-heading').textContent?.trim();
+		expect(texte).toBe('Du 01.01.2026 au 31.12.2026 (sur les exercices : 2025/2026 et Compta TVA)');
+		cleanup();
+		const fys = [
+			{ id: 4, name: 'Exercice CI 2020-2030', startDate: '2020-01-01', endDate: '2026-06-30' },
+			{ id: 5, name: 'Exercice 2026/2027', startDate: '2026-07-01', endDate: '2027-06-30' },
+		];
+		const r2 = render(ReportPeriodHeading, { from: '2026-01-01', to: '2026-12-31', fiscalYears: fys });
+		const texte2 = r2.getByTestId('report-period-heading').textContent?.trim() ?? '';
+		// Mutation : secours « (exercices { $fiscalYears }) » rétabli → rouge.
+		expect(texte2).toContain('(sur les exercices : ');
+		expect(texte2).not.toMatch(/exercices Exercice/i);
+	});
 });
