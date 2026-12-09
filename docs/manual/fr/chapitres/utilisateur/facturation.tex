@@ -689,6 +689,9 @@ Un modèle fixe, par langue, l'objet et le corps des e-mails de facture et de ra
     \item Seul un \emph{Administrateur} modifie les modèles. % R244
     \item Chaque langue a un modèle par défaut. % R245
     \item Kesh refuse un modèle à variable inconnue, ou à objet ou corps vide. % R246
+    \item Un modèle déjà enregistré garde son texte. \emph{Restaurer le défaut} reprend le modèle par défaut, par niveau et par langue~; votre texte est supprimé, sans retour. % R456
+    \item Le modèle par défaut du niveau 3 demande de payer dans les dix jours et se réserve des démarches de recouvrement. Il ne parle ni de mise en demeure ni de procédure. % R457
+    \item Une mise en demeure (pour un loyer, l'art.~257d CO) s'envoie hors de Kesh, en recommandé. Enregistrez-la ensuite par \emph{Rappel manuel} (\S\ref{sec:relances-user}). % R458
 \end{itemize}
 
 \begin{tabularx}{\linewidth}{lX}
@@ -921,7 +924,7 @@ Rien à faire~: chaque règlement, solde, avoir ou annulation lettre ou délettr
 
 \keshconcept
 
-L'écran \emph{Rappels} liste les factures à rappeler, par débiteur, avec leur prochain niveau (\emph{Rappel~2}). Chaque niveau a son délai, ses frais et son modèle d'e-mail. Par défaut, le niveau 1 est courtois, le niveau 3, ferme, est la mise en demeure. L'administrateur règle les niveaux dans \emph{Paramètres} → \emph{Rappels débiteurs}.
+L'écran \emph{Rappels} liste les factures à rappeler, par débiteur, avec leur prochain niveau (\emph{Rappel~2}). Chaque niveau a son délai, ses frais et son modèle d'e-mail. Par défaut, le niveau 1 est courtois et le niveau 3 est le plus ferme. L'administrateur règle les niveaux dans \emph{Paramètres} → \emph{Rappels débiteurs}.
 
 \keshmiseenoeuvre
 
@@ -960,7 +963,7 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
 \end{itemize}
 
 \begin{keshtip}
-Envoyez la mise en demeure en recommandé, preuve en cas de poursuite, puis enregistrez-la par \emph{Rappel manuel}.
+Envoyez le dernier rappel en recommandé, preuve en cas de poursuite, puis enregistrez-le par \emph{Rappel manuel}.
 \end{keshtip}
 
 %%── 31 ──
@@ -995,7 +998,7 @@ Hors de Kesh ou pour un contact sans e-mail, le seul PDF imprimable est celui de
 
 \keshconcept
 
-Pendant un litige ou un arrangement de paiement, suspendez les rappels~: la facture sort de la liste à rappeler.
+Pendant un litige ou un arrangement de paiement, suspendez les rappels~: la facture sort de la liste à rappeler, et l'envoi d'un rappel par e-mail, seul ou en lot, est refusé tant que la suspension dure.
 
 \keshmiseenoeuvre
 Sur la fiche, cliquez sur \emph{Suspendre les rappels}, saisissez au besoin un motif, puis confirmez. \emph{Reprendre les rappels} les rétablit.

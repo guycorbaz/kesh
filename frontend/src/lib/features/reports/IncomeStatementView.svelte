@@ -147,7 +147,7 @@
 		</div>
 
 		<p class="rounded border bg-gray-50 p-3">
-			<span class="font-semibold">{i18nMsg('reports-net-result', 'Résultat net')}:</span>
+			<span class="font-semibold">{i18nMsg('reports-net-result', 'Résultat net :')}</span>
 			<span class="ml-2 font-mono {netClass}">{fmt(dto.netResult)}</span>
 		</p>
 	{/if}

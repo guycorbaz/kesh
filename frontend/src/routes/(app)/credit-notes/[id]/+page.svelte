@@ -4,14 +4,15 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ArrowLeft, BookOpen, Printer, FileText } from '@lucide/svelte';
-	import { getCreditNote } from '$lib/features/credit-notes/credit-notes.api';
+	import { fetchCreditNotePdf, getCreditNote } from '$lib/features/credit-notes/credit-notes.api';
 	import {
 		creditNoteStatusLabel,
 		formatCreditNoteTotal,
 	} from '$lib/features/credit-notes/credit-note-helpers';
 	import type { CreditNoteResponse } from '$lib/features/credit-notes/credit-notes.types';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
-	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
+	import { isApiError } from '$lib/shared/utils/api-client';
+	import { triggerDownload } from '$lib/shared/utils/download';
 	import { notifyError } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
@@ -93,22 +94,12 @@
 		if (!creditNote) return;
 		pdfDownloading = true;
 		try {
-			const res = await apiClient.getBlob(`/api/v1/credit-notes/${creditNote.id}/pdf`);
-			const blob = await res.blob();
+			const blob = await fetchCreditNotePdf(creditNote.id);
 			if (blob.size === 0) {
 				notifyError(i18nMsg('invoice-pdf-error-empty', 'Le PDF reçu est vide.'));
 				return;
 			}
-			const url = URL.createObjectURL(blob);
-			const filename = `avoir-${creditNote.creditNoteNumber ?? creditNote.id}.pdf`;
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = filename;
-			a.style.display = 'none';
-			document.body.appendChild(a);
-			a.click();
-			document.body.removeChild(a);
-			setTimeout(() => URL.revokeObjectURL(url), 5_000);
+			triggerDownload(blob, `avoir-${creditNote.creditNoteNumber ?? creditNote.id}.pdf`);
 		} catch (err) {
 			notifyError(pdfErrorMessage(err));
 		} finally {

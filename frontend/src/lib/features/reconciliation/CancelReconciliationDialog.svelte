@@ -203,7 +203,7 @@
 		if (view?.kind === 'invoice_settlement') {
 			return i18nMsg(
 				'reconciliation-cancel-confirm-invoice',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le règlement de la facture { $invoice } sera retiré et la facture redeviendra à régler ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le règlement de la facture { $invoice } sera retiré et la facture redeviendra à régler ; la transaction redeviendra à rapprocher.",
 				{ date, fiscalYear, invoice: view.invoiceNumber ?? String(view.invoiceId ?? '') },
 			);
 		}
@@ -212,7 +212,7 @@
 		if (view?.kind === 'supplier_settlement') {
 			return i18nMsg(
 				'reconciliation-cancel-confirm-supplier-invoice',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le paiement de la facture fournisseur { $invoice } sera retiré et la facture redeviendra validée, à payer ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le paiement de la facture fournisseur { $invoice } sera retiré et la facture redeviendra validée, à payer ; la transaction redeviendra à rapprocher.",
 				{
 					date,
 					fiscalYear,
@@ -231,19 +231,19 @@
 			if ((view.groupedInvoices ?? []).some((g) => g.kind === 'supplier_invoice')) {
 				return i18nMsg(
 					'reconciliation-cancel-confirm-group-supplier',
-					"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le paiement des factures fournisseur { $invoices } sera retiré et elles redeviendront validées, à payer ; la transaction redeviendra à rapprocher.",
+					"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le paiement des factures fournisseur { $invoices } sera retiré et elles redeviendront validées, à payer ; la transaction redeviendra à rapprocher.",
 					{ date, fiscalYear, invoices },
 				);
 			}
 			return i18nMsg(
 				'reconciliation-cancel-confirm-group',
-				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », le règlement des factures { $invoices } sera retiré et elles redeviendront à régler ; la transaction redeviendra à rapprocher.",
+				"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », le règlement des factures { $invoices } sera retiré et elles redeviendront à régler ; la transaction redeviendra à rapprocher.",
 				{ date, fiscalYear, invoices },
 			);
 		}
 		return i18nMsg(
 			'reconciliation-cancel-confirm-entry',
-			"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans l'exercice « { $fiscalYear } », et la transaction redeviendra à rapprocher.",
+			"Une écriture inverse datée du { $date } (date de l'écriture du rapprochement) sera passée dans « { $fiscalYear } », et la transaction redeviendra à rapprocher.",
 			{ date, fiscalYear },
 		);
 	});

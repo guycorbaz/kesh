@@ -203,7 +203,7 @@ test('un débit déjà comptabilisé au journal se rattache à son écriture (#6
 		// pointant l'écriture CHOISIE.
 		await page.goto(`/bank-import/${d.importId}`);
 		const row = page.locator(`[data-testid="detail-tx-row"][data-tx-id="${d.txId}"]`);
-		await expect(row).toContainText('reconciled');
+		await expect(row.getByTestId('detail-tx-status')).toHaveText('Rapprochée');
 		await expect(row.getByTestId('detail-tx-entry-link')).toHaveAttribute(
 			'href',
 			`/journal-entries/${d.journalEntryId}`,

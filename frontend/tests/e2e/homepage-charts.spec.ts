@@ -228,7 +228,7 @@ test.describe.serial('Graphiques de l’accueil, exercice ouvert (33-3b)', () =>
 		expect(await first.getAttribute('data-share')).toBe('31.9');
 		const others = page.getByTestId('homepage-chart-others-row');
 		expect(Number(await others.getAttribute('data-amount'))).toBe(224.45);
-		await expect(others).toContainText('3');
+		await expect(others.getByRole('rowheader')).toHaveText('Autres (3)');
 
 		// La première part va de midi à 31,9 % du tour : son milieu, dans l'anneau (le centre
 		// de sa boîte peut tomber dans le trou ou sur le total).

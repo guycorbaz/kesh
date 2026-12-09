@@ -2,8 +2,7 @@
  * Helpers purs pour les lots de paiement — Story 12.3 (#191).
  */
 
-import Big from 'big.js';
-import { formatSwissAmount } from '$lib/features/journal-entries/balance';
+import { formatAmountOr } from '$lib/shared/utils/amount-format';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import type {
 	PaymentBatchItemResponse,
@@ -78,12 +77,7 @@ export function canReleaseItem(item: Pick<PaymentBatchItemResponse, 'releasable'
 
 /** Formate un montant (string décimal) au format suisse. `''` si vide/invalide. */
 export function formatBatchTotal(d: string | null | undefined): string {
-	if (!d) return '';
-	try {
-		return formatSwissAmount(new Big(d));
-	} catch {
-		return '';
-	}
+	return formatAmountOr(d, '');
 }
 
 /**

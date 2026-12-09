@@ -1085,7 +1085,7 @@
 	{#if invoice.sourceDocument}
 		<div class="mb-6 space-y-2" data-testid="supplier-invoice-document">
 			<p class="text-sm">
-				<span class="text-text-muted">{i18nMsg('supplier-invoices-doc-label', 'Document')} :</span>
+				<span class="text-text-muted">{i18nMsg('supplier-invoices-doc-label', 'Document :')}</span>
 				<span data-testid="supplier-invoice-document-name">{invoice.sourceDocument.originalFilename}</span>
 			</p>
 			<div class="flex flex-wrap gap-2">
