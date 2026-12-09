@@ -43,6 +43,8 @@ vi.mock("$lib/app/stores/auth.svelte", () => ({
 }));
 
 const getMock = vi.fn();
+const attachMock = vi.fn();
+const listImportedMock = vi.fn(async (_status: string) => [] as unknown[]);
 const payMock = vi.fn();
 const cancelSettlementMock = vi.fn();
 const cancelInvoiceMock = vi.fn();
@@ -71,9 +73,9 @@ vi.mock(
     // tests-ci ne touchent pas au document (`sourceDocument` absent : rien
     // n'est rendu, rien n'est appelé).
     fetchSupplierInvoiceSourceDocument: vi.fn(),
-    attachSourceDocument: vi.fn(),
+    attachSourceDocument: (id: number, doc: number) => attachMock(id, doc),
     detachSourceDocument: vi.fn(),
-    listImported: vi.fn(async () => []),
+    listImported: (status: string) => listImportedMock(status),
     fetchImportedSourceDocument: vi.fn(),
   }),
 );
@@ -134,6 +136,7 @@ function ouverte(partial: Partial<SupplierInvoiceResponse> = {}) {
     paidAt: null,
     settlementCancellable: false,
     settlementCancelBlockedBy: "SUPPLIER_INVOICE_NOT_PAID",
+    sourceDocument: null,
     ...partial,
   });
 }
@@ -150,6 +153,7 @@ describe("fiche facture fournisseur — facture dans un lot « Créé » (96-10)
       expect(avis.textContent).toContain("01.07.2026");
       expect(avis.textContent).not.toContain("2026-07-01");
       expect(avis.textContent).toContain("Si la banque l'a exécuté, confirmez le lot.");
+      expect(avis.getAttribute("role")).toBe("status");
       const lien = avis.querySelector("a") as HTMLAnchorElement;
       expect(lien.getAttribute("href")).toBe("/payment-batches/7");
       expect(lien.textContent).toContain("Ouvrir le lot n° 7");
@@ -208,5 +212,77 @@ describe("fiche facture fournisseur — facture dans un lot « Créé » (96-10)
     expect(queryByTestId("supplier-invoice-pay-error")).toBeNull();
     expect(container.textContent).not.toContain("Facture engagée dans un lot de paiement en cours.");
     expect(getMock).toHaveBeenCalledTimes(2);
+  });
+
+  // Revue P1 (L3) — le chemin atteignable de `payError = ''` dans `reloadAfterRefusal` : le
+  // rattachement d'un document ne vide pas les refus du paiement à son début ; sa relecture,
+  // faite alors que le lot est annulé ailleurs, rouvre le formulaire. Sans l'effacement, le
+  // refus du paiement, resté en mémoire sous l'avis, reparaît sous le formulaire rouvert.
+  it("refus, avis, lot annulé ailleurs, document joint refusé : le formulaire rouvert ne porte aucun ancien refus (mutation : `payError = ''` retiré de `reloadAfterRefusal`)", async () => {
+    role.value = "Comptable";
+    getMock
+      .mockResolvedValueOnce(ouverte())
+      .mockResolvedValueOnce(ouverte({ openPaymentBatch: LOT }))
+      .mockResolvedValue(ouverte());
+    payMock.mockRejectedValue({
+      code: "ILLEGAL_STATE_TRANSITION",
+      status: 409,
+      message: "Facture engagée dans un lot de paiement en cours.",
+    });
+    listImportedMock.mockResolvedValue([
+      {
+        id: 31,
+        companyId: 1,
+        status: "to_complete",
+        supplierInvoiceId: null,
+        fileHash: "h",
+        storagePath: "h.png",
+        originalFilename: "qr-orage.png",
+        mimeType: "image/png",
+        byteSize: 10,
+        creditorIban: "CH4431999123000889012",
+        isQrIban: true,
+        creditorAddressType: "S",
+        creditorName: "Orage SA",
+        creditorLine1: null,
+        creditorLine2: null,
+        creditorPostalCode: null,
+        creditorTown: null,
+        creditorCountry: "CH",
+        referenceType: "QRR",
+        referenceValue: "210000000003139471430009017",
+        amount: "1949.75",
+        currency: "CHF",
+        unstructuredMessage: null,
+        billingInformation: null,
+        version: 1,
+        createdAt: "2026-06-16T08:00:00",
+        updatedAt: "2026-06-16T08:00:00",
+      },
+    ]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    attachMock.mockRejectedValue(
+      Object.assign(new Error("Plus en attente."), {
+        name: "ApiError",
+        code: "IMPORT_NOT_PENDING_COMPLETION",
+        status: 409,
+      }),
+    );
+    const { findByTestId, getByTestId, queryByTestId, container } = render(Page);
+    await findByTestId("supplier-invoice-pay");
+    await fireEvent.click(document.querySelectorAll('input[type="radio"]')[1]);
+    const select = getByTestId("pay-internal-account") as HTMLSelectElement;
+    select.value = select.options[1].value;
+    await fireEvent.change(select);
+    await fireEvent.click(getByTestId("supplier-invoice-pay-submit"));
+    await findByTestId("supplier-invoice-pay-in-batch");
+
+    await fireEvent.click(await findByTestId("supplier-invoice-attach"));
+    await fireEvent.click(await findByTestId("attach-document-submit"));
+    await waitFor(() => expect(attachMock).toHaveBeenCalled());
+    await findByTestId("supplier-invoice-pay-submit");
+    expect(queryByTestId("supplier-invoice-pay-in-batch")).toBeNull();
+    expect(queryByTestId("supplier-invoice-pay-error")).toBeNull();
+    expect(container.textContent).not.toContain("Facture engagée dans un lot de paiement en cours.");
   });
 });

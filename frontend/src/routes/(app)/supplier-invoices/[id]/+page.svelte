@@ -1193,6 +1193,7 @@
 		     le paiement (409), l'avis le dit et mène au lot, pour tous les rôles. -->
 		<div
 			class="mb-6 rounded border border-border p-4 text-sm"
+			role="status"
 			data-testid="supplier-invoice-pay-in-batch"
 		>
 			<p class="mb-2">

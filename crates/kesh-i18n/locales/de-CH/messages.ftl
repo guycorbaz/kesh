@@ -3306,7 +3306,7 @@ supplier-invoices-cancel-blocked-account-archived = Ein Konto der Einkaufsbuchun
 supplier-invoices-cancel-blocked-no-fiscal-year = Kein offenes Geschäftsjahr deckt das heutige Datum ab: Legen Sie es an, um diese Rechnung stornieren zu können.
 # Story 63-1 (#1754) — die Stornierung trägt das Datum des Einkaufs: unter der Sperrgrenze kündigt die Seite es an.
 supplier-invoices-cancel-blocked-period-locked = Die Einkaufsbuchung dieser Rechnung liegt in einer gesperrten Periode: Um sie stornieren zu können, muss ein Administrator die Sperre vor ihr Datum zurücksetzen.
-supplier-invoices-cancel-blocked-in-payment-batch = Diese Rechnung ist in einem laufenden Zahlungslauf enthalten: Stornieren Sie zuerst den Zahlungslauf, wenn er nie heruntergeladen wurde; andernfalls gibt ein Administrator die Rechnung frei.
+supplier-invoices-cancel-blocked-in-payment-batch = Diese Rechnung ist in einem laufenden Zahlungsstapel enthalten: Stornieren Sie zuerst den Zahlungsstapel, wenn er nie heruntergeladen wurde; andernfalls gibt ein Administrator die Rechnung frei.
 supplier-invoices-pay-in-batch = Zahlung ausstehend im Zahlungsstapel Nr. { $batch } (Ausführung am { $date }). Um sie einzeln zu bezahlen, stornieren Sie zuerst diesen Zahlungsstapel, wenn er nie heruntergeladen wurde; andernfalls gibt ein Administrator die Rechnung aus dem Zahlungsstapel frei. Hat die Bank ihn ausgeführt, bestätigen Sie den Zahlungsstapel.
 supplier-invoices-pay-in-batch-link = Zahlungsstapel Nr. { $batch } öffnen
 
