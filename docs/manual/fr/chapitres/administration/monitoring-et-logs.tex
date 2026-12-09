@@ -35,7 +35,7 @@ sudo tail -n 100 ./log/kesh.$(date -u +%F).log
     \item Avec \keshpath{docker-compose.yml} et \keshpath{docker-compose.prod.yml}, Kesh écrit aussi dans le dossier \keshpath{./log}, avec une rotation quotidienne qui garde sept fichiers. Les variables sont au \S\ref{sec:logs-fichier}. % R001
     \item Sans Docker, Kesh n'écrit aucun fichier tant que \texttt{KESH\_LOG\_FILE\_PATH} est absent ou vide. % R002
     \item Sous Docker, une ligne \texttt{KESH\_LOG\_FILE\_PATH=} vide dans \keshpath{.env} coupe le fichier. Seule la sortie standard reste. % R003
-    \item Le fichier s'appelle \keshpath{kesh.AAAA-MM-JJ.log}, avec la date en UTC. Avec la rotation \texttt{never}, il s'appelle \keshpath{kesh.log}. % R004
+    \item Le fichier s'appelle \keshpath{kesh.AAAA-MM-JJ.log}, avec la date en UTC. Avec la rotation horaire, il s'appelle \keshpath{kesh.AAAA-MM-JJ-HH.log}. Avec la rotation \texttt{never}, il s'appelle \keshpath{kesh.log}. % R004
     \item \keshpath{docker-compose.yml} place le dossier où \texttt{KESH\_LOG\_HOST\_DIR} le dit. Le fichier prévu pour un NAS Synology monte toujours \keshpath{./log}. % R005
     \item Le conteneur écrit en \texttt{root}~: les fichiers de \keshpath{./log} appartiennent à \texttt{root}. Lisez-les avec \keshcommand{sudo}. % R006
     \item Le fichier est sans couleurs, au format \texttt{pretty} par défaut. Avec \texttt{KESH\_LOG\_FILE\_FORMAT=json}, chaque évènement tient sur une ligne JSON. % R007
@@ -53,7 +53,7 @@ Kesh répond à \texttt{GET /health} sans connexion. La réponse dit si la base 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Interrogez Kesh. Derrière un port lié, écrivez \texttt{127.0.0.1:8080}~:
+    \item Interrogez Kesh. Si vous avez lié le port à l'hôte, écrivez \texttt{127.0.0.1:8080}~:
 \begin{lstlisting}[language=bash]
 curl -i http://127.0.0.1/health
 \end{lstlisting}
@@ -74,19 +74,19 @@ Une réponse en bon état~:
 
 La réponse porte cinq champs.
 
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lX}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}X}
     \toprule
     \keshtableheader{Champ} & \keshtableheader{Ce qu'il dit} \\
     \midrule
-    status & \texttt{ok}, ou \texttt{degraded} si la base ne répond pas. % R010
+    \texttt{\bfseries status} & \texttt{ok}, ou \texttt{degraded} si la base ne répond pas. % R010
     \\
-    db & \texttt{true} si la base répond, \texttt{false} sinon. % R011
+    \texttt{\bfseries db} & \texttt{true} si la base répond, \texttt{false} sinon. % R011
     \\
-    version & La version de Kesh. % R012
+    \texttt{\bfseries version} & La version de Kesh. % R012
     \\
-    forgotPasswordEnabled & L'oubli de mot de passe est-il activé ? % R013
+    \texttt{\bfseries forgotPasswordEnabled} & L'oubli de mot de passe est-il activé ? % R013
     \\
-    smtpConfigured & L'envoi d'e-mails est-il prêt ? % R014
+    \texttt{\bfseries smtpConfigured} & L'envoi d'e-mails est-il prêt ? % R014
     \\
     \bottomrule
 \end{tabularx}
@@ -158,31 +158,31 @@ Comparez \texttt{pair}, \texttt{pair\_mandataire}, \texttt{xff\_lignes} et \text
 
 La ligne porte onze champs, dans cet ordre.
 
-\begin{tabularx}{\linewidth}{>{\bfseries\ttfamily}lX}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}X}
     \toprule
     \keshtableheader{Champ} & \keshtableheader{Ce qu'il dit} \\
     \midrule
-    company\_id & La société dont le réglage a décidé. % R029
+    \texttt{\bfseries company\_id} & La société dont le réglage a décidé. % R029
     \\
-    filtre & Le filtre d'adresse est-il activé ? % R030
+    \texttt{\bfseries filtre} & Le filtre d'adresse est-il activé ? % R030
     \\
-    plages & Le nombre d'entrées des réseaux autorisés, valides ou non. % R031
+    \texttt{\bfseries plages} & Le nombre d'entrées des réseaux autorisés, valides ou non. % R031
     \\
-    pair & L'adresse qui a ouvert la connexion vers Kesh. Une IPv4 mappée s'écrit en IPv4. % R032
+    \texttt{\bfseries pair} & L'adresse qui a ouvert la connexion vers Kesh. Une IPv4 mappée s'écrit en IPv4. % R032
     \\
-    pair\_mandataire & Le pair est-il un mandataire de confiance déclaré ? % R033
+    \texttt{\bfseries pair\_mandataire} & Le pair est-il un mandataire de confiance déclaré ? % R033
     \\
-    xff\_lignes & Le nombre de lignes \texttt{X-Forwarded-For} reçues. \texttt{0}~: aucune. % R034
+    \texttt{\bfseries xff\_lignes} & Le nombre de lignes \texttt{X-Forwarded-For} reçues. \texttt{0}~: aucune. % R034
     \\
-    xff\_entrees & Le nombre d'entrées séparées par des virgules, toutes lignes comprises. % R035
+    \texttt{\bfseries xff\_entrees} & Le nombre d'entrées séparées par des virgules, toutes lignes comprises. % R035
     \\
-    x\_real\_ip & Un en-tête \texttt{X-Real-IP} est-il présent ? % R036
+    \texttt{\bfseries x\_real\_ip} & Un en-tête \texttt{X-Real-IP} est-il présent ? % R036
     \\
-    forwarded & Un en-tête \texttt{Forwarded} est-il présent ? % R037
+    \texttt{\bfseries forwarded} & Un en-tête \texttt{Forwarded} est-il présent ? % R037
     \\
-    client & L'adresse que le filtre compare aux plages, ou \texttt{aucun}. % R038
+    \texttt{\bfseries client} & L'adresse que le filtre compare aux plages, ou \texttt{aucun}. % R038
     \\
-    verdict & \texttt{admis} ou \texttt{refuse}. % R039
+    \texttt{\bfseries verdict} & \texttt{admis} ou \texttt{refuse}. % R039
     \\
     \bottomrule
 \end{tabularx}
@@ -198,7 +198,7 @@ La ligne porte onze champs, dans cet ordre.
     \item \texttt{filtre=true} et \texttt{plages=0}~: Kesh n'admet personne. % R047
     \item Aucune ligne pour une société, avec une erreur du serveur MCP au journal~: Kesh n'a rien décidé pour elle. \emph{«~réglages illisibles, /mcp n'est pas servi~»}~: la base n'a pas pu être lue, aucune société n'est servie. % R048
     \item \emph{«~ligne de réglages illisible, la société n'est pas servie~»}~: les réglages de cette société (\texttt{company\_id}) ne se décodent pas. \emph{«~une entrée de trusted\_proxies ne s'analyse pas~»}~: Kesh écarte la société. % R049
-    \item Aucune ligne et aucune erreur~: le serveur MCP n'est pas activé pour cette société. Sans aucune ligne pour aucune société, il ne l'est pour aucune. % R050
+    \item Trace activée, aucune ligne et aucune erreur~: le serveur MCP n'est pas activé pour cette société, ou la requête n'est pas arrivée à Kesh. % R050
     \item Aucune ligne non plus si la requête arrive sur un chemin voisin (\keshpath{/mcp/}, \keshpath{/MCP}), servi comme une page absente. % R051
     \item Avec plusieurs sociétés activées, chaque requête écrit une ligne par société. Un refus pour l'une n'empêche pas l'autre de servir le même client. % R052
     \item Kesh écrit la ligne de chaque société qui refuse, sans limite de débit. % R053
