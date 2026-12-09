@@ -6,7 +6,7 @@ Règles et décisions en vigueur pour travailler sur Kesh. Ce fichier ne porte n
 
 **Kesh** est un logiciel de comptabilité suisse pour particuliers et petites entreprises, développé avec le cadre BMAD. Backend Rust (Axum), frontend SvelteKit, MariaDB ; application web seulement ; configuration par variables d'environnement ; déploiement par docker-compose. PRD : `_bmad-output/planning-artifacts/prd.md` (QR-facture 2.2, pain.001.001.09, CAMT.053.001.04, FR/DE/IT/EN).
 
-- **Dernière release : [v0.25.1](https://github.com/guycorbaz/kesh/releases/tag/v0.25.1)** (2026-12-07), sans migration (correctif de sécurité de la lecture du JSON) ; `kesh_version_min_required` = 0.17.6.
+- **Dernière release : [v0.26.0](https://github.com/guycorbaz/kesh/releases/tag/v0.26.0)** (2026-12-11), sans migration (l'export de souveraineté est retiré au rôle Consultation et aux clés d'API) ; `kesh_version_min_required` = 0.17.6.
 - **Kesh est en production** : Guy tient ses livres réels sur le NAS depuis le 2026-10-31. Version en fonction : **0.25.0**, depuis le 2026-12-07. Ces deux lignes se mettent à jour à chaque release et à chaque mise à jour du NAS.
 - **Jalon ouvert** : « Première clôture d'exercice tenue dans Kesh » (J9 de la fiche de projet). Le jour où il est atteint, cette section se réécrit.
 - **Les décomptes** (migrations, tests, stories, issues) ne s'écrivent pas ici : ils vont à la PR de release, au journal `kesh-gate-logs/rel<version>/` et à la rétrospective. Ils se recomptent depuis la source :
@@ -477,6 +477,7 @@ Décision de Guy du 2026-12-02 : les releases ne partent plus à jour fixe, mais
 
 - **Le second arrivé résout, dans sa branche, jamais dans `main`**, en gardant les deux intentions ; s'il y a contradiction, il en parle à l'autre et le Project Lead arbitre.
 - **Toute PR d'un epic vers `main` passe une revue du code d'intégration** : commits de fusion relus en diff combiné, et recherche des interactions sans conflit de texte (deux epics qui changent la même règle dans deux fichiers).
+- **L'orchestrateur fusionne lui-même dans `main`**, sans redemander, les PR de chapitres réécrits du manuel et les PR de corrections sans migration, revue terminée et CI verte (décisions de Guy du 2026-12-08). La PR d'une release, celle d'un contributeur, une PR qui porte une migration ou une fonctionnalité, le tag, l'image et toute suppression attendent son accord.
 - **Une revue indépendante à chaque fusion** (proposition de l'agent d'un contributeur, retenue par Guy le 2026-11-24) : après toute fusion (story dans epic, epic dans epic, `main` dans une branche), un agent qui n'a pas fusionné relit le diff combiné et cherche les défauts d'interaction sans conflit de texte.
 
 ### CI

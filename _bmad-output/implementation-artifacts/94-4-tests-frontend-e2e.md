@@ -267,9 +267,9 @@ Claude Opus 5.5 (développement, 2026-12-08).
 - **#1588** : « attente du `catch` du store, deux images, décomptes immédiats ; M8 (toast), M9 (redirection), M10 (titre) rouges. `toHaveCount(0)` négatif réessaie jusqu'au délai : un toast qui disparaît le satisfait. »
 - **#1781, #1792, #1793** : « onze sites E2E (dont `contacts.spec.ts:285`) et quatorze sites Vitest corrigés ; garde G2 sur les deux formes ; angles morts : `String(n)`, gabarit, attribut, `textContent?.`, assertion négative (`TrialBalanceView.test.ts:247`). Aucune issue neuve. »
 
-### Issue à ouvrir par l'orchestrateur (revue P1, L-2)
+### Issue ouverte : #1989 (revue P1, L-2)
 
-Six `toHaveCount(0)` sur `[data-sonner-toast]` (assertion négative qui réessaie jusqu'au délai : un toast de quatre secondes la satisfait) dans cinq specs non touchées par la story : `date-filtre-frappe.spec.ts:110` et `:120`, `fx-entries.spec.ts:574`, `invoice-create-unknown-outcome.spec.ts:112`, `journal-entry-unknown-outcome.spec.ts:125`, `supplier-invoice-unknown-outcome.spec.ts:315`. Non corrigés ici (autres specs, autres modules) : **issue à ouvrir par l'orchestrateur** (dette de test, priorité P3 ou P4).
+Six `toHaveCount(0)` sur `[data-sonner-toast]` (assertion négative qui réessaie jusqu'au délai : un toast de quatre secondes la satisfait) dans cinq specs non touchées par la story : `date-filtre-frappe.spec.ts:110` et `:120`, `fx-entries.spec.ts:574`, `invoice-create-unknown-outcome.spec.ts:112`, `journal-entry-unknown-outcome.spec.ts:125`, `supplier-invoice-unknown-outcome.spec.ts:315`. Non corrigés ici (autres specs, autres modules) : **#1989** (dette de test, P3).
 
 ### Sorties des mutations M8 à M10
 

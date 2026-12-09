@@ -1,6 +1,6 @@
 # Story 96-11-avoir-facture-reglee : « Créer un avoir » dit, avant le geste, qu'un avoir n'est pas possible sur une facture qui porte un règlement, et ce qu'il faut faire
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-08 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Branche `story/96-11-avoir-facture-reglee`, partie de `epic/96-corrections-p2` ; fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (coupure jeudi 2026-12-10 à midi, publication le 2026-12-11), numéro provisoire. Issue : **#1878 (P3, `bug`, milestone v0.26.0)**. Modèle de forme : `96-4-comptes-bancaires-relecture-perimee.md`.*
 
@@ -97,7 +97,7 @@ Production : `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (signal, dia
 
 - 2026-12-08 — Fiche rédigée (agent de rédaction, Sonnet 5.5), statut `drafted`. Validation P1 à lancer (`96-11-validation-prompt-p1.md`, Opus).
 - 2026-12-08 — Validation P1 (Opus, `087b7fb79`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 6 LOW, validation terminée. Les six LOW corrigés en un lot : L1 texte raccourci (seul `$list` en argument, quatre langues, AC 2 et mutation (d) suivent) ; L2 bouton de fermeture « Retour » (`common-back`) à l'avis ; L3 signal = `settlements.length > 0`, mutation (e) retirée, tests qui attendent la liste ; L4 Epic 94 relevé, sans chevauchement, marqueurs du manuel à partir de R459 ; L5 `i18n-keys.test.ts` aux fichiers touchés ; L6 règle neuve courte renvoyant à R333, R381 alignée. Q1 faite (D4), Q2 non. Statut `ready-for-dev`.
-- 2026-12-09 — **Revue P2 ciblée** (Sonnet, commits `3810884cf..84fa79c54`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 0 LOW sur la remédiation, boucle terminée. Le même défaut (message d'erreur périmé à la réouverture) est confirmé dans quatre autres dialogues de la page, antérieurs à la story : issue ouverte par l'orchestrateur. Gate complet et E2E complet à suivre.
+- 2026-12-09 — **Revue P2 ciblée** (Sonnet, commits `3810884cf..84fa79c54`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 0 LOW sur la remédiation, boucle terminée. Le même défaut (message d'erreur périmé à la réouverture) est confirmé dans quatre autres dialogues de la page, antérieurs à la story : issue #1990. Gate complet et E2E complet à suivre.
 
 ## Dev Agent Record
 
@@ -136,6 +136,7 @@ Production : `frontend/src/routes/(app)/invoices/[id]/+page.svelte` (signal, dia
 ## Change Log (suite)
 
 - 2026-12-08 — Développement terminé, statut `review` : T1 à T4 faits, huit mutations vues rouges (e retirée), contrôles ciblés verts, captures regardées. Prompt de la revue P1 : `96-11-review-prompt-p1.md`. Gate complet et E2E complet : à l'orchestrateur.
+- 2026-12-09 — **Terminée.** Gate commun aux 96-7 à 96-11, sur `story/96-lot-commun`. Rust et frontend à la tête `1a7b09ffb`, sur la station : 7520 tests Rust passés, 0 échec, 24 ignorés (306 groupes) ; 7097 tests Vitest, `check`, `lint-i18n-ownership` et `build` verts. E2E complet sur le serveur d'exécution à `714892519` : 660 passés, 22 ignorés ; échecs : les sept de la KF-029 et `supplier-documents.spec.ts:183` (délai de 5 s dépassé sous charge, fichier rejoué trois fois, 30 tests sur 30 verts). Entre les deux têtes, une seule ligne de production change (`crates/kesh-api/src/exports/mod.rs`, une republication inutilisée retirée) ; l'E2E ne s'est pas rejoué sur `1a7b09ffb` seule, celui de la release la couvre.
 
 ## Remédiation de la revue P1 (2026-12-09)
 
