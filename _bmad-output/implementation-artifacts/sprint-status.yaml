@@ -1625,15 +1625,15 @@ development_status:
   95-6-graphique-mensuel-total-et-survol: done  # 2026-12-08 gate complet vert, terminée ; 2026-12-08 revue de code terminée (P2 ciblée Haiku 0/0/0/1), gate complet en file sur idefix ; 2026-12-08 développée, M1 résolu (Guy) ; passe P2 ciblée à lancer ; gate complet et E2E complet à jouer ; 2026-12-07 fiche 95-6-graphique-mensuel-total-et-survol.md ; #1273 (P4) + #1155 (P4) ; après la 95-5 ; décisions de Guy du 2026-11-18 ; choix de l orchestrateur soumis à Guy ; frontend seulement ; validation à lancer
   epic-95-retrospective: optional
   # Epic 98 — socle de l'interface (audit du 2026-12-05, chantier C1, règles D1 à D3) ; release visée du 2026-12-18 ; aucune migration ; fichier : planning-artifacts/epic-98-socle-interface.md
-  epic-98: in-progress  # kickoff rédigé le 2026-12-08 ; pilotes : Factures, Factures fournisseurs (listes), Comptes analytiques ; Q1, Q2 et Q5 tranchées par le Project Lead le 2026-12-08 ; v0.26.0 avec ce qui sera prêt
+  epic-98: ready-for-release  # 2026-12-09 epic réduit pour la v0.26.0 : 98-1 à 98-3 terminées ; 98-4 à 98-8 sorties vers la v0.27.0, sans story de solde ; kickoff rédigé le 2026-12-08 ; pilotes : Factures, Factures fournisseurs (listes), Comptes analytiques ; Q1, Q2 et Q5 tranchées par le Project Lead le 2026-12-08 ; v0.26.0 avec ce qui sera prêt
   98-1-pastille-et-montant: done  # #1970 ; 2026-12-08, revue P1 Sonnet 0/0/0/1, gate complet et E2E verts
   98-2-couleurs-filets-et-contrastes: done  # #645, #996, #990, #1971, #1972 ; #1866 (doublon de #645) ; change l'allure de tous les écrans ; 2026-12-08 validation P1 (Sonnet) 0/0/1/4, remédiée ; P2 ciblée (Haiku) 0/0/0/2, terminée ; développée, revue P1 à lancer (Sonnet), gates complets à lancer
-  98-3-gabarit-de-page: review  # #1973 ; le déploiement de la pagination reste à #1525 ; 2026-12-08 développée (T1-T9, sans comptabilite-analytique.tex : #1983 non fusionnée), mutations vues rouges, E2E ciblé 87/87 ; revue P1 complète (Opus) à lancer, gate complet et E2E complet à l'orchestrateur
-  98-4-tableau-commun: backlog  # N5, N6 et N7 proposées
-  98-5-formulaire-qui-dit-ou-corriger: backlog  # N8 proposée ; Q3
-  98-6-champ-de-date-suisse: backlog  # N9 proposée ; le déploiement reste à #1897 ; première à sortir si l'échéance ne tient pas
-  98-7-erreurs-qui-restent: backlog  # #1893 ; Q4 ; après l'entrée de l'Epic 94
-  98-8-solde-dette-epic: backlog  # trois issues au plus (Project Lead, 2026-12-08)
+  98-3-gabarit-de-page: done  # 2026-12-09 gate complet et E2E verts, terminée ; #1973 ; le déploiement de la pagination reste à #1525 ; 2026-12-08 développée (T1-T9, sans comptabilite-analytique.tex : #1983 non fusionnée), mutations vues rouges, E2E ciblé 87/87 ; revue P1 complète (Opus) à lancer, gate complet et E2E complet à l'orchestrateur
+  98-4-tableau-commun: backlog  # sortie vers la v0.27.0 ; N5, N6 et N7 proposées
+  98-5-formulaire-qui-dit-ou-corriger: backlog  # sortie vers la v0.27.0 ; N8 proposée ; Q3
+  98-6-champ-de-date-suisse: backlog  # sortie vers la v0.27.0 ; N9 proposée ; le déploiement reste à #1897 ; première à sortir si l'échéance ne tient pas
+  98-7-erreurs-qui-restent: backlog  # sortie vers la v0.27.0 ; #1893 ; Q4 ; après l'entrée de l'Epic 94
+  98-8-solde-dette-epic: backlog  # sortie vers la v0.27.0 ; trois issues au plus (Project Lead, 2026-12-08)
   epic-98-retrospective: optional
 
   # Epic 94: Nettoyage d'issues simples (ouvert le 2026-12-05 à la demande de Guy ; v0.25.0 si terminé à la coupure, sinon la suivante ; sans

@@ -1,6 +1,6 @@
 # Story 98.3 — Un titre de page, une pagination et une liste vide de même forme, sur trois écrans
 
-Status: review
+Status: done
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.26.0 (18 décembre 2026, numéro provisoire). Issue : **#1973** (N4 du fichier d'epic). **#1525** garde le déploiement de la pagination aux autres écrans. Aucune migration, aucun changement d'API, aucune règle comptable. **Deux libellés neufs** (le nom de la navigation par pages et la plage « 51–100 sur 120 »), dans les quatre langues.
 
@@ -89,21 +89,21 @@ Le chargement (`common-loading`) et l'erreur de chargement sont aussi des `<p>` 
 
 ## Tâches
 
-- [ ] **T0 — Étape 0** : § *Vérification préalable*. Relever les tests qui lisent un titre, un bouton de pagination ou un message vide (liste de départ en T3).
-- [ ] **T1 — Captures « avant »**, mêmes vues et mêmes données que « après », avant tout changement.
-- [ ] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
+- [x] **T0 — Étape 0** : § *Vérification préalable*. Relever les tests qui lisent un titre, un bouton de pagination ou un message vide (liste de départ en T3).
+- [x] **T1 — Captures « avant »**, mêmes vues et mêmes données que « après », avant tout changement.
+- [x] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
   - `ui/page-header/page-header.test.ts` : un `<h1>` dans un `<header>`, classes écrites en toutes lettres, description facultative, emplacement `actions` ; une classe reçue est ignorée (sonde) ;
   - `ui/pagination/pagination.test.ts` : AC3 à AC5 sur `total`/`offset`/`limit` écrits en toutes lettres (0, 1, `limit`, `limit + 1`, 120) ; `onoffset` reçoit 0, 50, 100 ; `disabled` natif ; `data-testid` déduits ; nom de la navigation lu par l'attribut ; plage `from`/`to` (1–50, 51–100, 101–120) absence de plage à une page, **absence de plage quand `total` vaut 0 avec `offset` 50** (boutons gardés) ; sonde de montage (le composant monte vraiment avec le catalogue simulé `⟦clé⟧`) ;
   - `ui/empty-state/empty-state.test.ts` : texte rendu à l'octet, `data-*` transmis, classes en toutes lettres ;
   - `ui/gabarit-inventory.test.ts` : AC8, sur le modèle de `status-badge/pastilles-inventory.test.ts` et de son aide `pastilles.test-helper.ts` (`svelte/compiler`) ; sondes sur source synthétique (un `<h1>` en plus, un « Précédent » en plus, un composant retiré, un `<h1>` en commentaire qui ne compte pas).
-- [ ] **T3 — Tests existants** à adapter ou garder verts : `invoices/invoices-list-page-i18n.test.ts:160-170` exige `common-previous` et `common-next` dans la page rendue **avec une seule facture** : le test passe à deux pages (les deux clés se lisent alors) et un second cas dit l'absence de boutons à une page (AC4) ; `supplier-invoices-list-page.test.ts` (compteur, `-prev`, `-next`, vide, 120 factures : doivent rester verts sans changement ; **si** un cas lit le texte exact du compteur, la plage s'y ajoute) ; `settings/projects/projects-page.test.ts` ; **`lib/shared/navigation/link-class.test.ts:331`** : la table `AUTRES_COULEURS`, comparée par `toEqual`, perd la ligne `supplier-invoices/+page.svelte text-primary-foreground` (le bouton plein fait à la main devient `Button`) ; un cas neuf ou adapté pour le repli des Factures (AC5).
-- [ ] **T4 — Les trois composants**, dans `components/ui/{page-header,pagination,empty-state}/` (un `index.ts` chacun, en-tête `@component` qui dit quand employer et quand ne pas employer, comme `StatusBadge`).
-- [ ] **T5 — Les trois pages** : C-1 à C-6, et le repli des Factures (AC5, `load`). Retirer les classes et boutons faits à la main ; garder `data-testid`, clés et conditions.
-- [ ] **T6 — Catalogues** : `common-pagination` et `common-pagination-range` dans les quatre `messages.ftl`. Recompter `sitesTotal` (`lib/shared/i18n-keys.test.ts`) depuis la source, après les fusions ; contrôler la parité des quatre langues.
-- [ ] **T7 — `/design-system`** : AC10.
-- [ ] **T8 — Manuel** : § *Manuel*. Numéros `% Rnnn` : le premier libre, relu sur **toutes** les branches (R461 est pris à `eb70a2364`).
-- [ ] **T9 — Recette visuelle** : § *Recette visuelle*, après les captures « avant » de T1.
-- [ ] **T10 — Gates** : gate ciblé entre les passes ; gate complet et **E2E complet** au dernier commit de code, base remise à zéro avant.
+- [x] **T3 — Tests existants** à adapter ou garder verts : `invoices/invoices-list-page-i18n.test.ts:160-170` exige `common-previous` et `common-next` dans la page rendue **avec une seule facture** : le test passe à deux pages (les deux clés se lisent alors) et un second cas dit l'absence de boutons à une page (AC4) ; `supplier-invoices-list-page.test.ts` (compteur, `-prev`, `-next`, vide, 120 factures : doivent rester verts sans changement ; **si** un cas lit le texte exact du compteur, la plage s'y ajoute) ; `settings/projects/projects-page.test.ts` ; **`lib/shared/navigation/link-class.test.ts:331`** : la table `AUTRES_COULEURS`, comparée par `toEqual`, perd la ligne `supplier-invoices/+page.svelte text-primary-foreground` (le bouton plein fait à la main devient `Button`) ; un cas neuf ou adapté pour le repli des Factures (AC5).
+- [x] **T4 — Les trois composants**, dans `components/ui/{page-header,pagination,empty-state}/` (un `index.ts` chacun, en-tête `@component` qui dit quand employer et quand ne pas employer, comme `StatusBadge`).
+- [x] **T5 — Les trois pages** : C-1 à C-6, et le repli des Factures (AC5, `load`). Retirer les classes et boutons faits à la main ; garder `data-testid`, clés et conditions.
+- [x] **T6 — Catalogues** : `common-pagination` et `common-pagination-range` dans les quatre `messages.ftl`. Recompter `sitesTotal` (`lib/shared/i18n-keys.test.ts`) depuis la source, après les fusions ; contrôler la parité des quatre langues.
+- [x] **T7 — `/design-system`** : AC10.
+- [x] **T8 — Manuel** : § *Manuel*. Numéros `% Rnnn` : le premier libre, relu sur **toutes** les branches (R461 est pris à `eb70a2364`).
+- [x] **T9 — Recette visuelle** : § *Recette visuelle*, après les captures « avant » de T1.
+- [x] **T10 — Gates** : gate ciblé entre les passes ; gate complet et **E2E complet** au dernier commit de code, base remise à zéro avant.
 
 ## Ce qui change à l'écran, pilote par pilote
 
@@ -182,8 +182,8 @@ Dans `frontend/src` : `lib/components/ui/{page-header,pagination,empty-state}/` 
 
 ## À tracer par l'orchestrateur (revue P1, hors périmètre)
 
-- **Issue à ouvrir** : sur Factures et Factures fournisseurs, une erreur de chargement s'affiche comme une liste vide (antérieur à la 98-3).
-- **À tracer** : l'Échéancier, les Contacts et les Articles n'ont pas le repli vers la dernière page après suppression ; « Nouvelle facture » s'affiche au rôle Consultation alors que la route est réservée au Comptable.
+- **Issue ouverte, #1987** : sur Factures et Factures fournisseurs, une erreur de chargement s'affiche comme une liste vide (antérieur à la 98-3).
+- **Tracé** : l'Échéancier, les Contacts et les Articles n'ont pas le repli vers la dernière page après suppression (#1988) ; « Nouvelle facture » s'affiche au rôle Consultation alors que la route est réservée au Comptable (#1986).
 - **Focus** : le focus perdu au changement de page reste pour #1525.
 
 ## Questions au Project Lead
@@ -223,3 +223,4 @@ Développement : Opus 5.5, 2026-12-08, sur `story/98-3-gabarit-de-page` (tête d
 - 2026-12-08 — Développement (Opus 5.5) : T1 à T9 faits (T8 sans `comptabilite-analytique.tex`, #1983 non fusionnée), tests rouges `6922a4cb8`, code `4ef13b01e`, test de frontière après la mutation 2b vue verte. Statut `review`. Prompt de la revue P1 complète (Opus) : `98-3-review-prompt-p1.md`. Gate complet et E2E complet à lancer par l'orchestrateur.
 - 2026-12-08 — Revue P1 complète (Opus, tête `66ab4ed98`) : 0/0/0/5. Lot des LOW : **L1** repli des Factures seulement si la dernière page est inférieure à l'offset (test rouge `invoices-list-page.test.ts`, total 21, page vide à l'offset 20) ; **L2** en-tête de `Pagination`, C-3/AC4 : cas du composant, non atteint sur les pages ; erreur de chargement montrée comme liste vide, à ouvrir en issue par l'orchestrateur ; **L3** manuel : point après « boutons », R463 « grisé et inactif » ; **L4** `role="status"` sur la plage, focus pour #1525 ; **L5** deux écarts à tracer par l'orchestrateur. Fusion de `main` (#1983 entrée) ; `comptabilite-analytique.tex` : R052 et R053 (mesure, structure, glossaire sans écart, `textes_coherents` 44 verts). Passe ciblée P2 (Sonnet) : `98-3-review-prompt-p2-ciblee.md`.
 - 2026-12-08 — **Revue P2 ciblée** (Sonnet, commits après `66ab4ed98`) : 0/0/0/2. R053 disait « sans compte analytique » alors que les comptes archivés masqués donnent la même liste vide : corrigé ; « éteints » aligné sur R463 au chapitre des fournisseurs ; course des Factures fournisseurs déclarée en angle mort. Boucle terminée ; gate complet et E2E complet à suivre.
+- 2026-12-09 — **Terminée.** Gate complet sur le serveur d'exécution à la tête `97012ef1f` (run 20261209-015405) : 7479 tests Rust passés, 0 échec ; 7197 tests Vitest, `check`, `lint-i18n-ownership` et `build` verts ; E2E complet : 657 passés, 22 ignorés, 7 échecs, ceux de la KF-029. Le commit qui suit ne touche que cette fiche et le suivi.
