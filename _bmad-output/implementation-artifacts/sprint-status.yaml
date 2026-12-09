@@ -1629,7 +1629,7 @@ development_status:
   98-1-pastille-et-montant: done  # #1970 ; 2026-12-08, revue P1 Sonnet 0/0/0/1, gate complet et E2E verts
   98-2-couleurs-filets-et-contrastes: done  # #645, #996, #990, #1971, #1972 ; #1866 (doublon de #645) ; change l'allure de tous les écrans ; 2026-12-08 validation P1 (Sonnet) 0/0/1/4, remédiée ; P2 ciblée (Haiku) 0/0/0/2, terminée ; développée, revue P1 à lancer (Sonnet), gates complets à lancer
   98-3-gabarit-de-page: review  # #1973 ; le déploiement de la pagination reste à #1525 ; 2026-12-08 développée (T1-T9, sans comptabilite-analytique.tex : #1983 non fusionnée), mutations vues rouges, E2E ciblé 87/87 ; revue P1 complète (Opus) à lancer, gate complet et E2E complet à l'orchestrateur
-  98-4-tableau-commun: review  # #1974, #1975, #1976 ; 2026-12-09 validation P1 (Sonnet) 0/0/0/8, terminée ; développée sauf la hauteur des lignes, qui attend Q-A (Project Lead) ; revue P1 (Opus, erreur d'attribution) 0/0/1/5, remédiée ; P2 complète à lancer (Sonnet)
+  98-4-tableau-commun: review  # #1974, #1975, #1976 ; 2026-12-09 validation P1 (Sonnet) 0/0/0/8, terminée ; développée sauf la hauteur des lignes, qui attend Q-A (Project Lead) ; revue P1 (Opus, erreur d'attribution) 0/0/1/5, remédiée ; P2 (Sonnet) 0/0/1/1, remédiée ; P3 ciblée à lancer (Haiku)
   98-5-formulaire-qui-dit-ou-corriger: backlog  # N8 proposée ; Q3
   98-6-champ-de-date-suisse: backlog  # N9 proposée ; le déploiement reste à #1897 ; première à sortir si l'échéance ne tient pas
   98-7-erreurs-qui-restent: backlog  # #1893 ; Q4 ; après l'entrée de l'Epic 94

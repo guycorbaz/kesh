@@ -247,6 +247,7 @@ Les 53 fichiers à `<table>` restants passent au composant avec l'epic qui touch
 - **Deux brouillons sans numéro du même fournisseur** ont le même nom de lien ; les Factures ont déjà cette limite.
 - **Icônes de 28 px** en mode Guidé, sous la cible de 44 px de la charte, au-dessus des 24 px exigés par WCAG 2.5.8 ; les agrandir toucherait tous les boutons.
 - **Le focus se perd** quand *Suivant* s'éteint à la dernière page : sans issue, à tracer.
+- **Les largeurs en allemand** (AC10) n'ont pas d'E2E : la langue est celle de l'instance, fixée au démarrage du serveur. La recette visuelle les tient (captures `-de-`, aucun défilement mesuré à 1280 ni à 1024 px).
 
 ## À tracer par l'orchestrateur
 
@@ -314,3 +315,8 @@ Développement : Opus 5.5, 2026-12-09, sur `494fdc12a` ; dernier commit de code 
   - **L4** : la garde relève tout geste de souris sur tout élément de tableau, et exige `import * as Table` ; les angles morts restants sont écrits en tête.
   - **L5** : sens de départ de chaque colonne (lu dans `toggleSort`), et retour à la première page aux Factures fournisseurs (lu dans `toggleNumberSort`).
   - Symptômes cherchés sur le dépôt : « second clic » (aucun autre site sur le tri) ; `ui/tooltip` (quatre autres emplois : fiche d'une facture, essai de courriel, `AccountingTooltip`, page de référence ; aucun n'est l'action d'une ligne de tableau, laissés tels quels).
+- 2026-12-09 — **Revue de code P2** (Sonnet, passe complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW ; remédiation de la P1 confirmée. Remédiation au seul commit `f45e1cdc9`, qui ne touche que des tests :
+  - **M1** : AC10 n'avait aucun test qui rougirait. Dans les deux specs des listes, un nom de 120 caractères avec espaces passe à la ligne à 1280 px, le montant et les actions restant visibles ; le même sans espace fait défiler le tableau, non la page. Mutations vues rouges dans les deux listes, puis restaurées : `whitespace-normal` retiré de la cellule du nom, `overflow-x-auto` retiré de `table.svelte`. L'allemand est un angle mort écrit.
+  - **L1** : `html.scrollWidth <= 1280` à 1024 px, vrai par construction, retiré de `helpers/largeur.ts` ; `main` et le conteneur du tableau restent mesurés.
+  - Gate ciblé : `npm run check` (0 erreur) et E2E des deux specs, sur le build de `0c25d7036`, dernier code de production. Gate et E2E complets au gate de la story.
+- **Tendance de la revue de code** (C/H/M/L) : P1 0/0/1/5 (Opus, erreur d'attribution), P2 0/0/1/1 (Sonnet). P3 **ciblée** sur `f45e1cdc9`, par Haiku (`98-4-review-prompt-p3.md`) : aucun code de production n'a changé depuis la P2.
