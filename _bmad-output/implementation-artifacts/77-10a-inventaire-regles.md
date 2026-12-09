@@ -146,3 +146,7 @@ Légende des chemins : `api` = `crates/kesh-api/src/`, `imp` = `crates/kesh-impo
 | R112 | « Les autres relevés en devise sont prévus pour une version ultérieure (#233) » | 406-407 | promesse non tenue ; mention d'issue | #233 est ouverte (feature « factures en devise et import CAMT non-CHF ») ; la documentation ne dit que ce que Kesh fait | retire ; « Kesh importe en francs suisses seulement » |
 
 *Les règles des prestataires (R201-R315, R401-R418) sont dans `77-10b-inventaire-regles.md`.*
+
+## Bilan à la fin du développement (2026-12-09)
+
+Recompté par script depuis ce fichier et `import-bancaire.tex` : **112 lignes** (R001-R112) ; **99** au sort « garde », **13** sans marqueur (R001, R005, R007, R013, R036, R040, R079, R085, R092, R105, R111, R112 retirées ou en renvoi, plus R077 retirée avec une phrase neuve). Les **99 marqueurs** `% R###` du chapitre égalent les 99 lignes « garde » (ensembles identiques). Zéro ligne « à relever » : les huit sont relevées (Dev Agent Record). R068 est marquée sur la phrase qui introduit le tableau de B4 ; R085 reste un renvoi sans marqueur.

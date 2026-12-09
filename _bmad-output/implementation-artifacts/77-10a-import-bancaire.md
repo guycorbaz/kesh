@@ -1,6 +1,6 @@
 # Story 77-10a : Manuel utilisateur, « Import bancaire » en langage clair : importer, profils, doublons, saisie (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche issue de la scission de la 77-10, **décidée par Guy le 2026-12-09** (Q1 à Q5, réponses par défaut retenues) : la 77-10a porte l'import de fichiers, la 77-10b (`77-10b-prestataires-paiement.md`) les comptes PayPal, Stripe et Wise. Rédigée le 2026-12-09 (Sonnet 5.5), selon le gabarit des fiches 77-17 et 77-23, dans le worktree `kesh-77-10`, branche `story/77-10a-import-bancaire` (partie de
 `release/2026-12-11` à `1dda98627`). Epic 77, grand epic par dérogation (porteur : #1507). **Aucune migration, aucun code de production, aucun changement d'API.** Aucune
@@ -133,16 +133,16 @@ Guy a retenu la scission le 2026-12-09 (Q1). La 77-10a porte B1 à B10 (112 règ
 
 ## Tâches
 
-- [ ] **T0 — Déplacement (première tâche, avant toute réécriture)** : créer `comptes-prestataires.tex` (`\section{Comptes PayPal, Stripe et Wise}\label{sec:comptes-prestataires}`) **par ancres, jamais par numéros de ligne** : de `\subsection{Comptes Wise}` jusqu'à la ligne qui précède `\subsection{Détection des doublons}`, puis de `\subsection{Comptes PayPal}` jusqu'à la fin du fichier ; retirer ces blocs d'`import-bancaire.tex` ; poser la ligne de `chapitres.txt` et l'`\input` de `user-manual.tex` ; vérifier que les neuf étiquettes citées résolvent et que G29 passe. **Seules retouches permises au texte déménagé** : retirer l'exemple `FEE-TRANSFER` (ligne 590 d'origine, P9, #1665) et la ligne « pas encore » de Wise ; poser en tête du chapitre neuf un encadré « À revoir » jusqu'à la 77-10b. Commit.
-- [ ] **T1 — Étape 0** : relever les 8 lignes « à relever » de l'inventaire (surtout `provider_accept.rs`, `wise.rs`, `paypal.rs`, `stripe.rs`, `bank_accounts.rs`) ; relire `sprint-status.yaml` et les fichiers d'epic de `main`
+- [x] **T0 — Déplacement (première tâche, avant toute réécriture)** : créer `comptes-prestataires.tex` (`\section{Comptes PayPal, Stripe et Wise}\label{sec:comptes-prestataires}`) **par ancres, jamais par numéros de ligne** : de `\subsection{Comptes Wise}` jusqu'à la ligne qui précède `\subsection{Détection des doublons}`, puis de `\subsection{Comptes PayPal}` jusqu'à la fin du fichier ; retirer ces blocs d'`import-bancaire.tex` ; poser la ligne de `chapitres.txt` et l'`\input` de `user-manual.tex` ; vérifier que les neuf étiquettes citées résolvent et que G29 passe. **Seules retouches permises au texte déménagé** : retirer l'exemple `FEE-TRANSFER` (ligne 590 d'origine, P9, #1665) et la ligne « pas encore » de Wise ; poser en tête du chapitre neuf un encadré « À revoir » jusqu'à la 77-10b. Commit.
+- [x] **T1 — Étape 0** : relever les 8 lignes « à relever » de l'inventaire (surtout `provider_accept.rs`, `wise.rs`, `paypal.rs`, `stripe.rs`, `bank_accounts.rs`) ; relire `sprint-status.yaml` et les fichiers d'epic de `main`
   (Epics 94 à 98 : libellés d'écran) ; relever au catalogue fr-CH les libellés d'audit et les messages cités ; fixer la fenêtre de l'annexe ; relire G26 (`textes_coherents.rs`) pour confirmer ce qu'elle refuse.
-- [ ] **T2 — B1 à B3**, une section à la fois ; B3 reprend `sec:doublons-kesh` et l'ancienne sous-section « Détection des doublons » (lignes 504-531) est supprimée du fichier ; mesure et commit après chacune ; `\keshdebuttroisparties` en tête.
-- [ ] **T3 — B4 à B6**, commit.
-- [ ] **T4 — B7 à B10**, commit.
-- [ ] **T5 — Annexe et note** : entrées de l'annexe pour les mentions retirées, ligne de la note « chapitres réécrits », inventaire final (marqueurs et décomptes recomptés), commit. *(`\keshfintroisparties` se place après B10 ; B3 a repris `sec:doublons-kesh` à la tâche T2.)*
-- [ ] **T6 — Manuel** : **corriger** dans `comptabilite-multi-devises.tex:78` la phrase qui limite à PayPal l'exception du lien d'un compte en devise à un compte bancaire (« PayPal, Stripe ou Wise » ; étiquettes inchangées : `bank_accounts.rs:505-512`) ; puis relever dans les autres chapitres les règles redites que ce chapitre possède désormais (`comptes-bancaires.tex`, `faq-et-depannage-utilisateur.tex`, `tableau-de-bord.tex`,
+- [x] **T2 — B1 à B3**, une section à la fois ; B3 reprend `sec:doublons-kesh` et l'ancienne sous-section « Détection des doublons » (lignes 504-531) est supprimée du fichier ; mesure et commit après chacune ; `\keshdebuttroisparties` en tête.
+- [x] **T3 — B4 à B6**, commit.
+- [x] **T4 — B7 à B10**, commit.
+- [x] **T5 — Annexe et note** : entrées de l'annexe pour les mentions retirées, ligne de la note « chapitres réécrits », inventaire final (marqueurs et décomptes recomptés), commit. *(`\keshfintroisparties` se place après B10 ; B3 a repris `sec:doublons-kesh` à la tâche T2.)*
+- [x] **T6 — Manuel** : **corriger** dans `comptabilite-multi-devises.tex:78` la phrase qui limite à PayPal l'exception du lien d'un compte en devise à un compte bancaire (« PayPal, Stripe ou Wise » ; étiquettes inchangées : `bank_accounts.rs:505-512`) ; puis relever dans les autres chapitres les règles redites que ce chapitre possède désormais (`comptes-bancaires.tex`, `faq-et-depannage-utilisateur.tex`, `tableau-de-bord.tex`,
   `exercices-comptables.tex`, `reconciliation-bancaire.tex`) pour les fiches 77-4, 77-8, 77-11 et 77-15 ; aucune modification de leur texte ; **relevé confié à la 77-10a seule**, la 77-10b réécrit ce que le relevé lui désigne ; commit.
-- [ ] **T7 — Captures** (F7), gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC6) ; poussée de la branche à chaque étape franchie.
+- [x] **T7 — Captures** (F7), gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC6) ; poussée de la branche à chaque étape franchie.
 
 ## Gates
 
@@ -192,6 +192,64 @@ Aucun module de production. Fichiers : `import-bancaire.tex`, `comptes-prestatai
 `crates/kesh-api/src/routes/{bank_imports,bank_profiles,bank_statements_manual,bank_import_fingerprint,wise_imports,wise,paypal,stripe,provider_accept}.rs`, `crates/kesh-import/src/{csv,camt053,paypal,stripe,wise}`,
 `crates/kesh-core/src/bank_imports.rs`, `crates/kesh-reconciliation/src/{wise,provider_review}.rs`, `crates/kesh-core/src/bank_imports/manual.rs`, `frontend/src/lib/features/bank-import/`, `crates/kesh-i18n/locales/fr-CH/messages.ftl`.
 
+## Dev Agent Record
+
+Développement du 2026-12-09 (Opus 5.5, `bmad-dev-story`), branche `story/77-10-import-bancaire`. Journaux, script et sources des captures : `kesh-gate-logs/s77-10a/`.
+
+### Étape 0
+
+- Fusion de `origin/main` (`8e3f5acb4`) : conflits dans `CHANGELOG.md`, `CLAUDE.md`, `kesh-style.sty` (résolus par la résolution mémorisée, identiques à `origin/main`) et trois PDF (`admin-manual.pdf`, `marketing-brochure.pdf`, `user-manual.pdf`, repris de `origin/main` : aucun PDF ne se commite dans la branche). Aucun conflit dans un `.tex` ni dans du code.
+- Relecture contre l'arbre fusionné : `git diff HEAD^1 HEAD` est vide sur `bank_imports.rs`, `bank_statements_manual.rs`, `crates/kesh-import`, `crates/kesh-core/src/bank_imports*`, `frontend/src/lib/features/bank-import`, `messages.ftl`, `lib.rs`, `+layout.svelte`, `bank_profiles.rs`, les dépôts `bank_imports` et `bank_accounts`, `bank_accounts.rs`, `config.rs` : aucune ligne citée n'a bougé. Les libellés d'écran de la fiche valent donc encore (`Quotidien` → `Importer des relevés`, `Administration` → `Profils bancaires`).
+- Les 8 lignes « à relever », lues :
+  - R042 : `reconciliation.rs:1646, 1668` (« absente, supprimée » : `BANK_TRANSACTION_NOT_FOUND`, rendu dans `failed[]`).
+  - R052 : `parser.rs:213-217`, doc du module (lignes 15-22) : seule la ligne vide (aucun caractère) est sautée ; le chapitre n'affirme que cela, la ligne d'espaces reste un angle mort (non écrite).
+  - R074 : `BankImportUpload.svelte:223` (`resetConfirmations()` dans `runPreview`) et `:166-172`.
+  - R076 : `BankImportUpload.svelte:136-148` (`loadProfiles` remet `bankProfileId` à `null` si le profil a disparu).
+  - R078 : `BankImportUpload.svelte:194-208` (`reset()` ne touche pas `bankProfileId`).
+  - R095 : `manual-statement.ts:256-258` (`canVerify` : compte, `periodFrom` et `periodTo` valides).
+  - R103 : `bank_imports.rs:2147-2149` (`new_txs.is_empty()` rend `Ok`, relevé sans ligne non refusé) et `:1150-1171` (« déjà importé » d'abord).
+  - R105 : retiré du corps, angle mort déclaré (fiche).
+- `sprint-status.yaml` : les Epics 94 à 98 ne changent aucun libellé de l'écran d'import (aucune ligne de `messages.ftl` ni de `+layout.svelte` modifiée).
+
+### Questions de Guy (2026-12-09)
+
+Appliquées comme tranchées : scission 77-10a/77-10b ; B4 sans nom de banque ; PayPal, Stripe et Wise ne figurent que comme libellés d'écran ou noms de pages dans le texte de la 77-10a ; « si la réponse se perd » réduite à une règle ; conseil de fréquence retiré.
+
+### Ce qui a tourné
+
+- `python3 -I scripts/langage-clair.py mesure|glossaire|structure docs/manual/fr/chapitres/utilisateur/import-bancaire.tex --label sec:import-bancaire`. **Avant** (lignes 1-420 et 504-542) : 250 phrases, 83 au-dessus du seuil, plus longue 59 mots, 5 paragraphes de plus de cinq phrases, 3 termes à éviter, erreurs de structure. **Après** : 362 phrases, **0** au-dessus du seuil, plus longue 25 mots, **0** paragraphe de plus de cinq phrases, **0** terme à éviter, 10 sous-sections, 0 erreur de structure, **99 marqueurs** égaux aux 99 lignes « garde » de l'inventaire (recompté par script : ensembles identiques).
+- `cargo nextest run --no-fail-fast -E 'binary(textes_coherents)'` : 49 sur 49 verts, sur le texte final (un premier passage rouge sur G4, « 9999 », corrigé : « années à quatre chiffres, sans zéro en tête »). Gate ciblé seulement ; ni gate complet ni E2E (AC12).
+- `make user` sur une copie de travail hors dépôt (3 passes, stable) : 0 `undefined reference` ; 37 `Overfull \hbox` de paragraphe contre 40 sur `origin/main` (aucun nouveau, trois de moins). Aucun PDF commité.
+- PDF aplati (`pdftotext … | tr '\n' ' ' | tr -s ' '`) : dans le chapitre, plus de « automatiser », « version ultérieure », « UBS », « tel quel », « cette version », aucun numéro de version ni d'issue. Les mêmes mots subsistent dans d'autres chapitres (rédaction ancienne : fiches de leurs chapitres) ou dans `comptes-prestataires.tex` (déménagé, 77-10b).
+- AC2 : `grep -niE "automatiser|prévus? pour une version|la plupart des banques|aucune limite de durée|tel quel|au moins une fois par semaine|pas encore|cette version|FEE-TRANSFER"` : vide sur `import-bancaire.tex`. Sur `comptes-prestataires.tex`, `FEE-TRANSFER|pas encore` : quatre « pas encore », tous d'état (lignes 55, 140 et 208 : « une écriture passée à la main et pas encore rattachée » ; ligne 118 : « une transaction plus récente n'y est pas encore »). `FEE-TRANSFER` et la phrase « L'écran d'annulation ne le dit pas encore » sont retirés.
+- AC4 : `grep -nE "[0-9]+\.[0-9]+\.[0-9]+|#[0-9]{2,4}|\\\\#|version~"` : vide sur `import-bancaire.tex`.
+
+### Ce qui a été fait
+
+- **T0** : `comptes-prestataires.tex` (`\section{Comptes PayPal, Stripe et Wise}`, `sec:comptes-prestataires`), déménagé par ancres, avec les six étiquettes ; ligne dans `chapitres.txt`, `\input` dans `user-manual.tex` ; encadré « À revoir » (`keshwarning` titré). Seules retouches : l'exemple `FEE-TRANSFER` (#1665) et la phrase « pas encore » de Wise. Les neuf étiquettes citées de l'extérieur résolvent (compilation sans `undefined`).
+- **T2 à T4** : B1 à B10 en trois parties, un concept par section, gabarit de `facturation.tex`. Étiquettes gardées : `sec:import-bancaire`, `sec:import-dans-kesh` (B1), `sec:doublons-kesh` (B3), `sec:supprimer-import` (B5), `sec:import-csv` (B6), `sec:import-csv-profil` (B8), `sec:releve-manuel` (B10) ; neuves : `sec:apercu-avertissements` (B2), `sec:profil-exemple` (B4), `sec:sens-montants` (B7), `sec:lignes-invalides` (B9). Les trois tableaux de refus et d'avertissements (B2, B7, B9, B10) emploient `keshrefus`, les intitulés de B10 redéfinis localement (« Avertissement », « Cause »).
+- **T5** : annexe (entrée de la 0.19.0 : seule mention retirée dans la fenêtre des quinze dernières versions, 0.17.8 à 0.26.0 ; les 0.17.2, 0.17.4, 0.17.5, 0.13.2 et 0.12.1 sont sorties de la fenêtre), ligne « Import bancaire » dans la note de `bienvenue-dans-kesh.tex` (`sec:bienvenue`).
+- **T6** : `comptabilite-multi-devises.tex` : « sauf au compte bancaire d'un compte PayPal, Stripe ou Wise ». Redites relevées, texte non modifié : `comptes-bancaires.tex:83-89` (saisie mensuelle et CSV d'un compte de carte : 77-8), `faq-et-depannage-utilisateur.tex:27-32` (relevé non relu et saisie : 77-15), `tableau-de-bord.tex:160-161` (relevé repris, solde de clôture : 77-4), `exercices-comptables.tex:47` (relevés de fin d'exercice : 77-7), `conseils-d-utilisation-au-quotidien.tex:24` (« Importez les relevés… » : renvoi sans règle de fréquence, rien à changer). `reconciliation-bancaire.tex` ne redit aucune règle de ce chapitre.
+- **T7** : trois captures reprises, base jetable `kesh_77_10a` (créée puis supprimée par le script), thème clair, données inventées (IBAN d'exemple, « Banque Exemple », « Acme SA »), `docs/manual/fr/screenshots/import-camt.png` (aperçu d'un CAMT.053, B1), `import-doublons.png` (transactions qui chevauchent un import précédent, B3), `import-csv.png` (début du formulaire de profil, B6).
+
+### Écarts à la fiche
+
+- **Captures dans le dépôt** : les trois PNG sont aussi copiés dans `docs/manual/fr/screenshots/` (le manuel ne les trouve que là, comme pour la 77-13) ; les sources et le script restent dans `kesh-gate-logs/s77-10a/`.
+- `import-csv.png` est partielle (nom, format de date, séparateurs, encodage) : le reste du formulaire montre à l'écran « comme UBS » et « Relevé CSV d'UBS : 9 » (`messages.ftl:1700, 1703, 1707`), un nom de banque que le manuel ne porte pas. À signaler à Guy : ces libellés d'écran relèvent du code, non de cette story.
+- **R068** : marqueur posé sur la phrase qui introduit le tableau de réglages de B4.
+- **R085** : renvoi (aucun marqueur, comme l'inventaire) ; **R091** : une règle ; **R092**, **R001**, **R005**, **R007**, **R111** : retirés ; **R105** : angle mort.
+- Sections de B3 : les trois limites de R104 forment deux puces.
+- B9 : les refus « plusieurs devises » et « devise autre que le franc suisse » portent « — » en « Que faire » (aucun remède dans le catalogue ni le chapitre : on n'en invente pas).
+- B2 : le refus « XML mal formé » est rangé au tableau des avertissements, bien que ce soit un refus à l'aperçu.
+
+### Issues liées (aucune fermée ici)
+
+#1665 (exemple `FEE-TRANSFER`, retiré du manuel ; la PR la cite en `refs`) ; #837 (période déjà saisie à la main non signalée : R098, écrit au manuel) ; #1367 (réponse perdue puis second clic : R091) ; #1888 (entrées de menu des prestataires : 77-10b) ; 96-2 (versement écrit deux fois, v0.27.0 : 77-10b).
+
+### Fichiers touchés
+
+`docs/manual/fr/chapitres/utilisateur/{import-bancaire,comptes-prestataires,annexes,bienvenue-dans-kesh,comptabilite-multi-devises}.tex`, `docs/manual/fr/user-manual.tex`, `docs/manual/chapitres.txt`, `docs/manual/fr/screenshots/import-{camt,csv,doublons}.png`, cette fiche, `77-10a-inventaire-regles.md`, `sprint-status.yaml`.
+
 ## Change Log
 
 - 2026-12-09 : fiche rédigée (Sonnet 5.5), inventaire de 174 lignes (112 + 29 + 15 + 18), 2 promesses non tenues, 5 affirmations douteuses, 16 règles omises, 8 lignes à relever à l'étape 0. Scission proposée (Q1). *(Annotation du 2026-12-09, P3 : 8 lignes de règles ; le 42 comptait la ligne de légende de l'inventaire.)*
@@ -204,3 +262,4 @@ Aucun module de production. Fichiers : `import-bancaire.tex`, `comptes-prestatai
 - 2026-12-09 : passe ciblée (Sonnet) sur 903139faa, 0/0/2/5, remédiée en un lot, prémisses relues. M1 : le déménagement emportait la promesse `FEE-TRANSFER` (#1665) et « pas encore » sans propriétaire : la tâche de déplacement (T0) les retire et pose un encadré « À revoir », AC2 contrôle aussi `comptes-prestataires.tex`. M2 : déplacement par ancres, premier. L1 : `chapitres.txt` et `user-manual.tex` posés par T0. L2 : restes d'avant la scission retirés (F1, F6, angles morts), tâches renumérotées T0 à T7 (les numéros des lignes ci-dessus restent ceux d'alors). L3 : une seule branche `story/77-10-import-bancaire` pour 77-10a et 77-10b. L5 : le relevé des redites est confié à la 77-10a (T6). Prochaine : passe ciblée Haiku, `77-10a-validate-prompt-p4-ciblee.md`.
 - 2026-12-09 : **passe ciblée P4** (Haiku, commit `9f2715c1f`) : 0/0/0/3, tous de texte, corrigés par l'orchestrateur et contrôlés par `grep` : renvois de P7 et P9 à la T0 de la 77-10a ; les identifiants R2xx à R4xx cités ici portent la marque ᵇ (inventaire de la 77-10b) ; AC2 dit où se justifient les « pas encore » d'état. **Validation terminée** pour la 77-10a.
 - 2026-12-09 : relevé de la validation P1 de la 77-10b (M1) reporté ici : #1665 en `refs` seulement, jamais fermée par la PR du manuel (l'aide de l'écran porte le même exemple).
+- 2026-12-09 : **développement** (Opus 5.5, `bmad-dev-story`), `Status: review`. Étape 0 : `origin/main` fusionné, aucune ligne citée n'a bougé, 8 lignes « à relever » lues. Questions de Guy du 2026-12-09 appliquées : scission 77-10a/77-10b, B4 sans nom de banque, PayPal, Stripe et Wise gardés comme libellés d'écran (une phrase du guide l'admet), « si la réponse se perd » réduite à une règle, conseil de fréquence retiré. B1 à B10 écrites, 99 marqueurs, prestataires déménagés, trois captures, annexe et note, gate ciblé `binary(textes_coherents)` vert. Revue de code à lancer (règle d'itération, modèle différent d'Opus).

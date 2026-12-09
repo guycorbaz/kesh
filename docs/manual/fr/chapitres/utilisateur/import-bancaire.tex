@@ -79,8 +79,8 @@ L'aperçu montre ce que Kesh a lu avant tout enregistrement. Chaque avertissemen
     lignes invalides d'un CSV & une date ou un montant est illisible (\S\ref{sec:lignes-invalides}) & corrigez le fichier, ou cochez \emph{Importer les lignes valides quand même} \\ % R015
     encodage différent de celui du profil & les accents risquent d'être faux & vérifiez le profil, ou cochez \emph{Importer avec l'encodage détecté} \\ % R015
     solde de clôture incohérent & l'écart dépasse un centime entre le solde de clôture et le calcul du relevé & vérifiez le fichier, ou cochez \emph{Importer malgré l'écart de solde} \\ % R028
-    devise non supportée (CAMT.053, ou CSV dont le profil lit la colonne Devise) & Kesh importe en francs suisses seulement & aucune confirmation n'est possible~: demandez un relevé en francs suisses \\ % R017
-    «~Fichier XML mal formé ou tronqué~» & le XML est incomplet ou porte une entité inconnue, comme \texttt{\&nom;} & demandez un nouvel export à la banque \\ % R019
+    devise non supportée (CAMT.053, ou CSV dont le profil lit la colonne Devise) & Kesh importe en francs suisses seulement & aucune confirmation n'est possible \\ % R017
+    «~Fichier XML mal formé ou tronqué~» & le XML est incomplet ou porte une entité inconnue, comme \texttt{\&nom;} & vérifiez l'export de la banque, puis redéposez-le \\ % R019
 \end{keshrefus}
 
 %%── B3 ──
@@ -98,7 +98,7 @@ Le libellé n'en fait pas partie. Kesh ne les écarte jamais en silence~: l'aper
     \item Gardez \emph{Ignorer les doublons (par défaut)}, ou choisissez \emph{Importer quand même}. % R016
 \end{keshetapes}
 
-\keshscreenshot{import-doublons.png}{Avertissement de doublons lors de l'import d'un fichier déjà importé.}
+\keshscreenshot{import-doublons.png}{Avertissement des transactions qui chevauchent un import précédent, avec le choix de les ignorer ou de les importer.}
 
 \keshregles
 
@@ -215,7 +215,7 @@ Un CSV n'a pas de format commun~: chaque banque choisit ses colonnes, ses sépar
     \item Cliquez sur \emph{Créer}.
 \end{keshetapes}
 
-\keshscreenshot{import-csv.png}{Formulaire d'un profil bancaire CSV~: colonnes, encodage et séparateurs.}
+\keshscreenshot{import-csv.png}{Début du formulaire d'un profil bancaire CSV~: nom, format de date, séparateurs et encodage.}
 
 \keshregles
 
@@ -345,8 +345,8 @@ Kesh n'importe jamais partiellement ces fichiers. Il les refuse en entier, même
 
 \begin{keshrefus}
     un montant de signe contraire à sa colonne & le profil et le fichier ne s'accordent pas (\S\ref{sec:sens-montants}) & réglez le sens des débits, ou corrigez le fichier \\ % R110
-    un relevé à plusieurs devises & Kesh importe un relevé dans une seule devise & demandez un relevé par devise \\ % R110
-    un relevé dont la devise n'est pas le franc suisse (le profil lit la colonne Devise) & Kesh importe en francs suisses seulement & demandez un relevé en francs suisses \\ % R110
+    un relevé à plusieurs devises & Kesh importe un relevé dans une seule devise & — \\ % R110
+    un relevé dont la devise n'est pas le franc suisse (le profil lit la colonne Devise) & Kesh importe en francs suisses seulement & — \\ % R110
 \end{keshrefus}
 
 %%── B10 ──
@@ -377,7 +377,7 @@ N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont c
     \item Le numéro du relevé compte 255 caractères au plus. % R083
     \item Un solde compte treize chiffres avant la virgule au plus, sans séparateur de milliers, et deux décimales. % R083
     \item Saisissez les deux soldes, ou aucun. Kesh refuse un seul solde. Un zéro saisi est un solde. % R084
-    \item Sans soldes, Kesh ne contrôle aucun équilibre et n'affiche aucun écart. % R085
+    \item Sans soldes, Kesh ne contrôle aucun équilibre et n'affiche aucun écart.
     \item Le libellé est requis~; il compte 500 caractères au plus. % R086
     \item La date est dans la période. La valeur est facultative. La contrepartie et la référence sont facultatives, 255 caractères au plus. % R086
     \item Une ligne porte un seul montant, positif, de deux décimales au plus. Une ligne entièrement vide est ignorée. Une croix retire une ligne. % R087
