@@ -35,7 +35,7 @@ const updateContactMock = vi.hoisted(() => vi.fn());
 const archiveContactMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/contacts/contacts.api', () => ({
 	listContacts: (q?: unknown) => listContactsMock(q),
-	getContact: (id: number) => getContactMock(id),
+	getContact: (id: number, call?: unknown) => getContactMock(id, call),
 	createContact: (p: unknown) => createContactMock(p),
 	updateContact: (id: number, p: unknown) => updateContactMock(id, p),
 	archiveContact: (id: number, p: unknown) => archiveContactMock(id, p),
@@ -157,7 +157,8 @@ describe('AC1 — le formulaire reste ouvert, la saisie intacte', () => {
 		await enregistrer();
 
 		await waitFor(() => expect(getContactMock).toHaveBeenCalledTimes(1));
-		expect(getContactMock).toHaveBeenCalledWith(1);
+		// Sans rejeu : un échec de relecture s'affiche tout de suite (motif de la 34-8).
+		expect(getContactMock).toHaveBeenCalledWith(1, { retry: false });
 		await waitFor(() => expect(tid('contact-conflict-notice')).not.toBeNull());
 		expect(formOuvert()).toBe(true);
 		expect(champ('form-phone').value).toBe('021 999 99 99');

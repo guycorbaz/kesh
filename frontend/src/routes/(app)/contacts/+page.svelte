@@ -831,7 +831,8 @@
 		if (!current()) return;
 		let fresh: ContactResponse;
 		try {
-			fresh = await getContact(sent.id);
+			// `retry: false` : un échec de relecture s'affiche tout de suite, sans ~14 s de rejeu (motif de la 34-8).
+			fresh = await getContact(sent.id, { retry: false });
 		} catch {
 			// Relecture impossible : la saisie et la version restent, le clic suivant reçoit un nouveau 409.
 			if (current()) editConflict = { notice: null, refusal: 'reload-failed', storedDays: false };
