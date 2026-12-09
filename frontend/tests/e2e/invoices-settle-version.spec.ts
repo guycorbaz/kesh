@@ -5,7 +5,7 @@ import {
   authedApiContext,
   disposeContextSafe,
 } from "./helpers/test-state";
-import { invoiceVersionViaApi, todayInZurich } from "./helpers/api-fixtures";
+import { invoiceVersionViaApi, settleByApi, todayInZurich } from "./helpers/api-fixtures";
 
 /**
  * Story 34-5 (#951) — un second envoi du même règlement sans relecture n'écrit pas un
@@ -65,35 +65,6 @@ async function validatedInvoice(page: import("@playwright/test").Page): Promise<
   } finally {
     await disposeContextSafe(ctx);
   }
-}
-
-/** Le compte de caisse 1000 du seed. */
-async function caisse(ctx: import("@playwright/test").APIRequestContext): Promise<number> {
-  const accounts = (await (await ctx.get("/api/v1/accounts")).json()) as {
-    id: number;
-    number: string;
-  }[];
-  const found = accounts.find((a) => a.number === "1000");
-  expect(found, "compte 1000 du seed").toBeTruthy();
-  return found!.id;
-}
-
-/** `POST` d'un règlement de `amount` par la caisse, à la `version` donnée. */
-async function settleByApi(
-  ctx: import("@playwright/test").APIRequestContext,
-  id: number,
-  amount: string,
-  version: number,
-) {
-  return ctx.post(`/api/v1/invoices/${id}/settlements`, {
-    data: {
-      settlementType: "internal_account",
-      accountId: await caisse(ctx),
-      amount,
-      settledOn: todayInZurich(),
-      version,
-    },
-  });
 }
 
 async function settlementCount(page: import("@playwright/test").Page, id: number) {

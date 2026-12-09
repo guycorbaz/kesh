@@ -475,7 +475,7 @@
 {#if loading && items.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if items.length === 0}
-	<EmptyState>{i18nMsg('invoice-empty-list', 'Aucune facture.')}</EmptyState>
+	<EmptyState data-testid="invoice-empty-list">{i18nMsg('invoice-empty-list', 'Aucune facture.')}</EmptyState>
 {:else}
 	<Table.Root>
 		<Table.Header>

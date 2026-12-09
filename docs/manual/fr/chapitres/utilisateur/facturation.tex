@@ -34,7 +34,15 @@ Rien à faire~: chaque geste change l'état.
     \item Un tiret, ou le compte d'un brouillon daté hors de tout exercice, reste du texte sans lien. % R009 % R416
     \item Réglée en partie, la facture reste validée et s'affiche \emph{Partiellement payée}, avec son reste dû. À zéro, elle est payée. % R010
     \item La liste des factures montre l'état par une pastille~: \emph{Brouillon} grise, \emph{Validée} bleue, \emph{Annulée} rouge clair. Le mot est toujours écrit. % R459
-    \item Cette liste ne dit pas si une facture est payée~: une facture payée y reste \emph{Validée}. L'échéancier le dit (\S\ref{sec:echeancier}). % R459
+    \item Cette liste ne dit pas, ligne par ligne, si une facture est payée~: une facture payée y reste \emph{Validée}. Le contrôle \emph{Paiement}, au-dessus de la liste, la retrouve, et l'échéancier le dit (\S\ref{sec:echeancier}). % R459
+    \item Au-dessus de la liste, le contrôle \emph{Paiement} offre quatre choix~: \emph{Toutes}, \emph{Impayées}, \emph{En retard}, \emph{Payées}. À l'ouverture, \emph{Toutes}~: aucune facture n'est écartée. % R510
+    \item Une facture est \emph{payée} quand son reste dû est à zéro~: règlement complet, solde par abandon de créance ou par règlement groupé. Réglée en partie, elle compte parmi les \emph{Impayées}. Les \emph{Impayées} comprennent les factures \emph{En retard}. % R511
+    \item Une facture est \emph{en retard} dès le lendemain de son échéance, au jour de Zurich (comme dans l'échéancier)~; une facture sans échéance n'est jamais en retard. % R512
+    \item Seules les factures validées ont un paiement~: avec un choix autre que \emph{Toutes}, les brouillons et les factures annulées ne sont pas listés. % R513
+    \item Le statut et le paiement ne se contredisent pas~: tant qu'un paiement est choisi, \emph{Brouillon} et \emph{Annulée} sont grisés dans \emph{Statut}~; tant que \emph{Statut} est \emph{Brouillon} ou \emph{Annulée}, les choix de paiement autres que \emph{Toutes} sont grisés. Choisissez d'abord \emph{Tous les statuts}. % R514
+    \item Le choix se garde dans l'adresse de la page (\texttt{/invoices?paymentStatus=overdue})~: le rechargement et un lien partagé le retrouvent. Une valeur inconnue revient à \emph{Toutes}~; un lien qui demande à la fois \emph{Brouillon} ou \emph{Annulée} et un paiement garde le paiement et revient à \emph{Tous les statuts}. % R515
+    \item Choisir un paiement ramène à la première page et garde la recherche, le client, les dates et le tri~; le nombre de factures affiché suit le choix. \emph{Réinitialiser} ne l'efface pas. % R516
+    \item L'échéancier propose les mêmes quatre choix, mais s'ouvre sur \emph{Impayées}~; la liste des factures s'ouvre sur \emph{Toutes}. Dans l'échéancier, \emph{Toutes} ne montre que des factures validées~; dans la liste, \emph{Toutes} montre aussi les brouillons et les factures annulées. % R517
     \item Une facture dont les rappels sont suspendus porte aussi la pastille \emph{Suspendu}. Annulée ensuite, elle montre les deux pastilles, \emph{Annulée} et \emph{Suspendu}. % R459
     \item Partout où Kesh liste des factures ou des avoirs, le total est TVA comprise. % R449
     \item Chaque ligne de la liste des factures montre, sous \emph{Total TTC}, le total TVA comprise, arrondi compris, comme la fiche. Jamais le hors taxe. % R447
