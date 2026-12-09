@@ -779,6 +779,31 @@ describe('Envoi périmé — le succès ou le refus d’un envoi du formulaire f
 		expect(formOuvert()).toBe(true);
 	});
 
+	it('un refus IDE de A arrive après l’ouverture de B : l’avertissement préventif de B reste affiché (M-L3b)', async () => {
+		liste(A, B);
+		mount();
+		await ouvrirEdition(0);
+		const envoi = differe<unknown>();
+		updateContactMock.mockReturnValueOnce(envoi.promesse);
+		await saisir('form-phone', '021 999 99 99');
+		await enregistrer();
+		await fermerPuisOuvrirB();
+		// Un titulaire de l'IDE saisi dans B : la sonde préventive affiche son nom.
+		listContactsMock.mockImplementation((q?: { search?: string }) =>
+			Promise.resolve(
+				q?.search
+					? { items: [{ ...A, id: 7, name: 'Dubarde Vins SA', ideNumber: 'CHE123456788' }], total: 1, limit: 20, offset: 0 }
+					: { items: [A, B], total: 2, limit: 20, offset: 0 }
+			)
+		);
+		await saisir('form-ide', 'CHE-123.456.788');
+		await waitFor(() => expect(tid('contact-duplicate-ide')?.textContent ?? '').toContain('Dubarde Vins SA'));
+
+		envoi.rejeter({ code: 'IDE_ALREADY_EXISTS', message: 'x', status: 409 });
+		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalled());
+		expect(tid('contact-duplicate-ide')?.textContent ?? '').toContain('Dubarde Vins SA');
+	});
+
 	it('B n’est pas grisé par l’envoi encore en vol de A (M-L3c)', async () => {
 		liste(A, B);
 		mount();
