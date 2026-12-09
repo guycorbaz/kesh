@@ -104,6 +104,7 @@ async function createSupplierInvoiceViaApi(
 	contactId: number,
 	expenseAccountId: number,
 	validate = true,
+	supplierInvoiceNumber: string | null = uniq('FF'),
 ): Promise<number> {
 	const today = todayInZurich();
 	const ctx = await authedApiContext(page);
@@ -111,7 +112,7 @@ async function createSupplierInvoiceViaApi(
 		const res = await ctx.post('/api/v1/supplier-invoices', {
 			data: {
 				contactId,
-				supplierInvoiceNumber: uniq('FF'),
+				supplierInvoiceNumber,
 				invoiceDate: today,
 				dueDate: today,
 				lines: [
@@ -199,6 +200,41 @@ test.describe('Factures fournisseurs', () => {
 	// Story 25-3-a-2 (#414) — payer, puis annuler le RÈGLEMENT : la facture
 	// redevient « validée », à payer, et l'écriture inverse est passée (Story v017-4b :
 	// l'état `open` se nomme « Validée », décision Q4).
+	// Story 98-4 (#1976) — une ligne s'ouvre au clavier, même un brouillon sans aucun numéro ; Ctrl+clic
+	// sur le lien ouvre un onglet sans quitter la liste ; un clic ailleurs dans la ligne l'ouvre toujours.
+	test('la liste s’ouvre au clavier, à Ctrl+clic et au clic de ligne (98-4)', async ({ page, context }) => {
+		await login(page);
+		const { expenseAccountId } = await ensureConfigAndAccounts(page);
+		const name = uniq('Sans numéro');
+		const supplierId = await createSupplierViaApi(page, name);
+		const id = await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false, null);
+		const liste = `/supplier-invoices?search=${encodeURIComponent(name)}`;
+		const fiche = new RegExp(`/supplier-invoices/${id}$`);
+
+		await page.goto(liste);
+		const lien = page.getByTestId('supplier-invoice-open');
+		await expect(lien).toHaveCount(1);
+		await expect(lien).toHaveAttribute('aria-label', new RegExp(name));
+		await page.getByTestId('supplier-invoices-sort-internal-number').focus();
+		await page.keyboard.press('Tab');
+		await expect(lien).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(fiche);
+
+		await page.goto(liste);
+		await expect(lien).toHaveCount(1);
+		const onglet = context.waitForEvent('page');
+		await lien.click({ modifiers: ['ControlOrMeta'] });
+		const neuf = await onglet;
+		await expect(neuf).toHaveURL(fiche);
+		await expect(page).toHaveURL(/\/supplier-invoices\?search=/);
+		await expect(lien).toBeVisible();
+		await neuf.close();
+
+		await page.getByTestId('supplier-invoice-row-date').click();
+		await expect(page).toHaveURL(fiche);
+	});
+
 	test('payer puis annuler le règlement : la facture redevient validée', async ({ page }) => {
 		await login(page);
 		const { expenseAccountId, internalAccountId } = await ensureConfigAndAccounts(page);

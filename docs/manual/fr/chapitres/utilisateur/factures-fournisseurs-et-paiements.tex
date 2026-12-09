@@ -164,7 +164,7 @@ type d'origine), puis relancez la validation.
 
 \subsection{Le numéro interne}\label{sec:numero-interne-fournisseur}
 
-Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{validée} un \textbf{numéro interne} unique dans la société, \texttt{FF-2026-001} au format par défaut, pour classer et retrouver les \textbf{factures papier}. Le numéro du fournisseur reste, facultatif~: il sert aux recherches et, depuis la version~0.20.0, au refus des doublons (\S\ref{sec:doublons-fournisseur}), mais deux fournisseurs peuvent avoir la même numérotation, et certains n'en ont pas. La liste montre les deux, en deux colonnes~; la colonne \emph{N° interne} se trie, et le champ de recherche trouve le numéro interne, le numéro du fournisseur et le nom du fournisseur. Comme les listes des factures client et des avoirs, elle montre le total TVA comprise, dans la colonne \emph{TTC}. Les nouvelles écritures portent les deux au libellé~: \emph{Facture fournisseur FF-2026-001 (ABC-123) - Dupont SA}, \emph{Règlement fournisseur FF-2026-001 (ABC-123) - Dupont SA}~; les écritures d'avant la mise à jour gardent le leur.
+Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{validée} un \textbf{numéro interne} unique dans la société, \texttt{FF-2026-001} au format par défaut, pour classer et retrouver les \textbf{factures papier}. Le numéro du fournisseur reste, facultatif~: il sert aux recherches et, depuis la version~0.20.0, au refus des doublons (\S\ref{sec:doublons-fournisseur}), mais deux fournisseurs peuvent avoir la même numérotation, et certains n'en ont pas. La liste montre les deux, en deux colonnes~; la colonne \emph{N° interne} est la seule que l'on trie (un premier clic sur l'en-tête donne l'ordre croissant, un second l'ordre décroissant, et une flèche montre le sens~; au clavier, \emph{Tab} puis \emph{Entrée} ou \emph{Espace}), et le champ de recherche trouve le numéro interne, le numéro du fournisseur et le nom du fournisseur. Comme les listes des factures client et des avoirs, elle montre le total TVA comprise, dans la colonne \emph{TTC}. Les nouvelles écritures portent les deux au libellé~: \emph{Facture fournisseur FF-2026-001 (ABC-123) - Dupont SA}, \emph{Règlement fournisseur FF-2026-001 (ABC-123) - Dupont SA}~; les écritures d'avant la mise à jour gardent le leur.
 
 \textbf{Quand il naît.} À la validation, jamais avant~: un brouillon jamais validé n'en a pas, et sa fiche dit «~Attribué à la validation~». Une facture repassée en brouillon \textbf{garde} le sien, et le reprend à sa revalidation. Les factures déjà saisies et validées l'ont reçu à la mise à jour vers la version~0.17.5, par ordre de date.
 
@@ -617,7 +617,9 @@ d'audit.
 \textbf{50 factures par page}, avec leur nombre. S'il y a plus d'une page, elle ajoute la plage
 affichée («~51--100 sur 120~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif
 sur la première page, \emph{Suivant} sur la dernière~; à une seule page, ni plage ni boutons.
-Chaque facture y est atteignable, si ancienne soit-elle. Elle se \textbf{filtre par statut depuis
+Chaque facture y est atteignable, si ancienne soit-elle. Cliquer une ligne, ou l'icône \emph{Voir}
+au bout de la ligne, ouvre la facture~; au clavier, \emph{Tab} atteint l'icône, \emph{Entrée} ouvre.
+La liste se \textbf{filtre par statut depuis
 l'adresse}~: \texttt{/supplier-invoices?status=draft} ne montre que les brouillons (de tous les
 exercices), un bandeau le dit et son lien \emph{Afficher toutes les factures} revient à la liste
 complète, factures annulées comprises (la case \emph{Afficher les factures annulées} cochée)~;

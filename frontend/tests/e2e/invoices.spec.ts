@@ -991,3 +991,53 @@ test('liste des factures : la ligne lit le même Total TTC que la fiche (90-1)',
 	const pied = page.locator('tfoot tr', { hasText: 'Total TTC' }).locator('td').last();
 	await expect(pied).toHaveText('972.90');
 });
+
+// Story 98-4 (#1975) — Tab, Entrée et Espace ne se jouent pas dans jsdom : le tri au clavier se prouve ici.
+test('liste des factures : on trie au clavier, et le focus reste sur l’en-tête (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Tri clavier'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await createInvoiceWithLinesViaApi(page, contactId, 2, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	await expect(page.getByTestId('invoice-row-date')).toHaveCount(2);
+
+	const contact = page.getByTestId('invoices-sort-contact');
+	const total = page.getByTestId('invoices-sort-total');
+	const enTete = page.locator('th', { has: total });
+	await expect(enTete).toHaveAttribute('aria-sort', 'none');
+	await contact.focus();
+	await page.keyboard.press('Tab');
+	await expect(total).toBeFocused();
+
+	const lue = (sens: string) =>
+		page.waitForResponse((r) => r.url().includes('sortBy=TotalTtc') && r.url().includes(`sortDirection=${sens}`));
+	const croissant = lue('Asc');
+	await page.keyboard.press('Enter');
+	expect((await croissant).ok()).toBeTruthy();
+	await expect(page).toHaveURL(/sortBy=TotalTtc/);
+	await expect(enTete).toHaveAttribute('aria-sort', 'ascending');
+	await expect(total).toBeFocused();
+
+	const decroissant = lue('Desc');
+	await page.keyboard.press('Space');
+	expect((await decroissant).ok()).toBeTruthy();
+	await expect(enTete).toHaveAttribute('aria-sort', 'descending');
+	await expect(total).toBeFocused();
+});
+
+test('liste des factures : la bulle de l’icône Voir s’affiche au focus du clavier (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Bulle'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	const voir = page.getByTestId('invoice-open');
+	await expect(voir).toHaveCount(1);
+	const bulle = page.locator('[data-slot="tooltip-content"]');
+	await expect(bulle).toHaveCount(0);
+	// Du dernier en-tête triable, Tab mène à la première action de la première ligne.
+	await page.getByTestId('invoices-sort-total').focus();
+	await page.keyboard.press('Tab');
+	await expect(voir).toBeFocused();
+	await expect(bulle).toBeVisible();
+	await expect(bulle).toHaveText((await voir.getAttribute('aria-label')) as string);
+});
