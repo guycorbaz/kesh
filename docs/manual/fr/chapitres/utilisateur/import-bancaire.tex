@@ -36,8 +36,10 @@ Si votre banque ne propose pas le CAMT.053, importez un CSV. Le libellé de l'ex
 \keshregles
 
 \begin{itemize}
-    \item Le Comptable et l'Administrateur importent, saisissent et suppriment un relevé. Le rôle Consultation lit la liste et le détail. % R023
-    \item Kesh lit le format d'après l'extension~: \texttt{.xml} pour un CAMT.053, \texttt{.csv} ou \texttt{.txt} pour un CSV. À défaut, il regarde le type du fichier, puis son début. % R025
+    \item Le Comptable et l'Administrateur importent, saisissent et suppriment un relevé. % R023
+    \item Le rôle Consultation lit la liste et le détail des relevés. % R023
+    \item Kesh reconnaît le format à l'extension. Un \texttt{.xml} est un CAMT.053. Un \texttt{.csv} ou un \texttt{.txt} est un CSV. % R025
+    \item Sans extension reconnue, Kesh regarde le type du fichier, puis son début. % R025
     \item Kesh ne lit pas le MT940. % R006
     \item Kesh lit le CAMT.053 en versions 001.04 et 001.08. % R027
     \item Un fichier pèse 10~Mio au plus. L'administrateur règle cette limite. Au-delà, Kesh affiche «~Fichier trop volumineux~». % R024
@@ -217,7 +219,16 @@ Un CSV n'a pas de format commun~: chaque banque choisit ses colonnes, ses sépar
 
 \keshregles
 
-\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}X}
+\begin{itemize}
+    \item Kesh refuse un nom, un motif ou un format trop long. Il ne le coupe jamais. Votre saisie reste à l'écran. % R056
+    \item Le message commence par «~Profil bancaire invalide~» et nomme le champ et sa borne. Il est écrit en français technique, avec le nom du champ de l'API. % R056
+    \item Kesh refuse deux profils du même nom dans la société, une expression régulière invalide et un format de date invalide. % R046 % R047
+    \item Deux colonnes ne portent pas le même numéro. % R054
+    \item Une colonne hors du fichier refuse le fichier dès la première ligne. % R054
+    \item Le Comptable et l'Administrateur créent, modifient et suppriment un profil. Tous les rôles les lisent. % R067
+\end{itemize}
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X@{}}
     \toprule
     \keshtableheader{Champ} & \keshtableheader{Réglage et limite} \\
     \midrule
@@ -233,15 +244,6 @@ Un CSV n'a pas de format commun~: chaque banque choisit ses colonnes, ses sépar
     \bottomrule
 \end{tabularx}
 
-\begin{itemize}
-    \item Kesh refuse un nom, un motif ou un format trop long. Il ne le coupe jamais. Votre saisie reste à l'écran. % R056
-    \item Le message commence par «~Profil bancaire invalide~» et nomme le champ et sa borne. Il est écrit en français technique, avec le nom du champ de l'API. % R056
-    \item Kesh refuse deux profils du même nom dans la société, une expression régulière invalide et un format de date invalide. % R046 % R047
-    \item Deux colonnes ne portent pas le même numéro. % R054
-    \item Une colonne hors du fichier refuse le fichier dès la première ligne. % R054
-    \item Le Comptable et l'Administrateur créent, modifient et suppriment un profil. Tous les rôles les lisent. % R067
-\end{itemize}
-
 %%── B7 ──
 \subsection{Régler le sens des montants et les lignes ignorées}\label{sec:sens-montants}
 
@@ -254,7 +256,8 @@ Le sens des montants est un réglage, jamais une déduction. Kesh ne devine pas 
 \begin{keshetapes}
     \item Dans le profil, cochez \emph{Colonnes débit/crédit séparées}. % R055
     \item Choisissez \emph{Sens des montants de la colonne Débit}. Ce choix n'existe que dans ce mode. % R055
-    \item Choisissez \emph{Débits écrits sans signe (500.00)}, ou \emph{Débits écrits avec un signe moins (−500.00)}.
+    \item Pour des débits sans signe, choisissez \emph{Débits écrits sans signe (500.00)}.
+    \item Pour des débits négatifs, choisissez \emph{Débits écrits avec un signe moins (−500.00)}.
 \end{keshetapes}
 
 \keshregles
@@ -278,7 +281,7 @@ Kesh refuse tout le fichier si une seule ligne a un signe contraire à sa colonn
     \item Kesh lit l'apostrophe, l'espace et l'espace insécable comme séparateurs de milliers. % R065
     \item Kesh refuse un montant à deux séparateurs dans l'ordre contraire du profil, comme \texttt{1,500.00} avec la virgule décimale. % R065
     \item Kesh ne lit ni préfixe de devise ni notation scientifique dans un montant. % R065
-    \item Kesh ne lit que les années de 1000 à 9999. % R066
+    \item Kesh ne lit que les années à quatre chiffres, sans zéro en tête. % R066
 \end{itemize}
 
 %%── B8 ──
@@ -306,8 +309,9 @@ L'aperçu est toujours celui du profil choisi. Changer de profil le recalcule, s
     \item Si le profil, l'IBAN du compte ou le fichier change entre l'aperçu et la confirmation, Kesh n'importe pas. Il recalcule l'aperçu et l'annonce. % R075
     \item L'avis ne dit pas ce qui a changé. Vérifiez le résultat, puis confirmez de nouveau. % R075
     \item Les autres changements du compte, comme le nom de la banque, ne bloquent pas l'import. % R075
-    \item Si le recalcul échoue, choisissez un autre profil ou \emph{Auto-détection}. Si plus aucun profil n'existe, redéposez le fichier. % R076
-    \item Un fichier modifié sur le disque après l'aperçu ne s'importe pas. Cliquez sur \emph{Annuler}, puis redéposez-le.
+    \item Si le recalcul échoue, choisissez un autre profil ou \emph{Auto-détection}. % R076
+    \item Si plus aucun profil n'existe, redéposez le fichier. % R076
+    \item Un fichier modifié sur le disque après l'aperçu ne s'importe pas. Cliquez sur \emph{Annuler}, puis redéposez le fichier.
     \item Après \emph{Annuler}, le profil choisi reste choisi pour le fichier suivant. % R078
     \item Sans colonne Devise, Kesh suppose le relevé en francs suisses. L'aperçu le dit~: «~Le profil ne lit aucune colonne Devise~». % R018 % R064
     \item Un relevé en euros importé ainsi serait enregistré en francs, au montant du fichier. Réglez alors la colonne Devise. % R064
