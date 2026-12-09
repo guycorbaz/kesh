@@ -94,7 +94,10 @@ Selon l'action :
           facture fournisseur dont le \textbf{lettrage} est figé par une période close ne
           s'annule pas tant qu'un administrateur n'a pas fait reculer le verrou et/ou rouvert
           les exercices clôturés (\S\ref{sec:verrou-periode}).
-    \item Facture validée : passage en avoir + génération d'une nouvelle facture.
+    \item Facture client validée~: dévalidez-la d'abord, corrigez-la, puis revalidez-la
+          (\S\ref{sec:suppression-facture}). Si quelque chose la retient, ou si votre client l'a déjà
+          reçue, émettez un avoir (\S\ref{sec:avoirs}), puis une nouvelle facture. Un règlement
+          s'annule d'abord dans les deux cas (\S\ref{sec:annuler-reglement}).
     \item Facture fournisseur~: un brouillon se corrige, ou se supprime (administrateur)~; une
           facture validée dont la saisie est fausse se repasse en brouillon, se corrige et se
           revalide (\S\ref{sec:repasser-brouillon})~; une facture annulée par erreur se repasse
