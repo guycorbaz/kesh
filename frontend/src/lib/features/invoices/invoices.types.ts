@@ -448,6 +448,12 @@ export interface ListInvoicesQuery {
 	dateTo?: string;
 	/** Story 21-6a (D10). `all` (défaut) n'est pas sérialisé. */
 	paused?: PausedFilter;
+	/**
+	 * Story 99-4 (#1984) — paiement : `unpaid`, `overdue`, `paid` ne gardent que
+	 * des factures validées ; `all` (défaut) n'est pas sérialisé. Le serveur refuse
+	 * l'association avec `status` = `draft` ou `cancelled`.
+	 */
+	paymentStatus?: PaymentStatusFilter;
 	sortBy?: InvoiceSortBy;
 	sortDirection?: SortDirection;
 	limit?: number;

@@ -903,3 +903,33 @@ export async function feeAccountAndSeededFees(ctx: APIRequestContext): Promise<n
 	}
 	return id;
 }
+
+/**
+ * Le compte de caisse 1000 du seed. Extrait d'`invoices-settle-version.spec.ts` (Story 99-4, #1984) :
+ * `invoices-paiement.spec.ts` règle aussi des factures par l'API.
+ */
+export async function caisse(ctx: APIRequestContext): Promise<number> {
+	const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as {
+		id: number;
+		number: string;
+	}[];
+	const found = accounts.find((a) => a.number === '1000');
+	expect(found, 'compte 1000 du seed').toBeTruthy();
+	return found!.id;
+}
+
+/**
+ * `POST` d'un règlement de `amount` par la caisse, à la `version` donnée, daté du jour à Zurich.
+ * Rend la réponse brute (l'appelant juge le statut).
+ */
+export async function settleByApi(ctx: APIRequestContext, id: number, amount: string, version: number) {
+	return ctx.post(`/api/v1/invoices/${id}/settlements`, {
+		data: {
+			settlementType: 'internal_account',
+			accountId: await caisse(ctx),
+			amount,
+			settledOn: todayInZurich(),
+			version,
+		},
+	});
+}

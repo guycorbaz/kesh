@@ -1496,7 +1496,12 @@ const ATTENDU = {
 	// Fusion de la 98-4 dans la 99-3 (étape 0) : les deux côtés gardés ; 4332 + 3 = **4335**, confirmé par la garde.
 	// Story 99-3 (#1584) : **4335 → 4335** (inchangé, confirmé par la garde) — trois sites retirés (`supplier-invoices-show-cancelled`,
 	// `-filter-status`, `-filter-show-all`), trois neufs (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`).
-	sitesTotal: 4335,
+	// Story 99-4 (#1984) : +5 = **4340**, relevé par la garde — le contrôle « Paiement » de la
+	// liste des factures clients : `invoice-payment-filter-label` et les quatre options
+	// `due-dates-filter-all`, `-unpaid`, `-overdue`, `-paid` (appels littéraux, déjà comptés
+	// ailleurs par l'échéancier sous forme composée, que le moissonneur ne résout pas).
+	// Fusion de la 99-4 dans l'epic 99 : les deux côtés gardés ; 4335 (99-3, neutre) + 5 = **4340**.
+	sitesTotal: 4340,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

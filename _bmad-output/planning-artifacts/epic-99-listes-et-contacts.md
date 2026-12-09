@@ -15,9 +15,9 @@ Quatre défauts et demandes de l'usage quotidien, sur deux écrans que l'on ouvr
 | **99-1-contact-conflit-saisie-gardee** | **#1370** (bug, P3) | un 409 de version ferme le formulaire de contact et la saisie est perdue : garder la saisie, relire, montrer les valeurs enregistrées entre-temps (motif de la 34-6 et de la 73-1a) | Project Lead | `features/contacts` et sa page, `kesh-i18n` |
 | 99-2-fiche-contact-deux-colonnes | #1985 (enhancement, P3) | fenêtre d'environ 770 px sur deux colonnes ; page dédiée écartée | Guy, 2026-12-08 | `routes/(app)/contacts`, `components/ui/dialog` (largeur), `kesh-i18n` |
 | 99-3-factures-fournisseurs-statut-a-l-ecran | #1584 (enhancement, P3) | statut choisi à l'écran par cases à cocher | Guy, 2026-11-25 | `routes/(app)/supplier-invoices` (liste), `features/supplier-invoices`, `kesh-i18n` |
-| 99-4-factures-clients-filtre-paiement | #1984 (enhancement, P3) | filtre « Paiement » : toutes, non payées, en retard, payées ; payée en partie = non payée | Guy, 2026-12-08 | `routes/(app)/invoices` (liste), `kesh-api` et `kesh-db` (paramètre facultatif), `kesh-i18n` |
+| 99-4-factures-clients-filtre-paiement | #1984 (enhancement, P3) | filtre « Paiement » : toutes, non payées, en retard, payées ; payée en partie = non payée | Guy, 2026-12-08 | `routes/(app)/invoices` (liste), `kesh-api` (paramètre facultatif : le dépôt `kesh-db` porte déjà le filtre, aucun changement), `kesh-i18n` |
 
-Aucune story n'est à plus de cinq modules ; la 99-4 en touche trois (frontend, `kesh-api`, `kesh-db`). **Pas de story de solde fixée** (Q1).
+Aucune story n'est à plus de cinq modules ; la 99-4 en touche trois (frontend, `kesh-api`, `kesh-i18n`). **Pas de story de solde fixée** (Q1).
 
 ## Ordre
 
@@ -29,14 +29,14 @@ Aucune story n'est à plus de cinq modules ; la 99-4 en touche trois (frontend, 
 
 - `frontend/src/routes/(app)/contacts/+page.svelte` (99-1 puis 99-2), `frontend/src/lib/features/contacts/` (`contact-conflict.ts` neuf), `frontend/src/lib/components/ui/dialog/` (99-2, la largeur) ;
 - `frontend/src/routes/(app)/supplier-invoices/+page.svelte` et `features/supplier-invoices/` (99-3) ;
-- `frontend/src/routes/(app)/invoices/+page.svelte`, `features/invoices/` (99-4) ; `crates/kesh-api/src/routes/invoices.rs` (route de liste), `crates/kesh-db/src/repositories/invoices.rs` (`ListInvoicesQuery`, réutilisation de `PaymentStatusFilter`), `docs/api-external.md` (99-4) ;
+- `frontend/src/routes/(app)/invoices/+page.svelte`, `features/invoices/` (99-4) ; `crates/kesh-api/src/routes/invoices.rs` (route de liste), `crates/kesh-api/src/services/factures.rs` (99-4 ; le dépôt `kesh-db` n'est pas touché : `InvoiceListQuery.payment_status` et `PaymentStatusFilter` existent), `docs/api-external.md` (99-4) ;
 - catalogues i18n des quatre langues, `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal`) ;
 - manuel utilisateur : `carnet-d-adresses.tex` (99-1, 99-2), `factures-fournisseurs-et-paiements.tex` (99-3), `facturation.tex` (99-4) ; recette visuelle (captures hors dépôt, `kesh-gate-logs/e99/`).
 
 ## Migration et contrat de l'API
 
 - **Migration : aucune.**
-- **Contrat de l'API** : inchangé pour les 99-1 à 99-3 (le filtre des fournisseurs existe déjà par l'adresse, `?status=`). **99-4 : ajout facultatif** d'un paramètre de requête de la liste des factures (même vocabulaire que l'échéancier) : un client qui ne l'envoie pas ne voit rien changer → version `c`, sans ⚠️. Le décrire dans `docs/api-external.md` et la description OpenAPI.
+- **Contrat de l'API** : inchangé pour les 99-1 à 99-3 (le filtre des fournisseurs existe déjà par l'adresse, `?status=`). **99-4 : ajout facultatif** d'un paramètre de requête de la liste des factures (même vocabulaire que l'échéancier) : un client qui ne l'envoie pas ne voit rien changer → version `c`, sans ⚠️. Le décrire dans `docs/api-external.md` (il n'existe pas de description OpenAPI).
 
 ## Dépendances
 
