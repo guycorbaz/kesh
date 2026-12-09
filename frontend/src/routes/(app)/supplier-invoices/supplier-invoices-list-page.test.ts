@@ -575,3 +575,54 @@ describe('liste des factures fournisseurs — le gabarit de page (98-3, #1973)',
 		);
 	});
 });
+
+// Story 98-4 (#1974, #1976) — le tableau commun, et une ligne qui s'ouvre au clavier.
+describe('liste des factures fournisseurs — le tableau commun (98-4)', () => {
+	const liste = (items: SupplierInvoiceListItemResponse[]) =>
+		listMock.mockImplementation(async () => ({ items, total: items.length, offset: 0, limit: 50 }));
+
+	it('AC1 — chaque en-tête porte scope="col" ; la colonne Actions est la dernière', async () => {
+		const { container, findByTestId } = render(Page);
+		await findByTestId('supplier-invoices-table');
+		const th = [...container.querySelectorAll('th')];
+		expect(th.map((e) => e.getAttribute('scope'))).toEqual(Array(8).fill('col'));
+		expect(th[7].textContent?.trim()).toBe('Actions');
+	});
+
+	it('AC6 — chaque ligne porte un lien nommé par le numéro interne, sinon celui du fournisseur, sinon son nom', async () => {
+		liste([
+			item({ id: 11, internalNumber: 'FF-2026-001', supplierInvoiceNumber: 'ABC' }),
+			item({ id: 12, status: 'draft', internalNumber: null, supplierInvoiceNumber: 'ABC' }),
+			item({ id: 13, status: 'draft', internalNumber: null, supplierInvoiceNumber: null }),
+		]);
+		const { findAllByTestId } = render(Page);
+		const liens = await findAllByTestId('supplier-invoice-open');
+		expect(liens.map((l) => [l.tagName, l.getAttribute('href'), l.getAttribute('aria-label')])).toEqual([
+			['A', '/supplier-invoices/11', 'Voir la facture FF-2026-001'],
+			['A', '/supplier-invoices/12', 'Voir la facture ABC'],
+			['A', '/supplier-invoices/13', 'Voir la facture Dubarde SA'],
+		]);
+	});
+
+	it('AC7 — un clic sur une cellule ouvre la facture, une fois ; un clic sur le lien ou son icône n’appelle pas la ligne', async () => {
+		liste([item({ id: 11 })]);
+		const { findByTestId, getByTestId } = render(Page);
+		const lien = await findByTestId('supplier-invoice-open');
+		// jsdom ne suit pas les liens ; on lui évite de le dire.
+		lien.addEventListener('click', (e) => e.preventDefault());
+		await fireEvent.click(lien);
+		await fireEvent.click(lien, { ctrlKey: true });
+		await fireEvent.click(lien.querySelector('svg') as SVGElement);
+		expect(goto).not.toHaveBeenCalled();
+		await fireEvent.click(getByTestId('supplier-invoice-row-date'));
+		expect(vi.mocked(goto).mock.calls).toEqual([['/supplier-invoices/11']]);
+	});
+
+	it('C-7 — les numéros sont dans la police du texte, en chiffres de même largeur', async () => {
+		const { findAllByTestId, container } = render(Page);
+		for (const id of ['supplier-invoice-row-internal-number', 'supplier-invoice-row-supplier-number']) {
+			for (const c of await findAllByTestId(id)) expect([...c.classList]).toContain('tabular-nums');
+		}
+		expect(container.querySelector('.font-mono')).toBeNull();
+	});
+});
