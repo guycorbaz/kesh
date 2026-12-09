@@ -1514,7 +1514,7 @@ development_status:
   77-7-exercices-multi-devises: backlog
   77-8-carnet-adresses-comptes-bancaires: backlog
   77-9-factures-fournisseurs: backlog
-  77-10a-import-bancaire: review  # 2026-12-09 développée (Opus 5.5) : B1 à B10, 99 marqueurs, prestataires déménagés, trois captures, gate ciblé textes_coherents vert ; scission décidée par Guy (Q1 à Q5, défauts retenus) ; importer, profils, doublons, saisie (B1 à B10, 112 règles, lignes 1-420 et 504-542) ; déménage verbatim les prestataires dans un chapitre neuf (T5) ; validations P1 (Opus) 0/0/4/9, P2 (Sonnet) 0/0/1/7 remédiées, P3 ciblée (Haiku) puis passe ciblée Sonnet sur la scission 0/0/2/5 remédiées ; validation terminée sauf la passe ciblée Haiku (77-10a-validate-prompt-p4-ciblee.md)
+  77-10a-import-bancaire: done  # 2026-12-10 revue de code close (P1 Opus 0/0/2/18, P2 Sonnet 0/0/0/4, P3 ciblée Haiku 0/0/0/3, LOW corrigés) ; gate de texte vert (textes_coherents 49/49, langage-clair, make user admin) ; chapitre Import bancaire + prestataires déménagés ; PR vers main
   77-10b-prestataires-paiement: drafted  # 2026-12-09 fiche rédigée (Sonnet 5.5), issue de la scission ; PayPal, Stripe, Wise dans un chapitre neuf (62 règles, 33 à relever, quinze sections) ; dépend de la 77-10a ; P1 (Opus) 0/1/1/4 remédiée ; en attente de l'Epic 82
   77-11-reconciliation-lettrage: backlog
   77-12-rapports-comptables: backlog
