@@ -3414,10 +3414,10 @@ supplier-invoices-status-draft = Bozza
 supplier-invoices-status-open = Convalidata
 supplier-invoices-status-paid = Pagata
 supplier-invoices-status-cancelled = Annullata
-# Story v017-4b (#849) — il ciclo bozza → convalidata → pagata.
-# Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
+# Story 99-3 (#1584) — il filtro di stato a caselle di controllo sostituisce la casella e il banner.
 supplier-invoices-status-filter-legend = Stato
-supplier-invoices-status-reset = Stati predefiniti
+supplier-invoices-status-reset = Selezione predefinita
+# Story v017-4b (#849) — il ciclo bozza → convalidata → pagata.
 supplier-invoices-count-one = { $count } fattura
 supplier-invoices-count-other = { $count } fatture
 supplier-invoices-purchase-entry-link = Vedi la scrittura d'acquisto

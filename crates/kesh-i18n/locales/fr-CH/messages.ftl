@@ -3454,12 +3454,12 @@ supplier-invoices-status-draft = Brouillon
 supplier-invoices-status-open = Validée
 supplier-invoices-status-paid = Payée
 supplier-invoices-status-cancelled = Annulée
-# Story v017-4b (#849) — l'écran du cycle brouillon → validée → payée : liste, fiche,
-# édition d'un brouillon, formulaire (#853, #830, #835). L'état stocké `open` se nomme
-# « validée » (décision Q4, C-v017-4-24).
 # Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
 supplier-invoices-status-filter-legend = Statut
 supplier-invoices-status-reset = Statuts par défaut
+# Story v017-4b (#849) — l'écran du cycle brouillon → validée → payée : liste, fiche,
+# édition d'un brouillon, formulaire (#853, #830, #835). L'état stocké `open` se nomme
+# « validée » (décision Q4, C-v017-4-24).
 supplier-invoices-count-one = { $count } facture
 supplier-invoices-count-other = { $count } factures
 supplier-invoices-purchase-entry-link = Voir l'écriture d'achat

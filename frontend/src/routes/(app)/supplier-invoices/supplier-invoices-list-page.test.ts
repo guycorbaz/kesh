@@ -563,6 +563,8 @@ describe('liste des factures fournisseurs — le filtre de statut (99-3, #1584)'
 		await fireEvent.click(paid);
 		expect(goto).not.toHaveBeenCalled();
 		expect(listMock).not.toHaveBeenCalled();
+		// La case garde son état : le clic forcé de jsdom l'a décochée, `toggle` la restaure.
+		expect(paid.checked).toBe(true);
 		await fireEvent.click(await findByTestId('supplier-invoices-status-open'));
 		await waitFor(() => expect((paid as HTMLInputElement).disabled).toBe(false));
 	});
@@ -619,6 +621,38 @@ describe('liste des factures fournisseurs — le filtre de statut (99-3, #1584)'
 		const p = pageState.url.searchParams;
 		expect([p.get('status'), p.get('cancelled'), p.get('offset')]).toEqual([null, null, null]);
 		expect([p.get('q'), p.get('sort'), p.get('order'), p.get('limit')]).toEqual(['FF', 'internalNumber', 'desc', '20']);
+	});
+
+	it('AC8 — le href du lien porte q, sort, order, limit ; ni status, ni cancelled, ni offset', async () => {
+		at('?status=draft,open&cancelled=1&offset=50&q=FF&sort=internalNumber&order=desc&limit=20');
+		const { findByTestId } = render(Page);
+		const lien = await findByTestId('supplier-invoices-status-reset');
+		expect(lien.getAttribute('href')).toBe('/supplier-invoices?q=FF&sort=internalNumber&order=desc&limit=20');
+	});
+
+	it('AC8 — Ctrl, Méta, Maj, Alt ou le bouton du milieu laissent le navigateur faire ; le clic simple navigue', async () => {
+		at('?status=draft');
+		const { findByTestId } = render(Page);
+		const lien = await findByTestId('supplier-invoices-status-reset');
+		vi.mocked(goto).mockClear();
+		for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+			const evt = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+			lien.dispatchEvent(evt);
+			expect(evt.defaultPrevented, JSON.stringify(init)).toBe(false);
+		}
+		expect(goto).not.toHaveBeenCalled();
+		const simple = new MouseEvent('click', { bubbles: true, cancelable: true });
+		lien.dispatchEvent(simple);
+		expect(simple.defaultPrevented).toBe(true);
+		expect(goto).toHaveBeenCalledTimes(1);
+	});
+
+	it('L8 — le lien activé disparaît : le focus passe au contrôle', async () => {
+		at('?status=draft');
+		const { findByTestId, queryByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('supplier-invoices-status-reset'));
+		await waitFor(() => expect(queryByTestId('supplier-invoices-status-reset')).toBeNull());
+		expect(document.activeElement).toBe(await findByTestId('supplier-invoices-status-filter'));
 	});
 
 	it('AC8 — le lien est aussi là pour les quatre cases cochées', async () => {

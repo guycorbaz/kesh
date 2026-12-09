@@ -3413,10 +3413,10 @@ supplier-invoices-status-draft = Entwurf
 supplier-invoices-status-open = Validiert
 supplier-invoices-status-paid = Bezahlt
 supplier-invoices-status-cancelled = Storniert
-# Story v017-4b (#849) — der Zyklus Entwurf → validiert → bezahlt.
-# Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
+# Story 99-3 (#1584) — der Statusfilter mit Kontrollkästchen ersetzt das Kästchen und das Banner.
 supplier-invoices-status-filter-legend = Status
-supplier-invoices-status-reset = Standardstatus
+supplier-invoices-status-reset = Standardauswahl
+# Story v017-4b (#849) — der Zyklus Entwurf → validiert → bezahlt.
 supplier-invoices-count-one = { $count } Rechnung
 supplier-invoices-count-other = { $count } Rechnungen
 supplier-invoices-purchase-entry-link = Einkaufsbuchung anzeigen

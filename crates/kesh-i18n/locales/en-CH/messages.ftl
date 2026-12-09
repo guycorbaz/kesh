@@ -3419,10 +3419,10 @@ supplier-invoices-status-draft = Draft
 supplier-invoices-status-open = Validated
 supplier-invoices-status-paid = Paid
 supplier-invoices-status-cancelled = Cancelled
-# Story v017-4b (#849) — the draft → validated → paid cycle.
-# Story 99-3 (#1584) — le filtre de statut à cases à cocher remplace la case et le bandeau.
+# Story 99-3 (#1584) — the status filter with checkboxes replaces the checkbox and the banner.
 supplier-invoices-status-filter-legend = Status
-supplier-invoices-status-reset = Default statuses
+supplier-invoices-status-reset = Default selection
+# Story v017-4b (#849) — the draft → validated → paid cycle.
 supplier-invoices-count-one = { $count } invoice
 supplier-invoices-count-other = { $count } invoices
 supplier-invoices-purchase-entry-link = View the purchase entry

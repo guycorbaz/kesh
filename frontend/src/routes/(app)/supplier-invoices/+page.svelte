@@ -158,6 +158,18 @@
 	let loading = $state(true);
 	let errorMsg = $state('');
 
+	/** L'adresse de la liste avec les paramètres `changes` appliqués à l'adresse courante (`null` retire le paramètre). */
+	function hrefWith(changes: Record<string, string | null>): string {
+		const params = new URLSearchParams(page.url.searchParams);
+		for (const [k, v] of Object.entries(changes)) {
+			if (v === null || (k === 'offset' && v === '0')) params.delete(k);
+			else params.set(k, v);
+		}
+		// Les virgules du filtre de statut restent lisibles : `?status=draft,open`.
+		const qs = params.toString().replace(/%2C/gi, ',');
+		return `/supplier-invoices${qs ? `?${qs}` : ''}`;
+	}
+
 	/**
 	 * Navigue vers la liste avec les paramètres `changes` appliqués à l'adresse courante
 	 * (`null` retire le paramètre). `offset` 0 ne s'écrit pas.
@@ -166,14 +178,7 @@
 		changes: Record<string, string | null>,
 		opts: { replaceState?: boolean } = {},
 	): void {
-		const params = new URLSearchParams(page.url.searchParams);
-		for (const [k, v] of Object.entries(changes)) {
-			if (v === null || (k === 'offset' && v === '0')) params.delete(k);
-			else params.set(k, v);
-		}
-		// Les virgules du filtre de statut restent lisibles : `?status=draft,open`.
-		const qs = params.toString().replace(/%2C/gi, ',');
-		void goto(`/supplier-invoices${qs ? `?${qs}` : ''}`, {
+		void goto(hrefWith(changes), {
 			keepFocus: true,
 			noScroll: true,
 			replaceState: opts.replaceState ?? false,
@@ -185,6 +190,7 @@
 	);
 
 	/** Les quatre cases du filtre, pour lire ce que l'utilisateur vient de cocher. */
+	let filterGroup: HTMLFieldSetElement | undefined;
 	const boxes: Partial<Record<SupplierInvoiceStatus, HTMLInputElement>> = {};
 
 	/**
@@ -204,10 +210,20 @@
 		navigate({ status: statusFilterParam(next), cancelled: null, offset: null });
 	}
 
-	/** « Statuts par défaut » : retire `status` et `cancelled`, garde `q`, `sort`, `order`, `limit`. */
+	/** « Statuts par défaut » : ni `status`, ni `cancelled`, ni `offset` ; `q`, `sort`, `order`, `limit` gardés. */
+	const RESET_CHANGES = { status: null, cancelled: null, offset: null };
+	const resetHref = $derived(hrefWith(RESET_CHANGES));
+
+	/**
+	 * Le clic simple navigue sans recharger ; avec Ctrl, Méta, Maj, Alt ou le bouton du milieu, le
+	 * navigateur garde son geste (nouvel onglet). Le lien disparaît une fois activé : le focus passe
+	 * au contrôle (`fieldset`), pour ne pas retomber en tête de page.
+	 */
 	function resetStatuses(e: MouseEvent): void {
+		if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
-		navigate({ status: null, cancelled: null, offset: null });
+		filterGroup?.focus();
+		navigate(RESET_CHANGES);
 	}
 
 	/**
@@ -277,6 +293,8 @@
 </PageHeader>
 
 <fieldset
+	bind:this={filterGroup}
+	tabindex="-1"
 	class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"
 	data-testid="supplier-invoices-status-filter"
 >
@@ -299,7 +317,7 @@
 	{#if !isDefault}
 		<a
 			class={LINK_CLASS}
-			href="/supplier-invoices"
+			href={resetHref}
 			data-testid="supplier-invoices-status-reset"
 			onclick={resetStatuses}
 		>

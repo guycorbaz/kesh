@@ -221,27 +221,39 @@ test.describe('factures fournisseurs — le filtre de statut (99-3, #1584)', () 
 		const ctx = await authedApiContext(page);
 		try {
 			const tok = await jeu(page, ctx);
-			await page.goto(`/supplier-invoices?q=${tok}&sort=internalNumber&order=desc&status=cancelled`);
+			// Le serveur annonce 120 factures : l'adresse garde `offset=50` (sinon la page ramènerait à la dernière page).
+			await page.route('**/api/v1/supplier-invoices?**', async (route) => {
+				// Une page 2 simulée : la réponse de la page 1, annoncée sur 120 factures.
+				const res = await route.fetch({ url: route.request().url().replace('offset=50', 'offset=0') });
+				await route.fulfill({ response: res, json: { ...(await res.json()), total: 120 } });
+			});
+			await page.goto(`/supplier-invoices?q=${tok}&sort=internalNumber&order=desc&status=cancelled&offset=50`);
+			await expect(page).toHaveURL(/offset=50/);
 			await expect(rows(page)).toHaveCount(1);
 			await expect(box(page, 'cancelled')).toBeDisabled();
 			await page.getByTestId('supplier-invoices-status-reset').click();
+			await expect(box(page, 'draft')).toBeChecked();
 			await expect(page.getByTestId('supplier-invoices-status-reset')).toHaveCount(0);
 			await expect(page).not.toHaveURL(/status=/);
 			await expect(page).not.toHaveURL(/offset=/);
 			await expect(page).toHaveURL(new RegExp(`q=${tok}`));
 			await expect(page).toHaveURL(/sort=internalNumber/);
 			await expect(page).toHaveURL(/order=desc/);
+			await page.unroute('**/api/v1/supplier-invoices?**');
+			await page.reload();
 			await expect(rows(page)).toHaveCount(3);
 		} finally {
 			await disposeContextSafe(ctx);
 		}
 	});
 
-	test('liste vide : le message dit la sélection (AC11)', async ({ page }) => {
+	// Les messages de liste vide (AC11) se prouvent en Vitest ; ici, seulement que le contrôle reste monté sur une liste vide.
+	test('liste vide : le contrôle reste affiché et coché comme l’adresse (le texte du message est tenu en Vitest, AC11)', async ({ page }) => {
 		await login(page);
 		await page.goto('/supplier-invoices?q=ZZZ-aucune-facture-ainsi&status=draft,open');
-		// La recherche prime ; sans elle, plusieurs statuts.
 		await expect(page.getByTestId('supplier-invoices-empty')).toBeVisible();
 		await expect(page.getByTestId('supplier-invoices-status-filter')).toBeVisible();
+		await expect(box(page, 'draft')).toBeChecked();
+		await expect(box(page, 'paid')).not.toBeChecked();
 	});
 });
