@@ -1,6 +1,6 @@
 # Story 98.4 — Un même tableau pour les deux listes de factures, utilisable au clavier
 
-Status: drafted
+Status: in-progress
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.27.0 (18 décembre 2026, numéro provisoire ; milestone des trois issues). Issues : **#1974** (N5), **#1975** (N6), **#1976** (N7). Aucune migration, aucun changement d'API, aucune règle comptable. **Deux libellés neufs** (l'en-tête *Actions* et le nom du lien *Voir* des Factures fournisseurs), dans les quatre langues.
 
@@ -16,15 +16,15 @@ Faite le 2026-12-09 sur `fdc505370` (branche de release du 2026-12-11, 98-1 à 9
 
 **Étape 0 du développement** : rejouer l'inventaire ci-dessous ; contrôler les recoupements ; vérifier que la branche de l'epic porte la 98-3 (au 2026-12-09, `epic/98-socle-interface` à `7f63cc9c8` ne la porte pas, la branche de release oui).
 
-## Ce que le Project Lead a déjà tranché (N5 à N7)
+## Ce que le Project Lead a décidé pour N5 à N7
 
-`sprint-status.yaml` disait « N5, N6 et N7 proposées » : c'est périmé. Lignes du fichier d'epic à `fdc505370`.
+**Q5 a autorisé l'ouverture des trois issues ; elle n'en tranche pas le contenu** (lignes 31 et 219 du fichier d'epic à `fdc505370`). Le contenu vient des règles D1 et D3, approuvées le 2026-12-05 ; le reste est un choix de l'orchestration, écrit comme tel.
 
-| Règle | Tranchée ? | Où |
+| Règle | Ce qui la porte | Reste ouvert |
 |---|---|---|
-| **N5** (#1974), composant de tableau, `scope`, densité | **Oui**, sauf un point | Ouverture des neuf issues : **Q5**, lignes 31 et 219 (« tranchée le 2026-12-08 : oui aux deux »). Un composant par geste, deux densités : **D1**, ligne 20. **Reste ouvert** : ce qui choisit la densité, question **Q-A** |
-| **N6** (#1975), tri au clavier | **Oui** | Q5, mêmes lignes ; l'attendu de l'issue : « un en-tête triable au clavier, qui annonce le sens du tri » |
-| **N7** (#1976), ligne ouverte au clavier | **Oui** | Q5, mêmes lignes ; l'attendu : « un lien atteignable au clavier sur chaque ligne ». La forme du lien vient de **D3**, ligne 22 : « icônes à bulle d'aide pour voir et modifier ; bouton texte pour tout geste rare, irréversible ou réservé à un rôle » |
+| **N5** (#1974), composant de tableau, `scope`, densité | **D1**, ligne 20 : un composant par geste, gardé par un test ; deux densités. `scope` : exigence d'accessibilité, sans choix de produit | ce qui choisit la densité : **Q-A** |
+| **N6** (#1975), tri au clavier | défaut d'accessibilité (WCAG 2.1.1) ; aucune colonne ni règle de tri nouvelle. La flèche qui dit le sens généralise celle des Factures fournisseurs (C-4) | rien |
+| **N7** (#1976), ligne ouverte au clavier | défaut d'accessibilité ; la forme vient de **D3**, ligne 22 : « icônes à bulle d'aide pour voir et modifier ; bouton texte pour tout geste rare, irréversible ou réservé à un rôle » | rien ; le clic sur la ligne des Factures est une question à part (**Q-B**) |
 
 Aussi : **Q1** (ligne 29, les pilotes) ; **C12** (ligne 27, pas de téléphone). La police des numéros de facture fournisseur est renvoyée à cette story (ligne 227) : voir C-7.
 
@@ -77,13 +77,13 @@ D1, D3, Q1, Q5 et C12, ci-dessus.
 
 - **C-1. Compléter `ui/table`, pas de grille de données.** Pas de description de colonnes, pas de tri interne, pas de sélection : chaque page écrit ses lignes et garde son tri, demandé au serveur. Deux briques neuves seulement : `Table.SortHead` et `IconLink`.
 - **C-2. `Table.Head`** pose `scope="col"` par défaut (un `scope` reçu l'emporte) et perd `h-10` : la hauteur vient de la ligne.
-- **C-3. `Table.Row`** pose `h-(--kesh-table-row-height)`, qui vaut hauteur **minimale** pour une ligne de tableau, et le survol `hover:bg-surface-hover` au lieu de `hover:bg-muted/50` : c'est celui des Factures fournisseurs, tenu par `theme-couleurs.spec.ts:107`. `Table.Header` annule le survol de sa ligne. `Table.Cell` passe de `p-2` à `px-2 py-1` (28 + 8 = 36). **Dépend de Q-A** : la seule hauteur.
+- **C-3. `Table.Row`** pose `h-(--kesh-table-row-height)`, qui vaut hauteur **minimale** pour une ligne de tableau, et le survol `hover:bg-surface-hover` au lieu de `hover:bg-muted/50` : c'est celui des Factures fournisseurs, tenu par `theme-couleurs.spec.ts:107`. `Table.Header` annule le survol de sa ligne par `[&_tr]:hover:bg-transparent`, dont le sélecteur, plus précis, l'emporte sur celui de la ligne. `Table.Cell` passe de `p-2` à `px-2 py-1` (28 + 8 = 36). **Dépend de Q-A** : la seule hauteur.
 - **C-4. `Table.SortHead`** : `direction` (`'asc'`, `'desc'` ou `null`), `onsort`, `align` (`'left'` par défaut, `'right'`), `children` et les attributs `data-*`, **posés sur le bouton** (le test des Factures fournisseurs part du bouton et remonte au `<th>`). Il rend `<th scope="col" aria-sort>` (`ascending`, `descending`, `none`) et un `<button type="button">` : Entrée et Espace sont natifs. Icônes lucide `aria-hidden` : flèche haute, flèche basse, double flèche discrète si la colonne n'est pas triée ; même largeur dans les trois états, pour que rien ne bouge. À droite, l'icône passe **avant** le libellé, qui reste au-dessus des chiffres. Le composant ne connaît pas la règle du tri (quel sens d'abord) : elle reste à la page.
-- **C-5. `IconLink`** (`components/ui/icon-link/`) : `href`, `label`, `children` (l'icône), `data-*`. Il rend `<Button href variant="ghost" size="icon-sm" aria-label={label}>` dans une infobulle (`ui/tooltip`) qui montre **le même texte**, au survol et au focus du clavier. Un vrai lien : clic du milieu et « ouvrir dans un onglet » marchent. `aria-describedby` de l'infobulle est retiré, sinon le lecteur d'écran dirait deux fois la même phrase. Pas d'`onclick` : les deux gestes des pilotes sont des navigations. *Pas l'attribut `title` : il ne s'affiche pas au focus.*
+- **C-5. `IconLink`** (`components/ui/icon-link/`) : `href`, `label`, `children` (l'icône), `data-*`. Il rend `<Button href variant="ghost" size="icon-sm" aria-label={label}>` dans une infobulle (`ui/tooltip`) qui montre **le même texte**, au survol et au focus du clavier. Un vrai lien : clic du milieu et « ouvrir dans un onglet » marchent. Des attributs que l'infobulle donne à son déclencheur, deux sont retirés : `aria-describedby`, sinon le lecteur d'écran dirait deux fois la même phrase, et `type`, car une ancre ne porte pas `type="button"`. Pas d'`onclick` : les deux gestes des pilotes sont des navigations. *Pas l'attribut `title` : il ne s'affiche pas au focus.*
 - **C-6. Les actions de ligne.** Factures : *Voir* et *Modifier* deviennent des `IconLink` ; **la corbeille devient un bouton texte « Supprimer »** (D3 : irréversible et réservé à l'administrateur), `variant="ghost" size="sm"`, sans rouge (le rouge plein reste au dialogue ; `boutons-rouges-inventory.test.ts` ne change pas), avec son `aria-label` d'aujourd'hui, qui commence par le mot affiché en français et le contient dans chaque langue (sans égard à la casse). Clé existante `invoice-delete-button`. Factures fournisseurs : une colonne *Actions* avec l'œil, comme aux Factures. *Écarté : un lien sur le numéro. Un brouillon peut n'avoir ni numéro interne ni numéro du fournisseur, et un lien sur le nom du fournisseur ferait croire à sa fiche.*
 - **C-7. Les numéros de facture fournisseur** quittent la police à chasse fixe (`font-mono`) pour la police courante en `tabular-nums`, comme les montants ; *N°* des Factures prend aussi `tabular-nums`.
 - **C-8. Le clic sur la ligne entière** des Factures fournisseurs est gardé à la souris. Le gestionnaire ne fait rien si le clic vient d'un `a` ou d'un `button` de la ligne. La ligne ne prend ni `tabindex` ni `role` : le lien suffit, et `role="button"` détruirait la sémantique du tableau. Les Factures ne gagnent pas ce clic (question **Q-B**, qui ne bloque rien).
-- **C-9. Le tableau des Factures reste affiché pendant une relecture** : « Chargement… » ne s'affiche que si la liste est vide (`loading && items.length === 0`). Le focus reste donc sur l'en-tête trié, et sur *Suivant* tant qu'il est actif. Après une suppression, la ligne supprimée est retirée de `items` **avant** la relecture, pour ne jamais être montrée ni recliquée ; s'il n'en reste aucune, « Chargement… » s'affiche comme aujourd'hui.
+- **C-9. Le tableau des Factures reste affiché pendant une relecture** : « Chargement… » ne s'affiche que si la liste est vide (`loading && items.length === 0`). Le focus reste donc sur l'en-tête trié, et sur *Suivant* tant qu'il est actif. Après une suppression, la ligne supprimée est retirée de `items` et `total` diminue d'un, **avant** la relecture, pour ne jamais être montrée ni recliquée ; s'il n'en reste aucune, « Chargement… » s'affiche comme aujourd'hui.
 - **C-10. Petites largeurs** : le conteneur d'`ui/table` défile horizontalement, la page ne déborde plus. Les cellules sont en `whitespace-nowrap`, **sauf** le contact, le fournisseur et le numéro du fournisseur (`whitespace-normal`) : un nom long passe à la ligne au lieu de pousser le montant hors de vue. Aucune colonne masquée, aucune vue en cartes (C12).
 - **C-11. Utilisateurs et Exercices changent d'allure sans changer de code** (hauteur, survol, `scope`), puisqu'ils emploient déjà le composant. Assumé, montré en captures. *Écarté : une option pour les laisser tels quels, une seconde forme à retirer ensuite.*
 
@@ -117,9 +117,10 @@ Données, colonnes existantes et leur ordre, libellés existants, critères et s
 - [ ] **T1 — Captures « avant »**.
 - [ ] **T2 — Tests rouges d'abord**, commités rouges, chacun pour la bonne raison :
   - `ui/table/table.test.ts` (neuf) : `scope` par défaut et remplacé, classe de hauteur de ligne, `SortHead` (trois `aria-sort`, nom accessible sans l'icône, `onsort` appelé une fois, `data-testid` sur le bouton, place de l'icône à droite) ;
-  - `ui/icon-link/icon-link.test.ts` (neuf) : `<a href>`, nom, icône, bulle au focus, aucun `aria-describedby` ;
+  - `ui/icon-link/icon-link.test.ts` (neuf) : `<a href>`, nom, icône, bulle au focus ; ni `aria-describedby`, bulle ouverte, ni `type` ;
   - `invoices-list-page.test.ts` : AC2, AC3 (lecture retenue par une promesse ; `document.activeElement` est **le même nœud** avant, pendant et après), AC4 (relecture retenue), AC8 ;
   - `supplier-invoices-list-page.test.ts` : AC6 (les trois replis du nom), AC7 (compter les appels à `goto`) ;
+  - un test qui lit les quatre `messages.ftl` et exige que `invoice-list-delete-aria` contienne `invoice-delete-button`, sans égard à la casse (C-6, WCAG 2.5.3) ;
   - `ui/tableaux-inventory.test.ts` (neuf) : AC12.
 - [ ] **T3 — Tests existants à adapter** : § *Risques pour les tests*.
 - [ ] **T4 — `ui/table`** (C-2 à C-4) et **`ui/icon-link`** (C-5), en-têtes `@component` comme `Pagination`.
@@ -140,7 +141,7 @@ Données, colonnes existantes et leur ordre, libellés existants, critères et s
 - **(b)** les `<th>`, `<tr>`, `<td>` et `Table.Head`, `Table.Row`, `Table.Cell` à `onclick` égalent une seconde table close : `invoices/due-dates` (4 `<th>`), `credit-notes` et `payment-batches` (1 `<tr>` chacun), et `supplier-invoices` (1 `Table.Row`, motif écrit : le lien de la ligne double le clic) ;
 - **(c)** les deux pilotes emploient `Table.Root` une fois.
 
-Les tables closes ne font que raccourcir. **Angles morts** : un `onclick` passé par décomposition (`{...props}`) ou posé par `addEventListener` ; un tableau fait de `<div>` ; `scope` absent dans un `<table>` encore à la main (la liste (a) les borne).
+Les tables closes ne font que raccourcir. **Angles morts** : un `onclick` passé par décomposition (`{...props}`) ou posé par `addEventListener` ; un tableau fait de `<div>` ; un `<svelte:element this="table">` (aucun au 2026-12-09) ; `scope` absent dans un `<table>` encore à la main (la liste (a) les borne).
 
 ## Risques pour les tests
 
@@ -193,7 +194,7 @@ Chacune se joue, se voit rouge, se restaure (puis `touch` du fichier).
 Captures **avant et après**, mêmes données inventées, 1440 px et 1280 px, thème clair, base de démonstration jetable, hors du dépôt, `kesh-gate-logs/s98-4/{avant,apres}/` :
 
 - **Factures**, modes Guidé et Expert : les trois états, une suspendue, un contact au nom très long ; triée par date, par contact, par total ; en-tête au focus ; bulle de *Voir* ; administrateur (avec *Supprimer*) et comptable (sans).
-- **Factures fournisseurs**, modes Guidé et Expert : les quatre états, un brouillon sans numéro ; triée par N° interne ; ligne survolée ; lien au focus avec sa bulle.
+- **Factures fournisseurs**, modes Guidé et Expert : les quatre états, un brouillon sans numéro ; triée par N° interne ; ligne survolée ; en-têtes, qui passent du gris (`text-text-muted`) à la couleur du texte (`text-foreground`) ; lien au focus avec sa bulle.
 - Les deux listes en allemand à 1280 px, et à 1024 px (défilement du tableau).
 - **Utilisateurs** et **Exercices** (C-11), modes Guidé et Expert.
 - `/design-system`.
@@ -233,7 +234,7 @@ Contrôle du 2026-12-09 : `git diff --name-only` des branches d'epic actives con
 
 Modules de production : **quatre** (`components/ui`, page `invoices`, page `supplier-invoices`, `kesh-i18n`), plus la page de référence. Sous la borne de cinq, sans écran de TVA : **pas de découpage**. Si la validation recycle ses défauts, la ligne de coupe est prête :
 
-- **98-4a** : `ui/table`, `SortHead`, la densité, les Factures, la garde (#1975) ;
+- **98-4a** : `ui/table`, `SortHead`, la densité, les Factures, la garde (#1975), dont le point (c) n'exige alors que les Factures ;
 - **98-4b** : `IconLink`, les Factures fournisseurs, les actions de ligne (#1976, puis #1974, qui porte les deux listes).
 
 ## Hors périmètre : le déploiement
@@ -245,15 +246,15 @@ Les 53 fichiers à `<table>` restants passent au composant avec l'epic qui touch
 - **Pendant une relecture des Factures**, l'ancienne liste reste affichée un instant sous des filtres neufs, comme aux Factures fournisseurs (C-9).
 - **Deux brouillons sans numéro du même fournisseur** ont le même nom de lien ; les Factures ont déjà cette limite.
 - **Icônes de 28 px** en mode Guidé, sous la cible de 44 px de la charte, au-dessus des 24 px exigés par WCAG 2.5.8 ; les agrandir toucherait tous les boutons.
-- **Le focus se perd** quand *Suivant* s'éteint à la dernière page (#1525).
+- **Le focus se perd** quand *Suivant* s'éteint à la dernière page : sans issue, à tracer.
 
 ## À tracer par l'orchestrateur
 
-Aucune issue trouvée pour : le tri au clavier de l'**Échéancier** (quatre `<th onclick>`) ; l'ouverture au clavier d'une ligne des **Avoirs** ; la même aux **Paiements fournisseurs**. Trois issues, une par écran, si le Project Lead en est d'accord. Le fichier d'epic nomme encore v0.26.0 pour les stories restantes.
+Aucune issue trouvée pour : la perte du focus quand *Suivant* ou *Précédent* s'éteint ; le tri au clavier de l'**Échéancier** (quatre `<th onclick>`) ; l'ouverture au clavier d'une ligne des **Avoirs** ; la même aux **Paiements fournisseurs**. Une issue par problème, si le Project Lead en est d'accord. Le fichier d'epic nomme encore v0.26.0 pour les stories restantes.
 
 ## Questions au Project Lead
 
-- **Q-A. Qu'est-ce qui resserre les lignes d'un tableau ?** Deux règles existent. La règle D1, telle que vous l'avez approuvée le 2026-12-05 dans la page de décision, dit « serrée pour écritures et rapports, normale ailleurs » : c'est l'écran qui décide. La charte et l'issue #1974 disent 48 px en mode Guidé, 36 px en mode Expert : c'est le mode de l'installation. *Recommandation : le mode, pour les listes de factures ; le manuel promet déjà une interface « plus dense » en mode Expert. Les écritures et les rapports seront toujours serrés, le jour où on les reprendra : les deux règles tiennent ensemble.* *Variante simple : une seule hauteur pour les listes, 40 px, dans les deux modes.* **En dépendent** : la hauteur de C-3, `py-1`, AC9, la mutation 9, une phrase du manuel, une ligne des notes de version. Tout le reste peut avancer sans la réponse.
+- **Q-A. Qu'est-ce qui resserre les lignes d'un tableau ?** Deux règles existent. La règle D1, telle que vous l'avez approuvée le 2026-12-05 dans la page de décision, dit « serrée pour écritures et rapports, normale ailleurs » : c'est l'écran qui décide. La charte et l'issue #1974 disent 48 px en mode Guidé, 36 px en mode Expert : c'est le mode de l'installation. *Recommandation : le mode, pour les listes de factures ; le manuel promet déjà une interface « plus dense » en mode Expert. Les écritures et les rapports seront toujours serrés, le jour où on les reprendra : les deux règles tiennent ensemble.* *Variante simple : une seule hauteur pour les listes, 40 px, dans les deux modes.* Cette variante contredit les variables `--kesh-table-row-height` d'`app.css` (48 et 36 px) et la charte : il faudrait les changer aussi. **En dépendent** : la hauteur de C-3, `py-1`, AC9, la mutation 9, une phrase du manuel, une ligne des notes de version. **En dépendent aussi** : les E2E de hauteur (T9), la hauteur de C-11, le test de hauteur de T2, les captures par mode et le retrait des `style="height: …"` de `/design-system` (AC14). Tout le reste avance sans la réponse ; **d'ici là, la hauteur des lignes reste celle d'aujourd'hui**, et elle fera un dernier commit à part.
 - **Q-B. Cliquer n'importe où sur une ligne de la liste des Factures doit-il ouvrir la facture**, comme aux Factures fournisseurs ? *Recommandation : non pour cette story ; l'icône* Voir *suffit, et l'on peut sélectionner un numéro pour le copier sans quitter la liste.* *Variante simple, si vous voulez la même chose partout : ajouter ce clic aux Factures, une ligne de code et un test.* **N'en dépend** : rien ; sans réponse, chaque liste garde son comportement.
 
 ## Estimation
@@ -263,7 +264,7 @@ Développement : 5 à 7 heures (composants et tests 2 h, pages 1 h 30, E2E et mu
 ## Notes de version
 
 - Listes des factures et des factures fournisseurs : un même tableau. Une flèche montre la colonne triée et son sens, et le tri se fait aussi au clavier.
-- Factures fournisseurs : une icône *Voir* sur chaque ligne ouvre la facture, à la souris ou au clavier. Cliquer la ligne marche toujours.
+- Factures fournisseurs : une icône *Voir* sur chaque ligne ouvre la facture, à la souris ou au clavier. Cliquer la ligne marche toujours. Les en-têtes de colonne y sont plus foncés, comme dans la liste des factures.
 - Factures : une bulle d'aide nomme les icônes *Voir* et *Modifier* ; *Supprimer* s'écrit en toutes lettres.
 - Les lignes de ces listes, des utilisateurs et des exercices sont plus serrées en mode Expert (selon Q-A).
 
@@ -278,3 +279,4 @@ Dans `frontend/src` : `lib/components/ui/table/` (`table-head`, `table-row`, `ta
 ## Change Log
 
 - 2026-12-09 — Fiche rédigée (Opus 5.5) d'après le code de `fdc505370`, `drafted`. Inventaire par `svelte/compiler` ; aucun test, aucun code lancé. N5 à N7 relevées comme tranchées (Q5, D1, D3), sauf le choix de la densité (Q-A).
+- 2026-12-09 — **Validation P1** (Sonnet, passe complète, tête `99d78df74`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 8 LOW ; validation terminée. Les huit LOW corrigés en un lot de texte : dépendances de Q-A complétées ; Q5 ouvre les issues sans en trancher le contenu, porté par D1 et D3 (aucune question nouvelle) ; perte du focus « sans issue » ; `total` diminué avec la ligne supprimée ; `type` retiré aussi par `IconLink` ; test des quatre catalogues pour *Supprimer* ; `<svelte:element>` aux angles morts ; couleur des en-têtes des Factures fournisseurs dite, classe de survol nommée. Coupe : la 98-4a n'exige que les Factures dans la garde (c). Statut `ready-for-dev`, puis `in-progress` : développement sans la hauteur des lignes, qui attend Q-A.
