@@ -1,0 +1,219 @@
+# Story 77-24 : Manuel d'administration, « Dépannage » et « Maintenance » (#1507)
+
+Status: drafted
+
+*Fiche rédigée le 2026-12-09 (Opus 5.5), selon le gabarit des fiches 77-13, 77-17 et 77-23, dans le worktree `kesh-77-24`, branche
+`story/77-24-admin-depannage-maintenance` (partie de `origin/main` à `60e5e665a`, v0.25.1, 77-16 et 77-23 fusionnées). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de
+production, aucun changement d'API.** Aucune compilation, aucun gate et aucune installation jetable pour écrire la fiche : les mesures sont celles de `scripts/langage-clair.py` (lecture
+seule) et les preuves sont des lectures de code, citées avec leur ligne dans `77-24-inventaire-regles.md`. Clé de `sprint-status.yaml` : `77-24-admin-depannage-maintenance`.*
+
+## Story
+
+En tant qu'administrateur dont Kesh ne démarre plus, dont la session est refusée ou dont les données semblent atteintes, je veux savoir quoi lire, quoi faire et dans quel ordre, afin de
+ne rien écraser avant d'avoir sauvegardé.
+
+En tant qu'administrateur, je veux savoir quelles tâches d'entretien Kesh demande vraiment et ce qui s'accumule sur le disque, afin de ne pas lancer sur ma base de production une
+commande que rien n'établit.
+
+En tant que relecteur, je veux que chaque commande et chaque affirmation des deux chapitres soit prouvée au code ou retirée, afin que le manuel ne promette rien que Kesh ne tient pas.
+
+## Périmètre exact
+
+Deux chapitres du manuel d'administration, **entiers**, et eux seuls (A13 et A14 de l'epic) :
+
+| Fichier (`docs/manual/fr/chapitres/administration/`) | Lignes | Étiquettes à conserver |
+|---|---|---|
+| `depannage.tex` | 101 | `sec:admin-reset` (cité par `administration/annexes.tex:18`) |
+| `maintenance.tex` | 60 | aucune |
+
+Plus : l'annexe « Ce qui a changé, version par version » (`sec:evolutions-par-version`, `utilisateur/annexes.tex:74`, seulement si une mention retirée tombe dans sa fenêtre, F8) ;
+**une ligne** dans la note « chapitres réécrits » (`a-propos-de-ce-manuel.tex:65-75`) ; `77-24-inventaire-regles.md`.
+
+**Hors périmètre** : la procédure complète du break-glass, la matrice du démarrage et le recovery par e-mail (*Premier démarrage*, 77-19, sauf Q1) ; le script de sauvegarde, le test de
+restauration et la restauration Synology (*Sauvegarde et restauration*, 77-20) ; le retour à la version précédente et les montées (*Mise à jour*, 77-21) ; la configuration de MariaDB et les
+variables de journalisation (*Configuration*, 77-18) ; la lecture du journal et `/health` (*Monitoring et logs*, fusionné) ; `securite.tex` (Epic 96 : **jamais modifié ici**).
+
+## Contexte relevé (à `60e5e665a`)
+
+- **Mesure avant** (`python3 -I scripts/langage-clair.py mesure|glossaire|structure <fichier> --lignes 1-999`) :
+
+  | Fichier | Phrases | Au-dessus du seuil | Plus longue | Paragraphes > 5 phrases | Termes à éviter | Erreurs de structure |
+  |---|---|---|---|---|---|---|
+  | `depannage.tex` | 43 | 5 | 41 mots (l. 38) | 1 | 0 | 16 |
+  | `maintenance.tex` | 19 | 0 | 13 mots | 0 | 0 | 3 |
+
+- **Structure actuelle** : dépannage, six `\subsection` sans aucune des trois parties ; maintenance, trois `\subsection` sans partie.
+- **Mentions de version, d'issue et de loi dans le corps** (recomptées le 2026-12-09, `grep -noE`) : version, deux (`0.13.0` l. 17, `0.17.4` l. 38) ; issue, une (`\#54`, l. 38) ; loi, trois
+  (`OLICo` : `depannage.tex:95`, `maintenance.tex:36, 38`). Tout sort du corps (guide, point 13 ; décision de la 77-23, F3).
+- **Bilan de l'inventaire** : **61 lignes** (46 pour le dépannage, 15 pour la maintenance), dont 13 règles omises. Voir la section « Règles omises » de l'inventaire.
+
+## Faussetés et promesses trouvées (retirées sans issue)
+
+| # | Texte | Pourquoi | Gravité pour la production |
+|---|---|---|---|
+| P1 | « Conserver une copie de l'état actuel : `tar czf … /opt/kesh` » (D42) | **fausse** : la base vit dans le volume nommé `kesh-mariadb-data` (`docker-compose.yml:25, 201`), hors du dossier du compose ; l'archive ne la contient pas, alors que la consigne suit « arrêter l'instance » et précède « restaurer » (qui écrase) | **la plus grave** : l'administrateur croit avoir une copie et écrase la base |
+| P2 | DB pas prête : « ajouter un `depends_on … service_healthy` dans `docker-compose.yml` » (D06) | **fausse** : `docker-compose.yml:55-57` le porte déjà ; le compose Synology n'a pas de service MariaDB | fait chercher le défaut au mauvais endroit |
+| P3 | « Purge binlog : auto via `expire_logs_days`, quotidienne » (M09) | **fausse par défaut** : aucun compose n'active le journal binaire (`docker-compose.yml:33-37`) | sans effet, mais promet une purge qui n'existe pas |
+| P4 | « Configurer logrotate » (M01) | **fausse** : l'extrait règle le pilote `json-file` de Docker, pas `logrotate` | confusion |
+| P5 | `sudo systemctl restart docker`, sans avertissement ; écrasement possible d'un `daemon.json` existant (M02, M03) | **non établie** et dangereuse : coupe Kesh ; écrase sans copie préalable | interruption de service et perte de réglages |
+| P6 | Seuils « plus de 30 secondes sur plus de 50'000 écritures » ; « migrer vers MariaDB 11.5+ » ; « surveiller `slow.log` » (D27, D31, D32) | **promesses non tenues** : aucune mesure, version non prise en charge (10.11 livrée et testée), journal des requêtes lentes inactif par défaut | fait changer de version de base sur une promesse |
+| P7 | Tâches `OPTIMIZE TABLE` trimestrielle, `ANALYZE TABLE` et `mariadb-check` mensuelles (M06 à M08) | **non établies** : Kesh n'en lance aucune, aucune fréquence n'a de source ; `OPTIMIZE TABLE` réécrit une table de production | commande lancée sans sauvegarde |
+| P8 | Script d'intégrité : fausse alerte « INTEGRITE COMPROMISE » quand aucun fichier ne correspond ; `cd` non testé ; noms de tiers (Slack, PagerDuty) (M11, M12) | défauts de script et point 14 du guide | alarme à tort |
+| P9 | « Documenter l'incident pour l'audit OLICo » ; « implications légales sévères » ; « OLICo Art. 10 » (D45, D46, M10) | citation de loi et avis juridique ; même retrait que la 77-23 (F3) | aucun |
+| P10 | « cf. KF #54 … fermée en v0.1 » (D23) ; « depuis la 0.13.0 » ; « 0.17.4 » (D03, D22) | numéro d'issue et versions dans le corps (point 13) | aucun |
+
+Ni issue ni ligne de dette : la règle du 2026-12-05 (une promesse fausse du manuel se retire dans la story qui la trouve).
+
+## Décisions de la fiche (à confirmer par la validation)
+
+- **F1 — Plan du chapitre « Dépannage »** : six sections, trois parties chacune (le concept, comment faire, règles et limites). Marqueurs `% R###` : `R700` à `R799`.
+
+  | # | Section | Contenu |
+  |---|---|---|
+  | S1 | Kesh ne démarre pas (`R700`-`R719`) | symptôme (le conteneur sort, `Restarting` : `restart: unless-stopped`) ; lire le journal (renvoi *Monitoring et logs*) ; **tableau `keshrefus` « ce que dit le journal / cause / remède »** : variable de mot de passe manquante (renvoi *Installation*), 1045 et son indice, base injoignable (message exact), format de `DATABASE_URL` (Synology), `KESH_JWT_SECRET` (court, placeholder, absent), mot de passe d'administrateur du `.env` refusé (renvoi), recovery par e-mail sans SMTP complet (renvoi), « FATAL : La base a été migrée par Kesh… » (renvoi *Mise à jour*), « FATAL : mise à jour refusée… » (renvoi *Sauvegarde*), « Échec des migrations », « Backfill client_number_canonical refusé » ; **règle : Kesh sort tant que la base ne répond pas, Docker le relance** (D06 remplacée) ; **avant toute restauration, la sauvegarde de l'état actuel** |
+  | S2 | La réparation de l'installation échoue (`R720`-`R727`) | symptôme, message exact, démarrage poursuivi sur l'installation inchangée, exporter puis `docker compose restart kesh-api`, société provisoire conservée, renvois `sec:reparation-installation` et `sec:revenir-version-precedente` |
+  | S3 | La session ou la connexion est refusée (`R730`-`R739`) | `401` : session fermée par inactivité (renvoi `sec:duree-inactivite`), jeton de renouvellement à sa durée maximale ou révoqué (renvoi `sec:auth-jwt`), reconnexion après une mise à jour qui le dit (renvoi `sec:maj-0-17-4`, **sans la version**), horloge (tolérance d'une minute, `auth/jwt.rs:149-156`), **connexion bloquée `429`** (cinq échecs en quinze minutes par adresse, trente minutes ; renvoi *Installation* ; Q5 pour « redémarrer lève le blocage ») |
+  | S4 | Kesh est lent (`R740`-`R749`) | symptôme en mots (aucun seuil), **décompte des écritures par société** (commande corrigée, `SELECT company_id, COUNT(*)…`, lecture seule, compose standard seulement ; Synology : client MariaDB), renvoi à *Configuration* (« Configuration MariaDB ») sans promesse d'effet, **aucune** promesse de gain, aucune version de MariaDB conseillée (10.11 livrée et testée) |
+  | S5 | Le mot de passe administrateur est perdu (`R750`-`R759`, `sec:admin-reset`) | selon Q1 : **par défaut**, quand l'employer, ce qu'il ne fait pas (compte désactivé non réactivé ; aucun utilisateur de ce nom : « no user matches » ; hash identique : rien), ses effets (sessions révoquées, entrée `admin_break_glass_reset` au journal d'audit), et le renvoi à la procédure de *Premier démarrage* |
+  | S6 | Les données semblent corrompues (`R760`-`R769`) | **ce qu'on voit réellement** (import d'une `.keshbackup` refusé pour intégrité, dump en échec, erreurs de la base au journal) ; arrêter `kesh-api` ; **copier d'abord** (dump de la base, `sec:script-sauvegarde`, plus le dossier du compose et celui des documents, archive en `chmod 600`, hors du dossier) ; vérifier l'empreinte de la sauvegarde ; restaurer (renvoi 77-20, `sec:backup-dsm-recovery` pour Synology) ; ne pas « réparer » à la main ; analyser hors production |
+
+- **F2 — Plan du chapitre « Maintenance »** : quatre sections ; `R800` à `R849`.
+
+  | # | Section | Contenu |
+  |---|---|---|
+  | T1 | Borner le journal de Docker (`R800`-`R805`) | le journal de Docker n'est pas borné par `docker-compose.yml`, il l'est par `docker-compose.prod.yml` (renvoi `R009`) ; **variante retenue par défaut** : le bloc `logging:` du compose (`docker-compose.prod.yml:216-220`) ; le `daemon.json` n'est plus l'unique voie (Q2) ; recréer le conteneur pour l'appliquer ; le fichier de Kesh a sa propre rotation (renvoi `sec:logs-fichier`) ; « logrotate » retiré |
+  | T2 | Entretien de MariaDB (`R810`-`R815`) | **par défaut** (Q2) : Kesh ne demande aucune tâche d'entretien de la base et n'en lance aucune ; la seule tâche périodique que le manuel établit est la sauvegarde (renvoi) ; si Guy garde les trois commandes : « facultatives », lancées après la sauvegarde, dans le conteneur, essayées d'abord sur une installation jetable |
+  | T3 | Ce qui s'accumule sur le disque (`R820`-`R827`) | **ajout proposé** (Q3) : un tableau `où / qui nettoie / renvoi` : journal de Kesh (`./log`, sept fichiers par défaut), journal de Docker, `./backup/auto` (rétention réglée à l'écran), `./backup/pre-upgrade` (Kesh n'en supprime aucune), sauvegarde de sécurité d'avant un import (« à purger par l'exploitant ») |
+  | T4 | Contrôler l'empreinte des sauvegardes (`R830`-`R839`) | ce que le script contrôle (l'empreinte des `kesh_*.sql.gz` du script de sauvegarde Docker) et ce qu'il ne contrôle pas (la restauration : renvoi `sec:test-restauration` ; les `.keshbackup`, que Kesh contrôle seul) ; script **corrigé** (motif sans correspondance, `cd` testé, journal dans un dossier de l'administrateur) ; Synology (`dump/kesh_pre_backup.sql.gz`) ; aucune citation de loi, aucun nom de tiers pour l'alerte |
+
+- **F3 — Aucune citation de loi, aucune version, aucun numéro d'issue.** Décision de la 77-23 (F3, Q2 retenue) appliquée telle quelle : `OLICo` sort des deux chapitres. Les mentions des autres
+  chapitres restent à leurs stories (voir *Recoupements*).
+- **F4 — Toute commande qui écrit ou efface est précédée de la sauvegarde.** Une étape « sauvegarde » précède, dans le texte : la restauration (S1, S6), `OPTIMIZE TABLE` si elle est gardée (T2), la
+  modification du `daemon.json` ou le redémarrage de Docker (T1), le reset du mot de passe (S5, renvoi). La sauvegarde est celle qui contient **la base** : un dump, un `.keshbackup`, jamais la seule
+  archive du dossier du compose (P1).
+- **F5 — Les messages cités se lisent mot pour mot au code** : « Base de données indisponible au démarrage » (`main.rs:131`), l'indice 1045 (`config.rs:1551`), « Erreur de configuration » (`main.rs:89-91`),
+  « KESH_JWT_SECRET trop court : N bytes, minimum 32 » (`config.rs:89-91`), « FATAL : La base a été migrée… » (`version.rs:33-35`), « FATAL : mise à jour refusée… » (`pre_upgrade_backup.rs:392-402`),
+  « Échec des migrations » (`main.rs:238`), « Backfill client_number_canonical refusé » (`main.rs:258`), « réparation de l'installation au démarrage : … » (`bootstrap.rs:441-444`). Le texte exact d'un message
+  de Compose (variable manquante) ne vient pas du dépôt : étape 0.
+- **F6 — Titres sans jargon** : « Erreurs 401 en cascade côté frontend » devient « La session ou la connexion est refusée » ; « Performance lente sur de gros datasets » devient « Kesh est lent ».
+- **F7 — Marqueurs** : une règle possédée porte `% R###` dans les plages ci-dessus (libres : `grep -rhoE "\bR[0-9]{3,4}\b"` ne trouve pas `R700` à `R899` ; plus grand employé `R455`). Une règle de renvoi n'a pas de marqueur.
+  `structure` compte les marqueurs ; ils égalent les lignes « garde » possédées de l'inventaire.
+- **F8 — Annexe** : fenêtre des quinze dernières versions lue à l'étape 0. Les versions `0.13.0` et `0.17.4` y reçoivent une entrée seulement si elles s'y trouvent ; sinon elles sortent sans entrée.
+
+## Recoupements
+
+| Avec | Quoi | Traitement |
+|---|---|---|
+| **77-19** (A6 Premier démarrage) | `premier-demarrage.tex:368-412` porte la **procédure complète** du break-glass, la matrice des six cas, le renvoi aux sessions révoquées ; elle cite `v0.1.2`, `#542`, `#528` et une « conservation 10 ans » | doublon d'emploi : Q1 ; la 77-24 ne recopie pas la matrice ; la fiche de la 77-19 reçoit la liste de ses mentions |
+| **77-20** (A7 Sauvegarde) | `sec:script-sauvegarde`, `sec:test-restauration` (titre « OLICo Art. 10 al. 1 »), `sec:backup-dsm-recovery`, `sec:sauvegarde-avant-maj` ; script de référence `kesh-backup.sh` | renvois seulement ; **la 77-24 écrit « copier d'abord » (S6) et ne redéfinit pas la restauration** ; la citation de loi du titre est à la 77-20 |
+| **77-21** (A8 Mise à jour) | `sec:maj-0-13`, `sec:maj-0-17-4`, `sec:revenir-version-precedente`, `sec:reparation-installation`, `sec:mariadb-mdp` ; « Si une migration échoue au milieu » | renvois ; les étiquettes à numéro de version **gardent leur nom** (la 77-21 peut les renommer : la fiche suit) |
+| **77-18** (A5 Configuration) | `sec:logs-fichier`, « Configuration MariaDB » (`configuration.tex:337-381`), réglages du blocage de connexion (`:77-79`) | renvois ; le fichier `99-kesh.cnf` n'est monté par aucun compose : **à signaler à la 77-18** |
+| **77-17** (A3, A4, fusionnée) | `installation.tex:102` (R025, mots de passe MariaDB), `:236-245` (R088, R036, R032, mot de passe d'administrateur), `:311-312` | renvois par texte ou par `\ref` ; **aucun marqueur de la 77-17 n'est recopié** |
+| **77-23** (A11, A12, fusionnée) | R009 (journal de Docker non borné), R016 à R020 (`/health`, `unhealthy`), journal du serveur | renvois |
+| **77-25** (annexes) | `administration/annexes.tex:10-18` cite `sec:admin-reset` ; le glossaire et ses liens vers la loi | **ne pas perdre l'étiquette** ; noté pour la 77-25 |
+| **Epic 96** | `securite.tex` | **non modifié** ; la 77-24 ne le lit que pour `sec:duree-inactivite` et `sec:auth-jwt` |
+| **Epics 81 à 88, 94 à 98** | fichiers d'epic absents de cette branche pour la plupart | à l'étape 0, lire ceux de `main` ; aucune règle de ces chapitres ne touche la TVA |
+
+## Critères d'acceptation
+
+- **AC1 — Aucune promesse sans preuve.** Chaque règle possédée figure à l'inventaire, avec son fichier et sa ligne ; le nombre de marqueurs `% R###` égale celui des lignes « garde » possédées (`structure`). Les dix
+  faussetés P1 à P10 n'existent plus : `grep -niE "logrotate|expire_logs|slow\.log|11\.5|OPTIMIZE|depends_on|garanti|obligatoire|recommand|intégralement|Slack|PagerDuty"` sur les deux chapitres ne rend que des usages
+  justifiés par écrit.
+- **AC2 — Aucune loi, aucune version, aucun numéro d'issue.** `grep -nE "OLICo|Art\.|LSCSE|LTVA|LPD|CO "` : zéro ; `grep -nE "[0-9]+\.[0-9]+\.[0-9]+|#[0-9]{2,4}|\\\\#"` : seulement des adresses d'exemple et des
+  chiffres d'un message cité. Une entrée d'annexe pour toute mention retirée dans la fenêtre (F8).
+- **AC3 — Les trois parties, le langage clair.** `mesure` : aucune phrase au-dessus de 25 mots (20 dans une étape), aucun paragraphe de plus de cinq phrases ; `glossaire` : aucun terme à éviter ; `structure` :
+  aucune partie manquante, aucun `\subsubsection` ni `\paragraph`. Mesures avant et après au Dev Agent Record.
+- **AC4 — Aucune commande destructive sans sauvegarde.** Chaque commande qui écrit sur la base, écrase un fichier ou arrête le service (F4) est précédée, dans le même texte, de l'étape qui sauvegarde la **base** :
+  relecture ligne à ligne au Dev Agent Record, avec la liste des commandes des deux chapitres et, pour chacune, sa sauvegarde.
+- **AC5 — Toute règle visible s'écrit.** Chaque cause d'échec au démarrage figure au tableau `keshrefus` de S1 avec son message cité mot pour mot, sa cause et son remède ; chaque effet visible (le conteneur
+  qui redémarre seul, le démarrage poursuivi en mode dégradé, le `429` et sa durée, la tolérance d'une minute de l'horloge, les effets du break-glass) est en partie (c).
+- **AC6 — Les faits cités se relisent.** Chaque message cité est égal à sa source (F5) ; chaque commande du chapitre a servi à l'étape 0 sur l'installation jetable, ou est écrite « non éprouvée » dans la fiche, pas dans le manuel.
+- **AC7 — Les étiquettes.** `sec:admin-reset` résout ; aucune étiquette du manuel ne casse (`administration/annexes.tex:18`) ; tout `\ref` vise une étiquette qui existe ; **aucun `\ref` ne vise le manuel utilisateur**
+  (on écrit « manuel utilisateur, chapitre … »).
+- **AC8 — Pas de doublon.** Chaque règle possédée ailleurs (R009, R016-R020, R025, R032, R036, R088 ; le break-glass selon Q1 ; le script de sauvegarde) est un renvoi ; `grep -c` sur la valeur le prouve
+  (`pre-upgrade`, `kesh_\*\.sql\.gz`, `admin_break_glass_reset`).
+- **AC9 — Les gardes.** `textes_coherents` vert : G19 (URL au tag), G26 (noms de tiers : aucun nouveau), G29 (liste fermée des chapitres inchangée) ; `configuration_transmise` (borne Synology : le mot « Hyper Backup » ne s'ajoute pas).
+- **AC10 — Compilation.** `make -C docs/manual admin user` compile hors du dépôt (copie de travail), sans `undefined reference` ni `Overfull \hbox` nouveau ; **aucun PDF commité**.
+- **AC11 — Le manuel, PDF compris.** Le manuel d'administration, lu aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), ne dit plus `tar … /opt/kesh` comme copie de l'état, ni « Purge binlog », ni
+  « MariaDB 11.5 » ; aucun autre chapitre ne conseille `depends_on` pour une base pas prête.
+- **AC12 — La note.** La note « chapitres réécrits » liste les deux chapitres.
+- **AC13 — Pas d'E2E.** Story de documentation : ni E2E ni gate complet ; gardes de texte et compilation seulement.
+
+## Tâches
+
+- [ ] **Étape 0** : relire l'inventaire contre le code à la tête de la branche ; relever le libellé exact d'un message de Compose (variable manquante) ; fixer la fenêtre de l'annexe (F8) ; lire les kickoffs des Epics 81 à 88 et
+  94 à 98 de `main` ; relire `D12` au code (cause des collisions de numéros de client, geste du rapport d'erreur, `kesh_db::backfill`) ; **épreuves sur une installation jetable** (jamais sur la base du NAS) : sortie de
+  `docker compose up` sans `MARIADB_PASSWORD` ; indice 1045 ; `Restarting` ; l'effet d'un bloc `logging:` et d'un `daemon.json` sur un conteneur déjà créé ; `mariadb-check` présent dans l'image ; `OPTIMIZE TABLE` sur une base de démonstration
+  (si Q2 la garde) ; mot de passe à caractères spéciaux dans `DATABASE_URL` ; script d'intégrité sans fichier correspondant ; redémarrage et blocage `429` (Q5) ; `SHOW INDEX FROM journal_entries`.
+- [ ] T0 — Recompter l'inventaire par script (lignes `D`, `M`, ventilation par classe) et le consigner au Dev Agent Record.
+- [ ] T1 — Réécrire `depannage.tex` : S1 à S3 ; `\keshdebuttroisparties` en tête, `\keshfintroisparties` en queue ; mesurer ; commit.
+- [ ] T2 — S4 à S6 (`sec:admin-reset` selon Q1) ; commit.
+- [ ] T3 — Réécrire `maintenance.tex` : T1 à T4 ; commit.
+- [ ] T4 — La note « chapitres réécrits », l'annexe si F8, l'inventaire final (marqueurs, décomptes recomptés) ; commit.
+- [ ] T5 — **Manuel** : relever dans les autres chapitres les règles redites que S1, S5 et T1 possèdent désormais, et les mentions de loi, de version et d'issue des chapitres voisins
+  (`premier-demarrage.tex:368-412`, `sauvegarde-et-restauration.tex:126`, `configuration.tex:337-381`) pour les fiches des 77-18, 77-19, 77-20, 77-21 et 77-25 ; aucune modification de leur texte ; commit.
+- [ ] T6 — Gardes ciblées, compilation, mesure après, relecture du PDF aplati (AC11). Poussée de la branche à chaque étape franchie.
+
+## Gates
+
+Documentation seule, passage par la place de la station et `scripts/mem-guard.sh` : entre deux étapes `cargo nextest run -E 'binary(textes_coherents) | binary(configuration_transmise)'` ;
+`make -C docs/manual admin user` sur une copie de travail ; au dernier commit, le même gate ciblé vert sur la tête. **Ni E2E ni gate complet.** Le story file n'écrit que ce qui a tourné. Revue : `bmad-code-review`,
+règle d'itération (contexte frais, modèles alternés, axes déclarés), prompt citant `docs/manual/guide-de-redaction.md` et le manuel d'administration **PDF compris**, aplati avant de greper. Prompt de la validation P1 :
+`77-24-validate-prompt-p1.md`.
+
+## Angles morts assumés
+
+- **Les mots de passe à caractères spéciaux dans `DATABASE_URL`** : si l'épreuve de l'étape 0 ne les tranche pas, une phrase d'avertissement, pas une recette.
+- **Le texte exact des messages de Compose** : cités tels que lus à l'étape 0 ; une mise à jour de Compose peut les reformuler.
+- **Les chemins de Docker sur Synology** (`daemon.json`) : non établis par le dépôt ; le chapitre donne la voie par le compose, que le dépôt établit.
+- **Les cas rares qui ne faussent ni comptes ni données** (CLAUDE.md, 2026-12-04) : un conteneur arrêté à l'instant d'une réparation, un horodatage de copie qui tombe dans la même seconde : une phrase au plus, pas de recette.
+
+## Notes de version (à reprendre au CHANGELOG à l'intégration)
+
+### Documentation
+
+- Le manuel d'administration : les chapitres « Dépannage » et « Maintenance » sont réécrits en langage clair, section par section.
+- Le dépannage corrige la consigne de copie avant restauration : la base se copie par un dump, non par l'archive du dossier du compose.
+- Les promesses sans appui sont retirées : seuils de lenteur, changement de version de MariaDB, purge automatique du journal binaire, citation de loi.
+- La maintenance borne le journal de Docker par le compose et dit ce que Kesh nettoie lui-même sur le disque.
+
+## Questions pour le Project Lead (aucune ne bloque la rédaction ; la fiche avance sur la réponse par défaut)
+
+- **Q1 — Qui possède la procédure du break-glass ?** Elle est écrite deux fois : `depannage.tex:63-85` (courte) et `premier-demarrage.tex:368-412` (complète, avec la matrice et les sessions). *Défaut* : le
+  *Premier démarrage* la possède (77-19), le dépannage garde la section `sec:admin-reset` (cité par `annexes.tex:18`) en entrée de symptôme : quand l'employer, ce qu'elle ne fait pas, ses effets, renvoi. Variante :
+  l'inverse, le dépannage la possède et la 77-19 renvoie. Dans les deux cas, la fiche de la 77-19 en est avertie.
+- **Q2 — Que garder de l'entretien de MariaDB (T2) et de la rotation par `daemon.json` (T1) ?** Rien dans le dépôt ne fonde les fréquences, ni `OPTIMIZE TABLE`, ni `mariadb-check`, ni la purge des journaux binaires.
+  *Défaut* : T2 dit que Kesh ne demande aucune tâche d'entretien de la base et renvoie à la sauvegarde ; T1 retient le bloc `logging:` du compose. Variante : garder les trois commandes en « facultatives », éprouvées
+  d'abord sur une installation jetable ; garder aussi le `daemon.json`, avec copie préalable et avertissement de coupure.
+- **Q3 — Ajouter la section T3 « Ce qui s'accumule sur le disque » ?** Elle ne dit que des règles prouvées (`docker-compose.yml:100-101, 166-191`, `sauvegarde-et-restauration.tex:955`), mais ajoute une section au
+  chapitre. *Défaut* : oui. Variante : un renvoi d'une phrase vers *Sauvegarde et restauration*.
+- **Q4 — Où l'administrateur signale-t-il un défaut ?** Le chapitre actuel dit « ouvrez un ticket » (D17) ; aucun chapitre du manuel d'administration n'en donne l'adresse. *Défaut* : la phrase s'écrit « signalez-le au
+  suivi des défauts de Kesh » avec l'adresse que Guy indique ; à défaut, la phrase est retirée.
+- **Q5 — Écrire que redémarrer Kesh lève le blocage de connexion ?** C'est une conséquence du compteur tenu en mémoire (`middleware/rate_limit.rs`), vraie, mais elle ouvre la porte à contourner le frein. *Défaut* : ne pas
+  l'écrire ; le chapitre dit « attendez la fin du blocage » et renvoie à *Installation*.
+
+## Dev Notes
+
+### Modules touchés (règle de splitting)
+
+Aucun module de production. Fichiers : `depannage.tex`, `maintenance.tex`, la note de `a-propos-de-ce-manuel.tex` (une ligne), `utilisateur/annexes.tex` (l'annexe, si F8), `77-24-inventaire-regles.md`.
+**Dix sections pour deux chapitres**, dont six de dépannage à l'impact de production élevé : si la validation recycle ses défauts (N+1 de sévérité égale), signaler et scinder au chapitre : 77-24a (dépannage,
+S1 à S6, la plus lourde) et 77-24b (maintenance).
+
+### Ce qui doit rester vrai
+
+- L'étiquette `sec:admin-reset` ; `docs/manual/chapitres.txt` et les `\input` de `admin-manual.tex` inchangés (G29).
+- Aucun numéro d'issue, aucune mention de version, aucune citation de loi dans le corps.
+- `securite.tex` n'est pas modifié ; aucun chapitre voisin n'est modifié (T5 : relevé seulement).
+- **Aucune commande n'est lancée sur la base du NAS** (`~/kesh/` en lecture seule) ; les épreuves de l'étape 0 se jouent sur une installation jetable.
+
+### Références
+
+`docs/manual/guide-de-redaction.md`, `docs/manual/shared/gabarit-section.tex`, `utilisateur/facturation.tex` (modèle), `77-17-admin-prerequis-installation.md`, `77-23-admin-monitoring-conformite.md` et son
+inventaire (fiches modèles), `crates/kesh-api/src/{main.rs,config.rs,auth/bootstrap.rs,auth/jwt.rs,pre_upgrade_backup.rs,middleware/rate_limit.rs,routes/auth.rs}`,
+`crates/kesh-db/src/version.rs`, `docker-compose.yml`, `docker-compose.prod.yml`, `scripts/synology/kesh-dump.sh`, `.env.example`.
+
+## Change Log
+
+- 2026-12-09 : fiche rédigée (Opus 5.5), inventaire de 61 lignes (46 + 15), dont 13 règles omises ; dix faussetés ou promesses retirées, la plus grave la copie `tar` qui ne contient pas la base (P1) ;
+  questions Q1 à Q5 (aucune ne bloque). Validation non commencée.
