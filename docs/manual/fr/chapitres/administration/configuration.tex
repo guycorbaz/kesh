@@ -31,7 +31,7 @@
 Toute la configuration de Kesh passe par des variables d'environnement. Avec Docker Compose, vous les posez dans le fichier \keshpath{.env}, à côté du fichier compose. % R960
 Les fichiers compose fournis transmettent à Kesh presque toutes les variables.
 
-Le dépôt en fournit deux. Le compose avec MariaDB est \keshpath{docker-compose.yml}. Le compose du NAS, sans MariaDB, est \keshpath{docker-compose.prod.yml}~: l'installation sur Synology (\S\ref{sec:synology}) l'enregistre sous le nom \keshpath{docker-compose.yml}. Sur le NAS, lisez donc \keshpath{docker-compose.prod.yml} partout où ce chapitre nomme ce fichier. % R960
+Le dépôt en fournit deux. Le compose avec MariaDB est \keshpath{docker-compose.yml}. Le compose du NAS, sans MariaDB, est \keshpath{docker-compose.prod.yml}~: l'installation sur Synology (\S\ref{sec:synology}) l'enregistre sous le nom \keshpath{docker-compose.yml}. Sur le NAS, votre fichier \keshpath{docker-compose.yml} est ce compose du NAS. Appliquez-lui ce que ce chapitre dit de \keshpath{docker-compose.prod.yml}, et ignorez ce qu'il dit de \keshpath{docker-compose.yml}. % R960
 
 \keshmiseenoeuvre
 
@@ -62,7 +62,7 @@ docker compose logs --tail=50 kesh-api
     \item Hors Docker, Kesh lit lui-même un fichier \keshpath{.env}. Il le cherche dans le dossier courant, puis dans les dossiers parents. % R970
     \item Hors Docker, une variable déjà posée dans l'environnement l'emporte sur \keshpath{.env}. % R970
     \item Hors Docker, mettez entre apostrophes une valeur qui contient une espace~: sinon Kesh cesse de lire \keshpath{.env} à cette ligne, sans avertir. % R970
-    \item Une valeur numérique hors de ses bornes n'arrête pas Kesh~: il avertit au journal et prend le défaut. Quelques variables refusent au contraire le démarrage (\S\ref{sec:refus-demarrage}). % R971 R992
+    \item Une valeur numérique hors de ses bornes, ou qui n'est pas un nombre, n'arrête pas Kesh~: il avertit au journal et prend le défaut. Quelques variables refusent au contraire le démarrage (\S\ref{sec:refus-demarrage}). % R971 R992
 \end{itemize}
 
 %%── 2 ──
@@ -638,10 +638,12 @@ KESH_STRIPE_1_KEY=rk_live_...
     \item Pour révoquer ou changer la clé, révoquez-la chez Stripe~: elle cesse aussitôt de servir. Créez-en une autre avec les mêmes droits, posez-la dans \texttt{KESH\_STRIPE\_<n>\_KEY}, puis redémarrez Kesh. % R1106
     \item Un téléchargement lancé entre les deux échoue en \texttt{PROVIDER\_AUTH\_FAILED}, sans rien écrire. % R1106
     \item Les tâches de téléchargement vivent en mémoire~: un redémarrage les perd, et rien n'est écrit avant la fin. Recommencer la même période est sans risque. % R1087
+    \item Pour un champ inconnu, les noms sont \texttt{ACCOUNT} et \texttt{KEY}.
+    \item Les séries 4 à 9 s'ajoutent aux compose comme pour PayPal.
     \item L'accès réseau sortant est décrit au \S\ref{sec:acces-sortant-stripe}.
 \end{itemize}
 
-Kesh vérifie ces variables à chaque démarrage. Il refuse de démarrer pour les mêmes motifs que PayPal (\S\ref{sec:paypal-api}), plus deux motifs propres à la clé. Pour un champ inconnu, les noms sont \texttt{ACCOUNT} et \texttt{KEY}. Les séries 4 à 9 s'ajoutent aux compose comme pour PayPal~: % R991
+Kesh vérifie ces variables à chaque démarrage. Il refuse de démarrer pour les mêmes motifs que PayPal (\S\ref{sec:paypal-api}), plus deux motifs propres à la clé~: % R991
 
 \begin{keshrefus}
     « clé secrète refusée : utilisez une clé restreinte en lecture (rk\_live\_… ou rk\_test\_…) » & une clé secrète donnerait tous les droits & Créez une clé restreinte chez Stripe. % R1084 R1088
