@@ -1,6 +1,6 @@
 # Story 96-10-payer-facture-en-lot : la fiche d'une facture déjà dans un lot « Créé » dit où elle est, au lieu de laisser saisir un paiement que le serveur refusera
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-08 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Worktree `kesh-96-10`, branche `story/96-10-payer-facture-en-lot` (partie de `epic/96-corrections-p2`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (coupure jeudi 2026-12-10 à midi), numéro provisoire. Issue : **#1880 (P3, `bug`)**. Modèle de forme : `96-4-comptes-bancaires-relecture-perimee.md`. Voisine : 96-9 (#1879, formulaire de création des lots).*
 
@@ -90,3 +90,30 @@ Production : `crates/kesh-db/src/repositories/supplier_invoices.rs` (`payment_ba
 
 - 2026-12-08 — Fiche rédigée (agent de rédaction, Sonnet 5.5), statut `drafted`.
 - 2026-12-08 — Validation P1 (Opus, `db823393a`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 6 LOW, validation terminée. Les six LOW corrigés en un lot (agent de développement, Sonnet 5.5) : L1 nom du champ fixé (`openPaymentBatch`), la 96-9 s'aligne avec `openPaymentBatchId` ; L2 réutilisation de `in_generated_batch` (adaptée : couple id/date, `company_id`), plus de `open_batch_for_invoice`, `payment_batches.rs` non touché ; L3 `ORDER BY pb.id LIMIT 1` ; L4 `payError` vidé au rechargement qui porte le lot, assertion à l'AC 4 ; L5 phrase « Si la banque l'a exécuté, confirmez le lot. » en quatre langues et au manuel ; L6 test HTTP du 409 de `/pay` à écrire, `api-external.md` ligne 862. Statut `ready-for-dev`.
+- 2026-12-09 — Développement (agent de développement, Sonnet 5.5) : tâches T0 à T4 faites, T5 partiel (E2E et captures **en file**), statut `review`. Voir le Dev Agent Record.
+
+## Dev Agent Record
+
+*Agent de développement : Sonnet 5.5. Branche `story/96-10-payer-facture-en-lot`. Journaux hors dépôt : `/home/gcorbaz/devel/kesh-gate-logs/s96-10/`. Ne figure ici que ce qui a tourné.*
+
+**Écrit.**
+- `crates/kesh-db/src/repositories/supplier_invoices.rs` : `in_generated_batch(conn, company_id, invoice_id)` rend `Option<(i64, NaiveDate)>` (`pb.id`, `pb.requested_execution_date`), `AND pb.company_id = ?`, `ORDER BY pb.id LIMIT 1` (L2, L3) ; ses trois appelants (garde de `pay`, dernier rang du motif d'annulation, vue) lisent `is_some()` ou le couple ; `SupplierInvoiceSettlementView.open_payment_batch`, lu dans `get_settlement_view_in_tx`. `payment_batches.rs` non touché ; `OPEN_BATCH_LINE_SQL` écrit une fois.
+- `crates/kesh-api/src/routes/supplier_invoices.rs` : `OpenPaymentBatchResponse { id, requestedExecutionDate }`, `open_payment_batch` (`from_parts` : `None`, `from_view` : le couple).
+- Quatre catalogues `supplier-invoices-pay-in-batch` et `…-link` (phrase « Si la banque l'a exécuté, confirmez le lot. » ; « Zahlungsstapel Nr. »).
+- `+page.svelte` : l'avis `supplier-invoice-pay-in-batch` (statut `open` et lot) remplace le formulaire ; `reloadAfterRefusal` vide `payError` quand la facture relue porte le lot (L4) ; type TypeScript, six mocks de tests ; compteurs `sitesTotal` 4280 → 4282 et `CLES_RELEVEES` 528 → 530 (relevés par les gardes).
+- Manuel (`factures-fournisseurs-et-paiements.tex`, § *Régler une facture fournisseur*) : un paragraphe de cinq phrases, accordé à la 96-9 (lot « Créé », fichier téléchargé ou non ; lot confirmé ou annulé après téléchargement : retenue, § `sec:lot-telecharge`). `docs/api-external.md` : champ `openPaymentBatch`, mention « indicatif ». Aucun PDF commité ni régénéré.
+- Tests : `kesh-db` `payment_batches_repository` (2 neufs : vue, lot annulé/autre société), `kesh-api` `payment_batches_telechargement_e2e` (3 neufs : fiche pour trois rôles, lot annulé, refus 409 de `/pay` — L6) et `supplier_invoice_response_e2e` (clé présente sur chaque geste), Vitest `supplier-open-batch-page.test.ts` (7), spec Playwright `payment-batches.spec.ts` (bloc 96-10).
+
+**Ce qui a tourné** (journaux en `s96-10/`).
+- Rouge d'abord : Vitest 4 rouges sur 7 (commit T1) ; Rust rouge par non-compilation (champ absent).
+- `cargo fmt` propre ; `cargo clippy --workspace --all-targets -- -D warnings` : vert (`clippy.log`).
+- `kesh-db` : `payment_batches_repository`, `payment_batch_predicates_inventory`, `supplier_invoices_repository` verts (`db-tests.log`). `kesh-api` : `payment_batches_telechargement_e2e`, `supplier_invoice_response_e2e`, `supplier_settlement_cancel_e2e`, `textes_coherents`, `services_rollout` verts (`api-tests.log`).
+- Frontend : `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ; `npm run build` fait ; `test:unit` complet : 7041 verts sur 7042, le seul rouge était un compteur (`CLES_RELEVEES`) puis `sitesTotal` ; après correction, les deux fichiers de garde rejoués : 15 verts (le complet n'a pas été rejoué après ces deux lignes).
+- Mutations (restaurées par `git checkout` puis `touch`, arbre contrôlé : aucune différence de production) : (a) condition retirée : 4 rouges ; (d) lien vers `invoice.id` : 3 rouges ; (b) sans `released_at IS NULL` : `la_vue_nomme_le_lot_cree…` rouge ; (c) sans `pb.company_id` : `la_vue_ignore_un_lot_annule_et_un_lot_d_une_autre_societe` rouge (`mut-front.log`, `mut-rust.log`).
+
+**Écarts et constats.**
+- L2 : la borne de société n'empêche pas la réutilisation : `in_generated_batch` reçoit `company_id` (ses trois appelants le possèdent) ; le refus de `pay` est inchangé (test existant et nouveau test 409).
+- L4 : l'effacement de `payError` n'est observable que par un geste qui ne vide pas les refus à son début (le rattachement de document) ; les autres gestes appellent `clearBlockErrors`. L'assertion de l'AC 4 porte donc sur ce qui se voit (ni formulaire ni message d'erreur après la relecture) ; le code est prophylactique. Pas de test dédié du rattachement.
+- Le test de la fiche pour la ligne `ORDER BY pb.id` (deux lignes non libérées) n'est pas écrit : `create_batch` interdit ce cas.
+
+**En file (non joué, rien d'affirmé).** `s96-10/e2e-all.sh` (spec `payment-batches.spec.ts` + `supplier-invoices.spec.ts` contre un backend à moi, base `kesh_e2e_96_10`, port 39610, puis l'avis en allemand par spec jetable) : journaux `e2e-fr.log`, `e2e-de.log`, drapeau `e2e.fin` ; captures attendues dans `s96-10/captures/` (`21-avis-administrateur`, `22-avis-consultation`, `23-formulaire-apres-annulation`, `24-avis-allemand`). Gate complet, E2E complet, recette visuelle regardée : à l'orchestrateur.
