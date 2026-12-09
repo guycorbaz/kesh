@@ -1,6 +1,6 @@
 # Story 98.4 — Un même tableau pour les deux listes de factures, utilisable au clavier
 
-Status: review
+Status: done
 
 Epic 98 (`planning-artifacts/epic-98-socle-interface.md`), release visée : v0.27.0 (18 décembre 2026, numéro provisoire ; milestone des trois issues). Issues : **#1974** (N5), **#1975** (N6), **#1976** (N7). Aucune migration, aucun changement d'API, aucune règle comptable. **Deux libellés neufs** (l'en-tête *Actions* et le nom du lien *Voir* des Factures fournisseurs), dans les quatre langues.
 
@@ -327,3 +327,4 @@ Développement : Opus 5.5, 2026-12-09, sur `494fdc12a` ; dernier commit de code 
 - **Tendance de la revue de code** (C/H/M/L) : P1 0/0/1/5 (Opus, erreur d'attribution), P2 0/0/1/1 (Sonnet). P3 **ciblée** sur `f45e1cdc9` et `ee27817ba`, par Haiku (`98-4-review-prompt-p3.md`) : aucun code de production n'a changé depuis la P2.
 - 2026-12-09 — **Revue P3 ciblée** (Haiku, commits de tests `f45e1cdc9` et `ee27817ba`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 1 LOW. Le LOW est écarté : `verifierLargeurDeListe` rougirait à tort avec une barre de défilement visible, donc seulement si la suite se lance en mode fenêtré, ce que ni la CI ni le gate ne font. Boucle terminée pour ce qui est développé (P1 Opus 0/0/1/5, P2 Sonnet 0/0/1/1, P3 Haiku 0/0/0/1) ; la hauteur des lignes attend Q-A et aura sa passe, puis le gate complet et l'E2E complet.
 - 2026-12-09 — **Q-A et Q-B tranchées par le Project Lead** : la hauteur suit le mode (48 px en Guidé, 36 px en Expert) ; pas de clic sur toute la ligne des Factures. Dernier commit prévu, `3206f4a68` (Dev Agent Record). P4 **ciblée** sur ce seul commit, par Sonnet, la P3 étant Haiku (`98-4-review-prompt-p4-ciblee.md`). Le commit touche la production d'un seul module, `components/ui`, et de deux pages déjà dans le périmètre.
+- 2026-12-09 : **story close**. Le premier gate (tête `406234069`) a rougi sur `exports_global_e2e::seuls_deux_fichiers_lisent_le_journal_en_production` : la branche était partie d'un état intermédiaire de la release, sans le commit `1a7b09ffb` de la 96-7 ; reprise de `origin/release/2026-12-11` (`64faee492`). Gate complet sur idefix à `64faee492` : `gate-ci` 7580 passés, 0 échoué ; frontend vert ; E2E 696 passés, 23 ignorés, 7 échecs, tous de la KF-029. Revue close sur la passe ciblée P4 (Sonnet, 0/0/0/0).
