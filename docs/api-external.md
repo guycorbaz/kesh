@@ -1551,7 +1551,7 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 
 ### Articles — prix datés et type
 
-*(Depuis la version qui porte la migration `20261202000001_product_prices`, numéro de release confirmé au tag.)* ⚠️ **Cette version change aussi un comportement : voir « Qui peut réécrire l'historique » ci-dessous** (jusqu'à la v0.23.x, `PUT /products/{id}` changeait le prix de l'article sans restriction ; remplacer le prix du jour est désormais réservé à l'Administrateur). Chaque article du catalogue porte un **historique de prix datés** et un **type**.
+*(Depuis la v0.27.0, qui porte la migration `20261202000001_product_prices` ; numéro provisoire jusqu'au tag.)* ⚠️ **Cette version change aussi un comportement : voir « Qui peut réécrire l'historique » ci-dessous** (jusqu'à la v0.26.x, `PUT /products/{id}` changeait le prix de l'article sans restriction ; à partir de la v0.27.0 il écrit une entrée datée du jour ; remplacer le prix du jour est désormais réservé à l'Administrateur). Chaque article du catalogue porte un **historique de prix datés** et un **type**.
 
 **La règle du prix à une date.** Le prix d'un article à la date *d* est celui de l'entrée dont la date de validité (`validFrom`) est **la plus grande parmi celles antérieures ou égales à *d*** : une entrée datée de *d* s'applique dès *d*. **Avant la première entrée**, c'est le premier prix qui s'applique : un article a toujours un prix, et une facture rattrapée, datée d'avant la création de l'article, en reçoit un. À la mise à jour, chaque article existant reçoit une entrée, à son prix, datée du jour de sa création, et le type `other`.
 
