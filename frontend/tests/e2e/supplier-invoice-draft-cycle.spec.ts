@@ -565,15 +565,15 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 				.getByTestId('supplier-invoice-row')
 				.filter({ hasText: toCancel.supplierInvoiceNumber });
 			await expect(row.getByTestId('supplier-invoice-status-badge')).toHaveText('Brouillon');
-			await expect(page.getByTestId('supplier-invoices-show-cancelled')).not.toBeChecked();
+			await expect(page.getByTestId('supplier-invoices-status-cancelled')).not.toBeChecked();
 			await expect(cancelledRow).toHaveCount(0);
 			await capture(page, testInfo, 'liste-annulees-masquees');
-			await page.getByTestId('supplier-invoices-show-cancelled').check();
+			await page.getByTestId('supplier-invoices-status-cancelled').check();
 			await expect(cancelledRow.getByTestId('supplier-invoice-status-badge')).toHaveText('Annulée');
 			await expect(row).toBeVisible();
 			await capture(page, testInfo, 'liste-annulees-affichees');
-			// Story 98-1 (#1970, AC4) : contraste des pastilles mesuré sur le rendu réel. Borné
-			// aux pastilles : le reste de l'écran revient aux Stories 98-2 à 98-4.
+			// Story 98-1 (#1970, AC4) : contraste des pastilles mesuré sur le rendu réel.
+			// Story 98-4 (AC11) : puis la page entière.
 			const pastilles = page.getByTestId('supplier-invoice-status-badge');
 			for (const status of ['draft', 'open', 'paid', 'cancelled']) {
 				await expect(
@@ -586,7 +586,8 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 			expect(axe.violations).toEqual([]);
 			const mesurees = axe.passes.find((r) => r.id === 'color-contrast')?.nodes.length ?? 0;
 			expect(mesurees, 'axe a mesuré chaque pastille').toBe(await pastilles.count());
-			await page.getByTestId('supplier-invoices-show-cancelled').uncheck();
+			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+			await page.getByTestId('supplier-invoices-status-cancelled').uncheck();
 			await expect(cancelledRow).toHaveCount(0);
 
 			// Revue P1 (E-2 = A-1, limite L4), reprise en P2 (B2-1) : une facture placée dans un

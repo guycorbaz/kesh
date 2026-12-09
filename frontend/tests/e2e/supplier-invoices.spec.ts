@@ -7,6 +7,13 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
+import {
+	nomDe120,
+	verifierDefilementDuTableau,
+	verifierHauteurParMode,
+	verifierLargeurDeListe,
+	verifierNomLong,
+} from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -104,6 +111,7 @@ async function createSupplierInvoiceViaApi(
 	contactId: number,
 	expenseAccountId: number,
 	validate = true,
+	supplierInvoiceNumber: string | null = uniq('FF'),
 ): Promise<number> {
 	const today = todayInZurich();
 	const ctx = await authedApiContext(page);
@@ -111,7 +119,7 @@ async function createSupplierInvoiceViaApi(
 		const res = await ctx.post('/api/v1/supplier-invoices', {
 			data: {
 				contactId,
-				supplierInvoiceNumber: uniq('FF'),
+				supplierInvoiceNumber,
 				invoiceDate: today,
 				dueDate: today,
 				lines: [
@@ -174,8 +182,10 @@ test.describe('Factures fournisseurs', () => {
 
 		await page.goto('/supplier-invoices?status=draft');
 		const rows = page.getByTestId('supplier-invoice-row');
-		await expect(page.getByTestId('supplier-invoices-filter-banner')).toBeVisible();
-		await expect(page.getByTestId('supplier-invoices-show-cancelled')).toHaveCount(0);
+		// Le contrôle (sonde positive), Brouillon seul coché : plus de bandeau (99-3).
+		await expect(page.getByTestId('supplier-invoices-status-filter')).toBeVisible();
+		await expect(page.getByTestId('supplier-invoices-status-draft')).toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-open')).not.toBeChecked();
 		await expect(rows).toHaveCount(50);
 		await expect(page.getByTestId('supplier-invoices-count')).toHaveText(`${drafts} factures`);
 		await expect(page.getByTestId('supplier-invoices-prev')).toBeDisabled();
@@ -190,8 +200,12 @@ test.describe('Factures fournisseurs', () => {
 
 		await page.getByTestId('nav-link-supplier-invoices').click();
 		await expect(page).toHaveURL(/\/supplier-invoices$/);
-		await expect(page.getByTestId('supplier-invoices-filter-banner')).toHaveCount(0);
-		await expect(page.getByTestId('supplier-invoices-show-cancelled')).toBeVisible();
+		// L'adresse nue restaure le défaut : trois cases cochées, Annulée non (99-3).
+		await expect(page.getByTestId('supplier-invoices-status-draft')).toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-open')).toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-paid')).toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-cancelled')).not.toBeChecked();
+		await expect(page.getByTestId('supplier-invoices-status-reset')).toHaveCount(0);
 		await expect(page.getByTestId('supplier-invoices-prev')).toBeDisabled();
 		await expect(rows).toHaveCount(50);
 	});
@@ -199,6 +213,111 @@ test.describe('Factures fournisseurs', () => {
 	// Story 25-3-a-2 (#414) — payer, puis annuler le RÈGLEMENT : la facture
 	// redevient « validée », à payer, et l'écriture inverse est passée (Story v017-4b :
 	// l'état `open` se nomme « Validée », décision Q4).
+	// Story 98-4 (#1976) — une ligne s'ouvre au clavier, même un brouillon sans aucun numéro ; Ctrl+clic
+	// sur le lien ouvre un onglet sans quitter la liste ; un clic ailleurs dans la ligne l'ouvre toujours.
+	test('la liste s’ouvre au clavier, à Ctrl+clic et au clic de ligne (98-4)', async ({ page, context }) => {
+		await login(page);
+		const { expenseAccountId } = await ensureConfigAndAccounts(page);
+		const name = uniq('Sans numéro');
+		const supplierId = await createSupplierViaApi(page, name);
+		const id = await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false, null);
+		const liste = `/supplier-invoices?q=${encodeURIComponent(name)}`;
+		const fiche = new RegExp(`/supplier-invoices/${id}$`);
+
+		await page.goto(liste);
+		const lien = page.getByTestId('supplier-invoice-open');
+		await expect(lien).toHaveCount(1);
+		await expect(lien).toHaveAttribute('aria-label', new RegExp(name));
+		await page.getByTestId('supplier-invoices-sort-internal-number').focus();
+		await page.keyboard.press('Tab');
+		await expect(lien).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(fiche);
+
+		await page.goto(liste);
+		await expect(lien).toHaveCount(1);
+		const onglet = context.waitForEvent('page');
+		await lien.click({ modifiers: ['ControlOrMeta'] });
+		const neuf = await onglet;
+		await expect(neuf).toHaveURL(fiche);
+		await expect(page).toHaveURL(/\/supplier-invoices\?q=/);
+		await expect(lien).toBeVisible();
+		await neuf.close();
+
+		await page.getByTestId('supplier-invoice-row-date').click();
+		await expect(page).toHaveURL(fiche);
+	});
+
+	// Story 98-4, revue P2 (AC10) — un nom très long passe à la ligne ; s'il ne se coupe pas, le tableau défile.
+	test('un nom de 120 caractères ne cache ni le montant ni l’action (98-4)', async ({ page }) => {
+		await login(page);
+		const { expenseAccountId } = await ensureConfigAndAccounts(page);
+		const total = page.getByTestId('supplier-invoice-row-total');
+		const lister = async (nom: string) => {
+			const supplierId = await createSupplierViaApi(page, nom);
+			await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false);
+			await page.goto(`/supplier-invoices?q=${encodeURIComponent(nom)}`);
+			await expect(total).toHaveCount(1);
+		};
+		const nom = nomDe120(true);
+		await lister(nom);
+		await verifierNomLong(page, nom, total, page.getByTestId('supplier-invoice-open'));
+		await lister(nomDe120(false));
+		await verifierDefilementDuTableau(page);
+	});
+
+	// Story 98-4, revue P1 (M1) — la bulle d'un œil s'ouvre vers le haut, sur l'œil de la ligne du dessus : elle
+	// ne doit jamais prendre le clic, ni ouverte à la souris, ni ouverte au clavier.
+	test('la bulle d’aide d’une ligne ne prend pas le clic de la ligne du dessus (98-4)', async ({ page }) => {
+		await login(page);
+		const { expenseAccountId } = await ensureConfigAndAccounts(page);
+		const name = uniq('Bulle');
+		const supplierId = await createSupplierViaApi(page, name);
+		await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false);
+		await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false);
+		const liste = `/supplier-invoices?q=${encodeURIComponent(name)}`;
+		const yeux = page.getByTestId('supplier-invoice-open');
+		const bulle = page.locator('[data-slot="tooltip-content"]');
+		const centre = async (rang: number) => {
+			const b = (await yeux.nth(rang).boundingBox())!;
+			return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+		};
+
+		await page.goto(liste);
+		await expect(yeux).toHaveCount(2);
+		await verifierLargeurDeListe(page);
+		await verifierHauteurParMode(page);
+		const href = (await yeux.nth(0).getAttribute('href')) as string;
+
+		// À la souris : la bulle de la ligne 2 s'ouvre au survol ; on remonte pas à pas, on clique l'œil 1.
+		const [haut, bas] = [await centre(0), await centre(1)];
+		await page.mouse.move(bas.x, bas.y);
+		await expect(bulle).toBeVisible();
+		await expect(bulle).toHaveText((await yeux.nth(1).getAttribute('aria-label')) as string);
+		for (let i = 1; i <= 12; i++) {
+			await page.mouse.move(bas.x, bas.y + ((haut.y - bas.y) * i) / 12);
+			await page.waitForTimeout(15);
+		}
+		await page.mouse.down();
+		await page.mouse.up();
+		await expect(page).toHaveURL(new RegExp(`${href}$`));
+
+		// Au clavier : la bulle de la ligne 2 reste ouverte (focus), le clic à la souris sur l'œil 1 passe dessous.
+		await page.mouse.move(0, 0);
+		await page.goto(liste);
+		await expect(yeux).toHaveCount(2);
+		await yeux.nth(0).focus();
+		await page.keyboard.press('Tab');
+		await expect(yeux.nth(1)).toBeFocused();
+		// Celle de la ligne 1 finit de se fermer : n'attendre que la bulle de la ligne 2, seule.
+		await expect(bulle).toHaveCount(1);
+		await expect(bulle).toHaveText((await yeux.nth(1).getAttribute('aria-label')) as string);
+		await expect(bulle).toBeVisible();
+		const cible = await centre(0);
+		await page.mouse.click(cible.x, cible.y);
+		await expect(page).toHaveURL(new RegExp(`${href}$`));
+	});
+
 	test('payer puis annuler le règlement : la facture redevient validée', async ({ page }) => {
 		await login(page);
 		const { expenseAccountId, internalAccountId } = await ensureConfigAndAccounts(page);

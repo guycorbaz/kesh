@@ -164,7 +164,7 @@ type d'origine), puis relancez la validation.
 
 \subsection{Le numéro interne}\label{sec:numero-interne-fournisseur}
 
-Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{validée} un \textbf{numéro interne} unique dans la société, \texttt{FF-2026-001} au format par défaut, pour classer et retrouver les \textbf{factures papier}. Le numéro du fournisseur reste, facultatif~: il sert aux recherches et, depuis la version~0.20.0, au refus des doublons (\S\ref{sec:doublons-fournisseur}), mais deux fournisseurs peuvent avoir la même numérotation, et certains n'en ont pas. La liste montre les deux, en deux colonnes~; la colonne \emph{N° interne} se trie, et le champ de recherche trouve le numéro interne, le numéro du fournisseur et le nom du fournisseur. Comme les listes des factures client et des avoirs, elle montre le total TVA comprise, dans la colonne \emph{TTC}. Les nouvelles écritures portent les deux au libellé~: \emph{Facture fournisseur FF-2026-001 (ABC-123) - Dupont SA}, \emph{Règlement fournisseur FF-2026-001 (ABC-123) - Dupont SA}~; les écritures d'avant la mise à jour gardent le leur.
+Depuis la version~0.17.5, Kesh attribue à chaque facture fournisseur \textbf{validée} un \textbf{numéro interne} unique dans la société, \texttt{FF-2026-001} au format par défaut, pour classer et retrouver les \textbf{factures papier}. Le numéro du fournisseur reste, facultatif~: il sert aux recherches et, depuis la version~0.20.0, au refus des doublons (\S\ref{sec:doublons-fournisseur}), mais deux fournisseurs peuvent avoir la même numérotation, et certains n'en ont pas. La liste montre les deux, en deux colonnes~; la colonne \emph{N° interne} est la seule que l'on trie (un premier clic sur l'en-tête donne l'ordre croissant, un second l'ordre décroissant, et une flèche montre le sens~; le tri ramène à la première page~; au clavier, \emph{Tab} puis \emph{Entrée} ou \emph{Espace}), et le champ de recherche trouve le numéro interne, le numéro du fournisseur et le nom du fournisseur. Comme les listes des factures client et des avoirs, elle montre le total TVA comprise, dans la colonne \emph{TTC}. Les nouvelles écritures portent les deux au libellé~: \emph{Facture fournisseur FF-2026-001 (ABC-123) - Dupont SA}, \emph{Règlement fournisseur FF-2026-001 (ABC-123) - Dupont SA}~; les écritures d'avant la mise à jour gardent le leur.
 
 \textbf{Quand il naît.} À la validation, jamais avant~: un brouillon jamais validé n'en a pas, et sa fiche dit «~Attribué à la validation~». Une facture repassée en brouillon \textbf{garde} le sien, et le reprend à sa revalidation. Les factures déjà saisies et validées l'ont reçu à la mise à jour vers la version~0.17.5, par ordre de date.
 
@@ -602,14 +602,16 @@ brouillon (\S\ref{sec:repasser-brouillon})~: rien ne reste aux livres de la sais
 le trou de numérotation des écritures, le numéro interne étant, lui, conservé. Un \textbf{brouillon} ne s'annule pas --- rien n'est au journal~: il se
 supprime (administrateur) ou se corrige.
 
-\textbf{Les factures annulées dans la liste.} Depuis la version~0.17.0, la liste des factures
-fournisseurs \textbf{masque} les factures annulées~; la case \emph{Afficher les factures annulées}
-les fait revenir. Masquer n'est pas supprimer~: l'écriture d'achat d'une facture annulée et sa
-contre-passation \textbf{restent au journal} et au grand livre, nettes à zéro --- c'est ce que la
-loi demande d'une correction (art.~958f CO). Annuler laisse donc l'achat et sa contre-passation
-aux livres~; depuis la version~0.17.2, une facture annulée \textbf{saisie par erreur} --- qui
+\textbf{Les factures annulées dans la liste.} Au-dessus de la liste, le contrôle \emph{Statut} offre quatre cases~: \emph{Brouillon}, \emph{Validée}, \emph{Payée}, \emph{Annulée}. À l'ouverture, les trois premières sont cochées~: les factures annulées sont masquées. % R500
+Cochez plusieurs cases pour voir les factures de \textbf{l'un ou l'autre} de ces statuts~: \emph{Brouillon} et \emph{Validée} montrent tout ce qui n'est pas encore payé (sans les annulées). Cocher \emph{Annulée} les fait revenir. % R501
+Une case au moins reste cochée~: la dernière case cochée est grisée, et la touche \emph{Tab} la saute. % R502
+Masquer n'est pas supprimer~: l'écriture d'achat d'une facture annulée et sa
+contre-passation, nettes à zéro, \textbf{restent au journal} et au grand livre, que la case \emph{Annulée} soit cochée ou non.
+La loi le demande d'une correction (art.~958f CO). % R506
+Annuler laisse donc l'achat et sa contre-passation
+aux livres~; une facture annulée \textbf{saisie par erreur} --- qui
 n'aurait jamais dû l'être --- \textbf{repasse en brouillon}, puis se corrige ou se supprime,
-sous les gardes dites (\S\ref{sec:repasser-brouillon})~; depuis la version~0.20.0, si une
+sous les gardes dites (\S\ref{sec:repasser-brouillon})~; si une
 facture équivalente est active, le repassage demande une confirmation, gardée au journal
 d'audit.
 
@@ -617,12 +619,12 @@ d'audit.
 \textbf{50 factures par page}, avec leur nombre. S'il y a plus d'une page, elle ajoute la plage
 affichée («~51--100 sur 120~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif
 sur la première page, \emph{Suivant} sur la dernière~; à une seule page, ni plage ni boutons.
-Chaque facture y est atteignable, si ancienne soit-elle. Elle se \textbf{filtre par statut depuis
-l'adresse}~: \texttt{/supplier-invoices?status=draft} ne montre que les brouillons (de tous les
-exercices), un bandeau le dit et son lien \emph{Afficher toutes les factures} revient à la liste
-complète, factures annulées comprises (la case \emph{Afficher les factures annulées} cochée)~;
-une liste filtrée sans facture le dit dans un cadre à bord pointillé («~Aucune facture «~Brouillon~».~»)~; la page et le filtre suivent l'adresse, si bien que le retour arrière du navigateur les
-retrouve.
+Chaque facture y est atteignable, si ancienne soit-elle. Cliquer une ligne, ou l'icône \emph{Voir}
+au bout de la ligne, ouvre la facture~; au clavier, \emph{Tab} atteint l'icône, \emph{Entrée} ouvre.
+La liste n'est jamais limitée à un exercice~: elle montre les factures de tous les exercices (les brouillons, notamment, que le contrôle de clôture signale). % R505
+Le choix des cases se garde dans l'adresse de la page~: le retour arrière du navigateur et le rechargement le retrouvent, et le lien se partage (\texttt{/supplier-invoices?status=draft,open}). Les anciens liens (\texttt{?status=draft}, \texttt{?cancelled=1}) fonctionnent toujours. % R503
+Un lien \emph{Statuts par défaut} apparaît dès que le choix n'est pas celui d'ouverture~; il y revient et garde la recherche et le tri. Cocher ou décocher ramène à la première page. % R504
+Une liste filtrée sans facture le dit dans un cadre à bord pointillé («~Aucune facture «~Brouillon~».~» pour un seul statut, «~Aucune facture ne correspond aux statuts choisis.~» pour plusieurs).
 
 \textbf{Si la facture était payée}, son règlement \textbf{reste au grand livre}~: l'argent est
 bien sorti. Il est \textbf{détaché} de la facture et devient un \emph{paiement sans facture}~---
