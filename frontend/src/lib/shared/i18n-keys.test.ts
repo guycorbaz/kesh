@@ -1665,7 +1665,7 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		'balance-sheet', 'income-statement', 'trial-balance', 'journals', 'vat',
 		'project-expenses', 'project-return', 'aged-balance'
 	],
-	// lib/features/invoices/PaymentStatusBadge.svelte:24 — index `LABEL_KEY[status]`
+	// lib/features/invoices/PaymentStatusBadge.svelte:33 — index `LABEL_KEY[status]`
 	'payment-status-': ['paid', 'unpaid', 'overdue'],
 	// accounts/+page.svelte:62, opening-balances:133, BalanceSheetView:205 —
 	// clé FABRIQUÉE par `accountRoleKey()` depuis `ACCOUNT_ROLES`

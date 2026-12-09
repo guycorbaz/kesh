@@ -221,3 +221,52 @@ describe('liste des factures — libellé Contact relié au champ (71-4, #1232)'
 		expect(champ.getAttribute('placeholder')).toBe('Tous les contacts');
 	});
 });
+
+// Story 98-1 (#1970) — l'état se lit à une pastille commune, le total passe par `Amount`.
+describe('liste des factures — pastille d’état et montants (98-1, #1970)', () => {
+	/** Rend la liste avec ces factures, et rend les pastilles d'état. */
+	async function pastilles(items: InvoiceListItemResponse[]): Promise<HTMLElement[]> {
+		vi.mocked(listInvoices).mockResolvedValueOnce({ items, total: items.length, offset: 0, limit: 20 });
+		const { findAllByTestId } = render(Page);
+		await findAllByTestId('invoice-row-total');
+		return [...document.querySelectorAll<HTMLElement>('[data-testid="invoice-status-badge"]')];
+	}
+
+	it('brouillon gris, validée bleue, annulée rouge, le mot écrit (AC1 à AC3)', async () => {
+		const badges = await pastilles([
+			facture({ id: 1, status: 'draft' }),
+			facture({ id: 2, status: 'validated' }),
+			facture({ id: 3, status: 'cancelled' }),
+		]);
+		expect(badges.map((b) => b.textContent)).toEqual(['Brouillon', 'Validée', 'Annulée']);
+		expect(badges.map((b) => b.dataset.status)).toEqual(['draft', 'validated', 'cancelled']);
+		expect(badges.map((b) => [...b.classList].find((c) => c.startsWith('bg-')))).toEqual([
+			'bg-badge-neutral',
+			'bg-badge-info',
+			'bg-badge-danger',
+		]);
+	});
+
+	it('un état inconnu s’affiche en gris, avec son texte (AC6)', async () => {
+		const [badge] = await pastilles([facture({ status: 'archived' as never })]);
+		expect(badge?.textContent).toBe('archived');
+		expect([...badge.classList]).toContain('bg-badge-neutral');
+	});
+
+	it('« Suspendu » reste à côté de la pastille d’état (AC7)', async () => {
+		const [badge] = await pastilles([
+			facture({ status: 'cancelled', dunningPausedAt: '2026-03-10T09:00:00' }),
+		]);
+		expect(badge?.textContent).toBe('Annulée');
+		expect(badge.parentElement?.querySelector('[data-testid="invoice-paused-badge"]')).not.toBeNull();
+	});
+
+	it('le total : chiffres de même largeur, police du texte, texte inchangé (AC5)', async () => {
+		await pastilles([facture({ totalTtc: '1081.00' })]);
+		const cellule = document.querySelector<HTMLElement>('[data-testid="invoice-row-total"]')!;
+		expect(cellule.textContent?.trim()).toBe('1’081.00');
+		expect([...cellule.classList]).toContain('text-right');
+		expect([...cellule.classList]).not.toContain('font-mono');
+		expect(cellule.querySelector('.tabular-nums')?.textContent).toBe('1’081.00');
+	});
+});

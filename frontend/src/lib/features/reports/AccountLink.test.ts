@@ -40,10 +40,10 @@ describe('AccountLink (55-2)', () => {
 		expect(a.getAttribute('data-testid')).toBe('lien-1020');
 	});
 
-	it('la classe est la décision D17, à l’octet : couleur et soulignement léger au repos', () => {
+	it('la classe à l’octet : le bleu des liens (98-2, D1) et le soulignement léger au repos (D17)', () => {
 		// Mutation : `LINK_CLASS` sans `underline` (le lien ne se voit plus sans la couleur) → rouge.
 		expect(LINK_CLASS).toBe(
-			'text-indigo-700 underline decoration-indigo-700/40 underline-offset-2 hover:decoration-current',
+			'text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-current',
 		);
 		expect(LINK_CLASS.split(' ')).toContain('underline');
 		expect(LINK_UNDERLINE_CLASS).toBe('underline decoration-current/40 underline-offset-2 hover:decoration-current');
