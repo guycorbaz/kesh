@@ -278,6 +278,9 @@ test.describe('Factures fournisseurs', () => {
 		await yeux.nth(0).focus();
 		await page.keyboard.press('Tab');
 		await expect(yeux.nth(1)).toBeFocused();
+		// Celle de la ligne 1 finit de se fermer : n'attendre que la bulle de la ligne 2, seule.
+		await expect(bulle).toHaveCount(1);
+		await expect(bulle).toHaveText((await yeux.nth(1).getAttribute('aria-label')) as string);
 		await expect(bulle).toBeVisible();
 		const cible = await centre(0);
 		await page.mouse.click(cible.x, cible.y);

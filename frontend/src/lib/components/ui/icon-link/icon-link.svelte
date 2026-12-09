@@ -52,5 +52,13 @@ ligne qui s'ouvre au clic, le gestionnaire de la ligne doit ignorer les clics ve
 			</Button>
 		{/snippet}
 	</Tooltip.Trigger>
-	<Tooltip.Content collisionPadding={8} class="pointer-events-none">{label}</Tooltip.Content>
+	<Tooltip.Content collisionPadding={8} data-icon-link-tooltip>{label}</Tooltip.Content>
 </Tooltip.Root>
+
+<style>
+	/* `disableHoverableContent` rend la bulle transparente aux clics, non l'enveloppe de même taille que
+	   `bits-ui` pose autour d'elle : ouverte au clavier, elle prendrait le clic de la ligne du dessus. */
+	:global([data-bits-floating-content-wrapper]:has(> [data-icon-link-tooltip])) {
+		pointer-events: none;
+	}
+</style>
