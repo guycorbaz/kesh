@@ -151,6 +151,8 @@ export interface SupplierInvoiceListItemResponse {
 	invoiceDate: string;
 	dueDate: string | null;
 	totalAmount: string;
+	/** Le lot `generated` qui porte la facture (ligne non libérée), sinon `null` ; toujours présent. */
+	openPaymentBatchId: number | null;
 }
 
 export interface CreateSupplierInvoiceLineRequest {

@@ -53,6 +53,7 @@ function item(over: Partial<SupplierInvoiceListItemResponse>): SupplierInvoiceLi
 		invoiceDate: '2026-05-10',
 		dueDate: null,
 		totalAmount: '100.00',
+		openPaymentBatchId: null,
 		...over,
 	};
 }

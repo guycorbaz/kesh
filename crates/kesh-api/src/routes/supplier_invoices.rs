@@ -311,6 +311,9 @@ pub struct SupplierInvoiceListItemResponse {
     pub invoice_date: NaiveDate,
     pub due_date: Option<NaiveDate>,
     pub total_amount: Decimal,
+    /// Story 96-9 (#1879) — le numéro du lot `generated` qui porte la facture (ligne
+    /// non libérée), `null` sinon. **Toujours présent**.
+    pub open_payment_batch_id: Option<i64>,
 }
 
 impl From<kesh_db::repositories::supplier_invoices::SupplierInvoiceListItem>
@@ -327,6 +330,7 @@ impl From<kesh_db::repositories::supplier_invoices::SupplierInvoiceListItem>
             invoice_date: it.invoice_date,
             due_date: it.due_date,
             total_amount: it.total_amount,
+            open_payment_batch_id: it.open_payment_batch_id,
         }
     }
 }

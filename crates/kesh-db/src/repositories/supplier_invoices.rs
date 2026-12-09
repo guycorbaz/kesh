@@ -93,6 +93,10 @@ pub struct SupplierInvoiceListItem {
     pub invoice_date: chrono::NaiveDate,
     pub due_date: Option<chrono::NaiveDate>,
     pub total_amount: Decimal,
+    /// Story 96-9 (#1879) — le lot `generated` qui porte la facture (le plus ancien,
+    /// s'il y en a plusieurs), défini par `OPEN_BATCH_LINE_SQL` ; `None` sinon.
+    /// Toujours calculé : la liste n'a pas d'état « non lu ».
+    pub open_payment_batch_id: Option<i64>,
 }
 
 fn snapshot_json(inv: &SupplierInvoice, lines: &[SupplierInvoiceLine]) -> serde_json::Value {
@@ -347,9 +351,14 @@ pub async fn list_filtered(
     }
     let total: i64 = count.fetch_one(pool).await.map_err(map_db_error)?;
 
+    // Story 96-9 (#1879) — le lot d'une ligne non libérée (`OPEN_BATCH_LINE_SQL`, écrit
+    // une seule fois), en sous-requête corrélée de la liste SELECT ; même forme que
+    // `reconciliation.rs` (`find_open_supplier_invoice_in_account_batch`).
     let items_sql = format!(
         "SELECT si.id, si.contact_id, c.name AS contact_name, si.supplier_invoice_number, \
-         si.internal_number, si.status, si.invoice_date, si.due_date, si.total_amount \
+         si.internal_number, si.status, si.invoice_date, si.due_date, si.total_amount, \
+         (SELECT pb.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = si.id \
+          AND pb.company_id = si.company_id ORDER BY pb.id LIMIT 1) AS open_payment_batch_id \
          FROM supplier_invoices si JOIN contacts c ON c.id = si.contact_id \
          WHERE si.company_id = ?{filter} ORDER BY {} LIMIT ? OFFSET ?",
         filtre.sort.order_by()

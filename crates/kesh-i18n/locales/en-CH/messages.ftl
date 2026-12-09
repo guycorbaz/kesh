@@ -3696,6 +3696,7 @@ payment-batches-lot = Batch
 payment-batches-msg-id = MsgId
 payment-batches-new = Create transfer batch
 payment-batches-no-open = No validated supplier invoice to pay.
+payment-batches-invoice-in-batch = Already in batch no. { $batch }
 payment-batches-open = open and download the file
 payment-batches-payment-date = Actual payment date
 payment-batches-rejected = Invoices not included:

@@ -3691,6 +3691,7 @@ payment-batches-lot = Lotto
 payment-batches-msg-id = MsgId
 payment-batches-new = Crea un lotto di bonifici
 payment-batches-no-open = Nessuna fattura fornitore convalidata da pagare.
+payment-batches-invoice-in-batch = Già nel lotto n. { $batch }
 payment-batches-open = apri e scarica il file
 payment-batches-payment-date = Data di pagamento effettiva
 payment-batches-rejected = Fatture non incluse:
