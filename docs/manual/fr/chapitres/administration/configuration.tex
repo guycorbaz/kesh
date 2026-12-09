@@ -31,6 +31,8 @@
 Toute la configuration de Kesh passe par des variables d'environnement. Avec Docker Compose, vous les posez dans le fichier \keshpath{.env}, à côté du fichier compose. % R960
 Les fichiers compose fournis transmettent à Kesh presque toutes les variables.
 
+Le dépôt en fournit deux. Le compose avec MariaDB est \keshpath{docker-compose.yml}. Le compose du NAS, sans MariaDB, est \keshpath{docker-compose.prod.yml}~: l'installation sur Synology (\S\ref{sec:synology}) l'enregistre sous le nom \keshpath{docker-compose.yml}. Sur le NAS, lisez donc \keshpath{docker-compose.prod.yml} partout où ce chapitre nomme ce fichier. % R960
+
 \keshmiseenoeuvre
 
 \begin{keshetapes}
@@ -59,6 +61,7 @@ docker compose logs --tail=50 kesh-api
     \item L'écriture \texttt{\$\$} ne protège pas le \texttt{\$} quand Kesh lit lui-même le fichier, hors Docker~: la valeur \texttt{pa\$\$word} y devient \texttt{pa}. % R968
     \item Hors Docker, Kesh lit lui-même un fichier \keshpath{.env}. Il le cherche dans le dossier courant, puis dans les dossiers parents. % R970
     \item Hors Docker, une variable déjà posée dans l'environnement l'emporte sur \keshpath{.env}. % R970
+    \item Hors Docker, mettez entre apostrophes une valeur qui contient une espace~: sinon Kesh cesse de lire \keshpath{.env} à cette ligne, sans avertir. % R970
     \item Une valeur numérique hors de ses bornes n'arrête pas Kesh~: il avertit au journal et prend le défaut. Quelques variables refusent au contraire le démarrage (\S\ref{sec:refus-demarrage}). % R971 R992
 \end{itemize}
 
@@ -67,7 +70,7 @@ docker compose logs --tail=50 kesh-api
 
 \keshconcept
 
-Kesh ne démarre sans deux variables~: \texttt{DATABASE\_URL}, l'adresse de sa base MariaDB, et \texttt{KESH\_JWT\_SECRET}, le secret qui signe les sessions. Une valeur vide vaut une valeur absente. % R972
+Kesh ne démarre pas sans deux variables~: \texttt{DATABASE\_URL}, l'adresse de sa base MariaDB, et \texttt{KESH\_JWT\_SECRET}, le secret qui signe les sessions. Une valeur vide vaut une valeur absente. % R972
 
 \keshmiseenoeuvre
 
@@ -76,7 +79,7 @@ Kesh ne démarre sans deux variables~: \texttt{DATABASE\_URL}, l'adresse de sa b
 \begin{lstlisting}[language=bash]
 openssl rand -hex 32
 \end{lstlisting}
-    \item Générez un mot de passe pour la base. Gardez la forme hexadécimale~:
+    \item Générez un mot de passe par compte, deux en tout, en hexadécimal~:
 \begin{lstlisting}[language=bash]
 openssl rand -hex 32
 \end{lstlisting}
@@ -106,7 +109,7 @@ openssl rand -hex 32
     \item \keshpath{docker-compose.prod.yml} ne lit aucune variable \texttt{MARIADB\_…}. Il prend \texttt{DATABASE\_URL} dans \keshpath{.env}. % R980
     \item Le secret des sessions compte au moins 32 octets, sans les espaces de tête et de fin. % R977
     \item Kesh refuse un secret qui contient \texttt{change-me} ou \texttt{GENERATE\_ME}, sans égard à la casse. Il refuse aussi une valeur entre chevrons \texttt{<…>}. % R978
-    \item Gardez le mot de passe de la base en hexadécimal. Les caractères \texttt{/}, \texttt{?} et \texttt{\#} coupent l'adresse~: Kesh lit alors une base fausse. % R974
+    \item Gardez le mot de passe de la base en hexadécimal. Les caractères \texttt{/}, \texttt{?} et \texttt{\#} coupent l'adresse. Kesh ne joint plus sa base et s'arrête. Il écrit « Base de données indisponible au démarrage ». % R974
     \item Si MariaDB refuse l'identifiant, Kesh le dit au journal. Il rappelle que \texttt{MARIADB\_PASSWORD} ne compte qu'à la création de la base. % R976
     \item Si la base ne répond pas à la connexion, Kesh écrit « Base de données indisponible au démarrage » et s'arrête. % R976
     \item Un mot de passe publié avec Kesh (\texttt{kesh\_dev}, \texttt{kesh\_dev\_root}) ou un gabarit entre chevrons déclenche un avertissement. Kesh démarre malgré tout. % R975
@@ -178,7 +181,6 @@ Kesh écrit chaque message mot pour mot. Le signe \texttt{N} marque un nombre, e
 \end{itemize}
 
 \begin{itemize}
-    \item Une valeur numérique hors de ses bornes n'arrête pas Kesh. Il avertit au journal et prend le défaut. Les tableaux des sections suivantes donnent les bornes. % R992
     \item Port déjà pris ou adresse inutilisable~: « Impossible de bind sur <adresse> : <erreur> ». Kesh s'arrête avec le code~1. % R1108
     \item Avec la récupération du mot de passe activée, Kesh s'arrête si son client d'e-mail ne se construit pas~: « KESH\_FEATURE\_FORGOT\_PASSWORD=true mais le build du mailer SMTP a échoué (<détail>) --- abandon. » Sans le drapeau, Kesh démarre. L'envoi d'e-mails reste alors indisponible. % R1109
     \item D'autres arrêts ne viennent pas de la configuration~: version de la base trop récente, sauvegarde d'avant mise à jour refusée, migrations en échec. Les \S\ref{sec:mise-a-jour} et \S\ref{sec:sauvegarde-avant-maj} les décrivent. % R1110
@@ -193,7 +195,7 @@ Quatre variables règlent l'adresse d'écoute, le port, la langue de l'installat
 
 \keshmiseenoeuvre
 
-Les fichiers compose fournis posent déjà des valeurs sûres pour Docker. Ne changez ces variables que pour un cas précis~: un autre port (\S\ref{sec:changer-port}), ou un réseau local sans HTTPS (\S\ref{sec:lan-http-only}).
+Les fichiers compose fournis posent déjà les valeurs qui conviennent à Docker. Ne changez ces variables que pour un cas précis~: un autre port (\S\ref{sec:changer-port}), ou un réseau local sans HTTPS (\S\ref{sec:lan-http-only}).
 
 \keshregles
 
@@ -243,7 +245,7 @@ Deux variables peuvent créer l'administrateur au démarrage, ou remplacer son m
     \item Si la base ne contient aucun utilisateur, Kesh crée l'administrateur avec ces deux variables. % R1003
     \item Si la base contient déjà l'utilisateur, et que le mot de passe posé diffère de celui enregistré, Kesh remplace le mot de passe. Il révoque les jetons de session de cet utilisateur. % R1004
     \item Kesh écrit alors \texttt{admin\_break\_glass\_reset} au journal d'audit. % R1004
-    \item Si le mot de passe est identique, ou si le nom est inconnu, Kesh ne change rien. Il avertit au journal de retirer les variables. % R1005
+    \item Si le mot de passe est identique, Kesh ne change rien. Il avertit au journal de retirer les variables. Si aucun utilisateur ne porte ce nom, Kesh ne change rien non plus, et l'avertit au journal. % R1005
     \item Les contrôles de longueur et de gabarit ne valent que si \texttt{KESH\_ADMIN\_PASSWORD} est posée. Sa longueur minimale est fixe~: \texttt{KESH\_PASSWORD\_MIN\_LENGTH} ne la change pas. % R1007
     \item Sans \texttt{KESH\_ADMIN\_PASSWORD}, Kesh ne crée aucun compte, même si l'identifiant est posé. La procédure complète est au \S\ref{sec:fermer-acces}. % R1008
 \end{itemize}
@@ -277,7 +279,6 @@ Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpa
 \end{keshvariables}
 
 \begin{itemize}
-    \item Une valeur hors de ses bornes n'arrête pas Kesh~: il avertit au journal et prend le défaut. % R971
     \item Aucune durée absolue ne borne la session d'un utilisateur actif. La durée d'inactivité se règle dans l'interface (\S\ref{sec:duree-inactivite}). % R1010 R1009
     \item Derrière un proxy, tous les utilisateurs ont la même adresse IP. Le blocage touche alors tout le monde (\S\ref{sec:servir-https}). % R1011
     \item Le limiteur de la récupération du mot de passe est fixe~: cinq demandes en quinze minutes, puis trente minutes de blocage. Aucune variable ne le règle (\S\ref{sec:recovery-smtp}). % R1012
@@ -330,14 +331,14 @@ Kesh range ses fichiers dans trois dossiers~: les sauvegardes, les documents arc
 
 \keshmiseenoeuvre
 
-Avec \keshpath{docker-compose.yml}, changez le dossier de l'hôte par les variables \texttt{KESH\_…\_HOST\_DIR} du tableau. Avec \keshpath{docker-compose.prod.yml}, les montages sont fixes.
+Avec \keshpath{docker-compose.yml}, changez le dossier de l'hôte par les variables \texttt{KESH\_…\_HOST\_DIR} du tableau. Avec \keshpath{docker-compose.prod.yml} (le compose du NAS), les montages sont fixes. Sur le NAS, ce sont les dossiers \texttt{inbox}, \texttt{documents}, \texttt{backup} et \texttt{log} du dossier de l'installation. Sous Docker, laissez \texttt{KESH\_DOCUMENTS\_DIR}, \texttt{KESH\_INBOX\_DIR} et \texttt{KESH\_ADMIN\_BACKUP\_DIR} à leur défaut~: ce sont les dossiers montés.
 
 \keshregles
 
 \begin{keshvariables}
-    KESH\_ADMIN\_BACKUP\_DIR & \texttt{/data/backup} & un dossier inscriptible & Sauvegardes de sécurité, automatiques et d'avant mise à jour, et temporaires de l'export et de l'import. % R925 R1029
+    KESH\_ADMIN\_BACKUP\_DIR & \texttt{/data/backup} & un dossier inscriptible & Sauvegardes de sécurité, automatiques (sous-dossier \texttt{auto/}) et d'avant mise à jour (\texttt{pre-upgrade/}), et temporaires de l'export et de l'import. % R925 R1029
     \\
-    KESH\_DOCUMENTS\_DIR & \texttt{/data/\allowbreak documents} & un dossier & Archive des documents fournisseur et des PDF des factures émises. % R927 R1027
+    KESH\_DOCUMENTS\_DIR & \texttt{/data/\allowbreak documents} & un dossier & Archive des documents fournisseur et des PDF des factures émises, chacun nommé \texttt{\{sha256\}.\{ext\}}. % R927 R1027
     \\
     KESH\_INBOX\_DIR & \texttt{/data/inbox} & un dossier & Dossier des documents à traiter (\S\ref{sec:inbox-import}). % R928 R1028
     \\
@@ -356,7 +357,7 @@ Avec \keshpath{docker-compose.yml}, changez le dossier de l'hôte par les variab
     \item Le dossier des sauvegardes sert à l'export et à l'import d'une installation (\S\ref{sec:backup-ui-keshbackup}). % R1029
     \item Hors Docker, \texttt{KESH\_ADMIN\_BACKUP\_DIR} doit être un dossier où Kesh peut écrire. Sinon Kesh refuse tout import et tout export. % R1030
     \item Si Kesh ne peut pas écrire la sauvegarde d'avant mise à jour, il s'arrête avant les migrations (\S\ref{sec:sauvegarde-avant-maj}). % R1030
-    \item Ne placez jamais le dossier des documents ni celui des documents à traiter dans \texttt{/tmp}. Le redémarrage du conteneur effacerait leur contenu. % R1031
+    \item Sous Docker, un autre chemin que les trois dossiers montés est effacé quand le conteneur est recréé, par exemple par \keshcommand{docker compose up -d}. Hors Docker, ne placez pas ces dossiers dans \texttt{/tmp}, que le système peut vider au redémarrage de la machine. % R1031
 \end{itemize}
 
 %%── 9 ──
@@ -382,7 +383,6 @@ Relevez une limite seulement quand Kesh refuse un fichier trop gros. Si un proxy
 \end{keshvariables}
 
 \begin{itemize}
-    \item Hors borne ou illisible, Kesh avertit au journal et prend le défaut. % R971
     \item Au-delà de 500 Mio, Kesh avertit que l'export garde trop de données en mémoire. % R923
     \item Le proxy doit accepter un fichier aussi gros que \texttt{KESH\_ADMIN\_IMPORT\_MAX\_MB}. % R1036
 \end{itemize}
@@ -448,7 +448,7 @@ Kesh importe les documents fournisseur (PDF, PNG ou JPEG) déposés dans un doss
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Déposez les fichiers dans le dossier des documents à traiter (\texttt{KESH\_INBOX\_DIR}). Sur un NAS Synology, montez-y un dossier partagé~: vous y glissez les factures par File Station. % R1051
+    \item Déposez les fichiers dans le dossier des documents à traiter (\texttt{KESH\_INBOX\_DIR}). Sur le NAS, déposez-les dans le dossier \texttt{inbox} de l'installation, par File Station. % R1051
     \item Dans l'écran \emph{Documents à traiter}, cliquez sur \emph{Importer le dossier}.
     \item Lisez le rapport. Il nomme chaque fichier.
 \end{keshetapes}
@@ -479,7 +479,7 @@ Kesh importe les documents fournisseur (PDF, PNG ou JPEG) déposés dans un doss
     \item Les dossiers du compose peuvent être des liens symboliques, comme sur DSM. Kesh les résout seul au démarrage de l'import. % R1043
     \item Deux imports à la fois sont impossibles. Le second reçoit « Un import est déjà en cours. Réessayez dans quelques instants. » % R1044
     \item Au-delà de \texttt{KESH\_INBOX\_MAX\_FILES\_PER\_RUN}, le rapport écrit « Limite de N fichiers par import atteinte — relancez l'import pour traiter le reste. » Les autres fichiers attendent l'import suivant. % R1047
-    \item L'import d'un dossier est une seule requête. L'écran l'attend jusqu'à 300 secondes, comme l'exemple de proxy du \S\ref{sec:reverse-proxy}. % R1045
+    \item L'import d'un dossier est une seule requête. L'écran l'attend jusqu'à 300 secondes, comme l'exemple de proxy du \S\ref{sec:reverse-proxy}. Sur le NAS, le délai du proxy de DSM compte aussi (\S\ref{sec:synology-proxy}). % R1045
     \item Si le navigateur ou le proxy abandonne la requête, l'import s'arrête au fichier en cours. Les documents déjà traités sont dans la liste. Les autres restent dans le dossier. % R1046
     \item Le fichier en cours peut revenir en échec comme doublon à l'import suivant, car il est déjà dans la liste. % R1101
     \item Un PDF sans code QR lisible coûte deux rendus par page. Le premier se fait à 72~dpi. Le second, à la plus haute résolution que permet la borne de 2000 pixels par côté, 300~dpi au plus. % R1048
@@ -514,7 +514,7 @@ Une installation en démonstration se réinitialise pour passer en production. L
 \begin{itemize}
     \item La réinitialisation vide toutes les données de la société. % R1066
     \item Elle conserve les utilisateurs et les clés d'API. % R1067
-    \item Une installation de production n'est jamais réinitialisée, que la variable soit posée ou non. % R1064
+    \item Une installation de production n'est plus réinitialisée après l'étape 2 de sa mise en route, que la variable soit posée ou non. % R1064
     \item La route est réservée aux administrateurs. Une clé d'API la refuse. % R1069
 \end{itemize}
 
@@ -625,8 +625,7 @@ KESH_STRIPE_1_KEY=rk_live_...
 
 \begin{itemize}
     \item Une série par compte Stripe, avec les deux variables. Une série entièrement vide est absente. % R946
-    \item Les compose transmettent les séries 1 à 3. Au-delà, ajoutez les lignes aussi sous \texttt{environment:} du compose. % R1078
-    \item Le libellé est identique à celui des comptes bancaires de Kesh. Deux sociétés qui donnent le même libellé atteignent le même compte chez Stripe. % R1075
+    \item Le libellé est identique à celui des comptes bancaires de Kesh. % R1075
     \item Le mode se lit à la clé, non à l'hôte. Une clé \texttt{rk\_test\_} fait afficher « bac à sable » à la page Stripe. % R1085
     \item Kesh n'envoie que des requêtes \texttt{GET}~: les versements payés de la période, puis les transactions de solde de chaque versement automatique. % R1086
     \item Kesh ne paie, ne rembourse et ne modifie rien chez Stripe. % R1086
@@ -642,7 +641,7 @@ KESH_STRIPE_1_KEY=rk_live_...
     \item L'accès réseau sortant est décrit au \S\ref{sec:acces-sortant-stripe}.
 \end{itemize}
 
-Kesh vérifie ces variables à chaque démarrage. Il refuse de démarrer pour les mêmes motifs que PayPal (\S\ref{sec:paypal-api}), plus deux motifs propres à la clé~: % R991
+Kesh vérifie ces variables à chaque démarrage. Il refuse de démarrer pour les mêmes motifs que PayPal (\S\ref{sec:paypal-api}), plus deux motifs propres à la clé. Pour un champ inconnu, les noms sont \texttt{ACCOUNT} et \texttt{KEY}. Les séries 4 à 9 s'ajoutent aux compose comme pour PayPal~: % R991
 
 \begin{keshrefus}
     « clé secrète refusée : utilisez une clé restreinte en lecture (rk\_live\_… ou rk\_test\_…) » & une clé secrète donnerait tous les droits & Créez une clé restreinte chez Stripe. % R1084 R1088
@@ -717,9 +716,9 @@ Posez une de ces variables seulement pour le cas précis qu'elle décrit, puis r
 \keshregles
 
 \begin{keshvariables}
-    KESH\_STATIC\_DIR & \texttt{frontend/build} & un dossier & Dossier de l'interface compilée. L'image Docker le fixe. % R903
+    KESH\_STATIC\_DIR & \texttt{frontend/build} & un dossier & Dossier de l'interface compilée. L'image Docker le fixe à \texttt{/app/static}. % R903
     \\
-    KESH\_LOCALES\_DIR & \texttt{crates/\allowbreak kesh-i18n/\allowbreak locales} s'il existe, sinon \texttt{locales} & un dossier & Dossier des traductions. L'image Docker le fixe. % R904
+    KESH\_LOCALES\_DIR & \texttt{crates/\allowbreak kesh-i18n/\allowbreak locales} s'il existe, sinon \texttt{locales} & un dossier & Dossier des traductions. L'image Docker le fixe à \texttt{/app/locales}. % R904
     \\
     KESH\_SKIP\_PRE\_UPGRADE\_BACKUP & aucun & la version exacte du binaire & Migre sans la sauvegarde d'avant mise à jour (\S\ref{sec:sauvegarde-avant-maj}). % R926
     \\
