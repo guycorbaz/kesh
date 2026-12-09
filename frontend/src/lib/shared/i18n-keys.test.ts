@@ -1472,7 +1472,9 @@ const ATTENDU = {
 	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4288 + 3 = **4291**.
 	// Story 96-9 (#1879) : « Déjà dans le lot n° { $batch } » (`payment-batches-invoice-in-batch`) : 4280 + 1 = **4281**, relevé par la garde (`expected 4281 to be 4280`).
 	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4291 + 1 = **4292**.
-	sitesTotal: 4292,
+	// Story 96-10 (#1880) : les deux clés de l'avis « facture dans un lot Créé » (`supplier-invoices-pay-in-batch`, `…-link`) : 4280 + 2 = **4282**, relevé par la garde (`expected 4282 to be 4280`).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4292 + 2 = **4294**.
+	sitesTotal: 4294,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

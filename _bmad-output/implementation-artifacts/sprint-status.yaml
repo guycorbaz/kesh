@@ -1594,6 +1594,7 @@ development_status:
   96-9-lot-factures-deja-en-lot: review  # 2026-12-09 développée (mutations M1-M5 tuées, E2E payment-batches 8/8), revue P1 à lancer ; 2026-12-08 validation terminée (P3 ciblée 0/0/0/1, LOW corrigé) ; fiche rédigée : champ de liste openPaymentBatchId, case grisée « Déjà dans le lot n° N », serveur inchangé ; Q1 (factures retenues) ; #1879 (P3) ; sœur 96-10
   96-7-export-droits: review  # 2026-12-09 développé : route dans comptable_routes, toute clé refusée (décision de Guy, variante A), écran gardé, textes corrigés, manuel et guide de l'API ; mutations M1-M8 rougies ; gate complet, E2E complet et revue P1 à lancer ; #1982 (P1), v0.26.0
   96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
+  96-10-payer-facture-en-lot: review  # 2026-12-09 développement fait, E2E et captures en file ; champ additif openPaymentBatch (kesh-db, kesh-api, i18n, frontend) ; recoupe la 96-9 (#1879) et la liste du contributeur TVA (supplier_invoices.rs) ; #1880 (P3)
   epic-96-retrospective: optional
 
   # 2026-12-04 — Epic 90 « Corrections nées de l'audit de l'interface » ; branche epic/90-corrections-audit-interface partie de

@@ -418,6 +418,14 @@ cas selon le moyen de paiement :
     choisissez un \emph{compte de contrepartie}.
 \end{itemize}
 
+\textbf{Facture déjà dans un lot «~Créé~»~:} fichier téléchargé ou non, elle
+ne se règle ni depuis sa fiche ni par l'API (\texttt{409 ILLEGAL\_STATE\_TRANSITION}). La fiche
+nomme le lot, donne sa date d'exécution et un lien vers lui, pour tous les rôles. Pour la payer
+seule, annulez le lot s'il n'a jamais été téléchargé~; sinon, un administrateur libère la facture
+du lot. Si la banque a exécuté le lot, confirmez-le. Pour un lot confirmé, ou annulé après
+téléchargement ou d'état inconnu, la facture se paie depuis sa fiche, mais n'entre dans aucun
+autre lot (\S\ref{sec:lot-telecharge}).
+
 La contrepartie \textbf{ne peut pas être le compte créanciers de la facture}~: l'écriture serait
 nulle, et la facture passerait «~payée~» sans paiement. Kesh le refuse dans tous les cas~--- de
 même qu'un compte bancaire lié au compte créanciers~--- et ne le propose pas dans les listes,

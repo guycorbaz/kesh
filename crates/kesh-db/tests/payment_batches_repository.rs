@@ -2444,3 +2444,129 @@ async fn cancel_then_download_never_hands_out_the_file(pool: MySqlPool) {
     .unwrap();
     assert_eq!((date, xml_pose, audits), (None, 0, 0), "rien d'écrit");
 }
+
+// ===========================================================================
+// Story 96-10 (#1880) — le lot « Créé » qui engage la facture, dans sa vue
+// ===========================================================================
+
+/// Le lot ouvert que la vue de la fiche nomme : `(id, date d'exécution)`.
+async fn lot_ouvert_de(pool: &MySqlPool, ctx: &Ctx, inv: i64) -> Option<(i64, NaiveDate)> {
+    supplier_invoices::get_settlement_view(pool, ctx.seeded.company_id, inv)
+        .await
+        .unwrap()
+        .expect("facture")
+        .open_payment_batch
+}
+
+/// ⛔ AC 1 — la vue nomme le lot `generated` (id et date) tant que la ligne n'est
+/// pas libérée ; `None` pour une facture hors lot, un lot annulé, un lot
+/// confirmé, une ligne libérée. Le refus du paiement reste celui de `pay`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_vue_nomme_le_lot_cree_qui_engage_la_facture(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let hors = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R0"), dec!(10.00)).await;
+    let a = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R1"), dec!(100.00)).await;
+    let b = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R2"), dec!(200.00)).await;
+    let c = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R3"), dec!(300.00)).await;
+    assert_eq!(lot_ouvert_de(&pool, &ctx, hors).await, None, "hors lot");
+
+    let lot_a =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a, b]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .expect("lot")
+            .batch
+            .id;
+    assert_eq!(
+        lot_ouvert_de(&pool, &ctx, a).await,
+        Some((lot_a, d(2026, 7, 1)))
+    );
+    assert_eq!(
+        lot_ouvert_de(&pool, &ctx, b).await,
+        Some((lot_a, d(2026, 7, 1)))
+    );
+    assert_eq!(lot_ouvert_de(&pool, &ctx, hors).await, None);
+
+    // Le refus du paiement ne change pas.
+    let err = supplier_invoices::pay(
+        &pool,
+        ctx.seeded.company_id,
+        a,
+        SettlementChoice::InternalAccount {
+            account_id: ctx.seeded.accounts["1000"],
+        },
+        d(2026, 7, 2),
+        ctx.seeded.admin_user_id,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, DbError::IllegalStateTransition(_)), "{err:?}");
+
+    // Ligne libérée : plus de lot pour `b`, `a` reste engagée.
+    telecharger(&pool, &ctx, lot_a).await;
+    payment_batches::release_items(
+        &pool,
+        ctx.seeded.company_id,
+        lot_a,
+        payment_batches::ReleaseWhich::One(b),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap();
+    assert_eq!(lot_ouvert_de(&pool, &ctx, b).await, None, "ligne libérée");
+    assert!(lot_ouvert_de(&pool, &ctx, a).await.is_some());
+
+    // Lot confirmé : `c` payée par son lot, plus de lot « Créé ».
+    let lot_c = confirmed_batch(&pool, &ctx, c, d(2026, 7, 2)).await;
+    assert!(lot_c > lot_a);
+    assert_eq!(lot_ouvert_de(&pool, &ctx, c).await, None, "lot confirmé");
+}
+
+/// AC 1 — un lot annulé ne nomme plus rien ; le lot d'une **autre société** n'est
+/// jamais lu (mutation : la lecture sans `pb.company_id`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn la_vue_ignore_un_lot_annule_et_un_lot_d_une_autre_societe(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let a = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R1"), dec!(100.00)).await;
+    let lot =
+        payment_batches::create_batch(&pool, new_batch(&ctx, vec![a]), ctx.seeded.admin_user_id)
+            .await
+            .unwrap()
+            .batch
+            .expect("lot")
+            .batch
+            .id;
+    assert!(lot_ouvert_de(&pool, &ctx, a).await.is_some());
+
+    let other = sqlx::query(
+        "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+         VALUES ('Autre', 'Rue 1\n1000 Lausanne', 'Independant', 'FR', 'FR')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query("UPDATE payment_batches SET company_id = ? WHERE id = ?")
+        .bind(other)
+        .bind(lot)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        lot_ouvert_de(&pool, &ctx, a).await,
+        None,
+        "le lot d'une autre société n'est jamais lu"
+    );
+    sqlx::query("UPDATE payment_batches SET company_id = ? WHERE id = ?")
+        .bind(ctx.seeded.company_id)
+        .bind(lot)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    payment_batches::cancel_batch(&pool, ctx.seeded.company_id, lot, ctx.seeded.admin_user_id)
+        .await
+        .unwrap();
+    assert_eq!(lot_ouvert_de(&pool, &ctx, a).await, None, "lot annulé");
+}

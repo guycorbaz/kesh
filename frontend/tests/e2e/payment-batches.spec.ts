@@ -662,3 +662,61 @@ test.describe("Lots de paiement — factures déjà dans un lot (Story 96-9, #18
     });
   });
 });
+
+test.describe("Facture dans un lot « Créé » — l'avis de la fiche (Story 96-10, #1880)", () => {
+  test("l'avis remplace le formulaire, mène au lot ; le lot annulé, le formulaire revient ; Consultation voit l'avis", async ({
+    page,
+  }, testInfo) => {
+    await login(page);
+    const { expenseAccountId, bankAccountId } = await ensureSetup(page);
+    const f = await createSupplierWithInvoice(page, expenseAccountId);
+    const lot = await lotParApi(page, bankAccountId, [f]);
+    const jour = todayInZurich().split("-").reverse().join(".");
+
+    await page.goto(`/supplier-invoices/${f}`);
+    const avis = page.getByTestId("supplier-invoice-pay-in-batch");
+    await expect(avis).toContainText(`lot n° ${lot}`);
+    await expect(avis).toContainText(jour);
+    await expect(page.getByTestId("supplier-invoice-pay")).toHaveCount(0);
+    await expect(page.getByTestId("supplier-invoice-pay-submit")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "21-avis-administrateur"), fullPage: true });
+
+    // Le lien mène au lot.
+    await avis.getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/payment-batches/${lot}$`));
+
+    // Consultation voit le même avis.
+    const username = `consult-lot-${Date.now()}`;
+    const ctx = await authedApiContext(page);
+    try {
+      const res = await ctx.post("/api/v1/users", {
+        data: { username, password: "MotDePasse12345", role: "Consultation" },
+      });
+      expect(res.ok(), `create user: ${res.status()}`).toBeTruthy();
+    } finally {
+      await disposeContextSafe(ctx);
+    }
+    await clearAuthStorage(page);
+    await page.goto("/login");
+    await page.fill("#username", username);
+    await page.fill("#password", "MotDePasse12345");
+    await page.click('button[type="submit"]');
+    await expect(page).toHaveURL("/");
+    await page.goto(`/supplier-invoices/${f}`);
+    await expect(page.getByTestId("supplier-invoice-pay-in-batch")).toContainText(`lot n° ${lot}`);
+    await expect(page.getByTestId("supplier-invoice-pay")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "22-avis-consultation"), fullPage: true });
+
+    // Le lot annulé (administrateur), la fiche rouvre son formulaire.
+    await clearAuthStorage(page);
+    await login(page);
+    await page.goto(`/payment-batches/${lot}`);
+    page.once("dialog", (d) => d.accept());
+    await page.getByTestId("payment-batch-cancel").click();
+    await expect(page.getByTestId("payment-batch-status")).toHaveAttribute("data-status", "cancelled");
+    await page.goto(`/supplier-invoices/${f}`);
+    await expect(page.getByTestId("supplier-invoice-pay-submit")).toBeEnabled();
+    await expect(page.getByTestId("supplier-invoice-pay-in-batch")).toHaveCount(0);
+    await page.screenshot({ path: capturePath(testInfo, "23-formulaire-apres-annulation"), fullPage: true });
+  });
+});

@@ -3352,6 +3352,8 @@ supplier-invoices-cancel-blocked-no-fiscal-year = Aucun exercice ouvert ne couvr
 # Story 63-1 (#1754) — l'annulation est datée de l'achat : sous la borne du verrou, la fiche l'annonce.
 supplier-invoices-cancel-blocked-period-locked = L'écriture d'achat de cette facture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.
 supplier-invoices-cancel-blocked-in-payment-batch = Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.
+supplier-invoices-pay-in-batch = En attente de paiement dans le lot n° { $batch } (exécution le { $date }). Pour la payer seule, annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot. Si la banque l'a exécuté, confirmez le lot.
+supplier-invoices-pay-in-batch-link = Ouvrir le lot n° { $batch }
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Annuler le règlement
