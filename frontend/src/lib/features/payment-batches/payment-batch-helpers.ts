@@ -206,7 +206,7 @@ export function failedItemLabel(code: string, details?: unknown): string {
 			return i18nMsg(
 				'payment-batches-failed-supplier-invoice-total-not-at-centime',
 				'Total de { $amount } : plus de deux décimales (facture saisie avant la version 0.17.0). Repassez-la en brouillon, corrigez-la au centime, puis revalidez-la avant de la mettre dans un lot.',
-				{ amount: d.totalAmount ?? '' },
+				{ amount: formatAmountOr(d.totalAmount, d.totalAmount ?? '', 4) },
 			);
 		}
 		default:

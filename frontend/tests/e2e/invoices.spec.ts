@@ -196,10 +196,27 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 	// une liste vide en croyant que le filtre est cassé.
 	test('changer le filtre remet la pagination à zéro', async ({ page }) => {
 		await login(page);
+		const contact = await createContactWithAddressViaApi(page, uniq('Pagination SA'));
+		await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		// Une liste de 45 factures, simulée : la page 2 existe, et la page ne se replie pas
+		// d'elle-même sur la première (une page au-delà du total le fait, Story 98-3).
+		await page.route(
+			(url) => url.pathname === '/api/v1/invoices',
+			async (route) => {
+				const url = new URL(route.request().url());
+				const offset = Number(url.searchParams.get('offset') ?? '0');
+				url.searchParams.set('offset', '0');
+				url.searchParams.delete('paused');
+				const res = await route.fetch({ url: url.toString() });
+				await route.fulfill({ response: res, json: { ...(await res.json()), offset, total: 45 } });
+			},
+		);
 		await page.goto('/invoices?offset=20');
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeEnabled();
 		await expect(page).toHaveURL(/offset=20/);
 		await page.getByTestId('invoice-paused-filter').selectOption('paused');
 		await expect(page).not.toHaveURL(/offset=/);
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeDisabled();
 	});
 
 	test('une valeur de filtre invalide dans l’URL retombe sur le défaut', async ({ page }) => {
