@@ -1,6 +1,6 @@
 # Story 99-4-factures-clients-filtre-paiement : filtrer la liste des factures clients selon le paiement
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-09 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Branche `story/99-4-factures-clients-filtre-paiement`, partie de la tête de l'epic 99. Fichier d'epic : `_bmad-output/planning-artifacts/epic-99-listes-et-contacts.md`. Release visée : v0.27.0 (provisoire). Issue : **#1984 (P3, `enhancement`, milestone v0.27.0)** ; décision de Guy du 2026-12-08 (le filtre, ses quatre choix, « payée en partie = non payée »). Forme reprise de `99-3-factures-fournisseurs-statut-a-l-ecran.md` (même motif de contrôle de liste, mêmes rubriques). Aucune autre issue embarquée.*
 
@@ -235,3 +235,4 @@ Inchangées : voir la section *Notes de version (v0.27.0)* plus haut.
 - 2026-12-09 : défaut préexistant relevé par la remédiation de M1 (largeur minimale de 1280 px à 768 px, défilement horizontal, avant comme après la story) : ouvert en issue #2036 (P4, « Plus tard »), voisine de #1192 ; hors périmètre de la 99-4.
 - 2026-12-09 — **Revue de code P2 ciblée (Sonnet, commit 51a3a92d8) : 0/0/0/3**, aucun code de production touché (un doc-comment). Corrigés par l'orchestrateur en un lot : **L-A** la sonde de l'AC14 ne mesure que les `<label>` (intitulé et commentaire ramenés à ce qu'elle prouve ; le texte d'un `<select>` fermé se juge aux captures) ; **L-B** le test Consultation prouve le rôle (même jeton, `GET /api/v1/users` → 403) ; **L-C** R514 en phrases de 25 mots au plus. Gate ciblé : fmt, clippy `kesh-api`, `binary(invoice_echeancier_e2e)` 40 verts, `textes_coherents` vert. Passe P3 ciblée (Haiku) sur ce commit.
 - 2026-12-09 — **Revue de code P3 ciblée (Haiku, commit d55f3fb6d) : 0/0/0/1**, texte seul : la ligne de la P1 avait été réécrite en place ; rétablie, avec une annotation datée. Corrigé par l'orchestrateur et vérifié par `grep`, sans passe de plus. **Boucle de revue close.** Tendance : P1 Opus 0/0/1/7 → P2 ciblée Sonnet 0/0/0/3 → P3 ciblée Haiku 0/0/0/1 ; aucun reclassement. Défaut préexistant hors périmètre : #2036 (768 px). Reste : gate complet et E2E complet sur la tête finale.
+- 2026-12-09 — **Story close.** Gate complet sur idefix à la tête finale `b549d65d6` (run 20261209-164148) : gate-ci 7587 passés, 0 échoué ; front vert ; E2E 713 passés, 23 ignorés, 7 échecs, exactement les sept de la KF-029 (mode-expert.spec.ts:26, :41 ; onboarding-path-b.spec.ts:65, :92 ; onboarding.spec.ts:57, :77, :150).
