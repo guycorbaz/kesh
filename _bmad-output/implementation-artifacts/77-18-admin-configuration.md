@@ -1,6 +1,6 @@
 # Story 77-18 : Manuel d'administration, « Configuration » en langage clair
 
-Status: drafted
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-09 (Sonnet 5.5), selon le gabarit des fiches 77-17 et 77-23, dans le worktree `kesh-77-18`, branche `story/77-18-admin-configuration` (partie de `origin/main` à
 `60e5e665a`). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.** Aucune compilation ni aucun gate lancé pour écrire la fiche : les mesures sont celles de
@@ -127,7 +127,7 @@ Documentation seule, par la place de la station et `scripts/mem-guard.sh` : entr
 
 ## Questions pour le Project Lead (aucune ne bloque la rédaction)
 
-- **Q1.** Retirer de la partie MariaDB les réglages de performance, le journal des requêtes lentes et le journal binaire, en gardant seulement `utf8mb4` / `utf8mb4_unicode_ci` et les consignes de **laisser le mode SQL strict de MariaDB**, actif par défaut, **et le niveau d'isolation par défaut (REPEATABLE READ)**, dont le code dépend (`routes/onboarding.rs:39`, `opening_complement.rs:33, 482`) (Kesh ne le pose pas lui-même en production : #669) ? *Réponse par défaut : oui.*
+- **Q1.** Retirer de la partie MariaDB les réglages de performance, le journal des requêtes lentes et le journal binaire, en gardant seulement `utf8mb4` / `utf8mb4_unicode_ci` et les consignes de **laisser le mode SQL strict de MariaDB**, actif par défaut, **et le niveau d'isolation par défaut (REPEATABLE READ)**, dont le code dépend (`kesh-db/src/repositories/onboarding.rs:39`, `opening_complement.rs:33, 482`) (Kesh ne le pose pas lui-même en production : #669) ? *Réponse par défaut : oui.*
 - **Q2.** Dans la création manuelle de la base, `'kesh'@'%'` ouvre le compte à tout hôte : garder la forme du compose, ou écrire `'kesh'@'localhost'` pour une base sur la même machine ? *Réponse par défaut : garder `'%'` et dire de restreindre l'hôte au besoin.*
 - **Q3.** Le port 465 (TLS implicite) : écrire « non pris en charge » seulement si l'épreuve de l'étape 0 le confirme ? *Réponse par défaut : oui.*
 - **Q4.** Ajouter une étiquette à `monitoring-et-logs.tex` (une ligne hors chapitre) pour le renvoi du journal ? *Réponse par défaut : oui, déclarée.*
@@ -153,6 +153,7 @@ Un seul domaine (documentation du manuel d'administration) : `configuration.tex`
 - 2026-12-09 — fiche rédigée (Sonnet 5.5), `drafted`.
 - 2026-12-09 — validation P1 (Opus) : 0 CRITICAL, 0 HIGH, 7 MEDIUM, 5 LOW, tous remédiés (mode SQL, gardes G18 et G16 (e), renvois R### recontrôlés par script, trois cas de S3, arrêts hors configuration, recoupement 77-24, règles omises R1097 à R1110, messages recopiés) ; passe P2 complète (Sonnet) : `77-18-validate-prompt-p2.md`.
 - 2026-12-09 — validation P2 (Sonnet) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 6 LOW, sans recyclage, tous remédiés en un lot (titre de S17 et G2, doublons avec les chapitres écrits F18, règles R1111 et R1112, isolation REPEATABLE READ, arrêt avant migrations R1030, lignes de `ConfigError`) ; passe P3 ciblée (Haiku) sur le seul commit de cette remédiation : `77-18-validate-prompt-p3.md`.
+- 2026-12-09 — validation P3 ciblée (Haiku, commit `76219264d`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW de texte, corrigés et contrôlés par `grep` (preuve de REPEATABLE READ, R1030, titre de S17 à l'inventaire, décompte : 10 doublons et 1 renvoi mort). **Validation terminée** : tendance 0/0/7/5, 0/0/4/6, 0/0/0/4 (Opus, Sonnet, Haiku). Développement après l'entrée de la 0.26.0 dans `main` (étape 0).
 
 ## Dev Agent Record
 
