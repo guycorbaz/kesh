@@ -1,12 +1,14 @@
 # Prompt de la revue de code P3 — story 98-4 (tableau commun), passe ciblée
 
-Passe **ciblée**, une seule lentille, **modèle Haiku**, **contexte frais**, sur **le seul commit de la remédiation de la P2** :
+Passe **ciblée**, une seule lentille, **modèle Haiku**, **contexte frais**, sur **la seule remédiation de la P2**, deux
+commits de tests :
 
 ```sh
-git show f45e1cdc9
+git show f45e1cdc9   # AC10 : un nom de 120 caractères
+git show ee27817ba   # course d'un test existant, trouvée au gate
 ```
 
-La P2 (Sonnet, complète) a rendu 0 / 0 / 1 / 1. Ce commit ne touche que trois fichiers de `frontend/tests/e2e/` :
+La P2 (Sonnet, complète) a rendu 0 / 0 / 1 / 1. Ces commits ne touchent que trois fichiers de `frontend/tests/e2e/` :
 `helpers/largeur.ts`, `invoices.spec.ts` et `supplier-invoices.spec.ts`. Lis aussi AC10 et le Change Log de la fiche
 `_bmad-output/implementation-artifacts/98-4-tableau-commun.md`, et le code que ces tests visent :
 `frontend/src/routes/(app)/invoices/+page.svelte`, `frontend/src/routes/(app)/supplier-invoices/+page.svelte`,
@@ -24,9 +26,11 @@ Déclare chaque axe **exercé** ou **non exercé**.
    fragiles (polices, changement de taille de la fenêtre) ?
 4. **`verifierLargeurDeListe`** : l'assertion vraie par construction à 1024 px est-elle partie, `main` et le conteneur
    restent-ils mesurés aux deux largeurs, le commentaire dit-il ce que fait le code ?
-5. **E2E** : aucun sélecteur figé sur un libellé français ; aucune dépendance entre tests.
-6. **Manuel** : ce commit ne change aucun comportement visible ; vérifie qu'aucune règle n'est à y écrire.
-7. **Fiche** : l'angle mort de l'allemand et le Change Log disent-ils ce que le commit fait ?
+5. **`ee27817ba`** : le test « changer le filtre remet la pagination à zéro » attend-il la bonne réponse (relecture avec
+   `paused`), et vérifie-t-il au moins autant qu'avant ?
+6. **E2E** : aucun sélecteur figé sur un libellé français ; aucune dépendance entre tests.
+7. **Manuel** : ces commits ne changent aucun comportement visible ; vérifie qu'aucune règle n'est à y écrire.
+8. **Fiche** : l'angle mort de l'allemand et le Change Log disent-ils ce que les commits font ?
 
 ## Interdits
 
