@@ -110,6 +110,7 @@ function inv(
     settlementCancelBlockedLabel: null,
     lastConfirmedBatch: null,
     heldByConfirmedBatchId: null,
+    openPaymentBatch: null,
     cancellable: true,
     cancelBlockedBy: null,
     cancelBlockedLabel: null,

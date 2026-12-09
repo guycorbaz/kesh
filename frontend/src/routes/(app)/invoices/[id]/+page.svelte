@@ -747,6 +747,15 @@
 			new Big(invoice.amountDue).gt(0),
 	);
 
+	/**
+	 * Story 96-11 (#1878) — un avoir n'est pas possible tant que la liste « Règlements »
+	 * montre une ligne (règlement ou solde). Même condition que l'affichage de la liste
+	 * (`InvoiceSettlements.svelte`) : la page lit ce qu'elle montre, elle ne rejoue pas la
+	 * règle. `settlements` reste vide tant que la liste n'est pas chargée et après un
+	 * échec : le dialogue est alors ordinaire et le refus du serveur s'affiche.
+	 */
+	let creditNoteBlockedBySettlement = $derived(settlements.length > 0);
+
 	/** Les soldes de la liste, en big.js. */
 	let writtenOff = $derived(
 		settlements
@@ -1355,8 +1364,10 @@
 			     condition `!invoice.paidAt` est RETIRÉE. Elle masquait le bouton sur
 			     une facture payée mais pas sur une facture réglée en PARTIE, qui n'a
 			     pas de `paidAt` ; le serveur refuse désormais les deux, avec un motif
-			     nommé que le dialogue affiche (`creditNoteError`). L'écran ne rejoue
-			     pas la règle métier. -->
+			     nommé que le dialogue affiche (`creditNoteError`). Story 96-11 (#1878) :
+			     le dialogue lit désormais la liste « Règlements » (`creditNoteBlockedBySettlement`)
+			     pour dire l'avis avant le geste ; il ne rejoue pas la règle, il lit ce
+			     que la page montre déjà, et le serveur reste le filet des autres cas. -->
 			{#if canManage}
 				<Button
 					variant="outline"
@@ -1376,7 +1387,8 @@
 				<!-- Une facture payée est hors du périmètre dunning (jamais candidate
 				     à un rappel) : les boutons Suspendre/Reprendre sont masqués (review
 				     P1 BH1). ⚠️ « Créer un avoir » ne l'est plus depuis la Story 25-4-a :
-				     il s'affiche, et le serveur refuse avec le motif nommé. -->
+				     il s'affiche ; sur une facture qui porte un règlement, son dialogue
+				     dit l'avis (Story 96-11), sinon le serveur refuse avec le motif nommé. -->
 				{#if invoice.dunningPausedAt === null}
 					<Button
 						variant="outline"
@@ -2284,12 +2296,22 @@
 			<Dialog.Header>
 				<Dialog.Title>{i18nMsg('credit-notes-create-button', 'Créer un avoir')}</Dialog.Title>
 			</Dialog.Header>
-			<p class="text-sm">
-				{i18nMsg(
-					'credit-notes-confirm-body',
-					'Un avoir total sera créé et comptabilisé immédiatement : il contre-passe l’écriture de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?',
-				)}
-			</p>
+			{#if creditNoteBlockedBySettlement}
+				<p class="text-sm" data-testid="invoice-credit-note-blocked">
+					{i18nMsg(
+						'credit-notes-blocked-settled-body',
+						'Un avoir n’est pas possible : cette facture porte un règlement ou un solde. Annulez-les d’abord dans la liste « { $list } » de cette page ; si l’un d’eux ne peut pas s’annuler, la liste en donne le motif.',
+						{ list: i18nMsg('invoices-settlements-title', 'Règlements') },
+					)}
+				</p>
+			{:else}
+				<p class="text-sm">
+					{i18nMsg(
+						'credit-notes-confirm-body',
+						'Un avoir total sera créé et comptabilisé immédiatement : il passe l’écriture inverse de celle de cette facture (le solde du client revient à zéro) et la facture passe au statut « annulée ». Cette action est définitive. Continuer ?',
+					)}
+				</p>
+			{/if}
 			{#if creditNoteError}
 				<div
 					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
@@ -2299,16 +2321,28 @@
 				</div>
 			{/if}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (creditNoteOpen = false)}>
-					{i18nMsg('common-cancel', 'Annuler')}
-				</Button>
 				<Button
-					onclick={confirmCreateCreditNote}
-					disabled={creditNoteSubmitting}
-					data-testid="invoice-credit-note-confirm"
+					variant="outline"
+					onclick={() => {
+						creditNoteOpen = false;
+						creditNoteError = '';
+					}}
+					data-testid="invoice-credit-note-close"
 				>
-					{i18nMsg('credit-notes-create-button', 'Créer un avoir')}
+					{creditNoteBlockedBySettlement
+						? i18nMsg('common-back', 'Retour')
+						: i18nMsg('common-cancel', 'Annuler')}
 				</Button>
+				{#if !creditNoteBlockedBySettlement}
+					<Button
+						variant="destructive"
+						onclick={confirmCreateCreditNote}
+						disabled={creditNoteSubmitting}
+						data-testid="invoice-credit-note-confirm"
+					>
+						{i18nMsg('credit-notes-create-button', 'Créer un avoir')}
+					</Button>
+				{/if}
 			</Dialog.Footer>
 		</Dialog.Content>
 	</Dialog.Root>

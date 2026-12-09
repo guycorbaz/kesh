@@ -125,6 +125,12 @@ pub struct SupplierInvoiceResponse {
     /// `null` dès la libération. Calculé par [`Self::from_view`], dans
     /// l'instantané de la vue ; `null` (non calculé) ailleurs.
     pub held_by_confirmed_batch_id: Option<i64>,
+    /// Story 96-10 (#1880) — le lot **`generated`** (« Créé ») dont une ligne non
+    /// libérée engage la facture, `null` sinon (lot confirmé ou annulé, ligne
+    /// libérée, facture hors lot). C'est ce que refusera `POST …/pay`
+    /// (`409 ILLEGAL_STATE_TRANSITION`, inchangé). Calculé par [`Self::from_view`],
+    /// dans l'instantané de la vue ; `null` (non calculé) ailleurs.
+    pub open_payment_batch: Option<OpenPaymentBatchResponse>,
     /// Story 25-3-c (#454) — la **facture** peut-elle être annulée ?
     ///
     /// ⚠️ Même discipline que `settlement_cancellable` : **`None` = non
@@ -228,6 +234,15 @@ pub struct LastConfirmedBatchResponse {
     pub confirmed_at: Option<NaiveDateTime>,
 }
 
+/// Le lot « Créé » qui engage une facture (Story 96-10, #1880).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPaymentBatchResponse {
+    pub id: i64,
+    /// La date d'exécution demandée (`AAAA-MM-JJ`).
+    pub requested_execution_date: chrono::NaiveDate,
+}
+
 impl SupplierInvoiceResponse {
     /// `pub` (Story 12-5c) : appelé par le module `imported_supplier_invoices`
     /// pour construire la réponse de complétion à partir du `SupplierInvoiceWithLines`
@@ -261,6 +276,7 @@ impl SupplierInvoiceResponse {
             settlement_cancel_blocked_label: None,
             last_confirmed_batch: None,
             held_by_confirmed_batch_id: None,
+            open_payment_batch: None,
             cancellable: None,
             cancel_blocked_by: None,
             cancel_blocked_label: None,
@@ -294,6 +310,12 @@ impl SupplierInvoiceResponse {
             .last_confirmed_batch
             .map(|(id, confirmed_at)| LastConfirmedBatchResponse { id, confirmed_at });
         resp.held_by_confirmed_batch_id = view.held_by_confirmed_batch_id;
+        resp.open_payment_batch = view
+            .open_payment_batch
+            .map(|(id, requested_execution_date)| OpenPaymentBatchResponse {
+                id,
+                requested_execution_date,
+            });
         resp.source_document = Some(view.source_document.map(SourceDocumentInfo::from));
         resp
     }
@@ -311,6 +333,9 @@ pub struct SupplierInvoiceListItemResponse {
     pub invoice_date: NaiveDate,
     pub due_date: Option<NaiveDate>,
     pub total_amount: Decimal,
+    /// Story 96-9 (#1879) — le numéro du lot `generated` qui porte la facture (ligne
+    /// non libérée), `null` sinon. **Toujours présent**.
+    pub open_payment_batch_id: Option<i64>,
 }
 
 impl From<kesh_db::repositories::supplier_invoices::SupplierInvoiceListItem>
@@ -327,6 +352,7 @@ impl From<kesh_db::repositories::supplier_invoices::SupplierInvoiceListItem>
             invoice_date: it.invoice_date,
             due_date: it.due_date,
             total_amount: it.total_amount,
+            open_payment_batch_id: it.open_payment_batch_id,
         }
     }
 }

@@ -418,6 +418,14 @@ cas selon le moyen de paiement :
     choisissez un \emph{compte de contrepartie}.
 \end{itemize}
 
+\textbf{Facture déjà dans un lot «~Créé~»~:} fichier téléchargé ou non, elle
+ne se règle ni depuis sa fiche ni par l'API (\texttt{409 ILLEGAL\_STATE\_TRANSITION}). La fiche
+nomme le lot, donne sa date d'exécution et un lien vers lui, pour tous les rôles. Pour la payer
+seule, annulez le lot s'il n'a jamais été téléchargé~; sinon, un administrateur libère la facture
+du lot. Si la banque a exécuté le lot, confirmez-le. Pour un lot confirmé, ou annulé après
+téléchargement ou d'état inconnu, la facture se paie depuis sa fiche, mais n'entre dans aucun
+autre lot (\S\ref{sec:lot-telecharge}).
+
 La contrepartie \textbf{ne peut pas être le compte créanciers de la facture}~: l'écriture serait
 nulle, et la facture passerait «~payée~» sans paiement. Kesh le refuse dans tous les cas~--- de
 même qu'un compte bancaire lié au compte créanciers~--- et ne le propose pas dans les listes,
@@ -665,6 +673,14 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     payée est \textbf{lettrée} avec son achat, comme un paiement depuis sa fiche. Une facture
     \textbf{libérée} du lot (ci-dessous) n'est pas réglée par la confirmation.
 \end{enumerate}
+
+Dans la liste des factures à payer, une facture déjà dans un lot «~Créé~» est \textbf{grisée},
+que son fichier soit téléchargé ou non. Sa case est inactive~; sa ligne porte «~Déjà dans le lot
+n°~\emph{N}~», un lien vers le lot. Une facture encore \textbf{retenue} (\S\ref{sec:lot-telecharge})
+n'est pas grisée~: lot confirmé, ou lot annulé dont le fichier avait été téléchargé ou dont l'état
+est inconnu. Kesh la refuse à l'envoi, en nommant le lot. «~Déjà dans un lot créé~» peut aussi
+paraître parmi les refus si la liste affichée est antérieure au lot (autre fenêtre, réponse
+perdue, relecture en échec).
 
 Une facture dont le compte créanciers est le compte lié au compte bancaire du lot
 \textbf{n'entre pas dans le lot}~: elle apparaît parmi les refus, avec son motif, et le fichier

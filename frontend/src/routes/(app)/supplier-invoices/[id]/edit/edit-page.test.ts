@@ -138,6 +138,7 @@ function draft(partial: Partial<SupplierInvoiceResponse> = {}): SupplierInvoiceR
 		settlementCancelBlockedLabel: null,
 		lastConfirmedBatch: null,
 		heldByConfirmedBatchId: null,
+		openPaymentBatch: null,
 		cancellable: false,
 		cancelBlockedBy: 'SUPPLIER_INVOICE_DRAFT',
 		cancelBlockedLabel: null,

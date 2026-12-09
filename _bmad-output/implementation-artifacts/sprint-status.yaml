@@ -1,4 +1,4 @@
-# last_updated: 2026-12-08 (Epic 96 : 96-1 et 96-4 done, 96-2 drafted, 96-6 ready-for-dev ; 96-2 réécrite : signal bleu, décision de Guy du 2026-12-08 ; 96-6 validée (P3 0/0/0/5))
+# last_updated: 2026-12-09 (Epic 96 : 96-1, 96-4 et 96-6 done ; 96-7 à 96-11 en review, revues terminées, gate commun story/96-lot-commun)
 # last_updated: 2026-12-05 (89-7 drafted : fiche du taux de TVA inactif d'un article, #1854 P1)
 # last_updated: 2026-12-05 (89-1 : développement terminé, review ; gate ciblé local vert, mutations M1-M25 jouées (19 tuées, 6 non jouées), E2E ciblé vert, gate complet idefix lancé ; refs #1873, #1913)
 # last_updated: 2026-12-05 (89-1 : validation B3-P2 (Opus) 0/0/2/8 remédiée ; M-10 simplifiée par Guy : annulation du règlement ouverte au Comptable, mise en garde à l'écran ; passe B3-P3 à lancer (Sonnet) ; refs #1873, #1913)
@@ -1508,11 +1508,11 @@ development_status:
   77-10-import-bancaire: backlog
   77-11-reconciliation-lettrage: backlog
   77-12-rapports-comptables: backlog
-  77-13-analytique-exports: backlog
-  77-14-isolation-tracabilite: backlog
+  77-13-analytique-exports: done  # 2026-12-08 : développement terminé, 51 + 29 règles, gardes ciblées vertes ; revue P1 (Sonnet) à lancer ; 2 questions à Guy (Q1, Q2)
+  77-14-isolation-tracabilite: done  # 2026-12-08 : revue terminée (P1 Sonnet 0/0/0/5, P2 Opus 0/0/1/0, P3 ciblée Sonnet 0/0/0/0), gate complet vert sur 4f7f2bc88
   77-15-agent-ia-faq: backlog
   77-16-admin-a-propos-presentation: backlog
-  77-17-admin-prerequis-installation: backlog
+  77-17-admin-prerequis-installation: done  # 2026-12-08 validation P4 (Sonnet) 0/0/0/5 terminée, développement commencé (Opus 5.5) ; 2026-12-08 fiche mise à jour selon deux décisions de Guy : Traefik retiré du manuel d'administration (seize sections, cinq étiquettes), administrateur obligatoire du compose publié reporté (le chapitre décrit le comportement actuel et le geste qui protège) ; prérequis système et installation (A3, A4) ; #1910 traitée, #1908 pour moitié (reste à la 77-21), #1907 laissée ; relevé de 62 règles avec preuves ; questions restantes Q1, Q3, Q5 (aucune ne bloque) ; branche story/77-17-admin-installation
   77-18-admin-configuration: backlog
   77-19-admin-premier-demarrage: backlog
   77-20-admin-sauvegarde-restauration: backlog
@@ -1581,13 +1581,18 @@ development_status:
   89-6-solde-dette-epic: done  # 2026-12-07 bilan écrit ; plafond : aucune issue nouvelle (bilan de dette seul), décision de Guy du 2026-12-06
   epic-89-retrospective: optional
   # Epic 96 — suite des corrections P2 (stories sorties de l'Epic 89 le 2026-12-05) ; v0.26.0
-  epic-96: in-progress  # créé le 2026-12-05 par la réduction de l'Epic 89 ; 2026-12-07 kickoff : branche epic/96-corrections-p2 (partie de origin/main, v0.25.0), fichier planning-artifacts/epic-96-corrections-p2.md ; release visée v0.26.0 ; orientation de Guy : dépiler les bugs
+  epic-96: ready-for-release  # 2026-12-09 epic réduit pour la v0.26.0 : 96-2, 96-3 et 96-5 sorties vers la v0.27.0, sans story de solde ; créé le 2026-12-05 par la réduction de l'Epic 89 ; 2026-12-07 kickoff : branche epic/96-corrections-p2 (partie de origin/main, v0.25.0), fichier planning-artifacts/epic-96-corrections-p2.md ; release visée v0.26.0 ; orientation de Guy : dépiler les bugs
   96-1-lot-reglement-arrondi: done  # 2026-12-08 gate complet vert, terminée ; 2026-12-07 fiche remédiée après validation P1 (0/0/1/6) : tests existants nommés, libellé avec le total ; remède B (Guy) ; Q1 restante (lots déjà créés) ; #1844 (P2) ; ex-89-2
-  96-2-versement-prestataire-ecrit-deux-fois: drafted  # 2026-12-08 validation en attente de l'entrée de l'Epic 82 dans main (provider_accept.rs, stripe.rs et page de revue communs) ; 2026-12-08 fiche réécrite après la décision de Guy (signaux gradués, « ok pour la version de Beat ») : seul le bleu dans la revue des prestataires ; jaune, orange, rouge en Suites proposées (4 issues à ouvrir) ; prompt P3 supprimé ; boucle de validation neuve ; Q1 et Q2 ; #1850 (P2) ; ex-89-3
-  96-3-facture-modification-reponse-perdue: backlog  # #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
+  96-2-versement-prestataire-ecrit-deux-fois: drafted  # sortie vers la v0.27.0 ; 2026-12-08 validation en attente de l'entrée de l'Epic 82 dans main (provider_accept.rs, stripe.rs et page de revue communs) ; 2026-12-08 fiche réécrite après la décision de Guy (signaux gradués, « ok pour la version de Beat ») : seul le bleu dans la revue des prestataires ; jaune, orange, rouge en Suites proposées (4 issues à ouvrir) ; prompt P3 supprimé ; boucle de validation neuve ; Q1 et Q2 ; #1850 (P2) ; ex-89-3
+  96-3-facture-modification-reponse-perdue: backlog  # sortie vers la v0.27.0 ; #1828 (P2) ; ex-89-4 ; après l'entrée de l'Epic 70 dans main
   96-4-comptes-bancaires-relecture-perimee: done  # 2026-12-08 gate idefix vert (20261207-151507, KF-029 seuls) ; 2026-12-07 validation P2 close (0/0/0/5), développement ; fiche réécrite sur le remède D (bascules inactives pendant l'enregistrement) après validation P1 (0/0/2/7) ; aucune question à Guy ; #1856 (P2) ; ex-89-5
   96-6-ide-de-la-societe: done  # 2026-12-08 fiche rédigée (route PUT /companies/current/ide + cinquième bloc d'édition de la page Paramètres, aucune migration) ; validations P1 (0/1/3/6) et P2 (0/0/1/3) faites, fiche remédiée le 2026-12-08 ; décision de Guy : l'IDE est facultatif, l'effacement est permis, clé ideNumber exigée ; recoupements Epic 91 (91-1a1) et Epics 81-83 inscrits ; validation P3 (Opus, 0/0/0/5) terminée, fiche remédiée le 2026-12-08 ; #1959 (P2), retenue par Guy pour la v0.26.0
-  96-5-solde-dette-epic: backlog  # plafond à fixer par le Project Lead
+  96-8-cout-investi: done  # 2026-12-09 gate commun vert (Rust 7520, Vitest 7097, E2E KF-029 seuls après rejeu), terminée ; 2026-12-08 développé (Opus 5.5) : tests rouges, prédicat REGEXP '^1[4-8]', mutations M1-M8 tuées, 58 tests ciblés verts ; manuel en attente de la PR #1983 (77-13) ; revue P1 à lancer (Opus) ; #1981 (P2)
+  96-11-avoir-facture-reglee: done  # 2026-12-09 gate commun vert (Rust 7520, Vitest 7097, E2E KF-029 seuls après rejeu), terminée ; 2026-12-08 développement terminé (agent Opus 5.5), revue P1 (Opus) à lancer ; validation P1 terminée 0/0/0/6 ; #1878 (P3) ; ajoutée à l'Epic 96 pour la v0.26.0 ; dialogue « Créer un avoir » : avis quand la liste des règlements est non vide ; recoupe l'Epic 95 (une ligne de la même page) ; Q1 (bouton d'avertissement) et Q2
+  96-9-lot-factures-deja-en-lot: done  # 2026-12-09 gate commun vert (Rust 7520, Vitest 7097, E2E KF-029 seuls après rejeu), terminée ; 2026-12-09 développée (mutations M1-M5 tuées, E2E payment-batches 8/8), revue P1 à lancer ; 2026-12-08 validation terminée (P3 ciblée 0/0/0/1, LOW corrigé) ; fiche rédigée : champ de liste openPaymentBatchId, case grisée « Déjà dans le lot n° N », serveur inchangé ; Q1 (factures retenues) ; #1879 (P3) ; sœur 96-10
+  96-7-export-droits: done  # 2026-12-09 gate commun vert (Rust 7520, Vitest 7097, E2E KF-029 seuls après rejeu), terminée ; 2026-12-09 développé : route dans comptable_routes, toute clé refusée (décision de Guy, variante A), écran gardé, textes corrigés, manuel et guide de l'API ; mutations M1-M8 rougies ; gate complet, E2E complet et revue P1 à lancer ; #1982 (P1), v0.26.0
+  96-5-solde-dette-epic: backlog  # sortie vers la v0.27.0 ; plafond à fixer par le Project Lead
+  96-10-payer-facture-en-lot: done  # 2026-12-09 gate commun vert (Rust 7520, Vitest 7097, E2E KF-029 seuls après rejeu), terminée ; 2026-12-09 développement fait, E2E et captures en file ; champ additif openPaymentBatch (kesh-db, kesh-api, i18n, frontend) ; recoupe la 96-9 (#1879) et la liste du contributeur TVA (supplier_invoices.rs) ; #1880 (P3)
   epic-96-retrospective: optional
 
   # 2026-12-04 — Epic 90 « Corrections nées de l'audit de l'interface » ; branche epic/90-corrections-audit-interface partie de

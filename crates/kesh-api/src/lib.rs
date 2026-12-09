@@ -1266,6 +1266,15 @@ pub fn build_router_avec_registre(
             "/api/v1/audit-log/export.csv",
             get(routes::audit_log::export_audit_log_csv),
         )
+        // Story 96-7 (#1982) — l'export de souveraineté (`audit_log.csv` compris)
+        // se lit comme le journal : Comptable et Admin. Le refus des clés est en
+        // tête du handler (`ApiKeyOperationForbidden`), pas en couche (second
+        // consommateur de `require_not_pat` interdit). L'anti-IDOR tient au
+        // `route_layer(require_auth)` de `protected`, que ce bloc partage.
+        .route(
+            "/api/v1/exports/global.zip",
+            get(routes::exports::export_global),
+        )
         .route_layer(axum::middleware::from_fn(
             crate::middleware::rbac::require_comptable_role,
         ));
@@ -1617,13 +1626,6 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/reports/project-return/export",
             get(routes::reports::export_project_return),
-        )
-        // Story 9-2b : export global ZIP de souveraineté. Route DOIT rester
-        // dans `authenticated_routes` AVANT le `;` (Pass 1 BH-H1 anti-IDOR) ;
-        // sinon middleware auth bypass silencieux → IDOR cross-tenant.
-        .route(
-            "/api/v1/exports/global.zip",
-            get(routes::exports::export_global),
         );
 
     // Merge + auth JWT (couche de base pour toutes les routes protégées)
