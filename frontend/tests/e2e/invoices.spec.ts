@@ -215,8 +215,15 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 		await page.goto('/invoices?offset=20');
 		await expect(page.getByTestId('invoice-pagination-prev')).toBeEnabled();
 		await expect(page).toHaveURL(/offset=20/);
+		// La pagination reste affichée pendant la relecture (98-4, C-9) : sans attendre la réponse, le test
+		// finirait avec une requête interceptée encore en vol.
+		const relue = page.waitForResponse((r) => {
+			const url = new URL(r.url());
+			return url.pathname === '/api/v1/invoices' && url.searchParams.has('paused');
+		});
 		await page.getByTestId('invoice-paused-filter').selectOption('paused');
 		await expect(page).not.toHaveURL(/offset=/);
+		expect(new URL((await relue).url()).searchParams.get('offset') ?? '0').toBe('0');
 		await expect(page.getByTestId('invoice-pagination-prev')).toBeDisabled();
 	});
 
