@@ -1,6 +1,6 @@
 # Story 99-3-factures-fournisseurs-statut-a-l-ecran : choisir à l'écran le statut des factures fournisseurs listées
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-09 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Branche `story/99-3-factures-fournisseurs-statut`, partie de la tête de l'epic 99 (la clé du planning, `99-3-factures-fournisseurs-statut-a-l-ecran`, nomme la fiche ; la branche est plus courte). Fichier d'epic : `_bmad-output/planning-artifacts/epic-99-listes-et-contacts.md`. Release visée : v0.27.0 (provisoire). Issue : **#1584 (P3, `enhancement`, milestone v0.27.0)** ; accord du Project Lead du 2026-11-25, **plusieurs cases à cocher** tranché par son commentaire du même jour. Modèle de forme : `99-2-fiche-contact-deux-colonnes.md`. Aucune autre issue embarquée.*
 
@@ -138,11 +138,42 @@ Production : `frontend/src/routes/(app)/supplier-invoices/+page.svelte` ; `front
 
 ### Agent Model Used
 
+Opus 5.5 (agent de développement, `bmad-dev-story`), 2026-12-09.
+
 ### Debug Log References
+
+Journaux et captures : `kesh-gate-logs/s99-3/` (`avant-apres.html`, `img/`, `capture.sh`, `capture.spec.ts.txt`, `e2e-cycle.log`).
 
 ### Completion Notes List
 
+- **Étape 0** : fusion de `origin/story/98-4-tableau-commun` (conflit unique : `sitesTotal` de `i18n-keys.test.ts`, deux côtés gardés, 4332 + 3 = 4335, confirmé par la garde). Lignes relues contre l'arbre fusionné : `+page.svelte` `STATUSES` (ligne 63), `statusFilter` (75-78), `navigate` recopiant toute l'adresse (`new URLSearchParams(page.url.searchParams)`), bandeau et case (245-272) : conformes à la fiche, aucune prémisse fausse. Un doublon de commentaire `/** Les statuts listés par défaut */` lu à l'affichage n'était qu'un recouvrement de deux `sed`, absent du fichier.
+- **Écart de conception, défaut trouvé par le test AC10/M14** : lire la sélection de départ de l'adresse (`selected`) faisait diverger les cases de l'adresse après deux clics avant la navigation. Corrigé : `toggle(status, box)` part de **l'état des cases** (la case cliquée remise dans son état d'avant, `bind:this` sur les quatre) ; un refus (dernière case, clic forcé : jsdom déclenche `change` sur une case `disabled`) restaure la case. Pas d'état local neuf.
+- **Virgules lisibles** : `navigate` remplace `%2C` par `,` pour que l'adresse s'écrive `?status=draft,open` (fiche, AC3).
+- **Lien de réinitialisation** : classe `LINK_CLASS` (garde `link-class.test.ts`, qui échoue fermée sur un `=>` dans la balise) et gestionnaire `resetStatuses` hors du balisage.
+- **Légende** : un seul `<legend>` visible (pas de doublon `sr-only`).
+- **i18n** : trois clés neuves (`supplier-invoices-status-filter-legend`, `-status-reset`, `-empty-filtered-several`), trois retirées (`-show-cancelled`, `-filter-status`, `-filter-show-all`), quatre catalogues ; `sitesTotal` 4335 inchangé, `CLES_RELEVEES` 533 inchangé, confirmés par les gardes ; annotations datées ajoutées, historique non réécrit.
+- **Manuel** : R500 à R506 et R507 (mise à jour de `mise-a-jour-de-kesh.tex`) ; paragraphe réécrit sans « depuis la version » (contrôle : 0 occurrence sur les lignes 596-632) ; aucune capture de la liste au manuel (`grep keshscreenshot` vide) ; aucun PDF.
+- **Propagation** (grep de la valeur) : `show-cancelled`, `filter-banner`, `filter-clear`, `filter-status`, `filter-show-all`, `Afficher les factures annulées`, `Afficher toutes les factures`, `cancelled=1` : plus que dans les historiques de tests, le CHANGELOG (releases passées), les tests de lecture de l'ancien lien et les commentaires ; `website/`, `README.md`, `docs/` hors manuel : rien. `FiscalYearChecks.svelte:367` inchangé, testé (E2E AC9).
+- **Mutations** : les 14 de la fiche sont nommées dans les tests qui les attrapent ; elles n'ont **pas** été rejouées une à une (campagne à l'orchestrateur) ; M14 a rougi réellement avant le correctif ci-dessus.
+- **Non fait / à l'orchestrateur** : gate complet, `cargo test -p kesh-api --test textes_coherents`, `cargo test -p kesh-i18n`, E2E complet.
+- **Recette visuelle** : `kesh-gate-logs/s99-3/avant-apres.html` ; états 1 à 8 de T7 (défaut, Brouillon + Validée avec lien, Annulée seule désactivée, quatre cochées, listes vides plusieurs / un / défaut, 768 px, Guidé et Expert, `?status=draft`), fr-CH et de-CH avant et après, it-CH et en-CH après. Écarts : le binaire de montage est celui de la branche 99-4 (sans les clés neuves) : le script de capture les ajoute à la réponse de `/api/v1/i18n/messages` depuis les catalogues de la branche ; les listes vides sont obtenues par une réponse simulée de l'API ; le mode Guidé/Expert est posé par `data-mode` sur `<html>`.
+
+### Ce qui a tourné
+
+- Vitest ciblé : `supplier-invoice-status-filter.test.ts` (24), `supplier-invoices-list-page.test.ts` (66, dont 37 neufs) : verts ; rouge d'abord (commits `99-3 : tests rouges …`).
+- `npm run check` : 0 erreur (30 avertissements préexistants, aucun sur la 99-3) ; `lint-i18n-ownership` : PASS ; `npm run test:unit` complet : 431 fichiers, 7592 tests verts ; `npm run build` : vert.
+- E2E contre ma base `kesh_99_3` (binaire de la branche 99-4, SPA de la branche) : `supplier-invoices-statut.spec.ts` 5 verts ; `supplier-invoices*.spec.ts`, `supplier-invoice-draft-cycle.spec.ts`, `fiscal-year*` : 29 tests, 28 verts au premier passage, le 29e (`un brouillon né d'un document à QR`) écrivait dans `/tmp/kesh-e2e/inbox` (chemin par défaut inexistant) ; rejoué avec `KESH_INBOX_DIR` et `KESH_DOCUMENTS_DIR` fournis : `supplier-invoice-draft-cycle` 6 verts. Suite E2E complète : non lancée.
+- Aucun fichier Rust modifié ; `git diff` sans `docs/api-external.md`.
+
 ### File List
+
+- `frontend/src/lib/features/supplier-invoices/supplier-invoice-status-filter.ts` (neuf) et `.test.ts` (neuf)
+- `frontend/src/routes/(app)/supplier-invoices/+page.svelte`, `supplier-invoices-list-page.test.ts`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-un-repli-par-cle.test.ts`
+- `frontend/tests/e2e/supplier-invoices-statut.spec.ts` (neuf), `supplier-invoices.spec.ts`, `supplier-invoice-draft-cycle.spec.ts`
+- `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex`, `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `_bmad-output/implementation-artifacts/99-3-…md`, `sprint-status.yaml`
 
 ## Notes de version (rappel)
 
@@ -155,3 +186,4 @@ Inchangées : voir la section *Notes de version (v0.27.0)* plus haut.
 - 2026-12-09 — **Validation P2 (Sonnet)** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, de texte et de test, corrigés en un lot : « R500 à R507 » partout ; angle mort des deux clics remplacé par un test de page (AC10, mutation M14, 14 mutations) ; AC6 : `?status=a&status=b` et `?status=DRAFT` ; T5 : paragraphe `:605-616` sans « depuis la version ». Passe ciblée à lancer sur ce seul commit (`99-3-validation-prompt-p3-ciblee.md`, Haiku).
 - 2026-12-09 — **Passe ciblée P3** (Haiku, commit `fe7ff0234`) : 0/0/0/5, tous de texte, corrigés par l'orchestrateur et contrôlés par `grep` : entrée passée du Change Log rétablie (7 règles, R500 à R506, 13 mutations ; les 8 règles et 14 mutations restent à l'entrée P2) ; chemin complet de l'annexe ; lecture d'un `status` répété ; angle mort des deux clics réécrit sur ce que le test établit ; le prompt P1 garde « R500 à R506 », vrai à sa date. **Validation terminée** : P1 Opus 0/0/2/4, P2 Sonnet 0/0/0/4, P3 Haiku ciblée 0/0/0/5. `Status: ready-for-dev`, sous réserve des réponses de Guy à Q1 et Q2.
 - 2026-12-09 : **décisions de Guy** (« ok pour les autres questions de la liste aussi », 2026-12-09 après-midi) : toutes les recommandations de la section *Questions pour Guy* sont retenues ; la dérogation déclarée à la règle du 2026-12-04 (fiche validée sur la 98-4, encore hors de `main`) est acceptée : l'étape 0 du développement reprend `origin/story/98-4-tableau-commun` et relit chaque ligne citée de la 98-4. La 98-4 entrera dans `main` par un epic neuf, n° 100 (« Socle de l'interface, suite »).
+- 2026-12-09 — **Développement** (Opus 5.5) : étape 0 (fusion de la 98-4, aucune prémisse fausse), tests rouges puis correctif, manuel R500 à R507, recette visuelle ; défaut des deux clics avant la navigation (M14) trouvé et codé (cases lues comme source de départ) ; `Status: review`, gate complet et E2E complet à l'orchestrateur.
