@@ -9,6 +9,13 @@ import {
 	todayInZurich,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import {
+	nomDe120,
+	verifierDefilementDuTableau,
+	verifierHauteurParMode,
+	verifierLargeurDeListe,
+	verifierNomLong,
+} from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -214,8 +221,15 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 		await page.goto('/invoices?offset=20');
 		await expect(page.getByTestId('invoice-pagination-prev')).toBeEnabled();
 		await expect(page).toHaveURL(/offset=20/);
+		// La pagination reste affichée pendant la relecture (98-4, C-9) : sans attendre la réponse, le test
+		// finirait avec une requête interceptée encore en vol.
+		const relue = page.waitForResponse((r) => {
+			const url = new URL(r.url());
+			return url.pathname === '/api/v1/invoices' && url.searchParams.has('paused');
+		});
 		await page.getByTestId('invoice-paused-filter').selectOption('paused');
 		await expect(page).not.toHaveURL(/offset=/);
+		expect(new URL((await relue).url()).searchParams.get('offset') ?? '0').toBe('0');
 		await expect(page.getByTestId('invoice-pagination-prev')).toBeDisabled();
 	});
 
@@ -990,4 +1004,98 @@ test('liste des factures : la ligne lit le même Total TTC que la fiche (90-1)',
 	await page.goto(`/invoices/${invoiceId}`);
 	const pied = page.locator('tfoot tr', { hasText: 'Total TTC' }).locator('td').last();
 	await expect(pied).toHaveText('972.90');
+});
+
+// Story 98-4 (#1975) — Tab, Entrée et Espace ne se jouent pas dans jsdom : le tri au clavier se prouve ici.
+test('liste des factures : on trie au clavier, et le focus reste sur l’en-tête (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Tri clavier'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await createInvoiceWithLinesViaApi(page, contactId, 2, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	await expect(page.getByTestId('invoice-row-date')).toHaveCount(2);
+
+	const contact = page.getByTestId('invoices-sort-contact');
+	const total = page.getByTestId('invoices-sort-total');
+	const enTete = page.locator('th', { has: total });
+	await expect(enTete).toHaveAttribute('aria-sort', 'none');
+	await contact.focus();
+	await page.keyboard.press('Tab');
+	await expect(total).toBeFocused();
+
+	const lue = (sens: string) =>
+		page.waitForResponse((r) => r.url().includes('sortBy=TotalTtc') && r.url().includes(`sortDirection=${sens}`));
+	const croissant = lue('Asc');
+	await page.keyboard.press('Enter');
+	expect((await croissant).ok()).toBeTruthy();
+	await expect(page).toHaveURL(/sortBy=TotalTtc/);
+	await expect(enTete).toHaveAttribute('aria-sort', 'ascending');
+	await expect(total).toBeFocused();
+
+	const decroissant = lue('Desc');
+	await page.keyboard.press('Space');
+	expect((await decroissant).ok()).toBeTruthy();
+	await expect(enTete).toHaveAttribute('aria-sort', 'descending');
+	await expect(total).toBeFocused();
+});
+
+// Story 98-4, revue P2 (AC10) — un nom très long passe à la ligne ; s'il ne se coupe pas, le tableau défile.
+test('liste des factures : un nom de 120 caractères ne cache ni le montant ni les actions (98-4)', async ({
+	page,
+}) => {
+	await login(page);
+	const nom = nomDe120(true);
+	const contact = await createContactViaApi(page, nom);
+	await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contact}`);
+	const total = page.getByTestId('invoice-row-total');
+	await expect(total).toHaveCount(1);
+	// Le dernier bouton de la ligne d'un brouillon : *Supprimer*, pour l'administrateur.
+	await verifierNomLong(page, nom, total, page.locator('tbody tr button').last());
+
+	const colle = await createContactViaApi(page, nomDe120(false));
+	await createInvoiceWithLinesViaApi(page, colle, 1, 'draft');
+	await page.goto(`/invoices?contactId=${colle}`);
+	await expect(total).toHaveCount(1);
+	await verifierDefilementDuTableau(page);
+});
+
+// Story 98-4, revue P1 (L1) — toute la cellule d'un en-tête triable trie, comme avant, et elle seule.
+test('liste des factures : toute la cellule de l’en-tête trie, la voisine non (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Cellule'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	await expect(page.getByTestId('invoice-row-date')).toHaveCount(1);
+	await verifierLargeurDeListe(page);
+	// Un brouillon, vu par l'administrateur : la ligne porte ses trois actions, Supprimer compris.
+	await verifierHauteurParMode(page);
+
+	const enTete = page.locator('th', { has: page.getByTestId('invoices-sort-contact') });
+	const voisine = enTete.locator('xpath=following-sibling::th[1]');
+	const boite = (await enTete.boundingBox())!;
+	// La colonne voisine (N°, qui ne se trie pas), à son bord gauche : rien ne bouge.
+	await voisine.click({ position: { x: 3, y: 10 } });
+	await expect(enTete).toHaveAttribute('aria-sort', 'none');
+	// Le bord droit de la cellule Contact, loin du libellé.
+	await enTete.click({ position: { x: boite.width - 3, y: 4 } });
+	await expect(enTete).toHaveAttribute('aria-sort', 'ascending');
+	await expect(page).toHaveURL(/sortBy=ContactName/);
+});
+
+test('liste des factures : la bulle de l’icône Voir s’affiche au focus du clavier (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Bulle'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	const voir = page.getByTestId('invoice-open');
+	await expect(voir).toHaveCount(1);
+	const bulle = page.locator('[data-slot="tooltip-content"]');
+	await expect(bulle).toHaveCount(0);
+	// Du dernier en-tête triable, Tab mène à la première action de la première ligne.
+	await page.getByTestId('invoices-sort-total').focus();
+	await page.keyboard.press('Tab');
+	await expect(voir).toBeFocused();
+	await expect(bulle).toBeVisible();
+	await expect(bulle).toHaveText((await voir.getAttribute('aria-label')) as string);
 });

@@ -5,6 +5,7 @@
 //
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
 import type { InvoiceListItemResponse } from '$lib/features/invoices/invoices.types';
@@ -181,9 +182,9 @@ describe('liste des factures — la colonne Total TTC (90-1, #1874)', () => {
 	});
 
 	it('l’en-tête se lit « Total TTC », et le clic trie sur `TotalTtc` (mutation : `toggleSort(\'TotalAmount\')`)', async () => {
-		const { findByTestId, getByText } = render(Page);
+		const { findByTestId, getByRole } = render(Page);
 		await findByTestId('invoice-row-date');
-		const entete = getByText('Total TTC', { exact: true });
+		const entete = getByRole('button', { name: 'Total TTC' });
 		await fireEvent.click(entete);
 		await waitFor(() =>
 			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
@@ -334,7 +335,8 @@ describe('liste des factures — le gabarit de page (98-3, #1973)', () => {
 		const { container, findByLabelText, findAllByTestId } = render(Page);
 		await fireEvent.click(await findByLabelText('Supprimer la facture Client Démo SA'));
 		const confirmer = await waitFor(() => {
-			const b = [...document.body.querySelectorAll('button')].find((x) => x.textContent?.trim() === 'Supprimer');
+			// Dans le dialogue : chaque ligne porte aussi un bouton « Supprimer » (98-4).
+			const b = [...document.body.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent?.trim() === 'Supprimer');
 			expect(b).toBeTruthy();
 			return b!;
 		});
@@ -360,5 +362,130 @@ describe('liste des factures — le gabarit de page (98-3, #1973)', () => {
 		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
 		const vide = container.querySelector('.border-dashed') as HTMLElement;
 		expect(vide.textContent?.trim()).toBe('Aucune facture.');
+	});
+});
+
+// Story 98-4 (#1974, #1975) — le tableau commun : tri au clavier, focus gardé, actions de ligne (D3).
+describe('liste des factures — le tableau commun (98-4)', () => {
+	const adresse = (u: string) => new URL(u) as typeof page.url;
+	const reponse = (items: InvoiceListItemResponse[], total = items.length) => ({ items, total, offset: 0, limit: 20 });
+	/** Une réponse retenue : la lecture reste en cours jusqu'à `livrer`. */
+	function retenir() {
+		let livrer!: (r: ReturnType<typeof reponse>) => void;
+		let refuser!: (e: unknown) => void;
+		vi.mocked(listInvoices).mockImplementationOnce(
+			() => new Promise((ok, ko) => ((livrer = ok as typeof livrer), (refuser = ko))) as never,
+		);
+		return { livrer: (r: ReturnType<typeof reponse>) => livrer(r), refuser: (e: unknown) => refuser(e) };
+	}
+	const demarrer = (u = 'http://localhost/invoices', items = [facture()]) => {
+		page.url = adresse(u);
+		vi.mocked(listInvoices).mockImplementation(async () => reponse(items) as never);
+		return render(Page);
+	};
+	const sens = (c: HTMLElement) => [...c.querySelectorAll('th')].map((th) => th.getAttribute('aria-sort'));
+
+	it('AC1 — chaque en-tête porte scope="col"', async () => {
+		const { container, findByTestId } = demarrer();
+		await findByTestId('invoice-row-date');
+		expect([...container.querySelectorAll('th')].map((th) => th.getAttribute('scope'))).toEqual(Array(6).fill('col'));
+	});
+
+	it('AC2 — trois boutons de tri ; aria-sort dit la date décroissante, puis suit chaque tri', async () => {
+		const { container, findByTestId, getByTestId } = demarrer();
+		await findByTestId('invoice-row-date');
+		expect([...container.querySelectorAll('th button')].map((b) => b.textContent?.trim())).toEqual([
+			'Date',
+			'Contact',
+			'Total TTC',
+		]);
+		expect(sens(container)).toEqual(['descending', 'none', null, null, 'none', null]);
+		await fireEvent.click(getByTestId('invoices-sort-contact'));
+		expect(sens(container)).toEqual(['none', 'ascending', null, null, 'none', null]);
+		await fireEvent.click(getByTestId('invoices-sort-contact'));
+		expect(sens(container)).toEqual(['none', 'descending', null, null, 'none', null]);
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ sortBy: 'ContactName', sortDirection: 'Desc', offset: 0 }),
+			),
+		);
+	});
+
+	it('AC2 — un tri sur une colonne non montrée (`CreatedAt`) : aucune des trois n’est dite triée', async () => {
+		const { container, findByTestId } = demarrer('http://localhost/invoices?sortBy=CreatedAt');
+		await findByTestId('invoice-row-date');
+		expect(sens(container)).toEqual(['none', 'none', null, null, 'none', null]);
+	});
+
+	it('AC3 — le focus reste sur l’en-tête pendant la relecture et après elle', async () => {
+		const { container, findByTestId, getByTestId } = demarrer();
+		await findByTestId('invoice-row-date');
+		const bouton = getByTestId('invoices-sort-total');
+		bouton.focus();
+		const lecture = retenir();
+		await fireEvent.click(bouton);
+		await tick();
+		expect(document.activeElement).toBe(bouton);
+		expect(container.textContent).not.toContain('Chargement');
+		lecture.livrer(reponse([facture({ id: 9, date: '2026-05-09' })]));
+		await waitFor(() => expect(getByTestId('invoice-row-date').textContent?.trim()).toBe('09.05.2026'));
+		expect(document.activeElement).toBe(bouton);
+	});
+
+	it('AC3 — au premier chargement, « Chargement… » ; une lecture en échec vide la liste', async () => {
+		page.url = adresse('http://localhost/invoices');
+		const premiere = retenir();
+		const { container, findByTestId, getByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Chargement…'));
+		premiere.livrer(reponse([facture()]));
+		await findByTestId('invoice-row-date');
+		const seconde = retenir();
+		await fireEvent.click(getByTestId('invoices-sort-total'));
+		seconde.refuser(new Error('panne'));
+		await waitFor(() => expect(container.textContent).toContain('Aucune facture.'));
+	});
+
+	it('AC4 — la facture supprimée quitte la liste et le nombre avant la relecture', async () => {
+		const trois = [1, 2, 3].map((id) => facture({ id, contactName: `Client ${id}` }));
+		const { container, findByLabelText, getByRole, getAllByTestId } = demarrer(undefined, trois);
+		await fireEvent.click(await findByLabelText('Supprimer la facture Client 2'));
+		const lecture = retenir();
+		await waitFor(() => getByRole('dialog'));
+		const confirmer = [...document.querySelectorAll('[role="dialog"] button')].find(
+			(b) => b.textContent?.trim() === 'Supprimer',
+		) as HTMLElement;
+		await fireEvent.click(confirmer);
+		await waitFor(() => expect(getAllByTestId('invoice-row-date')).toHaveLength(2));
+		expect(container.textContent).not.toContain('Client 2');
+		expect(container.querySelector('[data-testid="invoice-pagination-count"]')?.textContent).toBe('2 factures');
+		expect(deleteInvoice).toHaveBeenCalledWith(2);
+		lecture.livrer(reponse([trois[0], trois[2]]));
+	});
+
+	it('AC8 — Voir et Modifier sont des liens à icône, Supprimer un bouton texte', async () => {
+		const { findByLabelText, getByLabelText } = demarrer();
+		const voir = await findByLabelText('Voir la facture Client Démo SA');
+		expect(voir.tagName).toBe('A');
+		expect(voir.getAttribute('href')).toBe('/invoices/5');
+		const modifier = getByLabelText('Modifier la facture Client Démo SA');
+		expect(modifier.tagName).toBe('A');
+		expect(modifier.getAttribute('href')).toBe('/invoices/5/edit');
+		const supprimer = getByLabelText('Supprimer la facture Client Démo SA');
+		expect(supprimer.tagName).toBe('BUTTON');
+		expect(supprimer.textContent?.trim()).toBe('Supprimer');
+	});
+
+	it('AC8 — une facture validée : Voir seulement', async () => {
+		const { container, findByTestId } = demarrer(undefined, [facture({ status: 'validated', invoiceNumber: 'F-1' })]);
+		await findByTestId('invoice-row-date');
+		const actions = [...container.querySelectorAll('tbody a, tbody button')].map((e) => e.getAttribute('aria-label'));
+		expect(actions).toEqual(['Voir la facture F-1']);
+	});
+
+	// WCAG 2.5.3 : le nom accessible contient le mot affiché, dans les quatre langues.
+	it.each(['fr-CH', 'de-CH', 'en-CH', 'it-CH'])('C-6 — %s : le nom du bouton Supprimer contient son texte', (langue) => {
+		const ftl = readFileSync(`../crates/kesh-i18n/locales/${langue}/messages.ftl`, 'utf8');
+		const cle = (k: string) => new RegExp(`^${k} = (.+)$`, 'm').exec(ftl)![1].trim().toLowerCase();
+		expect(cle('invoice-list-delete-aria')).toContain(cle('invoice-delete-button'));
 	});
 });

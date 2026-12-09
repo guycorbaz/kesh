@@ -572,8 +572,8 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 			await expect(cancelledRow.getByTestId('supplier-invoice-status-badge')).toHaveText('Annulée');
 			await expect(row).toBeVisible();
 			await capture(page, testInfo, 'liste-annulees-affichees');
-			// Story 98-1 (#1970, AC4) : contraste des pastilles mesuré sur le rendu réel. Borné
-			// aux pastilles : le reste de l'écran revient aux Stories 98-2 à 98-4.
+			// Story 98-1 (#1970, AC4) : contraste des pastilles mesuré sur le rendu réel.
+			// Story 98-4 (AC11) : puis la page entière.
 			const pastilles = page.getByTestId('supplier-invoice-status-badge');
 			for (const status of ['draft', 'open', 'paid', 'cancelled']) {
 				await expect(
@@ -586,6 +586,7 @@ test.describe('Cycle brouillon → validée → payée (étapes par l’écran, 
 			expect(axe.violations).toEqual([]);
 			const mesurees = axe.passes.find((r) => r.id === 'color-contrast')?.nodes.length ?? 0;
 			expect(mesurees, 'axe a mesuré chaque pastille').toBe(await pastilles.count());
+			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 			await page.getByTestId('supplier-invoices-show-cancelled').uncheck();
 			await expect(cancelledRow).toHaveCount(0);
 
