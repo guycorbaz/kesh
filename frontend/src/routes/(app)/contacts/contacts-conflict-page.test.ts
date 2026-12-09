@@ -710,12 +710,12 @@ describe('AC8 (suite) — la version relue ne s’écrit jamais dans la ligne de
 		await saisir('form-phone', '021 999 99 99');
 		getContactMock.mockResolvedValue({ ...A, version: 4, email: 'nouveau@tilleuls.example' });
 		updateContactMock.mockRejectedValue(conflict409());
-		await enregistrer();
-		await waitFor(() => expect(tid('contact-conflict-merged-email')).not.toBeNull());
-		const avant = listCalls();
 		// La liste ne se relit plus (réseau) : la ligne garde ses valeurs et sa version d'origine.
 		listContactsMock.mockRejectedValue({ code: 'X', message: 'liste illisible', status: 500 });
-		getContactMock.mockResolvedValue({ ...A, version: 5 });
+		await enregistrer();
+		await waitFor(() => expect(tid('contact-conflict-merged-email')).not.toBeNull());
+		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith('liste illisible'));
+		const avant = listCalls();
 		const annuler = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === 'Annuler');
 		await fireEvent.click(annuler!);
 		await waitFor(() => expect(formOuvert()).toBe(false));
