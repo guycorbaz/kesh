@@ -1,0 +1,108 @@
+# Story 99-2-fiche-contact-deux-colonnes : la fiche de contact s'ouvre dans une fenêtre élargie, sur deux colonnes
+
+Status: drafted
+
+*Fiche rédigée le 2026-12-09 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Branche `story/99-2-fiche-contact-deux-colonnes`, partie de la tête de la 99-1. Fichier d'epic : `_bmad-output/planning-artifacts/epic-99-listes-et-contacts.md`. Release visée : v0.27.0 (provisoire). Issue : **#1985 (P3, `enhancement`, milestone v0.27.0)**, décision de Guy du 2026-12-08. Modèle de forme : `99-1-contact-conflit-saisie-gardee.md`.*
+
+## Story
+
+En tant qu'utilisateur qui crée ou modifie un contact, je veux que la fiche s'ouvre dans une **fenêtre d'environ 770 pixels, sur deux colonnes** (identité et coordonnées d'un côté, adresse et paiement de l'autre), pour la voir presque entière sans défiler.
+
+## Constat, vérifié au code
+
+Lu sur la branche le 2026-12-09.
+
+- **La cause de l'étroitesse.** `contacts/+page.svelte:1166` : `<Dialog.Content class="max-h-[90vh] max-w-lg overflow-y-auto">`. Le composant `ui/dialog/dialog-content.svelte:32` porte `sm:max-w-sm` (384 px) dans sa classe de base ; `cn` (fusion Tailwind) ne retire une classe que de **même variante** : `max-w-lg` sans préfixe ne remplace pas `sm:max-w-sm`, qui l'emporte dès 640 px. Le précédent qui marche : `settings/fiscal-years/+page.svelte:797`, `sm:max-w-2xl`. Même défaut latent à `products/+page.svelte:737` (`max-w-lg`), **hors fiche** (voir Angles morts).
+- **Le formulaire** (`:1175-1575`) est **une seule colonne**, `<form class="space-y-3">`. Ordre actuel : type ; prénom, nom, civilité (personne) ou raison sociale (entreprise) ; zone « nom proche » (`aria-live`, `:1266`) ; cases Client et Fournisseur ; e-mail ; téléphone ; langue ; fieldset Adresse (rue, n°, NPA, localité, pays, avis de pays inconnu `col-span-3`, `:1373`) ; IDE (et son avertissement de doublon, `aria-live`, `:1399`) ; numéro de client ; délai de paiement ; conditions de paiement ; **`ContactPersonsManager`** (modification d'une entreprise seulement, `:1493`) ; région vive du conflit (99-1, `:1499`), erreurs, raison du bouton grisé ; pied (*Annuler*, *Enregistrer*).
+- **Aucun `tabindex`** dans la page ni dans `ContactPersonsManager.svelte` (`grep -nF "tabindex"` : vide, sur les deux fichiers). L'ordre de tabulation est donc l'ordre du DOM.
+- **Personne de contact : pas de dialogue.** `ContactPersonsManager.svelte` ne contient pas `Dialog` (`grep -nF "Dialog"` : vide) ; c'est un bloc de la fiche (liste, puis une grille de saisie `grid-cols-2`, `:147`). Rien à élargir de son côté ; sa **place** dans la mise en page est le seul point.
+- **Les autres dialogues de la page** (archivage `:1581`, conflit d'archivage `:1612`) sont des confirmations : restent `max-w-sm`.
+- **Déjà couvert ?** Recherche `gh issue list --state all` sur la largeur des dialogues : rien. #1370 (la 99-1) touche le même formulaire, pas sa mise en page. Le défaut est **présent**.
+
+## Comportement voulu
+
+1. **Largeur.** Sur la seule fiche de contact : `sm:max-w-3xl` (768 px, soit « environ 770 »), en remplacement de `max-w-lg`. `max-h-[90vh] overflow-y-auto` restent : sur un écran bas, la fenêtre défile et le pied reste atteignable. **Le composant de dialogue partagé n'est pas modifié** (voir Questions pour Guy, Q1).
+2. **Deux colonnes dès 768 px d'écran** (`md:`), **une colonne en dessous**. Le conteneur : `grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2`, ses deux enfants `min-w-0 space-y-3` (colonnes) pour qu'un champ long ne fasse pas déborder la grille. Entre 640 et 767 px la fenêtre est large mais sur une colonne : choix voulu, deux colonnes de moins de 290 px écraseraient l'adresse (à confirmer à la capture).
+3. **Répartition** (les deux colonnes portent des `data-testid` : `contact-form-col-identity`, `contact-form-col-address`) :
+   - **Colonne de gauche, identité et coordonnées** : type ; prénom, nom, civilité (personne) ou raison sociale (entreprise) ; zone « nom proche » ; cases Client et Fournisseur ; **IDE** (et son avertissement) ; e-mail ; téléphone ; langue de correspondance.
+   - **Colonne de droite, adresse et paiement** : fieldset Adresse ; numéro de client ; délai de paiement ; conditions de paiement.
+   - **Sous les deux colonnes, sur toute la largeur** : `ContactPersonsManager` (entreprise existante), avis de conflit (99-1), message d'erreur, raison du bouton grisé, pied.
+4. **Ordre de lecture et de tabulation = ordre du DOM**, sans `order-*` ni `tabindex` : toute la colonne de gauche, puis toute celle de droite, puis les personnes de contact, puis *Annuler*, *Enregistrer*. Sur une colonne, **le même ordre** (gauche puis droite) : l'ordre ne change pas avec la largeur.
+5. **Rien d'autre ne change** : champs, libellés, règles, sondes de doublon, messages, droits. Les lignes « Enregistré entre-temps » de la 99-1 restent **sous leur champ**, donc dans sa colonne ; les régions `aria-live` (zone « nom proche », avertissement IDE, région de conflit) restent **toujours dans le DOM**, dans leur colonne.
+6. **Création et modification** : même mise en page ; la modification d'une entreprise ajoute le bloc des personnes sous les colonnes ; la modification d'une personne n'a pas ce bloc (`:1492`). Entreprise et personne : la colonne de gauche change de contenu, pas de répartition.
+
+## Critères d'acceptation
+
+1. **Largeur** : le contenu de la fiche porte `sm:max-w-3xl` et **ne porte plus `max-w-lg`** (garde : une classe non préfixée ne gagne jamais contre `sm:max-w-sm`). E2E à 1280 px d'écran : la fenêtre mesure entre 740 et 790 px (et non 384).
+2. **Deux colonnes** (E2E, écran 1280 px) : `form-email` est à gauche de `form-street` (même fenêtre) ; `form-ide` est dans la colonne de gauche, `form-client-number`, `form-payment-terms-days` et `form-payment-terms` dans celle de droite ; `form-street` en haut de la colonne de droite.
+3. **Une colonne** (E2E, écran 600 px) : tous les champs ont la **même abscisse** de départ, dans l'ordre gauche puis droite ; aucun défilement horizontal de la fenêtre ; le bouton *Enregistrer* s'atteint (défilement interne).
+4. **Ordre de tabulation** (E2E) : en partant du champ *Type* d'une entreprise en création, des `Tab` successifs visitent exactement : type, raison sociale, Client, Fournisseur, IDE, e-mail, téléphone, langue, rue, n°, NPA, localité, pays, numéro de client, délai, conditions, *Annuler*, *Enregistrer* ; identique à 600 px. Pour une personne : type, prénom, nom, civilité, Client, Fournisseur, IDE… (la raison sociale n'existe pas). (La croix de fermeture du dialogue se place où le composant la met : hors fiche.)
+5. **Vitest** (jsdom, sans mise en page) : l'ordre du DOM des `id` (`form-*`) est celui de l'AC4, chaque champ est dans la colonne de l'AC2 (`closest('[data-testid=...]')`), aucun `tabindex` positif, aucune classe `order-*` dans la fiche ; le conteneur porte `grid-cols-1` **et** `md:grid-cols-2`.
+6. **Blocs sous les colonnes** : en modification d'une **entreprise**, `contact-persons-manager` n'est dans aucune des deux colonnes ; absent pour une **personne** et en **création** (sonde positive : présent en modification d'une entreprise).
+7. **Régions vives conservées** : à l'ouverture, `contact-duplicate-nearby`, `contact-duplicate-ide` et `contact-conflict-region` sont dans le DOM, vides, chacun dans sa colonne attendue (les deux premiers dans celle de gauche, le troisième sous les colonnes).
+8. **99-1 intacte** : tous les tests de `contacts-conflict-page.test.ts` et de `contacts-page.test.ts` passent **sans modification** (hors celui qui, par hasard, ciblerait la classe `max-w-lg`, à prouver par grep).
+9. **Autres dialogues** : l'archivage et le conflit d'archivage restent `max-w-sm` (sonde positive sur la fiche, absence sur eux).
+10. **Quatre langues** : le formulaire s'affiche en fr-CH, de-CH, it-CH, en-CH sans libellé coupé ni chevauchement à 1280 et à 768 px (captures, recette ; pas de nouvelle clé i18n, `sitesTotal` inchangé).
+11. **Manuel** : § T5.
+
+## Tâches
+
+*Tests rouges d'abord, commités rouges, puis le correctif.*
+
+- [ ] **T0. Reprise.** Se rebaser sur la tête **finale** de la 99-1 (sa revue n'est pas close : toute remédiation de sa page se reprend avant de déplacer des blocs). Recoupements : § ci-dessous.
+- [ ] **T1. Tests rouges.** Vitest `contacts-layout-page.test.ts` (neuf, motif de `contacts-conflict-page.test.ts`) : AC 1, 5, 6, 7, 9. E2E `frontend/tests/e2e/contact-form-layout.spec.ts` (neuf) : AC 1 à 4, écran fixé par `page.setViewportSize` (1280 × 900, puis 600 × 900), sélecteurs par `data-testid` ou `id` (garde KF-043 : jamais un libellé traduit). **Sonde positive** avant toute assertion d'absence ; ne pas conclure d'un test jsdom sur une largeur (pas de mise en page : seule l'E2E la prouve).
+- [ ] **T2. Correctif** (`contacts/+page.svelte`, **balisage seulement**, aucun changement du script) : classe du contenu ; conteneur de grille et deux colonnes ; les blocs de champs **déplacés tels quels**, sans réécriture (les `{@render conflictLine(...)}` suivent leur champ). Un seul module de production : `routes/(app)/contacts`.
+- [ ] **T3. Propagation** (grep de la valeur) : `max-w-lg` et `sm:max-w` dans `frontend/src` ; tests ou E2E qui supposent la fenêtre étroite ou la position d'un champ (`form-street`, `scrollIntoView`, `contact-form-submit`) dans `frontend/tests/e2e/contact*.spec.ts`, `company-contact-details.spec.ts`, `invoice-contact-tardif.spec.ts` ; manuels.
+- [ ] **T4. Mutations** (chacune nommée, rougit au moins un test nommé) : **M1** `max-w-lg` remis à la place de `sm:max-w-3xl` (AC1) ; **M2** `md:grid-cols-2` devenu `grid-cols-2` (AC3 rouge, AC5) ; **M3** l'IDE passé dans la colonne de droite (AC2, AC4) ; **M4** une colonne rendue avant l'autre par `order-first` (AC4, AC5) ; **M5** `ContactPersonsManager` rentré dans une colonne (AC6) ; **M6** région vive sortie du DOM quand elle est vide (AC7) ; **M7** `overflow-y-auto` retiré (E2E : *Enregistrer* hors d'atteinte à 600 × 500) ; **M8** `min-w-0` retiré des colonnes (E2E : débordement horizontal avec un e-mail long). Restaurer par `git checkout` puis `touch` (binaire périmé).
+- [ ] **T5. Manuel** (`docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`, § *Création d'un contact*), règles écrites :
+  - **R1.** « La fiche s'ouvre dans une fenêtre à \textbf{deux colonnes}~: à gauche l'identité et les coordonnées (type, nom, client ou fournisseur, IDE, e-mail, téléphone, langue), à droite l'adresse et le paiement (adresse, numéro de client, délai et conditions de paiement). »
+  - **R2.** « Sur un écran étroit, la fiche passe sur \textbf{une colonne}, dans le même ordre~: la colonne de gauche, puis celle de droite. »
+  - **R3.** « La touche \emph{Tab} suit cet ordre~: toute la colonne de gauche, puis celle de droite, puis les personnes de contact, puis les boutons. »
+  - **R4.** « Les personnes de contact d'une entreprise enregistrée figurent sous les deux colonnes, sur toute la largeur. »
+  - **R5.** « Sur un écran peu haut, la fenêtre défile~: les boutons \emph{Annuler} et \emph{Enregistrer} restent atteignables. »
+  - Réordonner la liste « Renseigner » sur les deux colonnes ; **reprendre la capture** `contact-nouveau.png` (`\keshscreenshot`, `:10`, aujourd'hui marquée `TODO capture`) ; relire le texte des personnes de contact (`:58-61`) pour la place du bloc. FR seulement (DE, IT, EN viendront plus tard). Aucun PDF commité ; **PDF aplati avant de greper** (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`) pour les passes de revue.
+- [ ] **T6. Recette visuelle** (thème clair, base de démonstration, données inventées, captures hors dépôt dans `kesh-gate-logs/e99/99-2/`, jointes au Dev Agent Record et au prompt de la revue de code). **Avant et après, en fr-CH et en de-CH** : (1) création d'une entreprise ; (2) création d'une personne ; (3) modification d'une entreprise avec ses personnes de contact ; (4) 600 px, une colonne ; (5) avertissement de nom proche et d'IDE pris, et l'avis de conflit de la 99-1, dans leur colonne ; (6) la ligne de l'avertissement de pays inconnu. À 1280 × 720, noter si la création d'une entreprise défile encore (constat, non critère).
+- [ ] **T7. Gates** : `npm run check`, `lint-i18n-ownership`, `test:unit`, `build` par `scripts/mem-guard.sh` ; pas de gate Rust ; manuel modifié : `cargo test -p kesh-api --test textes_coherents` ; E2E : les six spécifications de contacts de T3 puis, au dernier commit de code, la suite complète ; gate complet sur le serveur d'exécution.
+- [ ] **T8. Validation** puis revue de code (*Review Iteration Rule*) ; chaque prompt nomme le manuel, PDF compris, et exige les axes exercés et non exercés.
+
+## Notes de version (v0.27.0)
+
+> **Contacts** ([#1985](https://github.com/guycorbaz/kesh/issues/1985)) : la fiche de contact s'ouvre dans une fenêtre plus large, sur deux colonnes, identité et coordonnées d'un côté, adresse et paiement de l'autre ; sur un écran étroit, elle reste sur une colonne.
+
+*Aucune migration ; aucun changement de l'API.*
+
+## Recoupements
+
+- **99-1** (même fichier, `contacts/+page.svelte`) : la 99-2 **déplace** des blocs que la 99-1 a modifiés (`conflictLine` sous chaque champ, région de conflit, avis de refus, `:1499-1545`). Elle ne touche pas au script. La 99-1 est en revue : rebaser sur sa tête finale (T0) ; les tests de la 99-1 sont le filet (AC8).
+- **Epic 94 (94-3b)** : `contacts/+page.svelte`, mais les boutons *Précédent/Suivant* et le filtre *Non* de **la liste**, hors du formulaire : pas de ligne commune attendue ; le second arrivé résout.
+- **Epic 91 (91-2)** : `ContactPersonsManager.svelte` (fichier distinct, **non modifié ici**) ; la 99-2 n'en change que la place. À dire à l'agent de la 91-2 : le bloc est désormais sur toute la largeur, sous deux colonnes.
+- **Epic 98** : `98-5` (formulaire qui dit où corriger) vise les Comptes analytiques ; si son déploiement revient un jour sur le formulaire des contacts, il reprendra cette mise en page. Le gabarit de page (`gabarit-inventory.test.ts`) ne concerne ni les dialogues ni la fiche.
+- **Epics 81 à 88 (TVA)** : pas de contacts selon la réponse de l'agent du contributeur du 2026-12-08 ; rien à reconfirmer pour cette story (balisage du formulaire seulement).
+- **Catalogues i18n, `sitesTotal`** : inchangés (aucune clé).
+
+## Angles morts assumés
+
+- **Même largeur figée ailleurs** : `products/+page.svelte:737` (`max-w-lg`, donc 384 px) a la même cause ; **hors fiche** (autre écran, à traiter avec #1371 ou par une issue de plus selon Q1).
+- **Entre 640 et 767 px** : fenêtre élargie mais sur une colonne (écrite au manuel, R2).
+- **Pas de titres de colonne** : aucune nouvelle clé ; les champs se suffisent. Un titre « Adresse » existe déjà (légende du fieldset).
+- **Longueur des colonnes** : la gauche d'une personne est plus courte que la droite ; pas d'équilibrage.
+- **Navigateur sans CSS Grid** : hors support.
+
+## Fichiers touchés (prévus)
+
+Production : `frontend/src/routes/(app)/contacts/+page.svelte` (balisage) ; manuel `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`. Tests : `contacts-layout-page.test.ts` (neuf), `frontend/tests/e2e/contact-form-layout.spec.ts` (neuf). **Un seul module de production.** Aucun fichier Rust, aucune migration, aucun catalogue.
+
+## Questions pour Guy
+
+- **Q1. Où porter la largeur ?** L'epic prévoyait de toucher `ui/dialog`. *Recommandation : non, sur la seule fiche (`sm:max-w-3xl`).* Changer le composant partagé changerait la largeur de tous les dialogues (archivage, conflits, confirmations). La fiche des Articles (`products`, 384 px elle aussi) est à part : à élargir avec #1371 ? *Recommandation : oui, dans cette story ou celle de #1371, sans issue de plus, si Guy le demande.*
+- **Q2. L'IDE : à gauche ou à droite ?** Il identifie l'entité (gauche, recommandé, colonnes plus équilibrées), mais sert aussi à la facturation. *Recommandation : à gauche.* Le numéro de client suit les conditions de paiement, à droite.
+- **Q3. Les personnes de contact** : sous les deux colonnes, sur toute la largeur (recommandé : leur grille de saisie y est à l'aise), ou dans la colonne de droite ? *Recommandation : sous les colonnes.*
+- **Q4. Seuil des deux colonnes** : 768 px d'écran (recommandé). Plus bas, l'adresse serait trop serrée.
+
+## Dev Agent Record
+
+*À remplir au développement.*
+
+## Change Log
+
+- 2026-12-09 — Fiche rédigée (Sonnet 5.5, `bmad-create-story`) ; `Status: drafted` ; prémisses prouvées au code (`+page.svelte:1166`, `dialog-content.svelte:32`) ; quatre questions pour Guy, recommandations écrites ; validation P1 à lancer (`99-2-validation-prompt-p1.md`, Opus).
