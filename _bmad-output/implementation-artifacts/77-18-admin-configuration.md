@@ -1,0 +1,163 @@
+# Story 77-18 : Manuel d'administration, « Configuration » en langage clair
+
+Status: drafted
+
+*Fiche rédigée le 2026-12-09 (Sonnet 5.5), selon le gabarit des fiches 77-17 et 77-23, dans le worktree `kesh-77-18`, branche `story/77-18-admin-configuration` (partie de `origin/main` à
+`60e5e665a`). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.** Aucune compilation ni aucun gate lancé pour écrire la fiche : les mesures sont celles de
+`scripts/langage-clair.py` (lecture seule) et les preuves sont des lectures de code, citées avec leur ligne dans `77-18-inventaire-regles.md`. Clé de `sprint-status.yaml` : `77-18-admin-configuration`.*
+
+## Story
+
+En tant qu'administrateur qui installe Kesh, je veux savoir quelles variables poser, lesquelles sont obligatoires, et pourquoi Kesh refuse de démarrer, afin de corriger ma configuration sans lire le code.
+
+En tant qu'administrateur d'une installation en service, je veux trouver, pour chaque réglage rare (journal, dossiers, e-mails, documents à traiter, PayPal, Stripe), sa valeur par défaut, ses bornes et ce qui se passe hors borne.
+
+En tant que relecteur, je veux que chaque variable du programme figure au chapitre avec sa vraie règle, et que chaque affirmation soit prouvée au code ou retirée.
+
+## Périmètre exact
+
+Un chapitre du manuel d'administration, **entier**, et lui seul (A5 de l'epic) :
+
+| Fichier (`docs/manual/fr/chapitres/administration/`) | Lignes | Étiquettes à conserver |
+|---|---|---|
+| `configuration.tex` | 557 | `sec:configuration`, `sec:env-vars` (citée par `installation.tex:101`, `annexes.tex:6`), `sec:inbox-import`, `sec:logs-fichier` (citée par `monitoring-et-logs.tex:35, 139`), `sec:init-db-manuelle` (citée par `installation`, `sauvegarde-et-restauration`, `mise-a-jour`), `sec:paypal-api` et `sec:stripe-api` (citées par `prerequis-systeme`, `securite`, `mise-a-jour`) |
+
+Plus : la note « chapitres réécrits » de `a-propos-de-ce-manuel.tex` (une ligne) ; l'annexe `sec:evolutions-par-version` si une mention retirée tombe dans sa fenêtre (F9) ; **une étiquette** à ajouter à la section « Où lire le journal de Kesh » de `monitoring-et-logs.tex` (une ligne, hors chapitre, à déclarer : F6).
+
+**Hors périmètre** : la création de l'administrateur à l'écran `/setup`, le SMTP côté écran et les modèles d'e-mail (77-19) ; la sauvegarde (77-20, 77-21) ; la sécurité (77-22, Epic 96 intouchable) ; **la sécurité de l'installation (premier administrateur, port publié) : décision en attente du Project Lead, la fiche n'ouvre pas le sujet et ne propose aucun changement du compose**.
+
+## Contexte relevé (à `60e5e665a`)
+
+- **Mesure avant** (`python3 -I scripts/langage-clair.py mesure docs/manual/fr/chapitres/administration/configuration.tex --lignes 1-999`) : 558 lignes, 442 phrases, 55 phrases au-dessus du seuil (la plus longue : 81 mots, ligne 262), trois paragraphes de plus de cinq phrases.
+- **Variables** : 50 lues par le binaire (R900 à R949), dont **aucune ne manque au manuel**, deux y sont fausses (R904 `KESH_LOCALES_DIR`, R906 `KESH_ADMIN_USERNAME`) et douze incomplètes ; sept appartiennent au compose seul ou aux tests (R950 à R958). Recomptées par l'inventaire.
+- **Règles** : 137 règles hors variables (R960 à R1096) : 99 vraies, 27 manquantes, 4 doublons, 2 fausses, 2 promesses non tenues, 1 périmée (inventaire, section E).
+- **Gardes de configuration** : `configuration_transmise.rs` exige que tout jeton `KESH_…` du manuel nomme une variable connue ; une variable renommée ou inventée casse la CI.
+
+## Faussetés et promesses retirées (sans issue, CLAUDE.md du 2026-12-05)
+
+| # | Texte actuel | Pourquoi | Sort |
+|---|---|---|---|
+| P1 | « Une valeur hors borne ou invalide déclenche un warning et retombe sur le défaut » (R971) | Faux pour `KESH_COOKIE_SECURE`, `KESH_TEST_MODE`, `KESH_SMTP_TLS`, `KESH_FEATURE_FORGOT_PASSWORD`, les variables PayPal et Stripe, `KESH_ADMIN_PASSWORD`, `KESH_JWT_SECRET` : ces valeurs **refusent le démarrage** (`config.rs:696-737, 896-904, 1101-1106, 1162-1164`) | tableau de S3 : « avertit » contre « refuse » |
+| P2 | `KESH_LOCALES_DIR` : « défaut embarqué » (R904) | aucun repli embarqué ; défaut `crates/kesh-i18n/locales` s'il existe, sinon `locales` ; échec de chargement : arrêt (`main.rs:334-358`) | corrige, S17 |
+| P3 | `KESH_ADMIN_USERNAME` : « défaut vide » (R906) | les deux compose posent `admin` ; sans mot de passe, aucun compte n'est créé (`docker-compose.yml:74-75`, `bootstrap.rs:96-104`) | corrige, S5 |
+| P4 | « Une langue et timezone par défaut » de la société (R1094) | `Company` n'a aucun fuseau horaire | retire |
+| P5 | « Toutes les requêtes SQL sont filtrées par `company_id`… en aucun cas » (R1095) | garantie universelle sans preuve ; doublon du manuel utilisateur | retire, renvoi |
+| P6 | « Paramètres recommandés » de MariaDB (tampons, journal des requêtes lentes, binlog…) (R1090) | non éprouvés ; Kesh pose lui-même le mode SQL de chaque connexion (`pool.rs:39-42`) | retire, sauf ce que Kesh exige (Q1) |
+| P7 | Mesures « 0,1 s par page scannée… 0,4 s » (R1049) | aucune preuve au dépôt | retire les chiffres |
+| P8 | Encadrés PayPal et Stripe « À vérifier… non confirmé par Kesh », « l'hôte réel a répondu » (R1072) | non vérifiables | une phrase : Kesh ne connaît pas les écrans du fournisseur |
+| P9 | « Monitoring » : pas de Prometheus ni de Sentry (R1096) | doublon de la 77-23 | retire, renvoi |
+
+## Décisions de la fiche (à confirmer par la validation)
+
+- **F1. Plan : dix-sept sections, l'essentiel d'abord**, un concept chacune, gabarit en trois parties (`\keshconcept`, `\keshmiseenoeuvre`, `\keshregles`, `\keshdebuttroisparties` / `\keshfintroisparties`) :
+  S1 *Lire et poser la configuration* (`sec:env-vars` : `.env`, compose, `docker compose up -d`, valeurs vides, `$`, `.env` lu hors Docker) ; S2 *Les deux variables obligatoires* (`DATABASE_URL`, `KESH_JWT_SECRET`, les `MARIADB_*`, mot de passe en hexadécimal) ; S3 *Quand Kesh refuse de démarrer* (tableau `keshrefus`, messages exacts, lecture de `docker compose logs`) ; S4 *Réseau, port, langue et cookies* ; S5 *Le compte administrateur par l'environnement* ; S6 *Session, tentatives de connexion, mots de passe* ; S7 *Le journal* (`sec:logs-fichier`) ; S8 *Les dossiers de Kesh* ; S9 *Les limites de taille des fichiers* ; S10 *Les e-mails sortants* ; S11 *Les documents à traiter* (`sec:inbox-import`) ; S12 *Sortir d'une démonstration* ; S13 *PayPal* (`sec:paypal-api`) ; S14 *Stripe* (`sec:stripe-api`) ; S15 *Créer la base MariaDB à la main* (`sec:init-db-manuelle`) ; S16 *Une installation, une société* (trois phrases et un renvoi) ; S17 *Réglages de dépannage et de développement* (`KESH_STATIC_DIR`, `KESH_LOCALES_DIR`, `KESH_SKIP_PRE_UPGRADE_BACKUP`, `KESH_TEST_MODE`).
+- **F2. Un tableau par thème**, colonnes variable, défaut, bornes, effet ; **un tableau `keshrefus`** de S3 ; chaque variable du code (R900 à R949) y figure une fois. S11 et S13-S14 en sont les sections longues : si la validation recycle, **scinder en 77-18a (S1 à S12) et 77-18b (S13 à S17)** (règle de splitting préventif ; signal à déclarer au Project Lead).
+- **F3. Les messages de refus s'écrivent mot pour mot** (R982 à R993) : l'administrateur les cherche tels quels dans le journal.
+- **F4. Mot de passe de la base** : conseil d'une valeur hexadécimale (`openssl rand -hex 32`), parce que `/`, `?` ou `#` tronquent l'URL (R975) ; avertissement, jamais refus, pour `kesh_dev`, `kesh_dev_root` ou un gabarit (R976).
+- **F5. `KESH_HOST` avec le compose du NAS** : valeur fixe `0.0.0.0`, la variable du `.env` est sans effet (R996) ; écrit en une phrase, sans toucher au compose.
+- **F6. Monitoring** : S7 donne les quatre variables du journal et renvoie, pour le nom de fichier, la lecture et la rotation, à la section « Où lire le journal de Kesh » de la 77-23 ; une étiquette (`sec:ou-lire-journal`) s'y ajoute (une ligne, déclarée).
+- **F7. Le port 465 (TLS implicite)** : non éprouvé (R1075) ; **non écrit** tant que l'étape 0 ne l'a pas rejoué sur un faux serveur.
+- **F8. Les noms d'écran de PayPal et de Stripe** ne s'écrivent pas comme des faits : la fiche garde ce que Kesh exige (type d'application, droits, préfixes de clé) et dit que les écrans du fournisseur peuvent changer.
+- **F9. Mentions de version et d'issue** (#876, #558, #863, 0.14.0, 0.15.0, 0.17.x…) : sorties du corps ; une entrée d'annexe pour celles de la fenêtre des quinze dernières versions.
+- **F10. Cas rares écrits, non codés** : valeur non UTF-8 (R974, angle mort), `$$` pour Compose (R968, une phrase si rejoué), rejeu des avertissements du journal (retiré).
+- **F11. Aucun nom de logiciel concurrent, aucun nom de tiers hors liste admise** (G26) ; « Hyper Backup » ne s'ajoute pas hors des sections Synology (R1030 retiré).
+
+## Recoupements
+
+| Fiche | Ce qu'elle possède | Ce que la 77-18 fait |
+|---|---|---|
+| 77-17 (`prerequis-systeme`, `installation`) | port, `sec:changer-port`, `sec:reverse-proxy`, accès sortant, règle du piège HTTP | renvois seulement (R997, R999) ; aucune règle redite |
+| 77-19 (`premier-demarrage`) | création de l'administrateur à `/setup`, SMTP côté écran, `sec:recovery-smtp` | S5 et S10 donnent les variables, renvoient à la procédure |
+| 77-20, 77-21 | sauvegarde, `sec:sauvegarde-avant-maj`, `sec:backup-*` | S8, S12, S17 renvoient ; `KESH_SKIP_PRE_UPGRADE_BACKUP` : une règle, un renvoi |
+| 77-22 (`securite`) | durée d'inactivité (`sec:duree-inactivite`) ; **Epic 96 intouchable** | S6 renvoie ; aucune tâche ne modifie `securite.tex` |
+| 77-23 (`monitoring-et-logs`) | nom, rotation, lecture du journal ; `/health` | S7 renvoie (F6, R1021, R1025, R1029, R1096) |
+| 77-25 (annexes, glossaire) | `sec:env-vars` citée par `annexes.tex:6` | l'étiquette se conserve ; terme « multi-tenant » du glossaire |
+| 77-14 (chapitre utilisateur) | isolation, une société par installation | S16 renvoie (R1094, R1095) |
+| Epics 81 à 88 (TVA) et 94 à 98 | aucune variable d'environnement relevée | à rejouer à l'étape 0 |
+
+## Critères d'acceptation
+
+- **AC1 — Toute variable, une fois.** Les 50 variables de l'inventaire (R900 à R949) figurent au chapitre avec défaut, bornes et effet : `grep -c` de chaque nom sur `configuration.tex` ≥ 1 ; la garde `configuration_transmise` (famille F) reste verte.
+- **AC2 — Aucune fausseté.** P1 à P9 n'existent plus : `grep -niE "embarqué|timezone|fuseau|company_id|innodb_buffer|slow_query|binlog|0,1 s|non confirmé|Prometheus"` sur le chapitre ne rend que des usages justifiés par écrit.
+- **AC3 — Refus mot pour mot.** Chaque message de R982 à R993 est au tableau de S3, identique à `config.rs:109-171` ; le tableau distingue « avertit et prend le défaut » de « refuse ».
+- **AC4 — Les trois parties, le langage clair.** `mesure` : aucune phrase au-dessus de 25 mots (20 dans une étape), aucun paragraphe de plus de cinq phrases ; `glossaire` : aucun terme à éviter ; `structure` : aucune partie manquante, aucun `\subsubsection` ni `\paragraph`. Mesures avant et après au Dev Agent Record.
+- **AC5 — Aucune version, aucune issue.** `grep -nE "[0-9]+\.[0-9]+\.[0-9]+|#[0-9]{2,4}|\\\\#"` : seulement des adresses, des exemples et des valeurs par défaut ; une entrée d'annexe pour toute mention dans la fenêtre (F9).
+- **AC6 — Toute règle visible s'écrit.** Chaque refus, borne, défaut et effet visible des sections C1 à C13 de l'inventaire classées « manquante » ou « vraie » est en partie (c) ou en tableau `keshrefus` ; le nombre de marqueurs `% R###` égale celui des lignes « garde » (`structure`).
+- **AC7 — Les étiquettes.** `sec:configuration`, `sec:env-vars`, `sec:inbox-import`, `sec:logs-fichier`, `sec:init-db-manuelle`, `sec:paypal-api`, `sec:stripe-api` résolvent ; aucun `\ref` ne vise le manuel utilisateur (on écrit « manuel utilisateur, chapitre … »).
+- **AC8 — Pas de doublon.** Chaque règle écrite ailleurs (R997, R999, R1021, R1025, R1029, R1096 ; port, nom du journal, `/health`) est un renvoi ; `grep -c` sur la valeur le prouve.
+- **AC9 — Les gardes.** `textes_coherents` (G2, G4/G5/G20, G18, G19, G25, G26, G29), `configuration_transmise` (famille F, G14 à G16), `audit_route_registry` verts ; le chapitre figure à la liste fermée et à la note « chapitres réécrits ».
+- **AC10 — Compilation.** `make -C docs/manual admin` compile hors du dépôt, sans `undefined reference` ni `Overfull \hbox` nouveau ; **aucun PDF commité**.
+- **AC11 — Le manuel, PDF compris.** Le manuel d'administration, lu aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), ne contredit plus le code sur P1 à P9 ; aucun autre chapitre ne redit « hors borne : warning », « défaut embarqué » ni les paramètres MariaDB retirés.
+- **AC12 — Pas d'E2E.** Documentation seule : ni E2E ni gate complet ; gardes de texte et compilation.
+
+## Tâches
+
+- [ ] **Étape 0** : relire l'inventaire contre le code à la tête de la branche ; rejouer les épreuves sur une installation **jetable** : démarrage avec `KESH_COOKIE_SECURE=oui` (refus, message exact), `KESH_JWT_SECRET` court, `KESH_PORT=0` (avertissement), `DATABASE_URL` avec `#` dans le mot de passe, `KESH_LOG_FILE_PATH=/` ; `KESH_SMTP_PORT=465` sur un faux serveur (F7) ; `$` dans une valeur de `.env` (R967) ; lire les kickoffs des Epics 81 à 88 et 94 à 98 ; fixer la fenêtre de l'annexe (F9).
+- [ ] T1 — Réécrire S1 à S6 ; mesurer ; commit.
+- [ ] T2 — S7 à S12 (l'étiquette du journal de la 77-23 comprise, F6) ; commit.
+- [ ] T3 — S13 à S17 ; commit.
+- [ ] T4 — Note « chapitres réécrits », liste fermée, annexe si F9, inventaire final (marqueurs, décomptes recomptés) ; commit.
+- [ ] T5 — **Manuel** : relever dans les autres chapitres les règles que la 77-18 possède désormais (variables redites, citations de `sec:env-vars`) ; aucune modification de leur texte (`securite.tex` compris) ; commit.
+- [ ] T6 — Gardes ciblées, compilation, mesure après, relecture du PDF aplati (AC11). Poussée de la branche à chaque étape.
+
+## Gates
+
+Documentation seule, par la place de la station et `scripts/mem-guard.sh` : entre deux étapes `cargo nextest run -E 'binary(textes_coherents) | binary(configuration_transmise) | binary(audit_route_registry)'` ; `make -C docs/manual admin` sur une copie de travail. **Ni E2E ni gate complet.** Le story file n'écrit que ce qui a tourné. Revue : `bmad-code-review`, règle d'itération (contexte frais, modèles alternés, axes déclarés), prompt citant `docs/manual/guide-de-redaction.md` et le manuel **PDF compris**. Prompt de la validation P1 : `77-18-validate-prompt-p1.md`.
+
+## Angles morts assumés
+
+- **Valeur non UTF-8 d'une variable** (R974) : cas rare, aucun effet sur les comptes ni les données.
+- **Variables des dépendances** (`NO_COLOR`, `HTTPS_PROXY`, `NO_PROXY`, `TZ`) : non éprouvées ; la 77-17 écrit déjà la règle du proxy.
+- **Droits des dossiers montés** (R1041) : pas de règle écrite.
+- **Noms d'écran de PayPal et de Stripe** (F8) : Kesh ne les connaît pas.
+
+## Notes de version (à reprendre au CHANGELOG à l'intégration)
+
+### Documentation
+
+- Manuel d'administration : le chapitre « Configuration » est réécrit en langage clair ; chaque variable, son défaut, ses bornes et les messages de refus au démarrage y sont écrits ; les réglages de MariaDB non éprouvés sont retirés.
+
+## Questions pour le Project Lead (aucune ne bloque la rédaction)
+
+- **Q1.** Retirer les « paramètres recommandés » de MariaDB (tampons, journal des requêtes lentes, journal binaire) et ne garder que ce que Kesh exige (`utf8mb4`, collation) ? *Réponse par défaut : oui.*
+- **Q2.** Dans la création manuelle de la base, `'kesh'@'%'` ouvre le compte à tout hôte : garder la forme du compose, ou écrire `'kesh'@'localhost'` pour une base sur la même machine ? *Réponse par défaut : garder `'%'` et dire de restreindre l'hôte au besoin.*
+- **Q3.** Le port 465 (TLS implicite) : écrire « non pris en charge » seulement si l'épreuve de l'étape 0 le confirme ? *Réponse par défaut : oui.*
+- **Q4.** Ajouter une étiquette à `monitoring-et-logs.tex` (une ligne hors chapitre) pour le renvoi du journal ? *Réponse par défaut : oui, déclarée.*
+
+## Dev Notes
+
+### Modules touchés (règle de splitting)
+
+Un seul domaine (documentation du manuel d'administration) : `configuration.tex`, plus une ligne dans `a-propos-de-ce-manuel.tex`, une étiquette dans `monitoring-et-logs.tex`, le test `textes_coherents` seulement s'il énumère les chapitres. Aucun code de production.
+
+### Ce qui doit rester vrai
+
+- Toute variable du manuel nomme une variable du code (garde (F) de `configuration_transmise`).
+- Le chapitre ne dit rien du premier administrateur ni du port publié au-delà de ce que le code fait.
+- D17 : aucun numéro d'issue ni « depuis la version X » dans le corps.
+
+### Références
+
+`_bmad-output/planning-artifacts/epic-77-documentation-langage-clair.md` (A5) ; `docs/manual/guide-de-redaction.md` ; `77-17-admin-prerequis-installation.md` ; `77-23-admin-monitoring-conformite.md` ; `77-18-inventaire-regles.md` ; `crates/kesh-api/src/config.rs`, `main.rs`, `logging.rs`, `provider_env.rs`.
+
+## Change Log
+
+- 2026-12-09 — fiche rédigée (Sonnet 5.5), `drafted`. Validation P1 à lancer (Opus).
+
+## Dev Agent Record
+
+### Agent
+
+Sonnet 5.5 (rédaction de la fiche).
+
+### Ce qui a été fait
+
+Inventaire des variables et des règles ; fiche ; prompt de la validation P1 ; passage à `drafted`. Aucun `.tex` modifié.
+
+### Contrôles
+
+Lectures de code citées par l'inventaire ; numéros R900 à R1099 vérifiés libres ; décomptes de l'inventaire recomptés par script.
+
+### Non exercé
+
+Épreuves sur installation jetable (étape 0) ; gardes, compilation, mesure après.
