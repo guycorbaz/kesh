@@ -6,8 +6,10 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { IconLink } from '$lib/components/ui/icon-link';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Plus, Pencil, Trash2, Eye } from '@lucide/svelte';
+	import * as Table from '$lib/components/ui/table';
+	import { Plus, Pencil, Eye } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -249,6 +251,12 @@
 		offset = 0;
 	}
 
+	/** Le sens du tri affiché sur une colonne, `null` si la liste est triée autrement. */
+	function sortOf(col: InvoiceSortBy): 'asc' | 'desc' | null {
+		if (sortBy !== col) return null;
+		return sortDirection === 'Asc' ? 'asc' : 'desc';
+	}
+
 	function openDelete(item: InvoiceListItemResponse) {
 		deleteTarget = item;
 		deleteOpen = true;
@@ -259,10 +267,16 @@
 		deleteSubmitting = true;
 		deleteError = '';
 		try {
-			await deleteInvoice(deleteTarget.id);
+			const deletedId = deleteTarget.id;
+			await deleteInvoice(deletedId);
 			notifySuccess(i18nMsg('invoice-deleted-success', 'Facture supprimée'));
 			deleteOpen = false;
 			deleteTarget = null;
+			// La liste reste affichée pendant la relecture : la facture supprimée la quitte tout de suite.
+			if (items.some((i) => i.id === deletedId)) {
+				items = items.filter((i) => i.id !== deletedId);
+				total -= 1;
+			}
 			await load();
 		} catch (err) {
 			if (isApiError(err)) {
@@ -414,34 +428,48 @@
 	</div>
 {/if}
 
-{#if loading}
+<!-- Story 98-4 (#1975) : le tableau reste affiché pendant une relecture. Le retirer ferait perdre le
+     focus de l'en-tête que l'on vient de trier au clavier. -->
+{#if loading && items.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if items.length === 0}
 	<EmptyState>{i18nMsg('invoice-empty-list', 'Aucune facture.')}</EmptyState>
 {:else}
-	<table class="w-full border-collapse text-sm">
-		<thead>
-			<tr class="border-b border-border text-left">
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('Date')}>{i18nMsg('invoice-col-date', 'Date')}</th>
-				<th class="cursor-pointer py-2 pr-2" onclick={() => toggleSort('ContactName')}>
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.SortHead direction={sortOf('Date')} onsort={() => toggleSort('Date')} data-testid="invoices-sort-date">
+					{i18nMsg('invoice-col-date', 'Date')}
+				</Table.SortHead>
+				<Table.SortHead
+					direction={sortOf('ContactName')}
+					onsort={() => toggleSort('ContactName')}
+					data-testid="invoices-sort-contact"
+				>
 					{i18nMsg('invoice-col-contact', 'Contact')}
-				</th>
-				<th class="py-2 pr-2">{i18nMsg('invoice-col-number', 'N°')}</th>
-				<th class="py-2 pr-2">{i18nMsg('invoice-col-status', 'Statut')}</th>
-				<th class="cursor-pointer py-2 pr-2 text-right" onclick={() => toggleSort('TotalTtc')}>
+				</Table.SortHead>
+				<Table.Head>{i18nMsg('invoice-col-number', 'N°')}</Table.Head>
+				<Table.Head>{i18nMsg('invoice-col-status', 'Statut')}</Table.Head>
+				<Table.SortHead
+					align="right"
+					direction={sortOf('TotalTtc')}
+					onsort={() => toggleSort('TotalTtc')}
+					data-testid="invoices-sort-total"
+				>
 					{i18nMsg('invoice-col-total-ttc', 'Total TTC')}
-				</th>
-				<th class="py-2 pr-2 text-right">{i18nMsg('invoice-col-actions', 'Actions')}</th>
-			</tr>
-		</thead>
-		<tbody>
+				</Table.SortHead>
+				<Table.Head class="text-right">{i18nMsg('invoice-col-actions', 'Actions')}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each items as inv (inv.id)}
-				<tr class="border-b border-border">
+				{@const ref = inv.invoiceNumber ?? inv.contactName}
+				<Table.Row>
 					<!-- Story v0171 (#879) : date en forme suisse. -->
-					<td class="py-2 pr-2" data-testid="invoice-row-date">{formatSwissDate(inv.date)}</td>
-					<td class="py-2 pr-2">{inv.contactName}</td>
-					<td class="py-2 pr-2">{inv.invoiceNumber ?? '—'}</td>
-					<td class="py-2 pr-2">
+					<Table.Cell data-testid="invoice-row-date">{formatSwissDate(inv.date)}</Table.Cell>
+					<Table.Cell class="whitespace-normal">{inv.contactName}</Table.Cell>
+					<Table.Cell class="tabular-nums">{inv.invoiceNumber ?? '—'}</Table.Cell>
+					<Table.Cell>
 						<span class="inline-flex flex-wrap items-center gap-1.5">
 							<StatusBadge
 								tone={invoiceStatusTone(inv.status)}
@@ -453,34 +481,50 @@
 								<DunningPausedBadge note={inv.dunningPausedNote} />
 							{/if}
 						</span>
-					</td>
+					</Table.Cell>
 					<!-- Story 90-1 (#1874) : le total TVA comprise, arrondi compris, comme la fiche. -->
-					<td class="py-2 pr-2 text-right" data-testid="invoice-row-total">
+					<Table.Cell class="text-right" data-testid="invoice-row-total">
 						<Amount value={formatInvoiceTotal(inv.totalTtc)} />
-					</td>
-					<td class="flex justify-end gap-1 py-2 pr-2">
-						<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-view-aria', 'Voir la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}`)}>
-							<Eye class="h-4 w-4" aria-hidden="true" />
-						</Button>
-						{#if inv.status === 'draft'}
-							<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-edit-aria', 'Modifier la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => goto(`/invoices/${inv.id}/edit`)}>
-								<Pencil class="h-4 w-4" aria-hidden="true" />
-							</Button>
-							<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` de la
-							     ligne : il enveloppe aussi *Modifier*, que le Comptable doit
-							     garder. Même défaut que sur l'écran de fiche — un symptôme se
-							     grepe sur les DEUX écrans. -->
-							{#if isAdmin}
-								<Button variant="ghost" size="sm" aria-label={i18nMsg('invoice-list-delete-aria', 'Supprimer la facture { $ref }', { ref: inv.invoiceNumber ?? inv.contactName })} onclick={() => openDelete(inv)}>
-									<Trash2 class="h-4 w-4" aria-hidden="true" />
-								</Button>
+					</Table.Cell>
+					<Table.Cell>
+						<!-- Règle D3 (98-4) : une icône à bulle d'aide pour voir et modifier, un bouton texte pour
+						     supprimer, geste irréversible et réservé à un rôle. -->
+						<div class="flex items-center justify-end gap-1">
+							<IconLink
+								href={`/invoices/${inv.id}`}
+								label={i18nMsg('invoice-list-view-aria', 'Voir la facture { $ref }', { ref })}
+								data-testid="invoice-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+							{#if inv.status === 'draft'}
+								<IconLink
+									href={`/invoices/${inv.id}/edit`}
+									label={i18nMsg('invoice-list-edit-aria', 'Modifier la facture { $ref }', { ref })}
+								>
+									<Pencil class="h-4 w-4" aria-hidden="true" />
+								</IconLink>
+								<!-- ⛔ La garde va sur CE bouton, et non sur le `{#if}` de la
+								     ligne : il enveloppe aussi *Modifier*, que le Comptable doit
+								     garder. Même défaut que sur l'écran de fiche — un symptôme se
+								     grepe sur les DEUX écrans. -->
+								{#if isAdmin}
+									<Button
+										variant="ghost"
+										size="sm"
+										aria-label={i18nMsg('invoice-list-delete-aria', 'Supprimer la facture { $ref }', { ref })}
+										onclick={() => openDelete(inv)}
+									>
+										{i18nMsg('invoice-delete-button', 'Supprimer')}
+									</Button>
+								{/if}
 							{/if}
-						{/if}
-					</td>
-				</tr>
+						</div>
+					</Table.Cell>
+				</Table.Row>
 			{/each}
-		</tbody>
-	</table>
+		</Table.Body>
+	</Table.Root>
 	<!-- Deux clés, choisies ici : le frontend reçoit les messages sans arguments, donc sans
 	     sélecteur de pluriel Fluent. -->
 	<Pagination

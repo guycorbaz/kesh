@@ -43,7 +43,9 @@
 	import { PageHeader } from '$lib/components/ui/page-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
-	import { Plus } from '@lucide/svelte';
+	import { IconLink } from '$lib/components/ui/icon-link';
+	import * as Table from '$lib/components/ui/table';
+	import { Eye, Plus } from '@lucide/svelte';
 	import { supplierInvoiceStatusLabel } from '$lib/features/supplier-invoices/supplier-invoice-helpers';
 	import { supplierInvoiceStatusTone } from '$lib/features/supplier-invoices/supplier-invoice-status-tone';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
@@ -128,6 +130,15 @@
 	function toggleNumberSort(): void {
 		const next = sortedByNumber && sortOrder === 'asc' ? 'desc' : 'asc';
 		navigate({ sort: 'internalNumber', order: next, offset: null });
+	}
+
+	/**
+	 * Story 98-4 (#1976) — toute la ligne s'ouvre à la souris ; au clavier, par son lien « Voir ». Un clic
+	 * sur ce lien lui appartient : sinon Ctrl+clic ouvrirait un onglet ET quitterait la liste.
+	 */
+	function openFromRow(e: MouseEvent, id: number): void {
+		if (e.target instanceof Element && e.target.closest('a, button')) return;
+		void goto(`/supplier-invoices/${id}`);
 	}
 
 	let items = $state<SupplierInvoiceListItemResponse[]>([]);
@@ -301,65 +312,73 @@
 		{/if}
 	</EmptyState>
 {:else}
-	<table class="w-full border-collapse text-sm" data-testid="supplier-invoices-table">
-		<thead>
-			<tr class="border-b text-left text-text-muted">
-				<th
-					class="py-2"
-					aria-sort={sortedByNumber ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+	<Table.Root data-testid="supplier-invoices-table">
+		<Table.Header>
+			<Table.Row>
+				<Table.SortHead
+					direction={sortedByNumber ? sortOrder : null}
+					onsort={toggleNumberSort}
+					data-testid="supplier-invoices-sort-internal-number"
 				>
-					<button
-						type="button"
-						class="underline-offset-2 hover:underline"
-						data-testid="supplier-invoices-sort-internal-number"
-						onclick={toggleNumberSort}
-					>
-						{i18nMsg('supplier-invoices-col-internal-number', 'N° interne')}
-						{#if sortedByNumber}<span aria-hidden="true">{sortOrder === 'asc' ? '▲' : '▼'}</span>{/if}
-					</button>
-				</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-number', 'N° fournisseur')}</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-supplier', 'Fournisseur')}</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-date', 'Date')}</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-due', 'Échéance')}</th>
-				<th class="py-2">{i18nMsg('supplier-invoices-col-status', 'Statut')}</th>
-				<th class="py-2 text-right">{i18nMsg('supplier-invoices-col-total', 'TTC')}</th>
-			</tr>
-		</thead>
-		<tbody>
+					{i18nMsg('supplier-invoices-col-internal-number', 'N° interne')}
+				</Table.SortHead>
+				<Table.Head>{i18nMsg('supplier-invoices-col-number', 'N° fournisseur')}</Table.Head>
+				<Table.Head>{i18nMsg('supplier-invoices-col-supplier', 'Fournisseur')}</Table.Head>
+				<Table.Head>{i18nMsg('supplier-invoices-col-date', 'Date')}</Table.Head>
+				<Table.Head>{i18nMsg('supplier-invoices-col-due', 'Échéance')}</Table.Head>
+				<Table.Head>{i18nMsg('supplier-invoices-col-status', 'Statut')}</Table.Head>
+				<Table.Head class="text-right">{i18nMsg('supplier-invoices-col-total', 'TTC')}</Table.Head>
+				<Table.Head class="text-right">{i18nMsg('supplier-invoices-col-actions', 'Actions')}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each items as inv (inv.id)}
-				<tr
-					class="cursor-pointer border-b hover:bg-surface-hover"
+				<Table.Row
+					class="cursor-pointer"
 					data-testid="supplier-invoice-row"
-					onclick={() => goto(`/supplier-invoices/${inv.id}`)}
+					onclick={(e: MouseEvent) => openFromRow(e, inv.id)}
 				>
-					<td class="py-2 font-mono" data-testid="supplier-invoice-row-internal-number"
-						>{inv.internalNumber ?? '—'}</td
+					<Table.Cell class="tabular-nums" data-testid="supplier-invoice-row-internal-number"
+						>{inv.internalNumber ?? '—'}</Table.Cell
 					>
-					<td class="py-2 font-mono" data-testid="supplier-invoice-row-supplier-number"
-						>{inv.supplierInvoiceNumber ?? '—'}</td
+					<Table.Cell class="whitespace-normal tabular-nums" data-testid="supplier-invoice-row-supplier-number"
+						>{inv.supplierInvoiceNumber ?? '—'}</Table.Cell
 					>
-					<td class="py-2">{inv.contactName}</td>
+					<Table.Cell class="whitespace-normal">{inv.contactName}</Table.Cell>
 					<!-- Story v0171 (#871) : dates en forme suisse. -->
-					<td class="py-2" data-testid="supplier-invoice-row-date">{formatSwissDate(inv.invoiceDate)}</td>
-					<td class="py-2" data-testid="supplier-invoice-row-due">
+					<Table.Cell data-testid="supplier-invoice-row-date">{formatSwissDate(inv.invoiceDate)}</Table.Cell>
+					<Table.Cell data-testid="supplier-invoice-row-due">
 						{inv.dueDate ? formatSwissDate(inv.dueDate) : '—'}
-					</td>
-					<td class="py-2">
+					</Table.Cell>
+					<Table.Cell>
 						<StatusBadge
 							tone={supplierInvoiceStatusTone(inv.status)}
 							label={supplierInvoiceStatusLabel(inv.status)}
 							data-testid="supplier-invoice-status-badge"
 							data-status={inv.status}
 						/>
-					</td>
-					<td class="py-2 text-right" data-testid="supplier-invoice-row-total"
-						><Amount value={formatExactAmount(inv.totalAmount)} /></td
+					</Table.Cell>
+					<Table.Cell class="text-right" data-testid="supplier-invoice-row-total"
+						><Amount value={formatExactAmount(inv.totalAmount)} /></Table.Cell
 					>
-				</tr>
+					<Table.Cell>
+						<!-- `-my-1` : l'icône n'agrandit pas la ligne, dont la hauteur attend une décision (98-4, Q-A). -->
+						<div class="-my-1 flex justify-end">
+							<IconLink
+								href={`/supplier-invoices/${inv.id}`}
+								label={i18nMsg('supplier-invoices-view-aria', 'Voir la facture { $ref }', {
+									ref: inv.internalNumber ?? inv.supplierInvoiceNumber ?? inv.contactName,
+								})}
+								data-testid="supplier-invoice-open"
+							>
+								<Eye class="h-4 w-4" aria-hidden="true" />
+							</IconLink>
+						</div>
+					</Table.Cell>
+				</Table.Row>
 			{/each}
-		</tbody>
-	</table>
+		</Table.Body>
+	</Table.Root>
 	<Pagination
 		{total}
 		{offset}
