@@ -10,7 +10,7 @@ Lis d'abord : `docs/manual/guide-de-redaction.md`, la fiche `77-23-admin-monitor
 3. **Promesses** : aucune garantie, aucun avis, aucune citation de loi, aucun nom de tiers, aucune version, aucun numéro d'issue.
 4. **Langage clair** : phrases, paragraphes, trois parties, glossaire (`python3 scripts/langage-clair.py mesure|structure|glossaire --lignes 1-999 ...`).
 5. **Gardes** : `textes_coherents` (G18 : fragment « Avec plusieurs sociétés activées, chaque requête écrit », G19, G26, G29), étiquettes conservées, aucun `\ref` vers le manuel utilisateur.
-6. **Manuel, PDF compris** : compile hors du dépôt, sous `/home/gcorbaz/devel/kesh-gate-logs/`, trois passes ; aplatis `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant de greper ; cherche toute contradiction avec le code dans les autres chapitres d'administration.
+6. **Manuel, PDF compris** : compile hors du dépôt, sous `kesh-gate-logs/`, trois passes ; aplatis `pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '` avant de greper ; cherche toute contradiction avec le code dans les autres chapitres d'administration.
 7. **Recoupements** : renvois justes (`sec:logs-fichier`, `sec:mcp-filtre`, `sec:conformite-audit`, `sec:test-restauration`, `sec:sauvegarde-automatique`).
 8. **Rendu** : relis les pages rendues en image (tableaux, intertitres, débordements).
 
