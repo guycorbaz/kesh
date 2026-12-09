@@ -1,25 +1,23 @@
 // Story 55-2 — au niveau de la page des Rapports : le sélecteur d'exercice du Grand livre (AC-11 à AC-14),
-// le chargement du Grand livre filtré (D16), les comptes de TVA lus au premier affichage du décompte
-// (AC-6) et la carte numéro → compte des contreparties (AC-4).
+// le chargement du Grand livre filtré (D16) et la carte numéro → compte des contreparties (AC-4). Les comptes
+// de TVA de l'onglet *TVA* (AC-6) sont partis avec l'onglet (Story 83-6 : le décompte vit sur `/vat`).
 //
 // Même assistant que `reports-page-url.test.ts` (55-1a : `page.url` réactive, historique simulé) ; fichier
-// à part parce qu'il simule en plus la liste des comptes, les réglages de facturation, le journal et la
-// TVA. ⚠️ Chaque test nomme la mutation qu'il attrape.
+// à part parce qu'il simule en plus la liste des comptes et le journal. ⚠️ Chaque test nomme la mutation
+// qu'il attrape.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { GeneralLedgerDto, ReportQuery, VatReportDto } from '$lib/features/reports/reports.types';
+import type { GeneralLedgerDto, ReportQuery } from '$lib/features/reports/reports.types';
 import { arriverSur, naviguer, navigatingState, pageState, rechercheCourante } from './page-url.test-helper.svelte';
 
 const m = vi.hoisted(() => ({
 	getBalanceSheet: vi.fn(),
 	getGeneralLedger: vi.fn(),
-	getVatReport: vi.fn(),
 	getProjectExpenses: vi.fn(),
 	listProjects: vi.fn(async () => [] as unknown[]),
 	fetchAccounts: vi.fn(),
-	getInvoiceSettings: vi.fn(),
 	goto: vi.fn(),
 }));
 
@@ -32,14 +30,12 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: m.listProjects }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: m.fetchAccounts }));
-vi.mock('$lib/features/invoices/invoices.api', () => ({ getInvoiceSettings: m.getInvoiceSettings }));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const vrai = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
 	return {
 		...vrai,
 		getBalanceSheet: m.getBalanceSheet,
 		getGeneralLedger: m.getGeneralLedger,
-		getVatReport: m.getVatReport,
 		getProjectExpenses: m.getProjectExpenses,
 	};
 });
@@ -70,21 +66,6 @@ function bilan(q: ReportQuery) {
 		equityResult: '0',
 		equationHolds: true,
 	};
-}
-function tva(q: ReportQuery): VatReportDto {
-	return {
-		period: { fiscalYearId: q.fiscalYearId, startDate: q.periodStart!, endDate: q.periodEnd! },
-		rows: [{ rate: '8.10', category: null, baseHt: '1000.00', vatDue: '81.00' }],
-		totalBaseHt: '1000.00',
-		totalVatDue: '81.00',
-		writeOffRows: [],
-		totalVatWriteOff: '0.00',
-		totalVatDueNet: '81.00',
-		totalVatRecoverable: '0.00',
-		vatBalance: '81.00',
-		reconciliationDelta: '0.00',
-		reconciliationStatus: 'ok',
-	} as VatReportDto;
 }
 /** Un grand livre d'une section (le compte 1020), dont la ligne a la contrepartie 6000. */
 const livre = (q: { from: string; to: string }): GeneralLedgerDto =>
@@ -155,10 +136,8 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	localStorage.clear();
 	m.getBalanceSheet.mockImplementation(async (q: ReportQuery) => bilan(q));
-	m.getVatReport.mockImplementation(async (q: ReportQuery) => tva(q));
 	m.getGeneralLedger.mockImplementation(async (q: { from: string; to: string }) => livre(q));
 	m.fetchAccounts.mockResolvedValue(COMPTES);
-	m.getInvoiceSettings.mockResolvedValue({ defaultVatPayableAccountId: 20, defaultVatRecoverableAccountId: 11 });
 	m.listProjects.mockResolvedValue([]);
 	m.goto.mockImplementation((href: string, opts?: { replaceState?: boolean }) => {
 		naviguer(href, opts?.replaceState === true);
@@ -346,71 +325,5 @@ describe('Contreparties : la carte numéro → compte (AC-4)', () => {
 		expect(r.getByTestId('ledger-counterpart-1').querySelector('a')?.getAttribute('href')).toBe(
 			'/reports?tab=general-ledger&accountId=60&from=2026-01-01&to=2026-12-31',
 		);
-	});
-});
-
-describe('TVA — les comptes désignés, lus au premier affichage du décompte (AC-6)', () => {
-	it('aucune lecture des réglages tant qu’aucun décompte n’est affiché', async () => {
-		const r = await monter('/reports');
-		await r.findByText(/Total actifs|Aucune écriture/);
-		// Mutation : lecture au montage → rouge.
-		expect(appels(m.getInvoiceSettings)).toBe(0);
-	});
-
-	it('par une adresse : une lecture, la ligne des deux comptes ; Retour et retour sur l’onglet : aucune de plus', async () => {
-		const r = await monter('/reports?tab=vat&fy=2&from=2026-01-01&to=2026-12-31');
-		const ligne = await r.findByTestId('vat-accounts');
-		expect([...ligne.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['2200', '1170']);
-		expect(appels(m.getInvoiceSettings)).toBe(1);
-		await fireEvent.click(onglet(r, 'Bilan'));
-		await pause();
-		await fireEvent.click(onglet(r, 'TVA'));
-		await pause();
-		expect(appels(m.getInvoiceSettings)).toBe(1);
-	});
-
-	it('par un clic sur l’onglet : une lecture', async () => {
-		const r = await monter('/reports');
-		await fireEvent.click(onglet(r, 'TVA'));
-		await r.findByTestId('vat-accounts');
-		expect(appels(m.getInvoiceSettings)).toBe(1);
-	});
-
-	it('réglages en échec : silence, la ligne est omise, le décompte s’affiche', async () => {
-		m.getInvoiceSettings.mockRejectedValue(new Error('403'));
-		const r = await monter('/reports?tab=vat&fy=2&from=2026-01-01&to=2026-12-31');
-		await r.findByTestId('vat-total-vat-due');
-		await pause();
-		expect(r.queryByTestId('vat-accounts')).toBeNull();
-		expect(r.queryByRole('alert')).toBeNull();
-	});
-
-	it('Story 55-4 (L8) — réglages en échec, puis retour sur l’onglet : relus une fois, la ligne paraît ; aucune lecture de plus', async () => {
-		m.getInvoiceSettings.mockRejectedValueOnce(new Error('réseau'));
-		const r = await monter('/reports?tab=vat&fy=2&from=2026-01-01&to=2026-12-31');
-		await r.findByTestId('vat-total-vat-due');
-		await pause();
-		expect(appels(m.getInvoiceSettings)).toBe(1);
-		expect(r.queryByTestId('vat-accounts')).toBeNull();
-		// Rouge sans le correctif : aucune relecture, la ligne reste omise jusqu'au rechargement de la page.
-		await fireEvent.click(onglet(r, 'Bilan'));
-		await pause();
-		await fireEvent.click(onglet(r, 'TVA'));
-		const ligne = await r.findByTestId('vat-accounts');
-		expect([...ligne.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['2200', '1170']);
-		expect(appels(m.getInvoiceSettings)).toBe(2);
-		// Lue avec succès : plus de relecture (pas de boucle).
-		await fireEvent.click(onglet(r, 'Bilan'));
-		await pause();
-		await fireEvent.click(onglet(r, 'TVA'));
-		await pause();
-		expect(appels(m.getInvoiceSettings)).toBe(2);
-	});
-
-	it('compte désigné absent de la liste des comptes : sa paire est omise', async () => {
-		m.getInvoiceSettings.mockResolvedValue({ defaultVatPayableAccountId: 999, defaultVatRecoverableAccountId: 11 });
-		const r = await monter('/reports?tab=vat&fy=2&from=2026-01-01&to=2026-12-31');
-		const ligne = await r.findByTestId('vat-accounts');
-		expect([...ligne.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['1170']);
 	});
 });

@@ -220,7 +220,9 @@ async fn seed_validated_invoice(pool: &MySqlPool, company_id: i64, admin_id: i64
                 description: "Ligne".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
-                vat_rate: dec!(7.70),
+                // Story tva1-2a (#395) : 8,10, en vigueur au 2026-04-14 ; le 7,70
+                // d'avant 2024 serait refusé à la validation.
+                vat_rate: dec!(8.10),
             }],
             project_id: None,
         },

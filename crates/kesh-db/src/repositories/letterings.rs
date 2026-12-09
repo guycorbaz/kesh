@@ -135,11 +135,12 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlConnection, Transaction};
 
+use kesh_core::accounting::freezes::{FreezeLevel, FrozenBy};
 use kesh_core::lettering::{self as core_lettering, LetteringRefusal};
 
 use crate::entities::audit_log::NewAuditLogEntry;
 use crate::errors::{DbError, map_db_error};
-use crate::repositories::journal_entries::{DocumentKind, DocumentOwner};
+use crate::repositories::journal_entries::{DocumentKind, DocumentOwner, Lecture};
 use crate::repositories::{audit_log, fiscal_years, journal_entries};
 
 /// La vue des postes ouverts et les propositions (Story 15-1b) — lecture
@@ -822,8 +823,8 @@ async fn first_document_owner(
 }
 
 /// Le motif d'un refus de délettrage **manuel** (Story 15-1c-0, AC15) — les
-/// refus 1, 2 et 3 de [`dissolve_group_in_tx`] en mode `Manual`. Son code est
-/// celui de [`DbError::error_code`] de la variante correspondante
+/// refus 1, 2, 3 et 4 de [`dissolve_group_in_tx`] en mode `Manual`. Son code
+/// est celui de [`DbError::error_code`] de la variante correspondante
 /// ([`Self::code`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManualDissolutionBlocker {
@@ -833,13 +834,19 @@ pub enum ManualDissolutionBlocker {
     LineOwnedByDocument,
     /// Refus 3 — [`DbError::LetteringAllLinesInClosedPeriods`].
     AllLinesInClosedPeriods,
+    /// Refus 4 (Story 88-1b, AC-7) — une écriture du groupe est **gelée
+    /// complètement** : [`DbError::AccountFrozen`]. ⚠️ La variante ne porte
+    /// aucune donnée : la dissolution construit le refus depuis le gel lu
+    /// (`accounts::freeze_refusal`), jamais depuis elle.
+    AccountFrozen,
 }
 
 impl ManualDissolutionBlocker {
     /// Le code d'erreur que le `DELETE` rendrait — lu sur la variante de
     /// [`DbError`] elle-même, jamais recopié : la table des codes reste
     /// [`DbError::error_code`]. Les champs de `LetteringLineOwnedByDocument`
-    /// n'entrent pas dans le code (valeurs de remplissage).
+    /// et d'`AccountFrozen` n'entrent pas dans le code (valeurs de
+    /// remplissage).
     pub fn code(self) -> &'static str {
         match self {
             Self::IsDocument => DbError::LetteringIsDocument.error_code(),
@@ -850,12 +857,20 @@ impl ManualDissolutionBlocker {
             }
             .error_code(),
             Self::AllLinesInClosedPeriods => DbError::LetteringAllLinesInClosedPeriods.error_code(),
+            Self::AccountFrozen => DbError::AccountFrozen {
+                account_id: 0,
+                account_number: String::new(),
+                level: FreezeLevel::Full,
+                frozen_through: NaiveDate::MIN,
+                attempted: NaiveDate::MIN,
+            }
+            .error_code(),
         }
     }
 }
 
 /// Une étape de la décision du délettrage manuel, dans l'ordre des refus 1, 2,
-/// 3 (Story 15-1c-0, AC15 ; C-15-1c-15).
+/// 3, 4 (Story 15-1c-0, AC15 ; C-15-1c-15 ; Story 88-1b).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DissolutionStep {
     /// Le premier refus que rendrait la dissolution.
@@ -864,6 +879,8 @@ pub enum DissolutionStep {
     NeedOwnership,
     /// La règle des périodes est à lire.
     NeedPeriod,
+    /// Le gel complet d'une écriture du groupe est à lire (Story 88-1b).
+    NeedFreeze,
     /// Aucun refus : la dissolution manuelle aboutirait.
     Allowed,
 }
@@ -883,7 +900,10 @@ pub enum DissolutionStep {
 /// 2. `Reversal` : possession inconnue → [`DissolutionStep::NeedOwnership`] ;
 ///    possédée → refus 2 ;
 /// 3. période inconnue → [`DissolutionStep::NeedPeriod`] ; aucune ligne en
-///    période ouverte → refus 3 ; sinon [`DissolutionStep::Allowed`].
+///    période ouverte → refus 3 ;
+/// 4. (Story 88-1b, AC-7) gel inconnu → [`DissolutionStep::NeedFreeze`] ;
+///    une écriture du groupe gelée **complètement** (`any_frozen`) → refus 4,
+///    le dernier ; sinon [`DissolutionStep::Allowed`].
 ///
 /// `Manual` ne demande **jamais** la possession (son `any_owned` est ignoré).
 /// ⛔ La lettrabilité du compte n'y entre pas (C104).
@@ -891,6 +911,7 @@ pub fn manual_dissolution_step(
     origin: Origin,
     any_owned: Option<bool>,
     any_in_open_period: Option<bool>,
+    any_frozen: Option<bool>,
 ) -> DissolutionStep {
     use ManualDissolutionBlocker as B;
     match origin {
@@ -903,10 +924,60 @@ pub fn manual_dissolution_step(
         Origin::Manual => {}
     }
     match any_in_open_period {
-        None => DissolutionStep::NeedPeriod,
-        Some(false) => DissolutionStep::Refuse(B::AllLinesInClosedPeriods),
-        Some(true) => DissolutionStep::Allowed,
+        None => return DissolutionStep::NeedPeriod,
+        Some(false) => return DissolutionStep::Refuse(B::AllLinesInClosedPeriods),
+        Some(true) => {}
     }
+    match any_frozen {
+        None => DissolutionStep::NeedFreeze,
+        Some(true) => DissolutionStep::Refuse(B::AccountFrozen),
+        Some(false) => DissolutionStep::Allowed,
+    }
+}
+
+/// Le gel **complet** de la première écriture gelée d'un groupe, dans l'ordre
+/// des lignes (Story 88-1b, AC-7) : `lines` = `(écriture, date)` des lignes du
+/// groupe. Les comptes de **toutes** les lignes de ces écritures (et non des
+/// seules lignes du groupe, toutes sur un même compte : le gel peut venir d'un
+/// autre compte de l'écriture) sont lus ordinairement — les en-têtes sont tenus
+/// par l'appelant (`FOR UPDATE` de l'acte 1 en mode verrouillant ; lecture de
+/// conseil sinon) —, puis leurs bornes par `accounts::first_full_freeze_in_tx`.
+async fn group_full_freeze(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    lines: &[(i64, NaiveDate)],
+    lecture: Lecture,
+) -> Result<Option<(FrozenBy, NaiveDate)>, DbError> {
+    let mut ordre: Vec<(i64, NaiveDate)> = Vec::new();
+    for l in lines {
+        if !ordre.iter().any(|(e, _)| *e == l.0) {
+            ordre.push(*l);
+        }
+    }
+    if ordre.is_empty() {
+        return Ok(None);
+    }
+    let sql = with_placeholders(
+        "SELECT entry_id, account_id FROM journal_entry_lines WHERE entry_id IN ({ids})",
+        ordre.len(),
+    );
+    let mut q = sqlx::query_as::<_, (i64, i64)>(&sql);
+    for (e, _) in &ordre {
+        q = q.bind(*e);
+    }
+    let comptes: Vec<(i64, i64)> = q.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    let ecritures: Vec<(i64, NaiveDate, Vec<i64>)> = ordre
+        .into_iter()
+        .map(|(e, date)| {
+            let c = comptes
+                .iter()
+                .filter(|(entry, _)| *entry == e)
+                .map(|(_, a)| *a)
+                .collect();
+            (e, date, c)
+        })
+        .collect();
+    super::accounts::first_full_freeze_in_tx(conn, company_id, &ecritures, lecture).await
 }
 
 /// R5 sur le lot de [`journal_entries::document_owners`] : l'écriture est-elle
@@ -1096,6 +1167,10 @@ fn audit_details(group: &LetteringGroup, document: Option<&DocumentRef>) -> serd
 ///    puis **rang 4 bis** : *(mode `Manual`)* aucune ligne en période ouverte
 ///    (R7) → [`DbError::LetteringAllLinesInClosedPeriods`] ; *(mode `System`)*
 ///    l'exercice tenu ne couvre aucune ligne → [`DbError::Invariant`] ;
+///    puis **rang 4 ter** (Story 88-1b) : *(mode `Manual`)* une écriture du
+///    groupe gelée **complètement** (un compte de **n'importe laquelle** de ses
+///    lignes, à la date de l'écriture) → [`DbError::AccountFrozen`] ; le mode
+///    `System` n'est pas jugé par le gel (C-1b-1) ;
 /// 5. *(mode `Manual`)* une ligne appartient à une pièce (R5) →
 ///    [`DbError::LetteringLineOwnedByDocument`] ;
 /// 6. une ligne déjà lettrée → [`DbError::LetteringLineAlreadyLettered`] ;
@@ -1170,6 +1245,18 @@ async fn create_group_inner(
             if !any_line_in_open_period(&lines, &exercices, borne) {
                 return Err(DbError::LetteringAllLinesInClosedPeriods);
             }
+            // Rang 4 ter (Story 88-1b, AC-7, C-1b-3) — une écriture du groupe
+            // gelée COMPLÈTEMENT refuse le lettrage manuel (le gel des montants
+            // ne l'empêche pas) ; comptes de toutes les lignes de ces écritures,
+            // bornes sous `LOCK IN SHARE MODE`, après les exercices. Le mode
+            // `System` n'est pas jugé par le gel (C-1b-1).
+            let ecritures: Vec<(i64, NaiveDate)> =
+                lines.iter().map(|l| (l.entry_id, l.entry_date)).collect();
+            if let Some((by, date)) =
+                group_full_freeze(tx, company_id, &ecritures, Lecture::Verrouillante).await?
+            {
+                return Err(super::accounts::freeze_refusal(by, date));
+            }
             let names = exercices.into_iter().map(|(id, e)| (id, e.name)).collect();
             (account_number, names)
         }
@@ -1243,7 +1330,10 @@ async fn create_group_inner(
 /// 2. groupe `reversal` dont une ligne appartient à une pièce →
 ///    [`DbError::LetteringLineOwnedByDocument`] (C106 : sinon la paire
 ///    resterait ouverte pour toujours, R5 interdisant de la relettrer) ;
-/// 3. aucune ligne en période ouverte → [`DbError::LetteringAllLinesInClosedPeriods`].
+/// 3. aucune ligne en période ouverte → [`DbError::LetteringAllLinesInClosedPeriods`] ;
+/// 4. (Story 88-1b, AC-7) une écriture du groupe gelée **complètement** →
+///    [`DbError::AccountFrozen`], dernier refus (le gel des montants ne
+///    l'empêche pas).
 ///
 /// L'ordre est celui de [`manual_dissolution_step`] (Story 15-1c-0, AC15), la
 /// fonction que la lecture détaillée ([`find_group_detail`]) appelle aussi pour
@@ -1351,10 +1441,12 @@ async fn dissolve_group_inner(
             // d'une pièce resterait ouverte pour toujours) ; puis la borne
             // (refus 3, règle des périodes).
             let mut refus_proprietaire: Option<DbError> = None;
+            let mut refus_gel: Option<(FrozenBy, NaiveDate)> = None;
             let mut any_owned = None;
             let mut any_in_open_period = None;
+            let mut any_frozen = None;
             loop {
-                match manual_dissolution_step(origin, any_owned, any_in_open_period) {
+                match manual_dissolution_step(origin, any_owned, any_in_open_period, any_frozen) {
                     DissolutionStep::Refuse(motif) => {
                         return Err(match motif {
                             ManualDissolutionBlocker::IsDocument => DbError::LetteringIsDocument,
@@ -1371,6 +1463,16 @@ async fn dissolve_group_inner(
                             ManualDissolutionBlocker::AllLinesInClosedPeriods => {
                                 DbError::LetteringAllLinesInClosedPeriods
                             }
+                            // Story 88-1b (AC-7) — le gel lu à l'étape
+                            // `NeedFreeze`, construit par le constructeur unique.
+                            ManualDissolutionBlocker::AccountFrozen => {
+                                let (by, date) = refus_gel.take().ok_or_else(|| {
+                                    DbError::Invariant(format!(
+                                        "lettrage : refus de gel sans gel lu (groupe {key})"
+                                    ))
+                                })?;
+                                super::accounts::freeze_refusal(by, date)
+                            }
                         });
                     }
                     // Les gardes `is_none()` : une étape qui redemanderait un
@@ -1385,8 +1487,20 @@ async fn dissolve_group_inner(
                         any_in_open_period =
                             Some(any_line_in_open_period(&lines, &exercices, borne));
                     }
+                    // Story 88-1b (AC-7) — le gel complet, dernier refus :
+                    // bornes sous `LOCK IN SHARE MODE`, après les exercices.
+                    DissolutionStep::NeedFreeze if any_frozen.is_none() => {
+                        let ecritures: Vec<(i64, NaiveDate)> =
+                            lines.iter().map(|l| (l.entry_id, l.entry_date)).collect();
+                        refus_gel =
+                            group_full_freeze(tx, company_id, &ecritures, Lecture::Verrouillante)
+                                .await?;
+                        any_frozen = Some(refus_gel.is_some());
+                    }
                     DissolutionStep::Allowed => break,
-                    etape @ (DissolutionStep::NeedOwnership | DissolutionStep::NeedPeriod) => {
+                    etape @ (DissolutionStep::NeedOwnership
+                    | DissolutionStep::NeedPeriod
+                    | DissolutionStep::NeedFreeze) => {
                         return Err(DbError::Invariant(format!(
                             "lettrage : l'étape {etape:?} redemande un fait connu (groupe {key})"
                         )));
@@ -2247,6 +2361,14 @@ pub async fn find_group_detail(
         .map(|r| (r.id, r.entry_id, r.fiscal_year_id, r.entry_date))
         .collect();
     let faits = lines_documents_and_periods(&mut tx, company_id, &lots).await?;
+    // Story 88-1b (AC-7) — le gel complet, lu par la même fonction que la
+    // dissolution, sans verrou (lecture de conseil) : la prévision et le geste
+    // ne divergent pas.
+    let ecritures: Vec<(i64, NaiveDate)> =
+        rows.iter().map(|r| (r.entry_id, r.entry_date)).collect();
+    let any_frozen = group_full_freeze(&mut tx, company_id, &ecritures, Lecture::Conseil)
+        .await?
+        .is_some();
     tx.rollback().await.map_err(map_db_error)?;
 
     let mut lines = Vec::with_capacity(rows.len());
@@ -2282,17 +2404,23 @@ pub async fn find_group_detail(
 
     let any_owned = lines.iter().any(|l| l.owned_by_document);
     let any_in_open_period = lines.iter().any(|l| l.in_open_period);
-    let manual_dissolution_blocked_by =
-        match manual_dissolution_step(origin, Some(any_owned), Some(any_in_open_period)) {
-            DissolutionStep::Refuse(motif) => Some(motif),
-            DissolutionStep::Allowed => None,
-            etape @ (DissolutionStep::NeedOwnership | DissolutionStep::NeedPeriod) => {
-                return Err(DbError::Invariant(format!(
-                    "lettrage : l'étape {etape:?} demande un fait que la lecture a lu (groupe \
+    let manual_dissolution_blocked_by = match manual_dissolution_step(
+        origin,
+        Some(any_owned),
+        Some(any_in_open_period),
+        Some(any_frozen),
+    ) {
+        DissolutionStep::Refuse(motif) => Some(motif),
+        DissolutionStep::Allowed => None,
+        etape @ (DissolutionStep::NeedOwnership
+        | DissolutionStep::NeedPeriod
+        | DissolutionStep::NeedFreeze) => {
+            return Err(DbError::Invariant(format!(
+                "lettrage : l'étape {etape:?} demande un fait que la lecture a lu (groupe \
                      {key})"
-                )));
-            }
-        };
+            )));
+        }
+    };
 
     Ok(Some(LetteringGroupDetail {
         key,
@@ -2366,80 +2494,114 @@ mod tests {
         assert_eq!(avec["code"], "AA", "les clés d'origine restent");
     }
 
-    /// Story 15-1c-0, test 5 — les **douze** combinaisons à faits connus (3
-    /// origines × possession × période), contre une table écrite ici.
+    /// Story 15-1c-0, test 5 — les combinaisons à faits connus (3 origines ×
+    /// possession × période × gel complet, Story 88-1b : **vingt-quatre**),
+    /// contre une table écrite ici.
     #[test]
     fn manual_dissolution_step_with_known_facts() {
         use DissolutionStep::{Allowed, Refuse};
         use ManualDissolutionBlocker::*;
-        let attendu = |origin: Origin, possedee: bool, ouverte: bool| match origin {
+        let attendu = |origin: Origin, possedee: bool, ouverte: bool, gelee: bool| match origin {
             Origin::Document => Refuse(IsDocument),
             Origin::Reversal if possedee => Refuse(LineOwnedByDocument),
             _ if !ouverte => Refuse(AllLinesInClosedPeriods),
+            _ if gelee => Refuse(AccountFrozen),
             _ => Allowed,
         };
         let mut vus = 0;
         for origin in [Origin::Document, Origin::Reversal, Origin::Manual] {
             for possedee in [false, true] {
                 for ouverte in [false, true] {
-                    assert_eq!(
-                        manual_dissolution_step(origin, Some(possedee), Some(ouverte)),
-                        attendu(origin, possedee, ouverte),
-                        "{origin:?}, possédée {possedee}, ouverte {ouverte}"
-                    );
-                    vus += 1;
+                    for gelee in [false, true] {
+                        assert_eq!(
+                            manual_dissolution_step(
+                                origin,
+                                Some(possedee),
+                                Some(ouverte),
+                                Some(gelee)
+                            ),
+                            attendu(origin, possedee, ouverte, gelee),
+                            "{origin:?}, possédée {possedee}, ouverte {ouverte}, gelée {gelee}"
+                        );
+                        vus += 1;
+                    }
                 }
             }
         }
-        assert_eq!(vus, 12);
+        assert_eq!(vus, 24);
         // Les cas qui disent l'ordre, écrits en clair : une paire `reversal`
         // possédée ET toute close rend le refus 2, pas le 3 ; un groupe
-        // `manual` « possédé » n'est jamais refusé pour cela.
+        // `manual` « possédé » n'est jamais refusé pour cela ; toute close ET
+        // gelée rend le refus 3, pas le 4 (le gel parle en dernier).
         assert_eq!(
-            manual_dissolution_step(Origin::Reversal, Some(true), Some(false)),
+            manual_dissolution_step(Origin::Reversal, Some(true), Some(false), Some(true)),
             Refuse(LineOwnedByDocument)
         );
         assert_eq!(
-            manual_dissolution_step(Origin::Manual, Some(true), Some(true)),
+            manual_dissolution_step(Origin::Manual, Some(true), Some(true), Some(false)),
             Allowed
+        );
+        assert_eq!(
+            manual_dissolution_step(Origin::Manual, None, Some(false), Some(true)),
+            Refuse(AllLinesInClosedPeriods)
+        );
+        assert_eq!(
+            manual_dissolution_step(Origin::Manual, None, Some(true), Some(true)),
+            Refuse(AccountFrozen)
         );
     }
 
     /// Story 15-1c-0, test 5 — les étapes `Need*` : `Document` n'en demande
     /// aucune ; `Reversal` demande la possession AVANT la période ; `Manual` ne
-    /// demande jamais la possession.
+    /// demande jamais la possession ; le gel (Story 88-1b) se demande en
+    /// dernier, une fois la période ouverte établie.
     #[test]
     fn manual_dissolution_step_asks_for_facts_in_order() {
         use DissolutionStep::*;
         use ManualDissolutionBlocker::*;
         for possession in [None, Some(false), Some(true)] {
             for periode in [None, Some(false), Some(true)] {
-                assert_eq!(
-                    manual_dissolution_step(Origin::Document, possession, periode),
-                    Refuse(IsDocument),
-                    "document : rien à lire ({possession:?}, {periode:?})"
-                );
-                assert_ne!(
-                    manual_dissolution_step(Origin::Manual, possession, periode),
-                    NeedOwnership,
-                    "manual : jamais la possession"
-                );
-            }
-            for periode in [None, Some(false), Some(true)] {
-                assert_eq!(
-                    manual_dissolution_step(Origin::Reversal, None, periode),
-                    NeedOwnership,
-                    "reversal : la possession d'abord, période {periode:?}"
-                );
+                for gel in [None, Some(false), Some(true)] {
+                    assert_eq!(
+                        manual_dissolution_step(Origin::Document, possession, periode, gel),
+                        Refuse(IsDocument),
+                        "document : rien à lire ({possession:?}, {periode:?}, {gel:?})"
+                    );
+                    assert_ne!(
+                        manual_dissolution_step(Origin::Manual, possession, periode, gel),
+                        NeedOwnership,
+                        "manual : jamais la possession"
+                    );
+                    assert_eq!(
+                        manual_dissolution_step(Origin::Reversal, None, periode, gel),
+                        NeedOwnership,
+                        "reversal : la possession d'abord, période {periode:?}"
+                    );
+                }
             }
         }
+        for gel in [None, Some(false), Some(true)] {
+            assert_eq!(
+                manual_dissolution_step(Origin::Reversal, Some(false), None, gel),
+                NeedPeriod
+            );
+            assert_eq!(
+                manual_dissolution_step(Origin::Manual, None, None, gel),
+                NeedPeriod
+            );
+        }
         assert_eq!(
-            manual_dissolution_step(Origin::Reversal, Some(false), None),
-            NeedPeriod
+            manual_dissolution_step(Origin::Manual, None, Some(true), None),
+            NeedFreeze
         );
         assert_eq!(
-            manual_dissolution_step(Origin::Manual, None, None),
-            NeedPeriod
+            manual_dissolution_step(Origin::Reversal, Some(false), Some(true), None),
+            NeedFreeze
+        );
+        assert_eq!(
+            manual_dissolution_step(Origin::Manual, None, Some(false), None),
+            Refuse(AllLinesInClosedPeriods),
+            "une période close ne demande pas le gel"
         );
     }
 
@@ -2467,6 +2629,18 @@ mod tests {
                 AllLinesInClosedPeriods,
                 DbError::LetteringAllLinesInClosedPeriods,
                 "LETTERING_ALL_LINES_IN_CLOSED_PERIODS",
+            ),
+            // Story 88-1b (AC-7).
+            (
+                AccountFrozen,
+                DbError::AccountFrozen {
+                    account_id: 4,
+                    account_number: "1020".into(),
+                    level: FreezeLevel::Amounts,
+                    frozen_through: NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+                    attempted: NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+                },
+                "ACCOUNT_FROZEN",
             ),
         ];
         for (motif, erreur, litteral) in cas {

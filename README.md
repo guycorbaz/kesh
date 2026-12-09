@@ -56,7 +56,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 ### Tenir les comptes
 
 - Comptabilité en partie double, sur un plan comptable suisse : PME, indépendant ou association.
-- TVA suisse : taux, TVA sur les factures et rapport par période.
+- TVA suisse : taux, TVA sur les factures et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML.
 - Comptes analytiques, pour suivre un immeuble, un véhicule ou une activité.
 - Comptabilité en plusieurs devises, si vous l'activez.
 

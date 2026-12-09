@@ -1977,11 +1977,13 @@ dependencies = [
  "kesh-reconciliation",
  "kesh-report",
  "kesh-seed",
+ "kesh-vat",
  "lettre",
  "pdfium-render",
  "percent-encoding",
  "printpdf",
  "proc-macro2",
+ "quick-xml",
  "quote",
  "regex",
  "reqwest",
@@ -2019,6 +2021,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "kesh-import",
+ "kesh-vat",
  "quick-xml",
  "rust_decimal",
  "rust_decimal_macros",
@@ -2141,6 +2144,7 @@ dependencies = [
  "kesh-core",
  "kesh-db",
  "kesh-qrbill",
+ "kesh-vat",
  "lopdf",
  "printpdf",
  "rust_decimal",
@@ -2168,6 +2172,10 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "kesh-vat"
+version = "0.23.0"
 
 [[package]]
 name = "lazy_static"

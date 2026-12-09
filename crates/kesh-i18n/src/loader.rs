@@ -380,11 +380,29 @@ mod tests {
     /// `entryCount` (nombre Fluent) : le dialogue partagé affiche `err.message` ou
     /// ses propres clés plates (`projects-reassign-warning-entries-one|-other`),
     /// jamais cette clé.
+    ///
+    /// `error-line-attributes-closed-period` (Story 82-2a) l'est par la même
+    /// fonction, généralisée, avec le même argument.
+    ///
+    /// `error-vat-recoding-before-first-year` (Story 82-3b) l'est par
+    /// `vat_recoding_db_refusal` de `kesh-api/src/errors.rs`, via `t_args` avec
+    /// `year` (l'année en texte, ou `none` sans année réglée) : le client lit
+    /// `err.message`, ou, dans `failed[]`, le code et `details` (82-3c traduit
+    /// par sa propre table), jamais cette clé.
+    ///
+    /// `vat-xml-finding-kesh-amount-not-in-cents` (Story 83-5b, revue P1 M2) l'est par
+    /// `rendre_kesh` de `kesh-api/src/services/vat_xml.rs`, via `traduire_par_l_installation`
+    /// (`t_args`) avec `box`, `element`, `rate` et `value` : le sélecteur lit `box` (`none`
+    /// pour une ligne par taux). L'écran affiche le `message` rendu par le serveur et ne lit
+    /// jamais cette clé dans son dictionnaire.
     const SELECTEURS_RESOLUS_COTE_SERVEUR: &[&str] = &[
         "contact-payment-terms-days-label",
         "error-account-not-postable",
         "error-designated-account-not-postable",
+        "error-line-attributes-closed-period",
         "error-project-reassignment-closed-period",
+        "error-vat-recoding-before-first-year",
+        "vat-xml-finding-kesh-amount-not-in-cents",
     ];
 
     /// Les clés d'un `.ftl` dont la valeur contient une expression **`select`**.
@@ -1188,7 +1206,11 @@ mod tests {
             "nav-admin-backup",
             "nav-admin-restore",
         ];
-        const SECTIONS_PARAMETRES: [&str; 10] = [
+        // Story tva1-1b (#394) : + `vat-codes-title`, la carte « Codes TVA » (Administrateur), que
+        // citent les refus `VAT_RATE_NOT_VALID_AT_DATE` (écart E-1 de tva1-2a, C-2a-dev-8).
+        // Story tva1-4b (#396) : + `vat-settings-card-title`, la carte « TVA » des paramètres
+        // TVA (tva1-3), que cite le refus `VAT_CODE_NOT_REGISTERED` d'une année non réglée.
+        const SECTIONS_PARAMETRES: [&str; 12] = [
             "settings-org-title",
             "settings-accounting-title",
             "settings-bank-title",
@@ -1197,6 +1219,8 @@ mod tests {
             "settings-api-keys-title",
             "fiscal-year-title",
             "vat-rates-title",
+            "vat-codes-title",
+            "vat-settings-card-title",
             "email-templates-title",
             "dunning-title",
         ];

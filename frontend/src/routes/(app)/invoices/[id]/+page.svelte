@@ -668,12 +668,17 @@
 				// des réglages ne peut pas produire le numéro (trop long, accolade dans le nom
 				// de l'exercice, numéro déjà attribué) ; réessayer rend le même refus, dont le
 				// message dit quoi corriger et où.
+				// Story tva1-2b (#395, AC-2) : `VAT_RATE_NOT_VALID_AT_DATE` — une ligne du
+				// brouillon porte un taux qui n'était pas en vigueur à la date de la facture ;
+				// réessayer rend le même refus tant que le brouillon n'est pas corrigé, sur sa
+				// page de modification.
 				if (
 					err.code === 'FISCAL_YEAR_INVALID' ||
 					err.code === 'CONFIGURATION_REQUIRED' ||
 					err.code === 'ACCOUNT_NOT_POSTABLE' ||
 					err.code === 'DESIGNATED_ACCOUNT_WRONG_TYPE' ||
 					err.code === 'NUMBER_FORMAT_UNRENDERABLE' ||
+					err.code === 'VAT_RATE_NOT_VALID_AT_DATE' ||
 					err.code === 'LATER_FISCAL_YEAR_CLOSED'
 				) {
 					validateOpen = false;

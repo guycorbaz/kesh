@@ -222,6 +222,7 @@
 	proposalTransactionId={stripeProposalTransactionId}
 	proposalKind={stripeProposalKindLabel}
 	acceptBodies={stripeSelectedBodies}
+	{accounts}
 	gapLabel={stripeGapLabel}
 	gapDetails={stripeGapDetails}
 	toReviewLabel={stripeToReviewLabel}

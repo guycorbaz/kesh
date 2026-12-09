@@ -52,6 +52,7 @@ async fn monter(pool: &MySqlPool) -> Montage {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: s.accounts["3000"],
@@ -59,6 +60,7 @@ async fn monter(pool: &MySqlPool) -> Montage {
                     credit: dec!(1),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

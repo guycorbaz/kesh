@@ -284,6 +284,7 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["3000"],
@@ -291,6 +292,7 @@ async fn validated_invoice(pool: &MySqlPool, seeded: &SeededCompany, amount: Dec
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

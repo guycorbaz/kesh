@@ -41,6 +41,7 @@ export const SUPPLIER_INVOICE_UNVALIDATE_CODES = [
 	'LATER_FISCAL_YEAR_CLOSED',
 	'ENTRY_IS_REVERSED',
 	'PERIOD_LOCKED',
+	'ACCOUNT_FROZEN',
 	'ENTRY_LETTERED',
 ] as const;
 
@@ -60,6 +61,9 @@ export interface SupplierInvoiceUnvalidateDetails {
 	fiscalYearName?: string | null;
 	/** La borne du verrou de période, `AAAA-MM-JJ` (`PERIOD_LOCKED`, 0.17.4, #869). */
 	lockedThrough?: string | null;
+	/** Le compte gelé et sa borne (`ACCOUNT_FROZEN`, Story 88-1b). */
+	accountNumber?: string | null;
+	frozenThrough?: string | null;
 }
 
 /** Une date `AAAA-MM-JJ` au format suisse, ou rien. */
@@ -166,6 +170,13 @@ export function supplierInvoiceUnvalidateMessage(
 			return i18nMsg(
 				'supplier-invoices-unvalidate-blocked-period-locked',
 				'L’écriture d’achat de cette facture est datée sous le verrou de période : pour pouvoir la repasser en brouillon, un administrateur doit faire reculer le verrou avant sa date.',
+			);
+		case 'ACCOUNT_FROZEN':
+			// Story 88-1b (revue de code P1, M1) : le serveur nomme le compte gelé et sa borne.
+			return i18nMsg(
+				'supplier-invoices-unvalidate-blocked-account-frozen',
+				'L’écriture d’achat de cette facture touche le compte { $account }, gelé jusqu’au { $date } : pour pouvoir la repasser en brouillon, un administrateur doit d’abord lever ce gel ou le faire reculer avant sa date.',
+				{ account: d.accountNumber ?? '', date: swissDate(d.frozenThrough) },
 			);
 		case 'ENTRY_LETTERED':
 			return i18nMsg(

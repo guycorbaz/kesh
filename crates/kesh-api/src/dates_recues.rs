@@ -29,7 +29,7 @@ use crate::errors::AppError;
 
 /// Le texte commun à tous les refus de plage : c'est lui qui rend décidable un
 /// test sur corps partiel (un champ requis manquant rend aussi 422).
-const HORS_PLAGE: &str = "année hors de 1000 à 9999";
+pub(crate) const HORS_PLAGE: &str = "année hors de 1000 à 9999";
 
 fn dans_la_plage<'de, D: Deserializer<'de>>(jour: NaiveDate) -> Result<NaiveDate, D::Error> {
     if annee_stockable(jour) {

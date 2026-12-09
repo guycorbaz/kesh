@@ -277,6 +277,17 @@ pub enum GroupRefusal {
     },
     /// Aucun exercice ouvert ne couvre la date de valeur.
     FiscalYearInvalid { value_date: NaiveDate },
+    /// Story 88-1b (AC-9) — un compte de l'écriture est gelé à la date de
+    /// valeur (`DbError::AccountFrozen` de la création, converti ici comme le
+    /// verrou de période). Route : `ACCOUNT_FROZEN`, mêmes `details` que la
+    /// réponse HTTP.
+    AccountFrozen {
+        account_id: i64,
+        account_number: String,
+        level: kesh_core::accounting::freezes::FreezeLevel,
+        frozen_through: NaiveDate,
+        attempted: NaiveDate,
+    },
 }
 
 /// La décomposition de la différence d'un groupe (D4 bis) — **une seule
@@ -810,6 +821,7 @@ async fn settle_client_inner(
         project_id: None,
         // Chemin automatique : CHF seulement (Epic 37, `invoice_settlements`).
         foreign: None,
+        vat: None,
     }];
     for m in &members {
         lines.push(NewJournalEntryLine {
@@ -819,6 +831,7 @@ async fn settle_client_inner(
             // Le projet de la facture, estampillé sans validation (D7, C-43-20).
             project_id: m.invoice.project_id,
             foreign: None,
+            vat: None,
         });
     }
     // Story 67-1a (M-P2-3) : la ligne de produit des frais, APRÈS les lignes de
@@ -831,6 +844,7 @@ async fn settle_client_inner(
             credit: fees,
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     // Client : moins reçu (`r`, `e` < 0) au débit, trop-perçu au crédit.
@@ -1237,6 +1251,7 @@ fn push_difference_lines(
             // (`DifferenceAccountInForeignCurrency`) ; l'arrondi est un compte
             // désigné, que l'Epic 37 interdit en devise.
             foreign: None,
+            vat: None,
         });
     };
     if let Some(id) = accounts.rounding_account_id {
@@ -1295,6 +1310,19 @@ async fn create_group_entry(
         }) => Ok(Err(GroupRefusal::LaterFiscalYearClosed {
             fiscal_year_id,
             fiscal_year_name,
+        })),
+        Err(DbError::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
+        }) => Ok(Err(GroupRefusal::AccountFrozen {
+            account_id,
+            account_number,
+            level,
+            frozen_through,
+            attempted,
         })),
         Err(DbError::FiscalYearClosed | DbError::DateOutsideFiscalYear) => {
             Ok(Err(GroupRefusal::FiscalYearInvalid { value_date }))
@@ -2646,6 +2674,7 @@ async fn pay_supplier_inner(
         project_id: None,
         // Chemin automatique : CHF seulement (Epic 37, `supplier_invoices`).
         foreign: None,
+        vat: None,
     }];
     for m in &members {
         lines.push(NewJournalEntryLine {
@@ -2655,6 +2684,7 @@ async fn pay_supplier_inner(
             // Le projet de la facture, estampillé sans validation (C-43-20).
             project_id: m.invoice.project_id,
             foreign: None,
+            vat: None,
         });
     }
     // Fournisseur : la banque est au crédit ; `r > 0` et `e > 0` (plus payé

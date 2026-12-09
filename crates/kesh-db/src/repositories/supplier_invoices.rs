@@ -170,6 +170,7 @@ fn generate_purchase_journal_lines(
             project_id: None,
             // Story 37-3a (AC-5) : les chemins automatiques n'écrivent qu'en CHF.
             foreign: None,
+            vat: None,
         });
     }
 
@@ -185,6 +186,7 @@ fn generate_purchase_journal_lines(
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
 
@@ -195,6 +197,7 @@ fn generate_purchase_journal_lines(
         credit: total_ttc,
         project_id: None,
         foreign: None,
+        vat: None,
     });
 
     Ok((
@@ -2702,6 +2705,7 @@ pub async fn pay_in_tx_as(
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         },
         NewJournalEntryLine {
             account_id: counterparty_account_id,
@@ -2709,6 +2713,7 @@ pub async fn pay_in_tx_as(
             credit: ttc,
             project_id: None,
             foreign: None,
+            vat: None,
         },
     ];
     let je = journal_entries::create_in_tx(

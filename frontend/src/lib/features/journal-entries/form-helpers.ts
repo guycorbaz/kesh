@@ -8,8 +8,13 @@
  */
 
 import Big from 'big.js';
-import type { JournalEntryLineResponse, JournalEntryResponse } from './journal-entries.types';
+import type {
+	EditPermission,
+	JournalEntryLineResponse,
+	JournalEntryResponse
+} from './journal-entries.types';
 import { foreignFromResponse, type LineForeign } from './fx-lines';
+import type { LineVatDraft } from './vat-lines';
 
 export interface LineDraft {
 	accountId: number | null;
@@ -32,6 +37,18 @@ export interface LineDraft {
 	 * du montant. Comptée dans le seuil « arrondi » de la ligne d'écart.
 	 */
 	chfFromForeign?: { rate: string } | null;
+	/**
+	 * Story 81-5a (AC-7) — code TVA de la ligne et son état d'écran ; absent = ligne sans
+	 * code. Une ligne relue le porte (`source: 'read'`), si bien que le `PUT` le renvoie à
+	 * l'identique (C-4a-p3-2 : un `PUT` qui l'omettrait retirerait le code).
+	 */
+	vat?: LineVatDraft;
+	/**
+	 * Story 81-5a (AC-7, C-5-23) — identité de la ligne dans le formulaire, attribuée par lui
+	 * au premier geste qui en a besoin ; jamais envoyée. Les réponses tardives (propositions)
+	 * s'adressent par elle, jamais par le rang.
+	 */
+	uid?: number;
 }
 
 /**
@@ -63,7 +80,35 @@ export function lineResponseToDraft(line: JournalEntryLineResponse): LineDraft {
 	// (celle du compte), provenance relue gardée tant que rien n'est retouché.
 	const foreign = foreignFromResponse(line);
 	if (foreign) draft.foreign = foreign;
+	// Story 81-5a (AC-7) — le code relu : aucune proposition ne le remplace ni ne le retire.
+	if (line.vat) {
+		draft.vat = {
+			codeId: line.vat.codeId,
+			role: line.vat.role,
+			group: line.vat.group,
+			baseAmount: line.vat.baseAmount ?? '',
+			source: 'read',
+			provenance: null,
+			storedCodeId: line.vat.codeId,
+		};
+	}
 	return draft;
+}
+
+/**
+ * `true` si une ligne de brouillon n'est pas vierge (compte choisi OU montant
+ * saisi). Une `LineDraft` initiale `{ accountId: null, debit: '', credit: '' }`
+ * est vierge. Sert à décider la confirmation avant remplacement par l'Assistant TVA
+ * (AC6/DC-c9 de la 18-1c). Story 37-3b : le montant en devise compte aussi (il
+ * survit à un cours vide). Story 82-1b (AC-4) : déménagée de `vat-purchase.ts`.
+ */
+export function isDraftLineNonEmpty(line: LineDraft): boolean {
+	return (
+		line.accountId !== null ||
+		line.debit.trim() !== '' ||
+		line.credit.trim() !== '' ||
+		(line.foreign !== undefined && line.foreign.amount.trim() !== '')
+	);
 }
 
 /**
@@ -150,6 +195,10 @@ export function editRefusalOutcome(code: string): 'stale' | 'stay' | 'other' {
 		case 'INACTIVE_OR_INVALID_ACCOUNTS':
 		case 'ACCOUNT_NOT_POSTABLE':
 		case 'VALIDATION_ERROR':
+		// Story 88-1b (AC-13) — un compte gelé : la saisie est en cause (date ou
+		// compte déplacé dans la période gelée) ; recharger perdrait la saisie. Le
+		// message du serveur nomme le compte et la borne.
+		case 'ACCOUNT_FROZEN':
 			return 'stay';
 		default:
 			// Story 37-3b (AC-2) — les refus propres aux devises : la saisie est en
@@ -166,6 +215,11 @@ export function editRefusalOutcome(code: string): 'stale' | 'stay' | 'other' {
  * lettrage, que la suppression contrôle encore : sans ces deux termes, le bouton
  * serait offert pour un refus certain. `booksLockedThrough` inconnu
  * (`undefined`, lecture échouée) : bouton absent pour une réévaluation.
+ *
+ * Story 88-2 (AC-8) — et seulement si `editPermission.amounts` est `allowed` :
+ * sous gel des montants, l'écriture reste modifiable (attributs) mais sa
+ * suppression est un refus certain (`409 ACCOUNT_FROZEN`). Un `editPermission`
+ * absent (bundle face à un serveur plus ancien) vaut « non offert ».
  */
 export function canDeleteEntry(
 	entry: {
@@ -173,9 +227,11 @@ export function canDeleteEntry(
 		modificationBlockedBy: string | null;
 		entryDate: string;
 		lines: { letteringKey: number | null }[];
+		editPermission: EditPermission;
 	},
 	booksLockedThrough: string | null | undefined
 ): boolean {
+	if (entry.editPermission?.amounts.verdict !== 'allowed') return false;
 	if (entry.modifiable) return true;
 	if (entry.modificationBlockedBy !== 'ENTRY_IS_FX_REVALUATION') return false;
 	if (booksLockedThrough === undefined) return false;

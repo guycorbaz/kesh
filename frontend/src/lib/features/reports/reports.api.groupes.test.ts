@@ -125,7 +125,7 @@ describe("URL d'export (AC-6, paramètres de la 46-3 et de la 46-6b)", () => {
 
 	it('les autres rapports ne reçoivent jamais de paramètre de groupement', () => {
 		// Story 46-6b : la balance a quitté cette liste (elle reçoit les paramètres).
-		for (const type of ['journals', 'vat'] as const) {
+		for (const type of ['journals'] as const) {
 			const p = params(getReportExportUrl(type, { fiscalYearId: 1 }, 'csv', g));
 			expect(p.has('detailLevel')).toBe(false);
 			// …pas même `flat` sans groupement.

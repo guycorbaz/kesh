@@ -552,6 +552,82 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `conforme` **158**, `ecartee` **21**, relevés par la garde (« expected 179 to be 178 »).
 // **186** (fusion de l'Epic 74, PR #1861, dans release/2026-12-05, 2026-12-04) : 185 (main v0.23.1 et Epic 67) + 1
 // (Epic 74 : 178 → 179) ; `conforme` **165** (164 + 1), `ecartee` **21**, confirmés par la garde (vitest ciblé, 2026-12-04).
+// **187** (story tva1-3, 2026-12-04) : 178 + 9 (`warningText`, `refusalText`, `methodLabel`,
+// `periodicityLabel`, `considerationLabel`, `natureLabel`, `coverageLabel`, `vatNumberDisplay` de
+// `vat-settings-labels.ts`, `statusText` de `VatSettingsScreen.svelte`, tous par `i18nMsg`) ;
+// `conforme` **166** (157 + 9), `ecartee` **21**, relevés par la garde (« expected 187 to be 178 »).
+// **195** (reprise de l'Epic 81 dans la branche de la 81-3, 2026-12-05) : 186 (epic) + 9 (81-3) ;
+// `conforme` **174** (165 + 9), `ecartee` **21**, relevés par la garde.
+// **178 → 186** (Story tva1-1b, #394, 2026-12-04) : l'écran *Codes TVA* (`kindLabel`, `methodLabel`,
+// `formBoxLabel`, `codeLabel`, `skipReasonLabel` de `vat-codes-labels.ts`, `optionText` du dialogue,
+// `rateText` de la page) et l'assistant partagé `vatCategoryLabel`, qui remplace `categoryLabel` de la
+// page des taux ; `conforme` **157 → 164**, `ecartee` **21 → 22**, relevés par la garde (« expected 186
+// to be 178 »).
+// **203** (reprise de l'Epic 81 dans la branche de la 81-1b, 2026-12-05) : 195 (epic) + 8 (81-1b) ;
+// `conforme` **181** (174 + 7), `ecartee` **22** (21 + 1), relevés par la garde.
+// **204** (Story tva1-2b, #395, 2026-12-05) : 203 + 1 (`keptRateLabel` de
+// `VatPurchaseAssistant.svelte`, par `libelleTauxHorsDate`, donc `i18nMsg`) ; `conforme` **182**,
+// `ecartee` **22**, relevés par la garde (« expected 204 to be 203 »).
+// **180** (Story 88-1a, gel de compte) : 178 + 2 (`freezeMarkLabel` de la page du plan comptable et `modeLabel`
+// du dialogue de levée, chacune par des appels `i18nMsg` littéraux) ; `conforme` **159** (157 + 2), `ecartee`
+// **21**, relevés par la garde (« expected 180 to be 178 »).
+// **188** (reprise de `main` par l'Epic 88, 2026-12-05) : 186 (main) + 2 (Epic 88 : 178 → 180) ; `conforme` **167**
+// (165 + 2), `ecartee` **21**, à confirmer par la garde.
+// **189** (Story 88-2) : 188 + 1 (`freezeCauseLabel` d'`edit-permission-messages.ts`, appels `i18nMsg`
+// littéraux et un `return ''` pour une cause inconnue) ; `conforme` **167**, `ecartee` **22** (167 + 22 = 189),
+// relevés par la garde (« expected 189 to be 188 »).
+// **207** (fusion de l'Epic 88 dans epic/82-saisie-recodage, 2026-12-05) : 204 (Epic 81) + 3 (Epic 88 :
+// 186 → 189) ; `conforme` **184** (182 + 2), `ecartee` **23** (22 + 1), à confirmer par la garde.
+// **205** (Story 81-1c, AC-13, 2026-12-05) : 204 + 1 (`formBoxDisplay` de `vat-codes-labels.ts`,
+// chiffre posé ou déduit du taux, par `i18nMsg`) ; `conforme` **183**, `ecartee` **22**, relevés
+// par la garde (« expected 205 to be 204 »).
+// **208** (fusion de la 81-1c dans epic/82-saisie-recodage, 2026-12-05) : 207 + 1 (81-1c : 204 → 205) ;
+// `conforme` **185** (184 + 1), `ecartee` **23**, à confirmer par la garde.
+// **204** (Story 81-1d, AC-4, 2026-12-05) : 205 − 1 (`optionText` du dialogue des codes, retiré : les
+// équivalences passent au sélecteur de code TVA, dont les fonctions de libellé — `libelleOption`,
+// `libelleMarque`, `texteDeValeur` — ne portent aucun des suffixes relevés et rendent par `i18nMsg`) ;
+// `conforme` **182**, `ecartee` **22**, relevés par la garde (« expected 204 to be 205 »).
+// **207** (fusion de la 81-1d dans epic/82-saisie-recodage, 2026-12-05) : 208 − 1 (81-1d : 205 → 204) ;
+// `conforme` **184** (185 − 1), `ecartee` **23**.
+// **210** (Story 82-3a, AC-7, 2026-12-05) : 207 + 3 (`reasonText`, `sourceText`, `refusalText` de
+// `routes/(app)/accounts/vat-defaults/messages.ts`, par `i18nMsg` ; `reasonText` rend `''` pour une
+// raison absente) ; `conforme` **186**, `ecartee` **24**, relevés par la garde (« expected 210 to be
+// 207 »). Périmètre : de la base de la branche (`eeb4bc518`, 207) au commit du code.
+// **203** (Story 81-6, AC-6, 2026-12-05) : 204 − 2 + 1 (les deux `methodLabel`, de
+// `vat-settings-labels.ts` et de `vat-codes-labels.ts`, retirés ; `vatMethodLabel` de l'assistant
+// partagé `lib/shared/utils/vat-method-label.ts`, par `i18nMsg`, ajouté) ; `conforme` **181**,
+// `ecartee` **22**, relevés par la garde (« expected 203 to be 204 »).
+// **205** (Story 81-5a, AC-11, 2026-12-05) : 203 + 2 (`vatWarningText` de `vat-entry-warnings.ts`,
+// texte d'un avertissement TVA après l'envoi, et `notSubjectText` de `JournalEntryForm.svelte`, avis
+// « non assujettie » selon le motif du statut — tous deux par `i18nMsg`) ; `conforme` **183**,
+// `ecartee` **22** ; 206 et 184 sur la branche avant la fusion de 81-6, relevés par la garde.
+// **209** (Story 83-2b, AC-12, 2026-12-07) : 205 + 4 (`vatFormBoxLabel`, `vatFormRateLineLabel`,
+// `vatFormUnavailableLabel`, `vatFormPeriodLabel` de `vat-form-labels.ts`, toutes par `i18nMsg`) ;
+// `conforme` **187**, `ecartee` **22**, relevés par la garde (« expected 209 to be 205 »).
+// **212** (Story 83-3b, AC-12, 2026-12-07) : 209 + 3 (`concordanceKindLabel`, `concordanceReasonLabel`,
+// `concordanceStatusLabel` de `vat-concordance-labels.ts`, toutes par `i18nMsg`, le code brut d'une
+// valeur inconnue n'étant pas un littéral) ; `conforme` **190**, `ecartee` **22**, relevés par la garde
+// (« expected 212 to be 209 »).
+// **211** (fusion de epic/tva-1-codes — 81-5a, 81-6 — dans epic/82-saisie-recodage, 2026-12-06) :
+// depuis la base commune (204, `conforme` 182, `ecartee` 22), +6 côté 82 (210 ; +4 conformes,
+// +2 écartées) et +1 côté TVA-1 (205 ; +1 conforme) : **211**, `conforme` **187**, `ecartee` **24**,
+// à confirmer par la garde.
+// **211** (Story 82-1b, AC-7, 2026-12-06, ligne écrite à la revue de code P1, L-9) : 211 − 2 + 2 —
+// `rateLabel` et `keptRateLabel` de `VatPurchaseAssistant.svelte` disparaissent avec le composant ;
+// `amountLabel` et `kindLabel` de `vat-assistant.ts` (libellé du montant selon la convention, nom
+// du genre Achat/Vente), tous deux par `i18nMsg`, apparaissent ; total et partition inchangés,
+// relevés par la garde.
+// **213** (Story 82-2b, AC-1, 2026-12-06) : 211 + 2 (`accountText` et `amountText` de
+// `LineAttributesDialog.svelte`, qui rendent une donnée — « numéro — nom » du compte ou `#id`, montant
+// au format suisse ou `''` —, sans texte à traduire) ; `conforme` **188**, `ecartee` **25**, relevés
+// par la garde (« expected 213 to be 211 »). Périmètre : de la base de la branche (`7ec063969`, 211)
+// au commit du code.
+// **217** (Story 82-5b, AC-5, 2026-12-06) : + 4 — `vatLineText`, `cardGroupNoteText` et
+// `vatSelectLabelText` de `provider/vat-proposal.ts` (la ligne du code TVA d'une proposition), et
+// `vatAccountLabel` de `failed-proposal-label.ts` (le refus d'un compte de TVA par côté et par
+// motif), tous par `i18nMsg` ; 215 (`conforme` 191, `ecartee` 24) sur sa branche avant la reprise de
+// l'epic, 213 + 4 = **217** après (`conforme` **192**, `ecartee` **25**), relevés par la garde.
+// Côté `main` (v0.25.0), de la base commune (186, `conforme` 165, `ecartee` 21) :
 // **189** (Story 89-1, #1873) : + 3 — `declarationLabel` (fiche d'un lot), `settlementCancelBaseText`
 // et `settlementCancelBatchWarning` (fiche d'une facture fournisseur), chacune un appel `i18nMsg`
 // littéral ; `conforme` **168**, `ecartee` **21**, relevés par la garde (« expected 189 to be 186 »,
@@ -559,7 +635,13 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **191** (Story 89-1, revue de code P2, MEDIUM-1) : + 2 — `releaseWarningText` et
 // `releaseAttestationLabel` (fiche d'un lot) ; `conforme` **169**, `ecartee` **22**, relevés par
 // la garde (« expected 191 to be 189 », vitest ciblé du 2026-12-05).
-const CANDIDATES_ATTENDUES = 191;
+// **222** (fusion de `main` — v0.25.0 — dans epic/82-saisie-recodage, 2026-12-07) : 217 + 5
+// (89-1 : 186 → 191, +4 conformes, +1 écartée) ; `conforme` **196**, `ecartee` **26**, relevés
+// par la garde.
+// **229** (fusion de epic/82-saisie-recodage dans epic/tva-3-xml, Epic 83, 2026-12-08) : les deux
+// côtés gardés — 222 de l'Epic 82 et +7 de l'Epic 83 (83-2b +4, 83-3b +3, toutes conformes) ;
+// `conforme` **203**, `ecartee` **26**, relevés par la garde après la fusion.
+const CANDIDATES_ATTENDUES = 229;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1076,7 +1158,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 22, conforme: 169 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 203 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
@@ -1338,7 +1420,27 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// `new SecretUnique`). Ses trois méthodes (`montrer`, `lire`, `oublier`) ne rendent aucun
 	// libellé — elles tiennent un nom et un secret reçus. Elle est donc admise, nommément ;
 	// toute autre classe fait toujours rougir ce test.
-	const CLASSES_ADMISES: readonly string[] = ['src/lib/features/mcp-server/secret-unique.svelte.ts'];
+	// Story tva1-2b (#395, AC-1, C-2-16) : `TauxALaDate`, le chargeur daté des taux (une
+	// instance par formulaire daté). Ses méthodes (`charger`, `chargerParDefaut`, `#lancer`) ne
+	// rendent aucun libellé ; le libellé d'option est la fonction libre `libelleTauxHorsDate`,
+	// hors de la classe, que la garde voit.
+	// Story 81-1d (#394, AC-2, C-1d-4) : `CodesALaDate`, le chargeur daté des codes TVA, au patron
+	// de `TauxALaDate`. Ses méthodes (`charger`, `chargerParDefaut`, `recharger`, `#lancer`) ne
+	// rendent aucun libellé ; les libellés sont les fonctions libres de `vat-code-select.ts`.
+	// Story 81-5a (T3) : `VatEntry`, l'orchestration TVA du formulaire d'écriture (une instance par
+	// formulaire, patron de `TauxALaDate`). Ses méthodes (`loadStatus`, `loadCodes`, `propose`,
+	// `cancel`, `reset`, l'accesseur `registration`) ne rendent aucun libellé — un état
+	// d'inscription, jamais un texte ; les avis sont écrits par le formulaire.
+	// Story 82-3c (AC-1 bis, C-82-3c-14) : `CodesParDate`, la table des chargeurs `CodesALaDate` par
+	// date d'écriture. Ses méthodes (`pour`, `reessayer`, l'accesseur `taille`) rendent un chargeur,
+	// rien ou un nombre — jamais un libellé.
+	const CLASSES_ADMISES: readonly string[] = [
+		'src/lib/features/journal-entries/vat-entry.svelte.ts',
+		'src/lib/features/mcp-server/secret-unique.svelte.ts',
+		'src/lib/features/vat-codes/vat-codes-at-date.svelte.ts',
+		'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts',
+		'src/lib/features/vat-recoding/vat-recoding-codes.svelte.ts',
+	];
 	it('la prémisse de la limite « méthodes de classe » tient encore — aucune classe dans src/, hors admises', () => {
 		const avecClasse = releverLesFichiers()
 			.filter(({ source }) => /(^|\n)\s*(export\s+)?(abstract\s+)?class\s+\w/.test(source))

@@ -86,6 +86,7 @@ async fn post(
                     credit: Decimal::ZERO,
                     project_id: Some(project),
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_acc,
@@ -93,6 +94,7 @@ async fn post(
                     credit: amount,
                     project_id: Some(project),
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

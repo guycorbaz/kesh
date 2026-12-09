@@ -10,21 +10,25 @@
 //! comptes, Story 15-7b1) ; l'onboarding de production, appelant de la variante
 //! `_in_tx`, écrit une entrée agrégée `account.chart_loaded` (Story 15-7a2).
 
+use chrono::NaiveDate;
 use sqlx::mysql::MySqlPool;
 
 use crate::entities::Company;
 use crate::entities::account::{
-    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, FxAccounts, FxAccountsOrigin,
-    GroupKind, GroupMember, GroupProposal, GroupsOutcome, MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS,
-    MirrorChange, MirrorLink, NewAccount, OwnFxAccounts, OwnFxAccountsChange, ParentChange,
+    Account, AccountRole, AccountType, AccountUpdate, CurrencyChange, DefaultVatCodeChange,
+    FreezeTarget, FxAccounts, FxAccountsOrigin, GroupKind, GroupMember, GroupProposal,
+    GroupsOutcome, MAX_GROUP_MEMBERS, MAX_GROUP_PROPOSALS, MirrorChange, MirrorLink, NewAccount,
+    OwnFxAccounts, OwnFxAccountsChange, ParentChange,
 };
-use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
 use crate::errors::{
     AccountGroupReason, AccountIsMirrorReason, CurrencyUseSite, DbError, FxAccountField,
     FxAccountReason, FxDesignation, GroupStepError, MirrorReason, MirrorSourceAccount,
-    ParentDesignation, map_db_error,
+    ParentDesignation, VatCodeReferenceReason, map_db_error,
 };
+use crate::repositories::journal_entries::Lecture;
 use crate::repositories::{audit_log, company_invoice_settings};
+use kesh_core::accounting::freezes::{self, AccountFreeze, FrozenBy};
 
 /// Colonnes de `accounts` sélectionnées pour hydrater [`Account`], sous forme de
 /// littéral — un `macro_rules!` plutôt qu'un `const` pour rester utilisable dans
@@ -43,6 +47,7 @@ macro_rules! columns {
     () => {
         "id, company_id, number, name, account_type, parent_id, active, role, postable, \
          currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id, \
+         default_vat_code_id, frozen_full_through, frozen_amounts_through, \
          version, created_at, updated_at"
     };
 }
@@ -91,6 +96,9 @@ fn account_snapshot_json(account: &Account) -> serde_json::Value {
         "fxLossAccountId": account.fx_loss_account_id,
         // Story 47-1 : sans lui, le diff before/after d'une pose de miroir serait vide.
         "mirrorAccountId": account.mirror_account_id,
+        // Story tva1-4a (AC-4) : `null` compris, sans quoi le diff before/after
+        // d'un changement de défaut serait vide.
+        "defaultVatCodeId": account.default_vat_code_id,
         "version": account.version,
     })
 }
@@ -99,7 +107,7 @@ fn account_snapshot_json(account: &Account) -> serde_json::Value {
 ///
 /// La règle vit dans `kesh-core` — source unique partagée avec la validation des
 /// plans comptables JSON. On la joint par la représentation textuelle commune
-/// des deux enums jumeaux plutôt que par un `match` à 10 bras, qui deviendrait
+/// des deux enums jumeaux plutôt que par un `match` à 12 bras, qui deviendrait
 /// une quatrième source à synchroniser.
 fn check_role_account_type(
     role: Option<AccountRole>,
@@ -331,13 +339,27 @@ pub async fn create_in_tx(
         return Err(role_conflict(role, holder));
     }
 
+    // Story tva1-4a (AC-4) : le code TVA par défaut, jugé après les refus
+    // existants et avant l'`INSERT` (le compte n'a pas encore d'identifiant).
+    check_default_vat_code_in_tx(
+        tx,
+        new.company_id,
+        None,
+        new.role,
+        new.default_vat_code_id,
+        None,
+        new.default_vat_code_id,
+    )
+    .await?;
+
     // Story 37-1 : la devise et les comptes propres s'écrivent tels que reçus
     // (déjà normalisés par l'appelant) ; le schéma refuse une graphie hors
     // `[A-Z]{3}`, `CHF`, et des comptes propres dépareillés ou sur un compte CHF.
     let result = sqlx::query(
         "INSERT INTO accounts (company_id, number, name, account_type, parent_id, role, postable, \
-             currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             currency, fx_gain_account_id, fx_loss_account_id, mirror_account_id, \
+             default_vat_code_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(&new.number)
@@ -350,6 +372,7 @@ pub async fn create_in_tx(
     .bind(new.own_fx_accounts.map(|o| o.gain))
     .bind(new.own_fx_accounts.map(|o| o.loss))
     .bind(new.mirror_account_id)
+    .bind(new.default_vat_code_id)
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;
@@ -473,17 +496,24 @@ pub async fn find_by_id(pool: &MySqlPool, id: i64) -> Result<Option<Account>, Db
 
 /// Retourne un compte par ID si et seulement s'il appartient à la company spécifiée (ou None).
 /// Story 6.2: Multi-tenant scoping — utilisé pour les handlers PUT/DELETE qui doivent vérifier IDOR.
-pub async fn find_by_id_in_company(
-    pool: &MySqlPool,
+///
+/// **Générique sur l'exécuteur** (Story tva1-4b, AC-3, patron de
+/// [`count_by_company`]) : un pool, ou une transaction (`&mut **tx`) — la route
+/// de proposition d'un code TVA lit le compte dans sa transaction de lecture.
+pub async fn find_by_id_in_company<'e, E>(
+    executor: E,
     id: i64,
     company_id: i64,
-) -> Result<Option<Account>, DbError> {
+) -> Result<Option<Account>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, Account>(&format!(
         "SELECT {COLUMNS} FROM accounts WHERE id = ? AND company_id = ?"
     ))
     .bind(id)
     .bind(company_id)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
     .map_err(map_db_error)
 }
@@ -544,27 +574,70 @@ where
 /// syntaxe MariaDB qui remonterait en 500 (P3-ECH-LOW-1). Clause `IN`
 /// construite par placeholders bindés manuellement (pattern
 /// `reconciliation::find_contacts_by_ids`) — pas de N+1.
+///
+/// Story 82-2a (AC-6, C-82-2-28) — **mince appelant** de
+/// [`roles_types_by_ids`], la requête commune, toujours sous
+/// [`Lecture::Verrouillante`] : signature, retour et appelants inchangés. La
+/// garde `tests/opening_types_sous_verrou_lexical.rs` épingle la délégation sous
+/// verrou et le bras qui porte `LOCK IN SHARE MODE`.
 pub async fn lock_types_by_ids_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
     ids: &[i64],
 ) -> Result<Vec<(i64, String)>, DbError> {
+    let lus = roles_types_by_ids(tx, company_id, ids, Lecture::Verrouillante).await?;
+    Ok(lus
+        .into_iter()
+        .map(|(id, _, account_type)| (id, account_type))
+        .collect())
+}
+
+/// **La** requête des `(id, role, account_type)` des comptes demandés, portée
+/// par la société, **sans refus de validité** (archivé, non imputable, miroir :
+/// rendus comme les autres) — Story 82-2a (AC-6, C-82-2-28). Partagée par
+/// [`lock_types_by_ids_in_tx`] (ouverture, verrouillante) et par la lecture du
+/// rôle et du type des comptes du geste « attributs de ligne »
+/// (`line_attributes::lire_roles_types_in_tx`, verrouillante au geste, conseil à
+/// l'aperçu du recodage).
+///
+/// - `FORCE INDEX (PRIMARY)` et `ORDER BY id` : le verrou ne porte que sur les
+///   lignes visées, dans un ordre stable (doc de [`lock_types_by_ids_in_tx`]) ;
+/// - `lecture` : [`Lecture::Verrouillante`] → verrou partagé (⛔ jamais la
+///   forme `FOR SHARE`, refusée par MariaDB 10.11) ; [`Lecture::Conseil`] →
+///   lecture simple, qui ne tient pas les comptes en partagé (elle bloquerait la
+///   pose d'un gel de compte, qui les prend en exclusif).
+///
+/// Une **connexion** (une transaction s'y déréférence), comme
+/// [`freeze_bounds_in_tx`]. `ids` vide → `Ok(vec![])` sans requête (`IN ()`
+/// est une erreur de syntaxe). Un id absent (inconnu ou d'une autre société)
+/// n'est pas une erreur ici : l'appelant juge. Rôle et type en texte : l'analyse
+/// est à l'appelant.
+pub(crate) async fn roles_types_by_ids(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    ids: &[i64],
+    lecture: Lecture,
+) -> Result<Vec<(i64, Option<String>, String)>, DbError> {
     if ids.is_empty() {
         return Ok(vec![]);
     }
     let placeholders = std::iter::repeat_n("?", ids.len())
         .collect::<Vec<_>>()
         .join(", ");
+    let verrou = match lecture {
+        Lecture::Verrouillante => " LOCK IN SHARE MODE",
+        Lecture::Conseil => "",
+    };
     let sql = format!(
-        "SELECT id, account_type FROM accounts FORCE INDEX (PRIMARY) \
+        "SELECT id, role, account_type FROM accounts FORCE INDEX (PRIMARY) \
          WHERE company_id = ? AND id IN ({placeholders}) \
-         ORDER BY id LOCK IN SHARE MODE"
+         ORDER BY id{verrou}"
     );
-    let mut q = sqlx::query_as::<_, (i64, String)>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, (i64, Option<String>, String)>(&sql).bind(company_id);
     for id in ids {
         q = q.bind(id);
     }
-    q.fetch_all(&mut **tx).await.map_err(map_db_error)
+    q.fetch_all(&mut *conn).await.map_err(map_db_error)
 }
 
 /// Refuse un compte **actif et non imputable** de la société, désigné par le
@@ -786,23 +859,41 @@ pub async fn list_by_company(
     company_id: i64,
     include_archived: bool,
 ) -> Result<Vec<Account>, DbError> {
-    if include_archived {
-        sqlx::query_as::<_, Account>(&format!(
-            "SELECT {COLUMNS} FROM accounts WHERE company_id = ? ORDER BY number"
-        ))
-        .bind(company_id)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)
+    list_by_company_with(pool, company_id, include_archived).await
+}
+
+/// [`list_by_company`] dans la transaction de l'appelant (Story 82-3a, AC-3 :
+/// la route de proposition lit société, comptes et codes dans un seul
+/// instantané). Même corps, même ordre (`ORDER BY number`).
+pub async fn list_by_company_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    include_archived: bool,
+) -> Result<Vec<Account>, DbError> {
+    list_by_company_with(&mut **tx, company_id, include_archived).await
+}
+
+/// Le corps partagé de [`list_by_company`] et [`list_by_company_in_tx`].
+async fn list_by_company_with<'e, E>(
+    executor: E,
+    company_id: i64,
+    include_archived: bool,
+) -> Result<Vec<Account>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    let filtre = if include_archived {
+        ""
     } else {
-        sqlx::query_as::<_, Account>(&format!(
-            "SELECT {COLUMNS} FROM accounts WHERE company_id = ? AND active = TRUE ORDER BY number"
-        ))
-        .bind(company_id)
-        .fetch_all(pool)
-        .await
-        .map_err(map_db_error)
-    }
+        " AND active = TRUE"
+    };
+    sqlx::query_as::<_, Account>(&format!(
+        "SELECT {COLUMNS} FROM accounts WHERE company_id = ?{filtre} ORDER BY number"
+    ))
+    .bind(company_id)
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Compare l'état persisté au payload — `true` si aucun champ métier ne diffère
@@ -825,6 +916,58 @@ fn is_no_op_change(before: &Account, changes: &AccountUpdate) -> bool {
         // pas un changement ; sans cette comparaison, un `PUT` qui ne change que
         // le parent serait ignoré en silence.
         && changes.parent.resolve(before.parent_id) == before.parent_id
+        // Story tva1-4a (AC-4) : reposer le défaut en place n'est pas un changement.
+        && changes.default_vat_code.resolve(before.default_vat_code_id) == before.default_vat_code_id
+}
+
+/// Juge le code TVA par défaut d'un compte (Story tva1-4a, AC-4), **dans la
+/// transaction du dépôt**, après les refus existants de la création et de la
+/// modification et avant l'écriture. Trois refus, dans cet ordre :
+///
+/// 1. le code posé (`posed`, seulement quand le corps pose un code) est
+///    inconnu ou d'une autre société → [`DbError::VatCodeReferenceRefused`]
+///    raison `Unknown` ;
+/// 2. il est inactif, **sauf** s'il est déjà le défaut du compte (`current`) →
+///    même variante, raison `Inactive` ;
+/// 3. le compte, de rôle effectif `role`, est un compte de TVA et porte un
+///    défaut après le geste (`effective`) — y compris quand c'est le rôle qui
+///    change sur un compte qui porte déjà un défaut →
+///    [`DbError::VatDefaultOnVatAccount`] (`account_id` : `None` à la création).
+///
+/// Lecture du code **non verrouillante** (`vat_codes::find_by_id_for_company`,
+/// décision C-0-4) : la transaction d'un compte tient déjà `companies`, que le
+/// `PUT` et le `DELETE` d'un code prennent `FOR UPDATE` — les deux gestes
+/// s'excluent. La clé étrangère `fk_accounts_default_vat_code` reste le filet.
+async fn check_default_vat_code_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    account_id: Option<i64>,
+    role: Option<AccountRole>,
+    posed: Option<i64>,
+    current: Option<i64>,
+    effective: Option<i64>,
+) -> Result<(), DbError> {
+    if let Some(code_id) = posed {
+        match super::vat_codes::find_by_id_for_company(tx, company_id, code_id).await? {
+            None => {
+                return Err(DbError::VatCodeReferenceRefused {
+                    field: "defaultVatCodeId",
+                    reason: VatCodeReferenceReason::Unknown,
+                });
+            }
+            Some(code) if !code.active && current != Some(code_id) => {
+                return Err(DbError::VatCodeReferenceRefused {
+                    field: "defaultVatCodeId",
+                    reason: VatCodeReferenceReason::Inactive,
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    if effective.is_some() && role.is_some_and(|r| r.is_vat_account()) {
+        return Err(DbError::VatDefaultOnVatAccount { account_id });
+    }
+    Ok(())
 }
 
 /// La société d'un compte, lue **sur le pool, hors transaction** (Story 37-1,
@@ -1345,6 +1488,68 @@ pub async fn update_in_tx(
     } else {
         CompanyLock::ForUpdate
     };
+    update_in_tx_selon(
+        tx,
+        company_id,
+        id,
+        version,
+        user_id,
+        company_lock,
+        move |_| changes,
+        confirm_retype,
+    )
+    .await
+}
+
+/// Pose le code TVA par défaut `code_id` sur le compte `id`, et rien d'autre,
+/// dans la transaction de l'appelant — Story 82-3a, lot
+/// `POST /api/v1/accounts/vat-defaults` (revue de code P2, L-3).
+///
+/// Le changement ([`AccountUpdate::default_vat_code_only`]) se construit
+/// d'après le compte **relu sous `FOR UPDATE`** par `update_in_tx_selon`, non
+/// d'après une lecture sans verrou de l'appelant : `postable` n'est pas
+/// versionnée quand un sous-compte est créé (le parent passe non imputable
+/// sans changer de version), si bien qu'une lecture antérieure au verrou
+/// pouvait reporter une imputabilité périmée — un sous-compte créé puis
+/// archivé entre les deux rendait le parent imputable en silence. Les champs
+/// versionnés (nom, type, rôle) sont repris de la même ligne. Mêmes verrous,
+/// gardes, refus et audit qu'[`update_in_tx`] (verrou partagé de la société :
+/// les comptes de différence propres sont inchangés).
+pub async fn set_default_vat_code_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    user_id: i64,
+    code_id: i64,
+) -> Result<Account, DbError> {
+    update_in_tx_selon(
+        tx,
+        company_id,
+        id,
+        version,
+        user_id,
+        CompanyLock::Share,
+        |before| AccountUpdate::default_vat_code_only(before, code_id),
+        false,
+    )
+    .await
+}
+
+/// Le corps d'[`update_in_tx`] : le changement se construit par `construire`
+/// d'après le compte relu sous `FOR UPDATE` (`before`), après les verrous de la
+/// société (`company_lock`) et des réglages.
+#[allow(clippy::too_many_arguments)]
+async fn update_in_tx_selon(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    user_id: i64,
+    company_lock: CompanyLock,
+    construire: impl FnOnce(&Account) -> AccountUpdate,
+    confirm_retype: bool,
+) -> Result<Account, DbError> {
     let state = lock_company_currency_in_tx(tx, company_id, company_lock).await?;
     lock_invoice_settings_share_in_tx(tx, company_id).await?;
 
@@ -1367,6 +1572,11 @@ pub async fn update_in_tx(
         Some(a) if a.version != version => return Err(DbError::OptimisticLockConflict),
         Some(a) => a,
     };
+
+    let changes = construire(&before);
+    // Contrôlé ici aussi : le changement construit d'après `before` n'est pas
+    // passé par le contrôle de tête d'`update_in_tx`.
+    check_role_account_type(changes.role, changes.account_type)?;
 
     // Code review 14-3a (D1/D2) : normaliser AVANT le court-circuit no-op, sinon
     // un payload demandant `postable: true` sur un compte de regroupement serait
@@ -1475,10 +1685,28 @@ pub async fn update_in_tx(
         }
     }
 
+    // Story tva1-4a (AC-4) : le code TVA par défaut, résolu ici, sous le
+    // `FOR UPDATE` du compte, jugé après les refus existants et avant l'écriture.
+    let default_vat_code_id = changes.default_vat_code.resolve(before.default_vat_code_id);
+    let posed = match changes.default_vat_code {
+        DefaultVatCodeChange::Set(code_id) => Some(code_id),
+        DefaultVatCodeChange::Unchanged | DefaultVatCodeChange::Clear => None,
+    };
+    check_default_vat_code_in_tx(
+        tx,
+        company_id,
+        Some(id),
+        changes.role,
+        posed,
+        before.default_vat_code_id,
+        default_vat_code_id,
+    )
+    .await?;
+
     let rows = sqlx::query(
         "UPDATE accounts SET name = ?, account_type = ?, role = ?, postable = ?, \
          currency = ?, fx_gain_account_id = ?, fx_loss_account_id = ?, mirror_account_id = ?, \
-         parent_id = ?, \
+         parent_id = ?, default_vat_code_id = ?, \
          version = version + 1 WHERE id = ? AND version = ? AND active = TRUE",
     )
     .bind(&changes.name)
@@ -1490,6 +1718,7 @@ pub async fn update_in_tx(
     .bind(own_fx.map(|o| o.loss))
     .bind(mirror)
     .bind(parent_id)
+    .bind(default_vat_code_id)
     .bind(id)
     .bind(version)
     .execute(&mut **tx)
@@ -1916,6 +2145,7 @@ pub async fn apply_groups(
                         currency: None,
                         own_fx_accounts: None,
                         mirror_account_id: None,
+                        default_vat_code_id: None,
                     },
                 )
                 .await
@@ -1944,6 +2174,7 @@ pub async fn apply_groups(
                 own_fx_accounts: OwnFxAccountsChange::Unchanged,
                 parent: ParentChange::Under(group_id),
                 mirror: MirrorChange::Unchanged,
+                default_vat_code: DefaultVatCodeChange::Unchanged,
             };
             let after = update_in_tx(
                 &mut tx, company_id, m.id, m.version, user_id, changes, false,
@@ -2428,6 +2659,11 @@ pub async fn reactivate(
 /// utiliser `bulk_create_from_chart` qui gère le tri topologique et la résolution.
 ///
 /// Soit tous les comptes sont créés, soit aucun (rollback complet).
+///
+/// Story tva1-4a (AC-4) : `default_vat_code_id` est **lié** comme la devise,
+/// mais **non jugé** — ni la société du code, ni son état, ni le rôle du
+/// compte : cette fonction n'a pas d'appelant de production, et tout appelant
+/// futur juge ces refus avant elle (la clé étrangère reste le filet).
 pub async fn bulk_create(
     pool: &MySqlPool,
     accounts: Vec<NewAccount>,
@@ -2445,8 +2681,8 @@ pub async fn bulk_create(
         // passent `None` : comptes neufs en CHF).
         let result = sqlx::query(
             "INSERT INTO accounts (company_id, number, name, account_type, parent_id, role, postable, \
-                 currency, fx_gain_account_id, fx_loss_account_id) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 currency, fx_gain_account_id, fx_loss_account_id, default_vat_code_id) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(new.company_id)
         .bind(&new.number)
@@ -2458,6 +2694,7 @@ pub async fn bulk_create(
         .bind(&new.currency)
         .bind(new.own_fx_accounts.map(|o| o.gain))
         .bind(new.own_fx_accounts.map(|o| o.loss))
+        .bind(new.default_vat_code_id)
         .execute(&mut *tx)
         .await
         .map_err(map_db_error)?;
@@ -4137,6 +4374,388 @@ where
     Ok(retain_valid_links(rows))
 }
 
+// ---------------------------------------------------------------------------
+// Story 88-1a — le gel de compte : deux bornes, leur pose et leur levée
+// ---------------------------------------------------------------------------
+
+/// Code de refus — ni la pose ni la levée ne visent aucune borne.
+///
+/// ⛔ **Un CODE, pas un message** (comme `companies::BOOKS_LOCK_BOUND_NOT_PAST`) :
+/// `AppError` le confronte à une liste blanche et le traduit ; un code inconnu
+/// y retomberait sur « Entrée invalide ».
+pub const ACCOUNT_FREEZE_NOTHING_TO_DO: &str = "accountFreezeNothingToDo";
+
+/// Code de refus — une borne posée ou reculée n'est pas strictement passée.
+/// Même motif que le verrou de période : une borne au jour même refuserait la
+/// contre-passation du jour, datée du jour.
+pub const ACCOUNT_FREEZE_BOUND_NOT_PAST: &str = "accountFreezeBoundNotPast";
+
+/// Code de refus — la levée d'un gel exige un motif non blanc.
+pub const ACCOUNT_UNFREEZE_MOTIF_REQUIRED: &str = "accountUnfreezeMotifRequired";
+
+/// Les deux bornes, sous la forme des `details` d'audit (`AAAA-MM-JJ` ou `null`) ;
+/// partagée par la pose et la levée d'un gel et par la restauration d'une sauvegarde
+/// (`account.freeze_restored`), pour que la forme s'écrive une seule fois.
+pub fn freeze_bounds_json(
+    full: Option<NaiveDate>,
+    amounts: Option<NaiveDate>,
+) -> serde_json::Value {
+    serde_json::json!({ "fullThrough": full, "amountsThrough": amounts })
+}
+
+/// Le compte `account_id` de la société, lu sous verrou **exclusif**
+/// (`FIND_BY_ID_FOR_UPDATE_SQL`, par identifiant seul) ; `None` s'il est absent
+/// ou appartient à une autre société — même réponse dans les deux cas, pour ne
+/// pas révéler l'existence d'un compte d'une autre société (C-1a-10).
+async fn lock_account_of_company_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    account_id: i64,
+) -> Result<Option<Account>, DbError> {
+    let account = sqlx::query_as::<_, Account>(FIND_BY_ID_FOR_UPDATE_SQL)
+        .bind(account_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    Ok(account.filter(|a| a.company_id == company_id))
+}
+
+/// Écrit les bornes résolues, fait avancer `version`, trace l'audit construit
+/// par `entree` depuis les `details` (`before`, `after` et, pour la levée,
+/// `motif`), valide la transaction et rend le compte relu. Partagé par
+/// [`freeze`] et [`unfreeze`] ; chacun écrit son action **en toutes lettres**
+/// dans `entree` (la garde `audit_label_registry.rs` lit les littéraux).
+async fn write_freeze_bounds(
+    mut tx: sqlx::Transaction<'_, sqlx::MySql>,
+    before: &Account,
+    full: Option<NaiveDate>,
+    amounts: Option<NaiveDate>,
+    motif: Option<&str>,
+    entree: impl FnOnce(serde_json::Value) -> NewAuditLogEntry,
+) -> Result<Account, DbError> {
+    sqlx::query(
+        "UPDATE accounts SET frozen_full_through = ?, frozen_amounts_through = ?, \
+         version = version + 1 WHERE id = ?",
+    )
+    .bind(full)
+    .bind(amounts)
+    .bind(before.id)
+    .execute(&mut *tx)
+    .await
+    .map_err(map_db_error)?;
+
+    let mut details = serde_json::json!({
+        "before": freeze_bounds_json(before.frozen_full_through, before.frozen_amounts_through),
+        "after": freeze_bounds_json(full, amounts),
+    });
+    if let Some(motif) = motif {
+        details["motif"] = serde_json::json!(motif);
+    }
+    audit_log::insert_in_tx(&mut tx, entree(details)).await?;
+
+    let account = sqlx::query_as::<_, Account>(FIND_BY_ID_SQL)
+        .bind(before.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(account)
+}
+
+/// Pose ou **avance** l'une des deux bornes de gel d'un compte, ou les deux
+/// (Story 88-1a, AC-4). Une borne `None` en entrée n'est pas touchée.
+///
+/// Autorisé aux rôles Administrateur et Comptable, et aux clés `read-write` :
+/// l'audit `account.frozen` est écrit au nom de l'`acteur` (#431). Le gel se
+/// pose sur un compte archivé comme sur un actif (C-1a-1).
+///
+/// # Gardes, dans cet ordre
+///
+/// 1. aucune borne fournie → `InvalidInput(ACCOUNT_FREEZE_NOTHING_TO_DO)` ;
+/// 2. une borne fournie ≥ `aujourd_hui` → `InvalidInput(ACCOUNT_FREEZE_BOUND_NOT_PAST)`
+///    (la contre-passation du jour doit rester possible) ;
+/// 3. compte absent ou d'une autre société → `NotFound` ;
+/// 4. une borne fournie ≤ la borne courante non nulle → `IllegalStateTransition` :
+///    avancer veut dire avancer, reculer relève de la levée ([`unfreeze`]).
+///
+/// **Verrou** : la seule ligne du compte, en exclusif ; la route est rejouée
+/// sur interblocage (C-1a-8). `version` avance d'une unité.
+pub async fn freeze(
+    pool: &MySqlPool,
+    acteur: Acteur,
+    company_id: i64,
+    account_id: i64,
+    full_through: Option<NaiveDate>,
+    amounts_through: Option<NaiveDate>,
+    aujourd_hui: NaiveDate,
+) -> Result<Account, DbError> {
+    if full_through.is_none() && amounts_through.is_none() {
+        return Err(DbError::InvalidInput(ACCOUNT_FREEZE_NOTHING_TO_DO.into()));
+    }
+    if [full_through, amounts_through]
+        .into_iter()
+        .flatten()
+        .any(|d| d >= aujourd_hui)
+    {
+        return Err(DbError::InvalidInput(ACCOUNT_FREEZE_BOUND_NOT_PAST.into()));
+    }
+
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let Some(before) = lock_account_of_company_in_tx(&mut tx, company_id, account_id).await? else {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::NotFound);
+    };
+
+    for (vise, courant, nom) in [
+        (full_through, before.frozen_full_through, "le gel complet"),
+        (
+            amounts_through,
+            before.frozen_amounts_through,
+            "le gel des montants",
+        ),
+    ] {
+        if let (Some(vise), Some(courant)) = (vise, courant)
+            && vise <= courant
+        {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::IllegalStateTransition(format!(
+                "{nom} du compte {} court déjà jusqu'au {courant} — avancer la borne exige \
+                 une date postérieure ; la reculer relève de la levée (Admin, motif obligatoire)",
+                before.number
+            )));
+        }
+    }
+
+    let full = full_through.or(before.frozen_full_through);
+    let amounts = amounts_through.or(before.frozen_amounts_through);
+    write_freeze_bounds(tx, &before, full, amounts, None, |details| {
+        NewAuditLogEntry::par(
+            acteur,
+            "account.frozen",
+            "account",
+            account_id,
+            Some(details),
+        )
+    })
+    .await
+}
+
+/// **Recule ou retire** l'une des deux bornes de gel d'un compte, ou les deux
+/// (Story 88-1a, AC-5).
+///
+/// ⛔ Réservé à l'Administrateur (route d'administration, fermée aux clés), et
+/// le **motif est obligatoire** : lever un gel défait une garantie, comme le
+/// déverrouillage des livres (`companies::unlock_books`). L'action
+/// `account.unfrozen` a **un seul producteur**, cette fonction ; la restauration
+/// d'une sauvegarde qui lève un gel écrit `account.freeze_restored`.
+///
+/// # Gardes, dans cet ordre
+///
+/// 1. motif blanc → `InvalidInput(ACCOUNT_UNFREEZE_MOTIF_REQUIRED)` ;
+/// 2. les deux cibles [`FreezeTarget::Keep`] → `InvalidInput(ACCOUNT_FREEZE_NOTHING_TO_DO)` ;
+/// 3. une cible `MoveBack(d)` avec `d ≥ aujourd_hui` → `InvalidInput(ACCOUNT_FREEZE_BOUND_NOT_PAST)` ;
+/// 4. compte absent ou d'une autre société → `NotFound` ;
+/// 5. pour chaque cible non `Keep` : borne courante nulle (rien à lever), ou
+///    `MoveBack(d)` avec `d ≥` borne courante (lever n'avance ni ne laisse égal)
+///    → `IllegalStateTransition`.
+#[allow(clippy::too_many_arguments)]
+pub async fn unfreeze(
+    pool: &MySqlPool,
+    acteur: Acteur,
+    company_id: i64,
+    account_id: i64,
+    full_through: FreezeTarget,
+    amounts_through: FreezeTarget,
+    motif: String,
+    aujourd_hui: NaiveDate,
+) -> Result<Account, DbError> {
+    let motif = motif.trim();
+    if motif.is_empty() {
+        return Err(DbError::InvalidInput(
+            ACCOUNT_UNFREEZE_MOTIF_REQUIRED.into(),
+        ));
+    }
+    if full_through.is_keep() && amounts_through.is_keep() {
+        return Err(DbError::InvalidInput(ACCOUNT_FREEZE_NOTHING_TO_DO.into()));
+    }
+    if [full_through, amounts_through]
+        .iter()
+        .any(|t| matches!(t, FreezeTarget::MoveBack(d) if *d >= aujourd_hui))
+    {
+        return Err(DbError::InvalidInput(ACCOUNT_FREEZE_BOUND_NOT_PAST.into()));
+    }
+
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let Some(before) = lock_account_of_company_in_tx(&mut tx, company_id, account_id).await? else {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::NotFound);
+    };
+
+    for (cible, courant, nom) in [
+        (full_through, before.frozen_full_through, "gel complet"),
+        (
+            amounts_through,
+            before.frozen_amounts_through,
+            "gel des montants",
+        ),
+    ] {
+        let refus = match (cible, courant) {
+            (FreezeTarget::Keep, _) => None,
+            (_, None) => Some(format!(
+                "le compte {} ne porte aucun {nom} : rien à lever",
+                before.number
+            )),
+            (FreezeTarget::MoveBack(d), Some(c)) if d >= c => Some(format!(
+                "le {nom} du compte {} court jusqu'au {c} — lever recule la borne, \
+                 avancer relève de la pose",
+                before.number
+            )),
+            _ => None,
+        };
+        if let Some(refus) = refus {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::IllegalStateTransition(refus));
+        }
+    }
+
+    let full = full_through.resolve(before.frozen_full_through);
+    let amounts = amounts_through.resolve(before.frozen_amounts_through);
+    write_freeze_bounds(tx, &before, full, amounts, Some(motif), |details| {
+        NewAuditLogEntry::par(
+            acteur,
+            "account.unfrozen",
+            "account",
+            account_id,
+            Some(details),
+        )
+    })
+    .await
+}
+
+// ---------------------------------------------------------------------------
+// Story 88-1b — lire les bornes de gel, construire le refus
+// ---------------------------------------------------------------------------
+
+/// Les bornes de gel de comptes : `(identifiant, numéro, bornes)`, par `id`.
+pub(crate) type FreezeBounds = Vec<(i64, String, AccountFreeze)>;
+
+/// **La** lecture des bornes de gel des comptes `account_ids` de la société
+/// (Story 88-1b, AC-3) — une seule fonction pour tous les écrivains du
+/// journal et pour la prédiction de la lecture détaillée d'un lettrage.
+///
+/// - **Scopée par société** (`WHERE company_id = ? AND id IN (…)`) : un compte
+///   d'une autre société n'y a pas de borne et ne livre jamais son numéro
+///   (KF-002) ; son refus reste celui du contrôle d'appartenance.
+/// - `lecture` : [`Lecture::Verrouillante`] → `LOCK IN SHARE MODE` (⛔ pas `FOR
+///   SHARE`, refusé par MariaDB 10.11), dans la transaction du geste — la pose
+///   et la levée d'un gel prennent le compte `FOR UPDATE`, si bien qu'un gel et
+///   un geste sur le même compte se **sérialisent** ; [`Lecture::Conseil`] →
+///   sans verrou, pour une lecture qui n'ouvre aucune transaction d'écriture.
+/// - **Dans l'ordre des `id`** (`ORDER BY id`, comme `check_fx_accounts_in_tx`),
+///   pour réduire les cycles avec le verrou exclusif d'une pose concurrente.
+/// - **Liste vide** : un résultat vide **sans requête** (`IN ()` est une erreur
+///   de syntaxe ; la création lit les bornes avant de refuser une écriture sans
+///   ligne, qui garde son rang).
+///
+/// Doublons admis en entrée. Rollback-agnostique.
+pub(crate) async fn freeze_bounds_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    account_ids: &[i64],
+    lecture: Lecture,
+) -> Result<FreezeBounds, DbError> {
+    let mut ids = account_ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let verrou = match lecture {
+        Lecture::Verrouillante => " LOCK IN SHARE MODE",
+        Lecture::Conseil => "",
+    };
+    let sql = format!(
+        "SELECT id, number, frozen_full_through, frozen_amounts_through FROM accounts \
+         WHERE company_id = ? AND id IN ({}) ORDER BY id{verrou}",
+        vec!["?"; ids.len()].join(",")
+    );
+    type Row = (i64, String, Option<NaiveDate>, Option<NaiveDate>);
+    let mut q = sqlx::query_as::<_, Row>(&sql).bind(company_id);
+    for id in &ids {
+        q = q.bind(id);
+    }
+    Ok(q.fetch_all(&mut *conn)
+        .await
+        .map_err(map_db_error)?
+        .into_iter()
+        .map(|(id, number, full_through, amounts_through)| {
+            (
+                id,
+                number,
+                AccountFreeze {
+                    full_through,
+                    amounts_through,
+                },
+            )
+        })
+        .collect())
+}
+
+/// ⛔ **Le seul constructeur** de [`DbError::AccountFrozen`] (Story 88-1b,
+/// AC-2) : les cinq écrivains gardés l'appellent, aucun ne l'écrit à la main.
+/// `attempted` est la date de l'état gelé.
+pub(crate) fn freeze_refusal(by: FrozenBy, attempted: NaiveDate) -> DbError {
+    DbError::AccountFrozen {
+        account_id: by.account_id,
+        account_number: by.account_number,
+        level: by.level,
+        frozen_through: by.through,
+        attempted,
+    }
+}
+
+/// La première écriture **gelée complètement** d'un ensemble (Story 88-1b,
+/// AC-7, AC-8) : `entries` = `(écriture, date, comptes de toutes ses lignes)`,
+/// dans l'ordre où l'appelant veut le refus. Lit les bornes de l'union des
+/// comptes en **un** appel à [`freeze_bounds_in_tx`] ; rend le gel et la date
+/// de l'écriture gelée.
+///
+/// Story 88-2 (AC-4) — la décision est celle d'`edit_permission`, sur le geste
+/// `OtherAttributes` (la réaffectation analytique et le lettrage sont des
+/// attributs, conception § 7.1), avec les **seuls gels de compte**
+/// (`GelFacts` sans exercice, sans borne de période, sans décompte : ces
+/// gestes ont leur propre régime d'accusé ou leur règle de période) ; seul un
+/// verdict `Refused` refuse — c'est-à-dire le gel complet. Le gel des montants
+/// (`Allowed`) n'empêche ni le lettrage manuel ni la réaffectation.
+pub(crate) async fn first_full_freeze_in_tx(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entries: &[(i64, NaiveDate, Vec<i64>)],
+    lecture: Lecture,
+) -> Result<Option<(FrozenBy, NaiveDate)>, DbError> {
+    let union: Vec<i64> = entries
+        .iter()
+        .flat_map(|(_, _, comptes)| comptes.iter().copied())
+        .collect();
+    let faits = freezes::GelFacts {
+        accounts: freeze_bounds_in_tx(conn, company_id, &union, lecture).await?,
+        ..freezes::GelFacts::default()
+    };
+    Ok(entries.iter().find_map(|(_, date, comptes)| {
+        let gels = freezes::gels_from_facts(
+            &faits,
+            freezes::EtatEcriture {
+                date: *date,
+                account_ids: comptes,
+            },
+        );
+        match freezes::edit_permission(&gels).other_attributes {
+            freezes::Verdict::Refused(gel) => gel.frozen_by().map(|by| (by, *date)),
+            _ => None,
+        }
+    }))
+}
+
 /// Story 47-1 — les fonctions pures du compte miroir, sans base.
 #[cfg(test)]
 mod mirror_tests {
@@ -4583,6 +5202,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -4621,6 +5241,7 @@ mod tests {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: debit_account,
@@ -4628,6 +5249,7 @@ mod tests {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: credit_account,
@@ -4635,6 +5257,7 @@ mod tests {
                         credit: Decimal::from(150),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -4673,6 +5296,7 @@ mod tests {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: credit_account,
@@ -4680,6 +5304,7 @@ mod tests {
                         credit: Decimal::from(100),
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -4834,6 +5459,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -4896,6 +5522,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -4941,6 +5568,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,
@@ -4976,6 +5604,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5015,6 +5644,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5057,6 +5687,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5107,6 +5738,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,
@@ -5179,6 +5811,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5221,6 +5854,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5258,6 +5892,7 @@ mod tests {
             currency: Default::default(),
             own_fx_accounts: Default::default(),
             mirror_account_id: None,
+            default_vat_code_id: None,
         };
         let account = create(&pool, admin_user_id, new).await.unwrap();
         assert_eq!(account.number, "T100");
@@ -5295,6 +5930,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5314,6 +5950,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5356,6 +5993,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5375,6 +6013,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5399,6 +6038,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5431,6 +6071,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5467,6 +6108,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5487,6 +6129,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5519,6 +6162,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5575,6 +6219,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5593,6 +6238,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5664,6 +6310,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5717,6 +6364,7 @@ mod tests {
                 postable: None,
                 rounding_difference: false,
                 write_off_nature: None,
+                vat_default: None,
             },
             kesh_core::chart_of_accounts::ChartEntry {
                 number: "T10".into(),
@@ -5732,6 +6380,7 @@ mod tests {
                 postable: None,
                 rounding_difference: false,
                 write_off_nature: None,
+                vat_default: None,
             },
         ];
 
@@ -5773,6 +6422,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5793,6 +6443,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5837,6 +6488,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror_account_id: None,
+                default_vat_code_id: None,
             },
         )
         .await
@@ -5856,6 +6508,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -5960,6 +6613,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6018,6 +6672,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6040,6 +6695,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6082,6 +6738,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6213,6 +6870,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6418,6 +7076,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6503,6 +7162,7 @@ mod tests {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: crate::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             false,
@@ -6698,7 +7358,9 @@ mod tests {
             );
         }
 
-        // Et la liste FERMÉE des 10 rôles du CHECK doit couvrir l'enum : un 11ᵉ
+        // Et la liste FERMÉE des 14 rôles du CHECK (dix d'origine, plus les deux
+        // rôles différés de la Story tva1-4a et les deux rôles de TVA étrangère
+        // de la Story 81-1c) doit couvrir l'enum : un 15ᵉ
         // rôle ajouté côté Rust sans migration passerait la comparaison
         // ci-dessus (elle ne porte que sur les 8 singletons) puis échouerait au
         // premier POST en 4025 « CONSTRAINT chk_accounts_role failed ».

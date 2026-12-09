@@ -565,12 +565,13 @@ pub async fn previous_revaluations(
         "SELECT jel.account_id, je.id, jel.debit, jel.credit \
          FROM journal_entry_lines jel \
          INNER JOIN journal_entries je ON je.id = jel.entry_id \
-         WHERE je.company_id = ? AND jel.rate_source = 'revaluation' \
+         WHERE je.company_id = ? AND jel.rate_source = ? \
            AND je.entry_date BETWEEN ? AND ? AND jel.account_id IN ({placeholders}) \
          ORDER BY je.entry_date ASC, je.id ASC"
     );
     let mut q = sqlx::query_as::<_, (i64, i64, Decimal, Decimal)>(&sql)
         .bind(company_id)
+        .bind(RateProvenance::Revaluation.as_str())
         .bind(fy.start_date)
         .bind(fy.end_date);
     for id in account_ids {
@@ -927,6 +928,7 @@ async fn post_in_tx(
                         source: Some(RateProvenance::Revaluation),
                         rate_derived: false,
                     }),
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: counterpart,
@@ -934,6 +936,7 @@ async fn post_in_tx(
                     credit: revalued_debit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         };

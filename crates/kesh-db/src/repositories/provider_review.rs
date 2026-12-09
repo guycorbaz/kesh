@@ -470,11 +470,15 @@ pub struct CounterpartyAccount {
     pub account_type: String,
     /// Devise (`None` : CHF).
     pub currency: Option<String>,
+    /// Le code TVA par défaut du compte (Story tva1-4a), que l'acceptation
+    /// d'une proposition propose pour la ligne de contrepartie (Story 82-5a,
+    /// AC-2 : lu avec la contrepartie, sans seconde lecture du compte).
+    pub default_vat_code_id: Option<i64>,
 }
 
 /// Le compte du plan `account_id` de la société, pour le contrôle d'une
 /// contrepartie, ou `None`. Lecture ordinaire, dans la transaction de
-/// l'acceptation.
+/// l'acceptation (ou de la revue).
 pub async fn counterparty_account<'e, E>(
     executor: E,
     company_id: i64,
@@ -484,7 +488,7 @@ where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     sqlx::query_as::<_, CounterpartyAccount>(
-        "SELECT id, number, active, postable, account_type, currency \
+        "SELECT id, number, active, postable, account_type, currency, default_vat_code_id \
          FROM accounts WHERE id = ? AND company_id = ?",
     )
     .bind(account_id)

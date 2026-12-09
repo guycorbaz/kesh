@@ -47,6 +47,7 @@ Swiss accounting for self-employed people, small businesses and associations. Fr
 Swiss QR bill & SIX specification 2.2. Kesh generates the invoice as a PDF with receipt and payment part, and reads the QR code of supplier invoices. \\
 Bank statements & ISO 20022 camt.053, versions 001.04 and 001.08. CSV files in UTF-8 (with or without BOM) or ISO-8859-1/Windows-1252, detected automatically. Dedicated readers for Wise, PayPal and Stripe CSV files. \\
 Supplier payments & ISO 20022 pain.001.001.09 file, Swiss Payment Standards variant. \\
+VAT return & Federal Tax Administration form, effective method, drawn from the general ledger; eCH-0217 2.0.0 XML file to import into its portal. \\
 Exports & Export of all data as a ZIP archive of CSV files, with SHA-256 fingerprints. Reports as PDF. \\
 \end{tabular}
 
@@ -87,7 +88,7 @@ Licence & EUPL 1.2 (European Union Public Licence): free use, modification and r
 
 \fsection{Known limits}
 \begin{itemize}
-    \item Swiss VAT is not complete: a VAT-registered business cannot yet keep its books in Kesh.
+    \item Swiss VAT is not complete: only the return under the effective method (agreed consideration) is supported. Still to come: invoices coded as they are entered, filing a return as a frozen record and the annual reconciliation return, the net tax rate and flat tax rate methods, and consideration received.
     \item Payroll is not handled in Kesh.
     \item The legal presentation of annual accounts is to be produced with your accountant.
     \item No fiscal year has been closed in Kesh yet.

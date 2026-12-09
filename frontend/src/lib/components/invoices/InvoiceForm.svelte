@@ -48,8 +48,10 @@
 	import SupplierInvoiceNotice from '$lib/features/supplier-invoices/SupplierInvoiceNotice.svelte';
 	import ContactPicker from './ContactPicker.svelte';
 	import ProductPicker from './ProductPicker.svelte';
-	import { getVatRates } from '$lib/features/vat-rates';
-	import { distinctVatRates } from '$lib/features/vat-rates/vat-rates.distinct';
+	// Story tva1-2b (#395, AC-1) : le chargeur daté et le libellé d'option, par leur fichier
+	// (non par l'index, que les tests moquent sans ces exports).
+	import { TauxALaDate, libelleTauxHorsDate } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import AccountInfo from '$lib/features/reports/AccountInfo.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
@@ -73,34 +75,18 @@
 	let { invoice = null }: Props = $props();
 
 	// Story 7.2 (KF-003) : taux TVA chargés dynamiquement depuis le backend.
-	// Cache de session via le store `vat-rates`. Pendant le chargement initial,
-	// `vatOptions` est vide et le `<select>` est `disabled` pour empêcher
-	// toute soumission prématurée.
-	let vatOptions = $state<string[]>([]);
+	// Story tva1-2b (#395, AC-2) : la liste est celle de la DATE de la facture, tenue par le
+	// chargeur daté (AC-1, C-2-16) — chargée à la date, rechargée quand la date change et
+	// devient valide (jamais pendant la frappe), réponses périmées ignorées, un rechargement
+	// qui échoue garde la liste affichée. Trois états : chargement, échec (aucune liste
+	// reçue : `<select>` désactivé) et liste reçue, ÉVENTUELLEMENT VIDE (une date sans aucun
+	// taux valide). Revue 64-1 (R1-1) : une valeur n'est proposée qu'une fois
+	// (`taux.valeurs`, `distinctVatRates`).
+	const taux = new TauxALaDate();
+	const vatOptions = $derived(taux.valeurs);
+	/** Une liste a été reçue (éventuellement vide). */
+	const listeChargee = $derived(taux.etat === 'loaded');
 	const DEFAULT_VAT = $derived(vatOptions[0] ?? '8.10');
-
-	$effect(() => {
-		// Pass 1 remediation #10 : flag `cancelled` pour éviter d'écrire dans
-		// `vatOptions` si le composant se démonte pendant le fetch.
-		let cancelled = false;
-		(async () => {
-			try {
-				const rates = await getVatRates();
-				if (!cancelled) {
-					// Revue 64-1 (R1-1) : une valeur n'est proposée qu'une fois — deux taux actifs de même
-					// valeur (autre date de début, autre catégorie) feraient lever `each_key_duplicate`
-					// et vider la liste. La valeur seule est ce que porte `line.vatRate`.
-					vatOptions = distinctVatRates(rates).map((r) => r.rate);
-				}
-			} catch {
-				// Échec réseau : on garde la liste vide → `<select>` disabled,
-				// l'utilisateur voit l'erreur globale au moment du submit (validate).
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	});
 
 	// Pass 1 remediation #8 : si une ligne NEUVE a été initialisée avec le fallback
 	// hardcodé `'8.10'` (avant resolve du store) et que `'8.10'` n'est pas dans
@@ -108,18 +94,22 @@
 	// vatOption résolu.
 	//
 	// v0172-correctifs (#882, C-v0172b-27) — le repli ne touche plus que les lignes
-	// marquées `_vatPlaceholder` (créées avant la résolution des taux). Une ligne
+	// marquées `_vatPlaceholder` (créées avant la PREMIÈRE liste reçue). Une ligne
 	// relue d'un brouillon, d'un rechargement ou d'un article garde son taux : s'il
-	// est désactivé, le `<select>` le propose « (désactivé) » et `validateClient` le
-	// refuse en le disant. Avant la 0.17.2, un brouillon au taux de 8,1 % désactivé
-	// changeait de TVA en silence.
+	// n'est pas dans la liste de la date, le `<select>` le propose « (non valide au …) » et
+	// `validateClient` le refuse en le disant. Avant la 0.17.2, un brouillon au taux de
+	// 8,1 % désactivé changeait de TVA en silence. tva1-2b : une liste reçue vide ne
+	// repointe rien (aucun taux à proposer) ; la marque provisoire tombe, la ligne garde
+	// sa valeur, marquée — sans quoi elle serait repointée en silence au changement de date
+	// suivant (validation P4, L-3).
 	$effect(() => {
-		if (vatOptions.length === 0) return;
-		const fallback = vatOptions.includes('8.10') ? '8.10' : vatOptions[0];
+		if (!listeChargee) return;
+		const fallback =
+			vatOptions.length === 0 ? null : vatOptions.includes('8.10') ? '8.10' : vatOptions[0];
 		for (const l of lines) {
 			// Story 49-1c : jamais de taux sur une ligne de texte (elle n'en envoie aucun).
 			if (estChiffree(l) && l._vatPlaceholder) {
-				l.vatRate = fallback;
+				if (fallback !== null) l.vatRate = fallback;
 				l._vatPlaceholder = false;
 			}
 		}
@@ -152,7 +142,7 @@
 				unitPrice: '0.00',
 				vatRate: DEFAULT_VAT,
 				// v0172 (#882) : valeur provisoire si les taux ne sont pas encore connus.
-				_vatPlaceholder: vatOptions.length === 0,
+				_vatPlaceholder: !listeChargee,
 				// AC9-bis — site 5/5, celui de la facture NEUVE (aucune ligne
 				// serveur). Il manquait au décompte « 4 sites » de la passe
 				// d'implémentation : `undefined` se comporte comme `null` partout où
@@ -196,6 +186,19 @@
 	}
 	// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
 	let date = $state<string>(initialInvoice?.date ?? todayLocal());
+	// Story tva1-2b (#395, AC-2) : la liste des taux suit la date de la facture. L'effet ne lit
+	// que `date` ; le chargeur ignore une date incomplète (frappe) et lit son état sous
+	// `untrack`.
+	$effect(() => {
+		taux.charger(date);
+	});
+	/**
+	 * La liste affichée est celle de la date du champ : seule condition du refus client d'un
+	 * taux (validation P8, L-2). Pendant un rechargement, après un rechargement en échec ou
+	 * pour un champ à date non valide, la liste affichée reste marquée à sa propre date mais
+	 * ne refuse rien : le serveur tranche (validation P7, L-6).
+	 */
+	const listeAJour = $derived(listeChargee && taux.date === date);
 	let dueDate = $state<string>(initialInvoice?.dueDate ?? '');
 	let paymentTerms = $state<string>(initialInvoice?.paymentTerms ?? '');
 	// Projet analytique document-level (Epic 19, Story 19-4).
@@ -271,13 +274,15 @@
 
 	/**
 	 * v0172-correctifs (#882, C-v0172b-9) — les taux portés par les lignes qui ne sont
-	 * pas actifs (désactivés depuis) : **dérivés des lignes**, pour couvrir le
+	 * pas dans la liste affichée : **dérivés des lignes**, pour couvrir le
 	 * brouillon, le rechargement après conflit et l'ajout depuis un article. Vide tant
-	 * que les taux actifs ne sont pas connus.
+	 * qu'aucune liste n'a été reçue. Story tva1-2b (#395, AC-2, AC-5) : la règle est celle de
+	 * la date (un taux désactivé n'est valide à aucune date) ; une liste reçue VIDE marque le
+	 * taux de chaque ligne chiffrée.
 	 */
-	const inactiveRates = $derived(
+	const horsDateRates = $derived(
 		new Set(
-			vatOptions.length === 0
+			!listeChargee
 				? []
 				: lines
 						.filter(estChiffree)
@@ -535,7 +540,7 @@
 			unitPrice: '0.00',
 			vatRate: DEFAULT_VAT,
 			// v0172 (#882) : valeur provisoire si les taux ne sont pas encore connus.
-			_vatPlaceholder: vatOptions.length === 0,
+			_vatPlaceholder: !listeChargee,
 			// AC9-bis — site 2/5. `null` = suivre le compte de produit par défaut
 			// de la société. Une ligne libre ne vient d'AUCUN article : elle reste
 			// à `null` par construction (décision D-B3 de la Story 16-2b).
@@ -747,15 +752,16 @@
 			} catch {
 				return `Ligne ${i + 1} : valeurs numériques invalides`;
 			}
-			if (vatOptions.length > 0 && !vatOptions.includes(l.vatRate)) {
-				// v0172 (#882) : un taux porté par la ligne mais désactivé depuis — le
-				// refus dit quoi faire (aucune réactivation n'est offerte à l'écran,
-				// C-v0172b-29). « invalide » ne reste que pour une valeur vide.
-				if (inactiveRates.has(l.vatRate)) {
+			// Story tva1-2b (#395, AC-2) : le taux se juge à la date de la facture, sur la liste
+			// de CETTE date seulement (`listeAJour`, validation P8, L-2) — liste éventuellement
+			// vide. v0172 (#882) : le refus dit quoi faire ; « invalide » ne reste que pour une
+			// valeur vide.
+			if (listeAJour && !vatOptions.includes(l.vatRate)) {
+				if (horsDateRates.has(l.vatRate) && taux.date !== null) {
 					return i18nMsg(
-						'invoice-line-vat-rate-disabled-error',
-						'Ligne { $line } : le taux de TVA { $rate }% a été désactivé. Choisissez un taux actif.',
-						{ line: i + 1, rate: l.vatRate },
+						'invoice-line-vat-rate-not-valid-at-date-error',
+						'Ligne { $line } : le taux de TVA { $rate }% n’est pas en vigueur au { $date }. Choisissez un taux valide à cette date.',
+						{ line: i + 1, rate: l.vatRate, date: formatSwissDate(taux.date) },
 					);
 				}
 				return `Ligne ${i + 1} : taux TVA invalide`;
@@ -1252,24 +1258,36 @@
 						<td class="py-2 pr-2">
 							<select
 								bind:value={line.vatRate}
-								disabled={vatOptions.length === 0}
+								disabled={!listeChargee}
 								aria-label="Taux TVA"
+								aria-describedby={horsDateRates.has(line.vatRate) && taux.date !== null
+									? `invoice-line-${i}-vat-hint`
+									: undefined}
 								data-testid="invoice-line-vat-rate"
 								class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
 							>
 								{#each vatOptions as v (v)}
 									<option value={v}>{v}%</option>
 								{/each}
-								<!-- v0172 (#882) : le taux de la ligne, désactivé depuis, reste
-								     affiché au lieu d'un champ vide. -->
-								{#if inactiveRates.has(line.vatRate)}
+								<!-- v0172 (#882), tva1-2b (#395, AC-2) : le taux de la ligne, hors de la
+								     liste de la date, reste affiché, marqué à la date de la liste. -->
+								{#if horsDateRates.has(line.vatRate)}
 									<option value={line.vatRate}>
-										{i18nMsg('invoice-line-vat-rate-disabled-option', '{ $rate }% (désactivé)', {
-											rate: line.vatRate,
-										})}
+										{libelleTauxHorsDate(line.vatRate, taux.date)}
 									</option>
 								{/if}
 							</select>
+							<!-- Revue P1 (M-1) : la marque du `<select>` fermé est tronquée par la
+							     largeur de la colonne ; la même phrase, lisible en entier, sous le champ. -->
+							{#if horsDateRates.has(line.vatRate) && taux.date !== null}
+								<p
+									id="invoice-line-{i}-vat-hint"
+									class="mt-1 text-xs text-destructive"
+									data-testid="invoice-line-vat-hint"
+								>
+									{libelleTauxHorsDate(line.vatRate, taux.date)}
+								</p>
+							{/if}
 						</td>
 						<td class="py-2 pr-2">
 							<!--

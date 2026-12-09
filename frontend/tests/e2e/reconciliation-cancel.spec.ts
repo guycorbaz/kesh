@@ -200,7 +200,7 @@ test('53-6a — même exercice : le dialogue dit la date de l’écriture et son
 	await expect(texte).toContainText("dans l'exercice « Exercice CI 2020-2030 »");
 	await expect(texte).not.toContainText("aujourd'hui");
 	await expect(dialog.getByTestId('reconciliation-cancel-vat')).toContainText(
-		"Si cette écriture porte le compte d'impôt préalable",
+		'Si cette écriture porte des lignes codées de TVA',
 	);
 	await expect(dialog.getByTestId('reconciliation-cancel-vat')).toContainText(
 		"l'annulation sera alors refusée, ce qui protège la déclaration",

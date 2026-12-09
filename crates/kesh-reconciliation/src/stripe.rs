@@ -569,6 +569,7 @@ fn decide_payout(
                     transaction: TransactionSummary::of(t),
                     other_transaction: None,
                     entry: None,
+                    vat: None,
                 });
             }
         }

@@ -114,6 +114,7 @@ async fn ecriture(
                     credit: *credit,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 })
                 .collect(),
         },
@@ -317,6 +318,18 @@ async fn rattrapage(pool: &MySqlPool, verrou: bool) -> Rattrapage {
     let base = seed_lettering_documents(pool).await;
     let seeded = base.seeded;
     let societe_id = seeded.company_id;
+    // Story tva1-2a (#395) : les factures de 2019 et 2022 de ce montage, à 0 %,
+    // se valident à un taux en vigueur à leur date — le `exempt` 0.00 de
+    // 2018-2023 que pose le jeu suisse (tva1-1a), écrit ici en SQL : le schéma
+    // de ce montage s'arrête avant les migrations des codes TVA.
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'exempt', 'product-vat-exempt', 0.00, '2018-01-01', '2024-01-01')",
+    )
+    .bind(societe_id)
+    .execute(pool)
+    .await
+    .expect("taux 0 % de 2018-2023");
     // `(libellé, figée par la borne seule ?, lignes)`.
     let mut figees: Vec<(&'static str, bool, Vec<i64>)> = Vec::new();
     let mut pieces: Vec<(String, Piece)> = base

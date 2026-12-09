@@ -1468,15 +1468,17 @@ async fn path_b_finalize_seeds_vat_rates(pool: MySqlPool) {
         .unwrap();
     assert_eq!(resp.status(), 200);
 
-    // 4 vat_rates en DB (DB-side check).
+    // 8 vat_rates en DB (DB-side check) : les 4 de 2024 et, depuis la Story
+    // tva1-1a (AC-9), les 4 de 2018-2023 posés par l'installation du jeu suisse.
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_rates WHERE company_id = ?")
         .bind(company_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(count, 4, "Path B finalize should seed 4 vat_rates");
+    assert_eq!(count, 8, "Path B finalize should seed 8 vat_rates");
 
-    // Et l'endpoint REST renvoie la même liste.
+    // L'endpoint REST, sans paramètre, ne rend que les 4 taux en vigueur : ceux de
+    // 2018-2023 sont échus (Story tva1-1a, AC-12).
     let resp = app
         .client
         .get(app.url("/api/v1/vat-rates"))

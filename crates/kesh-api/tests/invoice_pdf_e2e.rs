@@ -186,7 +186,9 @@ async fn seed_validated_invoice(
             description: format!("Ligne {}", i + 1),
             quantity: dec!(1),
             unit_price: dec!(100.00),
-            vat_rate: dec!(7.70),
+            // Story tva1-2a (#395) : 8,10, en vigueur à la date du jour ; le
+            // 7,70 d'avant 2024 serait refusé à la validation.
+            vat_rate: dec!(8.10),
         })
         .collect();
     seed_validated_invoice_with(pool, company_id, contact_id, user_id, lines).await
@@ -282,7 +284,8 @@ async fn pdf_draft_invoice_returns_400_not_validated(pool: MySqlPool) {
                 description: "Item".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.0),
-                vat_rate: dec!(7.70),
+                // Story tva1-2a (#395) : un taux en vigueur à la date du jour.
+                vat_rate: dec!(8.10),
             }],
             project_id: None,
         },

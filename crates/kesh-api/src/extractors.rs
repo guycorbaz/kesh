@@ -61,3 +61,21 @@ macro_rules! impl_validation_extractor {
 }
 
 pub(crate) use impl_validation_extractor;
+
+/// Désérialise un champ en distinguant **absent** de **`null`**.
+///
+/// `Option<Option<T>>` seul ne suffit pas : serde mappe `null` sur le `None`
+/// **externe**, rendant les deux cas indiscernables. En déléguant à
+/// `Option<T>` puis en enveloppant systématiquement dans `Some`, on obtient
+/// `None` uniquement quand serde n'appelle pas ce désérialiseur — c'est-à-dire
+/// quand la clé est absente (grâce à `#[serde(default)]`).
+///
+/// Déplacé de `routes/accounts.rs` par la Story 82-2a (DRY) : le geste
+/// « attributs de ligne » l'emploie aussi (`description`, `vat`, `projectId`).
+pub(crate) fn present_or_null<'de, T, D>(de: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: serde::Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    <Option<T> as serde::Deserialize>::deserialize(de).map(Some)
+}

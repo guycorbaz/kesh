@@ -1208,11 +1208,39 @@ async fn finalize_inner(
             }
         };
 
+    // Story tva1-1a (AC-9, #394) — le jeu suisse de codes TVA et les taux
+    // 2018-2023, dans la même transaction (verrous `vat_codes → vat_rates`,
+    // après les quatre taux de 2024, avant `audit_log`). Son entrée d'audit suit
+    // celles de `audit_finalize_seed`, et ne s'écrit que si quelque chose est
+    // installé (un second `finalize` n'écrit rien).
+    let swiss_set = match kesh_db::repositories::vat_codes::install_swiss_set_in_tx(
+        &mut tx, company.id,
+    )
+    .await
+    {
+        Ok(report) => report,
+        Err(e) => {
+            best_effort_rollback(tx).await;
+            return Err(AppError::Database(e));
+        }
+    };
+
     let seeded =
         audit_finalize_seed(&mut tx, current_user, &settings_outcome, &inserted_rates).await;
     if let Err(e) = seeded {
         best_effort_rollback(tx).await;
         return Err(e);
+    }
+    if let Err(e) = kesh_db::repositories::vat_codes::trace_swiss_set_in_tx(
+        &mut tx,
+        current_user.user_id,
+        current_user.api_key_id,
+        &swiss_set,
+    )
+    .await
+    {
+        best_effort_rollback(tx).await;
+        return Err(AppError::Database(e));
     }
 
     // Story 3.7 AC #13 — auto-create the first fiscal_year if none exists

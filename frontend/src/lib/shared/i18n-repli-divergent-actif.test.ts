@@ -227,8 +227,6 @@ const REPLIS_A_SITE_UNIQUE: readonly string[] = [
 	'supplier-invoices-cancel-blocked-fiscal-year-closed',
 	'opening-balances-locked-first-year-closed',
 	'invoice-default-revenue-account-unusable',
-	// Revue de code P1, B-7 : le message renvoie à l'écran « Taux de TVA » (`vat-rates-title`).
-	'vat-purchase-no-rates',
 	// Revue de code P2, A-1/E2-2 : la réouverture prescrite est bornée aux exercices postérieurs.
 	'journal-entries-modify-blocked-later-fiscal-year-closed',
 	'fiscal-year-out-of-order-warning',

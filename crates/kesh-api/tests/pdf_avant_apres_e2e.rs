@@ -16,6 +16,12 @@
 //! leur ordre de création (identifiants, numéros, références QRR) et leurs dates ne
 //! changent pas après la capture.
 //!
+//! **Le taux de ses pièces** (Story tva1-2a, #395, choix C-2-15) : elles portent 7,70 %
+//! en 2026 ; depuis que la validation et l'avoir contrôlent les taux à la date, [`seed`]
+//! déclare ce taux (`custom`, dès 2018, sans fin). Les reprendre à 8,10 changerait les
+//! montants dessinés, donc les références, qui ne se recapturent pas sur le code courant.
+//! Ce test de rendu n'éprouve pas le taux.
+//!
 //! **Ancrage** (revue P1, L4) : « 0.19.0 » veut dire ici le code de `cbdd70026`, soit la
 //! 0.19.0 (`773df80da`) plus la 49-1a. Entre les deux, `kesh-qrbill` et le gel sont
 //! inchangés, mais les lectures des lignes de `kesh-db` (`repositories/invoices.rs`,
@@ -175,6 +181,19 @@ struct Seeded {
 /// adresse structurée dans la langue de l'installation.
 async fn seed(pool: &MySqlPool) -> Seeded {
     let seeded = seed_accounting_company(pool).await.expect("seed");
+    // Story tva1-2a (#395, choix C-2-15) : les pièces sont à 7,70 en 2026, et la
+    // validation et l'avoir contrôlent désormais les taux à la date. Le test
+    // déclare son taux (7,70 `custom` dès 2018, sans fin) au lieu de reprendre ses
+    // pièces à 8,10 : les références sont l'empreinte du texte dessiné par la
+    // 0.19.0, que rien ne peut recapturer. `vat_rates` a son propre compteur : les
+    // identifiants, numéros et références des pièces ne changent pas.
+    kesh_db::test_fixtures::declare_custom_vat_rate(
+        pool,
+        seeded.company_id,
+        rust_decimal_macros::dec!(7.70),
+    )
+    .await
+    .expect("taux 7,70 déclaré");
     designate_rounding_account(pool, seeded.company_id)
         .await
         .expect("compte d'arrondi");

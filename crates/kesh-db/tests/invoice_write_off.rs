@@ -116,6 +116,7 @@ async fn validated_invoice(
             credit: Decimal::ZERO,
             project_id: None,
             foreign: None,
+            vat: None,
         },
         NewJournalEntryLine {
             account_id: seeded.accounts["3000"],
@@ -123,6 +124,7 @@ async fn validated_invoice(
             credit: total_ht,
             project_id: None,
             foreign: None,
+            vat: None,
         },
     ];
     for rate in kesh_core::accounting::vat::vat_breakdown_by_rate(lines.iter().copied()) {
@@ -132,6 +134,7 @@ async fn validated_invoice(
             credit: rate.vat_amount,
             project_id: None,
             foreign: None,
+            vat: None,
         });
     }
     let je = kesh_db::repositories::journal_entries::create_with_policy(
@@ -391,6 +394,7 @@ async fn issue_490_a_sub_half_centime_remainder_is_written_off_as_rounding(pool:
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: seeded.accounts["1100"],
@@ -398,6 +402,7 @@ async fn issue_490_a_sub_half_centime_remainder_is_written_off_as_rounding(pool:
                     credit: dec!(9.9960),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1528,6 +1533,7 @@ mod tva_due_type {
                 currency: Default::default(),
                 own_fx_accounts: Default::default(),
                 mirror: kesh_db::entities::MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
                 parent: Default::default(),
             },
             true,

@@ -1,7 +1,7 @@
 // Story v0174-correctifs-3 (#889, AC-3.5) — la date du jour du poste, `AAAA-MM-JJ`.
 // Déplacé de `open-items.test.ts` avec `todayLocal` (C-v0174c-13).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dayBefore, todayInZurich, todayLocal } from '$lib/shared/utils/local-date';
+import { dayAfter, dayBefore, todayInZurich, todayLocal } from '$lib/shared/utils/local-date';
 import { pinTimeZone } from './pin-time-zone.test-helper';
 
 describe('todayLocal — la date LOCALE, jamais l’UTC', () => {
@@ -53,5 +53,21 @@ describe('dayBefore — la veille d’une date pure', () => {
 		['2026-10-26', '2026-10-25'],
 	])('%s → %s', (jour, veille) => {
 		expect(dayBefore(jour)).toBe(veille);
+	});
+});
+
+// Story 88-1a (AC-9) — `dayAfter` déplacé de la grille des cours, sur le même
+// décalage d'un jour que `dayBefore`.
+describe('dayAfter — le lendemain d’une date pure', () => {
+	it.each([
+		['2026-03-10', '2026-03-11'],
+		['2026-02-28', '2026-03-01'],
+		['2024-02-28', '2024-02-29'],
+		['2024-02-29', '2024-03-01'],
+		['2025-12-31', '2026-01-01'],
+		['2026-10-25', '2026-10-26'],
+	])('%s → %s', (jour, lendemain) => {
+		expect(dayAfter(jour)).toBe(lendemain);
+		expect(dayBefore(lendemain)).toBe(jour);
 	});
 });

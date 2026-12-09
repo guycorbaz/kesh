@@ -70,6 +70,14 @@ vi.mock('./GroupSettlementModal.svelte', async () => ({
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH',
+}));
+
+// Story 82-5b (AC-3) — la liste des codes TVA et les inscriptions, lues à chaque chargement des
+// propositions. Par défaut, aucune : l'écran d'une société sans code ne change pas.
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: vi.fn().mockResolvedValue([]) }));
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatSettings: vi.fn().mockResolvedValue({ registrations: [], years: [], rules: {} }),
 }));
 
 // Story 56-3 (AC-10, R1) — la période du lien de contrepartie, résolue par `AccountLink` (cache de la 56-1).
@@ -86,6 +94,16 @@ import { authState } from '$lib/app/stores/auth.svelte';
 import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 import { resetLinkPeriodCache } from '$lib/features/reports/link-period';
 import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
+import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
+import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
+import { jeuSuisse } from '$lib/features/vat-codes/jeu-suisse.test-helper';
+
+// Story 82-5b — les deux lectures de la TVA reposées avant chaque test : un `restoreAllMocks`
+// d'un bloc précédent efface l'implémentation des doublures (elles rendraient `undefined`).
+beforeEach(() => {
+	vi.mocked(listVatCodes).mockResolvedValue([]);
+	vi.mocked(getVatSettings).mockResolvedValue({ registrations: [], years: [], rules: {} } as never);
+});
 
 const mockApi = vi.mocked(api);
 
@@ -823,7 +841,7 @@ describe('ReconciliationProposals — la candidate affichée et acceptée est ca
 		const { badge, items } = await acceptTheOnlyRow([ruleCandidate(9, 3000), invoiceCandidate(101)]);
 		expect(badge).not.toBeNull();
 		expect(items).toEqual([
-			{ type: 'rule', bankTransactionId: 42, ruleId: 9, counterpartyAccountId: 3000 },
+			{ type: 'rule', bankTransactionId: 42, ruleId: 9, counterpartyAccountId: 3000, vatCodeId: null },
 		]);
 	});
 
@@ -1540,7 +1558,7 @@ describe('ReconciliationProposals — factures fournisseur (Story 30-1b)', () =>
 		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
 			{ type: 'supplier_invoice', bankTransactionId: 1, supplierInvoiceId: 55 },
 			{ type: 'invoice', bankTransactionId: 2, invoiceId: 101 },
-			{ type: 'rule', bankTransactionId: 3, ruleId: 9, counterpartyAccountId: 3000 },
+			{ type: 'rule', bankTransactionId: 3, ruleId: 9, counterpartyAccountId: 3000, vatCodeId: null },
 		]);
 	});
 
@@ -2679,5 +2697,110 @@ describe('ReconciliationProposals — montants à deux décimales (Story 71-2b, 
 		const { findByTestId } = await rendre([ligneMontant('600')]);
 		const top = await findByTestId('candidate-top-1');
 		expect(top.textContent).toContain('(600.00, reste dû sur 1’000.00)');
+	});
+});
+
+// Story 82-5b (AC-3, AC-4, AC-8) — le code TVA d'un candidat de règle : le composant partagé
+// sous le candidat de tête, un choix par transaction (clé absente = aucun choix), `vatCodeId`
+// dans le corps `rule`, la remise à zéro au rechargement, les avertissements du lot.
+// ⚠️ Aucun nom de code écrit en dur (81-1c) : codes retrouvés par genre, catégorie et chiffre.
+describe('ReconciliationProposals — le code TVA d’une règle (Story 82-5b)', () => {
+	const JEU = jeuSuisse();
+	const VENTE = JEU.find((c) => c.kind === 'sale' && c.rateCategory === 'normal' && c.formBox === null)!;
+	const HORS_CHAMP = JEU.find((c) => c.kind === 'outside')!;
+	const vat = {
+		status: 'coded' as const,
+		vatCodeId: VENTE.id,
+		code: VENTE.code,
+		label: VENTE.label,
+		source: 'account' as const,
+		method: 'effective' as const,
+		taxLine: { accountId: 2200, amount: '7.50', computed: true as const },
+		baseAmount: '92.50',
+		category: 'normal',
+		role: 'VatPayable',
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.mocked(listVatCodes).mockResolvedValue(JEU);
+		vi.mocked(getVatSettings).mockResolvedValue({
+			registrations: [{ id: 1, registeredFrom: '2020-01-01', registeredTo: null, vatNumber: 'CHE000000000' }],
+			years: [],
+			rules: {},
+		} as never);
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [
+				{
+					bankTransactionId: 1,
+					invoiceId: 0,
+					supplierInvoiceId: null,
+					journalEntryId: 501,
+					score: { total: 1, amountScore: 0, referenceScore: 0, contactScore: 0 },
+					warnings: [{ code: 'VAT_AMOUNT_DEVIATION', line: 2, group: 1, expected: '7.50', found: '7.55' }],
+				},
+			],
+			failed: [],
+		} satisfies AcceptResponse);
+	});
+
+	async function rendreDeuxRegles() {
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [
+				makeProposalWithCandidates(1, [{ ...ruleCandidate(9, 3000), vat }]),
+				makeProposalWithCandidates(2, [{ ...ruleCandidate(9, 3000), vat }]),
+			],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		return render(ReconciliationProposals, { bankAccountId: 17 });
+	}
+
+	it('la ligne sous le candidat de tête ; un choix par transaction ; vatCodeId dans chaque corps', async () => {
+		const view = await rendreDeuxRegles();
+		const lignes = await view.findAllByTestId('reconciliation-vat-1-line');
+		expect(lignes.map((l) => l.textContent).join(' ')).toContain('dont TVA 7.50 CHF');
+		// Transaction 2 : « Aucune » ; transaction 1 : aucun choix (le code proposé).
+		await fireEvent.click(view.getByTestId('reconciliation-vat-2-vat-code'));
+		await fireEvent.mouseDown(view.getByTestId('reconciliation-vat-2-vat-code-none'));
+		await waitFor(() =>
+			expect(view.getByTestId('reconciliation-vat-2-line').textContent).toContain('Aucun code TVA'),
+		);
+		for (const b of await view.findAllByTestId('tx-checkbox')) await fireEvent.click(b);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
+			{ type: 'rule', bankTransactionId: 1, ruleId: 9, counterpartyAccountId: 3000, vatCodeId: VENTE.id },
+			{ type: 'rule', bankTransactionId: 2, ruleId: 9, counterpartyAccountId: 3000, vatCodeId: null },
+		]);
+		// L'avertissement du lot : « Ligne 2 » (rang tel quel), lien vers l'écriture.
+		const avert = await view.findByTestId('reconciliation-accept-warning');
+		expect(avert.textContent).toContain('Ligne 2');
+		expect(avert.querySelector('a')?.getAttribute('href')).toBe('/journal-entries/501');
+	});
+
+	it('le rechargement remet les choix à zéro', async () => {
+		const view = await rendreDeuxRegles();
+		await fireEvent.click(await view.findByTestId('reconciliation-vat-1-vat-code'));
+		await fireEvent.mouseDown(view.getByTestId(`reconciliation-vat-1-vat-code-option-${HORS_CHAMP.code}`));
+		await waitFor(() =>
+			expect(view.getByTestId('reconciliation-vat-1-line').textContent).toContain('TVA calculée à l’acceptation'),
+		);
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		// La relecture qui suit le lot : le choix est oublié, le code proposé revient.
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() =>
+			expect(view.getAllByTestId('reconciliation-vat-1-line').map((l) => l.textContent).join(' ')).toContain('dont TVA'),
+		);
+	});
+
+	it('une société sans code (liste vide) : aucun contrôle neuf sous la règle', async () => {
+		vi.mocked(listVatCodes).mockResolvedValue([]);
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [makeProposalWithCandidates(1, [ruleCandidate(9, 3000)])],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		expect(await view.findByTestId('candidate-top-1')).toBeTruthy();
+		expect(view.queryByTestId('reconciliation-vat-1-vat')).toBeNull();
 	});
 });

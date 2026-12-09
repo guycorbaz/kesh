@@ -223,6 +223,7 @@ async fn ranger(
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent: ParentChange::Under(parent),
             mirror: MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
         },
         false,
     )
@@ -343,6 +344,7 @@ async fn membre_retype_depuis_l_apercu_rend_409_et_non_mixed_types(pool: MySqlPo
             own_fx_accounts: OwnFxAccountsChange::Unchanged,
             parent: ParentChange::Unchanged,
             mirror: MirrorChange::Unchanged,
+            default_vat_code: Default::default(),
         },
         false,
     )
@@ -1117,6 +1119,7 @@ async fn reactivation_sous_un_compte_lie_refusee(pool: MySqlPool) {
                 own_fx_accounts: OwnFxAccountsChange::Unchanged,
                 parent: ParentChange::Unchanged,
                 mirror: MirrorChange::Unchanged,
+                default_vat_code: Default::default(),
             },
             false,
         )

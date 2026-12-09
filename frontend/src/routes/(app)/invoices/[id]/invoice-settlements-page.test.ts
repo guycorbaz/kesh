@@ -248,6 +248,26 @@ describe("fiche facture — créer un avoir sur une facture réglée (Story 25-4
     expect(erreur.textContent).toContain("annulez-le d'abord");
   });
 
+  // Story tva1-2b (#395, AC-4, AC-7) — l'avoir recopie les taux de la facture ; le serveur
+  // les juge à la date de la FACTURE et refuse en `VAT_RATE_NOT_VALID_AT_DATE`. L'écran
+  // affiche son `message` tel quel (qu'il nomme la date de la facture est éprouvé côté
+  // serveur, tva1-2a).
+  it("création d'avoir refusée pour un taux hors date : le message du serveur, tel quel", async () => {
+    const msg =
+      "L’avoir reprend les taux de la facture du 15.06.2023. Taux refusés : 7.70 % (non en vigueur à cette date, ou désactivés depuis).";
+    createCreditNoteMock.mockRejectedValue({
+      code: "VAT_RATE_NOT_VALID_AT_DATE",
+      message: msg,
+      status: 400,
+    });
+    const { findByTestId, getByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("invoice-credit-note-button"));
+    await fireEvent.click(getByTestId("invoice-credit-note-confirm"));
+    await waitFor(() => expect(createCreditNoteMock).toHaveBeenCalledTimes(1));
+    const erreur = await findByTestId("invoice-credit-note-error");
+    expect(erreur.textContent?.trim()).toBe(msg);
+  });
+
   // Story 25-4-c4-b (#494) — la ligne « Arrondi » du récapitulatif.
   it("une facture émise arrondie montre la ligne « Arrondi », signée (mutation : ligne retirée)", async () => {
     getInvoiceMock.mockResolvedValue(

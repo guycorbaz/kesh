@@ -88,24 +88,32 @@ export function modificationBlockerLabel(
 		case 'FISCAL_YEAR_CLOSED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-fiscal-year-closed',
-				'L’exercice de cette écriture est clôturé : elle est figée. Corrigez-la par une contre-passation.'
+				'L’exercice de cette écriture est clôturé : ses montants restent figés. Corrigez-les par une contre-passation.'
 			);
 		case 'LATER_FISCAL_YEAR_CLOSED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-later-fiscal-year-closed',
-				'L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : elle reste figée tant qu’il l’est. Corrigez-la par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.',
+				'L’exercice postérieur { $name } est clôturé (le plus proche), et son bilan reprend cette écriture : ses montants restent figés tant qu’il l’est. Corrigez-les par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent.',
 				{ name: label ?? '' }
+			);
+		case 'ACCOUNT_FROZEN_FULL':
+			// Story 88-2 (AC-6, AC-7) — l'étiquette, le numéro du compte, est dans
+			// le message (`MODIFICATION_LABEL_IN_MESSAGE`).
+			return i18nMsg(
+				'journal-entries-modify-blocked-account-frozen-full',
+				'Le compte { $account } de cette écriture est gelé complètement : elle reste figée. Corrigez-la par une contre-passation, ou demandez à un administrateur de lever le gel.',
+				{ account: label ?? '' }
 			);
 		case 'PERIOD_LOCKED':
 			return i18nMsg(
 				'journal-entries-modify-blocked-period-locked',
-				'La période est verrouillée jusqu’au { $date } : cette écriture, datée dans la période, reste figée. Corrigez-la par une contre-passation.',
+				'La période est verrouillée jusqu’au { $date } : les montants de cette écriture, datée dans la période, restent figés. Corrigez-les par une contre-passation.',
 				{ date: formatSwissDate(label ?? '') }
 			);
 		case 'DETACHED_SUPPLIER_SETTLEMENT':
 			return i18nMsg(
 				'journal-entries-modify-blocked-detached-settlement',
-				'Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, il reste figé. Corrigez-le par une contre-passation.'
+				'Ce paiement appartient à une facture fournisseur annulée : l’argent est sorti, ses montants restent figés. Corrigez-les par une contre-passation.'
 			);
 		case 'ENTRY_IS_FX_REVALUATION':
 			// Story 37-3b (AC-3) — une écriture de réévaluation (37-5) ne se modifie
@@ -139,9 +147,11 @@ export function modificationBlockerLabel(
 
 /**
  * Codes de modification dont l'étiquette est déjà DANS le message (nom de
- * l'exercice, borne) — la fiche ne la suffixe pas une seconde fois.
+ * l'exercice, numéro du compte gelé, borne) — la fiche ne la suffixe pas une
+ * seconde fois.
  */
 export const MODIFICATION_LABEL_IN_MESSAGE: ReadonlySet<ModificationBlocker> = new Set([
+	'ACCOUNT_FROZEN_FULL',
 	'LATER_FISCAL_YEAR_CLOSED',
 	'PERIOD_LOCKED'
 ]);

@@ -6,6 +6,7 @@
  * principale) d'une proposition ou d'une ligne « à examiner ».
  */
 import { selectedInDateOrder } from '$lib/features/provider/provider-review';
+import { bodyVatCodeId } from '$lib/features/provider/vat-proposal';
 import type { ProviderFinding, ProviderReviewTransaction } from '$lib/features/provider/provider-review.types';
 import type { WiseAcceptProposal, WiseProposal } from './wise.types';
 
@@ -26,11 +27,24 @@ export function wiseProposalKey(p: WiseProposal): string {
 	return `${p.type}-${wiseProposalTransactionId(p)}`;
 }
 
-/** Le corps d'acceptation d'une proposition : ses seuls champs (un groupe sans `lines` ni `merchantAmount`). */
-export function wiseAcceptBody(p: WiseProposal): WiseAcceptProposal {
+/**
+ * Le corps d'acceptation d'une proposition : ses seuls champs (un groupe sans `lines` ni
+ * `merchantAmount`). Story 82-5b (AC-2) : `fee`, `rule` et `card_group` portent toujours
+ * `vatCodeId`, tiré de leur `vat` et du choix de `vatChoices` (clé absente = aucun choix) ; un
+ * groupe n'a qu'un choix, pour la charge.
+ */
+export function wiseAcceptBody(
+	p: WiseProposal,
+	vatChoices: ReadonlyMap<string, number | null> = new Map(),
+): WiseAcceptProposal {
 	switch (p.type) {
 		case 'fee':
-			return { type: 'fee', bankTransactionId: p.bankTransactionId, feeAccountId: p.feeAccountId };
+			return {
+				type: 'fee',
+				bankTransactionId: p.bankTransactionId,
+				feeAccountId: p.feeAccountId,
+				vatCodeId: bodyVatCodeId(p, wiseProposalKey(p), vatChoices),
+			};
 		case 'conversion':
 			return {
 				type: 'conversion',
@@ -45,6 +59,7 @@ export function wiseAcceptBody(p: WiseProposal): WiseAcceptProposal {
 				bankTransactionId: p.bankTransactionId,
 				ruleId: p.ruleId,
 				counterpartyAccountId: p.counterpartyAccountId,
+				vatCodeId: bodyVatCodeId(p, wiseProposalKey(p), vatChoices),
 			};
 		case 'card_group':
 			return {
@@ -52,6 +67,7 @@ export function wiseAcceptBody(p: WiseProposal): WiseAcceptProposal {
 				bankTransactionIds: [...p.bankTransactionIds],
 				ruleId: p.ruleId,
 				counterpartyAccountId: p.counterpartyAccountId,
+				vatCodeId: bodyVatCodeId(p, wiseProposalKey(p), vatChoices),
 			};
 	}
 }
@@ -60,8 +76,11 @@ export function wiseAcceptBody(p: WiseProposal): WiseAcceptProposal {
 export function wiseSelectedBodies(
 	proposals: readonly WiseProposal[],
 	selected: ReadonlySet<string>,
+	vatChoices: ReadonlyMap<string, number | null> = new Map(),
 ): WiseAcceptProposal[] {
-	return selectedInDateOrder(proposals, selected, wiseProposalKey, wiseProposalTransactionId).map(wiseAcceptBody);
+	return selectedInDateOrder(proposals, selected, wiseProposalKey, wiseProposalTransactionId).map((p) =>
+		wiseAcceptBody(p, vatChoices),
+	);
 }
 
 /** Les sous-lignes d'une proposition : les lignes d'un groupe après la principale (`lines[1..]`), aucune sinon. */

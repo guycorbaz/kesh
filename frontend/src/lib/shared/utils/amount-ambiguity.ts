@@ -7,7 +7,7 @@
  *   table de cas est `features/bank-accounts/opening-amount-cases.json`, relue par
  *   le test de parité Rust (`crates/kesh-api/src/routes/opening_balances.rs`) ;
  * - la lecture d'un montant du journal (`readJournalAmount`,
- *   `features/journal-entries/balance.ts`), écriture manuelle et assistant TVA achat.
+ *   `features/journal-entries/balance.ts`), écriture manuelle et Assistant TVA.
  *
  * Chaque grammaire découpe la saisie à sa façon ; le prédicat ne juge que les
  * parties déjà découpées.

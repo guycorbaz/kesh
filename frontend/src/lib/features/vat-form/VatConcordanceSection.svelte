@@ -1,0 +1,279 @@
+<!--
+  Story 83-3b (AC-1 à AC-6, C-3-1, C-3b-1, C-3b-2, C-3b-7, C-3b-8) — la section *Concordance* de
+  l'écran *Décompte TVA* : le formulaire en regard des comptes de TVA due et d'impôt préalable, le
+  statut, les comptes lus, l'avis des comptes désignés, la liste des écarts (une ligne par ligne
+  d'écriture, ni paginée ni plafonnée) et la phrase des documents non codés.
+
+  **Seul point de contact avec l'écran** : `year` et `period`. La vue la monte dans la branche où le
+  formulaire est affiché, si bien qu'aucune requête ne part pour une période refusée. La section
+  lit sa concordance à son montage et à chaque changement de (`year`, `period`) ; une réponse qui
+  n'est plus celle du couple courant est ignorée (jeton de la dernière lecture, comparé au seul
+  couple de la section). La liste des comptes (numéros de l'avis des comptes désignés) ne dépend
+  pas de la période : lue au plus une fois par montage, et seulement si l'avis s'affiche.
+
+  fx-filtre-comptes : exempté — simple recherche des numéros des comptes désignés de l'avis (lecture seule), ce n'est pas un sélecteur de compte : aucune saisie ne s'y fait.
+
+  Aucun calcul hors du pied de la liste (somme décimale exacte, `sumAmounts`) ; la différence est
+  celle de la réponse, jamais recalculée.
+-->
+<script lang="ts">
+	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import { formatReportAmount } from '$lib/features/reports/reports.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
+	import { getVatConcordance } from './vat-concordance.api';
+	import { concordanceKindLabel, concordanceReasonLabel, concordanceStatusLabel } from './vat-concordance-labels';
+	import { vatFormWarningTitle } from './vat-form-labels';
+	import { sumAmounts } from './vat-form-sum';
+	import type { ConcordanceDesignatedMismatch, ConcordanceDiscrepancy, VatConcordance } from './vat-concordance.types';
+
+	interface Props {
+		year: number;
+		period: number;
+	}
+
+	let { year, period }: Props = $props();
+
+	type Etat =
+		| { key: string; status: 'loading' }
+		| { key: string; status: 'ok'; data: VatConcordance }
+		| { key: string; status: 'error'; message: string };
+
+	let etat = $state<Etat | null>(null);
+	/** Le jeton de la dernière lecture lancée : seule sa réponse s'écrit. */
+	let jeton: object | null = null;
+
+	/** Numéro d'un compte par identifiant ; `null` = lecture en échec ou pas encore faite. */
+	let numeros = $state<Map<number, string> | null>(null);
+	let comptesDemandes = false;
+
+	$effect(() => {
+		const y = year;
+		const p = period;
+		const key = `${y}/${p}`;
+		const t = {};
+		jeton = t;
+		etat = { key, status: 'loading' };
+		getVatConcordance(y, p).then(
+			(data) => {
+				if (jeton !== t) return;
+				etat = { key, status: 'ok', data };
+			},
+			(e: unknown) => {
+				if (jeton !== t) return;
+				etat = { key, status: 'error', message: errorMessageOf(e) };
+			},
+		);
+	});
+
+	const courant = $derived(etat !== null && etat.key === `${year}/${period}` ? etat : null);
+	const data = $derived(courant?.status === 'ok' ? courant.data : null);
+
+	// La liste des comptes, lue une fois par montage et seulement si l'avis s'affiche (C-3b-5).
+	$effect(() => {
+		if (!data || data.designatedAccountMismatches.length === 0 || comptesDemandes) return;
+		comptesDemandes = true;
+		fetchAccounts(true).then(
+			(comptes) => {
+				numeros = new Map(comptes.map((c) => [c.id, c.number]));
+			},
+			() => {
+				numeros = null;
+			},
+		);
+	});
+
+	const piedTaxDue = $derived(data ? sumAmounts(data.discrepancies.map((d) => d.effectTaxDue)) : null);
+	const piedInputTax = $derived(data ? sumAmounts(data.discrepancies.map((d) => d.effectInputTax)) : null);
+	const sansCode = $derived(data ? data.discrepancies.some((d) => d.kind === 'UNCODED_LINE_ON_VAT_ACCOUNT') : false);
+	/**
+	 * Intégration des Epics 82 et 83 (83-3b, L7) — le lien de la phrase des documents non codés
+	 * vers l'écran du recodage (Story 82-3c), réservé comme lui à l'Administrateur et au
+	 * Comptable (`journal-entries/vat-recoding/+page.ts`) : la Consultation n'y est pas renvoyée.
+	 */
+	const peutRecoder = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
+
+	function montant(v: string | null): string {
+		return v === null ? '—' : formatReportAmount(v);
+	}
+
+	/** Le genre en clair, avec son motif (et, pour `form_warning`, le titre de l'avertissement). */
+	function genre(d: ConcordanceDiscrepancy): string {
+		let texte = concordanceKindLabel(d.kind);
+		if (d.reason) {
+			texte += ` — ${concordanceReasonLabel(d.reason)}`;
+			if (d.reason === 'form_warning' && d.formWarning) texte += ` : ${vatFormWarningTitle(d.formWarning)}`;
+		}
+		return texte;
+	}
+
+	/** La phrase d'un compte désigné divergent ; sans numéros si l'un ne se résout pas. */
+	function avis(m: ConcordanceDesignatedMismatch): string {
+		const cote = m.side === 'inputTax' ? 'input-tax' : 'tax-due';
+		const designe = numeros?.get(m.designatedAccountId);
+		const role = m.roleAccountId === null ? null : numeros?.get(m.roleAccountId);
+		const sansRole = m.roleAccountId === null;
+		const numerote = designe !== undefined && (sansRole || role !== undefined);
+		if (cote === 'tax-due') {
+			if (sansRole) {
+				return numerote
+					? i18nMsg('vat-form-concordance-designated-tax-due-no-role', 'Le compte désigné pour la TVA due (n° { $designated }) ne porte pas le rôle TVA due, et aucun compte ne porte le rôle TVA due : la TVA des factures y est passée hors de la concordance.', { designated: designe })
+					: i18nMsg('vat-form-concordance-designated-tax-due-no-role-unnumbered', 'Le compte désigné pour la TVA due ne porte pas le rôle TVA due, et aucun compte ne porte le rôle TVA due : la TVA des factures y est passée hors de la concordance.');
+			}
+			return numerote
+				? i18nMsg('vat-form-concordance-designated-tax-due', 'Le compte désigné pour la TVA due (n° { $designated }) n’est pas le compte qui porte le rôle TVA due (n° { $role }) : la TVA des factures y est passée hors de la concordance.', { designated: designe, role: role ?? '' })
+				: i18nMsg('vat-form-concordance-designated-tax-due-unnumbered', 'Le compte désigné pour la TVA due n’est pas le compte qui porte le rôle TVA due : la TVA des factures y est passée hors de la concordance.');
+		}
+		if (sansRole) {
+			return numerote
+				? i18nMsg('vat-form-concordance-designated-input-tax-no-role', 'Le compte désigné pour l’impôt préalable (n° { $designated }) ne porte pas le rôle impôt préalable, et aucun compte ne porte le rôle impôt préalable : la TVA des factures fournisseur y est passée hors de la concordance.', { designated: designe })
+				: i18nMsg('vat-form-concordance-designated-input-tax-no-role-unnumbered', 'Le compte désigné pour l’impôt préalable ne porte pas le rôle impôt préalable, et aucun compte ne porte le rôle impôt préalable : la TVA des factures fournisseur y est passée hors de la concordance.');
+		}
+		return numerote
+			? i18nMsg('vat-form-concordance-designated-input-tax', 'Le compte désigné pour l’impôt préalable (n° { $designated }) n’est pas le compte qui porte le rôle impôt préalable (n° { $role }) : la TVA des factures fournisseur y est passée hors de la concordance.', { designated: designe, role: role ?? '' })
+			: i18nMsg('vat-form-concordance-designated-input-tax-unnumbered', 'Le compte désigné pour l’impôt préalable n’est pas le compte qui porte le rôle impôt préalable : la TVA des factures fournisseur y est passée hors de la concordance.');
+	}
+</script>
+
+<section class="mt-6 rounded border p-4" data-testid="vat-concordance" aria-labelledby="vat-concordance-heading">
+	<h3 id="vat-concordance-heading" class="mb-2 font-semibold">
+		{i18nMsg('vat-form-concordance-title', 'Concordance avec les comptes de TVA')}
+	</h3>
+
+	{#if courant?.status === 'error'}
+		<p class="text-destructive" role="alert" data-testid="vat-concordance-error">{courant.message}</p>
+	{:else if !data}
+		<p data-testid="vat-concordance-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+	{:else}
+		<table class="mb-2 w-full text-sm" data-testid="vat-concordance-summary">
+			<thead>
+				<tr class="border-b text-left">
+					<th class="px-2 py-1"></th>
+					<th class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-form', 'Formulaire')}</th>
+					<th class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-ledger', 'Comptes de TVA')}</th>
+					<th class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-difference', 'Différence')}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each [{ cote: 'taxDue' as const, libelle: i18nMsg('vat-form-concordance-row-tax-due', 'TVA due') }, { cote: 'inputTax' as const, libelle: i18nMsg('vat-form-concordance-row-input-tax', 'Impôt préalable') }] as r (r.cote)}
+					<tr class="border-b" data-testid="vat-concordance-row-{r.cote}">
+						<th scope="row" class="px-2 py-1 text-left font-normal">{r.libelle}</th>
+						<td class="px-2 py-1 text-right tabular-nums">{montant(data.form[r.cote])}</td>
+						<td class="px-2 py-1 text-right tabular-nums">{montant(data.ledger[r.cote])}</td>
+						<td class="px-2 py-1 text-right tabular-nums" data-testid="vat-concordance-difference-{r.cote}" data-value={data.difference[r.cote]}>{montant(data.difference[r.cote])}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+
+		<p class="mb-2 font-medium" data-testid="vat-concordance-status" data-status={data.status}>
+			{concordanceStatusLabel(data.status, data.discrepancies.length)}
+		</p>
+
+		{#if data.ledger.accounts.length > 0}
+			<p class="mb-2 text-sm" data-testid="vat-concordance-accounts">
+				<span class="text-muted-foreground">{i18nMsg('vat-form-concordance-accounts', 'Comptes lus :')}</span>
+				{#each data.ledger.accounts as a, i (a.accountId)}{i > 0 ? ', ' : ' '}<AccountLink
+						accountId={a.accountId}
+						number={a.accountNumber}
+						from={data.period.calendarFrom}
+						to={data.period.calendarTill}
+						testId="vat-concordance-account-{a.accountId}"
+					/>{' '}<span>{a.accountName}</span>{/each}
+			</p>
+		{/if}
+
+		{#if data.designatedAccountMismatches.length > 0}
+			<div class="mb-2 rounded border border-amber-500 bg-amber-50 p-3 text-sm" role="status" data-testid="vat-concordance-designated">
+				{#each data.designatedAccountMismatches as m, i (i)}
+					<p data-testid="vat-concordance-designated-{m.side}">{avis(m)}</p>
+				{/each}
+				<p class="mt-1">
+					<a class="text-primary underline" href="/settings/invoicing" data-testid="vat-concordance-designated-link"
+						>{i18nMsg('vat-form-concordance-designated-link', 'Ouvrir Administration → Facturation')}</a
+					>
+				</p>
+			</div>
+		{/if}
+
+		{#if data.discrepancies.length > 0}
+			<div class="overflow-x-auto">
+				<table class="w-full text-sm" data-testid="vat-concordance-table">
+					<thead>
+						<tr class="border-b text-left">
+							<th class="px-2 py-1">{i18nMsg('vat-form-column-date', 'Date')}</th>
+							<th class="px-2 py-1">{i18nMsg('vat-form-column-entry', 'Écriture')}</th>
+							<th class="px-2 py-1">{i18nMsg('vat-form-column-journal', 'Journal')}</th>
+							<th class="px-2 py-1">{i18nMsg('vat-form-column-description', 'Libellé')}</th>
+							<th class="px-2 py-1">{i18nMsg('vat-form-column-account', 'Compte')}</th>
+							<th class="px-2 py-1">{i18nMsg('vat-form-column-code', 'Code TVA')}</th>
+							<th class="px-2 py-1 text-right">{i18nMsg('vat-form-column-debit', 'Débit')}</th>
+							<th class="px-2 py-1 text-right">{i18nMsg('vat-form-column-credit', 'Crédit')}</th>
+							<th class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-effect-tax-due', 'Effet sur la TVA due')}</th>
+							<th class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-effect-input-tax', 'Effet sur l’impôt préalable')}</th>
+							<th class="px-2 py-1">{i18nMsg('vat-form-concordance-column-kind', 'Genre')}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.discrepancies as d, i (i)}
+							<tr class="border-b align-top" data-testid="vat-concordance-discrepancy" data-kind={d.kind}>
+								<td class="px-2 py-1 whitespace-nowrap">{formatSwissDate(d.entryDate)}</td>
+								<td class="px-2 py-1"
+									><EntryLink
+										entryId={d.entryId}
+										label={String(d.entryNumber)}
+										lineId={d.lineId}
+										testId="vat-concordance-entry-{d.lineId}"
+									/></td
+								>
+								<td class="px-2 py-1">{d.journal}</td>
+								<td class="px-2 py-1">{d.description}</td>
+								<td class="px-2 py-1">{d.accountNumber} {d.accountName}</td>
+								<td class="px-2 py-1">{d.vatCode ?? ''}</td>
+								<td class="px-2 py-1 text-right tabular-nums">{montant(d.debit)}</td>
+								<td class="px-2 py-1 text-right tabular-nums">{montant(d.credit)}</td>
+								<td class="px-2 py-1 text-right tabular-nums">{montant(d.effectTaxDue)}</td>
+								<td class="px-2 py-1 text-right tabular-nums">{montant(d.effectInputTax)}</td>
+								<td class="px-2 py-1" data-testid="vat-concordance-kind"
+									>{genre(d)}{#if d.expected !== undefined && d.found !== undefined}<br /><span
+											class="text-muted-foreground"
+											data-testid="vat-concordance-deviation"
+											>{i18nMsg('vat-form-concordance-deviation', 'attendu { $expected }, trouvé { $found }', {
+												expected: montant(d.expected),
+												found: montant(d.found),
+											})}</span
+										>{/if}</td
+								>
+							</tr>
+						{/each}
+					</tbody>
+					<tfoot>
+						<tr class="border-t font-semibold">
+							<td class="px-2 py-1" colspan="8">{i18nMsg('vat-form-detail-total', 'Total')}</td>
+							<td class="px-2 py-1 text-right tabular-nums" data-testid="vat-concordance-total-taxDue" data-value={piedTaxDue ?? ''}>{montant(piedTaxDue)}</td>
+							<td class="px-2 py-1 text-right tabular-nums" data-testid="vat-concordance-total-inputTax" data-value={piedInputTax ?? ''}>{montant(piedInputTax)}</td>
+							<td class="px-2 py-1"></td>
+						</tr>
+					</tfoot>
+				</table>
+			</div>
+		{/if}
+
+		{#if sansCode}
+			<p class="mt-2 text-sm" data-testid="vat-concordance-uncoded-help">
+				{i18nMsg('vat-form-concordance-uncoded-help', 'Une ligne sans code sur un compte de TVA vient le plus souvent d’une facture ou d’un avoir, dont la TVA n’est pas encore codée : recodez ces écritures pour qu’elles entrent au formulaire. Ne recodez pas la TVA reportée par l’écriture d’ouverture : elle n’appartient pas à la période.')}
+				{#if peutRecoder}
+					<a class="text-primary underline" href="/journal-entries/vat-recoding" data-testid="vat-concordance-recoding-link">
+						{i18nMsg('vat-form-concordance-uncoded-link', 'Recoder la TVA des écritures')}
+					</a>
+				{/if}
+			</p>
+		{/if}
+	{/if}
+</section>

@@ -65,10 +65,16 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 		{ id: 40, number: '4000', name: 'Achats', accountType: 'Expense', active: true, postable: true },
 	]),
 }));
-vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({ listVatRates: vi.fn(async () => []) }));
+// Story tva1-2b (#395, AC-3, AC-7) : la page charge les taux à la date de la facture par le
+// store (vrai), qui appelle l'API (moquée) ; le cache, de module, est vidé avant chaque test.
+const listVatRatesMock = vi.fn();
+vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
+	listVatRates: (h?: boolean, d?: string) => listVatRatesMock(h, d),
+}));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
 
 import Page from './+page.svelte';
+import { resetVatRatesCache } from '$lib/features/vat-rates/vat-rates.store.svelte';
 import { listProjects } from '$lib/features/projects/projects.api';
 
 const QR: SupplierInvoiceSourceQr = {
@@ -149,6 +155,9 @@ function draft(partial: Partial<SupplierInvoiceResponse> = {}): SupplierInvoiceR
 beforeEach(() => {
 	getMock.mockReset();
 	updateMock.mockReset();
+	resetVatRatesCache();
+	listVatRatesMock.mockReset();
+	listVatRatesMock.mockResolvedValue([]);
 });
 afterEach(() => {
 	cleanup();
@@ -156,6 +165,18 @@ afterEach(() => {
 });
 
 describe('page d’édition d’un brouillon', () => {
+	// Story tva1-2b (#395, AC-3, validation P6, L-1) : les taux se chargent à la date de la
+	// facture, après une SEULE lecture de la facture ; le formulaire les relit au montage,
+	// servis par le cache.
+	it('taux chargés à la date de la facture, la facture lue une fois', async () => {
+		getMock.mockResolvedValue(draft());
+		const { findByTestId } = render(Page);
+		await findByTestId('supplier-invoice-form');
+		expect(getMock).toHaveBeenCalledTimes(1);
+		expect(listVatRatesMock).toHaveBeenCalledWith(false, '2026-05-10');
+		expect(listVatRatesMock).toHaveBeenCalledTimes(1);
+	});
+
 	it('une facture qui n’est pas brouillon renvoie à sa fiche, avec un message', async () => {
 		getMock.mockResolvedValue(draft({ status: 'open', purchaseJournalEntryId: 41 }));
 		render(Page);

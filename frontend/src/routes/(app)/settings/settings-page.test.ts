@@ -143,6 +143,44 @@ describe("page Paramètres — section E-mail d'essai (Story 66-1b)", () => {
 	}
 });
 
+// Story tva1-1b (#394, AC-1) — la carte « Codes TVA » n'est montrée qu'à l'Administrateur
+// (contrairement à celle des taux, montrée à tous les rôles).
+describe('page Paramètres — carte Codes TVA (Story tva1-1b)', () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+		fetchSessionSettingsMock.mockResolvedValue({
+			sessionIdleMinutes: 60,
+			version: 0,
+			min: 1,
+			max: 1440,
+		});
+	});
+
+	it('Administrateur : la carte et son lien Gérer sont rendus', async () => {
+		authState.login(
+			{ userId: '1', username: 'admin', role: 'Admin', expiresIn: 900 },
+			{ broadcast: false },
+		);
+		fetchCompanyCurrentMock.mockResolvedValue(reponse(null));
+		const { findByTestId } = render(Page);
+		const lien = await findByTestId('settings-vat-codes-manage-link');
+		expect(lien.getAttribute('href')).toBe('/settings/vat-codes');
+		authState.clearSession({ broadcast: false });
+	});
+
+	for (const role of ['Comptable', 'Consultation']) {
+		it(`${role} : carte absente`, async () => {
+			authState.login({ userId: '2', username: 'u', role, expiresIn: 900 }, { broadcast: false });
+			fetchCompanyCurrentMock.mockResolvedValue(reponse(null));
+			const { findByTestId, queryByTestId } = render(Page);
+			await findByTestId('settings-books-lock');
+			expect(queryByTestId('settings-vat-rates-manage-link')).not.toBeNull();
+			expect(queryByTestId('settings-vat-codes-manage-link')).toBeNull();
+			authState.clearSession({ broadcast: false });
+		});
+	}
+});
+
 function reponse(description: string | null): CompanyCurrentResponse {
 	return {
 		company: {

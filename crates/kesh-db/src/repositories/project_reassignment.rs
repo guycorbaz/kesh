@@ -38,6 +38,12 @@
 //!    `start_date` croissant, leur statut lu sous ce verrou ; **puis**, pour
 //!    chacun resté ouvert, l'exercice postérieur clos, verrouillé
 //!    ([`fiscal_years::find_later_closed_in_tx`]) ;
+//!    6 bis. (Story 88-1b, AC-8) une écriture qui changerait, **gelée
+//!    complètement** à sa date → `409 ACCOUNT_FROZEN` ([`refuse_if_frozen`],
+//!    garde générique du patron, qu'hérite tout geste futur) : les comptes de
+//!    toutes ses lignes, en partagé (`LOCK IN SHARE MODE`, par `id`), après les
+//!    exercices ; avant le refus de l'exposition, qu'un accusé lèverait (le gel
+//!    des montants ne l'empêche pas) ;
 //! 7. l'exposition → `403` (pas un Administrateur en session) ou `409` (sans
 //!    accusé) ;
 //! 8. les `UPDATE`, l'audit, le `COMMIT`.
@@ -50,6 +56,7 @@
 //! deux côtés : toutes ces routes sont `Rejouee`, le geste compris.
 
 use chrono::NaiveDate;
+use kesh_core::accounting::freezes::{self, EtatEcriture, FiscalYearFact, Gel, GelFacts};
 use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlPool, Transaction};
 
@@ -73,6 +80,9 @@ pub struct LockedLine {
     pub id: i64,
     pub entry_id: i64,
     pub project_id: Option<i64>,
+    /// Le compte de la ligne (Story 88-1b, AC-8) — lu par la même lecture
+    /// verrouillante, pour la garde du gel ([`refuse_if_frozen`]).
+    pub account_id: i64,
 }
 
 /// Ce que rend le geste sur une facture client : la facture et ses lignes lues
@@ -183,10 +193,10 @@ pub async fn lock_entries_and_lines_in_tx(
     }
 
     let sql = format!(
-        "SELECT id, entry_id, project_id FROM journal_entry_lines \
+        "SELECT id, entry_id, project_id, account_id FROM journal_entry_lines \
          WHERE entry_id IN ({placeholders}) ORDER BY id FOR UPDATE"
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>, i64)>(&sql);
     for id in ids {
         q = q.bind(id);
     }
@@ -195,13 +205,62 @@ pub async fn lock_entries_and_lines_in_tx(
         .await
         .map_err(map_db_error)?
         .into_iter()
-        .map(|(id, entry_id, project_id)| LockedLine {
+        .map(|(id, entry_id, project_id, account_id)| LockedLine {
             id,
             entry_id,
             project_id,
+            account_id,
         })
         .collect();
     Ok((entries, lines))
+}
+
+/// Étape 6 bis (Story 88-1b, AC-8, C-1b-4, C-1b-7) — **la garde générique du
+/// gel** pour tout geste du patron : une écriture de `changing` (celles qui
+/// changeraient) gelée **complètement** à sa date → [`DbError::AccountFrozen`],
+/// avant tout `UPDATE`. Le gel des montants ne l'empêche pas (le compte
+/// analytique est un attribut). Les comptes sont ceux de **toutes** les lignes
+/// de ces écritures (`lines`, lues sous verrou par
+/// [`lock_entries_and_lines_in_tx`]) ; leurs bornes sous `LOCK IN SHARE MODE`.
+///
+/// Story 88-2 (AC-4) — la décision est celle d'`edit_permission` sur le geste
+/// `OtherAttributes`, gels de compte seuls (`accounts::first_full_freeze_in_tx`) :
+/// seul un `Refused` refuse ici. L'accusé des périodes closes reste celui de
+/// [`period_exposure_in_tx`] / [`refuse_if_exposed`], seule source de l'accusé.
+///
+/// ⛔ [`reassign_lines_in_tx`] n'a pas de garde propre : tout appelant appelle
+/// celle-ci **avant** elle (inventaire par appelant de
+/// `kesh-api/tests/journal_frozen_inventory.rs`). Rang : après le calcul de
+/// l'exposition, **avant** son refus (`refuse_if_exposed`) — un refus que
+/// l'accusé ne lève pas parle avant celui qu'il lève.
+pub async fn refuse_if_frozen(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    changing: &[LockedEntry],
+    lines: &[LockedLine],
+) -> Result<(), DbError> {
+    let ecritures: Vec<(i64, NaiveDate, Vec<i64>)> = changing
+        .iter()
+        .map(|e| {
+            let comptes = lines
+                .iter()
+                .filter(|l| l.entry_id == e.id)
+                .map(|l| l.account_id)
+                .collect();
+            (e.id, e.entry_date, comptes)
+        })
+        .collect();
+    match super::accounts::first_full_freeze_in_tx(
+        tx,
+        company_id,
+        &ecritures,
+        super::journal_entries::Lecture::Verrouillante,
+    )
+    .await?
+    {
+        Some((by, date)) => Err(super::accounts::freeze_refusal(by, date)),
+        None => Ok(()),
+    }
 }
 
 /// Les écritures qui changeraient : celles dont au moins une ligne ne porte pas
@@ -235,13 +294,131 @@ pub fn entries_that_change(
 ///
 /// `books_locked_through` est la borne lue sous la sentinelle (étape 1) ; le
 /// seuil est **inclusif**, comme partout ailleurs.
+///
+/// Story 82-2a (AC-4, C-82-2-11) — **réécrite sur** [`entry_gel_facts_in_tx`]
+/// (DRY : une lecture des faits de gel pour le patron et pour le geste
+/// « attributs de ligne »), sans changement de contrat : même ordre de verrous,
+/// mêmes exercices nommés, dans le même ordre. Les gels d'exercice et de période
+/// en naissent par `gels_from_facts`, sans compte : aucune borne de compte n'est
+/// lue ici, la garde du gel de compte restant [`refuse_if_frozen`].
 pub async fn period_exposure_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     changing: &[LockedEntry],
     books_locked_through: Option<NaiveDate>,
 ) -> Result<ClosedPeriodExposure, DbError> {
-    let mut fy_ids: Vec<i64> = changing.iter().map(|e| e.fiscal_year_id).collect();
+    let faits = entry_gel_facts_in_tx(tx, company_id, changing, &[], books_locked_through).await?;
+    let par_ecriture: Vec<(NaiveDate, i64, Vec<Gel>)> = faits
+        .iter()
+        .map(|f| {
+            (
+                f.fiscal_year_start,
+                f.fiscal_year_id,
+                freezes::gels_from_facts(
+                    &f.facts,
+                    EtatEcriture {
+                        date: f.entry_date,
+                        account_ids: &[],
+                    },
+                ),
+            )
+        })
+        .collect();
+    Ok(exposure_of(par_ecriture))
+}
+
+/// L'exposition d'un ensemble d'écritures à une période close, **depuis leurs
+/// gels** (Story 82-2a, AC-5 : une seule source) : chaque élément porte la date
+/// de début et l'identifiant de l'exercice de l'écriture, et les gels qui
+/// l'exposent — exercice clos, exercice postérieur clos, verrou de période ;
+/// un élément sans gel n'est pas exposé. `fiscal_years` nomme les exercices
+/// clos en cause, sans doublon, dans l'ordre des exercices (date de début, puis
+/// identifiant) ; `locked_through` est la borne d'un `PeriodLocked`.
+pub(crate) fn exposure_of(mut items: Vec<(NaiveDate, i64, Vec<Gel>)>) -> ClosedPeriodExposure {
+    items.sort_by_key(|(start, fy_id, _)| (*start, *fy_id));
+    let mut entry_count = 0usize;
+    let mut fiscal_years: Vec<String> = Vec::new();
+    let mut locked_through: Option<NaiveDate> = None;
+    for (_, _, gels) in &items {
+        if gels.is_empty() {
+            continue;
+        }
+        entry_count += 1;
+        for gel in gels {
+            let nom = match gel {
+                Gel::FiscalYearClosed { fiscal_year_name } => fiscal_year_name.clone(),
+                Gel::LaterFiscalYearClosed {
+                    fiscal_year_name, ..
+                } => Some(fiscal_year_name.clone()),
+                Gel::PeriodLocked { through } => {
+                    locked_through = Some(*through);
+                    None
+                }
+                _ => None,
+            };
+            if let Some(nom) = nom
+                && !fiscal_years.contains(&nom)
+            {
+                fiscal_years.push(nom);
+            }
+        }
+    }
+    ClosedPeriodExposure {
+        entry_count,
+        fiscal_years,
+        locked_through,
+    }
+}
+
+/// Les faits de gel d'une écriture, lus sous verrou par
+/// [`entry_gel_facts_in_tx`].
+#[derive(Debug, Clone)]
+pub struct EntryGelFacts {
+    pub entry_id: i64,
+    pub entry_date: NaiveDate,
+    pub fiscal_year_id: i64,
+    /// Date de début de l'exercice : l'ordre des verrous et des noms.
+    pub fiscal_year_start: NaiveDate,
+    /// Les comptes des lignes reçues de l'écriture, triés, sans doublon.
+    pub account_ids: Vec<i64>,
+    /// Les faits : exercice nommé, exercice postérieur clos, borne des livres,
+    /// bornes des comptes de l'écriture, décomptes déposés (vide).
+    pub facts: GelFacts,
+}
+
+/// **La** lecture des faits de gel d'un ensemble d'écritures (Story 82-2a,
+/// AC-4), sous les verrous du patron, **dans cet ordre** :
+///
+/// 1. (a) les exercices de **toutes** les écritures, `FOR UPDATE` par
+///    `start_date` croissant, leur statut et leur nom lus sous ce verrou ;
+/// 2. (b) pour chaque exercice resté ouvert, le plus proche exercice postérieur
+///    clos ([`fiscal_years::find_later_closed_in_tx`], verrouillante) ;
+/// 3. les bornes de gel des comptes de **toutes** les lignes `lines`
+///    (`accounts::freeze_bounds_in_tx`, en partagé, par `id`) — aucune lecture
+///    si `lines` est vide.
+///
+/// Rend des faits **par écriture**, dans l'ordre de `entries`. Recevoir toutes
+/// les écritures d'un appel garde l'ordre des verrous : l'appeler écriture par
+/// écriture verrouillerait les exercices hors de l'ordre des `start_date`.
+/// `books_locked_through` est la borne lue sous la sentinelle par l'appelant.
+/// Une écriture dont l'exercice est clos ne cherche pas d'exercice postérieur
+/// (le sien est la cause).
+///
+/// ⚠️ Réserve héritée (revue P2 de la 36-16a, P2-1, #1218) : un exercice
+/// intermédiaire, sans écriture de l'ensemble, n'est verrouillé qu'en (b), par
+/// le balayage de `find_later_closed_in_tx` ; un cycle avec un `PUT` y est
+/// possible, détecté par InnoDB et rejoué par la route.
+///
+/// **Point d'accroche de TVA-4.1** : `vat_returns_filed` se remplit **ici**, et
+/// nulle part ailleurs.
+pub async fn entry_gel_facts_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    entries: &[LockedEntry],
+    lines: &[LockedLine],
+    books_locked_through: Option<NaiveDate>,
+) -> Result<Vec<EntryGelFacts>, DbError> {
+    let mut fy_ids: Vec<i64> = entries.iter().map(|e| e.fiscal_year_id).collect();
     fy_ids.sort_unstable();
     fy_ids.dedup();
 
@@ -294,39 +471,71 @@ pub async fn period_exposure_in_tx(
     //     l'exercice **clos en cause** — le sien, ou ce postérieur —, comme le
     //     garde de la modification d'une écriture (`journal_entries.rs`,
     //     `LaterFiscalYearClosed { fiscal_year_name: later.name }`).
-    let mut exposed_years: Vec<i64> = Vec::new();
-    let mut closed_names: Vec<String> = Vec::new();
-    for (fy_id, name, start_date, closed) in &locked_years {
-        let cause = if *closed {
-            Some(name.clone())
+    //     Résultat par exercice : `(id, nom, début, clos, postérieur clos)`.
+    type ExerciceLu = (i64, String, NaiveDate, bool, Option<(i64, String)>);
+    let mut years: Vec<ExerciceLu> = Vec::with_capacity(locked_years.len());
+    for (fy_id, name, start_date, closed) in locked_years {
+        let later = if closed {
+            None
         } else {
-            fiscal_years::find_later_closed_in_tx(tx, company_id, *start_date)
+            fiscal_years::find_later_closed_in_tx(tx, company_id, start_date)
                 .await?
-                .map(|later| later.name)
+                .map(|later| (later.id, later.name))
         };
-        if let Some(cause) = cause {
-            exposed_years.push(*fy_id);
-            if !closed_names.contains(&cause) {
-                closed_names.push(cause);
-            }
-        }
+        years.push((fy_id, name, start_date, closed, later));
     }
 
-    let mut entry_count = 0usize;
-    let mut by_lock = false;
-    for e in changing {
-        let by_fy = exposed_years.contains(&e.fiscal_year_id);
-        let locked = books_locked_through.is_some_and(|through| e.entry_date <= through);
-        if by_fy || locked {
-            entry_count += 1;
-        }
-        by_lock |= locked;
-    }
-    Ok(ClosedPeriodExposure {
-        entry_count,
-        fiscal_years: closed_names,
-        locked_through: if by_lock { books_locked_through } else { None },
-    })
+    // (c) Les bornes de gel des comptes de toutes les lignes reçues, en partagé,
+    //     après les exercices (aucune lecture sans ligne).
+    let account_ids: Vec<i64> = lines.iter().map(|l| l.account_id).collect();
+    let bounds = super::accounts::freeze_bounds_in_tx(
+        tx,
+        company_id,
+        &account_ids,
+        super::journal_entries::Lecture::Verrouillante,
+    )
+    .await?;
+
+    entries
+        .iter()
+        .map(|e| {
+            let (_, name, start, closed, later) = years
+                .iter()
+                .find(|(id, ..)| *id == e.fiscal_year_id)
+                .ok_or_else(|| {
+                    DbError::Invariant(format!("exercice {} introuvable", e.fiscal_year_id))
+                })?;
+            let mut comptes: Vec<i64> = lines
+                .iter()
+                .filter(|l| l.entry_id == e.id)
+                .map(|l| l.account_id)
+                .collect();
+            comptes.sort_unstable();
+            comptes.dedup();
+            let accounts = bounds
+                .iter()
+                .filter(|(id, _, _)| comptes.contains(id))
+                .cloned()
+                .collect();
+            Ok(EntryGelFacts {
+                entry_id: e.id,
+                entry_date: e.entry_date,
+                fiscal_year_id: e.fiscal_year_id,
+                fiscal_year_start: *start,
+                account_ids: comptes,
+                facts: GelFacts {
+                    fiscal_year: Some(FiscalYearFact {
+                        closed: *closed,
+                        name: Some(name.clone()),
+                    }),
+                    later_closed: later.clone(),
+                    books_locked_through,
+                    accounts,
+                    vat_returns_filed: Vec::new(),
+                },
+            })
+        })
+        .collect()
 }
 
 /// Le refus de l'étape 7 : rien si aucune écriture exposée ne changerait ;
@@ -510,6 +719,9 @@ pub async fn reassign_invoice(
     // (6) et (7) L'exposition à une période close, et son refus.
     let exposure =
         period_exposure_in_tx(&mut tx, company_id, &changing, books_locked_through).await?;
+    // (6 bis) Story 88-1b (AC-8) — une écriture qui changerait, gelée
+    //     complètement : refus, avant celui de l'exposition (C-1b-4).
+    refuse_if_frozen(&mut tx, company_id, &changing, &lines).await?;
     refuse_if_exposed(&exposure, may_acknowledge, acknowledge)?;
 
     // (8) Les écritures, la facture, l'audit.
@@ -601,6 +813,7 @@ mod tests {
             id,
             entry_id,
             project_id,
+            account_id: 1,
         }
     }
 

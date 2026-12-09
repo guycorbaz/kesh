@@ -25,6 +25,17 @@
 	let { dto, fiscalYears = [] }: Props = $props();
 	let empty = $derived(isReportEmpty('journals', dto));
 
+	/**
+	 * Story 81-5b (AC-2) — la cellule du code TVA, posée sur **toutes** les lignes
+	 * du rapport dès qu'une ligne en porte un (vide ailleurs) ; sans ligne codée,
+	 * le rapport d'avant.
+	 */
+	let hasVatCode = $derived(
+		dto.journals.some((j) => j.entries.some((e) => e.lines.some((l) => l.vatCode))),
+	);
+	/** Cellules d'une ligne : compte, nom, débit, crédit, et le code s'il est montré. */
+	let lineCells = $derived(hasVatCode ? 5 : 4);
+
 	const fmt = formatReportAmount;
 
 	// Story 55-3b (AC-1) — une instance du dialogue des justificatifs pour toute la vue.
@@ -103,13 +114,25 @@
 												<td>{l.accountName}</td>
 												<td class="text-right font-mono">{fmt(l.debit)}</td>
 												<td class="text-right font-mono">{fmt(l.credit)}</td>
+												{#if hasVatCode}
+													<!-- Story 81-5b (AC-2) — sans en-tête, la cellule se nomme elle-même :
+													     `title` et texte pour les lecteurs d'écran, le code visible en `aria-hidden`. -->
+													{@const vatName = l.vatCode
+														? i18nMsg('reports-journal-vat-code', 'Code TVA { $code }', { code: l.vatCode })
+														: undefined}
+													<td class="w-16 pl-2 font-mono text-xs" title={vatName} data-testid="journal-line-vat-code"
+														>{#if l.vatCode}<span aria-hidden="true">{l.vatCode}</span><span class="sr-only"
+																>{vatName}</span
+															>{/if}</td
+													>
+												{/if}
 											</tr>
 											{#if l.currency}
 												<!-- Story 37-4 (AC-7) — la partie en devise, écran seulement (le
 												     PDF et le CSV du journal restent inchangés). -->
 												<tr class="text-xs text-gray-600" data-testid="journal-fx-line">
 													<td></td>
-													<td class="font-mono" colspan="3">{fxLine(l.currency, l)}</td>
+													<td class="font-mono" colspan={lineCells - 1}>{fxLine(l.currency, l)}</td>
 												</tr>
 											{/if}
 										{/each}

@@ -146,7 +146,7 @@ dialogue qui le prennent en charge.
 Nouveautés de la version 0.3.0 :
 
 \begin{itemize}
-    \item TVA suisse comptabilisée : TVA due aux ventes (comptabilisée automatiquement à la validation des factures), impôt préalable sur les achats via l'assistant de saisie, décompte TVA (solde net dû à l'AFC, après les diminutions de contre-prestation des soldes) et contrôle de cohérence entre le décompte et les écritures des factures et des soldes qu'il retient (cf. \emph{Décompte TVA}, dont l'encadré dit ce que ce contrôle ne voit pas). Le décompte officiel AFC / e-décompte ESTV et le taux de la dette fiscale nette restent à venir.
+    \item TVA suisse comptabilisée : TVA due aux ventes (comptabilisée automatiquement à la validation des factures, sans code TVA tant que les factures ne sont pas codées --- elle se recode, \S\ref{sec:recodage-tva}), impôt préalable sur les achats et TVA due sur les ventes saisis à la main via l'Assistant TVA, en lignes codées ; décompte TVA de l'AFC (méthode effective, contre-prestations convenues) tiré du grand livre, chiffre par chiffre, avec sa concordance avec les comptes de TVA et son fichier XML à importer au portail de l'AFC (\S\ref{sec:decompte-tva}). Le décompte selon les taux de la dette fiscale nette, les taux forfaitaires ou les contre-prestations reçues reste à venir.
 \end{itemize}
 
 Disponibles depuis la version 0.2.0 :
@@ -161,7 +161,7 @@ Ce que Kesh ne fait pas :
 
 \begin{itemize}
     \item Factures, factures fournisseur et relevés bancaires en devise (la comptabilité multi-devises, ses écritures et ses rapports sont disponibles depuis la version~0.19.0, \S\ref{sec:multi-devises}~; les pièces et les relevés restent en CHF, sauf le relevé PayPal, importé dans la devise de chaque solde, \S\ref{sec:comptes-paypal}). Le lettrage manuel d'un compte en devise raisonne en CHF, et le règlement de plusieurs factures par une transaction est réservé au CHF.
-    \item Décompte TVA au format officiel AFC / e-décompte ESTV (les montants du décompte Kesh sont à reporter manuellement sur le formulaire AFC).
+    \item Décompte TVA selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires, ou selon les contre-prestations reçues (le décompte de la méthode effective, selon les contre-prestations convenues, et son fichier XML à importer au portail de l'AFC sont disponibles~: \S\ref{sec:decompte-tva}).
     \item Avoir \emph{partiel} et avoir sur facture \emph{déjà encaissée}, même en partie (l'avoir total sur une facture sans aucun règlement est, lui, disponible — cf. \S\ref{sec:avoirs}).
     \item Signature électronique qualifiée (QES) des exports.
     \item PDF au format PDF/A (les PDF sont au format standard).

@@ -48,6 +48,7 @@ Comptabilité suisse pour indépendants, petites entreprises et associations. Lo
 QR-facture & Spécification SIX 2.2. Kesh génère la facture en PDF avec récépissé et section de paiement, et lit le code QR des factures fournisseur. \\
 Relevés bancaires & ISO 20022 camt.053, versions 001.04 et 001.08. Fichiers CSV en UTF-8 (avec ou sans BOM) ou en ISO-8859-1/Windows-1252, détectés automatiquement. Lecteurs propres aux CSV Wise, PayPal et Stripe. \\
 Paiements aux fournisseurs & Fichier ISO 20022 pain.001.001.09, variante Swiss Payment Standards. \\
+Décompte de TVA & Formulaire de l'AFC, méthode effective, tiré du grand livre ; fichier XML eCH-0217 2.0.0 à importer au portail de l'AFC. \\
 Exports & Export de l'ensemble des données en archive ZIP de fichiers CSV, avec empreintes SHA-256. Rapports en PDF. \\
 \end{tabular}
 
@@ -88,7 +89,7 @@ Licence & EUPL 1.2 (European Union Public Licence) : usage, modification et redi
 
 \fsection{Limites connues}
 \begin{itemize}
-    \item La TVA suisse n'est pas complète : une entreprise assujettie à la TVA ne peut pas encore y tenir ses livres.
+    \item La TVA suisse n'est pas complète : seul le décompte selon la méthode effective (contre-prestations convenues) est servi. Restent à venir les factures codées dès la saisie, le dépôt figé d'un décompte et le décompte annuel de concordance, les taux de la dette fiscale nette, les taux forfaitaires et les contre-prestations reçues.
     \item La gestion des salaires n'est pas dans Kesh.
     \item La présentation légale des comptes annuels est à produire avec votre fiduciaire.
     \item Aucun exercice n'a encore été clôturé dans Kesh.

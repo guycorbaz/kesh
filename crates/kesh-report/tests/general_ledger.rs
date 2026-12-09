@@ -81,6 +81,7 @@ async fn post_fy(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -88,6 +89,7 @@ async fn post_fy(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -499,6 +501,7 @@ async fn ouverture_bilan_cumule_resultat_repart_de_zero(pool: MySqlPool) {
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: ventes,
@@ -506,6 +509,7 @@ async fn ouverture_bilan_cumule_resultat_repart_de_zero(pool: MySqlPool) {
                     credit: dec!(400.00),
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },

@@ -210,6 +210,29 @@ pub fn settings_snapshot_json(s: &CompanyInvoiceSettings) -> serde_json::Value {
     })
 }
 
+/// Les réglages de facturation de la société, **sans création ni verrou**
+/// (Story 82-1a, C-82-1a-11 ; partagée avec 82-5a, C-82-5-25) : `None` si la
+/// société n'a pas de ligne de réglages — rien n'est créé. Lecture pure, dans la
+/// transaction ou sur la connexion de l'appelant (patron de
+/// [`group_settlement_max_difference`]) : une route qui propose sans écrire ne
+/// passe ni par [`get_or_create_default`] (qui insère et valide sa propre
+/// transaction) ni par [`get_or_create_default_in_tx`] (`FOR UPDATE`).
+pub async fn find_by_company<'e, E>(
+    executor: E,
+    company_id: i64,
+) -> Result<Option<CompanyInvoiceSettings>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+        "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ?"
+    ))
+    .bind(company_id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Retourne la config de la company (ou la crée avec les DEFAULT si
 /// absente). Version **pool-level** — ouvre sa propre transaction pour
 /// l'INSERT IGNORE + SELECT afin de garantir l'atomicité lazy-create.

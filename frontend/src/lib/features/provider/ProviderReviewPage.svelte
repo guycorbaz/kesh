@@ -29,6 +29,13 @@
   les exercices chargés se lisent (période proposée au téléchargement), et
   `reload()` relit la revue à la fin d'un téléchargement.
 
+  Story 82-5b (#1605) — le code TVA d'une proposition `fee`, `rule` ou `card_group` : la page
+  rend elle-même, une fois pour les trois prestataires, `VatProposalLine` sous la sortie de
+  `proposalAction`, avec les comptes du plan reçus par `accounts` ; la liste des codes et les
+  inscriptions se lisent avec la revue (lot tolérant) ; les choix se gardent par clé de
+  proposition (`SvelteMap`, remis à zéro à chaque relecture) et passent en troisième argument
+  d'`acceptBodies` ; le compte rendu montre les avertissements de TVA des acceptées.
+
   Kesh PROPOSE, l'utilisateur ACCEPTE : rien n'est écrit à la lecture de la
   revue ; aucune proposition n'est cochée d'office. La revue se recharge après
   l'import et après l'acceptation ; une réponse périmée (autre compte, autre
@@ -39,6 +46,7 @@
 	generics="P extends ProviderProposalBase, B, R extends ProviderImportResponseBase"
 >
 	import { onMount, type Snippet } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { Button } from '$lib/components/ui/button';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -49,7 +57,16 @@
 	import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 	import LinkSettlementModal from '$lib/features/reconciliation/LinkSettlementModal.svelte';
 	import ProviderImportReport from './ProviderImportReport.svelte';
+	import VatProposalLine from './VatProposalLine.svelte';
+	import VatAcceptWarnings from './VatAcceptWarnings.svelte';
 	import type { LinkTarget } from '$lib/features/reconciliation/reconciliation.types';
+	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
+	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+	import { registrationAt, type VatRegistrationsRead } from '$lib/features/vat-codes/vat-code-visibility';
+	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
+	import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
+	import { choiceOf, counterpartyAccountOf, isVatCodable } from './vat-proposal';
 	import { chunkProposals } from './provider-review.api';
 	import { alreadyPostedEntryId } from './provider-labels';
 	import {
@@ -95,8 +112,23 @@
 		proposalKind?: (p: P) => string;
 		/** Une proposition se coche-t-elle ? (défaut : oui) */
 		selectable?: (p: P, key: string) => boolean;
-		/** Les corps à envoyer pour la sélection, dans l'ordre des dates. */
-		acceptBodies?: (proposals: readonly P[], selected: ReadonlySet<string>) => B[];
+		/**
+		 * Les corps à envoyer pour la sélection, dans l'ordre des dates. Story 82-5b (AC-2) :
+		 * `vatChoices`, les choix de code TVA par clé de proposition (clé absente = aucun choix,
+		 * `null` = « Aucune »), que chaque constructeur applique à ses genres codables.
+		 */
+		acceptBodies?: (
+			proposals: readonly P[],
+			selected: ReadonlySet<string>,
+			vatChoices: ReadonlyMap<string, number | null>,
+		) => B[];
+		/**
+		 * Story 82-5b (AC-1) — les comptes du plan que la page du prestataire a chargés : numéro du
+		 * compte de TVA de la ligne, type et devise du compte de contrepartie (aucune seconde lecture).
+		 * fx-filtre-comptes : exempté — liste de lecture, jamais offerte au choix : elle nomme le
+		 * compte de TVA et juge la devise de la contrepartie (`VatProposalLine`).
+		 */
+		accounts?: AccountResponse[];
 		/** Libellé et détails d'un écart. */
 		gapLabel?: (f: ProviderFinding) => string;
 		gapDetails?: (f: ProviderFinding) => string | null;
@@ -173,6 +205,7 @@
 		proposalKind = (p) => p.type,
 		selectable = () => true,
 		acceptBodies = () => [],
+		accounts = [],
 		gapLabel = (f) => f.code,
 		gapDetails = () => null,
 		toReviewLabel = (f) => f.code,
@@ -217,9 +250,25 @@
 	let reviewError = $state<string | null>(null);
 	let reviewGen = 0;
 
+	// Story 82-5b (AC-1, AC-2) — le code TVA des propositions : la liste des codes et les
+	// inscriptions, lues une fois par chargement de la revue dans un lot tolérant (un échec rend
+	// `[]` ou `'unknown'`, la page reste utilisable), et les choix par clé de proposition (clé
+	// absente = aucun choix, `null` = « Aucune »), remis à zéro à chaque relecture.
+	let vatCodes = $state<VatCodeResponse[]>([]);
+	let vatRegistrations = $state<VatRegistrationsRead>('pending');
+	// Codes et inscriptions arrivent ensemble : tant que la première lecture est en vol, la ligne
+	// ne dit rien de l'absence du code proposé (revue de code P1, L1).
+	const vatCodesPending = $derived(vatRegistrations === 'pending');
+	const vatChoices = new SvelteMap<string, number | null>();
+
 	// Acceptation
 	let batchProgress = $state<{ current: number; total: number } | null>(null);
-	let acceptReport = $state<{ accepted: number; failed: ProviderFailedProposal[] } | null>(null);
+	// Story 82-5b (AC-4) — le compte rendu retient aussi les avertissements des acceptées.
+	let acceptReport = $state<{
+		accepted: number;
+		failed: ProviderFailedProposal[];
+		warnings: { warning: VatEntryWarning; journalEntryId: number | null }[];
+	} | null>(null);
 	let acceptError = $state<string | null>(null);
 
 	// Rattachement d'une ligne « à examiner » (modale du rapprochement)
@@ -260,10 +309,26 @@
 		reviewLoading = true;
 		reviewError = null;
 		try {
+			// Story 82-5b — la liste des codes (sans date, C-82-5-46) et les inscriptions
+			// (C-82-5-38), lues une fois par chargement, en même temps que la revue ; tolérantes
+			// (`[]`, `'unknown'`), elles ne retardent ni ne masquent la revue (posées à leur
+			// arrivée, sous la même garde de génération, C-82-5b-4).
+			void Promise.all([
+				listVatCodes().catch(() => [] as VatCodeResponse[]),
+				getVatSettings().then(
+					(s) => s.registrations as VatRegistrationsRead,
+					() => 'unknown' as const,
+				),
+			]).then(([codes, settings]) => {
+				if (myGen !== reviewGen) return;
+				vatCodes = codes;
+				vatRegistrations = settings;
+			});
 			const r = await getReview(account, yearId);
 			if (myGen !== reviewGen) return;
 			review = r;
 			selected = new Set();
+			vatChoices.clear();
 			onReviewLoaded?.();
 		} catch (err) {
 			if (myGen !== reviewGen) return;
@@ -345,18 +410,27 @@
 		const account = selectedAccount;
 		const accept = api.accept;
 		if (!review || account === null || accept === undefined) return;
-		const bodies = acceptBodies(review.proposals, selected);
+		const bodies = acceptBodies(review.proposals, selected, vatChoices);
 		if (bodies.length === 0) return;
 		const batches = chunkProposals(bodies);
 		accepting = true;
 		acceptError = null;
-		const report = { accepted: 0, failed: [] as ProviderFailedProposal[] };
+		const report = {
+			accepted: 0,
+			failed: [] as ProviderFailedProposal[],
+			warnings: [] as { warning: VatEntryWarning; journalEntryId: number | null }[],
+		};
 		try {
 			for (let i = 0; i < batches.length; i++) {
 				batchProgress = { current: i + 1, total: batches.length };
 				const res = await accept(account, batches[i]);
 				report.accepted += res.accepted.length;
 				report.failed.push(...res.failed);
+				for (const a of res.accepted) {
+					for (const warning of a.warnings ?? []) {
+						report.warnings.push({ warning, journalEntryId: a.journalEntryIds[0] ?? null });
+					}
+				}
 			}
 		} catch (err) {
 			acceptError = errorMessageOf(err);
@@ -521,6 +595,9 @@
 					{/each}
 				</ul>
 			{/if}
+			<!-- Story 82-5b (AC-4) — un avis par avertissement de TVA d'une acceptée (table de 81-5a ;
+			     rang de la ligne dans l'écriture écrite, tel quel), et le lien vers l'écriture. -->
+			<VatAcceptWarnings warnings={acceptReport.warnings} {testId} />
 		</section>
 	{/if}
 	{#if acceptError}
@@ -595,7 +672,27 @@
 								</td>
 								<td class="py-2 pr-4">{p.transaction.name ?? ''}</td>
 								<td class="py-2 pr-4 font-mono text-xs">{p.transaction.transactionId ?? ''}</td>
-								<td class="py-2">{@render proposalAction?.(p, key)}</td>
+								<td class="py-2">
+									{@render proposalAction?.(p, key)}
+									<!-- Story 82-5b (AC-1, AC-2) — le code TVA, rendu une fois ici pour les trois prestataires. -->
+									{#if isVatCodable(p.type)}
+										<VatProposalLine
+											kind={p.type}
+											vat={p.vat}
+											codes={vatCodes}
+											codesPending={vatCodesPending}
+											{accounts}
+											counterpartyAccountId={counterpartyAccountOf(p as Parameters<typeof counterpartyAccountOf>[0])}
+											registration={registrationAt(vatRegistrations, p.transaction.date)}
+											transactionCurrency={p.transaction.currency}
+											transactionId={proposalTransactionId(p)}
+											choice={choiceOf(vatChoices, key)}
+											onchoose={(id) => vatChoices.set(key, id)}
+											idPrefix="provider-vat-{key}"
+											disabled={accepting}
+										/>
+									{/if}
+								</td>
 							</tr>
 							{#each proposalLines(p) as line (line.id)}
 								{@render subLine(line, `${testId}-proposal-line-${line.id}`)}

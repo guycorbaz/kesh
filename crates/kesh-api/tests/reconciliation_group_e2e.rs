@@ -357,6 +357,7 @@ impl Ctx {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: s.accounts["3000"],
@@ -364,6 +365,7 @@ impl Ctx {
                         credit: amount,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -1738,6 +1740,7 @@ impl Ctx {
                         credit: Decimal::ZERO,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                     NewJournalEntryLine {
                         account_id: s.accounts["2000"],
@@ -1745,6 +1748,7 @@ impl Ctx {
                         credit: amount,
                         project_id: None,
                         foreign: None,
+                        vat: None,
                     },
                 ],
             },
@@ -2366,6 +2370,70 @@ async fn le_genre_de_l_annulation_hors_groupe(pool: MySqlPool) {
     assert_eq!(body["kind"], "entry");
     assert_eq!(body["invoiceId"], Value::Null);
     assert_eq!(body["cancelledInvoices"], json!([]));
+}
+
+/// Story 88-1b (AC-9, AC-12) — un compte gelé dans un lot : la facture seule
+/// rend `ACCOUNT_FROZEN` dans `failed[]` (en `200`), avec les `details` du
+/// refus HTTP ; le groupe, par son refus de groupe ; rien n'est écrit. Puis,
+/// un groupe accepté avant le gel : son annulation, datée de l'origine, est
+/// refusée en `409 ACCOUNT_FROZEN`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn tva8_1b_un_compte_gele_dans_un_lot_et_a_l_annulation(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let deja = ctx.facture("Z-0", "40.00", "2026-06-01").await;
+    let deja2 = ctx.facture("Z-00", "60.00", "2026-06-01").await;
+    let t0 = ctx.transaction("100.00", "2026-06-20").await;
+    let (ok, ko) = ctx.grouper(t0, &[deja, deja2], None).await;
+    assert!(ko.is_null(), "{ko}");
+    assert!(!ok.is_null());
+
+    let seule = ctx.facture("Z-1", "45.00", "2026-06-01").await;
+    let a = ctx.facture("Z-2", "10.00", "2026-06-01").await;
+    let b = ctx.facture("Z-3", "20.00", "2026-06-01").await;
+    let t1 = ctx.transaction("45.00", "2026-06-20").await;
+    let t2 = ctx.transaction("30.00", "2026-06-20").await;
+    sqlx::query("UPDATE accounts SET frozen_full_through = '2026-06-30' WHERE id = ?")
+        .bind(ctx.ledger)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let empreinte = ctx.empreinte().await;
+    let (s, body) = ctx
+        .accepter(json!([
+            { "type": "invoice", "bankTransactionId": t1, "invoiceId": seule },
+            { "type": "invoice_group", "bankTransactionId": t2, "invoiceIds": [a, b] }
+        ]))
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"], json!([]), "{body}");
+    let failed = body["failed"].as_array().unwrap();
+    assert_eq!(failed.len(), 2, "{body}");
+    for (f, tx) in failed.iter().zip([t1, t2]) {
+        assert_eq!(f["bankTransactionId"], tx, "{body}");
+        assert_eq!(f["errorCode"], "ACCOUNT_FROZEN", "{body}");
+        assert_eq!(
+            f["details"],
+            json!({
+                "accountId": ctx.ledger,
+                "accountNumber": "1020",
+                "level": "full",
+                "frozenThrough": "2026-06-30",
+                "attempted": "2026-06-20",
+            }),
+            "{body}"
+        );
+    }
+    assert_eq!(ctx.empreinte().await, empreinte, "rien d'écrit");
+
+    let (s, body) = ctx
+        .post(
+            &format!("/api/v1/reconciliation/transactions/{t0}/cancel"),
+            json!({}),
+        )
+        .await;
+    assert_refus(s, &body, 409, "ACCOUNT_FROZEN");
+    assert_eq!(body["error"]["details"]["accountNumber"], "1020", "{body}");
+    assert_eq!(ctx.empreinte().await, empreinte, "rien d'écrit");
 }
 
 /// Story 67-1a, revue P1 (M-2), AC 4 (ix bis) — le **groupe** contenant une facture

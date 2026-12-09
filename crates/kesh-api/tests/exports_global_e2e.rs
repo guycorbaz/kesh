@@ -256,6 +256,7 @@ async fn create_acc(
             currency: None,
             own_fx_accounts: None,
             mirror_account_id: None,
+            default_vat_code_id: None,
         },
     )
     .await
@@ -293,6 +294,7 @@ async fn post_entry(
                     credit: Decimal::ZERO,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
                 NewJournalEntryLine {
                     account_id: credit_account,
@@ -300,6 +302,7 @@ async fn post_entry(
                     credit: amount,
                     project_id: None,
                     foreign: None,
+                    vat: None,
                 },
             ],
         },
@@ -1108,6 +1111,13 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
         ("bank_transactions.csv", 0),
         ("reconciliation_rules.csv", 0),
         ("bank_profiles.csv", 0),
+        // Story tva1-1a (AC-14, C-1-18) : `seed_accounting_company` n'installe pas
+        // le jeu suisse — aucun code, aucune équivalence.
+        ("vat_codes.csv", 0),
+        ("vat_code_equivalences.csv", 0),
+        // Story tva1-3 (AC-14, AC-18) : aucun réglage TVA par défaut.
+        ("vat_registrations.csv", 0),
+        ("vat_years.csv", 0),
     ]);
     for (name, expected_count) in &expected {
         let actual = tables[*name]["rowCount"].as_u64().unwrap();
@@ -1116,6 +1126,135 @@ async fn export_global_zip_empty_company_explicit_row_count_map(pool: MySqlPool)
             "rowCount mismatch for {name}: expected={expected_count} actual={actual}"
         );
     }
+}
+
+/// Story tva1-1a, revue de code P1 (L-4) : `vat_codes.csv` et
+/// `vat_code_equivalences.csv` ne portent que les lignes de la société de
+/// l'appelant. Deux sociétés ayant chacune deux codes et une équivalence :
+/// l'export de A rend deux codes et une équivalence, tous de A.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_global_zip_codes_tva_et_equivalences_scopes(pool: MySqlPool) {
+    let ctx_a = seed_company(&pool, "co_a_tva", Role::Admin).await;
+    let ctx_b = seed_company(&pool, "co_b_tva", Role::Admin).await;
+    let mut codes_par_societe: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for company_id in [ctx_a.company_id, ctx_b.company_id] {
+        let mut ids = Vec::new();
+        for code in ["X1", "X2"] {
+            let r = sqlx::query(
+                "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+                 valid_effective, valid_flat_rate) VALUES (?, ?, 'L', 'sale', 220, NULL, ?, ?)",
+            )
+            .bind(company_id)
+            .bind(code)
+            .bind(code == "X1")
+            .bind(code == "X2")
+            .execute(&pool)
+            .await
+            .unwrap();
+            ids.push(r.last_insert_id() as i64);
+        }
+        sqlx::query(
+            "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
+             VALUES (?, 'flat_rate', ?)",
+        )
+        .bind(ids[0])
+        .bind(ids[1])
+        .execute(&pool)
+        .await
+        .unwrap();
+        codes_par_societe.insert(company_id, ids);
+    }
+    let a: std::collections::HashSet<String> = codes_par_societe[&ctx_a.company_id]
+        .iter()
+        .map(|id| id.to_string())
+        .collect();
+    // Story 81-1c (AC-5, AC-15) : une inscription suisse et une inscription DE
+    // au guichet unique ; l'export, qui n'est pas une lecture du réglage suisse,
+    // les rend toutes deux, avec juridiction et régime en fin de ligne.
+    sqlx::query(
+        "INSERT INTO vat_registrations (company_id, jurisdiction, scheme, registered_from, \
+         vat_number) VALUES (?, 'CH', 'domestic', '2024-01-01', 'CHE109322551'), \
+         (?, 'DE', 'oss_union', '2025-01-01', 'DE123456789')",
+    )
+    .bind(ctx_a.company_id)
+    .bind(ctx_a.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let app = spawn_app(pool).await;
+    let resp = app
+        .client
+        .get(app.url("/api/v1/exports/global.zip"))
+        .bearer_auth(&ctx_a.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body = resp.bytes().await.unwrap();
+    let entries = assert_zip_response(&body);
+
+    // Lignes de données d'un CSV, par nom de colonne.
+    let lignes = |name: &str| -> Vec<BTreeMap<String, String>> {
+        let raw = entry_bytes(&entries, name);
+        let texte = std::str::from_utf8(&raw[3..]).unwrap();
+        let mut it = texte.split("\r\n").filter(|l| !l.is_empty());
+        let cols: Vec<String> = it
+            .next()
+            .unwrap()
+            .split(';')
+            .map(|c| c.trim_matches('"').to_string())
+            .collect();
+        it.map(|l| {
+            cols.iter()
+                .cloned()
+                .zip(l.split(';').map(|c| c.trim_matches('"').to_string()))
+                .collect()
+        })
+        .collect()
+    };
+
+    let codes = lignes("vat_codes.csv");
+    assert_eq!(codes.len(), 2, "{codes:?}");
+    for c in &codes {
+        assert_eq!(c["company_id"], ctx_a.company_id.to_string(), "{c:?}");
+        assert!(a.contains(&c["id"]), "{c:?}");
+        assert_eq!(c["jurisdiction"], "CH", "{c:?}");
+    }
+    // Les en-têtes : les colonnes neuves en fin de ligne (Story 81-1c, AC-15).
+    let entete = |name: &str| -> Vec<String> {
+        let raw = entry_bytes(&entries, name);
+        std::str::from_utf8(&raw[3..])
+            .unwrap()
+            .split("\r\n")
+            .next()
+            .unwrap()
+            .split(';')
+            .map(|c| c.trim_matches('"').to_string())
+            .collect()
+    };
+    assert_eq!(entete("vat_codes.csv").last().unwrap(), "jurisdiction");
+    assert_eq!(entete("vat_rates.csv").last().unwrap(), "jurisdiction");
+    let e = entete("vat_registrations.csv");
+    assert_eq!(&e[e.len() - 2..], ["jurisdiction", "scheme"]);
+    assert_eq!(&e[..2], ["id", "company_id"]);
+    let inscriptions = lignes("vat_registrations.csv");
+    assert_eq!(inscriptions.len(), 2, "{inscriptions:?}");
+    assert!(
+        inscriptions
+            .iter()
+            .any(|r| r["jurisdiction"] == "DE" && r["scheme"] == "oss_union"),
+        "{inscriptions:?}"
+    );
+    let eqs = lignes("vat_code_equivalences.csv");
+    assert_eq!(eqs.len(), 1, "une équivalence de B est sortie : {eqs:?}");
+    assert!(a.contains(&eqs[0]["code_id"]), "{eqs:?}");
+    assert!(a.contains(&eqs[0]["equivalent_code_id"]), "{eqs:?}");
+    let meta = extract_meta(&entries);
+    assert_eq!(
+        meta["tables"]["vat_code_equivalences.csv"]["rowCount"].as_u64(),
+        Some(1)
+    );
 }
 
 // ============================================================
@@ -2206,6 +2345,7 @@ async fn export_global_zip_carries_a_modified_entry_and_its_trace(pool: MySqlPoo
         credit,
         project_id: None,
         foreign: None,
+        vat: None,
     };
     let created = journal_entries::create(
         &pool,
@@ -2442,7 +2582,9 @@ async fn export_global_ne_coupe_plus_la_fraction_de_centime(pool: MySqlPool) {
 ///
 /// ⛔ Ce test n'est pas vrai par construction : l'ensemble des colonnes et leur
 /// échelle viennent d'`information_schema`, non du code testé ; les décomptes
-/// (38 colonnes : 25 à quatre décimales, 10 à deux, 3 à dix) sont écrits à la
+/// (41 colonnes : 26 à quatre décimales, 12 à deux, 3 à dix, depuis la Story
+/// 81-4a ; le décompte de 39 que portait cette ligne datait d'avant les
+/// Stories 67-1a et 81-1a) sont écrits à la
 /// main ; les valeurs attendues viennent de la base (`CAST(… AS CHAR)`), non du
 /// sérialiseur. Une colonne `DECIMAL` ajoutée par une migration fait rougir le
 /// décompte et se nomme.
@@ -2604,6 +2746,28 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         cid,
         v2
     );
+    // vat_codes (Story tva1-1a) : impôt préalable, seule forme où une part
+    // déductible autre que 100 a un sens.
+    let code_400n = ins!(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective, deductible_pct) \
+         VALUES (?, 'IPM', 'Impôt préalable', 'purchase', 400, 'normal', TRUE, ?) RETURNING id",
+        cid,
+        v2
+    );
+    // Story tva1-4a : L1 devient une ligne de TVA à base déclarée (code de la
+    // société, rôle `tax`, groupe — `chk_jel_vat_all_or_none` refuse une base
+    // seule ; `chk_jel_vat_base_amount` la veut positive sur un rôle de TVA).
+    sqlx::query(
+        "UPDATE journal_entry_lines SET vat_code_id = ?, vat_role = 'tax', vat_group = 1, \
+         vat_base_amount = ? WHERE id = ?",
+    )
+    .bind(code_400n)
+    .bind(v4)
+    .bind(lignes[0])
+    .execute(&mut *conn)
+    .await
+    .unwrap();
     // bank_imports / bank_transactions
     let bank_id: i64 =
         sqlx::query_scalar("SELECT id FROM bank_accounts WHERE company_id = ? LIMIT 1")
@@ -2739,7 +2903,9 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         ),
         // Story 67-1a : + `invoice_settlements.fee_amount` (DECIMAL(19,2)), recompté
         // depuis `information_schema` (39 = 38 + 1, à 2 : 10 + 1).
-        (39, 25, 11, 3),
+        // Story 81-1a : + `vat_codes.deductible_pct` (à deux décimales) : 40, à 2 : 12.
+        // Story 81-4a : + `journal_entry_lines.vat_base_amount` (à quatre) : 41, à 4 : 26.
+        (41, 26, 12, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -2808,5 +2974,7 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         verifiees += 1;
     }
     // Story 67-1a : une colonne de plus (`invoice_settlements.fee_amount`).
-    assert_eq!(verifiees, 39);
+    // Story 81-1a : une colonne de plus (`vat_codes.deductible_pct`).
+    // Story 81-4a : une colonne de plus (`journal_entry_lines.vat_base_amount`).
+    assert_eq!(verifiees, 41);
 }

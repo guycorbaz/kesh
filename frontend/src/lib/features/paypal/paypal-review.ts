@@ -7,6 +7,7 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import { defaultFiscalYearId, selectedInDateOrder } from '$lib/features/provider/provider-review';
 import { accountNumberName } from '$lib/features/provider/provider-labels';
+import { bodyVatCodeId } from '$lib/features/provider/vat-proposal';
 import type { PaypalAcceptProposal, PaypalProposal } from './paypal.types';
 
 /** L'exercice proposé par défaut (règle commune aux prestataires, 40-7d). */
@@ -25,23 +26,32 @@ export function proposalKey(p: PaypalProposal): string {
 /**
  * Le corps d'acceptation d'une proposition ; `null` si elle est incomplète (un
  * retrait sans compte de destination). `withdrawalAccounts` : le compte choisi
- * à l'écran, par clé de proposition.
+ * à l'écran, par clé de proposition. Story 82-5b (AC-2) : `vatChoices`, les choix
+ * de code TVA par clé (clé absente = aucun choix) ; `fee` et `rule` portent
+ * toujours `vatCodeId` (`bodyVatCodeId`).
  */
 export function acceptBody(
 	p: PaypalProposal,
 	withdrawalAccounts: Readonly<Record<string, number | null>>,
+	vatChoices: ReadonlyMap<string, number | null> = new Map(),
 ): PaypalAcceptProposal | null {
 	switch (p.type) {
 		case 'link_entry':
 			return { type: 'link_entry', bankTransactionId: p.bankTransactionId, journalEntryId: p.journalEntryId };
 		case 'fee':
-			return { type: 'fee', bankTransactionId: p.bankTransactionId, feeAccountId: p.feeAccountId };
+			return {
+				type: 'fee',
+				bankTransactionId: p.bankTransactionId,
+				feeAccountId: p.feeAccountId,
+				vatCodeId: bodyVatCodeId(p, proposalKey(p), vatChoices),
+			};
 		case 'rule':
 			return {
 				type: 'rule',
 				bankTransactionId: p.bankTransactionId,
 				ruleId: p.ruleId,
 				counterpartyAccountId: p.counterpartyAccountId,
+				vatCodeId: bodyVatCodeId(p, proposalKey(p), vatChoices),
 			};
 		case 'conversion':
 			return {
@@ -67,9 +77,10 @@ export function selectedBodies(
 	proposals: readonly PaypalProposal[],
 	selected: ReadonlySet<string>,
 	withdrawalAccounts: Readonly<Record<string, number | null>>,
+	vatChoices: ReadonlyMap<string, number | null> = new Map(),
 ): PaypalAcceptProposal[] {
 	return selectedInDateOrder(proposals, selected, proposalKey, proposalTransactionId)
-		.map((p) => acceptBody(p, withdrawalAccounts))
+		.map((p) => acceptBody(p, withdrawalAccounts, vatChoices))
 		.filter((b): b is PaypalAcceptProposal => b !== null);
 }
 

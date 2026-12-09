@@ -1,0 +1,162 @@
+// Story 88-2 (AC-7, amendé à la revue de code P1) — ce que la fiche dit des gels
+// EN PLUS du motif de `modificationBlockedBy` : la cause du gel le plus strict
+// quand le motif en dit une autre, ce qui reste permis, et les autres gels en une
+// ligne. Le motif garde la parole et son remède. Le mock i18n rend le repli,
+// variables remplacées.
+//
+// Story 82-2b (AC-1, C-82-2-25, C-82-2-31, C-82-2-32) — ce qui reste permis suit la
+// table des trois branches : (a) cause autre que le gel des montants → la phrase de
+// « Modifier les attributs » si le bouton est offert, sinon « lecture seule » ; (b) gel
+// des montants, écriture modifiable → la phrase des gels (code TVA nommé) ; (c) gel des
+// montants, écriture non modifiable → la phrase du bouton s'il est offert, sinon rien.
+
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		args
+			? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_: string, k: string) => String(args[k] ?? ''))
+			: fallback
+}));
+
+import { editPermissionNotice, freezeCauseLabel } from './edit-permission-messages';
+import type { EditPermission, FreezeCause, ModificationBlocker } from './journal-entries.types';
+
+const PERMIS = { verdict: 'allowed', cause: null } as const;
+
+const COMPLET: FreezeCause = {
+	code: 'ACCOUNT_FROZEN_FULL',
+	label: '3000',
+	details: { accountId: 9, accountNumber: '3000', through: '2026-03-31' }
+};
+const MONTANTS: FreezeCause = {
+	code: 'ACCOUNT_FROZEN_AMOUNTS',
+	label: '1000',
+	details: { accountId: 8, accountNumber: '1000', through: '2026-06-30' }
+};
+const VERROU: FreezeCause = {
+	code: 'PERIOD_LOCKED',
+	label: '2026-03-31',
+	details: { through: '2026-03-31' }
+};
+const CLOS: FreezeCause = {
+	code: 'FISCAL_YEAR_CLOSED',
+	label: 'Exercice 2025',
+	details: { fiscalYearName: 'Exercice 2025' }
+};
+const POSTERIEUR: FreezeCause = {
+	code: 'LATER_FISCAL_YEAR_CLOSED',
+	label: 'Exercice 2027',
+	details: { fiscalYearName: 'Exercice 2027' }
+};
+
+function permission(amounts: FreezeCause | null, freezes: FreezeCause[]): EditPermission {
+	return {
+		amounts: amounts ? { verdict: 'refused', cause: amounts } : PERMIS,
+		vatAttributes: PERMIS,
+		otherAttributes: PERMIS,
+		freezes
+	};
+}
+
+function fiche(
+	modifiable: boolean,
+	modificationBlockedBy: ModificationBlocker | null,
+	editPermission: EditPermission | undefined
+) {
+	return { modifiable, modificationBlockedBy, editPermission };
+}
+
+describe('freezeCauseLabel — une phrase par cause', () => {
+	it.each([
+		[COMPLET, 'Le compte 3000 est gelé complètement jusqu’au 31.03.2026'],
+		[MONTANTS, 'Les montants du compte 1000 sont gelés jusqu’au 30.06.2026'],
+		[VERROU, 'La période est verrouillée jusqu’au 31.03.2026'],
+		[CLOS, 'L’exercice Exercice 2025 est clôturé'],
+		[POSTERIEUR, 'L’exercice postérieur Exercice 2027 est clôturé']
+	] as const)('%o', (cause, attendu) => {
+		expect(freezeCauseLabel(cause)).toContain(attendu);
+	});
+
+	it('une cause inconnue (bundle périmé) rend une chaîne vide', () => {
+		expect(
+			freezeCauseLabel({ code: 'AUTRE' as FreezeCause['code'], label: null, details: null })
+		).toBe('');
+	});
+});
+
+describe('editPermissionNotice — ce que les gels ajoutent au motif', () => {
+	it('aucun gel sur les montants, ou editPermission absent : rien à dire', () => {
+		expect(editPermissionNotice(fiche(true, null, permission(null, [])))).toBeNull();
+		expect(editPermissionNotice(fiche(true, null, undefined))).toBeNull();
+	});
+
+	it('gel des montants, écriture modifiable : la cause et ce qui reste modifiable', () => {
+		const n = editPermissionNotice(fiche(true, null, permission(MONTANTS, [MONTANTS])))!;
+		expect(n.cause).toContain('Les montants du compte 1000 sont gelés jusqu’au 30.06.2026');
+		expect(n.remaining).toContain(
+			'le journal, le libellé, le code TVA et les comptes analytiques restent modifiables'
+		);
+		expect(n.others).toBeNull();
+		// Branche (b) : la même phrase, bouton des attributs offert ou non.
+		expect(editPermissionNotice(fiche(true, null, permission(MONTANTS, [MONTANTS])), true)!.remaining).toBe(
+			n.remaining
+		);
+	});
+
+	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED', 'ENTRY_IS_FX_REVALUATION'] as const)(
+		'gel des montants et motif %s qui ferme « Modifier », bouton non offert : la cause, sans rien promettre de modifiable',
+		(motif) => {
+			const n = editPermissionNotice(fiche(false, motif, permission(MONTANTS, [MONTANTS])))!;
+			expect(n.cause).toContain('Les montants du compte 1000 sont gelés');
+			expect(n.remaining).toBeNull();
+		}
+	);
+
+	it.each(['OWNED_BY_INVOICE', 'ENTRY_LETTERED'] as const)(
+		'gel des montants et motif %s, bouton des attributs offert : la phrase du bouton (C-82-2-32)',
+		(motif) => {
+			const n = editPermissionNotice(fiche(false, motif, permission(MONTANTS, [MONTANTS])), true)!;
+			expect(n.cause).toContain('Les montants du compte 1000 sont gelés');
+			expect(n.remaining).toContain('Les montants ne se modifient plus');
+			expect(n.remaining).toContain('Modifier les attributs');
+		}
+	);
+
+	it.each([
+		['ACCOUNT_FROZEN_FULL', COMPLET],
+		['PERIOD_LOCKED', VERROU],
+		['FISCAL_YEAR_CLOSED', CLOS],
+		['LATER_FISCAL_YEAR_CLOSED', POSTERIEUR]
+	] as const)('motif %s égal à la cause : rien à ajouter (le motif porte le remède)', (motif, cause) => {
+		expect(editPermissionNotice(fiche(false, motif, permission(cause, [cause])))).toBeNull();
+	});
+
+	it('motif égal à la cause, et un autre gel : seul « Aussi : » s’ajoute', () => {
+		const n = editPermissionNotice(
+			fiche(false, 'ACCOUNT_FROZEN_FULL', permission(COMPLET, [COMPLET, VERROU]))
+		)!;
+		expect(n.cause).toBeNull();
+		expect(n.remaining).toBeNull();
+		expect(n.others).toBe('Aussi : La période est verrouillée jusqu’au 31.03.2026.');
+	});
+
+	it('une pièce sous verrou de période, bouton des attributs non offert : en lecture seule', () => {
+		const n = editPermissionNotice(fiche(false, 'OWNED_BY_INVOICE', permission(VERROU, [VERROU])))!;
+		expect(n.cause).toContain('La période est verrouillée');
+		expect(n.remaining).toBe('L’écriture est en lecture seule.');
+		expect(n.remaining).not.toContain('tout');
+	});
+
+	it('une pièce sous verrou de période, bouton offert : la phrase du bouton, non « lecture seule »', () => {
+		const n = editPermissionNotice(fiche(false, 'OWNED_BY_INVOICE', permission(VERROU, [VERROU])), true)!;
+		expect(n.cause).toContain('La période est verrouillée');
+		expect(n.remaining).toBe(
+			'Les montants ne se modifient plus ; ce que l’écriture permet encore de corriger (code TVA, base déclarée, libellé, comptes analytiques) se corrige par « Modifier les attributs ».'
+		);
+	});
+
+	it('motif égal à la cause, bouton offert : rien de plus (sortie anticipée inchangée)', () => {
+		expect(editPermissionNotice(fiche(false, 'PERIOD_LOCKED', permission(VERROU, [VERROU])), true)).toBeNull();
+	});
+});
