@@ -2677,14 +2677,14 @@ admin-restore-files-missing = Giustificativi referenziati introvabili dopo il ri
 admin-restore-action-relogin = Riconnettersi
 admin-restore-error-unknown-outcome = La risposta del server non è arrivata: l'import potrebbe essere andato a buon fine. Riconnettetevi per verificare lo stato dell'installazione.
 export-global-title = Esportazione globale dei vostri dati
-export-global-description = Esportate tutta la vostra contabilità in formato CSV in un file ZIP: piano dei conti, scritture, fatture di vendita e di acquisto, note di credito, pagamenti, conti analitici, contatti, dati bancari e registro di audit. Utilizzate questa esportazione per archiviare i dati per 10 anni (CO svizzero art. 958f) o per migrare verso un altro software.
+export-global-description = Esportate tutta la vostra contabilità in formato CSV in un file ZIP: piano dei conti, scritture, fatture di vendita e di acquisto, note di credito, pagamenti, conti analitici, contatti, dati bancari e registro di audit. Questa copia si legge in un altro software; non sostituisce la conservazione legale dei vostri libri, che resta a vostro carico.
 export-global-button = Avvia esportazione
 export-global-loading = Generazione esportazione…
 export-global-success = Esportazione scaricata.
 export-global-error-generic = Impossibile generare l'esportazione globale. Verificate la connessione e riprovate.
 export-global-filename-hint = Il file sarà scaricato con il nome kesh-export-{ $companyShort }-{ $date }.zip
 export-global-content-includes = L'esportazione contiene 31 tabelle: piano dei conti, esercizi, scritture e relative righe, contatti e persone di contatto, prodotti, conti analitici, fatture di vendita e righe, note di credito e righe, pagamenti, fatture fornitori e righe, documenti fornitori importati, lotti di pagamento e voci, conti bancari, importazioni e transazioni, aliquote IVA, tassi di cambio, impostazioni di fatturazione e sollecito, regole di riconciliazione, profili di importazione, registro di audit — e un manifesto metadata.json con l'hash SHA-256 di ogni file.
-export-global-content-excludes = Deliberatamente non incluso: i contatori di numerazione (i numeri assegnati figurano già sui documenti), le chiavi API e i token di sessione (sono segreti), il registro degli utenti (il registro di audit riporta il nome dell'autore al momento della scrittura), i modelli di e-mail e lo stato di installazione (configurazione, non contabilità). I giustificativi (file) non sono ancora inclusi.
+export-global-content-excludes = Deliberatamente non incluso: i contatori di numerazione (i numeri assegnati figurano già sui documenti), le chiavi API e i token di sessione (sono segreti), il registro degli utenti (il registro di audit riporta il nome dell'autore al momento della scrittura), i modelli di e-mail e lo stato di installazione (configurazione, non contabilità). I file dei giustificativi e i PDF delle fatture non ci sono: il salvataggio completo dell'amministratore li contiene.
 export-global-souverainete-note = I vostri dati vi appartengono. Kesh non effettua alcuna copia di questa esportazione sui suoi server.
 error-global-export-failed = L'esportazione globale non è potuta essere generata. Se il problema persiste, contattate l'assistenza.
 error-admin-full-export-failed = L'esportazione completa dell'installazione non è potuta essere generata. Riprovate tra poco; se il problema persiste, contattate l'assistenza.
@@ -2884,6 +2884,10 @@ settings-company-name-required = Il nome della società è obbligatorio.
 settings-company-name-too-long = Il nome della società supera { $max } caratteri ({ $got }): la QR-fattura non ne ammette di più.
 settings-company-name-conflict = Conflitto di versione — i dati sono stati ricaricati, riprovare.
 settings-company-name-conflict-reload-failed = Conflitto di versione e ricaricamento impossibile — ricaricare la pagina.
+settings-company-ide-saved = Numero IDI della società salvato
+settings-company-ide-help = Facoltativo. Appare sui vostri documenti. Vuoto = nessun numero stampato. Un PDF già fissato non cambia.
+settings-company-ide-conflict = Conflitto di versione — i dati sono stati ricaricati, riprovare.
+settings-company-ide-conflict-reload-failed = Conflitto di versione e ricaricamento impossibile — ricaricare la pagina.
 
 # Story v0172-session (0.17.3, CR #891) — section « Session » des paramètres et page de connexion.
 settings-session-title = Sessione
@@ -3309,6 +3313,8 @@ supplier-invoices-cancel-blocked-no-fiscal-year = Nessun esercizio aperto copre 
 # Story 63-1 (#1754) — l'annullamento porta la data dell'acquisto: sotto il limite del blocco, la scheda lo annuncia.
 supplier-invoices-cancel-blocked-period-locked = La scrittura d'acquisto di questa fattura è in un periodo bloccato: per poterla annullare, un amministratore deve riportare il blocco prima della sua data.
 supplier-invoices-cancel-blocked-in-payment-batch = Questa fattura figura in un lotto di pagamento in corso: annullate prima il lotto se non è mai stato scaricato; altrimenti, un amministratore libera la fattura dal lotto.
+supplier-invoices-pay-in-batch = In attesa di pagamento nel lotto n. { $batch } (esecuzione il { $date }). Per pagarla da sola, annullate prima questo lotto se non è mai stato scaricato; altrimenti, un amministratore libera la fattura dal lotto. Se la banca lo ha eseguito, confermate il lotto.
+supplier-invoices-pay-in-batch-link = Apri il lotto n. { $batch }
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Annulla il pagamento
@@ -3544,6 +3550,7 @@ credit-notes-col-total-ttc = Totale IVA inclusa
 credit-notes-col-unit-price = Prezzo unitario
 credit-notes-col-vat = IVA %
 credit-notes-confirm-body = Verrà creata e contabilizzata immediatamente una nota di credito totale: storna la scrittura di questa fattura (il saldo del cliente torna a zero) e la fattura passa allo stato «annullata». L’azione è definitiva. Continuare?
+credit-notes-blocked-settled-body = Una nota di credito non è possibile: questa fattura ha un pagamento o un saldo. Annullali prima nell’elenco «{ $list }» di questa pagina; se uno di essi non può essere annullato, l’elenco ne indica il motivo.
 credit-notes-create-button = Crea una nota di credito
 credit-notes-create-error = Creazione della nota di credito non riuscita
 credit-notes-unknown-rereading = Rilettura in corso…
@@ -3576,6 +3583,7 @@ payment-batches-failed-supplier-invoice-not-found = Fattura non trovata
 payment-batches-failed-supplier-invoice-not-open = Fattura non da pagare (bozza, pagata o annullata)
 payment-batches-failed-held-by-payment-batch = Trattenuta dal lotto di pagamento n. { $batch }: un amministratore deve prima liberarla
 payment-batches-failed-held-by-payment-batch-final = Trattenuta definitivamente dal lotto di pagamento n. { $batch }: pagatela tramite la riconciliazione
+payment-batches-failed-supplier-invoice-total-not-at-centime = Totale { $amount }: più di due decimali (fattura registrata prima della versione 0.17.0). Riportatela in bozza, correggetela al centesimo e convalidatela di nuovo prima di inserirla in un lotto di pagamento.
 payment-batches-status-cancelled = Annullato
 payment-batches-status-confirmed = Confermato
 payment-batches-status-generated = Creato
@@ -3686,6 +3694,7 @@ payment-batches-lot = Lotto
 payment-batches-msg-id = MsgId
 payment-batches-new = Crea un lotto di bonifici
 payment-batches-no-open = Nessuna fattura fornitore convalidata da pagare.
+payment-batches-invoice-in-batch = Già nel lotto n. { $batch }
 payment-batches-open = apri e scarica il file
 payment-batches-payment-date = Data di pagamento effettiva
 payment-batches-rejected = Fatture non incluse:

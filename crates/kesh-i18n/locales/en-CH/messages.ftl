@@ -2677,14 +2677,14 @@ admin-restore-files-missing = Referenced documents not found after the restore: 
 admin-restore-action-relogin = Log back in
 admin-restore-error-unknown-outcome = The server's response did not arrive: the import may have completed. Log back in to check the state of the installation.
 export-global-title = Global export of your data
-export-global-description = Export your entire accounting as CSV in a ZIP file: chart of accounts, journal entries, sales and supplier invoices, credit notes, settlements, analytical accounts, contacts, banking data and audit log. Use this export to archive your data for 10 years (Swiss CO art. 958f) or to migrate to another application.
+export-global-description = Export your entire accounting as CSV in a ZIP file: chart of accounts, journal entries, sales and supplier invoices, credit notes, settlements, analytical accounts, contacts, banking data and audit log. This copy can be read in another application; it does not replace the legal retention of your books, which remains your responsibility.
 export-global-button = Start export
 export-global-loading = Generating export…
 export-global-success = Export downloaded.
 export-global-error-generic = Could not generate the global export. Check your connection and try again.
 export-global-filename-hint = The file will be downloaded as kesh-export-{ $companyShort }-{ $date }.zip
 export-global-content-includes = The export contains 31 tables: chart of accounts, fiscal years, journal entries and lines, contacts and contact persons, products, analytical accounts, sales invoices and lines, credit notes and lines, settlements, supplier invoices and lines, imported supplier documents, payment batches and items, bank accounts, imports and transactions, VAT rates, exchange rates, invoicing and dunning settings, reconciliation rules, import profiles, audit log — plus a metadata.json manifest with the SHA-256 hash of each file.
-export-global-content-excludes = Deliberately not included: numbering counters (the numbers already appear on the documents themselves), API keys and session tokens (these are secrets), the user registry (the audit log carries each author's name as recorded at the time), email templates and installation state (configuration, not accounting). Supporting documents (files) are not yet included.
+export-global-content-excludes = Deliberately not included: numbering counters (the numbers already appear on the documents themselves), API keys and session tokens (these are secrets), the user registry (the audit log carries each author's name as recorded at the time), email templates and installation state (configuration, not accounting). The files of supporting documents and the invoice PDFs are not in it: the administrator's full backup contains them.
 export-global-souverainete-note = Your data belongs to you. Kesh keeps no copy of this export on its servers.
 error-global-export-failed = The global export could not be generated. If the problem persists, please contact support.
 error-admin-full-export-failed = The full installation export could not be generated. Please try again shortly; if the problem persists, contact support.
@@ -2891,6 +2891,10 @@ settings-company-name-required = The company name is required.
 settings-company-name-too-long = The company name exceeds { $max } characters ({ $got }): the QR-bill allows no more.
 settings-company-name-conflict = Version conflict — data reloaded, please try again.
 settings-company-name-conflict-reload-failed = Version conflict and reload failed — reload the page.
+settings-company-ide-saved = Company UID number saved
+settings-company-ide-help = Optional. Printed on your documents. Empty = no number printed. A PDF already frozen does not change.
+settings-company-ide-conflict = Version conflict — data reloaded, please try again.
+settings-company-ide-conflict-reload-failed = Version conflict and reload failed — reload the page.
 
 # Story v0172-session (0.17.3, CR #891) — section « Session » des paramètres et page de connexion.
 settings-session-title = Session
@@ -3314,6 +3318,8 @@ supplier-invoices-cancel-blocked-no-fiscal-year = No open fiscal year covers tod
 # Story 63-1 (#1754) — the cancellation is dated as the purchase: under the lock bound, the page says so in advance.
 supplier-invoices-cancel-blocked-period-locked = This invoice's purchase entry is in a locked period: to be able to cancel it, an administrator must move the lock back before its date.
 supplier-invoices-cancel-blocked-in-payment-batch = This invoice is part of a payment batch in progress: cancel the batch first if it was never downloaded; otherwise, an administrator releases the invoice from the batch.
+supplier-invoices-pay-in-batch = Awaiting payment in batch no. { $batch } (execution on { $date }). To pay it on its own, cancel this batch first if it was never downloaded; otherwise, an administrator releases the invoice from the batch. If the bank executed it, confirm the batch.
+supplier-invoices-pay-in-batch-link = Open batch no. { $batch }
 
 ## Story 25-3-a-2 (#414) — annuler un règlement fournisseur
 supplier-invoices-settlement-cancel-button = Cancel the settlement
@@ -3549,6 +3555,7 @@ credit-notes-col-total-ttc = Total incl. VAT
 credit-notes-col-unit-price = Unit price
 credit-notes-col-vat = VAT %
 credit-notes-confirm-body = A full credit note will be created and posted immediately: it reverses this invoice’s journal entry (the customer balance returns to zero) and the invoice moves to “cancelled” status. This action is final. Continue?
+credit-notes-blocked-settled-body = A credit note is not possible: this invoice has a settlement or a write-off. Cancel them first in the “{ $list }” list on this page; if one of them cannot be cancelled, the list gives the reason.
 credit-notes-create-button = Create a credit note
 credit-notes-create-error = Credit note creation failed
 credit-notes-unknown-rereading = Reading again…
@@ -3581,6 +3588,7 @@ payment-batches-failed-supplier-invoice-not-found = Invoice not found
 payment-batches-failed-supplier-invoice-not-open = Invoice not to be paid (draft, paid or cancelled)
 payment-batches-failed-held-by-payment-batch = Held by payment batch no. { $batch }: an administrator must release it first
 payment-batches-failed-held-by-payment-batch-final = Held permanently by payment batch no. { $batch }: settle it through reconciliation
+payment-batches-failed-supplier-invoice-total-not-at-centime = Total { $amount }: more than two decimals (invoice entered before version 0.17.0). Set it back to draft, correct it to the cent, then validate it again before adding it to a payment batch.
 payment-batches-status-cancelled = Cancelled
 payment-batches-status-confirmed = Confirmed
 payment-batches-status-generated = Created
@@ -3691,6 +3699,7 @@ payment-batches-lot = Batch
 payment-batches-msg-id = MsgId
 payment-batches-new = Create transfer batch
 payment-batches-no-open = No validated supplier invoice to pay.
+payment-batches-invoice-in-batch = Already in batch no. { $batch }
 payment-batches-open = open and download the file
 payment-batches-payment-date = Actual payment date
 payment-batches-rejected = Invoices not included:

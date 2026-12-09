@@ -337,24 +337,24 @@ L'e-mail a son propre bloc et son bouton \emph{Modifier}, champ \emph{E-mail (ad
     \item Longueurs maximales~: e-mail 320 caractères, téléphone 50, site web 255. Kesh refuse une valeur trop longue, sans la couper~; le message dit le maximum. % R094 % R095
     \item Les avoirs portent les mêmes coordonnées. Elles s'impriment sur tout document dont le PDF n'est pas figé (\S\ref{sec:pdf-fige}). % R096 % R097
     \item Une coordonnée très longue s'imprime raccourcie, suivie de «~\ldots~»~; les paramètres gardent la valeur complète. % R098
-    \item Kesh refuse un document, facture ou avoir, dont l'en-tête ne tient plus sur la page. Le message invite à supprimer une coordonnée~: chacune prend une ligne, la raccourcir ne libère rien. % R099 % R101
+    \item Kesh refuse un document, facture, avoir ou rappel, dont l'en-tête ne tient plus sur la page. Le message invite à supprimer une coordonnée~: chacune prend une ligne, la raccourcir ne libère rien. % R099 % R101
     \item Une adresse de destinataire de nombreuses lignes peut aussi remplir l'en-tête. % R100
 \end{itemize}
 
 %%── 12 ──
-\subsection{Corriger l'adresse et le nom de votre entreprise}\label{sec:corriger-adresse-nom}
+\subsection{Corriger l'adresse, le nom et le numéro IDE de votre entreprise}\label{sec:corriger-adresse-nom}
 
 \keshconcept
 
-L'adresse et le nom de votre entreprise s'impriment sur chaque document. Ils se corrigent dans les paramètres, sans l'assistant de démarrage.
+L'adresse, le nom et le numéro IDE de votre entreprise s'impriment sur chaque document. Ils se corrigent dans les paramètres, sans l'assistant de démarrage.
 
 \keshmiseenoeuvre
-Dans \emph{Paramètres}, section \emph{Organisation}, cliquez sur \emph{Modifier} en face de \emph{Adresse} ou de \emph{Nom}. Corrigez, puis enregistrez.
+Dans \emph{Paramètres}, section \emph{Organisation}, cliquez sur \emph{Modifier} en face de \emph{Adresse}, de \emph{Nom} ou de \emph{IDE}. Corrigez, puis enregistrez.
 
 \keshregles
 
 \begin{itemize}
-    \item Seul un \emph{Administrateur} corrige l'adresse et le nom. % R102
+    \item Seul un \emph{Administrateur} corrige l'adresse, le nom et le numéro IDE~; les autres rôles les lisent, et une clé d'API ne le peut pas. % R102
     \item Le NPA et la localité sont obligatoires. Un champ fait d'un seul caractère invisible compte pour vide. % R103
     \item Le pays s'écrit en code ISO connu de deux lettres~: «~CH~», «~FR~», «~DE~». % R104
 \end{itemize}
@@ -388,7 +388,12 @@ Dans \emph{Paramètres}, section \emph{Organisation}, cliquez sur \emph{Modifier
     \item Le PDF exige d'autres données que l'adresse (\S\ref{sec:pdf-qr-facture}). % R118
     \item Le nom corrigé vaut pour tout ce que Kesh produit ensuite~: factures, avoirs, e-mails, ordres de paiement, rapports. Un PDF figé ne change pas (\S\ref{sec:pdf-fige}). % R119 % R120
     \item Pour une personne physique, le prénom et le nom de l'assistant restent~: seul le nom des documents change. % R121
-    \item Le numéro IDE ne se modifie pas ici. % R122
+    \item Le numéro IDE s'ajoute, se corrige ou s'efface ici. Il est facultatif~: vous pouvez ne pas en avoir. % R122
+    \item Kesh contrôle le numéro IDE comme l'assistant de démarrage~: le format \texttt{CHE-XXX.XXX.XXX}, avec ou sans séparateurs, le suffixe \texttt{MWST}, \texttt{TVA} ou \texttt{IVA} toléré, et la clé de contrôle. Un numéro refusé reste à l'écran, avec le message. % R122 (96-6)
+    \item Un champ \emph{IDE} vidé efface le numéro~: la ligne IDE disparaît des documents produits ensuite. % R122 (96-6)
+    \item Un changement de numéro IDE ne touche que l'en-tête des documents~: un PDF figé reste tel quel, et le refigeage ne le corrige pas (il ne sert qu'à un fichier disparu). Une facture validée jamais téléchargée ni envoyée, un avoir, un rappel et l'e-mail d'essai prennent le nouveau numéro. Ni la QR-facture, ni le décompte de TVA, ni un ordre de paiement, ni une écriture ne portent l'IDE. % R122 (96-6)
+    \item Le journal d'audit garde l'ancien et le nouveau numéro. % R122 (96-6)
+    \item Ajouter un numéro ajoute une ligne à l'en-tête des documents. Si l'en-tête tenait tout juste sur la page, une facture non figée, un avoir ou un rappel peut alors être refusé (voir plus haut)~: retirez une coordonnée. % R122 (96-6)
 \end{itemize}
 
 %%── 13 ──
@@ -404,7 +409,7 @@ Comparez votre saisie aux valeurs affichées sous les champs, corrigez-la au bes
 \keshregles
 
 \begin{itemize}
-    \item Le contrôle porte sur le nom, l'adresse, l'e-mail, le téléphone et le site. Après un refus, Kesh relit la société. % R123
+    \item Le contrôle porte sur le nom, l'adresse, le numéro IDE, l'e-mail, le téléphone et le site. Après un refus, Kesh relit la société. % R123
     \item Sous chaque champ modifié par vous et changé par un autre s'affiche la valeur \emph{Enregistré entre-temps}, ou \emph{(vide)} si elle a été effacée. % R124 % R125
     \item Votre saisie reste. Un avis dit qu'enregistrer de nouveau remplacera ces valeurs. % R126
     \item Un champ non touché prend la valeur enregistrée, avec la mention \emph{Repris de l'enregistrement entre-temps}. % R127
@@ -875,7 +880,7 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
 Lettrage figé~: prenez sa date la plus récente, en général celle du dernier règlement. Un administrateur recule le verrou avant elle, et rouvre de même son exercice s'il est clôturé ou suivi d'un exercice clôturé. % R320
 
 %%── 29 ──
-\subsection{Le lettrage d'une facture soldée}
+\subsection{Le lettrage d'une facture soldée}\label{sec:lettrage-facture}
 
 \keshconcept
 
@@ -1075,7 +1080,8 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item La liste des avoirs montre, sous \emph{Total TTC}, le total TVA comprise de chaque avoir, arrondi repris de la facture compris. Sans TVA, il égale le hors taxe, à l'arrondi à 5~centimes près. La liste ne se trie pas. % R453
     \item Le pied du détail d'un avoir montre son \emph{Total HT}, puis son \emph{Total TTC}~: celui que la liste et le PDF reprennent. % R454
     \item Le détail d'un avoir n'a ni récapitulatif de la TVA ni ligne d'arrondi~: l'écart entre ses deux totaux ne s'y détaille pas. % R454
-    \item Kesh refuse un avoir dès qu'un règlement existe, même partiel~: annulez-le d'abord (\S\ref{sec:annuler-reglement}). % R381
+    \item Kesh refuse un avoir tant que la facture porte un règlement ou un solde, même partiel. La fenêtre «~Créer un avoir~» le dit avant la confirmation. Elle renvoie à la liste «~Règlements~» de la fiche, où l'on annule d'abord le règlement ou le solde. Si l'un d'eux ne s'annule pas (rapproché, période close…), la liste en donne le motif (\S\ref{sec:annuler-reglement}). % R381
+    \item Une facture \emph{Payée} sans règlement à la liste (\S\ref{sec:lettrage-facture}) refuse aussi l'avoir~: la fenêtre ne le dit qu'au refus. % R468
     \item Un reste que le client ne paiera pas se solde en perte (\S\ref{sec:solder-reste}). % R382
     \item La date de l'avoir tombe dans un exercice ouvert. % R391
     \item Si la réponse se perd à «~Créer un avoir~», l'avoir a peut-être été écrit. Kesh ferme le dialogue et relit la facture. % report epic 75

@@ -1473,7 +1473,16 @@ const ATTENDU = {
 	// `ManualStatementForm.svelte`, et la mention `bank-import-manual-optional` posée aux deux champs de solde, et
 	// `bank-import-manual-preview-ok-no-balances` de la vérification sans soldes), relevé par la garde.
 	// Fusion de la 95-1 dans l'Epic 95 (2026-12-08) : les deux côtés gardés ; 4286 + 4 = **4290**, confirmé par la garde.
-	sitesTotal: 4290,
+	// Story 96-1 (#1844) : le libellé du refus d'une facture au total sous le centime (`payment-batches-failed-supplier-invoice-total-not-at-centime`) : 4279 + 1 = **4280**, relevé par la garde (`expected 4280 to be 4279`).
+	// Story 96-6 (#1959) : le bloc IDE de la page Paramètres (`settings-company-ide-saved`, `-help`, `-conflict`, `-conflict-reload-failed`, et `common-edit`, `common-save`, `common-cancel`, `common-error` : huit sites d'appel ; `settings-field-ide` était déjà compté) : 4280 + 8 = **4288**.
+	// Story 96-11 (#1878) : l'avis « Créer un avoir » sur une facture réglée — `credit-notes-blocked-settled-body`, son argument `invoices-settlements-title` et le bouton de fermeture `common-back` : 4280 + 3 = **4283**, confirmé par la garde (vitest complet).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4288 + 3 = **4291**.
+	// Story 96-9 (#1879) : « Déjà dans le lot n° { $batch } » (`payment-batches-invoice-in-batch`) : 4280 + 1 = **4281**, relevé par la garde (`expected 4281 to be 4280`).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4291 + 1 = **4292**.
+	// Story 96-10 (#1880) : les deux clés de l'avis « facture dans un lot Créé » (`supplier-invoices-pay-in-batch`, `…-link`) : 4280 + 2 = **4282**, relevé par la garde (`expected 4282 to be 4280`).
+	// Branche commune de l'Epic 96 : les deux côtés gardés ; 4292 + 2 = **4294**.
+	// Intégration de la release du 2026-12-11, Epic 96 : les deux côtés gardés ; 4290 + 15 = **4305**.
+	sitesTotal: 4305,
 	sitesNonResolus: 31,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/

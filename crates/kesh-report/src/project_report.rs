@@ -389,7 +389,8 @@ fn bind_period<'q, O>(
 pub struct ProjectReturnSection {
     pub project: ProjectInfo,
     pub is_root: bool,
-    /// Coût investi = Σ `Expense` + Σ `Asset` hors trésorerie 10xx (DC8).
+    /// Coût investi = Σ `Expense` + Σ `Asset` d'immobilisation (numéro de 14 à 18, #1981) :
+    /// ni la trésorerie, ni les créances, ni la TVA récupérable, ni les autres actifs circulants.
     pub cout_investi: Decimal,
     /// Revenus = Σ `Revenue`.
     pub revenus: Decimal,
@@ -441,7 +442,8 @@ fn rendement_pct(revenus: Decimal, cout_investi: Decimal) -> Option<Decimal> {
 }
 
 /// Génère le rapport « Rendement par projet » : par sous-projet, coût investi
-/// (Expense + Asset hors 10xx), revenus (Revenue), résultat net et rendement %.
+/// (Expense + Asset d'immobilisation, numéros 14 à 18 : `REGEXP '^1[4-8]'`, #1981), revenus
+/// (Revenue), résultat net et rendement %.
 pub async fn generate_project_return(
     pool: &MySqlPool,
     company_id: i64,
@@ -455,7 +457,7 @@ pub async fn generate_project_return(
     let sql = format!(
         "SELECT jel.project_id AS project_id, \
                 COALESCE(SUM(CASE WHEN a.account_type = 'Expense' \
-                                   OR (a.account_type = 'Asset' AND a.number NOT LIKE '10%') \
+                                   OR (a.account_type = 'Asset' AND a.number REGEXP '^1[4-8]') \
                                  THEN jel.debit - jel.credit ELSE 0 END), 0) AS cout_investi, \
                 COALESCE(SUM(CASE WHEN a.account_type = 'Revenue' \
                                  THEN jel.credit - jel.debit ELSE 0 END), 0) AS revenus, \
@@ -494,7 +496,7 @@ pub async fn generate_project_return(
             .map(|r| (r.cout_investi, r.revenus, r.charges))
             .unwrap_or((Decimal::ZERO, Decimal::ZERO, Decimal::ZERO));
         if cout.is_zero() && rev.is_zero() && charges.is_zero() {
-            continue; // section sans mouvement → omise
+            continue; // coût, revenus et charges nuls → section omise (#1981)
         }
         tot_cout += cout;
         tot_rev += rev;
