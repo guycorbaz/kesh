@@ -108,7 +108,7 @@ Le libellé n'en fait pas partie. Kesh ne les écarte jamais en silence~: l'aper
     \item Un fichier déjà importé en entier est signalé à part. Il ne s'importe qu'après confirmation. % R101
     \item Kesh reconnaît un fichier déjà importé à son contenu, pour la société, quel que soit son nom. % R107
     \item Une ligne qui ressemble à une ligne déjà importée, sans l'être, est importée et signalée. Vérifiez-la dans la liste des transactions du compte. % R104
-    \item Une ligne déjà importée, reprise par un autre fichier, reste reconnue comme doublon. % R102
+    \item Une ligne déjà importée, reprise par un autre fichier, reste reconnue comme doublon, même avec un caractère spécial. La puce suivante est la seule exception. % R102
     \item Une ligne importée plus tôt, dont la référence porte un caractère spécial, peut s'importer une seconde fois. Cela arrive si la banque change l'un de ses textes. L'aperçu la signale. % R104
     \item Une ligne neuve qui reprend tous les textes d'une ligne du même jour et du même montant reste signalée comme doublon. \emph{Importer quand même} la récupère. % R104
     \item Kesh lit en entier un nom, un libellé ou une référence qui contient «~\&~», «~<~», une lettre codée ou une section CDATA, comme «~Dupont \& Fils~». % R102
@@ -307,8 +307,8 @@ L'aperçu est toujours celui du profil choisi. Changer de profil le recalcule, s
 
 \begin{itemize}
     \item Avec \emph{Auto-détection}, Kesh présélectionne après l'aperçu le profil dont le motif répond au nom du fichier. La mention «~auto-détecté~» le dit. % R010
-    \item Si aucun profil ne répond au nom du fichier, Kesh refuse le fichier~: choisissez un profil. % R010
-    \item Si plusieurs profils répondent, Kesh en retient un et le dit. % R010
+    \item Avec \emph{Auto-détection}, si aucun profil ne répond au nom du fichier, Kesh refuse le fichier~: choisissez un profil. % R010
+    \item Avec \emph{Auto-détection}, si plusieurs profils répondent, Kesh en retient un et le dit. % R010
     \item Un changement de profil recalcule l'aperçu («~Recalcul de la prévisualisation…~») et décoche les avertissements déjà confirmés. % R074
     \item Si le profil ou l'IBAN du compte change entre l'aperçu et la confirmation, Kesh n'importe pas. Il recalcule l'aperçu et l'annonce. % R075
     \item L'avis ne dit pas ce qui a changé. Vérifiez le résultat, puis confirmez de nouveau. % R075
@@ -390,7 +390,7 @@ N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont c
     \item \emph{Vérifier} n'enregistre rien. Le bouton est actif dès que le compte et la période sont saisis. Une valeur refusée y est désignée par sa ligne et sa colonne. % R089 % R095
     \item Avec les deux soldes, la vérification dit que le relevé est équilibré. Sans soldes, elle dit que l'équilibre n'est pas contrôlé. % R089
     \item Une modification après la vérification demande de vérifier de nouveau. % R089
-    \item \emph{Enregistrer} exige que le solde calculé donne le solde d'arrivée au centime près. Aucune tolérance, et aucune confirmation n'y change rien. % R093
+    \item \emph{Enregistrer} exige que le solde calculé donne le solde d'arrivée au centime près. Aucune tolérance, aucune confirmation possible. % R093
     \item \emph{Enregistrer} reste inactif s'il manque le compte, la période ou un solde. Il l'est aussi si une ligne est incomplète, si la vérification a échoué ou si une confirmation n'est pas cochée. Kesh dit la première raison à côté du bouton. % R094
     \item Le relevé paraît en tête des \emph{Imports précédents}, sous «~Saisie manuelle~» et son numéro. % R090
     \item Si Kesh n'obtient pas de réponse à \emph{Enregistrer}, le relevé a peut-être été enregistré. Ouvrez la liste des relevés avant de recommencer. % R091
