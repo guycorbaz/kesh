@@ -4,8 +4,8 @@ Passe **complète** (non ciblée), **modèle Opus**, **contexte frais** : premi�
 
 ## Mission
 
-Valide, comme un relecteur adversarial, la fiche `_bmad-output/implementation-artifacts/77-10-import-bancaire.md` et son inventaire `77-10-inventaire-regles.md` (branche
-`story/77-10-import-bancaire`, partie de `release/2026-12-11` à `1dda98627`). Elle prépare la réécriture en langage clair du chapitre *Import bancaire* du manuel utilisateur
+Valide, comme un relecteur adversarial, la fiche `_bmad-output/implementation-artifacts/77-10a-import-bancaire.md` et son inventaire `77-10a-inventaire-regles.md` (branche
+`story/77-10a-import-bancaire`, partie de `release/2026-12-11` à `1dda98627`). Elle prépare la réécriture en langage clair du chapitre *Import bancaire* du manuel utilisateur
 (`docs/manual/fr/chapitres/utilisateur/import-bancaire.tex`, 672 lignes). **Rien ne se réécrit** : tu juges la fiche, tu ne touches à aucun fichier de production ni à aucun chapitre.
 
 Lis d'abord : `CLAUDE.md` du dépôt (§ *Review Iteration Rule*, § *Les cas rares s'écrivent*, § *Règle de splitting préventif*, § *Priorités des défauts*, § *Documentation à synchroniser*),

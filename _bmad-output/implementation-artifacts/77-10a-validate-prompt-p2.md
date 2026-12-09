@@ -5,7 +5,7 @@ y compris ce que la remédiation vient d'écrire (la sévérité se déplace ver
 
 ## Mission
 
-Valide, comme un relecteur adversarial, `_bmad-output/implementation-artifacts/77-10-import-bancaire.md` et `77-10-inventaire-regles.md` (branche `story/77-10-import-bancaire`, partie de `release/2026-12-11`). Elles préparent la
+Valide, comme un relecteur adversarial, `_bmad-output/implementation-artifacts/77-10a-import-bancaire.md` et `77-10a-inventaire-regles.md` (branche `story/77-10a-import-bancaire`, partie de `release/2026-12-11`). Elles préparent la
 réécriture en langage clair du chapitre *Import bancaire* (`docs/manual/fr/chapitres/utilisateur/import-bancaire.tex`). **Rien ne se réécrit** : aucun fichier de production, aucun chapitre, aucun PDF.
 
 Lis d'abord : `CLAUDE.md` (§ *Review Iteration Rule*, § *Les cas rares s'écrivent*, § *Documentation à synchroniser*), `docs/manual/guide-de-redaction.md`, la fiche, son inventaire, le chapitre actuel.
