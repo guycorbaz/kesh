@@ -53,6 +53,7 @@ Méthode : `git diff --name-only origin/main...<branche>` sur les branches des E
 | **98** (98-4, sortie vers la v0.27.0) | `invoices/+page.svelte`, `supplier-invoices/+page.svelte`, `i18n-keys.test.ts`, catalogues, `facturation.tex`, `factures-fournisseurs-et-paiements.tex` | les 99-3 et 99-4 viennent **après** la 98-4 ; une branche `story/98-4-tableau-commun` est en cours |
 | **94** (94-3b, sortie vers la v0.27.0) | `contacts/+page.svelte` (boutons *Précédent/Suivant* en dur, filtre *Non*), `supplier-invoices` (aides) | fichier commun avec les 99-1 et 99-2 : le second arrivé résout |
 | **91** (91-2) | `features/contacts/ContactPersonsManager.svelte` (dans la fiche de contact), `ContactPicker.svelte` | fichier distinct de la page ; la 99-2 déplace le gestionnaire dans la mise en page à deux colonnes : à coordonner |
+| **#1371** (Articles, issue ouverte, même défaut) | `products/+page.svelte` | hors epic, hors story : à tracer ici, aucune issue de plus |
 | **92** (rapports) | aucun | rien relevé |
 | **94-3** (close) | `supplier-invoice-helpers.ts`, `invoice-helpers.ts` | les 99-3 et 99-4 **appellent** ces aides |
 | **80** (baux) | `facturation.tex` (80-1a) ; entrée de menu | la 99-4 touche aussi `facturation.tex` : garder les deux côtés |
@@ -72,8 +73,8 @@ Méthode : `git diff --name-only origin/main...<branche>` sur les branches des E
 
 - **Q1. Story de solde.** Aucune n'est fixée. *Recommandation : aucune, l'epic ne porte que quatre issues ; la dette éventuelle des stories va à la solde de l'Epic 98 ou de l'Epic 94.*
 - **Q2. Ordre des voies.** Les 99-1 et 99-2 (contacts) peuvent partir tout de suite, sans attendre la 98-4. *Recommandation : oui, et les 99-3 et 99-4 attendent l'entrée de la 98-4.*
-- **Q3.** Le contact archivé entre-temps referme-t-il le formulaire de la 99-1 ? *Défaut : oui* (détail à la fiche).
 
 ## Change Log
 
 - 2026-12-09 — Kickoff rédigé (Sonnet 5.5) ; fiche 99-1 `drafted`.
+- 2026-12-09 — Q3 retirée (le contact archivé ne passe pas par le 409) ; #1371 aux recoupements.
