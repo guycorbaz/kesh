@@ -4,8 +4,8 @@ Relevé de rédaction de la fiche, 2026-12-09, à `60e5e665a` (`main` v0.25.1 pl
 `.env.example` de ce worktree (fichier et ligne ; une fonction nommée quand la ligne bouge). Aucun `.env` réel n'a été lu. Le chapitre actuel est `docs/manual/fr/chapitres/administration/configuration.tex`
 (557 lignes, rien n'est encore réécrit).
 
-**Numéros** : R900 à R1110 (R900 à R1099 vérifiés libres, puis R1100 à R1110 vérifiés libres de même sur ce worktree, sur l'epic et sur toutes les branches `story/77-*` et `docs/77-*` locales et distantes ; la 77-24 prend R700 à R899). R900 à R958 : les variables ;
-R960 à R1110 : les autres règles.
+**Numéros** : R900 à R1112 (R900 à R1099 vérifiés libres, puis R1100 à R1112 vérifiés libres de même sur ce worktree, sur l'epic et sur toutes les branches `story/77-*` et `docs/77-*` locales et distantes ; la 77-24 prend R700 à R899). R900 à R958 : les variables ;
+R960 à R1112 : les autres règles.
 
 **Classes** : *vraie* (le code la tient) ; *fausse* (le code dit le contraire) ; *périmée* (vraie autrefois) ; *promesse non tenue* (ni le code ni un avis ne la fondent) ; *doublon* (vraie, déjà écrite ailleurs : le chapitre
 renvoie) ; *manquante* (une règle visible que le texte actuel n'écrit pas). **Sort** : *garde* (réécrite dans la section nommée), *renvoi* (une phrase et un `\ref`), *retire* (sans issue), *déménage*.
@@ -95,7 +95,7 @@ de `provider_env.rs:409` (PayPal, Stripe). Une variable vide ou faite d'espaces 
 Variables que lit une **dépendance** sans jeton dans le dépôt et qui n'entrent pas au manuel : `NO_COLOR` (couleurs de `tracing-subscriber`), `HTTPS_PROXY` et `NO_PROXY` (client HTTP ; règle déjà posée par la 77-17,
 R018 de son inventaire), `TZ`. Angle mort assumé (garde `configuration_transmise`, § « Ce qu'elle n'établit PAS »).
 
-## C. Les autres règles du chapitre (R960 à R1110)
+## C. Les autres règles du chapitre (R960 à R1112)
 
 ### C1. Lire et poser la configuration (S1)
 
@@ -143,7 +143,7 @@ Messages relevés à `ConfigError::fmt` (`config.rs:109-171`) ; chacun s'écrit 
 | R987 | `KESH_COOKIE_SECURE` illisible, message complet : « KESH_COOKIE_SECURE='<valeur>' non reconnu — valeurs acceptées : 'true'/'1' (cookies Secure activés, HTTPS requis client-side — défaut) ou 'false'/'0' (cookies sans Secure, HTTP-only LAN strict — ⚠️ cookies sniffables, ne jamais activer en prod Internet sans HTTPS). » | manquante | `config.rs:144-153` | garde, S3 ; le glyphe « ⚠️ » est à éprouver à l'étape 0 (LaTeX), sinon écrit « Attention : » |
 | R988 | `KESH_SMTP_TLS` ou `KESH_FEATURE_FORGOT_PASSWORD` illisible, message complet : « <nom>='<valeur>' non reconnu — valeurs acceptées : 'true'/'1' (actif), 'false'/'0' (inactif), ou vide/absente (défaut). 'True', 'yes', 'on', etc. sont refusés pour éviter les ambiguïtés. » | manquante | `config.rs:154-162` | garde, S3 |
 | R989 | `KESH_TEST_MODE` illisible : « KESH_TEST_MODE='<valeur>' non reconnu — valeurs acceptées : 'true', '1' (actif), ou vide/absente (inactif). 'True', 'TRUE', 'yes', 'on', etc. sont explicitement refusés pour éviter les ambiguïtés de configuration. » ; posée avec un hôte hors bouclage : « KESH_TEST_MODE=true incompatible avec KESH_HOST='<hôte>' — l'endpoint /api/v1/_test/* ne doit jamais être exposé publiquement. Utiliser KESH_HOST=127.0.0.1 (ou ::1, localhost). 0.0.0.0 est rejeté (Docker -p expose au réseau hôte). » | manquante | `config.rs:98-120` | garde, S3 ; la variable elle-même, S17 |
-| R990 | Mot de passe oublié activé et configuration incomplète, message complet : « KESH_FEATURE_FORGOT_PASSWORD=true mais la configuration SMTP/recovery est incomplète : <détail>. Renseigner toutes les vars (KESH_SMTP_HOST, KESH_SMTP_USER, KESH_SMTP_PASSWORD, KESH_SMTP_FROM, KESH_PUBLIC_BASE_URL) ou désactiver le recovery par email (KESH_FEATURE_FORGOT_PASSWORD=false ; le break-glass KESH_ADMIN_USERNAME/KESH_ADMIN_PASSWORD reste disponible). » ; le détail liste les variables absentes, ou nomme `KESH_SMTP_FROM` invalide, ou `KESH_SMTP_HOST` avec un port | manquante (le texte) ; vraie (la règle) | `config.rs:164-172, 1181-1220` | garde, S10 (c) ; S3 renvoie |
+| R990 | Mot de passe oublié activé et configuration incomplète, message complet : « KESH_FEATURE_FORGOT_PASSWORD=true mais la configuration SMTP/recovery est incomplète : <détail>. Renseigner toutes les vars (KESH_SMTP_HOST, KESH_SMTP_USER, KESH_SMTP_PASSWORD, KESH_SMTP_FROM, KESH_PUBLIC_BASE_URL) ou désactiver le recovery par email (KESH_FEATURE_FORGOT_PASSWORD=false ; le break-glass KESH_ADMIN_USERNAME/KESH_ADMIN_PASSWORD reste disponible). » ; le détail liste les variables absentes, ou nomme `KESH_SMTP_FROM` invalide, ou `KESH_SMTP_HOST` avec un port | doublon (déjà écrit : premier-demarrage.tex:71) | `config.rs:164-172, 1181-1220` | garde, S10 (c) ; S3 renvoie ; **renvoi pour l'explication** (77-19) ; la ligne de table de la variable (nom, défaut, bornes) **reste** au chapitre |
 | R991 | Une variable PayPal ou Stripe refusée : « <variable> refusée : <motif>. » ; le message nomme la variable, jamais sa valeur | vraie | `config.rs:163-165` ; `provider_env.rs:493-590` | garde, S13 et S14 ; S3 renvoie |
 | R992 | Une variable numérique hors borne (ou illisible) n'arrête pas Kesh : avertissement, valeur par défaut | manquante, ou fausse (R971) | `config.rs:740-1093` | garde, S3 (a) |
 
@@ -151,13 +151,13 @@ Messages relevés à `ConfigError::fmt` (`config.rs:109-171`) ; chacun s'écrit 
 
 | R | Affirmation actuelle (abrégée) | Classe | Preuve | Sort |
 |---|---|---|---|---|
-| R993 | `KESH_HOST` : `127.0.0.1` par défaut, `0.0.0.0` en Docker, « reverse proxy en frontal » | vraie, imprécise | `config.rs:669` ; `docker-compose.yml:70` ; `docker-compose.prod.yml:81` (valeur fixe) | garde, S4 ; la valeur fixe de `prod.yml` s'écrit |
+| R993 | `KESH_HOST` : `127.0.0.1` par défaut, `0.0.0.0` en Docker, « reverse proxy en frontal » | doublon (déjà écrit : prerequis-systeme.tex:157) | `config.rs:669` ; `docker-compose.yml:70` ; `docker-compose.prod.yml:81` (valeur fixe) | garde, S4 ; la valeur fixe de `prod.yml` s'écrit ; **renvoi pour l'explication** (77-17) ; la ligne de table de la variable (nom, défaut, bornes) **reste** au chapitre |
 | R994 | Avec `docker-compose.prod.yml`, `KESH_HOST` du `.env` est sans effet | manquante | `docker-compose.prod.yml:81` | garde, S4 (c) |
 | R995 | `KESH_PORT` : 0 ou invalide → 80 | vraie | `config.rs:648-667` | garde, S4 |
 | R996 | Changer `KESH_PORT` ne change pas la publication du port du compose ; le contrôle de santé de Docker interroge le port 80 | vraie (déjà écrite) | `docker-compose.yml:163, 195`, `docker-compose.prod.yml:186, 212` ; `sec:changer-port` (77-17) | renvoi, S4 |
 | R997 | Hors Docker, un port inférieur à 1024 exige root sous Linux | doublon | `.env.example:82-87` ; déjà `prerequis-systeme.tex` (77-17, R014) | renvoi, S4 |
-| R998 | `KESH_COOKIE_SECURE` : `false` seulement en réseau local en HTTP strict ; `true` exige HTTPS | vraie | `config.rs:1101-1122` | garde, S4 |
-| R999 | Valeurs de `KESH_COOKIE_SECURE` : `true`, `1`, `false`, `0` ; une autre valeur refuse le démarrage | manquante (« `true`/`false` » seulement) | `config.rs:1101-1106` | garde, S4 (c) |
+| R998 | `KESH_COOKIE_SECURE` : `false` seulement en réseau local en HTTP strict ; `true` exige HTTPS | doublon (déjà écrit : installation.tex:279) | `config.rs:1101-1122` | garde, S4 ; **renvoi pour l'explication** (77-17) ; la ligne de table de la variable (nom, défaut, bornes) **reste** au chapitre |
+| R999 | Valeurs de `KESH_COOKIE_SECURE` : `true`, `1`, `false`, `0` ; une autre valeur refuse le démarrage | doublon (déjà écrit : premier-demarrage.tex:457) | `config.rs:1101-1106` | garde, S4 (c) ; **renvoi pour l'explication** (77-19) ; la ligne de table de la variable (nom, défaut, bornes) **reste** au chapitre |
 | R1000 | Avec `false`, Kesh avertit au démarrage que les cookies de session sont sans `Secure` | manquante | `config.rs:1111-1119` | garde, S4 (c) |
 | R1001 | `KESH_LANG` : langue de l'installation ; `fr`, `de`, `it`, `en` ; une autre valeur donne `fr` avec un avertissement | vraie, incomplète | `kesh-i18n/src/lib.rs:49-62` | garde, S4 |
 
@@ -171,7 +171,7 @@ Messages relevés à `ConfigError::fmt` (`config.rs:109-171`) ; chacun s'écrit 
 | R1005 | Mot de passe identique : rien ne change, avertissement « retirer les vars » ; nom inconnu : rien, avertissement | manquante | `bootstrap.rs:279-299` (cas 4 et 6) | garde, S5 (c) |
 | R1006 | Retirer les deux variables du `.env` après usage | vraie | `bootstrap.rs:296, 372-375` (messages) | garde, S5 (b) |
 | R1007 | `KESH_ADMIN_PASSWORD` : 12 caractères au moins, pas `changeme`, pas de gabarit ; ces contrôles ne valent que si la variable est posée | vraie | `config.rs:690-707` | garde, S5 (c) |
-| R1008 | Le défaut `admin` de `KESH_ADMIN_USERNAME` dans les compose ; sans `KESH_ADMIN_PASSWORD`, aucun compte n'est créé | manquante (le manuel dit « vide ») | `docker-compose.yml:74-75`, `docker-compose.prod.yml:86-87` ; `bootstrap.rs:96-104` (`has_admin_env`) | garde corrigée, S5 |
+| R1008 | Le défaut `admin` de `KESH_ADMIN_USERNAME` dans les compose ; sans `KESH_ADMIN_PASSWORD`, aucun compte n'est créé | doublon (déjà écrit : installation.tex:234) | `docker-compose.yml:74-75`, `docker-compose.prod.yml:86-87` ; `bootstrap.rs:96-104` (`has_admin_env`) | garde corrigée, S5 ; **renvoi pour l'explication** (77-17) ; la ligne de table de la variable (nom, défaut, bornes) **reste** au chapitre |
 
 ### C6. Session, tentatives de connexion et mots de passe (S6)
 
@@ -179,8 +179,8 @@ Messages relevés à `ConfigError::fmt` (`config.rs:109-171`) ; chacun s'écrit 
 |---|---|---|---|---|
 | R1009 | `KESH_JWT_EXPIRY_MINUTES` : durée du jeton d'accès, rythme des renouvellements, ne fixe pas la fin de session | vraie | `config.rs:740-761` ; la durée d'inactivité vit en base (`sec:duree-inactivite`) | garde, S6 |
 | R1010 | `KESH_REFRESH_TOKEN_MAX_LIFETIME_DAYS` : durée de vie du cookie de renouvellement, reposé à chaque renouvellement ; aucune durée absolue | vraie | `config.rs:763-790` | garde, S6 |
-| R1011 | Rate limit : fenêtre, essais par IP, durée de blocage, et leurs bornes | vraie | `config.rs:792-856` | garde, S6 ; la table des bornes |
-| R1012 | Le limiteur de la récupération de mot de passe est fixe : 5 essais, 15 minutes, 30 minutes ; il ne se règle pas | manquante | `lib.rs:238-244` (`build_recovery_rate_limiter`) | garde, S6 (c) |
+| R1011 | Rate limit : fenêtre, essais par IP, durée de blocage, et leurs bornes | doublon (déjà écrit : installation.tex:311 (mise en garde du proxy : tous les utilisateurs ont la même adresse ; la ligne omet cette mise en garde, à renvoyer)) | `config.rs:792-856` | garde, S6 ; la table des bornes ; **renvoi pour l'explication** (77-17) ; la ligne de table de la variable (nom, défaut, bornes) **reste** au chapitre |
+| R1012 | Le limiteur de la récupération de mot de passe est fixe : 5 essais, 15 minutes, 30 minutes ; il ne se règle pas | doublon (déjà écrit : installation.tex:312 et premier-demarrage.tex:114, 139) | `lib.rs:238-244` (`build_recovery_rate_limiter`) | garde, S6 (c) ; **renvoi pour l'explication** (77-17) ; la ligne de table de la variable (nom, défaut, bornes) **reste** au chapitre |
 | R1013 | `KESH_PASSWORD_MIN_LENGTH` : s'applique à la création d'un utilisateur, au changement et à la réinitialisation, et à l'écran `/setup` | vraie (portée omise) | `routes/users.rs:197, 462` ; `routes/auth.rs:659, 1259` ; `routes/setup.rs:108` | garde, S6 |
 | R1014 | « Depuis la 0.17.3, l'ancienne variable de durée d'inactivité n'est plus lue » ; « si vous aviez posé `KESH_JWT_EXPIRY_MINUTES=480` pour contourner #876, retirez-le » | périmée (mention de version, numéro d'issue) | `config.rs:775-780` (commentaire) ; guide point 13 | retire du corps ; entrée d'annexe (F9 de la fiche) ; renvoi à `sec:duree-inactivite` |
 
@@ -208,7 +208,7 @@ Messages relevés à `ConfigError::fmt` (`config.rs:109-171`) ; chacun s'écrit 
 | R1027 | `KESH_DOCUMENTS_DIR` : archive des documents fournisseur importés et des PDF des factures émises (`{sha256}.{ext}`), hors de la base ; à sauvegarder | vraie | `config.rs:1015-1018` ; `document_storage.rs` | garde, S8 ; renvoi `sec:pdf-factures-sauvegarde` |
 | R1028 | `KESH_INBOX_DIR` : dossier scruté à l'import | vraie | `config.rs:1020-1022` | garde, S8 |
 | R1029 | `KESH_ADMIN_BACKUP_DIR` : sauvegarde de sécurité d'avant import, sauvegardes automatiques (`auto/`), sauvegardes d'avant mise à jour (`pre-upgrade/`), temporaires de l'export et de l'import ; monté sur `./backup` | vraie | `config.rs:262-278` ; `auto_backup.rs:59` ; `pre_upgrade_backup.rs:58` ; `docker-compose.yml:191` | garde, S8 ; renvoi chapitre de la sauvegarde |
-| R1030 | Hors Docker, `KESH_ADMIN_BACKUP_DIR` doit être un dossier inscriptible, sinon tout import et tout export sont refusés | vraie | `.env.example:88-91` ; `config.rs:272-276` | garde, S8 (c) |
+| R1030 | Hors Docker, `KESH_ADMIN_BACKUP_DIR` doit être un dossier inscriptible, sinon tout import et tout export sont refusés ; si `pre-upgrade/` ne peut pas être créé, Kesh **s'arrête avant les migrations** (`message_de_refus`, code 1) | vraie | `.env.example:88-91` ; `config.rs:272-276` ; `main.rs:198-216` | garde, S8 (c) |
 | R1031 | Ne jamais pointer `KESH_DOCUMENTS_DIR` ni `KESH_INBOX_DIR` vers `/tmp` : contenu perdu au redémarrage du conteneur | vraie | `config.rs:1015-1022` (commentaires) | garde, S8 (c) |
 | R1032 | `./backup` est monté sur `/data/backup` par les deux compose, sans variable d'hôte | vraie | `docker-compose.yml:191` ; `docker-compose.prod.yml:208` | garde, S8 |
 | R1033 | « (une version configurable est suivie par l'issue #558) » | numéro d'issue | guide point 13 | retire le numéro, garde la limite |
@@ -222,7 +222,7 @@ Messages relevés à `ConfigError::fmt` (`config.rs:109-171`) ; chacun s'écrit 
 |---|---|---|---|---|
 | R1037 | Kesh importe les documents fournisseur (PDF, PNG, JPEG) du dossier, cherche un code QR côté serveur, place chaque document dans la liste *Documents à traiter* | vraie | `inbox_import.rs:1-35` | garde, S11 (a) |
 | R1038 | Tout document entre, avec ou sans QR ; sans QR lisible, l'IBAN et la référence se saisissent à la main | vraie ; mention de version (« depuis la 0.14.0 ») | `inbox_import.rs:83` (`qrError`) | garde, S11 ; mention retirée |
-| R1039 | Refusés (sous-dossier `failed/`) : type hors PDF, PNG ou JPEG ou contenu qui ne correspond pas à l'extension ; image illisible ; fichier trop gros ; lien symbolique ; doublon ; erreur de lecture | vraie | `inbox_import.rs:18-22, 453-470` | garde, S11 (c) |
+| R1039 | Refusés (sous-dossier `failed/`) : type hors PDF, PNG ou JPEG ou contenu qui ne correspond pas à l'extension ; image illisible ; fichier trop gros ; lien symbolique ; doublon ; erreur de lecture ; **un fichier encore en cours d'écriture** (taille ou date changée pendant le délai de stabilité) n'est **pas** refusé : laissé en place, signalé « en cours d'écriture — ignoré ce tour, relancez l'import » (R1111) | vraie | `inbox_import.rs:18-22, 453-470` | garde, S11 (c) |
 | R1040 | Le rapport nomme chaque fichier ; pour un doublon, le document déjà importé | vraie ; mention de version (« depuis la 0.17.6 ») | `inbox_import.rs:29-32, 246-264` | garde, S11 (c), version retirée |
 | R1041 | À l'import réussi, le fichier d'origine est supprimé de l'inbox ; la copie archivée fait foi | vraie | `inbox_import.rs:1-8` ; `.env.example` | garde, S11 (c) |
 | R1042 | Les fichiers en échec vont dans `failed/`, renommés `{nom}_{8 caractères}.{ext}` ; Kesh ne vide jamais ce sous-dossier ; il n'est pas dans le `.keshbackup` | vraie | `inbox_import.rs:29, 374-376` (`move_to_failed`) | garde, S11 (c) |
@@ -293,7 +293,7 @@ Messages relevés à `ConfigError::fmt` (`config.rs:109-171`) ; chacun s'écrit 
 | R1087 | Les tâches de téléchargement vivent en mémoire : perdues au redémarrage ; rien n'est écrit avant la fin ; relancer la même période est sans risque | vraie | `provider_download.rs:17` | garde, S14 (c) ; vaut aussi pour PayPal (S13) |
 | R1088 | Refus propres à Stripe : « clé secrète refusée : utilisez une clé restreinte en lecture (rk_live_… ou rk_test_…) » ; « clé restreinte attendue : préfixe rk_live_ ou rk_test_, suivi de lettres, chiffres ou _ » | vraie | `stripe/mod.rs:100-103` | garde, S14 (c) |
 | R1089 | Droit manquant : `PROVIDER_PERMISSION_DENIED` ou `PROVIDER_API_ERROR` ; clé refusée : `PROVIDER_AUTH_FAILED` ; vérifier d'abord les droits de la clé | vraie (les codes) ; le statut que Stripe rend n'est pas éprouvé | `errors.rs:1163-1194` | garde les codes ; retire l'avertissement « non confirmé » |
-| R1090 | « Configuration MariaDB, paramètres recommandés » : `character-set-server`, `collation-server`, `transaction-isolation`, mode SQL strict, `innodb_buffer_pool_size`, `innodb_log_file_size`, journal des requêtes lentes, journal binaire, `expire_logs_days` | **promesse non éprouvée** pour les réglages de performance, le journal lent et le binlog : aucun test de Kesh ne les pose ni ne les exige. **Le mode SQL strict, lui, vient du serveur** : `create_pool` (`kesh-db/src/pool.rs:31-50`, qui pose `sql_mode` par connexion) n'a **aucun appelant de production** (#669) ; `main.rs:111` construit le pool par `avec_remise_a_zero_de_session` sans `after_connect` | retire les réglages de performance, le journal lent et le binlog ; **garde le mode strict de MariaDB, actif par défaut**, et `utf8mb4` / `utf8mb4_unicode_ci` (migrations, `20260404000001_initial_schema.sql:22`) : Q1 |
+| R1090 | « Configuration MariaDB, paramètres recommandés » : `character-set-server`, `collation-server`, `transaction-isolation`, mode SQL strict, `innodb_buffer_pool_size`, `innodb_log_file_size`, journal des requêtes lentes, journal binaire, `expire_logs_days` | **promesse non éprouvée** pour les réglages de performance, le journal lent et le binlog : aucun test de Kesh ne les pose ni ne les exige. **Le mode SQL strict, lui, vient du serveur** : `create_pool` (`kesh-db/src/pool.rs:31-50`, qui pose `sql_mode` par connexion) n'a **aucun appelant de production** (#669) ; `main.rs:111` construit le pool par `avec_remise_a_zero_de_session` sans `after_connect` | retire les réglages de performance, le journal lent et le binlog ; **garde le mode strict de MariaDB, actif par défaut, et le niveau d'isolation par défaut (REPEATABLE READ), dont le code dépend** (`routes/onboarding.rs:39`, `opening_complement.rs:33, 482`), et `utf8mb4` / `utf8mb4_unicode_ci` (migrations, `20260404000001_initial_schema.sql:22`) : Q1 |
 | R1091 | « Kesh protège ses opérations critiques par des verrous de ligne et des verrous nommés, et relance une opération interrompue par un interblocage, jusqu'à trois tentatives » ; `innodb_deadlock_detect` laissé à `ON` | vraie | `kesh-db/src/retry.rs:36, 65-72` | garde, S15 (c), en une phrase |
 | R1092 | Création manuelle : `CREATE DATABASE kesh CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`, `CREATE USER 'kesh'@'%' IDENTIFIED BY …`, `GRANT ALL PRIVILEGES ON kesh.* TO 'kesh'@'%'` | vraie (la forme) ; `'%'` ouvre le compte à tout hôte : choix du manuel | `docker-compose.yml:13-15` (même base et même utilisateur) | garde, S15 (b) ; Q2 sur le `'%'` |
 | R1093 | Une installation porte une société ; l'interface ne crée pas de seconde société ni ne permet d'en changer | vraie ; doublon | `bienvenue-dans-kesh.tex:30, 38` (R002, R007 de la 77-2) | renvoi, S16 |
@@ -318,17 +318,19 @@ Messages relevés à `ConfigError::fmt` (`config.rs:109-171`) ; chacun s'écrit 
 | R1107 | La clé Stripe n'est ni en base, ni dans le `.keshbackup`, ni dans un journal, une réponse de l'API ou une trace d'audit ; après une restauration sur un autre serveur, la reposer ; sans elle, l'import du CSV continue | vraie | `provider_env.rs:7-12, 20-22` | garde, S14 (c) |
 | R1108 | Port déjà pris ou adresse inutilisable au démarrage : « Impossible de bind sur <adresse> : <erreur> », arrêt, code 1 (hors configuration) | manquante | `main.rs:560-570` | garde, S3 (tableau des arrêts) |
 | R1109 | `KESH_FEATURE_FORGOT_PASSWORD=true` et le client d'e-mail ne se construit pas : « KESH_FEATURE_FORGOT_PASSWORD=true mais le build du mailer SMTP a échoué (<détail>) — abandon. », arrêt, code 1 ; sans le drapeau, « Config SMTP présente mais build du mailer échoué (…) — envoi d'e-mails indisponible », Kesh démarre | manquante | `main.rs:384-455` | garde, S3 et S10 (c) |
-| R1110 | Autres arrêts du démarrage, hors configuration : version de la base trop récente (`FATAL`), refus de la sauvegarde d'avant mise à jour, échec des migrations, échec du bootstrap de l'administrateur | manquante ; règle des chapitres de la mise à jour | `main.rs:161-169, 211, 238, 283` | renvoi seulement (`sec:mise-a-jour`, `sec:sauvegarde-avant-maj`), S3 |
+| R1110 | Autres arrêts du démarrage, hors configuration : version de la base trop récente (`FATAL`), refus de la sauvegarde d'avant mise à jour, échec des migrations, échec du bootstrap de l'administrateur, échec du chargement des traductions (« Échec du chargement i18n : … », voir R904) | manquante ; règle des chapitres de la mise à jour | `main.rs:161-169, 211, 238, 283` ; `main.rs:354-355` | renvoi seulement (`sec:mise-a-jour`, `sec:sauvegarde-avant-maj`), S3 |
+| R1111 | Fichier encore en cours d'écriture à l'import (taille ou date changée pendant le délai de stabilité de 25 ms) : laissé en place, repris au passage suivant ; le rapport dit « Fichier « … » en cours d'écriture — ignoré ce tour, relancez l'import. » ; fichier disparu pendant le traitement : « … disparu pendant le traitement (race) — ignoré ce tour. » | manquante | `inbox_import.rs:135-143, 220-229, 482-500` | garde, S11 (c) |
+| R1112 | Un document déjà importé puis **retiré de la liste** (statut abandonné) qu'on redépose n'est pas refusé comme doublon : il est **réactivé** dans la liste, sans nouvel archivage ; une ligne sans données QR est relue | manquante | `inbox_import.rs:595-613` | garde, S11 (c) |
 
 ## E. Faussetés, manques et redondances : décompte
 
-Recompté par script depuis les tableaux C1 à C14 (colonne « Classe », premier mot) ; **l'inventaire fait foi**. **151 règles** (R960 à R1110), dont : 107 vraie; 30 manquante; 4 doublon; 4 promesse; 2 fausse; 2 angle mort; 1 périmée; 1 autre.
+Recompté par script depuis les tableaux C1 à C14 (colonne « Classe », premier mot) ; **l'inventaire fait foi**. **153 règles** (R960 à R1112), dont : 104 vraie; 28 manquante; 11 doublon; 4 promesse; 2 fausse; 2 angle mort; 1 périmée; 1 autre.
 
 - **Fausses** (2) : R971, R1094.
 - **Promesses non tenues ou non éprouvées** (4) : R1072, R1090, R1095, R1097.
 - **Périmées** (1) : R1014.
-- **Manquantes** (30) : R970, R974, R975, R976, R981, R982, R983, R984, R985, R986, R987, R988, R989, R990, R992, R994, R999, R1000, R1004, R1005, R1008, R1012, R1016, R1022, R1061, R1067, R1069, R1108, R1109, R1110.
-- **Doublons ou renvois** (4) : R973, R997, R1025, R1096.
+- **Manquantes** (28) : R970, R974, R975, R976, R981, R982, R983, R984, R985, R986, R987, R988, R989, R992, R994, R1000, R1004, R1005, R1016, R1022, R1061, R1067, R1069, R1108, R1109, R1110, R1111, R1112.
+- **Doublons ou renvois** (11) : R973, R990, R993, R997, R998, R999, R1008, R1011, R1012, R1025, R1096.
 - **Angles morts assumés** (2) : R1098, R1099.
 - **Autres** (1) : R1033.
 - Faussetés de la section A : R904, R906.
