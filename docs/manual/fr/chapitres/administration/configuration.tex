@@ -428,6 +428,7 @@ Un seul serveur d'envoi sert deux fonctions indépendantes~: l'envoi des facture
     \item La récupération du mot de passe demande en plus \texttt{KESH\_FEATURE\_FORGOT\_PASSWORD=true} et \texttt{KESH\_PUBLIC\_BASE\_URL}. Si le drapeau est actif, la configuration doit être complète. % R1055
     \item Si l'adresse de l'expéditeur est invalide et que la récupération est activée, Kesh refuse de démarrer. Sinon l'envoi des factures est seulement indisponible. % R937
     \item Le lien de réinitialisation vaut 30 minutes et un seul usage. % R1056
+    \item Kesh ne prend pas en charge le port 465 (chiffrement dès la connexion). Utilisez le port 587 avec STARTTLS. % R1061
     \item Avec \texttt{KESH\_SMTP\_TLS=false}, les identifiants et le lien secret passent en clair. Réservez ce choix à un relais de confiance. % R1057
     \item Kesh abandonne un envoi que le serveur ne conclut pas en 45 secondes, et l'annonce en échec. % R1058
     \item L'e-mail peut pourtant être parti. Vérifiez avant de renvoyer~: le destinataire pourrait recevoir deux messages. % R1058
@@ -448,7 +449,7 @@ Kesh importe les documents fournisseur (PDF, PNG ou JPEG) déposés dans un doss
 
 \begin{keshetapes}
     \item Déposez les fichiers dans le dossier des documents à traiter (\texttt{KESH\_INBOX\_DIR}). Sur un NAS Synology, montez-y un dossier partagé~: vous y glissez les factures par File Station. % R1051
-    \item Lancez l'import depuis l'écran \emph{Documents à traiter}.
+    \item Dans l'écran \emph{Documents à traiter}, cliquez sur \emph{Importer le dossier}.
     \item Lisez le rapport. Il nomme chaque fichier.
 \end{keshetapes}
 
@@ -476,8 +477,8 @@ Kesh importe les documents fournisseur (PDF, PNG ou JPEG) déposés dans un doss
     \item Le rapport nomme chaque fichier. Pour un doublon, il nomme le document déjà importé. % R1040
     \item Un document déjà importé, puis retiré de la liste, n'est pas refusé s'il est redéposé. Kesh le remet dans la liste, sans nouvel archivage. % R1112
     \item Les dossiers du compose peuvent être des liens symboliques, comme sur DSM. Kesh les résout seul au démarrage de l'import. % R1043
-    \item Deux imports à la fois sont impossibles. Le second reçoit « Un import est déjà en cours ». % R1044
-    \item Au-delà de \texttt{KESH\_INBOX\_MAX\_FILES\_PER\_RUN}, le rapport dit combien de fichiers Kesh a ignorés. Il les traite au passage suivant. % R1047
+    \item Deux imports à la fois sont impossibles. Le second reçoit « Un import est déjà en cours. Réessayez dans quelques instants. » % R1044
+    \item Au-delà de \texttt{KESH\_INBOX\_MAX\_FILES\_PER\_RUN}, le rapport écrit « Limite de N fichiers par import atteinte — relancez l'import pour traiter le reste. » Les autres fichiers attendent l'import suivant. % R1047
     \item L'import d'un dossier est une seule requête. L'écran l'attend jusqu'à 300 secondes, comme l'exemple de proxy du \S\ref{sec:reverse-proxy}. % R1045
     \item Si le navigateur ou le proxy abandonne la requête, l'import s'arrête au fichier en cours. Les documents déjà traités sont dans la liste. Les autres restent dans le dossier. % R1046
     \item Le fichier en cours peut revenir en échec comme doublon à l'import suivant, car il est déjà dans la liste. % R1101
@@ -499,7 +500,7 @@ Une installation en démonstration se réinitialise pour passer en production. L
 \begin{keshetapes}
     \item Posez \texttt{KESH\_PRODUCTION\_RESET=true} dans \keshpath{.env}. % R1065
     \item Appliquez avec \keshcommand{docker compose up -d}. % R1065
-    \item Réinitialisez la démonstration depuis l'écran prévu pour cela, avec un compte administrateur.
+    \item Avec un compte administrateur, cliquez sur \emph{Réinitialiser pour la production} dans le bandeau de démonstration, puis sur \emph{Confirmer}.
     \item Retirez la ligne de \keshpath{.env}, puis appliquez encore avec \keshcommand{docker compose up -d}. % R1065
 \end{keshetapes}
 
@@ -522,7 +523,7 @@ Une installation en démonstration se réinitialise pour passer en production. L
 
 \keshconcept
 
-Kesh importe le relevé d'un compte PayPal en CSV (manuel utilisateur, chapitre \emph{Comptes PayPal}). Il peut aussi le télécharger par l'API de PayPal, pour la période choisie par le comptable. Il faut pour cela une application PayPal en lecture seule par compte. Sans ses identifiants, le bouton \emph{Télécharger depuis PayPal} n'apparaît pas~: la page PayPal affiche « Téléchargement depuis PayPal non configuré pour ce compte ». % R1070
+Kesh importe le relevé d'un compte PayPal en CSV (manuel utilisateur, chapitre \emph{Comptes PayPal}). Il peut aussi le télécharger par l'API de PayPal, pour la période choisie par le comptable. Il faut pour cela une application PayPal en lecture seule par compte. Sans ses identifiants, le bouton \emph{Télécharger depuis PayPal} n'apparaît pas~: la page PayPal affiche « Téléchargement depuis PayPal non configuré pour ce compte : voir le manuel d'administration. » % R1070
 
 \keshmiseenoeuvre
 
@@ -594,7 +595,7 @@ Kesh vérifie ces variables à chaque démarrage, même si vous n'utilisez pas l
 
 \keshconcept
 
-Kesh importe le rapport des versements Stripe en CSV (manuel utilisateur, chapitre \emph{Comptes Stripe}). Il peut aussi lire ces versements par l'API de Stripe, pour la période choisie. Il faut pour cela une clé restreinte en lecture par compte Stripe. Sans elle, le bouton \emph{Télécharger depuis Stripe} n'apparaît pas~: la page Stripe affiche « Téléchargement depuis Stripe non configuré pour ce compte », et l'import du CSV reste disponible. % R1105
+Kesh importe le rapport des versements Stripe en CSV (manuel utilisateur, chapitre \emph{Comptes Stripe}). Il peut aussi lire ces versements par l'API de Stripe, pour la période choisie. Il faut pour cela une clé restreinte en lecture par compte Stripe. Sans elle, le bouton \emph{Télécharger depuis Stripe} n'apparaît pas~: la page Stripe affiche « Téléchargement depuis Stripe non configuré pour ce compte : voir le manuel d'administration. » L'import du CSV reste disponible. % R1105
 
 \keshmiseenoeuvre
 
@@ -680,7 +681,7 @@ SQL
     \item \texttt{'kesh'@'\%'} ouvre le compte à tout hôte. Restreignez l'hôte si la base est sur la même machine. % R1092
     \item Laissez le mode SQL strict de MariaDB, actif par défaut. Kesh ne le pose pas lui-même. % R1090
     \item Laissez le niveau d'isolation par défaut de MariaDB, \texttt{REPEATABLE READ}. Le code de Kesh en dépend. % R1090
-    \item Kesh protège ses opérations critiques par des verrous. Il relance, jusqu'à trois fois, une opération interrompue par un interblocage~: laissez \texttt{innodb\_deadlock\_detect} à \texttt{ON}. % R1091
+    \item Kesh protège ses opérations critiques par des verrous. Il reprend, jusqu'à trois fois, une opération interrompue par un interblocage~: laissez \texttt{innodb\_deadlock\_detect} à \texttt{ON}. % R1091
     \item Une base créée à la main, vide, n'a pas besoin de dump de sécurité avant un rechargement (\S\ref{sec:backup-dsm-recovery}). % R1102
 \end{itemize}
 
@@ -727,7 +728,7 @@ Posez une de ces variables seulement pour le cas précis qu'elle décrit, puis r
 \end{keshvariables}
 
 \begin{itemize}
-    \item Si Kesh ne peut pas charger ses traductions, il s'arrête avec le code~1. Il n'a aucun repli embarqué. % R904 R1110
+    \item Si Kesh ne peut pas charger ses traductions, il s'arrête avec le code~1. Il n'a aucun repli intégré. % R904 R1110
     \item \texttt{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP} ne vaut que si sa valeur est exactement la version du binaire. Toute autre valeur est ignorée, et le journal le dit. Retirez-la après la mise à jour. % R926
     \item \texttt{KESH\_TEST\_MODE} exige un hôte d'écoute sur la machine seule~: \texttt{0.0.0.0} est refusé (\S\ref{sec:refus-demarrage}). % R940
 \end{itemize}

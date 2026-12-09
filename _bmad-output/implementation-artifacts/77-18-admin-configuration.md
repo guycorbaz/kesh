@@ -1,6 +1,6 @@
 # Story 77-18 : Manuel d'administration, « Configuration » en langage clair
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-09 (Sonnet 5.5), selon le gabarit des fiches 77-17 et 77-23, dans le worktree `kesh-77-18`, branche `story/77-18-admin-configuration` (partie de `origin/main` à
 `60e5e665a`). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de production, aucun changement d'API.** Aucune compilation ni aucun gate lancé pour écrire la fiche : les mesures sont celles de
@@ -100,13 +100,13 @@ Plus : la note « chapitres réécrits » de `a-propos-de-ce-manuel.tex` (une li
 
 ## Tâches
 
-- [ ] **Étape 0** : **reprendre `main` après la 0.26.0** (`premier-demarrage.tex`, `installation.tex` et `textes_coherents.rs` y changent : rejouer les renvois de F18 et la garde G2/G18) ; relire les recoupements des Epics 94 à 98 ; relire l'inventaire contre le code à la tête de la branche ; rejouer les épreuves sur une installation **jetable** : démarrage avec `KESH_COOKIE_SECURE=oui` (refus, message exact), `KESH_JWT_SECRET` court, `KESH_PORT=0` (avertissement), `DATABASE_URL` avec `#` dans le mot de passe, `KESH_LOG_FILE_PATH=/` ; `KESH_SMTP_PORT=465` sur un faux serveur (F7) ; `$` dans une valeur de `.env` (R967) ; lire les kickoffs des Epics 81 à 88 et 94 à 98 ; fixer la fenêtre de l'annexe (F9).
-- [ ] T1 — Réécrire S1 à S6 ; mesurer ; commit.
-- [ ] T2 — S7 à S12 (l'étiquette du journal de la 77-23 comprise, F6) ; commit.
-- [ ] T3 — S13 à S17 ; commit.
-- [ ] T4 — Note « chapitres réécrits », liste fermée, annexe si F9, **G18 et G16 (e) ajustées (F12)**, inventaire final (marqueurs, décomptes recomptés) ; commit.
-- [ ] T5 — **Manuel** : relever dans les autres chapitres les règles que la 77-18 possède désormais (variables redites, citations de `sec:env-vars`) ; aucune modification de leur texte (`securite.tex` compris) ; commit.
-- [ ] T6 — Gardes ciblées, compilation, mesure après, relecture du PDF aplati (AC11). Poussée de la branche à chaque étape.
+- [x] **Étape 0** : **reprendre `main` après la 0.26.0** (`premier-demarrage.tex`, `installation.tex` et `textes_coherents.rs` y changent : rejouer les renvois de F18 et la garde G2/G18) ; relire les recoupements des Epics 94 à 98 ; relire l'inventaire contre le code à la tête de la branche ; rejouer les épreuves sur une installation **jetable** : démarrage avec `KESH_COOKIE_SECURE=oui` (refus, message exact), `KESH_JWT_SECRET` court, `KESH_PORT=0` (avertissement), `DATABASE_URL` avec `#` dans le mot de passe, `KESH_LOG_FILE_PATH=/` ; `KESH_SMTP_PORT=465` sur un faux serveur (F7) ; `$` dans une valeur de `.env` (R967) ; lire les kickoffs des Epics 81 à 88 et 94 à 98 ; fixer la fenêtre de l'annexe (F9).
+- [x] T1 — Réécrire S1 à S6 ; mesurer ; commit.
+- [x] T2 — S7 à S12 (l'étiquette du journal de la 77-23 comprise, F6) ; commit.
+- [x] T3 — S13 à S17 ; commit.
+- [x] T4 — Note « chapitres réécrits », liste fermée, annexe si F9, **G18 et G16 (e) ajustées (F12)**, inventaire final (marqueurs, décomptes recomptés) ; commit.
+- [x] T5 — **Manuel** : relever dans les autres chapitres les règles que la 77-18 possède désormais (variables redites, citations de `sec:env-vars`) ; aucune modification de leur texte (`securite.tex` compris) ; commit.
+- [x] T6 — Gardes ciblées, compilation, mesure après, relecture du PDF aplati (AC11). Poussée de la branche à chaque étape.
 
 ## Gates
 
@@ -154,22 +154,23 @@ Un seul domaine (documentation du manuel d'administration) : `configuration.tex`
 - 2026-12-09 — validation P1 (Opus) : 0 CRITICAL, 0 HIGH, 7 MEDIUM, 5 LOW, tous remédiés (mode SQL, gardes G18 et G16 (e), renvois R### recontrôlés par script, trois cas de S3, arrêts hors configuration, recoupement 77-24, règles omises R1097 à R1110, messages recopiés) ; passe P2 complète (Sonnet) : `77-18-validate-prompt-p2.md`.
 - 2026-12-09 — validation P2 (Sonnet) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 6 LOW, sans recyclage, tous remédiés en un lot (titre de S17 et G2, doublons avec les chapitres écrits F18, règles R1111 et R1112, isolation REPEATABLE READ, arrêt avant migrations R1030, lignes de `ConfigError`) ; passe P3 ciblée (Haiku) sur le seul commit de cette remédiation : `77-18-validate-prompt-p3.md`.
 - 2026-12-09 — validation P3 ciblée (Haiku, commit `76219264d`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW de texte, corrigés et contrôlés par `grep` (preuve de REPEATABLE READ, R1030, titre de S17 à l'inventaire, décompte : 10 doublons et 1 renvoi mort). **Validation terminée** : tendance 0/0/7/5, 0/0/4/6, 0/0/0/4 (Opus, Sonnet, Haiku). Développement après l'entrée de la 0.26.0 dans `main` (étape 0).
+- 2026-12-09 — développement (Sonnet 5.5) : questions Q1 à Q4 tranchées, recommandation acceptée par Guy le 2026-12-09 ; étape 0 (reprise de `main`, épreuves), chapitre réécrit, gardes G18 et G16 (e) ajustées, statut `review`.
 
 ## Dev Agent Record
 
 ### Agent
 
-Sonnet 5.5 (rédaction de la fiche).
+Sonnet 5.5 (rédaction de la fiche) ; Sonnet 5.5 (développement, 2026-12-09).
 
 ### Ce qui a été fait
 
-Inventaire des variables et des règles ; fiche ; prompt de la validation P1 ; passage à `drafted`. Aucun `.tex` modifié.
+Fiche, inventaire et validations : voir le Change Log. Développement : chapitre `configuration.tex` réécrit en 17 sections et trois parties, sans changement d'étiquette ; une ligne dans la note « chapitres réécrits » ; une étiquette au chapitre de la 77-23 ; deux gardes ajustées (T4).
 
 ### Contrôles
 
 Lectures de code citées par l'inventaire ; numéros R900 à R1112 vérifiés libres (la 77-24 garde R700 à R899) ; décomptes de l'inventaire recomptés par script.
 
-### Étape 0 (2026-12-09, Opus 5.5)
+### Étape 0 (2026-12-09, Sonnet 5.5)
 
 - **Reprise de `main`** : `git merge --no-ff origin/main` (tête `38bd9bb91`, v0.26.0), sans conflit. Depuis `60e5e665a`, `config.rs` ne change que par un test (`env_lock_restitue_une_variable_kesh_effacee`, `config.rs:1809-1840`) : aucune règle de configuration n'a bougé. `installation.tex` ne change que le tag des URL, `premier-demarrage.tex` gagne quatre lignes sur le délai de changement de rôle (`KESH_JWT_EXPIRY_MINUTES`, de 1 à 1440 minutes) : doublon de S6, renvoi. Les numéros de ligne cités de `premier-demarrage.tex` (71, 114, 139, 457) se résolvent à nouveau à l'écriture des renvois.
 - **Épreuves** sur installation jetable (base `kesh_77_18`, binaire `cargo build -p kesh-api` du worktree, lancé par `scripts/mem-guard.sh`, `env -i`, hôte 127.0.0.1, port 18077, dossiers dans le répertoire de travail de l'agent) :
@@ -185,6 +186,33 @@ Lectures de code citées par l'inventaire ; numéros R900 à R1112 vérifiés li
   - **non éprouvée** : `KESH_SMTP_PORT=465` sur un faux serveur (F7) : un envoi exige une session, une base peuplée et un faux serveur ; l'épreuve n'est pas jouée. Le manuel n'écrit donc rien sur le port 465. Le comportement de Compose sur `$` et `$$` n'est pas non plus éprouvé (aucun `docker compose` permis à l'agent) : le chapitre ne le décrit que par la phrase de `.env.example` déjà reprise.
 - Epics 81 à 88 et 94 à 98 : aucune variable d'environnement nouvelle dans `config.rs` (diff ci-dessus). Fenêtre de l'annexe (F9) : fixée à l'écriture de T4.
 
-### Non exercé
+### Questions tranchées (recommandation acceptée par Guy le 2026-12-09)
 
-Épreuves sur installation jetable (étape 0) ; gardes, compilation, mesure après.
+Q1 : réglages de performance, journal des requêtes lentes et journal binaire retirés ; sont gardés `utf8mb4`, le mode SQL strict de MariaDB et `REPEATABLE READ`. Q2 : `'kesh'@'%'` gardé, avec la phrase « restreignez l'hôte si la base est sur la même machine ». Q3 : le port 465 s'écrit comme « non pris en charge » parce que le catalogue fr-CH le dit (`messages.ftl:4957`) ; l'épreuve du faux serveur n'est pas jouée. Q4 : étiquette `sec:ou-lire-journal` ajoutée à `monitoring-et-logs.tex`.
+
+### Ce qui a été fait (T1 à T6)
+
+- **T1 à T3** : 17 sections (S1 à S17) au gabarit en trois parties, un tableau `keshvariables` (variable, défaut, bornes, effet) par thème, deux tableaux `keshrefus` (S3, et motifs de refus PayPal, Stripe), messages de refus recopiés de `ConfigError::Display` (S3), 50 variables plus 7 du compose seul. Le chapitre redéfinit localement `\_` (coupure de ligne autorisée) et un environnement `keshvariables`, restitués en fin de chapitre.
+- **T4** : note « chapitres réécrits » de `a-propos-de-ce-manuel.tex` ; liste fermée `chapitres.txt` : inchangée (le chapitre y est déjà) ; annexe `sec:evolutions-par-version` : **aucune entrée**, les mentions retirées (0.1.1, 0.6, 0.12.1, 0.13.0, 0.14.0, 0.15.0, 0.17.0, 0.17.3, 0.17.4, 0.17.6) sont toutes antérieures à la 0.17.8, plus ancienne des quinze dernières versions (0.26.0, 0.25.1, 0.25.0, 0.24.1, 0.24.0, 0.23.1, 0.23.0, 0.22.0, 0.21.0, 0.20.1, 0.20.0, 0.19.1, 0.19.0, 0.18.0, 0.17.8). Gardes : G18 (`textes_coherents.rs`) : trois fragments morts remplacés par deux (« L'interface ne crée pas de seconde société et ne permet pas d'en changer », « Aucun écran ne rattache un compte à une autre société »), `MULTI_SOCIETE_TOTAL` 16 vers 15 avec sa ligne d'historique ; G16 (e) (`configuration_transmise.rs`) : l'exemption « Hyper Backup (qui tourne en root) … » retirée.
+- **T5 (relevé sans modification)** : `annexes.tex:6` cite `sec:env-vars` (étiquette conservée) ; `installation.tex:101` y renvoie, `installation.tex:456` renvoie à `sec:init-db-manuelle` ; `prerequis-systeme.tex:199` à `sec:paypal-api` et `sec:stripe-api` ; `monitoring-et-logs.tex:35, 139` à `sec:logs-fichier` ; `premier-demarrage.tex:62, 66` (tableau SMTP : port, TLS) et `premier-demarrage.tex:263-268` (message du délai dépassé, qui dit déjà que le port 465 n'est pas pris en charge) redisent des règles de S10 : doublon assumé (F18). Restes des réglages MariaDB retirés : `depannage.tex` (« Augmenter innodb_buffer_pool_size », « slow.log », lus dans le PDF) et `maintenance.tex` (« Purge binlog … expire_logs_days ») : légués à la 77-24, exceptés d'AC11 comme la fiche le prévoit. `securite.tex` n'est pas touché.
+- **Contrôles qui ont tourné** : `python3 -I scripts/langage-clair.py mesure|glossaire|structure` sur `configuration.tex` ; avant : 558 lignes, 442 phrases, 55 au-dessus du seuil (plus longue : 81 mots), 3 paragraphes de plus de cinq phrases ; après : lignes 22 à 738, 673 phrases, **0 au-dessus de 25 mots** (plus longue : 24), 0 paragraphe de plus de cinq phrases, 0 terme à éviter, 17 sous-sections, 0 erreur de structure ; **gate ciblé `binary(textes_coherents) | binary(configuration_transmise) | binary(audit_route_registry)` vert (98 tests)**, après correction de G18 et de G16 (e) ; `make admin` : PDF généré hors dépôt (puis `git checkout` du PDF suivi), aucune référence indéfinie, aucun Overfull dû au chapitre (les surcharges de la table des matières et d'autres chapitres sont préexistantes) ; PDF lu aplati (`pdftotext … | tr`) : plus de « hors borne ou invalide », de « défaut embarqué », de paramètres MariaDB de performance dans le chapitre ; le message « Erreur de configuration » et les messages de S3 sont dans le PDF.
+- **Non exercé** : ni E2E ni gate complet (documentation seule, AC12) ; épreuve du faux serveur SMTP sur le port 465 ; comportement de Compose sur `$` et `$$` (aucun `docker compose` permis) ; recette visuelle : aucun contrôle d'écran ajouté ; relecture adversariale (`bmad-code-review`) : à lancer par l'orchestrateur.
+
+### Écarts à la fiche
+
+- AC3 : le glyphe « ⚠️ » s'écrit par la macro `\keshAttention` (F3 laissait le choix) ; le PDF imprime un triangle d'avertissement.
+- R1061 écrit (F7) : la preuve est le message du catalogue, non l'épreuve du faux serveur.
+- Inventaire : R1047 corrigé (le rapport ne donne pas un nombre de fichiers ignorés) ; voir la section F de l'inventaire.
+- S1 ne porte pas de phrase sur `docker compose config` ni sur la valeur non UTF-8 (angle mort F10).
+
+### File List
+
+- `docs/manual/fr/chapitres/administration/configuration.tex`
+- `docs/manual/fr/chapitres/administration/a-propos-de-ce-manuel.tex`
+- `docs/manual/fr/chapitres/administration/monitoring-et-logs.tex`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-api/tests/configuration_transmise.rs`
+- `_bmad-output/implementation-artifacts/77-18-admin-configuration.md`
+- `_bmad-output/implementation-artifacts/77-18-inventaire-regles.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+

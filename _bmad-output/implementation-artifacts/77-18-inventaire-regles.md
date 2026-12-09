@@ -335,3 +335,17 @@ Recompté par script depuis les tableaux C1 à C14 (colonne « Classe », premie
 - **Autres** (1) : R1033.
 - Faussetés de la section A : R904, R906.
 - Les lignes classées « vraie » portent aussi, pour beaucoup, une mention de version ou un numéro d'issue à retirer (colonne « Sort »).
+
+## F. État final au développement (2026-12-09)
+
+Recompté depuis `configuration.tex` (`% R###`) et les tableaux ci-dessus.
+
+- **Marqueurs** : 201 identifiants R distincts figurent en marqueurs `% R###` du chapitre (sur 212 lignes, R900 à R958 et R960 à R1112). Les 11 sans marqueur sont tous « retire », « hors manuel », « doublon interne » ou « angle mort » : R957 et R958 (jamais lues en production), R969, R973, R1014, R1024, R1033 (retirés), R1025 (tableau du journal fondu en un seul), R1096 (« Monitoring » retiré, doublon de la 77-23), R1098 et R1099 (angles morts assumés).
+- **Variables** : les 50 variables R900 à R949 et les 7 variables du compose seul (R950 à R956) figurent au chapitre, vérifiées par `grep -cF` du nom sous sa forme `\_`.
+- **Corrections de l'inventaire faites à l'écriture, preuve au code ou à l'écran** :
+  - R1047 : le rapport ne donne pas « le nombre de fichiers ignorés » ; il écrit « Limite de N fichiers par import atteinte — relancez l'import pour traiter le reste. » (`inbox_import.rs:238-241`) ;
+  - R1044 : le message de l'écran est « Un import est déjà en cours. Réessayez dans quelques instants. » (`messages.ftl:3273`) ;
+  - R1070 et R1105 : le message de l'écran se termine par « : voir le manuel d'administration. » (`messages.ftl:2298`, `4767`) ;
+  - R1061 : écrit. L'épreuve du faux serveur n'est pas jouée (non éprouvée), mais l'application dit elle-même, au catalogue fr-CH (`messages.ftl:4957`), que le port 465 n'est pas pris en charge : le chapitre le redit, sans promettre davantage.
+- **Questions** : Q1 à Q4, recommandation acceptée par Guy le 2026-12-09 ; Q3 : écrit parce que le catalogue le dit (voir R1061), non parce que l'épreuve l'a confirmé.
+- **Messages de refus** : recopiés de `ConfigError::Display`. Le glyphe « ⚠️ » du message de `KESH_COOKIE_SECURE` s'écrit par la macro `\keshAttention` (triangle d'avertissement) : le PDF imprime un point d'exclamation dans un triangle, non l'emoji. Le PDF remplace aussi l'apostrophe droite par l'apostrophe typographique.
