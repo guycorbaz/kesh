@@ -91,7 +91,7 @@
 		<h2 class="text-xl font-semibold mb-2">Pastille d'état et montant</h2>
 		<Table.Root>
 			<Table.Header>
-				<Table.Row style="height: var(--kesh-table-row-height);">
+				<Table.Row>
 					<Table.Head>Ton</Table.Head>
 					<Table.Head>Pastille</Table.Head>
 					<Table.Head>Sens</Table.Head>
@@ -100,7 +100,7 @@
 			</Table.Header>
 			<Table.Body>
 				{#each sampleStatuses as row (row.tone)}
-					<Table.Row style="height: var(--kesh-table-row-height);">
+					<Table.Row>
 						<Table.Cell><code>{row.tone}</code></Table.Cell>
 						<Table.Cell><StatusBadge tone={row.tone} label={row.label} /></Table.Cell>
 						<Table.Cell>{row.usage}</Table.Cell>
@@ -207,7 +207,7 @@
 		<h2 class="text-xl font-semibold mb-2">Table comptable</h2>
 		<Table.Root>
 			<Table.Header>
-				<Table.Row style="height: var(--kesh-table-row-height);">
+				<Table.Row>
 					<Table.Head>Compte</Table.Head>
 					<Table.Head>Libellé</Table.Head>
 					<Table.Head class="text-right">Débit</Table.Head>
@@ -216,7 +216,7 @@
 			</Table.Header>
 			<Table.Body>
 				{#each sampleData as row}
-					<Table.Row style="height: var(--kesh-table-row-height);">
+					<Table.Row>
 						<Table.Cell class="font-medium">{row.account}</Table.Cell>
 						<Table.Cell>{row.label}</Table.Cell>
 						<Table.Cell class="text-right tabular-nums">{row.debit}</Table.Cell>

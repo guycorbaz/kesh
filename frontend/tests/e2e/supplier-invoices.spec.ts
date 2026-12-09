@@ -7,7 +7,13 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
-import { nomDe120, verifierDefilementDuTableau, verifierLargeurDeListe, verifierNomLong } from './helpers/largeur';
+import {
+	nomDe120,
+	verifierDefilementDuTableau,
+	verifierHauteurParMode,
+	verifierLargeurDeListe,
+	verifierNomLong,
+} from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -274,6 +280,7 @@ test.describe('Factures fournisseurs', () => {
 		await page.goto(liste);
 		await expect(yeux).toHaveCount(2);
 		await verifierLargeurDeListe(page);
+		await verifierHauteurParMode(page);
 		const href = (await yeux.nth(0).getAttribute('href')) as string;
 
 		// À la souris : la bulle de la ligne 2 s'ouvre au survol ; on remonte pas à pas, on clique l'œil 1.

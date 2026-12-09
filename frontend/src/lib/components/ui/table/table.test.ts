@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { Body, Head, Header, Row, SortHead } from './index';
+import { Body, Cell, Head, Header, Row, SortHead } from './index';
 
 afterEach(() => cleanup());
 
@@ -31,6 +31,16 @@ describe('Table.Head', () => {
 });
 
 describe('Table.Row et Table.Header — le survol', () => {
+	it('AC9 — la hauteur d’une ligne suit le mode (48 px Guidé, 36 px Expert) ; la cellule est en py-1, l’en-tête sans hauteur propre', () => {
+		const ligne = render(Row, { props: {} }).container.querySelector('tr') as HTMLElement;
+		expect([...ligne.classList]).toContain('h-(--kesh-table-row-height)');
+		const cellule = render(Cell, { props: {} }).container.querySelector('td') as HTMLElement;
+		expect([...cellule.classList]).toEqual(expect.arrayContaining(['px-2', 'py-1']));
+		expect([...cellule.classList]).not.toContain('p-2');
+		const tete = render(Head, { props: { children: texte('Date') } }).container.querySelector('th') as HTMLElement;
+		expect([...tete.classList].filter((c) => /^h-/.test(c))).toEqual([]);
+	});
+
 	it('une ligne survolée prend bg-surface-hover ; la ligne d’en-tête ne réagit pas', () => {
 		const ligne = render(Row, { props: {} }).container.querySelector('tr') as HTMLElement;
 		expect([...ligne.classList].filter((c) => c.startsWith('hover:'))).toEqual(['hover:bg-surface-hover']);

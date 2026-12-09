@@ -362,8 +362,7 @@
 						><Amount value={formatExactAmount(inv.totalAmount)} /></Table.Cell
 					>
 					<Table.Cell>
-						<!-- `-my-1` : l'icône n'agrandit pas la ligne, dont la hauteur attend une décision (98-4, Q-A). -->
-						<div class="-my-1 flex justify-end">
+						<div class="flex justify-end">
 							<IconLink
 								href={`/supplier-invoices/${inv.id}`}
 								label={i18nMsg('supplier-invoices-view-aria', 'Voir la facture { $ref }', {

@@ -9,7 +9,13 @@ import {
 	todayInZurich,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
-import { nomDe120, verifierDefilementDuTableau, verifierLargeurDeListe, verifierNomLong } from './helpers/largeur';
+import {
+	nomDe120,
+	verifierDefilementDuTableau,
+	verifierHauteurParMode,
+	verifierLargeurDeListe,
+	verifierNomLong,
+} from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -1062,6 +1068,8 @@ test('liste des factures : toute la cellule de l’en-tête trie, la voisine non
 	await page.goto(`/invoices?contactId=${contactId}`);
 	await expect(page.getByTestId('invoice-row-date')).toHaveCount(1);
 	await verifierLargeurDeListe(page);
+	// Un brouillon, vu par l'administrateur : la ligne porte ses trois actions, Supprimer compris.
+	await verifierHauteurParMode(page);
 
 	const enTete = page.locator('th', { has: page.getByTestId('invoices-sort-contact') });
 	const voisine = enTete.locator('xpath=following-sibling::th[1]');

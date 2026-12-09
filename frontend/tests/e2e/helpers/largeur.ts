@@ -72,3 +72,28 @@ export async function verifierDefilementDuTableau(page: Page): Promise<void> {
 	expect(await depasse('html'), 'la page ne défile pas').toBeLessThanOrEqual(0);
 	if (depart) await page.setViewportSize(depart);
 }
+
+/**
+ * Story 98-4 (AC9, réponse du Project Lead du 2026-12-09) — la hauteur des lignes suit le mode : 48 px en
+ * Guidé, 36 px en Expert, en-tête compris, pour une ligne dont le contenu tient sur une ligne. Le mode se
+ * pose sur `<html>` par `data-mode`, comme le fait l'application, sans toucher au réglage de l'installation.
+ */
+export async function verifierHauteurParMode(page: Page): Promise<void> {
+	const avant = await page.evaluate(() => document.documentElement.getAttribute('data-mode'));
+	for (const [mode, min] of [
+		['guided', 48],
+		['expert', 36],
+	] as const) {
+		await page.evaluate((m) => document.documentElement.setAttribute('data-mode', m), mode);
+		const hauteurs = await page
+			.locator('[data-slot="table-container"]')
+			.first()
+			.evaluate((c) => [...c.querySelectorAll('tr')].map((tr) => tr.getBoundingClientRect().height));
+		expect(hauteurs.length, `${mode} : au moins l'en-tête et une ligne`).toBeGreaterThan(1);
+		for (const h of hauteurs) {
+			expect(h, `${mode} : ligne de ${h} px`).toBeGreaterThanOrEqual(min);
+			expect(h, `${mode} : ligne de ${h} px`).toBeLessThanOrEqual(min + 2);
+		}
+	}
+	await page.evaluate((m) => (m ? document.documentElement.setAttribute('data-mode', m) : undefined), avant);
+}
