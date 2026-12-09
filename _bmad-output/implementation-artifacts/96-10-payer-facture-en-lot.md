@@ -1,6 +1,6 @@
 # Story 96-10-payer-facture-en-lot : la fiche d'une facture déjà dans un lot « Créé » dit où elle est, au lieu de laisser saisir un paiement que le serveur refusera
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-08 (agent de rédaction, Sonnet 5.5, pour l'orchestrateur). Workflow `bmad-create-story`, sans développement. Worktree `kesh-96-10`, branche `story/96-10-payer-facture-en-lot` (partie de `epic/96-corrections-p2`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-96-corrections-p2.md`. Release visée : v0.26.0 (coupure jeudi 2026-12-10 à midi), numéro provisoire. Issue : **#1880 (P3, `bug`)**. Modèle de forme : `96-4-comptes-bancaires-relecture-perimee.md`. Voisine : 96-9 (#1879, formulaire de création des lots).*
 
@@ -93,6 +93,7 @@ Production : `crates/kesh-db/src/repositories/supplier_invoices.rs` (`payment_ba
 - 2026-12-09 — Développement (agent de développement, Sonnet 5.5) : tâches T0 à T4 faites, T5 partiel (E2E et captures **en file**), statut `review`. Voir le Dev Agent Record.
 - 2026-12-09 — Remédiation de la revue P1 (Opus, `73af4a76a`, 0/0/0/6) par l'agent de développement (Sonnet 5.5) : six LOW corrigés en un lot ; passe ciblée Sonnet à lancer (`96-10-review-prompt-p2-ciblee.md`).
 - 2026-12-09 — **Revue P2 ciblée** (Sonnet, sur `658233937`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW, boucle terminée. Angles morts assumés : `role="status"` posé sur un bloc inséré déjà rempli ne garantit pas l'annonce par tous les lecteurs d'écran ; sous l'avis, la ligne grise du blocage de l'annulation, antérieure à la story, redit en partie le même conseil. Gate complet et E2E complet à suivre, sur une branche commune aux 96-7 à 96-11.
+- 2026-12-09 — **Terminée.** Gate commun aux 96-7 à 96-11, sur `story/96-lot-commun`. Rust et frontend à la tête `1a7b09ffb`, sur la station : 7520 tests Rust passés, 0 échec, 24 ignorés (306 groupes) ; 7097 tests Vitest, `check`, `lint-i18n-ownership` et `build` verts. E2E complet sur le serveur d'exécution à `714892519` : 660 passés, 22 ignorés ; échecs : les sept de la KF-029 et `supplier-documents.spec.ts:183` (délai de 5 s dépassé sous charge, fichier rejoué trois fois, 30 tests sur 30 verts). Entre les deux têtes, une seule ligne de production change (`crates/kesh-api/src/exports/mod.rs`, une republication inutilisée retirée) ; l'E2E ne s'est pas rejoué sur `1a7b09ffb` seule, celui de la release la couvre.
 
 ## Dev Agent Record
 
