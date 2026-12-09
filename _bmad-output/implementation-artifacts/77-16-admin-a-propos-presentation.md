@@ -1,6 +1,6 @@
 # Story 77-16 : Manuel d'administration, « À propos de ce manuel » et « Présentation de Kesh » (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-09 (Opus 5.5) selon le gabarit de `bmad-create-story`, worktree `kesh-77-16`, branche
 `story/77-16-admin-a-propos-presentation` partie de `epic/77-documentation-langage-clair` à `8d4f2b5d6` (qui porte `main` v0.25.1 et la
@@ -285,3 +285,4 @@ Sonnet 5.5 (développement, 2026-12-09), sur la fiche validée (P1 Opus 0/0/6/4,
   `kesh-gate-logs/s77-16/gate-textes2.log`). Une passe P2 ciblée reste à lancer (`77-16-review-prompt-p2-ciblee.md`, Sonnet).
 - 2026-12-09 — **Revue P2 ciblée** (Sonnet, sur `9ef848c69`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 1 LOW, boucle terminée. Le LOW (dire à `mise-a-jour-de-kesh.tex:14` que les PDF sont aussi joints à la release) est laissé à la 77-21, qui réécrit ce chapitre. Reste `textes_coherents`, en file sur la station.
 - 2026-12-09 : gate ciblé `textes_coherents` + `configuration_transmise` vert sur `9ef848c69` (79/79).
+- 2026-12-09 — 79 tests ciblés verts (`textes_coherents` et `configuration_transmise`). Les quatre chapitres des 77-16 et 77-23 réunis se compilent sans référence indéfinie. Le gate complet est celui de la CI de la PR commune. Statut `done`.

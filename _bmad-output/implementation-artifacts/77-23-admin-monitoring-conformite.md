@@ -1,6 +1,6 @@
 # Story 77-23 : Manuel d'administration, « Monitoring et logs » et « Conformité légale suisse » (#1507)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-09 (Opus 5.5), selon le gabarit des fiches 77-13 et 77-17, dans le worktree `kesh-77-23`, branche
 `story/77-23-admin-monitoring-conformite` (partie de l'epic à `8d4f2b5d6`, `main` v0.25.1). Epic 77, grand epic par dérogation. **Aucune migration, aucun code de
@@ -217,6 +217,7 @@ deux chapitres** : si la validation recycle ses défauts (N+1 de sévérité ég
 - 2026-12-09 : validation P3 ciblée (Haiku, `ed5c2fc00`) 0/0/0/3, validation terminée. LOW corrigés : C30 (preuve égale à la sortie réelle du `grep`, fragment dupliqué retiré), C2 (routes `lib.rs:804, 888` au lieu de commentaires) et C2 ajoute la suppression d'un brouillon de facture (Administrateur seul), pour que C3 reste vraie. Statut `ready-for-dev`. Tendance des findings par passe : P1 0/0/5/6 (Opus), P2 0/0/1/1 (Sonnet), P3 0/0/0/3 (Haiku).
 - 2026-12-09 : développement (Sonnet 5.5). Deux chapitres réécrits en trois parties : `monitoring-et-logs.tex` (4 sections, 54 marqueurs R001-R054), `conformite-legale-suisse.tex` (9 sections, 59 marqueurs R201-R259) ; note des chapitres réécrits ; annexe de l'utilisateur : entrées 0.17.7, 0.18.0, 0.19.0 et 0.20.0 (mentions retirées du corps). Statut `review`.
 - 2026-12-09 — **Revue P2 ciblée** (Sonnet, sur `d8a074003`) : 0 CRITICAL / 0 HIGH / 0 MEDIUM / 2 LOW, boucle terminée. Les deux LOW sont des angles morts assumés : les libellés des comptes omettent le suffixe « (Actif) » ou « (Passif) » de l'écran ; un compte créanciers absent du corps d'une requête de l'API est gardé sans contrôle de type, ce que l'écran, qui l'envoie toujours, ne permet pas. Restent les trois binaires de test en file sur la station.
+- 2026-12-09 — 93 tests ciblés verts (`textes_coherents`, `configuration_transmise`, `audit_route_registry`). Les quatre chapitres des 77-16 et 77-23 réunis se compilent sans référence indéfinie. Le gate complet est celui de la CI de la PR commune. Statut `done`.
 
 ## Dev Agent Record
 
