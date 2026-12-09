@@ -9,6 +9,7 @@ import {
 	todayInZurich,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { verifierLargeurDeListe } from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -1023,6 +1024,27 @@ test('liste des factures : on trie au clavier, et le focus reste sur l’en-têt
 	expect((await decroissant).ok()).toBeTruthy();
 	await expect(enTete).toHaveAttribute('aria-sort', 'descending');
 	await expect(total).toBeFocused();
+});
+
+// Story 98-4, revue P1 (L1) — toute la cellule d'un en-tête triable trie, comme avant, et elle seule.
+test('liste des factures : toute la cellule de l’en-tête trie, la voisine non (98-4)', async ({ page }) => {
+	await login(page);
+	const contactId = await createContactWithAddressViaApi(page, uniq('Cellule'));
+	await createInvoiceWithLinesViaApi(page, contactId, 1, 'draft');
+	await page.goto(`/invoices?contactId=${contactId}`);
+	await expect(page.getByTestId('invoice-row-date')).toHaveCount(1);
+	await verifierLargeurDeListe(page);
+
+	const enTete = page.locator('th', { has: page.getByTestId('invoices-sort-contact') });
+	const voisine = enTete.locator('xpath=following-sibling::th[1]');
+	const boite = (await enTete.boundingBox())!;
+	// La colonne voisine (N°, qui ne se trie pas), à son bord gauche : rien ne bouge.
+	await voisine.click({ position: { x: 3, y: 10 } });
+	await expect(enTete).toHaveAttribute('aria-sort', 'none');
+	// Le bord droit de la cellule Contact, loin du libellé.
+	await enTete.click({ position: { x: boite.width - 3, y: 4 } });
+	await expect(enTete).toHaveAttribute('aria-sort', 'ascending');
+	await expect(page).toHaveURL(/sortBy=ContactName/);
 });
 
 test('liste des factures : la bulle de l’icône Voir s’affiche au focus du clavier (98-4)', async ({ page }) => {

@@ -7,6 +7,7 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
+import { verifierLargeurDeListe } from './helpers/largeur';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -233,6 +234,54 @@ test.describe('Factures fournisseurs', () => {
 
 		await page.getByTestId('supplier-invoice-row-date').click();
 		await expect(page).toHaveURL(fiche);
+	});
+
+	// Story 98-4, revue P1 (M1) — la bulle d'un œil s'ouvre vers le haut, sur l'œil de la ligne du dessus : elle
+	// ne doit jamais prendre le clic, ni ouverte à la souris, ni ouverte au clavier.
+	test('la bulle d’aide d’une ligne ne prend pas le clic de la ligne du dessus (98-4)', async ({ page }) => {
+		await login(page);
+		const { expenseAccountId } = await ensureConfigAndAccounts(page);
+		const name = uniq('Bulle');
+		const supplierId = await createSupplierViaApi(page, name);
+		await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false);
+		await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false);
+		const liste = `/supplier-invoices?q=${encodeURIComponent(name)}`;
+		const yeux = page.getByTestId('supplier-invoice-open');
+		const bulle = page.locator('[data-slot="tooltip-content"]');
+		const centre = async (rang: number) => {
+			const b = (await yeux.nth(rang).boundingBox())!;
+			return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+		};
+
+		await page.goto(liste);
+		await expect(yeux).toHaveCount(2);
+		await verifierLargeurDeListe(page);
+		const href = (await yeux.nth(0).getAttribute('href')) as string;
+
+		// À la souris : la bulle de la ligne 2 s'ouvre au survol ; on remonte pas à pas, on clique l'œil 1.
+		const [haut, bas] = [await centre(0), await centre(1)];
+		await page.mouse.move(bas.x, bas.y);
+		await expect(bulle).toBeVisible();
+		await expect(bulle).toHaveText((await yeux.nth(1).getAttribute('aria-label')) as string);
+		for (let i = 1; i <= 12; i++) {
+			await page.mouse.move(bas.x, bas.y + ((haut.y - bas.y) * i) / 12);
+			await page.waitForTimeout(15);
+		}
+		await page.mouse.down();
+		await page.mouse.up();
+		await expect(page).toHaveURL(new RegExp(`${href}$`));
+
+		// Au clavier : la bulle de la ligne 2 reste ouverte (focus), le clic à la souris sur l'œil 1 passe dessous.
+		await page.mouse.move(0, 0);
+		await page.goto(liste);
+		await expect(yeux).toHaveCount(2);
+		await yeux.nth(0).focus();
+		await page.keyboard.press('Tab');
+		await expect(yeux.nth(1)).toBeFocused();
+		await expect(bulle).toBeVisible();
+		const cible = await centre(0);
+		await page.mouse.click(cible.x, cible.y);
+		await expect(page).toHaveURL(new RegExp(`${href}$`));
 	});
 
 	test('payer puis annuler le règlement : la facture redevient validée', async ({ page }) => {
